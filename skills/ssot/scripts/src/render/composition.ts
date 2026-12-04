@@ -113,6 +113,57 @@ function parseIr(value: unknown): Ir {
   };
 }
 
+export function propertyColumns(input: unknown, module: string, names: readonly string[]): string[] {
+  const ir = parseIr(input);
+  const self = ir.modules.find((entry) => entry.name === module);
+  if (!self) throw new Error(`Quint 图投影缺少模块 ${module}`);
+  const own = new Set(self.declarations.map((def) => def.id));
+  const columns: string[] = [];
+  const entered = new Set<number>();
+  const enter = (def: Definition | undefined): void => {
+    if (def?.kind !== "def" || !own.has(def.id) || entered.has(def.id)) return;
+    entered.add(def.id);
+    visit(def.expr);
+  };
+  const add = (column: string): void => {
+    if (!columns.includes(column)) columns.push(column);
+  };
+  const visit = (expr: Expr): void => {
+    switch (expr.kind) {
+      case "app": {
+        const [target, field] = expr.args;
+        const owner = expr.opcode === "field" && target?.kind === "name" ? ir.table.get(target.id) : undefined;
+        if (owner?.kind === "var" && field?.kind === "str") {
+          add(`${owner.name}.${field.value}`);
+          return;
+        }
+        enter(ir.table.get(expr.id));
+        expr.args.forEach(visit);
+        return;
+      }
+      case "name": {
+        const def = ir.table.get(expr.id);
+        if (def?.kind === "var") add(def.name);
+        else enter(def);
+        return;
+      }
+      case "lambda": visit(expr.expr); return;
+      case "let":
+        if (expr.definition.kind === "def") visit(expr.definition.expr);
+        visit(expr.expr);
+        return;
+      case "str": case "int": case "bool": return;
+      default: return assertNever(expr);
+    }
+  };
+  for (const name of names) {
+    const def = self.declarations.find((entry) => entry.kind === "def" && entry.name === name);
+    if (!def) throw new Error(`${module} 没有声明 ${name}`);
+    enter(def);
+  }
+  return columns;
+}
+
 /** Compiler IDs, not surface aliases, identify every variable, definition and Call constructor. */
 export function projectComposition(input: unknown, module: QuintModule, project: VdmProject): CompositionDiagram {
   const ir = parseIr(input);

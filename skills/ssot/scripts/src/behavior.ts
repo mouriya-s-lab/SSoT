@@ -4,7 +4,9 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { quint, readJson, errorDiagnostics, type QuintDecl, type QuintError, type QuintModule } from "./compile/quint";
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
-import { type ItfTrace, type ItfValue, readTrace } from "./itf";
+import { type ItfState, type ItfTrace, type ItfValue, readTrace } from "./itf";
+
+export const SIMULATION = { samples: 100, steps: 30, seed: "20261103", deadlineMs: 600_000 } as const;
 
 export interface CoverOptions {
   /** 每个覆盖目标以 samples 为搜索预算；deadlineMs 只作进程保险丝。 */
@@ -19,7 +21,7 @@ export interface Coverage {
   readonly traces: readonly ItfTrace[];
   readonly diagnostics: readonly Diagnostic[];
   /** 覆盖目标 → 到达它的轨迹长度（状态数）与耗时。 */
-  readonly reached: ReadonlyMap<string, { readonly states: number; readonly ms: number }>;
+  readonly reached: ReadonlyMap<string, { readonly states: number; readonly ms: number; readonly trace: ItfTrace }>;
 }
 
 /** Only compiler-resolved same-module references participate in scope dependency traversal. */
@@ -67,12 +69,12 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
   }
   const traces: ItfTrace[] = [];
   const diagnostics: Diagnostic[] = [];
-  const reached = new Map<string, { states: number; ms: number }>();
+  const reached = new Map<string, { states: number; ms: number; trace: ItfTrace }>();
   for (const [i, s] of (await Promise.all(searches)).entries()) {
     switch (s.kind) {
       case "reached":
         traces.push(s.trace);
-        reached.set(witnesses[i]!.name, { states: s.trace.states.length, ms: s.ms });
+        reached.set(witnesses[i]!.name, { states: s.trace.states.length, ms: s.ms, trace: s.trace });
         break;
       case "missed":
         diagnostics.push(s.diagnostic);
@@ -125,6 +127,72 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
     : { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.status}，${ms}ms）`) };
 }
 
+interface ProbeIr {
+  readonly modules: readonly { readonly name: string; readonly declarations: readonly { readonly kind: string; readonly name?: string; readonly qualifier?: string; readonly protoName?: string; readonly fromSource?: string }[] }[];
+}
+
+export async function probeConjuncts(behaviorDir: string, module: QuintModule, state: ItfState, names: readonly string[]): Promise<boolean[]> {
+  const ir = await readJson<ProbeIr>(module.typecheckOut);
+  const self = ir.modules.find((m) => m.name === module.name);
+  if (!self) throw new Error(`IR 里没有模块 ${module.name}`);
+  const imports = self.declarations.flatMap((d) => d.kind === "import" && d.protoName !== undefined && d.fromSource !== undefined ? [[d.protoName, d.fromSource] as const] : []);
+  const constructors = new Map<string, { readonly prefix: string; readonly unit: boolean }[]>();
+  const scan = (owner: string, prefix: string): void => {
+    for (const d of ir.modules.find((m) => m.name === owner)?.declarations ?? []) {
+      if (d.kind !== "def" || d.name === undefined || (d.qualifier !== "val" && d.qualifier !== "def")) continue;
+      (constructors.get(d.name) ?? constructors.set(d.name, []).get(d.name)!).push({ prefix, unit: d.qualifier === "val" });
+    }
+  };
+  scan(module.name, "");
+  for (const [proto] of imports) scan(proto, `Q_${proto}::`);
+  const literal = (v: ItfValue): string => {
+    switch (v.t) {
+      case "str": return JSON.stringify(v.v);
+      case "int": return v.v.toString();
+      case "bool": return String(v.v);
+      case "tup": return `(${v.items.map(literal).join(", ")})`;
+      case "list": return `[${v.items.map(literal).join(", ")}]`;
+      case "set": return `Set(${v.items.map(literal).join(", ")})`;
+      case "map": return `Map(${v.entries.map(([k, x]) => `${literal(k)} -> ${literal(x)}`).join(", ")})`;
+      case "rec": return `{ ${[...v.fields].map(([k, x]) => `${k}: ${literal(x)}`).join(", ")} }`;
+      case "variant": {
+        const found = constructors.get(v.tag) ?? [];
+        if (found.length !== 1) throw new Error(`轨迹里的变体 ${v.tag} 在 ${module} 可见的模块里${found.length === 0 ? "找不到构造子" : "有多个同名构造子"}`);
+        const c = found[0]!;
+        return c.unit ? `${c.prefix}${v.tag}` : `${c.prefix}${v.tag}(${literal(v.value)})`;
+      }
+      default: return assertNever(v);
+    }
+  };
+  const vars = [...state.vars.keys()];
+  const probe = `__ssot_probe_${module.name}`;
+  const file = join(behaviorDir, `${probe}.qnt`);
+  await Bun.write(file, [
+    `module ${probe} {`,
+    `  import ${module.name}.* from "./${module.name}"`,
+    ...imports.map(([proto, from]) => `  import ${proto} as Q_${proto} from "${from}"`),
+    "  var ssotProbe: List[bool]",
+    `  action ssotProbeInit = all { ${vars.map((name) => `${name}' = ${literal(state.vars.get(name)!)}`).join(", ")}, ssotProbe' = [] }`,
+    `  action ssotProbeStep = all { ${vars.map((name) => `${name}' = ${name}`).join(", ")}, ssotProbe' = [${names.join(", ")}] }`,
+    "}",
+    "",
+  ].join("\n"));
+  const dir = join(behaviorDir, `${probe}.itf`);
+  mkdirSync(dir, { recursive: true });
+  const res = join(behaviorDir, `${probe}.json`);
+  const exit = await quint(["run", file, "--main", probe, "--init", "ssotProbeInit", "--step", "ssotProbeStep", "--max-steps", "1", "--max-samples", "1", "--no-invariant", "--backend", "rust", "--out-itf", join(dir, "t_{seq}.itf.json"), "--out", res]);
+  if (exit.kind === "timeout") throw new Error(`${module.name} 的性质求值超过截止`);
+  const out = await readJson<{ status?: string; errors: QuintError[] }>(res);
+  if (out.status !== "ok") throw new Error(`${module.name} 的性质求值失败（${out.status}）：${out.errors.map((e) => e.explanation).join("；")}`);
+  const traces = await Promise.all(readdirSync(dir).filter((f) => f.endsWith(".itf.json")).map((f) => readTrace(join(dir, f))));
+  const result = traces[0]?.states.at(-1)?.vars.get("ssotProbe");
+  if (result?.t !== "list" || result.items.length !== names.length) throw new Error(`${module.name} 的性质求值没有给出 ${names.length} 个结果`);
+  return result.items.map((x) => {
+    if (x.t !== "bool") throw new Error(`${module.name} 的性质求值给出了非布尔值`);
+    return x.v;
+  });
+}
+
 export interface RunOptions {
   readonly samples: number;
   readonly steps: number;
@@ -136,6 +204,7 @@ export interface RunOptions {
 export interface BehaviorRun {
   readonly module: string;
   readonly traces: readonly ItfTrace[];
+  readonly violation: ItfTrace | null;
   readonly diagnostics: readonly Diagnostic[];
   /** 模拟进程本身的运行时间（不含排队）。 */
   readonly ms: number;
@@ -171,13 +240,13 @@ export async function runBehavior(
   );
   const ms = exit.ms;
   if (exit.kind === "timeout")
-    return { module, traces: [], ms, diagnostics: [diag("resource.deadline", global, null, `${module} 的模拟超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成`, "warning")] };
+    return { module, traces: [], violation: null, ms, diagnostics: [diag("resource.deadline", global, null, `${module} 的模拟超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成`, "warning")] };
   const out = await readJson<{ status?: string; errors: QuintError[] }>(res);
   const files = readdirSync(itfDir).filter((f) => f.endsWith(".itf.json")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const traces = await Promise.all(files.map((f) => readTrace(join(itfDir, f))));
   switch (out.status) {
     case "ok":
-      return { module, traces, ms, diagnostics: [] };
+      return { module, traces, violation: null, ms, diagnostics: [] };
     case "violation": {
       const bad = traces.find((t) => t.status === "violation") ?? traces.at(-1);
       const calls = callVar && bad ? bad.states.map((s) => callModuleOf(s.vars.get(callVar))).filter((m): m is string => m !== null) : [];
@@ -186,9 +255,10 @@ export async function runBehavior(
       return {
         module,
         traces,
+        violation: bad ?? null,
         ms,
         diagnostics: [
-          diag("behavior.run", last ? subjectOfModules([last]) : global, null, `${module} 的 safety 被违反；轨迹 ${bad?.file ?? "-"}：${steps}`),
+          diag("behavior.run", last ? subjectOfModules([last]) : global, null, `${module} 的 safety 被违反；轨迹 ${bad?.file ?? "-"}：${steps}；ssot render 与 ssot serve 把它画成 trace:${module}:violation`),
         ],
       };
     }
@@ -196,6 +266,7 @@ export async function runBehavior(
       return {
         module,
         traces,
+        violation: null,
         ms,
         diagnostics: out.errors.length > 0 ? errorDiagnostics(out.errors, mapFile).map((d) => ({ ...d, rule: "behavior.run" as const })) : [diag("behavior.run", global, null, `${module} 模拟失败，状态 ${out.status}`)],
       };

@@ -12,14 +12,17 @@ import { importCycleRules, isRunnable } from "./rules/cross";
 import { type AccessTable, projectAccess } from "./render/access";
 import { type BoxDiagram, projectBox } from "./render/box";
 import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c4";
-import { type CompositionDiagram, projectComposition } from "./render/composition";
+import { type CompositionDiagram, projectComposition, propertyColumns } from "./render/composition";
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
-import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg, wiringsSvg } from "./render/svg";
+import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, traceSvg, typesSvg, wiringsSvg } from "./render/svg";
+import { type TraceDiagram, projectTrace } from "./render/trace";
+import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
+import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
 import { type PropertiesDiagram, type WiringSummary, projectProperties, projectWiring } from "./render/wiring";
 
-export type DiagramKind = "view" | "deployment" | "layers" | "box" | "promises" | "types" | "access" | "wirings" | "composition" | "properties";
+export type DiagramKind = "view" | "deployment" | "layers" | "box" | "promises" | "types" | "access" | "wirings" | "composition" | "properties" | "trace";
 
 /** 图上一条箭头（SVG 里 data-edge 的值是它的下标）。 */
 export interface SiteEdge {
@@ -89,10 +92,21 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     const obligations: readonly ProofObligation[] = checked.obligations;
     const diagnostics = [...front, ...modules.flatMap((m) => m.diagnostics)];
     if (modules.some((m) => m.kind === "failed")) return { kind: "failed", diagnostics };
-    const compositions: { readonly module: QuintModule; readonly diagram: CompositionDiagram; readonly properties: PropertiesDiagram }[] = [];
-    for (const m of modules) {
-      if (m.kind !== "ok" || !isRunnable(m.module)) continue;
-      compositions.push({ module: m.module, diagram: projectComposition(await Bun.file(m.module.typecheckOut).json(), m.module, vdm.project), properties: projectProperties(m.module) });
+    const compositions: { readonly module: QuintModule; readonly diagram: CompositionDiagram; readonly properties: PropertiesDiagram; readonly traces: readonly TraceDiagram[] }[] = [];
+    const params = new Map(vdm.project.modules.flatMap((m) => m.definitions.flatMap((d) => d.category === "operation" || d.category === "function" ? [[`${m.name}.${d.name}`, d.params.flatMap((p) => p.name === null ? [] : [p.name])] as const] : [])));
+    const simulated = await Promise.all(modules.map(async (m) => {
+      if (m.kind !== "ok" || !isRunnable(m.module)) return null;
+      const ir: unknown = await Bun.file(m.module.typecheckOut).json();
+      const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
+      const participants = projectParticipants(m.module, diagram);
+      if (participants.kind === "invalid") return { module: m.module, diagram, properties, traces: [], diagnostics: participants.diagnostics };
+      const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params);
+      return { module: m.module, diagram, properties, ...traces };
+    }));
+    for (const s of simulated) {
+      if (s === null) continue;
+      diagnostics.push(...s.diagnostics);
+      compositions.push(s);
     }
     compositions.sort((a, b) => a.module.name.localeCompare(b.module.name));
     const contractModules = vdm.project.modules.filter((m) => owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
@@ -136,15 +150,49 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const boxes = new Set(contractModules.map((m) => m.name));
       const wirings = compositions.map((c) => projectWiring(c.module, c.diagram, c.properties));
       diagrams.push(wiringsEntry(wirings, wiringsSvg(wirings, boxes)));
-      for (const { diagram, properties } of compositions) {
+      for (const { diagram, properties, traces } of compositions) {
         diagrams.push(compositionEntry(diagram, await compositionSvg(diagram, { properties: `properties:${diagram.module}`, boxes })));
         diagrams.push(propertiesEntry(properties, propertiesSvg(properties)));
+        for (const t of traces) diagrams.push(traceEntry(t, traceSvg(t)));
       }
     }
     return { kind: "ok", diagrams, diagnostics };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
+}
+
+async function simulate(
+  file: string,
+  work: string,
+  module: QuintModule,
+  ir: unknown,
+  composition: CompositionDiagram,
+  properties: PropertiesDiagram,
+  participants: readonly Participant[],
+  params: ReadonlyMap<string, readonly string[]>,
+): Promise<{ readonly traces: readonly TraceDiagram[]; readonly diagnostics: readonly Diagnostic[] }> {
+  const callVar = module.decls.find((d) => d.isCallVar)?.name ?? null;
+  const runVars = new Set(participants.flatMap((p) => p.run === null ? [] : [p.run]));
+  const columnsOf = (names: readonly string[]): string[] => propertyColumns(ir, module.name, names).filter((c) => !runVars.has(c));
+  const [run, cover] = await Promise.all([
+    runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global),
+    coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null }),
+  ]);
+  const base = { module: module.name, participants, composition, params, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
+  const traces: TraceDiagram[] = [];
+  if (run.violation !== null) {
+    const conjuncts = properties.conjuncts;
+    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, run.violation.states.at(-1)!, conjuncts.map((c) => c.name));
+    const falsified = conjuncts.filter((_, i) => held[i] === false);
+    const shown = falsified.length > 0 ? falsified : properties.safety === null ? [] : [{ name: "safety", comment: properties.safety.comment }];
+    traces.push(projectTrace({ ...base, target: { kind: "violation", falsified: shown.map((c) => ({ name: c.name, comment: c.comment })) }, columns: columnsOf(shown.map((c) => c.name)), trace: run.violation }));
+  }
+  for (const target of properties.targets) {
+    const reached = cover.reached.get(target.name);
+    if (reached !== undefined) traces.push(projectTrace({ ...base, target: { kind: "witness", name: target.name, comment: target.comment }, columns: columnsOf([target.name]), trace: reached.trace }));
+  }
+  return { traces, diagnostics: [...run.diagnostics, ...cover.diagnostics] };
 }
 
 /** 从一个模型元素下钻去的图：它的下钻视图，没有时是它的契约盒子；以及契约盒子图的上一级。 */
@@ -251,6 +299,14 @@ function propertiesEntry(p: PropertiesDiagram, svg: SvgPart): SiteDiagram {
   return {
     id: `properties:${p.module}`, file: `properties-${p.module}.png`, kind: "properties", title: `Properties · ${p.module}`, description: "Safety and coverage targets", parent: `composition:${p.module}`, svg,
     nodes: [...(p.safety ? ["safety"] : []), ...p.conjuncts.map((c) => `property:${c.name}`), ...p.targets.map((t) => `target:${t.name}`)], edges: [],
+  };
+}
+
+function traceEntry(t: TraceDiagram, svg: SvgPart): SiteDiagram {
+  return {
+    id: `trace:${t.module}:${t.target}`, file: `trace-${t.module}-${t.target}.png`, kind: "trace",
+    title: t.kind === "violation" ? `违例轨迹 · ${t.module}` : `覆盖目标轨迹 · ${t.module} · ${t.target}`, description: t.headline, parent: `composition:${t.module}`, svg,
+    nodes: t.rows.flatMap((r) => r.kind === "initial" ? ["step:0"] : r.kind === "folded" ? [] : [`step:${r.step}`]), edges: [],
   };
 }
 

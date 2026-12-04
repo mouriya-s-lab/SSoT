@@ -15,8 +15,6 @@ import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, rou
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 
 export interface SvgPart { readonly width: number; readonly height: number; readonly svg: string }
-export interface LegendSwatch { readonly swatch: SvgPart; readonly label: string }
-export interface DiagramSvg extends SvgPart { readonly canvas: SvgPart; readonly legend: readonly (readonly LegendSwatch[])[] }
 const INK = "#20252b", MUTED = "#59636e", BEHAVIOR = "#2a78d6", CONTRACT = "#eb6834";
 const esc = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const widthOf = (value: string): number => [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
@@ -61,14 +59,10 @@ function sectionPoints(edge: ElkExtendedEdge): Point[][] {
   if (!edge.sections?.length) throw new Error(`ELK 没有布置连线 ${edge.id}`);
   return edge.sections.map((section) => [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]);
 }
-const LEGEND_ROW = 28, LEGEND_GAP = 34, LEGEND_ENTRY_HEIGHT = 26, LEGEND_ENTRY_BASE = 19;
+const LEGEND_ROW = 28, LEGEND_GAP = 34;
 const svgOpen = (width: number, height: number): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Arial, sans-serif" font-size="14"><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0,0 L9,4.5 L0,9 z" fill="${MUTED}"/></marker></defs>`;
 interface LegendEntry { readonly swatch: number; readonly label: string; readonly draw: (x: number, base: number) => string }
-function legendPart(e: LegendEntry): LegendSwatch {
-  const width = Math.ceil(e.swatch) + 2;
-  return { swatch: { width, height: LEGEND_ENTRY_HEIGHT, svg: `${svgOpen(width, LEGEND_ENTRY_HEIGHT)}${e.draw(1, LEGEND_ENTRY_BASE)}</svg>` }, label: e.label };
-}
-function frame(title: string, subtitle: string, width: number, canvasHeight: number, body: string, legend: readonly (readonly LegendEntry[])[]): DiagramSvg {
+function frame(title: string, subtitle: string, width: number, canvasHeight: number, body: string, legend: readonly (readonly LegendEntry[])[]): SvgPart {
   const w = Math.ceil(Math.max(width, 860)), rule = Math.ceil(canvasHeight), groups = legend.filter((g) => g.length > 0);
   const placed: { readonly entry: LegendEntry; readonly x: number; readonly row: number }[] = [];
   let row = -1;
@@ -88,8 +82,6 @@ function frame(title: string, subtitle: string, width: number, canvasHeight: num
   return {
     width: w, height: h,
     svg: `${svgOpen(w, h)}<rect width="100%" height="100%" fill="#fff"/>${heading}${body}<line x1="28" x2="${w - 28}" y1="${rule}" y2="${rule}" stroke="#dde1e5"/>${drawn}</svg>`,
-    canvas: { width: w, height: rule, svg: `${svgOpen(w, rule)}<rect width="100%" height="100%" fill="#fff"/>${heading}${body}</svg>` },
-    legend: groups.map((g) => g.map(legendPart)),
   };
 }
 function flowPath(edge: ElkExtendedEdge, kind: "flow" | "update"): string {
@@ -108,12 +100,12 @@ const PO_STYLE: Readonly<Record<POStatus, { readonly color: string; readonly nam
 };
 const PO_ORDER: readonly POStatus[] = ["FAILED", "MAYBE", "UNPROVED", "UNCHECKED", "PROVABLE"];
 /** 证明义务的计数，如 `2 maybe · 1 provable`；没有义务时为 `no obligations`。 */
-export function obligationTally(obligations: readonly BoxObligation[]): string {
+function obligationTally(obligations: readonly BoxObligation[]): string {
   const parts = PO_ORDER.flatMap((s) => { const n = obligations.filter((o) => o.status === s).length; return n > 0 ? [`${n} ${PO_STYLE[s].name}`] : []; });
   return parts.length > 0 ? parts.join(" · ") : "no obligations";
 }
 /** 采样计数，如 `sampled 128: 122 true, 6 false`。 */
-export const sampleText = (s: VdmSample): string => `sampled ${s.trueCount + s.falseCount}: ${s.trueCount} true, ${s.falseCount} false`;
+const sampleText = (s: VdmSample): string => `sampled ${s.trueCount + s.falseCount}: ${s.trueCount} true, ${s.falseCount} false`;
 const PO_DOT = 13;
 const obligationRowWidth = (obligations: readonly BoxObligation[]): number =>
   obligations.length * PO_DOT + (obligations.length > 0 ? 6 : 0) + sizedWidth(obligationTally(obligations), 11.5);
@@ -199,7 +191,7 @@ const BOX_LABEL_GAP = 14, PORT_HEAD = 30, PORT_EXT = 19, PORT_PAD = 10;
  * 契约盒子图只画盒子这一层：端口、线、反馈线、每个端口读写的分量与证明义务的状态色。
  * 下面一层由标注打开：端口与状态的“Promises”打开承诺图，状态的“Read / write”打开读写表，线上与状态里带下划线的类型名打开类型图。
  */
-export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<DiagramSvg> {
+export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<SvgPart> {
   const { ELK } = await loadDiagramTools();
   const typeLink = (name: string): Drill | null => {
     const id = drills.typeIds.get(name);
@@ -310,7 +302,7 @@ function cardLines(card: { readonly kind: "port"; readonly port: BoxDiagram["por
   }
 }
 /** 承诺图：契约盒子下面一层，每个端口一张卡片写它的 pre、post、采样计数与证明义务，状态一张卡片写分量、inv 与初值。 */
-export function promisesSvg(diagram: BoxDiagram): DiagramSvg {
+export function promisesSvg(diagram: BoxDiagram): SvgPart {
   const inner = CARD_WIDTH - 32;
   const cards = [
     ...(diagram.state ? [{ id: `state:${diagram.state.name}`, title: `${diagram.state.name} · state`, fill: "#fff3ea", obligations: diagram.state.obligations, lines: cardLines({ kind: "state", state: diagram.state }, inner) }] : []),
@@ -344,7 +336,7 @@ type StepCall = { readonly kind: "call" | "read"; readonly contract: string; rea
  * 不同变量的线并进同一条竖线，读图时分不清哪条线去哪个变量。update 按“步骤 → 变量”参与分层，
  * 与 put 同向，双向箭头表示步骤也读它。
  */
-export async function compositionSvg(diagram: CompositionDiagram, drills: CompositionDrills): Promise<DiagramSvg> {
+export async function compositionSvg(diagram: CompositionDiagram, drills: CompositionDrills): Promise<SvgPart> {
   const { ELK } = await loadDiagramTools();
   const key = (kind: CompositionNode["kind"], id: string): string => `${kind}:${id}`;
   const calls = new Map<string, StepCall[]>();
@@ -456,7 +448,7 @@ function wiringCardLines(w: WiringSummary, inner: number): { readonly concern: s
   };
 }
 /** 接线索引：接线这一面的入口，每张接线图（可运行的 Quint 模块）一张卡片；boxes：有盒子图的契约模块。 */
-export function wiringsSvg(wirings: readonly WiringSummary[], boxes: ReadonlySet<string>): DiagramSvg {
+export function wiringsSvg(wirings: readonly WiringSummary[], boxes: ReadonlySet<string>): SvgPart {
   const inner = CARD_WIDTH - 32, lead = (size: number): number => Math.round(size * 1.36);
   let y = 0, body = "";
   for (const w of wirings) {
@@ -491,7 +483,7 @@ function propertyLines(p: PropertyCard, inner: number): CodeLine[] {
   ];
 }
 /** 性质图：组合图下面一层，写出 safety、它的各个合取项与覆盖目标的原文；模拟与定向模拟的结果由 ssot check 报告。 */
-export function propertiesSvg(diagram: PropertiesDiagram): DiagramSvg {
+export function propertiesSvg(diagram: PropertiesDiagram): SvgPart {
   const inner = CARD_WIDTH - 32;
   const cards = [
     ...(diagram.safety ? [{ id: "safety", title: "safety · property", note: "checked on every simulated state", fill: "#eef4fa", lines: propertyLines(diagram.safety, inner) }] : []),
@@ -531,8 +523,6 @@ const TAG_TINTS: readonly { readonly fill: string; readonly stroke: string; read
   { fill: "#eef7f1", stroke: "#2f7d4f", ink: "#1d5233" },
   { fill: "#fdf8e8", stroke: "#a07a12", ink: "#6a510b" },
 ];
-/** C4 记法名（图例与节点里的方括号文字），ssot serve 的详情面板用同一套名字。 */
-export const c4Notation = (kind: C4NodeKind): string => C4_STYLE[kind].notation;
 const C4_NODE_WIDTH = 248, C4_PERSON_HEAD = 30, C4_STORE_CAP = 12;
 
 interface C4NodeText { readonly icon: NodeIcon | null; readonly title: string[]; readonly type: string[]; readonly description: string[]; readonly height: number }
@@ -704,7 +694,7 @@ function placed(graph: ElkNode, placement: Placement): ElkNode {
 }
 
 /**
- * 整图适应一个 FIT_VIEW 大小的窗口（serve 页面在常见笔记本上的图区）时，缩放低于 FIT_SCALE 的摆法，线的代价按
+ * 整图适应一个 FIT_VIEW 大小的窗口（常见笔记本屏幕上的图区）时，缩放低于 FIT_SCALE 的摆法，线的代价按
  * FIT_SCALE / 缩放 放大：框沿对角线错开的摆法线不一定更长，但画布又高又空，缩到屏幕上看不清。缩放够大的摆法只比线。
  */
 const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
@@ -859,7 +849,7 @@ function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy): ElkNode {
  * drills：节点 id → 它的下一层（自己的视图，否则契约盒子），在节点右上角画成下钻标注。
  * hierarchies：参与挑选的分层方式；不给时按图里有没有框决定。
  */
-export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram)): Promise<DiagramSvg> {
+export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram)): Promise<SvgPart> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const tagKeys = [...new Set(diagram.nodes.filter((n) => n.boundary && n.tags.length > 0).map((n) => n.tags.map((t) => `#${t}`).join(" ")))].sort();
   const tint = (node: C4DiagramNode) => node.tags.length === 0 ? null : TAG_TINTS[tagKeys.indexOf(node.tags.map((t) => `#${t}`).join(" ")) % TAG_TINTS.length]!;
@@ -887,7 +877,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   const icon = (url: string): string => { const markup = drawn.get(url); if (markup === undefined) throw new Error(`图标 ${url} 没有载入`); return markup; };
   // 标题前的小图标与图例里的图标都由 C4_ICON 大小的图标缩放。
   const smallIcon = (url: string, x: number, y: number, size: number, color: string): string => `<g transform="translate(${x},${y}) scale(${size / C4_ICON})" color="${color}">${icon(url)}</g>`;
-  // 每个节点、分组与箭头各包在一个带 data-* 的 <g> 里，ssot serve 的页面靠它们做高亮、跳转与详情。
+  // 每个节点、分组与箭头各包在一个带 data-* 的 <g> 里，ssot serve 的画板靠它们做命中层、高亮与详情。
   let frames = "", headers = "", edges = "", nodes = "", labels = "";
   for (const node of boundaries) {
     const { x, y, width, height } = box(node.id), paint = tint(node);
@@ -965,7 +955,7 @@ const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly b
 };
 
 /** drills：模块名 → 它的契约盒子，在模块框右上角画成下钻标注。 */
-export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>): Promise<DiagramSvg> {
+export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>): Promise<SvgPart> {
   const width = 260, height = 74, gutter = 150;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
   const graph: ElkNode = {
@@ -1063,7 +1053,7 @@ function typeBox(diagram: TypesDiagram, node: TypeNode): TypeBox {
   const height = TYPE_HEAD + (role === "imported" ? TYPE_FROM : 0) + linesHeight(lines) + 12 + (node.obligations.length > 0 ? 24 : 0);
   return { node, role, width, lines, height };
 }
-export async function typesSvg(diagram: TypesDiagram): Promise<DiagramSvg> {
+export async function typesSvg(diagram: TypesDiagram): Promise<SvgPart> {
   const title = `Contract types · ${diagram.module}`;
   const boxes = diagram.nodes.map((node) => typeBox(diagram, node));
   const ids = diagram.nodes.map((n) => n.id);
@@ -1118,7 +1108,7 @@ const ACCESS_STYLE: Readonly<Record<Access, { readonly fill: string; readonly in
   none: { fill: "#ffffff", ink: MUTED, text: "", name: "blank · does not touch" },
 };
 const ACCESS_ROW = 36, ACCESS_HEAD = 44;
-export function accessSvg(table: AccessTable): DiagramSvg {
+export function accessSvg(table: AccessTable): SvgPart {
   const sourceNote = (row: AccessRow): string => `${row.source === "ext" ? "ext clause" : "derived from body"}${row.exported ? "" : " · internal"}`;
   const first = Math.max(220, ...table.rows.map((r) => Math.max(sizedWidth(r.operation, 14), sizedWidth(sourceNote(r), 11)) + 32));
   const columns = table.fields.map((f) => Math.max(72, sizedWidth(f, 13) + 28));
@@ -1150,7 +1140,7 @@ export function accessSvg(table: AccessTable): DiagramSvg {
   return frame(`Read / write · ${table.module}`, `${table.element} · which state fields each operation reads or writes`, gridWidth + 56, 95 + gridHeight + 35, `<g transform="translate(28,95)">${body}</g>`, [legend]);
 }
 
-export async function screenshotSvg(browser: Browser, image: DiagramSvg, path: string): Promise<void> {
+export async function screenshotSvg(browser: Browser, image: SvgPart, path: string): Promise<void> {
   const page = await browser.newPage({ viewport: { width: image.width, height: image.height }, deviceScaleFactor: 2 });
   try {
     await page.setContent(`<html><body style="margin:0">${image.svg}</body></html>`);

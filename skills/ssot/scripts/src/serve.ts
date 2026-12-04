@@ -1,84 +1,106 @@
-// ssot serve：本地网页上浏览设计的全部图（与 ssot render 同一份 site.ts 结果），设计文件一改就重画并推给页面；
-// 使用者在页面上留的批注也由这个进程收下并落盘，ssot comment 经它读写。
-import { type FSWatcher, watch } from "node:fs";
-import { join, sep } from "node:path";
-import { assertNever, format } from "./diag";
-import { applyChange, edgeRev, itemRev, loadThreads, parseChange, saveThreads, storePath } from "./review";
-import { type DiagramKind, type SiteDiagram, type SiteEdge, type SiteItem, buildSite } from "./site";
+import { type FSWatcher, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, watch, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { BOARD_DIR, type BuildState, canvasPatch, projectArtboard } from "./artboard";
+import { format } from "./diag";
+import { adeckCommand } from "./install";
+import { type SiteDiagram, buildSite } from "./site";
 
-/** 页面拿到的一份结果：最近一次成功构建的图，加上最近一次构建（可能失败）的诊断。 */
-interface Published {
-  readonly version: number;
-  readonly building: boolean;
-  readonly failed: boolean;
-  readonly diagnostics: readonly string[];
-  readonly diagrams: readonly DiagramView[];
+interface Run { readonly code: number; readonly out: string; readonly err: string }
+
+async function run(command: readonly string[], input: string | null): Promise<Run> {
+  const p = Bun.spawn([...command], { stdin: input === null ? "ignore" : new Blob([input]), stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return { code, out, err };
 }
 
-/** /api/site 里的一张图：每个节点与每条箭头带上内容指纹 rev，页面与 ssot comment 用它判断批注指着的元素后来改没改。 */
-export interface DiagramView {
-  readonly id: string;
-  readonly kind: DiagramKind;
-  readonly title: string;
-  readonly description: string;
-  readonly parent: string | null;
-  readonly width: number;
-  readonly height: number;
-  readonly svg: string;
-  readonly legend: readonly (readonly { readonly swatch: string; readonly label: string }[])[];
-  readonly items: Readonly<Record<string, SiteItem & { readonly rev: string }>>;
-  readonly edges: readonly (SiteEdge & { readonly rev: string })[];
+interface Started { readonly url: string; readonly localUrl: string; readonly dir: string }
+
+function parseStarted(out: string): Started | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(out);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || !("data" in parsed)) return null;
+  const data = parsed.data;
+  if (typeof data !== "object" || data === null || !("url" in data) || !("localUrl" in data) || !("write" in data)) return null;
+  const { url, localUrl, write } = data;
+  return typeof url === "string" && typeof localUrl === "string" && typeof write === "string" ? { url, localUrl, dir: dirname(write) } : null;
 }
 
-function viewOf(d: SiteDiagram): DiagramView {
-  return {
-    id: d.id, kind: d.kind, title: d.title, description: d.description, parent: d.parent, width: d.svg.canvas.width, height: d.svg.canvas.height, svg: d.svg.canvas.svg, legend: d.svg.legend.map((group) => group.map((entry) => ({ swatch: entry.swatch.svg, label: entry.label }))),
-    items: Object.fromEntries(Object.entries(d.items).map(([id, item]) => [id, { ...item, rev: itemRev(item) }])),
-    edges: d.edges.map((edge) => ({ ...edge, rev: edgeRev(edge) })),
-  };
+function projectOf(design: string): string {
+  const top = Bun.spawnSync(["git", "-C", design, "rev-parse", "--show-toplevel"], { stdout: "pipe", stderr: "ignore" });
+  return top.exitCode === 0 ? top.stdout.toString().trim() : dirname(design);
 }
 
-const PAGE = join(import.meta.dir, "serve", "page.html");
+export async function serve(design: string, structure: string): Promise<number> {
+  const adeck = adeckCommand();
+  const real = realpathSync(design);
+  const project = projectOf(real);
+  const name = relative(project, real) || basename(real);
+  const artifact = `artboard/ssot-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "design"}`;
+  const title = `SSoT · ${name}`;
+  const start = await run([adeck, "start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"], null);
+  const started = start.code === 0 ? parseStarted(start.out) : null;
+  if (started === null) {
+    console.error(`adeck start 没有给出画板（退出码 ${start.code}）：\n${start.out}${start.err}`);
+    return 1;
+  }
+  console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}；画板 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
 
-/** design：设计根目录（含 structure/、contract/、behavior/）。 */
-export async function serve(design: string, structure: string, port: number): Promise<number> {
-  let published: Published = { version: 0, building: true, failed: false, diagnostics: [], diagrams: [] };
-  const listeners = new Set<ReadableStreamDefaultController<string>>();
-  const announce = (): void => {
-    const message = `event: site\ndata: ${JSON.stringify({ version: published.version, building: published.building })}\n\n`;
-    for (const listener of listeners) listener.enqueue(message);
+  let diagrams: readonly SiteDiagram[] = [];
+  let listed = "";
+  const publish = async (state: BuildState): Promise<number> => {
+    const board = projectArtboard(title, diagrams, state);
+    mkdirSync(join(started.dir, BOARD_DIR), { recursive: true });
+    let changed = 0;
+    for (const [file, html] of board.files) {
+      const path = join(started.dir, file);
+      if (existsSync(path) && readFileSync(path, "utf8") === html) continue;
+      writeFileSync(path, html);
+      changed++;
+    }
+    for (const entry of readdirSync(join(started.dir, BOARD_DIR))) {
+      if (entry.endsWith(".html") && !board.files.has(`${BOARD_DIR}/${entry}`)) rmSync(join(started.dir, BOARD_DIR, entry));
+    }
+    const canvasPath = join(started.dir, "canvas.json");
+    if (!existsSync(canvasPath)) writeFileSync(canvasPath, `${JSON.stringify(board.canvas, null, 2)}\n`);
+    else {
+      const patch = canvasPatch(JSON.parse(readFileSync(canvasPath, "utf8")), board.canvas);
+      if (patch !== null) {
+        const patched = await run([adeck, "canvas", "patch", "--artifact", artifact, "--project-dir", project], JSON.stringify(patch));
+        if (patched.code !== 0) console.error(`adeck canvas patch 以 ${patched.code} 退出：\n${patched.out}${patched.err}`);
+      }
+    }
+    const list = board.entries.map((e) => `${e.page}\t${e.board}\t${e.diagram}\t${e.title}`).join("\n");
+    if (list !== listed) {
+      listed = list;
+      console.log(`画板上的图（页面\tboard\t图 id\t标题）：\n${list}`);
+    }
+    return changed;
   };
 
-  const store = storePath(design);
-  let threads = loadThreads(store);
-  const announceThreads = (): void => {
-    for (const listener of listeners) listener.enqueue("event: threads\ndata: {}\n\n");
-  };
-
-  // 构建在进行中又有文件改动时，只记下“还要再建一次”，当前这次结束后接着建；不并发构建。
   let running = false, again = false;
-  const firstBuild = Promise.withResolvers<void>();
   const rebuild = async (): Promise<void> => {
     if (running) { again = true; return; }
     running = true;
     do {
       again = false;
-      published = { ...published, building: true };
-      announce();
-      const started = performance.now();
+      const began = performance.now();
       try {
         const site = await buildSite(structure);
-        const diagnostics = site.diagnostics.map(format);
-        published = site.kind === "ok"
-          ? { version: published.version + 1, building: false, failed: false, diagnostics, diagrams: site.diagrams.map(viewOf) }
-          : { version: published.version + 1, building: false, failed: true, diagnostics, diagrams: published.diagrams };
-        console.log(`${site.kind === "ok" ? "已重画" : "构建失败，保留上一版图"}：${site.kind === "ok" ? site.diagrams.length : published.diagrams.length} 张图，${diagnostics.length} 条诊断，${Math.round(performance.now() - started)} ms`);
+        if (site.kind === "ok") {
+          diagrams = site.diagrams;
+          const changed = await publish({ kind: "ok", diagnostics: site.diagnostics.length });
+          console.log(`已重画：${diagrams.length} 张图（${changed} 张有变化），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);
+        } else {
+          console.log(`构建失败，画板保留上一版 ${diagrams.length} 张图：\n${site.diagnostics.map(format).join("\n")}`);
+          if (diagrams.length > 0) await publish({ kind: "failed", diagnostics: site.diagnostics.length });
+        }
       } catch (error) {
-        published = { version: published.version + 1, building: false, failed: true, diagnostics: [String(error instanceof Error ? error.stack ?? error.message : error)], diagrams: published.diagrams };
-        console.error(published.diagnostics[0]);
+        console.error(String(error instanceof Error ? error.stack ?? error.message : error));
       }
-      announce();
-      firstBuild.resolve();
     } while (again);
     running = false;
   };
@@ -86,67 +108,15 @@ export async function serve(design: string, structure: string, port: number): Pr
   let timer: Timer | undefined;
   const watcher: FSWatcher = watch(design, { recursive: true }, (_event, file) => {
     if (file === null) return;
-    const name = String(file);
-    // .gen/ 由 ssot gen 写出，图不读它；隐藏文件与编辑器的临时文件也不触发重画。
-    if (name.split(sep).some((part) => part.startsWith(".")) || name.endsWith("~")) return;
+    const changed = String(file);
+    if (changed.split(sep).some((part) => part.startsWith(".")) || changed.endsWith("~")) return;
     clearTimeout(timer);
     timer = setTimeout(() => void rebuild(), 150);
   });
 
-  const server = Bun.serve({
-    port,
-    idleTimeout: 0,
-    async fetch(request) {
-      const url = new URL(request.url);
-      switch (url.pathname) {
-        case "/":
-          return new Response(Bun.file(PAGE), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-        case "/api/site":
-          await firstBuild.promise;
-          return Response.json({ version: published.version, building: published.building, failed: published.failed, diagnostics: published.diagnostics, diagrams: published.diagrams });
-        case "/api/threads": {
-          if (request.method !== "POST") return Response.json({ design, threads });
-          const change = parseChange(await request.json().catch(() => null));
-          if (change === null) return Response.json({ error: "请求体不是一次批注改动" }, { status: 400 });
-          const result = applyChange(threads, change, new Date().toISOString());
-          switch (result.kind) {
-            case "unknown-thread":
-              return Response.json({ error: `没有批注 ${result.thread}` }, { status: 404 });
-            case "unknown-message":
-              return Response.json({ error: `批注 ${result.thread} 里没有 ${result.message} 这句话` }, { status: 404 });
-            case "not-editable":
-              return Response.json({ error: `批注 ${result.thread} 的 ${result.message} 不是你说的，或者已经删了` }, { status: 409 });
-            case "ok":
-              saveThreads(store, design, result.threads);
-              threads = result.threads;
-              announceThreads();
-              return Response.json({ design, threads });
-            default:
-              return assertNever(result);
-          }
-        }
-        case "/events": {
-          let self: ReadableStreamDefaultController<string> | null = null;
-          const stream = new ReadableStream<string>({
-            start(controller) {
-              self = controller;
-              listeners.add(controller);
-              controller.enqueue(`event: site\ndata: ${JSON.stringify({ version: published.version, building: published.building })}\n\n`);
-              controller.enqueue("event: threads\ndata: {}\n\n");
-            },
-            cancel() { if (self) listeners.delete(self); },
-          });
-          return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } });
-        }
-        default:
-          return new Response("not found", { status: 404 });
-      }
-    },
-  });
-  console.log(`ssot serve：http://localhost:${server.port}/  （监视 ${design}，Ctrl-C 结束）`);
   await rebuild();
   const stopped = Promise.withResolvers<void>();
-  const stop = (): void => { watcher.close(); void server.stop(true); stopped.resolve(); };
+  const stop = (): void => { watcher.close(); stopped.resolve(); };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   await stopped.promise;

@@ -17,6 +17,12 @@ export class NotInstalled extends Error {}
 
 const missing = (what: string): NotInstalled => new NotInstalled(`${what} 尚未安装到 ${DATA}：先运行 ssot setup，见 ${SETUP_GUIDE}`);
 
+export function adeckCommand(): string {
+  const found = Bun.which("adeck");
+  if (found === null) throw new NotInstalled(`PATH 上没有 adeck（Artideck）：先运行 ssot setup，见 ${SETUP_GUIDE}`);
+  return found;
+}
+
 export function vdmClasspath(): string {
   const jars = JARS.map((a) => join(DATA, `${a}.jar`));
   if (!jars.every((j) => existsSync(j))) throw missing("VDMJ 与 QuickCheck");

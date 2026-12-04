@@ -104,7 +104,7 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 
 ### 从哪里开始
 
-**预览常开。** 主会话做任何 ssot 任务，从开始到结束都让该设计的 `ssot serve` 在运行：开始时先运行 `ssot comment <design>`，能读出批注说明端口上已有服务这个设计的 `ssot serve`，直接用它；否则在后台终端起 `ssot serve <design>`（端口被别的设计占着时换 `--port`），取它打印的地址。同时在一个输出会唤醒你的后台终端里运行 `ssot comment <design> watch`（omp 里用 `exec_command` 起它再挂 `monitor`，条件 `^ssot 批注`），用户在页面上每落一条批注、回复、改或删一句话、标为已解决或重新打开，它打一行，带批注号、落点、原话和回复命令；你自己的回复与批注不会唤醒你。此后每一次回复用户都附上页面链接；回复说到某张图或某个元素时，链接直接指到它：`http://localhost:<端口>/#/<图 id>?node=<节点 id>`（图 id 与 `ssot render` 列出的相同）。ssot 任务结束、用户不再看页面时，再结束这两个终端。派出去的子代理不起 `ssot serve`。
+**预览常开。** 主会话做任何 ssot 任务，从开始到结束都让该设计的 `ssot serve` 在运行：本会话已经起过、终端还在的，直接用它；否则在后台终端起 `ssot serve <design>`。它把设计的全部图写成 Artideck 画板 `artboard/ssot-<设计目录>`（放在设计所在的 git 仓库根的 `.artideck/` 下），打印画板链接、画板所在的项目目录，以及 board 表（页面、board、图 id、标题）；之后设计文件一改，只重写内容有变化的图。同一份设计同时有两个 `ssot serve` 时，它们写出的画板相同。此后每一次回复用户都附上画板链接；说到某张图时，在链接后加 `?page=<页面>` 并写出 board 名（页面与 board 取自 board 表，图 id 与 `ssot render` 列出的相同）。ssot 任务结束、用户不再看画板时，再结束这个终端。派出去的子代理不起 `ssot serve`。
 
 - 用户要建立或扩展结构：`ssot-write-level`（顶层视图是 `index`）。
 - 用户给出一条需求：`ssot-requirement`。
@@ -112,12 +112,12 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 - 日常开发落地了代码、改动了某个模块或处理了故障，要补充进 SSoT：`ssot-iterate`。
 - 把整座存量项目或旧设计迁入 SSoT：`ssot-migrate`（先立全局 C4 基线并结合全仓 commit/issue 热点筛掉常规 CRUD 区域，再对重点热点区域逐个接 `ssot-iterate`）。
 - 用户要求评审某个切片：对应的 verify skill。
-- 被一行批注唤醒，或用户说页面上有批注：运行 `ssot comment <design>` 读全。一条批注是用户对图上那个位置说的话，按它说的内容从上面几项里选起点；处理之后用 `reply` 写明改了什么，或为什么不改。`resolve` 只在用户说这一条已经解决时用，否则留给用户在页面上标。要问用户某个元素的事，用 `add` 把问题落在图上那个节点或箭头上。
+- 画板上的评论由 Artideck 送到会话（装了 Artideck 对该 harness 的集成时它直接唤醒你）。被评论唤醒，或用户说画板上有评论：在 `ssot serve` 打印的项目目录下运行 `adeck comment list --artifact <画板> --sections all --detail --json` 读全。一条评论是用户对图上那个位置说的话：`anchor.board` 是哪张图（对照 board 表），`anchor.nodes[].name` 是 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（写法见第七节 `ssot serve`；落在空白处时没有），`stale` 为真说明那张图在评论落下之后改过。按它说的内容从上面几项里选起点；处理之后用 `adeck comment reply --thread <id> --text <话>` 写明改了什么，或为什么不改。`adeck comment resolve` 只在用户说这一条已经解决时用，否则留给用户在画板上标。要问用户某张图上的事，用 `adeck comment add --artifact <画板> --board <board> --text <话>`，在话里写出节点名。
 - 不确定已写下的东西是否一致：运行 `ssot status <design>`。它只报两类事实：已写下内容里的 error（交给拥有那个切片的写作 skill，先 LikeC4，再 VDM，再 Quint），以及带 `#contract` 却还没有模块的元素（这个标签是已经做出的深入选择，模块缺了说明这次深入没做完；`check` 把它报成 `contract.module` 的 error，`status` 排在其余 error 之后单独报）。“没有前沿”不说明需求已经兑现，也不说明该往下写什么。
 
 **越界提示。** 写作 skill 开始时运行 `git rev-parse HEAD` 记下开始时的提交；交付前运行 `ssot check <design> --scope <本切片的视图> --base <开始时的提交>`。它列出落在本切片之外的改动并提示应交给谁；列出的改动不是本切片可改的，撤回它，写进交付。
 
-**不保存过程状态。** 没有“已确认”“已评审”“已判断”的记录；判断与评审的结论只出现在本次交付里，设计里看得到的只有被写下的载体。用户在页面上的批注是对会话说的话，不写进设计目录。
+**不保存过程状态。** 没有“已确认”“已评审”“已判断”的记录；判断与评审的结论只出现在本次交付里，设计里看得到的只有被写下的载体。用户在画板上的评论是对会话说的话，不写进设计目录。
 
 ## 六、单向可验证
 
@@ -142,12 +142,7 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 | `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务 |
 | `ssot check <design> --scope <视图 id>` | 仍编译全部内容，模拟、回放、QuickCheck 只在该视图的切片闭包内运行，只报告归属于该视图节点的诊断 |
 | `ssot check <design> --scope <视图 id> --base <rev>` | 另列出 `<rev>` 之后落在该作用域之外的改动 |
-| `ssot serve <design> [--port N]` | 在本地网页（默认端口 5180）上交互浏览 `ssot render` 的同一批图，图例浮在画布角上、不随图平移缩放（`L` 收起），侧栏按上下级排成树（整栏与每个分支都可以收起），点图上的下钻标注打开下一层，设计文件改动后自动重画；用户按 `C` 或右键在图上任意位置留批注（节点上、箭头上或空白处），批注以图钉叠在图上，指着的元素后来改过或已不在图上时图钉标出；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
-| `ssot comment <design> [--all] [--port N]` | 列出用户在 `ssot serve` 页面上留的未解决批注：编号、落在哪张图的哪个节点、哪条箭头或哪片空白处（空白处给出图的坐标与最近的几个节点）、指着的元素落下之后改过或已不在图上、每句话（含已编辑、已删除）、在等谁回复；`--all` 连已解决的一起列。以下各条都要该设计的 `ssot serve` 正在这个端口上运行 |
-| `ssot comment <design> watch [--port N]` | 一直运行：连上时已有等 agent 回复的批注先打一行，之后用户在页面上的每个动作打一行；agent 的动作不打。`ssot serve` 重启时自动重连，断开期间的动作不漏 |
-| `ssot comment <design> reply <批注号> [--text <话>] [--port N]` | 在一条批注下面回复，页面上随即显示；不给 `--text` 时从标准输入读 |
-| `ssot comment <design> resolve <批注号> [--port N]` | 把一条批注标为已解决 |
-| `ssot comment <design> add --diagram <图 id> (--node <节点 id> \| --edge <起点>-><终点>[#n] \| --x X --y Y) [--text <话>] [--port N]` | agent 自己在图上落一条批注问用户；`#n` 指这两端之间的第 n 条箭头 |
+| `ssot serve <design>` | 把 `ssot render` 的同一批图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约、接线，页内按下钻的上下级排成树并连线；board 就是 `ssot render` 导出的那张图，带图例。用户在节点或箭头上留的评论锚定到 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（id 里字母、数字、`_`、`-` 以外的字符写成 `-`；`--n` 指这两端之间的第 n 条箭头；箭头只在它的标签上能被点中），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是盒子图（id `box:<模块名>`）和它下面一层的承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）与读写表（id `access:<模块名>`，只在模块有 `state` 时）、接线索引（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是组合图（id `composition:<模块名>`）和它下面一层的性质图（id `properties:<模块名>`） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样规格里求一个 VDM 表达式，用来构造违反实例 |
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |

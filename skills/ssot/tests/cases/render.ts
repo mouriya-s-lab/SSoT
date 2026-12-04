@@ -18,6 +18,73 @@ import { type Point, type Rect, routeEdges } from "../../scripts/src/render/rout
 import { c4Svg } from "../../scripts/src/render/svg";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
+import { contractExamples } from "../../scripts/src/compile/vdm";
+import { projectExamples } from "../../scripts/src/render/examples";
+import { projectTrace } from "../../scripts/src/render/trace";
+import type { ItfState, ItfValue } from "../../scripts/src/itf";
+
+/**
+ * 例子图：多个允许结果全部列出并说明契约不规定；pre 每条给出它拒绝的最小调用；被其余条款蕴含的 post 条款指出谁也排除它；
+ * 新身份标出；条款保留源码写法（含 `~`）；不变式的绑定名换回字段名。
+ */
+async function verifyExamples(fixture: string): Promise<void> {
+  const [module] = await contractExamples([join(fixture, "contract", "shop.holds.vdmsl")]);
+  assert.ok(module !== undefined && module.skipped === null, `例子枚举失败：${module?.skipped}`);
+  const d = projectExamples(module);
+  const port = (name: string) => {
+    const p = d.ports.find((x) => x.name === name);
+    assert.ok(p !== undefined && p.kind === "port", `缺少端口 ${name}`);
+    return p;
+  };
+  const reserve = port("reserve");
+  const results = reserve.cases.map((c) => c.results.map((r) => [r.result, r.cells[1]!.text]));
+  assert.deepEqual(reserve.cases.map((c) => c.when.split("，")[0]), ["it ∉ released", "it ∈ released"]);
+  assert.deepEqual(results, [[["Rejected", "∅（不变）"], ["h1", "∅ → {h1↦i1}"]], [["Rejected", "∅（不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
+  assert.match(reserve.cases[0]!.note ?? "", /不规定选哪个/);
+  assert.deepEqual(reserve.refusals, [{ clause: "h not in set dom held", example: "reserve(i1, h1)，held = {h1↦i1}", note: null }]);
+  assert.equal(reserve.wrongs[0]!.note, "第 2 条也排除它", "被第二条蕴含的条款应指出第二条也排除同一做法");
+  assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 Rejected；或者 held 少了 h1↦i1");
+  assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1}（不变）")), "幂等的再次释放应作为单独一类情况出现");
+  const mint = port("mint");
+  assert.equal(mint.cases[0]!.results[0]!.result, "h1（新）");
+  assert.equal(mint.wrongs[0]!.clause, "h not in set dom held~");
+  assert.deepEqual(d.state?.inv, [{ clause: "rng held inter released = {}", example: "released = {i1}，held = {h1↦i1}", note: null }]);
+}
+
+/** 轨迹图：不改变任何显示列的步骤折叠，改变显示列的步骤即使与焦点无关也不折叠；跨崩溃送达的消息标出发出它的运行已退出。 */
+function verifyTrace(): void {
+  const str = (v: string): ItfValue => ({ t: "str", v });
+  const set = (...xs: string[]): ItfValue => ({ t: "set", items: xs.map(str) });
+  const state = (action: string | null, box: ItfValue, got: ItfValue, epoch: number): ItfState =>
+    ({ action, vars: new Map([["box", box], ["got", got], ["epoch", { t: "int", v: BigInt(epoch) }]]) });
+  const states = [
+    state(null, set(), set(), 0),
+    state("send", set("m1"), set(), 0),
+    state("idle", set("m1"), set(), 0),
+    state("crash", set("m1"), set(), 1),
+    state("peek", set("m1"), set("x"), 1),
+    state("idle", set("m1"), set("x"), 1),
+    state("accept", set(), set("x", "m1"), 1),
+  ];
+  const d = projectTrace({
+    module: "toy", target: { kind: "witness", name: "witnessLate", comment: [] },
+    participants: [
+      { id: "sender", name: "发送方", actions: ["send", "idle"], run: "epoch" },
+      { id: "receiver", name: "接收方", actions: ["peek", "accept"], run: null },
+      { id: "env", name: "崩溃环境", actions: ["crash"], run: null },
+    ],
+    composition: { module: "toy", nodes: [], edges: [
+      { kind: "put", step: "send", wire: "box" }, { kind: "take", wire: "box", step: "accept" },
+      { kind: "update", wire: "got", step: "accept" }, { kind: "update", wire: "got", step: "peek" }, { kind: "update", wire: "epoch", step: "crash" },
+    ] },
+    columns: ["got"], params: new Map(), callVar: null, corpus: [], seed: "1",
+    trace: { file: "t.itf.json", status: null, states },
+  });
+  assert.deepEqual(d.rows.map((r) => r.kind === "folded" ? `folded:${r.steps.join(",")}` : r.kind === "initial" ? "initial" : `${r.kind}:${r.step}`),
+    ["initial", "step:1", "folded:2", "restart:3", "step:4", "folded:5", "step:6"], "只折叠不改变 got 的步骤；peek 改变 got，不能折叠");
+  assert.deepEqual(d.lanes.map((l) => l.id), ["sender", "receiver"]);
+  assert.deepEqual(d.messages, [{ from: { lane: "sender", step: 1 }, to: { lane: "receiver", step: 6 }, label: "box m1", stale: "发出它的运行 #0 已退出（现在是 #1）" }]);
+}
 
 const C4_FIXTURE = `specification {
   element actor { notation 'Person' style { shape person } }
@@ -375,6 +442,8 @@ export async function verifyRenderProjections(): Promise<number> {
     verifyRouting();
     verifyIcons();
     verifyVdmViews();
+    await verifyExamples(fixture);
+    verifyTrace();
     const peekDiagram = projectComposition(peekIr, peekCompiled.module, vdm.project);
     assert.deepEqual(peekDiagram, {
       module: "peek",
@@ -394,7 +463,7 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "read", contract: "shop_worker", step: "peekFeedback" },
       ],
     });
-    return 27;
+    return 29;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

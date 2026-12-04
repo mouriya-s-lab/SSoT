@@ -1,0 +1,161 @@
+import type { ExampleModule, ExampleOperation, ExampleOutcome, ExampleValue } from "../compile/vdm";
+import { assertNever } from "../diag";
+
+/** 一个字段格：调用前的值，或调用前 → 调用后；changed 时这一格被这次调用改写。 */
+export interface ExampleCell {
+  readonly text: string;
+  readonly changed: boolean;
+}
+
+/** 一个允许的结果：返回值与每个字段列的格。 */
+export interface ExampleResultRow {
+  readonly result: string;
+  readonly cells: readonly ExampleCell[];
+}
+
+/** 一类情况：区分它的条件、最小的那次调用、契约允许的全部结果。 */
+export interface ExampleCaseRow {
+  readonly when: string;
+  readonly call: string;
+  readonly results: readonly ExampleResultRow[];
+  readonly note: string | null;
+}
+
+/** 一条 pre、post 或 inv 合取项，以及它对应的例子（找不到时为 null）与补充说明。 */
+export interface ExampleClauseRow {
+  readonly clause: string;
+  readonly example: string | null;
+  readonly note: string | null;
+}
+
+export type ExamplePort =
+  | { readonly kind: "skipped"; readonly name: string; readonly reason: string }
+  | {
+      readonly kind: "port";
+      readonly name: string;
+      readonly signature: string;
+      readonly comment: string;
+      readonly access: string;
+      readonly columns: readonly string[];
+      readonly cases: readonly ExampleCaseRow[];
+      readonly hiddenCases: number;
+      readonly refusals: readonly ExampleClauseRow[];
+      readonly wrongs: readonly ExampleClauseRow[];
+      readonly complete: boolean;
+    };
+
+export interface ExamplesDiagram {
+  readonly module: string;
+  readonly element: string;
+  readonly skipped: string | null;
+  readonly ports: readonly ExamplePort[];
+  readonly state: { readonly comment: string; readonly inv: readonly ExampleClauseRow[] } | null;
+}
+
+export function exampleText(value: ExampleValue): string {
+  switch (value.kind) {
+    case "token": case "quote": case "bool": case "nil": case "other": return value.text;
+    case "set": return value.items.length === 0 ? "∅" : `{${value.items.map(exampleText).sort().join(", ")}}`;
+    case "seq": return `[${value.items.map(exampleText).join(", ")}]`;
+    case "tuple": return `(${value.items.map(exampleText).join(", ")})`;
+    case "map": return value.entries.length === 0 ? "∅" : `{${value.entries.map(([k, v]) => `${exampleText(k)}↦${exampleText(v)}`).sort().join(", ")}}`;
+    case "record": return `${value.name}(${value.fields.map((f) => `${f.name} = ${exampleText(f.value)}`).join(", ")})`;
+    default: return assertNever(value);
+  }
+}
+
+const isEmpty = (value: ExampleValue): boolean =>
+  (value.kind === "set" || value.kind === "seq") ? value.items.length === 0 : value.kind === "map" ? value.entries.length === 0 : false;
+
+const mentions = (text: string, name: string): boolean => new RegExp(`(?<![\\w\`'])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w'])`).test(text);
+
+/** 一次调用连同读到的状态：只列条件提到的字段和非空字段，全空时写“状态为空”。 */
+function situation(op: string, args: readonly ExampleValue[], fields: readonly string[], before: readonly ExampleValue[], clause: string): string {
+  const shown = fields.flatMap((f, i) => mentions(clause, f) || !isEmpty(before[i]!) ? [`${f} = ${exampleText(before[i]!)}`] : []);
+  return `${op}(${args.map(exampleText).join(", ")})${shown.length > 0 ? `，${shown.join("，")}` : fields.length > 0 ? "，状态为空" : ""}`;
+}
+
+/** 两个值的差：集合与映射按元素说多了什么、少了什么、哪一项不同，其余值整体比较。 */
+function difference(field: string, allowed: ExampleValue, wrong: ExampleValue): string[] {
+  if (exampleText(allowed) === exampleText(wrong)) return [];
+  if ((allowed.kind === "set" || allowed.kind === "seq") && (wrong.kind === "set" || wrong.kind === "seq")) {
+    const a = allowed.items.map(exampleText), w = wrong.items.map(exampleText);
+    const extra = w.filter((x) => !a.includes(x)), missing = a.filter((x) => !w.includes(x));
+    return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : [])];
+  }
+  if (allowed.kind === "map" && wrong.kind === "map") {
+    const a = new Map(allowed.entries.map(([k, v]) => [exampleText(k), exampleText(v)])), w = new Map(wrong.entries.map(([k, v]) => [exampleText(k), exampleText(v)]));
+    const extra = [...w].filter(([k]) => !a.has(k)).map(([k, v]) => `${k}↦${v}`);
+    const missing = [...a].filter(([k]) => !w.has(k)).map(([k, v]) => `${k}↦${v}`);
+    const changed = [...w].filter(([k, v]) => a.has(k) && a.get(k) !== v).map(([k, v]) => `${field}(${k}) 是 ${v} 而不是 ${a.get(k)}`);
+    return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : []), ...changed];
+  }
+  return [`${field} 是 ${exampleText(wrong)} 而不是 ${exampleText(allowed)}`];
+}
+
+/** 错误结果与一个允许结果的差；离它同样近的允许结果有几个，就用“或者”并列几种说法。 */
+function wrongText(writes: readonly string[], allowed: readonly ExampleOutcome[], wrong: ExampleOutcome): string {
+  return allowed.map((a) => {
+    const parts: string[] = [];
+    if (a.result !== null && wrong.result !== null && exampleText(a.result) !== exampleText(wrong.result))
+      parts.push(`返回 ${exampleText(wrong.result)} 而不是 ${exampleText(a.result)}${a.fresh && a.result.kind === "token" ? "（新）" : ""}`);
+    writes.forEach((f, i) => parts.push(...difference(f, a.after[i]!, wrong.after[i]!)));
+    return parts.join("，");
+  }).join("；或者 ");
+}
+
+const others = (alsoFalse: readonly number[], verb: string): string | null =>
+  alsoFalse.length === 0 ? null : `${alsoFalse.map((i) => `第 ${i + 1} 条`).join("、")}${verb}`;
+
+function port(op: ExampleOperation): ExamplePort {
+  if (op.skipped !== null) return { kind: "skipped", name: op.name, reason: op.skipped };
+  const writes = new Set(op.writes);
+  const reads = op.fields.filter((f) => !writes.has(f));
+  const access = [reads.length > 0 ? `读 ${reads.join("、")}` : "", op.writes.length > 0 ? `写 ${op.writes.join("、")}` : ""].filter((s) => s !== "").join(" · ");
+  const signature = `${op.name}(${op.params.join(", ")})${op.result === null ? "" : ` → ${op.result}`}`;
+  const cases = op.cases.map((c): ExampleCaseRow => ({
+    when: c.facts.length > 0 ? c.facts.join("，") : op.cases.length > 1 ? "其余情况" : "满足 pre 的任何调用",
+    call: `${op.name}(${c.args.map(exampleText).join(", ")})`,
+    results: c.outcomes.map((o) => ({
+      result: o.result === null ? "" : `${exampleText(o.result)}${o.fresh && o.result.kind === "token" ? "（新）" : ""}`,
+      cells: op.fields.map((f, i) => {
+        const before = exampleText(c.before[i]!), w = op.writes.indexOf(f);
+        if (w < 0) return { text: before, changed: false };
+        const after = exampleText(o.after[w]!);
+        return after === before ? { text: `${before}（不变）`, changed: false } : { text: `${before} → ${after}`, changed: true };
+      }),
+    })),
+    note: c.outcomes.length === 0
+      ? "在例子范围内找不到契约允许的结果"
+      : [c.outcomes.length + c.more > 1 ? `契约允许以上 ${c.outcomes.length + c.more} 种结果中的任何一种，不规定选哪个` : "", c.outcomes.some((o) => o.fresh) ? "（新）表示调用前没有的身份；换成别的新身份也同样允许" : ""].filter((s) => s !== "").join("；") || null,
+  }));
+  const refusals = op.refusals.map((r): ExampleClauseRow => {
+    const clause = op.pre[r.conjunct]!;
+    return r.args === null
+      ? { clause, example: null, note: "不变式与前面各条成立时，这一条在例子范围内总成立" }
+      : { clause, example: situation(op.name, r.args, op.fields, r.before, clause), note: others(r.alsoFalse, "也不成立") };
+  });
+  const wrongs = op.wrongs.map((w): ExampleClauseRow => {
+    const clause = op.post[w.conjunct]!;
+    return w.args === null
+      ? { clause, example: null, note: "在例子范围内找不到只被这一条排除的结果" }
+      : { clause, example: `${situation(op.name, w.args, op.fields, w.before, clause)}：${wrongText(op.writes, w.allowed, w.wrong)}`, note: others(w.alsoFalse, "也排除它") };
+  });
+  return { kind: "port", name: op.name, signature, comment: op.comment, access, columns: op.fields, cases, hiddenCases: Math.max(0, op.groups - op.cases.length), refusals, wrongs, complete: op.complete };
+}
+
+export function projectExamples(module: ExampleModule): ExamplesDiagram {
+  const element = module.name.replaceAll("_", ".");
+  if (module.skipped !== null) return { module: module.name, element, skipped: module.skipped, ports: [], state: null };
+  const inv = module.inv.map((c): ExampleClauseRow => {
+    const state = c.state;
+    return state === null
+      ? { clause: c.text, example: null, note: "在例子范围内找不到违反它的状态" }
+      : { clause: c.text, example: module.fields.flatMap((f, i) => mentions(c.text, f) || !isEmpty(state[i]!) ? [`${f} = ${exampleText(state[i]!)}`] : []).join("，"), note: others(c.alsoFalse, "也不成立") };
+  });
+  return {
+    module: module.name, element, skipped: null,
+    ports: module.operations.map(port),
+    state: module.inv.length === 0 ? null : { comment: module.stateComment ?? "", inv },
+  };
+}

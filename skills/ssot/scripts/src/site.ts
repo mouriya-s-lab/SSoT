@@ -1,10 +1,10 @@
-// 一份设计的全部图：C4 逻辑视图 → 部署视图 → 契约分层图 → 每个契约模块的盒子图、承诺图、类型图、读写表 → 接线索引 → 每张接线图的组合图与性质图。
+// 一份设计的全部图：C4 逻辑视图 → 部署视图 → 契约分层图 → 每个契约模块的盒子图、承诺图、类型图、读写表、例子图 → 接线索引 → 每张接线图的组合图、性质图与轨迹图。
 // ssot render 把每张图截成 PNG；ssot serve 把同一份结果写成 Artideck 画板。
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintModule, compileBehavior } from "./compile/quint";
-import { type ProofObligation, checkObligations, compileVdm } from "./compile/vdm";
+import { type ProofObligation, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
 import { type Diagnostic, assertNever, element, global } from "./diag";
 import { generateContract } from "./gen/contract";
 import { elementOfModule } from "./model";
@@ -15,14 +15,15 @@ import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c
 import { type CompositionDiagram, projectComposition, propertyColumns } from "./render/composition";
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
-import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, traceSvg, typesSvg, wiringsSvg } from "./render/svg";
+import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, examplesSvg, layersSvg, promisesSvg, propertiesSvg, traceSvg, typesSvg, wiringsSvg } from "./render/svg";
+import { type ExamplesDiagram, projectExamples } from "./render/examples";
 import { type TraceDiagram, projectTrace } from "./render/trace";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
 import { type PropertiesDiagram, type WiringSummary, projectProperties, projectWiring } from "./render/wiring";
 
-export type DiagramKind = "view" | "deployment" | "layers" | "box" | "promises" | "types" | "access" | "wirings" | "composition" | "properties" | "trace";
+export type DiagramKind = "view" | "deployment" | "layers" | "box" | "promises" | "types" | "access" | "examples" | "wirings" | "composition" | "properties" | "trace";
 
 /** 图上一条箭头（SVG 里 data-edge 的值是它的下标）。 */
 export interface SiteEdge {
@@ -83,10 +84,11 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     const behaviorFiles = files(join(root, "behavior"), ".qnt");
     for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
     const generated = new Set(["contract", ...owner.keys(), ...contract.callModules]);
-    // 证明义务在自己的进程里跑，与行为编译并行。
-    const [modules, checked] = await Promise.all([
+    // 证明义务与契约例子各在自己的进程里跑，与行为编译并行。
+    const [modules, checked, examples] = await Promise.all([
       Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, (path) => path.replace(stage, root), { origins: contract.origins, subjectOf }))),
       checkObligations(vdmFiles, null),
+      contractExamples(vdmFiles),
     ]);
     if (checked.kind === "failed") return { kind: "failed", diagnostics: [...front, ...modules.flatMap((m) => m.diagnostics), checked.diagnostic] };
     const obligations: readonly ProofObligation[] = checked.obligations;
@@ -136,7 +138,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const toBox = new Map(layers.modules.map((l) => [l.module, { kind: "box", diagram: `box:${l.module}`, node: null } as const]));
       diagrams.push(layersEntry(layers, await layersSvg(layers, toBox)));
     }
-    // 每个契约模块：盒子图，和它下面一层的承诺图、类型图、读写表（有状态时）。
+    // 每个契约模块：盒子图，和它下面一层的承诺图、类型图、读写表（有状态时）、例子图。
     for (const m of contractModules) {
       const box = projectBox(m, obligations), types = projectTypes(vdm.project, m.name, obligations), table = tables.get(m.name);
       const drills: BoxDrills = { promises: `promises:${m.name}`, access: table !== undefined ? `access:${m.name}` : null, types: `types:${m.name}`, typeIds: typeIdsByName(types) };
@@ -144,6 +146,8 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       diagrams.push(promisesEntry(box, promisesSvg(box)));
       diagrams.push(typesEntry(types, await typesSvg(types)));
       if (table !== undefined) diagrams.push(accessEntry(table, accessSvg(table)));
+      const example = examples.find((e) => e.name === m.name);
+      if (example !== undefined) { const d = projectExamples(example); diagrams.push(examplesEntry(d, examplesSvg(d))); }
     }
     // 接线这一面：接线索引是入口，每张接线图的组合图在它下面，性质图在组合图下面。
     if (compositions.length > 0) {
@@ -293,6 +297,13 @@ function accessEntry(table: AccessTable, svg: SvgPart): SiteDiagram {
 
 function wiringsEntry(wirings: readonly WiringSummary[], svg: SvgPart): SiteDiagram {
   return { id: "wirings", file: "wirings.png", kind: "wirings", title: "Wirings", description: "Each wiring diagram is drawn around one concern", parent: null, svg, nodes: wirings.map((w) => w.module), edges: [] };
+}
+
+function examplesEntry(e: ExamplesDiagram, svg: SvgPart): SiteDiagram {
+  return {
+    id: `examples:${e.module}`, file: `examples-${e.module}.png`, kind: "examples", title: `契约例子 · ${e.module}`, description: e.element, parent: `box:${e.module}`, svg,
+    nodes: [...e.ports.map((p) => `port:${p.name}`), ...(e.state !== null ? ["state"] : [])], edges: [],
+  };
 }
 
 function propertiesEntry(p: PropertiesDiagram, svg: SvgPart): SiteDiagram {

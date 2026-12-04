@@ -11,6 +11,7 @@ import type { TypeNode, TypeShape, TypesDiagram } from "./types";
 import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import type { CompositionDiagram, CompositionNode } from "./composition";
 import type { TraceCell, TraceDiagram, TraceLane, TraceRow } from "./trace";
+import type { ExampleClauseRow, ExamplePort, ExamplesDiagram } from "./examples";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, routeEdges } from "./route";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
@@ -1323,6 +1324,141 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
   ];
   const title = diagram.kind === "violation" ? `违例轨迹 · ${diagram.module}` : `覆盖目标轨迹 · ${diagram.module} · ${diagram.target}`;
   return frame(title, "每个参与者一条泳道，从上往下是时间；右侧是性质读到的值", tableWidth + 56, 95 + bottom + 40, `<g transform="translate(28,95)">${body}</g>`, [legend]);
+}
+
+const MONO = "Menlo, Consolas, monospace";
+const GRID_SIZE = 12.5, GRID_LINE = 17, GRID_PAD = 9;
+
+interface GridCell { readonly text: string; readonly mono: boolean; readonly fill: string | null; readonly color: string; readonly weight: "normal" | "bold"; readonly span: number }
+interface GridRow { readonly cells: readonly GridCell[]; readonly rule: "strong" | "light" }
+const cell = (text: string, options: Partial<Omit<GridCell, "text">> = {}): GridCell =>
+  ({ text, mono: options.mono ?? false, fill: options.fill ?? null, color: options.color ?? INK, weight: options.weight ?? "normal", span: options.span ?? 1 });
+
+/** 一张表：表头一行，每格按列宽折行；span 大于 1 的格横跨后面的列。 */
+function grid(x: number, y: number, columns: readonly { readonly title: string; readonly width: number }[], rows: readonly GridRow[]): { readonly svg: string; readonly height: number } {
+  const width = columns.reduce((s, c) => s + c.width, 0);
+  const starts = columns.map((_, i) => x + columns.slice(0, i).reduce((s, c) => s + c.width, 0));
+  const placed = rows.map((row) => {
+    let column = 0;
+    const cells = row.cells.map((c) => {
+      const w = columns.slice(column, column + c.span).reduce((s, col) => s + col.width, 0);
+      const at = starts[column]!;
+      column += c.span;
+      return { cell: c, x: at, width: w, lines: sizedWrap(c.text, w - 2 * GRID_PAD, GRID_SIZE) };
+    });
+    return { row, cells, height: Math.max(30, ...cells.map((c) => c.lines.length * GRID_LINE + 2 * GRID_PAD - 4)) };
+  });
+  const head = 28;
+  let svg = `<rect x="${x}" y="${y}" width="${width}" height="${head}" fill="#f6f7f9"/>`;
+  columns.forEach((c, i) => { svg += text(starts[i]! + GRID_PAD, y + 18.5, [c.title], "start", 12, "bold", MUTED); });
+  let at = y + head;
+  for (const p of placed) {
+    svg += `<line x1="${x}" x2="${x + width}" y1="${at}" y2="${at}" stroke="${p.row.rule === "strong" ? "#c9d1d9" : "#edf0f3"}"/>`;
+    for (const c of p.cells) {
+      if (c.cell.fill !== null) svg += `<rect x="${c.x + 3}" y="${at + 4}" width="${c.width - 6}" height="${p.height - 8}" rx="4" fill="${c.cell.fill}"/>`;
+      const lines = c.lines.map((line, j) => `<tspan x="${c.x + GRID_PAD}" dy="${j === 0 ? 0 : GRID_LINE}">${esc(line)}</tspan>`).join("");
+      svg += `<text x="${c.x + GRID_PAD}" y="${at + GRID_PAD + 10}" font-size="${GRID_SIZE}" font-weight="${c.cell.weight}" fill="${c.cell.color}"${c.cell.mono ? ` font-family="${MONO}"` : ""}>${lines}</text>`;
+    }
+    at += p.height;
+  }
+  svg += `<rect x="${x}" y="${y}" width="${width}" height="${at - y}" rx="6" fill="none" stroke="#c9d1d9"/>`;
+  return { svg, height: at - y };
+}
+
+const EXAMPLES_CARD = 1180, EXAMPLES_PAD = 18;
+
+function clauseGrid(x: number, y: number, width: number, title: string, example: string, rows: readonly ExampleClauseRow[]): { readonly svg: string; readonly height: number } {
+  const clauseWidth = Math.round(width * 0.36), noteWidth = 200;
+  return grid(x, y, [{ title, width: clauseWidth }, { title: example, width: width - clauseWidth - noteWidth }, { title: "说明", width: noteWidth }],
+    rows.map((r) => ({
+      rule: "light",
+      cells: [cell(r.clause, { mono: true }), cell(r.example ?? "—", { color: r.example === null ? MUTED : INK }), cell(r.note ?? "", { color: MUTED })],
+    })));
+}
+
+function portCard(p: ExamplePort, width: number): { readonly svg: string; readonly height: number } {
+  const inner = width - 2 * EXAMPLES_PAD, x = EXAMPLES_PAD;
+  let body = "", y = 30;
+  if (p.kind === "skipped") {
+    body += text(x, y, [p.name], "start", 16, "bold");
+    body += text(x, y + 24, sizedWrap(`没有例子：${p.reason}`, inner, 13), "start", 13, "normal", MUTED);
+    return { svg: body, height: y + 44 };
+  }
+  body += text(x, y, [p.signature], "start", 16, "bold");
+  if (p.access !== "") body += text(width - EXAMPLES_PAD, y, [p.access], "end", 12.5, "normal", MUTED);
+  y += 8;
+  if (p.comment !== "") {
+    const lines = sizedWrap(p.comment, inner, 13.5);
+    body += text(x, y + 18, lines, "start", 13.5, "normal", INK);
+    y += lines.length * Math.round(13.5 * 1.36) + 6;
+  }
+  const section = (label: string): void => { y += 26; body += text(x, y, [label], "start", 13.5, "bold", CONTRACT); y += 10; };
+
+  section("契约允许的结果：每类情况取最小的一次调用");
+  const hasResult = p.cases.some((c) => c.results.some((r) => r.result !== ""));
+  const fixed = 220 + 190 + (hasResult ? 130 : 0);
+  const fieldWidth = p.columns.length === 0 ? 0 : Math.max(130, Math.floor((inner - fixed) / p.columns.length));
+  const columns = [{ title: "情况", width: 220 }, { title: "调用", width: 190 }, ...p.columns.map((c) => ({ title: c, width: fieldWidth })), ...(hasResult ? [{ title: "返回", width: 130 }] : [])];
+  const span = columns.length;
+  const rows: GridRow[] = [];
+  for (const c of p.cases) {
+    c.results.forEach((r, i) => rows.push({
+      rule: i === 0 ? "strong" : "light",
+      cells: [
+        cell(i === 0 ? c.when : "", { weight: "bold" }),
+        cell(i === 0 ? c.call : "或", { mono: i === 0, color: i === 0 ? INK : MUTED }),
+        ...r.cells.map((f) => cell(f.text, { fill: f.changed ? CHANGED : null, weight: f.changed ? "bold" : "normal", color: f.changed ? INK : MUTED })),
+        ...(hasResult ? [cell(r.result, { weight: "bold" })] : []),
+      ],
+    }));
+    if (c.results.length === 0) rows.push({ rule: "strong", cells: [cell(c.when, { weight: "bold" }), cell(c.call, { mono: true }), cell("—", { span: span - 2, color: MUTED })] });
+    if (c.note !== null) rows.push({ rule: "light", cells: [cell(""), cell(c.note, { span: span - 1, color: MUTED })] });
+  }
+  if (p.hiddenCases > 0) rows.push({ rule: "strong", cells: [cell(`另有 ${p.hiddenCases} 类情况没有画出`, { span, color: MUTED })] });
+  const cases = grid(x, y, columns, rows);
+  body += cases.svg; y += cases.height;
+  if (!p.complete) { y += 20; body += text(x, y, ["情况太多，例子只枚举了最小的一部分调用"], "start", 12, "normal", MUTED); }
+
+  section("不能这样调用：pre 的每一条，和它拒绝的最小调用");
+  if (p.refusals.length === 0) { y += 8; body += text(x, y + 4, ["没有 pre：满足不变式的任何状态下都可以调用"], "start", 13, "normal", MUTED); y += 8; }
+  else { const g = clauseGrid(x, y, inner, "pre 条件", "违反它的最小调用", p.refusals); body += g.svg; y += g.height; }
+
+  section("契约排除的结果：post 的每一条，和它排除的、离允许结果最近的做法");
+  const g = clauseGrid(x, y, inner, "post 条件", "被它排除的做法", p.wrongs); body += g.svg; y += g.height;
+  return { svg: body, height: y + EXAMPLES_PAD };
+}
+
+export function examplesSvg(diagram: ExamplesDiagram): SvgPart {
+  const width = EXAMPLES_CARD;
+  let body = "", y = 0;
+  if (diagram.skipped !== null) {
+    body += text(0, 20, sizedWrap(`这个盒子没有例子：${diagram.skipped}`, width, 14), "start", 14, "normal", MUTED);
+    y = 50;
+  } else {
+    const index = diagram.ports.map((p) => p.name).join(" · ");
+    body += text(0, 18, sizedWrap(`端口：${index}`, width, 13.5), "start", 13.5, "bold", INK);
+    body += text(0, 42, sizedWrap("例子取自很小的状态：每种身份 2 个、集合与映射至多 2 项，调用可以用第 3 个新身份；结果最多改动 2 处。", width, 12), "start", 12, "normal", MUTED);
+    y = 60;
+    for (const p of diagram.ports) {
+      const card = portCard(p, width);
+      body += `<g data-node="port:${esc(p.name)}" transform="translate(0,${y})"><rect x="0" y="0" width="${width}" height="${card.height}" rx="10" fill="#fff" stroke="#c9d1d9"/>${card.svg}</g>`;
+      y += card.height + 22;
+    }
+    if (diagram.state !== null) {
+      const inner = width - 2 * EXAMPLES_PAD;
+      let s = text(EXAMPLES_PAD, 30, ["状态不变式：每一条，和违反它的最小状态"], "start", 16, "bold");
+      let h = 40;
+      if (diagram.state.comment !== "") { const lines = sizedWrap(diagram.state.comment, inner, 13.5); s += text(EXAMPLES_PAD, h + 14, lines, "start", 13.5); h += lines.length * Math.round(13.5 * 1.36) + 10; }
+      const g = clauseGrid(EXAMPLES_PAD, h, inner, "不变式", "不允许出现的状态", diagram.state.inv);
+      s += g.svg; h += g.height + EXAMPLES_PAD;
+      body += `<g data-node="state" transform="translate(0,${y})"><rect x="0" y="0" width="${width}" height="${h}" rx="10" fill="#fff" stroke="#c9d1d9"/>${s}</g>`;
+      y += h + 22;
+    }
+  }
+  const legend: LegendEntry[] = [
+    { swatch: 30, label: "这次调用改写的字段（调用前 → 调用后）", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="${CHANGED}"/>` },
+  ];
+  return frame(`契约例子 · ${diagram.module}`, `${diagram.element} · 每个端口用小例子讲契约：允许什么结果、拒绝什么调用、排除什么做法`, width + 56, 95 + y + 10, `<g transform="translate(28,95)">${body}</g>`, [legend]);
 }
 
 export async function screenshotSvg(browser: Browser, image: SvgPart, path: string): Promise<void> {

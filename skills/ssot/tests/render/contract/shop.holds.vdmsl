@@ -1,0 +1,47 @@
+-- 例子图夹具：锁库与释放互斥；reserve 在未释放时可接纳也可拒绝，mint 给出新的锁库身份。
+module shop_holds
+exports
+  types
+    HoldId; ItemId; struct Rejected
+  operations
+    reserve : ItemId * HoldId ==> HoldId | Rejected;
+    release : ItemId ==> ();
+    mint : ItemId ==> HoldId
+definitions
+types
+  HoldId = token;
+  ItemId = token;
+  Rejected = <Rejected>;
+
+-- 已关闭锁库窗口的订单项，与未释放的锁库属于哪个订单项。
+state Holds of
+  released : set of ItemId
+  held     : map HoldId to ItemId
+inv mk_Holds(rs, hs) ==
+  rng hs inter rs = {}
+init s == s = mk_Holds({}, {|->})
+end
+
+operations
+  -- 已释放的订单项一律拒绝；被接纳的锁库记入 held。
+  reserve(it : ItemId, h : HoldId) r : HoldId | Rejected
+  ext rd released
+      wr held
+  pre h not in set dom held
+  post (it in set released => r = <Rejected>) and
+       ((r = h and it not in set released and held = held~ munion {h |-> it}) or
+        (r = <Rejected> and held = held~));
+
+  -- 关闭订单项的锁库窗口并清空它的锁库；对同一订单项幂等。
+  release(it : ItemId)
+  ext wr released, held
+  post released = released~ union {it} and held = held~ :-> {it};
+
+  -- 为未释放的订单项开一个新的锁库。
+  mint(it : ItemId) h : HoldId
+  ext rd released
+      wr held
+  pre it not in set released
+  post h not in set dom held~ and held = held~ munion {h |-> it};
+
+end shop_holds

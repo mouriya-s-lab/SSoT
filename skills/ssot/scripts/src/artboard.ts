@@ -19,7 +19,7 @@ function sectionOf(kind: DiagramKind): Section {
   switch (kind) {
     case "view": return "c4";
     case "deployment": return "deployment";
-    case "layers": case "box": case "promises": case "types": case "access": return "contract";
+    case "layers": case "box": case "promises": case "types": case "access": case "examples": return "contract";
     case "wirings": case "composition": case "properties": case "trace": return "wiring";
     default: return assertNever(kind);
   }

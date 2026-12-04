@@ -15,6 +15,8 @@ import com.fujitsu.vdmj.tc.TCVisitorSet;
 import com.fujitsu.vdmj.in.definitions.INExplicitFunctionDefinition;
 import quickcheck.visitors.FixedRangeCreator;
 import com.fujitsu.vdmj.in.expressions.INExpression;
+import com.fujitsu.vdmj.in.patterns.INPattern;
+import com.fujitsu.vdmj.ast.lex.LexToken;
 import com.fujitsu.vdmj.mapper.ClassMapper;
 import com.fujitsu.vdmj.tc.TCNode;
 import com.fujitsu.vdmj.tc.modules.*;
@@ -552,6 +554,608 @@ public class Vdm {
     ctx.threadState.init();
     return executable.eval(ctx);
   }
+  /**
+   * Examples: every exported implicit operation is run against small enumerated states, so the examples board can show
+   * cases with every outcome the contract allows, the smallest call each pre conjunct refuses, and for each post conjunct
+   * the nearest outcome it excludes. All bounds are counts, never wall clock, so the examples do not depend on machine load.
+   * State collections hold at most 2 of 2 tokens per token type; arguments and outcomes may use a third, fresh token.
+   */
+  static final int STATE_TOKENS=2, ARG_TOKENS=3, POOL=3, LIMIT=64, STATES=50_000, SCENARIOS=20_000, SEARCHES=160, FRONTIER=4_000, GROUPS=8, OUTCOMES=6, FACTS=3;
+  record Lexed(List<LexToken> tokens, String[] lines) {}
+  static final Map<File,Lexed> lexedFiles=new HashMap<>();
+  static Lexed lexed(File file) throws Exception {
+    Lexed known=lexedFiles.get(file); if(known!=null) return known;
+    List<LexToken> tokens=new ArrayList<>();
+    LexTokenReader reader=new LexTokenReader(file,Dialect.VDM_SL);
+    try { for(LexToken t=reader.nextToken();;t=reader.nextToken()) { tokens.add(t); if(t.is(Token.EOF)) break; } }
+    finally { reader.close(); }
+    String[] lines=new String(java.nio.file.Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.UTF_8).split("\n",-1);
+    Lexed out=new Lexed(tokens,lines); lexedFiles.put(file,out); return out;
+  }
+  static boolean before(LexLocation a,LexLocation b) { return a.startLine<b.startLine || (a.startLine==b.startLine && a.startPos<b.startPos); }
+  static String at(LexLocation l) { return l.startLine+":"+l.startPos; }
+  static int index(String line,int pos) {
+    int tab=Math.max(1,com.fujitsu.vdmj.config.Properties.parser_tabstop), visual=1;
+    for(int i=0;i<line.length();i++) { if(visual>=pos) return i; visual+=line.charAt(i)=='\t'?tab-((visual-1)%tab):1; }
+    return line.length();
+  }
+  /** Source text from the start of `from` up to (not including) the start of `to`, comments dropped and whitespace collapsed. */
+  static String slice(Lexed src,LexLocation from,LexLocation to) {
+    StringBuilder out=new StringBuilder();
+    for(int line=from.startLine;line<=to.startLine;line++) {
+      String text=src.lines()[line-1];
+      int a=line==from.startLine?index(text,from.startPos):0, z=line==to.startLine?index(text,to.startPos):text.length();
+      String part=text.substring(a,Math.max(a,z));
+      int comment=part.indexOf("--"); if(comment>=0) part=part.substring(0,comment);
+      out.append(part).append(' ');
+    }
+    return unwrap(out.toString().replaceAll("\\s+"," ").trim());
+  }
+  static String unwrap(String text) {
+    if(!text.startsWith("(") || !text.endsWith(")")) return text;
+    int depth=0;
+    for(int i=0;i<text.length();i++) {
+      char c=text.charAt(i);
+      if(c=='(') depth++; else if(c==')' && --depth==0 && i<text.length()-1) return text;
+    }
+    return unwrap(text.substring(1,text.length()-1).trim());
+  }
+  static final Set<Token> OPENERS=EnumSet.of(Token.BRA,Token.SEQ_OPEN,Token.SET_OPEN), CLOSERS=EnumSet.of(Token.KET,Token.SEQ_CLOSE,Token.SET_CLOSE);
+  static final Set<Token> ENDS=EnumSet.of(Token.SEMICOLON,Token.PRE,Token.POST,Token.ERRS,Token.INIT,Token.END,Token.EOF,Token.OPERATIONS,Token.FUNCTIONS,Token.TYPES,Token.VALUES,Token.STATE,Token.DEFINITIONS,Token.EXTERNAL,Token.MEASURE);
+  record Conjunct(INExpression expression,String text) {}
+  /** The top-level `and` operands of a predicate, each with its source text; operands inside brackets stay whole. */
+  static List<Conjunct> conjuncts(INExpression whole,Token keyword) throws Exception {
+    if(whole==null) return List.of();
+    Lexed src=lexed(whole.location.file); List<LexToken> ts=src.tokens();
+    int anchor=0; while(anchor<ts.size()-1 && before(ts.get(anchor).location,whole.location)) anchor++;
+    int k=anchor; while(k>=0 && !ts.get(k).is(keyword)) k--;
+    int start=k+1, end=start, depth=0;
+    for(;end<ts.size();end++) {
+      LexToken t=ts.get(end);
+      if(OPENERS.contains(t.type)) depth++; else if(CLOSERS.contains(t.type)) depth--; else if(depth<=0 && ENDS.contains(t.type)) break;
+    }
+    Set<String> top=new HashSet<>(); depth=0;
+    for(int i=start;i<end;i++) {
+      LexToken t=ts.get(i);
+      if(OPENERS.contains(t.type)) depth++; else if(CLOSERS.contains(t.type)) depth--; else if(depth==0 && t.is(Token.AND)) top.add(at(t.location));
+    }
+    List<INExpression> parts=new ArrayList<>(); List<LexToken> ops=new ArrayList<>();
+    split(whole,top,parts,ops);
+    List<Conjunct> out=new ArrayList<>(); int from=start;
+    for(int p=0;p<parts.size();p++) {
+      int to=end;
+      if(p<ops.size()) { to=from; String op=at(ops.get(p).location); while(to<end && !at(ts.get(to).location).equals(op)) to++; }
+      out.add(new Conjunct(parts.get(p),to>from?slice(src,ts.get(from).location,ts.get(to).location):parts.get(p).toString()));
+      from=to+1;
+    }
+    return out;
+  }
+  static void split(INExpression e,Set<String> top,List<INExpression> parts,List<LexToken> ops) {
+    if(e instanceof com.fujitsu.vdmj.in.expressions.INAndExpression and && top.contains(at(and.op.location))) {
+      split(and.left,top,parts,ops); ops.add(and.op); split(and.right,top,parts,ops);
+    } else parts.add(e);
+  }
+  static TCType bare(TCType t) {
+    while(true) {
+      if(t instanceof TCBracketType b) t=b.type;
+      else if(t instanceof TCNamedType n && !(bare(n.type) instanceof TCTokenType)) t=n.type;
+      else return t;
+    }
+  }
+  static String typeKey(TCType t) {
+    while(t instanceof TCBracketType b) t=b.type;
+    return t instanceof TCNamedType n?n.typename.getModule()+"`"+n.typename.getName():t.toString();
+  }
+  static String tokenText(TokenValue token) {
+    try {
+      // VDMJ TokenValue exposes no public accessor for its native payload.
+      var payload=TokenValue.class.getDeclaredField("value"); payload.setAccessible(true);
+      String text=((Value)payload.get(token)).toString();
+      return text.length()>=2 && text.startsWith("\"") && text.endsWith("\"")?text.substring(1,text.length()-1):text;
+    } catch(ReflectiveOperationException e) { throw new IllegalStateException("Cannot read token payload",e); }
+  }
+  static J ex(Value original) {
+    Value v=original.deref();
+    return switch(v) {
+      case TokenValue z -> put(tagged("token"),"text",s(tokenText(z)));
+      case QuoteValue z -> put(tagged("quote"),"text",s(z.value));
+      case BooleanValue z -> put(tagged("bool"),"text",s(Boolean.toString(z.value)));
+      case NilValue z -> put(tagged("nil"),"text",s("nil"));
+      case SetValue z -> put(tagged("set"),"items",array(z.values,Vdm::ex));
+      case SeqValue z -> put(tagged("seq"),"items",array(z.values,Vdm::ex));
+      case MapValue z -> put(tagged("map"),"entries",array(z.values.entrySet(),e->new Arr(List.of(ex(e.getKey()),ex(e.getValue())))));
+      case TupleValue z -> put(tagged("tuple"),"items",array(z.values,Vdm::ex));
+      case RecordValue z -> put(put(tagged("record"),"name",s(z.type.name.getName())),"fields",array(z.fieldmap,f->put(put(obj(),"name",s(f.name)),"value",ex(f.value))));
+      default -> put(tagged("other"),"text",s(v.toString()));
+    };
+  }
+  static int size(Value original) {
+    Value v=original.deref();
+    return switch(v) {
+      case SetValue z -> z.values.size()+z.values.stream().mapToInt(Vdm::size).sum();
+      case SeqValue z -> z.values.size()+z.values.stream().mapToInt(Vdm::size).sum();
+      case MapValue z -> z.values.size()+z.values.entrySet().stream().mapToInt(e->size(e.getKey())+size(e.getValue())).sum();
+      case TupleValue z -> z.values.stream().mapToInt(Vdm::size).sum();
+      case RecordValue z -> z.fieldmap.stream().mapToInt(f->size(f.value)).sum();
+      default -> 0;
+    };
+  }
+  static int size(Value[] row) { int n=0; for(Value v:row) n+=size(v); return n; }
+  static int diff(Value x,Value y) {
+    Value a=x.deref(), b=y.deref();
+    if(a instanceof SetValue p && b instanceof SetValue q) {
+      int n=0; for(Value v:p.values) if(!q.values.contains(v)) n++; for(Value v:q.values) if(!p.values.contains(v)) n++; return n;
+    }
+    if(a instanceof MapValue p && b instanceof MapValue q) {
+      Set<Value> keys=new HashSet<>(p.values.keySet()); keys.addAll(q.values.keySet()); int n=0;
+      for(Value k:keys) if(!Objects.equals(p.values.get(k),q.values.get(k))) n++; return n;
+    }
+    if(a instanceof SeqValue p && b instanceof SeqValue q) return a.equals(b)?0:1+Math.abs(p.values.size()-q.values.size());
+    return a.equals(b)?0:1;
+  }
+  static void tokens(Value original,Set<String> out) {
+    Value v=original.deref();
+    switch(v) {
+      case TokenValue z -> out.add(z.toString());
+      case SetValue z -> z.values.forEach(x->tokens(x,out));
+      case SeqValue z -> z.values.forEach(x->tokens(x,out));
+      case MapValue z -> z.values.forEach((a,b)->{ tokens(a,out); tokens(b,out); });
+      case TupleValue z -> z.values.forEach(x->tokens(x,out));
+      case RecordValue z -> z.fieldmap.forEach(f->tokens(f.value,out));
+      default -> {}
+    }
+  }
+  static List<Value[]> product(List<List<Value>> pools,int cap) {
+    List<Value[]> out=new ArrayList<>(); int n=pools.size(); int[] at=new int[n];
+    for(List<Value> pool:pools) if(pool.isEmpty()) return out;
+    while(out.size()<cap) {
+      Value[] row=new Value[n]; for(int i=0;i<n;i++) row[i]=pools.get(i).get(at[i]); out.add(row);
+      int i=n-1; while(i>=0 && ++at[i]>=pools.get(i).size()) { at[i]=0; i--; }
+      if(i<0) break;
+    }
+    return out;
+  }
+  static Boolean truth(INExpression e,Context c) {
+    try { return e.eval(c).boolValue(c); } catch(Exception x) { return null; }
+  }
+  static int untrue(Boolean[] truths,int except) { int n=0; for(int i=0;i<truths.length;i++) if(i!=except && !Boolean.TRUE.equals(truths[i])) n++; return n; }
+  static boolean allTrue(Boolean[] truths) { return untrue(truths,-1)==0; }
+  static J indices(Boolean[] truths,int except) { List<J> out=new ArrayList<>(); for(int i=0;i<truths.length;i++) if(i!=except && !Boolean.TRUE.equals(truths[i])) out.add(n(i)); return new Arr(out); }
+
+  static final class Examples {
+    final Context base; final TCFieldList fields; final TCRecordType record; final INPattern invPattern; final List<Conjunct> inv;
+    final Map<String,String> prefixes=new HashMap<>(); final Map<String,List<Value>> universes=new HashMap<>();
+    Examples(Context base,TCFieldList fields,TCRecordType record,INPattern invPattern,List<Conjunct> inv) {
+      this.base=base; this.fields=fields; this.record=record; this.invPattern=invPattern; this.inv=inv;
+    }
+    void collect(TCType t,Map<String,String> out,Set<String> seen) {
+      if(t==null || !seen.add(t.getClass().getName()+t)) return;
+      switch(t) {
+        case TCBracketType z -> collect(z.type,out,seen);
+        case TCNamedType z -> { if(bare(z.type) instanceof TCTokenType) out.put(typeKey(z),z.typename.getName()); else collect(z.type,out,seen); }
+        case TCSetType z -> collect(z.setof,out,seen);
+        case TCSeqType z -> collect(z.seqof,out,seen);
+        case TCMapType z -> { collect(z.from,out,seen); collect(z.to,out,seen); }
+        case TCOptionalType z -> collect(z.type,out,seen);
+        case TCProductType z -> z.types.forEach(x->collect(x,out,seen));
+        case TCUnionType z -> z.types.forEach(x->collect(x,out,seen));
+        case TCRecordType z -> z.fields.forEach(f->collect(f.type,out,seen));
+        default -> {}
+      }
+    }
+    /** One short lowercase prefix per token type: its initial, two letters when initials collide, the whole name when those collide too. */
+    void prefixes(Map<String,String> names) {
+      Map<String,List<String>> byInitial=new TreeMap<>();
+      for(var e:new TreeMap<>(names).entrySet()) byInitial.computeIfAbsent(e.getValue().substring(0,1).toLowerCase(),x->new ArrayList<>()).add(e.getKey());
+      for(var group:byInitial.entrySet()) {
+        if(group.getValue().size()==1) { prefixes.put(group.getValue().get(0),group.getKey()); continue; }
+        Map<String,Long> two=new HashMap<>();
+        for(String key:group.getValue()) two.merge(shortName(names.get(key),2),1L,Long::sum);
+        for(String key:group.getValue()) { String p=shortName(names.get(key),2); prefixes.put(key,two.get(p)==1?p:names.get(key).toLowerCase()); }
+      }
+    }
+    static String shortName(String name,int n) { return name.substring(0,Math.min(n,name.length())).toLowerCase(); }
+    List<Value> universe(TCType type,int width) throws Exception {
+      String key=typeKey(type)+"#"+width;
+      List<Value> known=universes.get(key); if(known!=null) return known;
+      List<Value> out=new ArrayList<>();
+      TCType t=type; while(t instanceof TCBracketType b) t=b.type;
+      if(t instanceof TCNamedType n && bare(n.type) instanceof TCTokenType) {
+        String prefix=prefixes.getOrDefault(typeKey(n),"k");
+        for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue(prefix+i)));
+      }
+      else if(t instanceof TCNamedType n) {
+        for(Value v:universe(n.type,width)) try { v.convertTo(n,base); out.add(v); } catch(Exception e) { /* outside the type invariant */ }
+      }
+      else if(t instanceof TCTokenType) for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue("k"+i)));
+      else if(t instanceof TCBooleanType) { out.add(new BooleanValue(false)); out.add(new BooleanValue(true)); }
+      else if(t instanceof TCQuoteType q) out.add(new QuoteValue(q.value));
+      else if(t instanceof TCUnionType u) { for(TCType member:u.types) for(Value v:universe(member,width)) if(!out.contains(v)) out.add(v); }
+      else if(t instanceof TCOptionalType o) { out.add(new NilValue()); out.addAll(universe(o.type,width)); }
+      else if(t instanceof TCNaturalOneType) { out.add(new NaturalOneValue(1)); out.add(new NaturalOneValue(2)); }
+      else if(t instanceof TCNaturalType) { for(int i=0;i<3;i++) out.add(new NaturalValue(i)); }
+      else if(t instanceof TCIntegerType) { for(int i=0;i<3;i++) out.add(new IntegerValue(i)); }
+      else if(t instanceof TCRationalType || t instanceof TCRealType) { out.add(new RealValue(0L)); out.add(new RealValue(1L)); }
+      else if(t instanceof TCCharacterType) { out.add(new CharacterValue('a')); out.add(new CharacterValue('b')); }
+      else if(t instanceof TCSetType s) {
+        List<Value> pool=pool(s.setof,width);
+        if(!(t instanceof TCSet1Type)) out.add(new SetValue(new ValueSet()));
+        for(Value a:pool) out.add(new SetValue(new ValueSet(a)));
+        for(int i=0;i<pool.size();i++) for(int j=i+1;j<pool.size();j++) out.add(new SetValue(new ValueSet(pool.get(i),pool.get(j))));
+      }
+      else if(t instanceof TCSeqType s) {
+        List<Value> pool=pool(s.seqof,width);
+        if(!(t instanceof TCSeq1Type)) out.add(new SeqValue(new ValueList()));
+        for(Value a:pool) out.add(new SeqValue(new ValueList(a)));
+        for(Value a:pool) for(Value b2:pool) out.add(new SeqValue(new ValueList(a,b2)));
+      }
+      else if(t instanceof TCMapType m) {
+        List<Value> keys=pool(m.from,width), values=pool(m.to,width);
+        boolean injective=t instanceof TCInMapType;
+        out.add(new MapValue(new ValueMap()));
+        for(Value k:keys) for(Value v:values) out.add(new MapValue(new ValueMap(k,v)));
+        for(int i=0;i<keys.size();i++) for(int j=i+1;j<keys.size();j++) for(Value v1:values) for(Value v2:values) {
+          if(injective && v1.equals(v2)) continue;
+          ValueMap map=new ValueMap(keys.get(i),v1); map.put(keys.get(j),v2); out.add(new MapValue(map));
+        }
+      }
+      else if(t instanceof TCProductType p) {
+        List<List<Value>> pools=new ArrayList<>(); for(TCType member:p.types) pools.add(universe(member,width));
+        for(Value[] row:product(pools,LIMIT)) out.add(new TupleValue(new ValueList(row)));
+      }
+      else if(t instanceof TCRecordType r) {
+        List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
+        for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
+      }
+      else throw new UnsupportedOperationException("类型 "+type+" 不能枚举例子");
+      out.sort(Comparator.comparingInt(Vdm::size));
+      List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
+      universes.put(key,kept); return kept;
+    }
+    List<Value> pool(TCType element,int width) throws Exception { List<Value> u=universe(element,width); return u.subList(0,Math.min(POOL,u.size())); }
+    Boolean[] invariant(Value[] state) {
+      Boolean[] out=new Boolean[inv.size()];
+      if(inv.isEmpty()) return out;
+      try {
+        Context c=new Context(LexLocation.ANY,"ssot example invariant",base);
+        c.putList(invPattern.getNamedValues(new RecordValue(record,new ValueList(state),base),c));
+        for(int i=0;i<out.length;i++) out[i]=truth(inv.get(i).expression(),c);
+      } catch(Exception e) { /* a pattern that does not match leaves every conjunct undefined */ }
+      return out;
+    }
+    /** Edits of one field value: add or remove an element or entry, change an entry, or replace a scalar. */
+    List<Value> edits(Value original,TCType type) throws Exception {
+      Value v=original.deref(); TCType t=bare(type); List<Value> out=new ArrayList<>();
+      if(v instanceof SetValue set && t instanceof TCSetType s) {
+        for(Value e:pool(s.setof,ARG_TOKENS)) if(!set.values.contains(e)) { ValueSet x=new ValueSet(set.values); x.add(e); out.add(new SetValue(x)); }
+        for(Value e:set.values) { ValueSet x=new ValueSet(set.values); x.remove(e); out.add(new SetValue(x)); }
+      }
+      else if(v instanceof MapValue map && t instanceof TCMapType m) {
+        List<Value> values=pool(m.to,ARG_TOKENS);
+        for(Value k:pool(m.from,ARG_TOKENS)) if(!map.values.containsKey(k)) for(Value val:values) { ValueMap x=new ValueMap(map.values); x.put(k,val); out.add(new MapValue(x)); }
+        for(Value k:map.values.keySet()) {
+          ValueMap removed=new ValueMap(map.values); removed.remove(k); out.add(new MapValue(removed));
+          for(Value val:values) if(!val.equals(map.values.get(k))) { ValueMap x=new ValueMap(map.values); x.put(k,val); out.add(new MapValue(x)); }
+        }
+      }
+      else if(v instanceof SeqValue seq && t instanceof TCSeqType s) {
+        for(Value e:pool(s.seqof,ARG_TOKENS)) { ValueList x=new ValueList(seq.values); x.add(e); out.add(new SeqValue(x)); }
+        for(int i=0;i<seq.values.size();i++) { ValueList x=new ValueList(seq.values); x.remove(i); out.add(new SeqValue(x)); }
+      }
+      else for(Value u:universe(type,ARG_TOKENS)) if(!u.equals(v) && out.size()<16) out.add(u);
+      return out;
+    }
+  }
+  record Param(String name,INPattern pattern,TCType type) {}
+  record Candidate(Value result,Value[] state,Boolean[] post,boolean allowed) {}
+  record Scenario(int order,Value[] state,Value[] args) {}
+  static final class Group {
+    final String key; final Scenario first; final List<Candidate> outcomes; final List<Set<String>> facts=new ArrayList<>(); int count;
+    Group(String key,Scenario first,List<Candidate> outcomes) { this.key=key; this.first=first; this.outcomes=outcomes; }
+  }
+  static final class Wrong {
+    final Scenario scenario; final List<Candidate> allowed; final Candidate wrong; final int others, distance;
+    Wrong(Scenario scenario,List<Candidate> allowed,Candidate wrong,int others,int distance) { this.scenario=scenario; this.allowed=allowed; this.wrong=wrong; this.others=others; this.distance=distance; }
+  }
+
+  static J examples(TCModule tm,INModuleList in,ModuleInterpreter interpreter) {
+    Obj x=obj(); put(x,"name",s(tm.name.getName()));
+    try { examplesInto(x,tm,in,interpreter); put(x,"skipped",new Nil()); }
+    catch(Exception e) { put(x,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
+    return x;
+  }
+  static void examplesInto(Obj x,TCModule tm,INModuleList in,ModuleInterpreter interpreter) throws Exception {
+    String name=tm.name.getName();
+    var im=in.stream().filter(m->m.name.getName().equals(name)).findFirst().orElseThrow();
+    TCStateDefinition tcState=null; for(TCDefinition d:tm.defs) if(d instanceof TCStateDefinition z) tcState=z;
+    com.fujitsu.vdmj.in.definitions.INStateDefinition inState=null;
+    for(var d:im.defs) if(d instanceof com.fujitsu.vdmj.in.definitions.INStateDefinition z) inState=z;
+    interpreter.setDefaultName(name);
+    Context base=new StateContext(LexLocation.ANY,"ssot examples",interpreter.getInitialContext(),interpreter.getStateContext());
+    base.setThreadState(null); base.threadState.init();
+    TCFieldList fields=tcState==null?new TCFieldList():tcState.fields;
+    List<Conjunct> inv=inState==null||inState.invExpression==null?List.of():conjuncts(inState.invExpression,Token.EQUALSEQUALS);
+    Examples ex=new Examples(base,fields,tcState==null?null:(TCRecordType)tcState.getType(),inState==null?null:inState.invPattern,inv);
+
+    boolean all=false; Set<String> exported=new HashSet<>();
+    if(tm.exports!=null) for(var e:tm.exports.exports) {
+      if(e instanceof TCExportAll) all=true;
+      else if(e instanceof TCExportedOperation op) for(var n2:op.nameList) exported.add(n2.getName());
+    }
+    List<TCImplicitOperationDefinition> ops=new ArrayList<>();
+    for(TCDefinition d:tm.defs) if(d instanceof TCImplicitOperationDefinition op && (all || exported.contains(op.name.getName()))) ops.add(op);
+
+    Map<String,String> names=new HashMap<>(); Set<String> seen=new HashSet<>();
+    for(TCField f:fields) ex.collect(f.type,names,seen);
+    for(var op:ops) { for(var group:op.parameterPatterns) ex.collect(group.type,names,seen); if(op.result!=null) ex.collect(op.result.type,names,seen); }
+    ex.prefixes(names);
+
+    List<List<Value>> fieldPools=new ArrayList<>(); for(TCField f:fields) fieldPools.add(ex.universe(f.type,STATE_TOKENS));
+    List<Value[]> states=product(fieldPools,STATES); states.sort(Comparator.comparingInt(Vdm::size));
+    List<Boolean[]> invTruths=new ArrayList<>(); for(Value[] st:states) invTruths.add(ex.invariant(st));
+    Map<String,String> binders=new HashMap<>();
+    if(tcState!=null && tcState.invPattern instanceof TCRecordPattern rp)
+      for(int i=0;i<rp.plist.size() && i<fields.size();i++) if(rp.plist.get(i) instanceof TCIdentifierPattern id) binders.put(id.name.getName(),fields.get(i).tag);
+    List<J> invOut=new ArrayList<>();
+    for(int k=0;k<inv.size();k++) {
+      String text=inv.get(k).text();
+      for(var b2:binders.entrySet()) text=text.replaceAll("(?<![\\w`'])"+java.util.regex.Pattern.quote(b2.getKey())+"(?![\\w'])",java.util.regex.Matcher.quoteReplacement(b2.getValue()));
+      int best=-1, bestOthers=Integer.MAX_VALUE;
+      for(int i=0;i<states.size() && bestOthers>0;i++) {
+        Boolean[] t=invTruths.get(i);
+        if(Boolean.FALSE.equals(t[k])) { int o=untrue(t,k); if(o<bestOthers) { best=i; bestOthers=o; } }
+      }
+      Obj j=obj(); put(j,"text",s(text));
+      if(best<0) { put(j,"state",new Nil()); put(j,"alsoFalse",new Arr(List.of())); }
+      else { put(j,"state",array(Arrays.asList(states.get(best)),Vdm::ex)); put(j,"alsoFalse",indices(invTruths.get(best),k)); }
+      invOut.add(j);
+    }
+    List<Value[]> valid=new ArrayList<>(); for(int i=0;i<states.size();i++) if(allTrue(invTruths.get(i))) valid.add(states.get(i));
+    put(x,"fields",array(fields,f->s(f.tag))); put(x,"inv",new Arr(invOut));
+    put(x,"stateComment",tcState==null?new Nil():s(comment(tcState.location)));
+    List<J> opsOut=new ArrayList<>();
+    for(var op:ops) {
+      var inop=im.defs.stream().filter(d->d instanceof com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition z && z.name.getName().equals(op.name.getName())).map(d->(com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition)d).findFirst().orElseThrow();
+      Obj o=obj(); put(o,"name",s(op.name.getName()));
+      try { operationExamples(o,ex,op,inop,fields,valid); put(o,"skipped",new Nil()); }
+      catch(Exception e) { put(o,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
+      opsOut.add(o);
+    }
+    put(x,"operations",new Arr(opsOut));
+  }
+
+  static void operationExamples(Obj o,Examples ex,TCImplicitOperationDefinition op,com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition inop,TCFieldList fields,List<Value[]> states) throws Exception {
+    List<Param> params=new ArrayList<>();
+    for(var group:inop.parameterPatterns) for(var p:group.patterns) params.add(new Param(p.toString(),p,group.type));
+    Set<String> rd=new HashSet<>(), wrNames=new HashSet<>();
+    if(op.externals!=null) for(var clause:op.externals) for(TCNameToken n2:clause.identifiers) (clause.mode.is(Token.READ)?rd:wrNames).add(n2.getName());
+    List<Integer> ext=new ArrayList<>(), wr=new ArrayList<>();
+    for(int f=0;f<fields.size();f++) { String tag=fields.get(f).tag; if(rd.contains(tag) || wrNames.contains(tag)) ext.add(f); if(wrNames.contains(tag)) wr.add(f); }
+    List<Conjunct> pre=conjuncts(inop.precondition,Token.PRE), post=conjuncts(inop.postcondition,Token.POST);
+    put(o,"comment",s(comment(op.name.getLocation())));
+    put(o,"params",array(params,p->s(p.name()))); put(o,"result",inop.result==null?new Nil():s(inop.result.pattern.toString()));
+    put(o,"fields",array(ext,f->s(fields.get(f).tag))); put(o,"writes",array(wr,f->s(fields.get(f).tag)));
+    put(o,"pre",array(pre,c->s(c.text()))); put(o,"post",array(post,c->s(c.text())));
+
+    List<List<Value>> argPools=new ArrayList<>(); for(Param p:params) argPools.add(ex.universe(p.type(),ARG_TOKENS));
+    List<Value[]> argRows=product(argPools,LIMIT*LIMIT); argRows.sort(Comparator.comparingInt(Vdm::size));
+    List<Value> results=new ArrayList<>();
+    if(inop.result==null) results.add(null); else { List<Value> u=ex.universe(inop.result.type,ARG_TOKENS); results.addAll(u.subList(0,Math.min(8,u.size()))); }
+
+    List<int[]> pairs=new ArrayList<>();
+    for(int si=0;si<states.size();si++) for(int ai=0;ai<argRows.size();ai++) pairs.add(new int[]{si,ai,size(states.get(si))+size(argRows.get(ai))});
+    pairs.sort(Comparator.comparingInt(p->p[2]));
+    boolean complete=pairs.size()<=SCENARIOS;
+
+    Scenario[] onlyFalse=new Scenario[pre.size()], firstFalse=new Scenario[pre.size()];
+    Boolean[][] onlyTruths=new Boolean[pre.size()][], firstTruths=new Boolean[pre.size()][];
+    Map<String,Group> groups=new LinkedHashMap<>(); Map<String,Boolean> signatures=new HashMap<>(); Set<String> seenScenarios=new HashSet<>();
+    Wrong[] wrongs=new Wrong[post.size()];
+    int searches=0, order=0;
+    for(int pi=0;pi<pairs.size() && pi<SCENARIOS;pi++) {
+      Value[] state=states.get(pairs.get(pi)[0]), args=argRows.get(pairs.get(pi)[1]);
+      StringBuilder visible=new StringBuilder(); for(int f:ext) visible.append(norm(state[f],null)).append('|'); for(Value a:args) visible.append(norm(a,null)).append('|');
+      if(!seenScenarios.add(visible.toString())) continue;
+      Scenario sc=new Scenario(order++,state,args);
+      Boolean[] truths=new Boolean[pre.size()];
+      try {
+        Context c=new Context(LexLocation.ANY,"ssot example pre",ex.base); bind(c,params,args,null,null,fields,state,null);
+        for(int k=0;k<pre.size();k++) truths[k]=truth(pre.get(k).expression(),c);
+      } catch(Exception e) { continue; }
+      for(int k=0;k<pre.size();k++) {
+        if(!Boolean.FALSE.equals(truths[k])) continue;
+        if(onlyFalse[k]==null && untrue(truths,k)==0) { onlyFalse[k]=sc; onlyTruths[k]=truths; }
+        boolean first=true; for(int j=0;j<k;j++) if(!Boolean.TRUE.equals(truths[j])) first=false;
+        if(first && firstFalse[k]==null) { firstFalse[k]=sc; firstTruths[k]=truths; }
+      }
+      if(!allTrue(truths)) continue;
+      Set<String> facts=facts(params,args,fields,ext,state);
+      String signature=String.join("\u0000",new TreeSet<>(facts));
+      if(signatures.containsKey(signature)) continue;
+      if(searches>=SEARCHES) { complete=false; continue; }
+      signatures.put(signature,true); searches++;
+      List<Candidate> candidates=search(ex,params,inop,post,fields,wr,sc,results);
+      List<Candidate> allowed=new ArrayList<>(); Set<String> keys=new HashSet<>();
+      Set<String> known=new HashSet<>(); for(Value v:state) tokens(v,known); for(Value a:args) tokens(a,known);
+      for(Candidate cand:candidates) if(cand.allowed() && keys.add(canonical(cand,wr,known))) allowed.add(cand);
+      List<String> shapes=new ArrayList<>(); for(Candidate a:allowed) shapes.add(shape(a,sc,params,wr,known));
+      String key=allowed.isEmpty()?"∅":String.join(";",new TreeSet<>(shapes));
+      Group g=groups.computeIfAbsent(key,k2->new Group(k2,sc,allowed)); g.facts.add(facts); g.count++;
+      if(allowed.isEmpty()) continue;
+      for(Candidate cand:candidates) for(int k=0;k<post.size();k++) {
+        if(!Boolean.FALSE.equals(cand.post()[k])) continue;
+        int others=untrue(cand.post(),k);
+        List<Candidate> nearest=new ArrayList<>(); int distance=Integer.MAX_VALUE;
+        for(Candidate a:allowed) {
+          int d=(Objects.equals(a.result(),cand.result())?0:1); for(int f:wr) d+=diff(a.state()[f],cand.state()[f]);
+          if(d<distance) { distance=d; nearest.clear(); }
+          if(d==distance) nearest.add(a);
+        }
+        Wrong w=wrongs[k];
+        if(w==null || others<w.others || (others==w.others && distance<w.distance)) wrongs[k]=new Wrong(sc,nearest,cand,others,distance);
+      }
+    }
+
+    Set<String> global=null; for(Group g:groups.values()) for(Set<String> f:g.facts) { if(global==null) global=new HashSet<>(f); else global.retainAll(f); }
+    Map<Group,Set<String>> common=new LinkedHashMap<>();
+    for(Group g:groups.values()) { Set<String> c=null; for(Set<String> f:g.facts) { if(c==null) c=new LinkedHashSet<>(f); else c.retainAll(f); } if(c!=null && global!=null) c.removeAll(global); common.put(g,c==null?Set.of():c); }
+    List<Group> ordered=new ArrayList<>(groups.values()); ordered.sort(Comparator.comparingInt(g->g.first.order()));
+    List<J> cases=new ArrayList<>();
+    for(Group g:ordered.subList(0,Math.min(GROUPS,ordered.size()))) {
+      List<String> facts=new ArrayList<>(common.get(g));
+      facts.sort(Comparator.comparingLong(f->common.values().stream().filter(c->c.contains(f)).count()));
+      Obj c=obj(); put(c,"args",array(Arrays.asList(g.first.args()),Vdm::ex)); put(c,"before",array(ext,f->ex(g.first.state()[f])));
+      Set<String> known=new HashSet<>(); for(Value v:g.first.state()) tokens(v,known); for(Value a:g.first.args()) tokens(a,known);
+      put(c,"outcomes",array(g.outcomes.subList(0,Math.min(OUTCOMES,g.outcomes.size())),a->outcome(a,wr,known)));
+      put(c,"more",n(Math.max(0,g.outcomes.size()-OUTCOMES)));
+      put(c,"facts",array(facts.subList(0,Math.min(FACTS,facts.size())),Vdm::s));
+      put(c,"scenarios",n(g.count)); cases.add(c);
+    }
+    put(o,"cases",new Arr(cases)); put(o,"groups",n(groups.size()));
+    List<J> refusals=new ArrayList<>();
+    for(int k=0;k<pre.size();k++) {
+      Scenario sc=onlyFalse[k]!=null?onlyFalse[k]:firstFalse[k]; Boolean[] t=onlyFalse[k]!=null?onlyTruths[k]:firstTruths[k];
+      Obj r=obj(); put(r,"conjunct",n(k));
+      if(sc==null) { put(r,"args",new Nil()); put(r,"before",new Nil()); put(r,"alsoFalse",new Arr(List.of())); }
+      else { put(r,"args",array(Arrays.asList(sc.args()),Vdm::ex)); put(r,"before",array(ext,f->ex(sc.state()[f]))); put(r,"alsoFalse",indices(t,k)); }
+      refusals.add(r);
+    }
+    put(o,"refusals",new Arr(refusals));
+    List<J> wrongOut=new ArrayList<>();
+    for(int k=0;k<post.size();k++) {
+      Wrong w=wrongs[k]; Obj r=obj(); put(r,"conjunct",n(k));
+      if(w==null) { put(r,"args",new Nil()); put(r,"before",new Nil()); put(r,"allowed",new Nil()); put(r,"wrong",new Nil()); put(r,"alsoFalse",new Arr(List.of())); }
+      else {
+        Set<String> known=new HashSet<>(); for(Value v:w.scenario.state()) tokens(v,known); for(Value a:w.scenario.args()) tokens(a,known);
+        put(r,"args",array(Arrays.asList(w.scenario.args()),Vdm::ex)); put(r,"before",array(ext,f->ex(w.scenario.state()[f])));
+        put(r,"allowed",array(w.allowed,a->outcome(a,wr,known))); put(r,"wrong",outcome(w.wrong,wr,known)); put(r,"alsoFalse",indices(w.wrong.post(),k));
+      }
+      wrongOut.add(r);
+    }
+    put(o,"wrongs",new Arr(wrongOut)); put(o,"complete",b(complete));
+  }
+  /** The `--` comment lines directly above a definition, joined; empty when there are none. */
+  static String comment(LexLocation at) throws Exception {
+    String[] lines=lexed(at.file).lines(); List<String> out=new ArrayList<>();
+    for(int i=at.startLine-2;i>=0 && lines[i].trim().startsWith("--");i--) out.add(0,lines[i].trim().substring(2).trim());
+    return String.join(" ",out);
+  }
+  static void bind(Context c,List<Param> params,Value[] args,INPattern resultPattern,Value result,TCFieldList fields,Value[] old,Value[] neu) throws Exception {
+    for(int i=0;i<params.size();i++) c.putList(params.get(i).pattern().getNamedValues(args[i],c));
+    if(resultPattern!=null && result!=null) c.putList(resultPattern.getNamedValues(result,c));
+    for(int f=0;f<fields.size();f++) {
+      TCNameToken tag=fields.get(f).tagname;
+      if(neu==null) c.put(tag,old[f]); else { c.put(tag.getOldName(),old[f]); c.put(tag,neu[f]); }
+    }
+  }
+  /** Outcomes within 2 edits of the written fields (3 when none within 2 is allowed), each with every result value. */
+  static List<Candidate> search(Examples ex,List<Param> params,com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition op,List<Conjunct> post,TCFieldList fields,List<Integer> wr,Scenario sc,List<Value> results) throws Exception {
+    List<Candidate> out=new ArrayList<>(); List<Value[]> level=new ArrayList<>(); level.add(sc.state().clone());
+    Set<String> seen=new HashSet<>(); seen.add(key(sc.state(),wr));
+    boolean allowed=false;
+    for(int depth=0;depth<=3 && !level.isEmpty();depth++) {
+      if(depth==3 && allowed) break;
+      for(Value[] neu:level) for(Value result:results) {
+        Boolean[] truths=new Boolean[post.size()];
+        try {
+          Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),op.result==null?null:op.result.pattern,result,fields,sc.state(),neu);
+          for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
+        } catch(Exception e) { continue; }
+        boolean ok=allTrue(truths) && allTrue(ex.invariant(neu));
+        allowed|=ok; out.add(new Candidate(result,neu,truths,ok));
+      }
+      if(depth==2 && allowed) break;
+      List<Value[]> next=new ArrayList<>();
+      for(Value[] v:level) for(int f:wr) for(Value e:ex.edits(v[f],fields.get(f).type)) {
+        if(next.size()>=FRONTIER) break;
+        Value[] w=v.clone(); w[f]=e;
+        if(seen.add(key(w,wr))) next.add(w);
+      }
+      level=next;
+    }
+    return out;
+  }
+  /** A value's text with set and map elements sorted, so equal values give equal keys whatever their insertion order; tokens outside `known` (when given) become `*`. */
+  static String norm(Value original,Set<String> known) {
+    Value v=original.deref();
+    return switch(v) {
+      case TokenValue z -> known==null || known.contains(z.toString())?z.toString():"*";
+      case SetValue z -> "{"+z.values.stream().map(x->norm(x,known)).sorted().collect(java.util.stream.Collectors.joining(","))+"}";
+      case MapValue z -> "{"+z.values.entrySet().stream().map(e->norm(e.getKey(),known)+"|->"+norm(e.getValue(),known)).sorted().collect(java.util.stream.Collectors.joining(","))+"}";
+      case SeqValue z -> "["+z.values.stream().map(x->norm(x,known)).collect(java.util.stream.Collectors.joining(","))+"]";
+      case TupleValue z -> "("+z.values.stream().map(x->norm(x,known)).collect(java.util.stream.Collectors.joining(","))+")";
+      case RecordValue z -> z.type.name.getName()+"("+z.fieldmap.stream().map(f->norm(f.value,known)).collect(java.util.stream.Collectors.joining(","))+")";
+      default -> v.toString();
+    };
+  }
+  static String key(Value[] state,List<Integer> wr) { StringBuilder k=new StringBuilder(); for(int f:wr) k.append(norm(state[f],null)).append('|'); return k.toString(); }
+  static String canonical(Candidate c,List<Integer> wr,Set<String> known) {
+    StringBuilder k=new StringBuilder(c.result()==null?"":norm(c.result(),known)).append('|');
+    for(int f:wr) k.append(norm(c.state()[f],known)).append('|');
+    return k.toString();
+  }
+  static String shape(Candidate c,Scenario sc,List<Param> params,List<Integer> wr,Set<String> known) {
+    StringBuilder out=new StringBuilder();
+    Value r=c.result()==null?null:c.result().deref();
+    if(r==null) out.append("");
+    else if(r instanceof QuoteValue q) out.append('<').append(q.value).append('>');
+    else if(r instanceof BooleanValue z) out.append(z.value);
+    else {
+      String same=null; for(int i=0;i<params.size();i++) if(sc.args()[i].equals(c.result())) { same="="+params.get(i).name(); break; }
+      Set<String> mine=new HashSet<>(); tokens(r,mine);
+      out.append(same!=null?same:(!mine.isEmpty() && !known.containsAll(mine))?"新":"已有");
+    }
+    for(int f:wr) {
+      Value a=sc.state()[f].deref(), b2=c.state()[f].deref(); String kind;
+      if(a.equals(b2)) kind="=";
+      else if(a instanceof SetValue p && b2 instanceof SetValue q) {
+        boolean grew=q.values.stream().anyMatch(v->!p.values.contains(v)), shrank=p.values.stream().anyMatch(v->!q.values.contains(v));
+        kind=grew&&shrank?"±":grew?"+":"−";
+      } else if(a instanceof MapValue p && b2 instanceof MapValue q) {
+        boolean grew=q.values.keySet().stream().anyMatch(k->!p.values.containsKey(k)), shrank=p.values.keySet().stream().anyMatch(k->!q.values.containsKey(k));
+        kind=grew&&shrank?"±":grew?"+":shrank?"−":"~";
+      } else kind="~";
+      out.append('|').append(kind);
+    }
+    return out.toString();
+  }
+  static J outcome(Candidate c,List<Integer> wr,Set<String> known) {
+    Obj x=obj(); put(x,"result",c.result()==null?new Nil():ex(c.result())); put(x,"after",array(wr,f->ex(c.state()[f])));
+    Set<String> mine=new HashSet<>(); if(c.result()!=null) tokens(c.result(),mine); for(int f:wr) tokens(c.state()[f],mine);
+    put(x,"fresh",b(!known.containsAll(mine))); return x;
+  }
+  /** Membership and equality facts between arguments and the read fields; scenarios with equal facts behave alike, so one per fact set is searched. */
+  static Set<String> facts(List<Param> params,Value[] args,TCFieldList fields,List<Integer> ext,Value[] state) {
+    Set<String> out=new LinkedHashSet<>();
+    for(int i=0;i<params.size();i++) {
+      String p=params.get(i).name(), key=typeKey(params.get(i).type()); Value v=args[i];
+      Value d=v.deref();
+      if(d instanceof QuoteValue q) out.add(p+" = "+q.value);
+      if(d instanceof BooleanValue z) out.add(z.value?p:"not "+p);
+      for(int f:ext) {
+        String name=fields.get(f).tag; TCType t=bare(fields.get(f).type); Value fv=state[f].deref();
+        if(t instanceof TCSetType s && typeKey(s.setof).equals(key) && fv instanceof SetValue set) out.add(p+(set.values.contains(v)?" ∈ ":" ∉ ")+name);
+        if(t instanceof TCMapType m && fv instanceof MapValue map) {
+          if(typeKey(m.from).equals(key)) {
+            boolean in=map.values.containsKey(v); out.add(p+(in?" ∈ dom ":" ∉ dom ")+name);
+            if(in) for(int j=0;j<params.size();j++) if(j!=i && typeKey(params.get(j).type()).equals(typeKey(m.to)))
+              out.add(name+"("+p+")"+(map.values.get(v).equals(args[j])?" = ":" ≠ ")+params.get(j).name());
+          }
+          if(typeKey(m.to).equals(key) && !typeKey(m.from).equals(key)) out.add(p+(map.values.containsValue(v)?" ∈ rng ":" ∉ rng ")+name);
+        }
+      }
+      for(int j=i+1;j<params.size();j++) if(typeKey(params.get(j).type()).equals(key) && !(d instanceof QuoteValue) && !(d instanceof BooleanValue))
+        out.add(p+(v.equals(args[j])?" = ":" ≠ ")+params.get(j).name());
+      for(int f:ext) for(int g:ext) {
+        if(g<=f) continue;
+        TCType tf=bare(fields.get(f).type), tg=bare(fields.get(g).type);
+        if(tf instanceof TCMapType mf && tg instanceof TCMapType mg && typeKey(mf.from).equals(key) && typeKey(mg.from).equals(key) && typeKey(mf.to).equals(typeKey(mg.to))
+          && state[f].deref() instanceof MapValue a && state[g].deref() instanceof MapValue b2 && a.values.containsKey(v) && b2.values.containsKey(v))
+          out.add(fields.get(g).tag+"("+p+")"+(a.values.get(v).equals(b2.values.get(v))?" = ":" ≠ ")+fields.get(f).tag+"("+p+")");
+      }
+    }
+    return out;
+  }
   static double ms(long start) { return (System.nanoTime()-start)/1_000_000.0; }
   /** Modules whose predicates are sampled and whose obligations QuickCheck checks; null means every module. */
   static Set<String> checkModules=null;
@@ -589,8 +1193,8 @@ public class Vdm {
     });
   }
   static J run(String[] args) throws Exception {
-    if(args.length<2) throw new IllegalArgumentException("Usage: Vdm.java project|obligations [--check=m1,m2] files... OR eval files... < [[module, expression], ...]");
-    String cmd=args[0]; if(!Set.of("project","obligations","eval").contains(cmd)) throw new IllegalArgumentException("Unknown subcommand "+cmd);
+    if(args.length<2) throw new IllegalArgumentException("Usage: Vdm.java project|obligations [--check=m1,m2] files... OR examples files... OR eval files... < [[module, expression], ...]");
+    String cmd=args[0]; if(!Set.of("project","obligations","eval","examples").contains(cmd)) throw new IllegalArgumentException("Unknown subcommand "+cmd);
     int first=1;
     if(args[1].startsWith("--check=")) {
       String list=args[1].substring("--check=".length());
@@ -638,6 +1242,15 @@ public class Vdm {
       long poStart=System.nanoTime();
       put(out,"proofObligations",interpreter==null?new Arr(List.of()):obligations(tc)); put(out,"poMs",n(ms(poStart)));
       put(out,"poDiagnostics",diagnostics(TypeChecker.getErrors(),TypeChecker.getWarnings()));
+    }
+    if(ok && cmd.equals("examples")) {
+      INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
+      ModuleInterpreter interpreter=new ModuleInterpreter(in,tc); interpreter.init();
+      long examplesStart=System.nanoTime(); boolean invchecks=Settings.invchecks;
+      Settings.invchecks=false;
+      try { put(out,"modules",array(tc,m->examples(m,in,interpreter))); }
+      finally { Settings.invchecks=invchecks; }
+      put(out,"examplesMs",n(ms(examplesStart)));
     }
     if(ok && cmd.equals("eval")) {
       List<String[]> items=new Expressions(new String(System.in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).parse();

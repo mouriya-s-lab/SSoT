@@ -20,8 +20,7 @@ import { mutations as structure, verifyStructureProjections } from "./cases/stru
 import { verifyRenderProjections } from "./cases/render";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
-import { verifyReview } from "./cases/review";
-import { verifyServeComment } from "./cases/serve";
+import { verifyServeArtboard } from "./cases/serve";
 
 const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
@@ -128,17 +127,10 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     },
   },
   {
-    id: "review-threads",
+    id: "serve-artboard",
     run: async (): Promise<Outcome> => {
-      const checks = verifyReview();
-      return { id: "review-threads", expect: "-", ok: true, line: `${checks} 项批注的开、回复、解决、请求体解析与落盘断言通过` };
-    },
-  },
-  {
-    id: "serve-comment",
-    run: async (): Promise<Outcome> => {
-      const checks = await verifyServeComment();
-      return { id: "serve-comment", expect: "-", ok: true, line: `${checks} 项 ssot serve 首次构建、watch 唤醒、agent 动作不唤醒、重画与 stale 标记断言通过` };
+      const checks = await verifyServeArtboard();
+      return { id: "serve-artboard", expect: "-", ok: true, line: `${checks} 项 ssot serve 画板分页、下钻连线、命中层、只重写变化的 board、构建失败与保留位置断言通过` };
     },
   },
   {

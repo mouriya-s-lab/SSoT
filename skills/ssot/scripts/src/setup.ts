@@ -1,4 +1,4 @@
-// `ssot setup`：安装 VDMJ、QuickCheck、LikeC4（含导出浏览器）、Quint（含 rust 求值器）、TypeScript；把 `ssot` 装进 BIN。
+// `ssot setup`：安装 VDMJ、QuickCheck、LikeC4（含导出浏览器）、Quint（含 rust 求值器）、TypeScript 与 Artideck 的 adeck 命令；把 `ssot` 装进 BIN。
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BIN, DATA, JARS, SETUP_GUIDE, quintCommand } from "./install";
@@ -83,6 +83,19 @@ function installRustEvaluator(): void {
   }
 }
 
+function installArtideck(): Step {
+  const present = Bun.which("adeck");
+  if (present !== null) return { kind: "ok", note: `adeck（${present}）` };
+  const npx = Bun.which("npx");
+  if (npx === null) return { kind: "missing", note: `PATH 上没有 adeck，也没有用来安装它的 npx：需要 Node.js 20.12 或更高版本，安装方法见 ${SETUP_GUIDE}` };
+  const run = Bun.spawnSync([npx, "--yes", "artideck", "install", "--mode", "artifacts", "--harness", "none", "--yes"], { stdout: "inherit", stderr: "inherit" });
+  if (run.exitCode !== 0) return { kind: "missing", note: `npx artideck install 以 ${run.exitCode} 退出` };
+  const installed = Bun.which("adeck");
+  return installed === null
+    ? { kind: "missing", note: `adeck 已安装，但不在 PATH 上：按上面安装程序打印的说明把它加进 PATH，见 ${SETUP_GUIDE}` }
+    : { kind: "ok", note: `adeck（${installed}）` };
+}
+
 function installLauncher(): void {
   mkdirSync(BIN, { recursive: true });
   const launcher = join(BIN, "ssot");
@@ -114,6 +127,12 @@ export async function setup(): Promise<number> {
   await installPackages();
   installExportBrowser();
   installRustEvaluator();
+  const artideck = installArtideck();
+  if (artideck.kind === "missing") {
+    console.error(artideck.note);
+    return 1;
+  }
+  console.log(artideck.note);
   installLauncher();
   const launcher = join(BIN, "ssot");
   const resolved = Bun.which("ssot");

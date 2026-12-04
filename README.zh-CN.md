@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun` 与 Java 21+ JDK），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs 与无头浏览器并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun`、Java 21+ JDK 与 Node.js 20.12+），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs、无头浏览器与 Artideck 的 `adeck` 命令，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
 
 ---
 
@@ -128,17 +128,12 @@ Quint 接线 ──回放──▶ 轨迹中每次契约调用，在原样 VDM �
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装检查与渲染依赖，将 `ssot` 放入 `PATH` |
+| `ssot setup` | 安装检查与渲染依赖和 `adeck` 命令，将 `ssot` 放入 `PATH` |
 | `ssot gen <design>` | 从结构与契约重新生成 `.gen/structure.json` 与 `.gen/contract.qnt` |
 | `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、轨迹回放、证明义务 |
 | `ssot check <design> --scope <视图 id>` | 编译全部内容，但仅在该视图的切片闭包内运行模拟、回放与 QuickCheck，只报告归属该切片的诊断 |
 | `ssot check <design> --scope <视图 id> --base <rev>` | 额外列出 `<rev>` 之后落在该切片可改范围之外的越界改动 |
-| `ssot serve <design> [--port N]` | 在本地网页上显示与 `ssot render` 相同的图（默认端口 5180），设计文件一改就重画：拖动缩放、悬停追踪连线、单击看元素详情（描述、调用关系、契约端口、行为步骤）、从元素下钻到它自己的视图、契约盒子或组合图、跨全部图搜索；图例浮在画布角上、不随图平移缩放，按 `L` 收起；侧栏整栏与树上的每个分支都可以收起；按 `C` 后点图上任意位置或直接右键留批注（节点上、箭头上或空白处），批注以图钉叠在图上，点图钉在原处看对话、回复、改或删自己的话、标为已解决；指着的元素后来改过或已不在图上时图钉标出。构建失败时显示诊断，屏幕上保留上一版图 |
-| `ssot comment <design> [--all] [--port N]` | 列出页面上未解决的批注：编号、落在哪张图的哪个节点、哪条箭头或哪片空白处（空白处给出图的坐标与最近的几个节点）、指着的元素后来改过或已不在图上、每句话、在等谁回复；`--all` 连已解决的一起列。以下各条都要该设计的 `ssot serve` 正在这个端口上运行 |
-| `ssot comment <design> watch [--port N]` | 一直运行：使用者在页面上每个动作（新批注、回复、改或删一句话、解决、重新打开）打一行，带批注号、落点、原话和回复命令；挂在会唤醒 agent 的后台终端上，人一批注 agent 就收到 |
-| `ssot comment <design> reply <批注号> [--text <话>] [--port N]` | 在一条批注下面回复，页面上随即显示；不给 `--text` 时从标准输入读 |
-| `ssot comment <design> resolve <批注号> [--port N]` | 把一条批注标为已解决 |
-| `ssot comment <design> add --diagram <图 id> (--node <节点 id> \| --edge <起点>-><终点>[#n] \| --x X --y Y) [--text <话>] [--port N]` | agent 在图上落一条批注问使用者 |
+| `ssot serve <design>` | 把与 `ssot render` 相同的图写成 [Artideck](https://github.com/Innei/artideck) 画板 `artboard/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级），设计文件一改就重画内容有变化的图；打印画板链接与 board 表（页面、board、图 id、标题）。四个页面是 C4 视图、部署、契约与接线，页内按下钻的上下级排成树并连线；每块 board 就是 `ssot render` 导出的那张图，带图例。使用者在节点或箭头标签上留的评论锚定到 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），那张图的内容改了之后标为失效。评论用 `adeck comment` 读与回复。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot render <design> [--out <目录>]` | 按从宏观到微观的顺序导出 C4 视图（上下文、逐层下钻、部署视图）、契约分层图（`layers`，只在有契约模块时）、每个契约模块的盒子图（`box:<模块名>`）及它下面的承诺图（`promises:<模块名>`）、类型图（`types:<模块名>`）与读写表（`access:<模块名>`，只在模块有 `state` 时）、接线索引（`wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块的组合图（`composition:<模块名>`）及它下面的性质图（`properties:<模块名>`） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样 VDM 规格中对表达式求值，用于验证违反实例是否被规格拒绝 |
 | `ssot status <design> [--deadline 秒]` | 报告已写下内容中的首个 error，或已标记 `#contract` 但尚无模块的元素；均无时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |

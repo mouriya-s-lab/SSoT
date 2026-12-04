@@ -1,0 +1,71 @@
+import type { QuintModule } from "./compile/quint";
+import type { VdmProject } from "./compile/vdm";
+import { type Diagnostic, diag, global } from "./diag";
+import { type CompositionDiagram, projectComposition } from "./render/composition";
+import { isRunnable } from "./rules/cross";
+
+export interface Participant {
+  readonly id: string;
+  readonly name: string;
+  readonly actions: readonly string[];
+  readonly run: string | null;
+}
+
+export type ParticipantProjection =
+  | { readonly kind: "ok"; readonly participants: readonly Participant[] }
+  | { readonly kind: "invalid"; readonly diagnostics: readonly Diagnostic[] };
+
+const PARTICIPANT = "participant_", RUN = "run_";
+
+export function projectParticipants(module: QuintModule, composition: CompositionDiagram): ParticipantProjection {
+  const steps = composition.nodes.flatMap((n) => n.kind === "step" ? [n.id] : []);
+  const isStep = new Set(steps);
+  const bySource = (a: QuintModule["decls"][number], b: QuintModule["decls"][number]): number => (a.at?.line ?? 0) - (b.at?.line ?? 0) || (a.at?.col ?? 0) - (b.at?.col ?? 0);
+  const declared = module.decls.filter((d) => d.name.startsWith(PARTICIPANT)).sort(bySource);
+  const diagnostics: Diagnostic[] = [];
+  const owner = new Map<string, string>();
+  const found: { id: string; name: string; actions: string[] }[] = [];
+  for (const d of declared) {
+    const id = d.name.slice(PARTICIPANT.length);
+    if (d.kind !== "pureval" || d.strings === null || d.strings.length === 0 || id === "") {
+      diagnostics.push(diag("behavior.participant", global, d.at, `${d.name} 必须写成 pure val ${PARTICIPANT}<参与者> = Set("动作名", ...)：值是 ${module.name}.step 里动作名的非空 Set 字面量`));
+      continue;
+    }
+    const actions: string[] = [];
+    for (const action of d.strings) {
+      const earlier = owner.get(action);
+      if (!isStep.has(action)) diagnostics.push(diag("behavior.participant", global, d.at, `${d.name} 里的 "${action}" 不是 ${module.name}.step 里的动作；step 里的动作是 ${steps.join(", ")}`));
+      else if (earlier !== undefined) diagnostics.push(diag("behavior.participant", global, d.at, `动作 ${action} 同时写在 ${PARTICIPANT}${earlier} 与 ${d.name} 里；一个动作只由一个参与者执行`));
+      else {
+        owner.set(action, id);
+        actions.push(action);
+      }
+    }
+    found.push({ id, name: d.source?.comment[0] ?? id, actions });
+  }
+  for (const step of steps) {
+    if (owner.has(step)) continue;
+    const at = module.decls.find((d) => d.kind === "action" && d.name === step)?.at ?? null;
+    diagnostics.push(diag("behavior.participant", global, at, `动作 ${step} 没有参与者：把它写进某个 pure val ${PARTICIPANT}<参与者> = Set(...)，声明是谁执行这一步`));
+  }
+  const runs = new Map<string, string>();
+  for (const d of module.decls.filter((x) => x.name.startsWith(RUN)).sort(bySource)) {
+    const id = d.name.slice(RUN.length);
+    const target = d.alias === null ? undefined : module.decls.find((x) => x.name === d.alias);
+    if (!found.some((p) => p.id === id)) diagnostics.push(diag("behavior.participant", global, d.at, `${d.name} 没有对应的 ${PARTICIPANT}${id}`));
+    else if (d.kind !== "val" || target === undefined || target.kind !== "var" || target.varKind !== "int")
+      diagnostics.push(diag("behavior.participant", global, d.at, `${d.name} 必须写成 val ${RUN}${id} = <int 类型的 var>：值直接是记录该参与者第几次运行的变量，崩溃重启时它变化`));
+    else runs.set(id, target.name);
+  }
+  if (diagnostics.length > 0) return { kind: "invalid", diagnostics };
+  return { kind: "ok", participants: found.map((p) => ({ ...p, run: runs.get(p.id) ?? null })) };
+}
+
+export async function participantRules(behavior: readonly QuintModule[], project: VdmProject): Promise<Diagnostic[]> {
+  const out: Diagnostic[] = [];
+  for (const module of behavior.filter(isRunnable)) {
+    const projection = projectParticipants(module, projectComposition(await Bun.file(module.typecheckOut).json(), module, project));
+    if (projection.kind === "invalid") out.push(...projection.diagnostics);
+  }
+  return out;
+}

@@ -27,6 +27,7 @@ import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, i
 import { structureRules } from "./src/rules/structure";
 import { type Scope, partition, resolveScope } from "./src/scope";
 import { obligationRules } from "./src/obligations";
+import { participantRules } from "./src/participants";
 import { evalCommand } from "./src/evalcmd";
 import { hintRules } from "./src/rules/hints";
 import { initialRules } from "./src/rules/init";
@@ -258,6 +259,7 @@ async function runCheck(l: Layout, o: CheckOptions): Promise<CheckRun | { readon
     if (f.project) {
       ds.push(...behaviorNameRules(s, f.project, behavior));
       ds.push(...callRules(behavior, contract.callModules));
+      ds.push(...(await participantRules(behavior, f.project)));
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }

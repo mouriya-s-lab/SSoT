@@ -62,6 +62,9 @@ export interface QuintDecl {
   readonly references: readonly string[];
   /** Integer literal expression, without evaluating arbitrary definitions. */
   readonly intLiteral: number | null;
+  readonly strings: readonly string[] | null;
+  readonly alias: string | null;
+  readonly varKind: string | null;
   /** 变量声明的类型解析到的生成类型（模块、类型名）；不是生成类型时为 null。 */
   readonly varType: { readonly module: string; readonly name: string } | null;
   /** 变量的类型是 contract::Call。 */
@@ -369,7 +372,13 @@ export async function compileBehavior(
     const varType = ann?.name && owner && generated.has(owner) ? { module: owner, name: ann.name } : null;
     const refs = referencesOf(d.expr);
     const expr = d.expr;
-    const intLiteral = expr !== null && typeof expr === "object" && !Array.isArray(expr) && expr.kind === "int" && typeof expr.value === "number" ? expr.value : null;
+    const node = expr !== null && typeof expr === "object" && !Array.isArray(expr) ? expr : null;
+    const intLiteral = node !== null && node.kind === "int" && typeof node.value === "number" ? node.value : null;
+    const args = node !== null && node.kind === "app" && node.opcode === "Set" && Array.isArray(node.args) ? node.args : null;
+    const values = args === null ? null : args.map((a) => a !== null && typeof a === "object" && !Array.isArray(a) && a.kind === "str" && typeof a.value === "string" ? a.value : null);
+    const strings = values !== null && values.every((v): v is string => v !== null) ? values : null;
+    const target = node !== null && node.kind === "name" && typeof node.id === "number" ? table[String(node.id)] : undefined;
+    const alias = target?.name !== undefined && ownerOf.get(target.id) === moduleName ? target.name : null;
     decls.push({
       name: d.name,
       kind,
@@ -377,6 +386,9 @@ export async function compileBehavior(
       modules: refs.modules,
       references: refs.references,
       intLiteral,
+      strings,
+      alias,
+      varKind: kind === "var" ? d.typeAnnotation?.kind ?? null : null,
       varType,
       isCallVar: varType?.module === "contract" && varType.name === "Call",
       source: sourceOf(d),

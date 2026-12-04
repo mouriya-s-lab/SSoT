@@ -143,7 +143,7 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 | `ssot check <design> --scope <视图 id>` | 仍编译全部内容，模拟、回放、QuickCheck 只在该视图的切片闭包内运行，只报告归属于该视图节点的诊断 |
 | `ssot check <design> --scope <视图 id> --base <rev>` | 另列出 `<rev>` 之后落在该作用域之外的改动 |
 | `ssot serve <design>` | 把 `ssot render` 的同一批图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约、接线，页内按下钻的上下级排成树并连线；board 就是 `ssot render` 导出的那张图，带图例。用户在节点或箭头上留的评论锚定到 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（id 里字母、数字、`_`、`-` 以外的字符写成 `-`；`--n` 指这两端之间的第 n 条箭头；箭头只在它的标签上能被点中），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
-| `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是盒子图（id `box:<模块名>`）和它下面一层的承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）与读写表（id `access:<模块名>`，只在模块有 `state` 时）、接线索引（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是组合图（id `composition:<模块名>`）和它下面一层的性质图（id `properties:<模块名>`） |
+| `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是盒子图（id `box:<模块名>`）和它下面一层的承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）、读写表（id `access:<模块名>`，只在模块有 `state` 时）与例子图（id `examples:<模块名>`）、接线索引（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是组合图（id `composition:<模块名>`）和它下面一层的性质图（id `properties:<模块名>`）与轨迹图（`safety` 被违反时 id `trace:<模块名>:violation`，每个走到的覆盖目标 id `trace:<模块名>:<目标名>`；轨迹来自与 `check` 相同的模拟） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样规格里求一个 VDM 表达式，用来构造违反实例 |
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
@@ -167,8 +167,8 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 
 - **`ssot:reviewer`**：没看过设计的评审者。只交给它要执行的 verify skill 名、`scope` 与评审材料，不给你的推理、草稿或期望的结论：
   - 结构：`ssot render` 列出的 C4 图片路径与顺序，不给设计目录、诊断或需求；
-  - 契约：该模块的盒子图路径与 `ssot render` 列出的契约分层图路径（`layers.png`），加设计目录路径与 `check --scope` 的诊断；
-  - 行为：该模块的组合图路径，加设计目录路径与 `check --scope` 的诊断。
+  - 契约：该模块的盒子图路径、例子图路径与 `ssot render` 列出的契约分层图路径（`layers.png`），加设计目录路径与 `check --scope` 的诊断；
+  - 行为：该模块的组合图路径与轨迹图路径，加设计目录路径与 `check --scope` 的诊断。
 - **`ssot:reader`**：替你勘探项目静态材料（代码库结构与配置、局部改动、旧设计文档等）的准入勘探员。只交给它要执行的 skill 名（`ssot-iterate` 或 `ssot-migrate`）、`scope`、原始材料路径、设计目录路径，以及 `ssot:hotspot` 的热点溯源报告（如有，所以 `ssot:hotspot` 先派）；它按所执行的 skill 筛出 C4 结构事实、系统级需求与领域性质、静态边界上的候选担心，以及停在 C4 或留给代码的淘汰项，把表字段、状态枚举、锁、重试与具体步骤挡在外面。
 - **`ssot:hotspot`**：替你从 git 演化历史做问题热点溯源的热点溯源员。交给它勘探范围 `scope`（仓库根目录或局部代码路径）与设计目录路径；它运行 `ssot hotspots` 找出代码改动最多的文件、模块与协同改动对，反推问题热点到具体的修复 commit 与关联 issue/PR，提炼出剥离了代码补丁细节的边界级候选担心与真实故障环境（供 `ssot-migrate` 分流重点区域、供 `ssot-iterate` 与 `ssot-judge` 做深入判断与定精度）。
 

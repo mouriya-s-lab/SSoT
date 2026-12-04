@@ -178,7 +178,7 @@ async function simulate(
 ): Promise<{ readonly traces: readonly TraceDiagram[]; readonly diagnostics: readonly Diagnostic[] }> {
   const callVar = module.decls.find((d) => d.isCallVar)?.name ?? null;
   const runVars = new Set(participants.flatMap((p) => p.run === null ? [] : [p.run]));
-  const columnsOf = (names: readonly string[]): string[] => propertyColumns(ir, module.name, names).filter((c) => !runVars.has(c));
+  const columnsOf = (names: readonly string[]): string[] => propertyColumns(ir, module.name, names).filter((c) => !runVars.has(c) && c !== callVar && !c.startsWith(`${callVar}.`));
   const [run, cover] = await Promise.all([
     runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global),
     coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null }),

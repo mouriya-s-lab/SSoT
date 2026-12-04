@@ -10,6 +10,7 @@ import type { PropertiesDiagram, PropertyCard, WiringSummary } from "./wiring";
 import type { TypeNode, TypeShape, TypesDiagram } from "./types";
 import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import type { CompositionDiagram, CompositionNode } from "./composition";
+import type { TraceCell, TraceDiagram, TraceLane, TraceRow } from "./trace";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, routeEdges } from "./route";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
@@ -1138,6 +1139,190 @@ export function accessSvg(table: AccessTable): SvgPart {
   if (table.rows.length === 0) body += text(16, ACCESS_HEAD + 24, ["No operations"], "start", 13, "normal", MUTED);
   const legend = (["wr", "rd", "none"] as const).map((cell): LegendEntry => ({ swatch: 30, label: ACCESS_STYLE[cell].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${ACCESS_STYLE[cell].fill}" stroke="#c9d1d9"/>` }));
   return frame(`Read / write · ${table.module}`, `${table.element} · which state fields each operation reads or writes`, gridWidth + 56, 95 + gridHeight + 35, `<g transform="translate(28,95)">${body}</g>`, [legend]);
+}
+
+const STALE = "#d63a3a", PASS = "#2e9e5b", CHANGED = "#fff1b8";
+const TRACE_STEP = 52, TRACE_HEAD = 58, TRACE_FOLD = 30, TRACE_RESTART = 42, TRACE_LINE = 16;
+const traceCellLines = (cell: TraceCell, width: number): string[] => sizedWrap(cell.text, width - 16, 12.5);
+
+export function traceSvg(diagram: TraceDiagram): SvgPart {
+  const laneWidth = (lane: TraceLane): number => Math.max(150, sizedWidth(lane.title, 14) + 28, sizedWidth(lane.sub, 11.5) + 28);
+  const cellsOf = (row: TraceRow): readonly TraceCell[] => row.kind === "folded" ? [] : row.cells;
+  const columnWidth = diagram.columns.map((c, i) => Math.min(260, Math.max(110, sizedWidth(c, 12.5) + 20, ...diagram.rows.map((r) => { const cell = cellsOf(r)[i]; return cell === undefined ? 0 : sizedWidth(cell.text, 12.5) + 20; }))));
+  const left = 52;
+  const laneX = new Map<string, number>();
+  let x = left;
+  for (const lane of diagram.lanes) { const w = laneWidth(lane); laneX.set(lane.id, x + w / 2); x += w; }
+  const lanesEnd = x;
+  const columnX: number[] = [];
+  x += 20;
+  for (const w of columnWidth) { columnX.push(x); x += w; }
+  const tableWidth = x;
+
+  const intro: { readonly lines: string[]; readonly size: number; readonly weight: string; readonly fill: string }[] = [
+    { lines: sizedWrap(diagram.headline, tableWidth, 17), size: 17, weight: "bold", fill: diagram.kind === "violation" ? STALE : PASS },
+    { lines: diagram.detail.flatMap((d) => sizedWrap(d, tableWidth, 13.5)), size: 13.5, weight: "normal", fill: INK },
+    { lines: diagram.question === null ? [] : sizedWrap(diagram.question, tableWidth, 13.5), size: 13.5, weight: "bold", fill: INK },
+    { lines: sizedWrap(diagram.source, tableWidth, 12), size: 12, weight: "normal", fill: MUTED },
+  ];
+  let body = "", y = 0;
+  for (const block of intro) {
+    if (block.lines.length === 0) continue;
+    y += Math.round(block.size * 1.36);
+    body += text(0, y, block.lines, "start", block.size, block.weight, block.fill);
+    y += (block.lines.length - 1) * Math.round(block.size * 1.36) + 8;
+  }
+  const top = y + 14;
+
+  const heightOf = (row: TraceRow): number => {
+    switch (row.kind) {
+      case "folded": return TRACE_FOLD;
+      case "restart": return Math.max(TRACE_RESTART, ...row.cells.map((c, i) => traceCellLines(c, columnWidth[i]!).length * TRACE_LINE + 14));
+      case "initial": case "step": return Math.max(TRACE_STEP, ...row.cells.map((c, i) => traceCellLines(c, columnWidth[i]!).length * TRACE_LINE + 18));
+      default: return assertNever(row);
+    }
+  };
+  const rowTop: number[] = [];
+  let at = top + TRACE_HEAD;
+  for (const row of diagram.rows) { rowTop.push(at); at += heightOf(row); }
+  const bottom = at + (diagram.messages.some((m) => m.to.step === null) ? 48 : 0);
+  const stepCenter = new Map<number, number>();
+  diagram.rows.forEach((row, i) => {
+    const step = row.kind === "initial" ? 0 : row.kind === "folded" ? null : row.step;
+    if (step !== null) stepCenter.set(step, rowTop[i]! + heightOf(row) / 2);
+  });
+
+  body += `<defs><marker id="arrow-call" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="${CONTRACT}"/></marker><marker id="arrow-message" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="${BEHAVIOR}"/></marker><marker id="arrow-stale" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="${STALE}"/></marker></defs>`;
+  body += `<rect x="0" y="${top}" width="${tableWidth}" height="${bottom - top}" rx="8" fill="#fff" stroke="#c9d1d9"/>`;
+  body += `<rect x="0.5" y="${top + 0.5}" width="${tableWidth - 1}" height="${TRACE_HEAD - 1}" rx="8" fill="#f6f7f9"/>`;
+  body += text(16, top + 34, ["步"], "start", 12, "bold", MUTED);
+  for (const lane of diagram.lanes) {
+    const cx = laneX.get(lane.id)!;
+    body += text(cx, top + 26, [lane.title], "middle", 14, "bold", lane.kind === "contract" ? CONTRACT : INK);
+    body += text(cx, top + 44, [lane.sub], "middle", 11.5, "normal", MUTED);
+  }
+  diagram.columns.forEach((c, i) => { body += text(columnX[i]! + 8, top + 34, sizedWrap(c, columnWidth[i]! - 16, 12.5), "start", 12.5, "bold"); });
+  body += `<line x1="${lanesEnd + 10}" x2="${lanesEnd + 10}" y1="${top}" y2="${bottom}" stroke="#dde1e5"/>`;
+
+  let foldText = "";
+  diagram.rows.forEach((row, i) => {
+    const y0 = rowTop[i]!, h = heightOf(row);
+    if (row.kind === "folded") {
+      body += `<rect x="1" y="${y0}" width="${tableWidth - 2}" height="${h}" fill="#f3f4f6"/>`;
+      const span = row.steps.length === 1 ? `第 ${row.steps[0]} 步` : `第 ${row.steps[0]}–${row.steps.at(-1)} 步`;
+      const line = `折叠了 ${row.steps.length} 步（${span}），它们不改变右侧任何一列：${row.actions.join("、")}`;
+      foldText += `<rect x="10" y="${y0 + 5}" width="${sizedWidth(line, 12) + 12}" height="${h - 10}" rx="4" fill="#f3f4f6"/>` + text(16, y0 + 19, [line], "start", 12, "normal", MUTED);
+      return;
+    }
+    const final = row.kind !== "initial" && row.final;
+    if (final) body += `<rect x="1" y="${y0}" width="${tableWidth - 2}" height="${h}" fill="${diagram.kind === "violation" ? "#fdecec" : "#e9f6ee"}"/><rect x="1" y="${y0}" width="4" height="${h}" fill="${diagram.kind === "violation" ? STALE : PASS}"/>`;
+    body += `<line x1="1" x2="${tableWidth - 1}" y1="${y0}" y2="${y0}" stroke="#edf0f3"/>`;
+  });
+
+  const restartRows = diagram.rows.flatMap((row, i) => row.kind === "restart" ? [{ row, top: rowTop[i]!, h: heightOf(row) }] : []);
+  for (const lane of diagram.lanes) {
+    const cx = laneX.get(lane.id)!;
+    const run = diagram.runs.find((r) => r.lane === lane.id);
+    if (run === undefined) { body += `<line x1="${cx}" x2="${cx}" y1="${top + TRACE_HEAD}" y2="${bottom}" stroke="#c9d1d9" stroke-width="1.5"/>`; continue; }
+    const breaks = restartRows.filter((r) => r.row.restarts.some((x) => x.lane === lane.id));
+    let from = top + TRACE_HEAD;
+    run.segments.forEach((segment, s) => {
+      const end = breaks[s]?.top ?? bottom;
+      body += `<line x1="${cx}" x2="${cx}" y1="${from}" y2="${end}" stroke="#8a96a3" stroke-width="2"/>`;
+      if (s === 0) body += text(cx + 6, from + 13, [segment.label], "start", 11, "normal", MUTED);
+      from = breaks[s] === undefined ? bottom : breaks[s]!.top + breaks[s]!.h;
+    });
+  }
+
+  const halo = (cx: number, cy: number, lines: readonly string[], size: number, anchor: "start" | "middle" | "end", weight: string, fill: string): string => {
+    const w = Math.max(...lines.map((l) => sizedWidth(l, size))) + 8, hh = lines.length * Math.round(size * 1.36) + 4;
+    const x0 = anchor === "middle" ? cx - w / 2 : anchor === "end" ? cx - w + 4 : cx - 4;
+    return `<rect x="${x0}" y="${cy - size - 1}" width="${w}" height="${hh}" rx="3" fill="#fff" fill-opacity="0.92"/>${text(cx, cy, lines, anchor, size, weight, fill)}`;
+  };
+
+  const pills = new Map(diagram.rows.flatMap((r) => r.kind === "step" && r.call === null ? [[r.step, sizedWidth(r.action, 12.5) / 2 + 10] as const] : []));
+  let arrows = "", labels = foldText;
+  for (const m of diagram.messages) {
+    const x1 = laneX.get(m.from.lane), center = stepCenter.get(m.from.step);
+    if (x1 === undefined || center === undefined) continue;
+    const y1 = center + (pills.has(m.from.step) ? 12 : 0);
+    const stroke = m.stale !== null ? STALE : BEHAVIOR, marker = m.stale !== null ? "arrow-stale" : "arrow-message";
+    arrows += `<circle cx="${x1}" cy="${y1}" r="4" fill="${stroke}"/>`;
+    const x2 = laneX.get(m.to.lane);
+    if (x2 === undefined) continue;
+    const dx = Math.sign(x2 - x1) * 6;
+    if (m.to.step === null) {
+      const x3 = x1 + (x2 - x1) * 0.6;
+      arrows += `<line x1="${x1}" y1="${y1}" x2="${x3}" y2="${bottom - 4}" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="6 4"/>`;
+      labels += halo(x3 + dx, bottom - 26, [`仍在途，尚未送到：${m.label}`, ...(m.stale !== null ? [m.stale] : [])], 12, x2 >= x1 ? "start" : "end", "bold", stroke);
+      continue;
+    }
+    const arrival = stepCenter.get(m.to.step);
+    if (arrival === undefined) continue;
+    const y2 = arrival - (pills.has(m.to.step) ? 12 : 0);
+    arrows += `<line x1="${x1}" y1="${y1}" x2="${x2 - dx}" y2="${y2}" stroke="${stroke}" stroke-width="1.8" marker-end="url(#${marker})"/>`;
+    const anchor = x2 >= x1 ? "end" : "start";
+    const clear = Math.max(Math.abs(dx) * 2, (pills.get(m.to.step) ?? 0) + 6) * Math.sign(dx);
+    labels += halo(x2 - clear, y2 + 18, [`收到 ${m.label}`, ...(m.stale !== null ? [m.stale] : [])], 12, anchor, m.stale !== null ? "bold" : "normal", stroke);
+  }
+
+  let rowsSvg = "";
+  diagram.rows.forEach((row, i) => {
+    if (row.kind === "folded") return;
+    const y0 = rowTop[i]!, h = heightOf(row), cy = y0 + h / 2;
+    const step = row.kind === "initial" ? 0 : row.step;
+    rowsSvg += `<g data-node="step:${step}"><rect x="1" y="${y0}" width="${tableWidth - 2}" height="${h}" fill="transparent"/>`;
+    rowsSvg += text(16, cy + 5, [row.kind === "initial" ? "0" : String(row.step)], "start", 12.5, "bold", MUTED);
+    switch (row.kind) {
+      case "initial": {
+        const first = diagram.lanes[0];
+        if (first !== undefined) rowsSvg += halo(laneX.get(first.id)!, cy + 5, ["初始状态"], 12.5, "middle", "normal", MUTED);
+        break;
+      }
+      case "restart": {
+        const xs = row.restarts.map((r) => laneX.get(r.lane)).filter((v): v is number => v !== undefined);
+        const x0 = Math.min(left + 8, ...xs) , x1 = lanesEnd - 8;
+        rowsSvg += `<rect x="${x0}" y="${y0 + 6}" width="${x1 - x0}" height="${h - 12}" rx="6" fill="#fdecec" stroke="${STALE}" stroke-dasharray="5 4"/>`;
+        const who = row.restarts.map((r) => `${diagram.lanes.find((l) => l.id === r.lane)?.title ?? r.lane} 崩溃重启：运行 #${r.from} → #${r.to}`).join("；") || `${row.action}（没有参与者的运行变化）`;
+        rowsSvg += text(x0 + 12, cy + 5, [`✕ ${who}`], "start", 12.5, "bold", STALE);
+        break;
+      }
+      case "step": {
+        const from = laneX.get(row.lane)!;
+        if (row.call !== null) {
+          const to = laneX.get(row.call.contract)!;
+          const dx = Math.sign(to - from) * 6;
+          rowsSvg += `<line x1="${from}" y1="${cy}" x2="${to - dx}" y2="${cy}" stroke="${CONTRACT}" stroke-width="1.8" marker-end="url(#arrow-call)"><title>${esc(row.action)}</title></line>`;
+          const mid = (from + to) / 2;
+          labels += halo(mid, cy - 7, [row.call.label], 12.5, "middle", "bold", INK);
+          if (row.call.result !== null) labels += halo(mid, cy + 18, [`→ ${row.call.result}`], 12, "middle", "normal", MUTED);
+        } else {
+          const w = sizedWidth(row.action, 12.5) + 20;
+          rowsSvg += `<rect x="${from - w / 2}" y="${cy - 12}" width="${w}" height="24" rx="12" fill="#eef4fa" stroke="${BEHAVIOR}"/>` + text(from, cy + 4.5, [row.action], "middle", 12.5, "normal", INK);
+        }
+        break;
+      }
+      default: assertNever(row);
+    }
+    row.cells.forEach((cell, c) => {
+      const lines = traceCellLines(cell, columnWidth[c]!);
+      const ty = cy - (lines.length - 1) * TRACE_LINE / 2 + 4.5;
+      if (cell.changed) rowsSvg += `<rect x="${columnX[c]! + 3}" y="${ty - 14}" width="${columnWidth[c]! - 6}" height="${lines.length * TRACE_LINE + 6}" rx="4" fill="${CHANGED}"/>`;
+      rowsSvg += `<text x="${columnX[c]! + 8}" y="${ty}" font-size="12.5" font-weight="${cell.changed ? "bold" : "normal"}" fill="${cell.changed ? INK : MUTED}">${lines.map((l, j) => `<tspan x="${columnX[c]! + 8}" dy="${j === 0 ? 0 : TRACE_LINE}">${esc(l)}</tspan>`).join("")}</text>`;
+    });
+    rowsSvg += "</g>";
+  });
+  body += rowsSvg + arrows + labels;
+
+  const legend: LegendEntry[] = [
+    { swatch: 45, label: "契约调用（上面是调用，下面是返回）", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${CONTRACT}" stroke-width="1.8" marker-end="url(#arrow-call)"/>` },
+    { swatch: 45, label: "参与者之间的消息", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${BEHAVIOR}" stroke-width="1.8" marker-end="url(#arrow-message)"/>` },
+    { swatch: 45, label: "发出它的运行已经退出", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${STALE}" stroke-width="1.8" marker-end="url(#arrow-stale)"/>` },
+    { swatch: 30, label: "这一步改变的值", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="${CHANGED}"/>` },
+    { swatch: 30, label: "崩溃重启：生命线断开", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="#fdecec" stroke="${STALE}" stroke-dasharray="4 3"/>` },
+  ];
+  const title = diagram.kind === "violation" ? `违例轨迹 · ${diagram.module}` : `覆盖目标轨迹 · ${diagram.module} · ${diagram.target}`;
+  return frame(title, "每个参与者一条泳道，从上往下是时间；右侧是性质读到的值", tableWidth + 56, 95 + bottom + 40, `<g transform="translate(28,95)">${body}</g>`, [legend]);
 }
 
 export async function screenshotSvg(browser: Browser, image: SvgPart, path: string): Promise<void> {

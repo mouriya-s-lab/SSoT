@@ -17,7 +17,7 @@ import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
 import { checkObligations, compileVdm, type VdmProject } from "./src/compile/vdm";
 import { type Diagnostic, assertNever, diag, element, format, global } from "./src/diag";
-import { coverWitnesses, runBehavior } from "./src/behavior";
+import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
 import { generateStructure } from "./src/gen/structure";
 import { NotInstalled } from "./src/install";
@@ -395,10 +395,10 @@ async function main(argv: string[]): Promise<number> {
   const l = layout(resolve(dir));
   const options: CheckOptions = {
     scope: option(rest, "--scope"),
-    samples: Number(option(rest, "--samples") ?? "100"),
-    steps: Number(option(rest, "--steps") ?? "30"),
-    seed: option(rest, "--seed") ?? "20261103",
-    deadlineMs: Number(option(rest, "--deadline") ?? "600") * 1000,
+    samples: Number(option(rest, "--samples") ?? SIMULATION.samples),
+    steps: Number(option(rest, "--steps") ?? SIMULATION.steps),
+    seed: option(rest, "--seed") ?? SIMULATION.seed,
+    deadlineMs: Number(option(rest, "--deadline") ?? SIMULATION.deadlineMs / 1000) * 1000,
   };
   switch (cmd) {
     case "gen":

@@ -39,12 +39,12 @@ async function verifyExamples(fixture: string): Promise<void> {
   const reserve = port("reserve");
   const results = reserve.cases.map((c) => c.results.map((r) => [r.result, r.cells[1]!.text]));
   assert.deepEqual(reserve.cases.map((c) => c.when.split("，")[0]), ["it ∉ released", "it ∈ released"]);
-  assert.deepEqual(results, [[["Rejected", "∅（不变）"], ["h1", "∅ → {h1↦i1}"]], [["Rejected", "∅（不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
+  assert.deepEqual(results, [[["Rejected", "∅ （不变）"], ["h1", "∅ → {h1↦i1}"]], [["Rejected", "∅ （不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
   assert.match(reserve.cases[0]!.note ?? "", /不规定选哪个/);
   assert.deepEqual(reserve.refusals, [{ clause: "h not in set dom held", example: "reserve(i1, h1)，held = {h1↦i1}", note: null }]);
   assert.equal(reserve.wrongs[0]!.note, "第 2 条也排除它", "被第二条蕴含的条款应指出第二条也排除同一做法");
   assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 Rejected；或者 held 少了 h1↦i1");
-  assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1}（不变）")), "幂等的再次释放应作为单独一类情况出现");
+  assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1} （不变）")), "幂等的再次释放应作为单独一类情况出现");
   const mint = port("mint");
   assert.equal(mint.cases[0]!.results[0]!.result, "h1（新）");
   assert.equal(mint.wrongs[0]!.clause, "h not in set dom held~");

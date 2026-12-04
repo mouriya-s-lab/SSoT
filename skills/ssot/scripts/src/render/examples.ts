@@ -122,7 +122,7 @@ function port(op: ExampleOperation): ExamplePort {
         const before = exampleText(c.before[i]!), w = op.writes.indexOf(f);
         if (w < 0) return { text: before, changed: false };
         const after = exampleText(o.after[w]!);
-        return after === before ? { text: `${before}（不变）`, changed: false } : { text: `${before} → ${after}`, changed: true };
+        return after === before ? { text: `${before} （不变）`, changed: false } : { text: `${before} → ${after}`, changed: true };
       }),
     })),
     note: c.outcomes.length === 0

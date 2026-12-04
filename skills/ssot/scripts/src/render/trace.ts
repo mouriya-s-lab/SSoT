@@ -72,6 +72,7 @@ export interface TraceDiagram {
   readonly source: string;
   readonly lanes: readonly TraceLane[];
   readonly columns: readonly string[];
+  readonly focus: readonly string[];
   readonly rows: readonly TraceRow[];
   readonly messages: readonly TraceMessage[];
   readonly runs: readonly TraceRun[];
@@ -243,6 +244,8 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   });
 
   const focus = new Set<string>();
+  const finalCall = input.callVar === null ? undefined : states[last]!.vars.get(input.callVar);
+  if (finalCall !== undefined) atoms(finalCall, focus);
   for (const c of input.columns) {
     const before = columnValue(states[last - 1]!, c), after = columnValue(states[last]!, c);
     const b = elements(before), a = elements(after);
@@ -258,8 +261,11 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     }
   }
   const touchesFocus = (keys: ReadonlySet<string>): boolean => focus.size === 0 || [...keys].some((x) => focus.has(x));
+  const changing = new Set(states.flatMap((_, k) => k > 0 && cellsAt(k).some((c) => c.changed) ? [k] : []));
+  const relevant = (m: (typeof found)[number]): boolean =>
+    touchesFocus(m.keys) || changing.has(m.from.step) || (m.to.step !== null && changing.has(m.to.step));
   const byRoute = new Map<string, (typeof found)[number]>();
-  for (const m of found.filter((x) => touchesFocus(x.keys))) {
+  for (const m of found.filter(relevant)) {
     const key = `${m.from.lane}\u0000${m.from.step}\u0000${m.to.lane}\u0000${m.to.step}`;
     const kept = byRoute.get(key);
     if (kept === undefined || m.label.length > kept.label.length) byRoute.set(key, m);
@@ -333,7 +339,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
         detail: target.falsified.flatMap((f) => f.comment),
         question: null,
         source: `ssot check 的随机模拟（seed ${input.seed}）找到的第一条违例轨迹`,
-        lanes, columns: input.columns, rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
+        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
       };
     case "witness":
       return {
@@ -342,7 +348,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
         detail: target.comment,
         question: "这条路径是你预期会发生的吗？走到这里之后系统的处理是你想要的吗？",
         source: `ssot check 的定向模拟（seed ${input.seed}）第一次到达 ${target.name} 的轨迹`,
-        lanes, columns: input.columns, rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
+        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
       };
     default:
       return assertNever(target);

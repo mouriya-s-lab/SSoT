@@ -1156,7 +1156,7 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
   for (const lane of diagram.lanes) { const w = laneWidth(lane); laneX.set(lane.id, x + w / 2); x += w; }
   const lanesEnd = x;
   const columnX: number[] = [];
-  x += 20;
+  if (diagram.columns.length > 0) x += 20;
   for (const w of columnWidth) { columnX.push(x); x += w; }
   const tableWidth = x;
 
@@ -1186,7 +1186,12 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
   const rowTop: number[] = [];
   let at = top + TRACE_HEAD;
   for (const row of diagram.rows) { rowTop.push(at); at += heightOf(row); }
-  const bottom = at + (diagram.messages.some((m) => m.to.step === null) ? 48 : 0);
+  const inFlight = diagram.messages.filter((m) => m.to.step === null);
+  const inFlightLines = (m: (typeof inFlight)[number]): string[] => [`仍在途，尚未送到：${m.label}`, ...(m.stale !== null ? [m.stale] : [])];
+  const inFlightY = new Map<(typeof inFlight)[number], number>();
+  let tail = at + 26;
+  for (const m of inFlight) { inFlightY.set(m, tail); tail += inFlightLines(m).length * Math.round(12 * 1.36) + 8; }
+  const bottom = inFlight.length > 0 ? tail + 6 : at;
   const stepCenter = new Map<number, number>();
   diagram.rows.forEach((row, i) => {
     const step = row.kind === "initial" ? 0 : row.kind === "folded" ? null : row.step;
@@ -1203,7 +1208,8 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
     body += text(cx, top + 44, [lane.sub], "middle", 11.5, "normal", MUTED);
   }
   diagram.columns.forEach((c, i) => { body += text(columnX[i]! + 8, top + 34, sizedWrap(c, columnWidth[i]! - 16, 12.5), "start", 12.5, "bold"); });
-  body += `<line x1="${lanesEnd + 10}" x2="${lanesEnd + 10}" y1="${top}" y2="${bottom}" stroke="#dde1e5"/>`;
+  if (diagram.columns.length > 0) body += `<line x1="${lanesEnd + 10}" x2="${lanesEnd + 10}" y1="${top}" y2="${bottom}" stroke="#dde1e5"/>`;
+  const foldReason = diagram.columns.length > 0 ? "它们不改变右侧任何一列" : `它们不涉及 ${diagram.focus.join("、")}`;
 
   let foldText = "";
   diagram.rows.forEach((row, i) => {
@@ -1211,7 +1217,7 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
     if (row.kind === "folded") {
       body += `<rect x="1" y="${y0}" width="${tableWidth - 2}" height="${h}" fill="#f3f4f6"/>`;
       const span = row.steps.length === 1 ? `第 ${row.steps[0]} 步` : `第 ${row.steps[0]}–${row.steps.at(-1)} 步`;
-      const line = `折叠了 ${row.steps.length} 步（${span}），它们不改变右侧任何一列：${row.actions.join("、")}`;
+      const line = `折叠了 ${row.steps.length} 步（${span}），${foldReason}：${row.actions.join("、")}`;
       foldText += `<rect x="10" y="${y0 + 5}" width="${sizedWidth(line, 12) + 12}" height="${h - 10}" rx="4" fill="#f3f4f6"/>` + text(16, y0 + 19, [line], "start", 12, "normal", MUTED);
       return;
     }
@@ -1253,9 +1259,9 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
     if (x2 === undefined) continue;
     const dx = Math.sign(x2 - x1) * 6;
     if (m.to.step === null) {
-      const x3 = x1 + (x2 - x1) * 0.6;
-      arrows += `<line x1="${x1}" y1="${y1}" x2="${x3}" y2="${bottom - 4}" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="6 4"/>`;
-      labels += halo(x3 + dx, bottom - 26, [`仍在途，尚未送到：${m.label}`, ...(m.stale !== null ? [m.stale] : [])], 12, x2 >= x1 ? "start" : "end", "bold", stroke);
+      const x3 = x1 + (x2 - x1) * 0.6, ly = inFlightY.get(m)!;
+      arrows += `<line x1="${x1}" y1="${y1}" x2="${x3}" y2="${ly - 5}" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="6 4"/>`;
+      labels += halo(x3 + dx, ly, inFlightLines(m), 12, x2 >= x1 ? "start" : "end", "bold", stroke);
       continue;
     }
     const arrival = stepCenter.get(m.to.step);
@@ -1316,14 +1322,15 @@ export function traceSvg(diagram: TraceDiagram): SvgPart {
   body += rowsSvg + arrows + labels;
 
   const legend: LegendEntry[] = [
-    { swatch: 45, label: "契约调用（上面是调用，下面是返回）", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${CONTRACT}" stroke-width="1.8" marker-end="url(#arrow-call)"/>` },
-    { swatch: 45, label: "参与者之间的消息", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${BEHAVIOR}" stroke-width="1.8" marker-end="url(#arrow-message)"/>` },
-    { swatch: 45, label: "发出它的运行已经退出", draw: (lx, base) => `<path d="M${lx},${base - 5} h32" stroke="${STALE}" stroke-width="1.8" marker-end="url(#arrow-stale)"/>` },
-    { swatch: 30, label: "这一步改变的值", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="${CHANGED}"/>` },
-    { swatch: 30, label: "崩溃重启：生命线断开", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="#fdecec" stroke="${STALE}" stroke-dasharray="4 3"/>` },
+    ...(diagram.rows.some((r) => r.kind === "step" && r.call !== null) ? [{ swatch: 45, label: "契约调用（上面是调用，下面是返回）", draw: (lx: number, base: number) => `<path d="M${lx},${base - 5} h32" stroke="${CONTRACT}" stroke-width="1.8" marker-end="url(#arrow-call)"/>` }] : []),
+    ...(diagram.messages.some((m) => m.stale === null && m.to.step !== null) ? [{ swatch: 45, label: "参与者之间的消息", draw: (lx: number, base: number) => `<path d="M${lx},${base - 5} h32" stroke="${BEHAVIOR}" stroke-width="1.8" marker-end="url(#arrow-message)"/>` }] : []),
+    ...(diagram.messages.some((m) => m.to.step === null) ? [{ swatch: 45, label: "仍在途的消息", draw: (lx: number, base: number) => `<path d="M${lx},${base - 5} h32" stroke="${BEHAVIOR}" stroke-width="1.8" stroke-dasharray="6 4"/>` }] : []),
+    ...(diagram.messages.some((m) => m.stale !== null) ? [{ swatch: 45, label: "发出它的运行已经退出", draw: (lx: number, base: number) => `<path d="M${lx},${base - 5} h32" stroke="${STALE}" stroke-width="1.8" marker-end="url(#arrow-stale)"/>` }] : []),
+    ...(diagram.columns.length > 0 ? [{ swatch: 30, label: "这一步改变的值", draw: (lx: number, base: number) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="${CHANGED}"/>` }] : []),
+    ...(diagram.rows.some((r) => r.kind === "restart") ? [{ swatch: 30, label: "崩溃重启：生命线断开", draw: (lx: number, base: number) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="#fdecec" stroke="${STALE}" stroke-dasharray="4 3"/>` }] : []),
   ];
   const title = diagram.kind === "violation" ? `违例轨迹 · ${diagram.module}` : `覆盖目标轨迹 · ${diagram.module} · ${diagram.target}`;
-  return frame(title, "每个参与者一条泳道，从上往下是时间；右侧是性质读到的值", tableWidth + 56, 95 + bottom + 40, `<g transform="translate(28,95)">${body}</g>`, [legend]);
+  return frame(title, diagram.columns.length > 0 ? "每个参与者一条泳道，从上往下是时间；右侧是性质读到的值" : "每个参与者一条泳道，从上往下是时间", tableWidth + 56, 95 + bottom + 40, `<g transform="translate(28,95)">${body}</g>`, [legend]);
 }
 
 const MONO = "Menlo, Consolas, monospace";
@@ -1396,9 +1403,11 @@ function portCard(p: ExamplePort, width: number): { readonly svg: string; readon
 
   section("契约允许的结果：每类情况取最小的一次调用");
   const hasResult = p.cases.some((c) => c.results.some((r) => r.result !== ""));
-  const fixed = 220 + 190 + (hasResult ? 130 : 0);
+  const wanted = Math.ceil(Math.max(0, ...p.cases.map((c) => sizedWidth(c.call, GRID_SIZE))) * 1.1) + 2 * GRID_PAD;
+  const callWidth = Math.max(190, Math.min(wanted, inner - 220 - (hasResult ? 130 : 0) - 130 * p.columns.length));
+  const fixed = 220 + callWidth + (hasResult ? 130 : 0);
   const fieldWidth = p.columns.length === 0 ? 0 : Math.max(130, Math.floor((inner - fixed) / p.columns.length));
-  const columns = [{ title: "情况", width: 220 }, { title: "调用", width: 190 }, ...p.columns.map((c) => ({ title: c, width: fieldWidth })), ...(hasResult ? [{ title: "返回", width: 130 }] : [])];
+  const columns = [{ title: "情况", width: 220 }, { title: "调用", width: callWidth }, ...p.columns.map((c) => ({ title: c, width: fieldWidth })), ...(hasResult ? [{ title: "返回", width: 130 }] : [])];
   const span = columns.length;
   const rows: GridRow[] = [];
   for (const c of p.cases) {
@@ -1435,10 +1444,12 @@ export function examplesSvg(diagram: ExamplesDiagram): SvgPart {
     body += text(0, 20, sizedWrap(`这个盒子没有例子：${diagram.skipped}`, width, 14), "start", 14, "normal", MUTED);
     y = 50;
   } else {
-    const index = diagram.ports.map((p) => p.name).join(" · ");
-    body += text(0, 18, sizedWrap(`端口：${index}`, width, 13.5), "start", 13.5, "bold", INK);
-    body += text(0, 42, sizedWrap("例子取自很小的状态：每种身份 2 个、集合与映射至多 2 项，调用可以用第 3 个新身份；结果最多改动 2 处。", width, 12), "start", 12, "normal", MUTED);
-    y = 60;
+    const index = sizedWrap(`端口：${diagram.ports.map((p) => p.name).join(" · ")}`, width, 13.5);
+    const note = sizedWrap("例子取自很小的状态：每种身份 2 个、集合与映射至多 2 项，调用可以用第 3 个新身份；结果最多改动 2 处。", width, 12);
+    body += text(0, 18, index, "start", 13.5, "bold", INK);
+    const noteTop = 18 + (index.length - 1) * Math.round(13.5 * 1.36) + 24;
+    body += text(0, noteTop, note, "start", 12, "normal", MUTED);
+    y = noteTop + (note.length - 1) * Math.round(12 * 1.36) + 18;
     for (const p of diagram.ports) {
       const card = portCard(p, width);
       body += `<g data-node="port:${esc(p.name)}" transform="translate(0,${y})"><rect x="0" y="0" width="${width}" height="${card.height}" rx="10" fill="#fff" stroke="#c9d1d9"/>${card.svg}</g>`;

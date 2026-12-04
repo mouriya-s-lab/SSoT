@@ -39,6 +39,11 @@ module flow {
     placed' = placed,
   }
 
+  // 下单客户
+  pure val participant_customer = Set("doPlace")
+  // 账务
+  pure val participant_accounting = Set("doRecord", "doClose")
+
   action step = {
     nondet o = ORDERS.oneOf()
     nondet amt = 1.to(3).oneOf()

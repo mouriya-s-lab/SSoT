@@ -483,6 +483,7 @@ export const mutations: readonly Mutation[] = [
       { file: FLOW, find: "  import shop_api as A", replace: "  import audit as S from \"../.gen/contract\"\n  import shop_api as A" },
       { file: FLOW, find: "  action step = {", replace: "  action doProbe = all {\n    lastCall' = audit(S::probe),\n    ledger' = ledger,\n    placed' = placed,\n  }\n\n  action step = {" },
       { file: FLOW, find: "any { doPlace(o, amt), doRecord(o, amt), doClose(o) }", replace: "any { doPlace(o, amt), doRecord(o, amt), doClose(o), doProbe }" },
+      { file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\", \"doClose\", \"doProbe\")" },
       { file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val calledProbe = lastCall == audit(S::probe)\n  val witnessProbe = calledProbe" },
     ],
     regen: true,

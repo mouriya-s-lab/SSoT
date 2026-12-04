@@ -244,6 +244,18 @@ module cancellation {
     commit(NoCall),
   }
 
+  // ---------- 参与者：每一步由谁执行；Order Service 会崩溃重启 ----------
+  // 买家
+  pure val participant_buyer = Set("placeOrder", "requestCancel")
+  // Order Service
+  pure val participant_orderService = Set("startItem", "sendReserve", "fulfillCommit", "fulfillSettle",
+    "beginCancel", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
+  val run_orderService = epoch
+  // 仓储网络
+  pure val participant_network = Set("answerReserve")
+  // 崩溃环境
+  pure val participant_crashEnv = Set("crash")
+
   action step = {
     nondet o = ORDERS.oneOf()
     nondet it = ITEM_IDS.oneOf()

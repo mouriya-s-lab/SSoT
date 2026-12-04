@@ -275,6 +275,22 @@ export const mutations: readonly Mutation[] = [
     regen: false,
   },
   {
+    id: "behavior-participant-missing",
+    expect: "behavior.participant",
+    description: "step 里的 doClose 没有写进任何参与者",
+    edits: [{ file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\")" }],
+    regen: false,
+    outputIncludes: ["动作 doClose 没有参与者"],
+  },
+  {
+    id: "behavior-participant-run",
+    expect: "behavior.participant",
+    description: "run_ 指向的不是 int 类型的 var",
+    edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val run_accounting = placed" }],
+    regen: false,
+    outputIncludes: ["run_accounting 必须写成 val run_accounting"],
+  },
+  {
     id: "compile-quint-rename",
     expect: "compile.quint",
     description: "VDM 把 close 改名为 seal；Quint 未跟上，按新生成的 contract 编译失败",

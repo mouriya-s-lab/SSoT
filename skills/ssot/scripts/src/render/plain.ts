@@ -400,17 +400,17 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
       const { op, left, right } = e;
       if (op === "and") return `${renderSentence(left, env)}，且${renderSentence(right, env)}`;
       if (op === "or") return `以下任一情况：① ${renderSentence(left, env)}；② ${renderSentence(right, env)}`;
-      if (op === "=>") return `当${renderSentence(left, env)}时，必须${renderSentence(right, env)}`;
-      if (op === "<=>") return `${renderSentence(left, env)}当且仅当${renderSentence(right, env)}`;
+      if (op === "=>") return `当 ${renderSentence(left, env)} 时，必须${renderSentence(right, env)}`;
+      if (op === "<=>") return `${renderSentence(left, env)} 当且仅当 ${renderSentence(right, env)}`;
       if (op === "in set") {
-        if (right.kind === "unary" && right.op === "dom") return `${renderTerm(left, env)}在${renderTerm(right.expr, env)}中已有记录`;
-        if (right.kind === "unary" && right.op === "rng") return `${renderTerm(left, env)}在${renderTerm(right.expr, env)}中有对应记录`;
-        return `${renderTerm(left, env)}已在${renderTerm(right, env)}中`;
+        if (right.kind === "unary" && right.op === "dom") return `${renderTerm(left, env)} 在${renderTerm(right.expr, env)}中已有记录`;
+        if (right.kind === "unary" && right.op === "rng") return `${renderTerm(left, env)} 在${renderTerm(right.expr, env)}中有对应记录`;
+        return `${renderTerm(left, env)} 已在${renderTerm(right, env)}中`;
       }
       if (op === "not in set") {
-        if (right.kind === "unary" && right.op === "dom") return `${renderTerm(left, env)}在${renderTerm(right.expr, env)}中尚无记录`;
-        if (right.kind === "unary" && right.op === "rng") return `${renderTerm(left, env)}在${renderTerm(right.expr, env)}中无对应记录`;
-        return `${renderTerm(left, env)}不在${renderTerm(right, env)}中`;
+        if (right.kind === "unary" && right.op === "dom") return `${renderTerm(left, env)} 在${renderTerm(right.expr, env)}中尚无记录`;
+        if (right.kind === "unary" && right.op === "rng") return `${renderTerm(left, env)} 在${renderTerm(right.expr, env)}中无对应记录`;
+        return `${renderTerm(left, env)} 不在${renderTerm(right, env)}中`;
       }
       if (op === "subset") return `${renderTerm(left, env)}必须全部属于${renderTerm(right, env)}`;
       if (op === "=") {
@@ -419,6 +419,10 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
         }
         if (left.kind === "id" && !left.old && right.kind === "id" && right.old && sameId(left, right)) {
           return `${resolveName(left.name, env)}保持不变`;
+        }
+        if (left.kind === "id" && !left.old && right.kind === "binary" && right.op === "<-:" && right.right.kind === "id" && right.right.old && sameId(left, right.right)) {
+          const target = resolveName(left.name, env);
+          return `从${target}中移除键为 ${renderTerm(right.left, env)} 的记录`;
         }
         if (left.kind === "id" && !left.old && right.kind === "binary" && right.left.kind === "id" && right.left.old && sameId(left, right.left)) {
           const target = resolveName(left.name, env);
@@ -450,7 +454,10 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
     }
     case "if": return `若${renderSentence(e.cond, env)}，则${renderSentence(e.thenExpr, env)}；否则${renderSentence(e.elseExpr, env)}`;
     case "unary":
-      if (e.op === "not") return `不能${renderSentence(e.expr, env)}`;
+      if (e.op === "not") {
+        if (e.expr.kind === "id") return `${renderTerm(e.expr, env)} 不成立`;
+        return `不满足（${renderSentence(e.expr, env)}）`;
+      }
       return renderTerm(e, env);
     default: return renderTerm(e, env);
   }

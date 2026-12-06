@@ -105,6 +105,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       readonly properties: PropertiesDiagram;
       readonly participants: readonly Participant[];
       readonly traces: readonly TraceDiagram[];
+      readonly simulated: boolean;
       readonly falsifiedSafety: readonly string[];
       readonly reachedTargets: ReadonlySet<string>;
       readonly diagnostics: readonly Diagnostic[];
@@ -117,10 +118,10 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
       const participants = projectParticipants(m.module, diagram);
       if (participants.kind === "invalid") {
-        return { module: m.module, diagram, properties, participants: [], traces: [], falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
+        return { module: m.module, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
       const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params);
-      return { module: m.module, diagram, properties, participants: participants.participants, ...traces };
+      return { module: m.module, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
       if (item === null) continue;
@@ -224,6 +225,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
           steps: summary.steps,
           safetyCount: Math.max(summary.properties, c.properties.safety ? 1 : 0),
           targetCount: summary.targets,
+          simulated: c.simulated,
           hasViolation: c.falsifiedSafety.length > 0,
         };
       });
@@ -245,6 +247,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
           item.diagram,
           item.properties,
           wiringOverviewHtml(item.module, item.diagram, item.properties, item.participants, g, contractNames, contractOps, {
+            simulated: item.simulated,
             falsifiedSafety: item.falsifiedSafety,
             reachedTargets: item.reachedTargets,
           }),

@@ -121,11 +121,11 @@ details.formula summary:hover { color: var(--ink-primary); }
 .track-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .track-title { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
 .step-chain { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
-.step-node { flex: 1 1 130px; min-width: 126px; max-width: 220px; background: var(--bg-inset); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.step-node { flex: 1 1 140px; min-width: 140px; max-width: 240px; background: var(--bg-inset); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; word-break: break-word; }
 .step-node.contract-hit { border-top: 2px solid var(--contract-accent); }
 .step-actor { font-size: 11px; font-weight: 600; color: var(--behavior-accent); }
-.step-name { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
-.step-call { font-size: 11px; color: var(--contract-accent); }
+.step-name { font-size: 13px; font-weight: 600; color: var(--ink-primary); overflow-wrap: anywhere; }
+.step-call { font-size: 11px; color: var(--contract-accent); overflow-wrap: anywhere; }
 .step-arrow { display: flex; align-items: center; color: var(--ink-muted); font-size: 14px; flex: 0 0 auto; }
 .crash-strip { background: var(--danger-soft); border: 1px dashed var(--danger-border); border-radius: var(--radius-md); padding: 10px 14px; font-size: 13px; color: var(--ink-primary); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .safety-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -564,6 +564,7 @@ export function examplesHtml(raw: ExampleModule, diagram: ExamplesDiagram, gloss
 }
 
 export interface WiringOverviewStatus {
+  readonly simulated: boolean;
   readonly falsifiedSafety: readonly string[];
   readonly reachedTargets: ReadonlySet<string>;
 }
@@ -670,11 +671,13 @@ export function wiringOverviewHtml(
     const info = glossary.properties.get(c.name);
     const title = info?.title && info.title !== c.name ? info.title : `底线 ${idx + 1}：${c.name}`;
     const desc = info?.description || c.comment.join(" ") || "必须在模拟的每一步状态中持续成立。";
-    const bad = falsified.has(c.name) || falsified.has("safety");
+    const bad = status.simulated && (falsified.has(c.name) || falsified.has("safety"));
+    const badgeCls = !status.simulated ? "badge-neutral" : bad ? "badge-danger" : "badge-ok";
+    const badgeText = !status.simulated ? "待模拟" : bad ? "发现违例" : "通过";
     return `<div class="safety-card${bad ? " failed" : ""}" id="node-property-${safeId(c.name)}" data-node="property:${esc(c.name)}">
       <div class="safety-title">
         <span>${esc(title)}</span>
-        <span class="badge ${bad ? "badge-danger" : "badge-ok"}">${bad ? "发现违例" : "通过"}</span>
+        <span class="badge ${badgeCls}">${badgeText}</span>
       </div>
       <div class="safety-desc">${esc(desc)}</div>
       <details class="formula">
@@ -687,15 +690,19 @@ export function wiringOverviewHtml(
   const targetPills = properties.targets.map((t) => {
     const info = glossary.properties.get(t.name);
     const label = info?.title && info.title !== t.name ? info.title : t.comment[0] ?? t.name;
-    const reached = status.reachedTargets.has(t.name);
+    const reached = status.simulated && status.reachedTargets.has(t.name);
+    const dot = !status.simulated ? `<span class="role-dot" style="background:var(--ink-muted)"></span>` : `<span class="${reached ? "dot-ok" : "dot-miss"}"></span>`;
+    const stateLabel = !status.simulated ? "待模拟" : reached ? "已到达" : "未到达";
     return `<span class="witness-pill" id="node-target-${safeId(t.name)}" data-node="target:${esc(t.name)}">
-      <span class="${reached ? "dot-ok" : "dot-miss"}"></span>
+      ${dot}
       <span>${esc(label)}</span>
-      <span class="code-id">${reached ? "已到达" : "未到达"}</span>
+      <span class="code-id">${stateLabel}</span>
     </span>`;
   }).join("");
 
-  const anyFailed = status.falsifiedSafety.length > 0;
+  const anyFailed = status.simulated && status.falsifiedSafety.length > 0;
+  const overallBadgeCls = !status.simulated ? "badge-neutral" : anyFailed ? "badge-danger" : "badge-ok";
+  const overallBadgeText = !status.simulated ? "尚未模拟（缺少参与者声明）" : anyFailed ? "存在违例（见右侧违例故事板）" : "全部通过模拟检查";
   const body = `
     <header class="header">
       <div class="eyebrow">
@@ -726,7 +733,7 @@ export function wiringOverviewHtml(
           <h2 class="card-title">系统绝对不能打破的底线（${Math.max(properties.conjuncts.length, properties.safety ? 1 : 0)} 条）</h2>
           <p class="card-desc">由 Quint 随机模拟在每一步状态持续检查。</p>
         </div>
-        <span class="badge ${anyFailed ? "badge-danger" : "badge-ok"}">${anyFailed ? "存在违例（见右侧违例故事板）" : "全部通过模拟检查"}</span>
+        <span class="badge ${overallBadgeCls}">${overallBadgeText}</span>
       </div>
       ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">本模块未声明安全底线。</p>`}
       ${properties.targets.length > 0 ? `<div><p class="section-label">关键业务场景覆盖（已到达的场景在右侧配有极简故事板）</p><div class="witness-row">${targetPills}</div></div>` : ""}
@@ -960,18 +967,22 @@ export interface WiringIndexItem {
   readonly steps: number;
   readonly safetyCount: number;
   readonly targetCount: number;
+  readonly simulated: boolean;
   readonly hasViolation: boolean;
 }
 
 export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
   const width = 820;
-  const cards = items.map((item) => `<section class="card" id="node-${safeId(item.module)}" data-node="${esc(item.module)}">
+  const cards = items.map((item) => {
+    const badgeCls = !item.simulated ? "badge-neutral" : item.hasViolation ? "badge-danger" : "badge-ok";
+    const badgeText = !item.simulated ? "待补充参与者声明" : item.hasViolation ? "发现违例" : "底线全部通过";
+    return `<section class="card" id="node-${safeId(item.module)}" data-node="${esc(item.module)}">
     <div class="card-head">
       <div>
         <h2 class="card-title">${esc(item.title)} <span class="code-id">${esc(item.module)}</span></h2>
         ${item.concern.length > 0 ? `<p class="card-desc">${esc(item.concern.join(" "))}</p>` : ""}
       </div>
-      <span class="badge ${item.hasViolation ? "badge-danger" : "badge-ok"}">${item.hasViolation ? "发现违例" : "底线全部通过"}</span>
+      <span class="badge ${badgeCls}">${badgeText}</span>
     </div>
     <div class="tag-row">
       ${item.contracts.map((c) => `<span class="badge badge-contract">契约：${esc(c)}</span>`).join("")}
@@ -979,7 +990,8 @@ export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
       <span class="badge badge-neutral">${item.safetyCount} 条底线</span>
       <span class="badge badge-neutral">${item.targetCount} 个关键场景</span>
     </div>
-  </section>`).join("");
+  </section>`;
+  }).join("");
 
   const body = `
     <header class="header">

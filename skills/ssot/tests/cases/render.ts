@@ -351,6 +351,11 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
   assert.ok(postClauses[0]!.includes("已关闭锁库窗口") && !postClauses[0]!.includes("union"), postClauses[0]);
   assert.ok(postClauses[1]!.includes("清除") && !postClauses[1]!.includes(":->"), postClauses[1]);
 
+  const domSub = plainVdmClauses("held = {h} <-: held~", env)[0]!;
+  assert.ok(domSub.includes("移除键为") && !domSub.includes("<-:"), domSub);
+  const negFlag = plainVdmClauses("not alternativesExhausted", env)[0]!;
+  assert.equal(negFlag, "alternativesExhausted 不成立");
+
   const aliases = extractStateBinderAliases("mk_Reservations(rs, hs)", ["released", "held"]);
   const invText = plainVdmClauses("rng hs inter rs = {}", { glossary, aliases, resultName: null })[0]!;
   assert.ok(invText.includes("不能有交集") && invText.includes("当前有效锁库") && invText.includes("已关闭锁库窗口"), invText);

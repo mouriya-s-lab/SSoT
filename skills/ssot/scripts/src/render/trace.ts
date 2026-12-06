@@ -29,11 +29,14 @@ export interface TraceLane {
 
 export interface TraceCell {
   readonly text: string;
+  readonly plainText?: string;
   readonly changed: boolean;
 }
 
 export interface TraceCall {
   readonly contract: string;
+  readonly operation?: string;
+  readonly args?: readonly string[];
   readonly label: string;
   readonly result: string | null;
 }
@@ -46,7 +49,7 @@ export interface TraceRestart {
 
 export type TraceRow =
   | { readonly kind: "initial"; readonly cells: readonly TraceCell[] }
-  | { readonly kind: "step"; readonly step: number; readonly lane: string; readonly action: string; readonly call: TraceCall | null; readonly cells: readonly TraceCell[]; readonly final: boolean }
+  | { readonly kind: "step"; readonly step: number; readonly lane: string; readonly run?: string | null; readonly action: string; readonly call: TraceCall | null; readonly cells: readonly TraceCell[]; readonly final: boolean }
   | { readonly kind: "restart"; readonly step: number; readonly action: string; readonly restarts: readonly TraceRestart[]; readonly cells: readonly TraceCell[]; readonly final: boolean }
   | { readonly kind: "folded"; readonly steps: readonly number[]; readonly actions: readonly string[] };
 
@@ -279,12 +282,31 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     const fields = payload.t === "rec" ? payload.fields : new Map<string, ItfValue>();
     const order = input.params.get(`${contract}.${op}`) ?? [...fields.keys()].filter((f) => f !== "result");
     const result = fields.get("result");
-    return { contract, label: `${op}(${order.map((f) => fields.has(f) ? itfText(fields.get(f)!) : "?").join(", ")})`, result: result === undefined ? null : itfText(result) };
+    const args = order.map((f) => fields.has(f) ? itfText(fields.get(f)!) : "?");
+    return { contract, operation: op, args, label: `${op}(${args.join(", ")})`, result: result === undefined ? null : itfText(result) };
   };
   const callAtoms = (k: number): Set<string> => {
     const v = input.callVar === null ? undefined : states[k]!.vars.get(input.callVar);
     return v === undefined ? new Set() : atoms(v, new Set());
   };
+
+  if (focus.size > 0 && input.callVar !== null) {
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (let k = last; k >= 1; k--) {
+        const own = callAtoms(k);
+        if (own.size > 0 && [...own].some((x) => focus.has(x))) {
+          for (const x of own) {
+            if (!focus.has(x)) {
+              focus.add(x);
+              grew = true;
+            }
+          }
+        }
+      }
+    }
+  }
 
   const endpoints = new Set(messages.flatMap((m) => [m.from.step, ...(m.to.step === null ? [] : [m.to.step])]));
   const visible = (k: number): boolean =>
@@ -308,7 +330,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     else {
       const p = actor.get(action);
       if (p === undefined) throw new Error(`${input.module} 的动作 ${action} 没有参与者`);
-      rows.push({ kind: "step", step: k, lane: p.id, action, call: callOf(k), cells: cellsAt(k), final: k === last });
+      rows.push({ kind: "step", step: k, lane: p.id, run: runOf(p, k), action, call: callOf(k), cells: cellsAt(k), final: k === last });
     }
   }
   flush();

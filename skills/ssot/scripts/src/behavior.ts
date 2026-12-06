@@ -15,6 +15,7 @@ export interface CoverOptions {
   readonly seed: string;
   readonly deadlineMs: number;
   readonly callModules: ReadonlySet<string> | null;
+  readonly nTraces?: number;
 }
 
 export interface Coverage {
@@ -110,18 +111,26 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
   mkdirSync(dir, { recursive: true });
   const res = join(outDir, `${q.name}.cover.${w}.json`);
   const exit = await quint(
-    ["run", file, "--main", q.name, "--backend", "rust", "--mbt", "--invariant", `not(${w})`, "--max-samples", String(opts.samples), "--max-steps", String(steps), "--seed", opts.seed, "--out-itf", join(dir, "t_{seq}.itf.json"), "--out", res],
+    [
+      "run", file, "--main", q.name, "--backend", "rust", "--mbt", "--invariant", `not(${w})`,
+      "--max-samples", String(opts.samples),
+      ...(opts.nTraces && opts.nTraces > 1 ? ["--n-traces", String(opts.nTraces)] : []),
+      "--max-steps", String(steps), "--seed", opts.seed,
+      "--out-itf", join(dir, "t_{seq}.itf.json"), "--out", res,
+    ],
     opts.deadlineMs,
   );
   const ms = exit.ms;
   if (exit.kind === "timeout")
     return { kind: "missed", diagnostic: diag("resource.deadline", global, at, `${q.name} 的覆盖目标 ${w} 搜索超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成（${ms}ms）`, "warning") };
   const out = await readJson<{ status?: string; errors: QuintError[] }>(res);
-  const files = out.status === "violation" ? readdirSync(dir).filter((f) => f.endsWith(".itf.json")) : [];
+  const files = out.status === "violation" ? readdirSync(dir).filter((f) => f.endsWith(".itf.json")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
   const violations = (await Promise.all(files.map((f) => readTrace(join(dir, f))))).filter((t) => t.status === "violation");
   if (violations.some((t) => t.states.length < 2))
     return { kind: "missed", diagnostic: diag("behavior.call", global, at, `覆盖目标 ${w} 在 init 初态已成立，未经过任何 step；覆盖目标必须经状态推进到达`) };
-  const found = violations.find((t) => t.states.length >= 2);
+  const valid = violations.filter((t) => t.states.length >= 2);
+  valid.sort((a, b) => a.states.length - b.states.length);
+  const found = valid[0];
   return found
     ? { kind: "reached", trace: found, ms }
     : { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.status}，${ms}ms）`) };

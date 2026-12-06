@@ -20,7 +20,7 @@ async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Prom
   for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
 }
 
-interface Board { readonly file: string; readonly page: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+interface Board { readonly file: string; readonly page: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly interactive?: boolean }
 interface CanvasFile { readonly pages: readonly { readonly id: string }[]; readonly boards: Readonly<Record<string, Board>>; readonly edges: Readonly<Record<string, { readonly from: string; readonly to: string }>>; readonly notes: Readonly<Record<string, { readonly description: string }>> }
 
 export async function verifyServeArtboard(): Promise<number> {
@@ -55,7 +55,20 @@ export async function verifyServeArtboard(): Promise<number> {
     assert.ok(indexHtml.includes('data-node="shop"') && indexHtml.includes('"shop":"node-shop"'), "board 里有原图与按节点 id 命名的命中层");
     assert.ok(indexHtml.trimEnd().endsWith("</html>"));
 
-    const untouched = Object.values(first.boards).filter((b) => b.page === "contract").map((b) => join(artboard, b.file));
+    const contractBoards = Object.entries(first.boards).filter(([, b]) => b.page === "contract");
+    const contractIds = contractBoards.map(([id]) => id);
+    assert.ok(contractIds.some((id) => id.startsWith("contract-")), `契约页应包含中文规则总览板：${contractIds.join(", ")}`);
+    assert.ok(!contractIds.some((id) => /^(box|promises|types|access)-/.test(id)), `契约页不应再塞入底层技术板：${contractIds.join(", ")}`);
+    const firstContract = contractBoards.find(([id]) => id.startsWith("contract-"))![1];
+    assert.equal(firstContract.interactive, true, "HTML 契约规则板应开启 interactive 以支持展开原公式");
+    const contractHtml = readFileSync(join(artboard, firstContract.file), "utf8");
+    assert.ok(contractHtml.includes('<details class="formula">') && contractHtml.includes('data-node='), "HTML 契约板应包含可展开原公式与节点锚点");
+
+    const wiringIds = Object.entries(first.boards).filter(([, b]) => b.page === "wiring").map(([id]) => id);
+    assert.ok(wiringIds.some((id) => id.startsWith("wiring-")), `接线页应包含中文流程与底线板：${wiringIds.join(", ")}`);
+    assert.ok(!wiringIds.some((id) => /^(composition|properties)-/.test(id)), `接线页不应再塞入电路图与原码卡：${wiringIds.join(", ")}`);
+
+    const untouched = contractBoards.map(([, b]) => join(artboard, b.file));
     assert.ok(untouched.length > 0, "有契约页的 board 可以用来确认没改的图不被重写");
     const before = untouched.map((file) => statSync(file).mtimeMs);
     const model = join(design, "structure", "model.c4");
@@ -76,7 +89,7 @@ export async function verifyServeArtboard(): Promise<number> {
     const { "shop-layer": _removed, ...fewer } = moved.boards;
     const shrunk = canvasPatch({ ...moved, title: "t", boards: fewer }, desired) as { readonly boards?: Readonly<Record<string, { readonly x?: number }>> } | null;
     assert.equal(shrunk?.boards?.index?.x, index.x, "某页增减 board 时整页按树重排");
-    return 9;
+    return 14;
   } finally {
     server.kill();
     await server.exited;

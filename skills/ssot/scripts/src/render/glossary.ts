@@ -1,0 +1,228 @@
+import { existsSync, readFileSync } from "node:fs";
+import type { QuintModule } from "../compile/quint";
+import type { VdmModule } from "../compile/vdm";
+
+export interface LabelInfo {
+  readonly title: string;
+  readonly description: string;
+}
+
+export interface VdmGlossary {
+  readonly moduleTitle: string;
+  readonly moduleSummary: string;
+  readonly types: ReadonlyMap<string, LabelInfo>;
+  readonly quotes: ReadonlyMap<string, string>;
+  readonly stateTitle: string | null;
+  readonly stateDescription: string;
+  readonly fields: ReadonlyMap<string, LabelInfo>;
+  readonly callables: ReadonlyMap<string, LabelInfo>;
+}
+
+export interface QuintActionMeta {
+  readonly title: string;
+  readonly description: string;
+  readonly section: string | null;
+}
+
+export interface QuintGlossary {
+  readonly title: string;
+  readonly concern: readonly string[];
+  readonly vars: ReadonlyMap<string, LabelInfo>;
+  readonly actions: ReadonlyMap<string, QuintActionMeta>;
+  readonly properties: ReadonlyMap<string, LabelInfo>;
+}
+
+function readLines(file: string): readonly string[] {
+  if (!file || !existsSync(file)) return [];
+  try {
+    return readFileSync(file, "utf8").split(/\r?\n/);
+  } catch {
+    return [];
+  }
+}
+
+function parseInlineComment(line: string, prefix: "--" | "//"): string | null {
+  const index = line.indexOf(prefix);
+  if (index < 0) return null;
+  const before = line.slice(0, index).trim();
+  if (before === "") return null;
+  const text = line.slice(index + prefix.length).trim();
+  return text === "" ? null : text;
+}
+
+function precedingComments(lines: readonly string[], lineIndex: number, prefix: "--" | "//"): string[] {
+  const out: string[] = [];
+  for (let i = lineIndex - 1; i >= 0; i--) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (!trimmed.startsWith(prefix)) break;
+    const text = trimmed.slice(prefix.length).trim();
+    if (/^-{3,}/.test(text) || /^={3,}/.test(text)) break;
+    if (text !== "") out.unshift(text);
+  }
+  return out;
+}
+
+function splitLabel(comments: readonly string[], inline: string | null, fallback: string): LabelInfo {
+  const source = inline !== null ? [inline, ...comments] : [...comments];
+  if (source.length === 0) return { title: fallback, description: "" };
+  const first = source[0]!;
+  const rest = source.slice(1).join(" ").trim();
+  const reqMatch = /^(REQ-\d+)\s*[：:]\s*(.+)$/.exec(first);
+  if (reqMatch) {
+    const body = reqMatch[2]!.trim();
+    const parts = splitShortTitle(body);
+    if (parts !== null) return { title: parts.title, description: [first, rest].filter(Boolean).join(" ") };
+    return { title: fallback, description: [first, rest].filter(Boolean).join(" ") };
+  }
+  const parts = splitShortTitle(first);
+  if (parts !== null) return { title: parts.title, description: [parts.rest, rest].filter(Boolean).join(" ") };
+  if (first.length <= 18 && !/[。；;]/.test(first)) return { title: first, description: rest };
+  return { title: fallback, description: [first, rest].filter(Boolean).join(" ") };
+}
+
+function splitShortTitle(line: string): { readonly title: string; readonly rest: string } | null {
+  const match = /^([^：:。；;]{1,22})[：:]\s*(.*)$/.exec(line);
+  if (!match) return null;
+  const candidate = match[1]!.trim();
+  if (candidate === "" || /^REQ-\d+$/i.test(candidate)) return null;
+  return { title: candidate, rest: match[2]!.trim() };
+}
+
+function extractQuoteMappings(comments: readonly string[], into: Map<string, string>): void {
+  const joined = comments.join(" ");
+  const pattern = /<?([A-Z][A-Za-z0-9_]*)>?\s*=\s*([^，,；;。)\s]+)/g;
+  for (const match of joined.matchAll(pattern)) {
+    const key = match[1]!, val = match[2]!.trim();
+    if (val !== "" && !into.has(key)) into.set(key, val);
+  }
+}
+
+function hasCjk(text: string): boolean {
+  return /[\u3400-\u9fff]/.test(text);
+}
+
+export function extractVdmGlossary(module: VdmModule, elementTitle: string | null): VdmGlossary {
+  const lines = readLines(module.file);
+  const headerLines: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === "") {
+      if (headerLines.length > 0) break;
+      continue;
+    }
+    if (!trimmed.startsWith("--")) break;
+    const text = trimmed.slice(2).trim();
+    if (text !== "" && !/^-{3,}/.test(text)) headerLines.push(text);
+  }
+  const headerInfo = splitLabel(headerLines, null, module.name);
+  const moduleTitle =
+    elementTitle && hasCjk(elementTitle)
+      ? elementTitle
+      : headerInfo.title !== module.name && hasCjk(headerInfo.title)
+        ? headerInfo.title
+        : elementTitle ?? module.name;
+  const moduleSummary = headerInfo.description || headerLines.join(" ");
+
+  const types = new Map<string, LabelInfo>();
+  const quotes = new Map<string, string>();
+  const fields = new Map<string, LabelInfo>();
+  const callables = new Map<string, LabelInfo>();
+  let stateTitle: string | null = null;
+  let stateDescription = "";
+
+  for (const def of module.definitions) {
+    const lineIndex = def.location.line - 1;
+    const lineText = lines[lineIndex] ?? "";
+    const comments = lineIndex >= 0 && lineIndex < lines.length ? precedingComments(lines, lineIndex, "--") : [];
+    const inline = parseInlineComment(lineText, "--");
+
+    if (def.category === "type") {
+      extractQuoteMappings(inline ? [inline, ...comments] : comments, quotes);
+      types.set(def.name, splitLabel(comments, inline, def.name));
+    } else if (def.category === "state") {
+      const info = splitLabel(comments, inline, def.name);
+      stateTitle = info.title;
+      stateDescription = info.description;
+      const fieldNames = new Set(def.fields.map((f) => f.name));
+      for (let i = Math.max(0, lineIndex + 1); i < lines.length; i++) {
+        const raw = lines[i]!;
+        const trimmed = raw.trim();
+        if (/^(inv|init|end)\b/.test(trimmed)) break;
+        const match = /^([A-Za-z_][A-Za-z0-9_]*)\s*:/.exec(trimmed);
+        if (!match) continue;
+        const fieldName = match[1]!;
+        if (!fieldNames.has(fieldName)) continue;
+        const fieldComments = precedingComments(lines, i, "--");
+        const fieldInline = parseInlineComment(raw, "--");
+        fields.set(fieldName, splitLabel(fieldComments, fieldInline, fieldName));
+      }
+    } else if (def.category === "operation" || def.category === "function") {
+      callables.set(def.name, splitLabel(comments, inline, def.name));
+    }
+  }
+
+  return { moduleTitle, moduleSummary, types, quotes, stateTitle, stateDescription, fields, callables };
+}
+
+function cleanSectionTitle(raw: string): string {
+  const stripped = raw.replace(/^[-=\s]+/, "").replace(/[-=\s]+$/, "").trim();
+  const colon = /^([^：:]{1,28})[：:]/.exec(stripped);
+  return colon ? colon[1]!.trim() : stripped;
+}
+
+export function extractQuintGlossary(module: QuintModule): QuintGlossary {
+  const lines = readLines(module.file);
+  const titleLine = module.header.find((line) => /^标题[：:]/.test(line));
+  const title = titleLine ? titleLine.replace(/^标题[：:]\s*/, "").trim() : module.name;
+  const headerWithoutTitle = module.header.filter((line) => !/^标题[：:]/.test(line));
+  const boxesAt = headerWithoutTitle.findIndex((line) => line.startsWith("盒子："));
+  const concern = (boxesAt < 0 ? headerWithoutTitle : headerWithoutTitle.slice(0, boxesAt)).map((line, i) =>
+    i === 0 ? line.replace(/^担心[：:]\s*/, "") : line,
+  );
+
+  const sections: { readonly line: number; readonly title: string }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]!.trim();
+    if (!trimmed.startsWith("//")) continue;
+    const body = trimmed.slice(2).trim();
+    if (/^-{3,}/.test(body)) {
+      const cleaned = cleanSectionTitle(body);
+      if (cleaned !== "") sections.push({ line: i + 1, title: cleaned });
+    }
+  }
+  const sectionBefore = (line: number | undefined): string | null => {
+    if (line === undefined) return null;
+    let found: string | null = null;
+    for (const s of sections) {
+      if (s.line <= line) found = s.title;
+      else break;
+    }
+    return found;
+  };
+
+  const vars = new Map<string, LabelInfo>();
+  const actions = new Map<string, QuintActionMeta>();
+  const properties = new Map<string, LabelInfo>();
+
+  for (const d of module.decls) {
+    const lineIndex = d.at !== null ? d.at.line - 1 : -1;
+    const lineText = lineIndex >= 0 && lineIndex < lines.length ? lines[lineIndex]! : "";
+    const inline = parseInlineComment(lineText, "//");
+    const comments = d.source !== null
+      ? d.source.comment
+      : lineIndex >= 0 && lineIndex < lines.length
+        ? precedingComments(lines, lineIndex, "//")
+        : [];
+
+    if (d.kind === "var") {
+      vars.set(d.name, splitLabel(comments, inline, d.name));
+    } else if (d.kind === "action") {
+      const info = splitLabel(comments, inline, d.name);
+      actions.set(d.name, { ...info, section: sectionBefore(d.at?.line) });
+    } else if (d.kind === "val") {
+      properties.set(d.name, splitLabel(comments, inline, d.name));
+    }
+  }
+
+  return { title, concern, vars, actions, properties };
+}

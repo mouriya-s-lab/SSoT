@@ -21,6 +21,9 @@ import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { projectTrace } from "../../scripts/src/render/trace";
+import { extractQuintGlossary, extractVdmGlossary } from "../../scripts/src/render/glossary";
+import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
+import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
 
 /**
@@ -326,6 +329,46 @@ function verifyVdmViews(): void {
   assert.equal(bareExpression("(a) and (b)"), "(a) and (b)");
 }
 
+async function verifyPlainAndHtml(fixture: string): Promise<void> {
+  const exampleInv = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.inventory.vdmsl");
+  const exampleLedger = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.ledger.vdmsl");
+  const compiled = await compileVdm([exampleInv, exampleLedger], () => global, new Set());
+  assert.equal(compiled.kind, "ok", compiled.diagnostics.map(format).join("\n"));
+  if (compiled.kind !== "ok") throw new Error("example VDM compile failed");
+  const invMod = compiled.project.modules.find((m) => m.name === "checkout_inventory")!;
+  const glossary = extractVdmGlossary(invMod, "Inventory");
+  assert.equal(glossary.moduleTitle, "仓储库存");
+  assert.equal(glossary.quotes.get("Rejected"), "已拒绝");
+  assert.equal(glossary.fields.get("released")?.title, "已关闭锁库窗口");
+  assert.equal(glossary.fields.get("held")?.title, "当前有效锁库");
+  assert.equal(glossary.callables.get("reserve")?.title, "申请锁库");
+
+  const env = { glossary, aliases: new Map<string, string>(), resultName: "r" };
+  const preText = plainVdmClauses("h not in set dom held", env)[0]!;
+  assert.ok(preText.includes("当前有效锁库") && !preText.includes("dom") && !preText.includes("not in set"), preText);
+  const postClauses = plainVdmClauses("released = released~ union {it} and held = held~ :-> {it}", env);
+  assert.equal(postClauses.length, 2);
+  assert.ok(postClauses[0]!.includes("已关闭锁库窗口") && !postClauses[0]!.includes("union"), postClauses[0]);
+  assert.ok(postClauses[1]!.includes("清除") && !postClauses[1]!.includes(":->"), postClauses[1]);
+
+  const aliases = extractStateBinderAliases("mk_Reservations(rs, hs)", ["released", "held"]);
+  const invText = plainVdmClauses("rng hs inter rs = {}", { glossary, aliases, resultName: null })[0]!;
+  assert.ok(invText.includes("不能有交集") && invText.includes("当前有效锁库") && invText.includes("已关闭锁库窗口"), invText);
+  assert.ok(plainExampleFact("it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
+  assert.equal(plainVdmType({ kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "一组「ItemId」");
+
+  const box = projectBox(invMod, []);
+  const summary = contractSummaryHtml(invMod, box, glossary, [{ module: "checkout_ledger", title: "订单账本", names: ["ItemId"] }]);
+  assert.ok(summary.html.includes("仓储库存") && summary.html.includes('id="node-reserve"') && summary.html.includes('<details class="formula">'));
+  assert.ok(summary.html.trimEnd().endsWith("</html>"));
+
+  const [exRaw] = await contractExamples([exampleInv, exampleLedger]);
+  assert.ok(exRaw !== undefined && exRaw.skipped === null);
+  const exDoc = examplesHtml(exRaw, projectExamples(exRaw), glossary);
+  assert.ok(exDoc.html.includes("已拒绝") && exDoc.html.includes('id="node-port-reserve"') && exDoc.html.includes('<details class="formula">'));
+  assert.ok(!exDoc.html.split("<details")[0]!.includes("∉"), "场景举例主视图不应裸露集合符号 ∉");
+}
+
 export async function verifyRenderProjections(): Promise<number> {
   const fixture = join(import.meta.dir, "..", "render");
   const stage = mkdtempSync("/tmp/ssot-render-fixture-");
@@ -443,6 +486,7 @@ export async function verifyRenderProjections(): Promise<number> {
     verifyIcons();
     verifyVdmViews();
     await verifyExamples(fixture);
+    await verifyPlainAndHtml(fixture);
     verifyTrace();
     const peekDiagram = projectComposition(peekIr, peekCompiled.module, vdm.project);
     assert.deepEqual(peekDiagram, {
@@ -463,7 +507,7 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "read", contract: "shop_worker", step: "peekFeedback" },
       ],
     });
-    return 29;
+    return 37;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

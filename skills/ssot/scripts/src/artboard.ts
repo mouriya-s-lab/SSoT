@@ -1,5 +1,5 @@
 import { assertNever } from "./diag";
-import type { DiagramKind, SiteDiagram } from "./site";
+import type { DiagramContent, DiagramKind, SiteDiagram } from "./site";
 
 type Section = "c4" | "deployment" | "contract" | "wiring";
 
@@ -19,8 +19,8 @@ function sectionOf(kind: DiagramKind): Section {
   switch (kind) {
     case "view": return "c4";
     case "deployment": return "deployment";
-    case "layers": case "box": case "promises": case "types": case "access": case "examples": return "contract";
-    case "wirings": case "composition": case "properties": case "trace": return "wiring";
+    case "layers": case "contract": case "box": case "promises": case "types": case "access": case "examples": return "contract";
+    case "wirings": case "wiring": case "composition": case "properties": case "trace": return "wiring";
     default: return assertNever(kind);
   }
 }
@@ -35,7 +35,8 @@ export interface CanvasBoard {
   readonly w: number;
   readonly h: number;
   readonly title: string;
-  readonly fit: false;
+  readonly fit?: false;
+  readonly interactive?: true;
 }
 
 export interface CanvasEdge { readonly from: string; readonly to: string }
@@ -77,7 +78,7 @@ export type BuildState =
   | { readonly kind: "failed"; readonly diagnostics: number };
 
 export const BOARD_DIR = "pages";
-const COLUMN_GAP = 480;
+const COLUMN_GAP = 320;
 const ROW_GAP = 160;
 const TITLE_Y = -480;
 
@@ -114,24 +115,37 @@ function hitIds(d: SiteDiagram): { readonly nodes: Readonly<Record<string, strin
   return { nodes, edges };
 }
 
+function contentSize(content: DiagramContent): { readonly w: number; readonly h: number } {
+  switch (content.kind) {
+    case "svg": return { w: content.svg.width, h: content.svg.height };
+    case "html": return { w: content.html.width, h: content.html.height };
+    default: return assertNever(content);
+  }
+}
+
 function boardHtml(d: SiteDiagram): string {
-  const json = JSON.stringify(hitIds(d)).replaceAll("<", "\\u003c");
-  return `<!doctype html>
+  switch (d.content.kind) {
+    case "html":
+      return d.content.html.html;
+    case "svg": {
+      const svg = d.content.svg;
+      const json = JSON.stringify(hitIds(d)).replaceAll("<", "\\u003c");
+      return `<!doctype html>
 <html lang="zh">
 <head>
 <meta charset="utf-8">
 <title>${esc(d.title)}</title>
 <style>
 html, body { margin: 0; background: #fff; }
-body { width: ${d.svg.width}px; height: ${d.svg.height}px; overflow: hidden; }
-#diagram { position: relative; width: ${d.svg.width}px; height: ${d.svg.height}px; }
+body { width: ${svg.width}px; height: ${svg.height}px; overflow: hidden; }
+#diagram { position: relative; width: ${svg.width}px; height: ${svg.height}px; }
 #diagram > svg { display: block; }
 #hits { position: absolute; inset: 0; }
 #hits > div { position: absolute; }
 </style>
 </head>
 <body>
-<div id="diagram">${d.svg.svg}<div id="hits"></div></div>
+<div id="diagram">${svg.svg}<div id="hits"></div></div>
 <script type="application/json" id="ssot-hits">${json}</script>
 <script>
 const ids = JSON.parse(document.getElementById("ssot-hits").textContent);
@@ -161,6 +175,10 @@ for (const [node, elements] of groups) hit(ids.nodes[node], elements);
 </body>
 </html>
 `;
+    }
+    default:
+      return assertNever(d.content);
+  }
 }
 
 function rootOf(d: SiteDiagram, byId: ReadonlyMap<string, SiteDiagram>): SiteDiagram {
@@ -175,17 +193,18 @@ function rootOf(d: SiteDiagram, byId: ReadonlyMap<string, SiteDiagram>): SiteDia
 
 function stateText(count: number, state: BuildState): string {
   switch (state.kind) {
-    case "ok": return `${count} 张图，${state.diagnostics} 条诊断。点图上的节点或箭头留评论；图随设计文件自动重画。`;
+    case "ok": return `${count} 张图，${state.diagnostics} 条诊断。点图上的节点或卡片留评论，可展开底部原公式核对；图随设计文件自动重画。`;
     case "failed": return `最近一次构建失败（${state.diagnostics} 条诊断，见 ssot serve 的终端），这里仍是上一次成功的 ${count} 张图。`;
     default: return assertNever(state);
   }
 }
 
-export function projectArtboard(title: string, diagrams: readonly SiteDiagram[], state: BuildState): Artboard {
+export function projectArtboard(title: string, allDiagrams: readonly SiteDiagram[], state: BuildState): Artboard {
+  const diagrams = allDiagrams.filter((d) => d.audience !== "review");
   const byId = new Map(diagrams.map((d) => [d.id, d]));
   const ids = boardIds(diagrams);
   const pageOf = new Map(diagrams.map((d) => [d.id, sectionOf(rootOf(d, byId).kind)]));
-  const sizes = new Map(diagrams.map((d) => [d.id, { w: d.svg.width, h: d.svg.height }]));
+  const sizes = new Map(diagrams.map((d) => [d.id, contentSize(d.content)]));
 
   const boards: Record<string, CanvasBoard> = {}, edges: Record<string, CanvasEdge> = {}, notes: Record<string, CanvasNote> = {};
   const files = new Map<string, string>(), entries: BoardEntry[] = [];
@@ -214,7 +233,9 @@ export function projectArtboard(title: string, diagrams: readonly SiteDiagram[],
     const place = (d: SiteDiagram, top: number): number => {
       const { w, h } = sizes.get(d.id)!, board = ids.get(d.id)!, level = depth.get(d.id)!;
       const file = `${BOARD_DIR}/${board}.html`;
-      boards[board] = { file, page: section, x: columnX[level]!, y: top, w, h, title: d.title, fit: false };
+      boards[board] = d.content.kind === "html"
+        ? { file, page: section, x: columnX[level]!, y: top, w, h, title: d.title, interactive: true }
+        : { file, page: section, x: columnX[level]!, y: top, w, h, title: d.title, fit: false };
       files.set(file, boardHtml(d));
       entries.push({ board, diagram: d.id, page: section, title: d.title });
       let bottom = top + h, next = top;
@@ -240,7 +261,7 @@ export function projectArtboard(title: string, diagrams: readonly SiteDiagram[],
 const asRecord = (value: unknown): Readonly<Record<string, unknown>> | null =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 
-const BOARD_FIELDS = ["file", "page", "w", "h", "title", "fit"] as const;
+const BOARD_FIELDS = ["file", "page", "w", "h", "title", "fit", "interactive"] as const;
 const NOTE_FIELDS = ["kind", "page", "text", "description"] as const;
 
 export function canvasPatch(current: unknown, desired: Canvas): Readonly<Record<string, unknown>> | null {
@@ -266,7 +287,7 @@ export function canvasPatch(current: unknown, desired: Canvas): Readonly<Record<
   for (const [id, board] of Object.entries(desired.boards)) {
     const was = asRecord(nowBoards[id]);
     const change: Record<string, unknown> = {};
-    for (const field of BOARD_FIELDS) if (was?.[field] !== board[field]) change[field] = board[field];
+    for (const field of BOARD_FIELDS) if (was?.[field] !== board[field]) change[field] = board[field] ?? null;
     if (relayout.has(board.page) && (was?.x !== board.x || was?.y !== board.y)) { change.x = board.x; change.y = board.y; }
     if (Object.keys(change).length > 0) boards[id] = change;
   }

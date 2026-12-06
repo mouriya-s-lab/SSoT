@@ -1,3 +1,4 @@
+// 标题：订单取消与崩溃收束
 // 担心：取消订单或 Order Service 崩溃重启之后，某个订单项的结局在它的库存尚未释放时就被写下（REQ-10），
 // 或者已退出的旧进程发出的在途 reserve 在订单项释放之后才到达仓储边界、却仍被接纳锁库（REQ-6）。
 // 盒子：买家 buyer、取消收束过程 cancelling、进程崩溃环境 epoch，契约盒子 checkout_ledger、checkout_inventory；
@@ -16,19 +17,19 @@ module cancellation {
   // 买家只认得自己创建的 OrderId。
   type Buyer = { orders: Set[Ledger::OrderId], cancels: Set[Ledger::OrderId] }
 
-  var ledger: Ledger::Records
-  var inv: Inv::Reservations
-  var buyer: Buyer
-  var cancelling: Ledger::OrderId -> Ledger::Trigger
+  var ledger: Ledger::Records // 订单账本
+  var inv: Inv::Reservations // 仓储库存
+  var buyer: Buyer // 买家状态
+  var cancelling: Ledger::OrderId -> Ledger::Trigger // 进行中的取消收束
   // Order Service 的第几次运行；崩溃重启让它加一。
-  var epoch: int
-  // 在途的 reserve 锁库请求：带上发出它的进程代次，跨崩溃保留。
+  var epoch: int // 订单服务运行代次
+  // 在途锁库请求：带上发出它的进程代次，跨崩溃保留。
   var inflight: Set[(Ledger::ItemId, Inv::HoldId, int)]
   // 履约过程各步之间的传递线（Order Service 进程内，崩溃时清空）。
-  var toReserve: Set[Ledger::ItemId]
-  var awaiting: Set[(Ledger::ItemId, Inv::HoldId)]
-  var toCommit: Set[(Ledger::ItemId, Inv::HoldId)]
-  var toSettle: Set[Ledger::ItemId]
+  var toReserve: Set[Ledger::ItemId] // 待发锁库订单项
+  var awaiting: Set[(Ledger::ItemId, Inv::HoldId)] // 等待锁库回复
+  var toCommit: Set[(Ledger::ItemId, Inv::HoldId)] // 待确认扣减锁库
+  var toSettle: Set[Ledger::ItemId] // 待写成交结局
   var lastCall: Call
 
   pure def without(m: str -> a, k: str): str -> a = m.keys().exclude(Set(k)).mapBy(j => m.get(j))
@@ -90,7 +91,8 @@ module cancellation {
     lastCall' = NoCall,
   }
 
-  // ---------- 买家 ----------
+  // ---------- 买家操作 ----------
+  // 提交订单：买家创建新订单并写入账本。
   action placeOrder(o: Ledger::OrderId): bool = all {
     not(o.in(ledger.orders)),
     buyer' = { ...buyer, orders: buyer.orders.union(Set(o)) },
@@ -98,6 +100,7 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeOrder({ o: o }))),
   }
 
+  // 申请取消订单：买家对已提交订单发起取消。
   action requestCancel(o: Ledger::OrderId): bool = all {
     o.in(buyer.orders),
     not(o.in(buyer.cancels)),
@@ -106,8 +109,8 @@ module cancellation {
     commit(NoCall),
   }
 
-  // ---------- 履约过程：顺接的四步 ----------
-  // REQ-9：取消开始后不再为该订单登记新订单项；writeItem 返回的 ItemId 进入履约过程的第一条线。
+  // ---------- 正常履约主路 ----------
+  // 登记订单项：REQ-9：取消开始后不再为该订单登记新订单项；返回的订单项进入履约流程。
   action startItem(o: Ledger::OrderId, it: Ledger::ItemId): bool = all {
     o.in(ledger.orders),
     not(o.in(ledger.cancels.keys())),
@@ -119,7 +122,7 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeItem({ o: o, result: it }))),
   }
 
-  // 发出锁库请求：进入在途网络线，带上发出它的进程代次 epoch。
+  // 发出锁库请求：进入在途网络线，带上发出它的进程运行代次。
   action sendReserve(it: Ledger::ItemId, h: Inv::HoldId): bool = all {
     it.in(toReserve),
     active(it),
@@ -132,7 +135,7 @@ module cancellation {
     commit(NoCall),
   }
 
-  // REQ-7：确认扣减已锁定的库存并关闭该订单项的锁库窗口。
+  // 确认扣减库存：REQ-7：核销已锁定的库存并关闭该订单项的锁库窗口。
   action fulfillCommit(it: Ledger::ItemId, h: Inv::HoldId): bool = all {
     (it, h).in(toCommit),
     active(it),
@@ -143,7 +146,7 @@ module cancellation {
     commit(checkout_inventory(Inv::commitHold({ it: it, h: h }))),
   }
 
-  // REQ-10：订单项的成交结局在库存扣减并关闭锁库窗口之后写下。
+  // 写成交结局：REQ-10：订单项的成交结局在库存扣减并关闭锁库窗口之后写下。
   action fulfillSettle(it: Ledger::ItemId): bool = all {
     it.in(toSettle),
     active(it),
@@ -153,8 +156,8 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeOutcome({ it: it, out: Ledger::Outcome_Fulfilled }))),
   }
 
-  // ---------- 在途 reserve：仓储边界随时给出回复；发出它的进程可能已经崩溃退出 ----------
-  // REQ-6：订单项已记入 released 时回复 Rejected；未释放时仓储也可因缺货拒绝，缺货触发整单取消收束。
+  // ---------- 异步仓储回复 ----------
+  // 仓储回复锁库：REQ-6：订单项已关闭窗口时回复拒绝；未关闭时仓储也可因缺货拒绝并触发整单取消。
   action answerReserve(it: Ledger::ItemId, h: Inv::HoldId, e: int, accept: bool): bool = all {
     (it, h, e).in(inflight),
     val res = if (it.in(inv.released) or not(accept)) Inv::Reserve_Result_Rejected(Inv::Rejected_Rejected)
@@ -174,7 +177,8 @@ module cancellation {
     }
   }
 
-  // ---------- 取消与崩溃恢复收束过程 ----------
+  // ---------- 取消与崩溃恢复收束 ----------
+  // 启动买家取消：订单服务受理买家取消申请，进入收束流程。
   action beginCancel(o: Ledger::OrderId): bool = all {
     o.in(buyer.cancels),
     not(isCancelling(o)),
@@ -185,7 +189,7 @@ module cancellation {
     commit(NoCall),
   }
 
-  // REQ-12：崩溃重启之后，尚未写下取消锚点的订单若有无人推进的未决订单项，或已有 Cancelled 结局，由 ServiceLost 收束。
+  // 重启接管未决订单：REQ-12：崩溃重启后，发现无人推进的未决订单项或已写取消结局但缺锚点的订单，启动 ServiceLost 收束。
   action serviceLost(o: Ledger::OrderId): bool = all {
     o.in(ledger.orders),
     not(isCancelling(o)),
@@ -205,7 +209,7 @@ module cancellation {
     toSettle' = toSettle.exclude(Set(it)),
   }
 
-  // REQ-10：取消过程先调用 release 关闭该订单项的锁库窗口并释放库存；进程内履约步骤随之撤下。
+  // 释放并关闭窗口：REQ-10：取消过程先调用仓储释放库存并关闭锁库窗口，撤下进程内履约进度。
   action cancelRelease(it: Ledger::ItemId): bool = all {
     it.in(ledger.items.keys()),
     isCancelling(orderOf(it)),
@@ -216,6 +220,7 @@ module cancellation {
     commit(checkout_inventory(Inv::release({ it: it }))),
   }
 
+  // 写已取消结局：库存窗口已关闭后，为订单项写入取消结局。
   action cancelSettle(it: Ledger::ItemId): bool = all {
     it.in(ledger.items.keys()),
     isCancelling(orderOf(it)),
@@ -226,7 +231,7 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeOutcome({ it: it, out: Ledger::Outcome_Cancelled }))),
   }
 
-  // REQ-11：该订单的全部订单项都已写下结局之后，写下整单取消锚点。
+  // 落整单取消锚点：REQ-11：该订单的全部订单项都已写下结局后，写下整单取消锚点。
   action cancelAnchor(o: Ledger::OrderId): bool = all {
     isCancelling(o),
     ledger.items.keys().forall(it => orderOf(it) == o implies settled(it)),
@@ -235,7 +240,8 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeCancel({ o: o, t: cancelling.get(o) }))),
   }
 
-  // ---------- 崩溃环境：Order Service 进程退出并重启。进程内传递线与取消过程消失；账本、仓储与在途请求保留 ----------
+  // ---------- 崩溃环境 ----------
+  // 订单服务崩溃重启：进程退出并重启，内存中的履约与取消进度清空，账本、仓储与在途锁库请求保留。
   action crash = all {
     epoch' = epoch + 1,
     cancelling' = Map(),
@@ -274,21 +280,24 @@ module cancellation {
   }
 
   // ---------- 性质：写在对外可观察的线上 ----------
-  // REQ-10：一个订单项写下结算结局时，仓储里没有属于它的未释放锁库。
+  // 写结局后绝无残留锁库：REQ-10：一个订单项写下结算结局时，仓储里没有属于它的未释放锁库。
   val noHoldAfterOutcome = inv.held.keys().forall(h => not(settled(inv.held.get(h))))
-  // REQ-10：任何已写下结算结局的订单项，它在仓储中的锁库窗口都已关闭（防止晚到的在途 reserve 死锁库存）。
+  // 写结局前必先关闭锁库窗口：REQ-10：任何已写下结算结局的订单项，它在仓储中的锁库窗口都已关闭（防止晚到的在途锁库死锁库存）。
   val outcomeAfterRelease = ledger.outcomes.keys().forall(it => it.in(inv.released))
   val safety = noHoldAfterOutcome and outcomeAfterRelease
 
   // ---------- 覆盖目标：证明模型确实走到了关键交错 ----------
+  // 正常履约成交：订单项顺利完成锁库、扣减并写入成交结局。
   val witnessFulfilled = ledger.outcomes.keys().exists(it => ledger.outcomes.get(it) == Ledger::Outcome_Fulfilled)
+  // 买家主动取消收束：买家发起取消后，系统完成释放并落整单取消锚点。
   val witnessBuyerCancel = ledger.cancels.keys().exists(o => ledger.cancels.get(o) == "BuyerCancel")
+  // 服务崩溃后接管取消：进程重启后发现孤立订单项，主动完成释放并落取消锚点。
   val witnessServiceLostCancel = ledger.cancels.keys().exists(o => ledger.cancels.get(o) == "ServiceLost")
   pure val maxSteps_witnessServiceLostCancel = 40
-  // REQ-6：已退出的旧进程发出的 reserve 仍在途，而该订单项的锁库窗口已经释放。
+  // 旧进程锁库在释放后晚到：REQ-6：已退出的旧进程发出的锁库请求仍在途，而该订单项的锁库窗口已经释放。
   val witnessLateReserveAfterRelease = inflight.exists(p => p._3 < epoch and p._1.in(inv.released))
   pure val maxSteps_witnessLateReserveAfterRelease = 40
-  // REQ-12：取消过程已为每个订单项写下 Cancelled、尚未写整单取消锚点时进程崩溃。
+  // 写完取消结局未落锚点时崩溃：REQ-12：取消过程已为每个订单项写下已取消结局、尚未写整单取消锚点时进程崩溃。
   val witnessCrashBeforeAnchor = ORDERS.exists(o => o.in(ledger.orders) and not(o.in(ledger.cancels.keys())) and not(isCancelling(o)) and
     ledger.items.keys().exists(it => orderOf(it) == o and settled(it) and ledger.outcomes.get(it) == Ledger::Outcome_Cancelled) and
     ledger.items.keys().forall(it => orderOf(it) == o implies settled(it)))

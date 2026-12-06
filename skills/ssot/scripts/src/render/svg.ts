@@ -951,9 +951,9 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
 }
 
 const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly band: string; readonly fill: string; readonly stroke: string }>> = {
-  business: { name: "Business", band: "#fff7ec", fill: "#fde9cf", stroke: "#c9761f" },
-  architecture: { name: "Architecture", band: "#f2f7fd", fill: "#dfeaf8", stroke: "#2e6faf" },
-  store: { name: "Data store", band: "#f0f8f2", fill: "#dcefe2", stroke: "#2f7d4f" },
+  business: { name: "业务层", band: "#fff7ec", fill: "#fde9cf", stroke: "#c9761f" },
+  architecture: { name: "架构层", band: "#f2f7fd", fill: "#dfeaf8", stroke: "#2e6faf" },
+  store: { name: "数据存储", band: "#f0f8f2", fill: "#dcefe2", stroke: "#2f7d4f" },
 };
 
 /** drills：模块名 → 它的契约盒子，在模块框右上角画成下钻标注。 */
@@ -1008,13 +1008,13 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     const d = drills.get(m.module);
     if (d !== undefined) labels += drillPill(r.x + r.width - 10, r.y, d, m.module, true);
   }
-  if (diagram.modules.length === 0) nodes += text(20, 30, ["No contract modules"]);
+  if (diagram.modules.length === 0) nodes += text(20, 30, ["暂无契约模块"]);
   const legend: LegendEntry[] = [
     ...TIER_ORDER.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
-    { swatch: 30, label: "Import · importer → imported, names imported", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
+    { swatch: 30, label: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
     ...(drills.size > 0 ? [drillLegend("box")] : []),
   ];
-  return frame("Contract layers", "Who imports whose definitions: imported modules sit lower; business above architecture; data stores deepest", totalWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
+  return frame("契约分层", "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深", totalWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
 }
 
 type TypeRole = "own" | "state" | "imported";
@@ -1476,6 +1476,17 @@ export async function screenshotSvg(browser: Browser, image: SvgPart, path: stri
   const page = await browser.newPage({ viewport: { width: image.width, height: image.height }, deviceScaleFactor: 2 });
   try {
     await page.setContent(`<html><body style="margin:0">${image.svg}</body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path, fullPage: true });
+  } finally {
+    await page.close();
+  }
+}
+
+export async function screenshotHtml(browser: Browser, width: number, html: string, path: string): Promise<void> {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+  try {
+    await page.setContent(html);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path, fullPage: true });
   } finally {

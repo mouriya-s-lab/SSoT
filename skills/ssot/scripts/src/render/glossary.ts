@@ -62,29 +62,41 @@ function precedingComments(lines: readonly string[], lineIndex: number, prefix: 
   return out;
 }
 
+const REQ_ONLY = /^REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*$/i;
+const REQ_PREFIX = /^(REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*)\s*[：:]\s*(.+)$/i;
+
 function splitLabel(comments: readonly string[], inline: string | null, fallback: string): LabelInfo {
-  const source = inline !== null ? [inline, ...comments] : [...comments];
-  if (source.length === 0) return { title: fallback, description: "" };
+  const raw = inline !== null ? [inline, ...comments] : [...comments];
+  if (raw.length === 0) return { title: fallback, description: "" };
+  const reqLines: string[] = [];
+  let start = 0;
+  while (start < raw.length && REQ_ONLY.test(raw[start]!)) {
+    reqLines.push(raw[start]!);
+    start++;
+  }
+  const source = raw.slice(start);
+  const reqTag = reqLines.length > 0 ? `${reqLines.join("、")}：` : "";
+  if (source.length === 0) return { title: fallback, description: reqLines.join("、") };
   const first = source[0]!;
   const rest = source.slice(1).join(" ").trim();
-  const reqMatch = /^(REQ-\d+)\s*[：:]\s*(.+)$/.exec(first);
+  const reqMatch = REQ_PREFIX.exec(first);
   if (reqMatch) {
     const body = reqMatch[2]!.trim();
     const parts = splitShortTitle(body);
-    if (parts !== null) return { title: parts.title, description: [first, rest].filter(Boolean).join(" ") };
-    return { title: fallback, description: [first, rest].filter(Boolean).join(" ") };
+    if (parts !== null) return { title: parts.title, description: `${reqTag}${[first, rest].filter(Boolean).join(" ")}` };
+    return { title: fallback, description: `${reqTag}${[first, rest].filter(Boolean).join(" ")}` };
   }
   const parts = splitShortTitle(first);
-  if (parts !== null) return { title: parts.title, description: [parts.rest, rest].filter(Boolean).join(" ") };
-  if (first.length <= 18 && !/[。；;]/.test(first)) return { title: first, description: rest };
-  return { title: fallback, description: [first, rest].filter(Boolean).join(" ") };
+  if (parts !== null) return { title: parts.title, description: `${reqTag}${[parts.rest, rest].filter(Boolean).join(" ")}` };
+  if (first.length <= 18 && !/[。；;]/.test(first) && !REQ_ONLY.test(first)) return { title: first, description: `${reqTag}${rest}` };
+  return { title: fallback, description: `${reqTag}${[first, rest].filter(Boolean).join(" ")}` };
 }
 
 function splitShortTitle(line: string): { readonly title: string; readonly rest: string } | null {
   const match = /^([^：:。；;]{1,22})[：:]\s*(.*)$/.exec(line);
   if (!match) return null;
   const candidate = match[1]!.trim();
-  if (candidate === "" || /^REQ-\d+$/i.test(candidate)) return null;
+  if (candidate === "" || /^REQ[-–—]\d+/i.test(candidate)) return null;
   return { title: candidate, rest: match[2]!.trim() };
 }
 
@@ -115,11 +127,12 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
     if (text !== "" && !/^-{3,}/.test(text)) headerLines.push(text);
   }
   const headerInfo = splitLabel(headerLines, null, module.name);
+  const cleanedHeaderTitle = headerInfo.title.replace(/(?:边界)?这个盒子$/, "").trim() || headerInfo.title;
   const moduleTitle =
     elementTitle && hasCjk(elementTitle)
       ? elementTitle
-      : headerInfo.title !== module.name && hasCjk(headerInfo.title)
-        ? headerInfo.title
+      : cleanedHeaderTitle !== module.name && hasCjk(headerInfo.title)
+        ? cleanedHeaderTitle
         : elementTitle ?? module.name;
   const moduleSummary = headerInfo.description || headerLines.join(" ");
 

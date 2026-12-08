@@ -179,7 +179,21 @@ export function isRunnable(q: QuintModule): boolean {
   return ["init", "step"].every((n) => q.decls.some((d) => d.name === n && d.kind === "action"));
 }
 
-export function callRules(behavior: readonly QuintModule[], callModules: readonly string[]): Diagnostic[] {
+export function moduleSubject(s: Structure, q: QuintModule): Extract<Subject, { kind: "behavior" }> {
+  const owner = elementOfModule(s);
+  const fqns = new Set<string>();
+  for (const d of q.decls) {
+    for (const m of d.modules) {
+      const fqn = owner.get(m);
+      if (fqn !== undefined) fqns.add(fqn);
+    }
+    const typeOwner = d.varType && owner.get(d.varType.module);
+    if (typeOwner) fqns.add(typeOwner);
+  }
+  return { kind: "behavior", module: q.name, fqns: [...fqns].sort() };
+}
+
+export function callRules(s: Structure, behavior: readonly QuintModule[], callModules: readonly string[]): Diagnostic[] {
   const out: Diagnostic[] = [];
   const runnable = behavior.filter(isRunnable);
   if (behavior.length > 0 && runnable.length === 0)
@@ -188,23 +202,24 @@ export function callRules(behavior: readonly QuintModule[], callModules: readonl
   for (const q of behavior)
     for (const d of q.decls)
       if (d.kind === "assume")
-        out.push(diag("behavior.assume", global, d.at, `${q.name} 声明了 assume ${d.name}；环境假设要写成行为一侧的步骤或线，不写成 assume`));
+        out.push(diag("behavior.assume", moduleSubject(s, q), d.at, `${q.name} 声明了 assume ${d.name}；环境假设要写成行为一侧的步骤或线，不写成 assume`));
   for (const q of runnable) {
+    const subject = moduleSubject(s, q);
     const at = q.decls.find((d) => d.name === "init")?.at ?? null;
     const vars = q.decls.filter((d) => d.isCallVar);
     if (callModules.length > 0 && vars.length !== 1)
-      out.push(diag("behavior.call", global, at, `可运行模块 ${q.name} 必须恰有一个类型为 contract::Call 的状态变量，实际 ${vars.length} 个`));
+      out.push(diag("behavior.call", subject, at, `可运行模块 ${q.name} 必须恰有一个类型为 contract::Call 的状态变量，实际 ${vars.length} 个`));
     const safety = q.decls.find((d) => d.name === "safety");
-    if (!safety) out.push(diag("behavior.call", global, at, `可运行模块 ${q.name} 缺少 val safety`));
+    if (!safety) out.push(diag("behavior.call", subject, at, `可运行模块 ${q.name} 缺少 val safety`));
     else if (safety.kind !== "val")
-      out.push(diag("behavior.call", global, safety.at, `可运行模块 ${q.name} 的 safety 必须是无参状态谓词 val，实际是 ${safety.kind}`));
+      out.push(diag("behavior.call", subject, safety.at, `可运行模块 ${q.name} 的 safety 必须是无参状态谓词 val，实际是 ${safety.kind}`));
     // 与 behavior.ts 的 coverWitnesses 同一判据：名字以 witness 开头的无参状态谓词 val。
     const witnesses = q.decls.filter((d) => d.name.startsWith("witness"));
     for (const w of witnesses)
       if (w.kind !== "val")
-        out.push(diag("behavior.call", global, w.at, `可运行模块 ${q.name} 的覆盖目标 ${w.name} 必须是无参状态谓词 val，实际是 ${w.kind}`));
+        out.push(diag("behavior.call", subject, w.at, `可运行模块 ${q.name} 的覆盖目标 ${w.name} 必须是无参状态谓词 val，实际是 ${w.kind}`));
     if (!witnesses.some((d) => d.kind === "val"))
-      out.push(diag("behavior.call", global, at, `可运行模块 ${q.name} 没有覆盖目标（val witness…）；一个什么都不做的模型也满足 safety`));
+      out.push(diag("behavior.call", subject, at, `可运行模块 ${q.name} 没有覆盖目标（val witness…）；一个什么都不做的模型也满足 safety`));
   }
   return out;
 }

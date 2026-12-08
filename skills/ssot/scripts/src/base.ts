@@ -2,11 +2,11 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { withTempDir } from "./tempdir";
 import { basename, dirname, join, relative } from "node:path";
-import { type Structure, compileLikeC4 } from "./compile/likec4";
+import { type C4DeploymentPlacement, type Structure, compileLikeC4 } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
-import { element, relation, view } from "./diag";
+import { assertNever, element, relation, view } from "./diag";
 import { type Scope, inScope } from "./scope";
-import { type Slice, behaviorSlice, contractSlice, elementSlice, relationSlice, viewSlice } from "./slices";
+import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, viewSlice } from "./slices";
 
 export interface Change {
   readonly path: string;
@@ -46,7 +46,7 @@ function structureChanges(before: Structure, after: Structure, scope: Scope, pat
   const out: Change[] = [];
   const pickElement = (s: Structure, fqn: string): string => {
     const e = s.elements.get(fqn);
-    return e ? JSON.stringify([e.kind, e.title, e.description, [...e.tags].sort(), e.metadata, e.parent]) : "";
+    return e ? JSON.stringify([e.kind, e.title, e.description, [...e.tags].sort(), e.metadata, e.parent, e.technology, e.icon]) : "";
   };
   for (const fqn of new Set([...before.elements.keys(), ...after.elements.keys()])) {
     if (pickElement(before, fqn) === pickElement(after, fqn)) continue;
@@ -64,11 +64,27 @@ function structureChanges(before: Structure, after: Structure, scope: Scope, pat
   }
   const pickView = (s: Structure, id: string): string => {
     const v = s.views.find((x) => x.id === id);
-    return v ? JSON.stringify([v.type, v.viewOf, [...v.nodes].sort()]) : "";
+    return v ? JSON.stringify([v.type, v.viewOf, [...v.nodes].sort(), v.title, v.description]) : "";
   };
   for (const id of new Set([...before.views, ...after.views].filter((v) => v.declared).map((v) => v.id))) {
     if (pickView(before, id) === pickView(after, id) || inScope(scope, view(id))) continue;
     out.push({ path, what: `视图 ${id}`, owner: viewSlice(after.views.some((v) => v.id === id) ? after : before, id) });
+  }
+  const pickDeployment = (p: C4DeploymentPlacement): string => {
+    const common = [p.kind, p.title, p.description, [...p.tags].sort(), p.technology, p.parent];
+    switch (p.kind) {
+      case "node": return JSON.stringify([...common, p.nodeKind, p.icon]);
+      case "instance": return JSON.stringify([...common, p.element]);
+      default: return assertNever(p);
+    }
+  };
+  for (const id of new Set([...before.deployments.keys(), ...after.deployments.keys()])) {
+    const old = before.deployments.get(id);
+    const next = after.deployments.get(id);
+    if (old && next && pickDeployment(old) === pickDeployment(next)) continue;
+    const placement = next ?? old!;
+    const what = `部署${placement.kind === "node" ? "节点" : "实例"} ${id} ${next ? (old ? "改动" : "新增") : "删除"}`;
+    out.push({ path, what, owner: deploymentSlice(next ? after : before, id) });
   }
   return out;
 }

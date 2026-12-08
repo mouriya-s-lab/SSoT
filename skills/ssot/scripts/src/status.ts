@@ -54,6 +54,8 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
           };
         case "elements":
           return { tier: 0, slice: elementSlice(s, subject.fqns[0]!) };
+        case "behavior":
+          return { tier: 0, slice: behaviorSlice(subject.module) };
         case "relation":
           return { tier: 0, slice: relationSlice(s, subject.source, subject.target) };
         case "view":
@@ -76,6 +78,8 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
           return { tier: 1, slice: contractSlice(subject.fqn) };
         case "elements":
           return { tier: 1, slice: contractSlice(subject.fqns[0]!) };
+        case "behavior":
+          return { tier: 1, slice: behaviorSlice(subject.module) };
         case "relation":
           return { tier: 1, slice: contractSlice(subject.source) };
         case "view":
@@ -86,6 +90,7 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
       }
     }
     case "quint": {
+      if (d.subject.kind === "behavior") return { tier: 2, slice: behaviorSlice(d.subject.module) };
       const module = i.behaviorOf.get(d) ?? fileSlice(i.root, file, "behavior", ".qnt") ?? (i.behaviorModules.length === 1 ? i.behaviorModules[0]! : "global");
       return { tier: 2, slice: behaviorSlice(module) };
     }

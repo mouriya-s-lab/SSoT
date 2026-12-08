@@ -7,7 +7,50 @@ const payloadError = {
   replace: "A::place({ o: o, amount: false, result: A::Reply_Accepted })",
 };
 
+const unrelatedModule = {
+  file: "behavior/other.qnt",
+  find: null,
+  replace: `module other {
+  var count: int
+  assume badAssume = true
+  action init = count' = 0
+  action inc = count' = count + 1
+  action step = inc
+  val safety = count >= 0
+  val witnessInc = count == 1
+}
+`,
+};
+
 export const mutations: readonly Mutation[] = [
+  {
+    id: "scope-behavior-outside",
+    description: "未接进契约的行为模块不属于 index",
+    edits: [unrelatedModule],
+    regen: false,
+    args: ["--scope", "index"],
+    expect: "behavior.assume",
+    expectPass: true,
+    outputIncludes: ["作用域外", "条未列出"],
+    outputExcludes: ["behavior.assume", "behavior.call", "behavior.participant"],
+  },
+  {
+    id: "scope-behavior-full",
+    description: "全量检查报告未接进契约的模块的所有行为错误",
+    edits: [unrelatedModule],
+    regen: false,
+    expect: "behavior.assume",
+    outputIncludes: ["behavior.assume] behavior other", "behavior.call] behavior other", "behavior.participant] behavior other"],
+  },
+  {
+    id: "scope-behavior-inside",
+    description: "接进 shop.api 和 shop.ledger 的 flow 在 shopLayer 下仍报告 assume",
+    edits: [{ file: FLOW, find: "  var lastCall: Call", replace: "  assume badAssume = true\n  var lastCall: Call" }],
+    regen: false,
+    args: ["--scope", "shopLayer"],
+    expect: "behavior.assume",
+    outputIncludes: ["behavior.assume] behavior flow"],
+  },
   {
     id: "attribution-call-payload-outside",
     expect: "compile.quint",

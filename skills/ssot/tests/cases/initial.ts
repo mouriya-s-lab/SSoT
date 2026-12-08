@@ -138,6 +138,19 @@ export const mutations: readonly Mutation[] = [
     regen: true,
   },
   {
+    id: "gen-state-self-reference",
+    expect: "gen.unmappable",
+    description: "状态字段引用状态自身的类型是递归类型，生成阶段拒绝而不写出 Quint 不接受的契约",
+    edits: [
+      { file: "contract/shop.ledger.vdmsl", find: "state Ledger of\n", replace: "state Ledger of\n  probe : [Ledger]\n" },
+      { file: "contract/shop.ledger.vdmsl", find: "inv mk_Ledger(es, cs)", replace: "inv mk_Ledger(-, es, cs)" },
+      { file: "contract/shop.ledger.vdmsl", find: "mk_Ledger({|->}, {})", replace: "mk_Ledger(nil, {|->}, {})" },
+    ],
+    regen: true,
+    outputIncludes: ["状态 Ledger：类型 shop_ledger`Ledger 是递归类型，Quint 不能表示"],
+    outputExcludes: ["QNT099"],
+  },
+  {
     id: "initial-opaque-constructor",
     expect: "gen.unmappable",
     description: "构造入口编码的非空初态不能反推构造入参",

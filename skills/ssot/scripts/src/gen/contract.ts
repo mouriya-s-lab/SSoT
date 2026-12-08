@@ -326,18 +326,30 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     // VDM 状态也生成为 Quint 类型，Quint 状态直接用它。
     const state = m.definitions.find((d): d is Extract<VdmDefinition, { category: "state" }> => d.category === "state");
     if (state && claim(g, state.name, `${m.name}\`${state.name}`, vdmPosition(state.location))) {
+      const key = `${m.name}\`${state.name}`;
       currentOrigin = { module: m.name, at: vdmPosition(state.location) };
+      visiting.add(key);
       try {
         const fields = state.fields.map((f) => `${f.name}: ${translate(m.name, f.type, fieldHint(state.name, f.name), `${state.name}.${f.name}`)}`);
         g.lines.push({ text: `  type ${state.name} = { ${fields.join(", ")} }`, origin: currentOrigin });
-        if (state.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
-        g.lines.push({
-          text: `  pure val initial: ${state.name} = ${renderFields(m.name, state.fields, state.initial, state.name)}`,
-          origin: currentOrigin,
-        });
       } catch (e) {
         if (!(e instanceof Unmappable)) throw e;
+        g.owners.delete(state.name);
         report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
+      } finally {
+        visiting.delete(key);
+      }
+      if (g.owners.get(state.name) === key) {
+        try {
+          if (state.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
+          g.lines.push({
+            text: `  pure val initial: ${state.name} = ${renderFields(m.name, state.fields, state.initial, state.name)}`,
+            origin: currentOrigin,
+          });
+        } catch (e) {
+          if (!(e instanceof Unmappable)) throw e;
+          report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
+        }
       }
     }
     const ops = m.definitions.filter(

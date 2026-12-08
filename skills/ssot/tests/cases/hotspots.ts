@@ -110,6 +110,52 @@ function createScopedGapHistory(repo: string): void {
   commit("refactor: move (#3)");
 }
 
+function createScopedMergeHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  const lines = Array.from({ length: 20 }, (_, i) => String(i + 1));
+  gitExec(repo, ["init", "-b", "main"]);
+  mkdirSync(join(repo, "lib"));
+  writeFileSync(join(repo, "lib", "a.ts"), `${lines.join("\n")}\n`);
+  commit("chore: base");
+  gitExec(repo, ["checkout", "-b", "side"]);
+  writeFileSync(join(repo, "lib", "a.ts"), `${[...lines, "21"].join("\n")}\n`);
+  commit("fix: side (#2)");
+  gitExec(repo, ["checkout", "main"]);
+  mkdirSync(join(repo, "src"));
+  gitExec(repo, ["mv", "lib/a.ts", "src/a.ts"]);
+  commit("refactor: move (#5)");
+  gitExec(repo, ["merge", "--no-ff", "side", "-m", "fix: merge side (#6)"]);
+}
+
+function createDeadRouteHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  const lines = Array.from({ length: 100 }, (_, i) => String(i + 1));
+  gitExec(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "a.ts"), `${lines.join("\n")}\n`);
+  commit("feat: add a (#1)");
+  lines[5] = "v6";
+  writeFileSync(join(repo, "a.ts"), `${lines.join("\n")}\n`);
+  commit("fix: trunk (#2)");
+  const fork = gitExec(repo, ["rev-parse", "HEAD"]);
+  for (const route of [1, 2]) {
+    gitExec(repo, ["checkout", "-b", `dead${route}`, fork]);
+    gitExec(repo, ["mv", "a.ts", `lost${route}.ts`]);
+    commit(`refactor: rename to lost${route} (#${route * 10})`);
+    gitExec(repo, ["rm", "-q", `lost${route}.ts`]);
+    commit(`chore: retire lost${route} (#${route * 10 + 1})`);
+  }
+  gitExec(repo, ["checkout", "main"]);
+  gitExec(repo, ["mv", "a.ts", "b.ts"]);
+  commit("refactor: rename to b (#3)");
+  gitExec(repo, ["merge", "--no-ff", "-s", "ours", "dead1", "dead2", "-m", "chore: merge discarded routes (#4)"]);
+}
+
 export async function verifyHotspotsCommand(): Promise<number> {
   const repo = mkdtempSync("/tmp/ssot-hotspots-test-");
   try {
@@ -294,5 +340,33 @@ export async function verifyHotspotsCommand(): Promise<number> {
   } finally {
     rmSync(gap, { recursive: true, force: true });
   }
-  return 11;
+  const scopedMerge = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createScopedMergeHistory(scopedMerge);
+    for (const args of [[join(scopedMerge, "src")], [join(scopedMerge, "src"), "--since", "2000-01-01"]]) {
+      const result = await runHotspots(args);
+      assert.equal(result.code, 0, `scoped merge analysis failed for ${args.join(" ")}`);
+      assert.equal(result.report.kind, "ok", `scoped merge analysis did not return an ok report for ${args.join(" ")}`);
+      assert.deepEqual([result.report.totalCommits, result.report.totalFixCommits], [1, 1], `a scoped merge must count as a fix only, not as a commit (${args.join(" ")})`);
+      const file = result.report.files.find((f) => f.file === "src/a.ts");
+      assert.ok(file, "scoped merge report omitted src/a.ts");
+      assert.deepEqual([file.commits, file.fixCommits, file.churn, file.issueRefs], [1, 1, 20, [5, 6]], `a scoped merge must not add commits or churn (${args.join(" ")})`);
+    }
+  } finally {
+    rmSync(scopedMerge, { recursive: true, force: true });
+  }
+  const deadRoutes = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createDeadRouteHistory(deadRoutes);
+    const result = await runHotspots([deadRoutes]);
+    assert.equal(result.code, 0, "dead route analysis failed");
+    assert.equal(result.report.kind, "ok", "dead route analysis did not return an ok report");
+    assert.equal(result.report.totalCommits, 3, "commits before a fork must follow the route that reaches HEAD");
+    const file = result.report.files.find((f) => f.file === "b.ts");
+    assert.ok(file, "dead route report omitted b.ts");
+    assert.deepEqual([file.commits, file.fixCommits, file.churn, file.issueRefs], [3, 1, 102, [1, 2, 3]], "b.ts must inherit history when earlier routes end in deleted files");
+  } finally {
+    rmSync(deadRoutes, { recursive: true, force: true });
+  }
+  return 13;
 }

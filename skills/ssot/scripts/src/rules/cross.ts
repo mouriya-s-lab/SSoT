@@ -5,7 +5,7 @@ import type { QuintModule } from "../compile/quint";
 import type { VdmProject } from "../compile/vdm";
 import { vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, relation } from "../diag";
-import { contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
+import { GROUP_METADATA, contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
 
 /** #contract ⇔ contract/<fqn>.vdmsl ⇔ 文件里恰好一个模块，模块名 = 映射名。 */
 export function moduleRules(s: Structure, files: readonly string[], project: VdmProject | null): Diagnostic[] {
@@ -119,7 +119,7 @@ function contractNames(project: VdmProject | null, behavior: readonly QuintModul
 
 const tokens = (v: string | readonly string[]): string[] => (typeof v === "string" ? [v] : [...v]).flatMap((x) => x.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []);
 
-/** 只看元素种类、关系种类、标签、metadata 的键与值；不看标题与描述。 */
+/** 只看元素种类、关系种类、标签和 metadata 的键与值；不看 group 的值、标题与描述。 */
 export function vocabRules(s: Structure, project: VdmProject | null, behavior: readonly QuintModule[]): Diagnostic[] {
   const names = contractNames(project, behavior);
   const out: Diagnostic[] = [];
@@ -133,6 +133,7 @@ export function vocabRules(s: Structure, project: VdmProject | null, behavior: r
   for (const e of s.elements.values()) {
     for (const [k, v] of Object.entries(e.metadata)) {
       check(element(e.fqn), e.at, "metadata 键", k);
+      if (k === GROUP_METADATA) continue;
       for (const w of tokens(v)) check(element(e.fqn), e.at, `metadata ${k} 的值`, w);
     }
   }
@@ -140,6 +141,7 @@ export function vocabRules(s: Structure, project: VdmProject | null, behavior: r
     for (const t of r.tags) check(relation(r.source, r.target), r.at, "关系标签", t);
     for (const [k, v] of Object.entries(r.metadata)) {
       check(relation(r.source, r.target), r.at, "metadata 键", k);
+      if (k === GROUP_METADATA) continue;
       for (const w of tokens(v)) check(relation(r.source, r.target), r.at, `metadata ${k} 的值`, w);
     }
   }
@@ -152,22 +154,23 @@ export function behaviorSubject(s: Structure, modules: readonly string[]): Subje
   return fqns.length === 0 ? global : { kind: "elements", fqns };
 }
 
-/** 行为不得声明与 VDM 类型、操作、函数同名的东西（CORE §1）。 */
+/** 行为不得声明与 VDM 类型、状态、操作、函数同名的东西（CORE §1）。 */
 export function behaviorNameRules(s: Structure, project: VdmProject, behavior: readonly QuintModule[]): Diagnostic[] {
-  const types = new Map<string, string>();
-  const ops = new Map<string, string>();
+  const typedefs = new Map<string, { readonly module: string; readonly category: "类型" | "状态" }>();
+  const ops = new Map<string, { readonly module: string; readonly category: "操作/函数" }>();
   for (const m of project.modules)
     for (const d of m.definitions) {
-      if (d.category === "type") types.set(d.name, m.name);
-      if (d.category === "operation" || d.category === "function") ops.set(d.name, m.name);
+      if (d.category === "type") typedefs.set(d.name, { module: m.name, category: "类型" });
+      if (d.category === "state" && typedefs.get(d.name)?.category !== "类型") typedefs.set(d.name, { module: m.name, category: "状态" });
+      if (d.category === "operation" || d.category === "function") ops.set(d.name, { module: m.name, category: "操作/函数" });
     }
   const out: Diagnostic[] = [];
   for (const q of behavior)
     for (const d of q.decls) {
-      const clash = d.kind === "typedef" ? types.get(d.name) : d.kind === "var" || d.kind === "const" ? undefined : ops.get(d.name);
+      const clash = d.kind === "var" || d.kind === "const" ? undefined : d.kind === "typedef" ? typedefs.get(d.name) : ops.get(d.name);
       if (clash === undefined) continue;
-      const subject = behaviorSubject(s, [clash, ...d.modules]);
-      out.push(diag("behavior.names", subject, d.at, `Quint 声明 '${d.name}' 与 VDM ${clash} 的${d.kind === "typedef" ? "类型" : "操作/函数"}同名；契约调用要用生成的 Call 变体，类型要引用 .gen/contract.qnt`));
+      const subject = behaviorSubject(s, [clash.module, ...d.modules]);
+      out.push(diag("behavior.names", subject, d.at, `Quint 声明 '${d.name}' 与 VDM ${clash.module} 的${clash.category}同名；契约调用要用生成的 Call 变体，类型要引用 .gen/contract.qnt`));
     }
   return out;
 }

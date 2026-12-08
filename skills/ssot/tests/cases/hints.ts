@@ -12,7 +12,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "hints-export", expect: "hint.export", description: "无 importer 的导出仅提示", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Spare" }, { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Spare = nat;" }],
-    outputIncludes: ["/hint.export]"],
+    outputIncludes: ["shop_ledger`Spare 导出没有其他模块 import", "shop_ledger`Spare 为 struct 导出"],
   },
   {
     id: "hints-single-business", expect: "hint.single-business", description: "架构定义仅被单一业务模块引用", regen: true, expectPass: true,
@@ -21,11 +21,50 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "hints-struct-unread", expect: "hint.struct-unread", description: "struct 导出没有读字段者", regen: true, expectPass: true,
-    edits: [], outputIncludes: ["/hint.struct-unread]"],
+    edits: [], outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+  },
+  {
+    id: "hints-quint-annotation", expect: "hint.struct-unread", description: "接线只在类型标注引用导出，不算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Ticket; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Ticket = token;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure val tickets: Set[L::Ticket] = Set()\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`Ticket 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Ticket 导出没有其他模块 import", "shop_ledger`record 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-structure", expect: "hint.struct-unread", description: "接线按变体和字段读取导出结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Choice; struct R; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Choice = <Left> | <Right>;\n  R :: a : nat b : nat;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure val left = L::Choice_Left\n  pure def first(r: L::R): int = r.a\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Choice 为 struct 导出", "shop_ledger`R 为 struct 导出", "shop_ledger`Choice 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-match", expect: "hint.struct-unread", description: "接线只通过 match 读取导出类型的变体", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Mood; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Mood = <Calm> | <Busy>;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def calm(m: L::Mood): bool = match m { | Mood_Calm => true | Mood_Busy => false }\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Mood 为 struct 导出"],
   },
   {
     id: "hints-string", expect: "hint.string", description: "导出类型含字符串结构", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "OrderId = token;", replace: "OrderId = seq of char;" }], outputIncludes: ["/hint.string]"],
+  },
+  {
+    id: "hints-string-seq1", expect: "hint.string", description: "非空字符序列及其所在记录均提示字符串结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Label; struct Labelled" },
+      { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Label = seq1 of char;\n  Labelled :: labels : map nat to Label;" },
+    ],
+    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`Label 的类型结构含 seq of char", "shop_ledger`Labelled 的类型结构含 seq of char"],
+    outputExcludes: ["warning [vdm/hint.string]"],
   },
   {
     id: "hints-sampled", expect: "hint.sampled", description: "恒真 pre 的采样作为提示", regen: true, expectPass: true,
@@ -97,7 +136,7 @@ export function verifyProjections(): number {
   const reader = { ...importer, fieldReads: ["shop_ledger`Thing.value"] };
   function check(id: string, rule: RuleId, count: number, modules: readonly VdmModule[], structure = s): void {
     const project: VdmProject = { modules };
-    const found = hintRules(structure, project).filter((d) => d.rule === rule);
+    const found = hintRules(structure, project, []).filter((d) => d.rule === rule);
     assert.equal(found.length, count, id);
     for (const d of found) {
       assert.equal(d.severity, rule === "contract.body" ? "error" : "info", `${id}: severity`);
@@ -134,7 +173,7 @@ export function verifyProjections(): number {
   check("string-direct", "hint.string", 1, [module([typeDef(text)])]);
   check("string-absent", "hint.string", 0, [producer]);
   check("string-private", "hint.string", 0, [module([typeDef(text)], { exports: [] })]);
-  check("string-seq1-not-seq", "hint.string", 0, [module([typeDef({ kind: "seq1", element: { kind: "char" } })])]);
+  check("string-seq1", "hint.string", 1, [module([typeDef({ kind: "seq1", element: { kind: "char" } })])]);
   const nested: readonly VdmType[] = [
     { kind: "record", module: "shop_ledger", name: "Thing", fields: [{ name: "label", type: text }] },
     { kind: "optional", type: text }, { kind: "map", from: nat, to: text }, { kind: "inmap", from: text, to: nat },

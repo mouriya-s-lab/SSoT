@@ -46,7 +46,7 @@ LikeC4 只用来画 C4 图。一张图是给人看的：读图的人只看这一
 
 ## 四、视图写法
 
-- 顶层恰有一个视图，id 为 `index`，没有 `of`。
+- 顶层恰有一个视图，id 为 `index`，没有 `of`，包含全部顶层元素（`include *`）。
 - 每个有子元素的元素恰有一个 `view <id> of <fqn>`，id 取 fqn 最后一段加 `View`（与已有 id 重名时前面再加父元素 fqn 的最后一段）。`include *` 只显示该元素、它的直接子元素和与它们有关系的外部元素，不显示孙辈。
 - 每个视图写 `title` 与 `description`：`title` 说明这是哪一种图、画的是谁（“checkout 容器图”），`description` 一句话说这张图回答什么问题。渲染图顶部的标题栏只在视图有 `description` 时出现。
 - 元素视图只写 `title`、`description` 与 `include`。图的形状、颜色、图例、分组与纵向顺序都由 `ssot render` 计算：发起调用的一方在上，被调用的一方在下。作者不写 `group`、`rank`、`autoLayout` 与任何样式规则，也不在 `views` 块里写样式；逻辑视图与部署视图都不看 LikeC4 的样式。
@@ -177,9 +177,9 @@ view serviceView of checkout.service {
 | `struct.external` | `#external` 标在顶层 system 以外的元素上；带 `#external` 的 system 有子元素 |
 | `struct.group` | `metadata group` 不是单个非空组名；同名分组的成员不是同一父元素下的兄弟 |
 | `struct.layering` | actor 带 `#business`；`#business` 重复标在业务元素的后代上 |
-| `struct.views` | `index` 缺失或不唯一；有子元素的元素没有恰好一个 `view of`；视图显示孙辈或无关的外部元素；动态视图；元素视图里写了 `group`、`rank`、`autoLayout`、样式或 `global style` 规则；部署视图里写了样式或 `autoLayout` 规则；`views` 块里写了样式规则 |
+| `struct.views` | `index` 缺失、不唯一或漏了顶层元素；有子元素的元素没有恰好一个 `view of`；视图显示孙辈或无关的外部元素；动态视图；元素视图里写了 `group`、`rank`、`autoLayout`、样式或 `global style` 规则；部署视图里写了样式或 `autoLayout` 规则；`views` 块里写了样式规则 |
 | `struct.ids` | 带 `#contract` 的元素或其祖先的 id 含字母数字以外的字符（模块名由 fqn 映射） |
-| `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约或行为里的名字 |
+| `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约或行为里的名字；`metadata group` 的组名是自然语言短语，不扫描 |
 | `contract.module` | `#contract` 写在有子元素的元素上；`#contract` 与契约文件、模块名不一一对应 |
 | `gen.fresh` | `.gen/structure.json` 与重新生成的结果不一致（它只由 `ssot gen` 写出，不手改） |
 

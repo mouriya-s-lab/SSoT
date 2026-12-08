@@ -139,6 +139,18 @@ export const mutations: readonly Mutation[] = [
     regen: true,
   },
   {
+    id: "vocab-group-label",
+    expect: "-",
+    description: "分组名称可以包含 VDM 状态名与字段名",
+    edits: [
+      { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
+      { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
+    ],
+    regen: true,
+    expectPass: true,
+    outputExcludes: ["/vocab.slots]"],
+  },
+  {
     id: "vocab-slots-tag",
     expect: "vocab.slots",
     description: "标签名是 VDM 类型名",
@@ -222,6 +234,14 @@ export const mutations: readonly Mutation[] = [
     description: "Quint 自定义了与 VDM 操作同名的 action",
     edits: [{ file: FLOW, find: "  action doClose(o: str): bool = all {", replace: "  action close(o: str): bool = doClose(o)\n\n  action doClose(o: str): bool = all {" }],
     regen: false,
+  },
+  {
+    id: "behavior-names-state",
+    expect: "behavior.names",
+    description: "Quint 自定义了与 VDM 状态同名的类型",
+    edits: [{ file: FLOW, find: "  var lastCall: Call", replace: "  type Ledger = int\n\n  var lastCall: Call" }],
+    regen: false,
+    outputIncludes: ["'Ledger' 与 VDM shop_ledger 的状态同名"],
   },
   {
     id: "behavior-call",

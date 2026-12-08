@@ -18,6 +18,56 @@ export interface VdmGlossary {
   readonly callables: ReadonlyMap<string, LabelInfo>;
 }
 
+export interface QuoteScope {
+  readonly modules: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  readonly shared: ReadonlyMap<string, string>;
+}
+
+export function resolveVdmGlossaries(
+  modules: readonly VdmModule[],
+  raw: ReadonlyMap<string, VdmGlossary>,
+): ReadonlyMap<string, VdmGlossary> {
+  const byName = new Map(modules.map((m) => [m.name, m]));
+  const resolved = new Map<string, VdmGlossary>();
+  function resolve(m: VdmModule): VdmGlossary {
+    const cached = resolved.get(m.name);
+    if (cached) return cached;
+    const own = raw.get(m.name)!;
+    const types = new Map(own.types), quotes = new Map(own.quotes);
+    for (const imp of m.imports) {
+      const dependency = byName.get(imp.module);
+      if (!dependency) continue;
+      const from = resolve(dependency);
+      for (const [k, v] of from.types) if (!types.has(k)) types.set(k, v);
+      for (const [k, v] of from.quotes) if (!quotes.has(k)) quotes.set(k, v);
+    }
+    const glossary = { ...own, types, quotes };
+    resolved.set(m.name, glossary);
+    return glossary;
+  }
+  for (const m of modules) resolve(m);
+  return resolved;
+}
+
+export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): QuoteScope {
+  const modules = new Map<string, ReadonlyMap<string, string>>();
+  const shared = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [module, { quotes }] of glossaries) {
+    modules.set(module, quotes);
+    for (const [name, label] of quotes) {
+      if (ambiguous.has(name)) continue;
+      const prior = shared.get(name);
+      if (prior === undefined) shared.set(name, label);
+      else if (prior !== label) {
+        shared.delete(name);
+        ambiguous.add(name);
+      }
+    }
+  }
+  return { modules, shared };
+}
+
 export interface QuintActionMeta {
   readonly title: string;
   readonly description: string;

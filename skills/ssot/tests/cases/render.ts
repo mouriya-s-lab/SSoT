@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileBehavior } from "../../scripts/src/compile/quint";
 import { type ProofObligation, type VdmDefinition, type VdmModule, type VdmType, compileVdm } from "../../scripts/src/compile/vdm";
@@ -18,12 +18,13 @@ import { type Point, type Rect, routeEdges } from "../../scripts/src/render/rout
 import { c4Svg } from "../../scripts/src/render/svg";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
-import { contractExamples } from "../../scripts/src/compile/vdm";
+import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
-import { projectTrace } from "../../scripts/src/render/trace";
-import { extractQuintGlossary, extractVdmGlossary } from "../../scripts/src/render/glossary";
+import { itfText, projectTrace, variantNames } from "../../scripts/src/render/trace";
+import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/glossary";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
+import { buildSite } from "../../scripts/src/site";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
 
 /**
@@ -80,7 +81,7 @@ function verifyTrace(): void {
       { kind: "put", step: "send", wire: "box" }, { kind: "take", wire: "box", step: "accept" },
       { kind: "update", wire: "got", step: "accept" }, { kind: "update", wire: "got", step: "peek" }, { kind: "update", wire: "epoch", step: "crash" },
     ] },
-    columns: ["got"], params: new Map(), callVar: null, corpus: [], seed: "1",
+    columns: ["got"], params: new Map(), variants: new Map(), callVar: null, corpus: [], seed: "1",
     trace: { file: "t.itf.json", status: null, states },
   });
   assert.deepEqual(d.rows.map((r) => r.kind === "folded" ? `folded:${r.steps.join(",")}` : r.kind === "initial" ? "initial" : `${r.kind}:${r.step}`),
@@ -374,6 +375,196 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
   assert.ok(!exDoc.html.split("<details")[0]!.includes("∉"), "场景举例主视图不应裸露集合符号 ∉");
 }
 
+function copyDesign(stage: string, name: string): string {
+  const dir = join(stage, name);
+  cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
+  return dir;
+}
+
+function editModel(dir: string, edit: (source: string) => string): void {
+  const file = join(dir, "structure", "model.c4");
+  writeFileSync(file, edit(readFileSync(file, "utf8")));
+}
+
+async function verifyStructureDiagnostic(stage: string, rule: string, edit: (s: string) => string): Promise<void> {
+  const dir = copyDesign(stage, rule);
+  editModel(dir, edit);
+  const site = await buildSite(join(dir, "structure"));
+  assert.ok(site.kind === "failed" && site.diagnostics.some(d => d.severity === "error" && d.rule === rule),
+    `期望 ${rule}，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
+}
+
+async function witnessHtml(dir: string): Promise<string> {
+  const site = await buildSite(join(dir, "structure"));
+  if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
+  const content = site.diagrams.find(d => d.id === "trace:flow:witnessDone")?.content;
+  if (content?.kind !== "html") throw new Error("缺少 trace:flow:witnessDone HTML");
+  return content.html.html;
+}
+
+async function verifySingleStep(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "single-step");
+  editModel(dir, s => s.replace("#business #contract", "#business"));
+  rmSync(join(dir, "contract", "shop.api.vdmsl"));
+  writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), `module shop_ledger
+exports
+  operations
+    touch : () ==> ()
+definitions
+operations
+  touch()
+  post true;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  var lastCall: Call
+  var done: bool
+  action init = all { lastCall' = NoCall, done' = false }
+  action doTouch = all { done' = true, lastCall' = shop_ledger(Ledger::touch) }
+  action step = doTouch
+  pure val participant_u = Set("doTouch")
+  val safety = true
+  val witnessDone = done
+}
+`);
+  const html = await witnessHtml(dir);
+  const row = html.split('data-node="step:1"')[1]?.split('class="swim-row')[0] ?? "";
+  assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
+    ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
+  assert.ok(html.includes("step 1: doTouch [touch()]"), "原始轨迹应保留步骤名与契约调用");
+}
+
+function example(kind: "seq" | "set", clause: string, expected: number[], actual: number[]) {
+  const value = (ns: number[]): ExampleValue => ({ kind, items: ns.map(n => ({ kind: "other", text: String(n) })) });
+  const outcome = (ns: number[]) => ({ result: null, fresh: false, after: [value(ns)] });
+  const [port] = projectExamples({
+    name: "m", skipped: null, fields: ["xs"], stateComment: null, inv: [],
+    operations: [{
+      name: "op", skipped: null, comment: "", params: [], result: null,
+      fields: ["xs"], writes: ["xs"], pre: [], post: [clause],
+      cases: [], groups: 0, refusals: [], complete: true,
+      wrongs: [{ conjunct: 0, args: [], before: [value([])], allowed: [outcome(expected)],
+        wrong: outcome(actual), alsoFalse: [] }],
+    }],
+  }).ports;
+  if (port?.kind !== "port") throw new Error("missing op");
+  return port.wrongs[0]!.example;
+}
+
+function verifyCollectionDifferences(): void {
+  assert.deepEqual([
+    example("seq", "xs = [1, 2]", [1, 2], [2, 1]),
+    example("seq", "xs = [1, 1]", [1, 1], [1]),
+    example("set", "xs = {1, 2}", [1, 2], [2, 3]),
+  ], ["op()，xs = []：xs 是 [2, 1] 而不是 [1, 2]", "op()，xs = []：xs 是 [1] 而不是 [1, 1]", "op()，xs = ∅：xs 多了 3，xs 少了 1"]);
+}
+
+function verifyVariantNames(): void {
+  const names = variantNames(`module inventory {
+  type Err = | Err_Not_Found | Err_Gone
+  type Reserve_Result = | Reserve_Result_HoldId(HoldId) | Reserve_Result_Rejected(Rejected)
+}`);
+  const unit: ItfValue = { t: "tup", items: [] };
+  const payload: ItfValue = { t: "rec", fields: new Map([["id", { t: "str", v: "h1" }]]) };
+  assert.equal(itfText({ t: "variant", tag: "Err_Not_Found", value: unit }, names), "Not_Found");
+  assert.equal(itfText({ t: "variant", tag: "Reserve_Result_HoldId", value: payload }, names), "HoldId({id: h1})");
+  assert.equal(itfText({ t: "variant", tag: "Unknown_Tag", value: unit }, names), "Unknown_Tag");
+  const collision = variantNames("type A = | A_B_C\ntype A_B = | A_B_C\ntype A = | A_B_C");
+  assert.equal(itfText({ t: "variant", tag: "A_B_C", value: unit }, collision), "A_B_C");
+}
+
+async function verifyTraceQuoteOwner(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "same-quote");
+  writeFileSync(join(dir, "contract/shop.api.vdmsl"), `-- 接口
+module shop_api
+exports
+  types struct Reply
+  operations ping : () ==> Reply
+definitions
+types
+  -- 接口结果：Done=接口已受理
+  Reply = <Done>;
+operations
+  ping() r : Reply
+  post r = <Done>;
+end shop_api
+`);
+  writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), `-- 账本
+module shop_ledger
+exports
+  types struct Status
+  operations finish : () ==> Status
+definitions
+types
+  -- 账本结果：Done=账本已终结
+  Status = <Done>;
+operations
+  finish() r : Status
+  post r = <Done>;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_api as Api from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  var lastCall: Call
+  var finished: bool
+  action init = all { lastCall' = NoCall, finished' = false }
+  action doFinish = all { not(finished), finished' = true, lastCall' = shop_ledger(Ledger::finish({ result: Ledger::Status_Done })) }
+  action idle = all { finished, finished' = finished, lastCall' = NoCall }
+  action step = any { doFinish, idle }
+  pure val participant_u = Set("doFinish", "idle")
+  val safety = true
+  val witnessDone = finished
+}
+`);
+  const html = await witnessHtml(dir);
+  assert.deepEqual(html.match(/返回：(?:账本已终结|接口已受理)/g), ["返回：账本已终结"]);
+}
+
+async function verifyTransitiveQuote(stage: string, local: boolean): Promise<void> {
+  const dir = join(stage, local ? "abc-local" : "abc");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "shop.ledger.vdmsl"), `module shop_ledger
+exports types struct Status
+definitions
+types
+  -- 底层状态：Done=底层已完成
+  Status = <Done>;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "shop.reports.vdmsl"), `module shop_reports
+imports from shop_ledger types Status
+exports types struct Receipt
+definitions
+types
+  Receipt = shop_ledger\`Status;
+end shop_reports
+`);
+  writeFileSync(join(dir, "shop.api.vdmsl"), `module shop_api
+imports from shop_reports types Receipt
+exports operations ping : () ==> shop_reports\`Receipt
+definitions
+${local ? `types
+  -- 本地状态：Done=本地已完成
+  LocalStatus = <Done>;
+` : ""}operations
+  ping() r : shop_reports\`Receipt
+  post r = <Done>;
+end shop_api
+`);
+  const compiled = await compileVdm(["shop.api.vdmsl", "shop.reports.vdmsl", "shop.ledger.vdmsl"].map(f => join(dir, f)), () => global, null);
+  if (compiled.kind !== "ok") throw new Error(compiled.diagnostics.map(format).join("\n"));
+  const modules = compiled.project.modules;
+  const glossaries = resolveVdmGlossaries(modules, new Map(modules.map(m => [m.name, extractVdmGlossary(m, null)])));
+  const api = modules.find(m => m.name === "shop_api")!;
+  const { html } = contractSummaryHtml(api, projectBox(api, []), glossaries.get(api.name)!, []);
+  const promise = `<strong>业务承诺：</strong>返回 「${local ? "本地已完成" : "底层已完成"}」。`;
+  assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
+}
+
 export async function verifyRenderProjections(): Promise<number> {
   const fixture = join(import.meta.dir, "..", "render");
   const stage = mkdtempSync("/tmp/ssot-render-fixture-");
@@ -512,7 +703,16 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "read", contract: "shop_worker", step: "peekFeedback" },
       ],
     });
-    return 37;
+    await verifyStructureDiagnostic(stage, "struct.views", s => s.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }"));
+    await verifyStructureDiagnostic(stage, "struct.kinds", s => s.replace("specification {", "specification {\n  element widget").replace("user = actor 'User'", "user = widget 'User'"));
+    await verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']"));
+    await verifySingleStep(stage);
+    verifyCollectionDifferences();
+    verifyVariantNames();
+    await verifyTraceQuoteOwner(stage);
+    await verifyTransitiveQuote(stage, false);
+    await verifyTransitiveQuote(stage, true);
+    return 50;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

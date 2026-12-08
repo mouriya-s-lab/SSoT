@@ -5,7 +5,7 @@ import type { HotspotReport } from "../../scripts/src/hotspots";
 
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 
-function gitExec(cwd: string, args: readonly string[]): string {
+function gitExec(cwd: string, args: readonly string[], date?: string): string {
   const r = Bun.spawnSync(["git", "-C", cwd, ...args], {
     stdout: "pipe",
     stderr: "pipe",
@@ -15,6 +15,7 @@ function gitExec(cwd: string, args: readonly string[]): string {
       GIT_AUTHOR_EMAIL: "test@example.com",
       GIT_COMMITTER_NAME: "Test",
       GIT_COMMITTER_EMAIL: "test@example.com",
+      ...(date === undefined ? {} : { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }),
     },
   });
   assert.equal(r.exitCode, 0, `git ${args.join(" ")} failed: ${r.stderr.toString()}`);
@@ -154,6 +155,42 @@ function createDeadRouteHistory(repo: string): void {
   gitExec(repo, ["mv", "a.ts", "b.ts"]);
   commit("refactor: rename to b (#3)");
   gitExec(repo, ["merge", "--no-ff", "-s", "ours", "dead1", "dead2", "-m", "chore: merge discarded routes (#4)"]);
+}
+
+function createHiddenMergeHistory(repo: string): void {
+  const lines = Array.from({ length: 20 }, (_, i) => String(i + 1));
+  gitExec(repo, ["init", "-b", "main"]);
+  mkdirSync(join(repo, "src"));
+  writeFileSync(join(repo, "src", "a.ts"), `${lines.join("\n")}\n`);
+  gitExec(repo, ["add", "-A"]);
+  gitExec(repo, ["commit", "-m", "chore: initial tree"], "2020-01-01T12:00:00Z");
+  gitExec(repo, ["checkout", "-b", "side"]);
+  writeFileSync(join(repo, "src", "a.ts"), `${[...lines, "21"].join("\n")}\n`);
+  gitExec(repo, ["add", "-A"]);
+  gitExec(repo, ["commit", "-m", "wip: change a"], "2020-01-02T12:00:00Z");
+  gitExec(repo, ["checkout", "main"]);
+  gitExec(repo, ["merge", "--no-ff", "side", "-m", "fix: x (#9)"], "2020-01-04T12:00:00Z");
+}
+
+function createEvilMergeHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  gitExec(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "doc"), "base\n");
+  commit("chore: base");
+  gitExec(repo, ["checkout", "-b", "side"]);
+  mkdirSync(join(repo, "src", "mod"), { recursive: true });
+  writeFileSync(join(repo, "src", "mod", "a.ts"), "a\n");
+  writeFileSync(join(repo, "src", "mod", "b.ts"), "b\n");
+  commit("feat: side creates both (#2)");
+  gitExec(repo, ["checkout", "main"]);
+  writeFileSync(join(repo, "doc"), "base\nmain\n");
+  commit("docs: main outside scope (#3)");
+  gitExec(repo, ["merge", "--no-ff", "--no-commit", "side"]);
+  writeFileSync(join(repo, "src", "mod", "a.ts"), "a\nmerge\n");
+  commit("fix: merge (#6)");
 }
 
 export async function verifyHotspotsCommand(): Promise<number> {
@@ -368,5 +405,31 @@ export async function verifyHotspotsCommand(): Promise<number> {
   } finally {
     rmSync(deadRoutes, { recursive: true, force: true });
   }
-  return 13;
+  const hiddenMerge = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createHiddenMergeHistory(hiddenMerge);
+    const args = [join(hiddenMerge, "src"), "--since", "2020-01-02T00:00:00Z"];
+    const result = await runHotspots(args);
+    assert.equal(result.code, 0, "hidden merge analysis failed");
+    assert.equal(result.report.kind, "ok", "hidden merge analysis did not return an ok report");
+    assert.deepEqual([result.report.totalCommits, result.report.totalFixCommits], [1, 1], "a merge identical to its side parent inside the scope must stay in a --since window");
+    const file = result.report.files.find((f) => f.file === "src/a.ts");
+    assert.ok(file, "hidden merge report omitted src/a.ts");
+    assert.deepEqual([file.commits, file.fixCommits, file.churn, file.issueRefs], [1, 1, 1, [9]], `src/a.ts must keep the merge fix and #9 (${args.join(" ")})`);
+  } finally {
+    rmSync(hiddenMerge, { recursive: true, force: true });
+  }
+  const evilMerge = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createEvilMergeHistory(evilMerge);
+    const result = await runHotspots([join(evilMerge, "src")]);
+    assert.equal(result.code, 0, "evil merge analysis failed");
+    assert.equal(result.report.kind, "ok", "evil merge analysis did not return an ok report");
+    assert.deepEqual([result.report.totalCommits, result.report.totalFixCommits], [1, 1], "a scoped merge must count as a fix only, not as a commit");
+    const byFile = Object.fromEntries(result.report.files.map((f) => [f.file, [f.commits, f.fixCommits, f.churn, f.issueRefs]]));
+    assert.deepEqual(byFile, { "src/mod/a.ts": [1, 1, 1, [2, 6]], "src/mod/b.ts": [1, 1, 1, [2, 6]] }, "every file a merge brings in against its first parent must get the merge fix and #6");
+  } finally {
+    rmSync(evilMerge, { recursive: true, force: true });
+  }
+  return 15;
 }

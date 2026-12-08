@@ -289,21 +289,10 @@ function otherParentRenames(
   return { kind: "ok", renames };
 }
 
-function mergeCommits(
-  toplevel: string,
-  records: readonly LogRecord[],
-): { readonly kind: "ok"; readonly merges: ReadonlySet<string> } | { readonly kind: "failed"; readonly message: string } {
-  if (records.length === 0) return { kind: "ok", merges: new Set() };
-  const res = git(toplevel, ["rev-list", "--no-walk", "--merges", "--stdin"], records.map((r) => `${r.fullHash}\n`).join(""));
-  if (!res.ok) return { kind: "failed", message: `读取 merge 提交失败：${res.out.trim()}` };
-  return { kind: "ok", merges: new Set(res.out.split("\n").filter(Boolean)) };
-}
-
 function attributeCommits(
   records: readonly LogRecord[],
   headFiles: ReadonlySet<string>,
   otherRenames: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  merges: ReadonlySet<string>,
 ): readonly ParsedCommit[] {
   const empty: ReadonlyMap<string, string> = new Map();
   const firstParent = records.map((r) => new Map(r.entries.flatMap((e) => e.kind === "rename" ? [[e.oldPath, e.newPath] as const] : [])));
@@ -326,7 +315,7 @@ function attributeCommits(
       if (renames.size > 0 || !into.some((e) => e.renames.size === 0 && e.next === own)) into.push({ renames, next: own });
       incoming.set(parent, into);
     });
-    const kind = merges.has(fullHash) ? "merge" : "change";
+    const kind = parents.length > 1 ? "merge" : "change";
     const combinedText = `${subject}\n${body}`;
     const byPath = new Map<string, { file: string; added: number; deleted: number }>();
     for (const entry of entries) {
@@ -414,7 +403,8 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
     "-z",
     "-M",
     "--topo-order",
-    "--parents",
+    "--full-history",
+    "--sparse",
     "--diff-merges=first-parent",
     "--numstat",
     "--date=short",
@@ -427,13 +417,11 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
   const records = parseGitLog(logRes.out);
   const otherRenames = otherParentRenames(toplevel, records, pathspec);
   if (otherRenames.kind === "failed") return otherRenames;
-  const merges = mergeCommits(toplevel, records);
-  if (merges.kind === "failed") return merges;
 
   const treeRes = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
   if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
   const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
-  const commits = attributeCommits(records, headFiles, otherRenames.renames, merges.merges);
+  const commits = attributeCommits(records, headFiles, otherRenames.renames);
   const fileAcc = new Map<
     string,
     {

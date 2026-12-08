@@ -151,6 +151,17 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["QNT099"],
   },
   {
+    id: "gen-state-type-clash",
+    expect: "gen.names",
+    description: "同一模块里导出的命名类型与状态同名，生成阶段报撞名而不是丢掉状态",
+    edits: [
+      { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct Ledger; struct OrderId; struct Closed" },
+      { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n" },
+    ],
+    regen: true,
+    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+  },
+  {
     id: "initial-opaque-constructor",
     expect: "gen.unmappable",
     description: "构造入口编码的非空初态不能反推构造入参",

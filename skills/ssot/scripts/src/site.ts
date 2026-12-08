@@ -18,7 +18,7 @@ import { type HtmlPart, contractSummaryHtml, examplesHtml, traceHtml, wiringOver
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries, traceQuoteScope } from "./render/glossary";
 import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg } from "./render/svg";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
-import { type TraceDiagram, type VariantNames, projectTrace, variantNames } from "./render/trace";
+import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
@@ -85,7 +85,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
   const front = [...c4Diagnostics, ...vdm.diagnostics, ...contract.diagnostics];
   if (contract.diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: front };
-  const variants = variantNames(contract.text);
+  const variants = contract.variants;
   const stage = mkdtempSync("/tmp/ssot-site-");
   try {
     const behavior = join(stage, "behavior"), work = join(stage, "work");

@@ -85,21 +85,6 @@ export interface TraceDiagram {
 const isUnit = (v: ItfValue): boolean => v.t === "tup" && v.items.length === 0;
 export type VariantNames = ReadonlyMap<string, string>;
 
-export function variantNames(contractText: string): VariantNames {
-  const names = new Map<string, string>();
-  const sums = /^[ \t]*type (\w+)(?:\[\w+\])? =((?:\s*\|[^\r\n]+)+)/gm;
-  for (const sum of contractText.matchAll(sums)) {
-    const prefix = `${sum[1]}_`;
-    for (const arm of sum[2]!.matchAll(/\|\s*(\w+)/g)) {
-      const tag = arm[1]!;
-      const display = tag.startsWith(prefix) ? tag.slice(prefix.length) : tag;
-      const previous = names.get(tag);
-      names.set(tag, previous === undefined || previous === display ? display : tag);
-    }
-  }
-  return names;
-}
-
 export function itfText(v: ItfValue, variants: VariantNames): string {
   switch (v.t) {
     case "str": return v.v;

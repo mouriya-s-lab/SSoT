@@ -20,7 +20,7 @@ import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
-import { itfText, projectTrace, variantNames } from "../../scripts/src/render/trace";
+import { itfText, projectTrace } from "../../scripts/src/render/trace";
 import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/glossary";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
@@ -461,18 +461,30 @@ function verifyCollectionDifferences(): void {
   ], ["op()，xs = []：xs 是 [2, 1] 而不是 [1, 2]", "op()，xs = []：xs 是 [1] 而不是 [1, 1]", "op()，xs = ∅：xs 多了 3，xs 少了 1"]);
 }
 
-function verifyVariantNames(): void {
-  const names = variantNames(`module inventory {
-  type Err = | Err_Not_Found | Err_Gone
-  type Reserve_Result = | Reserve_Result_HoldId(HoldId) | Reserve_Result_Rejected(Rejected)
-}`);
+async function verifyVariantNames(stage: string): Promise<void> {
+  const file = join(stage, "inventory.vdmsl");
+  writeFileSync(file, `module inventory
+exports all
+definitions
+types
+  HoldId = nat;
+  Err = <Not_Found> | <Gone>;
+  Reserve_Result = HoldId | Err;
+  A = <B_C> | <D>;
+  A_B = <C> | <E>;
+end inventory
+`);
+  const vdm = await compileVdm([file], () => global, new Set());
+  assert.equal(vdm.kind, "ok", vdm.diagnostics.map(format).join("\n"));
+  if (vdm.kind !== "ok") throw new Error("variant VDM fixture compilation failed");
+  const { variants } = generateContract(vdm.project, new Set(["inventory"]), () => global);
   const unit: ItfValue = { t: "tup", items: [] };
   const payload: ItfValue = { t: "rec", fields: new Map([["id", { t: "str", v: "h1" }]]) };
-  assert.equal(itfText({ t: "variant", tag: "Err_Not_Found", value: unit }, names), "Not_Found");
-  assert.equal(itfText({ t: "variant", tag: "Reserve_Result_HoldId", value: payload }, names), "HoldId({id: h1})");
-  assert.equal(itfText({ t: "variant", tag: "Unknown_Tag", value: unit }, names), "Unknown_Tag");
-  const collision = variantNames("type A = | A_B_C\ntype A_B = | A_B_C\ntype A = | A_B_C");
-  assert.equal(itfText({ t: "variant", tag: "A_B_C", value: unit }, collision), "A_B_C");
+  assert.equal(itfText({ t: "variant", tag: "Err_Not_Found", value: unit }, variants), "Not_Found");
+  assert.equal(itfText({ t: "variant", tag: "Reserve_Result_HoldId", value: payload }, variants), "HoldId({id: h1})");
+  assert.equal(itfText({ t: "variant", tag: "Unknown_Tag", value: unit }, variants), "Unknown_Tag");
+  assert.equal(itfText({ t: "variant", tag: "A_D", value: unit }, variants), "D");
+  assert.equal(itfText({ t: "variant", tag: "A_B_C", value: unit }, variants), "A_B_C");
 }
 
 async function verifyTraceQuoteOwner(stage: string): Promise<void> {
@@ -708,11 +720,11 @@ export async function verifyRenderProjections(): Promise<number> {
     await verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']"));
     await verifySingleStep(stage);
     verifyCollectionDifferences();
-    verifyVariantNames();
+    await verifyVariantNames(stage);
     await verifyTraceQuoteOwner(stage);
     await verifyTransitiveQuote(stage, false);
     await verifyTransitiveQuote(stage, true);
-    return 50;
+    return 52;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

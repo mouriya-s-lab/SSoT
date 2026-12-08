@@ -15,6 +15,7 @@ export interface ContractGen {
   readonly origins: ReadonlyMap<number, Origin>;
   /** 生成了 Call 的模块（有导出操作）。 */
   readonly callModules: readonly string[];
+  readonly variants: ReadonlyMap<string, string>;
   readonly diagnostics: readonly Diagnostic[];
 }
 
@@ -31,8 +32,9 @@ class Unmappable extends Error {}
 export type UnionPosition = "anonymous" | "definition";
 export const unionTypeName = (hint: string, position: UnionPosition = "anonymous"): string =>
   position === "definition" ? hint : hint.charAt(0).toUpperCase() + hint.slice(1);
-export const variantTag = (typeName: string, member: VdmType): string =>
-  `${typeName}_${member.kind === "quote" ? member.value : member.kind === "ref" ? member.name : member.kind}`;
+export const variantMember = (member: VdmType): string =>
+  member.kind === "quote" ? member.value : member.kind === "ref" ? member.name : member.kind;
+export const variantTag = (typeName: string, member: VdmType): string => `${typeName}_${variantMember(member)}`;
 export const fieldHint = (hint: string, field: string): string => `${hint}_${field}`;
 export const elementHint = (hint: string): string => fieldHint(hint, "Elem");
 export const keyHint = (hint: string): string => fieldHint(hint, "Key");
@@ -105,19 +107,28 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   const synth: { module: string; name: string; types: readonly VdmType[]; origin: Origin }[] = [];
   let currentOrigin: Origin = { module: "", at: { file: "", line: 1, col: 1 } };
 
+  const variants = new Map<string, string>();
+  const variant = (typeName: string, member: VdmType): string => {
+    const tag = variantTag(typeName, member);
+    const display = variantMember(member);
+    const previous = variants.get(tag);
+    variants.set(tag, previous === undefined || previous === display ? display : tag);
+    return tag;
+  };
+
   const sum = (module: string, typeName: string, members: readonly VdmType[]): string =>
     members
       .map((t) => {
         switch (t.kind) {
           case "quote":
-            return `| ${variantTag(typeName, t)}`;
+            return `| ${variant(typeName, t)}`;
           case "ref":
           case "nat":
           case "nat1":
           case "int":
           case "bool":
           case "token":
-            return `| ${variantTag(typeName, t)}(${translate(module, t, typeName)})`;
+            return `| ${variant(typeName, t)}(${translate(module, t, typeName)})`;
           case "rat":
           case "real":
           case "char":
@@ -443,5 +454,5 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     line += count;
   }
   if (gens.size === 0) diagnostics.push(diag("gen.unmappable", global, null, "没有任何承载契约的 VDM 模块", "warning"));
-  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), diagnostics };
+  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), variants, diagnostics };
 }

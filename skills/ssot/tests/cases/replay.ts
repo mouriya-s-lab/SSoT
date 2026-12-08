@@ -21,7 +21,101 @@ const isRecordedVdm: readonly Edit[] = [
 
 const step = "any { doPlace(o, amt), doRecord(o, amt), doClose(o) }";
 
+const tagCall = (types: string, op: string, pre: string, arg: string): readonly Edit[] => [
+  {
+    file: "contract/shop.api.vdmsl", find: null,
+    replace: `module shop_api
+exports
+  types struct Tag
+  operations ${op} : Tag ==> ()
+definitions
+types
+  ${types}
+operations
+  ${op}(t : Tag)
+  pre ${pre}
+  post true;
+end shop_api
+`,
+  },
+  {
+    file: FLOW, find: null,
+    replace: `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_api as A from "../.gen/contract"
+  var lastCall: Call
+  action init = lastCall' = NoCall
+  action step = lastCall' = shop_api(A::${op}({ t: ${arg} }))
+  val safety = true
+  val witnessCalled = lastCall != NoCall
+}
+`,
+  },
+];
+
+function opaqueItemId(id: string, signature: string, definition: string): Mutation {
+  return {
+    id,
+    expect: "-",
+    description: "mkId 没有可执行的显式体：record 的 ItemId 按 nat 生成并回放",
+    regen: true,
+    expectPass: true,
+    args: ["--samples", "5", "--steps", "3"],
+    outputIncludes: ["回放 shop_ledger`record×"],
+    edits: [
+      { file: LEDGER, find: null, replace: `module shop_ledger
+exports
+  types struct OrderId; ItemId
+  functions mkId : ${signature}
+  operations record : ItemId ==> ()
+definitions
+types
+  OrderId = token;
+  ItemId = nat;
+functions
+  ${definition};
+operations
+  record(id : ItemId)
+  pre id = 1
+  post true;
+end shop_ledger
+` },
+      { file: FLOW, find: null, replace: `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as L from "../.gen/contract"
+  var lastCall: Call
+  var done: bool
+  action init = all { lastCall' = NoCall, done' = false }
+  action go = all { done' = true, lastCall' = shop_ledger(L::record({ id: 1 })) }
+  action step = go
+  pure val participant_accounting = Set("go")
+  val safety = true
+  val witnessDone = done
+}
+` },
+    ],
+  };
+}
+
 export const mutations: readonly Mutation[] = [
+  opaqueItemId("replay-opaque-not-yet-specified", "nat -> ItemId", "mkId : nat -> ItemId\n  mkId(x) == is not yet specified"),
+  opaqueItemId("replay-opaque-implicit", "nat +> ItemId", "mkId(x : nat) r : ItemId\n  post r = x"),
+  {
+    id: "replay-quote-tag-overlap",
+    expect: "replay.pre",
+    description: "Tag_B_A 还原为 <B_A>，不能通过 onlyA 的前置条件",
+    edits: tagCall("Tag = <A> | <B_A>;", "onlyA", "t = <A>", "A::Tag_B_A"),
+    regen: true,
+    args: ["--samples", "5", "--steps", "3"],
+  },
+  {
+    id: "replay-ref-tag-overlap",
+    expect: "replay.pre",
+    description: "同形记录按成员标签还原为 Foo_Bar 而非 Bar，不能通过 onlyBar 的前置条件",
+    edits: tagCall("Bar :: n : nat;\n  Foo_Bar :: n : nat;\n  Tag = Bar | Foo_Bar;", "onlyBar", "is_Bar(t)", "A::Tag_Foo_Bar({ n: 1 })"),
+    regen: true,
+    args: ["--samples", "5", "--steps", "3"],
+  },
   {
     id: "replay-frame-readonly",
     expect: "replay.frame",

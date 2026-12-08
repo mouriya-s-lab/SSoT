@@ -158,7 +158,7 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     id: "serve-signals",
     run: async (): Promise<Outcome> => {
       const checks = await verifyServeSignals();
-      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 收到 SIGINT/SIGTERM 以 0 退出断言通过` };
+      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组断言通过` };
     },
   },
   {

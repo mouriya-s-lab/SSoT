@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -75,9 +75,14 @@ export async function verifyServeSignals(): Promise<number> {
           assert.ok(server.running(), server.output());
           return server.output().includes("已重画：");
         }, 180_000, () => `No initial redraw:\n${server.output()}`);
-        for (const child of server.children()) server.groups.add(child.pgid);
+        appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
+        await until(() => {
+          const quint = server.children().filter(p => p.args.includes("quint"));
+          for (const child of quint) server.groups.add(child.pgid);
+          return quint.length > 0;
+        }, 60_000, () => `No quint process during rebuild:\n${server.output()}`);
         await server.interrupt(signal, 0);
-        assert.deepEqual(server.remaining(), [], `ssot serve ${signal}: child groups still live`);
+        assert.deepEqual(server.remaining(), [], `ssot serve ${signal}: quint groups still live`);
       } finally { await server.stop(); }
     } finally { rmSync(root, { recursive: true, force: true }); }
   }

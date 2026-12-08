@@ -110,6 +110,7 @@ function killGroup(pid: number): void {
 
 export function reapQuint(): void {
   for (const pid of live) killGroup(pid);
+  live.clear();
 }
 
 process.on("exit", reapQuint);

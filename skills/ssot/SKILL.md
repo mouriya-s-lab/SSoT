@@ -139,16 +139,24 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 |---|---|
 | `ssot setup` | 安装检查与渲染所需的工具，把 `ssot` 装进 PATH；细节见 [`references/setup.md`](references/setup.md) |
 | `ssot gen <design>` | 重新生成 `.gen/` |
-| `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务 |
+| `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
 | `ssot check <design> --scope <视图 id>` | 仍编译全部内容，模拟、回放、QuickCheck 只在该视图的切片闭包内运行，只报告归属于该视图节点的诊断 |
 | `ssot check <design> --scope <视图 id> --base <rev>` | 另列出 `<rev>` 之后落在该作用域之外的改动 |
-| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」两块中文 HTML 板）、接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」中文 HTML 板），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；节点锚定到 `node-<节点 id>`（SVG 箭头锚定到 `edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
+| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」两块中文 HTML 板）、接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」中文 HTML 板），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；节点锚定到 `node-<节点 id>`（SVG 箭头锚定到 `edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是面向读者的契约规则总览（id `contract:<模块名>`）与中文场景举例（id `examples:<模块名>`）以及供评审的盒子图（id `box:<模块名>`）、承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）与读写表（id `access:<模块名>`，只在模块有 `state` 时）、接线总览（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（id `wiring:<模块名>`）与去噪故事板（`safety` 被违反时 id `trace:<模块名>:violation`，每个走到的覆盖目标 id `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（id `composition:<模块名>`）与性质图（id `properties:<模块名>`） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样规格里求一个 VDM 表达式，用来构造违反实例 |
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
 
-`check` 的退出码：`0` 通过；`1` 有 error；`3` 没有 error，但有 `resource.deadline`（验证没做完，不是设计被拒绝）。`check`、`status` 与 `render` 可能运行数分钟：用能设截止时间的方式运行，不在前台死等，不加 `--verbosity 1`。
+参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、`--scope`/`--base`/`--samples`/`--steps`/`--seed`/`--deadline`/`--out` 缺值、`--samples`/`--steps` 不是正整数、`--deadline` 不是正的秒数、`--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行，缺少 design 时只打印用法行。`ssot eval` 缺少 design、模块或表达式，`--bind` 写法不对，或选项重复、未知时，打印 kind 为 `usageError` 的 JSON；`hotspots` 的参数错误另打印自己的 JSON。
+
+`check` 的退出码：`0` 通过；`1` 有 error；`2` 用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 没有 error，但有 `resource.deadline`（验证没做完，不是设计被拒绝）。`status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报“验证没有做完”，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
+
+`check` 与 `status` 用完就删掉自己的临时工作目录，输出里不出现这个目录；打印出的内容引用了目录里的模拟轨迹（`safety` 被违反、回放发现问题）时改为保留，`check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。
+
+`ssot serve` 之外的子命令收到 Ctrl-C 或 SIGTERM 时以 `130`、`143` 退出，当时仍在运行的 Quint 进程随之终止，`check` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、以 `0` 退出。
+
+`check`、`status` 与 `render` 可能运行数分钟：用能设截止时间的方式运行，不在前台死等，不加 `--verbosity 1`。
 
 ## 八、诊断怎样用
 

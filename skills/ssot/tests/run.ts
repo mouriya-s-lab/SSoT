@@ -2,8 +2,8 @@
 // 夹具：
 // - 突变：对 base 的副本逐个施加 mutations.ts 与 cases/*.ts 里的一处违反，运行 check，断言期望的规则出现在诊断里且 check 按期望退出；
 // - status：对 base 的副本施加 status.ts 的改动，运行 status，断言报出的前沿；
-// - VDMJ 非公开 API：vdmj-api.ts 逐项探测 Vdm.java 依赖的 VDMJ 内部接口，失败时指出是哪一个。
-// 每个夹具的完整输出写进 /tmp 下的结果目录。
+// - 独立断言：检查投影、命令行为、诊断、信号处理、临时目录清理及 VDMJ 非公开 API。
+// 突变、status 与 VDMJ API 夹具的详细输出写进 /tmp 下的结果目录。
 //   bun tests/run.ts [--jobs N] [id ...]
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,16 +17,23 @@ import { mutations as attribution } from "./cases/attribution";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as witnessError } from "./cases/witness-error";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeArtboard } from "./cases/serve";
+import { verifyCliUsage } from "./cases/cli";
+import { verifyProbeModuleName } from "./cases/probe";
+import { verifyServeSignals, verifyCheckInterrupt } from "./cases/signals";
+import { verifyStageCleanup } from "./cases/stage";
 
+process.once("SIGINT", () => process.exit(130));
+process.once("SIGTERM", () => process.exit(143));
 const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 
-const all: readonly Mutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure];
+const all: readonly Mutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError];
 
 async function run(args: readonly string[]): Promise<{ code: number; out: string }> {
   const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -131,6 +138,41 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = await verifyServeArtboard();
       return { id: "serve-artboard", expect: "-", ok: true, line: `${checks} 项 ssot serve 画板分页、下钻连线、命中层、只重写变化的 board、构建失败与保留位置断言通过` };
+    },
+  },
+  {
+    id: "cli-usage",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyCliUsage();
+      return { id: "cli-usage", expect: "-", ok: true, line: `${checks} 项参数校验与退出码 2 断言通过` };
+    },
+  },
+  {
+    id: "probe-module-name",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyProbeModuleName();
+      return { id: "probe-module-name", expect: "-", ok: true, line: `${checks} 项性质求值报错写出模块名断言通过` };
+    },
+  },
+  {
+    id: "serve-signals",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyServeSignals();
+      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 收到 SIGINT/SIGTERM 以 0 退出断言通过` };
+    },
+  },
+  {
+    id: "check-interrupt",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyCheckInterrupt();
+      return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 Ctrl-C 中断时回收 quint 进程组与临时目录断言通过` };
+    },
+  },
+  {
+    id: "stage-cleanup",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyStageCleanup();
+      return { id: "stage-cleanup", expect: "-", ok: true, line: `${checks} 项 check/status/base 临时目录清理与失败轨迹保留断言通过` };
     },
   },
   {

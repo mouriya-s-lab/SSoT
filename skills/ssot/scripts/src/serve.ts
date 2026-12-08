@@ -1,6 +1,7 @@
 import { type FSWatcher, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { BOARD_DIR, type BuildState, canvasPatch, projectArtboard } from "./artboard";
+import { reapQuint } from "./compile/quint";
 import { format } from "./diag";
 import { adeckCommand } from "./install";
 import { type SiteDiagram, buildSite } from "./site";
@@ -116,7 +117,12 @@ export async function serve(design: string, structure: string): Promise<number> 
 
   await rebuild();
   const stopped = Promise.withResolvers<void>();
-  const stop = (): void => { watcher.close(); stopped.resolve(); };
+  const stop = (): void => {
+    clearTimeout(timer);
+    watcher.close();
+    reapQuint();
+    stopped.resolve();
+  };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   await stopped.promise;

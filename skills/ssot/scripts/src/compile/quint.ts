@@ -96,7 +96,7 @@ export type QuintCompile =
 
 /**
  * 每个 quint 子进程自成一个进程组（detached → setsid）。rust 后端的求值器是 quint 的子进程，只杀 quint 会把它留成孤儿继续跑，
- * 所以截止、调用结束与 ssot 自身退出时都按组杀；脱离了终端的进程组收不到终端的 Ctrl-C，由这里转发。
+ * 所以截止、调用结束与 ssot 自身退出时都按组杀。
  */
 const live = new Set<number>();
 
@@ -108,11 +108,11 @@ function killGroup(pid: number): void {
   }
 }
 
-process.on("exit", () => {
+export function reapQuint(): void {
   for (const pid of live) killGroup(pid);
-});
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const)
-  process.on(signal, () => process.exit(code));
+}
+
+process.on("exit", reapQuint);
 
 /** 同时运行的 quint 进程数；留一个核给并行的 QuickCheck。 */
 const SLOTS = Math.max(1, availableParallelism() - 1);

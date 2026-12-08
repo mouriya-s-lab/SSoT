@@ -177,7 +177,7 @@ module cancellation {
 | `behavior.participant` | `step` 选出的动作没有参与者或属于两个参与者；名字以 `participant_` 开头的声明里有不是 `step` 选出的动作的名字，或它不是非空的字符串 `Set` 字面量 `pure val`；名字以 `run_` 开头的声明没有对应的 `participant_<id>`，或不是指向 `int` 变量的 `val` |
 | `behavior.assume` | 声明了 `assume`：环境假设要写成行为一侧的步骤与线 |
 | `behavior.init` | `init` 没有把契约盒子的反馈线直接赋为 `<别名>::initial` |
-| `behavior.run` | 模拟中 `safety` 被违反 |
+| `behavior.run` | 模拟中 `safety` 被违反；覆盖目标的定向模拟遇到 Quint 运行时错误（报出原始错误说明，不当作目标没走到） |
 | `replay.pre` / `replay.post` / `replay.inv` / `replay.eval` | 回放的一次调用在契约下 `pre` 或 `post` 为假、不变式被破坏或求值出错 |
 | `replay.frame` | 回放的一次调用改动了端口只读或不写的分量 |
 | `replay.initial` | 轨迹的初态不等于契约的初态 |

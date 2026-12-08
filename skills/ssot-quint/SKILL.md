@@ -119,6 +119,8 @@ module cancellation {
 
   动作名是 `step` 里 `any` 各分支最先调用的那个动作（`all { roll == 1, requestCancel(o) }` 里是 `requestCancel`），与 ITF 轨迹的 `mbt::actionTaken` 一致。这些声明只是字符串集合，不改变 `step` 的取样。
 
+  `participant_` 与 `run_` 是保留前缀：可运行模块里名字以它们开头的声明都按上面的参与者声明与运行代次解析，形态不符就被拒绝（第八节）。普通的辅助定义不用这两个前缀，例如取消的辅助动作不叫 `run_cancel`。
+
 ## 六、性质与覆盖目标
 
 - **性质写在对外可观察的线上。** `safety` 是不变式的合取，写在契约盒子的反馈线或几个盒子之间可观察的关系上，不复述某个动作自己的守卫，不用只为不变式存在的影子变量：
@@ -139,6 +141,7 @@ module cancellation {
   pure val maxSteps_witnessLateReserveAfterRelease = 40
 ```
 
+- **`witness` 与 `maxSteps_` 是保留前缀。** 可运行模块里名字以 `witness` 开头的声明都被当作覆盖目标，必须是无参状态谓词 `val`；`maxSteps_<目标名>` 被读作覆盖目标 `<目标名>` 的步数上限。普通的辅助定义不用这两个前缀。
 - 随机模拟不保证走到少见的交错。目标很少出现时，用 `nondet roll = 1.to(8).oneOf()` 这类频率放慢外部事件与崩溃，或放宽这个目标的步数。
 - **需求编号**写在紧贴兑现它的声明（性质所在的 `val`、覆盖目标、`action`）首行之上的连续 `//` 注释里，逐个写全；只附在确实兑现它的声明上。
 
@@ -170,8 +173,8 @@ module cancellation {
 |---|---|
 | `compile.quint` | Quint 的语法与类型错误，包括载荷不符合契约签名 |
 | `behavior.names` | 声明了与契约同名的类型、操作或函数 |
-| `behavior.call` | 没有或有多个 `Call` 变量；可运行模块缺 `val safety`、没有 `val witness…` 覆盖目标或覆盖目标在 `init` 初态已成立；`maxSteps_<目标名>` 不是正整数字面量的 `pure val`；契约盒子的反馈线变了而 `lastCall` 不是那个模块的调用 |
-| `behavior.participant` | `step` 选出的动作没有参与者或属于两个参与者；`participant_<id>` 里的名字不是 `step` 选出的动作，或它不是非空的字符串 `Set` 字面量 `pure val`；`run_<id>` 没有对应的 `participant_<id>`，或不是指向 `int` 变量的 `val` |
+| `behavior.call` | 没有或有多个 `Call` 变量；可运行模块缺 `val safety`、没有 `val witness…` 覆盖目标或覆盖目标在 `init` 初态已成立；名字以 `witness` 开头的声明不是 `val`；`maxSteps_<目标名>` 不是正整数字面量的 `pure val`；契约盒子的反馈线变了而 `lastCall` 不是那个模块的调用 |
+| `behavior.participant` | `step` 选出的动作没有参与者或属于两个参与者；名字以 `participant_` 开头的声明里有不是 `step` 选出的动作的名字，或它不是非空的字符串 `Set` 字面量 `pure val`；名字以 `run_` 开头的声明没有对应的 `participant_<id>`，或不是指向 `int` 变量的 `val` |
 | `behavior.assume` | 声明了 `assume`：环境假设要写成行为一侧的步骤与线 |
 | `behavior.init` | `init` 没有把契约盒子的反馈线直接赋为 `<别名>::initial` |
 | `behavior.run` | 模拟中 `safety` 被违反 |
@@ -179,6 +182,8 @@ module cancellation {
 | `replay.frame` | 回放的一次调用改动了端口只读或不写的分量 |
 | `replay.initial` | 轨迹的初态不等于契约的初态 |
 | `replay.incomplete` | 不透明值无法构造、缺少契约盒子的反馈线、覆盖目标没有走到：验证不完整 |
+
+**保留前缀。** 可运行模块里，名字以 `participant_`、`run_`、`witness` 开头的任何声明都按第五、六节的专用语义解析，形态不符时分别按上表 `behavior.participant`、`behavior.call` 拒绝，例如把辅助动作取名 `run_cancel`，或把辅助定义 `witnessHelper` 写成 `def`；`maxSteps_<目标名>` 被读作覆盖目标 `<目标名>` 的步数上限。普通辅助定义避开这四个前缀。
 
 `replay.outcome`（结局变体的出现次数）只是提示。检查被截止打断时报 `resource.deadline`，`check` 以 3 退出，表示验证没做完。
 

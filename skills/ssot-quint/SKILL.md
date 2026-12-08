@@ -172,7 +172,7 @@ module cancellation {
 | 规则 | 拒绝什么 |
 |---|---|
 | `compile.quint` | Quint 的语法与类型错误，包括载荷不符合契约签名 |
-| `behavior.names` | 声明了与契约同名的类型、操作或函数 |
+| `behavior.names` | 类型声明与契约的类型或 `state` 同名；`var`、`const` 以外的定义与契约的操作或函数同名 |
 | `behavior.call` | 没有或有多个 `Call` 变量；可运行模块缺 `val safety`、没有 `val witness…` 覆盖目标或覆盖目标在 `init` 初态已成立；名字以 `witness` 开头的声明不是 `val`；`maxSteps_<目标名>` 不是正整数字面量的 `pure val`；契约盒子的反馈线变了而 `lastCall` 不是那个模块的调用 |
 | `behavior.participant` | `step` 选出的动作没有参与者或属于两个参与者；名字以 `participant_` 开头的声明里有不是 `step` 选出的动作的名字，或它不是非空的字符串 `Set` 字面量 `pure val`；名字以 `run_` 开头的声明没有对应的 `participant_<id>`，或不是指向 `int` 变量的 `val` |
 | `behavior.assume` | 声明了 `assume`：环境假设要写成行为一侧的步骤与线 |

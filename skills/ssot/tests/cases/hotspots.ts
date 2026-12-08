@@ -66,11 +66,15 @@ export async function verifyHotspotsCommand(): Promise<number> {
     gitExec(repo, ["add", "-A"]);
     gitExec(repo, ["commit", "-m", "fix(checkout): prevent duplicate outcome write (#42)"]);
 
+    writeFileSync(join(repo, "src", "catalog", "products.ts"), "export const list = (cat?: string) => (cat ? [cat] : []);\n");
+    gitExec(repo, ["add", "."]);
+    gitExec(repo, ["commit", "-m", "feat(catalog): add category filter (Closes #200)\n\nResolves #200 by resolving category path and closing drawer."]);
+
     // 1. 全仓热点分析：文件榜单、模块榜单、协同改动、热点 commit、反推 issue
     const full = await runHotspots([repo, "--top", "5"]);
     assert.equal(full.code, 0);
     assert.equal(full.report.kind, "ok");
-    assert.equal(full.report.totalCommits, 4);
+    assert.equal(full.report.totalCommits, 5);
     assert.equal(full.report.totalFixCommits, 3);
 
     // 锁文件与已删除文件不进入当前热点
@@ -110,12 +114,16 @@ export async function verifyHotspotsCommand(): Promise<number> {
     assert.notEqual(issue108, undefined);
     assert.equal(issue108?.commits.length, 1);
 
-    // 2. 子目录 scope 过滤：只看 src/catalog
+    // 2. 子目录 scope 过滤：只看 src/catalog（带 Closes/Resolves 的普通 feat 不算修复提交，但仍关联 issue）
     const scoped = await runHotspots([join(repo, "src", "catalog")]);
     assert.equal(scoped.code, 0);
     assert.equal(scoped.report.kind, "ok");
     assert.equal(scoped.report.scope, "src/catalog");
+    assert.equal(scoped.report.totalCommits, 2);
+    assert.equal(scoped.report.totalFixCommits, 0);
     assert.deepEqual(scoped.report.files.map((f) => f.file), ["src/catalog/products.ts"]);
+    assert.equal(scoped.report.files[0]?.fixCommits, 0);
+    assert.deepEqual(scoped.report.files[0]?.issueRefs, [200]);
 
     // 3. 非法参数与不存在路径
     const badOpt = await runHotspots([repo, "--top", "0"]);

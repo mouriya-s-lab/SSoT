@@ -71,6 +71,45 @@ function createRenameHistory(repo: string): string {
   return gitExec(repo, ["rev-parse", "--short=7", "HEAD"]);
 }
 
+function createParallelRenameHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  const write = (file: string, lines: readonly string[]) => writeFileSync(join(repo, file), `${lines.join("\n")}\n`);
+  gitExec(repo, ["init", "-b", "main"]);
+  write("a.ts", ["1", "2", "3", "4", "5"]);
+  commit("feat: add a (#57)");
+  write("a.ts", ["1", "2", "3", "4", "5", "6"]);
+  commit("fix: a (#58)");
+  gitExec(repo, ["checkout", "-b", "side"]);
+  write("a.ts", ["0", "1", "2", "3", "4", "5", "6"]);
+  commit("fix: side first (#60)");
+  write("a.ts", ["0", "1", "2", "3", "4", "5", "6", "7"]);
+  commit("fix: side second (#60)");
+  gitExec(repo, ["checkout", "main"]);
+  gitExec(repo, ["mv", "a.ts", "b.ts"]);
+  commit("refactor: rename (#59)");
+  gitExec(repo, ["merge", "--no-ff", "side", "-m", "fix: merge side (#61)"]);
+}
+
+function createScopedGapHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  gitExec(repo, ["init", "-b", "main"]);
+  mkdirSync(join(repo, "src"));
+  writeFileSync(join(repo, "src", "a.ts"), "1\n2\n3\n4\n");
+  commit("feat: add a (#1)");
+  writeFileSync(join(repo, "src", "a.ts"), "1\n2\n3\n4\n5\n");
+  commit("fix: a (#2)");
+  writeFileSync(join(repo, "README.md"), "readme\n");
+  commit("docs: readme");
+  gitExec(repo, ["mv", "src/a.ts", "src/b.ts"]);
+  commit("refactor: move (#3)");
+}
+
 export async function verifyHotspotsCommand(): Promise<number> {
   const repo = mkdtempSync("/tmp/ssot-hotspots-test-");
   try {
@@ -227,5 +266,33 @@ export async function verifyHotspotsCommand(): Promise<number> {
   } finally {
     rmSync(history, { recursive: true, force: true });
   }
-  return 9;
+  const parallel = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createParallelRenameHistory(parallel);
+    const result = await runHotspots([parallel]);
+    assert.equal(result.code, 0, "parallel rename analysis failed");
+    assert.equal(result.report.kind, "ok", "parallel rename analysis did not return an ok report");
+    assert.equal(result.report.totalCommits, 5, "side-branch commits on the pre-rename path must count");
+    const renamed = result.report.files.find((f) => f.file === "b.ts");
+    assert.ok(renamed, "parallel rename report omitted b.ts");
+    assert.deepEqual([renamed.commits, renamed.fixCommits, renamed.issueRefs], [5, 4, [57, 58, 59, 60, 61]], "b.ts must inherit the side branch edits made to a.ts");
+    assert.ok(!result.report.files.some((f) => f.file === "a.ts"), "the pre-rename path must not appear");
+    assert.deepEqual(result.report.issues.find((i) => i.number === 60)?.hotspotFiles, ["b.ts"], "issue 60 must point at the renamed file");
+  } finally {
+    rmSync(parallel, { recursive: true, force: true });
+  }
+  const gap = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createScopedGapHistory(gap);
+    const result = await runHotspots([join(gap, "src")]);
+    assert.equal(result.code, 0, "scoped rename analysis failed");
+    assert.equal(result.report.kind, "ok", "scoped rename analysis did not return an ok report");
+    assert.equal(result.report.totalCommits, 3, "scoped history must keep commits made before an out-of-scope commit");
+    const moved = result.report.files.find((f) => f.file === "src/b.ts");
+    assert.ok(moved, "scoped report omitted src/b.ts");
+    assert.deepEqual([moved.commits, moved.fixCommits, moved.issueRefs], [3, 1, [1, 2, 3]], "src/b.ts must inherit history across an out-of-scope commit");
+  } finally {
+    rmSync(gap, { recursive: true, force: true });
+  }
+  return 11;
 }

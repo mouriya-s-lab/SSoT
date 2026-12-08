@@ -150,8 +150,8 @@ function moduleOf(file: string, scopeRel: string): string {
   return `${prefix}${parts[0]!}/${parts[1]!}`;
 }
 
-function git(cwd: string, args: readonly string[]): { readonly ok: boolean; readonly out: string } {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+function git(cwd: string, args: readonly string[], input = ""): { readonly ok: boolean; readonly out: string } {
+  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
   return { ok: r.exitCode === 0, out: r.exitCode === 0 ? r.stdout.toString() : r.stderr.toString() };
 }
 
@@ -180,44 +180,119 @@ function parseNumstatEntry(token: string, tokens: Iterator<string>): NumstatEntr
   return { kind: "rename", oldPath: oldPath.value, newPath: newPath.value, counts };
 }
 
-function resolveRename(aliases: Map<string, string>, oldPath: string, newPath: string, kind: ParsedCommit["kind"]): string {
-  const target = aliases.get(newPath) ?? newPath;
-  switch (kind) {
-    case "change": aliases.delete(newPath); break;
-    case "merge": break;
-    default: assertNever(kind);
-  }
-  aliases.set(oldPath, target);
-  return target;
+interface PathMap {
+  readonly renames: ReadonlyMap<string, string>;
+  readonly next: PathMap | null;
+  readonly resolved: Map<string, string>;
 }
 
-function resolveEntry(aliases: Map<string, string>, entry: NumstatEntry, kind: ParsedCommit["kind"]): string {
+function resolvePath(start: PathMap, path: string): string {
+  const visited: [PathMap, string][] = [];
+  let current: PathMap | null = start;
+  let p = path;
+  while (current !== null) {
+    const known = current.resolved.get(p);
+    if (known !== undefined) {
+      p = known;
+      break;
+    }
+    visited.push([current, p]);
+    p = current.renames.get(p) ?? p;
+    current = current.next;
+  }
+  for (const [node, from] of visited) node.resolved.set(from, p);
+  return p;
+}
+
+function entryPath(entry: NumstatEntry): string {
   switch (entry.kind) {
-    case "plain": return aliases.get(entry.path) ?? entry.path;
-    case "rename": return resolveRename(aliases, entry.oldPath, entry.newPath, kind);
+    case "plain": return entry.path;
+    case "rename": return entry.newPath;
     default: return assertNever(entry);
   }
 }
 
-function parseGitLog(raw: string, headFiles: ReadonlySet<string>): readonly ParsedCommit[] {
+interface LogRecord {
+  readonly fullHash: string;
+  readonly parents: readonly string[];
+  readonly date: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly entries: readonly NumstatEntry[];
+}
+
+function parseRecord(record: string): LogRecord {
+  const headerEnd = record.indexOf("\x1d");
+  const [fullHash = "", parents = "", date = "", subject = "", body = ""] = record.slice(0, headerEnd).split("\x1f");
+  const entries: NumstatEntry[] = [];
+  const tokens = record.slice(headerEnd + 1).replace(/^\0\n/, "").split("\0").values();
+  for (const token of tokens) if (token) entries.push(parseNumstatEntry(token, tokens));
+  return { fullHash, parents: parents.split(" ").filter(Boolean), date, subject, body, entries };
+}
+
+function parseGitLog(raw: string): readonly LogRecord[] {
+  return raw.split("\x1e").filter(Boolean).map(parseRecord);
+}
+
+const parentEdge = (commit: string, parent: string): string => `${commit} ${parent}`;
+
+function otherParentRenames(
+  toplevel: string,
+  records: readonly LogRecord[],
+  pathspec: readonly string[],
+): { readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "failed"; readonly message: string } {
+  const edges = records.flatMap((r) => r.parents.slice(1).map((parent) => ({ commit: r.fullHash, parent })));
+  const renames = new Map<string, Map<string, string>>();
+  if (edges.length === 0) return { kind: "ok", renames };
+  const input = edges.map((e) => `${e.commit} ${e.parent}\n`).join("");
+  const res = git(toplevel, ["diff-tree", "--stdin", "--always", "-z", "-r", "-M", "--diff-filter=R", "--name-status", ...pathspec], input);
+  if (!res.ok) return { kind: "failed", message: `读取 merge 相对其他父提交的改名失败：${res.out.trim()}` };
+  const tokens = res.out.split("\0");
+  let next = 0;
+  let current: Map<string, string> | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token === "") continue;
+    const edge = edges[next];
+    if (edge !== undefined && token === edge.commit) {
+      current = new Map();
+      renames.set(parentEdge(edge.commit, edge.parent), current);
+      next++;
+      continue;
+    }
+    const oldPath = tokens[i + 1];
+    const newPath = tokens[i + 2];
+    if (current === null || !/^R\d*$/.test(token) || !oldPath || !newPath) {
+      return { kind: "failed", message: `无法解析 git diff-tree 输出：${token}` };
+    }
+    current.set(oldPath, newPath);
+    i += 2;
+  }
+  return { kind: "ok", renames };
+}
+
+function attributeCommits(
+  records: readonly LogRecord[],
+  headFiles: ReadonlySet<string>,
+  otherRenames: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): readonly ParsedCommit[] {
+  const head: PathMap = { renames: new Map(), next: null, resolved: new Map() };
+  const maps = new Map<string, PathMap>();
   const out: ParsedCommit[] = [];
-  const aliases = new Map<string, string>();
-  for (const record of raw.split("\x1e")) {
-    if (!record) continue;
-    const headerEnd = record.indexOf("\x1d");
-    const header = record.slice(0, headerEnd);
-    const [fullHash = "", parents = "", date = "", subject = "", body = ""] = header.split("\x1f");
-    const kind = parents.includes(" ") ? "merge" : "change";
-    const hash = fullHash.slice(0, 7);
+  for (const { fullHash, parents, date, subject, body, entries } of records) {
+    const own = maps.get(fullHash) ?? head;
+    parents.forEach((parent, i) => {
+      if (maps.has(parent)) return;
+      const renames = i === 0
+        ? new Map(entries.flatMap((e) => e.kind === "rename" ? [[e.oldPath, e.newPath] as const] : []))
+        : otherRenames.get(parentEdge(fullHash, parent)) ?? new Map<string, string>();
+      maps.set(parent, renames.size === 0 ? own : { renames, next: own, resolved: new Map() });
+    });
+    const kind = parents.length > 1 ? "merge" : "change";
     const combinedText = `${subject}\n${body}`;
-    const issueRefs = extractIssueRefs(combinedText);
-    const isFix = FIX_PATTERN.test(combinedText);
     const byPath = new Map<string, { file: string; added: number; deleted: number }>();
-    const tokens = record.slice(headerEnd + 1).replace(/^\0\n/, "").split("\0").values();
-    for (const token of tokens) {
-      if (!token) continue;
-      const entry = parseNumstatEntry(token, tokens);
-      const file = resolveEntry(aliases, entry, kind);
+    for (const entry of entries) {
+      const file = resolvePath(own, entryPath(entry));
       switch (entry.counts.kind) {
         case "binary": break;
         case "text": {
@@ -232,7 +307,10 @@ function parseGitLog(raw: string, headFiles: ReadonlySet<string>): readonly Pars
       }
     }
     if (byPath.size === 0) continue;
-    out.push({ kind, hash, date, subject: subject.trim(), body: body.trim(), isFix, issueRefs, files: [...byPath.values()] });
+    out.push({
+      kind, hash: fullHash.slice(0, 7), date, subject: subject.trim(), body: body.trim(),
+      isFix: FIX_PATTERN.test(combinedText), issueRefs: extractIssueRefs(combinedText), files: [...byPath.values()],
+    });
   }
   return out;
 }
@@ -298,20 +376,24 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
     "-z",
     "-M",
     "--topo-order",
+    "--parents",
     "--diff-merges=first-parent",
     "--numstat",
     "--date=short",
     "--format=%x1e%H%x1f%P%x1f%ad%x1f%s%x1f%b%x1d",
   ];
   if (options.since !== null) logArgs.push(`--since=${options.since}`);
-  if (rel.length > 0) logArgs.push("--", rel);
-  const logRes = git(toplevel, logArgs);
+  const pathspec = rel.length > 0 ? ["--", rel] : [];
+  const logRes = git(toplevel, [...logArgs, ...pathspec]);
   if (!logRes.ok) return { kind: "failed", message: `读取 git 历史失败：${logRes.out.trim()}` };
+  const records = parseGitLog(logRes.out);
+  const otherRenames = otherParentRenames(toplevel, records, pathspec);
+  if (otherRenames.kind === "failed") return otherRenames;
 
   const treeRes = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
   if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
   const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
-  const commits = parseGitLog(logRes.out, headFiles);
+  const commits = attributeCommits(records, headFiles, otherRenames.renames);
   const fileAcc = new Map<
     string,
     {

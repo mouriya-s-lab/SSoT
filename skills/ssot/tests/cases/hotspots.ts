@@ -5,7 +5,7 @@ import type { HotspotReport } from "../../scripts/src/hotspots";
 
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 
-function gitExec(cwd: string, args: readonly string[]): void {
+function gitExec(cwd: string, args: readonly string[]): string {
   const r = Bun.spawnSync(["git", "-C", cwd, ...args], {
     stdout: "pipe",
     stderr: "pipe",
@@ -18,6 +18,7 @@ function gitExec(cwd: string, args: readonly string[]): void {
     },
   });
   assert.equal(r.exitCode, 0, `git ${args.join(" ")} failed: ${r.stderr.toString()}`);
+  return r.stdout.toString().trim();
 }
 
 async function runHotspots(args: readonly string[]): Promise<{ readonly code: number; readonly report: HotspotReport }> {
@@ -29,6 +30,45 @@ async function runHotspots(args: readonly string[]): Promise<{ readonly code: nu
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   assert.equal(stderr.trim(), "", `unexpected stderr: ${stderr}`);
   return { code, report: JSON.parse(stdout) as HotspotReport };
+}
+
+const finalPath = "src/core/final.ts";
+const patchPath = "src/patch.ts";
+
+function createRenameHistory(repo: string): string {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  const lines = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`);
+  const writeLines = (file: string) => writeFileSync(join(repo, file), `${lines.join("\n")}\n`);
+  gitExec(repo, ["init", "-b", "main"]);
+  mkdirSync(join(repo, "src"));
+  writeLines("src/old.ts");
+  commit("feat: add old");
+  for (let n = 1; n <= 3; n++) {
+    lines[n - 1] = `fixed ${n}`;
+    writeLines("src/old.ts");
+    commit(`fix(core): race condition attempt ${n} (#50)`);
+  }
+  gitExec(repo, ["mv", "src/old.ts", "src/renamed.ts"]);
+  commit("refactor: rename old");
+  mkdirSync(join(repo, "src/core"));
+  gitExec(repo, ["mv", "src/renamed.ts", finalPath]);
+  lines[9] = "line 10 moved";
+  writeLines(finalPath);
+  commit("refactor: move to core");
+
+  gitExec(repo, ["checkout", "-b", "bugfix"]);
+  lines[8] = "line 9 wip";
+  writeLines(finalPath);
+  writeFileSync(join(repo, patchPath), "patch 1\npatch 2\n");
+  commit("wip");
+  gitExec(repo, ["checkout", "main"]);
+  writeFileSync(join(repo, "README.md"), "readme\n");
+  commit("docs: add readme");
+  gitExec(repo, ["merge", "--no-ff", "bugfix", "-m", "fix(core): prevent crash on restart (#77)"]);
+  return gitExec(repo, ["rev-parse", "--short=7", "HEAD"]);
 }
 
 export async function verifyHotspotsCommand(): Promise<number> {
@@ -132,5 +172,60 @@ export async function verifyHotspotsCommand(): Promise<number> {
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
-  return 3;
+  const history = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    const mergeHash = createRenameHistory(history);
+    const full = await runHotspots([history]);
+    assert.equal(full.code, 0, "whole-repo rename analysis failed");
+    assert.equal(full.report.kind, "ok", "whole-repo rename analysis did not return an ok report");
+    const final = full.report.files.find((f) => f.file === finalPath);
+    const patch = full.report.files.find((f) => f.file === patchPath);
+    assert.ok(final, "whole-repo report omitted src/core/final.ts");
+    assert.ok(patch, "whole-repo report omitted src/patch.ts");
+    assert.equal(final.commits, 7, "final.ts did not inherit all seven non-merge commits across both renames");
+    assert.ok(!full.report.files.some((f) => ["src/old.ts", "src/renamed.ts"].includes(f.file)), "obsolete rename paths appeared in files");
+    const issue50 = full.report.issues.find((i) => i.number === 50);
+    assert.deepEqual(issue50?.hotspotFiles, [finalPath], "issue 50 did not follow the rename chain");
+    assert.equal(issue50?.commits.length, 3, "issue 50 lost its three pre-rename fix commits");
+
+    assert.equal(full.report.totalFixCommits, 4, "whole-repo fix count must include the merge fix");
+    assert.equal(final.fixCommits, 4, "final.ts must include three historical fixes and the merge fix");
+    assert.deepEqual(final.issueRefs, [50, 77], "final.ts must reference both the historical and merge issues");
+    assert.equal(patch.fixCommits, 1, "patch.ts did not receive the merge fix");
+    assert.deepEqual(patch.issueRefs, [77], "patch.ts did not receive the merge issue");
+    const issue77 = full.report.issues.find((i) => i.number === 77);
+    assert.deepEqual(issue77?.commits, [mergeHash], "issue 77 must identify the merge commit itself");
+    assert.deepEqual(issue77?.hotspotFiles.slice().sort(), [finalPath, patchPath], "issue 77 must identify both files in the first-parent diff");
+
+    assert.equal(full.report.totalCommits, 8, "whole-repo commit count must include each non-merge commit once");
+    assert.deepEqual([final.added, final.deleted, final.churn], [15, 5, 20], "final.ts line totals must exclude pure rename and merge churn");
+    assert.deepEqual([patch.commits, patch.added, patch.deleted, patch.churn], [1, 2, 0, 2], "patch.ts commits and churn must count the branch change only once");
+
+    const scoped = await runHotspots([join(history, "src")]);
+    assert.equal(scoped.code, 0, "src-scoped rename analysis failed");
+    assert.equal(scoped.report.kind, "ok", "src-scoped rename analysis did not return an ok report");
+    assert.equal(scoped.report.totalCommits, 7, "src scope must exclude the docs-only commit and the merge");
+    const scopedFiles = scoped.report.files;
+    for (const expected of [final, patch]) {
+      const file = scopedFiles.find((f) => f.file === expected.file);
+      assert.ok(file, `src scope omitted ${expected.file}`);
+      for (const key of ["commits", "fixCommits", "added", "deleted", "churn", "issueRefs"] as const) {
+        assert.deepEqual(file[key], expected[key], `src scope changed ${expected.file} ${key}`);
+      }
+    }
+
+    const invalid = await runHotspots([history, "--since", "not-a-date"]);
+    assert.equal(invalid.code, 2, "invalid --since must exit with code 2");
+    assert.equal(invalid.report.kind, "failed", "invalid --since must return a failed JSON report");
+
+    for (const date of ["2 weeks ago", "2000-01-01"]) {
+      const since = await runHotspots([history, "--since", date]);
+      assert.equal(since.code, 0, `valid --since '${date}' was rejected`);
+      assert.equal(since.report.kind, "ok", `valid --since '${date}' did not return an ok report`);
+      assert.equal(since.report.totalCommits, full.report.totalCommits, `--since '${date}' dropped fixture commits`);
+    }
+  } finally {
+    rmSync(history, { recursive: true, force: true });
+  }
+  return 9;
 }

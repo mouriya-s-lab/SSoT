@@ -180,28 +180,46 @@ function parseNumstatEntry(token: string, tokens: Iterator<string>): NumstatEntr
   return { kind: "rename", oldPath: oldPath.value, newPath: newPath.value, counts };
 }
 
-interface PathMap {
+interface PathEdge {
   readonly renames: ReadonlyMap<string, string>;
-  readonly next: PathMap | null;
-  readonly resolved: Map<string, string>;
+  readonly next: PathNode;
 }
 
-function resolvePath(start: PathMap, path: string): string {
-  const visited: [PathMap, string][] = [];
-  let current: PathMap | null = start;
-  let p = path;
-  while (current !== null) {
-    const known = current.resolved.get(p);
-    if (known !== undefined) {
-      p = known;
-      break;
+interface PathNode {
+  readonly edges: readonly PathEdge[];
+  readonly resolved: Map<string, string | null>;
+}
+
+interface PathGraph {
+  readonly headFiles: ReadonlySet<string>;
+  readonly renamedFrom: ReadonlySet<string>;
+}
+
+function settledPath(graph: PathGraph, node: PathNode, path: string): string | null | undefined {
+  if (!graph.renamedFrom.has(path) || node.edges.length === 0) return graph.headFiles.has(path) ? path : null;
+  return node.resolved.get(path);
+}
+
+function resolveToHead(graph: PathGraph, start: PathNode, path: string): string | null {
+  const first = settledPath(graph, start, path);
+  if (first !== undefined) return first;
+  const stack: { readonly node: PathNode; readonly path: string; edge: number }[] = [{ node: start, path, edge: 0 }];
+  let result: string | null = null;
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1]!;
+    if (result !== null || top.edge === top.node.edges.length) {
+      top.node.resolved.set(top.path, result);
+      stack.pop();
+      continue;
     }
-    visited.push([current, p]);
-    p = current.renames.get(p) ?? p;
-    current = current.next;
+    const edge = top.node.edges[top.edge]!;
+    top.edge++;
+    const next = edge.renames.get(top.path) ?? top.path;
+    const known = settledPath(graph, edge.next, next);
+    if (known === undefined) stack.push({ node: edge.next, path: next, edge: 0 });
+    else result = known;
   }
-  for (const [node, from] of visited) node.resolved.set(from, p);
-  return p;
+  return result;
 }
 
 function entryPath(entry: NumstatEntry): string {
@@ -276,27 +294,36 @@ function attributeCommits(
   headFiles: ReadonlySet<string>,
   otherRenames: ReadonlyMap<string, ReadonlyMap<string, string>>,
 ): readonly ParsedCommit[] {
-  const head: PathMap = { renames: new Map(), next: null, resolved: new Map() };
-  const maps = new Map<string, PathMap>();
+  const empty: ReadonlyMap<string, string> = new Map();
+  const firstParent = records.map((r) => new Map(r.entries.flatMap((e) => e.kind === "rename" ? [[e.oldPath, e.newPath] as const] : [])));
+  const graph: PathGraph = {
+    headFiles,
+    renamedFrom: new Set([...firstParent, ...otherRenames.values()].flatMap((m) => [...m.keys()])),
+  };
+  const head: PathNode = { edges: [], resolved: new Map() };
+  const incoming = new Map<string, PathEdge[]>();
   const out: ParsedCommit[] = [];
-  for (const { fullHash, parents, date, subject, body, entries } of records) {
-    const own = maps.get(fullHash) ?? head;
+  for (const [index, { fullHash, parents, date, subject, body, entries }] of records.entries()) {
+    const edges = incoming.get(fullHash) ?? [];
+    incoming.delete(fullHash);
+    const own: PathNode = edges.length === 0
+      ? head
+      : edges.length === 1 && edges[0]!.renames.size === 0 ? edges[0]!.next : { edges, resolved: new Map() };
     parents.forEach((parent, i) => {
-      if (maps.has(parent)) return;
-      const renames = i === 0
-        ? new Map(entries.flatMap((e) => e.kind === "rename" ? [[e.oldPath, e.newPath] as const] : []))
-        : otherRenames.get(parentEdge(fullHash, parent)) ?? new Map<string, string>();
-      maps.set(parent, renames.size === 0 ? own : { renames, next: own, resolved: new Map() });
+      const renames = i === 0 ? firstParent[index]! : otherRenames.get(parentEdge(fullHash, parent)) ?? empty;
+      const into = incoming.get(parent) ?? [];
+      if (renames.size > 0 || !into.some((e) => e.renames.size === 0 && e.next === own)) into.push({ renames, next: own });
+      incoming.set(parent, into);
     });
     const kind = parents.length > 1 ? "merge" : "change";
     const combinedText = `${subject}\n${body}`;
     const byPath = new Map<string, { file: string; added: number; deleted: number }>();
     for (const entry of entries) {
-      const file = resolvePath(own, entryPath(entry));
       switch (entry.counts.kind) {
         case "binary": break;
         case "text": {
-          if (isIgnoredFile(file) || !headFiles.has(file)) break;
+          const file = resolveToHead(graph, own, entryPath(entry));
+          if (file === null || isIgnoredFile(file)) break;
           const sum = byPath.get(file) ?? { file, added: 0, deleted: 0 };
           sum.added += entry.counts.added;
           sum.deleted += entry.counts.deleted;

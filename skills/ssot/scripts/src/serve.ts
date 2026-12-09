@@ -88,11 +88,11 @@ async function page(design: string, structure: string, stopped: Promise<number>,
         const site = await buildSite(structure);
         if (site.kind === "ok") {
           diagrams = site.diagrams;
-          const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length });
+          const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length, items: site.diagnostics });
           console.log(`已重画：${diagrams.length} 张图（${changed ? "页面已更新" : "无变化"}），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);
         } else {
           console.log(`构建失败，页面保留上一版 ${diagrams.length} 张图：\n${site.diagnostics.map(format).join("\n")}`);
-          if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length });
+          if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });
         }
       } catch (error) {
         console.error(String(error instanceof Error ? error.stack ?? error.message : error));

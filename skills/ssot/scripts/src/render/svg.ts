@@ -16,8 +16,10 @@ import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, routeEdges } from "./route";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 
+export type SvgLocale = "en" | "zh";
 export interface SvgPart { readonly width: number; readonly height: number; readonly svg: string }
-const INK = "#20252b", MUTED = "#59636e", BEHAVIOR = "#2a78d6", CONTRACT = "#eb6834";
+const INK = "#171717", MUTED = "#52525b", BEHAVIOR = "#1d5bbf", CONTRACT = "#c2410c";
+const SVG_FONT = "'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif";
 const esc = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const widthOf = (value: string): number => [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
 
@@ -62,7 +64,7 @@ function sectionPoints(edge: ElkExtendedEdge): Point[][] {
   return edge.sections.map((section) => [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]);
 }
 const LEGEND_ROW = 28, LEGEND_GAP = 34;
-const svgOpen = (width: number, height: number): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Arial, sans-serif" font-size="14"><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0,0 L9,4.5 L0,9 z" fill="${MUTED}"/></marker></defs>`;
+const svgOpen = (width: number, height: number): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${SVG_FONT}" font-size="14"><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0,0 L9,4.5 L0,9 z" fill="${MUTED}"/></marker></defs>`;
 interface LegendEntry { readonly swatch: number; readonly label: string; readonly draw: (x: number, base: number) => string }
 function frame(title: string, subtitle: string, width: number, canvasHeight: number, body: string, legend: readonly (readonly LegendEntry[])[]): SvgPart {
   const w = Math.ceil(Math.max(width, 860)), rule = Math.ceil(canvasHeight), groups = legend.filter((g) => g.length > 0);
@@ -143,32 +145,31 @@ function predicateBlock(label: string, p: BoxPredicate, width: number): CodeLine
   ];
 }
 
-const DRILL_STYLE: Readonly<Record<DrillKind, { readonly label: string; readonly fill: string; readonly legend: string }>> = {
-  view: { label: "Sub-view", fill: "#1168bd", legend: "opens the element's own view" },
-  box: { label: "Contract box", fill: CONTRACT, legend: "opens the element's contract box" },
-  promises: { label: "Promises", fill: CONTRACT, legend: "opens pre / post / inv and their checks" },
-  types: { label: "Types", fill: CONTRACT, legend: "opens the type diagram" },
-  access: { label: "Read / write", fill: CONTRACT, legend: "opens the read / write table" },
-  wiring: { label: "Wiring", fill: BEHAVIOR, legend: "opens the wiring diagram" },
-  properties: { label: "Properties", fill: BEHAVIOR, legend: "opens safety and coverage targets" },
+const DRILL_STYLE: Readonly<Record<DrillKind, { readonly label: string; readonly zhLabel: string; readonly fill: string; readonly legend: string; readonly zhLegend: string }>> = {
+  view: { label: "Sub-view", zhLabel: "子视图", fill: BEHAVIOR, legend: "opens the element's own view", zhLegend: "打开该元素的子视图" },
+  box: { label: "Contract box", zhLabel: "契约", fill: CONTRACT, legend: "opens the element's contract box", zhLegend: "打开该元素的契约规则" },
+  promises: { label: "Promises", zhLabel: "承诺", fill: CONTRACT, legend: "opens pre / post / inv and their checks", zhLegend: "打开前后条件与不变量" },
+  types: { label: "Types", zhLabel: "类型", fill: CONTRACT, legend: "opens the type diagram", zhLegend: "打开类型图" },
+  access: { label: "Read / write", zhLabel: "读写", fill: CONTRACT, legend: "opens the read / write table", zhLegend: "打开读写表" },
+  wiring: { label: "Wiring", zhLabel: "接线", fill: BEHAVIOR, legend: "opens the wiring diagram", zhLegend: "打开接线图" },
+  properties: { label: "Properties", zhLabel: "性质", fill: BEHAVIOR, legend: "opens safety and coverage targets", zhLegend: "打开安全性质与覆盖目标" },
 };
 const DRILL_HEIGHT = 20;
-const drillWidth = (kind: DrillKind): number => Math.round(sizedWidth(DRILL_STYLE[kind].label, 11) + 30);
-/** 下钻标注的外形：带种类名与 ▸ 的圆角牌，左上角在 (x, y)。 */
-function drillShape(x: number, y: number, kind: DrillKind): string {
-  const style = DRILL_STYLE[kind], w = drillWidth(kind);
+const drillLabel = (kind: DrillKind, locale: SvgLocale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLabel : DRILL_STYLE[kind].label;
+const drillLegendText = (kind: DrillKind, locale: SvgLocale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLegend : DRILL_STYLE[kind].legend;
+const drillWidth = (kind: DrillKind, locale: SvgLocale = "en"): number => Math.round(sizedWidth(drillLabel(kind, locale), 11) + 30);
+function drillShape(x: number, y: number, kind: DrillKind, locale: SvgLocale = "en"): string {
+  const style = DRILL_STYLE[kind], label = drillLabel(kind, locale), w = drillWidth(kind, locale);
   return `<rect x="${x}" y="${y}" width="${w}" height="${DRILL_HEIGHT}" rx="10" fill="${style.fill}" stroke="#fff" stroke-width="1.5"/>`
-    + text(x + 10, y + 14, [style.label], "start", 11, "bold", "#fff")
+    + text(x + 10, y + 14, [label], "start", 11, "bold", "#fff")
     + `<path d="M${x + w - 15},${y + 6} l4,4 l-4,4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
-/** 下钻标注的属性：of 是标注所属的节点；双击节点时打开它 primary 的那一枚。 */
 const drillAttrs = (d: Drill, of: string, primary: boolean): string =>
   `class="drill" data-open="${esc(d.diagram)}"${d.node !== null ? ` data-open-node="${esc(d.node)}"` : ""} data-of="${esc(of)}"${primary ? ' data-primary=""' : ""}`;
-/** 一枚下钻标注，右缘在 right，竖直居中于 cy。 */
-function drillPill(right: number, cy: number, d: Drill, of: string, primary: boolean): string {
-  return `<g ${drillAttrs(d, of, primary)}><title>Open ${esc(DRILL_STYLE[d.kind].label)}</title>${drillShape(right - drillWidth(d.kind), cy - DRILL_HEIGHT / 2, d.kind)}</g>`;
+function drillPill(right: number, cy: number, d: Drill, of: string, primary: boolean, locale: SvgLocale = "en"): string {
+  return `<g ${drillAttrs(d, of, primary)}><title>${locale === "zh" ? `打开${esc(drillLabel(d.kind, locale))}` : `Open ${esc(drillLabel(d.kind, locale))}`}</title>${drillShape(right - drillWidth(d.kind, locale), cy - DRILL_HEIGHT / 2, d.kind, locale)}</g>`;
 }
-const drillLegend = (kind: DrillKind): LegendEntry => ({ swatch: drillWidth(kind) + 8, label: DRILL_STYLE[kind].legend, draw: (x, base) => drillShape(x, base - 15, kind) });
+const drillLegend = (kind: DrillKind, locale: SvgLocale = "en"): LegendEntry => ({ swatch: drillWidth(kind, locale) + 8, label: drillLegendText(kind, locale), draw: (x, base) => drillShape(x, base - 15, kind, locale) });
 const linkLegend = (sample: string, label: string): LegendEntry => ({
   swatch: sizedWidth(sample, 13) + 10, label,
   draw: (x, base) => `<text x="${x}" y="${base}" font-size="13" fill="${CONTRACT}" text-decoration="underline">${esc(sample)}</text>`,
@@ -509,16 +510,16 @@ export function propertiesSvg(diagram: PropertiesDiagram): SvgPart {
   return frame(`Properties · ${diagram.module}`, "What the wiring must keep and the situations it must reach; ssot check reports the simulation results", CARD_WIDTH + 56, 95 + Math.max(y, 40) + 35, `<g transform="translate(28,95)">${body}</g>`, [legend]);
 }
 
-const C4_STYLE: Readonly<Record<C4NodeKind, { readonly notation: string; readonly fill: string; readonly stroke: string; readonly ink: string; readonly sub: string }>> = {
-  person: { notation: "Person", fill: "#08427b", stroke: "#052e56", ink: "#ffffff", sub: "#cfe0f1" },
-  system: { notation: "Software System", fill: "#1168bd", stroke: "#0b4884", ink: "#ffffff", sub: "#d6e6f6" },
-  external: { notation: "External Software System", fill: "#8b8f94", stroke: "#6b6f74", ink: "#ffffff", sub: "#eef0f2" },
-  container: { notation: "Container", fill: "#438dd5", stroke: "#2e6faf", ink: "#ffffff", sub: "#e6f0fa" },
-  store: { notation: "Container: Data Store", fill: "#438dd5", stroke: "#2e6faf", ink: "#ffffff", sub: "#e6f0fa" },
-  component: { notation: "Component", fill: "#85bbf0", stroke: "#5d9bd6", ink: "#0b2540", sub: "#1f4468" },
-  deploymentNode: { notation: "Deployment Node", fill: "#f6f9fc", stroke: "#5b6b7c", ink: "#26323f", sub: MUTED },
+const C4_STYLE: Readonly<Record<C4NodeKind, { readonly notation: string; readonly zhNotation: string; readonly fill: string; readonly stroke: string; readonly ink: string; readonly sub: string }>> = {
+  person: { notation: "Person", zhNotation: "角色", fill: "#182940", stroke: "#0f1c2e", ink: "#ffffff", sub: "#dbeafe" },
+  system: { notation: "Software System", zhNotation: "系统", fill: "#1d4ed8", stroke: "#1e40af", ink: "#ffffff", sub: "#dbeafe" },
+  external: { notation: "External Software System", zhNotation: "外部系统", fill: "#4b5563", stroke: "#374151", ink: "#ffffff", sub: "#e5e7eb" },
+  container: { notation: "Container", zhNotation: "容器", fill: "#1e5fa8", stroke: "#174a85", ink: "#ffffff", sub: "#e0effe" },
+  store: { notation: "Container: Data Store", zhNotation: "数据存储", fill: "#1e5fa8", stroke: "#174a85", ink: "#ffffff", sub: "#e0effe" },
+  component: { notation: "Component", zhNotation: "组件", fill: "#e8f1fb", stroke: "#1e5fa8", ink: "#171717", sub: "#3b4b5c" },
+  deploymentNode: { notation: "Deployment Node", zhNotation: "部署节点", fill: "#f8fafc", stroke: "#52525b", ink: "#171717", sub: MUTED },
 };
-/** 带标签的部署节点框按标签组合取色，图例逐个列出；没有标签的部署节点与逻辑边界同色。 */
+const c4Notation = (kind: C4NodeKind, locale: SvgLocale = "en"): string => locale === "zh" ? C4_STYLE[kind].zhNotation : C4_STYLE[kind].notation;
 const TAG_TINTS: readonly { readonly fill: string; readonly stroke: string; readonly ink: string }[] = [
   { fill: "#fdf2ef", stroke: "#b5523b", ink: "#7a2e1d" },
   { fill: "#f4f0fb", stroke: "#6f4fb0", ink: "#45307a" },
@@ -528,17 +529,13 @@ const TAG_TINTS: readonly { readonly fill: string; readonly stroke: string; read
 const C4_NODE_WIDTH = 248, C4_PERSON_HEAD = 30, C4_STORE_CAP = 12;
 
 interface C4NodeText { readonly icon: NodeIcon | null; readonly title: string[]; readonly type: string[]; readonly description: string[]; readonly height: number }
-/** 记法行（种类与技术）字号 11.5，行距 16；技术写得长时折行，不越出框。 */
 const C4_TYPE_SIZE = 11.5, C4_TYPE_LEAD = 16;
-/** 节点顶部的图标块：白底圆角方块里放 C4_ICON 像素的图标，连同上下留空占 C4_BADGE_BAND 高。 */
 const C4_BADGE = 34, C4_ICON = 24, C4_BADGE_BAND = 44;
 const c4Icon = (node: C4DiagramNode): NodeIcon => nodeIcon(node, C4_STYLE[node.kind].notation);
-function c4NodeText(node: C4DiagramNode): C4NodeText {
-  const style = C4_STYLE[node.kind];
-  // 人形自带头像：只有写了 icon 或认出了技术才放图标块。
+function c4NodeText(node: C4DiagramNode, locale: SvgLocale = "en"): C4NodeText {
   const found = c4Icon(node), icon = node.kind === "person" && found.source === "kind" ? null : found;
   const title = sizedWrap(node.title, C4_NODE_WIDTH - 28, 15);
-  const type = sizedWrap(`[${style.notation}${node.technology ? `: ${node.technology}` : ""}]`, C4_NODE_WIDTH - 28, C4_TYPE_SIZE);
+  const type = sizedWrap(`[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]`, C4_NODE_WIDTH - 28, C4_TYPE_SIZE);
   const description = node.description ? sizedWrap(node.description, C4_NODE_WIDTH - 28, 13) : [];
   return { icon, title, type, description, height: c4Head(node.kind) + (icon ? C4_BADGE_BAND : 0) + 22 + title.length * 20 + 18 + (type.length - 1) * C4_TYPE_LEAD + (description.length ? 8 + description.length * 18 : 0) + 14 + (node.kind === "store" ? C4_STORE_CAP : 0) };
 }
@@ -574,8 +571,8 @@ function c4Shape(node: C4DiagramNode, x: number, y: number, width: number, heigh
 }
 
 /** icon：按 url 取 loadIcons 画好的图标。 */
-function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string): string {
-  const style = C4_STYLE[node.kind], content = c4NodeText(node), cx = x + width / 2;
+function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string, locale: SvgLocale = "en"): string {
+  const style = C4_STYLE[node.kind], content = c4NodeText(node, locale), cx = x + width / 2;
   let top = y + c4Head(node.kind) + (node.kind === "person" ? 4 : 0);
   let out = "";
   if (content.icon) {
@@ -592,7 +589,7 @@ function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, ic
   return out;
 }
 
-const overlaps = (a: Rect, b: Rect, gap = 3): boolean => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+const overlaps = (a: Rect, b: Rect, gap = 10): boolean => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 
 type Segment = readonly [Point, Point];
 /** 轴对齐线段是否穿过矩形内部。 */
@@ -617,8 +614,8 @@ function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly ({ r
     const { width, height } = size, own = [...segments[index]!].sort((p, q) => length(q) - length(p));
     const others = segments.flatMap((s, j) => j === index ? [] : s);
     const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
-    const clutter = (r: Rect): number => placed.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r) ? 1 : 0), 0)
-      + obstacles.reduce((sum, o) => sum + area(o, r), 0) + others.filter((s) => cuts(r, s)).length * 400;
+    const clutter = (r: Rect): number => placed.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0)
+      + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0) + others.filter((s) => cuts(r, s)).length * 400;
     /** 沿一段线滑动的各个位置：压在线上，或贴在线的两侧。 */
     const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
       const [a, b] = segment, out: Rect[] = [];
@@ -746,11 +743,9 @@ function extent(rects: readonly Rect[], routes: readonly (readonly Point[])[]): 
  */
 interface FrameHeader { readonly id: string; readonly x: number; readonly y: number; readonly icon: string | null; readonly title: string; readonly titleSize: number; readonly kind: string; readonly kindSize: number; readonly ink: string; readonly backing: string; readonly note: readonly string[]; readonly rect: Rect }
 const FRAME_ICON = 18, FRAME_ICON_SPACE = 24;
-/** 边界框标题的种类一栏：记法、技术与标签。 */
-const boundaryKind = (node: C4DiagramNode): string => `[${C4_STYLE[node.kind].notation}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
-/** 边界框标题放在框内 (16, 26) 处；ink 与 backing 由调用方按标签上色。 */
-const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string): FrameHeader =>
-  frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node).url, title: node.title, titleSize: 15, kind: boundaryKind(node), kindSize: 12, ink, backing, note: frameNote(node) });
+const boundaryKind = (node: C4DiagramNode, locale: SvgLocale = "en"): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
+const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: SvgLocale = "en"): FrameHeader =>
+  frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node).url, title: node.title, titleSize: 15, kind: boundaryKind(node, locale), kindSize: 12, ink, backing, note: frameNote(node) });
 const frameTitleX = (h: Omit<FrameHeader, "rect">): number => h.x + (h.icon ? FRAME_ICON_SPACE : 0);
 function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
   const kindX = frameTitleX(spec) + sizedWidth(spec.title, spec.titleSize) + 10;
@@ -772,12 +767,12 @@ const hierarchiesOf = (diagram: C4Diagram): readonly Hierarchy[] => diagram.node
  * C4 图交给 ELK 的图：嵌套的边界与分组、叶子节点的尺寸与箭头。
  * 同一张图的叶子取同一高度，同一层的框上下边都对齐；标签不进 ELK（见 placeLabels），层距留出放标签的竖段。
  */
-function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy): ElkNode {
-  const leafHeight = Math.max(0, ...diagram.nodes.filter((node) => !node.boundary).map((node) => c4NodeText(node).height));
-  // 间距不会从父框继承：INCLUDE_CHILDREN 下框里的层距、节点距取的是框自己的设置，不写就是 ELK 的默认 20。
+function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, locale: SvgLocale = "en"): ElkNode {
+  const leafHeight = Math.max(0, ...diagram.nodes.filter((node) => !node.boundary).map((node) => c4NodeText(node, locale).height));
+  const dense = diagram.nodes.length >= 10;
+  const pad = dense ? 32 : 40;
   const spacing = {
-    // 框里没有线相连的节点各成一个连通分量，ELK 按 componentComponent 把分量拼在一起，默认只隔 20。
-    "elk.spacing.nodeNode": "72", "elk.spacing.componentComponent": "72", "elk.layered.spacing.nodeNodeBetweenLayers": "104", "elk.spacing.edgeNode": "26",
+    "elk.spacing.nodeNode": dense ? "56" : "72", "elk.spacing.componentComponent": dense ? "56" : "72", "elk.layered.spacing.nodeNodeBetweenLayers": dense ? "88" : "104", "elk.spacing.edgeNode": "26",
     "elk.spacing.edgeEdge": "16", "elk.layered.spacing.edgeNodeBetweenLayers": "26", "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
   };
   // nested 时每个框单独排版，方向、算法同样不继承，每个框都写上。含子框的那一层左右排开。
@@ -818,7 +813,7 @@ function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy): ElkNode {
   const childrenOf = (frame: string | null): ElkNode[] => [
     ...diagram.groups.filter((group) => group.parent === frame).map((group): ElkNode => ({
       id: group.id,
-      layoutOptions: { ...own(group.id), ...spacing, "elk.padding": "[top=60,left=40,bottom=40,right=40]" },
+      layoutOptions: { ...own(group.id), ...spacing, "elk.padding": `[top=56,left=${pad},bottom=${pad},right=${pad}]` },
       children: diagram.nodes.filter((node) => node.group === group.id).map(elkNode),
       edges: edgesIn(group.id),
     })),
@@ -827,10 +822,9 @@ function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy): ElkNode {
   function elkNode(node: C4DiagramNode): ElkNode {
     const partition: Record<string, string> = node.parent === null ? { "elk.partitioning.partition": node.kind === "person" ? "0" : "1" } : {};
     if (node.boundary) {
-      // 框至少和标题一样宽，标题的底不伸出框外。
-      const header = boundaryHeader(node, 0, 0, "", "").rect, minimum = `(${Math.ceil(header.x + header.width + 16)},0)`;
+      const header = boundaryHeader(node, 0, 0, "", "", locale).rect, minimum = `(${Math.ceil(header.x + header.width + 16)},0)`;
       const size = { "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": minimum };
-      return { id: node.id, layoutOptions: { ...own(node.id), ...spacing, ...partition, ...size, "elk.padding": `[top=${70 + frameNote(node).length * 17},left=40,bottom=40,right=40]` }, children: childrenOf(node.id), edges: edgesIn(node.id) };
+      return { id: node.id, layoutOptions: { ...own(node.id), ...spacing, ...partition, ...size, "elk.padding": `[top=${68 + frameNote(node).length * 17},left=${pad},bottom=${pad},right=${pad}]` }, children: childrenOf(node.id), edges: edgesIn(node.id) };
     }
     return { id: node.id, width: C4_NODE_WIDTH, height: leafHeight, layoutOptions: partition };
   }
@@ -847,11 +841,7 @@ function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy): ElkNode {
   };
 }
 
-/**
- * drills：节点 id → 它的下一层（自己的视图，否则契约盒子），在节点右上角画成下钻标注。
- * hierarchies：参与挑选的分层方式；不给时按图里有没有框决定。
- */
-export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram)): Promise<SvgPart> {
+export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram), locale: SvgLocale = "en"): Promise<SvgPart> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const tagKeys = [...new Set(diagram.nodes.filter((n) => n.boundary && n.tags.length > 0).map((n) => n.tags.map((t) => `#${t}`).join(" ")))].sort();
   const tint = (node: C4DiagramNode) => node.tags.length === 0 ? null : TAG_TINTS[tagKeys.indexOf(node.tags.map((t) => `#${t}`).join(" ")) % TAG_TINTS.length]!;
@@ -860,36 +850,32 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   const headersAt = (box: (id: string) => Rect): FrameHeader[] => [
     ...boundaries.map((node) => {
       const { x, y } = box(node.id), paint = tint(node);
-      return boundaryHeader(node, x, y, paint?.ink ?? "#26323f", paint?.fill ?? "#f6f9fc");
+      return boundaryHeader(node, x, y, paint?.ink ?? "#171717", paint?.fill ?? "#f8fafc", locale);
     }),
-    // 分组框是半透明的 #eef2f6；标题底色取它叠在父框（#f6f9fc）或白底上的结果。
-    ...diagram.groups.map((group) => { const { x, y } = box(group.id); return frameHeader({ id: group.id, x: x + 14, y: y + 24, icon: null, title: group.name, titleSize: 13, kind: "[Group]", kindSize: 11.5, ink: "#3b4754", backing: group.parent === null ? "#f4f6f9" : "#f1f4f8", note: [] }); }),
+    ...diagram.groups.map((group) => { const { x, y } = box(group.id); return frameHeader({ id: group.id, x: x + 14, y: y + 24, icon: null, title: group.name, titleSize: 13, kind: locale === "zh" ? "[分组]" : "[Group]", kindSize: 11.5, ink: "#3f3f46", backing: group.parent === null ? "#f4f6f9" : "#f1f4f8", note: [] }); }),
   ];
   const ids = [...leaves.map((n) => n.id), ...boundaries.map((n) => n.id), ...diagram.groups.map((g) => g.id)];
   const indexOf = (id: string): number => { const k = ids.indexOf(id); if (k < 0) throw new Error(`视图 ${diagram.view} 的连线引用了图上没有的 ${id}`); return k; };
-  const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h)), (box) => ({
+  const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h, locale)), (box) => ({
     boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
     edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
   }));
   const frameHeaders = headersAt(box);
-  const leafIcons = leaves.flatMap((n) => { const i = c4NodeText(n).icon; return i ? [{ node: n, icon: i }] : []; });
+  const leafIcons = leaves.flatMap((n) => { const i = c4NodeText(n, locale).icon; return i ? [{ node: n, icon: i }] : []; });
   const frameIcons = boundaries.map((n) => ({ node: n, icon: c4Icon(n) }));
   const drawn = await loadIcons([...leafIcons, ...frameIcons].map(({ icon }) => icon.url), C4_ICON);
   const icon = (url: string): string => { const markup = drawn.get(url); if (markup === undefined) throw new Error(`图标 ${url} 没有载入`); return markup; };
-  // 标题前的小图标与图例里的图标都由 C4_ICON 大小的图标缩放。
   const smallIcon = (url: string, x: number, y: number, size: number, color: string): string => `<g transform="translate(${x},${y}) scale(${size / C4_ICON})" color="${color}">${icon(url)}</g>`;
-  // 每个节点、分组与箭头各包在一个带 data-* 的 <g> 里，ssot serve 的画板靠它们做命中层、高亮与详情。
   let frames = "", headers = "", edges = "", nodes = "", labels = "";
   for (const node of boundaries) {
     const { x, y, width, height } = box(node.id), paint = tint(node);
-    frames += `<g data-node="${esc(node.id)}" data-frame=""><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="10" fill="${paint?.fill ?? "#f6f9fc"}" stroke="${paint?.stroke ?? "#5b6b7c"}" stroke-width="1.6" stroke-dasharray="9 5"/></g>`;
+    frames += `<g data-node="${esc(node.id)}" data-frame=""><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="10" fill="${paint?.fill ?? "#f8fafc"}" stroke="${paint?.stroke ?? "#71717a"}" stroke-width="1.5" stroke-dasharray="9 5"/></g>`;
   }
   for (const group of diagram.groups) {
     const { x, y, width, height } = box(group.id);
-    frames += `<g data-group="${esc(group.id)}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#eef2f6" fill-opacity="0.65" stroke="#7d8b99" stroke-width="1.3" stroke-dasharray="3 4"/></g>`;
+    frames += `<g data-group="${esc(group.id)}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#f1f5f9" fill-opacity="0.72" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 4"/></g>`;
   }
-  // 穿进框的连线从标题后面经过，标题不被线划穿。
   for (const h of frameHeaders) {
     const titleX = frameTitleX(h), kindX = titleX + sizedWidth(h.title, h.titleSize) + 10;
     headers += `<g data-header="${esc(h.id)}"><rect x="${h.rect.x}" y="${h.rect.y}" width="${h.rect.width}" height="${h.rect.height}" rx="4" fill="${h.backing}"/>`
@@ -905,21 +891,21 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
     edges += `<g ${attrs}><path d="${d}" fill="none" stroke="transparent" stroke-width="12"/><path d="${d}" fill="none" stroke="#5d6b78" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#arrow)"/></g>`;
     const r = labelBoxes[index];
     if (r) {
-      labels += `<g ${attrs}><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="4" fill="#ffffff" stroke="#c9d1d9"/>`;
-      labels += text(r.x + r.width / 2, r.y + 16, labelLines[index]!, "middle", 12, "normal", "#2b3640") + "</g>";
+      labels += `<g ${attrs}><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="5" fill="#ffffff" stroke="#d4d4d8"/>`;
+      labels += text(r.x + r.width / 2, r.y + 16, labelLines[index]!, "middle", 12, "normal", "#27272a") + "</g>";
     }
   }
   for (const node of leaves) {
     const { x, y, width, height } = box(node.id);
-    nodes += `<g data-node="${esc(node.id)}">${c4Shape(node, x, y, width, height)}${c4NodeBody(node, x, y, width, icon)}</g>`;
+    nodes += `<g data-node="${esc(node.id)}">${c4Shape(node, x, y, width, height)}${c4NodeBody(node, x, y, width, icon, locale)}</g>`;
   }
-  // 下钻标注骑在框的上边、靠右；画在最上层，不被线与标签盖住。
   let pills = "";
   for (const node of [...boundaries, ...leaves]) {
     const d = drills.get(node.id);
     if (d === undefined) continue;
     const { x, y, width } = box(node.id);
-    pills += drillPill(x + width - (node.boundary ? 14 : 10), y, d, node.id, true);
+    const pillCy = node.kind === "store" ? y + C4_STORE_CAP * 2 + 12 : y + (node.boundary ? 0 : -2);
+    pills += drillPill(x + width - (node.boundary ? 14 : 8), pillCy, d, node.id, true, locale);
   }
   const area = extent([...ids.map(box), ...frameHeaders.map((h) => h.rect), ...labelBoxes.filter((r): r is Rect => r !== null)], routes);
 
@@ -929,36 +915,34 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   for (const kind of kinds) {
     const paint = `fill="${C4_STYLE[kind].fill}" stroke="${C4_STYLE[kind].stroke}"`, glyph = kindGlyph.get(kind);
     items.push({
-      swatch: glyph ? 50 : 30, label: C4_STYLE[kind].notation,
+      swatch: glyph ? 50 : 30, label: c4Notation(kind, locale),
       draw: (x, base) => (kind === "store" ? cylinder(x, base - 15, 22, 20, 4, paint) : `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" ${paint}${kind === "external" ? ' stroke-dasharray="4 2"' : ""}/>`)
         + (glyph ? smallIcon(glyph, x + 28, base - 14, 16, C4_STYLE[kind].stroke) : ""),
     });
   }
-  // 认出的技术、写明的图标、部署节点的种类：每个图标一项。逻辑边界框只按种类给的图标由"Boundary"一项说明。
   const named = [...leafIcons, ...frameIcons].filter(({ node, icon }) => icon.source !== "kind" || node.kind === "deploymentNode");
   for (const { url, label } of [...new Map(named.map(({ icon }) => [icon.url, icon])).values()]) {
-    items.push({ swatch: 26, label, draw: (x, base) => smallIcon(url, x, base - 14, 18, "#26323f") });
+    items.push({ swatch: 26, label, draw: (x, base) => smallIcon(url, x, base - 14, 18, "#27272a") });
   }
   const frameSwatch = (fill: string, stroke: string) => (x: number, base: number): string => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${fill}" stroke="${stroke}" stroke-dasharray="4 2"/>`;
-  if (boundaries.some((n) => n.kind !== "deploymentNode")) items.push({ swatch: 30, label: "Boundary · element opened in this view", draw: frameSwatch("#f6f9fc", "#5b6b7c") });
-  if (boundaries.some((n) => n.kind === "deploymentNode" && n.tags.length === 0)) items.push({ swatch: 30, label: "Deployment Node", draw: frameSwatch("#f6f9fc", "#5b6b7c") });
-  tagKeys.forEach((key, i) => items.push({ swatch: 30, label: `Deployment Node ${key}`, draw: frameSwatch(TAG_TINTS[i % TAG_TINTS.length]!.fill, TAG_TINTS[i % TAG_TINTS.length]!.stroke) }));
-  if (diagram.groups.length) items.push({ swatch: 30, label: "Group", draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="#eef2f6" stroke="#7d8b99" stroke-dasharray="2 2"/>` });
-  items.push({ swatch: 30, label: "Call · initiator → callee", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow)"/>` });
+  if (boundaries.some((n) => n.kind !== "deploymentNode")) items.push({ swatch: 30, label: locale === "zh" ? "边界 · 本视图展开的元素" : "Boundary · element opened in this view", draw: frameSwatch("#f8fafc", "#71717a") });
+  if (boundaries.some((n) => n.kind === "deploymentNode" && n.tags.length === 0)) items.push({ swatch: 30, label: locale === "zh" ? "部署节点" : "Deployment Node", draw: frameSwatch("#f8fafc", "#71717a") });
+  tagKeys.forEach((key, i) => items.push({ swatch: 30, label: `${locale === "zh" ? "部署节点" : "Deployment Node"} ${key}`, draw: frameSwatch(TAG_TINTS[i % TAG_TINTS.length]!.fill, TAG_TINTS[i % TAG_TINTS.length]!.stroke) }));
+  if (diagram.groups.length) items.push({ swatch: 30, label: locale === "zh" ? "分组" : "Group", draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="2 2"/>` });
+  items.push({ swatch: 30, label: locale === "zh" ? "调用 · 发起方 → 被调用方" : "Call · initiator → callee", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow)"/>` });
   const drillKinds = new Set([...drills.values()].map((d) => d.kind));
-  for (const kind of ["view", "box"] as const) if (drillKinds.has(kind)) items.push(drillLegend(kind));
+  for (const kind of ["view", "box"] as const) if (drillKinds.has(kind)) items.push(drillLegend(kind, locale));
   return frame(diagram.title, diagram.description, area.width + 56, area.height + 140, `<g transform="translate(${28 - area.x},${95 - area.y})">${frames}${edges}${headers}${nodes}${labels}${pills}</g>`, [items]);
 }
 
 const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly band: string; readonly fill: string; readonly stroke: string }>> = {
-  business: { name: "业务层", band: "#fff7ec", fill: "#fde9cf", stroke: "#c9761f" },
-  architecture: { name: "架构层", band: "#f2f7fd", fill: "#dfeaf8", stroke: "#2e6faf" },
-  store: { name: "数据存储", band: "#f0f8f2", fill: "#dcefe2", stroke: "#2f7d4f" },
+  business: { name: "业务层", band: "#fff7ed", fill: "#ffedd5", stroke: "#c2410c" },
+  architecture: { name: "架构层", band: "#eff6ff", fill: "#dbeafe", stroke: "#1d5bbf" },
+  store: { name: "数据存储", band: "#f0fdf4", fill: "#dcfce7", stroke: "#15803d" },
 };
 
-/** drills：模块名 → 它的契约盒子，在模块框右上角画成下钻标注。 */
-export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>): Promise<SvgPart> {
-  const width = 260, height = 74, gutter = 150;
+export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: SvgLocale = "en"): Promise<SvgPart> {
+  const width = 268, height = 76, gutter = 144;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
   const graph: ElkNode = {
     id: "root",
@@ -976,18 +960,17 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     headers: [],
     edges: diagram.imports.map((i) => ({ source: ids.indexOf(i.from), target: ids.indexOf(i.to) })),
   }));
-  // 模块右移出左侧的层名栏。
   const at = (module: string): Rect => { const r = box(module); return { ...r, x: r.x + gutter }; };
   const routes = raw.map((points) => points.map((p) => ({ x: p.x + gutter, y: p.y })));
   const area = extent(ids.map(at), routes);
-  const totalWidth = area.x + area.width + 20;
+  const bandWidth = Math.max(area.x + area.width + 24, 804);
   let bands = "", edges = "", nodes = "", labels = "";
   for (const tier of TIER_ORDER) {
     const members = diagram.modules.filter((m) => m.tier === tier).map((m) => at(m.module));
     if (members.length === 0) continue;
     const top = Math.min(...members.map((r) => r.y)) - 18, bottom = Math.max(...members.map((r) => r.y + r.height)) + 18;
-    bands += `<rect x="0" y="${top}" width="${totalWidth}" height="${bottom - top}" rx="8" fill="${TIER_STYLE[tier].band}" stroke="${TIER_STYLE[tier].stroke}" stroke-opacity="0.35"/>`;
-    bands += text(16, top + 26, [TIER_STYLE[tier].name], "start", 14, "bold", TIER_STYLE[tier].stroke);
+    bands += `<rect x="0" y="${top}" width="${bandWidth}" height="${bottom - top}" rx="8" fill="${TIER_STYLE[tier].band}" stroke="${TIER_STYLE[tier].stroke}" stroke-opacity="0.32"/>`;
+    bands += text(18, top + 28, [TIER_STYLE[tier].name], "start", 13.5, "bold", TIER_STYLE[tier].stroke);
   }
   const labelBoxes = placeLabels(routes, labelLines.map(labelSize), diagram.modules.map((m) => at(m.module)));
   for (const [index, points] of routes.entries()) {
@@ -996,25 +979,27 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     edges += `<g ${attrs}><path d="${d}" fill="none" stroke="transparent" stroke-width="12"/><path d="${d}" fill="none" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/></g>`;
     const r = labelBoxes[index];
     if (r) {
-      labels += `<g ${attrs}><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="4" fill="#ffffff" stroke="#c9d1d9"/>`;
-      labels += text(r.x + r.width / 2, r.y + 16, labelLines[index]!, "middle", 12, "normal", "#2b3640") + "</g>";
+      labels += `<g ${attrs}><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="5" fill="#ffffff" stroke="#d4d4d8"/>`;
+      labels += text(r.x + r.width / 2, r.y + 16, labelLines[index]!, "middle", 12, "normal", "#27272a") + "</g>";
     }
   }
   for (const m of diagram.modules) {
     const r = at(m.module), style = TIER_STYLE[m.tier];
-    nodes += `<g data-node="${esc(m.module)}"><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="8" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1.6"/>`;
-    nodes += text(r.x + r.width / 2, r.y + 28, [m.module], "middle", 14, "bold");
-    nodes += text(r.x + r.width / 2, r.y + 50, [`${m.title} · ${m.element}`], "middle", 12, "normal", MUTED) + "</g>";
+    const primaryTitle = titles?.get(m.module) ?? m.title;
+    const subText = primaryTitle !== m.module ? m.module : m.element;
+    nodes += `<g data-node="${esc(m.module)}"><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="8" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1.5"/>`;
+    nodes += text(r.x + r.width / 2, r.y + 30, [primaryTitle], "middle", 14, "bold", INK);
+    nodes += `<g font-family="'IBM Plex Mono', 'JetBrains Mono', Menlo, monospace">${text(r.x + r.width / 2, r.y + 52, [subText], "middle", 11.5, "normal", MUTED)}</g></g>`;
     const d = drills.get(m.module);
-    if (d !== undefined) labels += drillPill(r.x + r.width - 10, r.y, d, m.module, true);
+    if (d !== undefined) labels += drillPill(r.x + r.width - 8, r.y - 2, d, m.module, true, locale);
   }
   if (diagram.modules.length === 0) nodes += text(20, 30, ["暂无契约模块"]);
   const legend: LegendEntry[] = [
     ...TIER_ORDER.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
     { swatch: 30, label: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
-    ...(drills.size > 0 ? [drillLegend("box")] : []),
+    ...(drills.size > 0 ? [drillLegend("box", locale)] : []),
   ];
-  return frame("契约分层", "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深", totalWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
+  return frame("契约分层", "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深", bandWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
 }
 
 type TypeRole = "own" | "state" | "imported";

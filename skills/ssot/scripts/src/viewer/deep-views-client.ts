@@ -1,0 +1,1422 @@
+export const DEEP_VIEWS_CLIENT_JS: string = String.raw`
+function createDeepViewsController(ctx) {
+  var STYLE_ID = "ssot-deep-views-style";
+  var ROLE_COLORS = ["#1d4ed8", "#0f766e", "#7c3aed", "#b45309", "#0369a1", "#4f46e5"];
+  var mountedHost = null;
+  var mountedDiagram = null;
+  var contractSubTab = "rules";
+  var traceState = null;
+
+  function ensureStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = [
+      ".dv-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--bg-subtle,#f1f2f4);padding:4px;border-radius:10px;align-self:flex-start;}",
+      ".dv-tab{border:none;border-radius:7px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:500;color:var(--ink-secondary,#4a4a52);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
+      ".dv-tab:hover{color:var(--ink-primary,#171717);}",
+      ".dv-tab.active{background:var(--bg-surface,#ffffff);color:var(--ink-primary,#171717);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.06);}",
+      ".dv-tab:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
+      ".dv-tab-count{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-muted,#5c5c66);}",
+      ".dv-btn{border:none;border-radius:7px;padding:7px 12px;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--ink-primary,#171717);background:var(--bg-subtle,#f1f2f4);cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3;transition:background-color .14s ease,color .14s ease;}",
+      ".dv-btn:hover:not(:disabled){background:#e4e6ea;}",
+      ".dv-btn:disabled{opacity:0.45;cursor:not-allowed;}",
+      ".dv-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
+      ".dv-btn-primary{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".dv-btn-primary:hover:not(:disabled){background:#dbeafe;}",
+      ".dv-btn-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
+      ".dv-btn-contract:hover:not(:disabled){background:#ffedd5;}",
+      ".dv-btn-danger{background:var(--danger-soft,#fef2f2);color:var(--danger-accent,#b91c1c);}",
+      ".dv-btn-danger:hover:not(:disabled){background:#fee2e2;}",
+      ".dv-btn-active{background:var(--behavior-accent,#1d5bbf);color:#ffffff;}",
+      ".dv-btn-active:hover:not(:disabled){background:#1e40af;}",
+      ".badge-warn{background:var(--change-bg,#fef3c7);color:var(--change-ink,#92400e);}",
+      ".dv-action-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border-hairline,rgba(23,23,23,0.09));}",
+      ".dv-action-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      ".dv-po-item{background:rgba(255,255,255,0.72);border-radius:7px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;}",
+      ".dv-po-kv{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-primary,#171717);background:var(--bg-subtle,#f1f2f4);border-radius:5px;padding:6px 8px;word-break:break-word;}",
+      ".dv-type-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;}",
+      ".dv-type-fields{display:flex;flex-direction:column;gap:4px;margin-top:6px;}",
+      ".dv-type-field{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12.5px;padding:3px 0;border-top:1px solid var(--border-hairline,rgba(23,23,23,0.09));}",
+      ".dv-type-field:first-child{border-top:none;}",
+      ".dv-access-wr{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
+      ".dv-access-rd{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".dv-scrubber{position:sticky;top:0;z-index:12;background:var(--bg-surface,#ffffff);border:1px solid var(--border-hairline,rgba(23,23,23,0.09));border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,0.05);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}",
+      ".dv-scrubber-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      ".dv-scrubber-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      ".dv-step-counter{font-family:var(--font-mono,monospace);font-size:13px;font-weight:600;color:var(--ink-primary,#171717);background:var(--bg-subtle,#f1f2f4);padding:5px 10px;border-radius:7px;white-space:nowrap;}",
+      ".dv-range{width:130px;accent-color:var(--behavior-accent,#1d5bbf);cursor:pointer;}",
+      ".dv-diff-panel{background:var(--bg-surface,#ffffff);border:1px solid var(--border-hairline,rgba(23,23,23,0.09));border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,0.04);padding:14px 18px;display:flex;flex-direction:column;gap:10px;}",
+      ".dv-diff-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}",
+      ".dv-diff-title{margin:0;font-size:13.5px;font-weight:600;color:var(--ink-primary,#171717);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      ".dv-diff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;}",
+      ".dv-diff-item{background:var(--bg-inset,#f6f6f8);border-radius:7px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;}",
+      ".dv-diff-item.is-changed{background:var(--change-bg,#fef3c7);}",
+      ".dv-diff-k{font-size:12px;font-weight:600;color:var(--ink-secondary,#4a4a52);}",
+      ".dv-diff-v{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--ink-primary,#171717);word-break:break-word;}",
+      ".swim-row.dv-row-clickable{cursor:pointer;transition:background-color .14s ease,opacity .16s ease,box-shadow .14s ease;}",
+      ".swim-row.dv-row-clickable:hover{background:rgba(29,91,191,0.04);}",
+      ".swim-row.dv-row-clickable:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:-2px;}",
+      ".swim-row.dv-row-active{box-shadow:inset 0 0 0 2px var(--behavior-accent,#1d5bbf);background:rgba(239,246,255,0.55);}",
+      ".swim-row.dv-row-active.crash-row,.swim-row.dv-row-active.final-bad{box-shadow:inset 0 0 0 2px var(--danger-accent,#b91c1c);background:var(--danger-soft,#fef2f2);}",
+      ".swim-row.dv-row-active.final-ok{box-shadow:inset 0 0 0 2px var(--ok-accent,#15803d);background:var(--ok-soft,#f0fdf4);}",
+      ".swim-row.dv-row-dim{opacity:0.32;}",
+      ".swim-row.dv-row-past{opacity:0.86;}",
+      ".dv-fold-row{border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));background:var(--bg-inset,#f6f6f8);}",
+      ".dv-fold-btn{width:100%;border:none;background:transparent;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:500;color:var(--ink-secondary,#4a4a52);cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left;transition:background-color .14s ease,color .14s ease;}",
+      ".dv-fold-btn:hover{background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);}",
+      ".dv-fold-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:-2px;}",
+      ".dv-fold-chev{flex:0 0 auto;transition:transform .16s ease;}",
+      ".dv-fold-row.open .dv-fold-chev{transform:rotate(90deg);}",
+      ".dv-fold-list{padding:4px 16px 10px 36px;display:flex;flex-direction:column;gap:4px;}",
+      ".dv-fold-item{font-size:12px;color:var(--ink-secondary,#4a4a52);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}",
+      ".dv-flash{animation:dvFlash 1.8s ease;}",
+      "@keyframes dvFlash{0%{box-shadow:inset 0 0 0 2px var(--behavior-accent,#1d5bbf);background:rgba(29,91,191,0.1);}100%{box-shadow:none;}}",
+      "@media (prefers-reduced-motion: reduce){.dv-tab,.dv-btn,.swim-row.dv-row-clickable,.dv-fold-btn,.dv-fold-chev{transition:none;}.dv-flash{animation:none;}}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function safeId(v) {
+    return String(v == null ? "" : v).replace(/[^A-Za-z0-9_-]/g, "-");
+  }
+
+  function splitCamelWbr(value) {
+    return esc(value)
+      .replace(/([a-z0-9])([A-Z])/g, "$1<wbr>$2")
+      .replace(/_/g, "_<wbr>");
+  }
+
+  function titleWithId(title, id) {
+    var t = String(title || "").trim();
+    var i = String(id || "").trim();
+    return t === i ? esc(t) : esc(t) + ' <span class="code-id">' + esc(i) + '</span>';
+  }
+
+  function icon(name, size) {
+    var s = size || 13;
+    var lib = window.__ssotIcons;
+    if (lib && typeof lib[name] === "string") return lib[name];
+    var map = {
+      chevronRight: '<svg class="summary-chev" width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.75L10.25 8 6 12.25"/></svg>',
+      arrowRight: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9.25 4.25L13 8l-3.75 3.75"/></svg>',
+      arrowLeft: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M6.75 4.25L3 8l3.75 3.75"/></svg>',
+      openFull: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11L11.5 4.5M6.5 4.5h5v5"/></svg>',
+      play: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 3.25l8.25 4.75-8.25 4.75V3.25z"/></svg>',
+      warn: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5l5.75 10.25H2.25L8 2.5zM8 6.5v3"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor" stroke="none"/></svg>',
+      cross: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+    };
+    return map[name] || map.arrowRight;
+  }
+
+  function explainBadge(status, showFresh) {
+    if (status === "stale") return '<span class="badge badge-warn">讲解待更新</span>';
+    if (status === "missing") return '<span class="badge badge-neutral">未独立讲解</span>';
+    if (status === "fresh" && showFresh) return '<span class="badge badge-ok">讲解最新</span>';
+    return "";
+  }
+
+  function collectContractPOs(contract) {
+    var seen = new Set();
+    var out = [];
+    function addList(list) {
+      if (!Array.isArray(list)) return;
+      for (var i = 0; i < list.length; i++) {
+        var po = list[i];
+        var key = po.number + ":" + po.name + ":" + po.kind;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(po);
+        }
+      }
+    }
+    addList(contract.obligations);
+    if (contract.state) addList(contract.state.obligations);
+    if (Array.isArray(contract.operations)) {
+      for (var j = 0; j < contract.operations.length; j++) addList(contract.operations[j].obligations);
+    }
+    return out;
+  }
+
+  function poBadgeInfo(list) {
+    var arr = list || [];
+    var failed = arr.filter(function (o) { return o.status === "FAILED"; });
+    var provable = arr.filter(function (o) { return o.status === "PROVABLE"; });
+    var maybe = arr.filter(function (o) { return o.status === "MAYBE"; });
+    if (failed.length > 0) return { text: "发现证明反例 (" + failed.length + ")", cls: "badge-danger", failed: failed };
+    if (arr.length === 0) return { text: "已定义", cls: "badge-neutral", failed: [] };
+    if (provable.length === arr.length) return { text: "全部已证明 (" + provable.length + ")", cls: "badge-ok", failed: [] };
+    return { text: "采样通过 (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [] };
+  }
+
+  function formatCounterexample(ce) {
+    if (!ce || typeof ce !== "object") return "";
+    var keys = Object.keys(ce);
+    if (keys.length === 0) return "";
+    return keys.map(function (k) { return k + " = " + ce[k]; }).join("，");
+  }
+
+  function renderPOFailures(failedList) {
+    if (!failedList || failedList.length === 0) return "";
+    return '<div class="rule-callout" style="display:flex;flex-direction:column;gap:10px">' +
+      '<div style="display:flex;align-items:center;gap:6px"><strong>' + icon("warn", 14) + ' 发现 ' + failedList.length + ' 条证明义务反例</strong></div>' +
+      failedList.map(function (po) {
+        var ceText = formatCounterexample(po.counterexample);
+        return '<div class="dv-po-item">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<strong>#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</strong>' +
+            (po.location ? '<span class="code-id">' + esc(po.location) + '</span>' : "") +
+          '</div>' +
+          (po.message ? '<div style="font-size:12.5px;color:var(--ink-secondary,#4a4a52)">' + esc(po.message) + '</div>' : "") +
+          (ceText ? '<div class="dv-po-kv">具体反例：' + esc(ceText) + '</div>' : "") +
+        '</div>';
+      }).join("") +
+    '</div>';
+  }
+
+  function samplePill(label, sample) {
+    if (!sample) return "";
+    return '<span class="badge badge-neutral">' + esc(label) + '：满足 ' + sample.trueCount + ' / 拒绝 ' + sample.falseCount + '</span>';
+  }
+
+  function renderContractRulesBody(contract) {
+    var allPOs = collectContractPOs(contract);
+    var poInfo = poBadgeInfo(allPOs);
+    var failureSection = poInfo.failed.length > 0
+      ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
+      : "";
+
+    var stateSection = "";
+    if (contract.state) {
+      var st = contract.state;
+      var stPO = poBadgeInfo(st.obligations);
+      var fieldBoxes = (st.fields || []).map(function (f) {
+        var same = f.title.trim() === f.name.trim();
+        return '<div class="mini-box">' +
+          '<h3><span>' + esc(f.title) + (same ? "" : ' <span class="code-id">' + esc(f.name) + '</span>') + '</span>' +
+            (f.explainStatus && f.explainStatus !== "fresh" ? explainBadge(f.explainStatus, false) : "") +
+          '</h3>' +
+          '<div class="muted" style="font-size:13px">' + esc(f.plainType) + '</div>' +
+          (f.description ? '<div class="muted" style="font-size:12.5px;margin-top:4px">' + esc(f.description) + '</div>' : "") +
+        '</div>';
+      }).join("");
+
+      var invHtml = "";
+      if (Array.isArray(st.invPlain) && st.invPlain.length > 0) {
+        var invHead = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+          '<strong>状态铁律（每一步状态必须同时满足）：</strong>' +
+          '<div class="tag-row">' +
+            explainBadge(st.invExplainStatus, false) +
+            samplePill("采样", st.invSample) +
+          '</div>' +
+        '</div>';
+        invHtml = '<div class="invariant-callout">' + invHead +
+          (st.invPlain.length > 1
+            ? '<ul>' + st.invPlain.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("") + '</ul>'
+            : '<div>' + esc(st.invPlain[0]) + '。</div>') +
+        '</div>';
+      }
+
+      stateSection = '<section class="card" id="node-state-' + safeId(st.name) + '" data-node="state:' + esc(st.name) + '">' +
+        '<div class="card-head">' +
+          '<div>' +
+            '<h2 class="card-title">管辖状态与铁律 <span class="code-id">' + esc(st.name) + '</span></h2>' +
+            (st.description ? '<p class="card-desc">' + esc(st.description) + '</p>' : "") +
+          '</div>' +
+          '<div class="tag-row">' + explainBadge(st.explainStatus, false) + '<span class="badge ' + stPO.cls + '">' + esc(stPO.text) + '</span></div>' +
+        '</div>' +
+        '<div class="two-col">' + fieldBoxes + '</div>' +
+        invHtml +
+      '</section>';
+    }
+
+    var ops = contract.operations || [];
+    var allFns = ops.length > 0 && ops.every(function (p) { return p.kind === "function"; });
+    var opRows = ops.map(function (op) {
+      var opPO = poBadgeInfo(op.obligations);
+      var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">读 ' + esc(r.title) + '</span>'; }).join("");
+      var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">写 ' + esc(w.title) + '</span>'; }).join("");
+      var bullets = [];
+      if (op.description) bullets.push('<li><strong>业务说明：</strong>' + esc(op.description) + '</li>');
+      if (op.prePlain && op.prePlain.length > 0) {
+        bullets.push('<li><strong>调用前提：</strong>' + esc(op.prePlain.join("；")) + '。' + (op.preSample ? " " + samplePill("采样", op.preSample) : "") + '</li>');
+      } else {
+        bullets.push('<li><strong>调用前提：</strong>无特殊限制，满足状态铁律时均可调用。</li>');
+      }
+      if (op.postPlain && op.postPlain.length > 0) {
+        bullets.push('<li><strong>业务承诺：</strong>' + esc(op.postPlain.join("；")) + '。' + (op.postSample ? " " + samplePill("采样", op.postSample) : "") + '</li>');
+      } else {
+        bullets.push('<li><strong>业务承诺：</strong>仅声明接口签名与边界，未在此处限制内部结果。</li>');
+      }
+      return '<div class="op-row" id="node-' + safeId(op.name) + '" data-node="' + esc(op.name) + '">' +
+        '<div class="op-meta">' +
+          '<div class="op-name">' + titleWithId(op.title, op.name) + '</div>' +
+          '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
+          '<div class="tag-row">' +
+            readTags + writeTags +
+            (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : "") +
+            explainBadge(op.explainStatus, false) +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px">' +
+          '<ul class="rule-list">' + bullets.join("") + '</ul>' +
+          renderPOFailures(opPO.failed) +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    var companion = ctx.byId.has("examples:" + contract.module)
+      ? '<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:' + esc(contract.module) + '">' +
+          '<span>查看最小具体输入输出例子、拒绝调用反例与错误实现反例</span>' +
+          '<span class="drill-cue contract">进入最小场景与反例 ' + icon("arrowRight", 13) + '</span>' +
+        '</div>'
+      : "";
+
+    return failureSection +
+      stateSection +
+      '<section class="card">' +
+        '<h2 class="card-title">对外提供的 ' + ops.length + ' 个' + (allFns ? "函数" : "操作") + '</h2>' +
+        (opRows || '<p class="muted">本模块未导出操作或函数。</p>') +
+        '<details class="formula">' +
+          '<summary>' + icon("chevronRight", 12) + '<span>查看完整 VDM-SL 原文与证明义务</span></summary>' +
+          '<div class="formula-box">' + esc(contract.rawSummary || "") + '</div>' +
+        '</details>' +
+      '</section>' +
+      companion;
+  }
+
+  function renderContractExamplesBody(contract) {
+    var ops = contract.operations || [];
+    var portCards = ops.map(function (op) {
+      var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">读 ' + esc(r.title) + '</span>'; }).join("");
+      var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">写 ' + esc(w.title) + '</span>'; }).join("");
+      var ex = op.examples;
+      if (!ex) {
+        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+          '<div class="card-head">' +
+            '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
+            (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
+            '<div class="tag-row">' + readTags + writeTags + explainBadge(op.explainStatus, false) + '</div>' +
+          '</div>' +
+          '<p class="muted">本操作暂未生成最小具体例子。</p>' +
+        '</section>';
+      }
+
+      var cols = ex.columns || [];
+      var cases = ex.allowedCases || [];
+      var hasResult = cases.some(function (c) {
+        return (c.outcomes || []).some(function (o) { return o.resultPlain !== null; });
+      });
+
+      var colHeaders = cols.map(function (c) { return '<th>' + esc(c.title) + '</th>'; }).join("");
+      var caseRows = cases.map(function (c) {
+        var outcomes = c.outcomes || [];
+        var noteHtml = c.note ? '<div class="case-or">' + esc(c.note) + '</div>' : "";
+        if (outcomes.length === 0) {
+          return '<tr><td><strong>' + esc(c.whenPlain) + '</strong></td><td>' + esc(c.callPlain) + '</td><td colspan="' + (cols.length + (hasResult ? 1 : 0)) + '" class="muted">在最小例子范围内未找到允许结果</td></tr>';
+        }
+        var fieldCols = cols.map(function (col) {
+          var lines = outcomes.map(function (o, oi) {
+            var d = (o.diffs || []).find(function (x) { return x.field === col.id || x.field === col.title; });
+            var cellHtml = "—";
+            if (d) {
+              if (!d.changed || d.after === null) {
+                cellHtml = esc(d.before) + (d.after !== null ? '<span class="muted">（不变）</span>' : "");
+              } else {
+                cellHtml = '<span class="diff-cell"><span class="diff-before">' + esc(d.before) + '</span>' + icon("arrowRight", 12) + '<span class="changed">' + esc(d.after) + '</span></span>';
+              }
+            }
+            var prefix = outcomes.length > 1 ? '<span class="muted">方案' + (oi + 1) + '：</span>' : "";
+            return '<div>' + prefix + cellHtml + '</div>';
+          }).join("");
+          return '<td>' + lines + '</td>';
+        }).join("");
+
+        var resCol = hasResult
+          ? '<td>' + outcomes.map(function (o, oi) {
+              var prefix = outcomes.length > 1 ? '<span class="muted">方案' + (oi + 1) + '：</span>' : "";
+              return '<div>' + prefix + '<strong>' + esc(o.resultPlain === null ? "—" : o.resultPlain) + '</strong></div>';
+            }).join("") + noteHtml + '</td>'
+          : "";
+
+        return '<tr><td><strong>' + esc(c.whenPlain) + '</strong>' + (!hasResult ? noteHtml : "") + '</td><td>' + esc(c.callPlain) + '</td>' + fieldCols + resCol + '</tr>';
+      }).join("");
+
+      var refusalItems = (ex.refusals || []).map(function (r) {
+        return '<li><strong>' + esc(r.plainClause) + '</strong><br><span class="muted">' + esc(r.counterexample || "在最小例子范围内总能满足") + '</span></li>';
+      }).join("");
+
+      var wrongItems = (ex.wrongs || []).map(function (w) {
+        return '<li><strong>' + esc(w.plainClause) + '</strong><br><span class="muted">' + esc(w.counterexample || "在最小例子范围内无单独反例") + '</span></li>';
+      }).join("");
+
+      var rawLines = [];
+      if (op.preRaw) rawLines.push("pre " + op.preRaw);
+      if (op.postRaw) rawLines.push("post " + op.postRaw);
+      for (var ri = 0; ri < (ex.refusals || []).length; ri++) rawLines.push("pre #" + (ri + 1) + ": " + ex.refusals[ri].rawClause);
+      for (var wi = 0; wi < (ex.wrongs || []).length; wi++) rawLines.push("post #" + (wi + 1) + ": " + ex.wrongs[wi].rawClause);
+
+      return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+        '<div class="card-head">' +
+          '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
+          (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
+          '<div class="tag-row">' + readTags + writeTags + explainBadge(op.explainStatus, false) + '</div>' +
+        '</div>' +
+        '<div>' +
+          '<p class="section-label">契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）</p>' +
+          '<div class="table-wrap"><table class="spec-table">' +
+            '<thead><tr><th style="width:24%">当前情况</th><th style="width:20%">发起调用</th>' + colHeaders + (hasResult ? '<th style="width:18%">返回结果</th>' : "") + '</tr></thead>' +
+            '<tbody>' + (caseRows || '<tr><td colspan="' + (2 + cols.length + (hasResult ? 1 : 0)) + '" class="muted">无具体场景记录</td></tr>') + '</tbody>' +
+          '</table></div>' +
+        '</div>' +
+        '<div class="two-col">' +
+          '<div class="mini-box"><h3>什么时候不允许调用（拒绝反例）</h3>' +
+            (refusalItems ? '<ul>' + refusalItems + '</ul>' : '<div class="muted" style="font-size:13px">无前置限制：满足状态铁律时均可调用。</div>') +
+          '</div>' +
+          '<div class="mini-box"><h3>绝不允许的错误做法（后置底线）</h3>' +
+            (wrongItems ? '<ul>' + wrongItems + '</ul>' : '<div class="muted" style="font-size:13px">未额外限制后置结果。</div>') +
+          '</div>' +
+        '</div>' +
+        (rawLines.length > 0
+          ? '<details class="formula"><summary>' + icon("chevronRight", 12) + '<span>查看原始 pre / post 条件表达式</span></summary><div class="formula-box">' + esc(rawLines.join("\n")) + '</div></details>'
+          : "") +
+      '</section>';
+    }).join("");
+
+    var stateCard = "";
+    if (contract.state && Array.isArray(contract.state.invCounterexamples) && contract.state.invCounterexamples.length > 0) {
+      var invItems = contract.state.invCounterexamples.map(function (c) {
+        return '<li><strong>' + esc(c.plainClause) + '</strong><br><span class="muted">' + esc(c.counterexample || "在最小例子范围内未找到违反状态") + '</span></li>';
+      }).join("");
+      stateCard = '<section class="card" id="node-state" data-node="state">' +
+        '<h2 class="card-title">状态铁律反例（绝不允许出现的数据组合）</h2>' +
+        (contract.state.description ? '<p class="card-desc">' + esc(contract.state.description) + '</p>' : "") +
+        '<div class="mini-box"><ul>' + invItems + '</ul></div>' +
+        (contract.state.invRaw
+          ? '<details class="formula"><summary>' + icon("chevronRight", 12) + '<span>查看原始状态不变式</span></summary><div class="formula-box">' + esc(contract.state.invRaw) + '</div></details>'
+          : "") +
+      '</section>';
+    }
+
+    return portCards + stateCard;
+  }
+
+  function renderContractTypesAndAccessBody(contract) {
+    var types = contract.types;
+    var nodes = types && Array.isArray(types.nodes) ? types.nodes : [];
+    var edges = types && Array.isArray(types.edges) ? types.edges : [];
+    var edgesBySource = new Map();
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if (!edgesBySource.has(e.source)) edgesBySource.set(e.source, []);
+      edgesBySource.get(e.source).push(e);
+    }
+
+    var typeCards = nodes.map(function (n) {
+      var isForeign = n.module !== contract.module;
+      var originBadge = isForeign
+        ? (ctx.byId.has("contract:" + n.module)
+            ? '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(n.module) + '">引自 ' + esc(n.module) + ' ' + icon("openFull", 12) + '</span>'
+            : '<span class="badge badge-neutral">引自 ' + esc(n.module) + '</span>')
+        : '<span class="badge ' + (n.category === "state" ? "badge-contract" : "badge-neutral") + '">' + (n.category === "state" ? "状态" : "类型") + '</span>';
+
+      var shapeHtml = "";
+      if (n.shape.kind === "record") {
+        shapeHtml = '<div class="dv-type-fields">' + n.shape.fields.map(function (f) {
+          return '<div class="dv-type-field"><strong>' + esc(f.name) + '</strong><span class="code-id">' + esc(f.type) + '</span></div>';
+        }).join("") + '</div>';
+      } else if (n.shape.kind === "union") {
+        shapeHtml = '<div class="tag-row" style="margin-top:6px">' + n.shape.alternatives.map(function (a) {
+          return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(a) + '</span></span>';
+        }).join("") + '</div>';
+      } else if (n.shape.kind === "quote") {
+        shapeHtml = '<div style="margin-top:6px"><span class="badge badge-contract">' + esc(n.shape.value) + '</span></div>';
+      } else {
+        shapeHtml = '<div class="code-id" style="margin-top:6px">' + esc(n.shape.type) + '</div>';
+      }
+
+      var invHtml = n.inv
+        ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>不变式：</strong><span class="code-id" style="color:inherit">' + esc(n.inv.text) + '</span>' +
+            (n.inv.sample ? ' <span>（采样 满足 ' + n.inv.sample.trueCount + ' / 拒绝 ' + n.inv.sample.falseCount + '）</span>' : "") +
+          '</div>'
+        : "";
+
+      var refs = edgesBySource.get(n.id) || [];
+      var refsHtml = refs.length > 0
+        ? '<div class="muted" style="font-size:12px;margin-top:8px">引用类型：' + refs.map(function (r) {
+            return esc(r.target) + (r.fields.length > 0 ? "（" + esc(r.fields.join("、")) + "）" : "");
+          }).join("；") + '</div>'
+        : "";
+
+      return '<div class="mini-box">' +
+        '<h3><span>' + esc(n.name) + '</span>' + originBadge + '</h3>' +
+        shapeHtml + invHtml + refsHtml +
+      '</div>';
+    }).join("");
+
+    var typesCard = '<section class="card">' +
+      '<div class="card-head">' +
+        '<div><h2 class="card-title">类型结构与跨模块引用（' + nodes.length + '）</h2>' +
+        '<p class="card-desc">列出本模块定义的数据类型、状态结构以及显式引入的外部契约类型。</p></div>' +
+      '</div>' +
+      (typeCards ? '<div class="dv-type-grid">' + typeCards + '</div>' : '<p class="muted">本模块未定义具名类型。</p>') +
+    '</section>';
+
+    var accessCard = "";
+    if (contract.access) {
+      var acc = contract.access;
+      var fieldTitleByName = new Map();
+      if (contract.state && Array.isArray(contract.state.fields)) {
+        for (var fi = 0; fi < contract.state.fields.length; fi++) {
+          fieldTitleByName.set(contract.state.fields[fi].name, contract.state.fields[fi].title);
+        }
+      }
+      var opTitleByName = new Map();
+      for (var oi = 0; oi < (contract.operations || []).length; oi++) {
+        opTitleByName.set(contract.operations[oi].name, contract.operations[oi].title);
+      }
+
+      var headerCells = acc.fields.map(function (f) {
+        return '<th style="text-align:center">' + esc(fieldTitleByName.get(f) || f) + '</th>';
+      }).join("");
+
+      var bodyRows = acc.rows.map(function (row) {
+        var opTitle = opTitleByName.get(row.operation) || row.operation;
+        var cells = row.cells.map(function (c) {
+          if (c === "wr") return '<td style="text-align:center"><span class="dv-access-wr">写</span></td>';
+          if (c === "rd") return '<td style="text-align:center"><span class="dv-access-rd">读</span></td>';
+          return '<td style="text-align:center" class="muted">—</td>';
+        }).join("");
+        return '<tr>' +
+          '<td><strong>' + titleWithId(opTitle, row.operation) + '</strong> ' +
+            '<span class="badge badge-neutral">' + (row.exported ? "公开" : "内部") + '</span> ' +
+            '<span class="code-id">' + esc(row.source) + '</span>' +
+          '</td>' +
+          cells +
+        '</tr>';
+      }).join("");
+
+      accessCard = '<section class="card">' +
+        '<div class="card-head">' +
+          '<div><h2 class="card-title">状态读写矩阵 <span class="code-id">' + esc(acc.state) + '</span></h2>' +
+          '<p class="card-desc">展示每个操作对各状态字段的读取（读）与改写（写）权限边界。</p></div>' +
+        '</div>' +
+        '<div class="table-wrap"><table class="spec-table">' +
+          '<thead><tr><th>操作</th>' + headerCells + '</tr></thead>' +
+          '<tbody>' + (bodyRows || '<tr><td colspan="' + (acc.fields.length + 1) + '" class="muted">无状态操作</td></tr>') + '</tbody>' +
+        '</table></div>' +
+      '</section>';
+    }
+
+    return typesCard + accessCard;
+  }
+
+  function renderContractWorkspace(diagram, hostEl) {
+    var mod = diagram.id.slice(diagram.id.indexOf(":") + 1);
+    var contract = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
+    if (!contract) {
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+
+    var allPOs = collectContractPOs(contract);
+    var poInfo = poBadgeInfo(allPOs);
+    var hasExamplesRoute = ctx.byId.has("examples:" + mod);
+    var isExamplesRoute = diagram.id.indexOf("examples:") === 0;
+    var activeTab = contractSubTab;
+
+    var compChip = contract.homeViewId && ctx.byId.has(contract.homeViewId)
+      ? '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(contract.homeViewId) + '" data-open-node="' + esc(contract.elementFqn) + '">所属组件：' + esc(contract.elementTitle || contract.elementFqn) + ' ' + icon("openFull", 12) + '</span>'
+      : '<span class="badge badge-neutral">所属组件：' + esc(contract.elementTitle || contract.elementFqn) + '</span>';
+
+    var depChips = (contract.imports || []).length > 0
+      ? '<span>·</span><span>依赖契约：</span>' + contract.imports.map(function (imp) {
+          return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("")
+      : "";
+
+    var importedByChips = (contract.importedBy || []).length > 0
+      ? '<span>·</span><span>被引用：</span>' + contract.importedBy.map(function (imp) {
+          return '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="contract:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("")
+      : "";
+
+    var rulesTabAttrs = isExamplesRoute
+      ? 'data-open="contract:' + esc(mod) + '"'
+      : 'data-deep-tab="rules"';
+    var examplesTabAttrs = (!isExamplesRoute && hasExamplesRoute)
+      ? 'data-open="examples:' + esc(mod) + '"'
+      : 'data-deep-tab="examples"';
+    var typesCount = (contract.types && contract.types.nodes ? contract.types.nodes.length : 0) + (contract.access && contract.access.rows ? contract.access.rows.length : 0);
+
+    var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="契约视图切换">' +
+      '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" ' + rulesTabAttrs + '>规则总览</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "examples" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "examples" ? "true" : "false") + '" ' + examplesTabAttrs + '>最小场景与反例</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型与读写矩阵 <span class="dv-tab-count">' + typesCount + '</span></button>' +
+    '</div>';
+
+    var bodyHtml = "";
+    if (activeTab === "examples") bodyHtml = renderContractExamplesBody(contract);
+    else if (activeTab === "types") bodyHtml = renderContractTypesAndAccessBody(contract);
+    else bodyHtml = renderContractRulesBody(contract);
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">' + titleWithId(contract.title, contract.module) + '</h1>' +
+        (contract.summary ? '<p class="lead">' + esc(contract.summary) + '</p>' : "") +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-contract">契约规则 · VDM-SL</span>' +
+          '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
+          explainBadge(contract.explainStatus, true) +
+          compChip + depChips + importedByChips +
+        '</div>' +
+        tabsHtml +
+      '</header>' +
+      bodyHtml +
+    '</div>';
+  }
+
+  function renderWiringsIndex(diagram, hostEl) {
+    var wb = ctx.wb;
+    var wiringsObj = wb && wb.wirings ? wb.wirings : null;
+    if (!wiringsObj) {
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+    var list = Object.keys(wiringsObj).map(function (k) { return wiringsObj[k]; });
+    var passedCount = list.filter(function (w) { return w.simulated && !w.hasViolation; }).length;
+    var badCount = list.filter(function (w) { return w.simulated && w.hasViolation; }).length;
+    var pendingCount = list.filter(function (w) { return !w.simulated; }).length;
+
+    var cards = list.map(function (w) {
+      var stCls = !w.simulated ? "badge-neutral" : w.hasViolation ? "badge-danger" : "badge-ok";
+      var stText = !w.simulated ? "待补充参与者声明" : w.hasViolation ? "发现违例" : "底线全部通过";
+      var stepTotal = (w.tracks || []).reduce(function (acc, t) { return acc + (t.steps ? t.steps.length : 0); }, 0) + (w.crashSteps ? w.crashSteps.length : 0);
+      var violTrace = w.traces && w.traces.violation ? w.traces.violation : null;
+      return '<section class="card" id="node-' + safeId(w.module) + '" data-node="' + esc(w.module) + '">' +
+        '<div class="card-head">' +
+          '<div>' +
+            '<h2 class="card-title">' + titleWithId(w.title, w.module) + '</h2>' +
+            (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="card-desc">' + esc(w.concern.join(" ")) + '</p>' : "") +
+          '</div>' +
+          '<div class="tag-row">' + explainBadge(w.explainStatus, false) + '<span class="badge ' + stCls + '">' + stText + '</span></div>' +
+        '</div>' +
+        '<div class="tag-row">' +
+          (w.contracts || []).map(function (c) {
+            return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">契约：' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("") +
+          '<span class="badge badge-neutral">' + stepTotal + ' 个步骤</span>' +
+          '<span class="badge badge-neutral">' + (w.safety ? w.safety.length : 0) + ' 条底线</span>' +
+          '<span class="badge badge-neutral">' + (w.targets ? w.targets.length : 0) + ' 个关键场景</span>' +
+        '</div>' +
+        '<div class="dv-action-bar">' +
+          '<div class="dv-action-group">' +
+            '<button type="button" class="dv-btn dv-btn-primary" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在画布播放流程</span></button>' +
+            (violTrace && ctx.byId.has(violTrace.diagramId)
+              ? '<button type="button" class="dv-btn dv-btn-danger" data-open="' + esc(violTrace.diagramId) + '">查看违例故事板</button>'
+              : "") +
+          '</div>' +
+          '<button type="button" class="dv-btn" data-open="wiring:' + esc(w.module) + '"><span>进入流程与底线</span>' + icon("arrowRight", 13) + '</button>' +
+        '</div>' +
+      '</section>';
+    }).join("");
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">并发与跨组件协作清单</h1>' +
+        '<p class="lead">每张接线图围绕一个具体并发或崩溃担心展开，可在 C4 拓扑画布逐步回放，或进入对应的角色流程地图、安全底线与场景故事板。</p>' +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-behavior">接线总览 · Quint</span>' +
+          '<span>共 ' + list.length + ' 张接线图</span>' +
+          (passedCount > 0 ? '<span class="badge badge-ok">' + passedCount + ' 通过</span>' : "") +
+          (badCount > 0 ? '<span class="badge badge-danger">' + badCount + ' 违例</span>' : "") +
+          (pendingCount > 0 ? '<span class="badge badge-neutral">' + pendingCount + ' 待模拟</span>' : "") +
+        '</div>' +
+      '</header>' +
+      (cards || '<section class="card"><p class="muted">当前设计暂无 Quint 接线模块。</p></section>') +
+    '</div>';
+  }
+
+  function renderWiringOverview(diagram, hostEl) {
+    var mod = diagram.id.slice("wiring:".length);
+    var w = ctx.wb && ctx.wb.wirings ? ctx.wb.wirings[mod] : null;
+    if (!w) {
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+
+    var setupNotice = !w.simulated
+      ? '<div class="info-callout"><strong>如何启用自动模拟与故事板：</strong>在 <code>' + esc(w.module) + '.qnt</code> 中为每个参与角色补充 <code>pure val participant_&lt;角色名&gt; = Set("动作1", ...)</code> 声明并覆盖全部业务动作；保存后 <code>ssot serve</code> 将自动运行随机模拟并生成故事板。</div>'
+      : "";
+
+    var roleChips = (w.participants || []).map(function (p, i) {
+      var dotColor = ROLE_COLORS[i % ROLE_COLORS.length];
+      var extra = p.crashRestart ? "（会崩溃重启）" : "";
+      if (p.elementFqn) {
+        return '<span class="role-chip drill-link" role="button" tabindex="0" data-locate-fqn="' + esc(p.elementFqn) + '"><span class="role-dot" style="background:' + dotColor + '"></span>' + esc(p.name) + extra + '</span>';
+      }
+      return '<span class="role-chip"><span class="role-dot" style="background:' + dotColor + '"></span>' + esc(p.name) + extra + '</span>';
+    }).concat((w.contracts || []).map(function (c) {
+      return '<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '"><span class="role-dot" style="background:var(--contract-accent,#c2410c)"></span>契约：' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
+    })).join("");
+
+    var trackBlocks = (w.tracks || []).map(function (tr, idx) {
+      var steps = tr.steps || [];
+      var stepCards = steps.map(function (s, i) {
+        var isRawId = s.title.trim() === s.id.trim();
+        var hasCall = (s.calls || []).some(function (c) { return c.kind === "call"; });
+        var callHtml = (s.calls || []).map(function (c) {
+          if (c.kind === "call") {
+            var opsText = (c.operations || []).map(function (o) { return o.title; }).join("、");
+            var openNode = c.operations && c.operations.length === 1 ? ' data-open-node="' + esc(c.operations[0].id) + '"' : "";
+            return '<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"' + openNode + '>调用 ' + esc(c.contractTitle) + '·' + esc(opsText) + ' ' + icon("openFull", 12) + '</span>';
+          }
+          return '<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '">读取 ' + esc(c.contractTitle) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("");
+        return '<div class="step-node" id="node-step-' + safeId(s.id) + '" data-node="step:' + esc(s.id) + '">' +
+          '<div class="step-top">' +
+            '<span class="step-top-left">' +
+              '<span class="step-index">' + esc(s.seq || String(i + 1).padStart(2, "0")) + '</span>' +
+              (s.actorName ? '<span class="step-actor">' + esc(s.actorName) + '</span>' : "") +
+              (hasCall ? '<span class="step-contract-dot" title="调用持久契约"></span>' : "") +
+            '</span>' +
+            (i < steps.length - 1 ? icon("arrowRight", 12) : "") +
+          '</div>' +
+          '<span class="step-name' + (isRawId ? " is-id" : "") + '">' + (isRawId ? splitCamelWbr(s.id) : esc(s.title)) + '</span>' +
+          (!isRawId ? '<span class="code-id">' + splitCamelWbr(s.id) + '</span>' : "") +
+          (s.description && s.description !== s.title ? '<span class="muted" style="font-size:12px">' + esc(s.description) + '</span>' : "") +
+          explainBadge(s.explainStatus, false) +
+          callHtml +
+        '</div>';
+      }).join("");
+      return '<div class="track">' +
+        '<div class="track-head"><span class="track-title">路径 ' + (idx + 1) + ' · ' + esc(tr.title) + '</span><span class="badge badge-neutral">' + steps.length + ' 步</span></div>' +
+        '<div class="step-chain">' + stepCards + '</div>' +
+      '</div>';
+    }).join("");
+
+    var crashStrip = (w.crashSteps || []).length > 0
+      ? '<div class="crash-strip" id="node-step-' + safeId(w.crashSteps[0].id) + '" data-node="step:' + esc(w.crashSteps[0].id) + '">' +
+          '<div><strong style="color:var(--danger-accent,#b91c1c)">故障扰动（随时可能发生）：</strong>' +
+            esc(w.crashSteps.map(function (c) { return c.description || c.title || c.id; }).join("；")) +
+          '</div>' +
+          '<span class="badge badge-danger">进程中断</span>' +
+        '</div>'
+      : "";
+
+    var safetyList = w.safety || [];
+    var safetyCards = safetyList.map(function (p) {
+      var st = p.status;
+      var cardCls = st === "passed" ? " passed" : st === "failed" ? " failed" : " pending";
+      var bCls = st === "passed" ? "badge-ok" : st === "failed" ? "badge-danger" : "badge-neutral";
+      var bText = st === "passed" ? "已通过" : st === "failed" ? "发现违例" : "待模拟";
+      var violBtn = st === "failed" && p.violationDiagramId && ctx.byId.has(p.violationDiagramId)
+        ? '<button type="button" class="dv-btn dv-btn-danger" data-open="' + esc(p.violationDiagramId) + '">查看违例故事板 ' + icon("arrowRight", 12) + '</button>'
+        : "";
+      return '<div class="safety-card' + cardCls + '" id="node-property-' + safeId(p.id) + '" data-node="property:' + esc(p.id) + '">' +
+        '<div class="safety-title">' +
+          '<span>' + esc(p.title) + '</span>' +
+          '<div class="tag-row">' + explainBadge(p.explainStatus, false) + '<span class="badge ' + bCls + '">' + bText + '</span></div>' +
+        '</div>' +
+        '<div class="safety-desc">' + esc(p.description || "必须在模拟的每一步状态中持续成立。") + '</div>' +
+        violBtn +
+        '<details class="formula">' +
+          '<summary>' + icon("chevronRight", 12) + '<span>查看 Quint 原公式</span></summary>' +
+          '<div class="formula-box">' + esc(p.rawFormula) + '</div>' +
+        '</details>' +
+      '</div>';
+    }).join("");
+
+    var targets = w.targets || [];
+    var targetPills = targets.map(function (t) {
+      if (t.status === "reached" && t.traceDiagramId && ctx.byId.has(t.traceDiagramId)) {
+        return '<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '" data-open="' + esc(t.traceDiagramId) + '">' +
+          '<span class="dot-ok"></span>' +
+          '<span>' + esc(t.title) + '</span>' +
+          '<span class="drill-cue">查看故事板 ' + icon("arrowRight", 12) + '</span>' +
+        '</span>';
+      }
+      var dotCls = t.status === "missed" ? "dot-miss" : "dot-pending";
+      var stLabel = t.status === "missed" ? "未到达 · 查看条件" : "待模拟 · 查看条件";
+      return '<details class="target-detail" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '">' +
+        '<summary>' +
+          '<span class="' + dotCls + '"></span>' +
+          '<span>' + esc(t.title) + '</span>' +
+          '<span class="code-id">' + stLabel + '</span>' +
+          icon("chevronRight", 12) +
+        '</summary>' +
+        (t.description ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ink-secondary,#4a4a52)">' + esc(t.description) + (t.maxSteps ? "（步数上限：" + t.maxSteps + "）" : "") + '</div>' : "") +
+        '<div class="formula-box">' + esc(t.rawFormula) + '</div>' +
+      '</details>';
+    }).join("");
+
+    var overallCls = !w.simulated ? "badge-neutral" : w.hasViolation ? "badge-danger drill-link" : "badge-ok";
+    var overallText = !w.simulated ? "尚未模拟" : w.hasViolation ? "存在违例 · 查看故事板" : "全部通过模拟检查";
+    var violId = w.traces && w.traces.violation ? w.traces.violation.diagramId : null;
+    var overallAttr = w.hasViolation && violId && ctx.byId.has(violId)
+      ? ' role="button" tabindex="0" data-open="' + esc(violId) + '"'
+      : "";
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">' + titleWithId(w.title, w.module) + '</h1>' +
+        (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="lead"><strong>核心担心：</strong>' + esc(w.concern.join(" ")) + '</p>' : "") +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">' + icon("arrowLeft", 12) + '<span>接线总览</span></span>' +
+          explainBadge(w.explainStatus, true) +
+          (w.contracts || []).map(function (c) {
+            return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("") +
+          '<button type="button" class="dv-btn dv-btn-primary" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在 C4 画布上逐步高亮此流程</span></button>' +
+        '</div>' +
+      '</header>' +
+      setupNotice +
+      '<section class="card">' +
+        '<div class="card-head"><div><h2 class="card-title">参与角色与业务流程地图</h2><p class="card-desc">按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。</p></div></div>' +
+        '<div class="flow-wrap">' +
+          (roleChips ? '<div class="role-bar">' + roleChips + '</div>' : "") +
+          '<div class="lane-flow">' + trackBlocks + crashStrip + '</div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="card">' +
+        '<div class="card-head">' +
+          '<div><h2 class="card-title">系统绝对不能打破的底线（' + safetyList.length + ' 条）</h2>' +
+          '<p class="card-desc">' + (w.simulated ? "由 Quint 随机模拟在每一步状态持续检查。" : "以下底线已在模型中声明，补充参与者声明后将自动执行模拟校验。") + '</p></div>' +
+          '<span class="badge ' + overallCls + '"' + overallAttr + '>' + overallText + '</span>' +
+        '</div>' +
+        (safetyCards ? '<div class="safety-grid">' + safetyCards + '</div>' : '<p class="muted">本模块未声明安全底线。</p>') +
+        (targets.length > 0 ? '<div><p class="section-label">关键业务场景覆盖（' + (w.simulated ? "点击已到达的场景进入交互故事板" : "点击展开各场景的目标条件") + '）</p><div class="witness-row">' + targetPills + '</div></div>' : "") +
+      '</section>' +
+    '</div>';
+  }
+
+  function laneSpanStyle(fromIdx, toIdx, laneCount) {
+    if (laneCount <= 1 || fromIdx < 0) return "";
+    var endIdx = toIdx >= 0 ? toIdx : fromIdx;
+    var lo = Math.min(fromIdx, endIdx);
+    var hi = Math.max(fromIdx, endIdx);
+    var colW = 100 / laneCount;
+    var left = lo * colW;
+    var span = (hi - lo + 1) * colW;
+    var minW = Math.min(100, Math.max(46, colW * 1.4));
+    if (span < minW) {
+      var extra = minW - span;
+      left = Math.max(0, Math.min(100 - minW, left - extra / 2));
+      span = minW;
+    }
+    return "margin-left:" + left.toFixed(1) + "%;width:" + span.toFixed(1) + "%";
+  }
+
+  function findTraceByDiagramId(diagramId) {
+    var wb = ctx.wb;
+    if (!wb || !wb.wirings) return null;
+    var parts = diagramId.split(":");
+    if (parts.length >= 3 && wb.wirings[parts[1]]) {
+      var targetKey = parts.slice(2).join(":");
+      var direct = wb.wirings[parts[1]].traces && wb.wirings[parts[1]].traces[targetKey];
+      if (direct) return { wiring: wb.wirings[parts[1]], trace: direct };
+    }
+    var wKeys = Object.keys(wb.wirings);
+    for (var i = 0; i < wKeys.length; i++) {
+      var w = wb.wirings[wKeys[i]];
+      var tKeys = w.traces ? Object.keys(w.traces) : [];
+      for (var j = 0; j < tKeys.length; j++) {
+        if (w.traces[tKeys[j]].diagramId === diagramId) {
+          return { wiring: w, trace: w.traces[tKeys[j]] };
+        }
+      }
+    }
+    return null;
+  }
+
+  function buildDiffPanelHtml(trace, row, pos, totalSteps) {
+    if (!row) return "";
+    var badgeCls = row.kind === "restart" || (row.isFinal && trace.kind === "violation")
+      ? "badge-danger"
+      : (row.isFinal && trace.kind === "witness" ? "badge-ok" : "badge-behavior");
+    var stepLabel = row.kind === "initial"
+      ? "初始状态（第 0 步）"
+      : row.kind === "restart"
+        ? "第 " + pos + " 步 · 进程崩溃重启"
+        : "第 " + pos + " / " + totalSteps + " 步";
+
+    var actionDesc = "";
+    if (row.kind === "initial") {
+      actionDesc = "所有参与者与契约处于初始状态";
+    } else if (row.kind === "restart") {
+      actionDesc = (row.restarts || []).map(function (r) {
+        return r.laneTitle + " 崩溃重启（#" + r.fromRun + " -> #" + r.toRun + "）";
+      }).join("；") || (row.actionTitle || "进程重启");
+    } else if (row.call) {
+      var args = row.call.argsPlain && row.call.argsPlain.length > 0 ? "(" + row.call.argsPlain.join(", ") + ")" : "";
+      actionDesc = (row.actorName || "") + (row.runLabel ? " #" + row.runLabel : "") + " 调用 " + row.call.contractTitle + "·" + row.call.operationTitle + args + (row.call.resultPlain !== null ? "，返回 " + row.call.resultPlain : "");
+    } else {
+      actionDesc = (row.actorName ? row.actorName + (row.runLabel ? " #" + row.runLabel : "") + "：" : "") + (row.actionTitle || row.actionId || "");
+    }
+
+    var cells = row.cells || [];
+    var changedCells = cells.filter(function (c) { return c.changed; });
+    var gridHtml = "";
+    if (row.kind === "initial" && cells.length > 0) {
+      gridHtml = '<div class="dv-diff-grid">' + cells.map(function (c) {
+        return '<div class="dv-diff-item"><span class="dv-diff-k">' + esc(c.columnTitle) + '</span><div class="dv-diff-v">' + esc(c.valuePlain) + '</div></div>';
+      }).join("") + '</div>';
+    } else if (changedCells.length > 0) {
+      gridHtml = '<div class="dv-diff-grid">' + changedCells.map(function (c) {
+        return '<div class="dv-diff-item is-changed">' +
+          '<span class="dv-diff-k">' + esc(c.columnTitle) + '</span>' +
+          '<div class="dv-diff-v">' +
+            (c.prevPlain !== null ? '<span class="diff-before">' + esc(c.prevPlain) + '</span>' + icon("arrowRight", 12) : "") +
+            '<strong>' + esc(c.valuePlain) + '</strong>' +
+          '</div>' +
+        '</div>';
+      }).join("") + '</div>';
+    } else {
+      gridHtml = '<div class="muted" style="font-size:12.5px">本步未改动关键持久化状态列。</div>';
+    }
+
+    return '<div class="dv-diff-head">' +
+        '<h3 class="dv-diff-title"><span class="badge ' + badgeCls + '">' + esc(stepLabel) + '</span><span>' + esc(actionDesc) + '</span></h3>' +
+        (changedCells.length > 0 ? '<span class="badge badge-warn">变动 ' + changedCells.length + ' 项状态</span>' : "") +
+      '</div>' +
+      gridHtml;
+  }
+
+  function renderTraceStoryboard(diagram, hostEl) {
+    var found = findTraceByDiagramId(diagram.id);
+    if (!found) {
+      traceState = null;
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+
+    var wiring = found.wiring;
+    var trace = found.trace;
+    var rows = trace.rows || [];
+    var playableIndices = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].kind !== "folded") playableIndices.push(i);
+    }
+
+    if (!traceState || traceState.diagramId !== diagram.id) {
+      traceState = {
+        diagramId: diagram.id,
+        wiring: wiring,
+        trace: trace,
+        playableIndices: playableIndices,
+        currentPos: 0,
+        focusMode: false,
+        expandedFolds: new Set()
+      };
+    } else {
+      traceState.wiring = wiring;
+      traceState.trace = trace;
+      traceState.playableIndices = playableIndices;
+      if (traceState.currentPos >= playableIndices.length) {
+        traceState.currentPos = Math.max(0, playableIndices.length - 1);
+      }
+    }
+
+    var lanes = trace.lanes || [];
+    var columns = trace.columns || [];
+    var hasColumns = columns.length > 0;
+    var laneCount = Math.max(1, lanes.length);
+    var laneTrack = lanes.map(function () { return "minmax(125px, 1fr)"; }).join(" ");
+    var gridCols = hasColumns ? "48px " + laneTrack + " 260px" : "48px " + laneTrack;
+    var laneIndex = new Map();
+    for (var li = 0; li < lanes.length; li++) laneIndex.set(lanes[li].id, li);
+
+    var headHtml = '<div class="swim-head" style="grid-template-columns:' + gridCols + '">' +
+      '<div style="text-align:center">步</div>' +
+      lanes.map(function (l) {
+        var clickAttr = l.kind === "contract"
+          ? ' class="drill-link" role="button" tabindex="0" data-open="contract:' + esc(l.contractModule || l.id) + '"'
+          : (l.elementFqn ? ' class="drill-link" role="button" tabindex="0" data-locate-fqn="' + esc(l.elementFqn) + '"' : "");
+        return '<div' + clickAttr + '>' +
+          '<span class="lane-title' + (l.kind === "contract" ? " contract" : "") + '">' + esc(l.title) + (l.kind === "contract" ? " " + icon("openFull", 12) : "") + '</span>' +
+          '<span class="lane-sub">' + esc(l.sub || (l.kind === "contract" ? "持久化契约" : "参与角色")) + '</span>' +
+        '</div>';
+      }).join("") +
+      (hasColumns ? '<div><span class="lane-title">关键状态变化</span><span class="lane-sub">黄色高亮为本步变更</span></div>' : "") +
+    '</div>';
+
+    var guides = '<div class="lane-guides" style="grid-template-columns:repeat(' + laneCount + ', 1fr)">' +
+      lanes.map(function () { return "<span></span>"; }).join("") + '</div>';
+
+    var foldedTotal = rows.reduce(function (acc, r) {
+      return acc + (r.kind === "folded" && Array.isArray(r.foldedItems) ? r.foldedItems.length : 0);
+    }, 0);
+
+    var playablePos = -1;
+    var rowsHtml = rows.map(function (row, rowIdx) {
+      if (row.kind === "folded") {
+        var items = row.foldedItems || [];
+        var isOpen = traceState.expandedFolds.has(rowIdx);
+        var uniqueNames = [];
+        var seenN = new Set();
+        for (var fi = 0; fi < items.length; fi++) {
+          var nm = items[fi].actionTitle || items[fi].actionId;
+          if (!seenN.has(nm)) {
+            seenN.add(nm);
+            uniqueNames.push(nm);
+          }
+        }
+        var rangeText = items.length > 0
+          ? "原第 " + items[0].step + (items.length > 1 ? "–" + items[items.length - 1].step : "") + " 步"
+          : "";
+        var listHtml = isOpen
+          ? '<div class="dv-fold-list">' + items.map(function (it) {
+              return '<div class="dv-fold-item">' +
+                '<span class="code-id">step ' + esc(it.step) + '</span>' +
+                '<strong>' + esc(it.actionTitle) + '</strong>' +
+                (it.actionTitle !== it.actionId ? '<span class="code-id">' + esc(it.actionId) + '</span>' : "") +
+              '</div>';
+            }).join("") + '</div>'
+          : "";
+        return '<div class="dv-fold-row' + (isOpen ? " open" : "") + '">' +
+          '<button type="button" class="dv-fold-btn" data-fold-toggle="' + rowIdx + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+            '<span class="dv-fold-chev">' + icon("chevronRight", 12) + '</span>' +
+            '<span>已折叠 ' + items.length + ' 步无关步骤（' + esc(rangeText) + (uniqueNames.length > 0 ? "：" + esc(uniqueNames.join("、")) : "") + '） · 点击' + (isOpen ? "收起" : "展开") + '</span>' +
+          '</button>' +
+          listHtml +
+        '</div>';
+      }
+
+      playablePos++;
+      var isActive = playablePos === traceState.currentPos;
+      var focusCls = traceState.focusMode
+        ? (isActive ? " dv-row-active" : playablePos > traceState.currentPos ? " dv-row-dim" : " dv-row-past")
+        : (isActive ? " dv-row-active" : "");
+
+      var stateCellsHtml = hasColumns
+        ? '<div class="cell-state">' + (row.cells || []).map(function (cell) {
+            var tip = cell.changed && cell.prevPlain !== null ? ' title="变更前：' + esc(cell.prevPlain) + '"' : "";
+            return '<div class="state-kv"' + tip + '><span class="state-k">' + esc(cell.columnTitle) + '：</span>' +
+              (cell.changed ? '<span class="changed">' + esc(cell.valuePlain) + '</span>' : '<span>' + esc(cell.valuePlain) + '</span>') +
+            '</div>';
+          }).join("") + '</div>'
+        : "";
+
+      if (row.kind === "initial") {
+        return '<div class="swim-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-0" data-node="step:0" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
+          '<div class="cell-step">0</div>' +
+          '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><span class="muted" style="font-size:12.5px">初始状态</span></div></div>' +
+          stateCellsHtml +
+        '</div>';
+      }
+
+      var stepId = row.stepNumber !== null ? row.stepNumber : playablePos;
+      var displaySeq = row.displaySeq !== null ? row.displaySeq : playablePos;
+
+      if (row.kind === "restart") {
+        var who = (row.restarts || []).map(function (r) {
+          return r.laneTitle + " 崩溃重启：运行 #" + r.fromRun + " -> #" + r.toRun + "（进程内进度丢失，持久契约与在途消息保留）";
+        }).join("；") || ((row.actionTitle || "进程重启") + "（进程重启）");
+        return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepId) + '" data-node="step:' + esc(stepId) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
+          '<div class="cell-step" style="color:var(--danger-accent,#b91c1c)">' + esc(displaySeq) + '</div>' +
+          '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><div class="action-bar crash">' + icon("cross", 13) + '<span>' + esc(who) + '</span></div></div></div>' +
+          stateCellsHtml +
+        '</div>';
+      }
+
+      var actor = (row.actorName || "") + (row.runLabel ? " #" + row.runLabel : "");
+      var fromIdx = row.actorLaneId && laneIndex.has(row.actorLaneId) ? laneIndex.get(row.actorLaneId) : -1;
+      var sent = row.sentMessages || [];
+      var recv = row.recvMessages || [];
+      var barHtml = "";
+
+      if (row.call) {
+        var toIdx = laneIndex.has(row.call.contract) ? laneIndex.get(row.call.contract) : -1;
+        var spanStyle = laneSpanStyle(fromIdx, toIdx, laneCount);
+        var argsText = row.call.argsPlain && row.call.argsPlain.length > 0 ? "(" + row.call.argsPlain.join(", ") + ")" : "";
+        var retText = row.call.resultPlain !== null ? "返回：" + row.call.resultPlain : "";
+        barHtml = '<div class="action-bar call"' + (spanStyle ? ' style="' + spanStyle + '"' : "") + '>' +
+          '<span class="action-from">' + esc(actor) + '</span>' +
+          '<span class="muted">' + icon("arrowRight", 12) + '</span>' +
+          '<span class="drill-link" role="button" tabindex="0" data-open="contract:' + esc(row.call.contract) + '"' + (row.call.operationId ? ' data-open-node="' + esc(row.call.operationId) + '"' : "") + '><span class="action-to">' + esc(row.call.contractTitle) + '</span></span>' +
+          '<span class="action-text">' + esc(row.call.operationTitle) + esc(argsText) + '</span>' +
+          (retText ? '<span class="action-sub">' + esc(retText) + '</span>' : "") +
+        '</div>';
+      } else if (sent.length > 0) {
+        var toIdxMsg = laneIndex.has(sent[0].toLaneId) ? laneIndex.get(sent[0].toLaneId) : -1;
+        var spanMsg = laneSpanStyle(fromIdx, toIdxMsg, laneCount);
+        var msgSummary = sent.map(function (m) { return m.labelPlain; }).join("；");
+        barHtml = '<div class="action-bar msg"' + (spanMsg ? ' style="' + spanMsg + '"' : "") + '>' +
+          '<span class="action-from">' + esc(actor) + '</span>' +
+          '<span class="muted">' + icon("arrowRight", 12) + '</span>' +
+          '<span class="action-to net">' + esc(sent[0].toTitle) + '</span>' +
+          '<span class="action-text">' + esc(row.actionTitle || row.actionId || "") + '</span>' +
+          '<span class="action-sub">' + esc(msgSummary) + '</span>' +
+        '</div>';
+      } else {
+        var spanSelf = laneSpanStyle(fromIdx, fromIdx, laneCount);
+        barHtml = '<div class="action-bar msg"' + (spanSelf ? ' style="' + spanSelf + '"' : "") + '>' +
+          '<span class="action-from">' + esc(actor) + '</span>' +
+          '<span class="action-text">' + esc(row.actionTitle || row.actionId || "") + '</span>' +
+        '</div>';
+      }
+
+      var recvNotes = recv.map(function (m) {
+        var cls = m.stale !== null ? "stale-banner" : "inflight-banner";
+        return '<div class="' + cls + '">收到来自「' + esc(m.fromTitle) + '」的消息：' + esc(m.labelPlain) + (m.stale !== null ? "（" + esc(m.stale) + "）" : "") + '</div>';
+      }).join("");
+
+      var tailNotes = row.isFinal && Array.isArray(trace.inFlightAtEnd)
+        ? trace.inFlightAtEnd.map(function (m) {
+            var cls = m.stale !== null ? "stale-banner" : "inflight-banner";
+            return '<div class="' + cls + '">仍在网络中尚未送达：' + esc(m.fromTitle) + ' -> ' + esc(m.toTitle) + '（' + esc(m.labelPlain) + '）' + (m.stale !== null ? " · " + esc(m.stale) : "") + '</div>';
+          }).join("")
+        : "";
+
+      var finalCls = row.isFinal ? (trace.kind === "violation" ? " final-bad" : " final-ok") : "";
+      var numColor = row.isFinal ? (trace.kind === "violation" ? "var(--danger-accent,#b91c1c)" : "var(--ok-accent,#15803d)") : "var(--ink-muted,#5c5c66)";
+
+      return '<div class="swim-row dv-row-clickable' + finalCls + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepId) + '" data-node="step:' + esc(stepId) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
+        '<div class="cell-step" style="color:' + numColor + '">' + esc(displaySeq) + '</div>' +
+        '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action">' + barHtml + recvNotes + tailNotes + '</div></div>' +
+        stateCellsHtml +
+      '</div>';
+    }).join("");
+
+    var maxPos = Math.max(0, playableIndices.length - 1);
+    var activeRow = rows[playableIndices[traceState.currentPos]] || null;
+    var rawSteps = rows.map(function (r) {
+      if (r.kind === "folded") return "[folded " + (r.foldedItems ? r.foldedItems.length : 0) + " steps]";
+      if (r.kind === "initial") return "step 0: init";
+      return "step " + r.stepNumber + ": " + (r.actionId || r.actionTitle || r.kind) + (r.call ? " [" + r.call.contract + "." + (r.call.operationId || r.call.operationTitle) + "]" : "");
+    }).join(" -> ");
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">' + titleWithId(trace.title, trace.target) + '</h1>' +
+        (trace.detail || trace.question
+          ? '<p class="lead">' + esc(trace.detail || "") + (trace.question ? ' <strong>' + esc(trace.question) + '</strong>' : "") + '</p>'
+          : "") +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wiring:' + esc(trace.module) + '">' + icon("arrowLeft", 12) + '<span>返回流程与底线</span></span>' +
+          '<span class="badge ' + (trace.kind === "violation" ? "badge-danger" : "badge-ok") + '">' + (trace.kind === "violation" ? "违例故事板 · 安全底线被打破" : "场景故事板 · 已验证可到达") + '</span>' +
+          (Array.isArray(trace.focus) && trace.focus.length > 0 ? '<span>聚焦对象：' + esc(trace.focus.join("、")) + '</span>' : "") +
+          (foldedTotal > 0 ? '<span>·</span><span>包含 ' + foldedTotal + ' 步可展开的折叠步骤</span>' : "") +
+        '</div>' +
+      '</header>' +
+      '<div class="dv-scrubber" role="region" aria-label="故事板播放控制">' +
+        '<div class="dv-scrubber-left">' +
+          '<span class="dv-step-counter" id="dv-step-counter">第 ' + traceState.currentPos + ' / ' + maxPos + ' 步</span>' +
+          '<input type="range" class="dv-range" id="dv-step-range" min="0" max="' + maxPos + '" value="' + traceState.currentPos + '" aria-label="拖动定位故事板步骤">' +
+          '<button type="button" class="dv-btn" data-scrubber-prev="1"' + (traceState.currentPos <= 0 ? " disabled" : "") + '>' + icon("arrowLeft", 12) + '<span>上一步 (K)</span></button>' +
+          '<button type="button" class="dv-btn" data-scrubber-next="1"' + (traceState.currentPos >= maxPos ? " disabled" : "") + '><span>下一步 (J)</span>' + icon("arrowRight", 12) + '</button>' +
+        '</div>' +
+        '<div class="dv-scrubber-right">' +
+          '<button type="button" class="dv-btn' + (traceState.focusMode ? " dv-btn-active" : "") + '" data-scrubber-mode="1" aria-pressed="' + (traceState.focusMode ? "true" : "false") + '">' + (traceState.focusMode ? "聚焦当前步" : "全部展开") + '</button>' +
+          '<button type="button" class="dv-btn dv-btn-primary" data-scrubber-play="1">' + icon("play", 13) + '<span>在 C4 画布同步播放</span></button>' +
+        '</div>' +
+      '</div>' +
+      '<section class="dv-diff-panel" id="dv-diff-panel" aria-live="polite">' +
+        buildDiffPanelHtml(trace, activeRow, traceState.currentPos, maxPos) +
+      '</section>' +
+      '<section class="story-card">' +
+        headHtml +
+        rowsHtml +
+      '</section>' +
+      '<details class="formula" style="border-top:none;padding-top:0">' +
+        '<summary>' + icon("chevronRight", 12) + '<span>查看原始模拟来源与底层步序（' + esc(trace.source) + '）</span></summary>' +
+        '<div class="formula-box">' + esc([trace.rawFormula ? "目标公式：" + trace.rawFormula : "", "关键步序：" + rawSteps].filter(Boolean).join("\n")) + '</div>' +
+      '</details>' +
+    '</div>';
+  }
+
+  function updateTraceStep(nextPos, scrollIntoView) {
+    if (!traceState || !mountedHost) return;
+    var maxPos = Math.max(0, traceState.playableIndices.length - 1);
+    var clamped = Math.max(0, Math.min(maxPos, nextPos));
+    traceState.currentPos = clamped;
+
+    var counter = mountedHost.querySelector("#dv-step-counter");
+    if (counter) counter.textContent = "第 " + clamped + " / " + maxPos + " 步";
+    var range = mountedHost.querySelector("#dv-step-range");
+    if (range) range.value = String(clamped);
+    var prevBtn = mountedHost.querySelector("[data-scrubber-prev]");
+    if (prevBtn) prevBtn.disabled = clamped <= 0;
+    var nextBtn = mountedHost.querySelector("[data-scrubber-next]");
+    if (nextBtn) nextBtn.disabled = clamped >= maxPos;
+
+    var activeRow = traceState.trace.rows[traceState.playableIndices[clamped]] || null;
+    var diffPanel = mountedHost.querySelector("#dv-diff-panel");
+    if (diffPanel) {
+      diffPanel.innerHTML = buildDiffPanelHtml(traceState.trace, activeRow, clamped, maxPos);
+    }
+
+    var rowEls = mountedHost.querySelectorAll(".swim-row[data-scrubber-pos]");
+    var activeEl = null;
+    for (var i = 0; i < rowEls.length; i++) {
+      var el = rowEls[i];
+      var pos = Number(el.dataset.scrubberPos);
+      var isAct = pos === clamped;
+      el.classList.toggle("dv-row-active", isAct);
+      el.classList.toggle("dv-row-dim", traceState.focusMode && pos > clamped);
+      el.classList.toggle("dv-row-past", traceState.focusMode && pos < clamped);
+      el.setAttribute("aria-current", isAct ? "step" : "false");
+      if (isAct) activeEl = el;
+    }
+
+    if (scrollIntoView && activeEl) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      activeEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    }
+  }
+
+  function bindHostEvents(hostEl) {
+    if (!hostEl || hostEl.__ssotDeepBound) return;
+    hostEl.__ssotDeepBound = true;
+
+    hostEl.addEventListener("input", function (e) {
+      if (e.target && e.target.id === "dv-step-range" && traceState) {
+        updateTraceStep(Number(e.target.value), true);
+      }
+    });
+
+    hostEl.addEventListener("click", function (e) {
+      var tabBtn = e.target.closest("[data-deep-tab]");
+      if (tabBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        contractSubTab = tabBtn.dataset.deepTab;
+        if (mountedDiagram && mountedHost) renderContractWorkspace(mountedDiagram, mountedHost);
+        return;
+      }
+
+      var prevBtn = e.target.closest("[data-scrubber-prev]");
+      if (prevBtn && traceState) {
+        e.preventDefault();
+        e.stopPropagation();
+        updateTraceStep(traceState.currentPos - 1, true);
+        return;
+      }
+
+      var nextBtn = e.target.closest("[data-scrubber-next]");
+      if (nextBtn && traceState) {
+        e.preventDefault();
+        e.stopPropagation();
+        updateTraceStep(traceState.currentPos + 1, true);
+        return;
+      }
+
+      var modeBtn = e.target.closest("[data-scrubber-mode]");
+      if (modeBtn && traceState) {
+        e.preventDefault();
+        e.stopPropagation();
+        traceState.focusMode = !traceState.focusMode;
+        modeBtn.classList.toggle("dv-btn-active", traceState.focusMode);
+        modeBtn.setAttribute("aria-pressed", traceState.focusMode ? "true" : "false");
+        modeBtn.textContent = traceState.focusMode ? "聚焦当前步" : "全部展开";
+        updateTraceStep(traceState.currentPos, false);
+        return;
+      }
+
+      var playTraceBtn = e.target.closest("[data-scrubber-play]");
+      if (playTraceBtn && traceState) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof ctx.startFlow === "function") {
+          ctx.startFlow(traceState.trace.module, traceState.trace.target, traceState.wiring ? traceState.wiring.recommendedViewId : null);
+        }
+        return;
+      }
+
+      var startFlowBtn = e.target.closest("[data-start-flow]");
+      if (startFlowBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        var mod = startFlowBtn.dataset.startFlow;
+        var prefView = startFlowBtn.dataset.flowView || null;
+        if (mod && typeof ctx.startFlow === "function") {
+          ctx.startFlow(mod, null, prefView);
+        }
+        return;
+      }
+
+      var locateBtn = e.target.closest("[data-locate-fqn]");
+      if (locateBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof ctx.locateElement === "function") {
+          ctx.locateElement(locateBtn.dataset.locateFqn);
+        }
+        return;
+      }
+
+      var foldBtn = e.target.closest("[data-fold-toggle]");
+      if (foldBtn && traceState) {
+        e.preventDefault();
+        e.stopPropagation();
+        var rIdx = Number(foldBtn.dataset.foldToggle);
+        if (traceState.expandedFolds.has(rIdx)) traceState.expandedFolds.delete(rIdx);
+        else traceState.expandedFolds.add(rIdx);
+        if (mountedDiagram && mountedHost) renderTraceStoryboard(mountedDiagram, mountedHost);
+        return;
+      }
+
+      if (e.target.closest("details, summary, a[href]")) return;
+
+      var openTrigger = e.target.closest("[data-open]");
+      if (openTrigger) {
+        var dest = openTrigger.dataset.open;
+        if (dest && ctx.byId.has(dest) && typeof ctx.go === "function") {
+          e.preventDefault();
+          e.stopPropagation();
+          ctx.go(dest, openTrigger.dataset.openNode || null, "push");
+          return;
+        }
+      }
+
+      var stepRow = e.target.closest(".swim-row[data-scrubber-pos]");
+      if (stepRow && traceState) {
+        updateTraceStep(Number(stepRow.dataset.scrubberPos), false);
+      }
+    });
+
+    hostEl.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest("details, summary, a[href], input, textarea, select")) return;
+      var openTrigger = e.target.closest("[data-open]");
+      if (openTrigger) {
+        var dest = openTrigger.dataset.open;
+        if (dest && ctx.byId.has(dest) && typeof ctx.go === "function") {
+          e.preventDefault();
+          e.stopPropagation();
+          ctx.go(dest, openTrigger.dataset.openNode || null, "push");
+          return;
+        }
+      }
+      var locateBtn = e.target.closest("[data-locate-fqn]");
+      if (locateBtn && typeof ctx.locateElement === "function") {
+        e.preventDefault();
+        e.stopPropagation();
+        ctx.locateElement(locateBtn.dataset.locateFqn);
+        return;
+      }
+      var stepRow = e.target.closest(".swim-row[data-scrubber-pos]");
+      if (stepRow && traceState) {
+        e.preventDefault();
+        updateTraceStep(Number(stepRow.dataset.scrubberPos), false);
+      }
+    });
+  }
+
+  function mountSheet(diagram, hostEl) {
+    ensureStyles();
+    mountedDiagram = diagram;
+    mountedHost = hostEl;
+    bindHostEvents(hostEl);
+    traceState = null;
+
+    if (!diagram || !hostEl) return;
+    if (!ctx.wb) {
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+
+    if (diagram.id.indexOf("contract:") === 0) {
+      contractSubTab = "rules";
+      renderContractWorkspace(diagram, hostEl);
+      return;
+    }
+    if (diagram.id.indexOf("examples:") === 0) {
+      contractSubTab = "examples";
+      renderContractWorkspace(diagram, hostEl);
+      return;
+    }
+    if (diagram.id === "wirings") {
+      renderWiringsIndex(diagram, hostEl);
+      return;
+    }
+    if (diagram.id.indexOf("wiring:") === 0) {
+      renderWiringOverview(diagram, hostEl);
+      return;
+    }
+    if (diagram.id.indexOf("trace:") === 0) {
+      renderTraceStoryboard(diagram, hostEl);
+      return;
+    }
+    hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+  }
+
+  function focusSelector(selector) {
+    if (!mountedHost || !selector) return false;
+    var el = null;
+    try {
+      el = mountedHost.querySelector(selector);
+    } catch (err) {
+      return false;
+    }
+    if (!el && mountedDiagram && (mountedDiagram.id.indexOf("contract:") === 0 || mountedDiagram.id.indexOf("examples:") === 0)) {
+      if ((selector.indexOf("#node-port-") === 0 || selector.indexOf("port:") >= 0) && contractSubTab !== "examples") {
+        contractSubTab = "examples";
+        renderContractWorkspace(mountedDiagram, mountedHost);
+      } else if ((selector.indexOf("#node-") === 0 || selector.indexOf("data-node=") >= 0) && contractSubTab !== "rules") {
+        contractSubTab = "rules";
+        renderContractWorkspace(mountedDiagram, mountedHost);
+      }
+      try {
+        el = mountedHost.querySelector(selector);
+      } catch (err2) {
+        return false;
+      }
+    }
+    if (!el) return false;
+    if (traceState && el.dataset && el.dataset.scrubberPos !== undefined) {
+      updateTraceStep(Number(el.dataset.scrubberPos), true);
+    } else {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    }
+    el.classList.remove("dv-flash");
+    void el.offsetWidth;
+    el.classList.add("dv-flash");
+    return true;
+  }
+
+  function onKeydown(e) {
+    if (!traceState || !mountedDiagram || mountedDiagram.id.indexOf("trace:") !== 0) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) return false;
+
+    if (e.key === "j" || e.key === "J" || e.key === "ArrowDown") {
+      e.preventDefault();
+      updateTraceStep(traceState.currentPos + 1, true);
+      return true;
+    }
+    if (e.key === "k" || e.key === "K" || e.key === "ArrowUp") {
+      e.preventDefault();
+      updateTraceStep(traceState.currentPos - 1, true);
+      return true;
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      updateTraceStep(0, true);
+      return true;
+    }
+    if (e.key === "End") {
+      e.preventDefault();
+      updateTraceStep(Math.max(0, traceState.playableIndices.length - 1), true);
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    mountSheet: mountSheet,
+    focusSelector: focusSelector,
+    onKeydown: onKeydown
+  };
+}
+`;

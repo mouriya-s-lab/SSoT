@@ -142,8 +142,20 @@ export async function verifyStageCleanup(): Promise<number> {
       { "obj.itf.json.qnt": "module A { val x = 1 }\n" },
       "behavior/obj.itf.json.qnt",
     );
+    await verifyCompileErrorDiscard(
+      join(scratch, "itf-plus-named-module"),
+      'import A as A1 from "./obj.itf.json+v"\n  import A as A2 from "./Obj.itf.json+v"\n  import shop_ledger as L from "../.gen/contract"',
+      { "obj.itf.json+v.qnt": "module A { val x = 1 }\n" },
+      "behavior/obj.itf.json+v.qnt",
+    );
+    await verifyCompileErrorDiscard(
+      join(scratch, "itf-space-named-module"),
+      'import A as A1 from "./obj.itf.json (copy)"\n  import A as A2 from "./Obj.itf.json (copy)"\n  import shop_ledger as L from "../.gen/contract"',
+      { "obj.itf.json (copy).qnt": "module A { val x = 1 }\n" },
+      "behavior/obj.itf.json (copy).qnt",
+    );
     await verifyBase(join(scratch, "repo"));
-    return 6;
+    return 8;
   } finally {
     remove(scratch);
   }

@@ -154,6 +154,10 @@ function views(s: Structure): Diagnostic[] {
         out.push(diag("struct.views", view(v.id), v.at, "顶层视图只能有一个，id 为 index；其他元素视图必须写 `of <元素>`"));
         continue;
       }
+      const present = new Set(v.nodes);
+      for (const e of s.elements.values())
+        if (e.parent === null && !present.has(e.fqn))
+          out.push(diag("struct.views", view(v.id), v.at, `视图缺少顶层元素 ${e.fqn}`));
       for (const n of v.nodes)
         if (s.elements.get(n)?.parent !== null)
           out.push(diag("struct.views", view(v.id), v.at, `顶层视图只能含顶层元素，出现了 ${n}`));

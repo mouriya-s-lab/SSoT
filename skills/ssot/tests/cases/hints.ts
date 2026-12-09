@@ -6,13 +6,14 @@ import { hintRules } from "../../scripts/src/rules/hints";
 import type { Mutation } from "../mutations";
 
 const LEDGER = "contract/shop.ledger.vdmsl";
+const API = "contract/shop.api.vdmsl";
 const FLOW = { file: "behavior/flow.qnt", find: null, replace: "module flow { pure val marker = true }\n" } as const;
 
 export const mutations: readonly Mutation[] = [
   {
     id: "hints-export", expect: "hint.export", description: "无 importer 的导出仅提示", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Spare" }, { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Spare = nat;" }],
-    outputIncludes: ["/hint.export]"],
+    outputIncludes: ["shop_ledger`Spare 导出没有其他模块 import", "shop_ledger`Spare 为 struct 导出"],
   },
   {
     id: "hints-single-business", expect: "hint.single-business", description: "架构定义仅被单一业务模块引用", regen: true, expectPass: true,
@@ -21,11 +22,117 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "hints-struct-unread", expect: "hint.struct-unread", description: "struct 导出没有读字段者", regen: true, expectPass: true,
-    edits: [], outputIncludes: ["/hint.struct-unread]"],
+    edits: [], outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+  },
+  {
+    id: "hints-quint-annotation", expect: "hint.struct-unread", description: "接线只在类型标注引用导出，不算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Ticket; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Ticket = token;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure val tickets: Set[L::Ticket] = Set()\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`Ticket 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Ticket 导出没有其他模块 import", "shop_ledger`record 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-structure", expect: "hint.struct-unread", description: "接线按变体和字段读取导出结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Choice; struct R; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Choice = <Left> | <Right>;\n  R :: a : nat b : nat;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure val left = L::Choice_Left\n  pure def first(r: L::R): int = r.a\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Choice 为 struct 导出", "shop_ledger`R 为 struct 导出", "shop_ledger`Choice 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-match", expect: "hint.struct-unread", description: "接线只通过 match 读取导出类型的变体", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Mood; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Mood = <Calm> | <Busy>;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def calm(m: L::Mood): bool = match m { | Mood_Calm => true | Mood_Busy => false }\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Mood 为 struct 导出"],
+  },
+  {
+    id: "hints-quint-unrelated-shape", expect: "hint.export", description: "接线里与导出同字段名或同标签的本地类型和字面量不算消费导出", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct AuditPair; struct R; struct Choice; struct Toggle; struct Glued; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "AuditPair :: auditLeft : nat auditRight : nat;\n  R :: a : nat;\n  Choice = <Left> | <Right>;\n  Toggle = <On> | <Off>;\n  Glued :: a : nat b : nat;\n  OrderId = token;" },
+      { file: API, find: "types struct Reply", replace: "types struct R; struct Reply" },
+      { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  R :: a : bool;\n  Reply = <Accepted> | <Rejected>;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "type OnlyLocal = { auditLeft: bool, auditRight: bool }\n  pure def probe(r: OnlyLocal): bool = r.auditLeft\n  pure val seen = { a: \"local\" }.a\n  type Foreign = | Choice_Left(int) | Choice_Right(int)\n  pure def see(x: Foreign): int = match x { | Choice_Left(n) => n | Choice_Right(n) => n }\n  type LocalToggle = | Toggle_On({}) | Toggle_Off({})\n  pure def flip(t: LocalToggle): int = match t { | Toggle_On(e) => 1 | Toggle_Off(e) => 0 }\n  pure val glued = Rec(\"a:int,b\", 1).field(\"a:int,b\")\n  pure val ORDERS" },
+    ],
+    outputIncludes: [
+      "shop_ledger`AuditPair 导出没有其他模块 import", "shop_ledger`AuditPair 为 struct 导出",
+      "shop_ledger`R 导出没有其他模块 import", "shop_ledger`R 为 struct 导出",
+      "shop_api`R 为 struct 导出",
+      "shop_ledger`Choice 导出没有其他模块 import", "shop_ledger`Choice 为 struct 导出",
+      "shop_ledger`Toggle 导出没有其他模块 import", "shop_ledger`Toggle 为 struct 导出",
+      "shop_ledger`Glued 导出没有其他模块 import", "shop_ledger`Glued 为 struct 导出",
+    ],
+  },
+  {
+    id: "hints-quint-inferred-record", expect: "hint.struct-unread", description: "接线在 forall、fold 累计值、val 绑定的函数结果与记录更新上读字段，推断出的匿名记录与导出同构时算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Fa; struct Fb; struct Fc; struct Fd; struct Fe; struct Wrap; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Fa :: fa : nat;\n  Fb :: fb : nat;\n  Fc :: fc : nat;\n  Fd :: fd : nat;\n  Fe :: fe : nat;\n  Wrap :: inner : Fe;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def viaForall(s: Set[L::Fa]): bool = s.forall(x => x.fa > 0)\n  pure def viaFold(s: Set[int], init: L::Fb): L::Fb = s.fold(init, (acc, n) => { fb: acc.fb + n })\n  pure def mkFc(x: int): L::Fc = { fc: x }\n  pure def viaLet(x: int): int = { val z = mkFc(x) z.fc }\n  pure def viaUpdate(r: L::Fd): int = { ...r, fd: 1 }.fd\n  pure def viaNested(w: L::Wrap): int = { ...w.inner, fe: 1 }.fe\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Fa 为 struct 导出", "shop_ledger`Fb 为 struct 导出", "shop_ledger`Fc 为 struct 导出", "shop_ledger`Fd 为 struct 导出", "shop_ledger`Fe 为 struct 导出", "shop_ledger`Fe 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-alias", expect: "hint.struct-unread", description: "接线经导出别名读取字段，别名与被引用的记录都算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct R; struct Indirect; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "R :: a : nat;\n  Indirect = R;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def see(x: L::Indirect): int = x.a\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Indirect 为 struct 导出", "shop_ledger`Indirect 导出没有其他模块 import", "shop_ledger`R 为 struct 导出", "shop_ledger`R 导出没有其他模块 import"],
+  },
+  {
+    id: "hints-quint-unit-payload", expect: "hint.struct-unread", description: "接线在匿名接收者上 match 无载荷变体组成的导出并类型，或读带可选字段的导出记录（含嵌套），都算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Pick; Picks; struct Opt; struct Holder; struct Deep; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Pick = <Left> | <Right>;\n  Picks = set of Pick;\n  Opt :: f : [nat];\n  Deep :: g : [nat];\n  Holder :: inner : Deep;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def anyLeft(s: L::Picks): bool = s.exists(c => match c { | Pick_Left => true | Pick_Right => false })\n  pure def someF(s: Set[L::Opt]): bool = s.forall(x => Set(x.f).size() > 0)\n  pure def nestedG(s: Set[L::Holder]): bool = s.forall(h => Set(h.inner.g).size() > 0)\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: [
+      "shop_ledger`Pick 导出没有其他模块 import", "shop_ledger`Pick 为 struct 导出",
+      "shop_ledger`Opt 为 struct 导出", "shop_ledger`Deep 导出没有其他模块 import", "shop_ledger`Deep 为 struct 导出", "shop_ledger`Holder 为 struct 导出",
+    ],
+  },
+  {
+    id: "hints-quint-shape-normalize", expect: "hint.struct-unread", description: "结构比对忽略字段顺序、展开具名类型、比对集合/列表/映射的元素，开放行读取不算读取导出", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Sorted; Inner; struct Named; struct Partial; struct Sets; struct Lists; struct Maps; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Sorted :: aa : nat bb : bool;\n  Inner = nat;\n  Named :: numbered : Inner;\n  Partial :: partialField : nat;\n  Sets :: members : set of nat;\n  Lists :: membersList : seq of nat;\n  Maps :: membersMap : map nat to nat;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure val sortedRead = { bb: true, aa: 0 }.aa\n  pure val namedRead = { numbered: 1 }.numbered\n  pure def openRead(r: { partialField: int | rest }): int = r.partialField\n  pure val setRead = { members: Set(1) }.members\n  pure val listRead = { membersList: [1] }.membersList\n  pure val mapRead = { membersMap: Map(1 -> 1) }.membersMap\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`Partial 导出没有其他模块 import", "shop_ledger`Partial 为 struct 导出", "shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: [
+      "shop_ledger`Sorted 导出没有其他模块 import", "shop_ledger`Sorted 为 struct 导出",
+      "shop_ledger`Named 导出没有其他模块 import", "shop_ledger`Named 为 struct 导出",
+      "shop_ledger`Sets 导出没有其他模块 import", "shop_ledger`Sets 为 struct 导出",
+      "shop_ledger`Lists 导出没有其他模块 import", "shop_ledger`Lists 为 struct 导出",
+      "shop_ledger`Maps 导出没有其他模块 import", "shop_ledger`Maps 为 struct 导出",
+    ],
   },
   {
     id: "hints-string", expect: "hint.string", description: "导出类型含字符串结构", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "OrderId = token;", replace: "OrderId = seq of char;" }], outputIncludes: ["/hint.string]"],
+  },
+  {
+    id: "hints-string-seq1", expect: "hint.string", description: "非空字符序列及其所在记录均提示字符串结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Label; struct Labelled" },
+      { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Label = seq1 of char;\n  Labelled :: labels : map nat to Label;" },
+    ],
+    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`Label 的类型结构含 seq of char", "shop_ledger`Labelled 的类型结构含 seq of char"],
+    outputExcludes: ["warning [vdm/hint.string]"],
   },
   {
     id: "hints-sampled", expect: "hint.sampled", description: "恒真 pre 的采样作为提示", regen: true, expectPass: true,
@@ -97,7 +204,7 @@ export function verifyProjections(): number {
   const reader = { ...importer, fieldReads: ["shop_ledger`Thing.value"] };
   function check(id: string, rule: RuleId, count: number, modules: readonly VdmModule[], structure = s): void {
     const project: VdmProject = { modules };
-    const found = hintRules(structure, project).filter((d) => d.rule === rule);
+    const found = hintRules(structure, project, []).filter((d) => d.rule === rule);
     assert.equal(found.length, count, id);
     for (const d of found) {
       assert.equal(d.severity, rule === "contract.body" ? "error" : "info", `${id}: severity`);
@@ -134,7 +241,7 @@ export function verifyProjections(): number {
   check("string-direct", "hint.string", 1, [module([typeDef(text)])]);
   check("string-absent", "hint.string", 0, [producer]);
   check("string-private", "hint.string", 0, [module([typeDef(text)], { exports: [] })]);
-  check("string-seq1-not-seq", "hint.string", 0, [module([typeDef({ kind: "seq1", element: { kind: "char" } })])]);
+  check("string-seq1", "hint.string", 1, [module([typeDef({ kind: "seq1", element: { kind: "char" } })])]);
   const nested: readonly VdmType[] = [
     { kind: "record", module: "shop_ledger", name: "Thing", fields: [{ name: "label", type: text }] },
     { kind: "optional", type: text }, { kind: "map", from: nat, to: text }, { kind: "inmap", from: text, to: nat },

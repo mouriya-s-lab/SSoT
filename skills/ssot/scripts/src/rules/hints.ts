@@ -1,5 +1,7 @@
 // 评审提示只读取编译器投影；只有可确证的命令式体违反是 error。
+import { readFileSync } from "node:fs";
 import type { C4Element, Structure } from "../compile/likec4";
+import type { QuintModule } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global } from "../diag";
 import { ancestors, elementOfModule, isBusiness } from "../model";
@@ -13,8 +15,8 @@ function hasExternalIncoming(s: Structure, e: C4Element): boolean {
 function containsString(t: VdmType, module: string, modules: ReadonlyMap<string, VdmModule>, visiting: Set<string>): boolean {
   switch (t.kind) {
     case "seq":
-      return t.element.kind === "char" || containsString(t.element, module, modules, visiting);
     case "seq1":
+      return t.element.kind === "char" || containsString(t.element, module, modules, visiting);
     case "set":
     case "set1":
       return containsString(t.element, module, modules, visiting);
@@ -66,8 +68,159 @@ function sampled(sample: VdmSample | null, label: string, subject: Subject, d: V
     `${label} 的采样结果全${sample.falseCount === 0 ? "真" : "假"}（true=${sample.trueCount}, false=${sample.falseCount}）；采样不是证明`, "info")];
 }
 
-export function hintRules(structure: Structure, project: VdmProject): Diagnostic[] {
+type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+type JsonObject = { readonly [key: string]: Json };
+
+function isArray(x: Json | undefined): x is readonly Json[] { return Array.isArray(x); }
+function object(x: Json | undefined): JsonObject | null { return x !== null && typeof x === "object" && !isArray(x) ? x : null; }
+function array(x: Json | undefined): readonly Json[] | null { return isArray(x) ? x : null; }
+function id(x: Json | undefined): number | null {
+  const n = object(x)?.id;
+  return typeof n === "number" ? n : null;
+}
+
+interface QuintUses {
+  readonly types: ReadonlySet<string>;
+  readonly operations: ReadonlySet<string>;
+  readonly structReads: ReadonlySet<string>;
+}
+
+function quintUses(project: VdmProject, behavior: readonly QuintModule[]): QuintUses {
+  const types = new Set<string>(), operations = new Set<string>(), structReads = new Set<string>();
+  const generated = new Set(project.modules.map((m) => m.name));
+  for (const q of behavior) {
+    const ir: Json = JSON.parse(readFileSync(q.typecheckOut, "utf8"));
+    const root = object(ir);
+    const table = object(root?.table), inferred = object(root?.types);
+    const resolved = (node: Json | undefined) => id(table?.[String(id(node))]);
+    const typedefs = new Map<number, string>(), variants = new Map<number, string>(), ports = new Map<number, string>();
+    const definitions = new Map<number, JsonObject>();
+    let declarations: readonly Json[] = [];
+    for (const entry of array(root?.modules) ?? []) {
+      const m = object(entry);
+      if (!m || typeof m.name !== "string") continue;
+      const decls = array(m.declarations) ?? [];
+      if (m.name === q.name) declarations = decls;
+      const isGenerated = generated.has(m.name);
+      for (const decl of decls) {
+        const d = object(decl), type = object(d?.type);
+        if (d?.kind !== "typedef" || typeof d.id !== "number") continue;
+        if (type) definitions.set(d.id, type);
+        if (isGenerated && typeof d.name === "string") typedefs.set(d.id, `${m.name}\`${d.name}`);
+      }
+      if (!isGenerated) continue;
+      for (const decl of decls) {
+        const d = object(decl);
+        if (d?.kind !== "def" || typeof d.id !== "number" || typeof d.name !== "string") continue;
+        const expr = object(d.expr);
+        const body = expr?.kind === "lambda" ? object(expr.expr) : expr;
+        if (body?.kind !== "app" || body.opcode !== "variant") continue;
+        const annotation = object(d.typeAnnotation);
+        const result = annotation?.kind === "oper" ? object(annotation.res) : annotation;
+        if (result?.kind !== "const") continue;
+        const target = resolved(result);
+        const key = target === null ? undefined : typedefs.get(target);
+        if (key === undefined || !key.startsWith(`${m.name}\``)) continue;
+        if (key === `${m.name}\`Call`) ports.set(d.id, `${m.name}\`${d.name}`);
+        else variants.set(d.id, key);
+      }
+    }
+    function shapeOf(type: JsonObject | null, seen: ReadonlySet<number>): string | null {
+      switch (type?.kind) {
+        case "int":
+        case "bool":
+        case "str":
+          return type.kind;
+        case "const": {
+          const target = resolved(type);
+          if (target === null || seen.has(target)) return null;
+          return shapeOf(definitions.get(target) ?? null, new Set([...seen, target]));
+        }
+        case "set":
+        case "list": {
+          const elem = shapeOf(object(type.elem), seen);
+          return elem === null ? null : `${type.kind}(${elem})`;
+        }
+        case "fun": {
+          const arg = shapeOf(object(type.arg), seen), res = shapeOf(object(type.res), seen);
+          return arg === null || res === null ? null : `fun(${arg},${res})`;
+        }
+        case "rec":
+        case "tup":
+        case "sum": {
+          const row = object(type.fields);
+          if (row?.kind === "empty") return `${type.kind}{}`;
+          const fields = array(row?.fields);
+          if (row?.kind !== "row" || !fields || object(row.other)?.kind !== "empty") return null;
+          const parts: string[] = [];
+          for (const field of fields) {
+            const f = object(field), inner = shapeOf(object(f?.fieldType), seen);
+            if (typeof f?.fieldName !== "string" || inner === null) return null;
+            parts.push(`${JSON.stringify(f.fieldName)}:${inner}`);
+          }
+          return `${type.kind}{${parts.sort().join(",")}}`;
+        }
+        default:
+          return null;
+      }
+    }
+    const shapes = new Map<string, string[]>();
+    for (const [target, key] of typedefs) {
+      const shape = shapeOf(definitions.get(target) ?? null, new Set([target]));
+      if (shape !== null && (shape.startsWith("rec{") || shape.startsWith("sum{"))) shapes.set(shape, [...(shapes.get(shape) ?? []), key]);
+    }
+    function readStructure(key: string): void { types.add(key); structReads.add(key); }
+    function readReceiver(type: JsonObject | null, shape: "rec" | "sum"): void {
+      const keys: string[] = [];
+      const visited = new Set<number>();
+      while (type?.kind === "const") {
+        const target = resolved(type);
+        if (target === null || visited.has(target)) return;
+        visited.add(target);
+        const key = typedefs.get(target);
+        if (key !== undefined) keys.push(key);
+        type = definitions.get(target) ?? null;
+      }
+      if (type?.kind !== shape) return;
+      const named = keys.length > 0 ? keys : shapes.get(shapeOf(type, visited) ?? "") ?? [];
+      for (const key of named) readStructure(key);
+    }
+    function walk(node: Json): void {
+      if (isArray(node)) return node.forEach(walk);
+      const n = object(node);
+      if (!n) return;
+      const target = resolved(n);
+      if (target !== null) {
+        const type = typedefs.get(target), variant = variants.get(target), port = ports.get(target);
+        if (type !== undefined) types.add(type);
+        if (variant !== undefined) readStructure(variant);
+        if (port !== undefined) operations.add(port);
+      }
+      if (n.kind === "app" && (n.opcode === "field" || n.opcode === "matchVariant")) {
+        const receiver = array(n.args)?.[0];
+        const type = object(object(inferred?.[String(id(receiver))])?.type);
+        readReceiver(type, n.opcode === "field" ? "rec" : "sum");
+      }
+      Object.values(n).forEach(walk);
+    }
+    declarations.forEach(walk);
+  }
+  return { types, operations, structReads };
+}
+
+function quintConsumes(d: Exclude<VdmDefinition, { category: "state" }>, key: string, uses: QuintUses): boolean {
+  switch (d.category) {
+    case "type": return uses.types.has(key);
+    case "operation": return uses.operations.has(key);
+    case "function":
+    case "value": return false;
+    default: return assertNever(d);
+  }
+}
+
+export function hintRules(structure: Structure, project: VdmProject, behavior: readonly QuintModule[]): Diagnostic[] {
   const out: Diagnostic[] = [];
+  const uses = quintUses(project, behavior);
   const owners = elementOfModule(structure);
   const modules = new Map(project.modules.map((m) => [m.name, m]));
   for (const m of project.modules) {
@@ -81,8 +234,9 @@ export function hintRules(structure: Structure, project: VdmProject): Diagnostic
           const isExported = m.exports.some((e) => e.kind === "all" || (e.kind === d.category && e.name === name));
           const consumers = project.modules.filter((consumer) => consumer.name !== m.name && consumer.imports.some((i) =>
             i.module === m.name && i.items.some((item) => item.kind === "all" || (item.kind === d.category && item.name === name))));
-          if (isExported && consumers.length === 0 && !external)
-            out.push(diag("hint.export", subject, vdmPosition(d.location), `${m.name}\`${name} 导出没有其他模块 import，也没有来自 actor 或系统外元素的关系`, "info"));
+          const key = `${m.name}\`${name}`;
+          if (isExported && consumers.length === 0 && !external && !quintConsumes(d, key, uses))
+            out.push(diag("hint.export", subject, vdmPosition(d.location), `${key} 导出没有其他模块 import，没有被 Quint 行为引用，也没有来自 actor 或系统外元素的关系`, "info"));
           if (owner !== undefined && !isBusiness(structure, owner.fqn)) {
             const references = project.modules.filter((consumer) => consumer.name !== m.name && consumer.references.includes(`${m.name}\`${name}`));
             const only = references.length === 1 ? owners.get(references[0]!.name) : undefined;
@@ -92,8 +246,8 @@ export function hintRules(structure: Structure, project: VdmProject): Diagnostic
           if (d.category === "type" && isExported) {
             const struct = m.exports.some((e) => e.kind === "all" || (e.kind === "type" && e.name === name && e.struct));
             const prefix = `${m.name}\`${name}.`;
-            if (struct && !consumers.some((consumer) => consumer.fieldReads.some((read) => read.startsWith(prefix))))
-              out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${m.name}\`${name} 为 struct 导出，但没有 importer 读取其字段`, "info"));
+            if (struct && !uses.structReads.has(key) && !consumers.some((consumer) => consumer.fieldReads.some((read) => read.startsWith(prefix))))
+              out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${key} 为 struct 导出，但没有 importer 或 Quint 行为读取其字段`, "info"));
             if (containsString(d.type, m.name, modules, new Set()))
               out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} 的类型结构含 seq of char`, "info"));
           }

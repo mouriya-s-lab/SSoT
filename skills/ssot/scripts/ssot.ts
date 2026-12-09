@@ -208,7 +208,6 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     ds.push(...moduleRules(s, f.vdmFiles, f.project));
     if (f.project) ds.push(...contractLayeringRules(s, f.project));
     obligationsAt = ds.length;
-    if (f.project) ds.push(...hintRules(s, f.project));
   }
 
   // Quint：在临时目录里对“新生成的” contract.qnt 编译行为文件，使 VDM 的改动立刻体现为 Quint 的编译错误。
@@ -261,6 +260,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }
+  if (s && f.project) ds.push(...hintRules(s, f.project, behavior));
   if (s) ds.push(...vocabRules(s, f.project, behavior));
 
   // 行为验证与回放只在前面没有错误时进行：类型不对时模拟没有意义。证明义务的 FAILED 也是前面的错误：

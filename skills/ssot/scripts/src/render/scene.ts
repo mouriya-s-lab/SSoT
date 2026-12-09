@@ -34,10 +34,13 @@ export interface C4SceneOptions {
   readonly lowerEdgeIndices?: ReadonlySet<number>;
 }
 
-const C4_CARD_WIDTH = 244;
-const C4_CARD_HEIGHT = 102;
-const LAYER_CARD_WIDTH = 256;
-const LAYER_CARD_HEIGHT = 84;
+const C4_CARD_WIDTH = 248;
+const C4_CARD_HEIGHT = 132;
+const C4_PERSON_HEIGHT = 138;
+const C4_STORE_HEIGHT = 148;
+const LAYER_CARD_WIDTH = 264;
+const LAYER_CARD_HEIGHT = 124;
+const LAYER_STORE_HEIGHT = 140;
 const LAYER_GUTTER = 136;
 const ICON_SIZE = 20;
 const SCENE_PAD_X = 32;
@@ -65,8 +68,8 @@ const GROUP_LENS_COLORS = ["#1d5bbf", "#0f766e", "#c2410c", "#6d28d9", "#b45309"
 const TAG_LENS_COLORS = ["#c2410c", "#1d5bbf", "#15803d", "#6d28d9", "#b45309", "#5c5c66"] as const;
 
 const VERIFICATION_META: Readonly<Record<Exclude<VerificationPosture, "none">, { readonly label: string; readonly color: string }>> = {
-  violation: { label: "发现违例或错误", color: "#b91c1c" },
-  warning: { label: "存在告警", color: "#b45309" },
+  violation: { label: "发现违例", color: "#b91c1c" },
+  warning: { label: "存在诊断或待修复", color: "#b45309" },
   verified: { label: "已通过验证", color: "#15803d" },
   pending: { label: "待补全验证", color: "#5c5c66" },
 };
@@ -464,7 +467,13 @@ function buildC4Graph(
         edges: edgesIn(node.id),
       };
     }
-    return { id: node.id, width: C4_CARD_WIDTH, height: C4_CARD_HEIGHT, layoutOptions: partition };
+    const height =
+      node.kind === "store"
+        ? C4_STORE_HEIGHT
+        : node.kind === "person"
+          ? C4_PERSON_HEIGHT
+          : C4_CARD_HEIGHT;
+    return { id: node.id, width: C4_CARD_WIDTH, height, layoutOptions: partition };
   }
   return {
     id: "root",
@@ -591,9 +600,9 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
     else if (sev === "warning") diagnosticWarningCount++;
   }
   const status: VerificationPosture =
-    poFailed > 0 || diagnosticErrorCount > 0
+    poFailed > 0
       ? "violation"
-      : diagnosticWarningCount > 0
+      : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
         ? "warning"
         : poProvable > 0 || poMaybe > 0 || hasSubContract || wiringCount > 0
           ? "verified"
@@ -956,7 +965,7 @@ export async function projectLayersScene(
     children: layers.modules.map((m) => ({
       id: m.module,
       width: LAYER_CARD_WIDTH,
-      height: LAYER_CARD_HEIGHT,
+      height: m.tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
       layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) },
     })),
     edges: layers.imports.map((imp, index) => ({

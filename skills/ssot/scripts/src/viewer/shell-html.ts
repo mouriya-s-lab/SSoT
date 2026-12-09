@@ -43,14 +43,26 @@ ${WORKBENCH_CSS}</style>
 <input type="hidden" id="ssot-nav" value="closed">
 <input type="hidden" id="ssot-inspect" value="">
 <div id="app" class="nav-closed">
-  <div id="hud-nav-pill" class="hud-pill" role="toolbar" aria-label="视图导航">
-    <button type="button" class="hud-icon-btn" id="homeBtn" title="返回系统总览" aria-label="返回系统总览">${ICON_HOME}</button>
-    <button type="button" class="hud-icon-btn" id="backBtn" title="后退 (Alt+←)" aria-label="后退" disabled>${ICON_BACK}</button>
-    <button type="button" class="hud-icon-btn" id="fwdBtn" title="前进 (Alt+→)" aria-label="前进" disabled>${ICON_FWD}</button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button type="button" class="hud-btn" id="navToggle" title="展开或收起视图与模型目录 (B)" aria-label="视图与模型目录" aria-expanded="false" aria-controls="sidebar">${ICON_SIDEBAR}<span class="hud-btn-label">视图与模型</span>${ICON_CHEVRON_DOWN}</button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <nav id="crumbs" aria-label="当前位置"></nav>
+  <div id="hud-top-bar">
+    <div id="hud-nav-pill" class="hud-pill" role="toolbar" aria-label="视图导航">
+      <button type="button" class="hud-icon-btn" id="homeBtn" title="返回系统总览" aria-label="返回系统总览">${ICON_HOME}</button>
+      <button type="button" class="hud-icon-btn" id="backBtn" title="后退 (Alt+←)" aria-label="后退" disabled>${ICON_BACK}</button>
+      <button type="button" class="hud-icon-btn" id="fwdBtn" title="前进 (Alt+→)" aria-label="前进" disabled>${ICON_FWD}</button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button type="button" class="hud-btn" id="navToggle" title="展开或收起视图与模型目录 (B)" aria-label="视图与模型目录" aria-expanded="false" aria-controls="sidebar">${ICON_SIDEBAR}<span class="hud-btn-label">视图与模型</span>${ICON_CHEVRON_DOWN}</button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <nav id="crumbs" aria-label="当前位置"></nav>
+    </div>
+
+    <div id="hud-status-pill" class="hud-pill" role="toolbar" aria-label="搜索、讲解状态与诊断">
+      <button type="button" class="hud-btn" id="cmdSearchBtn" title="搜索视图、对象、契约或流程 (/)" aria-label="搜索">${ICON_SEARCH}<kbd class="kbd-hint">/</kbd></button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button type="button" class="hud-btn" id="explainStatusBtn" title="查看独立讲解层新鲜度" aria-label="讲解状态">${ICON_EXPLAIN}<span class="hud-btn-label" id="explainStatusText">讲解</span></button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button type="button" id="status" aria-expanded="false" aria-controls="diag-drawer"><span class="dot" aria-hidden="true"></span><span id="statusText" role="status" aria-live="polite">准备中</span></button>
+      <span class="hud-sep hud-help-sep" aria-hidden="true"></span>
+      <button type="button" class="hud-icon-btn" id="helpBtn" title="键盘快捷键 (?)" aria-label="键盘快捷键" aria-expanded="false" aria-controls="help-popover">${ICON_HELP}</button>
+    </div>
   </div>
   <div id="view-meta-popover" role="dialog" aria-label="当前视图说明"></div>
 
@@ -82,16 +94,6 @@ ${WORKBENCH_CSS}</style>
     </div>
     <div id="flow-step-body"></div>
   </section>
-
-  <div id="hud-status-pill" class="hud-pill" role="toolbar" aria-label="搜索、讲解状态与诊断">
-    <button type="button" class="hud-btn" id="cmdSearchBtn" title="搜索视图、对象、契约或流程 (/)" aria-label="搜索">${ICON_SEARCH}<kbd class="kbd-hint">/</kbd></button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button type="button" class="hud-btn" id="explainStatusBtn" title="查看独立讲解层新鲜度" aria-label="讲解状态">${ICON_EXPLAIN}<span class="hud-btn-label" id="explainStatusText">讲解</span></button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button type="button" id="status" aria-expanded="false" aria-controls="diag-drawer"><span class="dot" aria-hidden="true"></span><span id="statusText" role="status" aria-live="polite">准备中</span></button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button type="button" class="hud-icon-btn" id="helpBtn" title="键盘快捷键 (?)" aria-label="键盘快捷键" aria-expanded="false" aria-controls="help-popover">${ICON_HELP}</button>
-  </div>
 
   <div id="hud-zoom-pill" class="hud-pill" role="toolbar" aria-label="画布缩放与导出">
     <button type="button" class="hud-icon-btn" id="zoomOut" title="缩小 (-)" aria-label="缩小">${ICON_ZOOM_OUT}</button>

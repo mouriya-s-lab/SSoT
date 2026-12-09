@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { compileLikeC4 } from "./compile/likec4";
 import { type QuintDecl, type QuintModule, compileBehavior } from "./compile/quint";
 import {
@@ -154,6 +154,7 @@ interface ParsedIr {
 
 interface CompiledDesign {
   readonly root: string;
+  readonly failed: boolean;
   readonly vdmModules: readonly VdmModule[];
   readonly quintModules: readonly ExplainQuintInput[];
   readonly diagnostics: readonly Diagnostic[];
@@ -1367,6 +1368,17 @@ function listSidecarModules(designDir: string, carrier: ExplainCarrier): readonl
     .map((f) => basename(f, ".json"));
 }
 
+function relativeLocation(designDir: string, loc: string | null): string | null {
+  if (loc === null) return null;
+  const root = resolve(designDir);
+  const match = /^(.*):(\d+)$/.exec(loc);
+  const filePart = match ? match[1]! : loc;
+  const linePart = match ? `:${match[2]!}` : "";
+  const rel = relative(root, resolve(filePart)).replaceAll("\\", "/");
+  const shown = rel && !rel.startsWith("..") ? rel : filePart;
+  return `${shown}${linePart}`;
+}
+
 function evaluateFormalAgainstSidecars(
   designDir: string,
   formalItems: readonly FormalItem[],
@@ -1420,7 +1432,7 @@ function evaluateFormalAgainstSidecars(
         required: item.required,
         currentVersion: item.version,
         storedVersion: entry?.version ?? null,
-        location: item.location,
+        location: relativeLocation(designDir, item.location),
         formalSnippet: item.formalSnippet,
         diagramId: item.diagramId,
       });
@@ -1446,7 +1458,7 @@ function evaluateFormalAgainstSidecars(
               required: false,
               currentVersion: null,
               storedVersion: sidecar.items[key]?.version ?? null,
-              location: path,
+              location: relativeLocation(designDir, path),
               formalSnippet: null,
               diagramId: null,
             });
@@ -1466,7 +1478,7 @@ function evaluateFormalAgainstSidecars(
             required: false,
             currentVersion: null,
             storedVersion: sidecar.items[key]!.version,
-            location: path,
+            location: relativeLocation(designDir, path),
             formalSnippet: null,
             diagramId,
           });
@@ -1534,7 +1546,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   ]);
   diagnostics.push(...c4.diagnostics);
   if (c4.kind === "failed") {
-    return { root, vdmModules: [], quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], quintModules: [], diagnostics };
   }
 
   const structure = c4.structure;
@@ -1542,19 +1554,19 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const subjectOf = (m: string) => (owner.has(m) ? element(owner.get(m)!) : global);
   diagnostics.push(...vdm.diagnostics);
   if (vdm.kind === "failed") {
-    return { root, vdmModules: [], quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], quintModules: [], diagnostics };
   }
 
   const cycles = importCycleRules(vdm.project, subjectOf);
   diagnostics.push(...cycles);
   if (cycles.length > 0) {
-    return { root, vdmModules: [], quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], quintModules: [], diagnostics };
   }
 
   const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
   diagnostics.push(...contract.diagnostics);
   if (contract.diagnostics.some((d) => d.severity === "error")) {
-    return { root, vdmModules: [], quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], quintModules: [], diagnostics };
   }
 
   const vdmModules = (owner.size > 0
@@ -1564,9 +1576,10 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
 
   const behaviorFiles = listFiles(behaviorDir, ".qnt");
   if (behaviorFiles.length === 0) {
-    return { root, vdmModules, quintModules: [], diagnostics };
+    return { root, failed: false, vdmModules, quintModules: [], diagnostics };
   }
 
+  let quintCompileFailed = false;
   const quintResult = await withTempDir<readonly ExplainQuintInput[]>("/tmp/ssot-explain-", async (stage) => {
     const stagedBehavior = join(stage, "behavior");
     const stagedGen = join(stage, ".gen");
@@ -1594,13 +1607,24 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
     const out: ExplainQuintInput[] = [];
     for (const res of compiled) {
       diagnostics.push(...res.diagnostics);
-      if (res.kind !== "ok" || !isRunnable(res.module)) continue;
+      if (res.kind === "failed") {
+        quintCompileFailed = true;
+        continue;
+      }
+      if (!isRunnable(res.module)) continue;
       const ir: unknown = await Bun.file(res.module.typecheckOut).json();
       const composition = projectComposition(ir, res.module, vdm.project);
       const properties = projectProperties(res.module);
       const participantsProj = projectParticipants(res.module, composition, moduleSubject(structure, res.module));
       if (participantsProj.kind === "invalid") {
         diagnostics.push(...participantsProj.diagnostics);
+        out.push({
+          module: res.module,
+          ir,
+          composition,
+          properties,
+          participants: [],
+        });
         continue;
       }
       out.push({
@@ -1615,7 +1639,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
     return { kind: "discard", value: out };
   });
 
-  return { root, vdmModules, quintModules: quintResult, diagnostics };
+  return { root, failed: quintCompileFailed, vdmModules, quintModules: quintResult, diagnostics };
 }
 
 function collectAllFormalItems(
@@ -1641,7 +1665,7 @@ export async function checkExplain(
 ): Promise<ExplainReport> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
-  if (compiled.diagnostics.some((d) => d.severity === "error")) {
+  if (compiled.failed) {
     return {
       designDir: root,
       ok: false,
@@ -1749,7 +1773,7 @@ export async function writeExplain(
 ): Promise<{ readonly written: number; readonly file: string }> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
-  if (compiled.diagnostics.some((d) => d.severity === "error")) {
+  if (compiled.failed) {
     throw new ExplainError("设计编译失败，无法写入讲解版本");
   }
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules);
@@ -1783,7 +1807,7 @@ export async function pruneExplain(
 ): Promise<{ readonly prunedItems: number; readonly removedFiles: number }> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
-  if (compiled.diagnostics.some((d) => d.severity === "error")) {
+  if (compiled.failed) {
     throw new ExplainError("设计编译失败，无法清理孤立讲解");
   }
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules);
@@ -2183,7 +2207,7 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
       const report = await checkExplain(command.design, command.module !== null ? { module: command.module } : undefined);
       if (command.json) console.log(JSON.stringify(report, null, 2));
       else console.log(formatCheckHuman(report));
-      if (report.error !== null || report.diagnostics.some((d) => d.severity === "error")) return 2;
+      if (report.error !== null) return 2;
       return report.ok ? 0 : 1;
     }
     case "write": {

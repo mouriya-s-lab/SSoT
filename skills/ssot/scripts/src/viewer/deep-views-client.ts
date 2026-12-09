@@ -5,6 +5,7 @@ function createDeepViewsController(ctx) {
   var mountedHost = null;
   var mountedDiagram = null;
   var contractSubTab = "rules";
+  var pendingContractSubTab = null;
   var traceState = null;
 
   function ensureStyles() {
@@ -70,6 +71,11 @@ function createDeepViewsController(ctx) {
       ".dv-fold-row.open .dv-fold-chev{transform:rotate(90deg);}",
       ".dv-fold-list{padding:4px 16px 10px 36px;display:flex;flex-direction:column;gap:4px;}",
       ".dv-fold-item{font-size:12px;color:var(--ink-secondary,#4a4a52);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}",
+      ".target-detail{padding:0;overflow:hidden;}",
+      ".target-detail>summary{display:flex;align-items:center;width:100%;padding:6px 12px;}",
+      ".target-detail>summary svg{transition:transform .16s ease;flex:0 0 auto;}",
+      ".target-detail[open]>summary svg{transform:rotate(90deg);}",
+      ".target-detail>.formula-box,.target-detail>div{margin:0 12px 10px;}",
       ".dv-flash{animation:dvFlash 1.8s ease;}",
       "@keyframes dvFlash{0%{box-shadow:inset 0 0 0 2px var(--behavior-accent,#1d5bbf);background:rgba(29,91,191,0.1);}100%{box-shadow:none;}}",
       "@media (prefers-reduced-motion: reduce){.dv-tab,.dv-btn,.swim-row.dv-row-clickable,.dv-fold-btn,.dv-fold-chev{transition:none;}.dv-flash{animation:none;}}"
@@ -1188,7 +1194,16 @@ function createDeepViewsController(ctx) {
       if (tabBtn) {
         e.preventDefault();
         e.stopPropagation();
-        contractSubTab = tabBtn.dataset.deepTab;
+        var nextTab = tabBtn.dataset.deepTab;
+        if (mountedDiagram && mountedDiagram.id.indexOf("examples:") === 0 && nextTab !== "examples") {
+          var modName = mountedDiagram.id.slice("examples:".length);
+          if (ctx.byId.has("contract:" + modName) && typeof ctx.go === "function") {
+            pendingContractSubTab = nextTab;
+            ctx.go("contract:" + modName, null, "replace", false);
+            return;
+          }
+        }
+        contractSubTab = nextTab;
         if (mountedDiagram && mountedHost) renderContractWorkspace(mountedDiagram, mountedHost);
         return;
       }
@@ -1325,7 +1340,8 @@ function createDeepViewsController(ctx) {
     }
 
     if (diagram.id.indexOf("contract:") === 0) {
-      contractSubTab = "rules";
+      contractSubTab = pendingContractSubTab || "rules";
+      pendingContractSubTab = null;
       renderContractWorkspace(diagram, hostEl);
       return;
     }

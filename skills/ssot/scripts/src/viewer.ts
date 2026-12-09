@@ -348,12 +348,14 @@ const COORDINATOR_JS = String.raw`
   }
 
   function setFlowsMenuOpen(open) {
+    if (open) setFilterStripOpen(false);
     flowsMenu.classList.toggle("open", open);
     flowsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) renderFlowsMenu();
   }
 
   function setFilterStripOpen(open) {
+    if (open) setFlowsMenuOpen(false);
     filterStrip.classList.toggle("open", open);
     filterBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) renderFilterStrip();
@@ -517,7 +519,7 @@ const COORDINATOR_JS = String.raw`
     const ic = icons();
     const parts = [];
     if (crossOrigin && byId.has(crossOrigin.id)) {
-      parts.push('<button type="button" class="crumb-origin" data-origin="1">' + ic.arrowLeft + "<span>" + esc(crossOrigin.title) + "</span></button>");
+      parts.push('<button type="button" class="crumb-origin" data-origin="1"><span class="crumb-origin-arrow" aria-hidden="true">' + ic.arrowLeft + '</span><span class="crumb-origin-label">' + esc(crossOrigin.title) + "</span></button>");
     }
     const chain = [];
     const seen = new Set([cur.id]);
@@ -625,6 +627,10 @@ const COORDINATOR_JS = String.raw`
     }
     const w = wb.wirings[state.flow.wiringModule];
     flowPlayer.classList.add("open");
+    const lensRect = hudLensRow.getBoundingClientRect();
+    if (lensRect.bottom > 0) {
+      flowPlayer.style.top = Math.round(lensRect.bottom + 8) + "px";
+    }
     flowsBtn.classList.add("active");
 
     const traceKeys = w.traces ? Object.keys(w.traces) : [];
@@ -1079,6 +1085,7 @@ const COORDINATOR_JS = String.raw`
     }
 
     setFlowsMenuOpen(false);
+    setFilterStripOpen(false);
     if (targetView && (!state.current || state.current.id !== targetView)) {
       go(targetView, null, "push", false);
     }
@@ -1475,6 +1482,7 @@ const COORDINATOR_JS = String.raw`
     }
     const item = e.target.closest("[data-nav]");
     if (item) {
+      setNavOpen(false);
       go(item.dataset.nav, null, "push", false);
     }
   });
@@ -1497,11 +1505,13 @@ const COORDINATOR_JS = String.raw`
     }
     const fqnBtn = e.target.closest("[data-model-fqn]");
     if (fqnBtn) {
+      setNavOpen(false);
       locateElement(fqnBtn.dataset.modelFqn);
       return;
     }
     const openBtn = e.target.closest("[data-model-open]");
     if (openBtn && byId.has(openBtn.dataset.modelOpen)) {
+      setNavOpen(false);
       go(openBtn.dataset.modelOpen, null, "push", false);
     }
   });
@@ -1584,6 +1594,7 @@ const COORDINATOR_JS = String.raw`
         searchInput.blur();
       } else if (e.key === "Enter" && e.target === searchInput && firstMatch) {
         e.preventDefault();
+        setNavOpen(false);
         if (firstMatch.kind === "element") locateElement(firstMatch.fqn);
         else go(firstMatch.id, firstMatch.node, "push", false);
       }

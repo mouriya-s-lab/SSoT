@@ -400,8 +400,12 @@ function createCanvasController(ctx) {
   function statusBadgeHtml(v) {
     if (!v) return "";
     const ic = icons();
-    if (v.status === "violation" || v.diagnosticErrorCount > 0) {
+    const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
+    if (hasRealViolation) {
       return '<span class="wb-node-status is-violation">' + ic.alert + "<span>违例</span></span>";
+    }
+    if (v.diagnosticErrorCount > 0) {
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待修复</span></span>";
     }
     if (v.status === "warning" || v.diagnosticWarningCount > 0) {
       return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待核</span></span>";

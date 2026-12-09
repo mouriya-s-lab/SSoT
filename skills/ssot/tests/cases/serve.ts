@@ -183,10 +183,13 @@ export async function verifyServeViewer(): Promise<number> {
       await page.waitForSelector('#tree [data-nav="layers"]');
 
       await page.click('#tree [data-nav="layers"]');
+      await page.waitForFunction(() => document.getElementById("app")?.classList.contains("nav-closed"));
       await page.waitForSelector("#node-shop_api");
       await page.dblclick("#node-shop_api");
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
 
+      await page.click("#navToggle");
+      await page.waitForSelector('#tree [data-nav="wirings"]');
       await page.click('#tree [data-nav="wirings"]');
       await page.waitForFunction(() => location.hash === "#/wirings");
       await page.locator('#sheet-host [data-open^="wiring:"]').first().click();

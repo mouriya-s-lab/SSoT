@@ -181,16 +181,8 @@ export function isRunnable(q: QuintModule): boolean {
 
 export function moduleSubject(s: Structure, q: QuintModule): Extract<Subject, { kind: "behavior" }> {
   const owner = elementOfModule(s);
-  const fqns = new Set<string>();
-  for (const d of q.decls) {
-    for (const m of d.modules) {
-      const fqn = owner.get(m);
-      if (fqn !== undefined) fqns.add(fqn);
-    }
-    const typeOwner = d.varType && owner.get(d.varType.module);
-    if (typeOwner) fqns.add(typeOwner);
-  }
-  return { kind: "behavior", module: q.name, fqns: [...fqns].sort() };
+  const fqns = [...new Set(q.contracts.flatMap((m) => (owner.has(m) ? [owner.get(m)!] : [])))].sort();
+  return { kind: "behavior", module: q.name, fqns };
 }
 
 export function callRules(s: Structure, behavior: readonly QuintModule[], callModules: readonly string[]): Diagnostic[] {

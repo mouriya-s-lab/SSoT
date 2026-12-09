@@ -127,7 +127,7 @@ export async function baseChanges(
       const module = basename(name, ".qnt");
       const q = behavior.find((b) => b.name === module);
       let modules: readonly string[];
-      if (q !== undefined) modules = q.decls.flatMap((d) => [...d.modules, ...(d.varType ? [d.varType.module] : [])]);
+      if (q !== undefined) modules = q.contracts;
       else {
         const current = join(design, path);
         const before = existsSync(current) ? null : git(toplevel, ["show", `${rev}:${file}`]);

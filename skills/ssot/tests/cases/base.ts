@@ -3,11 +3,8 @@ import type { Baseline, FixtureMutation } from "../run";
 const index = { args: ["--scope", "index", "--base", "HEAD"], expect: "-", expectPass: true, regen: false };
 const base: Baseline = { design: "base", committed: [], removed: [] };
 const example: Baseline = { design: "example", committed: [], removed: [] };
-const extra: Baseline = {
-  design: "base",
-  committed: [{ file: "behavior/extra.qnt", find: null, replace: 'module extra {\n  import shop_ledger as L from "../.gen/contract"\n  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)\n}\n' }],
-  removed: ["behavior/extra.qnt"],
-};
+const helper = { file: "behavior/extra.qnt", find: null, replace: 'module extra {\n  import shop_ledger as L from "../.gen/contract"\n  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)\n}\n' };
+const extra: Baseline = { design: "base", committed: [helper], removed: ["behavior/extra.qnt"] };
 const model = (find: string, replace: string) => ({ file: "structure/model.c4", find, replace });
 const checkout = (find: string, replace: string) => ({ file: "structure/checkout.c4", find, replace });
 
@@ -46,6 +43,11 @@ export const mutations: readonly FixtureMutation[] = [
   {
     ...index, args: ["--scope", "shopLayer", "--base", "HEAD"], baseline: extra, id: "base-behavior-deleted-inside", description: "删除的行为文件按 <rev> 时引用的契约模块归属，属于当前切片时不越界",
     edits: [],
+    outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
+  },
+  {
+    ...index, args: ["--scope", "shopLayer", "--base", "HEAD"], baseline: base, id: "base-behavior-typed-inside", description: "新增的辅助行为文件只在类型标注里引用 shop_ledger，编译后按它归属，属于当前切片时不越界",
+    edits: [helper],
     outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
   },
   {

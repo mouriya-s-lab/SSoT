@@ -22,6 +22,17 @@ const unrelatedModule = {
 `,
 };
 
+const typedHelper = {
+  file: "behavior/typedhelper.qnt",
+  find: null,
+  replace: `module typedhelper {
+  import shop_ledger as L from "../.gen/contract"
+  assume badAssume = true
+  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)
+}
+`,
+};
+
 export const mutations: readonly Mutation[] = [
   {
     id: "scope-behavior-outside",
@@ -50,6 +61,15 @@ export const mutations: readonly Mutation[] = [
     args: ["--scope", "shopLayer"],
     expect: "behavior.assume",
     outputIncludes: ["behavior.assume] behavior flow"],
+  },
+  {
+    id: "scope-behavior-typed-inside",
+    description: "只在 def 的类型标注里引用 shop_ledger 的辅助模块属于 shopLayer，仍报告 assume",
+    edits: [typedHelper],
+    regen: false,
+    args: ["--scope", "shopLayer"],
+    expect: "behavior.assume",
+    outputIncludes: ["behavior.assume] behavior typedhelper"],
   },
   {
     id: "attribution-call-payload-outside",

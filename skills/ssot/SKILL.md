@@ -148,7 +148,7 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
 
-参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、`--scope`/`--base`/`--samples`/`--steps`/`--seed`/`--deadline`/`--out` 缺值、`--samples`/`--steps` 不是正整数、`--deadline` 不是正的秒数，以及 `check` 的 `--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行，缺少 design 或 `hotspots` 的路径时只打印用法行。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON；`ssot hotspots <路径>` 的 `--top` 不合法或选项未知时，打印它自己的 kind 为 `failed` 的 JSON。
+参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、`--scope`/`--base`/`--samples`/`--steps`/`--seed`/`--deadline`/`--out` 缺值、`--samples`/`--steps` 不是正整数、`--deadline` 不是正的秒数，以及 `check` 的 `--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行，缺少 design 或 `hotspots` 的路径时只打印用法行。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON；`ssot hotspots <路径>` 的选项被拒（`--top` 不是正整数、`--since` 不是 git 可识别的日期、选项未知或缺值）时，只打印它自己的 kind 为 `failed` 的 JSON，以 `2` 退出。
 
 `check` 的退出码：`0` 通过；`1` 有 error；`2` 用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 没有 error，但有 `resource.deadline`（验证没做完，不是设计被拒绝）。`status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报“验证没有做完”，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
 

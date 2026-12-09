@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { assertNever } from "./diag";
 
-export type TempDirOutcome<T> = { readonly kind: "discard"; readonly value: T } | { readonly kind: "retain"; readonly value: T };
+type TempDirOutcome<T> = { readonly kind: "discard"; readonly value: T } | { readonly kind: "retain"; readonly value: T };
 
 export async function withTempDir<T>(prefix: string, body: (dir: string) => Promise<TempDirOutcome<T>>): Promise<T> {
   const dir = mkdtempSync(prefix);

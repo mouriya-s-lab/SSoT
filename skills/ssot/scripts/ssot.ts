@@ -8,7 +8,6 @@
 //   ssot eval     <design> <模块> <表达式> [--bind ...]
 //   ssot status   <design> [--deadline 秒]
 //   ssot hotspots <路径> [--top N] [--since <日期>]
-// check 的退出码：0 通过；1 有 error；2 用法错误；3 没有 error 但有 resource.deadline（验证未完成）。
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
@@ -319,10 +318,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
 }
 
 function citesTrace(stage: string, text: string): boolean {
-  return text.split(`${stage}/`).slice(1).some((rest) => {
-    const trace = /^(\S+?\.itf\.json)(?![\w.-])/.exec(rest)?.[1];
-    return trace !== undefined && existsSync(join(stage, trace));
-  });
+  return text.split(`${stage}/`).slice(1).some((rest) => /^\S+?\.itf\.json(?![\w.-])/.test(rest));
 }
 
 function exitOf(ds: readonly Diagnostic[]): 0 | 1 | 3 {
@@ -458,7 +454,7 @@ function parseCommand(argv: readonly string[]): Parsed {
   switch (cmd) {
     case "gen": case "serve": return { kind: "command", command: { kind: cmd, l } };
     case "render": return { kind: "command", command: { kind: cmd, l, out } };
-    case "status": return { kind: "command", command: { kind: cmd, l, options } };
+    case "status": return { kind: "command", command: { kind: cmd, l, options: { ...options, scope: null } } };
     case "check":
       if (base !== null && scope === null) return { kind: "usage", message: "--base 需要与 --scope 一起使用" };
       return { kind: "command", command: { kind: cmd, l, options, base } };
@@ -502,11 +498,9 @@ async function main(argv: readonly string[]): Promise<number> {
     case "eval":
       exitOnSignal();
       return evalCommand(await front(command.l, "none"), command.request);
-    case "status": {
+    case "status":
       exitOnSignal();
-      const { l, options } = command;
-      return status(l, { ...options, scope: null });
-    }
+      return status(command.l, command.options);
     case "check": {
       exitOnSignal();
       const { l, options, base } = command;

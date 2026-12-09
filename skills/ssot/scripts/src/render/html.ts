@@ -862,7 +862,8 @@ export function traceHtml(
         if (row.call !== null) {
           const cName = contractNames.get(row.call.contract) ?? row.call.contract;
           const opName = row.call.operation ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation) : row.call.label;
-          const callQuotes = quoteScope.modules.get(row.call.contract) ?? quotes;
+          const callQuotes = quoteScope.modules.get(row.call.contract);
+          if (callQuotes === undefined) throw new Error(`轨迹调用的 ${row.call.contract} 不是契约模块`);
           const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => readableCellText(a, callQuotes)).join(", ")})` : "";
           const retText = row.call.result !== null ? `返回：${readableCellText(row.call.result, callQuotes)}` : "";
           barHtml = `<div class="action-bar call">

@@ -536,6 +536,103 @@ end shop_ledger
   assert.deepEqual(html.match(/返回：(?:账本已终结|接口已受理)/g), ["返回：账本已终结"]);
 }
 
+async function verifyCompetingImportQuote(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "competing-quote");
+  editModel(dir, s => s.replace("reports = container 'Reports' {", "reports = container 'Reports' {\n      #contract"));
+  writeFileSync(join(dir, "contract/shop.reports.vdmsl"), `module shop_reports
+exports types struct Receipt
+definitions
+types
+  -- 报表结果：Done=报表已归档
+  Receipt = <Done>;
+end shop_reports
+`);
+  writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), `module shop_ledger
+exports types struct Status
+definitions
+types
+  -- 底层状态：Done=底层已完成
+  Status = <Done>;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "contract/shop.api.vdmsl"), `module shop_api
+imports from shop_reports types Receipt,
+        from shop_ledger types Status
+exports operations ping : () ==> shop_ledger\`Status
+definitions
+operations
+  ping() r : shop_ledger\`Status
+  post r = <Done>;
+end shop_api
+`);
+  writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_reports as Report from "../.gen/contract"
+  import shop_api as Api from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  var lastCall: Call
+  var finished: bool
+  action init = all { lastCall' = NoCall, finished' = false }
+  action doFinish = all { not(finished), finished' = true, lastCall' = shop_api(Api::ping({ result: Ledger::Status_Done })) }
+  action idle = all { finished, finished' = finished, lastCall' = NoCall }
+  action step = any { doFinish, idle }
+  pure val participant_u = Set("doFinish", "idle")
+  val safety = true
+  val witnessDone = finished
+}
+`);
+  const site = await buildSite(join(dir, "structure"));
+  if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
+  const html = (id: string) => {
+    const content = site.diagrams.find(d => d.id === id)?.content;
+    if (content?.kind !== "html") throw new Error(`缺少 ${id} HTML`);
+    return content.html.html;
+  };
+  const trace = html("trace:flow:witnessDone");
+  assert.deepEqual(trace.match(/返回：[^<]*/g), ["返回：Done"]);
+  assert.ok(!html("contract:shop_api").includes("报表已归档"), "shop_api 的契约摘要不应显示 shop_reports 的含义");
+}
+
+async function verifyVariantBoard(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "variant-board");
+  writeFileSync(join(dir, "contract/shop.api.vdmsl"), `module shop_api
+exports operations ping : () ==> bool
+definitions
+operations
+  ping() r : bool
+  post r;
+end shop_api
+`);
+  writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), `module shop_ledger
+exports
+  types struct Lookup
+  operations find : () ==> Lookup
+definitions
+types
+  Lookup = <Not_Found> | <Found>;
+operations
+  find() r : Lookup
+  post r = <Not_Found>;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  var lastCall: Call
+  var finished: bool
+  action init = all { lastCall' = NoCall, finished' = false }
+  action doFind = all { not(finished), finished' = true, lastCall' = shop_ledger(Ledger::find({ result: Ledger::Lookup_Not_Found })) }
+  action idle = all { finished, finished' = finished, lastCall' = NoCall }
+  action step = any { doFind, idle }
+  pure val participant_u = Set("doFind", "idle")
+  val safety = true
+  val witnessDone = finished
+}
+`);
+  const html = await witnessHtml(dir);
+  assert.deepEqual(html.match(/返回：[^<]*/g), ["返回：Not_Found"]);
+}
+
 async function verifyTransitiveQuote(stage: string, local: boolean): Promise<void> {
   const dir = join(stage, local ? "abc-local" : "abc");
   mkdirSync(dir);
@@ -575,6 +672,7 @@ end shop_api
   const { html } = contractSummaryHtml(api, projectBox(api, []), glossaries.get(api.name)!, []);
   const promise = `<strong>业务承诺：</strong>返回 「${local ? "本地已完成" : "底层已完成"}」。`;
   assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
+  assert.equal(glossaries.get(api.name)!.types.get("Status")?.title, "底层状态");
 }
 
 export async function verifyRenderProjections(): Promise<number> {
@@ -721,10 +819,12 @@ export async function verifyRenderProjections(): Promise<number> {
     await verifySingleStep(stage);
     verifyCollectionDifferences();
     await verifyVariantNames(stage);
+    await verifyVariantBoard(stage);
     await verifyTraceQuoteOwner(stage);
+    await verifyCompetingImportQuote(stage);
     await verifyTransitiveQuote(stage, false);
     await verifyTransitiveQuote(stage, true);
-    return 52;
+    return 57;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

@@ -6,7 +6,7 @@ import { type ExampleModule, type ProofObligation, checkObligations, compileVdm,
 import { type Diagnostic, assertNever, element, global } from "./diag";
 import { generateContract } from "./gen/contract";
 import { elementOfModule } from "./model";
-import { importCycleRules, isRunnable } from "./rules/cross";
+import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { structureRules } from "./rules/structure";
 import { type AccessTable, projectAccess } from "./render/access";
 import { type BoxDiagram, projectBox } from "./render/box";
@@ -121,7 +121,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       if (m.kind !== "ok" || !isRunnable(m.module)) return null;
       const ir: unknown = await Bun.file(m.module.typecheckOut).json();
       const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
-      const participants = projectParticipants(m.module, diagram);
+      const participants = projectParticipants(m.module, diagram, moduleSubject(s, m.module));
       if (participants.kind === "invalid") {
         return { module: m.module, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }

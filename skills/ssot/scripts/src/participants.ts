@@ -21,7 +21,7 @@ const PARTICIPANT = "participant_", RUN = "run_";
 export function projectParticipants(
   module: QuintModule,
   composition: CompositionDiagram,
-  subject: Extract<Subject, { kind: "behavior" }> = { kind: "behavior", module: module.name, fqns: [] },
+  subject: Extract<Subject, { kind: "behavior" }>,
 ): ParticipantProjection {
   const steps = composition.nodes.flatMap((n) => n.kind === "step" ? [n.id] : []);
   const isStep = new Set(steps);

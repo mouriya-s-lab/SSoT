@@ -6,6 +6,7 @@ import { hintRules } from "../../scripts/src/rules/hints";
 import type { Mutation } from "../mutations";
 
 const LEDGER = "contract/shop.ledger.vdmsl";
+const API = "contract/shop.api.vdmsl";
 const FLOW = { file: "behavior/flow.qnt", find: null, replace: "module flow { pure val marker = true }\n" } as const;
 
 export const mutations: readonly Mutation[] = [
@@ -52,6 +53,32 @@ export const mutations: readonly Mutation[] = [
     ],
     outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
     outputExcludes: ["shop_ledger`Mood 为 struct 导出"],
+  },
+  {
+    id: "hints-quint-unrelated-shape", expect: "hint.export", description: "接线里与导出同字段名或同标签的本地类型和字面量不算消费导出", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct AuditPair; struct R; struct Choice; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "AuditPair :: auditLeft : nat auditRight : nat;\n  R :: a : nat;\n  Choice = <Left> | <Right>;\n  OrderId = token;" },
+      { file: API, find: "types struct Reply", replace: "types struct R; struct Reply" },
+      { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  R :: a : bool;\n  Reply = <Accepted> | <Rejected>;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "type OnlyLocal = { auditLeft: bool, auditRight: bool }\n  pure def probe(r: OnlyLocal): bool = r.auditLeft\n  pure val seen = { a: \"local\" }.a\n  type Foreign = | Choice_Left(int) | Choice_Right(int)\n  pure def see(x: Foreign): int = match x { | Choice_Left(n) => n | Choice_Right(n) => n }\n  pure val ORDERS" },
+    ],
+    outputIncludes: [
+      "shop_ledger`AuditPair 导出没有其他模块 import", "shop_ledger`AuditPair 为 struct 导出",
+      "shop_ledger`R 导出没有其他模块 import", "shop_ledger`R 为 struct 导出",
+      "shop_api`R 为 struct 导出",
+      "shop_ledger`Choice 导出没有其他模块 import", "shop_ledger`Choice 为 struct 导出",
+    ],
+  },
+  {
+    id: "hints-quint-alias", expect: "hint.struct-unread", description: "接线经导出别名读取字段，别名与被引用的记录都算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct R; struct Indirect; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "R :: a : nat;\n  Indirect = R;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def see(x: L::Indirect): int = x.a\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Indirect 为 struct 导出", "shop_ledger`Indirect 导出没有其他模块 import", "shop_ledger`R 为 struct 导出", "shop_ledger`R 导出没有其他模块 import"],
   },
   {
     id: "hints-string", expect: "hint.string", description: "导出类型含字符串结构", regen: true, expectPass: true,

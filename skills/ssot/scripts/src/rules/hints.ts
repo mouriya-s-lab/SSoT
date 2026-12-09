@@ -79,19 +79,6 @@ function id(x: Json | undefined): number | null {
   return typeof n === "number" ? n : null;
 }
 
-function rowNames(type: JsonObject): Set<string> | null {
-  const row = object(type.fields);
-  const fields = array(row?.fields);
-  if (row?.kind !== "row" || !fields) return null;
-  const names = new Set<string>();
-  for (const field of fields) {
-    const name = object(field)?.fieldName;
-    if (typeof name !== "string") return null;
-    names.add(name);
-  }
-  return names;
-}
-
 interface QuintUses {
   readonly types: ReadonlySet<string>;
   readonly operations: ReadonlySet<string>;
@@ -107,34 +94,24 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
     const table = object(root?.table), inferred = object(root?.types);
     const resolved = (node: Json | undefined) => id(table?.[String(id(node))]);
     const typedefs = new Map<number, string>(), variants = new Map<number, string>(), ports = new Map<number, string>();
-    const sums = new Map<string, Set<string>>(), records = new Map<string, Set<string>>();
-    const aliases = new Map<number, JsonObject>();
+    const definitions = new Map<number, JsonObject>();
     let declarations: readonly Json[] = [];
     for (const entry of array(root?.modules) ?? []) {
       const m = object(entry);
       if (!m || typeof m.name !== "string") continue;
       const decls = array(m.declarations) ?? [];
       if (m.name === q.name) declarations = decls;
-      if (!generated.has(m.name)) {
-        for (const decl of decls) {
-          const d = object(decl), type = object(d?.type);
-          if (d?.kind === "typedef" && typeof d.id === "number" && type) aliases.set(d.id, type);
-        }
-        continue;
-      }
+      const isGenerated = generated.has(m.name);
       const localTypes = new Map<number, string>();
       for (const decl of decls) {
-        const d = object(decl);
-        if (d?.kind !== "typedef" || typeof d.id !== "number" || typeof d.name !== "string") continue;
-        const key = `${m.name}\`${d.name}`;
+        const d = object(decl), type = object(d?.type);
+        if (d?.kind !== "typedef" || typeof d.id !== "number") continue;
+        if (type) definitions.set(d.id, type);
+        if (!isGenerated || typeof d.name !== "string") continue;
         localTypes.set(d.id, d.name);
-        typedefs.set(d.id, key);
-        const type = object(d.type);
-        if (type?.kind === "rec") {
-          const fields = rowNames(type);
-          if (fields) records.set(key, fields);
-        }
+        typedefs.set(d.id, `${m.name}\`${d.name}`);
       }
+      if (!isGenerated) continue;
       for (const decl of decls) {
         const d = object(decl);
         if (d?.kind !== "def" || typeof d.id !== "number" || typeof d.name !== "string") continue;
@@ -148,37 +125,22 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         const name = target === null ? undefined : localTypes.get(target);
         if (name === undefined) continue;
         if (name === "Call") ports.set(d.id, `${m.name}\`${d.name}`);
-        else {
-          const key = `${m.name}\`${name}`;
-          variants.set(d.id, key);
-          const labels = sums.get(key) ?? new Set<string>();
-          labels.add(d.name);
-          sums.set(key, labels);
-        }
+        else variants.set(d.id, `${m.name}\`${name}`);
       }
     }
     function readStructure(key: string): void { types.add(key); structReads.add(key); }
-    function readReceiver(type: JsonObject | null, field: boolean): void {
-      const candidates = field ? records : sums;
-      if (type?.kind === "const") {
-        const visited = new Set<number>();
-        while (type?.kind === "const") {
-          const target = resolved(type);
-          if (target === null || visited.has(target)) return;
-          const key = typedefs.get(target);
-          if (key !== undefined) {
-            if (candidates.has(key)) readStructure(key);
-            return;
-          }
-          visited.add(target);
-          type = aliases.get(target) ?? null;
-        }
+    function readReceiver(type: JsonObject | null, shape: "rec" | "sum"): void {
+      const keys: string[] = [];
+      const visited = new Set<number>();
+      while (type?.kind === "const") {
+        const target = resolved(type);
+        if (target === null || visited.has(target)) return;
+        visited.add(target);
+        const key = typedefs.get(target);
+        if (key !== undefined) keys.push(key);
+        type = definitions.get(target) ?? null;
       }
-      if (type?.kind !== (field ? "rec" : "sum")) return;
-      const names = rowNames(type);
-      if (names) for (const [key, expected] of candidates) {
-        if (names.size === expected.size && names.isSubsetOf(expected)) readStructure(key);
-      }
+      if (type?.kind === shape) for (const key of keys) readStructure(key);
     }
     function walk(node: Json): void {
       if (isArray(node)) return node.forEach(walk);
@@ -194,7 +156,7 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
       if (n.kind === "app" && (n.opcode === "field" || n.opcode === "matchVariant")) {
         const receiver = array(n.args)?.[0];
         const type = object(object(inferred?.[String(id(receiver))])?.type);
-        readReceiver(type, n.opcode === "field");
+        readReceiver(type, n.opcode === "field" ? "rec" : "sum");
       }
       Object.values(n).forEach(walk);
     }

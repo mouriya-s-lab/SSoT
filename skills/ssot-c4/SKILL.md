@@ -161,7 +161,7 @@ view serviceView of checkout.service {
 
 ## 七、禁止
 
-操作名、类型名、状态字段、数据内容、取值、先后次序、需求编号、依据与论证、决策记录、注释里的解释，都不写进 LikeC4。视图的样式与布局规则也不写：形状、颜色、图例、分组与纵向顺序由 `ssot render` 从模型画出。工具扫描元素种类、标签、metadata 与视图里写下的规则，标题与描述交给渲染图评审。
+操作名、类型名、状态字段、数据内容、取值、先后次序、需求编号、依据与论证、决策记录、注释里的解释，都不写进 LikeC4。视图的样式与布局规则也不写：形状、颜色、图例、分组与纵向顺序由 `ssot render` 从模型画出。工具扫描元素种类、标签、metadata（`group` 的组名除外）与视图里写下的规则，标题与描述交给渲染图评审。
 
 ## 八、自查渲染图
 
@@ -179,7 +179,7 @@ view serviceView of checkout.service {
 | `struct.layering` | actor 带 `#business`；`#business` 重复标在业务元素的后代上 |
 | `struct.views` | `index` 缺失、不唯一或漏了顶层元素；有子元素的元素没有恰好一个 `view of`；视图显示孙辈或无关的外部元素；动态视图；元素视图里写了 `group`、`rank`、`autoLayout`、样式或 `global style` 规则；部署视图里写了样式或 `autoLayout` 规则；`views` 块里写了样式规则 |
 | `struct.ids` | 带 `#contract` 的元素或其祖先的 id 含字母数字以外的字符（模块名由 fqn 映射） |
-| `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约或行为里的名字；`metadata group` 的组名是自然语言短语，不扫描 |
+| `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约或行为里的名字；元素与关系上 `metadata group` 的值一律不扫描 |
 | `contract.module` | `#contract` 写在有子元素的元素上；`#contract` 与契约文件、模块名不一一对应 |
 | `gen.fresh` | `.gen/structure.json` 与重新生成的结果不一致（它只由 `ssot gen` 写出，不手改） |
 

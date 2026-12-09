@@ -141,10 +141,11 @@ export const mutations: readonly Mutation[] = [
   {
     id: "vocab-group-label",
     expect: "-",
-    description: "分组名称可以包含 VDM 状态名与字段名",
+    description: "元素与关系的分组名称可以包含 VDM 状态名与字段名",
     edits: [
       { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
       { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
+      { file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        group 'Ledger entries'\n      }\n    }" },
     ],
     regen: true,
     expectPass: true,

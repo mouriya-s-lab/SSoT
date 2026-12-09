@@ -72,7 +72,7 @@ module cancellation {
   import checkout_inventory as Inv from "../.gen/contract"
 ```
 
-`.gen/contract.qnt` 由 `ssot gen` 写出，不手改。行为里不声明与契约的类型、操作或函数同名的东西；行为自己的概念在本模块定义一次。
+`.gen/contract.qnt` 由 `ssot gen` 写出，不手改。行为里不声明与契约的类型、`state`、操作或函数同名的东西；行为自己的概念在本模块定义一次。
 
 ## 三、契约盒子的端口与反馈线
 

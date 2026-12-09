@@ -401,12 +401,43 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
   }
 }
 
+async function verifyMissingParticipantsDegradesCleanly(): Promise<number> {
+  const copy = mkdtempSync("/tmp/ssot-explain-nopart-");
+  try {
+    cpSync(BASE, copy, { recursive: true });
+    const flowPath = join(copy, "behavior", "flow.qnt");
+    const stripped = readFileSync(flowPath, "utf8")
+      .split("\n")
+      .filter((line) => !line.includes("participant_"))
+      .join("\n");
+    writeFileSync(flowPath, stripped);
+    const cli = await runCli(["explain", "check", copy, "--json"]);
+    assert.equal(cli.code, 1, `expected exit 1 with missing participants, got ${cli.code}: ${cli.stdout}`);
+    const parsed = JSON.parse(cli.stdout) as ExplainReport;
+    assert.equal(parsed.error, null, "missing participants must not abort explain check");
+    assert.ok(parsed.summary.missing > 0, "should still enumerate missing explain items");
+    assert.ok(
+      parsed.items.some((it) => it.carrier === "quint" && it.module === "flow" && it.key === "action:doPlace"),
+      "should still enumerate Quint actions when participants are missing",
+    );
+    for (const it of parsed.items) {
+      if (it.location !== null) {
+        assert.ok(!it.location.startsWith("/"), `location must be design-relative, got ${it.location}`);
+      }
+    }
+    return 5;
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
 export async function verifyExplainLayer(): Promise<number> {
   const counts = await Promise.all([
     verifyBaseLifecycle(),
     verifyExampleHelperPropagation(),
     verifyBrokenCompileExitCode(),
     verifyBaseIgnoresExplainDir(),
+    verifyMissingParticipantsDegradesCleanly(),
   ]);
   return counts.reduce((sum, n) => sum + n, 0);
 }

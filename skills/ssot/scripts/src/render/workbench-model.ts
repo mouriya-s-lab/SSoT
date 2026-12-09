@@ -1221,9 +1221,9 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     }
 
     const status: VerificationPosture =
-      poFailed > 0 || wiringViolationCount > 0 || diagnosticErrorCount > 0
+      poFailed > 0 || wiringViolationCount > 0
         ? "violation"
-        : diagnosticWarningCount > 0
+        : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
           ? "warning"
           : poProvable > 0 || poMaybe > 0 || wiringPassCount > 0
             ? "verified"

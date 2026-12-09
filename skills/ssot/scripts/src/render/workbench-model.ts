@@ -1,0 +1,1309 @@
+import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../compile/likec4";
+import type { QuintModule } from "../compile/quint";
+import type {
+  ExampleModule,
+  ExampleOperation,
+  ExampleOutcome,
+  ExampleValue,
+  ProofObligation,
+  VdmModule,
+  VdmProject,
+} from "../compile/vdm";
+import { type Diagnostic, assertNever } from "../diag";
+import { TAG_EXTERNAL, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
+import type { Participant } from "../participants";
+import type {
+  ExplainCoverageSummary,
+  ExplainStatus,
+  VerificationBadge,
+  VerificationPosture,
+  WorkbenchAppearance,
+  WorkbenchContract,
+  WorkbenchContractField,
+  WorkbenchContractOp,
+  WorkbenchElement,
+  WorkbenchExamplePreview,
+  WorkbenchModel,
+  WorkbenchPO,
+  WorkbenchRelation,
+  WorkbenchTrace,
+  WorkbenchTraceStep,
+  WorkbenchWiring,
+  WorkbenchWiringStep,
+} from "../viewer/types";
+import { projectAccess } from "./access";
+import { projectBox, vdmTypeName } from "./box";
+import type { C4NodeKind } from "./c4";
+import type { CompositionDiagram } from "./composition";
+import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary } from "./glossary";
+import type { LayerTier } from "./layers";
+import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
+import type { TraceDiagram } from "./trace";
+import { projectTypes } from "./types";
+import type { PropertiesDiagram } from "./wiring";
+
+export interface WorkbenchWiringInput {
+  readonly module: QuintModule;
+  readonly composition: CompositionDiagram;
+  readonly properties: PropertiesDiagram;
+  readonly participants: readonly Participant[];
+  readonly glossary: QuintGlossary;
+  readonly traces: readonly TraceDiagram[];
+  readonly simulated: boolean;
+  readonly falsifiedSafety: readonly string[];
+  readonly reachedTargets: ReadonlySet<string>;
+}
+
+export interface WorkbenchModelInput {
+  readonly structure: Structure;
+  readonly vdmProject: VdmProject;
+  readonly owner: ReadonlyMap<string, string>;
+  readonly obligations: readonly ProofObligation[];
+  readonly examples: readonly ExampleModule[];
+  readonly vdmGlossaries: ReadonlyMap<string, VdmGlossary>;
+  readonly quoteScope: QuoteScope;
+  readonly wirings: readonly WorkbenchWiringInput[];
+  readonly diagnostics: readonly Diagnostic[];
+  readonly explain?: {
+    readonly itemStatus: ReadonlyMap<string, ExplainStatus>;
+    readonly coverage: ExplainCoverageSummary;
+  };
+  readonly icons?: ReadonlyMap<string, string>;
+}
+
+const KIND_LABELS: Readonly<Record<C4NodeKind, string>> = {
+  person: "角色",
+  system: "系统",
+  external: "外部系统",
+  container: "容器",
+  store: "数据存储",
+  component: "组件",
+  deploymentNode: "部署节点",
+};
+
+const EMPTY_COVERAGE: ExplainCoverageSummary = {
+  fresh: 0,
+  stale: 0,
+  missing: 0,
+  orphaned: 0,
+  items: [],
+};
+
+function orderViews(views: readonly C4View[]): C4View[] {
+  const rank = (v: C4View): number => (v.id === "index" ? 0 : v.type === "deployment" ? 2 : 1);
+  return [...views].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.viewOf?.split(".").length ?? 0) - (b.viewOf?.split(".").length ?? 0) ||
+      (a.viewOf ?? a.id).localeCompare(b.viewOf ?? b.id) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+function elementKindOf(e: C4Element): C4NodeKind {
+  const kind = parseElementKind(e.kind);
+  if (kind === null) return "component";
+  switch (kind) {
+    case "actor":
+      return "person";
+    case "system":
+      return hasTag(e, TAG_EXTERNAL) ? "external" : "system";
+    case "container":
+      return "container";
+    case "store":
+      return "store";
+    case "component":
+      return "component";
+    default:
+      return assertNever(kind);
+  }
+}
+
+function tierOf(structure: Structure, fqn: string): LayerTier {
+  const e = structure.elements.get(fqn);
+  if (!e) return "architecture";
+  if (isBusiness(structure, fqn)) return "business";
+  return e.kind === "store" ? "store" : "architecture";
+}
+
+function extractReqs(texts: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const text of texts) {
+    for (const match of text.matchAll(/REQ[-–—](\d+)/gi)) {
+      found.add(`REQ-${match[1]!}`);
+    }
+  }
+  return [...found].sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)) || a.localeCompare(b));
+}
+
+function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): string {
+  switch (value.kind) {
+    case "quote":
+      return glossary.quotes.get(value.text) ?? value.text;
+    case "token":
+    case "bool":
+    case "other":
+      return value.text;
+    case "nil":
+      return "空";
+    case "set":
+      return value.items.length === 0 ? "空" : value.items.map((x) => formatExampleDisplay(x, glossary)).sort().join("、");
+    case "seq":
+      return value.items.length === 0 ? "空" : `[${value.items.map((x) => formatExampleDisplay(x, glossary)).join("、")}]`;
+    case "tuple":
+      return `(${value.items.map((x) => formatExampleDisplay(x, glossary)).join(", ")})`;
+    case "map":
+      return value.entries.length === 0
+        ? "空"
+        : value.entries
+            .map(([k, v]) => `${formatExampleDisplay(k, glossary)} ↦ ${formatExampleDisplay(v, glossary)}`)
+            .sort()
+            .join("，");
+    case "record":
+      return value.fields
+        .map((f) => `${glossary.fields.get(f.name)?.title ?? f.name}=${formatExampleDisplay(f.value, glossary)}`)
+        .join("，");
+    default:
+      return assertNever(value);
+  }
+}
+
+function formatSituation(
+  opTitle: string,
+  args: readonly ExampleValue[],
+  fields: readonly string[],
+  before: readonly ExampleValue[],
+  glossary: VdmGlossary,
+): string {
+  const argsText = args.map((a) => formatExampleDisplay(a, glossary)).join(", ");
+  const nonEmpty = fields.flatMap((f, i) => {
+    const val = formatExampleDisplay(before[i]!, glossary);
+    return val === "空" ? [] : [`${glossary.fields.get(f)?.title ?? f}为「${val}」`];
+  });
+  const stateNote = nonEmpty.length > 0 ? `，当${nonEmpty.join("、")}时` : fields.length > 0 ? "，当状态为空时" : "";
+  return `调用 ${opTitle}(${argsText})${stateNote}`;
+}
+
+function formatWrongOutcome(
+  writes: readonly string[],
+  allowed: readonly ExampleOutcome[],
+  wrong: ExampleOutcome,
+  glossary: VdmGlossary,
+): string {
+  return allowed
+    .map((a) => {
+      const parts: string[] = [];
+      if (a.result !== null && wrong.result !== null) {
+        const aRes = formatExampleDisplay(a.result, glossary);
+        const wRes = formatExampleDisplay(wrong.result, glossary);
+        if (aRes !== wRes) {
+          parts.push(`错误返回「${wRes}」而非「${aRes}」${a.fresh && a.result.kind === "token" ? "（新标识）" : ""}`);
+        }
+      }
+      writes.forEach((f, i) => {
+        const label = glossary.fields.get(f)?.title ?? f;
+        const aVal = formatExampleDisplay(a.after[i]!, glossary);
+        const wVal = formatExampleDisplay(wrong.after[i]!, glossary);
+        if (aVal !== wVal) parts.push(`「${label}」变成 ${wVal} 而非 ${aVal}`);
+      });
+      return parts.join("，");
+    })
+    .filter(Boolean)
+    .join("；或者 ");
+}
+
+function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
+  return {
+    number: po.number,
+    kind: po.kind,
+    name: po.name,
+    status: po.status,
+    location: po.location ? `${po.location.file}:${po.location.line}` : null,
+    counterexample: po.counterexample,
+    message: po.message,
+  };
+}
+
+function poTextSummary(obligations: readonly WorkbenchPO[]): string {
+  if (obligations.length === 0) return "无证明义务";
+  const failed = obligations.filter((o) => o.status === "FAILED").length;
+  const provable = obligations.filter((o) => o.status === "PROVABLE").length;
+  const maybe = obligations.filter((o) => o.status === "MAYBE").length;
+  const rest = obligations.length - failed - provable - maybe;
+  return [
+    failed > 0 ? `${failed} 条反例` : "",
+    provable > 0 ? `${provable} 条已证` : "",
+    maybe > 0 ? `${maybe} 条采样无反例` : "",
+    rest > 0 ? `${rest} 条待证` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function buildExamplePreview(op: ExampleOperation, glossary: VdmGlossary, opTitle: string): WorkbenchExamplePreview | null {
+  if (op.skipped !== null) return null;
+  const columns = op.fields.map((f) => ({ id: f, title: glossary.fields.get(f)?.title ?? f }));
+  const allowedCases = op.cases.map((c) => {
+    const whenPlain =
+      c.facts.length > 0
+        ? c.facts.map((fact) => plainExampleFact(fact, glossary)).join("，")
+        : op.cases.length > 1
+          ? "其余情况"
+          : "满足调用前提的任意情况";
+    const callPlain = `${opTitle}(${c.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
+    const outcomes = c.outcomes.map((o) => ({
+      resultPlain:
+        o.result === null
+          ? null
+          : `${formatExampleDisplay(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`,
+      diffs: op.fields.map((f, idx) => {
+        const before = formatExampleDisplay(c.before[idx]!, glossary);
+        const w = op.writes.indexOf(f);
+        const after = w < 0 ? null : formatExampleDisplay(o.after[w]!, glossary);
+        return {
+          field: glossary.fields.get(f)?.title ?? f,
+          before,
+          after,
+          changed: after !== null && after !== before,
+        };
+      }),
+    }));
+    const noteParts = [
+      c.outcomes.length === 0 ? "在最小例子范围内未找到允许结果" : "",
+      c.outcomes.length + c.more > 1
+        ? `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`
+        : "",
+      c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
+    ].filter(Boolean);
+    return {
+      whenPlain,
+      callPlain,
+      outcomes,
+      note: noteParts.length > 0 ? noteParts.join("；") : null,
+    };
+  });
+  const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
+  const refusals = op.refusals.map((r) => {
+    const rawClause = op.pre[r.conjunct]!;
+    return {
+      plainClause: plainVdmExpr(rawClause, env),
+      rawClause,
+      counterexample: r.args === null ? null : formatSituation(opTitle, r.args, op.fields, r.before, glossary),
+    };
+  });
+  const wrongs = op.wrongs.map((w) => {
+    const rawClause = op.post[w.conjunct]!;
+    return {
+      plainClause: plainVdmExpr(rawClause, env),
+      rawClause,
+      counterexample:
+        w.args === null
+          ? null
+          : `${formatSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${formatWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`,
+    };
+  });
+  return { columns, allowedCases, refusals, wrongs };
+}
+
+function readableCellText(text: string, quotes: ReadonlyMap<string, string>): string {
+  if (text === "∅" || text === "—") return "空";
+  let out = text.replaceAll("∅", "空").replaceAll("→", " ↦ ");
+  if (out.startsWith("{") && out.endsWith("}")) out = out.slice(1, -1);
+  for (const [k, v] of quotes) {
+    out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
+  }
+  return out;
+}
+
+const normalizeToken = (value: string): string => value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+
+function resolveParticipantFqn(
+  participant: Participant,
+  structure: Structure,
+  calledContractFqns: readonly string[],
+): string | null {
+  if (structure.elements.has(participant.id)) return participant.id;
+  const allElements = [...structure.elements.values()];
+  const idLower = participant.id.toLowerCase();
+  const nameLower = participant.name.toLowerCase();
+  const idNorm = normalizeToken(participant.id);
+  const nameNorm = normalizeToken(participant.name);
+
+  const byModuleName = allElements.filter((e) => moduleNameOf(e.fqn).toLowerCase() === idLower);
+  if (byModuleName.length === 1) return byModuleName[0]!.fqn;
+
+  const byLeaf = allElements.filter((e) => (e.fqn.split(".").at(-1) ?? "").toLowerCase() === idLower);
+  if (byLeaf.length === 1) return byLeaf[0]!.fqn;
+  if (byLeaf.length > 1) {
+    const connected = byLeaf.filter((cand) =>
+      structure.relations.some(
+        (r) =>
+          (within(r.source, cand.fqn) && calledContractFqns.some((c) => within(r.target, c) || within(c, r.target))) ||
+          calledContractFqns.some((c) => structure.elements.get(c)?.parent === cand.parent),
+      ),
+    );
+    if (connected.length === 1) return connected[0]!.fqn;
+  }
+
+  const byTitle = allElements.filter(
+    (e) =>
+      e.title.toLowerCase() === nameLower ||
+      e.title.toLowerCase() === idLower ||
+      (idNorm !== "" && normalizeToken(e.title) === idNorm) ||
+      (nameNorm !== "" && normalizeToken(e.title) === nameNorm),
+  );
+  if (byTitle.length === 1) return byTitle[0]!.fqn;
+
+  const calledSet = new Set(calledContractFqns);
+  if (calledContractFqns.length > 0) {
+    const directCallers = [
+      ...new Set(
+        structure.relations
+          .filter(
+            (r) =>
+              !calledSet.has(r.source) &&
+              calledContractFqns.some((c) => within(r.target, c) || within(c, r.target)),
+          )
+          .map((r) => r.source),
+      ),
+    ];
+    const specificCallers = directCallers.filter(
+      (fqn) => !directCallers.some((other) => other !== fqn && within(other, fqn)),
+    );
+    if (specificCallers.length === 1) return specificCallers[0]!;
+    const actorHint = /^(customer|user|operator|client|buyer|admin|actor|member|owner)$/.test(idLower);
+    if (actorHint) {
+      const actorCallers = specificCallers.filter((fqn) => structure.elements.get(fqn)?.kind === "actor");
+      if (actorCallers.length === 1) return actorCallers[0]!;
+      const allActors = allElements.filter((e) => e.kind === "actor");
+      if (allActors.length === 1) return allActors[0]!.fqn;
+    }
+  }
+
+  return null;
+}
+
+function chooseRecommendedView(orderedViews: readonly C4View[], participatingFqns: readonly string[]): string | null {
+  const elementViews = orderedViews.filter((v) => v.type === "element");
+  if (elementViews.length === 0) return null;
+  if (participatingFqns.length === 0) return elementViews[0]!.id;
+  let bestView: C4View = elementViews[0]!;
+  let bestScore = -1;
+  for (const view of elementViews) {
+    let exactCount = 0;
+    const coveredNodes = new Set<string>();
+    for (const fqn of participatingFqns) {
+      if (view.nodes.includes(fqn)) {
+        exactCount++;
+        coveredNodes.add(fqn);
+        continue;
+      }
+      const ancestor = view.nodes
+        .filter((n) => within(fqn, n))
+        .sort((a, b) => b.length - a.length)[0];
+      if (ancestor !== undefined) coveredNodes.add(ancestor);
+    }
+    const depthBonus = view.viewOf === null ? 0 : view.viewOf.split(".").length;
+    const score = exactCount * 12 + coveredNodes.size * 4 + (coveredNodes.size >= 2 ? 3 : 0) + depthBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestView = view;
+    }
+  }
+  return bestView.id;
+}
+
+function hostDeploymentInfo(
+  placement: Extract<C4DeploymentPlacement, { readonly kind: "instance" }>,
+  viewPlacements: readonly C4DeploymentPlacement[],
+  allDeployments: ReadonlyMap<string, C4DeploymentPlacement>,
+): { readonly hostTitle: string | null; readonly untrusted: boolean } {
+  const localMap = new Map(viewPlacements.map((p) => [p.id, p]));
+  const titles: string[] = [];
+  let untrusted = placement.tags.includes("untrusted");
+  let current = placement.parent;
+  while (current !== null) {
+    const node = localMap.get(current) ?? allDeployments.get(current);
+    if (!node) break;
+    if (node.kind === "node") {
+      titles.unshift(node.title);
+      if (node.tags.includes("untrusted")) untrusted = true;
+    }
+    current = node.parent;
+  }
+  return {
+    hostTitle: titles.length > 0 ? titles.join(" / ") : null,
+    untrusted,
+  };
+}
+
+function homeViewOf(orderedViews: readonly C4View[], structure: Structure, fqn: string): string | null {
+  const parent = structure.elements.get(fqn)?.parent ?? null;
+  const showing = orderedViews.filter((v) => v.type === "element" && v.viewOf !== fqn && v.nodes.includes(fqn));
+  const depth = (v: C4View): number => (v.viewOf === null ? 0 : v.viewOf.split(".").length);
+  const best =
+    showing.find((v) => v.viewOf === parent) ??
+    showing.reduce<C4View | null>((a, v) => (a === null || depth(v) > depth(a) ? v : a), null);
+  return best?.id ?? null;
+}
+
+function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: readonly string[]): boolean {
+  const s = d.subject;
+  switch (s.kind) {
+    case "element":
+      return within(s.fqn, fqn);
+    case "elements":
+      return s.fqns.some((x) => within(x, fqn));
+    case "behavior":
+      return s.fqns.some((x) => within(x, fqn)) || wiringModules.includes(s.module);
+    case "relation":
+      return within(s.source, fqn) || within(s.target, fqn);
+    case "view":
+    case "global":
+      return false;
+    default:
+      return assertNever(s);
+  }
+}
+
+export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel {
+  const { structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
+  const orderedViews = orderViews(structure.views);
+  const moduleOfFqn = new Map<string, string>([...owner].map(([mod, fqn]) => [fqn, mod]));
+  const coverage = input.explain?.coverage ?? EMPTY_COVERAGE;
+  const coverageIndex = new Map<string, ExplainStatus>(
+    coverage.items.map((item) => [`${item.carrier}:${item.module}:${item.key}`, item.status]),
+  );
+  const explainStatusOf = (carrier: "vdm" | "quint", moduleName: string, key: string): ExplainStatus =>
+    input.explain?.itemStatus.get(`${carrier}:${moduleName}:${key}`) ??
+    input.explain?.itemStatus.get(`${moduleName}:${key}`) ??
+    coverageIndex.get(`${carrier}:${moduleName}:${key}`) ??
+    "missing";
+
+  const contractModules = vdmProject.modules
+    .filter((m) => owner.has(m.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const glossaryByModule = new Map<string, VdmGlossary>(
+    contractModules.map((m) => {
+      const existing = vdmGlossaries.get(m.name);
+      if (existing) return [m.name, existing] as const;
+      const fqn = owner.get(m.name);
+      const title = fqn !== undefined ? (structure.elements.get(fqn)?.title ?? null) : null;
+      return [m.name, extractVdmGlossary(m, title)] as const;
+    }),
+  );
+
+  const contractNames = new Map<string, string>([...glossaryByModule].map(([k, g]) => [k, g.moduleTitle]));
+  const contractOps = new Map<string, string>();
+  const globalFieldLabels = new Map<string, string>();
+  for (const [mod, g] of glossaryByModule) {
+    for (const [op, info] of g.callables) contractOps.set(`${mod}.${op}`, info.title);
+    for (const [field, info] of g.fields) {
+      if (!globalFieldLabels.has(field)) globalFieldLabels.set(field, info.title);
+    }
+  }
+
+  const importedByMap = new Map<string, { readonly module: string; readonly title: string; readonly names: readonly string[] }[]>();
+  for (const m of contractModules) {
+    for (const imp of m.imports) {
+      const names = imp.items.map((item) => (item.kind === "all" ? "all" : item.name));
+      const list = importedByMap.get(imp.module) ?? [];
+      list.push({
+        module: m.name,
+        title: contractNames.get(m.name) ?? m.name,
+        names,
+      });
+      importedByMap.set(imp.module, list);
+    }
+  }
+
+  const exampleByModule = new Map<string, ExampleModule>(examples.map((e) => [e.name, e]));
+
+  const contractsRecord: Record<string, WorkbenchContract> = {};
+  for (const m of contractModules) {
+    const fqn = owner.get(m.name)!;
+    const elementTitle = structure.elements.get(fqn)?.title ?? fqn;
+    const glossary = glossaryByModule.get(m.name)!;
+    const box = projectBox(m, obligations);
+    const types = projectTypes(vdmProject, m.name, obligations);
+    const access = projectAccess(m);
+    const modPOs = obligations
+      .filter((o) => o.module === m.name)
+      .sort((a, b) => a.number - b.number)
+      .map(toWorkbenchPO);
+    const poFor = (name: string): WorkbenchPO[] =>
+      modPOs.filter((o) => o.name.split(";")[0]!.trim() === name);
+
+    const rawExample = exampleByModule.get(m.name);
+    const stateDef = m.definitions.find((d) => d.category === "state");
+    const callableMap = new Map(
+      m.definitions.flatMap((d) =>
+        d.category === "operation" || d.category === "function" ? [[d.name, d] as const] : [],
+      ),
+    );
+
+    let state: WorkbenchContract["state"] = null;
+    if (box.state !== null && stateDef?.category === "state") {
+      const aliases =
+        stateDef.inv !== null
+          ? extractStateBinderAliases(
+              stateDef.inv.pattern,
+              stateDef.fields.map((f) => f.name),
+            )
+          : new Map<string, string>();
+      const stateEnv = { glossary, aliases, resultName: null };
+      const fields: WorkbenchContractField[] = stateDef.fields.map((f) => {
+        const info = glossary.fields.get(f.name);
+        return {
+          name: f.name,
+          title: info?.title ?? f.name,
+          plainType: plainVdmType(f.type, glossary),
+          rawType: vdmTypeName(f.type),
+          description: info?.description ?? "",
+          explainStatus: explainStatusOf("vdm", m.name, `field:${f.name}`),
+        };
+      });
+      const invPlain = stateDef.inv !== null ? plainVdmClauses(stateDef.inv.expression, stateEnv) : [];
+      const invCounterexamples =
+        rawExample !== undefined && rawExample.skipped === null
+          ? rawExample.inv.map((c) => ({
+              plainClause: plainVdmExpr(c.text, stateEnv),
+              rawClause: c.text,
+              counterexample:
+                c.state === null
+                  ? null
+                  : rawExample.fields
+                      .map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${formatExampleDisplay(c.state![i]!, glossary)}`)
+                      .join("，"),
+            }))
+          : [];
+      state = {
+        name: stateDef.name,
+        title: glossary.stateTitle ?? stateDef.name,
+        description: glossary.stateDescription,
+        explainStatus: explainStatusOf("vdm", m.name, `state:${stateDef.name}`),
+        invExplainStatus: stateDef.inv !== null ? explainStatusOf("vdm", m.name, "inv:state") : "fresh",
+        fields,
+        invPlain,
+        invRaw: box.state.inv?.text ?? null,
+        invSample: box.state.inv?.sample ?? null,
+        initRaw: box.state.init ? (box.state.init.value ?? box.state.init.clause) : null,
+        obligations: poFor(stateDef.name),
+        invCounterexamples,
+      };
+    }
+
+    const operations: WorkbenchContractOp[] = box.ports.map((port) => {
+      const def = callableMap.get(port.name);
+      const info = glossary.callables.get(port.name);
+      const opTitle = info?.title ?? port.name;
+      const paramText = def
+        ? def.params
+            .map((p) => {
+              const t = plainVdmType(p.type, glossary);
+              return p.name !== null ? `${t} ${p.name}` : t;
+            })
+            .join("、")
+        : port.inputs.join("、");
+      const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
+      const signaturePlain = `${port.name}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+      const signatureRaw = `${port.name}: ${port.inputs.join(" * ") || "()"} ${port.kind === "operation" ? "==>" : "->"} ${port.output}`;
+      const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
+      const prePlain = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
+      const postPlain = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
+      const rdList = port.ext?.rd ?? def?.reads ?? [];
+      const wrList = port.ext?.wr ?? def?.writes ?? [];
+      const exOp =
+        rawExample !== undefined && rawExample.skipped === null
+          ? rawExample.operations.find((o) => o.name === port.name)
+          : undefined;
+      return {
+        name: port.name,
+        kind: port.kind,
+        title: opTitle,
+        description: info?.description ?? "",
+        explainStatus: explainStatusOf("vdm", m.name, `${port.kind === "operation" ? "op" : "fn"}:${port.name}`),
+        signaturePlain,
+        signatureRaw,
+        reads: rdList.map((id) => ({ id, title: glossary.fields.get(id)?.title ?? id })),
+        writes: wrList.map((id) => ({ id, title: glossary.fields.get(id)?.title ?? id })),
+        prePlain,
+        preRaw: port.pre?.text ?? null,
+        preSample: port.pre?.sample ?? null,
+        postPlain,
+        postRaw: port.post?.text ?? null,
+        postSample: port.post?.sample ?? null,
+        obligations: poFor(port.name),
+        examples: exOp ? buildExamplePreview(exOp, glossary, opTitle) : null,
+      };
+    });
+
+    const rawLines: string[] = [];
+    if (box.state !== null) {
+      rawLines.push(`state ${box.state.name} (${poTextSummary(poFor(box.state.name))}):`);
+      for (const f of box.state.fields) rawLines.push(`  ${f}`);
+      if (box.state.inv) rawLines.push(`  inv ${box.state.inv.text}`);
+      if (box.state.init) rawLines.push(`  init ${box.state.init.value ?? box.state.init.clause}`);
+    }
+    for (const p of box.ports) {
+      rawLines.push("");
+      rawLines.push(
+        `${p.name}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(poFor(p.name))})`,
+      );
+      if (p.ext) rawLines.push(`  ext rd ${p.ext.rd.join(", ") || "—"} | wr ${p.ext.wr.join(", ") || "—"}`);
+      if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
+      if (p.post) rawLines.push(`  post ${p.post.text}`);
+    }
+
+    contractsRecord[m.name] = {
+      module: m.name,
+      title: glossary.moduleTitle,
+      summary: glossary.moduleSummary,
+      explainStatus: explainStatusOf("vdm", m.name, "module"),
+      elementFqn: fqn,
+      elementTitle,
+      homeViewId: homeViewOf(orderedViews, structure, fqn),
+      tier: tierOf(structure, fqn),
+      imports: m.imports.map((imp) => ({
+        module: imp.module,
+        title: contractNames.get(imp.module) ?? imp.module,
+        names: imp.items.map((it) => (it.kind === "all" ? "all" : it.name)),
+      })),
+      importedBy: importedByMap.get(m.name) ?? [],
+      state,
+      operations,
+      obligations: modPOs,
+      types,
+      access,
+      rawSummary: rawLines.join("\n").trim(),
+    };
+  }
+
+  const wiringsRecord: Record<string, WorkbenchWiring> = {};
+  const directWiringsByFqn = new Map<string, Set<string>>();
+  const addFqnWiring = (fqn: string, mod: string): void => {
+    const set = directWiringsByFqn.get(fqn) ?? new Set<string>();
+    set.add(mod);
+    directWiringsByFqn.set(fqn, set);
+  };
+
+  for (const w of [...wirings].sort((a, b) => a.module.name.localeCompare(b.module.name))) {
+    const { module: mod, composition, properties, participants, glossary, traces, simulated, falsifiedSafety, reachedTargets } = w;
+    const actorByStep = new Map<string, Participant>();
+    for (const p of participants) {
+      for (const a of p.actions) actorByStep.set(a, p);
+    }
+    const runVars = new Set(participants.flatMap((p) => (p.run === null ? [] : [p.run])));
+    const crashStepSet = new Set(
+      composition.edges.flatMap((e) => ((e.kind === "put" || e.kind === "update") && runVars.has(e.wire) ? [e.step] : [])),
+    );
+    const callsByStep = new Map<
+      string,
+      { readonly kind: "call" | "read"; readonly contract: string; readonly ops: readonly string[] }[]
+    >();
+    const addCall = (
+      step: string,
+      entry: { readonly kind: "call" | "read"; readonly contract: string; readonly ops: readonly string[] },
+    ): void => {
+      callsByStep.set(step, [...(callsByStep.get(step) ?? []), entry]);
+    };
+    for (const e of composition.edges) {
+      if (e.kind === "call") addCall(e.step, { kind: "call", contract: e.contract, ops: e.operations });
+      else if (e.kind === "read") addCall(e.step, { kind: "read", contract: e.contract, ops: [] });
+    }
+
+    const participantFqnById = new Map<string, string | null>();
+    for (const p of participants) {
+      const calledContracts = [
+        ...new Set(
+          p.actions.flatMap((a) => (callsByStep.get(a) ?? []).map((c) => owner.get(c.contract)).filter((x): x is string => x !== undefined)),
+        ),
+      ];
+      participantFqnById.set(p.id, resolveParticipantFqn(p, structure, calledContracts));
+    }
+
+    const contractList = [
+      ...new Set([
+        ...composition.nodes.flatMap((n) => (n.kind === "contract" ? [n.id] : [])),
+        ...composition.edges.flatMap((e) => (e.kind === "call" || e.kind === "read" ? [e.contract] : [])),
+      ]),
+    ]
+      .sort()
+      .map((c) => ({
+        module: c,
+        title: contractNames.get(c) ?? c,
+        elementFqn: owner.get(c) ?? null,
+      }));
+
+    const participatingSet = new Set<string>();
+    for (const c of contractList) {
+      if (c.elementFqn !== null) {
+        participatingSet.add(c.elementFqn);
+        addFqnWiring(c.elementFqn, mod.name);
+      }
+    }
+    for (const p of participants) {
+      const fqn = participantFqnById.get(p.id) ?? null;
+      if (fqn !== null) {
+        participatingSet.add(fqn);
+        addFqnWiring(fqn, mod.name);
+      }
+    }
+    const participatingFqns = [...participatingSet].sort();
+
+    const lineOf = new Map(mod.decls.filter((d) => d.kind === "action").map((d) => [d.name, d.at?.line ?? 0] as const));
+    const allSteps = composition.nodes
+      .flatMap((n) => (n.kind === "step" ? [n.id] : []))
+      .sort((a, b) => (lineOf.get(a) ?? 0) - (lineOf.get(b) ?? 0) || a.localeCompare(b));
+
+    const toWiringStep = (stepId: string, index: number, trackName: string, isCrash: boolean): WorkbenchWiringStep => {
+      const actor = actorByStep.get(stepId) ?? null;
+      const meta = glossary.actions.get(stepId);
+      const calls = (callsByStep.get(stepId) ?? []).map((c) => ({
+        kind: c.kind,
+        contract: c.contract,
+        contractTitle: contractNames.get(c.contract) ?? c.contract,
+        elementFqn: owner.get(c.contract) ?? null,
+        operations: c.ops.map((opId) => ({
+          id: opId,
+          title: contractOps.get(`${c.contract}.${opId}`) ?? opId,
+        })),
+      }));
+      return {
+        id: stepId,
+        seq: String(index + 1).padStart(2, "0"),
+        title: meta?.title ?? stepId,
+        description: meta?.description ?? "",
+        explainStatus: explainStatusOf("quint", mod.name, `action:${stepId}`),
+        track: trackName,
+        isCrash,
+        actorId: actor?.id ?? null,
+        actorName: actor?.name ?? null,
+        actorElementFqn: actor ? (participantFqnById.get(actor.id) ?? null) : null,
+        calls,
+      };
+    };
+
+    const normalSteps = allSteps.filter((s) => !crashStepSet.has(s));
+    const trackGroups = new Map<string, string[]>();
+    for (const s of normalSteps) {
+      const meta = glossary.actions.get(s);
+      const groupName = meta?.section ?? actorByStep.get(s)?.name ?? "业务步骤";
+      trackGroups.set(groupName, [...(trackGroups.get(groupName) ?? []), s]);
+    }
+    const tracks = [...trackGroups.entries()].map(([title, stepIds]) => ({
+      title,
+      steps: stepIds.map((id, i) => toWiringStep(id, i, title, false)),
+    }));
+    const crashSteps = allSteps
+      .filter((s) => crashStepSet.has(s))
+      .map((id, i) => toWiringStep(id, i, "故障扰动", true));
+
+    const falsifiedSet = new Set(falsifiedSafety);
+    const safetyCards = properties.conjuncts.length > 0 ? properties.conjuncts : properties.safety !== null ? [properties.safety] : [];
+    const safety = safetyCards.map((c, idx) => {
+      const info = glossary.properties.get(c.name);
+      const title = info?.title && info.title !== c.name ? info.title : `底线 ${idx + 1}：${c.name}`;
+      const description = info?.description || c.comment.join(" ") || "必须在模拟的每一步状态中持续成立。";
+      const bad = simulated && (falsifiedSet.has(c.name) || falsifiedSet.has("safety"));
+      const status: "passed" | "failed" | "pending" = !simulated ? "pending" : bad ? "failed" : "passed";
+      return {
+        id: c.name,
+        title,
+        description,
+        rawFormula: c.text,
+        status,
+        explainStatus: explainStatusOf("quint", mod.name, `property:${c.name}`),
+        violationDiagramId: status === "failed" ? `trace:${mod.name}:violation` : null,
+      };
+    });
+
+    const targets = properties.targets.map((t) => {
+      const info = glossary.properties.get(t.name);
+      const title = info?.title && info.title !== t.name ? info.title : (t.comment[0] ?? t.name);
+      const description = info?.description || t.comment.join(" ");
+      const status: "reached" | "missed" | "pending" = !simulated ? "pending" : reachedTargets.has(t.name) ? "reached" : "missed";
+      return {
+        id: t.name,
+        title,
+        description,
+        rawFormula: t.text,
+        maxSteps: t.maxSteps,
+        status,
+        explainStatus: explainStatusOf("quint", mod.name, `target:${t.name}`),
+        traceDiagramId: status === "reached" ? `trace:${mod.name}:${t.name}` : null,
+      };
+    });
+
+    const localFieldLabels = new Map(globalFieldLabels);
+    for (const decl of mod.decls) {
+      if (decl.kind === "var" && decl.varType !== null) {
+        const cg = glossaryByModule.get(decl.varType.module);
+        if (cg) {
+          for (const [f, info] of cg.fields) localFieldLabels.set(`${decl.name}.${f}`, info.title);
+        }
+      }
+    }
+    const propFormula = new Map<string, string>();
+    if (properties.safety) propFormula.set("safety", properties.safety.text);
+    for (const c of properties.conjuncts) propFormula.set(c.name, c.text);
+    for (const t of properties.targets) propFormula.set(t.name, t.text);
+
+    const tracesRecord: Record<string, WorkbenchTrace> = {};
+    for (const t of traces) {
+      const laneById = new Map(t.lanes.map((l) => [l.id, l] as const));
+      const laneTitleOf = (id: string): string => {
+        const lane = laneById.get(id);
+        if (!lane) return id;
+        return lane.kind === "contract" ? (contractNames.get(lane.id) ?? lane.title) : lane.title;
+      };
+      const laneFqnOf = (id: string): string | null => {
+        const lane = laneById.get(id);
+        if (!lane) return participantFqnById.get(id) ?? owner.get(id) ?? null;
+        return lane.kind === "contract" ? (owner.get(lane.id) ?? null) : (participantFqnById.get(lane.id) ?? null);
+      };
+      const actionTitleOf = (action: string): string => glossary.actions.get(action)?.title ?? action;
+      const colTitleOf = (col: string): string => {
+        const direct = localFieldLabels.get(col) ?? glossary.vars.get(col)?.title;
+        if (direct) return direct;
+        const dot = col.indexOf(".");
+        if (dot >= 0) return localFieldLabels.get(col.slice(dot + 1)) ?? col;
+        return col;
+      };
+      const msgPlainOf = (label: string): string => {
+        const space = label.indexOf(" ");
+        if (space < 0) return readableCellText(label, quoteScope.shared);
+        const ch = label.slice(0, space);
+        const payload = label.slice(space + 1);
+        return `${colTitleOf(ch)} ${readableCellText(payload, quoteScope.shared)}`;
+      };
+
+      const sentAt = new Map<number, (typeof t.messages)[number][]>();
+      const recvAt = new Map<number, (typeof t.messages)[number][]>();
+      const inFlight = t.messages.filter((m) => m.to.step === null);
+      for (const m of t.messages) {
+        sentAt.set(m.from.step, [...(sentAt.get(m.from.step) ?? []), m]);
+        if (m.to.step !== null) recvAt.set(m.to.step, [...(recvAt.get(m.to.step) ?? []), m]);
+      }
+
+      let displaySeq = 0;
+      let prevCellValues: string[] | null = null;
+      const rows: WorkbenchTraceStep[] = t.rows.map((row): WorkbenchTraceStep => {
+        switch (row.kind) {
+          case "initial": {
+            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            prevCellValues = values;
+            return {
+              kind: "initial",
+              stepNumber: 0,
+              displaySeq: 0,
+              actorLaneId: null,
+              actorName: null,
+              actorElementFqn: null,
+              runLabel: null,
+              actionId: null,
+              actionTitle: "初始状态",
+              call: null,
+              sentMessages: [],
+              recvMessages: [],
+              restarts: [],
+              foldedItems: [],
+              cells: t.columns.map((c, i) => ({
+                columnId: c,
+                columnTitle: colTitleOf(c),
+                valuePlain: values[i]!,
+                prevPlain: null,
+                changed: false,
+              })),
+              isFinal: false,
+            };
+          }
+          case "folded":
+            return {
+              kind: "folded",
+              stepNumber: row.steps[0] ?? null,
+              displaySeq: null,
+              actorLaneId: null,
+              actorName: null,
+              actorElementFqn: null,
+              runLabel: null,
+              actionId: null,
+              actionTitle: null,
+              call: null,
+              sentMessages: [],
+              recvMessages: [],
+              restarts: [],
+              foldedItems: row.steps.map((step, i) => {
+                const actionId = row.actions[i] ?? "?";
+                return { step, actionId, actionTitle: actionTitleOf(actionId) };
+              }),
+              cells: [],
+              isFinal: false,
+            };
+          case "restart": {
+            displaySeq++;
+            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            const prior = prevCellValues;
+            prevCellValues = values;
+            const firstRestart = row.restarts[0] ?? null;
+            return {
+              kind: "restart",
+              stepNumber: row.step,
+              displaySeq,
+              actorLaneId: firstRestart?.lane ?? null,
+              actorName: firstRestart ? laneTitleOf(firstRestart.lane) : null,
+              actorElementFqn: firstRestart ? laneFqnOf(firstRestart.lane) : null,
+              runLabel: firstRestart ? `#${firstRestart.to}` : null,
+              actionId: row.action,
+              actionTitle: actionTitleOf(row.action),
+              call: null,
+              sentMessages: [],
+              recvMessages: [],
+              restarts: row.restarts.map((r) => ({
+                laneId: r.lane,
+                laneTitle: laneTitleOf(r.lane),
+                elementFqn: laneFqnOf(r.lane),
+                fromRun: r.from,
+                toRun: r.to,
+              })),
+              foldedItems: [],
+              cells: t.columns.map((c, i) => ({
+                columnId: c,
+                columnTitle: colTitleOf(c),
+                valuePlain: values[i]!,
+                prevPlain: prior ? prior[i]! : null,
+                changed: row.cells[i]!.changed,
+              })),
+              isFinal: row.final,
+            };
+          }
+          case "step": {
+            displaySeq++;
+            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            const prior = prevCellValues;
+            prevCellValues = values;
+            const callQuotes = row.call ? (quoteScope.modules.get(row.call.contract) ?? quoteScope.shared) : quoteScope.shared;
+            return {
+              kind: "step",
+              stepNumber: row.step,
+              displaySeq,
+              actorLaneId: row.lane,
+              actorName: laneTitleOf(row.lane),
+              actorElementFqn: laneFqnOf(row.lane),
+              runLabel: row.run ? `#${row.run}` : null,
+              actionId: row.action,
+              actionTitle: actionTitleOf(row.action),
+              call:
+                row.call === null
+                  ? null
+                  : {
+                      contract: row.call.contract,
+                      contractTitle: contractNames.get(row.call.contract) ?? row.call.contract,
+                      elementFqn: owner.get(row.call.contract) ?? null,
+                      operationId: row.call.operation ?? null,
+                      operationTitle: row.call.operation
+                        ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation)
+                        : row.call.label,
+                      argsPlain: (row.call.args ?? []).map((a) => readableCellText(a, callQuotes)),
+                      resultPlain: row.call.result === null ? null : readableCellText(row.call.result, callQuotes),
+                    },
+              sentMessages: (sentAt.get(row.step) ?? []).map((m) => ({
+                toLaneId: m.to.lane,
+                toTitle: laneTitleOf(m.to.lane),
+                toElementFqn: laneFqnOf(m.to.lane),
+                labelPlain: msgPlainOf(m.label),
+                stale: m.stale,
+              })),
+              recvMessages: (recvAt.get(row.step) ?? []).map((m) => ({
+                fromLaneId: m.from.lane,
+                fromTitle: laneTitleOf(m.from.lane),
+                fromElementFqn: laneFqnOf(m.from.lane),
+                labelPlain: msgPlainOf(m.label),
+                stale: m.stale,
+              })),
+              restarts: [],
+              foldedItems: [],
+              cells: t.columns.map((c, i) => ({
+                columnId: c,
+                columnTitle: colTitleOf(c),
+                valuePlain: values[i]!,
+                prevPlain: prior ? prior[i]! : null,
+                changed: row.cells[i]!.changed,
+              })),
+              isFinal: row.final,
+            };
+          }
+          default:
+            return assertNever(row);
+        }
+      });
+
+      const targetMeta = glossary.properties.get(t.target);
+      const title =
+        t.kind === "violation"
+          ? t.headline
+          : targetMeta?.title && targetMeta.title !== t.target
+            ? targetMeta.title
+            : t.headline;
+      const detail =
+        t.kind === "witness" && targetMeta?.description ? targetMeta.description : t.detail.join(" ");
+      const rawFormula =
+        t.kind === "violation"
+          ? falsifiedSafety
+              .map((n) => propFormula.get(n))
+              .filter((s): s is string => s !== undefined)
+              .join("\n") ||
+            propFormula.get("safety") ||
+            null
+          : (propFormula.get(t.target) ?? null);
+
+      tracesRecord[t.target] = {
+        diagramId: `trace:${t.module}:${t.target}`,
+        module: t.module,
+        target: t.target,
+        kind: t.kind,
+        title,
+        headline: t.headline,
+        detail,
+        question: t.question,
+        source: t.source,
+        rawFormula,
+        focus: t.focus,
+        lanes: t.lanes.map((l) => ({
+          id: l.id,
+          kind: l.kind,
+          title: laneTitleOf(l.id),
+          sub: l.kind === "contract" ? "持久化契约" : l.sub.includes("崩溃") ? "会崩溃重启" : "参与角色",
+          elementFqn: laneFqnOf(l.id),
+          contractModule: l.kind === "contract" ? l.id : null,
+        })),
+        columns: t.columns.map((c) => ({ id: c, title: colTitleOf(c) })),
+        rows,
+        inFlightAtEnd: inFlight.map((m) => ({
+          fromTitle: laneTitleOf(m.from.lane),
+          toTitle: laneTitleOf(m.to.lane),
+          labelPlain: msgPlainOf(m.label),
+          stale: m.stale,
+        })),
+      };
+    }
+
+    wiringsRecord[mod.name] = {
+      module: mod.name,
+      title: glossary.title,
+      concern: glossary.concern,
+      explainStatus: explainStatusOf("quint", mod.name, "module"),
+      simulated,
+      hasViolation: falsifiedSafety.length > 0,
+      recommendedViewId: chooseRecommendedView(orderedViews, participatingFqns),
+      participatingFqns,
+      contracts: contractList,
+      participants: participants.map((p) => ({
+        id: p.id,
+        name: p.name,
+        crashRestart: p.run !== null,
+        elementFqn: participantFqnById.get(p.id) ?? null,
+        actions: p.actions,
+        explainStatus: explainStatusOf("quint", mod.name, `participant:${p.id}`),
+      })),
+      tracks,
+      crashSteps,
+      safety,
+      targets,
+      composition,
+      traces: tracesRecord,
+    };
+  }
+
+  const relationsRecord: Record<string, WorkbenchRelation> = {};
+  for (const r of structure.relations) {
+    relationsRecord[r.id] = {
+      id: r.id,
+      source: r.source,
+      target: r.target,
+      title: r.title,
+      description: r.description,
+      kind: r.kind,
+      tags: r.tags,
+      location: r.at ? `${r.at.file}:${r.at.line}` : null,
+    };
+  }
+
+  const elementsRecord: Record<string, WorkbenchElement> = {};
+  for (const e of [...structure.elements.values()].sort((a, b) => a.fqn.localeCompare(b.fqn))) {
+    const kind = elementKindOf(e);
+    const metaGroup = e.metadata["group"];
+    const group = typeof metaGroup === "string" ? metaGroup : null;
+    const ownViewId = orderedViews.find((v) => v.type === "element" && v.viewOf === e.fqn)?.id ?? null;
+    const homeViewId = homeViewOf(orderedViews, structure, e.fqn);
+
+    const appearances: WorkbenchAppearance[] = [];
+    for (const v of orderedViews) {
+      if (v.type === "element" && v.nodes.includes(e.fqn)) {
+        appearances.push({
+          viewId: v.id,
+          viewTitle: v.title ?? v.id,
+          viewKind: "view",
+          nodeId: e.fqn,
+          hostTitle: null,
+          untrusted: false,
+        });
+      } else if (v.type === "deployment" && v.deployment !== null) {
+        for (const p of v.deployment.placements) {
+          if (p.kind === "instance" && p.element === e.fqn) {
+            const host = hostDeploymentInfo(p, v.deployment.placements, structure.deployments);
+            appearances.push({
+              viewId: v.id,
+              viewTitle: v.title ?? v.id,
+              viewKind: "deployment",
+              nodeId: p.id,
+              hostTitle: host.hostTitle,
+              untrusted: host.untrusted,
+            });
+          }
+        }
+      }
+    }
+
+    const directRelationsOut = structure.relations.filter((r) => r.source === e.fqn).map((r) => r.id);
+    const directRelationsIn = structure.relations.filter((r) => r.target === e.fqn).map((r) => r.id);
+    const lowerRelationsOut = structure.relations
+      .filter((r) => r.source !== e.fqn && within(r.source, e.fqn) && !within(r.target, e.fqn))
+      .map((r) => r.id);
+    const lowerRelationsIn = structure.relations
+      .filter((r) => r.target !== e.fqn && within(r.target, e.fqn) && !within(r.source, e.fqn))
+      .map((r) => r.id);
+
+    const ownContractModule = moduleOfFqn.get(e.fqn) ?? null;
+    const subtreeFqns = [...structure.elements.keys()].filter((k) => within(k, e.fqn));
+    const subtreeContractModules = [
+      ...new Set(subtreeFqns.flatMap((k) => { const m = moduleOfFqn.get(k); return m !== undefined ? [m] : []; })),
+    ];
+    const wiringModulesSet = new Set<string>();
+    for (const sub of subtreeFqns) {
+      for (const wm of directWiringsByFqn.get(sub) ?? []) wiringModulesSet.add(wm);
+    }
+    const wiringModules = [...wiringModulesSet].sort();
+
+    let poTotal = 0;
+    let poProvable = 0;
+    let poMaybe = 0;
+    let poFailed = 0;
+    for (const modName of subtreeContractModules) {
+      const c = contractsRecord[modName];
+      if (!c) continue;
+      for (const po of c.obligations) {
+        poTotal++;
+        if (po.status === "PROVABLE") poProvable++;
+        else if (po.status === "MAYBE") poMaybe++;
+        else if (po.status === "FAILED") poFailed++;
+      }
+    }
+
+    let wiringPassCount = 0;
+    let wiringViolationCount = 0;
+    let wiringPendingCount = 0;
+    for (const wm of wiringModules) {
+      const wbWiring = wiringsRecord[wm];
+      if (!wbWiring) continue;
+      if (!wbWiring.simulated) wiringPendingCount++;
+      else if (wbWiring.hasViolation) wiringViolationCount++;
+      else wiringPassCount++;
+    }
+
+    let diagnosticErrorCount = 0;
+    let diagnosticWarningCount = 0;
+    for (const d of diagnostics) {
+      if (!diagnosticTouchesElement(d, e.fqn, wiringModules)) continue;
+      if (d.severity === "error") diagnosticErrorCount++;
+      else if (d.severity === "warning") diagnosticWarningCount++;
+    }
+
+    const status: VerificationPosture =
+      poFailed > 0 || wiringViolationCount > 0 || diagnosticErrorCount > 0
+        ? "violation"
+        : diagnosticWarningCount > 0
+          ? "warning"
+          : poProvable > 0 || poMaybe > 0 || wiringPassCount > 0
+            ? "verified"
+            : wiringPendingCount > 0 || poTotal > 0
+              ? "pending"
+              : subtreeContractModules.length > 0
+                ? "verified"
+                : "none";
+
+    const verification: VerificationBadge = {
+      status,
+      hasOwnContract: ownContractModule !== null,
+      contractModule: ownContractModule,
+      poTotal,
+      poProvable,
+      poMaybe,
+      poFailed,
+      wiringModules,
+      wiringPassCount,
+      wiringViolationCount,
+      wiringPendingCount,
+      diagnosticErrorCount,
+      diagnosticWarningCount,
+    };
+
+    const reqSources: string[] = [e.description];
+    for (const v of Object.values(e.metadata)) {
+      if (typeof v === "string") reqSources.push(v);
+      else reqSources.push(...v);
+    }
+    if (ownContractModule !== null) {
+      const cg = glossaryByModule.get(ownContractModule);
+      if (cg) {
+        reqSources.push(cg.moduleSummary, cg.stateDescription);
+        for (const info of cg.fields.values()) reqSources.push(info.description);
+        for (const info of cg.callables.values()) reqSources.push(info.description);
+      }
+    }
+    for (const wm of directWiringsByFqn.get(e.fqn) ?? []) {
+      const wbWiring = wiringsRecord[wm];
+      if (!wbWiring) continue;
+      reqSources.push(...wbWiring.concern);
+      for (const s of wbWiring.safety) reqSources.push(s.description);
+      for (const t of wbWiring.targets) reqSources.push(t.description);
+      for (const tr of wbWiring.tracks) {
+        for (const step of tr.steps) reqSources.push(step.description);
+      }
+    }
+
+    elementsRecord[e.fqn] = {
+      fqn: e.fqn,
+      title: e.title,
+      kind,
+      kindLabel: KIND_LABELS[kind],
+      technology: e.technology,
+      description: e.description,
+      tags: e.tags,
+      group,
+      parent: e.parent,
+      children: e.children,
+      iconSvg: input.icons?.get(e.fqn) ?? null,
+      ownViewId,
+      homeViewId,
+      appearances,
+      directRelationsOut,
+      directRelationsIn,
+      lowerRelationsOut,
+      lowerRelationsIn,
+      contractModule: ownContractModule,
+      wiringModules,
+      reqIds: extractReqs(reqSources),
+      verification,
+    };
+  }
+
+  return {
+    elements: elementsRecord,
+    relations: relationsRecord,
+    contracts: contractsRecord,
+    wirings: wiringsRecord,
+    explain: coverage,
+  };
+}

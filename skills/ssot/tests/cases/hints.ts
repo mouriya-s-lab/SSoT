@@ -61,7 +61,9 @@ function typeDef(type: VdmType = nat, name = "Thing"): Extract<VdmDefinition, { 
   return { category: "type", name, location, type, inv: null, invSample: null };
 }
 
-function operation(overrides: Partial<Extract<VdmDefinition, { category: "operation" }>> = {}): Extract<VdmDefinition, { category: "operation" }> {
+type ImplicitOperation = Extract<VdmDefinition, { category: "operation"; kind: "implicit" }>;
+
+function operation(overrides: Partial<ImplicitOperation> = {}): ImplicitOperation {
   return { category: "operation", kind: "implicit", name: "work", location, params: [], result: { name: null, type: { kind: "void" } }, pre: null, post: "count = count~ + 1", imperative: [], preSample: null, postSample: null, ext: { rd: [], wr: ["count"] }, reads: ["count"], writes: ["count"], ...overrides };
 }
 
@@ -163,12 +165,12 @@ export function verifyProjections(): number {
   check("state-inv-does-not-write", "hint.state-unused", 1, [module([state(["count"]), operation({ reads: [], writes: [] })])]);
   check("state-ext-is-not-write-evidence", "hint.state-unused", 1, [module([state(), operation({ writes: [] })])]);
   check("no-ext-implicit", "hint.no-ext", 1, [module([operation({ ext: null })])]);
-  check("no-ext-explicit", "hint.no-ext", 0, [module([operation({ kind: "explicit", ext: null })])]);
+  check("no-ext-explicit", "hint.no-ext", 0, [module([{ ...operation({ ext: null }), kind: "explicit", body: "specified" }])]);
   check("no-ext-present-empty", "hint.no-ext", 0, [module([operation({ ext: { rd: [], wr: [] } })])]);
   check("no-ext-function", "hint.no-ext", 0, [module([{ ...operation({ ext: null }), category: "function" }])]);
-  check("body-imperative-once", "contract.body", 1, [module([operation({ imperative: [location, location], kind: "explicit" })])]);
+  check("body-imperative-once", "contract.body", 1, [module([{ ...operation({ imperative: [location, location] }), kind: "explicit", body: "specified" }])]);
   check("body-declarative", "contract.body", 0, [module([operation()])]);
-  check("body-function", "contract.body", 1, [module([{ ...operation({ imperative: [location], kind: "explicit" }), category: "function" }])]);
+  check("body-function", "contract.body", 1, [module([{ ...operation({ imperative: [location] }), category: "function", kind: "explicit", body: "specified" }])]);
   console.log(`${checks}/${checks} hints projection cases passed`);
   return checks;
 }

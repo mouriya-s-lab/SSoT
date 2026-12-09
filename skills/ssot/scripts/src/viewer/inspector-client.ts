@@ -1,0 +1,1251 @@
+export const INSPECTOR_CLIENT_JS: string = String.raw`
+function createInspectorController(ctx) {
+  var STYLE_ID = "ssot-inspector-style";
+  var activeTab = "overview";
+  var lastTargetKey = null;
+  var openOps = new Set();
+  var expandedChildren = false;
+
+  function ensureStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = [
+      "#inspector-head{padding:14px 16px 12px;border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));display:flex;flex-direction:column;gap:10px;background:var(--bg-surface,#ffffff);}",
+      ".insp-head-top{display:flex;align-items:flex-start;gap:10px;}",
+      ".insp-icon{width:30px;height:30px;border-radius:8px;background:var(--bg-subtle,#f1f2f4);color:var(--ink-secondary,#4a4a52);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:hidden;}",
+      ".insp-icon svg{width:18px;height:18px;display:block;}",
+      ".insp-title-wrap{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px;}",
+      ".insp-title{margin:0;font-size:15px;font-weight:600;line-height:1.3;color:var(--ink-primary,#171717);word-break:break-word;}",
+      ".insp-sub{font-size:12px;line-height:1.4;color:var(--ink-muted,#5c5c66);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}",
+      ".insp-close-btn{width:28px;height:28px;border:none;border-radius:6px;background:transparent;color:var(--ink-secondary,#4a4a52);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;transition:background-color .14s ease,color .14s ease;}",
+      ".insp-close-btn:hover{background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);}",
+      ".insp-close-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
+      ".insp-cta-row{display:flex;gap:8px;flex-wrap:wrap;}",
+      ".insp-cta{border:none;border-radius:7px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;line-height:1.3;transition:background-color .14s ease,color .14s ease;}",
+      ".insp-cta-primary{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".insp-cta-primary:hover{background:#dbeafe;}",
+      ".insp-cta-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
+      ".insp-cta-contract:hover{background:#ffedd5;}",
+      ".insp-cta-neutral{background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);}",
+      ".insp-cta-neutral:hover{background:#e4e6ea;}",
+      ".insp-cta-danger{background:var(--danger-soft,#fef2f2);color:var(--danger-accent,#b91c1c);}",
+      ".insp-cta-danger:hover{background:#fee2e2;}",
+      ".insp-cta:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
+      "#inspector-tabs{padding:8px 12px;border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));background:var(--bg-surface,#ffffff);}",
+      "#inspector-tabs:empty{display:none;}",
+      ".insp-tablist{display:flex;gap:4px;background:var(--bg-subtle,#f1f2f4);padding:3px;border-radius:8px;}",
+      ".insp-tab{flex:1 1 0;border:none;border-radius:6px;padding:6px 6px;font-family:inherit;font-size:12px;font-weight:500;color:var(--ink-secondary,#4a4a52);background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
+      ".insp-tab:hover{color:var(--ink-primary,#171717);}",
+      ".insp-tab.active{background:var(--bg-surface,#ffffff);color:var(--ink-primary,#171717);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.06);}",
+      ".insp-tab:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
+      ".insp-tab-count{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-muted,#5c5c66);}",
+      ".insp-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto;}",
+      ".insp-dot-ok{background:var(--ok-accent,#15803d);}",
+      ".insp-dot-bad{background:var(--danger-accent,#b91c1c);}",
+      ".insp-dot-warn{background:var(--contract-accent,#c2410c);}",
+      ".insp-dot-muted{background:var(--ink-muted,#5c5c66);}",
+      "#inspector-body{padding:14px 16px 24px;overflow-y:auto;flex:1 1 auto;display:flex;flex-direction:column;gap:16px;font-size:13px;line-height:1.55;color:var(--ink-primary,#171717);}",
+      ".insp-sec{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--border-hairline,rgba(23,23,23,0.09));}",
+      ".insp-sec:first-child{padding-top:0;border-top:none;}",
+      ".insp-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}",
+      ".insp-sec-title{margin:0;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:6px;}",
+      ".insp-desc{margin:0;font-size:13px;color:var(--ink-secondary,#4a4a52);line-height:1.6;word-break:break-word;}",
+      ".insp-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}",
+      ".insp-meta-cell{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}",
+      ".insp-meta-cell.full{grid-column:1 / -1;}",
+      ".insp-meta-k{font-size:12px;font-weight:500;color:var(--ink-muted,#5c5c66);}",
+      ".insp-meta-v{font-size:12.5px;font-weight:500;color:var(--ink-primary,#171717);word-break:break-word;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
+      ".insp-chip{border:none;border-radius:6px;padding:3px 8px;font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:4px;max-width:100%;text-align:left;}",
+      ".insp-chip-btn{cursor:pointer;transition:background-color .14s ease,color .14s ease;}",
+      ".insp-chip-btn:hover{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".insp-chip-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
+      ".insp-chip-here{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".insp-chip-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
+      ".insp-chip-ok{background:var(--ok-soft,#f0fdf4);color:var(--ok-ink,#166534);}",
+      ".insp-chip-danger{background:var(--danger-soft,#fef2f2);color:var(--danger-accent,#b91c1c);}",
+      ".insp-chip-warn{background:var(--change-bg,#fef3c7);color:var(--change-ink,#92400e);}",
+      ".insp-link-btn{border:none;background:transparent;padding:2px 4px;border-radius:5px;font-family:inherit;font-size:12px;font-weight:600;color:var(--behavior-ink,#1e40af);cursor:pointer;display:inline-flex;align-items:center;gap:4px;}",
+      ".insp-link-btn:hover{background:var(--behavior-soft,#eff6ff);}",
+      ".insp-link-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
+      ".insp-flat-box{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}",
+      ".insp-flat-box.danger{background:var(--danger-soft,#fef2f2);}",
+      ".insp-flat-box.contract{background:var(--contract-soft,#fff7ed);}",
+      ".insp-flat-box.ok{background:var(--ok-soft,#f0fdf4);}",
+      ".insp-flat-box.warn{background:var(--change-bg,#fef3c7);}",
+      ".insp-rel-list{display:flex;flex-direction:column;gap:6px;}",
+      ".insp-rel-row{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;transition:background-color .14s ease;}",
+      ".insp-rel-row:hover{background:var(--bg-subtle,#f1f2f4);}",
+      ".insp-rel-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}",
+      ".insp-rel-target{border:none;background:transparent;padding:0;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left;min-width:0;}",
+      ".insp-rel-target:hover{color:var(--behavior-ink,#1e40af);}",
+      ".insp-rel-target:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;border-radius:4px;}",
+      ".insp-rel-dir-out{color:var(--behavior-accent,#1d5bbf);flex:0 0 auto;display:inline-flex;}",
+      ".insp-rel-dir-in{color:var(--ink-secondary,#4a4a52);flex:0 0 auto;display:inline-flex;}",
+      ".insp-rel-label{font-size:12.5px;color:var(--ink-secondary,#4a4a52);word-break:break-word;}",
+      ".insp-op-list{display:flex;flex-direction:column;gap:6px;}",
+      ".insp-op-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;overflow:hidden;}",
+      ".insp-op-head{width:100%;border:none;background:transparent;padding:9px 11px;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}",
+      ".insp-op-head:hover{background:rgba(23,23,23,0.03);}",
+      ".insp-op-head:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:-2px;}",
+      ".insp-op-head-left{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;}",
+      ".insp-op-chev{flex:0 0 auto;color:var(--ink-muted,#5c5c66);transition:transform .16s ease;}",
+      ".insp-op-item.open .insp-op-chev{transform:rotate(90deg);}",
+      ".insp-op-body{padding:0 11px 11px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-secondary,#4a4a52);}",
+      ".insp-op-rules{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;}",
+      ".insp-op-rules strong{color:var(--ink-primary,#171717);font-weight:600;}",
+      ".insp-field-row{display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:7px;background:var(--bg-inset,#f6f6f8);}",
+      ".insp-field-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;}",
+      ".insp-field-name{font-size:12.5px;font-weight:600;color:var(--ink-primary,#171717);}",
+      ".insp-field-type{font-size:12px;color:var(--ink-muted,#5c5c66);}",
+      ".insp-wiring-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;}",
+      ".insp-wiring-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}",
+      ".insp-wiring-title{font-size:13.5px;font-weight:600;color:var(--ink-primary,#171717);}",
+      ".insp-full-btn{width:100%;border:none;border-radius:8px;padding:9px 12px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background-color .14s ease;}",
+      ".insp-full-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
+      ".insp-full-contract:hover{background:#ffedd5;}",
+      ".insp-full-behavior{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
+      ".insp-full-behavior:hover{background:#dbeafe;}",
+      ".insp-full-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
+      ".insp-edge-endpoints{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:10px 12px;}",
+      ".insp-po-kv{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-primary,#171717);background:rgba(255,255,255,0.75);border-radius:5px;padding:5px 8px;word-break:break-word;}",
+      ".insp-diag-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;}",
+      ".insp-diag-item.sev-error{background:var(--danger-soft,#fef2f2);}",
+      ".insp-diag-item.sev-warning{background:var(--change-bg,#fef3c7);}",
+      ".insp-diag-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;}",
+      ".insp-diag-msg{font-size:12.5px;color:var(--ink-primary,#171717);word-break:break-word;}",
+      ".insp-flash{animation:inspFlash 1.8s ease;}",
+      "@keyframes inspFlash{0%{background:rgba(29,91,191,0.16);border-radius:8px;}100%{background:transparent;}}",
+      "@media (prefers-reduced-motion: reduce){.insp-close-btn,.insp-cta,.insp-tab,.insp-chip-btn,.insp-rel-row,.insp-op-chev,.insp-full-btn{transition:none;}.insp-flash{animation:none;}}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function icon(name, size) {
+    var s = size || 14;
+    var lib = window.__ssotIcons;
+    if (lib && typeof lib[name] === "string") return lib[name];
+    var map = {
+      close: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+      chevronRight: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.75L10.25 8 6 12.25"/></svg>',
+      arrowRight: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9.25 4.25L13 8l-3.75 3.75"/></svg>',
+      arrowLeft: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M6.75 4.25L3 8l3.75 3.75"/></svg>',
+      drillDown: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 6.5V12H6.5"/></svg>',
+      openFull: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11L11.5 4.5M6.5 4.5h5v5"/></svg>',
+      play: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 3.25l8.25 4.75-8.25 4.75V3.25z"/></svg>',
+      check: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>',
+      warn: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5l5.75 10.25H2.25L8 2.5zM8 6.5v3"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor" stroke="none"/></svg>',
+      link: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3M5 11l-1.25 1.25a2.1 2.1 0 0 1-3-3L2 8m9-3l1.25-1.25a2.1 2.1 0 0 1 3 3L14 8"/></svg>',
+      box: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="2"/></svg>'
+    };
+    return map[name] || map.box;
+  }
+
+  function getEl(id) {
+    return document.getElementById(id);
+  }
+
+  function syncInspectInput(val) {
+    var inp = getEl("ssot-inspect");
+    if (inp) inp.value = val || "";
+  }
+
+  function explainBadgeHtml(status) {
+    if (status === "fresh") return '<span class="insp-chip insp-chip-ok">最新</span>';
+    if (status === "stale") return '<span class="insp-chip insp-chip-warn">讲解待更新</span>';
+    if (status === "missing") return '<span class="insp-chip">未独立讲解</span>';
+    return "";
+  }
+
+  function collectContractPOs(contract) {
+    var seen = new Set();
+    var out = [];
+    function addList(list) {
+      if (!Array.isArray(list)) return;
+      for (var i = 0; i < list.length; i++) {
+        var po = list[i];
+        var key = po.number + ":" + po.name + ":" + po.kind;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(po);
+        }
+      }
+    }
+    addList(contract.obligations);
+    if (contract.state) addList(contract.state.obligations);
+    if (Array.isArray(contract.operations)) {
+      for (var j = 0; j < contract.operations.length; j++) addList(contract.operations[j].obligations);
+    }
+    return out;
+  }
+
+  function poSummaryInfo(obligations) {
+    var list = obligations || [];
+    var failed = list.filter(function (o) { return o.status === "FAILED"; });
+    var provable = list.filter(function (o) { return o.status === "PROVABLE"; });
+    var maybe = list.filter(function (o) { return o.status === "MAYBE"; });
+    if (failed.length > 0) {
+      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: "发现反例 (" + failed.length + ")", failed: failed };
+    }
+    if (list.length === 0) {
+      return { cls: "", dot: "insp-dot-muted", text: "已定义", failed: [] };
+    }
+    if (provable.length === list.length) {
+      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "全部已证明 (" + provable.length + ")", failed: [] };
+    }
+    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "采样通过 (" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [] };
+  }
+
+  function formatCounterexample(ce) {
+    if (!ce || typeof ce !== "object") return "";
+    var keys = Object.keys(ce);
+    if (keys.length === 0) return "";
+    return keys.map(function (k) { return k + " = " + ce[k]; }).join("，");
+  }
+
+  function renderFailedPOBlock(failedList) {
+    if (!failedList || failedList.length === 0) return "";
+    return '<div class="insp-flat-box danger">' +
+      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 14) + '<span>证明义务反例（' + failedList.length + ' 条）</span></div>' +
+      failedList.map(function (po) {
+        var ceText = formatCounterexample(po.counterexample);
+        return '<div style="display:flex;flex-direction:column;gap:4px">' +
+          '<div style="font-size:12.5px;font-weight:600;color:var(--ink-primary,#171717)">#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</div>' +
+          (po.message ? '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(po.message) + '</div>' : "") +
+          (ceText ? '<div class="insp-po-kv">反例：' + esc(ceText) + '</div>' : "") +
+          '</div>';
+      }).join("") +
+      '</div>';
+  }
+
+  function extractReqIds(element, contract) {
+    var set = new Set();
+    if (element && Array.isArray(element.reqIds)) {
+      for (var i = 0; i < element.reqIds.length; i++) set.add(element.reqIds[i]);
+    }
+    var texts = [];
+    if (element) {
+      if (element.description) texts.push(element.description);
+      if (Array.isArray(element.tags)) texts.push(element.tags.join(" "));
+    }
+    if (contract && contract.summary) texts.push(contract.summary);
+    var re = new RegExp("\\bREQ-[A-Za-z0-9_-]+\\b", "g");
+    for (var t = 0; t < texts.length; t++) {
+      var m = texts[t].match(re);
+      if (m) {
+        for (var k = 0; k < m.length; k++) set.add(m[k]);
+      }
+    }
+    return Array.from(set);
+  }
+
+  function resolveNodeContext(nodeId) {
+    var diagram = ctx.state.current;
+    var scene = diagram && diagram.scene ? diagram.scene : null;
+    var sceneNode = null;
+    var sceneFrame = null;
+    if (scene) {
+      for (var i = 0; i < scene.nodes.length; i++) {
+        if (scene.nodes[i].id === nodeId || scene.nodes[i].elementFqn === nodeId) {
+          sceneNode = scene.nodes[i];
+          break;
+        }
+      }
+      if (!sceneNode) {
+        for (var j = 0; j < scene.frames.length; j++) {
+          if (scene.frames[j].id === nodeId || scene.frames[j].elementFqn === nodeId) {
+            sceneFrame = scene.frames[j];
+            break;
+          }
+        }
+      }
+    }
+    var wb = ctx.wb;
+    var fqn = (sceneNode && sceneNode.elementFqn) || (sceneFrame && sceneFrame.elementFqn) || nodeId;
+    var element = wb && wb.elements ? (wb.elements[fqn] || wb.elements[nodeId] || null) : null;
+    if (!element && wb && wb.contracts && wb.contracts[nodeId]) {
+      var cObj = wb.contracts[nodeId];
+      if (cObj.elementFqn && wb.elements && wb.elements[cObj.elementFqn]) {
+        element = wb.elements[cObj.elementFqn];
+        fqn = element.fqn;
+      }
+    }
+    var contractModule = (element && element.contractModule) ||
+      (sceneNode && sceneNode.contractModule) ||
+      (wb && wb.contracts && wb.contracts[nodeId] ? nodeId : null);
+    var contract = contractModule && wb && wb.contracts ? (wb.contracts[contractModule] || null) : null;
+
+    var wiringModules = [];
+    var seenW = new Set();
+    if (element && Array.isArray(element.wiringModules)) {
+      for (var w = 0; w < element.wiringModules.length; w++) {
+        if (!seenW.has(element.wiringModules[w])) {
+          seenW.add(element.wiringModules[w]);
+          wiringModules.push(element.wiringModules[w]);
+        }
+      }
+    }
+    if (wb && wb.wirings) {
+      var allWKeys = Object.keys(wb.wirings);
+      for (var k = 0; k < allWKeys.length; k++) {
+        var wk = allWKeys[k];
+        if (seenW.has(wk)) continue;
+        var wr = wb.wirings[wk];
+        var touchesContract = contractModule && Array.isArray(wr.contracts) && wr.contracts.some(function (c) { return c.module === contractModule; });
+        var touchesFqn = element && Array.isArray(wr.participatingFqns) && wr.participatingFqns.indexOf(element.fqn) >= 0;
+        if (touchesContract || touchesFqn) {
+          seenW.add(wk);
+          wiringModules.push(wk);
+        }
+      }
+    }
+    var wirings = wiringModules
+      .map(function (m) { return wb && wb.wirings ? wb.wirings[m] : null; })
+      .filter(Boolean);
+
+    var title = (element && element.title) || (sceneNode && sceneNode.title) || (sceneFrame && sceneFrame.title) ||
+      (diagram && diagram.nodeLabels && diagram.nodeLabels[nodeId]) || nodeId;
+    var kindLabel = (element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "元素";
+    var technology = (element && element.technology) || (sceneNode && sceneNode.technology) || (sceneFrame && sceneFrame.technology) || null;
+    var description = (element && element.description) || (sceneNode && sceneNode.description) || (sceneFrame && sceneFrame.description) || "";
+    var iconSvg = (element && element.iconSvg) || (sceneNode && sceneNode.iconSvg) || (sceneFrame && sceneFrame.iconSvg) || null;
+    var drillViewId = (element && element.ownViewId) || (sceneNode && sceneNode.drillViewId) || (sceneFrame && sceneFrame.drillViewId) || null;
+    if (drillViewId && !ctx.byId.has(drillViewId)) drillViewId = null;
+
+    return {
+      nodeId: nodeId,
+      fqn: element ? element.fqn : fqn,
+      element: element,
+      sceneNode: sceneNode,
+      sceneFrame: sceneFrame,
+      contractModule: contractModule,
+      contract: contract,
+      wirings: wirings,
+      title: title,
+      kindLabel: kindLabel,
+      technology: technology,
+      description: description,
+      iconSvg: iconSvg,
+      drillViewId: drillViewId
+    };
+  }
+
+  function elementDiagnostics(nodeCtx) {
+    var all = (ctx.site && ctx.site.diagnostics) || [];
+    return all.filter(function (d) {
+      if (nodeCtx.fqn && d.elementFqn === nodeCtx.fqn) return true;
+      if (d.nodeId && (d.nodeId === nodeCtx.nodeId || d.nodeId === nodeCtx.fqn)) return true;
+      if (nodeCtx.fqn && d.subject && d.subject.indexOf(nodeCtx.fqn) >= 0) return true;
+      if (nodeCtx.contractModule && d.subject && d.subject.indexOf(nodeCtx.contractModule) >= 0) return true;
+      return false;
+    });
+  }
+
+  function renderDiagItems(diags) {
+    if (!diags || diags.length === 0) {
+      return '<div class="insp-flat-box ok" style="flex-direction:row;align-items:center;gap:6px;color:var(--ok-ink,#166534);font-size:12.5px">' +
+        icon("check", 14) + '<span>当前对象无诊断问题</span></div>';
+    }
+    return diags.map(function (d) {
+      var sevLabel = d.severity === "error" ? "错误" : d.severity === "warning" ? "警告" : "提示";
+      var sevCls = d.severity === "error" ? "insp-chip-danger" : d.severity === "warning" ? "insp-chip-warn" : "insp-chip-here";
+      var jump = d.diagramId && ctx.byId.has(d.diagramId)
+        ? '<button type="button" class="insp-link-btn" data-insp-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-insp-open-node="' + esc(d.nodeId) + '"' : "") + '>定位 ' + icon("arrowRight", 12) + '</button>'
+        : "";
+      return '<div class="insp-diag-item sev-' + esc(d.severity) + '">' +
+        '<div class="insp-diag-top">' +
+          '<span class="insp-chip ' + sevCls + '">' + sevLabel + '</span>' +
+          '<span class="code-id">' + esc(d.carrier + "/" + d.rule) + '</span>' +
+        '</div>' +
+        '<div class="insp-diag-msg">' + esc(d.message) + '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink-muted,#5c5c66)">' +
+          '<span>' + esc(d.location || d.subject) + '</span>' + jump +
+        '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  function renderOverviewTab(nodeCtx, diags) {
+    var el = nodeCtx.element;
+    var wb = ctx.wb;
+    var reqIds = extractReqIds(el, nodeCtx.contract);
+    var tags = (el && el.tags) || (nodeCtx.sceneNode && nodeCtx.sceneNode.tags) || (nodeCtx.sceneFrame && nodeCtx.sceneFrame.tags) || [];
+
+    var parentHtml = '<span class="muted">顶层</span>';
+    if (el && el.parent) {
+      var pEl = wb && wb.elements ? wb.elements[el.parent] : null;
+      var pLabel = pEl ? pEl.title : el.parent;
+      parentHtml = '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(el.parent) + '">' + esc(pLabel) + '</button>';
+    }
+
+    var childrenCell = "";
+    if (el && Array.isArray(el.children) && el.children.length > 0) {
+      var limit = expandedChildren ? el.children.length : 8;
+      var shown = el.children.slice(0, limit);
+      var chips = shown.map(function (cfqn) {
+        var cEl = wb && wb.elements ? wb.elements[cfqn] : null;
+        return '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(cfqn) + '">' + esc(cEl ? cEl.title : cfqn) + '</button>';
+      }).join("");
+      var moreBtn = el.children.length > 8
+        ? '<button type="button" class="insp-link-btn" data-insp-toggle-children="1">' + (expandedChildren ? "收起" : "展开全部 " + el.children.length + " 项") + '</button>'
+        : "";
+      childrenCell = '<div class="insp-meta-cell full">' +
+        '<span class="insp-meta-k">包含子元素（' + el.children.length + '）</span>' +
+        '<div class="insp-meta-v">' + chips + moreBtn + '</div>' +
+      '</div>';
+    }
+
+    var tagsCell = tags.length > 0
+      ? '<div class="insp-meta-cell full">' +
+          '<span class="insp-meta-k">标签</span>' +
+          '<div class="insp-meta-v">' + tags.map(function (t) {
+            var cls = t === "untrusted" ? "insp-chip-danger" : t === "contract" ? "insp-chip-contract" : "";
+            return '<span class="insp-chip ' + cls + '">#' + esc(t) + '</span>';
+          }).join("") + '</div>' +
+        '</div>'
+      : "";
+
+    var reqCell = reqIds.length > 0
+      ? '<div class="insp-meta-cell full">' +
+          '<span class="insp-meta-k">关联需求</span>' +
+          '<div class="insp-meta-v">' + reqIds.map(function (r) {
+            return '<span class="insp-chip insp-chip-here">' + esc(r) + '</span>';
+          }).join("") + '</div>' +
+        '</div>'
+      : "";
+
+    var viewApps = [];
+    var seenViews = new Set();
+    if (el && Array.isArray(el.appearances)) {
+      for (var i = 0; i < el.appearances.length; i++) {
+        var app = el.appearances[i];
+        if (!seenViews.has(app.viewId) && ctx.byId.has(app.viewId)) {
+          seenViews.add(app.viewId);
+          viewApps.push(app);
+        }
+      }
+    }
+    var curViewId = ctx.state.current ? ctx.state.current.id : null;
+    var viewsCell = viewApps.length > 0
+      ? '<div class="insp-meta-cell full">' +
+          '<span class="insp-meta-k">出现在视图（' + viewApps.length + '）</span>' +
+          '<div class="insp-meta-v">' + viewApps.map(function (app) {
+            var isCur = app.viewId === curViewId;
+            return '<button type="button" class="insp-chip insp-chip-btn' + (isCur ? " insp-chip-here" : "") + '" data-insp-open="' + esc(app.viewId) + '" data-insp-open-node="' + esc(app.nodeId || el.fqn) + '">' +
+              esc(app.viewTitle) + (isCur ? "（当前）" : "") +
+            '</button>';
+          }).join("") + '</div>' +
+        '</div>'
+      : "";
+
+    var deployApps = el && Array.isArray(el.appearances)
+      ? el.appearances.filter(function (a) { return a.viewKind === "deployment"; })
+      : [];
+    var hasUntrusted = tags.indexOf("untrusted") >= 0 || deployApps.some(function (a) { return a.untrusted; });
+    var deploySection = "";
+    if (deployApps.length > 0 || hasUntrusted) {
+      var deployRows = deployApps.map(function (dApp) {
+        return '<div class="insp-flat-box' + (dApp.untrusted ? " danger" : "") + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+            '<span style="font-weight:600;font-size:12.5px">' + esc(dApp.hostTitle || "部署宿主节点") + '</span>' +
+            (ctx.byId.has(dApp.viewId)
+              ? '<button type="button" class="insp-link-btn" data-insp-open="' + esc(dApp.viewId) + '" data-insp-open-node="' + esc(dApp.nodeId || el.fqn) + '">' + esc(dApp.viewTitle) + " " + icon("openFull", 12) + '</button>'
+              : '<span class="muted" style="font-size:12px">' + esc(dApp.viewTitle) + '</span>') +
+          '</div>' +
+          (dApp.untrusted
+            ? '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 13) + '<span>非信任边界（#untrusted）</span></div>'
+            : '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">受控信任域</div>') +
+        '</div>';
+      }).join("");
+      if (deployApps.length === 0 && hasUntrusted) {
+        deployRows = '<div class="insp-flat-box danger"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 14) + '<span>标记为非信任边界（#untrusted）</span></div></div>';
+      }
+      deploySection = '<section class="insp-sec" id="insp-deploy">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">部署与信任边界</h3></div>' +
+        deployRows +
+      '</section>';
+    }
+
+    return '<section class="insp-sec" id="insp-overview">' +
+        (nodeCtx.description
+          ? '<p class="insp-desc">' + esc(nodeCtx.description) + '</p>'
+          : '<p class="insp-desc muted">该元素尚未填写补充说明。</p>') +
+        '<div class="insp-meta-grid">' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">类型</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">技术栈</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "未指定") + '</div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">所属上级</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">标识</span><div class="insp-meta-v"><span class="code-id">' + esc(nodeCtx.fqn) + '</span></div></div>' +
+          (el && el.group ? '<div class="insp-meta-cell full"><span class="insp-meta-k">分组</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
+          childrenCell +
+          tagsCell +
+          reqCell +
+          viewsCell +
+        '</div>' +
+      '</section>' +
+      deploySection +
+      '<section class="insp-sec" id="insp-diag">' +
+        '<div class="insp-sec-head">' +
+          '<h3 class="insp-sec-title">诊断与检查（' + diags.length + '）</h3>' +
+          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+        '</div>' +
+        renderDiagItems(diags) +
+      '</section>';
+  }
+
+  function findSceneEdgeIndex(sourceFqn, targetFqn, relId) {
+    var scene = ctx.state.current && ctx.state.current.scene;
+    if (!scene || !Array.isArray(scene.edges)) return -1;
+    if (relId) {
+      for (var i = 0; i < scene.edges.length; i++) {
+        var rids = scene.edges[i].relationIds;
+        if (Array.isArray(rids) && rids.indexOf(relId) >= 0) return scene.edges[i].index;
+      }
+    }
+    for (var j = 0; j < scene.edges.length; j++) {
+      var e = scene.edges[j];
+      if (e.source === sourceFqn && e.target === targetFqn) return e.index;
+    }
+    return -1;
+  }
+
+  function collectConnections(nodeCtx) {
+    var wb = ctx.wb;
+    var el = nodeCtx.element;
+    var outDirect = [];
+    var inDirect = [];
+    var outLower = [];
+    var inLower = [];
+
+    if (el && wb && wb.relations) {
+      var resolveList = function (ids, dir) {
+        return (ids || []).map(function (rid) {
+          var r = wb.relations[rid];
+          if (!r) return null;
+          var otherFqn = dir === "out" ? r.target : r.source;
+          var otherEl = wb.elements ? wb.elements[otherFqn] : null;
+          return {
+            relId: rid,
+            dir: dir,
+            source: r.source,
+            target: r.target,
+            otherFqn: otherFqn,
+            otherTitle: otherEl ? otherEl.title : otherFqn,
+            otherKind: otherEl ? otherEl.kindLabel : "",
+            label: r.title || "",
+            description: r.description || "",
+            kind: r.kind || null,
+            tags: r.tags || [],
+            edgeIndex: findSceneEdgeIndex(r.source, r.target, rid)
+          };
+        }).filter(Boolean);
+      };
+      outDirect = resolveList(el.directRelationsOut, "out");
+      inDirect = resolveList(el.directRelationsIn, "in");
+      outLower = resolveList(el.lowerRelationsOut, "out");
+      inLower = resolveList(el.lowerRelationsIn, "in");
+    } else if (ctx.state.current && Array.isArray(ctx.state.current.edges)) {
+      var diag = ctx.state.current;
+      for (var i = 0; i < diag.edges.length; i++) {
+        var e = diag.edges[i];
+        if (e.source === nodeCtx.nodeId) {
+          outDirect.push({
+            relId: null,
+            dir: "out",
+            source: e.source,
+            target: e.target,
+            otherFqn: e.target,
+            otherTitle: (diag.nodeLabels && diag.nodeLabels[e.target]) || e.target,
+            otherKind: "",
+            label: e.label || "",
+            description: "",
+            kind: null,
+            tags: [],
+            edgeIndex: i
+          });
+        } else if (e.target === nodeCtx.nodeId) {
+          inDirect.push({
+            relId: null,
+            dir: "in",
+            source: e.source,
+            target: e.target,
+            otherFqn: e.source,
+            otherTitle: (diag.nodeLabels && diag.nodeLabels[e.source]) || e.source,
+            otherKind: "",
+            label: e.label || "",
+            description: "",
+            kind: null,
+            tags: [],
+            edgeIndex: i
+          });
+        }
+      }
+    }
+
+    return {
+      outDirect: outDirect,
+      inDirect: inDirect,
+      outLower: outLower,
+      inLower: inLower,
+      total: outDirect.length + inDirect.length + outLower.length + inLower.length
+    };
+  }
+
+  function renderRelationRows(list) {
+    if (list.length === 0) {
+      return '<div class="muted" style="font-size:12.5px">无</div>';
+    }
+    return '<div class="insp-rel-list">' + list.map(function (item) {
+      var dirIcon = item.dir === "out"
+        ? '<span class="insp-rel-dir-out" title="发出调用">' + icon("arrowRight", 13) + '</span>'
+        : '<span class="insp-rel-dir-in" title="收到调用">' + icon("arrowLeft", 13) + '</span>';
+      var edgeBtn = item.edgeIndex >= 0
+        ? '<button type="button" class="insp-link-btn" data-insp-edge="' + item.edgeIndex + '">高亮连线</button>'
+        : "";
+      var metaChips = [];
+      if (item.kind) metaChips.push('<span class="insp-chip">' + esc(item.kind) + '</span>');
+      for (var t = 0; t < item.tags.length; t++) {
+        metaChips.push('<span class="insp-chip">#' + esc(item.tags[t]) + '</span>');
+      }
+      return '<div class="insp-rel-row">' +
+        '<div class="insp-rel-top">' +
+          '<button type="button" class="insp-rel-target" data-insp-locate="' + esc(item.otherFqn) + '">' +
+            dirIcon +
+            '<span>' + esc(item.otherTitle) + '</span>' +
+            (item.otherKind ? '<span class="muted" style="font-size:12px;font-weight:400">' + esc(item.otherKind) + '</span>' : "") +
+          '</button>' +
+          edgeBtn +
+        '</div>' +
+        (item.label ? '<div class="insp-rel-label">' + esc(item.label) + '</div>' : "") +
+        (item.description && item.description !== item.label ? '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">' + esc(item.description) + '</div>' : "") +
+        (metaChips.length > 0 ? '<div class="tag-row">' + metaChips.join("") + '</div>' : "") +
+      '</div>';
+    }).join("") + '</div>';
+  }
+
+  function renderConnectionsTab(conns) {
+    var lowerSection = "";
+    if (conns.outLower.length > 0 || conns.inLower.length > 0) {
+      lowerSection = '<section class="insp-sec" id="insp-connections-lower">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">下层子元素汇总连接（' + (conns.outLower.length + conns.inLower.length) + '）</h3></div>' +
+        (conns.outLower.length > 0 ? '<div class="insp-meta-k">子元素发出（' + conns.outLower.length + '）</div>' + renderRelationRows(conns.outLower) : "") +
+        (conns.inLower.length > 0 ? '<div class="insp-meta-k" style="margin-top:4px">子元素收到（' + conns.inLower.length + '）</div>' + renderRelationRows(conns.inLower) : "") +
+      '</section>';
+    }
+    return '<section class="insp-sec" id="insp-connections">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">发出的调用（' + conns.outDirect.length + '）</h3></div>' +
+        renderRelationRows(conns.outDirect) +
+      '</section>' +
+      '<section class="insp-sec">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">收到的调用（' + conns.inDirect.length + '）</h3></div>' +
+        renderRelationRows(conns.inDirect) +
+      '</section>' +
+      lowerSection;
+  }
+
+  function sampleChip(label, sample) {
+    if (!sample) return "";
+    return '<span class="insp-chip">' + esc(label) + '：满足 ' + sample.trueCount + ' · 拒绝 ' + sample.falseCount + '</span>';
+  }
+
+  function renderContractTab(contract) {
+    if (!contract) {
+      return '<section class="insp-sec" id="insp-contract"><div class="muted">该元素暂无关联 VDM-SL 契约模块。</div></section>';
+    }
+    var allPOs = collectContractPOs(contract);
+    var poInfo = poSummaryInfo(allPOs);
+    var topFailedHtml = renderFailedPOBlock(poInfo.failed);
+
+    var stateHtml = "";
+    if (contract.state) {
+      var st = contract.state;
+      var fieldsHtml = (st.fields || []).map(function (f) {
+        var same = f.title.trim() === f.name.trim();
+        return '<div class="insp-field-row">' +
+          '<div class="insp-field-top">' +
+            '<span class="insp-field-name">' + esc(f.title) + (same ? "" : ' <span class="code-id">' + esc(f.name) + '</span>') + '</span>' +
+            (f.explainStatus && f.explainStatus !== "fresh" ? explainBadgeHtml(f.explainStatus) : "") +
+          '</div>' +
+          '<div class="insp-field-type">' + esc(f.plainType) + '</div>' +
+          (f.description ? '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(f.description) + '</div>' : "") +
+        '</div>';
+      }).join("");
+
+      var invHtml = "";
+      if (Array.isArray(st.invPlain) && st.invPlain.length > 0) {
+        invHtml = '<div class="insp-flat-box contract">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+            '<strong style="font-size:12.5px;color:var(--contract-ink,#9a3412)">状态铁律</strong>' +
+            '<div class="tag-row">' +
+              (st.invExplainStatus && st.invExplainStatus !== "fresh" ? explainBadgeHtml(st.invExplainStatus) : "") +
+              sampleChip("采样", st.invSample) +
+            '</div>' +
+          '</div>' +
+          '<ul class="insp-op-rules" style="color:var(--ink-primary,#171717)">' +
+            st.invPlain.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join("") +
+          '</ul>' +
+        '</div>';
+      }
+
+      stateHtml = '<section class="insp-sec">' +
+        '<div class="insp-sec-head">' +
+          '<h3 class="insp-sec-title">管辖状态 · ' + esc(st.title) + '</h3>' +
+          (st.explainStatus && st.explainStatus !== "fresh" ? explainBadgeHtml(st.explainStatus) : "") +
+        '</div>' +
+        (st.description ? '<p class="insp-desc">' + esc(st.description) + '</p>' : "") +
+        fieldsHtml +
+        invHtml +
+      '</section>';
+    }
+
+    var ops = contract.operations || [];
+    var opsHtml = ops.map(function (op, idx) {
+      var opKey = contract.module + ":" + op.name;
+      var opPO = poSummaryInfo(op.obligations);
+      var isOpen = openOps.has(opKey) || (openOps.size === 0 && (idx === 0 || opPO.failed.length > 0));
+      var sameName = op.title.trim() === op.name.trim();
+      var accessBadges = (op.reads || []).map(function (r) {
+        return '<span class="insp-chip">读 ' + esc(r.title) + '</span>';
+      }).concat((op.writes || []).map(function (w) {
+        return '<span class="insp-chip insp-chip-contract">写 ' + esc(w.title) + '</span>';
+      })).join("");
+
+      var examplePreviewHtml = "";
+      if (op.examples && Array.isArray(op.examples.allowedCases) && op.examples.allowedCases.length > 0) {
+        var colMap = new Map();
+        for (var ci = 0; ci < (op.examples.columns || []).length; ci++) {
+          colMap.set(op.examples.columns[ci].id, op.examples.columns[ci].title);
+        }
+        var c0 = op.examples.allowedCases[0];
+        var out0 = c0.outcomes && c0.outcomes[0];
+        var diffParts = out0 && Array.isArray(out0.diffs)
+          ? out0.diffs.filter(function (d) { return d.changed && d.after !== null; }).map(function (d) {
+              var fLabel = colMap.get(d.field) || d.field;
+              return esc(fLabel) + "：" + esc(d.before) + " " + icon("arrowRight", 12) + ' <span class="changed">' + esc(d.after) + '</span>';
+            })
+          : [];
+        examplePreviewHtml = '<div class="insp-flat-box" style="background:var(--bg-surface,#ffffff)">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
+            '<span style="font-size:12px;font-weight:600;color:var(--ink-primary,#171717)">最小场景预览</span>' +
+            (ctx.byId.has("examples:" + contract.module)
+              ? '<button type="button" class="insp-link-btn" data-insp-open="examples:' + esc(contract.module) + '" data-insp-open-node="port:' + esc(op.name) + '">全部例子 ' + icon("openFull", 12) + '</button>'
+              : "") +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(c0.whenPlain) + " · " + esc(c0.callPlain) + '</div>' +
+          (diffParts.length > 0 ? '<div style="font-size:12px;display:flex;flex-direction:column;gap:3px">' + diffParts.map(function (p) { return '<div>' + p + '</div>'; }).join("") + '</div>' : "") +
+          (out0 && out0.resultPlain ? '<div style="font-size:12px">返回：<strong>' + esc(out0.resultPlain) + '</strong></div>' : "") +
+        '</div>';
+      }
+
+      var rawParts = [op.signatureRaw];
+      if (op.preRaw) rawParts.push("pre " + op.preRaw);
+      if (op.postRaw) rawParts.push("post " + op.postRaw);
+      var rawFormulaHtml = '<details class="formula" style="margin-top:2px;padding-top:8px">' +
+        '<summary>' + icon("chevronRight", 12) + '<span>查看 VDM-SL 原文</span></summary>' +
+        '<div class="formula-box">' + esc(rawParts.join("\n")) + '</div>' +
+      '</details>';
+
+      var bodyHtml = isOpen
+        ? '<div class="insp-op-body">' +
+            '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
+            (accessBadges ? '<div class="tag-row">' + accessBadges + '</div>' : "") +
+            '<ul class="insp-op-rules">' +
+              (op.description ? '<li><strong>业务说明：</strong>' + esc(op.description) + '</li>' : "") +
+              '<li><strong>调用前提：</strong>' + esc(op.prePlain && op.prePlain.length > 0 ? op.prePlain.join("；") + "。" : "满足状态铁律时均可调用。") + '</li>' +
+              '<li><strong>业务承诺：</strong>' + esc(op.postPlain && op.postPlain.length > 0 ? op.postPlain.join("；") + "。" : "仅声明接口边界。") + '</li>' +
+            '</ul>' +
+            (op.preSample || op.postSample
+              ? '<div class="tag-row">' + sampleChip("前提采样", op.preSample) + sampleChip("后置采样", op.postSample) + '</div>'
+              : "") +
+            renderFailedPOBlock(opPO.failed) +
+            examplePreviewHtml +
+            rawFormulaHtml +
+          '</div>'
+        : "";
+
+      return '<div class="insp-op-item' + (isOpen ? " open" : "") + '">' +
+        '<button type="button" class="insp-op-head" data-insp-op="' + esc(opKey) + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+          '<span class="insp-op-head-left">' +
+            '<span class="insp-op-chev">' + icon("chevronRight", 13) + '</span>' +
+            '<span>' + esc(op.title) + (sameName ? "" : ' <span class="code-id">' + esc(op.name) + '</span>') + '</span>' +
+          '</span>' +
+          '<span class="tag-row">' +
+            (op.explainStatus && op.explainStatus !== "fresh" ? '<span class="insp-dot insp-dot-warn" title="讲解待更新"></span>' : "") +
+            '<span class="insp-dot ' + opPO.dot + '" title="' + esc(opPO.text) + '"></span>' +
+          '</span>' +
+        '</button>' +
+        bodyHtml +
+      '</div>';
+    }).join("");
+
+    var openFullBtn = ctx.byId.has("contract:" + contract.module)
+      ? '<button type="button" class="insp-full-btn insp-full-contract" data-insp-open="contract:' + esc(contract.module) + '">全屏展开完整契约与反例矩阵 ' + icon("openFull", 14) + '</button>'
+      : "";
+
+    return '<section class="insp-sec" id="insp-contract">' +
+        '<div class="tag-row">' +
+          '<span class="insp-chip ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
+          explainBadgeHtml(contract.explainStatus) +
+          '<span class="code-id">' + esc(contract.module) + '</span>' +
+        '</div>' +
+        (contract.summary ? '<p class="insp-desc">' + esc(contract.summary) + '</p>' : "") +
+        topFailedHtml +
+        openFullBtn +
+      '</section>' +
+      stateHtml +
+      '<section class="insp-sec">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">对外操作与函数（' + ops.length + '）</h3></div>' +
+        '<div class="insp-op-list">' + (opsHtml || '<div class="muted">本模块未导出操作。</div>') + '</div>' +
+      '</section>';
+  }
+
+  function renderWiringTab(wirings) {
+    if (!wirings || wirings.length === 0) {
+      return '<section class="insp-sec" id="insp-wiring"><div class="muted">当前元素暂未参与任何 Quint 并发流程。</div></section>';
+    }
+    var cards = wirings.map(function (w) {
+      var stCls = !w.simulated ? "" : w.hasViolation ? "insp-chip-danger" : "insp-chip-ok";
+      var stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
+      var traceCount = w.traces ? Object.keys(w.traces).length : 0;
+      var violTrace = w.traces && w.traces.violation ? w.traces.violation : null;
+      return '<div class="insp-wiring-item">' +
+        '<div class="insp-wiring-top">' +
+          '<div class="insp-wiring-title">' + esc(w.title) + (w.title !== w.module ? ' <span class="code-id">' + esc(w.module) + '</span>' : "") + '</div>' +
+          '<span class="insp-chip ' + stCls + '">' + stText + '</span>' +
+        '</div>' +
+        (w.explainStatus && w.explainStatus !== "fresh" ? '<div class="tag-row">' + explainBadgeHtml(w.explainStatus) + '</div>' : "") +
+        (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="insp-desc">' + esc(w.concern.join(" ")) + '</p>' : "") +
+        '<div class="tag-row">' +
+          '<span class="insp-chip">' + (w.participants ? w.participants.length : 0) + ' 个角色</span>' +
+          '<span class="insp-chip">' + (w.safety ? w.safety.length : 0) + ' 条底线</span>' +
+          '<span class="insp-chip">' + traceCount + ' 个故事板</span>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px">' +
+          '<button type="button" class="insp-full-btn insp-full-behavior" data-insp-flow="' + esc(w.module) + '">' + icon("play", 13) + '<span>在画布逐步播放流程</span></button>' +
+          '<div class="insp-cta-row">' +
+            (ctx.byId.has("wiring:" + w.module)
+              ? '<button type="button" class="insp-cta insp-cta-neutral" style="flex:1 1 auto;justify-content:center" data-insp-open="wiring:' + esc(w.module) + '">打开完整流程与故事板 ' + icon("openFull", 13) + '</button>'
+              : "") +
+            (violTrace && ctx.byId.has(violTrace.diagramId)
+              ? '<button type="button" class="insp-cta insp-cta-danger" data-insp-open="' + esc(violTrace.diagramId) + '">违例故事板</button>'
+              : "") +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    return '<section class="insp-sec" id="insp-wiring">' +
+      '<div class="insp-sec-head"><h3 class="insp-sec-title">参与的并发与协作流程（' + wirings.length + '）</h3></div>' +
+      cards +
+    '</section>';
+  }
+
+  function renderNodeInspector(nodeId) {
+    var headEl = getEl("inspector-head");
+    var tabsEl = getEl("inspector-tabs");
+    var bodyEl = getEl("inspector-body");
+    if (!headEl || !tabsEl || !bodyEl) return;
+
+    var nodeCtx = resolveNodeContext(nodeId);
+    var diags = elementDiagnostics(nodeCtx);
+    var conns = collectConnections(nodeCtx);
+    var hasContract = Boolean(nodeCtx.contract);
+    var hasWirings = nodeCtx.wirings.length > 0;
+
+    if (activeTab === "contract" && !hasContract) activeTab = "overview";
+    if (activeTab === "wiring" && !hasWirings) activeTab = "overview";
+
+    var ctas = [];
+    if (nodeCtx.drillViewId) {
+      ctas.push('<button type="button" class="insp-cta insp-cta-primary" data-insp-open="' + esc(nodeCtx.drillViewId) + '">' + icon("drillDown", 13) + '<span>进入子视图</span></button>');
+    }
+    if (nodeCtx.contractModule && ctx.byId.has("contract:" + nodeCtx.contractModule)) {
+      ctas.push('<button type="button" class="insp-cta insp-cta-contract" data-insp-open="contract:' + esc(nodeCtx.contractModule) + '"><span>打开完整契约</span>' + icon("openFull", 13) + '</button>');
+    }
+
+    headEl.innerHTML =
+      '<div class="insp-head-top">' +
+        '<span class="insp-icon">' + (nodeCtx.iconSvg || icon("box", 16)) + '</span>' +
+        '<div class="insp-title-wrap">' +
+          '<h2 class="insp-title">' + esc(nodeCtx.title) + '</h2>' +
+          '<div class="insp-sub"><span>' + esc(nodeCtx.kindLabel) + '</span>' +
+            (nodeCtx.technology ? '<span>·</span><span>' + esc(nodeCtx.technology) + '</span>' : "") +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 14) + '</button>' +
+      '</div>' +
+      (ctas.length > 0 ? '<div class="insp-cta-row">' + ctas.join("") + '</div>' : "");
+
+    var tabs = [
+      {
+        id: "overview",
+        label: "概览",
+        dot: diags.some(function (d) { return d.severity === "error"; })
+          ? "insp-dot-bad"
+          : diags.length > 0 ? "insp-dot-warn" : null,
+        count: null
+      },
+      {
+        id: "connections",
+        label: "连接",
+        dot: null,
+        count: conns.total
+      }
+    ];
+    if (hasContract) {
+      var poInfo = poSummaryInfo(collectContractPOs(nodeCtx.contract));
+      tabs.push({ id: "contract", label: "契约", dot: poInfo.dot, count: null });
+    }
+    if (hasWirings) {
+      var anyBad = nodeCtx.wirings.some(function (w) { return w.hasViolation; });
+      tabs.push({ id: "wiring", label: "流程", dot: anyBad ? "insp-dot-bad" : null, count: nodeCtx.wirings.length });
+    }
+
+    tabsEl.innerHTML = '<div class="insp-tablist" role="tablist" aria-label="检查器分区">' +
+      tabs.map(function (t) {
+        var isAct = activeTab === t.id;
+        return '<button type="button" class="insp-tab' + (isAct ? " active" : "") + '" role="tab" aria-selected="' + (isAct ? "true" : "false") + '" data-insp-tab="' + t.id + '">' +
+          (t.dot ? '<span class="insp-dot ' + t.dot + '"></span>' : "") +
+          '<span>' + t.label + '</span>' +
+          (t.count !== null ? '<span class="insp-tab-count">' + t.count + '</span>' : "") +
+        '</button>';
+      }).join("") +
+    '</div>';
+
+    if (activeTab === "overview") {
+      bodyEl.innerHTML = renderOverviewTab(nodeCtx, diags);
+    } else if (activeTab === "connections") {
+      bodyEl.innerHTML = renderConnectionsTab(conns);
+    } else if (activeTab === "contract") {
+      bodyEl.innerHTML = renderContractTab(nodeCtx.contract);
+    } else if (activeTab === "wiring") {
+      bodyEl.innerHTML = renderWiringTab(nodeCtx.wirings);
+    }
+  }
+
+  function isSameOrDescendant(fqn, ancestorFqn) {
+    if (!fqn || !ancestorFqn) return false;
+    return fqn === ancestorFqn || fqn.indexOf(ancestorFqn + ".") === 0;
+  }
+
+  function renderEdgeInspector(edgeIndex) {
+    var headEl = getEl("inspector-head");
+    var tabsEl = getEl("inspector-tabs");
+    var bodyEl = getEl("inspector-body");
+    if (!headEl || !tabsEl || !bodyEl) return;
+
+    var diagram = ctx.state.current;
+    var scene = diagram && diagram.scene ? diagram.scene : null;
+    var sceneEdge = scene && Array.isArray(scene.edges)
+      ? (scene.edges.find(function (e) { return e.index === edgeIndex; }) || scene.edges[edgeIndex] || null)
+      : null;
+    var rawEdge = diagram && Array.isArray(diagram.edges) ? (diagram.edges[edgeIndex] || null) : null;
+    var sourceId = (sceneEdge && sceneEdge.source) || (rawEdge && rawEdge.source) || "";
+    var targetId = (sceneEdge && sceneEdge.target) || (rawEdge && rawEdge.target) || "";
+    var edgeLabel = (sceneEdge && sceneEdge.label) || (rawEdge && rawEdge.label) || "";
+
+    var wb = ctx.wb;
+    var srcEl = wb && wb.elements ? wb.elements[sourceId] : null;
+    var tgtEl = wb && wb.elements ? wb.elements[targetId] : null;
+    var srcTitle = (srcEl && srcEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[sourceId]) || sourceId;
+    var tgtTitle = (tgtEl && tgtEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[targetId]) || targetId;
+
+    headEl.innerHTML =
+      '<div class="insp-head-top">' +
+        '<span class="insp-icon">' + icon("link", 16) + '</span>' +
+        '<div class="insp-title-wrap">' +
+          '<h2 class="insp-title">' + esc(edgeLabel || "连接详情") + '</h2>' +
+          '<div class="insp-sub"><span>' + esc(srcTitle) + '</span>' + icon("arrowRight", 12) + '<span>' + esc(tgtTitle) + '</span></div>' +
+        '</div>' +
+        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 14) + '</button>' +
+      '</div>';
+
+    tabsEl.innerHTML = "";
+
+    var rels = [];
+    if (wb && wb.relations) {
+      var relIds = (sceneEdge && Array.isArray(sceneEdge.relationIds) && sceneEdge.relationIds.length > 0)
+        ? sceneEdge.relationIds
+        : Object.keys(wb.relations).filter(function (id) {
+            var r = wb.relations[id];
+            return isSameOrDescendant(r.source, sourceId) && isSameOrDescendant(r.target, targetId);
+          });
+      for (var i = 0; i < relIds.length; i++) {
+        if (wb.relations[relIds[i]]) rels.push(wb.relations[relIds[i]]);
+      }
+    }
+
+    var relCards = rels.length > 0
+      ? rels.map(function (r) {
+          var sName = wb && wb.elements && wb.elements[r.source] ? wb.elements[r.source].title : r.source;
+          var tName = wb && wb.elements && wb.elements[r.target] ? wb.elements[r.target].title : r.target;
+          var chips = [];
+          if (r.kind) chips.push('<span class="insp-chip">' + esc(r.kind) + '</span>');
+          for (var t = 0; t < (r.tags || []).length; t++) {
+            chips.push('<span class="insp-chip">#' + esc(r.tags[t]) + '</span>');
+          }
+          return '<div class="insp-flat-box">' +
+            '<div style="font-size:12px;color:var(--ink-muted,#5c5c66);display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+              '<span>' + esc(sName) + '</span>' + icon("arrowRight", 12) + '<span>' + esc(tName) + '</span>' +
+            '</div>' +
+            (r.title ? '<div style="font-size:13px;font-weight:600;color:var(--ink-primary,#171717)">' + esc(r.title) + '</div>' : "") +
+            (r.description ? '<div class="insp-desc">' + esc(r.description) + '</div>' : "") +
+            (chips.length > 0 ? '<div class="tag-row">' + chips.join("") + '</div>' : "") +
+            (r.location ? '<div class="code-id">' + esc(r.location) + '</div>' : "") +
+          '</div>';
+        }).join("")
+      : '<div class="muted" style="font-size:12.5px">无额外底层关系元数据。</div>';
+
+    var relatedSteps = [];
+    if (wb && wb.wirings) {
+      var wKeys = Object.keys(wb.wirings);
+      for (var w = 0; w < wKeys.length; w++) {
+        var wr = wb.wirings[wKeys[w]];
+        var allSteps = [];
+        for (var tr = 0; tr < (wr.tracks || []).length; tr++) {
+          allSteps = allSteps.concat(wr.tracks[tr].steps || []);
+        }
+        for (var s = 0; s < allSteps.length; s++) {
+          var st = allSteps[s];
+          var matches = (st.calls || []).some(function (c) {
+            return (isSameOrDescendant(st.actorElementFqn, sourceId) && isSameOrDescendant(c.elementFqn, targetId)) ||
+              (isSameOrDescendant(st.actorElementFqn, targetId) && isSameOrDescendant(c.elementFqn, sourceId));
+          });
+          if (matches) relatedSteps.push({ wiring: wr, step: st });
+        }
+      }
+    }
+
+    var wiringSec = relatedSteps.length > 0
+      ? '<section class="insp-sec" id="insp-wiring">' +
+          '<div class="insp-sec-head"><h3 class="insp-sec-title">跨越此连线的流程步骤（' + relatedSteps.length + '）</h3></div>' +
+          relatedSteps.map(function (item) {
+            return '<div class="insp-flat-box">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
+                '<span style="font-weight:600;font-size:12.5px">' + esc(item.step.title) + '</span>' +
+                '<button type="button" class="insp-link-btn" data-insp-flow="' + esc(item.wiring.module) + '">' + icon("play", 12) + '<span>播放</span></button>' +
+              '</div>' +
+              '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">所属流程：' + esc(item.wiring.title) + (item.step.actorName ? " · 执行者：" + esc(item.step.actorName) : "") + '</div>' +
+            '</div>';
+          }).join("") +
+        '</section>'
+      : "";
+
+    var diags = ((ctx.site && ctx.site.diagnostics) || []).filter(function (d) {
+      return d.subject && d.subject.indexOf(sourceId) >= 0 && d.subject.indexOf(targetId) >= 0;
+    });
+
+    bodyEl.innerHTML =
+      '<section class="insp-sec" id="insp-overview">' +
+        '<div class="insp-edge-endpoints">' +
+          '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(sourceId) + '">' + esc(srcTitle) + '</button>' +
+          '<span class="insp-rel-dir-out">' + icon("arrowRight", 14) + '</span>' +
+          '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(targetId) + '">' + esc(tgtTitle) + '</button>' +
+        '</div>' +
+        (sceneEdge && (sceneEdge.isLowerRefinement || sceneEdge.dashed)
+          ? '<div class="tag-row">' +
+              (sceneEdge.isLowerRefinement ? '<span class="insp-chip">下层关系汇总</span>' : "") +
+              (sceneEdge.dashed ? '<span class="insp-chip">异步 / 间接依赖</span>' : "") +
+            '</div>'
+          : "") +
+      '</section>' +
+      '<section class="insp-sec" id="insp-relations">' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">底层架构关系（' + rels.length + '）</h3></div>' +
+        relCards +
+      '</section>' +
+      wiringSec +
+      '<section class="insp-sec" id="insp-diag">' +
+        '<div class="insp-sec-head">' +
+          '<h3 class="insp-sec-title">关联诊断（' + diags.length + '）</h3>' +
+          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+        '</div>' +
+        renderDiagItems(diags) +
+      '</section>';
+  }
+
+  function close() {
+    var insp = getEl("inspector");
+    if (insp) insp.classList.remove("open");
+    syncInspectInput("");
+  }
+
+  function render() {
+    ensureStyles();
+    var insp = getEl("inspector");
+    if (!insp) return;
+    var sel = ctx.state ? ctx.state.selected : null;
+    if (!sel) {
+      close();
+      return;
+    }
+    var targetKey = sel.kind === "node"
+      ? "node:" + sel.id
+      : "edge:" + (sel.index !== undefined ? sel.index : sel.id);
+    var changed = targetKey !== lastTargetKey;
+    if (changed) {
+      lastTargetKey = targetKey;
+      expandedChildren = false;
+    }
+    insp.classList.add("open");
+    syncInspectInput(targetKey);
+    if (sel.kind === "node") {
+      renderNodeInspector(sel.id);
+    } else if (sel.kind === "edge") {
+      var idx = sel.index !== undefined ? sel.index : sel.id;
+      renderEdgeInspector(Number(idx));
+    }
+    if (changed) {
+      var bodyEl = getEl("inspector-body");
+      if (bodyEl) bodyEl.scrollTop = 0;
+    }
+  }
+
+  function focusSelector(selector) {
+    var insp = getEl("inspector");
+    if (!insp || !selector) return false;
+    var sel = ctx.state ? ctx.state.selected : null;
+    if (sel && sel.kind === "node") {
+      if (selector === "#insp-connections" || selector === "#insp-connections-lower") activeTab = "connections";
+      else if (selector === "#insp-contract") activeTab = "contract";
+      else if (selector === "#insp-wiring") activeTab = "wiring";
+      else if (selector === "#insp-overview" || selector === "#insp-deploy" || selector === "#insp-diag") activeTab = "overview";
+      render();
+    }
+    var target = null;
+    try {
+      target = insp.querySelector(selector);
+    } catch (err) {
+      return false;
+    }
+    if (!target) return false;
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    target.classList.remove("insp-flash");
+    void target.offsetWidth;
+    target.classList.add("insp-flash");
+    return true;
+  }
+
+  function bindEvents() {
+    var insp = getEl("inspector");
+    if (!insp || insp.__ssotInspBound) return;
+    insp.__ssotInspBound = true;
+
+    insp.addEventListener("click", function (e) {
+      var closeBtn = e.target.closest("[data-insp-close]");
+      if (closeBtn) {
+        e.preventDefault();
+        if (typeof ctx.clearSelection === "function") ctx.clearSelection();
+        else close();
+        return;
+      }
+      var tabBtn = e.target.closest("[data-insp-tab]");
+      if (tabBtn) {
+        e.preventDefault();
+        activeTab = tabBtn.dataset.inspTab;
+        render();
+        return;
+      }
+      var opBtn = e.target.closest("[data-insp-op]");
+      if (opBtn) {
+        e.preventDefault();
+        var opKey = opBtn.dataset.inspOp;
+        if (openOps.has(opKey)) openOps.delete(opKey);
+        else openOps.add(opKey);
+        render();
+        return;
+      }
+      var childToggle = e.target.closest("[data-insp-toggle-children]");
+      if (childToggle) {
+        e.preventDefault();
+        expandedChildren = !expandedChildren;
+        render();
+        return;
+      }
+      var flowBtn = e.target.closest("[data-insp-flow]");
+      if (flowBtn) {
+        e.preventDefault();
+        var mod = flowBtn.dataset.inspFlow;
+        if (mod && typeof ctx.startFlow === "function") ctx.startFlow(mod);
+        return;
+      }
+      var edgeBtn = e.target.closest("[data-insp-edge]");
+      if (edgeBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        var edgeIdx = Number(edgeBtn.dataset.inspEdge);
+        if (!isNaN(edgeIdx) && typeof ctx.selectEdge === "function") ctx.selectEdge(edgeIdx, true);
+        return;
+      }
+      var locateBtn = e.target.closest("[data-insp-locate]");
+      if (locateBtn) {
+        e.preventDefault();
+        var fqn = locateBtn.dataset.inspLocate;
+        if (!fqn) return;
+        var cur = ctx.state && ctx.state.current;
+        var onScene = cur && cur.scene && cur.scene.nodes && cur.scene.nodes.some(function (n) {
+          return n.id === fqn || n.elementFqn === fqn;
+        });
+        if (onScene && typeof ctx.selectNode === "function") {
+          var matched = cur.scene.nodes.find(function (n) { return n.id === fqn || n.elementFqn === fqn; });
+          ctx.selectNode(matched.id, true, true);
+        } else if (typeof ctx.locateElement === "function") {
+          ctx.locateElement(fqn);
+        }
+        return;
+      }
+      var openBtn = e.target.closest("[data-insp-open]");
+      if (openBtn) {
+        e.preventDefault();
+        var dest = openBtn.dataset.inspOpen;
+        var destNode = openBtn.dataset.inspOpenNode || null;
+        if (dest && ctx.byId.has(dest) && typeof ctx.go === "function") {
+          ctx.go(dest, destNode, "push", Boolean(destNode));
+        }
+        return;
+      }
+      var allDiagBtn = e.target.closest("[data-insp-all-diag]");
+      if (allDiagBtn) {
+        e.preventDefault();
+        if (typeof ctx.openDiagnostics === "function") {
+          ctx.openDiagnostics();
+        } else {
+          var stBtn = getEl("status");
+          if (stBtn) stBtn.click();
+        }
+      }
+    });
+
+    insp.addEventListener("keydown", function (e) {
+      var tabBtn = e.target.closest("[data-insp-tab]");
+      if (!tabBtn) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      var allTabs = Array.from(insp.querySelectorAll("[data-insp-tab]"));
+      var idx = allTabs.indexOf(tabBtn);
+      if (idx < 0 || allTabs.length < 2) return;
+      e.preventDefault();
+      var nextIdx = e.key === "ArrowRight" ? (idx + 1) % allTabs.length : (idx - 1 + allTabs.length) % allTabs.length;
+      activeTab = allTabs[nextIdx].dataset.inspTab;
+      render();
+      var nextEl = insp.querySelector('[data-insp-tab="' + activeTab + '"]');
+      if (nextEl) nextEl.focus();
+    });
+  }
+
+  ensureStyles();
+  bindEvents();
+
+  return {
+    render: render,
+    close: close,
+    focusSelector: focusSelector
+  };
+}
+`;

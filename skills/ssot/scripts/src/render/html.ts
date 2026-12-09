@@ -5,7 +5,7 @@ import type { Participant } from "../participants";
 import type { BoxDiagram, BoxObligation } from "./box";
 import type { CompositionDiagram } from "./composition";
 import type { ExamplesDiagram } from "./examples";
-import type { QuintGlossary, VdmGlossary } from "./glossary";
+import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
 import type { TraceDiagram } from "./trace";
 import type { PropertiesDiagram } from "./wiring";
@@ -760,9 +760,10 @@ export function traceHtml(
   contractNames: ReadonlyMap<string, string>,
   contractOps: ReadonlyMap<string, string>,
   fieldLabels: ReadonlyMap<string, string>,
-  quotes: ReadonlyMap<string, string>,
+  quoteScope: QuoteScope,
   rawFormula: string | null,
 ): HtmlPart {
+  const { shared: quotes } = quoteScope;
   const hasColumns = diagram.columns.length > 0;
   const laneCount = Math.max(1, diagram.lanes.length);
   const laneTrack = diagram.lanes.map(() => "minmax(125px, 1fr)").join(" ");
@@ -861,8 +862,10 @@ export function traceHtml(
         if (row.call !== null) {
           const cName = contractNames.get(row.call.contract) ?? row.call.contract;
           const opName = row.call.operation ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation) : row.call.label;
-          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => readableCellText(a, quotes)).join(", ")})` : "";
-          const retText = row.call.result !== null ? `返回：${readableCellText(row.call.result, quotes)}` : "";
+          const callQuotes = quoteScope.modules.get(row.call.contract);
+          if (callQuotes === undefined) throw new Error(`轨迹调用的 ${row.call.contract} 不是契约模块`);
+          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => readableCellText(a, callQuotes)).join(", ")})` : "";
+          const retText = row.call.result !== null ? `返回：${readableCellText(row.call.result, callQuotes)}` : "";
           barHtml = `<div class="action-bar call">
             <span class="action-from">${esc(actor)}</span>
             <span class="muted">→</span>

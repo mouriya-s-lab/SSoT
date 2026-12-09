@@ -18,6 +18,82 @@ export interface VdmGlossary {
   readonly callables: ReadonlyMap<string, LabelInfo>;
 }
 
+export interface QuoteScope {
+  readonly modules: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  readonly shared: ReadonlyMap<string, string>;
+}
+
+interface ImportedTable<V> {
+  readonly table: ReadonlyMap<string, V>;
+  readonly ambiguous: ReadonlySet<string>;
+}
+
+function mergeImports<V>(own: ReadonlyMap<string, V>, imports: readonly ImportedTable<V>[], same: (a: V, b: V) => boolean): { table: Map<string, V>; ambiguous: Set<string> } {
+  const table = new Map(own), ambiguous = new Set<string>();
+  const block = (name: string) => {
+    table.delete(name);
+    ambiguous.add(name);
+  };
+  for (const imported of imports) {
+    for (const name of imported.ambiguous) if (!own.has(name)) block(name);
+    for (const [name, value] of imported.table) {
+      if (own.has(name) || ambiguous.has(name)) continue;
+      const prior = table.get(name);
+      if (prior === undefined) table.set(name, value);
+      else if (!same(prior, value)) block(name);
+    }
+  }
+  return { table, ambiguous };
+}
+
+interface ResolvedGlossary {
+  readonly glossary: VdmGlossary;
+  readonly types: ImportedTable<LabelInfo>;
+  readonly quotes: ImportedTable<string>;
+}
+
+export function resolveVdmGlossaries(
+  modules: readonly VdmModule[],
+  raw: ReadonlyMap<string, VdmGlossary>,
+): ReadonlyMap<string, VdmGlossary> {
+  const byName = new Map(modules.map((m) => [m.name, m]));
+  const resolved = new Map<string, ResolvedGlossary>();
+  function resolve(m: VdmModule): ResolvedGlossary {
+    const cached = resolved.get(m.name);
+    if (cached) return cached;
+    const own = raw.get(m.name)!;
+    const dependencies = m.imports.flatMap((imp) => {
+      const dependency = byName.get(imp.module);
+      return dependency ? [resolve(dependency)] : [];
+    });
+    const types = mergeImports(own.types, dependencies.map((d) => d.types), (a, b) => a.title === b.title && a.description === b.description);
+    const quotes = mergeImports(own.quotes, dependencies.map((d) => d.quotes), (a, b) => a === b);
+    const result = { glossary: { ...own, types: types.table, quotes: quotes.table }, types, quotes };
+    resolved.set(m.name, result);
+    return result;
+  }
+  return new Map(modules.map((m) => [m.name, resolve(m).glossary]));
+}
+
+export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): QuoteScope {
+  const modules = new Map<string, ReadonlyMap<string, string>>();
+  const shared = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [module, { quotes }] of glossaries) {
+    modules.set(module, quotes);
+    for (const [name, label] of quotes) {
+      if (ambiguous.has(name)) continue;
+      const prior = shared.get(name);
+      if (prior === undefined) shared.set(name, label);
+      else if (prior !== label) {
+        shared.delete(name);
+        ambiguous.add(name);
+      }
+    }
+  }
+  return { modules, shared };
+}
+
 export interface QuintActionMeta {
   readonly title: string;
   readonly description: string;

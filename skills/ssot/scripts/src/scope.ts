@@ -25,6 +25,7 @@ export function inScope(scope: Scope, subject: Subject): boolean {
     case "element":
       return scope.nodes.has(subject.fqn);
     case "elements":
+    case "behavior":
       return subject.fqns.some((f) => scope.nodes.has(f));
     case "relation": {
       // 关系在视图里按 LikeC4 的提升规则显示为两个节点之间的边；两端落到不同节点才算这一层的连接。

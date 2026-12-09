@@ -5,7 +5,7 @@
 //   3. 从热点文件反推到关键 commit（修复/回滚/高频改动提交及其正文摘要）；
 //   4. 从 commit 反推到关联的 issue/PR（汇总每个 #issue 触及的热点 commit 与热点文件，并在 GitHub 远端可用时附上标题与摘要）。
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 
 export interface FileHotspot {
   readonly file: string;
@@ -85,6 +85,7 @@ export type HotspotReport =
     };
 
 interface ParsedCommit {
+  readonly kind: "change" | "merge";
   readonly hash: string;
   readonly date: string;
   readonly subject: string;
@@ -149,42 +150,194 @@ function moduleOf(file: string, scopeRel: string): string {
   return `${prefix}${parts[0]!}/${parts[1]!}`;
 }
 
-function git(cwd: string, args: readonly string[]): { readonly ok: boolean; readonly out: string } {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+function git(cwd: string, args: readonly string[], input = ""): { readonly ok: boolean; readonly out: string } {
+  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
   return { ok: r.exitCode === 0, out: r.exitCode === 0 ? r.stdout.toString() : r.stderr.toString() };
 }
 
-function parseGitLog(raw: string, toplevel: string): readonly ParsedCommit[] {
-  const out: ParsedCommit[] = [];
-  for (const record of raw.split("\x1e")) {
-    const trimmed = record.trim();
-    if (trimmed.length === 0) continue;
-    const headerEnd = trimmed.indexOf("\x1d");
-    if (headerEnd < 0) continue;
-    const header = trimmed.slice(0, headerEnd);
-    const numstatBlock = trimmed.slice(headerEnd + 1).trim();
-    const [fullHash = "", date = "", subject = "", body = ""] = header.split("\x1f");
-    if (fullHash.length === 0) continue;
-    const hash = fullHash.slice(0, 7);
-    const combinedText = `${subject}\n${body}`;
-    const issueRefs = extractIssueRefs(combinedText);
-    const isFix = FIX_PATTERN.test(combinedText);
-    const files: { readonly file: string; readonly added: number; readonly deleted: number }[] = [];
-    for (const line of numstatBlock.split("\n")) {
-      const l = line.trim();
-      if (l.length === 0) continue;
-      const parts = l.split("\t");
-      if (parts.length < 3) continue;
-      const [addStr = "", delStr = "", ...pathParts] = parts;
-      const rawPath = pathParts.join("\t").replace(/\{([^{}]*?) => ([^{}]*?)\}/g, "$2").replace(/.* => /, "");
-      if (addStr === "-" || delStr === "-" || isIgnoredFile(rawPath) || !existsSync(join(toplevel, rawPath))) continue;
-      const added = Number(addStr);
-      const deleted = Number(delStr);
-      if (!Number.isFinite(added) || !Number.isFinite(deleted)) continue;
-      files.push({ file: rawPath, added, deleted });
+type NumstatCounts = { kind: "text"; added: number; deleted: number } | { kind: "binary" };
+type NumstatEntry =
+  | { kind: "plain"; path: string; counts: NumstatCounts }
+  | { kind: "rename"; oldPath: string; newPath: string; counts: NumstatCounts };
+
+function assertNever(value: never): never {
+  throw new Error(`Unexpected variant: ${JSON.stringify(value)}`);
+}
+
+function parseNumstatEntry(token: string, tokens: Iterator<string>): NumstatEntry {
+  const firstTab = token.indexOf("\t");
+  const secondTab = token.indexOf("\t", firstTab + 1);
+  const added = token.slice(0, firstTab);
+  const deleted = token.slice(firstTab + 1, secondTab);
+  const counts: NumstatCounts = added === "-" || deleted === "-"
+    ? { kind: "binary" }
+    : { kind: "text", added: Number(added), deleted: Number(deleted) };
+  const path = token.slice(secondTab + 1);
+  if (path !== "") return { kind: "plain", path, counts };
+  const oldPath = tokens.next();
+  const newPath = tokens.next();
+  if (oldPath.done || newPath.done) throw new Error("Incomplete git numstat rename");
+  return { kind: "rename", oldPath: oldPath.value, newPath: newPath.value, counts };
+}
+
+interface PathEdge {
+  readonly renames: ReadonlyMap<string, string>;
+  readonly next: PathNode;
+}
+
+interface PathNode {
+  readonly edges: readonly PathEdge[];
+  readonly resolved: Map<string, string | null>;
+}
+
+interface PathGraph {
+  readonly headFiles: ReadonlySet<string>;
+  readonly renamedFrom: ReadonlySet<string>;
+}
+
+function settledPath(graph: PathGraph, node: PathNode, path: string): string | null | undefined {
+  if (!graph.renamedFrom.has(path) || node.edges.length === 0) return graph.headFiles.has(path) ? path : null;
+  return node.resolved.get(path);
+}
+
+function resolveToHead(graph: PathGraph, start: PathNode, path: string): string | null {
+  const first = settledPath(graph, start, path);
+  if (first !== undefined) return first;
+  const stack: { readonly node: PathNode; readonly path: string; edge: number }[] = [{ node: start, path, edge: 0 }];
+  let result: string | null = null;
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1]!;
+    if (result !== null || top.edge === top.node.edges.length) {
+      top.node.resolved.set(top.path, result);
+      stack.pop();
+      continue;
     }
-    if (files.length === 0) continue;
-    out.push({ hash, date, subject: subject.trim(), body: body.trim(), isFix, issueRefs, files });
+    const edge = top.node.edges[top.edge]!;
+    top.edge++;
+    const next = edge.renames.get(top.path) ?? top.path;
+    const known = settledPath(graph, edge.next, next);
+    if (known === undefined) stack.push({ node: edge.next, path: next, edge: 0 });
+    else result = known;
+  }
+  return result;
+}
+
+function entryPath(entry: NumstatEntry): string {
+  switch (entry.kind) {
+    case "plain": return entry.path;
+    case "rename": return entry.newPath;
+    default: return assertNever(entry);
+  }
+}
+
+interface LogRecord {
+  readonly fullHash: string;
+  readonly parents: readonly string[];
+  readonly date: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly entries: readonly NumstatEntry[];
+}
+
+function parseRecord(record: string): LogRecord {
+  const headerEnd = record.indexOf("\x1d");
+  const [fullHash = "", parents = "", date = "", subject = "", body = ""] = record.slice(0, headerEnd).split("\x1f");
+  const entries: NumstatEntry[] = [];
+  const tokens = record.slice(headerEnd + 1).replace(/^\0\n/, "").split("\0").values();
+  for (const token of tokens) if (token) entries.push(parseNumstatEntry(token, tokens));
+  return { fullHash, parents: parents.split(" ").filter(Boolean), date, subject, body, entries };
+}
+
+function parseGitLog(raw: string): readonly LogRecord[] {
+  return raw.split("\x1e").filter(Boolean).map(parseRecord);
+}
+
+const parentEdge = (commit: string, parent: string): string => `${commit} ${parent}`;
+
+function otherParentRenames(
+  toplevel: string,
+  records: readonly LogRecord[],
+  pathspec: readonly string[],
+): { readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "failed"; readonly message: string } {
+  const edges = records.flatMap((r) => r.parents.slice(1).map((parent) => ({ commit: r.fullHash, parent })));
+  const renames = new Map<string, Map<string, string>>();
+  if (edges.length === 0) return { kind: "ok", renames };
+  const input = edges.map((e) => `${e.commit} ${e.parent}\n`).join("");
+  const res = git(toplevel, ["diff-tree", "--stdin", "--always", "-z", "-r", "-M", "--diff-filter=R", "--name-status", ...pathspec], input);
+  if (!res.ok) return { kind: "failed", message: `读取 merge 相对其他父提交的改名失败：${res.out.trim()}` };
+  const tokens = res.out.split("\0");
+  let next = 0;
+  let current: Map<string, string> | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token === "") continue;
+    const edge = edges[next];
+    if (edge !== undefined && token === edge.commit) {
+      current = new Map();
+      renames.set(parentEdge(edge.commit, edge.parent), current);
+      next++;
+      continue;
+    }
+    const oldPath = tokens[i + 1];
+    const newPath = tokens[i + 2];
+    if (current === null || !/^R\d*$/.test(token) || !oldPath || !newPath) {
+      return { kind: "failed", message: `无法解析 git diff-tree 输出：${token}` };
+    }
+    current.set(oldPath, newPath);
+    i += 2;
+  }
+  return { kind: "ok", renames };
+}
+
+function attributeCommits(
+  records: readonly LogRecord[],
+  headFiles: ReadonlySet<string>,
+  otherRenames: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): readonly ParsedCommit[] {
+  const empty: ReadonlyMap<string, string> = new Map();
+  const firstParent = records.map((r) => new Map(r.entries.flatMap((e) => e.kind === "rename" ? [[e.oldPath, e.newPath] as const] : [])));
+  const graph: PathGraph = {
+    headFiles,
+    renamedFrom: new Set([...firstParent, ...otherRenames.values()].flatMap((m) => [...m.keys()])),
+  };
+  const head: PathNode = { edges: [], resolved: new Map() };
+  const incoming = new Map<string, PathEdge[]>();
+  const out: ParsedCommit[] = [];
+  for (const [index, { fullHash, parents, date, subject, body, entries }] of records.entries()) {
+    const edges = incoming.get(fullHash) ?? [];
+    incoming.delete(fullHash);
+    const own: PathNode = edges.length === 0
+      ? head
+      : edges.length === 1 && edges[0]!.renames.size === 0 ? edges[0]!.next : { edges, resolved: new Map() };
+    parents.forEach((parent, i) => {
+      const renames = i === 0 ? firstParent[index]! : otherRenames.get(parentEdge(fullHash, parent)) ?? empty;
+      const into = incoming.get(parent) ?? [];
+      if (renames.size > 0 || !into.some((e) => e.renames.size === 0 && e.next === own)) into.push({ renames, next: own });
+      incoming.set(parent, into);
+    });
+    const kind = parents.length > 1 ? "merge" : "change";
+    const combinedText = `${subject}\n${body}`;
+    const byPath = new Map<string, { file: string; added: number; deleted: number }>();
+    for (const entry of entries) {
+      switch (entry.counts.kind) {
+        case "binary": break;
+        case "text": {
+          const file = resolveToHead(graph, own, entryPath(entry));
+          if (file === null || isIgnoredFile(file)) break;
+          const sum = byPath.get(file) ?? { file, added: 0, deleted: 0 };
+          sum.added += entry.counts.added;
+          sum.deleted += entry.counts.deleted;
+          byPath.set(file, sum);
+          break;
+        }
+        default: assertNever(entry.counts);
+      }
+    }
+    if (byPath.size === 0) continue;
+    out.push({
+      kind, hash: fullHash.slice(0, 7), date, subject: subject.trim(), body: body.trim(),
+      isFix: FIX_PATTERN.test(combinedText), issueRefs: extractIssueRefs(combinedText), files: [...byPath.values()],
+    });
   }
   return out;
 }
@@ -247,17 +400,28 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
   const rel = relative(toplevel, real);
   const logArgs: string[] = [
     "log",
-    "--no-merges",
+    "-z",
+    "-M",
+    "--topo-order",
+    "--full-history",
+    "--sparse",
+    "--diff-merges=first-parent",
     "--numstat",
     "--date=short",
-    "--format=%x1e%H%x1f%ad%x1f%s%x1f%b%x1d",
+    "--format=%x1e%H%x1f%P%x1f%ad%x1f%s%x1f%b%x1d",
   ];
   if (options.since !== null) logArgs.push(`--since=${options.since}`);
-  if (rel.length > 0) logArgs.push("--", rel);
-  const logRes = git(toplevel, logArgs);
+  const pathspec = rel.length > 0 ? ["--", rel] : [];
+  const logRes = git(toplevel, [...logArgs, ...pathspec]);
   if (!logRes.ok) return { kind: "failed", message: `读取 git 历史失败：${logRes.out.trim()}` };
+  const records = parseGitLog(logRes.out);
+  const otherRenames = otherParentRenames(toplevel, records, pathspec);
+  if (otherRenames.kind === "failed") return otherRenames;
 
-  const commits = parseGitLog(logRes.out, toplevel);
+  const treeRes = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
+  if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
+  const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
+  const commits = attributeCommits(records, headFiles, otherRenames.renames);
   const fileAcc = new Map<
     string,
     {
@@ -284,10 +448,7 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
   for (const c of commits) {
     for (const f of c.files) {
       const cur = fileAcc.get(f.file) ?? { commits: 0, fixCommits: 0, added: 0, deleted: 0, issues: new Set<number>(), recent: [] };
-      cur.commits += 1;
       if (c.isFix) cur.fixCommits += 1;
-      cur.added += f.added;
-      cur.deleted += f.deleted;
       for (const id of c.issueRefs) cur.issues.add(id);
       if (cur.recent.length < 8) cur.recent.push(c.hash);
       fileAcc.set(f.file, cur);
@@ -295,15 +456,24 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
       const mod = moduleOf(f.file, rel);
       const mCur = moduleAcc.get(mod) ?? { files: new Set<string>(), commits: new Set<string>(), fixCommits: new Set<string>(), churn: 0, issues: new Set<number>() };
       mCur.files.add(f.file);
-      mCur.commits.add(c.hash);
       if (c.isFix) mCur.fixCommits.add(c.hash);
-      mCur.churn += f.added + f.deleted;
+      switch (c.kind) {
+        case "change":
+          cur.commits += 1;
+          cur.added += f.added;
+          cur.deleted += f.deleted;
+          mCur.commits.add(c.hash);
+          mCur.churn += f.added + f.deleted;
+          break;
+        case "merge": break;
+        default: assertNever(c.kind);
+      }
       for (const id of c.issueRefs) mCur.issues.add(id);
       moduleAcc.set(mod, mCur);
     }
 
     // 单次提交涉及文件数在合理范围内（<= 20）时统计协同改动对，排除全库格式化噪音。
-    if (c.files.length >= 2 && c.files.length <= 20) {
+    if (c.kind === "change" && c.files.length >= 2 && c.files.length <= 20) {
       const sorted = [...new Set(c.files.map((f) => f.file))].sort();
       for (let i = 0; i < sorted.length; i++) {
         for (let j = i + 1; j < sorted.length; j++) {
@@ -421,7 +591,7 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
     kind: "ok",
     repo: toplevel,
     scope: rel.length > 0 ? rel : ".",
-    totalCommits: commits.length,
+    totalCommits: commits.filter((c) => c.kind === "change").length,
     totalFixCommits: commits.filter((c) => c.isFix).length,
     files: topFiles,
     modules,
@@ -429,6 +599,15 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
     commits: hotspotCommits,
     issues,
   };
+}
+
+function parseSince(value: string):
+  | { readonly kind: "ok"; readonly since: string }
+  | { readonly kind: "failed"; readonly message: string } {
+  const result = git(process.cwd(), ["-c", `ssot.since=${value}`, "config", "--type=expiry-date", "ssot.since"]);
+  return result.ok
+    ? { kind: "ok", since: value }
+    : { kind: "failed", message: `--since 需要 git 可识别的日期：${value}` };
 }
 
 export function hotspotsCommand(targetPath: string, rest: readonly string[]): number {
@@ -445,7 +624,17 @@ export function hotspotsCommand(targetPath: string, rest: readonly string[]): nu
       }
       top = parsed;
     } else if (flag === "--since" && val !== undefined) {
-      since = val;
+      const result = parseSince(val);
+      switch (result.kind) {
+        case "failed":
+          console.log(JSON.stringify(result, null, 2));
+          return 2;
+        case "ok":
+          since = result.since;
+          break;
+        default:
+          assertNever(result);
+      }
     } else {
       console.log(JSON.stringify({ kind: "failed", message: `未知的 hotspots 选项：${flag ?? ""}` }, null, 2));
       return 2;

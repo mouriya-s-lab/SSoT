@@ -90,6 +90,7 @@ export interface C4View {
 
 export interface Structure {
   readonly elements: ReadonlyMap<string, C4Element>;
+  readonly deployments: ReadonlyMap<string, C4DeploymentPlacement>;
   readonly relations: readonly C4Relation[];
   readonly views: readonly C4View[];
   /** `views { ... }` 块里写在视图之外的样式规则；它们作用到块内的每张视图。 */
@@ -228,6 +229,17 @@ export async function compileLikeC4(dir: string): Promise<C4Result> {
         at: position(ls.locate({ element: e.id })),
       });
     }
+    const deployments = new Map<string, C4DeploymentPlacement>();
+    for (const d of model.deployment.elements()) {
+      const id = d.id;
+      const parent = d.parent?.id ?? null;
+      if (d.isInstance()) {
+        const own = d.$instance;
+        deployments.set(id, { kind: "instance", id, parent, element: own.element, title: own.title ?? "", tags: own.tags ?? [], description: own.description?.txt ?? "", technology: own.technology ?? null });
+      } else {
+        deployments.set(id, { kind: "node", id, parent, nodeKind: d.kind, title: d.title, tags: d.tags, description: d.description.text ?? "", technology: d.technology ?? null, icon: d.icon ?? null });
+      }
+    }
     const relations: C4Relation[] = [...model.relationships()].map((r) => ({
       id: r.id,
       source: r.source.id,
@@ -283,6 +295,7 @@ export async function compileLikeC4(dir: string): Promise<C4Result> {
       diagnostics: [],
       structure: {
         elements,
+        deployments,
         relations,
         views,
         viewBlockRules: written.blocks,

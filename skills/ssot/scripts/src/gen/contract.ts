@@ -15,6 +15,7 @@ export interface ContractGen {
   readonly origins: ReadonlyMap<number, Origin>;
   /** 生成了 Call 的模块（有导出操作）。 */
   readonly callModules: readonly string[];
+  readonly variants: ReadonlyMap<string, string>;
   readonly diagnostics: readonly Diagnostic[];
 }
 
@@ -28,12 +29,23 @@ interface Line {
 
 class Unmappable extends Error {}
 
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+export type UnionPosition = "anonymous" | "definition";
+export const unionTypeName = (hint: string, position: UnionPosition = "anonymous"): string =>
+  position === "definition" ? hint : hint.charAt(0).toUpperCase() + hint.slice(1);
+export const variantMember = (member: VdmType): string =>
+  member.kind === "quote" ? member.value : member.kind === "ref" ? member.name : member.kind;
+export const variantTag = (typeName: string, member: VdmType): string => `${typeName}_${variantMember(member)}`;
+export const fieldHint = (hint: string, field: string): string => `${hint}_${field}`;
+export const elementHint = (hint: string): string => fieldHint(hint, "Elem");
+export const keyHint = (hint: string): string => fieldHint(hint, "Key");
+export const valHint = (hint: string): string => fieldHint(hint, "Val");
+export const productHint = (hint: string, index: number): string => fieldHint(hint, String(index + 1));
+export const resultHint = (op: string): string => fieldHint(op, "Result");
 
 class ModuleGen {
   readonly lines: Line[] = [];
   readonly imports = new Set<string>();
-  readonly emitted = new Set<string>();
+  readonly owners = new Map<string, string>();
   constructor(readonly module: VdmModule) {}
 }
 
@@ -46,31 +58,47 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   const typeDef = (module: string, name: string): TypeDef | undefined =>
     byName.get(module)?.definitions.find((d): d is TypeDef => d.category === "type" && d.name === name);
 
+  const claim = (g: ModuleGen, name: string, owner: string, at: Position): boolean => {
+    const previous = g.owners.get(name);
+    if (previous === undefined) {
+      g.owners.set(name, owner);
+      return true;
+    }
+    if (previous !== owner) report(g.module.name, at, "gen.names", `生成的 Quint 类型名 ${name} 冲突：${previous} 与 ${owner}`);
+    return false;
+  };
+
   // 发出命名类型（及其可达的命名类型）；映射不了时抛 Unmappable，由调用处报诊断。
   const visiting = new Set<string>();
   const emitType = (module: string, name: string): void => {
     const g = gens.get(module);
     const key = `${module}\`${name}`;
     if (!g) throw new Unmappable(`类型 ${key} 所在的模块不是承载契约的元素的模块`);
-    if (g.emitted.has(name)) return;
     if (visiting.has(key)) throw new Unmappable(`类型 ${key} 是递归类型，Quint 不能表示`);
+    if (g.owners.get(name) === key) return;
     const def = typeDef(module, name);
     if (!def) throw new Unmappable(`找不到类型定义 ${key}`);
+    const origin = { module, at: vdmPosition(def.location) };
+    if (!claim(g, name, key, origin.at)) return;
     visiting.add(key);
+    const caller = currentOrigin;
+    currentOrigin = origin;
     try {
-      const origin = { module, at: vdmPosition(def.location) };
       const enc = opaqueEncoding(project, module, name);
       if (enc?.kind === "constructor") {
         // (i) 不透明类型：Quint 存公开构造入口的入参。
-        g.lines.push({ text: `  type ${name} = { ${enc.params.map((p) => `${p.name}: ${translate(module, p.type, `${name}_${p.name}`)}`).join(", ")} }`, origin });
+        g.lines.push({ text: `  type ${name} = { ${enc.params.map((p) => `${p.name}: ${translate(module, p.type, fieldHint(name, p.name!), `${name}.${p.name}`)}`).join(", ")} }`, origin });
       } else if (def.type.kind === "union" || def.type.kind === "quote") {
         const members = def.type.kind === "union" ? def.type.types : [def.type];
-        g.lines.push({ text: `  type ${name} = ${sum(module, name, members)}`, origin });
+        g.lines.push({ text: `  type ${name} = ${sum(module, unionTypeName(name, "definition"), members)}`, origin });
       } else {
         g.lines.push({ text: `  type ${name} = ${translate(module, def.type, name)}`, origin });
       }
-      g.emitted.add(name);
+    } catch (error) {
+      g.owners.delete(name);
+      throw error;
     } finally {
+      currentOrigin = caller;
       visiting.delete(key);
     }
   };
@@ -79,20 +107,28 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   const synth: { module: string; name: string; types: readonly VdmType[]; origin: Origin }[] = [];
   let currentOrigin: Origin = { module: "", at: { file: "", line: 1, col: 1 } };
 
+  const variants = new Map<string, string>();
+  const variant = (typeName: string, member: VdmType): string => {
+    const tag = variantTag(typeName, member);
+    const display = variantMember(member);
+    const previous = variants.get(tag);
+    variants.set(tag, previous === undefined || previous === display ? display : tag);
+    return tag;
+  };
+
   const sum = (module: string, typeName: string, members: readonly VdmType[]): string =>
     members
       .map((t) => {
         switch (t.kind) {
           case "quote":
-            return `| ${typeName}_${t.value}`;
+            return `| ${variant(typeName, t)}`;
           case "ref":
-            return `| ${typeName}_${t.name}(${translate(module, t, typeName)})`;
           case "nat":
           case "nat1":
           case "int":
           case "bool":
           case "token":
-            return `| ${typeName}_${t.kind}(${translate(module, t, typeName)})`;
+            return `| ${variant(typeName, t)}(${translate(module, t, typeName)})`;
           case "rat":
           case "real":
           case "char":
@@ -118,7 +154,8 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       })
       .join(" ");
 
-  const translate = (module: string, t: VdmType, hint: string): string => {
+  const translate = (module: string, t: VdmType, hint: string, source = hint): string => {
+    const child = (type: VdmType, childHint: string, part: string): string => translate(module, type, childHint, `${source}.${part}`);
     switch (t.kind) {
       case "bool":
         return "bool";
@@ -129,7 +166,7 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       case "token":
         return "str";
       case "quote":
-        return translate(module, { kind: "union", types: [t] }, hint);
+        return translate(module, { kind: "union", types: [t] }, hint, source);
       case "ref": {
         emitType(t.module, t.name);
         if (t.module === module) return t.name;
@@ -137,24 +174,25 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
         return `${t.module}::${t.name}`;
       }
       case "record":
-        return `{ ${t.fields.map((f) => `${f.name}: ${translate(module, f.type, `${hint}_${f.name}`)}`).join(", ")} }`;
+        return `{ ${t.fields.map((f) => `${f.name}: ${child(f.type, fieldHint(hint, f.name), f.name)}`).join(", ")} }`;
       case "seq":
       case "seq1":
-        return t.element.kind === "char" ? "str" : `List[${translate(module, t.element, `${hint}_Elem`)}]`;
+        return t.element.kind === "char" ? "str" : `List[${child(t.element, elementHint(hint), "Elem")}]`;
       case "set":
       case "set1":
-        return `Set[${translate(module, t.element, `${hint}_Elem`)}]`;
+        return `Set[${child(t.element, elementHint(hint), "Elem")}]`;
       case "map":
       case "inmap":
-        return `${translate(module, t.from, `${hint}_Key`)} -> ${translate(module, t.to, `${hint}_Val`)}`;
+        return `${child(t.from, keyHint(hint), "Key")} -> ${child(t.to, valHint(hint), "Val")}`;
       case "optional":
         gens.get(module)!.imports.add("Vdm");
-        return `Vdm::Opt[${translate(module, t.type, hint)}]`;
+        return `Vdm::Opt[${translate(module, t.type, hint, source)}]`;
       case "product":
-        return `(${t.types.map((x, i) => translate(module, x, `${hint}_${i + 1}`)).join(", ")})`;
+        return `(${t.types.map((x, i) => child(x, productHint(hint, i), String(i + 1))).join(", ")})`;
       case "union": {
-        const name = cap(hint);
-        synth.push({ module, name, types: t.types, origin: currentOrigin });
+        const name = unionTypeName(hint);
+        if (claim(gens.get(module)!, name, `匿名并类型 ${module}\`${source}`, currentOrigin.at))
+          synth.push({ module, name, types: t.types, origin: currentOrigin });
         return name;
       }
       case "char":
@@ -178,7 +216,8 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   };
   const stringLiteral = (v: VdmValue): string => {
     const text = expectValue(v, "seq").items.map((x) => expectValue(x, "char").v).join("");
-    if (text.includes('"')) throw new Unmappable("初态字符串含双引号，Quint 字符串字面量不支持转义");
+    const bad = [...text].filter((c) => c === '"' || c === "\\" || c === "\n" || c === "\r");
+    if (bad.length > 0) throw new Unmappable(`初态字符串含 Quint 字符串字面量无法表示的字符：${bad.map((c) => c === '"' ? "双引号" : c === "\\" ? "反斜杠" : c === "\n" ? "换行" : "回车").join("、")}`);
     return `"${text}"`;
   };
 
@@ -187,11 +226,11 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     return `{ ${fields.map((f) => {
       const field = record.fields.find((x) => x.name === f.name);
       if (!field) throw new Unmappable(`初态记录 ${record.name} 缺少字段 ${f.name}`);
-      return `${f.name}: ${renderValue(module, f.type, field.value, `${hint}_${f.name}`, owner)}`;
+      return `${f.name}: ${renderValue(module, f.type, field.value, fieldHint(hint, f.name), owner)}`;
     }).join(", ")} }`;
   };
 
-  const renderValue = (module: string, t: VdmType, v: VdmValue, hint: string, owner = module): string => {
+  const renderValue = (module: string, t: VdmType, v: VdmValue, hint: string, owner = module, position: UnionPosition = "anonymous"): string => {
     const render = (type: VdmType, value: VdmValue, name = hint): string => renderValue(module, type, value, name, owner);
     switch (t.kind) {
       case "bool":
@@ -212,7 +251,7 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
         const encoding = opaqueEncoding(project, t.module, t.name);
         if (encoding?.kind === "constructor")
           throw new Unmappable("初态含经构造入口编码的不透明值，无法反推入参");
-        return renderValue(module, def.type, v, t.name, t.module);
+        return renderValue(module, def.type, v, t.name, t.module, "definition");
       }
       case "record": {
         const value = expectValue(v, "record");
@@ -224,32 +263,33 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       case "seq1":
         return t.element.kind === "char"
           ? stringLiteral(v)
-          : `List(${expectValue(v, "seq").items.map((x) => render(t.element, x, `${hint}_Elem`)).join(", ")})`;
+          : `List(${expectValue(v, "seq").items.map((x) => render(t.element, x, elementHint(hint))).join(", ")})`;
       case "set":
       case "set1":
-        return `Set(${expectValue(v, "set").items.map((x) => render(t.element, x, `${hint}_Elem`)).join(", ")})`;
+        return `Set(${expectValue(v, "set").items.map((x) => render(t.element, x, elementHint(hint))).join(", ")})`;
       case "map":
       case "inmap":
-        return `Map(${expectValue(v, "map").entries.map(([k, x]) => `${render(t.from, k, `${hint}_Key`)} -> ${render(t.to, x, `${hint}_Val`)}`).join(", ")})`;
+        return `Map(${expectValue(v, "map").entries.map(([k, x]) => `${render(t.from, k, keyHint(hint))} -> ${render(t.to, x, valHint(hint))}`).join(", ")})`;
       case "optional":
         return v.kind === "nil" ? "Vdm::Nil" : `Vdm::Some(${render(t.type, v)})`;
       case "product": {
         const items = expectValue(v, "tuple").items;
         if (items.length !== t.types.length) throw new Unmappable("初态积类型的分量数不匹配");
-        return `(${t.types.map((type, i) => render(type, items[i]!, `${hint}_${i + 1}`)).join(", ")})`;
+        return `(${t.types.map((type, i) => render(type, items[i]!, productHint(hint, i))).join(", ")})`;
       }
       case "quote":
       case "union": {
         const members = t.kind === "quote" ? [t] : t.types;
+        const typeName = unionTypeName(hint, position);
         for (const member of members) {
-          const name = `${cap(hint)}_${member.kind === "quote" ? member.value : member.kind === "ref" ? member.name : member.kind}`;
+          const name = variantTag(typeName, member);
           const variant = owner === module ? name : `${owner}::${name}`;
           if (member.kind === "quote") {
             if (v.kind === "quote" && v.v === member.value) return variant;
             continue;
           }
           try {
-            return `${variant}(${render(member, v)})`;
+            return `${variant}(${render(member, v, typeName)})`;
           } catch (error) {
             if (!(error instanceof Unmappable)) throw error;
           }
@@ -297,19 +337,35 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     // VDM 状态也生成为 Quint 类型，Quint 状态直接用它。
     const state = m.definitions.find((d): d is Extract<VdmDefinition, { category: "state" }> => d.category === "state");
     if (state) {
-      currentOrigin = { module: m.name, at: vdmPosition(state.location) };
-      try {
-        const fields = state.fields.map((f) => `${f.name}: ${translate(m.name, f.type, `${state.name}_${f.name}`)}`);
-        g.lines.push({ text: `  type ${state.name} = { ${fields.join(", ")} }`, origin: currentOrigin });
-        g.emitted.add(state.name);
-        if (state.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
-        g.lines.push({
-          text: `  pure val initial: ${state.name} = ${renderFields(m.name, state.fields, state.initial, state.name)}`,
-          origin: currentOrigin,
-        });
-      } catch (e) {
-        if (!(e instanceof Unmappable)) throw e;
-        report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
+      const key = `${m.name}\`${state.name}`;
+      const at = vdmPosition(state.location);
+      if (g.owners.get(state.name) === key) {
+        report(m.name, at, "gen.names", `生成的 Quint 类型名 ${state.name} 冲突：类型 ${key} 与 状态 ${key}`);
+      } else if (claim(g, state.name, key, at)) {
+        currentOrigin = { module: m.name, at };
+        visiting.add(key);
+        try {
+          const fields = state.fields.map((f) => `${f.name}: ${translate(m.name, f.type, fieldHint(state.name, f.name), `${state.name}.${f.name}`)}`);
+          g.lines.push({ text: `  type ${state.name} = { ${fields.join(", ")} }`, origin: currentOrigin });
+        } catch (e) {
+          if (!(e instanceof Unmappable)) throw e;
+          g.owners.delete(state.name);
+          report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
+        } finally {
+          visiting.delete(key);
+        }
+        if (g.owners.get(state.name) === key) {
+          try {
+            if (state.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
+            g.lines.push({
+              text: `  pure val initial: ${state.name} = ${renderFields(m.name, state.fields, state.initial, state.name)}`,
+              origin: currentOrigin,
+            });
+          } catch (e) {
+            if (!(e instanceof Unmappable)) throw e;
+            report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
+          }
+        }
       }
     }
     const ops = m.definitions.filter(
@@ -328,8 +384,8 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
         continue;
       }
       try {
-        const fields = op.params.map((p) => `${p.name}: ${translate(m.name, p.type, `${op.name}_${p.name}`)}`);
-        if (op.result.type.kind !== "void") fields.push(`result: ${translate(m.name, op.result.type, `${op.name}_Result`)}`);
+        const fields = op.params.map((p) => `${p.name}: ${translate(m.name, p.type, fieldHint(op.name, p.name!), `${op.name}.${p.name}`)}`);
+        if (op.result.type.kind !== "void") fields.push(`result: ${translate(m.name, op.result.type, resultHint(op.name), `${op.name}.result`)}`);
         variants.push({ text: fields.length === 0 ? `    | ${op.name}` : `    | ${op.name}({ ${fields.join(", ")} })`, origin: currentOrigin });
       } catch (e) {
         if (!(e instanceof Unmappable)) throw e;
@@ -340,17 +396,15 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     while (synth.length > 0) {
       const s = synth.shift()!;
       const sg = gens.get(s.module)!;
-      if (sg.emitted.has(s.name)) continue;
       try {
         currentOrigin = s.origin;
         sg.lines.push({ text: `  type ${s.name} = ${sum(s.module, s.name, s.types)}`, origin: s.origin });
-        sg.emitted.add(s.name);
       } catch (e) {
         if (!(e instanceof Unmappable)) throw e;
         report(s.module, s.origin.at, "gen.unmappable", `匿名并类型 ${s.name}：${e.message}`);
       }
     }
-    if (variants.length > 0) {
+    if (variants.length > 0 && claim(g, "Call", `${m.name} 的调用类型`, vdmPosition(m.location))) {
       g.lines.push({ text: "  type Call =", origin: null }, ...variants);
       callModules.push(m.name);
     }
@@ -400,5 +454,5 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     line += count;
   }
   if (gens.size === 0) diagnostics.push(diag("gen.unmappable", global, null, "没有任何承载契约的 VDM 模块", "warning"));
-  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), diagnostics };
+  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), variants, diagnostics };
 }

@@ -7,7 +7,7 @@ type Fn = Extract<VdmDefinition, { category: "function" }>;
 type TypeDef = Extract<VdmDefinition, { category: "type" }>;
 
 export type OpaqueEncoding =
-  /** (i) 公开构造入口：定义模块导出的函数 F 返回该类型；Quint 存 F 的入参，回放求 F(入参)。 */
+  /** (i) 公开构造入口：定义模块导出的显式函数 F 有非留白的函数体并返回该类型；Quint 存 F 的入参，回放求 F(入参)。 */
   | { readonly kind: "constructor"; readonly module: string; readonly type: string; readonly fn: string; readonly params: readonly VdmParam[] }
   /** (ii) 在定义模块里按结构构造，再以该类型绑定进使用方模块的求值（不改 exports）。 */
   | { readonly kind: "structure"; readonly module: string; readonly type: string; readonly underlying: VdmType };
@@ -75,6 +75,8 @@ export function opaqueEncoding(project: VdmProject, module: string, type: string
   const ctor = m.definitions.find(
     (d): d is Fn =>
       d.category === "function" &&
+      d.kind === "explicit" &&
+      d.body === "specified" &&
       exportsFunction(m, d.name) &&
       d.result.type.kind === "ref" &&
       d.result.type.module === module &&

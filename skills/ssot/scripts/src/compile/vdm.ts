@@ -62,9 +62,8 @@ export interface VdmSample {
   readonly falseCount: number;
 }
 
-interface VdmCallable<Category extends "operation" | "function"> {
+type VdmCallable<Category extends "operation" | "function"> = {
   readonly category: Category;
-  readonly kind: "implicit" | "explicit";
   readonly name: string;
   readonly location: VdmLocation;
   readonly params: readonly VdmParam[];
@@ -83,7 +82,10 @@ interface VdmCallable<Category extends "operation" | "function"> {
   /** 只对操作：体或 post 里读、写到的状态分量名（由 AST 求出，不解析文本）。函数恒为空。 */
   readonly reads: readonly string[];
   readonly writes: readonly string[];
-}
+} & (
+  | { readonly kind: "implicit" }
+  | { readonly kind: "explicit"; readonly body: "specified" | "notYetSpecified" }
+);
 
 export type VdmDefinition =
   | {

@@ -77,20 +77,27 @@ function situation(op: string, args: readonly ExampleValue[], fields: readonly s
 
 /** 两个值的差：集合与映射按元素说多了什么、少了什么、哪一项不同，其余值整体比较。 */
 function difference(field: string, allowed: ExampleValue, wrong: ExampleValue): string[] {
-  if (exampleText(allowed) === exampleText(wrong)) return [];
-  if ((allowed.kind === "set" || allowed.kind === "seq") && (wrong.kind === "set" || wrong.kind === "seq")) {
-    const a = allowed.items.map(exampleText), w = wrong.items.map(exampleText);
-    const extra = w.filter((x) => !a.includes(x)), missing = a.filter((x) => !w.includes(x));
-    return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : [])];
+  const expected = exampleText(allowed), actual = exampleText(wrong);
+  if (expected === actual) return [];
+  switch (allowed.kind) {
+    case "set": {
+      if (wrong.kind !== "set") break;
+      const a = allowed.items.map(exampleText), w = wrong.items.map(exampleText);
+      const extra = w.filter((x) => !a.includes(x)), missing = a.filter((x) => !w.includes(x));
+      return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : [])];
+    }
+    case "map": {
+      if (wrong.kind !== "map") break;
+      const a = new Map(allowed.entries.map(([k, v]) => [exampleText(k), exampleText(v)])), w = new Map(wrong.entries.map(([k, v]) => [exampleText(k), exampleText(v)]));
+      const extra = [...w].filter(([k]) => !a.has(k)).map(([k, v]) => `${k}↦${v}`);
+      const missing = [...a].filter(([k]) => !w.has(k)).map(([k, v]) => `${k}↦${v}`);
+      const changed = [...w].filter(([k, v]) => a.has(k) && a.get(k) !== v).map(([k, v]) => `${field}(${k}) 是 ${v} 而不是 ${a.get(k)}`);
+      return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : []), ...changed];
+    }
+    case "seq": case "tuple": case "record": case "token": case "quote": case "bool": case "nil": case "other": break;
+    default: return assertNever(allowed);
   }
-  if (allowed.kind === "map" && wrong.kind === "map") {
-    const a = new Map(allowed.entries.map(([k, v]) => [exampleText(k), exampleText(v)])), w = new Map(wrong.entries.map(([k, v]) => [exampleText(k), exampleText(v)]));
-    const extra = [...w].filter(([k]) => !a.has(k)).map(([k, v]) => `${k}↦${v}`);
-    const missing = [...a].filter(([k]) => !w.has(k)).map(([k, v]) => `${k}↦${v}`);
-    const changed = [...w].filter(([k, v]) => a.has(k) && a.get(k) !== v).map(([k, v]) => `${field}(${k}) 是 ${v} 而不是 ${a.get(k)}`);
-    return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : []), ...changed];
-  }
-  return [`${field} 是 ${exampleText(wrong)} 而不是 ${exampleText(allowed)}`];
+  return [`${field} 是 ${actual} 而不是 ${expected}`];
 }
 
 /** 错误结果与一个允许结果的差；离它同样近的允许结果有几个，就用“或者”并列几种说法。 */

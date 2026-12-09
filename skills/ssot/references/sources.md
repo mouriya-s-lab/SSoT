@@ -51,7 +51,7 @@
 - Jackson, M. (2000). "Problem Analysis and Structure." NATO Summer School, Marktoberdorf（[作者手稿](https://people.csail.mit.edu/dnj/teaching/6898/papers/mj-marktoberdorf.pdf)）；Jackson, M. (2005). "Problem frames and software engineering." *Information and Software Technology* 47, 903–912, DOI 10.1016/j.infsof.2005.08.004：需求、领域性质与机器规格是三份描述，要论证“规格 ∧ 领域性质 ⇒ 需求”。据此 `ssot-requirement` 为每条需求写领域性质与论证。机器与环境只经共享现象交互，环境一方只能观察机器交出的现象；据此要求参与者每一步用的值，都是它本来知道的或前一个连接交给它的。他在 *Software Requirements & Specifications*（1995）“The Fudge Factor” 一条记录了把环境目标写成不变式、让系统的本职工作消失的错误，据此规定领域性质不写成不变式。
 - Jones, C. B. (1990)，出处见「规格：VDM-SL」，§9.3：一个模型有偏差（bias），当且仅当存在两个不同的状态，任何一串可用的操作都区分不了它们；无偏差的模型只保留操作观察得到的区分。据此把“观察者需要才展开”落成无偏差判据，由 `ssot-verify-contract` 判断。§3.1：确定的函数也可以隐式规定，显式体是一种设计选择，不由“结果唯一”推出。
 - Wing, J. M. (1990). "A Specifier's Introduction to Formal Methods." *Computer* 23(9), 8–22，DOI 10.1109/2.58215：规格要排除不可接受的实现，同时不带实现偏差（implementation bias）。据此要求每条约束的违反情形被规格拒绝，体与谓词只写约束要求的承诺。
-- 工具的落地是本项目自己的近似，不是上述作者的方法：`ssot eval` 求出的违反实例只证明规格拒绝或接受了写下的那一个值；`hint.*` 只认得出语法上确定的迹象（没有 importer、没有读字段者、没有被读写的状态分量），是否构成偏差由评审判断。
+- 工具的落地是本项目自己的近似，不是上述作者的方法：`ssot eval` 求出的违反实例只证明规格拒绝或接受了写下的那一个值；`hint.*` 只认得出语法上确定的迹象（没有 importer 或接线引用、没有读字段或按分支匹配者、没有被读写的状态分量），是否构成偏差由评审判断。
 
 ## 次序：Quint
 

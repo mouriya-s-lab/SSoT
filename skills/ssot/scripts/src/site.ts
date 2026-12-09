@@ -6,7 +6,8 @@ import { type ExampleModule, type ProofObligation, checkObligations, compileVdm,
 import { type Diagnostic, assertNever, element, global } from "./diag";
 import { generateContract } from "./gen/contract";
 import { elementOfModule } from "./model";
-import { importCycleRules, isRunnable } from "./rules/cross";
+import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
+import { structureRules } from "./rules/structure";
 import { type AccessTable, projectAccess } from "./render/access";
 import { type BoxDiagram, projectBox } from "./render/box";
 import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c4";
@@ -14,10 +15,10 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
 import { type HtmlPart, contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
-import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary } from "./render/glossary";
+import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries, traceQuoteScope } from "./render/glossary";
 import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg } from "./render/svg";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
-import { type TraceDiagram, projectTrace } from "./render/trace";
+import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
@@ -70,17 +71,21 @@ const files = (dir: string, extension: string): string[] => existsSync(dir) ? re
 export async function buildSite(structure: string): Promise<SiteBuild> {
   const compiled = await compileLikeC4(structure);
   if (compiled.kind === "failed") return compiled;
-  const s = compiled.structure, root = dirname(resolve(structure));
+  const s = compiled.structure;
+  const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s)];
+  if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
+  const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
   const subjectOf = (module: string) => owner.has(module) ? element(owner.get(module)!) : global;
   const vdmFiles = files(join(root, "contract"), ".vdmsl");
   const vdm = await compileVdm(vdmFiles, () => global, null);
-  if (vdm.kind === "failed") return { kind: "failed", diagnostics: [...compiled.diagnostics, ...vdm.diagnostics] };
+  if (vdm.kind === "failed") return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics] };
   const cycles = importCycleRules(vdm.project, subjectOf);
-  if (cycles.length > 0) return { kind: "failed", diagnostics: [...compiled.diagnostics, ...vdm.diagnostics, ...cycles] };
+  if (cycles.length > 0) return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics, ...cycles] };
   const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
-  const front = [...compiled.diagnostics, ...vdm.diagnostics, ...contract.diagnostics];
+  const front = [...c4Diagnostics, ...vdm.diagnostics, ...contract.diagnostics];
   if (contract.diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: front };
+  const variants = contract.variants;
   const stage = mkdtempSync("/tmp/ssot-site-");
   try {
     const behavior = join(stage, "behavior"), work = join(stage, "work");
@@ -116,11 +121,11 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       if (m.kind !== "ok" || !isRunnable(m.module)) return null;
       const ir: unknown = await Bun.file(m.module.typecheckOut).json();
       const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
-      const participants = projectParticipants(m.module, diagram);
+      const participants = projectParticipants(m.module, diagram, moduleSubject(s, m.module));
       if (participants.kind === "invalid") {
         return { module: m.module, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
-      const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params);
+      const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params, variants);
       return { module: m.module, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
@@ -138,28 +143,14 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         return [m.name, extractVdmGlossary(m, title)] as const;
       }),
     );
-    const glossaries = new Map<string, VdmGlossary>(
-      contractModules.map((m) => {
-        const own = rawGlossaries.get(m.name)!;
-        const mergedTypes = new Map(own.types);
-        const mergedQuotes = new Map(own.quotes);
-        for (const imp of m.imports) {
-          const from = rawGlossaries.get(imp.module);
-          if (!from) continue;
-          for (const [k, v] of from.types) if (!mergedTypes.has(k)) mergedTypes.set(k, v);
-          for (const [k, v] of from.quotes) if (!mergedQuotes.has(k)) mergedQuotes.set(k, v);
-        }
-        return [m.name, { ...own, types: mergedTypes, quotes: mergedQuotes }] as const;
-      }),
-    );
+    const glossaries = resolveVdmGlossaries(contractModules, rawGlossaries);
+    const quoteScope = traceQuoteScope(glossaries);
     const contractNames = new Map<string, string>([...glossaries].map(([k, g]) => [k, g.moduleTitle] as const));
     const contractOps = new Map<string, string>();
     const fieldLabels = new Map<string, string>();
-    const allQuotes = new Map<string, string>();
-    for (const [mod, g] of glossaries) {
+    for (const [mod, g] of rawGlossaries) {
       for (const [op, info] of g.callables) contractOps.set(`${mod}.${op}`, info.title);
       for (const [field, info] of g.fields) if (!fieldLabels.has(field)) fieldLabels.set(field, info.title);
-      for (const [q, label] of g.quotes) if (!allQuotes.has(q)) allQuotes.set(q, label);
     }
 
     const tables = new Map(contractModules.flatMap((m) => { const t = projectAccess(m); return t === null ? [] : [[m.name, t] as const]; }));
@@ -260,7 +251,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
           const formula = t.kind === "violation"
             ? (item.falsifiedSafety.map((n) => propFormula.get(n)).filter(Boolean).join("\n") || propFormula.get("safety") || null)
             : (propFormula.get(t.target) ?? null);
-          diagrams.push(traceEntry(t, g, traceHtml(t, g, contractNames, contractOps, localFields, allQuotes, formula)));
+          diagrams.push(traceEntry(t, g, traceHtml(t, g, contractNames, contractOps, localFields, quoteScope, formula)));
         }
         diagrams.push(compositionEntry(item.diagram, await compositionSvg(item.diagram, { properties: `properties:${item.diagram.module}`, boxes })));
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
@@ -281,6 +272,7 @@ async function simulate(
   properties: PropertiesDiagram,
   participants: readonly Participant[],
   params: ReadonlyMap<string, readonly string[]>,
+  variants: VariantNames,
 ): Promise<{
   readonly traces: readonly TraceDiagram[];
   readonly falsifiedSafety: readonly string[];
@@ -294,7 +286,7 @@ async function simulate(
     runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global),
     coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5 }),
   ]);
-  const base = { module: module.name, participants, composition, params, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
+  const base = { module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
   const traces: TraceDiagram[] = [];
   const falsifiedSafety: string[] = [];
   if (run.violation !== null) {

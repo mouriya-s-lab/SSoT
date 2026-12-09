@@ -8,7 +8,7 @@ hide: true
 
 写法、惯用法与禁止项在 `ssot-quint`，本 skill 只给步骤。
 
-`scope` 是一个 Quint 模块名 Q，文件是 `behavior/<Q>.qnt`。本切片的契约盒子集 M：Q 接进来（在 `Call` 里调用）的契约模块；Q 还不存在时，M 取 `reason` 里列出的盒子。M 中每个模块所属元素的父元素的视图（元素在顶层时为 `index`）组成视图集 V。
+`scope` 是一个 Quint 模块名 Q，文件是 `behavior/<Q>.qnt`。本切片的契约盒子集 M：Q 接进来（引用）的契约模块；Q 还不存在时，M 取 `reason` 里列出的盒子。M 中每个模块所属元素的父元素的视图（元素在顶层时为 `index`）组成视图集 V。V 为空时，下文用全量 `ssot check <design>` 检查 Q 并交付诊断；`--scope index` 只用来列越界改动。
 
 | 项 | 内容 |
 |---|---|
@@ -38,7 +38,7 @@ hide: true
 
 ## 三、检查与自查
 
-运行 `ssot gen <design>`，再对 V 中每个视图运行 `ssot check <design> --scope <视图>`：
+运行 `ssot gen <design>`，再对 V 中每个视图运行 `ssot check <design> --scope <视图>`；Q 没接任何契约模块时，运行全量 `ssot check <design>`：
 
 - 本模块的 error（`compile.quint`、`behavior.*`、`replay.*`）在本切片内修。回放报 `replay.pre`/`replay.post`/`replay.frame`/`replay.initial` 时，先当作本模块对 `post` 的第二份手写写错了：VDM 是权威。
 - `replay.incomplete` 说明有覆盖目标没走到：调整调度频率或该目标的 `maxSteps_`，不删目标来过检查。
@@ -54,6 +54,6 @@ hide: true
 
 ## 五、交付
 
-1. 对 V 中每个视图运行 `ssot check <design> --scope <视图> --base <开始时的提交>`，撤回 `behavior/<Q>.qnt` 之外的改动。
+1. 对 V 中每个视图运行 `ssot check <design> --scope <视图> --base <开始时的提交>`；V 为空时用 `--scope index --base <开始时的提交>` 看越界清单，不代替全量检查。只保留 `behavior/<Q>.qnt` 的改动。
 2. 运行 `ssot render <design>`。
 3. 按「输出」交付。

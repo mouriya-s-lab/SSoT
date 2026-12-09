@@ -2,10 +2,10 @@
 // 夹具：
 // - 突变：对 base 的副本逐个施加 mutations.ts 与 cases/*.ts 里的一处违反，运行 check，断言期望的规则出现在诊断里且 check 按期望退出；
 // - status：对 base 的副本施加 status.ts 的改动，运行 status，断言报出的前沿；
-// - VDMJ 非公开 API：vdmj-api.ts 逐项探测 Vdm.java 依赖的 VDMJ 内部接口，失败时指出是哪一个。
-// 每个夹具的完整输出写进 /tmp 下的结果目录。
+// - 独立断言：检查投影、命令行为、诊断、信号处理、临时目录清理及 VDMJ 非公开 API。
+// 突变、status 与 VDMJ API 夹具的详细输出写进 /tmp 下的结果目录。
 //   bun tests/run.ts [--jobs N] [id ...]
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
@@ -14,19 +14,37 @@ import { cases as contractBody } from "./cases/contract-body";
 import { mutations as replay } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
+import { mutations as base } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as witnessError } from "./cases/witness-error";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeArtboard } from "./cases/serve";
+import { verifyCliUsage } from "./cases/cli";
+import { verifyProbeModuleName } from "./cases/probe";
+import { verifyServeSignals, verifyCheckInterrupt, verifyZombieGroupInterrupt } from "./cases/signals";
+import { verifyStageCleanup } from "./cases/stage";
 
+process.on("SIGINT", () => process.exit(130));
+process.on("SIGTERM", () => process.exit(143));
 const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 
-const all: readonly Mutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure];
+export interface Baseline {
+  readonly design: "base" | "example";
+  readonly committed: readonly Edit[];
+  readonly removed: readonly string[];
+}
+
+export interface FixtureMutation extends Mutation {
+  readonly baseline?: Baseline;
+}
+
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base];
 
 async function run(args: readonly string[]): Promise<{ code: number; out: string }> {
   const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -39,16 +57,31 @@ function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
 }
 
-/** 在 base 的副本上施加改动；失败时返回原因。 */
-async function copyWith(id: string, edits: readonly Edit[], regen: boolean): Promise<{ readonly dir: string } | { readonly failure: string }> {
-  const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
-  cpSync(join(HERE, "base"), dir, { recursive: true });
+function applyEdits(dir: string, edits: readonly Edit[]): string | null {
   for (const e of edits) {
     const path = join(dir, e.file);
     const text = e.find === null ? "" : readFileSync(path, "utf8");
-    if (e.find !== null && !text.includes(e.find)) return { failure: `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}` };
+    if (e.find !== null && !text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
     writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
   }
+  return null;
+}
+
+/** 在 base 的副本上施加改动；失败时返回原因。 */
+async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline): Promise<{ readonly dir: string } | { readonly failure: string }> {
+  const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
+  cpSync(baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
+  if (baseline) {
+    const failure = applyEdits(dir, baseline.committed);
+    if (failure !== null) return { failure };
+    for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
+      const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args]);
+      if (r.exitCode !== 0) return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+    }
+    for (const file of baseline.removed) rmSync(join(dir, file));
+  }
+  const failure = applyEdits(dir, edits);
+  if (failure !== null) return { failure };
   if (regen) await run(["gen", dir]);
   return { dir };
 }
@@ -60,8 +93,8 @@ interface Outcome {
   readonly line: string;
 }
 
-async function mutation(m: Mutation): Promise<Outcome> {
-  const copy = await copyWith(m.id, m.edits, m.regen);
+async function mutation(m: FixtureMutation): Promise<Outcome> {
+  const copy = await copyWith(m.id, m.edits, m.regen, m.baseline);
   if ("failure" in copy) return { id: m.id, expect: m.expect, ok: false, line: copy.failure };
   const r = await run(["check", copy.dir, ...(m.args ?? [])]);
   writeFileSync(join(RESULTS, `${m.id}.txt`), `# ${m.id}：${m.description}\n# 期望规则 ${m.expect}\n$ ssot check <copy> ${(m.args ?? []).join(" ")}\n${r.out}`);
@@ -131,6 +164,48 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = await verifyServeArtboard();
       return { id: "serve-artboard", expect: "-", ok: true, line: `${checks} 项 ssot serve 画板分页、下钻连线、命中层、只重写变化的 board、构建失败与保留位置断言通过` };
+    },
+  },
+  {
+    id: "cli-usage",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyCliUsage();
+      return { id: "cli-usage", expect: "-", ok: true, line: `${checks} 项参数校验与退出码 2 断言通过` };
+    },
+  },
+  {
+    id: "probe-module-name",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyProbeModuleName();
+      return { id: "probe-module-name", expect: "-", ok: true, line: `${checks} 项性质求值报错写出模块名断言通过` };
+    },
+  },
+  {
+    id: "serve-signals",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyServeSignals();
+      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 首次构建与重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组断言通过` };
+    },
+  },
+  {
+    id: "check-interrupt",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyCheckInterrupt();
+      return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 SIGINT/SIGTERM 中断时以 130/143 退出并回收 quint 进程组与临时目录断言通过` };
+    },
+  },
+  {
+    id: "interrupt-zombie-group",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyZombieGroupInterrupt();
+      return { id: "interrupt-zombie-group", expect: "-", ok: true, line: `${checks} 项 quint 进程组只剩僵尸进程时 check 收到 SIGINT 仍以 130 退出并回收其余进程组与临时目录断言通过` };
+    },
+  },
+  {
+    id: "stage-cleanup",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyStageCleanup();
+      return { id: "stage-cleanup", expect: "-", ok: true, line: `${checks} 项 check/status/base 临时目录清理与失败轨迹保留断言通过` };
     },
   },
   {

@@ -104,7 +104,7 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 
 ### 从哪里开始
 
-**预览常开。** 主会话做任何 ssot 任务，从开始到结束都让该设计的 `ssot serve` 在运行：本会话已经起过、终端还在的，直接用它；否则在后台终端起 `ssot serve <design>`。它把设计的全部图写成 Artideck 画板 `artboard/ssot-<设计目录>`（放在设计所在的 git 仓库根的 `.artideck/` 下），打印画板链接、画板所在的项目目录，以及 board 表（页面、board、图 id、标题）；之后设计文件一改，只重写内容有变化的图。同一份设计同时有两个 `ssot serve` 时，它们写出的画板相同。此后每一次回复用户都附上画板链接；说到某张图时，在链接后加 `?page=<页面>` 并写出 board 名（页面与 board 取自 board 表，图 id 与 `ssot render` 列出的相同）。ssot 任务结束、用户不再看画板时，再结束这个终端。派出去的子代理不起 `ssot serve`。
+**预览常开。** 主会话做任何 ssot 任务，从开始到结束都让该设计的 `ssot serve` 在运行：本会话已经起过、终端还在的，直接用它；否则在后台终端起 `ssot serve <design>`。它把设计的全部面向人读的图写成 Artideck 交互页面 `html/ssot-<设计目录>`（放在设计所在的 git 仓库根的 `.artideck/` 下），打印页面链接、所在项目目录，以及图索引表（分区、图 id、路由、标题）；图内支持直接点击元素或下钻卡片进入子图（C4 逐层下钻、进入契约规则与场景举例、从接线总览进入流程与底线及泳道故事板），带返回/前进、面包屑与侧栏树；设计文件改动后自动重画并保持当前所在图的路由。同一份设计同时有两个 `ssot serve` 时，它们写出的页面相同。此后每一次回复用户都附上页面链接；说到某张图时，说明它的路由（如 `#/checkoutView`）与标题（取自图索引表，图 id 与 `ssot render` 列出的相同）。ssot 任务结束、用户不再看页面时，再结束这个终端。派出去的子代理不起 `ssot serve`。
 
 - 用户要建立或扩展结构：`ssot-write-level`（顶层视图是 `index`）。
 - 用户给出一条需求：`ssot-requirement`。
@@ -112,7 +112,7 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 - 日常开发落地了代码、改动了某个模块或处理了故障，要补充进 SSoT：`ssot-iterate`。
 - 把整座存量项目或旧设计迁入 SSoT：`ssot-migrate`（先立全局 C4 基线并结合全仓 commit/issue 热点筛掉常规 CRUD 区域，再对重点热点区域逐个接 `ssot-iterate`）。
 - 用户要求评审某个切片：对应的 verify skill。
-- 画板上的评论由 Artideck 送到会话（装了 Artideck 对该 harness 的集成时它直接唤醒你）。被评论唤醒，或用户说画板上有评论：在 `ssot serve` 打印的项目目录下运行 `adeck comment list --artifact <画板> --sections all --detail --json` 读全。一条评论是用户对图上那个位置说的话：`anchor.board` 是哪张图（对照 board 表），`anchor.nodes[].name` 是 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（写法见第七节 `ssot serve`；落在空白处时没有），`stale` 为真说明那张图在评论落下之后改过。按它说的内容从上面几项里选起点；处理之后用 `adeck comment reply --thread <id> --text <话>` 写明改了什么，或为什么不改。`adeck comment resolve` 只在用户说这一条已经解决时用，否则留给用户在画板上标。要问用户某张图上的事，用 `adeck comment add --artifact <画板> --board <board> --text <话>`，在话里写出节点名。
+- 页面上的评论由 Artideck 送到会话（装了 Artideck 对该 harness 的集成时它直接唤醒你）。被评论唤醒，或用户说页面上有评论：在 `ssot serve` 打印的项目目录下运行 `adeck comment list --artifact <页面> --sections all --detail --json` 读全。一条评论是用户对图上那个位置说的话：`anchor.route` 是哪张图（`#/<图 id>`，对照图索引表），`anchor.selector` 是 `#node-<节点 id>`、`#edge-<起点>--<终点>[--n]` 或页面卡片选择器（落在空白处或框选时看 `anchor.kind` 与截图）。按它说的内容从上面几项里选起点；处理之后用 `adeck comment reply --artifact <页面> --thread <id> --text <话>` 写明改了什么，或为什么不改。`adeck comment resolve` 只在用户说这一条已经解决时用，否则留给用户在页面上标。
 - 不确定已写下的东西是否一致：运行 `ssot status <design>`。它只报两类事实：已写下内容里的 error（交给拥有那个切片的写作 skill，先 LikeC4，再 VDM，再 Quint），以及带 `#contract` 却还没有模块的元素（这个标签是已经做出的深入选择，模块缺了说明这次深入没做完；`check` 把它报成 `contract.module` 的 error，`status` 排在其余 error 之后单独报）。“没有前沿”不说明需求已经兑现，也不说明该往下写什么。
 
 **越界提示。** 写作 skill 开始时运行 `git rev-parse HEAD` 记下开始时的提交；交付前运行 `ssot check <design> --scope <检查用的逻辑视图> --base <开始时的提交>`。清单列出逻辑视图之外的改动，逐项写明归属。保留归本切片的改动，其余列出的改动撤回，写进交付。部署切片用 `--scope index`，自己的部署改动也会列出。
@@ -142,7 +142,7 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 | `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
 | `ssot check <design> --scope <V>` | 仍编译全部内容，模拟、回放、QuickCheck 只在逻辑视图 V 的切片闭包内运行。报告归属 V 的诊断与全局诊断。模块的 `behavior.call`、`behavior.assume`、`behavior.participant` 只在该模块引用了 V 中某个节点的契约模块时报告；没接任何契约模块的行为模块不归任何视图，这些诊断只在全量检查中报告。行为层整体的诊断（如没有可运行模块）在每个视图都报告 |
 | `ssot check <design> --scope <V> --base <rev>` | 另列出 `<rev>` 之后 V 之外的改动及其归属：元素（含 `technology`、`icon`）、关系与逻辑视图归 `ssot-write-level` 和所属视图；部署节点、实例与部署视图归 `ssot-write-deploy` 和显示它们的部署视图；契约与行为文件分别归对应的契约与行为切片。行为文件引用了 V 中某个节点的契约模块时不列出；删除的或没有编译成功的行为文件，按文件里出现的契约模块名判断（删除的取 `<rev>` 时的内容）。视图改动含标题、描述；部署节点与实例的改动含标题、描述、标签（含信任边界标签）、技术与嵌套。部署改动不在任何逻辑视图内，`--scope index` 也全部列出 |
-| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」两块中文 HTML 板）、接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」中文 HTML 板），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；节点锚定到 `node-<节点 id>`（SVG 箭头锚定到 `edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
+| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 交互页面 `html/ssot-<设计目录>`，支持直接点击元素进入子图（C4 视图逐层下钻、进入契约规则总览与场景举例、契约分层进入各契约、接线总览进入流程与底线及去噪泳道故事板），配合返回/前进、面包屑、侧栏树、平移缩放与设计改动热更新（重载时保留当前图路由），一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表。四个分区是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；每张图映射到独立 hash 路由 `#/<图 id>`，节点锚定到 `#node-<节点 id>`（SVG 箭头锚定到 `#edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是面向读者的契约规则总览（id `contract:<模块名>`）与中文场景举例（id `examples:<模块名>`）以及供评审的盒子图（id `box:<模块名>`）、承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）与读写表（id `access:<模块名>`，只在模块有 `state` 时）、接线总览（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（id `wiring:<模块名>`）与去噪故事板（`safety` 被违反时 id `trace:<模块名>:violation`，每个走到的覆盖目标 id `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（id `composition:<模块名>`）与性质图（id `properties:<模块名>`） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样规格里求一个 VDM 表达式，用来构造违反实例 |
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
@@ -154,7 +154,7 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 
 `check` 与 `status` 用完就删掉自己的临时工作目录；只有打印出的内容引用了目录里的模拟轨迹文件（`safety` 被违反、回放发现问题）时才保留，此时 `check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。只是提到这个目录的消息（例如 Quint 编译错误里引用的暂存路径）不会让它保留：消息里仍有这个路径，命令结束时目录已经删除。
 
-`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C 以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时仍在运行的 Quint 进程随之终止，`check` 与 `status` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 进程并以 `0` 退出，首次画板还没画完时也一样。
+`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C 以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时仍在运行的 Quint 进程随之终止，`check` 与 `status` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 进程并以 `0` 退出，首次页面还没画完时也一样。
 
 `check`、`status` 与 `render` 可能运行数分钟：用能设截止时间的方式运行，不在前台死等，不加 `--verbosity 1`。
 

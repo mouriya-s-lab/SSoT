@@ -24,4 +24,4 @@
 
 **其余位置保持不可见。** `API`、`Pricing`、`Notifier` 与外部 `Payment Gateway` 没有 `#contract`，也不出现在接线图里：它们属于标准范式，在提交历史中无反复修补的问题热点。`Fulfillment` 与 `Cancellation` 只作为接线图里的顺接步骤与取消收束过程出现，不单独立 VDM 盒子：它们的隐患在跨边界交错上，不在自身某一个端口的数据契约上。`requirements.md` 中的 `REQ-1` 至 `REQ-4` 没有附着到 VDM 或 Quint，它们由 C4 结构回答或留给代码实现。
 
-**渲染。** `ssot serve design` 在 Artideck 画板里呈现面向普通读者的中文板：C4 视图（`index` → `checkoutView` → `serviceView`）、部署视图（`deployed`）、契约页（`layers` 契约分层 + 两个契约模块各自的「契约规则总览」`contract:*` 与「场景举例」`examples:*`）、接线页（`wirings` 总览 + 「流程与底线」`wiring:cancellation` + 5 张去噪泳道故事板 `trace:cancellation:*`）。`ssot render design` 除导出上述全部 PNG 外，另保留 `box:*`、`promises:*`、`types:*`、`access:*`、`composition:*`、`properties:*` 供 `ssot:reviewer` 评审。
+**渲染。** `ssot serve design` 在 Artideck 交互页面里呈现面向普通读者的中文视图，支持点击元素逐层下钻：C4 视图（`index` → `checkoutView` → `serviceView` → 点击 `#contract` 元素直接进入契约规则）、部署视图（`deployed`）、契约分区（`layers` 契约分层 → 点击模块进入「契约规则总览」`contract:*` → 点击进入「场景举例」`examples:*`）、接线分区（`wirings` 总览 → 点击进入「流程与底线」`wiring:cancellation` → 点击违例或已到达场景进入 5 张去噪泳道故事板 `trace:cancellation:*`）。`ssot render design` 除导出上述全部 PNG 外，另保留 `box:*`、`promises:*`、`types:*`、`access:*`、`composition:*`、`properties:*` 供 `ssot:reviewer` 评审。

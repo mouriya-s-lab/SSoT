@@ -14,6 +14,7 @@ export interface HtmlPart {
   readonly width: number;
   readonly height: number;
   readonly html: string;
+  readonly body: string;
 }
 
 const esc = (value: string): string =>
@@ -21,7 +22,7 @@ const esc = (value: string): string =>
 
 const safeId = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, "-");
 
-const BASE_CSS = `
+export const HTML_SHEET_CSS = `
 :root {
   --bg-page: #f8f7f4;
   --bg-surface: #ffffff;
@@ -53,18 +54,18 @@ const BASE_CSS = `
   --radius-lg: 14px;
   --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.04);
 }
-*, *::before, *::after { box-sizing: border-box; }
-html, body {
-  margin: 0;
-  padding: 0;
-  background: var(--bg-page);
+.sheet, .sheet *, .sheet *::before, .sheet *::after { box-sizing: border-box; }
+.sheet {
+  padding: 28px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
   color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
-.sheet { padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 20px; }
 .header { display: flex; flex-direction: column; gap: 6px; padding-bottom: 16px; border-bottom: 1px solid var(--border-hairline); }
 .eyebrow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 500; color: var(--ink-muted); }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
@@ -172,6 +173,15 @@ details.formula summary:hover { color: var(--ink-primary); }
 .inflight-banner { background: var(--behavior-soft); border: 1px solid var(--behavior-border); border-radius: var(--radius-sm); padding: 7px 10px; font-size: 12.5px; color: var(--behavior-accent); font-weight: 500; }
 .noise-note { padding: 8px 16px; font-size: 12px; color: var(--ink-muted); background: var(--bg-inset); border-bottom: 1px solid var(--border-hairline); }
 .case-or { font-size: 12px; color: var(--ink-muted); margin-top: 4px; }
+.drill-link { cursor: pointer; transition: background-color .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease; }
+.drill-link:hover { filter: brightness(.95); text-decoration: underline; text-underline-offset: 2px; }
+.drill-card { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease; }
+.drill-card:hover { border-color: var(--behavior-accent); box-shadow: 0 4px 14px rgba(28, 25, 23, 0.08); transform: translateY(-1px); }
+.drill-pill { cursor: pointer; transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease; }
+.drill-pill:hover { border-color: var(--behavior-accent); background: var(--behavior-soft); box-shadow: 0 2px 6px rgba(29, 78, 216, 0.12); }
+.drill-cue { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--behavior-accent); white-space: nowrap; }
+.drill-cue.contract { color: var(--contract-accent); }
+.drill-cue.danger { color: var(--danger-accent); }
 `;
 
 function wrapDocument(title: string, width: number, estimatedHeight: number, body: string): HtmlPart {
@@ -180,7 +190,8 @@ function wrapDocument(title: string, width: number, estimatedHeight: number, bod
 <head>
 <meta charset="utf-8">
 <title>${esc(title)}</title>
-<style>${BASE_CSS}
+<style>${HTML_SHEET_CSS}
+html, body { margin: 0; padding: 0; background: var(--bg-page); }
 body { width: ${width}px; }
 </style>
 </head>
@@ -189,7 +200,7 @@ body { width: ${width}px; }
 </body>
 </html>
 `;
-  return { width, height: estimatedHeight, html };
+  return { width, height: estimatedHeight, html, body };
 }
 
 function poBadge(obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
@@ -219,11 +230,17 @@ export interface ContractImportRef {
   readonly names: readonly string[];
 }
 
+export interface ContractHtmlOptions {
+  readonly homeView?: string | null;
+  readonly hasExamples?: boolean;
+}
+
 export function contractSummaryHtml(
   module: VdmModule,
   box: BoxDiagram,
   glossary: VdmGlossary,
   imports: readonly ContractImportRef[],
+  options: ContractHtmlOptions = {},
 ): HtmlPart {
   const width = 960;
   const stateDef = module.definitions.find((d) => d.category === "state");
@@ -231,8 +248,12 @@ export function contractSummaryHtml(
     module.definitions.flatMap((d) => (d.category === "operation" || d.category === "function") ? [[d.name, d] as const] : []),
   );
 
+  const componentBadge = options.homeView
+    ? `<span class="badge badge-neutral drill-link" data-open="${esc(options.homeView)}" data-open-node="${esc(box.element)}">组件：${esc(box.element)} ↗</span>`
+    : `<span>组件：${esc(box.element)}</span>`;
+
   const depText = imports.length > 0
-    ? `<span>·</span><span>依赖：${imports.map((i) => esc(i.title)).join("、")}</span>`
+    ? `<span>·</span><span>依赖：</span>${imports.map((i) => `<span class="badge badge-contract drill-link" data-open="contract:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
     : "";
 
   let stateSection = "";
@@ -318,11 +339,18 @@ export function contractSummaryHtml(
     if (p.post) rawLines.push(`  post ${p.post.text}`);
   }
 
+  const companionHtml = options.hasExamples !== false
+    ? `<div class="companion-note drill-card" data-open="examples:${esc(box.module)}">
+      <span>具体输入输出例子、拒绝调用反例与错误实现反例</span>
+      <span class="drill-cue contract">进入场景举例 →</span>
+    </div>`
+    : "";
+
   const body = `
     <header class="header">
       <div class="eyebrow">
         <span class="badge badge-contract">契约总览 · 规则板</span>
-        <span>组件：${esc(box.element)}</span>
+        ${componentBadge}
         ${depText}
       </div>
       <h1 class="title">
@@ -340,10 +368,7 @@ export function contractSummaryHtml(
         <div class="formula-box">${esc(rawLines.join("\n").trim())}</div>
       </details>
     </section>
-    <div class="companion-note">
-      <span>具体输入输出例子、拒绝调用反例与错误实现反例 → 见右侧配套的「场景举例板」</span>
-      <span class="badge badge-neutral">契约规则 + 场景举例</span>
-    </div>
+    ${companionHtml}
   `;
 
   const estHeight = 260 + (box.state ? 210 + Math.ceil(box.state.fields.length / 2) * 72 : 0) + Math.max(1, box.ports.length) * 145;
@@ -389,12 +414,16 @@ function formatWrongOutcome(
   }).filter(Boolean).join("；或者 ");
 }
 
-export function examplesHtml(raw: ExampleModule, diagram: ExamplesDiagram, glossary: VdmGlossary): HtmlPart {
+export function examplesHtml(raw: ExampleModule, diagram: ExamplesDiagram, glossary: VdmGlossary, homeView: string | null = null): HtmlPart {
   const width = 1040;
+  const backBadge = `<span class="badge badge-contract drill-link" data-open="contract:${esc(diagram.module)}">← 返回契约规则</span>`;
+  const compBadge = homeView
+    ? `<span class="badge badge-neutral drill-link" data-open="${esc(homeView)}" data-open-node="${esc(diagram.element)}">组件：${esc(diagram.element)} ↗</span>`
+    : `<span>组件：${esc(diagram.element)}</span>`;
   if (raw.skipped !== null || diagram.skipped !== null) {
     const body = `
       <header class="header">
-        <div class="eyebrow"><span class="badge badge-contract">场景举例 · VDM</span><span>组件：${esc(diagram.element)}</span></div>
+        <div class="eyebrow">${backBadge}${compBadge}</div>
         <h1 class="title">${esc(glossary.moduleTitle)} · 场景举例 <span class="code-id">${esc(diagram.module)}</span></h1>
       </header>
       <section class="card"><p class="muted">本模块暂未生成最小例子：${esc(raw.skipped ?? diagram.skipped ?? "")}</p></section>
@@ -545,8 +574,8 @@ export function examplesHtml(raw: ExampleModule, diagram: ExamplesDiagram, gloss
   const body = `
     <header class="header">
       <div class="eyebrow">
-        <span class="badge badge-contract">场景举例板 · VDM</span>
-        <span>组件：${esc(diagram.element)}</span>
+        ${backBadge}
+        ${compBadge}
         <span>·</span>
         <span>黄色底纹表示本次调用改写的数据</span>
       </div>
@@ -617,7 +646,7 @@ export function wiringOverviewHtml(
       .filter((p) => !p.actions.every((a) => crashSteps.has(a)))
       .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(p.name)}${p.run !== null ? "（会崩溃重启）" : ""}</span>`),
     ...(usedContracts.length > 0
-      ? [`<span class="role-chip"><span class="role-dot" style="background:var(--contract-accent)"></span>持久契约：${usedContracts.map((c) => esc(contractNames.get(c) ?? c)).join(" · ")}</span>`]
+      ? usedContracts.map((c) => `<span class="role-chip drill-link" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>契约：${esc(contractNames.get(c) ?? c)} ↗</span>`)
       : []),
   ].join("");
 
@@ -631,9 +660,10 @@ export function wiringOverviewHtml(
         const cTitle = contractNames.get(c.contract) ?? c.contract;
         if (c.kind === "call") {
           const opsText = c.ops.map((o) => contractOps.get(`${c.contract}.${o}`) ?? o).join("、");
-          return `<span class="step-call">调用 ${esc(cTitle)}·${esc(opsText)}</span>`;
+          const nodeAttr = c.ops.length === 1 ? ` data-open-node="${esc(c.ops[0]!)}"` : "";
+          return `<span class="step-call drill-link" data-open="contract:${esc(c.contract)}"${nodeAttr}>调用 ${esc(cTitle)}·${esc(opsText)} ↗</span>`;
         }
-        return `<span class="muted" style="font-size:11px">读取 ${esc(cTitle)}</span>`;
+        return `<span class="muted drill-link" style="font-size:11px" data-open="contract:${esc(c.contract)}">读取 ${esc(cTitle)} ↗</span>`;
       }).join("");
       const arrow = i > 0 ? `<div class="step-arrow">→</div>` : "";
       return `${arrow}<div class="step-node${calls.some((c) => c.kind === "call") ? " contract-hit" : ""}" id="node-step-${safeId(step)}" data-node="step:${esc(step)}">
@@ -673,8 +703,9 @@ export function wiringOverviewHtml(
     const desc = info?.description || c.comment.join(" ") || "必须在模拟的每一步状态中持续成立。";
     const bad = status.simulated && (falsified.has(c.name) || falsified.has("safety"));
     const badgeCls = !status.simulated ? "badge-neutral" : bad ? "badge-danger" : "badge-ok";
-    const badgeText = !status.simulated ? "待模拟" : bad ? "发现违例" : "通过";
-    return `<div class="safety-card${bad ? " failed" : ""}" id="node-property-${safeId(c.name)}" data-node="property:${esc(c.name)}">
+    const badgeText = !status.simulated ? "待模拟" : bad ? "发现违例 →" : "通过";
+    const drillAttr = bad ? ` data-open="trace:${esc(module.name)}:violation"` : "";
+    return `<div class="safety-card${bad ? " failed drill-card" : ""}" id="node-property-${safeId(c.name)}" data-node="property:${esc(c.name)}"${drillAttr}>
       <div class="safety-title">
         <span>${esc(title)}</span>
         <span class="badge ${badgeCls}">${badgeText}</span>
@@ -692,22 +723,24 @@ export function wiringOverviewHtml(
     const label = info?.title && info.title !== t.name ? info.title : t.comment[0] ?? t.name;
     const reached = status.simulated && status.reachedTargets.has(t.name);
     const dot = !status.simulated ? `<span class="role-dot" style="background:var(--ink-muted)"></span>` : `<span class="${reached ? "dot-ok" : "dot-miss"}"></span>`;
-    const stateLabel = !status.simulated ? "待模拟" : reached ? "已到达" : "未到达";
-    return `<span class="witness-pill" id="node-target-${safeId(t.name)}" data-node="target:${esc(t.name)}">
+    const stateLabel = !status.simulated ? "待模拟" : reached ? "查看故事板 →" : "未到达";
+    const drillAttr = reached ? ` data-open="trace:${esc(module.name)}:${esc(t.name)}"` : "";
+    return `<span class="witness-pill${reached ? " drill-pill" : ""}" id="node-target-${safeId(t.name)}" data-node="target:${esc(t.name)}"${drillAttr}>
       ${dot}
       <span>${esc(label)}</span>
-      <span class="code-id">${stateLabel}</span>
+      <span class="${reached ? "drill-cue" : "code-id"}">${stateLabel}</span>
     </span>`;
   }).join("");
 
   const anyFailed = status.simulated && status.falsifiedSafety.length > 0;
-  const overallBadgeCls = !status.simulated ? "badge-neutral" : anyFailed ? "badge-danger" : "badge-ok";
-  const overallBadgeText = !status.simulated ? "尚未模拟（缺少参与者声明）" : anyFailed ? "存在违例（见右侧违例故事板）" : "全部通过模拟检查";
+  const overallBadgeCls = !status.simulated ? "badge-neutral" : anyFailed ? "badge-danger drill-link" : "badge-ok";
+  const overallBadgeText = !status.simulated ? "尚未模拟（缺少参与者声明）" : anyFailed ? "存在违例 · 查看违例故事板 →" : "全部通过模拟检查";
+  const overallDrillAttr = anyFailed ? ` data-open="trace:${esc(module.name)}:violation"` : "";
   const body = `
     <header class="header">
       <div class="eyebrow">
-        <span class="badge badge-behavior">并发流程与底线 · Quint</span>
-        ${usedContracts.length > 0 ? `<span>涉及契约：${usedContracts.map((c) => esc(contractNames.get(c) ?? c)).join("、")}</span>` : ""}
+        <span class="badge badge-behavior drill-link" data-open="wirings">← 接线总览</span>
+        ${usedContracts.length > 0 ? `<span>涉及契约：</span>${usedContracts.map((c) => `<span class="badge badge-contract drill-link" data-open="contract:${esc(c)}">${esc(contractNames.get(c) ?? c)} ↗</span>`).join("")}` : ""}
       </div>
       <h1 class="title">
         ${esc(glossary.title)}
@@ -719,7 +752,7 @@ export function wiringOverviewHtml(
       <div class="card-head">
         <div>
           <h2 class="card-title">参与角色与业务流程地图</h2>
-          <p class="card-desc">按业务路径拆解每一步由谁执行、调用哪个契约，替代晦涩的底层状态连线图。</p>
+          <p class="card-desc">按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。</p>
         </div>
       </div>
       <div class="flow-wrap">
@@ -733,10 +766,10 @@ export function wiringOverviewHtml(
           <h2 class="card-title">系统绝对不能打破的底线（${Math.max(properties.conjuncts.length, properties.safety ? 1 : 0)} 条）</h2>
           <p class="card-desc">由 Quint 随机模拟在每一步状态持续检查。</p>
         </div>
-        <span class="badge ${overallBadgeCls}">${overallBadgeText}</span>
+        <span class="badge ${overallBadgeCls}"${overallDrillAttr}>${overallBadgeText}</span>
       </div>
       ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">本模块未声明安全底线。</p>`}
-      ${properties.targets.length > 0 ? `<div><p class="section-label">关键业务场景覆盖（已到达的场景在右侧配有极简故事板）</p><div class="witness-row">${targetPills}</div></div>` : ""}
+      ${properties.targets.length > 0 ? `<div><p class="section-label">关键业务场景覆盖（点击已到达的场景进入极简故事板）</p><div class="witness-row">${targetPills}</div></div>` : ""}
     </section>
   `;
 
@@ -805,8 +838,8 @@ export function traceHtml(
 
   const headHtml = `<div class="swim-head" style="grid-template-columns:${gridCols}">
     <div style="text-align:center">步</div>
-    ${diagram.lanes.map((l) => `<div>
-      <span class="lane-title${l.kind === "contract" ? " contract" : ""}">${esc(laneName(l.id))}</span>
+    ${diagram.lanes.map((l) => `<div${l.kind === "contract" ? ` class="drill-link" data-open="contract:${esc(l.id)}"` : ""}>
+      <span class="lane-title${l.kind === "contract" ? " contract" : ""}">${esc(laneName(l.id))}${l.kind === "contract" ? " ↗" : ""}</span>
       <span class="lane-sub">${esc(l.kind === "contract" ? "持久化契约" : l.sub.includes("崩溃") ? "会崩溃重启" : "参与角色")}</span>
     </div>`).join("")}
     ${hasColumns ? `<div><span class="lane-title">关键状态变化</span><span class="lane-sub">黄色底纹为本步变更</span></div>` : ""}
@@ -869,7 +902,7 @@ export function traceHtml(
           barHtml = `<div class="action-bar call">
             <span class="action-from">${esc(actor)}</span>
             <span class="muted">→</span>
-            <span class="action-to">${esc(cName)}</span>
+            <span class="drill-link" data-open="contract:${esc(row.call.contract)}"${row.call.operation ? ` data-open-node="${esc(row.call.operation)}"` : ""}><span class="action-to">${esc(cName)}</span></span>
             <span class="action-text">${esc(opName)}${esc(argsText)}</span>
             ${retText ? `<span class="action-sub">${esc(retText)}</span>` : ""}
           </div>`;
@@ -937,6 +970,7 @@ export function traceHtml(
   const body = `
     <header class="header">
       <div class="eyebrow">
+        <span class="badge badge-behavior drill-link" data-open="wiring:${esc(diagram.module)}">← 返回流程与底线</span>
         <span class="badge ${diagram.kind === "violation" ? "badge-danger" : "badge-ok"}">${diagram.kind === "violation" ? "违例故事板 · 安全底线被打破" : "场景故事板 · 已验证可到达"}</span>
         ${diagram.focus.length > 0 ? `<span>聚焦对象：${esc(diagram.focus.join("、"))}</span>` : ""}
         ${foldedTotal > 0 ? `<span>·</span><span>已自动折叠 ${foldedTotal} 步无关步骤</span>` : ""}
@@ -962,11 +996,16 @@ export function traceHtml(
   return wrapDocument(`${diagram.kind === "violation" ? "违例" : "场景"} · ${pageTitle}`, width, estimated, body);
 }
 
+export interface WiringIndexContract {
+  readonly module: string;
+  readonly title: string;
+}
+
 export interface WiringIndexItem {
   readonly module: string;
   readonly title: string;
   readonly concern: readonly string[];
-  readonly contracts: readonly string[];
+  readonly contracts: readonly WiringIndexContract[];
   readonly steps: number;
   readonly safetyCount: number;
   readonly targetCount: number;
@@ -979,7 +1018,7 @@ export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
   const cards = items.map((item) => {
     const badgeCls = !item.simulated ? "badge-neutral" : item.hasViolation ? "badge-danger" : "badge-ok";
     const badgeText = !item.simulated ? "待补充参与者声明" : item.hasViolation ? "发现违例" : "底线全部通过";
-    return `<section class="card" id="node-${safeId(item.module)}" data-node="${esc(item.module)}">
+    return `<section class="card drill-card" id="node-${safeId(item.module)}" data-node="${esc(item.module)}" data-open="wiring:${esc(item.module)}">
     <div class="card-head">
       <div>
         <h2 class="card-title">${esc(item.title)} <span class="code-id">${esc(item.module)}</span></h2>
@@ -988,10 +1027,11 @@ export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
       <span class="badge ${badgeCls}">${badgeText}</span>
     </div>
     <div class="tag-row">
-      ${item.contracts.map((c) => `<span class="badge badge-contract">契约：${esc(c)}</span>`).join("")}
+      ${item.contracts.map((c) => `<span class="badge badge-contract drill-link" data-open="contract:${esc(c.module)}">契约：${esc(c.title)} ↗</span>`).join("")}
       <span class="badge badge-neutral">${item.steps} 个步骤</span>
       <span class="badge badge-neutral">${item.safetyCount} 条底线</span>
       <span class="badge badge-neutral">${item.targetCount} 个关键场景</span>
+      <span class="drill-cue" style="margin-left:auto">进入流程与底线 →</span>
     </div>
   </section>`;
   }).join("");
@@ -1000,7 +1040,7 @@ export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
     <header class="header">
       <div class="eyebrow"><span class="badge badge-behavior">接线总览 · Quint</span></div>
       <h1 class="title">并发与跨组件协作清单</h1>
-      <p class="lead">每张接线图围绕一个具体并发或崩溃担心展开，右侧对应它的角色流程地图、安全底线与场景故事板。</p>
+      <p class="lead">每张接线图围绕一个具体并发或崩溃担心展开，点击任意卡片进入对应的角色流程地图、安全底线与场景故事板。</p>
     </header>
     ${cards}
   `;

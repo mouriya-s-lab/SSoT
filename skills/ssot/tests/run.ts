@@ -5,7 +5,7 @@
 // - 独立断言：检查投影、命令行为、诊断、信号处理、临时目录清理及 VDMJ 非公开 API。
 // 突变、status 与 VDMJ API 夹具的详细输出写进 /tmp 下的结果目录。
 //   bun tests/run.ts [--jobs N] [id ...]
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
@@ -34,8 +34,14 @@ const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 
+export interface Baseline {
+  readonly design: "base" | "example";
+  readonly committed: readonly Edit[];
+  readonly removed: readonly string[];
+}
+
 export interface FixtureMutation extends Mutation {
-  readonly baseline?: "base" | "example";
+  readonly baseline?: Baseline;
 }
 
 const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base];
@@ -51,22 +57,31 @@ function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
 }
 
+function applyEdits(dir: string, edits: readonly Edit[]): string | null {
+  for (const e of edits) {
+    const path = join(dir, e.file);
+    const text = e.find === null ? "" : readFileSync(path, "utf8");
+    if (e.find !== null && !text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
+    writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
+  }
+  return null;
+}
+
 /** 在 base 的副本上施加改动；失败时返回原因。 */
-async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: FixtureMutation["baseline"]): Promise<{ readonly dir: string } | { readonly failure: string }> {
+async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline): Promise<{ readonly dir: string } | { readonly failure: string }> {
   const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
-  cpSync(baseline === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
+  cpSync(baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
   if (baseline) {
+    const failure = applyEdits(dir, baseline.committed);
+    if (failure !== null) return { failure };
     for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
       const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args]);
       if (r.exitCode !== 0) return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
     }
+    for (const file of baseline.removed) rmSync(join(dir, file));
   }
-  for (const e of edits) {
-    const path = join(dir, e.file);
-    const text = e.find === null ? "" : readFileSync(path, "utf8");
-    if (e.find !== null && !text.includes(e.find)) return { failure: `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}` };
-    writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
-  }
+  const failure = applyEdits(dir, edits);
+  if (failure !== null) return { failure };
   if (regen) await run(["gen", dir]);
   return { dir };
 }

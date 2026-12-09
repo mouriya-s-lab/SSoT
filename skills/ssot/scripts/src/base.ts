@@ -1,5 +1,5 @@
 // `check --scope <视图> --base <rev>`：列出 <rev> 之后落在作用域之外的设计改动，并提示应交给哪个叶子。只提示，不影响退出码。
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { withTempDir } from "./tempdir";
 import { basename, dirname, join, relative } from "node:path";
 import { type C4DeploymentPlacement, type Structure, compileLikeC4 } from "./compile/likec4";
@@ -126,8 +126,15 @@ export async function baseChanges(
     if (dir === "behavior" && name.endsWith(".qnt")) {
       const module = basename(name, ".qnt");
       const q = behavior.find((b) => b.name === module);
-      const touches = q?.decls.some((d) => [...d.modules, ...(d.varType ? [d.varType.module] : [])].some((m) => scope.nodes.has(ownerOfModule.get(m) ?? ""))) ?? false;
-      if (!touches) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
+      let modules: readonly string[];
+      if (q !== undefined) modules = q.decls.flatMap((d) => [...d.modules, ...(d.varType ? [d.varType.module] : [])]);
+      else {
+        const current = join(design, path);
+        const before = existsSync(current) ? null : git(toplevel, ["show", `${rev}:${file}`]);
+        const source = before === null ? readFileSync(current, "utf8") : before.ok ? before.out : "";
+        modules = [...ownerOfModule.keys()].filter((m) => new RegExp(`\\b${m}\\b`).test(source));
+      }
+      if (!modules.some((m) => scope.nodes.has(ownerOfModule.get(m) ?? ""))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
       continue;
     }
     changes.push({ path, what: "不是三种载体的文件", owner: null });

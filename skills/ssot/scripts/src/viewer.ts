@@ -1,8 +1,18 @@
 import { type Diagnostic, type Severity, type Subject, assertNever, carrierOf } from "./diag";
-import { HTML_SHEET_CSS } from "./render/html";
-import type { DiagramKind, SiteDiagram } from "./site";
+import { type DiagramKind, type SiteDiagram, computeHitIds } from "./site";
+import { CANVAS_CLIENT_JS } from "./viewer/canvas-client";
+import { DEEP_VIEWS_CLIENT_JS } from "./viewer/deep-views-client";
+import { INSPECTOR_CLIENT_JS } from "./viewer/inspector-client";
+import { renderShellHtml } from "./viewer/shell-html";
+import type {
+  Section,
+  SerializedDiagram,
+  SerializedDiagnostic,
+  SerializedSite,
+  WorkbenchModel,
+} from "./viewer/types";
 
-export type Section = "c4" | "deployment" | "contract" | "wiring";
+export type { Section };
 
 const SECTIONS: readonly Section[] = ["c4", "deployment", "contract", "wiring"];
 
@@ -43,49 +53,6 @@ export interface ViewerBundle {
   readonly entries: readonly ViewerEntry[];
 }
 
-interface HitMap {
-  readonly nodes: Readonly<Record<string, string>>;
-  readonly edges: readonly string[];
-}
-
-interface SerializedDiagnostic {
-  readonly severity: Severity;
-  readonly rule: string;
-  readonly carrier: string;
-  readonly subject: string;
-  readonly location: string | null;
-  readonly message: string;
-  readonly diagramId: string | null;
-  readonly nodeId: string | null;
-}
-
-interface SerializedDiagram {
-  readonly id: string;
-  readonly section: Section;
-  readonly kind: DiagramKind;
-  readonly title: string;
-  readonly description: string;
-  readonly parent: string | null;
-  readonly nodes: readonly string[];
-  readonly nodeLabels: Readonly<Record<string, string>>;
-  readonly edges: readonly { readonly source: string; readonly target: string; readonly label: string | null }[];
-  readonly hits: HitMap;
-  readonly content:
-    | { readonly kind: "svg"; readonly width: number; readonly height: number; readonly svg: string }
-    | { readonly kind: "html"; readonly width: number; readonly body: string };
-}
-
-interface SerializedSite {
-  readonly title: string;
-  readonly state: { readonly kind: "ok" | "failed"; readonly diagnostics: number };
-  readonly diagnostics: readonly SerializedDiagnostic[];
-  readonly sections: readonly { readonly id: Section; readonly name: string }[];
-  readonly diagrams: readonly SerializedDiagram[];
-}
-
-const esc = (value: string): string =>
-  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-
 const safeJson = (value: unknown): string =>
   JSON.stringify(value)
     .replaceAll("<", "\\u003c")
@@ -93,25 +60,6 @@ const safeJson = (value: unknown): string =>
     .replaceAll("&", "\\u0026")
     .replaceAll("\u2028", "\\u2028")
     .replaceAll("\u2029", "\\u2029");
-
-function hitIds(d: SiteDiagram): HitMap {
-  const taken = new Set<string>();
-  const claim = (base: string): string => {
-    let id = base;
-    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-    taken.add(id);
-    return id;
-  };
-  const safe = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, "-");
-  const nodes = Object.fromEntries(d.nodes.map((id) => [id, claim(`node-${safe(id)}`)]));
-  const seen = new Map<string, number>();
-  const edges = d.edges.map((e) => {
-    const pair = `edge-${safe(e.source)}--${safe(e.target)}`, n = (seen.get(pair) ?? 0) + 1;
-    seen.set(pair, n);
-    return claim(n === 1 ? pair : `${pair}--${n}`);
-  });
-  return { nodes, edges };
-}
 
 function rootOf(d: SiteDiagram, byId: ReadonlyMap<string, SiteDiagram>): SiteDiagram {
   let at = d;
@@ -139,36 +87,40 @@ function resolveDiagnosticTarget(
   d: Diagnostic,
   byId: ReadonlyMap<string, SiteDiagram>,
   diagrams: readonly SiteDiagram[],
-): { readonly diagramId: string | null; readonly nodeId: string | null } {
+): { readonly diagramId: string | null; readonly nodeId: string | null; readonly elementFqn: string | null } {
   const s = d.subject;
   switch (s.kind) {
     case "view":
-      return { diagramId: byId.has(s.id) ? s.id : null, nodeId: null };
+      return { diagramId: byId.has(s.id) ? s.id : null, nodeId: null, elementFqn: byId.get(s.id)?.viewOfFqn ?? null };
     case "behavior": {
       const id = `wiring:${s.module}`;
-      return { diagramId: byId.has(id) ? id : (byId.has("wirings") ? "wirings" : null), nodeId: null };
+      return {
+        diagramId: byId.has(id) ? id : (byId.has("wirings") ? "wirings" : null),
+        nodeId: null,
+        elementFqn: s.fqns[0] ?? null,
+      };
     }
     case "element": {
       const contract = diagrams.find((x) => x.kind === "contract" && x.description === s.fqn);
-      if (contract && carrierOf(d) === "vdm") return { diagramId: contract.id, nodeId: null };
+      if (contract && carrierOf(d) === "vdm") return { diagramId: contract.id, nodeId: null, elementFqn: s.fqn };
       const host = diagrams.find((x) => (x.kind === "view" || x.kind === "deployment") && x.nodes.includes(s.fqn));
-      if (host) return { diagramId: host.id, nodeId: s.fqn };
-      if (contract) return { diagramId: contract.id, nodeId: null };
-      return { diagramId: null, nodeId: null };
+      if (host) return { diagramId: host.id, nodeId: s.fqn, elementFqn: s.fqn };
+      if (contract) return { diagramId: contract.id, nodeId: null, elementFqn: s.fqn };
+      return { diagramId: null, nodeId: null, elementFqn: s.fqn };
     }
     case "elements": {
       for (const fqn of s.fqns) {
         const host = diagrams.find((x) => (x.kind === "view" || x.kind === "deployment") && x.nodes.includes(fqn));
-        if (host) return { diagramId: host.id, nodeId: fqn };
+        if (host) return { diagramId: host.id, nodeId: fqn, elementFqn: fqn };
       }
-      return { diagramId: null, nodeId: null };
+      return { diagramId: null, nodeId: null, elementFqn: s.fqns[0] ?? null };
     }
     case "relation": {
       const host = diagrams.find((x) => (x.kind === "view" || x.kind === "deployment") && x.nodes.includes(s.source) && x.nodes.includes(s.target));
-      return { diagramId: host ? host.id : null, nodeId: host ? s.source : null };
+      return { diagramId: host ? host.id : null, nodeId: host ? s.source : null, elementFqn: s.source };
     }
     case "global":
-      return { diagramId: null, nodeId: null };
+      return { diagramId: null, nodeId: null, elementFqn: null };
     default:
       return assertNever(s);
   }
@@ -194,1077 +146,217 @@ function serializeDiagnostics(
         message: d.message,
         diagramId: target.diagramId,
         nodeId: target.nodeId,
+        elementFqn: target.elementFqn,
       };
     });
 }
 
-const SHELL_CSS = `
-:root {
-  --shell-bg: #f7f7f8;
-  --shell-surface: #ffffff;
-  --shell-raised: #eff0f2;
-  --shell-ink: #171717;
-  --shell-secondary: #4a4a52;
-  --shell-muted: #5c5c66;
-  --shell-line: rgba(23, 23, 23, 0.09);
-  --shell-line-strong: rgba(23, 23, 23, 0.18);
-  --shell-accent: #1d5bbf;
-  --shell-accent-soft: #eff6ff;
-  --shell-contract: #c2410c;
-  --shell-hot: #c2410c;
-  --shell-warn: #b45309;
-  --shell-warn-soft: #fffbeb;
-  --shell-bad: #b91c1c;
-  --shell-bad-soft: #fef2f2;
-  --shell-ok: #15803d;
-  --shell-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --shell-font: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  --shell-mono: "IBM Plex Mono", "SF Mono", "Menlo", "Consolas", monospace;
-}
-*, *::before, *::after { box-sizing: border-box; }
-::selection { background: rgba(29, 91, 191, 0.16); color: var(--shell-ink); }
-input { caret-color: var(--shell-accent); }
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--shell-bg);
-  color: var(--shell-ink);
-  font-family: var(--shell-font);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
-}
-#tree, #sheet-scroll, #diag-list {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(23, 23, 23, 0.18) transparent;
-}
-#tree::-webkit-scrollbar, #sheet-scroll::-webkit-scrollbar, #diag-list::-webkit-scrollbar { width: 6px; height: 6px; }
-#tree::-webkit-scrollbar-thumb, #sheet-scroll::-webkit-scrollbar-thumb, #diag-list::-webkit-scrollbar-thumb {
-  background: rgba(23, 23, 23, 0.18);
-  border-radius: 99px;
-}
-#app {
-  display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
-  grid-template-rows: 44px minmax(0, 1fr);
-  width: 100%;
-  height: 100%;
-}
-#app.nav-closed {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-#app.nav-closed #sidebar {
-  display: none;
-}
-#nav-backdrop {
-  display: none;
-  position: fixed;
-  inset: 44px 0 0 0;
-  background: rgba(23, 23, 23, 0.24);
-  z-index: 30;
-}
-@media (max-width: 860px) {
-  #app {
-    grid-template-columns: 0 minmax(0, 1fr);
-  }
-  #sidebar {
-    position: fixed;
-    top: 44px;
-    left: 0;
-    bottom: 0;
-    width: min(280px, 84vw);
-    z-index: 35;
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.14);
-  }
-  #app:not(.nav-closed) #nav-backdrop {
-    display: block;
-  }
-  .sheet {
-    padding: 20px 16px 24px;
-  }
-}
-#topbar {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 12px;
-  background: var(--shell-surface);
-  border-bottom: 1px solid var(--shell-line);
-  min-width: 0;
-  z-index: 25;
-}
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--shell-secondary);
-  cursor: pointer;
-  flex: 0 0 auto;
-  transition: background-color .14s var(--shell-ease), color .14s var(--shell-ease), transform .12s var(--shell-ease);
-}
-.icon-btn:hover:not(:disabled) {
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-}
-.icon-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-.icon-btn:focus-visible,
-.crumb:focus-visible,
-.crumb-origin:focus-visible,
-.tree-item:focus-visible,
-.tree-fold:focus-visible,
-.dock-btn:focus-visible,
-#status:focus-visible,
-.banner-btn:focus-visible,
-.diag-jump:focus-visible,
-.clear-search-btn:focus-visible,
-.hit:focus-visible {
-  outline: 2px solid var(--shell-accent);
-  outline-offset: 2px;
-}
-.icon-btn:disabled {
-  opacity: .32;
-  cursor: default;
-}
-.icon-btn svg,
-.dock-btn svg {
-  display: block;
-}
-.tool-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.v-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 6px;
-  background: var(--shell-line);
-  flex: 0 0 auto;
-}
-#crumbs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.crumb-origin {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  background: var(--shell-accent-soft);
-  color: var(--shell-accent);
-  padding: 3px 8px;
-  margin-right: 4px;
-  border-radius: 6px;
-  font: 500 12px/1.3 var(--shell-font);
-  cursor: pointer;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 0 0 auto;
-  transition: background-color .14s var(--shell-ease);
-}
-.crumb-origin:hover {
-  background: rgba(29, 91, 191, 0.14);
-}
-.crumb {
-  border: 0;
-  background: transparent;
-  padding: 4px 6px;
-  border-radius: 6px;
-  color: var(--shell-muted);
-  font: 400 13px/1.2 var(--shell-font);
-  cursor: pointer;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background-color .14s var(--shell-ease), color .14s var(--shell-ease);
-}
-.crumb:hover {
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-}
-.crumb-sep {
-  display: inline-flex;
-  align-items: center;
-  color: rgba(23, 23, 23, 0.30);
-  flex: 0 0 auto;
-}
-.crumb-here {
-  padding: 4px 6px;
-  font-weight: 500;
-  color: var(--shell-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.crumb-ellipsis {
-  padding: 4px 4px;
-  color: var(--shell-muted);
-}
-#status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  font: 500 12px/1.3 var(--shell-font);
-  color: var(--shell-muted);
-  white-space: nowrap;
-  flex: 0 0 auto;
-  cursor: pointer;
-  transition: background-color .14s var(--shell-ease), color .14s var(--shell-ease), border-color .14s var(--shell-ease);
-}
-#status:hover {
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-}
-#status .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--shell-ok);
-  flex: 0 0 auto;
-}
-#status.has-warn .dot { background: var(--shell-warn); }
-#status.has-info .dot { background: var(--shell-accent); }
-#status.failed {
-  background: var(--shell-bad-soft);
-  border-color: rgba(185, 28, 28, 0.24);
-  color: var(--shell-bad);
-}
-#status.failed .dot { background: var(--shell-bad); }
-#sidebar {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--shell-bg);
-  border-right: 1px solid var(--shell-line);
-}
-.sidebar-search {
-  position: relative;
-  padding: 10px 10px 6px;
-}
-.search-icon {
-  position: absolute;
-  left: 19px;
-  top: 50%;
-  transform: translateY(-38%);
-  color: var(--shell-muted);
-  pointer-events: none;
-  display: flex;
-}
-#search {
-  width: 100%;
-  height: 30px;
-  padding: 0 28px 0 28px;
-  border: 1px solid var(--shell-line);
-  border-radius: 7px;
-  background: var(--shell-surface);
-  color: var(--shell-ink);
-  font: 12.5px/1 var(--shell-font);
-  outline: none;
-  transition: border-color .14s var(--shell-ease), box-shadow .14s var(--shell-ease);
-}
-#search::placeholder {
-  color: var(--shell-muted);
-}
-#search:focus {
-  border-color: var(--shell-line-strong);
-  box-shadow: 0 0 0 2px rgba(29, 91, 191, 0.12);
-}
-.search-kbd {
-  position: absolute;
-  right: 17px;
-  top: 50%;
-  transform: translateY(-38%);
-  padding: 1px 5px;
-  border: 1px solid var(--shell-line);
-  border-radius: 4px;
-  background: var(--shell-bg);
-  color: var(--shell-muted);
-  font: 500 11px/1.3 var(--shell-mono);
-  pointer-events: none;
-}
-.sidebar-search.has-query .search-kbd {
-  display: none;
-}
-#search-meta {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 12px 6px;
-  font-size: 12px;
-  color: var(--shell-muted);
-}
-#search-meta.visible {
-  display: flex;
-}
-.clear-search-btn {
-  border: 0;
-  background: transparent;
-  color: var(--shell-accent);
-  font: 500 12px/1.3 var(--shell-font);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-}
-.clear-search-btn:hover {
-  background: var(--shell-accent-soft);
-}
-#tree {
-  flex: 1 1 auto;
-  overflow: auto;
-  padding: 2px 0 96px;
-}
-.tree-empty {
-  padding: 28px 16px;
-  text-align: center;
-  color: var(--shell-muted);
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.sec-head {
-  padding: 16px 16px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--shell-muted);
-}
-.sec-head:first-child {
-  padding-top: 8px;
-}
-.tree-row {
-  display: flex;
-  align-items: center;
-  padding: 1px 8px;
-  gap: 2px;
-}
-.tree-fold {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  flex: 0 0 20px;
-  background: transparent;
-  color: var(--shell-muted);
-  border-radius: 5px;
-  cursor: pointer;
-  transition: transform .14s var(--shell-ease), background-color .12s var(--shell-ease), color .12s var(--shell-ease);
-}
-.tree-fold:hover {
-  background: rgba(23, 23, 23, 0.07);
-  color: var(--shell-ink);
-}
-.tree-fold.folded svg {
-  transform: rotate(-90deg);
-}
-.tree-fold-spacer {
-  display: inline-block;
-  width: 20px;
-  height: 24px;
-  flex: 0 0 20px;
-}
-.tree-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  padding: 0 8px 0 6px;
-  text-align: left;
-  color: var(--shell-secondary);
-  font: 400 13px/1 var(--shell-font);
-  cursor: pointer;
-  transition: background-color .12s var(--shell-ease), color .12s var(--shell-ease), border-color .12s var(--shell-ease), box-shadow .12s var(--shell-ease);
-}
-.tree-item:hover {
-  background: rgba(23, 23, 23, 0.045);
-  color: var(--shell-ink);
-}
-.tree-item.active {
-  background: var(--shell-surface);
-  border-color: var(--shell-line);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  color: var(--shell-ink);
-  font-weight: 500;
-}
-.tree-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  color: var(--shell-muted);
-}
-.tree-item.active .tree-icon {
-  color: var(--shell-ink);
-}
-.tree-icon.kind-contract,
-.tree-icon.kind-examples,
-.tree-icon.kind-layers {
-  color: var(--shell-contract);
-}
-.tree-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#viewport {
-  grid-column: 2;
-  grid-row: 2;
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--shell-bg);
-}
-#route-notice {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 22;
-  display: none;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  border-radius: 8px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-line-strong);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  font-size: 12.5px;
-  color: var(--shell-ink);
-  max-width: calc(100% - 32px);
-}
-#route-notice.visible {
-  display: inline-flex;
-}
-#svg-canvas {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background-color: var(--shell-bg);
-  background-image: radial-gradient(rgba(23, 23, 23, 0.095) 1px, transparent 1px);
-  background-size: 20px 20px;
-  cursor: grab;
-  user-select: none;
-}
-#svg-canvas.hidden {
-  display: none;
-}
-#svg-canvas.panning {
-  cursor: grabbing;
-}
-#scale-banner, #pin-bar {
-  position: absolute;
-  top: 12px;
-  z-index: 16;
-  display: none;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-line);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-  font-size: 12px;
-  color: var(--shell-secondary);
-}
-#scale-banner { left: 12px; max-width: calc(100% - 24px); flex-wrap: wrap; }
-#scale-banner.visible { display: inline-flex; }
-#pin-bar { left: 50%; transform: translateX(-50%); }
-#pin-bar.visible { display: inline-flex; }
-@media (max-width: 1120px) {
-  #scale-banner { top: 54px; }
-  #pin-bar { top: 54px; }
-}
-.banner-btn {
-  border: 0;
-  border-radius: 5px;
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-  font: 500 12px/1.3 var(--shell-font);
-  padding: 3px 8px;
-  cursor: pointer;
-}
-.banner-btn:hover {
-  background: rgba(23, 23, 23, 0.12);
-}
-.banner-btn.accent {
-  background: var(--shell-accent-soft);
-  color: var(--shell-accent);
-}
-#stage {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-}
-#stage > svg {
-  display: block;
-  border-radius: 10px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(23, 23, 23, 0.07);
-}
-#stage.focus [data-node]:not([data-frame]):not(.hot),
-#stage.focus [data-edge]:not(.hot) {
-  opacity: .16;
-}
-#stage [data-node]:not([data-frame]),
-#stage [data-edge],
-#stage [data-header] {
-  transition: opacity .14s var(--shell-ease);
-}
-#stage [data-edge].hot path[stroke="#52525b"],
-#stage [data-edge].hot path[stroke="#5d6b78"],
-#stage [data-edge].hot path[stroke="#59636e"] {
-  stroke: var(--shell-hot);
-  stroke-width: 2.5;
-}
-#stage [data-node].drill-hover > :first-child {
-  stroke: var(--shell-accent) !important;
-  stroke-width: 2.4 !important;
-}
-#stage g.drill.drill-hover rect {
-  filter: brightness(.92);
-}
-#hits {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.hit {
-  position: absolute;
-  pointer-events: auto;
-  border-radius: 6px;
-  transition: box-shadow .14s var(--shell-ease), background-color .14s var(--shell-ease);
-}
-.hit-drillable, .hit-drill {
-  cursor: pointer;
-}
-.hit-drillable:hover, .hit-drill:hover {
-  box-shadow: 0 0 0 2px rgba(29, 91, 191, 0.48);
-  background: rgba(29, 91, 191, 0.04);
-}
-.hit-node:not(.hit-drillable):hover, .hit-edge:hover {
-  cursor: pointer;
-  box-shadow: 0 0 0 1.5px rgba(194, 65, 12, 0.4);
-}
-.hit-focused {
-  box-shadow: 0 0 0 2.5px var(--shell-hot), 0 0 0 6px rgba(194, 65, 12, 0.16) !important;
-}
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-  pointer-events: none;
-}
-#svg-tools {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  z-index: 15;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-line);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-@media (max-width: 1120px) {
-  #svg-tools {
-    top: 12px;
-    right: 12px;
-    bottom: auto;
-  }
-}
-#svg-tools.hidden {
-  display: none;
-}
-.dock-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 28px;
-  min-width: 28px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--shell-secondary);
-  font: 500 12px/1 var(--shell-font);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color .14s var(--shell-ease), color .14s var(--shell-ease), transform .12s var(--shell-ease);
-}
-.dock-btn:hover {
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-}
-.dock-btn:active {
-  transform: scale(0.96);
-}
-.dock-pct {
-  min-width: 44px;
-  font-family: var(--shell-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--shell-secondary);
-}
-.dock-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 2px;
-  background: var(--shell-line);
-}
-#sheet-scroll {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
-  background: var(--shell-bg);
-}
-#sheet-scroll.hidden {
-  display: none;
-}
-#sheet-host {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding-bottom: 148px;
-}
-#sheet-host .node-flash {
-  outline: 2px solid var(--shell-hot);
-  outline-offset: 3px;
-  border-radius: 10px;
-}
-#drill-tip {
-  position: fixed;
-  z-index: 40;
-  pointer-events: none;
-  display: none;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: rgba(23, 23, 23, 0.92);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
-  white-space: nowrap;
-}
-#help-popover {
-  position: fixed;
-  top: 50px;
-  right: 12px;
-  z-index: 45;
-  width: 284px;
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-line-strong);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
-  font-size: 12.5px;
-  color: var(--shell-secondary);
-}
-#help-popover.open {
-  display: flex;
-}
-.help-title {
-  margin: 0 0 2px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--shell-ink);
-}
-.help-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.help-kbd {
-  font-family: var(--shell-mono);
-  font-size: 11.5px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-  border: 1px solid var(--shell-line);
-}
-#drawer-backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(23, 23, 23, 0.22);
-  z-index: 42;
-}
-#drawer-backdrop.open {
-  display: block;
-}
-#diag-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100vw);
-  z-index: 46;
-  display: none;
-  flex-direction: column;
-  background: var(--shell-surface);
-  border-left: 1px solid var(--shell-line-strong);
-  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.12);
-}
-#diag-drawer.open {
-  display: flex;
-}
-.diag-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--shell-line);
-}
-.diag-head h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--shell-ink);
-}
-.diag-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--shell-line);
-  background: var(--shell-bg);
-}
-.diag-fail-note {
-  margin: 12px 16px 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--shell-bad-soft);
-  color: var(--shell-bad);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-#diag-list {
-  flex: 1 1 auto;
-  overflow: auto;
-  padding: 12px 16px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.diag-item {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--shell-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12.5px;
-}
-.diag-item.sev-error { background: var(--shell-bad-soft); }
-.diag-item.sev-warning { background: var(--shell-warn-soft); }
-.diag-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.diag-rule {
-  font-family: var(--shell-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--shell-ink);
-}
-.diag-sev-error { color: var(--shell-bad); font-weight: 600; }
-.diag-sev-warning { color: var(--shell-warn); font-weight: 600; }
-.diag-sev-info { color: var(--shell-accent); font-weight: 600; }
-.diag-msg {
-  color: var(--shell-ink);
-  line-height: 1.5;
-  overflow-wrap: break-word;
-}
-.diag-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--shell-muted);
-}
-.diag-jump {
-  border: 0;
-  background: var(--shell-surface);
-  color: var(--shell-accent);
-  font: 500 12px/1.3 var(--shell-font);
-  padding: 3px 8px;
-  border-radius: 5px;
-  cursor: pointer;
-}
-.diag-jump:hover {
-  background: var(--shell-accent-soft);
-}
-#empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--shell-muted);
-  font-size: 13px;
-}
-#empty.hidden {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .icon-btn, .crumb, .crumb-origin, #status, .tree-fold, .tree-item, .dock-btn, .hit,
-  #stage [data-node]:not([data-frame]), #stage [data-edge], #stage [data-header] {
-    transition: none;
-  }
-}
-`;
-
-const CLIENT_JS = String.raw`
-(() => {
-  "use strict";
-  const site = JSON.parse(document.getElementById("ssot-data").textContent);
-  const byId = new Map(site.diagrams.map((d) => [d.id, d]));
+const COORDINATOR_JS = String.raw`
+(function() {
   const $ = (id) => document.getElementById(id);
+  const site = JSON.parse($("ssot-data").textContent || "{}");
+  const byId = new Map((site.diagrams || []).map((d) => [d.id, d]));
+  const wb = site.workbench || null;
 
   const app = $("app");
-  const navToggle = $("navToggle");
-  const navBackdrop = $("nav-backdrop");
+  const routeInput = $("ssot-route");
+  const navInput = $("ssot-nav");
+  const inspectInput = $("ssot-inspect");
+  const homeBtn = $("homeBtn");
   const backBtn = $("backBtn");
   const fwdBtn = $("fwdBtn");
+  const navToggle = $("navToggle");
   const crumbs = $("crumbs");
-  const svgTools = $("svg-tools");
-  const zoomResetBtn = $("zoomReset");
+  const viewMetaPopover = $("view-meta-popover");
+  const hudLensRow = $("hud-lens-row");
+  const flowsBtn = $("flowsBtn");
+  const flowsCount = $("flowsCount");
+  const flowsMenu = $("flows-menu");
+  const filterBtn = $("filterBtn");
+  const filterStrip = $("filter-strip");
+  const edgeLabelModeBtn = $("edgeLabelModeBtn");
+  const edgeLabelModeText = $("edgeLabelModeText");
+  const flowPlayer = $("flow-player");
+  const flowTraceSelect = $("flow-trace-select");
+  const flowStepSelect = $("flow-step-select");
+  const flowOpenSheet = $("flow-open-sheet");
+  const flowClose = $("flow-close");
+  const flowRestart = $("flow-restart");
+  const flowPrev = $("flow-prev");
+  const flowNext = $("flow-next");
+  const flowStepBody = $("flow-step-body");
+  const cmdSearchBtn = $("cmdSearchBtn");
+  const explainStatusBtn = $("explainStatusBtn");
+  const explainStatusText = $("explainStatusText");
   const statusEl = $("status");
   const statusText = $("statusText");
   const helpBtn = $("helpBtn");
-  const helpPopover = $("help-popover");
-  const drawerBackdrop = $("drawer-backdrop");
-  const diagDrawer = $("diag-drawer");
-  const diagClose = $("diagClose");
-  const diagSummary = $("diag-summary");
-  const diagFailNote = $("diag-fail-note");
-  const diagList = $("diag-list");
+  const hudZoomPill = $("hud-zoom-pill");
+  const zoomOutBtn = $("zoomOut");
+  const zoomResetBtn = $("zoomReset");
+  const zoomInBtn = $("zoomIn");
+  const fitBtn = $("fit");
+  const downloadBtn = $("download");
+  const rescueToast = $("rescue-toast");
+  const navBackdrop = $("nav-backdrop");
+  const sidebar = $("sidebar");
+  const tabViews = $("tabViews");
+  const tabModel = $("tabModel");
   const searchWrap = $("searchWrap");
   const searchInput = $("search");
   const searchMeta = $("search-meta");
   const searchCount = $("search-count");
   const searchClear = $("searchClear");
   const treeEl = $("tree");
-  const svgCanvas = $("svg-canvas");
-  const stage = $("stage");
-  const scaleBanner = $("scale-banner");
-  const scaleBannerText = $("scale-banner-text");
-  const scale100Btn = $("scale100Btn");
-  const scaleBannerClose = $("scaleBannerClose");
-  const pinBar = $("pin-bar");
-  const pinBarText = $("pin-bar-text");
-  const clearPinBtn = $("clearPinBtn");
+  const modelTreeEl = $("model-tree");
   const routeNotice = $("route-notice");
   const routeNoticeText = $("route-notice-text");
   const routeNoticeClose = $("routeNoticeClose");
+  const spatialCanvas = $("spatial-canvas");
+  const stageEl = $("stage");
   const sheetScroll = $("sheet-scroll");
   const sheetHost = $("sheet-host");
-  const drillTip = $("drill-tip");
   const emptyEl = $("empty");
-  const routeInput = $("ssot-route");
-  const navInput = $("ssot-nav");
+  const inspectorEl = $("inspector");
+  const helpPopover = $("help-popover");
+  const drawerBackdrop = $("drawer-backdrop");
+  const diagDrawer = $("diag-drawer");
+  const diagClose = $("diagClose");
+  const diagTabs = $("diag-tabs");
+  const diagSummary = $("diag-summary");
+  const diagFailNote = $("diag-fail-note");
+  const diagList = $("diag-list");
 
-  const views = new Map();
-  const folded = new Set();
-  const dismissedScaleBanner = new Set();
+  const state = {
+    current: null,
+    selected: null,
+    lens: { verification: false, filterId: null, focusOnly: false, edgeLabels: "auto" },
+    flow: null,
+    sideTab: "views",
+  };
+
   const navStack = [];
   let navIndex = -1;
-  let current = null;
-  let lastHash = "";
-  let pinnedTarget = null;
-  let hoverTarget = null;
   let crossOrigin = null;
-  let drag = null;
-  let resizeRaf = 0;
+  let lastHash = "";
   let firstMatch = null;
+  let activeDiagTab = "diag";
+  let routeNoticeTimer = 0;
+  const foldedViews = new Set();
+  const foldedModel = new Set();
 
-  const isNarrow = () => window.innerWidth <= 860;
-  const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const icons = () => window.__ssotIcons || {
+    arrowLeft: "",
+    arrowRight: "",
+    chevronDown: "",
+    chevronRight: "",
+    focus: "",
+    c4Level: () => "",
+    kind: () => "",
+  };
 
-  const CHEVRON_SM = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.25L8 9.75l3.5-3.5"/></svg>';
-  const CRUMB_SEP = '<span class="crumb-sep" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 4.25L10 8l-3.75 3.75"/></svg></span>';
-
-  function kindIcon(kind) {
-    switch (kind) {
-      case "view":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="5" height="4.5" rx="1"/><rect x="9" y="2.5" width="5" height="4.5" rx="1"/><rect x="5.5" y="9.5" width="5" height="4" rx="1"/><path d="M4.5 7v1.25h7V7M8 8.25V9.5"/></svg>';
-      case "deployment":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1.2"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1.2"/><circle cx="4.75" cy="4.75" r=".6" fill="currentColor"/><circle cx="4.75" cy="11.25" r=".6" fill="currentColor"/></svg>';
-      case "layers":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25L2 5.5 8 8.75 14 5.5 8 2.25z"/><path d="M2 8.5l6 3.25 6-3.25"/><path d="M2 11.25l6 3.25 6-3.25"/></svg>';
-      case "contract":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25l5 2v3.6c0 2.95-2.1 5.15-5 5.9-2.9-.75-5-2.95-5-5.9v-3.6l5-2z"/></svg>';
-      case "examples":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.25h11M6.25 6.25v7.25"/></svg>';
-      case "wirings":
-      case "wiring":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="4" r="1.75"/><circle cx="12" cy="4" r="1.75"/><circle cx="8" cy="12" r="1.75"/><path d="M4 5.75v1.5c0 1.25 1 2 2.5 2.5M12 5.75v1.5c0 1.25-1 2-2.5 2.5"/></svg>';
-      case "trace":
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h7.5M2.5 12h11"/><circle cx="12" cy="8" r="1.4"/></svg>';
-      default:
-        return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/></svg>';
-    }
-  }
-
-  function sidebarLabel(d, hasParentInSec) {
-    if (d.kind === "contract") return d.title.replace(/^契约规则 · /, "");
-    if (d.kind === "examples") return hasParentInSec ? "场景举例" : d.title.replace(/^场景举例 · /, "");
-    if (d.kind === "wiring") return d.title.replace(/^流程与底线 · /, "");
-    if (d.kind === "trace") return d.title.replace(/^违例故事板 · /, "违例 · ").replace(/^场景故事板 · /, "场景 · ");
-    return d.title;
-  }
-
-  const selectorIndex = new Map();
-  for (const d of site.diagrams) {
-    for (const hitId of Object.values(d.hits.nodes)) {
-      const sel = "#" + hitId;
-      selectorIndex.set(sel, [...(selectorIndex.get(sel) ?? []), d.id]);
-    }
-    for (const edgeId of d.hits.edges) {
-      const sel = "#" + edgeId;
-      selectorIndex.set(sel, [...(selectorIndex.get(sel) ?? []), d.id]);
-    }
-  }
-
-  function escHtml(value) {
-    return String(value)
+  function esc(value) {
+    return String(value == null ? "" : value)
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
   }
 
-  function updateStatus() {
-    const count = site.diagrams.length;
-    const items = site.diagnostics || [];
-    const errors = items.filter((d) => d.severity === "error").length;
-    const warnings = items.filter((d) => d.severity === "warning").length;
-    const infos = items.filter((d) => d.severity === "info").length;
-    if (site.state.kind === "failed") {
-      statusEl.className = "failed";
-      statusText.textContent = "构建失败 · " + site.state.diagnostics + " 条诊断";
-      statusEl.title = "点击查看失败诊断；当前保留上一次成功的 " + count + " 张图";
-    } else if (site.state.diagnostics > 0) {
-      statusEl.className = errors > 0 ? "failed" : warnings > 0 ? "has-warn" : "has-info";
-      const breakdown = [
-        errors > 0 ? errors + " 错" : "",
-        warnings > 0 ? warnings + " 警" : "",
-        infos > 0 ? infos + " 提示" : "",
-      ].filter(Boolean).join(" / ");
-      statusText.textContent = breakdown ? count + " 张图 · " + breakdown : count + " 张图 · " + site.state.diagnostics + " 条诊断";
-      statusEl.title = "点击打开诊断面板查看全部 " + site.state.diagnostics + " 条诊断";
-    } else {
-      statusEl.className = "";
-      statusText.textContent = count + " 张图 · 0 诊断";
-      statusEl.title = "全部检查通过，点击查看诊断面板";
+  function isNarrow() {
+    return window.innerWidth <= 860;
+  }
+
+  function isSpatialDiagram(d) {
+    return Boolean(d && (d.scene || (d.content && d.content.kind === "svg")));
+  }
+
+  function formatHash(id, node) {
+    return "#/" + encodeURIComponent(id) + (node ? "?node=" + encodeURIComponent(node) : "");
+  }
+
+  function parseRouteHash(hash) {
+    const raw = (hash || "").replace(/^#\/?/, "");
+    if (!raw) return { id: "", node: null };
+    const q = raw.indexOf("?");
+    const idPart = q < 0 ? raw : raw.slice(0, q);
+    const query = q < 0 ? "" : raw.slice(q + 1);
+    let id = "";
+    try { id = decodeURIComponent(idPart); } catch { id = idPart; }
+    let node = null;
+    if (query) {
+      try {
+        const sp = new URLSearchParams(query);
+        node = sp.get("node");
+      } catch {}
+    }
+    return { id, node };
+  }
+
+  function showRouteNotice(msg) {
+    clearTimeout(routeNoticeTimer);
+    routeNoticeText.textContent = msg;
+    routeNotice.classList.add("visible");
+    routeNoticeTimer = setTimeout(() => routeNotice.classList.remove("visible"), 5000);
+  }
+
+  function hideRouteNotice() {
+    clearTimeout(routeNoticeTimer);
+    routeNotice.classList.remove("visible");
+  }
+
+  const selectorIndex = new Map();
+  function indexSelector(sel, diagId) {
+    const list = selectorIndex.get(sel) || [];
+    if (!list.includes(diagId)) list.push(diagId);
+    selectorIndex.set(sel, list);
+  }
+  for (const d of site.diagrams || []) {
+    if (d.hits && d.hits.nodes) {
+      for (const hitId of Object.values(d.hits.nodes)) {
+        if (hitId) indexSelector("#" + hitId, d.id);
+      }
+    }
+    if (d.hits && Array.isArray(d.hits.edges)) {
+      for (const hitId of d.hits.edges) {
+        if (hitId) indexSelector("#" + hitId, d.id);
+      }
     }
   }
 
-  function renderDiagnostics() {
-    const items = site.diagnostics || [];
-    const errors = items.filter((d) => d.severity === "error").length;
-    const warnings = items.filter((d) => d.severity === "warning").length;
-    const infos = items.filter((d) => d.severity === "info").length;
-    diagSummary.innerHTML =
-      '<span class="badge ' + (errors > 0 ? "badge-danger" : "badge-neutral") + '">错误 ' + errors + "</span>" +
-      '<span class="badge ' + (warnings > 0 ? "badge-contract" : "badge-neutral") + '">警告 ' + warnings + "</span>" +
-      '<span class="badge ' + (infos > 0 ? "badge-behavior" : "badge-neutral") + '">提示 ' + infos + "</span>";
-    if (site.state.kind === "failed") {
-      diagFailNote.style.display = "block";
-      diagFailNote.textContent = "最近一次构建失败，画布保留上一次成功的 " + site.diagrams.length + " 张图。修复下方错误并保存设计文件后，ssot serve 将自动重画。";
-    } else {
-      diagFailNote.style.display = "none";
+  const childrenOf = new Map();
+  for (const d of site.diagrams || []) {
+    if (d.parent && byId.has(d.parent)) {
+      const list = childrenOf.get(d.parent) || [];
+      list.push(d);
+      childrenOf.set(d.parent, list);
     }
-    if (items.length === 0) {
-      diagList.innerHTML = '<div class="tree-empty">当前构建没有诊断问题。</div>';
-      return;
-    }
-    const sevName = (s) => s === "error" ? "错误" : s === "warning" ? "警告" : "提示";
-    diagList.innerHTML = items.map((d) => {
-      const jump = d.diagramId && byId.has(d.diagramId)
-        ? '<button type="button" class="diag-jump" data-diag-open="' + escHtml(d.diagramId) + '"' + (d.nodeId ? ' data-diag-node="' + escHtml(d.nodeId) + '"' : "") + '>定位 →</button>'
-        : "";
-      return '<div class="diag-item sev-' + escHtml(d.severity) + '">' +
-        '<div class="diag-item-top">' +
-          '<span class="diag-sev-' + escHtml(d.severity) + '">' + sevName(d.severity) + "</span>" +
-          '<span class="diag-rule">' + escHtml(d.carrier + "/" + d.rule) + "</span>" +
-        "</div>" +
-        '<div class="diag-msg">' + escHtml(d.message) + "</div>" +
-        '<div class="diag-foot">' +
-          '<span>' + escHtml(d.subject + (d.location ? " · " + d.location : "")) + "</span>" +
-          jump +
-        "</div>" +
-      "</div>";
-    }).join("");
   }
 
-  function setDiagOpen(open) {
-    if (open) {
-      renderDiagnostics();
-      setHelpOpen(false);
-    }
-    diagDrawer.classList.toggle("open", open);
-    drawerBackdrop.classList.toggle("open", open);
-    statusEl.setAttribute("aria-expanded", open ? "true" : "false");
+  function setNavOpen(open) {
+    app.classList.toggle("nav-closed", !open);
+    navToggle.classList.toggle("active", open);
+    navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    navInput.value = open ? "open" : "closed";
+  }
+
+  function setViewMetaOpen(open) {
+    viewMetaPopover.classList.toggle("open", open);
+    const btn = $("viewMetaBtn");
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderViewMetaPopover();
+  }
+
+  function setFlowsMenuOpen(open) {
+    flowsMenu.classList.toggle("open", open);
+    flowsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderFlowsMenu();
+  }
+
+  function setFilterStripOpen(open) {
+    filterStrip.classList.toggle("open", open);
+    filterBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) renderFilterStrip();
   }
 
   function setHelpOpen(open) {
@@ -1272,33 +364,12 @@ const CLIENT_JS = String.raw`
     helpBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
-  function showRouteNotice(msg) {
-    routeNoticeText.textContent = msg;
-    routeNotice.classList.add("visible");
-  }
-
-  function hideRouteNotice() {
-    routeNotice.classList.remove("visible");
-  }
-
-  function parseRouteHash(rawHash) {
-    const clean = (rawHash || "").replace(/^#\/?/, "");
-    if (!clean) return { id: null, node: null };
-    const q = clean.indexOf("?");
-    const idPart = q >= 0 ? clean.slice(0, q) : clean;
-    const queryPart = q >= 0 ? clean.slice(q + 1) : "";
-    let id = null;
-    try {
-      id = decodeURIComponent(idPart);
-    } catch {
-      id = idPart;
-    }
-    const node = new URLSearchParams(queryPart).get("node");
-    return { id: id || null, node };
-  }
-
-  function formatHash(id, node) {
-    return "#/" + encodeURIComponent(id) + (node ? "?node=" + encodeURIComponent(node) : "");
+  function setDiagOpen(open, tab) {
+    if (tab) activeDiagTab = tab;
+    diagDrawer.classList.toggle("open", open);
+    drawerBackdrop.classList.toggle("open", open);
+    statusEl.setAttribute("aria-expanded", open && activeDiagTab === "diag" ? "true" : "false");
+    if (open) renderDiagDrawer();
   }
 
   function updateNavButtons() {
@@ -1306,399 +377,447 @@ const CLIENT_JS = String.raw`
     fwdBtn.disabled = navIndex < 0 || navIndex >= navStack.length - 1;
   }
 
-  function setNavOpen(open) {
-    const prevLeft = svgCanvas.getBoundingClientRect().left;
-    app.classList.toggle("nav-closed", !open);
-    navInput.value = open ? "open" : "closed";
-    navToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    if (!isNarrow() && current && current.content.kind === "svg") {
-      const nextLeft = svgCanvas.getBoundingClientRect().left;
-      const shift = prevLeft - nextLeft;
-      for (const [id, v] of views) views.set(id, { ...v, x: v.x + shift });
-      applyTransform();
+  function updateStatusBadges() {
+    const items = site.diagnostics || [];
+    const errors = items.filter((d) => d.severity === "error").length;
+    const warnings = items.filter((d) => d.severity === "warning").length;
+    const infos = items.filter((d) => d.severity === "info").length;
+    statusEl.classList.remove("failed", "has-warn", "has-info");
+    if (site.state && site.state.kind === "failed") {
+      statusEl.classList.add("failed");
+      statusText.textContent = "构建失败 (" + (errors || site.state.diagnostics || 0) + ")";
+    } else if (errors > 0) {
+      statusEl.classList.add("failed");
+      statusText.textContent = errors + " 错误";
+    } else if (warnings > 0) {
+      statusEl.classList.add("has-warn");
+      statusText.textContent = warnings + " 警告";
+    } else if (infos > 0) {
+      statusEl.classList.add("has-info");
+      statusText.textContent = infos + " 提示";
+    } else {
+      statusText.textContent = "已验证";
+    }
+
+    const ex = wb && wb.explain ? wb.explain : null;
+    explainStatusBtn.classList.remove("has-stale", "all-fresh");
+    if (ex) {
+      const total = ex.fresh + ex.stale + ex.missing;
+      explainStatusText.textContent = total > 0 ? "讲解 " + ex.fresh + "/" + total : "讲解";
+      if (ex.stale > 0 || ex.orphaned > 0) {
+        explainStatusBtn.classList.add("has-stale");
+      } else if (total > 0 && ex.missing === 0) {
+        explainStatusBtn.classList.add("all-fresh");
+      }
+    } else {
+      explainStatusText.textContent = "讲解";
     }
   }
 
-  function viewOf(d) {
-    return views.get(d.id) ?? { x: 28, y: 28, scale: 1, manual: false };
-  }
+  function renderDiagDrawer() {
+    for (const btn of diagTabs.querySelectorAll("[data-diag-tab]")) {
+      const isAct = btn.dataset.diagTab === activeDiagTab;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-selected", isAct ? "true" : "false");
+    }
 
-  function updateScaleBanner(scale) {
-    if (!current || current.content.kind !== "svg" || dismissedScaleBanner.has(current.id) || scale >= 0.55) {
-      scaleBanner.classList.remove("visible");
+    if (activeDiagTab === "explain") {
+      diagFailNote.style.display = "none";
+      const ex = wb && wb.explain ? wb.explain : null;
+      if (!ex) {
+        diagSummary.innerHTML = '<span class="insp-chip">无独立讲解数据</span>';
+        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前设计暂未加载独立讲解版本信息。</div>';
+        return;
+      }
+      const total = ex.fresh + ex.stale + ex.missing;
+      diagSummary.innerHTML =
+        '<span class="insp-chip insp-chip-ok">最新 ' + ex.fresh + "</span>" +
+        (ex.stale > 0 ? '<span class="insp-chip insp-chip-warn">待更新 ' + ex.stale + "</span>" : "") +
+        (ex.missing > 0 ? '<span class="insp-chip">未讲解 ' + ex.missing + "</span>" : "") +
+        (ex.orphaned > 0 ? '<span class="insp-chip insp-chip-danger">孤立 ' + ex.orphaned + "</span>" : "") +
+        '<span class="insp-chip">覆盖 ' + ex.fresh + "/" + total + "</span>";
+
+      const rank = (s) => (s === "stale" ? 0 : s === "orphaned" ? 1 : s === "missing" ? 2 : 3);
+      const sorted = (ex.items || []).slice().sort((a, b) => rank(a.status) - rank(b.status) || a.module.localeCompare(b.module) || a.key.localeCompare(b.key));
+      if (sorted.length === 0) {
+        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前设计暂无需要跟踪的契约或接线讲解条目。</div>';
+        return;
+      }
+      diagList.innerHTML = sorted.map((it) => {
+        const stLabel = it.status === "fresh" ? "最新" : it.status === "stale" ? "待更新" : it.status === "orphaned" ? "孤立" : "未讲解";
+        const stCls = it.status === "stale" ? "sev-warning" : it.status === "orphaned" ? "sev-error" : "";
+        const sevTxtCls = it.status === "stale" ? "diag-sev-warning" : it.status === "orphaned" ? "diag-sev-error" : "diag-sev-info";
+        const jump = it.diagramId && byId.has(it.diagramId)
+          ? '<button type="button" class="diag-jump" data-diag-open="' + esc(it.diagramId) + '">定位 →</button>'
+          : "";
+        return '<div class="diag-item ' + stCls + '">' +
+          '<div class="diag-item-top">' +
+            '<span class="diag-rule">' + esc(it.carrier + "/" + it.module + " · " + it.key) + "</span>" +
+            '<span class="' + sevTxtCls + '">' + stLabel + "</span>" +
+          "</div>" +
+          '<div class="diag-foot">' +
+            '<span>' + esc(it.location || it.module) + "</span>" +
+            jump +
+          "</div>" +
+        "</div>";
+      }).join("");
       return;
     }
-    scaleBannerText.textContent = "已缩放到 " + Math.round(scale * 100) + "% · 滚轮平移 / ⌘+滚轮缩放";
-    scaleBanner.classList.add("visible");
-  }
 
-  function applyTransform() {
-    if (!current || current.content.kind !== "svg") return;
-    const v = viewOf(current);
-    stage.style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.scale + ")";
-    const pct = Math.round(v.scale * 100);
-    zoomResetBtn.textContent = pct + "%";
-    zoomResetBtn.setAttribute("aria-label", "当前缩放 " + pct + "%，点击重置为 100%");
-    updateScaleBanner(v.scale);
-  }
+    const items = site.diagnostics || [];
+    const errors = items.filter((d) => d.severity === "error").length;
+    const warnings = items.filter((d) => d.severity === "warning").length;
+    const infos = items.filter((d) => d.severity === "info").length;
 
-  function fitSvg() {
-    if (!current || current.content.kind !== "svg") return;
-    const rect = svgCanvas.getBoundingClientRect();
-    const w = current.content.width;
-    const h = current.content.height;
-    if (rect.width <= 0 || rect.height <= 0 || w <= 0 || h <= 0) return;
-    const padX = 28;
-    const medium = window.innerWidth <= 1120;
-    let padTop = medium ? 60 : 28;
-    const padBottom = 132;
-    let scale = Math.min(1, Math.max(0.1, Math.min((rect.width - padX * 2) / w, (rect.height - padTop - padBottom) / h)));
-    if (scale < 0.55 && !dismissedScaleBanner.has(current.id)) {
-      padTop = medium ? 104 : 60;
-      scale = Math.min(1, Math.max(0.1, Math.min((rect.width - padX * 2) / w, (rect.height - padTop - padBottom) / h)));
+    diagSummary.innerHTML = items.length === 0
+      ? '<span class="insp-chip insp-chip-ok">全部通过 · 无诊断</span>'
+      : (errors > 0 ? '<span class="insp-chip insp-chip-danger">错误 ' + errors + "</span>" : "") +
+        (warnings > 0 ? '<span class="insp-chip insp-chip-warn">警告 ' + warnings + "</span>" : "") +
+        (infos > 0 ? '<span class="insp-chip insp-chip-here">提示 ' + infos + "</span>" : "");
+
+    if (site.state && site.state.kind === "failed") {
+      diagFailNote.style.display = "block";
+      diagFailNote.textContent = "最近一次构建失败，画布保留上一版可编译内容；修复下方错误后保存即可自动刷新。";
+    } else {
+      diagFailNote.style.display = "none";
     }
-    const x = Math.round((rect.width - w * scale) / 2);
-    const y = Math.round(padTop + Math.max(0, (rect.height - padTop - padBottom - h * scale) / 2));
-    views.set(current.id, { x, y, scale, manual: false });
-    applyTransform();
-  }
 
-  function zoomAt(factor, cx, cy) {
-    if (!current || current.content.kind !== "svg") return;
-    const v = viewOf(current);
-    const next = Math.min(3, Math.max(0.1, v.scale * factor));
-    const ratio = next / v.scale;
-    views.set(current.id, {
-      x: cx - (cx - v.x) * ratio,
-      y: cy - (cy - v.y) * ratio,
-      scale: next,
-      manual: true,
-    });
-    applyTransform();
-  }
-
-  function zoomCenter(factor) {
-    const r = svgCanvas.getBoundingClientRect();
-    zoomAt(factor, r.width / 2, r.height / 2);
-  }
-
-  function hideTip() {
-    drillTip.style.display = "none";
-  }
-
-  function showTip(text, clientX, clientY) {
-    drillTip.textContent = text;
-    drillTip.style.display = "inline-flex";
-    const pad = 14;
-    const tipRect = drillTip.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - tipRect.width - 10, clientX + pad);
-    const top = Math.min(window.innerHeight - tipRect.height - 10, clientY + pad);
-    drillTip.style.left = Math.max(8, left) + "px";
-    drillTip.style.top = Math.max(8, top) + "px";
-  }
-
-  function relatedTo(target) {
-    const nodes = new Set();
-    const edges = new Set();
-    if (!target || !current) return { nodes, edges };
-    if (target.kind === "node") {
-      nodes.add(target.id);
-      current.edges.forEach((e, idx) => {
-        if (e.source === target.id || e.target === target.id) {
-          edges.add(idx);
-          nodes.add(e.source);
-          nodes.add(e.target);
-        }
-      });
-    } else if (target.kind === "edge") {
-      const e = current.edges[target.id];
-      if (e) {
-        edges.add(target.id);
-        nodes.add(e.source);
-        nodes.add(e.target);
-      }
-    }
-    return { nodes, edges };
-  }
-
-  function targetDisplayLabel(t) {
-    if (!t || !current) return "";
-    if (t.kind === "node") return current.nodeLabels[t.id] || t.id;
-    if (t.kind === "edge") {
-      const e = current.edges[t.id];
-      if (!e) return "";
-      const s = current.nodeLabels[e.source] || e.source;
-      const d = current.nodeLabels[e.target] || e.target;
-      return s + " → " + d;
-    }
-    return "";
-  }
-
-  function updatePinBar() {
-    if (!current || current.content.kind !== "svg" || !pinnedTarget) {
-      pinBar.classList.remove("visible");
+    if (items.length === 0) {
+      diagList.innerHTML = '<div class="muted" style="font-size:13px">当前所有架构、契约与接线检查均未发现问题。</div>';
       return;
     }
-    pinBarText.textContent = "已聚焦：" + targetDisplayLabel(pinnedTarget);
-    pinBar.classList.add("visible");
-  }
 
-  function clearFocusedHit() {
-    for (const el of stage.querySelectorAll(".hit-focused")) el.classList.remove("hit-focused");
-  }
-
-  function paintHighlight() {
-    if (!current || current.content.kind !== "svg") return;
-    const active = hoverTarget ?? pinnedTarget;
-    const { nodes, edges } = relatedTo(active);
-    stage.classList.toggle("focus", nodes.size + edges.size > 0);
-    for (const el of stage.querySelectorAll("[data-node]")) {
-      const id = el.dataset.node;
-      el.classList.toggle("hot", nodes.has(id));
-      el.classList.toggle("drill-hover", Boolean(hoverTarget && hoverTarget.kind === "node" && hoverTarget.id === id && hoverTarget.open));
-    }
-    for (const el of stage.querySelectorAll("[data-edge]")) {
-      el.classList.toggle("hot", edges.has(Number(el.dataset.edge)));
-    }
-    for (const el of stage.querySelectorAll("g.drill")) {
-      const ofId = el.dataset.of;
-      el.classList.toggle("drill-hover", Boolean(hoverTarget && ((hoverTarget.kind === "node" && hoverTarget.id === ofId) || (hoverTarget.kind === "drill" && hoverTarget.of === ofId))));
-    }
-    updatePinBar();
-  }
-
-  function buildSvgHits(diagram) {
-    const svg = stage.querySelector("svg");
-    const hits = stage.querySelector("#hits");
-    if (!svg || !hits) return;
-    stage.style.transform = "none";
-    const origin = stage.getBoundingClientRect();
-
-    const drillByNode = new Map();
-    const pillEls = [...svg.querySelectorAll(".drill[data-open]")];
-    for (const el of pillEls) {
-      const ofId = el.dataset.of;
-      const open = el.dataset.open;
-      if (!ofId || !open || !byId.has(open)) continue;
-      if (el.hasAttribute("data-primary") || !drillByNode.has(ofId)) {
-        drillByNode.set(ofId, { diagram: open, node: el.dataset.openNode || null });
-      }
-    }
-
-    const measure = (elements) => {
-      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-      for (const el of elements) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) continue;
-        left = Math.min(left, r.left);
-        top = Math.min(top, r.top);
-        right = Math.max(right, r.right);
-        bottom = Math.max(bottom, r.bottom);
-      }
-      if (left === Infinity) return null;
-      return { left: left - origin.left, top: top - origin.top, width: right - left, height: bottom - top };
-    };
-
-    const appendHit = (box, opts) => {
-      const div = document.createElement("div");
-      if (opts.id) div.id = opts.id;
-      div.className = opts.className;
-      div.setAttribute("role", "button");
-      div.setAttribute("tabindex", "0");
-      if (opts.nodeId) div.dataset.node = opts.nodeId;
-      if (opts.edgeIndex !== undefined) div.dataset.edge = String(opts.edgeIndex);
-      if (opts.open) div.dataset.open = opts.open;
-      if (opts.openNode) div.dataset.openNode = opts.openNode;
-      if (opts.ofId) div.dataset.of = opts.ofId;
-      if (opts.label) {
-        const dest = opts.open && byId.has(opts.open) ? " · 进入 " + byId.get(opts.open).title : "";
-        div.setAttribute("aria-label", opts.label + dest);
-        const span = document.createElement("span");
-        span.className = "sr-only";
-        span.textContent = opts.label;
-        div.appendChild(span);
-      }
-      Object.assign(div.style, {
-        left: box.left + "px",
-        top: box.top + "px",
-        width: box.width + "px",
-        height: box.height + "px",
-      });
-      hits.appendChild(div);
-    };
-
-    diagram.hits.edges.forEach((hitId, index) => {
-      const rects = [...svg.querySelectorAll('[data-edge="' + index + '"]')].filter((g) => g.firstElementChild?.tagName === "rect");
-      const box = measure(rects);
-      if (!box) return;
-      const edge = diagram.edges[index];
-      const label = edge ? ((diagram.nodeLabels[edge.source] || edge.source) + " → " + (diagram.nodeLabels[edge.target] || edge.target) + (edge.label ? "：" + edge.label : "")) : hitId;
-      appendHit(box, { id: hitId, className: "hit hit-edge", edgeIndex: index, label });
-    });
-
-    const headerGroups = new Map();
-    for (const el of svg.querySelectorAll("[data-header]")) {
-      const id = el.dataset.header;
-      if (id && diagram.hits.nodes[id]) {
-        headerGroups.set(id, [...(headerGroups.get(id) ?? []), el]);
-      }
-    }
-    const leafGroups = new Map();
-    for (const el of svg.querySelectorAll("[data-node]:not([data-frame])")) {
-      const id = el.dataset.node;
-      if (id && diagram.hits.nodes[id]) {
-        leafGroups.set(id, [...(leafGroups.get(id) ?? []), el]);
-      }
-    }
-
-    for (const [nodeId, elements] of headerGroups) {
-      const box = measure(elements);
-      if (!box) continue;
-      const drill = drillByNode.get(nodeId);
-      const label = diagram.nodeLabels[nodeId] || nodeId;
-      appendHit(box, {
-        id: diagram.hits.nodes[nodeId],
-        className: "hit hit-node" + (drill ? " hit-drillable" : ""),
-        nodeId,
-        open: drill ? drill.diagram : null,
-        openNode: drill ? drill.node : null,
-        label,
-      });
-    }
-
-    const coveredPills = new Set();
-    for (const [nodeId, elements] of leafGroups) {
-      const ownPills = pillEls.filter((p) => p.dataset.of === nodeId);
-      for (const p of ownPills) coveredPills.add(p);
-      const box = measure([...elements, ...ownPills]);
-      if (!box) continue;
-      const drill = drillByNode.get(nodeId);
-      const label = diagram.nodeLabels[nodeId] || nodeId;
-      appendHit(box, {
-        id: diagram.hits.nodes[nodeId],
-        className: "hit hit-node" + (drill ? " hit-drillable" : ""),
-        nodeId,
-        open: drill ? drill.diagram : null,
-        openNode: drill ? drill.node : null,
-        label,
-      });
-    }
-
-    for (const pill of pillEls) {
-      if (coveredPills.has(pill)) continue;
-      const open = pill.dataset.open;
-      if (!open || !byId.has(open)) continue;
-      const box = measure([pill]);
-      if (!box) continue;
-      const target = byId.get(open);
-      const ofId = pill.dataset.of || "";
-      appendHit(box, {
-        className: "hit hit-drill",
-        open,
-        openNode: pill.dataset.openNode || null,
-        ofId,
-        label: target ? target.title : open,
-      });
-    }
+    diagList.innerHTML = items.map((d) => {
+      const sevCls = d.severity === "error" ? "sev-error" : d.severity === "warning" ? "sev-warning" : "";
+      const sevTextCls = d.severity === "error" ? "diag-sev-error" : d.severity === "warning" ? "diag-sev-warning" : "diag-sev-info";
+      const sevLabel = d.severity === "error" ? "错误" : d.severity === "warning" ? "警告" : "提示";
+      const jump = d.diagramId && byId.has(d.diagramId)
+        ? '<button type="button" class="diag-jump" data-diag-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-diag-node="' + esc(d.nodeId) + '"' : "") + ">定位 →</button>"
+        : "";
+      return '<div class="diag-item ' + sevCls + '">' +
+        '<div class="diag-item-top">' +
+          '<span class="diag-rule">' + esc(d.carrier + "/" + d.rule) + "</span>" +
+          '<span class="' + sevTextCls + '">' + sevLabel + "</span>" +
+        "</div>" +
+        '<div class="diag-msg">' + esc(d.message) + "</div>" +
+        '<div class="diag-foot">' +
+          '<span>' + esc(d.location || d.subject) + "</span>" +
+          jump +
+        "</div>" +
+      "</div>";
+    }).join("");
   }
 
   function renderCrumbs() {
-    if (!current) {
+    const cur = state.current;
+    if (!cur) {
       crumbs.innerHTML = "";
       return;
     }
-    const chain = [];
-    const seen = new Set();
-    for (let at = current; at && !seen.has(at.id); at = at.parent ? byId.get(at.parent) : null) {
-      seen.add(at.id);
-      chain.unshift(at);
+    const ic = icons();
+    const parts = [];
+    if (crossOrigin && byId.has(crossOrigin.id)) {
+      parts.push('<button type="button" class="crumb-origin" data-origin="1">' + ic.arrowLeft + "<span>" + esc(crossOrigin.title) + "</span></button>");
     }
-    const originHtml = crossOrigin && crossOrigin.id !== current.id && byId.has(crossOrigin.id)
-      ? '<button type="button" class="crumb-origin" data-origin="1" title="返回来源视图：' + escHtml(crossOrigin.title) + '">← ' + escHtml(crossOrigin.title) + "</button>"
-      : "";
-    const display = chain.length > 4 ? [chain[0], null, chain[chain.length - 2], chain[chain.length - 1]] : chain;
-    const chainHtml = display.map((d, idx) => {
-      const sep = idx > 0 ? CRUMB_SEP : "";
-      if (d === null) return sep + '<span class="crumb-ellipsis" aria-hidden="true">…</span>';
-      if (idx === display.length - 1) return sep + '<span class="crumb-here" aria-current="page" title="' + escHtml(d.description || d.title) + '">' + escHtml(d.title) + "</span>";
-      return sep + '<button type="button" class="crumb" data-crumb="' + escHtml(d.id) + '" title="' + escHtml(d.description || d.title) + '">' + escHtml(d.title) + "</button>";
-    }).join("");
-    crumbs.innerHTML = originHtml + chainHtml;
+    const chain = [];
+    const seen = new Set([cur.id]);
+    for (let p = cur.parent ? byId.get(cur.parent) : null; p && !seen.has(p.id); p = p.parent ? byId.get(p.parent) : null) {
+      seen.add(p.id);
+      chain.unshift(p);
+    }
+    for (const anc of chain) {
+      parts.push('<button type="button" class="crumb" data-crumb="' + esc(anc.id) + '">' + esc(anc.title) + "</button>");
+      parts.push('<span class="crumb-sep" aria-hidden="true">' + ic.chevronRight + "</span>");
+    }
+    const lvlIcon = cur.c4Level ? ic.c4Level(cur.c4Level) : ic.kind(cur.kind);
+    const metaOpen = viewMetaPopover.classList.contains("open");
+    parts.push(
+      '<button type="button" class="crumb-title-btn" id="viewMetaBtn" aria-expanded="' + (metaOpen ? "true" : "false") + '" aria-controls="view-meta-popover">' +
+        '<span class="crumb-level-icon" aria-hidden="true">' + lvlIcon + "</span>" +
+        '<span class="crumb-title-text">' + esc(cur.title) + "</span>" +
+        ic.chevronDown +
+      "</button>"
+    );
+    crumbs.innerHTML = parts.join("");
   }
 
-  function renderTree(filterText) {
-    const q = (filterText || "").trim().toLowerCase();
-    searchWrap.classList.toggle("has-query", q.length > 0);
-    const parts = [];
-    let matchTotal = 0;
-    firstMatch = null;
-    for (const sec of site.sections) {
-      const members = site.diagrams.filter((d) => d.section === sec.id);
-      if (members.length === 0) continue;
-      const inSec = new Set(members.map((d) => d.id));
-      const children = new Map();
-      const roots = [];
-      for (const d of members) {
-        if (d.parent && inSec.has(d.parent)) {
-          children.set(d.parent, [...(children.get(d.parent) ?? []), d]);
-        } else {
-          roots.push(d);
+  function renderViewMetaPopover() {
+    const cur = state.current;
+    if (!cur) return;
+    const parentDiag = cur.parent && byId.has(cur.parent) ? byId.get(cur.parent) : null;
+    const levelLabel = cur.c4Level || cur.kind;
+    const parentHtml = parentDiag
+      ? '<div class="view-meta-parent">' +
+          '<span>所属上级：<strong>' + esc(parentDiag.title) + "</strong></span>" +
+          '<button type="button" class="banner-btn" data-meta-open="' + esc(parentDiag.id) + '">前往</button>' +
+        "</div>"
+      : "";
+    viewMetaPopover.innerHTML =
+      '<div class="view-meta-head">' +
+        '<h3 class="view-meta-title">' + esc(cur.title) + "</h3>" +
+        '<span class="insp-chip">' + esc(levelLabel) + "</span>" +
+      "</div>" +
+      '<p class="view-meta-desc">' + esc(cur.description || "该视图暂无补充描述。") + "</p>" +
+      parentHtml;
+  }
+
+  function allWirings() {
+    if (!wb || !wb.wirings) return [];
+    return Object.values(wb.wirings);
+  }
+
+  function renderFlowsMenu() {
+    const wirings = allWirings();
+    flowsCount.textContent = String(wirings.length);
+    flowsBtn.disabled = wirings.length === 0;
+    flowsBtn.classList.toggle("active", Boolean(state.flow));
+    if (wirings.length === 0) {
+      flowsMenu.innerHTML = '<div class="muted" style="padding:8px 10px;font-size:12.5px">当前设计暂无并发流程</div>';
+      return;
+    }
+    const items = wirings.map((w) => {
+      const active = state.flow && state.flow.wiringModule === w.module;
+      const traceCount = w.traces ? Object.keys(w.traces).length : 0;
+      const stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
+      return '<button type="button" class="flow-menu-item' + (active ? " active" : "") + '" data-flow-pick="' + esc(w.module) + '">' +
+        "<span>" + esc(w.title) + "</span>" +
+        '<span class="flow-menu-meta">' +
+          "<span>" + esc(w.module) + " · " + traceCount + " 条轨迹</span>" +
+          "<span>" + stText + "</span>" +
+        "</span>" +
+      "</button>";
+    });
+    if (state.flow) {
+      items.push('<button type="button" class="flow-menu-item" data-flow-stop="1" style="color:var(--wb-danger)">退出当前流程回放</button>');
+    }
+    flowsMenu.innerHTML = items.join("");
+  }
+
+  function getActiveFlowSteps(wiring, traceKey) {
+    if (!wiring) return [];
+    const trace = traceKey && wiring.traces && wiring.traces[traceKey] ? wiring.traces[traceKey] : null;
+    if (trace && Array.isArray(trace.rows)) {
+      return trace.rows
+        .filter((r) => r.kind !== "initial" && r.kind !== "folded")
+        .map((r, idx) => ({
+          kind: "trace",
+          num: r.displaySeq != null ? String(r.displaySeq) : String(idx + 1),
+          title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "步骤 " + (idx + 1),
+          row: r,
+          trace,
+        }));
+    }
+    const out = [];
+    for (const tr of wiring.tracks || []) {
+      for (const s of tr.steps || []) out.push({ kind: "static", num: s.seq || String(out.length + 1), title: s.title, step: s });
+    }
+    for (const s of wiring.crashSteps || []) {
+      out.push({ kind: "static", num: s.seq || String(out.length + 1), title: s.title, step: s });
+    }
+    return out;
+  }
+
+  function renderFlowPlayer() {
+    if (!state.flow || !wb || !wb.wirings || !wb.wirings[state.flow.wiringModule] || !isSpatialDiagram(state.current)) {
+      flowPlayer.classList.remove("open");
+      flowsBtn.classList.remove("active");
+      return;
+    }
+    const w = wb.wirings[state.flow.wiringModule];
+    flowPlayer.classList.add("open");
+    flowsBtn.classList.add("active");
+
+    const traceKeys = w.traces ? Object.keys(w.traces) : [];
+    traceKeys.sort((a, b) => (a === "violation" ? -1 : b === "violation" ? 1 : a.localeCompare(b)));
+    const traceOpts = ['<option value="__static__">静态流程路径</option>'];
+    for (const tk of traceKeys) {
+      const t = w.traces[tk];
+      const prefix = t.kind === "violation" ? "违例 · " : "场景 · ";
+      traceOpts.push('<option value="' + esc(tk) + '">' + esc(prefix + t.title) + "</option>");
+    }
+    flowTraceSelect.innerHTML = traceOpts.join("");
+    flowTraceSelect.value = state.flow.traceKey && w.traces && w.traces[state.flow.traceKey] ? state.flow.traceKey : "__static__";
+
+    const steps = getActiveFlowSteps(w, state.flow.traceKey);
+    if (steps.length === 0) {
+      flowStepSelect.innerHTML = '<option value="0">暂无步骤</option>';
+      flowPrev.disabled = true;
+      flowNext.disabled = true;
+      flowRestart.disabled = true;
+      flowStepBody.innerHTML = '<div class="muted">当前流程暂无可回放步骤。</div>';
+      return;
+    }
+    const idx = Math.max(0, Math.min(steps.length - 1, state.flow.stepIndex || 0));
+    state.flow.stepIndex = idx;
+    flowStepSelect.innerHTML = steps.map((s, i) => '<option value="' + i + '">第 ' + (i + 1) + " / " + steps.length + " 步 · " + esc(s.title) + "</option>").join("");
+    flowStepSelect.value = String(idx);
+    flowPrev.disabled = idx <= 0;
+    flowNext.disabled = idx >= steps.length - 1;
+    flowRestart.disabled = idx <= 0;
+
+    const active = steps[idx];
+    if (active.kind === "trace") {
+      const r = active.row;
+      let routeHtml = "";
+      if (r.kind === "restart") {
+        routeHtml = '<div class="flow-step-route"><span class="insp-chip insp-chip-danger">进程崩溃重启</span><span>' +
+          esc((r.restarts || []).map((x) => x.laneTitle + " #" + x.fromRun + " -> #" + x.toRun).join("；")) + "</span></div>";
+      } else if (r.call) {
+        const args = r.call.argsPlain && r.call.argsPlain.length > 0 ? "(" + r.call.argsPlain.join(", ") + ")" : "";
+        routeHtml = '<div class="flow-step-route">' +
+          '<span class="insp-chip">' + esc(r.actorName || "参与者") + "</span>" +
+          icons().arrowRight +
+          '<span class="insp-chip insp-chip-contract">' + esc(r.call.contractTitle + "·" + r.call.operationTitle + args) + "</span>" +
+          (r.call.resultPlain !== null ? '<span class="insp-chip insp-chip-ok">返回 ' + esc(r.call.resultPlain) + "</span>" : "") +
+        "</div>";
+      } else if (r.actorName) {
+        routeHtml = '<div class="flow-step-route"><span class="insp-chip">' + esc(r.actorName) + "</span></div>";
+      }
+      const changed = (r.cells || []).filter((c) => c.changed);
+      const diffHtml = changed.length > 0
+        ? '<div class="flow-step-diff">' + changed.map((c) =>
+            '<div><strong>' + esc(c.columnTitle) + "：</strong>" +
+            (c.prevPlain !== null ? '<span class="muted">' + esc(c.prevPlain) + "</span> → " : "") +
+            '<span class="changed">' + esc(c.valuePlain) + "</span></div>"
+          ).join("") + "</div>"
+        : "";
+      flowStepBody.innerHTML =
+        '<div class="flow-step-title">' + esc(active.num + ". " + active.title) + "</div>" +
+        routeHtml +
+        diffHtml;
+    } else {
+      const st = active.step;
+      const callsHtml = (st.calls || []).map((c) => {
+        const ops = (c.operations || []).map((o) => o.title).join("、");
+        return '<span class="insp-chip insp-chip-contract">' + esc((c.kind === "call" ? "调用 " : "读取 ") + c.contractTitle + (ops ? "·" + ops : "")) + "</span>";
+      }).join("");
+      flowStepBody.innerHTML =
+        '<div class="flow-step-title">' + esc(active.num + ". " + active.title) + "</div>" +
+        '<div class="flow-step-route">' +
+          (st.actorName ? '<span class="insp-chip">' + esc(st.actorName) + "</span>" : "") +
+          (callsHtml ? icons().arrowRight + callsHtml : "") +
+        "</div>" +
+        (st.description ? "<div>" + esc(st.description) + "</div>" : "");
+    }
+  }
+
+  function renderFilterStrip() {
+    const cur = state.current;
+    const legend = cur && cur.scene && Array.isArray(cur.scene.legend) ? cur.scene.legend : [];
+    const hasActive = Boolean(state.lens.verification || state.lens.filterId || state.lens.focusOnly);
+    filterBtn.classList.toggle("active", Boolean(state.lens.verification || state.lens.filterId));
+    const chips = [];
+    chips.push(
+      '<button type="button" class="filter-chip' + (state.lens.verification ? " active" : "") + '" data-lens-verify="1">' +
+        '<span class="filter-swatch" style="background:#15803d"></span><span>验证覆盖</span>' +
+      "</button>"
+    );
+    for (const item of legend) {
+      if (item.category === "verification") continue;
+      const act = state.lens.filterId === item.id;
+      chips.push(
+        '<button type="button" class="filter-chip' + (act ? " active" : "") + '" data-lens-filter="' + esc(item.id) + '">' +
+          '<span class="filter-swatch" style="background:' + esc(item.color) + '"></span>' +
+          "<span>" + esc(item.label) + " (" + item.count + ")</span>" +
+        "</button>"
+      );
+    }
+    chips.push(
+      '<button type="button" class="filter-chip' + (state.lens.focusOnly ? " active" : "") + '" data-lens-focus="1">' +
+        icons().focus + "<span>聚焦</span>" +
+      "</button>"
+    );
+    if (hasActive) {
+      chips.push('<button type="button" class="filter-chip" data-lens-clear="1">清除</button>');
+    }
+    filterStrip.innerHTML = chips.join("");
+  }
+
+  function updateEdgeLabelButton() {
+    const mode = state.lens.edgeLabels;
+    edgeLabelModeText.textContent = mode === "all" ? "边标签: 全部" : mode === "hover" ? "边标签: 仅悬停" : "边标签: 自动";
+    edgeLabelModeBtn.classList.toggle("active", mode !== "auto");
+  }
+
+  function renderViewsTree(query) {
+    const q = (query || "").trim().toLowerCase();
+    const ic = icons();
+    const matchDiagram = (d) => {
+      if (!q) return { matched: true, node: null };
+      if ((d.title || "").toLowerCase().includes(q) || d.id.toLowerCase().includes(q) || (d.description || "").toLowerCase().includes(q)) {
+        return { matched: true, node: null };
+      }
+      for (const nId of d.nodes || []) {
+        const lbl = (d.nodeLabels && d.nodeLabels[nId]) || "";
+        if (nId.toLowerCase().includes(q) || lbl.toLowerCase().includes(q)) {
+          return { matched: true, node: nId };
         }
       }
-      const matchInfo = (d) => {
-        if (!q) return { hit: true, node: null };
-        if (d.title.toLowerCase().includes(q) || d.id.toLowerCase().includes(q) || d.description.toLowerCase().includes(q)) return { hit: true, node: null };
-        for (const n of d.nodes) {
-          if (n.toLowerCase().includes(q) || (d.nodeLabels[n] || "").toLowerCase().includes(q)) return { hit: true, node: n };
-        }
-        return { hit: false, node: null };
-      };
-      const hasMatchInSubtree = (d) => matchInfo(d).hit || (children.get(d.id) ?? []).some(hasMatchInSubtree);
+      return { matched: false, node: null };
+    };
+
+    const parts = [];
+    let count = 0;
+    firstMatch = null;
+
+    for (const sec of site.sections || []) {
+      const secDiagrams = (site.diagrams || []).filter((d) => d.section === sec.id);
+      const roots = secDiagrams.filter((d) => !d.parent || !byId.has(d.parent) || byId.get(d.parent).section !== sec.id);
       const secRows = [];
+
       const visit = (d, depth) => {
-        const info = matchInfo(d);
-        if (!info.hit && !(children.get(d.id) ?? []).some(hasMatchInSubtree)) return;
-        if (q && info.hit) {
-          matchTotal++;
-          if (!firstMatch) firstMatch = { id: d.id, node: info.node };
+        const kids = (childrenOf.get(d.id) || []).filter((k) => k.section === sec.id);
+        const selfHit = matchDiagram(d);
+        const childRows = [];
+        for (const k of kids) visitInto(k, depth + 1, childRows);
+        if (!selfHit.matched && childRows.length === 0) return;
+        if (selfHit.matched) {
+          count++;
+          if (!firstMatch) firstMatch = { kind: "diagram", id: d.id, node: selfHit.node };
         }
-        const kids = children.get(d.id) ?? [];
-        const hasKids = kids.length > 0;
-        const isFolded = !q && folded.has(d.id);
-        const active = current && current.id === d.id;
-        const indent = depth * 14;
-        const hasParentInSec = Boolean(d.parent && inSec.has(d.parent));
-        const displayLabel = sidebarLabel(d, hasParentInSec);
-        const tip = d.description ? d.title + " — " + d.description : d.title;
-        const foldControl = hasKids
-          ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-fold="' + escHtml(d.id) + '" aria-expanded="' + (isFolded ? "false" : "true") + '" aria-label="' + (isFolded ? "展开" : "收起") + " " + escHtml(displayLabel) + '">' + CHEVRON_SM + "</button>"
-          : '<span class="tree-fold-spacer" aria-hidden="true"></span>';
+        const isFolded = !q && foldedViews.has(d.id);
+        const isActive = state.current && state.current.id === d.id;
+        const iconHtml = d.c4Level ? ic.c4Level(d.c4Level) : ic.kind(d.kind);
+        const foldHtml = kids.length > 0
+          ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-fold="' + esc(d.id) + '" aria-label="展开或折叠">' + ic.chevronDown + "</button>"
+          : '<span class="tree-fold-spacer"></span>';
         secRows.push(
-          '<div class="tree-row" style="padding-left:' + (8 + indent) + 'px">' +
-            foldControl +
-            '<button type="button" class="tree-item' + (active ? " active" : "") + '" data-nav="' + escHtml(d.id) + '"' + (hasKids ? ' data-has-kids="1"' : "") + (active ? ' aria-current="page"' : "") + ' title="' + escHtml(tip) + '">' +
-              '<span class="tree-icon kind-' + escHtml(d.kind) + '">' + kindIcon(d.kind) + "</span>" +
-              '<span class="tree-title">' + escHtml(displayLabel) + "</span>" +
+          '<div class="tree-row" style="padding-left:' + (8 + depth * 14) + 'px">' +
+            foldHtml +
+            '<button type="button" class="tree-item' + (isActive ? " active" : "") + '" data-nav="' + esc(d.id) + '"' + (kids.length > 0 ? ' data-has-kids="1"' : "") + ">" +
+              '<span class="tree-icon kind-' + esc(d.kind) + '" aria-hidden="true">' + iconHtml + "</span>" +
+              '<span class="tree-title">' + esc(d.title) + "</span>" +
             "</button>" +
           "</div>"
         );
         if (!isFolded) {
-          for (const c of kids) visit(c, depth + 1);
+          for (const row of childRows) secRows.push(row);
         }
       };
+
+      const visitInto = (d, depth, target) => {
+        const savedLen = secRows.length;
+        visit(d, depth);
+        if (secRows.length > savedLen) {
+          const added = secRows.splice(savedLen);
+          for (const r of added) target.push(r);
+        }
+      };
+
       for (const r of roots) visit(r, 0);
       if (secRows.length > 0) {
-        parts.push('<div class="sec-head">' + escHtml(sec.name) + "</div>" + secRows.join(""));
+        parts.push('<div class="sec-head">' + esc(sec.name) + "</div>" + secRows.join(""));
       }
     }
-    searchMeta.classList.toggle("visible", q.length > 0);
-    if (q.length > 0) {
-      searchCount.textContent = "匹配 " + matchTotal + " 项";
-    }
-    if (parts.length === 0 && q.length > 0) {
+
+    searchWrap.classList.toggle("has-query", Boolean(q));
+    searchMeta.classList.toggle("visible", Boolean(q));
+    if (q) searchCount.textContent = "匹配 " + count + " 项";
+
+    if (parts.length === 0) {
       treeEl.innerHTML =
         '<div class="tree-empty">' +
-          '<div>未找到匹配「' + escHtml(filterText.trim()) + '」的视图或节点</div>' +
+          "<div>未找到匹配「" + esc(query.trim()) + "」的视图或节点</div>" +
           '<button type="button" class="clear-search-btn" data-clear-search="1">清空搜索</button>' +
         "</div>";
     } else {
@@ -1708,88 +827,377 @@ const CLIENT_JS = String.raw`
     }
   }
 
-  function revealAncestors(diagram) {
+  function renderModelTree(query) {
+    const q = (query || "").trim().toLowerCase();
+    const ic = icons();
+    if (!wb) {
+      modelTreeEl.innerHTML = '<div class="tree-empty"><div>暂无模型索引数据</div></div>';
+      return;
+    }
+    const parts = [];
+    let count = 0;
+    firstMatch = null;
+
+    const elements = wb.elements || {};
+    const allEls = Object.values(elements);
+    const roots = allEls.filter((e) => !e.parent || !elements[e.parent]);
+    const elRows = [];
+
+    const matchEl = (el) => {
+      if (!q) return true;
+      return el.title.toLowerCase().includes(q) ||
+        el.fqn.toLowerCase().includes(q) ||
+        el.kindLabel.toLowerCase().includes(q) ||
+        (el.technology || "").toLowerCase().includes(q) ||
+        (el.description || "").toLowerCase().includes(q) ||
+        (el.tags || []).some((t) => t.toLowerCase().includes(q));
+    };
+
+    const visitEl = (el, depth, out) => {
+      const kids = (el.children || []).map((c) => elements[c]).filter(Boolean);
+      const childOut = [];
+      for (const k of kids) visitEl(k, depth + 1, childOut);
+      const selfHit = matchEl(el);
+      if (!selfHit && childOut.length === 0) return;
+      if (selfHit) {
+        count++;
+        if (!firstMatch) firstMatch = { kind: "element", fqn: el.fqn };
+      }
+      const isFolded = !q && foldedModel.has(el.fqn);
+      const isSelected = state.selected && state.selected.kind === "node" && state.selected.id === el.fqn;
+      const foldHtml = kids.length > 0
+        ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-model-fold="' + esc(el.fqn) + '" aria-label="展开或折叠">' + ic.chevronDown + "</button>"
+        : '<span class="tree-fold-spacer"></span>';
+      const badge = el.contractModule ? '<span class="tree-badge">契约</span>' : "";
+      out.push(
+        '<div class="tree-row" style="padding-left:' + (8 + depth * 14) + 'px">' +
+          foldHtml +
+          '<button type="button" class="tree-item' + (isSelected ? " active" : "") + '" data-model-fqn="' + esc(el.fqn) + '">' +
+            '<span class="tree-icon" aria-hidden="true">' + ic.kind(el.kind) + "</span>" +
+            '<span class="tree-title">' + esc(el.title) + "</span>" +
+            badge +
+          "</button>" +
+        "</div>"
+      );
+      if (!isFolded) {
+        for (const r of childOut) out.push(r);
+      }
+    };
+
+    for (const r of roots) visitEl(r, 0, elRows);
+    if (elRows.length > 0) {
+      parts.push('<div class="sec-head">架构元素</div>' + elRows.join(""));
+    }
+
+    const contracts = Object.values(wb.contracts || {}).filter((c) =>
+      !q || c.title.toLowerCase().includes(q) || c.module.toLowerCase().includes(q) || (c.summary || "").toLowerCase().includes(q)
+    );
+    if (contracts.length > 0) {
+      const rows = contracts.map((c) => {
+        count++;
+        const dest = "contract:" + c.module;
+        if (!firstMatch && byId.has(dest)) firstMatch = { kind: "diagram", id: dest, node: null };
+        const isAct = state.current && state.current.id === dest;
+        return '<div class="tree-row" style="padding-left:8px">' +
+          '<span class="tree-fold-spacer"></span>' +
+          '<button type="button" class="tree-item' + (isAct ? " active" : "") + '" data-model-open="' + esc(dest) + '">' +
+            '<span class="tree-icon kind-contract" aria-hidden="true">' + ic.kind("contract") + "</span>" +
+            '<span class="tree-title">' + esc(c.title) + "</span>" +
+          "</button>" +
+        "</div>";
+      });
+      parts.push('<div class="sec-head">契约模块</div>' + rows.join(""));
+    }
+
+    const wirings = Object.values(wb.wirings || {}).filter((w) =>
+      !q || w.title.toLowerCase().includes(q) || w.module.toLowerCase().includes(q) || (w.concern || []).join(" ").toLowerCase().includes(q)
+    );
+    if (wirings.length > 0) {
+      const rows = wirings.map((w) => {
+        count++;
+        const dest = "wiring:" + w.module;
+        if (!firstMatch && byId.has(dest)) firstMatch = { kind: "diagram", id: dest, node: null };
+        const isAct = state.current && state.current.id === dest;
+        return '<div class="tree-row" style="padding-left:8px">' +
+          '<span class="tree-fold-spacer"></span>' +
+          '<button type="button" class="tree-item' + (isAct ? " active" : "") + '" data-model-open="' + esc(dest) + '">' +
+            '<span class="tree-icon" aria-hidden="true">' + ic.kind("wiring") + "</span>" +
+            '<span class="tree-title">' + esc(w.title) + "</span>" +
+          "</button>" +
+        "</div>";
+      });
+      parts.push('<div class="sec-head">并发流程</div>' + rows.join(""));
+    }
+
+    searchWrap.classList.toggle("has-query", Boolean(q));
+    searchMeta.classList.toggle("visible", Boolean(q));
+    if (q) searchCount.textContent = "匹配 " + count + " 项";
+
+    if (parts.length === 0) {
+      modelTreeEl.innerHTML =
+        '<div class="tree-empty">' +
+          "<div>未找到匹配「" + esc(query.trim()) + "」的模型对象</div>" +
+          '<button type="button" class="clear-search-btn" data-clear-search="1">清空搜索</button>' +
+        "</div>";
+    } else {
+      modelTreeEl.innerHTML = parts.join("");
+    }
+  }
+
+  function renderExplorer() {
+    if (state.sideTab === "model") {
+      tabViews.classList.remove("active");
+      tabViews.setAttribute("aria-selected", "false");
+      tabModel.classList.add("active");
+      tabModel.setAttribute("aria-selected", "true");
+      treeEl.classList.add("hidden");
+      modelTreeEl.classList.remove("hidden");
+      renderModelTree(searchInput.value);
+    } else {
+      tabViews.classList.add("active");
+      tabViews.setAttribute("aria-selected", "true");
+      tabModel.classList.remove("active");
+      tabModel.setAttribute("aria-selected", "false");
+      modelTreeEl.classList.add("hidden");
+      treeEl.classList.remove("hidden");
+      renderViewsTree(searchInput.value);
+    }
+  }
+
+  function revealViewAncestors(diagram) {
     const seen = new Set();
     for (let at = diagram.parent ? byId.get(diagram.parent) : null; at && !seen.has(at.id); at = at.parent ? byId.get(at.parent) : null) {
       seen.add(at.id);
-      folded.delete(at.id);
+      foldedViews.delete(at.id);
     }
   }
 
-  function focusNodeInCurrent(nodeId, selectorOverride) {
-    if (!current) return;
-    if (current.content.kind === "svg") {
-      const sel = selectorOverride || (current.hits.nodes[nodeId] ? "#" + CSS.escape(current.hits.nodes[nodeId]) : null);
-      const hitEl = sel ? stage.querySelector(sel) : stage.querySelector('[data-node="' + CSS.escape(nodeId) + '"]');
-      if (!hitEl) return;
-      clearFocusedHit();
-      const rect = svgCanvas.getBoundingClientRect();
-      const v = viewOf(current);
-      const nextScale = v.scale < 0.75 ? Math.min(1, Math.max(v.scale, 0.85)) : v.scale;
-      const prevTransform = stage.style.transform;
-      stage.style.transform = "none";
-      const origin = stage.getBoundingClientRect();
-      const targetRect = hitEl.getBoundingClientRect();
-      stage.style.transform = prevTransform;
-      const cx = targetRect.left - origin.left + targetRect.width / 2;
-      const cy = targetRect.top - origin.top + targetRect.height / 2;
-      views.set(current.id, {
-        x: Math.round(rect.width / 2 - cx * nextScale),
-        y: Math.round(rect.height / 2 - cy * nextScale),
-        scale: nextScale,
-        manual: true,
-      });
-      applyTransform();
-      hitEl.classList.add("hit-focused");
-      return;
+  const ctx = {
+    site,
+    byId,
+    wb,
+    state,
+    go,
+    selectNode,
+    selectEdge,
+    clearSelection,
+    startFlow,
+    stepFlow,
+    stopFlow,
+    locateElement,
+    openDiagnostics: (tab) => setDiagOpen(true, tab || "diag"),
+  };
+
+  const canvas = createCanvasController(ctx);
+  const inspector = createInspectorController(ctx);
+  const deepViews = createDeepViewsController(ctx);
+
+  function selectNode(nodeId, openInspector = true, panTo = false) {
+    if (!state.current || !isSpatialDiagram(state.current)) return;
+    if (state.flow) {
+      state.flow = null;
+      renderFlowPlayer();
+      renderFlowsMenu();
     }
-    const sel = selectorOverride || (nodeId ? '[data-node="' + CSS.escape(nodeId) + '"]' : null);
-    const el = sel ? sheetHost.querySelector(sel) : null;
-    if (!el) return;
-    el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
-    el.classList.add("node-flash");
-    setTimeout(() => el.classList.remove("node-flash"), 2200);
+    state.selected = { kind: "node", id: nodeId };
+    app.classList.toggle("inspector-open", Boolean(openInspector));
+    canvas.syncHighlights();
+    if (openInspector) inspector.render();
+    else inspector.close();
+    if (panTo) canvas.focusNode(nodeId);
+    if (state.sideTab === "model") renderModelTree(searchInput.value);
   }
 
-  function show(diagram, focusNode) {
-    current = diagram;
-    pinnedTarget = null;
-    hoverTarget = null;
-    hideTip();
-    revealAncestors(diagram);
+  function selectEdge(edgeIndex, openInspector = true) {
+    if (!state.current || !isSpatialDiagram(state.current)) return;
+    if (state.flow) {
+      state.flow = null;
+      renderFlowPlayer();
+      renderFlowsMenu();
+    }
+    state.selected = { kind: "edge", index: edgeIndex };
+    app.classList.toggle("inspector-open", Boolean(openInspector));
+    canvas.syncHighlights();
+    if (openInspector) inspector.render();
+    else inspector.close();
+  }
+
+  function clearSelection() {
+    state.selected = null;
+    app.classList.remove("inspector-open");
+    inspector.close();
+    if (isSpatialDiagram(state.current)) canvas.syncHighlights();
+    if (state.sideTab === "model") renderModelTree(searchInput.value);
+  }
+
+  function viewContainsAnyFqn(diagram, fqns) {
+    if (!diagram || !diagram.scene || !Array.isArray(fqns) || fqns.length === 0) return false;
+    const nodeFqns = new Set();
+    for (const n of diagram.scene.nodes || []) {
+      nodeFqns.add(n.id);
+      if (n.elementFqn) nodeFqns.add(n.elementFqn);
+    }
+    for (const fqn of fqns) {
+      if (nodeFqns.has(fqn)) return true;
+      if (wb && wb.elements) {
+        let cur = wb.elements[fqn] ? wb.elements[fqn].parent : null;
+        while (cur) {
+          if (nodeFqns.has(cur)) return true;
+          cur = wb.elements[cur] ? wb.elements[cur].parent : null;
+        }
+      }
+    }
+    return false;
+  }
+
+  function startFlow(wiringModule, traceKey = null, preferredViewId = null) {
+    const w = wb && wb.wirings ? wb.wirings[wiringModule] : null;
+    if (!w) return;
+    let resolvedTraceKey = null;
+    if (traceKey === "__static__") {
+      resolvedTraceKey = null;
+    } else if (traceKey && w.traces && w.traces[traceKey]) {
+      resolvedTraceKey = traceKey;
+    } else if (traceKey === null || traceKey === undefined) {
+      const keys = w.traces ? Object.keys(w.traces) : [];
+      if (keys.includes("violation")) resolvedTraceKey = "violation";
+      else if (keys.length > 0) resolvedTraceKey = keys.sort()[0];
+    }
+
+    let targetView = null;
+    if (preferredViewId && byId.has(preferredViewId)) {
+      targetView = preferredViewId;
+    } else if (isSpatialDiagram(state.current) && viewContainsAnyFqn(state.current, w.participatingFqns)) {
+      targetView = state.current.id;
+    } else if (w.recommendedViewId && byId.has(w.recommendedViewId)) {
+      targetView = w.recommendedViewId;
+    } else if (byId.has("index")) {
+      targetView = "index";
+    } else {
+      const firstSpatial = (site.diagrams || []).find((d) => isSpatialDiagram(d));
+      targetView = firstSpatial ? firstSpatial.id : null;
+    }
+
+    setFlowsMenuOpen(false);
+    if (targetView && (!state.current || state.current.id !== targetView)) {
+      go(targetView, null, "push", false);
+    }
+    state.selected = null;
+    app.classList.remove("inspector-open");
+    inspector.close();
+    state.flow = { wiringModule, traceKey: resolvedTraceKey, stepIndex: 0 };
+    renderFlowPlayer();
+    renderFlowsMenu();
+    canvas.syncHighlights();
+  }
+
+  function stepFlow(deltaOrIndex, absolute = false) {
+    if (!state.flow || !wb || !wb.wirings || !wb.wirings[state.flow.wiringModule]) return;
+    const w = wb.wirings[state.flow.wiringModule];
+    const steps = getActiveFlowSteps(w, state.flow.traceKey);
+    if (steps.length === 0) return;
+    const next = absolute ? Number(deltaOrIndex) : (state.flow.stepIndex || 0) + Number(deltaOrIndex);
+    state.flow.stepIndex = Math.max(0, Math.min(steps.length - 1, next));
+    renderFlowPlayer();
+    canvas.syncHighlights();
+  }
+
+  function stopFlow() {
+    if (!state.flow) return;
+    state.flow = null;
+    renderFlowPlayer();
+    renderFlowsMenu();
+    if (isSpatialDiagram(state.current)) canvas.syncHighlights();
+  }
+
+  function locateElement(fqn) {
+    if (!fqn) return;
+    if (state.current && state.current.scene && Array.isArray(state.current.scene.nodes)) {
+      const hit = state.current.scene.nodes.find((n) => n.id === fqn || n.elementFqn === fqn);
+      if (hit) {
+        selectNode(hit.id, true, true);
+        if (isNarrow()) setNavOpen(false);
+        return;
+      }
+    }
+    const el = wb && wb.elements ? wb.elements[fqn] : null;
+    if (el) {
+      const targetView = (el.homeViewId && byId.has(el.homeViewId))
+        ? el.homeViewId
+        : ((el.appearances || []).find((a) => byId.has(a.viewId))?.viewId || (el.ownViewId && byId.has(el.ownViewId) ? el.ownViewId : null));
+      if (targetView) {
+        const appEntry = (el.appearances || []).find((a) => a.viewId === targetView);
+        const nodeId = appEntry ? (appEntry.nodeId || fqn) : fqn;
+        go(targetView, nodeId, "push", true);
+        return;
+      }
+      if (el.contractModule && byId.has("contract:" + el.contractModule)) {
+        go("contract:" + el.contractModule, null, "push", false);
+        return;
+      }
+    }
+    for (const d of site.diagrams || []) {
+      if (isSpatialDiagram(d) && (d.nodes || []).includes(fqn)) {
+        go(d.id, fqn, "push", true);
+        return;
+      }
+    }
+  }
+
+  function show(diagram, focusNodeId, inspectOnArrive) {
+    state.current = diagram;
+    state.flow = null;
+    setViewMetaOpen(false);
+    setFlowsMenuOpen(false);
+    revealViewAncestors(diagram);
     routeInput.value = diagram.id;
     document.title = diagram.title + " · " + site.title;
     emptyEl.classList.add("hidden");
 
-    if (diagram.content.kind === "svg") {
+    if (isSpatialDiagram(diagram)) {
       sheetScroll.classList.add("hidden");
-      svgCanvas.classList.remove("hidden");
-      svgTools.classList.remove("hidden");
-      stage.classList.remove("focus");
-      stage.innerHTML = diagram.content.svg + '<div id="hits"></div>';
-      buildSvgHits(diagram);
-      if (views.has(diagram.id)) applyTransform();
-      else fitSvg();
-      updatePinBar();
+      spatialCanvas.classList.remove("hidden");
+      hudLensRow.classList.remove("hidden");
+      hudZoomPill.classList.remove("hidden");
+      state.selected = null;
+      app.classList.remove("inspector-open");
+      inspector.close();
+      state.lens.filterId = null;
+      canvas.mountScene(diagram);
+      renderFilterStrip();
+      renderFlowsMenu();
+      renderFlowPlayer();
+      if (focusNodeId) {
+        if (inspectOnArrive) selectNode(focusNodeId, true, true);
+        else canvas.focusNode(focusNodeId);
+      }
     } else {
-      svgCanvas.classList.add("hidden");
-      svgTools.classList.add("hidden");
-      scaleBanner.classList.remove("visible");
-      pinBar.classList.remove("visible");
+      spatialCanvas.classList.add("hidden");
+      hudLensRow.classList.add("hidden");
+      hudZoomPill.classList.add("hidden");
+      rescueToast.classList.remove("visible");
+      flowPlayer.classList.remove("open");
+      state.selected = null;
+      app.classList.remove("inspector-open");
+      inspector.close();
       sheetScroll.classList.remove("hidden");
-      sheetHost.innerHTML = '<div class="sheet">' + diagram.content.body + "</div>";
+      deepViews.mountSheet(diagram, sheetHost);
       sheetScroll.scrollTop = 0;
+      if (focusNodeId) {
+        const hitId = diagram.hits && diagram.hits.nodes && diagram.hits.nodes[focusNodeId];
+        const sel = hitId ? "#" + CSS.escape(hitId) : '[data-node="' + CSS.escape(focusNodeId) + '"]';
+        deepViews.focusSelector(sel);
+      }
     }
 
     renderCrumbs();
-    renderTree(searchInput.value);
+    renderExplorer();
     updateNavButtons();
-    if (focusNode) focusNodeInCurrent(focusNode, null);
   }
 
-  function go(id, node = null, mode = "push") {
+  function go(id, focusNodeId = null, mode = "push", inspectOnArrive = false) {
     const requested = id;
-    const diagram = byId.get(id) ?? byId.get("index") ?? site.diagrams[0];
+    const diagram = byId.get(id) ?? byId.get("index") ?? (site.diagrams || [])[0];
     if (!diagram) {
       emptyEl.classList.remove("hidden");
       return;
@@ -1797,206 +1205,262 @@ const CLIENT_JS = String.raw`
     if (requested && !byId.has(requested)) {
       showRouteNotice("未找到视图「" + requested + "」，已回退到「" + diagram.title + "」");
     }
-    if (mode === "push" && current && current.section !== diagram.section) {
+    if (mode === "push" && state.current && state.current.section !== diagram.section) {
       if (crossOrigin && crossOrigin.id === diagram.id) {
         crossOrigin = null;
       } else {
-        crossOrigin = { id: current.id, title: current.title, node: null };
+        crossOrigin = { id: state.current.id, title: state.current.title, node: null };
       }
     } else if (crossOrigin && crossOrigin.id === diagram.id) {
       crossOrigin = null;
     }
     if (mode === "push") {
-      if (navIndex < 0 || navStack[navIndex]?.id !== diagram.id || navStack[navIndex]?.node !== node) {
+      if (navIndex < 0 || navStack[navIndex]?.id !== diagram.id || navStack[navIndex]?.node !== focusNodeId) {
         navStack.splice(navIndex + 1);
-        navStack.push({ id: diagram.id, node });
+        navStack.push({ id: diagram.id, node: focusNodeId });
         navIndex = navStack.length - 1;
       }
     } else if (mode === "replace") {
       if (navIndex < 0) {
-        navStack.push({ id: diagram.id, node });
+        navStack.push({ id: diagram.id, node: focusNodeId });
         navIndex = 0;
       } else {
-        navStack[navIndex] = { id: diagram.id, node };
+        navStack[navIndex] = { id: diagram.id, node: focusNodeId };
       }
     }
-    const targetHash = formatHash(diagram.id, node);
+    const targetHash = formatHash(diagram.id, focusNodeId);
     lastHash = targetHash;
     if (location.hash !== targetHash) {
       location.hash = targetHash;
     }
-    show(diagram, node);
+    show(diagram, focusNodeId, inspectOnArrive);
     if (isNarrow() && !app.classList.contains("nav-closed")) setNavOpen(false);
   }
 
-  function hitTargetAt(clientX, clientY) {
-    const el = document.elementFromPoint(clientX, clientY);
-    if (!el || !stage.contains(el)) return null;
-    const drillHit = el.closest(".hit-drill[data-open]");
-    if (drillHit) {
-      return { kind: "drill", open: drillHit.dataset.open, openNode: drillHit.dataset.openNode || null, of: drillHit.dataset.of || "" };
-    }
-    const nodeHit = el.closest(".hit-node[data-node]");
-    if (nodeHit) {
-      return { kind: "node", id: nodeHit.dataset.node, open: nodeHit.dataset.open || null, openNode: nodeHit.dataset.openNode || null };
-    }
-    const edgeHit = el.closest(".hit-edge[data-edge]");
-    if (edgeHit) {
-      return { kind: "edge", id: Number(edgeHit.dataset.edge), open: null, openNode: null };
-    }
-    const svgDrill = el.closest("g.drill[data-open], tspan.drill[data-open]");
-    if (svgDrill && byId.has(svgDrill.dataset.open)) {
-      return { kind: "drill", open: svgDrill.dataset.open, openNode: svgDrill.dataset.openNode || null, of: svgDrill.dataset.of || "" };
-    }
-    const svgNode = el.closest("[data-node]:not([data-frame]), [data-header]");
-    if (svgNode) {
-      const id = svgNode.dataset.header || svgNode.dataset.node;
-      return { kind: "node", id, open: null, openNode: null };
-    }
-    const svgEdge = el.closest("[data-edge]");
-    if (svgEdge) {
-      return { kind: "edge", id: Number(svgEdge.dataset.edge), open: null, openNode: null };
-    }
-    return null;
-  }
-
-  svgCanvas.addEventListener("wheel", (e) => {
-    if (!current || current.content.kind !== "svg") return;
-    e.preventDefault();
-    const r = svgCanvas.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey) {
-      zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
-    } else {
-      const v = viewOf(current);
-      views.set(current.id, { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY, manual: true });
-      applyTransform();
-    }
-  }, { passive: false });
-
-  svgCanvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !current || current.content.kind !== "svg") return;
-    if (e.target.closest("#svg-tools, #scale-banner, #pin-bar")) return;
-    clearFocusedHit();
-    drag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false, start: { ...viewOf(current) } };
+  homeBtn.addEventListener("click", () => {
+    const home = byId.has("index") ? "index" : ((site.diagrams || [])[0]?.id ?? null);
+    if (home) go(home, null, "push", false);
   });
 
-  svgCanvas.addEventListener("pointermove", (e) => {
-    if (!current || current.content.kind !== "svg") return;
-    if (drag) {
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) >= 4) {
-        drag.moved = true;
-        svgCanvas.classList.add("panning");
-        hideTip();
-        try { svgCanvas.setPointerCapture(drag.pointerId); } catch {}
-      }
-      if (drag.moved) {
-        views.set(current.id, { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy, manual: true });
-        applyTransform();
-        return;
-      }
-    }
-    if (e.target.closest("#svg-tools, #scale-banner, #pin-bar")) {
-      hoverTarget = null;
-      hideTip();
-      paintHighlight();
-      return;
-    }
-    const t = hitTargetAt(e.clientX, e.clientY);
-    hoverTarget = t;
-    paintHighlight();
-    if (t && t.open && byId.has(t.open)) {
-      const dest = byId.get(t.open);
-      showTip("进入 · " + dest.title, e.clientX, e.clientY);
-    } else {
-      hideTip();
-    }
+  backBtn.addEventListener("click", () => {
+    if (navIndex <= 0) return;
+    navIndex--;
+    const entry = navStack[navIndex];
+    go(entry.id, entry.node, "history", false);
   });
 
-  svgCanvas.addEventListener("pointerup", (e) => {
-    const was = drag;
-    drag = null;
-    svgCanvas.classList.remove("panning");
-    if (!was || was.moved || !current || current.content.kind !== "svg") return;
-    const t = hitTargetAt(e.clientX, e.clientY);
-    if (t && t.open && byId.has(t.open)) {
-      go(t.open, t.openNode || null, "push");
-      return;
-    }
-    if (t && (t.kind === "node" || t.kind === "edge")) {
-      const same = pinnedTarget && pinnedTarget.kind === t.kind && pinnedTarget.id === t.id;
-      pinnedTarget = same ? null : t;
-    } else {
-      pinnedTarget = null;
-    }
-    paintHighlight();
+  fwdBtn.addEventListener("click", () => {
+    if (navIndex < 0 || navIndex >= navStack.length - 1) return;
+    navIndex++;
+    const entry = navStack[navIndex];
+    go(entry.id, entry.node, "history", false);
   });
 
-  svgCanvas.addEventListener("pointerleave", () => {
-    hoverTarget = null;
-    hideTip();
-    paintHighlight();
-  });
-
-  stage.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const hit = e.target.closest(".hit");
-    if (!hit) return;
-    e.preventDefault();
-    clearFocusedHit();
-    if (hit.dataset.open && byId.has(hit.dataset.open)) {
-      go(hit.dataset.open, hit.dataset.openNode || null, "push");
-      return;
-    }
-    if (hit.dataset.node) {
-      const t = { kind: "node", id: hit.dataset.node, open: null, openNode: null };
-      pinnedTarget = pinnedTarget && pinnedTarget.kind === "node" && pinnedTarget.id === t.id ? null : t;
-      paintHighlight();
-    } else if (hit.dataset.edge !== undefined) {
-      const id = Number(hit.dataset.edge);
-      const t = { kind: "edge", id, open: null, openNode: null };
-      pinnedTarget = pinnedTarget && pinnedTarget.kind === "edge" && pinnedTarget.id === id ? null : t;
-      paintHighlight();
-    }
-  });
-
-  function activateSheetTrigger(target) {
-    if (target.closest("details, summary, a[href]")) return false;
-    const trigger = target.closest("[data-open]");
-    if (!trigger) return false;
-    const open = trigger.dataset.open;
-    if (!open || !byId.has(open)) return false;
-    go(open, trigger.dataset.openNode || null, "push");
-    return true;
-  }
-
-  sheetHost.addEventListener("click", (e) => {
-    if (activateSheetTrigger(e.target)) e.preventDefault();
-  });
-
-  sheetHost.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    if (activateSheetTrigger(e.target)) e.preventDefault();
-  });
+  navToggle.addEventListener("click", () => setNavOpen(app.classList.contains("nav-closed")));
+  navBackdrop.addEventListener("click", () => setNavOpen(false));
 
   crumbs.addEventListener("click", (e) => {
+    const metaBtn = e.target.closest("#viewMetaBtn");
+    if (metaBtn) {
+      e.stopPropagation();
+      setViewMetaOpen(!viewMetaPopover.classList.contains("open"));
+      return;
+    }
     const originBtn = e.target.closest("[data-origin]");
     if (originBtn && crossOrigin && byId.has(crossOrigin.id)) {
       const dest = crossOrigin;
       crossOrigin = null;
-      go(dest.id, dest.node, "push");
+      go(dest.id, dest.node, "push", false);
       return;
     }
-    const btn = e.target.closest("[data-crumb]");
+    const crumbBtn = e.target.closest("[data-crumb]");
+    if (crumbBtn) {
+      go(crumbBtn.dataset.crumb, null, "push", false);
+    }
+  });
+
+  viewMetaPopover.addEventListener("click", (e) => {
+    const jump = e.target.closest("[data-meta-open]");
+    if (jump && byId.has(jump.dataset.metaOpen)) {
+      setViewMetaOpen(false);
+      go(jump.dataset.metaOpen, null, "push", false);
+    }
+  });
+
+  flowsBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setFlowsMenuOpen(!flowsMenu.classList.contains("open"));
+  });
+
+  flowsMenu.addEventListener("click", (e) => {
+    const stopBtn = e.target.closest("[data-flow-stop]");
+    if (stopBtn) {
+      setFlowsMenuOpen(false);
+      stopFlow();
+      return;
+    }
+    const pickBtn = e.target.closest("[data-flow-pick]");
+    if (pickBtn) {
+      startFlow(pickBtn.dataset.flowPick, null, null);
+    }
+  });
+
+  filterBtn.addEventListener("click", () => setFilterStripOpen(!filterStrip.classList.contains("open")));
+
+  filterStrip.addEventListener("click", (e) => {
+    if (e.target.closest("[data-lens-verify]")) {
+      state.lens.verification = !state.lens.verification;
+      renderFilterStrip();
+      canvas.syncHighlights();
+      return;
+    }
+    const fBtn = e.target.closest("[data-lens-filter]");
+    if (fBtn) {
+      const fid = fBtn.dataset.lensFilter;
+      state.lens.filterId = state.lens.filterId === fid ? null : fid;
+      renderFilterStrip();
+      canvas.syncHighlights();
+      return;
+    }
+    if (e.target.closest("[data-lens-focus]")) {
+      state.lens.focusOnly = !state.lens.focusOnly;
+      renderFilterStrip();
+      canvas.syncHighlights();
+      return;
+    }
+    if (e.target.closest("[data-lens-clear]")) {
+      state.lens.verification = false;
+      state.lens.filterId = null;
+      state.lens.focusOnly = false;
+      renderFilterStrip();
+      canvas.syncHighlights();
+    }
+  });
+
+  edgeLabelModeBtn.addEventListener("click", () => {
+    const order = ["auto", "all", "hover"];
+    const next = order[(order.indexOf(state.lens.edgeLabels) + 1) % order.length];
+    state.lens.edgeLabels = next;
+    updateEdgeLabelButton();
+    canvas.syncHighlights();
+  });
+
+  flowTraceSelect.addEventListener("change", () => {
+    if (!state.flow) return;
+    const val = flowTraceSelect.value;
+    state.flow.traceKey = val === "__static__" ? null : val;
+    state.flow.stepIndex = 0;
+    renderFlowPlayer();
+    canvas.syncHighlights();
+  });
+
+  flowStepSelect.addEventListener("change", () => {
+    stepFlow(Number(flowStepSelect.value), true);
+  });
+
+  flowOpenSheet.addEventListener("click", () => {
+    if (!state.flow) return;
+    const mod = state.flow.wiringModule;
+    const tk = state.flow.traceKey;
+    const traceId = tk ? "trace:" + mod + ":" + tk : null;
+    const dest = traceId && byId.has(traceId) ? traceId : ("wiring:" + mod);
+    if (byId.has(dest)) go(dest, null, "push", false);
+  });
+
+  flowClose.addEventListener("click", stopFlow);
+  flowRestart.addEventListener("click", () => stepFlow(0, true));
+  flowPrev.addEventListener("click", () => stepFlow(-1, false));
+  flowNext.addEventListener("click", () => stepFlow(1, false));
+
+  cmdSearchBtn.addEventListener("click", () => {
+    setNavOpen(true);
+    searchInput.focus();
+    searchInput.select();
+  });
+
+  explainStatusBtn.addEventListener("click", () => {
+    const isSame = diagDrawer.classList.contains("open") && activeDiagTab === "explain";
+    setDiagOpen(!isSame, "explain");
+  });
+
+  statusEl.addEventListener("click", () => {
+    const isSame = diagDrawer.classList.contains("open") && activeDiagTab === "diag";
+    setDiagOpen(!isSame, "diag");
+  });
+
+  diagClose.addEventListener("click", () => setDiagOpen(false));
+  drawerBackdrop.addEventListener("click", () => setDiagOpen(false));
+
+  diagTabs.addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-diag-tab]");
+    if (!tab) return;
+    activeDiagTab = tab.dataset.diagTab;
+    renderDiagDrawer();
+  });
+
+  diagList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-diag-open]");
     if (!btn) return;
-    go(btn.dataset.crumb, null, "push");
+    const id = btn.dataset.diagOpen;
+    if (!id || !byId.has(id)) return;
+    setDiagOpen(false);
+    const node = btn.dataset.diagNode || null;
+    go(id, node, "push", Boolean(node));
+  });
+
+  helpBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setHelpOpen(!helpPopover.classList.contains("open"));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (helpPopover.classList.contains("open") && !helpPopover.contains(e.target) && !helpBtn.contains(e.target)) {
+      setHelpOpen(false);
+    }
+    if (viewMetaPopover.classList.contains("open") && !viewMetaPopover.contains(e.target) && !crumbs.contains(e.target)) {
+      setViewMetaOpen(false);
+    }
+    if (flowsMenu.classList.contains("open") && !flowsMenu.contains(e.target) && !flowsBtn.contains(e.target)) {
+      setFlowsMenuOpen(false);
+    }
+  });
+
+  zoomInBtn.addEventListener("click", () => canvas.zoomCenter(1.25));
+  zoomOutBtn.addEventListener("click", () => canvas.zoomCenter(0.8));
+  zoomResetBtn.addEventListener("click", () => canvas.resetZoom());
+  fitBtn.addEventListener("click", () => canvas.fitScene(true));
+  downloadBtn.addEventListener("click", () => {
+    if (!state.current || !state.current.content || state.current.content.kind !== "svg") return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([state.current.content.svg], { type: "image/svg+xml" }));
+    a.download = state.current.id.replace(/[:/]/g, "-") + ".svg";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  routeNoticeClose.addEventListener("click", hideRouteNotice);
+
+  tabViews.addEventListener("click", () => {
+    state.sideTab = "views";
+    renderExplorer();
+  });
+
+  tabModel.addEventListener("click", () => {
+    state.sideTab = "model";
+    renderExplorer();
+  });
+
+  searchInput.addEventListener("input", () => renderExplorer());
+  searchClear.addEventListener("click", () => {
+    searchInput.value = "";
+    renderExplorer();
+    searchInput.focus();
   });
 
   treeEl.addEventListener("click", (e) => {
     if (e.target.closest("[data-clear-search]")) {
       searchInput.value = "";
-      renderTree("");
+      renderExplorer();
       searchInput.focus();
       return;
     }
@@ -2004,107 +1468,42 @@ const CLIENT_JS = String.raw`
     if (foldBtn) {
       e.stopPropagation();
       const id = foldBtn.dataset.fold;
-      if (folded.has(id)) folded.delete(id);
-      else folded.add(id);
-      renderTree(searchInput.value);
+      if (foldedViews.has(id)) foldedViews.delete(id);
+      else foldedViews.add(id);
+      renderViewsTree(searchInput.value);
       return;
     }
     const item = e.target.closest("[data-nav]");
-    if (!item) return;
-    go(item.dataset.nav, null, "push");
-  });
-
-  treeEl.addEventListener("keydown", (e) => {
-    const item = e.target.closest(".tree-item[data-has-kids]");
-    if (!item) return;
-    const id = item.dataset.nav;
-    if (e.key === "ArrowLeft" && !folded.has(id)) {
-      e.preventDefault();
-      folded.add(id);
-      renderTree(searchInput.value);
-    } else if (e.key === "ArrowRight" && folded.has(id)) {
-      e.preventDefault();
-      folded.delete(id);
-      renderTree(searchInput.value);
+    if (item) {
+      go(item.dataset.nav, null, "push", false);
     }
   });
 
-  navToggle.addEventListener("click", () => setNavOpen(app.classList.contains("nav-closed")));
-  navBackdrop.addEventListener("click", () => setNavOpen(false));
-  statusEl.addEventListener("click", () => setDiagOpen(!diagDrawer.classList.contains("open")));
-  diagClose.addEventListener("click", () => setDiagOpen(false));
-  drawerBackdrop.addEventListener("click", () => setDiagOpen(false));
-  diagList.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-diag-open]");
-    if (!btn) return;
-    const id = btn.dataset.diagOpen;
-    if (!id || !byId.has(id)) return;
-    setDiagOpen(false);
-    go(id, btn.dataset.diagNode || null, "push");
-  });
-
-  helpBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setHelpOpen(!helpPopover.classList.contains("open"));
-  });
-  document.addEventListener("click", (e) => {
-    if (helpPopover.classList.contains("open") && !helpPopover.contains(e.target) && e.target !== helpBtn) {
-      setHelpOpen(false);
+  modelTreeEl.addEventListener("click", (e) => {
+    if (e.target.closest("[data-clear-search]")) {
+      searchInput.value = "";
+      renderExplorer();
+      searchInput.focus();
+      return;
     }
-  });
-
-  scale100Btn.addEventListener("click", () => {
-    if (!current || current.content.kind !== "svg") return;
-    const r = svgCanvas.getBoundingClientRect();
-    const v = viewOf(current);
-    zoomAt(1 / v.scale, r.width / 2, r.height / 2);
-  });
-  scaleBannerClose.addEventListener("click", () => {
-    if (current) dismissedScaleBanner.add(current.id);
-    scaleBanner.classList.remove("visible");
-  });
-  clearPinBtn.addEventListener("click", () => {
-    pinnedTarget = null;
-    clearFocusedHit();
-    paintHighlight();
-  });
-  routeNoticeClose.addEventListener("click", hideRouteNotice);
-
-  backBtn.addEventListener("click", () => {
-    if (navIndex <= 0) return;
-    navIndex--;
-    const entry = navStack[navIndex];
-    go(entry.id, entry.node, "history");
-  });
-  fwdBtn.addEventListener("click", () => {
-    if (navIndex < 0 || navIndex >= navStack.length - 1) return;
-    navIndex++;
-    const entry = navStack[navIndex];
-    go(entry.id, entry.node, "history");
-  });
-  $("zoomIn").addEventListener("click", () => zoomCenter(1.25));
-  $("zoomOut").addEventListener("click", () => zoomCenter(0.8));
-  zoomResetBtn.addEventListener("click", () => {
-    if (!current || current.content.kind !== "svg") return;
-    const r = svgCanvas.getBoundingClientRect();
-    const v = viewOf(current);
-    zoomAt(1 / v.scale, r.width / 2, r.height / 2);
-  });
-  $("fit").addEventListener("click", fitSvg);
-  $("download").addEventListener("click", () => {
-    if (!current || current.content.kind !== "svg") return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([current.content.svg], { type: "image/svg+xml" }));
-    a.download = current.id.replace(/[:/]/g, "-") + ".svg";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
-
-  searchInput.addEventListener("input", () => renderTree(searchInput.value));
-  searchClear.addEventListener("click", () => {
-    searchInput.value = "";
-    renderTree("");
-    searchInput.focus();
+    const foldBtn = e.target.closest("[data-model-fold]");
+    if (foldBtn) {
+      e.stopPropagation();
+      const id = foldBtn.dataset.modelFold;
+      if (foldedModel.has(id)) foldedModel.delete(id);
+      else foldedModel.add(id);
+      renderModelTree(searchInput.value);
+      return;
+    }
+    const fqnBtn = e.target.closest("[data-model-fqn]");
+    if (fqnBtn) {
+      locateElement(fqnBtn.dataset.modelFqn);
+      return;
+    }
+    const openBtn = e.target.closest("[data-model-open]");
+    if (openBtn && byId.has(openBtn.dataset.modelOpen)) {
+      go(openBtn.dataset.modelOpen, null, "push", false);
+    }
   });
 
   window.addEventListener("hashchange", () => {
@@ -2112,16 +1511,16 @@ const CLIENT_JS = String.raw`
     const { id, node } = parseRouteHash(location.hash);
     if (!id) return;
     if (!byId.has(id)) {
-      go(id, null, "replace");
+      go(id, null, "replace", false);
       return;
     }
-    go(id, node, "push");
+    go(id, node, "push", false);
   });
 
   routeInput.addEventListener("change", () => {
     const restored = routeInput.value;
-    if (restored && byId.has(restored) && (!current || current.id !== restored)) {
-      go(restored, null, "replace");
+    if (restored && byId.has(restored) && (!state.current || state.current.id !== restored)) {
+      go(restored, null, "replace", false);
     }
   });
 
@@ -2129,40 +1528,75 @@ const CLIENT_JS = String.raw`
     setNavOpen(navInput.value !== "closed");
   });
 
+  inspectInput.addEventListener("change", () => {
+    const val = inspectInput.value;
+    if (!val) {
+      clearSelection();
+    } else if (val.startsWith("node:")) {
+      selectNode(val.slice(5), true, false);
+    } else if (val.startsWith("edge:")) {
+      const idx = Number(val.slice(5));
+      if (!Number.isNaN(idx)) selectEdge(idx, true);
+    }
+  });
+
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (!data || typeof data !== "object" || data.type !== "ryugi-preview:scroll-to") return;
     const selector = typeof data.selector === "string" ? data.selector : "";
     if (!selector) return;
-    if (current) {
-      const local = (current.content.kind === "svg" ? stage : sheetHost).querySelector(selector);
-      if (local) {
-        focusNodeInCurrent(null, selector);
+    if (inspectorEl.classList.contains("open") && inspector.focusSelector(selector)) return;
+    if (state.current) {
+      if (isSpatialDiagram(state.current)) {
+        try {
+          if (stageEl.querySelector(selector)) {
+            canvas.focusSelector(selector);
+            return;
+          }
+        } catch {}
+      } else if (deepViews.focusSelector(selector)) {
         return;
       }
     }
     const candidates = selectorIndex.get(selector);
     if (candidates && candidates.length === 1 && byId.has(candidates[0])) {
-      go(candidates[0], null, "push");
-      requestAnimationFrame(() => focusNodeInCurrent(null, selector));
+      go(candidates[0], null, "push", false);
+      requestAnimationFrame(() => {
+        if (isSpatialDiagram(state.current)) canvas.focusSelector(selector);
+        else deepViews.focusSelector(selector);
+      });
     }
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
-      if (e.key === "Escape") {
+    if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      setNavOpen(true);
+      searchInput.focus();
+      searchInput.select();
+      return;
+    }
+    const targetTag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    if (targetTag === "INPUT" || targetTag === "TEXTAREA" || targetTag === "SELECT" || (e.target && e.target.isContentEditable)) {
+      if (e.key === "Escape" && e.target === searchInput) {
         searchInput.value = "";
-        renderTree("");
+        renderExplorer();
         searchInput.blur();
       } else if (e.key === "Enter" && e.target === searchInput && firstMatch) {
         e.preventDefault();
-        go(firstMatch.id, firstMatch.node, "push");
+        if (firstMatch.kind === "element") locateElement(firstMatch.fqn);
+        else go(firstMatch.id, firstMatch.node, "push", false);
       }
       return;
     }
+
+    if (!isSpatialDiagram(state.current) && deepViews.onKeydown(e)) {
+      return;
+    }
+
     if (e.key === "/") {
       e.preventDefault();
-      if (app.classList.contains("nav-closed")) setNavOpen(true);
+      setNavOpen(true);
       searchInput.focus();
       searchInput.select();
     } else if (e.key === "?") {
@@ -2170,58 +1604,60 @@ const CLIENT_JS = String.raw`
       setHelpOpen(!helpPopover.classList.contains("open"));
     } else if (e.key === "b" || e.key === "B") {
       setNavOpen(app.classList.contains("nav-closed"));
-    } else if (e.key === "f" || e.key === "F") {
-      fitSvg();
-    } else if (e.key === "=" || e.key === "+") {
-      zoomCenter(1.25);
-    } else if (e.key === "-") {
-      zoomCenter(0.8);
-    } else if (e.key === "0") {
-      if (current && current.content.kind === "svg") {
-        const r = svgCanvas.getBoundingClientRect();
-        const v = viewOf(current);
-        zoomAt(1 / v.scale, r.width / 2, r.height / 2);
-      }
-    } else if (e.key === "Escape") {
-      if (diagDrawer.classList.contains("open")) {
-        setDiagOpen(false);
-      } else if (helpPopover.classList.contains("open")) {
-        setHelpOpen(false);
-      } else {
-        pinnedTarget = null;
-        clearFocusedHit();
-        paintHighlight();
-      }
+    } else if ((e.key === "f" || e.key === "F") && isSpatialDiagram(state.current)) {
+      e.preventDefault();
+      canvas.fitScene(true);
+    } else if ((e.key === "=" || e.key === "+") && isSpatialDiagram(state.current)) {
+      canvas.zoomCenter(1.25);
+    } else if (e.key === "-" && isSpatialDiagram(state.current)) {
+      canvas.zoomCenter(0.8);
+    } else if (e.key === "0" && isSpatialDiagram(state.current)) {
+      canvas.resetZoom();
+    } else if ((e.key === "j" || e.key === "J") && state.flow && isSpatialDiagram(state.current)) {
+      e.preventDefault();
+      stepFlow(1, false);
+    } else if ((e.key === "k" || e.key === "K") && state.flow && isSpatialDiagram(state.current)) {
+      e.preventDefault();
+      stepFlow(-1, false);
     } else if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
       backBtn.click();
     } else if (e.altKey && e.key === "ArrowRight") {
       e.preventDefault();
       fwdBtn.click();
+    } else if (e.key === "Escape") {
+      if (diagDrawer.classList.contains("open")) {
+        setDiagOpen(false);
+      } else if (helpPopover.classList.contains("open")) {
+        setHelpOpen(false);
+      } else if (viewMetaPopover.classList.contains("open")) {
+        setViewMetaOpen(false);
+      } else if (flowsMenu.classList.contains("open")) {
+        setFlowsMenuOpen(false);
+      } else if (state.flow) {
+        stopFlow();
+      } else if (state.selected) {
+        clearSelection();
+      }
     }
   });
 
   window.addEventListener("resize", () => {
-    cancelAnimationFrame(resizeRaf);
-    resizeRaf = requestAnimationFrame(() => {
-      if (current && current.content.kind === "svg" && !viewOf(current).manual) {
-        fitSvg();
-      }
-    });
+    if (isSpatialDiagram(state.current)) canvas.onResize();
   });
 
-  if (isNarrow()) {
-    setNavOpen(false);
-  }
-  updateStatus();
+  updateStatusBadges();
+  updateEdgeLabelButton();
+  renderFlowsMenu();
+
   const initialHash = parseRouteHash(location.hash);
   if (initialHash.id && !byId.has(initialHash.id)) {
     const fallback = (routeInput.value && byId.has(routeInput.value))
       ? routeInput.value
-      : (byId.has("index") ? "index" : (site.diagrams[0]?.id ?? null));
+      : (byId.has("index") ? "index" : ((site.diagrams || [])[0]?.id ?? null));
     if (fallback) {
       showRouteNotice("未找到视图「" + initialHash.id + "」，已回退到「" + byId.get(fallback).title + "」");
-      go(fallback, null, "replace");
+      go(fallback, null, "replace", false);
     } else {
       emptyEl.classList.remove("hidden");
     }
@@ -2230,14 +1666,19 @@ const CLIENT_JS = String.raw`
       ? initialHash.id
       : (routeInput.value && byId.has(routeInput.value))
         ? routeInput.value
-        : (byId.has("index") ? "index" : (site.diagrams[0]?.id ?? null));
-    if (initialId) go(initialId, initialHash.node, "replace");
+        : (byId.has("index") ? "index" : ((site.diagrams || [])[0]?.id ?? null));
+    if (initialId) go(initialId, initialHash.node, "replace", false);
     else emptyEl.classList.remove("hidden");
   }
 })();
 `;
 
-export function projectViewer(title: string, allDiagrams: readonly SiteDiagram[], state: BuildState): ViewerBundle {
+export function projectViewer(
+  title: string,
+  allDiagrams: readonly SiteDiagram[],
+  state: BuildState,
+  workbench: WorkbenchModel | null = null,
+): ViewerBundle {
   const diagrams = allDiagrams.filter((d) => d.audience !== "review");
   const byId = new Map(diagrams.map((d) => [d.id, d]));
   const sectionOfDiagram = new Map(diagrams.map((d) => [d.id, sectionOf(rootOf(d, byId).kind)]));
@@ -2256,13 +1697,16 @@ export function projectViewer(title: string, allDiagrams: readonly SiteDiagram[]
       id: d.id,
       section: sec,
       kind: d.kind,
+      c4Level: d.c4Level ?? null,
+      viewOfFqn: d.viewOfFqn ?? null,
       title: d.title,
       description: d.description,
       parent: d.parent,
       nodes: d.nodes,
       nodeLabels: d.nodeLabels ?? {},
       edges: d.edges,
-      hits: hitIds(d),
+      hits: computeHitIds(d.nodes, d.edges),
+      scene: d.scene ?? null,
       content,
     });
     entries.push({
@@ -2281,88 +1725,16 @@ export function projectViewer(title: string, allDiagrams: readonly SiteDiagram[]
     diagnostics,
     sections,
     diagrams: serialized,
+    workbench,
   };
-  const html = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<style>${HTML_SHEET_CSS}
-${SHELL_CSS}</style>
-</head>
-<body>
-<input type="hidden" id="ssot-route" value="">
-<input type="hidden" id="ssot-nav" value="open">
-<div id="app">
-  <header id="topbar">
-    <button type="button" class="icon-btn" id="navToggle" title="收起或展开侧栏 (B)" aria-label="收起或展开侧栏" aria-expanded="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="11" rx="2"/><path d="M5.75 2.5v11"/></svg></button>
-    <div class="tool-group">
-      <button type="button" class="icon-btn" id="backBtn" title="返回 (Alt+←)" aria-label="返回" disabled><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 3.75L5.5 8l4.25 4.25"/></svg></button>
-      <button type="button" class="icon-btn" id="fwdBtn" title="前进 (Alt+→)" aria-label="前进" disabled><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.25 3.75L10.5 8l-4.25 4.25"/></svg></button>
-    </div>
-    <span class="v-sep" aria-hidden="true"></span>
-    <nav id="crumbs" aria-label="当前位置"></nav>
-    <button type="button" id="status" aria-expanded="false" aria-controls="diag-drawer"><span class="dot" aria-hidden="true"></span><span id="statusText" role="status" aria-live="polite">准备中</span></button>
-    <button type="button" class="icon-btn" id="helpBtn" title="键盘快捷键 (?)" aria-label="键盘快捷键" aria-expanded="false" aria-controls="help-popover"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.8 1.8 0 0 1 3.4.7c0 1.1-1.7 1.3-1.7 2.4"/><circle cx="8" cy="11.6" r=".6" fill="currentColor" stroke="none"/></svg></button>
-  </header>
-  <div id="nav-backdrop"></div>
-  <aside id="sidebar" aria-label="视图目录">
-    <div class="sidebar-search" id="searchWrap">
-      <span class="search-icon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7.25" cy="7.25" r="4.75"/><path d="M10.75 10.75L14 14"/></svg></span>
-      <input id="search" type="search" placeholder="搜索视图或节点" aria-label="搜索视图或节点" autocomplete="off">
-      <kbd class="search-kbd">/</kbd>
-    </div>
-    <div id="search-meta"><span id="search-count"></span><button type="button" class="clear-search-btn" id="searchClear">清空</button></div>
-    <div id="tree"></div>
-  </aside>
-  <main id="viewport">
-    <div id="route-notice" role="status" aria-live="polite"><span id="route-notice-text"></span><button type="button" class="banner-btn" id="routeNoticeClose" aria-label="关闭提示">×</button></div>
-    <div id="svg-canvas">
-      <div id="scale-banner"><span id="scale-banner-text"></span><button type="button" class="banner-btn accent" id="scale100Btn">查看 100%</button><button type="button" class="banner-btn" id="scaleBannerClose" aria-label="关闭缩放提示">×</button></div>
-      <div id="pin-bar"><span id="pin-bar-text"></span><button type="button" class="banner-btn" id="clearPinBtn">清除 (Esc)</button></div>
-      <div id="stage"></div>
-      <div id="svg-tools">
-        <button type="button" class="dock-btn" id="zoomOut" title="缩小 (-)" aria-label="缩小"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-        <button type="button" class="dock-btn dock-pct" id="zoomReset" title="实际大小 (0)" aria-label="当前缩放 100%，点击重置为 100%">100%</button>
-        <button type="button" class="dock-btn" id="zoomIn" title="放大 (+)" aria-label="放大"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
-        <span class="dock-sep" aria-hidden="true"></span>
-        <button type="button" class="dock-btn" id="fit" title="适应窗口 (F)" aria-label="适应窗口"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10"/></svg></button>
-        <button type="button" class="dock-btn" id="download" title="下载 SVG" aria-label="下载 SVG"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5 7.25L8 10.25l3-3M2.75 12.75h10.5"/></svg></button>
-      </div>
-    </div>
-    <div id="sheet-scroll" class="hidden">
-      <div id="sheet-host"></div>
-    </div>
-    <div id="empty" class="hidden">暂无可显示的图</div>
-  </main>
-</div>
-<div id="help-popover" role="dialog" aria-label="键盘快捷键">
-  <h2 class="help-title">键盘快捷键</h2>
-  <div class="help-row"><span>搜索视图或节点</span><kbd class="help-kbd">/</kbd></div>
-  <div class="help-row"><span>展开或收起侧栏</span><kbd class="help-kbd">B</kbd></div>
-  <div class="help-row"><span>画布适应窗口</span><kbd class="help-kbd">F</kbd></div>
-  <div class="help-row"><span>放大 / 缩小 / 100%</span><kbd class="help-kbd">+ / - / 0</kbd></div>
-  <div class="help-row"><span>后退 / 前进</span><kbd class="help-kbd">Alt+← / →</kbd></div>
-  <div class="help-row"><span>进入聚焦节点 / 卡片</span><kbd class="help-kbd">Enter</kbd></div>
-  <div class="help-row"><span>清除聚焦或关闭浮层</span><kbd class="help-kbd">Esc</kbd></div>
-</div>
-<div id="drawer-backdrop"></div>
-<aside id="diag-drawer" role="dialog" aria-label="诊断详情">
-  <div class="diag-head">
-    <h2>设计诊断</h2>
-    <button type="button" class="icon-btn" id="diagClose" aria-label="关闭诊断面板"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-  </div>
-  <div class="diag-summary" id="diag-summary"></div>
-  <div class="diag-fail-note" id="diag-fail-note" style="display:none"></div>
-  <div id="diag-list"></div>
-</aside>
-<div id="drill-tip"></div>
-<script type="application/json" id="ssot-data">${safeJson(payload)}</script>
-<script>${CLIENT_JS}</script>
-</body>
-</html>
-`;
 
+  const clientScript = [
+    CANVAS_CLIENT_JS,
+    INSPECTOR_CLIENT_JS,
+    DEEP_VIEWS_CLIENT_JS,
+    COORDINATOR_JS,
+  ].join("\n");
+
+  const html = renderShellHtml(title, safeJson(payload), clientScript);
   return { html, entries };
 }

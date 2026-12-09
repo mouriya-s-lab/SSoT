@@ -1,9 +1,11 @@
 import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, relative, sep } from "node:path";
 import { format } from "./diag";
+import { formatExplainSummaryLine } from "./explain";
 import { adeckCommand } from "./install";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
+import type { WorkbenchModel } from "./viewer/types";
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
@@ -63,9 +65,10 @@ async function page(design: string, structure: string, stopped: Promise<number>,
   console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}；页面 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
 
   let diagrams: readonly SiteDiagram[] = [];
+  let workbench: WorkbenchModel | null = null;
   let listed = "";
   const publish = (state: BuildState): boolean => {
-    const bundle = projectViewer(title, diagrams, state);
+    const bundle = projectViewer(title, diagrams, state, workbench);
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
     if (changed) writeFileSync(started.write, bundle.html);
@@ -88,8 +91,10 @@ async function page(design: string, structure: string, stopped: Promise<number>,
         const site = await buildSite(structure);
         if (site.kind === "ok") {
           diagrams = site.diagrams;
+          workbench = site.workbench;
           const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length, items: site.diagnostics });
           console.log(`已重画：${diagrams.length} 张图（${changed ? "页面已更新" : "无变化"}），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);
+          console.log(formatExplainSummaryLine(site.explainCoverage));
         } else {
           console.log(`构建失败，页面保留上一版 ${diagrams.length} 张图：\n${site.diagnostics.map(format).join("\n")}`);
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });

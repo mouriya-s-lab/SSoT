@@ -1,0 +1,1305 @@
+export const CANVAS_CLIENT_JS = String.raw`
+function createCanvasController(ctx) {
+  const SVG_NS = "http:/" + "/www.w3.org/2000/svg";
+  const canvasEl = document.getElementById("spatial-canvas");
+  const stageEl = document.getElementById("stage");
+  const layerTiers = document.getElementById("layer-tiers");
+  const layerFrames = document.getElementById("layer-frames");
+  const layerEdges = document.getElementById("layer-edges");
+  const layerNodes = document.getElementById("layer-nodes");
+  const layerLabels = document.getElementById("layer-labels");
+  const zoomResetBtn = document.getElementById("zoomReset");
+  const rescueToast = document.getElementById("rescue-toast");
+  const recenterBtn = document.getElementById("recenterBtn");
+  const drillTip = document.getElementById("drill-tip");
+  const inspectorEl = document.getElementById("inspector");
+  const flowPlayerEl = document.getElementById("flow-player");
+
+  const views = new Map();
+  let activeDiagram = null;
+  let activeScene = null;
+  let sceneSize = { width: 1000, height: 680 };
+  let hoverState = null;
+  let drag = null;
+  let suppressClick = false;
+  let animRaf = 0;
+  let resizeRaf = 0;
+  let lastFlowFocusKey = "";
+
+  let nodeById = new Map();
+  let frameById = new Map();
+  let edgeByIndex = new Map();
+  let nodeElById = new Map();
+  let frameElById = new Map();
+  let edgeGroupByIndex = new Map();
+  let edgePillByIndex = new Map();
+  let baseEdgeTextByIndex = new Map();
+
+  const icons = () => window.__ssotIcons || {
+    drillDown: "",
+    stepUp: "",
+    check: "",
+    alert: "",
+    clock: "",
+    actorAvatar: "",
+    kind: () => "",
+  };
+
+  const reducedMotion = () =>
+    Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function esc(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function hexToSoftBg(color) {
+    if (typeof color !== "string") return "#eff6ff";
+    const m = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
+    if (!m) return "#eff6ff";
+    const hex = m[1];
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + ",0.10)";
+  }
+
+  function viewOf(diagramId) {
+    return views.get(diagramId) || { x: 40, y: 104, scale: 1, manual: false };
+  }
+
+  function stopAnim() {
+    if (animRaf) {
+      cancelAnimationFrame(animRaf);
+      animRaf = 0;
+    }
+  }
+
+  function safePadding() {
+    const narrow = window.innerWidth <= 860;
+    const inspOpen = Boolean(inspectorEl && inspectorEl.classList.contains("open"));
+    const flowOpen = Boolean(flowPlayerEl && flowPlayerEl.classList.contains("open"));
+    const padTop = narrow ? 96 : 108;
+    const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.62, 520) + 28 : 132;
+    const padLeft = !narrow && flowOpen ? 336 : 36;
+    const padRight = !narrow && inspOpen ? 396 : 36;
+    return { padTop, padBottom, padLeft, padRight };
+  }
+
+  function checkRescueToast(v) {
+    if (!rescueToast || !canvasEl || !activeDiagram) return;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const left = v.x;
+    const top = v.y;
+    const right = v.x + sceneSize.width * v.scale;
+    const bottom = v.y + sceneSize.height * v.scale;
+    const margin = 28;
+    const offscreen = right < margin || left > rect.width - margin || bottom < margin || top > rect.height - margin;
+    rescueToast.classList.toggle("visible", offscreen);
+  }
+
+  function applyTransform() {
+    if (!activeDiagram) return;
+    const v = viewOf(activeDiagram.id);
+    stageEl.style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.scale + ")";
+    const pct = Math.round(v.scale * 100);
+    if (zoomResetBtn) {
+      zoomResetBtn.textContent = pct + "%";
+      zoomResetBtn.setAttribute("aria-label", "当前缩放 " + pct + "%，点击重置为 100%");
+    }
+    checkRescueToast(v);
+  }
+
+  function animateTo(target, manual) {
+    if (!activeDiagram) return;
+    const id = activeDiagram.id;
+    stopAnim();
+    const start = viewOf(id);
+    if (reducedMotion() || (Math.abs(start.x - target.x) < 1 && Math.abs(start.y - target.y) < 1 && Math.abs(start.scale - target.scale) < 0.004)) {
+      views.set(id, { x: target.x, y: target.y, scale: target.scale, manual });
+      applyTransform();
+      return;
+    }
+    const duration = 260;
+    const t0 = performance.now();
+    const step = (now) => {
+      if (!activeDiagram || activeDiagram.id !== id) return;
+      const p = Math.min(1, (now - t0) / duration);
+      const ease = 1 - Math.pow(1 - p, 3);
+      views.set(id, {
+        x: start.x + (target.x - start.x) * ease,
+        y: start.y + (target.y - start.y) * ease,
+        scale: start.scale + (target.scale - start.scale) * ease,
+        manual,
+      });
+      applyTransform();
+      if (p < 1) {
+        animRaf = requestAnimationFrame(step);
+      } else {
+        animRaf = 0;
+      }
+    };
+    animRaf = requestAnimationFrame(step);
+  }
+
+  function fitBox(box, minScale, maxScale, manual, animate) {
+    if (!activeDiagram || !canvasEl) return;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || box.width <= 0 || box.height <= 0) return;
+    const pad = safePadding();
+    const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
+    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    const rawScale = Math.min(availW / box.width, availH / box.height);
+    const scale = Math.min(maxScale, Math.max(minScale, rawScale));
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const target = {
+      x: Math.round(pad.padLeft + availW / 2 - cx * scale),
+      y: Math.round(pad.padTop + availH / 2 - cy * scale),
+      scale,
+    };
+    if (animate) {
+      animateTo(target, manual);
+    } else {
+      stopAnim();
+      views.set(activeDiagram.id, { ...target, manual });
+      applyTransform();
+    }
+  }
+
+  function boundingBoxForNodeIds(ids) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const id of ids) {
+      const n = nodeById.get(id) || frameById.get(id);
+      if (!n) continue;
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+    if (minX === Infinity) return null;
+    const margin = 48;
+    return {
+      x: minX - margin,
+      y: minY - margin,
+      width: Math.max(240, maxX - minX + margin * 2),
+      height: Math.max(140, maxY - minY + margin * 2),
+    };
+  }
+
+  function fitScene(focusSelectionIfAny) {
+    if (!activeDiagram) return;
+    const selected = ctx.state && ctx.state.selected;
+    if (focusSelectionIfAny && selected && activeScene) {
+      if (selected.kind === "node") {
+        const focusIds = new Set([selected.id]);
+        for (const e of activeScene.edges) {
+          if (e.source === selected.id || e.target === selected.id) {
+            focusIds.add(e.source);
+            focusIds.add(e.target);
+          }
+        }
+        const single = nodeById.get(selected.id);
+        const egoBox = boundingBoxForNodeIds([...focusIds]);
+        if (single && focusIds.size <= 1) {
+          fitBox({ x: single.x - 40, y: single.y - 40, width: single.width + 80, height: single.height + 80 }, 0.6, 1.15, true, true);
+          return;
+        }
+        if (egoBox) {
+          fitBox(egoBox, 0.45, 1.12, true, true);
+          return;
+        }
+      } else if (selected.kind === "edge") {
+        const edge = edgeByIndex.get(selected.index);
+        if (edge) {
+          const box = boundingBoxForNodeIds([edge.source, edge.target]);
+          if (box) {
+            fitBox(box, 0.45, 1.12, true, true);
+            return;
+          }
+        }
+      }
+    }
+    fitBox({ x: 0, y: 0, width: sceneSize.width, height: sceneSize.height }, 0.14, 1.04, false, Boolean(focusSelectionIfAny));
+  }
+
+  function zoomAt(factor, cx, cy) {
+    if (!activeDiagram) return;
+    stopAnim();
+    const v = viewOf(activeDiagram.id);
+    const next = Math.min(3, Math.max(0.12, v.scale * factor));
+    const ratio = next / v.scale;
+    views.set(activeDiagram.id, {
+      x: cx - (cx - v.x) * ratio,
+      y: cy - (cy - v.y) * ratio,
+      scale: next,
+      manual: true,
+    });
+    applyTransform();
+  }
+
+  function zoomCenter(factor) {
+    if (!canvasEl) return;
+    const r = canvasEl.getBoundingClientRect();
+    zoomAt(factor, r.width / 2, r.height / 2);
+  }
+
+  function resetZoom() {
+    if (!activeDiagram || !canvasEl) return;
+    const r = canvasEl.getBoundingClientRect();
+    const v = viewOf(activeDiagram.id);
+    zoomAt(1 / v.scale, r.width / 2, r.height / 2);
+  }
+
+  function showTip(text, clientX, clientY) {
+    if (!drillTip) return;
+    drillTip.textContent = text;
+    drillTip.style.display = "inline-flex";
+    const pad = 14;
+    const tr = drillTip.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - tr.width - 10, clientX + pad);
+    const top = Math.min(window.innerHeight - tr.height - 10, clientY + pad);
+    drillTip.style.left = Math.max(8, left) + "px";
+    drillTip.style.top = Math.max(8, top) + "px";
+  }
+
+  function hideTip() {
+    if (drillTip) drillTip.style.display = "none";
+  }
+
+  function clearFlash() {
+    for (const el of stageEl.querySelectorAll(".is-anchor-flash")) {
+      el.classList.remove("is-anchor-flash");
+    }
+  }
+
+  function focusElementBox(el) {
+    if (!el || !activeDiagram) return;
+    clearFlash();
+    const nodeId = el.dataset.node || el.dataset.frameId;
+    if (nodeId && (nodeById.has(nodeId) || frameById.has(nodeId))) {
+      const item = nodeById.get(nodeId) || frameById.get(nodeId);
+      fitBox({ x: item.x - 48, y: item.y - 48, width: item.width + 96, height: item.height + 96 }, 0.65, 1.15, true, true);
+      el.classList.add("is-anchor-flash");
+      setTimeout(() => el.classList.remove("is-anchor-flash"), 2200);
+      return;
+    }
+    if (el.dataset.edge !== undefined) {
+      const idx = Number(el.dataset.edge);
+      const edge = edgeByIndex.get(idx);
+      if (edge) {
+        const box = boundingBoxForNodeIds([edge.source, edge.target]);
+        if (box) fitBox(box, 0.55, 1.12, true, true);
+        el.classList.add("is-anchor-flash");
+        setTimeout(() => el.classList.remove("is-anchor-flash"), 2200);
+        return;
+      }
+    }
+    const prev = stageEl.style.transform;
+    stageEl.style.transform = "none";
+    const origin = stageEl.getBoundingClientRect();
+    const target = el.getBoundingClientRect();
+    stageEl.style.transform = prev;
+    if (target.width > 0 || target.height > 0) {
+      fitBox({
+        x: target.left - origin.left - 48,
+        y: target.top - origin.top - 48,
+        width: Math.max(180, target.width + 96),
+        height: Math.max(100, target.height + 96),
+      }, 0.65, 1.15, true, true);
+      el.classList.add("is-anchor-flash");
+      setTimeout(() => el.classList.remove("is-anchor-flash"), 2200);
+    }
+  }
+
+  function focusNode(nodeId) {
+    if (!nodeId || !activeDiagram) return;
+    const direct = nodeElById.get(nodeId) || frameElById.get(nodeId);
+    if (direct) {
+      focusElementBox(direct);
+      return;
+    }
+    const byFqn = [...nodeById.values()].find((n) => n.elementFqn === nodeId);
+    if (byFqn && nodeElById.has(byFqn.id)) {
+      focusElementBox(nodeElById.get(byFqn.id));
+      return;
+    }
+    const hitId = activeDiagram.hits && activeDiagram.hits.nodes && activeDiagram.hits.nodes[nodeId];
+    if (hitId) {
+      const el = document.getElementById(hitId);
+      if (el && stageEl.contains(el)) focusElementBox(el);
+    }
+  }
+
+  function focusSelector(selector) {
+    if (!selector || !stageEl) return;
+    try {
+      const el = stageEl.querySelector(selector);
+      if (el) focusElementBox(el);
+    } catch {}
+  }
+
+  function polylinePathD(points) {
+    if (!points || points.length === 0) return "";
+    return points.map((p, idx) => (idx === 0 ? "M" : "L") + p.x + " " + p.y).join(" ");
+  }
+
+  function polylineMidpoint(points) {
+    if (!points || points.length === 0) return { x: 0, y: 0 };
+    if (points.length === 1) return points[0];
+    let total = 0;
+    const segs = [];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      segs.push({ a, b, len });
+      total += len;
+    }
+    let remain = total / 2;
+    for (const s of segs) {
+      if (remain <= s.len || s.len === 0) {
+        const t = s.len === 0 ? 0 : remain / s.len;
+        return { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+      }
+      remain -= s.len;
+    }
+    return points[Math.floor(points.length / 2)];
+  }
+
+  function buildCylinderSvg(w, h) {
+    const ry = 10;
+    const pad = 1.5;
+    const x0 = pad;
+    const x1 = w - pad;
+    const rx = (x1 - x0) / 2;
+    const cx = w / 2;
+    const topY = ry + pad;
+    const botY = h - ry - pad;
+    const bodyD =
+      "M " + x0 + " " + topY +
+      " L " + x0 + " " + botY +
+      " A " + rx + " " + ry + " 0 0 0 " + x1 + " " + botY +
+      " L " + x1 + " " + topY +
+      " A " + rx + " " + ry + " 0 0 0 " + x0 + " " + topY + " Z";
+    return (
+      '<svg class="wb-cylinder-bg" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path d="' + bodyD + '" fill="var(--cyl-fill)" stroke="var(--cyl-stroke)" stroke-width="var(--cyl-sw)"/>' +
+        '<ellipse cx="' + cx + '" cy="' + topY + '" rx="' + rx + '" ry="' + ry + '" fill="var(--cyl-cap)" stroke="var(--cyl-stroke)" stroke-width="var(--cyl-sw)"/>' +
+      "</svg>"
+    );
+  }
+
+  function statusBadgeHtml(v) {
+    if (!v) return "";
+    const ic = icons();
+    if (v.status === "violation" || v.diagnosticErrorCount > 0) {
+      return '<span class="wb-node-status is-violation">' + ic.alert + "<span>违例</span></span>";
+    }
+    if (v.status === "warning" || v.diagnosticWarningCount > 0) {
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待核</span></span>";
+    }
+    if (v.hasOwnContract && v.status === "verified") {
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>契约</span></span>";
+    }
+    if (v.hasOwnContract) {
+      return '<span class="wb-node-status is-contract"><span>契约</span></span>';
+    }
+    if (v.status === "verified" && v.wiringPassCount > 0) {
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>已验</span></span>";
+    }
+    if (v.status === "pending" && v.wiringModules && v.wiringModules.length > 0) {
+      return '<span class="wb-node-status is-pending">' + ic.clock + "<span>待模</span></span>";
+    }
+    return "";
+  }
+
+  function createArrowMarker(id, fill) {
+    const marker = document.createElementNS(SVG_NS, "marker");
+    marker.setAttribute("id", id);
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "8.5");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", "6.5");
+    marker.setAttribute("markerHeight", "6.5");
+    marker.setAttribute("orient", "auto-start-reverse");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M 1.5 1.8 L 8.8 5 L 1.5 8.2 z");
+    path.setAttribute("fill", fill);
+    marker.appendChild(path);
+    return marker;
+  }
+
+  function mountScene(diagram) {
+    stopAnim();
+    hideTip();
+    activeDiagram = diagram;
+    activeScene = diagram && diagram.scene ? diagram.scene : null;
+    hoverState = null;
+    lastFlowFocusKey = "";
+
+    nodeById = new Map();
+    frameById = new Map();
+    edgeByIndex = new Map();
+    nodeElById = new Map();
+    frameElById = new Map();
+    edgeGroupByIndex = new Map();
+    edgePillByIndex = new Map();
+    baseEdgeTextByIndex = new Map();
+
+    layerTiers.innerHTML = "";
+    layerFrames.innerHTML = "";
+    layerEdges.innerHTML = "";
+    layerNodes.innerHTML = "";
+    layerLabels.innerHTML = "";
+    stageEl.classList.remove("dense-quiet");
+
+    if (!activeScene) {
+      if (diagram && diagram.content && diagram.content.kind === "svg") {
+        sceneSize = { width: diagram.content.width || 960, height: diagram.content.height || 640 };
+        stageEl.style.width = sceneSize.width + "px";
+        stageEl.style.height = sceneSize.height + "px";
+        layerEdges.innerHTML = diagram.content.svg;
+        if (views.has(diagram.id)) applyTransform();
+        else fitScene(false);
+      }
+      return;
+    }
+
+    const ic = icons();
+    sceneSize = { width: activeScene.width || 960, height: activeScene.height || 640 };
+    stageEl.style.width = sceneSize.width + "px";
+    stageEl.style.height = sceneSize.height + "px";
+
+    for (const band of activeScene.tierBands || []) {
+      const div = document.createElement("div");
+      div.className = "wb-tier";
+      div.dataset.tier = band.tier;
+      div.style.left = band.x + "px";
+      div.style.top = band.y + "px";
+      div.style.width = band.width + "px";
+      div.style.height = band.height + "px";
+      div.innerHTML = '<div class="wb-tier-label">' + esc(band.label) + "</div>";
+      layerTiers.appendChild(div);
+    }
+
+    for (const frame of activeScene.frames || []) {
+      frameById.set(frame.id, frame);
+      const div = document.createElement("div");
+      div.className = "wb-frame" + (frame.untrusted ? " is-untrusted" : "");
+      if (frame.hitId) div.id = frame.hitId;
+      div.dataset.frameId = frame.id;
+      div.dataset.node = frame.id;
+      if (frame.elementFqn) div.dataset.element = frame.elementFqn;
+      div.style.left = frame.x + "px";
+      div.style.top = frame.y + "px";
+      div.style.width = frame.width + "px";
+      div.style.height = frame.height + "px";
+
+      const upId = frame.stepUpViewId && ctx.byId && ctx.byId.has(frame.stepUpViewId) ? frame.stepUpViewId : null;
+      const upTarget = upId ? ctx.byId.get(upId) : null;
+      const upBtnHtml = upId
+        ? '<button type="button" class="wb-frame-up" data-step-up="' + esc(upId) + '" aria-label="返回上一级视图 ' + esc(upTarget ? upTarget.title : upId) + '">' + ic.stepUp + "<span>" + esc(upTarget ? upTarget.title : "上一级") + "</span></button>"
+        : "";
+      const metaText = frame.technology ? frame.kindLabel + " · " + frame.technology : frame.kindLabel;
+      const untrustedHtml = frame.untrusted
+        ? '<span class="wb-untrusted-pill">' + ic.alert + "<span>非可信边界</span></span>"
+        : "";
+
+      div.innerHTML =
+        '<div class="wb-frame-head">' +
+          upBtnHtml +
+          '<button type="button" class="wb-frame-title-btn" data-frame-select="' + esc(frame.id) + '">' + esc(frame.title) + "</button>" +
+          (metaText ? '<span class="wb-frame-meta">' + esc(metaText) + "</span>" : "") +
+          untrustedHtml +
+        "</div>";
+      layerFrames.appendChild(div);
+      frameElById.set(frame.id, div);
+    }
+
+    for (const group of activeScene.groups || []) {
+      const div = document.createElement("div");
+      div.className = "wb-group";
+      div.dataset.group = group.id;
+      div.style.left = group.x + "px";
+      div.style.top = group.y + "px";
+      div.style.width = group.width + "px";
+      div.style.height = group.height + "px";
+      div.innerHTML = '<span class="wb-group-label">' + esc(group.name) + "</span>";
+      layerFrames.appendChild(div);
+    }
+
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "wb-edges");
+    svg.setAttribute("width", String(sceneSize.width));
+    svg.setAttribute("height", String(sceneSize.height));
+    svg.setAttribute("viewBox", "0 0 " + sceneSize.width + " " + sceneSize.height);
+    const defs = document.createElementNS(SVG_NS, "defs");
+    defs.appendChild(createArrowMarker("wb-arr-default", "#64748b"));
+    defs.appendChild(createArrowMarker("wb-arr-out", "#1d5bbf"));
+    defs.appendChild(createArrowMarker("wb-arr-in", "#3f3f46"));
+    defs.appendChild(createArrowMarker("wb-arr-danger", "#b91c1c"));
+    svg.appendChild(defs);
+
+    for (const edge of activeScene.edges || []) {
+      edgeByIndex.set(edge.index, edge);
+      const d = edge.pathD || polylinePathD(edge.points);
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", "wb-edge" + (edge.dashed ? " is-dashed" : ""));
+      g.setAttribute("data-edge", String(edge.index));
+      g.setAttribute("data-source", edge.source);
+      g.setAttribute("data-target", edge.target);
+
+      const hit = document.createElementNS(SVG_NS, "path");
+      hit.setAttribute("class", "wb-edge-hit");
+      hit.setAttribute("d", d);
+      hit.setAttribute("data-edge", String(edge.index));
+
+      const vis = document.createElementNS(SVG_NS, "path");
+      vis.setAttribute("class", "wb-edge-vis");
+      vis.setAttribute("d", d);
+      vis.setAttribute("marker-end", "url(#wb-arr-default)");
+
+      g.appendChild(hit);
+      g.appendChild(vis);
+      svg.appendChild(g);
+      edgeGroupByIndex.set(edge.index, g);
+    }
+    layerEdges.appendChild(svg);
+
+    for (const node of activeScene.nodes || []) {
+      nodeById.set(node.id, node);
+      const card = document.createElement("div");
+      card.className = "wb-node";
+      if (node.hitId) card.id = node.hitId;
+      card.dataset.node = node.id;
+      card.dataset.kind = node.kind;
+      if (node.elementFqn) card.dataset.element = node.elementFqn;
+      if (node.drillViewId) card.dataset.drillView = node.drillViewId;
+      if (node.primaryOpenId) card.dataset.primaryOpen = node.primaryOpenId;
+      card.setAttribute("role", "button");
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("aria-label", node.title + " · " + node.kindLabel);
+      card.style.left = node.x + "px";
+      card.style.top = node.y + "px";
+      card.style.width = node.width + "px";
+      card.style.height = node.height + "px";
+
+      const hasDrill = Boolean(node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId));
+      const badgeHtml = statusBadgeHtml(node.verification);
+      const topRowHtml = (hasDrill || badgeHtml)
+        ? '<div class="wb-node-top">' +
+            (hasDrill
+              ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="进入 ' + esc(node.title) + ' 子视图">' + ic.drillDown + "<span>子视图</span></button>"
+              : "<span></span>") +
+            badgeHtml +
+          "</div>"
+        : "";
+
+      const iconHtml = node.iconSvg ? node.iconSvg : ic.kind(node.kind);
+      const kindMeta = node.technology ? node.kindLabel + " · " + node.technology : node.kindLabel;
+      const actorCapHtml = node.kind === "person"
+        ? '<div class="wb-actor-cap" aria-hidden="true">' + ic.actorAvatar + "</div>"
+        : "";
+      const cylHtml = node.kind === "store" ? buildCylinderSvg(node.width, node.height) : "";
+
+      card.innerHTML =
+        actorCapHtml +
+        cylHtml +
+        '<div class="wb-node-inner">' +
+          topRowHtml +
+          '<div class="wb-node-head">' +
+            '<span class="wb-node-icon" aria-hidden="true">' + iconHtml + "</span>" +
+            '<span class="wb-node-title">' + esc(node.title) + "</span>" +
+          "</div>" +
+          (node.description ? '<div class="wb-node-desc">' + esc(node.description) + "</div>" : "") +
+          '<div class="wb-node-kind">' + esc(kindMeta) + "</div>" +
+        "</div>";
+
+      layerNodes.appendChild(card);
+      nodeElById.set(node.id, card);
+    }
+
+    for (const edge of activeScene.edges || []) {
+      const pos = edge.labelRect
+        ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
+        : polylineMidpoint(edge.points);
+      const srcTitle = (nodeById.get(edge.source) || frameById.get(edge.source))?.title || edge.source;
+      const tgtTitle = (nodeById.get(edge.target) || frameById.get(edge.target))?.title || edge.target;
+      const baseText = edge.label || "";
+      baseEdgeTextByIndex.set(edge.index, baseText);
+
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "wb-edge-pill" + (baseText ? "" : " is-empty");
+      if (edge.hitId) pill.id = edge.hitId;
+      pill.dataset.edge = String(edge.index);
+      pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "：" + baseText : ""));
+      pill.style.left = pos.x + "px";
+      pill.style.top = pos.y + "px";
+      pill.innerHTML =
+        '<span class="wb-edge-pill-num"></span>' +
+        '<span class="wb-edge-pill-text">' + esc(baseText || (srcTitle + " → " + tgtTitle)) + "</span>" +
+        (edge.isLowerRefinement ? '<span class="wb-edge-lower">下层</span>' : "");
+      layerLabels.appendChild(pill);
+      edgePillByIndex.set(edge.index, pill);
+    }
+
+    if (views.has(diagram.id)) {
+      applyTransform();
+    } else {
+      fitScene(false);
+    }
+    syncHighlights();
+  }
+
+  function resolveVisibleNodeIds(fqn, contractName) {
+    const wb = ctx.wb;
+    let targetFqn = fqn || null;
+    if (!targetFqn && contractName && wb && wb.contracts && wb.contracts[contractName]) {
+      targetFqn = wb.contracts[contractName].elementFqn || null;
+    }
+    if (!targetFqn) return [];
+    const directMatches = [];
+    for (const node of nodeById.values()) {
+      if (node.elementFqn === targetFqn || node.id === targetFqn) {
+        directMatches.push(node.id);
+      }
+    }
+    if (directMatches.length > 0) return directMatches;
+
+    if (wb && wb.elements) {
+      let cur = wb.elements[targetFqn] ? wb.elements[targetFqn].parent : null;
+      const seen = new Set([targetFqn]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const matches = [];
+        for (const node of nodeById.values()) {
+          if (node.elementFqn === cur || node.id === cur) {
+            matches.push(node.id);
+          }
+        }
+        if (matches.length > 0) return matches;
+        cur = wb.elements[cur] ? wb.elements[cur].parent : null;
+      }
+    }
+    return [];
+  }
+
+  function findMatchingEdges(fromIds, toIds) {
+    if (!activeScene || fromIds.length === 0 || toIds.length === 0) return [];
+    const fromSet = new Set(fromIds);
+    const toSet = new Set(toIds);
+    const exact = [];
+    const reverse = [];
+    for (const e of activeScene.edges) {
+      if (e.source === e.target) continue;
+      if (fromSet.has(e.source) && toSet.has(e.target)) exact.push(e.index);
+      else if (toSet.has(e.source) && fromSet.has(e.target)) reverse.push(e.index);
+    }
+    return exact.length > 0 ? exact : reverse;
+  }
+
+  function collectFlowSteps(wiring, traceKey) {
+    if (!wiring) return { steps: [], isViolationTrace: false };
+    const trace = traceKey && wiring.traces && wiring.traces[traceKey] ? wiring.traces[traceKey] : null;
+    if (trace && Array.isArray(trace.rows)) {
+      const steps = trace.rows
+        .filter((r) => r.kind !== "initial" && r.kind !== "folded")
+        .map((r, idx) => {
+          const fromIds = resolveVisibleNodeIds(r.actorElementFqn, null);
+          const toIds = [];
+          if (r.call) {
+            for (const id of resolveVisibleNodeIds(r.call.elementFqn, r.call.contract)) toIds.push(id);
+          }
+          for (const m of r.sentMessages || []) {
+            for (const id of resolveVisibleNodeIds(m.toElementFqn, null)) toIds.push(id);
+          }
+          for (const m of r.recvMessages || []) {
+            for (const id of resolveVisibleNodeIds(m.fromElementFqn, null)) fromIds.push(id);
+          }
+          for (const rs of r.restarts || []) {
+            for (const id of resolveVisibleNodeIds(rs.elementFqn, null)) fromIds.push(id);
+          }
+          const isCrash = r.kind === "restart" || (r.restarts && r.restarts.length > 0) || Boolean(r.isFinal && trace.kind === "violation");
+          return {
+            num: r.displaySeq != null ? String(r.displaySeq) : String(idx + 1),
+            title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "步骤 " + (idx + 1),
+            fromIds: [...new Set(fromIds)],
+            toIds: [...new Set(toIds)],
+            isCrash,
+          };
+        });
+      return { steps, isViolationTrace: trace.kind === "violation" };
+    }
+
+    const staticSteps = [];
+    for (const track of wiring.tracks || []) {
+      for (const s of track.steps || []) staticSteps.push(s);
+    }
+    for (const s of wiring.crashSteps || []) staticSteps.push(s);
+    return {
+      isViolationTrace: false,
+      steps: staticSteps.map((s, idx) => {
+        const fromIds = resolveVisibleNodeIds(s.actorElementFqn, null);
+        const toIds = [];
+        for (const c of s.calls || []) {
+          for (const id of resolveVisibleNodeIds(c.elementFqn, c.contract)) toIds.push(id);
+        }
+        return {
+          num: s.seq || String(idx + 1),
+          title: s.title || "步骤 " + (idx + 1),
+          fromIds: [...new Set(fromIds)],
+          toIds: [...new Set(toIds)],
+          isCrash: Boolean(s.isCrash),
+        };
+      }),
+    };
+  }
+
+  function setEdgeMarker(g, markerId) {
+    const vis = g.querySelector(".wb-edge-vis");
+    if (vis) vis.setAttribute("marker-end", "url(#" + markerId + ")");
+  }
+
+  function resetAllVisualClasses() {
+    stageEl.classList.remove("dense-quiet");
+    for (const el of nodeElById.values()) {
+      el.classList.remove(
+        "is-selected",
+        "is-ghost",
+        "is-flow-active",
+        "is-flow-target",
+        "is-flow-crash",
+        "is-flow-ghost",
+        "is-lens-dim",
+        "lens-verified",
+        "lens-violation",
+        "lens-warning",
+        "lens-pending",
+        "lens-tag-hit"
+      );
+      el.style.removeProperty("--lens-color");
+      el.style.removeProperty("--lens-bg");
+    }
+    for (const el of frameElById.values()) {
+      el.classList.remove("is-selected");
+    }
+    for (const [idx, g] of edgeGroupByIndex.entries()) {
+      g.classList.remove(
+        "is-out",
+        "is-in",
+        "is-selected",
+        "is-hover",
+        "is-ghost",
+        "is-flow-active",
+        "is-flow-crash",
+        "is-flow-step",
+        "is-flow-ghost",
+        "is-lens-dim"
+      );
+      setEdgeMarker(g, "wb-arr-default");
+      const pill = edgePillByIndex.get(idx);
+      if (pill) {
+        pill.classList.remove(
+          "is-out",
+          "is-in",
+          "is-selected",
+          "is-hover",
+          "is-ghost",
+          "is-quiet",
+          "is-flow-active",
+          "is-flow-crash",
+          "is-flow-num",
+          "is-flow-ghost",
+          "is-lens-dim"
+        );
+        const textEl = pill.querySelector(".wb-edge-pill-text");
+        const numEl = pill.querySelector(".wb-edge-pill-num");
+        const base = baseEdgeTextByIndex.get(idx) || "";
+        if (textEl) {
+          const edge = edgeByIndex.get(idx);
+          const srcTitle = edge ? ((nodeById.get(edge.source) || frameById.get(edge.source))?.title || edge.source) : "";
+          const tgtTitle = edge ? ((nodeById.get(edge.target) || frameById.get(edge.target))?.title || edge.target) : "";
+          textEl.textContent = base || (srcTitle + " → " + tgtTitle);
+        }
+        if (numEl) numEl.textContent = "";
+      }
+    }
+  }
+
+  function applyLenses(lens) {
+    if (!activeScene || !lens) return;
+    if (lens.verification) {
+      for (const node of activeScene.nodes) {
+        const el = nodeElById.get(node.id);
+        if (!el) continue;
+        const st = node.verification ? node.verification.status : "none";
+        if (st === "verified") el.classList.add("lens-verified");
+        else if (st === "violation") el.classList.add("lens-violation");
+        else if (st === "warning") el.classList.add("lens-warning");
+        else if (st === "pending") el.classList.add("lens-pending");
+        else if (lens.focusOnly) el.classList.add("is-lens-dim");
+      }
+    }
+    if (lens.filterId) {
+      const entry = (activeScene.legend || []).find((x) => x.id === lens.filterId);
+      if (entry) {
+        const hitSet = new Set(entry.nodeIds || []);
+        const softBg = hexToSoftBg(entry.color);
+        for (const node of activeScene.nodes) {
+          const el = nodeElById.get(node.id);
+          if (!el) continue;
+          if (hitSet.has(node.id)) {
+            el.classList.add("lens-tag-hit");
+            el.style.setProperty("--lens-color", entry.color);
+            el.style.setProperty("--lens-bg", softBg);
+          } else if (lens.focusOnly) {
+            el.classList.add("is-lens-dim");
+          }
+        }
+        if (lens.focusOnly) {
+          for (const e of activeScene.edges) {
+            if (!hitSet.has(e.source) && !hitSet.has(e.target)) {
+              const g = edgeGroupByIndex.get(e.index);
+              const pill = edgePillByIndex.get(e.index);
+              if (g) g.classList.add("is-lens-dim");
+              if (pill) pill.classList.add("is-lens-dim");
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function syncHighlights() {
+    if (!activeScene) return;
+    resetAllVisualClasses();
+
+    const state = ctx.state || {};
+    const lens = state.lens || { verification: false, filterId: null, focusOnly: false, edgeLabels: "auto" };
+    const edgeMode = lens.edgeLabels || "auto";
+    const quietAtRest = edgeMode === "hover" || (edgeMode === "auto" && Boolean(activeScene.denseEdges));
+
+    applyLenses(lens);
+
+    const flow = state.flow;
+    if (flow && flow.wiringModule && ctx.wb && ctx.wb.wirings && ctx.wb.wirings[flow.wiringModule]) {
+      const wiring = ctx.wb.wirings[flow.wiringModule];
+      const { steps } = collectFlowSteps(wiring, flow.traceKey);
+      if (steps.length > 0) {
+        const idx = Math.max(0, Math.min(steps.length - 1, flow.stepIndex || 0));
+        const activeStep = steps[idx];
+        const participantNodes = new Set();
+        const edgeStepNums = new Map();
+
+        for (let i = 0; i < steps.length; i++) {
+          const st = steps[i];
+          for (const id of st.fromIds) participantNodes.add(id);
+          for (const id of st.toIds) participantNodes.add(id);
+          const matched = findMatchingEdges(st.fromIds, st.toIds);
+          for (const edgeIdx of matched) {
+            const list = edgeStepNums.get(edgeIdx) || [];
+            if (!list.includes(st.num)) list.push(st.num);
+            edgeStepNums.set(edgeIdx, list);
+          }
+        }
+
+        const activeFromSet = new Set(activeStep.fromIds);
+        const activeToSet = new Set(activeStep.toIds);
+        const activeEdgeSet = new Set(findMatchingEdges(activeStep.fromIds, activeStep.toIds));
+
+        for (const node of activeScene.nodes) {
+          const el = nodeElById.get(node.id);
+          if (!el) continue;
+          if (activeFromSet.has(node.id)) {
+            el.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
+          } else if (activeToSet.has(node.id)) {
+            el.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-target");
+          } else if (!participantNodes.has(node.id)) {
+            el.classList.add("is-flow-ghost");
+          }
+        }
+
+        for (const edge of activeScene.edges) {
+          const g = edgeGroupByIndex.get(edge.index);
+          const pill = edgePillByIndex.get(edge.index);
+          if (!g || !pill) continue;
+          if (activeEdgeSet.has(edge.index)) {
+            g.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
+            setEdgeMarker(g, activeStep.isCrash ? "wb-arr-danger" : "wb-arr-out");
+            pill.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
+            const textEl = pill.querySelector(".wb-edge-pill-text");
+            if (textEl) textEl.textContent = activeStep.num + ". " + activeStep.title;
+          } else if (edgeStepNums.has(edge.index)) {
+            g.classList.add("is-flow-step");
+            pill.classList.add("is-flow-num");
+            const numEl = pill.querySelector(".wb-edge-pill-num");
+            if (numEl) numEl.textContent = edgeStepNums.get(edge.index).join(", ") + ".";
+          } else {
+            g.classList.add("is-flow-ghost");
+            pill.classList.add("is-flow-ghost");
+          }
+        }
+
+        const flowFocusKey = activeDiagram.id + "|" + flow.wiringModule + "|" + (flow.traceKey || "") + "|" + idx;
+        if (flowFocusKey !== lastFlowFocusKey) {
+          lastFlowFocusKey = flowFocusKey;
+          const focusIds = [...new Set([...activeStep.fromIds, ...activeStep.toIds])];
+          const box = boundingBoxForNodeIds(focusIds);
+          if (box) {
+            fitBox(box, 0.55, 1.15, true, true);
+          }
+        }
+        return;
+      }
+    }
+    lastFlowFocusKey = "";
+
+    const selected = state.selected;
+    if (selected && selected.kind === "node") {
+      const selId = selected.id;
+      const selNodeEl = nodeElById.get(selId);
+      const selFrameEl = frameElById.get(selId);
+      if (selNodeEl) selNodeEl.classList.add("is-selected");
+      if (selFrameEl) selFrameEl.classList.add("is-selected");
+
+      const relatedNodes = new Set([selId]);
+      const outEdges = new Set();
+      const inEdges = new Set();
+      for (const e of activeScene.edges) {
+        if (e.source === selId) {
+          outEdges.add(e.index);
+          relatedNodes.add(e.target);
+        } else if (e.target === selId) {
+          inEdges.add(e.index);
+          relatedNodes.add(e.source);
+        }
+      }
+
+      if (selNodeEl) {
+        for (const node of activeScene.nodes) {
+          if (!relatedNodes.has(node.id)) {
+            const el = nodeElById.get(node.id);
+            if (el) el.classList.add("is-ghost");
+          }
+        }
+        for (const e of activeScene.edges) {
+          const g = edgeGroupByIndex.get(e.index);
+          const pill = edgePillByIndex.get(e.index);
+          if (!g || !pill) continue;
+          if (outEdges.has(e.index)) {
+            g.classList.add("is-out");
+            pill.classList.add("is-out");
+            setEdgeMarker(g, "wb-arr-out");
+          } else if (inEdges.has(e.index)) {
+            g.classList.add("is-in");
+            pill.classList.add("is-in");
+            setEdgeMarker(g, "wb-arr-in");
+          } else {
+            g.classList.add("is-ghost");
+            pill.classList.add("is-ghost");
+          }
+        }
+      }
+      if (hoverState && hoverState.kind === "edge") {
+        const hg = edgeGroupByIndex.get(hoverState.index);
+        const hp = edgePillByIndex.get(hoverState.index);
+        if (hg) {
+          hg.classList.remove("is-ghost");
+          hg.classList.add("is-hover");
+          setEdgeMarker(hg, "wb-arr-out");
+        }
+        if (hp) {
+          hp.classList.remove("is-ghost", "is-quiet");
+          hp.classList.add("is-hover");
+        }
+      }
+      return;
+    }
+
+    if (selected && selected.kind === "edge") {
+      const edge = edgeByIndex.get(selected.index);
+      if (edge) {
+        const endpoints = new Set([edge.source, edge.target]);
+        for (const node of activeScene.nodes) {
+          if (!endpoints.has(node.id)) {
+            const el = nodeElById.get(node.id);
+            if (el) el.classList.add("is-ghost");
+          }
+        }
+        for (const e of activeScene.edges) {
+          const g = edgeGroupByIndex.get(e.index);
+          const pill = edgePillByIndex.get(e.index);
+          if (!g || !pill) continue;
+          if (e.index === edge.index) {
+            g.classList.add("is-selected");
+            pill.classList.add("is-selected");
+            setEdgeMarker(g, "wb-arr-out");
+          } else {
+            g.classList.add("is-ghost");
+            pill.classList.add("is-ghost");
+          }
+        }
+        return;
+      }
+    }
+
+    if (quietAtRest) {
+      stageEl.classList.add("dense-quiet");
+    }
+
+    const hoveredEdge = hoverState && hoverState.kind === "edge" ? hoverState.index : null;
+    const hoveredNode = hoverState && hoverState.kind === "node" ? hoverState.id : null;
+
+    for (const e of activeScene.edges) {
+      const g = edgeGroupByIndex.get(e.index);
+      const pill = edgePillByIndex.get(e.index);
+      if (!g || !pill) continue;
+      if (hoveredEdge === e.index) {
+        g.classList.add("is-hover");
+        pill.classList.add("is-hover");
+        setEdgeMarker(g, "wb-arr-out");
+      } else if (hoveredNode && e.source === hoveredNode) {
+        g.classList.add("is-out");
+        pill.classList.add("is-out");
+        setEdgeMarker(g, "wb-arr-out");
+      } else if (hoveredNode && e.target === hoveredNode) {
+        g.classList.add("is-in");
+        pill.classList.add("is-in");
+        setEdgeMarker(g, "wb-arr-in");
+      } else if (quietAtRest) {
+        pill.classList.add("is-quiet");
+      }
+    }
+  }
+
+  canvasEl.addEventListener("wheel", (e) => {
+    if (!activeDiagram) return;
+    e.preventDefault();
+    stopAnim();
+    const r = canvasEl.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) {
+      zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+    } else {
+      const v = viewOf(activeDiagram.id);
+      views.set(activeDiagram.id, { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY, manual: true });
+      applyTransform();
+    }
+  }, { passive: false });
+
+  canvasEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !activeDiagram) return;
+    if (e.target.closest(".wb-node-drill, .wb-frame-up, .wb-frame-title-btn")) return;
+    stopAnim();
+    drag = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      start: { ...viewOf(activeDiagram.id) },
+    };
+  });
+
+  canvasEl.addEventListener("pointermove", (e) => {
+    if (!activeDiagram) return;
+    if (drag) {
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) >= 4) {
+        drag.moved = true;
+        canvasEl.classList.add("panning");
+        hideTip();
+        try { canvasEl.setPointerCapture(drag.pointerId); } catch {}
+      }
+      if (drag.moved) {
+        views.set(activeDiagram.id, { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy, manual: true });
+        applyTransform();
+        return;
+      }
+    }
+
+    const drillBtn = e.target.closest(".wb-node-drill[data-drill-view]");
+    if (drillBtn) {
+      const targetId = drillBtn.dataset.drillView;
+      const dest = ctx.byId && ctx.byId.get(targetId);
+      showTip("进入子视图 · " + (dest ? dest.title : targetId), e.clientX, e.clientY);
+      return;
+    }
+    const upBtn = e.target.closest(".wb-frame-up[data-step-up]");
+    if (upBtn) {
+      const targetId = upBtn.dataset.stepUp;
+      const dest = ctx.byId && ctx.byId.get(targetId);
+      showTip("返回上级 · " + (dest ? dest.title : targetId), e.clientX, e.clientY);
+      return;
+    }
+    hideTip();
+
+    const edgeEl = e.target.closest("[data-edge]");
+    if (edgeEl) {
+      const idx = Number(edgeEl.dataset.edge);
+      if (!hoverState || hoverState.kind !== "edge" || hoverState.index !== idx) {
+        hoverState = { kind: "edge", index: idx };
+        syncHighlights();
+      }
+      return;
+    }
+    const nodeEl = e.target.closest(".wb-node[data-node]");
+    if (nodeEl) {
+      const id = nodeEl.dataset.node;
+      if (!hoverState || hoverState.kind !== "node" || hoverState.id !== id) {
+        hoverState = { kind: "node", id };
+        syncHighlights();
+      }
+      return;
+    }
+    if (hoverState !== null) {
+      hoverState = null;
+      syncHighlights();
+    }
+  });
+
+  function endDrag(e) {
+    const was = drag;
+    drag = null;
+    canvasEl.classList.remove("panning");
+    if (was && was.moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
+      try {
+        if (e && e.pointerId !== undefined) canvasEl.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  }
+
+  canvasEl.addEventListener("pointerup", endDrag);
+  canvasEl.addEventListener("pointercancel", endDrag);
+
+  canvasEl.addEventListener("pointerleave", () => {
+    hideTip();
+    if (hoverState !== null) {
+      hoverState = null;
+      syncHighlights();
+    }
+  });
+
+  canvasEl.addEventListener("click", (e) => {
+    if (suppressClick || !activeDiagram) return;
+
+    const drillBtn = e.target.closest(".wb-node-drill[data-drill-view]");
+    if (drillBtn) {
+      e.stopPropagation();
+      const targetId = drillBtn.dataset.drillView;
+      if (targetId && ctx.byId && ctx.byId.has(targetId)) {
+        ctx.go(targetId, null, "push");
+      }
+      return;
+    }
+
+    const upBtn = e.target.closest(".wb-frame-up[data-step-up]");
+    if (upBtn) {
+      e.stopPropagation();
+      const targetId = upBtn.dataset.stepUp;
+      if (targetId && ctx.byId && ctx.byId.has(targetId)) {
+        ctx.go(targetId, null, "push");
+      }
+      return;
+    }
+
+    const frameBtn = e.target.closest(".wb-frame-title-btn[data-frame-select]");
+    if (frameBtn) {
+      e.stopPropagation();
+      ctx.selectNode(frameBtn.dataset.frameSelect, true, false);
+      return;
+    }
+
+    const edgeEl = e.target.closest("[data-edge]");
+    if (edgeEl) {
+      e.stopPropagation();
+      ctx.selectEdge(Number(edgeEl.dataset.edge), true);
+      return;
+    }
+
+    const nodeEl = e.target.closest(".wb-node[data-node]");
+    if (nodeEl) {
+      e.stopPropagation();
+      ctx.selectNode(nodeEl.dataset.node, true, false);
+      return;
+    }
+
+    ctx.clearSelection();
+  });
+
+  canvasEl.addEventListener("dblclick", (e) => {
+    const nodeEl = e.target.closest(".wb-node[data-node]");
+    if (!nodeEl || !activeDiagram) return;
+    e.stopPropagation();
+    const node = nodeById.get(nodeEl.dataset.node);
+    if (!node) return;
+    const dest = (node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId))
+      ? node.drillViewId
+      : (node.primaryOpenId && ctx.byId && ctx.byId.has(node.primaryOpenId) ? node.primaryOpenId : null);
+    if (dest) {
+      ctx.go(dest, null, "push");
+    }
+  });
+
+  stageEl.addEventListener("keydown", (e) => {
+    const nodeEl = e.target.closest(".wb-node[data-node]");
+    if (!nodeEl) return;
+    const node = nodeById.get(nodeEl.dataset.node);
+    if (!node) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const dest = (node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId))
+        ? node.drillViewId
+        : (node.primaryOpenId && ctx.byId && ctx.byId.has(node.primaryOpenId) ? node.primaryOpenId : null);
+      if (dest) {
+        ctx.go(dest, null, "push");
+      } else {
+        ctx.selectNode(node.id, true, false);
+      }
+    } else if (e.key === " ") {
+      e.preventDefault();
+      ctx.selectNode(node.id, true, false);
+    }
+  });
+
+  if (recenterBtn) {
+    recenterBtn.addEventListener("click", () => {
+      fitScene(false);
+    });
+  }
+
+  function onResize() {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      if (!activeDiagram) return;
+      const v = viewOf(activeDiagram.id);
+      if (!v.manual) {
+        fitScene(false);
+      } else {
+        checkRescueToast(v);
+      }
+    });
+  }
+
+  return {
+    mountScene,
+    fitScene,
+    zoomCenter,
+    resetZoom,
+    focusNode,
+    focusSelector,
+    syncHighlights,
+    onResize,
+  };
+}
+`;

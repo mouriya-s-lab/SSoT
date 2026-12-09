@@ -62,59 +62,66 @@ function start(command: "serve" | "check", design: string) {
 }
 
 export async function verifyServeSignals(): Promise<number> {
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    const root = mkdtempSync("/tmp/ssot-serve-signal-");
-    try {
-      const git = Bun.spawnSync(["git", "init", "-q", root]);
-      assert.equal(git.exitCode, 0, git.stderr.toString());
-      const design = join(root, "design");
-      cpSync(BASE, design, { recursive: true });
-      const server = start("serve", design);
+  for (const window of ["initial", "rebuild"] as const) {
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      const root = mkdtempSync("/tmp/ssot-serve-signal-");
       try {
-        await until(() => {
-          assert.ok(server.running(), server.output());
-          return server.output().includes("已重画：");
-        }, 180_000, () => `No initial redraw:\n${server.output()}`);
-        appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
-        await until(() => {
-          const quint = server.children().filter(p => p.args.includes("quint"));
-          for (const child of quint) server.groups.add(child.pgid);
-          return quint.length > 0;
-        }, 60_000, () => `No quint process during rebuild:\n${server.output()}`);
-        await server.interrupt(signal, 0);
-        assert.deepEqual(server.remaining(), [], `ssot serve ${signal}: quint groups still live`);
-      } finally { await server.stop(); }
-    } finally { rmSync(root, { recursive: true, force: true }); }
+        const git = Bun.spawnSync(["git", "init", "-q", root]);
+        assert.equal(git.exitCode, 0, git.stderr.toString());
+        const design = join(root, "design");
+        cpSync(BASE, design, { recursive: true });
+        const server = start("serve", design);
+        try {
+          if (window === "rebuild") {
+            await until(() => {
+              assert.ok(server.running(), server.output());
+              return server.output().includes("已重画：");
+            }, 180_000, () => `No initial redraw:\n${server.output()}`);
+            appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
+          }
+          await until(() => {
+            const quint = server.children().filter(p => p.args.includes("quint"));
+            for (const child of quint) server.groups.add(child.pgid);
+            return quint.length > 0;
+          }, 180_000, () => `No quint process during ${window} build:\n${server.output()}`);
+          await server.interrupt(signal, 0);
+          assert.deepEqual(server.remaining(), [], `ssot serve ${signal} during ${window} build: quint groups still live`);
+          if (window === "initial") assert.ok(!server.output().includes("已重画："), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
+        } finally { await server.stop(); }
+      } finally { rmSync(root, { recursive: true, force: true }); }
+    }
   }
-  return 4;
+  return 10;
 }
 
 export async function verifyCheckInterrupt(): Promise<number> {
-  const root = mkdtempSync("/tmp/ssot-interrupt-");
-  try {
-    const design = join(root, "design");
-    cpSync(BASE, design, { recursive: true });
-    const check = start("check", design);
-    let stage: string | undefined;
+  for (const [signal, expected] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+    const root = mkdtempSync("/tmp/ssot-interrupt-");
     try {
-      await until(() => {
-        const children = check.children();
-        const simulation = children.find(p => p.args.includes(" run ") && p.args.includes("/tmp/ssot-check-"));
-        if (!simulation) return false;
-        stage = simulation.args.match(/\/tmp\/ssot-check-[A-Za-z0-9]+/)?.[0];
-        assert.ok(stage, simulation.args);
-        for (const child of children) check.groups.add(child.pgid);
-        return true;
-      }, 120_000, () => `No running simulation:\n${check.output()}`);
-      assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
-      await check.interrupt("SIGINT", 130);
-      await until(() => check.remaining(stage).length === 0, 3_000,
-        () => `Processes remain in groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(check.remaining(stage))}`);
-      assert.ok(!existsSync(stage), `Interrupted check left stage directory ${stage}`);
-      return 4;
-    } finally {
-      await check.stop(stage);
-      if (stage) rmSync(stage, { recursive: true, force: true });
-    }
-  } finally { rmSync(root, { recursive: true, force: true }); }
+      const design = join(root, "design");
+      cpSync(BASE, design, { recursive: true });
+      const check = start("check", design);
+      let stage: string | undefined;
+      try {
+        await until(() => {
+          const quint = check.children().filter(p => p.args.includes("quint"));
+          const simulation = quint.find(p => p.args.includes(" run ") && p.args.includes("/tmp/ssot-check-"));
+          if (!simulation) return false;
+          stage = simulation.args.match(/\/tmp\/ssot-check-[A-Za-z0-9]+/)?.[0];
+          assert.ok(stage, simulation.args);
+          for (const child of quint) check.groups.add(child.pgid);
+          return true;
+        }, 120_000, () => `No running simulation:\n${check.output()}`);
+        assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
+        await check.interrupt(signal, expected);
+        await until(() => check.remaining(stage).length === 0, 3_000,
+          () => `Processes remain in quint groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(check.remaining(stage))}`);
+        assert.ok(!existsSync(stage), `Check interrupted by ${signal} left stage directory ${stage}`);
+      } finally {
+        await check.stop(stage);
+        if (stage) rmSync(stage, { recursive: true, force: true });
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+  return 6;
 }

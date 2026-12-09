@@ -71,8 +71,32 @@ async function verifyRetained(design: string): Promise<void> {
   }
 }
 
+async function verifyCompileErrorDiscard(design: string): Promise<void> {
+  cpSync(BASE, design, { recursive: true });
+  const flow = join(design, "behavior", "flow.qnt");
+  const source = readFileSync(flow, "utf8");
+  const original = 'import shop_ledger as L from "../.gen/contract"';
+  assert.ok(source.includes(original), `Cannot edit ${flow}`);
+  writeFileSync(flow, source.replace(original, 'import shop_ledger as L from "../.gen/Contract"'));
+  for (const [command, expected] of [["check", 1], ["status", 0]] as const) {
+    const { code, out } = await run(command, design);
+    const cited = out.match(/\/tmp\/ssot-check-[A-Za-z0-9]+(?=\/)/)?.[0];
+    try {
+      assert.equal(code, expected, out);
+      assert.ok(cited, `${command} did not cite its stage in a compile error:\n${out}`);
+      assert.ok(!out.includes("轨迹保留在"), out);
+      assert.ok(!existsSync(cited), `${command} kept a stage without traces: ${cited}`);
+    } finally {
+      if (cited) remove(cited);
+    }
+  }
+}
+
 async function verifyBase(design: string): Promise<void> {
   cpSync(BASE, design, { recursive: true });
+  const file = join(design, "structure", "model.c4");
+  const marker = `// stage-test ${design}`;
+  writeFileSync(file, `${readFileSync(file, "utf8")}\n${marker}\n`);
   const git = (...args: string[]) => {
     const r = Bun.spawnSync(["git", "-C", design, ...args], { stdout: "pipe", stderr: "pipe" });
     assert.equal(r.exitCode, 0, r.stderr.toString());
@@ -80,14 +104,19 @@ async function verifyBase(design: string): Promise<void> {
   git("init", "-q");
   git("add", "-f", ".");
   git("-c", "user.name=stage-test", "-c", "user.email=stage@example.invalid", "commit", "--no-gpg-sign", "-qm", "base");
-  const file = join(design, "structure", "model.c4");
   const model = readFileSync(file, "utf8");
   writeFileSync(file, model.replace("container 'Reports'", "container 'Order Reports'"));
 
-  const baseDirs = () => readdirSync("/tmp").filter(name => name.startsWith("ssot-base-"));
-  const before = new Set(baseDirs());
+  const ours = () => readdirSync("/tmp").filter(name => name.startsWith("ssot-base-")).filter(name => {
+    try {
+      return readFileSync(join("/tmp", name, "model.c4"), "utf8").includes(marker);
+    } catch (err) {
+      if (err instanceof Error && "code" in err && (err.code === "ENOENT" || err.code === "ENOTDIR")) return false;
+      throw err;
+    }
+  });
   const { code, out, stage } = await run("check", design, "--scope", "index", "--base", "HEAD");
-  const leaked = baseDirs().filter(name => !before.has(name));
+  const leaked = ours();
   try {
     assert.equal(code, 0, out);
     assert.ok(out.includes("元素 shop.reports 改动"), out);
@@ -104,8 +133,9 @@ export async function verifyStageCleanup(): Promise<number> {
     await verifyDiscard("check", BASE, "--samples", "10", "--steps", "12", "--deadline", "60");
     await verifyDiscard("status", BASE);
     await verifyRetained(join(scratch, "mutant"));
+    await verifyCompileErrorDiscard(join(scratch, "compile-error"));
     await verifyBase(join(scratch, "repo"));
-    return 4;
+    return 5;
   } finally {
     remove(scratch);
   }

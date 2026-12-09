@@ -1,7 +1,6 @@
 import { type FSWatcher, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { BOARD_DIR, type BuildState, canvasPatch, projectArtboard } from "./artboard";
-import { reapQuint } from "./compile/quint";
 import { format } from "./diag";
 import { adeckCommand } from "./install";
 import { type SiteDiagram, buildSite } from "./site";
@@ -36,6 +35,19 @@ function projectOf(design: string): string {
 }
 
 export async function serve(design: string, structure: string): Promise<number> {
+  const stopped = Promise.withResolvers<number>();
+  const stop = (): void => stopped.resolve(0);
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  const cleanups: (() => void)[] = [];
+  try {
+    return await Promise.race([stopped.promise, board(design, structure, stopped.promise, cleanups)]);
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+  }
+}
+
+async function board(design: string, structure: string, stopped: Promise<number>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
   const real = realpathSync(design);
   const project = projectOf(real);
@@ -114,17 +126,11 @@ export async function serve(design: string, structure: string): Promise<number> 
     clearTimeout(timer);
     timer = setTimeout(() => void rebuild(), 150);
   });
-
-  await rebuild();
-  const stopped = Promise.withResolvers<void>();
-  const stop = (): void => {
+  cleanups.push(() => {
     clearTimeout(timer);
     watcher.close();
-    reapQuint();
-    stopped.resolve();
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-  await stopped.promise;
-  return 0;
+  });
+
+  await rebuild();
+  return stopped;
 }

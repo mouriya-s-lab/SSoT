@@ -8,7 +8,6 @@ interface EvalFront {
 }
 
 type Usage = { readonly kind: "usage"; readonly message: string };
-export type EvalRequest = EvalItem;
 
 function binding(source: string): { readonly kind: "ok"; readonly bind: EvalBind } | Usage {
   const equal = source.indexOf("=");
@@ -21,7 +20,7 @@ function binding(source: string): { readonly kind: "ok"; readonly bind: EvalBind
   return { kind: "ok", bind: { name: source.slice(0, equal), module: source.slice(equal + 1, first), expr: source.slice(first + 1, beforeLast), typeModule: source.slice(beforeLast + 1, last), typeName: source.slice(last + 1) } };
 }
 
-export function parseEvalArgs(args: readonly string[]): { readonly kind: "ok"; readonly request: EvalRequest } | Usage {
+export function parseEvalArgs(args: readonly string[]): { readonly kind: "ok"; readonly request: EvalItem } | Usage {
   const [module, expr, ...options] = args;
   if (!module || module.startsWith("--") || !expr || expr === "--bind") {
     return { kind: "usage", message: "eval requires <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]..." };
@@ -40,7 +39,7 @@ export function parseEvalArgs(args: readonly string[]): { readonly kind: "ok"; r
   return { kind: "ok", request: { module, expr, binds } };
 }
 
-export async function evalCommand(front: EvalFront, request: EvalRequest): Promise<number> {
+export async function evalCommand(front: EvalFront, request: EvalItem): Promise<number> {
   const { module, expr } = request;
   try {
     const errors = front.diagnostics.filter((d) => d.severity === "error");

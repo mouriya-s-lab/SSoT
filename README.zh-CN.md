@@ -139,10 +139,10 @@ Quint 接线 ──回放──▶ 轨迹中每次契约调用，在原样 VDM �
 | `ssot status <design> [--deadline 秒]` | 报告已写下内容中的首个 error，或已标记 `#contract` 但尚无模块的元素；均无时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
 
-参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、取值选项（`--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`）缺值、`--samples` 或 `--steps` 不是正整数、`--deadline` 不是正的秒数、`--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行（缺少 design 时只打印用法行）。`ssot eval` 缺少 design、模块或表达式，选项未知、写法不对或重复时，打印 kind 为 `usageError` 的 JSON；`ssot hotspots` 的参数错误另打印自己的 JSON。
+参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、取值选项（`--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`）缺值、`--samples` 或 `--steps` 不是正整数、`--deadline` 不是正的秒数，以及 `check` 的 `--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行（缺少 design 或 `hotspots` 的路径时只打印用法行）。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON。`ssot hotspots <路径>` 的 `--top` 不合法或选项未知时，打印它自己的 kind 为 `failed` 的 JSON。
 
 `ssot check` 退出码：`0` 通过；`1` 存在确证的 error；`2` 为用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 无 error 但触发 `resource.deadline`（验证未在时限内跑完，不代表设计被拒绝）。`ssot status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报验证没有做完，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
 
-`check` 与 `status` 用完就删掉自己的临时工作目录，输出里不出现这个目录；打印出的内容引用了目录里的模拟轨迹（`safety` 被违反、回放发现问题）时改为保留，`check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。
+`check` 与 `status` 用完就删掉自己的临时工作目录，输出里不出现这个目录；只有打印出的内容引用了目录里的模拟轨迹文件（`safety` 被违反、回放发现问题）时才保留，此时 `check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。只是提到这个目录的消息（例如 Quint 编译错误里引用的暂存路径）不会让它保留。
 
-除 `ssot serve` 外，每个子命令收到 Ctrl-C（SIGINT）或 SIGTERM 时分别以 `130`、`143` 退出，当时运行的 Quint 进程随之结束，`check` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、以 `0` 退出。
+`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C（SIGINT）以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时运行的 Quint 进程随之结束，`check` 与 `status` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 进程并以 `0` 退出，首次画板还没画完时也一样。

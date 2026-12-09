@@ -108,12 +108,9 @@ function killGroup(pid: number): void {
   }
 }
 
-export function reapQuint(): void {
+process.on("exit", () => {
   for (const pid of live) killGroup(pid);
-  live.clear();
-}
-
-process.on("exit", reapQuint);
+});
 
 /** 同时运行的 quint 进程数；留一个核给并行的 QuickCheck。 */
 const SLOTS = Math.max(1, availableParallelism() - 1);

@@ -16,7 +16,7 @@ import { baseChanges } from "./src/base";
 import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
-import { checkObligations, compileVdm, type VdmProject } from "./src/compile/vdm";
+import { checkObligations, compileVdm, type EvalItem, type VdmProject } from "./src/compile/vdm";
 import { type Diagnostic, assertNever, diag, element, format, global } from "./src/diag";
 import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
@@ -29,7 +29,7 @@ import { structureRules } from "./src/rules/structure";
 import { type Scope, partition, resolveScope } from "./src/scope";
 import { obligationRules } from "./src/obligations";
 import { participantRules } from "./src/participants";
-import { evalCommand, parseEvalArgs, type EvalRequest } from "./src/evalcmd";
+import { evalCommand, parseEvalArgs } from "./src/evalcmd";
 import { hintRules } from "./src/rules/hints";
 import { initialRules } from "./src/rules/init";
 import { setup } from "./src/setup";
@@ -318,6 +318,10 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   return { kind: "ran", structure: s, scope, diagnostics: ds, behavior, behaviorOf, project: f.project, info };
 }
 
+function citesTrace(stage: string, text: string): boolean {
+  return text.split(`${stage}/`).slice(1).some((rest) => /^\S+\.itf\.json/.test(rest));
+}
+
 function exitOf(ds: readonly Diagnostic[]): 0 | 1 | 3 {
   return ds.some((d) => d.severity === "error") ? 1 : ds.some((d) => d.rule === "resource.deadline") ? 3 : 0;
 }
@@ -345,7 +349,7 @@ async function check(l: Layout, o: CheckOptions, base: string | null): Promise<n
     const warnings = shown.filter((d) => d.severity === "warning").length;
     const exit = exitOf(shown);
     const where = scope.kind === "view" ? `作用域 ${scope.id}（${[...scope.nodes].sort().join(", ")}）` : "全量";
-    const retain = lines.some((line) => line.includes(`${stage}/`));
+    const retain = lines.some((line) => citesTrace(stage, line));
     for (const line of lines) console.log(line);
     console.log(`\n${exit === 1 ? "FAIL" : exit === 3 ? "INCOMPLETE" : "PASS"} ${where}：${errors} 个错误，${warnings} 个警告${hidden > 0 ? `；作用域外 ${hidden} 条未列出` : ""}${retain ? `；轨迹保留在 ${stage}` : ""}`);
     return { kind: retain ? "retain" : "discard", value: exit };
@@ -380,7 +384,7 @@ async function status(l: Layout, o: CheckOptions): Promise<number> {
         return assertNever(result);
     }
     console.log(line);
-    return { kind: line.includes(`${stage}/`) ? "retain" : "discard", value: result.kind === "incomplete" ? 3 : 0 };
+    return { kind: citesTrace(stage, line) ? "retain" : "discard", value: result.kind === "incomplete" ? 3 : 0 };
   });
 }
 
@@ -391,7 +395,7 @@ type Command =
   | { readonly kind: "gen"; readonly l: Layout }
   | { readonly kind: "render"; readonly l: Layout; readonly out: string | null }
   | { readonly kind: "serve"; readonly l: Layout }
-  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalRequest }
+  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem }
   | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions }
   | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly base: string | null };
 

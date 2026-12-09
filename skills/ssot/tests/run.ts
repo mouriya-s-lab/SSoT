@@ -158,14 +158,14 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     id: "serve-signals",
     run: async (): Promise<Outcome> => {
       const checks = await verifyServeSignals();
-      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组断言通过` };
+      return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 首次构建与重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组断言通过` };
     },
   },
   {
     id: "check-interrupt",
     run: async (): Promise<Outcome> => {
       const checks = await verifyCheckInterrupt();
-      return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 Ctrl-C 中断时回收 quint 进程组与临时目录断言通过` };
+      return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 SIGINT/SIGTERM 中断时以 130/143 退出并回收 quint 进程组与临时目录断言通过` };
     },
   },
   {

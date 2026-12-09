@@ -102,14 +102,11 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
       const decls = array(m.declarations) ?? [];
       if (m.name === q.name) declarations = decls;
       const isGenerated = generated.has(m.name);
-      const localTypes = new Map<number, string>();
       for (const decl of decls) {
         const d = object(decl), type = object(d?.type);
         if (d?.kind !== "typedef" || typeof d.id !== "number") continue;
         if (type) definitions.set(d.id, type);
-        if (!isGenerated || typeof d.name !== "string") continue;
-        localTypes.set(d.id, d.name);
-        typedefs.set(d.id, `${m.name}\`${d.name}`);
+        if (isGenerated && typeof d.name === "string") typedefs.set(d.id, `${m.name}\`${d.name}`);
       }
       if (!isGenerated) continue;
       for (const decl of decls) {
@@ -122,11 +119,53 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         const result = annotation?.kind === "oper" ? object(annotation.res) : annotation;
         if (result?.kind !== "const") continue;
         const target = resolved(result);
-        const name = target === null ? undefined : localTypes.get(target);
-        if (name === undefined) continue;
-        if (name === "Call") ports.set(d.id, `${m.name}\`${d.name}`);
-        else variants.set(d.id, `${m.name}\`${name}`);
+        const key = target === null ? undefined : typedefs.get(target);
+        if (key === undefined || !key.startsWith(`${m.name}\``)) continue;
+        if (key === `${m.name}\`Call`) ports.set(d.id, `${m.name}\`${d.name}`);
+        else variants.set(d.id, key);
       }
+    }
+    function shapeOf(type: JsonObject | null, seen: ReadonlySet<number>): string | null {
+      switch (type?.kind) {
+        case "int":
+        case "bool":
+        case "str":
+          return type.kind;
+        case "const": {
+          const target = resolved(type);
+          if (target === null || seen.has(target)) return null;
+          return shapeOf(definitions.get(target) ?? null, new Set([...seen, target]));
+        }
+        case "set":
+        case "list": {
+          const elem = shapeOf(object(type.elem), seen);
+          return elem === null ? null : `${type.kind}(${elem})`;
+        }
+        case "fun": {
+          const arg = shapeOf(object(type.arg), seen), res = shapeOf(object(type.res), seen);
+          return arg === null || res === null ? null : `fun(${arg},${res})`;
+        }
+        case "rec":
+        case "tup":
+        case "sum": {
+          const row = object(type.fields), fields = array(row?.fields);
+          if (row?.kind !== "row" || !fields || object(row.other)?.kind !== "empty") return null;
+          const parts: string[] = [];
+          for (const field of fields) {
+            const f = object(field), inner = shapeOf(object(f?.fieldType), seen);
+            if (typeof f?.fieldName !== "string" || inner === null) return null;
+            parts.push(`${f.fieldName}:${inner}`);
+          }
+          return `${type.kind}{${parts.sort().join(",")}}`;
+        }
+        default:
+          return null;
+      }
+    }
+    const shapes = new Map<string, string[]>();
+    for (const [target, key] of typedefs) {
+      const shape = shapeOf(definitions.get(target) ?? null, new Set([target]));
+      if (shape !== null && (shape.startsWith("rec{") || shape.startsWith("sum{"))) shapes.set(shape, [...(shapes.get(shape) ?? []), key]);
     }
     function readStructure(key: string): void { types.add(key); structReads.add(key); }
     function readReceiver(type: JsonObject | null, shape: "rec" | "sum"): void {
@@ -140,7 +179,9 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         if (key !== undefined) keys.push(key);
         type = definitions.get(target) ?? null;
       }
-      if (type?.kind === shape) for (const key of keys) readStructure(key);
+      if (type?.kind !== shape) return;
+      const named = keys.length > 0 ? keys : shapes.get(shapeOf(type, visited) ?? "") ?? [];
+      for (const key of named) readStructure(key);
     }
     function walk(node: Json): void {
       if (isArray(node)) return node.forEach(walk);

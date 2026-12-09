@@ -71,6 +71,16 @@ export const mutations: readonly Mutation[] = [
     ],
   },
   {
+    id: "hints-quint-inferred-record", expect: "hint.struct-unread", description: "接线在 forall、fold 累计值、val 绑定的函数结果与记录更新上读字段，推断出的匿名记录与导出同构时算读取结构", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct Fa; struct Fb; struct Fc; struct Fd; struct Fe; struct Wrap; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "Fa :: fa : nat;\n  Fb :: fb : nat;\n  Fc :: fc : nat;\n  Fd :: fd : nat;\n  Fe :: fe : nat;\n  Wrap :: inner : Fe;\n  OrderId = token;" },
+      { file: FLOW.file, find: "pure val ORDERS", replace: "pure def viaForall(s: Set[L::Fa]): bool = s.forall(x => x.fa > 0)\n  pure def viaFold(s: Set[int], init: L::Fb): L::Fb = s.fold(init, (acc, n) => { fb: acc.fb + n })\n  pure def mkFc(x: int): L::Fc = { fc: x }\n  pure def viaLet(x: int): int = { val z = mkFc(x) z.fc }\n  pure def viaUpdate(r: L::Fd): int = { ...r, fd: 1 }.fd\n  pure def viaNested(w: L::Wrap): int = { ...w.inner, fe: 1 }.fe\n  pure val ORDERS" },
+    ],
+    outputIncludes: ["shop_ledger`OrderId 为 struct 导出"],
+    outputExcludes: ["shop_ledger`Fa 为 struct 导出", "shop_ledger`Fb 为 struct 导出", "shop_ledger`Fc 为 struct 导出", "shop_ledger`Fd 为 struct 导出", "shop_ledger`Fe 为 struct 导出", "shop_ledger`Fe 导出没有其他模块 import"],
+  },
+  {
     id: "hints-quint-alias", expect: "hint.struct-unread", description: "接线经导出别名读取字段，别名与被引用的记录都算读取结构", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct R; struct Indirect; struct OrderId" },

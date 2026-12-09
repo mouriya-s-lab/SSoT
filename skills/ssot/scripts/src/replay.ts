@@ -5,6 +5,7 @@ import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
 import { type EvalBind, type EvalResult, type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, evaluate, vdmPosition } from "./compile/vdm";
 import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
+import { type UnionPosition, elementHint, fieldHint, keyHint, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
 import type { ItfTrace, ItfValue } from "./itf";
 import { elementOfModule } from "./model";
 import { opaqueEncoding } from "./opaque";
@@ -28,8 +29,6 @@ class Unrenderable extends Error {}
 
 const vdmString = (s: string): string => `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 const vdmChar = (c: string): string => `'${c.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-/** contract.qnt 里并类型成员的变体名后缀（gen/contract.ts 的 sum）。 */
-const memberName = (t: VdmType): string => (t.kind === "quote" ? t.value : t.kind === "ref" ? t.name : t.kind);
 
 /** 一个表达式及它需要的不透明值绑定（按依赖次序）。 */
 interface Rendered {
@@ -61,8 +60,8 @@ function renderer(project: VdmProject) {
     return r.fields.get(f)!;
   };
 
-  const render = (module: string, t: VdmType, v: ItfValue, what: string, binds: EvalBind[]): string => {
-    const r = (tt: VdmType, vv: ItfValue, w: string): string => render(module, tt, vv, w, binds);
+  const render = (module: string, t: VdmType, v: ItfValue, hint: string, what: string, binds: EvalBind[], position: UnionPosition = "anonymous"): string => {
+    const r = (tt: VdmType, vv: ItfValue, w: string, childHint = hint): string => render(module, tt, vv, childHint, w, binds);
     switch (t.kind) {
       case "bool":
         return String(expect(v, "bool", what).v);
@@ -76,42 +75,43 @@ function renderer(project: VdmProject) {
       case "union": {
         const x = expect(v, "variant", what);
         const members = t.kind === "union" ? t.types : [t];
-        const m = members.find((y) => x.tag.endsWith(`_${memberName(y)}`));
+        const typeName = unionTypeName(hint, position);
+        const m = members.find((y) => variantTag(typeName, y) === x.tag);
         if (!m) throw new Unrenderable(`${what} 的变体 ${x.tag} 不对应任何并类型成员`);
-        return m.kind === "quote" ? `<${m.value}>` : r(m, x.value, what);
+        return m.kind === "quote" ? `<${m.value}>` : r(m, x.value, what, typeName);
       }
       case "seq":
       case "seq1":
         if (t.element.kind === "char") return vdmString(expect(v, "str", what).v);
-        return `[${expect(v, "list", what).items.map((x) => r(t.element, x, what)).join(", ")}]`;
+        return `[${expect(v, "list", what).items.map((x) => r(t.element, x, what, elementHint(hint))).join(", ")}]`;
       case "set":
       case "set1":
-        return `{${expect(v, "set", what).items.map((x) => r(t.element, x, what)).join(", ")}}`;
+        return `{${expect(v, "set", what).items.map((x) => r(t.element, x, what, elementHint(hint))).join(", ")}}`;
       case "map":
       case "inmap": {
         const es = expect(v, "map", what).entries;
-        return es.length === 0 ? "{|->}" : `{${es.map(([k, x]) => `${r(t.from, k, what)} |-> ${r(t.to, x, what)}`).join(", ")}}`;
+        return es.length === 0 ? "{|->}" : `{${es.map(([k, x]) => `${r(t.from, k, what, keyHint(hint))} |-> ${r(t.to, x, what, valHint(hint))}`).join(", ")}}`;
       }
       case "optional": {
         const x = expect(v, "variant", what);
         return x.tag === "Nil" ? "nil" : r(t.type, x.value, what);
       }
       case "product":
-        return `mk_(${expect(v, "tup", what).items.map((x, i) => r(t.types[i]!, x, what)).join(", ")})`;
+        return `mk_(${expect(v, "tup", what).items.map((x, i) => r(t.types[i]!, x, what, productHint(hint, i))).join(", ")})`;
       case "record":
-        return `mk_${t.module}\`${t.name}(${t.fields.map((f) => r(f.type, field(v, f.name, what), `${what}.${f.name}`)).join(", ")})`;
+        return `mk_${t.module}\`${t.name}(${t.fields.map((f) => r(f.type, field(v, f.name, what), `${what}.${f.name}`, fieldHint(hint, f.name))).join(", ")})`;
       case "ref": {
         const d = namedType(t.module, t.name);
         if (!d) throw new Unrenderable(`找不到类型 ${t.module}\`${t.name}`);
         if (d.category === "state")
-          return `mk_${t.module}\`${d.name}(${d.fields.map((f) => r(f.type, field(v, f.name, what), `${what}.${f.name}`)).join(", ")})`;
+          return `mk_${t.module}\`${d.name}(${d.fields.map((f) => r(f.type, field(v, f.name, what), `${what}.${f.name}`, fieldHint(d.name, f.name))).join(", ")})`;
         const enc = opaqueEncoding(project, t.module, t.name);
-        if (enc === null) return r(d.type, v, what);
+        if (enc === null) return render(module, d.type, v, d.name, what, binds, "definition");
         // 不透明类型：在定义模块里经 (i) 公开构造入口或 (ii) 结构构造。
         const inner =
           enc.kind === "constructor"
-            ? `${enc.fn}(${enc.params.map((p) => render(t.module, p.type, field(v, p.name!, what), `${what}.${p.name}`, binds)).join(", ")})`
-            : render(t.module, enc.underlying, v, what, binds);
+            ? `${enc.fn}(${enc.params.map((p) => render(t.module, p.type, field(v, p.name!, what), fieldHint(d.name, p.name!), `${what}.${p.name}`, binds)).join(", ")})`
+            : render(t.module, enc.underlying, v, d.name, what, binds, "definition");
         return opaqueBind(module, t.module, t.name, inner, binds);
       }
       case "char":
@@ -286,13 +286,13 @@ function renderer(project: VdmProject) {
     const named = (module: string, name: string): readonly string[] | null => {
       const d = namedType(module, name);
       if (d === undefined || d.category !== "type" || opaqueEncoding(project, module, name)?.kind === "constructor") return null;
-      if (d.type.kind === "union") return d.type.types.map((m) => `${name}_${memberName(m)}`);
+      if (d.type.kind === "union") return d.type.types.map((m) => variantTag(name, m));
       return d.type.kind === "ref" ? named(d.type.module, d.type.name) : null;
     };
     const t = op.result.type;
     if (t.kind === "union") {
-      const typeName = `${op.name.charAt(0).toUpperCase()}${op.name.slice(1)}_Result`;
-      return t.types.map((m) => `${typeName}_${memberName(m)}`);
+      const typeName = unionTypeName(resultHint(op.name));
+      return t.types.map((m) => variantTag(typeName, m));
     }
     return t.kind === "ref" ? named(t.module, t.name) : null;
   };
@@ -431,7 +431,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       const stateRef: VdmType = { kind: "ref", module: m, name: state.name };
       try {
         const binds: EvalBind[] = [];
-        const actual = render.itf(m, stateRef, s0.vars.get(sv)!, `${m} 初态`, binds);
+        const actual = render.itf(m, stateRef, s0.vars.get(sv)!, state.name, `${m} 初态`, binds);
         const expected = render.value(m, stateRef, state.initial, `${m} 的 initial`, binds);
         initials.push({ module: m, state, r: { expr: `${actual} = ${expected}`, binds }, where: `${trace.file}#0` });
       } catch (e) {
@@ -478,11 +478,11 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
           if (payload.t !== "rec" || !payload.fields.has(n)) throw new Unrenderable(`载荷缺少字段 ${n}`);
           return payload.fields.get(n)!;
         };
-        const args = op.params.map((p) => render.itf(m, p.type, arg(p.name!), `${m}.${op.name}.${p.name}`, binds));
-        const res = op.result.type.kind === "void" ? [] : [render.itf(m, op.result.type, arg("result"), `${m}.${op.name}.result`, binds)];
+        const args = op.params.map((p) => render.itf(m, p.type, arg(p.name!), fieldHint(op.name, p.name!), `${m}.${op.name}.${p.name}`, binds));
+        const res = op.result.type.kind === "void" ? [] : [render.itf(m, op.result.type, arg("result"), resultHint(op.name), `${m}.${op.name}.result`, binds)];
         const stateRef: VdmType | null = state ? { kind: "ref", module: m, name: state.name } : null;
-        const before = stateRef ? [render.itf(m, stateRef, prev.vars.get(sv!)!, `${m} 调用前状态`, binds)] : [];
-        const after = stateRef ? [render.itf(m, stateRef, st.vars.get(sv!)!, `${m} 调用后状态`, binds)] : [];
+        const before = stateRef ? [render.itf(m, stateRef, prev.vars.get(sv!)!, stateRef.name, `${m} 调用前状态`, binds)] : [];
+        const after = stateRef ? [render.itf(m, stateRef, st.vars.get(sv!)!, stateRef.name, `${m} 调用后状态`, binds)] : [];
         // ext rd 的分量，以及既不在 ext wr、也不在 writes 里的分量。
         const frameFields = (state?.fields ?? [])
           .map((f) => f.name)

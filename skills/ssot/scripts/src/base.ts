@@ -1,11 +1,12 @@
 // `check --scope <视图> --base <rev>`：列出 <rev> 之后落在作用域之外的设计改动，并提示应交给哪个叶子。只提示，不影响退出码。
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { withTempDir } from "./tempdir";
 import { basename, dirname, join, relative } from "node:path";
-import { type Structure, compileLikeC4 } from "./compile/likec4";
+import { type C4DeploymentPlacement, type Structure, compileLikeC4 } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
-import { element, relation, view } from "./diag";
+import { assertNever, element, relation, view } from "./diag";
 import { type Scope, inScope } from "./scope";
-import { type Slice, behaviorSlice, contractSlice, elementSlice, relationSlice, viewSlice } from "./slices";
+import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, viewSlice } from "./slices";
 
 export interface Change {
   readonly path: string;
@@ -27,16 +28,17 @@ const lines = (text: string): string[] => text.split("\n").filter((l) => l.lengt
 async function structureAt(top: string, rel: string, rev: string): Promise<Structure | string> {
   const files = git(top, ["ls-tree", "-r", "--name-only", rev, "--", join(rel, "structure")]);
   if (!files.ok) return files.out.trim();
-  const dir = mkdtempSync("/tmp/ssot-base-");
-  for (const f of lines(files.out).filter((x) => x.endsWith(".c4"))) {
-    const shown = git(top, ["show", `${rev}:${f}`]);
-    if (!shown.ok) return shown.out.trim();
-    const target = join(dir, relative(join(rel, "structure"), f));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, shown.out);
-  }
-  const c4 = await compileLikeC4(dir);
-  return c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}`;
+  return withTempDir<Structure | string>("/tmp/ssot-base-", async (dir) => {
+    for (const f of lines(files.out).filter((x) => x.endsWith(".c4"))) {
+      const shown = git(top, ["show", `${rev}:${f}`]);
+      if (!shown.ok) return { kind: "discard", value: shown.out.trim() };
+      const target = join(dir, relative(join(rel, "structure"), f));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, shown.out);
+    }
+    const c4 = await compileLikeC4(dir);
+    return { kind: "discard", value: c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}` };
+  });
 }
 
 /** 结构里改动过的元素、关系与视图（按模型 API 的投影比较，不比较文本）。 */
@@ -44,7 +46,7 @@ function structureChanges(before: Structure, after: Structure, scope: Scope, pat
   const out: Change[] = [];
   const pickElement = (s: Structure, fqn: string): string => {
     const e = s.elements.get(fqn);
-    return e ? JSON.stringify([e.kind, e.title, e.description, [...e.tags].sort(), e.metadata, e.parent]) : "";
+    return e ? JSON.stringify([e.kind, e.title, e.description, [...e.tags].sort(), e.metadata, e.parent, e.technology, e.icon]) : "";
   };
   for (const fqn of new Set([...before.elements.keys(), ...after.elements.keys()])) {
     if (pickElement(before, fqn) === pickElement(after, fqn)) continue;
@@ -62,11 +64,27 @@ function structureChanges(before: Structure, after: Structure, scope: Scope, pat
   }
   const pickView = (s: Structure, id: string): string => {
     const v = s.views.find((x) => x.id === id);
-    return v ? JSON.stringify([v.type, v.viewOf, [...v.nodes].sort()]) : "";
+    return v ? JSON.stringify([v.type, v.viewOf, [...v.nodes].sort(), v.title, v.description]) : "";
   };
   for (const id of new Set([...before.views, ...after.views].filter((v) => v.declared).map((v) => v.id))) {
     if (pickView(before, id) === pickView(after, id) || inScope(scope, view(id))) continue;
     out.push({ path, what: `视图 ${id}`, owner: viewSlice(after.views.some((v) => v.id === id) ? after : before, id) });
+  }
+  const pickDeployment = (p: C4DeploymentPlacement): string => {
+    const common = [p.kind, p.title, p.description, [...p.tags].sort(), p.technology, p.parent];
+    switch (p.kind) {
+      case "node": return JSON.stringify([...common, p.nodeKind, p.icon]);
+      case "instance": return JSON.stringify([...common, p.element]);
+      default: return assertNever(p);
+    }
+  };
+  for (const id of new Set([...before.deployments.keys(), ...after.deployments.keys()])) {
+    const old = before.deployments.get(id);
+    const next = after.deployments.get(id);
+    if (old && next && pickDeployment(old) === pickDeployment(next)) continue;
+    const placement = next ?? old!;
+    const what = `部署${placement.kind === "node" ? "节点" : "实例"} ${id} ${next ? (old ? "改动" : "新增") : "删除"}`;
+    out.push({ path, what, owner: deploymentSlice(next ? after : before, id) });
   }
   return out;
 }
@@ -108,8 +126,15 @@ export async function baseChanges(
     if (dir === "behavior" && name.endsWith(".qnt")) {
       const module = basename(name, ".qnt");
       const q = behavior.find((b) => b.name === module);
-      const touches = q?.decls.some((d) => [...d.modules, ...(d.varType ? [d.varType.module] : [])].some((m) => scope.nodes.has(ownerOfModule.get(m) ?? ""))) ?? false;
-      if (!touches) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
+      let modules: readonly string[];
+      if (q !== undefined) modules = q.contracts;
+      else {
+        const current = join(design, path);
+        const before = existsSync(current) ? null : git(toplevel, ["show", `${rev}:${file}`]);
+        const source = before === null ? readFileSync(current, "utf8") : before.ok ? before.out : "";
+        modules = [...ownerOfModule.keys()].filter((m) => new RegExp(`\\b${m}\\b`).test(source));
+      }
+      if (!modules.some((m) => scope.nodes.has(ownerOfModule.get(m) ?? ""))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
       continue;
     }
     changes.push({ path, what: "不是三种载体的文件", owner: null });

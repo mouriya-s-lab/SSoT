@@ -6,7 +6,7 @@ hide: true
 
 # ssot-verify-behavior：评审一张接线图
 
-判断方法见 `ssot-quint`「九、评审时怎么判」。`scope` 是 Quint 模块名 Q，被评的是 `behavior/<Q>.qnt`。契约盒子集 M：Q 在 `Call` 里调用的契约模块。视图集 V：M 中每个模块所属元素（模块名里的 `_` 换回 `.`）的父元素的视图。
+判断方法见 `ssot-quint`「九、评审时怎么判」。`scope` 是 Quint 模块名 Q，被评的是 `behavior/<Q>.qnt`。契约盒子集 M：Q 引用的契约模块。视图集 V：M 中每个模块所属元素（模块名里的 `_` 换回 `.`）的父元素的视图（元素在顶层时为 `index`）。M 为空时没有对应的视图，下文检查与派发诊断都用全量 `ssot check <design>`。
 
 | 项 | 内容 |
 |---|---|

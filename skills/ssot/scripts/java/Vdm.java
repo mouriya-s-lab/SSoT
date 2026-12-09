@@ -406,6 +406,7 @@ public class Vdm {
     }
     else if(d instanceof TCExplicitOperationDefinition z) {
       callable(x,"operation","explicit",explicitParams(z.parameterPatterns,z.type.parameters),result("RESULT",z.type.result),z.precondition,z.postcondition);
+      put(x,"body",s(z.body instanceof TCNotYetSpecifiedStatement?"notYetSpecified":"specified"));
       put(x,"preType",z.predef==null?new Nil():type(z.predef.type,false)); put(x,"postType",z.postdef==null?new Nil():type(z.postdef.type,false));
       operation(x,z.body,z.postcondition,null,z.name.getModule(),z.stateDefinition); put(x,"preSample",sample(z.predef,interpreter,false)); put(x,"postSample",sample(z.postdef,interpreter,false));
     }
@@ -418,6 +419,7 @@ public class Vdm {
       for(int i=0;i<z.paramPatternList.size();i++) { groups.add(explicitParams(z.paramPatternList.get(i),ft.parameters)); if(i+1<z.paramPatternList.size()) ft=(TCFunctionType)ft.result; }
       List<J> flat=new ArrayList<>(); for(J group:groups) flat.addAll(((Arr)group).items);
       callable(x,"function","explicit",new Arr(flat),result("RESULT",ft.result),z.precondition,z.postcondition); put(x,"paramGroups",new Arr(groups));
+      put(x,"body",s(z.body instanceof TCNotYetSpecifiedExpression?"notYetSpecified":"specified"));
       put(x,"preSample",sample(z.predef,interpreter,false)); put(x,"postSample",sample(z.postdef,interpreter,false));
     }
     else { put(x,"category",s(d.kind())); put(x,"nativeClass",s(d.getClass().getName())); }

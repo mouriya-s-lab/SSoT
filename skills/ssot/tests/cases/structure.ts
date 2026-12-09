@@ -141,6 +141,11 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: C4, find: "  view index {\n    include *\n  }", replace: "" }], outputIncludes: ["必须恰有一个顶层 index"],
   },
   {
+    id: "struct-views-index-missing-element", expect: "struct.views", description: "index 不得遗漏顶层元素", regen: true,
+    edits: [{ file: C4, find: "  view index {\n    include *", replace: "  view index {\n    include user" }],
+    outputIncludes: ["error [likec4/struct.views] view index", "视图缺少顶层元素 shop"],
+  },
+  {
     id: "struct-views-index-duplicate", expect: "compile.c4", description: "重复 index 由 LikeC4 编译器拒绝，不能被模型 Map 合并后隐藏", regen: false,
     edits: [{ file: C4, find: "  view index {", replace: "  view index { include * }\n  view index {" }],
   },
@@ -186,7 +191,7 @@ export const mutations: readonly Mutation[] = [
 
 export function verifyStructureProjections(): number {
   const index: C4View = { id: "index", type: "element", viewOf: null, title: null, description: "", nodes: [], edges: [], deployment: null, writtenRules: [], declared: true, at: null };
-  const structure: Structure = { elements: new Map(), relations: [], views: [index, index], viewBlockRules: [], spec: { elementKinds: [], relationKinds: [], tags: [] } };
+  const structure: Structure = { elements: new Map(), deployments: new Map(), relations: [], views: [index, index], viewBlockRules: [], spec: { elementKinds: [], relationKinds: [], tags: [] } };
   const viewDiagnostics = (s: Structure): number => structureRules(s).filter((d) => d.rule === "struct.views").length;
   assert.equal(viewDiagnostics(structure), 1, "duplicate projected index");
   assert.equal(structureRules({ ...structure, views: [index] }).length, 0, "unique projected index");

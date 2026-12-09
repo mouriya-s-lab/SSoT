@@ -115,7 +115,7 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 - 画板上的评论由 Artideck 送到会话（装了 Artideck 对该 harness 的集成时它直接唤醒你）。被评论唤醒，或用户说画板上有评论：在 `ssot serve` 打印的项目目录下运行 `adeck comment list --artifact <画板> --sections all --detail --json` 读全。一条评论是用户对图上那个位置说的话：`anchor.board` 是哪张图（对照 board 表），`anchor.nodes[].name` 是 `node-<节点 id>` 或 `edge-<起点>--<终点>[--n]`（写法见第七节 `ssot serve`；落在空白处时没有），`stale` 为真说明那张图在评论落下之后改过。按它说的内容从上面几项里选起点；处理之后用 `adeck comment reply --thread <id> --text <话>` 写明改了什么，或为什么不改。`adeck comment resolve` 只在用户说这一条已经解决时用，否则留给用户在画板上标。要问用户某张图上的事，用 `adeck comment add --artifact <画板> --board <board> --text <话>`，在话里写出节点名。
 - 不确定已写下的东西是否一致：运行 `ssot status <design>`。它只报两类事实：已写下内容里的 error（交给拥有那个切片的写作 skill，先 LikeC4，再 VDM，再 Quint），以及带 `#contract` 却还没有模块的元素（这个标签是已经做出的深入选择，模块缺了说明这次深入没做完；`check` 把它报成 `contract.module` 的 error，`status` 排在其余 error 之后单独报）。“没有前沿”不说明需求已经兑现，也不说明该往下写什么。
 
-**越界提示。** 写作 skill 开始时运行 `git rev-parse HEAD` 记下开始时的提交；交付前运行 `ssot check <design> --scope <本切片的视图> --base <开始时的提交>`。它列出落在本切片之外的改动并提示应交给谁；列出的改动不是本切片可改的，撤回它，写进交付。
+**越界提示。** 写作 skill 开始时运行 `git rev-parse HEAD` 记下开始时的提交；交付前运行 `ssot check <design> --scope <检查用的逻辑视图> --base <开始时的提交>`。清单列出逻辑视图之外的改动，逐项写明归属。保留归本切片的改动，其余列出的改动撤回，写进交付。部署切片用 `--scope index`，自己的部署改动也会列出。
 
 **不保存过程状态。** 没有“已确认”“已评审”“已判断”的记录；判断与评审的结论只出现在本次交付里，设计里看得到的只有被写下的载体。用户在画板上的评论是对会话说的话，不写进设计目录。
 
@@ -139,16 +139,24 @@ Quint 接线（手写）──回放──▶ 只回放轨迹里出现的契约�
 |---|---|
 | `ssot setup` | 安装检查与渲染所需的工具，把 `ssot` 装进 PATH；细节见 [`references/setup.md`](references/setup.md) |
 | `ssot gen <design>` | 重新生成 `.gen/` |
-| `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务 |
-| `ssot check <design> --scope <视图 id>` | 仍编译全部内容，模拟、回放、QuickCheck 只在该视图的切片闭包内运行，只报告归属于该视图节点的诊断 |
-| `ssot check <design> --scope <视图 id> --base <rev>` | 另列出 `<rev>` 之后落在该作用域之外的改动 |
-| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」两块中文 HTML 板）、接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」中文 HTML 板），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；节点锚定到 `node-<节点 id>`（SVG 箭头锚定到 `edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
+| `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、回放、证明义务；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
+| `ssot check <design> --scope <V>` | 仍编译全部内容，模拟、回放、QuickCheck 只在逻辑视图 V 的切片闭包内运行。报告归属 V 的诊断与全局诊断。模块的 `behavior.call`、`behavior.assume`、`behavior.participant` 只在该模块引用了 V 中某个节点的契约模块时报告；没接任何契约模块的行为模块不归任何视图，这些诊断只在全量检查中报告。行为层整体的诊断（如没有可运行模块）在每个视图都报告 |
+| `ssot check <design> --scope <V> --base <rev>` | 另列出 `<rev>` 之后 V 之外的改动及其归属：元素（含 `technology`、`icon`）、关系与逻辑视图归 `ssot-write-level` 和所属视图；部署节点、实例与部署视图归 `ssot-write-deploy` 和显示它们的部署视图；契约与行为文件分别归对应的契约与行为切片。行为文件引用了 V 中某个节点的契约模块时不列出；删除的或没有编译成功的行为文件，按文件里出现的契约模块名判断（删除的取 `<rev>` 时的内容）。视图改动含标题、描述；部署节点与实例的改动含标题、描述、标签（含信任边界标签）、技术与嵌套。部署改动不在任何逻辑视图内，`--scope index` 也全部列出 |
+| `ssot serve <design>` | 把设计的面向人读的图写成 Artideck 画板 `artboard/ssot-<设计目录>`，一张图一块 board，设计文件改动后只重写内容有变化的图，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印画板链接、项目目录与 board 表。页面是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」两块中文 HTML 板）、接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」中文 HTML 板），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；节点锚定到 `node-<节点 id>`（SVG 箭头锚定到 `edge-<起点>--<终点>[--n]`），评论用 `adeck comment` 读与回复。需要 PATH 上的 `adeck`（`ssot setup` 安装）；给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot render <design> [--out <目录>]` | 导出渲染图并按顺序列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（id `layers`，只在有契约模块时）、每个契约模块依次是面向读者的契约规则总览（id `contract:<模块名>`）与中文场景举例（id `examples:<模块名>`）以及供评审的盒子图（id `box:<模块名>`）、承诺图（id `promises:<模块名>`）、类型图（id `types:<模块名>`）与读写表（id `access:<模块名>`，只在模块有 `state` 时）、接线总览（id `wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（id `wiring:<模块名>`）与去噪故事板（`safety` 被违反时 id `trace:<模块名>:violation`，每个走到的覆盖目标 id `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（id `composition:<模块名>`）与性质图（id `properties:<模块名>`） |
 | `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样规格里求一个 VDM 表达式，用来构造违反实例 |
 | `ssot status <design> [--deadline 秒]` | 运行一次全量 `check`，报一项第五节所说的事实 `{skill, scope, reason}`；都没有时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
 
-`check` 的退出码：`0` 通过；`1` 有 error；`3` 没有 error，但有 `resource.deadline`（验证没做完，不是设计被拒绝）。`check`、`status` 与 `render` 可能运行数分钟：用能设截止时间的方式运行，不在前台死等，不加 `--verbosity 1`。
+参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、`--scope`/`--base`/`--samples`/`--steps`/`--seed`/`--deadline`/`--out` 缺值、`--samples`/`--steps` 不是正整数、`--deadline` 不是正的秒数，以及 `check` 的 `--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行，缺少 design 或 `hotspots` 的路径时只打印用法行。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON；`ssot hotspots <路径>` 的选项被拒（`--top` 不是正整数、`--since` 不是 git 可识别的日期、选项未知或缺值）时，只打印它自己的 kind 为 `failed` 的 JSON，以 `2` 退出。
+
+`check` 的退出码：`0` 通过；`1` 有 error；`2` 用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 没有 error，但有 `resource.deadline`（验证没做完，不是设计被拒绝）。`status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报“验证没有做完”，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
+
+`check` 与 `status` 用完就删掉自己的临时工作目录；只有打印出的内容引用了目录里的模拟轨迹文件（`safety` 被违反、回放发现问题）时才保留，此时 `check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。只是提到这个目录的消息（例如 Quint 编译错误里引用的暂存路径）不会让它保留：消息里仍有这个路径，命令结束时目录已经删除。
+
+`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C 以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时仍在运行的 Quint 进程随之终止，`check` 与 `status` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 进程并以 `0` 退出，首次画板还没画完时也一样。
+
+`check`、`status` 与 `render` 可能运行数分钟：用能设截止时间的方式运行，不在前台死等，不加 `--verbosity 1`。
 
 ## 八、诊断怎样用
 

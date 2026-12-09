@@ -17,18 +17,20 @@ export interface QuintError {
 }
 
 /** Raw compiler JSON is confined to this projection boundary. */
-type JsonValue = null | boolean | number | string | JsonValue[] | { readonly [key: string]: JsonValue };
+type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
+type JsonObject = { readonly [key: string]: JsonValue };
 
 interface Declaration {
   readonly id: number;
   readonly kind: string;
   readonly name?: string;
   readonly qualifier?: string;
-  readonly typeAnnotation?: {
+  readonly typeAnnotation?: JsonObject & {
     readonly id?: number;
     readonly kind?: string;
     readonly res?: { readonly kind: string; readonly name?: string };
   };
+  readonly type?: JsonValue;
   readonly expr?: JsonValue;
 }
 
@@ -84,6 +86,7 @@ export interface QuintModule {
   readonly file: string;
   readonly name: string;
   readonly decls: readonly QuintDecl[];
+  readonly contracts: readonly string[];
   /** 文件开头 `module` 之前的 `//` 注释行（去掉 `//`）：这张接线图的担心、盒子与步骤怎样顺接。 */
   readonly header: readonly string[];
   /** 编译时 `quint typecheck --out` 写下的未展平 IR（对暂存文件、读本次新生成的 contract.qnt）；初态检查直接读它。 */
@@ -96,7 +99,7 @@ export type QuintCompile =
 
 /**
  * 每个 quint 子进程自成一个进程组（detached → setsid）。rust 后端的求值器是 quint 的子进程，只杀 quint 会把它留成孤儿继续跑，
- * 所以截止、调用结束与 ssot 自身退出时都按组杀；脱离了终端的进程组收不到终端的 Ctrl-C，由这里转发。
+ * 所以截止、调用结束与 ssot 自身退出时都按组杀。
  */
 const live = new Set<number>();
 
@@ -104,15 +107,13 @@ function killGroup(pid: number): void {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (e) {
-    if (!(e instanceof Error && "code" in e && e.code === "ESRCH")) throw e;
+    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
   }
 }
 
 process.on("exit", () => {
   for (const pid of live) killGroup(pid);
 });
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const)
-  process.on(signal, () => process.exit(code));
 
 /** 同时运行的 quint 进程数；留一个核给并行的 QuickCheck。 */
 const SLOTS = Math.max(1, availableParallelism() - 1);
@@ -319,16 +320,16 @@ export async function compileBehavior(
   const self = c.modules.find((m) => m.name === moduleName);
   if (!self) return { kind: "failed", diagnostics: [diag("compile.quint", global, { file: mapFile(file), line: 1, col: 1 }, `行为文件里没有与文件名同名的模块 ${moduleName}`)] };
 
-  const referencesOf = (node: JsonValue | undefined): { modules: string[]; references: string[] } => {
+  const referencesOf = (node: JsonValue | undefined, types: "expressions" | "with-types"): { modules: string[]; references: string[] } => {
     const modules = new Set<string>();
     const references = new Set<string>();
     const walk = (x: JsonValue | undefined): void => {
       if (Array.isArray(x)) return x.forEach(walk);
       if (x === null || typeof x !== "object") return;
-      if ((x.kind === "app" || x.kind === "name") && typeof x.id === "number") {
+      if ((x.kind === "app" || x.kind === "name" || (types === "with-types" && x.kind === "const")) && typeof x.id === "number") {
         const def = table[String(x.id)];
         const owner = def ? ownerOf.get(def.id) : undefined;
-        if (owner === moduleName && def?.name) references.add(def.name);
+        if (x.kind !== "const" && owner === moduleName && def?.name) references.add(def.name);
         if (owner === "contract" && def?.name && generated.has(def.name)) modules.add(def.name);
         else if (owner && owner !== "contract" && owner !== "Vdm" && generated.has(owner)) modules.add(owner);
       }
@@ -370,7 +371,7 @@ export async function compileBehavior(
     const ann = kind === "var" && d.typeAnnotation ? table[String(d.typeAnnotation.id)] : undefined;
     const owner = ann ? ownerOf.get(ann.id) : undefined;
     const varType = ann?.name && owner && generated.has(owner) ? { module: owner, name: ann.name } : null;
-    const refs = referencesOf(d.expr);
+    const refs = referencesOf(d.expr, "expressions");
     const expr = d.expr;
     const node = expr !== null && typeof expr === "object" && !Array.isArray(expr) ? expr : null;
     const intLiteral = node !== null && node.kind === "int" && typeof node.value === "number" ? node.value : null;
@@ -394,5 +395,6 @@ export async function compileBehavior(
       source: sourceOf(d),
     });
   }
-  return { kind: "ok", module: { file: mapFile(file), name: moduleName, decls, header, typecheckOut: out }, diagnostics: [] };
+  const contracts = [...new Set(self.declarations.flatMap((d) => referencesOf([d.expr ?? null, d.typeAnnotation ?? null, d.type ?? null], "with-types").modules))].sort();
+  return { kind: "ok", module: { file: mapFile(file), name: moduleName, decls, contracts, header, typecheckOut: out }, diagnostics: [] };
 }

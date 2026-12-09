@@ -59,6 +59,7 @@ export type Subject =
   | { readonly kind: "element"; readonly fqn: string }
   /** 行为诊断经 Call 所属模块反推到的一组元素。 */
   | { readonly kind: "elements"; readonly fqns: readonly string[] }
+  | { readonly kind: "behavior"; readonly module: string; readonly fqns: readonly string[] }
   | { readonly kind: "relation"; readonly source: string; readonly target: string }
   | { readonly kind: "view"; readonly id: string }
   | { readonly kind: "global" };
@@ -90,6 +91,8 @@ function subjectText(s: Subject): string {
       return `element ${s.fqn}`;
     case "elements":
       return `elements ${s.fqns.join(", ")}`;
+    case "behavior":
+      return `behavior ${s.module}`;
     case "relation":
       return `relation ${s.source} -> ${s.target}`;
     case "view":

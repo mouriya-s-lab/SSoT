@@ -38,6 +38,6 @@ hide: true
 
 ## 四、交付
 
-1. 运行 `ssot check <design> --scope index --base <开始时的提交>`，撤回 N 的定义块与 D 之外的改动。
+1. 运行 `ssot check <design> --scope index --base <开始时的提交>`。部署改动都在 `index` 之外：清单中归 `ssot-write-deploy` 且视图为 D 的改动（N 中的节点、实例与视图 D 本身）保留；其余列出的改动全部撤回。
 2. 运行 `ssot render <design>`。
 3. 按「输出」交付。

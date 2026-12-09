@@ -24,11 +24,11 @@ import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeArtboard } from "./cases/serve";
 import { verifyCliUsage } from "./cases/cli";
 import { verifyProbeModuleName } from "./cases/probe";
-import { verifyServeSignals, verifyCheckInterrupt } from "./cases/signals";
+import { verifyServeSignals, verifyCheckInterrupt, verifyZombieGroupInterrupt } from "./cases/signals";
 import { verifyStageCleanup } from "./cases/stage";
 
-process.once("SIGINT", () => process.exit(130));
-process.once("SIGTERM", () => process.exit(143));
+process.on("SIGINT", () => process.exit(130));
+process.on("SIGTERM", () => process.exit(143));
 const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
@@ -166,6 +166,13 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = await verifyCheckInterrupt();
       return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 SIGINT/SIGTERM 中断时以 130/143 退出并回收 quint 进程组与临时目录断言通过` };
+    },
+  },
+  {
+    id: "interrupt-zombie-group",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyZombieGroupInterrupt();
+      return { id: "interrupt-zombie-group", expect: "-", ok: true, line: `${checks} 项 quint 进程组只剩僵尸进程时 check 收到 SIGINT 仍以 130 退出并回收其余进程组与临时目录断言通过` };
     },
   },
   {

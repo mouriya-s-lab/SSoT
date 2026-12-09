@@ -71,19 +71,21 @@ async function verifyRetained(design: string): Promise<void> {
   }
 }
 
-async function verifyCompileErrorDiscard(design: string): Promise<void> {
+async function verifyCompileErrorDiscard(design: string, replacement: string, files: Readonly<Record<string, string>>, cites: string): Promise<void> {
   cpSync(BASE, design, { recursive: true });
   const flow = join(design, "behavior", "flow.qnt");
   const source = readFileSync(flow, "utf8");
   const original = 'import shop_ledger as L from "../.gen/contract"';
   assert.ok(source.includes(original), `Cannot edit ${flow}`);
-  writeFileSync(flow, source.replace(original, 'import shop_ledger as L from "../.gen/Contract"'));
+  writeFileSync(flow, source.replace(original, replacement));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(design, "behavior", name), text);
   for (const [command, expected] of [["check", 1], ["status", 0]] as const) {
     const { code, out } = await run(command, design);
     const cited = out.match(/\/tmp\/ssot-check-[A-Za-z0-9]+(?=\/)/)?.[0];
     try {
       assert.equal(code, expected, out);
       assert.ok(cited, `${command} did not cite its stage in a compile error:\n${out}`);
+      assert.ok(out.includes(`${cited}/${cites}`), `${command} did not cite ${cites} in its stage:\n${out}`);
       assert.ok(!out.includes("轨迹保留在"), out);
       assert.ok(!existsSync(cited), `${command} kept a stage without traces: ${cited}`);
     } finally {
@@ -133,9 +135,15 @@ export async function verifyStageCleanup(): Promise<number> {
     await verifyDiscard("check", BASE, "--samples", "10", "--steps", "12", "--deadline", "60");
     await verifyDiscard("status", BASE);
     await verifyRetained(join(scratch, "mutant"));
-    await verifyCompileErrorDiscard(join(scratch, "compile-error"));
+    await verifyCompileErrorDiscard(join(scratch, "compile-error"), 'import shop_ledger as L from "../.gen/Contract"', {}, ".gen/contract.qnt");
+    await verifyCompileErrorDiscard(
+      join(scratch, "itf-named-module"),
+      'import A as A1 from "./obj.itf.json"\n  import A as A2 from "./Obj.itf.json"\n  import shop_ledger as L from "../.gen/contract"',
+      { "obj.itf.json.qnt": "module A { val x = 1 }\n" },
+      "behavior/obj.itf.json.qnt",
+    );
     await verifyBase(join(scratch, "repo"));
-    return 5;
+    return 6;
   } finally {
     remove(scratch);
   }

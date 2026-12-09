@@ -40,11 +40,17 @@ function start(command: "serve" | "check", design: string) {
   function remaining(stage?: string) {
     return processes().filter(p => !p.zombie && (groups.has(p.pgid) || (stage !== undefined && p.args.includes(stage))));
   }
-  async function interrupt(signal: "SIGINT" | "SIGTERM", expected: number) {
+  function send(signal: "SIGINT" | "SIGTERM" | "SIGSTOP" | "SIGCONT") {
     proc.kill(signal);
-    await until(() => !running(), 10_000, () => `ssot ${command} did not exit after ${signal}:\n${output()}`);
+  }
+  async function settle(expected: number, cause: string) {
+    await until(() => !running(), 10_000, () => `ssot ${command} did not exit after ${cause}:\n${output()}`);
     await proc.exited;
-    assert.equal(proc.exitCode, expected, `ssot ${command} ${signal}: expected exit ${expected}, got ${proc.exitCode}\n${output()}`);
+    assert.equal(proc.exitCode, expected, `ssot ${command} ${cause}: expected exit ${expected}, got ${proc.exitCode}\n${output()}`);
+  }
+  async function interrupt(signal: "SIGINT" | "SIGTERM", expected: number) {
+    send(signal);
+    await settle(expected, signal);
   }
   async function stop(stage?: string) {
     if (running()) {
@@ -58,7 +64,7 @@ function start(command: "serve" | "check", design: string) {
     }
     await drained;
   }
-  return { children, groups, interrupt, output, running, remaining, stop };
+  return { children, groups, interrupt, output, running, remaining, send, settle, stop };
 }
 
 export async function verifyServeSignals(): Promise<number> {
@@ -124,4 +130,42 @@ export async function verifyCheckInterrupt(): Promise<number> {
     } finally { rmSync(root, { recursive: true, force: true }); }
   }
   return 6;
+}
+
+export async function verifyZombieGroupInterrupt(): Promise<number> {
+  const root = mkdtempSync("/tmp/ssot-zombie-");
+  try {
+    const design = join(root, "design");
+    cpSync(BASE, design, { recursive: true });
+    const check = start("check", design);
+    let stage: string | undefined;
+    try {
+      await until(() => {
+        const quint = check.children().filter(p => p.args.includes("quint"));
+        for (const child of quint) {
+          check.groups.add(child.pgid);
+          stage ??= child.args.match(/\/tmp\/ssot-check-[A-Za-z0-9]+/)?.[0];
+        }
+        return quint.length > 0;
+      }, 120_000, () => `No quint process:\n${check.output()}`);
+      check.send("SIGSTOP");
+      await until(() => {
+        const members = processes().filter(p => check.groups.has(p.pgid));
+        return [...check.groups].some(group => {
+          const own = members.filter(p => p.pgid === group);
+          return own.length > 0 && own.every(p => p.zombie);
+        });
+      }, 120_000, () => `No quint group held only zombies while ssot check was stopped: ${JSON.stringify(processes().filter(p => check.groups.has(p.pgid)))}`);
+      check.send("SIGINT");
+      check.send("SIGCONT");
+      await check.settle(130, "SIGINT while a quint group held only zombies");
+      await until(() => check.remaining(stage).length === 0, 3_000,
+        () => `Processes remain in quint groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(check.remaining(stage))}`);
+      assert.ok(stage === undefined || !existsSync(stage), `Check interrupted with a zombie quint group left stage directory ${stage}`);
+    } finally {
+      await check.stop(stage);
+      if (stage) rmSync(stage, { recursive: true, force: true });
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  return 3;
 }

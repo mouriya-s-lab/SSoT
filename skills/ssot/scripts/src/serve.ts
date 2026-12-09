@@ -37,8 +37,8 @@ function projectOf(design: string): string {
 export async function serve(design: string, structure: string): Promise<number> {
   const stopped = Promise.withResolvers<number>();
   const stop = (): void => stopped.resolve(0);
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
   const cleanups: (() => void)[] = [];
   try {
     return await Promise.race([stopped.promise, board(design, structure, stopped.promise, cleanups)]);

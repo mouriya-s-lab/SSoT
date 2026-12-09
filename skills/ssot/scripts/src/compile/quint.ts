@@ -104,7 +104,7 @@ function killGroup(pid: number): void {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (e) {
-    if (!(e instanceof Error && "code" in e && e.code === "ESRCH")) throw e;
+    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
   }
 }
 

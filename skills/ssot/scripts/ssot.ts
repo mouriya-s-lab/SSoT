@@ -319,7 +319,10 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
 }
 
 function citesTrace(stage: string, text: string): boolean {
-  return text.split(`${stage}/`).slice(1).some((rest) => /^\S+\.itf\.json/.test(rest));
+  return text.split(`${stage}/`).slice(1).some((rest) => {
+    const trace = /^(\S+?\.itf\.json)(?![\w.-])/.exec(rest)?.[1];
+    return trace !== undefined && existsSync(join(stage, trace));
+  });
 }
 
 function exitOf(ds: readonly Diagnostic[]): 0 | 1 | 3 {
@@ -464,8 +467,8 @@ function parseCommand(argv: readonly string[]): Parsed {
 }
 
 function exitOnSignal(): void {
-  process.once("SIGINT", () => process.exit(130));
-  process.once("SIGTERM", () => process.exit(143));
+  process.on("SIGINT", () => process.exit(130));
+  process.on("SIGTERM", () => process.exit(143));
 }
 
 async function main(argv: readonly string[]): Promise<number> {

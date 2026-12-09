@@ -51,6 +51,7 @@ export interface SiteDiagram {
   readonly parent: string | null;
   readonly content: DiagramContent;
   readonly nodes: readonly string[];
+  readonly nodeLabels?: Readonly<Record<string, string>>;
   readonly edges: readonly SiteEdge[];
 }
 
@@ -178,7 +179,10 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
 
     if (contractModules.length > 0) {
       const layers = projectLayers(s, vdm.project, owner);
-      diagrams.push(layersEntry(layers, await layersSvg(layers, new Map())));
+      const layerDrills = new Map<string, Drill>(
+        layers.modules.map((m) => [m.module, { kind: "box", diagram: `contract:${m.module}`, node: null }]),
+      );
+      diagrams.push(layersEntry(layers, await layersSvg(layers, layerDrills), contractNames));
     }
 
     for (const m of contractModules) {
@@ -189,11 +193,13 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         title: contractNames.get(imp.module) ?? imp.module,
         names: imp.items.flatMap((it) => it.name === null ? [] : [it.name]),
       }));
-      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports)));
+      const home = links.home(box.element);
+      const homeView = home === "layers" ? null : home;
       const example = examples.find((e) => e.name === m.name);
+      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, { homeView, hasExamples: example !== undefined })));
       if (example !== undefined) {
         const d = projectExamples(example);
-        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary)));
+        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary, homeView)));
       }
       const drills: BoxDrills = { promises: `promises:${m.name}`, access: table !== undefined ? `access:${m.name}` : null, types: `types:${m.name}`, typeIds: typeIdsByName(types) };
       diagrams.push(boxEntry(links, box, await boxSvg(box, drills)));
@@ -212,7 +218,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
           module: c.module.name,
           title: g.title,
           concern: g.concern,
-          contracts: summary.boxes.map((b) => contractNames.get(b) ?? b),
+          contracts: summary.boxes.map((b) => ({ module: b, title: contractNames.get(b) ?? b })),
           steps: summary.steps,
           safetyCount: Math.max(summary.properties, c.properties.safety ? 1 : 0),
           targetCount: summary.targets,
@@ -318,7 +324,7 @@ class Links {
     const own = this.s.views.find((v) => v.type === "element" && v.viewOf === fqn && v.id !== here);
     if (own) return { kind: "view", diagram: own.id, node: null };
     const module = this.moduleOf.get(fqn);
-    return module !== undefined ? { kind: "box", diagram: `box:${module}`, node: null } : null;
+    return module !== undefined ? { kind: "box", diagram: `contract:${module}`, node: null } : null;
   }
 
   drills(diagram: C4Diagram, here: string): Map<string, Drill> {
@@ -350,15 +356,17 @@ function c4Entry(s: Structure, view: C4View, kind: "view" | "deployment", diagra
     id: view.id, file: `${view.id}.png`, kind, audience: "both", title: diagram.title, description: diagram.description, parent: parentView(s, view),
     content: { kind: "svg", svg },
     nodes: diagram.nodes.map((n) => n.id),
+    nodeLabels: Object.fromEntries(diagram.nodes.map((n) => [n.id, n.title])),
     edges: diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label })),
   };
 }
 
-function layersEntry(layers: LayersDiagram, svg: SvgPart): SiteDiagram {
+function layersEntry(layers: LayersDiagram, svg: SvgPart, contractNames: ReadonlyMap<string, string>): SiteDiagram {
   return {
     id: "layers", file: "layers.png", kind: "layers", audience: "both", title: "契约分层", description: "谁引用了谁的定义", parent: null,
     content: { kind: "svg", svg },
     nodes: layers.modules.map((m) => m.module),
+    nodeLabels: Object.fromEntries(layers.modules.map((m) => [m.module, contractNames.get(m.module) ?? m.module])),
     edges: layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") })),
   };
 }

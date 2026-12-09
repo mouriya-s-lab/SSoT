@@ -22,7 +22,7 @@ import { mutations as witnessError } from "./cases/witness-error";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
-import { verifyServeArtboard } from "./cases/serve";
+import { verifyServeViewer } from "./cases/serve";
 import { verifyCliUsage } from "./cases/cli";
 import { verifyProbeModuleName } from "./cases/probe";
 import { verifyServeSignals, verifyCheckInterrupt, verifyZombieGroupInterrupt } from "./cases/signals";
@@ -160,10 +160,10 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     },
   },
   {
-    id: "serve-artboard",
+    id: "serve-viewer",
     run: async (): Promise<Outcome> => {
-      const checks = await verifyServeArtboard();
-      return { id: "serve-artboard", expect: "-", ok: true, line: `${checks} 项 ssot serve 画板分页、下钻连线、命中层、只重写变化的 board、构建失败与保留位置断言通过` };
+      const checks = await verifyServeViewer();
+      return { id: "serve-viewer", expect: "-", ok: true, line: `${checks} 项 ssot serve 交互式下钻（C4/契约/举例/分层/接线/故事板）、返回与面包屑、重载恢复、热更新与构建失败断言通过` };
     },
   },
   {

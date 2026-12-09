@@ -19,7 +19,7 @@
 | Quint 模拟用的 rust 求值器（版本由所装的 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`；设了 `QUINT_HOME` 时在它下面 |
 | `ssot render` 把每张图截成 PNG 用的无头浏览器（版本由所装 LikeC4 带的 Playwright 决定） | Playwright 的浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
 | `Vdm.java` 编译出的 class（不由 `setup` 装，`check` 第一次需要时编译；`Vdm.java` 或 jar 一变就编译到新的子目录） | 同一目录下的 `vdm-classes/<内容哈希>/` |
-| `ssot serve` 写画板用的 Artideck `adeck` 命令（`npx artideck install --mode artifacts --harness none` 装的独立命令，不改任何 harness；之后由 `adeck update` 更新） | `~/.local/bin/adeck`，它的运行时与本机共用的 Artideck 服务由 Artideck 自己管理 |
+| `ssot serve` 写交互页面用的 Artideck `adeck` 命令（`npx artideck install --mode artifacts --harness none` 装的独立命令，不改任何 harness；之后由 `adeck update` 更新） | `~/.local/bin/adeck`，它的运行时与本机共用的 Artideck 服务由 Artideck 自己管理 |
 | `ssot` 命令 | `~/.local/bin/ssot`，运行本 skill 的 `scripts/ssot.ts` |
 
 想换到更新的版本，或工具新增了依赖（例如排版各种图要用的 elkjs），再运行一次 `ssot setup`。

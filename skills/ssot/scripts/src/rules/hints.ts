@@ -148,13 +148,15 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         case "rec":
         case "tup":
         case "sum": {
-          const row = object(type.fields), fields = array(row?.fields);
+          const row = object(type.fields);
+          if (row?.kind === "empty") return `${type.kind}{}`;
+          const fields = array(row?.fields);
           if (row?.kind !== "row" || !fields || object(row.other)?.kind !== "empty") return null;
           const parts: string[] = [];
           for (const field of fields) {
             const f = object(field), inner = shapeOf(object(f?.fieldType), seen);
             if (typeof f?.fieldName !== "string" || inner === null) return null;
-            parts.push(`${f.fieldName}:${inner}`);
+            parts.push(`${JSON.stringify(f.fieldName)}:${inner}`);
           }
           return `${type.kind}{${parts.sort().join(",")}}`;
         }

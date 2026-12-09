@@ -35,6 +35,19 @@ function projectOf(design: string): string {
 }
 
 export async function serve(design: string, structure: string): Promise<number> {
+  const stopped = Promise.withResolvers<number>();
+  const stop = (): void => stopped.resolve(0);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  const cleanups: (() => void)[] = [];
+  try {
+    return await Promise.race([stopped.promise, board(design, structure, stopped.promise, cleanups)]);
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+  }
+}
+
+async function board(design: string, structure: string, stopped: Promise<number>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
   const real = realpathSync(design);
   const project = projectOf(real);
@@ -113,12 +126,11 @@ export async function serve(design: string, structure: string): Promise<number> 
     clearTimeout(timer);
     timer = setTimeout(() => void rebuild(), 150);
   });
+  cleanups.push(() => {
+    clearTimeout(timer);
+    watcher.close();
+  });
 
   await rebuild();
-  const stopped = Promise.withResolvers<void>();
-  const stop = (): void => { watcher.close(); stopped.resolve(); };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-  await stopped.promise;
-  return 0;
+  return stopped;
 }

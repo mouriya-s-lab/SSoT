@@ -1,5 +1,6 @@
 // `check --scope <视图> --base <rev>`：列出 <rev> 之后落在作用域之外的设计改动，并提示应交给哪个叶子。只提示，不影响退出码。
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { withTempDir } from "./tempdir";
 import { basename, dirname, join, relative } from "node:path";
 import { type Structure, compileLikeC4 } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
@@ -27,16 +28,17 @@ const lines = (text: string): string[] => text.split("\n").filter((l) => l.lengt
 async function structureAt(top: string, rel: string, rev: string): Promise<Structure | string> {
   const files = git(top, ["ls-tree", "-r", "--name-only", rev, "--", join(rel, "structure")]);
   if (!files.ok) return files.out.trim();
-  const dir = mkdtempSync("/tmp/ssot-base-");
-  for (const f of lines(files.out).filter((x) => x.endsWith(".c4"))) {
-    const shown = git(top, ["show", `${rev}:${f}`]);
-    if (!shown.ok) return shown.out.trim();
-    const target = join(dir, relative(join(rel, "structure"), f));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, shown.out);
-  }
-  const c4 = await compileLikeC4(dir);
-  return c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}`;
+  return withTempDir<Structure | string>("/tmp/ssot-base-", async (dir) => {
+    for (const f of lines(files.out).filter((x) => x.endsWith(".c4"))) {
+      const shown = git(top, ["show", `${rev}:${f}`]);
+      if (!shown.ok) return { kind: "discard", value: shown.out.trim() };
+      const target = join(dir, relative(join(rel, "structure"), f));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, shown.out);
+    }
+    const c4 = await compileLikeC4(dir);
+    return { kind: "discard", value: c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}` };
+  });
 }
 
 /** 结构里改动过的元素、关系与视图（按模型 API 的投影比较，不比较文本）。 */

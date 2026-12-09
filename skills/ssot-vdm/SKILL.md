@@ -175,7 +175,7 @@ ssot eval <design> checkout_ledger \
   'pre_writeOutcome(mk_token("i1"), <Fulfilled>, mk_Records({mk_token("o1")}, {mk_token("i1") |-> mk_token("o1")}, {mk_token("i1") |-> <Fulfilled>}, {|->}))'
 ```
 
-`pre_op(实参, 前状态)`、`post_op(实参, 结果, 前状态, 后状态)` 同样可以求。表达式求得 `false` 是正常的值，要自己判断它是不是所研究性质的反例。不透明身份用 `--bind name=<模块>:<表达式>:<类型模块>:<类型名>` 在定义模块里构造。不要为了写得出实例而给身份加 `struct` 导出或搬家。
+`pre_op(实参, 前状态)`、`post_op(实参, 结果, 前状态, 后状态)` 同样可以求。表达式求得 `false` 是正常的值，要自己判断它是不是所研究性质的反例。`ssot eval` 以 `0` 求出一个值；`1` 没有求出值（`error` 求值报错、`compileError` 规格编译失败、`commandError` 命令自身出错）；`2` 表达式非法或用法错误（`invalidExpression`、`usageError`）。只有 `0` 给出的值能当作规格对实例的裁决。不透明身份用 `--bind name=<模块>:<表达式>:<类型模块>:<类型名>` 在定义模块里构造。不要为了写得出实例而给身份加 `struct` 导出或搬家。
 
 ## 八、定义放在持有者
 

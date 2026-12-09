@@ -3,7 +3,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintModule, compileBehavior } from "./compile/quint";
 import { type ExampleModule, type ProofObligation, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
-import { type Diagnostic, assertNever, element, global } from "./diag";
+import { type Diagnostic, type Severity, assertNever, element, global } from "./diag";
+import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
 import { generateContract } from "./gen/contract";
 import { elementOfModule } from "./model";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
@@ -15,14 +16,17 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
 import { type HtmlPart, contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
-import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries, traceQuoteScope } from "./render/glossary";
+import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/glossary";
+import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg } from "./render/svg";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
 import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
+import { type WorkbenchWiringInput, buildWorkbenchModel } from "./render/workbench-model";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
 import { type PropertiesDiagram, projectProperties, projectWiring } from "./render/wiring";
+import type { C4LevelTag, HitMap, SpatialScene, VerificationBadge, WorkbenchModel } from "./viewer/types";
 
 export type DiagramKind =
   | "view" | "deployment"
@@ -46,18 +50,46 @@ export interface SiteDiagram {
   readonly file: string;
   readonly kind: DiagramKind;
   readonly audience: DiagramAudience;
+  readonly c4Level?: C4LevelTag;
+  readonly viewOfFqn?: string | null;
   readonly title: string;
   readonly description: string;
   readonly parent: string | null;
   readonly content: DiagramContent;
+  readonly scene?: SpatialScene | null;
   readonly nodes: readonly string[];
   readonly nodeLabels?: Readonly<Record<string, string>>;
   readonly edges: readonly SiteEdge[];
 }
 
 export type SiteBuild =
-  | { readonly kind: "ok"; readonly diagrams: readonly SiteDiagram[]; readonly diagnostics: readonly Diagnostic[] }
+  | {
+      readonly kind: "ok";
+      readonly diagrams: readonly SiteDiagram[];
+      readonly diagnostics: readonly Diagnostic[];
+      readonly workbench: WorkbenchModel;
+      readonly explainCoverage: ExplainCoverageSummary;
+    }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
+
+export function computeHitIds(nodes: readonly string[], edges: readonly SiteEdge[]): HitMap {
+  const taken = new Set<string>();
+  const claim = (base: string): string => {
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+    taken.add(id);
+    return id;
+  };
+  const safe = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, "-");
+  const nodeMap = Object.fromEntries(nodes.map((id) => [id, claim(`node-${safe(id)}`)]));
+  const seen = new Map<string, number>();
+  const edgeList = edges.map((e) => {
+    const pair = `edge-${safe(e.source)}--${safe(e.target)}`, n = (seen.get(pair) ?? 0) + 1;
+    seen.set(pair, n);
+    return claim(n === 1 ? pair : `${pair}--${n}`);
+  });
+  return { nodes: nodeMap, edges: edgeList };
+}
 
 export function renderOrder(views: readonly C4View[]): C4View[] {
   const rank = (v: C4View): number => v.id === "index" ? 0 : v.type === "deployment" ? 2 : 1;
@@ -107,6 +139,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
 
     interface SimulatedWiring {
       readonly module: QuintModule;
+      readonly ir: unknown;
       readonly diagram: CompositionDiagram;
       readonly properties: PropertiesDiagram;
       readonly participants: readonly Participant[];
@@ -124,10 +157,10 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
       const participants = projectParticipants(m.module, diagram, moduleSubject(s, m.module));
       if (participants.kind === "invalid") {
-        return { module: m.module, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
+        return { module: m.module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
       const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params, variants);
-      return { module: m.module, diagram, properties, participants: participants.participants, simulated: true, ...traces };
+      return { module: m.module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
       if (item === null) continue;
@@ -144,15 +177,85 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         return [m.name, extractVdmGlossary(m, title)] as const;
       }),
     );
-    const glossaries = resolveVdmGlossaries(contractModules, rawGlossaries);
+    const rawQuintGlossaries = new Map<string, QuintGlossary>(
+      compositions.map((c) => [c.module.name, extractQuintGlossary(c.module)] as const),
+    );
+    const quintExplainInputs: readonly ExplainQuintInput[] = compositions.map((c) => ({
+      module: c.module,
+      ir: c.ir,
+      composition: c.diagram,
+      properties: c.properties,
+      participants: c.participants,
+    }));
+    const explained = resolveExplainedGlossaries(root, contractModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries);
+    const glossaries = explained.vdmGlossaries;
+    const quintGlossaries = explained.quintGlossaries;
     const quoteScope = traceQuoteScope(glossaries);
     const contractNames = new Map<string, string>([...glossaries].map(([k, g]) => [k, g.moduleTitle] as const));
     const contractOps = new Map<string, string>();
     const fieldLabels = new Map<string, string>();
-    for (const [mod, g] of rawGlossaries) {
+    for (const [mod, g] of glossaries) {
       for (const [op, info] of g.callables) contractOps.set(`${mod}.${op}`, info.title);
       for (const [field, info] of g.fields) if (!fieldLabels.has(field)) fieldLabels.set(field, info.title);
     }
+
+    const wiringInputs: readonly WorkbenchWiringInput[] = compositions.map((c) => ({
+      module: c.module,
+      composition: c.diagram,
+      properties: c.properties,
+      participants: c.participants,
+      glossary: quintGlossaries.get(c.module.name)!,
+      traces: c.traces,
+      simulated: c.simulated,
+      falsifiedSafety: c.falsifiedSafety,
+      reachedTargets: c.reachedTargets,
+    }));
+    const workbench = buildWorkbenchModel({
+      structure: s,
+      vdmProject: vdm.project,
+      owner,
+      obligations,
+      examples,
+      vdmGlossaries: glossaries,
+      quoteScope,
+      wirings: wiringInputs,
+      diagnostics,
+      explain: {
+        itemStatus: explained.itemStatus,
+        coverage: explained.coverage,
+      },
+    });
+
+    const poStatusByModule = new Map<string, PoSummaryStatus>(
+      contractModules.map((m) => [m.name, poSummaryStatusOf(obligations, m.name)] as const),
+    );
+    const contractFqns = new Map<string, { readonly module: string; readonly poStatus: PoSummaryStatus }>(
+      contractModules.flatMap((m) => {
+        const fqn = owner.get(m.name);
+        return fqn === undefined ? [] : [[fqn, { module: m.name, poStatus: poStatusByModule.get(m.name) ?? "defined" }] as const];
+      }),
+    );
+    const wiringCountByFqn = new Map<string, number>(
+      Object.values(workbench.elements).map((el) => [el.fqn, el.wiringModules.length] as const),
+    );
+    const verificationByFqn = new Map<string, VerificationBadge>(
+      Object.values(workbench.elements).map((el) => [el.fqn, el.verification] as const),
+    );
+    const diagSeverityByFqn = new Map<string, Severity>(
+      Object.values(workbench.elements).flatMap((el): readonly (readonly [string, Severity])[] =>
+        el.verification.diagnosticErrorCount > 0
+          ? [[el.fqn, "error"]]
+          : el.verification.diagnosticWarningCount > 0
+            ? [[el.fqn, "warning"]]
+            : [],
+      ),
+    );
+    const verificationByModule = new Map<string, VerificationBadge>(
+      Object.values(workbench.contracts).flatMap((c) => {
+        const el = workbench.elements[c.elementFqn];
+        return el ? [[c.module, el.verification] as const] : [];
+      }),
+    );
 
     const tables = new Map(contractModules.flatMap((m) => { const t = projectAccess(m); return t === null ? [] : [[m.name, t] as const]; }));
     const links = new Links(s, owner);
@@ -160,14 +263,27 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
 
     for (const view of renderOrder(s.views)) {
       switch (view.type) {
-        case "element": {
-          const diagram = projectC4View(s, view);
-          diagrams.push(c4Entry(s, view, "view", diagram, await c4Svg(diagram, links.drills(diagram, view.id), undefined, "zh")));
-          break;
-        }
+        case "element":
         case "deployment": {
-          const diagram = projectDeploymentView(s, view);
-          diagrams.push(c4Entry(s, view, "deployment", diagram, await c4Svg(diagram, links.drills(diagram, view.id), undefined, "zh")));
+          const diagram = view.type === "element" ? projectC4View(s, view) : projectDeploymentView(s, view);
+          const viewDrills = links.drills(diagram, view.id);
+          const level = c4LevelOf(s, view);
+          const pView = parentView(s, view);
+          const viewNodes = diagram.nodes.map((n) => n.id);
+          const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
+          const hits = computeHitIds(viewNodes, viewEdges);
+          const [svg, scene] = await Promise.all([
+            c4Svg(diagram, viewDrills, undefined, "zh"),
+            projectC4Scene(diagram, s, viewDrills, hits.nodes, hits.edges, {
+              level,
+              parentViewId: pView,
+              contractFqns,
+              wiringCountByFqn,
+              diagSeverityByFqn,
+              verificationByFqn,
+            }),
+          ]);
+          diagrams.push(c4Entry(s, view, view.type === "element" ? "view" : "deployment", diagram, svg, scene, level));
           break;
         }
         case "dynamic":
@@ -182,7 +298,14 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const layerDrills = new Map<string, Drill>(
         layers.modules.map((m) => [m.module, { kind: "box", diagram: `contract:${m.module}`, node: null }]),
       );
-      diagrams.push(layersEntry(layers, await layersSvg(layers, layerDrills, contractNames, "zh"), contractNames));
+      const layerNodes = layers.modules.map((m) => m.module);
+      const layerEdges = layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") }));
+      const layerHits = computeHitIds(layerNodes, layerEdges);
+      const [svg, scene] = await Promise.all([
+        layersSvg(layers, layerDrills, contractNames, "zh"),
+        projectLayersScene(layers, contractNames, layerDrills, layerHits.nodes, layerHits.edges, poStatusByModule, verificationByModule),
+      ]);
+      diagrams.push(layersEntry(layers, svg, contractNames, scene));
     }
 
     for (const m of contractModules) {
@@ -211,7 +334,6 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
 
     if (compositions.length > 0) {
       const boxes = new Set(contractModules.map((m) => m.name));
-      const quintGlossaries = new Map<string, QuintGlossary>(compositions.map((c) => [c.module.name, extractQuintGlossary(c.module)] as const));
       const indexItems = compositions.map((c) => {
         const g = quintGlossaries.get(c.module.name)!;
         const summary = projectWiring(c.module, c.diagram, c.properties);
@@ -264,7 +386,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
       }
     }
-    return { kind: "ok", diagrams, diagnostics };
+    return { kind: "ok", diagrams, diagnostics, workbench, explainCoverage: explained.coverage };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
@@ -352,20 +474,51 @@ function parentView(s: Structure, view: C4View): string | null {
   return s.views.some((v) => v.id === "index") ? "index" : null;
 }
 
-function c4Entry(s: Structure, view: C4View, kind: "view" | "deployment", diagram: C4Diagram, svg: SvgPart): SiteDiagram {
+function c4LevelOf(s: Structure, view: C4View): C4LevelTag {
+  if (view.type === "deployment") return "deployment";
+  if (view.id === "index" || view.viewOf === null) return "L1";
+  const el = s.elements.get(view.viewOf);
+  if (el?.kind === "system" || view.viewOf.split(".").length === 1) return "L2";
+  return "L3";
+}
+
+function poSummaryStatusOf(obligations: readonly ProofObligation[], moduleName: string): PoSummaryStatus {
+  const mine = obligations.filter((o) => o.module === moduleName);
+  if (mine.some((o) => o.status === "FAILED")) return "failed";
+  if (mine.length > 0 && mine.every((o) => o.status === "PROVABLE")) return "provable";
+  if (mine.some((o) => o.status === "PROVABLE" || o.status === "MAYBE")) return "sampled";
+  return "defined";
+}
+
+function c4Entry(
+  s: Structure,
+  view: C4View,
+  kind: "view" | "deployment",
+  diagram: C4Diagram,
+  svg: SvgPart,
+  scene: SpatialScene,
+  c4Level: C4LevelTag,
+): SiteDiagram {
   return {
-    id: view.id, file: `${view.id}.png`, kind, audience: "both", title: diagram.title, description: diagram.description, parent: parentView(s, view),
+    id: view.id, file: `${view.id}.png`, kind, audience: "both", c4Level, viewOfFqn: view.viewOf, title: diagram.title, description: diagram.description, parent: parentView(s, view),
     content: { kind: "svg", svg },
+    scene,
     nodes: diagram.nodes.map((n) => n.id),
     nodeLabels: Object.fromEntries(diagram.nodes.map((n) => [n.id, n.title])),
     edges: diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label })),
   };
 }
 
-function layersEntry(layers: LayersDiagram, svg: SvgPart, contractNames: ReadonlyMap<string, string>): SiteDiagram {
+function layersEntry(
+  layers: LayersDiagram,
+  svg: SvgPart,
+  contractNames: ReadonlyMap<string, string>,
+  scene: SpatialScene,
+): SiteDiagram {
   return {
-    id: "layers", file: "layers.png", kind: "layers", audience: "both", title: "契约分层", description: "谁引用了谁的定义", parent: null,
+    id: "layers", file: "layers.png", kind: "layers", audience: "both", c4Level: "layers", viewOfFqn: null, title: "契约分层", description: "谁引用了谁的定义", parent: null,
     content: { kind: "svg", svg },
+    scene,
     nodes: layers.modules.map((m) => m.module),
     nodeLabels: Object.fromEntries(layers.modules.map((m) => [m.module, contractNames.get(m.module) ?? m.module])),
     edges: layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") })),

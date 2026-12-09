@@ -1,10 +1,4 @@
 #!/usr/bin/env bun
-// 夹具：
-// - 突变：对 base 的副本逐个施加 mutations.ts 与 cases/*.ts 里的一处违反，运行 check，断言期望的规则出现在诊断里且 check 按期望退出；
-// - status：对 base 的副本施加 status.ts 的改动，运行 status，断言报出的前沿；
-// - 独立断言：检查投影、命令行为、诊断、信号处理、临时目录清理及 VDMJ 非公开 API。
-// 突变、status 与 VDMJ API 夹具的详细输出写进 /tmp 下的结果目录。
-//   bun tests/run.ts [--jobs N] [id ...]
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
@@ -20,6 +14,7 @@ import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
 import { mutations as witnessError } from "./cases/witness-error";
 import { verifyRenderProjections } from "./cases/render";
+import { verifyExplainLayer } from "./cases/explain";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeViewer } from "./cases/serve";
@@ -52,7 +47,6 @@ async function run(args: readonly string[]): Promise<{ code: number; out: string
   return { code, out: out + err };
 }
 
-/** 期望规则出现的那一行：error 级规则看 error 行；info/warning 级规则（hint.*、replay.outcome、resource.deadline）看任一级别。 */
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
 }
@@ -67,7 +61,6 @@ function applyEdits(dir: string, edits: readonly Edit[]): string | null {
   return null;
 }
 
-/** 在 base 的副本上施加改动；失败时返回原因。 */
 async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline): Promise<{ readonly dir: string } | { readonly failure: string }> {
   const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
   cpSync(baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
@@ -102,7 +95,6 @@ async function mutation(m: FixtureMutation): Promise<Outcome> {
   const errorHit = hit?.startsWith("error") === true;
   const missing = (m.outputIncludes ?? []).filter((text) => !r.out.includes(text));
   const unexpected = (m.outputExcludes ?? []).filter((text) => r.out.includes(text));
-  // expectPass：退出码为 0，期望规则若出现只能是 info 或 warning。否则：退出码非 0（1 表示设计错误，3 表示资源超时），且期望规则出现。
   const verdict = m.expectPass ? r.code === 0 && !errorHit : r.code !== 0 && hit !== undefined;
   const ok = verdict && missing.length === 0 && unexpected.length === 0;
   const detail = missing.length > 0 || unexpected.length > 0 ? `输出断言失败：缺少 ${JSON.stringify(missing)}；不应出现 ${JSON.stringify(unexpected)}` : null;
@@ -136,6 +128,13 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = verifyStructureProjections();
       return { id: "structure-projections", expect: "-", ok: true, line: `${checks} 项结构投影与渲染次序断言通过` };
+    },
+  },
+  {
+    id: "explain",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyExplainLayer();
+      return { id: "explain", expect: "-", ok: true, line: `${checks} 项独立讲解层版本检查、写入、清理与叠加断言通过` };
     },
   },
   {

@@ -28,8 +28,15 @@ interface EmbeddedSite {
     readonly id: string;
     readonly section: string;
     readonly parent: string | null;
+    readonly scene: { readonly nodes: readonly { readonly id: string }[]; readonly edges: readonly unknown[] } | null;
     readonly content: { readonly kind: "svg" | "html" };
   }[];
+  readonly workbench: {
+    readonly elements: Readonly<Record<string, unknown>>;
+    readonly contracts: Readonly<Record<string, unknown>>;
+    readonly wirings: Readonly<Record<string, unknown>>;
+    readonly explain: { readonly fresh: number; readonly stale: number; readonly missing: number; readonly orphaned: number };
+  } | null;
 }
 
 function readEmbeddedSite(htmlPath: string): EmbeddedSite {
@@ -59,6 +66,7 @@ export async function verifyServeViewer(): Promise<number> {
   try {
     await until(() => redraws() >= 1, 180_000, `ssot serve 第一次重画：\n${text()}`);
     assert.match(text(), /ssot serve：https?:\/\/\S+/, text());
+    assert.ok(text().includes("讲解检查："), `stdout 应输出独立讲解状态摘要：\n${text()}`);
     assert.ok(existsSync(indexPath), `应当生成 ${indexPath}`);
     const firstHtml = readFileSync(indexPath, "utf8");
     assert.ok(firstHtml.trimEnd().endsWith("</html>"));
@@ -72,6 +80,15 @@ export async function verifyServeViewer(): Promise<number> {
     assert.ok(!ids.some((id) => /^(box|promises|types|access|composition|properties):/.test(id)), `不应塞入评审用底层图：${ids.join(", ")}`);
     assert.ok(ids.includes("wirings") && ids.some((id) => id.startsWith("wiring:")), `应当包含接线页：${ids.join(", ")}`);
 
+    assert.ok(first.workbench !== null, "ssot-data 应当包含 workbench 模型");
+    assert.ok(Object.keys(first.workbench.elements).length > 0, "workbench.elements 不应为空");
+    assert.ok(Object.keys(first.workbench.contracts).length > 0, "workbench.contracts 不应为空");
+    assert.ok(Object.keys(first.workbench.wirings).length > 0, "workbench.wirings 不应为空");
+    assert.ok(typeof first.workbench.explain.missing === "number", "workbench.explain 应包含覆盖统计");
+
+    const indexDiagram = first.diagrams.find((d) => d.id === "index");
+    assert.ok(indexDiagram?.scene !== null && (indexDiagram?.scene?.nodes.length ?? 0) > 0, "C4 视图应携带 SpatialScene");
+
     const { chromium } = await loadDiagramTools();
     const browser = await chromium.launch();
     try {
@@ -82,42 +99,92 @@ export async function verifyServeViewer(): Promise<number> {
       await page.waitForSelector("#node-shop");
       assert.equal(await page.evaluate(() => location.hash), "#/index");
 
-      await page.focus("#node-shop");
-      await page.keyboard.press("Enter");
+      await page.click("#node-shop");
+      await page.waitForSelector("#inspector.open");
+      assert.ok(await page.locator("#node-shop").evaluate((el) => el.classList.contains("is-selected")), "单击应激活 1-hop Ego-Focus 选中态");
+      assert.equal(await page.evaluate(() => location.hash), "#/index", "单击节点不应直接离开当前 C4 画布");
+
+      await page.locator("#node-shop .wb-node-drill").click();
       await page.waitForFunction(() => location.hash === "#/shopLayer");
       assert.equal(await page.locator("#ssot-route").inputValue(), "shopLayer");
 
+      await page.click("#backBtn");
+      await page.waitForFunction(() => location.hash === "#/index");
+      await page.waitForSelector("#node-shop");
+      await page.focus("#node-shop");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => location.hash === "#/shopLayer");
+
       await page.waitForSelector("#node-shop-api");
       await page.click("#node-shop-api");
+      await page.waitForSelector("#inspector.open");
+      assert.equal(await page.evaluate(() => location.hash), "#/shopLayer", "单击契约组件应在画布右侧打开检视器而非立刻跳走");
+      await page.click('#inspector-tabs [data-insp-tab="contract"]');
+      await page.waitForSelector("#insp-contract");
+      assert.ok((await page.locator("#inspector-body .insp-op-item").count()) > 0, "右侧契约标签应内联展示操作规则");
+
+      await page.click('#inspector [data-insp-open="contract:shop_api"]');
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
       assert.ok((await page.locator("#sheet-host details.formula").count()) > 0, "契约页应有可展开原公式");
 
-      await page.click("#status");
-      await page.waitForSelector("#diag-drawer.open");
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(() => !document.getElementById("diag-drawer")?.classList.contains("open"));
-
-      await page.fill("#search", "不存在的视图关键字");
-      await page.waitForSelector(".tree-empty");
-      await page.click('[data-clear-search="1"]');
-      await page.waitForFunction(() => document.querySelectorAll(".tree-empty").length === 0);
+      await page.click('#sheet-host [data-deep-tab="types"]');
+      await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("类型结构"));
+      await page.click('#sheet-host [data-deep-tab="rules"]');
+      await page.waitForSelector("#sheet-host details.formula");
 
       const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
       assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
-      await exTrigger.first().focus();
-      await page.keyboard.press("Enter");
+      await exTrigger.first().click();
       await page.waitForFunction(() => location.hash === "#/examples%3Ashop_api");
 
       await page.click("#backBtn");
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
       await page.click("#backBtn");
       await page.waitForFunction(() => location.hash === "#/shopLayer");
+      await page.click("#fwdBtn");
+      await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
+      await page.click("#backBtn");
+      await page.waitForFunction(() => location.hash === "#/shopLayer");
       await page.click('#crumbs [data-crumb="index"]');
       await page.waitForFunction(() => location.hash === "#/index");
 
+      await page.click("#status");
+      await page.waitForSelector("#diag-drawer.open");
+      await page.click('#diag-tabs [data-diag-tab="explain"]');
+      await page.waitForFunction(() => (document.getElementById("diag-summary")?.textContent ?? "").includes("覆盖"));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("diag-drawer")?.classList.contains("open"));
+
+      await page.click("#explainStatusBtn");
+      await page.waitForSelector("#diag-drawer.open");
+      assert.ok(await page.locator('#diag-tabs [data-diag-tab="explain"]').evaluate((el) => el.classList.contains("active")));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("diag-drawer")?.classList.contains("open"));
+
+      await page.click("#flowsBtn");
+      await page.waitForSelector("#flows-menu.open");
+      await page.locator("#flows-menu [data-flow-pick]").first().click();
+      await page.waitForSelector("#flow-player.open");
+      const firstStepTitle = await page.locator("#flow-step-body .flow-step-title").textContent();
+      assert.ok(Boolean(firstStepTitle && firstStepTitle.trim().length > 0), "流程步进器应显示当前步骤");
+      await page.click("#flow-close");
+      await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
+
+      await page.click("#navToggle");
+      await page.waitForFunction(() => !document.getElementById("app")?.classList.contains("nav-closed"));
+      await page.fill("#search", "不存在的视图关键字");
+      await page.waitForSelector(".tree-empty");
+      await page.click('[data-clear-search="1"]');
+      await page.waitForFunction(() => document.querySelectorAll(".tree-empty").length === 0);
+
+      await page.click("#tabModel");
+      await page.waitForSelector('#model-tree [data-model-fqn="shop.api"]');
+      await page.click("#tabViews");
+      await page.waitForSelector('#tree [data-nav="layers"]');
+
       await page.click('#tree [data-nav="layers"]');
       await page.waitForSelector("#node-shop_api");
-      await page.click("#node-shop_api");
+      await page.dblclick("#node-shop_api");
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
 
       await page.click('#tree [data-nav="wirings"]');
@@ -129,6 +196,10 @@ export async function verifyServeViewer(): Promise<number> {
       if ((await traceTrigger.count()) > 0) {
         await traceTrigger.first().click();
         await page.waitForFunction(() => location.hash.startsWith("#/trace%3A"));
+        await page.waitForSelector("#dv-step-counter");
+        const beforeStep = await page.locator("#dv-step-counter").textContent();
+        await page.keyboard.press("j");
+        await page.waitForFunction((prev) => document.getElementById("dv-step-counter")?.textContent !== prev, beforeStep);
       }
 
       await page.evaluate(() => {
@@ -150,8 +221,10 @@ export async function verifyServeViewer(): Promise<number> {
     writeFileSync(model, `${readFileSync(model, "utf8")}\nthis is not likec4\n`);
     await until(() => text().includes("构建失败"), 180_000, `坏掉的设计文件：\n${text()}`);
     await until(() => readEmbeddedSite(indexPath).state.kind === "failed", 30_000, "页面状态栏写明构建失败");
-    assert.ok(readEmbeddedSite(indexPath).diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
-    return 23;
+    const failedSite = readEmbeddedSite(indexPath);
+    assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
+    assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
+    return 36;
   } finally {
     server.kill();
     await server.exited;

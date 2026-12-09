@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import { baseChanges } from "./src/base";
+import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
 import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
@@ -391,6 +392,7 @@ async function status(l: Layout, o: CheckOptions): Promise<number> {
 type Command =
   | { readonly kind: "setup" }
   | { readonly kind: "hotspots"; readonly path: string; readonly args: readonly string[] }
+  | { readonly kind: "explain"; readonly explain: ExplainCliCommand }
   | { readonly kind: "gen"; readonly l: Layout }
   | { readonly kind: "render"; readonly l: Layout; readonly out: string | null }
   | { readonly kind: "serve"; readonly l: Layout }
@@ -404,12 +406,17 @@ type Parsed =
   | { readonly kind: "evalUsage"; readonly message: string };
 
 const USAGE =
-  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] | render <design> [--out <dir>] | serve <design> | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... | status <design> [--deadline 秒] | hotspots <path> [--top N] [--since <日期>]";
+  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] | render <design> [--out <dir>] | serve <design> | explain check <design> [--json] [--module <name>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) | explain prune <design> | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... | status <design> [--deadline 秒] | hotspots <path> [--top N] [--since <日期>]";
 
 function parseCommand(argv: readonly string[]): Parsed {
   const [cmd, dir, ...rest] = argv;
   if (cmd === "setup" && dir === undefined) return { kind: "command", command: { kind: "setup" } };
   if (cmd === "hotspots" && dir) return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
+  if (cmd === "explain") {
+    const parsed = parseExplainArgs(argv.slice(1));
+    if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
+    return { kind: "command", command: { kind: "explain", explain: parsed.command } };
+  }
   if (cmd === "eval") {
     if (!dir) return { kind: "evalUsage", message: "eval requires <design>" };
     const parsed = parseEvalArgs(rest);
@@ -488,6 +495,9 @@ async function main(argv: readonly string[]): Promise<number> {
     case "hotspots":
       exitOnSignal();
       return hotspotsCommand(command.path, command.args);
+    case "explain":
+      exitOnSignal();
+      return runExplainCommand(command.explain);
     case "gen":
       exitOnSignal();
       return gen(command.l);

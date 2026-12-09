@@ -113,7 +113,7 @@ export async function baseChanges(
     const path = relative(rel, file);
     const [dir, ...restParts] = path.split("/");
     const name = restParts.join("/");
-    if (dir === ".gen" || path === "requirements.md") continue; // 生成物；需求清单不属于任何视图切片。
+    if (dir === ".gen" || path === "requirements.md" || dir === "explain") continue;
     if (dir === "structure" && name.endsWith(".c4")) {
       structureTouched ??= path;
       continue;

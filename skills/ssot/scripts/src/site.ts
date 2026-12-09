@@ -162,12 +162,12 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       switch (view.type) {
         case "element": {
           const diagram = projectC4View(s, view);
-          diagrams.push(c4Entry(s, view, "view", diagram, await c4Svg(diagram, links.drills(diagram, view.id))));
+          diagrams.push(c4Entry(s, view, "view", diagram, await c4Svg(diagram, links.drills(diagram, view.id), undefined, "zh")));
           break;
         }
         case "deployment": {
           const diagram = projectDeploymentView(s, view);
-          diagrams.push(c4Entry(s, view, "deployment", diagram, await c4Svg(diagram, links.drills(diagram, view.id))));
+          diagrams.push(c4Entry(s, view, "deployment", diagram, await c4Svg(diagram, links.drills(diagram, view.id), undefined, "zh")));
           break;
         }
         case "dynamic":
@@ -182,7 +182,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const layerDrills = new Map<string, Drill>(
         layers.modules.map((m) => [m.module, { kind: "box", diagram: `contract:${m.module}`, node: null }]),
       );
-      diagrams.push(layersEntry(layers, await layersSvg(layers, layerDrills), contractNames));
+      diagrams.push(layersEntry(layers, await layersSvg(layers, layerDrills, contractNames, "zh"), contractNames));
     }
 
     for (const m of contractModules) {
@@ -195,11 +195,12 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       }));
       const home = links.home(box.element);
       const homeView = home === "layers" ? null : home;
+      const elementTitle = s.elements.get(box.element)?.title ?? box.element;
       const example = examples.find((e) => e.name === m.name);
-      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, { homeView, hasExamples: example !== undefined })));
+      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, { homeView, hasExamples: example !== undefined, elementTitle })));
       if (example !== undefined) {
         const d = projectExamples(example);
-        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary, homeView)));
+        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary, homeView, elementTitle)));
       }
       const drills: BoxDrills = { promises: `promises:${m.name}`, access: table !== undefined ? `access:${m.name}` : null, types: `types:${m.name}`, typeIds: typeIdsByName(types) };
       diagrams.push(boxEntry(links, box, await boxSvg(box, drills)));

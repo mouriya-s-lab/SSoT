@@ -76,11 +76,14 @@ export async function verifyServeViewer(): Promise<number> {
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
       await page.goto(pathToFileURL(indexPath).href);
       await page.waitForSelector("#node-shop");
       assert.equal(await page.evaluate(() => location.hash), "#/index");
 
-      await page.click("#node-shop");
+      await page.focus("#node-shop");
+      await page.keyboard.press("Enter");
       await page.waitForFunction(() => location.hash === "#/shopLayer");
       assert.equal(await page.locator("#ssot-route").inputValue(), "shopLayer");
 
@@ -89,9 +92,20 @@ export async function verifyServeViewer(): Promise<number> {
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
       assert.ok((await page.locator("#sheet-host details.formula").count()) > 0, "契约页应有可展开原公式");
 
+      await page.click("#status");
+      await page.waitForSelector("#diag-drawer.open");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("diag-drawer")?.classList.contains("open"));
+
+      await page.fill("#search", "不存在的视图关键字");
+      await page.waitForSelector(".tree-empty");
+      await page.click('[data-clear-search="1"]');
+      await page.waitForFunction(() => document.querySelectorAll(".tree-empty").length === 0);
+
       const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
       assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
-      await exTrigger.first().click();
+      await exTrigger.first().focus();
+      await page.keyboard.press("Enter");
       await page.waitForFunction(() => location.hash === "#/examples%3Ashop_api");
 
       await page.click("#backBtn");
@@ -123,6 +137,7 @@ export async function verifyServeViewer(): Promise<number> {
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
       await page.waitForFunction(() => location.hash === "#/shopLayer");
+      assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
     } finally {
       await browser.close();
     }
@@ -136,7 +151,7 @@ export async function verifyServeViewer(): Promise<number> {
     await until(() => text().includes("构建失败"), 180_000, `坏掉的设计文件：\n${text()}`);
     await until(() => readEmbeddedSite(indexPath).state.kind === "failed", 30_000, "页面状态栏写明构建失败");
     assert.ok(readEmbeddedSite(indexPath).diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
-    return 18;
+    return 23;
   } finally {
     server.kill();
     await server.exited;

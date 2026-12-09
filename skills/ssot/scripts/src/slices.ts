@@ -1,7 +1,7 @@
 // 切片归属：一个元素、关系、视图或文件由哪个写作叶子、在哪个 scope 下写。status 与 check --base 共用这里的定义。
 // scope 的取值：write-level 取视图 id，元素还没有视图时取元素 fqn；write-contract 取元素 fqn；
 // write-behavior 取 Quint 模块名；write-deploy 取部署视图 id。
-import type { Structure } from "./compile/likec4";
+import type { C4View, Structure } from "./compile/likec4";
 
 export type Leaf = "ssot-write-level" | "ssot-write-deploy" | "ssot-write-contract" | "ssot-write-behavior";
 
@@ -43,5 +43,21 @@ export function viewSlice(s: Structure, id: string): Slice {
   return { skill: "ssot-write-level", scope: v?.viewOf ? levelScope(s, v.viewOf) : id };
 }
 
+export function deploymentSlice(s: Structure, id: string): Slice {
+  let current = id;
+  for (;;) {
+    let view: C4View | undefined;
+    for (const v of s.views) {
+      if (!v.declared || !v.deployment?.placements.some((p) => p.id === current)) continue;
+      const at = v.at;
+      const first = view?.at;
+      if (!first || (at && (at.file.localeCompare(first.file) || at.line - first.line || at.col - first.col) < 0)) view = v;
+    }
+    if (view) return { skill: "ssot-write-deploy", scope: view.id };
+    const parent = s.deployments.get(current)?.parent;
+    if (!parent) return { skill: "ssot-write-deploy", scope: current };
+    current = parent;
+  }
+}
 export const contractSlice = (fqn: string): Slice => ({ skill: "ssot-write-contract", scope: fqn });
 export const behaviorSlice = (module: string): Slice => ({ skill: "ssot-write-behavior", scope: module });

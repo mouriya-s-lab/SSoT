@@ -5,7 +5,7 @@
 // - 独立断言：检查投影、命令行为、诊断、信号处理、临时目录清理及 VDMJ 非公开 API。
 // 突变、status 与 VDMJ API 夹具的详细输出写进 /tmp 下的结果目录。
 //   bun tests/run.ts [--jobs N] [id ...]
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
@@ -14,6 +14,7 @@ import { cases as contractBody } from "./cases/contract-body";
 import { mutations as replay } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
+import { mutations as base } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
@@ -33,7 +34,17 @@ const HERE = import.meta.dir;
 const SSOT = join(HERE, "..", "scripts", "ssot.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 
-const all: readonly Mutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError];
+export interface Baseline {
+  readonly design: "base" | "example";
+  readonly committed: readonly Edit[];
+  readonly removed: readonly string[];
+}
+
+export interface FixtureMutation extends Mutation {
+  readonly baseline?: Baseline;
+}
+
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base];
 
 async function run(args: readonly string[]): Promise<{ code: number; out: string }> {
   const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -46,16 +57,31 @@ function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
 }
 
-/** 在 base 的副本上施加改动；失败时返回原因。 */
-async function copyWith(id: string, edits: readonly Edit[], regen: boolean): Promise<{ readonly dir: string } | { readonly failure: string }> {
-  const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
-  cpSync(join(HERE, "base"), dir, { recursive: true });
+function applyEdits(dir: string, edits: readonly Edit[]): string | null {
   for (const e of edits) {
     const path = join(dir, e.file);
     const text = e.find === null ? "" : readFileSync(path, "utf8");
-    if (e.find !== null && !text.includes(e.find)) return { failure: `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}` };
+    if (e.find !== null && !text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
     writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
   }
+  return null;
+}
+
+/** 在 base 的副本上施加改动；失败时返回原因。 */
+async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline): Promise<{ readonly dir: string } | { readonly failure: string }> {
+  const dir = mkdtempSync(`/tmp/ssot-fixture-${id}-`);
+  cpSync(baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
+  if (baseline) {
+    const failure = applyEdits(dir, baseline.committed);
+    if (failure !== null) return { failure };
+    for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
+      const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args]);
+      if (r.exitCode !== 0) return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+    }
+    for (const file of baseline.removed) rmSync(join(dir, file));
+  }
+  const failure = applyEdits(dir, edits);
+  if (failure !== null) return { failure };
   if (regen) await run(["gen", dir]);
   return { dir };
 }
@@ -67,8 +93,8 @@ interface Outcome {
   readonly line: string;
 }
 
-async function mutation(m: Mutation): Promise<Outcome> {
-  const copy = await copyWith(m.id, m.edits, m.regen);
+async function mutation(m: FixtureMutation): Promise<Outcome> {
+  const copy = await copyWith(m.id, m.edits, m.regen, m.baseline);
   if ("failure" in copy) return { id: m.id, expect: m.expect, ok: false, line: copy.failure };
   const r = await run(["check", copy.dir, ...(m.args ?? [])]);
   writeFileSync(join(RESULTS, `${m.id}.txt`), `# ${m.id}：${m.description}\n# 期望规则 ${m.expect}\n$ ssot check <copy> ${(m.args ?? []).join(" ")}\n${r.out}`);

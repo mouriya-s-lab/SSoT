@@ -255,8 +255,8 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     }
     if (f.project) {
       ds.push(...behaviorNameRules(s, f.project, behavior));
-      ds.push(...callRules(behavior, contract.callModules));
-      ds.push(...(await participantRules(behavior, f.project)));
+      ds.push(...callRules(s, behavior, contract.callModules));
+      ds.push(...(await participantRules(s, behavior, f.project)));
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }

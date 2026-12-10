@@ -10,7 +10,7 @@ spawns: false
 
 派发者给你：勘探范围 `scope`（仓库根目录，或某个子系统/容器/模块对应的代码路径）与设计目录路径（若已存在）。
 
-1. 先完整读 `ssot`、`ssot-judge`；若设计目录已存在，读 `<design>/structure/*.c4` 以对齐元素 fqn 与连接边界。不读 `contract/`、`behavior/`、`.gen/`。
+1. 先完整读 `ssot`、`ssot-judge`；若设计目录已存在，读 `<design>/structure/*.c4` 以对齐元素 fqn 与连接边界。不读 `theory/`、`contract/`、`behavior/`、`.gen/`。
 2. **第一步：量化找出改动最多的文件与协同热点。** 用 `bash` 运行 `ssot hotspots <路径> [--top N]`，拿到：
    - 改动次数（`commits`）、修复提交次数（`fixCommits`）与行改动量（`churn`）最高的文件榜单（`files`）与模块榜单（`modules`）；
    - 反复在同一修复提交里协同改动的文件对（`coChanges`，揭示跨文件或跨边界的隐式不变量耦合）；

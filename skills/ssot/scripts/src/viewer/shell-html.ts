@@ -43,6 +43,7 @@ ${WORKBENCH_CSS}</style>
 <input type="hidden" id="ssot-nav" value="closed">
 <input type="hidden" id="ssot-inspect" value="">
 <div id="app" class="nav-closed">
+  <div id="sheet-top-scrim" aria-hidden="true"></div>
   <div id="hud-top-bar">
     <div id="hud-nav-pill" class="hud-pill" role="toolbar" aria-label="视图导航">
       <button type="button" class="hud-icon-btn" id="homeBtn" title="返回系统总览" aria-label="返回系统总览">${ICON_HOME}</button>
@@ -71,21 +72,25 @@ ${WORKBENCH_CSS}</style>
       <button type="button" class="hud-btn pill-surface" id="flowsBtn" aria-expanded="false" aria-controls="flows-menu" title="在画布上逐步高亮并发流程与轨迹">${ICON_FLOW}<span>流程</span><span class="hud-count-pill" id="flowsCount">0</span>${ICON_CHEVRON_DOWN}</button>
       <div id="flows-menu" role="menu" aria-label="选择并发流程"></div>
     </div>
-    <button type="button" class="hud-btn pill-surface" id="filterBtn" aria-expanded="false" aria-controls="filter-strip" title="按验证覆盖、分组标签或节点种类高亮">${ICON_FILTER}<span>透镜与图例</span>${ICON_CHEVRON_DOWN}</button>
-    <div id="filter-strip" role="group" aria-label="透镜过滤"></div>
+    <div class="lens-dropdown-wrap">
+      <button type="button" class="hud-btn pill-surface" id="filterBtn" aria-expanded="false" aria-controls="filter-strip" title="按验证覆盖、分组标签或节点种类高亮">${ICON_FILTER}<span>透镜与图例</span>${ICON_CHEVRON_DOWN}</button>
+      <div id="filter-strip" role="dialog" aria-label="透镜与图例过滤"></div>
+    </div>
     <button type="button" class="hud-btn pill-surface" id="edgeLabelModeBtn" title="切换连线标签显示方式：自动 / 全部 / 仅悬停">${ICON_EDGE_LABEL}<span id="edgeLabelModeText">边标签: 自动</span></button>
   </div>
 
   <section id="flow-player" role="region" aria-label="画布流程步进器">
     <div class="flow-player-top">
-      <div class="flow-player-selects">
-        <select id="flow-trace-select" class="flow-select" aria-label="选择轨迹或路径"></select>
-        <select id="flow-step-select" class="flow-select" aria-label="选择步骤"></select>
-      </div>
+      <span id="flow-title" class="flow-player-title"></span>
+      <select id="flow-trace-select" class="flow-select" aria-label="选择轨迹或路径"></select>
+      <span id="flow-static-badge" class="flow-static-badge hidden">静态路径 · 待模拟</span>
       <div class="flow-player-actions">
         <button type="button" class="hud-icon-btn" id="flow-open-sheet" title="在全屏泳道故事板中打开" aria-label="打开全屏泳道故事板">${ICON_EXPAND_SHEET}</button>
         <button type="button" class="hud-icon-btn" id="flow-close" title="关闭流程步进器 (Esc)" aria-label="关闭流程步进器">${ICON_CLOSE}</button>
       </div>
+    </div>
+    <div class="flow-player-step-row">
+      <select id="flow-step-select" class="flow-select" aria-label="选择步骤"></select>
     </div>
     <div class="flow-player-controls">
       <button type="button" class="flow-ctrl-btn" id="flow-restart" title="回到第 1 步" aria-label="回到第 1 步">${ICON_RESTART}</button>
@@ -101,7 +106,7 @@ ${WORKBENCH_CSS}</style>
     <button type="button" class="hud-icon-btn" id="zoomIn" title="放大 (+)" aria-label="放大">${ICON_ZOOM_IN}</button>
     <span class="hud-sep" aria-hidden="true"></span>
     <button type="button" class="hud-btn" id="fit" title="适应画布或聚焦当前选中节点 (F)" aria-label="适应画布或聚焦当前选中节点">${ICON_FIT}<span>适应</span></button>
-    <button type="button" class="hud-icon-btn" id="download" title="下载静态 SVG" aria-label="下载静态 SVG">${ICON_DOWNLOAD}</button>
+    <button type="button" class="hud-icon-btn" id="download" title="导出架构图 SVG" aria-label="导出架构图 SVG">${ICON_DOWNLOAD}</button>
   </div>
 
   <div id="rescue-toast" role="status" aria-live="polite">

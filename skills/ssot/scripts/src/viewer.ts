@@ -182,6 +182,9 @@ const COORDINATOR_JS = String.raw`
   const edgeLabelModeBtn = $("edgeLabelModeBtn");
   const edgeLabelModeText = $("edgeLabelModeText");
   const flowPlayer = $("flow-player");
+  const flowPlayerTop = flowPlayer ? flowPlayer.querySelector(".flow-player-top") : null;
+  const flowTitle = $("flow-title");
+  const flowStaticBadge = $("flow-static-badge");
   const flowTraceSelect = $("flow-trace-select");
   const flowStepSelect = $("flow-step-select");
   const flowOpenSheet = $("flow-open-sheet");
@@ -246,6 +249,7 @@ const COORDINATOR_JS = String.raw`
   let lastHash = "";
   let firstMatch = null;
   let activeDiagTab = "diag";
+  let explainFilter = "all";
   let routeNoticeTimer = 0;
   const foldedViews = new Set();
   const foldedModel = new Set();
@@ -338,18 +342,64 @@ const COORDINATOR_JS = String.raw`
     }
   }
 
+  function positionViewMetaPopover() {
+    if (!viewMetaPopover.classList.contains("open")) return;
+    const btn = $("viewMetaBtn");
+    if (!btn) return;
+    const br = btn.getBoundingClientRect();
+    const pr = viewMetaPopover.getBoundingClientRect();
+    const w = pr.width || Math.min(360, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - w - 12, Math.round(br.left)));
+    viewMetaPopover.style.left = left + "px";
+  }
+
+  function positionFilterStrip() {
+    if (!filterStrip.classList.contains("open")) return;
+    filterStrip.style.left = "0px";
+    const r = filterStrip.getBoundingClientRect();
+    if (r.right > window.innerWidth - 10) {
+      const shift = Math.round(window.innerWidth - 10 - r.right);
+      filterStrip.style.left = shift + "px";
+    }
+  }
+
+  function positionFlowPlayer() {
+    if (!flowPlayer.classList.contains("open")) return;
+    const isShort = window.innerHeight <= 540;
+    const lensRect = hudLensRow.getBoundingClientRect();
+    const top = lensRect.bottom > 0 ? Math.round(lensRect.bottom + 8) : (isShort ? 82 : 98);
+    flowPlayer.style.top = top + "px";
+    const inHost = document.documentElement.classList.contains("in-artideck");
+    const zoomRect = hudZoomPill && !hudZoomPill.classList.contains("hidden") ? hudZoomPill.getBoundingClientRect() : null;
+    const flowRect = flowPlayer.getBoundingClientRect();
+    let bottomLimit = window.innerHeight - (inHost ? 112 : 20);
+    if (zoomRect && zoomRect.width > 0 && zoomRect.height > 0) {
+      const horizOverlap = flowRect.left < zoomRect.right + 8 && flowRect.right > zoomRect.left - 8;
+      if (horizOverlap && zoomRect.top > top + 80) {
+        bottomLimit = Math.min(bottomLimit, Math.round(zoomRect.top - 10));
+      }
+    }
+    const maxH = Math.max(160, bottomLimit - top);
+    flowPlayer.style.maxHeight = maxH + "px";
+  }
+
   function setNavOpen(open) {
     app.classList.toggle("nav-closed", !open);
     navToggle.classList.toggle("active", open);
     navToggle.setAttribute("aria-expanded", open ? "true" : "false");
     navInput.value = open ? "open" : "closed";
+    positionFlowPlayer();
+    positionFilterStrip();
   }
 
   function setViewMetaOpen(open) {
     viewMetaPopover.classList.toggle("open", open);
     const btn = $("viewMetaBtn");
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) renderViewMetaPopover();
+    if (open) {
+      renderViewMetaPopover();
+      positionViewMetaPopover();
+    }
   }
 
   function setFlowsMenuOpen(open) {
@@ -363,7 +413,11 @@ const COORDINATOR_JS = String.raw`
     if (open) setFlowsMenuOpen(false);
     filterStrip.classList.toggle("open", open);
     filterBtn.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) renderFilterStrip();
+    if (open) {
+      renderFilterStrip();
+      positionFilterStrip();
+    }
+    positionFlowPlayer();
   }
 
   function setHelpOpen(open) {
@@ -437,25 +491,57 @@ const COORDINATOR_JS = String.raw`
         return;
       }
       const total = ex.fresh + ex.stale + ex.missing;
+      const filterPills = [
+        { id: "all", label: "全部 " + (ex.items || []).length },
+        ...(ex.stale > 0 ? [{ id: "stale", label: "待更新 " + ex.stale }] : []),
+        ...(ex.orphaned > 0 ? [{ id: "orphaned", label: "孤立 " + ex.orphaned }] : []),
+        ...(ex.missing > 0 ? [{ id: "missing", label: "未讲解 " + ex.missing }] : []),
+        ...(ex.fresh > 0 ? [{ id: "fresh", label: "最新 " + ex.fresh }] : []),
+      ];
+      if (!filterPills.some((p) => p.id === explainFilter)) explainFilter = "all";
       diagSummary.innerHTML =
         '<span class="insp-chip insp-chip-ok">最新 ' + ex.fresh + "</span>" +
         (ex.stale > 0 ? '<span class="insp-chip insp-chip-warn">待更新 ' + ex.stale + "</span>" : "") +
         (ex.missing > 0 ? '<span class="insp-chip">未讲解 ' + ex.missing + "</span>" : "") +
         (ex.orphaned > 0 ? '<span class="insp-chip insp-chip-danger">孤立 ' + ex.orphaned + "</span>" : "") +
-        '<span class="insp-chip">覆盖 ' + ex.fresh + "/" + total + "</span>";
+        '<span class="insp-chip">覆盖 ' + ex.fresh + "/" + total + "</span>" +
+        '<div class="diag-filter-row">' +
+          filterPills.map((p) =>
+            '<button type="button" class="diag-filter-pill' + (explainFilter === p.id ? " active" : "") + '" data-explain-filter="' + esc(p.id) + '">' + esc(p.label) + "</button>"
+          ).join("") +
+        "</div>";
 
       const rank = (s) => (s === "stale" ? 0 : s === "orphaned" ? 1 : s === "missing" ? 2 : 3);
-      const sorted = (ex.items || []).slice().sort((a, b) => rank(a.status) - rank(b.status) || a.module.localeCompare(b.module) || a.key.localeCompare(b.key));
+      const sorted = (ex.items || [])
+        .filter((it) => explainFilter === "all" || it.status === explainFilter)
+        .slice()
+        .sort((a, b) => rank(a.status) - rank(b.status) || a.module.localeCompare(b.module) || a.key.localeCompare(b.key));
       if (sorted.length === 0) {
-        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前设计暂无需要跟踪的契约或接线讲解条目。</div>';
+        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前筛选下暂无讲解条目。</div>';
         return;
       }
+      const explainNodeAnchor = (key) => {
+        if (!key) return null;
+        if (key.startsWith("op:")) return key.slice(3);
+        if (key.startsWith("state:")) return key;
+        if (key.startsWith("action:")) return "step:" + key.slice(7);
+        if (key.startsWith("property:")) return key;
+        if (key.startsWith("target:")) return key;
+        return null;
+      };
       diagList.innerHTML = sorted.map((it) => {
         const stLabel = it.status === "fresh" ? "最新" : it.status === "stale" ? "待更新" : it.status === "orphaned" ? "孤立" : "未讲解";
         const stCls = it.status === "stale" ? "sev-warning" : it.status === "orphaned" ? "sev-error" : "";
-        const sevTxtCls = it.status === "stale" ? "diag-sev-warning" : it.status === "orphaned" ? "diag-sev-error" : "diag-sev-info";
+        const sevTxtCls = it.status === "stale"
+          ? "diag-sev-warning"
+          : it.status === "orphaned"
+            ? "diag-sev-error"
+            : it.status === "fresh"
+              ? "diag-sev-ok"
+              : "diag-sev-muted";
+        const anchor = explainNodeAnchor(it.key);
         const jump = it.diagramId && byId.has(it.diagramId)
-          ? '<button type="button" class="diag-jump" data-diag-open="' + esc(it.diagramId) + '">定位 →</button>'
+          ? '<button type="button" class="diag-jump" data-diag-open="' + esc(it.diagramId) + '"' + (anchor ? ' data-diag-node="' + esc(anchor) + '"' : "") + ">定位 →</button>"
           : "";
         return '<div class="diag-item ' + stCls + '">' +
           '<div class="diag-item-top">' +
@@ -585,12 +671,16 @@ const COORDINATOR_JS = String.raw`
     const items = wirings.map((w) => {
       const active = state.flow && state.flow.wiringModule === w.module;
       const traceCount = w.traces ? Object.keys(w.traces).length : 0;
+      const stepCount = (w.tracks || []).reduce((acc, tr) => acc + (tr.steps ? tr.steps.length : 0), 0) + (w.crashSteps ? w.crashSteps.length : 0);
       const stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
+      const modPrefix = w.title !== w.module ? w.module + " · " : "";
+      const leftMeta = traceCount > 0 ? modPrefix + traceCount + " 条轨迹" : modPrefix + stepCount + " 步 · 待模拟";
+      const rightMeta = traceCount > 0 ? stText : "";
       return '<button type="button" class="flow-menu-item' + (active ? " active" : "") + '" data-flow-pick="' + esc(w.module) + '">' +
         "<span>" + esc(w.title) + "</span>" +
         '<span class="flow-menu-meta">' +
-          "<span>" + esc(w.module) + " · " + traceCount + " 条轨迹</span>" +
-          "<span>" + stText + "</span>" +
+          "<span>" + esc(leftMeta) + "</span>" +
+          (rightMeta ? "<span>" + stText + "</span>" : "") +
         "</span>" +
       "</button>";
     });
@@ -616,10 +706,10 @@ const COORDINATOR_JS = String.raw`
     }
     const out = [];
     for (const tr of wiring.tracks || []) {
-      for (const s of tr.steps || []) out.push({ kind: "static", num: s.seq || String(out.length + 1), title: s.title, step: s });
+      for (const s of tr.steps || []) out.push({ kind: "static", num: String(out.length + 1), title: s.title, track: s.track || tr.title || "", step: s });
     }
     for (const s of wiring.crashSteps || []) {
-      out.push({ kind: "static", num: s.seq || String(out.length + 1), title: s.title, step: s });
+      out.push({ kind: "static", num: String(out.length + 1), title: s.title, track: s.track || "故障扰动", step: s });
     }
     return out;
   }
@@ -627,27 +717,42 @@ const COORDINATOR_JS = String.raw`
   function renderFlowPlayer() {
     if (!state.flow || !wb || !wb.wirings || !wb.wirings[state.flow.wiringModule] || !isSpatialDiagram(state.current)) {
       flowPlayer.classList.remove("open");
+      flowPlayer.style.top = "";
+      flowPlayer.style.maxHeight = "";
       flowsBtn.classList.remove("active");
       return;
     }
     const w = wb.wirings[state.flow.wiringModule];
     flowPlayer.classList.add("open");
-    const lensRect = hudLensRow.getBoundingClientRect();
-    if (lensRect.bottom > 0) {
-      flowPlayer.style.top = Math.round(lensRect.bottom + 8) + "px";
-    }
     flowsBtn.classList.add("active");
+
+    const displayTitle = w.title || w.module;
+    if (flowTitle) {
+      flowTitle.textContent = displayTitle;
+      flowTitle.title = displayTitle;
+    }
 
     const traceKeys = w.traces ? Object.keys(w.traces) : [];
     traceKeys.sort((a, b) => (a === "violation" ? -1 : b === "violation" ? 1 : a.localeCompare(b)));
-    const traceOpts = ['<option value="__static__">静态流程路径</option>'];
-    for (const tk of traceKeys) {
-      const t = w.traces[tk];
-      const prefix = t.kind === "violation" ? "违例 · " : "场景 · ";
-      traceOpts.push('<option value="' + esc(tk) + '">' + esc(prefix + t.title) + "</option>");
+    if (traceKeys.length === 0) {
+      flowTraceSelect.classList.add("hidden");
+      if (flowStaticBadge) flowStaticBadge.classList.remove("hidden");
+      if (flowPlayerTop) flowPlayerTop.classList.remove("has-traces");
+      flowTraceSelect.innerHTML = '<option value="__static__">静态流程路径</option>';
+      flowTraceSelect.value = "__static__";
+    } else {
+      flowTraceSelect.classList.remove("hidden");
+      if (flowStaticBadge) flowStaticBadge.classList.add("hidden");
+      if (flowPlayerTop) flowPlayerTop.classList.add("has-traces");
+      const traceOpts = ['<option value="__static__">静态流程路径</option>'];
+      for (const tk of traceKeys) {
+        const t = w.traces[tk];
+        const prefix = t.kind === "violation" ? "违例 · " : "场景 · ";
+        traceOpts.push('<option value="' + esc(tk) + '">' + esc(prefix + t.title) + "</option>");
+      }
+      flowTraceSelect.innerHTML = traceOpts.join("");
+      flowTraceSelect.value = state.flow.traceKey && w.traces && w.traces[state.flow.traceKey] ? state.flow.traceKey : "__static__";
     }
-    flowTraceSelect.innerHTML = traceOpts.join("");
-    flowTraceSelect.value = state.flow.traceKey && w.traces && w.traces[state.flow.traceKey] ? state.flow.traceKey : "__static__";
 
     const steps = getActiveFlowSteps(w, state.flow.traceKey);
     if (steps.length === 0) {
@@ -656,6 +761,7 @@ const COORDINATOR_JS = String.raw`
       flowNext.disabled = true;
       flowRestart.disabled = true;
       flowStepBody.innerHTML = '<div class="muted">当前流程暂无可回放步骤。</div>';
+      positionFlowPlayer();
       return;
     }
     const idx = Math.max(0, Math.min(steps.length - 1, state.flow.stepIndex || 0));
@@ -684,6 +790,9 @@ const COORDINATOR_JS = String.raw`
       } else if (r.actorName) {
         routeHtml = '<div class="flow-step-route"><span class="insp-chip">' + esc(r.actorName) + "</span></div>";
       }
+      const noEndpointNote = !r.actorElementFqn && !r.call && !(r.sentMessages && r.sentMessages.length > 0) && !(r.recvMessages && r.recvMessages.length > 0) && !(r.restarts && r.restarts.length > 0)
+        ? '<div class="flow-step-note">' + (r.kind === "restart" ? "故障扰动步骤：已高亮本流程全部参与节点。" : "环境 / 内部步骤：已高亮本流程参与节点。") + "</div>"
+        : "";
       const changed = (r.cells || []).filter((c) => c.changed);
       const diffHtml = changed.length > 0
         ? '<div class="flow-step-diff">' + changed.map((c) =>
@@ -695,53 +804,88 @@ const COORDINATOR_JS = String.raw`
       flowStepBody.innerHTML =
         '<div class="flow-step-title">' + esc(active.num + ". " + active.title) + "</div>" +
         routeHtml +
+        noEndpointNote +
         diffHtml;
     } else {
       const st = active.step;
+      const trackName = st.track || active.track || "";
+      const trackHtml = trackName ? '<span class="insp-chip">' + esc(trackName) + "</span>" : "";
       const callsHtml = (st.calls || []).map((c) => {
         const ops = (c.operations || []).map((o) => o.title).join("、");
         return '<span class="insp-chip insp-chip-contract">' + esc((c.kind === "call" ? "调用 " : "读取 ") + c.contractTitle + (ops ? "·" + ops : "")) + "</span>";
       }).join("");
+      const hasActor = Boolean(st.actorName);
+      const hasCalls = Boolean(callsHtml);
+      const routeParts = [];
+      if (trackHtml) routeParts.push(trackHtml);
+      if (hasActor) routeParts.push('<span class="insp-chip">' + esc(st.actorName) + "</span>");
+      if (hasActor && hasCalls) routeParts.push(icons().arrowRight);
+      if (hasCalls) routeParts.push(callsHtml);
+      const noEndpointNote = !st.actorElementFqn && !(st.calls && st.calls.length > 0)
+        ? '<div class="flow-step-note">' + (st.isCrash ? "故障扰动步骤：已高亮本流程全部参与节点。" : "环境 / 内部步骤：无直接契约调用，已高亮本流程参与节点。") + "</div>"
+        : "";
       flowStepBody.innerHTML =
         '<div class="flow-step-title">' + esc(active.num + ". " + active.title) + "</div>" +
-        '<div class="flow-step-route">' +
-          (st.actorName ? '<span class="insp-chip">' + esc(st.actorName) + "</span>" : "") +
-          (callsHtml ? icons().arrowRight + callsHtml : "") +
-        "</div>" +
+        (routeParts.length > 0 ? '<div class="flow-step-route">' + routeParts.join("") + "</div>" : "") +
+        noEndpointNote +
         (st.description ? "<div>" + esc(st.description) + "</div>" : "");
     }
+    positionFlowPlayer();
   }
 
   function renderFilterStrip() {
     const cur = state.current;
     const legend = cur && cur.scene && Array.isArray(cur.scene.legend) ? cur.scene.legend : [];
-    const hasActive = Boolean(state.lens.verification || state.lens.filterId || state.lens.focusOnly);
-    filterBtn.classList.toggle("active", Boolean(state.lens.verification || state.lens.filterId));
-    const chips = [];
-    chips.push(
-      '<button type="button" class="filter-chip' + (state.lens.verification ? " active" : "") + '" data-lens-verify="1">' +
-        '<span class="filter-swatch" style="background:#15803d"></span><span>验证覆盖</span>' +
-      "</button>"
+    const hasFilter = Boolean(state.lens.verification || state.lens.filterId);
+    if (!hasFilter && state.lens.focusOnly) state.lens.focusOnly = false;
+    const hasActive = Boolean(hasFilter || state.lens.focusOnly);
+    filterBtn.classList.toggle("active", hasFilter);
+
+    const groups = [];
+    groups.push(
+      '<div class="filter-group">' +
+        '<div class="filter-group-title">验证状态</div>' +
+        '<div class="filter-group-chips">' +
+          '<button type="button" class="filter-chip' + (state.lens.verification ? " active" : "") + '" data-lens-verify="1">' +
+            '<span class="filter-swatch" style="background:#15803d"></span><span>验证覆盖</span>' +
+          "</button>" +
+        "</div>" +
+      "</div>"
     );
-    for (const item of legend) {
-      if (item.category === "verification") continue;
-      const act = state.lens.filterId === item.id;
-      chips.push(
-        '<button type="button" class="filter-chip' + (act ? " active" : "") + '" data-lens-filter="' + esc(item.id) + '">' +
-          '<span class="filter-swatch" style="background:' + esc(item.color) + '"></span>' +
-          "<span>" + esc(item.label) + " (" + item.count + ")</span>" +
-        "</button>"
+
+    const byCat = [
+      { key: "kind", title: "节点类型" },
+      { key: "group", title: "业务分组" },
+      { key: "tag", title: "标签" },
+    ];
+    for (const cat of byCat) {
+      const items = legend.filter((item) => item.category === cat.key);
+      if (items.length === 0) continue;
+      groups.push(
+        '<div class="filter-group">' +
+          '<div class="filter-group-title">' + esc(cat.title) + "</div>" +
+          '<div class="filter-group-chips">' +
+            items.map((item) => {
+              const act = state.lens.filterId === item.id;
+              return '<button type="button" class="filter-chip' + (act ? " active" : "") + '" data-lens-filter="' + esc(item.id) + '">' +
+                '<span class="filter-swatch" style="background:' + esc(item.color) + '"></span>' +
+                "<span>" + esc(item.label) + " (" + item.count + ")</span>" +
+              "</button>";
+            }).join("") +
+          "</div>" +
+        "</div>"
       );
     }
-    chips.push(
-      '<button type="button" class="filter-chip' + (state.lens.focusOnly ? " active" : "") + '" data-lens-focus="1">' +
-        icons().focus + "<span>聚焦</span>" +
-      "</button>"
-    );
-    if (hasActive) {
-      chips.push('<button type="button" class="filter-chip" data-lens-clear="1">清除</button>');
-    }
-    filterStrip.innerHTML = chips.join("");
+
+    const footerHtml =
+      '<div class="filter-footer">' +
+        '<button type="button" class="filter-chip' + (state.lens.focusOnly ? " active" : "") + '" data-lens-focus="1"' + (!hasFilter ? " disabled" : "") + ">" +
+          icons().focus + "<span>聚焦</span>" +
+        "</button>" +
+        (hasActive ? '<button type="button" class="filter-chip" data-lens-clear="1">清除</button>' : "<span></span>") +
+      "</div>";
+
+    filterStrip.innerHTML = groups.join("") + footerHtml;
   }
 
   function updateEdgeLabelButton() {
@@ -822,7 +966,7 @@ const COORDINATOR_JS = String.raw`
     }
 
     searchWrap.classList.toggle("has-query", Boolean(q));
-    searchMeta.classList.toggle("visible", Boolean(q));
+    searchMeta.classList.toggle("visible", Boolean(q) && count > 0);
     if (q) searchCount.textContent = "匹配 " + count + " 项";
 
     if (parts.length === 0) {
@@ -941,7 +1085,7 @@ const COORDINATOR_JS = String.raw`
     }
 
     searchWrap.classList.toggle("has-query", Boolean(q));
-    searchMeta.classList.toggle("visible", Boolean(q));
+    searchMeta.classList.toggle("visible", Boolean(q) && count > 0);
     if (q) searchCount.textContent = "匹配 " + count + " 项";
 
     if (parts.length === 0) {
@@ -1005,13 +1149,9 @@ const COORDINATOR_JS = String.raw`
 
   function selectNode(nodeId, openInspector = true, panTo = false) {
     if (!state.current || !isSpatialDiagram(state.current)) return;
-    if (state.flow) {
-      state.flow = null;
-      renderFlowPlayer();
-      renderFlowsMenu();
-    }
     state.selected = { kind: "node", id: nodeId };
     app.classList.toggle("inspector-open", Boolean(openInspector));
+    positionFlowPlayer();
     canvas.syncHighlights();
     if (openInspector) inspector.render();
     else inspector.close();
@@ -1021,13 +1161,9 @@ const COORDINATOR_JS = String.raw`
 
   function selectEdge(edgeIndex, openInspector = true) {
     if (!state.current || !isSpatialDiagram(state.current)) return;
-    if (state.flow) {
-      state.flow = null;
-      renderFlowPlayer();
-      renderFlowsMenu();
-    }
     state.selected = { kind: "edge", index: edgeIndex };
     app.classList.toggle("inspector-open", Boolean(openInspector));
+    positionFlowPlayer();
     canvas.syncHighlights();
     if (openInspector) inspector.render();
     else inspector.close();
@@ -1037,33 +1173,62 @@ const COORDINATOR_JS = String.raw`
     state.selected = null;
     app.classList.remove("inspector-open");
     inspector.close();
+    positionFlowPlayer();
     if (isSpatialDiagram(state.current)) canvas.syncHighlights();
     if (state.sideTab === "model") renderModelTree(searchInput.value);
   }
 
-  function viewContainsAnyFqn(diagram, fqns) {
-    if (!diagram || !diagram.scene || !Array.isArray(fqns) || fqns.length === 0) return false;
-    const nodeFqns = new Set();
-    for (const n of diagram.scene.nodes || []) {
-      nodeFqns.add(n.id);
-      if (n.elementFqn) nodeFqns.add(n.elementFqn);
+  function scoreViewForWiring(diagram, w) {
+    if (!diagram || !isSpatialDiagram(diagram) || diagram.kind === "layers" || !diagram.scene) {
+      return { distinctNodes: 0, edges: 0 };
     }
-    for (const fqn of fqns) {
-      if (nodeFqns.has(fqn)) return true;
+    const nodes = diagram.scene.nodes || [];
+    const resolveInView = (fqn) => {
+      if (!fqn) return [];
+      const direct = [];
+      for (const n of nodes) {
+        if (n.elementFqn === fqn || n.id === fqn) direct.push(n.id);
+      }
+      if (direct.length > 0) return direct;
       if (wb && wb.elements) {
         let cur = wb.elements[fqn] ? wb.elements[fqn].parent : null;
-        while (cur) {
-          if (nodeFqns.has(cur)) return true;
+        const seen = new Set([fqn]);
+        while (cur && !seen.has(cur)) {
+          seen.add(cur);
+          const hit = [];
+          for (const n of nodes) {
+            if (n.elementFqn === cur || n.id === cur) hit.push(n.id);
+          }
+          if (hit.length > 0) return hit;
           cur = wb.elements[cur] ? wb.elements[cur].parent : null;
         }
       }
+      return [];
+    };
+    const distinct = new Set();
+    for (const fqn of w.participatingFqns || []) {
+      for (const id of resolveInView(fqn)) distinct.add(id);
     }
-    return false;
+    let edges = 0;
+    for (const e of diagram.scene.edges || []) {
+      if (e.source !== e.target && distinct.has(e.source) && distinct.has(e.target)) edges++;
+    }
+    return { distinctNodes: distinct.size, edges };
   }
 
-  function startFlow(wiringModule, traceKey = null, preferredViewId = null) {
+  function startFlow(wiringModule, traceKey = null, initialStepIndex = 0, maybePreferredViewId = null) {
     const w = wb && wb.wirings ? wb.wirings[wiringModule] : null;
     if (!w) return;
+    let resolvedStepIndex = 0;
+    let preferredViewId = null;
+    if (typeof initialStepIndex === "number" && Number.isFinite(initialStepIndex)) {
+      resolvedStepIndex = initialStepIndex;
+      if (typeof maybePreferredViewId === "string" && maybePreferredViewId) preferredViewId = maybePreferredViewId;
+    } else if (typeof initialStepIndex === "string" && initialStepIndex) {
+      preferredViewId = initialStepIndex;
+      if (typeof maybePreferredViewId === "number" && Number.isFinite(maybePreferredViewId)) resolvedStepIndex = maybePreferredViewId;
+    }
+
     let resolvedTraceKey = null;
     if (traceKey === "__static__") {
       resolvedTraceKey = null;
@@ -1075,17 +1240,28 @@ const COORDINATOR_JS = String.raw`
       else if (keys.length > 0) resolvedTraceKey = keys.sort()[0];
     }
 
+    const recDiag = w.recommendedViewId && byId.has(w.recommendedViewId) && byId.get(w.recommendedViewId).kind !== "layers"
+      ? byId.get(w.recommendedViewId)
+      : null;
     let targetView = null;
-    if (preferredViewId && byId.has(preferredViewId)) {
+    if (preferredViewId && byId.has(preferredViewId) && byId.get(preferredViewId).kind !== "layers") {
       targetView = preferredViewId;
-    } else if (isSpatialDiagram(state.current) && viewContainsAnyFqn(state.current, w.participatingFqns)) {
-      targetView = state.current.id;
-    } else if (w.recommendedViewId && byId.has(w.recommendedViewId)) {
-      targetView = w.recommendedViewId;
+    } else if (state.current && isSpatialDiagram(state.current) && state.current.kind !== "layers") {
+      const curScore = scoreViewForWiring(state.current, w);
+      const recScore = recDiag ? scoreViewForWiring(recDiag, w) : null;
+      if (curScore.distinctNodes > 0 && (!recScore || (curScore.distinctNodes >= recScore.distinctNodes && curScore.edges >= recScore.edges))) {
+        targetView = state.current.id;
+      } else if (recDiag) {
+        targetView = recDiag.id;
+      } else {
+        targetView = state.current.id;
+      }
+    } else if (recDiag) {
+      targetView = recDiag.id;
     } else if (byId.has("index")) {
       targetView = "index";
     } else {
-      const firstSpatial = (site.diagrams || []).find((d) => isSpatialDiagram(d));
+      const firstSpatial = (site.diagrams || []).find((d) => isSpatialDiagram(d) && d.kind !== "layers");
       targetView = firstSpatial ? firstSpatial.id : null;
     }
 
@@ -1097,7 +1273,11 @@ const COORDINATOR_JS = String.raw`
     state.selected = null;
     app.classList.remove("inspector-open");
     inspector.close();
-    state.flow = { wiringModule, traceKey: resolvedTraceKey, stepIndex: 0 };
+    positionFlowPlayer();
+    const steps = getActiveFlowSteps(w, resolvedTraceKey);
+    const clampedStep = steps.length > 0 ? Math.max(0, Math.min(steps.length - 1, Math.floor(resolvedStepIndex))) : 0;
+    state.flow = { wiringModule, traceKey: resolvedTraceKey, stepIndex: clampedStep };
+    canvas.resetFlowCamera();
     renderFlowPlayer();
     renderFlowsMenu();
     canvas.syncHighlights();
@@ -1166,7 +1346,9 @@ const COORDINATOR_JS = String.raw`
     document.title = diagram.title + " · " + site.title;
     emptyEl.classList.add("hidden");
 
-    if (isSpatialDiagram(diagram)) {
+    const spatial = isSpatialDiagram(diagram);
+    app.classList.toggle("sheet-open", !spatial);
+    if (spatial) {
       sheetScroll.classList.add("hidden");
       spatialCanvas.classList.remove("hidden");
       hudLensRow.classList.remove("hidden");
@@ -1250,6 +1432,7 @@ const COORDINATOR_JS = String.raw`
   }
 
   homeBtn.addEventListener("click", () => {
+    crossOrigin = null;
     const home = byId.has("index") ? "index" : ((site.diagrams || [])[0]?.id ?? null);
     if (home) go(home, null, "push", false);
   });
@@ -1287,6 +1470,7 @@ const COORDINATOR_JS = String.raw`
     }
     const crumbBtn = e.target.closest("[data-crumb]");
     if (crumbBtn) {
+      crossOrigin = null;
       go(crumbBtn.dataset.crumb, null, "push", false);
     }
   });
@@ -1294,6 +1478,7 @@ const COORDINATOR_JS = String.raw`
   viewMetaPopover.addEventListener("click", (e) => {
     const jump = e.target.closest("[data-meta-open]");
     if (jump && byId.has(jump.dataset.metaOpen)) {
+      crossOrigin = null;
       setViewMetaOpen(false);
       go(jump.dataset.metaOpen, null, "push", false);
     }
@@ -1313,15 +1498,19 @@ const COORDINATOR_JS = String.raw`
     }
     const pickBtn = e.target.closest("[data-flow-pick]");
     if (pickBtn) {
-      startFlow(pickBtn.dataset.flowPick, null, null);
+      startFlow(pickBtn.dataset.flowPick, null, 0);
     }
   });
 
-  filterBtn.addEventListener("click", () => setFilterStripOpen(!filterStrip.classList.contains("open")));
+  filterBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setFilterStripOpen(!filterStrip.classList.contains("open"));
+  });
 
   filterStrip.addEventListener("click", (e) => {
     if (e.target.closest("[data-lens-verify]")) {
       state.lens.verification = !state.lens.verification;
+      if (!state.lens.verification && !state.lens.filterId) state.lens.focusOnly = false;
       renderFilterStrip();
       canvas.syncHighlights();
       return;
@@ -1330,11 +1519,13 @@ const COORDINATOR_JS = String.raw`
     if (fBtn) {
       const fid = fBtn.dataset.lensFilter;
       state.lens.filterId = state.lens.filterId === fid ? null : fid;
+      if (!state.lens.verification && !state.lens.filterId) state.lens.focusOnly = false;
       renderFilterStrip();
       canvas.syncHighlights();
       return;
     }
-    if (e.target.closest("[data-lens-focus]")) {
+    const focusBtn = e.target.closest("[data-lens-focus]");
+    if (focusBtn && !focusBtn.disabled) {
       state.lens.focusOnly = !state.lens.focusOnly;
       renderFilterStrip();
       canvas.syncHighlights();
@@ -1362,6 +1553,7 @@ const COORDINATOR_JS = String.raw`
     const val = flowTraceSelect.value;
     state.flow.traceKey = val === "__static__" ? null : val;
     state.flow.stepIndex = 0;
+    canvas.resetFlowCamera();
     renderFlowPlayer();
     canvas.syncHighlights();
   });
@@ -1374,9 +1566,23 @@ const COORDINATOR_JS = String.raw`
     if (!state.flow) return;
     const mod = state.flow.wiringModule;
     const tk = state.flow.traceKey;
+    const w = wb && wb.wirings ? wb.wirings[mod] : null;
+    const steps = getActiveFlowSteps(w, tk);
+    const idx = steps.length > 0 ? Math.max(0, Math.min(steps.length - 1, state.flow.stepIndex || 0)) : 0;
+    const active = steps[idx] || null;
     const traceId = tk ? "trace:" + mod + ":" + tk : null;
-    const dest = traceId && byId.has(traceId) ? traceId : ("wiring:" + mod);
-    if (byId.has(dest)) go(dest, null, "push", false);
+    if (traceId && byId.has(traceId)) {
+      const currentStepNumber = active && active.kind === "trace" && active.row && active.row.stepNumber != null
+        ? active.row.stepNumber
+        : idx + 1;
+      go(traceId, "step:" + String(currentStepNumber), "push", false);
+      return;
+    }
+    const dest = "wiring:" + mod;
+    const focusStatic = active && active.kind === "static" && active.step && active.step.id
+      ? "step:" + active.step.id
+      : null;
+    if (byId.has(dest)) go(dest, focusStatic, "push", false);
   });
 
   flowClose.addEventListener("click", stopFlow);
@@ -1410,6 +1616,13 @@ const COORDINATOR_JS = String.raw`
     renderDiagDrawer();
   });
 
+  diagSummary.addEventListener("click", (e) => {
+    const fBtn = e.target.closest("[data-explain-filter]");
+    if (!fBtn) return;
+    explainFilter = fBtn.dataset.explainFilter || "all";
+    renderDiagDrawer();
+  });
+
   diagList.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-diag-open]");
     if (!btn) return;
@@ -1434,6 +1647,9 @@ const COORDINATOR_JS = String.raw`
     }
     if (flowsMenu.classList.contains("open") && !flowsMenu.contains(e.target) && !flowsBtn.contains(e.target)) {
       setFlowsMenuOpen(false);
+    }
+    if (filterStrip.classList.contains("open") && !filterStrip.contains(e.target) && !filterBtn.contains(e.target)) {
+      setFilterStripOpen(false);
     }
   });
 
@@ -1487,6 +1703,7 @@ const COORDINATOR_JS = String.raw`
     }
     const item = e.target.closest("[data-nav]");
     if (item) {
+      crossOrigin = null;
       setNavOpen(false);
       go(item.dataset.nav, null, "push", false);
     }
@@ -1510,12 +1727,14 @@ const COORDINATOR_JS = String.raw`
     }
     const fqnBtn = e.target.closest("[data-model-fqn]");
     if (fqnBtn) {
+      crossOrigin = null;
       setNavOpen(false);
       locateElement(fqnBtn.dataset.modelFqn);
       return;
     }
     const openBtn = e.target.closest("[data-model-open]");
     if (openBtn && byId.has(openBtn.dataset.modelOpen)) {
+      crossOrigin = null;
       setNavOpen(false);
       go(openBtn.dataset.modelOpen, null, "push", false);
     }
@@ -1648,17 +1867,22 @@ const COORDINATOR_JS = String.raw`
         setHelpOpen(false);
       } else if (viewMetaPopover.classList.contains("open")) {
         setViewMetaOpen(false);
+      } else if (filterStrip.classList.contains("open")) {
+        setFilterStripOpen(false);
       } else if (flowsMenu.classList.contains("open")) {
         setFlowsMenuOpen(false);
-      } else if (state.flow) {
-        stopFlow();
       } else if (state.selected) {
         clearSelection();
+      } else if (state.flow) {
+        stopFlow();
       }
     }
   });
 
   window.addEventListener("resize", () => {
+    positionFlowPlayer();
+    positionViewMetaPopover();
+    positionFilterStrip();
     if (isSpatialDiagram(state.current)) canvas.onResize();
   });
 

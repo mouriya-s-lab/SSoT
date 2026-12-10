@@ -27,6 +27,7 @@ function createCanvasController(ctx) {
   let animRaf = 0;
   let resizeRaf = 0;
   let lastFlowFocusKey = "";
+  let lastFlowGroupKey = "";
 
   let nodeById = new Map();
   let frameById = new Map();
@@ -70,7 +71,7 @@ function createCanvasController(ctx) {
   }
 
   function viewOf(diagramId) {
-    return views.get(diagramId) || { x: 40, y: 104, scale: 1, manual: false };
+    return views.get(diagramId) || { x: 40, y: 104, scale: 1, manual: false, userMoved: false };
   }
 
   function stopAnim() {
@@ -87,25 +88,44 @@ function createCanvasController(ctx) {
     const narrow = !landscape && window.innerWidth <= 860;
     const inspOpen = Boolean(inspectorEl && inspectorEl.classList.contains("open"));
     const flowOpen = Boolean(flowPlayerEl && flowPlayerEl.classList.contains("open"));
+    const canvasRect = canvasEl ? canvasEl.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const flowRect = flowOpen ? flowPlayerEl.getBoundingClientRect() : null;
+    const hasFlowBox = Boolean(flowRect && flowRect.width > 0 && flowRect.height > 0);
     if (landscape) {
       const padTop = 86;
       const padBottom = inHostFrame ? 96 : 52;
-      const padLeft = flowOpen ? 328 : 28;
+      const padLeft = hasFlowBox ? Math.max(28, Math.round(flowRect.right - canvasRect.left + 14)) : (flowOpen ? 344 : 28);
       const padRight = inspOpen ? Math.min(340, Math.round(window.innerWidth * 0.46)) + 20 : 56;
       return { padTop, padBottom, padLeft, padRight };
     }
     if (portrait) {
-      const padTop = 104;
+      let padTop = 104;
       const baseBottom = inHostFrame ? 116 : 64;
       const padBottom = inspOpen ? Math.min(window.innerHeight * 0.54, 460) + (inHostFrame ? 116 : 24) : baseBottom;
-      const padLeft = 20;
+      let padLeft = 20;
       const padRight = 56;
+      if (hasFlowBox) {
+        if (window.innerWidth > 640 && flowRect.width < window.innerWidth * 0.55) {
+          padLeft = Math.max(padLeft, Math.round(flowRect.right - canvasRect.left + 14));
+        } else {
+          padTop = Math.max(padTop, Math.round(flowRect.bottom - canvasRect.top + 12));
+        }
+      }
       return { padTop, padBottom, padLeft, padRight };
     }
-    const padTop = 104;
+    let padTop = 104;
     const baseBottom = inHostFrame ? 132 : 64;
     const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.54, 460) + (inHostFrame ? 116 : 24) : baseBottom;
-    const padLeft = !narrow && flowOpen ? 336 : 36;
+    let padLeft = 36;
+    if (hasFlowBox) {
+      if (!narrow || (window.innerWidth > 640 && flowRect.width < window.innerWidth * 0.55)) {
+        padLeft = Math.max(padLeft, Math.round(flowRect.right - canvasRect.left + 16));
+      } else {
+        padTop = Math.max(padTop, Math.round(flowRect.bottom - canvasRect.top + 12));
+      }
+    } else if (!narrow && flowOpen) {
+      padLeft = 360;
+    }
     const padRight = !narrow && inspOpen ? 396 : 36;
     return { padTop, padBottom, padLeft, padRight };
   }
@@ -127,6 +147,8 @@ function createCanvasController(ctx) {
     if (!activeDiagram) return;
     const v = viewOf(activeDiagram.id);
     stageEl.style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.scale + ")";
+    const invZoom = Math.min(1.65, Math.max(1, 0.75 / Math.max(0.12, v.scale)));
+    stageEl.style.setProperty("--inv-zoom", invZoom.toFixed(3));
     const pct = Math.round(v.scale * 100);
     if (zoomResetBtn) {
       zoomResetBtn.textContent = pct + "%";
@@ -135,13 +157,14 @@ function createCanvasController(ctx) {
     checkRescueToast(v);
   }
 
-  function animateTo(target, manual) {
+  function animateTo(target, manual, userMoved) {
     if (!activeDiagram) return;
     const id = activeDiagram.id;
     stopAnim();
     const start = viewOf(id);
+    const nextUserMoved = userMoved === undefined ? Boolean(start.userMoved) : Boolean(userMoved);
     if (reducedMotion() || (Math.abs(start.x - target.x) < 1 && Math.abs(start.y - target.y) < 1 && Math.abs(start.scale - target.scale) < 0.004)) {
-      views.set(id, { x: target.x, y: target.y, scale: target.scale, manual });
+      views.set(id, { x: target.x, y: target.y, scale: target.scale, manual, userMoved: nextUserMoved });
       applyTransform();
       return;
     }
@@ -156,6 +179,7 @@ function createCanvasController(ctx) {
         y: start.y + (target.y - start.y) * ease,
         scale: start.scale + (target.scale - start.scale) * ease,
         manual,
+        userMoved: nextUserMoved,
       });
       applyTransform();
       if (p < 1) {
@@ -167,7 +191,7 @@ function createCanvasController(ctx) {
     animRaf = requestAnimationFrame(step);
   }
 
-  function fitBox(box, minScale, maxScale, manual, animate) {
+  function fitBox(box, minScale, maxScale, manual, animate, userMoved = false) {
     if (!activeDiagram || !canvasEl) return;
     const rect = canvasEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0 || box.width <= 0 || box.height <= 0) return;
@@ -184,11 +208,53 @@ function createCanvasController(ctx) {
       scale,
     };
     if (animate) {
-      animateTo(target, manual);
+      animateTo(target, manual, userMoved);
     } else {
       stopAnim();
-      views.set(activeDiagram.id, { ...target, manual });
+      views.set(activeDiagram.id, { ...target, manual, userMoved });
       applyTransform();
+    }
+  }
+
+  function boxRawFitScale(box) {
+    if (!canvasEl || !box || box.width <= 0 || box.height <= 0) return 0;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return 0;
+    const pad = safePadding();
+    const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
+    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    return Math.min(availW / box.width, availH / box.height);
+  }
+
+  function isBoxInSafeViewport(box) {
+    if (!activeDiagram || !canvasEl || !box) return true;
+    const rect = canvasEl.getBoundingClientRect();
+    const pad = safePadding();
+    const v = viewOf(activeDiagram.id);
+    const left = v.x + box.x * v.scale;
+    const top = v.y + box.y * v.scale;
+    const right = v.x + (box.x + box.width) * v.scale;
+    const bottom = v.y + (box.y + box.height) * v.scale;
+    return left >= pad.padLeft && right <= rect.width - pad.padRight && top >= pad.padTop && bottom <= rect.height - pad.padBottom;
+  }
+
+  function panBoxIntoSafeViewport(box, flowMinScale) {
+    if (!activeDiagram || !canvasEl || !box) return;
+    const rect = canvasEl.getBoundingClientRect();
+    const pad = safePadding();
+    const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
+    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    const v = viewOf(activeDiagram.id);
+    if (box.width * v.scale <= availW && box.height * v.scale <= availH) {
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      animateTo({
+        x: Math.round(pad.padLeft + availW / 2 - cx * v.scale),
+        y: Math.round(pad.padTop + availH / 2 - cy * v.scale),
+        scale: v.scale,
+      }, false, false);
+    } else {
+      fitBox(box, flowMinScale, 1.0, false, true, false);
     }
   }
 
@@ -217,6 +283,7 @@ function createCanvasController(ctx) {
 
   function fitScene(focusSelectionIfAny) {
     if (!activeDiagram) return;
+    hideTip();
     const selected = ctx.state && ctx.state.selected;
     if (focusSelectionIfAny && selected && activeScene) {
       if (selected.kind === "node") {
@@ -230,11 +297,11 @@ function createCanvasController(ctx) {
         const single = nodeById.get(selected.id);
         const egoBox = boundingBoxForNodeIds([...focusIds]);
         if (single && focusIds.size <= 1) {
-          fitBox({ x: single.x - 40, y: single.y - 40, width: single.width + 80, height: single.height + 80 }, 0.6, 1.15, true, true);
+          fitBox({ x: single.x - 40, y: single.y - 40, width: single.width + 80, height: single.height + 80 }, 0.6, 1.15, true, true, false);
           return;
         }
         if (egoBox) {
-          fitBox(egoBox, 0.45, 1.12, true, true);
+          fitBox(egoBox, 0.45, 1.12, true, true, false);
           return;
         }
       } else if (selected.kind === "edge") {
@@ -242,17 +309,18 @@ function createCanvasController(ctx) {
         if (edge) {
           const box = boundingBoxForNodeIds([edge.source, edge.target]);
           if (box) {
-            fitBox(box, 0.45, 1.12, true, true);
+            fitBox(box, 0.45, 1.12, true, true, false);
             return;
           }
         }
       }
     }
-    fitBox({ x: 0, y: 0, width: sceneSize.width, height: sceneSize.height }, 0.14, 1.04, false, Boolean(focusSelectionIfAny));
+    fitBox({ x: 0, y: 0, width: sceneSize.width, height: sceneSize.height }, 0.14, 1.04, false, Boolean(focusSelectionIfAny), false);
   }
 
   function zoomAt(factor, cx, cy) {
     if (!activeDiagram) return;
+    hideTip();
     stopAnim();
     const v = viewOf(activeDiagram.id);
     const next = Math.min(3, Math.max(0.12, v.scale * factor));
@@ -262,33 +330,37 @@ function createCanvasController(ctx) {
       y: cy - (cy - v.y) * ratio,
       scale: next,
       manual: true,
+      userMoved: true,
     });
     applyTransform();
   }
 
   function zoomCenter(factor) {
     if (!canvasEl) return;
+    hideTip();
     const r = canvasEl.getBoundingClientRect();
     zoomAt(factor, r.width / 2, r.height / 2);
   }
 
   function resetZoom() {
     if (!activeDiagram || !canvasEl) return;
+    hideTip();
     const r = canvasEl.getBoundingClientRect();
     const v = viewOf(activeDiagram.id);
     zoomAt(1 / v.scale, r.width / 2, r.height / 2);
   }
 
-  function showTip(text, clientX, clientY) {
-    if (!drillTip) return;
+  function showTip(text, anchorEl) {
+    if (!drillTip || !anchorEl) return;
     drillTip.textContent = text;
     drillTip.style.display = "inline-flex";
-    const pad = 14;
+    const ar = anchorEl.getBoundingClientRect();
     const tr = drillTip.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - tr.width - 10, clientX + pad);
-    const top = Math.min(window.innerHeight - tr.height - 10, clientY + pad);
-    drillTip.style.left = Math.max(8, left) + "px";
-    drillTip.style.top = Math.max(8, top) + "px";
+    const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, ar.left + ar.width / 2 - tr.width / 2));
+    let top = ar.top - tr.height - 8;
+    if (top < 8) top = ar.bottom + 8;
+    drillTip.style.left = Math.round(left) + "px";
+    drillTip.style.top = Math.round(top) + "px";
   }
 
   function hideTip() {
@@ -452,8 +524,8 @@ function createCanvasController(ctx) {
     marker.setAttribute("viewBox", "0 0 10 10");
     marker.setAttribute("refX", "8.5");
     marker.setAttribute("refY", "5");
-    marker.setAttribute("markerWidth", "6.5");
-    marker.setAttribute("markerHeight", "6.5");
+    marker.setAttribute("markerWidth", "8");
+    marker.setAttribute("markerHeight", "8");
     marker.setAttribute("orient", "auto-start-reverse");
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", "M 1.5 1.8 L 8.8 5 L 1.5 8.2 z");
@@ -473,6 +545,7 @@ function createCanvasController(ctx) {
     canvasEl.classList.remove("panning");
     hoverState = null;
     lastFlowFocusKey = "";
+    lastFlowGroupKey = "";
 
     nodeById = new Map();
     frameById = new Map();
@@ -575,6 +648,7 @@ function createCanvasController(ctx) {
     defs.appendChild(createArrowMarker("wb-arr-out", "#1d5bbf"));
     defs.appendChild(createArrowMarker("wb-arr-in", "#3f3f46"));
     defs.appendChild(createArrowMarker("wb-arr-danger", "#b91c1c"));
+    defs.appendChild(createArrowMarker("wb-arr-caller", "#c2410c"));
     svg.appendChild(defs);
 
     for (const edge of activeScene.edges || []) {
@@ -645,7 +719,7 @@ function createCanvasController(ctx) {
         '<div class="wb-node-inner">' +
           topRowHtml +
           '<div class="wb-node-head">' +
-            '<span class="wb-node-icon" aria-hidden="true">' + iconHtml + "</span>" +
+            (node.kind === "person" ? "" : '<span class="wb-node-icon" aria-hidden="true">' + iconHtml + "</span>") +
             '<span class="wb-node-title">' + esc(node.title) + "</span>" +
           "</div>" +
           (node.description ? '<div class="wb-node-desc">' + esc(node.description) + "</div>" : "") +
@@ -670,6 +744,7 @@ function createCanvasController(ctx) {
       pill.className = "wb-edge-pill" + (baseText ? "" : " is-empty");
       if (edge.hitId) pill.id = edge.hitId;
       pill.dataset.edge = String(edge.index);
+      pill.title = baseText ? (baseText + " (" + srcTitle + " → " + tgtTitle + ")") : (srcTitle + " → " + tgtTitle);
       pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "：" + baseText : ""));
       pill.style.left = pos.x + "px";
       pill.style.top = pos.y + "px";
@@ -783,7 +858,7 @@ function createCanvasController(ctx) {
           for (const id of resolveVisibleNodeIds(c.elementFqn, c.contract)) toIds.push(id);
         }
         return {
-          num: s.seq || String(idx + 1),
+          num: String(idx + 1),
           title: s.title || "步骤 " + (idx + 1),
           fromIds: [...new Set(fromIds)],
           toIds: [...new Set(toIds)],
@@ -817,6 +892,8 @@ function createCanvasController(ctx) {
       );
       el.style.removeProperty("--lens-color");
       el.style.removeProperty("--lens-bg");
+      const badge = el.querySelector(".wb-node-step-badge");
+      if (badge) badge.remove();
     }
     for (const el of frameElById.values()) {
       el.classList.remove("is-selected");
@@ -831,6 +908,7 @@ function createCanvasController(ctx) {
         "is-flow-active",
         "is-flow-crash",
         "is-flow-step",
+        "is-flow-caller",
         "is-flow-ghost",
         "is-lens-dim"
       );
@@ -866,43 +944,56 @@ function createCanvasController(ctx) {
 
   function applyLenses(lens) {
     if (!activeScene || !lens) return;
-    if (lens.verification) {
-      for (const node of activeScene.nodes) {
-        const el = nodeElById.get(node.id);
-        if (!el) continue;
-        const st = node.verification ? node.verification.status : "none";
+    const hasVerify = Boolean(lens.verification);
+    const filterEntry = lens.filterId
+      ? (activeScene.legend || []).find((x) => x.id === lens.filterId) || null
+      : null;
+    const hitSet = filterEntry ? new Set(filterEntry.nodeIds || []) : null;
+    const softBg = filterEntry ? hexToSoftBg(filterEntry.color) : null;
+
+    const matchedIds = new Set();
+    for (const node of activeScene.nodes) {
+      const el = nodeElById.get(node.id);
+      if (!el) continue;
+      const st = node.verification ? node.verification.status : "none";
+      const verifyMatch = st !== "none";
+      if (hasVerify) {
         if (st === "verified") el.classList.add("lens-verified");
         else if (st === "violation") el.classList.add("lens-violation");
         else if (st === "warning") el.classList.add("lens-warning");
         else if (st === "pending") el.classList.add("lens-pending");
-        else if (lens.focusOnly) el.classList.add("is-lens-dim");
       }
+      const filterMatch = hitSet ? hitSet.has(node.id) : true;
+      if (hitSet && filterMatch) {
+        el.classList.add("lens-tag-hit");
+        el.style.setProperty("--lens-color", filterEntry.color);
+        el.style.setProperty("--lens-bg", softBg);
+      }
+      let isMatch = true;
+      if (hitSet && hasVerify) {
+        isMatch = filterMatch && verifyMatch;
+      } else if (hitSet) {
+        isMatch = filterMatch;
+      } else if (hasVerify) {
+        isMatch = verifyMatch;
+      }
+      if (isMatch) matchedIds.add(node.id);
     }
-    if (lens.filterId) {
-      const entry = (activeScene.legend || []).find((x) => x.id === lens.filterId);
-      if (entry) {
-        const hitSet = new Set(entry.nodeIds || []);
-        const softBg = hexToSoftBg(entry.color);
-        for (const node of activeScene.nodes) {
+
+    if (lens.focusOnly && (hasVerify || hitSet)) {
+      const effectiveMatched = matchedIds.size > 0 ? matchedIds : (hitSet || new Set());
+      for (const node of activeScene.nodes) {
+        if (!effectiveMatched.has(node.id)) {
           const el = nodeElById.get(node.id);
-          if (!el) continue;
-          if (hitSet.has(node.id)) {
-            el.classList.add("lens-tag-hit");
-            el.style.setProperty("--lens-color", entry.color);
-            el.style.setProperty("--lens-bg", softBg);
-          } else if (lens.focusOnly) {
-            el.classList.add("is-lens-dim");
-          }
+          if (el) el.classList.add("is-lens-dim");
         }
-        if (lens.focusOnly) {
-          for (const e of activeScene.edges) {
-            if (!hitSet.has(e.source) && !hitSet.has(e.target)) {
-              const g = edgeGroupByIndex.get(e.index);
-              const pill = edgePillByIndex.get(e.index);
-              if (g) g.classList.add("is-lens-dim");
-              if (pill) pill.classList.add("is-lens-dim");
-            }
-          }
+      }
+      for (const e of activeScene.edges) {
+        if (!effectiveMatched.has(e.source) && !effectiveMatched.has(e.target)) {
+          const g = edgeGroupByIndex.get(e.index);
+          const pill = edgePillByIndex.get(e.index);
+          if (g) g.classList.add("is-lens-dim");
+          if (pill) pill.classList.add("is-lens-dim");
         }
       }
     }
@@ -929,6 +1020,10 @@ function createCanvasController(ctx) {
         const participantNodes = new Set();
         const edgeStepNums = new Map();
 
+        for (const fqn of wiring.participatingFqns || []) {
+          for (const id of resolveVisibleNodeIds(fqn, null)) participantNodes.add(id);
+        }
+
         for (let i = 0; i < steps.length; i++) {
           const st = steps[i];
           for (const id of st.fromIds) participantNodes.add(id);
@@ -944,14 +1039,36 @@ function createCanvasController(ctx) {
         const activeFromSet = new Set(activeStep.fromIds);
         const activeToSet = new Set(activeStep.toIds);
         const activeEdgeSet = new Set(findMatchingEdges(activeStep.fromIds, activeStep.toIds));
+        const onlyTargets = activeFromSet.size === 0 && activeToSet.size > 0;
+        const emptyEndpoints = activeFromSet.size === 0 && activeToSet.size === 0;
+        const callerEdgeSet = new Set();
+        if (onlyTargets) {
+          for (const edge of activeScene.edges) {
+            if (activeToSet.has(edge.target) && edge.source !== edge.target) {
+              callerEdgeSet.add(edge.index);
+            }
+          }
+        }
 
         for (const node of activeScene.nodes) {
           const el = nodeElById.get(node.id);
           if (!el) continue;
-          if (activeFromSet.has(node.id)) {
+          if (emptyEndpoints) {
+            if (participantNodes.has(node.id)) {
+              el.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
+            } else {
+              el.classList.add("is-flow-ghost");
+            }
+          } else if (activeFromSet.has(node.id)) {
             el.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
           } else if (activeToSet.has(node.id)) {
             el.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-target");
+            if (onlyTargets) {
+              const badge = document.createElement("span");
+              badge.className = "wb-node-step-badge";
+              badge.textContent = "#" + activeStep.num;
+              el.appendChild(badge);
+            }
           } else if (!participantNodes.has(node.id)) {
             el.classList.add("is-flow-ghost");
           }
@@ -967,6 +1084,11 @@ function createCanvasController(ctx) {
             pill.classList.add(activeStep.isCrash ? "is-flow-crash" : "is-flow-active");
             const textEl = pill.querySelector(".wb-edge-pill-text");
             if (textEl) textEl.textContent = activeStep.num + ". " + activeStep.title;
+          } else if (callerEdgeSet.has(edge.index)) {
+            g.classList.add("is-flow-caller");
+            setEdgeMarker(g, "wb-arr-caller");
+            pill.classList.add("is-flow-ghost");
+            if (quietAtRest) pill.classList.add("is-quiet");
           } else if (edgeStepNums.has(edge.index)) {
             g.classList.add("is-flow-step");
             pill.classList.add("is-flow-num");
@@ -975,22 +1097,74 @@ function createCanvasController(ctx) {
           } else {
             g.classList.add("is-flow-ghost");
             pill.classList.add("is-flow-ghost");
+            if (quietAtRest) pill.classList.add("is-quiet");
           }
         }
 
-        const flowFocusKey = activeDiagram.id + "|" + flow.wiringModule + "|" + (flow.traceKey || "") + "|" + idx;
-        if (flowFocusKey !== lastFlowFocusKey) {
+        if (state.selected) {
+          if (state.selected.kind === "node") {
+            const sn = nodeElById.get(state.selected.id);
+            const sf = frameElById.get(state.selected.id);
+            if (sn) sn.classList.add("is-selected");
+            if (sf) sf.classList.add("is-selected");
+          } else if (state.selected.kind === "edge") {
+            const sg = edgeGroupByIndex.get(state.selected.index);
+            const sp = edgePillByIndex.get(state.selected.index);
+            if (sg) {
+              sg.classList.remove("is-flow-ghost");
+              sg.classList.add("is-selected");
+            }
+            if (sp) {
+              sp.classList.remove("is-flow-ghost", "is-quiet");
+              sp.classList.add("is-selected");
+            }
+          }
+        }
+
+        if (hoverState && hoverState.kind === "edge") {
+          const hg = edgeGroupByIndex.get(hoverState.index);
+          const hp = edgePillByIndex.get(hoverState.index);
+          if (hg) {
+            hg.classList.remove("is-flow-ghost");
+            hg.classList.add("is-hover");
+          }
+          if (hp) {
+            hp.classList.remove("is-flow-ghost", "is-quiet");
+            hp.classList.add("is-hover");
+          }
+        }
+
+        const flowGroupKey = activeDiagram.id + "|" + flow.wiringModule + "|" + (flow.traceKey || "");
+        const flowFocusKey = flowGroupKey + "|" + idx;
+        const flowMinScale = window.innerWidth <= 860 ? 0.28 : 0.45;
+        const flowReadableThreshold = window.innerWidth <= 860 ? 0.35 : 0.65;
+        const stepIds = [...new Set([...activeStep.fromIds, ...activeStep.toIds])];
+        const fallbackIds = [...participantNodes];
+        const v = viewOf(activeDiagram.id);
+        if (flowGroupKey !== lastFlowGroupKey) {
+          lastFlowGroupKey = flowGroupKey;
           lastFlowFocusKey = flowFocusKey;
-          const focusIds = [...new Set([...activeStep.fromIds, ...activeStep.toIds])];
-          const box = boundingBoxForNodeIds(focusIds);
-          if (box) {
-            fitBox(box, 0.55, 1.15, true, true);
+          const allBox = boundingBoxForNodeIds(fallbackIds);
+          if (allBox && boxRawFitScale(allBox) >= flowReadableThreshold) {
+            fitBox(allBox, flowMinScale, 1.0, false, true, false);
+          } else {
+            const stepBox = boundingBoxForNodeIds(stepIds.length > 0 ? stepIds : fallbackIds);
+            if (stepBox) fitBox(stepBox, flowMinScale, 1.0, false, true, false);
+          }
+        } else if (flowFocusKey !== lastFlowFocusKey) {
+          lastFlowFocusKey = flowFocusKey;
+          if (!v.userMoved) {
+            const stepBox = boundingBoxForNodeIds(stepIds.length > 0 ? stepIds : fallbackIds);
+            if (stepBox && !isBoxInSafeViewport(stepBox)) {
+              panBoxIntoSafeViewport(stepBox, flowMinScale);
+            }
           }
         }
         return;
       }
     }
     lastFlowFocusKey = "";
+    lastFlowGroupKey = "";
 
     const selected = state.selected;
     if (selected && selected.kind === "node") {
@@ -1035,7 +1209,14 @@ function createCanvasController(ctx) {
           } else {
             g.classList.add("is-ghost");
             pill.classList.add("is-ghost");
+            if (quietAtRest) pill.classList.add("is-quiet");
           }
+        }
+      } else if (quietAtRest) {
+        stageEl.classList.add("dense-quiet");
+        for (const e of activeScene.edges) {
+          const pill = edgePillByIndex.get(e.index);
+          if (pill) pill.classList.add("is-quiet");
         }
       }
       if (hoverState && hoverState.kind === "edge") {
@@ -1075,6 +1256,20 @@ function createCanvasController(ctx) {
           } else {
             g.classList.add("is-ghost");
             pill.classList.add("is-ghost");
+            if (quietAtRest) pill.classList.add("is-quiet");
+          }
+        }
+        if (hoverState && hoverState.kind === "edge") {
+          const hg = edgeGroupByIndex.get(hoverState.index);
+          const hp = edgePillByIndex.get(hoverState.index);
+          if (hg) {
+            hg.classList.remove("is-ghost");
+            hg.classList.add("is-hover");
+            setEdgeMarker(hg, "wb-arr-out");
+          }
+          if (hp) {
+            hp.classList.remove("is-ghost", "is-quiet");
+            hp.classList.add("is-hover");
           }
         }
         return;
@@ -1113,13 +1308,14 @@ function createCanvasController(ctx) {
   canvasEl.addEventListener("wheel", (e) => {
     if (!activeDiagram) return;
     e.preventDefault();
+    hideTip();
     stopAnim();
     const r = canvasEl.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) {
       zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
     } else {
       const v = viewOf(activeDiagram.id);
-      views.set(activeDiagram.id, { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY, manual: true });
+      views.set(activeDiagram.id, { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY, manual: true, userMoved: true });
       applyTransform();
     }
   }, { passive: false });
@@ -1194,7 +1390,7 @@ function createCanvasController(ctx) {
         const dy = midY - gesture.prevMidY;
         if (dx !== 0 || dy !== 0) {
           const v = viewOf(activeDiagram.id);
-          views.set(activeDiagram.id, { ...v, x: v.x + dx, y: v.y + dy, manual: true });
+          views.set(activeDiagram.id, { ...v, x: v.x + dx, y: v.y + dy, manual: true, userMoved: true });
           applyTransform();
         }
         if (gesture.prevDist > 1 && currDist > 1) {
@@ -1219,7 +1415,7 @@ function createCanvasController(ctx) {
           try { canvasEl.setPointerCapture(gesture.pointerId); } catch {}
         }
         if (gesture.moved) {
-          views.set(activeDiagram.id, { ...gesture.startView, x: gesture.startView.x + dx, y: gesture.startView.y + dy, manual: true });
+          views.set(activeDiagram.id, { ...gesture.startView, x: gesture.startView.x + dx, y: gesture.startView.y + dy, manual: true, userMoved: true });
           applyTransform();
           return;
         }
@@ -1232,14 +1428,14 @@ function createCanvasController(ctx) {
     if (drillBtn) {
       const targetId = drillBtn.dataset.drillView;
       const dest = ctx.byId && ctx.byId.get(targetId);
-      showTip("进入子视图 · " + (dest ? dest.title : targetId), e.clientX, e.clientY);
+      showTip("进入子视图 · " + (dest ? dest.title : targetId), drillBtn);
       return;
     }
     const upBtn = e.target.closest(".wb-frame-up[data-step-up]");
     if (upBtn) {
       const targetId = upBtn.dataset.stepUp;
       const dest = ctx.byId && ctx.byId.get(targetId);
-      showTip("返回上级 · " + (dest ? dest.title : targetId), e.clientX, e.clientY);
+      showTip("返回上级 · " + (dest ? dest.title : targetId), upBtn);
       return;
     }
     hideTip();
@@ -1412,12 +1608,25 @@ function createCanvasController(ctx) {
     });
   }
 
+  function resetFlowCamera() {
+    lastFlowFocusKey = "";
+    lastFlowGroupKey = "";
+    if (activeDiagram) {
+      const v = viewOf(activeDiagram.id);
+      views.set(activeDiagram.id, { ...v, userMoved: false });
+    }
+  }
+
   function onResize() {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(() => {
       if (!activeDiagram) return;
       const v = viewOf(activeDiagram.id);
-      if (!v.manual) {
+      if (ctx.state && ctx.state.flow && !v.userMoved) {
+        lastFlowFocusKey = "";
+        lastFlowGroupKey = "";
+        syncHighlights();
+      } else if (!v.manual) {
         fitScene(false);
       } else {
         checkRescueToast(v);
@@ -1433,6 +1642,7 @@ function createCanvasController(ctx) {
     focusNode,
     focusSelector,
     syncHighlights,
+    resetFlowCamera,
     onResize,
   };
 }

@@ -165,15 +165,49 @@ export async function verifyServeViewer(): Promise<number> {
       await page.waitForSelector("#flows-menu.open");
       await page.locator("#flows-menu [data-flow-pick]").first().click();
       await page.waitForSelector("#flow-player.open");
+      await page.waitForFunction(() => location.hash === "#/shopLayer");
       const firstStepTitle = await page.locator("#flow-step-body .flow-step-title").textContent();
       assert.ok(Boolean(firstStepTitle && firstStepTitle.trim().length > 0), "流程步进器应显示当前步骤");
+      const flowSelectLayout = await page.evaluate(() => {
+        const tr = document.getElementById("flow-trace-select")!.getBoundingClientRect();
+        const st = document.getElementById("flow-step-select")!.getBoundingClientRect();
+        const overlap = tr.left < st.right && tr.right > st.left && tr.top < st.bottom && tr.bottom > st.top;
+        return { traceW: tr.width, stepW: st.width, overlap };
+      });
+      assert.equal(flowSelectLayout.overlap, false, "流程步进器轨迹选择与步骤选择不应重叠");
+      assert.ok(flowSelectLayout.traceW >= 90 && flowSelectLayout.stepW >= 200, "流程步进器下拉框应保持可读宽度");
+      await page.click("#node-shop-api");
+      await page.waitForSelector("#inspector.open");
+      assert.ok(await page.locator("#flow-player").evaluate((el) => el.classList.contains("open")), "流程播放时单击节点检视不应静默关闭流程步进器");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
       await page.click("#flow-close");
       await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
 
+      await page.click("#edgeLabelModeBtn");
+      await page.click("#edgeLabelModeBtn");
+      const quietPillStyle = await page.evaluate(() => {
+        const pill = document.querySelector(".wb-edge-pill.is-quiet") as HTMLElement | null;
+        if (!pill) return null;
+        const cs = getComputedStyle(pill);
+        return { opacity: cs.opacity, pointerEvents: cs.pointerEvents };
+      });
+      assert.ok(quietPillStyle !== null, "仅悬停模式下应存在静默边标签");
+      assert.equal(quietPillStyle!.opacity, "0", "静默边标签应完全透明隐藏而非浮空灰点");
+      assert.equal(quietPillStyle!.pointerEvents, "none", "静默边标签不应拦截点击");
+      await page.click("#edgeLabelModeBtn");
+
       await page.click("#navToggle");
       await page.waitForFunction(() => !document.getElementById("app")?.classList.contains("nav-closed"));
+      const desktopNavLensClearance = await page.evaluate(() => {
+        const sb = document.getElementById("sidebar")!.getBoundingClientRect();
+        const lens = document.getElementById("hud-lens-row")!.getBoundingClientRect();
+        return { sbRight: sb.right, lensLeft: lens.left };
+      });
+      assert.ok(desktopNavLensClearance.lensLeft >= desktopNavLensClearance.sbRight, "桌面端展开目录时透镜栏应右移避开侧边栏");
       await page.fill("#search", "不存在的视图关键字");
       await page.waitForSelector(".tree-empty");
+      assert.equal(await page.locator("#search-meta").evaluate((el) => el.classList.contains("visible")), false, "搜索无结果时不应重复显示顶部清空栏");
       await page.click('[data-clear-search="1"]');
       await page.waitForFunction(() => document.querySelectorAll(".tree-empty").length === 0);
 
@@ -184,6 +218,16 @@ export async function verifyServeViewer(): Promise<number> {
 
       await page.click('#tree [data-nav="layers"]');
       await page.waitForFunction(() => document.getElementById("app")?.classList.contains("nav-closed"));
+      await page.waitForSelector("#node-shop_api");
+      await page.click("#flowsBtn");
+      await page.waitForSelector("#flows-menu.open");
+      await page.locator("#flows-menu [data-flow-pick]").first().click();
+      await page.waitForFunction(() => location.hash !== "#/layers");
+      await page.click("#flow-close");
+      await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
+      await page.click("#navToggle");
+      await page.waitForSelector('#tree [data-nav="layers"]');
+      await page.click('#tree [data-nav="layers"]');
       await page.waitForSelector("#node-shop_api");
       await page.dblclick("#node-shop_api");
       await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
@@ -211,6 +255,19 @@ export async function verifyServeViewer(): Promise<number> {
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
       await page.waitForFunction(() => location.hash === "#/shopLayer");
+
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      await page.click("#node-shop-api");
+      await page.waitForSelector("#inspector.open");
+      const artideckMidClearance = await page.evaluate(() => {
+        const insp = document.getElementById("inspector")!.getBoundingClientRect();
+        const zoom = document.getElementById("hud-zoom-pill")!.getBoundingClientRect();
+        return { inspGap: window.innerHeight - insp.bottom, zoomGap: window.innerHeight - zoom.bottom };
+      });
+      assert.ok(artideckMidClearance.inspGap >= 100, "Artideck 桌面中窄屏检视器应避开底部栏");
+      assert.ok(artideckMidClearance.zoomGap >= 100, "Artideck 桌面中窄屏缩放栏应避开底部栏");
+      await page.evaluate(() => document.documentElement.classList.remove("in-artideck"));
 
       const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
       mobilePage.on("pageerror", (err) => errors.push(err.message));
@@ -335,7 +392,7 @@ export async function verifyServeViewer(): Promise<number> {
     const failedSite = readEmbeddedSite(indexPath);
     assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
     assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
-    return 36;
+    return 46;
   } finally {
     server.kill();
     await server.exited;

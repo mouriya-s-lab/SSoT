@@ -171,9 +171,12 @@ const COORDINATOR_JS = String.raw`
   const backBtn = $("backBtn");
   const fwdBtn = $("fwdBtn");
   const navToggle = $("navToggle");
+  const mobileUpBtn = $("mobileUpBtn");
   const crumbs = $("crumbs");
   const viewMetaPopover = $("view-meta-popover");
   const hudLensRow = $("hud-lens-row");
+  const mobileModeToggle = $("mobileModeToggle");
+  const mobileCardsCount = $("mobileCardsCount");
   const flowsBtn = $("flowsBtn");
   const flowsCount = $("flowsCount");
   const flowsMenu = $("flows-menu");
@@ -207,7 +210,9 @@ const COORDINATOR_JS = String.raw`
   const downloadBtn = $("download");
   const rescueToast = $("rescue-toast");
   const navBackdrop = $("nav-backdrop");
+  const popoverBackdrop = $("popover-backdrop");
   const sidebar = $("sidebar");
+  const sidebarClose = $("sidebarClose");
   const tabViews = $("tabViews");
   const tabModel = $("tabModel");
   const searchWrap = $("searchWrap");
@@ -221,6 +226,7 @@ const COORDINATOR_JS = String.raw`
   const routeNoticeText = $("route-notice-text");
   const routeNoticeClose = $("routeNoticeClose");
   const spatialCanvas = $("spatial-canvas");
+  const mobileCardList = $("mobile-card-list");
   const stageEl = $("stage");
   const sheetScroll = $("sheet-scroll");
   const sheetHost = $("sheet-host");
@@ -235,12 +241,18 @@ const COORDINATOR_JS = String.raw`
   const diagFailNote = $("diag-fail-note");
   const diagList = $("diag-list");
 
+  const isMobileViewport = () => window.innerWidth <= 768;
+  const isTouchOrMobile = () =>
+    window.innerWidth <= 768 || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+
   const state = {
     current: null,
     selected: null,
-    lens: { verification: false, filterId: null, focusOnly: false, edgeLabels: "auto" },
+    lens: { verification: false, filterId: null, focusOnly: false, edgeLabels: isTouchOrMobile() ? "hover" : "auto" },
     flow: null,
     sideTab: "views",
+    mobileViewMode: "map",
+    mobileCardFilter: "all",
   };
 
   const navStack = [];
@@ -342,8 +354,23 @@ const COORDINATOR_JS = String.raw`
     }
   }
 
+  function syncPopoverBackdrop() {
+    if (!popoverBackdrop) return;
+    const lensSheetOpen = isMobileViewport() && (
+      flowsMenu.classList.contains("open") ||
+      filterStrip.classList.contains("open")
+    );
+    app.classList.toggle("lens-sheet-open", lensSheetOpen);
+    const anyOpen = lensSheetOpen || (isMobileViewport() && viewMetaPopover.classList.contains("open"));
+    popoverBackdrop.classList.toggle("open", anyOpen);
+  }
+
   function positionViewMetaPopover() {
     if (!viewMetaPopover.classList.contains("open")) return;
+    if (isMobileViewport()) {
+      viewMetaPopover.style.left = "";
+      return;
+    }
     const btn = $("viewMetaBtn");
     if (!btn) return;
     const br = btn.getBoundingClientRect();
@@ -355,6 +382,10 @@ const COORDINATOR_JS = String.raw`
 
   function positionFilterStrip() {
     if (!filterStrip.classList.contains("open")) return;
+    if (isMobileViewport()) {
+      filterStrip.style.left = "";
+      return;
+    }
     filterStrip.style.left = "0px";
     const r = filterStrip.getBoundingClientRect();
     if (r.right > window.innerWidth - 10) {
@@ -365,9 +396,13 @@ const COORDINATOR_JS = String.raw`
 
   function positionFlowPlayer() {
     if (!flowPlayer.classList.contains("open")) return;
-    const isShort = window.innerHeight <= 540;
+    if (isMobileViewport() || window.innerHeight <= 540) {
+      flowPlayer.style.top = "";
+      flowPlayer.style.maxHeight = "";
+      return;
+    }
     const lensRect = hudLensRow.getBoundingClientRect();
-    const top = lensRect.bottom > 0 ? Math.round(lensRect.bottom + 8) : (isShort ? 82 : 98);
+    const top = lensRect.bottom > 0 ? Math.round(lensRect.bottom + 8) : 98;
     flowPlayer.style.top = top + "px";
     const inHost = document.documentElement.classList.contains("in-artideck");
     const zoomRect = hudZoomPill && !hudZoomPill.classList.contains("hidden") ? hudZoomPill.getBoundingClientRect() : null;
@@ -384,6 +419,11 @@ const COORDINATOR_JS = String.raw`
   }
 
   function setNavOpen(open) {
+    if (open) {
+      setFlowsMenuOpen(false);
+      setFilterStripOpen(false);
+      setViewMetaOpen(false);
+    }
     app.classList.toggle("nav-closed", !open);
     navToggle.classList.toggle("active", open);
     navToggle.setAttribute("aria-expanded", open ? "true" : "false");
@@ -393,6 +433,10 @@ const COORDINATOR_JS = String.raw`
   }
 
   function setViewMetaOpen(open) {
+    if (open) {
+      setFlowsMenuOpen(false);
+      setFilterStripOpen(false);
+    }
     viewMetaPopover.classList.toggle("open", open);
     const btn = $("viewMetaBtn");
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
@@ -400,17 +444,25 @@ const COORDINATOR_JS = String.raw`
       renderViewMetaPopover();
       positionViewMetaPopover();
     }
+    syncPopoverBackdrop();
   }
 
   function setFlowsMenuOpen(open) {
-    if (open) setFilterStripOpen(false);
+    if (open) {
+      setFilterStripOpen(false);
+      setViewMetaOpen(false);
+    }
     flowsMenu.classList.toggle("open", open);
     flowsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) renderFlowsMenu();
+    syncPopoverBackdrop();
   }
 
   function setFilterStripOpen(open) {
-    if (open) setFlowsMenuOpen(false);
+    if (open) {
+      setFlowsMenuOpen(false);
+      setViewMetaOpen(false);
+    }
     filterStrip.classList.toggle("open", open);
     filterBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
@@ -418,6 +470,7 @@ const COORDINATOR_JS = String.raw`
       positionFilterStrip();
     }
     positionFlowPlayer();
+    syncPopoverBackdrop();
   }
 
   function setHelpOpen(open) {
@@ -601,10 +654,36 @@ const COORDINATOR_JS = String.raw`
     }).join("");
   }
 
+  function updateMobileUpButton() {
+    if (!mobileUpBtn) return;
+    const cur = state.current;
+    if (crossOrigin && byId.has(crossOrigin.id)) {
+      mobileUpBtn.classList.remove("hidden");
+      mobileUpBtn.dataset.upMode = "origin";
+      mobileUpBtn.dataset.upTarget = crossOrigin.id;
+      mobileUpBtn.title = "返回 " + crossOrigin.title;
+      mobileUpBtn.setAttribute("aria-label", "返回 " + crossOrigin.title);
+      return;
+    }
+    if (cur && cur.parent && byId.has(cur.parent)) {
+      const parentDiag = byId.get(cur.parent);
+      mobileUpBtn.classList.remove("hidden");
+      mobileUpBtn.dataset.upMode = "parent";
+      mobileUpBtn.dataset.upTarget = parentDiag.id;
+      mobileUpBtn.title = "返回上级 · " + parentDiag.title;
+      mobileUpBtn.setAttribute("aria-label", "返回上级 · " + parentDiag.title);
+      return;
+    }
+    mobileUpBtn.classList.add("hidden");
+    delete mobileUpBtn.dataset.upMode;
+    delete mobileUpBtn.dataset.upTarget;
+  }
+
   function renderCrumbs() {
     const cur = state.current;
     if (!cur) {
       crumbs.innerHTML = "";
+      updateMobileUpButton();
       return;
     }
     const ic = icons();
@@ -632,6 +711,7 @@ const COORDINATOR_JS = String.raw`
       "</button>"
     );
     crumbs.innerHTML = parts.join("");
+    updateMobileUpButton();
   }
 
   function renderViewMetaPopover() {
@@ -646,6 +726,10 @@ const COORDINATOR_JS = String.raw`
         "</div>"
       : "";
     viewMetaPopover.innerHTML =
+      '<div class="sheet-mobile-head">' +
+        '<span class="sheet-mobile-title">视图说明</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="meta" aria-label="关闭视图说明">' + icons().close + "</button>" +
+      "</div>" +
       '<div class="view-meta-head">' +
         '<h3 class="view-meta-title">' + esc(cur.title) + "</h3>" +
         '<span class="insp-chip">' + esc(levelLabel) + "</span>" +
@@ -664,8 +748,13 @@ const COORDINATOR_JS = String.raw`
     flowsCount.textContent = String(wirings.length);
     flowsBtn.disabled = wirings.length === 0;
     flowsBtn.classList.toggle("active", Boolean(state.flow));
+    const headHtml =
+      '<div class="sheet-mobile-head">' +
+        '<span class="sheet-mobile-title">选择并发流程</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="flows" aria-label="关闭流程菜单">' + icons().close + "</button>" +
+      "</div>";
     if (wirings.length === 0) {
-      flowsMenu.innerHTML = '<div class="muted" style="padding:8px 10px;font-size:12.5px">当前设计暂无并发流程</div>';
+      flowsMenu.innerHTML = headHtml + '<div class="muted" style="padding:8px 10px;font-size:12.5px">当前设计暂无并发流程</div>';
       return;
     }
     const items = wirings.map((w) => {
@@ -687,7 +776,7 @@ const COORDINATOR_JS = String.raw`
     if (state.flow) {
       items.push('<button type="button" class="flow-menu-item" data-flow-stop="1" style="color:var(--wb-danger)">退出当前流程回放</button>');
     }
-    flowsMenu.innerHTML = items.join("");
+    flowsMenu.innerHTML = headHtml + items.join("");
   }
 
   function getActiveFlowSteps(wiring, traceKey) {
@@ -717,6 +806,7 @@ const COORDINATOR_JS = String.raw`
   function renderFlowPlayer() {
     if (!state.flow || !wb || !wb.wirings || !wb.wirings[state.flow.wiringModule] || !isSpatialDiagram(state.current)) {
       flowPlayer.classList.remove("open");
+      app.classList.remove("flow-open");
       flowPlayer.style.top = "";
       flowPlayer.style.maxHeight = "";
       flowsBtn.classList.remove("active");
@@ -724,6 +814,7 @@ const COORDINATOR_JS = String.raw`
     }
     const w = wb.wirings[state.flow.wiringModule];
     flowPlayer.classList.add("open");
+    app.classList.add("flow-open");
     flowsBtn.classList.add("active");
 
     const displayTitle = w.title || w.module;
@@ -843,6 +934,22 @@ const COORDINATOR_JS = String.raw`
 
     const groups = [];
     groups.push(
+      '<div class="sheet-mobile-head">' +
+        '<span class="sheet-mobile-title">透镜与图例</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="filter" aria-label="关闭透镜面板">' + icons().close + "</button>" +
+      "</div>"
+    );
+    groups.push(
+      '<div class="filter-group mobile-edge-label-group">' +
+        '<div class="filter-group-title">连线标签</div>' +
+        '<div class="filter-group-chips">' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "hover" ? " active" : "") + '" data-lens-edge-mode="hover">按需显示</button>' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "auto" ? " active" : "") + '" data-lens-edge-mode="auto">自动</button>' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "all" ? " active" : "") + '" data-lens-edge-mode="all">全部显示</button>' +
+        "</div>" +
+      "</div>"
+    );
+    groups.push(
       '<div class="filter-group">' +
         '<div class="filter-group-title">验证状态</div>' +
         '<div class="filter-group-chips">' +
@@ -890,8 +997,190 @@ const COORDINATOR_JS = String.raw`
 
   function updateEdgeLabelButton() {
     const mode = state.lens.edgeLabels;
-    edgeLabelModeText.textContent = mode === "all" ? "边标签: 全部" : mode === "hover" ? "边标签: 仅悬停" : "边标签: 自动";
+    const hoverLabel = isTouchOrMobile() ? "边标签: 按需" : "边标签: 仅悬停";
+    edgeLabelModeText.textContent = mode === "all" ? "边标签: 全部" : mode === "hover" ? hoverLabel : "边标签: 自动";
     edgeLabelModeBtn.classList.toggle("active", mode !== "auto");
+  }
+
+  function mobileCardBadgesHtml(node) {
+    const out = [];
+    const v = node.verification;
+    if (v) {
+      const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
+      if (hasRealViolation) out.push('<span class="m-card-badge is-violation">违例</span>');
+      else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">待修复</span>');
+      else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">待核</span>');
+      else if (v.hasOwnContract && v.status === "verified") out.push('<span class="m-card-badge is-verified">契约 · 已验</span>');
+      else if (v.hasOwnContract) out.push('<span class="m-card-badge is-contract">契约</span>');
+      else if (v.status === "verified" && v.wiringPassCount > 0) out.push('<span class="m-card-badge is-verified">已验</span>');
+    }
+    const elMeta = wb && wb.elements ? (wb.elements[node.elementFqn || node.id] || null) : null;
+    const contractMod = elMeta && elMeta.contractModule ? elMeta.contractModule : null;
+    const contractInfo = contractMod && wb && wb.contracts ? wb.contracts[contractMod] : null;
+    if (contractInfo && contractInfo.explainStatus === "stale") {
+      out.push('<span class="m-card-badge is-warning">讲解待更新</span>');
+    }
+    return out.join("");
+  }
+
+  function renderMobileCardList() {
+    if (!mobileCardList) return;
+    const cur = state.current;
+    const scene = cur && cur.scene ? cur.scene : null;
+    if (!scene || !Array.isArray(scene.nodes)) {
+      mobileCardList.innerHTML = '<div class="m-card-empty">当前视图暂无可浏览节点。</div>';
+      return;
+    }
+    const ic = icons();
+    const nodes = scene.nodes;
+    const edges = scene.edges || [];
+    const inCounts = new Map();
+    const outCounts = new Map();
+    for (const e of edges) {
+      outCounts.set(e.source, (outCounts.get(e.source) || 0) + 1);
+      inCounts.set(e.target, (inCounts.get(e.target) || 0) + 1);
+    }
+
+    const contractDiagramFor = (node) => {
+      const elMeta = wb && wb.elements ? (wb.elements[node.elementFqn || node.id] || null) : null;
+      if (elMeta && elMeta.contractModule && byId.has("contract:" + elMeta.contractModule)) {
+        return "contract:" + elMeta.contractModule;
+      }
+      if (node.primaryOpenId && node.primaryOpenId.startsWith("contract:") && byId.has(node.primaryOpenId)) {
+        return node.primaryOpenId;
+      }
+      return null;
+    };
+    const hasDrillFor = (node) => Boolean(node.drillViewId && byId.has(node.drillViewId));
+    const hasIssueFor = (node) => {
+      const v = node.verification;
+      return Boolean(v && (v.poFailed > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
+    };
+
+    const drillCount = nodes.filter(hasDrillFor).length;
+    const contractCount = nodes.filter((n) => Boolean(contractDiagramFor(n))).length;
+    const issueCount = nodes.filter(hasIssueFor).length;
+
+    const filters = [
+      { id: "all", label: "全部 " + nodes.length },
+      ...(drillCount > 0 ? [{ id: "drill", label: "有下层 " + drillCount }] : []),
+      ...(contractCount > 0 ? [{ id: "contract", label: "有契约 " + contractCount }] : []),
+      ...(issueCount > 0 ? [{ id: "issue", label: "异常/待核 " + issueCount }] : []),
+    ];
+    if (!filters.some((f) => f.id === state.mobileCardFilter)) state.mobileCardFilter = "all";
+
+    const filtered = nodes.filter((n) => {
+      if (state.mobileCardFilter === "drill") return hasDrillFor(n);
+      if (state.mobileCardFilter === "contract") return Boolean(contractDiagramFor(n));
+      if (state.mobileCardFilter === "issue") return hasIssueFor(n);
+      return true;
+    });
+
+    const groups = [];
+    const frames = scene.frames || [];
+    if (frames.length > 0) {
+      const assigned = new Set();
+      for (const f of frames) {
+        const members = filtered.filter((n) => {
+          const cx = n.x + n.width / 2;
+          const cy = n.y + n.height / 2;
+          return cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height;
+        });
+        if (members.length > 0) {
+          for (const m of members) assigned.add(m.id);
+          groups.push({ title: f.title, items: members });
+        }
+      }
+      const rest = filtered.filter((n) => !assigned.has(n.id));
+      if (rest.length > 0) groups.push({ title: "外部与周边", items: rest });
+    } else {
+      const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "person" && n.kind !== "external");
+      const stores = filtered.filter((n) => n.kind === "store");
+      const external = filtered.filter((n) => n.kind === "person" || n.kind === "external");
+      if (core.length > 0) groups.push({ title: "核心元素", items: core });
+      if (stores.length > 0) groups.push({ title: "数据存储", items: stores });
+      if (external.length > 0) groups.push({ title: "角色与外部系统", items: external });
+    }
+
+    const filterHtml =
+      '<div class="m-card-filter-bar" role="tablist" aria-label="筛选节点卡片">' +
+        filters.map((f) =>
+          '<button type="button" class="m-card-filter-pill' + (state.mobileCardFilter === f.id ? " active" : "") + '" data-mcard-filter="' + esc(f.id) + '" role="tab" aria-selected="' + (state.mobileCardFilter === f.id ? "true" : "false") + '">' + esc(f.label) + "</button>"
+        ).join("") +
+      "</div>";
+
+    const groupsHtml = groups.length === 0
+      ? '<div class="m-card-empty">当前筛选下暂无节点。</div>'
+      : groups.map((g) => {
+          const cardsHtml = g.items.map((n) => {
+            const iconHtml = n.iconSvg ? n.iconSvg : ic.kind(n.kind);
+            const badgesHtml = mobileCardBadgesHtml(n);
+            const kindMeta = n.technology ? n.kindLabel + " · " + n.technology : n.kindLabel;
+            const inC = inCounts.get(n.id) || 0;
+            const outC = outCounts.get(n.id) || 0;
+            const connText = "入 " + inC + " / 出 " + outC;
+            const drillId = hasDrillFor(n) ? n.drillViewId : null;
+            const contractId = contractDiagramFor(n);
+            const actions = [];
+            if (drillId) {
+              actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(drillId) + '">进入下层 →</button>');
+            }
+            if (contractId) {
+              actions.push('<button type="button" class="m-card-btn contract" data-mcard-open="' + esc(contractId) + '">阅读契约 →</button>');
+            }
+            actions.push('<button type="button" class="m-card-btn" data-mcard-inspect="' + esc(n.id) + '">详情</button>');
+            actions.push('<button type="button" class="m-card-btn" data-mcard-locate="' + esc(n.id) + '">在图中看</button>');
+            return '<article class="m-node-card' + (n.kind === "external" ? " is-external" : "") + '" data-mcard-node="' + esc(n.id) + '">' +
+              '<div class="m-card-head">' +
+                '<div class="m-card-title-row">' +
+                  '<span class="m-card-icon" aria-hidden="true">' + iconHtml + "</span>" +
+                  '<h3 class="m-card-title">' + esc(n.title) + "</h3>" +
+                "</div>" +
+                (badgesHtml ? '<div class="m-card-badges">' + badgesHtml + "</div>" : "") +
+              "</div>" +
+              '<div class="m-card-sub">' +
+                "<span>" + esc(kindMeta) + "</span>" +
+                "<span>" + esc(connText) + "</span>" +
+              "</div>" +
+              (n.description ? '<p class="m-card-desc">' + esc(n.description) + "</p>" : "") +
+              '<div class="m-card-actions">' + actions.join("") + "</div>" +
+            "</article>";
+          }).join("");
+          return '<section class="m-card-group">' +
+            '<div class="m-card-group-head"><span>' + esc(g.title) + "</span><span>" + g.items.length + "</span></div>" +
+            cardsHtml +
+          "</section>";
+        }).join("");
+
+    mobileCardList.innerHTML = filterHtml + groupsHtml;
+  }
+
+  function syncMobileViewMode() {
+    const cur = state.current;
+    const spatial = Boolean(cur && isSpatialDiagram(cur));
+    const hasSceneNodes = Boolean(spatial && cur.scene && Array.isArray(cur.scene.nodes));
+    if (mobileCardsCount) {
+      mobileCardsCount.textContent = hasSceneNodes ? String(cur.scene.nodes.length) : "0";
+    }
+    if (mobileModeToggle) {
+      mobileModeToggle.classList.toggle("hidden", !hasSceneNodes);
+      for (const btn of mobileModeToggle.querySelectorAll("[data-mobile-mode]")) {
+        const active = btn.dataset.mobileMode === state.mobileViewMode;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+    }
+    const showCards = Boolean(hasSceneNodes && state.mobileViewMode === "cards" && isMobileViewport());
+    app.classList.toggle("mobile-cards-open", showCards);
+    if (mobileCardList) mobileCardList.classList.toggle("hidden", !showCards);
+    if (spatial) {
+      spatialCanvas.classList.toggle("hidden", showCards);
+      hudZoomPill.classList.toggle("hidden", showCards);
+      if (showCards) {
+        rescueToast.classList.remove("visible");
+        renderMobileCardList();
+      }
+    }
   }
 
   function renderViewsTree(query) {
@@ -1127,6 +1416,10 @@ const COORDINATOR_JS = String.raw`
     }
   }
 
+  function closeInspector() {
+    clearSelection();
+  }
+
   const ctx = {
     site,
     byId,
@@ -1136,6 +1429,7 @@ const COORDINATOR_JS = String.raw`
     selectNode,
     selectEdge,
     clearSelection,
+    closeInspector: () => closeInspector(),
     startFlow,
     stepFlow,
     stopFlow,
@@ -1154,8 +1448,15 @@ const COORDINATOR_JS = String.raw`
     positionFlowPlayer();
     canvas.syncHighlights();
     if (openInspector) inspector.render();
-    else inspector.close();
-    if (panTo) canvas.focusNode(nodeId);
+    else {
+      inspectorEl.classList.remove("is-expanded");
+      inspector.close();
+    }
+    if (panTo) {
+      canvas.focusNode(nodeId);
+    } else if (openInspector && isMobileViewport() && state.mobileViewMode !== "cards") {
+      requestAnimationFrame(() => canvas.ensureNodeInSafeViewport(nodeId));
+    }
     if (state.sideTab === "model") renderModelTree(searchInput.value);
   }
 
@@ -1166,12 +1467,16 @@ const COORDINATOR_JS = String.raw`
     positionFlowPlayer();
     canvas.syncHighlights();
     if (openInspector) inspector.render();
-    else inspector.close();
+    else {
+      inspectorEl.classList.remove("is-expanded");
+      inspector.close();
+    }
   }
 
   function clearSelection() {
     state.selected = null;
     app.classList.remove("inspector-open");
+    inspectorEl.classList.remove("is-expanded");
     inspector.close();
     positionFlowPlayer();
     if (isSpatialDiagram(state.current)) canvas.syncHighlights();
@@ -1267,11 +1572,16 @@ const COORDINATOR_JS = String.raw`
 
     setFlowsMenuOpen(false);
     setFilterStripOpen(false);
+    if (state.mobileViewMode === "cards") {
+      state.mobileViewMode = "map";
+    }
     if (targetView && (!state.current || state.current.id !== targetView)) {
       go(targetView, null, "push", false);
     }
+    syncMobileViewMode();
     state.selected = null;
     app.classList.remove("inspector-open");
+    inspectorEl.classList.remove("is-expanded");
     inspector.close();
     positionFlowPlayer();
     const steps = getActiveFlowSteps(w, resolvedTraceKey);
@@ -1347,7 +1657,9 @@ const COORDINATOR_JS = String.raw`
     emptyEl.classList.add("hidden");
 
     const spatial = isSpatialDiagram(diagram);
+    state.mobileCardFilter = "all";
     app.classList.toggle("sheet-open", !spatial);
+    app.classList.remove("flow-open");
     if (spatial) {
       sheetScroll.classList.add("hidden");
       spatialCanvas.classList.remove("hidden");
@@ -1355,24 +1667,33 @@ const COORDINATOR_JS = String.raw`
       hudZoomPill.classList.remove("hidden");
       state.selected = null;
       app.classList.remove("inspector-open");
+      inspectorEl.classList.remove("is-expanded");
       inspector.close();
       state.lens.filterId = null;
       canvas.mountScene(diagram);
       renderFilterStrip();
       renderFlowsMenu();
       renderFlowPlayer();
+      syncMobileViewMode();
       if (focusNodeId) {
+        if (state.mobileViewMode === "cards" && isMobileViewport()) {
+          state.mobileViewMode = "map";
+          syncMobileViewMode();
+        }
         if (inspectOnArrive) selectNode(focusNodeId, true, true);
         else canvas.focusNode(focusNodeId);
       }
     } else {
       spatialCanvas.classList.add("hidden");
+      if (mobileCardList) mobileCardList.classList.add("hidden");
+      app.classList.remove("mobile-cards-open");
       hudLensRow.classList.add("hidden");
       hudZoomPill.classList.add("hidden");
       rescueToast.classList.remove("visible");
       flowPlayer.classList.remove("open");
       state.selected = null;
       app.classList.remove("inspector-open");
+      inspectorEl.classList.remove("is-expanded");
       inspector.close();
       sheetScroll.classList.remove("hidden");
       deepViews.mountSheet(diagram, sheetHost);
@@ -1452,7 +1773,79 @@ const COORDINATOR_JS = String.raw`
   });
 
   navToggle.addEventListener("click", () => setNavOpen(app.classList.contains("nav-closed")));
+  if (sidebarClose) sidebarClose.addEventListener("click", () => setNavOpen(false));
   navBackdrop.addEventListener("click", () => setNavOpen(false));
+  if (popoverBackdrop) {
+    popoverBackdrop.addEventListener("click", () => {
+      setFlowsMenuOpen(false);
+      setFilterStripOpen(false);
+      setViewMetaOpen(false);
+    });
+  }
+  if (mobileUpBtn) {
+    mobileUpBtn.addEventListener("click", () => {
+      const mode = mobileUpBtn.dataset.upMode;
+      const target = mobileUpBtn.dataset.upTarget;
+      if (!target || !byId.has(target)) return;
+      if (mode === "origin" && crossOrigin && byId.has(crossOrigin.id)) {
+        const dest = crossOrigin;
+        go(dest.id, dest.node, "push", false);
+        return;
+      }
+      crossOrigin = null;
+      go(target, null, "push", false);
+    });
+  }
+  if (mobileModeToggle) {
+    mobileModeToggle.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-mobile-mode]");
+      if (!btn) return;
+      const next = btn.dataset.mobileMode === "cards" ? "cards" : "map";
+      if (state.mobileViewMode === next) return;
+      state.mobileViewMode = next;
+      syncMobileViewMode();
+      if (next === "map" && isSpatialDiagram(state.current)) {
+        requestAnimationFrame(() => canvas.onResize());
+      }
+    });
+  }
+  if (mobileCardList) {
+    mobileCardList.addEventListener("click", (e) => {
+      const filterEl = e.target.closest("[data-mcard-filter]");
+      if (filterEl) {
+        state.mobileCardFilter = filterEl.dataset.mcardFilter || "all";
+        renderMobileCardList();
+        return;
+      }
+      const drillEl = e.target.closest("[data-mcard-drill]");
+      if (drillEl) {
+        const dest = drillEl.dataset.mcardDrill;
+        if (dest && byId.has(dest)) go(dest, null, "push", false);
+        return;
+      }
+      const openEl = e.target.closest("[data-mcard-open]");
+      if (openEl) {
+        const dest = openEl.dataset.mcardOpen;
+        if (dest && byId.has(dest)) go(dest, null, "push", false);
+        return;
+      }
+      const inspEl = e.target.closest("[data-mcard-inspect]");
+      if (inspEl) {
+        const nid = inspEl.dataset.mcardInspect;
+        if (nid) selectNode(nid, true, false);
+        return;
+      }
+      const locEl = e.target.closest("[data-mcard-locate]");
+      if (locEl) {
+        const nid = locEl.dataset.mcardLocate;
+        if (nid) {
+          state.mobileViewMode = "map";
+          syncMobileViewMode();
+          requestAnimationFrame(() => selectNode(nid, false, true));
+        }
+      }
+    });
+  }
 
   crumbs.addEventListener("click", (e) => {
     const metaBtn = e.target.closest("#viewMetaBtn");
@@ -1464,7 +1857,6 @@ const COORDINATOR_JS = String.raw`
     const originBtn = e.target.closest("[data-origin]");
     if (originBtn && crossOrigin && byId.has(crossOrigin.id)) {
       const dest = crossOrigin;
-      crossOrigin = null;
       go(dest.id, dest.node, "push", false);
       return;
     }
@@ -1476,6 +1868,10 @@ const COORDINATOR_JS = String.raw`
   });
 
   viewMetaPopover.addEventListener("click", (e) => {
+    if (e.target.closest("[data-sheet-close]")) {
+      setViewMetaOpen(false);
+      return;
+    }
     const jump = e.target.closest("[data-meta-open]");
     if (jump && byId.has(jump.dataset.metaOpen)) {
       crossOrigin = null;
@@ -1490,6 +1886,10 @@ const COORDINATOR_JS = String.raw`
   });
 
   flowsMenu.addEventListener("click", (e) => {
+    if (e.target.closest("[data-sheet-close]")) {
+      setFlowsMenuOpen(false);
+      return;
+    }
     const stopBtn = e.target.closest("[data-flow-stop]");
     if (stopBtn) {
       setFlowsMenuOpen(false);
@@ -1509,6 +1909,21 @@ const COORDINATOR_JS = String.raw`
 
   filterStrip.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (e.target.closest("[data-sheet-close]")) {
+      setFilterStripOpen(false);
+      return;
+    }
+    const edgeModeChip = e.target.closest("[data-lens-edge-mode]");
+    if (edgeModeChip) {
+      const m = edgeModeChip.dataset.lensEdgeMode;
+      if (m === "hover" || m === "auto" || m === "all") {
+        state.lens.edgeLabels = m;
+        updateEdgeLabelButton();
+        renderFilterStrip();
+        canvas.syncHighlights();
+      }
+      return;
+    }
     if (e.target.closest("[data-lens-verify]")) {
       state.lens.verification = !state.lens.verification;
       if (!state.lens.verification && !state.lens.filterId) state.lens.focusOnly = false;
@@ -1884,7 +2299,12 @@ const COORDINATOR_JS = String.raw`
     positionFlowPlayer();
     positionViewMetaPopover();
     positionFilterStrip();
-    if (isSpatialDiagram(state.current)) canvas.onResize();
+    syncPopoverBackdrop();
+    updateEdgeLabelButton();
+    syncMobileViewMode();
+    if (isSpatialDiagram(state.current) && !(state.mobileViewMode === "cards" && isMobileViewport())) {
+      canvas.onResize();
+    }
   });
 
   updateStatusBadges();

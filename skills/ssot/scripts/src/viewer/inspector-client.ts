@@ -11,114 +11,148 @@ function createInspectorController(ctx) {
     var style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = [
-      "#inspector-head{padding:14px 16px 12px;border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));display:flex;flex-direction:column;gap:10px;background:var(--bg-surface,#ffffff);}",
+      "#inspector-head{padding:14px 16px 12px;border-bottom:1px solid var(--wb-line);display:flex;flex-direction:column;gap:10px;background:var(--wb-surface);}",
       ".insp-head-top{display:flex;align-items:flex-start;gap:10px;}",
-      ".insp-icon{width:30px;height:30px;border-radius:8px;background:var(--bg-subtle,#f1f2f4);color:var(--ink-secondary,#4a4a52);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:hidden;}",
+      ".insp-icon{width:30px;height:30px;border-radius:8px;background:var(--wb-subtle);color:var(--wb-secondary);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:hidden;}",
       ".insp-icon svg{width:18px;height:18px;display:block;}",
       ".insp-title-wrap{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px;}",
-      ".insp-title{margin:0;font-size:15px;font-weight:600;line-height:1.3;color:var(--ink-primary,#171717);word-break:break-word;}",
-      ".insp-sub{font-size:12px;line-height:1.4;color:var(--ink-muted,#5c5c66);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}",
-      ".insp-close-btn{width:28px;height:28px;border:none;border-radius:6px;background:transparent;color:var(--ink-secondary,#4a4a52);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;transition:background-color .14s ease,color .14s ease;}",
-      ".insp-close-btn:hover{background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);}",
-      ".insp-close-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
+      ".insp-title{margin:0;font-size:15px;font-weight:600;line-height:1.3;color:var(--wb-ink);word-break:break-word;}",
+      ".insp-sub{font-size:12px;line-height:1.4;color:var(--wb-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}",
+      ".insp-close-btn{width:28px;height:28px;border:none;border-radius:6px;background:transparent;color:var(--wb-secondary);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;transition:background-color .14s ease,color .14s ease;}",
+      ".insp-close-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
+      ".insp-close-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
       ".insp-cta-row{display:flex;gap:8px;flex-wrap:wrap;}",
       ".insp-cta{border:none;border-radius:7px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;line-height:1.3;transition:background-color .14s ease,color .14s ease;}",
-      ".insp-cta-primary{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
-      ".insp-cta-primary:hover{background:#dbeafe;}",
-      ".insp-cta-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
-      ".insp-cta-contract:hover{background:#ffedd5;}",
-      ".insp-cta-neutral{background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);}",
-      ".insp-cta-neutral:hover{background:#e4e6ea;}",
-      ".insp-cta-danger{background:var(--danger-soft,#fef2f2);color:var(--danger-accent,#b91c1c);}",
-      ".insp-cta-danger:hover{background:#fee2e2;}",
-      ".insp-cta:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
-      "#inspector-tabs{padding:8px 12px;border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));background:var(--bg-surface,#ffffff);}",
+      ".insp-cta-primary{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
+      ".insp-cta-primary:hover{background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
+      ".insp-cta-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
+      ".insp-cta-contract:hover{background:color-mix(in srgb,var(--wb-contract) 12%,var(--wb-contract-soft));}",
+      ".insp-cta-neutral{background:var(--wb-subtle);color:var(--wb-ink);}",
+      ".insp-cta-neutral:hover{background:color-mix(in srgb,var(--wb-ink) 6%,var(--wb-subtle));}",
+      ".insp-cta-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
+      ".insp-cta-danger:hover{background:color-mix(in srgb,var(--wb-danger) 10%,var(--wb-danger-soft));}",
+      ".insp-cta:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
+      "#inspector-tabs{padding:8px 12px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);}",
       "#inspector-tabs:empty{display:none;}",
-      ".insp-tablist{width:100%;box-sizing:border-box;display:flex;gap:4px;background:var(--bg-subtle,#f1f2f4);padding:3px;border-radius:8px;}",
-      ".insp-tab{flex:1 1 0;border:none;border-radius:6px;padding:6px 6px;font-family:inherit;font-size:12px;font-weight:500;color:var(--ink-secondary,#4a4a52);background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
-      ".insp-tab:hover{color:var(--ink-primary,#171717);}",
-      ".insp-tab.active{background:var(--bg-surface,#ffffff);color:var(--ink-primary,#171717);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.06);}",
-      ".insp-tab:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
-      ".insp-tab-count{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-muted,#5c5c66);}",
+      ".insp-tablist{width:100%;box-sizing:border-box;display:flex;gap:4px;background:var(--wb-subtle);padding:3px;border-radius:8px;}",
+      ".insp-tab{flex:1 1 0;border:none;border-radius:6px;padding:6px 6px;font-family:inherit;font-size:12px;font-weight:500;color:var(--wb-secondary);background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
+      ".insp-tab:hover{color:var(--wb-ink);}",
+      ".insp-tab.active,.insp-tab.is-active{background:var(--wb-surface);color:var(--wb-ink);font-weight:600;box-shadow:var(--wb-shadow-card);}",
+      ".insp-tab:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
+      ".insp-tab-count{font-family:var(--wb-mono);font-size:12px;color:var(--wb-muted);}",
       ".insp-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto;}",
-      ".insp-dot-ok{background:var(--ok-accent,#15803d);}",
-      ".insp-dot-bad{background:var(--danger-accent,#b91c1c);}",
-      ".insp-dot-warn{background:var(--contract-accent,#c2410c);}",
-      ".insp-dot-muted{background:var(--ink-muted,#5c5c66);}",
-      "#inspector-body{padding:14px 16px 24px;overflow-y:auto;flex:1 1 auto;display:flex;flex-direction:column;gap:16px;font-size:13px;line-height:1.55;color:var(--ink-primary,#171717);}",
-      ".insp-sec{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--border-hairline,rgba(23,23,23,0.09));}",
+      ".insp-dot-ok{background:var(--wb-ok);}",
+      ".insp-dot-bad{background:var(--wb-danger);}",
+      ".insp-dot-warn{background:var(--wb-contract);}",
+      ".insp-dot-muted{background:var(--wb-muted);}",
+      "#inspector-body{padding:14px 16px 24px;overflow-y:auto;flex:1 1 auto;display:flex;flex-direction:column;gap:16px;font-size:13px;line-height:1.55;color:var(--wb-ink);background:var(--wb-surface);}",
+      "#inspector .muted{color:var(--wb-muted);}",
+      "#inspector .code-id{font-family:var(--wb-mono);color:var(--wb-muted);}",
+      "#inspector .changed{background:var(--wb-change-bg);color:var(--wb-change-ink);}",
+      ".insp-sec{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--wb-line);}",
       ".insp-sec:first-child{padding-top:0;border-top:none;}",
       ".insp-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}",
-      ".insp-sec-title{margin:0;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:6px;}",
-      ".insp-desc{margin:0;font-size:13px;color:var(--ink-secondary,#4a4a52);line-height:1.6;word-break:break-word;}",
+      ".insp-sec-title{margin:0;font-size:13px;font-weight:600;color:var(--wb-ink);display:inline-flex;align-items:center;gap:6px;}",
+      ".insp-desc{margin:0;font-size:13px;color:var(--wb-secondary);line-height:1.6;word-break:break-word;}",
       ".insp-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}",
-      ".insp-meta-cell{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}",
+      ".insp-meta-cell{background:var(--wb-inset);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}",
       ".insp-meta-cell.full{grid-column:1 / -1;}",
-      ".insp-meta-k{font-size:12px;font-weight:500;color:var(--ink-muted,#5c5c66);}",
-      ".insp-meta-v{font-size:12.5px;font-weight:500;color:var(--ink-primary,#171717);word-break:break-word;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
+      ".insp-meta-k{font-size:12px;font-weight:500;color:var(--wb-muted);}",
+      ".insp-meta-v{font-size:12.5px;font-weight:500;color:var(--wb-ink);word-break:break-word;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
       ".insp-meta-v .code-id{overflow-wrap:break-word;word-break:normal;}",
-      ".insp-chip{border:none;border-radius:6px;padding:3px 8px;font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:4px;max-width:100%;text-align:left;}",
+      ".insp-chip{border:none;border-radius:6px;padding:3px 8px;font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;background:var(--wb-subtle);color:var(--wb-ink);display:inline-flex;align-items:center;gap:4px;max-width:100%;text-align:left;}",
       ".insp-chip-btn{cursor:pointer;transition:background-color .14s ease,color .14s ease;}",
-      ".insp-chip-btn:hover{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
-      ".insp-chip-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
-      ".insp-chip-here{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
-      ".insp-chip-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
-      ".insp-chip-ok{background:var(--ok-soft,#f0fdf4);color:var(--ok-ink,#166534);}",
-      ".insp-chip-danger{background:var(--danger-soft,#fef2f2);color:var(--danger-accent,#b91c1c);}",
-      ".insp-chip-warn{background:var(--change-bg,#fef3c7);color:var(--change-ink,#92400e);}",
-      ".insp-link-btn{border:none;background:transparent;padding:2px 4px;border-radius:5px;font-family:inherit;font-size:12px;font-weight:600;color:var(--behavior-ink,#1e40af);cursor:pointer;display:inline-flex;align-items:center;gap:4px;}",
-      ".insp-link-btn:hover{background:var(--behavior-soft,#eff6ff);}",
-      ".insp-link-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:1px;}",
-      ".insp-flat-box{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}",
-      ".insp-flat-box.danger{background:var(--danger-soft,#fef2f2);}",
-      ".insp-flat-box.contract{background:var(--contract-soft,#fff7ed);}",
-      ".insp-flat-box.ok{background:var(--ok-soft,#f0fdf4);}",
-      ".insp-flat-box.warn{background:var(--change-bg,#fef3c7);}",
+      ".insp-chip-btn:hover{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
+      ".insp-chip-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
+      ".insp-chip-here{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
+      ".insp-chip-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
+      ".insp-chip-ok{background:var(--wb-ok-soft);color:var(--wb-ok-ink);}",
+      ".insp-chip-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
+      ".insp-chip-warn{background:var(--wb-change-bg);color:var(--wb-change-ink);}",
+      ".insp-link-btn{border:none;background:transparent;padding:2px 4px;border-radius:5px;font-family:inherit;font-size:12px;font-weight:600;color:var(--wb-accent-ink);cursor:pointer;display:inline-flex;align-items:center;gap:4px;}",
+      ".insp-link-btn:hover{background:var(--wb-accent-soft);}",
+      ".insp-link-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
+      ".insp-flat-box{background:var(--wb-inset);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}",
+      ".insp-flat-box.danger{background:var(--wb-danger-soft);}",
+      ".insp-flat-box.contract{background:var(--wb-contract-soft);}",
+      ".insp-flat-box.ok{background:var(--wb-ok-soft);}",
+      ".insp-flat-box.warn{background:var(--wb-change-bg);}",
+      ".insp-example-preview{background:var(--wb-surface);}",
       ".insp-rel-list{display:flex;flex-direction:column;gap:6px;}",
-      ".insp-rel-row{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;transition:background-color .14s ease;}",
-      ".insp-rel-row:hover{background:var(--bg-subtle,#f1f2f4);}",
+      ".insp-rel-row{background:var(--wb-inset);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;transition:background-color .14s ease;}",
+      ".insp-rel-row:hover{background:var(--wb-subtle);}",
       ".insp-rel-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}",
-      ".insp-rel-target{border:none;background:transparent;padding:0;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left;min-width:0;}",
-      ".insp-rel-target:hover{color:var(--behavior-ink,#1e40af);}",
-      ".insp-rel-target:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;border-radius:4px;}",
-      ".insp-rel-dir-out{color:var(--behavior-accent,#1d5bbf);flex:0 0 auto;display:inline-flex;}",
-      ".insp-rel-dir-in{color:var(--ink-secondary,#4a4a52);flex:0 0 auto;display:inline-flex;}",
-      ".insp-rel-label{font-size:12.5px;color:var(--ink-secondary,#4a4a52);word-break:break-word;}",
+      ".insp-rel-target{border:none;background:transparent;padding:0;font-family:inherit;font-size:13px;font-weight:600;color:var(--wb-ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left;min-width:0;}",
+      ".insp-rel-target:hover{color:var(--wb-accent-ink);}",
+      ".insp-rel-target:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;border-radius:4px;}",
+      ".insp-rel-dir-out{color:var(--wb-accent);flex:0 0 auto;display:inline-flex;}",
+      ".insp-rel-dir-in{color:var(--wb-secondary);flex:0 0 auto;display:inline-flex;}",
+      ".insp-rel-label{font-size:12.5px;color:var(--wb-secondary);word-break:break-word;}",
       ".insp-op-list{display:flex;flex-direction:column;gap:6px;}",
-      ".insp-op-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;overflow:hidden;}",
-      ".insp-op-head{width:100%;border:none;background:transparent;padding:9px 11px;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink-primary,#171717);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}",
-      ".insp-op-head:hover{background:rgba(23,23,23,0.03);}",
-      ".insp-op-head:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:-2px;}",
+      ".insp-op-item{background:var(--wb-inset);border-radius:8px;overflow:hidden;}",
+      ".insp-op-head{width:100%;border:none;background:transparent;padding:9px 11px;font-family:inherit;font-size:13px;font-weight:600;color:var(--wb-ink);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}",
+      ".insp-op-head:hover{background:color-mix(in srgb,var(--wb-ink) 4%,transparent);}",
+      ".insp-op-head:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-2px;}",
       ".insp-op-head-left{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;}",
-      ".insp-op-chev{flex:0 0 auto;color:var(--ink-muted,#5c5c66);transition:transform .16s ease;}",
+      ".insp-op-chev{flex:0 0 auto;color:var(--wb-muted);transition:transform .16s ease;}",
       ".insp-op-item.open .insp-op-chev{transform:rotate(90deg);}",
-      ".insp-op-body{padding:0 11px 11px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-secondary,#4a4a52);}",
+      ".insp-op-body{padding:0 11px 11px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--wb-secondary);}",
       ".insp-op-rules{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;}",
-      ".insp-op-rules strong{color:var(--ink-primary,#171717);font-weight:600;}",
-      ".insp-field-row{display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:7px;background:var(--bg-inset,#f6f6f8);}",
+      ".insp-op-rules strong{color:var(--wb-ink);font-weight:600;}",
+      ".insp-field-row{display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:7px;background:var(--wb-inset);}",
       ".insp-field-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;}",
-      ".insp-field-name{font-size:12.5px;font-weight:600;color:var(--ink-primary,#171717);}",
-      ".insp-field-type{font-size:12px;color:var(--ink-muted,#5c5c66);}",
-      ".insp-wiring-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;}",
+      ".insp-field-name{font-size:12.5px;font-weight:600;color:var(--wb-ink);}",
+      ".insp-field-type{font-size:12px;color:var(--wb-muted);}",
+      ".insp-wiring-item{background:var(--wb-inset);border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;}",
       ".insp-wiring-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}",
-      ".insp-wiring-title{font-size:13.5px;font-weight:600;color:var(--ink-primary,#171717);}",
+      ".insp-wiring-title{font-size:13.5px;font-weight:600;color:var(--wb-ink);}",
       ".insp-full-btn{width:100%;border:none;border-radius:8px;padding:9px 12px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background-color .14s ease;}",
-      ".insp-full-contract{background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
-      ".insp-full-contract:hover{background:#ffedd5;}",
-      ".insp-full-behavior{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
-      ".insp-full-behavior:hover{background:#dbeafe;}",
-      ".insp-full-btn:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
-      ".insp-edge-endpoints{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:10px 12px;}",
-      ".insp-po-kv{font-family:var(--font-mono,monospace);font-size:12px;color:var(--ink-primary,#171717);background:rgba(255,255,255,0.75);border-radius:5px;padding:5px 8px;word-break:break-word;}",
-      ".insp-diag-item{background:var(--bg-inset,#f6f6f8);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;}",
-      ".insp-diag-item.sev-error{background:var(--danger-soft,#fef2f2);}",
-      ".insp-diag-item.sev-warning{background:var(--change-bg,#fef3c7);}",
+      ".insp-full-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
+      ".insp-full-contract:hover{background:color-mix(in srgb,var(--wb-contract) 12%,var(--wb-contract-soft));}",
+      ".insp-full-behavior{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
+      ".insp-full-behavior:hover{background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
+      ".insp-full-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
+      ".insp-edge-endpoints{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--wb-inset);border-radius:8px;padding:10px 12px;}",
+      ".insp-po-kv{font-family:var(--wb-mono);font-size:12px;color:var(--wb-ink);background:color-mix(in srgb,var(--wb-surface) 75%,transparent);border-radius:5px;padding:5px 8px;word-break:break-word;}",
+      ".insp-diag-item{background:var(--wb-inset);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;}",
+      ".insp-diag-item.sev-error{background:var(--wb-danger-soft);}",
+      ".insp-diag-item.sev-warning{background:var(--wb-change-bg);}",
       ".insp-diag-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;}",
-      ".insp-diag-msg{font-size:12.5px;color:var(--ink-primary,#171717);word-break:break-word;}",
+      ".insp-diag-msg{font-size:12.5px;color:var(--wb-ink);word-break:break-word;}",
       ".insp-flash{animation:inspFlash 1.8s ease;}",
+      "#inspector details.formula{border-top-color:var(--wb-line);}",
+      "#inspector details.formula>summary{background:var(--wb-subtle);color:var(--wb-secondary);}",
+      "#inspector details.formula>summary:hover{background:color-mix(in srgb,var(--wb-ink) 8%,var(--wb-subtle));color:var(--wb-ink);}",
       "#inspector details.formula>summary>svg{transition:transform .16s ease;flex:0 0 auto;}",
       "#inspector details.formula[open]>summary>svg{transform:rotate(90deg);}",
-      "@keyframes inspFlash{0%{background:rgba(29,91,191,0.16);border-radius:8px;}100%{background:transparent;}}",
+      "#inspector details.formula .formula-box{background:var(--wb-subtle);color:var(--wb-secondary);}",
+      "@keyframes inspFlash{0%{background:color-mix(in srgb,var(--wb-accent) 18%,transparent);border-radius:8px;}100%{background:transparent;}}",
+      "@media (prefers-color-scheme: dark){",
+      ".insp-tablist{background:var(--wb-inset);border:1px solid var(--wb-line);}",
+      ".insp-tab.active,.insp-tab.is-active{background:var(--wb-subtle);color:var(--wb-ink);box-shadow:var(--wb-shadow-card),inset 0 1px 0 var(--wb-line);}",
+      ".insp-cta-primary:hover,.insp-full-behavior:hover{background:rgba(59,130,246,0.30);}",
+      ".insp-cta-contract:hover,.insp-full-contract:hover{background:rgba(249,115,22,0.30);}",
+      ".insp-cta-neutral:hover{background:rgba(255,255,255,0.12);}",
+      ".insp-cta-danger,.insp-chip-danger{color:var(--wb-danger-ink);}",
+      ".insp-cta-danger:hover{background:rgba(239,68,68,0.30);}",
+      ".insp-op-head:hover{background:rgba(255,255,255,0.06);}",
+      ".insp-meta-cell,.insp-flat-box,.insp-rel-row,.insp-op-item,.insp-field-row,.insp-wiring-item,.insp-edge-endpoints,.insp-diag-item{border:1px solid var(--wb-line);}",
+      ".insp-flat-box.danger,.insp-diag-item.sev-error{border-color:rgba(248,113,113,0.32);}",
+      ".insp-flat-box.contract{border-color:var(--wb-contract-border);}",
+      ".insp-flat-box.ok{border-color:rgba(74,222,128,0.28);}",
+      ".insp-flat-box.warn,.insp-diag-item.sev-warning{border-color:rgba(251,191,36,0.34);}",
+      ".insp-example-preview{background:var(--wb-surface);border-color:var(--wb-line-card);}",
+      ".insp-po-kv{background:rgba(18,19,22,0.68);border:1px solid var(--wb-line);color:var(--wb-ink);}",
+      ".insp-chip{border:1px solid var(--wb-line);}",
+      ".insp-chip-here{border-color:var(--wb-accent-border);}",
+      ".insp-chip-contract{border-color:var(--wb-contract-border);}",
+      ".insp-chip-ok{border-color:rgba(74,222,128,0.28);}",
+      ".insp-chip-danger{border-color:rgba(248,113,113,0.32);}",
+      ".insp-chip-warn{border-color:rgba(251,191,36,0.34);}",
+      "#inspector details.formula>summary{background:var(--wb-subtle);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
+      "#inspector details.formula>summary:hover{background:rgba(255,255,255,0.10);color:var(--wb-ink);}",
+      "#inspector details.formula .formula-box{background:var(--wb-canvas);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
+      "}",
       "@media (prefers-reduced-motion: reduce){.insp-close-btn,.insp-cta,.insp-tab,.insp-chip-btn,.insp-rel-row,.insp-op-chev,.insp-full-btn{transition:none;}.insp-flash{animation:none;}}"
     ].join("\n");
     document.head.appendChild(style);
@@ -246,12 +280,12 @@ function createInspectorController(ctx) {
   function renderFailedPOBlock(failedList) {
     if (!failedList || failedList.length === 0) return "";
     return '<div class="insp-flat-box danger">' +
-      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 14) + '<span>证明义务反例（' + failedList.length + ' 条）</span></div>' +
+      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>证明义务反例（' + failedList.length + ' 条）</span></div>' +
       failedList.map(function (po) {
         var ceText = formatCounterexample(po.counterexample);
         return '<div style="display:flex;flex-direction:column;gap:4px">' +
-          '<div style="font-size:12.5px;font-weight:600;color:var(--ink-primary,#171717)">#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</div>' +
-          (po.message ? '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(po.message) + '</div>' : "") +
+          '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</div>' +
+          (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
           (ceText ? '<div class="insp-po-kv">反例：' + esc(ceText) + '</div>' : "") +
           '</div>';
       }).join("") +
@@ -390,7 +424,7 @@ function createInspectorController(ctx) {
 
   function renderDiagItems(diags) {
     if (!diags || diags.length === 0) {
-      return '<div class="insp-flat-box ok" style="flex-direction:row;align-items:center;gap:6px;color:var(--ok-ink,#166534);font-size:12.5px">' +
+      return '<div class="insp-flat-box ok" style="flex-direction:row;align-items:center;gap:6px;color:var(--wb-ok-ink);font-size:12.5px">' +
         icon("check", 14) + '<span>当前对象无诊断问题</span></div>';
     }
     return diags.map(function (d) {
@@ -405,7 +439,7 @@ function createInspectorController(ctx) {
           '<span class="code-id">' + esc(d.carrier + "/" + d.rule) + '</span>' +
         '</div>' +
         '<div class="insp-diag-msg">' + esc(d.message) + '</div>' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink-muted,#5c5c66)">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--wb-muted)">' +
           '<span>' + esc(formatRelLocation(d.location) || d.subject) + '</span>' + jump +
         '</div>' +
       '</div>';
@@ -500,12 +534,12 @@ function createInspectorController(ctx) {
               : '<span class="muted" style="font-size:12px">' + esc(dApp.viewTitle) + '</span>') +
           '</div>' +
           (dApp.untrusted
-            ? '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 13) + '<span>非信任边界（#untrusted）</span></div>'
-            : '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">受控信任域</div>') +
+            ? '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 13) + '<span>非信任边界（#untrusted）</span></div>'
+            : '<div style="font-size:12px;color:var(--wb-muted)">受控信任域</div>') +
         '</div>';
       }).join("");
       if (deployApps.length === 0 && hasUntrusted) {
-        deployRows = '<div class="insp-flat-box danger"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--danger-accent,#b91c1c)">' + icon("warn", 14) + '<span>标记为非信任边界（#untrusted）</span></div></div>';
+        deployRows = '<div class="insp-flat-box danger"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>标记为非信任边界（#untrusted）</span></div></div>';
       }
       deploySection = '<section class="insp-sec" id="insp-deploy">' +
         '<div class="insp-sec-head"><h3 class="insp-sec-title">部署与信任边界</h3></div>' +
@@ -663,7 +697,7 @@ function createInspectorController(ctx) {
           edgeBtn +
         '</div>' +
         (item.label ? '<div class="insp-rel-label">' + esc(item.label) + '</div>' : "") +
-        (item.description && item.description !== item.label ? '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">' + esc(item.description) + '</div>' : "") +
+        (item.description && item.description !== item.label ? '<div style="font-size:12px;color:var(--wb-muted)">' + esc(item.description) + '</div>' : "") +
         (metaChips.length > 0 ? '<div class="tag-row">' + metaChips.join("") + '</div>' : "") +
       '</div>';
     }).join("") + '</div>';
@@ -721,7 +755,7 @@ function createInspectorController(ctx) {
             itemExplainBadge(f.explainStatus) +
           '</div>' +
           '<div class="insp-field-type">' + esc(f.plainType) + '</div>' +
-          (f.description ? '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(f.description) + '</div>' : "") +
+          (f.description ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(f.description) + '</div>' : "") +
         '</div>';
       }).join("");
 
@@ -729,13 +763,13 @@ function createInspectorController(ctx) {
       if (Array.isArray(st.invPlain) && st.invPlain.length > 0) {
         invHtml = '<div class="insp-flat-box contract">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-            '<strong style="font-size:12.5px;color:var(--contract-ink,#9a3412)">状态铁律</strong>' +
+            '<strong style="font-size:12.5px;color:var(--wb-contract-ink)">状态铁律</strong>' +
             '<div class="tag-row">' +
               itemExplainBadge(st.invExplainStatus) +
               sampleChip("采样", st.invSample) +
             '</div>' +
           '</div>' +
-          '<ul class="insp-op-rules" style="color:var(--ink-primary,#171717)">' +
+          '<ul class="insp-op-rules" style="color:var(--wb-ink)">' +
             st.invPlain.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join("") +
           '</ul>' +
         '</div>';
@@ -778,14 +812,14 @@ function createInspectorController(ctx) {
               return esc(fLabel) + "：" + esc(d.before) + " " + icon("arrowRight", 12) + ' <span class="changed">' + esc(d.after) + '</span>';
             })
           : [];
-        examplePreviewHtml = '<div class="insp-flat-box" style="background:var(--bg-surface,#ffffff)">' +
+        examplePreviewHtml = '<div class="insp-flat-box insp-example-preview">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
-            '<span style="font-size:12px;font-weight:600;color:var(--ink-primary,#171717)">最小场景预览</span>' +
+            '<span style="font-size:12px;font-weight:600;color:var(--wb-ink)">最小场景预览</span>' +
             (ctx.byId.has("examples:" + contract.module)
               ? '<button type="button" class="insp-link-btn" data-insp-open="examples:' + esc(contract.module) + '" data-insp-open-node="port:' + esc(op.name) + '">全部例子 ' + icon("openFull", 12) + '</button>'
               : "") +
           '</div>' +
-          '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(c0.whenPlain) + " · " + esc(c0.callPlain) + '</div>' +
+          '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(c0.whenPlain) + " · " + esc(c0.callPlain) + '</div>' +
           (diffParts.length > 0 ? '<div style="font-size:12px;display:flex;flex-direction:column;gap:3px">' + diffParts.map(function (p) { return '<div>' + p + '</div>'; }).join("") + '</div>' : "") +
           (out0 && out0.resultPlain ? '<div style="font-size:12px">返回：<strong>' + esc(out0.resultPlain) + '</strong></div>' : "") +
         '</div>';
@@ -1077,10 +1111,10 @@ function createInspectorController(ctx) {
           }
           var loc = formatRelLocation(r.location);
           return '<div class="insp-flat-box">' +
-            '<div style="font-size:12px;color:var(--ink-muted,#5c5c66);display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+            '<div style="font-size:12px;color:var(--wb-muted);display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
               '<span>' + esc(sName) + '</span>' + icon("arrowRight", 12) + '<span>' + esc(tName) + '</span>' +
             '</div>' +
-            (r.title ? '<div style="font-size:13px;font-weight:600;color:var(--ink-primary,#171717)">' + esc(r.title) + '</div>' : "") +
+            (r.title ? '<div style="font-size:13px;font-weight:600;color:var(--wb-ink)">' + esc(r.title) + '</div>' : "") +
             (r.description && r.description !== r.title ? '<div class="insp-desc">' + esc(r.description) + '</div>' : "") +
             (chips.length > 0 ? '<div class="tag-row">' + chips.join("") + '</div>' : "") +
             (loc ? '<div class="code-id">' + esc(loc) + '</div>' : "") +
@@ -1117,7 +1151,7 @@ function createInspectorController(ctx) {
                 '<span style="font-weight:600;font-size:12.5px">' + esc(item.step.title) + '</span>' +
                 '<button type="button" class="insp-link-btn" data-insp-flow="' + esc(item.wiring.module) + '">' + icon("play", 12) + '<span>播放</span></button>' +
               '</div>' +
-              '<div style="font-size:12px;color:var(--ink-muted,#5c5c66)">所属流程：' + esc(item.wiring.title) + (item.step.actorName ? " · 执行者：" + esc(item.step.actorName) : "") + '</div>' +
+              '<div style="font-size:12px;color:var(--wb-muted)">所属流程：' + esc(item.wiring.title) + (item.step.actorName ? " · 执行者：" + esc(item.step.actorName) : "") + '</div>' +
             '</div>';
           }).join("") +
         '</section>'

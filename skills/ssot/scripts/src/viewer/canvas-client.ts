@@ -22,8 +22,10 @@ function createCanvasController(ctx) {
   const activePointers = new Map();
   let hoverState = null;
   let gesture = null;
+  let touchGesture = null;
   let hadPinch = false;
   let suppressClick = false;
+  let suppressClickTimer = 0;
   let animRaf = 0;
   let resizeRaf = 0;
   let lastFlowFocusKey = "";
@@ -59,10 +61,19 @@ function createCanvasController(ctx) {
       .replaceAll('"', "&quot;");
   }
 
+  function armSuppressClick(ms) {
+    suppressClick = true;
+    if (suppressClickTimer) clearTimeout(suppressClickTimer);
+    suppressClickTimer = setTimeout(() => {
+      suppressClick = false;
+      suppressClickTimer = 0;
+    }, ms);
+  }
+
   function hexToSoftBg(color) {
-    if (typeof color !== "string") return "#eff6ff";
+    if (typeof color !== "string") return "var(--wb-accent-soft)";
     const m = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
-    if (!m) return "#eff6ff";
+    if (!m) return "var(--wb-accent-soft)";
     const hex = m[1];
     const r = parseInt(hex.slice(0, 2), 16);
     const g = parseInt(hex.slice(2, 4), 16);
@@ -484,8 +495,8 @@ function createCanvasController(ctx) {
       " A " + rx + " " + ry + " 0 0 0 " + x0 + " " + topY + " Z";
     return (
       '<svg class="wb-cylinder-bg" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
-        '<path d="' + bodyD + '" fill="var(--cyl-fill)" stroke="var(--cyl-stroke)" stroke-width="var(--cyl-sw)"/>' +
-        '<ellipse cx="' + cx + '" cy="' + topY + '" rx="' + rx + '" ry="' + ry + '" fill="var(--cyl-cap)" stroke="var(--cyl-stroke)" stroke-width="var(--cyl-sw)"/>' +
+        '<path d="' + bodyD + '" fill="var(--cyl-fill, var(--wb-store-body))" stroke="var(--cyl-stroke, var(--wb-store-stroke))" stroke-width="var(--cyl-sw)"/>' +
+        '<ellipse cx="' + cx + '" cy="' + topY + '" rx="' + rx + '" ry="' + ry + '" fill="var(--cyl-cap, var(--wb-store-top))" stroke="var(--cyl-stroke, var(--wb-store-stroke))" stroke-width="var(--cyl-sw)"/>' +
       "</svg>"
     );
   }
@@ -530,6 +541,7 @@ function createCanvasController(ctx) {
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", "M 1.5 1.8 L 8.8 5 L 1.5 8.2 z");
     path.setAttribute("fill", fill);
+    path.style.fill = fill;
     marker.appendChild(path);
     return marker;
   }
@@ -541,7 +553,13 @@ function createCanvasController(ctx) {
     activeScene = diagram && diagram.scene ? diagram.scene : null;
     activePointers.clear();
     gesture = null;
+    touchGesture = null;
     hadPinch = false;
+    suppressClick = false;
+    if (suppressClickTimer) {
+      clearTimeout(suppressClickTimer);
+      suppressClickTimer = 0;
+    }
     canvasEl.classList.remove("panning");
     hoverState = null;
     lastFlowFocusKey = "";
@@ -644,11 +662,11 @@ function createCanvasController(ctx) {
     svg.setAttribute("height", String(sceneSize.height));
     svg.setAttribute("viewBox", "0 0 " + sceneSize.width + " " + sceneSize.height);
     const defs = document.createElementNS(SVG_NS, "defs");
-    defs.appendChild(createArrowMarker("wb-arr-default", "#64748b"));
-    defs.appendChild(createArrowMarker("wb-arr-out", "#1d5bbf"));
-    defs.appendChild(createArrowMarker("wb-arr-in", "#3f3f46"));
-    defs.appendChild(createArrowMarker("wb-arr-danger", "#b91c1c"));
-    defs.appendChild(createArrowMarker("wb-arr-caller", "#c2410c"));
+    defs.appendChild(createArrowMarker("wb-arr-default", "var(--wb-edge-default)"));
+    defs.appendChild(createArrowMarker("wb-arr-out", "var(--wb-accent)"));
+    defs.appendChild(createArrowMarker("wb-arr-in", "var(--wb-incoming)"));
+    defs.appendChild(createArrowMarker("wb-arr-danger", "var(--wb-danger)"));
+    defs.appendChild(createArrowMarker("wb-arr-caller", "var(--wb-contract)"));
     svg.appendChild(defs);
 
     for (const edge of activeScene.edges || []) {
@@ -1320,27 +1338,158 @@ function createCanvasController(ctx) {
     }
   }, { passive: false });
 
-  function startPinchFromPointers() {
-    const pts = [...activePointers.values()];
-    if (pts.length < 2) return;
+  function findTouch(list, id, fallback) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].identifier === id) return list[i];
+    }
+    return fallback;
+  }
+
+  function startTouchPinch(touches) {
+    const a = touches[0];
+    const b = touches[1];
+    if (!a || !b) return;
     hadPinch = true;
     hideTip();
     canvasEl.classList.add("panning");
-    gesture = {
+    touchGesture = {
       kind: "pinch",
-      prevDist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
-      prevMidX: (pts[0].x + pts[1].x) / 2,
-      prevMidY: (pts[0].y + pts[1].y) / 2,
+      idA: a.identifier,
+      idB: b.identifier,
+      prevDist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+      prevMidX: (a.clientX + b.clientX) / 2,
+      prevMidY: (a.clientY + b.clientY) / 2,
     };
   }
 
   canvasEl.addEventListener("touchstart", (e) => {
-    if (e.touches.length >= 2) e.preventDefault();
+    if (!activeDiagram) return;
+    if (e.touches.length >= 2) {
+      e.preventDefault();
+      stopAnim();
+      startTouchPinch(e.touches);
+      return;
+    }
+    if (e.touches.length === 1) {
+      const tgt = e.target && e.target.closest ? e.target : null;
+      if (tgt && tgt.closest(".wb-node-drill, .wb-frame-up, .wb-frame-title-btn")) return;
+      stopAnim();
+      hadPinch = false;
+      suppressClick = false;
+      if (suppressClickTimer) {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = 0;
+      }
+      const t = e.touches[0];
+      touchGesture = {
+        kind: "pan",
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
+        prevX: t.clientX,
+        prevY: t.clientY,
+        moved: false,
+      };
+    }
   }, { passive: false });
 
   canvasEl.addEventListener("touchmove", (e) => {
-    if (e.touches.length >= 2) e.preventDefault();
+    if (!activeDiagram) return;
+    if (!touchGesture && e.touches.length < 2) return;
+    e.preventDefault();
+    if (e.touches.length >= 2) {
+      if (!touchGesture || touchGesture.kind !== "pinch") {
+        startTouchPinch(e.touches);
+        return;
+      }
+      let a = findTouch(e.touches, touchGesture.idA, e.touches[0]);
+      let b = findTouch(e.touches, touchGesture.idB, e.touches[1]);
+      if (!a || !b || a === b) {
+        a = e.touches[0];
+        b = e.touches[1];
+      }
+      if (!a || !b) return;
+      const currDist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      const midX = (a.clientX + b.clientX) / 2;
+      const midY = (a.clientY + b.clientY) / 2;
+      const dx = midX - touchGesture.prevMidX;
+      const dy = midY - touchGesture.prevMidY;
+      if (dx !== 0 || dy !== 0) {
+        const v = viewOf(activeDiagram.id);
+        views.set(activeDiagram.id, { ...v, x: v.x + dx, y: v.y + dy, manual: true, userMoved: true });
+        applyTransform();
+      }
+      if (touchGesture.prevDist > 1 && currDist > 1) {
+        const rect = canvasEl.getBoundingClientRect();
+        const factor = currDist / touchGesture.prevDist;
+        if (Math.abs(factor - 1) > 0.0005) {
+          zoomAt(factor, midX - rect.left, midY - rect.top);
+        }
+      }
+      touchGesture.prevDist = currDist;
+      touchGesture.prevMidX = midX;
+      touchGesture.prevMidY = midY;
+      return;
+    }
+    if (touchGesture && touchGesture.kind === "pan" && e.touches.length === 1) {
+      const t = findTouch(e.touches, touchGesture.id, e.touches[0]);
+      if (!t) return;
+      if (!touchGesture.moved && Math.hypot(t.clientX - touchGesture.startX, t.clientY - touchGesture.startY) >= 4) {
+        touchGesture.moved = true;
+        canvasEl.classList.add("panning");
+        hideTip();
+      }
+      if (touchGesture.moved) {
+        const dx = t.clientX - touchGesture.prevX;
+        const dy = t.clientY - touchGesture.prevY;
+        touchGesture.prevX = t.clientX;
+        touchGesture.prevY = t.clientY;
+        if (dx !== 0 || dy !== 0) {
+          const v = viewOf(activeDiagram.id);
+          views.set(activeDiagram.id, { ...v, x: v.x + dx, y: v.y + dy, manual: true, userMoved: true });
+          applyTransform();
+        }
+      }
+    }
   }, { passive: false });
+
+  function endTouch(e) {
+    if (!touchGesture && !hadPinch) return;
+    if (!activeDiagram) {
+      touchGesture = null;
+      hadPinch = false;
+      canvasEl.classList.remove("panning");
+      return;
+    }
+    const rem = e.touches;
+    if (rem.length >= 2) {
+      startTouchPinch(rem);
+      return;
+    }
+    if (rem.length === 1) {
+      const t = rem[0];
+      touchGesture = {
+        kind: "pan",
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
+        prevX: t.clientX,
+        prevY: t.clientY,
+        moved: true,
+      };
+      return;
+    }
+    const shouldSuppress = hadPinch || Boolean(touchGesture && touchGesture.kind === "pan" && touchGesture.moved);
+    touchGesture = null;
+    hadPinch = false;
+    canvasEl.classList.remove("panning");
+    if (shouldSuppress) {
+      armSuppressClick(350);
+    }
+  }
+
+  canvasEl.addEventListener("touchend", endTouch, { passive: false });
+  canvasEl.addEventListener("touchcancel", endTouch, { passive: false });
 
   const preventGesture = (e) => {
     e.preventDefault();
@@ -1350,79 +1499,44 @@ function createCanvasController(ctx) {
   canvasEl.addEventListener("gestureend", preventGesture, { passive: false });
 
   canvasEl.addEventListener("pointerdown", (e) => {
-    if (!activeDiagram) return;
+    if (!activeDiagram || e.pointerType === "touch") return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (activePointers.size === 0 && e.target.closest(".wb-node-drill, .wb-frame-up, .wb-frame-title-btn")) return;
+    const tgt = e.target && e.target.closest ? e.target : null;
+    if (tgt && tgt.closest(".wb-node-drill, .wb-frame-up, .wb-frame-title-btn")) return;
     stopAnim();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activePointers.size === 1) {
-      hadPinch = false;
-      gesture = {
-        kind: "pan",
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        moved: false,
-        startView: { ...viewOf(activeDiagram.id) },
-      };
-    } else if (activePointers.size === 2) {
-      for (const pid of activePointers.keys()) {
-        try { canvasEl.setPointerCapture(pid); } catch {}
+    gesture = {
+      kind: "pan",
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      startView: { ...viewOf(activeDiagram.id) },
+    };
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!activeDiagram || e.pointerType === "touch") return;
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture && gesture.kind === "pan" && gesture.pointerId === e.pointerId) {
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+      if (!gesture.moved && Math.hypot(dx, dy) >= 4) {
+        gesture.moved = true;
+        canvasEl.classList.add("panning");
+        hideTip();
+        try { canvasEl.setPointerCapture(gesture.pointerId); } catch {}
       }
-      startPinchFromPointers();
+      if (gesture.moved) {
+        views.set(activeDiagram.id, { ...gesture.startView, x: gesture.startView.x + dx, y: gesture.startView.y + dy, manual: true, userMoved: true });
+        applyTransform();
+      }
     }
   });
 
   canvasEl.addEventListener("pointermove", (e) => {
-    if (!activeDiagram) return;
-    if (activePointers.has(e.pointerId)) {
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activePointers.size >= 2) {
-        if (!gesture || gesture.kind !== "pinch") {
-          startPinchFromPointers();
-          return;
-        }
-        const pts = [...activePointers.values()];
-        const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-        const midX = (pts[0].x + pts[1].x) / 2;
-        const midY = (pts[0].y + pts[1].y) / 2;
-        const dx = midX - gesture.prevMidX;
-        const dy = midY - gesture.prevMidY;
-        if (dx !== 0 || dy !== 0) {
-          const v = viewOf(activeDiagram.id);
-          views.set(activeDiagram.id, { ...v, x: v.x + dx, y: v.y + dy, manual: true, userMoved: true });
-          applyTransform();
-        }
-        if (gesture.prevDist > 1 && currDist > 1) {
-          const rect = canvasEl.getBoundingClientRect();
-          const factor = currDist / gesture.prevDist;
-          if (Math.abs(factor - 1) > 0.0005) {
-            zoomAt(factor, midX - rect.left, midY - rect.top);
-          }
-        }
-        gesture.prevDist = currDist;
-        gesture.prevMidX = midX;
-        gesture.prevMidY = midY;
-        return;
-      }
-      if (gesture && gesture.kind === "pan" && gesture.pointerId === e.pointerId) {
-        const dx = e.clientX - gesture.startX;
-        const dy = e.clientY - gesture.startY;
-        if (!gesture.moved && Math.hypot(dx, dy) >= 4) {
-          gesture.moved = true;
-          canvasEl.classList.add("panning");
-          hideTip();
-          try { canvasEl.setPointerCapture(gesture.pointerId); } catch {}
-        }
-        if (gesture.moved) {
-          views.set(activeDiagram.id, { ...gesture.startView, x: gesture.startView.x + dx, y: gesture.startView.y + dy, manual: true, userMoved: true });
-          applyTransform();
-          return;
-        }
-      }
-    }
-
-    if (activePointers.size > 0 || e.pointerType === "touch") return;
+    if (!activeDiagram || e.pointerType === "touch" || activePointers.size > 0) return;
 
     const drillBtn = e.target.closest(".wb-node-drill[data-drill-view]");
     if (drillBtn) {
@@ -1465,43 +1579,20 @@ function createCanvasController(ctx) {
   });
 
   function endPointer(e) {
-    if (!e || !activePointers.has(e.pointerId)) return;
+    if (!e || e.pointerType === "touch" || !activePointers.has(e.pointerId)) return;
     activePointers.delete(e.pointerId);
     try {
       if (canvasEl.hasPointerCapture && canvasEl.hasPointerCapture(e.pointerId)) {
         canvasEl.releasePointerCapture(e.pointerId);
       }
     } catch {}
-    if (!activeDiagram) {
-      activePointers.clear();
+    const shouldSuppress = Boolean(gesture && gesture.kind === "pan" && gesture.moved);
+    if (activePointers.size === 0) {
       gesture = null;
-      hadPinch = false;
       canvasEl.classList.remove("panning");
-      return;
-    }
-    if (activePointers.size >= 2) {
-      startPinchFromPointers();
-      return;
-    }
-    if (activePointers.size === 1) {
-      const [remId, remPos] = [...activePointers.entries()][0];
-      gesture = {
-        kind: "pan",
-        pointerId: remId,
-        startX: remPos.x,
-        startY: remPos.y,
-        moved: hadPinch || Boolean(gesture && gesture.moved),
-        startView: { ...viewOf(activeDiagram.id) },
-      };
-      return;
-    }
-    const shouldSuppress = hadPinch || Boolean(gesture && gesture.kind === "pan" && gesture.moved);
-    gesture = null;
-    hadPinch = false;
-    canvasEl.classList.remove("panning");
-    if (shouldSuppress) {
-      suppressClick = true;
-      setTimeout(() => { suppressClick = false; }, 0);
+      if (shouldSuppress) {
+        armSuppressClick(0);
+      }
     }
   }
 
@@ -1511,7 +1602,8 @@ function createCanvasController(ctx) {
   window.addEventListener("pointerup", endPointer);
   window.addEventListener("pointercancel", endPointer);
 
-  canvasEl.addEventListener("pointerleave", () => {
+  canvasEl.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "touch") return;
     hideTip();
     if (hoverState !== null) {
       hoverState = null;

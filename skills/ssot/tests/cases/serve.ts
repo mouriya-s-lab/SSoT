@@ -327,7 +327,41 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(artideckMidClearance.zoomGap >= 100, "Artideck 桌面中窄屏缩放栏应避开底部栏");
       await page.evaluate(() => document.documentElement.classList.remove("in-artideck"));
 
-      const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.click("#flowsBtn");
+      await page.waitForSelector("#flows-menu.open");
+      await page.locator("#flows-menu [data-flow-pick]").first().click();
+      await page.waitForSelector("#flow-player.open");
+      await page.waitForTimeout(260);
+      const darkProbe = await page.evaluate(() => {
+        const brightness = (css: string): number => {
+          const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
+          if (!m) return -1;
+          return (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3;
+        };
+        const inspectEl = (el: Element | null) => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return { bg: brightness(cs.backgroundColor), fg: brightness(cs.color) };
+        };
+        return {
+          canvas: inspectEl(document.getElementById("spatial-canvas")),
+          hudPill: inspectEl(document.querySelector(".hud-pill")),
+          node: inspectEl(document.querySelector('.wb-node:not([data-kind="store"]):not(.is-flow-active):not(.is-flow-target):not(.is-flow-crash)') ?? document.querySelector(".wb-node")),
+          inspector: inspectEl(document.getElementById("inspector")),
+          flowPlayer: inspectEl(document.getElementById("flow-player")),
+        };
+      });
+      for (const [name, sample] of Object.entries(darkProbe)) {
+        assert.ok(sample !== null, `暗色模式下应可读取 ${name} 的样式`);
+        assert.ok(sample!.bg >= 0 && sample!.bg < 60, `暗色模式下 ${name} 背景应为深色 (bg=${sample!.bg})`);
+        assert.ok(sample!.fg > 180, `暗色模式下 ${name} 文字应为高对比浅色 (fg=${sample!.fg})`);
+      }
+      await page.click("#flow-close");
+      await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
+      await page.emulateMedia({ colorScheme: "light" });
+
+      const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
       mobilePage.on("pageerror", (err) => errors.push(err.message));
       await mobilePage.goto(pathToFileURL(indexPath).href);
       await mobilePage.waitForSelector("#node-shop");
@@ -335,9 +369,11 @@ export async function verifyServeViewer(): Promise<number> {
       const touchActions = await mobilePage.evaluate(() => ({
         canvas: getComputedStyle(document.getElementById("spatial-canvas")!).touchAction,
         stage: getComputedStyle(document.getElementById("stage")!).touchAction,
+        node: getComputedStyle(document.getElementById("node-shop")!).touchAction,
       }));
       assert.equal(touchActions.canvas, "none", "空间画布应禁用浏览器默认手势缩放");
       assert.equal(touchActions.stage, "none", "画布舞台应禁用浏览器默认手势缩放");
+      assert.equal(touchActions.node, "none", "画布节点应禁用浏览器默认触摸滚动");
 
       const checkHudLayout = async (width: number, height: number) =>
         mobilePage.evaluate(({ w, h }) => {
@@ -378,6 +414,58 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(844 - portraitArtideck.zoomPill.bottom >= 100, "Artideck 竖屏缩放栏应避开底部评论栏");
       await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck"));
 
+      const dragResult = await mobilePage.evaluate(() => {
+        const canvas = document.getElementById("spatial-canvas")!;
+        const stage = document.getElementById("stage")!;
+        const beforeX = stage.getBoundingClientRect().left;
+        const startX = 110;
+        const startY = 380;
+        const makeTouch = (id: number, target: Element, x: number, y: number) =>
+          new Touch({ identifier: id, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
+        const startTouch = makeTouch(1, canvas, startX, startY);
+        canvas.dispatchEvent(new TouchEvent("touchstart", {
+          bubbles: true,
+          cancelable: true,
+          touches: [startTouch],
+          targetTouches: [startTouch],
+          changedTouches: [startTouch],
+        }));
+        let allMovePrevented = true;
+        for (let step = 1; step <= 10; step++) {
+          const x = startX + step * 18;
+          const t = makeTouch(1, canvas, x, startY);
+          const ev = new TouchEvent("touchmove", {
+            bubbles: true,
+            cancelable: true,
+            touches: [t],
+            targetTouches: [t],
+            changedTouches: [t],
+          });
+          canvas.dispatchEvent(ev);
+          if (!ev.defaultPrevented) allMovePrevented = false;
+        }
+        const endTouch = makeTouch(1, canvas, startX + 180, startY);
+        canvas.dispatchEvent(new TouchEvent("touchend", {
+          bubbles: true,
+          cancelable: true,
+          touches: [],
+          targetTouches: [],
+          changedTouches: [endTouch],
+        }));
+        const afterX = stage.getBoundingClientRect().left;
+        return { deltaX: afterX - beforeX, allMovePrevented };
+      });
+      assert.equal(dragResult.allMovePrevented, true, "单指拖动每一步 touchmove 均应阻止浏览器默认滚动接管");
+      assert.ok(dragResult.deltaX >= 150, `单指拖动 180px 应连续平移画布至少 150px，实际 ${dragResult.deltaX}px`);
+
+      await mobilePage.click("#fit");
+      await mobilePage.waitForTimeout(300);
+      await mobilePage.tap("#node-shop");
+      await mobilePage.waitForSelector("#inspector.open");
+      assert.ok(await mobilePage.locator("#node-shop").evaluate((el) => el.classList.contains("is-selected")), "移动端单指轻点仍应选中节点");
+      await mobilePage.keyboard.press("Escape");
+      await mobilePage.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
+
       const beforeZoom = Number.parseInt((await mobilePage.locator("#zoomReset").textContent()) ?? "0", 10);
       await mobilePage.evaluate(() => {
         const canvas = document.getElementById("spatial-canvas")!;
@@ -385,23 +473,47 @@ export async function verifyServeViewer(): Promise<number> {
         const nr = node.getBoundingClientRect();
         const cx = Math.max(80, Math.min(window.innerWidth - 80, nr.left + nr.width / 2));
         const cy = Math.max(140, Math.min(window.innerHeight - 140, nr.top + nr.height / 2));
-        const fire = (target: Element, type: string, pointerId: number, x: number, y: number) => {
-          target.dispatchEvent(new PointerEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            pointerId,
-            pointerType: "touch",
-            clientX: x,
-            clientY: y,
-            isPrimary: pointerId === 1,
-          }));
-        };
-        fire(node, "pointerdown", 1, cx - 30, cy);
-        fire(canvas, "pointerdown", 2, cx + 30, cy);
-        fire(canvas, "pointermove", 1, cx - 75, cy);
-        fire(canvas, "pointermove", 2, cx + 75, cy);
-        fire(canvas, "pointerup", 1, cx - 75, cy);
-        fire(canvas, "pointerup", 2, cx + 75, cy);
+        const makeTouch = (id: number, target: Element, x: number, y: number) =>
+          new Touch({ identifier: id, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
+        const t1a = makeTouch(1, node, cx - 30, cy);
+        const t2a = makeTouch(2, canvas, cx + 30, cy);
+        node.dispatchEvent(new TouchEvent("touchstart", {
+          bubbles: true,
+          cancelable: true,
+          touches: [t1a],
+          targetTouches: [t1a],
+          changedTouches: [t1a],
+        }));
+        canvas.dispatchEvent(new TouchEvent("touchstart", {
+          bubbles: true,
+          cancelable: true,
+          touches: [t1a, t2a],
+          targetTouches: [t2a],
+          changedTouches: [t2a],
+        }));
+        const t1b = makeTouch(1, node, cx - 75, cy);
+        const t2b = makeTouch(2, canvas, cx + 75, cy);
+        canvas.dispatchEvent(new TouchEvent("touchmove", {
+          bubbles: true,
+          cancelable: true,
+          touches: [t1b, t2b],
+          targetTouches: [t1b, t2b],
+          changedTouches: [t1b, t2b],
+        }));
+        canvas.dispatchEvent(new TouchEvent("touchend", {
+          bubbles: true,
+          cancelable: true,
+          touches: [t2b],
+          targetTouches: [t2b],
+          changedTouches: [t1b],
+        }));
+        canvas.dispatchEvent(new TouchEvent("touchend", {
+          bubbles: true,
+          cancelable: true,
+          touches: [],
+          targetTouches: [],
+          changedTouches: [t2b],
+        }));
         node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: cx, clientY: cy }));
       });
       const afterZoom = Number.parseInt((await mobilePage.locator("#zoomReset").textContent()) ?? "0", 10);
@@ -450,7 +562,7 @@ export async function verifyServeViewer(): Promise<number> {
     const failedSite = readEmbeddedSite(indexPath);
     assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
     assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
-    return 53;
+    return 62;
   } finally {
     server.kill();
     await server.exited;

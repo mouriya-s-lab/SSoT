@@ -42,7 +42,8 @@ function createDeepViewsController(ctx) {
       ".dv-type-field:first-child{border-top:none;}",
       ".dv-access-wr{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;background:var(--contract-soft,#fff7ed);color:var(--contract-ink,#9a3412);}",
       ".dv-access-rd{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
-      ".dv-scrubber{position:sticky;top:0;z-index:12;background:var(--bg-surface,#ffffff);border:1px solid var(--border-hairline,rgba(23,23,23,0.09));border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,0.05);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}",
+      ".dv-scrubber{position:sticky;top:8px;z-index:12;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--border-hairline,rgba(23,23,23,0.09));border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,0.06);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}",
+      ".dv-scrubber::before{content:\"\";position:absolute;left:-2px;right:-2px;top:-10px;height:10px;background:var(--bg-page,var(--wb-canvas,#f7f7f8));pointer-events:none;}",
       ".dv-scrubber-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
       ".dv-scrubber-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
       ".dv-step-counter{font-family:var(--font-mono,monospace);font-size:13px;font-weight:600;color:var(--ink-primary,#171717);background:var(--bg-subtle,#f1f2f4);padding:5px 10px;border-radius:7px;white-space:nowrap;}",
@@ -55,6 +56,7 @@ function createDeepViewsController(ctx) {
       ".dv-diff-item.is-changed{background:var(--change-bg,#fef3c7);}",
       ".dv-diff-k{font-size:12px;font-weight:600;color:var(--ink-secondary,#4a4a52);}",
       ".dv-diff-v{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--ink-primary,#171717);word-break:break-word;}",
+      ".swim-row{scroll-margin-top:120px;}",
       ".swim-row.dv-row-clickable{cursor:pointer;transition:background-color .14s ease,opacity .16s ease,box-shadow .14s ease;}",
       ".swim-row.dv-row-clickable:hover{background:rgba(29,91,191,0.04);}",
       ".swim-row.dv-row-clickable:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:-2px;}",
@@ -76,6 +78,18 @@ function createDeepViewsController(ctx) {
       ".target-detail>summary svg{transition:transform .16s ease;flex:0 0 auto;}",
       ".target-detail[open]>summary svg{transform:rotate(90deg);}",
       ".target-detail>.formula-box,.target-detail>div{margin:0 12px 10px;}",
+      ".target-flat{background:var(--bg-inset,#f6f6f8);border-radius:var(--radius-md,8px);padding:6px 12px;font-size:12.5px;color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;}",
+      ".step-node>.badge{align-self:flex-start;max-width:100%;}",
+      ".step-call,.step-read{display:inline-flex;align-items:flex-start;gap:4px;flex-wrap:wrap;max-width:100%;min-width:0;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}",
+      ".step-call svg,.step-read svg{flex:0 0 auto;margin-top:2px;}",
+      ".step-node .code-id{overflow-wrap:anywhere;word-break:break-word;}",
+      ".safety-title{overflow-wrap:anywhere;word-break:break-word;}",
+      ".safety-title>span{min-width:0;overflow-wrap:anywhere;}",
+      ".lane-guides{inset:0 -1px 0 0;}",
+      ".lane-guides>span::after{left:auto;right:0;}",
+      ".lane-guides>span:last-child::after{display:none;}",
+      "details.formula>summary>svg{transition:transform .16s ease;flex:0 0 auto;}",
+      "details.formula[open]>summary>svg{transform:rotate(90deg);}",
       ".dv-flash{animation:dvFlash 1.8s ease;}",
       "@keyframes dvFlash{0%{box-shadow:inset 0 0 0 2px var(--behavior-accent,#1d5bbf);background:rgba(29,91,191,0.1);}100%{box-shadow:none;}}",
       "@media (prefers-reduced-motion: reduce){.dv-tab,.dv-btn,.swim-row.dv-row-clickable,.dv-fold-btn,.dv-fold-chev{transition:none;}.dv-flash{animation:none;}}"
@@ -130,6 +144,48 @@ function createDeepViewsController(ctx) {
     return "";
   }
 
+  function itemExplainBadge(status, parentMissing) {
+    if (status === "stale") return explainBadge("stale", false);
+    if (status === "missing") return parentMissing ? "" : explainBadge("missing", false);
+    if (status === "fresh") return parentMissing ? explainBadge("fresh", true) : "";
+    return "";
+  }
+
+  function formatVdmTypeName(raw, localModule) {
+    if (raw == null) return "";
+    return String(raw).replace(/([A-Za-z0-9_]+)\x60([A-Za-z0-9_]+)/g, function (_m, mod, name) {
+      if (mod === localModule) return name;
+      return mod + " · " + name;
+    });
+  }
+
+  function formatRelLocation(loc) {
+    if (!loc) return "";
+    var s = String(loc).trim();
+    if (!s) return "";
+    var normalized = s.replace(/\\/g, "/");
+    var designIdx = normalized.indexOf("/design/");
+    if (designIdx >= 0) return normalized.slice(designIdx + 1);
+    if (normalized.indexOf("/") === 0 || (normalized.length >= 3 && normalized.charAt(1) === ":" && normalized.charAt(2) === "/")) {
+      var parts = normalized.split("/").filter(Boolean);
+      return parts.slice(-2).join("/");
+    }
+    return normalized;
+  }
+
+  function resolveTraceFocusPos(rows, playableIndices, focusItem) {
+    if (!focusItem || !Array.isArray(playableIndices) || playableIndices.length === 0) return null;
+    var m = String(focusItem).match(/^step:(\d+)$/);
+    if (!m) return null;
+    var num = Number(m[1]);
+    if (isNaN(num)) return null;
+    for (var i = 0; i < playableIndices.length; i++) {
+      var r = rows[playableIndices[i]];
+      if (r && r.stepNumber === num) return i;
+    }
+    return Math.max(0, Math.min(playableIndices.length - 1, num));
+  }
+
   function collectContractPOs(contract) {
     var seen = new Set();
     var out = [];
@@ -179,7 +235,7 @@ function createDeepViewsController(ctx) {
         return '<div class="dv-po-item">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
             '<strong>#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</strong>' +
-            (po.location ? '<span class="code-id">' + esc(po.location) + '</span>' : "") +
+            (po.location ? '<span class="code-id">' + esc(formatRelLocation(po.location)) + '</span>' : "") +
           '</div>' +
           (po.message ? '<div style="font-size:12.5px;color:var(--ink-secondary,#4a4a52)">' + esc(po.message) + '</div>' : "") +
           (ceText ? '<div class="dv-po-kv">具体反例：' + esc(ceText) + '</div>' : "") +
@@ -196,6 +252,7 @@ function createDeepViewsController(ctx) {
   function renderContractRulesBody(contract) {
     var allPOs = collectContractPOs(contract);
     var poInfo = poBadgeInfo(allPOs);
+    var parentMissing = contract.explainStatus === "missing";
     var failureSection = poInfo.failed.length > 0
       ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
       : "";
@@ -208,7 +265,7 @@ function createDeepViewsController(ctx) {
         var same = f.title.trim() === f.name.trim();
         return '<div class="mini-box">' +
           '<h3><span>' + esc(f.title) + (same ? "" : ' <span class="code-id">' + esc(f.name) + '</span>') + '</span>' +
-            (f.explainStatus && f.explainStatus !== "fresh" ? explainBadge(f.explainStatus, false) : "") +
+            itemExplainBadge(f.explainStatus, parentMissing) +
           '</h3>' +
           '<div class="muted" style="font-size:13px">' + esc(f.plainType) + '</div>' +
           (f.description ? '<div class="muted" style="font-size:12.5px;margin-top:4px">' + esc(f.description) + '</div>' : "") +
@@ -220,7 +277,7 @@ function createDeepViewsController(ctx) {
         var invHead = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
           '<strong>状态铁律（每一步状态必须同时满足）：</strong>' +
           '<div class="tag-row">' +
-            explainBadge(st.invExplainStatus, false) +
+            itemExplainBadge(st.invExplainStatus, parentMissing) +
             samplePill("采样", st.invSample) +
           '</div>' +
         '</div>';
@@ -237,7 +294,7 @@ function createDeepViewsController(ctx) {
             '<h2 class="card-title">管辖状态与铁律 <span class="code-id">' + esc(st.name) + '</span></h2>' +
             (st.description ? '<p class="card-desc">' + esc(st.description) + '</p>' : "") +
           '</div>' +
-          '<div class="tag-row">' + explainBadge(st.explainStatus, false) + '<span class="badge ' + stPO.cls + '">' + esc(stPO.text) + '</span></div>' +
+          '<div class="tag-row">' + itemExplainBadge(st.explainStatus, parentMissing) + '<span class="badge ' + stPO.cls + '">' + esc(stPO.text) + '</span></div>' +
         '</div>' +
         '<div class="two-col">' + fieldBoxes + '</div>' +
         invHtml +
@@ -269,7 +326,7 @@ function createDeepViewsController(ctx) {
           '<div class="tag-row">' +
             readTags + writeTags +
             (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : "") +
-            explainBadge(op.explainStatus, false) +
+            itemExplainBadge(op.explainStatus, parentMissing) +
           '</div>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
@@ -301,6 +358,7 @@ function createDeepViewsController(ctx) {
 
   function renderContractExamplesBody(contract) {
     var ops = contract.operations || [];
+    var parentMissing = contract.explainStatus === "missing";
     var portCards = ops.map(function (op) {
       var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">读 ' + esc(r.title) + '</span>'; }).join("");
       var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">写 ' + esc(w.title) + '</span>'; }).join("");
@@ -310,7 +368,7 @@ function createDeepViewsController(ctx) {
           '<div class="card-head">' +
             '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
             (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
-            '<div class="tag-row">' + readTags + writeTags + explainBadge(op.explainStatus, false) + '</div>' +
+            '<div class="tag-row">' + readTags + writeTags + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
           '</div>' +
           '<p class="muted">本操作暂未生成最小具体例子。</p>' +
         '</section>';
@@ -374,7 +432,7 @@ function createDeepViewsController(ctx) {
         '<div class="card-head">' +
           '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
           (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
-          '<div class="tag-row">' + readTags + writeTags + explainBadge(op.explainStatus, false) + '</div>' +
+          '<div class="tag-row">' + readTags + writeTags + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
         '</div>' +
         '<div>' +
           '<p class="section-label">契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）</p>' +
@@ -437,20 +495,20 @@ function createDeepViewsController(ctx) {
       var shapeHtml = "";
       if (n.shape.kind === "record") {
         shapeHtml = '<div class="dv-type-fields">' + n.shape.fields.map(function (f) {
-          return '<div class="dv-type-field"><strong>' + esc(f.name) + '</strong><span class="code-id">' + esc(f.type) + '</span></div>';
+          return '<div class="dv-type-field"><strong>' + esc(f.name) + '</strong><span class="code-id">' + esc(formatVdmTypeName(f.type, contract.module)) + '</span></div>';
         }).join("") + '</div>';
       } else if (n.shape.kind === "union") {
         shapeHtml = '<div class="tag-row" style="margin-top:6px">' + n.shape.alternatives.map(function (a) {
-          return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(a) + '</span></span>';
+          return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(a, contract.module)) + '</span></span>';
         }).join("") + '</div>';
       } else if (n.shape.kind === "quote") {
         shapeHtml = '<div style="margin-top:6px"><span class="badge badge-contract">' + esc(n.shape.value) + '</span></div>';
       } else {
-        shapeHtml = '<div class="code-id" style="margin-top:6px">' + esc(n.shape.type) + '</div>';
+        shapeHtml = '<div class="code-id" style="margin-top:6px">' + esc(formatVdmTypeName(n.shape.type, contract.module)) + '</div>';
       }
 
       var invHtml = n.inv
-        ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>不变式：</strong><span class="code-id" style="color:inherit">' + esc(n.inv.text) + '</span>' +
+        ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>不变式：</strong><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(n.inv.text, contract.module)) + '</span>' +
             (n.inv.sample ? ' <span>（采样 满足 ' + n.inv.sample.trueCount + ' / 拒绝 ' + n.inv.sample.falseCount + '）</span>' : "") +
           '</div>'
         : "";
@@ -458,12 +516,12 @@ function createDeepViewsController(ctx) {
       var refs = edgesBySource.get(n.id) || [];
       var refsHtml = refs.length > 0
         ? '<div class="muted" style="font-size:12px;margin-top:8px">引用类型：' + refs.map(function (r) {
-            return esc(r.target) + (r.fields.length > 0 ? "（" + esc(r.fields.join("、")) + "）" : "");
+            return esc(formatVdmTypeName(r.target, contract.module)) + (r.fields.length > 0 ? "（" + esc(r.fields.join("、")) + "）" : "");
           }).join("；") + '</div>'
         : "";
 
       return '<div class="mini-box">' +
-        '<h3><span>' + esc(n.name) + '</span>' + originBadge + '</h3>' +
+        '<h3><span>' + esc(formatVdmTypeName(n.name, contract.module)) + '</span>' + originBadge + '</h3>' +
         shapeHtml + invHtml + refsHtml +
       '</div>';
     }).join("");
@@ -501,10 +559,18 @@ function createDeepViewsController(ctx) {
           if (c === "rd") return '<td style="text-align:center"><span class="dv-access-rd">读</span></td>';
           return '<td style="text-align:center" class="muted">—</td>';
         }).join("");
+        var hasWr = (row.cells || []).indexOf("wr") >= 0;
+        var hasRd = (row.cells || []).indexOf("rd") >= 0;
+        var accessSummary = hasWr && hasRd ? "读写" : hasWr ? "写" : hasRd ? "读" : "无状态访问";
+        var sourceLabel = row.source === "ext"
+          ? "状态访问：" + accessSummary
+          : row.source === "body"
+            ? "规则推导：" + accessSummary
+            : accessSummary;
         return '<tr>' +
           '<td><strong>' + titleWithId(opTitle, row.operation) + '</strong> ' +
             '<span class="badge badge-neutral">' + (row.exported ? "公开" : "内部") + '</span> ' +
-            '<span class="code-id">' + esc(row.source) + '</span>' +
+            '<span class="badge ' + (hasWr ? "badge-contract" : hasRd ? "badge-behavior" : "badge-neutral") + '">' + esc(sourceLabel) + '</span>' +
           '</td>' +
           cells +
         '</tr>';
@@ -561,12 +627,12 @@ function createDeepViewsController(ctx) {
     var examplesTabAttrs = (!isExamplesRoute && hasExamplesRoute)
       ? 'data-open="examples:' + esc(mod) + '"'
       : 'data-deep-tab="examples"';
-    var typesCount = (contract.types && contract.types.nodes ? contract.types.nodes.length : 0) + (contract.access && contract.access.rows ? contract.access.rows.length : 0);
+    var typeNodeCount = contract.types && Array.isArray(contract.types.nodes) ? contract.types.nodes.length : 0;
 
     var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="契约视图切换">' +
       '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" ' + rulesTabAttrs + '>规则总览</button>' +
       '<button type="button" class="dv-tab' + (activeTab === "examples" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "examples" ? "true" : "false") + '" ' + examplesTabAttrs + '>最小场景与反例</button>' +
-      '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型与读写矩阵 <span class="dv-tab-count">' + typesCount + '</span></button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型与读写矩阵' + (typeNodeCount > 0 ? ' <span class="dv-tab-count">' + typeNodeCount + '</span>' : "") + '</button>' +
     '</div>';
 
     var bodyHtml = "";
@@ -674,6 +740,7 @@ function createDeepViewsController(ctx) {
       return '<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '"><span class="role-dot" style="background:var(--contract-accent,#c2410c)"></span>契约：' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
     })).join("");
 
+    var wiringMissing = w.explainStatus === "missing";
     var trackBlocks = (w.tracks || []).map(function (tr, idx) {
       var steps = tr.steps || [];
       var stepCards = steps.map(function (s, i) {
@@ -683,9 +750,9 @@ function createDeepViewsController(ctx) {
           if (c.kind === "call") {
             var opsText = (c.operations || []).map(function (o) { return o.title; }).join("、");
             var openNode = c.operations && c.operations.length === 1 ? ' data-open-node="' + esc(c.operations[0].id) + '"' : "";
-            return '<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"' + openNode + '>调用 ' + esc(c.contractTitle) + '·' + esc(opsText) + ' ' + icon("openFull", 12) + '</span>';
+            return '<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"' + openNode + '><span>调用 ' + esc(c.contractTitle) + '·' + splitCamelWbr(opsText) + '</span>' + icon("openFull", 12) + '</span>';
           }
-          return '<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '">读取 ' + esc(c.contractTitle) + ' ' + icon("openFull", 12) + '</span>';
+          return '<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"><span>读取 ' + esc(c.contractTitle) + '</span>' + icon("openFull", 12) + '</span>';
         }).join("");
         return '<div class="step-node" id="node-step-' + safeId(s.id) + '" data-node="step:' + esc(s.id) + '">' +
           '<div class="step-top">' +
@@ -699,7 +766,7 @@ function createDeepViewsController(ctx) {
           '<span class="step-name' + (isRawId ? " is-id" : "") + '">' + (isRawId ? splitCamelWbr(s.id) : esc(s.title)) + '</span>' +
           (!isRawId ? '<span class="code-id">' + splitCamelWbr(s.id) + '</span>' : "") +
           (s.description && s.description !== s.title ? '<span class="muted" style="font-size:12px">' + esc(s.description) + '</span>' : "") +
-          explainBadge(s.explainStatus, false) +
+          itemExplainBadge(s.explainStatus, wiringMissing) +
           callHtml +
         '</div>';
       }).join("");
@@ -729,8 +796,8 @@ function createDeepViewsController(ctx) {
         : "";
       return '<div class="safety-card' + cardCls + '" id="node-property-' + safeId(p.id) + '" data-node="property:' + esc(p.id) + '">' +
         '<div class="safety-title">' +
-          '<span>' + esc(p.title) + '</span>' +
-          '<div class="tag-row">' + explainBadge(p.explainStatus, false) + '<span class="badge ' + bCls + '">' + bText + '</span></div>' +
+          '<span>' + splitCamelWbr(p.title) + '</span>' +
+          '<div class="tag-row">' + itemExplainBadge(p.explainStatus, wiringMissing) + '<span class="badge ' + bCls + '">' + bText + '</span></div>' +
         '</div>' +
         '<div class="safety-desc">' + esc(p.description || "必须在模拟的每一步状态中持续成立。") + '</div>' +
         violBtn +
@@ -746,21 +813,34 @@ function createDeepViewsController(ctx) {
       if (t.status === "reached" && t.traceDiagramId && ctx.byId.has(t.traceDiagramId)) {
         return '<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '" data-open="' + esc(t.traceDiagramId) + '">' +
           '<span class="dot-ok"></span>' +
-          '<span>' + esc(t.title) + '</span>' +
+          '<span>' + splitCamelWbr(t.title) + '</span>' +
           '<span class="drill-cue">查看故事板 ' + icon("arrowRight", 12) + '</span>' +
         '</span>';
       }
       var dotCls = t.status === "missed" ? "dot-miss" : "dot-pending";
+      var hasExtraDesc = Boolean(t.description && String(t.description).trim() !== String(t.title || "").trim());
+      var hasRawFormula = Boolean(t.rawFormula && String(t.rawFormula).trim());
+      var maxStepsBadge = t.maxSteps ? '<span class="badge badge-neutral">步数上限：' + esc(t.maxSteps) + '</span>' : "";
+      if (!hasExtraDesc && !hasRawFormula) {
+        var flatStatus = t.status === "missed" ? "未到达" : "待模拟";
+        return '<div class="target-flat" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '">' +
+          '<span class="' + dotCls + '"></span>' +
+          '<span>' + splitCamelWbr(t.title) + '</span>' +
+          maxStepsBadge +
+          '<span class="code-id">' + flatStatus + '</span>' +
+        '</div>';
+      }
       var stLabel = t.status === "missed" ? "未到达 · 查看条件" : "待模拟 · 查看条件";
       return '<details class="target-detail" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '">' +
         '<summary>' +
           '<span class="' + dotCls + '"></span>' +
-          '<span>' + esc(t.title) + '</span>' +
+          '<span>' + splitCamelWbr(t.title) + '</span>' +
+          maxStepsBadge +
           '<span class="code-id">' + stLabel + '</span>' +
           icon("chevronRight", 12) +
         '</summary>' +
-        (t.description ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ink-secondary,#4a4a52)">' + esc(t.description) + (t.maxSteps ? "（步数上限：" + t.maxSteps + "）" : "") + '</div>' : "") +
-        '<div class="formula-box">' + esc(t.rawFormula) + '</div>' +
+        (hasExtraDesc ? '<div style="margin-top:8px;font-size:12.5px;color:var(--ink-secondary,#4a4a52)">' + esc(t.description) + '</div>' : "") +
+        (hasRawFormula ? '<div class="formula-box">' + esc(t.rawFormula) + '</div>' : "") +
       '</details>';
     }).join("");
 
@@ -848,11 +928,14 @@ function createDeepViewsController(ctx) {
     var badgeCls = row.kind === "restart" || (row.isFinal && trace.kind === "violation")
       ? "badge-danger"
       : (row.isFinal && trace.kind === "witness" ? "badge-ok" : "badge-behavior");
+    var rowStepNum = row.stepNumber !== null && row.stepNumber !== undefined ? row.stepNumber : pos;
     var stepLabel = row.kind === "initial"
       ? "初始状态（第 0 步）"
       : row.kind === "restart"
-        ? "第 " + pos + " 步 · 进程崩溃重启"
-        : "第 " + pos + " / " + totalSteps + " 步";
+        ? "第 " + rowStepNum + " 步 · 进程崩溃重启"
+        : (rowStepNum !== pos
+            ? "第 " + rowStepNum + " 步（关键步 " + pos + " / " + totalSteps + "）"
+            : "第 " + pos + " / " + totalSteps + " 步");
 
     var actionDesc = "";
     if (row.kind === "initial") {
@@ -896,7 +979,7 @@ function createDeepViewsController(ctx) {
       gridHtml;
   }
 
-  function renderTraceStoryboard(diagram, hostEl) {
+  function renderTraceStoryboard(diagram, hostEl, focusItem) {
     var found = findTraceByDiagramId(diagram.id);
     if (!found) {
       traceState = null;
@@ -912,13 +995,14 @@ function createDeepViewsController(ctx) {
       if (rows[i].kind !== "folded") playableIndices.push(i);
     }
 
+    var focusPos = resolveTraceFocusPos(rows, playableIndices, focusItem);
     if (!traceState || traceState.diagramId !== diagram.id) {
       traceState = {
         diagramId: diagram.id,
         wiring: wiring,
         trace: trace,
         playableIndices: playableIndices,
-        currentPos: 0,
+        currentPos: focusPos !== null ? focusPos : 0,
         focusMode: false,
         expandedFolds: new Set()
       };
@@ -926,7 +1010,9 @@ function createDeepViewsController(ctx) {
       traceState.wiring = wiring;
       traceState.trace = trace;
       traceState.playableIndices = playableIndices;
-      if (traceState.currentPos >= playableIndices.length) {
+      if (focusPos !== null) {
+        traceState.currentPos = focusPos;
+      } else if (traceState.currentPos >= playableIndices.length) {
         traceState.currentPos = Math.max(0, playableIndices.length - 1);
       }
     }
@@ -954,7 +1040,7 @@ function createDeepViewsController(ctx) {
       (hasColumns ? '<div><span class="lane-title">关键状态变化</span><span class="lane-sub">黄色高亮为本步变更</span></div>' : "") +
     '</div>';
 
-    var guides = '<div class="lane-guides" style="grid-template-columns:repeat(' + laneCount + ', 1fr)">' +
+    var guides = '<div class="lane-guides" style="grid-template-columns:' + laneTrack + '">' +
       lanes.map(function () { return "<span></span>"; }).join("") + '</div>';
 
     var foldedTotal = rows.reduce(function (acc, r) {
@@ -976,12 +1062,12 @@ function createDeepViewsController(ctx) {
           }
         }
         var rangeText = items.length > 0
-          ? "原第 " + items[0].step + (items.length > 1 ? "–" + items[items.length - 1].step : "") + " 步"
-          : "";
+          ? "第 " + items[0].step + (items.length > 1 ? "–" + items[items.length - 1].step : "") + " 步"
+          : (row.stepNumber !== null && row.stepNumber !== undefined ? "第 " + row.stepNumber + " 步" : "");
         var listHtml = isOpen
           ? '<div class="dv-fold-list">' + items.map(function (it) {
               return '<div class="dv-fold-item">' +
-                '<span class="code-id">step ' + esc(it.step) + '</span>' +
+                '<span class="code-id">第 ' + esc(it.step) + ' 步</span>' +
                 '<strong>' + esc(it.actionTitle) + '</strong>' +
                 (it.actionTitle !== it.actionId ? '<span class="code-id">' + esc(it.actionId) + '</span>' : "") +
               '</div>';
@@ -1019,15 +1105,16 @@ function createDeepViewsController(ctx) {
         '</div>';
       }
 
-      var stepId = row.stepNumber !== null ? row.stepNumber : playablePos;
-      var displaySeq = row.displaySeq !== null ? row.displaySeq : playablePos;
+      var stepNum = row.stepNumber !== null && row.stepNumber !== undefined
+        ? row.stepNumber
+        : (row.displaySeq !== null && row.displaySeq !== undefined ? row.displaySeq : playablePos);
 
       if (row.kind === "restart") {
         var who = (row.restarts || []).map(function (r) {
           return r.laneTitle + " 崩溃重启：运行 #" + r.fromRun + " -> #" + r.toRun + "（进程内进度丢失，持久契约与在途消息保留）";
         }).join("；") || ((row.actionTitle || "进程重启") + "（进程重启）");
-        return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepId) + '" data-node="step:' + esc(stepId) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
-          '<div class="cell-step" style="color:var(--danger-accent,#b91c1c)">' + esc(displaySeq) + '</div>' +
+        return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
+          '<div class="cell-step" style="color:var(--danger-accent,#b91c1c)">' + esc(stepNum) + '</div>' +
           '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><div class="action-bar crash">' + icon("cross", 13) + '<span>' + esc(who) + '</span></div></div></div>' +
           stateCellsHtml +
         '</div>';
@@ -1085,8 +1172,8 @@ function createDeepViewsController(ctx) {
       var finalCls = row.isFinal ? (trace.kind === "violation" ? " final-bad" : " final-ok") : "";
       var numColor = row.isFinal ? (trace.kind === "violation" ? "var(--danger-accent,#b91c1c)" : "var(--ok-accent,#15803d)") : "var(--ink-muted,#5c5c66)";
 
-      return '<div class="swim-row dv-row-clickable' + finalCls + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepId) + '" data-node="step:' + esc(stepId) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
-        '<div class="cell-step" style="color:' + numColor + '">' + esc(displaySeq) + '</div>' +
+      return '<div class="swim-row dv-row-clickable' + finalCls + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
+        '<div class="cell-step" style="color:' + numColor + '">' + esc(stepNum) + '</div>' +
         '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action">' + barHtml + recvNotes + tailNotes + '</div></div>' +
         stateCellsHtml +
       '</div>';
@@ -1137,6 +1224,16 @@ function createDeepViewsController(ctx) {
         '<div class="formula-box">' + esc([trace.rawFormula ? "目标公式：" + trace.rawFormula : "", "关键步序：" + rawSteps].filter(Boolean).join("\n")) + '</div>' +
       '</details>' +
     '</div>';
+
+    if (focusPos !== null) {
+      var targetRow = hostEl.querySelector('.swim-row[data-scrubber-pos="' + traceState.currentPos + '"]');
+      if (targetRow) {
+        var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        requestAnimationFrame(function () {
+          targetRow.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+        });
+      }
+    }
   }
 
   function updateTraceStep(nextPos, scrollIntoView) {
@@ -1241,7 +1338,7 @@ function createDeepViewsController(ctx) {
         e.preventDefault();
         e.stopPropagation();
         if (typeof ctx.startFlow === "function") {
-          ctx.startFlow(traceState.trace.module, traceState.trace.target, traceState.wiring ? traceState.wiring.recommendedViewId : null);
+          ctx.startFlow(traceState.trace.module, traceState.trace.target, Math.max(0, traceState.currentPos - 1));
         }
         return;
       }
@@ -1251,9 +1348,8 @@ function createDeepViewsController(ctx) {
         e.preventDefault();
         e.stopPropagation();
         var mod = startFlowBtn.dataset.startFlow;
-        var prefView = startFlowBtn.dataset.flowView || null;
         if (mod && typeof ctx.startFlow === "function") {
-          ctx.startFlow(mod, null, prefView);
+          ctx.startFlow(mod, null, 0);
         }
         return;
       }
@@ -1326,7 +1422,7 @@ function createDeepViewsController(ctx) {
     });
   }
 
-  function mountSheet(diagram, hostEl) {
+  function mountSheet(diagram, hostEl, focusItem) {
     ensureStyles();
     mountedDiagram = diagram;
     mountedHost = hostEl;
@@ -1359,7 +1455,7 @@ function createDeepViewsController(ctx) {
       return;
     }
     if (diagram.id.indexOf("trace:") === 0) {
-      renderTraceStoryboard(diagram, hostEl);
+      renderTraceStoryboard(diagram, hostEl, focusItem || null);
       return;
     }
     hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
@@ -1371,7 +1467,16 @@ function createDeepViewsController(ctx) {
     try {
       el = mountedHost.querySelector(selector);
     } catch (err) {
-      return false;
+      el = null;
+    }
+    if (!el && traceState && mountedDiagram && mountedDiagram.id.indexOf("trace:") === 0) {
+      var stepMatch = String(selector).match(/step[:\-](\d+)/);
+      if (stepMatch) {
+        var fallbackPos = resolveTraceFocusPos(traceState.trace.rows, traceState.playableIndices, "step:" + stepMatch[1]);
+        if (fallbackPos !== null) {
+          el = mountedHost.querySelector('.swim-row[data-scrubber-pos="' + fallbackPos + '"]');
+        }
+      }
     }
     if (!el && mountedDiagram && (mountedDiagram.id.indexOf("contract:") === 0 || mountedDiagram.id.indexOf("examples:") === 0)) {
       if ((selector.indexOf("#node-port-") === 0 || selector.indexOf("port:") >= 0) && contractSubTab !== "examples") {
@@ -1431,6 +1536,7 @@ function createDeepViewsController(ctx) {
 
   return {
     mountSheet: mountSheet,
+    renderDeepView: mountSheet,
     focusSelector: focusSelector,
     onKeydown: onKeydown
   };

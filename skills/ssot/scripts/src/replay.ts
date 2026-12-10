@@ -166,7 +166,7 @@ function renderer(project: VdmProject) {
     }
   };
   /** 并类型里 v 属于哪个成员。 */
-  const accepts = (t: VdmType, v: VdmValue): boolean => {
+  const accepts = (t: VdmType, v: VdmValue, seen: ReadonlySet<string> = new Set()): boolean => {
     switch (t.kind) {
       case "quote":
         return v.kind === "quote" && v.v === t.value;
@@ -190,15 +190,20 @@ function renderer(project: VdmProject) {
       case "product":
         return v.kind === "tuple";
       case "optional":
-        return v.kind === "nil" || accepts(t.type, v);
+        return v.kind === "nil" || accepts(t.type, v, seen);
       case "record":
         return v.kind === "record" && v.module === t.module && v.name === t.name;
       case "union":
-        return t.types.some((x) => accepts(x, v));
+        return t.types.some((x) => accepts(x, v, seen));
       case "ref": {
+        const key = `${t.module}\`${t.name}`;
+        if (seen.has(key)) return false;
         const d = namedType(t.module, t.name);
         if (d === undefined) return false;
-        return d.category === "state" ? v.kind === "record" && v.module === t.module && v.name === d.name : accepts(d.type, v);
+        if (d.category === "state") return v.kind === "record" && v.module === t.module && v.name === d.name;
+        const next = new Set(seen);
+        next.add(key);
+        return accepts(d.type, v, next);
       }
       case "rat":
       case "real":
@@ -283,11 +288,16 @@ function renderer(project: VdmProject) {
 
   /** 操作结果是并类型时，contract.qnt 里它的全部变体名（gen/contract.ts 的命名）；否则 null。不透明构造入口编码的类型在 Quint 里是记录，不是并类型。 */
   const unionVariants = (op: Op): readonly string[] | null => {
-    const named = (module: string, name: string): readonly string[] | null => {
+    const named = (module: string, name: string, seen: ReadonlySet<string> = new Set()): readonly string[] | null => {
+      const key = `${module}\`${name}`;
+      if (seen.has(key)) return null;
       const d = namedType(module, name);
       if (d === undefined || d.category !== "type" || opaqueEncoding(project, module, name)?.kind === "constructor") return null;
       if (d.type.kind === "union") return d.type.types.map((m) => variantTag(name, m));
-      return d.type.kind === "ref" ? named(d.type.module, d.type.name) : null;
+      if (d.type.kind !== "ref") return null;
+      const next = new Set(seen);
+      next.add(key);
+      return named(d.type.module, d.type.name, next);
     };
     const t = op.result.type;
     if (t.kind === "union") {

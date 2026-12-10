@@ -26,6 +26,7 @@ export function inScope(scope: Scope, subject: Subject): boolean {
       return scope.nodes.has(subject.fqn);
     case "elements":
     case "behavior":
+    case "theory":
       return subject.fqns.some((f) => scope.nodes.has(f));
     case "relation": {
       // 关系在视图里按 LikeC4 的提升规则显示为两个节点之间的边；两端落到不同节点才算这一层的连接。
@@ -41,6 +42,13 @@ export function inScope(scope: Scope, subject: Subject): boolean {
 }
 
 export function partition(scope: Scope, ds: readonly Diagnostic[]): { readonly shown: Diagnostic[]; readonly hidden: number } {
-  const shown = ds.filter((d) => inScope(scope, d.subject));
+  const shown = ds.filter(
+    (d) =>
+      inScope(scope, d.subject) ||
+      (d.subject.kind === "theory" &&
+        d.subject.fqns.length === 0 &&
+        d.severity === "error" &&
+        (d.rule === "compile.vdm" || d.rule === "theory.module")),
+  );
   return { shown, hidden: ds.length - shown.length };
 }

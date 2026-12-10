@@ -3,7 +3,7 @@
 // write-behavior 取 Quint 模块名；write-deploy 取部署视图 id。
 import type { C4View, Structure } from "./compile/likec4";
 
-export type Leaf = "ssot-write-level" | "ssot-write-deploy" | "ssot-write-contract" | "ssot-write-behavior";
+export type Leaf = "ssot-write-level" | "ssot-write-deploy" | "ssot-write-theory" | "ssot-write-contract" | "ssot-write-behavior";
 
 export interface Slice {
   readonly skill: Leaf;
@@ -59,5 +59,6 @@ export function deploymentSlice(s: Structure, id: string): Slice {
     current = parent;
   }
 }
+export const theorySlice = (module: string): Slice => ({ skill: "ssot-write-theory", scope: module });
 export const contractSlice = (fqn: string): Slice => ({ skill: "ssot-write-contract", scope: fqn });
 export const behaviorSlice = (module: string): Slice => ({ skill: "ssot-write-behavior", scope: module });

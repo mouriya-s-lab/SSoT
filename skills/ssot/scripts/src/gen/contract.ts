@@ -15,6 +15,8 @@ export interface ContractGen {
   readonly origins: ReadonlyMap<number, Origin>;
   /** 生成了 Call 的模块（有导出操作）。 */
   readonly callModules: readonly string[];
+  /** 生成到 contract.qnt 里的全部模块（契约盒子 + 按需可达的非空理论模块）。 */
+  readonly generatedModules: readonly string[];
   readonly variants: ReadonlyMap<string, string>;
   readonly diagnostics: readonly Diagnostic[];
 }
@@ -49,11 +51,27 @@ class ModuleGen {
   constructor(readonly module: VdmModule) {}
 }
 
-export function generateContract(project: VdmProject, contractModules: ReadonlySet<string>, subjectOf: (module: string) => Subject): ContractGen {
+export function generateContract(
+  project: VdmProject,
+  contractModules: ReadonlySet<string>,
+  subjectOf: (module: string) => Subject,
+  theoryModules: ReadonlySet<string> = new Set(),
+): ContractGen {
   const diagnostics: Diagnostic[] = [];
   const byName = new Map(project.modules.map((m) => [m.name, m]));
   const gens = new Map<string, ModuleGen>();
   for (const m of project.modules) if (contractModules.has(m.name)) gens.set(m.name, new ModuleGen(m));
+
+  const ensureGen = (module: string): ModuleGen | undefined => {
+    const existing = gens.get(module);
+    if (existing) return existing;
+    if (!theoryModules.has(module)) return undefined;
+    const m = byName.get(module);
+    if (!m) return undefined;
+    const created = new ModuleGen(m);
+    gens.set(module, created);
+    return created;
+  };
 
   const typeDef = (module: string, name: string): TypeDef | undefined =>
     byName.get(module)?.definitions.find((d): d is TypeDef => d.category === "type" && d.name === name);
@@ -71,9 +89,9 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   // 发出命名类型（及其可达的命名类型）；映射不了时抛 Unmappable，由调用处报诊断。
   const visiting = new Set<string>();
   const emitType = (module: string, name: string): void => {
-    const g = gens.get(module);
+    const g = ensureGen(module);
     const key = `${module}\`${name}`;
-    if (!g) throw new Unmappable(`类型 ${key} 所在的模块不是承载契约的元素的模块`);
+    if (!g) throw new Unmappable(`类型 ${key} 所在的模块不是承载契约的元素的模块或理论模块`);
     if (visiting.has(key)) throw new Unmappable(`类型 ${key} 是递归类型，Quint 不能表示`);
     if (g.owners.get(name) === key) return;
     const def = typeDef(module, name);
@@ -170,7 +188,7 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       case "ref": {
         emitType(t.module, t.name);
         if (t.module === module) return t.name;
-        gens.get(module)!.imports.add(t.module);
+        ensureGen(module)!.imports.add(t.module);
         return `${t.module}::${t.name}`;
       }
       case "record":
@@ -185,13 +203,13 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       case "inmap":
         return `${child(t.from, keyHint(hint), "Key")} -> ${child(t.to, valHint(hint), "Val")}`;
       case "optional":
-        gens.get(module)!.imports.add("Vdm");
+        ensureGen(module)!.imports.add("Vdm");
         return `Vdm::Opt[${translate(module, t.type, hint, source)}]`;
       case "product":
         return `(${t.types.map((x, i) => child(x, productHint(hint, i), String(i + 1))).join(", ")})`;
       case "union": {
         const name = unionTypeName(hint);
-        if (claim(gens.get(module)!, name, `匿名并类型 ${module}\`${source}`, currentOrigin.at))
+        if (claim(ensureGen(module)!, name, `匿名并类型 ${module}\`${source}`, currentOrigin.at))
           synth.push({ module, name, types: t.types, origin: currentOrigin });
         return name;
       }
@@ -315,7 +333,8 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
   };
 
   const callModules: string[] = [];
-  for (const g of gens.values()) {
+  // 只对契约盒子主动生成导出类型、状态与 Call；理论模块只在被契约盒子传递引用时按需创建 ModuleGen。
+  for (const g of [...gens.values()]) {
     const m = g.module;
     const exportAll = m.exports.some((e) => e.kind === "all");
     const exportedTypes = m.definitions.filter(
@@ -395,7 +414,7 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     // 合成的匿名并类型（可能再合成新的，循环到不再增长）。
     while (synth.length > 0) {
       const s = synth.shift()!;
-      const sg = gens.get(s.module)!;
+      const sg = ensureGen(s.module)!;
       try {
         currentOrigin = s.origin;
         sg.lines.push({ text: `  type ${s.name} = ${sum(s.module, s.name, s.types)}`, origin: s.origin });
@@ -408,6 +427,11 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
       g.lines.push({ text: "  type Call =", origin: null }, ...variants);
       callModules.push(m.name);
     }
+  }
+
+  // 剪掉按需创建但未生成任何行的空理论模块（例如被引用的类型全部映射失败时）。
+  for (const [name, g] of [...gens]) {
+    if (!contractModules.has(name) && g.lines.length === 0) gens.delete(name);
   }
 
   // 模块按 import 依赖排序；VDM import 环由 contract.imports 拒绝，投影另外检查生成类型引用是否成环。
@@ -454,5 +478,5 @@ export function generateContract(project: VdmProject, contractModules: ReadonlyS
     line += count;
   }
   if (gens.size === 0) diagnostics.push(diag("gen.unmappable", global, null, "没有任何承载契约的 VDM 模块", "warning"));
-  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), variants, diagnostics };
+  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), generatedModules: order, variants, diagnostics };
 }

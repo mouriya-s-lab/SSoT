@@ -1,11 +1,11 @@
 // `ssot status`：从三种载体与 check 的诊断派生一项前沿。不保存任何过程状态。
-// 先后：error 的切片（LikeC4 → VDM → Quint）→ 缺少模块的 #contract 元素。
+// 先后：error 的切片（LikeC4 → 理论 VDM → 契约盒子 VDM → Quint）→ 缺少模块的 #contract 元素。
 // info 与 MAYBE 不进前沿。
 import { basename, dirname, relative } from "node:path";
 import type { C4Element, Structure } from "./compile/likec4";
 import { type Diagnostic, assertNever, carrierOf } from "./diag";
 import { contractElements, contractFileOf } from "./model";
-import { type Slice, behaviorSlice, contractSlice, elementSlice, levelScope, relationSlice, viewSlice } from "./slices";
+import { type Slice, behaviorSlice, contractSlice, elementSlice, levelScope, relationSlice, theorySlice, viewSlice } from "./slices";
 
 
 export interface StatusInput {
@@ -36,7 +36,7 @@ function fileSlice(root: string, file: string | undefined, dir: string, ext: str
   return file !== undefined && dirname(file) === `${root}/${dir}` && file.endsWith(ext) ? basename(file, ext) : null;
 }
 
-/** error 诊断 → 拥有它的写作叶子与 scope。tier 决定先后：LikeC4 0，VDM 1，Quint 2。 */
+/** error 诊断 → 拥有它的写作叶子与 scope。tier 决定先后：LikeC4 0，理论 VDM 1，契约盒子 VDM 2，Quint 3。 */
 function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; readonly slice: Slice } {
   const s = i.structure;
   const file = d.at?.file;
@@ -56,6 +56,8 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
           return { tier: 0, slice: elementSlice(s, subject.fqns[0]!) };
         case "behavior":
           return { tier: 0, slice: behaviorSlice(subject.module) };
+        case "theory":
+          return { tier: 0, slice: { skill: "ssot-write-level", scope: "index" } };
         case "relation":
           return { tier: 0, slice: relationSlice(s, subject.source, subject.target) };
         case "view":
@@ -70,29 +72,34 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
       // .gen 落后：structure.json 随 LikeC4，contract.qnt 随 VDM；改法都是 ssot gen。
       return file !== undefined && basename(file) === "structure.json"
         ? { tier: 0, slice: { skill: "ssot-write-level", scope: "index" } }
-        : { tier: 1, slice: contractSlice("global") };
+        : { tier: 2, slice: contractSlice("global") };
     case "vdm": {
       const subject = d.subject;
       switch (subject.kind) {
+        case "theory":
+          return { tier: 1, slice: theorySlice(subject.module) };
         case "element":
-          return { tier: 1, slice: contractSlice(subject.fqn) };
+          return { tier: 2, slice: contractSlice(subject.fqn) };
         case "elements":
-          return { tier: 1, slice: contractSlice(subject.fqns[0]!) };
+          return { tier: 2, slice: contractSlice(subject.fqns[0]!) };
         case "behavior":
-          return { tier: 1, slice: behaviorSlice(subject.module) };
+          return { tier: 2, slice: behaviorSlice(subject.module) };
         case "relation":
-          return { tier: 1, slice: contractSlice(subject.source) };
+          return { tier: 2, slice: contractSlice(subject.source) };
         case "view":
-        case "global":
-          return { tier: 1, slice: contractSlice(fileSlice(i.root, file, "contract", ".vdmsl") ?? "global") };
+        case "global": {
+          const theoryMod = fileSlice(i.root, file, "theory", ".vdmsl");
+          if (theoryMod !== null) return { tier: 1, slice: theorySlice(theoryMod) };
+          return { tier: 2, slice: contractSlice(fileSlice(i.root, file, "contract", ".vdmsl") ?? "global") };
+        }
         default:
           return assertNever(subject);
       }
     }
     case "quint": {
-      if (d.subject.kind === "behavior") return { tier: 2, slice: behaviorSlice(d.subject.module) };
+      if (d.subject.kind === "behavior") return { tier: 3, slice: behaviorSlice(d.subject.module) };
       const module = i.behaviorOf.get(d) ?? fileSlice(i.root, file, "behavior", ".qnt") ?? (i.behaviorModules.length === 1 ? i.behaviorModules[0]! : "global");
-      return { tier: 2, slice: behaviorSlice(module) };
+      return { tier: 3, slice: behaviorSlice(module) };
     }
     default:
       return assertNever(carrier);

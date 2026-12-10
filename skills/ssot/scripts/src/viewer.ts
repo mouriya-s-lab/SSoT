@@ -76,6 +76,7 @@ function subjectLabel(s: Subject): string {
     case "element": return s.fqn;
     case "elements": return s.fqns.join(", ");
     case "behavior": return s.module;
+    case "theory": return s.module;
     case "relation": return `${s.source} → ${s.target}`;
     case "view": return s.id;
     case "global": return "全局";
@@ -96,6 +97,14 @@ function resolveDiagnosticTarget(
       const id = `wiring:${s.module}`;
       return {
         diagramId: byId.has(id) ? id : (byId.has("wirings") ? "wirings" : null),
+        nodeId: null,
+        elementFqn: s.fqns[0] ?? null,
+      };
+    }
+    case "theory": {
+      const id = `theory:${s.module}`;
+      return {
+        diagramId: byId.has(id) ? id : (byId.has("layers") ? "layers" : null),
         nodeId: null,
         elementFqn: s.fqns[0] ?? null,
       };

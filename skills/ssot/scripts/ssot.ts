@@ -17,14 +17,14 @@ import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
 import { checkObligations, compileVdm, type EvalItem, type VdmProject } from "./src/compile/vdm";
-import { type Diagnostic, assertNever, diag, element, format, global } from "./src/diag";
+import { type Diagnostic, assertNever, diag, element, format, global, theory } from "./src/diag";
 import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
 import { generateStructure } from "./src/gen/structure";
 import { NotInstalled } from "./src/install";
-import { contractElements, contractFileOf, elementOfModule } from "./src/model";
+import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
 import { replay } from "./src/replay";
-import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, importCycleRules, isRunnable, moduleRules, vocabRules } from "./src/rules/cross";
+import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, importCycleRules, isRunnable, moduleRules, theoryModuleRules, vocabRules } from "./src/rules/cross";
 import { structureRules } from "./src/rules/structure";
 import { type Scope, partition, resolveScope } from "./src/scope";
 import { obligationRules } from "./src/obligations";
@@ -40,6 +40,7 @@ import { serve } from "./src/serve";
 interface Layout {
   readonly root: string;
   readonly structure: string;
+  readonly theory: string;
   readonly contract: string;
   readonly behavior: string;
   readonly gen: string;
@@ -48,6 +49,7 @@ interface Layout {
 const layout = (root: string): Layout => ({
   root,
   structure: join(root, "structure"),
+  theory: join(root, "theory"),
   contract: join(root, "contract"),
   behavior: join(root, "behavior"),
   gen: join(root, ".gen"),
@@ -56,40 +58,102 @@ const layout = (root: string): Layout => ({
 const listFiles = (dir: string, ext: string): string[] =>
   existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => join(dir, f)) : [];
 
+/** 在 compileVdm 之前轻量预扫 imports from，以便 --scope 计算初始 checked 闭包与理论错误归属。 */
+function scanVdmImports(file: string): readonly string[] {
+  try {
+    const text = readFileSync(file, "utf8").replace(/--[^\n]*/g, "");
+    const header = text.match(/\bimports\b([\s\S]*?)\b(?:exports|definitions)\b/);
+    if (!header) return [];
+    return [...header[1]!.matchAll(/\bfrom\s+([A-Za-z][A-Za-z0-9_]*)\b/g)].map((m) => m[1]!);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * 编译 LikeC4 与 VDM，并生成两份 .gen 内容（在内存中）。
- * scopeId：`--scope` 的视图；谓词采样与 QuickCheck 只对作用域节点的模块（checked）运行。"none"：不做采样（gen、eval）。
+ * scopeId：`--scope` 的视图；谓词采样与 QuickCheck 只对作用域节点的模块（含传递 import 的理论模块）运行。"none"：不做采样（gen、eval）。
  */
 async function front(l: Layout, scopeId: string | null | "none") {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
   diagnostics.push(...c4.diagnostics);
-  if (c4.kind === "failed") return { diagnostics, structure: null, scope: { kind: "all" } as const, project: null, contract: null, structureJson: null, vdmFiles: [] as string[], checked: null };
+  if (c4.kind === "failed") {
+    return {
+      diagnostics,
+      structure: null,
+      scope: { kind: "all" } as const,
+      project: null,
+      contract: null,
+      structureJson: null,
+      vdmFiles: [] as string[],
+      contractFiles: [] as string[],
+      theoryFiles: [] as string[],
+      theoryModules: new Set<string>(),
+      importers: new Map<string, readonly string[]>(),
+      subjectOf: () => global,
+      checked: null,
+    };
+  }
   const s = c4.structure;
   const scope = resolveScope(s, scopeId === "none" ? null : scopeId);
   const structureJson = generateStructure(s);
-  const vdmFiles = listFiles(l.contract, ".vdmsl");
+  const theoryFiles = listFiles(l.theory, ".vdmsl");
+  const contractFiles = listFiles(l.contract, ".vdmsl");
+  const vdmFiles = [...theoryFiles, ...contractFiles];
   const fileOwner = new Map(contractElements(s).map((e) => [contractFileOf(e.fqn), e.fqn]));
   const owner = elementOfModule(s);
-  const checked: ReadonlySet<string> | null =
-    scopeId === "none" ? new Set() : scope.kind === "view" ? new Set([...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m)) : null;
+  const theoryFileSet = new Set(theoryFiles);
+  const theoryFileModules = new Set(theoryFiles.map((f) => basename(f, ".vdmsl")).filter((m) => !owner.has(m)));
+  const preImports = new Map<string, readonly string[]>();
+  for (const f of contractFiles) {
+    const fqn = fileOwner.get(basename(f));
+    if (fqn !== undefined) preImports.set(moduleNameOf(fqn), scanVdmImports(f));
+  }
+  for (const f of theoryFiles) {
+    const mod = basename(f, ".vdmsl");
+    if (!owner.has(mod)) preImports.set(mod, scanVdmImports(f));
+  }
+  const preImporters = theoryImporters(s, theoryFileModules, (m) => preImports.get(m) ?? []);
+  const checkedForScope = (mods: ReadonlySet<string>, imps: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> | null =>
+    scopeId === "none"
+      ? new Set()
+      : scope.kind === "view"
+        ? new Set([
+            ...[...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m),
+            ...[...mods].filter((t) => (imps.get(t) ?? []).some((fqn) => scope.nodes.has(fqn))),
+          ])
+        : null;
   const vdm = scope.kind === "unknown" ? null : await compileVdm(vdmFiles, (f) => {
+    if (theoryFileSet.has(f)) {
+      const mod = basename(f, ".vdmsl");
+      return theory(mod, preImporters.get(mod) ?? []);
+    }
     const fqn = fileOwner.get(basename(f));
     return fqn ? element(fqn) : global;
-  }, checked);
+  }, checkedForScope(theoryFileModules, preImporters));
   if (vdm) diagnostics.push(...vdm.diagnostics);
   const project: VdmProject | null = vdm?.kind === "ok" ? vdm.project : null;
+  const theoryModules = new Set(theoryFileModules);
+  if (project) {
+    for (const m of project.modules) if (theoryFileSet.has(m.file) && !owner.has(m.name)) theoryModules.add(m.name);
+  }
+  const byName = new Map((project?.modules ?? []).map((m) => [m.name, m]));
+  const importers = project
+    ? theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? [])
+    : preImporters;
+  const checked = checkedForScope(theoryModules, importers);
+  const subjectOf = subjectOfModule(s, theoryModules, importers);
   let contract: ContractGen | null = null;
   if (project) {
-    const subjectOf = (m: string) => owner.has(m) ? element(owner.get(m)!) : global;
     const cycles = importCycleRules(project, subjectOf);
     diagnostics.push(...cycles);
     if (cycles.length === 0) {
-      contract = generateContract(project, new Set(owner.keys()), subjectOf);
+      contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
       diagnostics.push(...contract.diagnostics);
     }
   }
-  return { diagnostics, structure: s, scope, project, contract, structureJson, vdmFiles, checked };
+  return { diagnostics, structure: s, scope, project, contract, structureJson, vdmFiles, contractFiles, theoryFiles, theoryModules, importers, subjectOf, checked };
 }
 
 async function gen(l: Layout): Promise<number> {
@@ -131,6 +195,7 @@ interface CheckRun {
   /** 模拟、覆盖目标与回放产生的诊断 → 产生它的可运行模块。 */
   readonly behaviorOf: ReadonlyMap<Diagnostic, string>;
   readonly project: VdmProject | null;
+  readonly importers: ReadonlyMap<string, readonly string[]>;
   readonly info: readonly string[];
 }
 
@@ -206,8 +271,9 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   if (s) {
     ds.push(...structureRules(s));
     ds.push(...freshness(l, "structure.json", f.structureJson!));
-    ds.push(...moduleRules(s, f.vdmFiles, f.project));
-    if (f.project) ds.push(...contractLayeringRules(s, f.project));
+    ds.push(...moduleRules(s, f.contractFiles, f.project));
+    ds.push(...theoryModuleRules(s, f.theoryFiles, f.project, f.importers));
+    if (f.project) ds.push(...contractLayeringRules(s, f.project, f.theoryModules, f.importers));
     obligationsAt = ds.length;
   }
 
@@ -229,7 +295,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     const staged = join(stage, ".gen", "contract.qnt");
     writeFileSync(staged, contract.text);
     const owner = elementOfModule(s);
-    const generated = new Set(["contract", ...contract.callModules, ...owner.keys()]);
+    const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys()]);
     const behaviorFiles = listFiles(l.behavior, ".qnt");
     for (const file of behaviorFiles) copyFileSync(file, join(stage, "behavior", basename(file)));
     // 生成的 contract.qnt 单独类型检查，与各行为文件的编译互不依赖（各自读暂存文件、写各自的 --out），并发运行；诊断按原次序加入。
@@ -238,7 +304,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       Promise.all(behaviorFiles.map((file) =>
         compileBehavior(join(stage, "behavior", basename(file)), basename(file, ".qnt"), generated, work, mapFile, {
           origins: contract.origins,
-          subjectOf: (m: string) => (owner.has(m) ? element(owner.get(m)!) : global),
+          subjectOf: f.subjectOf,
         }))),
     ]);
     for (const e of contractErrors) {
@@ -246,7 +312,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       const origin = contract.origins.get(line);
       ds.push(
         origin
-          ? diag("gen.names", owner.has(origin.module) ? element(owner.get(origin.module)!) : global, origin.at, `生成的 Quint 不被 Quint 接受（多为名字与 Quint 保留字、内建名或其他生成名冲突）：${e.explanation.trim()}`)
+          ? diag("gen.names", f.subjectOf(origin.module), origin.at, `生成的 Quint 不被 Quint 接受（多为名字与 Quint 保留字、内建名或其他生成名冲突）：${e.explanation.trim()}`)
           : diag("compile.quint", global, e.locs[0] ? { file: join(l.gen, "contract.qnt"), line, col: e.locs[0].start.col + 1 } : null, e.explanation.trim()),
       );
     }
@@ -255,14 +321,14 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       if (r.kind === "ok") behavior.push(r.module);
     }
     if (f.project) {
-      ds.push(...behaviorNameRules(s, f.project, behavior));
+      ds.push(...behaviorNameRules(s, f.project, behavior, f.theoryModules));
       ds.push(...callRules(s, behavior, contract.callModules));
       ds.push(...(await participantRules(s, behavior, f.project)));
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }
-  if (s && f.project) ds.push(...hintRules(s, f.project, behavior));
-  if (s) ds.push(...vocabRules(s, f.project, behavior));
+  if (s && f.project) ds.push(...hintRules(s, f.project, behavior, f.theoryModules, f.importers));
+  if (s) ds.push(...vocabRules(s, f.project, behavior, f.theoryModules));
 
   // 行为验证与回放只在前面没有错误时进行：类型不对时模拟没有意义。证明义务的 FAILED 也是前面的错误：
   // 模拟先与 QuickCheck 并行，QuickCheck 报出错误时丢弃模拟的全部结果，输出与等 QuickCheck 之后再决定是否模拟相同。
@@ -283,7 +349,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     const po = unwrap(await obligations);
     switch (po.kind) {
       case "ok": {
-        const r = obligationRules(s, po.obligations);
+        const r = obligationRules(s, po.obligations, f.subjectOf);
         ds.splice(obligationsAt, 0, ...r.diagnostics);
         info.unshift(r.summary);
         break;
@@ -315,7 +381,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       }
     }
   }
-  return { kind: "ran", structure: s, scope, diagnostics: ds, behavior, behaviorOf, project: f.project, info };
+  return { kind: "ran", structure: s, scope, diagnostics: ds, behavior, behaviorOf, project: f.project, importers: f.importers, info };
 }
 
 function citesTrace(stage: string, text: string): boolean {
@@ -338,7 +404,7 @@ async function check(l: Layout, o: CheckOptions, base: string | null): Promise<n
     const lines = shown.map(format);
     for (const i of run.info) lines.push(`info ${i}`);
     if (base !== null && scope.kind === "view" && run.structure) {
-      const r = await baseChanges(l.root, base, scope, run.structure, run.behavior, elementOfModule(run.structure));
+      const r = await baseChanges(l.root, base, scope, run.structure, run.behavior, elementOfModule(run.structure), run.importers);
       if (r.kind === "failed") lines.push(`base 无法列出 ${base} 之后的改动：${r.message}`);
       else if (r.changes.length === 0) lines.push(`base ${base} 之后没有落在作用域 ${scope.id} 之外的改动`);
       else

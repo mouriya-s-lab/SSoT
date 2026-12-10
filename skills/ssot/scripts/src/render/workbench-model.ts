@@ -804,6 +804,8 @@ function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: rea
       return s.fqns.some((x) => within(x, fqn));
     case "behavior":
       return s.fqns.some((x) => within(x, fqn)) || wiringModules.includes(s.module);
+    case "theory":
+      return s.fqns.some((x) => within(x, fqn));
     case "relation":
       return within(s.source, fqn) || within(s.target, fqn);
     case "view":

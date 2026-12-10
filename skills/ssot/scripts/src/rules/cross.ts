@@ -2,10 +2,10 @@
 import { basename } from "node:path";
 import type { Structure } from "../compile/likec4";
 import type { QuintModule } from "../compile/quint";
-import type { VdmProject } from "../compile/vdm";
+import type { VdmModule, VdmProject } from "../compile/vdm";
 import { vdmPosition } from "../compile/vdm";
-import { type Diagnostic, type Subject, assertNever, diag, element, global, relation } from "../diag";
-import { GROUP_METADATA, contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
+import { type Diagnostic, type Subject, assertNever, diag, element, global, relation, theory } from "../diag";
+import { GROUP_METADATA, THEORY_MODULE_RE, THEORY_RESERVED_MODULES, contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
 
 /** #contract ⇔ contract/<fqn>.vdmsl ⇔ 文件里恰好一个模块，模块名 = 映射名。 */
 export function moduleRules(s: Structure, files: readonly string[], project: VdmProject | null): Diagnostic[] {
@@ -29,6 +29,44 @@ export function moduleRules(s: Structure, files: readonly string[], project: Vdm
     for (const m of mods)
       if (m.name !== moduleNameOf(e.fqn))
         out.push(diag("contract.module", element(e.fqn), vdmPosition(m.location), `模块名应为 ${moduleNameOf(e.fqn)}（由元素路径 ${e.fqn} 映射），实际 ${m.name}`));
+  }
+  return out;
+}
+
+/** theory/<module>.vdmsl：合法标识符、不与契约/保留名冲突、恰好一个同名模块、无 state、无 operations。 */
+export function theoryModuleRules(
+  s: Structure,
+  files: readonly string[],
+  project: VdmProject | null,
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const owner = elementOfModule(s);
+  for (const f of files) {
+    const fileName = basename(f);
+    const modName = basename(f, ".vdmsl");
+    const subj = theory(modName, importers.get(modName) ?? []);
+    if (!THEORY_MODULE_RE.test(modName)) {
+      out.push(diag("theory.module", subj, { file: f, line: 1, col: 1 }, `theory/${fileName} 文件名不合法：理论模块名必须匹配 ^[A-Za-z][A-Za-z0-9_]*$（不得含点号）`));
+    } else if (owner.has(modName)) {
+      out.push(diag("theory.module", subj, { file: f, line: 1, col: 1 }, `theory/${fileName} 的模块名 ${modName} 与 #contract 元素 ${owner.get(modName)!} 的契约模块重名`));
+    } else if (THEORY_RESERVED_MODULES.has(modName)) {
+      out.push(diag("theory.module", subj, { file: f, line: 1, col: 1 }, `theory/${fileName} 的模块名 ${modName} 是保留模块名`));
+    }
+    if (!project) continue;
+    const mods = project.modules.filter((m) => m.file === f);
+    if (mods.length !== 1)
+      out.push(diag("theory.module", subj, { file: f, line: 1, col: 1 }, `理论文件只能有一个模块，实际 ${mods.length} 个`));
+    for (const m of mods) {
+      if (m.name !== modName)
+        out.push(diag("theory.module", subj, vdmPosition(m.location), `理论模块名应与文件名一致（${modName}），实际 ${m.name}`));
+      for (const d of m.definitions) {
+        if (d.category === "state")
+          out.push(diag("theory.module", subj, vdmPosition(d.location), `理论模块 ${m.name} 不得声明 state ${d.name}；有状态的契约属于带 #contract 的元素`));
+        else if (d.category === "operation")
+          out.push(diag("theory.module", subj, vdmPosition(d.location), `理论模块 ${m.name} 不得声明操作 ${d.name}；纯理论只能包含 types、values 与 functions`));
+      }
+    }
   }
   return out;
 }
@@ -72,10 +110,23 @@ export function importCycleRules(project: VdmProject, subjectOf: (module: string
   return out;
 }
 
-export function contractLayeringRules(s: Structure, project: VdmProject): Diagnostic[] {
+export function contractLayeringRules(
+  s: Structure,
+  project: VdmProject,
+  theoryModules: ReadonlySet<string> = new Set(),
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Diagnostic[] {
   const owner = elementOfModule(s);
   const out: Diagnostic[] = [];
   for (const m of project.modules) {
+    if (theoryModules.has(m.name)) {
+      for (const imported of m.imports) {
+        const target = owner.get(imported.module);
+        if (target !== undefined)
+          out.push(diag("contract.layering", theory(m.name, importers.get(m.name) ?? []), vdmPosition(m.location), `理论模块 ${m.name} 不得 import 契约盒子 ${target}（${imported.module}）；理论层只能 import 其他理论模块`));
+      }
+      continue;
+    }
     const source = owner.get(m.name);
     if (source === undefined || s.elements.get(source)!.kind === "actor" || isBusiness(s, source)) continue;
     for (const imported of m.imports) {
@@ -87,29 +138,39 @@ export function contractLayeringRules(s: Structure, project: VdmProject): Diagno
   return out;
 }
 
+function isExported(m: VdmModule, category: "type" | "operation" | "function" | "value", name: string): boolean {
+  return m.exports.some((e) => e.kind === "all" || (e.kind === category && e.name === name));
+}
 
-/** VDM 定义名与 Quint 声明名，用于结构化槽位检查。 */
-function contractNames(project: VdmProject | null, behavior: readonly QuintModule[]): Map<string, string> {
+/** VDM 定义名与 Quint 声明名，用于结构化槽位检查。理论模块只登记导出定义，避免私有递归辅助函数误撞名。 */
+function contractNames(project: VdmProject | null, behavior: readonly QuintModule[], theoryModules: ReadonlySet<string>): Map<string, string> {
   const names = new Map<string, string>();
-  for (const m of project?.modules ?? [])
+  for (const m of project?.modules ?? []) {
+    const onlyExported = theoryModules.has(m.name);
     for (const d of m.definitions) {
       switch (d.category) {
         case "type":
         case "operation":
         case "function":
+          if (onlyExported && !isExported(m, d.category, d.name)) break;
           names.set(d.name, `VDM ${m.name} 的${d.category === "type" ? "类型" : d.category === "operation" ? "操作" : "函数"}`);
           break;
         case "state":
+          if (onlyExported) break;
           names.set(d.name, `VDM ${m.name} 的状态`);
           for (const f of d.fields) names.set(f.name, `VDM ${m.name} 的状态分量`);
           break;
         case "value":
-          for (const n of d.names) names.set(n, `VDM ${m.name} 的值`);
+          for (const n of d.names) {
+            if (onlyExported && !isExported(m, "value", n)) continue;
+            names.set(n, `VDM ${m.name} 的值`);
+          }
           break;
         default:
           return assertNever(d);
       }
     }
+  }
   for (const q of behavior)
     for (const d of q.decls)
       if (d.name !== "init" && d.name !== "step" && (d.kind === "action" || d.kind === "typedef" || d.kind === "var"))
@@ -120,8 +181,13 @@ function contractNames(project: VdmProject | null, behavior: readonly QuintModul
 const tokens = (v: string | readonly string[]): string[] => (typeof v === "string" ? [v] : [...v]).flatMap((x) => x.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []);
 
 /** 只看元素种类、关系种类、标签和 metadata 的键与值；不看 group 的值、标题与描述。 */
-export function vocabRules(s: Structure, project: VdmProject | null, behavior: readonly QuintModule[]): Diagnostic[] {
-  const names = contractNames(project, behavior);
+export function vocabRules(
+  s: Structure,
+  project: VdmProject | null,
+  behavior: readonly QuintModule[],
+  theoryModules: ReadonlySet<string> = new Set(),
+): Diagnostic[] {
+  const names = contractNames(project, behavior, theoryModules);
   const out: Diagnostic[] = [];
   const check = (subject: Subject, at: Diagnostic["at"], slot: string, word: string): void => {
     const owner = names.get(word);
@@ -154,16 +220,26 @@ export function behaviorSubject(s: Structure, modules: readonly string[]): Subje
   return fqns.length === 0 ? global : { kind: "elements", fqns };
 }
 
-/** 行为不得声明与 VDM 类型、状态、操作、函数同名的东西（CORE §1）。 */
-export function behaviorNameRules(s: Structure, project: VdmProject, behavior: readonly QuintModule[]): Diagnostic[] {
+/** 行为不得声明与 VDM 类型、状态、操作、函数同名的东西（CORE §1）。理论模块只登记导出定义。 */
+export function behaviorNameRules(
+  s: Structure,
+  project: VdmProject,
+  behavior: readonly QuintModule[],
+  theoryModules: ReadonlySet<string> = new Set(),
+): Diagnostic[] {
   const typedefs = new Map<string, { readonly module: string; readonly category: "类型" | "状态" }>();
   const ops = new Map<string, { readonly module: string; readonly category: "操作/函数" }>();
-  for (const m of project.modules)
+  for (const m of project.modules) {
+    const onlyExported = theoryModules.has(m.name);
     for (const d of m.definitions) {
-      if (d.category === "type") typedefs.set(d.name, { module: m.name, category: "类型" });
-      if (d.category === "state" && typedefs.get(d.name)?.category !== "类型") typedefs.set(d.name, { module: m.name, category: "状态" });
-      if (d.category === "operation" || d.category === "function") ops.set(d.name, { module: m.name, category: "操作/函数" });
+      if (d.category === "type" && (!onlyExported || isExported(m, "type", d.name)))
+        typedefs.set(d.name, { module: m.name, category: "类型" });
+      if (d.category === "state" && !onlyExported && typedefs.get(d.name)?.category !== "类型")
+        typedefs.set(d.name, { module: m.name, category: "状态" });
+      if ((d.category === "operation" || d.category === "function") && (!onlyExported || isExported(m, d.category, d.name)))
+        ops.set(d.name, { module: m.name, category: "操作/函数" });
     }
+  }
   const out: Diagnostic[] = [];
   for (const q of behavior)
     for (const d of q.decls) {

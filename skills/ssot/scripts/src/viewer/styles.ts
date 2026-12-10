@@ -149,7 +149,7 @@ html, body {
 }
 
 html.in-artideck {
-  --wb-host-bottom: 108px;
+  --wb-host-bottom: 104px;
 }
 
 button,
@@ -3004,52 +3004,99 @@ html.in-artideck #sidebar {
   }
   .wb-node-drill-cue {
     display: inline-flex;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
   }
   .wb-node {
-    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     gap: 6px;
+    padding: 14px 16px;
   }
   .wb-node[data-kind="person"] {
-    padding-top: 22px;
+    padding: 22px 16px 12px;
   }
   .wb-node[data-kind="store"] {
-    padding: 26px 14px 12px;
+    padding: 26px 16px 16px;
   }
   .wb-node-inner {
-    justify-content: center;
-    gap: 8px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .wb-node-top {
+    flex: 0 0 auto;
+    min-height: 22px;
+    gap: 6px;
   }
   .wb-node-head {
-    align-items: flex-start;
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
     gap: 8px;
+    min-width: 0;
+    min-height: 0;
   }
   .wb-node-icon {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 24px;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
   }
   .wb-node-icon svg {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
   }
   .wb-node-title {
-    font-size: 18px;
-    font-weight: 650;
-    line-height: 1.22;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.18;
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .wb-node-desc,
+  .wb-node-desc {
+    flex: 0 0 auto;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: var(--wb-secondary);
+  }
+  .wb-node-top ~ .wb-node-desc {
+    -webkit-line-clamp: 1;
+  }
   .wb-node-kind {
+    flex: 0 0 auto;
+    display: block;
+    margin-top: 0;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: var(--wb-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wb-node-desc + .wb-node-kind {
     display: none;
   }
   .wb-node-status {
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 7px;
     font-size: 13px;
+    font-weight: 700;
     border-radius: 6px;
   }
   .wb-frame-title-btn {
@@ -3171,27 +3218,27 @@ html.in-artideck #sidebar {
 
 @media (max-width: 768px) {
   #sheet-top-scrim {
-    height: calc(var(--wb-safe-top) + 64px);
+    height: calc(max(6px, var(--wb-safe-top)) + 54px);
   }
   #sheet-scroll {
-    top: calc(var(--wb-safe-top) + 64px);
+    top: calc(max(6px, var(--wb-safe-top)) + 54px);
   }
   #hud-top-bar {
-    top: calc(var(--wb-safe-top) + 8px);
-    left: calc(var(--wb-safe-left) + 8px);
-    right: calc(var(--wb-safe-right) + 8px);
+    top: max(6px, var(--wb-safe-top));
+    left: max(8px, var(--wb-safe-left));
+    right: max(8px, var(--wb-safe-right));
     gap: 6px;
   }
   #hud-nav-pill {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 3px 4px;
+    padding: 2px 4px;
     gap: 2px;
     border-radius: 12px;
   }
   #hud-status-pill {
     flex: 0 0 auto;
-    padding: 3px 4px;
+    padding: 2px 4px;
     gap: 2px;
     border-radius: 12px;
   }
@@ -3346,7 +3393,7 @@ html.in-artideck #sidebar {
     width: 100%;
     max-width: none;
     height: auto;
-    max-height: min(48dvh, 380px);
+    max-height: min(60dvh, calc(100dvh - 150px - var(--wb-bottom-obstruction)));
     border-radius: 18px 18px 0 0;
     border-left: 0;
     border-right: 0;
@@ -3371,7 +3418,7 @@ html.in-artideck #sidebar {
   }
   #inspector.is-expanded,
   html.in-artideck #inspector.is-expanded {
-    max-height: min(84dvh, calc(100dvh - 56px - var(--wb-bottom-obstruction)));
+    max-height: min(88dvh, calc(100dvh - 56px - var(--wb-bottom-obstruction)));
   }
 
   #flow-player,

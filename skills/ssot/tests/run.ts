@@ -13,7 +13,13 @@ import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
 import { mutations as witnessError } from "./cases/witness-error";
-import { mutations as theory, statusCases as theoryStatusCases, verifyTheoryRuntime } from "./cases/theory";
+import {
+  mutations as theory,
+  statusCases as theoryStatusCases,
+  verifyTheoryExplain,
+  verifyTheoryRender,
+  verifyTheoryRuntime,
+} from "./cases/theory";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyEvalCommand } from "./cases/eval";
@@ -131,7 +137,21 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     id: "theory-runtime",
     run: async (): Promise<Outcome> => {
       const checks = await verifyTheoryRuntime();
-      return { id: "theory-runtime", expect: "-", ok: true, line: `${checks} 项理论层 Vdm.java 投影/递归例子跳过、按需生成与 eval 断言通过` };
+      return { id: "theory-runtime", expect: "-", ok: true, line: `${checks} 项理论层 Vdm.java 投影/递归例子跳过、coerceStructRead、FuncInstantiation、按需生成与 eval 断言通过` };
+    },
+  },
+  {
+    id: "theory-explain",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyTheoryExplain();
+      return { id: "theory-explain", expect: "-", ok: true, line: `${checks} 项理论层 explain check/write/prune、typeParams 哈希失效与孤立清理断言通过` };
+    },
+  },
+  {
+    id: "theory-render",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyTheoryRender();
+      return { id: "theory-render", expect: "-", ok: true, line: `${checks} 项理论层 render/site/workbench-model/viewer 与非理论 A/B 对照断言通过` };
     },
   },
   {

@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import type { C4Element, Structure } from "../compile/likec4";
 import type { QuintModule } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
-import { type Diagnostic, type Subject, assertNever, diag, element, global } from "../diag";
+import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
 import { ancestors, elementOfModule, isBusiness } from "../model";
+import { opaqueEncoding } from "../opaque";
 
 function hasExternalIncoming(s: Structure, e: C4Element): boolean {
   const root = ancestors(s, e.fqn).at(-1) ?? e.fqn;
@@ -208,26 +209,52 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
   return { types, operations, structReads };
 }
 
-function quintConsumes(d: Exclude<VdmDefinition, { category: "state" }>, key: string, uses: QuintUses): boolean {
+function quintConsumes(
+  d: Exclude<VdmDefinition, { category: "state" }>,
+  key: string,
+  uses: QuintUses,
+  isTheory: boolean,
+  activeConstructors: ReadonlySet<string>,
+): boolean {
   switch (d.category) {
     case "type": return uses.types.has(key);
     case "operation": return uses.operations.has(key);
     case "function":
+      return activeConstructors.has(d.name) ||
+        (isTheory && d.name.startsWith("law_") && d.result.type.kind === "bool" && d.post !== null);
     case "value": return false;
     default: return assertNever(d);
   }
 }
 
-export function hintRules(structure: Structure, project: VdmProject, behavior: readonly QuintModule[]): Diagnostic[] {
+export function hintRules(
+  structure: Structure,
+  project: VdmProject,
+  behavior: readonly QuintModule[],
+  theoryModules: ReadonlySet<string> = new Set(),
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Diagnostic[] {
   const out: Diagnostic[] = [];
   const uses = quintUses(project, behavior);
   const owners = elementOfModule(structure);
   const modules = new Map(project.modules.map((m) => [m.name, m]));
   for (const m of project.modules) {
     const fqn = owners.get(m.name);
-    const subject = fqn === undefined ? global : element(fqn);
+    const isTheory = theoryModules.has(m.name);
+    const subject = fqn !== undefined ? element(fqn) : isTheory ? theory(m.name, importers.get(m.name) ?? []) : global;
     const owner = fqn === undefined ? undefined : structure.elements.get(fqn);
     const external = owner !== undefined && hasExternalIncoming(structure, owner);
+    // 活跃不透明构造入口：对应的不透明类型被 Quint 或其他 VDM 模块消费时，构造入口由 gen/replay 隐式使用。
+    const activeConstructors = new Set<string>();
+    for (const td of m.definitions) {
+      if (td.category !== "type") continue;
+      const enc = opaqueEncoding(project, m.name, td.name);
+      if (enc?.kind !== "constructor") continue;
+      const typeKey = `${m.name}\`${td.name}`;
+      const typeImported = project.modules.some((consumer) => consumer.name !== m.name && consumer.imports.some((i) =>
+        i.module === m.name && i.items.some((item) => item.kind === "all" || (item.kind === "type" && item.name === td.name))));
+      if (uses.types.has(typeKey) || typeImported) activeConstructors.add(enc.fn);
+    }
     for (const d of m.definitions) {
       if (d.category !== "state") {
         for (const name of d.category === "value" ? d.names : [d.name]) {
@@ -235,9 +262,9 @@ export function hintRules(structure: Structure, project: VdmProject, behavior: r
           const consumers = project.modules.filter((consumer) => consumer.name !== m.name && consumer.imports.some((i) =>
             i.module === m.name && i.items.some((item) => item.kind === "all" || (item.kind === d.category && item.name === name))));
           const key = `${m.name}\`${name}`;
-          if (isExported && consumers.length === 0 && !external && !quintConsumes(d, key, uses))
+          if (isExported && consumers.length === 0 && !external && !quintConsumes(d, key, uses, isTheory, activeConstructors))
             out.push(diag("hint.export", subject, vdmPosition(d.location), `${key} 导出没有其他模块 import，没有被 Quint 行为引用，也没有来自 actor 或系统外元素的关系`, "info"));
-          if (owner !== undefined && !isBusiness(structure, owner.fqn)) {
+          if (owner === undefined || !isBusiness(structure, owner.fqn)) {
             const references = project.modules.filter((consumer) => consumer.name !== m.name && consumer.references.includes(`${m.name}\`${name}`));
             const only = references.length === 1 ? owners.get(references[0]!.name) : undefined;
             if (only !== undefined && isBusiness(structure, only))
@@ -246,7 +273,8 @@ export function hintRules(structure: Structure, project: VdmProject, behavior: r
           if (d.category === "type" && isExported) {
             const struct = m.exports.some((e) => e.kind === "all" || (e.kind === "type" && e.name === name && e.struct));
             const prefix = `${m.name}\`${name}.`;
-            if (struct && !uses.structReads.has(key) && !consumers.some((consumer) => consumer.fieldReads.some((read) => read.startsWith(prefix))))
+            if (struct && !uses.structReads.has(key) && !consumers.some((consumer) =>
+              consumer.fieldReads.some((read) => read.startsWith(prefix)) || (consumer.structReads?.includes(key) ?? false)))
               out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${key} 为 struct 导出，但没有 importer 或 Quint 行为读取其字段`, "info"));
             if (containsString(d.type, m.name, modules, new Set()))
               out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} 的类型结构含 seq of char`, "info"));

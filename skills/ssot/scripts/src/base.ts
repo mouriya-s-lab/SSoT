@@ -6,7 +6,8 @@ import { type C4DeploymentPlacement, type Structure, compileLikeC4 } from "./com
 import type { QuintModule } from "./compile/quint";
 import { assertNever, element, relation, view } from "./diag";
 import { type Scope, inScope } from "./scope";
-import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, viewSlice } from "./slices";
+import { moduleNameOf, theoryImporters } from "./model";
+import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, theorySlice, viewSlice } from "./slices";
 
 export interface Change {
   readonly path: string;
@@ -23,6 +24,13 @@ function git(cwd: string, args: readonly string[]): { readonly ok: boolean; read
 }
 
 const lines = (text: string): string[] => text.split("\n").filter((l) => l.length > 0);
+
+function scanImportsText(text: string): readonly string[] {
+  const clean = text.replace(/--[^\n]*/g, "");
+  const header = clean.match(/\bimports\b([\s\S]*?)\b(?:exports|definitions)\b/);
+  if (!header) return [];
+  return [...header[1]!.matchAll(/\bfrom\s+([A-Za-z][A-Za-z0-9_]*)\b/g)].map((m) => m[1]!);
+}
 
 /** 在 <rev> 时的 structure/*.c4 编译出的结构；那时没有结构文件时为空结构。 */
 async function structureAt(top: string, rel: string, rev: string): Promise<Structure | string> {
@@ -96,6 +104,7 @@ export async function baseChanges(
   current: Structure,
   behavior: readonly QuintModule[],
   ownerOfModule: ReadonlyMap<string, string>,
+  theoryImportersOfModule: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Promise<BaseResult> {
   const design = realpathSync(root);
   const top = git(design, ["rev-parse", "--show-toplevel"]);
@@ -109,6 +118,30 @@ export async function baseChanges(
   ]);
   const changes: Change[] = [];
   let structureTouched: string | null = null;
+  let revImporters: ReadonlyMap<string, readonly string[]> | null = null;
+  const importersAtRev = (): ReadonlyMap<string, readonly string[]> => {
+    if (revImporters !== null) return revImporters;
+    const revFiles = lines(git(toplevel, ["ls-tree", "-r", "--name-only", rev, "--", join(rel, "contract"), join(rel, "theory")]).out).filter((x) => x.endsWith(".vdmsl"));
+    const revTheories = new Set<string>();
+    const revImports = new Map<string, readonly string[]>();
+    for (const rf of revFiles) {
+      const rp = relative(rel, rf);
+      const [rdir, ...rrest] = rp.split("/");
+      const rname = rrest.join("/");
+      const shown = git(toplevel, ["show", `${rev}:${rf}`]);
+      if (!shown.ok) continue;
+      const deps = scanImportsText(shown.out);
+      if (rdir === "theory") {
+        const mod = basename(rname, ".vdmsl");
+        revTheories.add(mod);
+        revImports.set(mod, deps);
+      } else if (rdir === "contract") {
+        revImports.set(moduleNameOf(basename(rname, ".vdmsl")), deps);
+      }
+    }
+    revImporters = theoryImporters(current, revTheories, (m) => revImports.get(m) ?? []);
+    return revImporters;
+  };
   for (const file of [...changed].sort()) {
     const path = relative(rel, file);
     const [dir, ...restParts] = path.split("/");
@@ -116,6 +149,15 @@ export async function baseChanges(
     if (dir === ".gen" || path === "requirements.md" || dir === "explain") continue;
     if (dir === "structure" && name.endsWith(".c4")) {
       structureTouched ??= path;
+      continue;
+    }
+    if (dir === "theory" && name.endsWith(".vdmsl")) {
+      const module = basename(name, ".vdmsl");
+      const currentFile = join(design, path);
+      const fqns = existsSync(currentFile)
+        ? (theoryImportersOfModule.get(module) ?? [])
+        : (importersAtRev().get(module) ?? []);
+      if (!fqns.some((fqn) => scope.nodes.has(fqn))) changes.push({ path, what: `理论模块 ${module}`, owner: theorySlice(module) });
       continue;
     }
     if (dir === "contract" && name.endsWith(".vdmsl")) {

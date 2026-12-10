@@ -129,7 +129,7 @@ public class Vdm {
   static J result(String name,TCType t) { Obj x=obj(); put(x,"name",s(name)); put(x,"type",type(t,false)); return x; }
   static class Facts extends TCVisitorSet<String,List<String>,Boolean> {
     final String module;
-    final Set<String> reads=new TreeSet<>(), writes=new TreeSet<>(), fieldReads=new TreeSet<>(), references=new TreeSet<>();
+    final Set<String> reads=new TreeSet<>(), writes=new TreeSet<>(), fieldReads=new TreeSet<>(), structReads=new TreeSet<>(), references=new TreeSet<>();
     final List<LexLocation> imperative=new ArrayList<>();
     final Set<TCDefinition> components=Collections.newSetFromMap(new IdentityHashMap<>());
     Facts(String module) { this.module=module; }
@@ -143,36 +143,69 @@ public class Vdm {
         { visitorSet=Facts.this; }
         protected List<String> newCollection() { return new ArrayList<>(); }
         public List<String> caseBind(TCBind node,Boolean post) { return newCollection(); }
+        public List<String> caseSetBind(TCSetBind node,Boolean post) { structReadType(node.set.getType()); return super.caseSetBind(node,post); }
+        public List<String> caseSeqBind(TCSeqBind node,Boolean post) { structReadType(node.sequence.getType()); return super.caseSeqBind(node,post); }
       };
       multiBindVisitor=new TCLeafMultipleBindVisitor<String,List<String>,Boolean>() {
         { visitorSet=Facts.this; }
         protected List<String> newCollection() { return new ArrayList<>(); }
         public List<String> caseMultipleBind(TCMultipleBind node,Boolean post) { return newCollection(); }
+        public List<String> caseMultipleSetBind(TCMultipleSetBind node,Boolean post) { structReadType(node.set.getType()); return super.caseMultipleSetBind(node,post); }
+        public List<String> caseMultipleSeqBind(TCMultipleSeqBind node,Boolean post) { structReadType(node.sequence.getType()); return super.caseMultipleSeqBind(node,post); }
       };
       patternVisitor=new TCLeafPatternVisitor<String,List<String>,Boolean>() {
         { visitorSet=Facts.this; }
         protected List<String> newCollection() { return new ArrayList<>(); }
         public List<String> casePattern(TCPattern node,Boolean post) { return newCollection(); }
+        public List<String> caseRecordPattern(TCRecordPattern node,Boolean post) { structReadType(node.type); return super.caseRecordPattern(node,post); }
       };
       typeVisitor=new TCLeafTypeVisitor<String,List<String>,Boolean>() {
+        final Set<String> visited=new HashSet<>();
         protected List<String> newCollection() { return new ArrayList<>(); }
         public List<String> caseType(TCType node,Boolean post) { return newCollection(); }
         public List<String> caseNamedType(TCNamedType node,Boolean post) { reference(node.typename); return newCollection(); }
         public List<String> caseRecordType(TCRecordType node,Boolean post) {
           reference(node.name);
-          return super.caseRecordType(node,post);
+          String key=node.name.getModule()+"`"+node.name.getName();
+          if(!visited.add(key)) return newCollection();
+          try { return super.caseRecordType(node,post); }
+          finally { visited.remove(key); }
         }
       };
     }
     void reference(TCNameToken name) {
       if(name!=null && !name.getModule().equals(module)) references.add(name.getModule()+"`"+name.getName());
     }
-    void fieldRead(TCType type,String field) {
-      if(type instanceof TCNamedType named) fieldRead(named.type,field);
-      else if(type instanceof TCBracketType bracket) fieldRead(bracket.type,field);
-      else if(type instanceof TCUnionType union) for(TCType member:union.types) fieldRead(member,field);
-      else if(type instanceof TCRecordType record && record.fields.stream().anyMatch(f->f.tag.equals(field)))
+    void structRead(TCNameToken name) {
+      if(name!=null && !name.getModule().equals(module)) structReads.add(name.getModule()+"`"+name.getName());
+    }
+    void structReadType(TCType type) { structReadType(type,new HashSet<>()); }
+    void structReadType(TCType type,Set<String> seen) {
+      if(type==null) return;
+      while(type instanceof TCBracketType b) type=b.type;
+      if(type instanceof TCNamedType n) structRead(n.typename);
+      else if(type instanceof TCRecordType r) structRead(r.name);
+      else if(type instanceof TCOptionalType o) structReadType(o.type,seen);
+      else if(type instanceof TCUnionType u) {
+        if(!seen.add(u.toString())) return;
+        for(TCType member:u.types) structReadType(member,seen);
+      }
+    }
+    void fieldRead(TCType type,String field) { fieldRead(type,field,new HashSet<>()); }
+    void fieldRead(TCType type,String field,Set<String> seen) {
+      if(type instanceof TCNamedType named) {
+        String key=named.typename.getModule()+"`"+named.typename.getName();
+        if(!seen.add(key)) return;
+        structRead(named.typename);
+        fieldRead(named.type,field,seen);
+      }
+      else if(type instanceof TCBracketType bracket) fieldRead(bracket.type,field,seen);
+      else if(type instanceof TCOptionalType optional) fieldRead(optional.type,field,seen);
+      else if(type instanceof TCUnionType union) for(TCType member:union.types) fieldRead(member,field,seen);
+      else if(type instanceof TCRecordType record && record.fields.stream().anyMatch(f->f.tag.equals(field))) {
         fieldReads.add(record.name.getModule()+"`"+record.name.getName()+"."+field);
+        structRead(record.name);
+      }
     }
     boolean state(TCDefinition definition) {
       if(definition==null) return false;
@@ -199,14 +232,58 @@ public class Vdm {
       return super.caseFieldExpression(node,post);
     }
     public List<String> caseMkTypeExpression(TCMkTypeExpression node,Boolean post) {
+      facts.structReadType(node.getType());
       facts.applyTypeVisitor(node.getType(),post); return super.caseMkTypeExpression(node,post);
     }
+    public List<String> caseMuExpression(TCMuExpression node,Boolean post) {
+      facts.structReadType(node.record.getType());
+      return super.caseMuExpression(node,post);
+    }
     public List<String> caseIsExpression(TCIsExpression node,Boolean post) {
-      if(node.typedef!=null) facts.reference(node.typedef.deref().name);
+      if(node.typedef!=null) {
+        TCNameToken n=node.typedef.deref().name;
+        facts.reference(n); facts.structRead(n);
+      }
+      facts.structReadType(node.test.getType());
       return super.caseIsExpression(node,post);
     }
     public List<String> caseNarrowExpression(TCNarrowExpression node,Boolean post) {
+      facts.structReadType(node.getType()); facts.structReadType(node.test.getType());
       facts.applyTypeVisitor(node.getType(),post); return super.caseNarrowExpression(node,post);
+    }
+    public List<String> caseCasesExpression(TCCasesExpression node,Boolean post) {
+      if(node.cases.stream().anyMatch(c->!(c.pattern instanceof TCIdentifierPattern) && !(c.pattern instanceof TCIgnorePattern)))
+        facts.structReadType(node.exp.getType());
+      return super.caseCasesExpression(node,post);
+    }
+    public List<String> caseUnaryExpression(TCUnaryExpression node,Boolean post) {
+      facts.structReadType(node.exp.getType()); return super.caseUnaryExpression(node,post);
+    }
+    public List<String> caseElementsExpression(TCElementsExpression node,Boolean post) {
+      facts.structReadType(node.exp.getType()); return super.caseElementsExpression(node,post);
+    }
+    public List<String> caseApplyExpression(TCApplyExpression node,Boolean post) {
+      facts.structReadType(node.root.getType()); return super.caseApplyExpression(node,post);
+    }
+    public List<String> caseSubseqExpression(TCSubseqExpression node,Boolean post) {
+      facts.structReadType(node.seq.getType()); return super.caseSubseqExpression(node,post);
+    }
+    public List<String> caseFieldNumberExpression(TCFieldNumberExpression node,Boolean post) {
+      facts.structReadType(node.tuple.getType()); return super.caseFieldNumberExpression(node,post);
+    }
+    public List<String> caseBinaryExpression(TCBinaryExpression node,Boolean post) {
+      if(node instanceof TCEqualsExpression || node instanceof TCNotEqualExpression) {
+        TCType lt=node.left.getType(), rt=node.right.getType();
+        while(lt instanceof TCBracketType b) lt=b.type;
+        while(rt instanceof TCBracketType b) rt=b.type;
+        if(lt instanceof TCNamedType na && !(rt instanceof TCNamedType nb && na.typename.equals(nb.typename))) facts.structRead(na.typename);
+        if(rt instanceof TCNamedType nb && !(lt instanceof TCNamedType na && na.typename.equals(nb.typename))) facts.structRead(nb.typename);
+      } else if(node instanceof TCInSetExpression || node instanceof TCNotInSetExpression) {
+        facts.structReadType(node.right.getType());
+      } else {
+        facts.structReadType(node.left.getType()); facts.structReadType(node.right.getType());
+      }
+      return super.caseBinaryExpression(node,post);
     }
   }
   static class StatementsVisitor extends TCLeafStatementVisitor<String,List<String>,Boolean> {
@@ -298,8 +375,24 @@ public class Vdm {
   // Sampling evaluates predicates on generated values, and those evaluations abort (partial predicates). Run on
   // this thread, later QuickCheck reported FAILED with the bindings of a recursive measured function (B2 PO #14/#61;
   // fixture po-after-sampling). VDMJ's FunctionValue keys its measure state by thread id, so sampling runs on its own thread.
+  static boolean hasParameterType(TCType t,Set<TCType> seen) {
+    if(t==null || !seen.add(t)) return false;
+    if(t instanceof TCParameterType) return true;
+    if(t instanceof TCBracketType b) return hasParameterType(b.type,seen);
+    if(t instanceof TCNamedType n) return hasParameterType(n.type,seen);
+    if(t instanceof TCOptionalType o) return hasParameterType(o.type,seen);
+    if(t instanceof TCSetType s) return hasParameterType(s.setof,seen);
+    if(t instanceof TCSeqType s) return hasParameterType(s.seqof,seen);
+    if(t instanceof TCMapType m) return hasParameterType(m.from,seen) || hasParameterType(m.to,seen);
+    if(t instanceof TCProductType p) return p.types.stream().anyMatch(x->hasParameterType(x,seen));
+    if(t instanceof TCUnionType u) return u.types.stream().anyMatch(x->hasParameterType(x,seen));
+    if(t instanceof TCRecordType r) return r.fields.stream().anyMatch(f->hasParameterType(f.type,seen));
+    if(t instanceof TCFunctionType f) return f.parameters.stream().anyMatch(x->hasParameterType(x,seen)) || hasParameterType(f.result,seen);
+    if(t instanceof TCOperationType o) return o.parameters.stream().anyMatch(x->hasParameterType(x,seen)) || hasParameterType(o.result,seen);
+    return false;
+  }
   static J sample(TCExplicitFunctionDefinition predicate,ModuleInterpreter interpreter,boolean invariant) {
-    if(predicate==null || interpreter==null || !inSlice(predicate.name.getModule())) return new Nil();
+    if(predicate==null || interpreter==null || !inSlice(predicate.name.getModule()) || (predicate.typeParams!=null && !predicate.typeParams.isEmpty())) return new Nil();
     J[] result=new J[1]; RuntimeException[] failure=new RuntimeException[1];
     Thread worker=new Thread(()->{ try { result[0]=sampleOnThread(predicate,interpreter,invariant); } catch(RuntimeException e) { failure[0]=e; } },"ssot-sample");
     worker.start();
@@ -309,6 +402,7 @@ public class Vdm {
   }
   /** At most 128 combinations of at most 8 values per parameter: bounded by count, not by wall clock, so the counts do not depend on machine load. */
   static J sampleOnThread(TCExplicitFunctionDefinition predicate,ModuleInterpreter interpreter,boolean invariant) {
+    if(predicate.typeParams!=null && !predicate.typeParams.isEmpty()) return new Nil();
     int yes=0,no=0;
     boolean invchecks=Settings.invchecks;
     try {
@@ -324,6 +418,7 @@ public class Vdm {
         groups.add(groupType.parameters.size());
         for(TCType parameter:groupType.parameters) {
           TCType domain=invariant && parameter instanceof TCNamedType named?named.type:parameter;
+          if(hasParameterType(domain,Collections.newSetFromMap(new IdentityHashMap<>()))) return new Nil();
           if(invariant) Settings.invchecks=false;
           ValueSet range=domain.apply(new FixedRangeCreator(context),8);
           if(range.isEmpty()) return new Nil();
@@ -412,6 +507,7 @@ public class Vdm {
     }
     else if(d instanceof TCImplicitFunctionDefinition z) {
       callable(x,"function","implicit",implicitParams(z.parameterPatterns),param(z.result.pattern,z.result.type),z.precondition,z.postcondition);
+      put(x,"typeParams",typeParams(z.typeParams));
       put(x,"preSample",sample(z.predef,interpreter,false)); put(x,"postSample",sample(z.postdef,interpreter,false));
     }
     else if(d instanceof TCExplicitFunctionDefinition z) {
@@ -419,11 +515,15 @@ public class Vdm {
       for(int i=0;i<z.paramPatternList.size();i++) { groups.add(explicitParams(z.paramPatternList.get(i),ft.parameters)); if(i+1<z.paramPatternList.size()) ft=(TCFunctionType)ft.result; }
       List<J> flat=new ArrayList<>(); for(J group:groups) flat.addAll(((Arr)group).items);
       callable(x,"function","explicit",new Arr(flat),result("RESULT",ft.result),z.precondition,z.postcondition); put(x,"paramGroups",new Arr(groups));
+      put(x,"typeParams",typeParams(z.typeParams));
       put(x,"body",s(z.body instanceof TCNotYetSpecifiedExpression?"notYetSpecified":"specified"));
       put(x,"preSample",sample(z.predef,interpreter,false)); put(x,"postSample",sample(z.postdef,interpreter,false));
     }
     else { put(x,"category",s(d.kind())); put(x,"nativeClass",s(d.getClass().getName())); }
     return x;
+  }
+  static J typeParams(TCTypeList ps) {
+    return ps==null?new Arr(List.of()):array(ps,p->s(p instanceof TCParameterType pt?pt.name.getName():p.toString()));
   }
   /** A pre or post predicate's text as VDMJ prints its checked AST; null when absent. */
   static J predicate(TCExpression expression) {
@@ -459,7 +559,7 @@ public class Vdm {
       facts.applyDefinitionVisitor(definition,false);
       facts.applyTypeVisitor(definition instanceof TCTypeDefinition type && type.type instanceof TCNamedType named?named.type:definition.getType(),false);
     }
-    put(x,"fieldReads",array(facts.fieldReads,Vdm::s)); put(x,"references",array(facts.references,Vdm::s));
+    put(x,"fieldReads",array(facts.fieldReads,Vdm::s)); put(x,"structReads",array(facts.structReads,Vdm::s)); put(x,"references",array(facts.references,Vdm::s));
     return x;
   }
   static J value(Value original) {
@@ -646,7 +746,9 @@ public class Vdm {
   }
   static String typeKey(TCType t) {
     while(t instanceof TCBracketType b) t=b.type;
-    return t instanceof TCNamedType n?n.typename.getModule()+"`"+n.typename.getName():t.toString();
+    if(t instanceof TCNamedType n) return n.typename.getModule()+"`"+n.typename.getName();
+    if(t instanceof TCRecordType r) return r.name.getModule()+"`"+r.name.getName();
+    return t.toString();
   }
   static String tokenText(TokenValue token) {
     try {
@@ -726,7 +828,7 @@ public class Vdm {
 
   static final class Examples {
     final Context base; final TCFieldList fields; final TCRecordType record; final INPattern invPattern; final List<Conjunct> inv;
-    final Map<String,String> prefixes=new HashMap<>(); final Map<String,List<Value>> universes=new HashMap<>();
+    final Map<String,String> prefixes=new HashMap<>(); final Map<String,List<Value>> universes=new HashMap<>(); final Set<String> visiting=new HashSet<>();
     Examples(Context base,TCFieldList fields,TCRecordType record,INPattern invPattern,List<Conjunct> inv) {
       this.base=base; this.fields=fields; this.record=record; this.invPattern=invPattern; this.inv=inv;
     }
@@ -760,59 +862,64 @@ public class Vdm {
     List<Value> universe(TCType type,int width) throws Exception {
       String key=typeKey(type)+"#"+width;
       List<Value> known=universes.get(key); if(known!=null) return known;
-      List<Value> out=new ArrayList<>();
-      TCType t=type; while(t instanceof TCBracketType b) t=b.type;
-      if(t instanceof TCNamedType n && bare(n.type) instanceof TCTokenType) {
-        String prefix=prefixes.getOrDefault(typeKey(n),"k");
-        for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue(prefix+i)));
-      }
-      else if(t instanceof TCNamedType n) {
-        for(Value v:universe(n.type,width)) try { v.convertTo(n,base); out.add(v); } catch(Exception e) { /* outside the type invariant */ }
-      }
-      else if(t instanceof TCTokenType) for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue("k"+i)));
-      else if(t instanceof TCBooleanType) { out.add(new BooleanValue(false)); out.add(new BooleanValue(true)); }
-      else if(t instanceof TCQuoteType q) out.add(new QuoteValue(q.value));
-      else if(t instanceof TCUnionType u) { for(TCType member:u.types) for(Value v:universe(member,width)) if(!out.contains(v)) out.add(v); }
-      else if(t instanceof TCOptionalType o) { out.add(new NilValue()); out.addAll(universe(o.type,width)); }
-      else if(t instanceof TCNaturalOneType) { out.add(new NaturalOneValue(1)); out.add(new NaturalOneValue(2)); }
-      else if(t instanceof TCNaturalType) { for(int i=0;i<3;i++) out.add(new NaturalValue(i)); }
-      else if(t instanceof TCIntegerType) { for(int i=0;i<3;i++) out.add(new IntegerValue(i)); }
-      else if(t instanceof TCRationalType || t instanceof TCRealType) { out.add(new RealValue(0L)); out.add(new RealValue(1L)); }
-      else if(t instanceof TCCharacterType) { out.add(new CharacterValue('a')); out.add(new CharacterValue('b')); }
-      else if(t instanceof TCSetType s) {
-        List<Value> pool=pool(s.setof,width);
-        if(!(t instanceof TCSet1Type)) out.add(new SetValue(new ValueSet()));
-        for(Value a:pool) out.add(new SetValue(new ValueSet(a)));
-        for(int i=0;i<pool.size();i++) for(int j=i+1;j<pool.size();j++) out.add(new SetValue(new ValueSet(pool.get(i),pool.get(j))));
-      }
-      else if(t instanceof TCSeqType s) {
-        List<Value> pool=pool(s.seqof,width);
-        if(!(t instanceof TCSeq1Type)) out.add(new SeqValue(new ValueList()));
-        for(Value a:pool) out.add(new SeqValue(new ValueList(a)));
-        for(Value a:pool) for(Value b2:pool) out.add(new SeqValue(new ValueList(a,b2)));
-      }
-      else if(t instanceof TCMapType m) {
-        List<Value> keys=pool(m.from,width), values=pool(m.to,width);
-        boolean injective=t instanceof TCInMapType;
-        out.add(new MapValue(new ValueMap()));
-        for(Value k:keys) for(Value v:values) out.add(new MapValue(new ValueMap(k,v)));
-        for(int i=0;i<keys.size();i++) for(int j=i+1;j<keys.size();j++) for(Value v1:values) for(Value v2:values) {
-          if(injective && v1.equals(v2)) continue;
-          ValueMap map=new ValueMap(keys.get(i),v1); map.put(keys.get(j),v2); out.add(new MapValue(map));
+      if(!visiting.add(key)) throw new UnsupportedOperationException("递归类型不能枚举例子");
+      try {
+        List<Value> out=new ArrayList<>();
+        TCType t=type; while(t instanceof TCBracketType b) t=b.type;
+        if(t instanceof TCNamedType n && bare(n.type) instanceof TCTokenType) {
+          String prefix=prefixes.getOrDefault(typeKey(n),"k");
+          for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue(prefix+i)));
         }
+        else if(t instanceof TCNamedType n) {
+          for(Value v:universe(n.type,width)) try { v.convertTo(n,base); out.add(v); } catch(Exception e) { /* outside the type invariant */ }
+        }
+        else if(t instanceof TCTokenType) for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue("k"+i)));
+        else if(t instanceof TCBooleanType) { out.add(new BooleanValue(false)); out.add(new BooleanValue(true)); }
+        else if(t instanceof TCQuoteType q) out.add(new QuoteValue(q.value));
+        else if(t instanceof TCUnionType u) { for(TCType member:u.types) for(Value v:universe(member,width)) if(!out.contains(v)) out.add(v); }
+        else if(t instanceof TCOptionalType o) { out.add(new NilValue()); out.addAll(universe(o.type,width)); }
+        else if(t instanceof TCNaturalOneType) { out.add(new NaturalOneValue(1)); out.add(new NaturalOneValue(2)); }
+        else if(t instanceof TCNaturalType) { for(int i=0;i<3;i++) out.add(new NaturalValue(i)); }
+        else if(t instanceof TCIntegerType) { for(int i=0;i<3;i++) out.add(new IntegerValue(i)); }
+        else if(t instanceof TCRationalType || t instanceof TCRealType) { out.add(new RealValue(0L)); out.add(new RealValue(1L)); }
+        else if(t instanceof TCCharacterType) { out.add(new CharacterValue('a')); out.add(new CharacterValue('b')); }
+        else if(t instanceof TCSetType s) {
+          List<Value> pool=pool(s.setof,width);
+          if(!(t instanceof TCSet1Type)) out.add(new SetValue(new ValueSet()));
+          for(Value a:pool) out.add(new SetValue(new ValueSet(a)));
+          for(int i=0;i<pool.size();i++) for(int j=i+1;j<pool.size();j++) out.add(new SetValue(new ValueSet(pool.get(i),pool.get(j))));
+        }
+        else if(t instanceof TCSeqType s) {
+          List<Value> pool=pool(s.seqof,width);
+          if(!(t instanceof TCSeq1Type)) out.add(new SeqValue(new ValueList()));
+          for(Value a:pool) out.add(new SeqValue(new ValueList(a)));
+          for(Value a:pool) for(Value b2:pool) out.add(new SeqValue(new ValueList(a,b2)));
+        }
+        else if(t instanceof TCMapType m) {
+          List<Value> keys=pool(m.from,width), values=pool(m.to,width);
+          boolean injective=t instanceof TCInMapType;
+          out.add(new MapValue(new ValueMap()));
+          for(Value k:keys) for(Value v:values) out.add(new MapValue(new ValueMap(k,v)));
+          for(int i=0;i<keys.size();i++) for(int j=i+1;j<keys.size();j++) for(Value v1:values) for(Value v2:values) {
+            if(injective && v1.equals(v2)) continue;
+            ValueMap map=new ValueMap(keys.get(i),v1); map.put(keys.get(j),v2); out.add(new MapValue(map));
+          }
+        }
+        else if(t instanceof TCProductType p) {
+          List<List<Value>> pools=new ArrayList<>(); for(TCType member:p.types) pools.add(universe(member,width));
+          for(Value[] row:product(pools,LIMIT)) out.add(new TupleValue(new ValueList(row)));
+        }
+        else if(t instanceof TCRecordType r) {
+          List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
+          for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
+        }
+        else throw new UnsupportedOperationException("类型 "+type+" 不能枚举例子");
+        out.sort(Comparator.comparingInt(Vdm::size));
+        List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
+        universes.put(key,kept); return kept;
+      } finally {
+        visiting.remove(key);
       }
-      else if(t instanceof TCProductType p) {
-        List<List<Value>> pools=new ArrayList<>(); for(TCType member:p.types) pools.add(universe(member,width));
-        for(Value[] row:product(pools,LIMIT)) out.add(new TupleValue(new ValueList(row)));
-      }
-      else if(t instanceof TCRecordType r) {
-        List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
-        for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
-      }
-      else throw new UnsupportedOperationException("类型 "+type+" 不能枚举例子");
-      out.sort(Comparator.comparingInt(Vdm::size));
-      List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
-      universes.put(key,kept); return kept;
     }
     List<Value> pool(TCType element,int width) throws Exception { List<Value> u=universe(element,width); return u.subList(0,Math.min(POOL,u.size())); }
     Boolean[] invariant(Value[] state) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
 import { vdmjApiChecks } from "./vdmj-api";
@@ -13,6 +13,7 @@ import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
 import { mutations as witnessError } from "./cases/witness-error";
+import { mutations as theory, statusCases as theoryStatusCases, verifyTheoryRuntime } from "./cases/theory";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyEvalCommand } from "./cases/eval";
@@ -40,7 +41,7 @@ export interface FixtureMutation extends Mutation {
   readonly baseline?: Baseline;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base, ...theory];
 
 async function run(args: readonly string[]): Promise<{ code: number; out: string }> {
   const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -57,6 +58,7 @@ function applyEdits(dir: string, edits: readonly Edit[]): string | null {
     const path = join(dir, e.file);
     const text = e.find === null ? "" : readFileSync(path, "utf8");
     if (e.find !== null && !text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
   }
   return null;
@@ -124,6 +126,14 @@ const only = new Set(argv.filter((a, i) => a !== "--jobs" && !(jobsAt >= 0 && i 
 const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
   ...all.map((m) => ({ id: m.id, run: () => mutation(m) })),
   ...statusCases.map((c) => ({ id: c.id, run: () => status(c) })),
+  ...theoryStatusCases.map((c) => ({ id: c.id, run: () => status(c) })),
+  {
+    id: "theory-runtime",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyTheoryRuntime();
+      return { id: "theory-runtime", expect: "-", ok: true, line: `${checks} 项理论层 Vdm.java 投影/递归例子跳过、按需生成与 eval 断言通过` };
+    },
+  },
   {
     id: "structure-projections",
     run: async (): Promise<Outcome> => {

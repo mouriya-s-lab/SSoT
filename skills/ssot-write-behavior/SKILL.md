@@ -13,13 +13,13 @@ hide: true
 | 项 | 内容 |
 |---|---|
 | 输入 | Q；`reason`：深入判断交出的担心、要接进来的盒子、要兑现的需求编号与精度（含热点 commit/issue 暴露的故障环境），或评审的发现 |
-| 可读 | `behavior/<Q>.qnt` 与它 import 的非生成行为模块；`.gen/contract.qnt`；M 中每个模块的导出签名与导出端口的 `pre`/`post`；M 所属元素在 `structure/*.c4` 里的标题、描述与关系；需求编号在 `requirements.md` 里的原文；`ssot check`、`ssot render` 的输出 |
+| 可读 | `behavior/<Q>.qnt` 与它 import 的非生成行为模块；`.gen/contract.qnt`；M 中每个模块的导出签名与导出端口的 `pre`/`post`，以及它们 import 的理论模块的导出签名；M 所属元素在 `structure/*.c4` 里的标题、描述与关系；需求编号在 `requirements.md` 里的原文；`ssot check`、`ssot render` 的输出 |
 | 可改 | 只有 `behavior/<Q>.qnt` |
 | 可运行 | `ssot gen <design>`；对 V 中每个视图运行 `ssot check <design> --scope <视图>`（交付前加 `--base <开始时的提交>`）；`ssot render <design>` |
 | 输出 | 本模块改了什么；每次 `check --scope` 的结果与退出码、留下的 info；交给行为评审的材料：本模块的组合图路径（`ssot render` 里 id 为 `composition:<Q>` 的那一行）、轨迹图路径（id 以 `trace:<Q>:` 开头的那几行）、设计目录路径与每次 `check --scope` 的诊断 |
 | 上抛 | 第四步的情形 |
 
-输入前提：M 中的模块在 `check --scope` 下没有 error；有 error 时先接那个模块的 `ssot-write-contract`。
+输入前提：M 中的契约模块（及其传递 import 的理论模块）在 `check --scope` 下没有 error；有 error 时先接对应模块的 `ssot-write-theory` 或 `ssot-write-contract`。
 
 ## 一、先写下担心与盒子
 
@@ -49,6 +49,7 @@ hide: true
 ## 四、上抛
 
 - 需要一个契约盒子没有导出的端口、类型或结局，或回放说明某个 `post` 本身与担心不符：交回事实，给那个元素的 `ssot-write-contract`；
+- 共享值代数或纯理论判定函数有误、缺导出或不可映射到 Quint：交回事实，给对应理论模块的 `ssot-write-theory`；
 - 需要两个元素之间的调用，而结构里它们没有关系，或某个职责放错了元素：交回事实，给 `ssot-write-level` 与相关元素的父元素的视图 id；
 - 为了让一个盒子拿到某个值，只能让它读别的盒子的内部：说明缺一个交出它的端口，同第一条。
 

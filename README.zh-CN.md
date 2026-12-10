@@ -5,7 +5,7 @@
 ## 安装
 
 ```sh
-npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
+npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
 安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun`、Java 21+ JDK 与 Node.js 20.12+），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs、无头浏览器与 Artideck 的 `adeck` 命令，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
@@ -55,7 +55,10 @@ SSoT 早期曾尝试用类似代码审查的方式审核 LikeC4：让评审者�
 | Alloy | 关系逻辑与有界分析擅长找反例，但没有带读写帧声明（`ext rd`/`wr`）的隐式操作，也没有 `is not yet specified` 式的留白；记录与 quote 并类型须改写为签名（`sig`）与原子，难以一一对应到 Quint 的静态类型 |
 | **VDM-SL（SSoT 盒子载体）** | **在完整的一阶逻辑谓词（$\forall, \exists$）与集合、序列、映射代数之上，把留白（`token`、`is not yet specified`、隐式操作）与反例搜寻（VDMJ + QuickCheck，`MAYBE` 不报错）作为工具链的默认工作方式** |
 
-SSoT 选用 VDM-SL，正是利用它在“精确数学约束”与“默认留白”之间的平衡。一个 VDM-SL 模块对应结构图上的一个底层叶子盒子：导出的函数与操作是盒子的**端口**，参数与返回值类型是连接端口的**线**，模块的 `state` 则是盒子自身的**反馈线**——将上一次端口调用留下的源头事实传递给下一次调用（例如 `checkout_inventory` 在反馈线上记录 `released` 集合，唯一原因是 `reserve` 端口的后置条件承诺在释放之后拒绝晚到的锁库请求，而非为了记录订单生命周期走到了哪一步）。
+SSoT 选用 VDM-SL，正是利用它在“精确数学约束”与“默认留白”之间的平衡。在同一份 VDM-SL 载体之内，SSoT 划分出两种清晰分离的模块角色（不新增第四种形式化载体）：
+
+- **纯理论模块（`design/theory/<模块名>.vdmsl`，引入反馈之前的基础范畴 `Span(Set)`）**：可选的无状态、无操作值代数（`types` + `inv`、`values`、纯 `functions` 与经 QuickCheck 检验的代数定律 `law_*`；零 `state`、零 `operations`、不绑定任何 C4 元素）。仅在某个可证伪的担心横跨多个盒子且没有单一运行时状态持有者时引入（如组合图 DAG、多遍折叠与物理布局推导），避免跨盒子领域代数退化成 Jackson 所称的“凑数（Fudge Factor）”——由调用方自报一组布尔检查清单，也不必在 C4 图里捏造假组件。单持有者身份与状态枚举仍留在对应契约盒子；仅被契约盒子传递到达的可映射理论类型会按需降级进 `.gen/contract.qnt`，未到达的 VDM 独有类型（如递归 AST 或高阶函数）自动跳过。
+- **契约盒子模块（`design/contract/<fqn>.vdmsl`，`Span(Graph)`）**：与结构图上的底层 `#contract` 叶子元素严格 1:1 对应。导出的函数与操作是盒子的**端口**，参数与返回值类型是连接端口的**线**，模块的 `state` 则是盒子自身的**反馈线**——将上一次端口调用留下的源头事实传递给下一次调用（例如 `checkout_inventory` 在反馈线上记录 `released` 集合，唯一原因是 `reserve` 端口的后置条件承诺在释放之后拒绝晚到的锁库请求，而非为了记录订单生命周期走到了哪一步）。模块之间的 import 严格遵守三层有向无环依赖（`理论 ← 架构/存储盒子 ← 业务盒子`）。
 
 与当前担心或需求无关的身份与载荷直接声明为不透明的 `token`，未受此担心约束的端口声明为 `is not yet specified`，不预建无关的状态字段；而对深入判断锁定要守住的底线（或由热点 commit/issue 反推出的边界故障），则将其写入隐式操作的 `ext rd`/`ext wr`、`pre`/`post` 与状态 `inv`，同时工具强制拒绝任何包含局部变量（`dcl`）、赋值（`:=`）或循环的过程式实现体（`contract.body`）。
 
@@ -98,45 +101,50 @@ SSoT 在代理工作流上强制实施三道信息隔离。第一是**项目材�
 | 层 | 载体 | 文件 | 回答什么 |
 |---|---|---|---|
 | 结构 | LikeC4 | `design/structure/*.c4` | 按 C4 逐层放大的架构图：人、系统、容器与数据存储、组件，谁调用谁，部署与信任边界 |
-| 盒子 | VDM-SL | `design/contract/<元素 fqn>.vdmsl` | 带 `#contract` 的底层元素：导出端口、线上的类型、自身反馈线（`state`）与端口上的 `pre`/`post`/`inv` |
+| 理论与盒子 | VDM-SL | `design/theory/<模块名>.vdmsl` 与 `design/contract/<元素 fqn>.vdmsl` | 纯理论（`Span(Set)`）：跨盒子共用的无状态值代数、类型 `inv`、纯折叠/推导与 `law_*` 代数定律（零 `state`/`operations`，不绑 C4）；契约盒子（`Span(Graph)`）：带 `#contract` 的底层元素（1:1）——导出端口、线上的类型、自身反馈线（`state`）与端口上的 `pre`/`post`/`inv` |
 | 接线 | Quint | `design/behavior/<模块名>.qnt` | 围绕一个具体担心把盒子接成 String Diagram：带延迟的线、跨盒子的先后与收束、可观察线上的 `safety` 与 `witness*` 覆盖目标 |
 
 下层只在经过深入判断决定写下时才存在，存在时严格对照上层单向验证：
 
 ```text
-LikeC4 ──gen──▶ .gen/structure.json（元素树、视图、带 #contract 的底层元素与模块名）
-VDM 盒子 ──gen──▶ .gen/contract.qnt（类型、Call 变体、状态类型、initial 初态）
-Quint 接线 ──回放──▶ 轨迹中每次契约调用，在原样 VDM 规格中求值检验 pre / post / inv 与 frame
+LikeC4 (structure/*.c4) ──gen──▶ .gen/structure.json（元素树、视图、带 #contract 的底层元素与模块名）
+                                     │ 一个带 #contract 的底层元素 1:1 对应 contract/<fqn>.vdmsl
+VDM 理论 (theory/<module>.vdmsl，纯类型/inv/值/函数/定律，无 state/operations，不绑 C4)
+  │ import（单向无环：理论只可 import 理论；盒子可 import 理论与其他盒子）
+  ▼
+VDM 盒子 (contract/<fqn>.vdmsl) ──gen──▶ .gen/contract.qnt（盒子状态/Call + 按需可达的可映射理论类型；只读）
+                                     │ import
+Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用，在原样 VDM（理论 + 盒子）中求值检验 pre / post / inv 与 frame
 ```
 
-需求清单 `design/requirements.md` 独立于三层载体：每条需求以 `REQ-<编号>` 记录用户原文；一条需求可由结构图直接回答、由某个盒子或接线兑现，也可留给代码实现，仅在确实兑现它的 VDM 定义或 Quint 声明上方附着编号。完整示例见 [`skills/ssot/references/example/`](skills/ssot/references/example/README.md)，方法论与学术文献出处见 [`sources.md`](skills/ssot/references/sources.md)。
+需求清单 `design/requirements.md` 独立于三层载体：每条需求以 `REQ-<编号>` 记录用户原文；一条需求可由结构图直接回答、由某份纯理论、某个盒子或接线兑现，也可留给代码实现，仅在确实兑现它的 VDM 定义或 Quint 声明上方附着编号。完整示例见 [`skills/ssot/references/example/`](skills/ssot/references/example/README.md)，方法论与学术文献出处见 [`sources.md`](skills/ssot/references/sources.md)。
 
 ### Skill 树
 
 | 层 | Skill | 职责 |
 |---|---|---|
-| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心总纲：三层定位、默认不可见、深度与精度两条轴、skill 组合协议、命令与诊断准则 |
-| 核心 | [`ssot-judge`](skills/ssot-judge/SKILL.md) | 对一个位置或一项候选担心（含热点 commit/issue 溯源）按深入三问判断停在原处、写盒子还是写接线，并定精度 |
+| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心总纲：三载体定位（结构、VDM 理论与盒子、接线）、默认不可见、深度与精度两条轴、skill 组合协议、命令与诊断准则 |
+| 核心 | [`ssot-judge`](skills/ssot-judge/SKILL.md) | 对一个位置或一项候选担心（含热点 commit/issue 溯源）按深入三问判断停在原处、写纯理论、写盒子还是写接线，并定精度 |
 | 核心 | [`ssot-requirement`](skills/ssot-requirement/SKILL.md) | 编号收录一条需求原文，写出领域性质论证，并在同一次调用内完成深入判断 |
 | 核心 | [`ssot-iterate`](skills/ssot-iterate/SKILL.md) | 日常迭代补充：随代码落地结合 [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md) 与 [`ssot:reader`](skills/ssot/agents/ssot-reader.md) 勘探局部范围，判断哪些增量进入或更新 SSoT、哪些留在代码里 |
 | 核心 | [`ssot-migrate`](skills/ssot-migrate/SKILL.md) | 存量项目迁移（`ssot-iterate` 的全景放大版）：勘探全局立起 C4 基线，并结合全仓 commit/issue 热点把存量模块分流为停在 C4 或排入 `ssot-iterate` |
 | 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三种载体各自的写法、惯用法、工具拒绝规则与评审判据 |
-| 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个结构层级、部署视图、VDM 盒子或 Quint 接线切片 |
-| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载） |
+| 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个结构层级、部署视图、纯 VDM 理论、VDM 盒子或 Quint 接线切片 |
+| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载） |
 
 ### 命令
 
 | 命令 | 作用 |
 |---|---|
 | `ssot setup` | 安装检查与渲染依赖和 `adeck` 命令，将 `ssot` 放入 `PATH` |
-| `ssot gen <design>` | 从结构与契约重新生成 `.gen/structure.json` 与 `.gen/contract.qnt` |
-| `ssot check <design>` | 全量检查：编译三种载体、生成链新鲜度、跨载体规则、模拟、覆盖目标、轨迹回放、证明义务；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
-| `ssot check <design> --scope <视图 id>` | 编译全部内容，但仅在该视图的切片闭包内运行模拟、回放与 QuickCheck，只报告归属该切片的诊断 |
-| `ssot check <design> --scope <视图 id> --base <rev>` | 额外列出 `<rev>` 之后落在该切片可改范围之外的越界改动 |
-| `ssot serve <design>` | 把设计的面向人读的图写成 [Artideck](https://github.com/Innei/artideck) 交互页面 `html/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级），设计文件改动后自动重画并在重载时保持当前图路由，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表（分区、图 id、路由、标题）。四个分区是 C4 视图、部署、契约（契约分层 + 每个模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；支持直接点击元素或卡片进入子图（C4 逐层下钻或进入契约、契约规则进入场景举例、接线进入流程与泳道故事板），配合返回/前进、面包屑、侧栏树与平移缩放。每张图对应独立路由 `#/<图 id>`，使用者在节点或箭头标签上留的评论锚定到 `#node-<节点 id>` 或 `#edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），评论用 `adeck comment` 读与回复。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
-| `ssot render <design> [--out <目录>]` | 按从宏观到微观的顺序导出 PNG 渲染图并列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（`layers`，只在有契约模块时）、每个契约模块依次是面向读者的契约规则总览（`contract:<模块名>`）与中文场景举例（`examples:<模块名>`）以及供评审的盒子图（`box:<模块名>`）、承诺图（`promises:<模块名>`）、类型图（`types:<模块名>`）与读写表（`access:<模块名>`，只在模块有 `state` 时）、接线总览（`wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（`wiring:<模块名>`）与去噪泳道故事板（`safety` 被违反时为 `trace:<模块名>:violation`，每个走到的覆盖目标为 `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（`composition:<模块名>`）与性质图（`properties:<模块名>`） |
-| `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样 VDM 规格中对表达式求值，用于验证违反实例是否被规格拒绝 |
-| `ssot status <design> [--deadline 秒]` | 报告已写下内容中的首个 error，或已标记 `#contract` 但尚无模块的元素；均无时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
+| `ssot gen <design>` | 从结构、理论与契约重新生成 `.gen/structure.json` 与 `.gen/contract.qnt`（按需降级可达的可映射理论类型） |
+| `ssot check <design>` | 全量检查：编译三种载体（含 `theory/*.vdmsl` 与 `contract/*.vdmsl`）、生成链新鲜度、跨载体规则、模拟、覆盖目标、轨迹回放、证明义务（含理论 `inv`/函数/`law_*`）；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
+| `ssot check <design> --scope <视图 id>` | 编译全部内容，但仅在该视图的切片闭包（含视图内契约盒子及其传递 import 的理论模块）内运行模拟、回放与 QuickCheck，只报告归属该切片的诊断 |
+| `ssot check <design> --scope <视图 id> --base <rev>` | 额外列出 `<rev>` 之后落在该切片可改范围之外的越界改动（含作用域外的 `theory/<模块>.vdmsl`） |
+| `ssot serve <design>` | 把设计的面向人读的图写成 [Artideck](https://github.com/Innei/artideck) 交互页面 `html/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级），设计文件改动后自动重画并在重载时保持当前图路由，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表（分区、图 id、路由、标题）。四个分区是 C4 视图、部署、契约（契约分层 + 每个理论模块「理论代数」+ 每个契约模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；支持直接点击元素或卡片进入子图（C4 逐层下钻或进入契约、契约分层进入理论代数与契约规则、契约规则进入场景举例、接线进入流程与泳道故事板），配合返回/前进、面包屑、侧栏树与平移缩放。每张图对应独立路由 `#/<图 id>`，使用者在节点或箭头标签上留的评论锚定到 `#node-<节点 id>` 或 `#edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），评论用 `adeck comment` 读与回复。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
+| `ssot render <design> [--out <目录>]` | 按从宏观到微观的顺序导出 PNG 渲染图并列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（`layers`，有任意契约或理论模块时导出，含最底层「领域理论」）、每个理论模块依次是面向读者与评审的理论图（`theory:<模块名>`）以及供评审的类型图（`types:<模块名>`）与承诺图（`promises:<模块名>`）、每个契约模块依次是面向读者的契约规则总览（`contract:<模块名>`）与中文场景举例（`examples:<模块名>`）以及供评审的盒子图（`box:<模块名>`）、承诺图（`promises:<模块名>`）、类型图（`types:<模块名>`）与读写表（`access:<模块名>`，只在模块有 `state` 时）、接线总览（`wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（`wiring:<模块名>`）与去噪泳道故事板（`safety` 被违反时为 `trace:<模块名>:violation`，每个走到的覆盖目标为 `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（`composition:<模块名>`）与性质图（`properties:<模块名>`） |
+| `ssot eval <design> <模块> '<表达式>' [--bind …]` | 在原样 VDM 规格（支持理论模块与契约盒子模块）中对表达式求值，用于验证违反实例是否被规格拒绝 |
+| `ssot status <design> [--deadline 秒]` | 按 LikeC4 → VDM 理论 → VDM 盒子 → Quint 优先级报告已写下内容中的首个 error，或已标记 `#contract` 但尚无模块的元素；均无时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
 | `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
 
 参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、取值选项（`--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`）缺值、`--samples` 或 `--steps` 不是正整数、`--deadline` 不是正的秒数，以及 `check` 的 `--base` 没有与 `--scope` 一起使用。参数被拒时先打印 `用法错误：<原因>` 再打印用法行（缺少 design 或 `hotspots` 的路径时只打印用法行）。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON。`ssot hotspots <路径>` 的选项被拒（`--top` 不是正整数、`--since` 不是 git 可识别的日期、选项未知或缺值）时，只打印它自己的 kind 为 `failed` 的 JSON，以 `2` 退出。

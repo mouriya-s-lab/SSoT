@@ -169,14 +169,18 @@ export async function baseChanges(
       const module = basename(name, ".qnt");
       const q = behavior.find((b) => b.name === module);
       let modules: readonly string[];
+      let activeImporters: ReadonlyMap<string, readonly string[]> = theoryImportersOfModule;
       if (q !== undefined) modules = q.contracts;
       else {
-        const current = join(design, path);
-        const before = existsSync(current) ? null : git(toplevel, ["show", `${rev}:${file}`]);
-        const source = before === null ? readFileSync(current, "utf8") : before.ok ? before.out : "";
-        modules = [...ownerOfModule.keys()].filter((m) => new RegExp(`\\b${m}\\b`).test(source));
+        const currentFile = join(design, path);
+        const before = existsSync(currentFile) ? null : git(toplevel, ["show", `${rev}:${file}`]);
+        if (before !== null) activeImporters = importersAtRev();
+        const source = before === null ? readFileSync(currentFile, "utf8") : before.ok ? before.out : "";
+        const known = new Set([...ownerOfModule.keys(), ...activeImporters.keys()]);
+        modules = [...known].filter((m) => new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(source));
       }
-      if (!modules.some((m) => scope.nodes.has(ownerOfModule.get(m) ?? ""))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
+      const fqnsOf = (m: string): readonly string[] => (ownerOfModule.has(m) ? [ownerOfModule.get(m)!] : (activeImporters.get(m) ?? []));
+      if (!modules.some((m) => fqnsOf(m).some((fqn) => scope.nodes.has(fqn)))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
       continue;
     }
     changes.push({ path, what: "不是三种载体的文件", owner: null });

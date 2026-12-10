@@ -225,6 +225,7 @@ interface BehaviorInput {
   readonly mapFile: (p: string) => string;
   readonly options: CheckOptions;
   readonly callModules: ReadonlySet<string> | null;
+  readonly importers: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -240,7 +241,7 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
     const callVar = q.decls.find((d) => d.isCallVar)?.name ?? null;
     const file = join(x.stage, "behavior", `${q.name}.qnt`);
     const [run, cover] = await Promise.all([
-      runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods)),
+      runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers)),
       coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules }),
     ]);
     const r = await replay({ structure: s, project: x.project, vdmFiles: x.vdmFiles, module: q, callVar, traces: [...run.traces, ...cover.traces], callModules });
@@ -321,9 +322,9 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
       if (r.kind === "ok") behavior.push(r.module);
     }
     if (f.project) {
-      ds.push(...behaviorNameRules(s, f.project, behavior, f.theoryModules));
-      ds.push(...callRules(s, behavior, contract.callModules));
-      ds.push(...(await participantRules(s, behavior, f.project)));
+      ds.push(...behaviorNameRules(s, f.project, behavior, f.theoryModules, f.importers));
+      ds.push(...callRules(s, behavior, contract.callModules, f.importers));
+      ds.push(...(await participantRules(s, behavior, f.project, f.importers)));
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }
@@ -343,7 +344,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   if (callModules !== null && callModules.size === 0) {
     info.push("作用域没有生成的 Call 模块：跳过模拟、覆盖目标与回放");
   } else if (s && f.project && f.contract && !ds.some((d) => d.severity === "error")) {
-    verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules }));
+    verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers }));
   }
   if (obligations && s) {
     const po = unwrap(await obligations);

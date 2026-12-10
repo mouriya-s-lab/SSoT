@@ -45,10 +45,7 @@ export function partition(scope: Scope, ds: readonly Diagnostic[]): { readonly s
   const shown = ds.filter(
     (d) =>
       inScope(scope, d.subject) ||
-      (d.subject.kind === "theory" &&
-        d.subject.fqns.length === 0 &&
-        d.severity === "error" &&
-        (d.rule === "compile.vdm" || d.rule === "theory.module")),
+      (d.subject.kind === "theory" && d.subject.fqns.length === 0 && d.severity === "error"),
   );
   return { shown, hidden: ds.length - shown.length };
 }

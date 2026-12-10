@@ -109,7 +109,12 @@ function node(module: string, d: Named, obligations: readonly ProofObligation[])
  * 模块自己的类型与状态都画；它们引用到、或模块显式引入的别的模块的类型也画，标出来源模块，但不再展开那些类型的引用。
  * 引用到的类型在项目里找不到定义时（只可能是 VDMJ 已报错的情况）抛错，不画成空框。
  */
-export function projectTypes(project: VdmProject, moduleName: string, obligations: readonly ProofObligation[]): TypesDiagram {
+export function projectTypes(
+  project: VdmProject,
+  moduleName: string,
+  obligations: readonly ProofObligation[],
+  element: string = moduleName.replaceAll("_", "."),
+): TypesDiagram {
   const named = new Map<string, { readonly module: string; readonly definition: Named }>();
   for (const m of project.modules) for (const d of m.definitions) if (d.category === "type" || d.category === "state") named.set(typeId(m.name, d.name), { module: m.name, definition: d });
   const module = project.modules.find((m) => m.name === moduleName);
@@ -126,5 +131,5 @@ export function projectTypes(project: VdmProject, moduleName: string, obligation
     if (!found) throw new Error(`${module.name} 引用的类型 ${id} 在契约里没有定义`);
     nodes.push(node(found.module, found.definition, obligations));
   }
-  return { module: module.name, element: module.name.replaceAll("_", "."), nodes, edges };
+  return { module: module.name, element, nodes, edges };
 }

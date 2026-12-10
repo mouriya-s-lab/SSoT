@@ -32,7 +32,7 @@ import type {
   WorkbenchWiringStep,
 } from "../viewer/types";
 import { projectAccess } from "./access";
-import { projectBox, vdmTypeName } from "./box";
+import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
 import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary } from "./glossary";
@@ -58,6 +58,7 @@ export interface WorkbenchModelInput {
   readonly structure: Structure;
   readonly vdmProject: VdmProject;
   readonly owner: ReadonlyMap<string, string>;
+  readonly theoryModules?: ReadonlySet<string>;
   readonly obligations: readonly ProofObligation[];
   readonly examples: readonly ExampleModule[];
   readonly vdmGlossaries: ReadonlyMap<string, VdmGlossary>;
@@ -377,7 +378,7 @@ const CJK_STOP_BIGRAMS = new Set([
 
 function relativeDesignPath(file: string): string {
   const norm = file.replace(/\\/g, "/");
-  const subdir = /(?:^|\/)((?:structure|contract|behavior|\.gen)\/.+)$/.exec(norm);
+  const subdir = /(?:^|\/)((?:structure|theory|contract|behavior|\.gen)\/.+)$/.exec(norm);
   if (subdir) return subdir[1]!;
   const designIdx = norm.lastIndexOf("/design/");
   if (designIdx >= 0) return norm.slice(designIdx + "/design/".length);
@@ -818,6 +819,7 @@ function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: rea
 
 export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel {
   const { structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
+  const theoryModules = input.theoryModules ?? new Set<string>();
   const orderedViews = orderViews(structure.views);
   const moduleOfFqn = new Map<string, string>([...owner].map(([mod, fqn]) => [fqn, mod]));
   const rawCoverage = input.explain?.coverage ?? EMPTY_COVERAGE;
@@ -837,12 +839,12 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     coverageIndex.get(`${carrier}:${moduleName}:${key}`) ??
     "missing";
 
-  const contractModules = vdmProject.modules
-    .filter((m) => owner.has(m.name))
+  const vdmModules = vdmProject.modules
+    .filter((m) => owner.has(m.name) || theoryModules.has(m.name))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const glossaryByModule = new Map<string, VdmGlossary>(
-    contractModules.map((m) => {
+    vdmModules.map((m) => {
       const existing = vdmGlossaries.get(m.name);
       if (existing) return [m.name, existing] as const;
       const fqn = owner.get(m.name);
@@ -861,8 +863,12 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     }
   }
 
-  const importedByMap = new Map<string, { readonly module: string; readonly title: string; readonly names: readonly string[] }[]>();
-  for (const m of contractModules) {
+  const moduleKindOf = (name: string): "contract" | "theory" =>
+    !owner.has(name) && theoryModules.has(name) ? "theory" : "contract";
+
+  const importedByMap = new Map<string, { readonly module: string; readonly title: string; readonly names: readonly string[]; readonly kind: "contract" | "theory" }[]>();
+  for (const m of vdmModules) {
+    const kind = moduleKindOf(m.name);
     for (const imp of m.imports) {
       const names = imp.items.map((item) => (item.kind === "all" ? "all" : item.name));
       const list = importedByMap.get(imp.module) ?? [];
@@ -870,6 +876,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         module: m.name,
         title: contractNames.get(m.name) ?? m.name,
         names,
+        kind,
       });
       importedByMap.set(imp.module, list);
     }
@@ -878,13 +885,14 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
   const exampleByModule = new Map<string, ExampleModule>(examples.map((e) => [e.name, e]));
 
   const contractsRecord: Record<string, WorkbenchContract> = {};
-  for (const m of contractModules) {
-    const fqn = owner.get(m.name)!;
-    const elementTitle = structure.elements.get(fqn)?.title ?? fqn;
+  for (const m of vdmModules) {
+    const isTheory = moduleKindOf(m.name) === "theory";
+    const fqn = isTheory ? null : owner.get(m.name)!;
+    const elementTitle = fqn !== null ? (structure.elements.get(fqn)?.title ?? fqn) : "领域理论";
     const glossary = glossaryByModule.get(m.name)!;
-    const box = projectBox(m, obligations);
-    const types = projectTypes(vdmProject, m.name, obligations);
-    const access = projectAccess(m);
+    const box = projectBox(m, obligations, isTheory ? "theory" : undefined);
+    const types = projectTypes(vdmProject, m.name, obligations, isTheory ? "theory" : undefined);
+    const access = isTheory ? null : projectAccess(m);
     const modPOs = obligations
       .filter((o) => o.module === m.name)
       .sort((a, b) => a.number - b.number)
@@ -964,20 +972,24 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
             .join("、")
         : port.inputs.join("、");
       const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
-      const signaturePlain = `${port.name}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
-      const signatureRaw = `${port.name}: ${port.inputs.join(" * ") || "()"} ${port.kind === "operation" ? "==>" : "->"} ${port.output}`;
+      const tpSuffix = formatTypeParams(port.typeParams);
+      const signaturePlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+      const signatureRaw = `${port.name}${tpSuffix}: ${port.inputs.join(" * ") || "()"} ${port.kind === "operation" ? "==>" : "->"} ${port.output}`;
+      const isLaw = isTheory && port.kind === "function" && port.name.startsWith("law_") && def?.result.type.kind === "bool" && port.post !== null;
       const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
       const prePlain = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
       const postPlain = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
       const rdList = port.ext?.rd ?? def?.reads ?? [];
       const wrList = port.ext?.wr ?? def?.writes ?? [];
       const exOp =
-        rawExample !== undefined && rawExample.skipped === null
+        !isTheory && rawExample !== undefined && rawExample.skipped === null
           ? rawExample.operations.find((o) => o.name === port.name)
           : undefined;
       return {
         name: port.name,
         kind: port.kind,
+        ...(port.typeParams && port.typeParams.length > 0 ? { typeParams: port.typeParams } : {}),
+        ...(isLaw ? { isLaw: true } : {}),
         title: opTitle,
         description: info?.description ?? "",
         explainStatus: explainStatusOf("vdm", m.name, `${port.kind === "operation" ? "op" : "fn"}:${port.name}`),
@@ -996,7 +1008,36 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       };
     });
 
+    const values = m.definitions.flatMap((d) =>
+      d.category === "value"
+        ? d.names.map((name) => ({ name, plainType: plainVdmType(d.type, glossary), rawType: vdmTypeName(d.type) }))
+        : [],
+    );
+
     const rawLines: string[] = [];
+    if (isTheory) {
+      const ownTypes = types.nodes.filter((n) => n.module === m.name && n.category === "type");
+      if (ownTypes.length > 0) {
+        rawLines.push("types");
+        for (const n of ownTypes) {
+          if (n.shape.kind === "record") {
+            rawLines.push(`  ${n.name} :: ${n.shape.fields.map((f) => `${f.name} : ${f.type}`).join(" ")}`);
+          } else if (n.shape.kind === "union") {
+            rawLines.push(`  ${n.name} = ${n.shape.alternatives.join(" | ")}`);
+          } else if (n.shape.kind === "quote") {
+            rawLines.push(`  ${n.name} = ${n.shape.value}`);
+          } else {
+            rawLines.push(`  ${n.name} = ${n.shape.type}`);
+          }
+          if (n.inv) rawLines.push(`    inv ${n.inv.text}`);
+        }
+      }
+      if (values.length > 0) {
+        if (rawLines.length > 0) rawLines.push("");
+        rawLines.push("values");
+        for (const v of values) rawLines.push(`  ${v.name} : ${v.rawType}`);
+      }
+    }
     if (box.state !== null) {
       rawLines.push(`state ${box.state.name} (${poTextSummary(poFor(box.state.name))}):`);
       for (const f of box.state.fields) rawLines.push(`  ${f}`);
@@ -1006,7 +1047,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     for (const p of box.ports) {
       rawLines.push("");
       rawLines.push(
-        `${p.name}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(poFor(p.name))})`,
+        `${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(poFor(p.name))})`,
       );
       if (p.ext) rawLines.push(`  ext rd ${p.ext.rd.join(", ") || "—"} | wr ${p.ext.wr.join(", ") || "—"}`);
       if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
@@ -1014,22 +1055,25 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     }
 
     contractsRecord[m.name] = {
+      kind: isTheory ? "theory" : "contract",
       module: m.name,
       title: glossary.moduleTitle,
       summary: glossary.moduleSummary,
       explainStatus: explainStatusOf("vdm", m.name, "module"),
       elementFqn: fqn,
       elementTitle,
-      homeViewId: homeViewOf(orderedViews, structure, fqn),
-      tier: tierOf(structure, fqn),
+      homeViewId: fqn !== null ? homeViewOf(orderedViews, structure, fqn) : null,
+      tier: fqn !== null ? tierOf(structure, fqn) : "theory",
       imports: m.imports.map((imp) => ({
         module: imp.module,
         title: contractNames.get(imp.module) ?? imp.module,
         names: imp.items.map((it) => (it.kind === "all" ? "all" : it.name)),
+        kind: moduleKindOf(imp.module),
       })),
       importedBy: importedByMap.get(m.name) ?? [],
       state,
       operations,
+      ...(values.length > 0 ? { values } : {}),
       obligations: modPOs,
       types,
       access,

@@ -43,6 +43,7 @@ function createInspectorController(ctx) {
       ".insp-cta{border:none;border-radius:7px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;line-height:1.3;touch-action:manipulation;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1),border-color 140ms cubic-bezier(0.23,1,0.32,1);}",
       ".insp-cta-primary{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
       ".insp-cta-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
+      ".insp-cta-theory{background:var(--wb-theory-soft);color:var(--wb-theory-ink);}",
       ".insp-cta-neutral{background:var(--wb-subtle);color:var(--wb-ink);}",
       ".insp-cta-flow{display:none;background:var(--wb-subtle);color:var(--wb-ink);}",
       ".insp-cta-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
@@ -80,6 +81,7 @@ function createInspectorController(ctx) {
       ".insp-chip-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
       ".insp-chip-here{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
       ".insp-chip-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
+      ".insp-chip-theory{background:var(--wb-theory-soft);color:var(--wb-theory-ink);}",
       ".insp-chip-ok{background:var(--wb-ok-soft);color:var(--wb-ok-ink);}",
       ".insp-chip-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
       ".insp-chip-warn{background:var(--wb-change-bg);color:var(--wb-change-ink);}",
@@ -142,6 +144,7 @@ function createInspectorController(ctx) {
       ".insp-close-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
       ".insp-cta-primary:hover{background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
       ".insp-cta-contract:hover{background:color-mix(in srgb,var(--wb-contract) 12%,var(--wb-contract-soft));}",
+      ".insp-cta-theory:hover{background:color-mix(in srgb,var(--wb-theory) 12%,var(--wb-theory-soft));}",
       ".insp-cta-neutral:hover,.insp-cta-flow:hover{background:color-mix(in srgb,var(--wb-ink) 6%,var(--wb-subtle));}",
       ".insp-cta-danger:hover{background:color-mix(in srgb,var(--wb-danger) 10%,var(--wb-danger-soft));}",
       ".insp-tab:hover{color:var(--wb-ink);}",
@@ -256,6 +259,7 @@ function createInspectorController(ctx) {
       ".insp-tab.active,.insp-tab.is-active{background:var(--wb-subtle);color:var(--wb-ink);box-shadow:var(--wb-shadow-card),inset 0 1px 0 var(--wb-line);}",
       ".insp-cta-primary,.insp-full-behavior{border:1px solid var(--wb-accent-border);}",
       ".insp-cta-contract,.insp-full-contract{border:1px solid var(--wb-contract-border);}",
+      ".insp-cta-theory{border:1px solid var(--wb-theory-border);}",
       ".insp-cta-neutral,.insp-cta-flow{border:1px solid var(--wb-line-card);}",
       ".insp-cta-danger,.insp-chip-danger{color:var(--wb-danger-ink);}",
       ".insp-cta-danger{border:1px solid var(--wb-danger-border);}",
@@ -269,6 +273,7 @@ function createInspectorController(ctx) {
       ".insp-chip{border:1px solid var(--wb-line);}",
       ".insp-chip-here{border-color:var(--wb-accent-border);}",
       ".insp-chip-contract{border-color:var(--wb-contract-border);}",
+      ".insp-chip-theory{border-color:var(--wb-theory-border);}",
       ".insp-chip-ok{border-color:rgba(74,222,128,0.28);}",
       ".insp-chip-danger{border-color:rgba(248,113,113,0.32);}",
       ".insp-chip-warn{border-color:rgba(251,191,36,0.34);}",
@@ -278,6 +283,7 @@ function createInspectorController(ctx) {
       "@media (prefers-color-scheme: dark) and (hover: hover) and (pointer: fine){",
       ".insp-cta-primary:hover,.insp-full-behavior:hover{background:rgba(59,130,246,0.30);}",
       ".insp-cta-contract:hover,.insp-full-contract:hover{background:rgba(249,115,22,0.30);}",
+      ".insp-cta-theory:hover{background:rgba(139,92,246,0.30);}",
       ".insp-cta-neutral:hover,.insp-cta-flow:hover{background:rgba(255,255,255,0.12);}",
       ".insp-cta-danger:hover{background:rgba(239,68,68,0.30);}",
       ".insp-op-head:hover{background:rgba(255,255,255,0.06);}",
@@ -507,10 +513,11 @@ function createInspectorController(ctx) {
       .map(function (m) { return wb && wb.wirings ? wb.wirings[m] : null; })
       .filter(Boolean);
 
-    var title = (element && element.title) || (sceneNode && sceneNode.title) || (sceneFrame && sceneFrame.title) ||
+    var isTheory = Boolean(contract && contract.kind === "theory");
+    var title = (element && element.title) || (contract && contract.title) || (sceneNode && sceneNode.title) || (sceneFrame && sceneFrame.title) ||
       (diagram && diagram.nodeLabels && diagram.nodeLabels[nodeId]) || nodeId;
-    var kind = (element && element.kind) || (sceneNode && sceneNode.kind) || (sceneFrame && sceneFrame.kind) || (contractModule ? "contract" : "component");
-    var kindLabel = (element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "元素";
+    var kind = isTheory ? "theory" : ((element && element.kind) || (sceneNode && sceneNode.kind) || (sceneFrame && sceneFrame.kind) || (contractModule ? "contract" : "component"));
+    var kindLabel = isTheory ? "领域理论" : ((element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "元素");
     var isLayersDiagram = Boolean(diagram && diagram.kind === "layers");
     var rawSceneTech = (sceneNode && sceneNode.technology) || (sceneFrame && sceneFrame.technology) || null;
     var safeSceneTech = rawSceneTech && !isLayersDiagram && rawSceneTech !== contractModule && rawSceneTech !== nodeId ? rawSceneTech : null;
@@ -524,12 +531,13 @@ function createInspectorController(ctx) {
 
     return {
       nodeId: nodeId,
-      fqn: element ? element.fqn : fqn,
+      fqn: isTheory ? null : (element ? element.fqn : fqn),
       element: element,
       sceneNode: sceneNode,
       sceneFrame: sceneFrame,
       contractModule: contractModule,
       contract: contract,
+      isTheory: isTheory,
       wirings: wirings,
       title: title,
       kind: kind,
@@ -577,6 +585,50 @@ function createInspectorController(ctx) {
   }
 
   function renderOverviewTab(nodeCtx, diags) {
+    if (nodeCtx.isTheory && nodeCtx.contract) {
+      var th = nodeCtx.contract;
+      var poInfo = poSummaryInfo(collectContractPOs(th));
+      var importedByChips = (th.importedBy || []).map(function (imp) {
+        var dest = (imp.kind === "theory" ? "theory:" : "contract:") + imp.module;
+        var cls = imp.kind === "theory" ? "insp-chip-theory" : "insp-chip-contract";
+        return ctx.byId.has(dest)
+          ? '<button type="button" class="insp-chip insp-chip-btn ' + cls + '" data-insp-open="' + esc(dest) + '">' + esc(imp.title) + '</button>'
+          : '<span class="insp-chip">' + esc(imp.title) + '</span>';
+      }).join("");
+      var importsChips = (th.imports || []).map(function (imp) {
+        var dest = (imp.kind === "theory" ? "theory:" : "contract:") + imp.module;
+        return ctx.byId.has(dest)
+          ? '<button type="button" class="insp-chip insp-chip-btn insp-chip-theory" data-insp-open="' + esc(dest) + '">' + esc(imp.title) + '</button>'
+          : '<span class="insp-chip">' + esc(imp.title) + '</span>';
+      }).join("");
+      var lawCount = (th.operations || []).filter(function (o) { return Boolean(o.isLaw); }).length;
+      var fnCount = (th.operations || []).length - lawCount;
+      var typeCount = th.types && Array.isArray(th.types.nodes) ? th.types.nodes.filter(function (n) { return n.module === th.module; }).length : 0;
+      return '<section class="insp-sec" id="insp-overview">' +
+          (nodeCtx.description
+            ? '<p class="insp-desc">' + esc(nodeCtx.description) + '</p>'
+            : '<p class="insp-desc muted">纯函数 VDM-SL 领域理论（无运行时可变状态与操作，不绑定 C4 元素）。</p>') +
+          '<div class="insp-meta-grid">' +
+            '<div class="insp-meta-cell"><span class="insp-meta-k">层次</span><div class="insp-meta-v"><span class="insp-chip insp-chip-theory">领域理论</span></div></div>' +
+            '<div class="insp-meta-cell"><span class="insp-meta-k">证明义务</span><div class="insp-meta-v"><span class="insp-chip ' + poInfo.cls + '">' + esc(poInfo.text) + '</span></div></div>' +
+            '<div class="insp-meta-cell full"><span class="insp-meta-k">组成</span><div class="insp-meta-v">' +
+              '<span class="insp-chip">' + typeCount + ' 个类型</span>' +
+              '<span class="insp-chip">' + fnCount + ' 个纯函数</span>' +
+              (lawCount > 0 ? '<span class="insp-chip insp-chip-ok">' + lawCount + ' 条定律</span>' : "") +
+            '</div></div>' +
+            '<div class="insp-meta-cell full"><span class="insp-meta-k">模块标识</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(th.module) + '</span></div></div>' +
+            (importsChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">依赖理论</span><div class="insp-meta-v">' + importsChips + '</div></div>' : "") +
+            (importedByChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">引用此理论的模块</span><div class="insp-meta-v">' + importedByChips + '</div></div>' : "") +
+          '</div>' +
+        '</section>' +
+        '<section class="insp-sec" id="insp-diag">' +
+          '<div class="insp-sec-head">' +
+            '<h3 class="insp-sec-title">诊断与检查（' + diags.length + '）</h3>' +
+            '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+          '</div>' +
+          renderDiagItems(diags) +
+        '</section>';
+    }
     var el = nodeCtx.element;
     var wb = ctx.wb;
     var reqIds = extractReqIds(el, nodeCtx.contract);
@@ -996,9 +1048,12 @@ function createInspectorController(ctx) {
       '</div>';
     }).join("");
 
-    var examplesBtn = ctx.byId.has("examples:" + contract.module)
+    var examplesBtn = contract.kind !== "theory" && ctx.byId.has("examples:" + contract.module)
       ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">查看最小场景与反例矩阵 ' + icon("openFull", 13) + '</button>'
       : "";
+
+    var sectionHeading = contract.kind === "theory" ? "纯函数与代数定律（" + ops.length + "）" : "对外操作与函数（" + ops.length + "）";
+    var emptyLabel = contract.kind === "theory" ? "本理论模块未导出函数。" : "本模块未导出操作。";
 
     return '<section class="insp-sec" id="insp-contract">' +
         '<div class="tag-row">' +
@@ -1012,8 +1067,8 @@ function createInspectorController(ctx) {
       '</section>' +
       stateHtml +
       '<section class="insp-sec">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">对外操作与函数（' + ops.length + '）</h3></div>' +
-        '<div class="insp-op-list">' + (opsHtml || '<div class="muted">本模块未导出操作。</div>') + '</div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">' + sectionHeading + '</h3></div>' +
+        '<div class="insp-op-list">' + (opsHtml || '<div class="muted">' + emptyLabel + '</div>') + '</div>' +
       '</section>';
   }
 
@@ -1093,7 +1148,17 @@ function createInspectorController(ctx) {
         iconSize: 14
       });
     }
-    if (nodeCtx.contractModule && ctx.byId.has("contract:" + nodeCtx.contractModule)) {
+    if (nodeCtx.isTheory && nodeCtx.contractModule && ctx.byId.has("theory:" + nodeCtx.contractModule)) {
+      hasDesktopCta = true;
+      ctaItems.push({
+        cls: "insp-cta-theory",
+        attrs: 'data-insp-open="theory:' + esc(nodeCtx.contractModule) + '"',
+        desktopLabel: "阅读完整理论",
+        mobileLabel: "阅读理论",
+        iconName: "arrowRight",
+        iconSize: 14
+      });
+    } else if (nodeCtx.contractModule && ctx.byId.has("contract:" + nodeCtx.contractModule)) {
       hasDesktopCta = true;
       ctaItems.push({
         cls: "insp-cta-contract",
@@ -1169,7 +1234,7 @@ function createInspectorController(ctx) {
     ];
     if (hasContract) {
       var poInfo = poSummaryInfo(collectContractPOs(nodeCtx.contract));
-      tabs.push({ id: "contract", label: "契约", dot: poInfo.dot, count: null });
+      tabs.push({ id: "contract", label: nodeCtx.isTheory ? "理论" : "契约", dot: poInfo.dot, count: null });
     }
     if (hasWirings) {
       var anyBad = nodeCtx.wirings.some(function (w) { return w.hasViolation; });

@@ -64,6 +64,7 @@ const TIER_META: Readonly<Record<LayerTier, { readonly label: string; readonly c
   business: { label: "业务层", color: "#c2410c" },
   architecture: { label: "架构层", color: "#1d5bbf" },
   store: { label: "数据存储", color: "#15803d" },
+  theory: { label: "领域理论", color: "#6d28d9" },
 };
 
 const GROUP_LENS_COLORS = ["#1d5bbf", "#0f766e", "#c2410c", "#6d28d9", "#b45309", "#0369a1"] as const;
@@ -1546,23 +1547,26 @@ export async function projectLayersScene(
     const verification = verificationByModule?.get(m.module) ?? badgeFromPoStatus(m.module, poStatus);
     const title = contractNames.get(m.module) ?? m.title;
     const summary = descriptionsByModule?.get(m.module)?.trim() ?? "";
+    const isTheory = m.tier === "theory";
     const description =
       summary !== ""
         ? summary
         : m.title !== title && m.title !== m.element
           ? m.title
-          : `${TIER_META[m.tier].label}契约`;
+          : isTheory
+            ? "纯 VDM-SL 领域理论"
+            : `${TIER_META[m.tier].label}契约`;
     return {
       id: m.module,
       hitId: hitNodes[m.module] ?? `node-${safeId(m.module)}`,
-      elementFqn: m.element,
+      elementFqn: isTheory ? null : m.element,
       contractModule: m.module,
       title,
       kind: m.tier,
       kindLabel: TIER_META[m.tier].label,
       technology: null,
       description,
-      tags: ["contract", m.tier],
+      tags: isTheory ? ["theory"] : ["contract", m.tier],
       groupName: TIER_META[m.tier].label,
       iconSvg: null,
       x: r.x,
@@ -1570,7 +1574,7 @@ export async function projectLayersScene(
       width: r.width,
       height: r.height,
       drillViewId: null,
-      primaryOpenId: drill?.diagram ?? `contract:${m.module}`,
+      primaryOpenId: drill?.diagram ?? (isTheory ? `theory:${m.module}` : `contract:${m.module}`),
       childCount: 0,
       verification,
     };

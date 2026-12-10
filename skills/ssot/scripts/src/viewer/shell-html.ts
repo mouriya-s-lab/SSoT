@@ -33,7 +33,7 @@ export function renderShellHtml(title: string, payloadJson: string, clientScript
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <style>${HTML_SHEET_CSS}
 ${WORKBENCH_CSS}</style>

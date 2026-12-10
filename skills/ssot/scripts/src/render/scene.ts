@@ -19,7 +19,7 @@ import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
-import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, routeEdges } from "./route";
+import { type Point, type Rect, type RouteBox, type RouteRequest, routeEdges } from "./route";
 
 export type PoSummaryStatus = "provable" | "sampled" | "failed" | "defined";
 
@@ -74,16 +74,48 @@ const VERIFICATION_META: Readonly<Record<Exclude<VerificationPosture, "none">, {
   pending: { label: "待补全验证", color: "#5c5c66" },
 };
 
-const PLACEMENTS = [
-  { ports: "center", strategy: "NETWORK_SIMPLEX" },
-  { ports: "center", strategy: "BRANDES_KOEPF" },
-  { ports: "spread", strategy: "NETWORK_SIMPLEX" },
-  { ports: "spread", strategy: "BRANDES_KOEPF" },
-] as const satisfies readonly { readonly ports: "center" | "spread"; readonly strategy: "NETWORK_SIMPLEX" | "BRANDES_KOEPF" }[];
+const CROSSING_WEIGHT = 4000;
+const NODE_HIT_WEIGHT = 50000;
+const SHARED_PAIR_WEIGHT = 3000;
+const SHARED_LEN_WEIGHT = 200;
+const HEADER_HIT_WEIGHT = 600;
+const BEND_WEIGHT = 60;
+const LENGTH_WEIGHT = 0.5;
+const JOG_LIMIT = 18;
 
-type Placement = (typeof PLACEMENTS)[number];
-type Hierarchy = "global" | "nested";
+type PlacementStrategy = "NETWORK_SIMPLEX" | "BRANDES_KOEPF";
+type LayoutDirection = "DOWN" | "RIGHT";
+type LayeringStrategy = "NETWORK_SIMPLEX" | "LONGEST_PATH" | "COFFMAN_GRAHAM";
 type Segment = readonly [Point, Point];
+
+interface LayoutCandidate {
+  readonly graph: ElkNode;
+  readonly edgeIds: readonly string[];
+  readonly reversedEdges: ReadonlySet<number>;
+  readonly useCenterPorts: boolean;
+  readonly preferRouteEdges: boolean;
+}
+
+interface RouteMetrics {
+  readonly crossings: number;
+  readonly nodeHits: number;
+  readonly nonOrthogonal: number;
+  readonly sharedPairs: number;
+  readonly sharedLength: number;
+  readonly headerHits: number;
+  readonly bends: number;
+  readonly length: number;
+}
+
+const ELK_CROSSING_OPTIONS: Readonly<Record<string, string>> = {
+  "elk.layered.thoroughness": "100",
+  "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
+  "elk.layered.crossingMinimization.greedySwitch.type": "TWO_SIDED",
+  "elk.layered.crossingMinimization.greedySwitchHierarchical.type": "TWO_SIDED",
+  "elk.layered.crossingMinimization.forceNodeModelOrder": "false",
+  "elk.layered.nodePlacement.favorStraightEdges": "true",
+  "elk.portAlignment.default": "DISTRIBUTED",
+};
 
 const widthOf = (value: string): number =>
   [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
@@ -168,8 +200,8 @@ function placeLabels(
       Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) *
       Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
     const clutter = (r: Rect): number =>
-      placedRects.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0) +
-      obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0) +
+      placedRects.reduce((sum, p) => sum + area(p, r) * 6 + (overlaps(p, r, 10) ? 1000 : 0), 0) +
+      obstacles.reduce((sum, o) => sum + area(o, r) * 8 + (overlaps(o, r, 6) ? 1600 : 0), 0) +
       others.filter((s) => cuts(r, s)).length * 400;
     const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
       const [a, b] = segment;
@@ -177,26 +209,42 @@ function placeLabels(
       if (Math.abs(a.x - b.x) < 0.5) {
         const top = Math.min(a.y, b.y) + 6;
         const bottom = Math.max(a.y, b.y) - height - 14;
-        const mid = (top + bottom) / 2;
         const xs = side === "on" ? [a.x - width / 2] : [a.x + 6, a.x - width - 6];
-        for (let k = 0; k <= 16; k++) {
-          for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) {
-            if (y >= top && y <= bottom) {
-              for (const x of xs) out.push({ x, y, width, height });
+        if (top <= bottom) {
+          const mid = (top + bottom) / 2;
+          const half = (bottom - top) / 2;
+          const stride = Math.max(12, half / 16);
+          const steps = Math.ceil(half / stride);
+          for (let k = 0; k <= steps; k++) {
+            for (const y of k === 0 ? [mid] : [mid - k * stride, mid + k * stride]) {
+              if (y >= top && y <= bottom) {
+                for (const x of xs) out.push({ x, y, width, height });
+              }
             }
           }
+        } else if (side === "beside") {
+          const y = (a.y + b.y) / 2 - height / 2;
+          for (const x of xs) out.push({ x, y, width, height });
         }
       } else {
         const left = Math.min(a.x, b.x) + 8;
         const right = Math.max(a.x, b.x) - width - 8;
-        const mid = (left + right) / 2;
         const ys = side === "on" ? [a.y - height / 2] : [a.y - height - 4, a.y + 4];
-        for (let k = 0; k <= 16; k++) {
-          for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) {
-            if (x >= left && x <= right) {
-              for (const y of ys) out.push({ x, y, width, height });
+        if (left <= right) {
+          const mid = (left + right) / 2;
+          const half = (right - left) / 2;
+          const stride = Math.max(14, half / 16);
+          const steps = Math.ceil(half / stride);
+          for (let k = 0; k <= steps; k++) {
+            for (const x of k === 0 ? [mid] : [mid - k * stride, mid + k * stride]) {
+              if (x >= left && x <= right) {
+                for (const y of ys) out.push({ x, y, width, height });
+              }
             }
           }
+        } else if (side === "beside") {
+          const x = (a.x + b.x) / 2 - width / 2;
+          for (const y of ys) out.push({ x, y, width, height });
         }
       }
       return out;
@@ -221,15 +269,274 @@ function placeLabels(
   });
 }
 
-function placedGraph(graph: ElkNode, placement: Placement): ElkNode {
+function simplifyPolyline(points: readonly Point[]): Point[] {
+  const distinct = points.filter((p, i) => i === 0 || p.x !== points[i - 1]!.x || p.y !== points[i - 1]!.y);
+  return distinct.filter((p, i) => {
+    const a = distinct[i - 1];
+    const b = distinct[i + 1];
+    return !a || !b || !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y));
+  });
+}
+
+function pointOnRectBorder(p: Point, r: Rect, tol = 2): boolean {
+  const onVertical = (Math.abs(p.x - r.x) <= tol || Math.abs(p.x - (r.x + r.width)) <= tol) && p.y >= r.y - tol && p.y <= r.y + r.height + tol;
+  const onHorizontal = (Math.abs(p.y - r.y) <= tol || Math.abs(p.y - (r.y + r.height)) <= tol) && p.x >= r.x - tol && p.x <= r.x + r.width + tol;
+  return onVertical || onHorizontal;
+}
+
+function segmentCutsRectInterior(r: Rect, a: Point, b: Point, margin = 1): boolean {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  if (dx < 0.5) {
+    return a.x > r.x + margin && a.x < r.x + r.width - margin && Math.max(a.y, b.y) > r.y + margin && Math.min(a.y, b.y) < r.y + r.height - margin;
+  }
+  if (dy < 0.5) {
+    return a.y > r.y + margin && a.y < r.y + r.height - margin && Math.max(a.x, b.x) > r.x + margin && Math.min(a.x, b.x) < r.x + r.width - margin;
+  }
+  return false;
+}
+
+function measureRouteMetrics(
+  routes: readonly (readonly Point[])[],
+  leafRects: readonly Rect[],
+  headerRects: readonly Rect[],
+): RouteMetrics {
+  interface Seg {
+    readonly edgeIdx: number;
+    readonly a: Point;
+    readonly b: Point;
+    readonly vertical: boolean;
+    readonly horizontal: boolean;
+  }
+  const segs: Seg[] = [];
+  let bends = 0;
+  let length = 0;
+  let nonOrthogonal = 0;
+  let nodeHits = 0;
+  let headerHits = 0;
+  for (let ei = 0; ei < routes.length; ei++) {
+    const pts = routes[ei]!;
+    bends += Math.max(0, pts.length - 2);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const dx = Math.abs(b.x - a.x);
+      const dy = Math.abs(b.y - a.y);
+      if (dx < 0.5 && dy < 0.5) continue;
+      length += Math.hypot(dx, dy);
+      const vertical = dx < 0.5;
+      const horizontal = dy < 0.5;
+      if (!vertical && !horizontal) {
+        nonOrthogonal++;
+      } else {
+        segs.push({ edgeIdx: ei, a, b, vertical, horizontal });
+        for (const r of leafRects) {
+          if (segmentCutsRectInterior(r, a, b, 1)) nodeHits++;
+        }
+        for (const h of headerRects) {
+          if (segmentCutsRectInterior(h, a, b, 0)) headerHits++;
+        }
+      }
+    }
+  }
+  let crossings = 0;
+  let sharedPairs = 0;
+  let sharedLength = 0;
+  for (let i = 0; i < segs.length; i++) {
+    for (let j = i + 1; j < segs.length; j++) {
+      const p = segs[i]!;
+      const q = segs[j]!;
+      if (p.edgeIdx === q.edgeIdx) continue;
+      if (p.vertical && q.horizontal) {
+        if (
+          p.a.x > Math.min(q.a.x, q.b.x) + 0.5 &&
+          p.a.x < Math.max(q.a.x, q.b.x) - 0.5 &&
+          q.a.y > Math.min(p.a.y, p.b.y) + 0.5 &&
+          q.a.y < Math.max(p.a.y, p.b.y) - 0.5
+        ) {
+          crossings++;
+        }
+      } else if (p.horizontal && q.vertical) {
+        if (
+          q.a.x > Math.min(p.a.x, p.b.x) + 0.5 &&
+          q.a.x < Math.max(p.a.x, p.b.x) - 0.5 &&
+          p.a.y > Math.min(q.a.y, q.b.y) + 0.5 &&
+          p.a.y < Math.max(q.a.y, q.b.y) - 0.5
+        ) {
+          crossings++;
+        }
+      } else if (p.vertical && q.vertical && Math.abs(p.a.x - q.a.x) < 1.5) {
+        const overlap = Math.min(Math.max(p.a.y, p.b.y), Math.max(q.a.y, q.b.y)) - Math.max(Math.min(p.a.y, p.b.y), Math.min(q.a.y, q.b.y));
+        if (overlap > 1) {
+          sharedPairs++;
+          sharedLength += overlap;
+        }
+      } else if (p.horizontal && q.horizontal && Math.abs(p.a.y - q.a.y) < 1.5) {
+        const overlap = Math.min(Math.max(p.a.x, p.b.x), Math.max(q.a.x, q.b.x)) - Math.max(Math.min(p.a.x, p.b.x), Math.min(q.a.x, q.b.x));
+        if (overlap > 1) {
+          sharedPairs++;
+          sharedLength += overlap;
+        }
+      }
+    }
+  }
+  return { crossings, nodeHits, nonOrthogonal, sharedPairs, sharedLength, headerHits, bends, length };
+}
+
+function layoutScore(metrics: RouteMetrics, width: number, height: number): number {
+  const aspect = Math.max(width, 1) / Math.max(height, 1);
+  const aspectPenalty = aspect > 2.6 ? (aspect - 2.6) * 400 : aspect < 0.45 ? (0.45 - aspect) * 400 : 0;
+  const fit = Math.min(FIT_VIEW.width / Math.max(1, width), FIT_VIEW.height / Math.max(1, height));
+  const scalePenalty = fit < FIT_SCALE ? (FIT_SCALE / fit - 1) * 500 : 0;
+  return (
+    metrics.nodeHits * NODE_HIT_WEIGHT +
+    metrics.nonOrthogonal * NODE_HIT_WEIGHT +
+    metrics.crossings * CROSSING_WEIGHT +
+    metrics.sharedPairs * SHARED_PAIR_WEIGHT +
+    metrics.sharedLength * SHARED_LEN_WEIGHT +
+    metrics.headerHits * HEADER_HIT_WEIGHT +
+    metrics.bends * BEND_WEIGHT +
+    metrics.length * LENGTH_WEIGHT +
+    aspectPenalty +
+    scalePenalty
+  );
+}
+
+function straightenElkRoutes(
+  routes: readonly (readonly Point[])[],
+  request: RouteRequest,
+  leafRects: readonly Rect[],
+): Point[][] {
+  const out = routes.map((r) => [...r]);
+  const baseCrossings = measureRouteMetrics(out, leafRects, []).crossings;
+  let currentCrossings = baseCrossings;
+  const parallelNear = (k: number, a: Point, b: Point): boolean =>
+    out.some((other, m) =>
+      m !== k &&
+      other.slice(1).some((d, n) => {
+        const c = other[n]!;
+        if (a.x === b.x && c.x === d.x) {
+          return Math.abs(a.x - c.x) < 10 && Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) > Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
+        }
+        if (a.y === b.y && c.y === d.y) {
+          return Math.abs(a.y - c.y) < 10 && Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) > Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x));
+        }
+        return false;
+      }),
+    );
+  const setCoord = (p: Point, vertical: boolean, v: number): Point => (vertical ? { x: v, y: p.y } : { x: p.x, y: v });
+  for (let k = 0; k < out.length; k++) {
+    const pts = out[k]!;
+    const edge = request.edges[k]!;
+    const sourceRect = request.boxes[edge.source]!.rect;
+    const targetRect = request.boxes[edge.target]!.rect;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 1; i + 2 < pts.length && !changed; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= JOG_LIMIT) continue;
+        const vertical = pts[i - 1]!.x === a.x;
+        for (const [lo, hi, v] of [
+          [i - 1, i, vertical ? b.x : b.y],
+          [i + 1, i + 2, vertical ? a.x : a.y],
+        ] as const) {
+          const moved = [...pts];
+          moved[lo] = setCoord(moved[lo]!, vertical, v);
+          moved[hi] = setCoord(moved[hi]!, vertical, v);
+          if (lo === 0 && !pointOnRectBorder(moved[0]!, sourceRect, 1)) continue;
+          if (hi === pts.length - 1 && !pointOnRectBorder(moved[moved.length - 1]!, targetRect, 1)) continue;
+          const simplified = simplifyPolyline(moved);
+          if (simplified.length < 2) continue;
+          let invalid = false;
+          for (let s = 1; s < simplified.length; s++) {
+            const p0 = simplified[s - 1]!;
+            const p1 = simplified[s]!;
+            if (leafRects.some((r) => segmentCutsRectInterior(r, p0, p1, 1)) || parallelNear(k, p0, p1)) {
+              invalid = true;
+              break;
+            }
+          }
+          if (invalid) continue;
+          const prev = out[k]!;
+          out[k] = simplified;
+          const nextCrossings = measureRouteMetrics(out, leafRects, []).crossings;
+          if (nextCrossings > currentCrossings) {
+            out[k] = prev;
+            continue;
+          }
+          currentCrossings = nextCrossings;
+          pts.splice(0, pts.length, ...simplified);
+          out[k] = pts;
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function extractElkRoutes(
+  laid: ElkNode,
+  offset: ReadonlyMap<string, Point>,
+  edgeIdToIndex: ReadonlyMap<string, number>,
+  reversedEdges: ReadonlySet<number>,
+  request: RouteRequest,
+  leafRects: readonly Rect[],
+): Point[][] | null {
+  const count = request.edges.length;
+  if (count === 0) return [];
+  const routes: (Point[] | null)[] = Array.from({ length: count }, () => null);
+  const visit = (node: ElkNode): void => {
+    for (const edge of node.edges ?? []) {
+      const idx = edgeIdToIndex.get(edge.id);
+      if (idx === undefined || !edge.sections?.length) continue;
+      const containerId = (edge as { readonly container?: string }).container ?? node.id;
+      const off = offset.get(containerId) ?? { x: 0, y: 0 };
+      const pts: Point[] = [];
+      for (const section of edge.sections) {
+        const rawPoints = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint];
+        for (const raw of rawPoints) {
+          pts.push({ x: Math.round(raw.x + off.x), y: Math.round(raw.y + off.y) });
+        }
+      }
+      if (reversedEdges.has(idx)) pts.reverse();
+      routes[idx] = simplifyPolyline(pts);
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(laid);
+  const resolved: Point[][] = [];
+  for (let i = 0; i < count; i++) {
+    const pts = routes[i];
+    if (!pts || pts.length < 2) return null;
+    const edge = request.edges[i]!;
+    const sourceRect = request.boxes[edge.source]!.rect;
+    const targetRect = request.boxes[edge.target]!.rect;
+    if (!pointOnRectBorder(pts[0]!, sourceRect) || !pointOnRectBorder(pts[pts.length - 1]!, targetRect)) {
+      return null;
+    }
+    for (let s = 1; s < pts.length; s++) {
+      const a = pts[s - 1]!;
+      const b = pts[s]!;
+      if (Math.abs(a.x - b.x) >= 1 && Math.abs(a.y - b.y) >= 1) return null;
+      if (leafRects.some((r) => segmentCutsRectInterior(r, a, b, 1))) return null;
+    }
+    resolved.push(pts);
+  }
+  return straightenElkRoutes(resolved, request, leafRects);
+}
+
+function applyCenterPorts(graph: ElkNode): ElkNode {
   const leaves = new Set<string>();
   const collect = (node: ElkNode): void => {
     if (node.children?.length) node.children.forEach(collect);
     else leaves.add(node.id);
   };
   (graph.children ?? []).forEach(collect);
-  const end = (id: string, port: "in" | "out"): string =>
-    placement.ports === "center" && leaves.has(id) ? `${id}\u0000${port}` : id;
+  const end = (id: string, port: "in" | "out"): string => (leaves.has(id) ? `${id}\u0000${port}` : id);
   const mapEdges = (list: ElkExtendedEdge[] | undefined): ElkExtendedEdge[] | undefined =>
     list?.map((edge) => ({
       ...edge,
@@ -240,7 +547,6 @@ function placedGraph(graph: ElkNode, placement: Placement): ElkNode {
     if (node.children?.length) {
       return { ...node, children: node.children.map(visit), edges: mapEdges(node.edges) };
     }
-    if (placement.ports === "spread") return node;
     const width = node.width ?? 0;
     const height = node.height ?? 0;
     return {
@@ -252,62 +558,145 @@ function placedGraph(graph: ElkNode, placement: Placement): ElkNode {
       ],
     };
   };
-  const bk: Record<string, string> =
-    placement.strategy === "BRANDES_KOEPF"
-      ? {
-          "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
-          "elk.layered.nodePlacement.bk.edgeStraightening": "IMPROVE_STRAIGHTNESS",
-        }
-      : {};
-  const applyStrategy = (node: ElkNode): ElkNode =>
-    node.children?.length
-      ? {
-          ...node,
-          layoutOptions: { ...node.layoutOptions, "elk.layered.nodePlacement.strategy": placement.strategy, ...bk },
-          children: node.children.map(applyStrategy),
-        }
-      : node;
-  return applyStrategy({ ...visit(graph), edges: mapEdges(graph.edges) });
+  return { ...visit(graph), edges: mapEdges(graph.edges) };
 }
 
 async function bestLayout(
-  graphs: readonly ElkNode[],
+  candidates: readonly LayoutCandidate[],
   request: (box: (id: string) => Rect) => RouteRequest,
 ): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][] }> {
   const { ELK } = await loadDiagramTools();
   const elk = new ELK();
-  const tried = await Promise.all(
-    graphs
-      .flatMap((graph) => PLACEMENTS.map((placement) => ({ graph, placement })))
-      .map(async ({ graph, placement }) => {
-        const laid = await elk.layout(placedGraph(graph, placement));
-        const at = new Map<string, Rect>();
-        const collect = (node: ElkNode, dx: number, dy: number): void => {
-          if (node.x === undefined || node.y === undefined || node.width === undefined || node.height === undefined) {
-            throw new Error(`ELK 没有布置 ${node.id}`);
-          }
-          const x = dx + node.x;
-          const y = dy + node.y;
-          at.set(node.id, {
-            x: Math.round(x),
-            y: Math.round(y),
-            width: Math.round(node.width),
-            height: Math.round(node.height),
-          });
-          for (const child of node.children ?? []) collect(child, x, y);
+  interface Evaluated {
+    readonly box: (id: string) => Rect;
+    readonly req: RouteRequest;
+    readonly leafRects: readonly Rect[];
+    readonly width: number;
+    readonly height: number;
+    readonly elkRoutes: Point[][] | null;
+    readonly elkCost: number;
+    readonly quickRouteCost: number;
+    readonly preferRouteEdges: boolean;
+  }
+  const tried: Evaluated[] = await Promise.all(
+    candidates.map(async (candidate) => {
+      const input = candidate.useCenterPorts ? applyCenterPorts(candidate.graph) : candidate.graph;
+      const laid = await elk.layout(input);
+      const at = new Map<string, Rect>();
+      const offset = new Map<string, Point>([[laid.id, { x: 0, y: 0 }]]);
+      const collect = (node: ElkNode, dx: number, dy: number): void => {
+        if (node.x === undefined || node.y === undefined || node.width === undefined || node.height === undefined) {
+          throw new Error(`ELK 没有布置 ${node.id}`);
+        }
+        const x = dx + node.x;
+        const y = dy + node.y;
+        at.set(node.id, {
+          x: Math.round(x),
+          y: Math.round(y),
+          width: Math.round(node.width),
+          height: Math.round(node.height),
+        });
+        offset.set(node.id, { x, y });
+        for (const child of node.children ?? []) collect(child, x, y);
+      };
+      for (const child of laid.children ?? []) collect(child, 0, 0);
+      const box = (id: string): Rect => {
+        const r = at.get(id);
+        if (!r) throw new Error(`ELK 没有布置 ${id}`);
+        return r;
+      };
+      const req = request(box);
+      const leafRects = req.boxes.filter((b) => b.kind === "node").map((b) => b.rect);
+      const width = Math.max(1, laid.width ?? 1);
+      const height = Math.max(1, laid.height ?? 1);
+      if (req.edges.length === 0) {
+        return {
+          box,
+          req,
+          leafRects,
+          width,
+          height,
+          elkRoutes: [],
+          elkCost: 0,
+          quickRouteCost: 0,
+          preferRouteEdges: candidate.preferRouteEdges,
         };
-        for (const child of laid.children ?? []) collect(child, 0, 0);
-        const box = (id: string): Rect => {
-          const r = at.get(id);
-          if (!r) throw new Error(`ELK 没有布置 ${id}`);
-          return r;
-        };
-        const fit = Math.min(FIT_VIEW.width / Math.max(1, laid.width ?? 1), FIT_VIEW.height / Math.max(1, laid.height ?? 1));
-        return { box, cost: routeCost(routeEdges(request(box), "quick")) * Math.max(1, FIT_SCALE / fit) };
-      }),
+      }
+      const edgeIdToIndex = new Map(candidate.edgeIds.map((id, i) => [id, i]));
+      const elkRoutes = candidate.useCenterPorts
+        ? null
+        : extractElkRoutes(laid, offset, edgeIdToIndex, candidate.reversedEdges, req, leafRects);
+      const elkCost =
+        elkRoutes !== null
+          ? layoutScore(measureRouteMetrics(elkRoutes, leafRects, req.headers), width, height)
+          : Infinity;
+      let quickRouteCost = Infinity;
+      if (candidate.preferRouteEdges || elkRoutes === null) {
+        const quickRoutes = routeEdges(req, "quick");
+        quickRouteCost = layoutScore(measureRouteMetrics(quickRoutes, leafRects, req.headers), width, height);
+      }
+      return {
+        box,
+        req,
+        leafRects,
+        width,
+        height,
+        elkRoutes,
+        elkCost,
+        quickRouteCost,
+        preferRouteEdges: candidate.preferRouteEdges,
+      };
+    }),
   );
-  const { box } = tried.reduce((best, next) => (next.cost < best.cost ? next : best));
-  return { box, routes: routeEdges(request(box), "full") };
+
+  if (tried[0]!.req.edges.length === 0) {
+    return { box: tried[0]!.box, routes: [] };
+  }
+
+  let bestBox = tried[0]!.box;
+  let bestRoutes: Point[][] | null = null;
+  let bestCost = Infinity;
+
+  for (const item of tried) {
+    if (item.elkRoutes !== null && item.elkCost < bestCost) {
+      bestCost = item.elkCost;
+      bestBox = item.box;
+      bestRoutes = item.elkRoutes;
+    }
+  }
+
+  const routePool = tried
+    .filter(
+      (item) =>
+        (item.preferRouteEdges || item.elkRoutes === null) &&
+        (bestRoutes === null || item.req.edges.length <= 14 || item.quickRouteCost < bestCost * 1.4),
+    )
+    .sort((a, b) => a.quickRouteCost - b.quickRouteCost)
+    .slice(0, 1);
+  const topElk =
+    tried[0]!.req.edges.length <= 14
+      ? tried
+          .filter((item) => item.elkRoutes !== null)
+          .sort((a, b) => a.elkCost - b.elkCost)
+          .slice(0, 1)
+      : [];
+  const toRefine = [...new Set([...routePool, ...topElk])];
+
+  for (const item of toRefine) {
+    const fullRoutes = routeEdges(item.req, "full");
+    const cost = layoutScore(measureRouteMetrics(fullRoutes, item.leafRects, item.req.headers), item.width, item.height);
+    if (cost < bestCost) {
+      bestCost = cost;
+      bestBox = item.box;
+      bestRoutes = fullRoutes;
+    }
+  }
+
+  if (bestRoutes === null) {
+    const fallback = tried[0]!;
+    return { box: fallback.box, routes: routeEdges(fallback.req, "full") };
+  }
+  return { box: bestBox, routes: bestRoutes };
 }
 
 function extent(rects: readonly Rect[], routes: readonly (readonly Point[])[]): Rect {
@@ -357,74 +746,107 @@ function groupHeaderRect(name: string, x: number, y: number): Rect {
   };
 }
 
-function hierarchiesOf(diagram: C4Diagram): readonly Hierarchy[] {
-  return diagram.nodes.some((n) => n.boundary) || diagram.groups.length > 0 ? ["global", "nested"] : ["global"];
+function forwardFlowBackEdges(diagram: C4Diagram): ReadonlySet<number> {
+  const leafIds = diagram.nodes.filter((n) => !n.boundary).map((n) => n.id);
+  const inDeg = new Map<string, number>(leafIds.map((id) => [id, 0]));
+  const outDeg = new Map<string, number>(leafIds.map((id) => [id, 0]));
+  const adj = new Map<string, string[]>(leafIds.map((id) => [id, []]));
+  for (const edge of diagram.edges) {
+    inDeg.set(edge.target, (inDeg.get(edge.target) ?? 0) + 1);
+    outDeg.set(edge.source, (outDeg.get(edge.source) ?? 0) + 1);
+    adj.get(edge.source)?.push(edge.target);
+  }
+  const depth = new Map<string, number>();
+  const bfsFrom = (seeds: readonly string[]): void => {
+    const queue: string[] = [];
+    for (const id of seeds) {
+      if (!depth.has(id)) {
+        depth.set(id, 0);
+        queue.push(id);
+      }
+    }
+    let head = 0;
+    while (head < queue.length) {
+      const u = queue[head++]!;
+      const d = depth.get(u)!;
+      for (const v of adj.get(u) ?? []) {
+        if (!depth.has(v)) {
+          depth.set(v, d + 1);
+          queue.push(v);
+        }
+      }
+    }
+  };
+  bfsFrom(
+    diagram.nodes
+      .filter((n) => !n.boundary && (n.kind === "person" || (inDeg.get(n.id) ?? 0) === 0))
+      .map((n) => n.id),
+  );
+  while (depth.size < leafIds.length) {
+    const unvisited = leafIds.filter((id) => !depth.has(id));
+    unvisited.sort((a, b) => (inDeg.get(a) ?? 0) - (inDeg.get(b) ?? 0) || (outDeg.get(b) ?? 0) - (outDeg.get(a) ?? 0));
+    bfsFrom([unvisited[0]!]);
+  }
+  const groupDepth = new Map<string, number>();
+  for (const group of diagram.groups) {
+    const ds = diagram.nodes.filter((n) => n.group === group.id).map((m) => depth.get(m.id) ?? 99);
+    groupDepth.set(group.id, ds.length > 0 ? Math.min(...ds) : 99);
+  }
+  const nodeGroup = new Map(diagram.nodes.map((n) => [n.id, n.group]));
+  const back = new Set<number>();
+  for (const [index, edge] of diagram.edges.entries()) {
+    const ds = depth.get(edge.source) ?? 99;
+    const dt = depth.get(edge.target) ?? 99;
+    const gs = nodeGroup.get(edge.source) ?? null;
+    const gt = nodeGroup.get(edge.target) ?? null;
+    const gds = gs !== null ? (groupDepth.get(gs) ?? 99) : ds;
+    const gdt = gt !== null ? (groupDepth.get(gt) ?? 99) : dt;
+    if ((gs !== null && gt !== null && gs !== gt && gds > gdt) || ds > dt) {
+      back.add(index);
+    }
+  }
+  return back;
+}
+
+interface C4GraphVariant {
+  readonly direction: LayoutDirection;
+  readonly strategy: PlacementStrategy;
+  readonly layering: LayeringStrategy;
+  readonly flipBackEdges: boolean;
+  readonly feedbackEdges: boolean;
+  readonly useCenterPorts: boolean;
+  readonly preferRouteEdges: boolean;
 }
 
 function buildC4Graph(
   diagram: C4Diagram,
-  hierarchy: Hierarchy,
   tagsById: ReadonlyMap<string, readonly string[]>,
-): ElkNode {
+  variant: C4GraphVariant,
+  backEdges: ReadonlySet<number>,
+): LayoutCandidate {
   const dense = diagram.nodes.length >= 10 || diagram.edges.length > 12;
   const pad = dense ? 36 : 44;
-  const spacing = {
+  const spacing: Record<string, string> = {
     "elk.spacing.nodeNode": dense ? "56" : "72",
     "elk.spacing.componentComponent": dense ? "56" : "72",
     "elk.layered.spacing.nodeNodeBetweenLayers": dense ? "88" : "104",
-    "elk.spacing.edgeNode": "26",
-    "elk.spacing.edgeEdge": "16",
-    "elk.layered.spacing.edgeNodeBetweenLayers": "26",
-    "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
+    "elk.spacing.edgeNode": "24",
+    "elk.spacing.edgeEdge": "18",
+    "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+    "elk.layered.spacing.edgeEdgeBetweenLayers": "18",
+    "elk.portAlignment.default": "DISTRIBUTED",
   };
-  const holdsFrames = (frame: string | null): boolean =>
-    diagram.groups.some((g) => g.parent === frame) ||
-    diagram.nodes.some((n) => n.boundary && n.parent === frame && n.group === null);
-  const own = (frame: string | null): Record<string, string> => {
-    switch (hierarchy) {
-      case "global":
-        return {};
-      case "nested":
-        return {
-          "elk.algorithm": "layered",
-          "elk.direction": holdsFrames(frame) ? "RIGHT" : "DOWN",
-          "elk.edgeRouting": "ORTHOGONAL",
-          "elk.layered.thoroughness": "100",
-        };
-      default:
-        return assertNever(hierarchy);
-    }
+  const strategyOptions: Record<string, string> = {
+    "elk.layered.nodePlacement.strategy": variant.strategy,
+    "elk.layered.layering.strategy": variant.layering,
+    ...(variant.strategy === "BRANDES_KOEPF"
+      ? {
+          "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
+          "elk.layered.nodePlacement.bk.edgeStraightening": "IMPROVE_STRAIGHTNESS",
+        }
+      : {}),
+    ...(variant.feedbackEdges ? { "elk.layered.feedbackEdges": "true" } : {}),
   };
-  const container = new Map<string, string | null>([
-    ...diagram.groups.map((group): [string, string | null] => [group.id, group.parent]),
-    ...diagram.nodes.map((node): [string, string | null] => [node.id, node.group ?? node.parent]),
-  ]);
-  const chain = (id: string): (string | null)[] => {
-    const out: (string | null)[] = [id];
-    let c = container.get(id) ?? null;
-    while (c !== null) {
-      out.push(c);
-      c = container.get(c) ?? null;
-    }
-    out.push(null);
-    return out;
-  };
-  const lifted = new Map<string | null, Map<string, ElkExtendedEdge>>();
-  for (const [index, edge] of diagram.edges.entries()) {
-    if (hierarchy === "global") continue;
-    const up = chain(edge.source);
-    const down = chain(edge.target);
-    const common = up.find((c) => c !== edge.source && down.includes(c)) ?? null;
-    const source = up[up.indexOf(common) - 1]!;
-    const target = down[down.indexOf(common) - 1]!;
-    if (source === null || target === null || source === target) continue;
-    const edges = lifted.get(common) ?? new Map<string, ElkExtendedEdge>();
-    if (!edges.has(`${source}\u0000${target}`)) {
-      edges.set(`${source}\u0000${target}`, { id: `edge${index}`, sources: [source], targets: [target] });
-    }
-    lifted.set(common, edges);
-  }
-  const edgesIn = (frame: string | null): ElkExtendedEdge[] => [...(lifted.get(frame)?.values() ?? [])];
   const childrenOf = (frame: string | null): ElkNode[] => [
     ...diagram.groups
       .filter((group) => group.parent === frame)
@@ -433,14 +855,12 @@ function buildC4Graph(
         return {
           id: group.id,
           layoutOptions: {
-            ...own(group.id),
             ...spacing,
             "elk.nodeSize.constraints": "MINIMUM_SIZE",
             "elk.nodeSize.minimum": `(${Math.ceil(header.width + 24)},0)`,
             "elk.padding": `[top=54,left=${pad},bottom=${pad},right=${pad}]`,
           },
           children: diagram.nodes.filter((node) => node.group === group.id).map(elkNode),
-          edges: edgesIn(group.id),
         };
       }),
     ...diagram.nodes.filter((node) => node.parent === frame && node.group === null).map(elkNode),
@@ -456,7 +876,6 @@ function buildC4Graph(
       return {
         id: node.id,
         layoutOptions: {
-          ...own(node.id),
           ...spacing,
           ...partition,
           "elk.nodeSize.constraints": "MINIMUM_SIZE",
@@ -464,7 +883,6 @@ function buildC4Graph(
           "elk.padding": `[top=${topPad},left=${pad},bottom=${pad},right=${pad}]`,
         },
         children: childrenOf(node.id),
-        edges: edgesIn(node.id),
       };
     }
     const height =
@@ -475,25 +893,90 @@ function buildC4Graph(
           : C4_CARD_HEIGHT;
     return { id: node.id, width: C4_CARD_WIDTH, height, layoutOptions: partition };
   }
+  const reversedEdges = variant.flipBackEdges ? backEdges : new Set<number>();
+  const edgeIds = diagram.edges.map((_, index) => `edge${index}`);
+  const edges: ElkExtendedEdge[] = diagram.edges.map((edge, index) =>
+    reversedEdges.has(index)
+      ? { id: edgeIds[index]!, sources: [edge.target], targets: [edge.source] }
+      : { id: edgeIds[index]!, sources: [edge.source], targets: [edge.target] },
+  );
   return {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.edgeRouting": "ORTHOGONAL",
-      "elk.direction": "DOWN",
-      ...own(null),
-      "elk.hierarchyHandling": hierarchy === "global" ? "INCLUDE_CHILDREN" : "SEPARATE_CHILDREN",
-      "elk.partitioning.activate": "true",
-      "elk.layered.thoroughness": "100",
-      ...spacing,
-      "elk.padding": "[top=12,left=12,bottom=12,right=12]",
+    graph: {
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered",
+        "elk.edgeRouting": "ORTHOGONAL",
+        "elk.direction": variant.direction,
+        "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+        "elk.partitioning.activate": "true",
+        ...ELK_CROSSING_OPTIONS,
+        ...strategyOptions,
+        ...spacing,
+        "elk.padding": "[top=12,left=12,bottom=12,right=12]",
+      },
+      children: childrenOf(null),
+      edges,
     },
-    children: childrenOf(null),
-    edges:
-      hierarchy === "global"
-        ? diagram.edges.map((edge, index) => ({ id: `edge${index}`, sources: [edge.source], targets: [edge.target] }))
-        : edgesIn(null),
+    edgeIds,
+    reversedEdges,
+    useCenterPorts: variant.useCenterPorts,
+    preferRouteEdges: variant.preferRouteEdges,
   };
+}
+
+function buildC4Candidates(diagram: C4Diagram, tagsById: ReadonlyMap<string, readonly string[]>): LayoutCandidate[] {
+  const backEdges = forwardFlowBackEdges(diagram);
+  const hasBack = backEdges.size > 0;
+  const variants: C4GraphVariant[] = [];
+  const directions: readonly LayoutDirection[] = ["DOWN", "RIGHT"];
+  const strategies: readonly PlacementStrategy[] = ["NETWORK_SIMPLEX", "BRANDES_KOEPF"];
+  for (const direction of directions) {
+    for (const strategy of strategies) {
+      variants.push({
+        direction,
+        strategy,
+        layering: "NETWORK_SIMPLEX",
+        flipBackEdges: false,
+        feedbackEdges: false,
+        useCenterPorts: false,
+        preferRouteEdges: false,
+      });
+      if (hasBack) {
+        variants.push({
+          direction,
+          strategy,
+          layering: "NETWORK_SIMPLEX",
+          flipBackEdges: false,
+          feedbackEdges: true,
+          useCenterPorts: false,
+          preferRouteEdges: false,
+        });
+        variants.push({
+          direction,
+          strategy,
+          layering: "NETWORK_SIMPLEX",
+          flipBackEdges: true,
+          feedbackEdges: false,
+          useCenterPorts: false,
+          preferRouteEdges: false,
+        });
+      }
+    }
+  }
+  if (diagram.edges.length <= 14) {
+    for (const strategy of strategies) {
+      variants.push({
+        direction: "DOWN",
+        strategy,
+        layering: "NETWORK_SIMPLEX",
+        flipBackEdges: false,
+        feedbackEdges: false,
+        useCenterPorts: true,
+        preferRouteEdges: true,
+      });
+    }
+  }
+  return variants.map((variant) => buildC4Graph(diagram, tagsById, variant, backEdges));
 }
 
 function parentViewOf(structure: Structure, view: C4View | undefined): string | null {
@@ -765,9 +1248,8 @@ export async function projectC4Scene(
       return groupHeaderRect(group.name, r.x, r.y);
     }),
   ];
-  const hierarchies = hierarchiesOf(diagram);
   const { box, routes } = await bestLayout(
-    hierarchies.map((h) => buildC4Graph(diagram, h, tagsById)),
+    buildC4Candidates(diagram, tagsById),
     (b) => ({
       boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: b(id) })),
       headers: headersAt(b),
@@ -948,34 +1430,53 @@ export async function projectLayersScene(
       legend: [],
     };
   }
-  const graph: ElkNode = {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "DOWN",
-      "elk.edgeRouting": "ORTHOGONAL",
-      "elk.partitioning.activate": "true",
-      "elk.layered.thoroughness": "100",
-      "elk.spacing.nodeNode": "48",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "104",
-      "elk.spacing.edgeNode": "24",
-      "elk.spacing.edgeEdge": "14",
-      "elk.padding": "[top=24,left=20,bottom=24,right=20]",
-    },
-    children: layers.modules.map((m) => ({
-      id: m.module,
-      width: LAYER_CARD_WIDTH,
-      height: m.tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
-      layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) },
-    })),
-    edges: layers.imports.map((imp, index) => ({
-      id: `import${index}`,
-      sources: [imp.from],
-      targets: [imp.to],
-    })),
-  };
+  const layerEdgeIds = layers.imports.map((_, index) => `import${index}`);
+  const layerCandidates: LayoutCandidate[] = (["NETWORK_SIMPLEX", "BRANDES_KOEPF"] as const).flatMap((strategy) => {
+    const strategyOptions: Record<string, string> = {
+      "elk.layered.nodePlacement.strategy": strategy,
+      ...(strategy === "BRANDES_KOEPF"
+        ? {
+            "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
+            "elk.layered.nodePlacement.bk.edgeStraightening": "IMPROVE_STRAIGHTNESS",
+          }
+        : {}),
+    };
+    const graph: ElkNode = {
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered",
+        "elk.direction": "DOWN",
+        "elk.edgeRouting": "ORTHOGONAL",
+        "elk.partitioning.activate": "true",
+        ...ELK_CROSSING_OPTIONS,
+        ...strategyOptions,
+        "elk.spacing.nodeNode": "48",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "104",
+        "elk.spacing.edgeNode": "24",
+        "elk.spacing.edgeEdge": "18",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+        "elk.layered.spacing.edgeEdgeBetweenLayers": "18",
+        "elk.padding": "[top=24,left=20,bottom=24,right=20]",
+      },
+      children: layers.modules.map((m) => ({
+        id: m.module,
+        width: LAYER_CARD_WIDTH,
+        height: m.tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
+        layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) },
+      })),
+      edges: layers.imports.map((imp, index) => ({
+        id: layerEdgeIds[index]!,
+        sources: [imp.from],
+        targets: [imp.to],
+      })),
+    };
+    return [
+      { graph, edgeIds: layerEdgeIds, reversedEdges: new Set<number>(), useCenterPorts: false, preferRouteEdges: false },
+      { graph, edgeIds: layerEdgeIds, reversedEdges: new Set<number>(), useCenterPorts: true, preferRouteEdges: true },
+    ];
+  });
   const ids = layers.modules.map((m) => m.module);
-  const { box, routes: rawRoutes } = await bestLayout([graph], (b) => ({
+  const { box, routes: rawRoutes } = await bestLayout(layerCandidates, (b) => ({
     boxes: ids.map((id): RouteBox => ({ kind: "node", rect: b(id) })),
     headers: [],
     edges: layers.imports.map((imp) => ({ source: ids.indexOf(imp.from), target: ids.indexOf(imp.to) })),

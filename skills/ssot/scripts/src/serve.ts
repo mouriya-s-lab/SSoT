@@ -1,4 +1,6 @@
 import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
@@ -6,6 +8,286 @@ import { adeckCommand } from "./install";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
 import type { WorkbenchModel } from "./viewer/types";
+
+export type VpnProxyResult =
+  | { readonly kind: "started"; readonly url: string; readonly close: () => void }
+  | { readonly kind: "reused"; readonly url: string }
+  | { readonly kind: "skipped"; readonly reason: string };
+
+type BunWebSocketConstructor = new (
+  url: string,
+  options?: { readonly headers?: Readonly<Record<string, string>>; readonly protocols?: readonly string[] },
+) => WebSocket;
+
+interface ProxyWsData {
+  readonly url: string;
+  readonly host: string;
+  readonly origin: string;
+  readonly protocols: readonly string[];
+  readonly pending: (string | Uint8Array<ArrayBuffer>)[];
+  upstream: WebSocket | null;
+}
+
+const VPN_IFACE_PREFIXES = ["wt", "nb", "tailscale", "utun", "wg"] as const;
+
+const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailers",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+function parseIpv4Octets(addr: string): readonly [number, number, number, number] | null {
+  const parts = addr.split(".");
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^(0|[1-9]\d{0,2})$/.test(part)) return null;
+    const value = Number(part);
+    if (value > 255) return null;
+    nums.push(value);
+  }
+  return [nums[0]!, nums[1]!, nums[2]!, nums[3]!];
+}
+
+function isLoopbackIp(addr: string): boolean {
+  const octets = parseIpv4Octets(addr);
+  if (octets !== null) {
+    return octets[0] === 127 || (octets[0] === 0 && octets[1] === 0 && octets[2] === 0 && octets[3] === 0);
+  }
+  const lower = addr.toLowerCase();
+  return lower === "::1" || lower === "::" || lower === "0:0:0:0:0:0:0:1" || lower === "0:0:0:0:0:0:0:0";
+}
+
+function vpnInterfaceRank(name: string): number {
+  const lower = name.toLowerCase();
+  const index = VPN_IFACE_PREFIXES.findIndex((prefix) => lower.startsWith(prefix));
+  return index >= 0 ? index : VPN_IFACE_PREFIXES.length;
+}
+
+export function isCgnatVpnIpv4(addr: string): boolean {
+  const octets = parseIpv4Octets(addr);
+  return octets !== null && octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127;
+}
+
+export function detectVpnIpv4(interfaces?: ReturnType<typeof networkInterfaces>): string | null {
+  const envRaw = process.env.SSOT_VPN_HOST?.trim() ?? "";
+  if (envRaw.length > 0) {
+    const lower = envRaw.toLowerCase();
+    if (lower === "off" || lower === "none") return null;
+    if (isIP(envRaw) !== 0 && !isLoopbackIp(envRaw)) return envRaw;
+  }
+  const table = interfaces ?? networkInterfaces();
+  const candidates: { readonly name: string; readonly address: string; readonly rank: number }[] = [];
+  for (const [name, entries] of Object.entries(table)) {
+    if (!entries) continue;
+    for (const entry of entries) {
+      const family = String(entry.family);
+      if (entry.internal || (family !== "IPv4" && family !== "4")) continue;
+      if (!isCgnatVpnIpv4(entry.address)) continue;
+      candidates.push({ name, address: entry.address, rank: vpnInterfaceRank(name) });
+    }
+  }
+  candidates.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name) || a.address.localeCompare(b.address));
+  return candidates[0]?.address ?? null;
+}
+
+function connectionHeaderTokens(headers: Headers): ReadonlySet<string> {
+  const raw = headers.get("connection");
+  if (!raw) return new Set();
+  return new Set(
+    raw
+      .split(",")
+      .map((token) => token.trim().toLowerCase())
+      .filter((token) => token.length > 0),
+  );
+}
+
+function buildUpstreamRequestHeaders(req: Request, upstreamHost: string, upstreamOriginHeader: string): Headers {
+  const headers = new Headers();
+  const extraHop = connectionHeaderTokens(req.headers);
+  req.headers.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (lower === "host" || HOP_BY_HOP_HEADERS.has(lower) || extraHop.has(lower)) return;
+    headers.append(key, value);
+  });
+  headers.set("host", upstreamHost);
+  if (req.headers.has("origin")) headers.set("origin", upstreamOriginHeader);
+  if (req.headers.has("referer")) headers.set("referer", `${upstreamOriginHeader}/`);
+  return headers;
+}
+
+function buildProxyResponseHeaders(
+  upstreamHeaders: Headers,
+  upstreamOrigin: string,
+  upstreamOriginHeader: string,
+  proxyOrigin: string,
+): Headers {
+  const headers = new Headers();
+  const extraHop = connectionHeaderTokens(upstreamHeaders);
+  upstreamHeaders.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(lower) || extraHop.has(lower)) return;
+    if (lower === "location") {
+      if (value.startsWith(upstreamOrigin)) {
+        headers.append(key, `${proxyOrigin}${value.slice(upstreamOrigin.length)}`);
+        return;
+      }
+      if (value.startsWith(upstreamOriginHeader)) {
+        headers.append(key, `${proxyOrigin}${value.slice(upstreamOriginHeader.length)}`);
+        return;
+      }
+    }
+    headers.append(key, value);
+  });
+  return headers;
+}
+
+function isAddrInUseError(err: unknown): boolean {
+  if (typeof err === "object" && err !== null && "code" in err && err.code === "EADDRINUSE") return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return message.includes("EADDRINUSE") || (message.includes("port") && message.includes("in use"));
+}
+
+function safeCloseSocket(socket: { close: (code?: number, reason?: string) => void }, code: number, reason: string): void {
+  if (code === 1000 || (code >= 3000 && code <= 4999)) socket.close(code, reason);
+  else socket.close();
+}
+
+export function startVpnProxy(localUrl: string, bindHost: string, proxyPort?: number): VpnProxyResult {
+  let parsed: URL;
+  try {
+    parsed = new URL(localUrl);
+  } catch (err) {
+    return { kind: "skipped", reason: err instanceof Error ? err.message : String(err) };
+  }
+  const upstreamPort = parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
+  const listenPort = proxyPort ?? upstreamPort;
+  const upstreamOrigin = `${parsed.protocol}//127.0.0.1:${upstreamPort}`;
+  const upstreamHost = `localhost:${upstreamPort}`;
+  const upstreamOriginHeader = `${parsed.protocol}//${upstreamHost}`;
+  const pathSuffix = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  const formattedBindHost = bindHost.includes(":") ? `[${bindHost}]` : bindHost;
+  const formatVpnUrl = (port: number): string => `${parsed.protocol}//${formattedBindHost}:${port}${pathSuffix}`;
+  const wsProto = parsed.protocol === "https:" ? "wss:" : "ws:";
+
+  try {
+    const server = Bun.serve<ProxyWsData>({
+      hostname: bindHost,
+      port: listenPort,
+      idleTimeout: 0,
+      async fetch(req, srv) {
+        const reqUrl = new URL(req.url);
+        if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+          const protocolHeader = req.headers.get("sec-websocket-protocol");
+          const protocols = protocolHeader
+            ? protocolHeader.split(",").map((p) => p.trim()).filter((p) => p.length > 0)
+            : [];
+          const upgraded = srv.upgrade(req, {
+            data: {
+              url: `${wsProto}//127.0.0.1:${upstreamPort}${reqUrl.pathname}${reqUrl.search}`,
+              host: upstreamHost,
+              origin: upstreamOriginHeader,
+              protocols,
+              pending: [],
+              upstream: null,
+            },
+          });
+          if (upgraded) return undefined;
+          return new Response("WebSocket upgrade failed", { status: 400 });
+        }
+        const targetUrl = `${upstreamOrigin}${reqUrl.pathname}${reqUrl.search}`;
+        const headers = buildUpstreamRequestHeaders(req, upstreamHost, upstreamOriginHeader);
+        const hasBody = req.method !== "GET" && req.method !== "HEAD";
+        try {
+          const upstream = await fetch(targetUrl, {
+            method: req.method,
+            headers,
+            body: hasBody ? req.body : undefined,
+            redirect: "manual",
+            decompress: false,
+            signal: req.signal,
+          });
+          const activePort = srv.port ?? listenPort;
+          const proxyOrigin = `${parsed.protocol}//${formattedBindHost}:${activePort}`;
+          const responseHeaders = buildProxyResponseHeaders(
+            upstream.headers,
+            upstreamOrigin,
+            upstreamOriginHeader,
+            proxyOrigin,
+          );
+          return new Response(upstream.body, {
+            status: upstream.status,
+            statusText: upstream.statusText,
+            headers: responseHeaders,
+          });
+        } catch {
+          return new Response("Bad Gateway", { status: 502 });
+        }
+      },
+      websocket: {
+        open(ws) {
+          const wsOptions: { headers: Record<string, string>; protocols?: string[] } = {
+            headers: {
+              host: ws.data.host,
+              origin: ws.data.origin,
+            },
+          };
+          if (ws.data.protocols.length > 0) wsOptions.protocols = [...ws.data.protocols];
+          const UpstreamWebSocket = WebSocket as unknown as BunWebSocketConstructor;
+          const upstream = new UpstreamWebSocket(ws.data.url, wsOptions);
+          upstream.binaryType = "arraybuffer";
+          ws.data.upstream = upstream;
+          upstream.onopen = () => {
+            for (const item of ws.data.pending) upstream.send(item);
+            ws.data.pending.length = 0;
+          };
+          upstream.onmessage = (event) => {
+            if (typeof event.data === "string" || event.data instanceof ArrayBuffer || event.data instanceof Uint8Array) {
+              ws.send(event.data);
+            }
+          };
+          upstream.onclose = (event) => {
+            safeCloseSocket(ws, event.code, event.reason);
+          };
+          upstream.onerror = () => {
+            ws.close();
+          };
+        },
+        message(ws, message) {
+          const upstream = ws.data.upstream;
+          if (upstream !== null && upstream.readyState === WebSocket.OPEN) {
+            upstream.send(typeof message === "string" ? message : Uint8Array.from(message));
+          } else {
+            ws.data.pending.push(typeof message === "string" ? message : Uint8Array.from(message));
+          }
+        },
+        close(ws, code, reason) {
+          const upstream = ws.data.upstream;
+          if (upstream !== null && (upstream.readyState === WebSocket.CONNECTING || upstream.readyState === WebSocket.OPEN)) {
+            safeCloseSocket(upstream, code, reason);
+          }
+          ws.data.upstream = null;
+        },
+      },
+    });
+    const activePort = server.port ?? listenPort;
+    return {
+      kind: "started",
+      url: formatVpnUrl(activePort),
+      close: () => {
+        void server.stop(true);
+      },
+    };
+  } catch (err) {
+    if (isAddrInUseError(err)) return { kind: "reused", url: formatVpnUrl(listenPort) };
+    return { kind: "skipped", reason: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
@@ -62,7 +344,14 @@ async function page(design: string, structure: string, stopped: Promise<number>,
     console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.out}${start.err}`);
     return 1;
   }
-  console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}；页面 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
+  const vpnIp = detectVpnIpv4();
+  const proxy: VpnProxyResult | null = vpnIp === null ? null : startVpnProxy(started.localUrl, vpnIp);
+  if (proxy?.kind === "started") cleanups.push(proxy.close);
+  const vpnSegment =
+    proxy === null || proxy.kind === "skipped"
+      ? ""
+      : `；VPN ${proxy.url}（${proxy.kind === "reused" ? "复用已有代理" : "内置免认证代理"}）`;
+  console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}${vpnSegment}；页面 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
 
   let diagrams: readonly SiteDiagram[] = [];
   let workbench: WorkbenchModel | null = null;

@@ -66,10 +66,15 @@ export function projectParticipants(
   return { kind: "ok", participants: found.map((p) => ({ ...p, run: runs.get(p.id) ?? null })) };
 }
 
-export async function participantRules(s: Structure, behavior: readonly QuintModule[], project: VdmProject): Promise<Diagnostic[]> {
+export async function participantRules(
+  s: Structure,
+  behavior: readonly QuintModule[],
+  project: VdmProject,
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Promise<Diagnostic[]> {
   const out: Diagnostic[] = [];
   for (const module of behavior.filter(isRunnable)) {
-    const projection = projectParticipants(module, projectComposition(await Bun.file(module.typecheckOut).json(), module, project), moduleSubject(s, module));
+    const projection = projectParticipants(module, projectComposition(await Bun.file(module.typecheckOut).json(), module, project), moduleSubject(s, module, importers));
     if (projection.kind === "invalid") out.push(...projection.diagnostics);
   }
   return out;

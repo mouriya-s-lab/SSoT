@@ -214,9 +214,13 @@ export function vocabRules(
   return out;
 }
 
-export function behaviorSubject(s: Structure, modules: readonly string[]): Subject {
+export function behaviorSubject(
+  s: Structure,
+  modules: readonly string[],
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Subject {
   const owner = elementOfModule(s);
-  const fqns = [...new Set(modules.flatMap((m) => (owner.has(m) ? [owner.get(m)!] : [])))].sort();
+  const fqns = [...new Set(modules.flatMap((m) => (owner.has(m) ? [owner.get(m)!] : (importers.get(m) ?? []))))].sort();
   return fqns.length === 0 ? global : { kind: "elements", fqns };
 }
 
@@ -226,6 +230,7 @@ export function behaviorNameRules(
   project: VdmProject,
   behavior: readonly QuintModule[],
   theoryModules: ReadonlySet<string> = new Set(),
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Diagnostic[] {
   const typedefs = new Map<string, { readonly module: string; readonly category: "类型" | "状态" }>();
   const ops = new Map<string, { readonly module: string; readonly category: "操作/函数" }>();
@@ -245,7 +250,7 @@ export function behaviorNameRules(
     for (const d of q.decls) {
       const clash = d.kind === "var" || d.kind === "const" ? undefined : d.kind === "typedef" ? typedefs.get(d.name) : ops.get(d.name);
       if (clash === undefined) continue;
-      const subject = behaviorSubject(s, [clash.module, ...d.modules]);
+      const subject = behaviorSubject(s, [clash.module, ...d.modules], importers);
       out.push(diag("behavior.names", subject, d.at, `Quint 声明 '${d.name}' 与 VDM ${clash.module} 的${clash.category}同名；契约调用要用生成的 Call 变体，类型要引用 .gen/contract.qnt`));
     }
   return out;
@@ -255,13 +260,22 @@ export function isRunnable(q: QuintModule): boolean {
   return ["init", "step"].every((n) => q.decls.some((d) => d.name === n && d.kind === "action"));
 }
 
-export function moduleSubject(s: Structure, q: QuintModule): Extract<Subject, { kind: "behavior" }> {
+export function moduleSubject(
+  s: Structure,
+  q: QuintModule,
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Extract<Subject, { kind: "behavior" }> {
   const owner = elementOfModule(s);
-  const fqns = [...new Set(q.contracts.flatMap((m) => (owner.has(m) ? [owner.get(m)!] : [])))].sort();
+  const fqns = [...new Set(q.contracts.flatMap((m) => (owner.has(m) ? [owner.get(m)!] : (importers.get(m) ?? []))))].sort();
   return { kind: "behavior", module: q.name, fqns };
 }
 
-export function callRules(s: Structure, behavior: readonly QuintModule[], callModules: readonly string[]): Diagnostic[] {
+export function callRules(
+  s: Structure,
+  behavior: readonly QuintModule[],
+  callModules: readonly string[],
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Diagnostic[] {
   const out: Diagnostic[] = [];
   const runnable = behavior.filter(isRunnable);
   if (behavior.length > 0 && runnable.length === 0)
@@ -270,9 +284,9 @@ export function callRules(s: Structure, behavior: readonly QuintModule[], callMo
   for (const q of behavior)
     for (const d of q.decls)
       if (d.kind === "assume")
-        out.push(diag("behavior.assume", moduleSubject(s, q), d.at, `${q.name} 声明了 assume ${d.name}；环境假设要写成行为一侧的步骤或线，不写成 assume`));
+        out.push(diag("behavior.assume", moduleSubject(s, q, importers), d.at, `${q.name} 声明了 assume ${d.name}；环境假设要写成行为一侧的步骤或线，不写成 assume`));
   for (const q of runnable) {
-    const subject = moduleSubject(s, q);
+    const subject = moduleSubject(s, q, importers);
     const at = q.decls.find((d) => d.name === "init")?.at ?? null;
     const vars = q.decls.filter((d) => d.isCallVar);
     if (callModules.length > 0 && vars.length !== 1)

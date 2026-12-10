@@ -191,6 +191,57 @@ public class Vdm {
         for(TCType member:u.types) structReadType(member,seen);
       }
     }
+    TCType unwrapType(TCType type) {
+      Set<TCType> seen=Collections.newSetFromMap(new IdentityHashMap<>());
+      while(type!=null && seen.add(type)) {
+        if(type instanceof TCBracketType b) type=b.type;
+        else if(type instanceof TCNamedType n) type=n.type;
+        else break;
+      }
+      return type;
+    }
+    boolean containsNamed(TCType type,TCNameToken target,Set<TCType> seen) {
+      if(type==null) return false;
+      while(type instanceof TCBracketType b) type=b.type;
+      if(type instanceof TCNamedType nb) {
+        if(target.equals(nb.typename)) return true;
+        if(nb.typename.getModule().equals(module) && seen.add(nb)) return containsNamed(nb.type,target,seen);
+        return false;
+      }
+      if(type instanceof TCOptionalType o) return containsNamed(o.type,target,seen);
+      if(type instanceof TCUnionType u) {
+        if(!seen.add(u)) return false;
+        for(TCType m:u.types) if(containsNamed(m,target,seen)) return true;
+      }
+      return false;
+    }
+    void coerceStructRead(TCType expected,TCType actual) {
+      coerceStructRead(expected,actual,Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+    void coerceStructRead(TCType expected,TCType actual,Set<TCType> seen) {
+      if(expected==null || actual==null) return;
+      while(expected instanceof TCBracketType b) expected=b.type;
+      while(actual instanceof TCBracketType b) actual=b.type;
+      if(actual instanceof TCUnknownType) return;
+      if(expected instanceof TCOptionalType eo) {
+        if(actual instanceof TCOptionalType ao) coerceStructRead(eo.type,ao.type,seen);
+        else coerceStructRead(eo.type,actual,seen);
+        return;
+      }
+      if(expected instanceof TCNamedType na) {
+        if(na.typename.getModule().equals(module)) {
+          if(seen.add(na)) coerceStructRead(na.type,actual,seen);
+          return;
+        }
+        if(!containsNamed(actual,na.typename,Collections.newSetFromMap(new IdentityHashMap<>())))
+          structRead(na.typename);
+      }
+    }
+    void coerceStructReads(TCTypeList expected,TCExpressionList args) {
+      if(expected==null || args==null) return;
+      int n=Math.min(expected.size(),args.size());
+      for(int i=0;i<n;i++) coerceStructRead(expected.get(i),args.get(i).getType());
+    }
     void fieldRead(TCType type,String field) { fieldRead(type,field,new HashSet<>()); }
     void fieldRead(TCType type,String field,Set<String> seen) {
       if(type instanceof TCNamedType named) {
@@ -232,8 +283,13 @@ public class Vdm {
       return super.caseFieldExpression(node,post);
     }
     public List<String> caseMkTypeExpression(TCMkTypeExpression node,Boolean post) {
-      facts.structReadType(node.getType());
-      facts.applyTypeVisitor(node.getType(),post); return super.caseMkTypeExpression(node,post);
+      TCType t=node.getType();
+      facts.structReadType(t);
+      if(facts.unwrapType(t) instanceof TCRecordType record && node.args!=null) {
+        int n=Math.min(record.fields.size(),node.args.size());
+        for(int i=0;i<n;i++) facts.coerceStructRead(record.fields.get(i).type,node.args.get(i).getType());
+      }
+      facts.applyTypeVisitor(t,post); return super.caseMkTypeExpression(node,post);
     }
     public List<String> caseMuExpression(TCMuExpression node,Boolean post) {
       facts.structReadType(node.record.getType());
@@ -263,7 +319,17 @@ public class Vdm {
       facts.structReadType(node.exp.getType()); return super.caseElementsExpression(node,post);
     }
     public List<String> caseApplyExpression(TCApplyExpression node,Boolean post) {
-      facts.structReadType(node.root.getType()); return super.caseApplyExpression(node,post);
+      TCType rt=node.root.getType();
+      facts.structReadType(rt);
+      TCType unwrapped=facts.unwrapType(rt);
+      if(unwrapped instanceof TCFunctionType ft) facts.coerceStructReads(ft.parameters,node.args);
+      else if(unwrapped instanceof TCOperationType ot) facts.coerceStructReads(ot.parameters,node.args);
+      else if(unwrapped instanceof TCMapType mt && node.args!=null && node.args.size()==1) facts.coerceStructRead(mt.from,node.args.get(0).getType());
+      return super.caseApplyExpression(node,post);
+    }
+    public List<String> caseFuncInstantiationExpression(TCFuncInstantiationExpression node,Boolean post) {
+      if(node.actualTypes!=null) for(TCType t:node.actualTypes) facts.applyTypeVisitor(t,post);
+      return super.caseFuncInstantiationExpression(node,post);
     }
     public List<String> caseSubseqExpression(TCSubseqExpression node,Boolean post) {
       facts.structReadType(node.seq.getType()); return super.caseSubseqExpression(node,post);
@@ -302,6 +368,7 @@ public class Vdm {
     }
     public List<String> caseAssignmentStatement(TCAssignmentStatement node,Boolean post) {
       facts.imperative.add(node.location); target(node.target);
+      facts.coerceStructRead(node.targetType,node.expType!=null?node.expType:node.exp.getType());
       return super.caseAssignmentStatement(node,post);
     }
     public List<String> caseBlockStatement(TCBlockStatement node,Boolean post) {
@@ -322,14 +389,32 @@ public class Vdm {
     }
     public List<String> caseCallStatement(TCCallStatement node,Boolean post) {
       TCDefinition definition=node.getDefinition();
-      if(definition!=null) facts.reference(definition.deref().name);
+      if(definition!=null) {
+        facts.reference(definition.deref().name);
+        TCType dt=facts.unwrapType(definition.getType());
+        if(dt instanceof TCOperationType ot) facts.coerceStructReads(ot.parameters,node.args);
+        else if(dt instanceof TCFunctionType ft) facts.coerceStructReads(ft.parameters,node.args);
+      }
       return super.caseCallStatement(node,post);
     }
   }
   static class DefinitionsVisitor extends TCLeafDefinitionVisitor<String,List<String>,Boolean> {
-    DefinitionsVisitor(Facts facts) { visitorSet=facts; }
+    final Facts facts;
+    DefinitionsVisitor(Facts facts) { this.facts=facts; visitorSet=facts; }
     protected List<String> newCollection() { return new ArrayList<>(); }
     public List<String> caseDefinition(TCDefinition node,Boolean post) { return newCollection(); }
+    public List<String> caseValueDefinition(TCValueDefinition node,Boolean post) {
+      if(node.exp!=null) facts.coerceStructRead(node.type,node.exp.getType());
+      return super.caseValueDefinition(node,post);
+    }
+    public List<String> caseExplicitFunctionDefinition(TCExplicitFunctionDefinition node,Boolean post) {
+      if(node.type!=null && node.body!=null) {
+        TCFunctionType ft=node.type;
+        for(int i=1;i<node.paramPatternList.size() && ft.result instanceof TCFunctionType next;i++) ft=next;
+        facts.coerceStructRead(ft.result,node.body.getType());
+      }
+      return super.caseExplicitFunctionDefinition(node,post);
+    }
   }
   static J externals(TCExternalClauseList clauses) {
     if(clauses==null) return new Nil();

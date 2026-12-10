@@ -484,7 +484,7 @@ summary:focus-visible,
   position: fixed;
   top: 56px;
   left: 12px;
-  z-index: 28;
+  z-index: 32;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2019,11 +2019,6 @@ summary:focus-visible,
   flex: 0 0 auto;
 }
 
-.wb-edge-pill.is-quiet {
-  opacity: 0;
-  pointer-events: none;
-}
-
 .wb-edge-pill.is-empty:not(.is-selected):not(.is-hover):not(.is-flow-active):not(.is-flow-crash):not(.is-flow-num) {
   opacity: 0;
   pointer-events: none;
@@ -2079,16 +2074,21 @@ summary:focus-visible,
   display: none;
 }
 
-.wb-edge-pill.is-ghost {
+.wb-edge-pill.is-ghost:not(.is-quiet) {
   opacity: 0.16;
 }
 
-.wb-edge-pill.is-flow-ghost {
+.wb-edge-pill.is-flow-ghost:not(.is-quiet) {
   opacity: 0.18;
 }
 
-.wb-edge-pill.is-lens-dim {
+.wb-edge-pill.is-lens-dim:not(.is-quiet) {
   opacity: 0.16;
+}
+
+.wb-edge-pill.is-quiet {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .wb-edge-pill.is-anchor-flash {

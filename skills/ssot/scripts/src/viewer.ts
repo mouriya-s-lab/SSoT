@@ -1508,6 +1508,7 @@ const COORDINATOR_JS = String.raw`
   });
 
   filterStrip.addEventListener("click", (e) => {
+    e.stopPropagation();
     if (e.target.closest("[data-lens-verify]")) {
       state.lens.verification = !state.lens.verification;
       if (!state.lens.verification && !state.lens.filterId) state.lens.focusOnly = false;

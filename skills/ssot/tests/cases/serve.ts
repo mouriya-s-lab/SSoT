@@ -181,11 +181,28 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(await page.locator("#flow-player").evaluate((el) => el.classList.contains("open")), "流程播放时单击节点检视不应静默关闭流程步进器");
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
+      await page.click("#flowsBtn");
+      await page.waitForSelector("#flows-menu.open");
+      const flowsMenuAbovePlayer = await page.evaluate(() => {
+        const menu = document.getElementById("flows-menu");
+        const item = menu?.querySelector("[data-flow-pick]");
+        if (!menu || !item) return false;
+        const r = item.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit !== null && menu.contains(hit);
+      });
+      assert.equal(flowsMenuAbovePlayer, true, "流程播放时打开的流程菜单应浮在流程步进器上方并可点击");
+      await page.click("#flowsBtn");
+      await page.waitForFunction(() => !document.getElementById("flows-menu")?.classList.contains("open"));
       await page.click("#flow-close");
       await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
 
       await page.click("#edgeLabelModeBtn");
       await page.click("#edgeLabelModeBtn");
+      await page.waitForFunction(() => {
+        const pill = document.querySelector(".wb-edge-pill.is-quiet");
+        return pill !== null && getComputedStyle(pill).opacity === "0";
+      });
       const quietPillStyle = await page.evaluate(() => {
         const pill = document.querySelector(".wb-edge-pill.is-quiet") as HTMLElement | null;
         if (!pill) return null;
@@ -195,7 +212,48 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(quietPillStyle !== null, "仅悬停模式下应存在静默边标签");
       assert.equal(quietPillStyle!.opacity, "0", "静默边标签应完全透明隐藏而非浮空灰点");
       assert.equal(quietPillStyle!.pointerEvents, "none", "静默边标签不应拦截点击");
+
+      await page.click("#node-shop-reports");
+      await page.waitForSelector("#inspector.open");
+      await page.waitForFunction(() => {
+        const pills = [...document.querySelectorAll(".wb-edge-pill.is-quiet.is-ghost")];
+        return pills.length > 0 && pills.every((p) => getComputedStyle(p).opacity === "0");
+      });
+      const quietGhostStyle = await page.evaluate(() => {
+        const pill = document.querySelector(".wb-edge-pill.is-quiet.is-ghost") as HTMLElement | null;
+        if (!pill) return null;
+        const cs = getComputedStyle(pill);
+        return { opacity: cs.opacity, pointerEvents: cs.pointerEvents };
+      });
+      assert.ok(quietGhostStyle !== null, "选中无关节点时静默边标签应同时带 is-ghost 与 is-quiet");
+      assert.equal(quietGhostStyle!.opacity, "0", "选中无关节点时静默边标签叠加 is-ghost 仍应保持完全透明");
+      assert.equal(quietGhostStyle!.pointerEvents, "none", "选中无关节点时静默边标签叠加 is-ghost 仍不应拦截点击");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
       await page.click("#edgeLabelModeBtn");
+
+      await page.click("#filterBtn");
+      await page.waitForSelector("#filter-strip.open");
+      await page.click('#filter-strip [data-lens-verify="1"]');
+      assert.equal(
+        await page.locator("#filter-strip").evaluate((el) => el.classList.contains("open") && getComputedStyle(el).display !== "none"),
+        true,
+        "点击验证覆盖芯片后透镜浮层不应自动关闭",
+      );
+      await page.click('#filter-strip [data-lens-focus="1"]');
+      assert.equal(
+        await page.locator("#filter-strip").evaluate((el) => el.classList.contains("open") && getComputedStyle(el).display !== "none"),
+        true,
+        "点击聚焦芯片后透镜浮层不应自动关闭",
+      );
+      await page.click('#filter-strip [data-lens-clear="1"]');
+      assert.equal(
+        await page.locator("#filter-strip").evaluate((el) => el.classList.contains("open") && getComputedStyle(el).display !== "none"),
+        true,
+        "点击清除后透镜浮层不应自动关闭",
+      );
+      await page.mouse.click(1200, 700);
+      await page.waitForFunction(() => !document.getElementById("filter-strip")?.classList.contains("open"));
 
       await page.click("#navToggle");
       await page.waitForFunction(() => !document.getElementById("app")?.classList.contains("nav-closed"));
@@ -392,7 +450,7 @@ export async function verifyServeViewer(): Promise<number> {
     const failedSite = readEmbeddedSite(indexPath);
     assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
     assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
-    return 46;
+    return 53;
   } finally {
     server.kill();
     await server.exited;

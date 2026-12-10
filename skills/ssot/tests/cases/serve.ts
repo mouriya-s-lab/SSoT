@@ -211,6 +211,109 @@ export async function verifyServeViewer(): Promise<number> {
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
       await page.waitForFunction(() => location.hash === "#/shopLayer");
+
+      const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      mobilePage.on("pageerror", (err) => errors.push(err.message));
+      await mobilePage.goto(pathToFileURL(indexPath).href);
+      await mobilePage.waitForSelector("#node-shop");
+
+      const touchActions = await mobilePage.evaluate(() => ({
+        canvas: getComputedStyle(document.getElementById("spatial-canvas")!).touchAction,
+        stage: getComputedStyle(document.getElementById("stage")!).touchAction,
+      }));
+      assert.equal(touchActions.canvas, "none", "空间画布应禁用浏览器默认手势缩放");
+      assert.equal(touchActions.stage, "none", "画布舞台应禁用浏览器默认手势缩放");
+
+      const checkHudLayout = async (width: number, height: number) =>
+        mobilePage.evaluate(({ w, h }) => {
+          const box = (id: string) => {
+            const r = document.getElementById(id)!.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const topBar = box("hud-top-bar");
+          const lensRow = box("hud-lens-row");
+          const zoomPill = box("hud-zoom-pill");
+          const overlaps = (a: typeof topBar, b: typeof topBar) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const inside = (r: typeof topBar) =>
+            r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h && r.width > 0 && r.height > 0;
+          return {
+            topBar,
+            lensRow,
+            zoomPill,
+            overlapTopLens: overlaps(topBar, lensRow),
+            overlapTopZoom: overlaps(topBar, zoomPill),
+            overlapLensZoom: overlaps(lensRow, zoomPill),
+            zoomInside: inside(zoomPill),
+          };
+        }, { w: width, h: height });
+
+      const portraitLayout = await checkHudLayout(390, 844);
+      assert.equal(portraitLayout.overlapTopLens, false, "竖屏顶栏与透镜栏不应重叠");
+      assert.equal(portraitLayout.overlapTopZoom, false, "竖屏顶栏与缩放栏不应重叠");
+      assert.equal(portraitLayout.overlapLensZoom, false, "竖屏透镜栏与缩放栏不应重叠");
+      assert.equal(portraitLayout.zoomInside, true, "竖屏缩放栏应完整位于视口内");
+      assert.ok(portraitLayout.zoomPill.height > portraitLayout.zoomPill.width, "竖屏缩放栏应为纵向紧凑条");
+      assert.ok(portraitLayout.zoomPill.left > 195, "竖屏缩放栏应锚定在右下角");
+
+      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      const portraitArtideck = await checkHudLayout(390, 844);
+      assert.equal(portraitArtideck.zoomInside, true, "Artideck 竖屏缩放栏应完整位于视口内");
+      assert.equal(portraitArtideck.overlapLensZoom, false, "Artideck 竖屏透镜栏与缩放栏不应重叠");
+      assert.ok(844 - portraitArtideck.zoomPill.bottom >= 100, "Artideck 竖屏缩放栏应避开底部评论栏");
+      await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck"));
+
+      const beforeZoom = Number.parseInt((await mobilePage.locator("#zoomReset").textContent()) ?? "0", 10);
+      await mobilePage.evaluate(() => {
+        const canvas = document.getElementById("spatial-canvas")!;
+        const node = document.getElementById("node-shop")!;
+        const nr = node.getBoundingClientRect();
+        const cx = Math.max(80, Math.min(window.innerWidth - 80, nr.left + nr.width / 2));
+        const cy = Math.max(140, Math.min(window.innerHeight - 140, nr.top + nr.height / 2));
+        const fire = (target: Element, type: string, pointerId: number, x: number, y: number) => {
+          target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerId,
+            pointerType: "touch",
+            clientX: x,
+            clientY: y,
+            isPrimary: pointerId === 1,
+          }));
+        };
+        fire(node, "pointerdown", 1, cx - 30, cy);
+        fire(canvas, "pointerdown", 2, cx + 30, cy);
+        fire(canvas, "pointermove", 1, cx - 75, cy);
+        fire(canvas, "pointermove", 2, cx + 75, cy);
+        fire(canvas, "pointerup", 1, cx - 75, cy);
+        fire(canvas, "pointerup", 2, cx + 75, cy);
+        node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: cx, clientY: cy }));
+      });
+      const afterZoom = Number.parseInt((await mobilePage.locator("#zoomReset").textContent()) ?? "0", 10);
+      assert.ok(afterZoom > beforeZoom, `双指捏合放大应提高画布缩放比例：${beforeZoom}% -> ${afterZoom}%`);
+      assert.equal(
+        await mobilePage.locator("#inspector").evaluate((el) => el.classList.contains("open")),
+        false,
+        "双指缩放结束后不应误触发节点选中与检视器打开",
+      );
+
+      await mobilePage.setViewportSize({ width: 844, height: 390 });
+      await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const landscapeLayout = await checkHudLayout(844, 390);
+      assert.equal(landscapeLayout.overlapTopLens, false, "横屏顶栏与透镜栏不应重叠");
+      assert.equal(landscapeLayout.overlapTopZoom, false, "横屏顶栏与缩放栏不应重叠");
+      assert.equal(landscapeLayout.overlapLensZoom, false, "横屏透镜栏与缩放栏不应重叠");
+      assert.equal(landscapeLayout.zoomInside, true, "横屏缩放栏应完整位于视口内");
+      assert.ok(landscapeLayout.zoomPill.width > landscapeLayout.zoomPill.height, "横屏缩放栏应为横向紧凑条");
+      assert.ok(landscapeLayout.zoomPill.left < 100 && landscapeLayout.zoomPill.bottom > 366, "横屏缩放栏应紧贴左下角");
+
+      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      const landscapeArtideck = await checkHudLayout(844, 390);
+      assert.equal(landscapeArtideck.zoomInside, true, "Artideck 横屏缩放栏应完整位于视口内");
+      assert.equal(landscapeArtideck.overlapLensZoom, false, "Artideck 横屏透镜栏与缩放栏不应重叠");
+      assert.ok(landscapeArtideck.zoomPill.bottom > 366, "Artideck 横屏缩放栏不应漂浮到屏幕中部");
+
+      await mobilePage.close();
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
     } finally {
       await browser.close();

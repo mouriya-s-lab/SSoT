@@ -153,6 +153,11 @@ function serializeDiagnostics(
 
 const COORDINATOR_JS = String.raw`
 (function() {
+  const inHostFrame = (() => {
+    try { return window.self !== window.top; } catch { return true; }
+  })();
+  document.documentElement.classList.toggle("in-artideck", inHostFrame);
+
   const $ = (id) => document.getElementById(id);
   const site = JSON.parse($("ssot-data").textContent || "{}");
   const byId = new Map((site.diagrams || []).map((d) => [d.id, d]));

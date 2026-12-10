@@ -115,7 +115,7 @@ function createDeepViewsController(ctx) {
       ".dv-fold-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
       "}",
       "@media (prefers-color-scheme: dark){",
-      "#sheet-host,.sheet{--bg-page:var(--wb-canvas);--bg-surface:var(--wb-surface);--bg-subtle:var(--wb-subtle);--bg-inset:var(--wb-inset);--ink-primary:var(--wb-ink);--ink-secondary:var(--wb-secondary);--ink-muted:var(--wb-muted);--border-hairline:var(--wb-line);--border-strong:var(--wb-line-strong);--contract-accent:var(--wb-contract);--contract-ink:var(--wb-contract-ink);--contract-soft:var(--wb-contract-soft);--contract-border:var(--wb-contract-border);--behavior-accent:var(--wb-accent);--behavior-ink:var(--wb-accent-ink);--behavior-soft:var(--wb-accent-soft);--behavior-border:var(--wb-accent-border);--ok-accent:var(--wb-ok);--ok-ink:var(--wb-ok-ink);--ok-soft:var(--wb-ok-soft);--ok-border:var(--wb-ok-border);--danger-accent:var(--wb-danger);--danger-soft:var(--wb-danger-soft);--danger-border:var(--wb-danger-border);--change-bg:var(--wb-change-bg);--change-ink:var(--wb-change-ink);--shadow-card:var(--wb-shadow-card);}",
+      "#sheet-host,.sheet{--bg-page:var(--wb-canvas);--bg-surface:var(--wb-surface);--bg-subtle:var(--wb-subtle);--bg-inset:var(--wb-inset);--ink-primary:var(--wb-ink);--ink-secondary:var(--wb-secondary);--ink-muted:var(--wb-muted);--border-hairline:var(--wb-line);--border-strong:var(--wb-line-strong);--contract-accent:var(--wb-contract);--contract-ink:var(--wb-contract-ink);--contract-soft:var(--wb-contract-soft);--contract-border:var(--wb-contract-border);--theory-accent:var(--wb-theory);--theory-ink:var(--wb-theory-ink);--theory-soft:var(--wb-theory-soft);--theory-border:var(--wb-theory-border);--behavior-accent:var(--wb-accent);--behavior-ink:var(--wb-accent-ink);--behavior-soft:var(--wb-accent-soft);--behavior-border:var(--wb-accent-border);--ok-accent:var(--wb-ok);--ok-ink:var(--wb-ok-ink);--ok-soft:var(--wb-ok-soft);--ok-border:var(--wb-ok-border);--danger-accent:var(--wb-danger);--danger-soft:var(--wb-danger-soft);--danger-border:var(--wb-danger-border);--change-bg:var(--wb-change-bg);--change-ink:var(--wb-change-ink);--shadow-card:var(--wb-shadow-card);}",
       ".dv-role-dot-0{background:#60a5fa;}",
       ".dv-role-dot-1{background:#2dd4bf;}",
       ".dv-role-dot-2{background:#a78bfa;}",
@@ -680,9 +680,11 @@ function createDeepViewsController(ctx) {
     var typeCards = nodes.map(function (n) {
       var isForeign = n.module !== contract.module;
       var originBadge = isForeign
-        ? (ctx.byId.has("contract:" + n.module)
-            ? '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(n.module) + '">引自 ' + esc(n.module) + ' ' + icon("openFull", 12) + '</span>'
-            : '<span class="badge badge-neutral">引自 ' + esc(n.module) + '</span>')
+        ? (ctx.byId.has("theory:" + n.module)
+            ? '<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:' + esc(n.module) + '">引自 ' + esc(n.module) + ' ' + icon("openFull", 12) + '</span>'
+            : ctx.byId.has("contract:" + n.module)
+              ? '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(n.module) + '">引自 ' + esc(n.module) + ' ' + icon("openFull", 12) + '</span>'
+              : '<span class="badge badge-neutral">引自 ' + esc(n.module) + '</span>')
         : '<span class="badge ' + (n.category === "state" ? "badge-contract" : "badge-neutral") + '">' + (n.category === "state" ? "状态" : "类型") + '</span>';
 
       var shapeHtml = "";
@@ -713,7 +715,7 @@ function createDeepViewsController(ctx) {
           }).join("；") + '</div>'
         : "";
 
-      return '<div class="mini-box">' +
+      return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '">' +
         '<h3><span>' + esc(formatVdmTypeName(n.name, contract.module)) + '</span>' + originBadge + '</h3>' +
         shapeHtml + invHtml + refsHtml +
       '</div>';
@@ -804,14 +806,19 @@ function createDeepViewsController(ctx) {
       : '<span class="badge badge-neutral">所属组件：' + esc(contract.elementTitle || contract.elementFqn) + '</span>';
 
     var depChips = (contract.imports || []).length > 0
-      ? '<span>·</span><span>依赖契约：</span>' + contract.imports.map(function (imp) {
-          return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+      ? '<span>·</span><span>依赖：</span>' + contract.imports.map(function (imp) {
+          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+          var dest = (isTh ? "theory:" : "contract:") + imp.module;
+          var cls = isTh ? "badge-theory" : "badge-contract";
+          return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
         }).join("")
       : "";
 
     var importedByChips = (contract.importedBy || []).length > 0
       ? '<span>·</span><span>被引用：</span>' + contract.importedBy.map(function (imp) {
-          return '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="contract:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+          var dest = (isTh ? "theory:" : "contract:") + imp.module;
+          return '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
         }).join("")
       : "";
 
@@ -843,6 +850,195 @@ function createDeepViewsController(ctx) {
           '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
           explainBadge(contract.explainStatus, true) +
           compChip + depChips + importedByChips +
+        '</div>' +
+        tabsHtml +
+      '</header>' +
+      bodyHtml +
+    '</div>';
+  }
+
+  function renderTheoryRulesBody(theory) {
+    var allPOs = collectContractPOs(theory);
+    var poInfo = poBadgeInfo(allPOs);
+    var parentMissing = theory.explainStatus === "missing";
+    var failureSection = poInfo.failed.length > 0
+      ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
+      : "";
+
+    var ops = theory.operations || [];
+    var laws = ops.filter(function (o) { return Boolean(o.isLaw); });
+    var fns = ops.filter(function (o) { return !o.isLaw; });
+
+    var ownTypes = theory.types && Array.isArray(theory.types.nodes)
+      ? theory.types.nodes.filter(function (n) { return n.module === theory.module && n.category === "type"; })
+      : [];
+
+    var typesSummaryCard = "";
+    if (ownTypes.length > 0) {
+      var typeBoxes = ownTypes.map(function (n) {
+        var shapeHtml = "";
+        if (n.shape.kind === "record") {
+          shapeHtml = '<div class="dv-type-fields">' + n.shape.fields.map(function (f) {
+            return '<div class="dv-type-field"><strong>' + esc(f.name) + '</strong><span class="code-id">' + esc(formatVdmTypeName(f.type, theory.module)) + '</span></div>';
+          }).join("") + '</div>';
+        } else if (n.shape.kind === "union") {
+          shapeHtml = '<div class="tag-row" style="margin-top:6px">' + n.shape.alternatives.map(function (a) {
+            return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(a, theory.module)) + '</span></span>';
+          }).join("") + '</div>';
+        } else if (n.shape.kind === "quote") {
+          shapeHtml = '<div style="margin-top:6px"><span class="badge badge-theory">' + esc(n.shape.value) + '</span></div>';
+        } else {
+          shapeHtml = '<div class="code-id" style="margin-top:6px">= ' + esc(formatVdmTypeName(n.shape.type, theory.module)) + '</div>';
+        }
+        var invHtml = n.inv
+          ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>不变式：</strong><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(n.inv.text, theory.module)) + '</span>' +
+              (n.inv.sample ? ' <span>（采样 满足 ' + n.inv.sample.trueCount + ' / 拒绝 ' + n.inv.sample.falseCount + '）</span>' : "") +
+            '</div>'
+          : "";
+        return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '">' +
+          '<h3><span>' + esc(n.name) + '</span><span class="badge badge-neutral">' + esc(n.shape.kind) + '</span></h3>' +
+          shapeHtml + invHtml +
+        '</div>';
+      }).join("");
+      typesSummaryCard = '<section class="card">' +
+        '<div class="card-head">' +
+          '<div><h2 class="card-title">代数类型与不变量（' + ownTypes.length + '）</h2>' +
+          '<p class="card-desc">定义跨契约共享的值空间、记录结构与类型级不变量（无运行时状态）。</p></div>' +
+        '</div>' +
+        '<div class="dv-type-grid">' + typeBoxes + '</div>' +
+      '</section>';
+    }
+
+    var fnRows = fns.map(function (fn) {
+      var fnPO = poBadgeInfo(fn.obligations);
+      var bullets = [];
+      if (fn.description) bullets.push('<li><strong>语义说明：</strong>' + esc(fn.description) + '</li>');
+      if (fn.prePlain && fn.prePlain.length > 0) {
+        bullets.push('<li><strong>前置条件：</strong>' + esc(fn.prePlain.join("；")) + '。' + (fn.preSample ? " " + samplePill("采样", fn.preSample) : "") + '</li>');
+      }
+      if (fn.postPlain && fn.postPlain.length > 0) {
+        bullets.push('<li><strong>后置性质：</strong>' + esc(fn.postPlain.join("；")) + '。' + (fn.postSample ? " " + samplePill("采样", fn.postSample) : "") + '</li>');
+      } else {
+        bullets.push('<li><strong>归约形式：</strong>纯函数定义（确定性求值）。</li>');
+      }
+      return '<div class="op-row" id="node-' + safeId(fn.name) + '" data-node="' + esc(fn.name) + '">' +
+        '<div class="op-meta">' +
+          '<div class="op-name">' + titleWithId(fn.title, fn.name) + '</div>' +
+          '<div class="code-id">' + esc(fn.signaturePlain) + '</div>' +
+          '<div class="tag-row">' +
+            (fnPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(fnPO.text) + '</span>' : (fn.obligations && fn.obligations.length > 0 ? '<span class="badge ' + fnPO.cls + '">' + esc(fnPO.text) + '</span>' : "")) +
+            itemExplainBadge(fn.explainStatus, parentMissing) +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px">' +
+          '<ul class="rule-list">' + bullets.join("") + '</ul>' +
+          renderPOFailures(fnPO.failed) +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    var lawsCard = "";
+    if (laws.length > 0) {
+      var lawItems = laws.map(function (law) {
+        var lawPO = poBadgeInfo(law.obligations);
+        var hasChecked = (law.obligations || []).some(function (o) { return o.status === "PROVABLE" || o.status === "MAYBE"; });
+        var cardCls = lawPO.failed.length > 0 ? " failed" : hasChecked ? " passed" : " pending";
+        var rawLines = [law.signatureRaw];
+        if (law.preRaw) rawLines.push("pre " + law.preRaw);
+        if (law.postRaw) rawLines.push("post " + law.postRaw);
+        return '<div class="safety-card' + cardCls + '" id="node-' + safeId(law.name) + '" data-node="' + esc(law.name) + '">' +
+          '<div class="safety-title">' +
+            '<span>' + titleWithId(law.title, law.name) + '</span>' +
+            '<div class="tag-row">' + itemExplainBadge(law.explainStatus, parentMissing) + '<span class="badge ' + lawPO.cls + '">' + esc(lawPO.text) + '</span></div>' +
+          '</div>' +
+          (law.description ? '<div class="safety-desc">' + esc(law.description) + '</div>' : "") +
+          (law.prePlain && law.prePlain.length > 0 ? '<div class="safety-desc"><strong>适用前提：</strong>' + esc(law.prePlain.join("；")) + '。</div>' : "") +
+          renderPOFailures(lawPO.failed) +
+          '<details class="formula">' +
+            '<summary>' + icon("chevronRight", 12) + '<span>查看定律签名与条件</span></summary>' +
+            '<div class="formula-box">' + esc(rawLines.join("\n")) + '</div>' +
+          '</details>' +
+        '</div>';
+      }).join("");
+      lawsCard = '<section class="card">' +
+        '<div class="card-head">' +
+          '<div><h2 class="card-title">代数定律（' + laws.length + ' 条）</h2>' +
+          '<p class="card-desc">以布尔函数 + <code>post RESULT</code> 声明，由 VDMJ QuickCheck 自动抽样证伪。</p></div>' +
+        '</div>' +
+        '<div class="safety-grid">' + lawItems + '</div>' +
+      '</section>';
+    }
+
+    var valuesCard = "";
+    if (Array.isArray(theory.values) && theory.values.length > 0) {
+      valuesCard = '<section class="card">' +
+        '<h2 class="card-title">常量定义（' + theory.values.length + '）</h2>' +
+        '<div class="tag-row">' + theory.values.map(function (v) {
+          return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(v.name) + ' : ' + esc(v.rawType) + '</span></span>';
+        }).join("") + '</div>' +
+      '</section>';
+    }
+
+    return failureSection +
+      typesSummaryCard +
+      '<section class="card">' +
+        '<h2 class="card-title">纯函数与归约（' + fns.length + '）</h2>' +
+        (fnRows || '<p class="muted">本理论模块未导出额外归约函数。</p>') +
+        '<details class="formula">' +
+          '<summary>' + icon("chevronRight", 12) + '<span>查看完整 VDM-SL 理论原文与证明义务</span></summary>' +
+          '<div class="formula-box">' + esc(theory.rawSummary || "") + '</div>' +
+        '</details>' +
+      '</section>' +
+      lawsCard +
+      valuesCard;
+  }
+
+  function renderTheoryWorkspace(diagram, hostEl) {
+    var mod = diagram.id.slice("theory:".length);
+    var theory = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
+    if (!theory) {
+      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      return;
+    }
+
+    var allPOs = collectContractPOs(theory);
+    var poInfo = poBadgeInfo(allPOs);
+    var activeTab = contractSubTab === "types" ? "types" : "rules";
+
+    var depChips = (theory.imports || []).length > 0
+      ? '<span>·</span><span>依赖理论：</span>' + theory.imports.map(function (imp) {
+          return '<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("")
+      : "";
+
+    var importedByChips = (theory.importedBy || []).length > 0
+      ? '<span>·</span><span>引用方：</span>' + theory.importedBy.map(function (imp) {
+          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+          var dest = (isTh ? "theory:" : "contract:") + imp.module;
+          var cls = isTh ? "badge-theory" : "badge-contract";
+          return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("")
+      : "";
+
+    var typeNodeCount = theory.types && Array.isArray(theory.types.nodes) ? theory.types.nodes.length : 0;
+    var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="领域理论视图切换">' +
+      '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" data-deep-tab="rules">理论与定律</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型结构' + (typeNodeCount > 0 ? ' <span class="dv-tab-count">' + typeNodeCount + '</span>' : "") + '</button>' +
+    '</div>';
+
+    var bodyHtml = activeTab === "types"
+      ? renderContractTypesAndAccessBody(theory)
+      : renderTheoryRulesBody(theory);
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">' + titleWithId(theory.title, theory.module) + '</h1>' +
+        (theory.summary ? '<p class="lead">' + esc(theory.summary) + '</p>' : "") +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-theory">领域理论 · VDM-SL</span>' +
+          '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
+          explainBadge(theory.explainStatus, true) +
+          depChips + importedByChips +
         '</div>' +
         tabsHtml +
       '</header>' +
@@ -1538,7 +1734,10 @@ function createDeepViewsController(ctx) {
           }
         }
         contractSubTab = nextTab;
-        if (mountedDiagram && mountedHost) renderContractWorkspace(mountedDiagram, mountedHost);
+        if (mountedDiagram && mountedHost) {
+          if (mountedDiagram.id.indexOf("theory:") === 0) renderTheoryWorkspace(mountedDiagram, mountedHost);
+          else renderContractWorkspace(mountedDiagram, mountedHost);
+        }
         return;
       }
 
@@ -1678,6 +1877,12 @@ function createDeepViewsController(ctx) {
       renderContractWorkspace(diagram, hostEl);
       return;
     }
+    if (diagram.id.indexOf("theory:") === 0) {
+      contractSubTab = pendingContractSubTab === "types" ? "types" : "rules";
+      pendingContractSubTab = null;
+      renderTheoryWorkspace(diagram, hostEl);
+      return;
+    }
     if (diagram.id.indexOf("examples:") === 0) {
       contractSubTab = "examples";
       renderContractWorkspace(diagram, hostEl);
@@ -1713,6 +1918,20 @@ function createDeepViewsController(ctx) {
         if (fallbackPos !== null) {
           el = mountedHost.querySelector('.swim-row[data-scrubber-pos="' + fallbackPos + '"]');
         }
+      }
+    }
+    if (!el && mountedDiagram && mountedDiagram.id.indexOf("theory:") === 0) {
+      if ((selector.indexOf("#node-type-") === 0 || selector.indexOf("type:") >= 0) && contractSubTab !== "rules") {
+        contractSubTab = "rules";
+        renderTheoryWorkspace(mountedDiagram, mountedHost);
+      } else if ((selector.indexOf("#node-") === 0 || selector.indexOf("data-node=") >= 0) && contractSubTab !== "rules") {
+        contractSubTab = "rules";
+        renderTheoryWorkspace(mountedDiagram, mountedHost);
+      }
+      try {
+        el = mountedHost.querySelector(selector);
+      } catch (err3) {
+        return false;
       }
     }
     if (!el && mountedDiagram && (mountedDiagram.id.indexOf("contract:") === 0 || mountedDiagram.id.indexOf("examples:") === 0)) {

@@ -29,6 +29,10 @@ export const WORKBENCH_CSS = `
   --wb-contract-ink: #9a3412;
   --wb-contract-soft: #fff7ed;
   --wb-contract-border: rgba(194, 65, 12, 0.28);
+  --wb-theory: #6d28d9;
+  --wb-theory-ink: #5b21b6;
+  --wb-theory-soft: #f5f3ff;
+  --wb-theory-border: rgba(109, 40, 217, 0.28);
   --wb-ok: #15803d;
   --wb-ok-ink: #166534;
   --wb-ok-soft: #f0fdf4;
@@ -1405,6 +1409,10 @@ summary:focus-visible,
   color: var(--wb-contract);
 }
 
+.tree-icon.kind-theory {
+  color: var(--wb-theory);
+}
+
 .tree-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -1985,6 +1993,11 @@ summary:focus-visible,
 .wb-node-status.is-contract {
   background: var(--wb-contract-soft);
   color: var(--wb-contract-ink);
+}
+
+.wb-node-status.is-theory {
+  background: var(--wb-theory-soft);
+  color: var(--wb-theory-ink);
 }
 
 .wb-node-status.is-violation {
@@ -2794,6 +2807,11 @@ details.formula[open] > summary > svg {
 .m-card-badge.is-contract {
   background: var(--wb-contract-soft);
   color: var(--wb-contract-ink);
+}
+
+.m-card-badge.is-theory {
+  background: var(--wb-theory-soft);
+  color: var(--wb-theory-ink);
 }
 
 .m-card-badge.is-violation {
@@ -3872,6 +3890,10 @@ html.in-artideck #sidebar {
     --wb-contract-ink: #fdba74;
     --wb-contract-soft: rgba(249, 115, 22, 0.18);
     --wb-contract-border: rgba(251, 146, 60, 0.38);
+    --wb-theory: #a78bfa;
+    --wb-theory-ink: #ddd6fe;
+    --wb-theory-soft: rgba(139, 92, 246, 0.18);
+    --wb-theory-border: rgba(167, 139, 250, 0.38);
     --wb-ok: #4ade80;
     --wb-ok-ink: #86efac;
     --wb-ok-soft: rgba(34, 197, 94, 0.16);

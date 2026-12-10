@@ -557,7 +557,7 @@ function createCanvasController(ctx) {
     );
   }
 
-  function statusBadgeHtml(v) {
+  function statusBadgeHtml(v, kind) {
     if (!v) return "";
     const ic = icons();
     const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
@@ -569,6 +569,12 @@ function createCanvasController(ctx) {
     }
     if (v.status === "warning" || v.diagnosticWarningCount > 0) {
       return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待核</span></span>";
+    }
+    if (kind === "theory" && v.status === "verified") {
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>理论</span></span>";
+    }
+    if (kind === "theory") {
+      return '<span class="wb-node-status is-theory"><span>理论</span></span>';
     }
     if (v.hasOwnContract && v.status === "verified") {
       return '<span class="wb-node-status is-verified">' + ic.check + "<span>契约</span></span>";
@@ -770,7 +776,7 @@ function createCanvasController(ctx) {
       card.style.height = node.height + "px";
 
       const hasDrill = Boolean(node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId));
-      const badgeHtml = statusBadgeHtml(node.verification);
+      const badgeHtml = statusBadgeHtml(node.verification, node.kind);
       const topRowHtml = (hasDrill || badgeHtml)
         ? '<div class="wb-node-top">' +
             (hasDrill

@@ -414,6 +414,55 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(844 - portraitArtideck.zoomPill.bottom >= 100, "Artideck 竖屏缩放栏应避开底部评论栏");
       await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck"));
 
+      const mobileBaseline = await mobilePage.evaluate(() => {
+        const vp = document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
+        const themeLight = document.querySelector('meta[name="theme-color"][media*="light"]')?.getAttribute("content") ?? "";
+        const themeDark = document.querySelector('meta[name="theme-color"][media*="dark"]')?.getAttribute("content") ?? "";
+        const hudIds = ["navToggle", "viewMetaBtn", "cmdSearchBtn", "status", "flowsBtn", "filterBtn", "zoomIn", "zoomOut", "fit"];
+        const heights: Record<string, number> = {};
+        for (const id of hudIds) {
+          const el = document.getElementById(id);
+          heights[id] = el ? Math.round(el.getBoundingClientRect().height) : 0;
+        }
+        const metaW = Math.round(document.getElementById("viewMetaBtn")!.getBoundingClientRect().width);
+        return { vp, themeLight, themeDark, heights, metaW };
+      });
+      assert.ok(mobileBaseline.vp.includes("viewport-fit=cover"), "viewport meta 应包含 viewport-fit=cover");
+      assert.ok(mobileBaseline.vp.includes("interactive-widget=resizes-content"), "viewport meta 应包含 interactive-widget=resizes-content");
+      assert.ok(!mobileBaseline.vp.includes("user-scalable=no") && !mobileBaseline.vp.includes("maximum-scale=1"), "viewport meta 不应禁用缩放");
+      assert.ok(mobileBaseline.themeLight.length > 0 && mobileBaseline.themeDark.length > 0, "应同时提供亮/暗双 theme-color meta");
+      for (const [id, h] of Object.entries(mobileBaseline.heights)) {
+        assert.ok(h >= 44, `移动端主 HUD 按钮 #${id} 触摸高度应 >= 44px，实际 ${h}px`);
+      }
+      assert.ok(mobileBaseline.metaW >= 120, `移动端顶栏视图标题按钮宽度应 >= 120px，实际 ${mobileBaseline.metaW}px`);
+
+      await mobilePage.click('#mobileModeToggle [data-mobile-mode="cards"]');
+      await mobilePage.waitForFunction(() => !document.getElementById("mobile-card-list")?.classList.contains("hidden"));
+      const drillCardBtnH = await mobilePage.locator('#mobile-card-list [data-mcard-drill="shopLayer"]').evaluate((el) => Math.round(el.getBoundingClientRect().height));
+      assert.ok(drillCardBtnH >= 44, `卡片列表进入下层按钮高度应 >= 44px，实际 ${drillCardBtnH}px`);
+      await mobilePage.click('#mobile-card-list [data-mcard-drill="shopLayer"]');
+      await mobilePage.waitForFunction(() => location.hash === "#/shopLayer");
+      await mobilePage.waitForSelector('#mobile-card-list [data-mcard-open="contract:shop_api"]');
+      await mobilePage.click('#mobile-card-list [data-mcard-open="contract:shop_api"]');
+      await mobilePage.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
+      const crossOriginMeta = await mobilePage.evaluate(() => {
+        const up = document.getElementById("mobileUpBtn");
+        const meta = document.getElementById("viewMetaBtn");
+        return {
+          upVisible: Boolean(up && !up.classList.contains("hidden") && up.getBoundingClientRect().height >= 44),
+          metaW: meta ? Math.round(meta.getBoundingClientRect().width) : 0,
+        };
+      });
+      assert.equal(crossOriginMeta.upVisible, true, "跨分区跳转后移动端返回按钮应可见且高度 >= 44px");
+      assert.ok(crossOriginMeta.metaW >= 120, `跨分区跳转后视图标题按钮宽度仍应 >= 120px，实际 ${crossOriginMeta.metaW}px`);
+      await mobilePage.click("#mobileUpBtn");
+      await mobilePage.waitForFunction(() => location.hash === "#/shopLayer");
+      await mobilePage.click("#mobileUpBtn");
+      await mobilePage.waitForFunction(() => location.hash === "#/index");
+      await mobilePage.click('#mobileModeToggle [data-mobile-mode="map"]');
+      await mobilePage.waitForFunction(() => !document.getElementById("spatial-canvas")?.classList.contains("hidden"));
+      await mobilePage.waitForTimeout(160);
+
       const dragResult = await mobilePage.evaluate(() => {
         const canvas = document.getElementById("spatial-canvas")!;
         const stage = document.getElementById("stage")!;
@@ -545,6 +594,22 @@ export async function verifyServeViewer(): Promise<number> {
         landscapeArtideck.zoomPill.bottom > 292;
       assert.equal(artideckBarOverlap, false, "Artideck 横屏缩放栏不应与底部居中 AI 评论栏 (x=102..742, y=292..370) 重叠");
 
+      await mobilePage.tap("#node-shop");
+      await mobilePage.waitForSelector("#inspector.open");
+      const landscapeInspGap = await mobilePage.evaluate(() => 390 - document.getElementById("inspector")!.getBoundingClientRect().bottom);
+      assert.ok(landscapeInspGap >= 100, `Artideck 横屏检视器应避开底部 100px 评论栏，实际留空 ${landscapeInspGap}px`);
+      await mobilePage.keyboard.press("Escape");
+      await mobilePage.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
+
+      await mobilePage.click("#flowsBtn");
+      await mobilePage.waitForSelector("#flows-menu.open");
+      await mobilePage.locator("#flows-menu [data-flow-pick]").first().click();
+      await mobilePage.waitForSelector("#flow-player.open");
+      const landscapeFlowGap = await mobilePage.evaluate(() => 390 - document.getElementById("flow-player")!.getBoundingClientRect().bottom);
+      assert.ok(landscapeFlowGap >= 100, `Artideck 横屏流程步进器应避开底部 100px 评论栏，实际留空 ${landscapeFlowGap}px`);
+      await mobilePage.click("#flow-close");
+      await mobilePage.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
+
       await mobilePage.close();
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
     } finally {
@@ -562,7 +627,7 @@ export async function verifyServeViewer(): Promise<number> {
     const failedSite = readEmbeddedSite(indexPath);
     assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
     assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
-    return 62;
+    return 75;
   } finally {
     server.kill();
     await server.exited;

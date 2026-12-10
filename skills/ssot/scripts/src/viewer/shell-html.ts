@@ -33,7 +33,9 @@ export function renderShellHtml(title: string, payloadJson: string, clientScript
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f7f8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121316">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
 <style>${HTML_SHEET_CSS}
@@ -52,6 +54,7 @@ ${WORKBENCH_CSS}</style>
       <button type="button" class="hud-icon-btn" id="fwdBtn" title="前进 (Alt+→)" aria-label="前进" disabled>${ICON_FWD}</button>
       <span class="hud-sep" aria-hidden="true"></span>
       <button type="button" class="hud-btn" id="navToggle" title="展开或收起视图与模型目录 (B)" aria-label="视图与模型目录" aria-expanded="false" aria-controls="sidebar">${ICON_SIDEBAR}<span class="hud-btn-label">视图与模型</span>${ICON_CHEVRON_DOWN}</button>
+      <button type="button" class="hud-icon-btn mobile-only-up hidden" id="mobileUpBtn" title="返回上级" aria-label="返回上级">${ICON_ARROW_LEFT}</button>
       <span class="hud-sep" aria-hidden="true"></span>
       <nav id="crumbs" aria-label="当前位置"></nav>
     </div>
@@ -69,12 +72,16 @@ ${WORKBENCH_CSS}</style>
   <div id="view-meta-popover" role="dialog" aria-label="当前视图说明"></div>
 
   <div id="hud-lens-row" role="toolbar" aria-label="流程与视图透镜">
+    <div id="mobileModeToggle" class="mobile-mode-toggle" role="group" aria-label="视图显示模式">
+      <button type="button" class="mobile-mode-btn active" data-mobile-mode="map" aria-pressed="true">空间图</button>
+      <button type="button" class="mobile-mode-btn" data-mobile-mode="cards" aria-pressed="false">卡片 <span class="hud-count-pill" id="mobileCardsCount">0</span></button>
+    </div>
     <div class="lens-dropdown-wrap">
       <button type="button" class="hud-btn pill-surface" id="flowsBtn" aria-expanded="false" aria-controls="flows-menu" title="在画布上逐步高亮并发流程与轨迹">${ICON_FLOW}<span>流程</span><span class="hud-count-pill" id="flowsCount">0</span>${ICON_CHEVRON_DOWN}</button>
       <div id="flows-menu" role="menu" aria-label="选择并发流程"></div>
     </div>
     <div class="lens-dropdown-wrap">
-      <button type="button" class="hud-btn pill-surface" id="filterBtn" aria-expanded="false" aria-controls="filter-strip" title="按验证覆盖、分组标签或节点种类高亮">${ICON_FILTER}<span>透镜与图例</span>${ICON_CHEVRON_DOWN}</button>
+      <button type="button" class="hud-btn pill-surface" id="filterBtn" aria-expanded="false" aria-controls="filter-strip" title="按验证覆盖、分组标签或节点种类高亮">${ICON_FILTER}<span class="filter-btn-short">透镜</span><span class="filter-btn-extra">与图例</span>${ICON_CHEVRON_DOWN}</button>
       <div id="filter-strip" role="dialog" aria-label="透镜与图例过滤"></div>
     </div>
     <button type="button" class="hud-btn pill-surface" id="edgeLabelModeBtn" title="切换连线标签显示方式：自动 / 全部 / 仅悬停">${ICON_EDGE_LABEL}<span id="edgeLabelModeText">边标签: 自动</span></button>
@@ -116,14 +123,18 @@ ${WORKBENCH_CSS}</style>
   </div>
 
   <div id="nav-backdrop"></div>
+  <div id="popover-backdrop"></div>
   <aside id="sidebar" aria-label="视图与模型浏览器">
-    <div class="sidebar-tabs" role="tablist" aria-label="目录切换">
-      <button type="button" class="sidebar-tab active" id="tabViews" role="tab" aria-selected="true" aria-controls="tree">视图</button>
-      <button type="button" class="sidebar-tab" id="tabModel" role="tab" aria-selected="false" aria-controls="model-tree">模型</button>
+    <div class="sidebar-top-bar">
+      <div class="sidebar-tabs" role="tablist" aria-label="目录切换">
+        <button type="button" class="sidebar-tab active" id="tabViews" role="tab" aria-selected="true" aria-controls="tree">视图</button>
+        <button type="button" class="sidebar-tab" id="tabModel" role="tab" aria-selected="false" aria-controls="model-tree">模型</button>
+      </div>
+      <button type="button" class="hud-icon-btn" id="sidebarClose" title="关闭目录" aria-label="关闭目录">${ICON_CLOSE}</button>
     </div>
     <div class="sidebar-search" id="searchWrap">
       <span class="search-icon" aria-hidden="true">${ICON_SEARCH}</span>
-      <input id="search" type="search" placeholder="搜索视图、对象、契约或流程" aria-label="搜索视图、对象、契约或流程" autocomplete="off">
+      <input id="search" type="search" placeholder="搜索视图、对象、契约或流程" aria-label="搜索视图、对象、契约或流程" autocomplete="off" enterkeyhint="search" autocapitalize="none" autocorrect="off">
       <kbd class="search-kbd">/</kbd>
     </div>
     <div id="search-meta"><span id="search-count"></span><button type="button" class="clear-search-btn" id="searchClear">清空</button></div>
@@ -145,6 +156,7 @@ ${WORKBENCH_CSS}</style>
         <div id="layer-labels"></div>
       </div>
     </div>
+    <div id="mobile-card-list" class="hidden" aria-label="移动端架构卡片列表"></div>
     <div id="sheet-scroll" class="hidden">
       <div id="sheet-host"></div>
     </div>

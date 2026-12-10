@@ -95,7 +95,7 @@ function createCanvasController(ctx) {
   function safePadding() {
     const inHostFrame = document.documentElement.classList.contains("in-artideck");
     const landscape = window.innerHeight <= 540;
-    const portrait = !landscape && window.innerWidth <= 720;
+    const portrait = !landscape && window.innerWidth <= 768;
     const narrow = !landscape && window.innerWidth <= 860;
     const inspOpen = Boolean(inspectorEl && inspectorEl.classList.contains("open"));
     const flowOpen = Boolean(flowPlayerEl && flowPlayerEl.classList.contains("open"));
@@ -103,30 +103,34 @@ function createCanvasController(ctx) {
     const flowRect = flowOpen ? flowPlayerEl.getBoundingClientRect() : null;
     const hasFlowBox = Boolean(flowRect && flowRect.width > 0 && flowRect.height > 0);
     if (landscape) {
-      const padTop = 86;
-      const padBottom = inHostFrame ? 96 : 52;
-      const padLeft = hasFlowBox ? Math.max(28, Math.round(flowRect.right - canvasRect.left + 14)) : (flowOpen ? 344 : 28);
-      const padRight = inspOpen ? Math.min(340, Math.round(window.innerWidth * 0.46)) + 20 : 56;
+      const hostBottom = inHostFrame ? 104 : 0;
+      const flowH = hasFlowBox ? Math.round(flowRect.height + 14) : (flowOpen ? 120 : 0);
+      const padTop = 98;
+      const padBottom = hostBottom + Math.max(18, flowH);
+      const padLeft = 16;
+      const padRight = inspOpen ? Math.min(350, Math.round(window.innerWidth * 0.46)) + 16 : 64;
       return { padTop, padBottom, padLeft, padRight };
     }
     if (portrait) {
-      let padTop = 104;
-      const baseBottom = inHostFrame ? 116 : 64;
-      const padBottom = inspOpen ? Math.min(window.innerHeight * 0.54, 460) + (inHostFrame ? 116 : 24) : baseBottom;
-      let padLeft = 20;
-      const padRight = 56;
-      if (hasFlowBox) {
-        if (window.innerWidth > 640 && flowRect.width < window.innerWidth * 0.55) {
-          padLeft = Math.max(padLeft, Math.round(flowRect.right - canvasRect.left + 14));
-        } else {
-          padTop = Math.max(padTop, Math.round(flowRect.bottom - canvasRect.top + 12));
-        }
+      const hostBottom = inHostFrame ? 108 : 0;
+      const padTop = 64;
+      const baseBottom = hostBottom + 66;
+      let padBottom = baseBottom;
+      if (inspOpen) {
+        const inspRect = inspectorEl.getBoundingClientRect();
+        const inspH = inspRect.height > 0 ? Math.round(inspRect.height) : Math.round(Math.min(window.innerHeight * 0.48, 380));
+        padBottom = Math.max(padBottom, inspH + hostBottom + 12);
+      } else if (flowOpen) {
+        const flowH = hasFlowBox ? Math.round(flowRect.height) : 210;
+        padBottom = Math.max(padBottom, flowH + hostBottom + 16);
       }
+      const padLeft = 16;
+      const padRight = 64;
       return { padTop, padBottom, padLeft, padRight };
     }
     let padTop = 104;
     const baseBottom = inHostFrame ? 132 : 64;
-    const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.54, 460) + (inHostFrame ? 116 : 24) : baseBottom;
+    const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.52, 420) + (inHostFrame ? 116 : 24) : baseBottom;
     let padLeft = 36;
     if (hasFlowBox) {
       if (!narrow || (window.innerWidth > 640 && flowRect.width < window.innerWidth * 0.55)) {
@@ -292,6 +296,38 @@ function createCanvasController(ctx) {
     };
   }
 
+  function primaryMobileFocusBox() {
+    if (!activeScene) return null;
+    const frames = activeScene.frames || [];
+    const nodes = activeScene.nodes || [];
+    if (frames.length > 0) {
+      let bestFrame = frames[0];
+      let bestCount = -1;
+      for (const f of frames) {
+        let count = 0;
+        for (const n of nodes) {
+          const cx = n.x + n.width / 2;
+          const cy = n.y + n.height / 2;
+          if (cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height) count++;
+        }
+        if (count > bestCount || (count === bestCount && f.width * f.height > bestFrame.width * bestFrame.height)) {
+          bestCount = count;
+          bestFrame = f;
+        }
+      }
+      const m = 32;
+      return {
+        x: bestFrame.x - m,
+        y: bestFrame.y - m,
+        width: bestFrame.width + m * 2,
+        height: bestFrame.height + m * 2,
+      };
+    }
+    const coreNodes = nodes.filter((n) => n.kind !== "external" && n.kind !== "person");
+    const picked = (coreNodes.length > 0 ? coreNodes : nodes).slice(0, 6);
+    return picked.length > 0 ? boundingBoxForNodeIds(picked.map((n) => n.id)) : null;
+  }
+
   function fitScene(focusSelectionIfAny) {
     if (!activeDiagram) return;
     hideTip();
@@ -323,6 +359,17 @@ function createCanvasController(ctx) {
             fitBox(box, 0.45, 1.12, true, true, false);
             return;
           }
+        }
+      }
+    }
+    if (!focusSelectionIfAny && window.innerWidth <= 768 && activeScene) {
+      const fullBox = { x: 0, y: 0, width: sceneSize.width, height: sceneSize.height };
+      const rawFull = boxRawFitScale(fullBox);
+      if (rawFull > 0 && rawFull < 0.28) {
+        const focusBox = primaryMobileFocusBox();
+        if (focusBox) {
+          fitBox(focusBox, 0.32, 1.04, false, false, false);
+          return;
         }
       }
     }
@@ -718,7 +765,7 @@ function createCanvasController(ctx) {
       const topRowHtml = (hasDrill || badgeHtml)
         ? '<div class="wb-node-top">' +
             (hasDrill
-              ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="进入 ' + esc(node.title) + ' 子视图">' + ic.drillDown + "<span>子视图</span></button>"
+              ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="进入 ' + esc(node.title) + ' 子视图">' + ic.drillDown + '<span>子视图</span></button><span class="wb-node-drill-cue" aria-hidden="true">' + ic.drillDown + "<span>下层</span></span>"
               : "<span></span>") +
             badgeHtml +
           "</div>"
@@ -1726,6 +1773,16 @@ function createCanvasController(ctx) {
     });
   }
 
+  function ensureNodeInSafeViewport(nodeId) {
+    if (!activeDiagram || !nodeId) return;
+    const item = nodeById.get(nodeId) || frameById.get(nodeId);
+    if (!item) return;
+    const box = { x: item.x - 16, y: item.y - 16, width: item.width + 32, height: item.height + 32 };
+    if (!isBoxInSafeViewport(box)) {
+      panBoxIntoSafeViewport(box, window.innerWidth <= 768 ? 0.32 : 0.45);
+    }
+  }
+
   return {
     mountScene,
     fitScene,
@@ -1733,6 +1790,7 @@ function createCanvasController(ctx) {
     resetZoom,
     focusNode,
     focusSelector,
+    ensureNodeInSafeViewport,
     syncHighlights,
     resetFlowCamera,
     onResize,

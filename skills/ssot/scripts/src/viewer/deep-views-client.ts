@@ -13,24 +13,28 @@ function createDeepViewsController(ctx) {
     var style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = [
+      ".sheet .title,.sheet h1,.sheet h2,.sheet code,.sheet .code-id,.sheet .card-title,.sheet .lead,.sheet .card-desc,.sheet .op-name{overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%;}",
+      ".sheet .card,.sheet .mini-box,.sheet .track,.sheet .safety-card,.sheet .dv-diff-panel,.sheet .companion-note{min-width:0;max-width:100%;}",
+      ".sheet .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;overscroll-behavior-x:contain;}",
+      ".dv-tab,.dv-btn,.dv-step-counter,.dv-fold-btn,.sheet details.formula>summary,.sheet .target-detail>summary,.sheet .drill-pill,.sheet .role-chip.drill-link,.sheet .badge.drill-link,.sheet .step-call.drill-link,.sheet .step-read.drill-link,.sheet .drill-card{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;}",
       ".dv-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--wb-subtle);padding:4px;border-radius:10px;align-self:flex-start;}",
-      ".dv-tab{border:none;border-radius:7px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:500;color:var(--wb-secondary);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
-      ".dv-tab:hover{color:var(--wb-ink);}",
+      ".dv-tab{border:none;border-radius:7px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:500;color:var(--wb-secondary);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1),box-shadow 140ms cubic-bezier(0.23,1,0.32,1);}",
+      ".dv-tab:active{transform:scale(0.97);}",
       ".dv-tab.active{background:var(--wb-surface);color:var(--wb-ink);font-weight:600;box-shadow:var(--wb-shadow-card);}",
       ".dv-tab:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
       ".dv-tab-count{font-family:var(--wb-mono);font-size:12px;color:var(--wb-muted);}",
-      ".dv-btn{border:none;border-radius:7px;padding:7px 12px;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--wb-ink);background:var(--wb-subtle);cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3;transition:background-color .14s ease,color .14s ease;}",
-      ".dv-btn:hover:not(:disabled){background:color-mix(in srgb,var(--wb-ink) 7%,var(--wb-subtle));}",
+      ".dv-btn{border:none;border-radius:7px;padding:7px 12px;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--wb-ink);background:var(--wb-subtle);cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1);}",
+      ".dv-btn:active:not(:disabled){transform:scale(0.97);}",
       ".dv-btn:disabled{opacity:0.45;cursor:not-allowed;}",
       ".dv-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
       ".dv-btn-primary{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
-      ".dv-btn-primary:hover:not(:disabled){background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
       ".dv-btn-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
-      ".dv-btn-contract:hover:not(:disabled){background:color-mix(in srgb,var(--wb-contract) 12%,var(--wb-contract-soft));}",
       ".dv-btn-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
-      ".dv-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--wb-danger) 10%,var(--wb-danger-soft));}",
       ".dv-btn-active{background:var(--wb-accent);color:var(--wb-surface);}",
-      ".dv-btn-active:hover:not(:disabled){background:var(--wb-accent-ink);}",
+      ".sheet details.formula>summary,.sheet .target-detail>summary,.sheet .drill-pill,.sheet .role-chip.drill-link,.sheet .badge.drill-link,.sheet .step-call.drill-link,.sheet .step-read.drill-link{transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1);}",
+      ".sheet details.formula>summary:active,.sheet .target-detail>summary:active,.sheet .drill-pill:active,.sheet .role-chip.drill-link:active,.sheet .badge.drill-link:active,.sheet .step-call.drill-link:active,.sheet .step-read.drill-link:active{transform:scale(0.97);}",
+      ".sheet .drill-card{transition:transform 120ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),box-shadow 150ms cubic-bezier(0.23,1,0.32,1),background-color 150ms cubic-bezier(0.23,1,0.32,1);}",
+      ".sheet .drill-card:active{transform:scale(0.985);}",
       ".badge-warn{background:var(--wb-change-bg);color:var(--wb-change-ink);}",
       ".dv-role-dot-0{background:#1d4ed8;}",
       ".dv-role-dot-1{background:#0f766e;}",
@@ -51,10 +55,12 @@ function createDeepViewsController(ctx) {
       ".dv-access-rd{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
       ".dv-scrubber{position:sticky;top:8px;z-index:12;background:color-mix(in srgb,var(--wb-surface) 96%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--wb-line);border-radius:10px;box-shadow:var(--wb-shadow-hud);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}",
       ".dv-scrubber::before{content:\"\";position:absolute;left:-2px;right:-2px;top:-10px;height:10px;background:var(--wb-canvas);pointer-events:none;}",
-      ".dv-scrubber-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
-      ".dv-scrubber-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      ".dv-scrubber-left,.dv-scrubber-right,.dv-scrubber-progress,.dv-scrubber-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
       ".dv-step-counter{font-family:var(--wb-mono);font-size:13px;font-weight:600;color:var(--wb-ink);background:var(--wb-subtle);padding:5px 10px;border-radius:7px;white-space:nowrap;}",
       ".dv-range{width:130px;accent-color:var(--wb-accent);cursor:pointer;}",
+      ".dv-step-select{display:none;font-family:inherit;font-size:14px;font-weight:500;color:var(--wb-ink);background:var(--wb-subtle);border:1px solid var(--wb-line-strong);border-radius:8px;padding:0 10px;min-width:0;max-width:100%;}",
+      ".dv-step-select:focus-visible{outline:2px solid var(--wb-accent);outline-offset:1px;}",
+      ".dv-play-short,.dv-story-lanes,.dv-step-prefix,.dv-step-suffix,.dv-step-tag{display:none;}",
       ".dv-diff-panel{background:var(--wb-surface);border:1px solid var(--wb-line);border-radius:10px;box-shadow:var(--wb-shadow-card);padding:14px 18px;display:flex;flex-direction:column;gap:10px;}",
       ".dv-diff-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}",
       ".dv-diff-title{margin:0;font-size:13.5px;font-weight:600;color:var(--wb-ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
@@ -64,8 +70,7 @@ function createDeepViewsController(ctx) {
       ".dv-diff-k{font-size:12px;font-weight:600;color:var(--wb-secondary);}",
       ".dv-diff-v{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--wb-ink);word-break:break-word;}",
       ".swim-row{scroll-margin-top:120px;}",
-      ".swim-row.dv-row-clickable{cursor:pointer;transition:background-color .14s ease,opacity .16s ease,box-shadow .14s ease;}",
-      ".swim-row.dv-row-clickable:hover{background:color-mix(in srgb,var(--wb-accent) 4%,transparent);}",
+      ".swim-row.dv-row-clickable{cursor:pointer;transition:background-color 140ms cubic-bezier(0.23,1,0.32,1),opacity 160ms cubic-bezier(0.23,1,0.32,1),box-shadow 140ms cubic-bezier(0.23,1,0.32,1);}",
       ".swim-row.dv-row-clickable:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-2px;}",
       ".swim-row.dv-row-active{box-shadow:inset 0 0 0 2px var(--wb-accent);background:color-mix(in srgb,var(--wb-accent-soft) 55%,transparent);}",
       ".swim-row.dv-row-active.crash-row,.swim-row.dv-row-active.final-bad{box-shadow:inset 0 0 0 2px var(--wb-danger);background:var(--wb-danger-soft);}",
@@ -73,16 +78,16 @@ function createDeepViewsController(ctx) {
       ".swim-row.dv-row-dim{opacity:0.32;}",
       ".swim-row.dv-row-past{opacity:0.86;}",
       ".dv-fold-row{border-bottom:1px solid var(--wb-line);background:var(--wb-inset);}",
-      ".dv-fold-btn{width:100%;border:none;background:transparent;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:500;color:var(--wb-secondary);cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left;transition:background-color .14s ease,color .14s ease;}",
-      ".dv-fold-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
+      ".dv-fold-btn{width:100%;border:none;background:transparent;padding:8px 14px;font-family:inherit;font-size:12px;font-weight:500;color:var(--wb-secondary);cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1);}",
+      ".dv-fold-btn:active{transform:scale(0.985);}",
       ".dv-fold-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-2px;}",
-      ".dv-fold-chev{flex:0 0 auto;transition:transform .16s ease;}",
+      ".dv-fold-chev{flex:0 0 auto;transition:transform 160ms cubic-bezier(0.23,1,0.32,1);}",
       ".dv-fold-row.open .dv-fold-chev{transform:rotate(90deg);}",
       ".dv-fold-list{padding:4px 16px 10px 36px;display:flex;flex-direction:column;gap:4px;}",
       ".dv-fold-item{font-size:12px;color:var(--wb-secondary);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}",
       ".target-detail{padding:0;overflow:hidden;}",
       ".target-detail>summary{display:flex;align-items:center;width:100%;padding:6px 12px;}",
-      ".target-detail>summary svg{transition:transform .16s ease;flex:0 0 auto;}",
+      ".target-detail>summary svg{transition:transform 160ms cubic-bezier(0.23,1,0.32,1);flex:0 0 auto;}",
       ".target-detail[open]>summary svg{transform:rotate(90deg);}",
       ".target-detail>.formula-box,.target-detail>div{margin:0 12px 10px;}",
       ".target-flat{background:var(--wb-inset);border-radius:var(--radius-md,8px);padding:6px 12px;font-size:12.5px;color:var(--wb-ink);display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;}",
@@ -95,10 +100,20 @@ function createDeepViewsController(ctx) {
       ".lane-guides{inset:0 -1px 0 0;}",
       ".lane-guides>span::after{left:auto;right:0;}",
       ".lane-guides>span:last-child::after{display:none;}",
-      "details.formula>summary>svg{transition:transform .16s ease;flex:0 0 auto;}",
+      "details.formula>summary>svg{transition:transform 160ms cubic-bezier(0.23,1,0.32,1);flex:0 0 auto;}",
       "details.formula[open]>summary>svg{transform:rotate(90deg);}",
-      ".dv-flash{animation:dvFlash 1.8s ease;}",
+      ".dv-flash{animation:dvFlash 1.8s cubic-bezier(0.23,1,0.32,1);}",
       "@keyframes dvFlash{0%{box-shadow:inset 0 0 0 2px var(--wb-accent);background:color-mix(in srgb,var(--wb-accent) 12%,transparent);}100%{box-shadow:none;}}",
+      "@media (hover: hover) and (pointer: fine){",
+      ".dv-tab:hover{color:var(--wb-ink);}",
+      ".dv-btn:hover:not(:disabled){background:color-mix(in srgb,var(--wb-ink) 7%,var(--wb-subtle));}",
+      ".dv-btn-primary:hover:not(:disabled){background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
+      ".dv-btn-contract:hover:not(:disabled){background:color-mix(in srgb,var(--wb-contract) 12%,var(--wb-contract-soft));}",
+      ".dv-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--wb-danger) 10%,var(--wb-danger-soft));}",
+      ".dv-btn-active:hover:not(:disabled){background:var(--wb-accent-ink);}",
+      ".swim-row.dv-row-clickable:hover{background:color-mix(in srgb,var(--wb-accent) 4%,transparent);}",
+      ".dv-fold-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
+      "}",
       "@media (prefers-color-scheme: dark){",
       "#sheet-host,.sheet{--bg-page:var(--wb-canvas);--bg-surface:var(--wb-surface);--bg-subtle:var(--wb-subtle);--bg-inset:var(--wb-inset);--ink-primary:var(--wb-ink);--ink-secondary:var(--wb-secondary);--ink-muted:var(--wb-muted);--border-hairline:var(--wb-line);--border-strong:var(--wb-line-strong);--contract-accent:var(--wb-contract);--contract-ink:var(--wb-contract-ink);--contract-soft:var(--wb-contract-soft);--contract-border:var(--wb-contract-border);--behavior-accent:var(--wb-accent);--behavior-ink:var(--wb-accent-ink);--behavior-soft:var(--wb-accent-soft);--behavior-border:var(--wb-accent-border);--ok-accent:var(--wb-ok);--ok-ink:var(--wb-ok-ink);--ok-soft:var(--wb-ok-soft);--ok-border:var(--wb-ok-border);--danger-accent:var(--wb-danger);--danger-soft:var(--wb-danger-soft);--danger-border:var(--wb-danger-border);--change-bg:var(--wb-change-bg);--change-ink:var(--wb-change-ink);--shadow-card:var(--wb-shadow-card);}",
       ".dv-role-dot-0{background:#60a5fa;}",
@@ -110,18 +125,14 @@ function createDeepViewsController(ctx) {
       ".dv-tabs{background:var(--wb-inset);border:1px solid var(--wb-line);}",
       ".dv-tab.active{background:var(--wb-subtle);color:var(--wb-ink);box-shadow:var(--wb-shadow-card),inset 0 1px 0 var(--wb-line);}",
       ".dv-btn{border:1px solid var(--wb-line);}",
-      ".dv-btn:hover:not(:disabled){background:rgba(255,255,255,0.12);}",
       ".dv-btn-primary{border-color:var(--wb-accent-border);}",
-      ".dv-btn-primary:hover:not(:disabled){background:rgba(59,130,246,0.30);}",
       ".dv-btn-contract{border-color:var(--wb-contract-border);}",
-      ".dv-btn-contract:hover:not(:disabled){background:rgba(249,115,22,0.30);}",
       ".dv-btn-danger{color:var(--wb-danger-ink);border-color:rgba(248,113,113,0.32);}",
-      ".dv-btn-danger:hover:not(:disabled){background:rgba(239,68,68,0.30);}",
       ".dv-btn-active{background:var(--wb-accent);color:var(--wb-canvas);border-color:transparent;}",
-      ".dv-btn-active:hover:not(:disabled){background:var(--wb-accent-ink);color:var(--wb-canvas);}",
       ".dv-scrubber{background:rgba(27,29,34,0.92);border-color:var(--wb-line-card);box-shadow:var(--wb-shadow-hud);}",
       ".dv-scrubber::before{background:var(--wb-canvas);}",
       ".dv-step-counter{border:1px solid var(--wb-line);}",
+      ".dv-step-select{background:var(--wb-subtle);border-color:var(--wb-line-card);color:var(--wb-ink);}",
       ".dv-diff-panel{background:var(--wb-surface);border-color:var(--wb-line-card);box-shadow:var(--wb-shadow-card);}",
       ".dv-diff-item{background:var(--wb-inset);border:1px solid var(--wb-line);}",
       ".dv-diff-item.is-changed{background:var(--wb-change-bg);border-color:rgba(251,191,36,0.34);}",
@@ -137,12 +148,10 @@ function createDeepViewsController(ctx) {
       ".sheet .swim-row{border-bottom-color:var(--wb-line);}",
       ".sheet .cell-step,.sheet .lane-stage{border-right-color:var(--wb-line);}",
       ".sheet .lane-guides>span::after{background:var(--wb-line);}",
-      ".swim-row.dv-row-clickable:hover{background:rgba(96,165,250,0.08);}",
       ".swim-row.dv-row-active{box-shadow:inset 0 0 0 2px var(--wb-accent);background:rgba(59,130,246,0.16);}",
       ".swim-row.dv-row-active.crash-row,.swim-row.dv-row-active.final-bad{box-shadow:inset 0 0 0 2px var(--wb-danger);background:var(--wb-danger-soft);}",
       ".swim-row.dv-row-active.final-ok{box-shadow:inset 0 0 0 2px var(--wb-ok);background:var(--wb-ok-soft);}",
       ".dv-fold-row{background:var(--wb-inset);border-bottom-color:var(--wb-line);}",
-      ".dv-fold-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
       ".sheet .action-bar{border:1px solid var(--wb-line);}",
       ".sheet .action-bar.call{border-color:var(--wb-contract-border);}",
       ".sheet .action-bar.msg{border-color:var(--wb-accent-border);}",
@@ -163,11 +172,120 @@ function createDeepViewsController(ctx) {
       ".sheet table.spec-table td{border-bottom-color:var(--wb-line);color:var(--wb-ink);}",
       ".sheet details.formula{border-top-color:var(--wb-line);}",
       ".sheet details.formula>summary{background:var(--wb-subtle);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
-      ".sheet details.formula>summary:hover{background:rgba(255,255,255,0.10);color:var(--wb-ink);}",
       ".sheet .formula-box,.sheet .target-detail .formula-box{background:var(--wb-canvas);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
+      "}",
+      "@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark){",
+      ".dv-btn:hover:not(:disabled){background:rgba(255,255,255,0.12);}",
+      ".dv-btn-primary:hover:not(:disabled){background:rgba(59,130,246,0.30);}",
+      ".dv-btn-contract:hover:not(:disabled){background:rgba(249,115,22,0.30);}",
+      ".dv-btn-danger:hover:not(:disabled){background:rgba(239,68,68,0.30);}",
+      ".dv-btn-active:hover:not(:disabled){background:var(--wb-accent-ink);color:var(--wb-canvas);}",
+      ".swim-row.dv-row-clickable:hover{background:rgba(96,165,250,0.08);}",
+      ".dv-fold-btn:hover{background:var(--wb-subtle);color:var(--wb-ink);}",
+      ".sheet details.formula>summary:hover{background:rgba(255,255,255,0.10);color:var(--wb-ink);}",
       ".sheet .drill-card:hover{border-color:var(--wb-line-strong);box-shadow:var(--wb-shadow-hud);}",
       "}",
-      "@media (prefers-reduced-motion: reduce){.dv-tab,.dv-btn,.swim-row.dv-row-clickable,.dv-fold-btn,.dv-fold-chev{transition:none;}.dv-flash{animation:none;}}"
+      "@media (pointer: coarse){",
+      ".dv-kbd-hint{display:none;}",
+      ".sheet input:not([type=\"range\"]),.sheet textarea,.sheet select,.dv-step-select{font-size:16px;min-height:44px;}",
+      ".dv-range{min-height:44px;height:44px;touch-action:pan-x;}",
+      ".dv-tab,.dv-btn,.dv-fold-btn,.sheet details.formula>summary,.sheet .target-detail>summary,.sheet .role-chip.drill-link,.sheet .badge.drill-link,.sheet .witness-pill.drill-pill,.sheet .step-call.drill-link,.sheet .step-read.drill-link,.sheet .companion-note.drill-card{min-height:44px;}",
+      "}",
+      "@media (max-width: 768px){",
+      ".dv-kbd-hint{display:none;}",
+      ".sheet,#sheet-host .sheet{padding-top:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(32px + var(--wb-bottom-obstruction,env(safe-area-inset-bottom,0px)));gap:16px;font-size:14.5px;line-height:1.6;overflow-x:clip;}",
+      ".sheet .title{font-size:20px;line-height:1.3;gap:6px 8px;}",
+      ".sheet .lead{font-size:14.5px;line-height:1.6;}",
+      ".sheet .card{padding:16px;gap:14px;}",
+      ".sheet .card-title{font-size:16px;line-height:1.35;}",
+      ".sheet .card-desc{font-size:14px;line-height:1.55;}",
+      ".sheet .op-name{font-size:15px;}",
+      ".sheet .rule-list,.sheet .mini-box ul,.sheet .safety-desc,.sheet .invariant-callout,.sheet .rule-callout,.sheet .info-callout,.sheet .ok-callout{font-size:14.5px;line-height:1.6;}",
+      ".sheet .meta-bar{gap:8px;font-size:13px;}",
+      ".sheet .badge{font-size:12.5px;white-space:normal;max-width:100%;overflow-wrap:anywhere;}",
+      ".sheet .code-id{font-size:12.5px;}",
+      ".sheet .section-label{font-size:12.5px;}",
+      ".sheet .two-col,.sheet .dv-type-grid,.sheet .safety-grid,.sheet .dv-diff-grid{grid-template-columns:1fr;}",
+      ".sheet .dv-type-field{flex-wrap:wrap;font-size:13.5px;gap:4px 8px;}",
+      ".sheet .op-row{grid-template-columns:1fr;gap:12px;}",
+      ".dv-tabs{width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}",
+      ".dv-tab{min-height:44px;padding:10px 14px;font-size:13.5px;white-space:nowrap;flex:1 0 auto;justify-content:center;}",
+      ".dv-btn{min-height:44px;padding:10px 14px;font-size:14px;justify-content:center;}",
+      ".dv-action-bar{flex-direction:column;align-items:stretch;gap:8px;}",
+      ".dv-action-group{width:100%;}",
+      ".dv-action-bar .dv-btn{flex:1 1 auto;}",
+      ".dv-wiring-play-btn{width:100%;margin-left:0!important;margin-top:4px;}",
+      ".sheet details.formula>summary{min-height:44px;padding:10px 14px;font-size:13.5px;width:100%;}",
+      ".sheet .target-detail{width:100%;}",
+      ".sheet .target-detail>summary{min-height:44px;padding:10px 14px;font-size:13.5px;flex-wrap:wrap;}",
+      ".sheet .role-chip{min-height:40px;padding:8px 12px;font-size:13.5px;max-width:100%;}",
+      ".sheet .role-chip.drill-link{min-height:44px;}",
+      ".sheet .badge.drill-link{min-height:44px;padding:8px 12px;font-size:13px;}",
+      ".sheet .witness-row{flex-direction:column;align-items:stretch;}",
+      ".sheet .witness-pill,.sheet .target-flat{min-height:44px;padding:10px 14px;font-size:13.5px;width:100%;justify-content:space-between;flex-wrap:wrap;}",
+      ".sheet .companion-note.drill-card{min-height:44px;padding:14px 16px;font-size:14px;}",
+      ".sheet .track{padding:12px;}",
+      ".sheet .step-chain{grid-template-columns:1fr;gap:10px;}",
+      ".sheet .step-node{padding:12px 14px;gap:8px;min-width:0;max-width:100%;}",
+      ".sheet .step-name{font-size:14.5px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}",
+      ".sheet .step-call.drill-link,.sheet .step-read.drill-link{min-height:44px;padding:8px 12px;font-size:13.5px;border-radius:8px;background:var(--wb-subtle);border:1px solid var(--wb-line);width:100%;align-items:center;justify-content:space-between;}",
+      ".sheet .dv-examples-table,.sheet .dv-access-table{display:block;width:100%;}",
+      ".sheet .dv-examples-table thead,.sheet .dv-access-table thead{display:none;}",
+      ".sheet .dv-examples-table tbody,.sheet .dv-access-table tbody{display:flex;flex-direction:column;gap:10px;width:100%;}",
+      ".sheet .dv-examples-table tbody tr,.sheet .dv-access-table tbody tr{display:flex;flex-direction:column;gap:8px;background:var(--wb-inset);border:1px solid var(--wb-line);border-radius:10px;padding:12px 14px;width:100%;}",
+      ".sheet .dv-examples-table tbody td{display:flex;flex-direction:column;gap:3px;padding:8px 0 0;border-bottom:none;border-top:1px solid var(--wb-line);font-size:14px;line-height:1.55;min-width:0;overflow-wrap:anywhere;word-break:break-word;}",
+      ".sheet .dv-examples-table tbody td:first-child{padding-top:0;border-top:none;}",
+      ".sheet .dv-examples-table tbody td[data-label]::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--wb-muted);}",
+      ".sheet .dv-examples-table tbody td.dv-case-when{font-size:14.5px;color:var(--wb-ink);}",
+      ".sheet .dv-examples-table tbody td.dv-case-empty:not(:first-child){border-top:1px solid var(--wb-line);padding-top:8px;}",
+      ".sheet .dv-access-table tbody td{padding:4px 0;border-bottom:none;font-size:14px;min-width:0;overflow-wrap:anywhere;}",
+      ".sheet .dv-access-table tbody td.dv-access-op{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 8px;border-bottom:1px solid var(--wb-line);text-align:left;}",
+      ".sheet .dv-access-table tbody td.dv-access-cell{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:right!important;}",
+      ".sheet .dv-access-table tbody td.dv-access-cell::before{content:attr(data-label);font-size:13px;font-weight:500;color:var(--wb-secondary);text-align:left;}",
+      ".dv-scrubber{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding:8px;top:6px;}",
+      ".dv-scrubber-left,.dv-scrubber-right,.dv-scrubber-progress,.dv-scrubber-nav{display:contents;}",
+      ".dv-step-counter{grid-column:1;grid-row:1;min-height:44px;padding:0 8px;font-size:12px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;}",
+      ".dv-range{display:none;}",
+      ".dv-step-select{display:block;grid-column:2;grid-row:1;min-height:44px;height:44px;width:100%;font-size:16px;padding:0 8px;}",
+      ".dv-scrubber-mode{grid-column:3;grid-row:1;min-height:44px;padding:0 10px;font-size:12.5px;white-space:nowrap;}",
+      ".dv-scrubber-prev{grid-column:1;grid-row:2;min-height:44px;padding:0 10px;font-size:13.5px;white-space:nowrap;}",
+      ".dv-scrubber-next{grid-column:2;grid-row:2;min-height:44px;padding:0 10px;font-size:13.5px;white-space:nowrap;}",
+      ".dv-scrubber-play{grid-column:3;grid-row:2;min-height:44px;padding:0 10px;font-size:13.5px;white-space:nowrap;}",
+      ".dv-play-full{display:none;}",
+      ".dv-play-short{display:inline;}",
+      ".dv-diff-panel{padding:12px 14px;}",
+      ".dv-diff-title{font-size:14px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}",
+      ".dv-diff-item{font-size:13.5px;padding:10px 12px;}",
+      ".dv-story-lanes{display:flex;flex-wrap:wrap;gap:8px;}",
+      ".sheet .story-card{overflow-x:visible;background:transparent;border:none;box-shadow:none;display:flex;flex-direction:column;gap:10px;}",
+      ".sheet .story-card .swim-head{display:none;}",
+      ".sheet .story-card .swim-row{display:flex!important;flex-direction:column;grid-template-columns:none!important;background:var(--wb-surface);border:1px solid var(--wb-line-card,var(--wb-line));border-radius:12px;overflow:hidden;box-shadow:var(--wb-shadow-card);scroll-margin-top:136px;}",
+      ".sheet .story-card .swim-row.final-ok{background:var(--wb-ok-soft);border-color:var(--wb-ok-border);}",
+      ".sheet .story-card .swim-row.final-bad,.sheet .story-card .swim-row.crash-row{background:var(--wb-danger-soft);border-color:var(--wb-danger-border);}",
+      ".sheet .story-card .swim-row.dv-row-active{box-shadow:inset 0 0 0 2px var(--wb-accent),var(--wb-shadow-card);border-color:var(--wb-accent);}",
+      ".sheet .story-card .swim-row.dv-row-active.crash-row,.sheet .story-card .swim-row.dv-row-active.final-bad{box-shadow:inset 0 0 0 2px var(--wb-danger),var(--wb-shadow-card);border-color:var(--wb-danger);background:var(--wb-danger-soft);}",
+      ".sheet .story-card .swim-row.dv-row-active.final-ok{box-shadow:inset 0 0 0 2px var(--wb-ok),var(--wb-shadow-card);border-color:var(--wb-ok);background:var(--wb-ok-soft);}",
+      ".sheet .story-card .cell-step{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px 8px;border-right:none;border-bottom:1px solid var(--wb-line);text-align:left;font-size:13px;background:color-mix(in srgb,var(--wb-subtle) 65%,transparent);}",
+      ".dv-step-prefix,.dv-step-suffix{display:inline;}",
+      ".dv-step-tag{display:inline-flex;}",
+      ".sheet .story-card .lane-guides{display:none;}",
+      ".sheet .story-card .lane-stage{grid-column:auto!important;border-right:none;padding:10px 14px;min-height:0;}",
+      ".sheet .story-card .action-bar{margin-left:0!important;width:100%!important;padding:10px 12px;gap:6px 8px;font-size:14px;line-height:1.5;}",
+      ".sheet .story-card .action-bar .drill-link{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0;}",
+      ".sheet .story-card .action-from,.sheet .story-card .action-to{white-space:normal;overflow-wrap:anywhere;font-size:12.5px;padding:3px 8px;}",
+      ".sheet .story-card .action-text{flex:1 1 100%;font-size:14px;overflow-wrap:anywhere;word-break:break-word;}",
+      ".sheet .story-card .action-sub{margin-left:0;width:100%;white-space:normal;overflow-wrap:anywhere;font-size:13px;padding-top:6px;border-top:1px dashed var(--wb-line);}",
+      ".sheet .story-card .cell-state{border-top:1px solid var(--wb-line);padding:10px 14px 12px;gap:6px;font-size:13.5px;background:color-mix(in srgb,var(--wb-inset) 70%,transparent);}",
+      ".sheet .story-card .state-kv{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;overflow-wrap:anywhere;word-break:break-word;}",
+      ".sheet .story-card .dv-fold-row{border:1px solid var(--wb-line);border-radius:10px;overflow:hidden;}",
+      ".sheet .story-card .dv-fold-btn{min-height:44px;padding:10px 14px;font-size:13px;line-height:1.45;}",
+      ".sheet .story-card .dv-fold-list{padding:6px 14px 12px 24px;}",
+      "}",
+      "@media (max-height: 540px){",
+      ".sheet,#sheet-host .sheet{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(32px + var(--wb-bottom-obstruction,env(safe-area-inset-bottom,0px)));}",
+      ".dv-scrubber{position:static;}",
+      "}",
+      "@media (prefers-reduced-motion: reduce){.dv-tab,.dv-btn,.swim-row.dv-row-clickable,.dv-fold-btn,.dv-fold-chev,.sheet details.formula>summary,.sheet .target-detail>summary,.sheet .drill-pill,.sheet .role-chip.drill-link,.sheet .badge.drill-link,.sheet .step-call.drill-link,.sheet .step-read.drill-link,.sheet .drill-card{transition:none;}.dv-tab:active,.dv-btn:active:not(:disabled),.dv-fold-btn:active,.sheet details.formula>summary:active,.sheet .target-detail>summary:active,.sheet .drill-pill:active,.sheet .role-chip.drill-link:active,.sheet .badge.drill-link:active,.sheet .step-call.drill-link:active,.sheet .step-read.drill-link:active,.sheet .drill-card:active{transform:none;}.dv-flash{animation:none;}}"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -193,7 +311,7 @@ function createDeepViewsController(ctx) {
   function titleWithId(title, id) {
     var t = String(title || "").trim();
     var i = String(id || "").trim();
-    return t === i ? esc(t) : esc(t) + ' <span class="code-id">' + esc(i) + '</span>';
+    return t === i ? splitCamelWbr(t) : esc(t) + ' <span class="code-id">' + splitCamelWbr(i) + '</span>';
   }
 
   function icon(name, size) {
@@ -460,7 +578,7 @@ function createDeepViewsController(ctx) {
         var outcomes = c.outcomes || [];
         var noteHtml = c.note ? '<div class="case-or">' + esc(c.note) + '</div>' : "";
         if (outcomes.length === 0) {
-          return '<tr><td><strong>' + esc(c.whenPlain) + '</strong></td><td>' + esc(c.callPlain) + '</td><td colspan="' + (cols.length + (hasResult ? 1 : 0)) + '" class="muted">在最小例子范围内未找到允许结果</td></tr>';
+          return '<tr><td data-label="当前情况" class="dv-case-when"><strong>' + esc(c.whenPlain) + '</strong></td><td data-label="发起调用" class="dv-case-call">' + esc(c.callPlain) + '</td><td colspan="' + (cols.length + (hasResult ? 1 : 0)) + '" class="muted dv-case-empty">在最小例子范围内未找到允许结果</td></tr>';
         }
         var fieldCols = cols.map(function (col) {
           var lines = outcomes.map(function (o, oi) {
@@ -476,17 +594,17 @@ function createDeepViewsController(ctx) {
             var prefix = outcomes.length > 1 ? '<span class="muted">方案' + (oi + 1) + '：</span>' : "";
             return '<div>' + prefix + cellHtml + '</div>';
           }).join("");
-          return '<td>' + lines + '</td>';
+          return '<td data-label="' + esc(col.title) + '">' + lines + '</td>';
         }).join("");
 
         var resCol = hasResult
-          ? '<td>' + outcomes.map(function (o, oi) {
+          ? '<td data-label="返回结果" class="dv-case-result">' + outcomes.map(function (o, oi) {
               var prefix = outcomes.length > 1 ? '<span class="muted">方案' + (oi + 1) + '：</span>' : "";
               return '<div>' + prefix + '<strong>' + esc(o.resultPlain === null ? "—" : o.resultPlain) + '</strong></div>';
             }).join("") + noteHtml + '</td>'
           : "";
 
-        return '<tr><td><strong>' + esc(c.whenPlain) + '</strong>' + (!hasResult ? noteHtml : "") + '</td><td>' + esc(c.callPlain) + '</td>' + fieldCols + resCol + '</tr>';
+        return '<tr><td data-label="当前情况" class="dv-case-when"><strong>' + esc(c.whenPlain) + '</strong>' + (!hasResult ? noteHtml : "") + '</td><td data-label="发起调用" class="dv-case-call">' + esc(c.callPlain) + '</td>' + fieldCols + resCol + '</tr>';
       }).join("");
 
       var refusalItems = (ex.refusals || []).map(function (r) {
@@ -511,9 +629,9 @@ function createDeepViewsController(ctx) {
         '</div>' +
         '<div>' +
           '<p class="section-label">契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）</p>' +
-          '<div class="table-wrap"><table class="spec-table">' +
+          '<div class="table-wrap"><table class="spec-table dv-examples-table">' +
             '<thead><tr><th style="width:24%">当前情况</th><th style="width:20%">发起调用</th>' + colHeaders + (hasResult ? '<th style="width:18%">返回结果</th>' : "") + '</tr></thead>' +
-            '<tbody>' + (caseRows || '<tr><td colspan="' + (2 + cols.length + (hasResult ? 1 : 0)) + '" class="muted">无具体场景记录</td></tr>') + '</tbody>' +
+            '<tbody>' + (caseRows || '<tr><td colspan="' + (2 + cols.length + (hasResult ? 1 : 0)) + '" class="muted dv-case-empty">无具体场景记录</td></tr>') + '</tbody>' +
           '</table></div>' +
         '</div>' +
         '<div class="two-col">' +
@@ -629,10 +747,11 @@ function createDeepViewsController(ctx) {
 
       var bodyRows = acc.rows.map(function (row) {
         var opTitle = opTitleByName.get(row.operation) || row.operation;
-        var cells = row.cells.map(function (c) {
-          if (c === "wr") return '<td style="text-align:center"><span class="dv-access-wr">写</span></td>';
-          if (c === "rd") return '<td style="text-align:center"><span class="dv-access-rd">读</span></td>';
-          return '<td style="text-align:center" class="muted">—</td>';
+        var cells = row.cells.map(function (c, ci) {
+          var fieldLabel = fieldTitleByName.get(acc.fields[ci]) || acc.fields[ci] || "";
+          if (c === "wr") return '<td class="dv-access-cell" data-label="' + esc(fieldLabel) + '" style="text-align:center"><span class="dv-access-wr">写</span></td>';
+          if (c === "rd") return '<td class="dv-access-cell" data-label="' + esc(fieldLabel) + '" style="text-align:center"><span class="dv-access-rd">读</span></td>';
+          return '<td class="dv-access-cell muted" data-label="' + esc(fieldLabel) + '" style="text-align:center">—</td>';
         }).join("");
         var hasWr = (row.cells || []).indexOf("wr") >= 0;
         var hasRd = (row.cells || []).indexOf("rd") >= 0;
@@ -643,7 +762,7 @@ function createDeepViewsController(ctx) {
             ? "规则推导：" + accessSummary
             : accessSummary;
         return '<tr>' +
-          '<td><strong>' + titleWithId(opTitle, row.operation) + '</strong> ' +
+          '<td class="dv-access-op"><strong>' + titleWithId(opTitle, row.operation) + '</strong> ' +
             '<span class="badge badge-neutral">' + (row.exported ? "公开" : "内部") + '</span> ' +
             '<span class="badge ' + (hasWr ? "badge-contract" : hasRd ? "badge-behavior" : "badge-neutral") + '">' + esc(sourceLabel) + '</span>' +
           '</td>' +
@@ -656,9 +775,9 @@ function createDeepViewsController(ctx) {
           '<div><h2 class="card-title">状态读写矩阵 <span class="code-id">' + esc(acc.state) + '</span></h2>' +
           '<p class="card-desc">展示每个操作对各状态字段的读取（读）与改写（写）权限边界。</p></div>' +
         '</div>' +
-        '<div class="table-wrap"><table class="spec-table">' +
+        '<div class="table-wrap"><table class="spec-table dv-access-table">' +
           '<thead><tr><th>操作</th>' + headerCells + '</tr></thead>' +
-          '<tbody>' + (bodyRows || '<tr><td colspan="' + (acc.fields.length + 1) + '" class="muted">无状态操作</td></tr>') + '</tbody>' +
+          '<tbody>' + (bodyRows || '<tr><td colspan="' + (acc.fields.length + 1) + '" class="muted dv-case-empty">无状态操作</td></tr>') + '</tbody>' +
         '</table></div>' +
       '</section>';
     }
@@ -936,7 +1055,7 @@ function createDeepViewsController(ctx) {
           (w.contracts || []).map(function (c) {
             return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
           }).join("") +
-          '<button type="button" class="dv-btn dv-btn-primary" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在 C4 画布上逐步高亮此流程</span></button>' +
+          '<button type="button" class="dv-btn dv-btn-primary dv-wiring-play-btn" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在 C4 画布上逐步高亮此流程</span></button>' +
         '</div>' +
       '</header>' +
       setupNotice +
@@ -1054,6 +1173,15 @@ function createDeepViewsController(ctx) {
       gridHtml;
   }
 
+  function traceRowShortLabel(row, pos) {
+    if (!row) return "第 " + pos + " 步";
+    var num = row.stepNumber !== null && row.stepNumber !== undefined ? row.stepNumber : pos;
+    if (row.kind === "initial") return "0 · 初始状态";
+    if (row.kind === "restart") return num + " · 崩溃重启";
+    if (row.call) return num + " · " + (row.call.operationTitle || row.call.operationId || "调用");
+    return num + " · " + (row.actionTitle || row.actionId || "步骤");
+  }
+
   function renderTraceStoryboard(diagram, hostEl, focusItem) {
     var found = findTraceByDiagramId(diagram.id);
     if (!found) {
@@ -1100,6 +1228,18 @@ function createDeepViewsController(ctx) {
     var gridCols = hasColumns ? "48px " + laneTrack + " 260px" : "48px " + laneTrack;
     var laneIndex = new Map();
     for (var li = 0; li < lanes.length; li++) laneIndex.set(lanes[li].id, li);
+
+    var mobileLanesHtml = lanes.length > 0
+      ? '<div class="dv-story-lanes" aria-label="参与泳道">' +
+          lanes.map(function (l, idx) {
+            var dotCls = l.kind === "contract" ? "dv-role-dot-contract" : ("dv-role-dot-" + (idx % ROLE_DOT_COUNT));
+            var clickAttr = l.kind === "contract"
+              ? ' class="role-chip drill-link" role="button" tabindex="0" data-open="contract:' + esc(l.contractModule || l.id) + '"'
+              : (l.elementFqn ? ' class="role-chip drill-link" role="button" tabindex="0" data-locate-fqn="' + esc(l.elementFqn) + '"' : ' class="role-chip"');
+            return '<span' + clickAttr + '><span class="role-dot ' + dotCls + '"></span><span>' + esc(l.title) + '</span>' + (l.kind === "contract" ? " " + icon("openFull", 12) : "") + '</span>';
+          }).join("") +
+        '</div>'
+      : "";
 
     var headHtml = '<div class="swim-head" style="grid-template-columns:' + gridCols + '">' +
       '<div style="text-align:center">步</div>' +
@@ -1174,7 +1314,7 @@ function createDeepViewsController(ctx) {
 
       if (row.kind === "initial") {
         return '<div class="swim-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-0" data-node="step:0" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
-          '<div class="cell-step">0</div>' +
+          '<div class="cell-step"><span><span class="dv-step-prefix">第 </span>0<span class="dv-step-suffix"> 步</span></span><span class="dv-step-tag badge badge-neutral">初始状态</span></div>' +
           '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><span class="muted" style="font-size:12.5px">初始状态</span></div></div>' +
           stateCellsHtml +
         '</div>';
@@ -1189,7 +1329,7 @@ function createDeepViewsController(ctx) {
           return r.laneTitle + " 崩溃重启：运行 #" + r.fromRun + " -> #" + r.toRun + "（进程内进度丢失，持久契约与在途消息保留）";
         }).join("；") || ((row.actionTitle || "进程重启") + "（进程重启）");
         return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
-          '<div class="cell-step" style="color:var(--wb-danger)">' + esc(stepNum) + '</div>' +
+          '<div class="cell-step" style="color:var(--wb-danger)"><span><span class="dv-step-prefix">第 </span>' + esc(stepNum) + '<span class="dv-step-suffix"> 步</span></span><span class="dv-step-tag badge badge-danger">崩溃重启</span></div>' +
           '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><div class="action-bar crash">' + icon("cross", 13) + '<span>' + esc(who) + '</span></div></div></div>' +
           stateCellsHtml +
         '</div>';
@@ -1246,9 +1386,12 @@ function createDeepViewsController(ctx) {
 
       var finalCls = row.isFinal ? (trace.kind === "violation" ? " final-bad" : " final-ok") : "";
       var numColor = row.isFinal ? (trace.kind === "violation" ? "var(--wb-danger)" : "var(--wb-ok)") : "var(--wb-muted)";
+      var finalStepTag = row.isFinal
+        ? '<span class="dv-step-tag badge ' + (trace.kind === "violation" ? "badge-danger" : "badge-ok") + '">' + (trace.kind === "violation" ? "违例终点 · 底线打破" : "到达目标场景") + '</span>'
+        : "";
 
       return '<div class="swim-row dv-row-clickable' + finalCls + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
-        '<div class="cell-step" style="color:' + numColor + '">' + esc(stepNum) + '</div>' +
+        '<div class="cell-step" style="color:' + numColor + '"><span><span class="dv-step-prefix">第 </span>' + esc(stepNum) + '<span class="dv-step-suffix"> 步</span></span>' + finalStepTag + '</div>' +
         '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action">' + barHtml + recvNotes + tailNotes + '</div></div>' +
         stateCellsHtml +
       '</div>';
@@ -1256,6 +1399,11 @@ function createDeepViewsController(ctx) {
 
     var maxPos = Math.max(0, playableIndices.length - 1);
     var activeRow = rows[playableIndices[traceState.currentPos]] || null;
+    var selectOptions = playableIndices.map(function (rowIndex, pos) {
+      var r = rows[rowIndex];
+      var sel = pos === traceState.currentPos ? " selected" : "";
+      return '<option value="' + pos + '"' + sel + '>' + esc(traceRowShortLabel(r, pos)) + '</option>';
+    }).join("");
     var rawSteps = rows.map(function (r) {
       if (r.kind === "folded") return "[folded " + (r.foldedItems ? r.foldedItems.length : 0) + " steps]";
       if (r.kind === "initial") return "step 0: init";
@@ -1277,19 +1425,25 @@ function createDeepViewsController(ctx) {
       '</header>' +
       '<div class="dv-scrubber" role="region" aria-label="故事板播放控制">' +
         '<div class="dv-scrubber-left">' +
-          '<span class="dv-step-counter" id="dv-step-counter">第 ' + traceState.currentPos + ' / ' + maxPos + ' 步</span>' +
-          '<input type="range" class="dv-range" id="dv-step-range" min="0" max="' + maxPos + '" value="' + traceState.currentPos + '" aria-label="拖动定位故事板步骤">' +
-          '<button type="button" class="dv-btn" data-scrubber-prev="1"' + (traceState.currentPos <= 0 ? " disabled" : "") + '>' + icon("arrowLeft", 12) + '<span>上一步 (K)</span></button>' +
-          '<button type="button" class="dv-btn" data-scrubber-next="1"' + (traceState.currentPos >= maxPos ? " disabled" : "") + '><span>下一步 (J)</span>' + icon("arrowRight", 12) + '</button>' +
+          '<div class="dv-scrubber-progress">' +
+            '<span class="dv-step-counter" id="dv-step-counter">第 ' + traceState.currentPos + ' / ' + maxPos + ' 步</span>' +
+            '<input type="range" class="dv-range" id="dv-step-range" min="0" max="' + maxPos + '" value="' + traceState.currentPos + '" aria-label="拖动定位故事板步骤">' +
+            '<select class="dv-step-select" id="dv-step-select" aria-label="选择故事板步骤">' + selectOptions + '</select>' +
+          '</div>' +
+          '<div class="dv-scrubber-nav">' +
+            '<button type="button" class="dv-btn dv-scrubber-prev" data-scrubber-prev="1"' + (traceState.currentPos <= 0 ? " disabled" : "") + '>' + icon("arrowLeft", 12) + '<span>上一步<span class="dv-kbd-hint"> (K)</span></span></button>' +
+            '<button type="button" class="dv-btn dv-scrubber-next" data-scrubber-next="1"' + (traceState.currentPos >= maxPos ? " disabled" : "") + '><span>下一步<span class="dv-kbd-hint"> (J)</span></span>' + icon("arrowRight", 12) + '</button>' +
+          '</div>' +
         '</div>' +
         '<div class="dv-scrubber-right">' +
-          '<button type="button" class="dv-btn' + (traceState.focusMode ? " dv-btn-active" : "") + '" data-scrubber-mode="1" aria-pressed="' + (traceState.focusMode ? "true" : "false") + '">' + (traceState.focusMode ? "聚焦当前步" : "全部展开") + '</button>' +
-          '<button type="button" class="dv-btn dv-btn-primary" data-scrubber-play="1">' + icon("play", 13) + '<span>在 C4 画布同步播放</span></button>' +
+          '<button type="button" class="dv-btn dv-scrubber-mode' + (traceState.focusMode ? " dv-btn-active" : "") + '" data-scrubber-mode="1" aria-pressed="' + (traceState.focusMode ? "true" : "false") + '">' + (traceState.focusMode ? "聚焦当前步" : "全部展开") + '</button>' +
+          '<button type="button" class="dv-btn dv-btn-primary dv-scrubber-play" data-scrubber-play="1">' + icon("play", 13) + '<span class="dv-play-full">在 C4 画布同步播放</span><span class="dv-play-short">画布播放</span></button>' +
         '</div>' +
       '</div>' +
       '<section class="dv-diff-panel" id="dv-diff-panel" aria-live="polite">' +
         buildDiffPanelHtml(trace, activeRow, traceState.currentPos, maxPos) +
       '</section>' +
+      mobileLanesHtml +
       '<section class="story-card">' +
         headHtml +
         rowsHtml +
@@ -1321,6 +1475,8 @@ function createDeepViewsController(ctx) {
     if (counter) counter.textContent = "第 " + clamped + " / " + maxPos + " 步";
     var range = mountedHost.querySelector("#dv-step-range");
     if (range) range.value = String(clamped);
+    var stepSelect = mountedHost.querySelector("#dv-step-select");
+    if (stepSelect) stepSelect.value = String(clamped);
     var prevBtn = mountedHost.querySelector("[data-scrubber-prev]");
     if (prevBtn) prevBtn.disabled = clamped <= 0;
     var nextBtn = mountedHost.querySelector("[data-scrubber-next]");
@@ -1357,6 +1513,12 @@ function createDeepViewsController(ctx) {
 
     hostEl.addEventListener("input", function (e) {
       if (e.target && e.target.id === "dv-step-range" && traceState) {
+        updateTraceStep(Number(e.target.value), true);
+      }
+    });
+
+    hostEl.addEventListener("change", function (e) {
+      if (e.target && e.target.id === "dv-step-select" && traceState) {
         updateTraceStep(Number(e.target.value), true);
       }
     });

@@ -13,6 +13,7 @@ export const RULES = {
   "struct.ids": "likec4",
   "vocab.slots": "likec4",
   "contract.module": "vdm",
+  "theory.module": "vdm", // 理论模块命名、文件对应或含 state/operations（error）
   "contract.imports": "vdm", // 契约模块 import 成环，无法生成 Quint 模块。
   "contract.layering": "vdm", // 架构契约不得 import 业务契约。
   "contract.po": "vdm",
@@ -60,6 +61,8 @@ export type Subject =
   /** 行为诊断经 Call 所属模块反推到的一组元素。 */
   | { readonly kind: "elements"; readonly fqns: readonly string[] }
   | { readonly kind: "behavior"; readonly module: string; readonly fqns: readonly string[] }
+  /** 理论模块及传递 import 它的 #contract 元素 fqn 列表。 */
+  | { readonly kind: "theory"; readonly module: string; readonly fqns: readonly string[] }
   | { readonly kind: "relation"; readonly source: string; readonly target: string }
   | { readonly kind: "view"; readonly id: string }
   | { readonly kind: "global" };
@@ -73,6 +76,7 @@ export interface Diagnostic {
 }
 
 export const element = (fqn: string): Subject => ({ kind: "element", fqn });
+export const theory = (module: string, fqns: readonly string[] = []): Subject => ({ kind: "theory", module, fqns });
 export const relation = (source: string, target: string): Subject => ({ kind: "relation", source, target });
 export const view = (id: string): Subject => ({ kind: "view", id });
 export const global: Subject = { kind: "global" };
@@ -93,6 +97,8 @@ function subjectText(s: Subject): string {
       return `elements ${s.fqns.join(", ")}`;
     case "behavior":
       return `behavior ${s.module}`;
+    case "theory":
+      return `theory ${s.module}`;
     case "relation":
       return `relation ${s.source} -> ${s.target}`;
     case "view":

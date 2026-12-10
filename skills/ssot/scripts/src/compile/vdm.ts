@@ -113,7 +113,7 @@ export type VdmDefinition =
     }
   | { readonly category: "value"; readonly name: string | null; readonly names: readonly string[]; readonly location: VdmLocation; readonly type: VdmType }
   | VdmCallable<"operation">
-  | VdmCallable<"function">;
+  | (VdmCallable<"function"> & { readonly typeParams?: readonly string[] });
 
 export type VdmImportItem =
   | { readonly kind: "all"; readonly name: null; readonly renamed: null }
@@ -133,6 +133,8 @@ export interface VdmModule {
   readonly definitions: readonly VdmDefinition[];
   /** 本模块表达式里读到的记录字段，形如 `模块\`类型.字段`（由 AST 求出）。 */
   readonly fieldReads: readonly string[];
+  /** 本模块表达式或模式里依赖其他模块类型结构的使用，形如 `模块\`类型`（由 AST 求出）。 */
+  readonly structReads?: readonly string[];
   /** 本模块引用到的其他模块定义，形如 `模块\`名字`。 */
   readonly references: readonly string[];
 }

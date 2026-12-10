@@ -1,16 +1,21 @@
 import type { Structure } from "./compile/likec4";
 import { type POStatus, type ProofObligation, vdmPosition } from "./compile/vdm";
-import { type Diagnostic, assertNever, diag, element, global } from "./diag";
+import { type Diagnostic, type Subject, assertNever, diag, element, global } from "./diag";
 import { elementOfModule } from "./model";
 
 /** QuickCheck owns the outcome; unresolved obligations are information, never refutations. */
-export function obligationRules(structure: Structure, obligations: readonly ProofObligation[]): { readonly diagnostics: Diagnostic[]; readonly summary: string } {
+export function obligationRules(
+  structure: Structure,
+  obligations: readonly ProofObligation[],
+  subjectOf?: (module: string) => Subject,
+): { readonly diagnostics: Diagnostic[]; readonly summary: string } {
   const owner = elementOfModule(structure);
+  const resolveSubject = subjectOf ?? ((m: string) => (owner.has(m) ? element(owner.get(m)!) : global));
   const diagnostics: Diagnostic[] = [];
   const counts = new Map<POStatus, number>();
   for (const po of obligations) {
     counts.set(po.status, (counts.get(po.status) ?? 0) + 1);
-    const subject = owner.has(po.module) ? element(owner.get(po.module)!) : global;
+    const subject = resolveSubject(po.module);
     const details = [`PO #${po.number} ${po.module}\`${po.name} (${po.kind}): ${po.status}`, po.checkable ? null : "not checkable", po.qualifier, po.message].filter((x) => x !== null).join("; ");
     switch (po.status) {
       case "PROVABLE":

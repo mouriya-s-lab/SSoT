@@ -2733,32 +2733,51 @@ button.insp-chip:hover {
   }
   #hud-zoom-pill,
   html.in-artideck #hud-zoom-pill {
-    left: calc(env(safe-area-inset-left, 0px) + 10px);
-    right: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-    flex-direction: row;
-    padding: 2px 5px;
-    height: 32px;
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+    flex-direction: column;
+    padding: 4px 3px;
+    height: auto;
     gap: 2px;
   }
-  #hud-zoom-pill .hud-icon-btn,
-  #hud-zoom-pill .hud-btn {
-    height: 26px;
+  #hud-zoom-pill .hud-sep,
+  #hud-zoom-pill #zoomReset,
+  #hud-zoom-pill #download,
+  #hud-zoom-pill #fit span {
+    display: none;
   }
-  #hud-zoom-pill .hud-icon-btn {
-    width: 26px;
+  #hud-zoom-pill #zoomIn {
+    order: 1;
+    width: 30px;
+    height: 30px;
   }
-  #rescue-toast,
+  #hud-zoom-pill #zoomOut {
+    order: 2;
+    width: 30px;
+    height: 30px;
+  }
+  #hud-zoom-pill #fit {
+    order: 3;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  #rescue-toast {
+    left: calc(env(safe-area-inset-left, 0px) + 10px);
+    right: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  }
   html.in-artideck #rescue-toast {
-    right: calc(env(safe-area-inset-right, 0px) + 10px);
-    left: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    left: calc(env(safe-area-inset-left, 0px) + 10px);
+    right: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
   }
   #app.inspector-open #rescue-toast,
   html.in-artideck #app.inspector-open #rescue-toast {
-    right: calc(min(340px, 46vw) + env(safe-area-inset-right, 0px) + 18px);
-    left: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    left: calc(env(safe-area-inset-left, 0px) + 10px);
+    right: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
   }
   #inspector,
   html.in-artideck #inspector {

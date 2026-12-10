@@ -91,7 +91,7 @@ function createCanvasController(ctx) {
       const padTop = 86;
       const padBottom = inHostFrame ? 96 : 52;
       const padLeft = flowOpen ? 328 : 28;
-      const padRight = inspOpen ? Math.min(340, Math.round(window.innerWidth * 0.46)) + 20 : 28;
+      const padRight = inspOpen ? Math.min(340, Math.round(window.innerWidth * 0.46)) + 20 : 56;
       return { padTop, padBottom, padLeft, padRight };
     }
     if (portrait) {

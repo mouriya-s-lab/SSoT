@@ -304,14 +304,19 @@ export async function verifyServeViewer(): Promise<number> {
       assert.equal(landscapeLayout.overlapTopZoom, false, "横屏顶栏与缩放栏不应重叠");
       assert.equal(landscapeLayout.overlapLensZoom, false, "横屏透镜栏与缩放栏不应重叠");
       assert.equal(landscapeLayout.zoomInside, true, "横屏缩放栏应完整位于视口内");
-      assert.ok(landscapeLayout.zoomPill.width > landscapeLayout.zoomPill.height, "横屏缩放栏应为横向紧凑条");
-      assert.ok(landscapeLayout.zoomPill.left < 100 && landscapeLayout.zoomPill.bottom > 366, "横屏缩放栏应紧贴左下角");
+      assert.ok(landscapeLayout.zoomPill.height > landscapeLayout.zoomPill.width, "横屏缩放栏应为纵向紧凑条");
+      assert.ok(landscapeLayout.zoomPill.left > 760 && landscapeLayout.zoomPill.bottom > 360, "横屏缩放栏应锚定在右下角");
 
       await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
       const landscapeArtideck = await checkHudLayout(844, 390);
       assert.equal(landscapeArtideck.zoomInside, true, "Artideck 横屏缩放栏应完整位于视口内");
       assert.equal(landscapeArtideck.overlapLensZoom, false, "Artideck 横屏透镜栏与缩放栏不应重叠");
-      assert.ok(landscapeArtideck.zoomPill.bottom > 366, "Artideck 横屏缩放栏不应漂浮到屏幕中部");
+      const artideckBarOverlap =
+        landscapeArtideck.zoomPill.left < 742 &&
+        landscapeArtideck.zoomPill.right > 102 &&
+        landscapeArtideck.zoomPill.top < 370 &&
+        landscapeArtideck.zoomPill.bottom > 292;
+      assert.equal(artideckBarOverlap, false, "Artideck 横屏缩放栏不应与底部居中 AI 评论栏 (x=102..742, y=292..370) 重叠");
 
       await mobilePage.close();
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);

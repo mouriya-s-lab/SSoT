@@ -2,11 +2,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, 
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintModule, compileBehavior } from "./compile/quint";
-import { type ExampleModule, type ProofObligation, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
-import { type Diagnostic, type Severity, assertNever, element, global } from "./diag";
+import { type ExampleModule, type ProofObligation, type VdmModule, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
+import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
 import { generateContract } from "./gen/contract";
-import { elementOfModule } from "./model";
+import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { structureRules } from "./rules/structure";
 import { type AccessTable, projectAccess } from "./render/access";
@@ -15,7 +15,7 @@ import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c
 import { type CompositionDiagram, projectComposition, propertyColumns } from "./render/composition";
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
-import { type HtmlPart, contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
+import { type HtmlPart, contractSummaryHtml, examplesHtml, theorySummaryHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/glossary";
 import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg } from "./render/svg";
@@ -30,7 +30,7 @@ import type { C4LevelTag, HitMap, SpatialScene, VerificationBadge, WorkbenchMode
 
 export type DiagramKind =
   | "view" | "deployment"
-  | "layers" | "contract" | "examples" | "box" | "promises" | "types" | "access"
+  | "layers" | "contract" | "theory" | "examples" | "box" | "promises" | "types" | "access"
   | "wirings" | "wiring" | "trace" | "composition" | "properties";
 
 export type DiagramAudience = "board" | "review" | "both";
@@ -109,13 +109,24 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  const subjectOf = (module: string) => owner.has(module) ? element(owner.get(module)!) : global;
-  const vdmFiles = files(join(root, "contract"), ".vdmsl");
+  const theoryFiles = files(join(root, "theory"), ".vdmsl");
+  const contractFiles = files(join(root, "contract"), ".vdmsl");
+  const vdmFiles = [...theoryFiles, ...contractFiles];
   const vdm = await compileVdm(vdmFiles, () => global, null);
   if (vdm.kind === "failed") return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics] };
+  const theoryFileSet = new Set(theoryFiles);
+  const theoryModules = new Set<string>(
+    theoryFiles.map((f) => basename(f, ".vdmsl")).filter((m) => !owner.has(m)),
+  );
+  for (const m of vdm.project.modules) {
+    if (theoryFileSet.has(m.file) && !owner.has(m.name)) theoryModules.add(m.name);
+  }
+  const byName = new Map(vdm.project.modules.map((m) => [m.name, m]));
+  const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
+  const subjectOf = subjectOfModule(s, theoryModules, importers);
   const cycles = importCycleRules(vdm.project, subjectOf);
   if (cycles.length > 0) return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics, ...cycles] };
-  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
+  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
   const front = [...c4Diagnostics, ...vdm.diagnostics, ...contract.diagnostics];
   if (contract.diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: front };
   const variants = contract.variants;
@@ -126,7 +137,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
     const behaviorFiles = files(join(root, "behavior"), ".qnt");
     for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
-    const generated = new Set(["contract", ...owner.keys(), ...contract.callModules]);
+    const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
     const [modules, checked, examples] = await Promise.all([
       Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, (path) => path.replace(stage, root), { origins: contract.origins, subjectOf }))),
       checkObligations(vdmFiles, null),
@@ -170,8 +181,10 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     compositions.sort((a, b) => a.module.name.localeCompare(b.module.name));
 
     const contractModules = vdm.project.modules.filter((m) => owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const theoryModuleList = vdm.project.modules.filter((m) => theoryModules.has(m.name) && !owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const allVdmModules = [...theoryModuleList, ...contractModules].sort((a, b) => a.name.localeCompare(b.name));
     const rawGlossaries = new Map<string, VdmGlossary>(
-      contractModules.map((m) => {
+      allVdmModules.map((m) => {
         const fqn = owner.get(m.name);
         const title = fqn !== undefined ? (s.elements.get(fqn)?.title ?? null) : null;
         return [m.name, extractVdmGlossary(m, title)] as const;
@@ -187,7 +200,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       properties: c.properties,
       participants: c.participants,
     }));
-    const explained = resolveExplainedGlossaries(root, contractModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries);
+    const explained = resolveExplainedGlossaries(root, allVdmModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries, theoryModules);
     const glossaries = explained.vdmGlossaries;
     const quintGlossaries = explained.quintGlossaries;
     const quoteScope = traceQuoteScope(glossaries);
@@ -214,6 +227,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       structure: s,
       vdmProject: vdm.project,
       owner,
+      theoryModules,
       obligations,
       examples,
       vdmGlossaries: glossaries,
@@ -227,7 +241,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     });
 
     const poStatusByModule = new Map<string, PoSummaryStatus>(
-      contractModules.map((m) => [m.name, poSummaryStatusOf(obligations, m.name)] as const),
+      allVdmModules.map((m) => [m.name, poSummaryStatusOf(obligations, m.name)] as const),
     );
     const contractFqns = new Map<string, { readonly module: string; readonly poStatus: PoSummaryStatus }>(
       contractModules.flatMap((m) => {
@@ -252,8 +266,39 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     );
     const verificationByModule = new Map<string, VerificationBadge>(
       Object.values(workbench.contracts).flatMap((c) => {
-        const el = workbench.elements[c.elementFqn];
-        return el ? [[c.module, el.verification] as const] : [];
+        if (c.elementFqn !== null) {
+          const el = workbench.elements[c.elementFqn];
+          return el ? [[c.module, el.verification] as const] : [];
+        }
+        const poTotal = c.obligations.length;
+        const poProvable = c.obligations.filter((o) => o.status === "PROVABLE").length;
+        const poMaybe = c.obligations.filter((o) => o.status === "MAYBE").length;
+        const poFailed = c.obligations.filter((o) => o.status === "FAILED").length;
+        const modDiags = diagnostics.filter((d) => d.subject.kind === "theory" && d.subject.module === c.module);
+        const diagnosticErrorCount = modDiags.filter((d) => d.severity === "error").length;
+        const diagnosticWarningCount = modDiags.filter((d) => d.severity === "warning").length;
+        const status = poFailed > 0
+          ? "violation"
+          : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+            ? "warning"
+            : poProvable > 0 || poMaybe > 0 || poTotal === 0
+              ? "verified"
+              : "pending";
+        return [[c.module, {
+          status,
+          hasOwnContract: false,
+          contractModule: c.module,
+          poTotal,
+          poProvable,
+          poMaybe,
+          poFailed,
+          wiringModules: [],
+          wiringPassCount: 0,
+          wiringViolationCount: 0,
+          wiringPendingCount: 0,
+          diagnosticErrorCount,
+          diagnosticWarningCount,
+        } satisfies VerificationBadge] as const];
       }),
     );
 
@@ -293,10 +338,13 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       }
     }
 
-    if (contractModules.length > 0) {
-      const layers = projectLayers(s, vdm.project, owner);
+    if (contractModules.length + theoryModuleList.length > 0) {
+      const layers = projectLayers(s, vdm.project, owner, theoryModules);
       const layerDrills = new Map<string, Drill>(
-        layers.modules.map((m) => [m.module, { kind: "box", diagram: `contract:${m.module}`, node: null }]),
+        layers.modules.map((m) => [
+          m.module,
+          { kind: "box", diagram: m.tier === "theory" ? `theory:${m.module}` : `contract:${m.module}`, node: null },
+        ]),
       );
       const layerNodes = layers.modules.map((m) => m.module);
       const layerEdges = layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") }));
@@ -315,6 +363,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         module: imp.module,
         title: contractNames.get(imp.module) ?? imp.module,
         names: imp.items.flatMap((it) => it.name === null ? [] : [it.name]),
+        kind: (theoryModules.has(imp.module) ? "theory" : "contract") as "contract" | "theory",
       }));
       const home = links.home(box.element);
       const homeView = home === "layers" ? null : home;
@@ -330,6 +379,38 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       diagrams.push(promisesEntry(box, promisesSvg(box)));
       diagrams.push(typesEntry(types, await typesSvg(types)));
       if (table !== undefined) diagrams.push(accessEntry(table, accessSvg(table)));
+    }
+
+    const importedByMap = new Map<string, { readonly module: string; readonly title: string; readonly names: readonly string[]; readonly kind: "contract" | "theory" }[]>();
+    for (const m of allVdmModules) {
+      const importerKind: "contract" | "theory" = theoryModules.has(m.name) && !owner.has(m.name) ? "theory" : "contract";
+      for (const imp of m.imports) {
+        const list = importedByMap.get(imp.module) ?? [];
+        list.push({
+          module: m.name,
+          title: contractNames.get(m.name) ?? m.name,
+          names: imp.items.flatMap((it) => it.name === null ? [] : [it.name]),
+          kind: importerKind,
+        });
+        importedByMap.set(imp.module, list);
+      }
+    }
+
+    for (const m of theoryModuleList) {
+      const box = projectBox(m, obligations, "theory");
+      const types = projectTypes(vdm.project, m.name, obligations, "theory");
+      const glossary = glossaries.get(m.name)!;
+      const imports = m.imports.map((imp) => ({
+        module: imp.module,
+        title: contractNames.get(imp.module) ?? imp.module,
+        names: imp.items.flatMap((it) => it.name === null ? [] : [it.name]),
+        kind: (theoryModules.has(imp.module) ? "theory" : "contract") as "contract" | "theory",
+      }));
+      const importedBy = importedByMap.get(m.name) ?? [];
+      const modPOs = obligations.filter((o) => o.module === m.name);
+      diagrams.push(theorySummaryEntry(m, box, glossary, theorySummaryHtml(m, box, types, glossary, modPOs, { imports, importedBy })));
+      diagrams.push(promisesEntry(box, promisesSvg(box), `theory:${m.name}`));
+      diagrams.push(typesEntry(types, await typesSvg(types), `theory:${m.name}`));
     }
 
     if (compositions.length > 0) {
@@ -562,13 +643,24 @@ function boxEntry(links: Links, box: BoxDiagram, svg: SvgPart): SiteDiagram {
   };
 }
 
-function promisesEntry(box: BoxDiagram, svg: SvgPart): SiteDiagram {
-  return { id: `promises:${box.module}`, file: `promises-${box.module}.png`, kind: "promises", audience: "review", title: `Promises · ${box.module}`, description: box.element, parent: `box:${box.module}`, content: { kind: "svg", svg }, nodes: boxNodes(box), edges: [] };
+function theorySummaryEntry(module: VdmModule, box: BoxDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
+  const typeNodes = module.definitions.flatMap((d) => (d.category === "type" ? [`type:${d.name}`] : []));
+  return {
+    id: `theory:${box.module}`, file: `theory-${box.module}.png`, kind: "theory", audience: "both",
+    title: `理论代数 · ${glossary.moduleTitle}`, description: glossary.moduleSummary || "纯 VDM-SL 领域理论", parent: "layers",
+    content: { kind: "html", html },
+    nodes: [...typeNodes, ...box.ports.map((p) => p.name)],
+    edges: [],
+  };
 }
 
-function typesEntry(types: TypesDiagram, svg: SvgPart): SiteDiagram {
+function promisesEntry(box: BoxDiagram, svg: SvgPart, parent: string = `box:${box.module}`): SiteDiagram {
+  return { id: `promises:${box.module}`, file: `promises-${box.module}.png`, kind: "promises", audience: "review", title: `Promises · ${box.module}`, description: box.element, parent, content: { kind: "svg", svg }, nodes: boxNodes(box), edges: [] };
+}
+
+function typesEntry(types: TypesDiagram, svg: SvgPart, parent: string = `box:${types.module}`): SiteDiagram {
   return {
-    id: `types:${types.module}`, file: `types-${types.module}.png`, kind: "types", audience: "review", title: `Contract types · ${types.module}`, description: types.element, parent: `box:${types.module}`,
+    id: `types:${types.module}`, file: `types-${types.module}.png`, kind: "types", audience: "review", title: `Contract types · ${types.module}`, description: types.element, parent,
     content: { kind: "svg", svg },
     nodes: types.nodes.map((n) => n.id),
     edges: types.edges.map((e) => ({ source: e.source, target: e.target, label: e.fields.length > 0 ? e.fields.join(", ") : null })),

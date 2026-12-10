@@ -6,12 +6,19 @@ function createInspectorController(ctx) {
   var openOps = new Set();
   var expandedChildren = false;
   var isDragging = false;
+  var dragEngaged = false;
+  var dragSource = null;
+  var dragStartedOnInteractive = false;
   var activeTouchId = null;
+  var dragStartX = 0;
   var dragStartY = 0;
   var dragStartTime = 0;
   var dragCurrentDy = 0;
+  var dragDeadzone = 0;
   var dragWasExpanded = false;
   var suppressHandleClickUntil = 0;
+  var suppressHeaderClickUntil = 0;
+  var collapseCooldownUntil = 0;
   var snapTimer = null;
 
   function ensureStyles() {
@@ -32,12 +39,14 @@ function createInspectorController(ctx) {
       ".insp-close-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
       ".insp-cta-row{display:flex;gap:8px;flex-wrap:wrap;}",
       ".insp-cta-row-mobile-only{display:none;}",
+      ".insp-cta-lbl-mobile{display:none;}",
       ".insp-cta{border:none;border-radius:7px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;line-height:1.3;touch-action:manipulation;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1),border-color 140ms cubic-bezier(0.23,1,0.32,1);}",
       ".insp-cta-primary{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
       ".insp-cta-contract{background:var(--wb-contract-soft);color:var(--wb-contract-ink);}",
       ".insp-cta-neutral{background:var(--wb-subtle);color:var(--wb-ink);}",
       ".insp-cta-flow{display:none;background:var(--wb-subtle);color:var(--wb-ink);}",
       ".insp-cta-danger{background:var(--wb-danger-soft);color:var(--wb-danger);}",
+      ".insp-cta.insp-cta-inline{display:none;}",
       ".insp-cta:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
       "#inspector-tabs{padding:8px 12px;border-bottom:1px solid var(--wb-line);background:var(--wb-surface);flex:0 0 auto;}",
       "#inspector-tabs:empty{display:none;}",
@@ -145,14 +154,7 @@ function createInspectorController(ctx) {
       ".insp-full-behavior:hover{background:color-mix(in srgb,var(--wb-accent) 12%,var(--wb-accent-soft));}",
       "#inspector details.formula>summary:hover{background:color-mix(in srgb,var(--wb-ink) 8%,var(--wb-subtle));color:var(--wb-ink);}",
       "}",
-      "@media (max-width: 768px){",
-      ".insp-sheet-handle{display:flex;align-items:center;justify-content:center;width:100%;height:44px;min-height:44px;padding:0;border:none;background:var(--wb-surface);cursor:grab;flex:0 0 auto;touch-action:none;-webkit-tap-highlight-color:transparent;}",
-      ".insp-sheet-handle:active{cursor:grabbing;}",
-      ".insp-sheet-handle:active .insp-sheet-pill{transform:scaleX(1.12);background:var(--wb-muted);}",
-      ".insp-sheet-handle:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-2px;}",
-      "#inspector-head{padding:2px 16px 12px;gap:10px;}",
-      "}",
-      "@media (max-width: 768px), (pointer: coarse){",
+      "@media (pointer: coarse){",
       ".insp-close-btn{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:10px;}",
       ".insp-title{font-size:17px;line-height:1.3;}",
       ".insp-sub{font-size:13px;}",
@@ -187,9 +189,67 @@ function createInspectorController(ctx) {
       ".insp-diag-msg{font-size:14px;}",
       ".insp-po-kv{font-size:12.5px;padding:7px 10px;}",
       "#inspector details.formula>summary{min-height:44px;padding:10px 12px;font-size:13.5px;display:flex;align-items:center;gap:6px;}",
-      "}",
-      "@media (pointer: coarse){",
       "#inspector input,#inspector textarea,#inspector select{font-size:16px;min-height:44px;}",
+      "}",
+      "@media (max-width: 768px){",
+      ".insp-sheet-handle{display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;height:18px;min-height:18px;padding:7px 0 5px;border:none;background:var(--wb-surface);cursor:grab;flex:0 0 auto;touch-action:none;-webkit-tap-highlight-color:transparent;}",
+      ".insp-sheet-handle:active{cursor:grabbing;}",
+      ".insp-sheet-handle:active .insp-sheet-pill{transform:scaleX(1.12);background:var(--wb-muted);}",
+      ".insp-sheet-handle:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-2px;}",
+      "#inspector-head{padding:1px 12px 5px;gap:6px;border-bottom:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}",
+      "#inspector-head.insp-head-no-tabs{border-bottom:1px solid var(--wb-line);}",
+      "#inspector-head.insp-head-has-actions{padding:1px 12px 8px;gap:6px;}",
+      ".insp-head-top{align-items:center;gap:8px;min-height:40px;}",
+      ".insp-icon{width:28px;height:28px;border-radius:7px;}",
+      ".insp-icon svg{width:16px;height:16px;}",
+      ".insp-title-wrap{flex-direction:row;align-items:baseline;gap:6px;min-width:0;flex:1 1 auto;overflow:hidden;}",
+      ".insp-title{font-size:16px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}",
+      ".insp-sub{font-size:12px;line-height:1.25;flex:0 0 auto;flex-wrap:nowrap;white-space:nowrap;}",
+      ".insp-sub-sep,.insp-sub-tech{display:none;}",
+      "#inspector.is-expanded .insp-title-wrap{flex-wrap:wrap;overflow:visible;}",
+      "#inspector.is-expanded .insp-title{white-space:normal;overflow:visible;text-overflow:clip;}",
+      ".insp-close-btn{width:40px;height:40px;min-width:40px;min-height:40px;border-radius:9px;}",
+      ".insp-cta-lbl-desktop{display:none;}",
+      ".insp-cta-lbl-mobile{display:inline;}",
+      ".insp-cta-row-mobile-only{display:flex;}",
+      ".insp-cta-flow{display:inline-flex;}",
+      ".insp-cta-row-single-inline,.insp-cta-row.insp-cta-row-single-inline{display:none;}",
+      ".insp-cta{min-height:40px;padding:8px 12px;font-size:13.5px;border-radius:9px;justify-content:center;}",
+      ".insp-cta.insp-cta-inline{display:inline-flex;flex:0 0 auto;min-height:36px;height:36px;padding:0 12px;font-size:13px;border-radius:999px;white-space:nowrap;gap:4px;}",
+      ".insp-mobile-actions{flex-wrap:nowrap;gap:6px;padding:0;}",
+      ".insp-mobile-actions .insp-cta{flex:1 1 0;min-width:0;min-height:36px;height:36px;padding:0 10px;font-size:13px;border-radius:9px;white-space:nowrap;gap:4px;}",
+      "#inspector-tabs{padding:0 12px 6px;border-bottom:1px solid var(--wb-line);}",
+      ".insp-tablist{padding:2px;border-radius:9px;gap:3px;}",
+      ".insp-tab{min-height:36px;padding:4px 6px;font-size:13.5px;line-height:1.2;border-radius:7px;min-width:0;}",
+      ".insp-tab-count{font-size:12px;}",
+      "#inspector-body{padding:10px 14px 24px;gap:10px;font-size:14px;line-height:1.5;}",
+      "#inspector-body.insp-fade-bottom{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent 100%);}",
+      ".insp-sec{gap:8px;padding-top:10px;}",
+      ".insp-sec-title{font-size:14px;}",
+      ".insp-desc{font-size:14px;line-height:1.5;}",
+      ".insp-meta-grid{gap:6px;}",
+      ".insp-meta-cell{padding:8px 10px;gap:2px;border-radius:8px;}",
+      ".insp-meta-k{font-size:11.5px;line-height:1.3;}",
+      ".insp-meta-v{font-size:13.5px;line-height:1.35;}",
+      ".insp-chip{font-size:12px;padding:4px 8px;}",
+      ".insp-chip-btn{min-height:36px;padding:6px 10px;font-size:13px;border-radius:7px;}",
+      ".insp-link-btn{min-height:38px;padding:6px 10px;font-size:13px;border-radius:7px;}",
+      ".insp-rel-row{padding:9px 11px;gap:5px;border-radius:9px;}",
+      ".insp-rel-target{min-height:38px;padding:4px 2px;font-size:14px;}",
+      ".insp-rel-label{font-size:13.5px;line-height:1.45;}",
+      ".insp-op-head{min-height:44px;padding:10px 12px;font-size:14px;}",
+      ".insp-op-body{padding:0 12px 12px;font-size:13.5px;line-height:1.55;}",
+      ".insp-field-row{padding:8px 10px;gap:3px;}",
+      ".insp-field-name{font-size:13.5px;}",
+      ".insp-field-type{font-size:12.5px;}",
+      ".insp-wiring-item{padding:10px 12px;gap:8px;border-radius:9px;}",
+      ".insp-wiring-title{font-size:14.5px;}",
+      ".insp-full-btn{min-height:40px;padding:8px 12px;font-size:13.5px;border-radius:9px;}",
+      ".insp-diag-item{padding:9px 11px;gap:5px;}",
+      ".insp-diag-top{font-size:12px;}",
+      ".insp-diag-msg{font-size:13.5px;}",
+      ".insp-po-kv{font-size:12px;padding:6px 9px;}",
+      "#inspector details.formula>summary{min-height:40px;padding:8px 10px;font-size:13px;display:flex;align-items:center;gap:6px;}",
       "}",
       "@media (prefers-color-scheme: dark){",
       ".insp-tablist{background:var(--wb-inset);border:1px solid var(--wb-line);}",
@@ -1020,15 +1080,29 @@ function createInspectorController(ctx) {
     if (activeTab === "contract" && !hasContract) activeTab = "overview";
     if (activeTab === "wiring" && !hasWirings) activeTab = "overview";
 
-    var ctas = [];
+    var ctaItems = [];
     var hasDesktopCta = false;
     if (nodeCtx.drillViewId) {
       hasDesktopCta = true;
-      ctas.push('<button type="button" class="insp-cta insp-cta-primary" data-insp-open="' + esc(nodeCtx.drillViewId) + '"><span>进入子视图</span>' + icon("arrowRight", 14) + '</button>');
+      ctaItems.push({
+        cls: "insp-cta-primary",
+        attrs: 'data-insp-open="' + esc(nodeCtx.drillViewId) + '"',
+        desktopLabel: "进入子视图",
+        mobileLabel: "进入下层",
+        iconName: "arrowRight",
+        iconSize: 14
+      });
     }
     if (nodeCtx.contractModule && ctx.byId.has("contract:" + nodeCtx.contractModule)) {
       hasDesktopCta = true;
-      ctas.push('<button type="button" class="insp-cta insp-cta-contract" data-insp-open="contract:' + esc(nodeCtx.contractModule) + '"><span>阅读完整契约</span>' + icon("arrowRight", 14) + '</button>');
+      ctaItems.push({
+        cls: "insp-cta-contract",
+        attrs: 'data-insp-open="contract:' + esc(nodeCtx.contractModule) + '"',
+        desktopLabel: "阅读完整契约",
+        mobileLabel: "阅读契约",
+        iconName: "arrowRight",
+        iconSize: 14
+      });
     }
     if (hasWirings) {
       var firstWiring = nodeCtx.wirings[0];
@@ -1036,12 +1110,30 @@ function createInspectorController(ctx) {
       var firstTraceKey = firstWiring.traces && firstWiring.traces.violation
         ? "violation"
         : (firstTraceKeys.length > 0 ? firstTraceKeys.slice().sort()[0] : "");
-      ctas.push(
-        '<button type="button" class="insp-cta insp-cta-flow" data-insp-flow="' + esc(firstWiring.module) + '"' +
-          (firstTraceKey ? ' data-insp-trace="' + esc(firstTraceKey) + '"' : "") +
-        '><span>播放关联流程</span>' + icon("play", 13) + '</button>'
-      );
+      ctaItems.push({
+        cls: "insp-cta-flow",
+        attrs: 'data-insp-flow="' + esc(firstWiring.module) + '"' + (firstTraceKey ? ' data-insp-trace="' + esc(firstTraceKey) + '"' : ""),
+        desktopLabel: "播放关联流程",
+        mobileLabel: "播放流程",
+        iconName: "play",
+        iconSize: 13
+      });
     }
+
+    var singleInline = ctaItems.length === 1;
+    var inlineCtaHtml = singleInline
+      ? '<button type="button" class="insp-cta insp-cta-inline ' + ctaItems[0].cls + '" ' + ctaItems[0].attrs + '><span>' + ctaItems[0].mobileLabel + '</span>' + icon(ctaItems[0].iconName, ctaItems[0].iconSize) + '</button>'
+      : "";
+    var ctasHtml = ctaItems.map(function (item) {
+      return '<button type="button" class="insp-cta ' + item.cls + '" ' + item.attrs + '>' +
+        '<span class="insp-cta-lbl-desktop">' + item.desktopLabel + '</span>' +
+        '<span class="insp-cta-lbl-mobile">' + item.mobileLabel + '</span>' +
+        icon(item.iconName, item.iconSize) +
+      '</button>';
+    }).join("");
+
+    headEl.classList.remove("insp-head-no-tabs");
+    headEl.classList.toggle("insp-head-has-actions", ctaItems.length >= 2);
 
     headEl.innerHTML =
       '<div class="insp-head-top">' +
@@ -1049,13 +1141,14 @@ function createInspectorController(ctx) {
         '<div class="insp-title-wrap">' +
           '<h2 class="insp-title">' + esc(nodeCtx.title) + '</h2>' +
           '<div class="insp-sub"><span>' + esc(nodeCtx.kindLabel) + '</span>' +
-            (nodeCtx.technology ? '<span>·</span><span>' + esc(nodeCtx.technology) + '</span>' : "") +
+            (nodeCtx.technology ? '<span class="insp-sub-sep">·</span><span class="insp-sub-tech">' + esc(nodeCtx.technology) + '</span>' : "") +
           '</div>' +
         '</div>' +
+        inlineCtaHtml +
         '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 15) + '</button>' +
       '</div>' +
-      (ctas.length > 0
-        ? '<div class="insp-cta-row insp-mobile-actions' + (hasDesktopCta ? "" : " insp-cta-row-mobile-only") + '">' + ctas.join("") + '</div>'
+      (ctaItems.length > 0
+        ? '<div class="insp-cta-row insp-mobile-actions' + (hasDesktopCta ? "" : " insp-cta-row-mobile-only") + (singleInline ? " insp-cta-row-single-inline" : "") + '">' + ctasHtml + '</div>'
         : "");
 
     var tabs = [
@@ -1157,6 +1250,9 @@ function createInspectorController(ctx) {
       ? "下层关系汇总"
       : (sceneEdge && sceneEdge.dashed ? "异步 / 间接连接" : "架构连接");
     if (rels.length > 1) headSub += " · " + rels.length + " 条关系";
+
+    headEl.classList.add("insp-head-no-tabs");
+    headEl.classList.remove("insp-head-has-actions");
 
     headEl.innerHTML =
       '<div class="insp-head-top">' +
@@ -1276,6 +1372,34 @@ function createInspectorController(ctx) {
       '</section>';
   }
 
+  function isMobileSheet() {
+    return Boolean(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+  }
+
+  function syncBodyFade() {
+    var bodyEl = getEl("inspector-body");
+    if (!bodyEl) return;
+    var hasMore = isMobileSheet() && (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight > 6);
+    bodyEl.classList.toggle("insp-fade-bottom", hasMore);
+  }
+
+  function scheduleBodyFadeSync() {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(syncBodyFade);
+    } else {
+      syncBodyFade();
+    }
+  }
+
+  function resetDragState() {
+    isDragging = false;
+    dragEngaged = false;
+    dragSource = null;
+    dragStartedOnInteractive = false;
+    activeTouchId = null;
+    dragDeadzone = 0;
+  }
+
   function clearSnapTimer() {
     if (snapTimer !== null) {
       clearTimeout(snapTimer);
@@ -1293,9 +1417,14 @@ function createInspectorController(ctx) {
   function setExpanded(expanded) {
     var insp = getEl("inspector");
     if (!insp) return;
+    var wasExpanded = insp.classList.contains("is-expanded");
     var next = Boolean(expanded);
     insp.classList.toggle("is-expanded", next);
     syncHandleExpanded(next);
+    if (wasExpanded && !next) {
+      collapseCooldownUntil = Date.now() + 350;
+    }
+    scheduleBodyFadeSync();
   }
 
   function snapBackTransform(insp) {
@@ -1304,6 +1433,7 @@ function createInspectorController(ctx) {
     if (reduced) {
       insp.style.transition = "";
       insp.style.transform = "";
+      scheduleBodyFadeSync();
       return;
     }
     insp.style.transition = "transform 200ms cubic-bezier(0.32, 0.72, 0, 1)";
@@ -1313,14 +1443,14 @@ function createInspectorController(ctx) {
       if (!isDragging) {
         insp.style.transition = "";
         insp.style.transform = "";
+        scheduleBodyFadeSync();
       }
     }, 220);
   }
 
   function dismissInspector() {
     clearSnapTimer();
-    isDragging = false;
-    activeTouchId = null;
+    resetDragState();
     var insp = getEl("inspector");
     if (insp) {
       insp.style.transition = "";
@@ -1347,6 +1477,135 @@ function createInspectorController(ctx) {
     return null;
   }
 
+  function beginSheetDrag(insp, source, e) {
+    if (source === "head" && !isMobileSheet()) return;
+    if (activeTouchId !== null || !e.changedTouches || e.changedTouches.length === 0) return;
+    var t = e.changedTouches[0];
+    var interactive = source === "head" && Boolean(
+      e.target && e.target.closest && e.target.closest("button, a, input, select, textarea, [role='button']")
+    );
+    activeTouchId = t.identifier;
+    dragSource = source;
+    dragStartedOnInteractive = interactive;
+    dragStartX = t.clientX;
+    dragStartY = t.clientY;
+    dragStartTime = Date.now();
+    dragCurrentDy = 0;
+    dragDeadzone = 0;
+    dragWasExpanded = insp.classList.contains("is-expanded");
+    if (source === "handle") {
+      isDragging = true;
+      dragEngaged = true;
+      clearSnapTimer();
+      insp.style.transition = "none";
+    } else {
+      isDragging = false;
+      dragEngaged = false;
+    }
+  }
+
+  function moveSheetDrag(insp, e) {
+    if (activeTouchId === null) return;
+    var t = findTrackedTouch(e.touches) || findTrackedTouch(e.changedTouches);
+    if (!t) return;
+    var rawDx = t.clientX - dragStartX;
+    var rawDy = t.clientY - dragStartY;
+    if (!dragEngaged) {
+      var threshold = dragStartedOnInteractive ? 10 : 4;
+      if (Math.abs(rawDy) <= threshold) return;
+      if (Math.abs(rawDx) > Math.abs(rawDy)) {
+        resetDragState();
+        return;
+      }
+      dragEngaged = true;
+      isDragging = true;
+      dragDeadzone = rawDy > 0 ? threshold : -threshold;
+      dragStartTime = Date.now();
+      clearSnapTimer();
+      insp.style.transition = "none";
+    }
+    e.preventDefault();
+    var effectiveDy = rawDy - dragDeadzone;
+    dragCurrentDy = effectiveDy;
+    if (effectiveDy > 0) {
+      insp.style.transform = "translateY(" + Math.round(effectiveDy) + "px)";
+    } else if (effectiveDy < 0) {
+      var damped = -Math.min(28, Math.pow(Math.abs(effectiveDy), 0.7));
+      insp.style.transform = "translateY(" + damped.toFixed(1) + "px)";
+    } else {
+      insp.style.transform = "translateY(0)";
+    }
+  }
+
+  function endSheetDrag(insp, e) {
+    if (activeTouchId === null) return;
+    var t = findTrackedTouch(e.changedTouches);
+    if (!t && e.touches && e.touches.length > 0) return;
+    var src = dragSource;
+    var wasEngaged = dragEngaged;
+    var finalDy = t ? (t.clientY - dragStartY - dragDeadzone) : dragCurrentDy;
+    var elapsed = Math.max(1, Date.now() - dragStartTime);
+    var velocity = finalDy / elapsed;
+    resetDragState();
+
+    if (!wasEngaged) return;
+
+    if (src === "handle" && Math.abs(finalDy) < 8) {
+      suppressHandleClickUntil = Date.now() + 400;
+      insp.style.transition = "";
+      insp.style.transform = "";
+      setExpanded(!insp.classList.contains("is-expanded"));
+      return;
+    }
+
+    if (src === "handle") suppressHandleClickUntil = Date.now() + 400;
+    else suppressHeaderClickUntil = Date.now() + 400;
+
+    if (finalDy < 0) {
+      if (finalDy <= -24 || velocity < -0.11) {
+        setExpanded(true);
+      }
+      snapBackTransform(insp);
+      return;
+    }
+
+    if (finalDy >= 12 && (finalDy > 72 || velocity > 0.11)) {
+      dismissInspector();
+      return;
+    }
+
+    if (dragWasExpanded && finalDy > 24) {
+      setExpanded(false);
+    }
+    snapBackTransform(insp);
+  }
+
+  function cancelSheetDrag(insp) {
+    if (activeTouchId === null) return;
+    var wasEngaged = dragEngaged;
+    resetDragState();
+    if (wasEngaged) {
+      snapBackTransform(insp);
+    }
+  }
+
+  function attachDragSurface(el, insp, source) {
+    if (!el || el.__ssotDragBound) return;
+    el.__ssotDragBound = true;
+    el.addEventListener("touchstart", function (e) {
+      beginSheetDrag(insp, source, e);
+    }, { passive: true });
+    el.addEventListener("touchmove", function (e) {
+      moveSheetDrag(insp, e);
+    }, { passive: false });
+    el.addEventListener("touchend", function (e) {
+      endSheetDrag(insp, e);
+    }, { passive: true });
+    el.addEventListener("touchcancel", function () {
+      cancelSheetDrag(insp);
+    }, { passive: true });
+  }
+
   function ensureSheetHandle(insp) {
     if (!insp) return null;
     var existing = insp.querySelector(".insp-sheet-handle");
@@ -1359,80 +1618,7 @@ function createInspectorController(ctx) {
     handle.innerHTML = '<span class="insp-sheet-pill" aria-hidden="true"></span>';
     insp.insertBefore(handle, insp.firstChild);
 
-    handle.addEventListener("touchstart", function (e) {
-      if (isDragging || !e.changedTouches || e.changedTouches.length === 0) return;
-      var t = e.changedTouches[0];
-      isDragging = true;
-      activeTouchId = t.identifier;
-      dragStartY = t.clientY;
-      dragStartTime = Date.now();
-      dragCurrentDy = 0;
-      dragWasExpanded = insp.classList.contains("is-expanded");
-      clearSnapTimer();
-      insp.style.transition = "none";
-    }, { passive: true });
-
-    handle.addEventListener("touchmove", function (e) {
-      if (!isDragging) return;
-      var t = findTrackedTouch(e.touches) || findTrackedTouch(e.changedTouches);
-      if (!t) return;
-      e.preventDefault();
-      var rawDy = t.clientY - dragStartY;
-      dragCurrentDy = rawDy;
-      if (rawDy > 0) {
-        insp.style.transform = "translateY(" + Math.round(rawDy) + "px)";
-      } else if (rawDy < 0) {
-        var damped = -Math.min(28, Math.pow(Math.abs(rawDy), 0.7));
-        insp.style.transform = "translateY(" + damped.toFixed(1) + "px)";
-      } else {
-        insp.style.transform = "translateY(0)";
-      }
-    }, { passive: false });
-
-    handle.addEventListener("touchend", function (e) {
-      if (!isDragging) return;
-      var t = findTrackedTouch(e.changedTouches);
-      if (!t && e.touches && e.touches.length > 0) return;
-      var finalDy = t ? (t.clientY - dragStartY) : dragCurrentDy;
-      var elapsed = Math.max(1, Date.now() - dragStartTime);
-      var velocity = finalDy / elapsed;
-      isDragging = false;
-      activeTouchId = null;
-
-      if (Math.abs(finalDy) < 8) {
-        suppressHandleClickUntil = Date.now() + 400;
-        insp.style.transition = "";
-        insp.style.transform = "";
-        setExpanded(!insp.classList.contains("is-expanded"));
-        return;
-      }
-
-      suppressHandleClickUntil = Date.now() + 400;
-      if (finalDy < 0) {
-        if (finalDy <= -24 || velocity < -0.11) {
-          setExpanded(true);
-        }
-        snapBackTransform(insp);
-        return;
-      }
-
-      if (finalDy >= 12 && (finalDy > 72 || velocity > 0.11)) {
-        dismissInspector();
-        return;
-      }
-
-      if (dragWasExpanded && finalDy > 24) {
-        setExpanded(false);
-      }
-      snapBackTransform(insp);
-    }, { passive: true });
-
-    handle.addEventListener("touchcancel", function () {
-      if (!isDragging) return;
-      isDragging = false;
-      activeTouchId = null;
-      snapBackTransform(insp);
-    }, { passive: true });
+    attachDragSurface(handle, insp, "handle");
 
     handle.addEventListener("click", function (e) {
       e.preventDefault();
@@ -1445,8 +1631,7 @@ function createInspectorController(ctx) {
 
   function close() {
     clearSnapTimer();
-    isDragging = false;
-    activeTouchId = null;
+    resetDragState();
     var insp = getEl("inspector");
     if (insp) {
       insp.classList.remove("open");
@@ -1454,6 +1639,8 @@ function createInspectorController(ctx) {
       insp.style.transition = "";
       insp.style.transform = "";
     }
+    var bodyEl = getEl("inspector-body");
+    if (bodyEl) bodyEl.classList.remove("insp-fade-bottom");
     syncHandleExpanded(false);
     syncInspectInput("");
   }
@@ -1492,6 +1679,7 @@ function createInspectorController(ctx) {
       var bodyEl = getEl("inspector-body");
       if (bodyEl) bodyEl.scrollTop = 0;
     }
+    scheduleBodyFadeSync();
   }
 
   function focusSelector(selector) {
@@ -1526,6 +1714,42 @@ function createInspectorController(ctx) {
     insp.__ssotInspBound = true;
     ensureSheetHandle(insp);
 
+    var headEl = getEl("inspector-head");
+    if (headEl) {
+      attachDragSurface(headEl, insp, "head");
+      headEl.addEventListener("click", function (e) {
+        if (Date.now() < suppressHeaderClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
+
+    var bodyEl = getEl("inspector-body");
+    if (bodyEl) {
+      bodyEl.addEventListener("scroll", function () {
+        if (
+          isMobileSheet() &&
+          !isDragging &&
+          Date.now() >= collapseCooldownUntil &&
+          insp.classList.contains("open") &&
+          !insp.classList.contains("is-expanded") &&
+          bodyEl.scrollTop > 12
+        ) {
+          setExpanded(true);
+        }
+        syncBodyFade();
+      }, { passive: true });
+    }
+
+    insp.addEventListener("transitionend", function (e) {
+      if (e.target === insp && e.propertyName === "max-height") {
+        syncBodyFade();
+      }
+    });
+
+    window.addEventListener("resize", scheduleBodyFadeSync, { passive: true });
+
     insp.addEventListener("click", function (e) {
       var closeBtn = e.target.closest("[data-insp-close]");
       if (closeBtn) {
@@ -1538,6 +1762,9 @@ function createInspectorController(ctx) {
         e.preventDefault();
         activeTab = tabBtn.dataset.inspTab;
         render();
+        var scrollBody = getEl("inspector-body");
+        if (scrollBody) scrollBody.scrollTop = 0;
+        scheduleBodyFadeSync();
         return;
       }
       var opBtn = e.target.closest("[data-insp-op]");

@@ -14,6 +14,7 @@ function createCanvasController(ctx) {
   const drillTip = document.getElementById("drill-tip");
   const inspectorEl = document.getElementById("inspector");
   const flowPlayerEl = document.getElementById("flow-player");
+  const hudTopEl = document.getElementById("hud-top-bar");
 
   const views = new Map();
   let activeDiagram = null;
@@ -28,6 +29,7 @@ function createCanvasController(ctx) {
   let suppressClickTimer = 0;
   let animRaf = 0;
   let resizeRaf = 0;
+  let ensureRaf = 0;
   let lastFlowFocusKey = "";
   let lastFlowGroupKey = "";
 
@@ -90,6 +92,10 @@ function createCanvasController(ctx) {
       cancelAnimationFrame(animRaf);
       animRaf = 0;
     }
+    if (ensureRaf) {
+      cancelAnimationFrame(ensureRaf);
+      ensureRaf = 0;
+    }
   }
 
   function safePadding() {
@@ -112,20 +118,23 @@ function createCanvasController(ctx) {
       return { padTop, padBottom, padLeft, padRight };
     }
     if (portrait) {
-      const hostBottom = inHostFrame ? 108 : 0;
-      const padTop = 64;
+      const hostBottom = inHostFrame ? 104 : 0;
+      const hudBottom = hudTopEl ? Math.round(hudTopEl.getBoundingClientRect().bottom - canvasRect.top) : 56;
+      const padTop = Math.max(56, hudBottom + 6);
       const baseBottom = hostBottom + 66;
       let padBottom = baseBottom;
       if (inspOpen) {
         const inspRect = inspectorEl.getBoundingClientRect();
-        const inspH = inspRect.height > 0 ? Math.round(inspRect.height) : Math.round(Math.min(window.innerHeight * 0.48, 380));
-        padBottom = Math.max(padBottom, inspH + hostBottom + 12);
+        const inspBottomStyle = parseFloat(getComputedStyle(inspectorEl).bottom);
+        const inspBottom = Number.isFinite(inspBottomStyle) ? Math.round(inspBottomStyle) : hostBottom;
+        const inspH = inspRect.height > 0 ? Math.round(inspRect.height) : Math.round(Math.min(window.innerHeight * 0.6, Math.max(180, window.innerHeight - 150 - inspBottom)));
+        padBottom = Math.max(baseBottom, inspH + inspBottom + 8);
       } else if (flowOpen) {
         const flowH = hasFlowBox ? Math.round(flowRect.height) : 210;
         padBottom = Math.max(padBottom, flowH + hostBottom + 16);
       }
       const padLeft = 16;
-      const padRight = 64;
+      const padRight = inspOpen ? 16 : 64;
       return { padTop, padBottom, padLeft, padRight };
     }
     let padTop = 104;
@@ -212,7 +221,7 @@ function createCanvasController(ctx) {
     if (rect.width <= 0 || rect.height <= 0 || box.width <= 0 || box.height <= 0) return;
     const pad = safePadding();
     const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
-    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    const availH = Math.max(64, rect.height - pad.padTop - pad.padBottom);
     const rawScale = Math.min(availW / box.width, availH / box.height);
     const scale = Math.min(maxScale, Math.max(minScale, rawScale));
     const cx = box.x + box.width / 2;
@@ -237,7 +246,7 @@ function createCanvasController(ctx) {
     if (rect.width <= 0 || rect.height <= 0) return 0;
     const pad = safePadding();
     const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
-    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    const availH = Math.max(64, rect.height - pad.padTop - pad.padBottom);
     return Math.min(availW / box.width, availH / box.height);
   }
 
@@ -258,7 +267,7 @@ function createCanvasController(ctx) {
     const rect = canvasEl.getBoundingClientRect();
     const pad = safePadding();
     const availW = Math.max(120, rect.width - pad.padLeft - pad.padRight);
-    const availH = Math.max(120, rect.height - pad.padTop - pad.padBottom);
+    const availH = Math.max(64, rect.height - pad.padTop - pad.padBottom);
     const v = viewOf(activeDiagram.id);
     if (box.width * v.scale <= availW && box.height * v.scale <= availH) {
       const cx = box.x + box.width / 2;
@@ -1775,12 +1784,55 @@ function createCanvasController(ctx) {
 
   function ensureNodeInSafeViewport(nodeId) {
     if (!activeDiagram || !nodeId) return;
-    const item = nodeById.get(nodeId) || frameById.get(nodeId);
-    if (!item) return;
-    const box = { x: item.x - 16, y: item.y - 16, width: item.width + 32, height: item.height + 32 };
-    if (!isBoxInSafeViewport(box)) {
-      panBoxIntoSafeViewport(box, window.innerWidth <= 768 ? 0.32 : 0.45);
+    if (ensureRaf) {
+      cancelAnimationFrame(ensureRaf);
+      ensureRaf = 0;
     }
+    const targetDiagramId = activeDiagram.id;
+    ensureRaf = requestAnimationFrame(() => {
+      ensureRaf = 0;
+      if (!activeDiagram || activeDiagram.id !== targetDiagramId || !canvasEl) return;
+      const item = nodeById.get(nodeId) || frameById.get(nodeId);
+      if (!item) return;
+      const portrait = window.innerHeight > 540 && window.innerWidth <= 768;
+      const inspOpen = Boolean(inspectorEl && inspectorEl.classList.contains("open"));
+      if (portrait && inspOpen && nodeById.has(nodeId)) {
+        const rect = canvasEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const inHostFrame = document.documentElement.classList.contains("in-artideck");
+        const hostBottom = inHostFrame ? 104 : 0;
+        const hudBottom = hudTopEl ? Math.max(0, hudTopEl.getBoundingClientRect().bottom - rect.top) : 56;
+        const inspRect = inspectorEl.getBoundingClientRect();
+        const inspBottomStyle = parseFloat(getComputedStyle(inspectorEl).bottom);
+        const inspBottom = Number.isFinite(inspBottomStyle) ? inspBottomStyle : hostBottom;
+        const inspH = inspRect.height > 0 ? inspRect.height : Math.min(window.innerHeight * 0.6, Math.max(180, window.innerHeight - 150 - inspBottom));
+        const inspectorTop = Math.max(hudBottom + 56, rect.height - inspBottom - inspH);
+        const bandTop = hudBottom + 6;
+        const bandBottom = Math.max(bandTop + 44, inspectorTop - 6);
+        const bandH = bandBottom - bandTop;
+        const availW = Math.max(120, rect.width - 32);
+        const extraTop = item.kind === "person" ? 20 : 0;
+        const boxW = Math.max(1, item.width);
+        const boxH = Math.max(1, item.height + extraTop);
+        const v = viewOf(activeDiagram.id);
+        let scale = v.scale;
+        if (boxW * scale > availW || boxH * scale > bandH) {
+          scale = Math.min(scale, Math.max(0.28, Math.min(availW / boxW, bandH / boxH) * 0.94));
+        }
+        const cx = item.x + item.width / 2;
+        const cy = (item.y - extraTop) + boxH / 2;
+        animateTo({
+          x: Math.round(rect.width / 2 - cx * scale),
+          y: Math.round(bandTop + bandH / 2 - cy * scale),
+          scale,
+        }, true, false);
+        return;
+      }
+      const box = { x: item.x - 16, y: item.y - 16, width: item.width + 32, height: item.height + 32 };
+      if (!isBoxInSafeViewport(box)) {
+        panBoxIntoSafeViewport(box, window.innerWidth <= 768 ? 0.32 : 0.45);
+      }
+    });
   }
 
   return {

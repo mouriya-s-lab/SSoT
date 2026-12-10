@@ -573,6 +573,66 @@ export async function verifyServeViewer(): Promise<number> {
         "双指缩放结束后不应误触发节点选中与检视器打开",
       );
 
+      await mobilePage.setViewportSize({ width: 390, height: 660 });
+      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await mobilePage.click("#fit");
+      await mobilePage.waitForTimeout(320);
+      const mobileCardProbe = await mobilePage.evaluate(() => {
+        const card = document.getElementById("node-shop")!;
+        const title = card.querySelector(".wb-node-title") as HTMLElement;
+        const inner = card.querySelector(".wb-node-inner") as HTMLElement;
+        const cardRect = card.getBoundingClientRect();
+        let minTop = Infinity;
+        let maxBottom = -Infinity;
+        let visibleChildren = 0;
+        for (const child of Array.from(inner.children) as HTMLElement[]) {
+          if (getComputedStyle(child).display === "none") continue;
+          const r = child.getBoundingClientRect();
+          if (r.height <= 0) continue;
+          visibleChildren += 1;
+          minTop = Math.min(minTop, r.top);
+          maxBottom = Math.max(maxBottom, r.bottom);
+        }
+        const fillRatio = cardRect.height > 0 && maxBottom > minTop ? (maxBottom - minTop) / cardRect.height : 0;
+        return {
+          titleFontSize: parseFloat(getComputedStyle(title).fontSize),
+          visibleChildren,
+          fillRatio,
+        };
+      });
+      assert.ok(mobileCardProbe.titleFontSize >= 22, `移动端画布卡片标题字号应 >= 22px，实际 ${mobileCardProbe.titleFontSize}px`);
+      assert.ok(mobileCardProbe.visibleChildren >= 2, `移动端画布卡片应展示标题与上下文摘要，实际可见块数 ${mobileCardProbe.visibleChildren}`);
+      assert.ok(mobileCardProbe.fillRatio >= 0.6, `移动端画布卡片内容应至少占满 60% 高度以避免大片空黑，实际 ${(mobileCardProbe.fillRatio * 100).toFixed(1)}%`);
+
+      await mobilePage.tap("#node-shop");
+      await mobilePage.waitForSelector("#inspector.open");
+      await mobilePage.waitForTimeout(380);
+      const safariSheetProbe = await mobilePage.evaluate(() => {
+        const insp = document.getElementById("inspector")!.getBoundingClientRect();
+        const head = document.getElementById("inspector-head")!.getBoundingClientRect();
+        const tabs = document.getElementById("inspector-tabs")!.getBoundingClientRect();
+        const body = document.getElementById("inspector-body")!.getBoundingClientRect();
+        const hudTop = document.getElementById("hud-top-bar")!.getBoundingClientRect();
+        const node = document.getElementById("node-shop")!.getBoundingClientRect();
+        const visibleBodyH = Math.max(0, Math.min(body.bottom, insp.bottom) - Math.max(body.top, insp.top));
+        return {
+          chromeH: Math.round(head.height + tabs.height),
+          bodyH: Math.round(visibleBodyH),
+          nodeTop: Math.round(node.top),
+          nodeBottom: Math.round(node.bottom),
+          hudBottom: Math.round(hudTop.bottom),
+          inspTop: Math.round(insp.top),
+        };
+      });
+      assert.ok(safariSheetProbe.chromeH <= 145, `真实 iPhone Safari (390x660) 检视器顶栏总高应 <= 145px，实际 ${safariSheetProbe.chromeH}px`);
+      assert.ok(safariSheetProbe.bodyH >= 180, `真实 iPhone Safari (390x660) Peek 模式检视器正文可见高度应 >= 180px，实际 ${safariSheetProbe.bodyH}px`);
+      assert.ok(safariSheetProbe.nodeTop >= safariSheetProbe.hudBottom - 2, `选中卡片不应被顶栏遮挡 (nodeTop=${safariSheetProbe.nodeTop}, hudBottom=${safariSheetProbe.hudBottom})`);
+      assert.ok(safariSheetProbe.nodeBottom <= safariSheetProbe.inspTop + 2, `选中卡片应居中在检视器上方不被遮挡 (nodeBottom=${safariSheetProbe.nodeBottom}, inspTop=${safariSheetProbe.inspTop})`);
+      await mobilePage.keyboard.press("Escape");
+      await mobilePage.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
+      await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck"));
+
       await mobilePage.setViewportSize({ width: 844, height: 390 });
       await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const landscapeLayout = await checkHudLayout(844, 390);

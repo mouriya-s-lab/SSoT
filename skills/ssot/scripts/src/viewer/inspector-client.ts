@@ -34,7 +34,7 @@ function createInspectorController(ctx) {
       ".insp-cta:focus-visible{outline:2px solid var(--behavior-accent,#1d5bbf);outline-offset:2px;}",
       "#inspector-tabs{padding:8px 12px;border-bottom:1px solid var(--border-hairline,rgba(23,23,23,0.09));background:var(--bg-surface,#ffffff);}",
       "#inspector-tabs:empty{display:none;}",
-      ".insp-tablist{display:flex;gap:4px;background:var(--bg-subtle,#f1f2f4);padding:3px;border-radius:8px;}",
+      ".insp-tablist{width:100%;box-sizing:border-box;display:flex;gap:4px;background:var(--bg-subtle,#f1f2f4);padding:3px;border-radius:8px;}",
       ".insp-tab{flex:1 1 0;border:none;border-radius:6px;padding:6px 6px;font-family:inherit;font-size:12px;font-weight:500;color:var(--ink-secondary,#4a4a52);background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;}",
       ".insp-tab:hover{color:var(--ink-primary,#171717);}",
       ".insp-tab.active{background:var(--bg-surface,#ffffff);color:var(--ink-primary,#171717);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.06);}",
@@ -56,6 +56,7 @@ function createInspectorController(ctx) {
       ".insp-meta-cell.full{grid-column:1 / -1;}",
       ".insp-meta-k{font-size:12px;font-weight:500;color:var(--ink-muted,#5c5c66);}",
       ".insp-meta-v{font-size:12.5px;font-weight:500;color:var(--ink-primary,#171717);word-break:break-word;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
+      ".insp-meta-v .code-id{overflow-wrap:break-word;word-break:normal;}",
       ".insp-chip{border:none;border-radius:6px;padding:3px 8px;font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;background:var(--bg-subtle,#f1f2f4);color:var(--ink-primary,#171717);display:inline-flex;align-items:center;gap:4px;max-width:100%;text-align:left;}",
       ".insp-chip-btn{cursor:pointer;transition:background-color .14s ease,color .14s ease;}",
       ".insp-chip-btn:hover{background:var(--behavior-soft,#eff6ff);color:var(--behavior-ink,#1e40af);}",
@@ -115,6 +116,8 @@ function createInspectorController(ctx) {
       ".insp-diag-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;}",
       ".insp-diag-msg{font-size:12.5px;color:var(--ink-primary,#171717);word-break:break-word;}",
       ".insp-flash{animation:inspFlash 1.8s ease;}",
+      "#inspector details.formula>summary>svg{transition:transform .16s ease;flex:0 0 auto;}",
+      "#inspector details.formula[open]>summary>svg{transform:rotate(90deg);}",
       "@keyframes inspFlash{0%{background:rgba(29,91,191,0.16);border-radius:8px;}100%{background:transparent;}}",
       "@media (prefers-reduced-motion: reduce){.insp-close-btn,.insp-cta,.insp-tab,.insp-chip-btn,.insp-rel-row,.insp-op-chev,.insp-full-btn{transition:none;}.insp-flash{animation:none;}}"
     ].join("\n");
@@ -144,9 +147,38 @@ function createInspectorController(ctx) {
       check: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>',
       warn: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5l5.75 10.25H2.25L8 2.5zM8 6.5v3"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor" stroke="none"/></svg>',
       link: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3M5 11l-1.25 1.25a2.1 2.1 0 0 1-3-3L2 8m9-3l1.25-1.25a2.1 2.1 0 0 1 3 3L14 8"/></svg>',
-      box: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="2"/></svg>'
+      component: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4.75" height="4.75" rx="1"/><rect x="8.75" y="2.5" width="4.75" height="4.75" rx="1"/><rect x="2.5" y="8.75" width="4.75" height="4.75" rx="1"/><rect x="8.75" y="8.75" width="4.75" height="4.75" rx="1"/></svg>',
+      contract: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25l5 2v3.6c0 2.95-2.1 5.15-5 5.9-2.9-.75-5-2.95-5-5.9v-3.6l5-2z"/></svg>',
+      layers: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25L2 5.25 8 8.25 14 5.25 8 2.25z"/><path d="M2 8.25l6 3 6-3"/><path d="M2 11.25l6 3 6-3"/></svg>'
     };
-    return map[name] || map.box;
+    return map[name] || map.component;
+  }
+
+  function kindIcon(kind) {
+    var lib = window.__ssotIcons;
+    if (lib && typeof lib.kind === "function") return lib.kind(kind || "component");
+    if (lib && kind && typeof lib[kind] === "string") return lib[kind];
+    if (kind === "contract" || kind === "business") return icon("contract", 16);
+    if (kind === "layers" || kind === "architecture") return icon("layers", 16);
+    return icon("component", 16);
+  }
+
+  function splitIdWbr(value) {
+    return esc(value).replace(/([._])/g, "$1<wbr>");
+  }
+
+  function formatRelLocation(loc) {
+    if (!loc) return "";
+    var s = String(loc).trim();
+    if (!s) return "";
+    var normalized = s.replace(/\\/g, "/");
+    var designIdx = normalized.indexOf("/design/");
+    if (designIdx >= 0) return normalized.slice(designIdx + 1);
+    if (normalized.indexOf("/") === 0 || (normalized.length >= 3 && normalized.charAt(1) === ":" && normalized.charAt(2) === "/")) {
+      var parts = normalized.split("/").filter(Boolean);
+      return parts.slice(-2).join("/");
+    }
+    return normalized;
   }
 
   function getEl(id) {
@@ -313,9 +345,15 @@ function createInspectorController(ctx) {
 
     var title = (element && element.title) || (sceneNode && sceneNode.title) || (sceneFrame && sceneFrame.title) ||
       (diagram && diagram.nodeLabels && diagram.nodeLabels[nodeId]) || nodeId;
+    var kind = (element && element.kind) || (sceneNode && sceneNode.kind) || (sceneFrame && sceneFrame.kind) || (contractModule ? "contract" : "component");
     var kindLabel = (element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "元素";
-    var technology = (element && element.technology) || (sceneNode && sceneNode.technology) || (sceneFrame && sceneFrame.technology) || null;
-    var description = (element && element.description) || (sceneNode && sceneNode.description) || (sceneFrame && sceneFrame.description) || "";
+    var isLayersDiagram = Boolean(diagram && diagram.kind === "layers");
+    var rawSceneTech = (sceneNode && sceneNode.technology) || (sceneFrame && sceneFrame.technology) || null;
+    var safeSceneTech = rawSceneTech && !isLayersDiagram && rawSceneTech !== contractModule && rawSceneTech !== nodeId ? rawSceneTech : null;
+    var technology = element ? (element.technology || null) : safeSceneTech;
+    var rawSceneDesc = (sceneNode && sceneNode.description) || (sceneFrame && sceneFrame.description) || "";
+    var safeSceneDesc = rawSceneDesc && (!isLayersDiagram || (rawSceneDesc !== fqn && rawSceneDesc !== nodeId)) ? rawSceneDesc : "";
+    var description = (element && element.description) || (contract && contract.summary) || safeSceneDesc || "";
     var iconSvg = (element && element.iconSvg) || (sceneNode && sceneNode.iconSvg) || (sceneFrame && sceneFrame.iconSvg) || null;
     var drillViewId = (element && element.ownViewId) || (sceneNode && sceneNode.drillViewId) || (sceneFrame && sceneFrame.drillViewId) || null;
     if (drillViewId && !ctx.byId.has(drillViewId)) drillViewId = null;
@@ -330,6 +368,7 @@ function createInspectorController(ctx) {
       contract: contract,
       wirings: wirings,
       title: title,
+      kind: kind,
       kindLabel: kindLabel,
       technology: technology,
       description: description,
@@ -367,7 +406,7 @@ function createInspectorController(ctx) {
         '</div>' +
         '<div class="insp-diag-msg">' + esc(d.message) + '</div>' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink-muted,#5c5c66)">' +
-          '<span>' + esc(d.location || d.subject) + '</span>' + jump +
+          '<span>' + esc(formatRelLocation(d.location) || d.subject) + '</span>' + jump +
         '</div>' +
       '</div>';
     }).join("");
@@ -481,9 +520,9 @@ function createInspectorController(ctx) {
         '<div class="insp-meta-grid">' +
           '<div class="insp-meta-cell"><span class="insp-meta-k">类型</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
           '<div class="insp-meta-cell"><span class="insp-meta-k">技术栈</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "未指定") + '</div></div>' +
-          '<div class="insp-meta-cell"><span class="insp-meta-k">所属上级</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
-          '<div class="insp-meta-cell"><span class="insp-meta-k">标识</span><div class="insp-meta-v"><span class="code-id">' + esc(nodeCtx.fqn) + '</span></div></div>' +
-          (el && el.group ? '<div class="insp-meta-cell full"><span class="insp-meta-k">分组</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
+          '<div class="insp-meta-cell' + (el && el.group ? "" : " full") + '"><span class="insp-meta-k">所属上级</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
+          (el && el.group ? '<div class="insp-meta-cell"><span class="insp-meta-k">分组</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
+          '<div class="insp-meta-cell full"><span class="insp-meta-k">标识</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(nodeCtx.fqn) + '</span></div></div>' +
           childrenCell +
           tagsCell +
           reqCell +
@@ -662,6 +701,14 @@ function createInspectorController(ctx) {
     var allPOs = collectContractPOs(contract);
     var poInfo = poSummaryInfo(allPOs);
     var topFailedHtml = renderFailedPOBlock(poInfo.failed);
+    var parentMissing = contract.explainStatus === "missing";
+    function itemExplainBadge(status) {
+      if (!status) return "";
+      if (status === "stale") return explainBadgeHtml("stale");
+      if (status === "missing") return parentMissing ? "" : explainBadgeHtml("missing");
+      if (status === "fresh") return parentMissing ? explainBadgeHtml("fresh") : "";
+      return "";
+    }
 
     var stateHtml = "";
     if (contract.state) {
@@ -671,7 +718,7 @@ function createInspectorController(ctx) {
         return '<div class="insp-field-row">' +
           '<div class="insp-field-top">' +
             '<span class="insp-field-name">' + esc(f.title) + (same ? "" : ' <span class="code-id">' + esc(f.name) + '</span>') + '</span>' +
-            (f.explainStatus && f.explainStatus !== "fresh" ? explainBadgeHtml(f.explainStatus) : "") +
+            itemExplainBadge(f.explainStatus) +
           '</div>' +
           '<div class="insp-field-type">' + esc(f.plainType) + '</div>' +
           (f.description ? '<div style="font-size:12px;color:var(--ink-secondary,#4a4a52)">' + esc(f.description) + '</div>' : "") +
@@ -684,7 +731,7 @@ function createInspectorController(ctx) {
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
             '<strong style="font-size:12.5px;color:var(--contract-ink,#9a3412)">状态铁律</strong>' +
             '<div class="tag-row">' +
-              (st.invExplainStatus && st.invExplainStatus !== "fresh" ? explainBadgeHtml(st.invExplainStatus) : "") +
+              itemExplainBadge(st.invExplainStatus) +
               sampleChip("采样", st.invSample) +
             '</div>' +
           '</div>' +
@@ -697,7 +744,7 @@ function createInspectorController(ctx) {
       stateHtml = '<section class="insp-sec">' +
         '<div class="insp-sec-head">' +
           '<h3 class="insp-sec-title">管辖状态 · ' + esc(st.title) + '</h3>' +
-          (st.explainStatus && st.explainStatus !== "fresh" ? explainBadgeHtml(st.explainStatus) : "") +
+          itemExplainBadge(st.explainStatus) +
         '</div>' +
         (st.description ? '<p class="insp-desc">' + esc(st.description) + '</p>' : "") +
         fieldsHtml +
@@ -777,7 +824,7 @@ function createInspectorController(ctx) {
             '<span>' + esc(op.title) + (sameName ? "" : ' <span class="code-id">' + esc(op.name) + '</span>') + '</span>' +
           '</span>' +
           '<span class="tag-row">' +
-            (op.explainStatus && op.explainStatus !== "fresh" ? '<span class="insp-dot insp-dot-warn" title="讲解待更新"></span>' : "") +
+            (op.explainStatus === "stale" ? '<span class="insp-dot insp-dot-warn" title="讲解待更新"></span>' : "") +
             '<span class="insp-dot ' + opPO.dot + '" title="' + esc(opPO.text) + '"></span>' +
           '</span>' +
         '</button>' +
@@ -785,8 +832,8 @@ function createInspectorController(ctx) {
       '</div>';
     }).join("");
 
-    var openFullBtn = ctx.byId.has("contract:" + contract.module)
-      ? '<button type="button" class="insp-full-btn insp-full-contract" data-insp-open="contract:' + esc(contract.module) + '">全屏展开完整契约与反例矩阵 ' + icon("openFull", 14) + '</button>'
+    var examplesBtn = ctx.byId.has("examples:" + contract.module)
+      ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">查看最小场景与反例矩阵 ' + icon("openFull", 13) + '</button>'
       : "";
 
     return '<section class="insp-sec" id="insp-contract">' +
@@ -797,7 +844,7 @@ function createInspectorController(ctx) {
         '</div>' +
         (contract.summary ? '<p class="insp-desc">' + esc(contract.summary) + '</p>' : "") +
         topFailedHtml +
-        openFullBtn +
+        examplesBtn +
       '</section>' +
       stateHtml +
       '<section class="insp-sec">' +
@@ -813,8 +860,15 @@ function createInspectorController(ctx) {
     var cards = wirings.map(function (w) {
       var stCls = !w.simulated ? "" : w.hasViolation ? "insp-chip-danger" : "insp-chip-ok";
       var stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
-      var traceCount = w.traces ? Object.keys(w.traces).length : 0;
+      var traceKeys = w.traces ? Object.keys(w.traces) : [];
+      var traceCount = traceKeys.length;
       var violTrace = w.traces && w.traces.violation ? w.traces.violation : null;
+      var defaultTraceKey = violTrace ? "violation" : (traceCount > 0 ? traceKeys.slice().sort()[0] : "");
+      var stepCount = (w.tracks || []).reduce(function (acc, t) {
+        return acc + (Array.isArray(t.steps) ? t.steps.length : 0);
+      }, 0) + (Array.isArray(w.crashSteps) ? w.crashSteps.length : 0);
+      var stepSummary = stepCount + " 步 · " + (traceCount > 0 ? traceCount + " 个故事板" : (w.simulated ? "0 个故事板" : "待模拟"));
+      var partCount = w.participants ? w.participants.length : 0;
       return '<div class="insp-wiring-item">' +
         '<div class="insp-wiring-top">' +
           '<div class="insp-wiring-title">' + esc(w.title) + (w.title !== w.module ? ' <span class="code-id">' + esc(w.module) + '</span>' : "") + '</div>' +
@@ -823,12 +877,12 @@ function createInspectorController(ctx) {
         (w.explainStatus && w.explainStatus !== "fresh" ? '<div class="tag-row">' + explainBadgeHtml(w.explainStatus) + '</div>' : "") +
         (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="insp-desc">' + esc(w.concern.join(" ")) + '</p>' : "") +
         '<div class="tag-row">' +
-          '<span class="insp-chip">' + (w.participants ? w.participants.length : 0) + ' 个角色</span>' +
+          '<span class="insp-chip">' + stepSummary + '</span>' +
+          (partCount > 0 ? '<span class="insp-chip">' + partCount + ' 个角色</span>' : "") +
           '<span class="insp-chip">' + (w.safety ? w.safety.length : 0) + ' 条底线</span>' +
-          '<span class="insp-chip">' + traceCount + ' 个故事板</span>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:6px">' +
-          '<button type="button" class="insp-full-btn insp-full-behavior" data-insp-flow="' + esc(w.module) + '">' + icon("play", 13) + '<span>在画布逐步播放流程</span></button>' +
+          '<button type="button" class="insp-full-btn insp-full-behavior" data-insp-flow="' + esc(w.module) + '"' + (defaultTraceKey ? ' data-insp-trace="' + esc(defaultTraceKey) + '"' : "") + '>' + icon("play", 13) + '<span>在画布逐步播放流程</span></button>' +
           '<div class="insp-cta-row">' +
             (ctx.byId.has("wiring:" + w.module)
               ? '<button type="button" class="insp-cta insp-cta-neutral" style="flex:1 1 auto;justify-content:center" data-insp-open="wiring:' + esc(w.module) + '">打开完整流程与故事板 ' + icon("openFull", 13) + '</button>'
@@ -872,7 +926,7 @@ function createInspectorController(ctx) {
 
     headEl.innerHTML =
       '<div class="insp-head-top">' +
-        '<span class="insp-icon">' + (nodeCtx.iconSvg || icon("box", 16)) + '</span>' +
+        '<span class="insp-icon">' + (nodeCtx.iconSvg || kindIcon(nodeCtx.kind)) + '</span>' +
         '<div class="insp-title-wrap">' +
           '<h2 class="insp-title">' + esc(nodeCtx.title) + '</h2>' +
           '<div class="insp-sub"><span>' + esc(nodeCtx.kindLabel) + '</span>' +
@@ -957,18 +1011,6 @@ function createInspectorController(ctx) {
     var srcTitle = (srcEl && srcEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[sourceId]) || sourceId;
     var tgtTitle = (tgtEl && tgtEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[targetId]) || targetId;
 
-    headEl.innerHTML =
-      '<div class="insp-head-top">' +
-        '<span class="insp-icon">' + icon("link", 16) + '</span>' +
-        '<div class="insp-title-wrap">' +
-          '<h2 class="insp-title">' + esc(edgeLabel || "连接详情") + '</h2>' +
-          '<div class="insp-sub"><span>' + esc(srcTitle) + '</span>' + icon("arrowRight", 12) + '<span>' + esc(tgtTitle) + '</span></div>' +
-        '</div>' +
-        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 14) + '</button>' +
-      '</div>';
-
-    tabsEl.innerHTML = "";
-
     var rels = [];
     if (wb && wb.relations) {
       var relIds = (sceneEdge && Array.isArray(sceneEdge.relationIds) && sceneEdge.relationIds.length > 0)
@@ -982,6 +1024,48 @@ function createInspectorController(ctx) {
       }
     }
 
+    var singleRel = rels.length === 1 ? rels[0] : null;
+    var sameSingleRel = Boolean(
+      singleRel &&
+      singleRel.source === sourceId &&
+      singleRel.target === targetId &&
+      (!singleRel.title || !edgeLabel || singleRel.title === edgeLabel)
+    );
+    var headTitle = edgeLabel || (singleRel && singleRel.title) || "连接详情";
+    var headSub = sceneEdge && sceneEdge.isLowerRefinement
+      ? "下层关系汇总"
+      : (sceneEdge && sceneEdge.dashed ? "异步 / 间接连接" : "架构连接");
+    if (rels.length > 1) headSub += " · " + rels.length + " 条关系";
+
+    headEl.innerHTML =
+      '<div class="insp-head-top">' +
+        '<span class="insp-icon">' + icon("link", 16) + '</span>' +
+        '<div class="insp-title-wrap">' +
+          '<h2 class="insp-title">' + esc(headTitle) + '</h2>' +
+          '<div class="insp-sub"><span>' + esc(headSub) + '</span></div>' +
+        '</div>' +
+        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 14) + '</button>' +
+      '</div>';
+
+    tabsEl.innerHTML = "";
+
+    var overviewTags = [];
+    if (sceneEdge && sceneEdge.isLowerRefinement) overviewTags.push('<span class="insp-chip">下层关系汇总</span>');
+    if (sceneEdge) {
+      overviewTags.push(sceneEdge.dashed ? '<span class="insp-chip">异步 / 间接依赖</span>' : '<span class="insp-chip">同步调用</span>');
+    }
+    var singleRelMetaHtml = "";
+    if (sameSingleRel && singleRel) {
+      if (singleRel.kind) overviewTags.push('<span class="insp-chip">' + esc(singleRel.kind) + '</span>');
+      for (var st = 0; st < (singleRel.tags || []).length; st++) {
+        overviewTags.push('<span class="insp-chip">#' + esc(singleRel.tags[st]) + '</span>');
+      }
+      var relLoc = formatRelLocation(singleRel.location);
+      singleRelMetaHtml =
+        (singleRel.description && singleRel.description !== headTitle ? '<p class="insp-desc">' + esc(singleRel.description) + '</p>' : "") +
+        (relLoc ? '<div class="code-id">' + esc(relLoc) + '</div>' : "");
+    }
+
     var relCards = rels.length > 0
       ? rels.map(function (r) {
           var sName = wb && wb.elements && wb.elements[r.source] ? wb.elements[r.source].title : r.source;
@@ -991,14 +1075,15 @@ function createInspectorController(ctx) {
           for (var t = 0; t < (r.tags || []).length; t++) {
             chips.push('<span class="insp-chip">#' + esc(r.tags[t]) + '</span>');
           }
+          var loc = formatRelLocation(r.location);
           return '<div class="insp-flat-box">' +
             '<div style="font-size:12px;color:var(--ink-muted,#5c5c66);display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
               '<span>' + esc(sName) + '</span>' + icon("arrowRight", 12) + '<span>' + esc(tName) + '</span>' +
             '</div>' +
             (r.title ? '<div style="font-size:13px;font-weight:600;color:var(--ink-primary,#171717)">' + esc(r.title) + '</div>' : "") +
-            (r.description ? '<div class="insp-desc">' + esc(r.description) + '</div>' : "") +
+            (r.description && r.description !== r.title ? '<div class="insp-desc">' + esc(r.description) + '</div>' : "") +
             (chips.length > 0 ? '<div class="tag-row">' + chips.join("") + '</div>' : "") +
-            (r.location ? '<div class="code-id">' + esc(r.location) + '</div>' : "") +
+            (loc ? '<div class="code-id">' + esc(loc) + '</div>' : "") +
           '</div>';
         }).join("")
       : '<div class="muted" style="font-size:12.5px">无额外底层关系元数据。</div>';
@@ -1042,6 +1127,13 @@ function createInspectorController(ctx) {
       return d.subject && d.subject.indexOf(sourceId) >= 0 && d.subject.indexOf(targetId) >= 0;
     });
 
+    var relSectionHtml = sameSingleRel
+      ? ""
+      : '<section class="insp-sec" id="insp-relations">' +
+          '<div class="insp-sec-head"><h3 class="insp-sec-title">底层架构关系（' + rels.length + '）</h3></div>' +
+          relCards +
+        '</section>';
+
     bodyEl.innerHTML =
       '<section class="insp-sec" id="insp-overview">' +
         '<div class="insp-edge-endpoints">' +
@@ -1049,17 +1141,10 @@ function createInspectorController(ctx) {
           '<span class="insp-rel-dir-out">' + icon("arrowRight", 14) + '</span>' +
           '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(targetId) + '">' + esc(tgtTitle) + '</button>' +
         '</div>' +
-        (sceneEdge && (sceneEdge.isLowerRefinement || sceneEdge.dashed)
-          ? '<div class="tag-row">' +
-              (sceneEdge.isLowerRefinement ? '<span class="insp-chip">下层关系汇总</span>' : "") +
-              (sceneEdge.dashed ? '<span class="insp-chip">异步 / 间接依赖</span>' : "") +
-            '</div>'
-          : "") +
+        (overviewTags.length > 0 ? '<div class="tag-row">' + overviewTags.join("") + '</div>' : "") +
+        singleRelMetaHtml +
       '</section>' +
-      '<section class="insp-sec" id="insp-relations">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">底层架构关系（' + rels.length + '）</h3></div>' +
-        relCards +
-      '</section>' +
+      relSectionHtml +
       wiringSec +
       '<section class="insp-sec" id="insp-diag">' +
         '<div class="insp-sec-head">' +
@@ -1173,7 +1258,8 @@ function createInspectorController(ctx) {
       if (flowBtn) {
         e.preventDefault();
         var mod = flowBtn.dataset.inspFlow;
-        if (mod && typeof ctx.startFlow === "function") ctx.startFlow(mod);
+        var traceKey = flowBtn.dataset.inspTrace || null;
+        if (mod && typeof ctx.startFlow === "function") ctx.startFlow(mod, traceKey, 0);
         return;
       }
       var edgeBtn = e.target.closest("[data-insp-edge]");

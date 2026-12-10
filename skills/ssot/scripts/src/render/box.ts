@@ -18,12 +18,18 @@ export interface BoxPredicate {
 export interface BoxPort {
   readonly name: string;
   readonly kind: "operation" | "function";
+  readonly typeParams?: readonly string[];
   readonly inputs: readonly string[];
   readonly output: string;
   readonly ext: { readonly rd: readonly string[]; readonly wr: readonly string[] } | null;
   readonly pre: BoxPredicate | null;
   readonly post: BoxPredicate | null;
   readonly obligations: readonly BoxObligation[];
+}
+
+export function formatTypeParams(typeParams?: readonly string[]): string {
+  if (!typeParams || typeParams.length === 0) return "";
+  return `[${typeParams.map((p) => (p.startsWith("@") ? p : `@${p}`)).join(", ")}]`;
 }
 
 export interface BoxState {
@@ -108,14 +114,22 @@ export function obligationsOf(obligations: readonly ProofObligation[], module: s
     .map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
 }
 
-export function projectBox(module: VdmModule, obligations: readonly ProofObligation[]): BoxDiagram {
+export function projectBox(
+  module: VdmModule,
+  obligations: readonly ProofObligation[],
+  element: string = module.name.replaceAll("_", "."),
+): BoxDiagram {
   const all = module.exports.some((entry) => entry.kind === "all");
   const exports = new Set(module.exports.flatMap((entry) => entry.kind === "operation" || entry.kind === "function" ? [`${entry.kind}:${entry.name}`] : []));
   const ports: BoxPort[] = [];
   for (const definition of module.definitions) {
     if ((definition.category === "operation" || definition.category === "function") && (all || exports.has(`${definition.category}:${definition.name}`))) {
+      const typeParams = definition.category === "function" && definition.typeParams && definition.typeParams.length > 0
+        ? definition.typeParams
+        : undefined;
       ports.push({
         name: definition.name, kind: definition.category,
+        ...(typeParams !== undefined ? { typeParams } : {}),
         inputs: definition.params.map((param) => vdmTypeName(param.type)), output: vdmTypeName(definition.result.type), ext: definition.ext,
         pre: definition.pre === null ? null : { text: bareExpression(definition.pre), sample: definition.preSample },
         post: definition.post === null ? null : { text: bareExpression(definition.post), sample: definition.postSample },
@@ -126,7 +140,7 @@ export function projectBox(module: VdmModule, obligations: readonly ProofObligat
   const state = module.definitions.find((definition) => definition.category === "state");
   return {
     module: module.name,
-    element: module.name.replaceAll("_", "."),
+    element,
     ports,
     state: state?.category === "state"
       ? {

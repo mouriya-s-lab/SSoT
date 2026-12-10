@@ -211,6 +211,8 @@ export interface WorkbenchExamplePreview {
 export interface WorkbenchContractOp {
   readonly name: string;
   readonly kind: "operation" | "function";
+  readonly typeParams?: readonly string[];
+  readonly isLaw?: boolean;
   readonly title: string;
   readonly description: string;
   readonly explainStatus: ExplainStatus;
@@ -228,17 +230,24 @@ export interface WorkbenchContractOp {
   readonly examples: WorkbenchExamplePreview | null;
 }
 
+export interface WorkbenchContractValue {
+  readonly name: string;
+  readonly plainType: string;
+  readonly rawType: string;
+}
+
 export interface WorkbenchContract {
+  readonly kind: "contract" | "theory";
   readonly module: string;
   readonly title: string;
   readonly summary: string;
   readonly explainStatus: ExplainStatus;
-  readonly elementFqn: string;
+  readonly elementFqn: string | null;
   readonly elementTitle: string;
   readonly homeViewId: string | null;
   readonly tier: LayerTier;
-  readonly imports: readonly { readonly module: string; readonly title: string; readonly names: readonly string[] }[];
-  readonly importedBy: readonly { readonly module: string; readonly title: string; readonly names: readonly string[] }[];
+  readonly imports: readonly { readonly module: string; readonly title: string; readonly names: readonly string[]; readonly kind?: "contract" | "theory" }[];
+  readonly importedBy: readonly { readonly module: string; readonly title: string; readonly names: readonly string[]; readonly kind?: "contract" | "theory" }[];
   readonly state: {
     readonly name: string;
     readonly title: string;
@@ -254,6 +263,7 @@ export interface WorkbenchContract {
     readonly invCounterexamples: readonly { readonly plainClause: string; readonly rawClause: string; readonly counterexample: string | null }[];
   } | null;
   readonly operations: readonly WorkbenchContractOp[];
+  readonly values?: readonly WorkbenchContractValue[];
   readonly obligations: readonly WorkbenchPO[];
   readonly types: TypesDiagram;
   readonly access: AccessTable | null;

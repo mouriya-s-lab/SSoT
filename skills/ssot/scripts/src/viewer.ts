@@ -30,7 +30,7 @@ function sectionOf(kind: DiagramKind): Section {
   switch (kind) {
     case "view": return "c4";
     case "deployment": return "deployment";
-    case "layers": case "contract": case "box": case "promises": case "types": case "access": case "examples": return "contract";
+    case "layers": case "contract": case "theory": case "box": case "promises": case "types": case "access": case "examples": return "contract";
     case "wirings": case "wiring": case "composition": case "properties": case "trace": return "wiring";
     default: return assertNever(kind);
   }
@@ -103,9 +103,10 @@ function resolveDiagnosticTarget(
     }
     case "theory": {
       const id = `theory:${s.module}`;
+      if (byId.has(id)) return { diagramId: id, nodeId: null, elementFqn: s.fqns[0] ?? null };
       return {
-        diagramId: byId.has(id) ? id : (byId.has("layers") ? "layers" : null),
-        nodeId: null,
+        diagramId: byId.has("layers") ? "layers" : null,
+        nodeId: byId.has("layers") ? s.module : null,
         elementFqn: s.fqns[0] ?? null,
       };
     }
@@ -585,6 +586,8 @@ const COORDINATOR_JS = String.raw`
       const explainNodeAnchor = (key) => {
         if (!key) return null;
         if (key.startsWith("op:")) return key.slice(3);
+        if (key.startsWith("fn:")) return key.slice(3);
+        if (key.startsWith("type:")) return key;
         if (key.startsWith("state:")) return key;
         if (key.startsWith("action:")) return "step:" + key.slice(7);
         if (key.startsWith("property:")) return key;
@@ -1019,12 +1022,14 @@ const COORDINATOR_JS = String.raw`
       if (hasRealViolation) out.push('<span class="m-card-badge is-violation">违例</span>');
       else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">待修复</span>');
       else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">待核</span>');
+      else if (node.kind === "theory" && v.status === "verified") out.push('<span class="m-card-badge is-verified">理论 · 已验</span>');
+      else if (node.kind === "theory") out.push('<span class="m-card-badge is-theory">理论</span>');
       else if (v.hasOwnContract && v.status === "verified") out.push('<span class="m-card-badge is-verified">契约 · 已验</span>');
       else if (v.hasOwnContract) out.push('<span class="m-card-badge is-contract">契约</span>');
       else if (v.status === "verified" && v.wiringPassCount > 0) out.push('<span class="m-card-badge is-verified">已验</span>');
     }
     const elMeta = wb && wb.elements ? (wb.elements[node.elementFqn || node.id] || null) : null;
-    const contractMod = elMeta && elMeta.contractModule ? elMeta.contractModule : null;
+    const contractMod = (elMeta && elMeta.contractModule) || node.contractModule || null;
     const contractInfo = contractMod && wb && wb.contracts ? wb.contracts[contractMod] : null;
     if (contractInfo && contractInfo.explainStatus === "stale") {
       out.push('<span class="m-card-badge is-warning">讲解待更新</span>');
@@ -1055,7 +1060,7 @@ const COORDINATOR_JS = String.raw`
       if (elMeta && elMeta.contractModule && byId.has("contract:" + elMeta.contractModule)) {
         return "contract:" + elMeta.contractModule;
       }
-      if (node.primaryOpenId && node.primaryOpenId.startsWith("contract:") && byId.has(node.primaryOpenId)) {
+      if (node.primaryOpenId && (node.primaryOpenId.startsWith("contract:") || node.primaryOpenId.startsWith("theory:")) && byId.has(node.primaryOpenId)) {
         return node.primaryOpenId;
       }
       return null;
@@ -1103,11 +1108,13 @@ const COORDINATOR_JS = String.raw`
       const rest = filtered.filter((n) => !assigned.has(n.id));
       if (rest.length > 0) groups.push({ title: "外部与周边", items: rest });
     } else {
-      const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "person" && n.kind !== "external");
+      const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "theory" && n.kind !== "person" && n.kind !== "external");
       const stores = filtered.filter((n) => n.kind === "store");
+      const theories = filtered.filter((n) => n.kind === "theory");
       const external = filtered.filter((n) => n.kind === "person" || n.kind === "external");
       if (core.length > 0) groups.push({ title: "核心元素", items: core });
       if (stores.length > 0) groups.push({ title: "数据存储", items: stores });
+      if (theories.length > 0) groups.push({ title: "领域理论", items: theories });
       if (external.length > 0) groups.push({ title: "角色与外部系统", items: external });
     }
 
@@ -1135,7 +1142,8 @@ const COORDINATOR_JS = String.raw`
               actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(drillId) + '">进入下层 →</button>');
             }
             if (contractId) {
-              actions.push('<button type="button" class="m-card-btn contract" data-mcard-open="' + esc(contractId) + '">阅读契约 →</button>');
+              const openLabel = contractId.startsWith("theory:") ? "阅读理论 →" : "阅读契约 →";
+              actions.push('<button type="button" class="m-card-btn contract" data-mcard-open="' + esc(contractId) + '">' + openLabel + "</button>");
             }
             actions.push('<button type="button" class="m-card-btn" data-mcard-inspect="' + esc(n.id) + '">详情</button>');
             actions.push('<button type="button" class="m-card-btn" data-mcard-locate="' + esc(n.id) + '">在图中看</button>');
@@ -1342,9 +1350,11 @@ const COORDINATOR_JS = String.raw`
       parts.push('<div class="sec-head">架构元素</div>' + elRows.join(""));
     }
 
-    const contracts = Object.values(wb.contracts || {}).filter((c) =>
+    const allContracts = Object.values(wb.contracts || {}).filter((c) =>
       !q || c.title.toLowerCase().includes(q) || c.module.toLowerCase().includes(q) || (c.summary || "").toLowerCase().includes(q)
     );
+    const contracts = allContracts.filter((c) => c.kind !== "theory");
+    const theories = allContracts.filter((c) => c.kind === "theory");
     if (contracts.length > 0) {
       const rows = contracts.map((c) => {
         count++;
@@ -1360,6 +1370,22 @@ const COORDINATOR_JS = String.raw`
         "</div>";
       });
       parts.push('<div class="sec-head">契约模块</div>' + rows.join(""));
+    }
+    if (theories.length > 0) {
+      const rows = theories.map((t) => {
+        count++;
+        const dest = "theory:" + t.module;
+        if (!firstMatch && byId.has(dest)) firstMatch = { kind: "diagram", id: dest, node: null };
+        const isAct = state.current && state.current.id === dest;
+        return '<div class="tree-row" style="padding-left:8px">' +
+          '<span class="tree-fold-spacer"></span>' +
+          '<button type="button" class="tree-item' + (isAct ? " active" : "") + '" data-model-open="' + esc(dest) + '">' +
+            '<span class="tree-icon kind-theory" aria-hidden="true">' + ic.kind("theory") + "</span>" +
+            '<span class="tree-title">' + esc(t.title) + "</span>" +
+          "</button>" +
+        "</div>";
+      });
+      parts.push('<div class="sec-head">领域理论</div>' + rows.join(""));
     }
 
     const wirings = Object.values(wb.wirings || {}).filter((w) =>

@@ -80,6 +80,7 @@ export const KIND_ICONS: Readonly<Record<string, string>> = {
   deploymentNode: ICON_C4_DEPLOY,
   business: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25l5 2v3.6c0 2.95-2.1 5.15-5 5.9-2.9-.75-5-2.95-5-5.9v-3.6l5-2z"/></svg>`,
   architecture: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5L2.5 5.5 8 8.5l5.5-3L8 2.5z"/><path d="M2.5 9.25L8 12.25l5.5-3"/></svg>`,
+  theory: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.75 3H4.75L8.75 8l-4 5h7"/><path d="M11.75 3v1.5M11.75 11.5V13"/></svg>`,
   view: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="5" height="4.5" rx="1"/><rect x="9" y="2.5" width="5" height="4.5" rx="1"/><rect x="5.5" y="9.5" width="5" height="4" rx="1"/><path d="M4.5 7v1.25h7V7M8 8.25V9.5"/></svg>`,
   deployment: ICON_C4_DEPLOY,
   layers: ICON_C4_LAYERS,

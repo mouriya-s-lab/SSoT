@@ -4,7 +4,7 @@ import { assertNever } from "../diag";
 import { loadDiagramTools } from "../install";
 import type { POStatus, VdmSample } from "../compile/vdm";
 import type { Access, AccessRow, AccessTable } from "./access";
-import type { BoxDiagram, BoxObligation, BoxPredicate } from "./box";
+import { type BoxDiagram, type BoxObligation, type BoxPredicate, formatTypeParams } from "./box";
 import type { BoxDrills, CompositionDrills, Drill, DrillKind } from "./drill";
 import type { PropertiesDiagram, PropertyCard, WiringSummary } from "./wiring";
 import type { TypeNode, TypeShape, TypesDiagram } from "./types";
@@ -201,8 +201,9 @@ export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<Sv
     return id === undefined ? null : { kind: "types", diagram: drills.types, node: id };
   };
   const promises = (node: string): Drill => ({ kind: "promises", diagram: drills.promises, node });
+  const portTitle = (port: BoxDiagram["ports"][number]): string => `${port.name}${formatTypeParams(port.typeParams)}`;
   const portWidth = (port: BoxDiagram["ports"][number]): number =>
-    widthOf(`${port.name}  · op`) + 24 + obligationRowWidth(port.obligations) + 12 + drillWidth("promises") + 28;
+    widthOf(`${portTitle(port)}  · op`) + 24 + obligationRowWidth(port.obligations) + 12 + drillWidth("promises") + 28;
   const stateDrills: Drill[] = diagram.state ? [...(drills.access !== null ? [{ kind: "access", diagram: drills.access, node: null } as const] : []), promises(`state:${diagram.state.name}`)] : [];
   const panelPills = stateDrills.reduce((w, d) => w + drillWidth(d.kind) + 8, 0);
   const boxWidth = Math.ceil(Math.max(360, ...diagram.ports.map(portWidth), ...(diagram.state ? [...diagram.state.fields.map((f) => widthOf(f) + 96), widthOf(`${diagram.state.name} · state`) + panelPills + 120] : [])));
@@ -255,7 +256,7 @@ export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<Sv
     if (index > 0) body += `<line x1="${box.x! + 12}" x2="${box.x! + boxWidth - 12}" y1="${blockTop}" y2="${blockTop}" stroke="#ddd5ea"/>`;
     // 整块都是这个端口的点击范围。
     body += `<g data-node="${esc(port.name)}"><rect x="${box.x}" y="${blockTop}" width="${boxWidth}" height="${blockHeight(port)}" fill="transparent"/>`;
-    body += text(box.x! + 16, y + 5, [`${port.name}  · ${port.kind === "operation" ? "op" : "fn"}`], "start", 14, "bold");
+    body += text(box.x! + 16, y + 5, [`${portTitle(port)}  · ${port.kind === "operation" ? "op" : "fn"}`], "start", 14, "bold");
     const pillRight = box.x! + boxWidth - 12;
     body += obligationRow(pillRight - drillWidth("promises") - 12 - obligationRowWidth(port.obligations), y + 5, port.obligations);
     if (port.ext) body += text(box.x! + 16, y + 24, [`rd ${port.ext.rd.join(", ") || "—"}  |  wr ${port.ext.wr.join(", ") || "—"}`], "start", 12, "normal", MUTED);
@@ -309,7 +310,7 @@ export function promisesSvg(diagram: BoxDiagram): SvgPart {
   const inner = CARD_WIDTH - 32;
   const cards = [
     ...(diagram.state ? [{ id: `state:${diagram.state.name}`, title: `${diagram.state.name} · state`, fill: "#fff3ea", obligations: diagram.state.obligations, lines: cardLines({ kind: "state", state: diagram.state }, inner) }] : []),
-    ...diagram.ports.map((port) => ({ id: port.name, title: `${port.name} · ${port.kind === "operation" ? "op" : "fn"}`, fill: "#f2eff8", obligations: port.obligations, lines: cardLines({ kind: "port", port }, inner) })),
+    ...diagram.ports.map((port) => ({ id: port.name, title: `${port.name}${formatTypeParams(port.typeParams)} · ${port.kind === "operation" ? "op" : "fn"}`, fill: "#f2eff8", obligations: port.obligations, lines: cardLines({ kind: "port", port }, inner) })),
   ];
   let y = 0, body = "";
   for (const card of cards) {
@@ -939,6 +940,7 @@ const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly b
   business: { name: "业务层", band: "#fff7ed", fill: "#ffedd5", stroke: "#c2410c" },
   architecture: { name: "架构层", band: "#eff6ff", fill: "#dbeafe", stroke: "#1d5bbf" },
   store: { name: "数据存储", band: "#f0fdf4", fill: "#dcfce7", stroke: "#15803d" },
+  theory: { name: "领域理论", band: "#f5f3ff", fill: "#ede9fe", stroke: "#6d28d9" },
 };
 
 export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: SvgLocale = "en"): Promise<SvgPart> {
@@ -986,7 +988,7 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
   for (const m of diagram.modules) {
     const r = at(m.module), style = TIER_STYLE[m.tier];
     const primaryTitle = titles?.get(m.module) ?? m.title;
-    const subText = primaryTitle !== m.module ? m.module : m.element;
+    const subText = primaryTitle !== m.module ? m.module : (m.element ?? "领域理论");
     nodes += `<g data-node="${esc(m.module)}"><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="8" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1.5"/>`;
     nodes += text(r.x + r.width / 2, r.y + 30, [primaryTitle], "middle", 14, "bold", INK);
     nodes += `<g font-family="'IBM Plex Mono', 'JetBrains Mono', Menlo, monospace">${text(r.x + r.width / 2, r.y + 52, [subText], "middle", 11.5, "normal", MUTED)}</g></g>`;
@@ -994,12 +996,17 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     if (d !== undefined) labels += drillPill(r.x + r.width - 8, r.y - 2, d, m.module, true, locale);
   }
   if (diagram.modules.length === 0) nodes += text(20, 30, ["暂无契约模块"]);
+  const hasTheory = diagram.modules.some((m) => m.tier === "theory");
+  const legendTiers = hasTheory ? TIER_ORDER : TIER_ORDER.filter((tier) => tier !== "theory");
   const legend: LegendEntry[] = [
-    ...TIER_ORDER.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
+    ...legendTiers.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
     { swatch: 30, label: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
     ...(drills.size > 0 ? [drillLegend("box", locale)] : []),
   ];
-  return frame("契约分层", "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深", bandWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
+  const subtitle = hasTheory
+    ? "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储与领域理论垫底"
+    : "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深";
+  return frame("契约分层", subtitle, bandWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
 }
 
 type TypeRole = "own" | "state" | "imported";

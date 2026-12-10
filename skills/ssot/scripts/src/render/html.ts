@@ -1,13 +1,14 @@
-import type { ExampleModule, ExampleValue, VdmModule } from "../compile/vdm";
+import type { ExampleModule, ExampleValue, ProofObligation, VdmModule } from "../compile/vdm";
 import type { QuintModule } from "../compile/quint";
 import { assertNever } from "../diag";
 import type { Participant } from "../participants";
-import type { BoxDiagram, BoxObligation } from "./box";
+import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } from "./box";
 import type { CompositionDiagram } from "./composition";
 import type { ExamplesDiagram } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
 import type { TraceDiagram } from "./trace";
+import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 
 export interface HtmlPart {
@@ -66,6 +67,10 @@ export const HTML_SHEET_CSS = `
   --contract-ink: #9a3412;
   --contract-soft: #fff7ed;
   --contract-border: rgba(194, 65, 12, 0.22);
+  --theory-accent: #6d28d9;
+  --theory-ink: #5b21b6;
+  --theory-soft: #f5f3ff;
+  --theory-border: rgba(109, 40, 217, 0.22);
   --behavior-accent: #1d5bbf;
   --behavior-ink: #1e40af;
   --behavior-soft: #eff6ff;
@@ -104,6 +109,7 @@ export const HTML_SHEET_CSS = `
 .meta-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 500; color: var(--ink-muted); }
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; }
 .badge-contract { background: var(--contract-soft); color: var(--contract-ink); }
+.badge-theory { background: var(--theory-soft); color: var(--theory-ink); }
 .badge-behavior { background: var(--behavior-soft); color: var(--behavior-ink); }
 .badge-ok { background: var(--ok-soft); color: var(--ok-ink); }
 .badge-danger { background: var(--danger-soft); color: var(--danger-accent); }
@@ -294,6 +300,7 @@ export interface ContractImportRef {
   readonly module: string;
   readonly title: string;
   readonly names: readonly string[];
+  readonly kind?: "contract" | "theory";
 }
 
 export interface ContractHtmlOptions {
@@ -321,7 +328,12 @@ export function contractSummaryHtml(
     : `<span class="badge badge-neutral" title="${esc(box.element)}">所属组件：${esc(compLabel)}</span>`;
 
   const depText = imports.length > 0
-    ? `<span>·</span><span>依赖契约：</span>${imports.map((i) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
+    ? `<span>·</span><span>依赖契约：</span>${imports.map((i) => {
+        const isTheory = i.kind === "theory";
+        const cls = isTheory ? "badge-theory" : "badge-contract";
+        const dest = isTheory ? `theory:${i.module}` : `contract:${i.module}`;
+        return `<span class="badge ${cls} drill-link" role="button" tabindex="0" data-open="${esc(dest)}">${esc(i.title)} ↗</span>`;
+      }).join("")}`
     : "";
 
   let stateSection = "";
@@ -373,7 +385,8 @@ export function contractSummaryHtml(
         }).join("、")
       : port.inputs.join("、");
     const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
-    const sigPlain = `${port.name}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+    const tpSuffix = formatTypeParams(port.typeParams);
+    const sigPlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
     const preSentences = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
     const postSentences = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
@@ -406,7 +419,7 @@ export function contractSummaryHtml(
   }
   for (const p of box.ports) {
     rawLines.push("");
-    rawLines.push(`${p.name}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(p.obligations)})`);
+    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(p.obligations)})`);
     if (p.ext) rawLines.push(`  ext rd ${p.ext.rd.join(", ") || "—"} | wr ${p.ext.wr.join(", ") || "—"}`);
     if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
     if (p.post) rawLines.push(`  post ${p.post.text}`);
@@ -443,6 +456,263 @@ export function contractSummaryHtml(
 
   const estHeight = 260 + (box.state ? 210 + Math.ceil(box.state.fields.length / 2) * 72 : 0) + Math.max(1, box.ports.length) * 145;
   return wrapDocument(`契约规则 · ${glossary.moduleTitle}`, width, estHeight, body);
+}
+
+export interface TheoryHtmlOptions {
+  readonly imports?: readonly ContractImportRef[];
+  readonly importedBy?: readonly ContractImportRef[];
+}
+
+export function theorySummaryHtml(
+  module: VdmModule,
+  box: BoxDiagram,
+  types: TypesDiagram,
+  glossary: VdmGlossary,
+  obligations: readonly ProofObligation[],
+  options: TheoryHtmlOptions = {},
+): HtmlPart {
+  const width = 960;
+  const imports = options.imports ?? [];
+  const importedBy = options.importedBy ?? [];
+  const callableMap = new Map(
+    module.definitions.flatMap((d) => (d.category === "function" ? [[d.name, d] as const] : [])),
+  );
+  const typeDefMap = new Map(
+    module.definitions.flatMap((d) => (d.category === "type" ? [[d.name, d] as const] : [])),
+  );
+  const valueDefs = module.definitions.filter((d) => d.category === "value");
+  const exportsAll = module.exports.some((e) => e.kind === "all");
+  const exportedTypes = new Map<string, boolean>(
+    module.exports.flatMap((e) => (e.kind === "type" ? [[e.name, e.struct] as const] : [])),
+  );
+
+  const moduleBoxPOs: BoxObligation[] = obligations.map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
+  const overallPO = poBadge(moduleBoxPOs);
+  const failedPOs = obligations.filter((o) => o.status === "FAILED");
+
+  const depText = imports.length > 0
+    ? `<span>·</span><span>依赖理论：</span>${imports.map((i) => `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
+    : "";
+  const usedByText = importedBy.length > 0
+    ? `<span>·</span><span>引用方：</span>${importedBy.map((i) => {
+        const isTheory = i.kind === "theory";
+        const cls = isTheory ? "badge-theory" : "badge-contract";
+        const dest = isTheory ? `theory:${i.module}` : `contract:${i.module}`;
+        return `<span class="badge ${cls} drill-link" role="button" tabindex="0" data-open="${esc(dest)}">${esc(i.title)} ↗</span>`;
+      }).join("")}`
+    : "";
+
+  const failedCard = failedPOs.length > 0
+    ? `<section class="card"><div class="rule-callout"><strong>发现 ${failedPOs.length} 条证明义务反例：</strong><ul>${failedPOs.map((po) => {
+        const ce = Object.entries(po.counterexample).map(([k, v]) => `${k} = ${v}`).join("，");
+        return `<li>#${po.number} ${esc(po.kind)} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}${ce ? `（反例：<code>${esc(ce)}</code>）` : ""}</li>`;
+      }).join("")}</ul></div></section>`
+    : "";
+
+  const ownTypeNodes = types.nodes.filter((n) => n.module === module.name && n.category === "type");
+  const typeCardsHtml = ownTypeNodes.map((n) => {
+    const def = typeDefMap.get(n.name);
+    const label = glossary.types.get(n.name);
+    const title = label?.title ?? n.name;
+    const expLabel = exportsAll
+      ? "公开"
+      : exportedTypes.has(n.name)
+        ? exportedTypes.get(n.name) ? "公开结构" : "不透明"
+        : "内部";
+    let shapeHtml = "";
+    if (n.shape.kind === "record") {
+      shapeHtml = `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${n.shape.fields.map((f) =>
+        `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><strong>${esc(f.name)}</strong><span class="code-id">${esc(f.type)}</span></div>`,
+      ).join("")}</div>`;
+    } else if (n.shape.kind === "union") {
+      shapeHtml = `<div class="tag-row" style="margin-top:6px">${n.shape.alternatives.map((a) =>
+        `<span class="badge badge-neutral"><span class="code-id" style="color:inherit">${esc(a)}</span></span>`,
+      ).join("")}</div>`;
+    } else if (n.shape.kind === "quote") {
+      shapeHtml = `<div style="margin-top:6px"><span class="badge badge-theory">${esc(n.shape.value)}</span></div>`;
+    } else {
+      const plain = def ? plainVdmType(def.type, glossary) : n.shape.type;
+      shapeHtml = `<div class="muted" style="font-size:13px">${esc(plain)}</div><div class="code-id" style="margin-top:2px">= ${esc(n.shape.type)}</div>`;
+    }
+    let invHtml = "";
+    if (def?.inv) {
+      const env = { glossary, aliases: new Map<string, string>(), resultName: null };
+      const clauses = plainVdmClauses(def.inv.expression, env);
+      invHtml = `<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12.5px"><div><strong>类型不变式：</strong>${esc(clauses.join("；"))}</div></div>`;
+    }
+    const descHtml = label?.description ? `<div class="muted" style="font-size:12.5px;margin-top:6px">${esc(label.description)}</div>` : "";
+    return `<div class="mini-box" id="node-type-${safeId(n.name)}" data-node="type:${esc(n.name)}">
+      <h3><span>${titleWithId(title, n.name)}</span><span class="badge badge-neutral">${expLabel}</span></h3>
+      ${shapeHtml}
+      ${descHtml}
+      ${invHtml}
+    </div>`;
+  }).join("");
+
+  const typesSection = ownTypeNodes.length > 0
+    ? `<section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">代数类型与不变量（${ownTypeNodes.length}）</h2>
+            <p class="card-desc">定义跨契约共享的值空间、记录结构与类型级不变量（无运行时可变状态）。</p>
+          </div>
+        </div>
+        <div class="two-col">${typeCardsHtml}</div>
+      </section>`
+    : "";
+
+  const isLawPort = (port: BoxDiagram["ports"][number]): boolean => {
+    const def = callableMap.get(port.name);
+    return port.kind === "function" && port.name.startsWith("law_") && def?.result.type.kind === "bool" && port.post !== null;
+  };
+  const lawPorts = box.ports.filter(isLawPort);
+  const fnPorts = box.ports.filter((p) => !isLawPort(p));
+
+  const fnRows = fnPorts.map((port) => {
+    const def = callableMap.get(port.name);
+    const info = glossary.callables.get(port.name);
+    const fnTitle = info?.title ?? port.name;
+    const tpSuffix = formatTypeParams(port.typeParams);
+    const paramText = def
+      ? def.params.map((p) => {
+          const t = plainVdmType(p.type, glossary);
+          return p.name !== null ? `${t} ${p.name}` : t;
+        }).join("、")
+      : port.inputs.join("、");
+    const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
+    const sigPlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+    const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
+    const preSentences = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
+    const postSentences = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
+    const fnPO = poBadge(port.obligations);
+
+    const bullets: string[] = [];
+    if (info?.description) bullets.push(`<li><strong>语义说明：</strong>${esc(info.description)}</li>`);
+    if (preSentences.length > 0) bullets.push(`<li><strong>前置条件：</strong>${esc(preSentences.join("；"))}。</li>`);
+    if (postSentences.length > 0) bullets.push(`<li><strong>后置性质：</strong>${esc(postSentences.join("；"))}。</li>`);
+    else if (def?.kind === "explicit") bullets.push(`<li><strong>归约形式：</strong>显式纯函数定义（确定性求值）。</li>`);
+    else bullets.push(`<li><strong>函数承诺：</strong>仅声明纯函数签名与类型边界。</li>`);
+
+    return `<div class="op-row" id="node-${safeId(port.name)}" data-node="${esc(port.name)}">
+      <div class="op-meta">
+        <div class="op-name">${titleWithId(fnTitle, `${port.name}${tpSuffix}`)}</div>
+        <div class="code-id">${esc(sigPlain)}</div>
+        ${port.obligations.length > 0 ? `<div class="tag-row"><span class="badge ${fnPO.cls}">${esc(fnPO.text)}</span></div>` : ""}
+      </div>
+      <ul class="rule-list">${bullets.join("")}</ul>
+    </div>`;
+  }).join("");
+
+  const lawsHtml = lawPorts.map((law) => {
+    const def = callableMap.get(law.name);
+    const info = glossary.callables.get(law.name);
+    const lawTitle = info?.title ?? law.name;
+    const tpSuffix = formatTypeParams(law.typeParams);
+    const hasFailed = law.obligations.some((o) => o.status === "FAILED");
+    const hasChecked = law.obligations.some((o) => o.status === "PROVABLE" || o.status === "MAYBE");
+    const cardCls = hasFailed ? " failed" : hasChecked ? " passed" : " pending";
+    const badge = poBadge(law.obligations);
+    const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
+    const preSentences = law.pre !== null ? plainVdmClauses(law.pre.text, env) : [];
+    const rawFormula = [
+      `${law.name}${tpSuffix}: ${law.inputs.join(" * ") || "()"} -> ${law.output}`,
+      ...(law.pre ? [`pre ${law.pre.text}`] : []),
+      ...(law.post ? [`post ${law.post.text}`] : []),
+    ].join("\n");
+    return `<div class="safety-card${cardCls}" id="node-${safeId(law.name)}" data-node="${esc(law.name)}">
+      <div class="safety-title">
+        <span>${titleWithId(lawTitle, law.name)}</span>
+        <span class="badge ${badge.cls}">${esc(badge.text)}</span>
+      </div>
+      ${info?.description ? `<div class="safety-desc">${esc(info.description)}</div>` : ""}
+      ${preSentences.length > 0 ? `<div class="safety-desc"><strong>适用前提：</strong>${esc(preSentences.join("；"))}。</div>` : ""}
+      <details class="formula">
+        <summary>${CHEV_RIGHT_SVG}<span>查看定律签名与条件</span></summary>
+        <div class="formula-box">${esc(rawFormula)}</div>
+      </details>
+    </div>`;
+  }).join("");
+
+  const lawsSection = lawPorts.length > 0
+    ? `<section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">代数定律（${lawPorts.length} 条）</h2>
+            <p class="card-desc">以布尔函数加 <code>post RESULT</code> 声明的代数不变量，由 VDMJ QuickCheck 自动抽样证伪。</p>
+          </div>
+        </div>
+        <div class="safety-grid">${lawsHtml}</div>
+      </section>`
+    : "";
+
+  const valuesSection = valueDefs.length > 0
+    ? `<section class="card">
+        <h2 class="card-title">常量定义（${valueDefs.reduce((acc, v) => acc + v.names.length, 0)}）</h2>
+        <div class="tag-row">${valueDefs.flatMap((v) =>
+          v.names.map((name) => `<span class="badge badge-neutral"><span class="code-id" style="color:inherit">${esc(name)} : ${esc(vdmTypeName(v.type))}</span></span>`),
+        ).join("")}</div>
+      </section>`
+    : "";
+
+  const rawLines: string[] = [];
+  if (ownTypeNodes.length > 0) {
+    rawLines.push("types");
+    for (const n of ownTypeNodes) {
+      if (n.shape.kind === "record") {
+        rawLines.push(`  ${n.name} :: ${n.shape.fields.map((f) => `${f.name} : ${f.type}`).join(" ")}`);
+      } else if (n.shape.kind === "union") {
+        rawLines.push(`  ${n.name} = ${n.shape.alternatives.join(" | ")}`);
+      } else if (n.shape.kind === "quote") {
+        rawLines.push(`  ${n.name} = ${n.shape.value}`);
+      } else {
+        rawLines.push(`  ${n.name} = ${n.shape.type}`);
+      }
+      if (n.inv) rawLines.push(`    inv ${n.inv.text}`);
+    }
+  }
+  if (valueDefs.length > 0) {
+    if (rawLines.length > 0) rawLines.push("");
+    rawLines.push("values");
+    for (const v of valueDefs) {
+      for (const name of v.names) rawLines.push(`  ${name} : ${vdmTypeName(v.type)}`);
+    }
+  }
+  for (const p of box.ports) {
+    rawLines.push("");
+    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} -> ${p.output} (${poTextSummary(p.obligations)})`);
+    if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
+    if (p.post) rawLines.push(`  post ${p.post.text}`);
+  }
+
+  const fnsCard = `<section class="card">
+    <h2 class="card-title">纯函数与归约（${fnPorts.length}）</h2>
+    ${fnRows || `<p class="muted">本理论模块未导出额外归约函数。</p>`}
+    <details class="formula">
+      <summary>${CHEV_RIGHT_SVG}<span>查看完整 VDM-SL 理论原文与证明义务</span></summary>
+      <div class="formula-box">${esc(rawLines.join("\n").trim())}</div>
+    </details>
+  </section>`;
+
+  const body = `
+    <header class="header">
+      <h1 class="title">${titleWithId(glossary.moduleTitle, module.name)}</h1>
+      ${glossary.moduleSummary ? `<p class="lead">${esc(glossary.moduleSummary)}</p>` : ""}
+      <div class="meta-bar">
+        <span class="badge badge-theory">领域理论 · VDM-SL</span>
+        <span class="badge ${overallPO.cls}">${esc(overallPO.text)}</span>
+        ${depText}
+        ${usedByText}
+      </div>
+    </header>
+    ${failedCard}
+    ${typesSection}
+    ${fnsCard}
+    ${lawsSection}
+    ${valuesSection}
+  `;
+
+  const estHeight = 260 + Math.ceil(ownTypeNodes.length / 2) * 120 + Math.max(1, fnPorts.length) * 130 + Math.ceil(lawPorts.length / 2) * 160;
+  return wrapDocument(`理论代数 · ${glossary.moduleTitle}`, width, estHeight, body);
 }
 
 function diffCellHtml(before: ExampleValue, after: ExampleValue | null, glossary: VdmGlossary): string {

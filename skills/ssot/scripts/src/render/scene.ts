@@ -37,16 +37,18 @@ export interface C4SceneOptions {
 const C4_CARD_WIDTH = 248;
 const C4_CARD_HEIGHT = 132;
 const C4_PERSON_HEIGHT = 138;
-const C4_STORE_HEIGHT = 148;
+const C4_STORE_HEIGHT = 154;
 const LAYER_CARD_WIDTH = 264;
 const LAYER_CARD_HEIGHT = 124;
-const LAYER_STORE_HEIGHT = 140;
+const LAYER_STORE_HEIGHT = 150;
 const LAYER_GUTTER = 136;
 const ICON_SIZE = 20;
 const SCENE_PAD_X = 32;
 const SCENE_PAD_Y = 36;
 const FIT_VIEW = { width: 1600, height: 1000 };
 const FIT_SCALE = 0.4;
+
+const ASYNC_RELATION_RE = /async|event|notify|callback|webhook|stream|queue|indirect|异步|事件|回调|通知/i;
 
 const KIND_META: Readonly<Record<C4NodeKind, { readonly label: string; readonly notation: string; readonly color: string }>> = {
   person: { label: "角色", notation: "Person", color: "#1d5bbf" },
@@ -202,7 +204,7 @@ function placeLabels(
     const clutter = (r: Rect): number =>
       placedRects.reduce((sum, p) => sum + area(p, r) * 6 + (overlaps(p, r, 10) ? 1000 : 0), 0) +
       obstacles.reduce((sum, o) => sum + area(o, r) * 8 + (overlaps(o, r, 6) ? 1600 : 0), 0) +
-      others.filter((s) => cuts(r, s)).length * 400;
+      others.filter((s) => cuts(r, s)).length * 2400;
     const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
       const [a, b] = segment;
       const out: Rect[] = [];
@@ -1379,6 +1381,14 @@ export async function projectC4Scene(
       resolvedRelations.length > 0 &&
       !resolvedRelations.some((r) => r.source === sourceElement && r.target === targetElement);
     const isLowerRefinement = options.lowerEdgeIndices?.has(index) === true || rolledUp;
+    const isAsyncOrIndirect =
+      resolvedRelations.some(
+        (r) =>
+          (r.kind !== null && ASYNC_RELATION_RE.test(r.kind)) ||
+          r.tags.some((t) => ASYNC_RELATION_RE.test(t)) ||
+          (r.title !== null && ASYNC_RELATION_RE.test(r.title)),
+      ) ||
+      (resolvedRelations.length === 0 && edge.label !== null && ASYNC_RELATION_RE.test(edge.label));
     const rawLabel = labelBoxes[index] ?? null;
     return {
       index,
@@ -1391,7 +1401,7 @@ export async function projectC4Scene(
       points: pts,
       pathD: roundedPath(pts, 12),
       labelRect: rawLabel !== null ? shiftRect(rawLabel, dx, dy) : null,
-      dashed: true,
+      dashed: isLowerRefinement || isAsyncOrIndirect,
     };
   });
 
@@ -1416,6 +1426,7 @@ export async function projectLayersScene(
   hitEdges: readonly string[],
   poStatusByModule: ReadonlyMap<string, PoSummaryStatus>,
   verificationByModule?: ReadonlyMap<string, VerificationBadge>,
+  descriptionsByModule?: ReadonlyMap<string, string>,
 ): Promise<SpatialScene> {
   if (layers.modules.length === 0) {
     return {
@@ -1533,16 +1544,24 @@ export async function projectLayersScene(
     const drill = drills.get(m.module);
     const poStatus = poStatusByModule.get(m.module) ?? "defined";
     const verification = verificationByModule?.get(m.module) ?? badgeFromPoStatus(m.module, poStatus);
+    const title = contractNames.get(m.module) ?? m.title;
+    const summary = descriptionsByModule?.get(m.module)?.trim() ?? "";
+    const description =
+      summary !== ""
+        ? summary
+        : m.title !== title && m.title !== m.element
+          ? m.title
+          : `${TIER_META[m.tier].label}契约`;
     return {
       id: m.module,
       hitId: hitNodes[m.module] ?? `node-${safeId(m.module)}`,
       elementFqn: m.element,
       contractModule: m.module,
-      title: contractNames.get(m.module) ?? m.title,
+      title,
       kind: m.tier,
       kindLabel: TIER_META[m.tier].label,
-      technology: m.module,
-      description: m.element,
+      technology: null,
+      description,
       tags: ["contract", m.tier],
       groupName: TIER_META[m.tier].label,
       iconSvg: null,

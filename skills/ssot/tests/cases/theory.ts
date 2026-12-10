@@ -1,13 +1,28 @@
 // Pure VDM-SL 理论层（design/theory/*.vdmsl）测试：
 // 1. theory.module 校验；2. 三层 contract.layering / contract.imports；
-// 3. 按需 Quint 降级与回放（含不透明构造入口）；4. Vdm.java 崩溃修复（多态 pre/post、递归例子、直接自递归记录）；
+// 3. 按需 Quint 降级与回放（含不透明构造入口）；4. Vdm.java 崩溃修复（多态 pre/post、递归例子、直接自递归记录、coerceStructRead、FuncInstantiation）；
 // 5. law_* QuickCheck PO 与 hints.ts（structReads、single-business、私有辅助不撞名）；
-// 6. --scope、--base、status 四级优先级与 ssot eval。
+// 6. --scope、--base（含仅 import 理论模块的 Quint 辅助与 importersAtRev）、status 四级优先级、ssot eval；
+// 7. 理论层 explain check/write/prune 与 render/site/workbench-model/viewer。
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { compileVdm, contractExamples } from "../../scripts/src/compile/vdm";
-import { global } from "../../scripts/src/diag";
+import { diag, global, theory } from "../../scripts/src/diag";
+import {
+  type ExplainReport,
+  type ExplainSidecarItem,
+  checkExplain,
+  pruneExplain,
+  readExplainSidecar,
+  writeExplain,
+} from "../../scripts/src/explain";
+import { elementOfModule } from "../../scripts/src/model";
+import { projectLayers } from "../../scripts/src/render/layers";
+import { layersSvg } from "../../scripts/src/render/svg";
+import { buildSite } from "../../scripts/src/site";
+import { projectViewer } from "../../scripts/src/viewer";
 import type { Edit } from "../mutations";
 import type { Baseline, FixtureMutation } from "../run";
 import type { StatusCase } from "../status";
@@ -235,6 +250,72 @@ const LEDGER_REMOVE_T_SHOP_EDITS: readonly Edit[] = [
   { file: LEDGER, find: "imports\n  from t_shop values MIN_AMT : nat renamed MIN_AMT\n", replace: "" },
   { file: LEDGER, find: " and amount >= MIN_AMT", replace: "" },
 ];
+
+const CALC_HELPER_QNT = `// 仅 import 降级后的理论模块 calc_alg 的 Quint 辅助模块。
+module calc_helper {
+  import calc_alg as C from "../.gen/contract"
+
+  pure def mkLeaf(n: int): C::CalcGraph = Map(
+    0 -> C::CalcNode_LitNode({ num: n }),
+  )
+}
+`;
+
+const baselineWithCalcHelper: Baseline = {
+  design: "base",
+  committed: [
+    create("theory/calc_alg.vdmsl", CALC_ALG_VDM),
+    create(LEDGER, CALC_LEDGER_VDM),
+    create(FLOW, calcFlowQnt(5)),
+    create("behavior/calc_helper.qnt", CALC_HELPER_QNT),
+  ],
+  removed: [],
+};
+
+const baselineWithDeletedCalcHelper: Baseline = {
+  design: "base",
+  committed: baselineWithCalcHelper.committed,
+  removed: ["behavior/calc_helper.qnt", "theory/calc_alg.vdmsl"],
+};
+
+const BASE_LEDGER_TEXT = readFileSync(join(BASE_DIR, LEDGER), "utf8");
+const BASE_FLOW_TEXT = readFileSync(join(BASE_DIR, FLOW), "utf8");
+
+const GRAPH_ALIAS_VDM = `-- 导出多个 map 结构别名，供测试 coerceStructRead 覆盖 mk_S / call / value / fn return。
+module graph_alias
+exports
+  types
+    struct GraphA;
+    struct GraphB;
+    struct GraphC;
+    struct GraphD
+  functions
+    takeGraphB : GraphB -> nat
+definitions
+types
+  GraphA = map nat to nat;
+  GraphB = map nat to nat;
+  GraphC = map nat to nat;
+  GraphD = map nat to nat;
+functions
+  takeGraphB : GraphB -> nat
+  takeGraphB(g) == card dom g;
+end graph_alias
+`;
+
+const POLY_REF_VDM = `-- 导出类型仅作为多态函数类型实参出现，供测试 caseFuncInstantiationExpression 填充 references。
+module poly_ref
+exports
+  types Item
+  functions emptySet[@A] : () -> set of @A
+definitions
+types
+  Item = nat;
+functions
+  emptySet[@A] : () -> set of @A
+  emptySet() == {};
+end poly_ref
+`;
 
 export const mutations: readonly FixtureMutation[] = [
   // ---- 1. theory.module 校验 ----
@@ -740,6 +821,61 @@ end shapes
     ],
   },
   {
+    id: "theory-coerce-struct-reads-suppressed",
+    expect: "-",
+    expectPass: true,
+    description: "结构别名 struct Graph = map ... 以 {|->} 传给 mk_S / 函数调用 / value / 函数返回体时经 coerceStructRead 消除误报 hint.struct-unread",
+    regen: true,
+    args: FAST,
+    edits: [
+      create("theory/graph_alias.vdmsl", GRAPH_ALIAS_VDM),
+      {
+        file: LEDGER,
+        find: "module shop_ledger\nexports",
+        replace:
+          "module shop_ledger\nimports\n  from graph_alias\n    types\n      GraphA renamed GraphA;\n      GraphB renamed GraphB;\n      GraphC renamed GraphC;\n      GraphD renamed GraphD\n    functions\n      takeGraphB : GraphB -> nat renamed takeGraphB\nexports",
+      },
+      {
+        file: LEDGER,
+        find: "state Ledger of",
+        replace:
+          "  Wrap :: g : GraphA;\nvalues\n  EMPTY_C : GraphC = {|->};\nfunctions\n  mkWrapped : () -> Wrap\n  mkWrapped() == mk_Wrap({|->});\n  callEmptyB : () -> nat\n  callEmptyB() == takeGraphB({|->});\n  emptyD : () -> GraphD\n  emptyD() == {|->};\nstate Ledger of",
+      },
+    ],
+    outputExcludes: [
+      "graph_alias`GraphA 为 struct 导出",
+      "graph_alias`GraphB 为 struct 导出",
+      "graph_alias`GraphC 为 struct 导出",
+      "graph_alias`GraphD 为 struct 导出",
+    ],
+  },
+  {
+    id: "theory-func-instantiation-single-business",
+    expect: "hint.single-business",
+    expectPass: true,
+    description: "仅作为多态函数类型实参（emptySet[Item]()）出现的理论类型经 caseFuncInstantiationExpression 记入 references 并触发 hint.single-business",
+    regen: true,
+    args: FAST,
+    edits: [
+      create("theory/poly_ref.vdmsl", POLY_REF_VDM),
+      {
+        file: API,
+        find: "from shop_ledger types OrderId renamed OrderId",
+        replace:
+          "from shop_ledger types OrderId renamed OrderId,\n  from poly_ref types Item renamed Item functions emptySet[@A] : () -> set of @A renamed emptySet",
+      },
+      {
+        file: API,
+        find: "pre amount > 0",
+        replace: "pre amount > 0 and card emptySet[Item]() = 0",
+      },
+    ],
+    outputIncludes: [
+      "info [vdm/hint.single-business] theory poly_ref",
+      "poly_ref`Item 只被业务模块 shop_api 引用",
+    ],
+  },
+  {
     id: "theory-single-business-hint",
     expect: "hint.single-business",
     expectPass: true,
@@ -902,6 +1038,219 @@ end orphan_syntax
       ),
     ],
     outputIncludes: ["error [vdm/compile.vdm]", "theory orphan_syntax"],
+  },
+  {
+    id: "theory-scope-unattached-imports-cycle",
+    expect: "contract.imports",
+    description: "未被任何盒子导入的理论互相 import 成环（contract.imports error）在 --scope index 下依然暴露并退出 1",
+    regen: false,
+    args: ["--scope", "index"],
+    edits: [
+      create(
+        "theory/cyc_a.vdmsl",
+        `module cyc_a
+imports
+  from cyc_b types TB
+exports
+  types struct TA
+definitions
+types
+  TA = nat;
+end cyc_a
+`,
+      ),
+      create(
+        "theory/cyc_b.vdmsl",
+        `module cyc_b
+imports
+  from cyc_a types TA
+exports
+  types struct TB
+definitions
+types
+  TB = nat;
+end cyc_b
+`,
+      ),
+    ],
+    outputIncludes: ["error [vdm/contract.imports] theory cyc_a", "error [vdm/contract.imports] theory cyc_b"],
+  },
+  {
+    id: "theory-scope-unattached-layering-err",
+    expect: "contract.layering",
+    description: "未被任何盒子导入的理论违规 import 契约盒子（contract.layering error）在 --scope index 下依然暴露并退出 1",
+    regen: false,
+    args: ["--scope", "index"],
+    edits: [
+      create(
+        "theory/bad_theory.vdmsl",
+        `module bad_theory
+imports
+  from shop_ledger types OrderId renamed OrderId
+exports
+  functions sameId : OrderId * OrderId -> bool
+definitions
+functions
+  sameId : OrderId * OrderId -> bool
+  sameId(a, b) == a = b;
+end bad_theory
+`,
+      ),
+    ],
+    outputIncludes: [
+      "error [vdm/contract.layering] theory bad_theory",
+      "理论模块 bad_theory 不得 import 契约盒子 shop.ledger（shop_ledger）",
+    ],
+  },
+  {
+    id: "theory-scope-unattached-hint-hidden",
+    expect: "-",
+    expectPass: true,
+    description: "未被任何盒子导入的理论产生的 info 级 hint.* 在 --scope index 下保持隐藏",
+    regen: false,
+    args: ["--scope", "index"],
+    edits: [
+      create(
+        "theory/orphan_hint.vdmsl",
+        `module orphan_hint
+exports
+  types Label
+  values UNUSED_VAL : nat
+definitions
+types
+  Label = seq of char;
+values
+  UNUSED_VAL : nat = 1;
+end orphan_hint
+`,
+      ),
+    ],
+    outputIncludes: ["作用域外", "条未列出"],
+    outputExcludes: ["orphan_hint", "hint.export", "hint.string"],
+  },
+  {
+    id: "theory-helper-qnt-scope-assume",
+    expect: "behavior.assume",
+    description: "仅 import 降级理论模块的 Quint 辅助模块在 --scope shopLayer 下归属到理论导入方并暴露 behavior.assume",
+    regen: true,
+    args: ["--scope", "shopLayer"],
+    edits: [
+      create("theory/calc_alg.vdmsl", CALC_ALG_VDM),
+      create(LEDGER, CALC_LEDGER_VDM),
+      create(FLOW, calcFlowQnt(5)),
+      create(
+        "behavior/calc_helper.qnt",
+        `module calc_helper {
+  import calc_alg as C from "../.gen/contract"
+
+  pure def mkLeaf(n: int): C::CalcGraph = Map(
+    0 -> C::CalcNode_LitNode({ num: n }),
+  )
+
+  assume badAssume = true
+}
+`,
+      ),
+    ],
+    outputIncludes: ["error [quint/behavior.assume] behavior calc_helper", "声明了 assume badAssume"],
+  },
+  {
+    id: "theory-helper-qnt-scope-names",
+    expect: "behavior.names",
+    description: "仅 import 降级理论模块的 Quint 辅助模块与理论导出同名时在 --scope shopLayer 下归属到 elements shop.ledger 并暴露 behavior.names",
+    regen: true,
+    args: ["--scope", "shopLayer"],
+    edits: [
+      create("theory/calc_alg.vdmsl", CALC_ALG_VDM),
+      create(LEDGER, CALC_LEDGER_VDM),
+      create(FLOW, calcFlowQnt(5)),
+      create(
+        "behavior/calc_helper.qnt",
+        `module calc_helper {
+  import calc_alg as C from "../.gen/contract"
+
+  pure def mkLeaf(n: int): C::CalcGraph = Map(
+    0 -> C::CalcNode_LitNode({ num: n }),
+  )
+
+  pure def evalGraph(x: int): int = x
+}
+`,
+      ),
+    ],
+    outputIncludes: ["error [quint/behavior.names] elements shop.ledger", "Quint 声明 'evalGraph' 与 VDM calc_alg"],
+  },
+  {
+    id: "theory-helper-qnt-scope-names-hidden",
+    expect: "-",
+    expectPass: true,
+    description: "仅 import 降级理论模块的 Quint 辅助模块的 behavior.names 归属到 elements shop.ledger（非 global），在 --scope index 下隐藏",
+    regen: true,
+    args: ["--scope", "index"],
+    edits: [
+      create("theory/calc_alg.vdmsl", CALC_ALG_VDM),
+      create(LEDGER, CALC_LEDGER_VDM),
+      create(FLOW, calcFlowQnt(5)),
+      create(
+        "behavior/calc_helper.qnt",
+        `module calc_helper {
+  import calc_alg as C from "../.gen/contract"
+
+  pure def mkLeaf(n: int): C::CalcGraph = Map(
+    0 -> C::CalcNode_LitNode({ num: n }),
+  )
+
+  pure def evalGraph(x: int): int = x
+}
+`,
+      ),
+    ],
+    outputIncludes: ["作用域外"],
+    outputExcludes: ["behavior.names", "evalGraph"],
+  },
+  {
+    id: "theory-helper-qnt-base-modified-inside",
+    expect: "-",
+    expectPass: true,
+    description: "--scope shopLayer --base HEAD 下修改仅 import 降级理论模块的 Quint 辅助模块属于当前切片，不报越界",
+    regen: true,
+    args: ["--scope", "shopLayer", "--base", "HEAD", ...FAST],
+    baseline: baselineWithCalcHelper,
+    edits: [{ file: "behavior/calc_helper.qnt", find: "num: n", replace: "num: n + 1" }],
+    outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
+  },
+  {
+    id: "theory-helper-qnt-base-modified-outside",
+    expect: "-",
+    expectPass: true,
+    description: "--scope index --base HEAD 下修改仅 import 降级理论模块的 Quint 辅助模块报越界并归属给 ssot-write-behavior",
+    regen: true,
+    args: ["--scope", "index", "--base", "HEAD"],
+    baseline: baselineWithCalcHelper,
+    edits: [{ file: "behavior/calc_helper.qnt", find: "num: n", replace: "num: n + 1" }],
+    outputIncludes: ["base 作用域 index 之外的改动：behavior/calc_helper.qnt：行为模块 calc_helper → 交给 ssot-write-behavior（scope calc_helper）"],
+  },
+  {
+    id: "theory-helper-qnt-base-deleted-inside",
+    expect: "-",
+    expectPass: true,
+    description: "--scope shopLayer --base HEAD 下删除仅 import 降级理论模块的 Quint 辅助（连同移除理论本身）经 importersAtRev 归属当前切片，不报越界",
+    regen: true,
+    args: ["--scope", "shopLayer", "--base", "HEAD", ...FAST],
+    baseline: baselineWithDeletedCalcHelper,
+    edits: [create(LEDGER, BASE_LEDGER_TEXT), create(FLOW, BASE_FLOW_TEXT)],
+    outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
+  },
+  {
+    id: "theory-helper-qnt-base-deleted-outside",
+    expect: "-",
+    expectPass: true,
+    description: "--scope index --base HEAD 下删除仅 import 降级理论模块的 Quint 辅助（连同移除理论本身）经 importersAtRev 报越界并归属给 ssot-write-behavior",
+    regen: true,
+    args: ["--scope", "index", "--base", "HEAD"],
+    baseline: baselineWithDeletedCalcHelper,
+    edits: [create(LEDGER, BASE_LEDGER_TEXT), create(FLOW, BASE_FLOW_TEXT)],
+    outputIncludes: ["behavior/calc_helper.qnt：行为模块 calc_helper → 交给 ssot-write-behavior（scope calc_helper）"],
   },
   {
     id: "theory-base-modified-outside",
@@ -1202,6 +1551,401 @@ end rec_op_box
     assert.equal(hoPayload.kind, "value");
     assert.equal(hoPayload.text, "16");
     checks += 2;
+
+    // 5. Vdm.java coerceStructRead 与 caseFuncInstantiationExpression 编译器事实投影验证
+    const factsDir = join(dir, "facts");
+    mkdirSync(factsDir, { recursive: true });
+    const aliasFile = join(factsDir, "graph_alias.vdmsl");
+    const polyRefFile = join(factsDir, "poly_ref.vdmsl");
+    const consumerFile = join(factsDir, "facts_consumer.vdmsl");
+    writeFileSync(aliasFile, GRAPH_ALIAS_VDM);
+    writeFileSync(polyRefFile, POLY_REF_VDM);
+    writeFileSync(
+      consumerFile,
+      `module facts_consumer
+imports
+  from graph_alias
+    types
+      GraphA renamed GraphA;
+      GraphB renamed GraphB;
+      GraphC renamed GraphC;
+      GraphD renamed GraphD
+    functions
+      takeGraphB : GraphB -> nat renamed takeGraphB,
+  from poly_ref
+    types
+      Item renamed Item
+    functions
+      emptySet[@A] : () -> set of @A renamed emptySet
+definitions
+types
+  Wrap :: g : GraphA;
+values
+  EMPTY_C : GraphC = {|->};
+functions
+  mkWrapped : () -> Wrap
+  mkWrapped() == mk_Wrap({|->});
+  callEmptyB : () -> nat
+  callEmptyB() == takeGraphB({|->});
+  emptyD : () -> GraphD
+  emptyD() == {|->};
+  usePolyItem : () -> nat
+  usePolyItem() == card emptySet[Item]();
+end facts_consumer
+`,
+    );
+    const factsCompiled = await compileVdm([aliasFile, polyRefFile, consumerFile], () => global, null);
+    assert.equal(factsCompiled.kind, "ok", `facts compileVdm failed: ${JSON.stringify(factsCompiled)}`);
+    const consumerMod = factsCompiled.project.modules.find((m) => m.name === "facts_consumer");
+    assert.ok(consumerMod, "missing facts_consumer module");
+    for (const aliasName of ["GraphA", "GraphB", "GraphC", "GraphD"]) {
+      assert.ok(
+        consumerMod.structReads?.includes(`graph_alias\`${aliasName}`),
+        `expected structReads to include graph_alias\`${aliasName}, got ${JSON.stringify(consumerMod.structReads)}`,
+      );
+      checks++;
+    }
+    assert.ok(
+      consumerMod.references.includes("poly_ref`Item"),
+      `expected references to include poly_ref\`Item via FuncInstantiation, got ${JSON.stringify(consumerMod.references)}`,
+    );
+    checks++;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return checks;
+}
+
+/**
+ * 理论层 explain check / write / prune 回归验证：
+ * - design/explain/theory/<mod>.json 写入路径与 diagramId: "theory:<mod>"；
+ * - 多态函数 typeParams（[@A] -> [@T]）改动使 fn:* 版本哈希失效；
+ * - explain/theory/ 中孤立条目、孤立文件与误放进 explain/contract/ 的同模块文件均可检出并清理。
+ */
+export async function verifyTheoryExplain(): Promise<number> {
+  let checks = 0;
+  const dir = mkdtempSync("/tmp/ssot-theory-explain-");
+  try {
+    cpSync(BASE_DIR, dir, { recursive: true });
+    mkdirSync(join(dir, "theory"), { recursive: true });
+    const theoryPath = join(dir, "theory", "calc_alg.vdmsl");
+    writeFileSync(theoryPath, CALC_ALG_VDM);
+    writeFileSync(join(dir, LEDGER), CALC_LEDGER_VDM);
+    writeFileSync(join(dir, FLOW), calcFlowQnt(5));
+
+    // 1. 初始 checkExplain：理论模块所有条目的 diagramId 为 theory:calc_alg
+    const initial = await checkExplain(dir, { module: "calc_alg" });
+    assert.equal(initial.error, null, `checkExplain failed: ${initial.error}`);
+    assert.equal(initial.ok, false, "expected missing explain items initially");
+    const calcItems = initial.items.filter((i) => i.carrier === "vdm" && i.module === "calc_alg");
+    assert.ok(calcItems.length >= 4, `expected multiple calc_alg items, got ${calcItems.length}`);
+    assert.ok(
+      calcItems.every((i) => i.diagramId === "theory:calc_alg"),
+      `every calc_alg explain item must have diagramId=theory:calc_alg, got ${JSON.stringify(calcItems.map((i) => i.diagramId))}`,
+    );
+    const polyBefore = calcItems.find((i) => i.key === "fn:polyId");
+    assert.ok(polyBefore && polyBefore.currentVersion !== null, "missing fn:polyId formal item");
+    assert.ok(calcItems.some((i) => i.key === "fn:evalGraph"), "missing fn:evalGraph formal item");
+    assert.ok(calcItems.some((i) => i.key === "type:CalcGraph"), "missing type:CalcGraph formal item");
+    checks += 6;
+
+    // 2. writeExplain 写到 design/explain/theory/calc_alg.json（而非 explain/contract/）
+    const patch: Record<string, Omit<ExplainSidecarItem, "version">> = {};
+    for (const item of calcItems) {
+      if (!item.required) continue;
+      if (item.key === "module") {
+        patch[item.key] = { title: "计算代数理论", summary: "有限 DAG 与多态辅助理论" };
+      } else {
+        patch[item.key] = { title: `${item.key} 标题`, description: `${item.key} 讲解` };
+      }
+    }
+    const written = await writeExplain(dir, "vdm", "calc_alg", patch);
+    const expectedSidecarPath = join(dir, "explain", "theory", "calc_alg.json");
+    const wrongContractPath = join(dir, "explain", "contract", "calc_alg.json");
+    assert.equal(written.file, expectedSidecarPath, `expected write to ${expectedSidecarPath}, got ${written.file}`);
+    assert.ok(existsSync(expectedSidecarPath), "explain/theory/calc_alg.json must exist");
+    assert.ok(!existsSync(wrongContractPath), "explain/contract/calc_alg.json must not be created for theory");
+    const loaded = readExplainSidecar(dir, "vdm", "calc_alg", true);
+    assert.ok(loaded !== null && loaded.module === "calc_alg" && loaded.items["fn:polyId"] !== undefined, "readExplainSidecar must read theory sidecar");
+    const afterWrite = await checkExplain(dir, { module: "calc_alg" });
+    assert.equal(afterWrite.ok, true, `expected calc_alg explain fresh, got ${JSON.stringify(afterWrite.summary)}`);
+    assert.equal(afterWrite.summary.missing, 0);
+    assert.equal(afterWrite.summary.stale, 0);
+    checks += 7;
+
+    // 3. 仅修改多态类型参数 [@A] -> [@T] 使 fn:polyId 版本哈希失效（变为 stale），其余函数保持 fresh
+    const renamedPolyVdm = CALC_ALG_VDM.replace("polyId[@A] : @A -> @A", "polyId[@T] : @T -> @T").replace(
+      "  polyId[@A] : @A -> @A\n",
+      "  polyId[@T] : @T -> @T\n",
+    );
+    assert.notEqual(renamedPolyVdm, CALC_ALG_VDM, "typeParams rename edit must change source");
+    writeFileSync(theoryPath, renamedPolyVdm);
+    const afterTypeParamChange = await checkExplain(dir, { module: "calc_alg" });
+    assert.equal(afterTypeParamChange.ok, false, "changing typeParams must invalidate fn:polyId");
+    const polyAfter = afterTypeParamChange.items.find((i) => i.key === "fn:polyId");
+    const evalAfter = afterTypeParamChange.items.find((i) => i.key === "fn:evalGraph");
+    assert.ok(polyAfter && polyAfter.status === "stale", `expected fn:polyId stale, got ${JSON.stringify(polyAfter)}`);
+    assert.notEqual(polyAfter.currentVersion, polyBefore.currentVersion, "typeParams change must change fn:polyId version hash");
+    assert.ok(evalAfter && evalAfter.status === "fresh", `expected fn:evalGraph to stay fresh, got ${JSON.stringify(evalAfter)}`);
+    checks += 4;
+
+    // 恢复 polyId[@A] 以便后续孤立检查保持清晰
+    writeFileSync(theoryPath, CALC_ALG_VDM);
+
+    // 4. explain/theory/ 中的孤立条目、孤立模块文件与误放 explain/contract/calc_alg.json 检出并清理
+    const rawSidecar = JSON.parse(readFileSync(expectedSidecarPath, "utf8")) as {
+      schema: 1;
+      carrier: "vdm";
+      module: string;
+      items: Record<string, ExplainSidecarItem>;
+    };
+    rawSidecar.items["fn:deletedTheoryFn"] = { version: "sha256:0000000000000000", title: "已删函数" };
+    writeFileSync(expectedSidecarPath, `${JSON.stringify(rawSidecar, null, 2)}\n`);
+
+    const orphanTheoryFile = join(dir, "explain", "theory", "deleted_theory.json");
+    writeFileSync(
+      orphanTheoryFile,
+      `${JSON.stringify({
+        schema: 1,
+        carrier: "vdm",
+        module: "deleted_theory",
+        items: { module: { version: "sha256:1111111111111111", title: "已删理论" } },
+      }, null, 2)}\n`,
+    );
+
+    mkdirSync(join(dir, "explain", "contract"), { recursive: true });
+    writeFileSync(
+      wrongContractPath,
+      `${JSON.stringify({
+        schema: 1,
+        carrier: "vdm",
+        module: "calc_alg",
+        items: { module: { version: "sha256:2222222222222222", title: "误放契约目录的理论" } },
+      }, null, 2)}\n`,
+    );
+
+    const cliCheck = await runCli(["explain", "check", dir, "--json"]);
+    assert.equal(cliCheck.code, 1, `expected explain check exit 1 with orphans, got ${cliCheck.code}`);
+    const checkReport = JSON.parse(cliCheck.stdout) as ExplainReport;
+    assert.ok(
+      checkReport.items.some((i) => i.module === "calc_alg" && i.key === "fn:deletedTheoryFn" && i.status === "orphaned" && i.diagramId === "theory:calc_alg"),
+      "must flag orphaned item inside explain/theory/calc_alg.json with diagramId=theory:calc_alg",
+    );
+    assert.ok(
+      checkReport.items.some((i) => i.module === "deleted_theory" && i.status === "orphaned"),
+      "must flag orphaned file explain/theory/deleted_theory.json",
+    );
+    assert.ok(
+      checkReport.items.some((i) => i.module === "calc_alg" && i.key === "module" && i.status === "orphaned"),
+      "must flag misplaced explain/contract/calc_alg.json as orphaned",
+    );
+    checks += 4;
+
+    const cliPrune = await runCli(["explain", "prune", dir, "--json"]);
+    assert.equal(cliPrune.code, 0, `expected explain prune exit 0, got ${cliPrune.code}: ${cliPrune.stderr}`);
+    const pruned = JSON.parse(cliPrune.stdout) as { prunedItems: number; removedFiles: number };
+    assert.equal(pruned.prunedItems, 3, `expected 3 pruned items, got ${JSON.stringify(pruned)}`);
+    assert.equal(pruned.removedFiles, 2, `expected 2 removed files, got ${JSON.stringify(pruned)}`);
+    assert.ok(!existsSync(orphanTheoryFile), "deleted_theory.json must be removed by prune");
+    assert.ok(!existsSync(wrongContractPath), "misplaced explain/contract/calc_alg.json must be removed by prune");
+    assert.ok(existsSync(expectedSidecarPath), "valid explain/theory/calc_alg.json must remain");
+    const afterPruneSidecar = readExplainSidecar(dir, "vdm", "calc_alg", true);
+    assert.ok(afterPruneSidecar !== null && afterPruneSidecar.items["fn:deletedTheoryFn"] === undefined && afterPruneSidecar.items["fn:polyId"] !== undefined);
+    const pruneAgain = await pruneExplain(dir);
+    assert.equal(pruneAgain.prunedItems, 0);
+    assert.equal(pruneAgain.removedFiles, 0);
+    checks += 8;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return checks;
+}
+
+const RENDER_THEORY_VDM = `${CALC_ALG_VDM.replace(
+  "  functions\n",
+  "  values\n    DEFAULT_LIT : nat\n  functions\n",
+).replace(
+  "    polyId[@A] : @A -> @A\n",
+  "    polyId[@A] : @A -> @A;\n    law_litEval : nat +> bool\n",
+).replace(
+  "\nfunctions\n",
+  "\nvalues\n  DEFAULT_LIT : nat = 0;\nfunctions\n",
+).replace(
+  "end calc_alg",
+  "  law_litEval : nat +> bool\n  law_litEval(n) == evalGraph({0 |-> mk_LitNode(n)}, 0) = n\n  post RESULT;\nend calc_alg",
+)}`;
+
+/**
+ * 理论层 render / site.ts / workbench-model / viewer.ts 回归与非理论 A/B 一致性验证：
+ * - 含 design/theory/*.vdmsl 时：第 4 层 "theory" 泳道（projectLayers + layersSvg）、theory:<mod> / promises:<mod> / types:<mod>、
+ *   跳过 box/examples/access、[@A] 类型参数渲染、workbench-model 字段（kind/tier/values/isLaw/typeParams）与 viewer HTML；
+ * - 无 design/theory/*.vdmsl 时：严格省略 "领域理论" 与 theory 层级，保持原有非理论输出不变。
+ */
+export async function verifyTheoryRender(): Promise<number> {
+  let checks = 0;
+  const dir = mkdtempSync("/tmp/ssot-theory-render-");
+  try {
+    // ---- A. 含理论模块的设计 ----
+    const withTheory = join(dir, "with-theory");
+    cpSync(BASE_DIR, withTheory, { recursive: true });
+    mkdirSync(join(withTheory, "theory"), { recursive: true });
+    writeFileSync(join(withTheory, "theory", "calc_alg.vdmsl"), RENDER_THEORY_VDM);
+    writeFileSync(join(withTheory, LEDGER), CALC_LEDGER_VDM);
+    writeFileSync(join(withTheory, FLOW), calcFlowQnt(5));
+
+    // 1. projectLayers() 与 layersSvg() 直接断言：第 4 层 "theory" 与 "领域理论"
+    const [c4T, vdmT] = await Promise.all([
+      compileLikeC4(join(withTheory, "structure")),
+      compileVdm(
+        [join(withTheory, "theory", "calc_alg.vdmsl"), join(withTheory, LEDGER), join(withTheory, API)],
+        () => global,
+        null,
+      ),
+    ]);
+    assert.equal(c4T.kind, "ok");
+    assert.equal(vdmT.kind, "ok");
+    const ownerT = elementOfModule(c4T.structure);
+    const layersT = projectLayers(c4T.structure, vdmT.project, ownerT, new Set(["calc_alg"]));
+    const theoryLayerMod = layersT.modules.find((m) => m.module === "calc_alg");
+    assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
+    assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
+    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "box", diagram: "theory:calc_alg", node: null }]]));
+    assert.ok(layersSvgT.svg.includes("领域理论"), "layersSvg with theory must include 领域理论 band/legend");
+    assert.ok(layersSvgT.svg.includes("数据存储与领域理论垫底"), "layersSvg with theory must include theory subtitle");
+    assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
+    checks += 5;
+
+    // 2. buildSite()：生成 theory:/promises:/types:，跳过 box:/examples:/access:，渲染 [@A] 与第 4 层
+    const siteT = await buildSite(join(withTheory, "structure"));
+    assert.equal(siteT.kind, "ok", `buildSite(withTheory) failed: ${siteT.kind === "failed" ? JSON.stringify(siteT.diagnostics) : ""}`);
+    const byIdT = new Map(siteT.diagrams.map((d) => [d.id, d]));
+
+    const theorySummary = byIdT.get("theory:calc_alg");
+    assert.ok(theorySummary !== undefined && theorySummary.kind === "theory" && theorySummary.parent === "layers");
+    assert.equal(theorySummary.content.kind, "html");
+    assert.ok(theorySummary.content.html.body.includes("[@A]"), "theorySummaryHtml must render polymorphic typeParams [@A]");
+    const theoryPromises = byIdT.get("promises:calc_alg");
+    assert.ok(theoryPromises !== undefined && theoryPromises.kind === "promises" && theoryPromises.parent === "theory:calc_alg");
+    assert.equal(theoryPromises.content.kind, "svg");
+    assert.ok(theoryPromises.content.svg.svg.includes("polyId[@A]"), "promisesSvg must render polyId[@A]");
+    const theoryTypes = byIdT.get("types:calc_alg");
+    assert.ok(theoryTypes !== undefined && theoryTypes.kind === "types" && theoryTypes.parent === "theory:calc_alg");
+    assert.equal(byIdT.has("box:calc_alg"), false, "theory module must skip box diagram");
+    assert.equal(byIdT.has("examples:calc_alg"), false, "theory module must skip examples diagram");
+    assert.equal(byIdT.has("access:calc_alg"), false, "theory module must skip access diagram");
+    checks += 10;
+
+    // layers 图的 SVG 与 scene 包含第 4 层 "theory"
+    const siteLayersT = byIdT.get("layers");
+    assert.ok(siteLayersT !== undefined && siteLayersT.content.kind === "svg");
+    assert.ok(siteLayersT.content.svg.svg.includes("领域理论"));
+    const sceneT = siteLayersT.scene;
+    assert.ok(sceneT !== undefined && sceneT !== null);
+    const theoryNodeT = sceneT.nodes.find((n) => n.id === "calc_alg");
+    assert.ok(
+      theoryNodeT !== undefined &&
+        theoryNodeT.kind === "theory" &&
+        theoryNodeT.elementFqn === null &&
+        theoryNodeT.primaryOpenId === "theory:calc_alg",
+    );
+    assert.ok(
+      sceneT.tierBands.some((b) => b.tier === "theory" && b.label === "领域理论"),
+      "layers scene must include theory tierBand with label 领域理论",
+    );
+    assert.ok(sceneT.legend.some((l) => l.id === "kind:theory" && l.label === "领域理论"), "layers scene legend must include kind:theory");
+    checks += 5;
+
+    // 3. workbench-model（site.workbench.contracts["calc_alg"]）
+    const wbCalc = siteT.workbench.contracts["calc_alg"];
+    assert.ok(wbCalc !== undefined, "workbench must include calc_alg");
+    assert.equal(wbCalc.kind, "theory");
+    assert.equal(wbCalc.tier, "theory");
+    assert.equal(wbCalc.elementFqn, null);
+    assert.equal(wbCalc.elementTitle, "领域理论");
+    assert.equal(wbCalc.homeViewId, null);
+    assert.equal(wbCalc.access, null);
+    assert.equal(wbCalc.state, null);
+    const wbPoly = wbCalc.operations.find((op) => op.name === "polyId");
+    assert.ok(wbPoly !== undefined);
+    assert.deepEqual(wbPoly.typeParams, ["A"]);
+    assert.ok(wbPoly.signaturePlain.includes("polyId[@A]"), `signaturePlain missing [@A]: ${wbPoly.signaturePlain}`);
+    assert.ok(wbPoly.signatureRaw.includes("polyId[@A]"), `signatureRaw missing [@A]: ${wbPoly.signatureRaw}`);
+    const wbLaw = wbCalc.operations.find((op) => op.name === "law_litEval");
+    assert.ok(wbLaw !== undefined && wbLaw.isLaw === true, "workbench must mark law_litEval with isLaw=true");
+    assert.ok(wbCalc.values?.some((v) => v.name === "DEFAULT_LIT"), "workbench must expose theory values");
+    assert.ok(wbCalc.importedBy.some((imp) => imp.module === "shop_ledger" && imp.kind === "contract"));
+    const wbLedger = siteT.workbench.contracts["shop_ledger"];
+    assert.ok(wbLedger !== undefined && wbLedger.imports.some((imp) => imp.module === "calc_alg" && imp.kind === "theory"));
+    checks += 15;
+
+    // 4. projectViewer() HTML 与 entries（含 theory 诊断目标定位到 theory:calc_alg）
+    const syntheticDiag = diag("hint.export", theory("calc_alg", ["shop.ledger"]), null, "测试理论诊断", "info");
+    const viewerT = projectViewer(
+      "Shop With Theory",
+      siteT.diagrams,
+      { kind: "ok", diagnostics: 1, items: [syntheticDiag] },
+      siteT.workbench,
+    );
+    assert.ok(
+      viewerT.entries.some((e) => e.diagram === "theory:calc_alg" && e.section === "contract" && e.parent === "layers"),
+      "viewer entries must expose theory:calc_alg under contract section with parent layers",
+    );
+    assert.ok(!viewerT.entries.some((e) => e.diagram === "box:calc_alg" || e.diagram === "examples:calc_alg" || e.diagram === "access:calc_alg"));
+    assert.ok(viewerT.html.includes("theory:calc_alg"), "viewer HTML must embed theory:calc_alg");
+    assert.ok(viewerT.html.includes("polyId[@A]"), "viewer HTML must include [@A] rendering");
+    const dataMatchT = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(viewerT.html);
+    assert.ok(dataMatchT !== null, "viewer HTML missing ssot-data script");
+    const payloadT = JSON.parse(dataMatchT[1]!) as {
+      diagnostics: { rule: string; diagramId: string | null; elementFqn: string | null }[];
+    };
+    assert.ok(
+      payloadT.diagnostics.some((d) => d.rule === "hint.export" && d.diagramId === "theory:calc_alg" && d.elementFqn === "shop.ledger"),
+      `theory diagnostic must resolve to diagramId=theory:calc_alg, got ${JSON.stringify(payloadT.diagnostics)}`,
+    );
+    checks += 5;
+
+    // ---- B. 非理论 A/B 对照：完全省略 "领域理论" 与 theory 层级 ----
+    const noTheory = join(dir, "no-theory");
+    cpSync(BASE_DIR, noTheory, { recursive: true });
+    const [c4Plain, vdmPlain] = await Promise.all([
+      compileLikeC4(join(noTheory, "structure")),
+      compileVdm([join(noTheory, LEDGER), join(noTheory, API)], () => global, null),
+    ]);
+    assert.equal(c4Plain.kind, "ok");
+    assert.equal(vdmPlain.kind, "ok");
+    const layersPlain = projectLayers(c4Plain.structure, vdmPlain.project, elementOfModule(c4Plain.structure));
+    assert.ok(layersPlain.modules.every((m) => m.tier !== "theory"), "non-theory projectLayers must have no theory tier");
+    const layersSvgPlain = await layersSvg(layersPlain, new Map());
+    assert.ok(!layersSvgPlain.svg.includes("领域理论"), "non-theory layersSvg must omit 领域理论");
+    assert.ok(layersSvgPlain.svg.includes("数据存储最深"), "non-theory layersSvg must keep original subtitle");
+    checks += 3;
+
+    const sitePlain = await buildSite(join(noTheory, "structure"));
+    assert.equal(sitePlain.kind, "ok");
+    assert.ok(sitePlain.diagrams.every((d) => d.kind !== "theory" && !d.id.startsWith("theory:")), "non-theory site must have no theory diagrams");
+    const siteLayersPlain = sitePlain.diagrams.find((d) => d.id === "layers");
+    assert.ok(siteLayersPlain !== undefined && siteLayersPlain.content.kind === "svg");
+    assert.ok(!siteLayersPlain.content.svg.svg.includes("领域理论"), "non-theory site layers SVG must omit 领域理论");
+    const scenePlain = siteLayersPlain.scene;
+    assert.ok(scenePlain !== undefined && scenePlain !== null);
+    assert.ok(scenePlain.nodes.every((n) => n.kind !== "theory"), "non-theory layers scene must have no theory nodes");
+    assert.ok(
+      scenePlain.tierBands.every((b) => b.tier !== "theory" && b.label !== "领域理论"),
+      "non-theory layers scene must omit theory tierBand",
+    );
+    assert.ok(scenePlain.legend.every((l) => l.id !== "kind:theory"), "non-theory layers scene must omit kind:theory legend");
+    assert.ok(
+      Object.values(sitePlain.workbench.contracts).every((c) => c.kind === "contract"),
+      "non-theory workbench must contain only contract modules",
+    );
+    const viewerPlain = projectViewer(
+      "Shop Plain",
+      sitePlain.diagrams,
+      { kind: "ok", diagnostics: 0, items: [] },
+      sitePlain.workbench,
+    );
+    assert.ok(viewerPlain.entries.every((e) => !e.diagram.startsWith("theory:")), "non-theory viewer entries must have no theory diagrams");
+    checks += 8;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

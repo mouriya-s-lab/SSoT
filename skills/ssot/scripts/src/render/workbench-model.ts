@@ -218,7 +218,7 @@ function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
     kind: po.kind,
     name: po.name,
     status: po.status,
-    location: po.location ? `${po.location.file}:${po.location.line}` : null,
+    location: po.location ? formatDesignLocation(po.location.file, po.location.line) : null,
     counterexample: po.counterexample,
     message: po.message,
   };
@@ -316,6 +316,354 @@ function readableCellText(text: string, quotes: ReadonlyMap<string, string>): st
 }
 
 const normalizeToken = (value: string): string => value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+
+const CRASH_STEP_RE = /crash|restart|abort|崩溃|重启|故障/i;
+
+const LATIN_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "into",
+  "that",
+  "this",
+  "are",
+  "was",
+  "not",
+  "has",
+  "have",
+  "all",
+  "any",
+  "can",
+  "may",
+  "its",
+  "via",
+  "per",
+]);
+
+const CJK_STOP_BIGRAMS = new Set([
+  "一个",
+  "一次",
+  "每次",
+  "以及",
+  "可以",
+  "进行",
+  "通过",
+  "用于",
+  "或者",
+  "所有",
+  "已经",
+  "不是",
+  "没有",
+  "其中",
+  "作为",
+  "如果",
+  "需要",
+  "之间",
+  "这个",
+  "那个",
+  "其他",
+  "之前",
+  "之后",
+  "仍然",
+  "不再",
+  "并且",
+  "同时",
+  "不会",
+  "不能",
+  "可能",
+]);
+
+function relativeDesignPath(file: string): string {
+  const norm = file.replace(/\\/g, "/");
+  const subdir = /(?:^|\/)((?:structure|contract|behavior|\.gen)\/.+)$/.exec(norm);
+  if (subdir) return subdir[1]!;
+  const designIdx = norm.lastIndexOf("/design/");
+  if (designIdx >= 0) return norm.slice(designIdx + "/design/".length);
+  if (norm.startsWith("/") || /^[A-Za-z]:\//.test(norm)) {
+    const parts = norm.split("/").filter(Boolean);
+    return parts.slice(-2).join("/");
+  }
+  return norm;
+}
+
+function formatDesignLocation(file: string, line: number): string {
+  return `${relativeDesignPath(file)}:${line}`;
+}
+
+function normalizeLocationText(location: string): string {
+  const colon = location.lastIndexOf(":");
+  if (colon > 1 && /^\d+$/.test(location.slice(colon + 1))) {
+    return `${relativeDesignPath(location.slice(0, colon))}:${location.slice(colon + 1)}`;
+  }
+  return relativeDesignPath(location);
+}
+
+function splitLatinWords(text: string): string[] {
+  const separated = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  const matches = separated.toLowerCase().match(/[a-z][a-z0-9]{1,}/g) ?? [];
+  return [...new Set(matches.filter((w) => !LATIN_STOP_WORDS.has(w)))];
+}
+
+function extractCjkBigrams(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const run of text.match(/[\u4e00-\u9fff]{2,}/g) ?? []) {
+    for (let i = 0; i < run.length - 1; i++) {
+      const bg = run.slice(i, i + 2);
+      if (!CJK_STOP_BIGRAMS.has(bg)) out.add(bg);
+    }
+  }
+  return out;
+}
+
+function countOverlap(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  let hits = 0;
+  for (const item of a) {
+    if (b.has(item)) hits++;
+  }
+  return hits;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsWholeTerm(haystack: string, term: string): boolean {
+  if (term.length < 2) return false;
+  const escaped = escapeRegExp(term);
+  if (/^[a-z0-9 ]+$/i.test(term)) {
+    return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(haystack);
+  }
+  return haystack.toLowerCase().includes(term.toLowerCase());
+}
+
+function mentionedAfterTargetPrep(text: string, term: string): boolean {
+  if (term.length < 2) return false;
+  const escaped = escapeRegExp(term);
+  return new RegExp(`(?:发往|发送至|发送到|写入|推送到|拉取自|向|到|给|对|经|由|请求|调用|to|into|from|via)\\s*${escaped}`, "i").test(text);
+}
+
+function specificCallersOf(structure: Structure, targetFqns: readonly string[]): Set<string> {
+  if (targetFqns.length === 0) return new Set();
+  const targetSet = new Set(targetFqns);
+  const direct = [
+    ...new Set(
+      structure.relations
+        .filter(
+          (r) =>
+            !targetSet.has(r.source) &&
+            !targetFqns.some((c) => within(r.source, c)) &&
+            targetFqns.some((c) => within(r.target, c)),
+        )
+        .map((r) => r.source),
+    ),
+  ];
+  const raw =
+    direct.length > 0
+      ? direct
+      : [
+          ...new Set(
+            structure.relations
+              .filter(
+                (r) =>
+                  !targetSet.has(r.source) &&
+                  !targetFqns.some((c) => within(r.source, c)) &&
+                  targetFqns.some((c) => within(c, r.target)),
+              )
+              .map((r) => r.source),
+          ),
+        ];
+  return new Set(raw.filter((fqn) => !raw.some((other) => other !== fqn && within(other, fqn))));
+}
+
+interface StaticStepContext {
+  readonly stepId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly track: string;
+  readonly calledContractFqns: readonly string[];
+  readonly calledOpTitles: readonly string[];
+  readonly isCrash: boolean;
+}
+
+interface ElementProfile {
+  readonly element: C4Element;
+  readonly leaf: string;
+  readonly leafWords: readonly string[];
+  readonly titleWords: readonly string[];
+  readonly titleLower: string;
+  readonly descBigrams: ReadonlySet<string>;
+  readonly outgoingRelBigrams: ReadonlySet<string>;
+  readonly isLeaf: boolean;
+}
+
+function buildElementProfiles(structure: Structure): readonly ElementProfile[] {
+  const relBigramsBySource = new Map<string, Set<string>>();
+  for (const r of structure.relations) {
+    const set = relBigramsBySource.get(r.source) ?? new Set<string>();
+    for (const bg of extractCjkBigrams(`${r.title ?? ""} ${r.description}`)) set.add(bg);
+    relBigramsBySource.set(r.source, set);
+  }
+  return [...structure.elements.values()].map((element) => {
+    const leaf = (element.fqn.split(".").at(-1) ?? element.fqn).toLowerCase();
+    return {
+      element,
+      leaf,
+      leafWords: splitLatinWords(leaf),
+      titleWords: splitLatinWords(element.title),
+      titleLower: element.title.toLowerCase(),
+      descBigrams: extractCjkBigrams(`${element.title} ${element.description}`),
+      outgoingRelBigrams: relBigramsBySource.get(element.fqn) ?? new Set<string>(),
+      isLeaf: element.children.length === 0,
+    };
+  });
+}
+
+function scoreElementAsActor(
+  profile: ElementProfile,
+  step: StaticStepContext,
+  structure: Structure,
+  stepCallers: ReadonlySet<string>,
+  wiringCallers: ReadonlySet<string>,
+  wiringContractFqns: ReadonlySet<string>,
+  trackPreferredFqn: string | null,
+): number {
+  const fqn = profile.element.fqn;
+  if (step.calledContractFqns.includes(fqn)) return -1000;
+
+  let score = 0;
+  const idWords = splitLatinWords(step.stepId);
+  const idWordSet = new Set(idWords);
+  const titleWords = splitLatinWords(step.title);
+  const opText = step.calledOpTitles.join(" ");
+  const stepText = `${step.title} ${step.description} ${opText}`;
+  const strippedDesc = step.description.replace(/^(?:REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*)\s*[：:]\s*/i, "");
+  const subjectClause = strippedDesc.split(/[，,；;。]/)[0] ?? "";
+  const subjectBigrams = extractCjkBigrams(`${subjectClause} ${opText}`);
+  const stepBigrams = extractCjkBigrams(stepText);
+  const trackHead = step.track.split(/[：:]/)[0]?.trim() ?? "";
+  const trackBigrams = extractCjkBigrams(step.track);
+
+  if (profile.leaf.length >= 3 && idWordSet.has(profile.leaf)) {
+    score += 65;
+  } else if (profile.leafWords.length > 0) {
+    const leafHits = profile.leafWords.filter((w) => w.length >= 3 && idWordSet.has(w)).length;
+    if (leafHits > 0) score += leafHits * 26;
+  }
+
+  const titleOverlap = profile.titleWords.filter((w) => w.length >= 3 && (idWordSet.has(w) || titleWords.includes(w))).length;
+  if (titleOverlap > 0) score += titleOverlap * 20;
+
+  if (profile.titleLower.length >= 3) {
+    if (containsWholeTerm(trackHead, profile.element.title) || containsWholeTerm(trackHead, profile.leaf)) {
+      score += 55;
+    } else if (containsWholeTerm(step.track, profile.element.title)) {
+      score += 18;
+    }
+    if (containsWholeTerm(step.title, profile.element.title)) {
+      score += 40;
+    } else if (containsWholeTerm(step.description, profile.element.title)) {
+      score += mentionedAfterTargetPrep(step.description, profile.element.title) ? -10 : 14;
+    }
+  }
+
+  if (step.calledContractFqns.length > 0) {
+    if (stepCallers.has(fqn)) {
+      score += stepCallers.size === 1 ? 55 : 35;
+      const hasReturnEdge = structure.relations.some(
+        (r) =>
+          step.calledContractFqns.some((c) => within(r.source, c)) &&
+          r.target === fqn,
+      );
+      if (hasReturnEdge) score += 10;
+      const directRels = structure.relations.filter(
+        (r) =>
+          r.source === fqn &&
+          step.calledContractFqns.some((c) => within(r.target, c) || within(c, r.target)),
+      );
+      let relScore = 0;
+      for (const r of directRels) {
+        const rBigrams = extractCjkBigrams(`${r.title ?? ""} ${r.description}`);
+        relScore += countOverlap(subjectBigrams, rBigrams) * 14;
+        relScore += countOverlap(stepBigrams, rBigrams) * 6;
+        relScore += countOverlap(trackBigrams, rBigrams) * 4;
+      }
+      score += Math.min(54, relScore);
+    } else if (wiringContractFqns.has(fqn)) {
+      score -= 25;
+    }
+  } else {
+    if (wiringCallers.has(fqn)) score += 12;
+    if (wiringContractFqns.has(fqn)) score -= 18;
+  }
+
+  score += Math.min(20, countOverlap(subjectBigrams, profile.descBigrams) * 7);
+  score += Math.min(20, countOverlap(stepBigrams, profile.descBigrams) * 4);
+  score += Math.min(16, countOverlap(trackBigrams, profile.descBigrams) * 3);
+  score += Math.min(20, countOverlap(stepBigrams, profile.outgoingRelBigrams) * 5);
+  score += Math.min(10, countOverlap(trackBigrams, profile.outgoingRelBigrams) * 2);
+
+  if (trackPreferredFqn === fqn) score += 22;
+  if (profile.isLeaf) score += 6;
+  if (profile.element.kind === "store") score -= 20;
+
+  return score;
+}
+
+function inferStaticStepTarget(
+  actorFqn: string,
+  step: StaticStepContext,
+  structure: Structure,
+  profilesByFqn: ReadonlyMap<string, ElementProfile>,
+): { readonly target: C4Element; readonly relationTitle: string | null } | null {
+  if (step.isCrash) return null;
+  const outgoing = structure.relations.filter((r) => r.source === actorFqn && r.target !== actorFqn);
+  if (outgoing.length === 0) return null;
+
+  const idWords = new Set(splitLatinWords(step.stepId));
+  const stepText = `${step.title} ${step.description}`;
+  const stepBigrams = extractCjkBigrams(stepText);
+  const trackBigrams = extractCjkBigrams(step.track);
+
+  let best: { readonly target: C4Element; readonly relationTitle: string | null; readonly score: number } | null = null;
+  for (const r of outgoing) {
+    const profile = profilesByFqn.get(r.target);
+    if (!profile) continue;
+    let score = 0;
+    if (profile.titleLower.length >= 3) {
+      if (mentionedAfterTargetPrep(stepText, profile.element.title)) score += 55;
+      else if (containsWholeTerm(stepText, profile.element.title)) score += 42;
+      else if (containsWholeTerm(step.track, profile.element.title)) score += 18;
+    }
+    if (profile.leaf.length >= 3 && idWords.has(profile.leaf)) score += 45;
+    const titleWordHits = profile.titleWords.filter((w) => w.length >= 3 && idWords.has(w)).length;
+    score += titleWordHits * 18;
+
+    const relBigrams = extractCjkBigrams(`${r.title ?? ""} ${r.description}`);
+    score += Math.min(36, countOverlap(stepBigrams, relBigrams) * 12);
+    score += Math.min(16, countOverlap(trackBigrams, relBigrams) * 5);
+    score += Math.min(20, countOverlap(stepBigrams, profile.descBigrams) * 5);
+    if (profile.isLeaf) score += 3;
+
+    if (score >= 22 && (best === null || score > best.score)) {
+      best = { target: profile.element, relationTitle: r.title, score };
+    }
+  }
+  return best === null ? null : { target: best.target, relationTitle: best.relationTitle };
+}
+
+function isHeuristicCrashStep(
+  stepId: string,
+  title: string,
+  description: string,
+  track: string,
+  hasContractCalls: boolean,
+): boolean {
+  if (CRASH_STEP_RE.test(stepId) || CRASH_STEP_RE.test(title)) return true;
+  if (!hasContractCalls && (CRASH_STEP_RE.test(track) || CRASH_STEP_RE.test(description))) return true;
+  return false;
+}
 
 function resolveParticipantFqn(
   participant: Participant,
@@ -470,7 +818,14 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
   const { structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
   const orderedViews = orderViews(structure.views);
   const moduleOfFqn = new Map<string, string>([...owner].map(([mod, fqn]) => [fqn, mod]));
-  const coverage = input.explain?.coverage ?? EMPTY_COVERAGE;
+  const rawCoverage = input.explain?.coverage ?? EMPTY_COVERAGE;
+  const coverage: ExplainCoverageSummary = {
+    ...rawCoverage,
+    items: rawCoverage.items.map((item) => ({
+      ...item,
+      location: item.location !== null ? normalizeLocationText(item.location) : null,
+    })),
+  };
   const coverageIndex = new Map<string, ExplainStatus>(
     coverage.items.map((item) => [`${item.carrier}:${item.module}:${item.key}`, item.status]),
   );
@@ -680,6 +1035,9 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     };
   }
 
+  const elementProfiles = buildElementProfiles(structure);
+  const profilesByFqn = new Map(elementProfiles.map((p) => [p.element.fqn, p] as const));
+
   const wiringsRecord: Record<string, WorkbenchWiring> = {};
   const directWiringsByFqn = new Map<string, Set<string>>();
   const addFqnWiring = (fqn: string, mod: string): void => {
@@ -736,6 +1094,168 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         elementFqn: owner.get(c) ?? null,
       }));
 
+    const lineOf = new Map(mod.decls.filter((d) => d.kind === "action").map((d) => [d.name, d.at?.line ?? 0] as const));
+    const allSteps = composition.nodes
+      .flatMap((n) => (n.kind === "step" ? [n.id] : []))
+      .sort((a, b) => (lineOf.get(a) ?? 0) - (lineOf.get(b) ?? 0) || a.localeCompare(b));
+
+    if (participants.length === 0 || crashStepSet.size === 0) {
+      for (const stepId of allSteps) {
+        const meta = glossary.actions.get(stepId);
+        const rawTrack = meta?.section ?? actorByStep.get(stepId)?.name ?? "业务步骤";
+        const hasContractCalls = (callsByStep.get(stepId) ?? []).length > 0;
+        if (isHeuristicCrashStep(stepId, meta?.title ?? stepId, meta?.description ?? "", rawTrack, hasContractCalls)) {
+          crashStepSet.add(stepId);
+        }
+      }
+    }
+
+    const wiringContractFqns = new Set(contractList.flatMap((c) => (c.elementFqn !== null ? [c.elementFqn] : [])));
+    const wiringCallers = specificCallersOf(structure, [...wiringContractFqns]);
+
+    const stepContextOf = (stepId: string, trackName: string, isCrash: boolean): StaticStepContext => {
+      const meta = glossary.actions.get(stepId);
+      const rawStepCalls = callsByStep.get(stepId) ?? [];
+      const calledContractFqns = [
+        ...new Set(
+          rawStepCalls
+            .map((c) => owner.get(c.contract))
+            .filter((x): x is string => x !== undefined),
+        ),
+      ];
+      const calledOpTitles = rawStepCalls.flatMap((c) =>
+        c.ops.map((opId) => contractOps.get(`${c.contract}.${opId}`) ?? opId),
+      );
+      return {
+        stepId,
+        title: meta?.title ?? stepId,
+        description: meta?.description ?? "",
+        track: trackName,
+        calledContractFqns,
+        calledOpTitles,
+        isCrash,
+      };
+    };
+
+    const pickBestActor = (
+      ctx: StaticStepContext,
+      trackPreferredFqn: string | null,
+    ): { readonly fqn: string; readonly score: number } | null => {
+      const stepCallers = specificCallersOf(structure, ctx.calledContractFqns);
+      let best: { readonly fqn: string; readonly score: number } | null = null;
+      for (const profile of elementProfiles) {
+        const score = scoreElementAsActor(
+          profile,
+          ctx,
+          structure,
+          stepCallers,
+          wiringCallers,
+          wiringContractFqns,
+          trackPreferredFqn,
+        );
+        if (best === null || score > best.score) {
+          best = { fqn: profile.element.fqn, score };
+        }
+      }
+      return best !== null && best.score >= 16 ? best : null;
+    };
+
+    const normalSteps = allSteps.filter((s) => !crashStepSet.has(s));
+    const trackGroups = new Map<string, string[]>();
+    for (const s of normalSteps) {
+      const meta = glossary.actions.get(s);
+      const groupName = meta?.section ?? actorByStep.get(s)?.name ?? "业务步骤";
+      trackGroups.set(groupName, [...(trackGroups.get(groupName) ?? []), s]);
+    }
+
+    const trackDominantActor = new Map<string, string | null>();
+    const wiringActorVotes = new Map<string, number>();
+    for (const [trackTitle, stepIds] of trackGroups) {
+      const votes = new Map<string, number>();
+      for (const stepId of stepIds) {
+        if (actorByStep.has(stepId)) continue;
+        const ctx = stepContextOf(stepId, trackTitle, false);
+        const picked = pickBestActor(ctx, null);
+        if (picked !== null && (ctx.calledContractFqns.length > 0 || picked.score >= 30)) {
+          votes.set(picked.fqn, (votes.get(picked.fqn) ?? 0) + picked.score);
+          wiringActorVotes.set(picked.fqn, (wiringActorVotes.get(picked.fqn) ?? 0) + picked.score);
+        }
+      }
+      const winner = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      trackDominantActor.set(trackTitle, winner);
+    }
+    const wiringDominantActor = [...wiringActorVotes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+
+    const toWiringStep = (stepId: string, index: number, trackName: string, isCrash: boolean): WorkbenchWiringStep => {
+      const actor = actorByStep.get(stepId) ?? null;
+      const meta = glossary.actions.get(stepId);
+      const rawCalls = callsByStep.get(stepId) ?? [];
+      const calls = rawCalls.map((c) => ({
+        kind: c.kind,
+        contract: c.contract,
+        contractTitle: contractNames.get(c.contract) ?? c.contract,
+        elementFqn: owner.get(c.contract) ?? null,
+        operations: c.ops.map((opId) => ({
+          id: opId,
+          title: contractOps.get(`${c.contract}.${opId}`) ?? opId,
+        })),
+      }));
+
+      let actorName: string | null = actor?.name ?? null;
+      let actorElementFqn: string | null = actor ? (participantFqnById.get(actor.id) ?? null) : null;
+      const ctx = stepContextOf(stepId, trackName, isCrash);
+      if (actor === null) {
+        const preferred = isCrash
+          ? wiringDominantActor
+          : ctx.calledContractFqns.length === 0
+            ? (trackDominantActor.get(trackName) ?? null)
+            : null;
+        const inferred = pickBestActor(ctx, preferred);
+        if (inferred !== null) {
+          actorElementFqn = inferred.fqn;
+          actorName = structure.elements.get(inferred.fqn)?.title ?? inferred.fqn;
+        }
+      }
+
+      if (calls.length === 0 && actorElementFqn !== null && !isCrash) {
+        const inferredTarget = inferStaticStepTarget(actorElementFqn, ctx, structure, profilesByFqn);
+        if (inferredTarget !== null) {
+          const targetFqn = inferredTarget.target.fqn;
+          const targetMod = moduleOfFqn.get(targetFqn) ?? targetFqn;
+          const opLabel = inferredTarget.relationTitle ?? (meta?.title ?? stepId);
+          calls.push({
+            kind: "call",
+            contract: targetMod,
+            contractTitle: inferredTarget.target.title,
+            elementFqn: targetFqn,
+            operations: [{ id: stepId, title: opLabel }],
+          });
+        }
+      }
+
+      return {
+        id: stepId,
+        seq: String(index + 1).padStart(2, "0"),
+        title: meta?.title ?? stepId,
+        description: meta?.description ?? "",
+        explainStatus: explainStatusOf("quint", mod.name, `action:${stepId}`),
+        track: trackName,
+        isCrash,
+        actorId: actor?.id ?? null,
+        actorName,
+        actorElementFqn,
+        calls,
+      };
+    };
+
+    const tracks = [...trackGroups.entries()].map(([title, stepIds]) => ({
+      title,
+      steps: stepIds.map((id, i) => toWiringStep(id, i, title, false)),
+    }));
+    const crashSteps = allSteps
+      .filter((s) => crashStepSet.has(s))
+      .map((id, i) => toWiringStep(id, i, "故障扰动", true));
+
     const participatingSet = new Set<string>();
     for (const c of contractList) {
       if (c.elementFqn !== null) {
@@ -750,55 +1270,19 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         addFqnWiring(fqn, mod.name);
       }
     }
-    const participatingFqns = [...participatingSet].sort();
-
-    const lineOf = new Map(mod.decls.filter((d) => d.kind === "action").map((d) => [d.name, d.at?.line ?? 0] as const));
-    const allSteps = composition.nodes
-      .flatMap((n) => (n.kind === "step" ? [n.id] : []))
-      .sort((a, b) => (lineOf.get(a) ?? 0) - (lineOf.get(b) ?? 0) || a.localeCompare(b));
-
-    const toWiringStep = (stepId: string, index: number, trackName: string, isCrash: boolean): WorkbenchWiringStep => {
-      const actor = actorByStep.get(stepId) ?? null;
-      const meta = glossary.actions.get(stepId);
-      const calls = (callsByStep.get(stepId) ?? []).map((c) => ({
-        kind: c.kind,
-        contract: c.contract,
-        contractTitle: contractNames.get(c.contract) ?? c.contract,
-        elementFqn: owner.get(c.contract) ?? null,
-        operations: c.ops.map((opId) => ({
-          id: opId,
-          title: contractOps.get(`${c.contract}.${opId}`) ?? opId,
-        })),
-      }));
-      return {
-        id: stepId,
-        seq: String(index + 1).padStart(2, "0"),
-        title: meta?.title ?? stepId,
-        description: meta?.description ?? "",
-        explainStatus: explainStatusOf("quint", mod.name, `action:${stepId}`),
-        track: trackName,
-        isCrash,
-        actorId: actor?.id ?? null,
-        actorName: actor?.name ?? null,
-        actorElementFqn: actor ? (participantFqnById.get(actor.id) ?? null) : null,
-        calls,
-      };
-    };
-
-    const normalSteps = allSteps.filter((s) => !crashStepSet.has(s));
-    const trackGroups = new Map<string, string[]>();
-    for (const s of normalSteps) {
-      const meta = glossary.actions.get(s);
-      const groupName = meta?.section ?? actorByStep.get(s)?.name ?? "业务步骤";
-      trackGroups.set(groupName, [...(trackGroups.get(groupName) ?? []), s]);
+    for (const st of [...tracks.flatMap((tr) => tr.steps), ...crashSteps]) {
+      if (st.actorElementFqn !== null) {
+        participatingSet.add(st.actorElementFqn);
+        addFqnWiring(st.actorElementFqn, mod.name);
+      }
+      for (const c of st.calls) {
+        if (c.elementFqn !== null) {
+          participatingSet.add(c.elementFqn);
+          addFqnWiring(c.elementFqn, mod.name);
+        }
+      }
     }
-    const tracks = [...trackGroups.entries()].map(([title, stepIds]) => ({
-      title,
-      steps: stepIds.map((id, i) => toWiringStep(id, i, title, false)),
-    }));
-    const crashSteps = allSteps
-      .filter((s) => crashStepSet.has(s))
-      .map((id, i) => toWiringStep(id, i, "故障扰动", true));
+    const participatingFqns = [...participatingSet].sort();
 
     const falsifiedSet = new Set(falsifiedSafety);
     const safetyCards = properties.conjuncts.length > 0 ? properties.conjuncts : properties.safety !== null ? [properties.safety] : [];
@@ -887,7 +1371,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         if (m.to.step !== null) recvAt.set(m.to.step, [...(recvAt.get(m.to.step) ?? []), m]);
       }
 
-      let displaySeq = 0;
+      let nextStepNum = 1;
       let prevCellValues: string[] | null = null;
       const rows: WorkbenchTraceStep[] = t.rows.map((row): WorkbenchTraceStep => {
         switch (row.kind) {
@@ -919,10 +1403,16 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               isFinal: false,
             };
           }
-          case "folded":
+          case "folded": {
+            const foldedItems = row.steps.map((rawStep, i) => {
+              const step = Math.max(nextStepNum, rawStep);
+              nextStepNum = step + 1;
+              const actionId = row.actions[i] ?? "?";
+              return { step, actionId, actionTitle: actionTitleOf(actionId) };
+            });
             return {
               kind: "folded",
-              stepNumber: row.steps[0] ?? null,
+              stepNumber: foldedItems[0]?.step ?? null,
               displaySeq: null,
               actorLaneId: null,
               actorName: null,
@@ -934,23 +1424,22 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               sentMessages: [],
               recvMessages: [],
               restarts: [],
-              foldedItems: row.steps.map((step, i) => {
-                const actionId = row.actions[i] ?? "?";
-                return { step, actionId, actionTitle: actionTitleOf(actionId) };
-              }),
+              foldedItems,
               cells: [],
               isFinal: false,
             };
+          }
           case "restart": {
-            displaySeq++;
+            const stepNum = Math.max(nextStepNum, row.step);
+            nextStepNum = stepNum + 1;
             const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
             const prior = prevCellValues;
             prevCellValues = values;
             const firstRestart = row.restarts[0] ?? null;
             return {
               kind: "restart",
-              stepNumber: row.step,
-              displaySeq,
+              stepNumber: stepNum,
+              displaySeq: stepNum,
               actorLaneId: firstRestart?.lane ?? null,
               actorName: firstRestart ? laneTitleOf(firstRestart.lane) : null,
               actorElementFqn: firstRestart ? laneFqnOf(firstRestart.lane) : null,
@@ -979,15 +1468,16 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
             };
           }
           case "step": {
-            displaySeq++;
+            const stepNum = Math.max(nextStepNum, row.step);
+            nextStepNum = stepNum + 1;
             const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
             const prior = prevCellValues;
             prevCellValues = values;
             const callQuotes = row.call ? (quoteScope.modules.get(row.call.contract) ?? quoteScope.shared) : quoteScope.shared;
             return {
               kind: "step",
-              stepNumber: row.step,
-              displaySeq,
+              stepNumber: stepNum,
+              displaySeq: stepNum,
               actorLaneId: row.lane,
               actorName: laneTitleOf(row.lane),
               actorElementFqn: laneFqnOf(row.lane),
@@ -1126,7 +1616,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       description: r.description,
       kind: r.kind,
       tags: r.tags,
-      location: r.at ? `${r.at.file}:${r.at.line}` : null,
+      location: r.at ? formatDesignLocation(r.at.file, r.at.line) : null,
     };
   }
 

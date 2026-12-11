@@ -4,7 +4,7 @@ import { networkInterfaces } from "node:os";
 import { basename, dirname, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
-import { adeckCommand } from "./install";
+import { adeckCommand, adeckHook } from "./install";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
 import type { WorkbenchModel } from "./viewer/types";
@@ -299,6 +299,41 @@ async function run(command: readonly string[], input: string | null): Promise<Ru
 
 interface Started { readonly url: string; readonly localUrl: string; readonly write: string }
 
+type Feedback =
+  | { readonly kind: "registered"; readonly agent: string; readonly session: string }
+  | { readonly kind: "unregistered"; readonly reason: string };
+
+interface Subscription { readonly line: string; readonly agent: string; readonly session: string }
+
+function parseSubscription(out: string): Subscription | null {
+  const line = out.trim();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || !("agent" in parsed) || !("session" in parsed) || !("artifact" in parsed)) return null;
+  const { agent, session } = parsed;
+  return typeof agent === "string" && typeof session === "string" ? { line, agent, session } : null;
+}
+
+function hookError(err: string): string | null {
+  for (const line of err.split("\n")) {
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (typeof parsed === "object" && parsed !== null && "message" in parsed && typeof parsed.message === "string") return parsed.message;
+    } catch {}
+  }
+  return null;
+}
+
+function feedbackLine(feedback: Feedback): string {
+  return feedback.kind === "registered"
+    ? `评论送达：已向 Artideck 登记 ${feedback.agent} 会话 ${feedback.session}，装有 Artideck 对该 agent 的集成时，页面评论会唤醒这个会话`
+    : `评论送达：${feedback.reason}，页面评论不会唤醒 agent 会话`;
+}
+
 function parseStarted(out: string): Started | null {
   let parsed: unknown;
   try {
@@ -338,12 +373,24 @@ async function page(design: string, structure: string, stopped: Promise<number>,
   const name = relative(project, real) || basename(real);
   const artifact = `html/ssot-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "design"}`;
   const title = `SSoT · ${name}`;
-  const start = await run([adeck, "start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"], null);
+  const startArgs = ["start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
+  const hook = adeckHook();
+  const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], null);
+  const start = await run([adeck, ...startArgs], null);
   const started = start.code === 0 ? parseStarted(start.out) : null;
   if (started === null) {
     console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.out}${start.err}`);
     return 1;
   }
+  const subscription = prepared === null ? null : parseSubscription(prepared.out);
+  const feedback: Feedback =
+    hook === null
+      ? { kind: "unregistered", reason: "本机没有 Artideck 的 agent 集成（~/.artideck/hook 下没有钩子程序），请到 Artideck 官网 https://artideck.dev 为所用的 agent 安装集成" }
+      : subscription === null
+        ? { kind: "unregistered", reason: hookError(prepared?.err ?? "") ?? "没有检测到启动 ssot serve 的 agent 会话" }
+        : (await run([hook, "subscribe"], subscription.line)).code === 0
+          ? { kind: "registered", agent: subscription.agent, session: subscription.session }
+          : { kind: "unregistered", reason: "Artideck 钩子程序登记失败" };
   const vpnIp = detectVpnIpv4();
   const proxy: VpnProxyResult | null = vpnIp === null ? null : startVpnProxy(started.localUrl, vpnIp);
   if (proxy?.kind === "started") cleanups.push(proxy.close);
@@ -352,6 +399,7 @@ async function page(design: string, structure: string, stopped: Promise<number>,
       ? ""
       : `；VPN ${proxy.url}（${proxy.kind === "reused" ? "复用已有代理" : "内置免认证代理"}）`;
   console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}${vpnSegment}；页面 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
+  console.log(feedbackLine(feedback));
 
   let diagrams: readonly SiteDiagram[] = [];
   let workbench: WorkbenchModel | null = null;

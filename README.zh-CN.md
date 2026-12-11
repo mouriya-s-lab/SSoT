@@ -8,7 +8,9 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun`、Java 21+ JDK 与 Node.js 20.12+），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs、无头浏览器与 Artideck 的 `adeck` 命令，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun` 与 Java 21+ JDK），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs 与无头浏览器，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+
+`ssot serve` 的可视化体验目前依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 命令出现在 `PATH` 上；PATH 上没有 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒 agent 会话，还要在官网为所用的 agent 安装 Artideck 的集成；`ssot serve` 通过它替启动自己的会话登记。
 
 ---
 
@@ -136,12 +138,12 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装检查与渲染依赖和 `adeck` 命令，将 `ssot` 放入 `PATH` |
+| `ssot setup` | 安装检查与渲染依赖，将 `ssot` 放入 `PATH`；PATH 上没有 `adeck` 时提示前往 Artideck 官网安装，不代为安装 |
 | `ssot gen <design>` | 从结构、理论与契约重新生成 `.gen/structure.json` 与 `.gen/contract.qnt`（按需降级可达的可映射理论类型） |
 | `ssot check <design>` | 全量检查：编译三种载体（含 `theory/*.vdmsl` 与 `contract/*.vdmsl`）、生成链新鲜度、跨载体规则、模拟、覆盖目标、轨迹回放、证明义务（含理论 `inv`/函数/`law_*`）；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止 |
 | `ssot check <design> --scope <视图 id>` | 编译全部内容，但仅在该视图的切片闭包（含视图内契约盒子及其传递 import 的理论模块）内运行模拟、回放与 QuickCheck，只报告归属该切片的诊断 |
 | `ssot check <design> --scope <视图 id> --base <rev>` | 额外列出 `<rev>` 之后落在该切片可改范围之外的越界改动（含作用域外的 `theory/<模块>.vdmsl`） |
-| `ssot serve <design>` | 把设计的面向人读的图写成 [Artideck](https://github.com/Innei/artideck) 交互页面 `html/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级），设计文件改动后自动重画并在重载时保持当前图路由，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表（分区、图 id、路由、标题）。四个分区是 C4 视图、部署、契约（契约分层 + 每个理论模块「理论代数」+ 每个契约模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；支持直接点击元素或卡片进入子图（C4 逐层下钻或进入契约、契约分层进入理论代数与契约规则、契约规则进入场景举例、接线进入流程与泳道故事板），配合返回/前进、面包屑、侧栏树与平移缩放。每张图对应独立路由 `#/<图 id>`，使用者在节点或箭头标签上留的评论锚定到 `#node-<节点 id>` 或 `#edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），评论用 `adeck comment` 读与回复。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
+| `ssot serve <design>` | 把设计的面向人读的图写成 [Artideck](https://github.com/Innei/artideck) 交互页面 `html/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级），设计文件改动后自动重画并在重载时保持当前图路由，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表（分区、图 id、路由、标题）。四个分区是 C4 视图、部署、契约（契约分层 + 每个理论模块「理论代数」+ 每个契约模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；支持直接点击元素或卡片进入子图（C4 逐层下钻或进入契约、契约分层进入理论代数与契约规则、契约规则进入场景举例、接线进入流程与泳道故事板），配合返回/前进、面包屑、侧栏树与平移缩放。每张图对应独立路由 `#/<图 id>`，使用者在节点或箭头标签上留的评论锚定到 `#node-<节点 id>` 或 `#edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），评论用 `adeck comment` 读与回复。打印链接之前，它用 Artideck 的 agent 集成下载到 `~/.artideck/hook/` 的钩子程序替启动它的会话登记评论送达，并打印一行「评论送达」说明已登记的会话或没有登记的原因。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
 | `ssot explain check\|write\|prune <design> …` | 呈现期独立讲解管理（只做快速编译检查，不跑模拟或 QuickCheck，不改形式载体）：`check` 按每项 AST/IR 哈希检查 `<design>/explain/` 的 `fresh`/`stale`/`missing`/`orphaned`（含可选的模块级 `gherkin` 复合哈希条目）；`write <design> <vdm\|quint> <module>` 合并写入条目并校验 `gherkin` 结构与 `sourceKeys`/`traceTarget` 引用（`vdm` 载体覆盖理论模块与契约盒子模块，分别存为 `explain/theory/<理论模块名>.json` 与 `explain/contract/<契约模块名>.json`，`quint` 存为 `explain/behavior/<行为模块名>.json`）；`prune` 清理孤立条目 |
 | `ssot gherkin <design> [--out <目录>] [--module <name>] [--json]` | 从理论、契约与接线模型以及 `<design>/explain/` 单向派生标准 Gherkin 行为规约（`Feature` / `Rule` / `Scenario`）；传 `--out <目录>` 导出 `<目录>/<theory\|contract\|behavior>/<模块名>.feature` 文件，供人类审阅或下游验收测试直接消费 |
 | `ssot render <design> [--out <目录>]` | 按从宏观到微观的顺序导出 PNG 渲染图并列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（`layers`，有任意契约或理论模块时导出，含最底层「领域理论」）、每个理论模块依次是面向读者与评审的理论图（`theory:<模块名>`）以及供评审的类型图（`types:<模块名>`）与承诺图（`promises:<模块名>`）、每个契约模块依次是面向读者的契约规则总览（`contract:<模块名>`）与中文场景举例（`examples:<模块名>`）以及供评审的盒子图（`box:<模块名>`）、承诺图（`promises:<模块名>`）、类型图（`types:<模块名>`）与读写表（`access:<模块名>`，只在模块有 `state` 时）、接线总览（`wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（`wiring:<模块名>`）与去噪泳道故事板（`safety` 被违反时为 `trace:<模块名>:violation`，每个走到的覆盖目标为 `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（`composition:<模块名>`）与性质图（`properties:<模块名>`） |

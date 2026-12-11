@@ -1,7 +1,7 @@
-// `ssot setup`：安装 VDMJ、QuickCheck、LikeC4（含导出浏览器）、Quint（含 rust 求值器）、TypeScript 与 Artideck 的 adeck 命令；把 `ssot` 装进 BIN。
+// `ssot setup`：安装 VDMJ、QuickCheck、LikeC4（含导出浏览器）、Quint（含 rust 求值器）与 TypeScript；把 `ssot` 装进 BIN。
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BIN, DATA, JARS, SETUP_GUIDE, quintCommand } from "./install";
+import { ARTIDECK_GUIDE, BIN, DATA, JARS, SETUP_GUIDE, compareVersions, quintCommand } from "./install";
 
 const MAVEN = "https://repo1.maven.org/maven2/dk/au/ece/vdmj";
 /** Vdm.java 用到 sealed interface、record 与 switch 模式匹配。 */
@@ -24,16 +24,6 @@ function javaStep(): Step {
   const javac = Bun.which("javac");
   if (!javac) return { kind: "missing", note: `PATH 上有 java ${major}，但没有 javac：需要 JDK 而不只是 JRE，安装方法见 ${SETUP_GUIDE}` };
   return { kind: "ok", note: `java ${major}（${found}），javac（${javac}）` };
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
 }
 
 async function fetchOk(url: string): Promise<Response> {
@@ -83,17 +73,9 @@ function installRustEvaluator(): void {
   }
 }
 
-function installArtideck(): Step {
-  const present = Bun.which("adeck");
-  if (present !== null) return { kind: "ok", note: `adeck（${present}）` };
-  const npx = Bun.which("npx");
-  if (npx === null) return { kind: "missing", note: `PATH 上没有 adeck，也没有用来安装它的 npx：需要 Node.js 20.12 或更高版本，安装方法见 ${SETUP_GUIDE}` };
-  const run = Bun.spawnSync([npx, "--yes", "artideck", "install", "--mode", "artifacts", "--harness", "none", "--yes"], { stdout: "inherit", stderr: "inherit" });
-  if (run.exitCode !== 0) return { kind: "missing", note: `npx artideck install 以 ${run.exitCode} 退出` };
-  const installed = Bun.which("adeck");
-  return installed === null
-    ? { kind: "missing", note: `adeck 已安装，但不在 PATH 上：按上面安装程序打印的说明把它加进 PATH，见 ${SETUP_GUIDE}` }
-    : { kind: "ok", note: `adeck（${installed}）` };
+function artideckStep(): Step {
+  const found = Bun.which("adeck");
+  return found === null ? { kind: "missing", note: `PATH 上没有 adeck（Artideck）。${ARTIDECK_GUIDE}` } : { kind: "ok", note: `adeck（${found}）` };
 }
 
 function installLauncher(): void {
@@ -127,12 +109,9 @@ export async function setup(): Promise<number> {
   await installPackages();
   installExportBrowser();
   installRustEvaluator();
-  const artideck = installArtideck();
-  if (artideck.kind === "missing") {
-    console.error(artideck.note);
-    return 1;
-  }
-  console.log(artideck.note);
+  const artideck = artideckStep();
+  if (artideck.kind === "missing") console.error(artideck.note);
+  else console.log(artideck.note);
   installLauncher();
   const launcher = join(BIN, "ssot");
   const resolved = Bun.which("ssot");

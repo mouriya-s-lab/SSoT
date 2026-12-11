@@ -1,5 +1,5 @@
 // 安装位置：`ssot setup` 写入，运行时只从这里取 VDMJ、QuickCheck、LikeC4 与 Quint。不放在 skill 目录里，更新 skill 时不会被冲掉。
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { LikeC4 } from "likec4";
@@ -11,6 +11,7 @@ export const DATA = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", 
 export const BIN = join(homedir(), ".local", "bin");
 export const JARS = ["vdmj", "quickcheck"] as const;
 export const SETUP_GUIDE = join(import.meta.dir, "..", "..", "references", "setup.md");
+export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artideck；ssot 不负责安装 Artideck，请到 Artideck 官网 https://artideck.dev 按说明安装，让 adeck 命令出现在 PATH 上";
 
 /** 依赖还没有装好：报告缺什么、怎样装，不是程序错误。 */
 export class NotInstalled extends Error {}
@@ -19,8 +20,35 @@ const missing = (what: string): NotInstalled => new NotInstalled(`${what} 尚未
 
 export function adeckCommand(): string {
   const found = Bun.which("adeck");
-  if (found === null) throw new NotInstalled(`PATH 上没有 adeck（Artideck）：先运行 ssot setup，见 ${SETUP_GUIDE}`);
+  if (found === null) throw new NotInstalled(`PATH 上没有 adeck（Artideck）。${ARTIDECK_GUIDE}`);
   return found;
+}
+
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+const HOOK_HOME = join(homedir(), ".artideck", "hook");
+
+function executable(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function adeckHook(): string | null {
+  const versions = existsSync(HOOK_HOME) ? readdirSync(HOOK_HOME).filter((v) => /^\d+\.\d+\.\d+$/.test(v)) : [];
+  const newest = versions.map((v) => ({ v, bin: join(HOOK_HOME, v, "adeck-hook") })).filter((h) => executable(h.bin)).sort((x, y) => compareVersions(y.v, x.v))[0];
+  return newest?.bin ?? null;
 }
 
 export function vdmClasspath(): string {

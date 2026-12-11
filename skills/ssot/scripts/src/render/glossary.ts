@@ -14,6 +14,7 @@ export interface VdmGlossary {
   readonly quotes: ReadonlyMap<string, string>;
   readonly stateTitle: string | null;
   readonly stateDescription: string;
+  readonly stateInv?: LabelInfo | null;
   readonly fields: ReadonlyMap<string, LabelInfo>;
   readonly callables: ReadonlyMap<string, LabelInfo>;
 }

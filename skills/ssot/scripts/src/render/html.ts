@@ -10,6 +10,7 @@ import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmE
 import type { TraceDiagram } from "./trace";
 import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
+import type { GherkinScenarioKind, WorkbenchGherkinFeature, WorkbenchGherkinScenario } from "../viewer/types";
 
 export interface HtmlPart {
   readonly width: number;
@@ -251,6 +252,28 @@ details[open] > summary .summary-chev { transform: rotate(90deg); }
 .drill-cue { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--behavior-ink); white-space: nowrap; }
 .drill-cue.contract { color: var(--contract-ink); }
 .drill-cue.danger { color: var(--danger-accent); }
+.gh-feature-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gh-bg { background: var(--bg-inset); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.gh-rule { border-top: 1px solid var(--border-hairline); padding-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.gh-rule:first-of-type { border-top: none; padding-top: 0; }
+.gh-rule-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gh-rule-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-primary); display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.gh-rule-label { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--behavior-ink); background: var(--behavior-soft); padding: 1px 6px; border-radius: 4px; letter-spacing: 0.01em; }
+.gh-rule-desc { margin: 0; font-size: 13px; color: var(--ink-secondary); max-width: 52em; text-wrap: pretty; }
+.gh-scenarios { display: flex; flex-direction: column; gap: 8px; }
+.gh-scenario { background: var(--bg-inset); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.gh-sc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gh-sc-title { font-size: 13.5px; font-weight: 600; color: var(--ink-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gh-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.gh-step { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 13px; line-height: 1.55; color: var(--ink-primary); }
+.gh-kw { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; text-align: right; padding: 1px 6px; border-radius: 4px; justify-self: end; white-space: nowrap; }
+.gh-kw-given { background: var(--bg-subtle); color: var(--ink-secondary); }
+.gh-kw-when { background: var(--behavior-soft); color: var(--behavior-ink); }
+.gh-kw-then { background: var(--ok-soft); color: var(--ok-ink); }
+.gh-kw-and, .gh-kw-but { background: transparent; color: var(--ink-muted); padding-right: 4px; }
+.gh-step-text { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.gh-source-chip { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); background: var(--bg-subtle); padding: 1px 6px; border-radius: 4px; }
+@media (max-width: 640px) { .gh-step { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; } }
 @media (prefers-reduced-motion: reduce) {
   .summary-chev, .drill-link, .drill-card, .drill-pill, details.formula summary { transition: none; }
 }
@@ -296,6 +319,78 @@ function poTextSummary(obligations: readonly BoxObligation[]): string {
   ].filter(Boolean).join(" · ");
 }
 
+function gherkinKindMeta(kind: GherkinScenarioKind): { readonly label: string; readonly cls: string } {
+  switch (kind) {
+    case "behavior": return { label: "正常行为", cls: "badge-ok" };
+    case "refusal": return { label: "拒绝调用", cls: "badge-contract" };
+    case "forbidden": return { label: "禁止错误", cls: "badge-danger" };
+    case "invariant": return { label: "铁律底线", cls: "badge-contract" };
+    case "law": return { label: "代数定律", cls: "badge-theory" };
+    case "witness": return { label: "关键场景", cls: "badge-behavior" };
+    case "violation": return { label: "安全违例", cls: "badge-danger" };
+    default: return assertNever(kind);
+  }
+}
+
+function gherkinScenarioHtml(sc: WorkbenchGherkinScenario): string {
+  const meta = gherkinKindMeta(sc.kind);
+  const stepsHtml = sc.steps.map((st) => {
+    const kwCls = `gh-kw-${st.keyword.toLowerCase()}`;
+    return `<li class="gh-step"><span class="gh-kw ${kwCls}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`;
+  }).join("");
+  const traceBtn = sc.traceDiagramId !== null
+    ? `<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="${esc(sc.traceDiagramId)}">查看故事板 →</span>`
+    : "";
+  return `<div class="gh-scenario">
+    <div class="gh-sc-head">
+      <div class="gh-sc-title"><span class="badge ${meta.cls}">${meta.label}</span><span>${esc(sc.title)}</span></div>
+      ${traceBtn}
+    </div>
+    <ul class="gh-steps">${stepsHtml}</ul>
+  </div>`;
+}
+
+function gherkinCardHtml(gherkin: WorkbenchGherkinFeature | null | undefined): string {
+  if (!gherkin || gherkin.rules.length === 0) return "";
+  const scenarioTotal = gherkin.rules.reduce((sum, r) => sum + r.scenarios.length, 0);
+  const sourceBadge = gherkin.source === "authored"
+    ? gherkin.status === "stale"
+      ? `<span class="badge badge-danger">Gherkin 待更新</span>`
+      : `<span class="badge badge-ok">定制 Gherkin · 最新</span>`
+    : `<span class="badge badge-neutral">自动派生 Gherkin</span>`;
+  const bgHtml = gherkin.background.length > 0
+    ? `<div class="gh-bg"><div class="section-label" style="margin:0">Background · 共同前提</div><ul class="gh-steps">${gherkin.background.map((st) =>
+        `<li class="gh-step"><span class="gh-kw gh-kw-${st.keyword.toLowerCase()}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`,
+      ).join("")}</ul></div>`
+    : "";
+  const rulesHtml = gherkin.rules.map((r) => {
+    const srcChips = r.sourceKeys.map((k) => `<span class="gh-source-chip">${esc(k)}</span>`).join("");
+    return `<div class="gh-rule">
+      <div class="gh-rule-head">
+        <h3 class="gh-rule-title"><span class="gh-rule-label">Rule</span><span>${esc(r.title)}</span></h3>
+        ${srcChips ? `<div class="tag-row">${srcChips}</div>` : ""}
+      </div>
+      ${r.description ? `<p class="gh-rule-desc">${esc(r.description)}</p>` : ""}
+      <div class="gh-scenarios">${r.scenarios.map(gherkinScenarioHtml).join("")}</div>
+    </div>`;
+  }).join("");
+  return `<section class="card" id="node-gherkin" data-node="gherkin">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">行为规约 · Gherkin（${gherkin.rules.length} 条规则 / ${scenarioTotal} 个场景）</h2>
+        ${gherkin.narrative ? `<p class="card-desc">${esc(gherkin.narrative)}</p>` : ""}
+      </div>
+      ${sourceBadge}
+    </div>
+    ${bgHtml}
+    ${rulesHtml}
+    <details class="formula">
+      <summary>${CHEV_RIGHT_SVG}<span>查看标准 .feature 源码</span></summary>
+      <div class="formula-box">${esc(gherkin.text.trimEnd())}</div>
+    </details>
+  </section>`;
+}
+
 export interface ContractImportRef {
   readonly module: string;
   readonly title: string;
@@ -307,6 +402,7 @@ export interface ContractHtmlOptions {
   readonly homeView?: string | null;
   readonly hasExamples?: boolean;
   readonly elementTitle?: string | null;
+  readonly gherkin?: WorkbenchGherkinFeature | null;
 }
 
 export function contractSummaryHtml(
@@ -354,9 +450,21 @@ export function contractSummaryHtml(
     let invHtml = "";
     if (stateDef.inv !== null) {
       const clauses = plainVdmClauses(stateDef.inv.expression, { glossary, aliases, resultName: null });
-      invHtml = clauses.length > 1
-        ? `<div class="invariant-callout"><strong>状态铁律（每一步状态必须同时满足）：</strong><ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>`
-        : `<div class="invariant-callout"><div><strong>状态铁律：</strong>${esc(clauses.join("；"))}。</div></div>`;
+      if (glossary.stateInv && glossary.stateInv.description) {
+        const invTitle = glossary.stateInv.title || "状态铁律";
+        invHtml = `<div class="invariant-callout">
+          <strong>${esc(invTitle)}：</strong>
+          <div>${esc(glossary.stateInv.description)}</div>
+          <details class="formula" style="border-top:none;padding-top:4px;margin-top:2px">
+            <summary>${CHEV_RIGHT_SVG}<span>查看逐条状态谓词展开（${clauses.length} 条）</span></summary>
+            <ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+          </details>
+        </div>`;
+      } else {
+        invHtml = clauses.length > 1
+          ? `<div class="invariant-callout"><strong>状态铁律（每一步状态必须同时满足）：</strong><ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>`
+          : `<div class="invariant-callout"><div><strong>状态铁律：</strong>${esc(clauses.join("；"))}。</div></div>`;
+      }
     }
     const stateDesc = glossary.stateDescription
       ? `<p class="card-desc">${esc(glossary.stateDescription)}</p>`
@@ -432,6 +540,7 @@ export function contractSummaryHtml(
     </div>`
     : "";
 
+  const gherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(options.gherkin) : "";
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.moduleTitle, box.module)}</h1>
@@ -442,6 +551,7 @@ export function contractSummaryHtml(
         ${depText}
       </div>
     </header>
+    ${gherkinSection}
     ${stateSection}
     <section class="card">
       <h2 class="card-title">对外提供的 ${box.ports.length} 个${box.ports.every((p) => p.kind === "function") ? "函数" : "操作"}</h2>
@@ -461,6 +571,7 @@ export function contractSummaryHtml(
 export interface TheoryHtmlOptions {
   readonly imports?: readonly ContractImportRef[];
   readonly importedBy?: readonly ContractImportRef[];
+  readonly gherkin?: WorkbenchGherkinFeature | null;
 }
 
 export function theorySummaryHtml(
@@ -693,6 +804,7 @@ export function theorySummaryHtml(
     </details>
   </section>`;
 
+  const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(options.gherkin) : "";
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.moduleTitle, module.name)}</h1>
@@ -705,6 +817,7 @@ export function theorySummaryHtml(
       </div>
     </header>
     ${failedCard}
+    ${theoryGherkinSection}
     ${typesSection}
     ${fnsCard}
     ${lawsSection}
@@ -942,6 +1055,7 @@ export interface WiringOverviewStatus {
   readonly simulated: boolean;
   readonly falsifiedSafety: readonly string[];
   readonly reachedTargets: ReadonlySet<string>;
+  readonly gherkin?: WorkbenchGherkinFeature | null;
 }
 
 const ROLE_COLORS = ["#1d4ed8", "#0f766e", "#7c3aed", "#b45309", "#0369a1", "#4f46e5"] as const;
@@ -1140,6 +1254,7 @@ export function wiringOverviewHtml(
       ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">本模块未声明安全底线。</p>`}
       ${properties.targets.length > 0 ? `<div><p class="section-label">关键业务场景覆盖（${status.simulated ? "点击已到达的场景进入极简故事板" : "点击展开各场景的目标条件"}）</p><div class="witness-row">${targetPills}</div></div>` : ""}
     </section>
+    ${status.gherkin?.source === "authored" ? gherkinCardHtml(status.gherkin) : ""}
   `;
 
   const estHeight = 360 + tracks.size * 155 + (crashSteps.size > 0 ? 70 : 0) + Math.ceil(Math.max(1, properties.conjuncts.length) / 2) * 140 + (properties.targets.length > 0 ? 85 : 0);

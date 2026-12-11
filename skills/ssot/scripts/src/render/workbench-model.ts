@@ -9,6 +9,7 @@ import type {
   VdmModule,
   VdmProject,
 } from "../compile/vdm";
+import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import { TAG_EXTERNAL, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
@@ -35,6 +36,13 @@ import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
+import {
+  deriveContractGherkin,
+  deriveTheoryGherkin,
+  deriveTraceScenario,
+  deriveWiringGherkin,
+  resolveAuthoredGherkin,
+} from "./gherkin";
 import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary } from "./glossary";
 import type { LayerTier } from "./layers";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
@@ -68,6 +76,7 @@ export interface WorkbenchModelInput {
   readonly explain?: {
     readonly itemStatus: ReadonlyMap<string, ExplainStatus>;
     readonly coverage: ExplainCoverageSummary;
+    readonly authoredGherkin?: ReadonlyMap<string, AuthoredGherkinFeature>;
   };
   readonly icons?: ReadonlyMap<string, string>;
 }
@@ -838,6 +847,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     input.explain?.itemStatus.get(`${moduleName}:${key}`) ??
     coverageIndex.get(`${carrier}:${moduleName}:${key}`) ??
     "missing";
+  const effectiveItemStatus = input.explain?.itemStatus ?? coverageIndex;
+  const authoredGherkinMap = input.explain?.authoredGherkin ?? new Map<string, AuthoredGherkinFeature>();
 
   const vdmModules = vdmProject.modules
     .filter((m) => owner.has(m.name) || theoryModules.has(m.name))
@@ -949,6 +960,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         description: glossary.stateDescription,
         explainStatus: explainStatusOf("vdm", m.name, `state:${stateDef.name}`),
         invExplainStatus: stateDef.inv !== null ? explainStatusOf("vdm", m.name, "inv:state") : "fresh",
+        ...(glossary.stateInv?.title ? { invTitle: glossary.stateInv.title } : {}),
+        ...(glossary.stateInv?.description ? { invDescription: glossary.stateInv.description } : {}),
         fields,
         invPlain,
         invRaw: box.state.inv?.text ?? null,
@@ -1054,7 +1067,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       if (p.post) rawLines.push(`  post ${p.post.text}`);
     }
 
-    contractsRecord[m.name] = {
+    const baseContract: Omit<WorkbenchContract, "gherkin"> = {
       kind: isTheory ? "theory" : "contract",
       module: m.name,
       title: glossary.moduleTitle,
@@ -1079,6 +1092,19 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       access,
       rawSummary: rawLines.join("\n").trim(),
     };
+    const authoredVdmGherkin = authoredGherkinMap.get(`vdm:${m.name}`);
+    const gherkin = authoredVdmGherkin !== undefined
+      ? resolveAuthoredGherkin(authoredVdmGherkin, {
+          carrier: "vdm",
+          kindTag: isTheory ? "theory" : "contract",
+          moduleName: m.name,
+          status: explainStatusOf("vdm", m.name, "gherkin"),
+          itemStatus: effectiveItemStatus,
+        })
+      : isTheory
+        ? deriveTheoryGherkin(baseContract)
+        : deriveContractGherkin(baseContract);
+    contractsRecord[m.name] = { ...baseContract, gherkin };
   }
 
   const elementProfiles = buildElementProfiles(structure);
@@ -1594,7 +1620,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
             null
           : (propFormula.get(t.target) ?? null);
 
-      tracesRecord[t.target] = {
+      const baseTrace: Omit<WorkbenchTrace, "gherkinScenario"> = {
         diagramId: `trace:${t.module}:${t.target}`,
         module: t.module,
         target: t.target,
@@ -1623,9 +1649,17 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           stale: m.stale,
         })),
       };
+      const matchedTarget = targets.find((x) => x.id === t.target);
+      tracesRecord[t.target] = {
+        ...baseTrace,
+        gherkinScenario: deriveTraceScenario(
+          baseTrace,
+          matchedTarget ? { id: matchedTarget.id, title: matchedTarget.title, description: matchedTarget.description } : undefined,
+        ),
+      };
     }
 
-    wiringsRecord[mod.name] = {
+    const baseWiring: Omit<WorkbenchWiring, "gherkin"> = {
       module: mod.name,
       title: glossary.title,
       concern: glossary.concern,
@@ -1650,6 +1684,21 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       composition,
       traces: tracesRecord,
     };
+    const traceDiagramIds = new Map<string, string>(
+      Object.entries(tracesRecord).map(([k, v]) => [k, v.diagramId] as const),
+    );
+    const authoredQuintGherkin = authoredGherkinMap.get(`quint:${mod.name}`);
+    const wiringGherkin = authoredQuintGherkin !== undefined
+      ? resolveAuthoredGherkin(authoredQuintGherkin, {
+          carrier: "quint",
+          kindTag: "behavior",
+          moduleName: mod.name,
+          status: explainStatusOf("quint", mod.name, "gherkin"),
+          itemStatus: effectiveItemStatus,
+          traceDiagramIds,
+        })
+      : deriveWiringGherkin(baseWiring);
+    wiringsRecord[mod.name] = { ...baseWiring, gherkin: wiringGherkin };
   }
 
   const relationsRecord: Record<string, WorkbenchRelation> = {};

@@ -942,18 +942,21 @@ function createInspectorController(ctx) {
       }).join("");
 
       var invHtml = "";
-      if (Array.isArray(st.invPlain) && st.invPlain.length > 0) {
+      if (st.invDescription || (Array.isArray(st.invPlain) && st.invPlain.length > 0)) {
+        var invBody = st.invDescription
+          ? '<div style="font-size:12.5px;line-height:1.55;color:var(--wb-ink)">' + esc(st.invDescription) + '</div>'
+          : '<ul class="insp-op-rules" style="color:var(--wb-ink)">' +
+              st.invPlain.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join("") +
+            '</ul>';
         invHtml = '<div class="insp-flat-box contract">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-            '<strong style="font-size:12.5px;color:var(--wb-contract-ink)">状态铁律</strong>' +
+            '<strong style="font-size:12.5px;color:var(--wb-contract-ink)">' + esc(st.invTitle || "状态铁律") + '</strong>' +
             '<div class="tag-row">' +
               itemExplainBadge(st.invExplainStatus) +
               sampleChip("采样", st.invSample) +
             '</div>' +
           '</div>' +
-          '<ul class="insp-op-rules" style="color:var(--wb-ink)">' +
-            st.invPlain.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join("") +
-          '</ul>' +
+          invBody +
         '</div>';
       }
 
@@ -1048,6 +1051,26 @@ function createInspectorController(ctx) {
       '</div>';
     }).join("");
 
+    var gherkinSummaryHtml = "";
+    if (contract.gherkin && Array.isArray(contract.gherkin.rules) && contract.gherkin.rules.length > 0) {
+      var ghTotal = contract.gherkin.rules.reduce(function (sum, r) {
+        return sum + (Array.isArray(r.scenarios) ? r.scenarios.length : 0);
+      }, 0);
+      var ghDest = (contract.kind === "theory" ? "theory:" : "contract:") + contract.module;
+      gherkinSummaryHtml = '<div class="insp-flat-box">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+          '<strong style="font-size:12.5px;color:var(--wb-ink)">行为规约 · Gherkin（' + contract.gherkin.rules.length + ' 规则 / ' + ghTotal + ' 场景）</strong>' +
+          '<button type="button" class="insp-link-btn" data-insp-open="' + esc(ghDest) + '" data-insp-open-node="gherkin">完整规约 ' + icon("openFull", 12) + '</button>' +
+        '</div>' +
+        '<ul class="insp-op-rules" style="margin-top:4px">' +
+          contract.gherkin.rules.slice(0, 4).map(function (r) {
+            return '<li>' + esc(r.title) + '</li>';
+          }).join("") +
+          (contract.gherkin.rules.length > 4 ? '<li class="muted">其余 ' + (contract.gherkin.rules.length - 4) + ' 条规则…</li>' : "") +
+        '</ul>' +
+      '</div>';
+    }
+
     var examplesBtn = contract.kind !== "theory" && ctx.byId.has("examples:" + contract.module)
       ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">查看最小场景与反例矩阵 ' + icon("openFull", 13) + '</button>'
       : "";
@@ -1063,6 +1086,7 @@ function createInspectorController(ctx) {
         '</div>' +
         (contract.summary ? '<p class="insp-desc">' + esc(contract.summary) + '</p>' : "") +
         topFailedHtml +
+        gherkinSummaryHtml +
         examplesBtn +
       '</section>' +
       stateHtml +

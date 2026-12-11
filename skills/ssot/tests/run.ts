@@ -22,6 +22,7 @@ import {
 } from "./cases/theory";
 import { verifyRenderProjections } from "./cases/render";
 import { verifyExplainLayer } from "./cases/explain";
+import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeViewer } from "./cases/serve";
@@ -166,6 +167,13 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = await verifyExplainLayer();
       return { id: "explain", expect: "-", ok: true, line: `${checks} 项独立讲解层版本检查、写入、清理与叠加断言通过` };
+    },
+  },
+  {
+    id: "gherkin",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyGherkinLayer();
+      return { id: "gherkin", expect: "-", ok: true, line: `${checks} 项 Gherkin 派生/定制、哈希失效、plain 解析、CLI 导出与交互视图断言通过` };
     },
   },
   {

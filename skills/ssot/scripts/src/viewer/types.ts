@@ -11,6 +11,43 @@ export type Section = "c4" | "deployment" | "contract" | "wiring";
 export type C4LevelTag = "L1" | "L2" | "L3" | "deployment" | "layers" | null;
 export type VerificationPosture = "verified" | "violation" | "warning" | "pending" | "none";
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
+export type GherkinStepKeyword = "Given" | "When" | "Then" | "And" | "But";
+export type GherkinScenarioKind = "behavior" | "refusal" | "forbidden" | "invariant" | "law" | "witness" | "violation";
+
+export interface WorkbenchGherkinStep {
+  readonly keyword: GherkinStepKeyword;
+  readonly text: string;
+}
+
+export interface WorkbenchGherkinScenario {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: GherkinScenarioKind;
+  readonly tags: readonly string[];
+  readonly steps: readonly WorkbenchGherkinStep[];
+  readonly sourceKeys: readonly string[];
+  readonly staleKeys: readonly string[];
+  readonly traceDiagramId: string | null;
+}
+
+export interface WorkbenchGherkinRule {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly sourceKeys: readonly string[];
+  readonly staleKeys: readonly string[];
+  readonly scenarios: readonly WorkbenchGherkinScenario[];
+}
+
+export interface WorkbenchGherkinFeature {
+  readonly source: "authored" | "derived";
+  readonly status: ExplainStatus;
+  readonly feature: string;
+  readonly narrative: string;
+  readonly background: readonly WorkbenchGherkinStep[];
+  readonly rules: readonly WorkbenchGherkinRule[];
+  readonly text: string;
+}
 
 export interface VerificationBadge {
   readonly status: VerificationPosture;
@@ -254,6 +291,8 @@ export interface WorkbenchContract {
     readonly description: string;
     readonly explainStatus: ExplainStatus;
     readonly invExplainStatus: ExplainStatus;
+    readonly invTitle?: string;
+    readonly invDescription?: string;
     readonly fields: readonly WorkbenchContractField[];
     readonly invPlain: readonly string[];
     readonly invRaw: string | null;
@@ -268,6 +307,7 @@ export interface WorkbenchContract {
   readonly types: TypesDiagram;
   readonly access: AccessTable | null;
   readonly rawSummary: string;
+  readonly gherkin: WorkbenchGherkinFeature;
 }
 
 export interface WorkbenchWiringStep {
@@ -333,6 +373,7 @@ export interface WorkbenchTrace {
   readonly columns: readonly { readonly id: string; readonly title: string }[];
   readonly rows: readonly WorkbenchTraceStep[];
   readonly inFlightAtEnd: readonly { readonly fromTitle: string; readonly toTitle: string; readonly labelPlain: string; readonly stale: string | null }[];
+  readonly gherkinScenario?: WorkbenchGherkinScenario | null;
 }
 
 export interface WorkbenchWiring {
@@ -352,6 +393,7 @@ export interface WorkbenchWiring {
   readonly targets: readonly { readonly id: string; readonly title: string; readonly description: string; readonly rawFormula: string; readonly maxSteps: number | null; readonly status: "reached" | "missed" | "pending"; readonly explainStatus: ExplainStatus; readonly traceDiagramId: string | null }[];
   readonly composition: CompositionDiagram;
   readonly traces: Readonly<Record<string, WorkbenchTrace>>;
+  readonly gherkin: WorkbenchGherkinFeature;
 }
 
 export interface ExplainCoverageSummary {

@@ -237,6 +237,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       explain: {
         itemStatus: explained.itemStatus,
         coverage: explained.coverage,
+        authoredGherkin: explained.authoredGherkin,
       },
     });
 
@@ -369,7 +370,12 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const homeView = home === "layers" ? null : home;
       const elementTitle = s.elements.get(box.element)?.title ?? box.element;
       const example = examples.find((e) => e.name === m.name);
-      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, { homeView, hasExamples: example !== undefined, elementTitle })));
+      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, {
+        homeView,
+        hasExamples: example !== undefined,
+        elementTitle,
+        gherkin: workbench.contracts[m.name]?.gherkin ?? null,
+      })));
       if (example !== undefined) {
         const d = projectExamples(example);
         diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary, homeView, elementTitle)));
@@ -408,7 +414,11 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       }));
       const importedBy = importedByMap.get(m.name) ?? [];
       const modPOs = obligations.filter((o) => o.module === m.name);
-      diagrams.push(theorySummaryEntry(m, box, glossary, theorySummaryHtml(m, box, types, glossary, modPOs, { imports, importedBy })));
+      diagrams.push(theorySummaryEntry(m, box, glossary, theorySummaryHtml(m, box, types, glossary, modPOs, {
+        imports,
+        importedBy,
+        gherkin: workbench.contracts[m.name]?.gherkin ?? null,
+      })));
       diagrams.push(promisesEntry(box, promisesSvg(box), `theory:${m.name}`));
       diagrams.push(typesEntry(types, await typesSvg(types), `theory:${m.name}`));
     }
@@ -451,6 +461,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
             simulated: item.simulated,
             falsifiedSafety: item.falsifiedSafety,
             reachedTargets: item.reachedTargets,
+            gherkin: workbench.wirings[item.module.name]?.gherkin ?? null,
           }),
         ));
         const propFormula = new Map<string, string>();

@@ -28,6 +28,38 @@ import { withTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
 export type ExplainCarrier = "vdm" | "quint";
+export type GherkinStepKeyword = "Given" | "When" | "Then" | "And" | "But";
+export type GherkinScenarioKind = "behavior" | "refusal" | "forbidden" | "invariant" | "law" | "witness" | "violation";
+
+export interface GherkinStep {
+  readonly keyword: GherkinStepKeyword;
+  readonly text: string;
+}
+
+export interface AuthoredGherkinScenario {
+  readonly id?: string;
+  readonly title: string;
+  readonly kind: GherkinScenarioKind;
+  readonly tags?: readonly string[];
+  readonly steps: readonly GherkinStep[];
+  readonly sourceKeys?: readonly string[];
+  readonly traceTarget?: string;
+}
+
+export interface AuthoredGherkinRule {
+  readonly id?: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly sourceKeys?: readonly string[];
+  readonly scenarios: readonly AuthoredGherkinScenario[];
+}
+
+export interface AuthoredGherkinFeature {
+  readonly feature: string;
+  readonly narrative?: string;
+  readonly background?: readonly GherkinStep[];
+  readonly rules: readonly AuthoredGherkinRule[];
+}
 
 export interface ExplainSidecarItem {
   readonly version: string;
@@ -37,6 +69,7 @@ export interface ExplainSidecarItem {
   readonly concern?: readonly string[];
   readonly section?: string;
   readonly quotes?: Readonly<Record<string, string>>;
+  readonly gherkin?: AuthoredGherkinFeature;
 }
 
 export interface ExplainSidecarFile {
@@ -763,7 +796,25 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
     diagramId,
   };
 
-  return [moduleItem, ...items];
+  const baseItems = [moduleItem, ...items];
+  const gherkinVersion = sha256Version({
+    kind: "vdm.gherkin",
+    module: module.name,
+    isTheory,
+    items: baseItems.map((it) => [it.key, it.version] as const).sort((a, b) => a[0].localeCompare(b[0])),
+  });
+  const gherkinItem: FormalItem = {
+    carrier: "vdm",
+    module: module.name,
+    key: "gherkin",
+    version: gherkinVersion,
+    required: false,
+    location: `${module.file}:${module.location.line}`,
+    formalSnippet: `gherkin ${module.name} (${baseItems.map((it) => it.key).join(", ")})`,
+    diagramId,
+  };
+
+  return [...baseItems, gherkinItem];
 }
 
 function asRecord(value: unknown): RawIrRecord | null {
@@ -1286,7 +1337,24 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     diagramId,
   };
 
-  return [moduleItem, ...items];
+  const baseItems = [moduleItem, ...items];
+  const gherkinVersion = sha256Version({
+    kind: "quint.gherkin",
+    module: module.name,
+    items: baseItems.map((it) => [it.key, it.version] as const).sort((a, b) => a[0].localeCompare(b[0])),
+  });
+  const gherkinItem: FormalItem = {
+    carrier: "quint",
+    module: module.name,
+    key: "gherkin",
+    version: gherkinVersion,
+    required: false,
+    location: `${module.file}:1`,
+    formalSnippet: `gherkin ${module.name} (${baseItems.map((it) => it.key).join(", ")})`,
+    diagramId,
+  };
+
+  return [...baseItems, gherkinItem];
 }
 
 type SidecarSubdir = "contract" | "theory" | "behavior";
@@ -1320,6 +1388,117 @@ export function sidecarFilePath(
   return contractPath;
 }
 
+const GHERKIN_KEYWORDS = new Set<GherkinStepKeyword>(["Given", "When", "Then", "And", "But"]);
+const GHERKIN_SCENARIO_KINDS = new Set<GherkinScenarioKind>([
+  "behavior",
+  "refusal",
+  "forbidden",
+  "invariant",
+  "law",
+  "witness",
+  "violation",
+]);
+
+function parseGherkinStep(raw: unknown, ctx: string): GherkinStep {
+  const rec = asRecord(raw);
+  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (typeof rec.keyword !== "string" || !GHERKIN_KEYWORDS.has(rec.keyword as GherkinStepKeyword)) {
+    throw new ExplainError(`${ctx}.keyword 必须是 Given | When | Then | And | But`);
+  }
+  if (typeof rec.text !== "string" || rec.text.trim() === "") {
+    throw new ExplainError(`${ctx}.text 必须是非空字符串`);
+  }
+  return { keyword: rec.keyword as GherkinStepKeyword, text: rec.text.trim() };
+}
+
+function parseOptionalStringList(raw: unknown, ctx: string): readonly string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || !raw.every((x): x is string => typeof x === "string" && x.trim() !== "")) {
+    throw new ExplainError(`${ctx} 必须是非空字符串数组`);
+  }
+  return raw.map((x) => x.trim());
+}
+
+function parseGherkinScenario(raw: unknown, ctx: string): AuthoredGherkinScenario {
+  const rec = asRecord(raw);
+  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (typeof rec.title !== "string" || rec.title.trim() === "") {
+    throw new ExplainError(`${ctx}.title 必须是非空字符串`);
+  }
+  if (typeof rec.kind !== "string" || !GHERKIN_SCENARIO_KINDS.has(rec.kind as GherkinScenarioKind)) {
+    throw new ExplainError(`${ctx}.kind 必须是 behavior | refusal | forbidden | invariant | law | witness | violation`);
+  }
+  if (!Array.isArray(rec.steps) || rec.steps.length === 0) {
+    throw new ExplainError(`${ctx}.steps 必须是非空数组`);
+  }
+  const steps = rec.steps.map((s, idx) => parseGherkinStep(s, `${ctx}.steps[${idx}]`));
+  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id 必须是非空字符串`); })()) : undefined;
+  const tags = parseOptionalStringList(rec.tags, `${ctx}.tags`);
+  const sourceKeys = parseOptionalStringList(rec.sourceKeys, `${ctx}.sourceKeys`);
+  const traceTarget = rec.traceTarget !== undefined
+    ? (typeof rec.traceTarget === "string" && rec.traceTarget.trim() !== "" ? rec.traceTarget.trim() : (() => { throw new ExplainError(`${ctx}.traceTarget 必须是非空字符串`); })())
+    : undefined;
+  return {
+    ...(id !== undefined ? { id } : {}),
+    title: rec.title.trim(),
+    kind: rec.kind as GherkinScenarioKind,
+    ...(tags !== undefined ? { tags } : {}),
+    steps,
+    ...(sourceKeys !== undefined ? { sourceKeys } : {}),
+    ...(traceTarget !== undefined ? { traceTarget } : {}),
+  };
+}
+
+function parseGherkinRule(raw: unknown, ctx: string): AuthoredGherkinRule {
+  const rec = asRecord(raw);
+  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (typeof rec.title !== "string" || rec.title.trim() === "") {
+    throw new ExplainError(`${ctx}.title 必须是非空字符串`);
+  }
+  if (rec.description !== undefined && typeof rec.description !== "string") {
+    throw new ExplainError(`${ctx}.description 必须是字符串`);
+  }
+  if (!Array.isArray(rec.scenarios) || rec.scenarios.length === 0) {
+    throw new ExplainError(`${ctx}.scenarios 必须是非空数组`);
+  }
+  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id 必须是非空字符串`); })()) : undefined;
+  const sourceKeys = parseOptionalStringList(rec.sourceKeys, `${ctx}.sourceKeys`);
+  const scenarios = rec.scenarios.map((s, idx) => parseGherkinScenario(s, `${ctx}.scenarios[${idx}]`));
+  return {
+    ...(id !== undefined ? { id } : {}),
+    title: rec.title.trim(),
+    ...(typeof rec.description === "string" && rec.description.trim() !== "" ? { description: rec.description.trim() } : {}),
+    ...(sourceKeys !== undefined ? { sourceKeys } : {}),
+    scenarios,
+  };
+}
+
+function parseGherkinFeature(raw: unknown, ctx: string): AuthoredGherkinFeature {
+  const rec = asRecord(raw);
+  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (typeof rec.feature !== "string" || rec.feature.trim() === "") {
+    throw new ExplainError(`${ctx}.feature 必须是非空字符串`);
+  }
+  if (rec.narrative !== undefined && typeof rec.narrative !== "string") {
+    throw new ExplainError(`${ctx}.narrative 必须是字符串`);
+  }
+  let background: readonly GherkinStep[] | undefined;
+  if (rec.background !== undefined) {
+    if (!Array.isArray(rec.background)) throw new ExplainError(`${ctx}.background 必须是数组`);
+    background = rec.background.map((s, idx) => parseGherkinStep(s, `${ctx}.background[${idx}]`));
+  }
+  if (!Array.isArray(rec.rules) || rec.rules.length === 0) {
+    throw new ExplainError(`${ctx}.rules 必须是非空数组`);
+  }
+  const rules = rec.rules.map((r, idx) => parseGherkinRule(r, `${ctx}.rules[${idx}]`));
+  return {
+    feature: rec.feature.trim(),
+    ...(typeof rec.narrative === "string" && rec.narrative.trim() !== "" ? { narrative: rec.narrative.trim() } : {}),
+    ...(background !== undefined && background.length > 0 ? { background } : {}),
+    rules,
+  };
+}
+
 function parseSidecarItem(value: unknown): ExplainSidecarItem | null {
   const rec = asRecord(value);
   if (!rec || typeof rec.version !== "string") return null;
@@ -1336,6 +1515,10 @@ function parseSidecarItem(value: unknown): ExplainSidecarItem | null {
     }
     quotes = parsedQuotes;
   }
+  let gherkin: AuthoredGherkinFeature | undefined;
+  if (rec.gherkin !== undefined) {
+    gherkin = parseGherkinFeature(rec.gherkin, "gherkin");
+  }
   return {
     version: rec.version,
     ...(typeof rec.title === "string" ? { title: rec.title } : {}),
@@ -1344,6 +1527,7 @@ function parseSidecarItem(value: unknown): ExplainSidecarItem | null {
     ...(concern !== undefined ? { concern } : {}),
     ...(typeof rec.section === "string" ? { section: rec.section } : {}),
     ...(quotes !== undefined ? { quotes } : {}),
+    ...(gherkin !== undefined ? { gherkin } : {}),
   };
 }
 
@@ -1775,11 +1959,62 @@ export async function checkExplain(
   };
 }
 
+function validateGherkinReferences(
+  carrier: ExplainCarrier,
+  moduleName: string,
+  feature: AuthoredGherkinFeature,
+  validKeys: ReadonlySet<string>,
+): void {
+  const checkKeys = (keys: readonly string[] | undefined, ctx: string): void => {
+    if (!keys) return;
+    for (const k of keys) {
+      if (k === "gherkin" || !validKeys.has(k)) {
+        throw new ExplainError(`${carrier}/${moduleName} ${ctx} 引用了不存在的形式条目 ${k}`);
+      }
+    }
+  };
+  for (let ri = 0; ri < feature.rules.length; ri++) {
+    const rule = feature.rules[ri]!;
+    checkKeys(rule.sourceKeys, `gherkin.rules[${ri}].sourceKeys`);
+    for (let si = 0; si < rule.scenarios.length; si++) {
+      const sc = rule.scenarios[si]!;
+      checkKeys(sc.sourceKeys, `gherkin.rules[${ri}].scenarios[${si}].sourceKeys`);
+      if (sc.traceTarget !== undefined) {
+        if (carrier !== "quint") {
+          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget 仅适用于 quint 模块`);
+        }
+        if (sc.traceTarget !== "violation" && !validKeys.has(`target:${sc.traceTarget}`)) {
+          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget 引用了不存在的覆盖目标 ${sc.traceTarget}`);
+        }
+      }
+    }
+  }
+}
+
 function sanitizePatchItem(
+  key: string,
   raw: Omit<ExplainSidecarItem, "version">,
   version: string,
+  carrier: ExplainCarrier,
+  moduleName: string,
+  validKeys: ReadonlySet<string>,
 ): ExplainSidecarItem {
   const rec = raw as Readonly<Record<string, unknown>>;
+  if (key === "gherkin") {
+    const payload = rec.gherkin !== undefined ? rec.gherkin : rec;
+    const gherkin = parseGherkinFeature(payload, `${carrier}/${moduleName}#gherkin`);
+    validateGherkinReferences(carrier, moduleName, gherkin, validKeys);
+    return {
+      version,
+      ...(typeof rec.title === "string" ? { title: rec.title } : {}),
+      ...(typeof rec.summary === "string" ? { summary: rec.summary } : {}),
+      ...(typeof rec.description === "string" ? { description: rec.description } : {}),
+      gherkin,
+    };
+  }
+  if (rec.gherkin !== undefined) {
+    throw new ExplainError(`gherkin 只能写在条目 "gherkin" 下，不能写在 ${key} 中`);
+  }
   let concern: readonly string[] | undefined;
   if (rec.concern !== undefined) {
     if (!Array.isArray(rec.concern) || !rec.concern.every((x): x is string => typeof x === "string")) {
@@ -1857,8 +2092,9 @@ export async function writeExplain(
   const subdir = sidecarSubdirFor(carrier, isTheory);
   const existing = readExplainSidecar(root, carrier, moduleName, isTheory);
   const merged: Record<string, ExplainSidecarItem> = existing ? { ...existing.items } : {};
+  const validKeys = new Set(versions.keys());
   for (const key of patchKeys) {
-    merged[key] = sanitizePatchItem(patch[key]!, versions.get(key)!);
+    merged[key] = sanitizePatchItem(key, patch[key]!, versions.get(key)!, carrier, moduleName, validKeys);
   }
   const file = sidecarPathInSubdir(root, subdir, moduleName);
   mkdirSync(join(root, "explain", subdir), { recursive: true });
@@ -1950,6 +2186,7 @@ function overlayVdmGlossary(
   const callables = new Map<string, LabelInfo>(raw.callables);
   let stateTitle = raw.stateTitle;
   let stateDescription = raw.stateDescription;
+  let stateInv = raw.stateInv ?? null;
 
   for (const def of module.definitions) {
     switch (def.category) {
@@ -1972,6 +2209,12 @@ function overlayVdmGlossary(
           const info = overlayLabel(stateEntry, stateTitle !== null ? { title: stateTitle, description: stateDescription } : undefined, def.name);
           stateTitle = info.title;
           stateDescription = info.description;
+        }
+        const invEntry = sidecar.items["inv:state"];
+        if (invEntry) {
+          const invTitle = invEntry.title?.trim() || stateInv?.title || "状态铁律";
+          const invDescription = invEntry.description?.trim() || invEntry.summary?.trim() || stateInv?.description || "";
+          stateInv = { title: invTitle, description: invDescription };
         }
         for (const f of def.fields) {
           const fieldEntry = sidecar.items[`field:${f.name}`];
@@ -2004,6 +2247,7 @@ function overlayVdmGlossary(
     quotes,
     stateTitle,
     stateDescription,
+    stateInv,
     fields,
     callables,
   };
@@ -2074,12 +2318,19 @@ export function resolveExplainedGlossaries(
 ): {
   readonly vdmGlossaries: Map<string, VdmGlossary>;
   readonly quintGlossaries: Map<string, QuintGlossary>;
+  readonly authoredGherkin: ReadonlyMap<string, AuthoredGherkinFeature>;
   readonly itemStatus: ReadonlyMap<string, ExplainStatus>;
   readonly coverage: ExplainCoverageSummary;
 } {
   const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, quintModules, theoryModules);
   const evaluated = evaluateFormalAgainstSidecars(designDir, formalItems, moduleSet, null, theoryModules);
   const summary = summarizeChecks(evaluated.checks);
+
+  const authoredGherkin = new Map<string, AuthoredGherkinFeature>();
+  for (const [modKey, sidecar] of evaluated.sidecars) {
+    const g = sidecar.items.gherkin?.gherkin;
+    if (g !== undefined) authoredGherkin.set(modKey, g);
+  }
 
   const overlaidOwnVdm = new Map<string, VdmGlossary>();
   for (const m of vdmModules) {
@@ -2123,6 +2374,7 @@ export function resolveExplainedGlossaries(
   return {
     vdmGlossaries,
     quintGlossaries,
+    authoredGherkin,
     itemStatus: evaluated.itemStatus,
     coverage: {
       fresh: summary.fresh,

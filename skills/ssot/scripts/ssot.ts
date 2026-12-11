@@ -13,6 +13,7 @@ import { withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import { baseChanges } from "./src/base";
 import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
+import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
 import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
@@ -460,6 +461,7 @@ type Command =
   | { readonly kind: "setup" }
   | { readonly kind: "hotspots"; readonly path: string; readonly args: readonly string[] }
   | { readonly kind: "explain"; readonly explain: ExplainCliCommand }
+  | { readonly kind: "gherkin"; readonly options: GherkinCliOptions }
   | { readonly kind: "gen"; readonly l: Layout }
   | { readonly kind: "render"; readonly l: Layout; readonly out: string | null }
   | { readonly kind: "serve"; readonly l: Layout }
@@ -473,7 +475,7 @@ type Parsed =
   | { readonly kind: "evalUsage"; readonly message: string };
 
 const USAGE =
-  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] | render <design> [--out <dir>] | serve <design> | explain check <design> [--json] [--module <name>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) | explain prune <design> | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... | status <design> [--deadline 秒] | hotspots <path> [--top N] [--since <日期>]";
+  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] | render <design> [--out <dir>] | serve <design> | gherkin <design> [--out <dir>] [--module <name>] [--json] | explain check <design> [--json] [--module <name>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) | explain prune <design> | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... | status <design> [--deadline 秒] | hotspots <path> [--top N] [--since <日期>]";
 
 function parseCommand(argv: readonly string[]): Parsed {
   const [cmd, dir, ...rest] = argv;
@@ -483,6 +485,11 @@ function parseCommand(argv: readonly string[]): Parsed {
     const parsed = parseExplainArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
     return { kind: "command", command: { kind: "explain", explain: parsed.command } };
+  }
+  if (cmd === "gherkin") {
+    const parsed = parseGherkinArgs(argv.slice(1));
+    if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
+    return { kind: "command", command: { kind: "gherkin", options: parsed.options } };
   }
   if (cmd === "eval") {
     if (!dir) return { kind: "evalUsage", message: "eval requires <design>" };
@@ -565,6 +572,9 @@ async function main(argv: readonly string[]): Promise<number> {
     case "explain":
       exitOnSignal();
       return runExplainCommand(command.explain);
+    case "gherkin":
+      exitOnSignal();
+      return runGherkinCommand(command.options);
     case "gen":
       exitOnSignal();
       return gen(command.l);

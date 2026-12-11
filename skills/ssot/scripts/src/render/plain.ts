@@ -141,6 +141,7 @@ type VdmExpr =
   | { readonly kind: "num"; readonly value: string }
   | { readonly kind: "quote"; readonly value: string }
   | { readonly kind: "set"; readonly items: readonly VdmExpr[] }
+  | { readonly kind: "setComp"; readonly expr: VdmExpr; readonly binders: readonly string[]; readonly domain: VdmExpr; readonly pred: VdmExpr | null }
   | { readonly kind: "map"; readonly entries: readonly (readonly [VdmExpr, VdmExpr])[] }
   | { readonly kind: "seq"; readonly items: readonly VdmExpr[] }
   | { readonly kind: "unary"; readonly op: string; readonly expr: VdmExpr }
@@ -149,6 +150,7 @@ type VdmExpr =
   | { readonly kind: "field"; readonly target: VdmExpr; readonly name: string }
   | { readonly kind: "quant"; readonly q: "forall" | "exists"; readonly binder: string; readonly domain: VdmExpr; readonly body: VdmExpr }
   | { readonly kind: "if"; readonly cond: VdmExpr; readonly thenExpr: VdmExpr; readonly elseExpr: VdmExpr }
+  | { readonly kind: "let"; readonly bindings: readonly (readonly [string, VdmExpr])[]; readonly body: VdmExpr }
   | { readonly kind: "raw"; readonly text: string };
 
 class Parser {
@@ -193,22 +195,33 @@ class Parser {
   private parseNot(): VdmExpr {
     if (this.isId("forall") || this.isId("exists")) return this.parseQuant();
     if (this.isId("if")) return this.parseIf();
+    if (this.isId("let")) return this.parseLet();
     if (this.consumeId("not")) {
       return { kind: "unary", op: "not", expr: this.parseNot() };
     }
     return this.parseCompare();
   }
 
+  private parseBinders(): string[] {
+    const names: string[] = [];
+    const first = this.next();
+    names.push(first?.k === "id" ? first.v : "_");
+    while (this.consumeSym(",")) {
+      const nextTok = this.next();
+      names.push(nextTok?.k === "id" ? nextTok.v : "_");
+    }
+    return names;
+  }
+
   private parseQuant(): VdmExpr {
     const q = this.next()!.v as "forall" | "exists";
-    const binderTok = this.next();
-    const binder = binderTok?.k === "id" ? binderTok.v : "_";
+    const binders = this.parseBinders();
     this.consumeId("in");
     this.consumeId("set");
     const domain = this.parseAdd();
     this.consumeSym("&");
     const body = this.parseIff();
-    return { kind: "quant", q, binder, domain, body };
+    return { kind: "quant", q, binder: binders.join("、"), domain, body };
   }
 
   private parseIf(): VdmExpr {
@@ -219,6 +232,21 @@ class Parser {
     this.consumeId("else");
     const elseExpr = this.parseIff();
     return { kind: "if", cond, thenExpr, elseExpr };
+  }
+
+  private parseLet(): VdmExpr {
+    this.next();
+    const bindings: [string, VdmExpr][] = [];
+    do {
+      const nameTok = this.next();
+      const name = nameTok?.k === "id" ? nameTok.v : "_";
+      this.consumeSym("=");
+      const value = this.parseIff();
+      bindings.push([name, value]);
+    } while (this.consumeSym(","));
+    this.consumeId("in");
+    const body = this.parseIff();
+    return { kind: "let", bindings, body };
   }
 
   private parseCompare(): VdmExpr {
@@ -270,7 +298,7 @@ class Parser {
   }
 
   private parsePrefix(): VdmExpr {
-    for (const op of ["dom", "rng", "card", "elems", "inds", "len", "hd", "tl"] as const) {
+    for (const op of ["dom", "rng", "card", "elems", "inds", "len", "hd", "tl", "dunion", "dinter", "merge"] as const) {
       if (this.consumeId(op)) return { kind: "unary", op, expr: this.parsePrefix() };
     }
     return this.parsePostfix();
@@ -304,6 +332,15 @@ class Parser {
     if (this.consumeSym("{")) {
       if (this.consumeSym("}")) return { kind: "set", items: [] };
       const first = this.parseIff();
+      if (this.consumeSym("|")) {
+        const binders = this.parseBinders();
+        this.consumeId("in");
+        this.consumeId("set");
+        const domain = this.parseAdd();
+        const pred = this.consumeSym("&") ? this.parseIff() : null;
+        this.consumeSym("}");
+        return { kind: "setComp", expr: first, binders, domain, pred };
+      }
       if (this.consumeSym("|->")) {
         const firstVal = this.parseIff();
         const entries: [VdmExpr, VdmExpr][] = [[first, firstVal]];
@@ -366,6 +403,12 @@ function renderTerm(e: VdmExpr, env: PlainEnv): string {
     case "num": return e.value;
     case "quote": return `「${env.glossary.quotes.get(e.value) ?? e.value}」`;
     case "set": return e.items.length === 0 ? "空" : e.items.map((x) => renderTerm(x, env)).join("、");
+    case "setComp": {
+      const domText = renderTerm(e.domain, env);
+      const bText = e.binders.join("、");
+      if (e.pred === null) return `从${domText}中取出的全部 ${renderTerm(e.expr, env)}`;
+      return `${domText}中满足（${renderSentence(e.pred, env)}）的 ${bText}`;
+    }
     case "seq": return e.items.length === 0 ? "空列表" : `[${e.items.map((x) => renderTerm(x, env)).join("、")}]`;
     case "map": return e.entries.length === 0 ? "空" : e.entries.map(([k, v]) => `${renderTerm(k, env)} → ${renderTerm(v, env)}`).join("，");
     case "field": return `${renderTerm(e.target, env)}的${env.glossary.fields.get(e.name)?.title ?? e.name}`;
@@ -383,15 +426,28 @@ function renderTerm(e: VdmExpr, env: PlainEnv): string {
         case "card": return `${inner}的数量`;
         case "len": return `${inner}的长度`;
         case "elems": return `${inner}的全部元素`;
+        case "dunion": return `${inner}的并集`;
+        case "dinter": return `${inner}的交集`;
+        case "merge": return `合并${inner}`;
         case "not": return `不满足（${renderSentence(e.expr, env)}）`;
         default: return `${e.op}(${inner})`;
       }
     }
     case "binary": return renderSentence(e, env);
-    case "quant": case "if": return renderSentence(e, env);
+    case "quant": case "if": case "let": return renderSentence(e, env);
     case "raw": return e.text;
     default: return assertNever(e);
   }
+}
+
+function flattenOr(expr: VdmExpr): VdmExpr[] {
+  return expr.kind === "binary" && expr.op === "or" ? [...flattenOr(expr.left), ...flattenOr(expr.right)] : [expr];
+}
+
+const CIRCLED_NUMS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"] as const;
+
+function numberedChoice(index: number): string {
+  return CIRCLED_NUMS[index] ?? `(${index + 1})`;
 }
 
 function renderSentence(e: VdmExpr, env: PlainEnv): string {
@@ -399,7 +455,10 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
     case "binary": {
       const { op, left, right } = e;
       if (op === "and") return `${renderSentence(left, env)}，且${renderSentence(right, env)}`;
-      if (op === "or") return `以下任一情况：① ${renderSentence(left, env)}；② ${renderSentence(right, env)}`;
+      if (op === "or") {
+        const branches = flattenOr(e);
+        return `以下任一情况：${branches.map((b, i) => `${numberedChoice(i)} ${renderSentence(b, env)}`).join("；")}`;
+      }
       if (op === "=>") return `当 ${renderSentence(left, env)} 时，必须${renderSentence(right, env)}`;
       if (op === "<=>") return `${renderSentence(left, env)} 当且仅当 ${renderSentence(right, env)}`;
       if (op === "in set") {
@@ -453,6 +512,10 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
       return `在${renderTerm(e.domain, env)}中至少有一项 ${e.binder} 满足：${renderSentence(e.body, env)}`;
     }
     case "if": return `若${renderSentence(e.cond, env)}，则${renderSentence(e.thenExpr, env)}；否则${renderSentence(e.elseExpr, env)}`;
+    case "let": {
+      const defs = e.bindings.map(([name, val]) => `令 ${name} 为（${renderSentence(val, env)}）`).join("，");
+      return `${defs}：${renderSentence(e.body, env)}`;
+    }
     case "unary":
       if (e.op === "not") {
         if (e.expr.kind === "id") return `${renderTerm(e.expr, env)} 不成立`;

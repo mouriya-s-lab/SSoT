@@ -6,6 +6,7 @@ function createDeepViewsController(ctx) {
   var mountedDiagram = null;
   var contractSubTab = "rules";
   var pendingContractSubTab = null;
+  var wiringSubTab = "overview";
   var traceState = null;
 
   function ensureStyles() {
@@ -141,7 +142,12 @@ function createDeepViewsController(ctx) {
       ".dv-access-wr{border:1px solid var(--wb-contract-border);}",
       ".dv-access-rd{border:1px solid var(--wb-accent-border);}",
       ".sheet .card,.sheet .story-card,.sheet .companion-note{background:var(--wb-surface);border-color:var(--wb-line-card);}",
-      ".sheet .mini-box,.sheet .track,.sheet .safety-card,.sheet .target-detail,.sheet .target-flat{border:1px solid var(--wb-line);}",
+      ".sheet .mini-box,.sheet .track,.sheet .safety-card,.sheet .target-detail,.sheet .target-flat,.sheet .gh-scenario,.sheet .gh-bg{border:1px solid var(--wb-line);}",
+      ".sheet .gh-rule{border-top-color:var(--wb-line);}",
+      ".sheet .gh-kw-given{background:var(--wb-subtle);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
+      ".sheet .gh-kw-when{background:var(--wb-accent-soft);color:var(--wb-accent-ink);border:1px solid var(--wb-accent-border);}",
+      ".sheet .gh-kw-then{background:var(--wb-ok-soft);color:var(--wb-ok-ink);border:1px solid rgba(74,222,128,0.28);}",
+      ".sheet .gh-source-chip{background:var(--wb-subtle);color:var(--wb-secondary);border:1px solid var(--wb-line);}",
       ".sheet .step-node{background:var(--wb-surface);border:1px solid var(--wb-line-card);}",
       ".sheet .swim-head{background:var(--wb-subtle);border-bottom-color:var(--wb-line-card);color:var(--wb-secondary);}",
       ".sheet .swim-head>div{border-right-color:var(--wb-line);}",
@@ -442,6 +448,115 @@ function createDeepViewsController(ctx) {
     return '<span class="badge badge-neutral">' + esc(label) + '：满足 ' + sample.trueCount + ' / 拒绝 ' + sample.falseCount + '</span>';
   }
 
+  function gherkinKindBadge(kind) {
+    var map = {
+      behavior: { label: "正常行为", cls: "badge-ok" },
+      refusal: { label: "拒绝调用", cls: "badge-warn" },
+      forbidden: { label: "禁止错误", cls: "badge-danger" },
+      invariant: { label: "铁律底线", cls: "badge-contract" },
+      law: { label: "代数定律", cls: "badge-theory" },
+      witness: { label: "关键场景", cls: "badge-behavior" },
+      violation: { label: "安全违例", cls: "badge-danger" }
+    };
+    var info = map[kind] || { label: kind || "场景", cls: "badge-neutral" };
+    return '<span class="badge ' + info.cls + '">' + esc(info.label) + '</span>';
+  }
+
+  function renderGherkinStepList(steps) {
+    return '<ul class="gh-steps">' + (steps || []).map(function (st) {
+      var kw = String(st.keyword || "And");
+      return '<li class="gh-step"><span class="gh-kw gh-kw-' + esc(kw.toLowerCase()) + '">' + esc(kw) + '</span><span class="gh-step-text">' + esc(st.text || "") + '</span></li>';
+    }).join("") + '</ul>';
+  }
+
+  function renderGherkinScenarioCard(sc) {
+    var staleBadge = Array.isArray(sc.staleKeys) && sc.staleKeys.length > 0
+      ? '<span class="badge badge-warn">对应形式项待更新</span>'
+      : "";
+    var traceBtn = sc.traceDiagramId && ctx.byId.has(sc.traceDiagramId)
+      ? '<button type="button" class="dv-btn dv-btn-primary" data-open="' + esc(sc.traceDiagramId) + '"><span>查看泳道故事板</span>' + icon("arrowRight", 12) + '</button>'
+      : "";
+    var srcChips = Array.isArray(sc.sourceKeys) && sc.sourceKeys.length > 0
+      ? '<div class="tag-row">' + sc.sourceKeys.map(function (k) {
+          return '<span class="gh-source-chip">' + esc(k) + '</span>';
+        }).join("") + '</div>'
+      : "";
+    return '<div class="gh-scenario" id="node-gh-' + safeId(sc.id || sc.title) + '">' +
+      '<div class="gh-sc-head">' +
+        '<div class="gh-sc-title">' + gherkinKindBadge(sc.kind) + '<span>' + esc(sc.title) + '</span>' + staleBadge + '</div>' +
+        traceBtn +
+      '</div>' +
+      renderGherkinStepList(sc.steps) +
+      srcChips +
+    '</div>';
+  }
+
+  function gherkinScenarioCount(gherkin) {
+    if (!gherkin || !Array.isArray(gherkin.rules)) return 0;
+    return gherkin.rules.reduce(function (sum, r) {
+      return sum + (Array.isArray(r.scenarios) ? r.scenarios.length : 0);
+    }, 0);
+  }
+
+  function renderGherkinCard(gherkin, opts) {
+    if (!gherkin || !Array.isArray(gherkin.rules) || gherkin.rules.length === 0) {
+      return '<section class="card"><p class="muted">当前模块暂无可展示的行为规约。</p></section>';
+    }
+    var options = opts || {};
+    var totalScenarios = gherkinScenarioCount(gherkin);
+    var statusBadge = gherkin.source === "authored"
+      ? (gherkin.status === "stale"
+          ? '<span class="badge badge-warn">定制 Gherkin · 待更新</span>'
+          : '<span class="badge badge-ok">定制 Gherkin · 已锚定形式版本</span>')
+      : '<span class="badge badge-neutral">自动派生 Gherkin（零手写基线）</span>';
+
+    var bgHtml = Array.isArray(gherkin.background) && gherkin.background.length > 0
+      ? '<div class="gh-bg"><div class="section-label" style="margin:0">Background · 共同前提</div>' + renderGherkinStepList(gherkin.background) + '</div>'
+      : "";
+
+    var rulesHtml = gherkin.rules.map(function (r) {
+      var ruleStale = Array.isArray(r.staleKeys) && r.staleKeys.length > 0
+        ? '<span class="badge badge-warn">含待更新项</span>'
+        : "";
+      var srcChips = Array.isArray(r.sourceKeys) && r.sourceKeys.length > 0
+        ? '<div class="tag-row">' + r.sourceKeys.map(function (k) { return '<span class="gh-source-chip">' + esc(k) + '</span>'; }).join("") + '</div>'
+        : "";
+      var scenariosHtml = (r.scenarios || []).map(renderGherkinScenarioCard).join("");
+      return '<div class="gh-rule" id="node-gh-rule-' + safeId(r.id || r.title) + '">' +
+        '<div class="gh-rule-head">' +
+          '<h3 class="gh-rule-title"><span class="gh-rule-label">Rule</span><span>' + esc(r.title) + '</span>' + ruleStale + '</h3>' +
+          srcChips +
+        '</div>' +
+        (r.description ? '<p class="gh-rule-desc">' + esc(r.description) + '</p>' : "") +
+        '<div class="gh-scenarios">' + scenariosHtml + '</div>' +
+      '</div>';
+    }).join("");
+
+    var actionsHtml = '<div class="tag-row">' +
+      statusBadge +
+      '<button type="button" class="dv-btn" data-copy-gherkin="1">复制 .feature</button>' +
+      (options.openTabAttr ? '<button type="button" class="dv-btn dv-btn-primary" ' + options.openTabAttr + '><span>独立 Gherkin 视图</span>' + icon("arrowRight", 12) + '</button>' : "") +
+    '</div>';
+
+    var rawDetails = '<details class="formula"' + (options.expandRaw ? " open" : "") + '>' +
+      '<summary>' + icon("chevronRight", 12) + '<span>查看标准 .feature 源码（可直接用于验收测试）</span></summary>' +
+      '<div class="formula-box" data-gherkin-source="1">' + esc((gherkin.text || "").trim()) + '</div>' +
+    '</details>';
+
+    return '<section class="card" id="node-gherkin" data-node="gherkin">' +
+      '<div class="card-head">' +
+        '<div>' +
+          '<h2 class="card-title">行为规约 · Gherkin <span class="badge badge-neutral">' + gherkin.rules.length + ' 条规则 / ' + totalScenarios + ' 个场景</span></h2>' +
+          (gherkin.narrative ? '<p class="card-desc">' + esc(gherkin.narrative) + '</p>' : "") +
+        '</div>' +
+        actionsHtml +
+      '</div>' +
+      bgHtml +
+      rulesHtml +
+      rawDetails +
+    '</section>';
+  }
+
   function renderContractRulesBody(contract) {
     var allPOs = collectContractPOs(contract);
     var poInfo = poBadgeInfo(allPOs);
@@ -466,19 +581,30 @@ function createDeepViewsController(ctx) {
       }).join("");
 
       var invHtml = "";
-      if (Array.isArray(st.invPlain) && st.invPlain.length > 0) {
+      if (st.invDescription || (Array.isArray(st.invPlain) && st.invPlain.length > 0)) {
+        var invTitleText = st.invTitle || "状态铁律（每一步状态必须同时满足）";
         var invHead = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-          '<strong>状态铁律（每一步状态必须同时满足）：</strong>' +
+          '<strong>' + esc(invTitleText) + '：</strong>' +
           '<div class="tag-row">' +
             itemExplainBadge(st.invExplainStatus, parentMissing) +
             samplePill("采样", st.invSample) +
           '</div>' +
         '</div>';
-        invHtml = '<div class="invariant-callout">' + invHead +
-          (st.invPlain.length > 1
-            ? '<ul>' + st.invPlain.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("") + '</ul>'
-            : '<div>' + esc(st.invPlain[0]) + '。</div>') +
-        '</div>';
+        if (st.invDescription) {
+          var clausesFold = Array.isArray(st.invPlain) && st.invPlain.length > 0
+            ? '<details class="formula" style="border-top:none;padding-top:4px;margin-top:2px">' +
+                '<summary>' + icon("chevronRight", 12) + '<span>查看逐条状态谓词展开（' + st.invPlain.length + ' 条）</span></summary>' +
+                '<ul>' + st.invPlain.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("") + '</ul>' +
+              '</details>'
+            : "";
+          invHtml = '<div class="invariant-callout">' + invHead + '<div>' + esc(st.invDescription) + '</div>' + clausesFold + '</div>';
+        } else {
+          invHtml = '<div class="invariant-callout">' + invHead +
+            (st.invPlain.length > 1
+              ? '<ul>' + st.invPlain.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("") + '</ul>'
+              : '<div>' + esc(st.invPlain[0]) + '。</div>') +
+          '</div>';
+        }
       }
 
       stateSection = '<section class="card" id="node-state-' + safeId(st.name) + '" data-node="state:' + esc(st.name) + '">' +
@@ -494,6 +620,7 @@ function createDeepViewsController(ctx) {
       '</section>';
     }
 
+    var hasAuthoredGherkin = Boolean(contract.gherkin && contract.gherkin.source === "authored");
     var ops = contract.operations || [];
     var allFns = ops.length > 0 && ops.every(function (p) { return p.kind === "function"; });
     var opRows = ops.map(function (op) {
@@ -501,17 +628,25 @@ function createDeepViewsController(ctx) {
       var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">读 ' + esc(r.title) + '</span>'; }).join("");
       var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">写 ' + esc(w.title) + '</span>'; }).join("");
       var bullets = [];
+      var detailBullets = [];
       if (op.description) bullets.push('<li><strong>业务说明：</strong>' + esc(op.description) + '</li>');
       if (op.prePlain && op.prePlain.length > 0) {
-        bullets.push('<li><strong>调用前提：</strong>' + esc(op.prePlain.join("；")) + '。' + (op.preSample ? " " + samplePill("采样", op.preSample) : "") + '</li>');
-      } else {
+        var preLine = '<li><strong>调用前提：</strong>' + esc(op.prePlain.join("；")) + '。' + (op.preSample ? " " + samplePill("采样", op.preSample) : "") + '</li>';
+        if (hasAuthoredGherkin && op.description) detailBullets.push(preLine);
+        else bullets.push(preLine);
+      } else if (!hasAuthoredGherkin || !op.description) {
         bullets.push('<li><strong>调用前提：</strong>无特殊限制，满足状态铁律时均可调用。</li>');
       }
       if (op.postPlain && op.postPlain.length > 0) {
-        bullets.push('<li><strong>业务承诺：</strong>' + esc(op.postPlain.join("；")) + '。' + (op.postSample ? " " + samplePill("采样", op.postSample) : "") + '</li>');
-      } else {
+        var postLine = '<li><strong>业务承诺：</strong>' + esc(op.postPlain.join("；")) + '。' + (op.postSample ? " " + samplePill("采样", op.postSample) : "") + '</li>';
+        if (hasAuthoredGherkin && op.description) detailBullets.push(postLine);
+        else bullets.push(postLine);
+      } else if (!hasAuthoredGherkin || !op.description) {
         bullets.push('<li><strong>业务承诺：</strong>仅声明接口签名与边界，未在此处限制内部结果。</li>');
       }
+      var foldedClauses = detailBullets.length > 0
+        ? '<details class="formula" style="border-top:none;padding-top:2px;margin-top:0"><summary>' + icon("chevronRight", 12) + '<span>查看逐条前置/后置谓词</span></summary><ul class="rule-list" style="margin-top:8px">' + detailBullets.join("") + '</ul></details>'
+        : "";
       return '<div class="op-row" id="node-' + safeId(op.name) + '" data-node="' + esc(op.name) + '">' +
         '<div class="op-meta">' +
           '<div class="op-name">' + titleWithId(op.title, op.name) + '</div>' +
@@ -524,10 +659,15 @@ function createDeepViewsController(ctx) {
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
           '<ul class="rule-list">' + bullets.join("") + '</ul>' +
+          foldedClauses +
           renderPOFailures(opPO.failed) +
         '</div>' +
       '</div>';
     }).join("");
+
+    var gherkinLead = hasAuthoredGherkin
+      ? renderGherkinCard(contract.gherkin, { openTabAttr: 'data-deep-tab="gherkin"' })
+      : "";
 
     var companion = ctx.byId.has("examples:" + contract.module)
       ? '<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:' + esc(contract.module) + '">' +
@@ -537,6 +677,7 @@ function createDeepViewsController(ctx) {
       : "";
 
     return failureSection +
+      gherkinLead +
       stateSection +
       '<section class="card">' +
         '<h2 class="card-title">对外提供的 ' + ops.length + ' 个' + (allFns ? "函数" : "操作") + '</h2>' +
@@ -829,15 +970,18 @@ function createDeepViewsController(ctx) {
       ? 'data-open="examples:' + esc(mod) + '"'
       : 'data-deep-tab="examples"';
     var typeNodeCount = contract.types && Array.isArray(contract.types.nodes) ? contract.types.nodes.length : 0;
+    var ghCount = gherkinScenarioCount(contract.gherkin);
 
     var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="契约视图切换">' +
       '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" ' + rulesTabAttrs + '>规则总览</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "gherkin" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "gherkin" ? "true" : "false") + '" data-deep-tab="gherkin">行为规约 (Gherkin)' + (ghCount > 0 ? ' <span class="dv-tab-count">' + ghCount + '</span>' : "") + '</button>' +
       '<button type="button" class="dv-tab' + (activeTab === "examples" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "examples" ? "true" : "false") + '" ' + examplesTabAttrs + '>最小场景与反例</button>' +
       '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型与读写矩阵' + (typeNodeCount > 0 ? ' <span class="dv-tab-count">' + typeNodeCount + '</span>' : "") + '</button>' +
     '</div>';
 
     var bodyHtml = "";
-    if (activeTab === "examples") bodyHtml = renderContractExamplesBody(contract);
+    if (activeTab === "gherkin") bodyHtml = renderGherkinCard(contract.gherkin, { expandRaw: false });
+    else if (activeTab === "examples") bodyHtml = renderContractExamplesBody(contract);
     else if (activeTab === "types") bodyHtml = renderContractTypesAndAccessBody(contract);
     else bodyHtml = renderContractRulesBody(contract);
 
@@ -979,7 +1123,12 @@ function createDeepViewsController(ctx) {
       '</section>';
     }
 
+    var theoryGherkinLead = theory.gherkin && theory.gherkin.source === "authored"
+      ? renderGherkinCard(theory.gherkin, { openTabAttr: 'data-deep-tab="gherkin"' })
+      : "";
+
     return failureSection +
+      theoryGherkinLead +
       typesSummaryCard +
       '<section class="card">' +
         '<h2 class="card-title">纯函数与归约（' + fns.length + '）</h2>' +
@@ -1003,7 +1152,7 @@ function createDeepViewsController(ctx) {
 
     var allPOs = collectContractPOs(theory);
     var poInfo = poBadgeInfo(allPOs);
-    var activeTab = contractSubTab === "types" ? "types" : "rules";
+    var activeTab = contractSubTab === "types" ? "types" : contractSubTab === "gherkin" ? "gherkin" : "rules";
 
     var depChips = (theory.imports || []).length > 0
       ? '<span>·</span><span>依赖理论：</span>' + theory.imports.map(function (imp) {
@@ -1021,14 +1170,18 @@ function createDeepViewsController(ctx) {
       : "";
 
     var typeNodeCount = theory.types && Array.isArray(theory.types.nodes) ? theory.types.nodes.length : 0;
+    var ghCount = gherkinScenarioCount(theory.gherkin);
     var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="领域理论视图切换">' +
       '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" data-deep-tab="rules">理论与定律</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "gherkin" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "gherkin" ? "true" : "false") + '" data-deep-tab="gherkin">行为规约 (Gherkin)' + (ghCount > 0 ? ' <span class="dv-tab-count">' + ghCount + '</span>' : "") + '</button>' +
       '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型结构' + (typeNodeCount > 0 ? ' <span class="dv-tab-count">' + typeNodeCount + '</span>' : "") + '</button>' +
     '</div>';
 
-    var bodyHtml = activeTab === "types"
-      ? renderContractTypesAndAccessBody(theory)
-      : renderTheoryRulesBody(theory);
+    var bodyHtml = activeTab === "gherkin"
+      ? renderGherkinCard(theory.gherkin, { expandRaw: false })
+      : activeTab === "types"
+        ? renderContractTypesAndAccessBody(theory)
+        : renderTheoryRulesBody(theory);
 
     hostEl.innerHTML = '<div class="sheet">' +
       '<header class="header">' +
@@ -1241,20 +1394,15 @@ function createDeepViewsController(ctx) {
       ? ' role="button" tabindex="0" data-open="' + esc(violId) + '"'
       : "";
 
-    hostEl.innerHTML = '<div class="sheet">' +
-      '<header class="header">' +
-        '<h1 class="title">' + titleWithId(w.title, w.module) + '</h1>' +
-        (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="lead"><strong>核心担心：</strong>' + esc(w.concern.join(" ")) + '</p>' : "") +
-        '<div class="meta-bar">' +
-          '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">' + icon("arrowLeft", 12) + '<span>接线总览</span></span>' +
-          explainBadge(w.explainStatus, true) +
-          (w.contracts || []).map(function (c) {
-            return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
-          }).join("") +
-          '<button type="button" class="dv-btn dv-btn-primary dv-wiring-play-btn" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在 C4 画布上逐步高亮此流程</span></button>' +
-        '</div>' +
-      '</header>' +
-      setupNotice +
+    var ghCount = gherkinScenarioCount(w.gherkin);
+    var activeWiringTab = wiringSubTab === "gherkin" ? "gherkin" : "overview";
+    var wiringTabsHtml = '<div class="dv-tabs" role="tablist" aria-label="接线视图切换">' +
+      '<button type="button" class="dv-tab' + (activeWiringTab === "overview" ? " active" : "") + '" role="tab" aria-selected="' + (activeWiringTab === "overview" ? "true" : "false") + '" data-wiring-tab="overview">流程与底线</button>' +
+      '<button type="button" class="dv-tab' + (activeWiringTab === "gherkin" ? " active" : "") + '" role="tab" aria-selected="' + (activeWiringTab === "gherkin" ? "true" : "false") + '" data-wiring-tab="gherkin">行为规约 (Gherkin)' + (ghCount > 0 ? ' <span class="dv-tab-count">' + ghCount + '</span>' : "") + '</button>' +
+    '</div>';
+
+    var overviewBodyHtml = setupNotice +
+      (w.gherkin && w.gherkin.source === "authored" ? renderGherkinCard(w.gherkin, { openTabAttr: 'data-wiring-tab="gherkin"' }) : "") +
       '<section class="card">' +
         '<div class="card-head"><div><h2 class="card-title">参与角色与业务流程地图</h2><p class="card-desc">按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。</p></div></div>' +
         '<div class="flow-wrap">' +
@@ -1270,7 +1418,23 @@ function createDeepViewsController(ctx) {
         '</div>' +
         (safetyCards ? '<div class="safety-grid">' + safetyCards + '</div>' : '<p class="muted">本模块未声明安全底线。</p>') +
         (targets.length > 0 ? '<div><p class="section-label">关键业务场景覆盖（' + (w.simulated ? "点击已到达的场景进入交互故事板" : "点击展开各场景的目标条件") + '）</p><div class="witness-row">' + targetPills + '</div></div>' : "") +
-      '</section>' +
+      '</section>';
+
+    hostEl.innerHTML = '<div class="sheet">' +
+      '<header class="header">' +
+        '<h1 class="title">' + titleWithId(w.title, w.module) + '</h1>' +
+        (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="lead"><strong>核心担心：</strong>' + esc(w.concern.join(" ")) + '</p>' : "") +
+        '<div class="meta-bar">' +
+          '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">' + icon("arrowLeft", 12) + '<span>接线总览</span></span>' +
+          explainBadge(w.explainStatus, true) +
+          (w.contracts || []).map(function (c) {
+            return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("") +
+          '<button type="button" class="dv-btn dv-btn-primary dv-wiring-play-btn" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>在 C4 画布上逐步高亮此流程</span></button>' +
+        '</div>' +
+        wiringTabsHtml +
+      '</header>' +
+      (activeWiringTab === "gherkin" ? renderGherkinCard(w.gherkin, { expandRaw: false }) : overviewBodyHtml) +
     '</div>';
   }
 
@@ -1606,6 +1770,16 @@ function createDeepViewsController(ctx) {
       return "step " + r.stepNumber + ": " + (r.actionId || r.actionTitle || r.kind) + (r.call ? " [" + r.call.contract + "." + (r.call.operationId || r.call.operationTitle) + "]" : "");
     }).join(" -> ");
 
+    var traceGherkinHtml = trace.gherkinScenario && Array.isArray(trace.gherkinScenario.steps) && trace.gherkinScenario.steps.length > 0
+      ? '<section class="card" id="node-trace-gherkin">' +
+          '<div class="card-head">' +
+            '<div><h2 class="card-title">Gherkin 场景剧本</h2><p class="card-desc">由本条最短因果切片轨迹单向派生，与下方泳道每一步严格一一对应。</p></div>' +
+            gherkinKindBadge(trace.gherkinScenario.kind) +
+          '</div>' +
+          '<div class="gh-scenario">' + renderGherkinStepList(trace.gherkinScenario.steps) + '</div>' +
+        '</section>'
+      : "";
+
     hostEl.innerHTML = '<div class="sheet">' +
       '<header class="header">' +
         '<h1 class="title">' + titleWithId(trace.title, trace.target) + '</h1>' +
@@ -1619,6 +1793,7 @@ function createDeepViewsController(ctx) {
           (foldedTotal > 0 ? '<span>·</span><span>包含 ' + foldedTotal + ' 步可展开的折叠步骤</span>' : "") +
         '</div>' +
       '</header>' +
+      traceGherkinHtml +
       '<div class="dv-scrubber" role="region" aria-label="故事板播放控制">' +
         '<div class="dv-scrubber-left">' +
           '<div class="dv-scrubber-progress">' +
@@ -1720,6 +1895,61 @@ function createDeepViewsController(ctx) {
     });
 
     hostEl.addEventListener("click", function (e) {
+      var wiringTabBtn = e.target.closest("[data-wiring-tab]");
+      if (wiringTabBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        wiringSubTab = wiringTabBtn.dataset.wiringTab === "gherkin" ? "gherkin" : "overview";
+        if (mountedDiagram && mountedHost && mountedDiagram.id.indexOf("wiring:") === 0) {
+          renderWiringOverview(mountedDiagram, mountedHost);
+        }
+        return;
+      }
+
+      var copyGhBtn = e.target.closest("[data-copy-gherkin]");
+      if (copyGhBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        var card = copyGhBtn.closest("#node-gherkin") || mountedHost;
+        var srcEl = card ? card.querySelector("[data-gherkin-source]") : null;
+        var textToCopy = srcEl ? (srcEl.textContent || "") : "";
+        if (textToCopy) {
+          var markCopied = function () {
+            var prev = copyGhBtn.textContent;
+            copyGhBtn.textContent = "已复制 .feature";
+            setTimeout(function () { copyGhBtn.textContent = prev || "复制 .feature"; }, 1600);
+          };
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(textToCopy).then(markCopied, function () {
+              try {
+                var ta = document.createElement("textarea");
+                ta.value = textToCopy;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                markCopied();
+              } catch (_err) {}
+            });
+          } else {
+            try {
+              var ta2 = document.createElement("textarea");
+              ta2.value = textToCopy;
+              ta2.style.position = "fixed";
+              ta2.style.opacity = "0";
+              document.body.appendChild(ta2);
+              ta2.select();
+              document.execCommand("copy");
+              document.body.removeChild(ta2);
+              markCopied();
+            } catch (_err2) {}
+          }
+        }
+        return;
+      }
+
       var tabBtn = e.target.closest("[data-deep-tab]");
       if (tabBtn) {
         e.preventDefault();
@@ -1878,7 +2108,7 @@ function createDeepViewsController(ctx) {
       return;
     }
     if (diagram.id.indexOf("theory:") === 0) {
-      contractSubTab = pendingContractSubTab === "types" ? "types" : "rules";
+      contractSubTab = pendingContractSubTab === "types" || pendingContractSubTab === "gherkin" ? pendingContractSubTab : "rules";
       pendingContractSubTab = null;
       renderTheoryWorkspace(diagram, hostEl);
       return;
@@ -1893,6 +2123,7 @@ function createDeepViewsController(ctx) {
       return;
     }
     if (diagram.id.indexOf("wiring:") === 0) {
+      wiringSubTab = "overview";
       renderWiringOverview(diagram, hostEl);
       return;
     }
@@ -1921,7 +2152,10 @@ function createDeepViewsController(ctx) {
       }
     }
     if (!el && mountedDiagram && mountedDiagram.id.indexOf("theory:") === 0) {
-      if ((selector.indexOf("#node-type-") === 0 || selector.indexOf("type:") >= 0) && contractSubTab !== "rules") {
+      if ((selector === "#node-gherkin" || selector.indexOf("gherkin") >= 0) && contractSubTab !== "gherkin") {
+        contractSubTab = "gherkin";
+        renderTheoryWorkspace(mountedDiagram, mountedHost);
+      } else if ((selector.indexOf("#node-type-") === 0 || selector.indexOf("type:") >= 0) && contractSubTab !== "rules") {
         contractSubTab = "rules";
         renderTheoryWorkspace(mountedDiagram, mountedHost);
       } else if ((selector.indexOf("#node-") === 0 || selector.indexOf("data-node=") >= 0) && contractSubTab !== "rules") {
@@ -1935,7 +2169,10 @@ function createDeepViewsController(ctx) {
       }
     }
     if (!el && mountedDiagram && (mountedDiagram.id.indexOf("contract:") === 0 || mountedDiagram.id.indexOf("examples:") === 0)) {
-      if ((selector.indexOf("#node-port-") === 0 || selector.indexOf("port:") >= 0) && contractSubTab !== "examples") {
+      if ((selector === "#node-gherkin" || selector.indexOf("gherkin") >= 0) && contractSubTab !== "gherkin") {
+        contractSubTab = "gherkin";
+        renderContractWorkspace(mountedDiagram, mountedHost);
+      } else if ((selector.indexOf("#node-port-") === 0 || selector.indexOf("port:") >= 0) && contractSubTab !== "examples") {
         contractSubTab = "examples";
         renderContractWorkspace(mountedDiagram, mountedHost);
       } else if ((selector.indexOf("#node-") === 0 || selector.indexOf("data-node=") >= 0) && contractSubTab !== "rules") {
@@ -1945,6 +2182,17 @@ function createDeepViewsController(ctx) {
       try {
         el = mountedHost.querySelector(selector);
       } catch (err2) {
+        return false;
+      }
+    }
+    if (!el && mountedDiagram && mountedDiagram.id.indexOf("wiring:") === 0) {
+      if ((selector === "#node-gherkin" || selector.indexOf("gherkin") >= 0) && wiringSubTab !== "gherkin") {
+        wiringSubTab = "gherkin";
+        renderWiringOverview(mountedDiagram, mountedHost);
+      }
+      try {
+        el = mountedHost.querySelector(selector);
+      } catch (err4) {
         return false;
       }
     }

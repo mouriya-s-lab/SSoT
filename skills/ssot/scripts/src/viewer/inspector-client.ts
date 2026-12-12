@@ -1,3 +1,5 @@
+import { REQ_ID_SOURCE } from "../reqrefs";
+
 export const INSPECTOR_CLIENT_JS: string = String.raw`
 function createInspectorController(ctx) {
   var STYLE_ID = "ssot-inspector-style";
@@ -439,12 +441,10 @@ function createInspectorController(ctx) {
       if (Array.isArray(element.tags)) texts.push(element.tags.join(" "));
     }
     if (contract && contract.summary) texts.push(contract.summary);
-    var re = new RegExp("\\bREQ-[A-Za-z0-9_-]+\\b", "g");
     for (var t = 0; t < texts.length; t++) {
-      var m = texts[t].match(re);
-      if (m) {
-        for (var k = 0; k < m.length; k++) set.add(m[k]);
-      }
+      var re = new RegExp(${JSON.stringify(REQ_ID_SOURCE)}, "gi");
+      var m;
+      while ((m = re.exec(texts[t])) !== null) set.add("REQ-" + m[1]);
     }
     return Array.from(set);
   }
@@ -1071,8 +1071,8 @@ function createInspectorController(ctx) {
       '</div>';
     }
 
-    var examplesBtn = contract.kind !== "theory" && ctx.byId.has("examples:" + contract.module)
-      ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">查看最小场景与反例矩阵 ' + icon("openFull", 13) + '</button>'
+    var examplesBtn = ctx.byId.has("examples:" + contract.module)
+      ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">' + (contract.kind === "theory" ? "查看函数举例" : "查看最小场景与反例矩阵") + ' ' + icon("openFull", 13) + '</button>'
       : "";
 
     var sectionHeading = contract.kind === "theory" ? "纯函数与代数定律（" + ops.length + "）" : "对外操作与函数（" + ops.length + "）";

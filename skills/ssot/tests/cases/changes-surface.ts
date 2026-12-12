@@ -1,0 +1,375 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { counted, type Verdict, type VerifyCase } from "../verdict";
+import { type Entry, type Files, compare, expectKinds, git, put, ssot } from "./changes-rule";
+
+const INC = (body: string): string => `module calc
+exports all
+definitions
+functions
+  inc : nat -> nat
+  inc(n) == ${body};
+end calc
+`;
+
+export async function verifyChangesNonAscii(): Promise<Verdict> {
+  return counted(async () => { const before: Files = { "theory/calc.vdmsl": INC("n + 1"), "structure/模型.c4": "// 结构\n", "notes/说明 文档.md": "旧说明\n" };
+  const after: Files = { "theory/calc.vdmsl": INC("n + 2"), "structure/模型.c4": "// 结构\n", "notes/说明 文档.md": "新说明\n" };
+  const { entries, text } = await compare(before, after);
+  assert.equal(entries.length, 1, text);
+  assert.equal(entries[0]!.kind, "重划", text);
+  assert.equal(entries[0]!.subject.name, "inc", text);
+  return 3; });
+}
+
+export async function verifyChangesFileDesign(): Promise<Verdict> {
+  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  try {
+    const design = join(repo, "design");
+    git(repo, ["init", "-q"]);
+    put(design, { "theory/calc.vdmsl": INC("n + 1") });
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-qm", "baseline"]);
+    const run = await ssot(["changes", join(design, "theory", "calc.vdmsl"), "--base", "HEAD"]);
+    assert.equal(run.code, 2, run.out);
+    assert.match(run.out, /^用法错误：设计路径不是目录：.*calc\.vdmsl/m, run.out);
+    assert.ok(!run.out.includes("不在 git 仓库里"), run.out);
+    return 3;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  } });
+}
+
+interface FailureJson {
+  readonly kind: string;
+  readonly reading: string | null;
+  readonly message: string;
+  readonly diagnostics: readonly { readonly rule: string; readonly severity: string; readonly message: string; readonly at: { readonly file: string; readonly line: number } | null }[];
+}
+
+const BROKEN = `module calc
+exports all
+definitions
+types
+  Dist = missing\`Gone;
+end calc
+`;
+
+export async function verifyChangesJsonFailure(): Promise<Verdict> {
+  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  try {
+    const design = join(repo, "design");
+    git(repo, ["init", "-q"]);
+    put(design, { "theory/calc.vdmsl": INC("n + 1") });
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-qm", "baseline"]);
+    put(design, { "theory/calc.vdmsl": BROKEN });
+    const plain = await ssot(["changes", design, "--base", "HEAD", "--json"]);
+    assert.equal(plain.code, 1, plain.out);
+    const failure = JSON.parse(plain.out) as FailureJson;
+    assert.equal(failure.kind, "compileFailed", plain.out);
+    assert.equal(failure.reading, null, plain.out);
+    assert.match(failure.message, /无法比较/, plain.out);
+    assert.ok(failure.diagnostics.some((d) => d.rule === "compile.vdm" && d.severity === "error" && d.message.includes("missing") && d.at !== null && d.at.file.endsWith("calc.vdmsl")), plain.out);
+    const text = await ssot(["changes", design, "--base", "HEAD"]);
+    assert.equal(text.code, 1, text.out);
+    assert.match(text.out, /error \[vdm\/compile\.vdm\]/, text.out);
+    assert.match(text.out, /无法比较/, text.out);
+    assert.ok(!text.out.trimStart().startsWith("{"), text.out);
+    return 9;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  } });
+}
+
+export async function verifyChangesJsonFailureReading(): Promise<Verdict> {
+  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  try {
+    const design = join(repo, "design");
+    git(repo, ["init", "-q"]);
+    put(design, { "theory/calc@strict.vdmsl": INC("n + 1"), "theory/calc@loose.vdmsl": INC("n + 1") });
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-qm", "baseline"]);
+    put(design, { "theory/calc@strict.vdmsl": BROKEN });
+    const loose = await ssot(["changes", design, "--base", "HEAD", "--reading", "loose", "--json"]);
+    assert.equal(loose.code, 0, loose.out);
+    assert.deepEqual(JSON.parse(loose.out), [], loose.out);
+    const strict = await ssot(["changes", design, "--base", "HEAD", "--reading", "strict", "--json"]);
+    assert.equal(strict.code, 1, strict.out);
+    const failure = JSON.parse(strict.out) as FailureJson;
+    assert.equal(failure.kind, "compileFailed", strict.out);
+    assert.equal(failure.reading, "strict", strict.out);
+    assert.match(failure.message, /解释 strict 下/, strict.out);
+    assert.ok(failure.diagnostics.some((d) => d.message.includes("missing")), strict.out);
+    return 7;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  } });
+}
+
+const typeModule = (name: string, body: string): string => `module ${name}
+exports all
+definitions
+types
+  T = ${body};
+end ${name}
+`;
+
+export async function verifyChangesGitIgnore(): Promise<Verdict> {
+  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  try {
+    const design = join(repo, "design");
+    git(repo, ["init", "-q"]);
+    put(repo, { ".gitignore": "design/theory/scratch*.vdmsl\n" });
+    put(design, { "theory/calc.vdmsl": INC("n + 1"), "theory/gone.vdmsl": typeModule("gone", "nat") });
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-qm", "baseline"]);
+    put(design, {
+      "theory/calc.vdmsl": INC("n + 2"),
+      "theory/scratch.vdmsl": typeModule("scratch", "nat"),
+      "theory/scratch_broken.vdmsl": "module scratch_broken\nthis is not vdm\n",
+      "theory/fresh.vdmsl": typeModule("fresh", "nat"),
+    });
+    rmSync(join(design, "theory", "gone.vdmsl"));
+    const run = await ssot(["changes", design, "--base", "HEAD", "--json"]);
+    assert.equal(run.code, 0, run.out);
+    const entries = JSON.parse(run.out) as readonly Entry[];
+    const summary = entries.map((e) => `${e.kind} ${e.subject.kind} ${e.subject.module}${e.subject.name === undefined ? "" : `\`${e.subject.name}`}`).sort();
+    assert.deepEqual(summary, ["删除 module gone", "新增 module fresh", "重划 definition calc`inc"], run.out);
+    return 2;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  } });
+}
+
+const TEXTS = (label: string, note: string, after: string): string => `module txt
+exports all
+definitions
+functions
+  label : nat -> seq of char
+  label(n) == ${label};  -- it's "quoted" -- twice
+  note : nat -> seq of char
+  note(n) == ${note};
+  quote : nat -> char
+  quote(n) == if n = 0 then '"' else '-';
+  /* block with "quote" and -- dashes */
+  after : nat -> seq of char
+  after(n) == ${after};  -- it said "hi"
+end txt
+`;
+
+export async function verifyChangesLexicalStrings(): Promise<Verdict> {
+  return counted(async () => { const before = { "theory/txt.vdmsl": TEXTS('"a -- b"', '"/* x */"', '"x -- y"') };
+  const after = { "theory/txt.vdmsl": TEXTS('"a -- c"', '"/* x */" ^ ""', '"x -- y" ^ ""') };
+  const { entries, text } = await compare(before, after);
+  return expectKinds(entries, { label: "重划", note: "等价", after: "等价" }, text); });
+}
+
+const NAMED = (suffix: string): string => `module named
+exports all
+definitions
+functions
+  ref : nat -> seq of char
+  ref(n) == "see named\`ref"${suffix};
+  decl : nat -> seq of char
+  decl(n) == "module named"${suffix};
+  fin : nat -> seq of char
+  fin(n) == "end named"${suffix};
+  imp : nat -> seq of char
+  imp(n) == "from named types T"${suffix};
+  rec : nat -> seq of char
+  rec(n) == "mk_named\`R is_named\`R"${suffix};
+end named
+`;
+
+const USER = (body: string): string => `module user
+imports from named functions ref
+exports all
+definitions
+functions
+  use : nat -> nat
+  use(n) == len named\`ref(n) + ${body};
+end user
+`;
+
+export async function verifyChangesLexicalRename(): Promise<Verdict> {
+  return counted(async () => { const before = { "theory/named.vdmsl": NAMED(""), "theory/user.vdmsl": USER("0") };
+  const after = { "theory/named.vdmsl": NAMED(' ^ ""'), "theory/user.vdmsl": USER("1") };
+  const { entries, text } = await compare(before, after);
+  return expectKinds(entries, { ref: "等价", decl: "等价", fin: "等价", imp: "等价", rec: "等价", use: "重划" }, text); });
+}
+
+const MULTI = (f1: string, hidden: string, g3: string): string => `module m1
+exports all
+definitions
+functions
+  f1 : nat -> nat
+  f1(n) == ${f1};
+end m1
+
+module m2
+exports functions pub : nat -> nat
+definitions
+functions
+  pub : nat -> nat
+  pub(n) == hidden(n);
+  hidden : nat -> nat
+  hidden(n) == ${hidden};
+end m2
+
+module m3
+definitions
+functions
+  g3 : nat -> nat
+  g3(n) == ${g3};
+end m3
+`;
+
+export async function verifyChangesMultiModuleFile(): Promise<Verdict> {
+  return counted(async () => { const before = { "theory/multi.vdmsl": MULTI("n + 1", "n + 1", "n * 2") };
+  const after = { "theory/multi.vdmsl": MULTI("n + 2", "n + 2", "n * 3") };
+  const { entries, text } = await compare(before, after);
+  return expectKinds(entries, { f1: "重划", hidden: "重划", g3: "重划" }, text); });
+}
+
+const leftovers = (marker: string): string[] =>
+  readdirSync("/tmp")
+    .filter((name) => name.startsWith("ssot-changes-laws-"))
+    .filter((name) => {
+      try {
+        const root = join("/tmp", name);
+        return readdirSync(root, { recursive: true, withFileTypes: true }).some((e) => e.isFile() && readFileSync(join(e.parentPath, e.name), "utf8").includes(marker));
+      } catch {
+        return false;
+      }
+    });
+
+export async function verifyChangesLawsCleanup(): Promise<Verdict> {
+  return counted(async () => { const marker = `cleanup${Math.random().toString(36).slice(2, 10)}`;
+  const theory = (body: string): string => `module ${marker}_t\nexports all\ndefinitions\nfunctions\n  tf : nat -> nat\n  tf(n) == ${body};\nend ${marker}_t\n`;
+  const contract = (body: string): string => `module ${marker}_c\nexports all\ndefinitions\nfunctions\n  cf : nat -> nat\n  cf(n) == ${body};\nend ${marker}_c\n`;
+  const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  try {
+    const design = join(repo, "design");
+    git(repo, ["init", "-q"]);
+    put(design, { "theory/pair.vdmsl": theory("n + 1"), "contract/pair.vdmsl": contract("n + 1") });
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-qm", "baseline"]);
+    put(design, { "theory/pair.vdmsl": theory("n + 2"), "contract/pair.vdmsl": contract("n + 2") });
+    const run = await ssot(["changes", design, "--base", "HEAD"]);
+    assert.equal(run.code, 1, run.out);
+    assert.match(run.out, /无法比较：合成的比较模块没有通过 VDMJ 编译/, run.out);
+    assert.deepEqual(leftovers(marker), [], "失败退出后合成目录仍在 /tmp");
+    assert.ok(!run.out.includes("/tmp/ssot-changes-laws-"), run.out);
+    assert.ok(run.out.includes("@ HEAD:contract/pair.vdmsl:") && run.out.includes(`@ ${design}/contract/pair.vdmsl:`) && run.out.includes("@ 合成的比较模块:"), run.out);
+    return 5;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  } });
+}
+
+const SLOW = (heavy: string, quick: string, broken: string): string => `module calc
+exports all
+definitions
+functions
+  slow : nat -> nat
+  slow(n) == if n < 2 then n else slow(n - 1) + slow(n - 2);
+  heavy : nat -> nat
+  heavy(n) == ${heavy};
+  quick : nat -> nat
+  quick(n) == ${quick};
+  broken : nat -> nat
+  broken(n) == ${broken};
+end calc
+`;
+
+export async function verifyChangesLawTimeout(): Promise<Verdict> {
+  return counted(async () => { const before = { "theory/calc.vdmsl": SLOW("slow(45) + n", "n + 1", "n + 1") };
+  const after = { "theory/calc.vdmsl": SLOW("n + slow(45)", "1 + n", "n + 2") };
+  const { entries, text } = await compare(before, after);
+  const checks = expectKinds(entries, { heavy: "重划", quick: "等价", broken: "重划" }, text);
+  const heavy = entries.find((e) => e.subject.name === "heavy")!;
+  assert.match(heavy.reason, /QuickCheck 超过单项时限 5 秒，没有结论/, text);
+  const timedOut = heavy.laws.filter((l) => l.outcome.kind === "timedOut");
+  assert.equal(timedOut.length, 2, text);
+  assert.ok(heavy.laws.some((l) => l.outcome.kind === "held"), text);
+  const broken = entries.find((e) => e.subject.name === "broken")!;
+  assert.ok(broken.laws.some((l) => l.outcome.kind === "refuted" && l.outcome.bindings?.n === "0"), text);
+  const quick = entries.find((e) => e.subject.name === "quick")!;
+  assert.ok(quick.laws.length > 0 && quick.laws.every((l) => l.outcome.kind === "held"), text);
+  return checks + 4; });
+}
+
+const BASE = join(import.meta.dir, "..", "base");
+
+const baseFiles = (): Record<string, string> =>
+  Object.fromEntries(
+    (["structure/model.c4", "contract/shop.api.vdmsl", "contract/shop.ledger.vdmsl", "behavior/flow.qnt"] as const).map((f) => [f, readFileSync(join(BASE, f), "utf8")]),
+  );
+
+const IDLE = `// 讲 shop_ledger 与 shop_api 的东西
+module idle {
+  /* shop_ledger shop_api */
+  pure val label = "shop_ledger shop_api"
+  var shop_ledger: int
+  var shop_api: int
+
+  action init = all {
+    shop_ledger' = 0,
+    shop_api' = 0,
+  }
+
+  action step = all {
+    shop_ledger' = shop_ledger + 1,
+    shop_api' = shop_api,
+  }
+}
+`;
+
+type Affecting = Entry & { readonly affected: { readonly vdm: readonly string[]; readonly behavior: readonly string[] } | null };
+
+const BROKEN_BEHAVIOR = `// shop_ledger 与 shop_api 只在注释和字符串里出现
+module broken {
+  /* shop_ledger shop_api */
+  pure val label = "shop_ledger shop_api"
+  pure val bad: int = "not an int"
+}
+`;
+
+export async function verifyChangesAffectedBehavior(): Promise<Verdict> {
+  return counted(async () => { const files = baseFiles();
+  const before: Files = { ...files, "behavior/idle.qnt": IDLE, "behavior/broken.qnt": BROKEN_BEHAVIOR };
+  const ledger = files["contract/shop.ledger.vdmsl"]!;
+  const redefined = ledger.replace("post entries = entries~ munion {o |-> amount};", "post entries = entries~ munion {o |-> amount + 1};");
+  assert.notEqual(redefined, ledger);
+  const changed = await compare(before, { ...before, "contract/shop.ledger.vdmsl": redefined });
+  const record = (changed.entries as readonly Affecting[]).find((e) => e.subject.name === "record");
+  assert.ok(record, changed.text);
+  assert.equal(record.kind, "重划", changed.text);
+  assert.ok(record.affected !== null, changed.text);
+  assert.deepEqual(record.affected.behavior, ["flow"], `改 shop_ledger\`record 的受影响行为模块：${JSON.stringify(record.affected)}`);
+  assert.deepEqual(record.affected.vdm, ["shop_api"], `改 shop_ledger\`record 的受影响 VDM 模块：${JSON.stringify(record.affected)}`);
+  
+  const { "contract/shop.api.vdmsl": _removed, ...rest } = before;
+  const deleted = await compare(before, rest);
+  const gone = (deleted.entries as readonly Affecting[]).find((e) => e.subject.kind === "module" && e.subject.module === "shop_api");
+  assert.ok(gone, deleted.text);
+  assert.equal(gone.kind, "删除", deleted.text);
+  assert.deepEqual(gone.affected?.behavior, ["flow"], `删 shop_api 的受影响行为模块：${JSON.stringify(gone.affected)}`);
+  return 8; });
+}
+
+export const surfaceCases: readonly VerifyCase[] = [
+  { id: "changes-non-ascii", passed: (checks) => `${checks} 项ssot changes 设计里含非 ASCII 文件名时仍能取到 base 的文件并比较断言通过`, run: verifyChangesNonAscii },
+  { id: "changes-file-design", passed: (checks) => `${checks} 项ssot changes 的设计路径是文件时报用法错误并说明不是目录断言通过`, run: verifyChangesFileDesign },
+  { id: "changes-json-failure", passed: (checks) => `${checks} 项ssot changes --json 在一侧编译失败时仍输出含诊断的 JSON 并以 1 退出断言通过`, run: verifyChangesJsonFailure },
+  { id: "changes-json-failure-reading", passed: (checks) => `${checks} 项ssot changes --json 在某个解释下编译失败时 JSON 带解释名断言通过`, run: verifyChangesJsonFailureReading },
+  { id: "changes-git-ignore", passed: (checks) => `${checks} 项ssot changes 的工作区一侧不含被 git 忽略的文件，仍含未跟踪但未忽略的新文件，且已删除的跟踪文件算删除断言通过`, run: verifyChangesGitIgnore },
+  { id: "changes-lexical-strings", passed: (checks) => `${checks} 项ssot changes 合成比较模块时字符串与字符字面量里的 -- 和 /* */ 不被当作注释断言通过`, run: verifyChangesLexicalStrings },
+  { id: "changes-lexical-rename", passed: (checks) => `${checks} 项ssot changes 改名旧模块时只改真正的模块名与限定引用，字符串里的 module a、see a\`f 保持原样断言通过`, run: verifyChangesLexicalRename },
+  { id: "changes-multi-module-file", passed: (checks) => `${checks} 项ssot changes 一个文件含多个模块时对每个模块替换 exports，缺省 exports 的模块也能比较私有定义断言通过`, run: verifyChangesMultiModuleFile },
+  { id: "changes-laws-cleanup", passed: (checks) => `${checks} 项ssot changes 合成比较模块编译失败退出时清掉 /tmp/ssot-changes-laws-* 并把诊断位置还原为设计里的文件断言通过`, run: verifyChangesLawsCleanup },
+  { id: "changes-law-timeout", passed: (checks) => `${checks} 项ssot changes 一条慢法则按单项时限判重划并写明超时，其余条目照常给出结论断言通过`, run: verifyChangesLawTimeout },
+  { id: "changes-affected-behavior", passed: (checks) => `${checks} 项ssot changes 的「受影响：行为模块」取 Quint 编译器解析出的引用，注释、字符串和同名变量不算断言通过`, run: verifyChangesAffectedBehavior },
+];

@@ -1,8 +1,10 @@
 // 生成阶段：VDM 投影 → .gen/contract.qnt。
 // 输出文本、逐行来源（Quint 编译诊断据此映射回 VDM 定义）以及本阶段的诊断。
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
-import { type VdmDefinition, type VdmField, type VdmModule, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "../compile/vdm";
+import { type VdmDefinition, type VdmField, type VdmModule, type VdmParam, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "../compile/vdm";
 import { opaqueEncoding } from "../opaque";
+import { fieldNameProblem, moduleNameProblem, typeNameProblem } from "./quint-names";
+import { planPureFunctions } from "./purefn";
 
 export interface Origin {
   readonly module: string;
@@ -17,16 +19,36 @@ export interface ContractGen {
   readonly callModules: readonly string[];
   /** 生成到 contract.qnt 里的全部模块（契约盒子 + 按需可达的非空理论模块）。 */
   readonly generatedModules: readonly string[];
+  readonly pureLines: ReadonlyMap<number, string>;
   readonly variants: ReadonlyMap<string, string>;
   readonly diagnostics: readonly Diagnostic[];
 }
 
 type Op = Extract<VdmDefinition, { category: "operation" }>;
 type TypeDef = Extract<VdmDefinition, { category: "type" }>;
+export type VdmFunction = Extract<VdmDefinition, { category: "function" }>;
+
+export const MODEL_PREFIX = "Model_";
+export const modelTypeName = (fn: string): string => `${MODEL_PREFIX}${fn}`;
+export const functionParamHint = (fn: string, p: VdmParam, index: number): string => fieldHint(fn, p.name ?? String(index + 1));
+
+export function modelCandidates(m: VdmModule): readonly VdmFunction[] {
+  const exportAll = m.exports.some((e) => e.kind === "all");
+  return m.definitions.filter(
+    (d): d is VdmFunction =>
+      d.category === "function" &&
+      (exportAll || m.exports.some((e) => e.kind === "function" && e.name === d.name)) &&
+      (d.typeParams ?? []).length === 0 &&
+      (d.paramGroups ?? []).length <= 1 &&
+      !d.name.startsWith("law_") &&
+      d.params.length > 0,
+  );
+}
 
 interface Line {
   readonly text: string;
   readonly origin: Origin | null;
+  readonly pure?: string;
 }
 
 class Unmappable extends Error {}
@@ -44,18 +66,63 @@ export const valHint = (hint: string): string => fieldHint(hint, "Val");
 export const productHint = (hint: string, index: number): string => fieldHint(hint, String(index + 1));
 export const resultHint = (op: string): string => fieldHint(op, "Result");
 
+interface ModuleSnapshot {
+  readonly lines: number;
+  readonly imports: readonly string[];
+  readonly owners: readonly (readonly [string, string])[];
+}
+
 class ModuleGen {
   readonly lines: Line[] = [];
   readonly imports = new Set<string>();
   readonly owners = new Map<string, string>();
   constructor(readonly module: VdmModule) {}
+
+  snapshot(): ModuleSnapshot {
+    return { lines: this.lines.length, imports: [...this.imports], owners: [...this.owners] };
+  }
+
+  restore(s: ModuleSnapshot): void {
+    this.lines.length = s.lines;
+    this.imports.clear();
+    for (const i of s.imports) this.imports.add(i);
+    this.owners.clear();
+    for (const [name, owner] of s.owners) this.owners.set(name, owner);
+  }
 }
+
+interface Checkpoint {
+  readonly modules: ReadonlyMap<string, ModuleSnapshot>;
+  readonly synth: number;
+  readonly variants: readonly (readonly [string, string])[];
+  readonly diagnostics: number;
+  readonly origin: Origin;
+}
+
+const arrowOperand = (t: VdmType, text: string): string => (t.kind === "map" || t.kind === "inmap" ? `(${text})` : text);
+
+const optionalPayload = (t: VdmType): { readonly depth: number; readonly members: readonly VdmType[] } | null => {
+  let depth = 0;
+  let inner = t;
+  while (inner.kind === "optional") {
+    depth++;
+    inner = inner.type;
+  }
+  if (depth === 0) return null;
+  if (inner.kind === "union") return { depth, members: inner.types };
+  if (inner.kind === "quote") return { depth, members: [inner] };
+  return null;
+};
+
+const definedNames = (m: VdmModule): ReadonlySet<string> =>
+  new Set(m.definitions.flatMap((d) => (d.category === "value" ? [...d.names, ...(d.name === null ? [] : [d.name])] : [d.name])));
 
 export function generateContract(
   project: VdmProject,
   contractModules: ReadonlySet<string>,
   subjectOf: (module: string) => Subject,
   theoryModules: ReadonlySet<string> = new Set(),
+  dropped: ReadonlyMap<string, string> = new Map(),
 ): ContractGen {
   const diagnostics: Diagnostic[] = [];
   const byName = new Map(project.modules.map((m) => [m.name, m]));
@@ -67,7 +134,7 @@ export function generateContract(
     if (existing) return existing;
     if (!theoryModules.has(module)) return undefined;
     const m = byName.get(module);
-    if (!m) return undefined;
+    if (!m || moduleNameProblem(module) !== null) return undefined;
     const created = new ModuleGen(m);
     gens.set(module, created);
     return created;
@@ -86,16 +153,24 @@ export function generateContract(
     return false;
   };
 
+  const fieldName = (name: string): string => {
+    const problem = fieldNameProblem(name);
+    if (problem !== null) throw new Unmappable(problem);
+    return name;
+  };
+
   // 发出命名类型（及其可达的命名类型）；映射不了时抛 Unmappable，由调用处报诊断。
   const visiting = new Set<string>();
   const emitType = (module: string, name: string): void => {
     const g = ensureGen(module);
     const key = `${module}\`${name}`;
-    if (!g) throw new Unmappable(`类型 ${key} 所在的模块不是承载契约的元素的模块或理论模块`);
+    if (!g) throw new Unmappable((theoryModules.has(module) ? moduleNameProblem(module) : null) ?? `类型 ${key} 所在的模块不是承载契约的元素的模块或理论模块`);
     if (visiting.has(key)) throw new Unmappable(`类型 ${key} 是递归类型，Quint 不能表示`);
     if (g.owners.get(name) === key) return;
     const def = typeDef(module, name);
     if (!def) throw new Unmappable(`找不到类型定义 ${key}`);
+    const nameProblem = typeNameProblem(name);
+    if (nameProblem !== null) throw new Unmappable(nameProblem);
     const origin = { module, at: vdmPosition(def.location) };
     if (!claim(g, name, key, origin.at)) return;
     visiting.add(key);
@@ -103,12 +178,19 @@ export function generateContract(
     currentOrigin = origin;
     try {
       const enc = opaqueEncoding(project, module, name);
+      const payload = optionalPayload(def.type);
       if (enc?.kind === "constructor") {
         // (i) 不透明类型：Quint 存公开构造入口的入参。
-        g.lines.push({ text: `  type ${name} = { ${enc.params.map((p) => `${p.name}: ${translate(module, p.type, fieldHint(name, p.name!), `${name}.${p.name}`)}`).join(", ")} }`, origin });
+        g.lines.push({ text: `  type ${name} = { ${enc.params.map((p) => `${fieldName(p.name!)}: ${translate(module, p.type, fieldHint(name, p.name!), `${name}.${p.name}`)}`).join(", ")} }`, origin });
       } else if (def.type.kind === "union" || def.type.kind === "quote") {
         const members = def.type.kind === "union" ? def.type.types : [def.type];
         g.lines.push({ text: `  type ${name} = ${sum(module, unionTypeName(name, "definition"), members)}`, origin });
+      } else if (payload !== null) {
+        const union = fieldHint(name, "Some");
+        if (!claim(g, union, `匿名并类型 ${module}\`${name}`, origin.at)) throw new Unmappable(`类型 ${name} 的可选并类型载荷名 ${union} 已被占用`);
+        g.imports.add("Vdm");
+        synth.push({ module, name: union, tags: name, types: payload.members, origin });
+        g.lines.push({ text: `  type ${name} = ${"Vdm::Opt[".repeat(payload.depth)}${union}${"]".repeat(payload.depth)}`, origin });
       } else {
         g.lines.push({ text: `  type ${name} = ${translate(module, def.type, name)}`, origin });
       }
@@ -122,7 +204,7 @@ export function generateContract(
   };
 
   // 匿名并类型：在所在模块合成一个命名和类型。
-  const synth: { module: string; name: string; types: readonly VdmType[]; origin: Origin }[] = [];
+  const synth: { module: string; name: string; tags: string; types: readonly VdmType[]; origin: Origin }[] = [];
   let currentOrigin: Origin = { module: "", at: { file: "", line: 1, col: 1 } };
 
   const variants = new Map<string, string>();
@@ -192,7 +274,7 @@ export function generateContract(
         return `${t.module}::${t.name}`;
       }
       case "record":
-        return `{ ${t.fields.map((f) => `${f.name}: ${child(f.type, fieldHint(hint, f.name), f.name)}`).join(", ")} }`;
+        return `{ ${t.fields.map((f) => `${fieldName(f.name)}: ${child(f.type, fieldHint(hint, f.name), f.name)}`).join(", ")} }`;
       case "seq":
       case "seq1":
         return t.element.kind === "char" ? "str" : `List[${child(t.element, elementHint(hint), "Elem")}]`;
@@ -201,7 +283,7 @@ export function generateContract(
         return `Set[${child(t.element, elementHint(hint), "Elem")}]`;
       case "map":
       case "inmap":
-        return `${child(t.from, keyHint(hint), "Key")} -> ${child(t.to, valHint(hint), "Val")}`;
+        return `${arrowOperand(t.from, child(t.from, keyHint(hint), "Key"))} -> ${child(t.to, valHint(hint), "Val")}`;
       case "optional":
         ensureGen(module)!.imports.add("Vdm");
         return `Vdm::Opt[${translate(module, t.type, hint, source)}]`;
@@ -209,8 +291,10 @@ export function generateContract(
         return `(${t.types.map((x, i) => child(x, productHint(hint, i), String(i + 1))).join(", ")})`;
       case "union": {
         const name = unionTypeName(hint);
+        const nameProblem = typeNameProblem(name);
+        if (nameProblem !== null) throw new Unmappable(nameProblem);
         if (claim(ensureGen(module)!, name, `匿名并类型 ${module}\`${source}`, currentOrigin.at))
-          synth.push({ module, name, types: t.types, origin: currentOrigin });
+          synth.push({ module, name, tags: name, types: t.types, origin: currentOrigin });
         return name;
       }
       case "char":
@@ -332,6 +416,21 @@ export function generateContract(
     diagnostics.push(diag(rule, subjectOf(module), at, msg));
   };
 
+  // 合成的匿名并类型（可能再合成新的，循环到不再增长）。
+  const drainSynth = (): void => {
+    while (synth.length > 0) {
+      const s = synth.shift()!;
+      const sg = ensureGen(s.module)!;
+      try {
+        currentOrigin = s.origin;
+        sg.lines.push({ text: `  type ${s.name} = ${sum(s.module, s.tags, s.types)}`, origin: s.origin });
+      } catch (e) {
+        if (!(e instanceof Unmappable)) throw e;
+        report(s.module, s.origin.at, "gen.unmappable", `匿名并类型 ${s.name}：${e.message}`);
+      }
+    }
+  };
+
   const callModules: string[] = [];
   // 只对契约盒子主动生成导出类型、状态与 Call；理论模块只在被契约盒子传递引用时按需创建 ModuleGen。
   for (const g of [...gens.values()]) {
@@ -411,22 +510,98 @@ export function generateContract(
         report(m.name, currentOrigin.at, "gen.unmappable", `操作 ${op.name} 的签名：${e.message}`);
       }
     }
-    // 合成的匿名并类型（可能再合成新的，循环到不再增长）。
-    while (synth.length > 0) {
-      const s = synth.shift()!;
-      const sg = ensureGen(s.module)!;
-      try {
-        currentOrigin = s.origin;
-        sg.lines.push({ text: `  type ${s.name} = ${sum(s.module, s.name, s.types)}`, origin: s.origin });
-      } catch (e) {
-        if (!(e instanceof Unmappable)) throw e;
-        report(s.module, s.origin.at, "gen.unmappable", `匿名并类型 ${s.name}：${e.message}`);
-      }
-    }
+    drainSynth();
     if (variants.length > 0 && claim(g, "Call", `${m.name} 的调用类型`, vdmPosition(m.location))) {
       g.lines.push({ text: "  type Call =", origin: null }, ...variants);
       callModules.push(m.name);
     }
+  }
+
+  const checkpoint = (): Checkpoint => ({
+    modules: new Map([...gens].map(([name, g]) => [name, g.snapshot()])),
+    synth: synth.length,
+    variants: [...variants],
+    diagnostics: diagnostics.length,
+    origin: currentOrigin,
+  });
+
+  const rollback = (c: Checkpoint): void => {
+    for (const name of [...gens.keys()]) if (!c.modules.has(name)) gens.delete(name);
+    for (const [name, snapshot] of c.modules) gens.get(name)!.restore(snapshot);
+    synth.length = c.synth;
+    variants.clear();
+    for (const [tag, display] of c.variants) variants.set(tag, display);
+    diagnostics.length = c.diagnostics;
+    currentOrigin = c.origin;
+  };
+
+  const attempt = (body: () => void): void => {
+    const before = checkpoint();
+    try {
+      body();
+      drainSynth();
+      if (diagnostics.length === before.diagnostics) return;
+    } catch (e) {
+      if (!(e instanceof Unmappable)) throw e;
+    }
+    rollback(before);
+  };
+
+  for (const m of project.modules) {
+    const taken = definedNames(m);
+    for (const fn of modelCandidates(m)) {
+      const name = modelTypeName(fn.name);
+      if (taken.has(name)) continue;
+      const origin = { module: m.name, at: vdmPosition(fn.location) };
+      attempt(() => {
+        const g = ensureGen(m.name);
+        const nameProblem = typeNameProblem(name);
+        if (g === undefined || nameProblem !== null || g.owners.has(name)) throw new Unmappable(`函数 ${fn.name} 不能生成模型表类型 ${name}`);
+        currentOrigin = origin;
+        const keys = fn.params.map((p, i) => translate(m.name, p.type, functionParamHint(fn.name, p, i), `${fn.name}.${p.name ?? i + 1}`));
+        const result = translate(m.name, fn.result.type, resultHint(fn.name), `${fn.name}.result`);
+        const key = keys.length === 1 ? arrowOperand(fn.params[0]!.type, keys[0]!) : `(${keys.join(", ")})`;
+        claim(g, name, `${m.name}\`${fn.name} 的模型表类型`, origin.at);
+        g.lines.push({ text: `  type ${name} = ${key} -> ${result}`, origin });
+      });
+    }
+  }
+
+  const pure = planPureFunctions(project, (module) => contractModules.has(module) || theoryModules.has(module));
+  const unemitted = new Map<string, string>();
+  const reportFunction = (f: { readonly module: string; readonly at: Position; readonly name: string; readonly what: "function" | "value" }, reason: string): void => {
+    diagnostics.push(diag("gen.function", subjectOf(f.module), f.at, `${f.what === "function" ? "显式函数" : "值"} ${f.name} 没有生成 Quint 定义：${reason}`, "info"));
+  };
+  for (const f of pure.failures) reportFunction(f, f.reason);
+  const emitted = pure.definitions.filter((f) => {
+    const rejected = dropped.get(f.key);
+    if (rejected !== undefined) {
+      unemitted.set(f.key, rejected);
+      reportFunction(f, rejected);
+      return false;
+    }
+    const blocked = f.calls.find((c) => unemitted.has(c));
+    if (blocked !== undefined) {
+      unemitted.set(f.key, `依赖的 ${blocked} 无法生成：${unemitted.get(blocked)}`);
+      reportFunction(f, unemitted.get(f.key)!);
+      return false;
+    }
+    currentOrigin = { module: f.module, at: f.at };
+    try {
+      for (const r of f.typeRefs) translate(f.module, { kind: "ref", module: r.module, name: r.name }, r.name);
+    } catch (e) {
+      if (!(e instanceof Unmappable)) throw e;
+      unemitted.set(f.key, e.message);
+      reportFunction(f, e.message);
+      return false;
+    }
+    return true;
+  });
+  drainSynth();
+  for (const f of emitted) {
+    const g = ensureGen(f.module)!;
+    for (const i of f.modules) g.imports.add(i);
+    g.lines.push({ text: `  ${f.text}`, origin: { module: f.module, at: f.at }, pure: f.key });
   }
 
   // 剪掉按需创建但未生成任何行的空理论模块（例如被引用的类型全部映射失败时）。
@@ -470,13 +645,16 @@ export function generateContract(
   out.push({ text: "}", origin: null });
 
   const origins = new Map<number, Origin>();
+  const pureLines = new Map<number, string>();
   let line = 1;
   for (const entry of out) {
     const count = entry.text.split("\n").length;
     if (entry.origin)
       for (let offset = 0; offset < count; offset++) origins.set(line + offset, entry.origin);
+    if (entry.pure !== undefined)
+      for (let offset = 0; offset < count; offset++) pureLines.set(line + offset, entry.pure);
     line += count;
   }
   if (gens.size === 0) diagnostics.push(diag("gen.unmappable", global, null, "没有任何承载契约的 VDM 模块", "warning"));
-  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), generatedModules: order, variants, diagnostics };
+  return { text: `${out.map((l) => l.text).join("\n")}\n`, origins, callModules: callModules.toSorted(), generatedModules: order, pureLines, variants, diagnostics };
 }

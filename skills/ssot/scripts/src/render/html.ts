@@ -1,10 +1,10 @@
-import type { ExampleModule, ExampleValue, ProofObligation, VdmModule } from "../compile/vdm";
+import type { ExampleFunction, ExampleModule, ExampleOperation, ExampleValue, ProofObligation, VdmModule } from "../compile/vdm";
 import type { QuintModule } from "../compile/quint";
 import { assertNever } from "../diag";
 import type { Participant } from "../participants";
 import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } from "./box";
 import type { CompositionDiagram } from "./composition";
-import type { ExamplesDiagram } from "./examples";
+import { type ExamplesDiagram, coverageOf, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
 import type { TraceDiagram } from "./trace";
@@ -43,7 +43,7 @@ function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): strin
   switch (value.kind) {
     case "quote": return glossary.quotes.get(value.text) ?? value.text;
     case "token": case "bool": case "other": return value.text;
-    case "nil": return "空";
+    case "nil": return "无值";
     case "set": return value.items.length === 0 ? "空" : value.items.map((x) => formatExampleDisplay(x, glossary)).sort().join("、");
     case "seq": return value.items.length === 0 ? "空" : `[${value.items.map((x) => formatExampleDisplay(x, glossary)).join("、")}]`;
     case "tuple": return `(${value.items.map((x) => formatExampleDisplay(x, glossary)).join(", ")})`;
@@ -572,6 +572,7 @@ export interface TheoryHtmlOptions {
   readonly imports?: readonly ContractImportRef[];
   readonly importedBy?: readonly ContractImportRef[];
   readonly gherkin?: WorkbenchGherkinFeature | null;
+  readonly hasExamples?: boolean;
 }
 
 export function theorySummaryHtml(
@@ -805,6 +806,12 @@ export function theorySummaryHtml(
   </section>`;
 
   const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(options.gherkin) : "";
+  const examplesCard = options.hasExamples === true
+    ? `<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:${esc(module.name)}">
+      <span>函数的具体输入与结果、拒绝输入反例与错误结果反例</span>
+      <span class="drill-cue contract">进入函数举例 →</span>
+    </div>`
+    : "";
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.moduleTitle, module.name)}</h1>
@@ -820,6 +827,7 @@ export function theorySummaryHtml(
     ${theoryGherkinSection}
     ${typesSection}
     ${fnsCard}
+    ${examplesCard}
     ${lawsSection}
     ${valuesSection}
   `;
@@ -875,24 +883,31 @@ export function examplesHtml(
   elementTitle: string | null = null,
 ): HtmlPart {
   const width = 1040;
+  const theory = diagram.kind === "theory";
+  const pageTitle = theory ? "函数举例" : "场景举例";
   const compLabel = elementTitle || diagram.element;
-  const backBadge = `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(diagram.module)}">← 返回契约规则</span>`;
-  const compBadge = homeView
-    ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(homeView)}" data-open-node="${esc(diagram.element)}" title="${esc(diagram.element)}">所属组件：${esc(compLabel)} ↗</span>`
-    : `<span class="badge badge-neutral" title="${esc(diagram.element)}">所属组件：${esc(compLabel)}</span>`;
-  if (raw.skipped !== null || diagram.skipped !== null) {
+  const backBadge = theory
+    ? `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(diagram.module)}">← 返回理论代数</span>`
+    : `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(diagram.module)}">← 返回契约规则</span>`;
+  const compBadge = theory
+    ? ""
+    : homeView
+      ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(homeView)}" data-open-node="${esc(diagram.element)}" title="${esc(diagram.element)}">所属组件：${esc(compLabel)} ↗</span>`
+      : `<span class="badge badge-neutral" title="${esc(diagram.element)}">所属组件：${esc(compLabel)}</span>`;
+  if (!theory && (raw.skipped !== null || diagram.skipped !== null)) {
     const body = `
       <header class="header">
-        <h1 class="title">${titleWithId(`${glossary.moduleTitle} · 场景举例`, diagram.module)}</h1>
+        <h1 class="title">${titleWithId(`${glossary.moduleTitle} · ${pageTitle}`, diagram.module)}</h1>
         <div class="meta-bar">${backBadge}${compBadge}</div>
       </header>
       <section class="card"><p class="muted">本模块暂未生成最小例子：${esc(raw.skipped ?? diagram.skipped ?? "")}</p></section>
     `;
-    return wrapDocument(`场景举例 · ${glossary.moduleTitle}`, width, 260, body);
+    return wrapDocument(`${pageTitle} · ${glossary.moduleTitle}`, width, 260, body);
   }
 
   let estimated = 220;
-  const portCards = raw.operations.map((op) => {
+  const items: readonly (ExampleOperation | ExampleFunction)[] = theory ? raw.functions : raw.skipped === null ? raw.operations : [];
+  const portCards = items.map((op) => {
     const info = glossary.callables.get(op.name);
     const opTitle = info?.title ?? op.name;
     if (op.skipped !== null) {
@@ -918,7 +933,7 @@ export function examplesHtml(
         : op.cases.length > 1 ? "其余情况" : "满足调用前提的任意情况";
       const callPlain = `${opTitle}(${c.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
       const noteParts = [
-        c.outcomes.length + c.more > 1 ? `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种` : "",
+        c.outcomes.length + c.more > 1 ? (theory ? theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`) : "",
         c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
       ].filter(Boolean);
       const multiNote = noteParts.length > 0 ? `<div class="case-or">${esc(noteParts.join("；"))}</div>` : "";
@@ -949,6 +964,9 @@ export function examplesHtml(
     }).join("");
 
     const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
+    const coverage = theory && "kind" in op
+      ? coverageOf(op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})` })
+      : null;
     const refusalItems = op.refusals.map((r) => {
       const clause = op.pre[r.conjunct]!;
       const plainClause = plainVdmExpr(clause, env);
@@ -982,7 +1000,7 @@ export function examplesHtml(
         <div class="tag-row">${accessTags}</div>
       </div>
       <div>
-        <p class="section-label">契约允许的结果（每类情况的最小具体例子）</p>
+        <p class="section-label">${theory ? "规格允许" : "契约允许"}的结果（每类情况的最小具体例子）</p>
         <div class="table-wrap">
           <table class="spec-table">
             <thead>
@@ -998,16 +1016,18 @@ export function examplesHtml(
               ${op.groups > op.cases.length ? `<tr><td colspan="${2 + op.fields.length + (hasResult ? 1 : 0)}" class="muted">另有 ${op.groups - op.cases.length} 类细微情况未展开</td></tr>` : ""}
             </tbody>
           </table>
-        </div>
+        </div>${coverage?.incomplete ? `<p class="muted" style="font-size:13px">${esc(coverage.incomplete)}。</p>` : ""}
       </div>
       <div class="two-col">
         <div class="mini-box">
           <h3>什么时候不允许调用（拒绝反例）</h3>
-          ${refusalItems ? `<ul>${refusalItems}</ul>` : `<div class="muted" style="font-size:13px">无前置限制：满足状态铁律时均可调用。</div>`}
+          ${refusalItems
+            ? `<ul>${refusalItems}</ul>${coverage?.errored ? `<div class="muted" style="font-size:13px">${esc(coverage.errored)}。</div>` : ""}`
+            : `<div class="muted" style="font-size:13px">${esc(coverage?.unrestricted ?? "无前置限制：满足状态铁律时均可调用。")}</div>`}
         </div>
         <div class="mini-box">
           <h3>绝不允许的错误做法（后置底线）</h3>
-          ${wrongItems ? `<ul>${wrongItems}</ul>` : `<div class="muted" style="font-size:13px">未额外限制后置结果。</div>`}
+          ${wrongItems ? `<ul>${wrongItems}</ul>` : `<div class="muted" style="font-size:13px">${"kind" in op && op.kind === "explicit" ? "显式函数：结果由函数体唯一确定。" : "未额外限制后置结果。"}</div>`}
         </div>
       </div>
       ${rawClauses ? `<details class="formula"><summary>${CHEV_RIGHT_SVG}<span>查看原始 pre / post 条件表达式</span></summary><div class="formula-box">${esc(rawClauses)}</div></details>` : ""}
@@ -1015,7 +1035,7 @@ export function examplesHtml(
   }).join("");
 
   let stateCard = "";
-  if (raw.inv.length > 0) {
+  if (!theory && raw.skipped === null && raw.inv.length > 0) {
     estimated += 210 + raw.inv.length * 52;
     const env = { glossary, aliases: new Map<string, string>(), resultName: null };
     const invItems = raw.inv.map((c) => {
@@ -1035,20 +1055,20 @@ export function examplesHtml(
 
   const body = `
     <header class="header">
-      <h1 class="title">${titleWithId(`${glossary.moduleTitle} · 场景举例`, diagram.module)}</h1>
-      <p class="lead">用最小具体场景展示每个操作的允许结果、拒绝条件与错误反例，帮助无需 VDM 语法也能核对业务边界。</p>
+      <h1 class="title">${titleWithId(`${glossary.moduleTitle} · ${pageTitle}`, diagram.module)}</h1>
+      <p class="lead">${theory ? "用最小具体输入展示每个函数的计算结果或规格允许的全部结果、拒绝条件与错误反例。" : "用最小具体场景展示每个操作的允许结果、拒绝条件与错误反例，帮助无需 VDM 语法也能核对业务边界。"}</p>
       <div class="meta-bar">
         ${backBadge}
         ${compBadge}
         <span>·</span>
-        <span>黄色高亮表示本次调用改写后的新值；<code>↦</code> 表示键值映射</span>
+        <span>${theory ? "" : "黄色高亮表示本次调用改写后的新值；"}<code>↦</code> 表示键值映射</span>
       </div>
     </header>
-    ${portCards}
+    ${portCards || (theory ? `<section class="card"><p class="muted">本理论模块没有导出的非定律函数。</p></section>` : "")}
     ${stateCard}
   `;
 
-  return wrapDocument(`场景举例 · ${glossary.moduleTitle}`, width, estimated, body);
+  return wrapDocument(`${pageTitle} · ${glossary.moduleTitle}`, width, estimated, body);
 }
 
 export interface WiringOverviewStatus {

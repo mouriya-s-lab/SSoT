@@ -215,7 +215,7 @@ export interface WorkbenchPO {
   readonly number: number;
   readonly kind: string;
   readonly name: string;
-  readonly status: "PROVABLE" | "MAYBE" | "FAILED" | "UNPROVED" | "UNCHECKED";
+  readonly status: "PROVABLE" | "MAYBE" | "FAILED" | "UNPROVED" | "UNCHECKED" | "TIMEOUT";
   readonly location: string | null;
   readonly counterexample: Readonly<Record<string, string>>;
   readonly message: string | null;
@@ -230,7 +230,16 @@ export interface WorkbenchContractField {
   readonly explainStatus: ExplainStatus;
 }
 
+export interface WorkbenchExampleCoverage {
+  readonly incomplete: string | null;
+  readonly errored: string | null;
+  readonly unrestricted: string;
+}
+
 export interface WorkbenchExamplePreview {
+  readonly mode: "contract" | "explicit" | "implicit";
+  readonly skipped: string | null;
+  readonly coverage?: WorkbenchExampleCoverage;
   readonly columns: readonly { readonly id: string; readonly title: string }[];
   readonly allowedCases: readonly {
     readonly whenPlain: string;

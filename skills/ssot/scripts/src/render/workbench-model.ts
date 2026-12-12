@@ -2,6 +2,7 @@ import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../com
 import type { QuintModule } from "../compile/quint";
 import type {
   ExampleModule,
+  ExampleFunction,
   ExampleOperation,
   ExampleOutcome,
   ExampleValue,
@@ -13,6 +14,7 @@ import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import { TAG_EXTERNAL, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
+import { compareReqIds, reqIdsIn, stripReqPrefix } from "../reqrefs";
 import type {
   ExplainCoverageSummary,
   ExplainStatus,
@@ -36,6 +38,7 @@ import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
+import { coverageOf, theoryAllowedNote } from "./examples";
 import {
   deriveContractGherkin,
   deriveTheoryGherkin,
@@ -136,16 +139,6 @@ function tierOf(structure: Structure, fqn: string): LayerTier {
   return e.kind === "store" ? "store" : "architecture";
 }
 
-function extractReqs(texts: readonly string[]): string[] {
-  const found = new Set<string>();
-  for (const text of texts) {
-    for (const match of text.matchAll(/REQ[-–—](\d+)/gi)) {
-      found.add(`REQ-${match[1]!}`);
-    }
-  }
-  return [...found].sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)) || a.localeCompare(b));
-}
-
 function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): string {
   switch (value.kind) {
     case "quote":
@@ -155,7 +148,7 @@ function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): strin
     case "other":
       return value.text;
     case "nil":
-      return "空";
+      return "无值";
     case "set":
       return value.items.length === 0 ? "空" : value.items.map((x) => formatExampleDisplay(x, glossary)).sort().join("、");
     case "seq":
@@ -250,8 +243,11 @@ function poTextSummary(obligations: readonly WorkbenchPO[]): string {
     .join(" · ");
 }
 
-function buildExamplePreview(op: ExampleOperation, glossary: VdmGlossary, opTitle: string): WorkbenchExamplePreview | null {
-  if (op.skipped !== null) return null;
+function callOf(title: string, args: readonly ExampleValue[], glossary: VdmGlossary): string {
+  return `${title}(${args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
+}
+
+function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly skipped: null }>, glossary: VdmGlossary, opTitle: string, mode: WorkbenchExamplePreview["mode"]): WorkbenchExamplePreview {
   const columns = op.fields.map((f) => ({ id: f, title: glossary.fields.get(f)?.title ?? f }));
   const allowedCases = op.cases.map((c) => {
     const whenPlain =
@@ -260,7 +256,7 @@ function buildExamplePreview(op: ExampleOperation, glossary: VdmGlossary, opTitl
         : op.cases.length > 1
           ? "其余情况"
           : "满足调用前提的任意情况";
-    const callPlain = `${opTitle}(${c.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
+    const callPlain = callOf(opTitle, c.args, glossary);
     const outcomes = c.outcomes.map((o) => ({
       resultPlain:
         o.result === null
@@ -281,7 +277,9 @@ function buildExamplePreview(op: ExampleOperation, glossary: VdmGlossary, opTitl
     const noteParts = [
       c.outcomes.length === 0 ? "在最小例子范围内未找到允许结果" : "",
       c.outcomes.length + c.more > 1
-        ? `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`
+        ? mode === "contract"
+          ? `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`
+          : theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true)
         : "",
       c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
     ].filter(Boolean);
@@ -312,7 +310,7 @@ function buildExamplePreview(op: ExampleOperation, glossary: VdmGlossary, opTitl
           : `${formatSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${formatWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`,
     };
   });
-  return { columns, allowedCases, refusals, wrongs };
+  return { mode, skipped: null, columns, allowedCases, refusals, wrongs };
 }
 
 function readableCellText(text: string, quotes: ReadonlyMap<string, string>): string {
@@ -548,7 +546,7 @@ function scoreElementAsActor(
   const titleWords = splitLatinWords(step.title);
   const opText = step.calledOpTitles.join(" ");
   const stepText = `${step.title} ${step.description} ${opText}`;
-  const strippedDesc = step.description.replace(/^(?:REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*)\s*[：:]\s*/i, "");
+  const strippedDesc = stripReqPrefix(step.description);
   const subjectClause = strippedDesc.split(/[，,；;。]/)[0] ?? "";
   const subjectBigrams = extractCjkBigrams(`${subjectClause} ${opText}`);
   const stepBigrams = extractCjkBigrams(stepText);
@@ -998,6 +996,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         !isTheory && rawExample !== undefined && rawExample.skipped === null
           ? rawExample.operations.find((o) => o.name === port.name)
           : undefined;
+      const exFn = isTheory && !isLaw ? rawExample?.functions.find((f) => f.name === port.name) : undefined;
       return {
         name: port.name,
         kind: port.kind,
@@ -1017,7 +1016,14 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         postRaw: port.post?.text ?? null,
         postSample: port.post?.sample ?? null,
         obligations: poFor(port.name),
-        examples: exOp ? buildExamplePreview(exOp, glossary, opTitle) : null,
+        examples: exOp !== undefined
+          ? exOp.skipped !== null ? null : previewOf(exOp, glossary, opTitle, "contract")
+          : exFn === undefined ? null
+          : exFn.skipped !== null ? { mode: "implicit", skipped: exFn.skipped, columns: [], allowedCases: [], refusals: [], wrongs: [] }
+          : {
+              ...previewOf(exFn, glossary, opTitle, exFn.kind),
+              coverage: coverageOf(exFn.complete, exFn.errored === null ? null : { count: exFn.errored.count, call: callOf(opTitle, exFn.errored.args, glossary) }),
+            },
       };
     });
 
@@ -1879,7 +1885,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       lowerRelationsIn,
       contractModule: ownContractModule,
       wiringModules,
-      reqIds: extractReqs(reqSources),
+      reqIds: [...new Set(reqSources.flatMap(reqIdsIn))].sort(compareReqIds),
       verification,
     };
   }

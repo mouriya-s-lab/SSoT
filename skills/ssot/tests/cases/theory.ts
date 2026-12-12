@@ -1778,7 +1778,7 @@ const RENDER_THEORY_VDM = `${CALC_ALG_VDM.replace(
 /**
  * 理论层 render / site.ts / workbench-model / viewer.ts 回归与非理论 A/B 一致性验证：
  * - 含 design/theory/*.vdmsl 时：第 4 层 "theory" 泳道（projectLayers + layersSvg）、theory:<mod> / promises:<mod> / types:<mod>、
- *   跳过 box/examples/access、[@A] 类型参数渲染、workbench-model 字段（kind/tier/values/isLaw/typeParams）与 viewer HTML；
+ *   函数举例 examples:<mod>、跳过 box/access、[@A] 类型参数渲染、workbench-model 字段（kind/tier/values/isLaw/typeParams）与 viewer HTML；
  * - 无 design/theory/*.vdmsl 时：严格省略 "领域理论" 与 theory 层级，保持原有非理论输出不变。
  */
 export async function verifyTheoryRender(): Promise<number> {
@@ -1815,7 +1815,7 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
     checks += 5;
 
-    // 2. buildSite()：生成 theory:/promises:/types:，跳过 box:/examples:/access:，渲染 [@A] 与第 4 层
+    // 2. buildSite()：生成 theory:/examples:/promises:/types:，跳过 box:/access:，渲染 [@A] 与第 4 层
     const siteT = await buildSite(join(withTheory, "structure"));
     assert.equal(siteT.kind, "ok", `buildSite(withTheory) failed: ${siteT.kind === "failed" ? JSON.stringify(siteT.diagnostics) : ""}`);
     const byIdT = new Map(siteT.diagrams.map((d) => [d.id, d]));
@@ -1831,7 +1831,8 @@ export async function verifyTheoryRender(): Promise<number> {
     const theoryTypes = byIdT.get("types:calc_alg");
     assert.ok(theoryTypes !== undefined && theoryTypes.kind === "types" && theoryTypes.parent === "theory:calc_alg");
     assert.equal(byIdT.has("box:calc_alg"), false, "theory module must skip box diagram");
-    assert.equal(byIdT.has("examples:calc_alg"), false, "theory module must skip examples diagram");
+    const theoryExamples = byIdT.get("examples:calc_alg");
+    assert.ok(theoryExamples !== undefined && theoryExamples.kind === "examples" && theoryExamples.parent === "theory:calc_alg", "theory module must export its function examples board");
     assert.equal(byIdT.has("access:calc_alg"), false, "theory module must skip access diagram");
     checks += 10;
 
@@ -1890,7 +1891,8 @@ export async function verifyTheoryRender(): Promise<number> {
       viewerT.entries.some((e) => e.diagram === "theory:calc_alg" && e.section === "contract" && e.parent === "layers"),
       "viewer entries must expose theory:calc_alg under contract section with parent layers",
     );
-    assert.ok(!viewerT.entries.some((e) => e.diagram === "box:calc_alg" || e.diagram === "examples:calc_alg" || e.diagram === "access:calc_alg"));
+    assert.ok(!viewerT.entries.some((e) => e.diagram === "box:calc_alg" || e.diagram === "access:calc_alg"));
+    assert.ok(viewerT.entries.some((e) => e.diagram === "examples:calc_alg" && e.parent === "theory:calc_alg"));
     assert.ok(viewerT.html.includes("theory:calc_alg"), "viewer HTML must embed theory:calc_alg");
     assert.ok(viewerT.html.includes("polyId[@A]"), "viewer HTML must include [@A] rendering");
     const dataMatchT = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(viewerT.html);

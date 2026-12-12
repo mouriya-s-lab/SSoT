@@ -1,10 +1,11 @@
 import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { basename, dirname, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
 import { adeckCommand, adeckHook } from "./install";
+import { pageSlug } from "./readings";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
 import type { WorkbenchModel } from "./viewer/types";
@@ -353,26 +354,36 @@ function projectOf(design: string): string {
   return top.exitCode === 0 ? top.stdout.toString().trim() : dirname(design);
 }
 
-export async function serve(design: string, structure: string): Promise<number> {
+export interface ServeTarget {
+  readonly source: string;
+  readonly design: string;
+  readonly reading: string | null;
+  readonly restore: (text: string) => string;
+  readonly refresh: () => void;
+}
+
+export async function serve(target: ServeTarget): Promise<number> {
   const stopped = Promise.withResolvers<number>();
   const stop = (): void => stopped.resolve(0);
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   const cleanups: (() => void)[] = [];
   try {
-    return await Promise.race([stopped.promise, page(design, structure, stopped.promise, cleanups)]);
+    return await Promise.race([stopped.promise, page(target, stopped.promise, cleanups)]);
   } finally {
     for (const cleanup of cleanups) cleanup();
   }
 }
 
-async function page(design: string, structure: string, stopped: Promise<number>, cleanups: (() => void)[]): Promise<number> {
+async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
+  const design = target.source;
+  const structure = join(target.design, "structure");
   const real = realpathSync(design);
   const project = projectOf(real);
   const name = relative(project, real) || basename(real);
-  const artifact = `html/ssot-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "design"}`;
-  const title = `SSoT · ${name}`;
+  const artifact = `html/ssot-${pageSlug(name) || "design"}${target.reading === null ? "" : `--${pageSlug(target.reading)}`}`;
+  const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}`;
   const startArgs = ["start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
   const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], null);
@@ -405,7 +416,7 @@ async function page(design: string, structure: string, stopped: Promise<number>,
   let workbench: WorkbenchModel | null = null;
   let listed = "";
   const publish = (state: BuildState): boolean => {
-    const bundle = projectViewer(title, diagrams, state, workbench);
+    const bundle = projectViewer(title, diagrams, state, workbench, target.restore);
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
     if (changed) writeFileSync(started.write, bundle.html);
@@ -425,6 +436,7 @@ async function page(design: string, structure: string, stopped: Promise<number>,
       again = false;
       const began = performance.now();
       try {
+        target.refresh();
         const site = await buildSite(structure);
         if (site.kind === "ok") {
           diagrams = site.diagrams;

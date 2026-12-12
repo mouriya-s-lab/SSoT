@@ -12,14 +12,22 @@ export const RULES = {
   "struct.views": "likec4",
   "struct.ids": "likec4",
   "vocab.slots": "likec4",
+  "requirement.format": "requirement",
+  "requirement.answer": "requirement",
+  "requirement.anchor": "requirement",
+  "hint.requirement-unanswered": "requirement",
+  "hint.requirement-unformalized": "requirement",
   "contract.module": "vdm",
   "theory.module": "vdm", // 理论模块命名、文件对应或含 state/operations（error）
   "contract.imports": "vdm", // 契约模块 import 成环，无法生成 Quint 模块。
   "contract.layering": "vdm", // 架构契约不得 import 业务契约。
   "contract.po": "vdm",
+  "po.unknown": "vdm",
   "gen.unmappable": "vdm",
   "gen.names": "vdm",
+  "gen.function": "vdm",
   "gen.fresh": "gen",
+  "reading.name": "reading",
   "behavior.names": "quint",
   "behavior.call": "quint",
   "behavior.assume": "quint", // 行为模块声明了 assume（error）
@@ -30,7 +38,9 @@ export const RULES = {
   "replay.inv": "quint",
   "replay.eval": "quint",
   "replay.incomplete": "quint",
+  "replay.model": "quint",
   "contract.body": "vdm", // 显式体出现局部可变变量、赋值或循环（error）
+  "spec.implicit": "vdm",
   "replay.frame": "quint", // ext rd 分量或未写分量在前后状态不相等（error）
   "replay.initial": "quint", // 轨迹初态不满足 VDM init（error）
   "behavior.init": "quint", // 状态变量没有用生成的 <模块>::initial 初始化（error）
@@ -43,6 +53,7 @@ export const RULES = {
   "hint.sampled": "vdm", // pre、post、类型 inv 或状态 inv 在采样中全真或全假（info）
   "hint.state-unused": "vdm", // 状态分量从未被写或从未被读（info）
   "hint.no-ext": "vdm", // 没有 ext 子句的操作（info）
+  "spec.loose": "vdm",
 } as const;
 
 export type RuleId = keyof typeof RULES;
@@ -110,10 +121,12 @@ function subjectText(s: Subject): string {
   }
 }
 
-export function format(d: Diagnostic): string {
-  const at = d.at ? `${d.at.file}:${d.at.line}:${d.at.col}` : "-";
+export function formatAt(d: Diagnostic, places: readonly Position[]): string {
+  const at = places.length === 0 ? "-" : places.map((p) => `${p.file}:${p.line}:${p.col}`).join("、");
   return `${d.severity} [${carrierOf(d)}/${d.rule}] ${subjectText(d.subject)} @ ${at}\n    ${d.message}`;
 }
+
+export const format = (d: Diagnostic): string => formatAt(d, d.at ? [d.at] : []);
 
 export function assertNever(x: never): never {
   throw new Error(`unhandled variant: ${JSON.stringify(x)}`);

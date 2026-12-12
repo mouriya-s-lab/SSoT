@@ -691,12 +691,23 @@ function createDeepViewsController(ctx) {
   }
 
   function renderContractExamplesBody(contract) {
-    var ops = contract.operations || [];
+    var isTheory = contract.kind === "theory";
+    var ops = (contract.operations || []).filter(function (o) { return !(isTheory && o.isLaw); });
     var parentMissing = contract.explainStatus === "missing";
     var portCards = ops.map(function (op) {
       var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">读 ' + esc(r.title) + '</span>'; }).join("");
       var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">写 ' + esc(w.title) + '</span>'; }).join("");
       var ex = op.examples;
+      if (ex && ex.skipped) {
+        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+          '<div class="card-head">' +
+            '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
+            (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
+            '<div class="tag-row">' + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
+          '</div>' +
+          '<p class="muted">未生成例子：' + esc(ex.skipped) + '</p>' +
+        '</section>';
+      }
       if (!ex) {
         return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
           '<div class="card-head">' +
@@ -769,18 +780,21 @@ function createDeepViewsController(ctx) {
           '<div class="tag-row">' + readTags + writeTags + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
         '</div>' +
         '<div>' +
-          '<p class="section-label">契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）</p>' +
+          '<p class="section-label">' + (isTheory ? "规格允许的结果（↦ 表示键值映射）" : "契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）") + '</p>' +
           '<div class="table-wrap"><table class="spec-table dv-examples-table">' +
             '<thead><tr><th style="width:24%">当前情况</th><th style="width:20%">发起调用</th>' + colHeaders + (hasResult ? '<th style="width:18%">返回结果</th>' : "") + '</tr></thead>' +
             '<tbody>' + (caseRows || '<tr><td colspan="' + (2 + cols.length + (hasResult ? 1 : 0)) + '" class="muted dv-case-empty">无具体场景记录</td></tr>') + '</tbody>' +
           '</table></div>' +
+          (ex.coverage && ex.coverage.incomplete ? '<p class="muted" style="font-size:13px">' + esc(ex.coverage.incomplete) + '。</p>' : "") +
         '</div>' +
         '<div class="two-col">' +
           '<div class="mini-box"><h3>什么时候不允许调用（拒绝反例）</h3>' +
-            (refusalItems ? '<ul>' + refusalItems + '</ul>' : '<div class="muted" style="font-size:13px">无前置限制：满足状态铁律时均可调用。</div>') +
+            (refusalItems
+              ? '<ul>' + refusalItems + '</ul>' + (ex.coverage && ex.coverage.errored ? '<div class="muted" style="font-size:13px">' + esc(ex.coverage.errored) + '。</div>' : "")
+              : '<div class="muted" style="font-size:13px">' + esc(ex.coverage ? ex.coverage.unrestricted : "无前置限制：满足状态铁律时均可调用。") + '</div>') +
           '</div>' +
           '<div class="mini-box"><h3>绝不允许的错误做法（后置底线）</h3>' +
-            (wrongItems ? '<ul>' + wrongItems + '</ul>' : '<div class="muted" style="font-size:13px">未额外限制后置结果。</div>') +
+            (wrongItems ? '<ul>' + wrongItems + '</ul>' : '<div class="muted" style="font-size:13px">' + (ex.mode === "explicit" ? "显式函数：结果由函数体唯一确定。" : "未额外限制后置结果。") + '</div>') +
           '</div>' +
         '</div>' +
         (rawLines.length > 0
@@ -804,7 +818,7 @@ function createDeepViewsController(ctx) {
       '</section>';
     }
 
-    return portCards + stateCard;
+    return (portCards || (isTheory ? '<section class="card"><p class="muted">本理论模块没有导出的非定律函数。</p></section>' : "")) + stateCard;
   }
 
   function renderContractTypesAndAccessBody(contract) {
@@ -1127,6 +1141,13 @@ function createDeepViewsController(ctx) {
       ? renderGherkinCard(theory.gherkin, { openTabAttr: 'data-deep-tab="gherkin"' })
       : "";
 
+    var examplesCompanion = ctx.byId.has("examples:" + theory.module)
+      ? '<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:' + esc(theory.module) + '">' +
+          '<span>查看函数的具体输入与结果、拒绝输入反例与错误结果反例</span>' +
+          '<span class="drill-cue contract">进入函数举例 ' + icon("arrowRight", 13) + '</span>' +
+        '</div>'
+      : "";
+
     return failureSection +
       theoryGherkinLead +
       typesSummaryCard +
@@ -1138,12 +1159,19 @@ function createDeepViewsController(ctx) {
           '<div class="formula-box">' + esc(theory.rawSummary || "") + '</div>' +
         '</details>' +
       '</section>' +
+      examplesCompanion +
       lawsCard +
       valuesCard;
   }
 
+  function isTheoryDiagram(diagram) {
+    var mod = diagram.id.slice(diagram.id.indexOf(":") + 1);
+    var entry = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
+    return diagram.id.indexOf("theory:") === 0 || Boolean(entry && entry.kind === "theory");
+  }
+
   function renderTheoryWorkspace(diagram, hostEl) {
-    var mod = diagram.id.slice("theory:".length);
+    var mod = diagram.id.slice(diagram.id.indexOf(":") + 1);
     var theory = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
     if (!theory) {
       hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
@@ -1152,7 +1180,11 @@ function createDeepViewsController(ctx) {
 
     var allPOs = collectContractPOs(theory);
     var poInfo = poBadgeInfo(allPOs);
-    var activeTab = contractSubTab === "types" ? "types" : contractSubTab === "gherkin" ? "gherkin" : "rules";
+    var isExamplesRoute = diagram.id.indexOf("examples:") === 0;
+    var hasExamplesRoute = ctx.byId.has("examples:" + mod);
+    var activeTab = contractSubTab === "types" ? "types" : contractSubTab === "gherkin" ? "gherkin" : contractSubTab === "examples" && isExamplesRoute ? "examples" : "rules";
+    var rulesTabAttrs = isExamplesRoute ? 'data-open="theory:' + esc(mod) + '"' : 'data-deep-tab="rules"';
+    var examplesTabAttrs = !isExamplesRoute && hasExamplesRoute ? 'data-open="examples:' + esc(mod) + '"' : 'data-deep-tab="examples"';
 
     var depChips = (theory.imports || []).length > 0
       ? '<span>·</span><span>依赖理论：</span>' + theory.imports.map(function (imp) {
@@ -1172,8 +1204,9 @@ function createDeepViewsController(ctx) {
     var typeNodeCount = theory.types && Array.isArray(theory.types.nodes) ? theory.types.nodes.length : 0;
     var ghCount = gherkinScenarioCount(theory.gherkin);
     var tabsHtml = '<div class="dv-tabs" role="tablist" aria-label="领域理论视图切换">' +
-      '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" data-deep-tab="rules">理论与定律</button>' +
+      '<button type="button" class="dv-tab' + (activeTab === "rules" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "rules" ? "true" : "false") + '" ' + rulesTabAttrs + '>理论与定律</button>' +
       '<button type="button" class="dv-tab' + (activeTab === "gherkin" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "gherkin" ? "true" : "false") + '" data-deep-tab="gherkin">行为规约 (Gherkin)' + (ghCount > 0 ? ' <span class="dv-tab-count">' + ghCount + '</span>' : "") + '</button>' +
+      (hasExamplesRoute ? '<button type="button" class="dv-tab' + (activeTab === "examples" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "examples" ? "true" : "false") + '" ' + examplesTabAttrs + '>函数举例</button>' : "") +
       '<button type="button" class="dv-tab' + (activeTab === "types" ? " active" : "") + '" role="tab" aria-selected="' + (activeTab === "types" ? "true" : "false") + '" data-deep-tab="types">类型结构' + (typeNodeCount > 0 ? ' <span class="dv-tab-count">' + typeNodeCount + '</span>' : "") + '</button>' +
     '</div>';
 
@@ -1181,7 +1214,9 @@ function createDeepViewsController(ctx) {
       ? renderGherkinCard(theory.gherkin, { expandRaw: false })
       : activeTab === "types"
         ? renderContractTypesAndAccessBody(theory)
-        : renderTheoryRulesBody(theory);
+        : activeTab === "examples"
+          ? renderContractExamplesBody(theory)
+          : renderTheoryRulesBody(theory);
 
     hostEl.innerHTML = '<div class="sheet">' +
       '<header class="header">' +
@@ -1957,15 +1992,16 @@ function createDeepViewsController(ctx) {
         var nextTab = tabBtn.dataset.deepTab;
         if (mountedDiagram && mountedDiagram.id.indexOf("examples:") === 0 && nextTab !== "examples") {
           var modName = mountedDiagram.id.slice("examples:".length);
-          if (ctx.byId.has("contract:" + modName) && typeof ctx.go === "function") {
+          var homeRoute = (isTheoryDiagram(mountedDiagram) ? "theory:" : "contract:") + modName;
+          if (ctx.byId.has(homeRoute) && typeof ctx.go === "function") {
             pendingContractSubTab = nextTab;
-            ctx.go("contract:" + modName, null, "replace", false);
+            ctx.go(homeRoute, null, "replace", false);
             return;
           }
         }
         contractSubTab = nextTab;
         if (mountedDiagram && mountedHost) {
-          if (mountedDiagram.id.indexOf("theory:") === 0) renderTheoryWorkspace(mountedDiagram, mountedHost);
+          if (isTheoryDiagram(mountedDiagram)) renderTheoryWorkspace(mountedDiagram, mountedHost);
           else renderContractWorkspace(mountedDiagram, mountedHost);
         }
         return;
@@ -2115,7 +2151,8 @@ function createDeepViewsController(ctx) {
     }
     if (diagram.id.indexOf("examples:") === 0) {
       contractSubTab = "examples";
-      renderContractWorkspace(diagram, hostEl);
+      if (isTheoryDiagram(diagram)) renderTheoryWorkspace(diagram, hostEl);
+      else renderContractWorkspace(diagram, hostEl);
       return;
     }
     if (diagram.id === "wirings") {
@@ -2169,15 +2206,16 @@ function createDeepViewsController(ctx) {
       }
     }
     if (!el && mountedDiagram && (mountedDiagram.id.indexOf("contract:") === 0 || mountedDiagram.id.indexOf("examples:") === 0)) {
+      var rerender = isTheoryDiagram(mountedDiagram) ? renderTheoryWorkspace : renderContractWorkspace;
       if ((selector === "#node-gherkin" || selector.indexOf("gherkin") >= 0) && contractSubTab !== "gherkin") {
         contractSubTab = "gherkin";
-        renderContractWorkspace(mountedDiagram, mountedHost);
+        rerender(mountedDiagram, mountedHost);
       } else if ((selector.indexOf("#node-port-") === 0 || selector.indexOf("port:") >= 0) && contractSubTab !== "examples") {
         contractSubTab = "examples";
-        renderContractWorkspace(mountedDiagram, mountedHost);
+        rerender(mountedDiagram, mountedHost);
       } else if ((selector.indexOf("#node-") === 0 || selector.indexOf("data-node=") >= 0) && contractSubTab !== "rules") {
         contractSubTab = "rules";
-        renderContractWorkspace(mountedDiagram, mountedHost);
+        rerender(mountedDiagram, mountedHost);
       }
       try {
         el = mountedHost.querySelector(selector);

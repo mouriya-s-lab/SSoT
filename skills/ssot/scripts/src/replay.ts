@@ -5,7 +5,7 @@ import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
 import { type EvalBind, type EvalResult, type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, evaluate, vdmPosition } from "./compile/vdm";
 import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
-import { type UnionPosition, elementHint, fieldHint, keyHint, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
+import { MODEL_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
 import type { ItfTrace, ItfValue } from "./itf";
 import { elementOfModule } from "./model";
 import { opaqueEncoding } from "./opaque";
@@ -336,6 +336,16 @@ function canon(v: ItfValue): string {
   }
 }
 
+function expectMap(v: ItfValue, what: string): readonly (readonly [ItfValue, ItfValue])[] {
+  if (v.t !== "map") throw new Unrenderable(`${what} 期望 Quint map，实际 ${v.t}`);
+  return v.entries;
+}
+
+function expectTuple(v: ItfValue, n: number, what: string): readonly ItfValue[] {
+  if (v.t !== "tup" || v.items.length !== n) throw new Unrenderable(`${what} 的键期望 ${n} 元组，实际 ${v.t}`);
+  return v.items;
+}
+
 /** frame 表达式的结果：VDMJ 求出的布尔序列（java/Vdm.java 的 value()）；不是布尔序列时为 null。 */
 function boolItems(value: unknown): readonly boolean[] | null {
   if (typeof value !== "object" || value === null || !("kind" in value) || value.kind !== "seq" || !("items" in value) || !Array.isArray(value.items)) return null;
@@ -365,6 +375,21 @@ interface Step {
   readonly where: string;
 }
 
+interface ModelVar {
+  readonly name: string;
+  readonly module: string;
+  readonly fn: VdmFunction;
+}
+
+interface ModelEntry {
+  readonly model: ModelVar;
+  readonly args: string;
+  readonly result: string;
+  readonly pre: Rendered | null;
+  readonly check: Rendered | null;
+  readonly where: string;
+}
+
 /** 一条轨迹的初态检查：生成状态变量的第 0 个值 = VDM 的 initial。 */
 interface Initial {
   readonly module: string;
@@ -383,8 +408,9 @@ export interface ReplayOutcome {
 
 const keyOf = (module: string, r: Rendered): string => JSON.stringify([module, r.expr, r.binds]);
 
+const withoutValues = (message: string): string => message.replace(/"[^"]*"/g, '"#"').replace(/(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])/g, "#");
+
 export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
-  if (input.callVar === null) return { diagnostics: [], replayed: new Map(), outcomes: new Map() };
   const callVar = input.callVar;
   const { project } = input;
   const render = renderer(project);
@@ -412,7 +438,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const outcomes = new Map<string, Map<string, number>>();
   const outcomeOps = new Map<string, readonly [string, Op]>();
   for (const m of project.modules) {
-    if (!inScope(m.name)) continue;
+    if (callVar === null || !inScope(m.name)) continue;
     const exportAll = m.exports.some((e) => e.kind === "all");
     for (const d of m.definitions) {
       if (d.category !== "operation" || !(exportAll || m.exports.some((e) => e.kind === "operation" && e.name === d.name))) continue;
@@ -434,7 +460,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const initials: Initial[] = [];
   for (const trace of input.traces) {
     const s0 = trace.states[0];
-    if (s0 === undefined) continue;
+    if (callVar === null || s0 === undefined) continue;
     for (const [m, sv] of stateVar) {
       const state = stateOf.get(m)!;
       if (!inScope(m) || state.initial === null) continue;
@@ -456,7 +482,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const steps: Step[] = [];
   for (const trace of input.traces) {
     trace.states.forEach((st, i) => {
-      if (i === 0) return;
+      if (i === 0 || callVar === null) return;
       const prev = trace.states[i - 1]!;
       const call = st.vars.get(callVar);
       const callTag = call?.t === "variant" ? call.tag : "?";
@@ -519,6 +545,67 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       }
     });
   }
+  const modelVars: readonly ModelVar[] = input.module.decls.flatMap((d): ModelVar[] => {
+    const t = d.varType;
+    if (d.kind !== "var" || t === null || !t.name.startsWith(MODEL_PREFIX)) return [];
+    const m = mods.get(t.module);
+    if (m === undefined || m.definitions.some((x) => x.category === "type" && x.name === t.name)) return [];
+    const fn = modelCandidates(m).find((x) => x.name === t.name.slice(MODEL_PREFIX.length));
+    return fn === undefined ? [] : [{ name: d.name, module: m.name, fn }];
+  });
+  const drift = new Map<string, { model: ModelVar; where: string; count: number }>();
+  const tables = new Set<string>();
+  const entries: ModelEntry[] = [];
+  for (const trace of input.traces) {
+    const s0 = trace.states[0];
+    if (s0 === undefined) continue;
+    for (const mv of modelVars) {
+      const v0 = s0.vars.get(mv.name);
+      if (v0 === undefined) continue;
+      const changedAt = trace.states.findIndex((st) => canon(st.vars.get(mv.name) ?? v0) !== canon(v0));
+      if (changedAt > 0) {
+        const d = drift.get(mv.name);
+        if (d) d.count++;
+        else drift.set(mv.name, { model: mv, where: `${trace.file}#${changedAt}（${trace.states[changedAt]!.action ?? "?"}）`, count: 1 });
+      }
+      const tableKey = JSON.stringify([mv.module, mv.fn.name, canon(v0)]);
+      if (tables.has(tableKey)) continue;
+      tables.add(tableKey);
+      const fn = mv.fn;
+      const what = `${mv.module}.${fn.name} 的模型表 ${mv.name}`;
+      try {
+        for (const [k, r] of expectMap(v0, what)) {
+          const binds: EvalBind[] = [];
+          const keys = fn.params.length === 1 ? [k] : expectTuple(k, fn.params.length, what);
+          const args = fn.params.map((p, i) => render.itf(mv.module, p.type, keys[i]!, functionParamHint(fn.name, p, i), `${what} 的参数`, binds));
+          const result = render.itf(mv.module, fn.result.type, r, resultHint(fn.name), `${what} 的结果`, binds);
+          const check =
+            fn.kind === "implicit"
+              ? fn.post === null ? null : `post_${fn.name}(${[...args, result].join(", ")})`
+              : fn.body === "specified" ? `${fn.name}(${args.join(", ")}) = ${result}` : null;
+          entries.push({
+            model: mv,
+            args: args.join(", "),
+            result,
+            pre: fn.pre === null ? null : { expr: `pre_${fn.name}(${args.join(", ")})`, binds },
+            check: check === null ? null : { expr: check, binds },
+            where: trace.file,
+          });
+        }
+      } catch (e) {
+        if (!(e instanceof Unrenderable)) throw e;
+        incomplete(mv.module, fn.location, `model:${mv.module}.${fn.name}:${e.message}`, `验证不完整：${what} 不能还原成 VDM，没有检查：${e.message}（${trace.file}#0）`);
+      }
+    }
+  }
+  for (const d of drift.values())
+    fail(
+      "replay.model",
+      d.model.module,
+      d.model.fn.location,
+      `模型变量 ${d.model.name}（${d.model.module}::${MODEL_PREFIX}${d.model.fn.name}）在轨迹中途变了：模型表是 ${d.model.fn.name} 在本次运行里的实现，初始化时选定之后不能再变（${d.count} 条轨迹）；首例 ${d.where}`,
+    );
+
   for (const b of bypass.values()) {
     const state = stateOf.get(b.module)!;
     fail(
@@ -533,6 +620,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const items = new Map<string, readonly [string, Rendered]>();
   for (const s of steps) for (const r of [s.pre, s.post, s.frame?.r ?? null]) if (r !== null) items.set(keyOf(s.module, r), [s.module, r]);
   for (const c of initials) items.set(keyOf(c.module, c.r), [c.module, c.r]);
+  for (const e of entries) for (const r of [e.pre, e.check]) if (r !== null) items.set(keyOf(e.model.module, r), [e.model.module, r]);
   const list = [...items.values()];
   const results = await evaluate(input.vdmFiles, list.map(([m, r]) => ({ module: m, expr: r.expr, binds: r.binds })));
   const byKey = new Map<string, EvalResult>(list.map(([m, r], i) => [keyOf(m, r), results[i]!]));
@@ -585,6 +673,38 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     const sameError = frame !== "holds" && frame.error && ((pre !== "holds" && pre.error) || (post !== "holds" && post.error));
     if (frame !== "holds" && !sameError) record(frame, s.module, s.op.location, key, "步", s.where, s.frame!.r);
   }
+  const modelFailures = new Map<string, { rule: RuleId; entry: ModelEntry; why: string; count: number }>();
+  const modelVerdict = (e: ModelEntry, r: Rendered, label: string, falseWhy: string): boolean => {
+    const v = byKey.get(keyOf(e.model.module, r))!;
+    const failure: { readonly rule: RuleId; readonly why: string; readonly cause: string } | null =
+      v.kind === "error" || v.kind === "invalidExpression"
+        ? { rule: "replay.eval", why: `${label} 求值出错：VDMJ ${v.number ?? "?"}: ${v.message}`, cause: `${label} 求值出错：VDMJ ${v.number ?? "?"}: ${withoutValues(v.message ?? "")}` }
+        : v.value?.kind === "bool" && typeof v.value.value === "boolean"
+          ? v.value.value ? null : { rule: "replay.model", why: falseWhy, cause: falseWhy }
+          : { rule: "replay.eval", why: `${label} 的值不是 bool：${v.text}`, cause: `${label} 的值不是 bool` };
+    if (failure === null) return true;
+    const key = JSON.stringify([failure.rule, e.model.name, failure.cause]);
+    const f = modelFailures.get(key);
+    if (f) f.count++;
+    else modelFailures.set(key, { rule: failure.rule, entry: e, why: failure.why, count: 1 });
+    return false;
+  };
+  for (const e of entries) {
+    const fn = e.model.fn;
+    const preHolds = e.pre === null || modelVerdict(e, e.pre, `pre_${fn.name}`, `模型表在前置条件不成立的输入上给了结果：pre_${fn.name} 为 false`);
+    if (preHolds && e.check !== null)
+      modelVerdict(
+        e,
+        e.check,
+        fn.kind === "implicit" ? `post_${fn.name}` : fn.name,
+        fn.kind === "implicit" ? `post_${fn.name} 为 false：模型表给出的结果不是规格允许的结果` : `${fn.name}(参数) 不等于模型表给出的结果`,
+      );
+  }
+  for (const f of modelFailures.values()) {
+    const m = f.entry.model;
+    fail(f.rule, m.module, m.fn.location, `${m.module}\`${m.fn.name} 的模型表 ${m.name}：${f.why}（${f.count} 项）；首例 参数 (${f.entry.args}) ↦ 结果 ${f.entry.result}；轨迹 ${f.entry.where}`);
+  }
+
   for (const f of failures.values()) {
     const binds = f.r.binds.map((b) => `${b.name} = ${b.module}: ${b.expr}`).join("; ");
     const text = `${f.r.expr}${binds ? `，其中 ${binds}` : ""}`;

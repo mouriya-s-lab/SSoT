@@ -1,11 +1,12 @@
 // `ssot status`：从三种载体与 check 的诊断派生一项前沿。不保存任何过程状态。
-// 先后：error 的切片（LikeC4 → 理论 VDM → 契约盒子 VDM → Quint）→ 缺少模块的 #contract 元素。
+// 先后：error 的切片（需求 → LikeC4 → 理论 VDM → 契约盒子 VDM → Quint）→ 缺少模块的 #contract 元素。
 // info 与 MAYBE 不进前沿。
-import { basename, dirname, relative } from "node:path";
+import { basename, dirname } from "node:path";
 import type { C4Element, Structure } from "./compile/likec4";
 import { type Diagnostic, assertNever, carrierOf } from "./diag";
 import { contractElements, contractFileOf } from "./model";
-import { type Slice, behaviorSlice, contractSlice, elementSlice, levelScope, relationSlice, theorySlice, viewSlice } from "./slices";
+import { reqIdsIn } from "./reqrefs";
+import { type Slice, behaviorSlice, contractSlice, elementSlice, levelScope, relationSlice, requirementSlice, theorySlice, viewSlice } from "./slices";
 
 
 export interface StatusInput {
@@ -18,6 +19,7 @@ export interface StatusInput {
   /** contract/ 下的文件名。 */
   readonly contractFiles: ReadonlySet<string>;
   readonly exit: 0 | 1 | 3;
+  readonly shownPath: (file: string) => string;
 }
 
 export type Status =
@@ -36,12 +38,14 @@ function fileSlice(root: string, file: string | undefined, dir: string, ext: str
   return file !== undefined && dirname(file) === `${root}/${dir}` && file.endsWith(ext) ? basename(file, ext) : null;
 }
 
-/** error 诊断 → 拥有它的写作叶子与 scope。tier 决定先后：LikeC4 0，理论 VDM 1，契约盒子 VDM 2，Quint 3。 */
+/** error 诊断 → 拥有它的写作叶子与 scope。tier 决定先后：需求 -1，LikeC4 0，理论 VDM 1，契约盒子 VDM 2，Quint 3。 */
 function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; readonly slice: Slice } {
   const s = i.structure;
   const file = d.at?.file;
   const carrier = carrierOf(d);
   switch (carrier) {
+    case "requirement":
+      return { tier: -1, slice: requirementSlice(reqIdsIn(d.message)[0] ?? "requirements") };
     case "likec4": {
       const subject = d.subject;
       if (s === null) return { tier: 0, slice: { skill: "ssot-write-level", scope: "index" } };
@@ -96,6 +100,22 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
           return assertNever(subject);
       }
     }
+    case "reading": {
+      const [dir, ...rest] = (file === undefined ? "" : i.shownPath(file)).split("/");
+      const stem = rest.join("/").split("@")[0]!;
+      switch (dir) {
+        case "theory":
+          return { tier: 1, slice: theorySlice(basename(stem, ".vdmsl")) };
+        case "contract":
+          return { tier: 2, slice: contractSlice(basename(stem, ".vdmsl")) };
+        case "behavior":
+          return { tier: 3, slice: behaviorSlice(basename(stem, ".qnt")) };
+        default:
+          return rest.length === 0 && dir!.split("@")[0] === "requirements"
+            ? { tier: -1, slice: requirementSlice("requirements") }
+            : { tier: 0, slice: { skill: "ssot-write-level", scope: "index" } };
+      }
+    }
     case "quint": {
       if (d.subject.kind === "behavior") return { tier: 3, slice: behaviorSlice(d.subject.module) };
       const module = i.behaviorOf.get(d) ?? fileSlice(i.root, file, "behavior", ".qnt") ?? (i.behaviorModules.length === 1 ? i.behaviorModules[0]! : "global");
@@ -121,7 +141,7 @@ export function deriveStatus(i: StatusInput): Status {
     .map((d, n) => ({ d, n, ...errorSlice(i, d) }))
     .sort((a, b) => a.tier - b.tier || a.n - b.n);
   const first = errors[0];
-  if (first) return { kind: "frontier", ...first.slice, reason: `${first.d.rule}: ${firstLine(first.d.message)}${first.d.at ? ` @ ${relative(i.root, first.d.at.file)}:${first.d.at.line}` : ""}` };
+  if (first) return { kind: "frontier", ...first.slice, reason: `${first.d.rule}: ${firstLine(first.d.message)}${first.d.at ? ` @ ${i.shownPath(first.d.at.file)}:${first.d.at.line}` : ""}` };
   if (i.exit === 3) {
     const deadlines = i.diagnostics.filter((d) => d.rule === "resource.deadline").map((d) => firstLine(d.message));
     return { kind: "incomplete", reason: `check 没有做完（resource.deadline）：${deadlines.join("；")}` };

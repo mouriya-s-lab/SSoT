@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { loadLikeC4 } from "../install";
 import { type Diagnostic, type Position, diag, global } from "../diag";
 import { type UnknownRecord, asRecord } from "../guard";
+import { filesUnder } from "../readings";
+import { withTempDir } from "../tempdir";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
 
@@ -199,9 +201,33 @@ function writtenViewRules(compiler: unknown): { readonly views: ReadonlyMap<stri
   return { views, blocks };
 }
 
+const LIKEC4_EXTENSIONS: readonly string[] = [".c4", ".likec4", ".like-c4"];
+const LIKEC4_SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", ".git", ".svn", ".yarn", ".pnpm"]);
+
+interface DocumentBuilder {
+  update(changed: readonly unknown[], deleted: readonly unknown[]): Promise<unknown>;
+}
+
+function isDocumentBuilder(value: unknown): value is DocumentBuilder {
+  return typeof asRecord(value)?.update === "function";
+}
+
+function documentBuilderOf(compiler: unknown): DocumentBuilder {
+  const services = asRecord(asRecord(asRecord(compiler)?.languageServices)?.services);
+  const builder = asRecord(asRecord(services?.shared)?.workspace)?.DocumentBuilder;
+  if (!isDocumentBuilder(builder)) throw new Error("LikeC4 没有暴露文档构建器，无法按文件清单加载结构文件");
+  return builder;
+}
+
 export async function compileLikeC4(dir: string): Promise<C4Result> {
-  const compiler = await (await loadLikeC4()).LikeC4.fromWorkspace(dir, { logger: false, printErrors: false, throwIfInvalid: false, watch: false });
+  const files = filesUnder(dir, (name) => LIKEC4_EXTENSIONS.some((ext) => name !== ext && name.endsWith(ext)), (name) => LIKEC4_SKIPPED_DIRECTORIES.has(name));
+  return withTempDir("/tmp/ssot-likec4-", async (workspace) => ({ kind: "discard", value: await compileFiles(workspace, files) }));
+}
+
+async function compileFiles(workspace: string, files: readonly string[]): Promise<C4Result> {
+  const compiler = await (await loadLikeC4()).LikeC4.fromWorkspace(workspace, { logger: false, printErrors: false, throwIfInvalid: false, watch: false });
   try {
+    await documentBuilderOf(compiler).update(files.map((file) => compiler.workspaceURI.with({ path: file })), []);
     const errors = compiler.getErrors();
     if (errors.length > 0) {
       return {

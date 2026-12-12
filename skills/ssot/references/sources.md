@@ -9,6 +9,14 @@
 - Tornhill, A. (2015). *Your Code as a Crime Scene*. Pragmatic Bookshelf：代码改动频次（churn）与缺陷修复提交的交叉点揭示系统中真正的复杂度热点，高频协同修改（temporal coupling）暴露跨模块隐式耦合。据此提供 `ssot hotspots` 与 `ssot:hotspot`，从改动最多的文件与协同改动对反推问题热点、修复 commit 与关联 issue。
 - 规格本身可能是错的、没有具体担心或问题热点时前置全量形式化证明没有意义、精度由担心与热点故障边界决定，是本项目使用者给出的方法。
 
+## 三种状态：模糊、未定、已定
+
+- Fine, K. (1975). "Vagueness, Truth and Logic." *Synthese* 30(3–4), 265–300：超赋值（supervaluation）：一个模糊的句子在每一种可接受的精确化下各有真值；在全部精确化下都为真的句子为真，全部为假的为假，其余没有确定的真值；精确化是对整个语言的联合精确化，各处分别精确化会丢掉“红的就不是粉的”这类半影联系（penumbral connection）。据此把模糊写成解释族，而不是逐个位置各自取值：解释名在整份设计里共享，同名变体组成一套，没有变体的文件在所有解释里共用，没有命名的组合不检查（`ssot` 第六节「解释族在链外。」）；在全部解释下成立的结论在人做出选择后依然成立，诊断行尾的 `（全部解释）` 与 `（仅解释 a、b）` 区分这两类结论（`ssot` 第一节、第八节）。
+- Famelis, M., Salay, R., Chechik, M. (2012). "Partial Models: Towards Modeling and Reasoning with Uncertainty." *ICSE 2012*, 573–583（[作者版](http://www.cs.toronto.edu/~chechik/pubs/icse12.pdf)）：用部分模型表达建模者在设计期的不确定：一个部分模型在语义上代表一组经典模型（它的具体化），用标注标出可能存在、也可能不存在的元素；没有任何具体化的部分模型是不一致的；精化减少具体化，不确定消除时只留下选中的具体化。据此把设计者还没选定的答案写成一组具体的候选解释，每个解释在物化后都是一份完整的设计，`check` 与 `status` 逐个解释检查；人做出选择时删掉落选的解释，即消解（`ssot` 第一节、第五节「解释变体。」）。论文对部分模型的推理不逐个枚举具体化；本项目的解释由设计者逐个命名写出、数量很少，所以逐个检查。
+- Larsen, P. G., Hansen, B. S. (1996). "Semantics of Under-Determined Expressions." *Formal Aspects of Computing* 8(1), 47–66：区分欠定（under-determinedness）与非确定（non-determinism）：欠定的函数在每个模型里是一个固定的确定函数，同一实现对同一参数总得到同一结果，只是规格不规定是哪一个；非确定的操作每次调用都可以得到不同结果。据此把未定分成实现者的自由与环境的自由（`ssot` 第一节）：接线里实现者的自由写成 `init` 选定、之后不变的模型表 `Model_<函数名>`，环境的自由写成每一步的 `nondet`，模型表在一条轨迹中途变化由 `replay.model` 拒绝（`ssot-quint` 第三节）。
+- Guttag, J. V., Horning, J. J. (1978). "The Algebraic Specification of Abstract Data Types." *Acta Informatica* 10(1), 27–52：抽象数据类型由操作的签名与操作之间的公理给出；只写签名与公理的规格本身就可以检查和使用，公理没有约束的部分留给实现选择，规格可以随需要逐步补全。据此 `token`、只写 `pre`/`post` 的隐式函数与 `law_*` 定律是合法的规格，可以一直保留，不是待补的欠账（`ssot-vdm` 第二节、第五节）；它们表示实现者的自由，问题已经存在而设计者还没选定的答案不写成这样（`ssot` 第一节）。
+- Wadler, P. (1989). "Theorems for free!" *FPCA 1989*, 347–359：参数多态函数满足的一类定理可以只从它的类型推出（参数性），类型签名本身约束了所有实现。据此不在三层载体之外另加一种类型语言：VDM 理论模块的签名（含多态 `@T`）已经承载一部分定律，其余写成 `inv`、`pre`/`post` 与 `law_*`（`ssot` 第一节、`ssot-vdm` 第一节）。
+
 ## String Diagram：盒子、接线与反馈
 
 - Di Lavore, E., Gianola, A., Román, M., Sabadini, N., Sobociński, P. (2020). "Span(Graph): a Canonical Feedback Algebra of Open Transition Systems." [arXiv:2010.10069](https://arxiv.org/abs/2010.10069)：Span(Graph) 是 Span(Set) 上自由的反馈范畴——“Theory of Processes + Feedback = Theory of Stateful Processes”；基础范畴 `Set` / `Span(Set)` 在引入反馈之前刻画线的类型与纯值代数（同态、折叠、布局推导与代数定律），加反馈后得到 `Span(Graph)` 中的开放迁移系统，再沿共同边界同步组合。据此将无状态、无操作的共享值代数放进 `design/theory/<模块>.vdmsl`（`Span(Set)`，不绑 C4 元素），把有端口与反馈线的 VDM 契约模块（`design/contract/<fqn>.vdmsl`）读成 `Span(Graph)` 中的盒子（端口上的谓词，`state` 是它自己的反馈线），把 Quint 模块读成接线（每个 `var` 是一条带延迟的线：盒子的反馈或盒子之间在途的值；顺接的步骤写成一串盒子），不把纯值代数伪装成运行期进程，也不直接写全局状态图或为实体记进度。
@@ -69,7 +77,7 @@
 
 - [LikeC4](https://likec4.dev)：元素、关系、标签、逐层视图与部署模型的建模语言与模型 API；`check` 与 `render` 用它的进程内模型读出元素树、关系与视图；图由 `ssot render` 自己排版绘制，不用 LikeC4 的渲染。
 - [VDMJ](https://github.com/nickbattle/vdmj)：VDM-SL 的解析器、类型检查器、证明义务生成器与解释器；`check` 用它做类型检查、证明义务与回放时的求值，`ssot eval` 用它在原样规格里求值。
-- Battle, N., Ellyton, M. (2024). ["QuickCheck for VDM"](https://arxiv.org/abs/2410.02046). *Proceedings of the 22nd Overture Workshop*：为证明义务寻找反例或证明；`check` 把反例当作错误，把未定的义务作为提示交给评审。
+- Battle, N., Ellyton, M. (2024). ["QuickCheck for VDM"](https://arxiv.org/abs/2410.02046). *Proceedings of the 22nd Overture Workshop*：为证明义务寻找反例或证明；`check` 把反例报成 `contract.po` 错误，把既没有证明、也没有找到反例的义务报成 `po.unknown` 提示交给评审；`ssot changes` 用它在抽样上为改动定类搜反例。
 - [Quint](https://quint-lang.org)：基于 TLA 的规格语言；`check` 用它的类型检查、模拟与 ITF 轨迹输出。
 
 ## 理论参考
@@ -80,7 +88,6 @@
 - Garcia, R., Clark, A. M., Tanter, É. (2016). "Abstracting Gradual Typing." *POPL 2016*, 429–442（[作者版](https://pleiad.cl/papers/2016/garciaAl-popl2016.pdf)）：用抽象解释给不精确的类型下语义：具体化函数把一个不精确类型映到它可能代表的精确类型的集合，抽象函数反向，二者构成 Galois 连接；类型之间的精度序与具体化集合的包含重合；静态关系按“存在某个精确实例使之成立”提升，判断的是成立的可能性。
 - Bader, J., Aldrich, J., Tanter, É. (2018). "Gradual Program Verification." *VMCAI 2018*, LNCS 10747, 25–46（[Springer](https://link.springer.com/chapter/10.1007/978-3-319-73721-8_2)）：把渐进类型的方法用于程序验证：规格用 `?` 标出不精确的部分；静态验证在必要且不矛盾时乐观地加强不精确的规格，并在这些位置插入运行期检查；规格全部精确时等同静态验证，全部不精确时等同动态验证。
 - Zimmerman, C., DiVincenzo, J., Aldrich, J. (2024). "Sound Gradual Verification with Symbolic Execution." *PACMPL* 8 (POPL), Article 85（[ACM](https://dl.acm.org/doi/10.1145/3632927)）：为基于符号执行的渐进验证给出形式化与可靠性证明，覆盖运行期检查的生成；形式化过程中找出并修正了一个已实现工具的可靠性缺陷。
-- Famelis, M., Salay, R., Chechik, M. (2012). "Partial Models: Towards Modeling and Reasoning with Uncertainty." *ICSE 2012*, 573–583（[作者版](http://www.cs.toronto.edu/~chechik/pubs/icse12.pdf)）：用部分模型表达建模者在设计期的不确定：一个部分模型在语义上代表一组经典模型（它的具体化），用标注标出可能存在、也可能不存在的元素；没有任何具体化的部分模型是不一致的；精化减少具体化；对部分模型的推理不逐个枚举具体化。
 - Omar, C., Voysey, I., Hilton, M., Aldrich, J., Hammer, M. A. (2017). "Hazelnut: A Bidirectionally Typed Structure Editor Calculus." *POPL 2017*（[arXiv](https://arxiv.org/abs/1607.04180)）：带洞（hole）的双向类型 λ 演算；编辑动作作用在静态上有意义的不完整项上，每一个编辑状态都良类型；元理论在 Agda 中机械化。
 - Omar, C., Voysey, I., Chugh, R., Hammer, M. A. (2019). "Live Functional Programming with Typed Holes." *PACMPL* 3 (POPL), Article 14（[arXiv](https://arxiv.org/abs/1805.00155)）：为不完整的函数式程序给出动态语义：空洞代表缺失的表达式或类型，非空洞包住类型不一致之处；求值遇到洞不中止，而是绕过洞继续，并记录每个洞实例所处的闭包。
 

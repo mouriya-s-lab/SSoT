@@ -95,7 +95,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 
 - **契约盒子文件：** `design/contract/<fqn>.vdmsl`，恰有一个模块，模块名是 fqn 把 `.` 换成 `_`：`checkout.ledger` → `checkout_ledger`。`#contract` 只在没有子元素的元素上，与契约文件严格 1:1 对应（`contract.module`）。
 - **纯理论文件：** `design/theory/<module>.vdmsl`，恰有一个模块，模块名等于 `<module>`（满足 `^[A-Za-z][A-Za-z0-9_]*$`，不含 `.`，不与任何契约模块名、`"contract"` 或 `"Vdm"` 重名），不含 `state` 与 `operations`（`theory.module`），不绑定 C4 元素。
-- **解释变体：** 一个模块有几种候选解释时，每种写成同目录下的 `<文件名>@<解释名>.vdmsl`（例如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同；解释名在整份设计里共享，同名变体组成一套（`ssot` 第六节）。每个变体只写一种解释，不在模块里按解释分支。理论层是放解释族成本最低的地方：同一条 `law_*` 在一种解释下成立、在另一种解释下被 QuickCheck 找到反例，这个反例就是可以直接拿给人看的区分输入；为此理论里的各种解释写成可执行的显式体。
+- **解释变体：** 一个模块有几种候选解释时，每种写成同目录下的 `<文件名>@<解释名>.vdmsl`（例如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同；解释名在整份设计里共享，同名变体组成一套（`ssot` 第六节）。每个变体只写一种解释，不在模块里按解释分支，且自身自洽：一条 `law_*` 只写进承诺它的那几个解释的变体（`ssot` 第八节「跨解释的标注」）。理论层是放解释族成本最低的地方：各种解释写成可执行的显式体，例子板逐个解释算出结果，同一输入在不同解释下的不同结果就是可以直接拿给人看的区分输入；另一个解释是否满足某条定律，用 `ssot eval --reading` 求值来看。
 - **`imports` 与三层无环分层：** 用到哪个模块的定义，就从持有它的模块 import，只列实际用到的名字。结构不为 import 画任何关系。
   - 全部 VDM 模块（`theory` ∪ `contract`）之间的 import 不得成环（`contract.imports`）；
   - 依赖方向严格遵守三层有向无环图 **`理论（Theory）← 架构/存储盒子 ← 业务盒子（#business）`**：理论模块只能 import 其他理论模块，不得 import 任何契约盒子；架构或存储盒子不得 import 业务盒子（`contract.layering`）。

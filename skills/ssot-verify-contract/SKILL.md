@@ -58,7 +58,7 @@ hide: true
 
 ## 六、清单
 
-按 `ssot-vdm`「十」逐项判断；每条 info（`hint.*`、`spec.loose`、`po.unknown`）写出你的判断：是问题，还是不构成问题（写理由）。第 15 条需求编号同时核对 `requirements.md`：每个附着的编号都在确实兑现它的定义上，编号不附在 `= token` 的类型或体为 `is not yet specified` 的定义上，且这条需求的归属行标了 `契约`。
+按 `ssot-vdm`「十」逐项判断；每条 info（`hint.*`、`spec.loose`、`po.unknown`）写出你的判断：是问题，还是不构成问题（写理由）。第 15 条需求编号同时核对 `requirements.md`：每个附着的编号都在确实兑现它的定义上，编号不附在不带 `inv` 的 `= token` 类型、或体为 `is not yet specified` 且既没有 `pre` 也没有 `post` 的定义上，且这条需求的归属行标了 `契约`。
 
 ## 七、交付
 

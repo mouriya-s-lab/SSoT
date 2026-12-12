@@ -8,7 +8,7 @@ hide: true
 
 LikeC4 只用来画 C4 图。一张图是给人看的：读图的人只看这一层的图，就能知道这一层由什么组成、各自做什么、彼此怎样连。每一层只说这一层的事；下一层的组成与做法藏在下一层的图里，不漏到这一层。文件是 `<design>/structure/*.c4`。完整的范例是 checkout 示例设计的 [`structure/checkout.c4`](../ssot/references/example/design/structure/checkout.c4)，它的渲染图用 `ssot render` 导出。
 
-设计有解释变体时（`ssot` 第六节），一个 `.c4` 文件也可以有变体 `structure/<文件名>@<解释名>.c4`：每个变体是那个解释下的完整文件，只写一种解释，不在图里按解释分支或并列画出几种候选；没有变体的 `.c4` 文件在所有解释里共用。
+设计有解释变体时（`ssot` 第六节），一个 `.c4` 文件也可以有变体 `structure/<文件名>@<解释名>.c4`：每个变体是那个解释下的完整文件，只写一种解释，不在图里按解释分支或并列画出几种候选；没有变体的 `.c4` 文件在所有解释里共用。解释变体只对 ssot 读取的设计源文件生效；设计目录里其他文件（图片等资源）名字里的 `@` 没有特殊含义，也不定义解释。
 
 ## 一、层级（严格按 C4）
 
@@ -184,6 +184,6 @@ view serviceView of checkout.service {
 | `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约（理论模块只扫导出定义）或行为里的名字；元素与关系上 `metadata group` 的值一律不扫描 |
 | `contract.module` | `#contract` 写在有子元素的元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件、模块名不一一对应 |
 | `gen.fresh` | `.gen/structure.json`（有解释变体时是每个解释的 `.gen/structure@<解释名>.json`）与重新生成的结果不一致（它只由 `ssot gen` 写出，不手改） |
-| `reading.name` | 文件名含 `@` 却不是 `<文件名>@<解释名>.c4` 的形式 |
+| `reading.name` | 文件名含 `@` 却不是 `<文件名>@<解释名>.c4` 的形式；两个解释名只差大小写，或写成 serve 页面名后相同 |
 
 标题与描述工具不扫描，交给渲染图评审。

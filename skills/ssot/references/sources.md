@@ -111,3 +111,9 @@
 ### 异构规格
 
 - Object Management Group (2018). *The Distributed Ontology, Model, and Specification Language (DOL)*, Version 1.0（[OMG](https://www.omg.org/spec/DOL/)）：一种元语言，组织用不同逻辑写成的本体、模型与规格及它们之间的映射；语义建在由多个 institution 及其态射、余态射组成的逻辑图上；由 Heterogeneous Tool Set（Hets）实现。
+
+### 行为规格的组合、开放边界与活性
+
+- Abadi, M., Lamport, L. (1993). "Composing Specifications." *ACM TOPLAS* 15(1), 73–132，DOI 10.1145/151646.151649：给出并发开放系统假设/保证规格的组合原理：口吃不变性（stuttering invariance）允许不同抽象层与不同步调的组件沿共享边界精化与组合；安全性（safety）在循环依赖的假设/保证下仍可按有限前缀归纳组合，而活性（liveness）不能随意组合，须借助机器封闭性（machine-closed，活性约束不排除任何合法有限前缀）避免与安全性冲突。
+- Wayne, H. (2021). ["Why Specifications Don't Compose"](https://www.hillelwayne.com/post/spec-composition/)：以线性时序逻辑说明为什么两条独立的行为规格不能简单合取或析取拼装：异步交错会触发帧问题（未提及的变量可任意变化）、破坏依赖“下一步”的性质与原有公平性假设；口吃不变性在变量不相交时恢复合取组合性，但一旦存在共享状态，各自封闭的规格会在共享变量上产生互斥约束。
+- Wayne, H. (2024). ["Composing TLA+ Specifications with State Machines"](https://www.hillelwayne.com/post/composing-tla/)：演示一种在 TLA+ 中组合开放规格的模式：被组合组件将状态区分为 `internal` 与 `external` 并仅对内部状态保持口吃不变（`[][Next]_internal`），单独检验时通过外包环境驱动（`MC*`）封闭开放世界；系统层检验对各组件的精化，使组件各自证得的性质（含公平性下的活性，如暴露无限重试活锁）沿精化关系传递；同时指出该模式不适用于对等组件与一对多（1-to-N）参数化实例组合。

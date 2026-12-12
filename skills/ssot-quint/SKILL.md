@@ -99,14 +99,17 @@ module cancellation {
   import bounds as Bounds from "../.gen/contract"
   // combine 的实现：一次运行里固定。
   var combineImpl: Bounds::Model_combine
-  action init = all {
+  action init = {
     nondet impl = Set(
       Map((0, 1) -> 1, (1, 0) -> 1, (1, 1) -> 1),
       Map((0, 1) -> 2, (1, 0) -> 1, (1, 1) -> 2),
     ).oneOf()
-    combineImpl' = impl,
-    …
+    all {
+      combineImpl' = impl,
+      …
+    }
   }
+  // 之后每一步：combineImpl' = combineImpl
 ```
 
   每张候选表是一个可能的实现，随机模拟在不同运行里取到不同的实现。回放逐项核对每张出现过的表（`ssot-vdm` 第四节「模型表类型」），表在轨迹中途变了也被拒绝（`replay.model`）。函数的结果不写成每一步的 `nondet`：那表示同一个输入每次调用可以得到不同的结果，没有哪个实现会这样，模型会走到实现不可能走到的交错。

@@ -14,9 +14,9 @@ hide: true
 |---|---|
 | 输入 | D 的 id；交给本切片的 `reason`（如评审的发现） |
 | 可读 | `structure/*.c4` 的 `deployment` 块与部署视图 D；逻辑模型里全部元素的 fqn、种类、标题与描述；`ssot check`、`ssot render` 的输出 |
-| 可改 | `structure/*.c4` 里 N 的定义块及其中嵌套的全部内容：节点的标题、描述、标签（含信任边界标签）、子节点与实例；部署视图 D（不存在时新建）的 `include`、`exclude`、`title` 与 `description`；`specification` 块里 N 要用而尚未声明的 `deploymentNode` 种类与标签。这些内容所在文件有解释变体（`structure/<文件名>@<解释名>.c4`）时，各变体里的同一部分也归本切片。不改 D 之外的节点、别的视图、逻辑模型、`theory/`、`contract/`、`behavior/`、`.gen/` |
-| 可运行 | `ssot gen <design>`；`ssot check <design> --scope index`（交付前加 `--base <开始时的提交>`；有解释变体时自动逐个解释运行）；`ssot render <design>`（有解释变体时加 `--reading <解释名>`，对切片涉及的每个解释各运行一次） |
-| 输出 | 改了哪些节点与实例；`check` 的结果；交给结构评审的材料：`ssot render` 列出的 C4 图片路径与顺序（评审的 `scope` 为 D 的 id；有解释变体时每个解释一套，注明解释名） |
+| 可改 | `structure/*.c4` 里 N 的定义块及其中嵌套的全部内容：节点的标题、描述、标签（含信任边界标签）、子节点与实例；部署视图 D（不存在时新建）的 `include`、`exclude`、`title` 与 `description`；`specification` 块里 N 要用而尚未声明的 `deploymentNode` 种类与标签。不改 D 之外的节点、别的视图、逻辑模型、`theory/`、`contract/`、`behavior/`、`.gen/` |
+| 可运行 | `ssot gen <design>`；`ssot check <design> --scope index`（交付前加 `--base <开始时的提交>`）；`ssot render <design>`；有解释变体时按 `ssot` 第五节「解释变体下的命令」加 `--reading` |
+| 输出 | 改了哪些节点与实例；`check` 的结果；交给结构评审的材料：`ssot render` 列出的 C4 图片路径与顺序（评审的 `scope` 为 D 的 id） |
 | 上抛 | 第三步的情形 |
 
 ## 一、写节点
@@ -29,7 +29,7 @@ hide: true
 
 ## 二、检查与自查
 
-运行 `ssot gen <design>`，再运行 `ssot check <design> --scope index`。N 的 `compile.c4`、`struct.*`、`vocab.slots` 诊断在本切片内修。然后运行 `ssot render <design>` 看 D 的图：只看图，能不能知道每个节点是什么、里面运行什么、信任边界在哪里。
+按 `ssot` 第五节「写作切片怎样检查与交付」检查。本切片要修的 error：N 的 `compile.c4`、`struct.*`、`vocab.slots`。自查看 D 的图：只看图，能不能知道每个节点是什么、里面运行什么、信任边界在哪里。
 
 ## 三、上抛
 
@@ -38,6 +38,4 @@ hide: true
 
 ## 四、交付
 
-1. 运行 `ssot check <design> --scope index --base <开始时的提交>`。部署改动都在 `index` 之外：清单中归 `ssot-write-deploy` 且视图为 D 的改动（N 中的节点、实例与视图 D 本身）保留；其余列出的改动全部撤回。
-2. 运行 `ssot render <design>`。
-3. 按「输出」交付。
+按 `ssot` 第五节「写作切片怎样检查与交付」第 4 步交付：清单中归 `ssot-write-deploy` 且视图为 D 的改动（N 中的节点、实例与视图 D 本身）保留，其余列出的改动撤回。

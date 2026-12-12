@@ -95,7 +95,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 
 - **契约盒子文件：** `design/contract/<fqn>.vdmsl`，恰有一个模块，模块名是 fqn 把 `.` 换成 `_`：`checkout.ledger` → `checkout_ledger`。`#contract` 只在没有子元素的元素上，与契约文件严格 1:1 对应（`contract.module`）。
 - **纯理论文件：** `design/theory/<module>.vdmsl`，恰有一个模块，模块名等于 `<module>`（满足 `^[A-Za-z][A-Za-z0-9_]*$`，不含 `.`，不与任何契约模块名、`"contract"` 或 `"Vdm"` 重名），不含 `state` 与 `operations`（`theory.module`），不绑定 C4 元素。
-- **解释变体：** 一个模块有几种候选解释时，每种写成同目录下的 `<文件名>@<解释名>.vdmsl`（例如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同；解释名在整份设计里共享，同名变体组成一套（`ssot` 第六节）。每个变体只写一种解释，不在模块里按解释分支，且自身自洽：一条 `law_*` 只写进承诺它的那几个解释的变体（`ssot` 第八节「跨解释的标注」）。理论层是放解释族成本最低的地方：各种解释写成可执行的显式体，例子板逐个解释算出结果，同一输入在不同解释下的不同结果就是可以直接拿给人看的区分输入；另一个解释是否满足某条定律，用 `ssot eval --reading` 求值来看。
+- **解释变体：** 一个模块有几种候选解释时，按 `ssot` 第六节「解释族在链外」每种写成同目录下的 `<文件名>@<解释名>.vdmsl`（例如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同；`law_*` 在各解释里怎样写见 `ssot` 第八节「跨解释的标注」。理论层是放解释族成本最低的地方：各种解释写成可执行的显式体，例子板逐个解释算出结果，同一输入在不同解释下的不同结果就是可以直接拿给人看的区分输入。
 - **`imports` 与三层无环分层：** 用到哪个模块的定义，就从持有它的模块 import，只列实际用到的名字。结构不为 import 画任何关系。
   - 全部 VDM 模块（`theory` ∪ `contract`）之间的 import 不得成环（`contract.imports`）；
   - 依赖方向严格遵守三层有向无环图 **`理论（Theory）← 架构/存储盒子 ← 业务盒子（#business）`**：理论模块只能 import 其他理论模块，不得 import 任何契约盒子；架构或存储盒子不得 import 业务盒子（`contract.layering`）。
@@ -109,7 +109,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 
 - **可达的理论类型才降级：** 只有被某个契约盒子的导出类型、`state` 字段、导出 `operations`（`Call` 载荷/结果）或某个导出函数的签名**传递到达**的理论类型，才会按需生成进 `.gen/contract.qnt` 的 `module <theory> { ... }`（理论模块没有 `state`/`operations`，绝不生成 `initial` 或 `Call`，也不进入 `callModules`）。
 - **未到达的 VDM 独有类型跳过：** 仅在 VDM 理论内部使用、未被契约盒子端口、`state` 或导出函数签名直接暴露的递归类型（如递归语法糖 AST）、函数类型、多态类型或内部证明类型，不会被代码生成器访问，也不会触发 `gen.unmappable`。
-- **模型表类型：** 每个导出的、单态的、不以 `law_` 开头、至少有一个参数且参数与结果类型都能映射的函数 `f`（理论或契约，显式、隐式或体为 `is not yet specified`），在它所在模块的生成段里有 `type Model_<f> = <参数类型> -> <结果类型>`，多个参数时键是元组。签名里的类型降级不出合法的 Quint（类型名小写开头或与 Quint 内建类型名相同，记录字段名是 Quint 关键字），或 `Model_<f>` 与模块里已有的名字冲突时，不生成这个模型表类型，也不报诊断。接线用它声明 `f` 在一次运行里的实现（`ssot-quint` 第三节），回放逐项对照：有 `pre` 时先核对 `pre`；隐式函数核对 `post`；显式函数核对算出的值；体为 `is not yet specified` 的函数允许任何结果。
+- **模型表类型：** 每个导出的、单态的、不以 `law_` 开头、至少有一个参数且参数与结果类型都能映射的函数 `f`（理论或契约，显式、隐式或体为 `is not yet specified`），在它所在模块的生成段里有 `type Model_<f> = <参数类型> -> <结果类型>`，多个参数时键是元组。签名里的类型降级不出合法的 Quint（类型名小写开头或与 Quint 内建类型名相同，记录字段名是 Quint 关键字），或 `Model_<f>` 与模块里已有的名字冲突时，不生成这个模型表类型，也不报诊断。接线用它声明 `f` 在一次运行里的实现（`ssot-quint` 第三节），回放逐项对照（接线没有 `Call` 变量时也照样对照）：有 `pre` 时先核对 `pre`；隐式函数核对 `post`；显式函数核对算出的值；体为 `is not yet specified` 的函数允许任何结果。
 - **显式函数翻译：** 能翻译的显式函数（导出的，以及它依赖的非导出辅助函数）生成为该模块里的 `pure def`，无参的显式函数与 `values` 生成 `pure val`，接线直接调用；`law_*` 不翻译，也不报 `gen.function`。支持的表达式是常用的字面量、算术与比较、布尔、quote、`mk_` 构造与字段读取、记录模式的 `cases`、`if`、`let`、集合/映射/序列运算与推导式、集合上的 `forall`/`exists`/`exists1`、`dinter`、`merge`、序列修改 `++` 与函数应用；序列推导式的绑定可以是 `in seq`，也可以是整数集合上的 `in set`（按升序）；递归只支持自递归、`measure` 是一个 `nat` 参数、每个递归调用的其余实参与形参逐字相同的形式。翻译不了的函数及依赖它的函数不生成，报 `gen.function`（info）写明哪个构造不支持；需要在接线里用它时，改用模型表。下面几种情形同样不生成并报 `gen.function`：函数名或值名与 Quint 内建名或关键字冲突；quote 在并类型的多个成员里重叠；生成的 Quint 过不了它的类型检查（附 Quint 的错误原文）。函数的形参与局部名与 Quint 关键字相同时自动改名，不必为此改写 VDM。生成的函数在 VDMJ 求值不出错的输入上与 VDMJ 得出同一个值，或在 Quint 运行时报错，绝不给出不同的值；VDMJ 会求值出错的输入（非穷尽 `cases` 落空、映射合并键冲突、结果违反 `nat` 或 `inv`）由证明义务覆盖。
 - **不透明理论类型（`exports types T` 不带 `struct`）：**
   - 若导出一个显式非递归构造函数 `mkT(参数) : T`（构造函数编码），生成器将其降级为记录 `{ 参数 }` 而不展开 `T` 内部（即使内部是递归类型），回放时在理论模块里经 `mkT(...)` 重建；注意构造函数编码的不透明值不能以非空形态出现在 `state.initial` 里（空的 `{|->}`、`{}`、`[]`、`nil` 正常支持）；
@@ -183,7 +183,7 @@ post RESULT;
 
 这个写法同时解决三件事：导出它消除 VDMJ 的未使用警告，且 `hint.export` 对理论模块里返回 `bool` 且带 `post` 的 `law_*` 导出函数豁免；`post RESULT` 的谓词 `post_law_*(args, RESULT)` 接受 `RESULT ∈ {false, true}`，采样不会误报恒真/恒假（无假 `hint.sampled`）；VDMJ 为它生成 `FUNC_POST_CONDITION` 证明义务，QuickCheck 自动检验 `forall args & pre => law_*(args) = true`，一旦找到反例即报 `contract.po` 错误。
 
-隐式函数没有体，VDMJ 不能调用它（4051），所以任何定义（`pre`/`post`/`inv`、状态 `init`、`values`、显式体、操作体、隐式操作的 `errs` 子句、`law_*`）都不直接应用隐式函数（`spec.implicit`）：要说它的结果，写 `post_<f>(参数, 结果)`；隐式函数在别的模块时，先在那个模块导出它，再导入 `post_<f>`。隐式函数上的定律写成蕴含式，检验的是全部允许结果共有的性质：
+隐式函数没有体，VDMJ 不能调用它（4051），所以任何定义（`pre`/`post`/`inv`、状态 `init`、`values`、显式体、操作体（含 `cases` 的 `others` 分支）、隐式操作的 `errs` 子句、`law_*`）都不直接应用隐式函数（`spec.implicit`）：要说它的结果，写 `post_<f>(参数, 结果)`；隐式函数在别的模块时，先在那个模块导出它，再导入 `post_<f>`。隐式函数上的定律写成蕴含式，检验的是全部允许结果共有的性质：
 
 ```vdm
 law_combineBounded : nat * nat * nat +> bool
@@ -198,7 +198,7 @@ post RESULT;
 
 **说明注释。** `--` 写在定义前面，字段说明写在同一行末尾。说明写“它是什么”，不复述类型形状；说明里提到的每个参数、载荷字段或状态区分，都要在定义中真实存在。
 
-**需求编号。** 一条需求由哪个定义兑现，就在紧贴这个定义首行之上的连续 `--` 注释里写出它的编号，中间不留空行，逐个写全；由整个模块兑现时写在紧贴 `module` 行之上。只附在确实兑现它的定义上，不为了让需求“有落点”而附。
+**需求编号。** 按 `ssot` 第四节「需求清单与归属行」写，注释用 `--`。
 
 ## 六、不展开也守住约束
 
@@ -231,7 +231,7 @@ ssot eval <design> checkout_ledger \
   'pre_writeOutcome(mk_token("i1"), <Fulfilled>, mk_Records({mk_token("o1")}, {mk_token("i1") |-> mk_token("o1")}, {mk_token("i1") |-> <Fulfilled>}, {|->}))'
 ```
 
-`pre_op(实参, 前状态)`、`post_op(实参, 结果, 前状态, 后状态)` 同样可以求。表达式求得 `false` 是正常的值，要自己判断它是不是所研究性质的反例。`ssot eval` 以 `0` 求出一个值；`1` 没有求出值（`error` 求值报错、`compileError` 规格编译失败、`commandError` 命令自身出错）；`2` 表达式非法或用法错误（`invalidExpression`、`usageError`）。只有 `0` 给出的值能当作规格对实例的裁决。不透明身份用 `--bind name=<模块>:<表达式>:<类型模块>:<类型名>` 在定义模块里构造。不要为了写得出实例而给身份加 `struct` 导出或搬家。
+`pre_op(实参, 前状态)`、`post_op(实参, 结果, 前状态, 后状态)` 同样可以求；隐式函数不能直接求值，用 `pre_<f>(…)` 与 `post_<f>(…, 结果)` 判断一个结果是否被允许。构造违反实例时优先用边界值。表达式求得 `false` 是正常的值，要自己判断它是不是所研究性质的反例；规格接受了本该拒绝的实例，就是约束没守住（评审时附上表达式与输出记为发现）。求值报错不等于规格拒绝：核实报错是否确实源于违反该约束本身。`ssot eval` 以 `0` 求出一个值；`1` 没有求出值（`error` 求值报错、`compileError` 规格编译失败、`commandError` 命令自身出错）；`2` 表达式非法或用法错误（`invalidExpression`、`usageError`）。只有 `0` 给出的值能当作规格对实例的裁决。不透明身份用 `--bind name=<模块>:<表达式>:<类型模块>:<类型名>` 在定义模块里构造。不要为了写得出实例而给身份加 `struct` 导出或搬家。
 
 ## 八、定义放在持有者与防垃圾场
 
@@ -247,12 +247,12 @@ ssot eval <design> checkout_ledger \
 | 规则 | 拒绝什么 |
 |---|---|
 | `compile.vdm` | VDMJ 的语法与类型错误，包括使用方构造或读取不透明身份 |
-| `spec.implicit` | 任何定义（`pre`/`post`/`inv`、状态 `init`、`values`、显式体、操作体（含 `cases` 的 `others` 分支）、隐式操作的 `errs` 子句、`law_*`）直接应用了一个隐式函数；`pre_<f>`、`post_<f>` 的应用不算 |
-| `requirement.anchor` | 需求编号附在什么也没决定的定义上：不带 `inv` 的 `= token` 类型，以及体为 `is not yet specified` 且既没有 `pre` 也没有 `post` 的定义 |
-| `reading.name` | 设计源文件的文件名含 `@` 却不是 `<文件名>@<解释名>.<扩展名>` 的形式，给 `requirements.md` 写了变体，或两个解释名只差大小写、写成 serve 页面名后相同 |
+| `spec.implicit` | 第五节「函数与代数定律」列出的任何位置直接应用了一个隐式函数；`pre_<f>`、`post_<f>` 的应用不算 |
+| `requirement.anchor` | 需求编号附在什么也没决定的定义上（`ssot` 第四节「需求清单与归属行」） |
+| `reading.name` | 变体文件名或解释名不合 `ssot` 第六节「解释族在链外」 |
 | `contract.body` | 显式体里出现局部可变变量、赋值或循环 |
 | `theory.module` | 理论文件名不是合法标识符（`^[A-Za-z][A-Za-z0-9_]*$`，不含 `.`）、与契约模块名/`"contract"`/`"Vdm"` 重名、文件未含恰一个同名模块，或理论模块里声明了 `state` 或 `operations` |
-| `contract.module` | `#contract` 写在有子元素的元素上；`#contract` 元素与 `contract/<fqn>.vdmsl` 文件、模块名不一一对应 |
+| `contract.module` | 见 `ssot-c4` 第九节 |
 | `contract.imports` | VDM 模块（`theory` ∪ `contract`）之间的 import 成环 |
 | `contract.layering` | 违反三层无环依赖（`理论 ← 架构/存储盒子 ← 业务盒子`）：理论模块 import 了任何契约盒子，或架构/存储元素的模块 import 了业务元素的模块 |
 | `contract.po` | QuickCheck 找到反例的证明义务（含理论模块的 `inv`、纯函数与 `law_*`，带反例） |
@@ -261,7 +261,7 @@ ssot eval <design> checkout_ledger \
 | `replay.model` | 接线里的模型表在某一项上不符：`pre` 不成立处给了结果、隐式函数的 `post` 为假、显式函数算出的值不同，或模型表在一条轨迹中途变了 |
 | `replay.frame` | 一次调用改动了 `ext rd` 里的分量，或改动了这个端口不写的分量 |
 
-下面这些只是提示（info），交给评审判断：`po.unknown`（证明义务 MAYBE 或未证明：工具既没有证明，也没有找到反例）、`spec.loose`（隐式函数或隐式操作在同一输入上允许两个不同结果，附一对见证；见证的输入、调用前状态与结果都满足类型、记录、字段与状态 `inv`）、`gen.function`（显式函数翻译不了），以及 `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`。其中：
+下面这些只是提示（info），交给评审判断：`po.unknown` 与 `spec.loose`（含义见 `ssot` 第八节；`spec.loose` 报在导出的隐式函数与隐式操作上）、`gen.function`（显式函数没有翻译，第四节「显式函数翻译」），以及 `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`。其中：
 - `hint.export` 自动豁免理论模块中导出的 `law_*` 布尔定律函数（需带 `post`），以及当不透明类型在 Quint 中被使用时其对应的活跃 `opaqueEncoding` 构造函数；
 - `hint.single-business` 同时检查非业务契约盒子与理论模块——若一个定义只被单个 `#business` 盒子引用，会提示检查是否存在单业务泄漏；
 - `hint.struct-unread` 结合 VDM 侧的 `structReads` 与 Quint 侧的使用共同判定：VDM 导入方对导入 `struct` 类型的 `.field` 读取、`mk_M\`R(...)` 构造与记录模式匹配、`is_` 判定以及对 `struct` 并/quote/集合类型的结构操作都算消费了结构。
@@ -279,9 +279,9 @@ ssot eval <design> checkout_ledger \
 7. **反馈线（契约盒子）。** 是陈述 `inv` 与前后关系的数学模型，不是存储布局；`hint.state-unused` 指出从未被读写的分量。
 8. **函数还是端口（契约盒子）。** 不读写反馈线的定义是函数；`hint.no-ext` 指出候选。
 9. **无类型字符串。** 身份、封闭取值与结构化数据不用 `seq of char` 或 `seq1 of char`；`hint.string` 指出候选。
-10. **恒真与不可满足。** 没有恒真的子句冒充约束，也没有禁止一切合法调用的条件；`hint.sampled` 指出候选，例子图里“找不到契约允许的结果”的情况也是候选；理论里的 `law_*` 须用 `post RESULT` 且真正检验有意义的代数关系。
+10. **恒真与不可满足。** 没有恒真的子句冒充约束，也没有禁止一切合法调用的条件；`hint.sampled` 指出候选，例子图里“找不到契约允许的结果”的情况也是候选；理论里的 `law_*` 采用第五节的规范形式，真正检验有意义的代数关系，前置守卫既不过宽（漏掉合法情形），也不过窄（使定律退化为空真）。
 11. **违反实例。** 对每个 `pre`、`post`、`inv`、承诺性质的函数与 `law_*` 各有一个违反实例，确认规格拒绝它：先看例子图（契约盒子与理论模块都有），它没有给出的（理论的 `inv` 与 `law_*` 等）用 `ssot eval` 求（第七节）。例子图里列出几个允许结果的情况，逐个确认规格确实不该在它们之间规定。
 12. **每个分支约束全部可写分量（契约盒子）。** 逐个 `or` 分支核对 `ext wr` 里的每个分量都有约束；工具查不出漏写。
 13. **持有者与写法。** 逐条核对第八节。
 14. **领域性质不冒充不变量。** 外部世界成立、本系统不保证的事实，不写成本模块的 `inv`。
-15. **需求编号。** 每个附着的编号都在确实兑现它的定义上，且这条需求在 `requirements.md` 里标出了对应的回答方。
+15. **需求编号。** 按 `ssot` 第四节「需求清单与归属行」核对本模块附着的编号与 `requirements.md` 里本载体的回答方。

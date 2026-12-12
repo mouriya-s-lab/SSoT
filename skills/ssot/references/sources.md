@@ -1,6 +1,6 @@
 # 出处
 
-按各 skill 的规则列出所依据的来源，供核对论据。这里只说明每条规则从哪里来；设计文档不需要引用这些来源，也不按来源组织。
+「理论参考」之前的各节按各 skill 的规则列出所依据的来源，供核对论据，只说明每条规则从哪里来。「理论参考」一节列出与具体规则不对应的理论文献，只写每篇确立了什么。设计文档不需要引用这些来源，也不按来源组织。
 
 ## SSoT 是什么：逐步建模的机会
 
@@ -71,3 +71,36 @@
 - [VDMJ](https://github.com/nickbattle/vdmj)：VDM-SL 的解析器、类型检查器、证明义务生成器与解释器；`check` 用它做类型检查、证明义务与回放时的求值，`ssot eval` 用它在原样规格里求值。
 - Battle, N., Ellyton, M. (2024). ["QuickCheck for VDM"](https://arxiv.org/abs/2410.02046). *Proceedings of the 22nd Overture Workshop*：为证明义务寻找反例或证明；`check` 把反例当作错误，把未定的义务作为提示交给评审。
 - [Quint](https://quint-lang.org)：基于 TLA 的规格语言；`check` 用它的类型检查、模拟与 ITF 轨迹输出。
+
+## 理论参考
+
+### 不精确的规格与精化
+
+- Siek, J. G., Vitousek, M. M., Cimini, M., Boyland, J. T. (2015). "Refined Criteria for Gradual Typing." *SNAPL 2015*, LIPIcs 32, 274–293（[DROPS](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.SNAPL.2015.274)）：提出 gradual guarantee，刻画只在类型标注的精度上不同的两个程序之间的关系：把标注改得更不精确，原本能通过类型检查的程序仍然通过，原本能无错运行的程序仍然无错运行。
+- Garcia, R., Clark, A. M., Tanter, É. (2016). "Abstracting Gradual Typing." *POPL 2016*, 429–442（[作者版](https://pleiad.cl/papers/2016/garciaAl-popl2016.pdf)）：用抽象解释给不精确的类型下语义：具体化函数把一个不精确类型映到它可能代表的精确类型的集合，抽象函数反向，二者构成 Galois 连接；类型之间的精度序与具体化集合的包含重合；静态关系按“存在某个精确实例使之成立”提升，判断的是成立的可能性。
+- Bader, J., Aldrich, J., Tanter, É. (2018). "Gradual Program Verification." *VMCAI 2018*, LNCS 10747, 25–46（[Springer](https://link.springer.com/chapter/10.1007/978-3-319-73721-8_2)）：把渐进类型的方法用于程序验证：规格用 `?` 标出不精确的部分；静态验证在必要且不矛盾时乐观地加强不精确的规格，并在这些位置插入运行期检查；规格全部精确时等同静态验证，全部不精确时等同动态验证。
+- Zimmerman, C., DiVincenzo, J., Aldrich, J. (2024). "Sound Gradual Verification with Symbolic Execution." *PACMPL* 8 (POPL), Article 85（[ACM](https://dl.acm.org/doi/10.1145/3632927)）：为基于符号执行的渐进验证给出形式化与可靠性证明，覆盖运行期检查的生成；形式化过程中找出并修正了一个已实现工具的可靠性缺陷。
+- Famelis, M., Salay, R., Chechik, M. (2012). "Partial Models: Towards Modeling and Reasoning with Uncertainty." *ICSE 2012*, 573–583（[作者版](http://www.cs.toronto.edu/~chechik/pubs/icse12.pdf)）：用部分模型表达建模者在设计期的不确定：一个部分模型在语义上代表一组经典模型（它的具体化），用标注标出可能存在、也可能不存在的元素；没有任何具体化的部分模型是不一致的；精化减少具体化；对部分模型的推理不逐个枚举具体化。
+- Omar, C., Voysey, I., Hilton, M., Aldrich, J., Hammer, M. A. (2017). "Hazelnut: A Bidirectionally Typed Structure Editor Calculus." *POPL 2017*（[arXiv](https://arxiv.org/abs/1607.04180)）：带洞（hole）的双向类型 λ 演算；编辑动作作用在静态上有意义的不完整项上，每一个编辑状态都良类型；元理论在 Agda 中机械化。
+- Omar, C., Voysey, I., Chugh, R., Hammer, M. A. (2019). "Live Functional Programming with Typed Holes." *PACMPL* 3 (POPL), Article 14（[arXiv](https://arxiv.org/abs/1805.00155)）：为不完整的函数式程序给出动态语义：空洞代表缺失的表达式或类型，非空洞包住类型不一致之处；求值遇到洞不中止，而是绕过洞继续，并记录每个洞实例所处的闭包。
+
+### 接口与契约的代数
+
+- Raclet, J.-B., Badouel, É., Benveniste, A., Caillaud, B., Legay, A., Passerone, R. (2011). "A Modal Interface Theory for Component-based Design." *Fundamenta Informaticae* 108(1–2), 119–149（[HAL](https://hal.archives-ouvertes.fr/inria-00554283)）：统一接口自动机与模态规格：模态规格的迁移分为 must（每个实现都必须有）与 may（实现可以有），没有的迁移即禁止；模态精化要求抽象规格的 must 迁移在具体规格中出现，具体规格的 may 迁移为抽象规格所允许；完整给出模态接口代数。
+- Benveniste, A., Caillaud, B., Nickovic, D., Passerone, R., Raclet, J.-B., Reinkemeier, P., Sangiovanni-Vincentelli, A., Damm, W., Henzinger, T. A., Larsen, K. G. (2018). "Contracts for System Design." *Foundations and Trends in Electronic Design Automation* 12(2–3), 124–400（[作者版](https://people.rennes.inria.fr/Albert.Benveniste/pub/ContractsMonograph2018.pdf)）：契约的元理论：契约之间有精化序，合成对精化单调，覆盖假设/保证契约、rely/guarantee、接口自动机与模态接口等具体理论；假设/保证契约是二元组 (A, G)，A 刻画组件被期望运行的环境，G 刻画组件在这些环境下的承诺。
+- Incer, I. (2022). *The Algebra of Contracts*. PhD thesis, UC Berkeley, EECS-2022-99（[技术报告](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2022/EECS-2022-99.pdf)）：把契约的运算整理成代数：商是合成的伴随，回答“已知整体规格与一部分组件时，其余组件必须满足什么”；给出假设/保证契约的商的显式公式，并把满足要求的契约全体（商集）刻画为一个区间。
+- Clarkson, M. R., Schneider, F. B. (2010). "Hyperproperties." *Journal of Computer Security* 18(6), 1157–1210（[作者版](https://www.cs.cornell.edu/fbs/publications/Hyperproperties.JCS.pdf)）：超性质是迹性质的集合，约束多次执行之间的关系，能表达信息流等单条迹表达不了的性质；安全与活性推广到超性质；精化对安全超性质适用，但与迹性质不同，精化可能破坏超性质。
+- Incer, I., Benveniste, A., Sangiovanni-Vincentelli, A., Seshia, S. A. (2022). "Hypercontracts." *NFM 2022*, LNCS 13260, 674–692（[arXiv](https://arxiv.org/abs/2106.02449)）：环境与实现都用超性质表达的假设/保证形式，带精化、合成与商；其中的 conic hypercontracts 以假设/保证契约为特例。
+
+### 从模型发现定律
+
+- Smallbone, N., Johansson, M., Claessen, K., Algehed, M. (2017). "Quick Specifications for the Busy Programmer." *Journal of Functional Programming* 27, e18（[作者版](https://smallbone.se/papers/quickspec2.pdf)）：QuickSpec 2：给定一组函数与测试数据生成器，按项的大小枚举候选等式并用测试筛选，得出这组函数满足的等式定律；能由已发现定律推出的候选不再测试；输出的定律只经过测试，没有证明。
+
+### 意图与形式之间
+
+- Lahiri, S. K. (2024). "Evaluating LLM-driven User-Intent Formalization for Verification-Aware Languages." *FMCAD 2024*, 142–147（[arXiv](https://arxiv.org/abs/2406.09757)）：检查实现是否满足规格可以机械地定义，但没有算法能保证规格本身正确表达了用户意图；以测试作为代理判定者定义两项度量：规格在全部验证测试上接受参考实现（正确性），规格拒绝参考实现的变异输出（完备性）；基准集作者标为强规格的一份 Dafny 规格，在变异测试下完备性只有 0.6。
+- Sun, C., Sheng, Y., Padon, O., Barrett, C. (2024). "Clover: Closed-Loop Verifiable Code Generation." *SAIV 2024*, LNCS, 134–155（[arXiv](https://arxiv.org/abs/2310.17807)）：对代码、形式标注与自然语言说明做闭环一致性检查：由其中一份生成另一份再与原件比较，并用验证器检查代码满足标注；论文的假设是检查全部通过时，代码相对标注正确、标注完整刻画功能、说明准确反映代码；在 Dafny 上评估。
+
+### 异构规格
+
+- Object Management Group (2018). *The Distributed Ontology, Model, and Specification Language (DOL)*, Version 1.0（[OMG](https://www.omg.org/spec/DOL/)）：一种元语言，组织用不同逻辑写成的本体、模型与规格及它们之间的映射；语义建在由多个 institution 及其态射、余态射组成的逻辑图上；由 Heterogeneous Tool Set（Hets）实现。

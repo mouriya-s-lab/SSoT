@@ -193,8 +193,10 @@ skill 之间不互相调用：写作 skill 不派评审，也不自己接着做�
 | `ssot-write-contract`（元素 E） | E 的父元素的视图 |
 | `ssot-write-behavior`（模块 Q） | Q 接进来的每个契约模块（Q 还不存在时取 `reason` 里列出的盒子）所属元素的父元素的视图；可以为空 |
 
+V 从 `.gen/structure.json`（有解释变体时是各解释的 `.gen/structure@<解释名>.json`；元素的 `parent` 与 `contract` 模块名、视图的 `of`）与契约、行为文件里的 import 求出。理论、契约与行为切片求 V 时读这些，它们属于这三种切片与对应评审的「可读」。
+
 1. **开始。** 运行 `git rev-parse HEAD` 记下开始时的提交。
-2. **检查。** 写完运行 `ssot gen <design>`，再对 V 中每个视图运行 `ssot check <design> --scope <视图>`；V 为空时运行全量 `ssot check <design>`。诊断按第八节处理：本切片要修的 error 在本切片内修；其余 error（本切片的改动让下游切片报出的，或 `--scope` 一并报告的别的切片的诊断）写进输出，交给拥有它的切片，不改那些文件；info 交给评审。退出码 `3` 是验证没做完，如实写进输出，不当作通过。
+2. **检查。** 写完运行 `ssot gen <design>`，再对 V 中每个视图运行 `ssot check <design> --scope <视图>`；V 为空时运行全量 `ssot check <design>`。诊断按第八节处理：本切片要修的 error 在本切片内修；其余 error（本切片的改动让下游切片报出的，或 `--scope` 一并报告的别的切片的诊断）写进输出，交给拥有它的切片，不改那些文件；它们让 `check` 以 `1` 退出，但不阻止本切片交付。info 交给评审。退出码 `3` 是验证没做完，如实写进输出，不当作通过。
 3. **自查。** 运行 `ssot render <design>`，按载体 skill 的评审一节看本切片的图；看不懂的先改。
 4. **交付。** 对 V 中每个视图运行 `ssot check <design> --scope <视图> --base <开始时的提交>`；V 为空时改用 `--scope index --base <开始时的提交>`，它只列越界改动，不代替全量检查。清单列出逻辑视图之外的改动，逐项写明归属：保留归本切片「可改」的改动，其余撤回，写进交付。再运行 `ssot render <design>`，按 skill 的「输出」交付。
 

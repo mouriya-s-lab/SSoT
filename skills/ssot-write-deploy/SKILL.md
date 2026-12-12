@@ -14,9 +14,9 @@ hide: true
 |---|---|
 | 输入 | D 的 id；交给本切片的 `reason`（如评审的发现） |
 | 可读 | `structure/*.c4` 的 `deployment` 块与部署视图 D；逻辑模型里全部元素的 fqn、种类、标题与描述；`ssot check`、`ssot render` 的输出 |
-| 可改 | `structure/*.c4` 里 N 的定义块及其中嵌套的全部内容：节点的标题、描述、标签（含信任边界标签）、子节点与实例；部署视图 D（不存在时新建）的 `include`、`exclude`、`title` 与 `description`；`specification` 块里 N 要用而尚未声明的 `deploymentNode` 种类与标签。不改 D 之外的节点、别的视图、逻辑模型、`theory/`、`contract/`、`behavior/`、`.gen/` |
-| 可运行 | `ssot gen <design>`；`ssot check <design> --scope index`（交付前加 `--base <开始时的提交>`）；`ssot render <design>` |
-| 输出 | 改了哪些节点与实例；`check` 的结果；交给结构评审的材料：`ssot render` 列出的 C4 图片路径与顺序（评审的 `scope` 为 D 的 id） |
+| 可改 | `structure/*.c4` 里 N 的定义块及其中嵌套的全部内容：节点的标题、描述、标签（含信任边界标签）、子节点与实例；部署视图 D（不存在时新建）的 `include`、`exclude`、`title` 与 `description`；`specification` 块里 N 要用而尚未声明的 `deploymentNode` 种类与标签。这些内容所在文件有解释变体（`structure/<文件名>@<解释名>.c4`）时，各变体里的同一部分也归本切片。不改 D 之外的节点、别的视图、逻辑模型、`theory/`、`contract/`、`behavior/`、`.gen/` |
+| 可运行 | `ssot gen <design>`；`ssot check <design> --scope index`（交付前加 `--base <开始时的提交>`；有解释变体时自动逐个解释运行）；`ssot render <design>`（有解释变体时加 `--reading <解释名>`，对切片涉及的每个解释各运行一次） |
+| 输出 | 改了哪些节点与实例；`check` 的结果；交给结构评审的材料：`ssot render` 列出的 C4 图片路径与顺序（评审的 `scope` 为 D 的 id；有解释变体时每个解释一套，注明解释名） |
 | 上抛 | 第三步的情形 |
 
 ## 一、写节点

@@ -28,7 +28,8 @@ export function obligationRules(
       case "UNPROVED":
       case "MAYBE":
       case "UNCHECKED":
-        diagnostics.push(diag("contract.po", subject, vdmPosition(po.location), details, "info"));
+      case "TIMEOUT":
+        diagnostics.push(diag("po.unknown", subject, vdmPosition(po.location), `未知：工具既没有证明，也没有找到反例；${details}`, "info"));
         break;
       default:
         return assertNever(po.status);

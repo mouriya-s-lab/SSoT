@@ -4,6 +4,7 @@ import type { C4Element, Structure } from "../compile/likec4";
 import type { QuintModule } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
+import { MODEL_PREFIX } from "../gen/contract";
 import { ancestors, elementOfModule, isBusiness } from "../model";
 import { opaqueEncoding } from "../opaque";
 
@@ -82,19 +83,22 @@ function id(x: Json | undefined): number | null {
 
 interface QuintUses {
   readonly types: ReadonlySet<string>;
+  readonly functions: ReadonlySet<string>;
   readonly operations: ReadonlySet<string>;
   readonly structReads: ReadonlySet<string>;
 }
 
 function quintUses(project: VdmProject, behavior: readonly QuintModule[]): QuintUses {
-  const types = new Set<string>(), operations = new Set<string>(), structReads = new Set<string>();
+  const types = new Set<string>(), functions = new Set<string>(), operations = new Set<string>(), structReads = new Set<string>();
   const generated = new Set(project.modules.map((m) => m.name));
+  const userTypes = new Set(project.modules.flatMap((m) => m.definitions.flatMap((d) => (d.category === "type" ? [`${m.name}\`${d.name}`] : []))));
   for (const q of behavior) {
     const ir: Json = JSON.parse(readFileSync(q.typecheckOut, "utf8"));
     const root = object(ir);
     const table = object(root?.table), inferred = object(root?.types);
     const resolved = (node: Json | undefined) => id(table?.[String(id(node))]);
-    const typedefs = new Map<number, string>(), variants = new Map<number, string>(), ports = new Map<number, string>();
+    const typedefs = new Map<number, string>(), variants = new Map<number, string>(), ports = new Map<number, string>(), pureDefs = new Map<number, string>();
+    const signatures = new Map<number, Json>(), expanded = new Set<number>();
     const definitions = new Map<number, JsonObject>();
     let declarations: readonly Json[] = [];
     for (const entry of array(root?.modules) ?? []) {
@@ -115,7 +119,13 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         if (d?.kind !== "def" || typeof d.id !== "number" || typeof d.name !== "string") continue;
         const expr = object(d.expr);
         const body = expr?.kind === "lambda" ? object(expr.expr) : expr;
-        if (body?.kind !== "app" || body.opcode !== "variant") continue;
+        if (body?.kind !== "app" || body.opcode !== "variant") {
+          if (d.qualifier === "puredef" || d.qualifier === "pureval") {
+            pureDefs.set(d.id, `${m.name}\`${d.name}`);
+            if (d.typeAnnotation !== undefined) signatures.set(d.id, d.typeAnnotation);
+          }
+          continue;
+        }
         const annotation = object(d.typeAnnotation);
         const result = annotation?.kind === "oper" ? object(annotation.res) : annotation;
         if (result?.kind !== "const") continue;
@@ -186,14 +196,30 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
       const named = keys.length > 0 ? keys : shapes.get(shapeOf(type, visited) ?? "") ?? [];
       for (const key of named) readStructure(key);
     }
+    function expand(target: number, signature: Json | undefined): void {
+      if (signature === undefined || expanded.has(target)) return;
+      expanded.add(target);
+      walk(signature);
+    }
     function walk(node: Json): void {
       if (isArray(node)) return node.forEach(walk);
       const n = object(node);
       if (!n) return;
       const target = resolved(n);
       if (target !== null) {
-        const type = typedefs.get(target), variant = variants.get(target), port = ports.get(target);
-        if (type !== undefined) types.add(type);
+        const type = typedefs.get(target), variant = variants.get(target), port = ports.get(target), pure = pureDefs.get(target);
+        if (type !== undefined) {
+          types.add(type);
+          const cut = type.indexOf("`") + 1;
+          if (type.startsWith(MODEL_PREFIX, cut) && !userTypes.has(type)) {
+            functions.add(`${type.slice(0, cut)}${type.slice(cut + MODEL_PREFIX.length)}`);
+            expand(target, definitions.get(target));
+          }
+        }
+        if (pure !== undefined) {
+          functions.add(pure);
+          expand(target, signatures.get(target));
+        }
         if (variant !== undefined) readStructure(variant);
         if (port !== undefined) operations.add(port);
       }
@@ -206,7 +232,7 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
     }
     declarations.forEach(walk);
   }
-  return { types, operations, structReads };
+  return { types, functions, operations, structReads };
 }
 
 function quintConsumes(
@@ -220,9 +246,9 @@ function quintConsumes(
     case "type": return uses.types.has(key);
     case "operation": return uses.operations.has(key);
     case "function":
-      return activeConstructors.has(d.name) ||
+      return activeConstructors.has(d.name) || uses.functions.has(key) ||
         (isTheory && d.name.startsWith("law_") && d.result.type.kind === "bool" && d.post !== null);
-    case "value": return false;
+    case "value": return uses.functions.has(key);
     default: return assertNever(d);
   }
 }

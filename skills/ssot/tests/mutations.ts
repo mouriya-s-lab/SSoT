@@ -208,10 +208,10 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-names-quint",
     expect: "gen.names",
-    description: "导出类型名与 Quint 内建名冲突（生成的 Quint 被 Quint 拒绝）",
+    description: "导出类型名与生成的 Quint 变体构造器重名（生成的 Quint 被 Quint 拒绝）",
     edits: [
-      { file: API, find: "  types struct Reply", replace: "  types struct Reply; struct Rec" },
-      { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  Reply = <Accepted> | <Rejected>;\n  Rec :: n : nat;" },
+      { file: API, find: "  types struct Reply", replace: "  types struct Reply; struct Reply_Accepted" },
+      { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  Reply = <Accepted> | <Rejected>;\n  Reply_Accepted :: n : nat;" },
     ],
     regen: false,
   },

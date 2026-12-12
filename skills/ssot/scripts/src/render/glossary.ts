@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { QuintModule } from "../compile/quint";
 import type { VdmModule } from "../compile/vdm";
+import { REQ_LIST_SOURCE, REQ_TOKEN, precedingComments, stripReqPrefix } from "../reqrefs";
 
 export interface LabelInfo {
   readonly title: string;
@@ -127,20 +128,8 @@ function parseInlineComment(line: string, prefix: "--" | "//"): string | null {
   return text === "" ? null : text;
 }
 
-function precedingComments(lines: readonly string[], lineIndex: number, prefix: "--" | "//"): string[] {
-  const out: string[] = [];
-  for (let i = lineIndex - 1; i >= 0; i--) {
-    const trimmed = (lines[i] ?? "").trim();
-    if (!trimmed.startsWith(prefix)) break;
-    const text = trimmed.slice(prefix.length).trim();
-    if (/^-{3,}/.test(text) || /^={3,}/.test(text)) break;
-    if (text !== "") out.unshift(text);
-  }
-  return out;
-}
-
-const REQ_ONLY = /^REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*$/i;
-const REQ_PREFIX = /^(REQ[-–—]\d+(?:[\s,、，]+REQ[-–—]\d+)*)\s*[：:]\s*(.+)$/i;
+const REQ_ONLY = new RegExp(`^${REQ_LIST_SOURCE}$`, "i");
+const REQ_LEADING = new RegExp(`^${REQ_TOKEN}`, "i");
 
 function splitLabel(comments: readonly string[], inline: string | null, fallback: string): LabelInfo {
   const raw = inline !== null ? [inline, ...comments] : [...comments];
@@ -156,9 +145,9 @@ function splitLabel(comments: readonly string[], inline: string | null, fallback
   if (source.length === 0) return { title: fallback, description: reqLines.join("、") };
   const first = source[0]!;
   const rest = source.slice(1).join(" ").trim();
-  const reqMatch = REQ_PREFIX.exec(first);
-  if (reqMatch) {
-    const body = reqMatch[2]!.trim();
+  const unprefixed = stripReqPrefix(first);
+  if (unprefixed !== first && unprefixed !== "") {
+    const body = unprefixed.trim();
     const parts = splitShortTitle(body);
     if (parts !== null) return { title: parts.title, description: `${reqTag}${[first, rest].filter(Boolean).join(" ")}` };
     return { title: fallback, description: `${reqTag}${[first, rest].filter(Boolean).join(" ")}` };
@@ -173,7 +162,7 @@ function splitShortTitle(line: string): { readonly title: string; readonly rest:
   const match = /^([^：:。；;]{1,22})[：:]\s*(.*)$/.exec(line);
   if (!match) return null;
   const candidate = match[1]!.trim();
-  if (candidate === "" || /^REQ[-–—]\d+/i.test(candidate)) return null;
+  if (candidate === "" || REQ_LEADING.test(candidate)) return null;
   return { title: candidate, rest: match[2]!.trim() };
 }
 

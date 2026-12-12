@@ -1,0 +1,524 @@
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { loadDiagramTools } from "../../scripts/src/install";
+import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
+import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
+
+const BASE = join(import.meta.dir, "..", "base");
+const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+
+const FN_THEORY = `module fn_theory
+exports
+  types Id
+  functions
+    double : nat -> nat;
+    pick : set of Id +> Id;
+    halve : nat +> nat;
+    pending : nat -> nat;
+    applyTwice : (nat -> nat) * nat -> nat;
+    law_double : nat +> bool
+definitions
+types
+  Id = token
+functions
+  double : nat -> nat
+  double(n) == n + n;
+
+  pick(s : set of Id) r : Id
+  pre s <> {}
+  post r in set s;
+
+  halve(n : nat) r : nat
+  pre n mod 2 = 0
+  post r + r = n;
+
+  pending : nat -> nat
+  pending(n) == is not yet specified;
+
+  applyTwice : (nat -> nat) * nat -> nat
+  applyTwice(f, n) == f(f(n));
+
+  law_double : nat +> bool
+  law_double(n) == double(n) = n * 2
+  post RESULT
+end fn_theory
+`;
+
+interface EmbeddedDiagram {
+  readonly id: string;
+  readonly parent: string | null;
+  readonly content: { readonly kind: "svg" } | { readonly kind: "html"; readonly body: string };
+}
+
+function embedded(indexPath: string): readonly EmbeddedDiagram[] {
+  const match = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(readFileSync(indexPath, "utf8"));
+  assert.ok(match !== null, "index.html 应当包含 ssot-data 数据块");
+  const site = JSON.parse(match[1]!) as { readonly diagrams: readonly EmbeddedDiagram[] };
+  return site.diagrams;
+}
+
+function htmlOf(diagrams: readonly EmbeddedDiagram[], id: string): string {
+  const d = diagrams.find((x) => x.id === id);
+  assert.ok(d !== undefined && d.content.kind === "html", `缺少 HTML 图 ${id}`);
+  return d.content.body;
+}
+
+async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (ready()) return;
+    await Bun.sleep(200);
+  }
+  assert.fail(`${ms} ms 内没有等到：${what}`);
+}
+
+async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
+  const decoder = new TextDecoder();
+  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
+}
+
+export const verifyTheoryExamples = (): Promise<Verdict> => counted(theoryBoardChecks);
+
+async function theoryBoardChecks(): Promise<number> {
+  let checks = 0;
+  const root = mkdtempSync("/tmp/ssot-theory-examples-");
+  const project = join(root, "project"), design = join(project, "design"), out = join(root, "render");
+  mkdirSync(project);
+  Bun.spawnSync(["git", "init", "-q", project]);
+  cpSync(BASE, design, { recursive: true });
+  mkdirSync(join(design, "theory"));
+  writeFileSync(join(design, "theory", "fn_theory.vdmsl"), FN_THEORY);
+  try {
+    const gen = Bun.spawnSync(["bun", SSOT, "gen", design]);
+    assert.equal(gen.exitCode, 0, gen.stdout.toString());
+    const render = Bun.spawnSync(["bun", SSOT, "render", design, "--out", out]);
+    const listing = render.stdout.toString();
+    assert.equal(render.exitCode, 0, `${listing}${render.stderr.toString()}`);
+    const ids = listing.trim().split("\n").map((line) => line.split("\t")[1]);
+    const at = (id: string): number => ids.indexOf(id);
+    assert.ok(at("theory:fn_theory") >= 0 && at("examples:fn_theory") === at("theory:fn_theory") + 1, `examples:fn_theory 紧跟 theory:fn_theory：${ids.join(", ")}`);
+    assert.ok(at("examples:fn_theory") < at("types:fn_theory"), `examples:fn_theory 在 types:fn_theory 之前：${ids.join(", ")}`);
+    const png = join(out, "examples-fn_theory.png");
+    assert.ok(existsSync(png) && statSync(png).size > 0, "导出 examples-fn_theory.png");
+    checks += 3;
+
+    const output: string[] = [];
+    const server = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    void collect(server.stdout, output);
+    void collect(server.stderr, output);
+    const text = (): string => output.join("");
+    const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
+    try {
+      await until(() => {
+        if (server.exitCode !== null) assert.fail(`ssot serve 以 ${server.exitCode} 退出：\n${text()}`);
+        return text().includes("已重画：");
+      }, 180_000, `ssot serve 第一次重画：\n${text()}`);
+      const diagrams = embedded(indexPath);
+      const board = diagrams.find((d) => d.id === "examples:fn_theory");
+      assert.ok(board !== undefined && board.parent === "theory:fn_theory", "函数举例页挂在理论代数页之下");
+      assert.ok(htmlOf(diagrams, "theory:fn_theory").includes('data-open="examples:fn_theory"'), "理论代数页有进入函数举例的下钻入口");
+      const body = htmlOf(diagrams, "examples:fn_theory");
+      assert.ok(body.includes("double(1)") && body.includes("<strong>2</strong>"), "显式函数给出计算结果");
+      assert.ok(body.includes("显式函数：结果由函数体唯一确定"), "显式函数没有后置反例时写明结果唯一");
+      assert.ok(body.includes("pick(i1、i2)") && body.includes("规格允许以上 2 种结果任选其一，规格不规定选哪个"), "隐式函数列出全部允许结果并注明规格不规定选哪个");
+      assert.ok(body.includes("调用 halve(1)"), "pre 配它拒绝的最小输入");
+      assert.ok(body.includes("被排除的错误做法：调用 halve(0)"), "隐式函数 post 配它排除的最近错误结果");
+      assert.ok(body.includes("未生成例子：函数体尚未规定（is not yet specified），没有可计算的结果"), "is not yet specified 的函数写明原因");
+      assert.match(body, /未生成例子：类型 [^<]*不能枚举例子/, "枚举不了的类型写明原因");
+      assert.ok(!body.includes('data-node="port:law_double"'), "law_* 不进函数举例");
+      checks += 10;
+
+      const { chromium } = await loadDiagramTools();
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+        const errors: string[] = [];
+        page.on("pageerror", (err) => errors.push(err.message));
+        await page.goto(`${pathToFileURL(indexPath).href}#/theory%3Afn_theory`);
+        const drill = page.locator('#sheet-host .drill-card[data-open="examples:fn_theory"]');
+        await drill.first().waitFor();
+        await drill.first().click();
+        await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
+        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
+        const sheet = await page.locator("#sheet-host").innerText();
+        assert.ok(sheet.includes("函数举例") && sheet.includes("显式函数：结果由函数体唯一确定") && sheet.includes("未生成例子：函数体尚未规定"), sheet);
+        assert.ok(!sheet.includes("law_double"), "交互页的函数举例不含 law_*");
+        await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
+        await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
+        await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`);
+        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
+        assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+        checks += 4;
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      server.kill();
+      await server.exited;
+    }
+    return checks;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+interface EmbeddedSite {
+  readonly diagrams: readonly EmbeddedDiagram[];
+  readonly workbench: { readonly contracts: Readonly<Record<string, WorkbenchContract>> };
+}
+
+interface Served {
+  readonly indexPath: string;
+  readonly site: EmbeddedSite;
+}
+
+function embeddedSite(indexPath: string): EmbeddedSite {
+  const match = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(readFileSync(indexPath, "utf8"));
+  assert.ok(match !== null, "index.html 应当包含 ssot-data 数据块");
+  return JSON.parse(match[1]!) as EmbeddedSite;
+}
+
+async function withServed<T>(label: string, theory: Readonly<Record<string, string>>, body: (served: Served) => Promise<T>): Promise<T> {
+  const root = mkdtempSync(`/tmp/ssot-${label}-`);
+  const project = join(root, "project"), design = join(project, "design");
+  mkdirSync(project);
+  Bun.spawnSync(["git", "init", "-q", project]);
+  cpSync(BASE, design, { recursive: true });
+  mkdirSync(join(design, "theory"));
+  for (const [file, text] of Object.entries(theory)) writeFileSync(join(design, "theory", file), text);
+  const output: string[] = [];
+  const text = (): string => output.join("");
+  let server: ReturnType<typeof Bun.spawn> | null = null;
+  try {
+    const gen = Bun.spawnSync(["bun", SSOT, "gen", design]);
+    assert.equal(gen.exitCode, 0, `${gen.stdout.toString()}${gen.stderr.toString()}`);
+    const started = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    server = started;
+    void collect(started.stdout, output);
+    void collect(started.stderr, output);
+    await until(() => {
+      if (started.exitCode !== null) assert.fail(`ssot serve 以 ${started.exitCode} 退出：\n${text()}`);
+      return text().includes("已重画：");
+    }, 180_000, `ssot serve 第一次重画：\n${text()}`);
+    const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
+    return await body({ indexPath, site: embeddedSite(indexPath) });
+  } finally {
+    if (server !== null) {
+      server.kill();
+      await server.exited;
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+interface Viewed {
+  readonly sheet: string;
+  readonly cards: Readonly<Record<string, string>>;
+}
+
+async function viewExamples(indexPath: string, module: string, ready: string, ports: readonly string[]): Promise<Viewed> {
+  const { chromium } = await loadDiagramTools();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.goto(`${pathToFileURL(indexPath).href}#/examples%3A${module}`);
+    try {
+      await page.waitForFunction((needle) => (document.getElementById("sheet-host")?.textContent ?? "").includes(needle), ready, { timeout: 30_000 });
+    } catch {
+      assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
+    }
+    const sheet = await page.locator("#sheet-host").innerText();
+    const cards: Record<string, string> = {};
+    for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
+    assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+    return { sheet, cards };
+  } finally {
+    await browser.close();
+  }
+}
+
+function operationOf(site: EmbeddedSite, module: string, name: string): WorkbenchContractOp {
+  const op = site.workbench.contracts[module]?.operations.find((o) => o.name === name);
+  assert.ok(op !== undefined, `workbench 里没有 ${module}\`${name}`);
+  return op;
+}
+
+function previewOf(site: EmbeddedSite, module: string, name: string): WorkbenchExamplePreview {
+  const preview = operationOf(site, module, name).examples;
+  assert.ok(preview !== null && preview.skipped === null, `${module}\`${name} 应当有举例`);
+  return preview;
+}
+
+const callsOf = (preview: WorkbenchExamplePreview): readonly string[] => preview.allowedCases.map((c) => c.callPlain);
+
+const resultsOf = (preview: WorkbenchExamplePreview, call: string): readonly (string | null)[] =>
+  preview.allowedCases.find((c) => c.callPlain === call)?.outcomes.map((o) => o.resultPlain) ?? [];
+
+const INV_THEORY = `module board_inv
+exports
+  types struct Even; struct Pos; struct R
+  functions
+    evx : nat -> Even;
+    posd : Pos -> nat;
+    mkr : nat * nat -> R;
+    evr : nat +> Even
+definitions
+types
+  Even = nat inv e == e mod 2 = 0;
+  Pos = nat inv p == p > 0;
+  R :: a : nat b : nat inv mk_R(a, b) == a < b;
+functions
+  evx : nat -> Even
+  evx(n) == n + 1;
+
+  posd : Pos -> nat
+  posd(p) == p;
+
+  mkr : nat * nat -> R
+  mkr(a, b) == mk_R(a, b);
+
+  evr(n : nat) r : Even
+  post r > n and r <= n + 2;
+end board_inv
+`;
+
+export function verifyTheoryInvariants(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    await withServed("theory-inv", { "board_inv.vdmsl": INV_THEORY }, async ({ site }) => {
+      const evx = previewOf(site, "board_inv", "evx");
+      ok(!callsOf(evx).includes("evx(0)"), `evx(0) 的结果 1 违反 Even 的 inv，不能当例子：${callsOf(evx).join(", ")}`);
+      ok(callsOf(evx).includes("evx(1)") && resultsOf(evx, "evx(1)").join() === "2", `evx(1) 的结果 2 满足 inv，照常给出：${JSON.stringify(evx.allowedCases)}`);
+      ok(evx.allowedCases.every((c) => c.outcomes.every((o) => Number(o.resultPlain) % 2 === 0)), "evx 列出的每个结果都是偶数");
+
+      const posd = previewOf(site, "board_inv", "posd");
+      ok(!callsOf(posd).includes("posd(0)"), `posd(0) 的输入 0 违反 Pos 的 inv，不能当例子：${callsOf(posd).join(", ")}`);
+      ok(callsOf(posd).includes("posd(1)"), `posd(1) 满足 inv，照常给出：${callsOf(posd).join(", ")}`);
+
+      const mkr = previewOf(site, "board_inv", "mkr");
+      ok(!callsOf(mkr).includes("mkr(1, 0)"), `mkr(1, 0) 构造出违反 R 的 inv 的记录，不能当例子：${callsOf(mkr).join(", ")}`);
+      ok(callsOf(mkr).includes("mkr(0, 1)"), `mkr(0, 1) 满足 inv，照常给出：${callsOf(mkr).join(", ")}`);
+
+      const evr = previewOf(site, "board_inv", "evr");
+      ok(resultsOf(evr, "evr(0)").join() === "2", `evr(0) 允许的结果只有 2：奇数 1 不是 Even：${JSON.stringify(evr.allowedCases)}`);
+      ok(evr.wrongs.every((w) => !(w.counterexample ?? "").includes("「1」")), `post 的错误结果不拿违反 Even 的 1 当对照：${JSON.stringify(evr.wrongs)}`);
+
+      const board = site.diagrams.find((d) => d.id === "examples:board_inv");
+      ok(board !== undefined && board.content.kind === "html", "有 examples:board_inv 静态页");
+      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
+      ok(!body.includes("<td>evx(0)</td>") && !body.includes("<td>posd(0)</td>") && !body.includes("<td>mkr(1, 0)</td>"), "静态页的例子表也不含违反 inv 的输入");
+      ok(body.includes("<td>evx(1)</td>") && body.includes("<td>mkr(0, 1)</td>"), "静态页的例子表含满足 inv 的输入");
+    });
+  });
+}
+
+const ERR_THEORY = `module board_err
+exports
+  functions
+    dv : nat * nat -> nat;
+    boom : nat -> nat;
+    chk : nat * nat -> nat;
+    quo : nat * nat +> nat;
+    safe : nat -> nat
+definitions
+functions
+  dv : nat * nat -> nat
+  dv(a, b) == a div b;
+
+  boom : nat -> nat
+  boom(n) == n div (n - n);
+
+  chk : nat * nat -> nat
+  chk(a, b) == a div b
+  pre a < 2;
+
+  quo(a : nat, b : nat) r : nat
+  post r = a div b;
+
+  safe : nat -> nat
+  safe(n) == n + 1;
+end board_err
+`;
+
+function cardOf(body: string, port: string): string {
+  const at = body.indexOf(`data-node="port:${port}"`);
+  assert.ok(at >= 0, `静态页没有 ${port} 的卡片`);
+  const end = body.indexOf("</section>", at);
+  return body.slice(at, end);
+}
+
+export function verifyTheoryErrored(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    await withServed("theory-err", { "board_err.vdmsl": ERR_THEORY }, async ({ indexPath, site }) => {
+      const covered = (name: string) => previewOf(site, "board_err", name).coverage;
+      ok(covered("dv")?.errored === "例子范围内有 3 个输入求值出错，例如 dv(0, 0)", `dv(a, 0) 求值出错：3 个输入，最小的是 dv(0, 0)：${JSON.stringify(covered("dv"))}`);
+      ok(covered("boom")?.errored === "例子范围内有 3 个输入求值出错，例如 boom(0)", `boom 的每个输入都求值出错：${JSON.stringify(covered("boom"))}`);
+      ok(covered("chk")?.errored === "例子范围内有 2 个输入求值出错，例如 chk(0, 0)", `满足 pre 的输入里 b = 0 的 2 个求值出错：${JSON.stringify(covered("chk"))}`);
+      ok(covered("quo")?.errored === "例子范围内有 3 个输入求值出错，例如 quo(0, 0)", `隐式函数的 post 在 b = 0 时对每个候选结果都求值出错：${JSON.stringify(covered("quo"))}`);
+      ok(covered("safe")?.errored === null && covered("safe")?.unrestricted === "无前置限制：任何输入均可调用。", `没有出错输入的函数照常写无前置限制：${JSON.stringify(covered("safe"))}`);
+      ok(callsOf(previewOf(site, "board_err", "boom")).length === 0, "boom 没有任何能求出值的输入，不列例子");
+
+      const board = site.diagrams.find((d) => d.id === "examples:board_err");
+      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
+      ok(body !== "", "有 examples:board_err 静态页");
+      const boom = cardOf(body, "boom"), dv = cardOf(body, "dv"), chk = cardOf(body, "chk"), safe = cardOf(body, "safe");
+      ok(boom.includes("无前置限制，但例子范围内有 3 个输入求值出错，例如 boom(0)") && !boom.includes("任何输入均可调用"), `静态页 boom 卡片注明出错输入，不再声称任何输入均可调用：${boom}`);
+      ok(dv.includes("例子范围内有 3 个输入求值出错，例如 dv(0, 0)") && !dv.includes("任何输入均可调用"), "静态页 dv 卡片注明出错输入");
+      ok(chk.includes("例子范围内有 2 个输入求值出错，例如 chk(0, 0)") && chk.includes("<li>"), "静态页 chk 卡片在拒绝反例之外另注明出错输入");
+      ok(safe.includes("无前置限制：任何输入均可调用。"), "静态页 safe 卡片保持原话");
+
+      const viewed = await viewExamples(indexPath, "board_err", "求值出错", ["boom", "dv", "chk", "safe"]);
+      ok(viewed.cards.boom!.includes("无前置限制，但例子范围内有 3 个输入求值出错，例如 boom(0)") && !viewed.cards.boom!.includes("任何输入均可调用"), `交互页 boom 卡片：${viewed.cards.boom}`);
+      ok(viewed.cards.dv!.includes("例子范围内有 3 个输入求值出错，例如 dv(0, 0)"), `交互页 dv 卡片：${viewed.cards.dv}`);
+      ok(viewed.cards.chk!.includes("例子范围内有 2 个输入求值出错，例如 chk(0, 0)"), `交互页 chk 卡片：${viewed.cards.chk}`);
+      ok(viewed.cards.safe!.includes("无前置限制：任何输入均可调用。"), `交互页 safe 卡片：${viewed.cards.safe}`);
+    });
+  });
+}
+
+const CAP_THEORY = `module board_cap
+exports
+  functions
+    many6 : nat * nat * nat * nat * nat * nat -> nat;
+    tri : nat +> nat * nat * nat;
+    small : nat -> nat
+definitions
+functions
+  many6 : nat * nat * nat * nat * nat * nat -> nat
+  many6(a, b, c, d, e, f) == a + b + c + d + e + f;
+
+  tri(n : nat) r : nat * nat * nat
+  post let mk_(a, b, c) = r in a + b + c = n;
+
+  small : nat -> nat
+  small(n) == n + n;
+end board_cap
+`;
+
+export function verifyTheoryIncomplete(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    await withServed("theory-cap", { "board_cap.vdmsl": CAP_THEORY }, async ({ indexPath, site }) => {
+      const covered = (name: string) => previewOf(site, "board_cap", name).coverage;
+      ok(covered("many6")?.incomplete?.includes("例子不完整") === true, `many6 有 729 个输入超过 512 的上限：${JSON.stringify(covered("many6"))}`);
+      ok(covered("tri")?.incomplete?.includes("例子不完整") === true, `tri 的结果有 27 个超过 24 的上限：${JSON.stringify(covered("tri"))}`);
+      ok(covered("small")?.incomplete === null, `small 枚举完整，不加说明：${JSON.stringify(covered("small"))}`);
+
+      const board = site.diagrams.find((d) => d.id === "examples:board_cap");
+      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
+      ok(body !== "", "有 examples:board_cap 静态页");
+      ok(cardOf(body, "many6").includes("例子不完整") && cardOf(body, "tri").includes("例子不完整"), "静态页的 many6、tri 卡片写「例子不完整」");
+      ok(!cardOf(body, "small").includes("例子不完整"), "静态页的 small 卡片没有「例子不完整」");
+
+      const viewed = await viewExamples(indexPath, "board_cap", "例子不完整", ["many6", "tri", "small"]);
+      ok(viewed.cards.many6!.includes("例子不完整") && viewed.cards.tri!.includes("例子不完整"), `交互页的 many6、tri 卡片写「例子不完整」：${viewed.cards.many6}`);
+      ok(!viewed.cards.small!.includes("例子不完整"), "交互页的 small 卡片没有「例子不完整」");
+    });
+  });
+}
+
+const NONE_THEORY = `module board_none
+exports
+  types struct Id
+definitions
+types
+  Id = token
+end board_none
+`;
+
+const LAW_THEORY = `module board_law
+exports
+  functions
+    law_even : nat +> bool
+definitions
+functions
+  law_even : nat +> bool
+  law_even(n) == n mod 2 = 0 or n mod 2 = 1
+  post RESULT
+end board_law
+`;
+
+export function verifyTheoryNoFunctions(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    await withServed("theory-none", { "board_none.vdmsl": NONE_THEORY, "board_law.vdmsl": LAW_THEORY }, async ({ indexPath, site }) => {
+      const sentence = "本理论模块没有导出的非定律函数。";
+      for (const module of ["board_none", "board_law"]) {
+        const board = site.diagrams.find((d) => d.id === `examples:${module}`);
+        ok(board !== undefined && board.content.kind === "html" && board.content.body.includes(sentence), `静态页 examples:${module} 写明没有导出的非定律函数`);
+        const viewed = await viewExamples(indexPath, module, sentence, []);
+        ok(viewed.sheet.includes(sentence), `交互页 #/examples:${module} 与静态页一样给出说明文字，不是空白页：${viewed.sheet}`);
+      }
+    });
+  });
+}
+
+const WORDS_THEORY = `module board_words
+exports
+  functions
+    half : nat -> nat;
+    maybe : nat +> [nat];
+    pick : nat +> set of nat;
+    either : nat +> bool;
+    upto : nat +> nat * nat * nat
+definitions
+functions
+  half : nat -> nat
+  half(n) == n div 2
+  pre n mod 2 = 0;
+
+  maybe(n : nat) r : [nat]
+  post (n = 0 => r = nil) and (n > 0 => r = n);
+
+  pick(n : nat) r : set of nat
+  post r subset {0} and card r <= n;
+
+  either(n : nat) r : bool
+  post true;
+
+  upto(n : nat) r : nat * nat * nat
+  post let mk_(a, b, c) = r in a + b + c <= n;
+end board_words
+`;
+
+export function verifyTheoryWording(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    await withServed("theory-words", { "board_words.vdmsl": WORDS_THEORY }, async ({ indexPath, site }) => {
+      const notes = (name: string): readonly string[] => previewOf(site, "board_words", name).allowedCases.flatMap((c) => c.note === null ? [] : [c.note]);
+      ok(notes("upto").includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出，规格不规定选哪个") && !notes("upto").some((n) => n.includes("以上 10 种")), `upto 的 n = 2 有 10 种结果，只列出 6 种：说列出的 6 种、另有 4 种，且 nat 只在例子范围内枚举：${JSON.stringify(notes("upto"))}`);
+      ok(JSON.stringify(notes("either")) === JSON.stringify(["规格允许以上 2 种结果任选其一，规格不规定选哪个"]), `either 的结果类型 bool 枚举完整，2 种全部列出，不加「在例子范围内」：${JSON.stringify(notes("either"))}`);
+      ok(notes("pick").some((n) => n.startsWith("在例子范围内，规格允许以上 2 种结果任选其一")), `pick 的结果类型 set of nat 只在例子范围内枚举：${JSON.stringify(notes("pick"))}`);
+
+      const refusal = previewOf(site, "board_words", "half").refusals[0];
+      ok(refusal?.plainClause === "n 能被 2 整除", `pre n mod 2 = 0 译成中文规则：${JSON.stringify(refusal)}`);
+
+      const results = (name: string, call: string): readonly (string | null)[] => resultsOf(previewOf(site, "board_words", name), call);
+      ok(JSON.stringify(results("maybe", "maybe(0)")) === JSON.stringify(["无值"]), `nil 显示为「无值」：${JSON.stringify(results("maybe", "maybe(0)"))}`);
+      ok(JSON.stringify(results("pick", "pick(0)")) === JSON.stringify(["空"]), `空集合显示为「空」：${JSON.stringify(results("pick", "pick(0)"))}`);
+
+      const board = site.diagrams.find((d) => d.id === "examples:board_words");
+      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
+      ok(body !== "", "有 examples:board_words 静态页");
+      ok(body.includes("规格允许的结果（每类情况的最小具体例子）") && !body.includes("契约允许") && !body.includes("改写后的新值"), "静态页理论板写「规格允许的结果」，不沿用契约措辞，也没有「改写后的新值」");
+      ok(cardOf(body, "upto").includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出，规格不规定选哪个"), "静态页 upto 卡片的结果个数与列出的一致");
+      ok(!cardOf(body, "either").includes("在例子范围内") && cardOf(body, "either").includes("规格允许以上 2 种结果任选其一"), "静态页 either 卡片：bool 枚举完整");
+      ok(cardOf(body, "half").includes("<strong>n 能被 2 整除</strong>"), "静态页 half 卡片把 n mod 2 = 0 写成中文规则");
+      ok(cardOf(body, "maybe").includes("无值") && !cardOf(body, "pick").includes("无值"), "静态页 maybe 卡片显示「无值」，pick 卡片不显示");
+
+      const viewed = await viewExamples(indexPath, "board_words", "规格允许的结果", ["upto", "either", "half", "maybe", "pick"]);
+      ok(!viewed.sheet.includes("契约允许") && !viewed.sheet.includes("改写后"), `交互页理论板不沿用契约措辞：${viewed.sheet.slice(0, 200)}`);
+      ok(viewed.cards.upto!.includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出"), `交互页 upto 卡片：${viewed.cards.upto}`);
+      ok(viewed.cards.half!.includes("n 能被 2 整除"), `交互页 half 卡片：${viewed.cards.half}`);
+      ok(viewed.cards.maybe!.includes("无值"), `交互页 maybe 卡片：${viewed.cards.maybe}`);
+    });
+  });
+}
+
+export const verifications: readonly VerifyCase[] = [
+  { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
+  { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
+  { id: "thex-incomplete", passed: (checks) => `${checks} 项枚举达到输入或结果上限时卡片注明「例子不完整」：workbench、静态页与交互页；枚举完整的函数不加说明`, run: verifyTheoryIncomplete },
+  { id: "thex-errored", passed: (checks) => `${checks} 项求值出错的输入不被悄悄跳过：workbench、静态页与交互页的卡片注明个数与一个例子，不再声称任何输入均可调用`, run: verifyTheoryErrored },
+  { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
+];

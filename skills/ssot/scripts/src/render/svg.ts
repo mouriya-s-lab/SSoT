@@ -101,8 +101,9 @@ const PO_STYLE: Readonly<Record<POStatus, { readonly color: string; readonly nam
   FAILED: { color: "#d63a3a", name: "failed" },
   UNPROVED: { color: "#8a96a3", name: "unproved" },
   UNCHECKED: { color: "#b9c1c9", name: "unchecked" },
+  TIMEOUT: { color: "#b9c1c9", name: "timeout" },
 };
-const PO_ORDER: readonly POStatus[] = ["FAILED", "MAYBE", "UNPROVED", "UNCHECKED", "PROVABLE"];
+const PO_ORDER: readonly POStatus[] = ["FAILED", "MAYBE", "UNPROVED", "UNCHECKED", "TIMEOUT", "PROVABLE"];
 /** 证明义务的计数，如 `2 maybe · 1 provable`；没有义务时为 `no obligations`。 */
 function obligationTally(obligations: readonly BoxObligation[]): string {
   const parts = PO_ORDER.flatMap((s) => { const n = obligations.filter((o) => o.status === s).length; return n > 0 ? [`${n} ${PO_STYLE[s].name}`] : []; });

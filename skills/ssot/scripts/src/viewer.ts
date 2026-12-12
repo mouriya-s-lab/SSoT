@@ -53,8 +53,8 @@ export interface ViewerBundle {
   readonly entries: readonly ViewerEntry[];
 }
 
-const safeJson = (value: unknown): string =>
-  JSON.stringify(value)
+const safeJson = (value: unknown, restore: (text: string) => string): string =>
+  JSON.stringify(value, (_key: string, part: unknown): unknown => (typeof part === "string" ? restore(part) : part))
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")
     .replaceAll("&", "\\u0026")
@@ -2374,6 +2374,7 @@ export function projectViewer(
   allDiagrams: readonly SiteDiagram[],
   state: BuildState,
   workbench: WorkbenchModel | null = null,
+  restore: (text: string) => string = (text) => text,
 ): ViewerBundle {
   const diagrams = allDiagrams.filter((d) => d.audience !== "review");
   const byId = new Map(diagrams.map((d) => [d.id, d]));
@@ -2431,6 +2432,6 @@ export function projectViewer(
     COORDINATOR_JS,
   ].join("\n");
 
-  const html = renderShellHtml(title, safeJson(payload), clientScript);
+  const html = renderShellHtml(title, safeJson(payload, restore), clientScript);
   return { html, entries };
 }

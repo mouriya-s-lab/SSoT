@@ -3,11 +3,204 @@ import type { C4Element, C4Relation, Structure } from "../../scripts/src/compile
 import type { VdmDefinition, VdmModule, VdmProject, VdmType } from "../../scripts/src/compile/vdm";
 import type { RuleId } from "../../scripts/src/diag";
 import { hintRules } from "../../scripts/src/rules/hints";
-import type { Mutation } from "../mutations";
+import type { Edit, Mutation } from "../mutations";
 
 const LEDGER = "contract/shop.ledger.vdmsl";
 const API = "contract/shop.api.vdmsl";
 const FLOW = { file: "behavior/flow.qnt", find: null, replace: "module flow { pure val marker = true }\n" } as const;
+
+const USES_CALC = `-- 行为经 import 别名使用的纯理论：inc、zero、LIMIT、pick 被用到，unused 没有。
+module calc
+exports
+  functions
+    inc : nat -> nat;
+    zero : () -> nat;
+    unused : nat -> nat;
+    pick : nat +> nat
+  values
+    LIMIT : nat
+definitions
+values
+  LIMIT : nat = 3;
+functions
+  inc : nat -> nat
+  inc(n) == n + 1;
+
+  zero : () -> nat
+  zero() == LIMIT - 3;
+
+  unused : nat -> nat
+  unused(n) == n * 2;
+
+  pick(n : nat) r : nat
+  pre n < 3
+  post r >= n;
+end calc
+`;
+
+const USES_FLOW = `// 下单、记账、关账的次序；行为经别名使用 calc 的函数、值和模型表，以及账本的导出函数。
+module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as L from "../.gen/contract"
+  import shop_api as A from "../.gen/contract"
+  import calc as C from "../.gen/contract"
+
+  pure val ORDERS = Set("o1", "o2")
+
+  var lastCall: Call
+  var ledger: L::Ledger
+  var placed: Set[str]
+  var pickModel: C::Model_pick
+
+  action init = all {
+    lastCall' = NoCall,
+    ledger' = L::initial,
+    placed' = Set(),
+    pickModel' = Map(0 -> 2, 1 -> 3, 2 -> 4),
+  }
+
+  action doPlace(o: str, amt: int): bool = all {
+    not(o.in(placed)),
+    lastCall' = shop_api(A::place({ o: o, amount: amt + C::inc(0) + C::zero + C::LIMIT, result: A::Reply_Accepted })),
+    ledger' = ledger,
+    placed' = placed.union(Set(o)),
+    pickModel' = pickModel,
+  }
+
+  action doRecord(o: str, amt: int): bool = all {
+    o.in(placed),
+    amt >= L::fee(amt),
+    not(o.in(ledger.entries.keys())),
+    lastCall' = shop_ledger(L::record({ o: o, amount: amt })),
+    ledger' = { ...ledger, entries: ledger.entries.put(o, amt) },
+    placed' = placed,
+    pickModel' = pickModel,
+  }
+
+  action doClose(o: str): bool = all {
+    o.in(ledger.entries.keys()),
+    not(o.in(ledger.closed)),
+    lastCall' = shop_ledger(L::close({ o: o, result: L::Closed_Closed })),
+    ledger' = { ...ledger, closed: ledger.closed.union(Set(o)) },
+    placed' = placed,
+    pickModel' = pickModel,
+  }
+
+  pure val participant_customer = Set("doPlace")
+  pure val participant_accounting = Set("doRecord", "doClose")
+
+  action step = {
+    nondet o = ORDERS.oneOf()
+    nondet amt = 1.to(3).oneOf()
+    any { doPlace(o, amt), doRecord(o, amt), doClose(o) }
+  }
+
+  val safety = ledger.closed.subseteq(ledger.entries.keys())
+
+  val witnessBothClosed = ledger.closed.size() == 2
+}
+`;
+
+const USES_EDITS: readonly Edit[] = [
+  { file: "theory/calc.vdmsl", find: null, replace: USES_CALC },
+  { file: LEDGER, find: "types struct OrderId; struct Closed\n", replace: "types struct OrderId; struct Closed\n  functions\n    fee : nat -> nat\n" },
+  { file: LEDGER, find: "operations\n  record(", replace: "functions\n  fee : nat -> nat\n  fee(n) == n div 10;\noperations\n  record(" },
+  { file: FLOW.file, find: null, replace: USES_FLOW },
+];
+
+const TYPES_SHAPES = `module shapes
+exports
+  types
+    struct Pt;
+    struct Qt;
+    struct Rt
+  functions
+    shiftPt : Pt -> Pt;
+    shiftQt : Qt -> Qt;
+    flipRt : Rt -> Rt
+definitions
+types
+  Pt :: x : nat y : nat;
+  Qt :: x : nat y : nat;
+  Rt :: x : nat y : nat;
+functions
+  shiftPt : Pt -> Pt
+  shiftPt(p) == mk_Pt(p.y, p.x);
+
+  shiftQt : Qt -> Qt
+  shiftQt(p) == mk_Qt(p.y, p.x);
+
+  flipRt : Rt -> Rt
+  flipRt(p) == mk_Rt(p.y, p.x);
+end shapes
+`;
+
+const TYPES_FLOW = `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as L from "../.gen/contract"
+  import shop_api as A from "../.gen/contract"
+  import shapes as S from "../.gen/contract"
+
+  pure val ORDERS = Set("o1", "o2")
+
+  var lastCall: Call
+  var ledger: L::Ledger
+  var placed: Set[str]
+  var shiftModel: S::Model_shiftPt
+
+  action init = all {
+    lastCall' = NoCall,
+    ledger' = L::initial,
+    placed' = Set(),
+    shiftModel' = Map({ x: 1, y: 2 } -> { x: 2, y: 1 }),
+  }
+
+  action doPlace(o: str, amt: int): bool = all {
+    not(o.in(placed)),
+    S::flipRt({ x: 1, y: 2 }) == { x: 2, y: 1 },
+    lastCall' = shop_api(A::place({ o: o, amount: amt, result: A::Reply_Accepted })),
+    ledger' = ledger,
+    placed' = placed.union(Set(o)),
+    shiftModel' = shiftModel,
+  }
+
+  action doRecord(o: str, amt: int): bool = all {
+    o.in(placed),
+    not(o.in(ledger.entries.keys())),
+    lastCall' = shop_ledger(L::record({ o: o, amount: amt })),
+    ledger' = { ...ledger, entries: ledger.entries.put(o, amt) },
+    placed' = placed,
+    shiftModel' = shiftModel,
+  }
+
+  action doClose(o: str): bool = all {
+    o.in(ledger.entries.keys()),
+    not(o.in(ledger.closed)),
+    lastCall' = shop_ledger(L::close({ o: o, result: L::Closed_Closed })),
+    ledger' = { ...ledger, closed: ledger.closed.union(Set(o)) },
+    placed' = placed,
+    shiftModel' = shiftModel,
+  }
+
+  pure val participant_customer = Set("doPlace")
+  pure val participant_accounting = Set("doRecord", "doClose")
+
+  action step = {
+    nondet o = ORDERS.oneOf()
+    nondet amt = 1.to(3).oneOf()
+    any { doPlace(o, amt), doRecord(o, amt), doClose(o) }
+  }
+
+  val safety = ledger.closed.subseteq(ledger.entries.keys())
+
+  val witnessBothClosed = ledger.closed.size() == 2
+}
+`;
+
+const TYPES_EDITS: readonly Edit[] = [
+  { file: "theory/shapes.vdmsl", find: null, replace: TYPES_SHAPES },
+  { file: FLOW.file, find: null, replace: TYPES_FLOW },
+];
 
 export const mutations: readonly Mutation[] = [
   {
@@ -155,6 +348,18 @@ export const mutations: readonly Mutation[] = [
     edits: [], outputIncludes: ["/hint.no-ext]"],
   },
   {
+    id: "hints-quint-pure-uses", expect: "hint.export", description: "接线经 import 别名使用生成的 pure def、pure val 与 Model_ 类型（理论与契约的导出函数、值、模型表）算消费导出，只有没被用到的函数仍提示", regen: true, expectPass: true,
+    edits: USES_EDITS,
+    outputIncludes: ["calc`unused 导出没有其他模块 import"],
+    outputExcludes: ["calc`inc 导出", "calc`zero 导出", "calc`LIMIT 导出", "calc`pick 导出", "shop_ledger`fee 导出"],
+  },
+  {
+    id: "hints-quint-model-types", expect: "hint.export", description: "行为用到的 Model_ 类型与 pure def 的签名里的导出类型算被行为引用；没被用到的函数签名里的导出类型仍提示", regen: true, expectPass: true,
+    edits: TYPES_EDITS,
+    outputIncludes: ["shapes`shiftQt 导出没有其他模块 import", "shapes`Qt 导出没有其他模块 import"],
+    outputExcludes: ["shapes`shiftPt 导出", "shapes`flipRt 导出", "shapes`Pt 导出", "shapes`Rt 导出"],
+  },
+  {
     id: "hints-contract-body", expect: "contract.body", description: "显式操作中的局部可变变量与赋值被拒绝", regen: true,
     edits: [FLOW, { file: "contract/shop.api.vdmsl", find: "end shop_api", replace: "  mutate : () ==> ()\n  mutate() == (dcl local : nat := 0; local := 1; return);\nend shop_api" }], outputIncludes: ["/contract.body]"],
   },
@@ -272,12 +477,12 @@ export function verifyProjections(): number {
   check("state-inv-does-not-write", "hint.state-unused", 1, [module([state(["count"]), operation({ reads: [], writes: [] })])]);
   check("state-ext-is-not-write-evidence", "hint.state-unused", 1, [module([state(), operation({ writes: [] })])]);
   check("no-ext-implicit", "hint.no-ext", 1, [module([operation({ ext: null })])]);
-  check("no-ext-explicit", "hint.no-ext", 0, [module([{ ...operation({ ext: null }), kind: "explicit", body: "specified" }])]);
+  check("no-ext-explicit", "hint.no-ext", 0, [module([{ ...operation({ ext: null }), kind: "explicit", body: "specified", bodyText: "skip" }])]);
   check("no-ext-present-empty", "hint.no-ext", 0, [module([operation({ ext: { rd: [], wr: [] } })])]);
   check("no-ext-function", "hint.no-ext", 0, [module([{ ...operation({ ext: null }), category: "function" }])]);
-  check("body-imperative-once", "contract.body", 1, [module([{ ...operation({ imperative: [location, location] }), kind: "explicit", body: "specified" }])]);
+  check("body-imperative-once", "contract.body", 1, [module([{ ...operation({ imperative: [location, location] }), kind: "explicit", body: "specified", bodyText: "skip" }])]);
   check("body-declarative", "contract.body", 0, [module([operation()])]);
-  check("body-function", "contract.body", 1, [module([{ ...operation({ imperative: [location] }), category: "function", kind: "explicit", body: "specified" }])]);
+  check("body-function", "contract.body", 1, [module([{ ...operation({ imperative: [location] }), category: "function", kind: "explicit", body: "specified", bodyText: "skip" }])]);
   console.log(`${checks}/${checks} hints projection cases passed`);
   return checks;
 }

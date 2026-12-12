@@ -41,7 +41,7 @@ export function plainExampleValue(value: ExampleValue, glossary: VdmGlossary): s
   switch (value.kind) {
     case "quote": return glossary.quotes.get(value.text) ?? value.text;
     case "token": case "bool": case "other": return value.text;
-    case "nil": return "空";
+    case "nil": return "无值";
     case "set": return value.items.length === 0 ? "空" : value.items.map((x) => plainExampleValue(x, glossary)).sort().join("、");
     case "seq": return value.items.length === 0 ? "空" : `[${value.items.map((x) => plainExampleValue(x, glossary)).join("、")}]`;
     case "tuple": return `(${value.items.map((x) => plainExampleValue(x, glossary)).join(", ")})`;
@@ -292,6 +292,9 @@ class Parser {
     while (true) {
       if (this.consumeSym("*")) left = { kind: "binary", op: "*", left, right: this.parsePrefix() };
       else if (this.consumeSym("/")) left = { kind: "binary", op: "/", left, right: this.parsePrefix() };
+      else if (this.consumeId("mod")) left = { kind: "binary", op: "mod", left, right: this.parsePrefix() };
+      else if (this.consumeId("rem")) left = { kind: "binary", op: "rem", left, right: this.parsePrefix() };
+      else if (this.consumeId("div")) left = { kind: "binary", op: "div", left, right: this.parsePrefix() };
       else break;
     }
     return left;
@@ -384,7 +387,7 @@ function resolveName(name: string, env: PlainEnv): string {
   if (field) return `「${field.title}」`;
   if (aliased === "true") return "真";
   if (aliased === "false") return "假";
-  if (aliased === "nil") return "空";
+  if (aliased === "nil") return "无值";
   if (env.resultName !== null && aliased === env.resultName) return "返回值";
   return aliased;
 }
@@ -433,7 +436,14 @@ function renderTerm(e: VdmExpr, env: PlainEnv): string {
         default: return `${e.op}(${inner})`;
       }
     }
-    case "binary": return renderSentence(e, env);
+    case "binary": {
+      switch (e.op) {
+        case "mod": return `${renderTerm(e.left, env)} 除以 ${renderTerm(e.right, env)} 的余数`;
+        case "rem": return `${renderTerm(e.left, env)} 除以 ${renderTerm(e.right, env)} 的余数（符号随被除数）`;
+        case "div": return `${renderTerm(e.left, env)} 除以 ${renderTerm(e.right, env)} 的整数商`;
+        default: return renderSentence(e, env);
+      }
+    }
     case "quant": case "if": case "let": return renderSentence(e, env);
     case "raw": return e.text;
     default: return assertNever(e);
@@ -472,6 +482,9 @@ function renderSentence(e: VdmExpr, env: PlainEnv): string {
         return `${renderTerm(left, env)} 不在${renderTerm(right, env)}中`;
       }
       if (op === "subset") return `${renderTerm(left, env)}必须全部属于${renderTerm(right, env)}`;
+      if ((op === "=" || op === "<>") && left.kind === "binary" && left.op === "mod" && right.kind === "num" && right.value === "0") {
+        return `${renderTerm(left.left, env)} ${op === "=" ? "能" : "不能"}被 ${renderTerm(left.right, env)} 整除`;
+      }
       if (op === "=") {
         if (left.kind === "id" && !left.old && env.resultName !== null && left.name === env.resultName) {
           return `返回 ${renderTerm(right, env)}`;

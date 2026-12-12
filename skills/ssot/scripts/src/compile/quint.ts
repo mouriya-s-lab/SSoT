@@ -37,7 +37,7 @@ interface Declaration {
 interface CompileOutput {
   readonly stage: string;
   readonly errors: readonly QuintError[];
-  readonly modules?: readonly { readonly name: string; readonly declarations: readonly Declaration[] }[];
+  readonly modules?: readonly { readonly id: number; readonly name: string; readonly declarations: readonly Declaration[] }[];
   readonly table?: Readonly<Record<string, { readonly id: number; readonly name?: string }>>;
 }
 
@@ -85,6 +85,7 @@ export interface DeclSource {
 export interface QuintModule {
   readonly file: string;
   readonly name: string;
+  readonly at: Position | null;
   readonly decls: readonly QuintDecl[];
   readonly contracts: readonly string[];
   /** 文件开头 `module` 之前的 `//` 注释行（去掉 `//`）：这张接线图的担心、盒子与步骤怎样顺接。 */
@@ -396,5 +397,5 @@ export async function compileBehavior(
     });
   }
   const contracts = [...new Set(self.declarations.flatMap((d) => referencesOf([d.expr ?? null, d.typeAnnotation ?? null, d.type ?? null], "with-types").modules))].sort();
-  return { kind: "ok", module: { file: mapFile(file), name: moduleName, decls, contracts, header, typecheckOut: out }, diagnostics: [] };
+  return { kind: "ok", module: { file: mapFile(file), name: moduleName, at: at(self.id), decls, contracts, header, typecheckOut: out }, diagnostics: [] };
 }

@@ -1,13 +1,15 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintModule, compileBehavior } from "./compile/quint";
 import { type ExampleModule, type ProofObligation, type VdmModule, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
 import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
-import { generateContract } from "./gen/contract";
+import { generateSettled } from "./gen/settle";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
+import { filesIn } from "./readings";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
+import { explainedInitRules, settleInit } from "./rules/implicit";
 import { structureRules } from "./rules/structure";
 import { type AccessTable, projectAccess } from "./render/access";
 import { type BoxDiagram, projectBox } from "./render/box";
@@ -99,8 +101,6 @@ export function renderOrder(views: readonly C4View[]): C4View[] {
     || a.id.localeCompare(b.id));
 }
 
-const files = (dir: string, extension: string): string[] => existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(extension)).sort().map((file) => join(dir, file)) : [];
-
 export async function buildSite(structure: string): Promise<SiteBuild> {
   const compiled = await compileLikeC4(structure);
   if (compiled.kind === "failed") return compiled;
@@ -109,8 +109,8 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  const theoryFiles = files(join(root, "theory"), ".vdmsl");
-  const contractFiles = files(join(root, "contract"), ".vdmsl");
+  const theoryFiles = filesIn(join(root, "theory"), ".vdmsl");
+  const contractFiles = filesIn(join(root, "contract"), ".vdmsl");
   const vdmFiles = [...theoryFiles, ...contractFiles];
   const vdm = await compileVdm(vdmFiles, () => global, null);
   if (vdm.kind === "failed") return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics] };
@@ -124,10 +124,13 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   const byName = new Map(vdm.project.modules.map((m) => [m.name, m]));
   const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
   const subjectOf = subjectOfModule(s, theoryModules, importers);
+  const init = settleInit(vdm);
   const cycles = importCycleRules(vdm.project, subjectOf);
-  if (cycles.length > 0) return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics, ...cycles] };
-  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
-  const front = [...c4Diagnostics, ...vdm.diagnostics, ...contract.diagnostics];
+  if (init.explained || cycles.length > 0) {
+    return { kind: "failed", diagnostics: [...c4Diagnostics, ...init.diagnostics, ...explainedInitRules(init, vdm.project, subjectOf), ...cycles] };
+  }
+  const { contract } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
+  const front = [...c4Diagnostics, ...init.diagnostics, ...contract.diagnostics];
   if (contract.diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: front };
   const variants = contract.variants;
   const stage = mkdtempSync("/tmp/ssot-site-");
@@ -135,7 +138,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     for (const dir of [behavior, work, join(stage, ".gen")]) mkdirSync(dir);
     writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
-    const behaviorFiles = files(join(root, "behavior"), ".qnt");
+    const behaviorFiles = filesIn(join(root, "behavior"), ".qnt");
     for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
     const [modules, checked, examples] = await Promise.all([
@@ -414,11 +417,17 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       }));
       const importedBy = importedByMap.get(m.name) ?? [];
       const modPOs = obligations.filter((o) => o.module === m.name);
+      const example = examples.find((e) => e.name === m.name);
       diagrams.push(theorySummaryEntry(m, box, glossary, theorySummaryHtml(m, box, types, glossary, modPOs, {
         imports,
         importedBy,
         gherkin: workbench.contracts[m.name]?.gherkin ?? null,
+        hasExamples: example !== undefined,
       })));
+      if (example !== undefined) {
+        const d = projectExamples(example, "theory");
+        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary)));
+      }
       diagrams.push(promisesEntry(box, promisesSvg(box), `theory:${m.name}`));
       diagrams.push(typesEntry(types, await typesSvg(types), `theory:${m.name}`));
     }
@@ -638,7 +647,7 @@ function contractSummaryEntry(box: BoxDiagram, glossary: VdmGlossary, html: Html
 function examplesEntry(e: ExamplesDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
   return {
     id: `examples:${e.module}`, file: `examples-${e.module}.png`, kind: "examples", audience: "both",
-    title: `场景举例 · ${glossary.moduleTitle}`, description: e.element, parent: `contract:${e.module}`,
+    title: `${e.kind === "theory" ? "函数举例" : "场景举例"} · ${glossary.moduleTitle}`, description: e.element, parent: `${e.kind}:${e.module}`,
     content: { kind: "html", html },
     nodes: [...e.ports.map((p) => `port:${p.name}`), ...(e.state !== null ? ["state"] : [])],
     edges: [],

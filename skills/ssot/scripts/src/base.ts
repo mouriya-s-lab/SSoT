@@ -7,6 +7,7 @@ import type { QuintModule } from "./compile/quint";
 import { assertNever, element, relation, view } from "./diag";
 import { type Scope, inScope } from "./scope";
 import { moduleNameOf, theoryImporters } from "./model";
+import { type DesignFiles, groupPathOf, scanDesign, sourceIn } from "./readings";
 import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, theorySlice, viewSlice } from "./slices";
 
 export interface Change {
@@ -23,7 +24,9 @@ function git(cwd: string, args: readonly string[]): { readonly ok: boolean; read
   return { ok: r.exitCode === 0, out: r.exitCode === 0 ? r.stdout.toString() : r.stderr.toString() };
 }
 
-const lines = (text: string): string[] => text.split("\n").filter((l) => l.length > 0);
+const nulList = (text: string): string[] => text.split("\0").filter((p) => p.length > 0);
+
+const CARRIER_DIRS: ReadonlySet<string> = new Set(["structure", "contract", "theory", "behavior"]);
 
 function scanImportsText(text: string): readonly string[] {
   const clean = text.replace(/--[^\n]*/g, "");
@@ -32,21 +35,39 @@ function scanImportsText(text: string): readonly string[] {
   return [...header[1]!.matchAll(/\bfrom\s+([A-Za-z][A-Za-z0-9_]*)\b/g)].map((m) => m[1]!);
 }
 
-/** 在 <rev> 时的 structure/*.c4 编译出的结构；那时没有结构文件时为空结构。 */
-async function structureAt(top: string, rel: string, rev: string): Promise<Structure | string> {
-  const files = git(top, ["ls-tree", "-r", "--name-only", rev, "--", join(rel, "structure")]);
-  if (!files.ok) return files.out.trim();
-  return withTempDir<Structure | string>("/tmp/ssot-base-", async (dir) => {
-    for (const f of lines(files.out).filter((x) => x.endsWith(".c4"))) {
-      const shown = git(top, ["show", `${rev}:${f}`]);
-      if (!shown.ok) return { kind: "discard", value: shown.out.trim() };
-      const target = join(dir, relative(join(rel, "structure"), f));
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, shown.out);
-    }
-    const c4 = await compileLikeC4(dir);
-    return { kind: "discard", value: c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}` };
-  });
+type RevScan = { readonly kind: "ok"; readonly design: DesignFiles } | { readonly kind: "failed"; readonly message: string };
+
+function scanRev(toplevel: string, rel: string, rev: string, dir: string): RevScan {
+  const listed = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", rev, "--", rel || "."]);
+  if (!listed.ok) return { kind: "failed", message: listed.out.trim() };
+  const raw = join(dir, "rev");
+  mkdirSync(raw, { recursive: true });
+  for (const file of nulList(listed.out)) {
+    const path = relative(rel, file);
+    if (!CARRIER_DIRS.has(path.split("/")[0]!)) continue;
+    const target = join(raw, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, "");
+  }
+  return { kind: "ok", design: scanDesign(raw) };
+}
+
+/** 在 <rev> 时、解释 reading 的物化视图里 structure/*.c4 编译出的结构；那时没有结构文件时为空结构。 */
+async function structureAt(toplevel: string, rel: string, rev: string, revDesign: DesignFiles, reading: string, dir: string): Promise<Structure | string> {
+  const target = join(dir, "structure");
+  mkdirSync(target, { recursive: true });
+  for (const g of revDesign.groups.values()) {
+    if (!g.path.startsWith("structure/") || !g.path.endsWith(".c4")) continue;
+    const source = sourceIn(revDesign, g.path, reading);
+    if (source === null) continue;
+    const shown = git(toplevel, ["show", `${rev}:${join(rel, source)}`]);
+    if (!shown.ok) return shown.out.trim();
+    const to = join(target, relative("structure", g.path));
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, shown.out);
+  }
+  const c4 = await compileLikeC4(target);
+  return c4.kind === "ok" ? c4.structure : `${rev} 时的结构编译失败：${c4.diagnostics.map((d) => d.message).join("；")}`;
 }
 
 /** 结构里改动过的元素、关系与视图（按模型 API 的投影比较，不比较文本）。 */
@@ -105,6 +126,7 @@ export async function baseChanges(
   behavior: readonly QuintModule[],
   ownerOfModule: ReadonlyMap<string, string>,
   theoryImportersOfModule: ReadonlyMap<string, readonly string[]> = new Map(),
+  reading: string | null = null,
 ): Promise<BaseResult> {
   const design = realpathSync(root);
   const top = git(design, ["rev-parse", "--show-toplevel"]);
@@ -112,83 +134,94 @@ export async function baseChanges(
   const toplevel = top.out.trim();
   if (!git(toplevel, ["rev-parse", "--verify", `${rev}^{commit}`]).ok) return { kind: "failed", message: `找不到提交 ${rev}` };
   const rel = relative(toplevel, design);
-  const changed = new Set([
-    ...lines(git(toplevel, ["diff", "--name-only", rev, "--", rel || "."]).out),
-    ...lines(git(toplevel, ["ls-files", "--others", "--exclude-standard", "--", rel || "."]).out),
-  ]);
-  const changes: Change[] = [];
-  let structureTouched: string | null = null;
-  let revImporters: ReadonlyMap<string, readonly string[]> | null = null;
-  const importersAtRev = (): ReadonlyMap<string, readonly string[]> => {
-    if (revImporters !== null) return revImporters;
-    const revFiles = lines(git(toplevel, ["ls-tree", "-r", "--name-only", rev, "--", join(rel, "contract"), join(rel, "theory")]).out).filter((x) => x.endsWith(".vdmsl"));
-    const revTheories = new Set<string>();
-    const revImports = new Map<string, readonly string[]>();
-    for (const rf of revFiles) {
-      const rp = relative(rel, rf);
-      const [rdir, ...rrest] = rp.split("/");
-      const rname = rrest.join("/");
-      const shown = git(toplevel, ["show", `${rev}:${rf}`]);
-      if (!shown.ok) continue;
-      const deps = scanImportsText(shown.out);
-      if (rdir === "theory") {
-        const mod = basename(rname, ".vdmsl");
-        revTheories.add(mod);
-        revImports.set(mod, deps);
-      } else if (rdir === "contract") {
-        revImports.set(moduleNameOf(basename(rname, ".vdmsl")), deps);
+  const name = reading ?? "";
+  return withTempDir<BaseResult>("/tmp/ssot-base-", async (dir) => {
+    const scanned = scanRev(toplevel, rel, rev, dir);
+    if (scanned.kind === "failed") return { kind: "discard", value: { kind: "failed", message: scanned.message } };
+    const revDesign = scanned.design;
+    const worktree = scanDesign(design);
+    const changed = new Set([
+      ...nulList(git(toplevel, ["diff", "--name-only", "-z", rev, "--", rel || "."]).out),
+      ...nulList(git(toplevel, ["ls-files", "--others", "--exclude-standard", "-z", "--", rel || "."]).out),
+    ]);
+    const visibleInReading = (path: string): boolean => {
+      const group = groupPathOf(path);
+      if (!worktree.groups.has(group) && !revDesign.groups.has(group)) return true;
+      return path === sourceIn(worktree, group, name) || path === sourceIn(revDesign, group, name);
+    };
+    const changes: Change[] = [];
+    let structureTouched: string | null = null;
+    let revImporters: ReadonlyMap<string, readonly string[]> | null = null;
+    const importersAtRev = (): ReadonlyMap<string, readonly string[]> => {
+      if (revImporters !== null) return revImporters;
+      const revTheories = new Set<string>();
+      const revImports = new Map<string, readonly string[]>();
+      for (const g of revDesign.groups.values()) {
+        const [rdir, ...rrest] = g.path.split("/");
+        if ((rdir !== "contract" && rdir !== "theory") || !g.path.endsWith(".vdmsl")) continue;
+        const source = sourceIn(revDesign, g.path, name);
+        if (source === null) continue;
+        const shown = git(toplevel, ["show", `${rev}:${join(rel, source)}`]);
+        if (!shown.ok) continue;
+        const deps = scanImportsText(shown.out);
+        const module = basename(rrest.join("/"), ".vdmsl");
+        if (rdir === "theory") {
+          revTheories.add(module);
+          revImports.set(module, deps);
+        } else revImports.set(moduleNameOf(module), deps);
       }
-    }
-    revImporters = theoryImporters(current, revTheories, (m) => revImports.get(m) ?? []);
-    return revImporters;
-  };
-  for (const file of [...changed].sort()) {
-    const path = relative(rel, file);
-    const [dir, ...restParts] = path.split("/");
-    const name = restParts.join("/");
-    if (dir === ".gen" || path === "requirements.md" || dir === "explain") continue;
-    if (dir === "structure" && name.endsWith(".c4")) {
-      structureTouched ??= path;
-      continue;
-    }
-    if (dir === "theory" && name.endsWith(".vdmsl")) {
-      const module = basename(name, ".vdmsl");
-      const currentFile = join(design, path);
-      const fqns = existsSync(currentFile)
-        ? (theoryImportersOfModule.get(module) ?? [])
-        : (importersAtRev().get(module) ?? []);
-      if (!fqns.some((fqn) => scope.nodes.has(fqn))) changes.push({ path, what: `理论模块 ${module}`, owner: theorySlice(module) });
-      continue;
-    }
-    if (dir === "contract" && name.endsWith(".vdmsl")) {
-      const fqn = basename(name, ".vdmsl");
-      if (!scope.nodes.has(fqn)) changes.push({ path, what: `契约模块 ${fqn}`, owner: contractSlice(fqn) });
-      continue;
-    }
-    if (dir === "behavior" && name.endsWith(".qnt")) {
-      const module = basename(name, ".qnt");
-      const q = behavior.find((b) => b.name === module);
-      let modules: readonly string[];
-      let activeImporters: ReadonlyMap<string, readonly string[]> = theoryImportersOfModule;
-      if (q !== undefined) modules = q.contracts;
-      else {
+      revImporters = theoryImporters(current, revTheories, (m) => revImports.get(m) ?? []);
+      return revImporters;
+    };
+    for (const file of [...changed].sort()) {
+      const path = relative(rel, file);
+      if (!visibleInReading(path)) continue;
+      const [dirName, ...restParts] = groupPathOf(path).split("/");
+      const carrier = restParts.join("/");
+      if (dirName === ".gen" || path === "requirements.md" || dirName === "explain") continue;
+      if (dirName === "structure" && carrier.endsWith(".c4")) {
+        structureTouched ??= path;
+        continue;
+      }
+      if (dirName === "theory" && carrier.endsWith(".vdmsl")) {
+        const module = basename(carrier, ".vdmsl");
         const currentFile = join(design, path);
-        const before = existsSync(currentFile) ? null : git(toplevel, ["show", `${rev}:${file}`]);
-        if (before !== null) activeImporters = importersAtRev();
-        const source = before === null ? readFileSync(currentFile, "utf8") : before.ok ? before.out : "";
-        const known = new Set([...ownerOfModule.keys(), ...activeImporters.keys()]);
-        modules = [...known].filter((m) => new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(source));
+        const fqns = existsSync(currentFile)
+          ? (theoryImportersOfModule.get(module) ?? [])
+          : (importersAtRev().get(module) ?? []);
+        if (!fqns.some((fqn) => scope.nodes.has(fqn))) changes.push({ path, what: `理论模块 ${module}`, owner: theorySlice(module) });
+        continue;
       }
-      const fqnsOf = (m: string): readonly string[] => (ownerOfModule.has(m) ? [ownerOfModule.get(m)!] : (activeImporters.get(m) ?? []));
-      if (!modules.some((m) => fqnsOf(m).some((fqn) => scope.nodes.has(fqn)))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
-      continue;
+      if (dirName === "contract" && carrier.endsWith(".vdmsl")) {
+        const fqn = basename(carrier, ".vdmsl");
+        if (!scope.nodes.has(fqn)) changes.push({ path, what: `契约模块 ${fqn}`, owner: contractSlice(fqn) });
+        continue;
+      }
+      if (dirName === "behavior" && carrier.endsWith(".qnt")) {
+        const module = basename(carrier, ".qnt");
+        const q = behavior.find((b) => b.name === module);
+        let modules: readonly string[];
+        let activeImporters: ReadonlyMap<string, readonly string[]> = theoryImportersOfModule;
+        if (q !== undefined) modules = q.contracts;
+        else {
+          const currentFile = join(design, path);
+          const before = existsSync(currentFile) ? null : git(toplevel, ["show", `${rev}:${file}`]);
+          if (before !== null) activeImporters = importersAtRev();
+          const source = before === null ? readFileSync(currentFile, "utf8") : before.ok ? before.out : "";
+          const known = new Set([...ownerOfModule.keys(), ...activeImporters.keys()]);
+          modules = [...known].filter((m) => new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(source));
+        }
+        const fqnsOf = (m: string): readonly string[] => (ownerOfModule.has(m) ? [ownerOfModule.get(m)!] : (activeImporters.get(m) ?? []));
+        if (!modules.some((m) => fqnsOf(m).some((fqn) => scope.nodes.has(fqn)))) changes.push({ path, what: `行为模块 ${module}`, owner: behaviorSlice(module) });
+        continue;
+      }
+      changes.push({ path, what: "不是三种载体的文件", owner: null });
     }
-    changes.push({ path, what: "不是三种载体的文件", owner: null });
-  }
-  if (structureTouched !== null) {
-    const before = await structureAt(toplevel, rel, rev);
-    if (typeof before === "string") changes.push({ path: structureTouched, what: `无法与 ${rev} 比较结构：${before}`, owner: null });
-    else changes.push(...structureChanges(before, current, scope, "structure/"));
-  }
-  return { kind: "ok", changes };
+    if (structureTouched !== null) {
+      const before = await structureAt(toplevel, rel, rev, revDesign, name, dir);
+      if (typeof before === "string") changes.push({ path: structureTouched, what: `无法与 ${rev} 比较结构：${before}`, owner: null });
+      else changes.push(...structureChanges(before, current, scope, "structure/"));
+    }
+    return { kind: "discard", value: { kind: "ok", changes } };
+  });
 }

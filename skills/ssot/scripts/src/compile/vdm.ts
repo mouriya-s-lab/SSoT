@@ -1,7 +1,7 @@
 // 编译阶段：VDM-SL。经 java/Vdm.java 调 VDMJ API，读它输出的结构化投影；不读 VDMJ 的人类可读输出。
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { type Diagnostic, type Position, diag, global } from "../diag";
+import { type Diagnostic, type Position, assertNever, diag, global } from "../diag";
 import { DATA, vdmClasspath } from "../install";
 
 const HELPER = join(import.meta.dir, "..", "..", "java", "Vdm.java");
@@ -84,7 +84,7 @@ type VdmCallable<Category extends "operation" | "function"> = {
   readonly writes: readonly string[];
 } & (
   | { readonly kind: "implicit" }
-  | { readonly kind: "explicit"; readonly body: "specified" | "notYetSpecified" }
+  | { readonly kind: "explicit"; readonly body: "specified" | "notYetSpecified"; readonly bodyText: string }
 );
 
 export type VdmDefinition =
@@ -111,9 +111,99 @@ export type VdmDefinition =
       /** init 执行后的状态值（VDMJ 求得）；求不出时为 null，并由 compile.vdm 报原因。 */
       readonly initial: VdmValue | null;
     }
-  | { readonly category: "value"; readonly name: string | null; readonly names: readonly string[]; readonly location: VdmLocation; readonly type: VdmType }
+  | {
+      readonly category: "value";
+      readonly name: string | null;
+      readonly names: readonly string[];
+      readonly location: VdmLocation;
+      readonly type: VdmType;
+      readonly expression: string;
+      readonly pattern?: string;
+      readonly source?: VdmExpr;
+    }
   | VdmCallable<"operation">
-  | (VdmCallable<"function"> & { readonly typeParams?: readonly string[] });
+  | (VdmCallable<"function"> & { readonly typeParams?: readonly string[]; readonly paramGroups?: readonly (readonly VdmParam[])[]; readonly source?: VdmFunctionSource });
+
+export interface VdmFunctionSource {
+  readonly curried: boolean;
+  readonly measure: { readonly kind: "variable"; readonly name: string } | { readonly kind: "other"; readonly text: string } | null;
+  readonly pre: VdmExpr | null;
+  readonly body: VdmExpr | null;
+}
+
+export type VdmBinaryOperator =
+  | "Plus" | "Subtract" | "Times" | "Div" | "Rem" | "Mod" | "StarStar"
+  | "Less" | "LessEqual" | "Greater" | "GreaterEqual" | "Equals" | "NotEqual"
+  | "And" | "Or" | "Implies" | "Equivalent"
+  | "InSet" | "NotInSet" | "SetUnion" | "SetIntersect" | "SetDifference" | "Subset" | "ProperSubset"
+  | "MapUnion" | "PlusPlus" | "DomainResTo" | "DomainResBy" | "RangeResTo" | "RangeResBy" | "SeqConcat";
+
+export type VdmUnaryOperator =
+  | "Not" | "UnaryMinus" | "UnaryPlus" | "Absolute" | "Cardinality" | "Len" | "MapDomain" | "MapRange"
+  | "Indices" | "Elements" | "Head" | "Tail" | "DistUnion" | "DistConcat" | "DistIntersect" | "DistMerge" | "Reverse" | "Floor" | "PowerSet";
+
+export type VdmPattern =
+  | { readonly kind: "identifier"; readonly name: string }
+  | { readonly kind: "ignore" }
+  | { readonly kind: "record"; readonly type: VdmType | null; readonly fields: readonly VdmPattern[] }
+  | { readonly kind: "tuple"; readonly items: readonly VdmPattern[] }
+  | { readonly kind: "quote"; readonly value: string }
+  | { readonly kind: "int"; readonly value: string }
+  | { readonly kind: "bool"; readonly value: boolean }
+  | { readonly kind: "unsupported"; readonly construct: string; readonly text: string };
+
+export type VdmBind =
+  | { readonly kind: "set"; readonly patterns: readonly VdmPattern[]; readonly set: VdmExpr }
+  | { readonly kind: "unsupported"; readonly construct: string; readonly text: string };
+
+export type VdmSingleBind =
+  | { readonly kind: "set"; readonly pattern: VdmPattern; readonly set: VdmExpr }
+  | { readonly kind: "seq"; readonly pattern: VdmPattern; readonly sequence: VdmExpr }
+  | { readonly kind: "unsupported"; readonly construct: string; readonly text: string };
+
+export type VdmLetDefinition =
+  | { readonly kind: "value"; readonly pattern: VdmPattern; readonly type: VdmType | null; readonly value: VdmExpr }
+  | { readonly kind: "unsupported"; readonly construct: string; readonly text: string };
+
+export type VdmExprNode =
+  | { readonly kind: "int"; readonly value: string }
+  | { readonly kind: "bool"; readonly value: boolean }
+  | { readonly kind: "quote"; readonly value: string }
+  | { readonly kind: "nil" }
+  | {
+      readonly kind: "variable";
+      readonly module: string;
+      readonly name: string;
+      readonly target: { readonly kind: "function"; readonly module: string; readonly name: string } | { readonly kind: "other" };
+    }
+  | { readonly kind: "apply"; readonly root: VdmExpr; readonly args: readonly VdmExpr[]; readonly rootKind: "map" | "seq" | "function" | "other" }
+  | { readonly kind: "field"; readonly object: VdmExpr; readonly field: string }
+  | { readonly kind: "tupleField"; readonly tuple: VdmExpr; readonly index: number }
+  | { readonly kind: "record"; readonly module: string; readonly name: string; readonly args: readonly VdmExpr[] }
+  | { readonly kind: "tuple"; readonly args: readonly VdmExpr[] }
+  | {
+      readonly kind: "if";
+      readonly condition: VdmExpr;
+      readonly then: VdmExpr;
+      readonly elseIfs: readonly { readonly condition: VdmExpr; readonly then: VdmExpr }[];
+      readonly else: VdmExpr;
+    }
+  | { readonly kind: "cases"; readonly subject: VdmExpr; readonly alternatives: readonly { readonly pattern: VdmPattern; readonly result: VdmExpr }[]; readonly others: VdmExpr | null }
+  | { readonly kind: "let"; readonly definitions: readonly VdmLetDefinition[]; readonly body: VdmExpr }
+  | { readonly kind: "mu"; readonly record: VdmExpr; readonly modifiers: readonly { readonly field: string; readonly value: VdmExpr }[] }
+  | { readonly kind: "setEnum" | "seqEnum"; readonly members: readonly VdmExpr[] }
+  | { readonly kind: "mapEnum"; readonly members: readonly { readonly key: VdmExpr; readonly value: VdmExpr }[] }
+  | { readonly kind: "setRange"; readonly first: VdmExpr; readonly last: VdmExpr }
+  | { readonly kind: "setComp"; readonly element: VdmExpr; readonly binds: readonly VdmBind[]; readonly predicate: VdmExpr | null }
+  | { readonly kind: "mapComp"; readonly key: VdmExpr; readonly value: VdmExpr; readonly binds: readonly VdmBind[]; readonly predicate: VdmExpr | null }
+  | { readonly kind: "seqComp"; readonly element: VdmExpr; readonly bind: VdmSingleBind; readonly predicate: VdmExpr | null }
+  | { readonly kind: "forall" | "exists"; readonly binds: readonly VdmBind[]; readonly predicate: VdmExpr }
+  | { readonly kind: "exists1"; readonly bind: VdmSingleBind; readonly predicate: VdmExpr }
+  | { readonly kind: "binary"; readonly operator: VdmBinaryOperator; readonly left: VdmExpr; readonly right: VdmExpr }
+  | { readonly kind: "unary"; readonly operator: VdmUnaryOperator; readonly operand: VdmExpr }
+  | { readonly kind: "unsupported"; readonly construct: string; readonly text: string };
+
+export type VdmExpr = VdmExprNode & { readonly type: VdmType | null };
 
 export type VdmImportItem =
   | { readonly kind: "all"; readonly name: null; readonly renamed: null }
@@ -137,9 +227,16 @@ export interface VdmModule {
   readonly structReads?: readonly string[];
   /** 本模块引用到的其他模块定义，形如 `模块\`名字`。 */
   readonly references: readonly string[];
+  readonly implicitCalls?: readonly VdmImplicitCall[];
 }
 
-export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED";
+export interface VdmImplicitCall {
+  readonly module: string;
+  readonly name: string;
+  readonly location: VdmLocation;
+}
+
+export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED" | "TIMEOUT";
 
 export interface ProofObligation {
   readonly number: number;
@@ -149,6 +246,7 @@ export interface ProofObligation {
   readonly status: POStatus;
   readonly location: VdmLocation;
   readonly counterexample: Readonly<Record<string, string>>;
+  readonly emptyBindings: readonly string[];
   readonly message: string | null;
   readonly qualifier: string | null;
   readonly checkable: boolean;
@@ -163,11 +261,17 @@ interface Message {
   readonly col: number;
 }
 
+interface InitFailureOutput {
+  readonly cause: number;
+  readonly diagnostic: Message;
+}
+
 interface ProjectOutput {
   readonly ok: boolean;
   readonly parseDiagnostics: readonly Message[];
   readonly typecheckDiagnostics: readonly Message[];
   readonly modules?: readonly VdmModule[];
+  readonly initFailure?: InitFailureOutput | null;
   readonly kind?: "error";
   readonly message?: string;
 }
@@ -183,8 +287,14 @@ export interface VdmProject {
   readonly modules: readonly VdmModule[];
 }
 
+export interface VdmInitFailure {
+  readonly cause: number;
+  readonly location: VdmLocation;
+  readonly diagnostic: Diagnostic;
+}
+
 export type VdmResult =
-  | { readonly kind: "ok"; readonly project: VdmProject; readonly diagnostics: readonly Diagnostic[] }
+  | { readonly kind: "ok"; readonly project: VdmProject; readonly diagnostics: readonly Diagnostic[]; readonly initFailure: VdmInitFailure | null }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
 export type ObligationsResult =
@@ -236,19 +346,35 @@ async function compileHelper(): Promise<string> {
   }
 }
 
-async function helper<T>(args: readonly string[], stdin?: string): Promise<T> {
+const HELPER_HEAP = "-Xmx2g";
+
+type HelperRun<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: "deadline" };
+
+async function runHelper<T>(args: readonly string[], deadlineMs: number, stdin?: string): Promise<HelperRun<T>> {
   classes ??= compileHelper();
-  const proc = Bun.spawn(["java", "-cp", `${await classes}${delimiter}${vdmClasspath()}`, "Vdm", ...args], {
+  const proc = Bun.spawn(["java", HELPER_HEAP, "-cp", `${await classes}${delimiter}${vdmClasspath()}`, "Vdm", ...args], {
     stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
     stdout: "pipe",
     stderr: "pipe",
-    timeout: DEADLINE_MS,
+    timeout: deadlineMs,
     killSignal: "SIGKILL",
   });
   const [out, , code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  if (proc.signalCode !== null) throw new Error(`Vdm.java 超过截止 ${DEADLINE_MS / 1000}s 被终止`);
+  if (proc.signalCode !== null) return { kind: "deadline" };
   if (code !== 0) throw new Error(`Vdm.java 以 ${code} 退出`);
-  return JSON.parse(out) as T;
+  return { kind: "done", value: JSON.parse(out) as T };
+}
+
+async function helper<T>(args: readonly string[], stdin?: string): Promise<T> {
+  const run = await runHelper<T>(args, DEADLINE_MS, stdin);
+  switch (run.kind) {
+    case "done":
+      return run.value;
+    case "deadline":
+      throw new Error(`Vdm.java 超过截止 ${DEADLINE_MS / 1000}s 被终止`);
+    default:
+      return assertNever(run);
+  }
 }
 
 /**
@@ -256,23 +382,46 @@ async function helper<T>(args: readonly string[], stdin?: string): Promise<T> {
  * checked：只对这些模块做谓词采样（`--scope` 的切片闭包）；null 为全部模块。编译与投影总是全量。
  */
 export async function compileVdm(files: readonly string[], subjectOf: (file: string) => Diagnostic["subject"], checked: ReadonlySet<string> | null): Promise<VdmResult> {
-  if (files.length === 0) return { kind: "ok", project: { modules: [] }, diagnostics: [] };
+  if (files.length === 0) return { kind: "ok", project: { modules: [] }, diagnostics: [], initFailure: null };
   const out = await helper<ProjectOutput>(["project", ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]), ...files]);
   if (out.kind === "error") return { kind: "failed", diagnostics: [diag("compile.vdm", global, null, `VDMJ 投影失败：${out.message}`)] };
-  const diagnostics = [...out.parseDiagnostics, ...out.typecheckDiagnostics].map((m) =>
-    diag("compile.vdm", subjectOf(m.file), { file: m.file, line: m.line, col: m.col }, `VDMJ ${m.number}: ${m.message}`, m.severity),
-  );
+  const toDiagnostic = (m: Message): Diagnostic =>
+    diag("compile.vdm", subjectOf(m.file), { file: m.file, line: m.line, col: m.col }, `VDMJ ${m.number}: ${m.message}`, m.severity);
+  const diagnostics = [...out.parseDiagnostics, ...out.typecheckDiagnostics].map(toDiagnostic);
   if (!out.ok || !out.modules) return { kind: "failed", diagnostics };
-  return { kind: "ok", project: { modules: out.modules }, diagnostics };
+  const failure = out.initFailure ?? null;
+  const initFailure: VdmInitFailure | null =
+    failure === null
+      ? null
+      : { cause: failure.cause, location: { file: failure.diagnostic.file, module: null, line: failure.diagnostic.line, col: failure.diagnostic.col }, diagnostic: toDiagnostic(failure.diagnostic) };
+  if (initFailure !== null) diagnostics.push(initFailure.diagnostic);
+  return { kind: "ok", project: { modules: out.modules }, diagnostics, initFailure };
 }
+
+export type InvariantMode = "enforced" | "assumed";
+
+export interface ObligationOptions {
+  readonly invariants: InvariantMode;
+  readonly samples: string | null;
+  readonly timeoutMs: number | null;
+}
+
+const ENFORCED: ObligationOptions = { invariants: "enforced", samples: null, timeoutMs: null };
 
 /**
  * 证明义务与 QuickCheck，单独一个进程，调用方可与行为模拟并行。只在 compileVdm 成功之后调用；checked 同上。
  * 编译与类型检查的诊断由 compileVdm 报告，这里不重复。
  */
-export async function checkObligations(files: readonly string[], checked: ReadonlySet<string> | null): Promise<ObligationsResult> {
+export async function checkObligations(files: readonly string[], checked: ReadonlySet<string> | null, options: ObligationOptions = ENFORCED): Promise<ObligationsResult> {
   if (files.length === 0) return { kind: "ok", obligations: [] };
-  const out = await helper<ObligationsOutput>(["obligations", ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]), ...files]);
+  const out = await helper<ObligationsOutput>([
+    "obligations",
+    ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]),
+    ...(options.invariants === "assumed" ? ["--assume-invariants"] : []),
+    ...(options.samples === null ? [] : [`--samples=${options.samples}`]),
+    ...(options.timeoutMs === null ? [] : [`--timeout=${options.timeoutMs}`]),
+    ...files,
+  ]);
   if (out.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDMJ 证明义务检查失败：${out.message}`) };
   return { kind: "ok", obligations: out.proofObligations ?? [] };
 }
@@ -318,11 +467,27 @@ export type ExampleWrong =
       readonly alsoFalse: readonly number[];
     };
 
+export interface ExampleLoose {
+  readonly args: readonly ExampleValue[];
+  readonly before: readonly ExampleValue[];
+  readonly outcomes: readonly ExampleOutcome[];
+}
+
 export type ExampleOperation =
-  | { readonly name: string; readonly skipped: string }
-  | {
-      readonly name: string;
-      readonly skipped: null;
+  | { readonly name: string; readonly location: VdmLocation; readonly skipped: string }
+  | ({ readonly name: string; readonly skipped: null } & ExampleBody);
+
+export interface ExampleErrored {
+  readonly count: number;
+  readonly args: readonly ExampleValue[];
+}
+
+export type ExampleFunction =
+  | { readonly name: string; readonly location: VdmLocation; readonly skipped: string }
+  | ({ readonly name: string; readonly skipped: null; readonly kind: "explicit" | "implicit"; readonly errored: ExampleErrored | null; readonly resultExhaustive: boolean } & ExampleBody);
+
+type ExampleBody = {
+      readonly location: VdmLocation;
       readonly comment: string;
       readonly params: readonly string[];
       readonly result: string | null;
@@ -338,19 +503,20 @@ export type ExampleOperation =
       readonly wrongs: readonly ExampleWrong[];
       /** 是否枚举完了全部情况；false 时达到了数量上限。 */
       readonly complete: boolean;
+      readonly loose: ExampleLoose | null;
     };
 
-export type ExampleModule =
-  | { readonly name: string; readonly skipped: string }
+export type ExampleModule = { readonly name: string; readonly functions: readonly ExampleFunction[] } & (
+  | { readonly skipped: string }
   | {
-      readonly name: string;
       readonly skipped: null;
       readonly fields: readonly string[];
       readonly stateComment: string | null;
       /** 每条不变式合取项与违反它的最小状态（全部字段，按声明顺序）。 */
       readonly inv: readonly { readonly text: string; readonly state: readonly ExampleValue[] | null; readonly alsoFalse: readonly number[] }[];
       readonly operations: readonly ExampleOperation[];
-    };
+    }
+);
 
 /** 每个契约模块的例子：Vdm.java examples 在小范围内枚举状态与参数求出，见其中的说明。 */
 export async function contractExamples(files: readonly string[]): Promise<readonly ExampleModule[]> {
@@ -358,6 +524,28 @@ export async function contractExamples(files: readonly string[]): Promise<readon
   const out = await helper<{ ok?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(["examples", ...files]);
   if (out.kind === "error" || !out.modules) throw new Error(`VDMJ 例子枚举失败：${out.message ?? "规格未通过类型检查"}`);
   return out.modules;
+}
+
+export type LooseResult =
+  | { readonly kind: "ok"; readonly modules: readonly ExampleModule[] }
+  | { readonly kind: "failed"; readonly diagnostic: Diagnostic }
+  | { readonly kind: "deadline"; readonly diagnostic: Diagnostic };
+
+export async function looseExamples(files: readonly string[], checked: ReadonlySet<string> | null, deadlineMs: number): Promise<LooseResult> {
+  if (files.length === 0) return { kind: "ok", modules: [] };
+  const run = await runHelper<{ ok?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(
+    ["loose", ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]), ...files],
+    deadlineMs,
+  );
+  switch (run.kind) {
+    case "deadline":
+      return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `语义未定枚举超过截止 ${deadlineMs / 1000}s 被终止；验证未完成`, "warning") };
+    case "done":
+      if (run.value.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDMJ 语义未定枚举失败：${run.value.message ?? ""}`) };
+      return { kind: "ok", modules: run.value.modules ?? [] };
+    default:
+      return assertNever(run);
+  }
 }
 
 /** 一个不透明值：在 module 里求 expr 得到，以 typeModule`typeName 的类型绑定为 name（见 java/Vdm.java 的 Bind）。 */

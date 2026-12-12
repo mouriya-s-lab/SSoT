@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { compileLikeC4 } from "./compile/likec4";
 import { type QuintDecl, type QuintModule, compileBehavior } from "./compile/quint";
@@ -11,9 +11,10 @@ import {
   compileVdm,
 } from "./compile/vdm";
 import { type Diagnostic, assertNever, global } from "./diag";
-import { generateContract } from "./gen/contract";
+import { generateSettled } from "./gen/settle";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import { type Participant, projectParticipants } from "./participants";
+import { filesIn } from "./readings";
 import { type CompositionDiagram, projectComposition } from "./render/composition";
 import {
   type LabelInfo,
@@ -24,6 +25,7 @@ import {
 } from "./render/glossary";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
+import { explainedInitRules, settleInit } from "./rules/implicit";
 import { withTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
@@ -1574,10 +1576,8 @@ function listSidecarEntries(designDir: string, carrier: ExplainCarrier): readonl
   const subdirs: readonly SidecarSubdir[] = carrier === "vdm" ? ["contract", "theory"] : ["behavior"];
   const out: SidecarEntry[] = [];
   for (const subdir of subdirs) {
-    const dir = join(resolve(designDir), "explain", subdir);
-    if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir).filter((name) => name.endsWith(".json")).sort()) {
-      out.push({ module: basename(f, ".json"), subdir, path: join(dir, f) });
+    for (const path of filesIn(join(resolve(designDir), "explain", subdir), ".json")) {
+      out.push({ module: basename(path, ".json"), subdir, path });
     }
   }
   return out.sort((a, b) => a.module.localeCompare(b.module) || a.subdir.localeCompare(b.subdir));
@@ -1755,15 +1755,6 @@ function summarizeChecks(checks: readonly ExplainItemCheck[]): ExplainReport["su
   return { fresh, stale, missing, orphaned, optionalMissing };
 }
 
-function listFiles(dir: string, ext: string): string[] {
-  return existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith(ext))
-        .sort()
-        .map((f) => join(dir, f))
-    : [];
-}
-
 async function compileDesignForExplain(designDir: string): Promise<CompiledDesign> {
   const root = resolve(designDir);
   const structureDir = join(root, "structure");
@@ -1772,8 +1763,8 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const behaviorDir = join(root, "behavior");
   const diagnostics: Diagnostic[] = [];
 
-  const theoryFiles = listFiles(theoryDir, ".vdmsl");
-  const contractFiles = listFiles(contractDir, ".vdmsl");
+  const theoryFiles = filesIn(theoryDir, ".vdmsl");
+  const contractFiles = filesIn(contractDir, ".vdmsl");
   const vdmFiles = [...theoryFiles, ...contractFiles];
   const [c4, vdm] = await Promise.all([
     compileLikeC4(structureDir),
@@ -1787,7 +1778,8 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const structure = c4.structure;
   const owner = elementOfModule(structure);
   const theoryFileSet = new Set(theoryFiles);
-  diagnostics.push(...vdm.diagnostics);
+  const init = settleInit(vdm);
+  diagnostics.push(...init.diagnostics);
   if (vdm.kind === "failed") {
     return { root, failed: true, vdmModules: [], theoryModules: new Set(), quintModules: [], diagnostics };
   }
@@ -1803,12 +1795,12 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const subjectOf = subjectOfModule(structure, theoryModules, importers);
 
   const cycles = importCycleRules(vdm.project, subjectOf);
-  diagnostics.push(...cycles);
-  if (cycles.length > 0) {
+  diagnostics.push(...explainedInitRules(init, vdm.project, subjectOf), ...cycles);
+  if (init.explained || cycles.length > 0) {
     return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
   }
 
-  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
+  const { contract } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
   diagnostics.push(...contract.diagnostics);
   if (contract.diagnostics.some((d) => d.severity === "error")) {
     return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
@@ -1819,7 +1811,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
     : vdm.project.modules
   ).slice().sort((a, b) => a.name.localeCompare(b.name));
 
-  const behaviorFiles = listFiles(behaviorDir, ".qnt");
+  const behaviorFiles = filesIn(behaviorDir, ".qnt");
   if (behaviorFiles.length === 0) {
     return { root, failed: false, vdmModules, theoryModules, quintModules: [], diagnostics };
   }

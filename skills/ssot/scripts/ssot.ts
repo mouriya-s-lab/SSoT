@@ -8,19 +8,45 @@
 //   ssot eval     <design> <模块> <表达式> [--bind ...]
 //   ssot status   <design> [--deadline 秒]
 //   ssot hotspots <路径> [--top N] [--since <日期>]
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
+import {
+  type DesignFiles,
+  type ReadingDiagnostic,
+  type ReadingView,
+  annotation,
+  chooseAny,
+  chooseOne,
+  diagnosticKey,
+  filesIn,
+  formatMerged,
+  groupPathOf,
+  materialize,
+  mergeAcross,
+  mergedLine,
+  relativeSource,
+  rematerialize,
+  readingDiagnostic,
+  relativeToDesign,
+  scanDesign,
+  snapshotExplain,
+  withoutDurations,
+  writeBackExplain,
+} from "./src/readings";
 import { baseChanges } from "./src/base";
+import { type ChangesOptions, parseChangesArgs, runChangesCommand } from "./src/changes";
 import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
 import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
 import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
-import { compileBehavior, type QuintModule, typecheckFile } from "./src/compile/quint";
-import { checkObligations, compileVdm, type EvalItem, type VdmProject } from "./src/compile/vdm";
+import { compileBehavior, type QuintError, type QuintModule } from "./src/compile/quint";
+import { checkObligations, compileVdm, type EvalItem, looseExamples, type VdmProject } from "./src/compile/vdm";
+import { looseRules } from "./src/loose";
 import { type Diagnostic, assertNever, diag, element, format, global, theory } from "./src/diag";
 import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
+import { contractErrorDiagnostics, generateSettled } from "./src/gen/settle";
 import { generateStructure } from "./src/gen/structure";
 import { NotInstalled } from "./src/install";
 import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
@@ -32,9 +58,11 @@ import { obligationRules } from "./src/obligations";
 import { participantRules } from "./src/participants";
 import { evalCommand, parseEvalArgs } from "./src/evalcmd";
 import { hintRules } from "./src/rules/hints";
+import { requirementRules } from "./src/rules/requirements";
 import { initialRules } from "./src/rules/init";
+import { explainedInitRules, implicitRules, settleInit } from "./src/rules/implicit";
 import { setup } from "./src/setup";
-import { deriveStatus } from "./src/status";
+import { type Status, deriveStatus } from "./src/status";
 import { render } from "./src/render";
 import { serve } from "./src/serve";
 
@@ -56,9 +84,6 @@ const layout = (root: string): Layout => ({
   gen: join(root, ".gen"),
 });
 
-const listFiles = (dir: string, ext: string): string[] =>
-  existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => join(dir, f)) : [];
-
 /** 在 compileVdm 之前轻量预扫 imports from，以便 --scope 计算初始 checked 闭包与理论错误归属。 */
 function scanVdmImports(file: string): readonly string[] {
   try {
@@ -75,7 +100,7 @@ function scanVdmImports(file: string): readonly string[] {
  * 编译 LikeC4 与 VDM，并生成两份 .gen 内容（在内存中）。
  * scopeId：`--scope` 的视图；谓词采样与 QuickCheck 只对作用域节点的模块（含传递 import 的理论模块）运行。"none"：不做采样（gen、eval）。
  */
-async function front(l: Layout, scopeId: string | null | "none") {
+async function front(l: Layout, scopeId: string | null | "none", typecheckContract = true) {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
   diagnostics.push(...c4.diagnostics);
@@ -86,6 +111,7 @@ async function front(l: Layout, scopeId: string | null | "none") {
       scope: { kind: "all" } as const,
       project: null,
       contract: null,
+      implicit: [] as readonly Diagnostic[],
       structureJson: null,
       vdmFiles: [] as string[],
       contractFiles: [] as string[],
@@ -94,13 +120,14 @@ async function front(l: Layout, scopeId: string | null | "none") {
       importers: new Map<string, readonly string[]>(),
       subjectOf: () => global,
       checked: null,
+      contractErrors: [] as readonly QuintError[],
     };
   }
   const s = c4.structure;
   const scope = resolveScope(s, scopeId === "none" ? null : scopeId);
   const structureJson = generateStructure(s);
-  const theoryFiles = listFiles(l.theory, ".vdmsl");
-  const contractFiles = listFiles(l.contract, ".vdmsl");
+  const theoryFiles = filesIn(l.theory, ".vdmsl");
+  const contractFiles = filesIn(l.contract, ".vdmsl");
   const vdmFiles = [...theoryFiles, ...contractFiles];
   const fileOwner = new Map(contractElements(s).map((e) => [contractFileOf(e.fqn), e.fqn]));
   const owner = elementOfModule(s);
@@ -133,7 +160,9 @@ async function front(l: Layout, scopeId: string | null | "none") {
     const fqn = fileOwner.get(basename(f));
     return fqn ? element(fqn) : global;
   }, checkedForScope(theoryFileModules, preImporters));
-  if (vdm) diagnostics.push(...vdm.diagnostics);
+  const init = vdm === null ? null : settleInit(vdm);
+  if (init !== null) diagnostics.push(...init.diagnostics);
+  const initExplained = init?.explained === true;
   const project: VdmProject | null = vdm?.kind === "ok" ? vdm.project : null;
   const theoryModules = new Set(theoryFileModules);
   if (project) {
@@ -145,22 +174,32 @@ async function front(l: Layout, scopeId: string | null | "none") {
     : preImporters;
   const checked = checkedForScope(theoryModules, importers);
   const subjectOf = subjectOfModule(s, theoryModules, importers);
+  if (init !== null && project) diagnostics.push(...explainedInitRules(init, project, subjectOf));
+  const implicit = project && !initExplained ? implicitRules(project, subjectOf) : [];
   let contract: ContractGen | null = null;
+  let contractErrors: readonly QuintError[] = [];
   if (project) {
     const cycles = importCycleRules(project, subjectOf);
     diagnostics.push(...cycles);
-    if (cycles.length === 0) {
-      contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
+    if (cycles.length === 0 && !initExplained) {
+      if (typecheckContract) {
+        const settled = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
+        contract = settled.contract;
+        contractErrors = settled.errors;
+      } else {
+        contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
+      }
       diagnostics.push(...contract.diagnostics);
     }
   }
-  return { diagnostics, structure: s, scope, project, contract, structureJson, vdmFiles, contractFiles, theoryFiles, theoryModules, importers, subjectOf, checked };
+  return { diagnostics, structure: s, scope, project, contract, contractErrors, implicit, structureJson, vdmFiles, contractFiles, theoryFiles, theoryModules, importers, subjectOf, checked };
 }
 
-async function gen(l: Layout): Promise<number> {
+async function gen(l: Layout, extra: readonly Diagnostic[]): Promise<number> {
   const f = await front(l, "none");
-  const errors = f.diagnostics.filter((d) => d.severity === "error");
-  for (const d of f.diagnostics) console.log(format(d));
+  const ds = [...extra, ...f.diagnostics];
+  const errors = ds.filter((d) => d.severity === "error");
+  for (const d of ds) console.log(format(d));
   if (errors.length > 0 || !f.structureJson || !f.contract) {
     console.log(`\n未生成：${errors.length} 个错误`);
     return 1;
@@ -168,8 +207,48 @@ async function gen(l: Layout): Promise<number> {
   mkdirSync(l.gen, { recursive: true });
   writeFileSync(join(l.gen, "structure.json"), f.structureJson);
   writeFileSync(join(l.gen, "contract.qnt"), f.contract.text);
+  pruneGen(l.gen, GEN_FILES);
   console.log(`已生成 ${join(l.gen, "structure.json")} 与 ${join(l.gen, "contract.qnt")}`);
   return 0;
+}
+
+const GEN_FILES: readonly string[] = ["structure.json", "contract.qnt"];
+
+function pruneGen(dir: string, keep: readonly string[]): void {
+  for (const name of readdirSync(dir)) {
+    const generated = GEN_FILES.includes(basename(groupPathOf(`.gen/${name}`)));
+    if (generated && !keep.includes(name)) rmSync(join(dir, name));
+  }
+}
+
+async function genReadings(design: DesignFiles, readings: readonly string[]): Promise<number> {
+  return withTempDir("/tmp/ssot-gen-", async (stage) => {
+    const outs = await Promise.all(readings.map(async (reading) => {
+      const view = materialize(design, reading, join(stage, reading));
+      const f = await front(layout(view.root), "none");
+      return { reading, f, diagnostics: [...design.diagnostics, ...f.diagnostics].map((d) => readingDiagnostic(view, d)) };
+    }));
+    const merged = mergeAcross(outs.map((o) => ({ reading: o.reading, items: o.diagnostics })), diagnosticKey);
+    for (const m of merged) console.log(formatMerged(m, annotation(m.readings, readings)));
+    const errors = merged.filter((m) => m.item.source.severity === "error").length;
+    if (errors > 0 || outs.some((o) => !o.f.structureJson || !o.f.contract)) {
+      console.log(`\n未生成：${errors} 个错误`);
+      return { kind: "discard", value: 1 };
+    }
+    const dir = join(design.root, ".gen");
+    mkdirSync(dir, { recursive: true });
+    const written: string[] = [];
+    for (const o of outs) {
+      const structure = join(dir, `structure@${o.reading}.json`);
+      const contract = join(dir, `contract@${o.reading}.qnt`);
+      writeFileSync(structure, o.f.structureJson!);
+      writeFileSync(contract, o.f.contract!.text);
+      written.push(`${structure} 与 ${contract}`);
+    }
+    pruneGen(dir, readings.flatMap((reading) => [`structure@${reading}.json`, `contract@${reading}.qnt`]));
+    for (const line of written) console.log(`已生成 ${line}`);
+    return { kind: "discard", value: 0 };
+  });
 }
 
 function freshness(l: Layout, name: string, expected: string): Diagnostic[] {
@@ -269,6 +348,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   const s: Structure | null = f.structure;
   // 证明义务与 QuickCheck 单独一个进程，与下面的 Quint 编译、模拟与回放并行；诊断插回模块检查之后。
   const obligations = s && f.project ? settle(checkObligations(f.vdmFiles, f.checked)) : null;
+  const loose = s && f.project ? settle(looseExamples(f.vdmFiles, f.checked, o.deadlineMs)) : null;
   let obligationsAt = ds.length;
   if (s) {
     ds.push(...structureRules(s));
@@ -276,6 +356,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     ds.push(...moduleRules(s, f.contractFiles, f.project));
     ds.push(...theoryModuleRules(s, f.theoryFiles, f.project, f.importers));
     if (f.project) ds.push(...contractLayeringRules(s, f.project, f.theoryModules, f.importers));
+    ds.push(...f.implicit);
     obligationsAt = ds.length;
   }
 
@@ -298,28 +379,17 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     writeFileSync(staged, contract.text);
     const owner = elementOfModule(s);
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys()]);
-    const behaviorFiles = listFiles(l.behavior, ".qnt");
+    const behaviorFiles = filesIn(l.behavior, ".qnt");
     for (const file of behaviorFiles) copyFileSync(file, join(stage, "behavior", basename(file)));
-    // 生成的 contract.qnt 单独类型检查，与各行为文件的编译互不依赖（各自读暂存文件、写各自的 --out），并发运行；诊断按原次序加入。
-    const [contractErrors, compiled] = await Promise.all([
-      typecheckFile(staged, work, "contract"),
-      Promise.all(behaviorFiles.map((file) =>
-        compileBehavior(join(stage, "behavior", basename(file)), basename(file, ".qnt"), generated, work, mapFile, {
-          origins: contract.origins,
-          subjectOf: f.subjectOf,
-        }))),
-    ]);
-    for (const e of contractErrors) {
-      const line = e.locs[0] ? e.locs[0].start.line + 1 : 0;
-      const origin = contract.origins.get(line);
-      ds.push(
-        origin
-          ? diag("gen.names", f.subjectOf(origin.module), origin.at, `生成的 Quint 不被 Quint 接受（多为名字与 Quint 保留字、内建名或其他生成名冲突）：${e.explanation.trim()}`)
-          : diag("compile.quint", global, e.locs[0] ? { file: join(l.gen, "contract.qnt"), line, col: e.locs[0].start.col + 1 } : null, e.explanation.trim()),
-      );
-    }
+    const compiled = await Promise.all(behaviorFiles.map((file) =>
+      compileBehavior(join(stage, "behavior", basename(file)), basename(file, ".qnt"), generated, work, mapFile, {
+        origins: contract.origins,
+        subjectOf: f.subjectOf,
+      })));
+    const generatedFile = join(l.gen, "contract.qnt");
+    ds.push(...contractErrorDiagnostics(contract, f.contractErrors, f.subjectOf, generatedFile));
     for (const r of compiled) {
-      ds.push(...r.diagnostics);
+      ds.push(...(f.contractErrors.length > 0 ? r.diagnostics.filter((d) => d.at?.file !== generatedFile) : r.diagnostics));
       if (r.kind === "ok") behavior.push(r.module);
     }
     if (f.project) {
@@ -331,6 +401,14 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   }
   if (s && f.project) ds.push(...hintRules(s, f.project, behavior, f.theoryModules, f.importers));
   if (s) ds.push(...vocabRules(s, f.project, behavior, f.theoryModules));
+  ds.push(...requirementRules({
+    root: l.root,
+    vdm: f.project?.modules ?? null,
+    theoryModules: f.theoryModules,
+    behavior: behavior.length === filesIn(l.behavior, ".qnt").length ? behavior : null,
+    subjectOf: f.subjectOf,
+    behaviorSubjectOf: (q) => (s ? behaviorSubject(s, q.contracts, f.importers) : global),
+  }));
 
   // 行为验证与回放只在前面没有错误时进行：类型不对时模拟没有意义。证明义务的 FAILED 也是前面的错误：
   // 模拟先与 QuickCheck 并行，QuickCheck 报出错误时丢弃模拟的全部结果，输出与等 QuickCheck 之后再决定是否模拟相同。
@@ -361,6 +439,20 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
         break;
       default:
         assertNever(po);
+    }
+  }
+  if (loose) {
+    const r = unwrap(await loose);
+    switch (r.kind) {
+      case "ok":
+        ds.push(...looseRules(r.modules, f.subjectOf));
+        break;
+      case "failed":
+      case "deadline":
+        ds.push(r.diagnostic);
+        break;
+      default:
+        assertNever(r);
     }
   }
   const behaviorOf = new Map<Diagnostic, string>();
@@ -394,7 +486,18 @@ function exitOf(ds: readonly Diagnostic[]): 0 | 1 | 3 {
   return ds.some((d) => d.severity === "error") ? 1 : ds.some((d) => d.rule === "resource.deadline") ? 3 : 0;
 }
 
-async function check(l: Layout, o: CheckOptions, base: string | null): Promise<number> {
+async function baseLines(root: string, base: string, scope: Extract<Scope, { kind: "view" }>, run: CheckRun & { readonly structure: Structure }, reading: string | null): Promise<string[]> {
+  const r = await baseChanges(root, base, scope, run.structure, run.behavior, elementOfModule(run.structure), run.importers, reading);
+  if (r.kind === "failed") return [`base 无法列出 ${base} 之后的改动：${r.message}`];
+  if (r.changes.length === 0) return [`base ${base} 之后没有落在作用域 ${scope.id} 之外的改动`];
+  return r.changes.map((c) => `base 作用域 ${scope.id} 之外的改动：${c.path}：${c.what} → ${c.owner ? `交给 ${c.owner.skill}（scope ${c.owner.scope}）` : "不属于任何切片"}`);
+}
+
+const verdictOf = (exit: 0 | 1 | 3): string => (exit === 1 ? "FAIL" : exit === 3 ? "INCOMPLETE" : "PASS");
+
+const whereOf = (scope: Scope): string => (scope.kind === "view" ? `作用域 ${scope.id}（${[...scope.nodes].sort().join(", ")}）` : "全量");
+
+async function check(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, base: string | null): Promise<number> {
   return withTempDir("/tmp/ssot-check-", async (stage) => {
     const run = await runCheck(l, o, stage);
     if (run.kind === "unknown") {
@@ -402,72 +505,182 @@ async function check(l: Layout, o: CheckOptions, base: string | null): Promise<n
       return { kind: "discard", value: 2 };
     }
     const scope = run.scope;
-    const { shown, hidden } = partition(scope, run.diagnostics);
+    const { shown, hidden } = partition(scope, [...extra, ...run.diagnostics]);
     const lines = shown.map(format);
     for (const i of run.info) lines.push(`info ${i}`);
-    if (base !== null && scope.kind === "view" && run.structure) {
-      const r = await baseChanges(l.root, base, scope, run.structure, run.behavior, elementOfModule(run.structure), run.importers);
-      if (r.kind === "failed") lines.push(`base 无法列出 ${base} 之后的改动：${r.message}`);
-      else if (r.changes.length === 0) lines.push(`base ${base} 之后没有落在作用域 ${scope.id} 之外的改动`);
-      else
-        for (const c of r.changes)
-          lines.push(`base 作用域 ${scope.id} 之外的改动：${c.path}：${c.what} → ${c.owner ? `交给 ${c.owner.skill}（scope ${c.owner.scope}）` : "不属于任何切片"}`);
-    }
+    if (base !== null && scope.kind === "view" && run.structure) lines.push(...(await baseLines(l.root, base, scope, { ...run, structure: run.structure }, null)));
     const errors = shown.filter((d) => d.severity === "error").length;
     const warnings = shown.filter((d) => d.severity === "warning").length;
     const exit = exitOf(shown);
-    const where = scope.kind === "view" ? `作用域 ${scope.id}（${[...scope.nodes].sort().join(", ")}）` : "全量";
     const retain = lines.some((line) => citesTrace(stage, line));
     for (const line of lines) console.log(line);
-    console.log(`\n${exit === 1 ? "FAIL" : exit === 3 ? "INCOMPLETE" : "PASS"} ${where}：${errors} 个错误，${warnings} 个警告${hidden > 0 ? `；作用域外 ${hidden} 条未列出` : ""}${retain ? `；轨迹保留在 ${stage}` : ""}`);
+    console.log(`\n${verdictOf(exit)} ${whereOf(scope)}：${errors} 个错误，${warnings} 个警告${hidden > 0 ? `；作用域外 ${hidden} 条未列出` : ""}${retain ? `；轨迹保留在 ${stage}` : ""}`);
     return { kind: retain ? "retain" : "discard", value: exit };
   });
 }
 
-async function status(l: Layout, o: CheckOptions): Promise<number> {
+interface ReadingCheck {
+  readonly reading: string;
+  readonly scope: Scope;
+  readonly shown: readonly ReadingDiagnostic[];
+  readonly hidden: number;
+  readonly info: readonly string[];
+  readonly base: readonly string[];
+}
+
+interface MissingView {
+  readonly reading: string;
+  readonly id: string;
+}
+
+type ReadingRuns<T> = { readonly kind: "ran"; readonly runs: readonly T[]; readonly missing: readonly MissingView[] } | ({ readonly kind: "unknown" } & MissingView);
+
+async function runReadings<T>(design: DesignFiles, readings: readonly string[], o: CheckOptions, stage: string, use: (view: ReadingView, run: CheckRun) => Promise<T>): Promise<ReadingRuns<T>> {
+  const runs = await Promise.all(readings.map(async (reading) => {
+    const view = materialize(design, reading, join(stage, reading, "design"));
+    const runStage = join(stage, reading, "run");
+    mkdirSync(runStage, { recursive: true });
+    const run = await runCheck(layout(view.root), o, runStage);
+    return run.kind === "unknown" ? ({ kind: "unknown", id: run.id, reading } as const) : ({ kind: "ran", value: await use(view, run) } as const);
+  }));
+  const ran = runs.flatMap((r) => (r.kind === "ran" ? [r.value] : []));
+  const missing = runs.flatMap((r): MissingView[] => (r.kind === "unknown" ? [{ reading: r.reading, id: r.id }] : []));
+  if (ran.length === 0 && missing.length > 0) return { kind: "unknown", ...missing[0]! };
+  return { kind: "ran", runs: ran, missing };
+}
+
+async function checkReadings(design: DesignFiles, readings: readonly string[], annotate: boolean, o: CheckOptions, base: string | null): Promise<number> {
+  return withTempDir("/tmp/ssot-check-", async (stage) => {
+    const ran = await runReadings(design, readings, o, stage, async (view, run): Promise<ReadingCheck> => {
+      const { shown, hidden } = partition(run.scope, [...design.diagnostics, ...run.diagnostics]);
+      const lines = base !== null && run.scope.kind === "view" && run.structure ? await baseLines(design.root, base, run.scope, { ...run, structure: run.structure }, view.reading) : [];
+      return { reading: view.reading, scope: run.scope, shown: shown.map((d) => readingDiagnostic(view, d)), hidden, info: run.info.map(view.restoreText), base: lines };
+    });
+    if (ran.kind === "unknown") {
+      console.log(`没有 id 为 ${ran.id} 的元素视图（解释 ${ran.reading}）`);
+      return { kind: "discard", value: 2 };
+    }
+    const note = (rs: readonly string[]): string => (annotate ? annotation(rs, readings) : "");
+    const diagnostics = mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.shown })), diagnosticKey);
+    const lines = [
+      ...ran.missing.map((m) => `info 解释 ${m.reading} 没有 id 为 ${m.id} 的元素视图，该解释未检查`),
+      ...diagnostics.map((m) => formatMerged(m, note(m.readings))),
+      ...mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.info })), withoutDurations).map((m) => `info ${mergedLine(m)}${note(m.readings)}`),
+      ...mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.base })), (s) => s).map((m) => `${m.item}${note(m.readings)}`),
+    ];
+    const shown = diagnostics.map((m) => m.item.source);
+    const count = (ds: readonly Diagnostic[], severity: Diagnostic["severity"]): number => ds.filter((d) => d.severity === severity).length;
+    const sourcesOf = (r: ReadingCheck): Diagnostic[] => r.shown.map((d) => d.source);
+    const exit = exitOf(shown);
+    const retain = lines.some((line) => citesTrace(stage, line));
+    for (const line of lines) console.log(line);
+    const tally = (r: ReadingCheck): string => `${count(sourcesOf(r), "error")} 个错误，${count(sourcesOf(r), "warning")} 个警告${r.hidden > 0 ? `；作用域外 ${r.hidden} 条未列出` : ""}`;
+    const kept = retain ? `；轨迹保留在 ${stage}` : "";
+    const first = ran.runs[0]!;
+    if (annotate) {
+      console.log("");
+      for (const r of ran.runs) console.log(`解释 ${r.reading}：${verdictOf(exitOf(sourcesOf(r)))} ${whereOf(r.scope)}：${tally(r)}`);
+      const checked = ran.runs.map((r) => r.reading).join("、");
+      const covered = ran.missing.length === 0 ? `全部解释 ${checked}` : `已检查解释 ${checked}；未检查 ${ran.missing.map((m) => m.reading).join("、")}`;
+      console.log(`${verdictOf(exit)} ${first.scope.kind === "view" ? `作用域 ${first.scope.id}` : "全量"}（${covered}）：${count(shown, "error")} 个错误，${count(shown, "warning")} 个警告${kept}`);
+    } else console.log(`\n${verdictOf(exit)} ${whereOf(first.scope)}（解释 ${first.reading}）：${tally(first)}${kept}`);
+    return { kind: retain ? "retain" : "discard", value: exit };
+  });
+}
+
+function statusLine(result: Status): string {
+  switch (result.kind) {
+    case "frontier":
+      return JSON.stringify({ skill: result.skill, scope: result.scope, reason: result.reason });
+    case "none":
+      return "没有前沿：可派生的事实里没有待办（不说明需求已经兑现，也不说明结构已经展开到足够深）";
+    case "incomplete":
+      return `验证没有做完，不派生前沿：${result.reason}`;
+    default:
+      return assertNever(result);
+  }
+}
+
+function statusOf(l: Layout, run: CheckRun, diagnostics: readonly Diagnostic[], shownPath: (file: string) => string): Status {
+  return deriveStatus({
+    root: l.root,
+    structure: run.structure,
+    diagnostics,
+    behaviorOf: run.behaviorOf,
+    behaviorModules: filesIn(l.behavior, ".qnt").map((f) => basename(f, ".qnt")),
+    contractFiles: new Set(filesIn(l.contract, ".vdmsl").map((f) => basename(f))),
+    exit: exitOf(diagnostics),
+    shownPath,
+  });
+}
+
+async function status(l: Layout, extra: readonly Diagnostic[], o: CheckOptions): Promise<number> {
   return withTempDir("/tmp/ssot-check-", async (stage) => {
     const run = await runCheck(l, o, stage);
     if (run.kind === "unknown") throw new Error("全量检查不应解析出未知视图");
-    const result = deriveStatus({
-      root: l.root,
-      structure: run.structure,
-      diagnostics: run.diagnostics,
-      behaviorOf: run.behaviorOf,
-      behaviorModules: listFiles(l.behavior, ".qnt").map((f) => basename(f, ".qnt")),
-      contractFiles: new Set(listFiles(l.contract, ".vdmsl").map((f) => basename(f))),
-      exit: exitOf(run.diagnostics),
-    });
-    let line: string;
-    switch (result.kind) {
-      case "frontier":
-        line = JSON.stringify({ skill: result.skill, scope: result.scope, reason: result.reason });
-        break;
-      case "none":
-        line = "没有前沿：可派生的事实里没有待办（不说明需求已经兑现，也不说明结构已经展开到足够深）";
-        break;
-      case "incomplete":
-        line = `验证没有做完，不派生前沿：${result.reason}`;
-        break;
-      default:
-        return assertNever(result);
-    }
+    const result = statusOf(l, run, [...extra, ...run.diagnostics], (file) => relativeToDesign(l.root, file));
+    const line = statusLine(result);
     console.log(line);
     return { kind: citesTrace(stage, line) ? "retain" : "discard", value: result.kind === "incomplete" ? 3 : 0 };
   });
 }
 
+const statusRank = (status: Status): 0 | 1 | 2 => {
+  switch (status.kind) {
+    case "frontier":
+      return 0;
+    case "incomplete":
+      return 1;
+    case "none":
+      return 2;
+    default:
+      return assertNever(status);
+  }
+};
+
+function mergedStatusLine(status: Status, readings: readonly string[], all: readonly string[]): string {
+  switch (status.kind) {
+    case "frontier":
+      return JSON.stringify({ skill: status.skill, scope: status.scope, reason: status.reason, reading: readings.length === all.length ? "全部" : readings });
+    case "none":
+    case "incomplete":
+      return `${statusLine(status)}${annotation(readings, all)}`;
+    default:
+      return assertNever(status);
+  }
+}
+
+async function statusReadings(design: DesignFiles, readings: readonly string[], o: CheckOptions): Promise<number> {
+  return withTempDir("/tmp/ssot-check-", async (stage) => {
+    const ran = await runReadings(design, readings, o, stage, async (view, run) => {
+      const result = statusOf(layout(view.root), run, [...design.diagnostics, ...run.diagnostics], (file) => relativeSource(view, file));
+      const status: Status = result.kind === "none" ? result : { ...result, reason: view.restoreText(result.reason) };
+      return { reading: view.reading, status };
+    });
+    if (ran.kind === "unknown") throw new Error("全量检查不应解析出未知视图");
+    const merged = mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: [r.status] })), (status) => JSON.stringify(status))
+      .sort((a, b) => statusRank(a.item) - statusRank(b.item));
+    const lines = merged.map((m) => mergedStatusLine(m.item, m.readings, design.readings));
+    for (const line of lines) console.log(line);
+    return {
+      kind: lines.some((line) => citesTrace(stage, line)) ? "retain" : "discard",
+      value: ran.runs.some((r) => r.status.kind === "incomplete") ? 3 : 0,
+    };
+  });
+}
 
 type Command =
   | { readonly kind: "setup" }
   | { readonly kind: "hotspots"; readonly path: string; readonly args: readonly string[] }
-  | { readonly kind: "explain"; readonly explain: ExplainCliCommand }
-  | { readonly kind: "gherkin"; readonly options: GherkinCliOptions }
+  | { readonly kind: "explain"; readonly explain: ExplainCliCommand; readonly reading: string | null }
+  | { readonly kind: "gherkin"; readonly options: GherkinCliOptions; readonly reading: string | null }
+  | { readonly kind: "changes"; readonly options: ChangesOptions }
   | { readonly kind: "gen"; readonly l: Layout }
-  | { readonly kind: "render"; readonly l: Layout; readonly out: string | null }
-  | { readonly kind: "serve"; readonly l: Layout }
-  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem }
-  | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions }
-  | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly base: string | null };
+  | { readonly kind: "render"; readonly l: Layout; readonly out: string | null; readonly reading: string | null }
+  | { readonly kind: "serve"; readonly l: Layout; readonly reading: string | null }
+  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem; readonly reading: string | null }
+  | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions; readonly reading: string | null }
+  | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly base: string | null; readonly reading: string | null };
 
 type Parsed =
   | { readonly kind: "command"; readonly command: Command }
@@ -475,27 +688,60 @@ type Parsed =
   | { readonly kind: "evalUsage"; readonly message: string };
 
 const USAGE =
-  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] | render <design> [--out <dir>] | serve <design> | gherkin <design> [--out <dir>] [--module <name>] [--json] | explain check <design> [--json] [--module <name>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) | explain prune <design> | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... | status <design> [--deadline 秒] | hotspots <path> [--top N] [--since <日期>]";
+  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] [--reading <解释>] | render <design> [--out <dir>] [--reading <解释>] | serve <design> [--reading <解释>] | gherkin <design> [--out <dir>] [--module <name>] [--json] [--reading <解释>] | explain check <design> [--json] [--module <name>] [--reading <解释>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--reading <解释>] | explain prune <design> [--reading <解释>] | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... [--reading <解释>] | status <design> [--deadline 秒] [--reading <解释>] | changes <design> --base <rev> [--json] [--reading <解释>] | hotspots <path> [--top N] [--since <日期>]";
 
-function parseCommand(argv: readonly string[]): Parsed {
+type ReadingFlag =
+  | { readonly kind: "ok"; readonly reading: string | null; readonly argv: readonly string[] }
+  | { readonly kind: "usage"; readonly message: string };
+
+const READING_FLAG = "--reading";
+
+const isReadingFlag = (arg: string): boolean => arg === READING_FLAG || arg.startsWith(`${READING_FLAG}=`);
+
+function takeReading(argv: readonly string[]): ReadingFlag {
+  const at = argv.findIndex(isReadingFlag);
+  if (at < 0) return { kind: "ok", reading: null, argv };
+  const arg = argv[at]!;
+  const inline = arg.startsWith(`${READING_FLAG}=`);
+  const value = inline ? arg.slice(READING_FLAG.length + 1) : argv[at + 1];
+  if (value === undefined || (!inline && value.startsWith("--"))) return { kind: "usage", message: "--reading 需要一个解释名" };
+  const remaining = [...argv.slice(0, at), ...argv.slice(at + (inline ? 1 : 2))];
+  if (remaining.some(isReadingFlag)) return { kind: "usage", message: "--reading 只能给一次" };
+  return { kind: "ok", reading: value, argv: remaining };
+}
+
+function parseCommand(input: readonly string[]): Parsed {
+  if (input[0] === "setup" || input[0] === "hotspots") return parseWithReading(input, null);
+  const flag = takeReading(input);
+  if (flag.kind === "usage") return input[0] === "eval" ? { kind: "evalUsage", message: flag.message } : { kind: "usage", message: flag.message };
+  if (input[0] === "gen" && flag.reading !== null) return { kind: "usage", message: "gen 为每个解释各写一份 .gen，不接受 --reading" };
+  return parseWithReading(flag.argv, flag.reading);
+}
+
+function parseWithReading(argv: readonly string[], reading: string | null): Parsed {
   const [cmd, dir, ...rest] = argv;
   if (cmd === "setup" && dir === undefined) return { kind: "command", command: { kind: "setup" } };
   if (cmd === "hotspots" && dir) return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
   if (cmd === "explain") {
     const parsed = parseExplainArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
-    return { kind: "command", command: { kind: "explain", explain: parsed.command } };
+    return { kind: "command", command: { kind: "explain", explain: parsed.command, reading } };
   }
   if (cmd === "gherkin") {
     const parsed = parseGherkinArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
-    return { kind: "command", command: { kind: "gherkin", options: parsed.options } };
+    return { kind: "command", command: { kind: "gherkin", options: parsed.options, reading } };
+  }
+  if (cmd === "changes") {
+    const parsed = parseChangesArgs(argv.slice(1), reading);
+    if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
+    return { kind: "command", command: { kind: "changes", options: parsed.options } };
   }
   if (cmd === "eval") {
     if (!dir) return { kind: "evalUsage", message: "eval requires <design>" };
     const parsed = parseEvalArgs(rest);
     if (parsed.kind === "usage") return { kind: "evalUsage", message: parsed.message };
-    return { kind: "command", command: { kind: cmd, l: layout(resolve(dir)), request: parsed.request } };
+    return { kind: "command", command: { kind: cmd, l: layout(resolve(dir)), request: parsed.request, reading } };
   }
   if (!dir || dir.startsWith("--") || (cmd !== "gen" && cmd !== "check" && cmd !== "render" && cmd !== "serve" && cmd !== "status")) {
     return { kind: "usage", message: null };
@@ -533,14 +779,163 @@ function parseCommand(argv: readonly string[]): Parsed {
   const l = layout(resolve(dir));
   const options = { scope, samples, steps, seed, deadlineMs };
   switch (cmd) {
-    case "gen": case "serve": return { kind: "command", command: { kind: cmd, l } };
-    case "render": return { kind: "command", command: { kind: cmd, l, out } };
-    case "status": return { kind: "command", command: { kind: cmd, l, options: { ...options, scope: null } } };
+    case "gen": return { kind: "command", command: { kind: cmd, l } };
+    case "serve": return { kind: "command", command: { kind: cmd, l, reading } };
+    case "render": return { kind: "command", command: { kind: cmd, l, out, reading } };
+    case "status": return { kind: "command", command: { kind: cmd, l, options: { ...options, scope: null }, reading } };
     case "check":
       if (base !== null && scope === null) return { kind: "usage", message: "--base 需要与 --scope 一起使用" };
-      return { kind: "command", command: { kind: cmd, l, options, base } };
+      return { kind: "command", command: { kind: cmd, l, options, base, reading } };
     default: return assertNever(cmd);
   }
+}
+
+function usage(message: string): number {
+  console.log(`用法错误：${message}`);
+  console.log(USAGE);
+  return 2;
+}
+
+async function withRestoredConsole<T>(restore: (text: string) => string, body: () => Promise<T>): Promise<T> {
+  const { log, error } = console;
+  const mapped = (args: readonly unknown[]): unknown[] => args.map((a) => (typeof a === "string" ? restore(a) : a));
+  console.log = (...args: unknown[]) => log(...mapped(args));
+  console.error = (...args: unknown[]) => error(...mapped(args));
+  try {
+    return await body();
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}
+
+async function inReading(design: DesignFiles, reading: string, body: (view: ReadingView) => Promise<number>): Promise<number> {
+  return withTempDir("/tmp/ssot-reading-", async (dir) => {
+    const view = materialize(design, reading, join(dir, "design"));
+    return { kind: "discard", value: await withRestoredConsole(view.restoreText, () => body(view)) };
+  });
+}
+
+async function onReading(root: string, requested: string | null, body: (root: string) => Promise<number>, usageOf: (message: string) => number = usage): Promise<number> {
+  const design = scanDesign(root);
+  const choice = chooseOne(design, requested);
+  switch (choice.kind) {
+    case "usage":
+      return usageOf(choice.message);
+    case "plain":
+      return body(root);
+    case "one":
+      return inReading(design, choice.reading, (view) => body(view.root));
+    default:
+      return assertNever(choice);
+  }
+}
+
+async function explainOnReading(command: ExplainCliCommand, requested: string | null): Promise<number> {
+  const design = scanDesign(command.design);
+  const choice = chooseOne(design, requested);
+  switch (choice.kind) {
+    case "usage":
+      return usage(choice.message);
+    case "plain":
+      return runExplainCommand(command);
+    case "one":
+      return inReading(design, choice.reading, async (view) => {
+        const before = snapshotExplain(view);
+        const code = await runExplainCommand({ ...command, design: view.root });
+        switch (command.kind) {
+          case "write":
+          case "prune":
+            writeBackExplain(view, before);
+            break;
+          case "check":
+            break;
+          default:
+            assertNever(command);
+        }
+        return code;
+      });
+    default:
+      return assertNever(choice);
+  }
+}
+
+async function serveOnReading(l: Layout, requested: string | null): Promise<number> {
+  const design = scanDesign(l.root);
+  const choice = chooseOne(design, requested);
+  switch (choice.kind) {
+    case "usage":
+      return usage(choice.message);
+    case "plain":
+      return serve({ source: l.root, design: l.root, reading: null, restore: (text) => text, refresh: () => {} });
+    case "one": {
+      const reading = choice.reading;
+      return withTempDir("/tmp/ssot-reading-", async (dir) => {
+        let view = materialize(design, reading, join(dir, "design"));
+        const code = await withRestoredConsole((text) => view.restoreText(text), () =>
+          serve({ source: l.root, design: view.root, reading, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }));
+        return { kind: "discard", value: code };
+      });
+    }
+    default:
+      return assertNever(choice);
+  }
+}
+
+async function checkOnReading(l: Layout, requested: string | null, options: CheckOptions, base: string | null): Promise<number> {
+  const design = scanDesign(l.root);
+  const choice = chooseAny(design, requested);
+  switch (choice.kind) {
+    case "usage":
+      return usage(choice.message);
+    case "plain":
+      return check(l, design.diagnostics, options, base);
+    case "one":
+      return checkReadings(design, [choice.reading], false, options, base);
+    case "all":
+      return checkReadings(design, choice.readings, true, options, base);
+    default:
+      return assertNever(choice);
+  }
+}
+
+async function statusOnReading(l: Layout, requested: string | null, options: CheckOptions): Promise<number> {
+  const design = scanDesign(l.root);
+  const choice = chooseAny(design, requested);
+  switch (choice.kind) {
+    case "usage":
+      return usage(choice.message);
+    case "plain":
+      return status(l, design.diagnostics, options);
+    case "one":
+      return statusReadings(design, [choice.reading], options);
+    case "all":
+      return statusReadings(design, choice.readings, options);
+    default:
+      return assertNever(choice);
+  }
+}
+
+async function genOnReadings(l: Layout): Promise<number> {
+  const design = scanDesign(l.root);
+  const choice = chooseAny(design, null);
+  switch (choice.kind) {
+    case "usage":
+      return usage(choice.message);
+    case "plain":
+      return gen(l, design.diagnostics);
+    case "one":
+      return genReadings(design, [choice.reading]);
+    case "all":
+      return genReadings(design, choice.readings);
+    default:
+      return assertNever(choice);
+  }
+}
+
+function evalUsage(message: string): number {
+  console.log(JSON.stringify({ kind: "usageError", message }, null, 2));
+  return 2;
 }
 
 function exitOnSignal(): void {
@@ -556,8 +951,7 @@ async function main(argv: readonly string[]): Promise<number> {
       console.log(USAGE);
       return 2;
     case "evalUsage":
-      console.log(JSON.stringify({ kind: "usageError", message: parsed.message }, null, 2));
-      return 2;
+      return evalUsage(parsed.message);
     case "command": break;
     default: return assertNever(parsed);
   }
@@ -571,27 +965,36 @@ async function main(argv: readonly string[]): Promise<number> {
       return hotspotsCommand(command.path, command.args);
     case "explain":
       exitOnSignal();
-      return runExplainCommand(command.explain);
-    case "gherkin":
+      return explainOnReading(command.explain, command.reading);
+    case "gherkin": {
       exitOnSignal();
-      return runGherkinCommand(command.options);
+      const { options } = command;
+      return onReading(options.design, command.reading, (root) => runGherkinCommand({ ...options, design: root }));
+    }
+    case "changes":
+      exitOnSignal();
+      return runChangesCommand(command.options);
     case "gen":
       exitOnSignal();
-      return gen(command.l);
-    case "render":
+      return genOnReadings(command.l);
+    case "render": {
       exitOnSignal();
-      return render(command.l.structure, command.out);
-    case "serve": return serve(command.l.root, command.l.structure);
-    case "eval":
+      const { out } = command;
+      return onReading(command.l.root, command.reading, (root) => render(layout(root).structure, out));
+    }
+    case "serve": return serveOnReading(command.l, command.reading);
+    case "eval": {
       exitOnSignal();
-      return evalCommand(await front(command.l, "none"), command.request);
+      const { request } = command;
+      return onReading(command.l.root, command.reading, async (root) => evalCommand(await front(layout(root), "none", false), request), evalUsage);
+    }
     case "status":
       exitOnSignal();
-      return status(command.l, command.options);
+      return statusOnReading(command.l, command.reading, command.options);
     case "check": {
       exitOnSignal();
       const { l, options, base } = command;
-      return check(l, options, base);
+      return checkOnReading(l, command.reading, options, base);
     }
     default: return assertNever(command);
   }

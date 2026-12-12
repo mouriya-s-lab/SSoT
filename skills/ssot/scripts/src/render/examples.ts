@@ -1,5 +1,6 @@
-import type { ExampleModule, ExampleOperation, ExampleOutcome, ExampleValue } from "../compile/vdm";
+import type { ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleValue } from "../compile/vdm";
 import { assertNever } from "../diag";
+import type { WorkbenchExampleCoverage } from "../viewer/types";
 
 /** 一个字段格：调用前的值，或调用前 → 调用后；changed 时这一格被这次调用改写。 */
 export interface ExampleCell {
@@ -44,7 +45,25 @@ export type ExamplePort =
       readonly complete: boolean;
     };
 
+export type ExamplesKind = "contract" | "theory";
+
+export const theoryAllowedNote = (shown: number, more: number, exhaustive: boolean): string =>
+  `${exhaustive ? "" : "在例子范围内，"}规格允许以上 ${shown} 种结果任选其一${more > 0 ? `，另有 ${more} 种没有列出` : ""}，规格不规定选哪个`;
+
+export interface ExampleErroredCall {
+  readonly count: number;
+  readonly call: string;
+}
+
+export function coverageOf(complete: boolean, errored: ExampleErroredCall | null): WorkbenchExampleCoverage {
+  const incomplete = complete ? null : "例子不完整：输入或结果的枚举达到了上限，以上只是上限之内的例子";
+  if (errored === null) return { incomplete, errored: null, unrestricted: "无前置限制：任何输入均可调用。" };
+  const note = `例子范围内有 ${errored.count} 个输入求值出错，例如 ${errored.call}`;
+  return { incomplete, errored: note, unrestricted: `无前置限制，但${note}。` };
+}
+
 export interface ExamplesDiagram {
+  readonly kind: ExamplesKind;
   readonly module: string;
   readonly element: string;
   readonly skipped: string | null;
@@ -114,7 +133,7 @@ function wrongText(writes: readonly string[], allowed: readonly ExampleOutcome[]
 const others = (alsoFalse: readonly number[], verb: string): string | null =>
   alsoFalse.length === 0 ? null : `${alsoFalse.map((i) => `第 ${i + 1} 条`).join("、")}${verb}`;
 
-function port(op: ExampleOperation): ExamplePort {
+function port(op: ExampleOperation | ExampleFunction, kind: ExamplesKind): ExamplePort {
   if (op.skipped !== null) return { kind: "skipped", name: op.name, reason: op.skipped };
   const writes = new Set(op.writes);
   const reads = op.fields.filter((f) => !writes.has(f));
@@ -133,8 +152,8 @@ function port(op: ExampleOperation): ExamplePort {
       }),
     })),
     note: c.outcomes.length === 0
-      ? "在例子范围内找不到契约允许的结果"
-      : [c.outcomes.length + c.more > 1 ? `契约允许以上 ${c.outcomes.length + c.more} 种结果中的任何一种，不规定选哪个` : "", c.outcomes.some((o) => o.fresh) ? "（新）表示调用前没有的身份；换成别的新身份也同样允许" : ""].filter((s) => s !== "").join("；") || null,
+      ? `在例子范围内找不到${kind === "theory" ? "规格" : "契约"}允许的结果`
+      : [c.outcomes.length + c.more > 1 ? (kind === "theory" ? theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : `契约允许以上 ${c.outcomes.length + c.more} 种结果中的任何一种，不规定选哪个`) : "", c.outcomes.some((o) => o.fresh) ? "（新）表示调用前没有的身份；换成别的新身份也同样允许" : ""].filter((s) => s !== "").join("；") || null,
   }));
   const refusals = op.refusals.map((r): ExampleClauseRow => {
     const clause = op.pre[r.conjunct]!;
@@ -151,9 +170,10 @@ function port(op: ExampleOperation): ExamplePort {
   return { kind: "port", name: op.name, signature, comment: op.comment, access, columns: op.fields, cases, hiddenCases: Math.max(0, op.groups - op.cases.length), refusals, wrongs, complete: op.complete };
 }
 
-export function projectExamples(module: ExampleModule): ExamplesDiagram {
+export function projectExamples(module: ExampleModule, kind: ExamplesKind = "contract"): ExamplesDiagram {
+  if (kind === "theory") return { kind, module: module.name, element: module.name, skipped: null, ports: module.functions.map((f) => port(f, kind)), state: null };
   const element = module.name.replaceAll("_", ".");
-  if (module.skipped !== null) return { module: module.name, element, skipped: module.skipped, ports: [], state: null };
+  if (module.skipped !== null) return { kind, module: module.name, element, skipped: module.skipped, ports: [], state: null };
   const inv = module.inv.map((c): ExampleClauseRow => {
     const state = c.state;
     return state === null
@@ -161,8 +181,8 @@ export function projectExamples(module: ExampleModule): ExamplesDiagram {
       : { clause: c.text, example: module.fields.flatMap((f, i) => mentions(c.text, f) || !isEmpty(state[i]!) ? [`${f} = ${exampleText(state[i]!)}`] : []).join("，"), note: others(c.alsoFalse, "也不成立") };
   });
   return {
-    module: module.name, element, skipped: null,
-    ports: module.operations.map(port),
+    kind, module: module.name, element, skipped: null,
+    ports: module.operations.map((op) => port(op, kind)),
     state: module.inv.length === 0 ? null : { comment: module.stateComment ?? "", inv },
   };
 }

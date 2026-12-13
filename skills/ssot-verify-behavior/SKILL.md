@@ -18,11 +18,11 @@ hide: true
 | 可改 | 无 |
 | 可运行 | 未给诊断时兜底运行 `ssot check <design> --scope <V>`（`V` 空则全量 `ssot check <design>`） |
 | 输出 | 行为评审发现与逐条 `info` 判断（见 `VBEH-4`） |
-| 上抛 | 根源在理论、契约（缺端口/结局、`post` 与担心不符）或结构（缺关系、职责放错）时，写明对应 `ssot-write-theory`/`ssot-write-contract`/`ssot-write-level` 与 `scope` |
+| 上抛 | 根源在理论（共享值代数或纯函数有误）、契约（缺端口/结局、`post` 与担心不符）或结构（缺关系、职责放错）时，写明对应模块的 `ssot-write-theory`/`ssot-write-contract`/`ssot-write-level` 与 `scope` |
 
 ## VBEH-1 先图后码顺序
 
-- **先只看图**：不读源码，依次看 `composition:<Q>`、`properties:<Q>` 与 `trace:<Q>:*`（读图要点见 `QNT-6`）：核对组合图接进来的契约模块与行为节点是否贴合担心、顺接步骤是否画成一串线、连着几乎所有线的是否仅限崩溃类环境与停机接管类收束。图上读不懂记为发现。
+- **先只看图**：不读源码，依次看 `composition:<Q>`、`properties:<Q>` 与 `trace:<Q>:*`（读图要点见 `QNT-6`；其余检查项读源码后按 `VBEH-2` 核对）：核对组合图接进来的契约模块与行为节点是否贴合担心、无包揽多进程的大节点、顺接步骤画成一串线、每张覆盖轨迹回答标题所问且违例轨迹可沿红斜线与高亮格定位、连着几乎所有线的是否仅限崩溃类环境与停机接管类收束。图上读不懂记为发现。
 - **再看整体**：读模块开头声明的担心，回答它要求哪些跨模块先后与收束、参与者各是谁及各自知道什么；再对照源码确认每个动作归属哪个模块或行为节点、`safety` 守哪条可观察关系、`witness*` 覆盖哪些必经情形。
 - **多解释分组**：有解释变体时按 `READ-4` 逐解释看完一套图与诊断，不拼读不同解释的图；违例须写明在哪个解释的哪张轨迹图上出现。
 
@@ -53,7 +53,7 @@ hide: true
 路由归属：本模块问题交 `ssot-write-behavior`（本 `scope`）；共享理论交对应 `ssot-write-theory`；契约交对应 `ssot-write-contract`；结构交对应 `ssot-write-level`；担心本身不成立交 `ssot-judge`。
 
 - **专项归属**：`gen.fresh` 只重跑 `ssot gen`（`.gen/structure*.json` 交 `ssot-write-level` `index`，`.gen/contract*.qnt` 交 `ssot-write-contract` `global`）；`replay.*` 交本模块 `ssot-write-behavior`（`<Q>`）。
-- **需求、注释与裁决**：`REQ-*` 与归属行交写作切片或 `ssot-requirement`；注释矛盾以有来源方为准或交用户；图画错与选解释交用户。
+- **需求、注释与裁决**：`REQ-*` 编号或载体回答方错交写作切片，片段划分错交 `ssot-requirement`（`SSOT-2`）；注释矛盾以有来源方为准，交拥有另一方文件的写作 skill 改；双无或各有来源交用户（`SSOT-6`）；图画错与选解释交用户。
 
 ```markdown
 ### 发现列表（无发现则写“未发现问题”）

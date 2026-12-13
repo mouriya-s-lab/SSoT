@@ -45,7 +45,7 @@ hide: true
 4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。
 5. **契约标记 `#contract`**：
    - 仅在 `reason` 明确某无子元素节点需契约模块时加 `#contract`；若 `ssot-judge` 判某叶节点不再需要，可按 `reason` 去掉其 `#contract`（交 `ssot-write-contract` 删除特例）。
-   - 若 `E` 原带 `#contract` 而本层按结构理由展开子元素，须去掉 `E` 的 `#contract`：原契约作废，不预设由子元素继承；在输出写明此事，交 `ssot-judge` 重判（或由 `ssot-write-contract` 删除原模块）。
+   - 若 `E` 原带 `#contract` 而本层按结构理由展开子元素，须去掉 `E` 的 `#contract`：原契约作废，不预设由子元素继承；在输出写明此事，交 `ssot-judge` 对原模块承担的担心与新的子元素重新判断：可能由某个子元素承担，可能由几个子元素的接线承担，也可能不再需要契约模块（这时原模块由 `ssot-write-contract` 删除）。
 6. **禁止预建**：不写无职责子元素、无调用关系、预留标签，也不为承载共享纯值代数捏造假元素（理论模块归 `design/theory/`，不进 C4）。
 7. **结构解释变体**：存在未定候选结构划分时，按 `READ-2` 写 `structure/<文件名>@<解释名>.c4`（完整文件、仅在模糊点不同）；用户拍板后按 `READ-5` 消解。
 

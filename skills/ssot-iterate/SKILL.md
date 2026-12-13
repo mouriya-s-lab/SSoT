@@ -1,6 +1,6 @@
 ---
 name: ssot-iterate
-description: SSoT 日常迭代增量准入：结合 ssot:hotspot 与 ssot:reader 对照现有 C4 基线筛出结构变更、待收需求、候选担心与热点溯源，留内部实现在代码；只报告不修改。与 ssot-c4 同读，先读 ssot。
+description: 日常开发补充 SSoT、或迁移立好全局 C4 基线后逐个深入重点区域时使用：结合 ssot:hotspot 与 ssot:reader 对照现有 C4 基线筛出结构变更、待收需求、候选担心与热点溯源，留内部实现在代码；只报告不修改。与 ssot-c4 同读，先读 ssot。
 hide: true
 ---
 
@@ -41,7 +41,7 @@ hide: true
 
 ## ITER-3 四桶增量分流
 
-对照 `<design>/structure/*.c4` 与 `<design>/requirements.md` 分流进四桶（空桶写“无”）。结构有解释变体时（`READ-2`），逐个解释对照（取该解释变体，无变体文件共用），仅关部分解释的项标明解释名；代码已按某解释落地时不替用户选定，列入交付第 1 项需用户拍板。
+按 `ssot` 与 `ssot-c4` 的准则，把本次 `scope` 的内容对照 `<design>/structure/*.c4` 与 `<design>/requirements.md` 分流进四桶（空桶写“无”）。结构有解释变体时（`READ-2`），逐个解释对照（取该解释变体，无变体文件共用），仅关部分解释的项标明解释名；代码已按某解释落地时不替用户选定，列入交付第 1 项需用户拍板。
 
 1. **C4 结构变更（交 `ssot-write-level` / `ssot-write-deploy`）**：
    - 新增、删除或调整职责/关系的 `actor`、`#external` 外部系统、`container`、`store`、跨元素调用（`->`）或部署节点；
@@ -69,7 +69,7 @@ hide: true
 ```markdown
 ### 1. 勘探范围与未决问题
 - 实读路径与热点概览：<路径范围、热点统计概览>
-- 需用户拍板（含代码已落地的解释变体）：<无 / 逐项列出>
+- 需用户拍板（材料中冲突或未覆盖的问题、含代码已落地的解释变体）：<无 / 逐项列出>
 
 ### 2. C4 结构变更
 - <无 / 逐项事实 + {skill: ssot-write-level|ssot-write-deploy, scope: <视图 id>, reason: <…>}>

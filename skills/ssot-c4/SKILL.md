@@ -1,6 +1,6 @@
 ---
 name: ssot-c4
-description: SSoT 结构载体（LikeC4）：C4 五种元素与层级、元素与关系写法、逻辑与部署视图、禁用项、渲染自查与工具硬拒绝规则。写评结构切片先读 ssot 再读本手册。
+description: SSoT 结构载体（LikeC4）：C4 五种元素与层级、元素与关系写法、逻辑与部署视图、禁用项、渲染自查与工具硬拒绝规则。写评 LikeC4 切片（ssot-write-level、ssot-write-deploy、ssot-verify-structure）时与操作 skill 一起完整读，先读 ssot。
 hide: true
 ---
 
@@ -27,13 +27,13 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 |---|---|---|
 | `actor` | 使用系统的人或角色 | 仅在顶层，无子元素 |
 | `system` | 软件系统：本设计系统或直接交互的外部系统 | 仅在顶层 |
-| `container` | 必须独立运行的运行单元（进程、服务、仅作转递的消息队列） | 仅在 `system` 内 |
+| `container` | 必须独立运行、系统缺它不能工作的运行单元（进程、服务、仅作转递的消息队列） | 仅在 `system` 内 |
 | `store` | 持久存放某类事实的数据存储（数据库、文件存储、缓存、可重放事件日志 topic） | 仅在 `system` 内，无子元素 |
 | `component` | `container` 内、位于明确接口后的一组相关功能，不能单独运行 | 仅在 `container` 内，不再展开 |
 
 - **顶层与默认深度**：顶层是系统上下文（本设计系统、使用它的 `actor` 与直接交互的外部系统）。上下文与容器两层为默认导航图；组件层仅在读者确实需要看清容器内部划分时才画。
 - **外部系统与托管存储**：外部系统及他方负责部分（如外部支付通道、合作方系统）在本设计中不展开，是一个框；本系统拥有、仅托管在别处的数据库或存储属本系统 `store`，不是外部系统。
-- **兄弟分组**：子系统、分层、角色、团队等划分不是元素层级；须给同一父元素下的兄弟元素写同一 `metadata group`。分组是模型事实，每张逻辑图按该处声明绘制，不新建元素，不在视图里分组。
+- **兄弟分组**：子系统、分层、角色、团队等划分不是元素层级；需要在图上表达时，才给同一父元素下的兄弟元素写同一 `metadata group`。分组是模型事实，每张逻辑图按该处声明绘制，不新建元素，不在视图里分组。
 - **边界判定**：能否单独运行区分 `container` 与 `component`；实现是否在本设计边界内区分 `system` 与 `container`；是否为事实源头区分 `store` 与 `container`（仅转递消息的 topic 为 `container`，保留期内作事件日志重放的 topic 为 `store`）。
 - **`store` 不展开**：表、集合、键空间等存储内部划分属于数据内容，不画进 C4。
 
@@ -68,7 +68,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 
 - **节点与实例**：用 `deploymentNode` 声明运行位置，用一句话 `description` 说明该运行位置，用节点标签表达信任边界。节点内用 `instanceOf` 放入 `container`、`store` 以及顶层 `#external` `system`；部署视图单独绘制，不改变逻辑元素树。
 - **拆分粒度**：仅在运行位置确实不同（不同主机、不同信任域）时拆分子节点；`container` 与 `store` 本身即运行单元，不为单个实例套一层进程节点。
-- **渲染样式**：`ssot render` 将部署节点画为虚线边界框（框头含标题、`[Deployment Node: <种类>]`、标签与描述），带标签节点按图例着色；实例按元素种类画为 C4 框（`Container`、`Container: Data Store` 圆柱、`External Software System`），箭头带模型关系标题。
+- **渲染样式**：`ssot render` 将部署节点画为虚线边界框（框头含标题、`[Deployment Node: <种类>]`、标签与描述），带标签节点按图例着色；实例按元素种类画为 C4 框（`Container`、`Container: Data Store` 圆柱、`External Software System`），写技术与描述；箭头是 LikeC4 从模型算出的部署视图关系，带模型关系标题。
 - **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤），不写样式与布局。
 - **排除组件关系**：部署视图只画容器级连线，须写 `exclude * -> * where source.kind is component or target.kind is component`，避免同对实例间叠加组件层箭头。
 - **切片检查**：部署视图 `id` 即部署切片名；部署模型不在任何逻辑视图内，诊断按全局报告，检查命令为 `ssot check <design> --scope index`（`SSOT-4`、`CLI-2`）。
@@ -184,7 +184,7 @@ view serviceView of checkout.service {
 | `compile.c4` | LikeC4 语法或引用错误 |
 | `struct.kinds` | 五种以外的元素种类；声明或使用关系种类 |
 | `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
-| `struct.external` | `#external` 标在非顶层 `system` 上；带 `#external` 的 `system` 有子元素 |
+| `struct.external` | `#external` 标在顶层 `system` 以外的元素上；带 `#external` 的 `system` 有子元素 |
 | `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
 | `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
 | `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
@@ -195,4 +195,4 @@ view serviceView of checkout.service {
 | `reading.name` | 解释变体文件名或解释名不合 `READ-1` 规则 |
 
 > [!NOTE]
-> 元素与关系的标题、`description` 不由工具静态扫描，全部交由结构盲审（`ssot-verify-structure`）按渲染图把关。
+> 元素、关系与视图的标题、`description` 不由工具静态扫描，全部交由结构盲审（`ssot-verify-structure`）按渲染图把关。

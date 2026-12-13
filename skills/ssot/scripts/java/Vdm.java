@@ -1544,6 +1544,15 @@ public class Vdm {
     emit(o,groups,refusals,wrongs,ext,wr,complete);
     put(o,"loose",loose==null?new Nil():loose.json(ext,wr));
   }
+  static J shapeJson(String key) {
+    if(key.equals("∅")) return new Arr(List.of());
+    return array(new LinkedHashSet<>(Arrays.asList(key.split(";"))),one->{
+      String[] p=one.split("\\|",-1); Obj x=obj();
+      put(x,"result",p[0].isEmpty()?new Nil():s(p[0]));
+      put(x,"writes",array(Arrays.asList(p).subList(1,p.length),Vdm::s));
+      return x;
+    });
+  }
   static void emit(Obj o,Map<String,Group> groups,Refusals refusals,Wrong[] wrongs,List<Integer> ext,List<Integer> wr,boolean complete) {
     Set<String> global=null; for(Group g:groups.values()) for(Set<String> f:g.facts) { if(global==null) global=new HashSet<>(f); else global.retainAll(f); }
     Map<Group,Set<String>> common=new LinkedHashMap<>();
@@ -1558,6 +1567,7 @@ public class Vdm {
       put(c,"outcomes",array(g.outcomes.subList(0,Math.min(OUTCOMES,g.outcomes.size())),a->outcome(a,wr,known)));
       put(c,"more",n(Math.max(0,g.outcomes.size()-OUTCOMES)));
       put(c,"facts",array(facts.subList(0,Math.min(FACTS,facts.size())),Vdm::s));
+      put(c,"shape",shapeJson(g.key));
       put(c,"scenarios",n(g.count)); cases.add(c);
     }
     put(o,"cases",new Arr(cases)); put(o,"groups",n(groups.size()));

@@ -1,4 +1,4 @@
-import type { ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleValue } from "../compile/vdm";
+import type { ExampleCase, ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleShape, ExampleValue, ExampleWriteKind } from "../compile/vdm";
 import { assertNever } from "../diag";
 import type { WorkbenchExampleCoverage } from "../viewer/types";
 
@@ -133,14 +133,73 @@ function wrongText(writes: readonly string[], allowed: readonly ExampleOutcome[]
 const others = (alsoFalse: readonly number[], verb: string): string | null =>
   alsoFalse.length === 0 ? null : `${alsoFalse.map((i) => `第 ${i + 1} 条`).join("、")}${verb}`;
 
+export interface CaseWording {
+  readonly fact: (fact: string) => string;
+  readonly value: (value: ExampleValue) => string;
+  readonly field: (name: string) => string;
+  readonly any: string;
+}
+
+function resultShapeText(shape: string, w: CaseWording): string {
+  if (shape.startsWith("=")) return `结果等于 ${shape.slice(1)}`;
+  const quote = /^<(.+)>$/.exec(shape);
+  if (quote !== null) return `结果为 ${w.value({ kind: "quote", text: quote[1]! })}`;
+  switch (shape) {
+    case "0": return "结果为 0";
+    case "正": return "结果为正数";
+    case "负": return "结果为负数";
+    case "新": return "结果含新身份";
+    case "已有": return "结果不含新身份";
+    case "true": case "false": return `结果为 ${w.value({ kind: "bool", text: shape })}`;
+    case "nil": return `结果为 ${w.value({ kind: "nil", text: "nil" })}`;
+    case "空集": return "结果为空集合";
+    case "非空集": return "结果为非空集合";
+    case "空序列": return "结果为空序列";
+    case "非空序列": return "结果为非空序列";
+    case "空映射": return "结果为空映射";
+    case "非空映射": return "结果为非空映射";
+    default: return `结果形如 ${shape}`;
+  }
+}
+
+function writeShapeText(kind: ExampleWriteKind): string {
+  switch (kind) {
+    case "=": return "不变";
+    case "+": return "增加";
+    case "−": return "减少";
+    case "±": return "有增有减";
+    case "~": return "被改写";
+    default: return assertNever(kind);
+  }
+}
+
+function shapeText(shapes: readonly ExampleShape[], writes: readonly string[], w: CaseWording): string {
+  if (shapes.length === 0) return "例子范围内没有允许的结果";
+  return shapes
+    .map((s) => [...(s.result === null ? [] : [resultShapeText(s.result, w)]), ...s.writes.map((k, i) => `${w.field(writes[i]!)} ${writeShapeText(k)}`)].join("，"))
+    .join("；或");
+}
+
+export function caseLabels(op: { readonly cases: readonly ExampleCase[]; readonly writes: readonly string[] }, w: CaseWording): readonly string[] {
+  const facts = op.cases.map((c) => c.facts.map(w.fact).join("，"));
+  if (op.cases.length === 1) return [facts[0] || w.any];
+  return op.cases.map((c, i) => {
+    const f = facts[i]!;
+    if (f !== "" && facts.filter((x) => x === f).length === 1) return f;
+    const shape = shapeText(c.shape, op.writes, w);
+    return f === "" ? shape : `${f}，${shape}`;
+  });
+}
+
 function port(op: ExampleOperation | ExampleFunction, kind: ExamplesKind): ExamplePort {
   if (op.skipped !== null) return { kind: "skipped", name: op.name, reason: op.skipped };
   const writes = new Set(op.writes);
   const reads = op.fields.filter((f) => !writes.has(f));
   const access = [reads.length > 0 ? `读 ${reads.join("、")}` : "", op.writes.length > 0 ? `写 ${op.writes.join("、")}` : ""].filter((s) => s !== "").join(" · ");
   const signature = `${op.name}(${op.params.join(", ")})${op.result === null ? "" : ` → ${op.result}`}`;
-  const cases = op.cases.map((c): ExampleCaseRow => ({
-    when: c.facts.length > 0 ? c.facts.join("，") : op.cases.length > 1 ? "其余情况" : "满足 pre 的任何调用",
+  const whens = caseLabels(op, { fact: (f) => f, value: exampleText, field: (f) => f, any: "满足 pre 的任何调用" });
+  const cases = op.cases.map((c, ci): ExampleCaseRow => ({
+    when: whens[ci]!,
     call: `${op.name}(${c.args.map(exampleText).join(", ")})`,
     results: c.outcomes.map((o) => ({
       result: o.result === null ? "" : `${exampleText(o.result)}${o.fresh && o.result.kind === "token" ? "（新）" : ""}`,

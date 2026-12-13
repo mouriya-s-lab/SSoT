@@ -38,7 +38,7 @@ import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
-import { coverageOf, theoryAllowedNote } from "./examples";
+import { caseLabels, coverageOf, theoryAllowedNote } from "./examples";
 import {
   deriveContractGherkin,
   deriveTheoryGherkin,
@@ -249,13 +249,14 @@ function callOf(title: string, args: readonly ExampleValue[], glossary: VdmGloss
 
 function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly skipped: null }>, glossary: VdmGlossary, opTitle: string, mode: WorkbenchExamplePreview["mode"]): WorkbenchExamplePreview {
   const columns = op.fields.map((f) => ({ id: f, title: glossary.fields.get(f)?.title ?? f }));
-  const allowedCases = op.cases.map((c) => {
-    const whenPlain =
-      c.facts.length > 0
-        ? c.facts.map((fact) => plainExampleFact(fact, glossary)).join("，")
-        : op.cases.length > 1
-          ? "其余情况"
-          : "满足调用前提的任意情况";
+  const whens = caseLabels(op, {
+    fact: (fact) => plainExampleFact(fact, glossary),
+    value: (v) => formatExampleDisplay(v, glossary),
+    field: (f) => glossary.fields.get(f)?.title ?? f,
+    any: "满足调用前提的任意情况",
+  });
+  const allowedCases = op.cases.map((c, ci) => {
+    const whenPlain = whens[ci]!;
     const callPlain = callOf(opTitle, c.args, glossary);
     const outcomes = c.outcomes.map((o) => ({
       resultPlain:

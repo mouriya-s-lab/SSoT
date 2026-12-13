@@ -4,7 +4,7 @@ import { assertNever } from "../diag";
 import type { Participant } from "../participants";
 import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } from "./box";
 import type { CompositionDiagram } from "./composition";
-import { type ExamplesDiagram, coverageOf, theoryAllowedNote } from "./examples";
+import { type ExamplesDiagram, caseLabels, coverageOf, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
 import type { TraceDiagram } from "./trace";
@@ -927,10 +927,14 @@ export function examplesHtml(
 
     const hasResult = op.cases.some((c) => c.outcomes.some((o) => o.result !== null));
     const fieldHeaders = op.fields.map((f) => `<th>${esc(glossary.fields.get(f)?.title ?? f)}</th>`).join("");
-    const caseRows = op.cases.map((c) => {
-      const whenPlain = c.facts.length > 0
-        ? c.facts.map((fact) => plainExampleFact(fact, glossary)).join("，")
-        : op.cases.length > 1 ? "其余情况" : "满足调用前提的任意情况";
+    const whens = caseLabels(op, {
+      fact: (fact) => plainExampleFact(fact, glossary),
+      value: (v) => formatExampleDisplay(v, glossary),
+      field: (f) => glossary.fields.get(f)?.title ?? f,
+      any: "满足调用前提的任意情况",
+    });
+    const caseRows = op.cases.map((c, ci) => {
+      const whenPlain = whens[ci]!;
       const callPlain = `${opTitle}(${c.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
       const noteParts = [
         c.outcomes.length + c.more > 1 ? (theory ? theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`) : "",

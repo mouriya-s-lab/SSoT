@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { contractExamples } from "../../scripts/src/compile/vdm";
 import { loadDiagramTools } from "../../scripts/src/install";
+import { projectExamples } from "../../scripts/src/render/examples";
 import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
 import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
 
@@ -515,10 +517,75 @@ export function verifyTheoryWording(): Promise<Verdict> {
   });
 }
 
+const CASES_THEORY = `module board_cases
+exports
+  types Mode
+  functions
+    double : nat -> nat;
+    gate : Mode * nat -> nat;
+    bump : Mode * nat -> nat
+definitions
+types
+  Mode = <Fast> | <Slow>
+functions
+  double : nat -> nat
+  double(n) == n + n;
+
+  gate : Mode * nat -> nat
+  gate(m, n) == if m = <Fast> then 0 else n;
+
+  bump : Mode * nat -> nat
+  bump(m, n) == if m = <Fast> then n + 1 else 0
+end board_cases
+`;
+
+export function verifyTheoryCaseLabels(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const sorted = (xs: readonly string[]): string => JSON.stringify([...xs].sort());
+    const expected: Readonly<Record<string, readonly string[]>> = {
+      double: ["结果等于 n", "结果为正数"],
+      gate: ["m = Fast", "结果等于 n"],
+      bump: ["m = Fast", "m = Slow，结果为 0", "m = Slow，结果等于 n"],
+    };
+    const plain = (label: string): string => label.replace(/^m = /, "m 为 ");
+    const stage = mkdtempSync("/tmp/ssot-thex-cases-");
+    try {
+      const file = join(stage, "board_cases.vdmsl");
+      writeFileSync(file, CASES_THEORY);
+      const [module] = await contractExamples([file]);
+      assert.ok(module !== undefined, "board_cases 应有例子");
+      const d = projectExamples(module, "theory");
+      for (const [name, labels] of Object.entries(expected)) {
+        const p = d.ports.find((x) => x.name === name);
+        const got = p?.kind === "port" ? p.cases.map((c) => c.when) : [];
+        ok(sorted(got) === sorted(labels), `导出图 ${name} 的情况一栏应为 ${JSON.stringify(labels)}：${JSON.stringify(got)}`);
+      }
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+    await withServed("thex-cases", { "board_cases.vdmsl": CASES_THEORY }, async ({ indexPath, site }) => {
+      const board = site.diagrams.find((x) => x.id === "examples:board_cases");
+      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
+      ok(body !== "", "有 examples:board_cases 静态页");
+      const viewed = await viewExamples(indexPath, "board_cases", "规格允许的结果", Object.keys(expected));
+      for (const [name, labels] of Object.entries(expected)) {
+        const want = labels.map(plain);
+        const got = previewOf(site, "board_cases", name).allowedCases.map((c) => c.whenPlain);
+        ok(sorted(got) === sorted(want), `workbench ${name} 的情况一栏应为 ${JSON.stringify(want)}：${JSON.stringify(got)}`);
+        const card = cardOf(body, name);
+        ok(want.every((l) => card.includes(`<strong>${l}</strong>`)) && !card.includes("其余情况"), `静态页 ${name} 卡片的情况一栏：${card}`);
+        const shown = viewed.cards[name]!;
+        ok(want.every((l) => shown.includes(l)) && !shown.includes("其余情况"), `交互页 ${name} 卡片的情况一栏：${shown}`);
+      }
+    });
+  });
+}
+
 export const verifications: readonly VerifyCase[] = [
   { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
   { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
   { id: "thex-incomplete", passed: (checks) => `${checks} 项枚举达到输入或结果上限时卡片注明「例子不完整」：workbench、静态页与交互页；枚举完整的函数不加说明`, run: verifyTheoryIncomplete },
   { id: "thex-errored", passed: (checks) => `${checks} 项求值出错的输入不被悄悄跳过：workbench、静态页与交互页的卡片注明个数与一个例子，不再声称任何输入均可调用`, run: verifyTheoryErrored },
   { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
+  { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
 ];

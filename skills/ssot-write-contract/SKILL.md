@@ -39,7 +39,7 @@ hide: true
 
 ## 三、检查与自查
 
-按 `ssot` 第五节「写作切片怎样检查与交付」检查。本切片要修的 error：`compile.vdm`、`contract.*`（`contract.po` 是 QuickCheck 找到的反例）、`spec.implicit`、`requirement.anchor`、`gen.*`，以及 `replay.*` 中归本模块的；`requirement.answer` 指出本模块附着的编号与回答方 `契约` 对不上时改回答方，片段本身对不上时交给 `ssot-requirement`。改了签名、类型或反馈线之后，接这个盒子的行为报的 `compile.quint` 或回放错误交给 `ssot-write-behavior`。
+按 `ssot` 第五节「写作切片怎样检查与交付」检查。本切片要修的 error：`compile.vdm`、`contract.*`（`contract.po` 是 QuickCheck 找到的反例）、`spec.implicit`、`requirement.anchor`、`gen.*`（`gen.fresh` 只在 `.gen/contract*.qnt` 落后时，`ssot` 第八节「error 是能确证的错误」），以及 `replay.*` 中归本模块的；`requirement.answer` 指出本模块附着的编号与回答方 `契约` 对不上时改回答方，片段本身对不上时交给 `ssot-requirement`。改了签名、类型或反馈线之后，接这个盒子的行为报的 `compile.quint` 或回放错误交给 `ssot-write-behavior`。
 
 自查按 `ssot-vdm` 第十节与 `ssot` 第八节三种状态表的「评审判定什么」一列，看本模块的盒子图、例子图、契约分层图与留下的 `spec.loose`。
 

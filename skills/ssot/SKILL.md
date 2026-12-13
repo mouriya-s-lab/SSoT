@@ -144,7 +144,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 | 评审类型 | 必交 `ssot render` 图 ID | 附加材料 |
 |---|---|---|
-| 结构 | C4 图片路径与顺序 | **不给**设计目录、诊断或需求 |
+| 结构 | C4 图片路径与顺序 | **不给**设计目录、诊断、需求或任何说明 |
 | 理论 | `layers`、`theory:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>` | 设计目录 + `check` 诊断 |
 | 契约 | `layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时） | 设计目录 + `check --scope` 诊断 |
 | 行为 | `composition:<M>`、`properties:<M>`、`trace:<M>:*` | 设计目录 + `check --scope` 诊断 |

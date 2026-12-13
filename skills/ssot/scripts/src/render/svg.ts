@@ -950,7 +950,7 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
   const graph: ElkNode = {
     id: "root",
     layoutOptions: {
-      "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.edgeRouting": "ORTHOGONAL", "elk.partitioning.activate": "true", "elk.layered.thoroughness": "100",
+      "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.edgeRouting": "ORTHOGONAL", "elk.partitioning.activate": "true", "elk.separateConnectedComponents": "false", "elk.layered.thoroughness": "100",
       "elk.spacing.nodeNode": "48", "elk.layered.spacing.nodeNodeBetweenLayers": "104", "elk.spacing.edgeNode": "24", "elk.spacing.edgeEdge": "14",
       "elk.padding": "[top=26,left=20,bottom=26,right=20]",
     },

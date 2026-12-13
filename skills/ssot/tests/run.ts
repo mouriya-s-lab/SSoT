@@ -20,7 +20,7 @@ import {
   verifyTheoryRender,
   verifyTheoryRuntime,
 } from "./cases/theory";
-import { verifyRenderLayers, verifyRenderProjections } from "./cases/render";
+import { verifyLayersTierBands, verifyRenderLayers, verifyRenderProjections } from "./cases/render";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
@@ -246,6 +246,13 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
     run: async (): Promise<Outcome> => {
       const checks = await verifyRenderProjections();
       return { id: "render-projections", expect: "-", ok: true, line: `${checks} 项 C4、契约分层与 String Diagram 投影断言通过` };
+    },
+  },
+  {
+    id: "layers-tiers",
+    run: async (): Promise<Outcome> => {
+      const checks = await verifyLayersTierBands();
+      return { id: "layers-tiers", expect: "-", ok: true, line: `${checks} 项契约分层图各层自上而下排列、互不重叠、没有 import 边的模块也落在自己那一层断言通过` };
     },
   },
   {

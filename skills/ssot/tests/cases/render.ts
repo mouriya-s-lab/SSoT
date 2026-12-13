@@ -26,6 +26,9 @@ import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmT
 import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
 import { buildSite } from "../../scripts/src/site";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
+import { type Verdict, guarded } from "../verdict";
+
+const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 
 /**
  * 例子图：多个允许结果全部列出并说明契约不规定；pre 每条给出它拒绝的最小调用；被其余条款蕴含的 post 条款指出谁也排除它；
@@ -674,6 +677,40 @@ end shop_api
   assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
   assert.equal(glossaries.get(api.name)!.types.get("Status")?.title, "底层状态");
 }
+
+export const verifyRenderLayers = (): Promise<Verdict> =>
+  guarded(async (ok) => {
+    const stage = mkdtempSync("/tmp/ssot-render-layers-");
+    try {
+      const wiring = copyDesign(stage, "wiring-broken");
+      const flow = join(wiring, "behavior", "flow.qnt");
+      writeFileSync(flow, readFileSync(flow, "utf8").replace("val safety = ", "val safety = undefinedName and "));
+      const site = await buildSite(join(wiring, "structure"));
+      ok(site.kind === "ok", `接线模块编译失败时仍应构建出其余各层：\n${site.diagnostics.map(format).join("\n")}`);
+      if (site.kind !== "ok") return;
+      const ids = site.diagrams.map((d) => d.id);
+      ok(["index", "deployed", "layers", "contract:shop_api", "box:shop_ledger"].every((id) => ids.includes(id)), `结构图、分层图与契约图照常导出：${ids.join(", ")}`);
+      ok(!ids.some((id) => id === "wirings" || id.startsWith("wiring:") || id.startsWith("composition:") || id.startsWith("trace:")), `编译失败的接线模块不出图：${ids.join(", ")}`);
+      ok(site.skipReasons.length > 0 && site.skipReasons.every((d) => d.rule === "compile.quint"), `跳过的原因是接线编译错误：\n${site.skipReasons.map(format).join("\n")}`);
+      const run = Bun.spawnSync(["bun", SSOT, "render", wiring, "--out", join(stage, "png")], { stdout: "pipe", stderr: "pipe" });
+      const stdout = run.stdout.toString(), stderr = run.stderr.toString();
+      ok(run.exitCode === 1, `有层被跳过时 render 以 1 退出（实为 ${run.exitCode}）：\n${stderr}`);
+      ok(stdout.includes("\tindex\n") && stdout.includes("\tbox:shop_ledger\n") && !stdout.includes("\twiring:"), `render 照常列出其余各层的图：\n${stdout}`);
+      ok(stderr.includes("compile.quint"), `render 打印跳过的原因：\n${stderr}`);
+
+      const contract = copyDesign(stage, "contract-broken");
+      writeFileSync(join(contract, "contract", "shop.api.vdmsl"), "module shop_api\nthis is not vdm\nend shop_api\n");
+      const upstream = await buildSite(join(contract, "structure"));
+      ok(upstream.kind === "ok", `契约编译失败时仍应构建出结构图：\n${upstream.diagnostics.map(format).join("\n")}`);
+      if (upstream.kind !== "ok") return;
+      const upstreamIds = upstream.diagrams.map((d) => d.id);
+      ok(upstreamIds.includes("index") && upstreamIds.includes("deployed"), `结构图与部署图照常导出：${upstreamIds.join(", ")}`);
+      ok(!upstreamIds.some((id) => id === "layers" || id === "wirings" || id.includes(":")), `契约层与接线层不出图：${upstreamIds.join(", ")}`);
+      ok(upstream.skipReasons.some((d) => d.rule === "compile.vdm"), `跳过的原因是契约编译错误：\n${upstream.skipReasons.map(format).join("\n")}`);
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
 
 export async function verifyRenderProjections(): Promise<number> {
   const fixture = join(import.meta.dir, "..", "render");

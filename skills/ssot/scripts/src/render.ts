@@ -38,5 +38,5 @@ export async function render(structure: string, output: string | null): Promise<
     }
   }
   for (const diagram of site.diagrams) console.log(`${join(dir, diagram.file)}\t${diagram.id}`);
-  return 0;
+  return site.skipReasons.length > 0 ? 1 : 0;
 }

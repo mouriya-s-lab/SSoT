@@ -20,7 +20,7 @@ import {
   verifyTheoryRender,
   verifyTheoryRuntime,
 } from "./cases/theory";
-import { verifyRenderProjections } from "./cases/render";
+import { verifyRenderLayers, verifyRenderProjections } from "./cases/render";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
@@ -247,6 +247,11 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
       const checks = await verifyRenderProjections();
       return { id: "render-projections", expect: "-", ok: true, line: `${checks} 项 C4、契约分层与 String Diagram 投影断言通过` };
     },
+  },
+  {
+    id: "render-layers",
+    run: async (): Promise<Outcome> =>
+      settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} 项接线或契约编译失败时 render 只跳过出错的层、照常导出上游各层的图、打印原因并以 1 退出断言通过`),
   },
   {
     id: "eval-classification",

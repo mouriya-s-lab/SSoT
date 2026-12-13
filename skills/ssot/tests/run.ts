@@ -43,6 +43,7 @@ import { verifyChangesCommand, verifyChangesReadings } from "./cases/changes";
 import { verifyChangesBoundarySamples, verifyChangesInvariantPremises, verifyChangesSamplingMarker, verifyChangesStateInitCall, verifyChangesStateInvariant, verifyChangesTokenExpansion, verifyChangesUnifiedRule, verifyChangesUnsampled } from "./cases/changes-rule";
 import { mutations as purefn, verifications as purefnVerifications, verifyGenNames, verifyPureFunctionDifferential, verifyPureFunctionFallback, verifyPureFunctionForms } from "./cases/purefn";
 import { surfaceCases } from "./cases/changes-surface";
+import { verifyManuals } from "./cases/manuals";
 
 process.on("SIGINT", () => process.exit(130));
 process.on("SIGTERM", () => process.exit(143));
@@ -519,6 +520,11 @@ const tasks: { readonly id: string; readonly run: () => Promise<Outcome> }[] = [
       const checks = await verifyChangesReadings();
       return { id: "changes-readings", expect: "-", ok: true, line: `${checks} 项 ssot changes 解释层（消解/放宽解释名、逐解释定义层条目、--reading、--json 解释名、未知解释用法错误）断言通过` };
     },
+  },
+  {
+    id: "manuals",
+    run: async (): Promise<Outcome> =>
+      settled("manuals", await verifyManuals(), (checks) => `${checks} 项 SSoT 手册结构、术语、排版与源码规则对齐断言通过`),
   },
   {
     id: "vdmj-api",

@@ -1,68 +1,77 @@
 ---
 name: ssot-c4
-description: SSoT 结构载体（LikeC4）：按 C4 逐层放大的架构图怎样写——五种元素与层级、元素与关系写法、视图与部署、样式与图例、禁止写进图的东西、工具会拒绝什么、渲染图自查。写或评 LikeC4 的切片（ssot-write-level、ssot-write-deploy、ssot-verify-structure）时与操作 skill 一起完整读。先读 ssot。
+description: SSoT 结构载体（LikeC4）：C4 五种元素与层级、元素与关系写法、逻辑与部署视图、禁用项、渲染自查与工具硬拒绝规则。写评结构切片先读 ssot 再读本手册。
 hide: true
 ---
 
-# ssot-c4：逐层放大的架构图
+# ssot-c4：LikeC4 结构载体手册
 
-LikeC4 只用来画 C4 图。一张图是给人看的：读图的人只看这一层的图，就能知道这一层由什么组成、各自做什么、彼此怎样连。每一层只说这一层的事；下一层的组成与做法藏在下一层的图里，不漏到这一层。文件是 `<design>/structure/*.c4`。完整的范例是 checkout 示例设计的 [`structure/checkout.c4`](../ssot/references/example/design/structure/checkout.c4)，它的渲染图用 `ssot render` 导出。
+写或评 LikeC4 切片（`ssot-write-level`、`ssot-write-deploy`、`ssot-verify-structure`）时，先读 `ssot`，再与操作 skill 一起完整读本手册。源文件位于 `<design>/structure/*.c4`；完整范例见 [`structure/checkout.c4`](../ssot/references/example/design/structure/checkout.c4)；解释变体写为 `structure/<文件名>@<解释名>.c4`（`READ-1`）。
 
-设计有解释变体时，一个 `.c4` 文件也可以有变体 `structure/<文件名>@<解释名>.c4`，写法与消解见 `ssot` 第六节「解释族在链外」。
+## C4-0 安全红线与禁止项
 
-## 一、层级（严格按 C4）
+> [!WARNING]
+> 1. **禁止写入下层与非结构内容**：严禁在 LikeC4 中写操作名、类型名、状态字段、数据内容、取值、先后次序、需求编号（`REQ-*`）、依据与论证、决策记录及注释解释。
+> 2. **禁止捏造理论元件**：严禁为共享值代数捏造假组件、假工具容器或自创 `#theory` 标签；共享值代数归 `design/theory/<模块名>.vdmsl`（见 `ssot-vdm`），不进 `structure/*.c4`。
+> 3. **禁止视图样式与布局规则**：严禁在视图或 `views` 块内写 `group`、`rank`、`autoLayout`、`style` 或 `global style`；形状、颜色、图例、分组与纵向顺序均由 `ssot render` 从模型计算。
+> 4. **禁止动态视图**：LikeC4 不表达执行次序，动态视图一律禁止，次序归 Quint（`QNT-1`）。
 
-只用五种元素：
+- 需求或其片段在结构图上可见时，仅在 `requirements.md` 归属行将回答方标为 `结构`（`SSOT-2`），图内不写 `REQ-*`。
+- LikeC4 只画每层自足的 C4 图：读者只看本层图即可知道本层组成、职责与连接；下层组成与做法藏在下一层，不泄露到本层。
 
-| 种类 | 是什么 | 位置 |
+## C4-1 五种元素与严格 C4 层级
+
+LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
+
+| 种类 | 含义 | 允许层级与子元素 |
 |---|---|---|
-| `actor` | 使用系统的人或角色 | 只在顶层，没有子元素 |
-| `system` | 一个软件系统：本设计的系统，或它直接交互的外部系统 | 只在顶层 |
-| `container` | 一个应用：必须运行起来系统才能工作的运行单元（进程、服务、只做转递的消息队列） | 只在 `system` 里 |
-| `store` | 一个数据存储：某类事实持久存放的地方（数据库、文件存储、缓存、作为事件日志被重放的 topic） | 只在 `system` 里，没有子元素 |
-| `component` | 一个 container 里、在明确接口后面的一组相关功能；不能单独运行 | 只在 `container` 里，不再往下 |
+| `actor` | 使用系统的人或角色 | 仅在顶层，无子元素 |
+| `system` | 软件系统：本设计系统或直接交互的外部系统 | 仅在顶层 |
+| `container` | 必须独立运行的运行单元（进程、服务、仅作转递的消息队列） | 仅在 `system` 内 |
+| `store` | 持久存放某类事实的数据存储（数据库、文件存储、缓存、可重放事件日志 topic） | 仅在 `system` 内，无子元素 |
+| `component` | `container` 内、位于明确接口后的一组相关功能，不能单独运行 | 仅在 `container` 内，不再展开 |
 
-- 顶层是系统上下文：一个被设计的系统，周围是使用它的 actor 与它直接交互的外部系统。
-- 上下文与容器两层是默认的导航图。组件层只在读图的人确实需要看清某个容器的内部划分时才画。
-- 外部系统与别人负责的部分（外部支付通道、合作方自己的系统）不展开：在本设计里它们是一个框。本系统拥有、只是托管在别处的数据库或存储是本系统的 `store`，不是外部系统。
-- 子系统、分层、角色、团队这类划分不是元素层级；需要在图上表达时，给同一父元素下的兄弟元素写同一个 `metadata group`，分组是模型事实，每张逻辑图都按这一处声明画出同一组，不新建元素，也不在视图里分组。
-- 一个东西是 container 还是 component，看它能不能单独运行；是 system 还是 container，看它的实现是否在本设计的边界内；是 store 还是 container，看它是不是某类事实存放的地方：消息 topic 只把消息从生产方转给消费方时是 container，保留期内作为事件日志被重放、是事实的源头时是 store。
-- store 不展开：数据存储的内部划分（表、集合、键空间）是数据内容，不画进 C4。
+- **顶层与默认深度**：顶层是系统上下文（本设计系统、使用它的 `actor` 与直接交互的外部系统）。上下文与容器两层为默认导航图；组件层仅在读者确实需要看清容器内部划分时才画。
+- **外部系统与托管存储**：外部系统及他方负责部分（如外部支付通道、合作方系统）在本设计中不展开，是一个框；本系统拥有、仅托管在别处的数据库或存储属本系统 `store`，不是外部系统。
+- **兄弟分组**：子系统、分层、角色、团队等划分不是元素层级；须给同一父元素下的兄弟元素写同一 `metadata group`。分组是模型事实，每张逻辑图按该处声明绘制，不新建元素，不在视图里分组。
+- **边界判定**：能否单独运行区分 `container` 与 `component`；实现是否在本设计边界内区分 `system` 与 `container`；是否为事实源头区分 `store` 与 `container`（仅转递消息的 topic 为 `container`，保留期内作事件日志重放的 topic 为 `store`）。
+- **`store` 不展开**：表、集合、键空间等存储内部划分属于数据内容，不画进 C4。
 
-## 二、元素写法
+## C4-2 元素写法
 
-- 标题是名字；`description` 一句话写它负责什么，不写它为什么存在、怎样做、依据什么。
-- container 与 store 写 `technology`：它是哪一种运行单元（如 `'Service process'`、`'Transactional database'`），或设计已经定下的技术。component 只在设计已经定下技术时写；可以替换的技术选型属于实现，不写。
-- 数据存储用 `store` 种类。外部系统带 `#external`，只能标在没有子元素的顶层 `system` 上。每种元素的记法、形状、颜色与图例都由 `ssot render` 从元素种类画出，图标取 `technology` 里认得出的技术、认不出时取元素种类；元素、元素种类与视图都不写样式，只在要指定图标时给元素写 `icon`（如 `icon tech:go`）；部署图里的实例同样按元素种类画出记法（见第五节）。
-- `#contract` 标记一个已经决定写 VDM 盒子的元素（`ssot` 第三节的深入判断），只能写在没有子元素的元素上。没有决定深入的元素不带它。结构要不要展开、怎样划分，只按 C4 自己的理由决定；一个带 `#contract` 的元素被展开时，原盒子作废，由深入判断重新决定，结构不为保住盒子而不展开或迁就划分。**严禁为了承载共享值代数或纯理论而捏造 C4 元素（假组件、假工具容器）或自创 `#theory` 标签**：C4 元素严格表示运行期构件与调用箭头，无状态、无操作的共享值代数写在 `design/theory/<模块名>.vdmsl`（`ssot-vdm`），不出现在 `structure/*.c4` 里。
-- 架构与业务：只服务一项业务的元素标 `#business`，它的后代随之属于这项业务，不再重复标。“架构不引用业务”指契约的引用：架构元素的契约模块不得 import 业务元素的契约模块（且理论模块不得 import 任何契约模块）；箭头只表示谁发起调用，不受这条约束。
-- 信任边界用部署节点上的标签表达（如 `#untrusted`）。
+- **标题与职责**：标题是名字；`description` 用一句话写它负责什么，不写存在理由、做法或依据。
+- **`technology`**：`container` 与 `store` 须写 `technology`（运行单元类型如 `'Service process'`、`'Transactional database'`，或已定技术）；`component` 仅在技术已定下时写，可替换选型属实现不写。
+- **`#external` 与图标**：外部系统标 `#external`，只能标在无子元素的顶层 `system` 上。记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式，仅在显式指定图标时写 `icon`（如 `icon tech:go`）。
+- **`#contract`**：仅标记按深入判断（`SSOT-1`）已决定写契约模块的无子元素底层元素；未深入不标。结构是否展开、怎样划分只按 C4 理由决定；带 `#contract` 的元素被展开时，原契约模块作废并重新判断，不为保住契约模块迁就结构。
+- **`#business`**：仅服务一项业务的元素标 `#business`，其后代自动继承，不重复标。「架构不引用业务」仅约束契约 `import`（架构契约模块不得 `import` 业务契约模块，理论模块不得 `import` 任何契约模块），不限制 C4 调用箭头方向。
+- **信任边界**：在部署节点上用标签（如 `#untrusted`）表达，不在逻辑元素上另造边界框。
 
-## 三、关系写法
+## C4-3 关系写法
 
-- 一条关系是一个箭头：从发起调用的一方指向被调用的一方，写成无种类的 `->`。
-- 标题是短动词短语，顺箭头读成一句话（“提交下单与取消请求”“查询订单状态”）。不写操作清单，不写理由。
-- 请求的回复不画；被调用方另行发起、回到对方的调用，画成它自己的一个箭头。
-- 每一层用本层的抽象声明本层的关系：写元素 E 的一层时，关系连在 E 的直接子元素之间、以及子元素与 E 在上一层有关系的外部元素之间，标题用这一层的说法。只在最深一层声明、让 LikeC4 把它推到上层，上层图上就会出现下层的措辞。上一层 E 的每条关系，这一层都应看得出是哪个子元素在承担。
-- 关系可以写在模型末尾，也可以写在元素块里（`-> checkout.ledger '查询订单状态'`，源是所在元素）。跨文件引用元素时写全 fqn。
+- **无种类箭头**：每条关系写成无种类的 `->`，从发起调用方指向被调用方；不声明也不使用关系种类。
+- **短动词短语**：关系标题写短动词短语，顺箭头读成一句完整的话（如「提交下单与取消请求」「查询订单状态」）；不写操作清单与理由。
+- **不画回复**：请求的回复不画成箭头；被调用方另行发起、回到对方的反向调用画成独立箭头。
+- **本层抽象与承担父层**：写元素 `E` 的一层时，用本层措辞在 `E` 的直接子元素之间、以及子元素与 `E` 在上一层有关系的外部元素之间声明关系。上一层 `E` 的每条关系，在本层应能看出由哪个子元素承担。
+- **写法位置与 FQN**：关系可写在 `model` 末尾，也可写在元素块内（如 `-> checkout.ledger '查询订单状态'`，源为所在元素）；跨文件引用元素须写全 FQN。
 
-## 四、视图写法
+> [!CAUTION]
+> 严禁只在最深层声明关系让 LikeC4 上推到上层：上推会把下层措辞泄露到上层视图。
 
-- 顶层恰有一个视图，id 为 `index`，没有 `of`，包含全部顶层元素（`include *`）。
-- 每个有子元素的元素恰有一个 `view <id> of <fqn>`，id 取 fqn 最后一段加 `View`（与已有 id 重名时前面再加父元素 fqn 的最后一段）。`include *` 只显示该元素、它的直接子元素和与它们有关系的外部元素，不显示孙辈。
-- 每个视图写 `title` 与 `description`：`title` 说明这是哪一种图、画的是谁（“checkout 容器图”），`description` 一句话说这张图回答什么问题。渲染图顶部的标题栏只在视图有 `description` 时出现。
-- 元素视图只写 `title`、`description` 与 `include`。图的形状、颜色、图例、分组与纵向顺序都由 `ssot render` 计算：发起调用的一方在上，被调用的一方在下。作者不写 `group`、`rank`、`autoLayout` 与任何样式规则，也不在 `views` 块里写样式；逻辑视图与部署视图都不看 LikeC4 的样式。
-- 不写动态视图：次序归 Quint。
+## C4-4 逻辑视图写法
 
-## 五、部署
+- **唯一顶层视图**：顶层恰有一个 `view index`（无 `of`），用 `include *` 包含全部顶层元素。
+- **逐层展开视图**：每个有子元素的元素恰有一个 `view <id> of <fqn>`；`id` 取 FQN 最后一段加 `View`（重名时前加父元素 FQN 最后一段）。`include *` 仅显示该元素、其直接子元素及与其有关系的外部元素，不显示孙辈。
+- **标题与描述**：每个视图须写 `title`（说明图种与对象，如「checkout 容器图」）与一句话 `description`（说明本图回答什么问题）。渲染图顶部标题栏仅在视图含 `description` 时显示。
+- **仅写声明内容**：元素视图只写 `title`、`description` 与 `include`。`ssot render` 自动按「调用方在上、被调用方在下」排版并计算图例、颜色与分组；逻辑视图与部署视图均忽略且禁止 LikeC4 样式与布局规则。
 
-部署节点用 `deploymentNode` 声明，节点里用 `instanceOf` 放 container 与 store；节点描述一句话写它是什么运行位置；信任边界用节点标签。部署视图单独画，不改变元素树。
+## C4-5 部署模型与部署视图
 
-- 只有运行位置确实不同（不同主机、不同信任域）时才拆子节点；container 与 store 本身就是一个运行单元，不为它单独套一层进程节点。
-- 部署图由 `ssot render` 从模型画出：每个部署节点是一个虚线边界框，框头写节点标题、`[Deployment Node: <种类>]`、标签与描述；每个实例按它元素的种类画成 C4 框（container 是 `Container`，store 是 `Container: Data Store` 的圆柱，顶层 `#external` 系统是 `External Software System`），并写技术与描述；箭头是 LikeC4 从模型算出的部署视图关系，带标题。
-- 部署视图只写 `title`、`description` 与 `include`、`exclude` 这类选择节点的 predicates（含 `where` 过滤），不写样式与布局：带标签的框按图例列出的标签着色，信任边界就是节点标签加上节点描述里那句话。
-- 部署视图只画容器之间的箭头：用 `exclude * -> * where source.kind is component or target.kind is component` 去掉组件一层的关系，否则同一对实例之间会叠出组件那一层的调用。
-- 部署视图的 id 就是部署切片的名字。部署模型不在任何逻辑视图里，它的诊断按全局报告，检查用 `ssot check <design> --scope index`。
+- **节点与实例**：用 `deploymentNode` 声明运行位置，用一句话 `description` 说明该运行位置，用节点标签表达信任边界。节点内用 `instanceOf` 放入 `container`、`store` 以及顶层 `#external` `system`；部署视图单独绘制，不改变逻辑元素树。
+- **拆分粒度**：仅在运行位置确实不同（不同主机、不同信任域）时拆分子节点；`container` 与 `store` 本身即运行单元，不为单个实例套一层进程节点。
+- **渲染样式**：`ssot render` 将部署节点画为虚线边界框（框头含标题、`[Deployment Node: <种类>]`、标签与描述），带标签节点按图例着色；实例按元素种类画为 C4 框（`Container`、`Container: Data Store` 圆柱、`External Software System`），箭头带模型关系标题。
+- **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤），不写样式与布局。
+- **排除组件关系**：部署视图只画容器级连线，须写 `exclude * -> * where source.kind is component or target.kind is component`，避免同对实例间叠加组件层箭头。
+- **切片检查**：部署视图 `id` 即部署切片名；部署模型不在任何逻辑视图内，诊断按全局报告，检查命令为 `ssot check <design> --scope index`（`SSOT-4`）。
 
 ```text
 specification {
@@ -93,7 +102,9 @@ views {
 }
 ```
 
-## 六、写法范例
+## C4-6 标准写法范例
+
+系统上下文与 `specification` 范例：
 
 ```text
 specification {
@@ -130,7 +141,7 @@ views {
 }
 ```
 
-一层的样子（`service` 的一层，节选）：
+容器的组件层写法范例（`service` 一层节选）：
 
 ```text
 service = container 'Order Service' {
@@ -161,29 +172,25 @@ view serviceView of checkout.service {
 }
 ```
 
-## 七、禁止
+## C4-7 渲染图自查与工具硬拒绝表
 
-操作名、类型名、状态字段、数据内容、取值、先后次序、需求编号、依据与论证、决策记录、注释里的解释，以及为纯值代数/纯理论捏造的假元件或 `#theory` 标签（共享值代数归 `design/theory/`，不进 C4），都不写进 LikeC4。一条需求（或它的片段）在图上看得出时，只在 `requirements.md` 的归属行里把回答方标为 `结构`（`ssot` 第四节「需求清单与归属行」），图里不写编号。视图的样式与布局规则也不写：形状、颜色、图例、分组与纵向顺序由 `ssot render` 从模型画出。工具扫描元素种类、标签、metadata（`group` 的组名除外）与视图里写下的规则，标题与描述交给渲染图评审。
+- **渲染图自查**：写完一层后运行 `ssot render <design>`，按输出顺序逐图检查：1) 上层被展开的框与本层图是否讲同一件事；2) 脱离 `.c4` 源文件能否读懂；3) 本层是否出现下层名字或措辞。
+- **多解释自查**：存在解释变体时，按 `READ-3` 为每个解释传 `--reading <解释名>` 逐个导出并自查；结构评审者仅看渲染图。
 
-## 八、自查渲染图
-
-写完一层，运行 `ssot render <design>`，按它列出的顺序看 C4 图：上一层的图里本层被展开的框，与本层的图是否讲的是同一件事；本层的图离开模型源文件能不能读懂；本层有没有出现下一层才该出现的名字与措辞。设计有解释变体时按 `ssot` 第五节「解释变体下的命令」逐个解释导出、逐个解释看图。评审者只看这些图。
-
-## 九、工具会拒绝什么
-
-| 规则 | 拒绝什么 |
+| 诊断规则 | 工具硬拒绝条件 |
 |---|---|
-| `compile.c4` | LikeC4 语法与引用错误 |
-| `struct.kinds` | 五种之外的元素种类；声明或使用关系种类 |
-| `struct.nesting` | actor 或 system 不在顶层；actor 有子元素；container 或 store 不在 system 里；store 有子元素；component 不在 container 里 |
-| `struct.external` | `#external` 标在顶层 system 以外的元素上；带 `#external` 的 system 有子元素 |
-| `struct.group` | `metadata group` 不是单个非空组名；同名分组的成员不是同一父元素下的兄弟 |
-| `struct.layering` | actor 带 `#business`；`#business` 重复标在业务元素的后代上 |
-| `struct.views` | `index` 缺失、不唯一或漏了顶层元素；有子元素的元素没有恰好一个 `view of`；视图显示孙辈或无关的外部元素；动态视图；元素视图里写了 `group`、`rank`、`autoLayout`、样式或 `global style` 规则；部署视图里写了样式或 `autoLayout` 规则；`views` 块里写了样式规则 |
-| `struct.ids` | 带 `#contract` 的元素或其祖先的 id 含字母数字以外的字符（模块名由 fqn 映射） |
-| `vocab.slots` | 元素种类、标签、metadata 的键或值等于契约（理论模块只扫导出定义）或行为里的名字；元素与关系上 `metadata group` 的值一律不扫描 |
-| `contract.module` | `#contract` 写在有子元素的元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件、模块名不一一对应 |
-| `gen.fresh` | `.gen/structure.json`（有解释变体时是每个解释的 `.gen/structure@<解释名>.json`）与重新生成的结果不一致（它只由 `ssot gen` 写出，不手改） |
-| `reading.name` | 变体文件名或解释名不合 `ssot` 第六节「解释族在链外」 |
+| `compile.c4` | LikeC4 语法或引用错误 |
+| `struct.kinds` | 五种以外的元素种类；声明或使用关系种类 |
+| `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
+| `struct.external` | `#external` 标在非顶层 `system` 上；带 `#external` 的 `system` 有子元素 |
+| `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
+| `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
+| `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
+| `struct.ids` | 带 `#contract` 的元素或其祖先的 `id` 含字母数字以外字符（模块名由 FQN 映射） |
+| `vocab.slots` | 元素种类、关系种类、标签、关系标签或 `metadata` 键值等于契约（理论模块只扫导出定义）或行为定义名；元素与关系上 `metadata group` 的值不扫描 |
+| `contract.module` | `#contract` 标在有子元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件及模块名不 1:1 对应 |
+| `gen.fresh` | `.gen/structure.json`（多解释时为 `.gen/structure@<解释名>.json`）与重生成结果不一致（仅由 `ssot gen` 写出，不手改） |
+| `reading.name` | 解释变体文件名或解释名不合 `READ-1` 规则 |
 
-标题与描述工具不扫描，交给渲染图评审。
+> [!NOTE]
+> 元素与关系的标题、`description` 不由工具静态扫描，全部交由结构盲审（`ssot-verify-structure`）按渲染图把关。

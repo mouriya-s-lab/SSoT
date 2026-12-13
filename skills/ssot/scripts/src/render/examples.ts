@@ -1,4 +1,4 @@
-import type { ExampleCase, ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleShape, ExampleValue, ExampleWriteKind } from "../compile/vdm";
+import type { ExampleCase, ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleResultShape, ExampleShape, ExampleValue, ExampleWriteKind } from "../compile/vdm";
 import { assertNever } from "../diag";
 import type { WorkbenchExampleCoverage } from "../viewer/types";
 
@@ -140,44 +140,45 @@ export interface CaseWording {
   readonly any: string;
 }
 
-function resultShapeText(shape: string, w: CaseWording): string {
-  if (shape.startsWith("=")) return `结果等于 ${shape.slice(1)}`;
-  const quote = /^<(.+)>$/.exec(shape);
-  if (quote !== null) return `结果为 ${w.value({ kind: "quote", text: quote[1]! })}`;
-  switch (shape) {
-    case "0": return "结果为 0";
-    case "正": return "结果为正数";
-    case "负": return "结果为负数";
-    case "新": return "结果含新身份";
-    case "已有": return "结果不含新身份";
-    case "true": case "false": return `结果为 ${w.value({ kind: "bool", text: shape })}`;
-    case "nil": return `结果为 ${w.value({ kind: "nil", text: "nil" })}`;
-    case "空集": return "结果为空集合";
-    case "非空集": return "结果为非空集合";
-    case "空序列": return "结果为空序列";
-    case "非空序列": return "结果为非空序列";
-    case "空映射": return "结果为空映射";
-    case "非空映射": return "结果为非空映射";
-    default: return `结果形如 ${shape}`;
+const SIGN_TEXT: Readonly<Record<"zero" | "positive" | "negative", string>> = { zero: "0", positive: "正数", negative: "负数" };
+const COLLECTION_TEXT: Readonly<Record<"set" | "seq" | "map", string>> = { set: "集合", seq: "序列", map: "映射" };
+const WRITE_TEXT: Readonly<Record<ExampleWriteKind, string>> = { same: "不变", grew: "增加", shrank: "减少", both: "有增有减", changed: "被改写" };
+
+const spaced = (left: string, right: string): string =>
+  /[\x21-\x7e]$/.test(left) || /^[\x21-\x7e]/.test(right) ? `${left} ${right}` : `${left}${right}`;
+
+function shapeNoun(s: ExampleResultShape, w: CaseWording): string {
+  switch (s.kind) {
+    case "param": return spaced("与", `${s.name} 相同`);
+    case "sign": return SIGN_TEXT[s.sign];
+    case "quote": return w.value({ kind: "quote", text: s.value });
+    case "bool": return w.value({ kind: "bool", text: String(s.value) });
+    case "nil": return w.value({ kind: "nil", text: "nil" });
+    case "fresh": return s.fresh ? "新身份" : "已有身份";
+    case "collection": return `${s.empty ? "空" : "非空"}${COLLECTION_TEXT[s.collection]}`;
+    case "tuple": return `(${s.items.map((x) => shapeNoun(x, w)).join(", ")})`;
+    case "record": return `${s.name}(${s.fields.map((x) => shapeNoun(x, w)).join(", ")})`;
+    case "other": return s.text;
+    default: return assertNever(s);
   }
 }
 
-function writeShapeText(kind: ExampleWriteKind): string {
-  switch (kind) {
-    case "=": return "不变";
-    case "+": return "增加";
-    case "−": return "减少";
-    case "±": return "有增有减";
-    case "~": return "被改写";
-    default: return assertNever(kind);
+function resultShapeText(s: ExampleResultShape, w: CaseWording): string {
+  switch (s.kind) {
+    case "param": return spaced("结果等于", s.name);
+    case "fresh": return s.fresh ? "结果含新身份" : "结果不含新身份";
+    case "sign": case "quote": case "bool": case "nil": case "collection": case "tuple": case "record": case "other": return spaced("结果为", shapeNoun(s, w));
+    default: return assertNever(s);
   }
 }
 
 function shapeText(shapes: readonly ExampleShape[], writes: readonly string[], w: CaseWording): string {
   if (shapes.length === 0) return "例子范围内没有允许的结果";
-  return shapes
-    .map((s) => [...(s.result === null ? [] : [resultShapeText(s.result, w)]), ...s.writes.map((k, i) => `${w.field(writes[i]!)} ${writeShapeText(k)}`)].join("，"))
-    .join("；或");
+  const texts = shapes.map((s) => [...(s.result === null ? [] : [resultShapeText(s.result, w)]), ...s.writes.map((k, i) => spaced(w.field(writes[i]!), WRITE_TEXT[k]))].join("，"));
+  return [...new Set(texts)].map((t) => {
+    const times = texts.filter((x) => x === t).length;
+    return times > 1 ? `${t}（${times} 种）` : t;
+  }).join("；或");
 }
 
 export function caseLabels(op: { readonly cases: readonly ExampleCase[]; readonly writes: readonly string[] }, w: CaseWording): readonly string[] {

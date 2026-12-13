@@ -253,7 +253,7 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 只回放轨迹里出现的�
 
 ## 八、诊断怎样用
 
-- **error 是能确证的错误**（`compile.*`、`requirement.*`、`reading.*`、`struct.*`、`vocab.*`、`gen.*`、`theory.*`、`contract.*`、`spec.implicit`、`behavior.*`、`replay.*` 里报成 error 的），必须修。`gen.fresh` 只说明 `.gen/` 落后于源文件或被手改，改法只有运行 `ssot gen`，不改任何源文件，交给派生出那份文件的一层：`.gen/structure*.json` 是 `ssot-write-level` 与 `index`，`.gen/contract*.qnt` 是 `ssot-write-contract` 与 `global`（这一改法不针对任何元素）；它挡住的下游检查（例如那个解释的行为层）在重新生成并重新检查之前没有结论。回放报出的诊断以「接线 <模块>：」开头，<模块> 是 `behavior/<模块>.qnt` 里的可运行 Quint 模块，也就是 `ssot-write-behavior` 的 `scope`：模型表、调用参数或接线写错时交给这个切片；回放显示被调用的函数或操作的 `pre`/`post` 本身没有来源，或挡掉了需求与担心要求的实现时，改交给拥有那个定义的写作 skill，不交给接线模块。
+- **error 是能确证的错误**（`compile.*`、`requirement.*`、`reading.*`、`struct.*`、`vocab.*`、`gen.*`、`theory.*`、`contract.*`、`spec.implicit`、`behavior.*`、`replay.*` 里报成 error 的），必须修。`gen.fresh` 只说明 `.gen/` 落后于源文件或被手改，改法只有运行 `ssot gen`，不改任何源文件，交给派生出那份文件的一层：`.gen/structure*.json` 是 `ssot-write-level` 与 `index`，`.gen/contract*.qnt` 是 `ssot-write-contract` 与 `global`（这一改法不针对任何元素）；它挡住的下游检查（例如那个解释的行为层）在重新生成并重新检查之前没有结论。回放报出的诊断交给它所在接线模块的 `ssot-write-behavior`（`scope` 是这个模块名），由它按自己的「检查与自查」改接线，或按「上抛」把事实交回拥有那个函数或端口的写作 skill。
 - **warning 不让检查失败**：VDMJ 的编译警告、还没有任何契约模块时的 `gen.unmappable`，以及 `resource.deadline`；只有最后一项改变退出码（`3`，验证没做完）。
 - **info 是提示**（`hint.*`、`replay.outcome`、`gen.function`），以及两类不确定：`po.unknown` 是认识上的未知（工具既没有证明，也没有找到反例），`spec.loose` 是语义上的未定（规格对同一输入允许两个不同结果，附一对见证；见证的输入、调用前状态与结果都满足类型、记录、字段与状态 `inv`）。前者是工具的局限，不说明规格允许多个结果；后者是规格的内容。它们交给评审判断，不是待清零的错误，也不是拒绝设计的理由：评审对每条 info 写出判断，是问题，还是不构成问题（写理由）。对 `po.unknown`，评审判断这条义务对它所在的承诺是否关键：关键的，用 `ssot eval` 构造边界实例去找反例，找到即为发现，找不到时写明试过的实例、说明它仍未被证明；只是 QuickCheck 在递归类型、大映射域这类结构上的有界局限时，写明理由，不构成问题。
 - **跨解释的标注。** 行尾 `（仅解释 a、b）` 说明这条诊断只在部分解释里出现，`（全部解释）` 的结论在人做出选择之后依然成立。每个解释自身必须自洽：标了 `（仅解释 …）` 的 error 是那几个解释写错了，在出现它的那个解释的载体（变体或共用文件）里修，不为消掉它把各解释改成一样，也不为消掉违例改性质；它说明某个解释守不住各解释共同承担的需求时，写进输出，作为删掉这个解释的理由交给人。区分各解释、要交给人看的场景，是只在部分解释出现的 info，以及同一输入在各解释的例子板上得出的不同结果。一条定律只有部分解释承诺时，只写进那几个解释的变体；另一个解释是否也满足它，用 `ssot eval --reading` 求值，得出 `false` 的输入就是区分输入。
@@ -284,7 +284,7 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 只回放轨迹里出现的�
 - **`ssot:reader`**：替你勘探项目静态材料（代码库结构与配置、局部改动、旧设计文档等）的准入勘探员。只交给它要执行的 skill 名（`ssot-iterate` 或 `ssot-migrate`）、`scope`、原始材料路径、设计目录路径，以及 `ssot:hotspot` 的热点溯源报告（如有，所以 `ssot:hotspot` 先派）；它按所执行的 skill 筛出 C4 结构事实、系统级需求与领域性质、静态边界上的候选担心，以及停在 C4 或留给代码的淘汰项，把表字段、状态枚举、锁、重试与具体步骤挡在外面。
 - **`ssot:hotspot`**：替你从 git 演化历史做问题热点溯源的热点溯源员。交给它勘探范围 `scope`（仓库根目录或局部代码路径）与设计目录路径；它运行 `ssot hotspots` 找出代码改动最多的文件、模块与协同改动对，反推问题热点到具体的修复 commit 与关联 issue/PR，提炼出剥离了代码补丁细节的边界级候选担心与真实故障环境（供 `ssot-migrate` 分流重点区域、供 `ssot-iterate` 与 `ssot-judge` 做深入判断与定精度）。
 
-**派发评审。** 会话运行 `ssot render <design>`，并按第五节「写作切片怎样检查与交付」第 2 步对这个切片的视图集 V 运行 `ssot check`（结构评审不给诊断，不运行），按上文拷入并派一个新的 `ssot:reviewer`，交给它 verify skill 名、`scope` 与上面列出的那一类评审材料；有解释变体时按第五节「解释变体下的命令」给。原样交付它的发现。
+**派发评审。** 会话运行 `ssot render <design>`，并按第五节「写作切片怎样检查与交付」第 2 步对这个切片的视图集 V 运行 `ssot check`（结构评审不给诊断，不运行），按上文拷入并派一个新的 `ssot:reviewer`，交给它 verify skill 名、`scope` 与上面列出的那一类评审材料；有解释变体时按第五节「解释变体下的命令」给。原样交付它按 verify skill「交付」一节交回的内容。
 
 **派发准入勘探。** 材料在 git 仓库内时，先按上面 `ssot:hotspot` 一条派它，勘探范围由派发它的 `ssot-iterate` 或 `ssot-migrate` 给出；再按 `ssot:reader` 一条派它，附上热点溯源报告（如有）。原样交付 `ssot:reader` 的报告。
 

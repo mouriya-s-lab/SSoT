@@ -45,7 +45,7 @@ hide: true
 
 ## 三、检查与自查
 
-按 `ssot` 第五节「写作切片怎样检查与交付」检查。本切片要修的 error：`compile.c4`、`struct.*`、`vocab.slots`、`contract.module` 中属于本层的。写进输出、交给别的切片的：删除、改名或改标签的子元素原来已有下一层或契约模块时下游报的错；新加 `#contract` 的子元素还没有模块时的 `contract.module`（归那个元素的 `ssot-write-contract`）；引用了 V 中某个节点的契约模块的行为模块的诊断，以及行为层整体的诊断。
+按 `ssot` 第五节「写作切片怎样检查与交付」检查。本切片要修的 error：`compile.c4`、`struct.*`、`vocab.slots`、`contract.module` 中属于本层的，以及 `.gen/structure*.json` 落后时的 `gen.fresh`（`ssot` 第八节「error 是能确证的错误」）。写进输出、交给别的切片的：删除、改名或改标签的子元素原来已有下一层或契约模块时下游报的错；新加 `#contract` 的子元素还没有模块时的 `contract.module`（归那个元素的 `ssot-write-contract`）；引用了 V 中某个节点的契约模块的行为模块的诊断，以及行为层整体的诊断。
 
 自查按 `ssot-c4` 第八节看上一层的图与本层的图，另核对上一层 E 的每个箭头在本层能不能找到承担它的子元素，框里的字是不是一句话，箭头标题是不是短动词短语。
 

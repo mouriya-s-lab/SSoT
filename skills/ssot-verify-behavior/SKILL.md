@@ -14,7 +14,7 @@ hide: true
 | 可读 | 组合图；轨迹图；`behavior/<Q>.qnt`、它的各个变体与它 import 的非生成行为模块；`.gen/contract.qnt`（有解释变体时是各解释的 `.gen/contract@<解释名>.qnt`）；M 中每个模块的导出签名、导出端口的 `pre`/`post` 与导出函数的 `pre`/`post` 或显式体，以及它们 import 的理论模块的导出签名、导出函数的 `pre`/`post` 或显式体；M 所属元素在 `structure/*.c4` 里的描述与关系；本模块附着的需求编号在 `requirements.md` 里的原文与归属行；交给你的诊断 |
 | 可改 | 无 |
 | 可运行 | 没给诊断时，按 `ssot` 第九节「派发评审」运行 `ssot check` |
-| 输出 | 发现（见「交付」） |
+| 输出 | 发现与 info 的判断（见「交付」） |
 | 上抛 | 问题的根源在理论（共享值代数或纯函数有误）、契约（缺端口、缺结局、`post` 与担心不符）或结构（缺关系、职责放错元素）时，在发现里写明它属于哪个模块的 `ssot-write-theory`、哪个元素的 `ssot-write-contract`，或哪个视图的 `ssot-write-level` |
 
 ## 派发

@@ -1809,7 +1809,7 @@ export async function verifyTheoryRender(): Promise<number> {
     const theoryLayerMod = layersT.modules.find((m) => m.module === "calc_alg");
     assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
     assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
-    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "box", diagram: "theory:calc_alg", node: null }]]));
+    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]));
     assert.ok(layersSvgT.svg.includes("领域理论"), "layersSvg with theory must include 领域理论 band/legend");
     assert.ok(layersSvgT.svg.includes("数据存储与领域理论垫底"), "layersSvg with theory must include theory subtitle");
     assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");

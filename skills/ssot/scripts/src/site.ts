@@ -374,7 +374,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const layerDrills = new Map<string, Drill>(
         layers.modules.map((m) => [
           m.module,
-          { kind: "box", diagram: m.tier === "theory" ? `theory:${m.module}` : `contract:${m.module}`, node: null },
+          m.tier === "theory" ? { kind: "theory", diagram: `theory:${m.module}`, node: null } : { kind: "box", diagram: `contract:${m.module}`, node: null },
         ]),
       );
       const layerNodes = layers.modules.map((m) => m.module);

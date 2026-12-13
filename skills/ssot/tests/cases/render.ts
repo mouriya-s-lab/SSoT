@@ -16,6 +16,8 @@ import { projectC4View, projectDeploymentView } from "../../scripts/src/render/c
 import { type LayersDiagram, TIER_ORDER, projectLayers } from "../../scripts/src/render/layers";
 import { type Point, type Rect, routeEdges } from "../../scripts/src/render/route";
 import { c4Svg, layersSvg } from "../../scripts/src/render/svg";
+import { projectLayersScene } from "../../scripts/src/render/scene";
+import type { Drill } from "../../scripts/src/render/drill";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
@@ -245,24 +247,53 @@ export async function verifyLayersTierBands(): Promise<number> {
     },
   ];
   let checks = 0;
-  for (const diagram of cases) {
-    const { svg } = await layersSvg(diagram, new Map());
-    const bands = new Map([...svg.matchAll(/<rect x="0" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" rx="8" fill="(#[0-9a-f]{6})"/g)]
-      .map((m) => [bandFill[m[3]!] ?? m[3]!, { top: Number(m[1]), bottom: Number(m[1]) + Number(m[2]) }] as const));
+  const verifyBands = (where: string, diagram: LayersDiagram, bands: ReadonlyMap<string, { top: number; bottom: number }>, node: (module: string) => { top: number; bottom: number }): void => {
     const tiers = TIER_ORDER.filter((tier) => diagram.modules.some((m) => m.tier === tier));
-    assert.deepEqual([...bands.keys()].sort(), [...tiers].sort(), "每个有模块的层恰有一条带子");
+    assert.deepEqual([...bands.keys()].sort(), [...tiers].sort(), `${where}：每个有模块的层恰有一条带子`);
     for (const m of diagram.modules) {
-      const r = new RegExp(`<g data-node="${m.module}"><rect x="[-\\d.]+" y="([-\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`).exec(svg);
-      assert.ok(r, `图上没有画出 ${m.module}`);
-      const top = Number(r[1]), bottom = top + Number(r[2]), band = bands.get(m.tier)!;
-      assert.ok(band.top <= top && bottom <= band.bottom, `${m.module}（${m.tier}）y ${top}-${bottom} 不在自己那一层的带子 ${band.top}-${band.bottom} 里`);
+      const r = node(m.module), band = bands.get(m.tier)!;
+      assert.ok(band.top <= r.top && r.bottom <= band.bottom, `${where}：${m.module}（${m.tier}）y ${r.top}-${r.bottom} 不在自己那一层的带子 ${band.top}-${band.bottom} 里`);
       checks++;
     }
     for (const [upper, lower] of tiers.slice(1).map((tier, i) => [tiers[i]!, tier] as const)) {
       const a = bands.get(upper)!, b = bands.get(lower)!;
-      assert.ok(a.bottom <= b.top, `${upper} 层 ${a.top}-${a.bottom} 应整个在 ${lower} 层 ${b.top}-${b.bottom} 之上`);
+      assert.ok(a.bottom <= b.top, `${where}：${upper} 层 ${a.top}-${a.bottom} 应整个在 ${lower} 层 ${b.top}-${b.bottom} 之上`);
       checks++;
     }
+  };
+  for (const diagram of cases) {
+    const drills = new Map<string, Drill>(diagram.modules.map((m) => [m.module, m.tier === "theory" ? { kind: "theory", diagram: `theory:${m.module}`, node: null } : { kind: "box", diagram: `contract:${m.module}`, node: null }]));
+    const { svg } = await layersSvg(diagram, drills, undefined, "zh");
+    verifyBands(
+      "layers.png",
+      diagram,
+      new Map([...svg.matchAll(/<rect x="0" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" rx="8" fill="(#[0-9a-f]{6})"/g)]
+        .map((m) => [bandFill[m[3]!] ?? m[3]!, { top: Number(m[1]), bottom: Number(m[1]) + Number(m[2]) }] as const)),
+      (module) => {
+        const r = new RegExp(`<g data-node="${module}"><rect x="[-\\d.]+" y="([-\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`).exec(svg);
+        assert.ok(r, `图上没有画出 ${module}`);
+        return { top: Number(r[1]), bottom: Number(r[1]) + Number(r[2]) };
+      },
+    );
+    for (const m of diagram.modules) {
+      const pill = new RegExp(`<g class="drill" data-open="${m.tier === "theory" ? "theory" : "contract"}:${m.module}"[^>]*><title>([^<]+)</title>`).exec(svg);
+      assert.equal(pill?.[1], m.tier === "theory" ? "打开理论" : "打开契约", `${m.module} 的跳转按钮`);
+      checks++;
+    }
+    assert.equal(svg.includes("打开该理论模块的理论代数"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明理论按钮");
+    assert.equal(svg.includes("打开该元素的契约规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明契约按钮");
+    checks += 2;
+    const scene = await projectLayersScene(diagram, new Map(), drills, {}, [], new Map());
+    verifyBands(
+      "serve 页面",
+      diagram,
+      new Map(scene.tierBands.map((b) => [b.tier, { top: b.y, bottom: b.y + b.height }] as const)),
+      (module) => {
+        const n = scene.nodes.find((x) => x.id === module);
+        assert.ok(n, `页面上没有 ${module}`);
+        return { top: n.y, bottom: n.y + n.height };
+      },
+    );
   }
   return checks;
 }

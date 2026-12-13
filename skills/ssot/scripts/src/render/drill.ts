@@ -1,7 +1,7 @@
 // 下钻标注：上一层图上标出“这里还有下一层”，点它打开下一层的图。
 // view：元素自己的视图；box：元素的契约盒子；promises、types、access：契约盒子的承诺、类型与读写，各是盒子下面一层的图；
 // wiring：接线索引里一张接线图（组合图）；properties：组合图下面一层的性质图。
-export type DrillKind = "view" | "box" | "promises" | "types" | "access" | "wiring" | "properties";
+export type DrillKind = "view" | "box" | "theory" | "promises" | "types" | "access" | "wiring" | "properties";
 
 export interface Drill {
   readonly kind: DrillKind;

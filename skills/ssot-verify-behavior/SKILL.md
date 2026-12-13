@@ -42,6 +42,6 @@ hide: true
 - 清单项名；
 - 位置：组合图上的盒子或线、轨迹图上的步，或 `behavior/<Q>.qnt:<行>`（变体写 `behavior/<Q>@<解释名>.qnt:<行>`）与声明名；有解释变体时写明是哪个解释；
 - 观察到的事实，以及它为什么构成问题；
-- 应由哪个 skill、哪个 `scope` 修：本模块的问题是 `ssot-write-behavior` 与本 `scope`；共享理论的问题是对应模块的 `ssot-write-theory`；契约的问题是对应元素的 `ssot-write-contract`；结构的问题是对应视图的 `ssot-write-level`；需求编号与归属行的问题按 `ssot` 第四节「需求清单与归属行」归属；注释与声明说法不一致按 `ssot` 第八节「修法先问出处」归属；图画错了按 `ssot` 第五节「反馈」一条归属；担心本身不成立是 `ssot-judge`；几种解释之间该选哪一种是交给使用者的判断，不是修法。
+- 应由哪个 skill、哪个 `scope` 修：本模块的问题是 `ssot-write-behavior` 与本 `scope`；共享理论的问题是对应模块的 `ssot-write-theory`；契约的问题是对应元素的 `ssot-write-contract`；结构的问题是对应视图的 `ssot-write-level`；需求编号与归属行的问题按 `ssot` 第四节「需求清单与归属行」归属；注释与声明说法不一致按 `ssot` 第八节「修法先问出处」归属；`gen.fresh` 按 `ssot` 第八节「error 是能确证的错误」一条归属；图画错了按 `ssot` 第五节「反馈」一条归属；担心本身不成立是 `ssot-judge`；几种解释之间该选哪一种是交给使用者的判断，不是修法。
 
 每条 info 按 `ssot` 第八节写出判断。没有发现时写明“未发现问题”，并列出你核对过的性质、覆盖目标与模型表（有解释变体时按解释分列）。不改文件。

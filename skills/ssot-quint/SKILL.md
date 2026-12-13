@@ -201,3 +201,10 @@ module cancellation {
 | `replay.incomplete` | error | 不透明值无法构造、缺少契约反馈线或覆盖目标未到达（验证不完整） |
 | `replay.outcome` | info | 各结局分支出现次数，仅作评审提示（不作错误） |
 | `resource.deadline` | warning | 检查被截止时间打断，`ssot check` 以退出码 `3` 结束（验证未做完） |
+
+### 写作自查检查单
+
+- [ ] 无状态机进度字段、无 `assume`、无手写已定函数副本、无把实现者自由错写成每步 `nondet`
+- [ ] 普通辅助定义未占用 `participant_`、`run_`、`witness`、`maxSteps_` 四个保留前缀
+- [ ] 每个 `participant_<id>` 上方已写功能性 `// <泳道名>`，头部 `// 盒子：` 分隔符完整，且 `safety` 与 `witness*` 均落在可观察线上
+- [ ] 已对照 `composition:<M>`、`properties:<M>` 与每张 `trace:<M>:*` 自查无误（完整评审清单见 `ssot-verify-behavior`）

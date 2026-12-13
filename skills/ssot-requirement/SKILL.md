@@ -1,6 +1,6 @@
 ---
 name: ssot-requirement
-description: SSoT 需求录入与归属：原样编号录入 requirements.md，写出论证与领域性质，逐片段做深入判断并写归属行，处置需求清单诊断；不写载体。先读 ssot 与 ssot-judge。
+description: 用户给出需求、准入勘探交出需求摘录，或 ssot status 把需求清单的诊断交过来时使用：原样编号录入 requirements.md，写出论证与领域性质，逐片段做深入判断并写归属行；不写载体。先读 ssot 与 ssot-judge。
 hide: true
 ---
 

@@ -17,7 +17,7 @@ hide: true
 | 可读 | `behavior/<Q>.qnt` 及变体与所 `import` 非生成行为模块；`.gen/contract*.qnt`；`M` 各模块及所 `import` 理论模块的导出签名、导出端口及导出函数的 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 信息；`requirements.md` 原文与归属行；`check`/`render` 输出 |
 | 可改 | `behavior/<Q>.qnt` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `接线`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空全量）；交付时对 `V` 每视图加 `--base <起点>`（`V` 空用 `--scope index --base <起点>`）；`ssot render <design>`（多解释均加 `--reading`） |
-| 输出 | 改动摘要与附着 `REQ-*`；每次 `check` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`composition:<Q>`、`properties:<Q>`、`trace:<Q>:*`、设计目录与每次 `check` 诊断 |
+| 输出 | 改动摘要与附着 `REQ-*`；每次 `check` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`composition:<Q>`、`properties:<Q>`、`trace:<Q>:*` 的图 ID 及 `ssot render` 输出中的图片路径、设计目录与每次 `check` 诊断 |
 | 上抛 | 见 `WBEH-4` |
 
 ## WBEH-1 核对前提、担心与删除特例
@@ -46,7 +46,7 @@ hide: true
   - `replay.pre` / `replay.post` / `replay.frame` / `replay.initial`：VDM 是事实来源，先当作本模块对 `post` 的第二份手写有误来修；确认是 VDM `post` 本身与担心不符再按 `WBEH-4` 上抛。
   - `replay.model`：修正 `Model_<f>` 候选表（仅在 `pre` 成立处给值且满足 `post`/显式值）并确保 `init` 后不再改动；显式函数已生成 `pure def` 时改为直接调用。
   - `replay.incomplete`：调整调度降频或对应覆盖目标的 `maxSteps_<目标名>`，**严禁删除 `witness*` 覆盖目标来过检**。
-- **`info` 与渲染自查**：`replay.outcome` 与其余 `info` 原样交给评审。运行 `ssot render`（多解释加 `--reading`），对照 `QNT-6` 自查 `composition:<Q>`、`properties:<Q>` 与 `trace:<Q>:*`（确认顺接成串、无进度变量、覆盖路径合理）。
+- **`info` 与渲染自查**：`replay.outcome` 与其余 `info` 原样交给评审。运行 `ssot render`（多解释加 `--reading`），对照 `QNT-6` 与 `VBEH-1` 的图阶段项自查 `composition:<Q>`、`properties:<Q>` 与 `trace:<Q>:*`（确认顺接成串、无进度变量、覆盖路径合理、每张覆盖轨迹回答标题所问）。
 
 ## WBEH-4 上抛停工条件
 

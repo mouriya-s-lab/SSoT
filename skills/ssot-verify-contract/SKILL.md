@@ -32,7 +32,7 @@ hide: true
 | 分层与依赖方向 | 理论不依赖契约、架构不依赖业务；本模块在 `layers` 所在层与结构种类及 `#business` 标签一致；箭头与 `import` 一致 |
 | 端口最小性与反馈线源头 | 端口仅含承诺所需，展开区分有观察者且导出有真实消费者（核查 `hint.export`）；反馈线仅含本模块守住的数学模型事实而非存储布局 |
 | 精度边界与反自报布尔 | 精确约束均有附着需求、模块头承诺边界或下游支撑，余下留签名/`token`/`is not yet specified`；禁收调用方自报布尔标志冒充值结构校验 |
-| 四种状态如实与解释族 | 显式体仅用于已定承诺；`token`/隐式/`is not yet specified` 仅用于有意自由（核查 `spec.loose`）；未选定答案写解释变体且仅在模糊点不同 |
+| 四种状态如实与解释族 | 按 `SSOT-6` 状态表「评审」列逐项判：已定查需求/担心支撑并核显式函数边界值；实现者自由判是否有意给（核查 `spec.loose`）；环境自由判结局确会发生且调用方全处理、环境行为节点确需；模糊判如实写解释族、仅模糊点不同、区分场景易懂 |
 | 禁状态机与跨模块先后 | 反馈线无生命周期阶段枚举，端口可调用性不由阶段字段决定；跨模块调用先后不写进 `pre` |
 | 架构业务理论三层分离 | 仅服务单一业务的定义移归该业务（核查 `hint.single-business`）；混杂通用保证与业务附加条件的约束须拆开；跨模块共享值代数抽入理论层 |
 | `struct` 读取 | 仅需读字段、按分支观察或构造分支的类型带 `struct`；核查 `hint.struct-unread`（仅 import/标注不算，经同形记录/别名读取或构造分支算，开放记录不算） |
@@ -58,12 +58,12 @@ hide: true
 路由归属：本模块问题（含模糊压成未定/写死、变体超模糊点）交 `ssot-write-contract`（本 `scope`）；属另一 `#contract` 元素交其 `ssot-write-contract`；理论缺误交 `ssot-write-theory`；值代数抽离或落点错交 `ssot-judge`；结构问题（含分层与种类/`#business` 不符）交 `ssot-write-level`（`E` 父视图）。
 
 - **专项归属**：`gen.fresh` 只重跑 `ssot gen`（`.gen/structure*.json` 交 `ssot-write-level` `index`，`.gen/contract*.qnt` 交 `ssot-write-contract` `global`）；`replay.*` 交 `ssot-write-behavior`（`<Q>`）。
-- **需求、注释与裁决**：`REQ-*` 与归属行交写作切片或 `ssot-requirement`；注释矛盾以有来源方为准或交用户；图画错与候选答案选型交用户。
+- **需求、注释与裁决**：`REQ-*` 编号或载体回答方错交写作切片，片段划分错交 `ssot-requirement`（`SSOT-2`）；注释矛盾以有来源方为准，交拥有另一方文件的写作 skill 改；双无或各有来源交用户（`SSOT-6`）；图画错与候选答案选型交用户。
 
 ```markdown
 ### 发现列表（无发现则写“未发现问题”）
 - **[严重度：阻塞 | 非阻塞 | 工具缺陷 | 需用户拍板]** `<检查项>`
-  - **位置**：`<box/examples/types/promises/access/layers 位置 | contract/<fqn>.vdmsl:<行>（变体写变体名）+ 定义名>`（多解释标 `<解释名>`）
+  - **位置**：`<box/examples/types/promises/access/layers 位置 | contract/<fqn>.vdmsl:<行>（变体写变体文件名）+ 定义名>`（多解释标 `<解释名>`）
   - **事实与理由**：<观察到的事实与原因；违反实例附示例图卡片或 `ssot eval` 表达式与输出；工具缺陷附图 id/文件名、图上位置与设计位置>
   - **归属**：`<skill>` / `<scope>`（或 `用户`）
 

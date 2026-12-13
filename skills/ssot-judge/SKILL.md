@@ -1,6 +1,6 @@
 ---
 name: ssot-judge
-description: SSoT 深入判断：对结构位置或候选担心运行三问、定落点（理论/契约/行为模块）与精度、判四种状态并交出解释族；不修改任何文件。先读 ssot。
+description: 用户指出一个位置，或 ssot-iterate / ssot:hotspot 交出候选担心时使用：运行三问、定落点（理论/契约/行为模块）与精度、判四种状态并交出解释族；不修改任何文件。先读 ssot。
 hide: true
 ---
 
@@ -22,7 +22,7 @@ hide: true
 
 ## JUDGE-1 前置准备与热点溯源
 
-- **存量代码补热点**：面对存量代码仓库中的位置、且输入尚无 `ssot:hotspot` 报告时，先按 `SSOT-7` 派 `ssot:hotspot` 对对应代码路径运行 `ssot hotspots`，拿到「高频改动文件 → 关键修复 commit → 关联 issue」溯源后再继续。
+- **存量代码补热点**：面对存量代码仓库中的位置、且输入尚无该位置的 `ssot:hotspot` 报告时，先按 `SSOT-7` 派 `ssot:hotspot` 对对应代码路径运行 `ssot hotspots`，拿到「高频改动文件 → 关键修复 commit → 关联 issue」溯源后再继续。
 - **纯新设计直进**：无存量代码时，直接依据用户需求、候选担心与 `ssot render` 的 C4 图进入 `JUDGE-2`。
 
 ## JUDGE-2 定位与深入三问

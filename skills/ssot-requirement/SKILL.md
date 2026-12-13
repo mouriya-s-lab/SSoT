@@ -56,7 +56,7 @@ hide: true
 
 ## 五、需求清单的诊断
 
-`ssot status` 按优先级把需求清单的 error 排在最前，交给本 skill（`ssot` 第五节）；需求前沿的 `scope` 取消息里的第一个需求编号。修法按规则分：
+`ssot status` 把需求清单的 error 交给本 skill（`ssot` 第七节 `ssot status` 一行）。修法按规则分：
 
 | 规则 | 说明什么 | 怎样处理 |
 |---|---|---|

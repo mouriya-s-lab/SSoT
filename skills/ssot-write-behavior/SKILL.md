@@ -16,7 +16,7 @@ hide: true
 | 输入 | `Q`；`reason`（深入判断交出的担心、接入的契约模块、需求编号与精度含热点暴露的故障环境，或评审发现） |
 | 可读 | `behavior/<Q>.qnt` 及变体与所 `import` 非生成行为模块；`.gen/contract*.qnt`；`M` 各模块及所 `import` 理论模块的导出签名、导出端口及导出函数的 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 信息；`requirements.md` 原文与归属行；`check`/`render` 输出 |
 | 可改 | `behavior/<Q>.qnt` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `接线`（不改原文与片段） |
-| 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空全量，交付加 `--base <起点>`）；`ssot render <design>`（多解释均加 `--reading`） |
+| 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空全量）；交付时对 `V` 每视图加 `--base <起点>`（`V` 空用 `--scope index --base <起点>`）；`ssot render <design>`（多解释均加 `--reading`） |
 | 输出 | 改动摘要与附着 `REQ-*`；每次 `check` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`composition:<Q>`、`properties:<Q>`、`trace:<Q>:*`、设计目录与每次 `check` 诊断 |
 | 上抛 | 见 `WBEH-4` |
 
@@ -35,8 +35,9 @@ hide: true
 2. **声明线与唯一 `Call`**：按“进程内崩溃清空 / 跨崩溃在途保留 / 契约持久化”拆线——声明契约反馈线（`init` 直赋 `<别名>::initial`）、行为节点反馈与在途值，以及唯一 `Call` 变量。
 3. **按 `post` 前进与局部知识**：集中编写按 `post` 更新契约反馈线的动作；每步只用输入线、自身反馈或前端口返回值，完整接住被调端口的每个结局分支。
 4. **函数与两种自由**：按 `QNT-3` 区分——已定显式函数直调生成的 `pure def`/`pure val`；实现者自由在 `init` 用 `oneOf()` 选定 `Model_<f>` 候选表且后续不变；环境自由写成每步 `nondet`。
-5. **性质、覆盖目标与参与者**：按 `QNT-5` 写可观察线上的 `val safety` 与初态为假的 `val witness*`（需放宽步数时配 `maxSteps_*`）；用 `participant_<id>` 与 `run_<id>` 归属 `step` 每个动作并紧贴泳道名注释。
-6. **需求锚点与解释变体**：在兑现需求的声明上方紧贴 `// REQ-<编号>` 并维护 `requirements.md` 回答方 `接线`（`SSOT-2`）；模糊点按 `READ-2` 写 `behavior/<Q>@<解释名>.qnt`，用户选定后按 `READ-5` 消解。
+5. **性质与覆盖目标**：按 `QNT-5` 写可观察线上的 `val safety`，为每条性质涉及的情形各写初态为假的 `val witness*`（需放宽步数时配 `maxSteps_*`）。
+6. **参与者**：按 `QNT-4` 用 `participant_<id>` 归属 `step` 每个动作并紧贴泳道名注释；会崩溃重启的参与者再配 `run_<id>`。
+7. **需求锚点与解释变体**：在兑现需求的声明上方紧贴 `// REQ-<编号>` 并维护 `requirements.md` 回答方 `接线`（`SSOT-2`）；模糊点按 `READ-2` 写 `behavior/<Q>@<解释名>.qnt`，用户选定后按 `READ-5` 消解。
 
 ## WBEH-3 检查、回放处置与渲染自查
 
@@ -65,6 +66,7 @@ hide: true
 
 - [ ] 上游契约与理论模块零 `error`，未重写任何 VDM 事实、未声明 `assume`、未建状态机进度字段
 - [ ] 已定显式函数直调生成定义，实现者自由用不变 `Model_<f>`，环境自由用每步 `nondet`
+- [ ] 每条性质涉及的情形均有 `witness*` 覆盖目标
 - [ ] `compile.quint`、`behavior.*`、`replay.*` 全部 `error` 清零，未删 `witness*` 过检，`--base` 越界已清理
 - [ ] `requirements.md` 中 `接线` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
 - [ ] 已导出 `composition:<Q>`、`properties:<Q>`、`trace:<Q>:*`（多解释逐解释列出）

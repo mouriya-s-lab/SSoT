@@ -63,11 +63,11 @@ VDM 理论 (theory/<M>.vdmsl，无 state/operations，不绑 C4) ─无环 impor
   ```
 - **锚点与一致**：仅在兑现需求的 VDM/Quint 声明首行上紧贴连续注释（`--`/`//`，无空行；整模块贴 `module` 上）逐个写全 `REQ-<编号>`（`REQ` 前后须为词边界，如 `PREREQ-3` 不算；不写范围）；禁凑数或贴在无 `inv` 的 `= token` 及无 `pre`/`post` 的 `is not yet specified` 上（`requirement.anchor`）；LikeC4 不写。
 - **双向与多解释一致**：归属行与载体编号双向一致（`requirement.answer`），多解释分别核对（答案未选定的片段在每个解释变体里均须有带编号定义）。
-- **分工**：`ssot-requirement` 维护片段与 `结构`/`代码`/`尚未形式化`；写作切片同切片更新己方载体（替 `尚未形式化`）、失效移出、不改原文与片段，缺归属或无匹配交 `ssot-requirement`。评审发现编号或载体错归写作切片，片段错归 `ssot-requirement`。
+- **分工**：`ssot-requirement` 维护片段与 `结构`/`代码`/`尚未形式化`；写作切片同切片更新己方载体（替 `尚未形式化`）、失效移出（移空写 `尚未形式化`）、不改原文与片段，缺归属或无匹配交 `ssot-requirement`。评审发现编号或载体错归写作切片，片段错归 `ssot-requirement`。
 
 ## SSOT-3 编排协议、放行标准与预览入口
 
-Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法串联：**顺接**（判断→写→渲染→评审）、**反馈**（按放行表处置，检查通过且无本切片`阻塞`即放行，不求零发现）、**并接**（不相交切片并行）、**上抛**（上层错接回上层写作）、**输入先决**（勘探/需求/判断需 C4 基线；契约需无子元素 `#contract` 及依赖理论无 error；行为需所接契约及依赖理论无 error）。
+Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法串联：**顺接**（判断→写→渲染→评审）、**反馈**（按放行表处置，检查通过且无本切片`阻塞`即放行，不求零发现）、**并接**（不相交切片并行）、**上抛**（上层错接回上层写作）、**输入先决**（迭代/需求/判断需 C4 基线，无则先 `ssot-migrate`；契约需无子元素 `#contract` 及依赖理论无 error；行为需所接契约及依赖理论无 error）。
 
 | 级别 | 判定条件 | 处置 | 阻塞 |
 |---|---|---|---|
@@ -92,7 +92,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - [ ] **记起点**：`git rev-parse HEAD` 记起始提交。
 - [ ] **生成与检查**：`ssot gen` 后对 V 跑 `ssot check --scope <V>`（V 空全量）；修本切片 error，其余交出（退 `1` 不阻交付）；info 交评审；退 `3` 如实报。
 - [ ] **渲染自查**：`ssot render` 查本切片图，看不懂先改；别切片 error 跳过下游退 `1` 时照常交付。
-- [ ] **越界核对**：`ssot check --scope <V> --base <起点>`（V 空用 `--scope index`，仅列越界不代全量）；留「可改」与 `.gen/`，仅撤本切片越界 edits，再 `ssot render` 交付。
+- [ ] **越界核对**：`ssot check --scope <V> --base <起点>`（V 空用 `--scope index`，仅列越界不代全量）；留「可改」与 `.gen/`，仅撤本切片越界编辑，再 `ssot render` 交付。
 
 多解释模式 `check`/`status` 全跑，`render`/`serve`/`eval`/`gherkin`/`explain` 必传 `--reading <解释名>`；「可改」含全部变体（`READ-1`..`READ-5`）。
 
@@ -106,7 +106,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot gen` | 生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 查需求/编译/新鲜度/模拟/回放/PO/`spec.loose`；`--scope`/`--base` 切片越界 |
 | `ssot render` | 导 PNG 列 `<路径>\t<id>`；单层失败跳过下游退出 `1` |
-| `ssot serve` | 回环交互页、VPN 代理、评论钩子与热更新（`SERVE-1`） |
+| `ssot serve` | 回环交互页、VPN 代理、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
 | `ssot explain check\|write\|prune` | 讲解核查（`explain check`）、写入（`explain write`）、清理（`explain prune`） |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
@@ -158,5 +158,5 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：回环/VPN、评论、注释/讲解、路由
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness
-- [theory-rationale.md](references/theory-rationale.md)（`RAT-1`..`RAT-4`）：三状态、保结论、范畴直觉、反凑数
+- [theory-rationale.md](references/theory-rationale.md)（`RAT-1`..`RAT-4`）：四种状态、保结论、范畴直觉、反凑数
 - [setup.md](references/setup.md)（`SETUP-1`..`SETUP-3`）：依赖、安装与验收；[sources.md](references/sources.md)：文献出处

@@ -15,7 +15,7 @@ hide: true
 |---|---|
 | 输入 | `T`；`reason`（深入判断交出的担心、需求编号、跨模块共用值代数与精度、设计未选定的候选答案，或评审发现） |
 | 可读 | `theory/<T>.vdmsl` 及变体与已有解释名；`T` 所 `import` 理论模块的导出签名（`struct` 导出类型定义可读）；导入 `T` 的契约模块 `imports`/`exports` 及引用处 `pre`/`post`；`requirements.md` 相关原文与归属行；`check`/`eval`/`render` 输出 |
-| 可改 | `theory/<T>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `理论`（不改原文与片段） |
+| 可改 | `theory/<T>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `理论`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`；`ssot check <design>`（`--scope`/`--base` 按切片交付程序）；`ssot eval <design> <T> '<表达式>' [--bind …]`；`ssot render <design>`（多解释均加 `--reading`） |
 | 输出 | 改动摘要与附着 `REQ-*`；`check` 结果、退出码与留下的 `info`；交 `ssot-requirement` 的编号（如有）；评审材料：`layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>`、设计目录与 `check` 诊断 |
 | 上抛 | 见 `WTHY-4` |
@@ -62,6 +62,8 @@ hide: true
 按切片交付程序执行 `--base <起点>` 越界核对：保留 `theory/<T>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
 
 ### 交付前检查单
+
+删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
 - [ ] 零 `state`、零 `operations`，只 `import` 理论模块且无环，符合防垃圾场准入护栏
 - [ ] 每个 `pre`、隐式 `post`、`inv`、`law_*` 已核对违反实例；显式函数已核对边界算出值

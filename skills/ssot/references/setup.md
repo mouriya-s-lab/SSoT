@@ -6,7 +6,7 @@
 
 - **Bun**（必选，`bun` 在 PATH 上）：用于运行 `ssot` 并驱动 Quint。未安装时按 <https://bun.sh> 说明安装，`bun --version` 能正常输出版本号即可。
 - **Java 21 或更高版本的 JDK**（必选，`java` 与 `javac` 均在 PATH 上）：`javac` 用于编译本 skill 的 `scripts/java/Vdm.java`，`java` 用于运行 VDMJ。未安装时可用系统包管理器安装（如 `brew install openjdk` 或 `mise use -g java`）并加入 PATH，确认 `java -version` 为 21 或更高且 `javac -version` 可运行后，重新执行 `setup`。
-- **Artideck**（可选，`adeck` 在 PATH 上）：`ssot serve` 的交互式预览依赖 Artideck。`setup` 不自动安装它，仅在缺失时提示；按 <https://artideck.dev> 说明安装即可，运行时与本机共用服务由 Artideck 自行管理。
+- **Artideck**（`ssot serve` 必需，`adeck` 在 PATH 上）：`ssot serve` 的交互式预览依赖 Artideck，主会话做 SSoT 任务时全程运行它（`SSOT-3`）。`setup` 不自动安装它，仅在缺失时提示，其余命令不受影响；按 <https://artideck.dev> 说明安装即可，运行时与本机共用服务由 Artideck 自行管理。
   - 若需要页面评论唤醒会话，须在安装 Artideck 时一并装上对应 agent 集成，`ssot serve` 会使用其下载到 `~/.artideck/hook/` 的钩子程序为会话登记。
 
 ## SETUP-2 安装位置与更新

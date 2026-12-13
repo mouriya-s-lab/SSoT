@@ -1160,7 +1160,7 @@ async function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out"
     };
     const collected = Promise.all([collect(server.stdout), collect(server.stderr)]);
     const end = Date.now() + SERVE_LIMIT_MS;
-    while (!output.join("").includes("构建失败") && server.exitCode === null && Date.now() < end) await Bun.sleep(200);
+    while (!output.join("").includes("所在的层没有画图") && server.exitCode === null && Date.now() < end) await Bun.sleep(200);
     server.kill("SIGINT");
     const code = await server.exited;
     await collected;
@@ -1177,9 +1177,9 @@ export const verifyImplicitInitViews = (): Promise<Verdict> =>
       await inDesign(`implicit-views-${frontier.name}`, files, async (dir) => {
         const [serve, ...views] = await Promise.all([serveFirstBuild(dir), ...INIT_VIEWS.map((view) => ssot(view.args(dir, frontier), GEN_LIMIT_MS))]);
         const seen: readonly (readonly [string, string])[] = [["serve", serve.out], ...INIT_VIEWS.map((view, i): readonly [string, string] => [view.name, views[i]!.out])];
-        ok(serve.code === 0, `${frontier.name} serve：首次构建失败后收到 SIGINT 以 0 退出（实为 ${serve.code}）：\n${serve.out}`);
+        ok(serve.code === 0, `${frontier.name} serve：首次构建跳过契约层后收到 SIGINT 以 0 退出（实为 ${serve.code}）：\n${serve.out}`);
         ok(views.every((r) => !r.killed), `${frontier.name}：入口超时`);
-        ok(views[0]!.code === 1, `${frontier.name} render：设计编译失败时退出 1（实为 ${views[0]!.code}）：\n${views[0]!.out}`);
+        ok(views[0]!.code === 1, `${frontier.name} render：契约层被跳过时退出 1（实为 ${views[0]!.code}）：\n${views[0]!.out}`);
         for (const [view, out] of seen) {
           ok(out.includes("spec.implicit") && out.includes("改用 post_pick(参数, 结果) 描述结果"), `${frontier.name} ${view}：应报带 post_ 改法的 spec.implicit：\n${out}`);
           for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}：不应出现 ${JSON.stringify(leak)}：\n${out}`);

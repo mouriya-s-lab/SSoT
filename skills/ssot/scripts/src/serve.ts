@@ -444,6 +444,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
           const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length, items: site.diagnostics });
           console.log(`已重画：${diagrams.length} 张图（${changed ? "页面已更新" : "无变化"}），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);
           console.log(formatExplainSummaryLine(site.explainCoverage));
+          if (site.skipReasons.length > 0) console.log(`以下 error 所在的层没有画图：\n${site.skipReasons.map(format).join("\n")}`);
         } else {
           console.log(`构建失败，页面保留上一版 ${diagrams.length} 张图：\n${site.diagnostics.map(format).join("\n")}`);
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });

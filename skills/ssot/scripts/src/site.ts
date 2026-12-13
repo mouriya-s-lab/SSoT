@@ -1,8 +1,8 @@
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
-import { type QuintModule, compileBehavior } from "./compile/quint";
-import { type ExampleModule, type ProofObligation, type VdmModule, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
+import { type QuintCompile, type QuintModule, compileBehavior } from "./compile/quint";
+import { type ExampleModule, type ProofObligation, type VdmModule, type VdmProject, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
 import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
 import { generateSettled } from "./gen/settle";
@@ -69,10 +69,71 @@ export type SiteBuild =
       readonly kind: "ok";
       readonly diagrams: readonly SiteDiagram[];
       readonly diagnostics: readonly Diagnostic[];
+      readonly skipReasons: readonly Diagnostic[];
       readonly workbench: WorkbenchModel;
       readonly explainCoverage: ExplainCoverageSummary;
     }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
+
+interface Layers {
+  readonly project: VdmProject;
+  readonly theoryModules: ReadonlySet<string>;
+  readonly obligations: readonly ProofObligation[];
+  readonly examples: readonly ExampleModule[];
+  readonly modules: readonly QuintModule[];
+  readonly variants: VariantNames;
+  readonly diagnostics: readonly Diagnostic[];
+  readonly skipReasons: readonly Diagnostic[];
+}
+
+const isError = (d: Diagnostic): boolean => d.severity === "error";
+
+function withoutVdm(diagnostics: readonly Diagnostic[]): Layers {
+  return { project: { modules: [] }, theoryModules: new Set(), obligations: [], examples: [], modules: [], variants: new Map(), diagnostics, skipReasons: diagnostics.filter(isError) };
+}
+
+async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<string, string>, stage: string): Promise<Layers> {
+  const theoryFiles = filesIn(join(root, "theory"), ".vdmsl");
+  const vdmFiles = [...theoryFiles, ...filesIn(join(root, "contract"), ".vdmsl")];
+  const compiledVdm = await compileVdm(vdmFiles, () => global, null);
+  if (compiledVdm.kind === "failed") return withoutVdm(compiledVdm.diagnostics);
+  const project = compiledVdm.project;
+  const theoryFileSet = new Set(theoryFiles);
+  const theoryModules = new Set<string>(theoryFiles.map((f) => basename(f, ".vdmsl")).filter((m) => !owner.has(m)));
+  for (const m of project.modules) {
+    if (theoryFileSet.has(m.file) && !owner.has(m.name)) theoryModules.add(m.name);
+  }
+  const byName = new Map(project.modules.map((m) => [m.name, m]));
+  const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
+  const subjectOf = subjectOfModule(s, theoryModules, importers);
+  const init = settleInit(compiledVdm);
+  const cycles = importCycleRules(project, subjectOf);
+  if (init.explained || cycles.length > 0) return withoutVdm([...init.diagnostics, ...explainedInitRules(init, project, subjectOf), ...cycles]);
+  const { contract } = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
+  const front = [...init.diagnostics, ...contract.diagnostics];
+  const wired = !contract.diagnostics.some(isError);
+  const wirings = async (): Promise<readonly QuintCompile[]> => {
+    writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
+    const behavior = join(stage, "behavior"), work = join(stage, "work");
+    const behaviorFiles = filesIn(join(root, "behavior"), ".qnt");
+    for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
+    const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
+    return Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, (path) => path.replace(stage, root), { origins: contract.origins, subjectOf })));
+  };
+  const unwired: readonly QuintCompile[] = [];
+  const [compiled, checked, examples] = await Promise.all([wired ? wirings() : Promise.resolve(unwired), checkObligations(vdmFiles, null), contractExamples(vdmFiles)]);
+  if (checked.kind === "failed") return withoutVdm([...front, checked.diagnostic]);
+  return {
+    project,
+    theoryModules,
+    obligations: checked.obligations,
+    examples,
+    modules: compiled.flatMap((m) => m.kind === "ok" ? [m.module] : []),
+    variants: contract.variants,
+    diagnostics: [...front, ...compiled.flatMap((m) => m.diagnostics)],
+    skipReasons: [...(wired ? [] : contract.diagnostics.filter(isError)), ...compiled.flatMap((m) => m.kind === "failed" ? m.diagnostics.filter(isError) : [])],
+  };
+}
 
 export function computeHitIds(nodes: readonly string[], edges: readonly SiteEdge[]): HitMap {
   const taken = new Set<string>();
@@ -109,47 +170,13 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  const theoryFiles = filesIn(join(root, "theory"), ".vdmsl");
-  const contractFiles = filesIn(join(root, "contract"), ".vdmsl");
-  const vdmFiles = [...theoryFiles, ...contractFiles];
-  const vdm = await compileVdm(vdmFiles, () => global, null);
-  if (vdm.kind === "failed") return { kind: "failed", diagnostics: [...c4Diagnostics, ...vdm.diagnostics] };
-  const theoryFileSet = new Set(theoryFiles);
-  const theoryModules = new Set<string>(
-    theoryFiles.map((f) => basename(f, ".vdmsl")).filter((m) => !owner.has(m)),
-  );
-  for (const m of vdm.project.modules) {
-    if (theoryFileSet.has(m.file) && !owner.has(m.name)) theoryModules.add(m.name);
-  }
-  const byName = new Map(vdm.project.modules.map((m) => [m.name, m]));
-  const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
-  const subjectOf = subjectOfModule(s, theoryModules, importers);
-  const init = settleInit(vdm);
-  const cycles = importCycleRules(vdm.project, subjectOf);
-  if (init.explained || cycles.length > 0) {
-    return { kind: "failed", diagnostics: [...c4Diagnostics, ...init.diagnostics, ...explainedInitRules(init, vdm.project, subjectOf), ...cycles] };
-  }
-  const { contract } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
-  const front = [...c4Diagnostics, ...init.diagnostics, ...contract.diagnostics];
-  if (contract.diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: front };
-  const variants = contract.variants;
   const stage = mkdtempSync("/tmp/ssot-site-");
   try {
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     for (const dir of [behavior, work, join(stage, ".gen")]) mkdirSync(dir);
-    writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
-    const behaviorFiles = filesIn(join(root, "behavior"), ".qnt");
-    for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
-    const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
-    const [modules, checked, examples] = await Promise.all([
-      Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, (path) => path.replace(stage, root), { origins: contract.origins, subjectOf }))),
-      checkObligations(vdmFiles, null),
-      contractExamples(vdmFiles),
-    ]);
-    if (checked.kind === "failed") return { kind: "failed", diagnostics: [...front, ...modules.flatMap((m) => m.diagnostics), checked.diagnostic] };
-    const obligations: readonly ProofObligation[] = checked.obligations;
-    const diagnostics = [...front, ...modules.flatMap((m) => m.diagnostics)];
-    if (modules.some((m) => m.kind === "failed")) return { kind: "failed", diagnostics };
+    const layered = await compileLayers(root, s, owner, stage);
+    const { project, theoryModules, obligations, examples, modules, variants } = layered;
+    const diagnostics = [...c4Diagnostics, ...layered.diagnostics];
 
     interface SimulatedWiring {
       readonly module: QuintModule;
@@ -164,17 +191,17 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       readonly diagnostics: readonly Diagnostic[];
     }
     const compositions: SimulatedWiring[] = [];
-    const params = new Map(vdm.project.modules.flatMap((m) => m.definitions.flatMap((d) => d.category === "operation" || d.category === "function" ? [[`${m.name}.${d.name}`, d.params.flatMap((p) => p.name === null ? [] : [p.name])] as const] : [])));
-    const simulated = await Promise.all(modules.map(async (m): Promise<SimulatedWiring | null> => {
-      if (m.kind !== "ok" || !isRunnable(m.module)) return null;
-      const ir: unknown = await Bun.file(m.module.typecheckOut).json();
-      const diagram = projectComposition(ir, m.module, vdm.project), properties = projectProperties(m.module);
-      const participants = projectParticipants(m.module, diagram, moduleSubject(s, m.module));
+    const params = new Map(project.modules.flatMap((m) => m.definitions.flatMap((d) => d.category === "operation" || d.category === "function" ? [[`${m.name}.${d.name}`, d.params.flatMap((p) => p.name === null ? [] : [p.name])] as const] : [])));
+    const simulated = await Promise.all(modules.map(async (module): Promise<SimulatedWiring | null> => {
+      if (!isRunnable(module)) return null;
+      const ir: unknown = await Bun.file(module.typecheckOut).json();
+      const diagram = projectComposition(ir, module, project), properties = projectProperties(module);
+      const participants = projectParticipants(module, diagram, moduleSubject(s, module));
       if (participants.kind === "invalid") {
-        return { module: m.module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
+        return { module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
-      const traces = await simulate(join(behavior, `${m.module.name}.qnt`), work, m.module, ir, diagram, properties, participants.participants, params, variants);
-      return { module: m.module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
+      const traces = await simulate(join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants);
+      return { module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
       if (item === null) continue;
@@ -183,8 +210,8 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     }
     compositions.sort((a, b) => a.module.name.localeCompare(b.module.name));
 
-    const contractModules = vdm.project.modules.filter((m) => owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
-    const theoryModuleList = vdm.project.modules.filter((m) => theoryModules.has(m.name) && !owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const contractModules = project.modules.filter((m) => owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const theoryModuleList = project.modules.filter((m) => theoryModules.has(m.name) && !owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
     const allVdmModules = [...theoryModuleList, ...contractModules].sort((a, b) => a.name.localeCompare(b.name));
     const rawGlossaries = new Map<string, VdmGlossary>(
       allVdmModules.map((m) => {
@@ -228,7 +255,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     }));
     const workbench = buildWorkbenchModel({
       structure: s,
-      vdmProject: vdm.project,
+      vdmProject: project,
       owner,
       theoryModules,
       obligations,
@@ -343,7 +370,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     }
 
     if (contractModules.length + theoryModuleList.length > 0) {
-      const layers = projectLayers(s, vdm.project, owner, theoryModules);
+      const layers = projectLayers(s, project, owner, theoryModules);
       const layerDrills = new Map<string, Drill>(
         layers.modules.map((m) => [
           m.module,
@@ -361,7 +388,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     }
 
     for (const m of contractModules) {
-      const box = projectBox(m, obligations), types = projectTypes(vdm.project, m.name, obligations), table = tables.get(m.name);
+      const box = projectBox(m, obligations), types = projectTypes(project, m.name, obligations), table = tables.get(m.name);
       const glossary = glossaries.get(m.name)!;
       const imports = m.imports.map((imp) => ({
         module: imp.module,
@@ -407,7 +434,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
 
     for (const m of theoryModuleList) {
       const box = projectBox(m, obligations, "theory");
-      const types = projectTypes(vdm.project, m.name, obligations, "theory");
+      const types = projectTypes(project, m.name, obligations, "theory");
       const glossary = glossaries.get(m.name)!;
       const imports = m.imports.map((imp) => ({
         module: imp.module,
@@ -487,7 +514,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
       }
     }
-    return { kind: "ok", diagrams, diagnostics, workbench, explainCoverage: explained.coverage };
+    return { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: explained.coverage };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

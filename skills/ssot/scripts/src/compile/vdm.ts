@@ -440,6 +440,13 @@ export interface ExampleOutcome {
   readonly fresh: boolean;
 }
 
+export type ExampleWriteKind = "=" | "+" | "−" | "±" | "~";
+
+export interface ExampleShape {
+  readonly result: string | null;
+  readonly writes: readonly ExampleWriteKind[];
+}
+
 /** 一类情况：最小的那次调用、契约允许的全部结果、区分这一类的事实。 */
 export interface ExampleCase {
   readonly args: readonly ExampleValue[];
@@ -447,6 +454,7 @@ export interface ExampleCase {
   readonly outcomes: readonly ExampleOutcome[];
   readonly more: number;
   readonly facts: readonly string[];
+  readonly shape: readonly ExampleShape[];
   readonly scenarios: number;
 }
 

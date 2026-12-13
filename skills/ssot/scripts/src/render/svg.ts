@@ -149,6 +149,7 @@ function predicateBlock(label: string, p: BoxPredicate, width: number): CodeLine
 const DRILL_STYLE: Readonly<Record<DrillKind, { readonly label: string; readonly zhLabel: string; readonly fill: string; readonly legend: string; readonly zhLegend: string }>> = {
   view: { label: "Sub-view", zhLabel: "子视图", fill: BEHAVIOR, legend: "opens the element's own view", zhLegend: "打开该元素的子视图" },
   box: { label: "Contract box", zhLabel: "契约", fill: CONTRACT, legend: "opens the element's contract box", zhLegend: "打开该元素的契约规则" },
+  theory: { label: "Theory", zhLabel: "理论", fill: CONTRACT, legend: "opens the module's theory algebra", zhLegend: "打开该理论模块的理论代数" },
   promises: { label: "Promises", zhLabel: "承诺", fill: CONTRACT, legend: "opens pre / post / inv and their checks", zhLegend: "打开前后条件与不变量" },
   types: { label: "Types", zhLabel: "类型", fill: CONTRACT, legend: "opens the type diagram", zhLegend: "打开类型图" },
   access: { label: "Read / write", zhLabel: "读写", fill: CONTRACT, legend: "opens the read / write table", zhLegend: "打开读写表" },
@@ -1002,7 +1003,7 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
   const legend: LegendEntry[] = [
     ...legendTiers.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
     { swatch: 30, label: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
-    ...(drills.size > 0 ? [drillLegend("box", locale)] : []),
+    ...(["box", "theory"] as const).filter((kind) => [...drills.values()].some((d) => d.kind === kind)).map((kind) => drillLegend(kind, locale)),
   ];
   const subtitle = hasTheory
     ? "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储与领域理论垫底"

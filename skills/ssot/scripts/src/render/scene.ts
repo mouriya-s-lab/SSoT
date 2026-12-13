@@ -1460,6 +1460,7 @@ export async function projectLayersScene(
         "elk.direction": "DOWN",
         "elk.edgeRouting": "ORTHOGONAL",
         "elk.partitioning.activate": "true",
+        "elk.separateConnectedComponents": "false",
         ...ELK_CROSSING_OPTIONS,
         ...strategyOptions,
         "elk.spacing.nodeNode": "48",

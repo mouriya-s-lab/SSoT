@@ -712,7 +712,7 @@ export const mutations: readonly FixtureMutation[] = [
     edits: modelDesign({ double: "Set(Map(0 -> 0, 1 -> 3, 2 -> 4))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`double 的模型表 doubleModel：double(参数) 不等于模型表给出的结果", "首例 参数 (1) ↦ 结果 3"],
+    outputIncludes: ["接线 flow：calc`double 的模型表 doubleModel：double(参数) 不等于模型表给出的结果", "首例 参数 (1) ↦ 结果 3"],
   },
   {
     id: "model-tuple",

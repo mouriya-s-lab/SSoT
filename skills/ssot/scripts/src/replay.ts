@@ -420,7 +420,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const inScope = (m: string): boolean => input.callModules === null || input.callModules.has(m);
   const out: Diagnostic[] = [];
   const fail = (rule: RuleId, m: string, at: VdmLocation | null, msg: string): void => {
-    out.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), msg));
+    out.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), `接线 ${input.module.name}：${msg}`));
   };
 
   // 每个有状态的 VDM 模块，Quint 里恰有一个类型为生成的状态类型的变量。

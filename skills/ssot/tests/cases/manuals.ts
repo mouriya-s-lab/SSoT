@@ -816,9 +816,10 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
       }
     }
 
-    if (spec.requireTopWarningLines !== undefined) {
+    const topWarningLines = spec.requireTopWarningLines ?? (spec.skillName !== undefined ? 45 : undefined);
+    if (topWarningLines !== undefined) {
       checksRun++;
-      const topLines = lines.slice(0, spec.requireTopWarningLines);
+      const topLines = lines.slice(0, topWarningLines);
       const alertRe = spec.kind === "core" ? /^>\s*\[!WARNING\]/ : /^>\s*\[!(?:WARNING|CAUTION)\]/;
       const hasAlert = topLines.some((l) => !l.inCodeBlock && !l.inFrontmatter && alertRe.test(l.raw.trim()));
       if (!hasAlert) {
@@ -828,8 +829,8 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
           rule: "ergo.top-warning",
           message:
             spec.kind === "core"
-              ? `missing "> [!WARNING]" within first ${spec.requireTopWarningLines} lines`
-              : `missing "> [!WARNING]" or "> [!CAUTION]" within first ${spec.requireTopWarningLines} lines`,
+              ? `missing "> [!WARNING]" within first ${topWarningLines} lines`
+              : `missing "> [!WARNING]" or "> [!CAUTION]" within first ${topWarningLines} lines`,
         });
       }
     }
@@ -841,6 +842,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
     let crossFileXrefs = 0;
     const foundInterfaceRows = new Set<string>();
     let hasChecklistTable = false;
+    let hasCheckboxItem = false;
     const foundSeverities = new Set<string>();
 
     for (const line of lines) {
@@ -1023,12 +1025,28 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
         }
       }
 
+      if (/^-\s*\[ \]\s+/.test(trimmed)) {
+        hasCheckboxItem = true;
+      }
+
       if (spec.kind === "verify-card") {
         for (const tag of SEVERITY_TAGS) {
           if (raw.includes(tag)) {
             foundSeverities.add(tag);
           }
         }
+      }
+    }
+
+    if (spec.skillName !== undefined) {
+      checksRun++;
+      if (!hasCheckboxItem && !hasChecklistTable) {
+        issues.push({
+          file: spec.path,
+          line: 1,
+          rule: "skill.checklist",
+          message: `missing checkable checklist ("- [ ]" items or "| 检查项" table)`,
+        });
       }
     }
 

@@ -89,10 +89,10 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot-write-theory`(T)/`ssot-write-contract`(E) | 直接/传递 import T 的契约父视图（可空）/ E 父视图 |
 | `ssot-write-behavior`(Q) | Q 所接契约（未建取 `reason`）元素父视图（可空） |
 
-1. **记起点**：`git rev-parse HEAD` 记起始提交。
-2. **生成与检查**：`ssot gen` 后对 V 每视图 `ssot check --scope <V>`（V 空全量）。修本切片 error；下游/别切片 error 交出不改（退出 `1` 不阻交付）；info 交评审；退出 `3` 如实报。
-3. **渲染自查**：`ssot render` 自查本切片图，看不懂先改。别切片 error 跳过下游退出 `1` 时本切片照常交付。
-4. **越界核对**：对 V 每视图 `ssot check --scope <V> --base <起点>`（V 空用 `--scope index --base <起点>`，仅列越界，不代替第 2 步全量检查）。保留「可改」与 `.gen/`；仅撤本切片越界编辑，不动他人改动；写归属后再 `ssot render` 交付。
+- [ ] **记起点**：`git rev-parse HEAD` 记起始提交。
+- [ ] **生成与检查**：`ssot gen` 后对 V 跑 `ssot check --scope <V>`（V 空全量）；修本切片 error，其余交出（退 `1` 不阻交付）；info 交评审；退 `3` 如实报。
+- [ ] **渲染自查**：`ssot render` 查本切片图，看不懂先改；别切片 error 跳过下游退 `1` 时照常交付。
+- [ ] **越界核对**：`ssot check --scope <V> --base <起点>`（V 空用 `--scope index`，仅列越界不代全量）；留「可改」与 `.gen/`，仅撤本切片越界 edits，再 `ssot render` 交付。
 
 多解释模式 `check`/`status` 全跑，`render`/`serve`/`eval`/`gherkin`/`explain` 必传 `--reading <解释名>`；「可改」含全部变体（`READ-1`..`READ-5`）。
 

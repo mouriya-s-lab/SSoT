@@ -280,5 +280,12 @@ ssot eval <design> checkout_ledger \
 - `hint.struct-unread`：结合 VDM 与 Quint 两侧共同判定。VDM 导入方对导入 `struct` 类型的 `.field` 读取、`mk_M\`R(...)` 构造与记录模式匹配、`is_` 判定及对 `struct` 并/quote/集合的结构操作都算消费结构；Quint 侧读字段、按分支匹配、构造分支、经导出别名读取，或在与导出类型同形的匿名记录/并类型/本地类型上读取均算消费（只 `import`、仅类型标注或只写部分字段的开放记录不算）。
 - `hint.string`（导出类型含 `seq of char`/`seq1 of char`）、`hint.sampled`（`inv`/`pre`/`post` 抽样全真或全假）、`hint.state-unused`（状态分量从未被读写）、`hint.no-ext`（隐式操作未声明 `ext`）。
 
+### 写作自查检查单
+
+- [ ] 无过程体（`dcl`/`:=`/循环）、无状态机进度字段、无调用方自报布尔标志，且无直接应用隐式函数
+- [ ] 每个 `or` 分支均显式约束全部 `ext wr` 分量（未变写 `x = x~`），分号符合 `VDM-0` 禁忌
+- [ ] 每条 `pre`/`post`/`inv`/`law_*` 已核对违反实例，每个显式函数已用 `examples:<M>`/`ssot eval` 核对边界值
+- [ ] 三层无环依赖与 `VDM-4` Quint 降级限制全部满足
+
 > [!NOTE]
-> 理论与契约的完整评审检查单分载于 `ssot-verify-theory` 与 `ssot-verify-contract`；写作自查对照对应评审清单与 `SSOT-6` 执行。
+> 理论与契约的完整评审检查单分载于 `ssot-verify-theory` 与 `ssot-verify-contract`；自查对照对应评审清单与 `SSOT-6` 执行。

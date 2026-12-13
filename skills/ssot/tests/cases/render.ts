@@ -13,9 +13,9 @@ import { projectProperties, projectWiring } from "../../scripts/src/render/wirin
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { elementOfModule } from "../../scripts/src/model";
 import { projectC4View, projectDeploymentView } from "../../scripts/src/render/c4";
-import { projectLayers } from "../../scripts/src/render/layers";
+import { type LayersDiagram, TIER_ORDER, projectLayers } from "../../scripts/src/render/layers";
 import { type Point, type Rect, routeEdges } from "../../scripts/src/render/route";
-import { c4Svg } from "../../scripts/src/render/svg";
+import { c4Svg, layersSvg } from "../../scripts/src/render/svg";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
@@ -219,6 +219,52 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
     ],
     imports: [{ from: "shop_api", to: "shop_ledger", names: ["OrderId"] }],
   });
+}
+
+export async function verifyLayersTierBands(): Promise<number> {
+  const bandFill: Readonly<Record<string, string>> = { "#fff7ed": "business", "#eff6ff": "architecture", "#f0fdf4": "store", "#f5f3ff": "theory" };
+  const cases: readonly LayersDiagram[] = [
+    {
+      modules: [
+        { module: "inventory", element: "checkout.inventory", title: "Inventory", tier: "architecture" },
+        { module: "ledger", element: "checkout.ledger", title: "Ledger", tier: "store" },
+        { module: "pricing", element: null, title: "pricing", tier: "theory" },
+      ],
+      imports: [{ from: "inventory", to: "ledger", names: ["ItemId"] }],
+    },
+    {
+      modules: [
+        { module: "web", element: "shop.web", title: "Web", tier: "business" },
+        { module: "a1", element: "shop.a1", title: "A1", tier: "architecture" },
+        { module: "a2", element: "shop.a2", title: "A2", tier: "architecture" },
+        { module: "s1", element: "shop.s1", title: "S1", tier: "store" },
+        { module: "t1", element: null, title: "t1", tier: "theory" },
+        { module: "t2", element: null, title: "t2", tier: "theory" },
+      ],
+      imports: [{ from: "a1", to: "a2", names: ["X"] }, { from: "a2", to: "t1", names: ["Y"] }],
+    },
+  ];
+  let checks = 0;
+  for (const diagram of cases) {
+    const { svg } = await layersSvg(diagram, new Map());
+    const bands = new Map([...svg.matchAll(/<rect x="0" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" rx="8" fill="(#[0-9a-f]{6})"/g)]
+      .map((m) => [bandFill[m[3]!] ?? m[3]!, { top: Number(m[1]), bottom: Number(m[1]) + Number(m[2]) }] as const));
+    const tiers = TIER_ORDER.filter((tier) => diagram.modules.some((m) => m.tier === tier));
+    assert.deepEqual([...bands.keys()].sort(), [...tiers].sort(), "每个有模块的层恰有一条带子");
+    for (const m of diagram.modules) {
+      const r = new RegExp(`<g data-node="${m.module}"><rect x="[-\\d.]+" y="([-\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`).exec(svg);
+      assert.ok(r, `图上没有画出 ${m.module}`);
+      const top = Number(r[1]), bottom = top + Number(r[2]), band = bands.get(m.tier)!;
+      assert.ok(band.top <= top && bottom <= band.bottom, `${m.module}（${m.tier}）y ${top}-${bottom} 不在自己那一层的带子 ${band.top}-${band.bottom} 里`);
+      checks++;
+    }
+    for (const [upper, lower] of tiers.slice(1).map((tier, i) => [tiers[i]!, tier] as const)) {
+      const a = bands.get(upper)!, b = bands.get(lower)!;
+      assert.ok(a.bottom <= b.top, `${upper} 层 ${a.top}-${a.bottom} 应整个在 ${lower} 层 ${b.top}-${b.bottom} 之上`);
+      checks++;
+    }
+  }
+  return checks;
 }
 
 /** 节点图标：写明的 icon 优先，其次 technology 里最先出现的技术（按词匹配），最后按种类。 */

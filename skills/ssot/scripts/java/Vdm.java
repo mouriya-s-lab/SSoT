@@ -1200,8 +1200,8 @@ public class Vdm {
   }
   static int[] sizes(List<Value[]> rows) { int[] out=new int[rows.size()]; for(int k=0;k<out.length;k++) out[k]=size(rows.get(k)); return out; }
   static final class Group {
-    final String key; final Scenario first; final List<Candidate> outcomes; final List<Set<String>> facts=new ArrayList<>(); int count;
-    Group(String key,Scenario first,List<Candidate> outcomes) { this.key=key; this.first=first; this.outcomes=outcomes; }
+    final List<J> key; final Scenario first; final List<Candidate> outcomes; final List<Set<String>> facts=new ArrayList<>(); int count;
+    Group(List<J> key,Scenario first,List<Candidate> outcomes) { this.key=key; this.first=first; this.outcomes=outcomes; }
   }
   static final class Wrong {
     final Scenario scenario; final List<Candidate> allowed; final Candidate wrong; final int others, distance;
@@ -1279,23 +1279,29 @@ public class Vdm {
     for(var group:z.parameterPatterns) for(var p:group.patterns) params.add(new Param(p.toString(),p,group.type));
     return new FnSpec(fn,d,params,z.result.pattern,z.result.type,z.precondition,z.body==null?z.postcondition:null,z.body,z.body==null);
   }
-  static String fnShape(Value original,List<Param> params,Value[] args,Set<String> known) {
+  static J paramShape(String name) { return put(tagged("param"),"name",s(name)); }
+  static J freshShape(boolean fresh) { return put(tagged("fresh"),"fresh",b(fresh)); }
+  static J collectionShape(String collection,boolean empty) { return put(put(tagged("collection"),"collection",s(collection)),"empty",b(empty)); }
+  static J fnShape(Value original,List<Param> params,Value[] args,Set<String> known) {
     Value v=original.deref();
-    for(int i=0;i<params.size();i++) if(args[i].equals(original)) return "="+params.get(i).name();
+    for(int i=0;i<params.size();i++) if(args[i].equals(original)) return paramShape(params.get(i).name());
     return switch(v) {
-      case QuoteValue z -> "<"+z.value+">";
-      case BooleanValue z -> Boolean.toString(z.value);
-      case NilValue z -> "nil";
-      case TokenValue z -> known.contains(z.toString())?"已有":"新";
-      case NumericValue z -> { double d=z.value; yield d==0?"0":d>0?"正":"负"; }
-      case SetValue z -> z.values.isEmpty()?"空集":"非空集";
-      case SeqValue z -> z.values.isEmpty()?"空序列":"非空序列";
-      case MapValue z -> z.values.isEmpty()?"空映射":"非空映射";
-      case TupleValue z -> "("+z.values.stream().map(x->fnShape(x,List.of(),new Value[0],known)).collect(java.util.stream.Collectors.joining(","))+")";
-      case RecordValue z -> z.type.name.getName()+"("+z.fieldmap.stream().map(f->fnShape(f.value,List.of(),new Value[0],known)).collect(java.util.stream.Collectors.joining(","))+")";
-      default -> v.kind();
+      case QuoteValue z -> put(tagged("quote"),"value",s(z.value));
+      case BooleanValue z -> put(tagged("bool"),"value",b(z.value));
+      case NilValue z -> tagged("nil");
+      case TokenValue z -> freshShape(!known.contains(z.toString()));
+      case NumericValue z -> { double d=z.value; yield put(tagged("sign"),"sign",s(d==0?"zero":d>0?"positive":"negative")); }
+      case SetValue z -> collectionShape("set",z.values.isEmpty());
+      case SeqValue z -> collectionShape("seq",z.values.isEmpty());
+      case MapValue z -> collectionShape("map",z.values.isEmpty());
+      case TupleValue z -> put(tagged("tuple"),"items",array(z.values,x->fnShape(x,List.of(),new Value[0],known)));
+      case RecordValue z -> put(put(tagged("record"),"name",s(z.type.name.getName())),"fields",array(z.fieldmap,f->fnShape(f.value,List.of(),new Value[0],known)));
+      default -> put(tagged("other"),"text",s(v.kind()));
     };
   }
+  static J outcomeShape(J result,List<J> writes) { Obj x=obj(); put(x,"result",result); put(x,"writes",new Arr(writes)); return x; }
+  static String jsonText(J j) { StringBuilder out=new StringBuilder(); json(out,j); return out.toString(); }
+  static List<J> shapeKey(Collection<J> shapes) { List<J> out=new ArrayList<>(shapes); out.sort(Comparator.comparing(Vdm::jsonText)); return out; }
   static void functionInto(Obj o,Examples ex,FnSpec fn) throws Exception {
     List<Param> params=fn.params();
     List<Conjunct> pre=conjuncts(fn.pre(),Token.PRE), post=fn.implicit()?conjuncts(fn.post(),Token.POST):List.of();
@@ -1318,7 +1324,7 @@ public class Vdm {
     }
     Value[] noState=new Value[0]; List<Integer> none=List.of();
     Refusals refusals=new Refusals(pre.size());
-    Map<String,Group> groups=new LinkedHashMap<>(); Wrong[] wrongs=new Wrong[post.size()];
+    Map<List<J>,Group> groups=new LinkedHashMap<>(); Wrong[] wrongs=new Wrong[post.size()];
     Loose loose=null; int order=0; int errored=0; Value[] erroredArgs=null;
     for(Value[] args:rows) {
       Scenario sc=new Scenario(order++,noState,args);
@@ -1358,10 +1364,8 @@ public class Vdm {
       if(loose==null && allowed.size()>=2) loose=new Loose(sc,allowed.get(0),allowed.get(1));
       if(looseOnly && loose!=null) break;
       if(looseOnly) continue;
-      List<String> shapes=new ArrayList<>(); for(Candidate a:allowed) shapes.add(fnShape(a.result(),params,args,known));
-      Collections.sort(shapes);
-      String key=allowed.isEmpty()?"∅":String.join(";",shapes);
-      Group g=groups.computeIfAbsent(key,k2->new Group(k2,sc,allowed)); g.facts.add(facts(params,args,new TCFieldList(),none,noState)); g.count++;
+      List<J> shapes=new ArrayList<>(); for(Candidate a:allowed) shapes.add(outcomeShape(fnShape(a.result(),params,args,known),List.of()));
+      Group g=groups.computeIfAbsent(shapeKey(shapes),k2->new Group(k2,sc,allowed)); g.facts.add(facts(params,args,new TCFieldList(),none,noState)); g.count++;
       if(!allowed.isEmpty()) noteWrongs(wrongs,candidates,allowed,sc,none);
     }
     emit(o,groups,refusals,wrongs,none,none,complete);
@@ -1506,7 +1510,7 @@ public class Vdm {
     boolean complete=(long)states.size()*argRows.size()<=SCENARIOS;
 
     Refusals refusals=new Refusals(pre.size());
-    Map<String,Group> groups=new LinkedHashMap<>(); Map<String,Boolean> signatures=new HashMap<>(); Set<String> seenScenarios=new HashSet<>();
+    Map<List<J>,Group> groups=new LinkedHashMap<>(); Map<String,Boolean> signatures=new HashMap<>(); Set<String> seenScenarios=new HashSet<>();
     Wrong[] wrongs=new Wrong[post.size()];
     Loose loose=null;
     int searches=0, order=0;
@@ -1535,25 +1539,15 @@ public class Vdm {
       if(loose==null && allowed.size()>=2) loose=new Loose(sc,allowed.get(0),allowed.get(1));
       if(looseOnly && loose!=null) break;
       if(looseOnly) continue;
-      List<String> shapes=new ArrayList<>(); for(Candidate a:allowed) shapes.add(shape(a,sc,params,wr,known));
-      String key=allowed.isEmpty()?"∅":String.join(";",new TreeSet<>(shapes));
-      Group g=groups.computeIfAbsent(key,k2->new Group(k2,sc,allowed)); g.facts.add(facts); g.count++;
+      Set<J> shapes=new LinkedHashSet<>(); for(Candidate a:allowed) shapes.add(shape(a,sc,params,wr,known));
+      Group g=groups.computeIfAbsent(shapeKey(shapes),k2->new Group(k2,sc,allowed)); g.facts.add(facts); g.count++;
       if(allowed.isEmpty()) continue;
       noteWrongs(wrongs,candidates,allowed,sc,wr);
     }
     emit(o,groups,refusals,wrongs,ext,wr,complete);
     put(o,"loose",loose==null?new Nil():loose.json(ext,wr));
   }
-  static J shapeJson(String key) {
-    if(key.equals("∅")) return new Arr(List.of());
-    return array(new LinkedHashSet<>(Arrays.asList(key.split(";"))),one->{
-      String[] p=one.split("\\|",-1); Obj x=obj();
-      put(x,"result",p[0].isEmpty()?new Nil():s(p[0]));
-      put(x,"writes",array(Arrays.asList(p).subList(1,p.length),Vdm::s));
-      return x;
-    });
-  }
-  static void emit(Obj o,Map<String,Group> groups,Refusals refusals,Wrong[] wrongs,List<Integer> ext,List<Integer> wr,boolean complete) {
+  static void emit(Obj o,Map<List<J>,Group> groups,Refusals refusals,Wrong[] wrongs,List<Integer> ext,List<Integer> wr,boolean complete) {
     Set<String> global=null; for(Group g:groups.values()) for(Set<String> f:g.facts) { if(global==null) global=new HashSet<>(f); else global.retainAll(f); }
     Map<Group,Set<String>> common=new LinkedHashMap<>();
     for(Group g:groups.values()) { Set<String> c=null; for(Set<String> f:g.facts) { if(c==null) c=new LinkedHashSet<>(f); else c.retainAll(f); } if(c!=null && global!=null) c.removeAll(global); common.put(g,c==null?Set.of():c); }
@@ -1567,7 +1561,7 @@ public class Vdm {
       put(c,"outcomes",array(g.outcomes.subList(0,Math.min(OUTCOMES,g.outcomes.size())),a->outcome(a,wr,known)));
       put(c,"more",n(Math.max(0,g.outcomes.size()-OUTCOMES)));
       put(c,"facts",array(facts.subList(0,Math.min(FACTS,facts.size())),Vdm::s));
-      put(c,"shape",shapeJson(g.key));
+      put(c,"shape",new Arr(g.key));
       put(c,"scenarios",n(g.count)); cases.add(c);
     }
     put(o,"cases",new Arr(cases)); put(o,"groups",n(groups.size()));
@@ -1658,30 +1652,31 @@ public class Vdm {
     for(int f:wr) k.append(norm(c.state()[f],known)).append('|');
     return k.toString();
   }
-  static String shape(Candidate c,Scenario sc,List<Param> params,List<Integer> wr,Set<String> known) {
-    StringBuilder out=new StringBuilder();
+  static J shape(Candidate c,Scenario sc,List<Param> params,List<Integer> wr,Set<String> known) {
     Value r=c.result()==null?null:c.result().deref();
-    if(r==null) out.append("");
-    else if(r instanceof QuoteValue q) out.append('<').append(q.value).append('>');
-    else if(r instanceof BooleanValue z) out.append(z.value);
+    J result;
+    if(r==null) result=new Nil();
+    else if(r instanceof QuoteValue q) result=put(tagged("quote"),"value",s(q.value));
+    else if(r instanceof BooleanValue z) result=put(tagged("bool"),"value",b(z.value));
     else {
-      String same=null; for(int i=0;i<params.size();i++) if(sc.args()[i].equals(c.result())) { same="="+params.get(i).name(); break; }
+      J same=null; for(int i=0;i<params.size();i++) if(sc.args()[i].equals(c.result())) { same=paramShape(params.get(i).name()); break; }
       Set<String> mine=new HashSet<>(); tokens(r,mine);
-      out.append(same!=null?same:(!mine.isEmpty() && !known.containsAll(mine))?"新":"已有");
+      result=same!=null?same:freshShape(!mine.isEmpty() && !known.containsAll(mine));
     }
+    List<J> writes=new ArrayList<>();
     for(int f:wr) {
       Value a=sc.state()[f].deref(), b2=c.state()[f].deref(); String kind;
-      if(a.equals(b2)) kind="=";
+      if(a.equals(b2)) kind="same";
       else if(a instanceof SetValue p && b2 instanceof SetValue q) {
         boolean grew=q.values.stream().anyMatch(v->!p.values.contains(v)), shrank=p.values.stream().anyMatch(v->!q.values.contains(v));
-        kind=grew&&shrank?"±":grew?"+":"−";
+        kind=grew&&shrank?"both":grew?"grew":"shrank";
       } else if(a instanceof MapValue p && b2 instanceof MapValue q) {
         boolean grew=q.values.keySet().stream().anyMatch(k->!p.values.containsKey(k)), shrank=p.values.keySet().stream().anyMatch(k->!q.values.containsKey(k));
-        kind=grew&&shrank?"±":grew?"+":shrank?"−":"~";
-      } else kind="~";
-      out.append('|').append(kind);
+        kind=grew&&shrank?"both":grew?"grew":shrank?"shrank":"changed";
+      } else kind="changed";
+      writes.add(s(kind));
     }
-    return out.toString();
+    return outcomeShape(result,writes);
   }
   static J outcome(Candidate c,List<Integer> wr,Set<String> known) {
     Obj x=obj(); put(x,"result",c.result()==null?new Nil():ex(c.result())); put(x,"after",array(wr,f->ex(c.state()[f])));

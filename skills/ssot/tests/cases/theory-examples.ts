@@ -519,14 +519,16 @@ export function verifyTheoryWording(): Promise<Verdict> {
 
 const CASES_THEORY = `module board_cases
 exports
-  types Mode
+  types Mode; Id
   functions
     double : nat -> nat;
     gate : Mode * nat -> nat;
-    bump : Mode * nat -> nat
+    bump : Mode * nat -> nat;
+    choose : set of Id +> Id
 definitions
 types
-  Mode = <Fast> | <Slow>
+  Mode = <Fast> | <Slow>;
+  Id = token
 functions
   double : nat -> nat
   double(n) == n + n;
@@ -535,7 +537,11 @@ functions
   gate(m, n) == if m = <Fast> then 0 else n;
 
   bump : Mode * nat -> nat
-  bump(m, n) == if m = <Fast> then n + 1 else 0
+  bump(m, n) == if m = <Fast> then n + 1 else 0;
+
+  choose(s : set of Id) r : Id
+  pre s <> {}
+  post r in set s
 end board_cases
 `;
 
@@ -546,6 +552,7 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
       double: ["结果等于 n", "结果为正数"],
       gate: ["m = Fast", "结果等于 n"],
       bump: ["m = Fast", "m = Slow，结果为 0", "m = Slow，结果等于 n"],
+      choose: ["结果不含新身份", "结果不含新身份（2 种）"],
     };
     const plain = (label: string): string => label.replace(/^m = /, "m 为 ");
     const stage = mkdtempSync("/tmp/ssot-thex-cases-");
@@ -587,5 +594,5 @@ export const verifications: readonly VerifyCase[] = [
   { id: "thex-incomplete", passed: (checks) => `${checks} 项枚举达到输入或结果上限时卡片注明「例子不完整」：workbench、静态页与交互页；枚举完整的函数不加说明`, run: verifyTheoryIncomplete },
   { id: "thex-errored", passed: (checks) => `${checks} 项求值出错的输入不被悄悄跳过：workbench、静态页与交互页的卡片注明个数与一个例子，不再声称任何输入均可调用`, run: verifyTheoryErrored },
   { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
-  { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
+  { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状，形状相同的几种结果注明种数；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
 ];

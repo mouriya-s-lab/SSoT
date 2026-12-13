@@ -440,10 +440,22 @@ export interface ExampleOutcome {
   readonly fresh: boolean;
 }
 
-export type ExampleWriteKind = "=" | "+" | "−" | "±" | "~";
+export type ExampleWriteKind = "same" | "grew" | "shrank" | "both" | "changed";
+
+export type ExampleResultShape =
+  | { readonly kind: "param"; readonly name: string }
+  | { readonly kind: "sign"; readonly sign: "zero" | "positive" | "negative" }
+  | { readonly kind: "quote"; readonly value: string }
+  | { readonly kind: "bool"; readonly value: boolean }
+  | { readonly kind: "nil" }
+  | { readonly kind: "fresh"; readonly fresh: boolean }
+  | { readonly kind: "collection"; readonly collection: "set" | "seq" | "map"; readonly empty: boolean }
+  | { readonly kind: "tuple"; readonly items: readonly ExampleResultShape[] }
+  | { readonly kind: "record"; readonly name: string; readonly fields: readonly ExampleResultShape[] }
+  | { readonly kind: "other"; readonly text: string };
 
 export interface ExampleShape {
-  readonly result: string | null;
+  readonly result: ExampleResultShape | null;
   readonly writes: readonly ExampleWriteKind[];
 }
 

@@ -71,7 +71,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 - **渲染样式**：`ssot render` 将部署节点画为虚线边界框（框头含标题、`[Deployment Node: <种类>]`、标签与描述），带标签节点按图例着色；实例按元素种类画为 C4 框（`Container`、`Container: Data Store` 圆柱、`External Software System`），箭头带模型关系标题。
 - **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤），不写样式与布局。
 - **排除组件关系**：部署视图只画容器级连线，须写 `exclude * -> * where source.kind is component or target.kind is component`，避免同对实例间叠加组件层箭头。
-- **切片检查**：部署视图 `id` 即部署切片名；部署模型不在任何逻辑视图内，诊断按全局报告，检查命令为 `ssot check <design> --scope index`（`SSOT-4`）。
+- **切片检查**：部署视图 `id` 即部署切片名；部署模型不在任何逻辑视图内，诊断按全局报告，检查命令为 `ssot check <design> --scope index`（`SSOT-4`、`CLI-2`）。
 
 ```text
 specification {

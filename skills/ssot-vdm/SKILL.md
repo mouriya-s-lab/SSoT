@@ -46,7 +46,7 @@ VDM-SL 承担两种分离的模块角色（范畴与设计直觉见 `RAT-3`）�
 精度由深入判断交出的具体担心、要兑现的需求以及热点 commit/issue 暴露的故障边界决定（`SSOT-1`）：
 
 - **无关处默认留白**：只写端口签名；类型多为 `token`；效果不在此担心约束内的端口写成显式操作 `is not yet specified`；判定写成 `is not yet specified` 函数；不预建无关 `state`。
-- **边界处最小精确**：只把挡住该错误或兑现该需求所必需的几条性质写成 `pre`/`post`/`inv`；显式函数体与说明注释须有本模块附着的需求、模块开头声明的承诺边界或下游依赖支撑（无支撑时交用户问出处，见 `SSOT-6`）。例如 `checkout_ledger` 停在“事实只写一次、按序写下”，商品明细与金额不透明：
+- **边界处最小精确**：只把挡住该错误或兑现该需求所必需的几条性质写成 `pre`/`post`/`inv`；显式函数体与说明注释须有本模块附着的需求、模块开头声明的承诺边界或下游依赖支撑（无支撑时按 `SSOT-6` 删去或退回 `token`/`is not yet specified`）。例如 `checkout_ledger` 停在“事实只写一次、按序写下”，商品明细与金额不透明：
 
 ```vdm
   -- 订单项的结算内容保持不透明，只区分正常成交还是取消。
@@ -111,7 +111,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 
 - **契约文件**：`design/contract/<fqn>.vdmsl`，恰含 1 个模块，模块名把 fqn 的 `.` 换成 `_`（如 `checkout.ledger` → `checkout_ledger`），与无子元素 `#contract` 严格 1:1 对应（`contract.module`）。
 - **理论文件**：`design/theory/<module>.vdmsl`，恰含 1 个同名模块（`^[A-Za-z][A-Za-z0-9_]*$`，不含 `.`，不撞契约模块名、`"contract"` 或 `"Vdm"`），无 `state`/`operations`（`theory.module`），不绑 C4。
-- **解释变体**：同目录 `<文件名>@<解释名>.vdmsl`（如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同（`READ-1`、`READ-2`、`READ-4`）。理论层放解释族成本最低：各解释写可执行显式体，示例图逐解释算出区分输入。
+- **解释变体**：同目录 `<文件名>@<解释名>.vdmsl`（如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同（`READ-1`、`READ-2`）。理论层放解释族成本最低：各解释写可执行显式体，示例图逐解释算出区分输入。
 - **`imports` 与格式**：从持有者 `import` 且只列实际用到的名字，结构不为 `import` 画关系；遵守 `VDM-1` 三层无环分层；只写原生 `.vdmsl`，不嵌在 Markdown 里。
 
 ### VDM-4.1 按需可达与不透明类型编码

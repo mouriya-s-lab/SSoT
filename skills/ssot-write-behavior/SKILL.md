@@ -15,7 +15,7 @@ hide: true
 |---|---|
 | 输入 | `Q`；`reason`（深入判断交出的担心、接入的契约模块、需求编号与精度含热点暴露的故障环境，或评审发现） |
 | 可读 | `behavior/<Q>.qnt` 及变体与所 `import` 非生成行为模块；`.gen/contract*.qnt`；`M` 各模块及所 `import` 理论模块的导出签名、导出端口及导出函数的 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 信息；`requirements.md` 原文与归属行；`check`/`render` 输出 |
-| 可改 | `behavior/<Q>.qnt` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `接线`（不改原文与片段） |
+| 可改 | `behavior/<Q>.qnt` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `接线`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空全量）；交付时对 `V` 每视图加 `--base <起点>`（`V` 空用 `--scope index --base <起点>`）；`ssot render <design>`（多解释均加 `--reading`） |
 | 输出 | 改动摘要与附着 `REQ-*`；每次 `check` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`composition:<Q>`、`properties:<Q>`、`trace:<Q>:*`、设计目录与每次 `check` 诊断 |
 | 上抛 | 见 `WBEH-4` |
@@ -63,6 +63,8 @@ hide: true
 按切片交付程序对 `V` 执行 `--base <起点>` 越界核对（`V` 空用 `--scope index --base <起点>`）：保留 `behavior/<Q>.qnt`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
 
 ### 交付前检查单
+
+删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
 - [ ] 上游契约与理论模块零 `error`，未重写任何 VDM 事实、未声明 `assume`、未建状态机进度字段
 - [ ] 已定显式函数直调生成定义，实现者自由用不变 `Model_<f>`，环境自由用每步 `nondet`

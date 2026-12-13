@@ -47,7 +47,7 @@
 | `box:<M>` | 盒子图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
 | `promises:<M>`（契约） | 承诺图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
 | `types:<M>`（契约） | 类型图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
-| `access:<M>` | 读写矩阵图 | —（仅 PNG） | 评审 | 含 `state` 定义的每个契约模块 |
+| `access:<M>` | 读写表 | —（仅 PNG） | 评审 | 含 `state` 定义的每个契约模块 |
 | `wirings` | 接线总览 | 「接线总览」 | 两者 | `.gen/contract.qnt` 成功且至少 1 个可运行行为模块编译通过 |
 | `wiring:<M>` | 流程与底线 | 「流程与底线」 | 两者 | 每个可运行且编译通过的行为模块 |
 | `trace:<M>:violation` | 轨迹图 | 「违例故事板」 | 两者 | 参与者合法、完成模拟且 `safety` 被违例的行为模块 |
@@ -66,8 +66,8 @@
 |---|---|---|---|
 | `ssot-judge` | 元素 fqn / 连接 / 候选担心描述 | `shop.checkout`、`结账与库存并发扣减` | 待判断落点、精度与状态的位置或担心 |
 | `ssot-requirement` | 需求编号或新需求原文 | `REQ-12`、`requirements` | 录入新需求、更新归属行或处置需求诊断 |
-| `ssot-iterate` | 代码路径 / 模块目录 / PR 范围 | `src/checkout/` | 日常迭代局部勘探与增量分流 |
-| `ssot-migrate` | 仓库根路径或旧设计目录 | `.`、`docs/legacy/` | 存量项目全局 C4 基线勘探与热点分流 |
+| `ssot-iterate` | 容器/子系统代码目录 / 提交或分支改动面 / 局部设计说明 | `src/checkout/` | 日常迭代局部勘探与增量分流 |
+| `ssot-migrate` | 仓库根路径 / 旧设计文档目录 / 未建入 SSoT 的大型子系统 | `.`、`docs/legacy/` | 存量项目全局 C4 基线勘探与热点分流 |
 | `ssot-write-level` | 逻辑视图 id 或待建视图的元素 fqn | `index`、`checkoutView`、`shop.checkout` | 写一层子元素、本层关系与逻辑视图 |
 | `ssot-write-deploy` | 部署视图 id | `prodDeploy` | 写部署节点、实例、信任边界与部署视图 |
 | `ssot-write-theory` | 理论模块名 | `Money` | 写 `theory/<模块>.vdmsl` 及其解释变体 |
@@ -78,7 +78,7 @@
 | `ssot-verify-contract` | `#contract` 元素 fqn | `shop.checkout.ledger` | 先图后码评审契约模块与 `info` 判断 |
 | `ssot-verify-behavior` | 行为模块名 | `checkout_retry` | 先图后码评审行为模块与回放/轨迹 |
 | `ssot:reviewer` | 对应 verify skill 的 `scope` | 同上 4 个 verify skill | 隔离子代理，按指定 verify skill 盲审 |
-| `ssot:reader` | 代码路径 / 文档路径 / `global` | `src/orders/`、`global` | 隔离子代理，对照现有 C4 勘探代码或文档 |
+| `ssot:reader` | 所执行 `ssot-iterate` / `ssot-migrate` 的 `scope` | `src/orders/`、`.` | 隔离子代理，对照现有 C4 勘探代码或文档 |
 | `ssot:hotspot` | 仓库或子目录路径 | `.`、`packages/core` | 隔离子代理，运行 `ssot hotspots` 溯源改动热点 |
 
 ## GLOS-4 缩写与专有名词表

@@ -1,6 +1,6 @@
 ---
 name: ssot-verify-contract
-description: SSoT 契约模块评审任务卡：先看盒子图、分层图、示例图、类型图、承诺图与访问图，再按自包含清单审源码与诊断，实测违反实例与显式函数边界值，交付发现与逐条 info 判断。先读 ssot 与 ssot-vdm。
+description: SSoT 契约模块评审任务卡：先看盒子图、分层图、示例图、类型图、承诺图与读写表，再按自包含清单审源码与诊断，实测违反实例与显式函数边界值，交付发现与逐条 info 判断。先读 ssot 与 ssot-vdm。
 hide: true
 ---
 

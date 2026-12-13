@@ -15,7 +15,7 @@ hide: true
 |---|---|
 | 输入 | `E` 的 `fqn`（或 `global`）；`reason`（担心、需求编号与精度、候选解释名与答案，或评审发现/`gen.fresh`） |
 | 可读 | `E` 在 `structure/*.c4` 的标题/描述/标签/关系；`requirements.md` 相关原文与归属行；理论与其他契约模块的导出签名（`struct` 导出类型定义可读）；引用 `M` 的行为模块引用处；本模块及变体；`check`/`eval`/`render` 输出 |
-| 可改 | `contract/<E 的 fqn>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `契约`（不改原文与片段） |
+| 可改 | `contract/<E 的 fqn>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `契约`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`；`ssot check <design> --scope <V>`（交付前加 `--base <起点>`）；`ssot eval <design> <M> '<表达式>'`；`ssot render <design>`（多解释均加 `--reading`） |
 | 输出 | 改动摘要（含各变体解释）与附着 `REQ-*`；`check --scope` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时）、设计目录与 `check --scope <V>` 诊断 |
 | 上抛 | 见 `WCTR-4` |
@@ -31,7 +31,7 @@ hide: true
 
 ## WCTR-2 写契约模块与边界验证
 
-1. **`imports` 与分层**：遵循 `理论模块 ← 架构/存储契约 ← 业务契约` 三层无环分层与单持有者规则，只 `import` 实际用到的符号（`VDM-1`）。
+1. **`imports` 与分层**：遵循 `理论模块 ← 架构/存储契约 ← 业务契约` 三层无环分层（`VDM-1`）与单持有者规则，只 `import` 实际用到的符号（`VDM-4`）。
 2. **端口与反凑数**：只导出有消费者的定义；跨模块领域结构的校验或派生须接收导入自 `theory/` 的结构化值，不用调用方自报布尔标志或无结构 `token` 哈希冒充。
 3. **反馈线（`state`）**：仅在约束要求时声明 `state`（带 `inv` 与 `init s == s = mk_...`），不预建无关状态。
 4. **端口承诺与 Quint 降级**：按 `VDM-5` 写隐式操作（`ext rd/wr`、`pre`/`post`）、函数与未约束显式操作（`is not yet specified`）；面向 Quint 的导出名、形参与类型遵守 `VDM-4`。
@@ -64,6 +64,8 @@ hide: true
 按切片交付程序执行 `ssot check --scope <V> --base <起点>`：保留 `contract/<E 的 fqn>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
 
 ### 交付前检查单
+
+删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
 - [ ] 零状态机进度字段、零自报布尔凑数，`ext wr` 每个分量在 `post` 每个 `or` 分支均已显式约束
 - [ ] 每个 `pre`/`post`/`inv` 已核对违反实例；显式函数已核对边界算出值

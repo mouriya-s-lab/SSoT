@@ -9,7 +9,7 @@ hide: true
 写法、惯用法与禁止项见 `ssot-c4`，本任务卡只给执行步骤。
 
 > [!WARNING]
-> 1. **禁止跨层读取**：严禁读 `theory/`、`contract/`、`behavior/`、`.gen/contract*.qnt` 及业务代码、测试、配置或旧文档（`SSOT-0`）。
+> 1. **禁止跨层读取**：严禁读 `theory/`、`contract/`、`behavior/`、`.gen/contract*.qnt`；严禁读业务代码、测试、配置或旧文档（`SSOT-0`）。
 > 2. **禁止越界修改**：严禁改元素 `E` 本身属性与上一层关系、孙辈元素、别的元素、别的视图、部署模型及下层载体，严禁手改 `.gen/`。
 
 `scope` 是视图 `id`、`index` 或元素 `fqn`，下文 `V` 为本层视图 `id`：
@@ -61,7 +61,7 @@ hide: true
   - 新加 `#contract` 的子元素尚无契约模块报出的 `contract.module`（交该元素的 `ssot-write-contract`）；
   - 去掉 `E` 或叶节点 `#contract` 后孤立 `contract/<fqn>.vdmsl` 报出的 `contract.module`（交 `ssot-judge` 重判 / `ssot-write-contract` 删除特例）；
   - 引用 `V` 中节点契约模块的行为模块诊断，以及行为层整体诊断。
-- **渲染图自查**：运行 `ssot render <design>`，按 `C4-7` 对照上一层图与本层图，核对：上一层 `E` 的每个箭头在本层能否找到承担子元素；框内描述是一句话；箭头标题是短动词短语。
+- **渲染图自查**：运行 `ssot render <design>`，按 `C4-7` 对照上一层图与本层图，核对：上一层 `E` 的每个箭头在本层能否找到承担子元素；框内描述是一句话（`C4-2`）；箭头标题是短动词短语（`C4-3`）。
 
 ## WLVL-4 上抛停工条件
 

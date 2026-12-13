@@ -158,7 +158,7 @@ ssot status <design> [--deadline 秒] [--reading <解释名>]
   5. 行为模块 error → `ssot-write-behavior`。
   6. 无上述 error 时，报带 `#contract` 却缺少契约模块的元素（`contract.module`）。
 - 多解释合并：`{skill, scope, reason}` 逐字相同的事实合并为一条（`reason` 中的位置或轨迹路径随解释不同时各报一条），`reading` 给出解释名列表或「全部」。
-- 无待办项时输出「没有前沿」；无 error 但被 `--deadline` 打断时输出「验证没有做完」并以 `3` 退出（多解释下同样只报一次）。
+- 无待办项时输出「没有前沿：可派生的事实里没有待办（不说明需求已经兑现，也不说明结构已经展开到足够深）」；无 error 但被 `--deadline` 打断时输出「验证没有做完」并以 `3` 退出（多解释下同样只报一次）。
 
 ### ssot changes
 
@@ -242,9 +242,9 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `struct.external` | error | `#external` 标在非顶层 `system` 上，或外部系统含子元素 | `ssot-write-level` |
 | `struct.group` | error | `metadata.group` 为空/非字符串，或同组元素不共享同一父元素 | `ssot-write-level` |
 | `struct.layering` | error | `#business` 标在 `actor` 上，或在已带 `#business` 的祖先下重复标注 | `ssot-write-level` |
-| `struct.views` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露或视图不配对 | `ssot-write-level` |
+| `struct.views` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露或视图不配对 | `ssot-write-level`（部署视图的规则归 `ssot-write-deploy`） |
 | `struct.ids` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |
-| `vocab.slots` | error | LikeC4 种类、标签或非 `group` 元数据与 VDM/Quint 标识符重名 | `ssot-write-level` |
+| `vocab.slots` | error | LikeC4 种类、标签或非 `group` 元数据与 VDM/Quint 标识符重名 | `ssot-write-level` / `ssot-write-deploy`（谁写下的种类或标签归谁） |
 
 ### 需求清单（5 项）
 
@@ -261,7 +261,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
 | `theory.module` | error | 理论模块文件名/模块名非法、与契约或保留名冲突，或含 `state`/`operations` | `ssot-write-theory` |
-| `contract.module` | error | `#contract` 元素有子元素、缺 `contract/<fqn>.vdmsl`、孤立契约文件或模块名不符 | `ssot-write-contract` |
+| `contract.module` | error | `#contract` 元素有子元素、缺 `contract/<fqn>.vdmsl`、孤立契约文件或模块名不符 | `ssot-write-contract`；`#contract` 标在有子元素上归 `ssot-write-level` |
 | `contract.imports` | error | VDM 理论或契约模块之间 `import` 成环 | `ssot-write-theory` / `ssot-write-contract` |
 | `contract.layering` | error | 理论模块 import 契约模块，或架构契约模块 import `#business` 契约模块 | `ssot-write-theory` / `ssot-write-contract` |
 | `contract.body` | error | 显式 VDM 函数或操作体内出现局部可变 `dcl`、赋值或循环 | `ssot-write-theory` / `ssot-write-contract` |

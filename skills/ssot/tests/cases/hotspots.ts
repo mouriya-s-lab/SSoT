@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HotspotReport } from "../../scripts/src/hotspots";
 
@@ -31,6 +31,115 @@ async function runHotspots(args: readonly string[]): Promise<{ readonly code: nu
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   assert.equal(stderr.trim(), "", `unexpected stderr: ${stderr}`);
   return { code, report: JSON.parse(stdout) as HotspotReport };
+}
+
+function failureMessage(report: HotspotReport): string {
+  switch (report.kind) {
+    case "failed": return report.message;
+    case "ok": return "";
+    default: return assertNeverReport(report);
+  }
+}
+
+function assertNeverReport(value: never): never {
+  throw new Error(`Unexpected report: ${JSON.stringify(value)}`);
+}
+
+function stallingGitDir(root: string): string {
+  const realGit = Bun.which("git");
+  assert.ok(realGit, "git is not on PATH");
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  const wrapper = join(bin, "git");
+  writeFileSync(
+    wrapper,
+    [
+      "#!/bin/sh",
+      "for arg in \"$@\"; do",
+      `  if [ "$arg" = log ]; then exec perl -e 'sleep 60; exec @ARGV' "${realGit}" "$@"; fi`,
+      "done",
+      `exec "${realGit}" "$@"`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(wrapper, 0o755);
+  return bin;
+}
+
+function findGitLog(repo: string): number | null {
+  const ps = Bun.spawnSync(["ps", "-Ao", "pid=,command="], { stdout: "pipe", stderr: "pipe" });
+  for (const line of ps.stdout.toString().split("\n")) {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (m && m[2]!.includes(repo) && m[2]!.includes(" log ") && m[2]!.includes("perl")) return Number(m[1]);
+  }
+  return null;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ESRCH") return false;
+    throw e;
+  }
+}
+
+async function until<T>(deadlineMs: number, probe: () => T | null): Promise<T | null> {
+  const end = performance.now() + deadlineMs;
+  while (performance.now() < end) {
+    const found = probe();
+    if (found !== null) return found;
+    await Bun.sleep(50);
+  }
+  return probe();
+}
+
+async function interruptDuringLog(repo: string, bin: string, signal: "SIGINT" | "SIGTERM", expected: number): Promise<void> {
+  const proc = Bun.spawn(["bun", SSOT, "hotspots", repo], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, SSOT_GH_DISABLED: "1", PATH: `${bin}:${process.env.PATH ?? ""}` },
+  });
+  const stdout = new Response(proc.stdout).text();
+  const gitPid = await until(15_000, () => findGitLog(repo));
+  try {
+    assert.ok(gitPid !== null, `git log never started before ${signal}`);
+    process.kill(proc.pid, signal);
+    const exited = await Promise.race([proc.exited.then((code) => ({ kind: "exited" as const, code })), Bun.sleep(5_000).then(() => ({ kind: "hung" as const }))]);
+    assert.equal(exited.kind, "exited", `hotspots kept running 5 s after ${signal} while git log was running`);
+    if (exited.kind === "exited") assert.equal(exited.code, expected, `${signal} during git log must exit with ${expected}`);
+    assert.equal((await stdout).trim(), "", `${signal} during git log must not print a report`);
+    assert.ok(await until(2_000, () => (isAlive(gitPid) ? null : true)), `git log child survived ${signal}`);
+  } finally {
+    if (isAlive(proc.pid)) proc.kill("SIGKILL");
+    if (gitPid !== null && isAlive(gitPid)) process.kill(gitPid, "SIGKILL");
+  }
+}
+
+function createMergeSubjectHistory(repo: string): void {
+  const commit = (subject: string) => {
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", subject]);
+  };
+  gitExec(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "base.ts"), "base\n");
+  commit("chore: base");
+  const merges: readonly (readonly [string, string, string])[] = [
+    ["dev", "page.ts", "Merge branch 'dev' into fix/layout"],
+    ["remote-dev", "widget.ts", "Merge remote-tracking branch 'origin/dev' into fix/layout"],
+    ["pulled-dev", "banner.ts", "Merge branch 'dev' of https://github.com/org/repo into fix/layout"],
+    ["release", "badge.ts", "Merge tag 'v1.0' into fix/layout"],
+    ["fix/layout", "header.ts", "Merge branch 'fix/layout' into dev"],
+    ["pr-12", "footer.ts", "Merge pull request #12 from org/fix-crash"],
+  ];
+  for (const [branch, file, subject] of merges) {
+    gitExec(repo, ["checkout", "-b", branch, "main"]);
+    writeFileSync(join(repo, file), `${file}\n`);
+    commit(`Add ${file.replace(".ts", "")} module`);
+    gitExec(repo, ["checkout", "main"]);
+    gitExec(repo, ["merge", "--no-ff", branch, "-m", subject]);
+  }
 }
 
 const finalPath = "src/core/final.ts";
@@ -291,6 +400,18 @@ export async function verifyHotspotsCommand(): Promise<number> {
     const badOpt = await runHotspots([repo, "--top", "0"]);
     assert.equal(badOpt.code, 2);
     assert.equal(badOpt.report.kind, "failed");
+
+    for (const flag of ["--top", "--since"]) {
+      const missing = await runHotspots([repo, flag]);
+      assert.equal(missing.code, 2, `${flag} without a value must exit with code 2`);
+      assert.equal(missing.report.kind, "failed", `${flag} without a value must return a failed JSON report`);
+      const message = failureMessage(missing.report);
+      assert.ok(message.includes(flag) && message.includes("值") && !message.includes("未知"), `${flag} without a value must say the option needs a value: ${message}`);
+    }
+
+    const absent = await runHotspots([join(repo, "no-such-path")]);
+    assert.equal(absent.code, 2, "a nonexistent path must exit with code 2");
+    assert.equal(absent.report.kind, "failed", "a nonexistent path must return a failed JSON report");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -431,5 +552,51 @@ export async function verifyHotspotsCommand(): Promise<number> {
   } finally {
     rmSync(evilMerge, { recursive: true, force: true });
   }
-  return 15;
+  const mergeSubjects = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    createMergeSubjectHistory(mergeSubjects);
+    const result = await runHotspots([mergeSubjects, "--top", "20"]);
+    assert.equal(result.code, 0, "merge subject analysis failed");
+    assert.equal(result.report.kind, "ok", "merge subject analysis did not return an ok report");
+    const isFix = Object.fromEntries(result.report.commits.map((c) => [c.subject, c.isFix]));
+    assert.deepEqual(
+      isFix,
+      {
+        "Merge branch 'dev' into fix/layout": false,
+        "Merge remote-tracking branch 'origin/dev' into fix/layout": false,
+        "Merge branch 'dev' of https://github.com/org/repo into fix/layout": false,
+        "Merge tag 'v1.0' into fix/layout": false,
+        "Merge branch 'fix/layout' into dev": true,
+        "Merge pull request #12 from org/fix-crash": true,
+        "Add page module": false,
+        "Add widget module": false,
+        "Add banner module": false,
+        "Add badge module": false,
+        "Add header module": false,
+        "Add footer module": false,
+        "chore: base": false,
+      },
+      "only the source branch, not the target after into, may mark an automatic merge as a fix",
+    );
+    assert.equal(result.report.totalFixCommits, 2, "merges into a fix-named target must not add fix commits");
+    const fixes = Object.fromEntries(result.report.files.map((f) => [f.file, f.fixCommits]));
+    assert.deepEqual(fixes, { "base.ts": 0, "page.ts": 0, "widget.ts": 0, "banner.ts": 0, "badge.ts": 0, "header.ts": 1, "footer.ts": 1 }, "files merged into a fix-named target must keep fixCommits 0");
+  } finally {
+    rmSync(mergeSubjects, { recursive: true, force: true });
+  }
+  const interrupted = mkdtempSync("/tmp/ssot-hotspots-test-");
+  try {
+    const repo = join(interrupted, "repo");
+    mkdirSync(repo);
+    writeFileSync(join(repo, "a.ts"), "a\n");
+    gitExec(repo, ["init", "-b", "main"]);
+    gitExec(repo, ["add", "-A"]);
+    gitExec(repo, ["commit", "-m", "feat: a"]);
+    const bin = stallingGitDir(interrupted);
+    await interruptDuringLog(repo, bin, "SIGINT", 130);
+    await interruptDuringLog(repo, bin, "SIGTERM", 143);
+  } finally {
+    rmSync(interrupted, { recursive: true, force: true });
+  }
+  return 21;
 }

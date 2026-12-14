@@ -247,7 +247,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(flowModel.gherkin.rules[0]!.scenarios[0]!.traceDiagramId === "trace:flow:witnessBothClosed", "authored Quint gherkin resolves traceDiagramId");
 
     const htmlPath = join(copy, "viewer.html");
-    const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics }, built.workbench);
+    const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench);
     writeFileSync(htmlPath, bundle.html, "utf8");
     const { chromium } = await loadDiagramTools();
     const browser = await chromium.launch();

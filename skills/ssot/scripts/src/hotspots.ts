@@ -110,6 +110,13 @@ const IGNORED_NAMES = new Set([
 const FIX_PATTERN =
   /\b(fix(?:e[sd])?|bug(?:fix)?|revert|hotfix|race|deadlock|crash|panic|hang|leak|corrupt(?:ion)?|desync|idempoten\w*|re-?entran\w*|retry|timeout|out-of-order|stale|duplicate|inconsisten\w*|rollback)\b|修复|故障|事故|崩溃|死锁|并发|竞态|重入|乱序|晚到|幂等|失步|丢数据|重复|回滚|泄漏|超时/i;
 
+const AUTO_MERGE_SUBJECT = /^(Merge (?:(?:remote-tracking )?branch|tag) '[^']*'(?: of \S+)?) into \S+$/;
+
+function fixSignalText(subject: string, body: string): string {
+  const auto = AUTO_MERGE_SUBJECT.exec(subject);
+  return `${auto?.[1] ?? subject}\n${body}`;
+}
+
 function isIgnoredFile(path: string): boolean {
   if (IGNORED_NAMES.has(basename(path))) return true;
   const parts = path.split("/");
@@ -150,9 +157,50 @@ function moduleOf(file: string, scopeRel: string): string {
   return `${prefix}${parts[0]!}/${parts[1]!}`;
 }
 
-function git(cwd: string, args: readonly string[], input = ""): { readonly ok: boolean; readonly out: string } {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
-  return { ok: r.exitCode === 0, out: r.exitCode === 0 ? r.stdout.toString() : r.stderr.toString() };
+const live = new Set<number>();
+
+function killGroup(pid: number): void {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch (e) {
+    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
+  }
+}
+
+process.on("exit", () => {
+  for (const pid of live) killGroup(pid);
+});
+
+interface SpawnRequest {
+  readonly cmd: readonly string[];
+  readonly cwd: string;
+  readonly input: string;
+  readonly deadlineMs: number | null;
+}
+
+interface SpawnResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+async function spawnCollect({ cmd, cwd, input, deadlineMs }: SpawnRequest): Promise<SpawnResult> {
+  const proc = Bun.spawn([...cmd], { cwd, stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe", detached: true });
+  live.add(proc.pid);
+  const timer = deadlineMs === null ? undefined : setTimeout(() => killGroup(proc.pid), deadlineMs);
+  try {
+    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    return { code, stdout, stderr };
+  } finally {
+    clearTimeout(timer);
+    killGroup(proc.pid);
+    live.delete(proc.pid);
+  }
+}
+
+async function git(cwd: string, args: readonly string[], input = ""): Promise<{ readonly ok: boolean; readonly out: string }> {
+  const r = await spawnCollect({ cmd: ["git", "-C", cwd, ...args], cwd, input, deadlineMs: null });
+  return { ok: r.code === 0, out: r.code === 0 ? r.stdout : r.stderr };
 }
 
 type NumstatCounts = { kind: "text"; added: number; deleted: number } | { kind: "binary" };
@@ -254,16 +302,16 @@ function parseGitLog(raw: string): readonly LogRecord[] {
 
 const parentEdge = (commit: string, parent: string): string => `${commit} ${parent}`;
 
-function otherParentRenames(
+async function otherParentRenames(
   toplevel: string,
   records: readonly LogRecord[],
   pathspec: readonly string[],
-): { readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "failed"; readonly message: string } {
+): Promise<{ readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "failed"; readonly message: string }> {
   const edges = records.flatMap((r) => r.parents.slice(1).map((parent) => ({ commit: r.fullHash, parent })));
   const renames = new Map<string, Map<string, string>>();
   if (edges.length === 0) return { kind: "ok", renames };
   const input = edges.map((e) => `${e.commit} ${e.parent}\n`).join("");
-  const res = git(toplevel, ["diff-tree", "--stdin", "--always", "-z", "-r", "-M", "--diff-filter=R", "--name-status", ...pathspec], input);
+  const res = await git(toplevel, ["diff-tree", "--stdin", "--always", "-z", "-r", "-M", "--diff-filter=R", "--name-status", ...pathspec], input);
   if (!res.ok) return { kind: "failed", message: `读取 merge 相对其他父提交的改名失败：${res.out.trim()}` };
   const tokens = res.out.split("\0");
   let next = 0;
@@ -316,7 +364,6 @@ function attributeCommits(
       incoming.set(parent, into);
     });
     const kind = parents.length > 1 ? "merge" : "change";
-    const combinedText = `${subject}\n${body}`;
     const byPath = new Map<string, { file: string; added: number; deleted: number }>();
     for (const entry of entries) {
       switch (entry.counts.kind) {
@@ -336,43 +383,21 @@ function attributeCommits(
     if (byPath.size === 0) continue;
     out.push({
       kind, hash: fullHash.slice(0, 7), date, subject: subject.trim(), body: body.trim(),
-      isFix: FIX_PATTERN.test(combinedText), issueRefs: extractIssueRefs(combinedText), files: [...byPath.values()],
+      isFix: FIX_PATTERN.test(fixSignalText(subject, body)), issueRefs: extractIssueRefs(`${subject}\n${body}`), files: [...byPath.values()],
     });
   }
   return out;
 }
 
-function hasGitHubRemote(toplevel: string): boolean {
+async function hasGitHubRemote(toplevel: string): Promise<boolean> {
   if (process.env.SSOT_GH_DISABLED === "1") return false;
-  const r = git(toplevel, ["remote", "get-url", "origin"]);
+  const r = await git(toplevel, ["remote", "get-url", "origin"]);
   return r.ok && /github\.com[:/]/i.test(r.out);
 }
 
-function fetchIssueDetail(toplevel: string, issueNumber: number): IssueDetail | null {
-  const r = Bun.spawnSync(
-    ["gh", "issue", "view", String(issueNumber), "--json", "title,state,url,body"],
-    { cwd: toplevel, stdout: "pipe", stderr: "pipe", timeout: 3000 },
-  );
-  if (r.exitCode !== 0) {
-    const pr = Bun.spawnSync(
-      ["gh", "pr", "view", String(issueNumber), "--json", "title,state,url,body"],
-      { cwd: toplevel, stdout: "pipe", stderr: "pipe", timeout: 3000 },
-    );
-    if (pr.exitCode !== 0) return null;
-    try {
-      const parsed = JSON.parse(pr.stdout.toString()) as { title?: unknown; state?: unknown; url?: unknown; body?: unknown };
-      return {
-        title: typeof parsed.title === "string" ? parsed.title : "",
-        state: typeof parsed.state === "string" ? parsed.state : "",
-        url: typeof parsed.url === "string" ? parsed.url : "",
-        bodyExcerpt: typeof parsed.body === "string" ? summarizeBody(parsed.body) : "",
-      };
-    } catch {
-      return null;
-    }
-  }
+function parseIssueDetail(stdout: string): IssueDetail | null {
   try {
-    const parsed = JSON.parse(r.stdout.toString()) as { title?: unknown; state?: unknown; url?: unknown; body?: unknown };
+    const parsed = JSON.parse(stdout) as { title?: unknown; state?: unknown; url?: unknown; body?: unknown };
     return {
       title: typeof parsed.title === "string" ? parsed.title : "",
       state: typeof parsed.state === "string" ? parsed.state : "",
@@ -384,17 +409,26 @@ function fetchIssueDetail(toplevel: string, issueNumber: number): IssueDetail | 
   }
 }
 
+async function fetchIssueDetail(toplevel: string, issueNumber: number): Promise<IssueDetail | null> {
+  for (const kind of ["issue", "pr"] as const) {
+    const r = await spawnCollect({ cmd: ["gh", kind, "view", String(issueNumber), "--json", "title,state,url,body"], cwd: toplevel, input: "", deadlineMs: 3000 });
+    if (r.code === 0) return parseIssueDetail(r.stdout);
+  }
+  return null;
+}
+
 export interface HotspotOptions {
   readonly top: number;
   readonly since: string | null;
 }
 
-export function analyzeHotspots(targetPath: string, options: HotspotOptions): HotspotReport {
-  const abs = resolve(targetPath);
-  if (!existsSync(abs)) return { kind: "failed", message: `路径不存在：${targetPath}` };
-  const real = realpathSync(abs);
-  const cwd = statSync(real).isDirectory() ? real : dirname(real);
-  const topRes = git(cwd, ["rev-parse", "--show-toplevel"]);
+interface HotspotTarget {
+  readonly real: string;
+  readonly cwd: string;
+}
+
+async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOptions): Promise<HotspotReport> {
+  const topRes = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!topRes.ok) return { kind: "failed", message: `路径不在 git 仓库内：${topRes.out.trim()}` };
   const toplevel = realpathSync(topRes.out.trim());
   const rel = relative(toplevel, real);
@@ -412,13 +446,13 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
   ];
   if (options.since !== null) logArgs.push(`--since=${options.since}`);
   const pathspec = rel.length > 0 ? ["--", rel] : [];
-  const logRes = git(toplevel, [...logArgs, ...pathspec]);
+  const logRes = await git(toplevel, [...logArgs, ...pathspec]);
   if (!logRes.ok) return { kind: "failed", message: `读取 git 历史失败：${logRes.out.trim()}` };
   const records = parseGitLog(logRes.out);
-  const otherRenames = otherParentRenames(toplevel, records, pathspec);
+  const otherRenames = await otherParentRenames(toplevel, records, pathspec);
   if (otherRenames.kind === "failed") return otherRenames;
 
-  const treeRes = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
+  const treeRes = await git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
   if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
   const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
   const commits = attributeCommits(records, headFiles, otherRenames.renames);
@@ -575,17 +609,20 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
     }
   }
 
-  const canFetchGh = hasGitHubRemote(toplevel);
-  const issues: IssueHotspot[] = [...issueAcc.entries()]
+  const canFetchGh = await hasGitHubRemote(toplevel);
+  const issues: IssueHotspot[] = [];
+  const ranked = [...issueAcc.entries()]
     .sort((a, b) => b[1].files.size - a[1].files.size || b[1].commits.length - a[1].commits.length || b[0] - a[0])
-    .slice(0, options.top)
-    .map(([num, data], idx) => ({
+    .slice(0, options.top);
+  for (const [idx, [num, data]] of ranked.entries()) {
+    issues.push({
       number: num,
       commits: data.commits,
       hotspotFiles: [...data.files].sort(),
       subjects: data.subjects,
-      detail: canFetchGh && idx < 8 ? fetchIssueDetail(toplevel, num) : null,
-    }));
+      detail: canFetchGh && idx < 8 ? await fetchIssueDetail(toplevel, num) : null,
+    });
+  }
 
   return {
     kind: "ok",
@@ -601,46 +638,63 @@ export function analyzeHotspots(targetPath: string, options: HotspotOptions): Ho
   };
 }
 
-function parseSince(value: string):
-  | { readonly kind: "ok"; readonly since: string }
-  | { readonly kind: "failed"; readonly message: string } {
-  const result = git(process.cwd(), ["-c", `ssot.since=${value}`, "config", "--type=expiry-date", "ssot.since"]);
-  return result.ok
-    ? { kind: "ok", since: value }
-    : { kind: "failed", message: `--since 需要 git 可识别的日期：${value}` };
+type Usage<T> =
+  | { readonly kind: "ok"; readonly value: T }
+  | { readonly kind: "usage"; readonly message: string };
+
+function resolveTarget(targetPath: string): Usage<HotspotTarget> {
+  const abs = resolve(targetPath);
+  if (!existsSync(abs)) return { kind: "usage", message: `路径不存在：${targetPath}` };
+  const real = realpathSync(abs);
+  return { kind: "ok", value: { real, cwd: statSync(real).isDirectory() ? real : dirname(real) } };
 }
 
-export function hotspotsCommand(targetPath: string, rest: readonly string[]): number {
+async function isGitDate(value: string): Promise<boolean> {
+  return (await git(process.cwd(), ["-c", `ssot.since=${value}`, "config", "--type=expiry-date", "ssot.since"])).ok;
+}
+
+async function parseOptions(rest: readonly string[]): Promise<Usage<HotspotOptions>> {
   let top = 15;
   let since: string | null = null;
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i];
-    const val = rest[i + 1];
-    if (flag === "--top" && val !== undefined) {
-      const parsed = Number(val);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        console.log(JSON.stringify({ kind: "failed", message: `--top 需要正整数：${val}` }, null, 2));
-        return 2;
+  const tokens = rest.values();
+  for (const flag of tokens) {
+    const next = tokens.next();
+    if (flag !== "--top" && flag !== "--since") return { kind: "usage", message: `未知的 hotspots 选项：${flag}` };
+    if (next.done) return { kind: "usage", message: `${flag} 需要一个值` };
+    const val = next.value;
+    switch (flag) {
+      case "--top": {
+        const parsed = Number(val);
+        if (!Number.isInteger(parsed) || parsed <= 0) return { kind: "usage", message: `--top 需要正整数：${val}` };
+        top = parsed;
+        break;
       }
-      top = parsed;
-    } else if (flag === "--since" && val !== undefined) {
-      const result = parseSince(val);
-      switch (result.kind) {
-        case "failed":
-          console.log(JSON.stringify(result, null, 2));
-          return 2;
-        case "ok":
-          since = result.since;
-          break;
-        default:
-          assertNever(result);
-      }
-    } else {
-      console.log(JSON.stringify({ kind: "failed", message: `未知的 hotspots 选项：${flag ?? ""}` }, null, 2));
-      return 2;
+      case "--since":
+        if (!(await isGitDate(val))) return { kind: "usage", message: `--since 需要 git 可识别的日期：${val}` };
+        since = val;
+        break;
+      default:
+        assertNever(flag);
     }
   }
-  const report = analyzeHotspots(targetPath, { top, since });
+  return { kind: "ok", value: { top, since } };
+}
+
+function printUsage(message: string): number {
+  console.log(JSON.stringify({ kind: "failed", message }, null, 2));
+  return 2;
+}
+
+export async function hotspotsCommand(targetPath: string, rest: readonly string[]): Promise<number> {
+  const target = resolveTarget(targetPath);
+  if (target.kind === "usage") return printUsage(target.message);
+  const options = await parseOptions(rest);
+  if (options.kind === "usage") return printUsage(options.message);
+  const report = await analyzeHotspots(target.value, options.value);
   console.log(JSON.stringify(report, null, 2));
-  return report.kind === "ok" ? 0 : 1;
+  switch (report.kind) {
+    case "ok": return 0;
+    case "failed": return 1;
+    default: return assertNever(report);
+  }
 }

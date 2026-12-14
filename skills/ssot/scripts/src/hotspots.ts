@@ -110,7 +110,7 @@ const IGNORED_NAMES = new Set([
 const FIX_PATTERN =
   /\b(fix(?:e[sd])?|bug(?:fix)?|revert|hotfix|race|deadlock|crash|panic|hang|leak|corrupt(?:ion)?|desync|idempoten\w*|re-?entran\w*|retry|timeout|out-of-order|stale|duplicate|inconsisten\w*|rollback)\b|修复|故障|事故|崩溃|死锁|并发|竞态|重入|乱序|晚到|幂等|失步|丢数据|重复|回滚|泄漏|超时/i;
 
-const AUTO_MERGE_SUBJECT = /^(Merge (?:(?:remote-tracking )?branch|tag) '[^']*'(?: of \S+)?) into .+$/;
+const AUTO_MERGE_SUBJECT = /^(Merge (?:(?:remote-tracking )?branch|tag) '[^']*'(?: of \S+)?) into \S+$/;
 
 function fixSignalText(subject: string, body: string): string {
   const auto = AUTO_MERGE_SUBJECT.exec(subject);

@@ -125,20 +125,22 @@ function createMergeSubjectHistory(repo: string): void {
   gitExec(repo, ["init", "-b", "main"]);
   writeFileSync(join(repo, "base.ts"), "base\n");
   commit("chore: base");
-  const merges: readonly (readonly [string, string, string])[] = [
-    ["dev", "page.ts", "Merge branch 'dev' into fix/layout"],
-    ["remote-dev", "widget.ts", "Merge remote-tracking branch 'origin/dev' into fix/layout"],
-    ["pulled-dev", "banner.ts", "Merge branch 'dev' of https://github.com/org/repo into fix/layout"],
-    ["release", "badge.ts", "Merge tag 'v1.0' into fix/layout"],
-    ["fix/layout", "header.ts", "Merge branch 'fix/layout' into dev"],
-    ["pr-12", "footer.ts", "Merge pull request #12 from org/fix-crash"],
+  const merges: readonly (readonly [string, string, string, string])[] = [
+    ["dev", "page.ts", "Merge branch 'dev' into fix/layout", ""],
+    ["remote-dev", "widget.ts", "Merge remote-tracking branch 'origin/dev' into fix/layout", ""],
+    ["pulled-dev", "banner.ts", "Merge branch 'dev' of https://github.com/org/repo into fix/layout", ""],
+    ["release", "badge.ts", "Merge tag 'v1.0' into fix/layout", ""],
+    ["fix/layout", "header.ts", "Merge branch 'fix/layout' into dev", ""],
+    ["pr-12", "footer.ts", "Merge pull request #12 from org/fix-crash", ""],
+    ["tail", "toast.ts", "Merge branch 'tail' into main: fix crash", ""],
+    ["docs", "notes.ts", "Merge branch 'docs' into fix/layout", "Fixes the stale notes cache"],
   ];
-  for (const [branch, file, subject] of merges) {
+  for (const [branch, file, subject, body] of merges) {
     gitExec(repo, ["checkout", "-b", branch, "main"]);
     writeFileSync(join(repo, file), `${file}\n`);
     commit(`Add ${file.replace(".ts", "")} module`);
     gitExec(repo, ["checkout", "main"]);
-    gitExec(repo, ["merge", "--no-ff", branch, "-m", subject]);
+    gitExec(repo, ["merge", "--no-ff", branch, "-m", subject, ...(body === "" ? [] : ["-m", body])]);
   }
 }
 
@@ -568,19 +570,23 @@ export async function verifyHotspotsCommand(): Promise<number> {
         "Merge tag 'v1.0' into fix/layout": false,
         "Merge branch 'fix/layout' into dev": true,
         "Merge pull request #12 from org/fix-crash": true,
+        "Merge branch 'tail' into main: fix crash": true,
+        "Merge branch 'docs' into fix/layout": true,
         "Add page module": false,
         "Add widget module": false,
         "Add banner module": false,
         "Add badge module": false,
         "Add header module": false,
         "Add footer module": false,
+        "Add toast module": false,
+        "Add notes module": false,
         "chore: base": false,
       },
       "only the source branch, not the target after into, may mark an automatic merge as a fix",
     );
-    assert.equal(result.report.totalFixCommits, 2, "merges into a fix-named target must not add fix commits");
+    assert.equal(result.report.totalFixCommits, 4, "merges into a fix-named target must not add fix commits");
     const fixes = Object.fromEntries(result.report.files.map((f) => [f.file, f.fixCommits]));
-    assert.deepEqual(fixes, { "base.ts": 0, "page.ts": 0, "widget.ts": 0, "banner.ts": 0, "badge.ts": 0, "header.ts": 1, "footer.ts": 1 }, "files merged into a fix-named target must keep fixCommits 0");
+    assert.deepEqual(fixes, { "base.ts": 0, "page.ts": 0, "widget.ts": 0, "banner.ts": 0, "badge.ts": 0, "header.ts": 1, "footer.ts": 1, "toast.ts": 1, "notes.ts": 1 }, "files merged into a fix-named target must keep fixCommits 0");
   } finally {
     rmSync(mergeSubjects, { recursive: true, force: true });
   }

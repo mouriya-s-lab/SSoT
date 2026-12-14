@@ -141,7 +141,7 @@ export async function baseChanges(
     const revDesign = scanned.design;
     const worktree = scanDesign(design);
     const changed = new Set([
-      ...nulList(git(toplevel, ["diff", "--name-only", "-z", rev, "--", rel || "."]).out),
+      ...nulList(git(toplevel, ["diff", "--name-only", "--no-renames", "-z", rev, "--", rel || "."]).out),
       ...nulList(git(toplevel, ["ls-files", "--others", "--exclude-standard", "-z", "--", rel || "."]).out),
     ]);
     const visibleInReading = (path: string): boolean => {

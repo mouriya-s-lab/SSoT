@@ -3,6 +3,7 @@
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type VdmDefinition, type VdmField, type VdmModule, type VdmParam, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "../compile/vdm";
 import { opaqueEncoding } from "../opaque";
+import { bindType, stateTypeClash } from "./binding";
 import { fieldNameProblem, moduleNameProblem, typeNameProblem } from "./quint-names";
 import { planPureFunctions } from "./purefn";
 
@@ -100,6 +101,7 @@ interface Checkpoint {
 }
 
 const arrowOperand = (t: VdmType, text: string): string => (t.kind === "map" || t.kind === "inmap" ? `(${text})` : text);
+const aliasBody = (module: string, t: VdmType, text: string): string => (t.kind === "ref" && t.module !== module ? `(${text})` : text);
 
 const optionalPayload = (t: VdmType): { readonly depth: number; readonly members: readonly VdmType[] } | null => {
   let depth = 0;
@@ -140,9 +142,6 @@ export function generateContract(
     return created;
   };
 
-  const typeDef = (module: string, name: string): TypeDef | undefined =>
-    byName.get(module)?.definitions.find((d): d is TypeDef => d.category === "type" && d.name === name);
-
   const claim = (g: ModuleGen, name: string, owner: string, at: Position): boolean => {
     const previous = g.owners.get(name);
     if (previous === undefined) {
@@ -159,7 +158,7 @@ export function generateContract(
     return name;
   };
 
-  // 发出命名类型（及其可达的命名类型）；映射不了时抛 Unmappable，由调用处报诊断。
+  // 发出名字绑定到的命名类型或状态（及其可达的命名类型）；映射不了时抛 Unmappable，由调用处报诊断。
   const visiting = new Set<string>();
   const emitType = (module: string, name: string): void => {
     const g = ensureGen(module);
@@ -167,23 +166,24 @@ export function generateContract(
     if (!g) throw new Unmappable((theoryModules.has(module) ? moduleNameProblem(module) : null) ?? `类型 ${key} 所在的模块不是承载契约的元素的模块或理论模块`);
     if (visiting.has(key)) throw new Unmappable(`类型 ${key} 是递归类型，Quint 不能表示`);
     if (g.owners.get(name) === key) return;
-    const def = typeDef(module, name);
-    if (!def) throw new Unmappable(`找不到类型定义 ${key}`);
+    const bound = bindType(byName.get(module), name);
+    if (!bound) throw new Unmappable(`找不到类型定义 ${key}`);
     const nameProblem = typeNameProblem(name);
     if (nameProblem !== null) throw new Unmappable(nameProblem);
-    const origin = { module, at: vdmPosition(def.location) };
+    const type = bound.type;
+    const origin = { module, at: vdmPosition(bound.def.location) };
     if (!claim(g, name, key, origin.at)) return;
     visiting.add(key);
     const caller = currentOrigin;
     currentOrigin = origin;
     try {
       const enc = opaqueEncoding(project, module, name);
-      const payload = optionalPayload(def.type);
+      const payload = optionalPayload(type);
       if (enc?.kind === "constructor") {
         // (i) 不透明类型：Quint 存公开构造入口的入参。
         g.lines.push({ text: `  type ${name} = { ${enc.params.map((p) => `${fieldName(p.name!)}: ${translate(module, p.type, fieldHint(name, p.name!), `${name}.${p.name}`)}`).join(", ")} }`, origin });
-      } else if (def.type.kind === "union" || def.type.kind === "quote") {
-        const members = def.type.kind === "union" ? def.type.types : [def.type];
+      } else if (type.kind === "union" || type.kind === "quote") {
+        const members = type.kind === "union" ? type.types : [type];
         g.lines.push({ text: `  type ${name} = ${sum(module, unionTypeName(name, "definition"), members)}`, origin });
       } else if (payload !== null) {
         const union = fieldHint(name, "Some");
@@ -192,7 +192,16 @@ export function generateContract(
         synth.push({ module, name: union, tags: name, types: payload.members, origin });
         g.lines.push({ text: `  type ${name} = ${"Vdm::Opt[".repeat(payload.depth)}${union}${"]".repeat(payload.depth)}`, origin });
       } else {
-        g.lines.push({ text: `  type ${name} = ${translate(module, def.type, name)}`, origin });
+        g.lines.push({ text: `  type ${name} = ${aliasBody(module, type, translate(module, type, name))}`, origin });
+      }
+      if (bound.kind === "state") {
+        try {
+          if (bound.def.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
+          g.lines.push({ text: `  pure val initial: ${name} = ${renderValue(module, { kind: "ref", module, name }, bound.def.initial, name)}`, origin });
+        } catch (e) {
+          if (!(e instanceof Unmappable)) throw e;
+          report(module, origin.at, "gen.unmappable", `状态 ${name}：${e.message}`);
+        }
       }
     } catch (error) {
       g.owners.delete(name);
@@ -348,12 +357,12 @@ export function generateContract(
       case "token":
         return stringLiteral(expectValue(v, "token").v);
       case "ref": {
-        const def = typeDef(t.module, t.name);
-        if (!def) throw new Unmappable(`找不到类型定义 ${t.module}\`${t.name}`);
+        const bound = bindType(byName.get(t.module), t.name);
+        if (!bound) throw new Unmappable(`找不到类型定义 ${t.module}\`${t.name}`);
         const encoding = opaqueEncoding(project, t.module, t.name);
         if (encoding?.kind === "constructor")
           throw new Unmappable("初态含经构造入口编码的不透明值，无法反推入参");
-        return renderValue(module, def.type, v, t.name, t.module, "definition");
+        return renderValue(module, bound.type, v, t.name, t.module, "definition");
       }
       case "record": {
         const value = expectValue(v, "record");
@@ -452,38 +461,19 @@ export function generateContract(
         report(m.name, currentOrigin.at, "gen.unmappable", `类型 ${t.name}：${e.message}`);
       }
     }
-    // VDM 状态也生成为 Quint 类型，Quint 状态直接用它。
+    const clash = stateTypeClash(m);
+    if (clash) {
+      const key = `${m.name}\`${clash.name}`;
+      report(m.name, vdmPosition(clash.location), "gen.names", `生成的 Quint 类型名 ${clash.name} 冲突：类型 ${key} 与 状态 ${key}`);
+    }
     const state = m.definitions.find((d): d is Extract<VdmDefinition, { category: "state" }> => d.category === "state");
     if (state) {
-      const key = `${m.name}\`${state.name}`;
-      const at = vdmPosition(state.location);
-      if (g.owners.get(state.name) === key) {
-        report(m.name, at, "gen.names", `生成的 Quint 类型名 ${state.name} 冲突：类型 ${key} 与 状态 ${key}`);
-      } else if (claim(g, state.name, key, at)) {
-        currentOrigin = { module: m.name, at };
-        visiting.add(key);
-        try {
-          const fields = state.fields.map((f) => `${f.name}: ${translate(m.name, f.type, fieldHint(state.name, f.name), `${state.name}.${f.name}`)}`);
-          g.lines.push({ text: `  type ${state.name} = { ${fields.join(", ")} }`, origin: currentOrigin });
-        } catch (e) {
-          if (!(e instanceof Unmappable)) throw e;
-          g.owners.delete(state.name);
-          report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
-        } finally {
-          visiting.delete(key);
-        }
-        if (g.owners.get(state.name) === key) {
-          try {
-            if (state.initial === null) throw new Unmappable("VDMJ 未能求出 initial");
-            g.lines.push({
-              text: `  pure val initial: ${state.name} = ${renderFields(m.name, state.fields, state.initial, state.name)}`,
-              origin: currentOrigin,
-            });
-          } catch (e) {
-            if (!(e instanceof Unmappable)) throw e;
-            report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
-          }
-        }
+      currentOrigin = { module: m.name, at: vdmPosition(state.location) };
+      try {
+        emitType(m.name, state.name);
+      } catch (e) {
+        if (!(e instanceof Unmappable)) throw e;
+        report(m.name, currentOrigin.at, "gen.unmappable", `状态 ${state.name}：${e.message}`);
       }
     }
     const ops = m.definitions.filter(

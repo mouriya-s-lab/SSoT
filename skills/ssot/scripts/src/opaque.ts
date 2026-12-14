@@ -2,9 +2,9 @@
 // 生成与回放共用这一个决定，保证 contract.qnt 的形状与回放的构造一致。
 import type { VdmDefinition, VdmModule, VdmParam, VdmProject, VdmType } from "./compile/vdm";
 import { assertNever } from "./diag";
+import { bindType } from "./gen/binding";
 
 type Fn = Extract<VdmDefinition, { category: "function" }>;
-type TypeDef = Extract<VdmDefinition, { category: "type" }>;
 
 export type OpaqueEncoding =
   /** (i) 公开构造入口：定义模块导出的显式函数 F 有非留白的函数体并返回该类型；Quint 存 F 的入参，回放求 F(入参)。 */
@@ -28,8 +28,8 @@ function reaches(project: VdmProject, t: VdmType, target: string, seen: Set<stri
       if (key === target) return true;
       if (seen.has(key)) return false;
       seen.add(key);
-      const d = project.modules.find((m) => m.name === t.module)?.definitions.find((x): x is TypeDef => x.category === "type" && x.name === t.name);
-      return d ? reaches(project, d.type, target, seen) : false;
+      const bound = bindType(project.modules.find((m) => m.name === t.module), t.name);
+      return bound ? reaches(project, bound.type, target, seen) : false;
     }
     case "record":
       return t.fields.some((f) => reaches(project, f.type, target, seen));
@@ -84,7 +84,7 @@ export function opaqueEncoding(project: VdmProject, module: string, type: string
       d.params.every((p) => p.name !== null && !reaches(project, p.type, target, new Set())),
   );
   if (ctor) return { kind: "constructor", module, type, fn: ctor.name, params: ctor.params };
-  const def = m.definitions.find((d): d is TypeDef => d.category === "type" && d.name === type);
-  if (!def) throw new Error(`找不到类型定义 ${target}`);
-  return { kind: "structure", module, type, underlying: def.type };
+  const bound = bindType(m, type);
+  if (!bound) throw new Error(`找不到类型定义 ${target}`);
+  return { kind: "structure", module, type, underlying: bound.type };
 }

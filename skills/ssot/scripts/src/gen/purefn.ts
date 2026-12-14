@@ -1,12 +1,12 @@
 import { type VdmBind, type VdmDefinition, type VdmExpr, type VdmModule, type VdmPattern, type VdmProject, type VdmSingleBind, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Position, assertNever } from "../diag";
 import { opaqueEncoding } from "../opaque";
+import { type BoundType, bindType } from "./binding";
 import { variantTag } from "./contract";
 import { isQuintValueNameTaken } from "./quint-names";
 
 type Fn = Extract<VdmDefinition, { category: "function" }>;
 type Value = Extract<VdmDefinition, { category: "value" }>;
-type TypeDef = Extract<VdmDefinition, { category: "type" }>;
 
 export interface TypeRef {
   readonly module: string;
@@ -161,8 +161,8 @@ class Env {
     return this.byName.get(name);
   }
 
-  typeDef(module: string, name: string): TypeDef | undefined {
-    return this.byName.get(module)?.definitions.find((d): d is TypeDef => d.category === "type" && d.name === name);
+  typeDef(module: string, name: string): BoundType | undefined {
+    return bindType(this.byName.get(module), name);
   }
 
   fn(module: string, name: string): Fn | undefined {

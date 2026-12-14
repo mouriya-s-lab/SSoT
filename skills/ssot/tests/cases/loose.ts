@@ -181,7 +181,7 @@ end capped
 `;
 
 const PLACE_LOOSE = "info [vdm/spec.loose] element shop.api";
-const PLACE_MESSAGE = "未定：shop_api`place 在输入 place(o1, 1) 上允许两个不同的结果：返回 Accepted；返回 Rejected。规格不规定选哪个";
+const PLACE_MESSAGE = "未定：shop_api`place 在输入 place(o1, 1) 上允许两个不同的结果：返回 <Accepted>；返回 <Rejected>。规格不规定选哪个";
 
 export const mutations: readonly Mutation[] = [
   {

@@ -46,7 +46,9 @@ end shop_api
   import shop_api as A from "../.gen/contract"
   var lastCall: Call
   action init = lastCall' = NoCall
-  action step = lastCall' = shop_api(A::${op}({ t: ${arg} }))
+  action doCall = lastCall' = shop_api(A::${op}({ t: ${arg} }))
+  action step = doCall
+  pure val participant_customer = Set("doCall")
   val safety = true
   val witnessCalled = lastCall != NoCall
 }

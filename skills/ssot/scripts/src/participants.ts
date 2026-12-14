@@ -1,8 +1,8 @@
 import type { Structure } from "./compile/likec4";
 import { type QuintModule, compiledIrOf } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
-import { type Diagnostic, type Subject, diag } from "./diag";
-import { type CompositionDiagram, projectComposition } from "./render/composition";
+import { type Diagnostic, type Subject, assertNever, diag } from "./diag";
+import { type CompositionDiagram, type UnsupportedStep, projectComposition } from "./render/composition";
 import { isRunnable, moduleSubject } from "./rules/cross";
 
 export interface Participant {
@@ -18,11 +18,25 @@ export type ParticipantProjection =
 
 const PARTICIPANT = "participant_", RUN = "run_";
 
+function unsupportedStep(module: string, reason: UnsupportedStep): string {
+  const forms = "step 只支持两种写法：顶层 any { ... } 分发，每个分支是具名动作调用或 all { 守卫, 具名动作(...) }；或直接调用单个具名动作，如 action step = doTouch";
+  switch (reason.kind) {
+    case "shape": return `${module}.step 既不是顶层 any { ... } 分发，也不是直接调用单个具名动作；${forms}`;
+    case "branch": return `${module}.step 的 any 第 ${reason.index} 个分支既不是具名动作调用，也不是 all { 守卫, 具名动作(...) }；${forms}`;
+    case "nested": return `${module}.step 分发到的动作 ${reason.action} 里又有 any，模拟轨迹记下的动作名与 step 的分发对不上；${forms}`;
+    default: return assertNever(reason);
+  }
+}
+
 export function projectParticipants(
   module: QuintModule,
   composition: CompositionDiagram,
   subject: Extract<Subject, { kind: "behavior" }>,
 ): ParticipantProjection {
+  if (composition.dispatch.kind === "unsupported") {
+    const at = module.decls.find((d) => d.kind === "action" && d.name === "step")?.at ?? null;
+    return { kind: "invalid", diagnostics: [diag("behavior.participant", subject, at, unsupportedStep(module.name, composition.dispatch.reason))] };
+  }
   const steps = composition.nodes.flatMap((n) => n.kind === "step" ? [n.id] : []);
   const isStep = new Set(steps);
   const bySource = (a: QuintModule["decls"][number], b: QuintModule["decls"][number]): number => (a.at?.line ?? 0) - (b.at?.line ?? 0) || (a.at?.col ?? 0) - (b.at?.col ?? 0);

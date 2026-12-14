@@ -4,9 +4,9 @@ import { assertNever } from "../diag";
 import type { Participant } from "../participants";
 import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } from "./box";
 import type { CompositionDiagram } from "./composition";
-import { type ExamplesDiagram, caseLabels, coverageOf, theoryAllowedNote } from "./examples";
+import { type ExamplesDiagram, caseLabels, coverageOf, sameExampleValue, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
-import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
+import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import type { TraceDiagram } from "./trace";
 import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
@@ -37,20 +37,6 @@ function splitCamelWbr(value: string): string {
   return esc(value)
     .replace(/([a-z0-9])([A-Z])/g, "$1<wbr>$2")
     .replace(/_/g, "_<wbr>");
-}
-
-function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): string {
-  switch (value.kind) {
-    case "quote": return glossary.quotes.get(value.text) ?? value.text;
-    case "token": case "bool": case "other": return value.text;
-    case "nil": return "无值";
-    case "set": return value.items.length === 0 ? "空" : value.items.map((x) => formatExampleDisplay(x, glossary)).sort().join("、");
-    case "seq": return value.items.length === 0 ? "空" : `[${value.items.map((x) => formatExampleDisplay(x, glossary)).join("、")}]`;
-    case "tuple": return `(${value.items.map((x) => formatExampleDisplay(x, glossary)).join(", ")})`;
-    case "map": return value.entries.length === 0 ? "空" : value.entries.map(([k, v]) => `${formatExampleDisplay(k, glossary)} ↦ ${formatExampleDisplay(v, glossary)}`).sort().join("，");
-    case "record": return value.fields.map((f) => `${glossary.fields.get(f.name)?.title ?? f.name}=${formatExampleDisplay(f.value, glossary)}`).join("，");
-    default: return assertNever(value);
-  }
 }
 
 export const HTML_SHEET_CSS = `
@@ -837,42 +823,10 @@ export function theorySummaryHtml(
 }
 
 function diffCellHtml(before: ExampleValue, after: ExampleValue | null, glossary: VdmGlossary): string {
-  const bText = formatExampleDisplay(before, glossary);
+  const bText = plainExampleValue(before, glossary);
   if (after === null) return esc(bText);
-  const aText = formatExampleDisplay(after, glossary);
-  if (aText === bText) return `${esc(bText)}<span class="muted">（不变）</span>`;
-  return `<span class="diff-cell"><span class="diff-before">${esc(bText)}</span>${DIFF_ARROW_SVG}<span class="changed">${esc(aText)}</span></span>`;
-}
-
-function formatSituation(opTitle: string, args: readonly ExampleValue[], fields: readonly string[], before: readonly ExampleValue[], glossary: VdmGlossary): string {
-  const argsText = args.map((a) => formatExampleDisplay(a, glossary)).join(", ");
-  const nonEmpty = fields.flatMap((f, i) => {
-    const val = formatExampleDisplay(before[i]!, glossary);
-    return val === "空" ? [] : [`${glossary.fields.get(f)?.title ?? f}为「${val}」`];
-  });
-  const stateNote = nonEmpty.length > 0 ? `，当${nonEmpty.join("、")}时` : fields.length > 0 ? "，当状态为空时" : "";
-  return `调用 ${opTitle}(${argsText})${stateNote}`;
-}
-
-function formatWrongOutcome(
-  writes: readonly string[],
-  allowed: readonly { readonly result: ExampleValue | null; readonly after: readonly ExampleValue[]; readonly fresh: boolean }[],
-  wrong: { readonly result: ExampleValue | null; readonly after: readonly ExampleValue[] },
-  glossary: VdmGlossary,
-): string {
-  return allowed.map((a) => {
-    const parts: string[] = [];
-    if (a.result !== null && wrong.result !== null) {
-      const aRes = formatExampleDisplay(a.result, glossary), wRes = formatExampleDisplay(wrong.result, glossary);
-      if (aRes !== wRes) parts.push(`错误返回「${wRes}」而非「${aRes}」${a.fresh && a.result.kind === "token" ? "（新标识）" : ""}`);
-    }
-    writes.forEach((f, i) => {
-      const label = glossary.fields.get(f)?.title ?? f;
-      const aVal = formatExampleDisplay(a.after[i]!, glossary), wVal = formatExampleDisplay(wrong.after[i]!, glossary);
-      if (aVal !== wVal) parts.push(`「${label}」变成 ${wVal} 而非 ${aVal}`);
-    });
-    return parts.join("，");
-  }).filter(Boolean).join("；或者 ");
+  if (sameExampleValue(before, after)) return `${esc(bText)}<span class="muted">（不变）</span>`;
+  return `<span class="diff-cell"><span class="diff-before">${esc(bText)}</span>${DIFF_ARROW_SVG}<span class="changed">${esc(plainExampleValue(after, glossary))}</span></span>`;
 }
 
 export function examplesHtml(
@@ -929,13 +883,13 @@ export function examplesHtml(
     const fieldHeaders = op.fields.map((f) => `<th>${esc(glossary.fields.get(f)?.title ?? f)}</th>`).join("");
     const whens = caseLabels(op, {
       fact: (fact) => plainExampleFact(fact, glossary),
-      value: (v) => formatExampleDisplay(v, glossary),
+      value: (v) => plainExampleValue(v, glossary),
       field: (f) => glossary.fields.get(f)?.title ?? f,
       any: "满足调用前提的任意情况",
     });
     const caseRows = op.cases.map((c, ci) => {
       const whenPlain = whens[ci]!;
-      const callPlain = `${opTitle}(${c.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
+      const callPlain = `${opTitle}(${c.args.map((a) => plainExampleValue(a, glossary)).join(", ")})`;
       const noteParts = [
         c.outcomes.length + c.more > 1 ? (theory ? theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`) : "",
         c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
@@ -958,7 +912,7 @@ export function examplesHtml(
 
       const resCol = hasResult
         ? `<td>${c.outcomes.map((o, oi) => {
-            const val = o.result === null ? "—" : `${formatExampleDisplay(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`;
+            const val = o.result === null ? "—" : `${plainExampleValue(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`;
             const prefix = c.outcomes.length > 1 ? `<span class="muted">方案${oi + 1}：</span>` : "";
             return `<div>${prefix}<strong>${esc(val)}</strong></div>`;
           }).join("")}${multiNote}</td>`
@@ -969,14 +923,14 @@ export function examplesHtml(
 
     const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
     const coverage = theory && "kind" in op
-      ? coverageOf(op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})` })
+      ? coverageOf(op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => plainExampleValue(a, glossary)).join(", ")})` })
       : null;
     const refusalItems = op.refusals.map((r) => {
       const clause = op.pre[r.conjunct]!;
       const plainClause = plainVdmExpr(clause, env);
       const ex = r.args === null
         ? "在最小例子范围内总能满足"
-        : `反例：${formatSituation(opTitle, r.args, op.fields, r.before, glossary)}`;
+        : `反例：${plainExampleSituation(opTitle, r.args, op.fields, r.before, glossary)}`;
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
 
@@ -985,7 +939,7 @@ export function examplesHtml(
       const plainClause = plainVdmExpr(clause, env);
       const ex = w.args === null
         ? "在最小例子范围内无单独反例"
-        : `被排除的错误做法：${formatSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${formatWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`;
+        : `被排除的错误做法：${plainExampleSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${plainWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`;
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
 
@@ -1046,7 +1000,7 @@ export function examplesHtml(
       const plainClause = plainVdmExpr(c.text, env);
       const ex = c.state === null
         ? "在最小例子范围内未找到违反状态"
-        : `非法状态反例：${raw.fields.map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${formatExampleDisplay(c.state![i]!, glossary)}`).join("，")}`;
+        : `非法状态反例：${raw.fields.map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(c.state![i]!, glossary)}`).join("，")}`;
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
     stateCard = `<section class="card" id="node-state" data-node="state">

@@ -184,10 +184,12 @@ module flow {
     pickModel' = pickTable,
   }
 
-  action step = all {
+  action tick = all {
     n' = n + 1,
     pickModel' = pickModel,
   }
+  action step = tick
+  pure val participant_env = Set("tick")
 
   val safety = n >= 0
 

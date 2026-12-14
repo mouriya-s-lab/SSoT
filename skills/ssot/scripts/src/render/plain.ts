@@ -1,6 +1,6 @@
-import type { ExampleValue, VdmType } from "../compile/vdm";
+import type { ExampleOutcome, ExampleValue, VdmType } from "../compile/vdm";
 import { assertNever } from "../diag";
-import type { ItfValue } from "../itf";
+import { isEmptyExample, quoteLabel, sameExampleValue } from "./examples";
 import type { VdmGlossary } from "./glossary";
 
 export interface PlainEnv {
@@ -39,39 +39,36 @@ export function plainVdmType(type: VdmType, glossary: VdmGlossary): string {
 
 export function plainExampleValue(value: ExampleValue, glossary: VdmGlossary): string {
   switch (value.kind) {
-    case "quote": return glossary.quotes.get(value.text) ?? value.text;
+    case "quote": return quoteLabel(value.text, glossary.quotes.get(value.text));
     case "token": case "bool": case "other": return value.text;
     case "nil": return "无值";
     case "set": return value.items.length === 0 ? "空" : value.items.map((x) => plainExampleValue(x, glossary)).sort().join("、");
     case "seq": return value.items.length === 0 ? "空" : `[${value.items.map((x) => plainExampleValue(x, glossary)).join("、")}]`;
     case "tuple": return `(${value.items.map((x) => plainExampleValue(x, glossary)).join(", ")})`;
-    case "map": return value.entries.length === 0 ? "空" : value.entries.map(([k, v]) => `${plainExampleValue(k, glossary)} → ${plainExampleValue(v, glossary)}`).sort().join("，");
+    case "map": return value.entries.length === 0 ? "空" : value.entries.map(([k, v]) => `${plainExampleValue(k, glossary)} ↦ ${plainExampleValue(v, glossary)}`).sort().join("，");
     case "record": return value.fields.map((f) => `${glossary.fields.get(f.name)?.title ?? f.name}=${plainExampleValue(f.value, glossary)}`).join("，");
     default: return assertNever(value);
   }
 }
 
-const isUnitItf = (v: ItfValue): boolean => v.t === "tup" && v.items.length === 0;
-const tagTail = (tag: string): string => tag.slice(tag.lastIndexOf("_") + 1);
+export function plainExampleSituation(opTitle: string, args: readonly ExampleValue[], fields: readonly string[], before: readonly ExampleValue[], glossary: VdmGlossary): string {
+  const argsText = args.map((a) => plainExampleValue(a, glossary)).join(", ");
+  const nonEmpty = fields.flatMap((f, i) => isEmptyExample(before[i]!) ? [] : [`${glossary.fields.get(f)?.title ?? f}为「${plainExampleValue(before[i]!, glossary)}」`]);
+  const stateNote = nonEmpty.length > 0 ? `，当${nonEmpty.join("、")}时` : fields.length > 0 ? "，当状态为空时" : "";
+  return `调用 ${opTitle}(${argsText})${stateNote}`;
+}
 
-export function plainItfValue(value: ItfValue, quotes: ReadonlyMap<string, string>): string {
-  switch (value.t) {
-    case "str": return quotes.get(value.v) ?? value.v;
-    case "int": return value.v.toString();
-    case "bool": return value.v ? "是" : "否";
-    case "tup": return value.items.map((x) => plainItfValue(x, quotes)).join(" · ");
-    case "list": return value.items.length === 0 ? "空" : value.items.map((x) => plainItfValue(x, quotes)).join("、");
-    case "set": return value.items.length === 0 ? "空" : value.items.map((x) => plainItfValue(x, quotes)).sort().join("；");
-    case "map": return value.entries.length === 0 ? "空" : value.entries.map(([k, v]) => `${plainItfValue(k, quotes)} → ${plainItfValue(v, quotes)}`).sort().join("；");
-    case "rec": return [...value.fields].map(([k, v]) => `${k}: ${plainItfValue(v, quotes)}`).join("，");
-    case "variant": {
-      const name = tagTail(value.tag);
-      if (isUnitItf(value.value)) return quotes.get(name) ?? name;
-      if (value.value.t === "variant" || value.value.t === "str" || value.value.t === "int" || value.value.t === "bool") return plainItfValue(value.value, quotes);
-      return `${quotes.get(name) ?? name}(${plainItfValue(value.value, quotes)})`;
-    }
-    default: return assertNever(value);
-  }
+export function plainWrongOutcome(writes: readonly string[], allowed: readonly ExampleOutcome[], wrong: ExampleOutcome, glossary: VdmGlossary): string {
+  return allowed.map((a) => {
+    const parts: string[] = [];
+    if (a.result !== null && wrong.result !== null && !sameExampleValue(a.result, wrong.result))
+      parts.push(`错误返回「${plainExampleValue(wrong.result, glossary)}」而非「${plainExampleValue(a.result, glossary)}」${a.fresh && a.result.kind === "token" ? "（新标识）" : ""}`);
+    writes.forEach((f, i) => {
+      if (sameExampleValue(a.after[i]!, wrong.after[i]!)) return;
+      parts.push(`「${glossary.fields.get(f)?.title ?? f}」变成 ${plainExampleValue(wrong.after[i]!, glossary)} 而非 ${plainExampleValue(a.after[i]!, glossary)}`);
+    });
+    return parts.join("，");
+  }).filter(Boolean).join("；或者 ");
 }
 
 export function plainExampleFact(fact: string, glossary: VdmGlossary): string {

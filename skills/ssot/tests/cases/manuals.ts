@@ -230,6 +230,19 @@ const REGISTRY: readonly ManualSpec[] = [
     hide: true,
   },
   {
+    path: "skills/ssot-align/SKILL.md",
+    wave: 3,
+    prefix: "ALN",
+    kind: "task-card",
+    requiredSections: ["ALN-1", "ALN-2", "ALN-3", "ALN-4", "ALN-5"],
+    maxDescChars: 160,
+    maxCellChars: 220,
+    maxParaChars: 280,
+    maxXrefs: 14,
+    skillName: "ssot-align",
+    hide: true,
+  },
+  {
     path: "skills/ssot-write-level/SKILL.md",
     wave: 3,
     prefix: "WLVL",
@@ -384,10 +397,10 @@ const REGISTRY_BY_PREFIX = new Map<string, ManualSpec>(
 );
 
 const ATA_TOKEN_RE =
-  /\b(SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-(\d+(?:\.\d+)?)\b/g;
+  /\b(SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|ALN|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-(\d+(?:\.\d+)?)\b/g;
 
 const HEADING_ATA_RE =
-  /^(#{2,3})\s+((?:SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-\d+(?:\.\d+)?)\b/;
+  /^(#{2,3})\s+((?:SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|ALN|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-\d+(?:\.\d+)?)\b/;
 
 const LEGACY_REFS: readonly { readonly re: RegExp; readonly label: string }[] = [
   { re: /第[一二三四五六七八九十]+节/, label: "legacy Chinese section ref (第X节)" },
@@ -662,7 +675,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
       file: u,
       line: 1,
       rule: "registry.unknown",
-      message: `file is not in the 27-file manual registry`,
+      message: `file is not in the ${REGISTRY.length}-file manual registry`,
     });
   }
 

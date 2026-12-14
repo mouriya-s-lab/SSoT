@@ -60,7 +60,7 @@
 
 ## GLOS-3 scope 值域字典
 
-本表列出 13 个操作/判断 skill 与 3 个隔离子代理的 `scope` 值域与示例。
+本表列出 14 个操作/判断 skill 与 3 个隔离子代理的 `scope` 值域与示例。
 
 | Skill / Agent | `scope` 类型 | 示例 | 说明 |
 |---|---|---|---|
@@ -68,6 +68,7 @@
 | `ssot-requirement` | 需求编号或新需求原文 | `REQ-12`、`requirements` | 录入新需求、更新归属行或处置需求诊断 |
 | `ssot-iterate` | 容器/子系统代码目录 / 提交或分支改动面 / 局部设计说明 | `src/checkout/` | 日常迭代局部勘探与增量分流 |
 | `ssot-migrate` | 仓库根路径 / 旧设计文档目录 / 未建入 SSoT 的大型子系统 | `.`、`docs/legacy/` | 存量项目全局 C4 基线勘探与热点分流 |
+| `ssot-align` | SSoT 设计目录路径（或局部范围） | `design` | 已有 SSoT 产物按现行规范与工具的声明式对齐审计 |
 | `ssot-write-level` | 逻辑视图 id 或待建视图的元素 fqn | `index`、`checkoutView`、`shop.checkout` | 写一层子元素、本层关系与逻辑视图 |
 | `ssot-write-deploy` | 部署视图 id | `prodDeploy` | 写部署节点、实例、信任边界与部署视图 |
 | `ssot-write-theory` | 理论模块名 | `Money` | 写 `theory/<模块>.vdmsl` 及其解释变体 |

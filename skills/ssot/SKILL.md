@@ -25,6 +25,7 @@ description: SSoT 核心操作手册（必读）：三层单向建模、入口�
 | 评审各层 | `ssot-verify-structure`/`ssot-verify-theory`/`ssot-verify-contract`/`ssot-verify-behavior` | 视图/模块/fqn | `ssot`+对应载体(行为加`ssot-vdm`) |
 | 需求/判断 | `ssot-requirement`/`ssot-judge` | `REQ-<编号>`/位置或担心(`ssot:hotspot` 伴读 `ssot`+`ssot-judge`) | `ssot`(需求加`ssot-judge`) |
 | 迭代/迁移 | `ssot-iterate`/`ssot-migrate` | 变更路径/仓库根 | `ssot`+`ssot-c4` |
+| 产物对齐 | `ssot-align` | `<design>` | `ssot`+三载体 |
 | 影响/前沿 | `ssot changes --base`/`ssot status` | 见 `CLI-2`(无前沿≠需求已兑现) | `ssot`+`CLI-2` |
 
 ```text
@@ -108,13 +109,13 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot render` | 导 PNG 列 `<路径>\t<id>`；单层失败跳过下游退出 `1` |
 | `ssot serve` | 回环交互页、VPN 代理、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
-| `ssot explain check\|write\|prune` | 讲解核查（`explain check`）、写入（`explain write`）、清理（`explain prune`） |
+| `ssot explain check\|write\|prune` | 讲解核查、写入与清理 |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
 | `ssot status` | 全量检查按优先级报 `{skill, scope, reason}` 或“没有前沿” |
 | `ssot changes --base` | 对比 `<rev>` 定类改动并列受影响下游（`CLI-4`） |
 | `ssot hotspots` | 统计 git 高频文件与协同对，反推 commit 与 issue/PR |
 
-退出码：`check`（`0` 过/`1` error/`2` 用法或视图错/`3` 超时）；`status`（`0` 前沿或无/`2` 用法错/`3` 未做完）；`render`（`0` 全导/`1` 跳过/`2` 用法错）；`eval`（`0` 过/`1` 错/`2` 非法或用法错）；`explain check`（`0` 最新/`1` 缺/过期/孤立/`2` 编译或用法错）。
+退出码：`check`（`0`过/`1`error/`2`用法或视图错/`3`超时）；`status`（`0`前沿或无/`2`用法错/`3`未做完）；`render`（`0`全导/`1`跳过/`2`用法错）；`eval`（`0`过/`1`错/`2`非法或用法错）；`explain check`（`0`最新/`1`缺/过期/孤立/`2`编译或用法错）。
 
 ## SSOT-6 诊断处置与三方职责
 

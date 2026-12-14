@@ -1,6 +1,6 @@
 # CLAUDE.md — SSoT Skill 文本与手册规范
 
-本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 17 份 `SKILL.md`、7 份参考与补充手册及 3 份代理定义均受静态手册编译器 [manuals.ts](skills/ssot/tests/cases/manuals.ts) 强制校验。
+本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 18 份 `SKILL.md`、7 份参考与补充手册及 3 份代理定义均受静态手册编译器 [manuals.ts](skills/ssot/tests/cases/manuals.ts) 强制校验。
 
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
@@ -22,20 +22,20 @@
 | **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI/53 诊断、术语/19 产物/`scope`、harness 适配、安装） | 每条命令独立 `###` 小节，严禁压成千字单格表格 |
 | **原理附录（Rationale）** | `skills/ssot/references/theory-rationale.md`、`sources.md` | 背景原理与学术文献 | 范畴论与论文术语（`Span(Set)`、`Span(Graph)`、`String Diagram`、`Fudge Factor`）**仅允许**出现在此与 `glossary.md` |
 | **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、降级规则与工具拒绝表 | 聚焦写作规范与硬约束；**不外包**评审检查单（检查单内联于各 `ssot-verify-*`） |
-| **现场工卡（Task / Verify Card）** | 13 份操作、判断与评审 `skills/ssot-*/SKILL.md` | 现场自包含执行卡，尽量不来回翻册 | 必含 6 栏接口表、置顶警示、编号步骤、可勾选检查单、可复制交付模板 |
+| **现场工卡（Task / Verify Card）** | 14 份操作、判断与评审 `skills/ssot-*/SKILL.md` | 现场自包含执行卡，尽量不来回翻册 | 必含 6 栏接口表、置顶警示、编号步骤、可勾选检查单、可复制交付模板 |
 | **隔离子代理（Agent）** | `skills/ssot/agents/ssot-{reviewer,reader,hotspot}.md` | `omp` 兼容的独立代理任务说明 | 保留 `name`/`model`/`tools`/`spawns: false` frontmatter；正文引用 ATA 节号 |
 
 ---
 
 ## 2. 全量 `SKILL.md` 统一 GOM 强制骨架
 
-全量 17 份 `SKILL.md` 无例外执行同一套硬骨架：
+全量 18 份 `SKILL.md` 无例外执行同一套硬骨架：
 
 1. **YAML Frontmatter**：
-   - `name` 必须与所在目录名完全一致；除根 skill `ssot` 外，其余 16 份一律保留 `hide: true`。
+   - `name` 必须与所在目录名完全一致；除根 skill `ssot` 外，其余 17 份一律保留 `hide: true`。
    - `description` 仅写“何时用 + 做什么 + 必读配套”，严格遵守长度预算（`ssot` ≤ 180 字，其余 ≤ 160 字）。
 2. **置顶警示块（前 45 行内）**：
-   - `skills/ssot/SKILL.md` 前 45 行内必须出现 `> [!WARNING]`；其余 16 份 `SKILL.md` 前 45 行内必须出现 `> [!WARNING]` 或 `> [!CAUTION]`。
+   - `skills/ssot/SKILL.md` 前 45 行内必须出现 `> [!WARNING]`；其余 17 份 `SKILL.md` 前 45 行内必须出现 `> [!WARNING]` 或 `> [!CAUTION]`。
    - **分级规则**：`WARNING` 仅用于安全/隔离红线与不可逆错误；`CAUTION` 用于高频语法/语义陷阱（如 VDM 分号、`ext wr` 漏约束、Quint 保留前缀）；`NOTE` 用于背景补充与例外说明。警示必须置于对应动作**之前**。
 3. **ATA 数字节号体系**：
    - 每个 `##` 主节必须以本文件专属前缀编号（`## <PREFIX>-<N> 标题`），子节用 `### <PREFIX>-<N>.<M>`。
@@ -46,13 +46,13 @@
    |---|---|---|---|
    | `SSOT` | `skills/ssot/SKILL.md` | `C4` / `VDM` / `QNT` | `skills/ssot-{c4,vdm,quint}/SKILL.md` |
    | `GLOS` / `CLI` | `references/glossary.md`、`cli-reference.md` | `JUDGE` / `REQM` | `skills/ssot-{judge,requirement}/SKILL.md` |
-   | `READ` / `SERVE` | `references/readings.md`、`serve-and-explain.md` | `ITER` / `MIG` | `skills/ssot-{iterate,migrate}/SKILL.md` |
+   | `READ` / `SERVE` | `references/readings.md`、`serve-and-explain.md` | `ITER` / `MIG` / `ALN` | `skills/ssot-{iterate,migrate,align}/SKILL.md` |
    | `HARN` / `RAT` / `SETUP` | `references/{harness-omp,theory-rationale,setup}.md` | `WLVL`/`WDPL`/`WTHY`/`WCTR`/`WBEH` | 5 份 `skills/ssot-write-*/SKILL.md` |
    | — | — | `VSTR`/`VTHY`/`VCTR`/`VBEH` | 4 份 `skills/ssot-verify-*/SKILL.md` |
 
 4. **全量检查单要求**：
-   - 全量 17 份 `SKILL.md` 均必须包含可核验检查单：操作/判断/载体/总册使用 `- [ ]` 勾选列表，4 份评审卡（`ssot-verify-*`）使用内联检查单表格（`| 检查项 | ... |`）。
-5. **13 张工卡专属要求（`task-card` / `verify-card`）**：
+   - 全量 18 份 `SKILL.md` 均必须包含可核验检查单：操作/判断/载体/总册使用 `- [ ]` 勾选列表，4 份评审卡（`ssot-verify-*`）使用内联检查单表格（`| 检查项 | ... |`）。
+5. **14 张工卡专属要求（`task-card` / `verify-card`）**：
    - 顶部必须有完整 6 栏接口表：`输入`、`可读`、`可改`、`可运行`、`输出`、`上抛`。
    - 文末必须有带编号的交付节与可复制 Markdown 交付模板。
    - 4 张评审卡必须包含全部 4 级放行严重度标签：`阻塞`、`非阻塞`、`工具缺陷`、`需用户拍板`；理论/契约/行为评审卡须包含 `info` 逐条一行判断模板。

@@ -5,7 +5,7 @@
 ## 安装
 
 ```sh
-npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
+npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
 安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun` 与 Java 21+ JDK），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs 与无头浏览器，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
@@ -164,6 +164,7 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 | 核心 | [`ssot-requirement`](skills/ssot-requirement/SKILL.md) | 编号收录一条需求原文，记下它各片段当前由谁回答，写出领域性质论证，并在同一次调用内完成深入判断 |
 | 核心 | [`ssot-iterate`](skills/ssot-iterate/SKILL.md) | 日常迭代补充：随代码落地结合 [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md) 与 [`ssot:reader`](skills/ssot/agents/ssot-reader.md) 勘探局部范围，判断哪些增量进入或更新 SSoT、哪些留在代码里 |
 | 核心 | [`ssot-migrate`](skills/ssot-migrate/SKILL.md) | 存量项目迁移（`ssot-iterate` 的全景放大版）：勘探全局立起 C4 基线，并结合全仓 commit/issue 热点把存量模块分流为停在 C4 或排入 `ssot-iterate` |
+| 核心 | [`ssot-align`](skills/ssot-align/SKILL.md) | 已有 SSoT 产物的现行规范对齐：只看设计产物本身、不查 SSoT 历史也不读业务代码，先排解遮蔽与硬错误，再按六维检出语义与呈现漂移，输出单向链切片任务单、变更守恒检查与全量盲审闭环 |
 | 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三种载体各自的写法、惯用法、工具拒绝规则与评审判据 |
 | 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个结构层级、部署视图、纯 VDM 理论、VDM 盒子或 Quint 接线切片 |
 | 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载） |

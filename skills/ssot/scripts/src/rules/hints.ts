@@ -14,38 +14,44 @@ function hasExternalIncoming(s: Structure, e: C4Element): boolean {
     (s.elements.get(r.source)?.kind === "actor" || (ancestors(s, r.source).at(-1) ?? r.source) !== root));
 }
 
-function containsString(t: VdmType, module: string, modules: ReadonlyMap<string, VdmModule>, visiting: Set<string>): boolean {
+type StringForm = "seq" | "seq1";
+const STRING_FORM_TEXT: Readonly<Record<StringForm, string>> = { seq: "seq of char", seq1: "seq1 of char" };
+
+function stringForms(t: VdmType, module: string, modules: ReadonlyMap<string, VdmModule>, visiting: Set<string>): ReadonlySet<StringForm> {
   switch (t.kind) {
     case "seq":
-    case "seq1":
-      return t.element.kind === "char" || containsString(t.element, module, modules, visiting);
+    case "seq1": {
+      const forms = new Set<StringForm>(t.element.kind === "char" ? [t.kind] : []);
+      for (const f of stringForms(t.element, module, modules, visiting)) forms.add(f);
+      return forms;
+    }
     case "set":
     case "set1":
-      return containsString(t.element, module, modules, visiting);
+      return stringForms(t.element, module, modules, visiting);
     case "ref": {
       const owner = t.module || module;
       const key = `${owner}\`${t.name}`;
-      if (visiting.has(key)) return false;
+      if (visiting.has(key)) return new Set();
       const def = modules.get(owner)?.definitions.find((d) => d.category === "type" && d.name === t.name);
-      if (def?.category !== "type") return false;
+      if (def?.category !== "type") return new Set();
       visiting.add(key);
-      const result = containsString(def.type, owner, modules, visiting);
+      const result = stringForms(def.type, owner, modules, visiting);
       visiting.delete(key);
       return result;
     }
     case "record":
-      return t.fields.some((f) => containsString(f.type, t.module || module, modules, visiting));
+      return new Set(t.fields.flatMap((f) => [...stringForms(f.type, t.module || module, modules, visiting)]));
     case "map":
     case "inmap":
-      return containsString(t.from, module, modules, visiting) || containsString(t.to, module, modules, visiting);
+      return new Set([...stringForms(t.from, module, modules, visiting), ...stringForms(t.to, module, modules, visiting)]);
     case "optional":
-      return containsString(t.type, module, modules, visiting);
+      return stringForms(t.type, module, modules, visiting);
     case "product":
     case "union":
-      return t.types.some((member) => containsString(member, module, modules, visiting));
+      return new Set(t.types.flatMap((member) => [...stringForms(member, module, modules, visiting)]));
     case "function":
     case "operation":
-      return t.params.some((p) => containsString(p, module, modules, visiting)) || containsString(t.result, module, modules, visiting);
+      return new Set([...t.params.flatMap((p) => [...stringForms(p, module, modules, visiting)]), ...stringForms(t.result, module, modules, visiting)]);
     case "nat":
     case "nat1":
     case "int":
@@ -58,10 +64,14 @@ function containsString(t: VdmType, module: string, modules: ReadonlyMap<string,
     case "unknown":
     case "parameter":
     case "quote":
-      return false;
+      return new Set();
     default:
       return assertNever(t);
   }
+}
+
+function stringFormsText(forms: ReadonlySet<StringForm>): string {
+  return [...forms].sort((a, b) => (a === b ? 0 : a === "seq" ? -1 : 1)).map((f) => STRING_FORM_TEXT[f]).join(" 与 ");
 }
 
 function sampled(sample: VdmSample | null, label: string, subject: Subject, d: VdmDefinition): Diagnostic[] {
@@ -302,8 +312,9 @@ export function hintRules(
             if (struct && !uses.structReads.has(key) && !consumers.some((consumer) =>
               consumer.fieldReads.some((read) => read.startsWith(prefix)) || (consumer.structReads?.includes(key) ?? false)))
               out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${key} 为 struct 导出，但没有 importer 或 Quint 行为读取其字段`, "info"));
-            if (containsString(d.type, m.name, modules, new Set()))
-              out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} 的类型结构含 seq of char`, "info"));
+            const forms = stringForms(d.type, m.name, modules, new Set());
+            if (forms.size > 0)
+              out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} 的类型结构含 ${stringFormsText(forms)}`, "info"));
           }
         }
       }

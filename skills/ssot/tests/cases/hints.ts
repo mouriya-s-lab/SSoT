@@ -324,7 +324,22 @@ export const mutations: readonly Mutation[] = [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Label; struct Labelled" },
       { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Label = seq1 of char;\n  Labelled :: labels : map nat to Label;" },
     ],
-    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`Label 的类型结构含 seq of char", "shop_ledger`Labelled 的类型结构含 seq of char"],
+    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`Label 的类型结构含 seq1 of char", "shop_ledger`Labelled 的类型结构含 seq1 of char"],
+    outputExcludes: ["含 seq of char", "warning [vdm/hint.string]"],
+  },
+  {
+    id: "hints-string-seq-only", expect: "hint.string", description: "仅含字符序列时消息写 seq of char", regen: true, expectPass: true,
+    edits: [{ file: LEDGER, find: "OrderId = token;", replace: "OrderId = seq of char;" }],
+    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`OrderId 的类型结构含 seq of char"],
+    outputExcludes: ["含 seq1 of char", "warning [vdm/hint.string]"],
+  },
+  {
+    id: "hints-string-both", expect: "hint.string", description: "同时含两种字符序列时消息按固定次序同时标明", regen: true, expectPass: true,
+    edits: [
+      { file: LEDGER, find: "types struct OrderId", replace: "types struct LabelBox; struct OrderId" },
+      { file: LEDGER, find: "OrderId = token;", replace: "LabelBox :: label : seq of char caption : seq1 of char;\n  OrderId = token;" },
+    ],
+    outputIncludes: ["info [vdm/hint.string]", "shop_ledger`LabelBox 的类型结构含 seq of char 与 seq1 of char"],
     outputExcludes: ["warning [vdm/hint.string]"],
   },
   {

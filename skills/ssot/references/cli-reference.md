@@ -302,7 +302,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `hint.export` | info | 导出的 VDM 定义无 VDM 引用方、无 Quint 使用方且无外部/actor 连入 | 评审确认是否冗余导出 |
 | `hint.single-business` | info | 非 `#business` VDM 定义仅被单个 `#business` 模块引用 | 评审确认是否属单业务泄漏 |
 | `hint.struct-unread` | info | 导出的 `struct` 类型没有任何引用方或行为模块读取其字段/分支 | 评审确认是否应退回不透明类型 |
-| `hint.string` | info | 导出 VDM 类型结构中出现 `seq of char` | 评审确认是否应改用 `token` 或具体结构 |
+| `hint.string` | info | 导出 VDM 类型结构中出现 `seq of char` 或 `seq1 of char`，提示消息写明实际命中的形式 | 评审确认是否应改用 `token` 或具体结构 |
 | `hint.sampled` | info | 类型 `inv`、状态 `inv`、`pre` 或 `post` 在 QuickCheck 抽样中全真或全假 | 评审确认是否退化或不可满足 |
 | `hint.state-unused` | info | VDM 状态分量从未被任何操作写入，或从未被任何操作/`inv` 读取 | 评审确认是否冗余状态 |
 | `hint.no-ext` | info | 隐式 VDM 操作未声明 `ext` 子句 | 评审确认是否漏写读写边界 |

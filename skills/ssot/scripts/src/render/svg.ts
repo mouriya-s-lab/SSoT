@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode, ElkPort } from "elkjs/lib/elk-api";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { assertNever } from "../diag";
-import { loadDiagramTools } from "../install";
+import { layoutElk } from "../install";
 import type { POStatus, VdmSample } from "../compile/vdm";
 import type { Access, AccessRow, AccessTable } from "./access";
 import { type BoxDiagram, type BoxObligation, type BoxPredicate, formatTypeParams } from "./box";
@@ -197,7 +197,6 @@ const BOX_LABEL_GAP = 14, PORT_HEAD = 30, PORT_EXT = 19, PORT_PAD = 10;
  * 下面一层由标注打开：端口与状态的“Promises”打开承诺图，状态的“Read / write”打开读写表，线上与状态里带下划线的类型名打开类型图。
  */
 export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<SvgPart> {
-  const { ELK } = await loadDiagramTools();
   const typeLink = (name: string): Drill | null => {
     const id = drills.typeIds.get(name);
     return id === undefined ? null : { kind: "types", diagram: drills.types, node: id };
@@ -227,7 +226,7 @@ export async function boxSvg(diagram: BoxDiagram, drills: BoxDrills): Promise<Sv
       { id: `outgoing${index}`, sources: [`out${index}`], targets: [`output${index}`] },
     ]),
   };
-  const laid = await new ELK().layout(graph);
+  const laid = await layoutElk(graph);
   const box = laid.children?.find((node) => node.id === "box");
   if (!box || box.x === undefined || box.y === undefined || !laid.width || !laid.height) throw new Error(`ELK 没有布置盒子 ${diagram.module}`);
   // 状态画在反馈环上：名字、分量与它的义务；inv 与初值在承诺图里。
@@ -343,7 +342,6 @@ type StepCall = { readonly kind: "call" | "read"; readonly contract: string; rea
  * 与 put 同向，双向箭头表示步骤也读它。
  */
 export async function compositionSvg(diagram: CompositionDiagram, drills: CompositionDrills): Promise<SvgPart> {
-  const { ELK } = await loadDiagramTools();
   const key = (kind: CompositionNode["kind"], id: string): string => `${kind}:${id}`;
   const calls = new Map<string, StepCall[]>();
   const callsOf = (step: string): StepCall[] => calls.get(step) ?? calls.set(step, []).get(step)!;
@@ -393,7 +391,7 @@ export async function compositionSvg(diagram: CompositionDiagram, drills: Compos
     children,
     edges: flows.map((flow, index) => ({ id: `flow${index}`, sources: [flow.source], targets: [flow.target] })),
   };
-  const laid = await new ELK().layout(graph);
+  const laid = await layoutElk(graph);
   if (laid.width === undefined || laid.height === undefined) throw new Error(`ELK 没有布置组合图 ${diagram.module}`);
   let body = '<g transform="translate(28,95)">';
   for (const [index, edge] of (laid.edges ?? []).entries()) {
@@ -705,10 +703,8 @@ const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
  * 位置给出路由要的框、标题与线。
  */
 async function bestLayout(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][] }> {
-  const { ELK } = await loadDiagramTools();
-  const elk = new ELK();
   const tried = await Promise.all(graphs.flatMap((graph) => PLACEMENTS.map((placement) => ({ graph, placement }))).map(async ({ graph, placement }) => {
-    const laid = await elk.layout(placed(graph, placement));
+    const laid = await layoutElk(placed(graph, placement));
     // ELK 给的坐标相对父框（elk.json.shapeCoords 取 ROOT 时，各框分开排版的子节点会换算错），这里逐层累加成绝对坐标。
     // 取整到像素：路由网格把线头所在的线取到 0.5 像素，框边是小数时线头会落进框四周的留空，线就走不出来。
     const at = new Map<string, Rect>();
@@ -1464,6 +1460,20 @@ export function examplesSvg(diagram: ExamplesDiagram): SvgPart {
     { swatch: 30, label: "这次调用改写的字段（调用前 → 调用后）", draw: (lx, base) => `<rect x="${lx}" y="${base - 14}" width="22" height="16" rx="3" fill="${CHANGED}"/>` },
   ];
   return frame(`契约例子 · ${diagram.module}`, `${diagram.element} · 每个端口用小例子讲契约：允许什么结果、拒绝什么调用、排除什么做法`, width + 56, 95 + y + 10, `<g transform="translate(28,95)">${body}</g>`, [legend]);
+}
+
+export async function screenshotSvgOnPage(page: Page, image: SvgPart, path: string): Promise<void> {
+  await page.setViewportSize({ width: image.width, height: image.height });
+  await page.setContent(`<html><body style="margin:0">${image.svg}</body></html>`, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path, fullPage: true });
+}
+
+export async function screenshotHtmlOnPage(page: Page, width: number, html: string, path: string): Promise<void> {
+  await page.setViewportSize({ width, height: 800 });
+  await page.setContent(html, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path, fullPage: true });
 }
 
 export async function screenshotSvg(browser: Browser, image: SvgPart, path: string): Promise<void> {

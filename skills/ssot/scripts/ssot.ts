@@ -9,7 +9,7 @@
 //   ssot status   <design> [--deadline 秒]
 //   ssot hotspots <路径> [--top N] [--since <日期>]
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { withTempDir } from "./src/tempdir";
+import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import {
   type DesignFiles,
@@ -40,15 +40,16 @@ import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./s
 import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
 import { hotspotsCommand } from "./src/hotspots";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
-import { compileBehavior, type QuintError, type QuintModule } from "./src/compile/quint";
-import { checkObligations, compileVdm, type EvalItem, looseExamples, type VdmProject } from "./src/compile/vdm";
+import { compileBehavior, type QuintError, type QuintModule, type VirtualStage } from "./src/compile/quint";
+import { checkObligations, compileVdm, type EvalItem, looseExamples, shutdownVdmPool, type VdmProject } from "./src/compile/vdm";
 import { looseRules } from "./src/loose";
 import { type Diagnostic, assertNever, diag, element, format, global, theory } from "./src/diag";
 import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
 import { contractErrorDiagnostics, generateSettled } from "./src/gen/settle";
 import { generateStructure } from "./src/gen/structure";
-import { NotInstalled } from "./src/install";
+import { NotInstalled, closeSharedBrowser } from "./src/install";
+import { withRestoredIo } from "./src/io";
 import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
 import { replay } from "./src/replay";
 import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, importCycleRules, isRunnable, moduleRules, theoryModuleRules, vocabRules } from "./src/rules/cross";
@@ -100,7 +101,7 @@ function scanVdmImports(file: string): readonly string[] {
  * 编译 LikeC4 与 VDM，并生成两份 .gen 内容（在内存中）。
  * scopeId：`--scope` 的视图；谓词采样与 QuickCheck 只对作用域节点的模块（含传递 import 的理论模块）运行。"none"：不做采样（gen、eval）。
  */
-async function front(l: Layout, scopeId: string | null | "none", typecheckContract = true) {
+async function front(l: Layout, scopeId: string | null | "none", typecheckContract = true, buildOutputs = true) {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
   diagnostics.push(...c4.diagnostics);
@@ -125,7 +126,7 @@ async function front(l: Layout, scopeId: string | null | "none", typecheckContra
   }
   const s = c4.structure;
   const scope = resolveScope(s, scopeId === "none" ? null : scopeId);
-  const structureJson = generateStructure(s);
+  const structureJson = buildOutputs ? generateStructure(s) : null;
   const theoryFiles = filesIn(l.theory, ".vdmsl");
   const contractFiles = filesIn(l.contract, ".vdmsl");
   const vdmFiles = [...theoryFiles, ...contractFiles];
@@ -181,7 +182,7 @@ async function front(l: Layout, scopeId: string | null | "none", typecheckContra
   if (project) {
     const cycles = importCycleRules(project, subjectOf);
     diagnostics.push(...cycles);
-    if (cycles.length === 0 && !initExplained) {
+    if (buildOutputs && cycles.length === 0 && !initExplained) {
       if (typecheckContract) {
         const settled = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
         contract = settled.contract;
@@ -306,6 +307,7 @@ interface BehaviorInput {
   readonly options: CheckOptions;
   readonly callModules: ReadonlySet<string> | null;
   readonly importers: ReadonlyMap<string, readonly string[]>;
+  readonly virtual?: VirtualStage;
 }
 
 /**
@@ -321,8 +323,8 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
     const callVar = q.decls.find((d) => d.isCallVar)?.name ?? null;
     const file = join(x.stage, "behavior", `${q.name}.qnt`);
     const [run, cover] = await Promise.all([
-      runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers)),
-      coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules }),
+      runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers), q.stage, x.virtual),
+      coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules, virtual: x.virtual }),
     ]);
     const r = await replay({ structure: s, project: x.project, vdmFiles: x.vdmFiles, module: q, callVar, traces: [...run.traces, ...cover.traces], callModules });
     return {
@@ -339,14 +341,13 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
   }));
 }
 
-async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
+async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
   const f = await front(l, o.scope);
   const scope = f.scope;
   if (scope.kind === "unknown") return { kind: "unknown", id: scope.id };
   const ds: Diagnostic[] = [...f.diagnostics];
   const info: string[] = [];
   const s: Structure | null = f.structure;
-  // 证明义务与 QuickCheck 单独一个进程，与下面的 Quint 编译、模拟与回放并行；诊断插回模块检查之后。
   const obligations = s && f.project ? settle(checkObligations(f.vdmFiles, f.checked)) : null;
   const loose = s && f.project ? settle(looseExamples(f.vdmFiles, f.checked, o.deadlineMs)) : null;
   let obligationsAt = ds.length;
@@ -360,12 +361,10 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     obligationsAt = ds.length;
   }
 
-  // Quint：在临时目录里对“新生成的” contract.qnt 编译行为文件，使 VDM 的改动立刻体现为 Quint 的编译错误。
   const behavior: QuintModule[] = [];
   const work = join(stage, "work");
-  mkdirSync(join(stage, "behavior"), { recursive: true });
-  mkdirSync(join(stage, ".gen"), { recursive: true });
-  mkdirSync(work);
+  let stageMaterialized = false;
+  let virtual: VirtualStage | undefined;
   const mapFile = (p: string): string => {
     const n = p.startsWith("/private/tmp/") ? p.slice("/private".length) : p;
     if (n.startsWith(join(stage, "behavior"))) return join(l.behavior, n.slice(join(stage, "behavior").length + 1));
@@ -376,16 +375,34 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
     const contract = f.contract;
     ds.push(...freshness(l, "contract.qnt", contract.text));
     const staged = join(stage, ".gen", "contract.qnt");
-    writeFileSync(staged, contract.text);
     const owner = elementOfModule(s);
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys()]);
     const behaviorFiles = filesIn(l.behavior, ".qnt");
-    for (const file of behaviorFiles) copyFileSync(file, join(stage, "behavior", basename(file)));
+    const virtualFiles = new Map<string, string>();
+    virtualFiles.set(resolve(staged), contract.text);
+    const stagedBehaviors: { readonly dst: string; readonly content: string }[] = [];
+    for (const file of behaviorFiles) {
+      const dst = join(stage, "behavior", basename(file));
+      const content = readFileSync(file, "utf8");
+      virtualFiles.set(resolve(dst), content);
+      stagedBehaviors.push({ dst, content });
+    }
+    const materialize = (): void => {
+      if (stageMaterialized) return;
+      stageMaterialized = true;
+      ensureStage?.();
+      mkdirSync(join(stage, "behavior"), { recursive: true });
+      mkdirSync(join(stage, ".gen"), { recursive: true });
+      mkdirSync(work, { recursive: true });
+      writeFileSync(staged, contract.text);
+      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+    };
+    virtual = { files: virtualFiles, materialize };
     const compiled = await Promise.all(behaviorFiles.map((file) =>
       compileBehavior(join(stage, "behavior", basename(file)), basename(file, ".qnt"), generated, work, mapFile, {
         origins: contract.origins,
         subjectOf: f.subjectOf,
-      })));
+      }, f.contractErrors.length === 0, false, virtual)));
     const generatedFile = join(l.gen, "contract.qnt");
     ds.push(...contractErrorDiagnostics(contract, f.contractErrors, f.subjectOf, generatedFile));
     for (const r of compiled) {
@@ -423,7 +440,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string): Promise<Chec
   if (callModules !== null && callModules.size === 0) {
     info.push("作用域没有生成的 Call 模块：跳过模拟、覆盖目标与回放");
   } else if (s && f.project && f.contract && !ds.some((d) => d.severity === "error")) {
-    verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers }));
+    verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual }));
   }
   if (obligations && s) {
     const po = unwrap(await obligations);
@@ -498,8 +515,9 @@ const verdictOf = (exit: 0 | 1 | 3): string => (exit === 1 ? "FAIL" : exit === 3
 const whereOf = (scope: Scope): string => (scope.kind === "view" ? `作用域 ${scope.id}（${[...scope.nodes].sort().join(", ")}）` : "全量");
 
 async function check(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, base: string | null): Promise<number> {
-  return withTempDir("/tmp/ssot-check-", async (stage) => {
-    const run = await runCheck(l, o, stage);
+  return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
+    const stage = lazy.path;
+    const run = await runCheck(l, o, stage, lazy.ensure);
     if (run.kind === "unknown") {
       console.log(`没有 id 为 ${run.id} 的元素视图`);
       return { kind: "discard", value: 2 };
@@ -615,8 +633,9 @@ function statusOf(l: Layout, run: CheckRun, diagnostics: readonly Diagnostic[], 
 }
 
 async function status(l: Layout, extra: readonly Diagnostic[], o: CheckOptions): Promise<number> {
-  return withTempDir("/tmp/ssot-check-", async (stage) => {
-    const run = await runCheck(l, o, stage);
+  return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
+    const stage = lazy.path;
+    const run = await runCheck(l, o, stage, lazy.ensure);
     if (run.kind === "unknown") throw new Error("全量检查不应解析出未知视图");
     const result = statusOf(l, run, [...extra, ...run.diagnostics], (file) => relativeToDesign(l.root, file));
     const line = statusLine(result);
@@ -796,23 +815,10 @@ function usage(message: string): number {
   return 2;
 }
 
-async function withRestoredConsole<T>(restore: (text: string) => string, body: () => Promise<T>): Promise<T> {
-  const { log, error } = console;
-  const mapped = (args: readonly unknown[]): unknown[] => args.map((a) => (typeof a === "string" ? restore(a) : a));
-  console.log = (...args: unknown[]) => log(...mapped(args));
-  console.error = (...args: unknown[]) => error(...mapped(args));
-  try {
-    return await body();
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
-}
-
 async function inReading(design: DesignFiles, reading: string, body: (view: ReadingView) => Promise<number>): Promise<number> {
   return withTempDir("/tmp/ssot-reading-", async (dir) => {
     const view = materialize(design, reading, join(dir, "design"));
-    return { kind: "discard", value: await withRestoredConsole(view.restoreText, () => body(view)) };
+    return { kind: "discard", value: await withRestoredIo(view.restoreText, () => body(view)) };
   });
 }
 
@@ -860,20 +866,20 @@ async function explainOnReading(command: ExplainCliCommand, requested: string | 
   }
 }
 
-async function serveOnReading(l: Layout, requested: string | null): Promise<number> {
+async function serveOnReading(l: Layout, requested: string | null, signal?: AbortSignal): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseOne(design, requested);
   switch (choice.kind) {
     case "usage":
       return usage(choice.message);
     case "plain":
-      return serve({ source: l.root, design: l.root, reading: null, restore: (text) => text, refresh: () => {} });
+      return serve({ source: l.root, design: l.root, reading: null, restore: (text) => text, refresh: () => {} }, signal);
     case "one": {
       const reading = choice.reading;
       return withTempDir("/tmp/ssot-reading-", async (dir) => {
         let view = materialize(design, reading, join(dir, "design"));
-        const code = await withRestoredConsole((text) => view.restoreText(text), () =>
-          serve({ source: l.root, design: view.root, reading, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }));
+        const code = await withRestoredIo((text) => view.restoreText(text), () =>
+          serve({ source: l.root, design: view.root, reading, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }, signal));
         return { kind: "discard", value: code };
       });
     }
@@ -943,7 +949,10 @@ function exitOnSignal(): void {
   process.on("SIGTERM", () => process.exit(143));
 }
 
-async function main(argv: readonly string[]): Promise<number> {
+async function main(argv: readonly string[], installSignalHandlers: boolean, abortSignal?: AbortSignal): Promise<number> {
+  const signal = (): void => {
+    if (installSignalHandlers) exitOnSignal();
+  };
   const parsed = parseCommand(argv);
   switch (parsed.kind) {
     case "usage":
@@ -958,41 +967,41 @@ async function main(argv: readonly string[]): Promise<number> {
   const { command } = parsed;
   switch (command.kind) {
     case "setup":
-      exitOnSignal();
+      signal();
       return setup();
     case "hotspots":
-      exitOnSignal();
+      signal();
       return hotspotsCommand(command.path, command.args);
     case "explain":
-      exitOnSignal();
+      signal();
       return explainOnReading(command.explain, command.reading);
     case "gherkin": {
-      exitOnSignal();
+      signal();
       const { options } = command;
       return onReading(options.design, command.reading, (root) => runGherkinCommand({ ...options, design: root }));
     }
     case "changes":
-      exitOnSignal();
+      signal();
       return runChangesCommand(command.options);
     case "gen":
-      exitOnSignal();
+      signal();
       return genOnReadings(command.l);
     case "render": {
-      exitOnSignal();
+      signal();
       const { out } = command;
       return onReading(command.l.root, command.reading, (root) => render(layout(root).structure, out));
     }
-    case "serve": return serveOnReading(command.l, command.reading);
+    case "serve": return serveOnReading(command.l, command.reading, abortSignal);
     case "eval": {
-      exitOnSignal();
+      signal();
       const { request } = command;
-      return onReading(command.l.root, command.reading, async (root) => evalCommand(await front(layout(root), "none", false), request), evalUsage);
+      return onReading(command.l.root, command.reading, async (root) => evalCommand(await front(layout(root), "none", false, false), request), evalUsage);
     }
     case "status":
-      exitOnSignal();
+      signal();
       return statusOnReading(command.l, command.reading, command.options);
     case "check": {
-      exitOnSignal();
+      signal();
       const { l, options, base } = command;
       return checkOnReading(l, command.reading, options, base);
     }
@@ -1000,10 +1009,19 @@ async function main(argv: readonly string[]): Promise<number> {
   }
 }
 
-try {
-  process.exit(await main(Bun.argv.slice(2)));
-} catch (e) {
-  if (!(e instanceof NotInstalled)) throw e;
-  console.error(e.message);
-  process.exit(2);
+export async function runMain(argv: readonly string[], installSignalHandlers = false, options?: { readonly signal?: AbortSignal }): Promise<number> {
+  try {
+    return await main(argv, installSignalHandlers, options?.signal);
+  } catch (e) {
+    if (!(e instanceof NotInstalled)) throw e;
+    console.error(e.message);
+    return 2;
+  }
+}
+
+if (import.meta.main) {
+  const code = await runMain(Bun.argv.slice(2), true);
+  await closeSharedBrowser();
+  shutdownVdmPool();
+  process.exit(code);
 }

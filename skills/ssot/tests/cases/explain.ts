@@ -28,26 +28,18 @@ import {
 } from "../../scripts/src/render/glossary";
 import { projectProperties } from "../../scripts/src/render/wiring";
 import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
+import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
 const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 async function runCli(
   args: readonly string[],
   stdinText?: string,
 ): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  const proc = Bun.spawn(["bun", SSOT, ...args], {
-    stdin: stdinText === undefined ? "ignore" : new TextEncoder().encode(stdinText),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
+  const r = await runSsot(args, stdinText === undefined ? undefined : { stdin: stdinText });
+  return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
 function buildPatchForModule(
@@ -384,7 +376,7 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
       ["add", "-f", "."],
       ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline"],
     ]) {
-      const g = Bun.spawnSync(["git", "-C", gitCopy, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...gitArgs]);
+      const g = Bun.spawnSync(["git", "-C", gitCopy, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...gitArgs], { env: GIT_ENV });
       assert.equal(g.exitCode, 0, `git ${gitArgs.join(" ")} failed`);
     }
     await writeExplain(gitCopy, "vdm", "shop_ledger", { module: { title: "账本", summary: "账本摘要" } });

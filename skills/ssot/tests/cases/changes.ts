@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { runSsot } from "../cli-exec";
 
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 const OLD: Readonly<Record<string, string>> = {
   "theory/alg.vdmsl": `module alg
@@ -198,13 +199,12 @@ interface Run {
 }
 
 async function ssot(args: readonly string[]): Promise<Run> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err };
+  const r = await runSsot(args);
+  return { code: r.code, out: r.out };
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
   assert.equal(r.exitCode, 0, `git ${args.join(" ")}: ${r.stderr.toString()}`);
 }
 

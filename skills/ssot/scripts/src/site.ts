@@ -1,7 +1,8 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
-import { type QuintCompile, type QuintModule, compileBehavior } from "./compile/quint";
+import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
 import { type ExampleModule, type ProofObligation, type VdmModule, type VdmProject, checkObligations, compileVdm, contractExamples } from "./compile/vdm";
 import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
@@ -84,6 +85,7 @@ interface Layers {
   readonly variants: VariantNames;
   readonly diagnostics: readonly Diagnostic[];
   readonly skipReasons: readonly Diagnostic[];
+  readonly virtual?: VirtualStage;
 }
 
 const isError = (d: Diagnostic): boolean => d.severity === "error";
@@ -109,16 +111,40 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
   const init = settleInit(compiledVdm);
   const cycles = importCycleRules(project, subjectOf);
   if (init.explained || cycles.length > 0) return withoutVdm([...init.diagnostics, ...explainedInitRules(init, project, subjectOf), ...cycles]);
-  const { contract } = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
+  const { contract, errors: contractErrors } = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
   const front = [...init.diagnostics, ...contract.diagnostics];
   const wired = !contract.diagnostics.some(isError);
+  let virtual: VirtualStage | undefined;
   const wirings = async (): Promise<readonly QuintCompile[]> => {
-    writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
+    const stagedContract = join(stage, ".gen", "contract.qnt");
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     const behaviorFiles = filesIn(join(root, "behavior"), ".qnt");
-    for (const file of behaviorFiles) copyFileSync(file, join(behavior, basename(file)));
+    const virtualFiles = new Map<string, string>();
+    virtualFiles.set(resolve(stagedContract), contract.text);
+    const stagedBehaviors: { readonly dst: string; readonly content: string }[] = [];
+    for (const file of behaviorFiles) {
+      const dst = join(behavior, basename(file));
+      const content = readFileSync(file, "utf8");
+      virtualFiles.set(resolve(dst), content);
+      stagedBehaviors.push({ dst, content });
+    }
+    let materialized = false;
+    const materialize = (): void => {
+      if (materialized) return;
+      materialized = true;
+      mkdirSync(behavior, { recursive: true });
+      mkdirSync(work, { recursive: true });
+      mkdirSync(join(stage, ".gen"), { recursive: true });
+      writeFileSync(stagedContract, contract.text);
+      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+    };
+    virtual = { files: virtualFiles, materialize };
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
-    return Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, (path) => path.replace(stage, root), { origins: contract.origins, subjectOf })));
+    const mapSiteFile = (path: string): string => {
+      const n = path.startsWith("/private/tmp/") ? path.slice("/private".length) : path;
+      return n.replace(stage, root);
+    };
+    return Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, mapSiteFile, { origins: contract.origins, subjectOf }, contractErrors.length === 0, false, virtual)));
   };
   const unwired: readonly QuintCompile[] = [];
   const [compiled, checked, examples] = await Promise.all([wired ? wirings() : Promise.resolve(unwired), checkObligations(vdmFiles, null), contractExamples(vdmFiles)]);
@@ -132,6 +158,7 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
     variants: contract.variants,
     diagnostics: [...front, ...compiled.flatMap((m) => m.diagnostics)],
     skipReasons: [...(wired ? [] : contract.diagnostics.filter(isError)), ...compiled.flatMap((m) => m.kind === "failed" ? m.diagnostics.filter(isError) : [])],
+    virtual,
   };
 }
 
@@ -170,10 +197,9 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  const stage = mkdtempSync("/tmp/ssot-site-");
+  const stage = `/tmp/ssot-site-${randomBytes(5).toString("hex")}`;
   try {
     const behavior = join(stage, "behavior"), work = join(stage, "work");
-    for (const dir of [behavior, work, join(stage, ".gen")]) mkdirSync(dir);
     const layered = await compileLayers(root, s, owner, stage);
     const { project, theoryModules, obligations, examples, modules, variants } = layered;
     const diagnostics = [...c4Diagnostics, ...layered.diagnostics];
@@ -194,13 +220,13 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     const params = new Map(project.modules.flatMap((m) => m.definitions.flatMap((d) => d.category === "operation" || d.category === "function" ? [[`${m.name}.${d.name}`, d.params.flatMap((p) => p.name === null ? [] : [p.name])] as const] : [])));
     const simulated = await Promise.all(modules.map(async (module): Promise<SimulatedWiring | null> => {
       if (!isRunnable(module)) return null;
-      const ir: unknown = await Bun.file(module.typecheckOut).json();
+      const ir: unknown = compiledIrOf(module);
       const diagram = projectComposition(ir, module, project), properties = projectProperties(module);
       const participants = projectParticipants(module, diagram, moduleSubject(s, module));
       if (participants.kind === "invalid") {
         return { module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
-      const traces = await simulate(join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants);
+      const traces = await simulate(join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants, layered.virtual);
       return { module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
@@ -516,7 +542,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
     }
     return { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: explained.coverage };
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    if (existsSync(stage)) rmSync(stage, { recursive: true, force: true });
   }
 }
 
@@ -530,6 +556,7 @@ async function simulate(
   participants: readonly Participant[],
   params: ReadonlyMap<string, readonly string[]>,
   variants: VariantNames,
+  virtual?: VirtualStage,
 ): Promise<{
   readonly traces: readonly TraceDiagram[];
   readonly falsifiedSafety: readonly string[];
@@ -540,15 +567,15 @@ async function simulate(
   const runVars = new Set(participants.flatMap((p) => p.run === null ? [] : [p.run]));
   const columnsOf = (names: readonly string[]): string[] => propertyColumns(ir, module.name, names).filter((c) => !runVars.has(c) && c !== callVar && !c.startsWith(`${callVar}.`));
   const [run, cover] = await Promise.all([
-    runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global),
-    coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5 }),
+    runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global, module.stage, virtual),
+    coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5, virtual }),
   ]);
   const base = { module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
   const traces: TraceDiagram[] = [];
   const falsifiedSafety: string[] = [];
   if (run.violation !== null) {
     const conjuncts = properties.conjuncts;
-    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, run.violation.states.at(-1)!, conjuncts.map((c) => c.name));
+    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, run.violation.states.at(-1)!, conjuncts.map((c) => c.name), virtual?.materialize);
     const falsified = conjuncts.filter((_, i) => held[i] === false);
     const shown = falsified.length > 0 ? falsified : properties.safety === null ? [] : [{ name: "safety", comment: properties.safety.comment }];
     for (const s of shown) falsifiedSafety.push(s.name);

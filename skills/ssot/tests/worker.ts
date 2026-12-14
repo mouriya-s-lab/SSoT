@@ -1,0 +1,71 @@
+import { type ProfileStat, type SlowEvent, closeCacheClient, snapshotProfile, snapshotSlow } from "../scripts/src/cache";
+import { disposeLikeC4 } from "../scripts/src/compile/likec4";
+import { shutdownVdmPool } from "../scripts/src/compile/vdm";
+import { closeSharedBrowser } from "../scripts/src/install";
+import { type Outcome, buildTasks } from "./registry";
+
+type ParentMessage =
+  | { readonly kind: "run"; readonly id: string }
+  | { readonly kind: "shutdown" };
+
+type WorkerMessage =
+  | { readonly kind: "ready" }
+  | { readonly kind: "done"; readonly outcome: Outcome; readonly ms: number }
+  | { readonly kind: "stats"; readonly stats: Readonly<Record<string, ProfileStat>>; readonly slow: readonly SlowEvent[]; readonly cpuMs: { readonly user: number; readonly system: number } };
+
+const resultsDir = Bun.argv[2];
+if (!resultsDir) {
+  console.error("worker requires resultsDir");
+  process.exit(2);
+}
+
+const byId = new Map(buildTasks(resultsDir).map((task) => [task.id, task]));
+const send = (msg: WorkerMessage): void => {
+  process.send?.(msg);
+};
+
+async function shutdown(): Promise<void> {
+  if (process.env.SSOT_PROFILE === "1") {
+    const cpu = process.cpuUsage();
+    send({
+      kind: "stats",
+      stats: snapshotProfile(),
+      slow: snapshotSlow(),
+      cpuMs: { user: Math.round(cpu.user / 1000), system: Math.round(cpu.system / 1000) },
+    });
+  }
+  await closeSharedBrowser();
+  await disposeLikeC4();
+  shutdownVdmPool();
+  closeCacheClient();
+  process.exit(0);
+}
+
+process.on("disconnect", () => {
+  void shutdown();
+});
+
+process.on("message", (raw: unknown) => {
+  const msg = raw as ParentMessage;
+  if (msg.kind === "shutdown") {
+    void shutdown();
+    return;
+  }
+  if (msg.kind === "run") {
+    const task = byId.get(msg.id);
+    if (task === undefined) {
+      send({ kind: "done", outcome: { id: msg.id, expect: "-", ok: false, line: `未知夹具 ${msg.id}` }, ms: 0 });
+      return;
+    }
+    const started = performance.now();
+    void task.run().then(
+      (outcome) => send({ kind: "done", outcome, ms: Math.round(performance.now() - started) }),
+      (error) => {
+        const detail = error instanceof Error ? (error.stack ?? error.message).split("\n")[0]! : String(error);
+        send({ kind: "done", outcome: { id: msg.id, expect: "-", ok: false, line: detail }, ms: Math.round(performance.now() - started) });
+      },
+    );
+  }
+});
+
+send({ kind: "ready" });

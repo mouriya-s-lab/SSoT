@@ -1,10 +1,12 @@
-// 编译阶段：LikeC4。进程内加载工作区，只读模型 API 与 getErrors() 的结构化结果。
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { LikeC4 } from "likec4";
+import { cacheEnabled, cacheGet, cachePut, recordProfile, singleFlight } from "../cache";
 import { loadLikeC4 } from "../install";
 import { type Diagnostic, type Position, diag, global } from "../diag";
 import { type UnknownRecord, asRecord } from "../guard";
 import { filesUnder } from "../readings";
-import { withTempDir } from "../tempdir";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
 
@@ -219,15 +221,186 @@ function documentBuilderOf(compiler: unknown): DocumentBuilder {
   return builder;
 }
 
-export async function compileLikeC4(dir: string): Promise<C4Result> {
-  const files = filesUnder(dir, (name) => LIKEC4_EXTENSIONS.some((ext) => name !== ext && name.endsWith(ext)), (name) => LIKEC4_SKIPPED_DIRECTORIES.has(name));
-  return withTempDir("/tmp/ssot-likec4-", async (workspace) => ({ kind: "discard", value: await compileFiles(workspace, files) }));
+interface SharedLikeC4 {
+  readonly dir: string;
+  readonly compiler: LikeC4;
+  loaded: Map<string, unknown>;
 }
 
-async function compileFiles(workspace: string, files: readonly string[]): Promise<C4Result> {
-  const compiler = await (await loadLikeC4()).LikeC4.fromWorkspace(workspace, { logger: false, printErrors: false, throwIfInvalid: false, watch: false });
+let sharedWorkspace: SharedLikeC4 | null = null;
+let compileChain: Promise<void> = Promise.resolve();
+
+process.on("exit", () => {
+  if (sharedWorkspace !== null) rmSync(sharedWorkspace.dir, { recursive: true, force: true });
+});
+
+async function getSharedWorkspace(): Promise<SharedLikeC4> {
+  if (sharedWorkspace !== null) return sharedWorkspace;
+  const dir = mkdtempSync("/tmp/ssot-likec4-");
   try {
-    await documentBuilderOf(compiler).update(files.map((file) => compiler.workspaceURI.with({ path: file })), []);
+    const compiler = await (await loadLikeC4()).LikeC4.fromWorkspace(dir, { logger: false, printErrors: false, throwIfInvalid: false, watch: false });
+    sharedWorkspace = { dir, compiler, loaded: new Map() };
+    return sharedWorkspace;
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+async function resetSharedWorkspace(): Promise<void> {
+  const prev = sharedWorkspace;
+  sharedWorkspace = null;
+  if (prev === null) return;
+  try {
+    await prev.compiler.dispose();
+  } catch {
+  } finally {
+    rmSync(prev.dir, { recursive: true, force: true });
+  }
+}
+
+export async function disposeLikeC4(): Promise<void> {
+  await resetSharedWorkspace();
+}
+
+interface SerializedC4Ok {
+  readonly kind: "ok";
+  readonly diagnostics: readonly Diagnostic[];
+  readonly structure: {
+    readonly elements: readonly (readonly [string, C4Element])[];
+    readonly deployments: readonly (readonly [string, C4DeploymentPlacement])[];
+    readonly relations: readonly C4Relation[];
+    readonly views: readonly C4View[];
+    readonly viewBlockRules: readonly C4ViewRule[];
+    readonly spec: Structure["spec"];
+  };
+}
+
+type SerializedC4 = SerializedC4Ok | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
+
+function c4CacheKey(root: string, files: readonly string[]): string | null {
+  if (!cacheEnabled()) return null;
+  try {
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update("likec4-v1\0");
+    for (const file of files) {
+      hasher.update(`${relative(root, file)}\0`);
+      hasher.update(readFileSync(file));
+      hasher.update("\0");
+    }
+    return `c4-${hasher.digest("hex")}`;
+  } catch {
+    return null;
+  }
+}
+
+function encodeC4Cache(result: C4Result, files: readonly string[]): string {
+  const payload: SerializedC4 = result.kind === "failed"
+    ? result
+    : {
+        kind: "ok",
+        diagnostics: result.diagnostics,
+        structure: {
+          elements: [...result.structure.elements.entries()],
+          deployments: [...result.structure.deployments.entries()],
+          relations: result.structure.relations,
+          views: result.structure.views,
+          viewBlockRules: result.structure.viewBlockRules,
+          spec: result.structure.spec,
+        },
+      };
+  const replacements: { readonly literal: string; readonly token: string }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!;
+    const token = `__SSOT_C4_FILE_${i}__`;
+    replacements.push({ literal: JSON.stringify(file).slice(1, -1), token });
+    try {
+      const real = realpathSync(file);
+      if (real !== file) replacements.push({ literal: JSON.stringify(real).slice(1, -1), token });
+    } catch {
+    }
+  }
+  replacements.sort((a, b) => b.literal.length - a.literal.length);
+  let text = JSON.stringify(payload);
+  for (const { literal, token } of replacements) text = text.replaceAll(literal, token);
+  return text;
+}
+
+function decodeC4Cache(raw: string, files: readonly string[]): C4Result {
+  let text = raw;
+  for (let i = 0; i < files.length; i++) {
+    text = text.replaceAll(`__SSOT_C4_FILE_${i}__`, JSON.stringify(files[i]!).slice(1, -1));
+  }
+  const parsed = JSON.parse(text) as SerializedC4;
+  if (parsed.kind === "failed") return parsed;
+  return {
+    kind: "ok",
+    diagnostics: parsed.diagnostics,
+    structure: {
+      elements: new Map(parsed.structure.elements),
+      deployments: new Map(parsed.structure.deployments),
+      relations: parsed.structure.relations,
+      views: parsed.structure.views,
+      viewBlockRules: parsed.structure.viewBlockRules,
+      spec: parsed.structure.spec,
+    },
+  };
+}
+
+export async function compileLikeC4(dir: string): Promise<C4Result> {
+  const t0 = performance.now();
+  const root = resolve(dir);
+  const files = filesUnder(root, (name) => LIKEC4_EXTENSIONS.some((ext) => name !== ext && name.endsWith(ext)), (name) => LIKEC4_SKIPPED_DIRECTORIES.has(name));
+  const key = c4CacheKey(root, files);
+  const tryRead = (): C4Result | null => {
+    if (key === null) return null;
+    const hit = cacheGet(key);
+    if (hit === null) return null;
+    try {
+      const decoded = decodeC4Cache(hit, files);
+      recordProfile("c4", true, performance.now() - t0);
+      return decoded;
+    } catch {
+      return null;
+    }
+  };
+  const runCompile = async (): Promise<C4Result> => {
+    const previous = compileChain;
+    let release!: () => void;
+    compileChain = new Promise<void>((resolveNext) => { release = resolveNext; });
+    await previous;
+    try {
+      const again = tryRead();
+      if (again !== null) return again;
+      const result = await compileFiles(files);
+      recordProfile("c4", false, performance.now() - t0);
+      if (key !== null) cachePut(key, encodeC4Cache(result, files));
+      return result;
+    } finally {
+      release();
+    }
+  };
+  return key !== null ? singleFlight(key, tryRead, runCompile) : runCompile();
+}
+
+async function compileFiles(files: readonly string[]): Promise<C4Result> {
+  const ws = await getSharedWorkspace();
+  const { compiler } = ws;
+  try {
+    const nextPaths = new Set(files);
+    const deleted: unknown[] = [];
+    for (const [path, uri] of ws.loaded) {
+      if (!nextPaths.has(path)) deleted.push(uri);
+    }
+    const nextLoaded = new Map<string, unknown>();
+    const changed: unknown[] = [];
+    for (const file of files) {
+      const uri = compiler.workspaceURI.with({ path: file });
+      nextLoaded.set(file, uri);
+      changed.push(uri);
+    }
+    await documentBuilderOf(compiler).update(changed, deleted);
+    ws.loaded = nextLoaded;
     const errors = compiler.getErrors();
     if (errors.length > 0) {
       return {
@@ -290,8 +463,6 @@ async function compileFiles(workspace: string, files: readonly string[]): Promis
         edges: [...v.edges()].flatMap((e) => (e.source.element && e.target.element ? [{ source: e.source.element.id, target: e.target.element.id, label: e.label ?? null, relations: [...e.$edge.relations] }] : [])),
         deployment: v.isDeploymentView() ? {
           placements: (() => {
-            // LikeC4 把只装一个实例的部署节点折叠掉，图上只剩实例；信任边界就画在这种节点上，所以按部署模型补回实例的祖先节点。
-            // 折叠后的部署节点在视图里也带着那个实例的元素，种类按部署模型判定，不按视图节点有没有元素判定。
             const placements: C4DeploymentPlacement[] = [...v.nodes()].map((n): C4DeploymentPlacement => {
               const common = { id: n.id, title: n.title, parent: n.deployment?.parent?.id ?? null, tags: [...n.tags], description: n.description.text ?? "", technology: n.technology ?? null };
               return n.deployment?.isInstance() ? { kind: "instance", element: n.deployment.element.id, ...common } : { kind: "node", nodeKind: n.kind, icon: n.deployment?.icon ?? null, ...common };
@@ -332,7 +503,8 @@ async function compileFiles(workspace: string, files: readonly string[]): Promis
         },
       },
     };
-  } finally {
-    await compiler.dispose();
+  } catch (err) {
+    await resetSharedWorkspace();
+    throw err;
   }
 }

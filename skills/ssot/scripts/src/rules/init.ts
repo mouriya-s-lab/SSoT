@@ -1,5 +1,5 @@
 import type { Structure } from "../compile/likec4";
-import { readJson, type QuintModule } from "../compile/quint";
+import { compiledIrOf, type QuintModule } from "../compile/quint";
 import type { VdmProject } from "../compile/vdm";
 import { type Diagnostic, assertNever, diag, element, global } from "../diag";
 import { elementOfModule } from "../model";
@@ -33,7 +33,7 @@ export async function initialRules(s: Structure, project: VdmProject, behavior: 
   for (const q of behavior.filter(isRunnable)) {
     const stateVars = q.decls.filter((d) => d.kind === "var" && d.varType !== null && states.get(d.varType.module) === d.varType.name);
     if (stateVars.length === 0) continue;
-    const ir = await readJson<InitOutput>(q.typecheckOut);
+    const ir = compiledIrOf<InitOutput>(q);
     const self = ir.modules?.find((m) => m.name === q.name);
     if (!self || !ir.table) throw new Error(`Quint 初态检查缺少 ${q.name} 的类型检查 IR`);
     const table = ir.table;

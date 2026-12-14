@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { compileBehavior } from "../../scripts/src/compile/quint";
+import { compileBehavior, quintTypecheckText } from "../../scripts/src/compile/quint";
 import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
 import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/src/gen/quint-names";
-import { DATA, quintCommand } from "../../scripts/src/install";
+import { DATA } from "../../scripts/src/install";
 import { projectComposition } from "../../scripts/src/render/composition";
+import { runSsot, startSsotServe } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { guarded, type Verdict } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const FLOW = "behavior/flow.qnt";
 const CALC = "theory/calc.vdmsl";
 const API = "contract/shop.api.vdmsl";
@@ -1082,9 +1084,12 @@ interface Ran {
 }
 
 async function ssot(args: readonly string[], limitMs: number): Promise<Ran> {
-  const proc = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe", timeout: limitMs, killSignal: "SIGKILL" });
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  return { code, out: out + err, killed: proc.signalCode !== null };
+  try {
+    const r = await runSsot(args, { timeout: limitMs });
+    return { code: r.code, out: r.out, killed: false };
+  } catch (err) {
+    return { code: -1, out: String(err), killed: true };
+  }
 }
 
 async function inDesign<T>(prefix: string, files: Readonly<Record<string, string>>, use: (dir: string) => Promise<T>): Promise<T> {
@@ -1150,21 +1155,13 @@ async function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out"
   const project = mkdtempSync("/tmp/ssot-fixture-implicit-serve-");
   try {
     cpSync(design, join(project, "design"), { recursive: true });
-    const git = Bun.spawnSync(["git", "-C", project, "init", "-q"]);
+    const git = Bun.spawnSync(["git", "-C", project, "init", "-q"], { env: GIT_ENV });
     if (git.exitCode !== 0) throw new Error(`git init：${git.stderr.toString()}`);
-    const server = Bun.spawn(["bun", SSOT, "serve", join(project, "design")], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const output: string[] = [];
-    const decoder = new TextDecoder();
-    const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-      for await (const chunk of stream) output.push(decoder.decode(chunk, { stream: true }));
-    };
-    const collected = Promise.all([collect(server.stdout), collect(server.stderr)]);
+    const server = startSsotServe([join(project, "design")]);
     const end = Date.now() + SERVE_LIMIT_MS;
-    while (!output.join("").includes("所在的层没有画图") && server.exitCode === null && Date.now() < end) await Bun.sleep(200);
-    server.kill("SIGINT");
-    const code = await server.exited;
-    await collected;
-    return { code, out: output.join("") };
+    while (!server.output().includes("所在的层没有画图") && server.exitCode() === null && Date.now() < end) await Bun.sleep(20);
+    const code = await server.stop("SIGINT");
+    return { code, out: server.output() };
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
@@ -1172,7 +1169,7 @@ async function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out"
 
 export const verifyImplicitInitViews = (): Promise<Verdict> =>
   guarded(async (ok) => {
-    for (const frontier of INIT_FRONTIERS) {
+    await Promise.all(INIT_FRONTIERS.map(async (frontier) => {
       const files = Object.fromEntries(frontier.edits.map((edit) => [edit.file, edit.replace]));
       await inDesign(`implicit-views-${frontier.name}`, files, async (dir) => {
         const [serve, ...views] = await Promise.all([serveFirstBuild(dir), ...INIT_VIEWS.map((view) => ssot(view.args(dir, frontier), GEN_LIMIT_MS))]);
@@ -1185,7 +1182,7 @@ export const verifyImplicitInitViews = (): Promise<Verdict> =>
           for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}：不应出现 ${JSON.stringify(leak)}：\n${out}`);
         }
       });
-    }
+    }));
   });
 
 export const verifyModelGeneration = (): Promise<Verdict> =>
@@ -1314,10 +1311,7 @@ const bracketBody = (text: string, opener: string): string => {
 };
 
 async function quintAccepts(file: string, source: string): Promise<boolean> {
-  writeFileSync(file, source);
-  const proc = Bun.spawn([...quintCommand(), "typecheck", file], { stdout: "pipe", stderr: "pipe" });
-  await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-  return (await proc.exited) === 0;
+  return (await quintTypecheckText(file, source)).length === 0;
 }
 
 async function inBatches<T, R>(items: readonly T[], size: number, f: (item: T) => Promise<R>): Promise<readonly R[]> {

@@ -5,8 +5,9 @@ import { pathToFileURL } from "node:url";
 import type { Baseline, FixtureMutation } from "../run";
 import type { Edit } from "../mutations";
 import type { StatusCase } from "../status";
-import { loadDiagramTools } from "../../scripts/src/install";
+import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
+import { startSsotServe } from "../cli-exec";
 
 const example: Baseline = { design: "example", committed: [], removed: [] };
 const REQS = "requirements.md";
@@ -299,7 +300,7 @@ async function until(ready: () => boolean, ms: number, what: string): Promise<vo
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(200);
+    await Bun.sleep(30);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
 }
@@ -329,18 +330,15 @@ export async function verifyRequirementRefsRender(): Promise<number> {
   const root = mkdtempSync("/tmp/ssot-req-render-");
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project]);
+  Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
   cpSync(EXAMPLE, design, { recursive: true });
   plantReferences(design);
-  const server = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const output: string[] = [];
-  const decoder = new TextDecoder();
-  void (async () => { for await (const chunk of server.stdout) output.push(decoder.decode(chunk, { stream: true })); })();
-  void (async () => { for await (const chunk of server.stderr) output.push(decoder.decode(chunk, { stream: true })); })();
-  const text = (): string => output.join("");
+  const server = startSsotServe([design]);
+  const text = (): string => server.output();
   try {
     await until(() => {
-      if (server.exitCode !== null) assert.fail(`ssot serve 以 ${server.exitCode} 退出：\n${text()}`);
+      const code = server.exitCode();
+      if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
       return text().includes("已重画：");
     }, 180_000, `ssot serve 第一次重画：\n${text()}`);
     const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
@@ -364,30 +362,33 @@ export async function verifyRequirementRefsRender(): Promise<number> {
     assert.deepEqual(surfaced, [], `PREREQ-40、XREQ-41、xreq-42、PREREQ-43、XREQ-44 不是编号，workbench 元素的 reqIds 不应带 ${surfaced.join(", ")}：${ledger.join(", ")}`);
     checks++;
 
-    const { chromium } = await loadDiagramTools();
-    const browser = await chromium.launch();
+    const shared = process.env.SSOT_SHARE_BROWSER === "1";
+    const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-      await page.goto(`${pathToFileURL(indexPath).href}#/checkoutView`);
-      await page.waitForSelector("#node-checkout-ledger", { timeout: 30_000 });
-      await page.click("#node-checkout-ledger");
-      await page.waitForSelector("#inspector.open");
-      const cells = await page.locator("#inspector-body .insp-meta-cell").evaluateAll((els) => els.map((el) => ({ key: el.querySelector(".insp-meta-k")?.textContent ?? "", chips: [...el.querySelectorAll(".insp-chip")].map((chip) => chip.textContent ?? "") })));
-      const chips = cells.find((cell) => cell.key === "关联需求")?.chips ?? [];
-      for (const id of ["REQ-8", COMMENT_REAL, DESCRIPTION_REAL]) {
-        assert.ok(chips.includes(id), `检视器的关联需求应带 ${id}：${chips.join(", ")}`);
+      try {
+        await page.goto(`${pathToFileURL(indexPath).href}#/checkoutView`, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector("#node-checkout-ledger", { timeout: 30_000 });
+        await page.click("#node-checkout-ledger");
+        await page.waitForSelector("#inspector.open");
+        const cells = await page.locator("#inspector-body .insp-meta-cell").evaluateAll((els) => els.map((el) => ({ key: el.querySelector(".insp-meta-k")?.textContent ?? "", chips: [...el.querySelectorAll(".insp-chip")].map((chip) => chip.textContent ?? "") })));
+        const chips = cells.find((cell) => cell.key === "关联需求")?.chips ?? [];
+        for (const id of ["REQ-8", COMMENT_REAL, DESCRIPTION_REAL]) {
+          assert.ok(chips.includes(id), `检视器的关联需求应带 ${id}：${chips.join(", ")}`);
+          checks++;
+        }
+        const shown = BOGUS_REQ_IDS.filter((id) => chips.includes(id));
+        assert.deepEqual(shown, [], `检视器的关联需求不应带 ${shown.join(", ")}：${chips.join(", ")}`);
         checks++;
+      } finally {
+        await page.close();
       }
-      const shown = BOGUS_REQ_IDS.filter((id) => chips.includes(id));
-      assert.deepEqual(shown, [], `检视器的关联需求不应带 ${shown.join(", ")}：${chips.join(", ")}`);
-      checks++;
     } finally {
-      await browser.close();
+      if (!shared) await browser.close();
     }
     return checks;
   } finally {
-    server.kill("SIGTERM");
-    await server.exited;
+    await server.stop("SIGTERM");
     rmSync(root, { recursive: true, force: true });
   }
 }

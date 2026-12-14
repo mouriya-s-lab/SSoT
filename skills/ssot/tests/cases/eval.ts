@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, delimiter, join } from "node:path";
+import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -9,11 +12,50 @@ interface EvalProbe {
   readonly payload: Readonly<Record<string, unknown>>;
 }
 
-async function runEval(args: readonly string[]): Promise<EvalProbe> {
-  const r = await runSsot(["eval", BASE, ...args]);
+interface EvalEnv {
+  readonly tools: readonly string[];
+  readonly dataHome?: string;
+}
+
+function probeOf(r: { readonly code: number; readonly stdout: string; readonly stderr: string }): EvalProbe {
   assert.equal(r.stderr.trim(), "", `unexpected stderr: ${r.stderr}`);
   return { code: r.code, payload: JSON.parse(r.stdout) as Readonly<Record<string, unknown>> };
 }
+
+async function runEvalIn(design: string, args: readonly string[], env?: EvalEnv): Promise<EvalProbe> {
+  if (env === undefined) return probeOf(await runSsot(["eval", design, ...args]));
+  const bin = mkdtempSync("/tmp/ssot-eval-bin-");
+  try {
+    symlinkSync(process.execPath, join(bin, "bun"));
+    for (const tool of env.tools) symlinkSync(tool, join(bin, basename(tool)));
+    return probeOf(await runSsot(["eval", design, ...args], {
+      env: { PATH: [bin, delimiter].join(""), SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1", ...(env.dataHome === undefined ? {} : { XDG_DATA_HOME: env.dataHome }) },
+    }));
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+function runEval(args: readonly string[]): Promise<EvalProbe> {
+  return runEvalIn(BASE, args);
+}
+
+function realJava(): string {
+  const home = execFileSync("/usr/libexec/java_home", [], { encoding: "utf8" }).trim();
+  return join(home, "bin", "java");
+}
+
+function coldDataHome(): string {
+  const home = mkdtempSync("/tmp/ssot-eval-xdg-");
+  mkdirSync(join(home, "ssot"));
+  for (const entry of readdirSync(DATA)) {
+    if (entry === "vdm-classes") continue;
+    symlinkSync(join(DATA, entry), join(home, "ssot", entry));
+  }
+  return home;
+}
+
+const messageOf = (probe: EvalProbe): string => String(probe.payload.message);
 
 export async function verifyEvalCommand(): Promise<number> {
   const [predicateFalse, invariantRejected, badArity, badArgType, syntaxError, unknownModule] = await Promise.all([
@@ -46,5 +88,50 @@ export async function verifyEvalCommand(): Promise<number> {
   assert.equal(unknownModule.code, 2);
   assert.equal(unknownModule.payload.kind, "invalidExpression");
 
-  return 6;
+  const missingHome = mkdtempSync("/tmp/ssot-eval-missing-");
+  const missingPath = join(missingHome, "gone");
+  try {
+    const missing = await runEvalIn(missingPath, ["shop_ledger", "1 + 1"]);
+    assert.equal(missing.code, 2);
+    assert.equal(missing.payload.kind, "usageError");
+    assert.ok(messageOf(missing).includes("不存在"), messageOf(missing));
+    assert.ok(messageOf(missing).includes(missingPath), messageOf(missing));
+    assert.equal(existsSync(missingPath), false);
+  } finally {
+    rmSync(missingHome, { recursive: true, force: true });
+  }
+
+  const fileHome = mkdtempSync("/tmp/ssot-eval-file-");
+  const filePath = join(fileHome, "plain.txt");
+  writeFileSync(filePath, "not a design");
+  try {
+    const file = await runEvalIn(filePath, ["shop_ledger", "1 + 1"]);
+    assert.equal(file.code, 2);
+    assert.equal(file.payload.kind, "usageError");
+    assert.ok(messageOf(file).includes("不是目录"), messageOf(file));
+    assert.ok(messageOf(file).includes(filePath), messageOf(file));
+  } finally {
+    rmSync(fileHome, { recursive: true, force: true });
+  }
+
+  const noJava = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [] });
+  assert.equal(noJava.code, 1);
+  assert.equal(noJava.payload.kind, "commandError");
+  assert.ok(messageOf(noJava).includes("PATH 上没有 java"), messageOf(noJava));
+  assert.ok(!messageOf(noJava).includes("javac"), messageOf(noJava));
+  assert.ok(messageOf(noJava).includes(join("references", "setup.md")), messageOf(noJava));
+
+  const dataHome = coldDataHome();
+  try {
+    const noJavac = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [realJava()], dataHome });
+    assert.equal(noJavac.code, 1);
+    assert.equal(noJavac.payload.kind, "commandError");
+    assert.ok(messageOf(noJavac).includes("PATH 上没有 javac"), messageOf(noJavac));
+    assert.ok(messageOf(noJavac).includes(join("references", "setup.md")), messageOf(noJavac));
+    assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false);
+  } finally {
+    rmSync(dataHome, { recursive: true, force: true });
+  }
+
+  return 10;
 }

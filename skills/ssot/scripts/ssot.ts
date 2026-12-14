@@ -8,7 +8,7 @@
 //   ssot eval     <design> <模块> <表达式> [--bind ...]
 //   ssot status   <design> [--deadline 秒]
 //   ssot hotspots <路径> [--top N] [--since <日期>]
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import {
@@ -97,11 +97,14 @@ function scanVdmImports(file: string): readonly string[] {
   }
 }
 
+type Sampling = { readonly kind: "skip" } | { readonly kind: "scope"; readonly view: string | null };
+
+const SKIP_SAMPLING: Sampling = { kind: "skip" };
+
 /**
  * 编译 LikeC4 与 VDM，并生成两份 .gen 内容（在内存中）。
- * scopeId：`--scope` 的视图；谓词采样与 QuickCheck 只对作用域节点的模块（含传递 import 的理论模块）运行。"none"：不做采样（gen、eval）。
  */
-async function front(l: Layout, scopeId: string | null | "none", typecheckContract = true, buildOutputs = true) {
+async function front(l: Layout, sampling: Sampling, typecheckContract = true, buildOutputs = true) {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
   diagnostics.push(...c4.diagnostics);
@@ -125,7 +128,7 @@ async function front(l: Layout, scopeId: string | null | "none", typecheckContra
     };
   }
   const s = c4.structure;
-  const scope = resolveScope(s, scopeId === "none" ? null : scopeId);
+  const scope = resolveScope(s, sampling.kind === "scope" ? sampling.view : null);
   const structureJson = buildOutputs ? generateStructure(s) : null;
   const theoryFiles = filesIn(l.theory, ".vdmsl");
   const contractFiles = filesIn(l.contract, ".vdmsl");
@@ -144,15 +147,21 @@ async function front(l: Layout, scopeId: string | null | "none", typecheckContra
     if (!owner.has(mod)) preImports.set(mod, scanVdmImports(f));
   }
   const preImporters = theoryImporters(s, theoryFileModules, (m) => preImports.get(m) ?? []);
-  const checkedForScope = (mods: ReadonlySet<string>, imps: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> | null =>
-    scopeId === "none"
-      ? new Set()
-      : scope.kind === "view"
-        ? new Set([
-            ...[...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m),
-            ...[...mods].filter((t) => (imps.get(t) ?? []).some((fqn) => scope.nodes.has(fqn))),
-          ])
-        : null;
+  const checkedForScope = (mods: ReadonlySet<string>, imps: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> | null => {
+    switch (sampling.kind) {
+      case "skip":
+        return new Set();
+      case "scope":
+        return scope.kind === "view"
+          ? new Set([
+              ...[...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m),
+              ...[...mods].filter((t) => (imps.get(t) ?? []).some((fqn) => scope.nodes.has(fqn))),
+            ])
+          : null;
+      default:
+        return assertNever(sampling);
+    }
+  };
   const vdm = scope.kind === "unknown" ? null : await compileVdm(vdmFiles, (f) => {
     if (theoryFileSet.has(f)) {
       const mod = basename(f, ".vdmsl");
@@ -197,7 +206,7 @@ async function front(l: Layout, scopeId: string | null | "none", typecheckContra
 }
 
 async function gen(l: Layout, extra: readonly Diagnostic[]): Promise<number> {
-  const f = await front(l, "none");
+  const f = await front(l, SKIP_SAMPLING);
   const ds = [...extra, ...f.diagnostics];
   const errors = ds.filter((d) => d.severity === "error");
   for (const d of ds) console.log(format(d));
@@ -226,7 +235,7 @@ async function genReadings(design: DesignFiles, readings: readonly string[]): Pr
   return withTempDir("/tmp/ssot-gen-", async (stage) => {
     const outs = await Promise.all(readings.map(async (reading) => {
       const view = materialize(design, reading, join(stage, reading));
-      const f = await front(layout(view.root), "none");
+      const f = await front(layout(view.root), SKIP_SAMPLING);
       return { reading, f, diagnostics: [...design.diagnostics, ...f.diagnostics].map((d) => readingDiagnostic(view, d)) };
     }));
     const merged = mergeAcross(outs.map((o) => ({ reading: o.reading, items: o.diagnostics })), diagnosticKey);
@@ -342,7 +351,7 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
 }
 
 async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
-  const f = await front(l, o.scope);
+  const f = await front(l, { kind: "scope", view: o.scope });
   const scope = f.scope;
   if (scope.kind === "unknown") return { kind: "unknown", id: scope.id };
   const ds: Diagnostic[] = [...f.diagnostics];
@@ -737,9 +746,31 @@ function parseCommand(input: readonly string[]): Parsed {
   return parseWithReading(flag.argv, flag.reading);
 }
 
+type ValueFlag = "--scope" | "--base" | "--samples" | "--steps" | "--seed" | "--deadline" | "--out";
+
+const DESIGN_FLAGS: { readonly [C in "gen" | "check" | "render" | "serve" | "status"]: readonly ValueFlag[] } = {
+  gen: [],
+  check: ["--scope", "--base", "--samples", "--steps", "--seed", "--deadline"],
+  render: ["--out"],
+  serve: [],
+  status: ["--deadline"],
+};
+
+const MAX_SEED = 18446744073709551615n;
+
+type DesignDir = { readonly kind: "ok"; readonly root: string } | { readonly kind: "usage"; readonly message: string };
+
+function designDir(dir: string): DesignDir {
+  const root = resolve(dir);
+  const stat = statSync(root, { throwIfNoEntry: false });
+  if (stat === undefined) return { kind: "usage", message: `<design> 不存在：${root}` };
+  if (!stat.isDirectory()) return { kind: "usage", message: `<design> 不是目录：${root}` };
+  return { kind: "ok", root };
+}
+
 function parseWithReading(argv: readonly string[], reading: string | null): Parsed {
   const [cmd, dir, ...rest] = argv;
-  if (cmd === "setup" && dir === undefined) return { kind: "command", command: { kind: "setup" } };
+  if (cmd === "setup") return dir === undefined ? { kind: "command", command: { kind: "setup" } } : { kind: "usage", message: `setup 不接受参数 ${dir}` };
   if (cmd === "hotspots" && dir) return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
   if (cmd === "explain") {
     const parsed = parseExplainArgs(argv.slice(1));
@@ -760,7 +791,9 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
     if (!dir) return { kind: "evalUsage", message: "eval requires <design>" };
     const parsed = parseEvalArgs(rest);
     if (parsed.kind === "usage") return { kind: "evalUsage", message: parsed.message };
-    return { kind: "command", command: { kind: cmd, l: layout(resolve(dir)), request: parsed.request, reading } };
+    const design = designDir(dir);
+    if (design.kind === "usage") return { kind: "evalUsage", message: design.message };
+    return { kind: "command", command: { kind: cmd, l: layout(design.root), request: parsed.request, reading } };
   }
   if (!dir || dir.startsWith("--") || (cmd !== "gen" && cmd !== "check" && cmd !== "render" && cmd !== "serve" && cmd !== "status")) {
     return { kind: "usage", message: null };
@@ -769,15 +802,20 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
   let samples: number = SIMULATION.samples, steps: number = SIMULATION.steps;
   let seed: string = SIMULATION.seed, deadlineMs: number = SIMULATION.deadlineMs;
   for (let i = 0; i < rest.length; i++) {
-    const flag = rest[i];
-    if (flag !== "--scope" && flag !== "--base" && flag !== "--samples" && flag !== "--steps" && flag !== "--seed" && flag !== "--deadline" && flag !== "--out") continue;
+    const arg = rest[i]!;
+    if (!arg.startsWith("--")) return { kind: "usage", message: `${cmd} 多出参数 ${arg}` };
+    const flag = DESIGN_FLAGS[cmd].find((f) => f === arg);
+    if (flag === undefined) return { kind: "usage", message: `${cmd} 不接受选项 ${arg}` };
     const value = rest[++i];
     if (value === undefined || value.startsWith("--")) return { kind: "usage", message: `${flag} 需要一个值` };
     switch (flag) {
       case "--scope": scope = value; break;
       case "--base": base = value; break;
       case "--out": out = value; break;
-      case "--seed": seed = value; break;
+      case "--seed":
+        if (!/^\d+$/.test(value) || BigInt(value) > MAX_SEED) return { kind: "usage", message: `--seed 需要无符号 64 位十进制整数，收到 ${value}` };
+        seed = value;
+        break;
       case "--steps":
       case "--samples": {
         const n = Number(value);
@@ -795,13 +833,15 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
       default: assertNever(flag);
     }
   }
-  const l = layout(resolve(dir));
+  const design = designDir(dir);
+  if (design.kind === "usage") return design;
+  const l = layout(design.root);
   const options = { scope, samples, steps, seed, deadlineMs };
   switch (cmd) {
     case "gen": return { kind: "command", command: { kind: cmd, l } };
     case "serve": return { kind: "command", command: { kind: cmd, l, reading } };
     case "render": return { kind: "command", command: { kind: cmd, l, out, reading } };
-    case "status": return { kind: "command", command: { kind: cmd, l, options: { ...options, scope: null }, reading } };
+    case "status": return { kind: "command", command: { kind: cmd, l, options, reading } };
     case "check":
       if (base !== null && scope === null) return { kind: "usage", message: "--base 需要与 --scope 一起使用" };
       return { kind: "command", command: { kind: cmd, l, options, base, reading } };
@@ -995,7 +1035,7 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
     case "eval": {
       signal();
       const { request } = command;
-      return onReading(command.l.root, command.reading, async (root) => evalCommand(await front(layout(root), "none", false, false), request), evalUsage);
+      return onReading(command.l.root, command.reading, (root) => evalCommand(() => front(layout(root), SKIP_SAMPLING, false, false), request), evalUsage);
     }
     case "status":
       signal();

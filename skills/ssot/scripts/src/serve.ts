@@ -4,7 +4,7 @@ import { networkInterfaces } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
-import { adeckCommand, adeckHook } from "./install";
+import { NotInstalled, adeckCommand, adeckHook } from "./install";
 import { bindCurrentIo } from "./io";
 import { pageSlug } from "./readings";
 import { type SiteDiagram, buildSite } from "./site";
@@ -393,8 +393,9 @@ export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<
     process.on("SIGTERM", stop);
   }
   const cleanups: (() => void)[] = [];
+  const fatal = Promise.withResolvers<never>();
   try {
-    return await Promise.race([stopped.promise, page(target, stopped.promise, () => isStopped, cleanups)]);
+    return await Promise.race([stopped.promise, fatal.promise, page(target, stopped.promise, () => isStopped, fatal, cleanups)]);
   } finally {
     isStopped = true;
     if (signal !== undefined) {
@@ -407,7 +408,7 @@ export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<
   }
 }
 
-async function page(target: ServeTarget, stopped: Promise<number>, isStopped: () => boolean, cleanups: (() => void)[]): Promise<number> {
+async function page(target: ServeTarget, stopped: Promise<number>, isStopped: () => boolean, fatal: PromiseWithResolvers<never>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
   const design = target.source;
   const structure = join(target.design, "structure");
@@ -537,6 +538,10 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });
         }
       } catch (error) {
+        if (error instanceof NotInstalled) {
+          fatal.reject(error);
+          return;
+        }
         if (!isStopped()) console.error(String(error instanceof Error ? error.stack ?? error.message : error));
       }
     } while (again && !isStopped());

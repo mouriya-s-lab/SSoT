@@ -44,6 +44,7 @@ import { verifyChangesBoundarySamples, verifyChangesInvariantPremises, verifyCha
 import { mutations as purefn, verifications as purefnVerifications, verifyGenNames, verifyPureFunctionDifferential, verifyPureFunctionFallback, verifyPureFunctionForms } from "./cases/purefn";
 import { surfaceCases } from "./cases/changes-surface";
 import { verifyManuals } from "./cases/manuals";
+import { verifyLocaleUtf8 } from "./cases/locale";
 import { runSsot } from "./cli-exec";
 import { assertNever } from "../scripts/src/diag";
 
@@ -388,6 +389,13 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       },
     },
     {
+      id: "locale-utf8",
+      run: async (): Promise<Outcome> => {
+        const checks = await verifyLocaleUtf8();
+        return { id: "locale-utf8", expect: "-", ok: true, line: `${checks} 项例子 JSON 与 examples 页面在 LC_ALL=C 与 en_US.UTF-8 下逐字节相同、保留 ∉/∈ 与中文且无 ? 替换断言通过` };
+      },
+    },
+    {
       id: "render-projections",
       run: async (): Promise<Outcome> => {
         const checks = await verifyRenderProjections();
@@ -464,14 +472,14 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "serve-signals",
       run: async (): Promise<Outcome> => {
         const checks = await verifyServeSignals();
-        return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 首次构建与重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组断言通过` };
+        return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 首次构建与重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组与暂存目录断言通过` };
       },
     },
     {
       id: "check-interrupt",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCheckInterrupt();
-        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check 被 SIGINT/SIGTERM 中断时以 130/143 退出并回收 quint 进程组与临时目录断言通过` };
+        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项 check/gen/status/eval/render 被 SIGINT/SIGTERM 中断时以 130/143 退出并回收 quint 进程组、VDMJ Java 进程与临时目录断言通过` };
       },
     },
     {

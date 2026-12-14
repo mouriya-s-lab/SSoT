@@ -199,7 +199,7 @@ export async function verifyStageCleanup(): Promise<number> {
     const obsStatus = mkObservable("status", 901);
     await Promise.all([
       verifyDiscard(obsCheck, "check", "--samples", "2", "--steps", "6", "--deadline", "60"),
-      verifyDiscard(obsStatus, "status", "--samples", "2", "--steps", "6"),
+      verifyDiscard(obsStatus, "status", "--deadline", "60"),
       verifyRetained(join(scratch, "mutant")),
       verifyWitnessRetained(join(scratch, "witness")),
       verifyCompileErrorDiscard(join(scratch, "compile-error"), 'import shop_ledger as L from "../.gen/Contract"', {}, ".gen/contract.qnt"),

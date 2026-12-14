@@ -1,5 +1,8 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compileLikeC4 } from "../../scripts/src/compile/likec4";
+import { format } from "../../scripts/src/diag";
+import { deploymentSlice } from "../../scripts/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
 
@@ -331,7 +334,26 @@ async function verifyBaseRenameInside(): Promise<Verdict> {
   });
 }
 
+async function verifyDeploymentSourceOrder(): Promise<Verdict> {
+  return verified("部署节点归属取源码中第一个画出祖先的视图", async (ok) => {
+    const r = repo("source-order");
+    try {
+      replaceIn(join(r.design, MODEL), "    instanceOf shop.api", "    host subnet\n    instanceOf shop.api");
+      replaceIn(join(r.design, MODEL), "  deployment view deployed {\n    include coreNet.**", "  deployment view zFirst { include coreNet }\n  deployment view deployed {\n    include coreNet");
+      const c4 = await compileLikeC4(join(r.design, "structure"));
+      if (c4.kind !== "ok") throw new Error(c4.diagnostics.map(format).join("\n"));
+      for (const views of [c4.structure.views, [...c4.structure.views].reverse()]) {
+        const { scope } = deploymentSlice({ ...c4.structure, views }, "coreNet.subnet");
+        ok(scope === "zFirst", `视图列表次序为 ${views.map((v) => v.id).join(", ")} 时 coreNet.subnet 归属 ${scope}，应为源码中第一个画出 coreNet 的 zFirst`);
+      }
+    } finally {
+      rmSync(r.root, { recursive: true, force: true });
+    }
+  });
+}
+
 export const verifications: readonly Verification[] = [
+  { id: "base-deployment-source-order", run: verifyDeploymentSourceOrder },
   { id: "base-non-ascii", run: verifyBaseNonAscii },
   { id: "base-reading-structure", run: verifyBaseReadingStructure },
   { id: "base-reading-list", run: verifyBaseReadingList },
@@ -349,6 +371,9 @@ const helper = { file: "behavior/extra.qnt", find: null, replace: 'module extra 
 const extra: Baseline = { design: "base", committed: [helper], removed: ["behavior/extra.qnt"] };
 const model = (find: string, replace: string) => ({ file: "structure/model.c4", find, replace });
 const checkout = (find: string, replace: string) => ({ file: "structure/checkout.c4", find, replace });
+const zone: Baseline = { design: "base", committed: [model("  deploymentNode host\n", "  deploymentNode host\n  deploymentNode zone\n")], removed: [] };
+const namedInstance: Baseline = { design: "example", committed: [checkout("    instanceOf checkout.ledger\n", "    db = instanceOf checkout.ledger\n")], removed: [] };
+const CORE_NET_CHANGED = "部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）";
 
 export const mutations: readonly FixtureMutation[] = [
   {
@@ -366,6 +391,36 @@ export const mutations: readonly FixtureMutation[] = [
     ...index, baseline: example, id: "base-deployment", description: "部署节点描述、标签删除与实例修改均归属部署视图",
     edits: [checkout("运行订单服务与账本数据库的核心内网", "核心网络"), checkout("    #untrusted\n", ""), checkout("instanceOf checkout.ledger", "instanceOf checkout.ledger { description '账本副本' }")],
     outputIncludes: ["部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署节点 partnerNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署实例 coreNet.ledger 改动 → 交给 ssot-write-deploy（scope deployed）"],
+  },
+  {
+    ...index, baseline: example, id: "base-view-description", description: "只改逻辑视图描述也提示视图归属",
+    edits: [checkout("description 'checkout 由哪些运行单元组成，它们之间以及与外部怎样调用'", "description '运行单元及其调用'")],
+    outputIncludes: ["视图 checkoutView → 交给 ssot-write-level（scope checkoutView）"],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-title", description: "只改部署节点标题也提示部署视图归属",
+    edits: [model("host coreNet 'Core network'", "host coreNet 'Core VPC'")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-icon", description: "只改部署节点图标也提示部署视图归属",
+    edits: [model("    description '运行 API 与账本数据库的核心内网'\n", "    description '运行 API 与账本数据库的核心内网'\n    style { icon tech:postgresql }\n")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: zone, id: "base-deployment-kind", description: "只改部署节点种类也提示部署视图归属",
+    edits: [model("host coreNet 'Core network'", "zone coreNet 'Core network'")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-instance-tag", description: "只给部署实例加标签也提示部署视图归属",
+    edits: [model("    instanceOf shop.api\n", "    instanceOf shop.api {\n      #external\n    }\n")],
+    outputIncludes: ["部署实例 coreNet.api 改动 → 交给 ssot-write-deploy（scope deployed）"],
+  },
+  {
+    ...index, baseline: namedInstance, id: "base-deployment-instance-element", description: "显式命名的部署实例只换所指元素也提示部署视图归属",
+    edits: [checkout("    db = instanceOf checkout.ledger\n", "    db = instanceOf checkout.service\n")],
+    outputIncludes: ["部署实例 coreNet.db 改动 → 交给 ssot-write-deploy（scope deployed）"],
   },
   {
     ...index, baseline: base, id: "base-deployment-move", description: "未显示的节点与实例用部署根路径兜底，删除的实例用旧视图定位",

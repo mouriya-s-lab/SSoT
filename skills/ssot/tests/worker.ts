@@ -3,6 +3,7 @@ import { disposeLikeC4 } from "../scripts/src/compile/likec4";
 import { shutdownVdmPool } from "../scripts/src/compile/vdm";
 import { closeSharedBrowser } from "../scripts/src/install";
 import { type Outcome, buildTasks } from "./registry";
+import { type StopSignal, shutdownChildren } from "./shutdown";
 
 type ParentMessage =
   | { readonly kind: "run"; readonly id: string }
@@ -44,6 +45,18 @@ async function shutdown(): Promise<void> {
 process.on("disconnect", () => {
   void shutdown();
 });
+
+const CHILD_STOP_MS = 10_000;
+let interrupted = false;
+
+function interrupt(signal: StopSignal, code: 130 | 143): void {
+  if (interrupted) return;
+  interrupted = true;
+  void Promise.race([shutdownChildren(signal), Bun.sleep(CHILD_STOP_MS)]).then(() => process.exit(code));
+}
+
+process.on("SIGINT", () => interrupt("SIGINT", 130));
+process.on("SIGTERM", () => interrupt("SIGTERM", 143));
 
 process.on("message", (raw: unknown) => {
   const msg = raw as ParentMessage;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { compileBehavior, quintTypecheckText } from "../../scripts/src/compile/quint";
 import { compileVdm } from "../../scripts/src/compile/vdm";
@@ -8,6 +8,7 @@ import { generateContract } from "../../scripts/src/gen/contract";
 import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/src/gen/quint-names";
 import { DATA } from "../../scripts/src/install";
 import { projectComposition } from "../../scripts/src/render/composition";
+import { withTempDir } from "../../scripts/src/tempdir";
 import { runSsot, startSsotServe } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
@@ -1092,18 +1093,15 @@ async function ssot(args: readonly string[], limitMs: number): Promise<Ran> {
   }
 }
 
-async function inDesign<T>(prefix: string, files: Readonly<Record<string, string>>, use: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(`/tmp/ssot-fixture-${prefix}-`);
-  try {
+function inDesign<T>(prefix: string, files: Readonly<Record<string, string>>, use: (dir: string) => Promise<T>): Promise<T> {
+  return withTempDir(`/tmp/ssot-fixture-${prefix}-`, async (dir) => {
     cpSync(BASE, dir, { recursive: true });
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), text);
     }
-    return await use(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    return { kind: "discard", value: await use(dir) };
+  });
 }
 
 const moduleLines = (text: string, name: string): readonly string[] => {
@@ -1151,9 +1149,8 @@ const INIT_VIEW_LEAKS: readonly string[] = ["Cannot initialize contract state", 
 
 const SERVE_LIMIT_MS = 120_000;
 
-async function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
-  const project = mkdtempSync("/tmp/ssot-fixture-implicit-serve-");
-  try {
+function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
+  return withTempDir("/tmp/ssot-fixture-implicit-serve-", async (project) => {
     cpSync(design, join(project, "design"), { recursive: true });
     const git = Bun.spawnSync(["git", "-C", project, "init", "-q"], { env: GIT_ENV });
     if (git.exitCode !== 0) throw new Error(`git init：${git.stderr.toString()}`);
@@ -1161,10 +1158,8 @@ async function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out"
     const end = Date.now() + SERVE_LIMIT_MS;
     while (!server.output().includes("所在的层没有画图") && server.exitCode() === null && Date.now() < end) await Bun.sleep(20);
     const code = await server.stop("SIGINT");
-    return { code, out: server.output() };
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+    return { kind: "discard", value: { code, out: server.output() } };
+  });
 }
 
 export const verifyImplicitInitViews = (): Promise<Verdict> =>
@@ -1321,25 +1316,21 @@ async function inBatches<T, R>(items: readonly T[], size: number, f: (item: T) =
 }
 
 export const verifyQuintNames = (): Promise<Verdict> =>
-  guarded(async (ok) => {
-    const dir = mkdtempSync("/tmp/ssot-fixture-quint-names-");
-    try {
-      const lexer = readFileSync(join(QUINT_DIST, "generated", "QuintLexer.js"), "utf8");
-      const words = [...new Set([...bracketBody(lexer, "QuintLexer._LITERAL_NAMES = [").matchAll(/"'([A-Za-z]+)'"/g)].map((m) => m[1]!).concat(["true", "false"]))];
-      ok(words.includes("type") && words.includes("match"), `读不到 Quint 词法表：${words.join(" ")}`);
-      const fields = await inBatches([...[...words, "_"].entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `field_${i}.qnt`), `module m {\n  type T = { ${w}: int }\n}\n`)] as const);
-      for (const [w, accepted] of fields) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `字段名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
-      const modules = await inBatches([...words.entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `module_${i}.qnt`), `module ${w} {\n  type T = int\n}\n`)] as const);
-      for (const [w, accepted] of modules) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `模块名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
-      const builtins = [...bracketBody(readFileSync(join(QUINT_DIST, "names", "base.js"), "utf8"), "exports.builtinNames = [").matchAll(/'([^']+)'/g)].map((m) => m[1]!).filter((n) => /^[A-Z]/.test(n));
-      ok(builtins.length > 0, "读不到 Quint 的内建名表");
-      ok([...QUINT_BUILTIN_TYPE_NAMES].toSorted().join(" ") === builtins.toSorted().join(" "), `QUINT_BUILTIN_TYPE_NAMES 与 Quint 内建名里大写开头的不一致：${builtins.join(" ")}`);
-      const types = await inBatches([...[...builtins, "Foo", "Foo_bar", "foo"].entries()], 8, async ([i, n]) => [n, await quintAccepts(join(dir, `type_${i}.qnt`), `module m {\n  type ${n} = int\n}\n`)] as const);
-      for (const [n, accepted] of types) ok(accepted === (n === "Foo" || n === "Foo_bar"), `类型名 ${n}：Quint ${accepted ? "接受" : "拒绝"}`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  guarded((ok) => withTempDir("/tmp/ssot-fixture-quint-names-", async (dir) => {
+    const lexer = readFileSync(join(QUINT_DIST, "generated", "QuintLexer.js"), "utf8");
+    const words = [...new Set([...bracketBody(lexer, "QuintLexer._LITERAL_NAMES = [").matchAll(/"'([A-Za-z]+)'"/g)].map((m) => m[1]!).concat(["true", "false"]))];
+    ok(words.includes("type") && words.includes("match"), `读不到 Quint 词法表：${words.join(" ")}`);
+    const fields = await inBatches([...[...words, "_"].entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `field_${i}.qnt`), `module m {\n  type T = { ${w}: int }\n}\n`)] as const);
+    for (const [w, accepted] of fields) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `字段名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
+    const modules = await inBatches([...words.entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `module_${i}.qnt`), `module ${w} {\n  type T = int\n}\n`)] as const);
+    for (const [w, accepted] of modules) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `模块名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
+    const builtins = [...bracketBody(readFileSync(join(QUINT_DIST, "names", "base.js"), "utf8"), "exports.builtinNames = [").matchAll(/'([^']+)'/g)].map((m) => m[1]!).filter((n) => /^[A-Z]/.test(n));
+    ok(builtins.length > 0, "读不到 Quint 的内建名表");
+    ok([...QUINT_BUILTIN_TYPE_NAMES].toSorted().join(" ") === builtins.toSorted().join(" "), `QUINT_BUILTIN_TYPE_NAMES 与 Quint 内建名里大写开头的不一致：${builtins.join(" ")}`);
+    const types = await inBatches([...[...builtins, "Foo", "Foo_bar", "foo"].entries()], 8, async ([i, n]) => [n, await quintAccepts(join(dir, `type_${i}.qnt`), `module m {\n  type ${n} = int\n}\n`)] as const);
+    for (const [n, accepted] of types) ok(accepted === (n === "Foo" || n === "Foo_bar"), `类型名 ${n}：Quint ${accepted ? "接受" : "拒绝"}`);
+    return { kind: "discard", value: undefined };
+  }));
 
 const filesOf = (edits: readonly Edit[]): Readonly<Record<string, string>> => {
   const files = new Map<string, string>();

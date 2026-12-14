@@ -45,6 +45,7 @@ import { mutations as purefn, verifications as purefnVerifications, verifyGenNam
 import { surfaceCases } from "./cases/changes-surface";
 import { verifyManuals } from "./cases/manuals";
 import { runSsot } from "./cli-exec";
+import { assertNever } from "../scripts/src/diag";
 
 const HERE = import.meta.dir;
 
@@ -187,26 +188,33 @@ function applyEditsInMemory(files: Map<string, Buffer | string>, edits: readonly
   return null;
 }
 
-async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline, needsGit = false): Promise<{ readonly dir: string } | { readonly failure: string; readonly dir: string }> {
+type Prepared =
+  | { readonly kind: "ready"; readonly dir: string }
+  | { readonly kind: "unapplied"; readonly dir: string; readonly reason: string }
+  | { readonly kind: "regenFailed"; readonly dir: string; readonly code: number; readonly out: string };
+
+const GEN_CONCLUSION = /^(已生成 .+|未生成：\d+ 个错误)$/;
+
+async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline, needsGit = false): Promise<Prepared> {
   const dir = join(ensureWorkerScratch(), `fx-${id}-${fixtureSeq++}`);
   mkdirSync(dir, { recursive: true });
   if (baseline && needsGit) {
     const tpl = baselineTemplateDir(baseline);
-    if ("failure" in tpl) return { failure: tpl.failure, dir };
+    if ("failure" in tpl) return { kind: "unapplied", dir, reason: tpl.failure };
     cpSync(tpl.dir, dir, { recursive: true });
     for (const file of baseline.removed) rmSync(join(dir, file));
     const failure = applyEdits(dir, edits);
-    if (failure !== null) return { failure, dir };
+    if (failure !== null) return { kind: "unapplied", dir, reason: failure };
   } else {
     const srcRoot = baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base");
     const files = new Map<string, Buffer | string>(snapshotDesign(srcRoot));
     if (baseline) {
       const baseFail = applyEditsInMemory(files, baseline.committed);
-      if (baseFail !== null) return { failure: baseFail, dir };
+      if (baseFail !== null) return { kind: "unapplied", dir, reason: baseFail };
       for (const file of baseline.removed) files.delete(file);
     }
     const failure = applyEditsInMemory(files, edits);
-    if (failure !== null) return { failure, dir };
+    if (failure !== null) return { kind: "unapplied", dir, reason: failure };
     const madeDirs = new Set<string>([dir]);
     for (const [rel, content] of files) {
       const path = join(dir, rel);
@@ -218,18 +226,33 @@ async function copyWith(id: string, edits: readonly Edit[], regen: boolean, base
       writeFileSync(path, content);
     }
   }
-  if (regen) await runSsot(["gen", dir]);
-  return { dir };
+  if (regen) {
+    const g = await runSsot(["gen", dir]);
+    if (!GEN_CONCLUSION.test(g.out.trimEnd().split("\n").at(-1) ?? "")) return { kind: "regenFailed", dir, code: g.code, out: g.out };
+  }
+  return { kind: "ready", dir };
 }
 
 function discardDir(dir: string): void {
   void rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 
+async function unprepared(copy: Exclude<Prepared, { readonly kind: "ready" }>, id: string, expect: string, title: string, resultsDir: string): Promise<Outcome> {
+  switch (copy.kind) {
+    case "unapplied":
+      return { id, expect, ok: false, line: copy.reason };
+    case "regenFailed":
+      await writeFile(join(resultsDir, `${id}.txt`), `# ${id}：${title}\n# 期望 ${expect}\n$ ssot gen <copy>（退出 ${copy.code}，没有以结论行结束）\n${copy.out}`);
+      return { id, expect, ok: false, line: `regen 的 ssot gen 以 ${copy.code} 退出且没有以结论行结束` };
+    default:
+      return assertNever(copy);
+  }
+}
+
 async function mutation(m: FixtureMutation, resultsDir: string): Promise<Outcome> {
   const copy = await copyWith(m.id, m.edits, m.regen, m.baseline, (m.args ?? []).includes("--base"));
   try {
-    if ("failure" in copy) return { id: m.id, expect: m.expect, ok: false, line: copy.failure };
+    if (copy.kind !== "ready") return await unprepared(copy, m.id, m.expect, m.description, resultsDir);
     const r = await runSsot(["check", copy.dir, ...(m.args ?? [])]);
     await writeFile(join(resultsDir, `${m.id}.txt`), `# ${m.id}：${m.description}\n# 期望规则 ${m.expect}\n$ ssot check <copy> ${(m.args ?? []).join(" ")}\n${r.out}`);
     const hit = m.expect === "-" ? undefined : hitLine(r.out, m.expect);
@@ -249,7 +272,7 @@ async function status(c: StatusCase, resultsDir: string): Promise<Outcome> {
   const expect = c.expect === "none" ? "没有前沿" : `${c.expect.skill} ${c.expect.scope}`;
   const copy = await copyWith(c.id, c.edits, c.regen);
   try {
-    if ("failure" in copy) return { id: c.id, expect, ok: false, line: copy.failure };
+    if (copy.kind !== "ready") return await unprepared(copy, c.id, expect, c.description, resultsDir);
     const r = await runSsot(["status", copy.dir]);
     writeFileSync(join(resultsDir, `${c.id}.txt`), `# ${c.id}：${c.description}\n# 期望 ${expect}\n$ ssot status <copy>\n${r.out}`);
     const lines = r.out.trim().split("\n");

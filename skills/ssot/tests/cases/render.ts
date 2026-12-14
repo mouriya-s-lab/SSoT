@@ -429,8 +429,9 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
   assert.ok(preText.includes("当前有效锁库") && !preText.includes("dom") && !preText.includes("not in set"), preText);
   const postClauses = plainVdmClauses("released = released~ union {it} and held = held~ :-> {it}", env);
   assert.equal(postClauses.length, 2);
-  assert.ok(postClauses[0]!.includes("已关闭锁库窗口") && !postClauses[0]!.includes("union"), postClauses[0]);
-  assert.ok(postClauses[1]!.includes("清除") && !postClauses[1]!.includes(":->"), postClauses[1]);
+  const releasedClause = postClauses[0]!, heldClause = postClauses[1]!;
+  assert.ok(releasedClause.includes("已关闭锁库窗口") && !releasedClause.includes("union"), releasedClause);
+  assert.ok(heldClause.includes("清除") && !heldClause.includes(":->"), heldClause);
 
   const domSub = plainVdmClauses("held = {h} <-: held~", env)[0]!;
   assert.ok(domSub.includes("移除键为") && !domSub.includes("<-:"), domSub);

@@ -1,5 +1,5 @@
 import type { Structure } from "./compile/likec4";
-import type { QuintModule } from "./compile/quint";
+import { type QuintModule, compiledIrOf } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
 import { type Diagnostic, type Subject, diag } from "./diag";
 import { type CompositionDiagram, projectComposition } from "./render/composition";
@@ -74,7 +74,7 @@ export async function participantRules(
 ): Promise<Diagnostic[]> {
   const out: Diagnostic[] = [];
   for (const module of behavior.filter(isRunnable)) {
-    const projection = projectParticipants(module, projectComposition(await Bun.file(module.typecheckOut).json(), module, project), moduleSubject(s, module, importers));
+    const projection = projectParticipants(module, projectComposition(compiledIrOf(module), module, project), moduleSubject(s, module, importers));
     if (projection.kind === "invalid") out.push(...projection.diagnostics);
   }
   return out;

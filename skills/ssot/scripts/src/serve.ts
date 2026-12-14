@@ -1,10 +1,11 @@
-import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync } from "node:fs";
+import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, watch, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
 import { adeckCommand, adeckHook } from "./install";
+import { bindCurrentIo } from "./io";
 import { pageSlug } from "./readings";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
@@ -292,9 +293,20 @@ export function startVpnProxy(localUrl: string, bindHost: string, proxyPort?: nu
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
-async function run(command: readonly string[], input: string | null): Promise<Run> {
+async function run(command: readonly string[], input: string | null, cleanups?: (() => void)[]): Promise<Run> {
   const p = Bun.spawn([...command], { stdin: input === null ? "ignore" : new Blob([input]), stdout: "pipe", stderr: "pipe" });
+  const kill = (): void => {
+    try {
+      p.kill();
+    } catch {
+    }
+  };
+  cleanups?.push(kill);
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  if (cleanups !== undefined) {
+    const idx = cleanups.indexOf(kill);
+    if (idx >= 0) cleanups.splice(idx, 1);
+  }
   return { code, out, err };
 }
 
@@ -350,7 +362,11 @@ function parseStarted(out: string): Started | null {
 }
 
 function projectOf(design: string): string {
-  const top = Bun.spawnSync(["git", "-C", design, "rev-parse", "--show-toplevel"], { stdout: "pipe", stderr: "ignore" });
+  const top = Bun.spawnSync(["git", "-C", design, "rev-parse", "--show-toplevel"], {
+    stdout: "pipe",
+    stderr: "ignore",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+  });
   return top.exitCode === 0 ? top.stdout.toString().trim() : dirname(design);
 }
 
@@ -362,20 +378,36 @@ export interface ServeTarget {
   readonly refresh: () => void;
 }
 
-export async function serve(target: ServeTarget): Promise<number> {
+export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<number> {
   const stopped = Promise.withResolvers<number>();
-  const stop = (): void => stopped.resolve(0);
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  let isStopped = false;
+  const stop = (): void => {
+    isStopped = true;
+    stopped.resolve(0);
+  };
+  if (signal !== undefined) {
+    if (signal.aborted) return 0;
+    signal.addEventListener("abort", stop, { once: true });
+  } else {
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+  }
   const cleanups: (() => void)[] = [];
   try {
-    return await Promise.race([stopped.promise, page(target, stopped.promise, cleanups)]);
+    return await Promise.race([stopped.promise, page(target, stopped.promise, () => isStopped, cleanups)]);
   } finally {
+    isStopped = true;
+    if (signal !== undefined) {
+      signal.removeEventListener("abort", stop);
+    } else {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    }
     for (const cleanup of cleanups) cleanup();
   }
 }
 
-async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (() => void)[]): Promise<number> {
+async function page(target: ServeTarget, stopped: Promise<number>, isStopped: () => boolean, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
   const design = target.source;
   const structure = join(target.design, "structure");
@@ -386,8 +418,43 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
   const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}`;
   const startArgs = ["start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
-  const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], null);
-  const start = await run([adeck, ...startArgs], null);
+  let timer: Timer | undefined;
+  let earlyChange = false;
+  let triggerRebuild: (() => void) | null = null;
+  const onWatch = bindCurrentIo((_event: string, file: string | Buffer | null) => {
+    if (isStopped() || file === null) return;
+    const changed = String(file);
+    if (changed.split(sep).some((part) => part.startsWith(".")) || changed.endsWith("~")) return;
+    if (triggerRebuild === null) {
+      earlyChange = true;
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(bindCurrentIo(() => {
+      if (!isStopped()) triggerRebuild?.();
+    }), 150);
+  });
+  const watcher: FSWatcher = watch(design, { recursive: true }, onWatch);
+  cleanups.push(() => {
+    clearTimeout(timer);
+    watcher.close();
+  });
+  const initialBuild: Promise<
+    | { readonly kind: "ok"; readonly began: number; readonly site: Awaited<ReturnType<typeof buildSite>> }
+    | { readonly kind: "error"; readonly error: unknown }
+  > = (async () => {
+    const began = performance.now();
+    try {
+      target.refresh();
+      return { kind: "ok" as const, began, site: await buildSite(structure) };
+    } catch (error) {
+      return { kind: "error" as const, error };
+    }
+  })();
+  const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], null, cleanups);
+  if (isStopped()) return 0;
+  const start = await run([adeck, ...startArgs], null, cleanups);
+  if (isStopped()) return 0;
   const started = start.code === 0 ? parseStarted(start.out) : null;
   if (started === null) {
     console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.out}${start.err}`);
@@ -399,9 +466,10 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
       ? { kind: "unregistered", reason: "本机没有 Artideck 的 agent 集成（~/.artideck/hook 下没有钩子程序），请到 Artideck 官网 https://artideck.dev 为所用的 agent 安装集成" }
       : subscription === null
         ? { kind: "unregistered", reason: hookError(prepared?.err ?? "") ?? "没有检测到启动 ssot serve 的 agent 会话" }
-        : (await run([hook, "subscribe"], subscription.line)).code === 0
+        : (await run([hook, "subscribe"], subscription.line, cleanups)).code === 0
           ? { kind: "registered", agent: subscription.agent, session: subscription.session }
           : { kind: "unregistered", reason: "Artideck 钩子程序登记失败" };
+  if (isStopped()) return 0;
   const vpnIp = detectVpnIpv4();
   const proxy: VpnProxyResult | null = vpnIp === null ? null : startVpnProxy(started.localUrl, vpnIp);
   if (proxy?.kind === "started") cleanups.push(proxy.close);
@@ -419,7 +487,11 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
     const bundle = projectViewer(title, diagrams, state, workbench, target.restore);
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
-    if (changed) writeFileSync(started.write, bundle.html);
+    if (changed) {
+      const tmp = `${started.write}.${process.pid}.${Date.now()}.tmp`;
+      writeFileSync(tmp, bundle.html);
+      renameSync(tmp, started.write);
+    }
     const list = bundle.entries.map((e) => `${e.section}\t${e.diagram}\t${e.route}\t${e.title}`).join("\n");
     if (list !== listed) {
       listed = list;
@@ -429,15 +501,30 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
   };
 
   let running = false, again = false;
+  let prebuilt: typeof initialBuild | null = initialBuild;
   const rebuild = async (): Promise<void> => {
+    if (isStopped()) return;
     if (running) { again = true; return; }
     running = true;
     do {
+      if (isStopped()) break;
       again = false;
-      const began = performance.now();
       try {
-        target.refresh();
-        const site = await buildSite(structure);
+        let began: number;
+        let site: Awaited<ReturnType<typeof buildSite>>;
+        if (prebuilt !== null) {
+          const first = await prebuilt;
+          prebuilt = null;
+          if (isStopped()) break;
+          if (first.kind === "error") throw first.error;
+          began = first.began;
+          site = first.site;
+        } else {
+          began = performance.now();
+          target.refresh();
+          site = await buildSite(structure);
+          if (isStopped()) break;
+        }
         if (site.kind === "ok") {
           diagrams = site.diagrams;
           workbench = site.workbench;
@@ -450,25 +537,19 @@ async function page(target: ServeTarget, stopped: Promise<number>, cleanups: (()
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });
         }
       } catch (error) {
-        console.error(String(error instanceof Error ? error.stack ?? error.message : error));
+        if (!isStopped()) console.error(String(error instanceof Error ? error.stack ?? error.message : error));
       }
-    } while (again);
+    } while (again && !isStopped());
     running = false;
   };
 
-  let timer: Timer | undefined;
-  const watcher: FSWatcher = watch(design, { recursive: true }, (_event, file) => {
-    if (file === null) return;
-    const changed = String(file);
-    if (changed.split(sep).some((part) => part.startsWith(".")) || changed.endsWith("~")) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void rebuild(), 150);
-  });
-  cleanups.push(() => {
-    clearTimeout(timer);
-    watcher.close();
-  });
-
+  triggerRebuild = () => {
+    void rebuild();
+  };
+  if (earlyChange) {
+    earlyChange = false;
+    prebuilt = null;
+  }
   await rebuild();
   return stopped;
 }

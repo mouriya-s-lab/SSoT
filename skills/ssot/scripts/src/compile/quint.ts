@@ -1,9 +1,12 @@
-// 编译阶段：Quint。只读 CLI 的 --out JSON（parse/compile/typecheck/run）与 --source-map；不读控制台文本。
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { cacheEnabled, cacheGet, cachePut, recordProfile, recordSlow, singleFlight } from "../cache";
 import { type Diagnostic, type Position, type Subject, diag, global } from "../diag";
 import { type Origin } from "../gen/contract";
-import { quintCommand } from "../install";
+import { loadQuintRuntime, quintCommand } from "../install";
+import { type ItfTrace, traceFromRaw } from "../itf";
+import { withTempDir } from "../tempdir";
 
 export interface QuintLoc {
   readonly source: string;
@@ -88,10 +91,10 @@ export interface QuintModule {
   readonly at: Position | null;
   readonly decls: readonly QuintDecl[];
   readonly contracts: readonly string[];
-  /** 文件开头 `module` 之前的 `//` 注释行（去掉 `//`）：这张接线图的担心、盒子与步骤怎样顺接。 */
   readonly header: readonly string[];
-  /** 编译时 `quint typecheck --out` 写下的未展平 IR（对暂存文件、读本次新生成的 contract.qnt）；初态检查直接读它。 */
   readonly typecheckOut: string;
+  readonly compiledIr?: unknown;
+  readonly stage?: unknown;
 }
 
 export type QuintCompile =
@@ -116,13 +119,15 @@ process.on("exit", () => {
   for (const pid of live) killGroup(pid);
 });
 
-/** 同时运行的 quint 进程数；留一个核给并行的 QuickCheck。 */
-const SLOTS = Math.max(1, availableParallelism() - 1);
+function slotLimit(): number {
+  const env = Number(process.env.SSOT_QUINT_SLOTS);
+  return Number.isFinite(env) && env >= 1 ? Math.floor(env) : Math.max(1, availableParallelism() - 1);
+}
 let running = 0;
 const waiting: (() => void)[] = [];
 
 async function acquire(): Promise<void> {
-  if (running < SLOTS) {
+  if (running < slotLimit()) {
     running++;
     return;
   }
@@ -195,11 +200,822 @@ export async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await Bun.file(path).text()) as T;
 }
 
-/** 单独类型检查生成的 contract.qnt（被 import 的文件里的语法错误不一定会传到 import 方）。 */
-export async function typecheckFile(file: string, outDir: string, tag: string): Promise<readonly QuintError[]> {
-  const out = join(outDir, `${tag}.typecheck.json`);
-  await quint(["typecheck", file, "--out", out]);
-  return (await readJson<{ errors: QuintError[] }>(out)).errors;
+const irMemCache = new Map<string, unknown>();
+
+export function compiledIrOf<T = unknown>(module: QuintModule): T {
+  if (module.compiledIr !== undefined) return module.compiledIr as T;
+  return JSON.parse(readFileSync(module.typecheckOut, "utf8")) as T;
+}
+
+interface InProcessStage {
+  readonly stage: string;
+  readonly path?: string;
+  readonly errors?: readonly QuintError[];
+  readonly modules?: readonly { readonly id: number; readonly name: string; readonly declarations: readonly Declaration[] }[];
+  readonly table?: unknown;
+  readonly sourceMap?: unknown;
+  readonly resolver?: { readonly table: unknown };
+}
+
+const analyzedStageCache = new Map<string, { readonly ok: boolean; readonly stage: InProcessStage }>();
+const analyzedStageInflight = new Map<string, Promise<{ readonly ok: boolean; readonly stage: InProcessStage }>>();
+
+async function analyzeInProcess(file: string, knownDigest?: string | null): Promise<{ readonly ok: boolean; readonly stage: InProcessStage }> {
+  const rawDigest = knownDigest !== undefined ? knownDigest : cacheEnabled() ? quintBundleDigest(file) : null;
+  const digest = rawDigest !== null ? `${resolve(file)}\0${rawDigest}` : null;
+  if (digest !== null) {
+    const cached = analyzedStageCache.get(digest);
+    if (cached !== undefined) return cached;
+    const inflight = analyzedStageInflight.get(digest);
+    if (inflight !== undefined) return inflight;
+  }
+  const run = (async (): Promise<{ readonly ok: boolean; readonly stage: InProcessStage }> => {
+    const rt = await loadQuintRuntime();
+    const loaded = await rt.load({ input: file });
+    if (loaded.isLeft()) return { ok: false, stage: (loaded.value as { readonly stage: InProcessStage }).stage };
+    const parsed = await rt.parse(loaded.value);
+    if (parsed.isLeft()) return { ok: false, stage: (parsed.value as { readonly stage: InProcessStage }).stage };
+    const typed = await rt.typecheck(parsed.value);
+    if (typed.isLeft()) return { ok: false, stage: (typed.value as { readonly stage: InProcessStage }).stage };
+    const res = { ok: true, stage: typed.value as InProcessStage };
+    if (digest !== null) {
+      if (analyzedStageCache.size >= 64) analyzedStageCache.clear();
+      analyzedStageCache.set(digest, res);
+    }
+    return res;
+  })();
+  if (digest !== null) {
+    analyzedStageInflight.set(digest, run);
+    try {
+      return await run;
+    } finally {
+      if (analyzedStageInflight.get(digest) === run) analyzedStageInflight.delete(digest);
+    }
+  }
+  return run;
+}
+
+export interface VirtualStage {
+  readonly files: ReadonlyMap<string, string>;
+  readonly materialize: () => void;
+}
+
+function quintBundleDigest(file: string, virtual?: VirtualStage): string | null {
+  try {
+    const main = resolve(file);
+    const rootDir = dirname(main);
+    const seen = new Set<string>();
+    const hasher = new Bun.CryptoHasher("sha256");
+    const visit = (current: string): boolean => {
+      const abs = resolve(current);
+      if (seen.has(abs)) return true;
+      const vtext = virtual?.files.get(abs);
+      if (vtext === undefined && !existsSync(abs)) return false;
+      seen.add(abs);
+      const text = vtext ?? readFileSync(abs, "utf8");
+      hasher.update(`${relative(rootDir, abs)}\0${text}\0`);
+      for (const m of text.matchAll(/\bfrom\s+"(\.[^"]+)"/g)) {
+        const raw = m[1]!;
+        const target = resolve(dirname(abs), raw.endsWith(".qnt") ? raw : `${raw}.qnt`);
+        if (!visit(target)) return false;
+      }
+      return true;
+    };
+    return visit(main) ? hasher.digest("hex") : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractQuintModules(text: string): ReadonlyMap<string, string> | null {
+  const modules = new Map<string, string>();
+  const len = text.length;
+  let i = 0;
+  const skipWsAndComments = (): void => {
+    while (i < len) {
+      const c = text[i]!;
+      if (c === " " || c === "\t" || c === "\n" || c === "\r") { i++; continue; }
+      if (c === "/" && text[i + 1] === "/") {
+        i += 2;
+        while (i < len && text[i] !== "\n") i++;
+        continue;
+      }
+      if (c === "/" && text[i + 1] === "*") {
+        i += 2;
+        while (i + 1 < len && !(text[i] === "*" && text[i + 1] === "/")) i++;
+        i += 2;
+        continue;
+      }
+      break;
+    }
+  };
+  while (i < len) {
+    skipWsAndComments();
+    if (i >= len) break;
+    if (!text.startsWith("module", i) || !/\s/.test(text[i + 6] ?? "")) return null;
+    const start = i;
+    i += 6;
+    skipWsAndComments();
+    const nameMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i));
+    if (nameMatch === null) return null;
+    const name = nameMatch[0]!;
+    i += name.length;
+    skipWsAndComments();
+    if (text[i] !== "{") return null;
+    let depth = 0;
+    while (i < len) {
+      const c = text[i]!;
+      if (c === '"') {
+        i++;
+        while (i < len && text[i] !== '"') {
+          if (text[i] === "\\") i++;
+          i++;
+        }
+        i++;
+        continue;
+      }
+      if (c === "/" && text[i + 1] === "/") {
+        i += 2;
+        while (i < len && text[i] !== "\n") i++;
+        continue;
+      }
+      if (c === "/" && text[i + 1] === "*") {
+        i += 2;
+        while (i + 1 < len && !(text[i] === "*" && text[i + 1] === "/")) i++;
+        i += 2;
+        continue;
+      }
+      if (c === "{") depth++;
+      else if (c === "}") {
+        depth--;
+        if (depth === 0) {
+          i++;
+          break;
+        }
+      }
+      i++;
+    }
+    if (depth !== 0) return null;
+    modules.set(name, text.slice(start, i));
+  }
+  return modules;
+}
+
+function stripQuintComments(text: string): string {
+  const len = text.length;
+  let out = "";
+  let i = 0;
+  while (i < len) {
+    const c = text[i]!;
+    if (c === '"') {
+      const start = i++;
+      while (i < len && text[i] !== '"') {
+        if (text[i] === "\\") i++;
+        i++;
+      }
+      if (i < len) i++;
+      out += text.slice(start, i);
+      continue;
+    }
+    if (c === "/" && text[i + 1] === "/") {
+      i += 2;
+      while (i < len && text[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i + 1 < len && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 2;
+      out += " ";
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
+}
+
+interface NormalizedQuintFile {
+  readonly canonical: string;
+  readonly origLines: readonly number[];
+  readonly origToCode: ReadonlyMap<number, number>;
+  readonly sourceLines: readonly string[];
+  readonly lineStarts: readonly number[];
+}
+
+function normalizeQuintLineComments(source: string): NormalizedQuintFile | null {
+  if (source.includes("/*")) return null;
+  const sourceLines = source.split("\n");
+  const lineStarts: number[] = new Array(sourceLines.length);
+  let pos = 0;
+  for (let i = 0; i < sourceLines.length; i++) {
+    lineStarts[i] = pos;
+    pos += sourceLines[i]!.length + 1;
+  }
+  const codeLines: string[] = [];
+  const origLines: number[] = [];
+  const origToCode = new Map<number, number>();
+  for (let i = 0; i < sourceLines.length; i++) {
+    const line = sourceLines[i]!;
+    let inStr = false;
+    let esc = false;
+    let cut = line.length;
+    for (let j = 0; j < line.length; j++) {
+      const ch = line[j]!;
+      if (inStr) {
+        if (esc) { esc = false; continue; }
+        if (ch === "\\") { esc = true; continue; }
+        if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === "/" && line[j + 1] === "/") { cut = j; break; }
+      }
+    }
+    const code = line.slice(0, cut).trimEnd();
+    if (code.trim().length > 0) {
+      const idx = codeLines.length;
+      codeLines.push(code);
+      origLines.push(i + 1);
+      origToCode.set(i + 1, idx);
+    }
+  }
+  return { canonical: codeLines.join("\n"), origLines, origToCode, sourceLines, lineStarts };
+}
+
+function quintCommentText(line: string): string | null {
+  const t = line.trim();
+  return t.startsWith("//") ? t.slice(2).trim() : null;
+}
+
+function quintHeaderFromLines(sourceLines: readonly string[]): string[] {
+  const header: string[] = [];
+  for (const line of sourceLines) {
+    const c = quintCommentText(line);
+    if (c === null) break;
+    header.push(c);
+  }
+  return header;
+}
+
+interface DeclSpanCode {
+  readonly nameCodeLine: number;
+  readonly bodyEndCodeLine: number;
+  readonly bodyEndCol: number;
+}
+
+function rebuildDeclSource(sourceText: string, norm: NormalizedQuintFile, span: DeclSpanCode): DeclSource | null {
+  const nameLine1 = norm.origLines[span.nameCodeLine];
+  const endLine1 = norm.origLines[span.bodyEndCodeLine];
+  if (nameLine1 === undefined || endLine1 === undefined) return null;
+  const nameLine0 = nameLine1 - 1;
+  const endLine0 = endLine1 - 1;
+  const lineStart = norm.lineStarts[nameLine0]!;
+  const endIdx = norm.lineStarts[endLine0]! + span.bodyEndCol;
+  const indent = norm.sourceLines[nameLine0]!.match(/^[ \t]*/)![0];
+  const text = sourceText
+    .slice(lineStart + indent.length, endIdx + 1)
+    .split("\n")
+    .map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l.trimStart()))
+    .join("\n");
+  const comment: string[] = [];
+  for (let i = nameLine0 - 1; i >= 0; i--) {
+    const c = quintCommentText(norm.sourceLines[i]!);
+    if (c === null || c.startsWith("---")) break;
+    comment.unshift(c);
+  }
+  return { text, comment };
+}
+
+function quintSimDigest(file: string, stripComments = true, mainOverride?: string, virtual?: VirtualStage): { readonly digest: string; readonly text: string } | null {
+  try {
+    const main = resolve(file);
+    const rootDir = dirname(main);
+    const fileCache = new Map<string, { readonly text: string; readonly modules: ReadonlyMap<string, string> | null }>();
+    const loadFile = (abs: string) => {
+      let entry = fileCache.get(abs);
+      if (entry === undefined) {
+        const vtext = virtual?.files.get(abs);
+        if (vtext === undefined && !existsSync(abs)) return null;
+        const text = vtext ?? readFileSync(abs, "utf8");
+        entry = { text, modules: extractQuintModules(text) };
+        fileCache.set(abs, entry);
+      }
+      return entry;
+    };
+    const seenWhole = new Set<string>();
+    const seenMods = new Set<string>();
+    const hasher = new Bun.CryptoHasher("sha256");
+    const chunks: string[] = [];
+    const norm = (s: string): string => (stripComments ? stripQuintComments(s) : s);
+    const visitImports = (abs: string, body: string): boolean => {
+      for (const m of body.matchAll(/\bimport\s+([A-Za-z_][A-Za-z0-9_]*)(?:\.\*|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?\s+from\s+"(\.[^"]+)"/g)) {
+        const modName = m[1]!;
+        const raw = m[2]!;
+        const target = resolve(dirname(abs), raw.endsWith(".qnt") ? raw : `${raw}.qnt`);
+        if (!visitModule(target, modName)) return false;
+      }
+      for (const m of body.matchAll(/\bimport\s+([A-Za-z_][A-Za-z0-9_]*)(?:\.\*|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?(?!\s+from\b)/g)) {
+        const modName = m[1]!;
+        const after = body.slice((m.index ?? 0) + m[0]!.length, (m.index ?? 0) + m[0]!.length + 32);
+        if (/^\s+from\b/.test(after)) continue;
+        if (!visitModule(abs, modName)) return false;
+      }
+      for (const m of body.matchAll(/\bfrom\s+"(\.[^"]+)"/g)) {
+        const raw = m[1]!;
+        const before = body.slice(Math.max(0, (m.index ?? 0) - 80), m.index ?? 0);
+        if (/\bimport\s+[A-Za-z_][A-Za-z0-9_]*(?:\.\*|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?\s+$/.test(before)) continue;
+        const target = resolve(dirname(abs), raw.endsWith(".qnt") ? raw : `${raw}.qnt`);
+        if (!visitWhole(target)) return false;
+      }
+      return true;
+    };
+    const visitWhole = (current: string, overrideBody?: string): boolean => {
+      const abs = resolve(current);
+      if (seenWhole.has(abs)) return true;
+      const loaded = loadFile(abs);
+      if (loaded === null) return false;
+      seenWhole.add(abs);
+      const body = overrideBody !== undefined ? overrideBody : norm(loaded.text);
+      chunks.push(body);
+      hasher.update(`whole\0${relative(rootDir, abs)}\0${body}\0`);
+      return visitImports(abs, loaded.text);
+    };
+    const visitModule = (current: string, modName: string): boolean => {
+      const abs = resolve(current);
+      if (seenWhole.has(abs)) return true;
+      const key = `${abs}\0${modName}`;
+      if (seenMods.has(key)) return true;
+      const loaded = loadFile(abs);
+      if (loaded === null) return false;
+      const block = loaded.modules?.get(modName);
+      if (block === undefined) return visitWhole(abs);
+      seenMods.add(key);
+      const body = norm(block);
+      chunks.push(body);
+      hasher.update(`mod\0${relative(rootDir, abs)}\0${modName}\0${body}\0`);
+      return visitImports(abs, block);
+    };
+    return visitWhole(main, mainOverride) ? { digest: hasher.digest("hex"), text: chunks.join("\n") } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function typecheckFile(file: string, _outDir: string, _tag: string): Promise<readonly QuintError[]> {
+  const t0 = performance.now();
+  let cacheKey: string | null = null;
+  let bundleDigest: string | null = null;
+  if (cacheEnabled()) {
+    bundleDigest = quintBundleDigest(file);
+    if (bundleDigest !== null) {
+      cacheKey = `qtc-${new Bun.CryptoHasher("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
+    }
+  }
+  const tryRead = (): readonly QuintError[] | null => {
+    if (cacheKey === null) return null;
+    const hit = cacheGet(cacheKey);
+    if (hit === null) return null;
+    try {
+      const lit = JSON.stringify(resolve(file)).slice(1, -1);
+      const parsed = JSON.parse(hit.replaceAll("__SSOT_QTC_FILE__", lit)) as readonly QuintError[];
+      recordProfile("quint:typecheck", true, performance.now() - t0);
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+  const compute = async (): Promise<readonly QuintError[]> => {
+    const res = await analyzeInProcess(file, bundleDigest);
+    recordProfile("quint:typecheck", false, performance.now() - t0);
+    const errors = res.ok ? [] : (res.stage.errors ?? []);
+    if (cacheKey !== null) {
+      let encoded = JSON.stringify(errors);
+      const abs = resolve(file);
+      encoded = encoded.replaceAll(JSON.stringify(abs).slice(1, -1), "__SSOT_QTC_FILE__");
+      try {
+        const real = realpathSync(abs);
+        if (real !== abs) encoded = encoded.replaceAll(JSON.stringify(real).slice(1, -1), "__SSOT_QTC_FILE__");
+      } catch {
+      }
+      cachePut(cacheKey, encoded);
+    }
+    return errors;
+  };
+  return cacheKey !== null ? singleFlight(cacheKey, tryRead, compute) : compute();
+}
+
+async function analyzeSourceInProcess(source: string, path: string, knownDigest: string | null): Promise<{ readonly ok: boolean; readonly stage: InProcessStage }> {
+  if (knownDigest !== null) {
+    const cached = analyzedStageCache.get(knownDigest);
+    if (cached !== undefined) return cached;
+    const inflight = analyzedStageInflight.get(knownDigest);
+    if (inflight !== undefined) return inflight;
+  }
+  const run = (async (): Promise<{ readonly ok: boolean; readonly stage: InProcessStage }> => {
+    const rt = await loadQuintRuntime();
+    const loaded = {
+      stage: "loading",
+      args: { input: path },
+      path,
+      sourceCode: new Map([[path, source]]),
+      warnings: [],
+    };
+    const parsed = await rt.parse(loaded);
+    if (parsed.isLeft()) return { ok: false, stage: (parsed.value as { readonly stage: InProcessStage }).stage };
+    const typed = await rt.typecheck(parsed.value);
+    if (typed.isLeft()) return { ok: false, stage: (typed.value as { readonly stage: InProcessStage }).stage };
+    const res = { ok: true, stage: typed.value as InProcessStage };
+    if (knownDigest !== null) {
+      if (analyzedStageCache.size >= 64) analyzedStageCache.clear();
+      analyzedStageCache.set(knownDigest, res);
+    }
+    return res;
+  })();
+  if (knownDigest !== null) {
+    analyzedStageInflight.set(knownDigest, run);
+    try {
+      return await run;
+    } finally {
+      if (analyzedStageInflight.get(knownDigest) === run) analyzedStageInflight.delete(knownDigest);
+    }
+  }
+  return run;
+}
+
+export async function typecheckSource(source: string, filename: string): Promise<readonly QuintError[]> {
+  const t0 = performance.now();
+  const hasRelativeImport = /\bfrom\s+"\.[^"]+"/.test(source);
+  let cacheKey: string | null = null;
+  let bundleDigest: string | null = null;
+  if (cacheEnabled() && !hasRelativeImport) {
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(`\0${source}\0`);
+    bundleDigest = hasher.digest("hex");
+    cacheKey = `qtc-${new Bun.CryptoHasher("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
+  }
+  const tryRead = (): readonly QuintError[] | null => {
+    if (cacheKey === null) return null;
+    const hit = cacheGet(cacheKey);
+    if (hit === null) return null;
+    try {
+      const lit = JSON.stringify(filename).slice(1, -1);
+      const parsed = JSON.parse(hit.replaceAll("__SSOT_QTC_FILE__", lit)) as readonly QuintError[];
+      recordProfile("quint:typecheck", true, performance.now() - t0);
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+  const compute = async (): Promise<readonly QuintError[]> => {
+    if (!hasRelativeImport) {
+      const virtualPath = resolve(filename);
+      const res = await analyzeSourceInProcess(source, virtualPath, bundleDigest);
+      recordProfile("quint:typecheck", false, performance.now() - t0);
+      const errors = res.ok ? [] : (res.stage.errors ?? []);
+      if (cacheKey !== null) {
+        const encoded = JSON.stringify(errors).replaceAll(JSON.stringify(virtualPath).slice(1, -1), "__SSOT_QTC_FILE__");
+        cachePut(cacheKey, encoded);
+      }
+      return errors;
+    }
+    return withTempDir("/tmp/ssot-gen-", async (dir) => {
+      const file = join(dir, filename);
+      writeFileSync(file, source);
+      const res = await analyzeInProcess(file, bundleDigest);
+      recordProfile("quint:typecheck", false, performance.now() - t0);
+      const errors = res.ok ? [] : (res.stage.errors ?? []);
+      if (cacheKey !== null) {
+        let encoded = JSON.stringify(errors);
+        const abs = resolve(file);
+        encoded = encoded.replaceAll(JSON.stringify(abs).slice(1, -1), "__SSOT_QTC_FILE__");
+        try {
+          const real = realpathSync(abs);
+          if (real !== abs) encoded = encoded.replaceAll(JSON.stringify(real).slice(1, -1), "__SSOT_QTC_FILE__");
+        } catch {
+        }
+        cachePut(cacheKey, encoded);
+      }
+      return { kind: "discard", value: errors } as const;
+    });
+  };
+  return cacheKey !== null ? singleFlight(cacheKey, tryRead, compute) : compute();
+}
+
+export async function quintTypecheckText(file: string, source: string): Promise<readonly QuintError[]> {
+  if (!/\bfrom\s+"\.[^"]+"/.test(source)) {
+    try {
+      return await typecheckSource(source, file);
+    } catch (err) {
+      return [{ explanation: err instanceof Error ? err.message : String(err), locs: [] }];
+    }
+  }
+  writeFileSync(file, source);
+  try {
+    return await typecheckFile(file, dirname(file), "probe");
+  } catch (err) {
+    return [{ explanation: err instanceof Error ? err.message : String(err), locs: [] }];
+  }
+}
+
+export interface RustSimOptions {
+  readonly file: string;
+  readonly stage?: unknown;
+  readonly virtual?: VirtualStage;
+  readonly main: string;
+  readonly init?: string;
+  readonly step?: string;
+  readonly invariant: string | null;
+  readonly maxSamples: number;
+  readonly nTraces: number;
+  readonly maxSteps: number;
+  readonly seed: string;
+  readonly mbt: boolean;
+  readonly outItfDir: string;
+  readonly workDir: string;
+  readonly deadlineMs: number;
+}
+
+export type RustSimResult =
+  | { readonly kind: "timeout"; readonly ms: number }
+  | { readonly kind: "ok" | "violation"; readonly traces: readonly ItfTrace[]; readonly ms: number }
+  | { readonly kind: "failed"; readonly status: string; readonly errors: readonly QuintError[]; readonly ms: number };
+
+let cachedRustExe: Promise<string> | null = null;
+
+export async function rustEvaluatorExe(): Promise<string> {
+  const envExe = process.env.SSOT_RUST_EVALUATOR?.trim();
+  if (envExe && envExe.length > 0) return envExe;
+  if (cachedRustExe === null) {
+    cachedRustExe = loadQuintRuntime().then((rt) => rt.getRustEvaluatorPath());
+  }
+  return cachedRustExe;
+}
+
+const I64_MIN = -(1n << 63n);
+const I64_MAX = (1n << 63n) - 1n;
+const rawJsonFn = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
+
+function fastRustReplacer(_key: string, value: unknown): unknown {
+  if (typeof value === "bigint") return rawJsonFn!(value.toString());
+  if (value !== null && typeof value === "object") {
+    const v = (value as { value?: unknown }).value;
+    if (typeof v === "bigint" && (v < I64_MIN || v > I64_MAX)) {
+      return { ...(value as Record<string, unknown>), value: v.toString() };
+    }
+    if (value instanceof Map) return Object.fromEntries(value);
+    if (value instanceof Set) return Array.from(value);
+  }
+  return value;
+}
+
+function stringifyRustPayload(
+  rt: Awaited<ReturnType<typeof loadQuintRuntime>>,
+  payload: unknown,
+): string {
+  if (typeof rawJsonFn !== "function") {
+    return rt.stringifyBig(payload, rt.rustEvaluatorReplacer);
+  }
+  return JSON.stringify(payload, fastRustReplacer);
+}
+
+interface CachedSimParsed {
+  readonly status: "ok" | "violation";
+  readonly ms: number;
+  readonly traces: readonly ItfTrace[];
+}
+
+const simMemCache = new Map<string, CachedSimParsed>();
+
+function decodeFastTraces(entry: CachedSimParsed, outItfDir: string): RustSimResult {
+  const traces = new Array<ItfTrace>(entry.traces.length);
+  for (let i = 0; i < entry.traces.length; i++) {
+    const t = entry.traces[i]!;
+    traces[i] = { ...t, file: join(outItfDir, `t_${i}.itf.json`) };
+  }
+  return { kind: entry.status, traces, ms: entry.ms };
+}
+
+export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimResult> {
+  const t0 = performance.now();
+  const exe = await rustEvaluatorExe();
+  const envThreads = Number(process.env.SSOT_QUINT_THREADS);
+  const maxThreads = Number.isFinite(envThreads) && envThreads >= 1 ? Math.floor(envThreads) : Math.min(4, availableParallelism());
+  const nthreads = Math.max(1, Math.min(opts.maxSamples, maxThreads));
+  let fastKey: string | null = null;
+  const tryFastHit = (): RustSimResult | null => {
+    if (fastKey === null) return null;
+    const inMem = simMemCache.get(fastKey);
+    if (inMem !== undefined) return decodeFastTraces(inMem, opts.outItfDir);
+    const hit = cacheGet(fastKey);
+    if (hit === null) return null;
+    try {
+      const stored = JSON.parse(hit) as { readonly jsonLine: string; readonly ms: number; readonly hasErrors: boolean };
+      if (stored.hasErrors) return null;
+      const parsed = JSON.parse(stored.jsonLine) as {
+        readonly status: string;
+        readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
+      };
+      if (parsed.status === "ok" || parsed.status === "violation") {
+        const traces = (parsed.bestTraces ?? []).map((t, index) =>
+          traceFromRaw(
+            join(opts.outItfDir, `t_${index}.itf.json`),
+            t.states,
+            t.result ? "ok" : parsed.status === "violation" ? "violation" : parsed.status,
+          ),
+        );
+        const entry: CachedSimParsed = { status: parsed.status, ms: stored.ms, traces };
+        if (simMemCache.size >= 512) simMemCache.clear();
+        simMemCache.set(fastKey, entry);
+        return { kind: entry.status, traces, ms: entry.ms };
+      }
+    } catch {
+    }
+    return null;
+  };
+  if (cacheEnabled() && opts.deadlineMs >= 600_000) {
+    const bundle = quintSimDigest(opts.file, true, undefined, opts.virtual);
+    if (bundle !== null) {
+      try {
+        const st = statSync(exe);
+        const hasher = new Bun.CryptoHasher("sha256");
+        hasher.update(
+          `qsimf-v2\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}\0${nthreads}`,
+        );
+        fastKey = `qsimf-${hasher.digest("hex")}`;
+      } catch {
+        fastKey = null;
+      }
+    }
+  }
+  const tryReadSim = (): RustSimResult | null => {
+    const hit = tryFastHit();
+    if (hit !== null) recordProfile("quint:sim", true, performance.now() - t0);
+    return hit;
+  };
+  const runBody = async (): Promise<RustSimResult> => {
+    opts.virtual?.materialize();
+    const rt = await loadQuintRuntime();
+    let stage: InProcessStage;
+    if (opts.stage !== undefined) {
+      stage = opts.stage as InProcessStage;
+    } else {
+      const analyzed = await analyzeInProcess(opts.file);
+      if (!analyzed.ok) {
+        return { kind: "failed", status: "error", errors: analyzed.stage.errors ?? [], ms: 0 };
+      }
+      stage = analyzed.stage;
+    }
+    const initRes = rt.toExpr(stage, opts.init ?? "init", { kind: "action", flag: "init" });
+    const stepRes = rt.toExpr(stage, opts.step ?? "step", { kind: "action", flag: "step" });
+    const invRes = rt.toExpr(stage, opts.invariant ?? "true");
+    const argErrs: QuintError[] = [];
+    for (const r of [initRes, stepRes, invRes]) {
+      if (r.isLeft()) {
+        const errs = Array.isArray(r.value) ? r.value : [r.value];
+        for (const e of errs) argErrs.push(rt.mkErrorMessage(stage.sourceMap)(e));
+      }
+    }
+    if (argErrs.length > 0) return { kind: "failed", status: "error", errors: argErrs, ms: 0 };
+
+    let seed: bigint;
+    try {
+      seed = BigInt(opts.seed);
+    } catch {
+      return { kind: "failed", status: "error", errors: [{ explanation: `Invalid seed: ${opts.seed}`, locs: [] }], ms: 0 };
+    }
+    if (seed < 0n) {
+      return { kind: "failed", status: "error", errors: [{ explanation: `Negative seed: ${opts.seed}`, locs: [] }], ms: 0 };
+    }
+
+    const payloadBase = {
+      parsed: {
+        modules: [],
+        table: stage.resolver!.table,
+        main: opts.main,
+        init: initRes.value,
+        step: stepRes.value,
+        invariants: [invRes.value],
+        observations: [],
+      },
+      source: "",
+      nruns: opts.maxSamples,
+      nsteps: opts.maxSteps,
+      ntraces: opts.nTraces,
+      nthreads,
+      stopping_observations: [],
+      seed,
+      mbt: opts.mbt,
+      verbosity: 0,
+    };
+    let cacheKey: string | null = null;
+    let cachedPayloadBase: string | null = null;
+    const decodeJsonLine = (jsonLine: string, ms: number): RustSimResult => {
+      const parsed = JSON.parse(jsonLine) as {
+        readonly status: string;
+        readonly errors: readonly unknown[];
+        readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
+      };
+      const errors: QuintError[] = (parsed.errors ?? []).map((e) => rt.mkErrorMessage(stage.sourceMap)(rt.reviveQuintError(e)));
+      if (parsed.status === "ok" || parsed.status === "violation") {
+        const traces = (parsed.bestTraces ?? []).map((t, index) =>
+          traceFromRaw(
+            join(opts.outItfDir, `t_${index}.itf.json`),
+            t.states,
+            t.result ? "ok" : parsed.status === "violation" ? "violation" : parsed.status,
+          ),
+        );
+        const entry: CachedSimParsed = { status: parsed.status, ms, traces };
+        if (fastKey !== null) {
+          if (simMemCache.size >= 512) simMemCache.clear();
+          simMemCache.set(fastKey, entry);
+        }
+        return { kind: entry.status, traces, ms: entry.ms };
+      }
+      return { kind: "failed", status: parsed.status ?? "无状态", errors, ms };
+    };
+    if (fastKey === null && cacheEnabled() && opts.deadlineMs >= 600_000) {
+      cachedPayloadBase = stringifyRustPayload(rt, payloadBase);
+      try {
+        const st = statSync(exe);
+        const hasher = new Bun.CryptoHasher("sha256");
+        hasher.update(`quint-sim-v1\0${exe}\0${st.size}\0${st.mtimeMs}\0`);
+        hasher.update(cachedPayloadBase);
+        cacheKey = `qsim-${hasher.digest("hex")}`;
+        const hit = cacheGet(cacheKey);
+        if (hit !== null) {
+          const stored = JSON.parse(hit) as { readonly jsonLine: string; readonly ms: number };
+          const result = decodeJsonLine(stored.jsonLine, stored.ms);
+          if (fastKey !== null) cachePut(fastKey, JSON.stringify({ jsonLine: stored.jsonLine, ms: stored.ms, hasErrors: result.kind === "failed" }));
+          recordProfile("quint:sim", true, performance.now() - t0);
+          return result;
+        }
+      } catch {
+        cacheKey = null;
+      }
+    }
+    const payload = cachedPayloadBase !== null
+      ? cachedPayloadBase.replace('"source":""', `"source":${JSON.stringify(stage.path ?? opts.file)}`)
+      : stringifyRustPayload(rt, { ...payloadBase, source: stage.path ?? opts.file });
+
+    await acquire();
+    let payloadFile: string | null = null;
+    try {
+      let stdinInput: ReturnType<typeof Bun.file> | Uint8Array;
+      if (payload.length > 32768) {
+        mkdirSync(opts.workDir, { recursive: true });
+        payloadFile = join(opts.workDir, `.qsim-${process.pid}-${Math.random().toString(36).slice(2)}.json`);
+        writeFileSync(payloadFile, payload);
+        stdinInput = Bun.file(payloadFile);
+      } else {
+        stdinInput = new TextEncoder().encode(payload);
+      }
+      const proc = Bun.spawn([exe, "simulate-from-stdin"], {
+        stdin: stdinInput,
+        stdout: "pipe",
+        stderr: "pipe",
+        detached: true,
+        cwd: opts.workDir,
+      });
+      const started = performance.now();
+      live.add(proc.pid);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        killGroup(proc.pid);
+      }, opts.deadlineMs);
+      let stdout = "";
+      let stderr = "";
+      let exitCode = 0;
+      try {
+        [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      } finally {
+        clearTimeout(timer);
+        killGroup(proc.pid);
+        live.delete(proc.pid);
+        if (payloadFile !== null) rmSync(payloadFile, { force: true });
+      }
+      const elapsed = performance.now() - started;
+      recordProfile("quint:rust-proc", false, elapsed);
+      recordSlow("quint:rust-proc", elapsed, `${opts.main}:${opts.invariant ?? "none"} (${opts.maxSamples}x${opts.maxSteps},n=${opts.nTraces})`);
+      const ms = Math.round(elapsed);
+      if (timedOut || elapsed > opts.deadlineMs) return { kind: "timeout", ms };
+      if (exitCode !== 0) {
+        return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator exited with code ${exitCode}${stderr.trim() ? `\n${stderr.trim()}` : ""}`, locs: [] }], ms };
+      }
+      const jsonLine = stdout.split("\n").find((l) => l.trimStart().startsWith("{"));
+      if (jsonLine === undefined) {
+        return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator produced no JSON output`, locs: [] }], ms };
+      }
+      const result = decodeJsonLine(jsonLine, ms);
+      recordProfile("quint:sim", false, performance.now() - t0);
+      if (cacheKey !== null) cachePut(cacheKey, JSON.stringify({ jsonLine, ms }), true);
+      if (fastKey !== null) cachePut(fastKey, JSON.stringify({ jsonLine, ms, hasErrors: result.kind === "failed" }), true);
+      return result;
+    } finally {
+      release();
+    }
+  };
+  return fastKey !== null ? singleFlight(fastKey, tryReadSim, runBody) : runBody();
 }
 
 function declKind(d: Declaration): DeclKind | null {
@@ -286,7 +1102,6 @@ function callErrorSubjects(
   };
 }
 
-/** 编译一个行为文件（模块名 = 文件名）。generated：生成的 Quint 模块名集合（含 contract）。 */
 export async function compileBehavior(
   file: string,
   moduleName: string,
@@ -294,21 +1109,150 @@ export async function compileBehavior(
   outDir: string,
   mapFile: (f: string) => string,
   attribution: QuintAttribution,
+  contractValid = false,
+  writeIrFile = true,
+  virtual?: VirtualStage,
 ): Promise<QuintCompile> {
+  const t0 = performance.now();
   const out = join(outDir, `${moduleName}.compile.json`);
-  const sm = join(outDir, `${moduleName}.sourcemap.json`);
-  // 用 typecheck 的 --out：它带未展平的 modules、table、types。compile 的展平器在合法的嵌套模块 import 上会误报（Quint 0.33.1）。
-  // typecheck 与 parse 读同一个文件、写各自的输出，并发运行；parse 的源码映射只在 typecheck 走到类型检查阶段时才用到。
-  await Promise.all([
-    quint(["typecheck", file, "--out", out]),
-    quint(["parse", file, "--source-map", sm, "--out", join(outDir, `${moduleName}.parse.json`)]),
-  ]);
-  const c = await readJson<CompileOutput>(out);
-  if ((c.errors.length > 0 && c.stage !== "typechecking") || !c.modules || !c.table) return { kind: "failed", diagnostics: errorDiagnostics(c.errors, mapFile) };
-  const map = await readJson<SourceMap>(sm);
-  if (c.errors.length > 0) {
-    return { kind: "failed", diagnostics: errorDiagnostics(c.errors, mapFile, "compile.quint", callErrorSubjects(c, map, file, generated, mapFile, attribution)) };
+  const mappedFile = mapFile(file);
+  const stageDir = dirname(dirname(file));
+  const absFile = resolve(file);
+  const mainSourceText = virtual?.files.get(absFile) ?? (existsSync(file) ? readFileSync(file, "utf8") : null);
+  const mainNorm = mainSourceText !== null && contractValid ? normalizeQuintLineComments(mainSourceText) : null;
+  let cacheKey: string | null = null;
+  let ciMode = false;
+  if (cacheEnabled()) {
+    const scoped = contractValid
+      ? quintSimDigest(file, false, mainNorm !== null ? mainNorm.canonical : undefined, virtual)
+      : null;
+    const digest = scoped !== null ? scoped.digest : quintBundleDigest(file, virtual);
+    if (digest !== null) {
+      ciMode = scoped !== null && mainNorm !== null;
+      const relevantGen = scoped !== null
+        ? [...generated].filter((g) => scoped.text.includes(g)).sort().join(",")
+        : [...generated].sort().join(",");
+      const hasher = new Bun.CryptoHasher("sha256");
+      hasher.update(`${ciMode ? "qcb-ci-v2" : scoped !== null ? "qcb-s3" : "qcb-v3"}\0${moduleName}\0${relevantGen}\0${digest}`);
+      cacheKey = `qcb-${hasher.digest("hex")}`;
+    }
   }
+  const cacheFailedCompile = (diagnostics: readonly Diagnostic[]): void => {
+    if (cacheKey === null || !contractValid || diagnostics.some((d) => d.subject.kind !== "global")) return;
+    let payload = JSON.stringify({ failed: true, diagnostics });
+    const mappedLit = JSON.stringify(mappedFile).slice(1, -1);
+    const stageLit = JSON.stringify(stageDir).slice(1, -1);
+    payload = payload.replaceAll(mappedLit, "__SSOT_Q_MAPPED_FILE__").replaceAll(stageLit, "__SSOT_Q_STAGE_DIR__");
+    try {
+      const realStage = realpathSync(stageDir);
+      if (realStage !== stageDir) payload = payload.replaceAll(JSON.stringify(realStage).slice(1, -1), "__SSOT_Q_STAGE_DIR__");
+    } catch {
+    }
+    cachePut(cacheKey, payload, true);
+  };
+  const tryReadCompile = (): QuintCompile | null => {
+    if (cacheKey === null) return null;
+    const hit = cacheGet(cacheKey);
+    if (hit === null) return null;
+    if (hit.startsWith('{"failed":true,')) {
+      try {
+        const mappedLit = JSON.stringify(mappedFile).slice(1, -1);
+        const stageLit = JSON.stringify(stageDir).slice(1, -1);
+        const restored = JSON.parse(
+          hit.replaceAll("__SSOT_Q_MAPPED_FILE__", mappedLit).replaceAll("__SSOT_Q_STAGE_DIR__", stageLit),
+        ) as { readonly failed: true; readonly diagnostics: readonly Diagnostic[] };
+        recordProfile("quint:compile", true, performance.now() - t0);
+        return { kind: "failed", diagnostics: restored.diagnostics };
+      } catch {
+        return null;
+      }
+    }
+    const irKey = `${cacheKey}-ir`;
+    let compiledIr = irMemCache.get(irKey);
+    let irRaw: string | null = null;
+    if (compiledIr === undefined || writeIrFile) {
+      irRaw = cacheGet(irKey);
+      if (irRaw === null) return null;
+    }
+    try {
+      const lit = JSON.stringify(mappedFile).slice(1, -1);
+      let restored: QuintModule;
+      if (ciMode && mainNorm !== null && mainSourceText !== null) {
+        const stored = JSON.parse(hit.replaceAll("__SSOT_Q_MAPPED_FILE__", lit)) as {
+          readonly file: string;
+          readonly name: string;
+          readonly at: Position | null;
+          readonly atCodeLine: number | null;
+          readonly decls: readonly (Omit<QuintDecl, "source"> & { readonly atCodeLine: number | null; readonly span: DeclSpanCode | null })[];
+          readonly contracts: readonly string[];
+        };
+        const remapAt = (at: Position | null, codeLine: number | null): Position | null => {
+          if (at === null) return null;
+          if (codeLine === null) return at;
+          const line = mainNorm.origLines[codeLine];
+          if (line === undefined) return null;
+          return { ...at, line };
+        };
+        const modAt = stored.at === null ? null : remapAt(stored.at, stored.atCodeLine);
+        if (stored.at !== null && modAt === null) return null;
+        const decls: QuintDecl[] = [];
+        for (const d of stored.decls) {
+          const dAt = d.at === null ? null : remapAt(d.at, d.atCodeLine);
+          if (d.at !== null && dAt === null) return null;
+          const src = d.span === null ? null : rebuildDeclSource(mainSourceText, mainNorm, d.span);
+          if (d.span !== null && src === null) return null;
+          const { atCodeLine: _ac, span: _sp, ...base } = d;
+          decls.push({ ...base, at: dAt, source: src });
+        }
+        restored = {
+          file: stored.file,
+          name: stored.name,
+          at: modAt,
+          decls,
+          contracts: stored.contracts,
+          header: quintHeaderFromLines(mainNorm.sourceLines),
+          typecheckOut: out,
+        };
+      } else {
+        restored = JSON.parse(hit.replaceAll("__SSOT_Q_MAPPED_FILE__", lit)) as QuintModule;
+      }
+      if (writeIrFile && irRaw !== null) {
+        virtual?.materialize();
+        writeFileSync(out, irRaw);
+      }
+      if (compiledIr === undefined && irRaw !== null) {
+        compiledIr = JSON.parse(irRaw) as unknown;
+        if (irMemCache.size >= 512) irMemCache.clear();
+        irMemCache.set(irKey, compiledIr);
+      }
+      recordProfile("quint:compile", true, performance.now() - t0);
+      return { kind: "ok", module: { ...restored, typecheckOut: out, compiledIr }, diagnostics: [] };
+    } catch {
+      return null;
+    }
+  };
+  const computeCompile = async (): Promise<QuintCompile> => {
+  virtual?.materialize();
+  const rt = await loadQuintRuntime();
+  const analyzed = await analyzeInProcess(file);
+  const compileElapsed = performance.now() - t0;
+  recordProfile("quint:compile", false, compileElapsed);
+  recordSlow("quint:compile", compileElapsed, `${moduleName} (${mappedFile.split("/").slice(-3).join("/")})`);
+  const outJson = rt.outputJson(analyzed.stage);
+  const c = JSON.parse(outJson) as CompileOutput;
+  const errors = c.errors ?? [];
+  if ((errors.length > 0 && c.stage !== "typechecking") || !c.modules || !c.table) {
+    const diagnostics = errorDiagnostics(errors, mapFile);
+    cacheFailedCompile(diagnostics);
+    return { kind: "failed", diagnostics };
+  }
+  const map = rt.compactSourceMap(analyzed.stage.sourceMap) as SourceMap;
+  if (errors.length > 0) {
+    const diagnostics = errorDiagnostics(errors, mapFile, "compile.quint", callErrorSubjects(c, map, file, generated, mapFile, attribution));
+    cacheFailedCompile(diagnostics);
+    return { kind: "failed", diagnostics };
+  }
+  if (writeIrFile) writeFileSync(out, outJson);
   const at = (id: number): Position | null => {
     const e = map.map[String(id)];
     return e ? quintPosition({ source: map.sourceIndex[e[0]]!, start: e[1] }, mapFile) : null;
@@ -319,7 +1263,11 @@ export async function compileBehavior(
   for (const m of c.modules) for (const d of m.declarations) ownerOf.set(d.id, m.name);
   const table = c.table;
   const self = c.modules.find((m) => m.name === moduleName);
-  if (!self) return { kind: "failed", diagnostics: [diag("compile.quint", global, { file: mapFile(file), line: 1, col: 1 }, `行为文件里没有与文件名同名的模块 ${moduleName}`)] };
+  if (!self) {
+    const diagnostics = [diag("compile.quint", global, { file: mapFile(file), line: 1, col: 1 }, `行为文件里没有与文件名同名的模块 ${moduleName}`)];
+    cacheFailedCompile(diagnostics);
+    return { kind: "failed", diagnostics };
+  }
 
   const referencesOf = (node: JsonValue | undefined, types: "expressions" | "with-types"): { modules: string[]; references: string[] } => {
     const modules = new Set<string>();
@@ -345,26 +1293,36 @@ export async function compileBehavior(
     walk(node);
     return { modules: [...modules].sort(), references: [...references].sort() };
   };
-  const sourceText = await Bun.file(file).text(), sourceLines = sourceText.split("\n");
-  const commentText = (line: string): string | null => { const t = line.trim(); return t.startsWith("//") ? t.slice(2).trim() : null; };
+  const sourceText = mainSourceText ?? await Bun.file(file).text(), sourceLines = mainNorm?.sourceLines ?? sourceText.split("\n");
+  const declSpans: (DeclSpanCode | null)[] = [];
   const sourceOf = (d: Declaration): DeclSource | null => {
     const expr = d.expr;
-    if (expr === null || expr === undefined || typeof expr !== "object" || Array.isArray(expr) || typeof expr.id !== "number") return null;
+    if (expr === null || expr === undefined || typeof expr !== "object" || Array.isArray(expr) || typeof expr.id !== "number") {
+      declSpans.push(null);
+      return null;
+    }
     const name = map.map[String(d.id)], body = map.map[String(expr.id)];
     if (!name || !body) throw new Error(`Quint 源码映射缺少 ${moduleName} 的声明 ${d.name ?? d.id}`);
+    if (mainNorm !== null) {
+      const nc = mainNorm.origToCode.get(name[1].line + 1);
+      const ec = mainNorm.origToCode.get(body[2].line + 1);
+      const endLineStart = mainNorm.lineStarts[body[2].line];
+      declSpans.push(nc !== undefined && ec !== undefined && endLineStart !== undefined ? { nameCodeLine: nc, bodyEndCodeLine: ec, bodyEndCol: body[2].index - endLineStart } : null);
+    } else {
+      declSpans.push(null);
+    }
     const lineStart = sourceText.lastIndexOf("\n", name[1].index) + 1;
     const indent = sourceText.slice(lineStart).match(/^[ \t]*/)![0];
     const text = sourceText.slice(lineStart + indent.length, body[2].index + 1).split("\n").map((l) => l.startsWith(indent) ? l.slice(indent.length) : l.trimStart()).join("\n");
     const comment: string[] = [];
     for (let i = name[1].line - 1; i >= 0; i--) {
-      const c = commentText(sourceLines[i]!);
+      const c = quintCommentText(sourceLines[i]!);
       if (c === null || c.startsWith("---")) break;
       comment.unshift(c);
     }
     return { text, comment };
   };
-  const header: string[] = [];
-  for (const line of sourceLines) { const c = commentText(line); if (c === null) break; header.push(c); }
+  const header = quintHeaderFromLines(sourceLines);
   const decls: QuintDecl[] = [];
   for (const d of self.declarations) {
     const kind = declKind(d);
@@ -397,5 +1355,57 @@ export async function compileBehavior(
     });
   }
   const contracts = [...new Set(self.declarations.flatMap((d) => referencesOf([d.expr ?? null, d.typeAnnotation ?? null, d.type ?? null], "with-types").modules))].sort();
-  return { kind: "ok", module: { file: mapFile(file), name: moduleName, at: at(self.id), decls, contracts, header, typecheckOut: out }, diagnostics: [] };
+  const built: QuintModule = { file: mappedFile, name: moduleName, at: at(self.id), decls, contracts, header, typecheckOut: out, compiledIr: c, stage: analyzed.stage };
+  if (cacheKey !== null) {
+    const irKey = `${cacheKey}-ir`;
+    if (irMemCache.size >= 512) irMemCache.clear();
+    irMemCache.set(irKey, c);
+    cachePut(irKey, outJson, true);
+    const stripPriv = (p: string): string => (p.startsWith("/private/tmp/") ? p.slice("/private".length) : p);
+    const normMapped = stripPriv(mappedFile);
+    const replaceMapped = (text: string): string => {
+      let res = text;
+      const priv = normMapped.startsWith("/tmp/") ? `/private${normMapped}` : null;
+      if (priv !== null) res = res.replaceAll(JSON.stringify(priv).slice(1, -1), "__SSOT_Q_MAPPED_FILE__");
+      res = res.replaceAll(JSON.stringify(normMapped).slice(1, -1), "__SSOT_Q_MAPPED_FILE__");
+      if (mappedFile !== normMapped && mappedFile !== priv) {
+        res = res.replaceAll(JSON.stringify(mappedFile).slice(1, -1), "__SSOT_Q_MAPPED_FILE__");
+      }
+      return res;
+    };
+    if (ciMode && mainNorm !== null) {
+      let ok = true;
+      const codeLineOf = (pos: Position | null): number | null => {
+        if (pos === null) return null;
+        if (stripPriv(pos.file) !== normMapped) { ok = false; return null; }
+        const idx = mainNorm.origToCode.get(pos.line);
+        if (idx === undefined) { ok = false; return null; }
+        return idx;
+      };
+      const modAtCode = codeLineOf(built.at);
+      const encodedDecls = built.decls.map((d, i) => {
+        const span = declSpans[i] ?? null;
+        if (d.source !== null && span === null) ok = false;
+        const { source: _src, ...rest } = d;
+        return { ...rest, atCodeLine: codeLineOf(d.at), span };
+      });
+      if (ok) {
+        const payload = replaceMapped(JSON.stringify({
+          file: built.file,
+          name: built.name,
+          at: built.at,
+          atCodeLine: modAtCode,
+          decls: encodedDecls,
+          contracts: built.contracts,
+        }));
+        cachePut(cacheKey, payload, true);
+      }
+    } else {
+      const moduleJson = replaceMapped(JSON.stringify({ ...built, stage: undefined, compiledIr: undefined, typecheckOut: "" }));
+      cachePut(cacheKey, moduleJson, true);
+    }
+  }
+  return { kind: "ok", module: built, diagnostics: [] };
+  };
+  return cacheKey !== null ? singleFlight(cacheKey, tryReadCompile, computeCompile) : computeCompile();
 }

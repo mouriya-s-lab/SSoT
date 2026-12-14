@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import type { C4View, Structure } from "../compile/likec4";
 import { type Severity, assertNever } from "../diag";
-import { loadDiagramTools } from "../install";
+import { layoutElk } from "../install";
 import { within } from "../model";
 import type {
   C4LevelTag,
@@ -568,8 +568,6 @@ async function bestLayout(
   candidates: readonly LayoutCandidate[],
   request: (box: (id: string) => Rect) => RouteRequest,
 ): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][] }> {
-  const { ELK } = await loadDiagramTools();
-  const elk = new ELK();
   interface Evaluated {
     readonly box: (id: string) => Rect;
     readonly req: RouteRequest;
@@ -584,7 +582,7 @@ async function bestLayout(
   const tried: Evaluated[] = await Promise.all(
     candidates.map(async (candidate) => {
       const input = candidate.useCenterPorts ? applyCenterPorts(candidate.graph) : candidate.graph;
-      const laid = await elk.layout(input);
+      const laid = await layoutElk(input);
       const at = new Map<string, Rect>();
       const offset = new Map<string, Point>([[laid.id, { x: 0, y: 0 }]]);
       const collect = (node: ElkNode, dx: number, dy: number): void => {

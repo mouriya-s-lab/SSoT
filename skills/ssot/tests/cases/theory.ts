@@ -26,6 +26,7 @@ import { projectViewer } from "../../scripts/src/viewer";
 import type { Edit } from "../mutations";
 import type { Baseline, FixtureMutation } from "../run";
 import type { StatusCase } from "../status";
+import { runSsot } from "../cli-exec";
 
 const HERE = import.meta.dir;
 const BASE_DIR = join(HERE, "..", "base");
@@ -1389,9 +1390,8 @@ end bad_law
 ];
 
 async function runCli(args: readonly string[]): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  const proc = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  return { code, stdout, stderr };
+  const r = await runSsot(args);
+  return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
 /**

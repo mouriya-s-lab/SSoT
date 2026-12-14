@@ -1,8 +1,8 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const API = "contract/shop.api.vdmsl";
 
 export interface Verdict {
@@ -33,9 +33,8 @@ interface Ran {
 }
 
 async function ssot(args: readonly string[]): Promise<Ran> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err };
+  const r = await runSsot(args);
+  return { code: r.code, out: r.out };
 }
 
 function design(prefix: string): string {

@@ -2,9 +2,12 @@
 import { accessSync, constants, existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import type { LikeC4 } from "likec4";
+import type { ElkNode } from "elkjs/lib/elk-api";
 import type ELK from "elkjs/lib/elk.bundled.js";
-import type { chromium } from "playwright-core";
+import type { Browser, BrowserContext, Page, chromium } from "playwright-core";
+import { cacheEnabled, cacheGet, cachePut, singleFlight } from "./cache";
 
 export const DATA = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "ssot");
 /** setup 把 `ssot` 命令装进这个目录；它必须在 PATH 上。 */
@@ -64,6 +67,73 @@ export function quintCommand(): readonly string[] {
   return [process.execPath, bin];
 }
 
+export interface QuintRuntime {
+  readonly load: (args: Record<string, unknown>) => Promise<{ readonly isRight: () => boolean; readonly isLeft: () => boolean; readonly value: unknown }>;
+  readonly parse: (loaded: unknown) => Promise<{ readonly isRight: () => boolean; readonly isLeft: () => boolean; readonly value: unknown }>;
+  readonly typecheck: (parsed: unknown) => Promise<{ readonly isRight: () => boolean; readonly isLeft: () => boolean; readonly value: unknown }>;
+  readonly toExpr: (prev: unknown, text: string, opts?: Record<string, unknown>) => { readonly isRight: () => boolean; readonly isLeft: () => boolean; readonly value: unknown };
+  readonly mkErrorMessage: (sourceMap: unknown) => (err: unknown) => { readonly explanation: string; readonly locs: readonly { readonly source: string; readonly start: { readonly line: number; readonly col: number }; readonly end?: { readonly line: number; readonly col: number } }[] };
+  readonly outputJson: (stage: unknown) => string;
+  readonly compactSourceMap: (sourceMap: unknown) => unknown;
+  readonly getRustEvaluatorPath: () => Promise<string>;
+  readonly rustEvaluatorReplacer: (key: string, value: unknown) => unknown;
+  readonly parseJsonBig: (text: string) => unknown;
+  readonly reviveQuintError: (err: unknown) => unknown;
+  readonly stringifyBig: (value: unknown, replacer?: (key: string, val: unknown) => unknown) => string;
+  readonly quintRepl: (
+    input: Readable,
+    output: Writable,
+    options?: {
+      readonly preloadFilename?: string;
+      readonly importModule?: string;
+      readonly replInput?: string[];
+      readonly verbosity: number;
+      readonly seed?: bigint;
+      readonly backend?: "typescript" | "rust";
+    },
+    exit?: () => void,
+  ) => { readonly close: () => void };
+}
+
+let quintRuntimePromise: Promise<QuintRuntime> | null = null;
+
+export function loadQuintRuntime(): Promise<QuintRuntime> {
+  if (quintRuntimePromise !== null) return quintRuntimePromise;
+  const root = join(DATA, "node_modules", "@informalsystems", "quint", "dist", "src");
+  if (!existsSync(join(root, "cliCommands.js"))) throw missing("Quint");
+  const jsonBigPath = Bun.resolveSync("json-bigint", join(DATA, "node_modules", "@informalsystems", "quint"));
+  quintRuntimePromise = (async () => {
+    const [cliCommands, cliHelpers, cliReporting, parserFrontend, binaryManager, rustHelpers, jsonHelper, jsonBigMod, replMod] = await Promise.all([
+      import(join(root, "cliCommands.js")),
+      import(join(root, "cliHelpers.js")),
+      import(join(root, "cliReporting.js")),
+      import(join(root, "parsing", "quintParserFrontend.js")),
+      import(join(root, "rust", "binaryManager.js")),
+      import(join(root, "rust", "helpers.js")),
+      import(join(root, "jsonHelper.js")),
+      import(jsonBigPath),
+      import(join(root, "repl.js")),
+    ]);
+    const jsonBig = jsonBigMod.default ?? jsonBigMod;
+    return {
+      load: cliCommands.load,
+      parse: cliCommands.parse,
+      typecheck: cliCommands.typecheck,
+      toExpr: cliHelpers.toExpr,
+      mkErrorMessage: cliHelpers.mkErrorMessage,
+      outputJson: cliReporting.outputJson,
+      compactSourceMap: parserFrontend.compactSourceMap,
+      getRustEvaluatorPath: binaryManager.getRustEvaluatorPath,
+      rustEvaluatorReplacer: rustHelpers.rustEvaluatorReplacer,
+      parseJsonBig: jsonHelper.parseJsonBig,
+      reviveQuintError: jsonHelper.reviveQuintError,
+      stringifyBig: (value, replacer) => jsonBig.stringify(value, replacer),
+      quintRepl: replMod.quintRepl,
+    };
+  })();
+  return quintRuntimePromise;
+}
+
 export async function loadLikeC4(): Promise<{ readonly LikeC4: typeof LikeC4 }> {
   let path: string;
   try {
@@ -75,22 +145,122 @@ export async function loadLikeC4(): Promise<{ readonly LikeC4: typeof LikeC4 }> 
   return (await import(path)) as { readonly LikeC4: typeof LikeC4 };
 }
 
-/** Both diagram renderers use the browser installed for LikeC4, never a separate download. */
+let elkModulePromise: Promise<typeof ELK> | null = null;
+let chromiumModulePromise: Promise<typeof chromium> | null = null;
+
+export function loadElk(): Promise<typeof ELK> {
+  if (elkModulePromise === null) {
+    elkModulePromise = (async () => {
+      let elk: string;
+      try {
+        elk = Bun.resolveSync("elkjs/lib/elk.bundled.js", DATA);
+      } catch {
+        throw missing("elkjs");
+      }
+      const layout: { readonly default: typeof ELK } = await import(elk);
+      return layout.default;
+    })();
+  }
+  return elkModulePromise;
+}
+
+export function loadPlaywright(): Promise<typeof chromium> {
+  if (chromiumModulePromise === null) {
+    chromiumModulePromise = (async () => {
+      let playwright: string;
+      try {
+        playwright = Bun.resolveSync("playwright-core", DATA);
+      } catch {
+        throw missing("LikeC4 的 Playwright");
+      }
+      const browser: { readonly chromium: typeof chromium } = await import(playwright);
+      return browser.chromium;
+    })();
+  }
+  return chromiumModulePromise;
+}
+
 export async function loadDiagramTools(): Promise<{ readonly ELK: typeof ELK; readonly chromium: typeof chromium }> {
-  let elk: string;
-  let playwright: string;
-  try {
-    elk = Bun.resolveSync("elkjs/lib/elk.bundled.js", DATA);
-  } catch {
-    throw missing("elkjs");
+  const [ELKCtor, chromiumTool] = await Promise.all([loadElk(), loadPlaywright()]);
+  return { ELK: ELKCtor, chromium: chromiumTool };
+}
+
+let sharedElkPromise: Promise<InstanceType<typeof ELK>> | null = null;
+
+export async function layoutElk(graph: ElkNode): Promise<ElkNode> {
+  if (cacheEnabled()) {
+    const raw = JSON.stringify(graph);
+    const key = `elk-${new Bun.CryptoHasher("sha256").update(`elk-v1\0${raw}`).digest("hex")}`;
+    const tryRead = (): ElkNode | null => {
+      const hit = cacheGet(key);
+      if (hit === null) return null;
+      try {
+        return JSON.parse(hit) as ElkNode;
+      } catch {
+        return null;
+      }
+    };
+    return singleFlight(key, tryRead, async () => {
+      sharedElkPromise ??= loadElk().then((ElkCtor) => new ElkCtor());
+      const elk = await sharedElkPromise;
+      const laid = await elk.layout(graph);
+      cachePut(key, JSON.stringify(laid));
+      return laid;
+    });
   }
-  try {
-    playwright = Bun.resolveSync("playwright-core", DATA);
-  } catch {
-    throw missing("LikeC4 的 Playwright");
+  sharedElkPromise ??= loadElk().then((ElkCtor) => new ElkCtor());
+  const elk = await sharedElkPromise;
+  return elk.layout(graph);
+}
+
+let sharedBrowserPromise: Promise<Browser> | null = null;
+let sharedRenderContextPromise: Promise<BrowserContext> | null = null;
+const idleRenderPages: Page[] = [];
+
+export async function acquireSharedBrowser(): Promise<Browser> {
+  if (sharedBrowserPromise !== null) {
+    const existing = await sharedBrowserPromise;
+    if (existing.isConnected()) return existing;
+    sharedBrowserPromise = null;
+    sharedRenderContextPromise = null;
+    idleRenderPages.length = 0;
   }
-  // setup owns the runtime package location; static imports would resolve from the skill checkout instead.
-  const layout: { readonly default: typeof ELK } = await import(elk);
-  const browser: { readonly chromium: typeof chromium } = await import(playwright);
-  return { ELK: layout.default, chromium: browser.chromium };
+  sharedBrowserPromise = (async () => {
+    const chromiumTool = await loadPlaywright();
+    const ws = process.env.SSOT_BROWSER_WS?.trim();
+    return ws && ws.length > 0 ? chromiumTool.connect(ws) : chromiumTool.launch();
+  })();
+  try {
+    return await sharedBrowserPromise;
+  } catch (err) {
+    sharedBrowserPromise = null;
+    throw err;
+  }
+}
+
+export async function acquireRenderPage(): Promise<Page> {
+  while (idleRenderPages.length > 0) {
+    const page = idleRenderPages.pop()!;
+    if (!page.isClosed()) return page;
+  }
+  const browser = await acquireSharedBrowser();
+  sharedRenderContextPromise ??= browser.newContext({ deviceScaleFactor: 2 });
+  const ctx = await sharedRenderContextPromise;
+  return ctx.newPage();
+}
+
+export function releaseRenderPage(page: Page): void {
+  if (!page.isClosed()) idleRenderPages.push(page);
+}
+
+export async function closeSharedBrowser(): Promise<void> {
+  idleRenderPages.length = 0;
+  sharedRenderContextPromise = null;
+  const pending = sharedBrowserPromise;
+  sharedBrowserPromise = null;
+  if (pending === null) return;
+  try {
+    await (await pending).close();
+  } catch {
+  }
 }

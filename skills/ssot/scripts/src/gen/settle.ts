@@ -1,9 +1,6 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { type QuintError, typecheckFile } from "../compile/quint";
+import { type QuintError, typecheckSource } from "../compile/quint";
 import { type VdmProject } from "../compile/vdm";
 import { type Diagnostic, type Position, type Subject, diag, global } from "../diag";
-import { withTempDir } from "../tempdir";
 import { type ContractGen, generateContract } from "./contract";
 
 export interface SettledContract {
@@ -45,17 +42,10 @@ export function generateSettled(
   subjectOf: (module: string) => Subject,
   theoryModules: ReadonlySet<string>,
 ): Promise<SettledContract> {
-  return withTempDir("/tmp/ssot-gen-", async (dir) => {
-    const file = join(dir, "contract.qnt");
-    const value = await settleContract(
-      (dropped) => generateContract(project, contractModules, subjectOf, theoryModules, dropped),
-      (text) => {
-        writeFileSync(file, text);
-        return typecheckFile(file, dir, "contract");
-      },
-    );
-    return { kind: "discard", value } as const;
-  });
+  return settleContract(
+    (dropped) => generateContract(project, contractModules, subjectOf, theoryModules, dropped),
+    (text) => typecheckSource(text, "contract.qnt"),
+  );
 }
 
 const NAME_ERROR = /^\[(?:QNT101|QNT102|QNT404)\]/;

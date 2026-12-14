@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { vdmClassesDir } from "../../scripts/src/compile/vdm";
 import { vdmClasspath } from "../../scripts/src/install";
+import { runSsot } from "../cli-exec";
 import type { Mutation } from "../mutations";
 import { counted, type Verdict } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const VDM_SOURCE = join(import.meta.dir, "..", "..", "scripts", "java", "Vdm.java");
 
 interface Ran {
   readonly code: number;
@@ -21,9 +21,13 @@ async function spawn(cmd: readonly string[]): Promise<Ran> {
   return { code, stdout, stderr };
 }
 
-async function ssot(args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
-  const r = await spawn(["bun", SSOT, ...args]);
-  return { code: r.code, out: r.stdout + r.stderr };
+async function ssot(args: readonly string[], options?: { readonly forceSubprocess?: boolean; readonly noCache?: boolean }): Promise<{ readonly code: number; readonly out: string }> {
+  const r = await runSsot(args, {
+    timeout: 300_000,
+    forceSubprocess: options?.forceSubprocess,
+    env: options?.noCache ? { SSOT_NO_CACHE: "1", SSOT_CACHE_DIR: "" } : undefined,
+  });
+  return { code: r.code, out: r.out };
 }
 
 function tail(text: string): string {
@@ -260,11 +264,24 @@ export function verifyLoosePairing(): Promise<Verdict> {
     try {
       const file = join(dir, "big_state.vdmsl");
       writeFileSync(file, BIG_STATE);
+      const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
+      const commands = ["loose", "examples"] as const;
+      const stdin = `${commands.map((command) => JSON.stringify(["", command, file])).join("\n")}\n`;
+      const proc = Bun.spawn(["java", "-Xmx256m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=1", "-cp", cp, "Vdm", "server"], {
+        stdin: new TextEncoder().encode(stdin),
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 300_000,
+        killSignal: "SIGKILL",
+      });
+      const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      assert.equal(code, 0, `Vdm server 在 256m 堆里以 ${code} 退出：5 个状态字段（16807 个状态）× 4 个参数（2401 行）约 4 千万个配对必须惰性产出，不能先全部放进内存\n${tail(stderr)}`);
+      const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
+      assert.equal(lines.length, commands.length, `Vdm server 输出行数 ${lines.length}：\n${stdout.slice(0, 300)}`);
       let checks = 0;
-      for (const command of ["loose", "examples"] as const) {
-        const r = await spawn(["java", "-Xmx256m", "-cp", vdmClasspath(), VDM_SOURCE, command, file]);
-        assert.equal(r.code, 0, `Vdm ${command} 在 256m 堆里以 ${r.code} 退出：5 个状态字段（16807 个状态）× 4 个参数（2401 行）约 4 千万个配对必须惰性产出，不能先全部放进内存\n${tail(r.stderr)}`);
-        assert.deepEqual(operationsOf(r.stdout), [{ name: "pick", found: true, complete: false }], `Vdm ${command} 的输出：${r.stdout.slice(0, 300)}`);
+      for (let i = 0; i < commands.length; i++) {
+        const command = commands[i]!;
+        assert.deepEqual(operationsOf(lines[i]!), [{ name: "pick", found: true, complete: false }], `Vdm ${command} 的输出：${lines[i]!.slice(0, 300)}`);
         checks += 2;
       }
       return checks;
@@ -311,6 +328,11 @@ export function verifyLooseDeadline(): Promise<Verdict> {
     const dir = mkdtempSync("/tmp/ssot-loose-deadline-");
     try {
       cpSync(BASE, dir, { recursive: true });
+      writeFileSync(join(dir, "contract", "capped.vdmsl"), CAPPED);
+      const model = join(dir, "structure", "model.c4");
+      writeFileSync(model, readFileSync(model, "utf8").replace("  user = actor 'User'", "  user = actor 'User'\n  capped = system 'Capped' {\n    #contract\n  }"));
+      const gen = await ssot(["gen", dir]);
+      assert.equal(gen.code, 0, tail(gen.out));
       const r = await ssot(["check", dir, "--samples", "10", "--steps", "12", "--deadline", "0.05"]);
       assert.equal(r.code, 3, `超过 --deadline 时 check 以 3 退出，实际 ${r.code}：\n${tail(r.out)}`);
       assert.ok(r.out.includes("warning [quint/resource.deadline] global @ -\n    语义未定枚举超过截止 0.05s 被终止；验证未完成"), `语义未定枚举超时报 resource.deadline：\n${tail(r.out)}`);

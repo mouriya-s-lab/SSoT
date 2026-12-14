@@ -1,12 +1,13 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runSsot } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { type Verdict, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const LOCK_TARGET = "user@host.1234";
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 const TT = `module tt
 exports
@@ -41,13 +42,12 @@ interface Ran {
 }
 
 async function ssot(args: readonly string[]): Promise<Ran> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err };
+  const r = await runSsot(args);
+  return { code: r.code, out: r.out };
 }
 
 function git(dir: string, args: readonly string[]): Ran {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
   return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
 }
 
@@ -106,7 +106,8 @@ export function verifyDesignLinks(): Promise<Verdict> {
     const tracked = design("changes");
     try {
       addLinks(linked);
-      const [want, got] = [await observe(clean), await observe(linked)];
+      const want = await observe(clean);
+      const got = await observe(linked);
       ok(want.gen.code === 0 && want.check.code === 0, `没有链接的设计 gen、check 通过：\n${want.gen.out}\n${want.check.out}`);
       ok(got.gen.code === 0, `悬空锁文件链接与目录链接不让 gen 失败：\n${got.gen.out}`);
       ok(got.check.code === 0 && lastLine(got.check.out) === lastLine(want.check.out), `它们不影响 check 的结论（${lastLine(want.check.out)}）：\n${got.check.out}`);
@@ -187,7 +188,8 @@ export function verifyStructureLinks(): Promise<Verdict> {
       symlinkSync(".", join(linked, "structure", "loop"));
       symlinkSync(outside, join(linked, "structure", "ext"));
       symlinkSync(join(outside, "missing.c4"), join(linked, "structure", "gone.c4"));
-      const [want, got] = [await observeStructure(clean), await observeStructure(linked)];
+      const want = await observeStructure(clean);
+      const got = await observeStructure(linked);
       ok(want.gen.code === 0 && want.check.code === 0 && want.structureJson.includes("shop.cache"), `没有链接的设计 gen、check 通过，且读到 structure/extra.c4：\n${excerpt(want.gen.out)}\n${excerpt(want.check.out)}`);
       ok(got.gen.code === 0, `指向目录的链接（structure/loop -> .、structure/ext -> 设计外目录）不让 gen 失败：\n${excerpt(got.gen.out)}`);
       ok(got.structureJson === want.structureJson, `生成的 structure.json 与没有链接的设计相同（指向文件的链接 structure/extra.c4 照常读取，目录链接里的 .c4 不读取）`);

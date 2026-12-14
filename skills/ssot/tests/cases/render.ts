@@ -30,7 +30,7 @@ import { buildSite } from "../../scripts/src/site";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
 import { type Verdict, guarded } from "../verdict";
 
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+import { runSsot } from "../cli-exec";
 
 /**
  * 例子图：多个允许结果全部列出并说明契约不规定；pre 每条给出它拒绝的最小调用；被其余条款蕴含的 post 条款指出谁也排除它；
@@ -770,9 +770,9 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
       ok(["index", "deployed", "layers", "contract:shop_api", "box:shop_ledger"].every((id) => ids.includes(id)), `结构图、分层图与契约图照常导出：${ids.join(", ")}`);
       ok(!ids.some((id) => id === "wirings" || id.startsWith("wiring:") || id.startsWith("composition:") || id.startsWith("trace:")), `编译失败的接线模块不出图：${ids.join(", ")}`);
       ok(site.skipReasons.length > 0 && site.skipReasons.every((d) => d.rule === "compile.quint"), `跳过的原因是接线编译错误：\n${site.skipReasons.map(format).join("\n")}`);
-      const run = Bun.spawnSync(["bun", SSOT, "render", wiring, "--out", join(stage, "png")], { stdout: "pipe", stderr: "pipe" });
-      const stdout = run.stdout.toString(), stderr = run.stderr.toString();
-      ok(run.exitCode === 1, `有层被跳过时 render 以 1 退出（实为 ${run.exitCode}）：\n${stderr}`);
+      const run = await runSsot(["render", wiring, "--out", join(stage, "png")]);
+      const stdout = run.stdout, stderr = run.stderr;
+      ok(run.code === 1, `有层被跳过时 render 以 1 退出（实为 ${run.code}）：\n${stderr}`);
       ok(stdout.includes("\tindex\n") && stdout.includes("\tbox:shop_ledger\n") && !stdout.includes("\twiring:"), `render 照常列出其余各层的图：\n${stdout}`);
       ok(stderr.includes("compile.quint"), `render 打印跳过的原因：\n${stderr}`);
 
@@ -902,13 +902,11 @@ export async function verifyRenderProjections(): Promise<number> {
     assert.equal(peekCompiled.kind, "ok", peekCompiled.diagnostics.map(format).join("\n"));
     if (peekCompiled.kind !== "ok") throw new Error("peek.qnt compilation failed");
     const peekIr: unknown = await Bun.file(peekCompiled.module.typecheckOut).json();
-    await verifyC4AndLayerProjections(stage, fixture);
     verifyRouting();
     verifyIcons();
     verifyVdmViews();
-    await verifyExamples(fixture);
-    await verifyPlainAndHtml(fixture);
     verifyTrace();
+    verifyCollectionDifferences();
     const peekDiagram = projectComposition(peekIr, peekCompiled.module, vdm.project);
     assert.deepEqual(peekDiagram, {
       module: "peek",
@@ -928,17 +926,21 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "read", contract: "shop_worker", step: "peekFeedback" },
       ],
     });
-    await verifyStructureDiagnostic(stage, "struct.views", s => s.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }"));
-    await verifyStructureDiagnostic(stage, "struct.kinds", s => s.replace("specification {", "specification {\n  element widget").replace("user = actor 'User'", "user = widget 'User'"));
-    await verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']"));
-    await verifySingleStep(stage);
-    verifyCollectionDifferences();
-    await verifyVariantNames(stage);
-    await verifyVariantBoard(stage);
-    await verifyTraceQuoteOwner(stage);
-    await verifyCompetingImportQuote(stage);
-    await verifyTransitiveQuote(stage, false);
-    await verifyTransitiveQuote(stage, true);
+    await Promise.all([
+      verifyC4AndLayerProjections(stage, fixture),
+      verifyExamples(fixture),
+      verifyPlainAndHtml(fixture),
+      verifyStructureDiagnostic(stage, "struct.views", s => s.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }")),
+      verifyStructureDiagnostic(stage, "struct.kinds", s => s.replace("specification {", "specification {\n  element widget").replace("user = actor 'User'", "user = widget 'User'")),
+      verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']")),
+      verifySingleStep(stage),
+      verifyVariantNames(stage),
+      verifyVariantBoard(stage),
+      verifyTraceQuoteOwner(stage),
+      verifyCompetingImportQuote(stage),
+      verifyTransitiveQuote(stage, false),
+      verifyTransitiveQuote(stage, true),
+    ]);
     return 57;
   } finally {
     rmSync(stage, { recursive: true, force: true });

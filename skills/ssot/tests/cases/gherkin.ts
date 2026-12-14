@@ -3,29 +3,20 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkExplain, readExplainSidecar, writeExplain } from "../../scripts/src/explain";
-import { loadDiagramTools } from "../../scripts/src/install";
+import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { plainVdmClauses, plainVdmExpr } from "../../scripts/src/render/plain";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
+import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 
 async function runCli(
   args: readonly string[],
   stdinText?: string,
 ): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  const proc = Bun.spawn(["bun", SSOT, ...args], {
-    stdin: stdinText === undefined ? "ignore" : new TextEncoder().encode(stdinText),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
+  const r = await runSsot(args, stdinText === undefined ? undefined : { stdin: stdinText });
+  return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
 function verifyPlainParserImprovements(): number {
@@ -249,32 +240,36 @@ export async function verifyGherkinLayer(): Promise<number> {
     const htmlPath = join(copy, "viewer.html");
     const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench);
     writeFileSync(htmlPath, bundle.html, "utf8");
-    const { chromium } = await loadDiagramTools();
-    const browser = await chromium.launch();
+    const shared = process.env.SSOT_SHARE_BROWSER === "1";
+    const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(`${pathToFileURL(htmlPath).href}#/contract%3Ashop_ledger`);
-      await page.waitForSelector("#node-gherkin");
-      const contractText = await page.locator("#sheet-host").textContent();
-      check(contractText?.includes("每笔订单至多入账一次且关账后不可再入账"), "authored Gherkin leads on contract view");
-      check(contractText?.includes("关账必已入账铁律"), "curated inv:state title renders on contract view");
+      try {
+        const errors: string[] = [];
+        page.on("pageerror", (e) => errors.push(e.message));
+        await page.goto(`${pathToFileURL(htmlPath).href}#/contract%3Ashop_ledger`);
+        await page.waitForSelector("#node-gherkin");
+        const contractText = await page.locator("#sheet-host").textContent();
+        check(contractText?.includes("每笔订单至多入账一次且关账后不可再入账"), "authored Gherkin leads on contract view");
+        check(contractText?.includes("关账必已入账铁律"), "curated inv:state title renders on contract view");
 
-      await page.click('#sheet-host [data-deep-tab="gherkin"]');
-      await page.waitForSelector('#sheet-host [data-copy-gherkin]');
-      check(await page.locator("#sheet-host .gh-step").count() >= 6, "Gherkin tab renders structured Given/When/Then steps");
+        await page.click('#sheet-host [data-deep-tab="gherkin"]');
+        await page.waitForSelector('#sheet-host [data-copy-gherkin]');
+        check(await page.locator("#sheet-host .gh-step").count() >= 6, "Gherkin tab renders structured Given/When/Then steps");
 
-      await page.goto(`${pathToFileURL(htmlPath).href}#/wiring%3Aflow`);
-      await page.waitForSelector('#sheet-host [data-wiring-tab="gherkin"]');
-      await page.click('#sheet-host [data-wiring-tab="gherkin"]');
-      await page.waitForSelector('#sheet-host [data-open="trace:flow:witnessBothClosed"]');
-      await page.click('#sheet-host [data-open="trace:flow:witnessBothClosed"]');
-      await page.waitForSelector("#node-trace-gherkin");
-      check(await page.locator("#node-trace-gherkin .gh-step").count() >= 3, "trace storyboard renders Gherkin scenario script");
-      check(errors.length === 0, `no browser runtime errors, got: ${errors.join("; ")}`);
+        await page.goto(`${pathToFileURL(htmlPath).href}#/wiring%3Aflow`);
+        await page.waitForSelector('#sheet-host [data-wiring-tab="gherkin"]');
+        await page.click('#sheet-host [data-wiring-tab="gherkin"]');
+        await page.waitForSelector('#sheet-host [data-open="trace:flow:witnessBothClosed"]');
+        await page.click('#sheet-host [data-open="trace:flow:witnessBothClosed"]');
+        await page.waitForSelector("#node-trace-gherkin");
+        check(await page.locator("#node-trace-gherkin .gh-step").count() >= 3, "trace storyboard renders Gherkin scenario script");
+        check(errors.length === 0, `no browser runtime errors, got: ${errors.join("; ")}`);
+      } finally {
+        await page.close();
+      }
     } finally {
-      await browser.close();
+      if (!shared) await browser.close();
     }
 
     writeFileSync(

@@ -2,23 +2,18 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadDiagramTools } from "../../scripts/src/install";
+import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { startSsotServe } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(200);
+    await Bun.sleep(20);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
-}
-
-async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
 }
 
 interface EmbeddedSite {
@@ -50,15 +45,13 @@ export async function verifyServeViewer(): Promise<number> {
   const root = mkdtempSync("/tmp/ssot-serve-test-");
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project]);
+  Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
   cpSync(BASE, design, { recursive: true });
-  const output: string[] = [];
-  const server = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  void collect(server.stdout, output);
-  void collect(server.stderr, output);
-  const text = (): string => output.join("");
+  const server = startSsotServe([design]);
+  const text = (): string => server.output();
   const redraws = (): number => {
-    if (server.exitCode !== null) assert.fail(`ssot serve 以 ${server.exitCode} 退出：\n${text()}`);
+    const code = server.exitCode();
+    if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
     return text().split("已重画：").length - 1;
   };
   const pageDir = join(project, ".artideck", "artifacts", "html", "ssot-design");
@@ -89,66 +82,79 @@ export async function verifyServeViewer(): Promise<number> {
     const indexDiagram = first.diagrams.find((d) => d.id === "index");
     assert.ok(indexDiagram?.scene !== null && (indexDiagram?.scene?.nodes.length ?? 0) > 0, "C4 视图应携带 SpatialScene");
 
-    const { chromium } = await loadDiagramTools();
-    const browser = await chromium.launch();
+    const shared = process.env.SSOT_SHARE_BROWSER === "1";
+    const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
       const errors: string[] = [];
-      page.on("pageerror", (err) => errors.push(err.message));
-      await page.goto(pathToFileURL(indexPath).href);
-      await page.waitForSelector("#node-shop");
-      assert.equal(await page.evaluate(() => location.hash), "#/index");
+      const runDesktopA = async (): Promise<void> => {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+        try {
+          page.on("pageerror", (err) => errors.push(err.message));
+          await page.goto(pathToFileURL(indexPath).href, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector("#node-shop");
+          assert.equal(await page.evaluate(() => location.hash), "#/index");
 
-      await page.click("#node-shop");
-      await page.waitForSelector("#inspector.open");
-      assert.ok(await page.locator("#node-shop").evaluate((el) => el.classList.contains("is-selected")), "单击应激活 1-hop Ego-Focus 选中态");
-      assert.equal(await page.evaluate(() => location.hash), "#/index", "单击节点不应直接离开当前 C4 画布");
+          await page.click("#node-shop");
+          await page.waitForSelector("#inspector.open");
+          assert.ok(await page.locator("#node-shop").evaluate((el) => el.classList.contains("is-selected")), "单击应激活 1-hop Ego-Focus 选中态");
+          assert.equal(await page.evaluate(() => location.hash), "#/index", "单击节点不应直接离开当前 C4 画布");
 
-      await page.locator("#node-shop .wb-node-drill").click();
-      await page.waitForFunction(() => location.hash === "#/shopLayer");
-      assert.equal(await page.locator("#ssot-route").inputValue(), "shopLayer");
+          await page.locator("#node-shop .wb-node-drill").click();
+          await page.waitForFunction(() => location.hash === "#/shopLayer");
+          assert.equal(await page.locator("#ssot-route").inputValue(), "shopLayer");
 
-      await page.click("#backBtn");
-      await page.waitForFunction(() => location.hash === "#/index");
-      await page.waitForSelector("#node-shop");
-      await page.focus("#node-shop");
-      await page.keyboard.press("Enter");
-      await page.waitForFunction(() => location.hash === "#/shopLayer");
+          await page.click("#backBtn");
+          await page.waitForFunction(() => location.hash === "#/index");
+          await page.waitForSelector("#node-shop");
+          await page.focus("#node-shop");
+          await page.keyboard.press("Enter");
+          await page.waitForFunction(() => location.hash === "#/shopLayer");
 
-      await page.waitForSelector("#node-shop-api");
-      await page.click("#node-shop-api");
-      await page.waitForSelector("#inspector.open");
-      assert.equal(await page.evaluate(() => location.hash), "#/shopLayer", "单击契约组件应在画布右侧打开检视器而非立刻跳走");
-      await page.click('#inspector-tabs [data-insp-tab="contract"]');
-      await page.waitForSelector("#insp-contract");
-      assert.ok((await page.locator("#inspector-body .insp-op-item").count()) > 0, "右侧契约标签应内联展示操作规则");
+          await page.waitForSelector("#node-shop-api");
+          await page.click("#node-shop-api");
+          await page.waitForSelector("#inspector.open");
+          assert.equal(await page.evaluate(() => location.hash), "#/shopLayer", "单击契约组件应在画布右侧打开检视器而非立刻跳走");
+          await page.click('#inspector-tabs [data-insp-tab="contract"]');
+          await page.waitForSelector("#insp-contract");
+          assert.ok((await page.locator("#inspector-body .insp-op-item").count()) > 0, "右侧契约标签应内联展示操作规则");
 
-      await page.click('#inspector [data-insp-open="contract:shop_api"]');
-      await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
-      assert.ok((await page.locator("#sheet-host details.formula").count()) > 0, "契约页应有可展开原公式");
+          await page.click('#inspector [data-insp-open="contract:shop_api"]');
+          await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
+          assert.ok((await page.locator("#sheet-host details.formula").count()) > 0, "契约页应有可展开原公式");
 
-      await page.click('#sheet-host [data-deep-tab="types"]');
-      await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("类型结构"));
-      await page.click('#sheet-host [data-deep-tab="rules"]');
-      await page.waitForSelector("#sheet-host details.formula");
+          await page.click('#sheet-host [data-deep-tab="types"]');
+          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("类型结构"));
+          await page.click('#sheet-host [data-deep-tab="rules"]');
+          await page.waitForSelector("#sheet-host details.formula");
 
-      const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
-      assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
-      await exTrigger.first().click();
-      await page.waitForFunction(() => location.hash === "#/examples%3Ashop_api");
+          const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
+          assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
+          await exTrigger.first().click();
+          await page.waitForFunction(() => location.hash === "#/examples%3Ashop_api");
 
-      await page.click("#backBtn");
-      await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
-      await page.click("#backBtn");
-      await page.waitForFunction(() => location.hash === "#/shopLayer");
-      await page.click("#fwdBtn");
-      await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
-      await page.click("#backBtn");
-      await page.waitForFunction(() => location.hash === "#/shopLayer");
-      await page.click('#crumbs [data-crumb="index"]');
-      await page.waitForFunction(() => location.hash === "#/index");
+          await page.click("#backBtn");
+          await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
+          await page.click("#backBtn");
+          await page.waitForFunction(() => location.hash === "#/shopLayer");
+          await page.click("#fwdBtn");
+          await page.waitForFunction(() => location.hash === "#/contract%3Ashop_api");
+          await page.click("#backBtn");
+          await page.waitForFunction(() => location.hash === "#/shopLayer");
+          await page.click('#crumbs [data-crumb="index"]');
+          await page.waitForFunction(() => location.hash === "#/index");
+        } finally {
+          await page.close();
+        }
+      };
 
-      await page.click("#status");
+      const runDesktopB = async (): Promise<void> => {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+        try {
+          page.on("pageerror", (err) => errors.push(err.message));
+          await page.goto(pathToFileURL(indexPath).href, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector("#node-shop");
+
+          await page.click("#status");
       await page.waitForSelector("#diag-drawer.open");
       await page.click('#diag-tabs [data-diag-tab="explain"]');
       await page.waitForFunction(() => (document.getElementById("diag-summary")?.textContent ?? "").includes("覆盖"));
@@ -254,6 +260,17 @@ export async function verifyServeViewer(): Promise<number> {
       );
       await page.mouse.click(1200, 700);
       await page.waitForFunction(() => !document.getElementById("filter-strip")?.classList.contains("open"));
+        } finally {
+          await page.close();
+        }
+      };
+
+      const runDesktopC = async (): Promise<void> => {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+        try {
+          page.on("pageerror", (err) => errors.push(err.message));
+          await page.goto(pathToFileURL(indexPath).href, { waitUntil: "domcontentloaded" });
+          await page.waitForSelector("#node-shop");
 
       await page.click("#navToggle");
       await page.waitForFunction(() => !document.getElementById("app")?.classList.contains("nav-closed"));
@@ -332,7 +349,12 @@ export async function verifyServeViewer(): Promise<number> {
       await page.waitForSelector("#flows-menu.open");
       await page.locator("#flows-menu [data-flow-pick]").first().click();
       await page.waitForSelector("#flow-player.open");
-      await page.waitForTimeout(260);
+      await page.waitForFunction(() => {
+        const el = document.getElementById("spatial-canvas");
+        if (!el) return false;
+        const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(el).backgroundColor);
+        return m !== null && (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3 < 60;
+      });
       const darkProbe = await page.evaluate(() => {
         const brightness = (css: string): number => {
           const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
@@ -360,10 +382,16 @@ export async function verifyServeViewer(): Promise<number> {
       await page.click("#flow-close");
       await page.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
       await page.emulateMedia({ colorScheme: "light" });
+        } finally {
+          await page.close();
+        }
+      };
 
+      const runMobileA = async (): Promise<void> => {
       const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+      try {
       mobilePage.on("pageerror", (err) => errors.push(err.message));
-      await mobilePage.goto(pathToFileURL(indexPath).href);
+      await mobilePage.goto(pathToFileURL(indexPath).href, { waitUntil: "domcontentloaded" });
       await mobilePage.waitForSelector("#node-shop");
 
       const touchActions = await mobilePage.evaluate(() => ({
@@ -461,7 +489,7 @@ export async function verifyServeViewer(): Promise<number> {
       await mobilePage.waitForFunction(() => location.hash === "#/index");
       await mobilePage.click('#mobileModeToggle [data-mobile-mode="map"]');
       await mobilePage.waitForFunction(() => !document.getElementById("spatial-canvas")?.classList.contains("hidden"));
-      await mobilePage.waitForTimeout(160);
+      await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
       const dragResult = await mobilePage.evaluate(() => {
         const canvas = document.getElementById("spatial-canvas")!;
@@ -508,7 +536,12 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(dragResult.deltaX >= 150, `单指拖动 180px 应连续平移画布至少 150px，实际 ${dragResult.deltaX}px`);
 
       await mobilePage.click("#fit");
-      await mobilePage.waitForTimeout(300);
+      await mobilePage.waitForFunction(() => {
+        const node = document.getElementById("node-shop");
+        if (!node) return false;
+        const r = node.getBoundingClientRect();
+        return r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+      });
       await mobilePage.tap("#node-shop");
       await mobilePage.waitForSelector("#inspector.open");
       assert.ok(await mobilePage.locator("#node-shop").evaluate((el) => el.classList.contains("is-selected")), "移动端单指轻点仍应选中节点");
@@ -572,12 +605,50 @@ export async function verifyServeViewer(): Promise<number> {
         false,
         "双指缩放结束后不应误触发节点选中与检视器打开",
       );
+      } finally {
+        await mobilePage.close();
+      }
+      };
 
-      await mobilePage.setViewportSize({ width: 390, height: 660 });
+      const runMobileB = async (): Promise<void> => {
+      const mobilePage = await browser.newPage({ viewport: { width: 390, height: 660 }, hasTouch: true });
+      try {
+      mobilePage.on("pageerror", (err) => errors.push(err.message));
+      await mobilePage.goto(pathToFileURL(indexPath).href, { waitUntil: "domcontentloaded" });
+      await mobilePage.waitForSelector("#node-shop");
+      const checkHudLayout = async (width: number, height: number) =>
+        mobilePage.evaluate(({ w, h }) => {
+          const box = (id: string) => {
+            const r = document.getElementById(id)!.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const topBar = box("hud-top-bar");
+          const lensRow = box("hud-lens-row");
+          const zoomPill = box("hud-zoom-pill");
+          const overlaps = (a: typeof topBar, b: typeof topBar) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const inside = (r: typeof topBar) =>
+            r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h && r.width > 0 && r.height > 0;
+          return {
+            topBar,
+            lensRow,
+            zoomPill,
+            overlapTopLens: overlaps(topBar, lensRow),
+            overlapTopZoom: overlaps(topBar, zoomPill),
+            overlapLensZoom: overlaps(lensRow, zoomPill),
+            zoomInside: inside(zoomPill),
+          };
+        }, { w: width, h: height });
+
       await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
       await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await mobilePage.click("#fit");
-      await mobilePage.waitForTimeout(320);
+      await mobilePage.waitForFunction(() => {
+        const card = document.getElementById("node-shop");
+        if (!card) return false;
+        const title = card.querySelector(".wb-node-title");
+        return title !== null && parseFloat(getComputedStyle(title).fontSize) >= 22;
+      });
       const mobileCardProbe = await mobilePage.evaluate(() => {
         const card = document.getElementById("node-shop")!;
         const title = card.querySelector(".wb-node-title") as HTMLElement;
@@ -607,7 +678,12 @@ export async function verifyServeViewer(): Promise<number> {
 
       await mobilePage.tap("#node-shop");
       await mobilePage.waitForSelector("#inspector.open");
-      await mobilePage.waitForTimeout(380);
+      await mobilePage.waitForFunction(() => {
+        const insp = document.getElementById("inspector");
+        const node = document.getElementById("node-shop");
+        if (!insp || !node) return false;
+        return Math.round(node.getBoundingClientRect().bottom) <= Math.round(insp.getBoundingClientRect().top) + 2;
+      }, undefined, { timeout: 3000 }).catch(() => {});
       const safariSheetProbe = await mobilePage.evaluate(() => {
         const insp = document.getElementById("inspector")!.getBoundingClientRect();
         const head = document.getElementById("inspector-head")!.getBoundingClientRect();
@@ -669,11 +745,15 @@ export async function verifyServeViewer(): Promise<number> {
       assert.ok(landscapeFlowGap >= 100, `Artideck 横屏流程步进器应避开底部 100px 评论栏，实际留空 ${landscapeFlowGap}px`);
       await mobilePage.click("#flow-close");
       await mobilePage.waitForFunction(() => !document.getElementById("flow-player")?.classList.contains("open"));
+      } finally {
+        await mobilePage.close();
+      }
+      };
 
-      await mobilePage.close();
+      await Promise.all([runDesktopA(), runDesktopB(), runDesktopC(), runMobileA(), runMobileB()]);
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
     } finally {
-      await browser.close();
+      if (!shared) await browser.close();
     }
 
     const model = join(design, "structure", "model.c4");
@@ -689,8 +769,7 @@ export async function verifyServeViewer(): Promise<number> {
     assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
     return 75;
   } finally {
-    server.kill();
-    await server.exited;
+    await server.stop();
     rmSync(root, { recursive: true, force: true });
   }
 }

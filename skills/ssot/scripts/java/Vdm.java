@@ -43,13 +43,14 @@ import java.util.function.Function;
 
 public class Vdm {
   // A small JSON boundary algebra; all compiler data stays in VDMJ's typed models.
-  sealed interface J permits Obj, Arr, Str, Num, Bool, Nil {}
+  sealed interface J permits Obj, Arr, Str, Num, Bool, Nil, RawJson {}
   record Obj(LinkedHashMap<String,J> fields) implements J {}
   record Arr(List<J> items) implements J {}
   record Str(String value) implements J {}
   record Num(Number value) implements J {}
   record Bool(boolean value) implements J {}
   record Nil() implements J {}
+  record RawJson(String raw) implements J {}
   static J s(String x) { return x == null ? new Nil() : new Str(x); }
   static J b(boolean x) { return new Bool(x); }
   static J n(Number x) { return new Num(x); }
@@ -564,13 +565,107 @@ public class Vdm {
     if(t instanceof TCOperationType o) return o.parameters.stream().anyMatch(x->hasParameterType(x,seen)) || hasParameterType(o.result,seen);
     return false;
   }
+  static final Map<String, J> SAMPLE_MEM_CACHE = new HashMap<>();
+  static Map<String, String> currentModuleHashes = null;
+  static String currentSampleCacheDir = null;
+  static RawJson sampleDiskGet(String dir, String key) {
+    if (dir == null) return null;
+    java.nio.file.Path path = java.nio.file.Path.of(dir, "vdmsmp-" + key + ".json");
+    if (!java.nio.file.Files.exists(path)) return null;
+    try {
+      return new RawJson(java.nio.file.Files.readString(path, java.nio.charset.StandardCharsets.UTF_8));
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
+  static void sampleDiskPut(String dir, String key, RawJson raw) {
+    if (dir == null) return;
+    try {
+      java.nio.file.Path root = java.nio.file.Path.of(dir);
+      java.nio.file.Files.createDirectories(root);
+      java.nio.file.Path tmp = root.resolve(".vdmsmp-" + key + "." + ProcessHandle.current().pid() + "." + System.nanoTime() + ".tmp");
+      java.nio.file.Files.writeString(tmp, raw.raw(), java.nio.charset.StandardCharsets.UTF_8);
+      try {
+        java.nio.file.Files.move(tmp, root.resolve("vdmsmp-" + key + ".json"), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } catch (Exception ignored) {
+        java.nio.file.Files.deleteIfExists(tmp);
+      }
+    } catch (Exception ignored) {
+    }
+  }
+  static Map<String, String> computeModuleReachHashes(TCModuleList tc) throws Exception {
+    Map<String, TCModule> byName = new HashMap<>();
+    Map<String, String> selfHash = new HashMap<>();
+    for (TCModule m : tc) {
+      String mn = m.name.getName();
+      byName.put(mn, m);
+      List<String> defs = new ArrayList<>();
+      for (TCDefinition d : m.defs) defs.add(d.getClass().getName() + "\0" + d.toString());
+      Collections.sort(defs);
+      StringBuilder sb = new StringBuilder();
+      sb.append("mod-v1\0").append(mn).append('\0')
+        .append(m.imports == null ? "" : m.imports.toString()).append('\0')
+        .append(m.exports == null ? "" : m.exports.toString()).append('\0');
+      for (String ds : defs) sb.append(ds).append('\0');
+      selfHash.put(mn, sha256Hex(sb.toString()));
+    }
+    Map<String, String> out = new HashMap<>();
+    for (TCModule m : tc) {
+      String mn = m.name.getName();
+      Set<String> reach = new TreeSet<>();
+      Deque<String> stack = new ArrayDeque<>();
+      stack.push(mn);
+      while (!stack.isEmpty()) {
+        String cur = stack.pop();
+        if (!reach.add(cur)) continue;
+        TCModule cm = byName.get(cur);
+        if (cm != null && cm.imports != null) {
+          for (var from : cm.imports.imports) stack.push(from.name.getName());
+        }
+      }
+      StringBuilder sb = new StringBuilder();
+      for (String r : reach) sb.append(r).append(':').append(selfHash.getOrDefault(r, "")).append('\0');
+      out.put(mn, sha256Hex(sb.toString()));
+    }
+    return out;
+  }
   static J sample(TCExplicitFunctionDefinition predicate,ModuleInterpreter interpreter,boolean invariant) {
     if(predicate==null || interpreter==null || !inSlice(predicate.name.getModule()) || (predicate.typeParams!=null && !predicate.typeParams.isEmpty())) return new Nil();
+    String sampleKey=null;
+    if(currentModuleHashes!=null) {
+      String mh=currentModuleHashes.get(predicate.name.getModule());
+      if(mh!=null) {
+        try {
+          sampleKey=sha256Hex("smp-v1\0"+mh+"\0"+predicate.name.getModule()+"\0"+predicate.name.getName()+"\0"+invariant+"\0"+predicate.toString());
+        } catch(Exception ignored) {
+          sampleKey=null;
+        }
+        if(sampleKey!=null) {
+          J hit=SAMPLE_MEM_CACHE.get(sampleKey);
+          if(hit!=null) return hit;
+          RawJson disk=sampleDiskGet(currentSampleCacheDir,sampleKey);
+          if(disk!=null) {
+            if(SAMPLE_MEM_CACHE.size()>=8192) SAMPLE_MEM_CACHE.clear();
+            SAMPLE_MEM_CACHE.put(sampleKey,disk);
+            return disk;
+          }
+        }
+      }
+    }
     J[] result=new J[1]; RuntimeException[] failure=new RuntimeException[1];
     Thread worker=new Thread(()->{ try { result[0]=sampleOnThread(predicate,interpreter,invariant); } catch(RuntimeException e) { failure[0]=e; } },"ssot-sample");
     worker.start();
     try { worker.join(); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException("Sampling "+predicate.name+" interrupted",e); }
     if(failure[0]!=null) throw failure[0];
+    if(sampleKey!=null && result[0]!=null) {
+      StringBuilder sb=new StringBuilder();
+      json(sb,result[0]);
+      RawJson raw=new RawJson(sb.toString());
+      if(SAMPLE_MEM_CACHE.size()>=8192) SAMPLE_MEM_CACHE.clear();
+      SAMPLE_MEM_CACHE.put(sampleKey,raw);
+      sampleDiskPut(currentSampleCacheDir,sampleKey,raw);
+      return raw;
+    }
     return result[0];
   }
   /** At most 128 combinations of at most 8 values per parameter: bounded by count, not by wall clock, so the counts do not depend on machine load. */
@@ -807,6 +902,16 @@ public class Vdm {
         } else { if(c<32) throw new IllegalArgumentException("Unescaped JSON control character"); out.append(c); }
       } throw new IllegalArgumentException("Unterminated JSON string");
     }
+    String[] parseStringArray() {
+      List<String> out=new ArrayList<>(); expect('['); ws();
+      if(at<text.length() && text.charAt(at)==']') at++;
+      else while(true) {
+        out.add(string()); ws();
+        if(at<text.length() && text.charAt(at)==']') { at++; break; } expect(',');
+      }
+      ws(); if(at!=text.length()) throw new IllegalArgumentException("Trailing JSON input");
+      return out.toArray(String[]::new);
+    }
     List<String[]> parse() {
       List<String[]> out=new ArrayList<>(); expect('['); ws();
       if(at<text.length() && text.charAt(at)==']') at++;
@@ -1027,6 +1132,7 @@ public class Vdm {
     List<Value[]> out=new ArrayList<>(); int n=pools.size(); int[] at=new int[n];
     for(List<Value> pool:pools) if(pool.isEmpty()) return out;
     while(out.size()<cap) {
+      if((out.size()&255)==0) checkLooseDeadline();
       Value[] row=new Value[n]; for(int i=0;i<n;i++) row[i]=pools.get(i).get(at[i]); out.add(row);
       int i=n-1; while(i>=0 && ++at[i]>=pools.get(i).size()) { at[i]=0; i--; }
       if(i<0) break;
@@ -1208,10 +1314,16 @@ public class Vdm {
     Wrong(Scenario scenario,List<Candidate> allowed,Candidate wrong,int others,int distance) { this.scenario=scenario; this.allowed=allowed; this.wrong=wrong; this.others=others; this.distance=distance; }
   }
 
+  static final class DeadlineExceeded extends RuntimeException {}
+  static long looseDeadlineNs=0;
+  static void checkLooseDeadline() {
+    if(looseDeadlineNs>0 && System.nanoTime()>looseDeadlineNs) throw new DeadlineExceeded();
+  }
   static boolean looseOnly=false;
   static J examples(TCModule tm,INModuleList in,ModuleInterpreter interpreter) {
     Obj x=obj(); put(x,"name",s(tm.name.getName()));
     try { examplesInto(x,tm,in,interpreter); put(x,"skipped",new Nil()); }
+    catch(DeadlineExceeded d) { throw d; }
     catch(Exception e) { put(x,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
     put(x,"functions",functionExamples(tm,in,interpreter));
     return x;
@@ -1254,8 +1366,10 @@ public class Vdm {
     }
     ex.prefixes(names);
     for(TCDefinition d:chosen) {
+      checkLooseDeadline();
       Obj o=obj(); put(o,"name",s(d.name.getName())); put(o,"location",loc(d.location));
       try { functionInto(o,ex,fnSpec(d,im)); put(o,"skipped",new Nil()); }
+      catch(DeadlineExceeded d2) { throw d2; }
       catch(Exception e) { put(o,"skipped",s(reason(e))); }
       out.add(o);
     }
@@ -1327,6 +1441,7 @@ public class Vdm {
     Map<List<J>,Group> groups=new LinkedHashMap<>(); Wrong[] wrongs=new Wrong[post.size()];
     Loose loose=null; int order=0; int errored=0; Value[] erroredArgs=null;
     for(Value[] args:rows) {
+      checkLooseDeadline();
       Scenario sc=new Scenario(order++,noState,args);
       Context c=new Context(LexLocation.ANY,"ssot function example",ex.base);
       Boolean[] truths=new Boolean[pre.size()];
@@ -1344,6 +1459,7 @@ public class Vdm {
       if(fn.implicit()) {
         int undecided=0;
         for(Value r:results) {
+          checkLooseDeadline();
           Boolean[] pt=new Boolean[post.size()];
           try {
             Context rc=new Context(LexLocation.ANY,"ssot function example post",c);
@@ -1456,7 +1572,11 @@ public class Vdm {
 
     List<List<Value>> fieldPools=new ArrayList<>(); for(TCField f:fields) fieldPools.add(ex.universe(f.type,STATE_TOKENS));
     List<Value[]> states=product(fieldPools,STATES); states.sort(Comparator.comparingInt(Vdm::size));
-    List<Boolean[]> invTruths=new ArrayList<>(); for(Value[] st:states) invTruths.add(ex.invariant(st));
+    List<Boolean[]> invTruths=new ArrayList<>();
+    for(int si=0;si<states.size();si++) {
+      if((si&63)==0) checkLooseDeadline();
+      invTruths.add(ex.invariant(states.get(si)));
+    }
     Map<String,String> binders=new HashMap<>();
     if(tcState!=null && tcState.invPattern instanceof TCRecordPattern rp)
       for(int i=0;i<rp.plist.size() && i<fields.size();i++) if(rp.plist.get(i) instanceof TCIdentifierPattern id) binders.put(id.name.getName(),fields.get(i).tag);
@@ -1479,9 +1599,11 @@ public class Vdm {
     put(x,"stateComment",tcState==null?new Nil():s(comment(tcState.location)));
     List<J> opsOut=new ArrayList<>();
     for(var op:ops) {
+      checkLooseDeadline();
       var inop=im.defs.stream().filter(d->d instanceof com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition z && z.name.getName().equals(op.name.getName())).map(d->(com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition)d).findFirst().orElseThrow();
       Obj o=obj(); put(o,"name",s(op.name.getName())); put(o,"location",loc(op.location));
       try { operationExamples(o,ex,op,inop,fields,valid); put(o,"skipped",new Nil()); }
+      catch(DeadlineExceeded d2) { throw d2; }
       catch(Exception e) { put(o,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
       opsOut.add(o);
     }
@@ -1515,6 +1637,7 @@ public class Vdm {
     Loose loose=null;
     int searches=0, order=0;
     for(int pi=0;pi<SCENARIOS && pairs.hasNext();pi++) {
+      if((pi&15)==0) checkLooseDeadline();
       int[] pair=pairs.next();
       Value[] state=states.get(pair[0]), args=argRows.get(pair[1]);
       StringBuilder visible=new StringBuilder(); for(int f:ext) visible.append(norm(state[f],null)).append('|'); for(Value a:args) visible.append(norm(a,null)).append('|');
@@ -1613,21 +1736,27 @@ public class Vdm {
     boolean allowed=false;
     for(int depth=0;depth<=3 && !level.isEmpty();depth++) {
       if(depth==3 && allowed) break;
-      for(Value[] neu:level) for(Value result:results) {
-        Boolean[] truths=new Boolean[post.size()];
-        try {
-          Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),op.result==null?null:op.result.pattern,result,fields,sc.state(),neu);
-          for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
-        } catch(Exception e) { continue; }
-        boolean ok=allTrue(truths) && allTrue(ex.invariant(neu)) && writesTyped(ex,fields,wr,neu);
-        allowed|=ok; out.add(new Candidate(result,neu,truths,ok));
+      for(Value[] neu:level) {
+        checkLooseDeadline();
+        for(Value result:results) {
+          Boolean[] truths=new Boolean[post.size()];
+          try {
+            Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),op.result==null?null:op.result.pattern,result,fields,sc.state(),neu);
+            for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
+          } catch(Exception e) { continue; }
+          boolean ok=allTrue(truths) && allTrue(ex.invariant(neu)) && writesTyped(ex,fields,wr,neu);
+          allowed|=ok; out.add(new Candidate(result,neu,truths,ok));
+        }
       }
       if(depth==2 && allowed) break;
       List<Value[]> next=new ArrayList<>();
-      for(Value[] v:level) for(int f:wr) for(Value e:ex.edits(v[f],fields.get(f).type)) {
-        if(next.size()>=FRONTIER) break;
-        Value[] w=v.clone(); w[f]=e;
-        if(seen.add(key(w,wr))) next.add(w);
+      for(Value[] v:level) {
+        checkLooseDeadline();
+        for(int f:wr) for(Value e:ex.edits(v[f],fields.get(f).type)) {
+          if(next.size()>=FRONTIER) break;
+          Value[] w=v.clone(); w[f]=e;
+          if(seen.add(key(w,wr))) next.add(w);
+        }
       }
       level=next;
     }
@@ -1718,6 +1847,7 @@ public class Vdm {
   static double ms(long start) { return (System.nanoTime()-start)/1_000_000.0; }
   /** Modules whose predicates are sampled and whose obligations QuickCheck checks; null means every module. */
   static Set<String> checkModules=null;
+  static Set<String> checkLaws=null;
   static boolean inSlice(String module) { return checkModules==null || checkModules.contains(module); }
   static boolean invariantsAssumed=false;
   static long timeoutMillis=0;
@@ -1753,43 +1883,491 @@ public class Vdm {
     try { qc.checkObligation(p,values); }
     finally { timer.interrupt(); timer.join(); Breakpoint.setExecInterrupt(0); }
   }
-  static J obligations(TCModuleList tc,ModuleInterpreter interpreter) throws Exception {
+  record CachedPo(String status, String message, String qualifier, List<String> emptyBindings, TreeMap<String, String> counterexample) {}
+  static final Map<String, CachedPo> PO_MEM_CACHE = new HashMap<>();
+  record EvalEnv(TCModuleList tc, ModuleInterpreter interpreter, TCDefinitionList allTypes, PoIndex poIndex) {}
+  static final Map<String, EvalEnv> EVAL_ENV_CACHE = new LinkedHashMap<>(16, 0.75f, true) {
+    protected boolean removeEldestEntry(Map.Entry<String, EvalEnv> eldest) { return size() > 8; }
+  };
+  static final class CompiledUnit {
+    final List<J> parseDiagnostics;
+    final boolean parseFailed;
+    final J typecheckDiagnostics;
+    final boolean ok;
+    final TCModuleList tc;
+    PoIndex poIndex;
+    Map<String, String> reachHashes;
+    Boolean initOk;
+    CompiledUnit(List<J> parseDiagnostics, boolean parseFailed, J typecheckDiagnostics, boolean ok, TCModuleList tc) {
+      this.parseDiagnostics = parseDiagnostics;
+      this.parseFailed = parseFailed;
+      this.typecheckDiagnostics = typecheckDiagnostics;
+      this.ok = ok;
+      this.tc = tc;
+    }
+  }
+  static final Map<String, CompiledUnit> TC_CACHE = new LinkedHashMap<>(32, 0.75f, true) {
+    protected boolean removeEldestEntry(Map.Entry<String, CompiledUnit> eldest) { return size() > 16; }
+  };
+  static final Map<String, RawJson> EVAL_VALUE_CACHE = new HashMap<>();
+
+  static String filesExactDigest(String[] args, int first) throws Exception {
+    var md = java.security.MessageDigest.getInstance("SHA-256");
+    md.update("tcunit-v1\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    for (int i = first; i < args.length; i++) {
+      File f = new File(args[i]);
+      md.update((args[i] + "\0").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      md.update(java.nio.file.Files.readAllBytes(f.toPath()));
+      md.update((byte) 0);
+    }
+    byte[] digest = md.digest();
+    StringBuilder sb = new StringBuilder(digest.length * 2);
+    for (byte b : digest) {
+      sb.append(Character.forDigit((b >>> 4) & 0xf, 16));
+      sb.append(Character.forDigit(b & 0xf, 16));
+    }
+    return sb.toString();
+  }
+
+  static void addQualifiedModules(String text, Set<String> out) {
+    if (text == null) return;
+    int idx = text.indexOf('`');
+    while (idx > 0) {
+      int end = idx;
+      int start = end - 1;
+      while (start >= 0) {
+        char c = text.charAt(start);
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') start--;
+        else break;
+      }
+      if (start + 1 < end) out.add(text.substring(start + 1, end));
+      idx = text.indexOf('`', idx + 1);
+    }
+  }
+
+  static String evalClosureKey(PoIndex idx, String[] item) throws Exception {
+    if (!idx.entriesByMod().containsKey(item[0])) return null;
+    Set<String> roots = new HashSet<>();
+    roots.add(item[0]);
+    addQualifiedModules(item[1], roots);
+    Set<String> tokens = new HashSet<>();
+    addIdentTokens(item[1], tokens);
+    for (int i = 2; i < item.length; i += 5) {
+      roots.add(item[i + 1]);
+      roots.add(item[i + 3]);
+      addQualifiedModules(item[i + 2], roots);
+      addIdentTokens(item[i + 2], tokens);
+      addIdentTokens(item[i + 4], tokens);
+    }
+    Set<String> reach = new HashSet<>();
+    for (String r : roots) {
+      Set<String> sub = idx.reachByMod().get(r);
+      if (sub != null) reach.addAll(sub);
+      else reach.add(r);
+    }
+    List<DefEntry> entries = new ArrayList<>();
+    for (String mn : reach) {
+      List<DefEntry> list = idx.entriesByMod().get(mn);
+      if (list != null) entries.addAll(list);
+    }
+    boolean[] included = new boolean[entries.size()];
+    boolean changed = true;
+    while (changed) {
+      changed = false;
+      for (int i = 0; i < entries.size(); i++) {
+        if (included[i]) continue;
+        DefEntry e = entries.get(i);
+        boolean match = e.isState() && roots.contains(e.mod());
+        if (!match) {
+          for (String n : e.names()) {
+            if (tokens.contains(n)) { match = true; break; }
+          }
+        }
+        if (match) {
+          included[i] = true;
+          changed = true;
+          addIdentTokens(e.text(), tokens);
+        }
+      }
+    }
+    List<String> defs = new ArrayList<>();
+    for (int i = 0; i < entries.size(); i++) {
+      if (!included[i]) continue;
+      DefEntry e = entries.get(i);
+      defs.add(e.mod() + "\0" + e.def().getClass().getName() + "\0" + e.text());
+    }
+    Collections.sort(defs);
+    StringBuilder key = new StringBuilder();
+    key.append("ev-v2\0");
+    for (String part : item) key.append(part).append('\0');
+    for (String d : defs) key.append(d).append('\0');
+    return sha256Hex(key.toString());
+  }
+
+  static RawJson evalDiskGet(String dir, String key) {
+    RawJson mem = EVAL_VALUE_CACHE.get(key);
+    if (mem != null) return mem;
+    if (dir == null) return null;
+    java.nio.file.Path path = java.nio.file.Path.of(dir, "vdmev-" + key + ".json");
+    if (!java.nio.file.Files.exists(path)) return null;
+    try {
+      RawJson loaded = new RawJson(java.nio.file.Files.readString(path, java.nio.charset.StandardCharsets.UTF_8));
+      if (EVAL_VALUE_CACHE.size() >= 8192) EVAL_VALUE_CACHE.clear();
+      EVAL_VALUE_CACHE.put(key, loaded);
+      return loaded;
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
+
+  static void evalDiskPut(String dir, String key, RawJson raw) {
+    if (EVAL_VALUE_CACHE.size() >= 8192) EVAL_VALUE_CACHE.clear();
+    EVAL_VALUE_CACHE.put(key, raw);
+    if (dir == null) return;
+    try {
+      java.nio.file.Path root = java.nio.file.Path.of(dir);
+      java.nio.file.Files.createDirectories(root);
+      java.nio.file.Path tmp = root.resolve(".vdmev-" + key + "." + ProcessHandle.current().pid() + "." + System.nanoTime() + ".tmp");
+      java.nio.file.Files.writeString(tmp, raw.raw(), java.nio.charset.StandardCharsets.UTF_8);
+      try {
+        java.nio.file.Files.move(tmp, root.resolve("vdmev-" + key + ".json"), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } catch (Exception ignored) {
+        java.nio.file.Files.deleteIfExists(tmp);
+      }
+    } catch (Exception ignored) {
+    }
+  }
+
+  static String filesContentDigest(String[] args, int first) throws Exception {
+    var md = java.security.MessageDigest.getInstance("SHA-256");
+    md.update("evalenv-v1\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    for (int i = first; i < args.length; i++) {
+      File f = new File(args[i]);
+      String parent = f.getParentFile() == null ? "" : f.getParentFile().getName();
+      md.update((parent + "/" + f.getName() + "\0").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      md.update(java.nio.file.Files.readAllBytes(f.toPath()));
+      md.update((byte) 0);
+    }
+    byte[] digest = md.digest();
+    StringBuilder sb = new StringBuilder(digest.length * 2);
+    for (byte b : digest) {
+      sb.append(Character.forDigit((b >>> 4) & 0xf, 16));
+      sb.append(Character.forDigit(b & 0xf, 16));
+    }
+    return sb.toString();
+  }
+
+  static String poCacheDir() {
+    if ("1".equals(System.getenv("SSOT_NO_CACHE"))) return null;
+    String dir = System.getenv("SSOT_CACHE_DIR");
+    return (dir != null && !dir.isBlank()) ? dir.trim() : null;
+  }
+
+  static void addIdentTokens(String text, Set<String> out) {
+    if (text == null) return;
+    int len = text.length();
+    int i = 0;
+    while (i < len) {
+      char c = text.charAt(i);
+      if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_') {
+        int s = i++;
+        while (i < len) {
+          char ch = text.charAt(i);
+          if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_') i++;
+          else break;
+        }
+        String tok = text.substring(s, i);
+        out.add(tok);
+        if (tok.startsWith("mk_") && tok.length() > 3) out.add(tok.substring(3));
+        else if (tok.startsWith("pre_") && tok.length() > 4) out.add(tok.substring(4));
+        else if (tok.startsWith("post_") && tok.length() > 5) out.add(tok.substring(5));
+        else if (tok.startsWith("inv_") && tok.length() > 4) out.add(tok.substring(4));
+        else if (tok.startsWith("init_") && tok.length() > 5) out.add(tok.substring(5));
+      } else {
+        i++;
+      }
+    }
+  }
+
+  static String sha256Hex(String input) throws Exception {
+    var md = java.security.MessageDigest.getInstance("SHA-256");
+    byte[] digest = md.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    StringBuilder sb = new StringBuilder(digest.length * 2);
+    for (byte b : digest) {
+      sb.append(Character.forDigit((b >>> 4) & 0xf, 16));
+      sb.append(Character.forDigit(b & 0xf, 16));
+    }
+    return sb.toString();
+  }
+
+  static String b64Enc(String v) {
+    return Base64.getEncoder().encodeToString(v.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  static String b64Dec(String v) {
+    return new String(Base64.getDecoder().decode(v), java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  static CachedPo poCacheGet(String dir, String key) {
+    CachedPo mem = PO_MEM_CACHE.get(key);
+    if (mem != null) return mem;
+    java.nio.file.Path path = java.nio.file.Path.of(dir, "vdmpo-" + key + ".txt");
+    if (!java.nio.file.Files.exists(path)) return null;
+    try {
+      List<String> lines = java.nio.file.Files.readAllLines(path, java.nio.charset.StandardCharsets.UTF_8);
+      if (lines.size() < 4) return null;
+      String status = lines.get(0);
+      String msg = lines.get(1).startsWith("+") ? b64Dec(lines.get(1).substring(1)) : null;
+      String qual = lines.get(2).startsWith("+") ? b64Dec(lines.get(2).substring(1)) : null;
+      List<String> empty = new ArrayList<>();
+      String ebLine = lines.get(3);
+      if (!ebLine.isEmpty()) {
+        for (String part : ebLine.split(",")) empty.add(b64Dec(part));
+      }
+      TreeMap<String, String> cex = new TreeMap<>();
+      for (int i = 4; i < lines.size(); i++) {
+        String l = lines.get(i);
+        int eq = l.indexOf('=');
+        if (eq > 0) cex.put(b64Dec(l.substring(0, eq)), b64Dec(l.substring(eq + 1)));
+      }
+      CachedPo loaded = new CachedPo(status, msg, qual, empty, cex);
+      if (PO_MEM_CACHE.size() >= 8192) PO_MEM_CACHE.clear();
+      PO_MEM_CACHE.put(key, loaded);
+      return loaded;
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
+
+  static void poCachePut(String dir, String key, CachedPo po) {
+    if (PO_MEM_CACHE.size() >= 8192) PO_MEM_CACHE.clear();
+    PO_MEM_CACHE.put(key, po);
+    try {
+      StringBuilder sb = new StringBuilder();
+      sb.append(po.status()).append('\n');
+      sb.append(po.message() == null ? "-" : "+" + b64Enc(po.message())).append('\n');
+      sb.append(po.qualifier() == null ? "-" : "+" + b64Enc(po.qualifier())).append('\n');
+      for (int i = 0; i < po.emptyBindings().size(); i++) {
+        if (i > 0) sb.append(',');
+        sb.append(b64Enc(po.emptyBindings().get(i)));
+      }
+      sb.append('\n');
+      for (var e : po.counterexample().entrySet()) {
+        sb.append(b64Enc(e.getKey())).append('=').append(b64Enc(e.getValue())).append('\n');
+      }
+      java.nio.file.Path root = java.nio.file.Path.of(dir);
+      java.nio.file.Files.createDirectories(root);
+      java.nio.file.Path tmp = root.resolve(".vdmpo-" + key + "." + ProcessHandle.current().pid() + "." + System.nanoTime() + ".tmp");
+      java.nio.file.Files.writeString(tmp, sb.toString(), java.nio.charset.StandardCharsets.UTF_8);
+      try {
+        java.nio.file.Files.move(tmp, root.resolve("vdmpo-" + key + ".txt"), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } catch (Exception ignored) {
+        java.nio.file.Files.deleteIfExists(tmp);
+      }
+    } catch (Exception ignored) {
+    }
+  }
+
+  record DefEntry(String mod, TCDefinition def, Set<String> names, String text, boolean isState) {}
+  record PoIndex(Map<String, Set<String>> reachByMod, Map<String, List<DefEntry>> entriesByMod) {}
+
+  static PoIndex buildPoIndex(TCModuleList tc) {
+    Map<String, TCModule> byName = new HashMap<>();
+    Map<String, List<DefEntry>> entriesByMod = new HashMap<>();
+    for (TCModule m : tc) {
+      String mn = m.name.getName();
+      byName.put(mn, m);
+      List<DefEntry> list = new ArrayList<>();
+      for (TCDefinition d : m.defs) {
+        Set<String> names = new HashSet<>();
+        if (d.name != null) names.add(d.name.getName());
+        try {
+          var vnames = d.getVariableNames();
+          if (vnames != null) for (TCNameToken vn : vnames) names.add(vn.getName());
+        } catch (Exception ignored) {
+        }
+        boolean isState = false;
+        if (d instanceof TCTypeDefinition td) {
+          String tn = td.name.getName();
+          names.add(tn);
+          names.add("inv_" + tn);
+          names.add("mk_" + tn);
+          if (td.type instanceof TCRecordType rt) {
+            names.add(rt.name.getName());
+            names.add("mk_" + rt.name.getName());
+          }
+        } else if (d instanceof TCStateDefinition sd) {
+          isState = true;
+          String sn = sd.name.getName();
+          names.add(sn);
+          names.add("inv_" + sn);
+          names.add("init_" + sn);
+          names.add("mk_" + sn);
+        } else if (d instanceof TCExplicitFunctionDefinition || d instanceof TCImplicitFunctionDefinition
+            || d instanceof TCExplicitOperationDefinition || d instanceof TCImplicitOperationDefinition) {
+          if (d.name != null) {
+            String dn = d.name.getName();
+            names.add("pre_" + dn);
+            names.add("post_" + dn);
+            names.add("measure_" + dn);
+          }
+        }
+        list.add(new DefEntry(mn, d, names, d.toString(), isState));
+      }
+      entriesByMod.put(mn, list);
+    }
+    Map<String, Set<String>> reachByMod = new HashMap<>();
+    for (TCModule m : tc) {
+      String mn = m.name.getName();
+      Set<String> reach = new HashSet<>();
+      Deque<String> stack = new ArrayDeque<>();
+      stack.push(mn);
+      while (!stack.isEmpty()) {
+        String cur = stack.pop();
+        if (!reach.add(cur)) continue;
+        TCModule cm = byName.get(cur);
+        if (cm != null && cm.imports != null) {
+          for (var from : cm.imports.imports) stack.push(from.name.getName());
+        }
+      }
+      reachByMod.put(mn, reach);
+    }
+    return new PoIndex(reachByMod, entriesByMod);
+  }
+
+  static String poCacheKey(PoIndex idx, ProofObligation p) throws Exception {
+    String modName = p.location.module;
+    Set<String> reach = idx.reachByMod().getOrDefault(modName, Set.of(modName));
+    List<DefEntry> entries = new ArrayList<>();
+    for (String mn : reach) {
+      List<DefEntry> list = idx.entriesByMod().get(mn);
+      if (list != null) entries.addAll(list);
+    }
+    Set<String> tokens = new HashSet<>();
+    addIdentTokens(p.getSource(), tokens);
+    addIdentTokens(p.name, tokens);
+    boolean[] included = new boolean[entries.size()];
+    boolean changed = true;
+    while (changed) {
+      changed = false;
+      for (int i = 0; i < entries.size(); i++) {
+        if (included[i]) continue;
+        DefEntry e = entries.get(i);
+        boolean match = e.isState() && e.mod().equals(modName);
+        if (!match) {
+          for (String n : e.names()) {
+            if (tokens.contains(n)) { match = true; break; }
+          }
+        }
+        if (match) {
+          included[i] = true;
+          changed = true;
+          addIdentTokens(e.text(), tokens);
+        }
+      }
+    }
+    List<String> defs = new ArrayList<>();
+    for (int i = 0; i < entries.size(); i++) {
+      if (!included[i]) continue;
+      DefEntry e = entries.get(i);
+      defs.add(e.mod() + "\0" + e.def().getClass().getName() + "\0" + e.text());
+    }
+    Collections.sort(defs);
+    StringBuilder key = new StringBuilder();
+    key.append("po-v1\0").append(modName).append('\0').append(p.kind.name()).append('\0')
+       .append(p.name).append('\0').append(invariantsAssumed).append('\0').append(p.getSource()).append('\0');
+    for (String d : defs) key.append(d).append('\0');
+    return sha256Hex(key.toString());
+  }
+
+  static J obligations(TCModuleList tc, CompiledUnit unit, String activeCacheDir) throws Exception {
+    if(checkModules!=null && checkModules.isEmpty()) return new Arr(List.of());
+    if(unit!=null && Boolean.FALSE.equals(unit.initOk)) return new Arr(List.of());
     POModuleList modules=ClassMapper.getInstance(PONode.MAPPINGS).init().convert(tc);
     ProofObligationList obligations=modules.getProofObligations();
     obligations.renumber();
-    // --scope: QuickCheck only the obligations of the slice's modules; numbering stays that of the whole project.
     if(checkModules!=null) obligations.removeIf(p->!inSlice(p.location.module));
+    if(checkLaws!=null) obligations.removeIf(p->p.kind!=POType.FUNC_POST_CONDITION || !checkLaws.contains(p.name.split(";")[0].trim()));
     Map<ProofObligation,List<String>> emptyBindings=new IdentityHashMap<>();
+    Map<ProofObligation,CachedPo> cachedPos=new IdentityHashMap<>();
+    String cacheDir=(samplesFile==null && timeoutMillis<=0)?activeCacheDir:null;
     if(!obligations.isEmpty()) {
-      QCConsole.setQuiet(true); QCConsole.setVerbose(false);
-      boolean invchecks=Settings.invchecks;
-      if(invariantsAssumed) Settings.invchecks=false;
-      try {
-        QuickCheck qc=new QuickCheck();
-        List<String> options=new ArrayList<>(List.of("-finite:size","1024","-fixed:size","20"));
-        qc.loadStrategies(options);
-        if(qc.hasErrors() || !options.isEmpty()) throw new IllegalStateException("QuickCheck strategies failed to load");
-        ProofObligationList chosen=qc.getPOs(obligations,List.of(),List.of(".*"));
-        if(qc.hasErrors() || !qc.initStrategies()) throw new IllegalStateException("QuickCheck initialization failed");
-        Map<String,Map<String,String>> samples=samples();
-        String defaultName=interpreter.getDefaultName();
-        // --timeout=<ms>: each obligation gets its own wall-clock budget and ends as TIMEOUT when it runs out; without it each obligation is bounded by the strategy sizes above alone.
-        for(ProofObligation p:chosen) {
-          if(!p.isCheckable) continue;
-          qc.resetErrors();
-          var values=qc.getValues(p);
-          if(qc.hasErrors()) p.markUnchecked("QuickCheck could not generate bindings");
-          else {
-            try { sampled(p,values,samples,interpreter); } finally { interpreter.setDefaultName(defaultName); }
-            emptyBindings.put(p,values.possibleValues.entrySet().stream().filter(e->e.getValue().isEmpty()).map(e->e.getKey().split(":",2)[0]).sorted().toList());
-            checkWithin(qc,p,values);
-          }
+      Map<ProofObligation,String> poKeys=new IdentityHashMap<>();
+      List<ProofObligation> toCheck=new ArrayList<>();
+      PoIndex poIndex=null;
+      if(cacheDir!=null) {
+        poIndex=unit!=null && unit.poIndex!=null?unit.poIndex:buildPoIndex(tc);
+        if(unit!=null && unit.poIndex==null) unit.poIndex=poIndex;
+      }
+      for(ProofObligation p:obligations) {
+        if(!p.isCheckable) continue;
+        if(cacheDir!=null) {
+          String key=poCacheKey(poIndex,p);
+          CachedPo hit=poCacheGet(cacheDir,key);
+          if(hit!=null) { cachedPos.put(p,hit); continue; }
+          poKeys.put(p,key);
         }
-      } finally { Settings.invchecks=invchecks; }
+        toCheck.add(p);
+      }
+      ModuleInterpreter interpreter=null;
+      if(!toCheck.isEmpty() || unit==null || unit.initOk==null) {
+        try {
+          INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
+          interpreter=new ModuleInterpreter(in,tc); interpreter.init();
+        } catch(Exception e) { interpreter=null; }
+        if(unit!=null) unit.initOk=(interpreter!=null);
+        if(interpreter==null) return new Arr(List.of());
+        interpreter.setDefaultName(tc.get(0).name.getName());
+      }
+      if(!toCheck.isEmpty()) {
+        QCConsole.setQuiet(true); QCConsole.setVerbose(false);
+        boolean invchecks=Settings.invchecks;
+        if(invariantsAssumed) Settings.invchecks=false;
+        try {
+          QuickCheck qc=new QuickCheck();
+          List<String> options=new ArrayList<>(List.of("-finite:size","1024","-fixed:size","20"));
+          qc.loadStrategies(options);
+          if(qc.hasErrors() || !options.isEmpty()) throw new IllegalStateException("QuickCheck strategies failed to load");
+          ProofObligationList sub=new ProofObligationList();
+          sub.addAll(toCheck);
+          ProofObligationList chosen=qc.getPOs(sub,List.of(),List.of(".*"));
+          if(qc.hasErrors() || !qc.initStrategies()) throw new IllegalStateException("QuickCheck initialization failed");
+          Map<String,Map<String,String>> samples=samples();
+          String defaultName=interpreter.getDefaultName();
+          for(ProofObligation p:chosen) {
+            if(!p.isCheckable) continue;
+            qc.resetErrors();
+            var values=qc.getValues(p);
+            if(qc.hasErrors()) p.markUnchecked("QuickCheck could not generate bindings");
+            else {
+              try { sampled(p,values,samples,interpreter); } finally { interpreter.setDefaultName(defaultName); }
+              emptyBindings.put(p,values.possibleValues.entrySet().stream().filter(e->e.getValue().isEmpty()).map(e->e.getKey().split(":",2)[0]).sorted().toList());
+              checkWithin(qc,p,values);
+            }
+            if(cacheDir!=null) {
+              String key=poKeys.get(p);
+              if(key!=null) {
+                TreeMap<String,String> cex=new TreeMap<>();
+                if(p.counterexample!=null) p.counterexample.entrySet().forEach(e->cex.put(e.getKey().toString(),e.getValue().toString()));
+                poCachePut(cacheDir,key,new CachedPo(p.status.name(),p.message,p.qualifier,emptyBindings.getOrDefault(p,List.of()),cex));
+              }
+            }
+          }
+        } finally { Settings.invchecks=invchecks; }
+      }
     }
     return array(obligations,p->{
       Obj x=obj(); put(x,"number",n(p.number)); put(x,"kind",s(p.kind.name())); put(x,"name",s(p.name));
       put(x,"module",s(p.location.module)); put(x,"location",loc(p.location)); put(x,"expression",s(p.getSource()));
+      CachedPo hit=cachedPos.get(p);
+      if(hit!=null) {
+        put(x,"status",s(hit.status())); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(hit.message())); put(x,"qualifier",s(hit.qualifier()));
+        put(x,"emptyBindings",new Arr(hit.emptyBindings().stream().map(Vdm::s).toList()));
+        Obj bindings=obj();
+        hit.counterexample().forEach((k,v)->put(bindings,k,s(v)));
+        put(x,"counterexample",bindings);
+        return x;
+      }
       put(x,"status",s(p.status.name())); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(p.message)); put(x,"qualifier",s(p.qualifier));
       put(x,"emptyBindings",new Arr(emptyBindings.getOrDefault(p,List.of()).stream().map(Vdm::s).toList()));
       Obj bindings=obj();
@@ -1797,7 +2375,10 @@ public class Vdm {
       put(x,"counterexample",bindings); return x;
     });
   }
-  static J run(String[] args) throws Exception {
+  static J run(String[] args) throws Exception { return run(args, null); }
+  static J run(String[] args, String stdinText) throws Exception {
+    checkModules=null; checkLaws=null; invariantsAssumed=false; timeoutMillis=0; samplesFile=null;
+    looseOnly=false; looseDeadlineNs=0; currentModuleHashes=null; currentSampleCacheDir=null; allTypes.clear(); lexedFiles.clear(); Breakpoint.setExecInterrupt(0);
     if(args.length<2) throw new IllegalArgumentException("Usage: Vdm.java project|obligations [--check=m1,m2] files... OR examples files... OR eval files... < [[module, expression], ...]");
     String cmd=args[0]; if(!Set.of("project","obligations","eval","examples","loose").contains(cmd)) throw new IllegalArgumentException("Unknown subcommand "+cmd);
     int first=1;
@@ -1806,6 +2387,9 @@ public class Vdm {
       if(flag.startsWith("--check=")) {
         String list=flag.substring("--check=".length());
         checkModules=list.isEmpty()?Set.of():Set.of(list.split(","));
+      } else if(flag.startsWith("--laws=")) {
+        String list=flag.substring("--laws=".length());
+        checkLaws=list.isEmpty()?Set.of():Set.of(list.split(","));
       } else if(flag.equals("--assume-invariants")) invariantsAssumed=true;
       else if(flag.startsWith("--samples=")) samplesFile=flag.substring("--samples=".length());
       else if(flag.startsWith("--timeout=")) timeoutMillis=Long.parseLong(flag.substring("--timeout=".length()));
@@ -1814,18 +2398,57 @@ public class Vdm {
     }
     long total=System.nanoTime(), parseStart=total;
     Settings.dialect=Dialect.VDM_SL; Settings.prechecks=true; Settings.postchecks=true; Settings.invchecks=true; Settings.dynamictypechecks=true;
-    ASTModuleList ast=new ASTModuleList(); List<J> parseMessages=new ArrayList<>(); boolean parseFailed=false;
-    for(int i=first;i<args.length;i++) {
-      ModuleReader reader=new ModuleReader(new LexTokenReader(new File(args[i]),Dialect.VDM_SL));
-      try { ast.addAll(reader.readModules()); parseMessages.addAll(((Arr)diagnostics(reader.getErrors(),reader.getWarnings())).items); parseFailed|=reader.getErrorCount()>0; }
-      finally { reader.close(); }
+    String activeCacheDir=poCacheDir();
+    String evalEnvDigest=null;
+    if(cmd.equals("eval") && activeCacheDir!=null) {
+      evalEnvDigest=filesContentDigest(args,first);
+      EvalEnv cachedEnv=EVAL_ENV_CACHE.get(evalEnvDigest);
+      if(cachedEnv!=null) {
+        Obj out=obj();
+        put(out,"command",s(cmd)); put(out,"parseDiagnostics",new Arr(List.of())); put(out,"parseMs",n(0));
+        put(out,"typecheckDiagnostics",new Arr(List.of())); put(out,"typecheckMs",n(0)); put(out,"ok",b(true));
+        String raw=stdinText!=null?stdinText:new String(System.in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        List<String[]> items=new Expressions(raw).parse();
+        allTypes.addAll(cachedEnv.allTypes());
+        put(out,"initMs",n(0)); long evalStart=System.nanoTime();
+        put(out,"results",evalItems(cachedEnv.interpreter(),items,cachedEnv.poIndex(),activeCacheDir));
+        put(out,"evalMs",n(ms(evalStart))); put(out,"count",n(items.size()));
+        put(out,"totalMs",n(ms(total))); return out;
+      }
     }
-    Obj out=obj(); put(out,"command",s(cmd)); put(out,"parseDiagnostics",new Arr(parseMessages)); put(out,"parseMs",n(ms(parseStart)));
-    if(parseFailed) { put(out,"ok",b(false)); put(out,"typecheckDiagnostics",new Arr(List.of())); put(out,"typecheckSkipped",b(true)); return out; }
-    long checkStart=System.nanoTime(); TypeChecker.clearErrors();
-    TCModuleList tc=ClassMapper.getInstance(TCNode.MAPPINGS).init().convert(ast); tc.combineDefaults(); new ModuleTypeChecker(tc).typeCheck();
-    put(out,"typecheckDiagnostics",diagnostics(TypeChecker.getErrors(),TypeChecker.getWarnings())); put(out,"typecheckMs",n(ms(checkStart)));
-    boolean ok=TypeChecker.getErrorCount()==0; put(out,"ok",b(ok));
+    String unitKey=activeCacheDir!=null?filesExactDigest(args,first):null;
+    CompiledUnit unit=unitKey!=null?TC_CACHE.get(unitKey):null;
+    Obj out=obj(); put(out,"command",s(cmd));
+    TCModuleList tc;
+    boolean ok;
+    if(unit!=null) {
+      put(out,"parseDiagnostics",new Arr(unit.parseDiagnostics)); put(out,"parseMs",n(0));
+      if(unit.parseFailed) { put(out,"ok",b(false)); put(out,"typecheckDiagnostics",new Arr(List.of())); put(out,"typecheckSkipped",b(true)); return out; }
+      put(out,"typecheckDiagnostics",unit.typecheckDiagnostics); put(out,"typecheckMs",n(0));
+      ok=unit.ok; put(out,"ok",b(ok));
+      tc=unit.tc;
+    } else {
+      ASTModuleList ast=new ASTModuleList(); List<J> parseMessages=new ArrayList<>(); boolean parseFailed=false;
+      for(int i=first;i<args.length;i++) {
+        ModuleReader reader=new ModuleReader(new LexTokenReader(new File(args[i]),Dialect.VDM_SL));
+        try { ast.addAll(reader.readModules()); parseMessages.addAll(((Arr)diagnostics(reader.getErrors(),reader.getWarnings())).items); parseFailed|=reader.getErrorCount()>0; }
+        finally { reader.close(); }
+      }
+      put(out,"parseDiagnostics",new Arr(parseMessages)); put(out,"parseMs",n(ms(parseStart)));
+      if(parseFailed) {
+        if(unitKey!=null) TC_CACHE.put(unitKey,new CompiledUnit(parseMessages,true,new Arr(List.of()),false,null));
+        put(out,"ok",b(false)); put(out,"typecheckDiagnostics",new Arr(List.of())); put(out,"typecheckSkipped",b(true)); return out;
+      }
+      long checkStart=System.nanoTime(); TypeChecker.clearErrors();
+      tc=ClassMapper.getInstance(TCNode.MAPPINGS).init().convert(ast); tc.combineDefaults(); new ModuleTypeChecker(tc).typeCheck();
+      J tcDiags=diagnostics(TypeChecker.getErrors(),TypeChecker.getWarnings());
+      put(out,"typecheckDiagnostics",tcDiags); put(out,"typecheckMs",n(ms(checkStart)));
+      ok=TypeChecker.getErrorCount()==0; put(out,"ok",b(ok));
+      if(unitKey!=null) {
+        unit=new CompiledUnit(parseMessages,false,tcDiags,ok,tc);
+        TC_CACHE.put(unitKey,unit);
+      }
+    }
     if(ok && cmd.equals("project")) {
       List<J> projectionMessages=new ArrayList<>(((Arr)out.fields.get("typecheckDiagnostics")).items);
       ModuleInterpreter interpreter=null;
@@ -1841,80 +2464,138 @@ public class Vdm {
         initFailure=failure;
         interpreter=null;
       }
+      if(unit!=null) unit.initOk=(interpreter!=null);
       ModuleInterpreter initialized=interpreter;
-      put(out,"modules",array(tc,m->module(m,initialized,projectionMessages)));
+      if(initialized!=null && activeCacheDir!=null) {
+        if(unit!=null && unit.reachHashes!=null) currentModuleHashes=unit.reachHashes;
+        else {
+          currentModuleHashes=computeModuleReachHashes(tc);
+          if(unit!=null) unit.reachHashes=currentModuleHashes;
+        }
+        currentSampleCacheDir=activeCacheDir;
+      }
+      try {
+        put(out,"modules",array(tc,m->module(m,initialized,projectionMessages)));
+      } finally {
+        currentModuleHashes=null;
+        currentSampleCacheDir=null;
+      }
       put(out,"typecheckDiagnostics",new Arr(projectionMessages));
       put(out,"initFailure",initFailure);
     }
-    // QuickCheck runs in its own process so the caller can overlap it with behaviour simulation; contract projection does not need it.
-    // An uninitialisable state has no obligations to check; the project subcommand reports why.
     if(ok && cmd.equals("obligations")) {
-      ModuleInterpreter interpreter;
-      try {
-        INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
-        interpreter=new ModuleInterpreter(in,tc); interpreter.init();
-      } catch(Exception e) { interpreter=null; }
-      if(interpreter!=null) interpreter.setDefaultName(tc.get(0).name.getName());
+      TypeChecker.clearErrors();
       long poStart=System.nanoTime();
-      put(out,"proofObligations",interpreter==null?new Arr(List.of()):obligations(tc,interpreter)); put(out,"poMs",n(ms(poStart)));
+      put(out,"proofObligations",obligations(tc,unit,activeCacheDir)); put(out,"poMs",n(ms(poStart)));
       put(out,"poDiagnostics",diagnostics(TypeChecker.getErrors(),TypeChecker.getWarnings()));
     }
     if(ok && cmd.equals("examples")) {
-      INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
-      ModuleInterpreter interpreter=new ModuleInterpreter(in,tc); interpreter.init();
-      long examplesStart=System.nanoTime(); boolean invchecks=Settings.invchecks;
-      Settings.invchecks=false;
-      try { put(out,"modules",array(tc,m->examples(m,in,interpreter))); }
-      finally { Settings.invchecks=invchecks; }
+      long examplesStart=System.nanoTime();
+      List<J> modules=new ArrayList<>();
+      if(checkModules==null || !checkModules.isEmpty()) {
+        INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
+        ModuleInterpreter interpreter=new ModuleInterpreter(in,tc); interpreter.init();
+        if(unit!=null) unit.initOk=true;
+        boolean invchecks=Settings.invchecks;
+        Settings.invchecks=false;
+        try { for(TCModule m:tc) if(inSlice(m.name.getName())) modules.add(examples(m,in,interpreter)); }
+        finally { Settings.invchecks=invchecks; }
+      }
+      put(out,"modules",new Arr(modules));
       put(out,"examplesMs",n(ms(examplesStart)));
     }
     if(ok && cmd.equals("loose")) {
       List<J> modules=new ArrayList<>();
-      ModuleInterpreter interpreter=null; INModuleList in=null;
-      try {
-        in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
-        interpreter=new ModuleInterpreter(in,tc); interpreter.init();
-      } catch(Exception e) { interpreter=null; }
-      if(interpreter!=null) {
-        long looseStart=System.nanoTime(); looseOnly=true;
-        try { for(TCModule m:tc) if(inSlice(m.name.getName())) modules.add(examples(m,in,interpreter)); }
-        finally { looseOnly=false; }
-        put(out,"looseMs",n(ms(looseStart)));
+      if(checkModules==null || !checkModules.isEmpty()) {
+        ModuleInterpreter interpreter=null; INModuleList in=null;
+        if(unit==null || !Boolean.FALSE.equals(unit.initOk)) {
+          try {
+            in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
+            interpreter=new ModuleInterpreter(in,tc); interpreter.init();
+          } catch(Exception e) { interpreter=null; }
+          if(unit!=null) unit.initOk=(interpreter!=null);
+        }
+        if(interpreter!=null) {
+          long looseStart=System.nanoTime(); looseOnly=true;
+          looseDeadlineNs=timeoutMillis>0?total+timeoutMillis*1_000_000L:0;
+          try {
+            checkLooseDeadline();
+            for(TCModule m:tc) if(inSlice(m.name.getName())) {
+              checkLooseDeadline();
+              modules.add(examples(m,in,interpreter));
+            }
+          } catch(DeadlineExceeded d) {
+            put(out,"deadline",b(true));
+          } finally {
+            looseOnly=false;
+            looseDeadlineNs=0;
+          }
+          put(out,"looseMs",n(ms(looseStart)));
+        }
       }
       put(out,"modules",new Arr(modules));
     }
     if(ok && cmd.equals("eval")) {
-      List<String[]> items=new Expressions(new String(System.in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).parse();
+      String raw=stdinText!=null?stdinText:new String(System.in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+      List<String[]> items=new Expressions(raw).parse();
       long initStart=System.nanoTime(); INModuleList in=ClassMapper.getInstance(INNode.MAPPINGS).init().convert(tc);
       ModuleInterpreter interpreter=new ModuleInterpreter(in,tc); interpreter.init();
-      for(TCModule m:tc) for(TCDefinition d:m.defs) if(d instanceof TCTypeDefinition || d instanceof TCStateDefinition) allTypes.add(d);
-      put(out,"initMs",n(ms(initStart))); long evalStart=System.nanoTime();
-      Map<String,Value> cache=new HashMap<>();
-      List<J> results=new ArrayList<>(); for(String[] item:items) {
-        Obj x=obj(); put(x,"module",s(item[0])); put(x,"expression",s(item[1])); long one=System.nanoTime();
-        try {
-          // Bindings are evaluated in order; each may use the earlier ones. Identical constructions are evaluated once.
-          List<Bind> binds=new ArrayList<>(); Map<String,Value> values=new HashMap<>();
-          for(int i=2;i<item.length;i+=5) {
-            Bind b=new Bind(item[i],item[i+1],item[i+2],item[i+3],item[i+4]);
-            String key=b.module()+"\u0000"+b.expr();
-            Value v=cache.get(key);
-            if(v==null) { v=checked(interpreter,b.module(),b.expr(),binds,values); cache.put(key,v); }
-            values.put(b.name(),v); binds.add(b);
-          }
-          Value v=checked(interpreter,item[0],item[1],binds,values);
-          put(x,"kind",s("value")); put(x,"text",s(v.toString())); put(x,"value",value(v));
-        }
-        catch(InvalidExpressionException e) {
-          Obj err=(Obj)error(e.cause); put(err,"kind",s("invalidExpression"));
-          x.fields.putAll(err.fields);
-        }
-        catch(Exception e) { x.fields.putAll(((Obj)error(e)).fields); }
-        put(x,"ms",n(ms(one))); results.add(x);
+      if(unit!=null) unit.initOk=true;
+      TCDefinitionList typesSnapshot=new TCDefinitionList();
+      for(TCModule m:tc) for(TCDefinition d:m.defs) if(d instanceof TCTypeDefinition || d instanceof TCStateDefinition) { allTypes.add(d); typesSnapshot.add(d); }
+      PoIndex evalIndex=null;
+      if(activeCacheDir!=null) {
+        evalIndex=unit!=null && unit.poIndex!=null?unit.poIndex:buildPoIndex(tc);
+        if(unit!=null && unit.poIndex==null) unit.poIndex=evalIndex;
       }
-      put(out,"results",new Arr(results)); put(out,"evalMs",n(ms(evalStart))); put(out,"count",n(results.size()));
+      if(evalEnvDigest!=null && evalIndex!=null) EVAL_ENV_CACHE.put(evalEnvDigest,new EvalEnv(tc,interpreter,typesSnapshot,evalIndex));
+      put(out,"initMs",n(ms(initStart))); long evalStart=System.nanoTime();
+      put(out,"results",evalItems(interpreter,items,evalIndex,activeCacheDir));
+      put(out,"evalMs",n(ms(evalStart))); put(out,"count",n(items.size()));
     }
     put(out,"totalMs",n(ms(total))); return out;
+  }
+  static Arr evalItems(ModuleInterpreter interpreter,List<String[]> items,PoIndex poIndex,String cacheDir) throws Exception {
+    Map<String,Value> cache=new HashMap<>();
+    List<J> results=new ArrayList<>();
+    for(String[] item:items) {
+      String exprKey=poIndex!=null?evalClosureKey(poIndex,item):null;
+      if(exprKey!=null) {
+        RawJson hit=evalDiskGet(cacheDir,exprKey);
+        if(hit!=null) { results.add(hit); continue; }
+      }
+      Obj x=obj(); put(x,"module",s(item[0])); put(x,"expression",s(item[1])); long one=System.nanoTime();
+      boolean isValue=false;
+      try {
+        List<Bind> binds=new ArrayList<>(); Map<String,Value> values=new HashMap<>();
+        for(int i=2;i<item.length;i+=5) {
+          Bind b=new Bind(item[i],item[i+1],item[i+2],item[i+3],item[i+4]);
+          String key=b.module()+"\u0000"+b.expr();
+          Value v=cache.get(key);
+          if(v==null) { v=checked(interpreter,b.module(),b.expr(),binds,values); cache.put(key,v); }
+          values.put(b.name(),v); binds.add(b);
+        }
+        Value v=checked(interpreter,item[0],item[1],binds,values);
+        put(x,"kind",s("value")); put(x,"text",s(v.toString())); put(x,"value",value(v));
+        isValue=true;
+      }
+      catch(InvalidExpressionException e) {
+        Obj err=(Obj)error(e.cause); put(err,"kind",s("invalidExpression"));
+        x.fields.putAll(err.fields);
+      }
+      catch(Exception e) { x.fields.putAll(((Obj)error(e)).fields); }
+      put(x,"ms",n(ms(one)));
+      if(exprKey!=null && isValue) {
+        Obj saved=obj();
+        saved.fields.putAll(x.fields);
+        put(saved,"ms",n(0));
+        StringBuilder sb=new StringBuilder();
+        json(sb,saved);
+        evalDiskPut(cacheDir,exprKey,new RawJson(sb.toString()));
+      }
+      results.add(x);
+    }
+    return new Arr(results);
   }
   static void quote(StringBuilder out,String text) {
     out.append('"'); for(int i=0;i<text.length();i++) { char c=text.charAt(i); switch(c) {
@@ -1925,12 +2606,32 @@ public class Vdm {
   static void json(StringBuilder out,J j) {
     switch(j) {
       case Nil x -> out.append("null"); case Str x -> quote(out,x.value); case Num x -> out.append(x.value); case Bool x -> out.append(x.value);
+      case RawJson x -> out.append(x.raw);
       case Arr x -> { out.append('['); boolean first=true; for(J a:x.items) { if(!first) out.append(','); first=false; json(out,a); } out.append(']'); }
       case Obj x -> { out.append('{'); boolean first=true; for(var e:x.fields.entrySet()) { if(!first) out.append(','); first=false; quote(out,e.getKey()); out.append(':'); json(out,e.getValue()); } out.append('}'); }
     }
   }
   public static void main(String[] args) {
     PrintStream stdout=System.out; System.setOut(System.err);
+    if(args.length==1 && args[0].equals("server")) {
+      try(BufferedReader reader=new BufferedReader(new InputStreamReader(System.in,java.nio.charset.StandardCharsets.UTF_8))) {
+        String line;
+        while((line=reader.readLine())!=null) {
+          if(line.isEmpty()) continue;
+          J result;
+          try {
+            String[] row=new Expressions(line).parseStringArray();
+            if(row.length<2) throw new IllegalArgumentException("Empty server request");
+            String[] reqArgs=Arrays.copyOfRange(row,1,row.length);
+            result=run(reqArgs,row[0]);
+          } catch(Exception e) { result=error(e); }
+          StringBuilder out=new StringBuilder(); json(out,result); stdout.println(out); stdout.flush();
+        }
+      } catch(Exception e) {
+        StringBuilder out=new StringBuilder(); json(out,error(e)); stdout.println(out); stdout.flush();
+      }
+      return;
+    }
     J result; try { result=run(args); } catch(Exception e) { result=error(e); }
     StringBuilder out=new StringBuilder(); json(out,result); stdout.println(out);
   }

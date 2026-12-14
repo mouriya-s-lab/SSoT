@@ -1,11 +1,11 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { compileLikeC4 } from "./compile/likec4";
-import { compileBehavior } from "./compile/quint";
+import { type VirtualStage, compileBehavior } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
 import { generateContract } from "./gen/contract";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
-import { withTempDir } from "./tempdir";
+import { withLazyTempDir } from "./tempdir";
 
 export type BehaviorUse =
   | { readonly kind: "resolved"; readonly name: string; readonly modules: ReadonlySet<string> }
@@ -29,13 +29,33 @@ async function resolveBehavior(root: string, project: VdmProject, files: readonl
   const contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
   if (contract.diagnostics.some((d) => d.severity === "error")) return new Map();
   const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
-  return withTempDir<ReadonlyMap<string, BehaviorUse>>("/tmp/ssot-changes-behavior-", async (stage) => {
+  return withLazyTempDir<ReadonlyMap<string, BehaviorUse>>("/tmp/ssot-changes-behavior-", async (lazy) => {
+    const stage = lazy.path;
     const behavior = join(stage, "behavior"), work = join(stage, "work");
-    for (const dir of [behavior, work, join(stage, ".gen")]) mkdirSync(dir);
-    writeFileSync(join(stage, ".gen", "contract.qnt"), contract.text);
-    for (const f of files) copyFileSync(join(root, "behavior", f), join(behavior, f));
+    const stagedContract = join(stage, ".gen", "contract.qnt");
+    const virtualFiles = new Map<string, string>();
+    virtualFiles.set(resolve(stagedContract), contract.text);
+    const stagedBehaviors: { readonly dst: string; readonly content: string }[] = [];
+    for (const f of files) {
+      const dst = join(behavior, f);
+      const content = readFileSync(join(root, "behavior", f), "utf8");
+      virtualFiles.set(resolve(dst), content);
+      stagedBehaviors.push({ dst, content });
+    }
+    let materialized = false;
+    const materialize = (): void => {
+      if (materialized) return;
+      materialized = true;
+      lazy.ensure();
+      mkdirSync(behavior, { recursive: true });
+      mkdirSync(work, { recursive: true });
+      mkdirSync(join(stage, ".gen"), { recursive: true });
+      writeFileSync(stagedContract, contract.text);
+      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+    };
+    const virtual: VirtualStage = { files: virtualFiles, materialize };
     const compiled = await Promise.all(
-      files.map((f) => compileBehavior(join(behavior, f), basename(f, ".qnt"), generated, work, (p) => p, { origins: contract.origins, subjectOf })),
+      files.map((f) => compileBehavior(join(behavior, f), basename(f, ".qnt"), generated, work, (p) => p, { origins: contract.origins, subjectOf }, true, false, virtual)),
     );
     const uses = new Map<string, BehaviorUse>();
     files.forEach((f, i) => {

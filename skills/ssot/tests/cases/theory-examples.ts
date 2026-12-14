@@ -3,13 +3,18 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { contractExamples } from "../../scripts/src/compile/vdm";
-import { loadDiagramTools } from "../../scripts/src/install";
+import { format } from "../../scripts/src/diag";
+import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { projectExamples } from "../../scripts/src/render/examples";
+import { buildSite } from "../../scripts/src/site";
+import { projectViewer } from "../../scripts/src/viewer";
 import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
+import { runSsot, startSsotServe } from "../cli-exec";
 import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 const FN_THEORY = `module fn_theory
 exports
@@ -71,7 +76,7 @@ async function until(ready: () => boolean, ms: number, what: string): Promise<vo
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(200);
+    await Bun.sleep(30);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
 }
@@ -88,35 +93,34 @@ async function theoryBoardChecks(): Promise<number> {
   const root = mkdtempSync("/tmp/ssot-theory-examples-");
   const project = join(root, "project"), design = join(project, "design"), out = join(root, "render");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project]);
+  Bun.spawnSync(["git", "init", "-q", project], { env: GIT_ENV });
   cpSync(BASE, design, { recursive: true });
   mkdirSync(join(design, "theory"));
   writeFileSync(join(design, "theory", "fn_theory.vdmsl"), FN_THEORY);
   try {
-    const gen = Bun.spawnSync(["bun", SSOT, "gen", design]);
-    assert.equal(gen.exitCode, 0, gen.stdout.toString());
-    const render = Bun.spawnSync(["bun", SSOT, "render", design, "--out", out]);
-    const listing = render.stdout.toString();
-    assert.equal(render.exitCode, 0, `${listing}${render.stderr.toString()}`);
-    const ids = listing.trim().split("\n").map((line) => line.split("\t")[1]);
-    const at = (id: string): number => ids.indexOf(id);
-    assert.ok(at("theory:fn_theory") >= 0 && at("examples:fn_theory") === at("theory:fn_theory") + 1, `examples:fn_theory 紧跟 theory:fn_theory：${ids.join(", ")}`);
-    assert.ok(at("examples:fn_theory") < at("types:fn_theory"), `examples:fn_theory 在 types:fn_theory 之前：${ids.join(", ")}`);
-    const png = join(out, "examples-fn_theory.png");
-    assert.ok(existsSync(png) && statSync(png).size > 0, "导出 examples-fn_theory.png");
-    checks += 3;
-
-    const output: string[] = [];
-    const server = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    void collect(server.stdout, output);
-    void collect(server.stderr, output);
-    const text = (): string => output.join("");
+    const gen = await runSsot(["gen", design]);
+    assert.equal(gen.code, 0, gen.out);
+    const server = startSsotServe([design]);
+    const text = (): string => server.output();
     const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
     try {
-      await until(() => {
-        if (server.exitCode !== null) assert.fail(`ssot serve 以 ${server.exitCode} 退出：\n${text()}`);
-        return text().includes("已重画：");
-      }, 180_000, `ssot serve 第一次重画：\n${text()}`);
+      const [render] = await Promise.all([
+        runSsot(["render", design, "--out", out]),
+        until(() => {
+          const code = server.exitCode();
+          if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
+          return text().includes("已重画：");
+        }, 180_000, `ssot serve 第一次重画：\n${text()}`),
+      ]);
+      const listing = render.stdout;
+      assert.equal(render.code, 0, render.out);
+      const ids = listing.trim().split("\n").map((line) => line.split("\t")[1]);
+      const at = (id: string): number => ids.indexOf(id);
+      assert.ok(at("theory:fn_theory") >= 0 && at("examples:fn_theory") === at("theory:fn_theory") + 1, `examples:fn_theory 紧跟 theory:fn_theory：${ids.join(", ")}`);
+      assert.ok(at("examples:fn_theory") < at("types:fn_theory"), `examples:fn_theory 在 types:fn_theory 之前：${ids.join(", ")}`);
+      const png = join(out, "examples-fn_theory.png");
+      assert.ok(existsSync(png) && statSync(png).size > 0, "导出 examples-fn_theory.png");
+      checks += 3;
       const diagrams = embedded(indexPath);
       const board = diagrams.find((d) => d.id === "examples:fn_theory");
       assert.ok(board !== undefined && board.parent === "theory:fn_theory", "函数举例页挂在理论代数页之下");
@@ -132,33 +136,36 @@ async function theoryBoardChecks(): Promise<number> {
       assert.ok(!body.includes('data-node="port:law_double"'), "law_* 不进函数举例");
       checks += 10;
 
-      const { chromium } = await loadDiagramTools();
-      const browser = await chromium.launch();
+      const shared = process.env.SSOT_SHARE_BROWSER === "1";
+      const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
       try {
         const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-        const errors: string[] = [];
-        page.on("pageerror", (err) => errors.push(err.message));
-        await page.goto(`${pathToFileURL(indexPath).href}#/theory%3Afn_theory`);
-        const drill = page.locator('#sheet-host .drill-card[data-open="examples:fn_theory"]');
-        await drill.first().waitFor();
-        await drill.first().click();
-        await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
-        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
-        const sheet = await page.locator("#sheet-host").innerText();
-        assert.ok(sheet.includes("函数举例") && sheet.includes("显式函数：结果由函数体唯一确定") && sheet.includes("未生成例子：函数体尚未规定"), sheet);
-        assert.ok(!sheet.includes("law_double"), "交互页的函数举例不含 law_*");
-        await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
-        await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
-        await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`);
-        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
-        assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-        checks += 4;
+        try {
+          const errors: string[] = [];
+          page.on("pageerror", (err) => errors.push(err.message));
+          await page.goto(`${pathToFileURL(indexPath).href}#/theory%3Afn_theory`, { waitUntil: "domcontentloaded" });
+          const drill = page.locator('#sheet-host .drill-card[data-open="examples:fn_theory"]');
+          await drill.first().waitFor();
+          await drill.first().click();
+          await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
+          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
+          const sheet = await page.locator("#sheet-host").innerText();
+          assert.ok(sheet.includes("函数举例") && sheet.includes("显式函数：结果由函数体唯一确定") && sheet.includes("未生成例子：函数体尚未规定"), sheet);
+          assert.ok(!sheet.includes("law_double"), "交互页的函数举例不含 law_*");
+          await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
+          await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
+          await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`, { waitUntil: "domcontentloaded" });
+          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
+          assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+          checks += 4;
+        } finally {
+          await page.close();
+        }
       } finally {
-        await browser.close();
+        if (!shared) await browser.close();
       }
     } finally {
-      server.kill();
-      await server.exited;
+      await server.stop();
     }
     return checks;
   } finally {
@@ -186,31 +193,20 @@ async function withServed<T>(label: string, theory: Readonly<Record<string, stri
   const root = mkdtempSync(`/tmp/ssot-${label}-`);
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project]);
   cpSync(BASE, design, { recursive: true });
   mkdirSync(join(design, "theory"));
   for (const [file, text] of Object.entries(theory)) writeFileSync(join(design, "theory", file), text);
-  const output: string[] = [];
-  const text = (): string => output.join("");
-  let server: ReturnType<typeof Bun.spawn> | null = null;
   try {
-    const gen = Bun.spawnSync(["bun", SSOT, "gen", design]);
-    assert.equal(gen.exitCode, 0, `${gen.stdout.toString()}${gen.stderr.toString()}`);
-    const started = Bun.spawn(["bun", SSOT, "serve", design], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    server = started;
-    void collect(started.stdout, output);
-    void collect(started.stderr, output);
-    await until(() => {
-      if (started.exitCode !== null) assert.fail(`ssot serve 以 ${started.exitCode} 退出：\n${text()}`);
-      return text().includes("已重画：");
-    }, 180_000, `ssot serve 第一次重画：\n${text()}`);
-    const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
+    const gen = await runSsot(["gen", design]);
+    assert.equal(gen.code, 0, gen.out);
+    const built = await buildSite(join(design, "structure"));
+    assert.equal(built.kind, "ok", built.diagnostics.map(format).join("\n"));
+    if (built.kind !== "ok") throw new Error("buildSite failed");
+    const bundle = projectViewer("SSoT · design", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench);
+    const indexPath = join(project, "index.html");
+    writeFileSync(indexPath, bundle.html);
     return await body({ indexPath, site: embeddedSite(indexPath) });
   } finally {
-    if (server !== null) {
-      server.kill();
-      await server.exited;
-    }
     rmSync(root, { recursive: true, force: true });
   }
 }
@@ -221,25 +217,29 @@ interface Viewed {
 }
 
 async function viewExamples(indexPath: string, module: string, ready: string, ports: readonly string[]): Promise<Viewed> {
-  const { chromium } = await loadDiagramTools();
-  const browser = await chromium.launch();
+  const shared = process.env.SSOT_SHARE_BROWSER === "1";
+  const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-    const errors: string[] = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-    await page.goto(`${pathToFileURL(indexPath).href}#/examples%3A${module}`);
     try {
-      await page.waitForFunction((needle) => (document.getElementById("sheet-host")?.textContent ?? "").includes(needle), ready, { timeout: 30_000 });
-    } catch {
-      assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      await page.goto(`${pathToFileURL(indexPath).href}#/examples%3A${module}`, { waitUntil: "domcontentloaded" });
+      try {
+        await page.waitForFunction((needle) => (document.getElementById("sheet-host")?.textContent ?? "").includes(needle), ready, { timeout: 30_000 });
+      } catch {
+        assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
+      }
+      const sheet = await page.locator("#sheet-host").innerText();
+      const cards: Record<string, string> = {};
+      for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
+      assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+      return { sheet, cards };
+    } finally {
+      await page.close();
     }
-    const sheet = await page.locator("#sheet-host").innerText();
-    const cards: Record<string, string> = {};
-    for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
-    assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-    return { sheet, cards };
   } finally {
-    await browser.close();
+    if (!shared) await browser.close();
   }
 }
 

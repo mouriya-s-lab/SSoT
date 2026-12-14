@@ -946,6 +946,26 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
       if (compiled.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: relabel({ root: dir, label: (p) => shown.get(p) ?? p }, compiled.diagnostics) } };
       const samples = join(dir, "samples.tsv");
       writeFileSync(samples, synth.samples(laws));
+      if (laws.length >= 2) {
+        const batchA: string[] = [];
+        const batchB: string[] = [];
+        for (const e of entries) {
+          if (!("plan" in e)) continue;
+          if (e.plan.kind === "both") {
+            batchA.push(...e.plan.refine.map((l) => l.id));
+            batchB.push(...e.plan.widen.map((l) => l.id));
+          } else if (e.plan.kind === "one") {
+            for (const l of e.plan.laws) (batchA.length <= batchB.length ? batchA : batchB).push(l.id);
+          }
+        }
+        const [a, b] = await Promise.all([
+          batchA.length > 0 ? checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchA }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
+          batchB.length > 0 ? checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchB }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
+        ]);
+        if (a.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: [a.diagnostic] } };
+        if (b.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: [b.diagnostic] } };
+        return { kind: "discard", value: { kind: "ok", obligations: [...a.obligations, ...b.obligations] } };
+      }
       const po = await checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS });
       return { kind: "discard", value: po.kind === "ok" ? { kind: "ok", obligations: po.obligations } : { kind: "failed", diagnostics: [po.diagnostic] } };
     });
@@ -1051,12 +1071,48 @@ function extractRevision(repository: Repository, rev: string, dest: string): str
   const { toplevel, rel } = repository;
   const listed = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", rev, "--", rel || "."]);
   if (!listed.ok) return listed.err;
-  for (const file of nulSeparated(listed.out)) {
-    const shown = git(toplevel, ["show", `${rev}:${file}`]);
-    if (!shown.ok) return shown.err;
+  const files = nulSeparated(listed.out);
+  if (files.length === 0) return null;
+  const createdDirs = new Set<string>();
+  const ensureDir = (dir: string): void => {
+    if (createdDirs.has(dir)) return;
+    mkdirSync(dir, { recursive: true });
+    createdDirs.add(dir);
+  };
+  if (files.some((f) => f.includes("\n"))) {
+    for (const file of files) {
+      const shown = git(toplevel, ["show", `${rev}:${file}`]);
+      if (!shown.ok) return shown.err;
+      const target = join(dest, relative(rel, file));
+      ensureDir(dirname(target));
+      writeFileSync(target, shown.out);
+    }
+    return null;
+  }
+  const input = `${files.map((f) => `${rev}:${f}`).join("\n")}\n`;
+  const r = Bun.spawnSync(["git", "-C", toplevel, "cat-file", "--batch"], {
+    stdin: new TextEncoder().encode(input),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (r.exitCode !== 0) return r.stderr.toString().trim();
+  const buf = r.stdout;
+  const decoder = new TextDecoder();
+  let offset = 0;
+  for (const file of files) {
+    let nl = offset;
+    while (nl < buf.length && buf[nl] !== 10) nl++;
+    if (nl >= buf.length) return `git cat-file 输出截断：${file}`;
+    const header = decoder.decode(buf.subarray(offset, nl));
+    offset = nl + 1;
+    const parts = header.split(" ");
+    if (parts[1] === "missing" || parts.length < 3) return `git cat-file 找不到对象：${rev}:${file}`;
+    const size = Number(parts[2]);
+    if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) return `git cat-file 长度无效：${file}`;
     const target = join(dest, relative(rel, file));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, shown.out);
+    ensureDir(dirname(target));
+    writeFileSync(target, buf.subarray(offset, offset + size));
+    offset += size + 1;
   }
   return null;
 }
@@ -1065,11 +1121,16 @@ function extractWorktree(repository: Repository, dest: string): string | null {
   const { toplevel, rel } = repository;
   const listed = git(toplevel, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", rel === "" ? "." : `:(literal)${rel}`]);
   if (!listed.ok) return listed.err;
+  const createdDirs = new Set<string>();
   for (const file of nulSeparated(listed.out)) {
     const source = join(toplevel, file);
     if (statSync(source, { throwIfNoEntry: false })?.isFile() !== true) continue;
     const target = join(dest, relative(rel, file));
-    mkdirSync(dirname(target), { recursive: true });
+    const dir = dirname(target);
+    if (!createdDirs.has(dir)) {
+      mkdirSync(dir, { recursive: true });
+      createdDirs.add(dir);
+    }
     copyFileSync(source, target);
   }
   return null;

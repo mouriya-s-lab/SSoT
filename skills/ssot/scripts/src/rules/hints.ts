@@ -1,7 +1,6 @@
 // 评审提示只读取编译器投影；只有可确证的命令式体违反是 error。
-import { readFileSync } from "node:fs";
 import type { C4Element, Structure } from "../compile/likec4";
-import type { QuintModule } from "../compile/quint";
+import { type QuintModule, compiledIrOf } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
 import { MODEL_PREFIX } from "../gen/contract";
@@ -103,7 +102,7 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
   const generated = new Set(project.modules.map((m) => m.name));
   const userTypes = new Set(project.modules.flatMap((m) => m.definitions.flatMap((d) => (d.category === "type" ? [`${m.name}\`${d.name}`] : []))));
   for (const q of behavior) {
-    const ir: Json = JSON.parse(readFileSync(q.typecheckOut, "utf8"));
+    const ir: Json = compiledIrOf<Json>(q);
     const root = object(ir);
     const table = object(root?.table), inferred = object(root?.types);
     const resolved = (node: Json | undefined) => id(table?.[String(id(node))]);

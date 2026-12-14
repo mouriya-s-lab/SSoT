@@ -1,5 +1,31 @@
-import { join } from "node:path";
-import { vdmClasspath } from "../scripts/src/install";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { DATA, vdmClasspath } from "../scripts/src/install";
+
+const PROBE_SOURCE = join(import.meta.dir, "VdmjApi.java");
+
+async function compiledProbeDir(): Promise<string> {
+  const classpath = vdmClasspath();
+  const hasher = new Bun.CryptoHasher("sha256");
+  for (const file of [PROBE_SOURCE, ...classpath.split(delimiter)]) hasher.update(await Bun.file(file).arrayBuffer());
+  const root = join(DATA, "vdm-classes");
+  const dir = join(root, `api-${hasher.digest("hex")}`);
+  if (existsSync(dir)) return dir;
+  mkdirSync(root, { recursive: true });
+  const build = mkdtempSync(join(root, ".api-build-"));
+  try {
+    const javac = Bun.spawnSync(["javac", "-cp", classpath, "-d", build, PROBE_SOURCE], { stdout: "pipe", stderr: "pipe" });
+    if (javac.exitCode !== 0) throw new Error(`javac 编译 VdmjApi.java 失败（${javac.exitCode}）：${javac.stderr.toString().trim()}`);
+    try {
+      renameSync(build, dir);
+    } catch (e) {
+      if (!existsSync(dir)) throw e;
+    }
+    return dir;
+  } finally {
+    rmSync(build, { recursive: true, force: true });
+  }
+}
 
 export interface ApiCheck {
   readonly id: string;
@@ -33,7 +59,8 @@ function probeChecks(value: unknown): readonly ProbeCheck[] {
 
 export async function vdmjApiChecks(): Promise<readonly ApiCheck[]> {
   try {
-    const proc = Bun.spawn(["java", "-cp", vdmClasspath(), join(import.meta.dir, "VdmjApi.java")], {
+    const cp = `${await compiledProbeDir()}${delimiter}${vdmClasspath()}`;
+    const proc = Bun.spawn(["java", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=1", "-cp", cp, "VdmjApi"], {
       stdout: "pipe",
       stderr: "pipe",
       timeout: 120_000,

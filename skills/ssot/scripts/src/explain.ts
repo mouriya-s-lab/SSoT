@@ -1,7 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
+import { readStdinText } from "./io";
 import { compileLikeC4 } from "./compile/likec4";
-import { type QuintDecl, type QuintModule, compileBehavior } from "./compile/quint";
+import { type QuintDecl, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
 import {
   type VdmClause,
   type VdmDefinition,
@@ -26,7 +27,7 @@ import {
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { explainedInitRules, settleInit } from "./rules/implicit";
-import { withTempDir } from "./tempdir";
+import { withLazyTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
 export type ExplainCarrier = "vdm" | "quint";
@@ -1800,7 +1801,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
     return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
   }
 
-  const { contract } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
+  const { contract, errors: contractErrors } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
   diagnostics.push(...contract.diagnostics);
   if (contract.diagnostics.some((d) => d.severity === "error")) {
     return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
@@ -1817,15 +1818,33 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   }
 
   let quintCompileFailed = false;
-  const quintResult = await withTempDir<readonly ExplainQuintInput[]>("/tmp/ssot-explain-", async (stage) => {
+  const quintResult = await withLazyTempDir<readonly ExplainQuintInput[]>("/tmp/ssot-explain-", async (lazy) => {
+    const stage = lazy.path;
     const stagedBehavior = join(stage, "behavior");
     const stagedGen = join(stage, ".gen");
     const work = join(stage, "work");
-    mkdirSync(stagedBehavior, { recursive: true });
-    mkdirSync(stagedGen, { recursive: true });
-    mkdirSync(work, { recursive: true });
-    writeFileSync(join(stagedGen, "contract.qnt"), contract.text);
-    for (const file of behaviorFiles) copyFileSync(file, join(stagedBehavior, basename(file)));
+    const stagedContract = join(stagedGen, "contract.qnt");
+    const virtualFiles = new Map<string, string>();
+    virtualFiles.set(resolve(stagedContract), contract.text);
+    const stagedBehaviors: { readonly dst: string; readonly content: string }[] = [];
+    for (const file of behaviorFiles) {
+      const dst = join(stagedBehavior, basename(file));
+      const content = readFileSync(file, "utf8");
+      virtualFiles.set(resolve(dst), content);
+      stagedBehaviors.push({ dst, content });
+    }
+    let materialized = false;
+    const materialize = (): void => {
+      if (materialized) return;
+      materialized = true;
+      lazy.ensure();
+      mkdirSync(stagedBehavior, { recursive: true });
+      mkdirSync(stagedGen, { recursive: true });
+      mkdirSync(work, { recursive: true });
+      writeFileSync(stagedContract, contract.text);
+      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+    };
+    const virtual: VirtualStage = { files: virtualFiles, materialize };
     const mapFile = (p: string): string => {
       const normalized = p.startsWith("/private/tmp/") ? p.slice("/private".length) : p;
       if (normalized.startsWith(stagedBehavior)) return join(behaviorDir, normalized.slice(stagedBehavior.length + 1));
@@ -1838,7 +1857,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
         compileBehavior(join(stagedBehavior, basename(file)), basename(file, ".qnt"), generated, work, mapFile, {
           origins: contract.origins,
           subjectOf,
-        }),
+        }, contractErrors.length === 0, false, virtual),
       ),
     );
     const out: ExplainQuintInput[] = [];
@@ -1849,7 +1868,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
         continue;
       }
       if (!isRunnable(res.module)) continue;
-      const ir: unknown = await Bun.file(res.module.typecheckOut).json();
+      const ir: unknown = compiledIrOf(res.module);
       const composition = projectComposition(ir, res.module, vdm.project);
       const properties = projectProperties(res.module);
       const participantsProj = projectParticipants(res.module, composition, moduleSubject(structure, res.module));
@@ -2524,7 +2543,7 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
       try {
         const rawText = command.source.kind === "file"
           ? readFileSync(command.source.path, "utf8")
-          : await new Response(Bun.stdin.stream()).text();
+          : await readStdinText();
         const patch = parsePatchJson(rawText);
         const result = await writeExplain(command.design, command.carrier, command.module, patch);
         if (command.json) console.log(JSON.stringify(result, null, 2));

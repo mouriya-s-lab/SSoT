@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { runSsot } from "../cli-exec";
 import { counted, type Verdict } from "../verdict";
 
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 export type Files = Readonly<Record<string, string>>;
 
@@ -20,14 +22,19 @@ export interface Run {
 }
 
 export async function ssot(args: readonly string[]): Promise<Run> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err };
+  const r = await runSsot(args);
+  return { code: r.code, out: r.out };
 }
 
 export function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
   assert.equal(r.exitCode, 0, `git ${args.join(" ")}：${r.stderr.toString()}`);
+}
+
+async function gitAsync(dir: string, args: readonly string[]): Promise<void> {
+  const proc = Bun.spawn(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+  assert.equal(exitCode, 0, `git ${args.join(" ")}：${stderr}`);
 }
 
 export function put(root: string, files: Files): void {
@@ -38,21 +45,37 @@ export function put(root: string, files: Files): void {
   }
 }
 
+let emptyGitTemplate: string | null = null;
+
+function ensureEmptyGitTemplate(): string {
+  if (emptyGitTemplate !== null) return emptyGitTemplate;
+  const dir = mkdtempSync("/tmp/ssot-git-empty-");
+  git(dir, ["init", "-q"]);
+  emptyGitTemplate = join(dir, ".git");
+  process.on("exit", () => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+    }
+  });
+  return emptyGitTemplate;
+}
+
 export async function compare(before: Files, after: Files, extra: readonly string[] = []): Promise<{ readonly entries: readonly Entry[]; readonly text: string }> {
   const repo = mkdtempSync("/tmp/ssot-changes-rule-");
   try {
     const design = join(repo, "design");
-    git(repo, ["init", "-q"]);
+    cpSync(ensureEmptyGitTemplate(), join(repo, ".git"), { recursive: true });
     put(design, before);
-    git(repo, ["add", "-A"]);
-    git(repo, ["commit", "-qm", "baseline"]);
+    await gitAsync(repo, ["add", "-A"]);
+    await gitAsync(repo, ["commit", "-qm", "baseline"]);
     for (const file of Object.keys(before)) if (!(file in after)) rmSync(join(design, file));
     put(design, after);
     const json = await ssot(["changes", design, "--base", "HEAD", "--json", ...extra]);
     assert.equal(json.code, 0, json.out);
     return { entries: JSON.parse(json.out) as readonly Entry[], text: json.out };
   } finally {
-    rmSync(repo, { recursive: true, force: true });
+    await rm(repo, { recursive: true, force: true });
   }
 }
 

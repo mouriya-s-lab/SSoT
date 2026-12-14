@@ -1,10 +1,9 @@
 // 行为验证阶段：对每个可运行模块用 quint run 模拟，检查 val safety；
 // 再对每个覆盖目标（val witness*）做以它为终点的定向模拟。返回全部轨迹供回放阶段使用。
-import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { quint, readJson, errorDiagnostics, type QuintDecl, type QuintError, type QuintModule } from "./compile/quint";
+import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type QuintModule, type VirtualStage } from "./compile/quint";
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
-import { type ItfState, type ItfTrace, type ItfValue, readTrace } from "./itf";
+import { type ItfState, type ItfTrace, type ItfValue, materializeTrace } from "./itf";
 
 export const SIMULATION = { samples: 100, steps: 30, seed: "20261103", deadlineMs: 600_000 } as const;
 
@@ -16,6 +15,7 @@ export interface CoverOptions {
   readonly deadlineMs: number;
   readonly callModules: ReadonlySet<string> | null;
   readonly nTraces?: number;
+  readonly virtual?: VirtualStage;
 }
 
 export interface Coverage {
@@ -87,6 +87,10 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
   return { traces, diagnostics, reached };
 }
 
+type Search =
+  | { readonly kind: "reached"; readonly trace: ItfTrace; readonly ms: number }
+  | { readonly kind: "missed"; readonly diagnostic: Diagnostic };
+
 type WitnessPlan =
   | { readonly kind: "search"; readonly witness: QuintDecl; readonly steps: number }
   | { readonly kind: "invalid"; readonly diagnostic: Diagnostic };
@@ -99,68 +103,54 @@ function planWitness(q: QuintModule, witness: QuintDecl, defaultSteps: number): 
   return { kind: "search", witness, steps: bound?.intLiteral ?? defaultSteps };
 }
 
-type RunStatus =
-  | { readonly kind: "ok" }
-  | { readonly kind: "violation" }
-  | { readonly kind: "failed"; readonly status: string; readonly errors: readonly QuintError[] };
-
-async function readRunStatus(file: string): Promise<RunStatus> {
-  const { status, errors } = await readJson<{ status?: string; errors?: readonly QuintError[] }>(file);
-  if (status === "ok" || status === "violation") return { kind: status };
-  return { kind: "failed", status: status ?? "无状态", errors: errors ?? [] };
-}
-
-type Search =
-  | { readonly kind: "reached"; readonly trace: ItfTrace; readonly ms: number }
-  | { readonly kind: "missed"; readonly diagnostic: Diagnostic };
-
 async function searchWitness(file: string, q: QuintModule, plan: { readonly witness: QuintDecl; readonly steps: number }, outDir: string, opts: CoverOptions): Promise<Search> {
   const { witness, steps } = plan;
   const w = witness.name;
   const at = witness.at;
   const dir = join(outDir, `${q.name}.cover.${w}`);
-  mkdirSync(dir, { recursive: true });
-  const res = join(outDir, `${q.name}.cover.${w}.json`);
-  const exit = await quint(
-    [
-      "run", file, "--main", q.name, "--backend", "rust", "--mbt", "--invariant", `not(${w})`,
-      "--max-samples", String(opts.samples),
-      ...(opts.nTraces && opts.nTraces > 1 ? ["--n-traces", String(opts.nTraces)] : []),
-      "--max-steps", String(steps), "--seed", opts.seed,
-      "--out-itf", join(dir, "t_{seq}.itf.json"), "--out", res,
-    ],
-    opts.deadlineMs,
-  );
-  const ms = exit.ms;
-  if (exit.kind === "timeout")
-    return { kind: "missed", diagnostic: diag("resource.deadline", global, at, `${q.name} 的覆盖目标 ${w} 搜索超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成（${ms}ms）`, "warning") };
-  const out = await readRunStatus(res);
+  const out = await runRustSimulation({
+    file,
+    stage: q.stage,
+    virtual: opts.virtual,
+    main: q.name,
+    invariant: `not(${w})`,
+    maxSamples: opts.samples,
+    nTraces: opts.nTraces && opts.nTraces > 1 ? opts.nTraces : 1,
+    maxSteps: steps,
+    seed: opts.seed,
+    mbt: true,
+    outItfDir: dir,
+    workDir: outDir,
+    deadlineMs: opts.deadlineMs,
+  });
+  const ms = out.ms;
   switch (out.kind) {
+    case "timeout":
+      return { kind: "missed", diagnostic: diag("resource.deadline", global, at, `${q.name} 的覆盖目标 ${w} 搜索超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成（${ms}ms）`, "warning") };
     case "ok":
-      break;
+      return { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.kind}，${ms}ms）`) };
     case "violation": {
-      const files = readdirSync(dir).filter((f) => f.endsWith(".itf.json")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      const violations = (await Promise.all(files.map((f) => readTrace(join(dir, f))))).filter((t) => t.status === "violation");
+      const violations = out.traces.filter((t) => t.status === "violation");
       if (violations.some((t) => t.states.length < 2))
         return { kind: "missed", diagnostic: diag("behavior.call", global, at, `覆盖目标 ${w} 在 init 初态已成立，未经过任何 step；覆盖目标必须经状态推进到达`) };
       const found = violations.sort((a, b) => a.states.length - b.states.length)[0];
       if (found) return { kind: "reached", trace: found, ms };
-      break;
+      return { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.kind}，${ms}ms）`) };
     }
     case "failed":
       return { kind: "missed", diagnostic: diag("behavior.run", global, at, `${q.name} 的覆盖目标 ${w} 定向模拟出错（${out.status}）：${out.errors.map((e) => e.explanation.trim()).filter((e) => e !== "").join("；") || "Quint 没有给出错误说明"}`) };
     default:
       return assertNever(out);
   }
-  return { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.kind}，${ms}ms）`) };
 }
 
 interface ProbeIr {
   readonly modules: readonly { readonly name: string; readonly declarations: readonly { readonly kind: string; readonly name?: string; readonly qualifier?: string; readonly protoName?: string; readonly fromSource?: string }[] }[];
 }
 
-export async function probeConjuncts(behaviorDir: string, module: QuintModule, state: ItfState, names: readonly string[]): Promise<boolean[]> {
-  const ir = await readJson<ProbeIr>(module.typecheckOut);
+export async function probeConjuncts(behaviorDir: string, module: QuintModule, state: ItfState, names: readonly string[], materialize?: () => void): Promise<boolean[]> {
+  materialize?.();
+  const ir = compiledIrOf<ProbeIr>(module);
   const self = ir.modules.find((m) => m.name === module.name);
   if (!self) throw new Error(`IR 里没有模块 ${module.name}`);
   const imports = self.declarations.flatMap((d) => d.kind === "import" && d.protoName !== undefined && d.fromSource !== undefined ? [[d.protoName, d.fromSource] as const] : []);
@@ -206,14 +196,27 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
     "",
   ].join("\n"));
   const dir = join(behaviorDir, `${probe}.itf`);
-  mkdirSync(dir, { recursive: true });
-  const res = join(behaviorDir, `${probe}.json`);
-  const exit = await quint(["run", file, "--main", probe, "--init", "ssotProbeInit", "--step", "ssotProbeStep", "--max-steps", "1", "--max-samples", "1", "--no-invariant", "--backend", "rust", "--out-itf", join(dir, "t_{seq}.itf.json"), "--out", res]);
-  if (exit.kind === "timeout") throw new Error(`${module.name} 的性质求值超过截止`);
-  const out = await readJson<{ status?: string; errors: QuintError[] }>(res);
-  if (out.status !== "ok") throw new Error(`${module.name} 的性质求值失败（${out.status}）：${out.errors.map((e) => e.explanation).join("；")}`);
-  const traces = await Promise.all(readdirSync(dir).filter((f) => f.endsWith(".itf.json")).map((f) => readTrace(join(dir, f))));
-  const result = traces[0]?.states.at(-1)?.vars.get("ssotProbe");
+  const out = await runRustSimulation({
+    file,
+    main: probe,
+    init: "ssotProbeInit",
+    step: "ssotProbeStep",
+    invariant: null,
+    maxSamples: 1,
+    nTraces: 1,
+    maxSteps: 1,
+    seed: "1",
+    mbt: false,
+    outItfDir: dir,
+    workDir: behaviorDir,
+    deadlineMs: 300_000,
+  });
+  if (out.kind === "timeout") throw new Error(`${module.name} 的性质求值超过截止`);
+  if (out.kind !== "ok") {
+    const errs = out.kind === "failed" ? out.errors.map((e) => e.explanation).join("；") : "";
+    throw new Error(`${module.name} 的性质求值失败（${out.kind === "failed" ? out.status : out.kind}）：${errs}`);
+  }
+  const result = out.traces[0]?.states.at(-1)?.vars.get("ssotProbe");
   if (result?.t !== "list" || result.items.length !== names.length) throw new Error(`${module.name} 的性质求值没有给出 ${names.length} 个结果`);
   return result.items.map((x) => {
     if (x.t !== "bool") throw new Error(`${module.name} 的性质求值给出了非布尔值`);
@@ -252,37 +255,40 @@ export async function runBehavior(
   opts: RunOptions,
   mapFile: (f: string) => string,
   subjectOfModules: (mods: readonly string[]) => Subject,
+  stage?: unknown,
+  virtual?: VirtualStage,
 ): Promise<BehaviorRun> {
   const itfDir = join(outDir, `${module}.itf`);
-  mkdirSync(itfDir, { recursive: true });
-  const res = join(outDir, `${module}.run.json`);
-  const exit = await quint(
-    [
-      "run", file, "--main", module, "--backend", "rust", "--mbt",
-      "--invariant", "safety",
-      "--max-samples", String(opts.samples), "--n-traces", String(opts.samples),
-      "--max-steps", String(opts.steps), "--seed", opts.seed,
-      "--out-itf", join(itfDir, "t_{seq}.itf.json"), "--out", res,
-    ],
-    opts.deadlineMs,
-  );
-  const ms = exit.ms;
-  if (exit.kind === "timeout")
-    return { module, traces: [], violation: null, ms, diagnostics: [diag("resource.deadline", global, null, `${module} 的模拟超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成`, "warning")] };
-  const out = await readRunStatus(res);
-  const files = readdirSync(itfDir).filter((f) => f.endsWith(".itf.json")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const traces = await Promise.all(files.map((f) => readTrace(join(itfDir, f))));
+  const out = await runRustSimulation({
+    file,
+    stage,
+    virtual,
+    main: module,
+    invariant: "safety",
+    maxSamples: opts.samples,
+    nTraces: opts.samples,
+    maxSteps: opts.steps,
+    seed: opts.seed,
+    mbt: true,
+    outItfDir: itfDir,
+    workDir: outDir,
+    deadlineMs: opts.deadlineMs,
+  });
+  const ms = out.ms;
   switch (out.kind) {
+    case "timeout":
+      return { module, traces: [], violation: null, ms, diagnostics: [diag("resource.deadline", global, null, `${module} 的模拟超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成`, "warning")] };
     case "ok":
-      return { module, traces, violation: null, ms, diagnostics: [] };
+      return { module, traces: out.traces, violation: null, ms, diagnostics: [] };
     case "violation": {
-      const bad = traces.find((t) => t.status === "violation") ?? traces.at(-1);
+      const bad = out.traces.find((t) => t.status === "violation") ?? out.traces.at(-1);
+      if (bad !== undefined) materializeTrace(bad);
       const calls = callVar && bad ? bad.states.map((s) => callModuleOf(s.vars.get(callVar))).filter((m): m is string => m !== null) : [];
       const last = calls.at(-1);
       const steps = bad ? bad.states.map((s) => s.action ?? "?").join(" → ") : "（没有轨迹）";
       return {
         module,
-        traces,
+        traces: out.traces,
         violation: bad ?? null,
         ms,
         diagnostics: [
@@ -293,7 +299,7 @@ export async function runBehavior(
     case "failed":
       return {
         module,
-        traces,
+        traces: [],
         violation: null,
         ms,
         diagnostics: out.errors.length > 0 ? errorDiagnostics(out.errors, mapFile).map((d) => ({ ...d, rule: "behavior.run" as const })) : [diag("behavior.run", global, null, `${module} 模拟失败，状态 ${out.status}`)],

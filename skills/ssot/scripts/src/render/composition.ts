@@ -102,15 +102,24 @@ function definition(value: unknown): Definition | null {
     default: throw new Error(`不支持的 Quint declaration: ${String(def.kind)}`);
   }
 }
+const parsedIrCache = new WeakMap<object, Ir>();
+const compositionCache = new WeakMap<object, Map<string, CompositionDiagram>>();
+
 function parseIr(value: unknown): Ir {
+  if (value !== null && typeof value === "object") {
+    const hit = parsedIrCache.get(value);
+    if (hit !== undefined) return hit;
+  }
   const ir = record(value);
-  return {
+  const parsed: Ir = {
     modules: array(ir.modules).map((value) => {
       const module = record(value);
       return { name: text(module.name), declarations: array(module.declarations).flatMap((value) => { const def = definition(value); return def ? [def] : []; }) };
     }),
     table: new Map(Object.entries(record(ir.table)).flatMap(([key, value]) => { const def = definition(value); return def ? [[Number(key), def] as const] : []; })),
   };
+  if (value !== null && typeof value === "object") parsedIrCache.set(value, parsed);
+  return parsed;
 }
 
 export function propertyColumns(input: unknown, module: string, names: readonly string[]): string[] {
@@ -166,12 +175,21 @@ export function propertyColumns(input: unknown, module: string, names: readonly 
 
 /** Compiler IDs, not surface aliases, identify every variable, definition and Call constructor. */
 export function projectComposition(input: unknown, module: QuintModule, project: VdmProject): CompositionDiagram {
-  const ir = parseIr(input);
-  const self = ir.modules.find((entry) => entry.name === module.name);
-  if (!self) throw new Error(`Quint 图投影缺少模块 ${module.name}`);
   const states = new Map(project.modules.flatMap((entry) => entry.definitions.flatMap((def) => def.category === "state" ? [[entry.name, def.name] as const] : [])));
   const stateModules = new Map(module.decls.flatMap((decl) => decl.kind === "var" && decl.varType !== null && states.get(decl.varType.module) === decl.varType.name ? [[decl.name, decl.varType.module] as const] : []));
   const callVarNames = new Set(module.decls.filter((decl) => decl.kind === "var" && decl.isCallVar).map((decl) => decl.name));
+  const contractNames = new Set(project.modules.map((entry) => entry.name));
+  let compKey: string | null = null;
+  let byKey: Map<string, CompositionDiagram> | undefined;
+  if (input !== null && typeof input === "object") {
+    compKey = `${module.name}\0${[...states].sort().map(([m, s]) => `${m}:${s}`).join(",")}\0${[...contractNames].sort().join(",")}\0${[...stateModules].sort().map(([v, m]) => `${v}=${m}`).join(",")}\0${[...callVarNames].sort().join(",")}`;
+    byKey = compositionCache.get(input);
+    const cached = byKey?.get(compKey);
+    if (cached !== undefined) return cached;
+  }
+  const ir = parseIr(input);
+  const self = ir.modules.find((entry) => entry.name === module.name);
+  if (!self) throw new Error(`Quint 图投影缺少模块 ${module.name}`);
   const contractVars = new Map(self.declarations.flatMap((def) => def.kind === "var" && stateModules.has(def.name) ? [[def.id, stateModules.get(def.name)!] as const] : []));
   const callVars = new Map(self.declarations.flatMap((def) => def.kind === "var" && callVarNames.has(def.name) ? [[def.id, def] as const] : []));
   const vars = new Map(self.declarations.flatMap((def) => def.kind === "var" && !stateModules.has(def.name) && !callVarNames.has(def.name) ? [[def.id, def] as const] : []));
@@ -191,7 +209,6 @@ export function projectComposition(input: unknown, module: QuintModule, project:
     }
   };
   for (const entry of ir.modules) for (const def of entry.declarations) if (def.kind === "def") locateNested(def.expr, entry.name);
-  const contractNames = new Set(project.modules.map((entry) => entry.name));
   const constructors = new Map(ir.modules.filter((entry) => entry.name === "contract").flatMap((entry) => entry.declarations.flatMap((def) => def.kind === "def" && contractNames.has(def.name) ? [[def.id, def.name] as const] : [])));
   const step = self.declarations.find((def) => def.kind === "def" && def.name === "step");
   if (!step || step.kind !== "def") throw new Error(`Quint 图投影缺少 ${module.name}.step`);
@@ -212,26 +229,33 @@ export function projectComposition(input: unknown, module: QuintModule, project:
     return { expr: expr.expr, bindings: nested };
   };
   type Visit = (expr: Expr, bindings: Bindings, active: Set<number>) => "descend" | "stop";
-  const walk = (bound: Bound, active: Set<number>, visit: Visit): void => {
+  const walk = (bound: Bound, active: Set<number>, visit: Visit, memoOf?: () => Set<number>): void => {
     const { expr, bindings } = dereference(bound);
     if (visit(expr, bindings, active) === "stop") return;
     const expand = (args: readonly Expr[]): void => {
       const def = resolve(expr);
       if (def?.kind !== "def" || active.has(def.id) || declaredIn.get(def.id) !== module.name) return;
+      const next = instantiate(def.expr, args, bindings);
+      if (memoOf !== undefined && next.bindings.size === 0) {
+        const memo = memoOf();
+        if (memo.has(def.id)) return;
+        memo.add(def.id);
+      }
       active.add(def.id);
-      walk(instantiate(def.expr, args, bindings), active, visit);
+      walk(next, active, visit, memoOf);
       active.delete(def.id);
     };
     switch (expr.kind) {
       case "name": expand([]); return;
-      case "app": expand(expr.args); expr.args.forEach((arg) => walk({ expr: arg, bindings }, active, visit)); return;
-      case "lambda": walk({ expr: expr.expr, bindings }, active, visit); return;
-      case "let": walk({ expr: expr.expr, bindings }, active, visit); return;
+      case "app": expand(expr.args); expr.args.forEach((arg) => walk({ expr: arg, bindings }, active, visit, memoOf)); return;
+      case "lambda": walk({ expr: expr.expr, bindings }, active, visit, memoOf); return;
+      case "let": walk({ expr: expr.expr, bindings }, active, visit, memoOf); return;
       case "str": case "int": case "bool": return;
       default: return assertNever(expr);
     }
   };
   const actions = new Map<number, Extract<Definition, { kind: "def" }>>();
+  const actionMemo = new Set<number>([step.id]);
   walk({ expr: step.expr, bindings: new Map() }, new Set([step.id]), (expr) => {
     const def = resolve(expr);
     if (def?.kind === "def" && def.qualifier === "action" && declaredIn.get(def.id) === module.name && def.id !== step.id) {
@@ -239,17 +263,28 @@ export function projectComposition(input: unknown, module: QuintModule, project:
       return "stop";
     }
     return "descend";
-  });
+  }, () => actionMemo);
   const edges: CompositionEdge[] = [];
   const contracts = new Set<string>();
-  for (const def of self.declarations) if (def.kind === "def") {
-    walk({ expr: def.expr, bindings: new Map() }, new Set([def.id]), (expr) => {
-      const resolved = ir.table.get(expr.id);
-      const contract = resolved ? constructors.get(resolved.id) : undefined;
-      if (contract && expr.kind === "app") contracts.add(contract);
-      return "descend";
-    });
-  }
+  const scanContracts = (expr: Expr): void => {
+    switch (expr.kind) {
+      case "app": {
+        const resolved = ir.table.get(expr.id);
+        const contract = resolved ? constructors.get(resolved.id) : undefined;
+        if (contract) contracts.add(contract);
+        for (const arg of expr.args) scanContracts(arg);
+        return;
+      }
+      case "lambda": scanContracts(expr.expr); return;
+      case "let":
+        if (expr.definition.kind === "def") scanContracts(expr.definition.expr);
+        scanContracts(expr.expr);
+        return;
+      case "name": case "str": case "int": case "bool": return;
+      default: return assertNever(expr);
+    }
+  };
+  for (const def of self.declarations) if (def.kind === "def") scanContracts(def.expr);
   const stepEffects: {
     readonly step: string;
     readonly changed: ReadonlySet<string>;
@@ -260,8 +295,16 @@ export function projectComposition(input: unknown, module: QuintModule, project:
   for (const action of [...actions.values()].sort((a, b) => a.name.localeCompare(b.name))) {
     const changed = new Set<string>(), reads = new Set<string>(), contractReads = new Set<string>();
     const calls = new Map<string, Set<string>>();
-    // Inside `v' = e`, reading v carries the wire's remaining value forward; only reads elsewhere take from the wire.
     let carried: number | null = null;
+    const seenByCarried = new Map<number | null, Set<number>>();
+    const memoOf = (): Set<number> => {
+      let s = seenByCarried.get(carried);
+      if (s === undefined) {
+        s = new Set<number>();
+        seenByCarried.set(carried, s);
+      }
+      return s;
+    };
     const visit: Visit = (expr, bindings, active) => {
       if (expr.kind === "app" && expr.opcode === "assign") {
         const [lhs, rhs] = expr.args;
@@ -272,7 +315,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
         if (target?.kind === "var" && trackableVars.has(target.id)) changed.add(target.name);
         const previous = carried;
         carried = target?.kind === "var" ? target.id : null;
-        walk(value, active, visit);
+        walk(value, active, visit, memoOf);
         carried = previous;
         return "stop";
       }
@@ -296,7 +339,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
       }
       return "descend";
     };
-    walk({ expr: action.expr, bindings: new Map() }, new Set([action.id]), visit);
+    walk({ expr: action.expr, bindings: new Map() }, new Set([action.id]), visit, memoOf);
     stepEffects.push({ step: action.name, changed, reads, contractReads, calls });
   }
   const visibleWires = new Map([
@@ -317,7 +360,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
       edges.push({ kind: "read", contract, step: effect.step });
     }
   }
-  return {
+  const result: CompositionDiagram = {
     module: module.name,
     nodes: [
       ...[...actions.values()].map((def) => def.name).sort().map((id): CompositionNode => ({ kind: "step", id })),
@@ -326,4 +369,12 @@ export function projectComposition(input: unknown, module: QuintModule, project:
     ],
     edges,
   };
+  if (input !== null && typeof input === "object" && compKey !== null) {
+    if (byKey === undefined) {
+      byKey = new Map();
+      compositionCache.set(input, byKey);
+    }
+    byKey.set(compKey, result);
+  }
+  return result;
 }

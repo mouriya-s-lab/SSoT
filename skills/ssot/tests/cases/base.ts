@@ -1,11 +1,12 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
 
 const BASE_DESIGN = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const FAST = ["--samples", "5", "--steps", "12"] as const;
 const MODEL = "structure/model.c4";
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 interface Verdict {
   readonly ok: boolean;
@@ -40,13 +41,12 @@ async function verified(what: string, body: (ok: Expect) => Promise<void>): Prom
 }
 
 async function ssot(args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err };
+  const r = await runSsot(args);
+  return { code: r.code, out: r.out };
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
   if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}：${r.stderr.toString()}`);
 }
 

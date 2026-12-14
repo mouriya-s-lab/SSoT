@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runSsot, startSsotServe } from "../cli-exec";
 import { type Check, type Verdict, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -8,6 +9,7 @@ const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const API = "contract/shop.api.vdmsl";
 const STRICT = "contract/shop.api@strict.vdmsl";
 const LOOSE = "contract/shop.api@loose.vdmsl";
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 interface Ran {
   readonly code: number;
@@ -15,14 +17,17 @@ interface Ran {
   readonly stdout: string;
 }
 
-async function ssot(args: readonly string[], cwd?: string): Promise<Ran> {
-  const p = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore", cwd });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out: out + err, stdout: out };
+async function ssot(args: readonly string[], cwd?: string, options?: { readonly forceSubprocess?: boolean; readonly noCache?: boolean }): Promise<Ran> {
+  const r = await runSsot(args, {
+    cwd,
+    forceSubprocess: options?.forceSubprocess,
+    env: options?.noCache ? { SSOT_NO_CACHE: "1", SSOT_CACHE_DIR: "" } : undefined,
+  });
+  return { code: r.code, out: r.out, stdout: r.stdout };
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
   assert.equal(r.exitCode, 0, `git ${args.join(" ")}：${r.stderr.toString()}`);
 }
 
@@ -375,7 +380,7 @@ async function readingDeadline(ok: Check): Promise<void> {
     const gen = await ssot(["gen", dir]);
     ok(gen.code === 0, `gen 为两个解释各生成 .gen：\n${gen.out}`);
 
-    const all = await ssot(["check", dir, "--deadline", "0.05"]);
+    const all = await ssot(["check", dir, "--deadline", "0.001"]);
     ok(all.code === 3, `任一解释超过 --deadline 时 check 以 3 退出，实际 ${all.code}：\n${all.out}`);
     ok(all.out.includes("\n解释 full：INCOMPLETE 全量："), `超时的解释一行 INCOMPLETE：\n${all.out}`);
     ok(all.out.includes("\n解释 min：PASS 全量："), `没有超时的解释照常 PASS：\n${all.out}`);
@@ -384,9 +389,11 @@ async function readingDeadline(ok: Check): Promise<void> {
     ok(deadlines.length > 0 && deadlines.every((l) => l.endsWith("（仅解释 full）")), `resource.deadline 只属于超时的解释：\n${deadlines.join("\n")}`);
     ok(!/^error /m.test(all.out), `没有 error 级诊断：\n${all.out}`);
 
-    const full = await ssot(["check", dir, "--deadline", "0.05", "--reading", "full"]);
+    const [full, min] = await Promise.all([
+      ssot(["check", dir, "--deadline", "0.001", "--reading", "full"]),
+      ssot(["check", dir, "--deadline", "0.001", "--reading", "min"]),
+    ]);
     ok(full.code === 3 && /\nINCOMPLETE 全量（解释 full）：/.test(full.out), `--reading full 同样以 3 退出：\n${full.out}`);
-    const min = await ssot(["check", dir, "--deadline", "0.05", "--reading", "min"]);
     ok(min.code === 0 && /\nPASS 全量（解释 min）：/.test(min.out), `--reading min 不受 full 超时影响：\n${min.out}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -407,30 +414,38 @@ async function readingEquals(ok: Check): Promise<void> {
     git(root, ["init", "-q"]);
     git(root, ["add", "-f", "."]);
     git(root, ["commit", "-qm", "baseline"]);
-    const commands: readonly (readonly [string, (reading: readonly string[]) => readonly string[]])[] = [
+    const commands: readonly (readonly [string, (reading: readonly string[], suffix?: string) => readonly string[]])[] = [
       ["check", (r) => ["check", dir, ...r]],
       ["status", (r) => ["status", dir, ...r]],
-      ["render", (r) => ["render", dir, "--out", out, ...r]],
+      ["render", (r, s = "def") => ["render", dir, "--out", join(out, s), ...r]],
       ["serve", (r) => ["serve", dir, ...r]],
       ["eval", (r) => ["eval", dir, "shop_api", 'pre_place(mk_token("o"), 1)', ...r]],
       ["gherkin", (r) => ["gherkin", dir, "--json", ...r]],
       ["explain check", (r) => ["explain", "check", dir, "--json", ...r]],
       ["changes", (r) => ["changes", repo, "--base", "HEAD", ...r]],
     ];
-    for (const [name, build] of commands) {
-      const unknown = await ssot(build(["--reading=nope"]));
-      ok(unknown.code === 2 && unknown.out.includes("--reading nope：") && unknown.out.includes("loose、strict"), `${name} --reading=nope 与 --reading nope 一样是用法错误并列出解释名：\n${unknown.out}`);
-      const missing = await ssot(build(["--reading="]));
-      ok(missing.code === 2 && missing.out.includes("loose、strict"), `${name} --reading= 是用法错误并列出解释名：\n${missing.out}`);
-    }
-    for (const [name, build] of commands.filter(([name]) => name !== "serve")) {
-      const spaced = await ssot(build(["--reading", "loose"]));
-      const inline = await ssot(build(["--reading=loose"]));
-      ok(spaced.code === inline.code && untimed(spaced.stdout) === untimed(inline.stdout), `${name} --reading=loose 与 --reading loose 等价：\n${spaced.out}\n----\n${inline.out}`);
-      ok(!inline.out.includes("strict") || name === "changes", `${name} --reading=loose 只作用于 loose：\n${inline.out}`);
-    }
-    const twice = await ssot(["check", dir, "--reading=loose", "--reading", "strict"]);
-    ok(twice.code === 2 && twice.out.includes("--reading 只能给一次"), `两种写法混着给两次是用法错误：\n${twice.out}`);
+    await Promise.all([
+      ...commands.map(async ([name, build]) => {
+        const [unknown, missing] = await Promise.all([
+          ssot(build(["--reading=nope"], "nope")),
+          ssot(build(["--reading="], "empty")),
+        ]);
+        ok(unknown.code === 2 && unknown.out.includes("--reading nope：") && unknown.out.includes("loose、strict"), `${name} --reading=nope 与 --reading nope 一样是用法错误并列出解释名：\n${unknown.out}`);
+        ok(missing.code === 2 && missing.out.includes("loose、strict"), `${name} --reading= 是用法错误并列出解释名：\n${missing.out}`);
+      }),
+      ...commands.filter(([name]) => name !== "serve").map(async ([name, build]) => {
+        const [spaced, inline] = await Promise.all([
+          ssot(build(["--reading", "loose"], "spaced")),
+          ssot(build(["--reading=loose"], "inline")),
+        ]);
+        ok(spaced.code === inline.code && untimed(spaced.stdout.replaceAll(join(out, "spaced"), out)) === untimed(inline.stdout.replaceAll(join(out, "inline"), out)), `${name} --reading=loose 与 --reading loose 等价：\n${spaced.out}\n----\n${inline.out}`);
+        ok(!inline.out.includes("strict") || name === "changes", `${name} --reading=loose 只作用于 loose：\n${inline.out}`);
+      }),
+      (async () => {
+        const twice = await ssot(["check", dir, "--reading=loose", "--reading", "strict"]);
+        ok(twice.code === 2 && twice.out.includes("--reading 只能给一次"), `两种写法混着给两次是用法错误：\n${twice.out}`);
+      })(),
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
@@ -483,7 +498,7 @@ async function until(ready: () => boolean, ms: number, what: () => string): Prom
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(200);
+    await Bun.sleep(30);
   }
   assert.fail(`${ms} ms 内没有等到：${what()}`);
 }
@@ -511,17 +526,11 @@ async function readingServe(ok: Check): Promise<void> {
   mkdirSync(design, { recursive: true });
   git(project, ["init", "-q"]);
   seedReadings(design);
-  const output: string[] = [];
-  const decoder = new TextDecoder();
-  const server = Bun.spawn(["bun", SSOT, "serve", design, "--reading", "strict"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-    for await (const chunk of stream) output.push(decoder.decode(chunk, { stream: true }));
-  };
-  void collect(server.stdout);
-  void collect(server.stderr);
-  const text = (): string => output.join("");
+  const server = startSsotServe([design, "--reading", "strict"]);
+  const text = (): string => server.output();
   const redraws = (): number => {
-    if (server.exitCode !== null) assert.fail(`ssot serve 以 ${server.exitCode} 退出：\n${text()}`);
+    const exit = server.exitCode();
+    if (exit !== null) assert.fail(`ssot serve 以 ${exit} 退出：\n${text()}`);
     return text().split("已重画：").length - 1;
   };
   let code: number | null = null;
@@ -543,8 +552,7 @@ async function readingServe(ok: Check): Promise<void> {
     await until(() => redraws() > before, 120_000, text);
     ok(/amount\s*>\s*2\b/.test(pagePayload(readFileSync(page, "utf8"))), "源变体文件改动后重新物化并重画，页面数据里的契约变成 amount > 2");
   } finally {
-    server.kill("SIGINT");
-    code = await server.exited;
+    code = await server.stop("SIGINT");
     rmSync(root, { recursive: true, force: true });
   }
   ok(code === 0, `serve 收到 SIGINT 以 0 退出：\n${text()}`);

@@ -1,6 +1,7 @@
 // 正交连线路由：节点位置由 ELK 定，连线在这里重新走。ELK 跨层级（INCLUDE_CHILDREN）的连线在每道框边上
 // 断成几段再拼起来，留下小错位、沿框边走的线和绕圈；这里在整张图的网格上一次找完整条线，代价里同时算
 // 长度、拐弯、穿框次数、与已走好的线交叉或重叠，线自然取最直、最少穿越的走法。
+import { cacheEnabled, cacheGet, cachePut } from "../cache";
 import { assertNever } from "../diag";
 
 export type Point = { readonly x: number; readonly y: number };
@@ -132,6 +133,18 @@ function simplify(points: readonly Point[]): Point[] {
 export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   const { boxes, headers, edges } = request;
   if (edges.length === 0) return [];
+  let cacheKey: string | null = null;
+  if (cacheEnabled()) {
+    const raw = JSON.stringify([effort, request]);
+    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v1\0${raw}`).digest("hex")}`;
+    const hit = cacheGet(cacheKey);
+    if (hit !== null) {
+      try {
+        return JSON.parse(hit) as Point[][];
+      } catch {
+      }
+    }
+  }
   const all = boxes.map((box) => box.rect);
   const nodes = boxes.flatMap((box) => box.kind === "node" ? [box.rect] : []), frames = boxes.flatMap((box) => box.kind === "frame" ? [box.rect] : []);
   const minX = Math.min(...all.map((r) => r.x)) - 48, maxX = Math.max(...all.map((r) => r.x + r.width)) + 48;
@@ -375,11 +388,19 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   // 先走短线还是先走长线结果不同，两种都走，取代价小的。
   const span = (k: number): number => { const s = all[edges[k]!.source]!, t = all[edges[k]!.target]!; return Math.abs(s.x + s.width / 2 - t.x - t.width / 2) + Math.abs(s.y + s.height / 2 - t.y - t.height / 2); };
   const shortFirst = edges.map((_, k) => k).sort((a, b) => span(a) - span(b));
+  let routed: Point[][];
   switch (effort) {
-    case "quick": return run(shortFirst, 1);
+    case "quick":
+      routed = run(shortFirst, 1);
+      break;
     case "full": {
       const results = [run(shortFirst, 3), run([...shortFirst].reverse(), 3)];
-      return results.reduce((best, next) => routeCost(next) < routeCost(best) ? next : best);
+      routed = results.reduce((best, next) => routeCost(next) < routeCost(best) ? next : best);
+      break;
     }
+    default:
+      return assertNever(effort);
   }
+  if (cacheKey !== null) cachePut(cacheKey, JSON.stringify(routed), true);
+  return routed;
 }

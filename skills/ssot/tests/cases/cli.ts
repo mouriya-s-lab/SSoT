@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const bind = "a=shop_ledger:1:shop_ledger:Amount";
 
 const usageCases: readonly [readonly string[], string][] = [
@@ -30,17 +30,16 @@ const evalCases = [
   ["shop_ledger", "1", "--bind", bind, "--bind", bind],
 ];
 
-async function invoke(args: readonly string[]) {
-  const proc = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "ignore" });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+async function invoke(args: readonly string[], forceSubprocess = false) {
+  const r = await runSsot(args, forceSubprocess ? { forceSubprocess: true } : undefined);
   const name = ["ssot", ...args].join(" ");
-  return { name, stdout, code };
+  return { name, stdout: r.stdout, code: r.code };
 }
 
 export async function verifyCliUsage(): Promise<number> {
   const [usage, bare, evaluations] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
-    invoke([]),
+    invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
   ]);
 

@@ -6,7 +6,7 @@ import type { QuintModule } from "./compile/quint";
 import { type EvalBind, type EvalResult, type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, evaluate, vdmPosition } from "./compile/vdm";
 import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
 import { MODEL_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
-import type { ItfTrace, ItfValue } from "./itf";
+import { type ItfTrace, type ItfValue, materializeTrace } from "./itf";
 import { elementOfModule } from "./model";
 import { opaqueEncoding } from "./opaque";
 
@@ -419,7 +419,14 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const mods = new Map(project.modules.map((m) => [m.name, m]));
   const inScope = (m: string): boolean => input.callModules === null || input.callModules.has(m);
   const out: Diagnostic[] = [];
+  const tracesByFile = new Map(input.traces.map((t) => [t.file, t]));
+  const materializeCited = (msg: string): void => {
+    for (const [file, trace] of tracesByFile) {
+      if (msg.includes(file)) materializeTrace(trace);
+    }
+  };
   const fail = (rule: RuleId, m: string, at: VdmLocation | null, msg: string): void => {
+    materializeCited(msg);
     out.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), `接线 ${input.module.name}：${msg}`));
   };
 

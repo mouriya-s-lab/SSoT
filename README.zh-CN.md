@@ -189,11 +189,13 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 
 参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、取值选项（`--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`、`--reading`）缺值、`--samples` 或 `--steps` 不是正整数、`--deadline` 不是正的秒数、`check` 的 `--base` 没有与 `--scope` 一起使用、`--reading` 给了不存在的解释名或用在没有解释变体的设计上（`--reading <解释名>` 与 `--reading=<解释名>` 等价），以及有解释变体时 `render`、`serve`、`eval`、`gherkin`、`explain` 没给 `--reading`（消息列出全部解释名）。参数被拒时先打印 `用法错误：<原因>` 再打印用法行（缺少 design 或 `hotspots` 的路径时只打印用法行）。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON。`ssot hotspots <路径>` 的选项被拒（`--top` 不是正整数、`--since` 不是 git 可识别的日期、选项未知或缺值（缺值时消息写明该选项需要一个值））或路径不存在时，只打印它自己的 kind 为 `failed` 的 JSON，以 `2` 退出；路径不在 git 仓库内或读取 git 历史失败时以 `1` 退出；收到 Ctrl-C（SIGINT）或 SIGTERM 时以 `130` 或 `143` 退出，结束自己启动的 git 进程，不打印分析结果。
 
+每个命令只接受自己用法行列出的选项：未知选项、其他命令的选项与多余的位置参数同样按用法错误退出（`setup` 不接受任何参数）；`check` 的 `--seed` 必须是无符号 64 位十进制整数；`check` 的 `--scope` 一律按视图 id 解析，`none` 也是普通视图 id；`gen`、`check`、`render`、`serve`、`status` 与 `eval` 的 design 必须是已存在的目录（`eval` 打印 `usageError` JSON），被拒时不在该路径创建任何文件。PATH 上没有 `java`，或需要编译 VDM 辅助进程（首次运行或类缓存失效）而没有 `javac` 时，`gen`、`check`、`status`、`render` 与 `serve` 打印一行指向 `skills/ssot/references/setup.md` 的提示并以 `2` 退出；`eval` 打印命令错 JSON 并以 `1` 退出。
+
 `ssot check` 退出码（有解释变体时取所有解释中最重的一个）：`0` 通过；`1` 存在确证的 error；`2` 为用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 无 error 但触发 `resource.deadline`（验证未在时限内跑完，不代表设计被拒绝）。`ssot status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报验证没有做完，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
 
 `check` 与 `status` 用完就删掉自己的临时工作目录；只有打印出的内容引用了目录里的模拟轨迹文件（`safety` 被违反、回放发现问题）时才保留，此时 `check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。消息从暂存设计里引用的路径（例如 Quint 编译错误里的路径）显示为设计里的源文件，所以这样的消息也不会让目录保留。
 
-`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C（SIGINT）以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时运行的 Quint 进程随之结束，`check` 与 `status` 的临时目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 进程并以 `0` 退出，首次页面还没画完时也一样。
+`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C（SIGINT）以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时运行的 Quint 与 VDMJ Java 进程随之结束，`check` 与 `status` 的临时目录、`render` 的暂存目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 与 VDMJ Java 进程、删除暂存目录并以 `0` 退出，首次页面还没画完时也一样。
 
 ---
 

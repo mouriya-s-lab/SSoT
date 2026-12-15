@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
 const bind = "a=shop_ledger:1:shop_ledger:Amount";
+const FAST = ["--samples", "5", "--steps", "12"] as const;
 
 const usageCases: readonly [readonly string[], string][] = [
   [["check", BASE, "--samples", "abc"], "--samples"],
@@ -17,9 +21,20 @@ const usageCases: readonly [readonly string[], string][] = [
   [["check", BASE, "--scope", "index", "--base"], "--base"],
   [["check", BASE, "--seed"], "--seed"],
   [["status", BASE, "--deadline", "0"], "--deadline"],
-  [["status", BASE, "--samples", "x"], "--samples"],
   [["render", BASE, "--out"], "--out"],
   [["check", BASE, "--base", "HEAD"], "--base 需要与 --scope 一起使用"],
+  [["check", BASE, "--seed", "abc"], "--seed 需要无符号 64 位十进制整数，收到 abc"],
+  [["check", BASE, "--seed", "-1"], "--seed 需要无符号 64 位十进制整数，收到 -1"],
+  [["check", BASE, "--seed", ""], "--seed 需要无符号 64 位十进制整数，收到 "],
+  [["check", BASE, "--seed", "18446744073709551616"], "--seed 需要无符号 64 位十进制整数，收到 18446744073709551616"],
+  [["check", BASE, "--nope", "x"], "check 不接受选项 --nope"],
+  [["gen", BASE, "--scope", "zzz"], "gen 不接受选项 --scope"],
+  [["status", BASE, "--scope", "v"], "status 不接受选项 --scope"],
+  [["status", BASE, "--seed", "1"], "status 不接受选项 --seed"],
+  [["render", BASE, "--scope", "v"], "render 不接受选项 --scope"],
+  [["serve", BASE, "--scope", "v"], "serve 不接受选项 --scope"],
+  [["check", BASE, "extra"], "check 多出参数 extra"],
+  [["setup", "foo"], "setup 不接受参数 foo"],
 ];
 
 const evalCases = [
@@ -30,17 +45,170 @@ const evalCases = [
   ["shop_ledger", "1", "--bind", bind, "--bind", bind],
 ];
 
+interface JdkEnv {
+  readonly PATH: string;
+  readonly XDG_DATA_HOME?: string;
+}
+
 async function invoke(args: readonly string[], forceSubprocess = false) {
   const r = await runSsot(args, forceSubprocess ? { forceSubprocess: true } : undefined);
   const name = ["ssot", ...args].join(" ");
-  return { name, stdout: r.stdout, code: r.code };
+  return { name, stdout: r.stdout, stderr: r.stderr, code: r.code };
+}
+
+async function invokeWithJdkPath(args: readonly string[], env: JdkEnv) {
+  const r = await runSsot(args, { env: { ...env, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" }, timeout: 120_000 });
+  const name = ["ssot", ...args].join(" ");
+  return { name, stdout: r.stdout, stderr: r.stderr, code: r.code };
+}
+
+function realJava(): string {
+  const home = execFileSync("/usr/libexec/java_home", [], { encoding: "utf8" }).trim();
+  return join(home, "bin", "java");
+}
+
+function coldDataHome(): string {
+  const home = mkdtempSync("/tmp/ssot-cli-xdg-");
+  mkdirSync(join(home, "ssot"));
+  for (const entry of readdirSync(DATA)) {
+    if (entry === "vdm-classes") continue;
+    symlinkSync(join(DATA, entry), join(home, "ssot", entry));
+  }
+  return home;
+}
+
+function assertOneUsageStderrLine(run: { name: string; stderr: string }, marker: string): void {
+  const lines = run.stderr.split("\n").filter((l) => l.trim() !== "");
+  assert.equal(lines.length, 1, `${run.name}: expected one non-empty stderr line, got ${JSON.stringify(run.stderr)}`);
+  assert.ok(lines[0]!.includes(marker), `${run.name}: stderr should name ${marker}: ${lines[0]}`);
+  assert.ok(lines[0]!.includes(join("references", "setup.md")), `${run.name}: stderr should point to setup.md: ${lines[0]}`);
+  assert.ok(!lines[0]!.includes("    at "), `${run.name}: stderr should carry no stack frames: ${lines[0]}`);
+}
+
+async function verifyScopeNone(): Promise<number> {
+  const run = await invoke(["check", BASE, "--scope", "none"]);
+  assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}`);
+  assert.ok(run.stdout.includes("没有 id 为 none 的元素视图"), `${run.name}: missing unknown-view message:\n${run.stdout}`);
+  return 2;
+}
+
+async function verifyDesignValidation(): Promise<number> {
+  const home = mkdtempSync("/tmp/ssot-cli-design-");
+  try {
+    const file = join(home, "plain.txt");
+    writeFileSync(file, "not a design");
+    const missing = join(home, "gone");
+    let checks = 0;
+    for (const cmd of ["gen", "check", "status", "render", "serve"] as const) {
+      const absent = await invoke([cmd, missing]);
+      assert.equal(absent.code, 2, `${absent.name}: expected exit 2, got ${absent.code}\nstdout: ${absent.stdout}\nstderr: ${absent.stderr}`);
+      assert.ok(absent.stdout.includes("<design> 不存在："), `${absent.name}: missing 不存在 message:\n${absent.stdout}`);
+      assert.ok(absent.stdout.includes(missing), `${absent.name}: message should name ${missing}:\n${absent.stdout}`);
+      assert.equal(existsSync(missing), false, `${absent.name}: ${missing} must still not exist`);
+      checks += 4;
+      const before = readdirSync(home).sort().join(",");
+      const plain = await invoke([cmd, file]);
+      assert.equal(plain.code, 2, `${plain.name}: expected exit 2, got ${plain.code}\nstdout: ${plain.stdout}\nstderr: ${plain.stderr}`);
+      assert.ok(plain.stdout.includes("<design> 不是目录："), `${plain.name}: missing 不是目录 message:\n${plain.stdout}`);
+      assert.ok(plain.stdout.includes(file), `${plain.name}: message should name ${file}:\n${plain.stdout}`);
+      checks += 3;
+      assert.equal(readdirSync(home).sort().join(","), before, `${plain.name}: nothing new beside ${file}`);
+      checks += 1;
+      const underFile = join(file, "sub");
+      const through = await invoke([cmd, underFile]);
+      assert.equal(through.code, 2, `${through.name}: expected exit 2, got ${through.code}\nstdout: ${through.stdout}\nstderr: ${through.stderr}`);
+      assert.ok(through.stdout.includes(`<design> 不存在：${underFile}`), `${through.name}: missing 不存在 message:\n${through.stdout}`);
+      assert.ok(!through.stderr.includes("ENOTDIR"), `${through.name}: should not surface ENOTDIR:\n${through.stderr}`);
+      checks += 3;
+    }
+    return checks;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+async function verifyMissingJava(): Promise<number> {
+  const bin = mkdtempSync("/tmp/ssot-cli-bin-");
+  const home = mkdtempSync("/tmp/ssot-cli-nojava-");
+  try {
+    symlinkSync(process.execPath, join(bin, "bun"));
+    for (const tool of ["adeck", "git", "node"]) {
+      const found = Bun.which(tool);
+      if (found !== null) symlinkSync(found, join(bin, tool));
+    }
+    const design = join(home, "design");
+    cpSync(BASE, design, { recursive: true });
+    const env = { PATH: [bin, delimiter].join("") };
+    let checks = 0;
+    for (const cmd of ["gen", "check", "status", "render", "serve"] as const) {
+      const run = await invokeWithJdkPath([cmd, design], env);
+      assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
+      assertOneUsageStderrLine(run, "PATH 上没有 java：");
+      checks += 5;
+    }
+    return checks;
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+async function verifyColdCacheNoJavac(): Promise<number> {
+  const dataHome = coldDataHome();
+  const bin = mkdtempSync("/tmp/ssot-cli-jdk-");
+  try {
+    symlinkSync(process.execPath, join(bin, "bun"));
+    symlinkSync(realJava(), join(bin, "java"));
+    const env = { PATH: [bin, delimiter].join(""), XDG_DATA_HOME: dataHome };
+    let checks = 0;
+    for (const cmd of ["check", "render"] as const) {
+      const run = await invokeWithJdkPath([cmd, BASE], env);
+      assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
+      assertOneUsageStderrLine(run, "PATH 上没有 javac：");
+      checks += 5;
+    }
+    assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false, "cold cache must not create vdm-classes");
+    checks += 1;
+    return checks;
+  } finally {
+    rmSync(dataHome, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+async function verifyPreservedChecks(): Promise<number> {
+  const home = mkdtempSync("/tmp/ssot-cli-keep-");
+  try {
+    const copy = join(home, "design");
+    cpSync(BASE, copy, { recursive: true });
+    let checks = 0;
+    for (const seed of ["20261103", "0", "18446744073709551615"] as const) {
+      const seeded = await invoke(["check", copy, "--seed", seed, ...FAST]);
+      assert.equal(seeded.code, 0, `${seeded.name}: expected exit 0, got ${seeded.code}\nstdout: ${seeded.stdout}\nstderr: ${seeded.stderr}`);
+      checks += 1;
+    }
+    for (const view of ["index", "shopLayer"] as const) {
+      const scoped = await invoke(["check", copy, "--scope", view, ...FAST]);
+      assert.equal(scoped.code, 0, `${scoped.name}: expected exit 0, got ${scoped.code}\nstdout: ${scoped.stdout}\nstderr: ${scoped.stderr}`);
+      assert.ok(scoped.stdout.includes(`PASS 作用域 ${view}`), `${scoped.name}: expected PASS for ${view}:\n${scoped.stdout}`);
+      checks += 2;
+    }
+    return checks;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
 
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations] = await Promise.all([
+  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
+    verifyScopeNone(),
+    verifyDesignValidation(),
+    verifyMissingJava(),
+    verifyColdCacheNoJavac(),
+    verifyPreservedChecks(),
   ]);
 
   for (const { name, stdout, code, reason } of usage) {
@@ -66,5 +234,5 @@ export async function verifyCliUsage(): Promise<number> {
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
     assert.equal(payload.kind, "usageError", `${name}: expected JSON kind usageError`);
   }
-  return usage.length + 1 + evaluations.length;
+  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved;
 }

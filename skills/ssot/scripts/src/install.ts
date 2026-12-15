@@ -18,6 +18,11 @@ export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artidec
 
 /** 依赖还没有装好：报告缺什么、怎样装，不是程序错误。 */
 export class NotInstalled extends Error {}
+export function jdkTool(name: "java" | "javac"): string {
+  const found = Bun.which(name);
+  if (found === null) throw new NotInstalled(`PATH 上没有 ${name}：VDM 辅助进程需要 JDK，先按 ${SETUP_GUIDE} 安装`);
+  return found;
+}
 
 const missing = (what: string): NotInstalled => new NotInstalled(`${what} 尚未安装到 ${DATA}：先运行 ssot setup，见 ${SETUP_GUIDE}`);
 

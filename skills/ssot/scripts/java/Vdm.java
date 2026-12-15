@@ -2612,7 +2612,7 @@ public class Vdm {
     }
   }
   public static void main(String[] args) {
-    PrintStream stdout=System.out; System.setOut(System.err);
+    PrintStream stdout=new PrintStream(new FileOutputStream(FileDescriptor.out), true, java.nio.charset.StandardCharsets.UTF_8); System.setOut(System.err);
     if(args.length==1 && args[0].equals("server")) {
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(System.in,java.nio.charset.StandardCharsets.UTF_8))) {
         String line;

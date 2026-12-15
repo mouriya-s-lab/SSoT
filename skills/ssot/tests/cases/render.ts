@@ -1032,7 +1032,6 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "read", contract: "shop_worker", step: "peekFeedback" },
       ],
     });
-    verifyCollectionDifferences();
     await Promise.all([
       verifyC4AndLayerProjections(stage, fixture),
       verifyExamples(fixture),

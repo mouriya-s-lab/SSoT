@@ -254,8 +254,9 @@ if (selected.length > 0) {
   vdmBroker = broker;
   browserServer = launchedBrowser;
 
+  const AGENT_SESSION_ENV: ReadonlySet<string> = new Set(["PI_SESSION_ID", "PI_SESSION_FILE", "OMP_BASH_SESSION", "OMPCODE"]);
   const workerEnv: Record<string, string | undefined> = {
-    ...process.env,
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !AGENT_SESSION_ENV.has(key))),
     SSOT_IN_PROCESS: "1",
     SSOT_RUNTIME_DIR: RUNTIME_DIR,
     SSOT_VDM_SOCKET: vdmSocket,

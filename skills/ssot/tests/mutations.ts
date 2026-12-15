@@ -25,6 +25,8 @@ const API = "contract/shop.api.vdmsl";
 const FLOW = "behavior/flow.qnt";
 const CALL_AT_FLOW = "error [quint/behavior.call] behavior flow @";
 const PARTICIPANT_AT_FLOW = "error [quint/behavior.participant] behavior flow @";
+const CALL_GLOBAL = "error [quint/behavior.call] global @";
+const PARTICIPANT_GLOBAL = "error [quint/behavior.participant] global @";
 
 export const mutations: readonly Mutation[] = [
   {
@@ -259,6 +261,7 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: false,
     outputIncludes: ["必须恰有一个类型为 contract::Call 的状态变量", CALL_AT_FLOW],
+    outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-call-no-safety",
@@ -267,6 +270,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())\n", replace: "" }],
     regen: false,
     outputIncludes: ["缺少 val safety", CALL_AT_FLOW],
+    outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-call-safety-pure",
@@ -275,6 +279,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())", replace: "  pure val safety = true" }],
     regen: false,
     outputIncludes: ["的 safety 必须是无参状态谓词 val", CALL_AT_FLOW],
+    outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-call-no-witness",
@@ -283,6 +288,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "" }],
     regen: false,
     outputIncludes: ["没有覆盖目标", CALL_AT_FLOW],
+    outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-call-witness-init",
@@ -299,6 +305,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  pure val witnessBothClosed = true" }],
     regen: false,
     outputIncludes: ["的覆盖目标 witnessBothClosed 必须是无参状态谓词 val", CALL_AT_FLOW],
+    outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-assume",
@@ -321,6 +328,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\")" }],
     regen: false,
     outputIncludes: ["动作 doClose 没有参与者", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-shape",
@@ -329,6 +337,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  pure val participant_customer = Set(\"doPlace\")", replace: "  pure val participant_customer = Set(\"doPlace\")\n  val participant_audit = Set(\"doPlace\")" }],
     regen: false,
     outputIncludes: ["participant_audit 必须写成 pure val", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-unknown",
@@ -337,6 +346,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRefund\")" }],
     regen: false,
     outputIncludes: ["participant_customer 里的 \"doRefund\" 不是 flow.step 里的动作", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-duplicate",
@@ -345,6 +355,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRecord\")" }],
     regen: false,
     outputIncludes: ["动作 doRecord 同时写在 participant_customer 与 participant_accounting 里", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-run-orphan",
@@ -353,6 +364,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val run_auditor = placed" }],
     regen: false,
     outputIncludes: ["run_auditor 没有对应的 participant_auditor", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-run",
@@ -361,6 +373,7 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val run_accounting = placed" }],
     regen: false,
     outputIncludes: ["run_accounting 必须写成 val run_accounting", PARTICIPANT_AT_FLOW],
+    outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "compile-quint-rename",

@@ -4,3 +4,5 @@ bun.lock
 .design-build/
 .github/agents/
 .github/skills/
+.impeccable/
+.artideck/

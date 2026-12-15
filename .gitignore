@@ -2,3 +2,5 @@
 node_modules
 bun.lock
 .design-build/
+.github/agents/
+.github/skills/

@@ -762,9 +762,8 @@ type DesignDir = { readonly kind: "ok"; readonly root: string } | { readonly kin
 
 function designDir(dir: string): DesignDir {
   const root = resolve(dir);
-  const stat = statSync(root, { throwIfNoEntry: false });
-  if (stat === undefined) return { kind: "usage", message: `<design> 不存在：${root}` };
-  if (!stat.isDirectory()) return { kind: "usage", message: `<design> 不是目录：${root}` };
+  if (!existsSync(root)) return { kind: "usage", message: `<design> 不存在：${root}` };
+  if (!statSync(root).isDirectory()) return { kind: "usage", message: `<design> 不是目录：${root}` };
   return { kind: "ok", root };
 }
 

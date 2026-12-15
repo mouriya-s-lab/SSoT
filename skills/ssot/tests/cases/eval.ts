@@ -110,6 +110,11 @@ export async function verifyEvalCommand(): Promise<number> {
     assert.equal(file.payload.kind, "usageError");
     assert.ok(messageOf(file).includes("不是目录"), messageOf(file));
     assert.ok(messageOf(file).includes(filePath), messageOf(file));
+    const underFile = join(filePath, "sub");
+    const through = await runEvalIn(underFile, ["shop_ledger", "1 + 1"]);
+    assert.equal(through.code, 2);
+    assert.equal(through.payload.kind, "usageError");
+    assert.ok(messageOf(through).includes(`不存在：${underFile}`), messageOf(through));
   } finally {
     rmSync(fileHome, { recursive: true, force: true });
   }

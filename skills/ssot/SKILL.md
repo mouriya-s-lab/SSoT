@@ -99,7 +99,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与退出码
 
-`check`/`status`/`render` 设超时、不加 `--verbosity 1`。只收用法行选项，`--seed` 限非负整数，`<design>` 限目录，缺 `java`/`javac` 报一行，皆退 `2`；收信号杀 Quint/Java/git、删暂存目录。
+`check`/`status`/`render` 设超时、不加 `--verbosity 1`。只收用法行选项，`--seed` 限非负整数，`<design>` 限目录，缺 `java`/`javac` 报一行，皆退 `2`（`eval` 缺工具退 `1`）；收信号杀 Quint/Java/git、删暂存目录。
 
 | 命令 | 作用 |
 |---|---|

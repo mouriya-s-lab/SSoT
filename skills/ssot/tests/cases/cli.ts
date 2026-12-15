@@ -115,6 +115,12 @@ async function verifyDesignValidation(): Promise<number> {
       checks += 3;
       assert.equal(readdirSync(home).sort().join(","), before, `${plain.name}: nothing new beside ${file}`);
       checks += 1;
+      const underFile = join(file, "sub");
+      const through = await invoke([cmd, underFile]);
+      assert.equal(through.code, 2, `${through.name}: expected exit 2, got ${through.code}\nstdout: ${through.stdout}\nstderr: ${through.stderr}`);
+      assert.ok(through.stdout.includes(`<design> 不存在：${underFile}`), `${through.name}: missing 不存在 message:\n${through.stdout}`);
+      assert.ok(!through.stderr.includes("ENOTDIR"), `${through.name}: should not surface ENOTDIR:\n${through.stderr}`);
+      checks += 3;
     }
     return checks;
   } finally {

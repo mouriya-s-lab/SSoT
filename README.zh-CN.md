@@ -171,31 +171,21 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 
 ### 命令
 
+`ssot --help` 列出全部命令以及共用的参数校验、退出码、临时目录与信号规则；`ssot <命令> --help`（也可用 `-h` 或 `ssot help <命令>`）打印该命令的用法、选项、参数约束与退出码。
+
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装检查与渲染依赖，将 `ssot` 放入 `PATH`；PATH 上没有 `adeck` 时提示前往 Artideck 官网安装，不代为安装 |
-| `ssot gen <design>` | 从结构、理论与契约重新生成 `.gen/structure.json` 与 `.gen/contract.qnt`（按需降级可达的可映射理论类型、导出函数的模型表类型 `Model_<函数名>` 与可翻译的显式函数，翻译不了的函数报 `gen.function`，`law_*` 既不翻译也不报，无参函数与 `values` 生成 `pure val`）；有解释变体时为每个解释各写一份 `.gen/…@<解释名>…`，没有时删掉过期的 `.gen/…@<解释名>…` 文件 |
-| `ssot check <design>` | 全量检查：需求清单、编译三种载体（含 `theory/*.vdmsl` 与 `contract/*.vdmsl`）、生成链新鲜度、跨载体规则、模拟、覆盖目标、轨迹回放（含模型表）、证明义务（含理论 `inv`/函数/`law_*`）与语义未定的见证；`--samples`、`--steps` 与 `--seed` 决定模拟规模与随机种子，`--deadline` 给它截止。有解释变体时逐个解释运行，同一条诊断只报一次，在行尾标 `（全部解释）` 或 `（仅解释 a、b）`，并列出报出它的每个解释的源文件，结论行按解释分列；`--reading <解释名>` 只查一个解释 |
-| `ssot check <design> --scope <视图 id>` | 编译全部内容，但仅在该视图的切片闭包（含视图内契约盒子及其传递 import 的理论模块）内运行模拟、回放与 QuickCheck，只报告归属该切片的诊断，以及不归属任何元素的全局诊断 |
-| `ssot check <design> --scope <视图 id> --base <rev>` | 额外列出 `<rev>` 之后落在该切片可改范围之外的越界改动（含作用域外的 `theory/<模块>.vdmsl`）；结构改动按模型对象比较、不比文本：元素（种类、标题、描述、标签、元数据、父元素、技术、图标）、关系（两端、种类、标题、标签、元数据）、已声明视图（类型、所属元素、节点、标题、描述）与部署节点和实例（标题、描述、标签、技术、上级节点，以及节点的种类与图标、实例所指的元素）；有解释变体时逐个解释比较结构，`--reading <解释名>` 只列出这个解释下看得到的改动 |
-| `ssot serve <design> [--reading <解释名>]` | 把设计的面向人读的图写成 [Artideck](https://github.com/Innei/artideck) 交互页面 `html/ssot-<设计目录>`（放在设计所在的项目里：git 仓库根，不在仓库里时是设计目录的上一级；有解释变体时必须给 `--reading`，页面是 `html/ssot-<设计目录>--<解释名>`），设计文件改动后自动重画并在重载时保持当前图路由，一直运行到 Ctrl-C 或 SIGTERM，随后以 `0` 退出；打印页面链接、项目目录与图索引表（分区、图 id、路由、标题）。分区只为设计里有图的类别建立，至多四个：C4 视图、部署、契约（契约分层 + 每个理论模块「理论代数」与「函数举例」+ 每个契约模块「契约规则总览」与「场景举例」）与接线（接线总览 + 每个模块「流程与底线」与各条「去噪泳道故事板」），默认展示中文业务语言并将原始 VDM/Quint 公式折叠在板底；支持直接点击元素或卡片进入子图（C4 逐层下钻或进入契约、契约分层进入理论代数与契约规则、理论代数进入函数举例、契约规则进入场景举例、接线进入流程与泳道故事板），配合返回/前进、面包屑、侧栏树与平移缩放。每张图对应独立路由 `#/<图 id>`，使用者在节点或箭头标签上留的评论锚定到 `#node-<节点 id>` 或 `#edge-<起点>--<终点>[--n]`（字母、数字、`_`、`-` 以外的字符写成 `-`），评论用 `adeck comment` 读与回复。打印链接之前，它用 Artideck 的 agent 集成下载到 `~/.artideck/hook/` 的钩子程序替启动它的会话登记评论送达，并打印一行「评论送达」说明已登记的会话或没有登记的原因。给人看设计用，评审仍以 `ssot render` 导出的 PNG 为准 |
-| `ssot explain check\|write\|prune <design> … [--reading <解释名>]` | 有解释变体时必须给 `--reading`：`write --reading <解释名>` 在模块在这个解释下的载体文件来自变体、或 `explain/<类别>/<模块名>@<解释名>.json` 已经存在时写这个文件，否则写共用的 `<模块名>.json`，从不删除讲解文件；`prune --reading <解释名>` 只删除或清空这个解释下读到的那个文件，共用的 `<模块名>.json` 只在没有任何解释还有它的载体时删除。呈现期独立讲解管理（只做快速编译检查，不跑模拟或 QuickCheck，不改形式载体）：`check` 按每项 AST/IR 哈希检查 `<design>/explain/` 的 `fresh`/`stale`/`missing`/`orphaned`（含可选的模块级 `gherkin` 复合哈希条目）；`write <design> <vdm\|quint> <module>` 合并写入条目并校验 `gherkin` 结构与 `sourceKeys`/`traceTarget` 引用（`vdm` 载体覆盖理论模块与契约盒子模块，分别存为 `explain/theory/<理论模块名>.json` 与 `explain/contract/<契约模块名>.json`，`quint` 存为 `explain/behavior/<行为模块名>.json`）；`prune` 清理孤立条目 |
-| `ssot gherkin <design> [--out <目录>] [--module <name>] [--json] [--reading <解释名>]` | 有解释变体时必须给 `--reading`。从理论、契约与接线模型以及 `<design>/explain/` 单向派生标准 Gherkin 行为规约（`Feature` / `Rule` / `Scenario`）；传 `--out <目录>` 导出 `<目录>/<theory\|contract\|behavior>/<模块名>.feature` 文件，供人类审阅或下游验收测试直接消费 |
-| `ssot render <design> [--out <目录>] [--reading <解释名>]` | 有解释变体时必须给 `--reading`。按从宏观到微观的顺序导出 PNG 渲染图并列出 `<路径>\t<id>`：C4 视图（`index` → 逐层下钻 → 部署视图）、契约分层图（`layers`，有任意契约或理论模块时导出，含最底层「领域理论」）、每个理论模块依次是面向读者与评审的理论图（`theory:<模块名>`）、函数举例（`examples:<模块名>`，标题为「函数举例」：每个导出函数按结果形状分组列出规格允许的结果与每组最小的输入，枚举到上限时卡片标「例子不完整」，求值出错的输入给出个数与一个例子；没有导出函数的理论模块在页面上说明这一点）以及供评审的类型图（`types:<模块名>`）与承诺图（`promises:<模块名>`）、每个契约模块依次是面向读者的契约规则总览（`contract:<模块名>`）与中文场景举例（`examples:<模块名>`）以及供评审的盒子图（`box:<模块名>`）、承诺图（`promises:<模块名>`）、类型图（`types:<模块名>`）与读写表（`access:<模块名>`，只在模块有 `state` 时）、接线总览（`wirings`，只在有可运行 Quint 模块时）、每个可运行 Quint 模块依次是面向读者的流程与底线（`wiring:<模块名>`）与去噪泳道故事板（`safety` 被违反时为 `trace:<模块名>:violation`，每个走到的覆盖目标为 `trace:<模块名>:<目标名>`；定向模拟优先取最短轨迹）以及供评审的组合图（`composition:<模块名>`）与性质图（`properties:<模块名>`）。某一层编译失败时只跳过那一层及依赖它的图：理论或契约编译失败时跳过契约分层图、理论、契约与接线各图，生成 `.gen/contract.qnt` 报 error 时跳过全部接线图，接线模块编译失败时只跳过这个模块的图；其余的图照常导出并列出，跳过的原因打印出来，以 `1` 退出。结构编译失败时什么也不导出 |
-| `ssot eval <design> <模块> '<表达式>' [--bind …] [--reading <解释名>]` | 在原样 VDM 规格（支持理论模块与契约盒子模块）中对表达式求值，用于验证违反实例是否被规格拒绝；有解释变体时必须给 `--reading` |
-| `ssot status <design> [--deadline 秒] [--reading <解释名>]` | 按需求清单 → LikeC4 → VDM 理论 → VDM 盒子 → Quint 优先级报告已写下内容中的首个 error（需求清单的前沿以消息里第一个需求编号为范围），或已标记 `#contract` 但尚无模块的叶子元素；有解释变体时报出的事实带上解释名，几个解释里相同的前沿只报一次，带上解释名列表或 `全部`；均无时输出“没有前沿”；没有 error 而 `check` 被截止打断时报“验证没有做完”，以 `3` 退出 |
-| `ssot changes <design> --base <rev> [--reading <解释名>] [--json]` | 把 `<rev>` 时的设计与现在比较，给每处改动定类：解释名减少是消解，增加是放宽；两侧都有的 VDM 模块逐个定义定为精化、放宽、等价、重划、新增或删除，显式函数与隐式函数用同一条规则（显式函数看作 `post` 为 `RESULT =` 函数体的隐式函数）：旧前置条件蕴含新前置条件、且在旧前置条件下新后置条件蕴含旧后置条件（`(pre_old ⇒ pre_new) ∧ (pre_old ∧ post_new ⇒ post_old)`）是精化，反过来成立是放宽，两向都成立是等价，都不成立是重划；由 QuickCheck 在抽样上搜反例并列出找到的反例，只考虑两个版本的类型 `inv` 都满足的值，没找到反例的项标为抽样所得，参数类型无法抽样或检查超时的定义定为重划并写明原因；放宽、重划与删除列出直接与传递 import 它的模块，以及经 Quint `import` 引用它的接线模块。不比较 LikeC4 与 Quint 的内容 |
-| `ssot hotspots <路径> [--top N] [--since <日期>]` | 分析 git 提交历史中的代码改动热点：统计改动最多的文件与模块、协同改动文件对，并从热点文件反推到关键修复 commit 与关联 issue/PR；`--since` 只统计该日期之后的提交 |
-
-参数在任何编译之前校验，被拒的参数以 `2` 退出、不输出任何诊断：缺少 design 或该命令的必选参数、取值选项（`--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`、`--reading`）缺值、`--samples` 或 `--steps` 不是正整数、`--deadline` 不是正的秒数、`check` 的 `--base` 没有与 `--scope` 一起使用、`--reading` 给了不存在的解释名或用在没有解释变体的设计上（`--reading <解释名>` 与 `--reading=<解释名>` 等价），以及有解释变体时 `render`、`serve`、`eval`、`gherkin`、`explain` 没给 `--reading`（消息列出全部解释名）。参数被拒时先打印 `用法错误：<原因>` 再打印用法行（缺少 design 或 `hotspots` 的路径时只打印用法行）。`ssot eval` 缺少 design、模块或表达式，出现 `--bind` 以外的选项，`--bind` 缺值或写法不对，或两个 `--bind` 用了同一个名字时，打印 kind 为 `usageError` 的 JSON。`ssot hotspots <路径>` 的选项被拒（`--top` 不是正整数、`--since` 不是 git 可识别的日期、选项未知或缺值（缺值时消息写明该选项需要一个值））或路径不存在时，只打印它自己的 kind 为 `failed` 的 JSON，以 `2` 退出；路径不在 git 仓库内或读取 git 历史失败时以 `1` 退出；收到 Ctrl-C（SIGINT）或 SIGTERM 时以 `130` 或 `143` 退出，结束自己启动的 git 进程，不打印分析结果。
-
-每个命令只接受自己用法行列出的选项：未知选项、其他命令的选项与多余的位置参数同样按用法错误退出（`setup` 不接受任何参数）；`check` 的 `--seed` 必须是无符号 64 位十进制整数；`check` 的 `--scope` 一律按视图 id 解析，`none` 也是普通视图 id；`gen`、`check`、`render`、`serve`、`status` 与 `eval` 的 design 必须是已存在的目录（`eval` 打印 `usageError` JSON），被拒时不在该路径创建任何文件。PATH 上没有 `java`，或需要编译 VDM 辅助进程（首次运行或类缓存失效）而没有 `javac` 时，`gen`、`check`、`status`、`render` 与 `serve` 打印一行指向 `skills/ssot/references/setup.md` 的提示并以 `2` 退出；`eval` 打印命令错 JSON 并以 `1` 退出。
-
-`ssot check` 退出码（有解释变体时取所有解释中最重的一个）：`0` 通过；`1` 存在确证的 error；`2` 为用法错误，或 `--scope` 指到不存在的视图（后者不跑模拟与回放，只报出该 id）；`3` 无 error 但触发 `resource.deadline`（验证未在时限内跑完，不代表设计被拒绝）。`ssot status` 以 `0` 报出一项事实或“没有前沿”，以 `3` 报验证没有做完，用法错误时 `2`。`ssot eval` 以 `0` 求出一个值，`1` 求值报错、规格编译失败或命令自身出错，`2` 表达式非法或用法错误。
-
-`check` 与 `status` 用完就删掉自己的临时工作目录；只有打印出的内容引用了目录里的模拟轨迹文件（`safety` 被违反、回放发现问题）时才保留，此时 `check` 的结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。消息从暂存设计里引用的路径（例如 Quint 编译错误里的路径）显示为设计里的源文件，所以这样的消息也不会让目录保留。
-
-`check`、`status`、`gen`、`render` 与 `eval` 收到 Ctrl-C（SIGINT）以 `130` 退出，收到 SIGTERM 以 `143` 退出，当时运行的 Quint 与 VDMJ Java 进程随之结束，`check` 与 `status` 的临时目录、`render` 的暂存目录随退出删除。`ssot serve` 收到两者都停止监视、结束正在运行的 Quint 与 VDMJ Java 进程、删除暂存目录并以 `0` 退出，首次页面还没画完时也一样。
+| `ssot setup` | 安装检查与渲染工具链，并将 `ssot` 放入 `PATH` |
+| `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
+| `ssot check` | 全量检查设计：需求清单、三种载体、`.gen/` 新鲜度、模拟、覆盖目标、轨迹回放与证明义务 |
+| `ssot render` | 从 C4 视图到接线轨迹导出全部 PNG 图，并列出 `<路径>\t<id>` |
+| `ssot serve` | 把面向人读的图写成 Artideck 交互页面，设计文件改动后自动重画 |
+| `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
+| `ssot explain` | 核查、写入与清理 `<design>/explain/` 中的讲解 |
+| `ssot eval` | 在原样 VDM 规格中对表达式求值 |
+| `ssot status` | 报告下一步要做的 `{skill, scope, reason}`，或说明没有前沿 |
+| `ssot changes` | 给某个 git 版本之后的每处设计改动定类，并列出受影响的下游 |
+| `ssot hotspots` | 统计高频改动文件与协同改动对，反推到修复 commit 与 issue/PR |
 
 ---
 

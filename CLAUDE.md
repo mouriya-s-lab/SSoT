@@ -5,7 +5,7 @@
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
 > 1. 严禁把 `SKILL.md` 写成方法论散文、设计讨论或 CLI 全量 man-page；必须按第 1 节分册落位。
-> 2. 严禁脱离源码写手册：CLI 选项、退出码、53 项诊断 ID、19 类渲染图 ID 及注释解析以 `skills/ssot/scripts/src/` 为准。
+> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；53 项诊断 ID、19 类渲染图 ID 及注释解析以 `skills/ssot/scripts/src/` 为准。
 > 3. 严禁在手册中暴露工具源码内部标识符（如 `opaqueEncoding`、`structReads`、`projectAccess`、`separateConnectedComponents`），严禁声明“权威入口”，严禁留新旧对照或变更记录。
 > 4. 严禁在 `bun skills/ssot/tests/run.ts --only manuals` 失败的情况下提交或推送对 `skills/` 的改动。
 
@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **总册（Core）** | `skills/ssot/SKILL.md` | 每次任务必读的 1 页速查与编排总纲 | 置顶安全红线、路由表、放行标准、切片 SOP、命令速查、派发矩阵；**禁塞** CLI 参数细节、多解释边角、学术推导 |
 | **补充程序（Supplementary）** | `skills/ssot/references/readings.md`、`serve-and-explain.md` | 特定模式按需加载（多解释 `--reading`、实时预览与 `explain/`） | 仅在触发对应场景时读取；主路径不重复展开其边角规则 |
-| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI/53 诊断、术语/19 产物/`scope`、harness 适配、安装） | 每条命令独立 `###` 小节，严禁压成千字单格表格 |
+| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 调用约束/53 诊断、术语/19 产物/`scope`、harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
 | **原理附录（Rationale）** | `skills/ssot/references/theory-rationale.md`、`sources.md` | 背景原理与学术文献 | 范畴论与论文术语（`Span(Set)`、`Span(Graph)`、`String Diagram`、`Fudge Factor`）**仅允许**出现在此与 `glossary.md` |
 | **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、降级规则与工具拒绝表 | 聚焦写作规范与硬约束；**不外包**评审检查单（检查单内联于各 `ssot-verify-*`） |
 | **现场工卡（Task / Verify Card）** | 14 份操作、判断与评审 `skills/ssot-*/SKILL.md` | 现场自包含执行卡，尽量不来回翻册 | 必含 6 栏接口表、置顶警示、编号步骤、可勾选检查单、可复制交付模板 |
@@ -102,7 +102,8 @@
 
 1. **工具代码改动必须同步手册**：
    - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES` 时，必须同步更新 `cli-reference.md`（`CLI-5`）及对应载体/工卡（`manuals.ts` 会自动拦截漏项）。
-   - 增删改 CLI 子命令、选项、退出码或渲染图 ID 时，同步更新 `cli-reference.md`、`SSOT-5`/`SSOT-7`、`glossary.md`（`GLOS-2`）与受影响工卡。
+   - 增删改 CLI 选项、退出码或信号行为时，只改 `skills/ssot/scripts/src/help.ts` 的帮助文本，手册不复写。
+   - 增删 CLI 子命令或渲染图 ID 时，同步更新 `help.ts`、`SSOT-5`/`SSOT-7`、`CLI-2`、`glossary.md`（`GLOS-2`）与受影响工卡（`manuals.ts` 按 `help.ts` 的命令清单拦截漏项）。
    - 增删 `skills/ssot*` 目录或 `references/*.md` 分册时，同步更新 `manuals.ts` 的 `REGISTRY` 与 `SSOT-1`/`SSOT-8`。
 2. **注释与 `explain/` 对齐**：
    - 修改 `render`/`serve`/`explain` 注释解析逻辑时，必须同步核对 `SERVE-3` 三层注释分工（功能性注释 vs 轻量标注/说明注释 vs `explain/` 叠加）。
@@ -127,6 +128,6 @@ bun skills/ssot/tests/run.ts --only manuals
 
 - [ ] `bun skills/ssot/tests/run.ts --only manuals` 全部通过且退出码为 `0`
 - [ ] 新增/修改的每条规则仅落在一个分册，无跨册复制与语义矛盾
-- [ ] 所有 CLI 命令、选项、退出码、53 项诊断与 19 类渲染产物与源码一致
+- [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；53 项诊断与 19 类渲染产物与源码一致
 - [ ] 无源码内部符号泄漏、无禁用同义词、无旧式 `第X节` 锚点、无“权威入口”声明
 - [ ] 无临时文件残留，且保留仓库中他人未提交改动

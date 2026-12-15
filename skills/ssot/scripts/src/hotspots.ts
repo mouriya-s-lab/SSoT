@@ -653,8 +653,10 @@ async function isGitDate(value: string): Promise<boolean> {
   return (await git(process.cwd(), ["-c", `ssot.since=${value}`, "config", "--type=expiry-date", "ssot.since"])).ok;
 }
 
+export const HOTSPOTS_TOP = 15;
+
 async function parseOptions(rest: readonly string[]): Promise<Usage<HotspotOptions>> {
-  let top = 15;
+  let top = HOTSPOTS_TOP;
   let since: string | null = null;
   const tokens = rest.values();
   for (const flag of tokens) {

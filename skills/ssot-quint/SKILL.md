@@ -176,7 +176,7 @@ module cancellation {
 
 ## QNT-6 渲染图阅读要点与轻量标注
 
-接线是独立一面，不挂在 C4 元素下。各图导出条件见 `CLI-2`，交互页标题见 `GLOS-2`，三层注释分工见 `SERVE-3`，完整 9 项行为评审清单见 `ssot-verify-behavior`。
+接线是独立一面，不挂在 C4 元素下。各图导出条件见 `ssot render --help`，交互页标题见 `GLOS-2`，三层注释分工见 `SERVE-3`，完整 9 项行为评审清单见 `ssot-verify-behavior`。
 
 - **交互页视图**：`wirings` 每个可运行模块一张卡片，写中文标题、核心担心、涉及的契约与底线检查状态；`wiring:<M>` 按分节线与 `participant_*` 排步骤链，崩溃收进底部红色故障带，下区列底线与覆盖胶囊（点击违例卡片或已到达的覆盖胶囊进入对应轨迹图）。
 - **评审专用 PNG（`composition:<M>` 与 `properties:<M>`）**：`composition:<M>`（组合图）将 `step` 直选的每个 `action` 画作步骤节点，辅助动作（如 `commit`）并入调用步，行为侧 `var` 及被读 `Call` 变量画成线（顺接步骤应成“线 → 步骤 → 线”串链，若多步争改同一条线则多半在记进度）；`properties:<M>`（性质与覆盖目标说明）展示安全底线与覆盖目标说明（不进 `ssot serve` 交互页）。

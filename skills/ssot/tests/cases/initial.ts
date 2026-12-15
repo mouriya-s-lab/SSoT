@@ -8,7 +8,9 @@ const flow = (initial: string, extra = ""): string => `module flow {
   var stepped: bool
   ${extra}
   action init = all { lastCall' = NoCall, ledger' = ${initial}, stepped' = false }
-  action step = all { lastCall' = NoCall, ledger' = ledger, stepped' = true }
+  action tick = all { lastCall' = NoCall, ledger' = ledger, stepped' = true }
+  action step = tick
+  pure val participant_env = Set("tick")
   val safety = true
   val witnessStepped = stepped
 }
@@ -160,6 +162,42 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+  },
+  {
+    id: "gen-state-type-clash-real",
+    expect: "gen.names",
+    description: "私有类型与状态同名且右侧为 real 时也报撞名，而不是把 set of Ledger 误报成 real 不可映射",
+    edits: [
+      { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
+      { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = real;\n  Wrap = set of Ledger;\n" },
+    ],
+    regen: true,
+    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputExcludes: ["gen.unmappable"],
+  },
+  {
+    id: "gen-state-type-clash-nat",
+    expect: "gen.names",
+    description: "私有类型与状态同名且右侧为 nat 时报撞名",
+    edits: [
+      { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
+      { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n  Wrap = set of Ledger;\n" },
+    ],
+    regen: true,
+    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputExcludes: ["gen.unmappable"],
+  },
+  {
+    id: "gen-state-type-clash-bool",
+    expect: "gen.names",
+    description: "私有类型与状态同名且右侧为 bool 时报撞名",
+    edits: [
+      { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
+      { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = bool;\n  Wrap = set of Ledger;\n" },
+    ],
+    regen: true,
+    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputExcludes: ["gen.unmappable"],
   },
   {
     id: "initial-opaque-constructor",

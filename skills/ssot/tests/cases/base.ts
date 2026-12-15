@@ -1,5 +1,8 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compileLikeC4 } from "../../scripts/src/compile/likec4";
+import { format } from "../../scripts/src/diag";
+import { deploymentSlice } from "../../scripts/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
 
@@ -235,12 +238,130 @@ async function verifyBaseReadingView(): Promise<Verdict> {
   });
 }
 
+type RenameDetection = "true" | "false";
+
+const RENAME_DETECTIONS: readonly RenameDetection[] = ["true", "false"];
+
+async function checkBase(r: Repo, scope: string, renames: RenameDetection): Promise<{ readonly code: number; readonly out: string; readonly listed: readonly string[] }> {
+  git(r.root, ["config", "diff.renames", renames]);
+  const run = await ssot(["check", r.design, "--scope", scope, "--base", "HEAD", ...FAST]);
+  return { ...run, listed: run.out.split("\n").filter((l) => l.startsWith("base ")) };
+}
+
+const LEGACY_API = "contract/legacy.api.vdmsl";
+
+async function verifyBaseRenameContract(): Promise<Verdict> {
+  return verified("check --base 契约文件改名", async (ok) => {
+    const r = repo("rename-contract");
+    try {
+      renameSync(join(r.design, API), join(r.design, LEGACY_API));
+      commit(r);
+      git(r.root, ["mv", `design/${LEGACY_API}`, `design/${API}`]);
+      const legacy = BASE_LINE("shopLayer", `${LEGACY_API}：契约模块 legacy.api → 交给 ssot-write-contract（scope legacy.api）`);
+      for (const renames of RENAME_DETECTIONS) {
+        const run = await checkBase(r, "shopLayer", renames);
+        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
+        ok(run.listed.length === 1 && run.listed[0] === legacy, `diff.renames=${renames}：改名的源路径按 <rev> 时的契约模块归属列为越界，视图内的目的路径不列出`, run.out);
+      }
+    } finally {
+      rmSync(r.root, { recursive: true, force: true });
+    }
+  });
+}
+
+const AUDIT = `-- 审计留痕。
+module audit
+exports
+  types struct Mark
+definitions
+types
+  Mark = <Done>;
+end audit
+`;
+
+const LEDGER_FLOW = `module ledger_flow {
+  import shop_ledger as L from "../.gen/contract"
+  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)
+}
+`;
+
+const AUDIT_FLOW = `module audit_flow {
+  import shop_ledger as L from "../.gen/contract"
+  import audit as U from "../.gen/contract"
+  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)
+  pure def marked(m: U::Mark): bool = true
+}
+`;
+
+async function verifyBaseRenameBehavior(): Promise<Verdict> {
+  return verified("check --base 行为文件改名移入视图", async (ok) => {
+    const r = repo("rename-behavior");
+    try {
+      replaceIn(join(r.design, MODEL), "  user = actor 'User'\n", "  user = actor 'User'\n\n  audit = system 'Audit' {\n    #contract\n    description '审计留痕'\n  }\n");
+      writeFileSync(join(r.design, "contract/audit.vdmsl"), AUDIT);
+      writeFileSync(join(r.design, "behavior/ledger_flow.qnt"), LEDGER_FLOW);
+      await regenerate(r.design);
+      commit(r);
+      git(r.root, ["mv", "design/behavior/ledger_flow.qnt", "design/behavior/audit_flow.qnt"]);
+      writeFileSync(join(r.design, "behavior/audit_flow.qnt"), AUDIT_FLOW);
+      const ledgerFlow = BASE_LINE("index", "behavior/ledger_flow.qnt：行为模块 ledger_flow → 交给 ssot-write-behavior（scope ledger_flow）");
+      for (const renames of RENAME_DETECTIONS) {
+        const run = await checkBase(r, "index", renames);
+        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
+        ok(run.listed.length === 1 && run.listed[0] === ledgerFlow, `diff.renames=${renames}：改名的源路径按 <rev> 时引用的视图外契约归属列为越界，引用视图内 audit 的目的路径不列出`, run.out);
+      }
+    } finally {
+      rmSync(r.root, { recursive: true, force: true });
+    }
+  });
+}
+
+async function verifyBaseRenameInside(): Promise<Verdict> {
+  return verified("check --base 视图内的改名", async (ok) => {
+    const r = repo("rename-inside");
+    try {
+      commit(r);
+      git(r.root, ["mv", "design/behavior/flow.qnt", "design/behavior/flow2.qnt"]);
+      replaceIn(join(r.design, "behavior/flow2.qnt"), "module flow {", "module flow2 {");
+      for (const renames of RENAME_DETECTIONS) {
+        const run = await checkBase(r, "shopLayer", renames);
+        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
+        ok(run.listed.length === 1 && run.listed[0] === "base HEAD 之后没有落在作用域 shopLayer 之外的改动", `diff.renames=${renames}：源路径与目的路径都按引用的视图内契约归属，没有越界改动`, run.out);
+      }
+    } finally {
+      rmSync(r.root, { recursive: true, force: true });
+    }
+  });
+}
+
+async function verifyDeploymentSourceOrder(): Promise<Verdict> {
+  return verified("部署节点归属取源码中第一个画出祖先的视图", async (ok) => {
+    const r = repo("source-order");
+    try {
+      replaceIn(join(r.design, MODEL), "    instanceOf shop.api", "    host subnet\n    instanceOf shop.api");
+      replaceIn(join(r.design, MODEL), "  deployment view deployed {\n    include coreNet.**", "  deployment view zFirst { include coreNet }\n  deployment view deployed {\n    include coreNet");
+      const c4 = await compileLikeC4(join(r.design, "structure"));
+      if (c4.kind !== "ok") throw new Error(c4.diagnostics.map(format).join("\n"));
+      for (const views of [c4.structure.views, [...c4.structure.views].reverse()]) {
+        const { scope } = deploymentSlice({ ...c4.structure, views }, "coreNet.subnet");
+        ok(scope === "zFirst", `视图列表次序为 ${views.map((v) => v.id).join(", ")} 时 coreNet.subnet 归属 ${scope}，应为源码中第一个画出 coreNet 的 zFirst`);
+      }
+    } finally {
+      rmSync(r.root, { recursive: true, force: true });
+    }
+  });
+}
+
 export const verifications: readonly Verification[] = [
+  { id: "base-deployment-source-order", run: verifyDeploymentSourceOrder },
   { id: "base-non-ascii", run: verifyBaseNonAscii },
   { id: "base-reading-structure", run: verifyBaseReadingStructure },
   { id: "base-reading-list", run: verifyBaseReadingList },
   { id: "base-reading-importers", run: verifyBaseReadingImporters },
   { id: "base-reading-view", run: verifyBaseReadingView },
+  { id: "base-rename-contract", run: verifyBaseRenameContract },
+  { id: "base-rename-behavior", run: verifyBaseRenameBehavior },
+  { id: "base-rename-inside", run: verifyBaseRenameInside },
 ];
 
 const index = { args: ["--scope", "index", "--base", "HEAD"], expect: "-", expectPass: true, regen: false };
@@ -250,6 +371,9 @@ const helper = { file: "behavior/extra.qnt", find: null, replace: 'module extra 
 const extra: Baseline = { design: "base", committed: [helper], removed: ["behavior/extra.qnt"] };
 const model = (find: string, replace: string) => ({ file: "structure/model.c4", find, replace });
 const checkout = (find: string, replace: string) => ({ file: "structure/checkout.c4", find, replace });
+const zone: Baseline = { design: "base", committed: [model("  deploymentNode host\n", "  deploymentNode host\n  deploymentNode zone\n")], removed: [] };
+const namedInstance: Baseline = { design: "example", committed: [checkout("    instanceOf checkout.ledger\n", "    db = instanceOf checkout.ledger\n")], removed: [] };
+const CORE_NET_CHANGED = "部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）";
 
 export const mutations: readonly FixtureMutation[] = [
   {
@@ -267,6 +391,36 @@ export const mutations: readonly FixtureMutation[] = [
     ...index, baseline: example, id: "base-deployment", description: "部署节点描述、标签删除与实例修改均归属部署视图",
     edits: [checkout("运行订单服务与账本数据库的核心内网", "核心网络"), checkout("    #untrusted\n", ""), checkout("instanceOf checkout.ledger", "instanceOf checkout.ledger { description '账本副本' }")],
     outputIncludes: ["部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署节点 partnerNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署实例 coreNet.ledger 改动 → 交给 ssot-write-deploy（scope deployed）"],
+  },
+  {
+    ...index, baseline: example, id: "base-view-description", description: "只改逻辑视图描述也提示视图归属",
+    edits: [checkout("description 'checkout 由哪些运行单元组成，它们之间以及与外部怎样调用'", "description '运行单元及其调用'")],
+    outputIncludes: ["视图 checkoutView → 交给 ssot-write-level（scope checkoutView）"],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-title", description: "只改部署节点标题也提示部署视图归属",
+    edits: [model("host coreNet 'Core network'", "host coreNet 'Core VPC'")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-icon", description: "只改部署节点图标也提示部署视图归属",
+    edits: [model("    description '运行 API 与账本数据库的核心内网'\n", "    description '运行 API 与账本数据库的核心内网'\n    style { icon tech:postgresql }\n")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: zone, id: "base-deployment-kind", description: "只改部署节点种类也提示部署视图归属",
+    edits: [model("host coreNet 'Core network'", "zone coreNet 'Core network'")],
+    outputIncludes: [CORE_NET_CHANGED],
+  },
+  {
+    ...index, baseline: base, id: "base-deployment-instance-tag", description: "只给部署实例加标签也提示部署视图归属",
+    edits: [model("    instanceOf shop.api\n", "    instanceOf shop.api {\n      #external\n    }\n")],
+    outputIncludes: ["部署实例 coreNet.api 改动 → 交给 ssot-write-deploy（scope deployed）"],
+  },
+  {
+    ...index, baseline: namedInstance, id: "base-deployment-instance-element", description: "显式命名的部署实例只换所指元素也提示部署视图归属",
+    edits: [checkout("    db = instanceOf checkout.ledger\n", "    db = instanceOf checkout.service\n")],
+    outputIncludes: ["部署实例 coreNet.db 改动 → 交给 ssot-write-deploy（scope deployed）"],
   },
   {
     ...index, baseline: base, id: "base-deployment-move", description: "未显示的节点与实例用部署根路径兜底，删除的实例用旧视图定位",

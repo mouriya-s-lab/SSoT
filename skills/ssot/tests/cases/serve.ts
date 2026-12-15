@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { withTempDir } from "../../scripts/src/tempdir";
 import { startSsotServe } from "../cli-exec";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -41,8 +42,11 @@ function readEmbeddedSite(htmlPath: string): EmbeddedSite {
   return JSON.parse(match[1]!) as EmbeddedSite;
 }
 
-export async function verifyServeViewer(): Promise<number> {
-  const root = mkdtempSync("/tmp/ssot-serve-test-");
+export function verifyServeViewer(): Promise<number> {
+  return withTempDir("/tmp/ssot-serve-test-", async (root) => ({ kind: "discard", value: await serveViewerIn(root) }));
+}
+
+async function serveViewerIn(root: string): Promise<number> {
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
   Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
@@ -770,6 +774,5 @@ export async function verifyServeViewer(): Promise<number> {
     return 75;
   } finally {
     await server.stop();
-    rmSync(root, { recursive: true, force: true });
   }
 }

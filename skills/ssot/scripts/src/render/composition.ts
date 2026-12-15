@@ -13,8 +13,17 @@ export type CompositionEdge =
   | { readonly kind: "update"; readonly wire: string; readonly step: string }
   | { readonly kind: "call"; readonly step: string; readonly contract: string; readonly operations: readonly string[] }
   | { readonly kind: "read"; readonly contract: string; readonly step: string };
+export type UnsupportedStep =
+  | { readonly kind: "shape" }
+  | { readonly kind: "branch"; readonly index: number }
+  | { readonly kind: "nested"; readonly action: string };
+export type StepDispatch =
+  | { readonly kind: "dispatch" }
+  | { readonly kind: "unsupported"; readonly reason: UnsupportedStep };
 export interface CompositionDiagram {
   readonly module: string;
+  readonly dispatch: StepDispatch;
+  readonly contractTypedVars: readonly string[];
   readonly nodes: readonly CompositionNode[];
   readonly edges: readonly CompositionEdge[];
 }
@@ -28,8 +37,9 @@ type Expr =
   | { readonly kind: "int" | "bool"; readonly id: number };
 type Definition =
   | { readonly kind: "def"; readonly id: number; readonly name: string; readonly qualifier: string; readonly expr: Expr }
-  | { readonly kind: "var"; readonly id: number; readonly name: string; readonly type: string }
-  | { readonly kind: "typedef" | "param" | "const"; readonly id: number; readonly name: string };
+  | { readonly kind: "var"; readonly id: number; readonly name: string; readonly type: string; readonly refs: readonly number[] }
+  | { readonly kind: "typedef"; readonly id: number; readonly name: string; readonly refs: readonly number[] }
+  | { readonly kind: "param" | "const"; readonly id: number; readonly name: string };
 interface IrModule { readonly name: string; readonly declarations: readonly Definition[] }
 interface Ir { readonly modules: readonly IrModule[]; readonly table: ReadonlyMap<number, Definition> }
 interface Bound { readonly expr: Expr; readonly bindings: Bindings }
@@ -76,6 +86,15 @@ function typeName(value: unknown): string {
     default: throw new Error(`不支持的 Quint type: ${String(type.kind)}`);
   }
 }
+function typeRefs(value: unknown, out: number[] = []): number[] {
+  if (Array.isArray(value)) value.forEach((item) => typeRefs(item, out));
+  else if (value !== null && typeof value === "object") {
+    const node = record(value);
+    if (node.kind === "const" && typeof node.id === "number") out.push(node.id);
+    Object.values(node).forEach((item) => typeRefs(item, out));
+  }
+  return out;
+}
 function expression(value: unknown): Expr {
   const expr = record(value), id = number(expr.id);
   switch (expr.kind) {
@@ -96,8 +115,9 @@ function definition(value: unknown): Definition | null {
   const def = record(value);
   switch (def.kind) {
     case "def": return { kind: "def", id: number(def.id), name: text(def.name), qualifier: text(def.qualifier), expr: expression(def.expr) };
-    case "var": return { kind: "var", id: number(def.id), name: text(def.name), type: typeName(def.typeAnnotation) };
-    case "typedef": case "param": case "const": return { kind: def.kind, id: number(def.id), name: text(def.name) };
+    case "var": return { kind: "var", id: number(def.id), name: text(def.name), type: typeName(def.typeAnnotation), refs: typeRefs(def.typeAnnotation) };
+    case "typedef": return { kind: "typedef", id: number(def.id), name: text(def.name), refs: typeRefs(def.type) };
+    case "param": case "const": return { kind: def.kind, id: number(def.id), name: text(def.name) };
     case "import": case "export": case "instance": case "assume": return null;
     default: throw new Error(`不支持的 Quint declaration: ${String(def.kind)}`);
   }
@@ -209,6 +229,15 @@ export function projectComposition(input: unknown, module: QuintModule, project:
     }
   };
   for (const entry of ir.modules) for (const def of entry.declarations) if (def.kind === "def") locateNested(def.expr, entry.name);
+  const generatedType = (def: Definition): boolean => {
+    const owner = declaredIn.get(def.id);
+    return owner === "contract" || (owner !== undefined && contractNames.has(owner));
+  };
+  const mentionsContractType = (refs: readonly number[]): boolean => refs.some((id) => {
+    const def = ir.table.get(id);
+    return def?.kind === "typedef" && (generatedType(def) || mentionsContractType(def.refs));
+  });
+  const contractTypedVars = self.declarations.flatMap((def) => def.kind === "var" && mentionsContractType(def.refs) ? [def.name] : []);
   const constructors = new Map(ir.modules.filter((entry) => entry.name === "contract").flatMap((entry) => entry.declarations.flatMap((def) => def.kind === "def" && contractNames.has(def.name) ? [[def.id, def.name] as const] : [])));
   const step = self.declarations.find((def) => def.kind === "def" && def.name === "step");
   if (!step || step.kind !== "def") throw new Error(`Quint 图投影缺少 ${module.name}.step`);
@@ -254,16 +283,54 @@ export function projectComposition(input: unknown, module: QuintModule, project:
       default: return assertNever(expr);
     }
   };
-  const actions = new Map<number, Extract<Definition, { kind: "def" }>>();
-  const actionMemo = new Set<number>([step.id]);
-  walk({ expr: step.expr, bindings: new Map() }, new Set([step.id]), (expr) => {
+  type ActionDef = Extract<Definition, { kind: "def" }>;
+  const callee = (expr: Expr): ActionDef | null => {
     const def = resolve(expr);
-    if (def?.kind === "def" && def.qualifier === "action" && declaredIn.get(def.id) === module.name && def.id !== step.id) {
-      actions.set(def.id, def);
+    return (expr.kind === "name" || expr.kind === "app") && def?.kind === "def" && def.qualifier === "action" && declaredIn.get(def.id) === module.name && def.id !== step.id ? def : null;
+  };
+  const reaches = (expr: Expr, owner: number, acts: (expr: Expr) => boolean): boolean => {
+    let found = false;
+    const memo = new Set<number>();
+    walk({ expr, bindings: new Map() }, new Set([step.id, owner]), (inner) => {
+      if (!acts(inner)) return "descend";
+      found = true;
       return "stop";
-    }
-    return "descend";
-  }, () => actionMemo);
+    }, () => memo);
+    return found;
+  };
+  const isAny = (expr: Expr): boolean => expr.kind === "app" && expr.opcode === "actionAny";
+  const acting = (expr: Expr): boolean => {
+    const def = resolve(expr);
+    return isAny(expr) || (expr.kind === "app" && expr.opcode === "assign") || (def?.kind === "def" && def.qualifier === "action");
+  };
+  const branchAction = (expr: Expr): ActionDef | null => {
+    const direct = callee(expr);
+    if (direct !== null || expr.kind !== "app" || expr.opcode !== "actionAll") return direct;
+    const called = expr.args.flatMap((arg) => { const def = callee(arg); return def === null ? [] : [def]; });
+    return called.length === 1 && expr.args.every((arg) => callee(arg) !== null || !reaches(arg, step.id, acting)) ? called[0]! : null;
+  };
+  const unwrap = (expr: Expr): Expr => expr.kind === "let" ? unwrap(expr.expr) : expr;
+  type Classified =
+    | { readonly kind: "dispatch"; readonly actions: readonly ActionDef[] }
+    | { readonly kind: "unsupported"; readonly reason: UnsupportedStep };
+  const classify = (): Classified => {
+    const body = unwrap(step.expr);
+    const single = callee(body);
+    const dispatched: ActionDef[] = [];
+    if (single !== null) dispatched.push(single);
+    else if (body.kind === "app" && isAny(body)) {
+      for (const [index, arg] of body.args.entries()) {
+        const action = branchAction(arg);
+        if (action === null) return { kind: "unsupported", reason: { kind: "branch", index: index + 1 } };
+        dispatched.push(action);
+      }
+    } else return { kind: "unsupported", reason: { kind: "shape" } };
+    const nested = dispatched.find((action) => reaches(action.expr, action.id, isAny));
+    return nested === undefined ? { kind: "dispatch", actions: dispatched } : { kind: "unsupported", reason: { kind: "nested", action: nested.name } };
+  };
+  const classified = classify();
+  const dispatch: StepDispatch = classified.kind === "dispatch" ? { kind: "dispatch" } : classified;
+  const actions = new Map<number, ActionDef>((classified.kind === "dispatch" ? classified.actions : [step]).map((def) => [def.id, def] as const));
   const edges: CompositionEdge[] = [];
   const contracts = new Set<string>();
   const scanContracts = (expr: Expr): void => {
@@ -362,6 +429,8 @@ export function projectComposition(input: unknown, module: QuintModule, project:
   }
   const result: CompositionDiagram = {
     module: module.name,
+    dispatch,
+    contractTypedVars,
     nodes: [
       ...[...actions.values()].map((def) => def.name).sort().map((id): CompositionNode => ({ kind: "step", id })),
       ...[...visibleWires.values()].sort((a, b) => a.name.localeCompare(b.name)).map((def): CompositionNode => ({ kind: "wire", id: def.name, type: def.type })),

@@ -1257,12 +1257,12 @@ export async function projectC4Scene(
       edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
     }),
   );
-  const iconUrls = diagram.nodes.map((n) => ({
+  const nodeIcons = diagram.nodes.map((n) => ({
     id: n.id,
-    url: nodeIcon(n, KIND_META[n.kind].notation).url,
+    icon: nodeIcon(n, KIND_META[n.kind].notation),
   }));
-  const loadedIcons = await loadIcons(iconUrls.map((item) => item.url), ICON_SIZE);
-  const iconById = new Map(iconUrls.map((item) => [item.id, loadedIcons.get(item.url) ?? null]));
+  const loadedIcons = await loadIcons(nodeIcons.map((item) => item.icon), ICON_SIZE);
+  const iconById = new Map(nodeIcons.map((item) => [item.id, loadedIcons.get(item.icon.url) ?? null]));
 
   const labelLines = diagram.edges.map((edge) => (edge.label ? sizedWrap(edge.label, 156, 12) : ["···"]));
   const rawHeaders = headersAt(box);

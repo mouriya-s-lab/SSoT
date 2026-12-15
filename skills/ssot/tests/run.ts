@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
@@ -17,17 +17,19 @@ const RUNTIME_DIR = mkdtempSync("/tmp/ssot-runtime-");
 export type { Baseline, FixtureMutation } from "./registry";
 
 const activeWorkers = new Set<ReturnType<typeof Bun.spawn>>();
+const workerGroups = new Set<number>();
 let vdmBroker: VdmBroker | null = null;
 let cacheGate: CacheGate | null = null;
 let browserServer: { readonly close: () => Promise<void> } | null = null;
 
 function cleanupAll(): void {
-  for (const w of activeWorkers) {
+  for (const group of workerGroups) {
     try {
-      w.kill("SIGKILL");
+      process.kill(-group, "SIGKILL");
     } catch {
     }
   }
+  workerGroups.clear();
   activeWorkers.clear();
   if (vdmBroker !== null) {
     vdmBroker.close();
@@ -44,17 +46,27 @@ function cleanupAll(): void {
   }
   if (CACHE_DIR !== null) rmSync(CACHE_DIR, { recursive: true, force: true });
   rmSync(RUNTIME_DIR, { recursive: true, force: true });
+  if (existsSync(RESULTS) && readdirSync(RESULTS).length === 0) rmSync(RESULTS, { recursive: true, force: true });
+}
+
+const WORKER_STOP_MS = 25_000;
+let interrupted: Promise<never> | null = null;
+
+function interrupt(signal: "SIGINT" | "SIGTERM", code: 130 | 143): void {
+  if (interrupted !== null) return;
+  for (const w of activeWorkers) {
+    try {
+      w.kill(signal);
+    } catch {
+    }
+  }
+  const stopped = Promise.all([...activeWorkers].map((w) => w.exited));
+  interrupted = Promise.race([stopped, Bun.sleep(WORKER_STOP_MS)]).then(() => process.exit(code));
 }
 
 process.on("exit", cleanupAll);
-process.on("SIGINT", () => {
-  cleanupAll();
-  process.exit(130);
-});
-process.on("SIGTERM", () => {
-  cleanupAll();
-  process.exit(143);
-});
+process.on("SIGINT", () => interrupt("SIGINT", 130));
+process.on("SIGTERM", () => interrupt("SIGTERM", 143));
 
 const argv = Bun.argv.slice(2);
 const jobsAt = argv.indexOf("--jobs");
@@ -236,14 +248,15 @@ if (selected.length > 0) {
   );
   const [broker, launchedBrowser, rustExe] = await Promise.all([
     startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
-    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer()) : Promise.resolve(null),
+    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
   ]);
   vdmBroker = broker;
   browserServer = launchedBrowser;
 
+  const AGENT_SESSION_ENV: ReadonlySet<string> = new Set(["PI_SESSION_ID", "PI_SESSION_FILE", "OMP_BASH_SESSION", "OMPCODE"]);
   const workerEnv: Record<string, string | undefined> = {
-    ...process.env,
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !AGENT_SESSION_ENV.has(key))),
     SSOT_IN_PROCESS: "1",
     SSOT_RUNTIME_DIR: RUNTIME_DIR,
     SSOT_VDM_SOCKET: vdmSocket,
@@ -265,6 +278,7 @@ if (selected.length > 0) {
       let shuttingDown = false;
       const proc = Bun.spawn([process.execPath, WORKER, RESULTS], {
         env: workerEnv,
+        detached: true,
         stdout: "inherit",
         stderr: "inherit",
         ipc(raw: unknown) {
@@ -288,6 +302,7 @@ if (selected.length > 0) {
             results.push(msg.outcome);
             timings.push({ id: msg.outcome.id, ms: msg.ms });
           }
+          if (interrupted !== null) return;
           if (msg.kind === "ready" || msg.kind === "done") {
             if (!ioStarted) {
               ioStarted = true;
@@ -310,6 +325,7 @@ if (selected.length > 0) {
         },
       });
       activeWorkers.add(proc);
+      workerGroups.add(proc.pid);
       void proc.exited.then((code) => {
         activeWorkers.delete(proc);
         for (const id of [...ioInFlight, ...cpuInFlight]) {
@@ -317,7 +333,7 @@ if (selected.length > 0) {
         }
         ioInFlight.clear();
         cpuInFlight.clear();
-        if (code !== 0 && !shuttingDown) {
+        if (code !== 0 && !shuttingDown && interrupted === null) {
           reject(new Error(`测试 worker 异常退出（${code}）`));
           return;
         }
@@ -329,6 +345,7 @@ if (selected.length > 0) {
   for (let i = 0; i < workerCount; i++) workerRuns.push(spawnWorker(i));
   await Promise.all(workerRuns);
 }
+if (interrupted !== null) await interrupted;
 
 const order = new Map(selected.map((t, i) => [t.id, i]));
 results.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -413,6 +430,7 @@ if (process.env.SSOT_PROFILE === "1") {
   const chromePs = Bun.spawnSync(["ps", "-Aww", "-o", "pid=,ppid=,time=,comm="], { stdout: "pipe" }).stdout.toString().split("\n").filter((l) => l.includes("chrome-headless-shell"));
   if (chromePs.length > 0) console.log("\n--- chromium procs ---\n" + chromePs.join("\n"));
 }
-console.log(`\n${selected.length - failed}/${selected.length} 个夹具符合期望；完整输出在 ${RESULTS}`);
+const written = readdirSync(RESULTS).length > 0;
 cleanupAll();
+console.log(`\n${selected.length - failed}/${selected.length} 个夹具符合期望${written ? `；完整输出在 ${RESULTS}` : ""}`);
 process.exit(failed === 0 ? 0 : 1);

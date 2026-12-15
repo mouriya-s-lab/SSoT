@@ -42,6 +42,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 - **标题与职责**：标题是名字；`description` 用一句话写它负责什么，不写存在理由、做法或依据。
 - **`technology`**：`container` 与 `store` 须写 `technology`（运行单元类型如 `'Service process'`、`'Transactional database'`，或已定技术）；`component` 仅在技术已定下时写，可替换选型属实现不写。
 - **`#external` 与图标**：外部系统标 `#external`，只能标在无子元素的顶层 `system` 上。记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式，仅在显式指定图标时写 `icon`（如 `icon tech:go`）。
+- **`icon` 合法性**：`icon` 只写支持图标集 `tech`、`bootstrap`、`aws`、`azure`、`gcp` 内的 `<集>:<名>` 或 http(s) 图片地址；图标集不受支持且非 http(s) 地址，或图标不存在时，`ssot check` 报 `compile.c4` error。
 - **`#contract`**：仅标记按深入判断（`SSOT-1`）已决定写契约模块的无子元素底层元素；未深入不标。结构是否展开、怎样划分只按 C4 理由决定；带 `#contract` 的元素被展开时，原契约模块作废并重新判断，不为保住契约模块迁就结构。
 - **`#business`**：仅服务一项业务的元素标 `#business`，其后代自动继承，不重复标。「架构不引用业务」仅约束契约 `import`（架构契约模块不得 `import` 业务契约模块，理论模块不得 `import` 任何契约模块），不限制 C4 调用箭头方向。
 - **信任边界**：在部署节点上用标签（如 `#untrusted`）表达，不在逻辑元素上另造边界框。
@@ -181,7 +182,7 @@ view serviceView of checkout.service {
 
 | 诊断规则 | 工具硬拒绝条件 |
 |---|---|
-| `compile.c4` | LikeC4 语法或引用错误 |
+| `compile.c4` | LikeC4 语法或引用错误；不支持的图标集（非 http(s) 地址）或不存在的图标 |
 | `struct.kinds` | 五种以外的元素种类；声明或使用关系种类 |
 | `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
 | `struct.external` | `#external` 标在顶层 `system` 以外的元素上；带 `#external` 的 `system` 有子元素 |

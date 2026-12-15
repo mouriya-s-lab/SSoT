@@ -39,9 +39,10 @@ export function parseEvalArgs(args: readonly string[]): { readonly kind: "ok"; r
   return { kind: "ok", request: { module, expr, binds } };
 }
 
-export async function evalCommand(front: EvalFront, request: EvalItem): Promise<number> {
+export async function evalCommand(load: () => Promise<EvalFront>, request: EvalItem): Promise<number> {
   const { module, expr } = request;
   try {
+    const front = await load();
     const errors = front.diagnostics.filter((d) => d.severity === "error");
     if (!front.project || errors.length > 0) {
       console.log(JSON.stringify({ kind: "compileError", diagnostics: errors }, null, 2));

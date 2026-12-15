@@ -84,6 +84,7 @@ export interface TraceDiagram {
 
 const isUnit = (v: ItfValue): boolean => v.t === "tup" && v.items.length === 0;
 export type VariantNames = ReadonlyMap<string, string>;
+const LOCAL_NAMES: VariantNames = new Map();
 
 export function itfText(v: ItfValue, variants: VariantNames): string {
   switch (v.t) {
@@ -132,13 +133,17 @@ function elements(v: ItfValue | undefined, variants: VariantNames): Element[] | 
   }
 }
 
-function columnValue(state: ItfState, column: string): ItfValue | undefined {
+function variableOf(column: string): string {
   const dot = column.indexOf(".");
-  const value = state.vars.get(dot < 0 ? column : column.slice(0, dot));
-  if (dot < 0 || value === undefined) return value;
-  const name = column.slice(0, dot), field = column.slice(dot + 1);
+  return dot < 0 ? column : column.slice(0, dot);
+}
+
+function columnValue(state: ItfState, column: string): ItfValue | undefined {
+  const name = variableOf(column);
+  const value = state.vars.get(name);
+  if (name === column || value === undefined) return value;
   if (value.t !== "rec") throw new Error(`轨迹里的 ${name} 不是记录，读不出 ${column}`);
-  return value.fields.get(field);
+  return value.fields.get(column.slice(name.length + 1));
 }
 
 function channels(state: ItfState, name: string, variants: VariantNames): Map<string, Element[]> {
@@ -159,6 +164,8 @@ interface Pending {
 
 export function projectTrace(input: TraceInput): TraceDiagram {
   const { trace, participants, composition, variants } = input;
+  const contractTyped = new Set(composition.contractTypedVars);
+  const namesOf = (variable: string): VariantNames => contractTyped.has(variable) ? variants : LOCAL_NAMES;
   const stepNodes = composition.nodes.filter((node) => node.kind === "step");
   const resolveAction = (state: ItfState) =>
     state.action === "step" && stepNodes.length === 1 ? stepNodes[0]!.id : state.action;
@@ -167,7 +174,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   if (last < 1) throw new Error(`${input.module} 的轨迹没有经过任何 step`);
   const actor = new Map(participants.flatMap((p) => p.actions.map((a) => [a, p] as const)));
   const runVars = new Map(participants.flatMap((p) => p.run === null ? [] : [[p.id, p.run] as const]));
-  const runOf = (p: Participant, k: number): string | null => p.run === null ? null : itfText(states[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, variants);
+  const runOf = (p: Participant, k: number): string | null => p.run === null ? null : itfText(states[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run));
   const restartActions = new Set(composition.edges.flatMap((e) => (e.kind === "put" || e.kind === "update") && [...runVars.values()].includes(e.wire) ? [e.step] : []));
   const touch = new Map<string, Set<string>>();
   for (const e of composition.edges) {
@@ -180,7 +187,8 @@ export function projectTrace(input: TraceInput): TraceDiagram {
 
   const restartsIn = (s: readonly ItfState[], k: number): TraceRestart[] => participants.flatMap((p) => {
     if (p.run === null) return [];
-    const from = itfText(s[k - 1]!.vars.get(p.run) ?? { t: "str", v: "?" }, variants), to = itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, variants);
+    const names = namesOf(p.run);
+    const from = itfText(s[k - 1]!.vars.get(p.run) ?? { t: "str", v: "?" }, names), to = itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, names);
     return from === to ? [] : [{ lane: p.id, from, to }];
   });
   const restarts = (k: number): TraceRestart[] => restartsIn(states, k);
@@ -193,7 +201,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
       const p = actor.get(action);
       const restarting = restartsIn(s, k).length > 0 || restartActions.has(action);
       for (const name of messageVars) {
-        const before = channels(s[k - 1]!, name, variants), after = channels(s[k]!, name, variants);
+        const before = channels(s[k - 1]!, name, namesOf(name)), after = channels(s[k]!, name, namesOf(name));
         for (const [channel, now] of after) {
           const was = before.get(channel) ?? [];
           const open = pending.get(channel) ?? pending.set(channel, new Map()).get(channel)!;
@@ -206,7 +214,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
           }
           for (const e of now) {
             if (wasKeys.has(e.key) || restarting || p === undefined) continue;
-            open.set(e.key, { lane: p.id, step: k, run: p.run === null ? null : itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, variants), element: e, channel });
+            open.set(e.key, { lane: p.id, step: k, run: p.run === null ? null : itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run)), element: e, channel });
           }
         }
       }
@@ -247,24 +255,26 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   ];
 
   const cellsAt = (k: number): TraceCell[] => input.columns.map((c) => {
+    const names = namesOf(variableOf(c));
     const now = columnValue(states[k]!, c);
-    const text = now === undefined ? "—" : itfText(now, variants);
-    return { text, changed: k > 0 && text !== (columnValue(states[k - 1]!, c) === undefined ? "—" : itfText(columnValue(states[k - 1]!, c)!, variants)) };
+    const text = now === undefined ? "—" : itfText(now, names);
+    return { text, changed: k > 0 && text !== (columnValue(states[k - 1]!, c) === undefined ? "—" : itfText(columnValue(states[k - 1]!, c)!, names)) };
   });
 
   const focus = new Set<string>();
   const finalCall = input.callVar === null ? undefined : states[last]!.vars.get(input.callVar);
   if (finalCall !== undefined) atoms(finalCall, focus);
   for (const c of input.columns) {
+    const names = namesOf(variableOf(c));
     const before = columnValue(states[last - 1]!, c), after = columnValue(states[last]!, c);
-    const b = elements(before, variants), a = elements(after, variants);
+    const b = elements(before, names), a = elements(after, names);
     if (b !== null && a !== null) {
       const bk = new Set(b.map((e) => e.key)), ak = new Set(a.map((e) => e.key));
       for (const e of [...a.filter((x) => !bk.has(x.key)), ...b.filter((x) => !ak.has(x.key))]) atoms(e.value, focus);
-    } else if (after !== undefined && (before === undefined || itfText(before, variants) !== itfText(after, variants))) atoms(after, focus);
+    } else if (after !== undefined && (before === undefined || itfText(before, names) !== itfText(after, names))) atoms(after, focus);
   }
   for (const c of input.columns) {
-    for (const e of elements(columnValue(states[last]!, c), variants) ?? []) {
+    for (const e of elements(columnValue(states[last]!, c), namesOf(variableOf(c))) ?? []) {
       const own = atoms(e.value, new Set());
       if ([...own].some((x) => focus.has(x))) own.forEach((x) => focus.add(x));
     }

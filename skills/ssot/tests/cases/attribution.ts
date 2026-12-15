@@ -33,6 +33,13 @@ const typedHelper = {
 `,
 };
 
+const DISPATCH = "    any { doPlace(o, amt), doRecord(o, amt), doClose(o) }";
+const FORMS = "step 只支持两种写法：顶层 any { ... } 分发";
+const stepBody = (body: string, actions = ""): Mutation["edits"] => [
+  { file: FLOW, find: DISPATCH, replace: `    ${body}` },
+  ...(actions === "" ? [] : [{ file: FLOW, find: "  // 下单客户", replace: `${actions}\n  // 下单客户` }]),
+];
+
 export const mutations: readonly Mutation[] = [
   {
     id: "scope-behavior-outside",
@@ -112,5 +119,58 @@ export const mutations: readonly Mutation[] = [
     regen: true,
     args: ["--scope", "index"],
     outputIncludes: ["error [quint/compile.quint] global"],
+  },
+  {
+    id: "step-dispatch-guarded-branch",
+    expect: "behavior.participant",
+    description: "顶层 any 的分支写成 all { 守卫, 具名动作(...) } 时通过",
+    edits: stepBody("any { doPlace(o, amt), all { o.in(placed), doRecord(o, amt) }, doClose(o) }"),
+    regen: false,
+    expectPass: true,
+  },
+  {
+    id: "step-dispatch-all",
+    expect: "behavior.participant",
+    description: "step 写成 all { a, b } 时 check 拒绝，不再放过到 render 才崩溃",
+    edits: stepBody("all { markPlaced(o), keepBooks }", "  action markPlaced(o: str): bool = placed' = placed.union(Set(o))\n  action keepBooks = all { lastCall' = NoCall, ledger' = ledger }\n"),
+    regen: false,
+    outputIncludes: ["behavior.participant] behavior flow", "flow.step 既不是顶层 any { ... } 分发", FORMS],
+    outputExcludes: ["没有参与者", "不是 flow.step 里的动作"],
+  },
+  {
+    id: "step-dispatch-if",
+    expect: "behavior.participant",
+    description: "step 写成 if (...) a else b 时 check 拒绝",
+    edits: stepBody("if (o.in(placed)) doRecord(o, amt) else doPlace(o, amt)"),
+    regen: false,
+    outputIncludes: ["behavior.participant] behavior flow", "flow.step 既不是顶层 any { ... } 分发", FORMS],
+    outputExcludes: ["没有参与者", "不是 flow.step 里的动作"],
+  },
+  {
+    id: "step-dispatch-inline",
+    expect: "behavior.participant",
+    description: "step 写成内联 all { 赋值... } 时 check 拒绝",
+    edits: stepBody("all { lastCall' = NoCall, ledger' = ledger, placed' = placed }"),
+    regen: false,
+    outputIncludes: ["behavior.participant] behavior flow", "flow.step 既不是顶层 any { ... } 分发", FORMS],
+    outputExcludes: ["没有参与者", "不是 flow.step 里的动作"],
+  },
+  {
+    id: "step-dispatch-wrapper",
+    expect: "behavior.participant",
+    description: "step 直接调用的动作里又是 any 分发时 check 拒绝：模拟轨迹记下的是里层分支名",
+    edits: stepBody("wrapper(o, amt)", "  action wrapper(o: str, amt: int): bool = any { doPlace(o, amt), doRecord(o, amt), doClose(o) }\n"),
+    regen: false,
+    outputIncludes: ["behavior.participant] behavior flow", "flow.step 分发到的动作 wrapper 里又有 any", FORMS],
+    outputExcludes: ["没有参与者", "不是 flow.step 里的动作"],
+  },
+  {
+    id: "step-dispatch-inline-branch",
+    expect: "behavior.participant",
+    description: "顶层 any 的分支是内联赋值而不是具名动作时 check 拒绝",
+    edits: stepBody("any { doPlace(o, amt), all { lastCall' = NoCall, ledger' = ledger, placed' = placed } }"),
+    regen: false,
+    outputIncludes: ["behavior.participant] behavior flow", "flow.step 的 any 第 2 个分支", FORMS],
+    outputExcludes: ["没有参与者", "不是 flow.step 里的动作"],
   },
 ];

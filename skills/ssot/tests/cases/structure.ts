@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import type { C4View, Structure } from "../../scripts/src/compile/likec4";
+import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../../scripts/src/compile/likec4";
+import { classifyIcon } from "../../scripts/src/render/icon";
 import { renderOrder } from "../../scripts/src/site";
 import { structureRules } from "../../scripts/src/rules/structure";
 import type { Mutation } from "../mutations";
@@ -53,6 +54,21 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-external-leaf-system", expect: "struct.external", description: "#external 标在没有子元素的顶层 system 上通过", regen: true, expectPass: true,
     edits: [{ file: C4, find: top, replace: `${top}\n  gateway = system 'Gateway' { #external }` }], outputExcludes: ["/struct.external]"],
+  },
+  ...([
+    ["unsupported", "md:home", "      technology 'Job process'", "      technology 'Job process'\n      style { icon md:home }", "元素 shop.reports：图标 md:home 不是图标库"],
+    ["missing", "tech:no-such-icon", "      technology 'Job process'", "      technology 'Job process'\n      style { icon tech:no-such-icon }", "no-such-icon"],
+    ["deployment-node-unsupported", "md:home", "    description '运行 API 与账本数据库的核心内网'", "    description '运行 API 与账本数据库的核心内网'\n    style { icon md:home }", "部署节点 coreNet：图标 md:home 不是图标库"],
+  ] as const).map(([id, icon, find, replace, text]): Mutation => ({
+    id: `struct-icon-${id}`, expect: "compile.c4", description: `icon ${icon} 画不出来：check 在渲染之前报 compile.c4`, regen: true,
+    edits: [{ file: C4, find, replace }], outputIncludes: [icon, text],
+  })),
+  {
+    id: "struct-icon-supported", expect: "compile.c4", description: "图标库里存在的 <集>:<名> 与 http(s) 图片地址都通过", regen: true, expectPass: true,
+    edits: [
+      { file: C4, find: "      technology 'Job process'", replace: "      technology 'Job process'\n      style { icon tech:go }" },
+      { file: C4, find: "    description '运行 API 与账本数据库的核心内网'", replace: "    description '运行 API 与账本数据库的核心内网'\n    style { icon https://example.com/core.png }" },
+    ], outputExcludes: ["/compile.c4]"],
   },
   {
     id: "struct-external-container", expect: "struct.external", description: "#external 不能标在 container 上：本系统的托管存储不是外部系统", regen: true,
@@ -200,5 +216,16 @@ export function verifyStructureProjections(): number {
   const scoped = (id: string, viewOf: string): C4View => ({ ...index, id, viewOf });
   const deployment: C4View = { ...index, id: "deploy", type: "deployment", deployment: { placements: [], edges: [] } };
   assert.deepEqual(renderOrder([deployment, scoped("z", "b"), scoped("deep", "a.b"), scoped("a", "a"), index]).map((v) => v.id), ["index", "a", "z", "deep", "deploy"]);
-  return 5;
+  const gadget: C4Element = { fqn: "gadget", title: "gadget", description: "", kind: "system", technology: null, icon: null, parent: null, children: [], tags: [], metadata: {}, at: null };
+  const host = (icon: string | null): C4DeploymentPlacement => ({ kind: "node", id: "host", title: "host", nodeKind: "host", icon, parent: null, tags: [], description: "", technology: null });
+  const iconMessages = (icon: string | null): string[] =>
+    structureRules({ ...structure, views: [index], elements: new Map([[gadget.fqn, { ...gadget, icon }]]), deployments: new Map([[host(icon).id, host(icon)]]) })
+      .filter((d) => d.rule === "compile.c4" && d.severity === "error").map((d) => d.message);
+  assert.deepEqual(["tech:go", "aws:lambda", "none", null, "https://example.com/go.png"].flatMap(iconMessages), [], "drawable icons");
+  const unsupported = iconMessages("md:home");
+  assert.ok(unsupported.length === 2 && unsupported.every((m) => m.includes("md:home") && m.includes("不是图标库")), `unsupported set：${unsupported.join(" | ")}`);
+  const missing = iconMessages("tech:no-such-icon");
+  assert.ok(missing.length === 2 && missing.every((m) => m.includes("tech:no-such-icon") && m.includes("没有 no-such-icon")), `missing name：${missing.join(" | ")}`);
+  assert.deepEqual(["tech:go", "md:home", "tech:no-such-icon", "https://example.com/go.png"].map((text) => classifyIcon(text).kind), ["icon", "unsupported", "missing", "icon"]);
+  return 9;
 }

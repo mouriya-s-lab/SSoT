@@ -189,13 +189,14 @@ function embeddedSite(indexPath: string): EmbeddedSite {
   return JSON.parse(match[1]!) as EmbeddedSite;
 }
 
-async function withServed<T>(label: string, theory: Readonly<Record<string, string>>, body: (served: Served) => Promise<T>): Promise<T> {
+async function withServed<T>(label: string, theory: Readonly<Record<string, string>>, body: (served: Served) => Promise<T>, arrange: (design: string) => void = () => {}): Promise<T> {
   const root = mkdtempSync(`/tmp/ssot-${label}-`);
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
   cpSync(BASE, design, { recursive: true });
   mkdirSync(join(design, "theory"));
   for (const [file, text] of Object.entries(theory)) writeFileSync(join(design, "theory", file), text);
+  arrange(design);
   try {
     const gen = await runSsot(["gen", design]);
     assert.equal(gen.code, 0, gen.out);
@@ -588,6 +589,103 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
   });
 }
 
+interface QuoteSwap {
+  readonly op: string;
+  readonly type: string;
+  readonly quote: string;
+  readonly translation: string | null;
+}
+
+const quoteSwapContract = (module: string, swaps: readonly QuoteSwap[]): string => `-- 换序。
+module ${module}
+exports
+  operations
+${swaps.map((s) => `    ${s.op} : () ==> ()`).join(";\n")}
+definitions
+types
+${swaps.map((s) => `  ${s.type} = <${s.quote}>;${s.translation === null ? "" : ` -- 色调：${s.quote}=${s.translation}`}`).join("\n")}
+  Item = token | ${swaps.map((s) => s.type).join(" | ")};
+state S of
+  ys : seq of Item
+init s == s = mk_S([])
+end
+operations
+${swaps.map((s) => `  ${s.op}()
+  ext wr ys
+  pre ys = [<${s.quote}>, mk_token("k1")]
+  post ys = [mk_token("k1"), <${s.quote}>];`).join("\n\n")}
+end ${module}
+`;
+
+const QUOTE_LEDGER = quoteSwapContract("shop_ledger", [{ op: "reorder", type: "Hue", quote: "k1", translation: null }]);
+const QUOTE_API = quoteSwapContract("shop_api", [
+  { op: "reorder", type: "Hue", quote: "Blue", translation: null },
+  { op: "retone", type: "Tone", quote: "Red", translation: "红色" },
+]);
+
+function arrangeQuoteDesign(design: string): void {
+  rmSync(join(design, "behavior"), { recursive: true, force: true });
+  writeFileSync(join(design, "contract", "shop.ledger.vdmsl"), QUOTE_LEDGER);
+  writeFileSync(join(design, "contract", "shop.api.vdmsl"), QUOTE_API);
+}
+
+export function verifyExampleQuoteTokens(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const root = mkdtempSync("/tmp/ssot-examples-quote-");
+    try {
+      const design = join(root, "design");
+      cpSync(BASE, design, { recursive: true });
+      arrangeQuoteDesign(design);
+      const ledgerFile = join(design, "contract", "shop.ledger.vdmsl"), apiFile = join(design, "contract", "shop.api.vdmsl");
+
+      const [ledger, api] = await contractExamples([ledgerFile, apiFile]);
+      const portOf = (module: typeof ledger, name: string) => {
+        const p = projectExamples(module!).ports.find((x) => x.name === name);
+        assert.ok(p !== undefined && p.kind === "port", `导出图缺少 ${name}`);
+        return p;
+      };
+      const reorder = portOf(ledger, "reorder");
+      ok(JSON.stringify(reorder.cases.map((c) => c.results.map((r) => r.cells[0]))) === JSON.stringify([[{ text: "[<k1>, k1] → [k1, <k1>]", changed: true }]]), `导出图把 quote 与 token 分开：${JSON.stringify(reorder.cases)}`);
+      ok(reorder.wrongs[0]?.example === "reorder()，ys = [<k1>, k1]：ys 是 [<k1>, k1] 而不是 [k1, <k1>]", `导出图的错误做法写完整：${JSON.stringify(reorder.wrongs)}`);
+
+      const site = await buildSite(join(design, "structure"));
+      assert.ok(site.kind === "ok", site.kind === "failed" ? site.diagnostics.map((d) => d.message).join("\n") : "");
+      const board = (module: string): string => {
+        const d = site.diagrams.find((x) => x.id === `examples:${module}`);
+        assert.ok(d !== undefined && d.content.kind === "html", `缺少 examples:${module}`);
+        return d.content.html.html;
+      };
+      const ledgerCard = cardOf(board("shop_ledger"), "reorder");
+      ok(ledgerCard.includes('<span class="diff-before">[&lt;k1&gt;、k1]</span>') && ledgerCard.includes('<span class="changed">[k1、&lt;k1&gt;]</span>'), `静态页把无译名 quote 显示为 <k1>、token 显示为 k1，换序高亮为变化：${ledgerCard}`);
+      ok(!ledgerCard.includes("（不变）"), "换序不是「（不变）」");
+      ok(ledgerCard.includes("被排除的错误做法：调用 reorder()，当ys为「[&lt;k1&gt;、k1]」时，却「ys」变成 [&lt;k1&gt;、k1] 而非 [k1、&lt;k1&gt;]"), `静态页的错误做法写完整：${ledgerCard}`);
+      const apiBoard = board("shop_api");
+      ok(cardOf(apiBoard, "reorder").includes('<span class="changed">[k1、&lt;Blue&gt;]</span>'), "无译名的 Blue 显示为 <Blue>");
+      const retone = cardOf(apiBoard, "retone");
+      ok(retone.includes('<span class="diff-before">[红色、k1]</span>') && retone.includes('<span class="changed">[k1、红色]</span>') && !retone.includes("[&lt;Red&gt;、k1]"), `有译名的 quote 仍显示译名：${retone}`);
+
+      const preview = (module: string, name: string): WorkbenchExamplePreview => {
+        const p = site.workbench.contracts[module]?.operations.find((o) => o.name === name)?.examples;
+        assert.ok(p !== null && p !== undefined && p.skipped === null, `workbench 缺少 ${module}\`${name} 的举例`);
+        return p;
+      };
+      const swapped = preview("shop_ledger", "reorder");
+      ok(JSON.stringify(swapped.allowedCases.flatMap((c) => c.outcomes.flatMap((o) => o.diffs))) === JSON.stringify([{ field: "ys", before: "[<k1>、k1]", after: "[k1、<k1>]", changed: true }]), `workbench 的字段差异按结构判等：${JSON.stringify(swapped.allowedCases)}`);
+      ok(swapped.wrongs[0]?.counterexample === "调用 reorder()，当ys为「[<k1>、k1]」时，却「ys」变成 [<k1>、k1] 而非 [k1、<k1>]", `workbench 的错误做法写完整：${JSON.stringify(swapped.wrongs)}`);
+      ok(preview("shop_api", "retone").allowedCases[0]!.outcomes[0]!.diffs[0]!.before === "[红色、k1]", "workbench 的有译名 quote 仍显示译名");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    await withServed("examples-quote", {}, async ({ indexPath }) => {
+      const card = (await viewExamples(indexPath, "shop_ledger", "契约允许的结果", ["reorder"])).cards.reorder!;
+      ok(card.includes("[<k1>、k1]") && card.includes("[k1、<k1>]") && !card.includes("（不变）"), `交互页换序显示为 [<k1>、k1] → [k1、<k1>]，不是「（不变）」：${card}`);
+      ok(card.includes("调用 reorder()，当ys为「[<k1>、k1]」时，却「ys」变成 [<k1>、k1] 而非 [k1、<k1>]"), `交互页的错误做法写完整：${card}`);
+      const retone = (await viewExamples(indexPath, "shop_api", "契约允许的结果", ["retone"])).cards.retone!;
+      ok(retone.includes("[红色、k1]") && retone.includes("[k1、红色]") && !retone.includes("（不变）"), `交互页有译名的 quote 仍显示译名：${retone}`);
+    }, arrangeQuoteDesign);
+  });
+}
+
 export const verifications: readonly VerifyCase[] = [
   { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
   { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
@@ -595,4 +693,5 @@ export const verifications: readonly VerifyCase[] = [
   { id: "thex-errored", passed: (checks) => `${checks} 项求值出错的输入不被悄悄跳过：workbench、静态页与交互页的卡片注明个数与一个例子，不再声称任何输入均可调用`, run: verifyTheoryErrored },
   { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
   { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状，形状相同的几种结果注明种数；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
+  { id: "examples-quote-token", passed: (checks) => `${checks} 项契约举例板按结构判等：无译名 quote 显示为 <Name>、token 显示为裸文本、换序高亮为变化、错误做法写完整、有译名 quote 仍显示译名；导出图、静态页、workbench 与交互页一致`, run: verifyExampleQuoteTokens },
 ];

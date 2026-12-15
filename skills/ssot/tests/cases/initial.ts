@@ -8,7 +8,9 @@ const flow = (initial: string, extra = ""): string => `module flow {
   var stepped: bool
   ${extra}
   action init = all { lastCall' = NoCall, ledger' = ${initial}, stepped' = false }
-  action step = all { lastCall' = NoCall, ledger' = ledger, stepped' = true }
+  action tick = all { lastCall' = NoCall, ledger' = ledger, stepped' = true }
+  action step = tick
+  pure val participant_env = Set("tick")
   val safety = true
   val witnessStepped = stepped
 }

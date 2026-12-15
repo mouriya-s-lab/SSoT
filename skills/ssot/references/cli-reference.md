@@ -228,7 +228,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
-| `compile.c4` | error | LikeC4 语法、引用或工作区编译错误 | `ssot-write-level` / `ssot-write-deploy` |
+| `compile.c4` | error | LikeC4 语法、引用或工作区编译错误；不支持的图标集（`tech`/`bootstrap`/`aws`/`azure`/`gcp` 以外且非 http(s) 地址）或不存在的图标 | `ssot-write-level` / `ssot-write-deploy` |
 | `compile.vdm` | error / warning | VDMJ 语法/类型错、`init` 求值失败或 VDM 辅助工具错 | `ssot-write-theory` / `ssot-write-contract` |
 | `compile.quint` | error | Quint 行为模块编译错、模块名不符文件名或生成文件类型错 | `ssot-write-behavior` |
 | `reading.name` | error | `@<解释>` 命名非法、`requirements.md` 建变体或解释名冲突 | 对应载体写作 skill |
@@ -281,7 +281,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `behavior.call` | error | 无可运行模块、缺/多 `Call` 变量、缺 `safety`/`witness*`、`maxSteps_` 非正整数、初态即达见证或非对应 `Call` 改契约态 | `ssot-write-behavior` |
 | `behavior.assume` | error | 行为模块中声明了 `assume` 语句 | `ssot-write-behavior` |
 | `behavior.init` | error | Quint `init` 未用 `<模块>::initial` 直接初始化契约状态变量 | `ssot-write-behavior` |
-| `behavior.participant` | error | `participant_<id>` 非法、动作未归属或重复归属参与者，或 `run_<id>` 非整数状态变量 | `ssot-write-behavior` |
+| `behavior.participant` | error | `participant_<id>` 非法、动作未归属或重复归属参与者；`step` 非顶层 `any { ... }` 分发或单动作直接调用（`all { a, b }`、`if ... else`、内联 `all` 或经 `any` 动作包裹）；或 `run_<id>` 非整数状态变量 | `ssot-write-behavior` |
 | `behavior.run` | error | Quint 模拟失败、违反 `val safety` 或定向见证模拟失败 | `ssot-write-behavior` |
 | `replay.initial` | error | 回放轨迹初态（第 0 步）不等于 VDM `state init` 初值 | `ssot-write-behavior` |
 | `replay.pre` | error | 回放调用时 VDM `pre_<操作>` 为假（或前置/构造错） | `ssot-write-behavior` |

@@ -48,11 +48,11 @@ async function verifyExamples(fixture: string): Promise<void> {
   const reserve = port("reserve");
   const results = reserve.cases.map((c) => c.results.map((r) => [r.result, r.cells[1]!.text]));
   assert.deepEqual(reserve.cases.map((c) => c.when.split("，")[0]), ["it ∉ released", "it ∈ released"]);
-  assert.deepEqual(results, [[["Rejected", "∅ （不变）"], ["h1", "∅ → {h1↦i1}"]], [["Rejected", "∅ （不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
+  assert.deepEqual(results, [[["<Rejected>", "∅ （不变）"], ["h1", "∅ → {h1↦i1}"]], [["<Rejected>", "∅ （不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
   assert.match(reserve.cases[0]!.note ?? "", /不规定选哪个/);
   assert.deepEqual(reserve.refusals, [{ clause: "h not in set dom held", example: "reserve(i1, h1)，held = {h1↦i1}", note: null }]);
   assert.equal(reserve.wrongs[0]!.note, "第 2 条也排除它", "被第二条蕴含的条款应指出第二条也排除同一做法");
-  assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 Rejected；或者 held 少了 h1↦i1");
+  assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 <Rejected>；或者 held 少了 h1↦i1");
   assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1} （不变）")), "幂等的再次释放应作为单独一类情况出现");
   const mint = port("mint");
   assert.equal(mint.cases[0]!.results[0]!.result, "h1（新）");
@@ -82,7 +82,7 @@ function verifyTrace(): void {
       { id: "receiver", name: "接收方", actions: ["peek", "accept"], run: null },
       { id: "env", name: "崩溃环境", actions: ["crash"], run: null },
     ],
-    composition: { module: "toy", nodes: [], edges: [
+    composition: { module: "toy", dispatch: { kind: "dispatch" }, contractTypedVars: [], nodes: [], edges: [
       { kind: "put", step: "send", wire: "box" }, { kind: "take", wire: "box", step: "accept" },
       { kind: "update", wire: "got", step: "accept" }, { kind: "update", wire: "got", step: "peek" }, { kind: "update", wire: "epoch", step: "crash" },
     ] },
@@ -478,6 +478,20 @@ async function verifyStructureDiagnostic(stage: string, rule: string, edit: (s: 
 const callBarReturns = (html: string): readonly string[] =>
   [...html.matchAll(/<div class="action-bar call"[^>]*>([\s\S]*?)<\/div>/g)].flatMap((m) => m[1]!.match(/返回：[^<]*/g) ?? []);
 
+async function verifyIconDiagnostic(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "icon-unsupported");
+  editModel(dir, s => s.replace("technology 'Job process'", "technology 'Job process'\n      style { icon md:home }"));
+  const site = await buildSite(join(dir, "structure"));
+  const found = site.kind === "failed" ? site.diagnostics.filter(d => d.severity === "error" && d.rule === "compile.c4") : [];
+  const [first] = found;
+  assert.ok(found.length === 1 && first !== undefined && first.message.includes("md:home"),
+    `期望 buildSite 以 compile.c4 指名 md:home，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
+  const { code, out } = await runSsot(["render", dir, "--out", join(stage, "icon-png")]);
+  assert.equal(code, 1, `不支持的图标使 render 以 1 退出（实为 ${code}）：\n${out}`);
+  assert.ok(out.includes(format(first)), `render 打印与 buildSite 相同的诊断：\n${out}`);
+  assert.ok(!/^\s+at \S/m.test(out) && !out.includes("Error:"), `render 不泄露调用栈：\n${out}`);
+}
+
 async function witnessHtml(dir: string): Promise<string> {
   const site = await buildSite(join(dir, "structure"));
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
@@ -518,6 +532,43 @@ end shop_ledger
   assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
     ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
   assert.ok(html.includes("step 1: doTouch [touch()]"), "原始轨迹应保留步骤名与契约调用");
+}
+
+async function verifyStepDispatch(stage: string): Promise<void> {
+  const design = (name: string, step: string): string => {
+    const dir = copyDesign(stage, name);
+    editModel(dir, s => s.replace("#business #contract", "#business"));
+    rmSync(join(dir, "contract", "shop.api.vdmsl"));
+    writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), "module shop_ledger\nexports\n  operations\n    touch : () ==> ()\ndefinitions\noperations\n  touch()\n  post true;\nend shop_ledger\n");
+    writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  var lastCall: Call
+  var done: bool
+  action init = all { lastCall' = NoCall, done' = false }
+  action doTouch = all { done' = true, lastCall' = shop_ledger(Ledger::touch) }
+  action alt = all { done, done' = done, lastCall' = NoCall }
+  action setDone = done' = true
+  action clearCall = lastCall' = NoCall
+  action wrapper = any { doTouch, alt }
+  action step = ${step}
+  pure val participant_u = Set("doTouch", "alt")
+  val safety = true
+  val witnessDone = done
+}
+`);
+    return dir;
+  };
+  const html = await witnessHtml(design("step-any", "any { all { not(done), doTouch }, alt }"));
+  const row = html.split('data-node="step:1"')[1]?.split('class="swim-row')[0] ?? "";
+  assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
+    ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
+  for (const [name, step] of [["step-all", "all { setDone, clearCall }"], ["step-wrapper", "wrapper"], ["step-if", "if (done) alt else doTouch"], ["step-inline", "all { done' = true, lastCall' = shop_ledger(Ledger::touch) }"]] as const) {
+    const site = await buildSite(join(design(name, step), "structure"));
+    assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step 只支持两种写法")),
+      `${name}：期望 behavior.participant 指出 step 写法，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
+    assert.ok(!site.diagrams.some(d => d.id.startsWith("trace:flow:")), `${name}：step 写法不受支持时不画轨迹图`);
+  }
 }
 
 function example(kind: "seq" | "set", clause: string, expected: number[], actual: number[]) {
@@ -717,6 +768,54 @@ end shop_ledger
   assert.deepEqual(callBarReturns(html), ["返回：Not_Found"]);
 }
 
+async function verifyLocalConstructorState(stage: string): Promise<void> {
+  const dir = copyDesign(stage, "local-constructor");
+  writeFileSync(join(dir, "contract/shop.api.vdmsl"), `module shop_api
+exports operations ping : () ==> bool
+definitions
+operations
+  ping() r : bool
+  post r;
+end shop_api
+`);
+  writeFileSync(join(dir, "contract/shop.ledger.vdmsl"), `module shop_ledger
+exports
+  types struct Err
+  operations find : () ==> Err
+definitions
+types
+  Err = <Gone> | <Not_Found>;
+operations
+  find() r : Err
+  post r = <Not_Found>;
+end shop_ledger
+`);
+  writeFileSync(join(dir, "behavior/flow.qnt"), `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as Ledger from "../.gen/contract"
+  type Phase = | Err_Not_Found | Begin
+  var phase: Phase
+  var verdict: Ledger::Err
+  var lastCall: Call
+  action init = all { phase' = Begin, verdict' = Ledger::Err_Gone, lastCall' = NoCall }
+  action doFind = all { phase == Begin, phase' = Err_Not_Found, verdict' = Ledger::Err_Not_Found, lastCall' = shop_ledger(Ledger::find({ result: Ledger::Err_Not_Found })) }
+  action idle = all { phase != Begin, phase' = phase, verdict' = verdict, lastCall' = NoCall }
+  action step = any { doFind, idle }
+  pure val participant_u = Set("doFind", "idle")
+  val safety = true
+  val witnessDone = phase == Err_Not_Found and verdict == Ledger::Err_Not_Found
+}
+`);
+  const html = await witnessHtml(dir);
+  assert.deepEqual(html.match(/<span class="state-k">[^<]*<\/span><span[^>]*>[^<]*<\/span>/g), [
+    '<span class="state-k">phase：</span><span>Begin</span>',
+    '<span class="state-k">verdict：</span><span>Gone</span>',
+    '<span class="state-k">phase：</span><span class="changed">Err_Not_Found</span>',
+    '<span class="state-k">verdict：</span><span class="changed">Not_Found</span>',
+  ]);
+  assert.deepEqual(html.match(/返回：[^<]*/g), ["返回：Not_Found"]);
+}
+
 async function verifyTransitiveQuote(stage: string, local: boolean): Promise<void> {
   const dir = join(stage, local ? "abc-local" : "abc");
   mkdirSync(dir);
@@ -836,6 +935,8 @@ export async function verifyRenderProjections(): Promise<number> {
     const composition = projectComposition(input, quint.module, vdm.project);
     assert.deepEqual(composition, {
       module: "wiring",
+      dispatch: { kind: "dispatch" },
+      contractTypedVars: ["payload", "store", "last"],
       nodes: [
         { kind: "step", id: "idle" }, { kind: "step", id: "local" }, { kind: "step", id: "move" }, { kind: "step", id: "sync" },
         { kind: "wire", id: "left", type: "int" },
@@ -913,6 +1014,8 @@ export async function verifyRenderProjections(): Promise<number> {
     const peekDiagram = projectComposition(peekIr, peekCompiled.module, vdm.project);
     assert.deepEqual(peekDiagram, {
       module: "peek",
+      dispatch: { kind: "dispatch" },
+      contractTypedVars: ["store", "last"],
       nodes: [
         { kind: "step", id: "callAndRead" }, { kind: "step", id: "peekCall" }, { kind: "step", id: "peekFeedback" },
         { kind: "wire", id: "flag", type: "bool" },
@@ -936,9 +1039,12 @@ export async function verifyRenderProjections(): Promise<number> {
       verifyStructureDiagnostic(stage, "struct.views", s => s.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }")),
       verifyStructureDiagnostic(stage, "struct.kinds", s => s.replace("specification {", "specification {\n  element widget").replace("user = actor 'User'", "user = widget 'User'")),
       verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']")),
+      verifyIconDiagnostic(stage),
       verifySingleStep(stage),
+      verifyStepDispatch(stage),
       verifyVariantNames(stage),
       verifyVariantBoard(stage),
+      verifyLocalConstructorState(stage),
       verifyTraceQuoteOwner(stage),
       verifyCompetingImportQuote(stage),
       verifyTransitiveQuote(stage, false),

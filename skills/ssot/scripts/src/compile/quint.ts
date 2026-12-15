@@ -725,6 +725,7 @@ export interface RustSimOptions {
   readonly init?: string;
   readonly step?: string;
   readonly invariant: string | null;
+  readonly stopWhen?: string;
   readonly maxSamples: number;
   readonly nTraces: number;
   readonly maxSteps: number;
@@ -737,7 +738,7 @@ export interface RustSimOptions {
 
 export type RustSimResult =
   | { readonly kind: "timeout"; readonly ms: number }
-  | { readonly kind: "ok" | "violation"; readonly traces: readonly ItfTrace[]; readonly ms: number }
+  | { readonly kind: "ok" | "violation" | "observed"; readonly traces: readonly ItfTrace[]; readonly ms: number }
   | { readonly kind: "failed"; readonly status: string; readonly errors: readonly QuintError[]; readonly ms: number };
 
 let cachedRustExe: Promise<string> | null = null;
@@ -779,7 +780,7 @@ function stringifyRustPayload(
 }
 
 interface CachedSimParsed {
-  readonly status: "ok" | "violation";
+  readonly status: "ok" | "violation" | "observed";
   readonly ms: number;
   readonly traces: readonly ItfTrace[];
 }
@@ -815,13 +816,9 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         readonly status: string;
         readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
       };
-      if (parsed.status === "ok" || parsed.status === "violation") {
+      if (parsed.status === "ok" || parsed.status === "violation" || parsed.status === "observed") {
         const traces = (parsed.bestTraces ?? []).map((t, index) =>
-          traceFromRaw(
-            join(opts.outItfDir, `t_${index}.itf.json`),
-            t.states,
-            t.result ? "ok" : parsed.status === "violation" ? "violation" : parsed.status,
-          ),
+          traceFromRaw(join(opts.outItfDir, `t_${index}.itf.json`), t.states, t.result ? "ok" : "violation"),
         );
         const entry: CachedSimParsed = { status: parsed.status, ms: stored.ms, traces };
         if (simMemCache.size >= 512) simMemCache.clear();
@@ -839,7 +836,7 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         const st = statSync(exe);
         const hasher = new Bun.CryptoHasher("sha256");
         hasher.update(
-          `qsimf-v2\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}\0${nthreads}`,
+          `qsimf-v3\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen ?? ""}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}\0${nthreads}`,
         );
         fastKey = `qsimf-${hasher.digest("hex")}`;
       } catch {
@@ -868,8 +865,9 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
     const initRes = rt.toExpr(stage, opts.init ?? "init", { kind: "action", flag: "init" });
     const stepRes = rt.toExpr(stage, opts.step ?? "step", { kind: "action", flag: "step" });
     const invRes = rt.toExpr(stage, opts.invariant ?? "true");
+    const stopRes = opts.stopWhen === undefined ? [] : [rt.toExpr(stage, opts.stopWhen)];
     const argErrs: QuintError[] = [];
-    for (const r of [initRes, stepRes, invRes]) {
+    for (const r of [initRes, stepRes, invRes, ...stopRes]) {
       if (r.isLeft()) {
         const errs = Array.isArray(r.value) ? r.value : [r.value];
         for (const e of errs) argErrs.push(rt.mkErrorMessage(stage.sourceMap)(e));
@@ -895,14 +893,14 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         init: initRes.value,
         step: stepRes.value,
         invariants: [invRes.value],
-        observations: [],
+        observations: stopRes.map((r) => r.value),
       },
       source: "",
       nruns: opts.maxSamples,
       nsteps: opts.maxSteps,
       ntraces: opts.nTraces,
       nthreads,
-      stopping_observations: [],
+      stopping_observations: stopRes.map((_, i) => i),
       seed,
       mbt: opts.mbt,
       verbosity: 0,
@@ -916,13 +914,9 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
       };
       const errors: QuintError[] = (parsed.errors ?? []).map((e) => rt.mkErrorMessage(stage.sourceMap)(rt.reviveQuintError(e)));
-      if (parsed.status === "ok" || parsed.status === "violation") {
+      if (parsed.status === "ok" || parsed.status === "violation" || parsed.status === "observed") {
         const traces = (parsed.bestTraces ?? []).map((t, index) =>
-          traceFromRaw(
-            join(opts.outItfDir, `t_${index}.itf.json`),
-            t.states,
-            t.result ? "ok" : parsed.status === "violation" ? "violation" : parsed.status,
-          ),
+          traceFromRaw(join(opts.outItfDir, `t_${index}.itf.json`), t.states, t.result ? "ok" : "violation"),
         );
         const entry: CachedSimParsed = { status: parsed.status, ms, traces };
         if (fastKey !== null) {

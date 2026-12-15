@@ -1129,15 +1129,23 @@ public class Vdm {
     }
   }
   static List<Value[]> product(List<List<Value>> pools,int cap) {
-    List<Value[]> out=new ArrayList<>(); int n=pools.size(); int[] at=new int[n];
-    for(List<Value> pool:pools) if(pool.isEmpty()) return out;
-    while(out.size()<cap) {
-      if((out.size()&255)==0) checkLooseDeadline();
-      Value[] row=new Value[n]; for(int i=0;i<n;i++) row[i]=pools.get(i).get(at[i]); out.add(row);
-      int i=n-1; while(i>=0 && ++at[i]>=pools.get(i).size()) { at[i]=0; i--; }
-      if(i<0) break;
+    List<Value[]> out=new ArrayList<>(); int n=pools.size();
+    int[][] sizes=new int[n][]; int[] least=new int[n+1], most=new int[n+1];
+    for(int i=n-1;i>=0;i--) {
+      if(pools.get(i).isEmpty()) return out;
+      sizes[i]=pools.get(i).stream().mapToInt(Vdm::size).toArray();
+      least[i]=least[i+1]+Arrays.stream(sizes[i]).min().getAsInt(); most[i]=most[i+1]+Arrays.stream(sizes[i]).max().getAsInt();
     }
+    for(int total=least[0];total<=most[0] && out.size()<cap;total++) rows(pools,sizes,least,most,0,total,new Value[n],out,cap);
     return out;
+  }
+  static void rows(List<List<Value>> pools,int[][] sizes,int[] least,int[] most,int i,int left,Value[] row,List<Value[]> out,int cap) {
+    if(i==row.length) { if((out.size()&255)==0) checkLooseDeadline(); out.add(row.clone()); return; }
+    for(int k=0;k<sizes[i].length && out.size()<cap;k++) {
+      int rest=left-sizes[i][k];
+      if(rest<least[i+1] || rest>most[i+1]) continue;
+      row[i]=pools.get(i).get(k); rows(pools,sizes,least,most,i+1,rest,row,out,cap);
+    }
   }
   static Boolean truth(INExpression e,Context c) {
     try { return e.eval(c).boolValue(c); } catch(Exception x) { return null; }
@@ -1241,7 +1249,8 @@ public class Vdm {
         visiting.remove(key);
       }
     }
-    List<Value> pool(TCType element,int width) throws Exception { List<Value> u=universe(element,width); return u.subList(0,Math.min(POOL,u.size())); }
+    List<Value> pool(TCType element,int width) throws Exception { List<Value> u=universe(element,width); return quotes(element)?u:u.subList(0,Math.min(POOL,u.size())); }
+    static boolean quotes(TCType type) { TCType t=bare(type); return t instanceof TCQuoteType || t instanceof TCUnionType u && u.types.stream().allMatch(Examples::quotes); }
     Boolean[] invariant(Value[] state) {
       Boolean[] out=new Boolean[inv.size()];
       if(inv.isEmpty()) return out;

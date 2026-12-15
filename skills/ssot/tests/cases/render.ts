@@ -325,7 +325,7 @@ function verifyRouting(): void {
   const F: Rect = { x: -40, y: -60, width: 328, height: 650 };
   const boxes = [A, B, C, O].map((rect) => ({ kind: "node" as const, rect }));
   const edges = [{ source: 0, target: 1 }, { source: 0, target: 2 }, { source: 1, target: 2 }];
-  const routes = routeEdges({ boxes: [...boxes, { kind: "frame", rect: F }], headers: [], edges }, "full");
+  const routes = routeEdges({ boxes: [...boxes, { kind: "frame", rect: F }], headers: [], pills: [], edges }, "full");
   const rects = [A, B, C, O];
   const inside = (r: Rect, p: Point): boolean => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
   const segments = (points: readonly Point[]): [Point, Point][] => points.slice(1).map((b, i) => [points[i]!, b]);

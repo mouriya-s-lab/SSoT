@@ -198,7 +198,7 @@ module cancellation {
 | `behavior.participant` | error | `step` 动作无归属或属两参与者；`step` 非顶层 `any { ... }` 分发或单动作直接调用（`all { a, b }`、`if ... else`、内联 `all` 或经 `any` 动作包裹）；`participant_*` 含非分支动作名（含 `Set("step")`）或非空字符串 `Set` 字面量 `pure val`；`run_*` 无对应 `participant_*` 或非 `int` 状态变量 |
 | `behavior.assume` | error | 声明了 `assume`（环境假设须写成行为节点、线与步骤） |
 | `behavior.init` | error | `init` 未把契约反馈线直接赋为 `<别名>::initial` |
-| `behavior.run` | error | 模拟违反 `safety`；普通模拟本身失败（报 Quint 给出的错误，没有错误说明时报模拟状态）；或覆盖目标定向模拟遇 Quint 运行时错误（直接报原错，不当作目标未到达） |
+| `behavior.run` | error | 普通模拟或覆盖目标定向模拟途中违反 `safety`（定向轨迹不算到达目标）；普通模拟本身失败（报 Quint 给出的错误，没有错误说明时报模拟状态）；或覆盖目标定向模拟遇 Quint 运行时错误（直接报原错，不当作目标未到达） |
 | `replay.pre`/`post`/`inv`/`eval`/`frame`/`model` | error | 回放在原样 VDM（理论 + 契约）下判出的错误，细则见 `VDM-8` |
 | `replay.initial` | error | 轨迹初态不等于契约初态 |
 | `replay.incomplete` | error | 不透明值无法构造、缺少契约反馈线或覆盖目标未到达（验证不完整） |

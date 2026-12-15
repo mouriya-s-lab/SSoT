@@ -14,6 +14,7 @@ export interface RouteRequest {
   readonly boxes: readonly RouteBox[];
   /** 框标题的底：线从标题后面过会被盖住，尽量绕开。 */
   readonly headers: readonly Rect[];
+  readonly pills: readonly Rect[];
   /** 每条线连接 boxes 里的两个下标。 */
   readonly edges: readonly { readonly source: number; readonly target: number }[];
 }
@@ -131,7 +132,7 @@ function simplify(points: readonly Point[]): Point[] {
 }
 
 export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
-  const { boxes, headers, edges } = request;
+  const { boxes, edges } = request, headers = [...request.headers, ...request.pills];
   if (edges.length === 0) return [];
   let cacheKey: string | null = null;
   if (cacheEnabled()) {
@@ -155,8 +156,14 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   const terminal = (node: number, side: Side): Terminal => {
     const r = all[node]!;
     const vertical = side === 0 || side === 2;
-    const lo = (vertical ? r.x : r.y) + PORT_INSET, hi = (vertical ? r.x + r.width : r.y + r.height) - PORT_INSET;
+    let lo = (vertical ? r.x : r.y) + PORT_INSET, hi = (vertical ? r.x + r.width : r.y + r.height) - PORT_INSET;
     const face = side === 0 ? r.y : side === 2 ? r.y + r.height : side === 1 ? r.x + r.width : r.x;
+    for (const p of request.pills) {
+      const [across, acrossEnd, along, alongEnd] = vertical ? [p.y, p.y + p.height, p.x, p.x + p.width] : [p.x, p.x + p.width, p.y, p.y + p.height];
+      if (across > face + STUB || acrossEnd < face - STUB || along > hi || alongEnd < lo) continue;
+      if ((along + alongEnd) / 2 > (lo + hi) / 2) hi = Math.min(hi, along - STEP);
+      else lo = Math.max(lo, alongEnd + STEP);
+    }
     return { node, side, lo, hi, center: (lo + hi) / 2, face, line: face + (side === 0 || side === 3 ? -STUB : STUB) };
   };
   const ends = edges.map(({ source, target }) => {

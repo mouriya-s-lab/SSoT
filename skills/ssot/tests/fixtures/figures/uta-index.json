@@ -1,0 +1,107 @@
+{
+ "diagram": {
+  "view": "index",
+  "title": "UTA 系统上下文",
+  "description": "UTA 为谁服务，又与哪些外部系统交互",
+  "nodes": [
+   {
+    "id": "autoquant",
+    "element": "autoquant",
+    "title": "AutoQuant v3",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "消费原始数据源与技术指标流进行策略研发与回测的外部量化系统",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "uta",
+    "element": "uta",
+    "title": "UTA",
+    "kind": "system",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "事件驱动的统一交易与行情中枢，隔离只读观察与可写效应",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "providers",
+    "element": "providers",
+    "title": "交易与行情提供商",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "持有账户、订单、持仓、行情与新闻等原始状态的外部券商、交易所与数据源",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "openalice",
+    "element": "openalice",
+    "title": "OpenAlice",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "消费市场事件、驱动 AI 决策并发起交易意图与策略控制的外部智能交易系统",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   }
+  ],
+  "groups": [],
+  "edges": [
+   {
+    "source": "uta",
+    "target": "providers",
+    "label": "订阅行情、按需查询账户数据并提交外部交易写请求",
+    "relations": [
+     "47uno2",
+     "da7l5e"
+    ]
+   },
+   {
+    "source": "uta",
+    "target": "openalice",
+    "label": "推送行情指标信号与执行进展事件",
+    "relations": [
+     "18yqzxw",
+     "k30wwd"
+    ]
+   },
+   {
+    "source": "openalice",
+    "target": "uta",
+    "label": "发起市场查询、交易意图与策略控制指令",
+    "relations": [
+     "18q3ws5",
+     "l382lb"
+    ]
+   },
+   {
+    "source": "autoquant",
+    "target": "uta",
+    "label": "订阅原始与指标数据源",
+    "relations": [
+     "3gjdf5",
+     "3hki7n"
+    ]
+   }
+  ]
+ },
+ "drills": [
+  {
+   "of": "uta",
+   "kind": "view",
+   "diagram": "utaView"
+  }
+ ]
+}

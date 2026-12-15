@@ -5,7 +5,7 @@ import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
 import { vdmjApiChecks } from "./vdmj-api";
 import { cases as contractBody } from "./cases/contract-body";
-import { mutations as replay } from "./cases/replay";
+import { mutations as replay, verifyCoverSafetyRender } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
@@ -39,12 +39,14 @@ import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, 
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
+import { verifications as figures } from "./cases/figures";
 import { verifyChangesCommand, verifyChangesReadings } from "./cases/changes";
 import { verifyChangesBoundarySamples, verifyChangesInvariantPremises, verifyChangesSamplingMarker, verifyChangesStateInitCall, verifyChangesStateInvariant, verifyChangesTokenExpansion, verifyChangesUnifiedRule, verifyChangesUnsampled } from "./cases/changes-rule";
 import { mutations as purefn, verifications as purefnVerifications, verifyGenNames, verifyPureFunctionDifferential, verifyPureFunctionFallback, verifyPureFunctionForms } from "./cases/purefn";
 import { surfaceCases } from "./cases/changes-surface";
 import { verifyManuals } from "./cases/manuals";
 import { verifyLocaleUtf8 } from "./cases/locale";
+import { verifyTraceStory } from "./cases/trace-story";
 import { runSsot } from "./cli-exec";
 import { assertNever } from "../scripts/src/diag";
 
@@ -347,6 +349,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => settled("thex-board", await verifyTheoryExamples(), (checks) => `${checks} 项理论函数举例的 render 次序、显式结果、隐式多结果、pre 拒绝例、post 排除例、不可枚举原因与 serve 下钻断言通过`),
     },
     ...theoryExamples.map((v) => ({ id: v.id, run: async (): Promise<Outcome> => settled(v.id, await v.run(), v.passed) })),
+    ...figures.map((v) => ({ id: v.id, run: async (): Promise<Outcome> => settled(v.id, await v.run(), v.passed) })),
     {
       id: "purefn-differential",
       run: async (): Promise<Outcome> =>
@@ -413,6 +416,16 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "render-layers",
       run: async (): Promise<Outcome> =>
         settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} 项接线或契约编译失败时 render 只跳过出错的层、照常导出上游各层的图、打印原因并以 1 退出断言通过`),
+    },
+    {
+      id: "trace-story",
+      run: async (): Promise<Outcome> =>
+        settled("trace-story", await verifyTraceStory(), (checks) => `${checks} 项轨迹图保留可见步收到或读取的跨参与者消息的发送步、无关背景步仍折叠、调用参数保留集合与记录的 {}、状态列按所属契约词表译出（静态页与 workbench）断言通过`),
+    },
+    {
+      id: "cover-safety-render",
+      run: async (): Promise<Outcome> =>
+        settled("cover-safety-render", await verifyCoverSafetyRender(), (checks) => `${checks} 项定向模拟违反 safety 时 buildSite 画出 trace:flow:violation、接线页与接线总览标为违例且不算到达覆盖目标，全程满足 safety 时照常画覆盖故事板断言通过`),
     },
     {
       id: "eval-classification",

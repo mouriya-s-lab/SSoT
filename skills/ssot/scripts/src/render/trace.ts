@@ -106,6 +106,17 @@ export function itfText(v: ItfValue, variants: VariantNames): string {
   }
 }
 
+export function traceValueText(text: string, quotes: ReadonlyMap<string, string>): string {
+  if (text === "∅" || text === "—") return "空";
+  let out = text.replaceAll("∅", "空").replaceAll("→", " ↦ ");
+  for (const [k, v] of quotes) out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
+  return out;
+}
+
+export function traceCellText(text: string, quotes: ReadonlyMap<string, string>): string {
+  return traceValueText(text.startsWith("{") && text.endsWith("}") ? text.slice(1, -1) : text, quotes);
+}
+
 function atoms(v: ItfValue, out: Set<string>): Set<string> {
   switch (v.t) {
     case "str": if (v.v !== "") out.add(v.v); return out;
@@ -133,13 +144,13 @@ function elements(v: ItfValue | undefined, variants: VariantNames): Element[] | 
   }
 }
 
-function variableOf(column: string): string {
+export function columnVariable(column: string): string {
   const dot = column.indexOf(".");
   return dot < 0 ? column : column.slice(0, dot);
 }
 
 function columnValue(state: ItfState, column: string): ItfValue | undefined {
-  const name = variableOf(column);
+  const name = columnVariable(column);
   const value = state.vars.get(name);
   if (name === column || value === undefined) return value;
   if (value.t !== "rec") throw new Error(`轨迹里的 ${name} 不是记录，读不出 ${column}`);
@@ -184,6 +195,25 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     if (p !== undefined) (touch.get(e.wire) ?? touch.set(e.wire, new Set()).get(e.wire)!).add(p.id);
   }
   const messageVars = [...touch].filter(([, ps]) => ps.size >= 2).map(([wire]) => wire).sort();
+  const readers = new Map<string, Set<string>>();
+  for (const e of composition.edges) if (e.kind === "take" && messageVars.includes(e.wire)) (readers.get(e.wire) ?? readers.set(e.wire, new Set()).get(e.wire)!).add(e.step);
+  const callAtomsIn = (s: readonly ItfState[], k: number): Set<string> => {
+    const v = input.callVar === null ? undefined : s[k]!.vars.get(input.callVar);
+    return v === undefined ? new Set() : atoms(v, new Set());
+  };
+  const effectAtoms = (s: readonly ItfState[], k: number): Set<string> => {
+    const out = callAtomsIn(s, k);
+    for (const name of s[k]!.vars.keys()) {
+      if (name === input.callVar) continue;
+      const before = channels(s[k - 1]!, name, LOCAL_NAMES), after = channels(s[k]!, name, LOCAL_NAMES);
+      for (const [channel, now] of after) {
+        const was = before.get(channel) ?? [];
+        const nowKeys = new Set(now.map((e) => e.label)), wasKeys = new Set(was.map((e) => e.label));
+        for (const e of [...now.filter((x) => !wasKeys.has(x.label)), ...was.filter((x) => !nowKeys.has(x.label))]) atoms(e.value, out);
+      }
+    }
+    return out;
+  };
 
   const restartsIn = (s: readonly ItfState[], k: number): TraceRestart[] => participants.flatMap((p) => {
     if (p.run === null) return [];
@@ -196,10 +226,12 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const follow = (s: readonly ItfState[]): { readonly delivered: readonly { readonly put: Pending; readonly step: number; readonly receiver: string }[]; readonly open: readonly Pending[] } => {
     const pending = new Map<string, Map<string, Pending>>();
     const delivered: { put: Pending; step: number; receiver: string }[] = [];
+    const read = new Set<Pending>();
     for (let k = 1; k < s.length; k++) {
       const action = resolveAction(s[k]!) ?? "?";
       const p = actor.get(action);
       const restarting = restartsIn(s, k).length > 0 || restartActions.has(action);
+      const reader = p !== undefined && !restarting && [...readers.values()].some((steps) => steps.has(action)) ? { lane: p.id, atoms: effectAtoms(s, k) } : null;
       for (const name of messageVars) {
         const before = channels(s[k - 1]!, name, namesOf(name)), after = channels(s[k]!, name, namesOf(name));
         for (const [channel, now] of after) {
@@ -216,10 +248,16 @@ export function projectTrace(input: TraceInput): TraceDiagram {
             if (wasKeys.has(e.key) || restarting || p === undefined) continue;
             open.set(e.key, { lane: p.id, step: k, run: p.run === null ? null : itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run)), element: e, channel });
           }
+          if (reader === null || !readers.get(name)?.has(action)) continue;
+          for (const put of open.values()) {
+            if (read.has(put) || put.lane === reader.lane || ![...atoms(put.element.value, new Set())].some((x) => reader.atoms.has(x))) continue;
+            read.add(put);
+            delivered.push({ put, step: k, receiver: reader.lane });
+          }
         }
       }
     }
-    return { delivered, open: [...pending.values()].flatMap((m) => [...m.values()]) };
+    return { delivered, open: [...pending.values()].flatMap((m) => [...m.values()].filter((put) => !read.has(put))) };
   };
   const routes = new Map<string, Set<string>>();
   for (const t of [...input.corpus, trace]) {
@@ -255,7 +293,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   ];
 
   const cellsAt = (k: number): TraceCell[] => input.columns.map((c) => {
-    const names = namesOf(variableOf(c));
+    const names = namesOf(columnVariable(c));
     const now = columnValue(states[k]!, c);
     const text = now === undefined ? "—" : itfText(now, names);
     return { text, changed: k > 0 && text !== (columnValue(states[k - 1]!, c) === undefined ? "—" : itfText(columnValue(states[k - 1]!, c)!, names)) };
@@ -265,7 +303,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const finalCall = input.callVar === null ? undefined : states[last]!.vars.get(input.callVar);
   if (finalCall !== undefined) atoms(finalCall, focus);
   for (const c of input.columns) {
-    const names = namesOf(variableOf(c));
+    const names = namesOf(columnVariable(c));
     const before = columnValue(states[last - 1]!, c), after = columnValue(states[last]!, c);
     const b = elements(before, names), a = elements(after, names);
     if (b !== null && a !== null) {
@@ -274,7 +312,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     } else if (after !== undefined && (before === undefined || itfText(before, names) !== itfText(after, names))) atoms(after, focus);
   }
   for (const c of input.columns) {
-    for (const e of elements(columnValue(states[last]!, c), namesOf(variableOf(c))) ?? []) {
+    for (const e of elements(columnValue(states[last]!, c), namesOf(columnVariable(c))) ?? []) {
       const own = atoms(e.value, new Set());
       if ([...own].some((x) => focus.has(x))) own.forEach((x) => focus.add(x));
     }
@@ -283,13 +321,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const changing = new Set(states.flatMap((_, k) => k > 0 && cellsAt(k).some((c) => c.changed) ? [k] : []));
   const relevant = (m: (typeof found)[number]): boolean =>
     touchesFocus(m.keys) || changing.has(m.from.step) || (m.to.step !== null && changing.has(m.to.step));
-  const byRoute = new Map<string, (typeof found)[number]>();
-  for (const m of found.filter(relevant)) {
-    const key = `${m.from.lane}\u0000${m.from.step}\u0000${m.to.lane}\u0000${m.to.step}`;
-    const kept = byRoute.get(key);
-    if (kept === undefined || m.label.length > kept.label.length) byRoute.set(key, m);
-  }
-  const messages = [...byRoute.values()];
+  const kept = new Set(found.filter(relevant));
 
   const callOf = (k: number): TraceCall | null => {
     const v = input.callVar === null ? undefined : states[k]!.vars.get(input.callVar);
@@ -301,17 +333,13 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     const args = order.map((f) => fields.has(f) ? itfText(fields.get(f)!, variants) : "?");
     return { contract, operation: op, args, label: `${op}(${args.join(", ")})`, result: result === undefined ? null : itfText(result, variants) };
   };
-  const callAtoms = (k: number): Set<string> => {
-    const v = input.callVar === null ? undefined : states[k]!.vars.get(input.callVar);
-    return v === undefined ? new Set() : atoms(v, new Set());
-  };
 
   if (focus.size > 0 && input.callVar !== null) {
     let grew = true;
     while (grew) {
       grew = false;
       for (let k = last; k >= 1; k--) {
-        const own = callAtoms(k);
+        const own = callAtomsIn(states, k);
         if (own.size > 0 && [...own].some((x) => focus.has(x))) {
           for (const x of own) {
             if (!focus.has(x)) {
@@ -324,11 +352,31 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     }
   }
 
-  const endpoints = new Set(messages.flatMap((m) => [m.from.step, ...(m.to.step === null ? [] : [m.to.step])]));
-  const visible = (k: number): boolean =>
-    k === last || focus.size === 0 || restarts(k).length > 0 || endpoints.has(k)
-    || cellsAt(k).some((c) => c.changed)
-    || (callOf(k) !== null && [...callAtoms(k)].some((x) => focus.has(x)));
+  const shown = new Set<number>();
+  for (let k = 1; k <= last; k++) {
+    if (k === last || focus.size === 0 || restarts(k).length > 0 || changing.has(k) || (callOf(k) !== null && [...callAtomsIn(states, k)].some((x) => focus.has(x)))) shown.add(k);
+  }
+  for (const m of kept) {
+    shown.add(m.from.step);
+    if (m.to.step !== null) shown.add(m.to.step);
+  }
+  let closing = true;
+  while (closing) {
+    closing = false;
+    for (const m of found) {
+      if (kept.has(m) || m.to.step === null || !shown.has(m.to.step)) continue;
+      kept.add(m);
+      shown.add(m.from.step);
+      closing = true;
+    }
+  }
+  const byRoute = new Map<string, (typeof found)[number]>();
+  for (const m of found.filter((x) => kept.has(x))) {
+    const key = `${m.from.lane}\u0000${m.from.step}\u0000${m.to.lane}\u0000${m.to.step}`;
+    const prior = byRoute.get(key);
+    if (prior === undefined || m.label.length > prior.label.length) byRoute.set(key, m);
+  }
+  const messages = [...byRoute.values()];
 
   const rows: TraceRow[] = [{ kind: "initial", cells: cellsAt(0) }];
   let folded: number[] = [];
@@ -338,7 +386,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     folded = [];
   };
   for (let k = 1; k <= last; k++) {
-    if (!visible(k)) { folded.push(k); continue; }
+    if (!shown.has(k)) { folded.push(k); continue; }
     flush();
     const action = resolveAction(states[k]!) ?? "?";
     const restart = restarts(k);

@@ -1,11 +1,114 @@
 // 回放（frame、behavior.call、结局计数）的 check 级突变，形状同 tests/mutations.ts。
 // replay.initial 与 behavior.init 互为冗余：初态不等于 initial 的 Quint 写法必然先被 behavior.init 拦下，而回放只在没有 error 时运行，
 // 所以 replay.initial 没有 check 级突变；它由直接回放夹具（手写轨迹调用 replay()）覆盖。
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { format } from "../../scripts/src/diag";
+import { type SiteDiagram, buildSite } from "../../scripts/src/site";
 import type { Edit, Mutation } from "../mutations";
+import { type Verdict, guarded } from "../verdict";
 
 const LEDGER = "contract/shop.ledger.vdmsl";
 const API = "contract/shop.api.vdmsl";
 const FLOW = "behavior/flow.qnt";
+
+const counterLedger: Edit = {
+  file: LEDGER, find: null,
+  replace: `module shop_ledger
+exports
+  types struct OrderId
+  operations
+    inc : nat ==> ()
+definitions
+types
+  OrderId = token;
+state Ledger of
+  count : nat
+init s == s = mk_Ledger(0)
+end
+operations
+  inc(delta : nat)
+  ext wr count
+  post count = count~ + delta;
+end shop_ledger
+`,
+};
+
+const counterFlow = (tick: string, properties: string): Edit => ({
+  file: FLOW, find: null,
+  replace: `module flow {
+  import contract.* from "../.gen/contract"
+  import shop_ledger as L from "../.gen/contract"
+  var ledger: L::Ledger
+  var depth: int
+  var rare: int
+  var lastCall: Call
+  action init = all { ledger' = L::initial, depth' = 0, rare' = 0, lastCall' = NoCall }
+${tick}
+  action step = tick
+  pure val participant_accounting = Set("tick")
+${properties}
+}
+`,
+});
+
+const incCall = "ledger' = { count: ledger.count + 1 }, lastCall' = shop_ledger(L::inc({ delta: 1 }))";
+
+const pastLimitDesign = (bound: number): readonly Edit[] => [
+  counterLedger,
+  counterFlow(
+    `  action tick = all { depth' = depth + 1, rare' = rare, ${incCall} }`,
+    `  val boundDepth = depth <= ${bound}\n  val safety = boundDepth\n  val witnessPastLimit = depth == 40\n  pure val maxSteps_witnessPastLimit = 45`,
+  ),
+];
+
+const rareBranchDesign: readonly Edit[] = [
+  counterLedger,
+  counterFlow(
+    `  action tick = {\n    nondet x = 0.to(19999).oneOf()\n    all { depth' = depth + 1, rare' = if (x == 0) rare + 1 else rare, ${incCall} }\n  }`,
+    "  val noRare = rare == 0\n  val safety = noRare\n  val witnessRare = rare >= 1",
+  ),
+];
+
+async function siteOf(stage: string, name: string, edits: readonly Edit[]) {
+  const dir = join(stage, name);
+  cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
+  for (const e of edits) writeFileSync(join(dir, e.file), e.replace);
+  return buildSite(join(dir, "structure"));
+}
+
+function htmlOf(diagrams: readonly SiteDiagram[], id: string): string {
+  const content = diagrams.find((d) => d.id === id)?.content;
+  return content?.kind === "html" ? content.html.html : "";
+}
+
+export const verifyCoverSafetyRender = (): Promise<Verdict> =>
+  guarded(async (ok) => {
+    const stage = mkdtempSync("/tmp/ssot-cover-safety-");
+    try {
+      const broken = await siteOf(stage, "violated", pastLimitDesign(35));
+      ok(broken.kind === "ok", `定向模拟违反 safety 时站点照常构建：${broken.diagnostics.map(format).join("\n")}`);
+      if (broken.kind !== "ok") return;
+      const ids = broken.diagrams.map((d) => d.id);
+      ok(ids.includes("trace:flow:violation"), `定向模拟的违例画成 trace:flow:violation：${ids.join(", ")}`);
+      ok(!ids.includes("trace:flow:witnessPastLimit"), `违反 safety 的定向轨迹不算到达覆盖目标：${ids.join(", ")}`);
+      ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `站点诊断含定向模拟的 behavior.run：\n${broken.diagnostics.map(format).join("\n")}`);
+      const wiring = htmlOf(broken.diagrams, "wiring:flow");
+      ok(wiring.includes("存在违例 · 查看故事板 →") && wiring.includes("发现违例 →") && !wiring.includes("全部通过模拟检查"), "接线页把被打破的 boundDepth 标为违例，不再显示全部通过模拟检查");
+      ok(wiring.includes("boundDepth"), "接线页列出被打破的 safety 合取项 boundDepth");
+      const overview = htmlOf(broken.diagrams, "wirings");
+      ok(overview.includes("发现违例") && !overview.includes("底线全部通过"), "接线总览把 flow 标为发现违例");
+
+      const safe = await siteOf(stage, "safe", pastLimitDesign(50));
+      ok(safe.kind === "ok", `全程满足 safety 时站点照常构建：${safe.diagnostics.map(format).join("\n")}`);
+      if (safe.kind !== "ok") return;
+      const safeIds = safe.diagrams.map((d) => d.id);
+      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成覆盖故事板：${safeIds.join(", ")}`);
+      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部通过模拟检查"), "全程满足 safety 时接线页仍显示全部通过模拟检查");
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
 
 /** tests/base 已用生成的 initial 初始化；保留这处编辑只为断言基线确实如此。 */
 const initial: Edit = { file: FLOW, find: "ledger' = L::initial,", replace: "ledger' = L::initial," };
@@ -123,6 +226,34 @@ end shop_ledger
 }
 
 export const mutations: readonly Mutation[] = [
+  {
+    id: "cover-safety-past-limit",
+    expect: "behavior.run",
+    description: "覆盖目标 depth == 40 需要 45 步，途中 depth 36 已违反 safety：定向模拟报 behavior.run，不算到达",
+    edits: pastLimitDesign(35),
+    regen: true,
+    outputIncludes: ["flow 的 safety 在覆盖目标 witnessPastLimit 的定向模拟（45 步上限）中被违反，不算到达该目标", "trace:flow:violation"],
+    outputExcludes: ["witnessPastLimit（定向模拟", "flow 的 safety 被违反；轨迹"],
+  },
+  {
+    id: "cover-safety-rare-branch",
+    expect: "behavior.run",
+    description: "30 步内的低概率分支违反 safety：随机模拟没采到，定向模拟到达时报 behavior.run，不算到达",
+    edits: rareBranchDesign,
+    regen: true,
+    outputIncludes: ["flow 的 safety 在覆盖目标 witnessRare 的定向模拟（30 步上限）中被违反，不算到达该目标"],
+    outputExcludes: ["witnessRare（定向模拟", "flow 的 safety 被违反；轨迹"],
+  },
+  {
+    id: "cover-safety-held",
+    expect: "-",
+    description: "同一 45 步覆盖目标在全程满足 safety 时照常到达并回放",
+    edits: pastLimitDesign(50),
+    regen: true,
+    expectPass: true,
+    outputIncludes: ["witnessPastLimit（定向模拟，41 个状态", "回放 shop_ledger`inc×"],
+    outputExcludes: ["/behavior.run]"],
+  },
   opaqueItemId("replay-opaque-not-yet-specified", "nat -> ItemId", "mkId : nat -> ItemId\n  mkId(x) == is not yet specified"),
   opaqueItemId("replay-opaque-implicit", "nat +> ItemId", "mkId(x : nat) r : ItemId\n  post r = x"),
   {

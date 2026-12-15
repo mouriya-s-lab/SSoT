@@ -47,12 +47,35 @@ process.on("disconnect", () => {
 });
 
 const CHILD_STOP_MS = 10_000;
+const GROUP_POLL_MS = 20;
 let interrupted = false;
+
+function groupMembers(): readonly number[] {
+  const ps = Bun.spawnSync(["ps", "-A", "-o", "pid=,pgid=,stat="], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  if (ps.exitCode !== 0) throw new Error(`ps：${ps.stderr.toString()}`);
+  return ps.stdout.toString().split("\n").flatMap((line) => {
+    const [pid, pgid, stat] = line.trim().split(/\s+/);
+    return Number(pgid) === process.pid && Number(pid) !== process.pid && Number(pid) !== ps.pid && stat !== undefined && !stat.startsWith("Z") ? [Number(pid)] : [];
+  });
+}
+
+async function stopGroupMembers(): Promise<void> {
+  for (let members = groupMembers(); members.length > 0; members = groupMembers()) {
+    for (const pid of members) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch (err) {
+        if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err;
+      }
+    }
+    await Bun.sleep(GROUP_POLL_MS);
+  }
+}
 
 function interrupt(signal: StopSignal, code: 130 | 143): void {
   if (interrupted) return;
   interrupted = true;
-  void Promise.race([shutdownChildren(signal), Bun.sleep(CHILD_STOP_MS)]).then(() => process.exit(code));
+  void Promise.race([shutdownChildren(signal).then(stopGroupMembers), Bun.sleep(CHILD_STOP_MS)]).then(() => process.exit(code));
 }
 
 process.on("SIGINT", () => interrupt("SIGINT", 130));

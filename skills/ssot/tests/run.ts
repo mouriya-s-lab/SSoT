@@ -248,7 +248,7 @@ if (selected.length > 0) {
   );
   const [broker, launchedBrowser, rustExe] = await Promise.all([
     startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
-    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer()) : Promise.resolve(null),
+    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
   ]);
   vdmBroker = broker;

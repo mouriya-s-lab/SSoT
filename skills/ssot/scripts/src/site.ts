@@ -18,7 +18,7 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { BoxDrills, Drill } from "./render/drill";
 import { type HtmlPart, contractSummaryHtml, examplesHtml, theorySummaryHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
-import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/glossary";
+import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, stateQuotes, traceQuoteScope } from "./render/glossary";
 import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type SvgPart, accessSvg, boxSvg, c4Svg, compositionSvg, layersSvg, promisesSvg, propertiesSvg, typesSvg } from "./render/svg";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
@@ -530,11 +530,12 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         if (item.properties.safety) propFormula.set("safety", item.properties.safety.text);
         for (const c of item.properties.conjuncts) propFormula.set(c.name, c.text);
         for (const t of item.properties.targets) propFormula.set(t.name, t.text);
+        const varQuotes = stateQuotes(item.module, quoteScope);
         for (const t of item.traces) {
           const formula = t.kind === "violation"
             ? (item.falsifiedSafety.map((n) => propFormula.get(n)).filter(Boolean).join("\n") || propFormula.get("safety") || null)
             : (propFormula.get(t.target) ?? null);
-          diagrams.push(traceEntry(t, g, traceHtml(t, g, contractNames, contractOps, localFields, quoteScope, formula)));
+          diagrams.push(traceEntry(t, g, traceHtml(t, g, contractNames, contractOps, localFields, quoteScope, varQuotes, formula)));
         }
         diagrams.push(compositionEntry(item.diagram, await compositionSvg(item.diagram, { properties: `properties:${item.diagram.module}`, boxes })));
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
@@ -571,13 +572,14 @@ async function simulate(
   const base = { module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
   const traces: TraceDiagram[] = [];
   const falsifiedSafety: string[] = [];
-  if (run.violation !== null) {
+  const violation = run.violation ?? cover.violation;
+  if (violation !== null) {
     const conjuncts = properties.conjuncts;
-    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, run.violation.states.at(-1)!, conjuncts.map((c) => c.name), virtual?.materialize);
+    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, violation.states.at(-1)!, conjuncts.map((c) => c.name), virtual?.materialize);
     const falsified = conjuncts.filter((_, i) => held[i] === false);
     const shown = falsified.length > 0 ? falsified : properties.safety === null ? [] : [{ name: "safety", comment: properties.safety.comment }];
     for (const s of shown) falsifiedSafety.push(s.name);
-    traces.push(projectTrace({ ...base, target: { kind: "violation", falsified: shown.map((c) => ({ name: c.name, comment: c.comment })) }, columns: columnsOf(shown.map((c) => c.name)), trace: run.violation }));
+    traces.push(projectTrace({ ...base, target: { kind: "violation", falsified: shown.map((c) => ({ name: c.name, comment: c.comment })) }, columns: columnsOf(shown.map((c) => c.name)), trace: violation }));
   }
   const reachedTargets = new Set<string>();
   for (const target of properties.targets) {

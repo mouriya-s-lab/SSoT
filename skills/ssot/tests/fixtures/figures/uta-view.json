@@ -1,0 +1,338 @@
+{
+ "diagram": {
+  "view": "utaView",
+  "title": "UTA 容器图",
+  "description": "UTA 由哪些独立运行单元与存储组成，它们之间以及与外部怎样连接",
+  "nodes": [
+   {
+    "id": "openalice",
+    "element": "openalice",
+    "title": "OpenAlice",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "消费市场事件、驱动 AI 决策并发起交易意图与策略控制的外部智能交易系统",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "autoquant",
+    "element": "autoquant",
+    "title": "AutoQuant v3",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "消费原始数据源与技术指标流进行策略研发与回测的外部量化系统",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "uta",
+    "element": "uta",
+    "title": "UTA",
+    "kind": "system",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "事件驱动的统一交易与行情中枢，隔离只读观察与可写效应",
+    "parent": null,
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "uta.codemodeCli",
+    "element": "uta.codemodeCli",
+    "title": "CodeMode CLI",
+    "kind": "container",
+    "technology": "CLI application",
+    "icon": null,
+    "tags": [],
+    "description": "按上游在线能力自动生成代码化接口，统一对外封装中枢查询与控制能力",
+    "parent": "uta",
+    "group": "group:uta:下游接入",
+    "boundary": false
+   },
+   {
+    "id": "uta.upstream",
+    "element": "uta.upstream",
+    "title": "提供商接入点",
+    "kind": "container",
+    "technology": "Provider integration processes",
+    "icon": null,
+    "tags": [],
+    "description": "对接各提供商接口，将上游数据转为标准化只读数据源并上报能力，承接中枢下发的外部写与查询",
+    "parent": "uta",
+    "group": "group:uta:上游接入",
+    "boundary": false
+   },
+   {
+    "id": "uta.hub",
+    "element": "uta.hub",
+    "title": "中枢引擎",
+    "kind": "container",
+    "technology": "Core event-driven daemon",
+    "icon": null,
+    "tags": [],
+    "description": "协调只读观察流与可写效应边界、驱动盯盘程序与指标计算并维护持久订阅",
+    "parent": "uta",
+    "group": "group:uta:核心中枢",
+    "boundary": false
+   },
+   {
+    "id": "providers",
+    "element": "providers",
+    "title": "交易与行情提供商",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "持有账户、订单、持仓、行情与新闻等原始状态的外部券商、交易所与数据源",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "uta.observationStore",
+    "element": "uta.observationStore",
+    "title": "观察日志存储",
+    "kind": "store",
+    "technology": "Retractable event log",
+    "icon": null,
+    "tags": [],
+    "description": "持久保存只读数据源与派生指标的可撤回、可压缩观察事件流",
+    "parent": "uta",
+    "group": "group:uta:核心中枢",
+    "boundary": false
+   },
+   {
+    "id": "uta.effectStore",
+    "element": "uta.effectStore",
+    "title": "效应日志存储",
+    "kind": "store",
+    "technology": "Append-only event log",
+    "icon": null,
+    "tags": [],
+    "description": "持久保存效应事实、持久订阅进度与程序检查点的只追加日志",
+    "parent": "uta",
+    "group": "group:uta:核心中枢",
+    "boundary": false
+   },
+   {
+    "id": "uta.programHost",
+    "element": "uta.programHost",
+    "title": "盯盘程序宿主",
+    "kind": "container",
+    "technology": "Isolated worker processes",
+    "icon": null,
+    "tags": [],
+    "description": "隔离运行外部或 AI 编写的盯盘程序，消费观察与效应事件并产出信号或受控请求",
+    "parent": "uta",
+    "group": "group:uta:核心中枢",
+    "boundary": false
+   },
+   {
+    "id": "uta.hpcEngine",
+    "element": "uta.hpcEngine",
+    "title": "HPC 指标引擎",
+    "kind": "container",
+    "technology": "Compute process",
+    "icon": null,
+    "tags": [],
+    "description": "消费观察流计算基础与衍生技术指标，向中枢回流指标信号与数据流",
+    "parent": "uta",
+    "group": "group:uta:核心中枢",
+    "boundary": false
+   },
+   {
+    "id": "uta.subscriptionGateway",
+    "element": "uta.subscriptionGateway",
+    "title": "事件订阅端点",
+    "kind": "container",
+    "technology": "MCP / Webhook / Stream gateway",
+    "icon": null,
+    "tags": [],
+    "description": "以 MCP、Webhook 与流协议将只读数据、指标信号与执行进展分发给下游订阅方",
+    "parent": "uta",
+    "group": "group:uta:下游接入",
+    "boundary": false
+   }
+  ],
+  "groups": [
+   {
+    "id": "group:uta:下游接入",
+    "name": "下游接入",
+    "parent": "uta"
+   },
+   {
+    "id": "group:uta:上游接入",
+    "name": "上游接入",
+    "parent": "uta"
+   },
+   {
+    "id": "group:uta:核心中枢",
+    "name": "核心中枢",
+    "parent": "uta"
+   }
+  ],
+  "edges": [
+   {
+    "source": "openalice",
+    "target": "uta.codemodeCli",
+    "label": "发起数据查询、交易意图与控制指令",
+    "relations": [
+     "l382lb"
+    ]
+   },
+   {
+    "source": "autoquant",
+    "target": "uta.subscriptionGateway",
+    "label": "订阅原始与指标数据源",
+    "relations": [
+     "3hki7n"
+    ]
+   },
+   {
+    "source": "uta.upstream",
+    "target": "uta.hub",
+    "label": "上报能力与推送观察流",
+    "relations": [
+     "86x4ya",
+     "5tonec",
+     "cp2l6z"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.upstream",
+    "label": "下发接入配置、发起查询并提交外部写请求与结果核查",
+    "relations": [
+     "ugnq6r",
+     "cnqxbm",
+     "v9kj2o",
+     "1st5evy"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.observationStore",
+    "label": "读写与撤回观察事件流",
+    "relations": [
+     "1vcb980",
+     "1tik6ej",
+     "1qm7ud1",
+     "15aysbc",
+     "cvu53c",
+     "1jm2y64"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.effectStore",
+    "label": "读写效应事实、订阅进度与程序检查点",
+    "relations": [
+     "xctxfo",
+     "19q92ej",
+     "141ynj5",
+     "79p6wp",
+     "1t1qjgt",
+     "1nl1ffn"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.programHost",
+    "label": "投递事件并收回信号与效应请求",
+    "relations": [
+     "14p1nq3",
+     "9x9na6"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.hpcEngine",
+    "label": "分发观察数据并管理指标计算",
+    "relations": [
+     "14olpff",
+     "v0jbx8",
+     "14eljjl"
+    ]
+   },
+   {
+    "source": "uta.hub",
+    "target": "uta.subscriptionGateway",
+    "label": "推送订阅事件、指标信号与执行进展",
+    "relations": [
+     "lax9x7",
+     "npfd30",
+     "1xvnqs"
+    ]
+   },
+   {
+    "source": "uta.hpcEngine",
+    "target": "uta.hub",
+    "label": "回流基础与衍生指标流",
+    "relations": [
+     "1qrbjck",
+     "1r3hw8y"
+    ]
+   },
+   {
+    "source": "uta.subscriptionGateway",
+    "target": "uta.hub",
+    "label": "注册订阅并确认消费进度",
+    "relations": [
+     "1m2ik7l",
+     "yg1r6m"
+    ]
+   },
+   {
+    "source": "uta.codemodeCli",
+    "target": "uta.hub",
+    "label": "读取在线能力并提交查询与受控请求",
+    "relations": [
+     "yihfyb",
+     "1eh1z9i",
+     "vmxjhg",
+     "6vevvn"
+    ]
+   },
+   {
+    "source": "uta.upstream",
+    "target": "providers",
+    "label": "订阅行情、按需查询账户数据并提交外部交易写请求",
+    "relations": [
+     "da7l5e"
+    ]
+   },
+   {
+    "source": "uta.subscriptionGateway",
+    "target": "openalice",
+    "label": "经 MCP 与 Webhook 推送行情信号与执行进展",
+    "relations": [
+     "k30wwd"
+    ]
+   }
+  ]
+ },
+ "drills": [
+  {
+   "of": "uta.hub",
+   "kind": "view",
+   "diagram": "hubView"
+  },
+  {
+   "of": "uta.observationStore",
+   "kind": "box",
+   "diagram": "contract:uta_observationStore"
+  },
+  {
+   "of": "uta.hpcEngine",
+   "kind": "box",
+   "diagram": "contract:uta_hpcEngine"
+  }
+ ]
+}

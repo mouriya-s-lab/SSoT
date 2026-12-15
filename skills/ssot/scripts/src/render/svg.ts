@@ -23,12 +23,14 @@ const SVG_FONT = "'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans
 const esc = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const widthOf = (value: string): number => [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
 
-function wrap(value: string, maxWidth: number): string[] {
+type WordBreak = "anywhere" | "between-words";
+function wrap(value: string, maxWidth: number, words: WordBreak = "anywhere"): string[] {
   const lines: string[] = [];
   let line = "";
   for (const token of value.split(/(\s+)/)) {
     if (line && widthOf(line + token) > maxWidth) { lines.push(line.trimEnd()); line = ""; }
     const next = line ? token : token.trimStart();
+    if (words === "between-words") { line += next; continue; }
     for (const char of next) {
       if (line && widthOf(line + char) > maxWidth) { lines.push(line); line = ""; }
       line += char;
@@ -42,7 +44,7 @@ function text(x: number, y: number, lines: readonly string[], anchor: "start" | 
   return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${lines.map((line, index) => `<tspan x="${x}" dy="${index === 0 ? 0 : lead}">${esc(line)}</tspan>`).join("")}</text>`;
 }
 const sizedWidth = (value: string, size: number): number => widthOf(value) * size / 14;
-const sizedWrap = (value: string, maxWidth: number, size: number): string[] => wrap(value, maxWidth * 14 / size);
+const sizedWrap = (value: string, maxWidth: number, size: number, words: WordBreak = "anywhere"): string[] => wrap(value, maxWidth * 14 / size, words);
 /** 折线在拐点处用半径 r 的圆角连接；r 不超过相邻两段各自长度的一半。 */
 function roundedPath(points: readonly Point[], r = 10): string {
   if (points.length < 2) return "";
@@ -168,6 +170,7 @@ function drillShape(x: number, y: number, kind: DrillKind, locale: SvgLocale = "
 }
 const drillAttrs = (d: Drill, of: string, primary: boolean): string =>
   `class="drill" data-open="${esc(d.diagram)}"${d.node !== null ? ` data-open-node="${esc(d.node)}"` : ""} data-of="${esc(of)}"${primary ? ' data-primary=""' : ""}`;
+const pillBox = (right: number, cy: number, kind: DrillKind, locale: SvgLocale): Rect => ({ x: right - drillWidth(kind, locale), y: cy - DRILL_HEIGHT / 2, width: drillWidth(kind, locale), height: DRILL_HEIGHT });
 function drillPill(right: number, cy: number, d: Drill, of: string, primary: boolean, locale: SvgLocale = "en"): string {
   return `<g ${drillAttrs(d, of, primary)}><title>${locale === "zh" ? `打开${esc(drillLabel(d.kind, locale))}` : `Open ${esc(drillLabel(d.kind, locale))}`}</title>${drillShape(right - drillWidth(d.kind, locale), cy - DRILL_HEIGHT / 2, d.kind, locale)}</g>`;
 }
@@ -363,7 +366,7 @@ export async function compositionSvg(diagram: CompositionDiagram, drills: Compos
     }
   }
   const callLines = (step: string): { readonly call: StepCall; readonly line: string }[] =>
-    (calls.get(step) ?? []).flatMap((call) => sizedWrap(call.kind === "call" ? `calls ${call.contract}.${call.operations.join(", ")}` : `reads ${call.contract}`, 300, 12).map((line) => ({ call, line })));
+    (calls.get(step) ?? []).flatMap((call) => sizedWrap(call.kind === "call" ? `calls ${call.contract}.${call.operations.join(", ")}` : `reads ${call.contract}`, 300, 12, "between-words").map((line) => ({ call, line })));
   const callLink = (call: StepCall) => (name: string): Drill | null =>
     !drills.boxes.has(call.contract) ? null
     : name === call.contract ? { kind: "box", diagram: `box:${call.contract}`, node: null }
@@ -496,11 +499,12 @@ export function propertiesSvg(diagram: PropertiesDiagram): SvgPart {
   ];
   let y = 0, body = "";
   for (const card of cards) {
-    const h = CARD_HEAD + linesHeight(card.lines) + 14;
+    const title = sizedWrap(card.title, inner - (card.note ? sizedWidth(card.note, 12) + 16 : 0), 14), head = CARD_HEAD + (title.length - 1) * Math.round(14 * 1.36);
+    const h = head + linesHeight(card.lines) + 14;
     body += `<g data-node="${esc(card.id)}"><rect x="0" y="${y}" width="${CARD_WIDTH}" height="${h}" rx="8" fill="${card.fill}" stroke="${BEHAVIOR}" stroke-width="1.6"/>`;
-    body += text(16, y + 24, [card.title], "start", 14, "bold");
+    body += text(16, y + 24, title, "start", 14, "bold");
     if (card.note) body += text(CARD_WIDTH - 16, y + 24, [card.note], "end", 12, "normal", MUTED);
-    body += codeLines(16, y + CARD_HEAD, card.lines) + "</g>";
+    body += codeLines(16, y + head, card.lines) + "</g>";
     y += h + CARD_GAP;
   }
   if (cards.length === 0) body += text(16, 24, ["No safety and no coverage targets"], "start", 13, "normal", MUTED);
@@ -532,9 +536,9 @@ const C4_NODE_WIDTH = 248, C4_PERSON_HEAD = 30, C4_STORE_CAP = 12;
 interface C4NodeText { readonly icon: NodeIcon | null; readonly title: string[]; readonly type: string[]; readonly description: string[]; readonly height: number }
 const C4_TYPE_SIZE = 11.5, C4_TYPE_LEAD = 16;
 const C4_BADGE = 34, C4_ICON = 24, C4_BADGE_BAND = 44;
-const c4Icon = (node: C4DiagramNode): NodeIcon => nodeIcon(node, C4_STYLE[node.kind].notation);
+const c4Icon = (node: C4DiagramNode, locale: SvgLocale): NodeIcon => nodeIcon(node, c4Notation(node.kind, locale));
 function c4NodeText(node: C4DiagramNode, locale: SvgLocale = "en"): C4NodeText {
-  const found = c4Icon(node), icon = node.kind === "person" && found.source === "kind" ? null : found;
+  const found = c4Icon(node, locale), icon = node.kind === "person" && found.source === "kind" ? null : found;
   const title = sizedWrap(node.title, C4_NODE_WIDTH - 28, 15);
   const type = sizedWrap(`[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]`, C4_NODE_WIDTH - 28, C4_TYPE_SIZE);
   const description = node.description ? sizedWrap(node.description, C4_NODE_WIDTH - 28, 13) : [];
@@ -591,6 +595,7 @@ function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, ic
 }
 
 const overlaps = (a: Rect, b: Rect, gap = 10): boolean => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+const LABEL_GAP = 4;
 
 type Segment = readonly [Point, Point];
 /** 轴对齐线段是否穿过矩形内部。 */
@@ -602,8 +607,8 @@ const cuts = (r: Rect, [a, b]: Segment): boolean =>
 /**
  * 标签不交给 ELK：ELK 把标签当作层里的占位节点，线为了绕开占位节点会多出拐弯。布局之后，每个标签压在
  * 自己那条线最长的竖段正中，盖住的是自己的线；与已放好的标签、节点、框标题或别的线相撞时沿这段上下滑动，
- * 这段放不下换次长的竖段，再不行换横段；压在线上都放不下，再贴在线的一侧找。哪里都不空，取与别的东西
- * 重叠最少的位置。
+ * 这段放不下换次长的竖段，再不行换横段；压在线上都放不下，再贴在线的一侧找。沿线都不空时，从线上各点向外
+ * 一圈圈找最近的空处：标签之间、标签与节点或标注之间永不重叠。
  */
 function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly ({ readonly width: number; readonly height: number } | null)[], obstacles: readonly Rect[]): (Rect | null)[] {
   const segments = routes.map((points) => points.slice(1).map((b, i): Segment => [points[i]!, b]));
@@ -617,29 +622,46 @@ function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly ({ r
     const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
     const clutter = (r: Rect): number => placed.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0)
       + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0) + others.filter((s) => cuts(r, s)).length * 400;
+    const blocked = (r: Rect): boolean => placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP));
     /** 沿一段线滑动的各个位置：压在线上，或贴在线的两侧。 */
     const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
       const [a, b] = segment, out: Rect[] = [];
       if (Math.abs(a.x - b.x) < 0.5) {
         const top = Math.min(a.y, b.y) + 6, bottom = Math.max(a.y, b.y) - height - 14, mid = (top + bottom) / 2;
         const xs = side === "on" ? [a.x - width / 2] : [a.x + 6, a.x - width - 6];
-        for (let k = 0; k <= 16; k++) for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) if (y >= top && y <= bottom) for (const x of xs) out.push({ x, y, width, height });
+        for (let k = 0; k <= Math.max(16, (bottom - top) / 16); k++) for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) if (y >= top && y <= bottom) for (const x of xs) out.push({ x, y, width, height });
       } else {
         const left = Math.min(a.x, b.x) + 8, right = Math.max(a.x, b.x) - width - 8, mid = (left + right) / 2;
         const ys = side === "on" ? [a.y - height / 2] : [a.y - height - 4, a.y + 4];
-        for (let k = 0; k <= 16; k++) for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) if (x >= left && x <= right) for (const y of ys) out.push({ x, y, width, height });
+        for (let k = 0; k <= Math.max(16, (right - left) / 20); k++) for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) if (x >= left && x <= right) for (const y of ys) out.push({ x, y, width, height });
       }
       return out;
     };
     const vertical = own.filter(([a, b]) => Math.abs(a.x - b.x) < 0.5), horizontal = own.filter(([a, b]) => Math.abs(a.x - b.x) >= 0.5);
     const ordered = [...vertical, ...horizontal];
     const candidates = [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))];
-    const [a, b] = own[0]!;
-    let chosen: Rect = { x: (a.x + b.x) / 2 - width / 2, y: (a.y + b.y) / 2 - height / 2, width, height }, least = Infinity;
+    let chosen: Rect | null = null, least = Infinity;
     for (const r of candidates) {
+      if (blocked(r)) continue;
       const c = clutter(r);
       if (c < least) { chosen = r; least = c; }
       if (c === 0) break;
+    }
+    const anchors = own.flatMap(([a, b]) => {
+      const n = Math.max(1, Math.ceil(length([a, b]) / 40));
+      return Array.from({ length: n + 1 }, (_, k): Point => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }));
+    });
+    for (let radius = 8; chosen === null; radius += 8) {
+      for (const p of anchors) {
+        for (let t = -radius; t < radius; t += 8) {
+          for (const [dx, dy] of [[t, -radius], [radius, t], [-t, radius], [-radius, -t]] as const) {
+            const r = { x: p.x + dx - width / 2, y: p.y + dy - height / 2, width, height };
+            if (blocked(r)) continue;
+            const c = clutter(r);
+            if (c < least) { chosen = r; least = c; }
+          }
+        }
+      }
     }
     placed.push(chosen);
     return chosen;
@@ -744,7 +766,7 @@ interface FrameHeader { readonly id: string; readonly x: number; readonly y: num
 const FRAME_ICON = 18, FRAME_ICON_SPACE = 24;
 const boundaryKind = (node: C4DiagramNode, locale: SvgLocale = "en"): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
 const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: SvgLocale = "en"): FrameHeader =>
-  frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node).url, title: node.title, titleSize: 15, kind: boundaryKind(node, locale), kindSize: 12, ink, backing, note: frameNote(node) });
+  frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node, locale).url, title: node.title, titleSize: 15, kind: boundaryKind(node, locale), kindSize: 12, ink, backing, note: frameNote(node) });
 const frameTitleX = (h: Omit<FrameHeader, "rect">): number => h.x + (h.icon ? FRAME_ICON_SPACE : 0);
 function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
   const kindX = frameTitleX(spec) + sizedWidth(spec.title, spec.titleSize) + 10;
@@ -855,14 +877,23 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   ];
   const ids = [...leaves.map((n) => n.id), ...boundaries.map((n) => n.id), ...diagram.groups.map((g) => g.id)];
   const indexOf = (id: string): number => { const k = ids.indexOf(id); if (k < 0) throw new Error(`视图 ${diagram.view} 的连线引用了图上没有的 ${id}`); return k; };
+  const pillsAt = (box: (id: string) => Rect): { readonly node: C4DiagramNode; readonly drill: Drill; readonly right: number; readonly cy: number }[] =>
+    [...boundaries, ...leaves].flatMap((node) => {
+      const drill = drills.get(node.id);
+      if (drill === undefined) return [];
+      const { x, y, width } = box(node.id);
+      return [{ node, drill, right: x + width - (node.boundary ? 14 : 8), cy: node.kind === "store" ? y + C4_STORE_CAP * 2 + 12 : y + (node.boundary ? 0 : -2) }];
+    });
   const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h, locale)), (box) => ({
     boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
+    pills: pillsAt(box).map((p) => pillBox(p.right, p.cy, p.drill.kind, locale)),
     edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
   }));
+  const placedPills = pillsAt(box);
   const frameHeaders = headersAt(box);
   const leafIcons = leaves.flatMap((n) => { const i = c4NodeText(n, locale).icon; return i ? [{ node: n, icon: i }] : []; });
-  const frameIcons = boundaries.map((n) => ({ node: n, icon: c4Icon(n) }));
+  const frameIcons = boundaries.map((n) => ({ node: n, icon: c4Icon(n, locale) }));
   const drawn = await loadIcons([...leafIcons, ...frameIcons].map(({ icon }) => icon), C4_ICON);
   const icon = (url: string): string => { const markup = drawn.get(url); if (markup === undefined) throw new Error(`图标 ${url} 没有载入`); return markup; };
   const smallIcon = (url: string, x: number, y: number, size: number, color: string): string => `<g transform="translate(${x},${y}) scale(${size / C4_ICON})" color="${color}">${icon(url)}</g>`;
@@ -883,7 +914,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
       + (h.note.length ? text(h.x, h.y + 19, h.note, "start", 12, "normal", MUTED) : "") + "</g>";
   }
   const labelLines = diagram.edges.map((edge) => edge.label ? sizedWrap(edge.label, 150, 12) : ["[...]"]);
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...leaves.map((n) => box(n.id)), ...frameHeaders.map((h) => h.rect)]);
+  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...leaves.map((n) => box(n.id)), ...frameHeaders.map((h) => h.rect), ...placedPills.map((p) => pillBox(p.right, p.cy, p.drill.kind, locale))]);
   for (const [index, points] of routes.entries()) {
     const model = diagram.edges[index]!, attrs = `data-edge="${index}" data-source="${esc(model.source)}" data-target="${esc(model.target)}"`;
     const d = roundedPath(points, 12);
@@ -898,14 +929,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
     const { x, y, width, height } = box(node.id);
     nodes += `<g data-node="${esc(node.id)}">${c4Shape(node, x, y, width, height)}${c4NodeBody(node, x, y, width, icon, locale)}</g>`;
   }
-  let pills = "";
-  for (const node of [...boundaries, ...leaves]) {
-    const d = drills.get(node.id);
-    if (d === undefined) continue;
-    const { x, y, width } = box(node.id);
-    const pillCy = node.kind === "store" ? y + C4_STORE_CAP * 2 + 12 : y + (node.boundary ? 0 : -2);
-    pills += drillPill(x + width - (node.boundary ? 14 : 8), pillCy, d, node.id, true, locale);
-  }
+  const pills = placedPills.map((p) => drillPill(p.right, p.cy, p.drill, p.node.id, true, locale)).join("");
   const area = extent([...ids.map(box), ...frameHeaders.map((h) => h.rect), ...labelBoxes.filter((r): r is Rect => r !== null)], routes);
 
   const items: LegendEntry[] = [];
@@ -920,7 +944,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
     });
   }
   const named = [...leafIcons, ...frameIcons].filter(({ node, icon }) => icon.source !== "kind" || node.kind === "deploymentNode");
-  for (const { url, label } of [...new Map(named.map(({ icon }) => [icon.url, icon])).values()]) {
+  for (const { url, label } of [...new Map(named.map(({ icon }) => [`${icon.url}\u0000${icon.label}`, icon])).values()]) {
     items.push({ swatch: 26, label, draw: (x, base) => smallIcon(url, x, base - 14, 18, "#27272a") });
   }
   const frameSwatch = (fill: string, stroke: string) => (x: number, base: number): string => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${fill}" stroke="${stroke}" stroke-dasharray="4 2"/>`;
@@ -955,14 +979,20 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     edges: diagram.imports.map((i, index) => ({ id: `import${index}`, sources: [i.from], targets: [i.to] })),
   };
   const ids = diagram.modules.map((m) => m.module);
+  const pillsAt = (box: (id: string) => Rect): Rect[] => ids.flatMap((id) => {
+    const d = drills.get(id), r = box(id);
+    return d === undefined ? [] : [pillBox(r.x + r.width - 8, r.y - 2, d.kind, locale)];
+  });
   const { box, routes: raw } = await bestLayout([graph], (box) => ({
     boxes: ids.map((id): RouteBox => ({ kind: "node", rect: box(id) })),
     headers: [],
+    pills: pillsAt(box),
     edges: diagram.imports.map((i) => ({ source: ids.indexOf(i.from), target: ids.indexOf(i.to) })),
   }));
   const at = (module: string): Rect => { const r = box(module); return { ...r, x: r.x + gutter }; };
   const routes = raw.map((points) => points.map((p) => ({ x: p.x + gutter, y: p.y })));
-  const area = extent(ids.map(at), routes);
+  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...ids.map(at), ...pillsAt(at)]);
+  const area = extent([...ids.map(at), ...labelBoxes.filter((r): r is Rect => r !== null)], routes);
   const bandWidth = Math.max(area.x + area.width + 24, 804);
   let bands = "", edges = "", nodes = "", labels = "";
   for (const tier of TIER_ORDER) {
@@ -972,7 +1002,6 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     bands += `<rect x="0" y="${top}" width="${bandWidth}" height="${bottom - top}" rx="8" fill="${TIER_STYLE[tier].band}" stroke="${TIER_STYLE[tier].stroke}" stroke-opacity="0.32"/>`;
     bands += text(18, top + 28, [TIER_STYLE[tier].name], "start", 13.5, "bold", TIER_STYLE[tier].stroke);
   }
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), diagram.modules.map((m) => at(m.module)));
   for (const [index, points] of routes.entries()) {
     const model = diagram.imports[index]!, attrs = `data-edge="${index}" data-source="${esc(model.from)}" data-target="${esc(model.to)}"`;
     const d = roundedPath(points, 12);
@@ -1062,11 +1091,14 @@ export async function typesSvg(diagram: TypesDiagram): Promise<SvgPart> {
   const { box, routes } = boxes.length === 0 ? { box: (id: string): Rect => { throw new Error(`没有类型 ${id}`); }, routes: [] } : await bestLayout([graph], (box) => ({
     boxes: ids.map((id): RouteBox => ({ kind: "node", rect: box(id) })),
     headers: [],
+    pills: [],
     edges: diagram.edges.map((e) => ({ source: ids.indexOf(e.source), target: ids.indexOf(e.target) })),
   }));
-  const rects = ids.map(box), area = extent(rects, routes);
-  let edges = "", nodes = "", labels = "";
+  const rects = ids.map(box);
   const labelBoxes = placeLabels(routes, labelLines.map((l) => l === null ? null : labelSize(l)), rects);
+  const area = extent([...rects, ...labelBoxes.filter((r): r is Rect => r !== null)], routes);
+  const left = Math.min(0, area.x), top = Math.min(0, area.y);
+  let edges = "", nodes = "", labels = "";
   for (const [index, points] of routes.entries()) {
     const model = diagram.edges[index]!, attrs = `data-edge="${index}" data-source="${esc(model.source)}" data-target="${esc(model.target)}"`;
     const d = roundedPath(points, 12);
@@ -1091,7 +1123,7 @@ export async function typesSvg(diagram: TypesDiagram): Promise<SvgPart> {
     ...(["own", "state", "imported"] as const).map((role): LegendEntry => ({ swatch: 30, label: TYPE_STYLE[role].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TYPE_STYLE[role].fill}" stroke="${TYPE_STYLE[role].stroke}"${TYPE_STYLE[role].dash}/>` })),
     { swatch: 30, label: "Uses · via fields", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
   ];
-  return frame(title, `${diagram.element} · each box is a type with its structure; arrows point at the types it uses`, area.x + area.width + 20 + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${edges}${nodes}${labels}</g>`, [shapes, poLegend]);
+  return frame(title, `${diagram.element} · each box is a type with its structure; arrows point at the types it uses`, area.x + area.width - left + 20 + 56, area.y + area.height - top + 160, `<g transform="translate(${28 - left},${95 - top})">${edges}${nodes}${labels}</g>`, [shapes, poLegend]);
 }
 
 const ACCESS_STYLE: Readonly<Record<Access, { readonly fill: string; readonly ink: string; readonly text: string; readonly name: string }>> = {

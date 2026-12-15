@@ -96,6 +96,13 @@ export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): Q
   return { modules, shared };
 }
 
+export function stateQuotes(module: QuintModule, scope: QuoteScope): ReadonlyMap<string, ReadonlyMap<string, string>> {
+  return new Map(module.decls.flatMap((decl) => {
+    const quotes = decl.kind === "var" && decl.varType !== null ? scope.modules.get(decl.varType.module) : undefined;
+    return quotes === undefined ? [] : [[decl.name, quotes] as const];
+  }));
+}
+
 export interface QuintActionMeta {
   readonly title: string;
   readonly description: string;

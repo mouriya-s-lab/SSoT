@@ -106,8 +106,9 @@ async function verifyWitnessRetained(design: string): Promise<void> {
   const flow = join(design, "behavior", "flow.qnt");
   const source = readFileSync(flow, "utf8");
   const original = "entries: ledger.entries.put(o, amt) }";
-  assert.ok(source.includes(original), `Cannot edit ${flow}`);
-  writeFileSync(flow, source.replace(original, "entries: ledger.entries.put(o, amt + 1) }"));
+  const witness = "val witnessBothClosed = ledger.closed.size() == 2\n";
+  assert.ok(source.includes(original) && source.includes(witness), `Cannot edit ${flow}`);
+  writeFileSync(flow, source.replace(original, "entries: ledger.entries.put(o, amt + 1) }").replace(witness, `${witness}  pure val maxSteps_witnessBothClosed = 6\n`));
   const { code, out } = await runSsot(["check", design, "--steps", "1"]);
   const retained = out.match(/；轨迹保留在 (\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
   try {

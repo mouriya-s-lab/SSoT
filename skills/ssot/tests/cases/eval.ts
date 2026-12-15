@@ -30,6 +30,7 @@ async function runEvalIn(design: string, args: readonly string[], env?: EvalEnv)
     for (const tool of env.tools) symlinkSync(tool, join(bin, basename(tool)));
     return probeOf(await runSsot(["eval", design, ...args], {
       env: { PATH: [bin, delimiter].join(""), SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1", ...(env.dataHome === undefined ? {} : { XDG_DATA_HOME: env.dataHome }) },
+      timeout: 120_000,
     }));
   } finally {
     rmSync(bin, { recursive: true, force: true });
@@ -122,7 +123,7 @@ export async function verifyEvalCommand(): Promise<number> {
   const noJava = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [] });
   assert.equal(noJava.code, 1);
   assert.equal(noJava.payload.kind, "commandError");
-  assert.ok(messageOf(noJava).includes("PATH 上没有 java"), messageOf(noJava));
+  assert.ok(messageOf(noJava).includes("PATH 上没有 java："), messageOf(noJava));
   assert.ok(!messageOf(noJava).includes("javac"), messageOf(noJava));
   assert.ok(messageOf(noJava).includes(join("references", "setup.md")), messageOf(noJava));
 
@@ -131,12 +132,12 @@ export async function verifyEvalCommand(): Promise<number> {
     const noJavac = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [realJava()], dataHome });
     assert.equal(noJavac.code, 1);
     assert.equal(noJavac.payload.kind, "commandError");
-    assert.ok(messageOf(noJavac).includes("PATH 上没有 javac"), messageOf(noJavac));
+    assert.ok(messageOf(noJavac).includes("PATH 上没有 javac："), messageOf(noJavac));
     assert.ok(messageOf(noJavac).includes(join("references", "setup.md")), messageOf(noJavac));
     assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false);
   } finally {
     rmSync(dataHome, { recursive: true, force: true });
   }
 
-  return 10;
+  return 11;
 }

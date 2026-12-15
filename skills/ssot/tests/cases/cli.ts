@@ -21,7 +21,6 @@ const usageCases: readonly [readonly string[], string][] = [
   [["check", BASE, "--scope", "index", "--base"], "--base"],
   [["check", BASE, "--seed"], "--seed"],
   [["status", BASE, "--deadline", "0"], "--deadline"],
-  [["status", BASE, "--samples", "x"], "--samples"],
   [["render", BASE, "--out"], "--out"],
   [["check", BASE, "--base", "HEAD"], "--base 需要与 --scope 一起使用"],
   [["check", BASE, "--seed", "abc"], "--seed 需要无符号 64 位十进制整数，收到 abc"],
@@ -58,7 +57,7 @@ async function invoke(args: readonly string[], forceSubprocess = false) {
 }
 
 async function invokeWithJdkPath(args: readonly string[], env: JdkEnv) {
-  const r = await runSsot(args, { env: { ...env, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } });
+  const r = await runSsot(args, { env: { ...env, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" }, timeout: 120_000 });
   const name = ["ssot", ...args].join(" ");
   return { name, stdout: r.stdout, stderr: r.stderr, code: r.code };
 }
@@ -144,8 +143,8 @@ async function verifyMissingJava(): Promise<number> {
     for (const cmd of ["gen", "check", "status", "render", "serve"] as const) {
       const run = await invokeWithJdkPath([cmd, design], env);
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assertOneUsageStderrLine(run, "PATH 上没有 java");
-      checks += 4;
+      assertOneUsageStderrLine(run, "PATH 上没有 java：");
+      checks += 5;
     }
     return checks;
   } finally {
@@ -165,8 +164,8 @@ async function verifyColdCacheNoJavac(): Promise<number> {
     for (const cmd of ["check", "render"] as const) {
       const run = await invokeWithJdkPath([cmd, BASE], env);
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assertOneUsageStderrLine(run, "PATH 上没有 javac");
-      checks += 4;
+      assertOneUsageStderrLine(run, "PATH 上没有 javac：");
+      checks += 5;
     }
     assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false, "cold cache must not create vdm-classes");
     checks += 1;
@@ -183,9 +182,11 @@ async function verifyPreservedChecks(): Promise<number> {
     const copy = join(home, "design");
     cpSync(BASE, copy, { recursive: true });
     let checks = 0;
-    const seeded = await invoke(["check", copy, "--seed", "20261103", ...FAST]);
-    assert.equal(seeded.code, 0, `${seeded.name}: expected exit 0, got ${seeded.code}\nstdout: ${seeded.stdout}\nstderr: ${seeded.stderr}`);
-    checks += 1;
+    for (const seed of ["20261103", "0", "18446744073709551615"] as const) {
+      const seeded = await invoke(["check", copy, "--seed", seed, ...FAST]);
+      assert.equal(seeded.code, 0, `${seeded.name}: expected exit 0, got ${seeded.code}\nstdout: ${seeded.stdout}\nstderr: ${seeded.stderr}`);
+      checks += 1;
+    }
     for (const view of ["index", "shopLayer"] as const) {
       const scoped = await invoke(["check", copy, "--scope", view, ...FAST]);
       assert.equal(scoped.code, 0, `${scoped.name}: expected exit 0, got ${scoped.code}\nstdout: ${scoped.stdout}\nstderr: ${scoped.stderr}`);

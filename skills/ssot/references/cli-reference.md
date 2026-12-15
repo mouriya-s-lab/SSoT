@@ -203,7 +203,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `hotspots` | 热点分析成功 | 不在 git 仓库内或读取 git 历史失败 | 用法错误或路径不存在（`failed` JSON） | — | `130` / `143`（git 子进程随之终止，不打印分析结果） |
 
 - **多解释退出码**：`ssot check` 在存在解释变体时取所有解释中最重的退出码。
-- **信号退出清理**：`gen`/`check`/`status`/`render`/`eval` 收到 SIGINT/SIGTERM 后以 `130`/`143` 退出，`serve` 以 `0` 退出；退出时终止本命令启动的 Quint 与 VDMJ Java 进程并删除自己的临时工作目录（`check` 的轨迹保留规则不变）。
+- **信号退出清理**：`gen`/`check`/`status`/`render`/`eval` 收到 SIGINT/SIGTERM 后以 `130`/`143` 退出，`serve` 以 `0` 退出；退出时终止本命令启动的 Quint 与 VDMJ Java 进程并删除自己的临时目录与暂存目录（`check` 的轨迹保留规则不变）。
 - **`ssot serve` 信号清理**：`serve` 一直运行至收到 Ctrl-C 或 SIGTERM，随后停止文件监视、仅关闭自己启动的 VPN 反向代理（复用的代理不关）、终止运行中的 Quint 与 VDMJ Java 进程、删除自己的 `ssot-site-*` 暂存目录并以 `0` 退出；首次页面尚未画完时亦同。
 
 ## CLI-4 ssot changes 定类与影响传播

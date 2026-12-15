@@ -49,7 +49,7 @@ function cleanupAll(): void {
   if (existsSync(RESULTS) && readdirSync(RESULTS).length === 0) rmSync(RESULTS, { recursive: true, force: true });
 }
 
-const WORKER_STOP_MS = 15_000;
+const WORKER_STOP_MS = 25_000;
 let interrupted: Promise<never> | null = null;
 
 function interrupt(signal: "SIGINT" | "SIGTERM", code: 130 | 143): void {
@@ -302,6 +302,7 @@ if (selected.length > 0) {
             results.push(msg.outcome);
             timings.push({ id: msg.outcome.id, ms: msg.ms });
           }
+          if (interrupted !== null) return;
           if (msg.kind === "ready" || msg.kind === "done") {
             if (!ioStarted) {
               ioStarted = true;

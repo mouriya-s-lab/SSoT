@@ -46,7 +46,7 @@ process.on("disconnect", () => {
   void shutdown();
 });
 
-const CHILD_STOP_MS = 10_000;
+const CHILD_STOP_MS = 20_000;
 const GROUP_POLL_MS = 20;
 const GROUP_SETTLE_MS = 3_000;
 let interrupted = false;
@@ -86,7 +86,13 @@ async function stopGroupMembers(): Promise<void> {
 function interrupt(signal: StopSignal, code: 130 | 143): void {
   if (interrupted) return;
   interrupted = true;
-  void Promise.race([shutdownChildren(signal).then(stopGroupMembers), Bun.sleep(CHILD_STOP_MS)]).then(() => process.exit(code));
+  const stopAll = async (): Promise<void> => {
+    await shutdownChildren(signal);
+    await stopGroupMembers();
+    await shutdownChildren(signal);
+  };
+  const exit = (): never => process.exit(code);
+  void Promise.race([stopAll(), Bun.sleep(CHILD_STOP_MS)]).then(exit, exit);
 }
 
 process.on("SIGINT", () => interrupt("SIGINT", 130));
@@ -99,6 +105,7 @@ process.on("message", (raw: unknown) => {
     return;
   }
   if (msg.kind === "run") {
+    if (interrupted) return;
     const task = byId.get(msg.id);
     if (task === undefined) {
       send({ kind: "done", outcome: { id: msg.id, expect: "-", ok: false, line: `未知夹具 ${msg.id}` }, ms: 0 });

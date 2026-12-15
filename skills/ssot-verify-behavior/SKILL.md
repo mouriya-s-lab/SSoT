@@ -13,11 +13,11 @@ hide: true
 
 | 项 | 内容 |
 |---|---|
-| 输入 | `scope`（`Q`）；`ssot render` 图 `composition:<Q>`、`properties:<Q>`、`trace:<Q>:*` 路径；设计目录路径；`ssot check` 诊断 |
+| 输入 | `scope`（`Q`）；`ssot render` 图 `composition:<Q>`、`properties:<Q>`、`trace:<Q>:*` 路径；设计目录路径；`ssot check --scope <V>` 诊断（`V` 空时为全量 `ssot check <design>` 诊断） |
 | 可读 | 上述各图；`behavior/<Q>.qnt`、各变体及所 import 非生成行为模块；`.gen/contract*.qnt`；`M` 与其依赖理论的导出签名/端口 `pre`/`post`/函数 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 的描述与关系；附着 `REQ-*` 原文与归属行；诊断 |
 | 可改 | 无 |
 | 可运行 | 未给诊断时兜底运行 `ssot check <design> --scope <V>`（`V` 空则全量 `ssot check <design>`） |
-| 输出 | 行为评审发现与逐条 `info` 判断（见 `VBEH-4`） |
+| 输出 | 行为评审发现与逐条 `info` 判断，附所据诊断（见 `VBEH-4`） |
 | 上抛 | 根源在理论（共享值代数或纯函数有误）、契约（缺端口/结局、`post` 与担心不符）或结构（缺关系、职责放错）时，写明对应模块的 `ssot-write-theory`/`ssot-write-contract`/`ssot-write-level` 与 `scope` |
 
 ## VBEH-1 先图后码顺序
@@ -63,6 +63,7 @@ hide: true
   - **归属**：`<skill>` / `<scope>`（或 `用户`）
 
 ### `info` 逐条判断
+- 所据诊断：<派发材料给出的诊断，或兜底运行的 `ssot check --scope <V>` 输出（`V` 空时为全量 `ssot check <design>` 输出）>
 - `<诊断代码> @ <位置> — 是问题 / 不构成问题 — <理由>`（是问题时同步记入发现列表）
 
 ### 零发现核对清单（仅“未发现问题”时填写；多解释时按解释分列）

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { HELP_TOPICS } from "../../scripts/src/help";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
 
@@ -43,6 +44,18 @@ const evalCases = [
   ["shop_ledger", "1", "--bind", "bad"],
   ["shop_ledger", "1", "--nope", "x"],
   ["shop_ledger", "1", "--bind", bind, "--bind", bind],
+];
+
+const globalHelpCases = [["--help"], ["-h"], ["help"]];
+
+const topicHelpCases = [
+  ...HELP_TOPICS.flatMap((topic) => [[topic, "--help"], [topic, "-h"], ["help", topic]].map((args) => ({ topic, args }))),
+  ...["check", "write", "prune"].map((sub) => ({ topic: "explain", args: ["explain", sub, "--help"] })),
+];
+
+const unknownHelpCases: readonly [readonly string[], string][] = [
+  [["help", "nope"], "help 不认识命令 nope"],
+  [["help", "check", "extra"], "help 只接受一个命令名，多出参数 extra"],
 ];
 
 interface JdkEnv {
@@ -176,6 +189,32 @@ async function verifyColdCacheNoJavac(): Promise<number> {
   }
 }
 
+async function verifyHelp(): Promise<number> {
+  const [globals, topics, unknown] = await Promise.all([
+    Promise.all(globalHelpCases.map((args) => invoke(args))),
+    Promise.all(topicHelpCases.map(async ({ topic, args }) => ({ ...await invoke(args), topic }))),
+    Promise.all(unknownHelpCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
+  ]);
+  for (const { name, stdout, code } of globals) {
+    assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
+    for (const topic of HELP_TOPICS) assert.match(stdout, new RegExp(`^  ${topic} `, "m"), `${name}: missing command ${topic}`);
+    for (const section of ["退出码：", "临时工作目录：", "信号："]) assert.ok(stdout.includes(section), `${name}: missing ${section}`);
+    assert.ok(stdout.includes("130") && stdout.includes("143"), `${name}: missing signal exit codes`);
+  }
+  for (const { name, stdout, code, topic } of topics) {
+    assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
+    assert.ok(stdout.startsWith(`ssot ${topic}：`), `${name}: expected ${topic} help`);
+    assert.match(stdout, new RegExp(`^  ssot ${topic}\\b`, "m"), `${name}: missing usage of ${topic}`);
+    assert.ok(stdout.includes("退出码："), `${name}: missing exit codes`);
+  }
+  for (const { name, stdout, code, reason } of unknown) {
+    assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
+    assert.ok(stdout.includes(`用法错误：${reason}`), `${name}: expected 用法错误：${reason}`);
+    assert.match(stdout, /^用法：ssot setup/m, `${name}: missing usage`);
+  }
+  return globals.length + topics.length + unknown.length;
+}
+
 async function verifyPreservedChecks(): Promise<number> {
   const home = mkdtempSync("/tmp/ssot-cli-keep-");
   try {
@@ -200,7 +239,7 @@ async function verifyPreservedChecks(): Promise<number> {
 }
 
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved] = await Promise.all([
+  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved, help] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
@@ -209,6 +248,7 @@ export async function verifyCliUsage(): Promise<number> {
     verifyMissingJava(),
     verifyColdCacheNoJavac(),
     verifyPreservedChecks(),
+    verifyHelp(),
   ]);
 
   for (const { name, stdout, code, reason } of usage) {
@@ -234,5 +274,5 @@ export async function verifyCliUsage(): Promise<number> {
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
     assert.equal(payload.kind, "usageError", `${name}: expected JSON kind usageError`);
   }
-  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved;
+  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved + help;
 }

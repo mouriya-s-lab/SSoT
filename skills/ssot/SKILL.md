@@ -97,9 +97,9 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 多解释模式 `check`/`status` 全跑，`render`/`serve`/`eval`/`gherkin`/`explain` 必传 `--reading <解释名>`；「可改」含全部变体（`READ-1`..`READ-5`）。
 
-## SSOT-5 命令速查与退出码
+## SSOT-5 命令速查与调用约束
 
-`check`/`status`/`render` 设超时、不加 `--verbosity 1`。只收用法行选项，`--seed` 限非负整数，`<design>` 限目录，缺 `java`/`javac` 报一行，皆退 `2`（`eval` 缺工具退 `1`）；收信号杀 Quint/Java/git、删暂存目录。
+`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 53 诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -115,7 +115,8 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot changes --base` | 对比 `<rev>` 定类改动并列受影响下游（`CLI-4`） |
 | `ssot hotspots` | 统计 git 高频文件与协同对，反推 commit 与 issue/PR |
 
-退出码：`check`（`0`过/`1`error/`2`用法或视图错/`3`超时）；`status`（`0`前沿或无/`2`用法错/`3`未做完）；`render`（`0`全导/`1`跳过/`2`用法错）；`eval`（`0`过/`1`错/`2`非法或用法错）；`explain check`（`0`最新/`1`缺/过期/孤立/`2`编译或用法错）。
+- [ ] **设截止时间**：`check`/`status`/`render` 可能运行数分钟，必须设超时运行，不加 `--verbosity 1`。
+- [ ] **退 `3` 不是拒绝**：`check`/`status` 退 `3` 表示验证未在时限内做完，不代表设计被拒绝；如实报告，不当作 error 修。
 
 ## SSOT-6 诊断处置与三方职责
 
@@ -155,7 +156,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 ## SSOT-8 补充程序与参考附录索引
 
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、19 产物 ID、`scope`、缩写
-- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用、13 命令、退出码、`changes`、53 诊断
+- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、53 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：回环/VPN、评论、注释/讲解、路由
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness

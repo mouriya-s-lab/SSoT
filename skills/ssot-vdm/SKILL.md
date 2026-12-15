@@ -239,7 +239,7 @@ ssot eval <design> checkout_ledger \
 
 ## VDM-7 渲染图视图与轻量标注
 
-完整产物表与注释三层分工见 `GLOS-2`、`SERVE-3`、`SERVE-5`（`ssot render` 导出条件见 `CLI-2`）：
+完整产物表与注释三层分工见 `GLOS-2`、`SERVE-3`、`SERVE-5`（`ssot render` 导出条件见 `ssot render --help`）：
 
 - **`layers`（契约分层）**：自上而下呈现 `business → architecture → store → theory`（空层省略），依赖箭头严格向下流入理论层。
 - **`theory:<M>`（理论代数）**：展示模块摘要、QuickCheck 证明义务态势、代数类型与 `inv`、纯折叠/推导函数、`law_*` 与 PO 徽章及导入它的契约模块链接。

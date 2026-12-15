@@ -1,13 +1,4 @@
 #!/usr/bin/env bun
-// ssot 构建驱动：只负责编排各阶段（编译 → 生成 → 跨载体规则 → 行为验证 → 回放）并输出诊断。
-//   ssot setup
-//   ssot gen    <design>
-//   ssot check  <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒]
-//   ssot render <design> [--out <dir>]
-//   ssot serve  <design>
-//   ssot eval     <design> <模块> <表达式> [--bind ...]
-//   ssot status   <design> [--deadline 秒]
-//   ssot hotspots <路径> [--top N] [--since <日期>]
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
@@ -39,6 +30,7 @@ import { type ChangesOptions, parseChangesArgs, runChangesCommand } from "./src/
 import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
 import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
 import { hotspotsCommand } from "./src/hotspots";
+import { type HelpTopic, USAGE, helpText, isHelpTopic } from "./src/help";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
 import { compileBehavior, type QuintError, type QuintModule, type VirtualStage } from "./src/compile/quint";
 import { checkObligations, compileVdm, type EvalItem, looseExamples, shutdownVdmPool, type VdmProject } from "./src/compile/vdm";
@@ -712,11 +704,26 @@ type Command =
 
 type Parsed =
   | { readonly kind: "command"; readonly command: Command }
+  | { readonly kind: "help"; readonly topic: HelpTopic | null }
   | { readonly kind: "usage"; readonly message: string | null }
   | { readonly kind: "evalUsage"; readonly message: string };
 
-const USAGE =
-  "用法：ssot setup | gen <design> | check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] [--reading <解释>] | render <design> [--out <dir>] [--reading <解释>] | serve <design> [--reading <解释>] | gherkin <design> [--out <dir>] [--module <name>] [--json] [--reading <解释>] | explain check <design> [--json] [--module <name>] [--reading <解释>] | explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--reading <解释>] | explain prune <design> [--reading <解释>] | eval <design> <module> <expression> [--bind name=<module>:<expr>:<typeModule>:<typeName>]... [--reading <解释>] | status <design> [--deadline 秒] [--reading <解释>] | changes <design> --base <rev> [--json] [--reading <解释>] | hotspots <path> [--top N] [--since <日期>]";
+const isHelpFlag = (arg: string | undefined): boolean => arg === "--help" || arg === "-h";
+
+const EXPLAIN_SUBCOMMANDS: readonly string[] = ["check", "write", "prune"];
+
+function parseHelp(input: readonly string[]): Parsed | null {
+  const [first, second, third] = input;
+  if (input.length === 1 && (isHelpFlag(first) || first === "help")) return { kind: "help", topic: null };
+  if (first === "help") {
+    if (input.length > 2) return { kind: "usage", message: `help 只接受一个命令名，多出参数 ${third}` };
+    return isHelpTopic(second) ? { kind: "help", topic: second } : { kind: "usage", message: `help 不认识命令 ${second}` };
+  }
+  if (!isHelpTopic(first)) return null;
+  if (input.length === 2 && isHelpFlag(second)) return { kind: "help", topic: first };
+  if (first === "explain" && input.length === 3 && EXPLAIN_SUBCOMMANDS.includes(second!) && isHelpFlag(third)) return { kind: "help", topic: first };
+  return null;
+}
 
 type ReadingFlag =
   | { readonly kind: "ok"; readonly reading: string | null; readonly argv: readonly string[] }
@@ -739,6 +746,8 @@ function takeReading(argv: readonly string[]): ReadingFlag {
 }
 
 function parseCommand(input: readonly string[]): Parsed {
+  const help = parseHelp(input);
+  if (help !== null) return help;
   if (input[0] === "setup" || input[0] === "hotspots") return parseWithReading(input, null);
   const flag = takeReading(input);
   if (flag.kind === "usage") return input[0] === "eval" ? { kind: "evalUsage", message: flag.message } : { kind: "usage", message: flag.message };
@@ -994,6 +1003,9 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
   };
   const parsed = parseCommand(argv);
   switch (parsed.kind) {
+    case "help":
+      console.log(helpText(parsed.topic));
+      return 0;
     case "usage":
       if (parsed.message !== null) console.log(`用法错误：${parsed.message}`);
       console.log(USAGE);

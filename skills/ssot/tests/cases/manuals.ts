@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { RULES } from "../../scripts/src/diag";
+import { HELP_TOPICS } from "../../scripts/src/help";
 import { counted, type Verdict } from "../verdict";
 
 type ManualKind =
@@ -432,36 +433,6 @@ const ACADEMIC_JARGON_RE = /Span\(Set\)|Span\(Graph\)|String Diagram|Anti-Fudge-
 
 const INTERFACE_ROWS = ["输入", "可读", "可改", "可运行", "输出", "上抛"] as const;
 const SEVERITY_TAGS = ["阻塞", "非阻塞", "工具缺陷", "需用户拍板"] as const;
-
-const CLI_COMMANDS_FULL = [
-  "setup",
-  "gen",
-  "check",
-  "render",
-  "serve",
-  "gherkin",
-  "explain check",
-  "explain write",
-  "explain prune",
-  "eval",
-  "status",
-  "changes",
-  "hotspots",
-] as const;
-
-const CLI_COMMANDS_SHORT = [
-  "setup",
-  "gen",
-  "check",
-  "render",
-  "serve",
-  "gherkin",
-  "explain",
-  "eval",
-  "status",
-  "changes",
-  "hotspots",
-] as const;
 
 const UI_QUOTE_ALLOWED_FILES = new Set([
   "skills/ssot/references/glossary.md",
@@ -1122,21 +1093,21 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
           });
         }
       }
-      for (const cmd of CLI_COMMANDS_FULL) {
+      for (const cmd of HELP_TOPICS) {
         checksRun++;
-        if (!content.includes(cmd)) {
+        if (!content.includes(`\`ssot ${cmd} --help\``)) {
           issues.push({
             file: spec.path,
             line: 1,
             rule: "ffi.cli-command",
-            message: `CLI command "${cmd}" missing in cli-reference.md`,
+            message: `CLI command "ssot ${cmd} --help" missing in cli-reference.md`,
           });
         }
       }
     }
 
     if (spec.path === "skills/ssot/SKILL.md") {
-      for (const cmd of CLI_COMMANDS_SHORT) {
+      for (const cmd of HELP_TOPICS) {
         checksRun++;
         const re = new RegExp(`\\bssot\\s+${cmd}\\b`);
         if (!re.test(content)) {

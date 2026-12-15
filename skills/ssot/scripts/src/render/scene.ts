@@ -1254,6 +1254,7 @@ export async function projectC4Scene(
     (b) => ({
       boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: b(id) })),
       headers: headersAt(b),
+      pills: [],
       edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
     }),
   );
@@ -1490,6 +1491,7 @@ export async function projectLayersScene(
   const { box, routes: rawRoutes } = await bestLayout(layerCandidates, (b) => ({
     boxes: ids.map((id): RouteBox => ({ kind: "node", rect: b(id) })),
     headers: [],
+    pills: [],
     edges: layers.imports.map((imp) => ({ source: ids.indexOf(imp.from), target: ids.indexOf(imp.to) })),
   }));
   const shiftedBox = (module: string): Rect => {

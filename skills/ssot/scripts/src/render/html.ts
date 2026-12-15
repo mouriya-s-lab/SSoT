@@ -7,7 +7,7 @@ import type { CompositionDiagram } from "./composition";
 import { type ExamplesDiagram, caseLabels, coverageOf, sameExampleValue, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
-import type { TraceDiagram } from "./trace";
+import { type TraceDiagram, columnVariable, traceCellText, traceValueText } from "./trace";
 import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 import type { GherkinScenarioKind, WorkbenchGherkinFeature, WorkbenchGherkinScenario } from "../viewer/types";
@@ -1084,7 +1084,7 @@ export function wiringOverviewHtml(
       .filter((p) => !p.actions.every((a) => crashSteps.has(a)))
       .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(p.name)}${p.run !== null ? "（会崩溃重启）" : ""}</span>`),
     ...(usedContracts.length > 0
-      ? usedContracts.map((c) => `<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>契约：${esc(contractNames.get(c) ?? c)} ↗</span>`)
+      ? usedContracts.map((c) => `<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>契约：${esc(contractNames.get(c) ?? c)}&nbsp;↗</span>`)
       : []),
   ].join("");
 
@@ -1101,9 +1101,9 @@ export function wiringOverviewHtml(
         if (c.kind === "call") {
           const opsText = c.ops.map((o) => contractOps.get(`${c.contract}.${o}`) ?? o).join("、");
           const nodeAttr = c.ops.length === 1 ? ` data-open-node="${esc(c.ops[0]!)}"` : "";
-          return `<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}"${nodeAttr}>调用 ${esc(cTitle)}·${esc(opsText)} ↗</span>`;
+          return `<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}"${nodeAttr}>调用 ${esc(cTitle)}·${esc(opsText)}&nbsp;↗</span>`;
         }
-        return `<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}">读取 ${esc(cTitle)} ↗</span>`;
+        return `<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}">读取 ${esc(cTitle)}&nbsp;↗</span>`;
       }).join("");
       const seq = String(i + 1).padStart(2, "0");
       const flowCue = i < steps.length - 1 ? STEP_ARROW_SVG : "";
@@ -1205,7 +1205,7 @@ export function wiringOverviewHtml(
       ${glossary.concern.length > 0 ? `<p class="lead"><strong>核心担心：</strong>${esc(glossary.concern.join(" "))}</p>` : ""}
       <div class="meta-bar">
         <span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">← 接线总览</span>
-        ${usedContracts.length > 0 ? `<span>涉及契约：</span>${usedContracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}">${esc(contractNames.get(c) ?? c)} ↗</span>`).join("")}` : ""}
+        ${usedContracts.length > 0 ? `<span>涉及契约：</span>${usedContracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}">${esc(contractNames.get(c) ?? c)}&nbsp;↗</span>`).join("")}` : ""}
       </div>
     </header>
     ${setupNotice}
@@ -1239,16 +1239,6 @@ export function wiringOverviewHtml(
   return wrapDocument(`流程与底线 · ${glossary.title}`, width, estHeight, body);
 }
 
-function readableCellText(text: string, quotes: ReadonlyMap<string, string>): string {
-  if (text === "∅" || text === "—") return "空";
-  let out = text.replaceAll("∅", "空").replaceAll("→", " ↦ ");
-  if (out.startsWith("{") && out.endsWith("}")) out = out.slice(1, -1);
-  for (const [k, v] of quotes) {
-    out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
-  }
-  return out;
-}
-
 function laneSpanStyle(fromIdx: number, toIdx: number, laneCount: number): string {
   if (laneCount <= 1 || fromIdx < 0) return "";
   const endIdx = toIdx >= 0 ? toIdx : fromIdx;
@@ -1273,9 +1263,11 @@ export function traceHtml(
   contractOps: ReadonlyMap<string, string>,
   fieldLabels: ReadonlyMap<string, string>,
   quoteScope: QuoteScope,
+  stateQuotes: ReadonlyMap<string, ReadonlyMap<string, string>>,
   rawFormula: string | null,
 ): HtmlPart {
   const { shared: quotes } = quoteScope;
+  const columnQuotes = diagram.columns.map((c) => stateQuotes.get(columnVariable(c)) ?? quotes);
   const hasColumns = diagram.columns.length > 0;
   const laneCount = Math.max(1, diagram.lanes.length);
   const laneTrack = diagram.lanes.map(() => "minmax(125px, 1fr)").join(" ");
@@ -1303,10 +1295,10 @@ export function traceHtml(
 
   const msgLabel = (label: string): string => {
     const space = label.indexOf(" ");
-    if (space < 0) return readableCellText(label, quotes);
+    if (space < 0) return traceCellText(label, quotes);
     const ch = label.slice(0, space), payload = label.slice(space + 1);
     const chName = colLabel(ch);
-    return `${chName} ${readableCellText(payload, quotes)}`;
+    return `${chName} ${traceCellText(payload, quotes)}`;
   };
   const sentAt = new Map<number, (typeof diagram.messages)[number][]>();
   const recvAt = new Map<number, (typeof diagram.messages)[number][]>();
@@ -1340,7 +1332,7 @@ export function traceHtml(
       case "initial": {
         estimated += 52;
         const stateCells = hasColumns
-          ? `<div class="cell-state">${diagram.columns.map((c, i) => `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span><span>${esc(readableCellText(row.cells[i]!.text, quotes))}</span></div>`).join("")}</div>`
+          ? `<div class="cell-state">${diagram.columns.map((c, i) => `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span><span>${esc(traceCellText(row.cells[i]!.text, columnQuotes[i]!))}</span></div>`).join("")}</div>`
           : "";
         return `<div class="swim-row" style="grid-template-columns:${gridCols}" id="node-step-0" data-node="step:0">
           <div class="cell-step">0</div>
@@ -1355,7 +1347,7 @@ export function traceHtml(
         const stateCells = hasColumns
           ? `<div class="cell-state">${diagram.columns.map((c, i) => {
               const cell = row.cells[i]!;
-              const text = readableCellText(cell.text, quotes);
+              const text = traceCellText(cell.text, columnQuotes[i]!);
               return `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
             }).join("")}</div>`
           : "";
@@ -1378,8 +1370,8 @@ export function traceHtml(
           const opName = row.call.operation ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation) : row.call.label;
           const callQuotes = quoteScope.modules.get(row.call.contract);
           if (callQuotes === undefined) throw new Error(`轨迹调用的 ${row.call.contract} 不是契约模块`);
-          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => readableCellText(a, callQuotes)).join(", ")})` : "";
-          const retText = row.call.result !== null ? `返回：${readableCellText(row.call.result, callQuotes)}` : "";
+          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => traceValueText(a, callQuotes)).join(", ")})` : "";
+          const retText = row.call.result !== null ? `返回：${traceCellText(row.call.result, callQuotes)}` : "";
           const toIdx = laneIndex.get(row.call.contract) ?? -1;
           const spanStyle = laneSpanStyle(fromIdx, toIdx, laneCount);
           barHtml = `<div class="action-bar call"${spanStyle ? ` style="${spanStyle}"` : ""}>
@@ -1424,7 +1416,7 @@ export function traceHtml(
         const stateCells = hasColumns
           ? `<div class="cell-state">${diagram.columns.map((c, i) => {
               const cell = row.cells[i]!;
-              const text = readableCellText(cell.text, quotes);
+              const text = traceCellText(cell.text, columnQuotes[i]!);
               return `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
             }).join("")}</div>`
           : "";

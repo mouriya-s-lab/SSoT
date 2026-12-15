@@ -1,0 +1,277 @@
+{
+ "module": "uta_hub_approvalGate",
+ "element": "uta.hub.approvalGate",
+ "nodes": [
+  {
+   "id": "uta_hub_approvalGate`TicketId",
+   "module": "uta_hub_approvalGate",
+   "name": "TicketId",
+   "category": "type",
+   "shape": {
+    "kind": "alias",
+    "type": "token"
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "uta_hub_approvalGate`Ruling",
+   "module": "uta_hub_approvalGate",
+   "name": "Ruling",
+   "category": "type",
+   "shape": {
+    "kind": "union",
+    "alternatives": [
+     "<Approved>",
+     "<Rejected>"
+    ]
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "uta_hub_approvalGate`CloseReason",
+   "module": "uta_hub_approvalGate",
+   "name": "CloseReason",
+   "category": "type",
+   "shape": {
+    "kind": "union",
+    "alternatives": [
+     "<BasisLost>",
+     "<DecisionRejected>",
+     "<Expired>",
+     "<Released>",
+     "<Unsupported>",
+     "<Withdrawn>"
+    ]
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "uta_hub_approvalGate`DecideVerdict",
+   "module": "uta_hub_approvalGate",
+   "name": "DecideVerdict",
+   "category": "type",
+   "shape": {
+    "kind": "union",
+    "alternatives": [
+     "<Recorded>",
+     "<TicketClosed>",
+     "<VersionConflict>"
+    ]
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "uta_hub_approvalGate`Tickets",
+   "module": "uta_hub_approvalGate",
+   "name": "Tickets",
+   "category": "state",
+   "shape": {
+    "kind": "record",
+    "fields": [
+     {
+      "name": "latestVer",
+      "type": "map TicketId to nat1"
+     },
+     {
+      "name": "basisOf",
+      "type": "map TicketId to set of PosId"
+     },
+     {
+      "name": "envelopeOf",
+      "type": "map TicketId to EnvelopeDraft"
+     },
+     {
+      "name": "submittedVer",
+      "type": "map TicketId to nat1"
+     },
+     {
+      "name": "approvedVer",
+      "type": "map TicketId to nat1"
+     },
+     {
+      "name": "releasedAttempt",
+      "type": "map TicketId to AttemptId"
+     },
+     {
+      "name": "closedReason",
+      "type": "map TicketId to CloseReason"
+     }
+    ]
+   },
+   "inv": {
+    "text": "mk_Tickets(lv, bo, env, sv, av, ra, cr) == ((dom lv) = (dom bo)) and ((forall t in set (dom bo) & (bo(t) <> {})) and (((dom env) = (dom lv)) and (((dom sv) subset (dom lv)) and ((forall t in set (dom sv) & (sv(t) = lv(t))) and (((dom av) subset (dom lv)) and ((forall t in set (dom av) & (av(t) = lv(t))) and ((((dom sv) inter (dom av)) = {}) and (((dom ra) subset (dom av)) and ((forall t1, t2 in set (dom ra) & ((ra(t1) = ra(t2)) => (t1 = t2))) and (((dom cr) subset (dom lv)) and ((((dom sv) inter (dom cr)) = {}) and ((forall t in set (dom ra) & ((t in set (dom cr)) and (cr(t) = <Released>))) and ((forall t in set (dom cr) & ((cr(t) = <Released>) => (t in set (dom ra)))) and (forall t in set (dom cr) & ((cr(t) = <DecisionRejected>) => (t not in set (dom av)))))))))))))))))",
+    "sample": {
+     "trueCount": 1,
+     "falseCount": 7
+    }
+   },
+   "obligations": [
+    {
+     "number": 365,
+     "kind": "TOTAL_FUNCTION",
+     "status": "MAYBE"
+    },
+    {
+     "number": 366,
+     "kind": "MAP_APPLY",
+     "status": "PROVABLE"
+    },
+    {
+     "number": 367,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 368,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 369,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 370,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 371,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 372,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 373,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 374,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 375,
+     "kind": "MAP_APPLY",
+     "status": "MAYBE"
+    },
+    {
+     "number": 376,
+     "kind": "INV_SATISFIABILITY",
+     "status": "PROVABLE"
+    },
+    {
+     "number": 377,
+     "kind": "STATE_INIT",
+     "status": "PROVABLE"
+    }
+   ]
+  },
+  {
+   "id": "uta_observationStore`PosId",
+   "module": "uta_observationStore",
+   "name": "PosId",
+   "category": "type",
+   "shape": {
+    "kind": "alias",
+    "type": "token"
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "envelope_mapping`EnvelopeDraft",
+   "module": "envelope_mapping",
+   "name": "EnvelopeDraft",
+   "category": "type",
+   "shape": {
+    "kind": "record",
+    "fields": [
+     {
+      "name": "schemaVer",
+      "type": "nat1"
+     },
+     {
+      "name": "mode",
+      "type": "ContractMode"
+     },
+     {
+      "name": "presentFields",
+      "type": "set of nat"
+     },
+     {
+      "name": "sourceTags",
+      "type": "set of nat"
+     }
+    ]
+   },
+   "inv": null,
+   "obligations": []
+  },
+  {
+   "id": "uta_hub_writeBoundary`AttemptId",
+   "module": "uta_hub_writeBoundary",
+   "name": "AttemptId",
+   "category": "type",
+   "shape": {
+    "kind": "alias",
+    "type": "token"
+   },
+   "inv": null,
+   "obligations": []
+  }
+ ],
+ "edges": [
+  {
+   "source": "uta_hub_approvalGate`Tickets",
+   "target": "uta_hub_approvalGate`TicketId",
+   "fields": [
+    "latestVer",
+    "basisOf",
+    "envelopeOf",
+    "submittedVer",
+    "approvedVer",
+    "releasedAttempt",
+    "closedReason"
+   ]
+  },
+  {
+   "source": "uta_hub_approvalGate`Tickets",
+   "target": "uta_observationStore`PosId",
+   "fields": [
+    "basisOf"
+   ]
+  },
+  {
+   "source": "uta_hub_approvalGate`Tickets",
+   "target": "envelope_mapping`EnvelopeDraft",
+   "fields": [
+    "envelopeOf"
+   ]
+  },
+  {
+   "source": "uta_hub_approvalGate`Tickets",
+   "target": "uta_hub_writeBoundary`AttemptId",
+   "fields": [
+    "releasedAttempt"
+   ]
+  },
+  {
+   "source": "uta_hub_approvalGate`Tickets",
+   "target": "uta_hub_approvalGate`CloseReason",
+   "fields": [
+    "closedReason"
+   ]
+  }
+ ]
+}

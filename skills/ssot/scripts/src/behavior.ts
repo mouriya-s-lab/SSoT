@@ -23,6 +23,7 @@ export interface Coverage {
   readonly diagnostics: readonly Diagnostic[];
   /** 覆盖目标 → 到达它的轨迹长度（状态数）与耗时。 */
   readonly reached: ReadonlyMap<string, { readonly states: number; readonly ms: number; readonly trace: ItfTrace }>;
+  readonly violation: ItfTrace | null;
 }
 
 /** Only compiler-resolved same-module references participate in scope dependency traversal. */
@@ -44,7 +45,8 @@ function relatedToScope(q: QuintModule, witness: QuintDecl, modules: ReadonlySet
 
 /**
  * 随机模拟不保证走到少见的交错（例如 release 之后才回复的 reserve）。设计在 Quint 里用 `val witness*` 声明必须覆盖的情形；
- * 这里对每个目标做以它为终点的定向模拟（`--invariant not(witness)`，由 Quint 自己求值目标）：到达即得到一条轨迹交给回放。
+ * 这里对每个目标做以它为终点的定向模拟（`--invariant safety` 加以目标为停止条件的观察，由 Quint 自己求值）：途中每个状态都检查 safety，
+ * 违反即报 behavior.run 且不算到达；全程满足 safety 地到达目标才得到一条覆盖轨迹交给回放。
  * 不用 quint verify：Apalache 在这里会把不可达的目标报成可达（见 REPORT §7），
  * 而且在 B2 的契约上被 Quint 0.33.1 的展平器缺陷挡住。
  */
@@ -71,11 +73,17 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
   const traces: ItfTrace[] = [];
   const diagnostics: Diagnostic[] = [];
   const reached = new Map<string, { states: number; ms: number; trace: ItfTrace }>();
+  let violation: ItfTrace | null = null;
   for (const [i, s] of (await Promise.all(searches)).entries()) {
     switch (s.kind) {
       case "reached":
         traces.push(s.trace);
         reached.set(witnesses[i]!.name, { states: s.trace.states.length, ms: s.ms, trace: s.trace });
+        break;
+      case "violated":
+        traces.push(s.trace);
+        diagnostics.push(s.diagnostic);
+        if (violation === null || s.trace.states.length < violation.states.length) violation = s.trace;
         break;
       case "missed":
         diagnostics.push(s.diagnostic);
@@ -84,11 +92,12 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
         assertNever(s);
     }
   }
-  return { traces, diagnostics, reached };
+  return { traces, diagnostics, reached, violation };
 }
 
 type Search =
   | { readonly kind: "reached"; readonly trace: ItfTrace; readonly ms: number }
+  | { readonly kind: "violated"; readonly trace: ItfTrace; readonly diagnostic: Diagnostic }
   | { readonly kind: "missed"; readonly diagnostic: Diagnostic };
 
 type WitnessPlan =
@@ -113,7 +122,8 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
     stage: q.stage,
     virtual: opts.virtual,
     main: q.name,
-    invariant: `not(${w})`,
+    invariant: "safety",
+    stopWhen: w,
     maxSamples: opts.samples,
     nTraces: opts.nTraces && opts.nTraces > 1 ? opts.nTraces : 1,
     maxSteps: steps,
@@ -130,12 +140,20 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
     case "ok":
       return { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.kind}，${ms}ms）`) };
     case "violation": {
-      const violations = out.traces.filter((t) => t.status === "violation");
-      if (violations.some((t) => t.states.length < 2))
+      const bad = out.traces.filter((t) => t.status === "violation").sort((a, b) => a.states.length - b.states.length)[0]!;
+      materializeTrace(bad);
+      const path = bad.states.map((s) => s.action ?? "?").join(" → ");
+      return {
+        kind: "violated",
+        trace: bad,
+        diagnostic: diag("behavior.run", global, at, `${q.name} 的 safety 在覆盖目标 ${w} 的定向模拟（${steps} 步上限）中被违反，不算到达该目标；轨迹 ${bad.file}：${path}；ssot render 与 ssot serve 把它画成 trace:${q.name}:violation`),
+      };
+    }
+    case "observed": {
+      const found = out.traces[0]!;
+      if (found.states.length < 2)
         return { kind: "missed", diagnostic: diag("behavior.call", global, at, `覆盖目标 ${w} 在 init 初态已成立，未经过任何 step；覆盖目标必须经状态推进到达`) };
-      const found = violations.sort((a, b) => a.states.length - b.states.length)[0];
-      if (found) return { kind: "reached", trace: found, ms };
-      return { kind: "missed", diagnostic: diag("replay.incomplete", global, at, `验证不完整：覆盖目标 ${w} 在定向模拟 ${opts.samples} 次 × ${steps} 步内没有到达（${out.kind}，${ms}ms）`) };
+      return { kind: "reached", trace: found, ms };
     }
     case "failed":
       return { kind: "missed", diagnostic: diag("behavior.run", global, at, `${q.name} 的覆盖目标 ${w} 定向模拟出错（${out.status}）：${out.errors.map((e) => e.explanation.trim()).filter((e) => e !== "").join("；") || "Quint 没有给出错误说明"}`) };
@@ -279,6 +297,7 @@ export async function runBehavior(
     case "timeout":
       return { module, traces: [], violation: null, ms, diagnostics: [diag("resource.deadline", global, null, `${module} 的模拟超过截止 ${opts.deadlineMs / 1000}s 被终止；验证未完成`, "warning")] };
     case "ok":
+    case "observed":
       return { module, traces: out.traces, violation: null, ms, diagnostics: [] };
     case "violation": {
       const bad = out.traces.find((t) => t.status === "violation") ?? out.traces.at(-1);

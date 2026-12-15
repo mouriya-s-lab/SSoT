@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { contractExamples } from "../../scripts/src/compile/vdm";
+import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { format } from "../../scripts/src/diag";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { projectExamples } from "../../scripts/src/render/examples";
@@ -686,6 +686,72 @@ export function verifyExampleQuoteTokens(): Promise<Verdict> {
   });
 }
 
+const QUOTE_UNION_CONTRACT = `module quote_marks
+exports
+  types struct Id; struct Mark
+  operations
+    markLate : Id ==> ();
+    seeLate : () ==> ();
+    logKept : () ==> ()
+definitions
+types
+  Id = token;
+  Late = <Late>;
+  Mark = <Absent> | <Early> | <Found> | <Kept> | Late;
+state Board of
+  owner : map Id to Id
+  hold  : set of Id
+  marks : map Id to Mark
+  seen  : set of Mark
+  log   : seq of Mark
+init s == s = mk_Board({|->}, {}, {|->}, {}, [])
+end
+operations
+  markLate(a : Id)
+  ext rd owner
+      wr marks
+  pre a in set dom owner and a not in set dom marks
+  post marks = marks~ munion {a |-> <Late>};
+
+  seeLate()
+  ext wr seen
+  pre <Late> not in set seen
+  post seen = seen~ union {<Late>};
+
+  logKept()
+  ext wr log
+  post log = log~ ^ [<Kept>];
+end quote_marks
+`;
+
+export function verifyExampleQuoteUnions(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const stage = mkdtempSync("/tmp/ssot-examples-quote-union-");
+    try {
+      const file = join(stage, "quote_marks.vdmsl");
+      writeFileSync(file, QUOTE_UNION_CONTRACT);
+      const [module] = await contractExamples([file]);
+      assert.ok(module !== undefined && module.skipped === null, `quote_marks 应有例子：${JSON.stringify(module)}`);
+      const operations: readonly ExampleOperation[] = module.operations;
+      const late = { kind: "quote", text: "Late" }, kept = { kind: "quote", text: "Kept" };
+      const expected: Readonly<Record<string, (after: ExampleValue, args: readonly ExampleValue[]) => boolean>> = {
+        markLate: (after, args) => after.kind === "map" && after.entries.some(([k, v]) => JSON.stringify([k, v]) === JSON.stringify([args[0], late])),
+        seeLate: (after) => after.kind === "set" && after.items.some((v) => JSON.stringify(v) === JSON.stringify(late)),
+        logKept: (after) => after.kind === "seq" && JSON.stringify(after.items.at(-1)) === JSON.stringify(kept),
+      };
+      for (const [name, wrote] of Object.entries(expected)) {
+        const op = operations.find((o) => o.name === name);
+        assert.ok(op !== undefined && op.skipped === null, `缺少 ${name} 的例子：${JSON.stringify(op)}`);
+        const first = op.cases[0];
+        ok(first !== undefined && first.outcomes.length > 0 && first.outcomes.every((o) => wrote(o.after[0]!, first.args)), `${name} 的允许结果写入第 4、5 个引号：${JSON.stringify(op.cases)}`);
+        ok(op.wrongs.length > 0 && op.wrongs.every((w) => w.args !== null), `${name} 有 post 排除的错误做法：${JSON.stringify(op.wrongs)}`);
+      }
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
+}
+
 export const verifications: readonly VerifyCase[] = [
   { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
   { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
@@ -694,4 +760,5 @@ export const verifications: readonly VerifyCase[] = [
   { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
   { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状，形状相同的几种结果注明种数；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
   { id: "examples-quote-token", passed: (checks) => `${checks} 项契约举例板按结构判等：无译名 quote 显示为 <Name>、token 显示为裸文本、换序高亮为变化、错误做法写完整、有译名 quote 仍显示译名；导出图、静态页、workbench 与交互页一致`, run: verifyExampleQuoteTokens },
+  { id: "examples-quote-union", passed: (checks) => `${checks} 项契约举例枚举保留超过 3 个引号的有限引号并集：映射值域、集合与序列元素写入第 4、5 个引号的操作有允许结果与 post 错误做法，状态超出上限时仍保留最小状态`, run: verifyExampleQuoteUnions },
 ];

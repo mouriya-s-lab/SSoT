@@ -45,10 +45,10 @@ import {
   deriveWiringGherkin,
   resolveAuthoredGherkin,
 } from "./gherkin";
-import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary } from "./glossary";
+import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary, stateQuotes } from "./glossary";
 import type { LayerTier } from "./layers";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
-import type { TraceDiagram } from "./trace";
+import { type TraceDiagram, columnVariable, traceCellText, traceValueText } from "./trace";
 import { projectTypes } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 
@@ -233,16 +233,6 @@ function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly sk
     };
   });
   return { mode, skipped: null, columns, allowedCases, refusals, wrongs };
-}
-
-function readableCellText(text: string, quotes: ReadonlyMap<string, string>): string {
-  if (text === "∅" || text === "—") return "空";
-  let out = text.replaceAll("∅", "空").replaceAll("→", " ↦ ");
-  if (out.startsWith("{") && out.endsWith("}")) out = out.slice(1, -1);
-  for (const [k, v] of quotes) {
-    out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
-  }
-  return out;
 }
 
 const normalizeToken = (value: string): string => value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
@@ -1333,6 +1323,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     if (properties.safety) propFormula.set("safety", properties.safety.text);
     for (const c of properties.conjuncts) propFormula.set(c.name, c.text);
     for (const t of properties.targets) propFormula.set(t.name, t.text);
+    const varQuotes = stateQuotes(mod, quoteScope);
 
     const tracesRecord: Record<string, WorkbenchTrace> = {};
     for (const t of traces) {
@@ -1357,11 +1348,12 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       };
       const msgPlainOf = (label: string): string => {
         const space = label.indexOf(" ");
-        if (space < 0) return readableCellText(label, quoteScope.shared);
+        if (space < 0) return traceCellText(label, quoteScope.shared);
         const ch = label.slice(0, space);
         const payload = label.slice(space + 1);
-        return `${colTitleOf(ch)} ${readableCellText(payload, quoteScope.shared)}`;
+        return `${colTitleOf(ch)} ${traceCellText(payload, quoteScope.shared)}`;
       };
+      const columnQuotes = t.columns.map((c) => varQuotes.get(columnVariable(c)) ?? quoteScope.shared);
 
       const sentAt = new Map<number, (typeof t.messages)[number][]>();
       const recvAt = new Map<number, (typeof t.messages)[number][]>();
@@ -1376,7 +1368,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       const rows: WorkbenchTraceStep[] = t.rows.map((row): WorkbenchTraceStep => {
         switch (row.kind) {
           case "initial": {
-            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
             prevCellValues = values;
             return {
               kind: "initial",
@@ -1432,7 +1424,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           case "restart": {
             const stepNum = Math.max(nextStepNum, row.step);
             nextStepNum = stepNum + 1;
-            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
             const prior = prevCellValues;
             prevCellValues = values;
             const firstRestart = row.restarts[0] ?? null;
@@ -1470,7 +1462,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           case "step": {
             const stepNum = Math.max(nextStepNum, row.step);
             nextStepNum = stepNum + 1;
-            const values = t.columns.map((_, i) => readableCellText(row.cells[i]!.text, quoteScope.shared));
+            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
             const prior = prevCellValues;
             prevCellValues = values;
             const callQuotes = row.call ? (quoteScope.modules.get(row.call.contract) ?? quoteScope.shared) : quoteScope.shared;
@@ -1495,8 +1487,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                       operationTitle: row.call.operation
                         ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation)
                         : row.call.label,
-                      argsPlain: (row.call.args ?? []).map((a) => readableCellText(a, callQuotes)),
-                      resultPlain: row.call.result === null ? null : readableCellText(row.call.result, callQuotes),
+                      argsPlain: (row.call.args ?? []).map((a) => traceValueText(a, callQuotes)),
+                      resultPlain: row.call.result === null ? null : traceCellText(row.call.result, callQuotes),
                     },
               sentMessages: (sentAt.get(row.step) ?? []).map((m) => ({
                 toLaneId: m.to.lane,

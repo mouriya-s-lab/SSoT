@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { withTempDir } from "../../scripts/src/tempdir";
+import { onShutdown } from "../shutdown";
 
 const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
@@ -80,7 +82,14 @@ function start(command: "serve" | "check", design: string, extra: readonly strin
     send(signal);
     await settle(expected, signal);
   }
+  const SHUTDOWN_MS = 8_000;
+  const unregister = onShutdown(async (signal) => {
+    if (running()) proc.kill(signal);
+    await Promise.race([proc.exited, Bun.sleep(SHUTDOWN_MS)]);
+    await stop();
+  });
   async function stop(stage?: string) {
+    unregister();
     if (running()) {
       for (const child of await children()) groups.add(child.pgid);
       proc.kill("SIGKILL");
@@ -114,37 +123,35 @@ async function allClean<T>(promises: readonly Promise<T>[]): Promise<void> {
 }
 
 export async function verifyServeSignals(): Promise<number> {
-  const runCase = async (window: "initial" | "rebuild", signal: "SIGINT" | "SIGTERM"): Promise<void> => {
-    const root = mkdtempSync("/tmp/ssot-serve-signal-");
+  const runCase = (window: "initial" | "rebuild", signal: "SIGINT" | "SIGTERM"): Promise<void> => withTempDir("/tmp/ssot-serve-signal-", async (root) => {
     const tag = "Signal";
+    const gitProc = Bun.spawn(["git", "init", "-q", root], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const [gitErr, gitCode] = await Promise.all([new Response(gitProc.stderr).text(), gitProc.exited]);
+    assert.equal(gitCode, 0, gitErr);
+    const design = join(root, "design");
+    cpSync(BASE, design, { recursive: true });
+    if (window === "initial") addSlowWitness(design, 800, tag, 500);
+    const server = start("serve", design);
     try {
-      const gitProc = Bun.spawn(["git", "init", "-q", root], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-      const [gitErr, gitCode] = await Promise.all([new Response(gitProc.stderr).text(), gitProc.exited]);
-      assert.equal(gitCode, 0, gitErr);
-      const design = join(root, "design");
-      cpSync(BASE, design, { recursive: true });
-      if (window === "initial") addSlowWitness(design, 800, tag, 500);
-      const server = start("serve", design);
-      try {
-        if (window === "rebuild") {
-          await until(() => {
-            assert.ok(server.running(), server.output());
-            return server.output().includes("已重画：");
-          }, 180_000, () => `No initial redraw:\n${server.output()}`, 10);
-          addSlowWitness(design, 800, tag, 500);
-          appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
-        }
-        await until(async () => {
-          const quint = (await server.children()).filter(p => p.args.includes("quint"));
-          for (const child of quint) server.groups.add(child.pgid);
-          return quint.length > 0;
-        }, 180_000, () => `No quint process during ${window} build:\n${server.output()}`, 45);
-        await server.interrupt(signal, 0);
-        assert.deepEqual(await server.remaining(), [], `ssot serve ${signal} during ${window} build: quint groups still live`);
-        if (window === "initial") assert.ok(!server.output().includes("已重画："), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
-      } finally { await server.stop(); }
-    } finally { await rm(root, { recursive: true, force: true }); }
-  };
+      if (window === "rebuild") {
+        await until(() => {
+          assert.ok(server.running(), server.output());
+          return server.output().includes("已重画：");
+        }, 180_000, () => `No initial redraw:\n${server.output()}`, 10);
+        addSlowWitness(design, 800, tag, 500);
+        appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
+      }
+      await until(async () => {
+        const quint = (await server.children()).filter(p => p.args.includes("quint"));
+        for (const child of quint) server.groups.add(child.pgid);
+        return quint.length > 0;
+      }, 180_000, () => `No quint process during ${window} build:\n${server.output()}`, 45);
+      await server.interrupt(signal, 0);
+      assert.deepEqual(await server.remaining(), [], `ssot serve ${signal} during ${window} build: quint groups still live`);
+      if (window === "initial") assert.ok(!server.output().includes("已重画："), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
+    } finally { await server.stop(); }
+    return { kind: "discard", value: undefined };
+  });
   await allClean([
     runCase("rebuild", "SIGINT"),
     runCase("rebuild", "SIGTERM"),
@@ -155,43 +162,40 @@ export async function verifyServeSignals(): Promise<number> {
 }
 
 export async function verifyCheckInterrupt(): Promise<number> {
-  await allClean(([["SIGINT", 130], ["SIGTERM", 143]] as const).map(async ([signal, expected]) => {
-    const root = mkdtempSync("/tmp/ssot-interrupt-");
+  await allClean(([["SIGINT", 130], ["SIGTERM", 143]] as const).map(([signal, expected]) => withTempDir("/tmp/ssot-interrupt-", async (root) => {
+    const design = join(root, "design");
+    cpSync(BASE, design, { recursive: true });
+    const check = start("check", design, ["--samples", "50000"]);
+    let stage: string | undefined;
     try {
-      const design = join(root, "design");
-      cpSync(BASE, design, { recursive: true });
-      const check = start("check", design, ["--samples", "50000"]);
-      let stage: string | undefined;
-      try {
-        await until(async () => {
-          const quint = (await check.children()).filter(p => p.args.includes("quint"));
-          if (quint.length === 0) return false;
-          for (const child of quint) {
-            check.groups.add(child.pgid);
-            stage ??= await stageOfPid(child.pid, child.args);
-          }
-          return stage !== undefined;
-        }, 120_000, () => `No running simulation:\n${check.output()}`, 35);
-        assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
-        await check.interrupt(signal, expected);
-        let left: Awaited<ReturnType<typeof check.remaining>> = [];
-        await until(async () => {
-          left = await check.remaining(stage);
-          return left.length === 0;
-        }, 3_000, () => `Processes remain in quint groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(left)}`);
-        assert.ok(!existsSync(stage), `Check interrupted by ${signal} left stage directory ${stage}`);
-      } finally {
-        await check.stop(stage);
-        if (stage) await rm(stage, { recursive: true, force: true });
-      }
-    } finally { await rm(root, { recursive: true, force: true }); }
-  }));
+      await until(async () => {
+        const quint = (await check.children()).filter(p => p.args.includes("quint"));
+        if (quint.length === 0) return false;
+        for (const child of quint) {
+          check.groups.add(child.pgid);
+          stage ??= await stageOfPid(child.pid, child.args);
+        }
+        return stage !== undefined;
+      }, 120_000, () => `No running simulation:\n${check.output()}`, 35);
+      assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
+      await check.interrupt(signal, expected);
+      let left: Awaited<ReturnType<typeof check.remaining>> = [];
+      await until(async () => {
+        left = await check.remaining(stage);
+        return left.length === 0;
+      }, 3_000, () => `Processes remain in quint groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(left)}`);
+      assert.ok(!existsSync(stage), `Check interrupted by ${signal} left stage directory ${stage}`);
+    } finally {
+      await check.stop(stage);
+      if (stage) await rm(stage, { recursive: true, force: true });
+    }
+    return { kind: "discard", value: undefined };
+  })));
   return 6;
 }
 
 export async function verifyZombieGroupInterrupt(): Promise<number> {
-  const root = mkdtempSync("/tmp/ssot-zombie-");
-  try {
+  return withTempDir("/tmp/ssot-zombie-", async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
     addSlowWitness(design, 300, "zombie", 200);
@@ -232,6 +236,6 @@ export async function verifyZombieGroupInterrupt(): Promise<number> {
       await check.stop(stage);
       if (stage) await rm(stage, { recursive: true, force: true });
     }
-  } finally { await rm(root, { recursive: true, force: true }); }
-  return 3;
+    return { kind: "discard", value: 3 };
+  });
 }

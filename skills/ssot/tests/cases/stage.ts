@@ -101,6 +101,26 @@ async function verifyRetained(design: string): Promise<void> {
   }
 }
 
+async function verifyWitnessRetained(design: string): Promise<void> {
+  cpSync(BASE, design, { recursive: true });
+  const flow = join(design, "behavior", "flow.qnt");
+  const source = readFileSync(flow, "utf8");
+  const original = "entries: ledger.entries.put(o, amt) }";
+  const witness = "val witnessBothClosed = ledger.closed.size() == 2\n";
+  assert.ok(source.includes(original) && source.includes(witness), `Cannot edit ${flow}`);
+  writeFileSync(flow, source.replace(original, "entries: ledger.entries.put(o, amt + 1) }").replace(witness, `${witness}  pure val maxSteps_witnessBothClosed = 6\n`));
+  const { code, out } = await runSsot(["check", design, "--steps", "1"]);
+  const retained = out.match(/；轨迹保留在 (\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
+  try {
+    assert.equal(code, 1, out);
+    const trace = out.match(/^error \[[^\]]*\/replay\.post\][^\n]*\n[^\n]*?首例 (\S+?\.itf\.json)#/m)?.[1];
+    assert.ok(trace?.includes("/work/flow.cover."), `replay.post should cite a witness trace:\n${out}`);
+    assert.ok(trace !== undefined && retained !== undefined && trace.startsWith(`${retained}/`) && statSync(trace).isFile(), `Missing retained witness trace ${trace}:\n${out}`);
+  } finally {
+    if (retained) await remove(retained);
+  }
+}
+
 async function verifyCompileErrorDiscard(design: string, replacement: string, files: Readonly<Record<string, string>>, cites: string): Promise<void> {
   cpSync(BASE, design, { recursive: true });
   const flow = join(design, "behavior", "flow.qnt");
@@ -181,6 +201,7 @@ export async function verifyStageCleanup(): Promise<number> {
       verifyDiscard(obsCheck, "check", "--samples", "2", "--steps", "6", "--deadline", "60"),
       verifyDiscard(obsStatus, "status", "--samples", "2", "--steps", "6"),
       verifyRetained(join(scratch, "mutant")),
+      verifyWitnessRetained(join(scratch, "witness")),
       verifyCompileErrorDiscard(join(scratch, "compile-error"), 'import shop_ledger as L from "../.gen/Contract"', {}, ".gen/contract.qnt"),
       verifyCompileErrorDiscard(
         join(scratch, "itf-named-module"),
@@ -202,7 +223,7 @@ export async function verifyStageCleanup(): Promise<number> {
       ),
       verifyBase(join(scratch, "repo")),
     ]);
-    return 8;
+    return 9;
   } finally {
     await remove(scratch);
   }

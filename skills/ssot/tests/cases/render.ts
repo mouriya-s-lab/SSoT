@@ -475,6 +475,9 @@ async function verifyStructureDiagnostic(stage: string, rule: string, edit: (s: 
     `期望 ${rule}，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
 }
 
+const callBarReturns = (html: string): readonly string[] =>
+  [...html.matchAll(/<div class="action-bar call"[^>]*>([\s\S]*?)<\/div>/g)].flatMap((m) => m[1]!.match(/返回：[^<]*/g) ?? []);
+
 async function witnessHtml(dir: string): Promise<string> {
   const site = await buildSite(join(dir, "structure"));
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
@@ -614,7 +617,7 @@ end shop_ledger
 }
 `);
   const html = await witnessHtml(dir);
-  assert.deepEqual(html.match(/返回：(?:账本已终结|接口已受理)/g), ["返回：账本已终结"]);
+  assert.deepEqual(callBarReturns(html), ["返回：账本已终结"]);
 }
 
 async function verifyCompetingImportQuote(stage: string): Promise<void> {
@@ -670,7 +673,7 @@ end shop_api
     return content.html.html;
   };
   const trace = html("trace:flow:witnessDone");
-  assert.deepEqual(trace.match(/返回：[^<]*/g), ["返回：Done"]);
+  assert.deepEqual(callBarReturns(trace), ["返回：Done"]);
   assert.ok(!html("contract:shop_api").includes("报表已归档"), "shop_api 的契约摘要不应显示 shop_reports 的含义");
 }
 
@@ -711,7 +714,7 @@ end shop_ledger
 }
 `);
   const html = await witnessHtml(dir);
-  assert.deepEqual(html.match(/返回：[^<]*/g), ["返回：Not_Found"]);
+  assert.deepEqual(callBarReturns(html), ["返回：Not_Found"]);
 }
 
 async function verifyTransitiveQuote(stage: string, local: boolean): Promise<void> {

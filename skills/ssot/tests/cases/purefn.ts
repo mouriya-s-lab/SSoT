@@ -9,6 +9,7 @@ import { runSsot } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { counted, guarded, type Verdict, type VerifyCase } from "../verdict";
+import { aliasDesign } from "./replay";
 
 const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
@@ -1360,6 +1361,111 @@ export const verifyQuintValueNames = (): Promise<Verdict> =>
     }
   });
 
+const STATE_ORDER_LEDGER = `module shop_ledger
+exports
+  types struct Ledger; struct Alias
+  operations peek : Alias ==> ()
+definitions
+types
+  Alias = Ledger;
+state Ledger of
+  amount : nat
+init s == s = mk_Ledger(0)
+end
+operations
+  peek(x : Alias)
+  post true;
+end shop_ledger
+`;
+
+const stateOrderApi = (element: string): string => `module shop_${element}
+imports
+  from shop_ledger types Ledger renamed Ledger
+exports
+  types struct ApiState
+  operations inspect : Ledger ==> ()
+definitions
+state ApiState of
+  count : nat
+init s == s = mk_ApiState(0)
+end
+operations
+  inspect(x : Ledger)
+  post true;
+end shop_${element}
+`;
+
+function stateOrderModules(qnt: string): ReadonlyMap<string, string> {
+  return new Map([...qnt.matchAll(/^module (\w+) \{\n([\s\S]*?)^\}/gm)].map((m) => [m[1]!, m[2]!] as const));
+}
+
+async function checkStateOrderDesign(element: "api" | "zapi"): Promise<{ readonly api: string; readonly ledger: string }> {
+  const label = `shop.${element}`;
+  const dir = mkdtempSync(`/tmp/ssot-state-order-${element}-`);
+  try {
+    mkdirSync(join(dir, "structure"));
+    mkdirSync(join(dir, "contract"));
+    writeFileSync(join(dir, "structure", "model.c4"), readFileSync(join(BASE, "structure", "model.c4"), "utf8").replace(/\bapi\b/g, element));
+    writeFileSync(join(dir, "contract", "shop.ledger.vdmsl"), STATE_ORDER_LEDGER);
+    writeFileSync(join(dir, "contract", `shop.${element}.vdmsl`), stateOrderApi(element));
+    const gen = await run(["bun", SSOT, "gen", dir]);
+    assert.equal(gen.code, 0, `${label}：ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
+    const file = join(dir, ".gen", "contract.qnt");
+    const typecheck = await run([...quintCommand(), "typecheck", file]);
+    assert.equal(typecheck.code, 0, `${label}：.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
+    const check = await run(["bun", SSOT, "check", dir]);
+    assert.equal(check.code, 0, `${label}：ssot check 退出 ${check.code}：\n${failures(check.out)}`);
+    assert.match(check.out, /PASS 全量/, `${label}：${failures(check.out)}`);
+    const modules = stateOrderModules(readFileSync(file, "utf8"));
+    const api = modules.get(`shop_${element}`);
+    const ledger = modules.get("shop_ledger");
+    assert.ok(api !== undefined && ledger !== undefined, `${label}：.gen/contract.qnt 缺少契约模块 shop_${element} 或 shop_ledger：${[...modules.keys()].join(" ")}`);
+    assert.match(ledger, /^\s*type Ledger\s*=\s*\{\s*amount:\s*int\s*\}/m, `${label}：shop_ledger 没有状态类型 Ledger：\n${ledger}`);
+    assert.match(api, /\|\s*inspect\(\{\s*x:\s*(?:\w+::)*Ledger\s*\}\)/, `${label}：inspect 的 Call 没有引用 shop_ledger 的状态类型 Ledger：\n${api}`);
+    assert.match(ledger, /\|\s*peek\(\{\s*x:\s*(?:\w+::)*(?:Alias|Ledger)\s*\}\)/, `${label}：peek 的 Call 没有引用状态类型 Ledger 或它的同模块别名 Alias：\n${ledger}`);
+    return { api: api.replaceAll(`shop_${element}`, "shop_api"), ledger };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export const verifyStateOrder = (): Promise<Verdict> =>
+  counted(async () => {
+    const first = await checkStateOrderDesign("api");
+    const last = await checkStateOrderDesign("zapi");
+    assert.equal(first.ledger, last.ledger, "shop_ledger 的生成文本随 API 元素排在它之前或之后而不同");
+    assert.equal(first.api, last.api, "API 模块的生成文本随它排在 shop_ledger 之前或之后而不同");
+    return 2;
+  });
+
+async function checkCrossModuleAlias(): Promise<number> {
+  const dir = mkdtempSync("/tmp/ssot-purefn-alias-");
+  try {
+    cpSync(BASE, dir, { recursive: true });
+    for (const e of aliasDesign) {
+      const path = join(dir, e.file);
+      const text = e.find === null ? "" : readFileSync(path, "utf8");
+      assert.ok(e.find === null || text.includes(e.find), `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`);
+      writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
+    }
+    const gen = await run(["bun", SSOT, "gen", dir]);
+    assert.equal(gen.code, 0, `ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
+    const typecheck = await run([...quintCommand(), "typecheck", join(dir, ".gen", "contract.qnt")]);
+    assert.equal(typecheck.code, 0, `.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
+    const check = await run(["bun", SSOT, "check", dir]);
+    assert.doesNotMatch(check.out, /compile\.quint/, `ssot check 报了 compile.quint：\n${failures(check.out)}`);
+    assert.equal(check.code, 0, `ssot check 退出 ${check.code}：\n${failures(check.out)}`);
+    assert.match(check.out, /PASS 全量/, failures(check.out));
+    return 4;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export const verifyCrossModuleAlias = (): Promise<Verdict> => counted(checkCrossModuleAlias);
+
 export const verifications: readonly VerifyCase[] = [
   { id: "purefn-quint-names", passed: (checks) => `${checks} 项函数名、值名、形参名的保留字与内建名表与安装的 Quint 逐项一致断言通过`, run: verifyQuintValueNames },
+  { id: "purefn-cross-module-alias", passed: (checks) => `${checks} 项：shop_api 经别名引用 shop_ledger 的 struct、不带 struct 导出的 token 与并类型，gen 退出 0，生成的 .gen/contract.qnt 通过 quint typecheck，ssot check 通过且输出没有 compile.quint`, run: verifyCrossModuleAlias },
+  { id: "purefn-state-order", passed: (checks) => `${checks} 份仅契约文件次序相反的设计（shop.api 排在 shop.ledger 之前，shop.zapi 之后）里跨模块与同模块的状态类型引用，gen、quint typecheck 与 ssot check 全部通过，两份设计的生成模块文本一致`, run: verifyStateOrder },
 ];

@@ -71,9 +71,12 @@ export interface ExamplesDiagram {
   readonly state: { readonly comment: string; readonly inv: readonly ExampleClauseRow[] } | null;
 }
 
+export const quoteLabel = (name: string, translation: string | undefined): string => translation ?? `<${name}>`;
+
 export function exampleText(value: ExampleValue): string {
   switch (value.kind) {
-    case "token": case "quote": case "bool": case "nil": case "other": return value.text;
+    case "quote": return quoteLabel(value.text, undefined);
+    case "token": case "bool": case "nil": case "other": return value.text;
     case "set": return value.items.length === 0 ? "∅" : `{${value.items.map(exampleText).sort().join(", ")}}`;
     case "seq": return `[${value.items.map(exampleText).join(", ")}]`;
     case "tuple": return `(${value.items.map(exampleText).join(", ")})`;
@@ -83,47 +86,64 @@ export function exampleText(value: ExampleValue): string {
   }
 }
 
-const isEmpty = (value: ExampleValue): boolean =>
+export function sameExampleValue(a: ExampleValue, b: ExampleValue): boolean {
+  switch (a.kind) {
+    case "token": case "quote": case "bool": case "nil": case "other": return b.kind === a.kind && b.text === a.text;
+    case "set": return b.kind === "set" && a.items.every((x) => b.items.some((y) => sameExampleValue(x, y))) && b.items.every((y) => a.items.some((x) => sameExampleValue(x, y)));
+    case "seq": case "tuple": return b.kind === a.kind && a.items.length === b.items.length && a.items.every((x, i) => sameExampleValue(x, b.items[i]!));
+    case "map": return b.kind === "map" && a.entries.every(([k, v]) => hasEntry(b.entries, k, v)) && b.entries.every(([k, v]) => hasEntry(a.entries, k, v));
+    case "record": return b.kind === "record" && a.name === b.name && a.fields.length === b.fields.length && a.fields.every((f, i) => f.name === b.fields[i]!.name && sameExampleValue(f.value, b.fields[i]!.value));
+    default: return assertNever(a);
+  }
+}
+
+const hasEntry = (entries: readonly (readonly [ExampleValue, ExampleValue])[], key: ExampleValue, value: ExampleValue): boolean =>
+  entries.some(([k, v]) => sameExampleValue(k, key) && sameExampleValue(v, value));
+
+export const isEmptyExample = (value: ExampleValue): boolean =>
   (value.kind === "set" || value.kind === "seq") ? value.items.length === 0 : value.kind === "map" ? value.entries.length === 0 : false;
 
 const mentions = (text: string, name: string): boolean => new RegExp(`(?<![\\w\`'])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w'])`).test(text);
 
 /** 一次调用连同读到的状态：只列条件提到的字段和非空字段，全空时写“状态为空”。 */
 function situation(op: string, args: readonly ExampleValue[], fields: readonly string[], before: readonly ExampleValue[], clause: string): string {
-  const shown = fields.flatMap((f, i) => mentions(clause, f) || !isEmpty(before[i]!) ? [`${f} = ${exampleText(before[i]!)}`] : []);
+  const shown = fields.flatMap((f, i) => mentions(clause, f) || !isEmptyExample(before[i]!) ? [`${f} = ${exampleText(before[i]!)}`] : []);
   return `${op}(${args.map(exampleText).join(", ")})${shown.length > 0 ? `，${shown.join("，")}` : fields.length > 0 ? "，状态为空" : ""}`;
 }
 
 /** 两个值的差：集合与映射按元素说多了什么、少了什么、哪一项不同，其余值整体比较。 */
 function difference(field: string, allowed: ExampleValue, wrong: ExampleValue): string[] {
-  const expected = exampleText(allowed), actual = exampleText(wrong);
-  if (expected === actual) return [];
+  if (sameExampleValue(allowed, wrong)) return [];
   switch (allowed.kind) {
     case "set": {
       if (wrong.kind !== "set") break;
-      const a = allowed.items.map(exampleText), w = wrong.items.map(exampleText);
-      const extra = w.filter((x) => !a.includes(x)), missing = a.filter((x) => !w.includes(x));
+      const extra = wrong.items.filter((x) => !allowed.items.some((y) => sameExampleValue(x, y))).map(exampleText);
+      const missing = allowed.items.filter((x) => !wrong.items.some((y) => sameExampleValue(x, y))).map(exampleText);
       return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : [])];
     }
     case "map": {
       if (wrong.kind !== "map") break;
-      const a = new Map(allowed.entries.map(([k, v]) => [exampleText(k), exampleText(v)])), w = new Map(wrong.entries.map(([k, v]) => [exampleText(k), exampleText(v)]));
-      const extra = [...w].filter(([k]) => !a.has(k)).map(([k, v]) => `${k}↦${v}`);
-      const missing = [...a].filter(([k]) => !w.has(k)).map(([k, v]) => `${k}↦${v}`);
-      const changed = [...w].filter(([k, v]) => a.has(k) && a.get(k) !== v).map(([k, v]) => `${field}(${k}) 是 ${v} 而不是 ${a.get(k)}`);
+      const find = (entries: typeof allowed.entries, key: ExampleValue) => entries.find(([k]) => sameExampleValue(k, key));
+      const entryText = ([k, v]: readonly [ExampleValue, ExampleValue]): string => `${exampleText(k)}↦${exampleText(v)}`;
+      const extra = wrong.entries.filter(([k]) => find(allowed.entries, k) === undefined).map(entryText);
+      const missing = allowed.entries.filter(([k]) => find(wrong.entries, k) === undefined).map(entryText);
+      const changed = wrong.entries.flatMap(([k, v]) => {
+        const match = find(allowed.entries, k);
+        return match !== undefined && !sameExampleValue(match[1], v) ? [`${field}(${exampleText(k)}) 是 ${exampleText(v)} 而不是 ${exampleText(match[1])}`] : [];
+      });
       return [...(extra.length > 0 ? [`${field} 多了 ${extra.join(", ")}`] : []), ...(missing.length > 0 ? [`${field} 少了 ${missing.join(", ")}`] : []), ...changed];
     }
     case "seq": case "tuple": case "record": case "token": case "quote": case "bool": case "nil": case "other": break;
     default: return assertNever(allowed);
   }
-  return [`${field} 是 ${actual} 而不是 ${expected}`];
+  return [`${field} 是 ${exampleText(wrong)} 而不是 ${exampleText(allowed)}`];
 }
 
 /** 错误结果与一个允许结果的差；离它同样近的允许结果有几个，就用“或者”并列几种说法。 */
 function wrongText(writes: readonly string[], allowed: readonly ExampleOutcome[], wrong: ExampleOutcome): string {
   return allowed.map((a) => {
     const parts: string[] = [];
-    if (a.result !== null && wrong.result !== null && exampleText(a.result) !== exampleText(wrong.result))
+    if (a.result !== null && wrong.result !== null && !sameExampleValue(a.result, wrong.result))
       parts.push(`返回 ${exampleText(wrong.result)} 而不是 ${exampleText(a.result)}${a.fresh && a.result.kind === "token" ? "（新）" : ""}`);
     writes.forEach((f, i) => parts.push(...difference(f, a.after[i]!, wrong.after[i]!)));
     return parts.join("，");
@@ -208,7 +228,7 @@ function port(op: ExampleOperation | ExampleFunction, kind: ExamplesKind): Examp
         const before = exampleText(c.before[i]!), w = op.writes.indexOf(f);
         if (w < 0) return { text: before, changed: false };
         const after = exampleText(o.after[w]!);
-        return after === before ? { text: `${before} （不变）`, changed: false } : { text: `${before} → ${after}`, changed: true };
+        return sameExampleValue(c.before[i]!, o.after[w]!) ? { text: `${before} （不变）`, changed: false } : { text: `${before} → ${after}`, changed: true };
       }),
     })),
     note: c.outcomes.length === 0
@@ -238,7 +258,7 @@ export function projectExamples(module: ExampleModule, kind: ExamplesKind = "con
     const state = c.state;
     return state === null
       ? { clause: c.text, example: null, note: "在例子范围内找不到违反它的状态" }
-      : { clause: c.text, example: module.fields.flatMap((f, i) => mentions(c.text, f) || !isEmpty(state[i]!) ? [`${f} = ${exampleText(state[i]!)}`] : []).join("，"), note: others(c.alsoFalse, "也不成立") };
+      : { clause: c.text, example: module.fields.flatMap((f, i) => mentions(c.text, f) || !isEmptyExample(state[i]!) ? [`${f} = ${exampleText(state[i]!)}`] : []).join("，"), note: others(c.alsoFalse, "也不成立") };
   });
   return {
     kind, module: module.name, element, skipped: null,

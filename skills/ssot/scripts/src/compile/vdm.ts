@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { basename, delimiter, dirname, join } from "node:path";
 import { cacheEnabled, cacheGet, cacheGetAsync, cacheMemPut, cachePut, recordProfile, runInflight, waitInflight } from "../cache";
 import { type Diagnostic, type Position, assertNever, diag, global } from "../diag";
-import { DATA, vdmClasspath } from "../install";
+import { DATA, jdkTool, vdmClasspath } from "../install";
 import { stripVdmComments } from "../vdm-lex";
 
 const HELPER = join(import.meta.dir, "..", "..", "java", "Vdm.java");
@@ -331,11 +331,12 @@ async function compileHelper(): Promise<string> {
   const root = join(DATA, "vdm-classes");
   const dir = join(root, hasher.digest("hex"));
   if (existsSync(dir)) return dir;
+  const javac = jdkTool("javac");
   mkdirSync(root, { recursive: true });
   const build = mkdtempSync(join(root, ".build-"));
   try {
-    const javac = Bun.spawnSync(["javac", "-cp", classpath, "-d", build, HELPER], { stdout: "pipe", stderr: "pipe" });
-    if (javac.exitCode !== 0) throw new Error(`javac 编译 Vdm.java 失败（${javac.exitCode}）：${javac.stderr.toString().trim()}`);
+    const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, HELPER], { stdout: "pipe", stderr: "pipe" });
+    if (built.exitCode !== 0) throw new Error(`javac 编译 Vdm.java 失败（${built.exitCode}）：${built.stderr.toString().trim()}`);
     try {
       renameSync(build, dir);
     } catch (e) {
@@ -383,7 +384,7 @@ class VdmWorker {
     const jvmArgs = procs !== null
       ? [HELPER_HEAP, "-Xms256m", "-XX:+UseSerialGC", ...tierArgs, `-XX:ActiveProcessorCount=${procs}`]
       : [HELPER_HEAP, "-XX:+UseSerialGC", ...tierArgs];
-    this.proc = Bun.spawn(["java", ...jvmArgs, "-cp", cp, "Vdm", "server"], {
+    this.proc = Bun.spawn([jdkTool("java"), ...jvmArgs, "-cp", cp, "Vdm", "server"], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "ignore",

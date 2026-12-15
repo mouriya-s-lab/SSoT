@@ -99,7 +99,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与退出码
 
-`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。`check`/`status`/`render` 设超时且不加 `--verbosity 1`。详规与 53 诊断见 `CLI-1`..`CLI-5`。
+`check`/`status`/`render` 设超时、不加 `--verbosity 1`。只收用法行选项，`--seed` 限非负整数，`<design>` 限目录，缺 `java`/`javac` 报一行，皆退 `2`（`eval` 缺工具退 `1`）；收信号杀 Quint/Java/git、删暂存目录。
 
 | 命令 | 作用 |
 |---|---|
@@ -111,7 +111,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
 | `ssot explain check\|write\|prune` | 讲解核查、写入与清理 |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
-| `ssot status` | 全量检查按优先级报 `{skill, scope, reason}` 或“没有前沿” |
+| `ssot status` | 全量检查按优先级报 `{skill, scope, reason}`（缺模块仅 `#contract` 叶子）或“没有前沿” |
 | `ssot changes --base` | 对比 `<rev>` 定类改动并列受影响下游（`CLI-4`） |
 | `ssot hotspots` | 统计 git 高频文件与协同对，反推 commit 与 issue/PR |
 
@@ -147,10 +147,10 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 |---|---|---|
 | 结构 | C4 图片路径与顺序 | **不给**设计目录、诊断、需求或任何说明 |
 | 理论 | `layers`、`theory:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>` | 设计目录 + `check` 诊断 |
-| 契约 | `layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时） | 设计目录 + `check --scope` 诊断 |
-| 行为 | `composition:<M>`、`properties:<M>`、`trace:<M>:*` | 设计目录 + `check --scope` 诊断 |
+| 契约 | `layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时） | 设计目录 + `check` 诊断 |
+| 行为 | `composition:<M>`、`properties:<M>`、`trace:<M>:*` | 设计目录 + `check` 诊断 |
 
-评审先 `ssot render` 与对 V `ssot check`（结构除外），多解释每解释一套图注解释名，原样交付。勘探在 git 内先 `ssot:hotspot` 再 `ssot:reader` 附热点报告，原样交付 `ssot:reader` 报告。
+评审先 `ssot render` 与对 V `ssot check`（V 空全量；结构除外），多解释每解释一套图注解释名，原样交付。勘探在 git 内先 `ssot:hotspot` 再 `ssot:reader` 附热点报告，原样交付后者报告。
 
 ## SSOT-8 补充程序与参考附录索引
 

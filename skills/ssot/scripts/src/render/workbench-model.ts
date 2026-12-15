@@ -4,7 +4,6 @@ import type {
   ExampleModule,
   ExampleFunction,
   ExampleOperation,
-  ExampleOutcome,
   ExampleValue,
   ProofObligation,
   VdmModule,
@@ -38,7 +37,7 @@ import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
-import { caseLabels, coverageOf, theoryAllowedNote } from "./examples";
+import { caseLabels, coverageOf, sameExampleValue, theoryAllowedNote } from "./examples";
 import {
   deriveContractGherkin,
   deriveTheoryGherkin,
@@ -48,7 +47,7 @@ import {
 } from "./gherkin";
 import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary } from "./glossary";
 import type { LayerTier } from "./layers";
-import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmExpr, plainVdmType } from "./plain";
+import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import type { TraceDiagram } from "./trace";
 import { projectTypes } from "./types";
 import type { PropertiesDiagram } from "./wiring";
@@ -139,82 +138,6 @@ function tierOf(structure: Structure, fqn: string): LayerTier {
   return e.kind === "store" ? "store" : "architecture";
 }
 
-function formatExampleDisplay(value: ExampleValue, glossary: VdmGlossary): string {
-  switch (value.kind) {
-    case "quote":
-      return glossary.quotes.get(value.text) ?? value.text;
-    case "token":
-    case "bool":
-    case "other":
-      return value.text;
-    case "nil":
-      return "无值";
-    case "set":
-      return value.items.length === 0 ? "空" : value.items.map((x) => formatExampleDisplay(x, glossary)).sort().join("、");
-    case "seq":
-      return value.items.length === 0 ? "空" : `[${value.items.map((x) => formatExampleDisplay(x, glossary)).join("、")}]`;
-    case "tuple":
-      return `(${value.items.map((x) => formatExampleDisplay(x, glossary)).join(", ")})`;
-    case "map":
-      return value.entries.length === 0
-        ? "空"
-        : value.entries
-            .map(([k, v]) => `${formatExampleDisplay(k, glossary)} ↦ ${formatExampleDisplay(v, glossary)}`)
-            .sort()
-            .join("，");
-    case "record":
-      return value.fields
-        .map((f) => `${glossary.fields.get(f.name)?.title ?? f.name}=${formatExampleDisplay(f.value, glossary)}`)
-        .join("，");
-    default:
-      return assertNever(value);
-  }
-}
-
-function formatSituation(
-  opTitle: string,
-  args: readonly ExampleValue[],
-  fields: readonly string[],
-  before: readonly ExampleValue[],
-  glossary: VdmGlossary,
-): string {
-  const argsText = args.map((a) => formatExampleDisplay(a, glossary)).join(", ");
-  const nonEmpty = fields.flatMap((f, i) => {
-    const val = formatExampleDisplay(before[i]!, glossary);
-    return val === "空" ? [] : [`${glossary.fields.get(f)?.title ?? f}为「${val}」`];
-  });
-  const stateNote = nonEmpty.length > 0 ? `，当${nonEmpty.join("、")}时` : fields.length > 0 ? "，当状态为空时" : "";
-  return `调用 ${opTitle}(${argsText})${stateNote}`;
-}
-
-function formatWrongOutcome(
-  writes: readonly string[],
-  allowed: readonly ExampleOutcome[],
-  wrong: ExampleOutcome,
-  glossary: VdmGlossary,
-): string {
-  return allowed
-    .map((a) => {
-      const parts: string[] = [];
-      if (a.result !== null && wrong.result !== null) {
-        const aRes = formatExampleDisplay(a.result, glossary);
-        const wRes = formatExampleDisplay(wrong.result, glossary);
-        if (aRes !== wRes) {
-          parts.push(`错误返回「${wRes}」而非「${aRes}」${a.fresh && a.result.kind === "token" ? "（新标识）" : ""}`);
-        }
-      }
-      writes.forEach((f, i) => {
-        const label = glossary.fields.get(f)?.title ?? f;
-        const aVal = formatExampleDisplay(a.after[i]!, glossary);
-        const wVal = formatExampleDisplay(wrong.after[i]!, glossary);
-        if (aVal !== wVal) parts.push(`「${label}」变成 ${wVal} 而非 ${aVal}`);
-      });
-      return parts.join("，");
-    })
-    .filter(Boolean)
-    .join("；或者 ");
-}
-
 function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
   return {
     number: po.number,
@@ -244,14 +167,14 @@ function poTextSummary(obligations: readonly WorkbenchPO[]): string {
 }
 
 function callOf(title: string, args: readonly ExampleValue[], glossary: VdmGlossary): string {
-  return `${title}(${args.map((a) => formatExampleDisplay(a, glossary)).join(", ")})`;
+  return `${title}(${args.map((a) => plainExampleValue(a, glossary)).join(", ")})`;
 }
 
 function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly skipped: null }>, glossary: VdmGlossary, opTitle: string, mode: WorkbenchExamplePreview["mode"]): WorkbenchExamplePreview {
   const columns = op.fields.map((f) => ({ id: f, title: glossary.fields.get(f)?.title ?? f }));
   const whens = caseLabels(op, {
     fact: (fact) => plainExampleFact(fact, glossary),
-    value: (v) => formatExampleDisplay(v, glossary),
+    value: (v) => plainExampleValue(v, glossary),
     field: (f) => glossary.fields.get(f)?.title ?? f,
     any: "满足调用前提的任意情况",
   });
@@ -262,16 +185,14 @@ function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly sk
       resultPlain:
         o.result === null
           ? null
-          : `${formatExampleDisplay(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`,
+          : `${plainExampleValue(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`,
       diffs: op.fields.map((f, idx) => {
-        const before = formatExampleDisplay(c.before[idx]!, glossary);
         const w = op.writes.indexOf(f);
-        const after = w < 0 ? null : formatExampleDisplay(o.after[w]!, glossary);
         return {
           field: glossary.fields.get(f)?.title ?? f,
-          before,
-          after,
-          changed: after !== null && after !== before,
+          before: plainExampleValue(c.before[idx]!, glossary),
+          after: w < 0 ? null : plainExampleValue(o.after[w]!, glossary),
+          changed: w >= 0 && !sameExampleValue(c.before[idx]!, o.after[w]!),
         };
       }),
     }));
@@ -297,7 +218,7 @@ function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly sk
     return {
       plainClause: plainVdmExpr(rawClause, env),
       rawClause,
-      counterexample: r.args === null ? null : formatSituation(opTitle, r.args, op.fields, r.before, glossary),
+      counterexample: r.args === null ? null : plainExampleSituation(opTitle, r.args, op.fields, r.before, glossary),
     };
   });
   const wrongs = op.wrongs.map((w) => {
@@ -308,7 +229,7 @@ function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly sk
       counterexample:
         w.args === null
           ? null
-          : `${formatSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${formatWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`,
+          : `${plainExampleSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${plainWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`,
     };
   });
   return { mode, skipped: null, columns, allowedCases, refusals, wrongs };
@@ -949,7 +870,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                 c.state === null
                   ? null
                   : rawExample.fields
-                      .map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${formatExampleDisplay(c.state![i]!, glossary)}`)
+                      .map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(c.state![i]!, glossary)}`)
                       .join("，"),
             }))
           : [];

@@ -1,6 +1,7 @@
 // 跨载体之前的结构规则：只看 LikeC4 模型。
 import type { C4Element, Structure, ViewRuleKind } from "../compile/likec4";
 import { type Diagnostic, assertNever, diag, element, global, relation, view } from "../diag";
+import { ICON_SETS, classifyIcon } from "../render/icon";
 import {
   ELEMENT_KINDS,
   GROUP_METADATA,
@@ -203,6 +204,31 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
   return out;
 }
 
+function iconProblem(text: string | null): string | null {
+  if (text === null || text === "none") return null;
+  const classified = classifyIcon(text);
+  switch (classified.kind) {
+    case "icon": return null;
+    case "unsupported": return `图标 ${text} 不是图标库（${ICON_SETS.join("、")}）里的 <集>:<名>，也不是 http(s) 图片地址`;
+    case "missing": return `图标库的 ${classified.set} 集里没有 ${classified.name}（图标 ${text}）`;
+    default: return assertNever(classified);
+  }
+}
+
+function icons(s: Structure): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const e of s.elements.values()) {
+    const problem = iconProblem(e.icon);
+    if (problem !== null) out.push(diag("compile.c4", element(e.fqn), e.at, `元素 ${e.fqn}：${problem}`));
+  }
+  for (const d of s.deployments.values()) {
+    if (d.kind !== "node") continue;
+    const problem = iconProblem(d.icon);
+    if (problem !== null) out.push(diag("compile.c4", global, null, `部署节点 ${d.id}：${problem}`));
+  }
+  return out;
+}
+
 export function structureRules(s: Structure): Diagnostic[] {
-  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...ids(s), ...layering(s), ...views(s)];
+  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...ids(s), ...layering(s), ...views(s), ...icons(s)];
 }

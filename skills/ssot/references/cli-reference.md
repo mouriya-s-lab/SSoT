@@ -12,6 +12,8 @@
 - **被拒参数情形**：
   - 缺少 `<design>` 或必选参数，或 `--scope`、`--base`、`--samples`、`--steps`、`--seed`、`--deadline`、`--out`、`--reading` 缺值。
   - `--samples`、`--steps` 非正整数，或 `--deadline` 非正秒数。
+  - 只接受各命令用法行列出的选项；未知选项、其他子命令的选项与多余位置参数按用法错误退出（`setup` 不接受任何参数）。
+  - `check` 的 `--seed` 必须是 0…18446744073709551615 的无符号 64 位十进制整数；负数、空值、非数字或超出该范围按用法错误退出。
   - `check` 的 `--base` 未与 `--scope` 同时使用。
   - `--reading` 给出了不存在的解释名，或用于没有解释变体的设计。
   - 设计存在解释变体时，`render`、`serve`、`eval`、`gherkin`、`explain` 未传 `--reading`（错误消息列出全部解释名）。
@@ -20,9 +22,12 @@
 - **用法错误输出格式**：
   - 一般命令：先打印 `用法错误：<原因>`，再打印用法行（缺 `<design>` 或 `hotspots` 缺 `<路径>` 时只打印用法行）。
   - `ssot eval`：缺 `<design>`/模块/表达式、出现 `--bind` 以外选项、`--bind` 缺值或格式不对、或两个 `--bind` 同名时，输出 `kind` 为 `usageError` 的 JSON。
-  - `ssot hotspots`：`--top` 非正整数、`--since` 非 git 可识别日期、未知选项或缺值时，只输出 `kind` 为 `failed` 的 JSON。
+  - `ssot hotspots`：`--top` 非正整数、`--since` 非 git 可识别日期、未知选项或缺值（缺值时消息说明该选项需要一个值）、或路径不存在时，只输出 `kind` 为 `failed` 的 JSON。
 - **临时目录与轨迹保留**：`check` 与 `status` 结束后自动删除临时工作目录；仅当输出引用目录中的模拟轨迹文件（`safety` 被违反或回放发现问题）时保留。保留时 `check` 结论行以 `；轨迹保留在 <目录>` 结尾，`status` 不另加文字。
 - **源文件路径还原**：所有命令的诊断、位置与页面中指向设计文件的路径一律还原为设计目录中的源文件路径（解释变体写变体文件名），不出现临时目录路径。
+- **`--scope` 取值**：`check` 的 `--scope` 一律按视图 id 解析，`none` 也是普通视图 id；指到不存在的视图时以 `2` 退出，不跑模拟与回放，仅报出该视图 ID。
+- **`<design>` 目录校验**：`gen`/`check`/`render`/`serve`/`status`/`eval` 的 `<design>` 不是已存在的目录时按用法错误退出（`eval` 输出 `usageError` JSON），且不在该路径创建任何文件。
+- **未安装 JDK 工具**：PATH 缺少 `java`，或需编译 VDM 辅助进程（首次运行或类缓存失效）而缺少 `javac` 时，`gen`/`check`/`status`/`render`/`serve` 打印一行指向 `references/setup.md` 的提示并以 `2` 退出，不打印堆栈；`eval` 输出命令错 JSON 并以 `1` 退出。
 
 ## CLI-2 子命令详细规格
 
@@ -183,22 +188,23 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 
 | 命令 | `0` | `1` | `2` | `3` | `SIGINT` / `SIGTERM` |
 |---|---|---|---|---|---|
-| `setup` | 安装完成且 PATH 正确 | 缺 Java 21+ 或 PATH 被遮蔽 | 用法错误 | — | `130` / `143` |
-| `gen` | 生成完成并清理旧产物 | 编译、环或生成 error | 用法错误 / 未安装 | — | `130` / `143` |
-| `check` | `PASS`（无 error 且未超时） | `FAIL`（至少一项 error） | 用法错误 / 视图不存在 / 未安装 | `INCOMPLETE`（无 error 但有 `resource.deadline`） | `130` / `143`（终止 Quint、删临时目录） |
-| `render` | 全部图表非空导出且无跳过 | 结构失败、图为空或局部层跳过 | 用法错误 / 未安装 | — | `130` / `143` |
-| `serve` | 收到信号后正常退出 | `adeck start` 启动失败 | 用法错误 / 未安装 | — | `0` / `0`（停监视、停 Quint、仅关自启代理） |
+| `setup` | 安装完成且 PATH 正确 | 缺 Java 21+ 或 PATH 被遮蔽 | 用法错误（不接受任何参数） | — | `130` / `143` |
+| `gen` | 生成完成并清理旧产物 | 编译、环或生成 error | 用法错误 / 未安装（含缺 JDK 工具） | — | `130` / `143` |
+| `check` | `PASS`（无 error 且未超时） | `FAIL`（至少一项 error） | 用法错误 / 视图不存在 / 未安装（含缺 JDK 工具） | `INCOMPLETE`（无 error 但有 `resource.deadline`） | `130` / `143`（终止 Quint 与 Java 进程、删临时目录） |
+| `render` | 全部图表非空导出且无跳过 | 结构失败、图为空或局部层跳过 | 用法错误 / 未安装（含缺 JDK 工具） | — | `130` / `143`（终止 Quint 与 Java 进程、删暂存目录） |
+| `serve` | 收到信号后正常退出 | `adeck start` 启动失败 | 用法错误 / 未安装（含缺 JDK 工具） | — | `0` / `0`（停监视、终止 Quint 与 Java 进程、删暂存目录、仅关自启代理） |
 | `gherkin` | 派生或导出成功 | 编译失败或存在跳过层 | 用法错误 / 模块不存在 / 未安装 | — | `130` / `143` |
 | `explain check` | 必选最新且无孤立项 | 存在未讲解、过期或孤立项 | 编译或 JSON 错 / 用法错误 / 未安装 | — | `130` / `143` |
 | `explain write` | 写入成功 | — | 校验/编译/JSON 错 / 用法错误 / 未安装 | — | `130` / `143` |
 | `explain prune` | 清理完成 | — | 编译/JSON 错 / 用法错误 / 未安装 | — | `130` / `143` |
-| `eval` | 求值成功（`value`） | 编译错 / 求值报错 / 命令错 | 用法错（`usageError`）/ 模块未知 / 表达式非法 | — | `130` / `143` |
-| `status` | 报出前沿或「没有前沿」 | — | 用法错误 / 未安装 | 「验证没有做完」（超时且无高优先级 error） | `130` / `143`（终止 Quint、删临时目录） |
+| `eval` | 求值成功（`value`） | 编译错 / 求值报错 / 命令错（含缺 JDK 工具） | 用法错（`usageError`）/ 模块未知 / 表达式非法 | — | `130` / `143` |
+| `status` | 报出前沿或「没有前沿」 | — | 用法错误 / 未安装（含缺 JDK 工具） | 「验证没有做完」（超时且无高优先级 error） | `130` / `143`（终止 Quint 与 Java 进程、删临时目录） |
 | `changes` | 比较完成 | 基线或工作区 VDM 编译/合成失败 | 用法错误 / 非 git 仓库 / `<rev>` 无效 | — | `130` / `143` |
-| `hotspots` | 热点分析成功 | 路径不存在或 git 历史失败 | 用法错误（`failed` JSON） | — | `130` / `143` |
+| `hotspots` | 热点分析成功 | 不在 git 仓库内或读取 git 历史失败 | 用法错误或路径不存在（`failed` JSON） | — | `130` / `143`（git 子进程随之终止，不打印分析结果） |
 
-- **多解释退出码**：`ssot check` 在存在解释变体时取所有解释中最重的退出码；`--scope` 指到不存在的视图时以 `2` 退出，不跑模拟与回放，仅报出该视图 ID。
-- **`ssot serve` 信号清理**：`serve` 一直运行至收到 Ctrl-C 或 SIGTERM，随后停止文件监视、仅关闭自己启动的 VPN 反向代理（复用的代理不关）、终止运行中的 Quint 进程并以 `0` 退出；首次页面尚未画完时亦同。
+- **多解释退出码**：`ssot check` 在存在解释变体时取所有解释中最重的退出码。
+- **信号退出清理**：`gen`/`check`/`status`/`render`/`eval` 收到 SIGINT/SIGTERM 后以 `130`/`143` 退出，`serve` 以 `0` 退出；退出时终止本命令启动的 Quint 与 VDMJ Java 进程并删除自己的临时目录与暂存目录（`check` 的轨迹保留规则不变）。
+- **`ssot serve` 信号清理**：`serve` 一直运行至收到 Ctrl-C 或 SIGTERM，随后停止文件监视、仅关闭自己启动的 VPN 反向代理（复用的代理不关）、终止运行中的 Quint 与 VDMJ Java 进程、删除自己的 `ssot-site-*` 暂存目录并以 `0` 退出；首次页面尚未画完时亦同。
 
 ## CLI-4 ssot changes 定类与影响传播
 
@@ -228,7 +234,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
-| `compile.c4` | error | LikeC4 语法、引用或工作区编译错误 | `ssot-write-level` / `ssot-write-deploy` |
+| `compile.c4` | error | LikeC4 语法、引用或工作区编译错误；不支持的图标集（`tech`/`bootstrap`/`aws`/`azure`/`gcp` 以外且非 http(s) 地址）或不存在的图标 | `ssot-write-level` / `ssot-write-deploy` |
 | `compile.vdm` | error / warning | VDMJ 语法/类型错、`init` 求值失败或 VDM 辅助工具错 | `ssot-write-theory` / `ssot-write-contract` |
 | `compile.quint` | error | Quint 行为模块编译错、模块名不符文件名或生成文件类型错 | `ssot-write-behavior` |
 | `reading.name` | error | `@<解释>` 命名非法、`requirements.md` 建变体或解释名冲突 | 对应载体写作 skill |
@@ -281,7 +287,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `behavior.call` | error | 无可运行模块、缺/多 `Call` 变量、缺 `safety`/`witness*`、`maxSteps_` 非正整数、初态即达见证或非对应 `Call` 改契约态 | `ssot-write-behavior` |
 | `behavior.assume` | error | 行为模块中声明了 `assume` 语句 | `ssot-write-behavior` |
 | `behavior.init` | error | Quint `init` 未用 `<模块>::initial` 直接初始化契约状态变量 | `ssot-write-behavior` |
-| `behavior.participant` | error | `participant_<id>` 非法、动作未归属或重复归属参与者，或 `run_<id>` 非整数状态变量 | `ssot-write-behavior` |
+| `behavior.participant` | error | `participant_<id>` 非法、动作未归属或重复归属参与者；`step` 非顶层 `any { ... }` 分发或单动作直接调用（`all { a, b }`、`if ... else`、内联 `all` 或经 `any` 动作包裹）；或 `run_<id>` 非整数状态变量 | `ssot-write-behavior` |
 | `behavior.run` | error | Quint 模拟失败、违反 `val safety` 或定向见证模拟失败 | `ssot-write-behavior` |
 | `replay.initial` | error | 回放轨迹初态（第 0 步）不等于 VDM `state init` 初值 | `ssot-write-behavior` |
 | `replay.pre` | error | 回放调用时 VDM `pre_<操作>` 为假（或前置/构造错） | `ssot-write-behavior` |
@@ -302,7 +308,7 @@ ssot hotspots <路径> [--top N] [--since <日期>]
 | `hint.export` | info | 导出的 VDM 定义无 VDM 引用方、无 Quint 使用方且无外部/actor 连入 | 评审确认是否冗余导出 |
 | `hint.single-business` | info | 非 `#business` VDM 定义仅被单个 `#business` 模块引用 | 评审确认是否属单业务泄漏 |
 | `hint.struct-unread` | info | 导出的 `struct` 类型没有任何引用方或行为模块读取其字段/分支 | 评审确认是否应退回不透明类型 |
-| `hint.string` | info | 导出 VDM 类型结构中出现 `seq of char` | 评审确认是否应改用 `token` 或具体结构 |
+| `hint.string` | info | 导出 VDM 类型结构中出现 `seq of char` 或 `seq1 of char`，提示消息写明实际命中的形式 | 评审确认是否应改用 `token` 或具体结构 |
 | `hint.sampled` | info | 类型 `inv`、状态 `inv`、`pre` 或 `post` 在 QuickCheck 抽样中全真或全假 | 评审确认是否退化或不可满足 |
 | `hint.state-unused` | info | VDM 状态分量从未被任何操作写入，或从未被任何操作/`inv` 读取 | 评审确认是否冗余状态 |
 | `hint.no-ext` | info | 隐式 VDM 操作未声明 `ext` 子句 | 评审确认是否漏写读写边界 |

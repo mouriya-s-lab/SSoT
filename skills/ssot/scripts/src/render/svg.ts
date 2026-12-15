@@ -863,7 +863,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   const frameHeaders = headersAt(box);
   const leafIcons = leaves.flatMap((n) => { const i = c4NodeText(n, locale).icon; return i ? [{ node: n, icon: i }] : []; });
   const frameIcons = boundaries.map((n) => ({ node: n, icon: c4Icon(n) }));
-  const drawn = await loadIcons([...leafIcons, ...frameIcons].map(({ icon }) => icon.url), C4_ICON);
+  const drawn = await loadIcons([...leafIcons, ...frameIcons].map(({ icon }) => icon), C4_ICON);
   const icon = (url: string): string => { const markup = drawn.get(url); if (markup === undefined) throw new Error(`图标 ${url} 没有载入`); return markup; };
   const smallIcon = (url: string, x: number, y: number, size: number, color: string): string => `<g transform="translate(${x},${y}) scale(${size / C4_ICON})" color="${color}">${icon(url)}</g>`;
   let frames = "", headers = "", edges = "", nodes = "", labels = "";

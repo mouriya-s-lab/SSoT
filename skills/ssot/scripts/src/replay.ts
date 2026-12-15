@@ -5,6 +5,7 @@ import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
 import { type EvalBind, type EvalResult, type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, evaluate, vdmPosition } from "./compile/vdm";
 import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
+import { bindType } from "./gen/binding";
 import { MODEL_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
 import { type ItfTrace, type ItfValue, materializeTrace } from "./itf";
 import { elementOfModule } from "./model";
@@ -23,7 +24,6 @@ export interface ReplayInput {
 
 type Op = Extract<VdmDefinition, { category: "operation" }>;
 type State = Extract<VdmDefinition, { category: "state" }>;
-type Named = Extract<VdmDefinition, { category: "type" | "state" }>;
 
 class Unrenderable extends Error {}
 
@@ -38,8 +38,7 @@ interface Rendered {
 
 function renderer(project: VdmProject) {
   const mod = new Map(project.modules.map((m) => [m.name, m]));
-  const namedType = (module: string, name: string): Named | undefined =>
-    mod.get(module)?.definitions.find((x): x is Named => (x.category === "type" || x.category === "state") && x.name === name);
+  const namedType = (module: string, name: string) => bindType(mod.get(module), name);
   /** 不透明值：使用方模块不是定义模块时，在定义模块里构造（inner），以该类型绑定进来。 */
   const opaqueBind = (module: string, typeModule: string, typeName: string, inner: string, binds: EvalBind[]): string => {
     if (typeModule === module) return inner;
@@ -103,15 +102,13 @@ function renderer(project: VdmProject) {
       case "ref": {
         const d = namedType(t.module, t.name);
         if (!d) throw new Unrenderable(`找不到类型 ${t.module}\`${t.name}`);
-        if (d.category === "state")
-          return `mk_${t.module}\`${d.name}(${d.fields.map((f) => r(f.type, field(v, f.name, what), `${what}.${f.name}`, fieldHint(d.name, f.name))).join(", ")})`;
         const enc = opaqueEncoding(project, t.module, t.name);
-        if (enc === null) return render(module, d.type, v, d.name, what, binds, "definition");
+        if (enc === null) return render(module, d.type, v, t.name, what, binds, "definition");
         // 不透明类型：在定义模块里经 (i) 公开构造入口或 (ii) 结构构造。
         const inner =
           enc.kind === "constructor"
-            ? `${enc.fn}(${enc.params.map((p) => render(t.module, p.type, field(v, p.name!, what), fieldHint(d.name, p.name!), `${what}.${p.name}`, binds)).join(", ")})`
-            : render(t.module, enc.underlying, v, d.name, what, binds, "definition");
+            ? `${enc.fn}(${enc.params.map((p) => render(t.module, p.type, field(v, p.name!, what), fieldHint(t.name, p.name!), `${what}.${p.name}`, binds)).join(", ")})`
+            : render(t.module, enc.underlying, v, t.name, what, binds, "definition");
         return opaqueBind(module, t.module, t.name, inner, binds);
       }
       case "char":
@@ -200,7 +197,6 @@ function renderer(project: VdmProject) {
         if (seen.has(key)) return false;
         const d = namedType(t.module, t.name);
         if (d === undefined) return false;
-        if (d.category === "state") return v.kind === "record" && v.module === t.module && v.name === d.name;
         const next = new Set(seen);
         next.add(key);
         return accepts(d.type, v, next);
@@ -269,7 +265,6 @@ function renderer(project: VdmProject) {
       case "ref": {
         const d = namedType(t.module, t.name);
         if (!d) throw new Unrenderable(`找不到类型 ${t.module}\`${t.name}`);
-        if (d.category === "state") return recordOf(t.module, d.name, d.fields);
         if (opaqueEncoding(project, t.module, t.name) === null) return r(d.type, v, what);
         return opaqueBind(module, t.module, t.name, renderValue(t.module, d.type, v, what, binds), binds);
       }
@@ -292,7 +287,7 @@ function renderer(project: VdmProject) {
       const key = `${module}\`${name}`;
       if (seen.has(key)) return null;
       const d = namedType(module, name);
-      if (d === undefined || d.category !== "type" || opaqueEncoding(project, module, name)?.kind === "constructor") return null;
+      if (d === undefined || opaqueEncoding(project, module, name)?.kind === "constructor") return null;
       if (d.type.kind === "union") return d.type.types.map((m) => variantTag(name, m));
       if (d.type.kind !== "ref") return null;
       const next = new Set(seen);
@@ -556,7 +551,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     const t = d.varType;
     if (d.kind !== "var" || t === null || !t.name.startsWith(MODEL_PREFIX)) return [];
     const m = mods.get(t.module);
-    if (m === undefined || m.definitions.some((x) => x.category === "type" && x.name === t.name)) return [];
+    if (m === undefined || bindType(m, t.name) !== undefined) return [];
     const fn = modelCandidates(m).find((x) => x.name === t.name.slice(MODEL_PREFIX.length));
     return fn === undefined ? [] : [{ name: d.name, module: m.name, fn }];
   });

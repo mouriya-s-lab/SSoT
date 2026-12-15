@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
@@ -28,6 +27,7 @@ import { type WorkbenchWiringInput, buildWorkbenchModel } from "./render/workben
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { type TypesDiagram, projectTypes } from "./render/types";
+import { withLazyTempDir } from "./tempdir";
 import { type PropertiesDiagram, projectProperties, projectWiring } from "./render/wiring";
 import type { C4LevelTag, HitMap, SpatialScene, VerificationBadge, WorkbenchModel } from "./viewer/types";
 
@@ -197,8 +197,8 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  const stage = `/tmp/ssot-site-${randomBytes(5).toString("hex")}`;
-  try {
+  return withLazyTempDir("/tmp/ssot-site-", async (lazy) => {
+    const stage = lazy.path;
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     const layered = await compileLayers(root, s, owner, stage);
     const { project, theoryModules, obligations, examples, modules, variants } = layered;
@@ -540,10 +540,8 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
       }
     }
-    return { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: explained.coverage };
-  } finally {
-    if (existsSync(stage)) rmSync(stage, { recursive: true, force: true });
-  }
+    return { kind: "discard", value: { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: explained.coverage } };
+  });
 }
 
 async function simulate(

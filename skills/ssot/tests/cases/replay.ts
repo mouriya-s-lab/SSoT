@@ -4,6 +4,7 @@
 import type { Edit, Mutation } from "../mutations";
 
 const LEDGER = "contract/shop.ledger.vdmsl";
+const API = "contract/shop.api.vdmsl";
 const FLOW = "behavior/flow.qnt";
 
 /** tests/base 已用生成的 initial 初始化；保留这处编辑只为断言基线确实如此。 */
@@ -45,12 +46,36 @@ end shop_api
   import shop_api as A from "../.gen/contract"
   var lastCall: Call
   action init = lastCall' = NoCall
-  action step = lastCall' = shop_api(A::${op}({ t: ${arg} }))
+  action doCall = lastCall' = shop_api(A::${op}({ t: ${arg} }))
+  action step = doCall
+  pure val participant_customer = Set("doCall")
   val safety = true
   val witnessCalled = lastCall != NoCall
 }
 `,
   },
+];
+
+export const aliasDesign: readonly Edit[] = [
+  { file: LEDGER, find: "  types struct OrderId; struct Closed\n", replace: "  types struct OrderId; struct Closed; struct R; Tag; struct Outcome\n" },
+  { file: LEDGER, find: "  Closed = <Closed>;\n", replace: "  Closed = <Closed>;\n  R :: a : nat;\n  Tag = token;\n  Outcome = <Ok> | <Err>;\n" },
+  { file: API, find: "  from shop_ledger types OrderId renamed OrderId\n", replace: "  from shop_ledger types OrderId renamed OrderId; R; Tag; Outcome\n" },
+  { file: API, find: "  types struct Reply\n", replace: "  types struct Reply; struct Indirect; AliasId; struct AliasOut\n" },
+  { file: API, find: "    place : OrderId * nat ==> Reply\n", replace: "    place : OrderId * nat ==> Reply;\n    echo : AliasId ==> AliasOut;\n    touch : Indirect ==> ()\n" },
+  { file: API, find: "  Reply = <Accepted> | <Rejected>;\n", replace: "  Reply = <Accepted> | <Rejected>;\n  Indirect = shop_ledger`R;\n  AliasId = shop_ledger`Tag;\n  AliasOut = shop_ledger`Outcome;\n" },
+  {
+    file: API,
+    find: "  pre amount > 0\n  post true;\n",
+    replace: "  pre amount > 0\n  post true;\n\n  echo(t : AliasId) r : AliasOut\n  pre t <> mk_token(\"bad\")\n  post r = <Ok>;\n\n  touch(i : Indirect)\n  pre i.a > 0\n  post true;\n",
+  },
+  { file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doEcho\", \"doTouch\")" },
+  {
+    file: FLOW,
+    find: "  action step = {",
+    replace:
+      "  action doEcho(t: str): bool = all {\n    lastCall' = shop_api(A::echo({ t: t, result: L::Outcome_Ok })),\n    ledger' = ledger,\n    placed' = placed,\n  }\n\n  action doTouch(n: int): bool = all {\n    lastCall' = shop_api(A::touch({ i: { a: n } })),\n    ledger' = ledger,\n    placed' = placed,\n  }\n\n  action step = {",
+  },
+  { file: FLOW, find: step, replace: "any { doPlace(o, amt), doRecord(o, amt), doClose(o), doEcho(o), doTouch(amt) }" },
 ];
 
 function opaqueItemId(id: string, signature: string, definition: string): Mutation {
@@ -162,6 +187,43 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     outputIncludes: ["在不是 shop_ledger 调用的一步里变了：lastCall 为 NoCall"],
+  },
+  {
+    id: "replay-alias-pass",
+    expect: "-",
+    description: "shop_api 经别名引用 shop_ledger 的 struct、不带 struct 导出的 token 与并类型：Call 载荷、前置条件、后置条件与结局计数都按被别名的类型回放",
+    edits: aliasDesign,
+    regen: true,
+    expectPass: true,
+    outputIncludes: ["shop_api`echo×", "shop_api`touch×", "结局 shop_api`echo：", "Outcome_Ok×"],
+    outputExcludes: ["/compile.quint]", "/replay.eval]"],
+  },
+  {
+    id: "replay-alias-post",
+    expect: "replay.post",
+    description: "echo 的结果是并类型别名的另一个变体 Outcome_Err，违反 post r = <Ok>",
+    edits: [...aliasDesign, { file: FLOW, find: "result: L::Outcome_Ok", replace: "result: L::Outcome_Err" }],
+    regen: true,
+    outputIncludes: ["post_echo 为 false"],
+    outputExcludes: ["/compile.quint]", "/replay.eval]", "/replay.pre]"],
+  },
+  {
+    id: "replay-alias-pre",
+    expect: "replay.pre",
+    description: "echo 的参数是 token 别名的值 \"bad\"，违反 pre t <> mk_token(\"bad\")",
+    edits: [...aliasDesign, { file: FLOW, find: "A::echo({ t: t,", replace: "A::echo({ t: \"bad\"," }],
+    regen: true,
+    outputIncludes: ["pre_echo 为 false"],
+    outputExcludes: ["/compile.quint]", "/replay.eval]"],
+  },
+  {
+    id: "replay-alias-indirect-pre",
+    expect: "replay.pre",
+    description: "touch 的参数是 struct 别名 Indirect 的记录 { a: 0 }，违反 pre i.a > 0",
+    edits: [...aliasDesign, { file: FLOW, find: "i: { a: n }", replace: "i: { a: 0 }" }],
+    regen: true,
+    outputIncludes: ["pre_touch 为 false"],
+    outputExcludes: ["/compile.quint]", "/replay.eval]"],
   },
   {
     id: "replay-outcome",

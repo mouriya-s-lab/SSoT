@@ -48,6 +48,7 @@ process.on("disconnect", () => {
 
 const CHILD_STOP_MS = 10_000;
 const GROUP_POLL_MS = 20;
+const GROUP_SETTLE_MS = 3_000;
 let interrupted = false;
 
 function groupMembers(): readonly number[] {
@@ -59,16 +60,26 @@ function groupMembers(): readonly number[] {
   });
 }
 
+async function membersAfter(ms: number): Promise<readonly number[]> {
+  const deadline = Date.now() + ms;
+  for (let members = groupMembers(); ; members = groupMembers()) {
+    if (members.length === 0 || Date.now() >= deadline) return members;
+    await Bun.sleep(GROUP_POLL_MS);
+  }
+}
+
 async function stopGroupMembers(): Promise<void> {
-  for (let members = groupMembers(); members.length > 0; members = groupMembers()) {
+  let members = await membersAfter(GROUP_SETTLE_MS);
+  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+    if (members.length === 0) return;
     for (const pid of members) {
       try {
-        process.kill(pid, "SIGKILL");
+        process.kill(pid, signal);
       } catch (err) {
         if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err;
       }
     }
-    await Bun.sleep(GROUP_POLL_MS);
+    members = await membersAfter(GROUP_SETTLE_MS);
   }
 }
 

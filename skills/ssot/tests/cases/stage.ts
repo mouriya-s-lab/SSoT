@@ -195,8 +195,8 @@ export async function verifyStageCleanup(): Promise<number> {
       );
       return dir;
     };
-    const obsCheck = mkObservable("check", 900);
-    const obsStatus = mkObservable("status", 901);
+    const obsCheck = mkObservable("check", 5000);
+    const obsStatus = mkObservable("status", 5001);
     await Promise.all([
       verifyDiscard(obsCheck, "check", "--samples", "2", "--steps", "6", "--deadline", "60"),
       verifyDiscard(obsStatus, "status", "--deadline", "60"),

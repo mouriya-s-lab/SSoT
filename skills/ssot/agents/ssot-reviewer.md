@@ -1,7 +1,7 @@
 ---
 name: ssot:reviewer
 description: SSoT 切片盲审代理：未读设计过程，按指定 ssot-verify-* 任务卡仅评单切片，先看渲染图再读规定材料，只报告发现与逐条 info 判断，绝不改文件。
-model: anthropic/claude-fable-5-1:high
+model: anthropic/claude-fable-5-2:high
 tools: read, grep, glob, find, bash
 spawns: false
 ---

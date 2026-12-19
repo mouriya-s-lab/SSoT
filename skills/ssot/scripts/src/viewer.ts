@@ -167,6 +167,7 @@ const COORDINATOR_JS = String.raw`
     try { return window.self !== window.top; } catch { return true; }
   })();
   document.documentElement.classList.toggle("in-artideck", inHostFrame);
+  document.documentElement.classList.toggle("artideck-composer", inHostFrame && location.protocol === "http:");
 
   const $ = (id) => document.getElementById(id);
   const site = JSON.parse($("ssot-data").textContent || "{}");
@@ -414,10 +415,10 @@ const COORDINATOR_JS = String.raw`
     const lensRect = hudLensRow.getBoundingClientRect();
     const top = lensRect.bottom > 0 ? Math.round(lensRect.bottom + 8) : 98;
     flowPlayer.style.top = top + "px";
-    const inHost = document.documentElement.classList.contains("in-artideck");
+    const hostInset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wb-host-bottom")) || 0;
     const zoomRect = hudZoomPill && !hudZoomPill.classList.contains("hidden") ? hudZoomPill.getBoundingClientRect() : null;
     const flowRect = flowPlayer.getBoundingClientRect();
-    let bottomLimit = window.innerHeight - (inHost ? 112 : 20);
+    let bottomLimit = window.innerHeight - (hostInset ? hostInset + 8 : 20);
     if (zoomRect && zoomRect.width > 0 && zoomRect.height > 0) {
       const horizOverlap = flowRect.left < zoomRect.right + 8 && flowRect.right > zoomRect.left - 8;
       if (horizOverlap && zoomRect.top > top + 80) {

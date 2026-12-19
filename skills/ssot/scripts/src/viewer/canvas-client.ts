@@ -98,8 +98,13 @@ function createCanvasController(ctx) {
     }
   }
 
+  function hostBottomInset() {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wb-host-bottom"));
+    return Number.isFinite(v) ? v : 0;
+  }
+
   function safePadding() {
-    const inHostFrame = document.documentElement.classList.contains("in-artideck");
+    const hostBottom = hostBottomInset();
     const landscape = window.innerHeight <= 540;
     const portrait = !landscape && window.innerWidth <= 768;
     const narrow = !landscape && window.innerWidth <= 860;
@@ -109,7 +114,6 @@ function createCanvasController(ctx) {
     const flowRect = flowOpen ? flowPlayerEl.getBoundingClientRect() : null;
     const hasFlowBox = Boolean(flowRect && flowRect.width > 0 && flowRect.height > 0);
     if (landscape) {
-      const hostBottom = inHostFrame ? 104 : 0;
       const flowH = hasFlowBox ? Math.round(flowRect.height + 14) : (flowOpen ? 120 : 0);
       const padTop = 98;
       const padBottom = hostBottom + Math.max(18, flowH);
@@ -118,10 +122,9 @@ function createCanvasController(ctx) {
       return { padTop, padBottom, padLeft, padRight };
     }
     if (portrait) {
-      const hostBottom = inHostFrame ? 104 : 0;
       const hudBottom = hudTopEl ? Math.round(hudTopEl.getBoundingClientRect().bottom - canvasRect.top) : 56;
       const padTop = Math.max(56, hudBottom + 6);
-      const baseBottom = hostBottom + 66;
+      const baseBottom = hostBottom + 58;
       let padBottom = baseBottom;
       if (inspOpen) {
         const inspRect = inspectorEl.getBoundingClientRect();
@@ -138,8 +141,8 @@ function createCanvasController(ctx) {
       return { padTop, padBottom, padLeft, padRight };
     }
     let padTop = 104;
-    const baseBottom = inHostFrame ? 132 : 64;
-    const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.52, 420) + (inHostFrame ? 116 : 24) : baseBottom;
+    const baseBottom = hostBottom ? hostBottom + 28 : 64;
+    const padBottom = narrow && inspOpen ? Math.min(window.innerHeight * 0.52, 420) + (hostBottom ? hostBottom + 12 : 24) : baseBottom;
     let padLeft = 36;
     if (hasFlowBox) {
       if (!narrow || (window.innerWidth > 640 && flowRect.width < window.innerWidth * 0.55)) {
@@ -1806,8 +1809,7 @@ function createCanvasController(ctx) {
       if (portrait && inspOpen && nodeById.has(nodeId)) {
         const rect = canvasEl.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
-        const inHostFrame = document.documentElement.classList.contains("in-artideck");
-        const hostBottom = inHostFrame ? 104 : 0;
+        const hostBottom = hostBottomInset();
         const hudBottom = hudTopEl ? Math.max(0, hudTopEl.getBoundingClientRect().bottom - rect.top) : 56;
         const inspRect = inspectorEl.getBoundingClientRect();
         const inspBottomStyle = parseFloat(getComputedStyle(inspectorEl).bottom);

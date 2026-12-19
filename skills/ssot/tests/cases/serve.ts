@@ -336,7 +336,7 @@ async function serveViewerIn(root: string): Promise<number> {
       await page.waitForFunction(() => location.hash === "#/shopLayer");
 
       await page.setViewportSize({ width: 1024, height: 768 });
-      await page.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      await page.evaluate(() => document.documentElement.classList.add("in-artideck", "artideck-composer"));
       await page.click("#node-shop-api");
       await page.waitForSelector("#inspector.open");
       const artideckMidClearance = await page.evaluate(() => {
@@ -346,7 +346,7 @@ async function serveViewerIn(root: string): Promise<number> {
       });
       assert.ok(artideckMidClearance.inspGap >= 100, "Artideck 桌面中窄屏检视器应避开底部栏");
       assert.ok(artideckMidClearance.zoomGap >= 100, "Artideck 桌面中窄屏缩放栏应避开底部栏");
-      await page.evaluate(() => document.documentElement.classList.remove("in-artideck"));
+      await page.evaluate(() => document.documentElement.classList.remove("in-artideck", "artideck-composer"));
 
       await page.emulateMedia({ colorScheme: "dark" });
       await page.click("#flowsBtn");
@@ -439,12 +439,26 @@ async function serveViewerIn(root: string): Promise<number> {
       assert.ok(portraitLayout.zoomPill.height > portraitLayout.zoomPill.width, "竖屏缩放栏应为纵向紧凑条");
       assert.ok(portraitLayout.zoomPill.left > 195, "竖屏缩放栏应锚定在右下角");
 
-      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck", "artideck-composer"));
       const portraitArtideck = await checkHudLayout(390, 844);
       assert.equal(portraitArtideck.zoomInside, true, "Artideck 竖屏缩放栏应完整位于视口内");
       assert.equal(portraitArtideck.overlapLensZoom, false, "Artideck 竖屏透镜栏与缩放栏不应重叠");
-      assert.ok(844 - portraitArtideck.zoomPill.bottom >= 100, "Artideck 竖屏缩放栏应避开底部评论栏");
-      await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck"));
+      assert.ok(844 - portraitArtideck.zoomPill.bottom >= 100, "本机 Artideck 竖屏缩放栏应避开底部输入栏");
+      await mobilePage.evaluate(() => document.documentElement.classList.remove("artideck-composer"));
+      const portraitCloud = await checkHudLayout(390, 844);
+      const cloudGap = 844 - portraitCloud.zoomPill.bottom;
+      assert.ok(cloudGap <= 16, `Artideck Cloud 竖屏缩放栏应贴底，实际留空 ${cloudGap}px`);
+      assert.ok(844 - portraitCloud.lensRow.bottom <= 16, `Artideck Cloud 竖屏透镜栏应贴底，实际留空 ${844 - portraitCloud.lensRow.bottom}px`);
+      await mobilePage.setViewportSize({ width: 820, height: 1180 });
+      await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const tabletCloud = await checkHudLayout(820, 1180);
+      assert.ok(1180 - tabletCloud.zoomPill.bottom <= 16, `Artideck Cloud 平板缩放栏应贴底，实际留空 ${1180 - tabletCloud.zoomPill.bottom}px`);
+      await mobilePage.evaluate(() => document.documentElement.classList.add("artideck-composer"));
+      const tabletLocal = await checkHudLayout(820, 1180);
+      assert.ok(1180 - tabletLocal.zoomPill.bottom >= 100, "本机 Artideck 平板缩放栏应避开底部输入栏");
+      await mobilePage.setViewportSize({ width: 390, height: 844 });
+      await mobilePage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await mobilePage.evaluate(() => document.documentElement.classList.remove("in-artideck", "artideck-composer"));
 
       const mobileBaseline = await mobilePage.evaluate(() => {
         const vp = document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
@@ -464,7 +478,7 @@ async function serveViewerIn(root: string): Promise<number> {
       assert.ok(!mobileBaseline.vp.includes("user-scalable=no") && !mobileBaseline.vp.includes("maximum-scale=1"), "viewport meta 不应禁用缩放");
       assert.ok(mobileBaseline.themeLight.length > 0 && mobileBaseline.themeDark.length > 0, "应同时提供亮/暗双 theme-color meta");
       for (const [id, h] of Object.entries(mobileBaseline.heights)) {
-        assert.ok(h >= 44, `移动端主 HUD 按钮 #${id} 触摸高度应 >= 44px，实际 ${h}px`);
+        assert.ok(h >= 36 && h <= 40, `移动端主 HUD 按钮 #${id} 高度应在 36–40px，实际 ${h}px`);
       }
       assert.ok(mobileBaseline.metaW >= 120, `移动端顶栏视图标题按钮宽度应 >= 120px，实际 ${mobileBaseline.metaW}px`);
 
@@ -481,11 +495,11 @@ async function serveViewerIn(root: string): Promise<number> {
         const up = document.getElementById("mobileUpBtn");
         const meta = document.getElementById("viewMetaBtn");
         return {
-          upVisible: Boolean(up && !up.classList.contains("hidden") && up.getBoundingClientRect().height >= 44),
+          upVisible: Boolean(up && !up.classList.contains("hidden") && up.getBoundingClientRect().height >= 36),
           metaW: meta ? Math.round(meta.getBoundingClientRect().width) : 0,
         };
       });
-      assert.equal(crossOriginMeta.upVisible, true, "跨分区跳转后移动端返回按钮应可见且高度 >= 44px");
+      assert.equal(crossOriginMeta.upVisible, true, "跨分区跳转后移动端返回按钮应可见且高度 >= 36px");
       assert.ok(crossOriginMeta.metaW >= 120, `跨分区跳转后视图标题按钮宽度仍应 >= 120px，实际 ${crossOriginMeta.metaW}px`);
       await mobilePage.click("#mobileUpBtn");
       await mobilePage.waitForFunction(() => location.hash === "#/shopLayer");
@@ -723,7 +737,7 @@ async function serveViewerIn(root: string): Promise<number> {
       assert.ok(landscapeLayout.zoomPill.height > landscapeLayout.zoomPill.width, "横屏缩放栏应为纵向紧凑条");
       assert.ok(landscapeLayout.zoomPill.left > 760 && landscapeLayout.zoomPill.bottom > 360, "横屏缩放栏应锚定在右下角");
 
-      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck"));
+      await mobilePage.evaluate(() => document.documentElement.classList.add("in-artideck", "artideck-composer"));
       const landscapeArtideck = await checkHudLayout(844, 390);
       assert.equal(landscapeArtideck.zoomInside, true, "Artideck 横屏缩放栏应完整位于视口内");
       assert.equal(landscapeArtideck.overlapLensZoom, false, "Artideck 横屏透镜栏与缩放栏不应重叠");

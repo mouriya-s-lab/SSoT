@@ -152,7 +152,7 @@ html, body {
   overscroll-behavior: none;
 }
 
-html.in-artideck {
+html.artideck-composer {
   --wb-host-bottom: 104px;
 }
 
@@ -3138,7 +3138,7 @@ html.in-artideck #sidebar {
 @media (max-width: 1200px) {
   html.in-artideck #hud-zoom-pill,
   html.in-artideck #rescue-toast {
-    bottom: var(--wb-bottom-obstruction);
+    bottom: calc(var(--wb-bottom-obstruction) + 12px);
   }
 }
 
@@ -3276,10 +3276,10 @@ html.in-artideck #sidebar {
   #mobileUpBtn,
   #cmdSearchBtn,
   #status {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     padding: 0;
-    border-radius: 9px;
+    border-radius: 8px;
     justify-content: center;
   }
   #status .dot {
@@ -3293,8 +3293,8 @@ html.in-artideck #sidebar {
   .crumb-title-btn {
     width: 100%;
     max-width: none;
-    min-height: 44px;
-    height: 44px;
+    min-height: 36px;
+    height: 36px;
     padding: 0 8px;
     font-size: 14px;
     justify-content: flex-start;
@@ -3311,7 +3311,7 @@ html.in-artideck #sidebar {
     top: auto;
     bottom: calc(var(--wb-bottom-obstruction) + 10px);
     left: calc(var(--wb-safe-left) + 8px);
-    right: calc(var(--wb-safe-right) + 64px);
+    right: calc(var(--wb-safe-right) + 56px);
     max-width: none;
     gap: 6px;
     overflow-x: auto;
@@ -3333,12 +3333,19 @@ html.in-artideck #sidebar {
   }
   .mobile-mode-toggle {
     display: inline-flex;
+    padding: 2px;
+    border-radius: 10px;
+  }
+  .mobile-mode-btn {
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 7px;
   }
   #hud-lens-row .hud-btn.pill-surface {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 11px;
-    border-radius: 11px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
     font-size: 13px;
   }
   #hud-lens-row .lens-dropdown-wrap > .hud-btn svg:last-child,
@@ -3356,9 +3363,9 @@ html.in-artideck #sidebar {
     right: calc(var(--wb-safe-right) + 8px);
     bottom: calc(var(--wb-bottom-obstruction) + 10px);
     flex-direction: column;
-    padding: 3px;
+    padding: 2px;
     gap: 2px;
-    border-radius: 12px;
+    border-radius: 10px;
   }
   #hud-zoom-pill .hud-sep,
   #hud-zoom-pill #zoomReset,
@@ -3369,10 +3376,10 @@ html.in-artideck #sidebar {
   #hud-zoom-pill #zoomIn,
   #hud-zoom-pill #zoomOut,
   #hud-zoom-pill #fit {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     padding: 0;
-    border-radius: 9px;
+    border-radius: 8px;
   }
   #hud-zoom-pill #zoomIn {
     order: 1;
@@ -3388,8 +3395,8 @@ html.in-artideck #sidebar {
   html.in-artideck #rescue-toast {
     left: calc(var(--wb-safe-left) + 8px);
     right: auto;
-    bottom: calc(var(--wb-bottom-obstruction) + 64px);
-    max-width: calc(100vw - 76px);
+    bottom: calc(var(--wb-bottom-obstruction) + 56px);
+    max-width: calc(100vw - 68px);
   }
   .rescue-btn {
     min-height: 40px;
@@ -3647,9 +3654,6 @@ html.in-artideck #sidebar {
 }
 
 @media (max-height: 540px) {
-  html.in-artideck {
-    --wb-host-bottom: 104px;
-  }
   #sheet-top-scrim {
     height: calc(var(--wb-safe-top) + 52px);
   }

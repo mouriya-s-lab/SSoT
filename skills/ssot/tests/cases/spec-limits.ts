@@ -226,7 +226,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(poFrontier.reason.startsWith("spec.po-space:"), poFrontier.reason);
       checks += 4;
 
-      const built = await buildSite(join(poDir, "structure"));
+      const built = await buildSite(join(poDir, "structure"), "zh");
       assert.equal(built.kind, "ok", "buildSite 应能构建包含 EXPLODED PO 的站点");
       const wbContract = built.workbench.contracts.wide_box;
       assert.ok(wbContract !== undefined, "workbench 应包含 wide_box 契约");

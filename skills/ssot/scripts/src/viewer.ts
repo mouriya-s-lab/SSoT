@@ -1,4 +1,5 @@
 import { type Diagnostic, type Severity, type Subject, assertNever, carrierOf } from "./diag";
+import type { Locale } from "./locale";
 import { type DiagramKind, type SiteDiagram, computeHitIds } from "./site";
 import { CANVAS_CLIENT_JS } from "./viewer/canvas-client";
 import { DEEP_VIEWS_CLIENT_JS } from "./viewer/deep-views-client";
@@ -2374,8 +2375,9 @@ export function projectViewer(
   title: string,
   allDiagrams: readonly SiteDiagram[],
   state: BuildState,
-  workbench: WorkbenchModel | null = null,
-  restore: (text: string) => string = (text) => text,
+  workbench: WorkbenchModel | null,
+  restore: (text: string) => string,
+  locale: Locale,
 ): ViewerBundle {
   const diagrams = allDiagrams.filter((d) => d.audience !== "review");
   const byId = new Map(diagrams.map((d) => [d.id, d]));
@@ -2433,6 +2435,6 @@ export function projectViewer(
     COORDINATOR_JS,
   ].join("\n");
 
-  const html = renderShellHtml(title, safeJson(payload, restore), clientScript);
+  const html = renderShellHtml(title, safeJson(payload, restore), clientScript, locale);
   return { html, entries };
 }

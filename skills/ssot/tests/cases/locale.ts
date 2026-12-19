@@ -36,7 +36,7 @@ const PROBE = `import { join } from "node:path";
 const { contractExamples } = await import(process.env.PROBE_VDM!);
 const modules = await contractExamples([process.env.PROBE_FILE!]);
 const { buildSite } = await import(process.env.PROBE_SITE!);
-const site = await buildSite(join(process.env.PROBE_DESIGN!, "structure"));
+const site = await buildSite(join(process.env.PROBE_DESIGN!, "structure"), "zh");
 if (site.kind !== "ok") throw new Error(JSON.stringify(site.diagnostics));
 const diagram = site.diagrams.find((d) => d.id === "examples:shop_holds");
 if (diagram?.content.kind !== "html") throw new Error(\`缺少 examples:shop_holds HTML：\${site.diagrams.map((d) => d.id).join(", ")}\`);

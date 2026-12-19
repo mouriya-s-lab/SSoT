@@ -7,6 +7,7 @@ import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
 import { generateSettled } from "./gen/settle";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
+import type { Locale } from "./locale";
 import { filesIn } from "./readings";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { explainedInitRules, settleInit } from "./rules/implicit";
@@ -189,7 +190,7 @@ export function renderOrder(views: readonly C4View[]): C4View[] {
     || a.id.localeCompare(b.id));
 }
 
-export async function buildSite(structure: string): Promise<SiteBuild> {
+export async function buildSite(structure: string, locale: Locale): Promise<SiteBuild> {
   const compiled = await compileLikeC4(structure);
   if (compiled.kind === "failed") return compiled;
   const s = compiled.structure;
@@ -256,7 +257,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       properties: c.properties,
       participants: c.participants,
     }));
-    const explained = resolveExplainedGlossaries(root, allVdmModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries, theoryModules);
+    const explained = resolveExplainedGlossaries(root, locale, allVdmModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries, theoryModules);
     const glossaries = explained.vdmGlossaries;
     const quintGlossaries = explained.quintGlossaries;
     const quoteScope = traceQuoteScope(glossaries);
@@ -375,7 +376,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
           const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
           const hits = computeHitIds(viewNodes, viewEdges);
           const [svg, scene] = await Promise.all([
-            c4Svg(diagram, viewDrills, undefined, "zh"),
+            c4Svg(diagram, viewDrills, undefined, locale),
             projectC4Scene(diagram, s, viewDrills, hits.nodes, hits.edges, {
               level,
               parentViewId: pView,
@@ -407,7 +408,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
       const layerEdges = layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") }));
       const layerHits = computeHitIds(layerNodes, layerEdges);
       const [svg, scene] = await Promise.all([
-        layersSvg(layers, layerDrills, contractNames, "zh"),
+        layersSvg(layers, layerDrills, contractNames, locale),
         projectLayersScene(layers, contractNames, layerDrills, layerHits.nodes, layerHits.edges, poStatusByModule, verificationByModule),
       ]);
       diagrams.push(layersEntry(layers, svg, contractNames, scene));

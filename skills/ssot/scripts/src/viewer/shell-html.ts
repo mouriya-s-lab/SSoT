@@ -23,14 +23,15 @@ import {
   ICON_ZOOM_IN,
   ICON_ZOOM_OUT,
 } from "./icons";
+import type { Locale } from "../locale";
 import { WORKBENCH_CSS } from "./styles";
 
 const esc = (value: string): string =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-export function renderShellHtml(title: string, payloadJson: string, clientScript: string): string {
+export function renderShellHtml(title: string, payloadJson: string, clientScript: string, locale: Locale): string {
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="${locale === "zh" ? "zh-CN" : "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">

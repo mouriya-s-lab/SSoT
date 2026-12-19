@@ -27,6 +27,7 @@ import {
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { explainedInitRules, settleInit } from "./rules/implicit";
+import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./locale";
 import { withLazyTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
@@ -1372,21 +1373,33 @@ function sidecarSubdirFor(carrier: ExplainCarrier, isTheory = false): SidecarSub
   return carrier === "quint" ? "behavior" : isTheory ? "theory" : "contract";
 }
 
-function sidecarPathInSubdir(designDir: string, subdir: SidecarSubdir, moduleName: string): string {
-  return join(resolve(designDir), "explain", subdir, `${moduleName}.json`);
+export function explainDir(designDir: string, locale: Locale): string {
+  switch (locale) {
+    case "zh":
+      return join(resolve(designDir), "explain");
+    case "en":
+      return join(resolve(designDir), "explain", "en");
+    default:
+      return assertNever(locale);
+  }
+}
+
+function sidecarPathInSubdir(designDir: string, locale: Locale, subdir: SidecarSubdir, moduleName: string): string {
+  return join(explainDir(designDir, locale), subdir, `${moduleName}.json`);
 }
 
 export function sidecarFilePath(
   designDir: string,
+  locale: Locale,
   carrier: ExplainCarrier,
   moduleName: string,
   isTheory?: boolean,
 ): string {
-  if (carrier === "quint") return sidecarPathInSubdir(designDir, "behavior", moduleName);
-  if (isTheory !== undefined) return sidecarPathInSubdir(designDir, isTheory ? "theory" : "contract", moduleName);
-  const contractPath = sidecarPathInSubdir(designDir, "contract", moduleName);
+  if (carrier === "quint") return sidecarPathInSubdir(designDir, locale, "behavior", moduleName);
+  if (isTheory !== undefined) return sidecarPathInSubdir(designDir, locale, isTheory ? "theory" : "contract", moduleName);
+  const contractPath = sidecarPathInSubdir(designDir, locale, "contract", moduleName);
   if (existsSync(contractPath)) return contractPath;
-  const theoryPath = sidecarPathInSubdir(designDir, "theory", moduleName);
+  const theoryPath = sidecarPathInSubdir(designDir, locale, "theory", moduleName);
   if (existsSync(theoryPath)) return theoryPath;
   return contractPath;
 }
@@ -1564,28 +1577,29 @@ function parseSidecarFile(rawText: string, expectedCarrier: ExplainCarrier, expe
 
 export function readExplainSidecar(
   designDir: string,
+  locale: Locale,
   carrier: ExplainCarrier,
   moduleName: string,
   isTheory?: boolean,
 ): ExplainSidecarFile | null {
-  const path = sidecarFilePath(designDir, carrier, moduleName, isTheory);
+  const path = sidecarFilePath(designDir, locale, carrier, moduleName, isTheory);
   if (!existsSync(path)) return null;
   return parseSidecarFile(readFileSync(path, "utf8"), carrier, moduleName);
 }
 
-function listSidecarEntries(designDir: string, carrier: ExplainCarrier): readonly SidecarEntry[] {
+function listSidecarEntries(designDir: string, locale: Locale, carrier: ExplainCarrier): readonly SidecarEntry[] {
   const subdirs: readonly SidecarSubdir[] = carrier === "vdm" ? ["contract", "theory"] : ["behavior"];
   const out: SidecarEntry[] = [];
   for (const subdir of subdirs) {
-    for (const path of filesIn(join(resolve(designDir), "explain", subdir), ".json")) {
+    for (const path of filesIn(join(explainDir(designDir, locale), subdir), ".json")) {
       out.push({ module: basename(path, ".json"), subdir, path });
     }
   }
   return out.sort((a, b) => a.module.localeCompare(b.module) || a.subdir.localeCompare(b.subdir));
 }
 
-export function listSidecarModules(designDir: string, carrier: ExplainCarrier): readonly string[] {
-  return [...new Set(listSidecarEntries(designDir, carrier).map((e) => e.module))].sort();
+export function listSidecarModules(designDir: string, locale: Locale, carrier: ExplainCarrier): readonly string[] {
+  return [...new Set(listSidecarEntries(designDir, locale, carrier).map((e) => e.module))].sort();
 }
 
 function relativeLocation(designDir: string, loc: string | null): string | null {
@@ -1601,6 +1615,7 @@ function relativeLocation(designDir: string, loc: string | null): string | null 
 
 function evaluateFormalAgainstSidecars(
   designDir: string,
+  locale: Locale,
   formalItems: readonly FormalItem[],
   formalModuleSet: ReadonlyMap<ExplainCarrier, ReadonlySet<string>>,
   moduleFilter: string | null,
@@ -1623,7 +1638,7 @@ function evaluateFormalAgainstSidecars(
   ): ExplainSidecarFile | null => {
     const cacheKey = `${carrier}:${subdir}:${moduleName}`;
     if (sidecarCache.has(cacheKey)) return sidecarCache.get(cacheKey)!;
-    const path = sidecarPathInSubdir(designDir, subdir, moduleName);
+    const path = sidecarPathInSubdir(designDir, locale, subdir, moduleName);
     const loaded = existsSync(path) ? parseSidecarFile(readFileSync(path, "utf8"), carrier, moduleName) : null;
     sidecarCache.set(cacheKey, loaded);
     return loaded;
@@ -1670,7 +1685,7 @@ function evaluateFormalAgainstSidecars(
 
     for (const carrier of ["vdm", "quint"] as const) {
       const knownModules = formalModuleSet.get(carrier) ?? new Set<string>();
-      for (const entry of listSidecarEntries(designDir, carrier)) {
+      for (const entry of listSidecarEntries(designDir, locale, carrier)) {
         const { module: modName, subdir, path } = entry;
         if (moduleFilter !== null && modName !== moduleFilter) continue;
         const sidecar = loadSidecarFromSubdir(carrier, subdir, modName);
@@ -1918,6 +1933,7 @@ function collectAllFormalItems(
 
 export async function checkExplain(
   designDir: string,
+  locale: Locale,
   options?: { readonly module?: string },
 ): Promise<ExplainReport> {
   const root = resolve(designDir);
@@ -1935,7 +1951,7 @@ export async function checkExplain(
 
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules, compiled.theoryModules);
   const moduleFilter = options?.module ?? null;
-  const evaluated = evaluateFormalAgainstSidecars(root, formalItems, moduleSet, moduleFilter, compiled.theoryModules);
+  const evaluated = evaluateFormalAgainstSidecars(root, locale, formalItems, moduleSet, moduleFilter, compiled.theoryModules);
   if (evaluated.error !== null) {
     return {
       designDir: root,
@@ -2075,6 +2091,7 @@ function serializeSidecar(sidecar: ExplainSidecarFile): string {
 
 export async function writeExplain(
   designDir: string,
+  locale: Locale,
   carrier: ExplainCarrier,
   moduleName: string,
   patch: Readonly<Record<string, Omit<ExplainSidecarItem, "version">>>,
@@ -2101,20 +2118,21 @@ export async function writeExplain(
   }
   const isTheory = carrier === "vdm" && compiled.theoryModules.has(moduleName);
   const subdir = sidecarSubdirFor(carrier, isTheory);
-  const existing = readExplainSidecar(root, carrier, moduleName, isTheory);
+  const existing = readExplainSidecar(root, locale, carrier, moduleName, isTheory);
   const merged: Record<string, ExplainSidecarItem> = existing ? { ...existing.items } : {};
   const validKeys = new Set(versions.keys());
   for (const key of patchKeys) {
     merged[key] = sanitizePatchItem(key, patch[key]!, versions.get(key)!, carrier, moduleName, validKeys);
   }
-  const file = sidecarPathInSubdir(root, subdir, moduleName);
-  mkdirSync(join(root, "explain", subdir), { recursive: true });
+  const file = sidecarPathInSubdir(root, locale, subdir, moduleName);
+  mkdirSync(join(explainDir(root, locale), subdir), { recursive: true });
   writeFileSync(file, serializeSidecar({ schema: 1, carrier, module: moduleName, items: merged }), "utf8");
   return { written: patchKeys.length, file };
 }
 
 export async function pruneExplain(
   designDir: string,
+  locale: Locale,
 ): Promise<{ readonly prunedItems: number; readonly removedFiles: number }> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
@@ -2137,7 +2155,7 @@ export async function pruneExplain(
   let removedFiles = 0;
   for (const carrier of ["vdm", "quint"] as const) {
     const knownModules = moduleSet.get(carrier) ?? new Set<string>();
-    for (const entry of listSidecarEntries(root, carrier)) {
+    for (const entry of listSidecarEntries(root, locale, carrier)) {
       const { module: modName, subdir, path } = entry;
       if (!existsSync(path)) continue;
       const sidecar = parseSidecarFile(readFileSync(path, "utf8"), carrier, modName);
@@ -2321,6 +2339,7 @@ function overlayQuintGlossary(
 
 export function resolveExplainedGlossaries(
   designDir: string,
+  locale: Locale,
   vdmModules: readonly VdmModule[],
   rawVdmGlossaries: ReadonlyMap<string, VdmGlossary>,
   quintModules: readonly ExplainQuintInput[],
@@ -2334,7 +2353,7 @@ export function resolveExplainedGlossaries(
   readonly coverage: ExplainCoverageSummary;
 } {
   const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, quintModules, theoryModules);
-  const evaluated = evaluateFormalAgainstSidecars(designDir, formalItems, moduleSet, null, theoryModules);
+  const evaluated = evaluateFormalAgainstSidecars(designDir, locale, formalItems, moduleSet, null, theoryModules);
   const summary = summarizeChecks(evaluated.checks);
 
   const authoredGherkin = new Map<string, AuthoredGherkinFeature>();
@@ -2398,22 +2417,42 @@ export function resolveExplainedGlossaries(
 }
 
 export type ExplainCliCommand =
-  | { readonly kind: "check"; readonly design: string; readonly json: boolean; readonly module: string | null }
+  | { readonly kind: "check"; readonly design: string; readonly locale: Locale; readonly json: boolean; readonly module: string | null }
   | {
       readonly kind: "write";
       readonly design: string;
+      readonly locale: Locale;
       readonly carrier: ExplainCarrier;
       readonly module: string;
       readonly source: { readonly kind: "stdin" } | { readonly kind: "file"; readonly path: string };
       readonly json: boolean;
     }
-  | { readonly kind: "prune"; readonly design: string; readonly json: boolean };
+  | { readonly kind: "prune"; readonly design: string; readonly locale: Locale; readonly json: boolean };
 
 export type ExplainCliParse =
   | { readonly kind: "command"; readonly command: ExplainCliCommand }
   | { readonly kind: "usage"; readonly message: string };
 
-export function parseExplainArgs(args: readonly string[]): ExplainCliParse {
+type LangFlag =
+  | { readonly kind: "ok"; readonly locale: Locale; readonly args: readonly string[] }
+  | { readonly kind: "usage"; readonly message: string };
+
+function takeLang(args: readonly string[]): LangFlag {
+  const at = args.indexOf("--lang");
+  if (at < 0) return { kind: "ok", locale: DEFAULT_LOCALE, args };
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--lang 需要一个语言" };
+  const locale = parseLocale(value);
+  if (locale === null) return { kind: "usage", message: localeUsage(value) };
+  const remaining = [...args.slice(0, at), ...args.slice(at + 2)];
+  if (remaining.includes("--lang")) return { kind: "usage", message: "--lang 只能给一次" };
+  return { kind: "ok", locale, args: remaining };
+}
+
+export function parseExplainArgs(input: readonly string[]): ExplainCliParse {
+  const lang = takeLang(input);
+  if (lang.kind === "usage") return lang;
+  const { locale, args } = lang;
   const [sub, design, ...rest] = args;
   if (sub !== "check" && sub !== "write" && sub !== "prune") {
     return { kind: "usage", message: "explain 需要子命令 check | write | prune" };
@@ -2437,7 +2476,7 @@ export function parseExplainArgs(args: readonly string[]): ExplainCliParse {
           return { kind: "usage", message: `explain check 不识别参数 ${flag}` };
         }
       }
-      return { kind: "command", command: { kind: "check", design: resolve(design), json, module } };
+      return { kind: "command", command: { kind: "check", design: resolve(design), locale, json, module } };
     }
     case "prune": {
       let json = false;
@@ -2445,7 +2484,7 @@ export function parseExplainArgs(args: readonly string[]): ExplainCliParse {
         if (flag === "--json") json = true;
         else return { kind: "usage", message: `explain prune 不识别参数 ${flag}` };
       }
-      return { kind: "command", command: { kind: "prune", design: resolve(design), json } };
+      return { kind: "command", command: { kind: "prune", design: resolve(design), locale, json } };
     }
     case "write": {
       const [carrier, moduleName, ...flags] = rest;
@@ -2478,7 +2517,7 @@ export function parseExplainArgs(args: readonly string[]): ExplainCliParse {
       }
       return {
         kind: "command",
-        command: { kind: "write", design: resolve(design), carrier, module: moduleName, source, json },
+        command: { kind: "write", design: resolve(design), locale, carrier, module: moduleName, source, json },
       };
     }
     default:
@@ -2533,7 +2572,7 @@ function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSi
 export async function runExplainCommand(command: ExplainCliCommand): Promise<number> {
   switch (command.kind) {
     case "check": {
-      const report = await checkExplain(command.design, command.module !== null ? { module: command.module } : undefined);
+      const report = await checkExplain(command.design, command.locale, command.module !== null ? { module: command.module } : undefined);
       if (command.json) console.log(JSON.stringify(report, null, 2));
       else console.log(formatCheckHuman(report));
       if (report.error !== null) return 2;
@@ -2545,7 +2584,7 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
           ? readFileSync(command.source.path, "utf8")
           : await readStdinText();
         const patch = parsePatchJson(rawText);
-        const result = await writeExplain(command.design, command.carrier, command.module, patch);
+        const result = await writeExplain(command.design, command.locale, command.carrier, command.module, patch);
         if (command.json) console.log(JSON.stringify(result, null, 2));
         else console.log(`已写入 ${result.written} 条讲解 → ${result.file}`);
         return 0;
@@ -2558,7 +2597,7 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
     }
     case "prune": {
       try {
-        const result = await pruneExplain(command.design);
+        const result = await pruneExplain(command.design, command.locale);
         if (command.json) console.log(JSON.stringify(result, null, 2));
         else console.log(`已清理 ${result.prunedItems} 条孤立讲解，移除 ${result.removedFiles} 个空/孤立文件`);
         return 0;

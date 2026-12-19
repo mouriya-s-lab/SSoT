@@ -24,7 +24,7 @@ function pngCacheKey(diagram: SiteDiagram): string {
 }
 
 export async function render(structure: string, output: string | null): Promise<number> {
-  const site = await buildSite(structure);
+  const site = await buildSite(structure, "zh");
   for (const d of site.diagnostics) console.error(format(d));
   if (site.kind === "failed") return 1;
   const dir = output === null ? mkdtempSync("/tmp/ssot-render-") : resolve(output);

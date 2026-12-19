@@ -42,6 +42,7 @@ import { contractErrorDiagnostics, generateSettled } from "./src/gen/settle";
 import { generateStructure } from "./src/gen/structure";
 import { NotInstalled, closeSharedBrowser } from "./src/install";
 import { withRestoredIo } from "./src/io";
+import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./src/locale";
 import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
 import { replay } from "./src/replay";
 import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, importCycleRules, isRunnable, moduleRules, theoryModuleRules, vocabRules } from "./src/rules/cross";
@@ -699,7 +700,7 @@ type Command =
   | { readonly kind: "changes"; readonly options: ChangesOptions }
   | { readonly kind: "gen"; readonly l: Layout }
   | { readonly kind: "render"; readonly l: Layout; readonly out: string | null; readonly reading: string | null }
-  | { readonly kind: "serve"; readonly l: Layout; readonly reading: string | null }
+  | { readonly kind: "serve"; readonly l: Layout; readonly reading: string | null; readonly locale: Locale }
   | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem; readonly reading: string | null }
   | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions; readonly reading: string | null }
   | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly base: string | null; readonly reading: string | null };
@@ -757,13 +758,13 @@ function parseCommand(input: readonly string[]): Parsed {
   return parseWithReading(flag.argv, flag.reading);
 }
 
-type ValueFlag = "--scope" | "--base" | "--samples" | "--steps" | "--seed" | "--deadline" | "--out";
+type ValueFlag = "--scope" | "--base" | "--samples" | "--steps" | "--seed" | "--deadline" | "--out" | "--lang";
 
 const DESIGN_FLAGS: { readonly [C in "gen" | "check" | "render" | "serve" | "status"]: readonly ValueFlag[] } = {
   gen: [],
   check: ["--scope", "--base", "--samples", "--steps", "--seed", "--deadline"],
   render: ["--out"],
-  serve: [],
+  serve: ["--lang"],
   status: ["--deadline"],
 };
 
@@ -809,6 +810,7 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
     return { kind: "usage", message: null };
   }
   let scope: string | null = null, base: string | null = null, out: string | null = null;
+  let locale: Locale = DEFAULT_LOCALE;
   let samples: number = SIMULATION.samples, steps: number = SIMULATION.steps;
   let seed: string = SIMULATION.seed, deadlineMs: number = SIMULATION.deadlineMs;
   for (let i = 0; i < rest.length; i++) {
@@ -822,6 +824,12 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
       case "--scope": scope = value; break;
       case "--base": base = value; break;
       case "--out": out = value; break;
+      case "--lang": {
+        const parsed = parseLocale(value);
+        if (parsed === null) return { kind: "usage", message: localeUsage(value) };
+        locale = parsed;
+        break;
+      }
       case "--seed":
         if (!/^\d+$/.test(value) || BigInt(value) > MAX_SEED) return { kind: "usage", message: `--seed 需要无符号 64 位十进制整数，收到 ${value}` };
         seed = value;
@@ -849,7 +857,7 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
   const options = { scope, samples, steps, seed, deadlineMs };
   switch (cmd) {
     case "gen": return { kind: "command", command: { kind: cmd, l } };
-    case "serve": return { kind: "command", command: { kind: cmd, l, reading } };
+    case "serve": return { kind: "command", command: { kind: cmd, l, reading, locale } };
     case "render": return { kind: "command", command: { kind: cmd, l, out, reading } };
     case "status": return { kind: "command", command: { kind: cmd, l, options, reading } };
     case "check":
@@ -916,20 +924,20 @@ async function explainOnReading(command: ExplainCliCommand, requested: string | 
   }
 }
 
-async function serveOnReading(l: Layout, requested: string | null, signal?: AbortSignal): Promise<number> {
+async function serveOnReading(l: Layout, requested: string | null, locale: Locale, signal?: AbortSignal): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseOne(design, requested);
   switch (choice.kind) {
     case "usage":
       return usage(choice.message);
     case "plain":
-      return serve({ source: l.root, design: l.root, reading: null, restore: (text) => text, refresh: () => {} }, signal);
+      return serve({ source: l.root, design: l.root, reading: null, locale, restore: (text) => text, refresh: () => {} }, signal);
     case "one": {
       const reading = choice.reading;
       return withTempDir("/tmp/ssot-reading-", async (dir) => {
         let view = materialize(design, reading, join(dir, "design"));
         const code = await withRestoredIo((text) => view.restoreText(text), () =>
-          serve({ source: l.root, design: view.root, reading, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }, signal));
+          serve({ source: l.root, design: view.root, reading, locale, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }, signal));
         return { kind: "discard", value: code };
       });
     }
@@ -1044,7 +1052,7 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
       const { out } = command;
       return onReading(command.l.root, command.reading, (root) => render(layout(root).structure, out));
     }
-    case "serve": return serveOnReading(command.l, command.reading, abortSignal);
+    case "serve": return serveOnReading(command.l, command.reading, command.locale, abortSignal);
     case "eval": {
       signal();
       const { request } = command;

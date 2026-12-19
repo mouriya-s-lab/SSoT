@@ -130,7 +130,7 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       writeFileSync(join(dir, "contract", "shop.ledger.vdmsl"), LEDGER);
       writeFileSync(join(dir, "contract", "shop.api.vdmsl"), BOOK);
       writeFileSync(join(dir, "behavior", "flow.qnt"), FLOW);
-      const site = await buildSite(join(dir, "structure"));
+      const site = await buildSite(join(dir, "structure"), "zh");
       if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
       const errors = site.diagnostics.filter((d) => d.severity === "error");
       ok(errors.length === 0, `设计不应有 error：\n${errors.map(format).join("\n")}`);

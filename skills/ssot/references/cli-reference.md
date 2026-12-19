@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 53 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 55 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -62,7 +62,7 @@
 
 ## CLI-5 全量诊断 ID 索引
 
-以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 53 项诊断 ID。
+以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 55 项诊断 ID。
 
 ### 编译与解释变体（4 项）
 
@@ -96,7 +96,7 @@
 | `hint.requirement-unanswered` | info | `requirements.md` 中某条需求下没有任何归属行 | `ssot-requirement` |
 | `hint.requirement-unformalized` | info | `requirements.md` 中某片段归属为「尚未形式化」 | `ssot-requirement` |
 
-### 理论、契约与生成链（12 项）
+### 理论、契约与生成链（14 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -107,6 +107,8 @@
 | `contract.body` | error | 显式 VDM 函数或操作体内出现局部可变 `dcl`、赋值或循环 | `ssot-write-theory` / `ssot-write-contract` |
 | `contract.po` | error | VDMJ / QuickCheck 证明义务证伪（`FAILED`）并给出反例 | `ssot-write-theory` / `ssot-write-contract` |
 | `spec.implicit` | error | VDM 表达式直接调用隐式函数（应改写为引用 `post_<函数>`） | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.arity` | error | VDM 函数或操作平铺声明的参数总数超过 4 个（应将相关参数收拢为结构化 record） | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.po-space` | error | 证明义务的 QuickCheck 绑定笛卡尔积超过 1,000,000，跳过枚举并拒绝（应将平铺参数收拢为 record 或拆分规约） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.unmappable` | error / warning | VDM 类型、初态或导出操作签名无法映射到 Quint（error）；无契约模块时为 warning | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.names` | error | 生成 Quint 标识符冲突（如类型名 `Call`、状态与类型重名、参数名 `result` 或 Quint 重名错） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.function` | info | 显式 VDM 函数或值无法翻译为 Quint `pure def`/`pure val` | 评审与对应写作 skill 判断 |

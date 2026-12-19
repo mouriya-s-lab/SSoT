@@ -38,8 +38,8 @@ hide: true
 | 1 | `reading.name` | 对应载体写作 skill |
 | 2 | `compile.c4`、`struct.*`、`vocab.slots` | `ssot-write-level` / `ssot-write-deploy` |
 | 3 | `.gen/structure*.json` 的 `gen.fresh` | `ssot-write-level`（`scope: index`，仅跑 `ssot gen`） |
-| 4 | 理论层 error（`compile.vdm`、`theory.module`、`contract.imports/layering/body/po`、`spec.implicit`） | `ssot-write-theory` |
-| 5 | 契约层 error（`compile.vdm`、`contract.*`、`spec.implicit`、`gen.unmappable`、`gen.names`） | `ssot-write-contract` |
+| 4 | 理论层 error（`compile.vdm`、`theory.module`、`contract.imports/layering/body/po`、`spec.implicit/arity/po-space`） | `ssot-write-theory` |
+| 5 | 契约层 error（`compile.vdm`、`contract.*`、`spec.implicit/arity/po-space`、`gen.unmappable`、`gen.names`） | `ssot-write-contract` |
 | 6 | `.gen/contract*.qnt` 的 `gen.fresh` | `ssot-write-contract`（`scope: global`，仅跑 `ssot gen`） |
 | 7 | 行为层 error（`compile.quint`、`behavior.*`、`replay.*`） | `ssot-write-behavior` |
 | 8 | 需求硬错误（`requirement.format`、`requirement.answer`、`requirement.anchor`） | `ssot-requirement` / 对应写作 skill |

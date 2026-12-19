@@ -43,7 +43,7 @@ hide: true
 ## WTHY-3 检查与渲染自查
 
 - **生成与检查**：按 `SSOT-4` 记起始提交、跑 `ssot gen` 与对 `V` 的 `ssot check --scope`（`V` 为空全量）。
-- **本切片必修 `error`**：`compile.vdm`、`theory.module`、`contract.imports`、`contract.layering`、`contract.body`、`spec.implicit`、`requirement.anchor`、本模块变体 `reading.name`、`contract.po`（QuickCheck 反例），及本模块导出引发的 `gen.unmappable`/`gen.names`。
+- **本切片必修 `error`**：`compile.vdm`、`theory.module`、`contract.imports`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.po-space`、`requirement.anchor`、本模块变体 `reading.name`、`contract.po`（QuickCheck 反例），及本模块导出引发的 `gen.unmappable`/`gen.names`。
 - **非本切片 `gen.*`**：`.gen/contract*.qnt` 的 `gen.fresh` 归 `ssot-write-contract`（`global`），`gen.function` 为 `info`。
 - **移交下游**：改动导出类型或函数签名后，导入本模块的契约模块或下游行为模块报的编译或回放错误不越界改，分别交 `ssot-write-contract` 或 `ssot-write-behavior`。
 - **渲染自查**：运行 `ssot render`（多解释加 `--reading <解释名>`），逐张自查 `layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>` 与留下的 `spec.loose` 等 `info`（确认无单业务泄漏、无无用导出、无错画遮挡），再对照 `VDM-8` 写作自查检查单与 `VTHY-2` 评审检查单逐项确认。

@@ -419,7 +419,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   const name = relative(project, real) || basename(real);
   const artifact = `html/ssot-${pageSlug(name) || "design"}${target.reading === null ? "" : `--${pageSlug(target.reading)}`}${target.locale === "zh" ? "" : `--${target.locale}`}`;
   const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}${target.locale === "zh" ? "" : ` (${target.locale})`}`;
-  const startArgs = ["start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
+  const startArgs = ["start", "--background", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
   let timer: Timer | undefined;
   let earlyChange = false;

@@ -41,6 +41,7 @@ const STUB = 20;
 const PORT_GAP = 32;
 /** 线头离框角的最小距离。 */
 const PORT_INSET = 24;
+const CORNER_INSET = 14;
 /** 两次拐弯之间短于这个长度的一段是错位，平移拉直。 */
 const MIN_JOG = 24;
 const BEND = 40, FRAME_CROSS = 300, EDGE_CROSS = 160, SHARED = 60, NEAR = 3, HUG = 3, HEADER = 30, OFF_CENTER = 0.3, PORT_CLASH = 1000;
@@ -94,7 +95,7 @@ class Heap {
 }
 
 /** 线头在节点框边上的一段可用范围，以及从框边伸出 STUB 后落在网格上的那条线。 */
-interface Terminal { readonly node: number; readonly side: Side; readonly lo: number; readonly hi: number; readonly center: number; readonly line: number; readonly face: number }
+interface Terminal { readonly node: number; readonly side: Side; readonly lo: number; readonly hi: number; readonly reachLo: number; readonly reachHi: number; readonly center: number; readonly line: number; readonly face: number }
 
 /** 一组走好的线的代价，与路由用的代价同一把尺：长度、拐弯、线与线交叉、线与线重叠。用来在几种布局里挑一种。 */
 export function routeCost(routes: readonly (readonly Point[])[]): number {
@@ -137,7 +138,7 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   let cacheKey: string | null = null;
   if (cacheEnabled()) {
     const raw = JSON.stringify([effort, request]);
-    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v1\0${raw}`).digest("hex")}`;
+    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v3\0${raw}`).digest("hex")}`;
     const hit = cacheGet(cacheKey);
     if (hit !== null) {
       try {
@@ -156,15 +157,22 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   const terminal = (node: number, side: Side): Terminal => {
     const r = all[node]!;
     const vertical = side === 0 || side === 2;
-    let lo = (vertical ? r.x : r.y) + PORT_INSET, hi = (vertical ? r.x + r.width : r.y + r.height) - PORT_INSET;
+    const start = vertical ? r.x : r.y, end = vertical ? r.x + r.width : r.y + r.height;
+    let lo = start + PORT_INSET, hi = end - PORT_INSET, reachLo = start + CORNER_INSET, reachHi = end - CORNER_INSET;
     const face = side === 0 ? r.y : side === 2 ? r.y + r.height : side === 1 ? r.x + r.width : r.x;
     for (const p of request.pills) {
       const [across, acrossEnd, along, alongEnd] = vertical ? [p.y, p.y + p.height, p.x, p.x + p.width] : [p.x, p.x + p.width, p.y, p.y + p.height];
-      if (across > face + STUB || acrossEnd < face - STUB || along > hi || alongEnd < lo) continue;
+      if (across > face + STUB || acrossEnd < face - STUB) continue;
+      const upper = (along + alongEnd) / 2 > (start + end) / 2;
+      if (along <= reachHi && alongEnd >= reachLo) {
+        if (upper) reachHi = Math.min(reachHi, along - STEP);
+        else reachLo = Math.max(reachLo, alongEnd + STEP);
+      }
+      if (along > hi || alongEnd < lo) continue;
       if ((along + alongEnd) / 2 > (lo + hi) / 2) hi = Math.min(hi, along - STEP);
       else lo = Math.max(lo, alongEnd + STEP);
     }
-    return { node, side, lo, hi, center: (lo + hi) / 2, face, line: face + (side === 0 || side === 3 ? -STUB : STUB) };
+    return { node, side, lo, hi, reachLo, reachHi, center: (lo + hi) / 2, face, line: face + (side === 0 || side === 3 ? -STUB : STUB) };
   };
   const ends = edges.map(({ source, target }) => {
     const out = sideOf(all[source]!, all[target]!);
@@ -360,13 +368,16 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
           if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= MIN_JOG) continue;
           // 错位两侧的段是竖段时平移 x，是横段时平移 y。
           const vertical = pts[i - 1]!.x === a.x;
-          // 两种平移：把前一段挪到 b 的位置，或把后一段挪到 a 的位置。
-          for (const [lo, hi, v] of [[i - 1, i, vertical ? b.x : b.y], [i + 1, i + 2, vertical ? a.x : a.y]] as const) {
+          const reach = [i - 1 === 0 ? from : null, i + 2 === pts.length - 1 ? to : null].filter((t) => t !== null);
+          const floor = Math.max(-Infinity, ...reach.map((t) => t.reachLo)), ceil = Math.min(Infinity, ...reach.map((t) => t.reachHi));
+          const av = vertical ? a.x : a.y, bv = vertical ? b.x : b.y;
+          const tries = [...new Set([bv, av, Math.min(ceil, Math.max(floor, bv)), Math.min(ceil, Math.max(floor, av))])];
+          for (const v of tries) {
+            if (v < floor || v > ceil) continue;
             const moved = [...pts];
-            moved[lo] = set(moved[lo]!, vertical, v); moved[hi] = set(moved[hi]!, vertical, v);
-            const end = lo === 0 ? from : hi === pts.length - 1 ? to : null;
-            if (end && (v < end.lo || v > end.hi)) continue;
-            const touched = [lo - 1, lo, hi].filter((n) => n >= 0 && n + 1 < moved.length);
+            for (let n = i - 1; n <= i + 2; n++) moved[n] = set(moved[n]!, vertical, v);
+            const shifted = (n: number): boolean => moved[n]!.x !== pts[n]!.x || moved[n]!.y !== pts[n]!.y;
+            const touched = [i - 2, i - 1, i, i + 1, i + 2].filter((n) => n >= 0 && n + 1 < moved.length && (shifted(n) || shifted(n + 1)));
             if (touched.some((n) => nodes.some((r) => cut(r, moved[n]!, moved[n + 1]!)) || presses(k, moved[n]!, moved[n + 1]!))) continue;
             pts.splice(0, pts.length, ...simplify(moved));
             changed = true;

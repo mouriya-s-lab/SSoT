@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 55 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 56 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -62,7 +62,7 @@
 
 ## CLI-5 全量诊断 ID 索引
 
-以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 55 项诊断 ID。
+以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 56 项诊断 ID。
 
 ### 编译与解释变体（4 项）
 
@@ -73,7 +73,7 @@
 | `compile.quint` | error | Quint 行为模块编译错、模块名不符文件名或生成文件类型错 | `ssot-write-behavior` |
 | `reading.name` | error | `@<解释>` 命名非法、`requirements.md` 建变体或解释名冲突 | 对应载体写作 skill |
 
-### 结构与词表（8 项）
+### 结构与词表（9 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -81,10 +81,11 @@
 | `struct.nesting` | error | 违反 C4 严格嵌套层级（如 `store` 展开、`component` 不在 `container` 下） | `ssot-write-level` |
 | `struct.external` | error | `#external` 标在非顶层 `system` 上，或外部系统含子元素 | `ssot-write-level` |
 | `struct.group` | error | `metadata.group` 为空/非字符串，或同组元素不共享同一父元素 | `ssot-write-level` |
+| `struct.code-ref` | error | `metadata codeRef` 标在 `actor`/`#external` `system` 上，或值为空串/含空白项 | `ssot-write-level` |
 | `struct.layering` | error | `#business` 标在 `actor` 上，或在已带 `#business` 的祖先下重复标注 | `ssot-write-level` |
 | `struct.views` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露或视图不配对 | `ssot-write-level`（部署视图的规则归 `ssot-write-deploy`） |
 | `struct.ids` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |
-| `vocab.slots` | error | LikeC4 种类、标签或非 `group` 元数据与 VDM/Quint 标识符重名 | `ssot-write-level` / `ssot-write-deploy`（谁写下的种类或标签归谁） |
+| `vocab.slots` | error | LikeC4 种类、标签或非 `group`/元素 `codeRef` 元数据与 VDM/Quint 标识符重名 | `ssot-write-level` / `ssot-write-deploy`（谁写下的种类或标签归谁） |
 
 ### 需求清单（5 项）
 

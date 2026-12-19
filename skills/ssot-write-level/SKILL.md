@@ -22,7 +22,7 @@ hide: true
 |---|---|
 | 输入 | `scope`；`reason`（需要某元素、某子元素成为带 `#contract` 的底层元素、或评审发现） |
 | 可读 | `structure/*.c4`（`E` 本身、`E` 上一层关系、`E` 现有直接子元素、与 `E` 有关系的外部元素、`views` 块）；`requirements.md`；`ssot check`/`render` 输出。**禁读** `theory/`、`contract/`、`behavior/`、`.gen/contract*.qnt` |
-| 可改 | `structure/*.c4` 中 `E` 的直接子元素（种类/id/标题/描述/`technology`/标签/`metadata group`）、本层关系、视图 `V`；本层新增所需 `specification` 种类与标签；给带 `#contract` 的 `E` 展开子元素时去掉其 `#contract`；对应解释变体 |
+| 可改 | `structure/*.c4` 中 `E` 的直接子元素（种类/id/标题/描述/`technology`/标签/`metadata group`/`metadata codeRef`）、本层关系、视图 `V`；本层新增所需 `specification` 种类与标签；给带 `#contract` 的 `E` 展开子元素时去掉其 `#contract`；对应解释变体 |
 | 可运行 | `ssot gen <design>`；`ssot check <design> --scope <V>`（交付前加 `--base <起点提交>`）；`ssot render <design>`；多解释按 `READ-3` 传 `--reading <解释名>` |
 | 输出 | 改动的元素与关系清单；`check --scope <V>` 结果、退出码与保留 `info`；移交他切片的下游 error；`ssot render` 输出的 C4 图片路径与顺序（供结构评审） |
 | 上抛 | 触发 `WLVL-4` 情形时交回观察到的事实，给 `E` 的父元素视图（`E` 在顶层时为 `index`） |
@@ -35,11 +35,11 @@ hide: true
    - 上一层 `E` 的每条关系，在本层都要能看出由哪个子元素承担；
    - 不得让 `E` 的子元素连向 `E` 在上一层没有关系的外部元素；
    - `E` 无对外关系、仅有子元素间交互时，本层按职责自由划分。
-4. 判断 `E` 是否展开：上下文与容器两层为默认；容器内部仅在读者确实需要看清其划分时才画组件。决定不展开时，不写子元素与视图，在输出写明理由即止。
+4. 判断 `E` 是否展开：默认领域架构模式画上下文与容器两层，组件层按需画；显式选用机制与代码边界模式（`C4-8`）时，允许直接展开机制关键容器至 `component` 层以呈现跨边界防线交接。决定不展开时，不写子元素与视图，在输出写明理由即止。
 
 ## WLVL-2 写子元素、本层关系与视图（含结构解释变体）
 
-1. **子元素**：按 `C4-1` 层级写（`system` → `container`/`store`，`container` → `component`，`store` 不展开）。每个子元素写一句职责描述，`container`/`store` 写 `technology`。按职责与运行单元切分（不按执行步骤、角色或文件切），同层兄弟各管一块不重叠；同子系统或团队的同父兄弟写同一 `metadata group`，不在视图里分组。
+1. **子元素**：按 `C4-1` 层级写（`system` → `container`/`store`，`container` → `component`，`store` 不展开）；写一句职责，`container`/`store` 写 `technology`。同层兄弟各管一块，不按步骤、角色或单文件照抄切分；机制模式（`C4-8`）可按类型/校验/信任机制切分并将源码路径写入 `metadata codeRef`。同父兄弟逻辑分组写 `metadata group`。
 2. **外部元素与存储**：外部系统与他方负责部分不展开，写为带 `#external` 的顶层 `system`；本系统拥有、托管在别处的存储写为本系统的 `store`。
 3. **本层关系**：连在子元素之间，以及子元素与 `E` 在上一层有关系的外部元素 `X` 之间（写 `X` 本身，不写 `X` 的子元素）。标题用本层短动词短语，顺箭头读成一句话；从 `X` 指向子元素的关系也由本层声明，不改 `X`。
 4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。

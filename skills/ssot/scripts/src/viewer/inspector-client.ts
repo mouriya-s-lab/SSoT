@@ -62,6 +62,7 @@ interface InspectorText {
   readonly notSpecified: string;
   readonly metaParent: string;
   readonly metaGroup: string;
+  readonly metaCodeRefs: string;
   readonly metaId: string;
   readonly none: string;
   readonly dirOut: string;
@@ -214,6 +215,7 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     notSpecified: "未指定",
     metaParent: "所属上级",
     metaGroup: "分组",
+    metaCodeRefs: "代码锚点",
     metaId: "标识",
     none: "无",
     dirOut: "发出调用",
@@ -364,6 +366,7 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     notSpecified: "Not specified",
     metaParent: "Parent",
     metaGroup: "Group",
+    metaCodeRefs: "Code anchors",
     metaId: "ID",
     none: "None",
     dirOut: "Outgoing call",
@@ -1118,6 +1121,16 @@ function createInspectorController(ctx) {
       '</div>';
     }
 
+    var codeRefs = el && Array.isArray(el.codeRefs) ? el.codeRefs : [];
+    var codeRefsCell = codeRefs.length > 0
+      ? '<div class="insp-meta-cell full">' +
+          '<span class="insp-meta-k">${sq(t.metaCodeRefs)}</span>' +
+          '<div class="insp-meta-v">' + codeRefs.map(function (ref) {
+            return '<span class="insp-chip"><span class="code-id">' + esc(ref).replace(/([/._])/g, "$1<wbr>") + '</span></span>';
+          }).join("") + '</div>' +
+        '</div>'
+      : "";
+
     var tagsCell = tags.length > 0
       ? '<div class="insp-meta-cell full">' +
           '<span class="insp-meta-k">${sq(t.tags)}</span>' +
@@ -1199,6 +1212,7 @@ function createInspectorController(ctx) {
           '<div class="insp-meta-cell' + (el && el.group ? "" : " full") + '"><span class="insp-meta-k">${sq(t.metaParent)}</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
           (el && el.group ? '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaGroup)}</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
           '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(nodeCtx.fqn) + '</span></div></div>' +
+          codeRefsCell +
           childrenCell +
           tagsCell +
           reqCell +

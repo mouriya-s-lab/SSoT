@@ -1,0 +1,16 @@
+#!/usr/bin/env bun
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+const value = (flag: string): string | undefined => {
+  const at = args.indexOf(flag);
+  return at < 0 ? undefined : args[at + 1];
+};
+const project = value("--project-dir");
+const artifact = value("--artifact");
+if (args[0] !== "start" || !args.includes("--json") || project === undefined || artifact === undefined) {
+  console.error(`fixture adeck only answers start --project-dir <dir> --artifact <type>/<id> --json, got: ${args.join(" ")}`);
+  process.exit(2);
+}
+const url = `http://127.0.0.1:9/${artifact}`;
+console.log(JSON.stringify({ schema: "ryugi.cli/v1", command: "start", outcome: "success", data: { url, localUrl: url, write: join(project, ".artideck", "artifacts", artifact, "index.html") } }));

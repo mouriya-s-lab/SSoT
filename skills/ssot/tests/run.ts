@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
 import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm";
@@ -10,6 +10,7 @@ import { type Outcome, buildTasks } from "./registry";
 
 const HERE = import.meta.dir;
 const WORKER = join(HERE, "worker.ts");
+const FIXTURE_ADECK_DIR = join(HERE, "adeck");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 const CACHE_DIR = process.env.SSOT_NO_CACHE === "1" ? null : mkdtempSync("/tmp/ssot-cache-");
 const RUNTIME_DIR = mkdtempSync("/tmp/ssot-runtime-");
@@ -257,6 +258,7 @@ if (selected.length > 0) {
   const AGENT_SESSION_ENV: ReadonlySet<string> = new Set(["PI_SESSION_ID", "PI_SESSION_FILE", "OMP_BASH_SESSION", "OMPCODE"]);
   const workerEnv: Record<string, string | undefined> = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !AGENT_SESSION_ENV.has(key))),
+    PATH: `${FIXTURE_ADECK_DIR}${delimiter}${process.env.PATH ?? ""}`,
     SSOT_IN_PROCESS: "1",
     SSOT_RUNTIME_DIR: RUNTIME_DIR,
     SSOT_VDM_SOCKET: vdmSocket,

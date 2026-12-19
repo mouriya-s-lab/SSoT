@@ -1886,7 +1886,7 @@ public class Vdm {
       values.possibleValues.put(key,list);
     }
   }
-  static final long MAX_PO_COMBINATIONS = 500_000L;
+  static final long MAX_PO_COMBINATIONS = 1_000_000L;
   static String poCombinationError(StrategyResults values) {
     if (values == null || values.possibleValues == null || values.possibleValues.isEmpty()) return null;
     BigInteger product = BigInteger.ONE;

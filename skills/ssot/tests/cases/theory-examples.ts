@@ -568,7 +568,7 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
       writeFileSync(file, CASES_THEORY);
       const [module] = await contractExamples([file]);
       assert.ok(module !== undefined, "board_cases 应有例子");
-      const d = projectExamples(module, "theory");
+      const d = projectExamples("zh", module, "theory");
       for (const [name, labels] of Object.entries(expected)) {
         const p = d.ports.find((x) => x.name === name);
         const got = p?.kind === "port" ? p.cases.map((c) => c.when) : [];
@@ -646,7 +646,7 @@ export function verifyExampleQuoteTokens(): Promise<Verdict> {
 
       const [ledger, api] = await contractExamples([ledgerFile, apiFile]);
       const portOf = (module: typeof ledger, name: string) => {
-        const p = projectExamples(module!).ports.find((x) => x.name === name);
+        const p = projectExamples("zh", module!).ports.find((x) => x.name === name);
         assert.ok(p !== undefined && p.kind === "port", `导出图缺少 ${name}`);
         return p;
       };

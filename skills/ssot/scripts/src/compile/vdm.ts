@@ -1513,18 +1513,47 @@ export interface ExampleLoose {
   readonly outcomes: readonly ExampleOutcome[];
 }
 
-export type ExampleOperation =
-  | { readonly name: string; readonly location: VdmLocation; readonly skipped: string }
+export type ExampleSkip =
+  | { readonly kind: "recursiveType" }
+  | { readonly kind: "unenumerableType"; readonly type: string }
+  | { readonly kind: "polymorphic" }
+  | { readonly kind: "curried" }
+  | { readonly kind: "notYetSpecified" }
+  | { readonly kind: "other"; readonly text: string };
+
+type WireExampleSkip =
+  | { readonly code: "recursiveType" | "polymorphic" | "curried" | "notYetSpecified" }
+  | { readonly code: "unenumerableType"; readonly type: string }
+  | { readonly code: "other"; readonly text: string };
+
+function parseExampleSkip(wire: WireExampleSkip): ExampleSkip {
+  switch (wire.code) {
+    case "recursiveType": return { kind: "recursiveType" };
+    case "polymorphic": return { kind: "polymorphic" };
+    case "curried": return { kind: "curried" };
+    case "notYetSpecified": return { kind: "notYetSpecified" };
+    case "unenumerableType": return { kind: "unenumerableType", type: wire.type };
+    case "other": return { kind: "other", text: wire.text };
+    default: return assertNever(wire);
+  }
+}
+
+type ExampleOperationOf<S> =
+  | { readonly name: string; readonly location: VdmLocation; readonly skipped: S }
   | ({ readonly name: string; readonly skipped: null } & ExampleBody);
+
+export type ExampleOperation = ExampleOperationOf<ExampleSkip>;
 
 export interface ExampleErrored {
   readonly count: number;
   readonly args: readonly ExampleValue[];
 }
 
-export type ExampleFunction =
-  | { readonly name: string; readonly location: VdmLocation; readonly skipped: string }
+type ExampleFunctionOf<S> =
+  | { readonly name: string; readonly location: VdmLocation; readonly skipped: S }
   | ({ readonly name: string; readonly skipped: null; readonly kind: "explicit" | "implicit"; readonly errored: ExampleErrored | null; readonly resultExhaustive: boolean } & ExampleBody);
+
+export type ExampleFunction = ExampleFunctionOf<ExampleSkip>;
 
 type ExampleBody = {
       readonly location: VdmLocation;
@@ -1546,17 +1575,36 @@ type ExampleBody = {
       readonly loose: ExampleLoose | null;
     };
 
-export type ExampleModule = { readonly name: string; readonly functions: readonly ExampleFunction[] } & (
-  | { readonly skipped: string }
+type ExampleModuleOf<S> = { readonly name: string; readonly functions: readonly ExampleFunctionOf<S>[] } & (
+  | { readonly skipped: S }
   | {
       readonly skipped: null;
       readonly fields: readonly string[];
       readonly stateComment: string | null;
       /** 每条不变式合取项与违反它的最小状态（全部字段，按声明顺序）。 */
       readonly inv: readonly { readonly text: string; readonly state: readonly ExampleValue[] | null; readonly alsoFalse: readonly number[] }[];
-      readonly operations: readonly ExampleOperation[];
+      readonly operations: readonly ExampleOperationOf<S>[];
     }
 );
+
+export type ExampleModule = ExampleModuleOf<ExampleSkip>;
+
+type WireExampleModule = ExampleModuleOf<WireExampleSkip>;
+
+function parseExampleFunction(fn: ExampleFunctionOf<WireExampleSkip>): ExampleFunction {
+  return fn.skipped === null ? fn : { ...fn, skipped: parseExampleSkip(fn.skipped) };
+}
+
+function parseExampleOperation(op: ExampleOperationOf<WireExampleSkip>): ExampleOperation {
+  return op.skipped === null ? op : { ...op, skipped: parseExampleSkip(op.skipped) };
+}
+
+function parseExampleModule(module: WireExampleModule): ExampleModule {
+  const functions = module.functions.map(parseExampleFunction);
+  return module.skipped === null
+    ? { ...module, functions, operations: module.operations.map(parseExampleOperation) }
+    : { ...module, functions, skipped: parseExampleSkip(module.skipped) };
+}
 
 /** 每个契约模块的例子：Vdm.java examples 在小范围内枚举状态与参数求出，见其中的说明。 */
 export async function contractExamples(files: readonly string[]): Promise<readonly ExampleModule[]> {
@@ -1566,7 +1614,7 @@ export async function contractExamples(files: readonly string[]): Promise<readon
     if (digest !== null && healthyFileSets.has(digest)) {
       const closures = moduleClosures(files);
       if (closures !== null) {
-        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(
+        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
           "examples",
           files,
           closures,
@@ -1574,14 +1622,14 @@ export async function contractExamples(files: readonly string[]): Promise<readon
           (out, mod) => ({ ok: true, modules: (out.modules ?? []).filter((m) => m.name === mod) }),
         );
         if (parts !== null && parts.every((p) => p.modules !== undefined)) {
-          return parts.flatMap((p) => p.modules!);
+          return parts.flatMap((p) => p.modules!).map(parseExampleModule);
         }
       }
     }
   }
-  const out = await helper<{ ok?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(["examples", ...files]);
+  const out = await helper<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(["examples", ...files]);
   if (out.kind === "error" || !out.modules) throw new Error(`VDMJ 例子枚举失败：${out.message ?? "规格未通过类型检查"}`);
-  return out.modules;
+  return out.modules.map(parseExampleModule);
 }
 
 export type LooseResult =
@@ -1599,7 +1647,7 @@ export async function looseExamples(files: readonly string[], checked: ReadonlyS
       if (closures !== null) {
         const selected = checked === null ? closures : closures.filter((c) => checked.has(c.module));
         if (selected.length === 0) return { kind: "ok", modules: [] };
-        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(
+        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
           "loose",
           files,
           selected,
@@ -1607,7 +1655,7 @@ export async function looseExamples(files: readonly string[], checked: ReadonlyS
           (out, mod) => ({ ok: true, modules: (out.modules ?? []).filter((m) => m.name === mod) }),
         );
         if (parts !== null && parts.every((p) => p.modules !== undefined)) {
-          return { kind: "ok", modules: parts.flatMap((p) => p.modules!) };
+          return { kind: "ok", modules: parts.flatMap((p) => p.modules!).map(parseExampleModule) };
         }
       }
     }
@@ -1620,7 +1668,7 @@ export async function looseExamples(files: readonly string[], checked: ReadonlyS
     ...(tightDeadline ? [`--timeout=${Math.max(1, Math.round(deadlineMs))}`] : []),
     ...files,
   ];
-  const run = await runHelper<{ ok?: boolean; deadline?: boolean; modules?: readonly ExampleModule[]; kind?: "error"; message?: string }>(
+  const run = await runHelper<{ ok?: boolean; deadline?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
     args,
     tightDeadline && useBroker ? Math.max(deadlineMs + 5_000, 10_000) : deadlineMs,
   );
@@ -1632,7 +1680,7 @@ export async function looseExamples(files: readonly string[], checked: ReadonlyS
         return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `语义未定枚举超过截止 ${deadlineMs / 1000}s 被终止；验证未完成`, "warning") };
       }
       if (run.value.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDMJ 语义未定枚举失败：${run.value.message ?? ""}`) };
-      return { kind: "ok", modules: run.value.modules ?? [] };
+      return { kind: "ok", modules: (run.value.modules ?? []).map(parseExampleModule) };
     default:
       return assertNever(run);
   }

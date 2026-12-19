@@ -1,4 +1,82 @@
-export const CANVAS_CLIENT_JS = String.raw`
+import type { Locale } from "../locale";
+import { jsDouble as dq, jsSingle as sq } from "./js-literal";
+
+interface CanvasText {
+  readonly zoomPrefix: string;
+  readonly zoomSuffix: string;
+  readonly statusViolation: string;
+  readonly statusFixNeeded: string;
+  readonly statusReview: string;
+  readonly statusTheory: string;
+  readonly statusContract: string;
+  readonly statusVerified: string;
+  readonly statusPending: string;
+  readonly frameUpPrefix: string;
+  readonly frameUpFallback: string;
+  readonly untrusted: string;
+  readonly drillPrefix: string;
+  readonly drillSuffix: string;
+  readonly drillButton: string;
+  readonly drillCue: string;
+  readonly edgeLabelSep: string;
+  readonly edgeLower: string;
+  readonly stepPrefix: string;
+  readonly tipDrill: string;
+  readonly tipUp: string;
+}
+
+const TEXT: { readonly [L in Locale]: CanvasText } = {
+  zh: {
+    zoomPrefix: "当前缩放 ",
+    zoomSuffix: "%，点击重置为 100%",
+    statusViolation: "违例",
+    statusFixNeeded: "待修复",
+    statusReview: "待核",
+    statusTheory: "理论",
+    statusContract: "契约",
+    statusVerified: "已验",
+    statusPending: "待模",
+    frameUpPrefix: "返回上一级视图 ",
+    frameUpFallback: "上一级",
+    untrusted: "非可信边界",
+    drillPrefix: "进入 ",
+    drillSuffix: " 子视图",
+    drillButton: "子视图",
+    drillCue: "下层",
+    edgeLabelSep: "：",
+    edgeLower: "下层",
+    stepPrefix: "步骤 ",
+    tipDrill: "进入子视图 · ",
+    tipUp: "返回上级 · ",
+  },
+  en: {
+    zoomPrefix: "Zoom ",
+    zoomSuffix: "%, click to reset to 100%",
+    statusViolation: "Violation",
+    statusFixNeeded: "Fix needed",
+    statusReview: "Review",
+    statusTheory: "Theory",
+    statusContract: "Contract",
+    statusVerified: "Verified",
+    statusPending: "Pending",
+    frameUpPrefix: "Back to parent view ",
+    frameUpFallback: "Parent",
+    untrusted: "Untrusted boundary",
+    drillPrefix: "Open subview of ",
+    drillSuffix: "",
+    drillButton: "Subview",
+    drillCue: "Inside",
+    edgeLabelSep: ": ",
+    edgeLower: "nested",
+    stepPrefix: "Step ",
+    tipDrill: "Open subview · ",
+    tipUp: "Back to parent · ",
+  },
+};
+
+export function canvasClientJs(locale: Locale): string {
+  const t = TEXT[locale];
+  return String.raw`
 function createCanvasController(ctx) {
   const SVG_NS = "http:/" + "/www.w3.org/2000/svg";
   const canvasEl = document.getElementById("spatial-canvas");
@@ -179,7 +257,7 @@ function createCanvasController(ctx) {
     const pct = Math.round(v.scale * 100);
     if (zoomResetBtn) {
       zoomResetBtn.textContent = pct + "%";
-      zoomResetBtn.setAttribute("aria-label", "当前缩放 " + pct + "%，点击重置为 100%");
+      zoomResetBtn.setAttribute("aria-label", "${dq(t.zoomPrefix)}" + pct + "${dq(t.zoomSuffix)}");
     }
     checkRescueToast(v);
   }
@@ -565,31 +643,31 @@ function createCanvasController(ctx) {
     const ic = icons();
     const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
     if (hasRealViolation) {
-      return '<span class="wb-node-status is-violation">' + ic.alert + "<span>违例</span></span>";
+      return '<span class="wb-node-status is-violation">' + ic.alert + "<span>${dq(t.statusViolation)}</span></span>";
     }
     if (v.diagnosticErrorCount > 0) {
-      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待修复</span></span>";
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusFixNeeded)}</span></span>";
     }
     if (v.status === "warning" || v.diagnosticWarningCount > 0) {
-      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>待核</span></span>";
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusReview)}</span></span>";
     }
     if (kind === "theory" && v.status === "verified") {
-      return '<span class="wb-node-status is-verified">' + ic.check + "<span>理论</span></span>";
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>${dq(t.statusTheory)}</span></span>";
     }
     if (kind === "theory") {
-      return '<span class="wb-node-status is-theory"><span>理论</span></span>';
+      return '<span class="wb-node-status is-theory"><span>${sq(t.statusTheory)}</span></span>';
     }
     if (v.hasOwnContract && v.status === "verified") {
-      return '<span class="wb-node-status is-verified">' + ic.check + "<span>契约</span></span>";
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>${dq(t.statusContract)}</span></span>";
     }
     if (v.hasOwnContract) {
-      return '<span class="wb-node-status is-contract"><span>契约</span></span>';
+      return '<span class="wb-node-status is-contract"><span>${sq(t.statusContract)}</span></span>';
     }
     if (v.status === "verified" && v.wiringPassCount > 0) {
-      return '<span class="wb-node-status is-verified">' + ic.check + "<span>已验</span></span>";
+      return '<span class="wb-node-status is-verified">' + ic.check + "<span>${dq(t.statusVerified)}</span></span>";
     }
     if (v.status === "pending" && v.wiringModules && v.wiringModules.length > 0) {
-      return '<span class="wb-node-status is-pending">' + ic.clock + "<span>待模</span></span>";
+      return '<span class="wb-node-status is-pending">' + ic.clock + "<span>${dq(t.statusPending)}</span></span>";
     }
     return "";
   }
@@ -691,11 +769,11 @@ function createCanvasController(ctx) {
       const upId = frame.stepUpViewId && ctx.byId && ctx.byId.has(frame.stepUpViewId) ? frame.stepUpViewId : null;
       const upTarget = upId ? ctx.byId.get(upId) : null;
       const upBtnHtml = upId
-        ? '<button type="button" class="wb-frame-up" data-step-up="' + esc(upId) + '" aria-label="返回上一级视图 ' + esc(upTarget ? upTarget.title : upId) + '">' + ic.stepUp + "<span>" + esc(upTarget ? upTarget.title : "上一级") + "</span></button>"
+        ? '<button type="button" class="wb-frame-up" data-step-up="' + esc(upId) + '" aria-label="${sq(t.frameUpPrefix)}' + esc(upTarget ? upTarget.title : upId) + '">' + ic.stepUp + "<span>" + esc(upTarget ? upTarget.title : "${dq(t.frameUpFallback)}") + "</span></button>"
         : "";
       const metaText = frame.technology ? frame.kindLabel + " · " + frame.technology : frame.kindLabel;
       const untrustedHtml = frame.untrusted
-        ? '<span class="wb-untrusted-pill">' + ic.alert + "<span>非可信边界</span></span>"
+        ? '<span class="wb-untrusted-pill">' + ic.alert + "<span>${dq(t.untrusted)}</span></span>"
         : "";
 
       div.innerHTML =
@@ -783,7 +861,7 @@ function createCanvasController(ctx) {
       const topRowHtml = (hasDrill || badgeHtml)
         ? '<div class="wb-node-top">' +
             (hasDrill
-              ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="进入 ' + esc(node.title) + ' 子视图">' + ic.drillDown + '<span>子视图</span></button><span class="wb-node-drill-cue" aria-hidden="true">' + ic.drillDown + "<span>下层</span></span>"
+              ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="${sq(t.drillPrefix)}' + esc(node.title) + '${sq(t.drillSuffix)}">' + ic.drillDown + '<span>${sq(t.drillButton)}</span></button><span class="wb-node-drill-cue" aria-hidden="true">' + ic.drillDown + "<span>${dq(t.drillCue)}</span></span>"
               : "<span></span>") +
             badgeHtml +
           "</div>"
@@ -828,14 +906,14 @@ function createCanvasController(ctx) {
       if (edge.hitId) pill.id = edge.hitId;
       pill.dataset.edge = String(edge.index);
       pill.title = baseText ? (baseText + " (" + srcTitle + " → " + tgtTitle + ")") : (srcTitle + " → " + tgtTitle);
-      pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "：" + baseText : ""));
+      pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "${dq(t.edgeLabelSep)}" + baseText : ""));
       pill.style.left = pos.x + "px";
       pill.style.top = pos.y + "px";
       if (edge.labelRect) pill.style.maxWidth = edge.labelRect.width + "px";
       pill.innerHTML =
         '<span class="wb-edge-pill-num"></span>' +
         '<span class="wb-edge-pill-text">' + esc(baseText || (srcTitle + " → " + tgtTitle)) + "</span>" +
-        (edge.isLowerRefinement ? '<span class="wb-edge-lower">下层</span>' : "");
+        (edge.isLowerRefinement ? '<span class="wb-edge-lower">${sq(t.edgeLower)}</span>' : "");
       layerLabels.appendChild(pill);
       edgePillByIndex.set(edge.index, pill);
     }
@@ -919,7 +997,7 @@ function createCanvasController(ctx) {
           const isCrash = r.kind === "restart" || (r.restarts && r.restarts.length > 0) || Boolean(r.isFinal && trace.kind === "violation");
           return {
             num: r.displaySeq != null ? String(r.displaySeq) : String(idx + 1),
-            title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "步骤 " + (idx + 1),
+            title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "${dq(t.stepPrefix)}" + (idx + 1),
             fromIds: [...new Set(fromIds)],
             toIds: [...new Set(toIds)],
             isCrash,
@@ -943,7 +1021,7 @@ function createCanvasController(ctx) {
         }
         return {
           num: String(idx + 1),
-          title: s.title || "步骤 " + (idx + 1),
+          title: s.title || "${dq(t.stepPrefix)}" + (idx + 1),
           fromIds: [...new Set(fromIds)],
           toIds: [...new Set(toIds)],
           isCrash: Boolean(s.isCrash),
@@ -1608,14 +1686,14 @@ function createCanvasController(ctx) {
     if (drillBtn) {
       const targetId = drillBtn.dataset.drillView;
       const dest = ctx.byId && ctx.byId.get(targetId);
-      showTip("进入子视图 · " + (dest ? dest.title : targetId), drillBtn);
+      showTip("${dq(t.tipDrill)}" + (dest ? dest.title : targetId), drillBtn);
       return;
     }
     const upBtn = e.target.closest(".wb-frame-up[data-step-up]");
     if (upBtn) {
       const targetId = upBtn.dataset.stepUp;
       const dest = ctx.byId && ctx.byId.get(targetId);
-      showTip("返回上级 · " + (dest ? dest.title : targetId), upBtn);
+      showTip("${dq(t.tipUp)}" + (dest ? dest.title : targetId), upBtn);
       return;
     }
     hideTip();
@@ -1858,3 +1936,4 @@ function createCanvasController(ctx) {
   };
 }
 `;
+}

@@ -11,6 +11,7 @@ import type {
 } from "../compile/vdm";
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
+import type { Locale } from "../locale";
 import { TAG_EXTERNAL, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
 import { compareReqIds, reqIdsIn, stripReqPrefix } from "../reqrefs";
@@ -37,7 +38,7 @@ import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
-import { caseLabels, coverageOf, sameExampleValue, theoryAllowedNote } from "./examples";
+import { caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
 import {
   deriveContractGherkin,
   deriveTheoryGherkin,
@@ -65,6 +66,7 @@ export interface WorkbenchWiringInput {
 }
 
 export interface WorkbenchModelInput {
+  readonly locale: Locale;
   readonly structure: Structure;
   readonly vdmProject: VdmProject;
   readonly owner: ReadonlyMap<string, string>;
@@ -83,15 +85,111 @@ export interface WorkbenchModelInput {
   readonly icons?: ReadonlyMap<string, string>;
 }
 
-const KIND_LABELS: Readonly<Record<C4NodeKind, string>> = {
-  person: "角色",
-  system: "系统",
-  external: "外部系统",
-  container: "容器",
-  store: "数据存储",
-  component: "组件",
-  deploymentNode: "部署节点",
+interface WorkbenchText {
+  readonly kindLabels: Readonly<Record<C4NodeKind, string>>;
+  readonly noObligations: string;
+  readonly poFailed: (count: number) => string;
+  readonly poExploded: (count: number) => string;
+  readonly poProvable: (count: number) => string;
+  readonly poMaybe: (count: number) => string;
+  readonly poPending: (count: number) => string;
+  readonly anyCase: string;
+  readonly freshMark: string;
+  readonly noAllowedResult: string;
+  readonly contractAllowed: (count: number) => string;
+  readonly freshNote: string;
+  readonly noteJoin: string;
+  readonly wrongOutcome: (situation: string, outcome: string) => string;
+  readonly stateJoin: string;
+  readonly theoryElement: string;
+  readonly paramJoin: string;
+  readonly noParams: string;
+  readonly businessTrack: string;
+  readonly faultTrack: string;
+  readonly safetyTitle: (index: number, name: string) => string;
+  readonly safetyDefault: string;
+  readonly initialState: string;
+  readonly contractLane: string;
+  readonly crashLane: string;
+  readonly participantLane: string;
+}
+
+const TEXT: { readonly [L in Locale]: WorkbenchText } = {
+  zh: {
+    kindLabels: {
+      person: "角色",
+      system: "系统",
+      external: "外部系统",
+      container: "容器",
+      store: "数据存储",
+      component: "组件",
+      deploymentNode: "部署节点",
+    },
+    noObligations: "无证明义务",
+    poFailed: (count) => `${count} 条反例`,
+    poExploded: (count) => `${count} 条超限`,
+    poProvable: (count) => `${count} 条已证`,
+    poMaybe: (count) => `${count} 条采样无反例`,
+    poPending: (count) => `${count} 条待证`,
+    anyCase: "满足调用前提的任意情况",
+    freshMark: "（新标识）",
+    noAllowedResult: "在最小例子范围内未找到允许结果",
+    contractAllowed: (count) => `契约允许以上 ${count} 种结果任选其一，不规定具体选哪种`,
+    freshNote: "「新标识」表示调用前不存在的新身份",
+    noteJoin: "；",
+    wrongOutcome: (situation, outcome) => `${situation}，却${outcome}`,
+    stateJoin: "，",
+    theoryElement: "领域理论",
+    paramJoin: "、",
+    noParams: "无参数",
+    businessTrack: "业务步骤",
+    faultTrack: "故障扰动",
+    safetyTitle: (index, name) => `底线 ${index}：${name}`,
+    safetyDefault: "必须在模拟的每一步状态中持续成立。",
+    initialState: "初始状态",
+    contractLane: "持久化契约",
+    crashLane: "会崩溃重启",
+    participantLane: "参与角色",
+  },
+  en: {
+    kindLabels: {
+      person: "Person",
+      system: "Software system",
+      external: "External system",
+      container: "Container",
+      store: "Data store",
+      component: "Component",
+      deploymentNode: "Deployment node",
+    },
+    noObligations: "no proof obligations",
+    poFailed: (count) => `${count} ${count === 1 ? "counterexample" : "counterexamples"}`,
+    poExploded: (count) => `${count} over the limit`,
+    poProvable: (count) => `${count} proved`,
+    poMaybe: (count) => `${count} sampled without counterexample`,
+    poPending: (count) => `${count} pending`,
+    anyCase: "any situation that meets the precondition",
+    freshMark: " (new id)",
+    noAllowedResult: "no allowed result found within the smallest examples",
+    contractAllowed: (count) => `the contract allows any one of the ${count} results above and does not say which`,
+    freshNote: "“new id” marks an identity that did not exist before the call",
+    noteJoin: "; ",
+    wrongOutcome: (situation, outcome) => `${situation}, but ${outcome}`,
+    stateJoin: ", ",
+    theoryElement: "Domain theory",
+    paramJoin: ", ",
+    noParams: "no parameters",
+    businessTrack: "Business steps",
+    faultTrack: "Faults",
+    safetyTitle: (index, name) => `Safety property ${index}: ${name}`,
+    safetyDefault: "Must hold in every state of the simulation.",
+    initialState: "Initial state",
+    contractLane: "Persistent contract",
+    crashLane: "May crash and restart",
+    participantLane: "Participant",
+  },
 };
+
+const TRACK_HINT = { business: "业务步骤", fault: "故障扰动" } as const;
 
 const EMPTY_COVERAGE: ExplainCoverageSummary = {
   fresh: 0,
@@ -150,88 +248,89 @@ function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
   };
 }
 
-function poTextSummary(obligations: readonly WorkbenchPO[]): string {
-  if (obligations.length === 0) return "无证明义务";
+function poTextSummary(t: WorkbenchText, obligations: readonly WorkbenchPO[]): string {
+  if (obligations.length === 0) return t.noObligations;
   const failed = obligations.filter((o) => o.status === "FAILED").length;
   const exploded = obligations.filter((o) => o.status === "EXPLODED").length;
   const provable = obligations.filter((o) => o.status === "PROVABLE").length;
   const maybe = obligations.filter((o) => o.status === "MAYBE").length;
   const rest = obligations.length - failed - exploded - provable - maybe;
   return [
-    failed > 0 ? `${failed} 条反例` : "",
-    exploded > 0 ? `${exploded} 条超限` : "",
-    provable > 0 ? `${provable} 条已证` : "",
-    maybe > 0 ? `${maybe} 条采样无反例` : "",
-    rest > 0 ? `${rest} 条待证` : "",
+    failed > 0 ? t.poFailed(failed) : "",
+    exploded > 0 ? t.poExploded(exploded) : "",
+    provable > 0 ? t.poProvable(provable) : "",
+    maybe > 0 ? t.poMaybe(maybe) : "",
+    rest > 0 ? t.poPending(rest) : "",
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-function callOf(title: string, args: readonly ExampleValue[], glossary: VdmGlossary): string {
-  return `${title}(${args.map((a) => plainExampleValue(a, glossary)).join(", ")})`;
+function callOf(locale: Locale, title: string, args: readonly ExampleValue[], glossary: VdmGlossary): string {
+  return `${title}(${args.map((a) => plainExampleValue(locale, a, glossary)).join(", ")})`;
 }
 
-function previewOf(op: Extract<ExampleOperation | ExampleFunction, { readonly skipped: null }>, glossary: VdmGlossary, opTitle: string, mode: WorkbenchExamplePreview["mode"]): WorkbenchExamplePreview {
+function previewOf(locale: Locale, op: Extract<ExampleOperation | ExampleFunction, { readonly skipped: null }>, glossary: VdmGlossary, opTitle: string, mode: WorkbenchExamplePreview["mode"]): WorkbenchExamplePreview {
+  const t = TEXT[locale];
   const columns = op.fields.map((f) => ({ id: f, title: glossary.fields.get(f)?.title ?? f }));
-  const whens = caseLabels(op, {
-    fact: (fact) => plainExampleFact(fact, glossary),
-    value: (v) => plainExampleValue(v, glossary),
+  const whens = caseLabels(locale, op, {
+    fact: (fact) => plainExampleFact(locale, fact, glossary),
+    value: (v) => plainExampleValue(locale, v, glossary),
     field: (f) => glossary.fields.get(f)?.title ?? f,
-    any: "满足调用前提的任意情况",
+    any: t.anyCase,
   });
   const allowedCases = op.cases.map((c, ci) => {
     const whenPlain = whens[ci]!;
-    const callPlain = callOf(opTitle, c.args, glossary);
+    const callPlain = callOf(locale, opTitle, c.args, glossary);
     const outcomes = c.outcomes.map((o) => ({
       resultPlain:
         o.result === null
           ? null
-          : `${plainExampleValue(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`,
+          : `${plainExampleValue(locale, o.result, glossary)}${o.fresh && o.result.kind === "token" ? t.freshMark : ""}`,
       diffs: op.fields.map((f, idx) => {
         const w = op.writes.indexOf(f);
         return {
           field: glossary.fields.get(f)?.title ?? f,
-          before: plainExampleValue(c.before[idx]!, glossary),
-          after: w < 0 ? null : plainExampleValue(o.after[w]!, glossary),
+          before: plainExampleValue(locale, c.before[idx]!, glossary),
+          after: w < 0 ? null : plainExampleValue(locale, o.after[w]!, glossary),
           changed: w >= 0 && !sameExampleValue(c.before[idx]!, o.after[w]!),
         };
       }),
     }));
     const noteParts = [
-      c.outcomes.length === 0 ? "在最小例子范围内未找到允许结果" : "",
+      c.outcomes.length === 0 ? t.noAllowedResult : "",
       c.outcomes.length + c.more > 1
         ? mode === "contract"
-          ? `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`
-          : theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true)
+          ? t.contractAllowed(c.outcomes.length + c.more)
+          : theoryAllowedNote(locale, c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true)
         : "",
-      c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
+      c.outcomes.some((o) => o.fresh) ? t.freshNote : "",
     ].filter(Boolean);
     return {
       whenPlain,
       callPlain,
       outcomes,
-      note: noteParts.length > 0 ? noteParts.join("；") : null,
+      note: noteParts.length > 0 ? noteParts.join(t.noteJoin) : null,
     };
   });
   const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
   const refusals = op.refusals.map((r) => {
     const rawClause = op.pre[r.conjunct]!;
     return {
-      plainClause: plainVdmExpr(rawClause, env),
+      plainClause: plainVdmExpr(locale, rawClause, env),
       rawClause,
-      counterexample: r.args === null ? null : plainExampleSituation(opTitle, r.args, op.fields, r.before, glossary),
+      counterexample: r.args === null ? null : plainExampleSituation(locale, opTitle, r.args, op.fields, r.before, glossary),
     };
   });
   const wrongs = op.wrongs.map((w) => {
     const rawClause = op.post[w.conjunct]!;
     return {
-      plainClause: plainVdmExpr(rawClause, env),
+      plainClause: plainVdmExpr(locale, rawClause, env),
       rawClause,
       counterexample:
         w.args === null
           ? null
-          : `${plainExampleSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${plainWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`,
+          : t.wrongOutcome(plainExampleSituation(locale, opTitle, w.args, op.fields, w.before, glossary), plainWrongOutcome(locale, op.writes, w.allowed, w.wrong, glossary)),
     };
   });
   return { mode, skipped: null, columns, allowedCases, refusals, wrongs };
@@ -739,7 +838,8 @@ function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: rea
 }
 
 export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel {
-  const { structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
+  const { locale, structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
+  const t = TEXT[locale];
   const theoryModules = input.theoryModules ?? new Set<string>();
   const orderedViews = orderViews(structure.views);
   const moduleOfFqn = new Map<string, string>([...owner].map(([mod, fqn]) => [fqn, mod]));
@@ -811,7 +911,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
   for (const m of vdmModules) {
     const isTheory = moduleKindOf(m.name) === "theory";
     const fqn = isTheory ? null : owner.get(m.name)!;
-    const elementTitle = fqn !== null ? (structure.elements.get(fqn)?.title ?? fqn) : "领域理论";
+    const elementTitle = fqn !== null ? (structure.elements.get(fqn)?.title ?? fqn) : t.theoryElement;
     const glossary = glossaryByModule.get(m.name)!;
     const box = projectBox(m, obligations, isTheory ? "theory" : undefined);
     const types = projectTypes(vdmProject, m.name, obligations, isTheory ? "theory" : undefined);
@@ -846,24 +946,24 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         return {
           name: f.name,
           title: info?.title ?? f.name,
-          plainType: plainVdmType(f.type, glossary),
+          plainType: plainVdmType(locale, f.type, glossary),
           rawType: vdmTypeName(f.type),
           description: info?.description ?? "",
           explainStatus: explainStatusOf("vdm", m.name, `field:${f.name}`),
         };
       });
-      const invPlain = stateDef.inv !== null ? plainVdmClauses(stateDef.inv.expression, stateEnv) : [];
+      const invPlain = stateDef.inv !== null ? plainVdmClauses(locale, stateDef.inv.expression, stateEnv) : [];
       const invCounterexamples =
         rawExample !== undefined && rawExample.skipped === null
           ? rawExample.inv.map((c) => ({
-              plainClause: plainVdmExpr(c.text, stateEnv),
+              plainClause: plainVdmExpr(locale, c.text, stateEnv),
               rawClause: c.text,
               counterexample:
                 c.state === null
                   ? null
                   : rawExample.fields
-                      .map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(c.state![i]!, glossary)}`)
-                      .join("，"),
+                      .map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(locale, c.state![i]!, glossary)}`)
+                      .join(t.stateJoin),
             }))
           : [];
       state = {
@@ -891,19 +991,19 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       const paramText = def
         ? def.params
             .map((p) => {
-              const t = plainVdmType(p.type, glossary);
-              return p.name !== null ? `${t} ${p.name}` : t;
+              const typeText = plainVdmType(locale, p.type, glossary);
+              return p.name !== null ? `${typeText} ${p.name}` : typeText;
             })
-            .join("、")
-        : port.inputs.join("、");
-      const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
+            .join(t.paramJoin)
+        : port.inputs.join(t.paramJoin);
+      const retText = def ? plainVdmType(locale, def.result.type, glossary) : port.output;
       const tpSuffix = formatTypeParams(port.typeParams);
-      const signaturePlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+      const signaturePlain = `${port.name}${tpSuffix}(${paramText || t.noParams})${def?.result.type.kind === "void" ? "" : ` → ${retText}`}`;
       const signatureRaw = `${port.name}${tpSuffix}: ${port.inputs.join(" * ") || "()"} ${port.kind === "operation" ? "==>" : "->"} ${port.output}`;
       const isLaw = isTheory && port.kind === "function" && port.name.startsWith("law_") && def?.result.type.kind === "bool" && port.post !== null;
       const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
-      const prePlain = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
-      const postPlain = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
+      const prePlain = port.pre !== null ? plainVdmClauses(locale, port.pre.text, env) : [];
+      const postPlain = port.post !== null ? plainVdmClauses(locale, port.post.text, env) : [];
       const rdList = port.ext?.rd ?? def?.reads ?? [];
       const wrList = port.ext?.wr ?? def?.writes ?? [];
       const exOp =
@@ -931,19 +1031,19 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         postSample: port.post?.sample ?? null,
         obligations: poFor(port.name),
         examples: exOp !== undefined
-          ? exOp.skipped !== null ? null : previewOf(exOp, glossary, opTitle, "contract")
+          ? exOp.skipped !== null ? null : previewOf(locale, exOp, glossary, opTitle, "contract")
           : exFn === undefined ? null
-          : exFn.skipped !== null ? { mode: "implicit", skipped: exFn.skipped, columns: [], allowedCases: [], refusals: [], wrongs: [] }
+          : exFn.skipped !== null ? { mode: "implicit", skipped: exampleSkipText(locale, exFn.skipped), columns: [], allowedCases: [], refusals: [], wrongs: [] }
           : {
-              ...previewOf(exFn, glossary, opTitle, exFn.kind),
-              coverage: coverageOf(exFn.complete, exFn.errored === null ? null : { count: exFn.errored.count, call: callOf(opTitle, exFn.errored.args, glossary) }),
+              ...previewOf(locale, exFn, glossary, opTitle, exFn.kind),
+              coverage: coverageOf(locale, exFn.complete, exFn.errored === null ? null : { count: exFn.errored.count, call: callOf(locale, opTitle, exFn.errored.args, glossary) }),
             },
       };
     });
 
     const values = m.definitions.flatMap((d) =>
       d.category === "value"
-        ? d.names.map((name) => ({ name, plainType: plainVdmType(d.type, glossary), rawType: vdmTypeName(d.type) }))
+        ? d.names.map((name) => ({ name, plainType: plainVdmType(locale, d.type, glossary), rawType: vdmTypeName(d.type) }))
         : [],
     );
 
@@ -972,7 +1072,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       }
     }
     if (box.state !== null) {
-      rawLines.push(`state ${box.state.name} (${poTextSummary(poFor(box.state.name))}):`);
+      rawLines.push(`state ${box.state.name} (${poTextSummary(t, poFor(box.state.name))}):`);
       for (const f of box.state.fields) rawLines.push(`  ${f}`);
       if (box.state.inv) rawLines.push(`  inv ${box.state.inv.text}`);
       if (box.state.init) rawLines.push(`  init ${box.state.init.value ?? box.state.init.clause}`);
@@ -980,7 +1080,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     for (const p of box.ports) {
       rawLines.push("");
       rawLines.push(
-        `${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(poFor(p.name))})`,
+        `${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(t, poFor(p.name))})`,
       );
       if (p.ext) rawLines.push(`  ext rd ${p.ext.rd.join(", ") || "—"} | wr ${p.ext.wr.join(", ") || "—"}`);
       if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
@@ -1022,8 +1122,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           itemStatus: effectiveItemStatus,
         })
       : isTheory
-        ? deriveTheoryGherkin(baseContract)
-        : deriveContractGherkin(baseContract);
+        ? deriveTheoryGherkin(locale, baseContract)
+        : deriveContractGherkin(locale, baseContract);
     contractsRecord[m.name] = { ...baseContract, gherkin };
   }
 
@@ -1094,7 +1194,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     if (participants.length === 0 || crashStepSet.size === 0) {
       for (const stepId of allSteps) {
         const meta = glossary.actions.get(stepId);
-        const rawTrack = meta?.section ?? actorByStep.get(stepId)?.name ?? "业务步骤";
+        const rawTrack = meta?.section ?? actorByStep.get(stepId)?.name ?? TRACK_HINT.business;
         const hasContractCalls = (callsByStep.get(stepId) ?? []).length > 0;
         if (isHeuristicCrashStep(stepId, meta?.title ?? stepId, meta?.description ?? "", rawTrack, hasContractCalls)) {
           crashStepSet.add(stepId);
@@ -1153,20 +1253,22 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     };
 
     const normalSteps = allSteps.filter((s) => !crashStepSet.has(s));
-    const trackGroups = new Map<string, string[]>();
+    const trackGroups = new Map<string, { readonly title: string; readonly steps: readonly string[] }>();
     for (const s of normalSteps) {
       const meta = glossary.actions.get(s);
-      const groupName = meta?.section ?? actorByStep.get(s)?.name ?? "业务步骤";
-      trackGroups.set(groupName, [...(trackGroups.get(groupName) ?? []), s]);
+      const authored = meta?.section ?? actorByStep.get(s)?.name ?? null;
+      const hint = authored ?? TRACK_HINT.business;
+      const group = trackGroups.get(hint);
+      trackGroups.set(hint, { title: group?.title ?? authored ?? t.businessTrack, steps: [...(group?.steps ?? []), s] });
     }
 
     const trackDominantActor = new Map<string, string | null>();
     const wiringActorVotes = new Map<string, number>();
-    for (const [trackTitle, stepIds] of trackGroups) {
+    for (const [trackHint, { steps: stepIds }] of trackGroups) {
       const votes = new Map<string, number>();
       for (const stepId of stepIds) {
         if (actorByStep.has(stepId)) continue;
-        const ctx = stepContextOf(stepId, trackTitle, false);
+        const ctx = stepContextOf(stepId, trackHint, false);
         const picked = pickBestActor(ctx, null);
         if (picked !== null && (ctx.calledContractFqns.length > 0 || picked.score >= 30)) {
           votes.set(picked.fqn, (votes.get(picked.fqn) ?? 0) + picked.score);
@@ -1174,11 +1276,11 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         }
       }
       const winner = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-      trackDominantActor.set(trackTitle, winner);
+      trackDominantActor.set(trackHint, winner);
     }
     const wiringDominantActor = [...wiringActorVotes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 
-    const toWiringStep = (stepId: string, index: number, trackName: string, isCrash: boolean): WorkbenchWiringStep => {
+    const toWiringStep = (stepId: string, index: number, trackHint: string, trackTitle: string, isCrash: boolean): WorkbenchWiringStep => {
       const actor = actorByStep.get(stepId) ?? null;
       const meta = glossary.actions.get(stepId);
       const rawCalls = callsByStep.get(stepId) ?? [];
@@ -1195,12 +1297,12 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
 
       let actorName: string | null = actor?.name ?? null;
       let actorElementFqn: string | null = actor ? (participantFqnById.get(actor.id) ?? null) : null;
-      const ctx = stepContextOf(stepId, trackName, isCrash);
+      const ctx = stepContextOf(stepId, trackHint, isCrash);
       if (actor === null) {
         const preferred = isCrash
           ? wiringDominantActor
           : ctx.calledContractFqns.length === 0
-            ? (trackDominantActor.get(trackName) ?? null)
+            ? (trackDominantActor.get(trackHint) ?? null)
             : null;
         const inferred = pickBestActor(ctx, preferred);
         if (inferred !== null) {
@@ -1231,7 +1333,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         title: meta?.title ?? stepId,
         description: meta?.description ?? "",
         explainStatus: explainStatusOf("quint", mod.name, `action:${stepId}`),
-        track: trackName,
+        track: trackTitle,
         isCrash,
         actorId: actor?.id ?? null,
         actorName,
@@ -1240,13 +1342,13 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       };
     };
 
-    const tracks = [...trackGroups.entries()].map(([title, stepIds]) => ({
-      title,
-      steps: stepIds.map((id, i) => toWiringStep(id, i, title, false)),
+    const tracks = [...trackGroups.entries()].map(([hint, group]) => ({
+      title: group.title,
+      steps: group.steps.map((id, i) => toWiringStep(id, i, hint, group.title, false)),
     }));
     const crashSteps = allSteps
       .filter((s) => crashStepSet.has(s))
-      .map((id, i) => toWiringStep(id, i, "故障扰动", true));
+      .map((id, i) => toWiringStep(id, i, TRACK_HINT.fault, t.faultTrack, true));
 
     const participatingSet = new Set<string>();
     for (const c of contractList) {
@@ -1280,8 +1382,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const safetyCards = properties.conjuncts.length > 0 ? properties.conjuncts : properties.safety !== null ? [properties.safety] : [];
     const safety = safetyCards.map((c, idx) => {
       const info = glossary.properties.get(c.name);
-      const title = info?.title && info.title !== c.name ? info.title : `底线 ${idx + 1}：${c.name}`;
-      const description = info?.description || c.comment.join(" ") || "必须在模拟的每一步状态中持续成立。";
+      const title = info?.title && info.title !== c.name ? info.title : t.safetyTitle(idx + 1, c.name);
+      const description = info?.description || c.comment.join(" ") || t.safetyDefault;
       const bad = simulated && (falsifiedSet.has(c.name) || falsifiedSet.has("safety"));
       const status: "passed" | "failed" | "pending" = !simulated ? "pending" : bad ? "failed" : "passed";
       return {
@@ -1328,8 +1430,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const varQuotes = stateQuotes(mod, quoteScope);
 
     const tracesRecord: Record<string, WorkbenchTrace> = {};
-    for (const t of traces) {
-      const laneById = new Map(t.lanes.map((l) => [l.id, l] as const));
+    for (const trace of traces) {
+      const laneById = new Map(trace.lanes.map((l) => [l.id, l] as const));
       const laneTitleOf = (id: string): string => {
         const lane = laneById.get(id);
         if (!lane) return id;
@@ -1350,27 +1452,27 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       };
       const msgPlainOf = (label: string): string => {
         const space = label.indexOf(" ");
-        if (space < 0) return traceCellText(label, quoteScope.shared);
+        if (space < 0) return traceCellText(locale, label, quoteScope.shared);
         const ch = label.slice(0, space);
         const payload = label.slice(space + 1);
-        return `${colTitleOf(ch)} ${traceCellText(payload, quoteScope.shared)}`;
+        return `${colTitleOf(ch)} ${traceCellText(locale, payload, quoteScope.shared)}`;
       };
-      const columnQuotes = t.columns.map((c) => varQuotes.get(columnVariable(c)) ?? quoteScope.shared);
+      const columnQuotes = trace.columns.map((c) => varQuotes.get(columnVariable(c)) ?? quoteScope.shared);
 
-      const sentAt = new Map<number, (typeof t.messages)[number][]>();
-      const recvAt = new Map<number, (typeof t.messages)[number][]>();
-      const inFlight = t.messages.filter((m) => m.to.step === null);
-      for (const m of t.messages) {
+      const sentAt = new Map<number, (typeof trace.messages)[number][]>();
+      const recvAt = new Map<number, (typeof trace.messages)[number][]>();
+      const inFlight = trace.messages.filter((m) => m.to.step === null);
+      for (const m of trace.messages) {
         sentAt.set(m.from.step, [...(sentAt.get(m.from.step) ?? []), m]);
         if (m.to.step !== null) recvAt.set(m.to.step, [...(recvAt.get(m.to.step) ?? []), m]);
       }
 
       let nextStepNum = 1;
       let prevCellValues: string[] | null = null;
-      const rows: WorkbenchTraceStep[] = t.rows.map((row): WorkbenchTraceStep => {
+      const rows: WorkbenchTraceStep[] = trace.rows.map((row): WorkbenchTraceStep => {
         switch (row.kind) {
           case "initial": {
-            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
+            const values = trace.columns.map((_, i) => traceCellText(locale, row.cells[i]!.text, columnQuotes[i]!));
             prevCellValues = values;
             return {
               kind: "initial",
@@ -1381,13 +1483,13 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               actorElementFqn: null,
               runLabel: null,
               actionId: null,
-              actionTitle: "初始状态",
+              actionTitle: t.initialState,
               call: null,
               sentMessages: [],
               recvMessages: [],
               restarts: [],
               foldedItems: [],
-              cells: t.columns.map((c, i) => ({
+              cells: trace.columns.map((c, i) => ({
                 columnId: c,
                 columnTitle: colTitleOf(c),
                 valuePlain: values[i]!,
@@ -1426,7 +1528,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           case "restart": {
             const stepNum = Math.max(nextStepNum, row.step);
             nextStepNum = stepNum + 1;
-            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
+            const values = trace.columns.map((_, i) => traceCellText(locale, row.cells[i]!.text, columnQuotes[i]!));
             const prior = prevCellValues;
             prevCellValues = values;
             const firstRestart = row.restarts[0] ?? null;
@@ -1451,7 +1553,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                 toRun: r.to,
               })),
               foldedItems: [],
-              cells: t.columns.map((c, i) => ({
+              cells: trace.columns.map((c, i) => ({
                 columnId: c,
                 columnTitle: colTitleOf(c),
                 valuePlain: values[i]!,
@@ -1464,7 +1566,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           case "step": {
             const stepNum = Math.max(nextStepNum, row.step);
             nextStepNum = stepNum + 1;
-            const values = t.columns.map((_, i) => traceCellText(row.cells[i]!.text, columnQuotes[i]!));
+            const values = trace.columns.map((_, i) => traceCellText(locale, row.cells[i]!.text, columnQuotes[i]!));
             const prior = prevCellValues;
             prevCellValues = values;
             const callQuotes = row.call ? (quoteScope.modules.get(row.call.contract) ?? quoteScope.shared) : quoteScope.shared;
@@ -1489,8 +1591,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                       operationTitle: row.call.operation
                         ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation)
                         : row.call.label,
-                      argsPlain: (row.call.args ?? []).map((a) => traceValueText(a, callQuotes)),
-                      resultPlain: row.call.result === null ? null : traceCellText(row.call.result, callQuotes),
+                      argsPlain: (row.call.args ?? []).map((a) => traceValueText(locale, a, callQuotes)),
+                      resultPlain: row.call.result === null ? null : traceCellText(locale, row.call.result, callQuotes),
                     },
               sentMessages: (sentAt.get(row.step) ?? []).map((m) => ({
                 toLaneId: m.to.lane,
@@ -1508,7 +1610,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               })),
               restarts: [],
               foldedItems: [],
-              cells: t.columns.map((c, i) => ({
+              cells: trace.columns.map((c, i) => ({
                 columnId: c,
                 columnTitle: colTitleOf(c),
                 valuePlain: values[i]!,
@@ -1523,46 +1625,46 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         }
       });
 
-      const targetMeta = glossary.properties.get(t.target);
+      const targetMeta = glossary.properties.get(trace.target);
       const title =
-        t.kind === "violation"
-          ? t.headline
-          : targetMeta?.title && targetMeta.title !== t.target
+        trace.kind === "violation"
+          ? trace.headline
+          : targetMeta?.title && targetMeta.title !== trace.target
             ? targetMeta.title
-            : t.headline;
+            : trace.headline;
       const detail =
-        t.kind === "witness" && targetMeta?.description ? targetMeta.description : t.detail.join(" ");
+        trace.kind === "witness" && targetMeta?.description ? targetMeta.description : trace.detail.join(" ");
       const rawFormula =
-        t.kind === "violation"
+        trace.kind === "violation"
           ? falsifiedSafety
               .map((n) => propFormula.get(n))
               .filter((s): s is string => s !== undefined)
               .join("\n") ||
             propFormula.get("safety") ||
             null
-          : (propFormula.get(t.target) ?? null);
+          : (propFormula.get(trace.target) ?? null);
 
       const baseTrace: Omit<WorkbenchTrace, "gherkinScenario"> = {
-        diagramId: `trace:${t.module}:${t.target}`,
-        module: t.module,
-        target: t.target,
-        kind: t.kind,
+        diagramId: `trace:${trace.module}:${trace.target}`,
+        module: trace.module,
+        target: trace.target,
+        kind: trace.kind,
         title,
-        headline: t.headline,
+        headline: trace.headline,
         detail,
-        question: t.question,
-        source: t.source,
+        question: trace.question,
+        source: trace.source,
         rawFormula,
-        focus: t.focus,
-        lanes: t.lanes.map((l) => ({
+        focus: trace.focus,
+        lanes: trace.lanes.map((l) => ({
           id: l.id,
           kind: l.kind,
           title: laneTitleOf(l.id),
-          sub: l.kind === "contract" ? "持久化契约" : l.sub.includes("崩溃") ? "会崩溃重启" : "参与角色",
+          sub: l.kind === "contract" ? t.contractLane : participants.some((p) => p.id === l.id && p.run !== null) ? t.crashLane : t.participantLane,
           elementFqn: laneFqnOf(l.id),
           contractModule: l.kind === "contract" ? l.id : null,
         })),
-        columns: t.columns.map((c) => ({ id: c, title: colTitleOf(c) })),
+        columns: trace.columns.map((c) => ({ id: c, title: colTitleOf(c) })),
         rows,
         inFlightAtEnd: inFlight.map((m) => ({
           fromTitle: laneTitleOf(m.from.lane),
@@ -1571,10 +1673,11 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           stale: m.stale,
         })),
       };
-      const matchedTarget = targets.find((x) => x.id === t.target);
-      tracesRecord[t.target] = {
+      const matchedTarget = targets.find((x) => x.id === trace.target);
+      tracesRecord[trace.target] = {
         ...baseTrace,
         gherkinScenario: deriveTraceScenario(
+          locale,
           baseTrace,
           matchedTarget ? { id: matchedTarget.id, title: matchedTarget.title, description: matchedTarget.description } : undefined,
         ),
@@ -1619,7 +1722,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           itemStatus: effectiveItemStatus,
           traceDiagramIds,
         })
-      : deriveWiringGherkin(baseWiring);
+      : deriveWiringGherkin(locale, baseWiring);
     wiringsRecord[mod.name] = { ...baseWiring, gherkin: wiringGherkin };
   }
 
@@ -1784,7 +1887,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       fqn: e.fqn,
       title: e.title,
       kind,
-      kindLabel: KIND_LABELS[kind],
+      kindLabel: t.kindLabels[kind],
       technology: e.technology,
       description: e.description,
       tags: e.tags,

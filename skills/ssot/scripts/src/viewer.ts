@@ -1,9 +1,10 @@
 import { type Diagnostic, type Severity, type Subject, assertNever, carrierOf } from "./diag";
 import type { Locale } from "./locale";
 import { type DiagramKind, type SiteDiagram, computeHitIds } from "./site";
-import { CANVAS_CLIENT_JS } from "./viewer/canvas-client";
-import { DEEP_VIEWS_CLIENT_JS } from "./viewer/deep-views-client";
-import { INSPECTOR_CLIENT_JS } from "./viewer/inspector-client";
+import { canvasClientJs } from "./viewer/canvas-client";
+import { deepViewsClientJs } from "./viewer/deep-views-client";
+import { inspectorClientJs } from "./viewer/inspector-client";
+import { jsDouble, jsSingle } from "./viewer/js-literal";
 import { renderShellHtml } from "./viewer/shell-html";
 import type {
   Section,
@@ -17,15 +18,12 @@ export type { Section };
 
 const SECTIONS: readonly Section[] = ["c4", "deployment", "contract", "wiring"];
 
-function sectionName(section: Section): string {
-  switch (section) {
-    case "c4": return "C4 视图";
-    case "deployment": return "部署";
-    case "contract": return "契约";
-    case "wiring": return "接线";
-    default: return assertNever(section);
-  }
-}
+const SECTION_NAMES: { readonly [L in Locale]: { readonly [S in Section]: string } } = {
+  zh: { c4: "C4 视图", deployment: "部署", contract: "契约", wiring: "接线" },
+  en: { c4: "C4 views", deployment: "Deployment", contract: "Contracts", wiring: "Wiring" },
+};
+
+const GLOBAL_SUBJECT: { readonly [L in Locale]: string } = { zh: "全局", en: "Global" };
 
 function sectionOf(kind: DiagramKind): Section {
   switch (kind) {
@@ -72,7 +70,7 @@ function rootOf(d: SiteDiagram, byId: ReadonlyMap<string, SiteDiagram>): SiteDia
   return at;
 }
 
-function subjectLabel(s: Subject): string {
+function subjectLabel(locale: Locale, s: Subject): string {
   switch (s.kind) {
     case "element": return s.fqn;
     case "elements": return s.fqns.join(", ");
@@ -80,7 +78,7 @@ function subjectLabel(s: Subject): string {
     case "theory": return s.module;
     case "relation": return `${s.source} → ${s.target}`;
     case "view": return s.id;
-    case "global": return "全局";
+    case "global": return GLOBAL_SUBJECT[locale];
     default: return assertNever(s);
   }
 }
@@ -138,6 +136,7 @@ function resolveDiagnosticTarget(
 }
 
 function serializeDiagnostics(
+  locale: Locale,
   items: readonly Diagnostic[],
   byId: ReadonlyMap<string, SiteDiagram>,
   diagrams: readonly SiteDiagram[],
@@ -152,7 +151,7 @@ function serializeDiagnostics(
         severity: d.severity,
         rule: d.rule,
         carrier: carrierOf(d),
-        subject: subjectLabel(d.subject),
+        subject: subjectLabel(locale, d.subject),
         location,
         message: d.message,
         diagramId: target.diagramId,
@@ -162,7 +161,382 @@ function serializeDiagnostics(
     });
 }
 
-const COORDINATOR_JS = String.raw`
+interface CoordinatorText {
+  readonly buildFailed: string;
+  readonly errorCount: (n: string) => string;
+  readonly warningCount: (n: string) => string;
+  readonly infoCount: (n: string) => string;
+  readonly verified: string;
+  readonly explainCountLabel: string;
+  readonly explainLabel: string;
+  readonly noExplainData: string;
+  readonly noExplainInfo: string;
+  readonly all: string;
+  readonly stale: string;
+  readonly orphaned: string;
+  readonly missing: string;
+  readonly fresh: string;
+  readonly coverage: string;
+  readonly noExplainMatch: string;
+  readonly locate: string;
+  readonly allPassNoDiag: string;
+  readonly errorChip: string;
+  readonly warningChip: string;
+  readonly infoChip: string;
+  readonly buildFailedNote: string;
+  readonly noIssues: string;
+  readonly errorLabel: string;
+  readonly warningLabel: string;
+  readonly infoLabel: string;
+  readonly backTo: string;
+  readonly backToParent: string;
+  readonly parentLabel: string;
+  readonly go: string;
+  readonly viewMeta: string;
+  readonly closeViewMeta: string;
+  readonly noDescription: string;
+  readonly chooseFlow: string;
+  readonly closeFlowMenu: string;
+  readonly noFlows: string;
+  readonly notSimulated: string;
+  readonly violationFound: string;
+  readonly allPassed: string;
+  readonly traceCount: (n: string) => string;
+  readonly stepCountPending: (n: string) => string;
+  readonly exitFlow: string;
+  readonly stepN: string;
+  readonly faultTrack: string;
+  readonly staticPath: string;
+  readonly violationPrefix: string;
+  readonly scenarioPrefix: string;
+  readonly noSteps: string;
+  readonly noReplaySteps: string;
+  readonly stepOfPrefix: string;
+  readonly stepOfSuffix: string;
+  readonly crashRestart: string;
+  readonly listSep: string;
+  readonly participant: string;
+  readonly returns: string;
+  readonly faultNote: string;
+  readonly envNote: string;
+  readonly envNoCallNote: string;
+  readonly colon: string;
+  readonly enumSep: string;
+  readonly callPrefix: string;
+  readonly readPrefix: string;
+  readonly lensLegend: string;
+  readonly closeLens: string;
+  readonly edgeLabels: string;
+  readonly onDemand: string;
+  readonly auto: string;
+  readonly showAll: string;
+  readonly verification: string;
+  readonly verificationCoverage: string;
+  readonly nodeKind: string;
+  readonly businessGroup: string;
+  readonly tags: string;
+  readonly focus: string;
+  readonly clear: string;
+  readonly edgeOnDemand: string;
+  readonly edgeHover: string;
+  readonly edgeAll: string;
+  readonly edgeAuto: string;
+  readonly badgeViolation: string;
+  readonly badgeNeedsFix: string;
+  readonly badgeNeedsReview: string;
+  readonly badgeTheoryVerified: string;
+  readonly badgeTheory: string;
+  readonly badgeContractVerified: string;
+  readonly badgeContract: string;
+  readonly badgeVerified: string;
+  readonly badgeExplainStale: string;
+  readonly noBrowseNodes: string;
+  readonly withDrill: string;
+  readonly withContract: string;
+  readonly issues: string;
+  readonly groupExternal: string;
+  readonly groupCore: string;
+  readonly groupStores: string;
+  readonly groupTheories: string;
+  readonly groupPeople: string;
+  readonly filterCardsAria: string;
+  readonly noFilteredNodes: string;
+  readonly inbound: string;
+  readonly outbound: string;
+  readonly drillDown: string;
+  readonly readTheory: string;
+  readonly readContract: string;
+  readonly details: string;
+  readonly showOnMap: string;
+  readonly expandCollapse: string;
+  readonly matchCount: (n: string) => string;
+  readonly noViewMatchPrefix: string;
+  readonly noViewMatchSuffix: string;
+  readonly clearSearch: string;
+  readonly noModelIndex: string;
+  readonly secElements: string;
+  readonly secContracts: string;
+  readonly secTheories: string;
+  readonly secFlows: string;
+  readonly noModelMatchPrefix: string;
+  readonly noModelMatchSuffix: string;
+  readonly viewNotFoundA: string;
+  readonly viewNotFoundB: string;
+  readonly viewNotFoundC: string;
+}
+
+const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
+  zh: {
+    buildFailed: "构建失败",
+    errorCount: (n) => `${n} + "${jsDouble(" 错误")}"`,
+    warningCount: (n) => `${n} + "${jsDouble(" 警告")}"`,
+    infoCount: (n) => `${n} + "${jsDouble(" 提示")}"`,
+    verified: "已验证",
+    explainCountLabel: "讲解",
+    explainLabel: "讲解",
+    noExplainData: "无独立讲解数据",
+    noExplainInfo: "当前设计暂未加载独立讲解版本信息。",
+    all: "全部",
+    stale: "待更新",
+    orphaned: "孤立",
+    missing: "未讲解",
+    fresh: "最新",
+    coverage: "覆盖",
+    noExplainMatch: "当前筛选下暂无讲解条目。",
+    locate: "定位",
+    allPassNoDiag: "全部通过 · 无诊断",
+    errorChip: "错误",
+    warningChip: "警告",
+    infoChip: "提示",
+    buildFailedNote: "最近一次构建失败，画布保留上一版可编译内容；修复下方错误后保存即可自动刷新。",
+    noIssues: "当前所有架构、契约与接线检查均未发现问题。",
+    errorLabel: "错误",
+    warningLabel: "警告",
+    infoLabel: "提示",
+    backTo: "返回",
+    backToParent: "返回上级",
+    parentLabel: "所属上级：",
+    go: "前往",
+    viewMeta: "视图说明",
+    closeViewMeta: "关闭视图说明",
+    noDescription: "该视图暂无补充描述。",
+    chooseFlow: "选择并发流程",
+    closeFlowMenu: "关闭流程菜单",
+    noFlows: "当前设计暂无并发流程",
+    notSimulated: "待模拟",
+    violationFound: "发现违例",
+    allPassed: "全部通过",
+    traceCount: (n) => `${n} + "${jsDouble(" 条轨迹")}"`,
+    stepCountPending: (n) => `${n} + "${jsDouble(" 步 · 待模拟")}"`,
+    exitFlow: "退出当前流程回放",
+    stepN: "步骤",
+    faultTrack: "故障扰动",
+    staticPath: "静态流程路径",
+    violationPrefix: "违例",
+    scenarioPrefix: "场景",
+    noSteps: "暂无步骤",
+    noReplaySteps: "当前流程暂无可回放步骤。",
+    stepOfPrefix: "第 ",
+    stepOfSuffix: " 步",
+    crashRestart: "进程崩溃重启",
+    listSep: "；",
+    participant: "参与者",
+    returns: "返回",
+    faultNote: "故障扰动步骤：已高亮本流程全部参与节点。",
+    envNote: "环境 / 内部步骤：已高亮本流程参与节点。",
+    envNoCallNote: "环境 / 内部步骤：无直接契约调用，已高亮本流程参与节点。",
+    colon: "：",
+    enumSep: "、",
+    callPrefix: "调用 ",
+    readPrefix: "读取 ",
+    lensLegend: "透镜与图例",
+    closeLens: "关闭透镜面板",
+    edgeLabels: "连线标签",
+    onDemand: "按需显示",
+    auto: "自动",
+    showAll: "全部显示",
+    verification: "验证状态",
+    verificationCoverage: "验证覆盖",
+    nodeKind: "节点类型",
+    businessGroup: "业务分组",
+    tags: "标签",
+    focus: "聚焦",
+    clear: "清除",
+    edgeOnDemand: "边标签: 按需",
+    edgeHover: "边标签: 仅悬停",
+    edgeAll: "边标签: 全部",
+    edgeAuto: "边标签: 自动",
+    badgeViolation: "违例",
+    badgeNeedsFix: "待修复",
+    badgeNeedsReview: "待核",
+    badgeTheoryVerified: "理论 · 已验",
+    badgeTheory: "理论",
+    badgeContractVerified: "契约 · 已验",
+    badgeContract: "契约",
+    badgeVerified: "已验",
+    badgeExplainStale: "讲解待更新",
+    noBrowseNodes: "当前视图暂无可浏览节点。",
+    withDrill: "有下层",
+    withContract: "有契约",
+    issues: "异常/待核",
+    groupExternal: "外部与周边",
+    groupCore: "核心元素",
+    groupStores: "数据存储",
+    groupTheories: "领域理论",
+    groupPeople: "角色与外部系统",
+    filterCardsAria: "筛选节点卡片",
+    noFilteredNodes: "当前筛选下暂无节点。",
+    inbound: "入",
+    outbound: "出",
+    drillDown: "进入下层",
+    readTheory: "阅读理论",
+    readContract: "阅读契约",
+    details: "详情",
+    showOnMap: "在图中看",
+    expandCollapse: "展开或折叠",
+    matchCount: (n) => `"${jsDouble("匹配 ")}" + ${n} + "${jsDouble(" 项")}"`,
+    noViewMatchPrefix: "未找到匹配「",
+    noViewMatchSuffix: "」的视图或节点",
+    clearSearch: "清空搜索",
+    noModelIndex: "暂无模型索引数据",
+    secElements: "架构元素",
+    secContracts: "契约模块",
+    secTheories: "领域理论",
+    secFlows: "并发流程",
+    noModelMatchPrefix: "未找到匹配「",
+    noModelMatchSuffix: "」的模型对象",
+    viewNotFoundA: "未找到视图「",
+    viewNotFoundB: "」，已回退到「",
+    viewNotFoundC: "」",
+  },
+  en: {
+    buildFailed: "Build failed",
+    errorCount: (n) => `${n} + (${n} === 1 ? " error" : " errors")`,
+    warningCount: (n) => `${n} + (${n} === 1 ? " warning" : " warnings")`,
+    infoCount: (n) => `${n} + " info"`,
+    verified: "Verified",
+    explainCountLabel: "Explained",
+    explainLabel: "Explain",
+    noExplainData: "No explanation data",
+    noExplainInfo: "No explanation version info is loaded for this design.",
+    all: "All",
+    stale: "Stale",
+    orphaned: "Orphaned",
+    missing: "Unexplained",
+    fresh: "Fresh",
+    coverage: "Coverage",
+    noExplainMatch: "No explanation entries match this filter.",
+    locate: "Locate",
+    allPassNoDiag: "All checks pass · no diagnostics",
+    errorChip: "Errors",
+    warningChip: "Warnings",
+    infoChip: "Info",
+    buildFailedNote: "The last build failed, so the canvas keeps the last version that compiled. Fix the errors below and save to refresh automatically.",
+    noIssues: "No architecture, contract or wiring check found a problem.",
+    errorLabel: "Error",
+    warningLabel: "Warning",
+    infoLabel: "Info",
+    backTo: "Back to",
+    backToParent: "Up one level",
+    parentLabel: "Parent: ",
+    go: "Go",
+    viewMeta: "About this view",
+    closeViewMeta: "Close view details",
+    noDescription: "This view has no description.",
+    chooseFlow: "Choose a concurrent flow",
+    closeFlowMenu: "Close flow menu",
+    noFlows: "This design has no concurrent flows",
+    notSimulated: "Not simulated",
+    violationFound: "Violation found",
+    allPassed: "All passed",
+    traceCount: (n) => `${n} + (${n} === 1 ? " trace" : " traces")`,
+    stepCountPending: (n) => `${n} + (${n} === 1 ? " step" : " steps") + "${jsDouble(" · not simulated")}"`,
+    exitFlow: "Exit flow playback",
+    stepN: "Step",
+    faultTrack: "Faults",
+    staticPath: "Static flow path",
+    violationPrefix: "Violation",
+    scenarioPrefix: "Scenario",
+    noSteps: "No steps",
+    noReplaySteps: "This flow has no steps to replay.",
+    stepOfPrefix: "Step ",
+    stepOfSuffix: "",
+    crashRestart: "Process crash and restart",
+    listSep: "; ",
+    participant: "Participant",
+    returns: "Returns",
+    faultNote: "Fault step: every participant of this flow is highlighted.",
+    envNote: "Environment / internal step: the participants of this flow are highlighted.",
+    envNoCallNote: "Environment / internal step: no direct contract call, so the participants of this flow are highlighted.",
+    colon: ": ",
+    enumSep: ", ",
+    callPrefix: "Calls ",
+    readPrefix: "Reads ",
+    lensLegend: "Lenses and legend",
+    closeLens: "Close lens panel",
+    edgeLabels: "Edge labels",
+    onDemand: "On demand",
+    auto: "Auto",
+    showAll: "Show all",
+    verification: "Verification",
+    verificationCoverage: "Verification coverage",
+    nodeKind: "Node kind",
+    businessGroup: "Business group",
+    tags: "Tags",
+    focus: "Focus",
+    clear: "Clear",
+    edgeOnDemand: "Edge labels: on demand",
+    edgeHover: "Edge labels: hover only",
+    edgeAll: "Edge labels: all",
+    edgeAuto: "Edge labels: auto",
+    badgeViolation: "Violation",
+    badgeNeedsFix: "Needs fix",
+    badgeNeedsReview: "Needs review",
+    badgeTheoryVerified: "Theory · verified",
+    badgeTheory: "Theory",
+    badgeContractVerified: "Contract · verified",
+    badgeContract: "Contract",
+    badgeVerified: "Verified",
+    badgeExplainStale: "Explanation stale",
+    noBrowseNodes: "This view has no nodes to browse.",
+    withDrill: "Drill-down",
+    withContract: "With contract",
+    issues: "Issues",
+    groupExternal: "External and surrounding",
+    groupCore: "Core elements",
+    groupStores: "Data stores",
+    groupTheories: "Domain theories",
+    groupPeople: "People and external systems",
+    filterCardsAria: "Filter node cards",
+    noFilteredNodes: "No nodes match this filter.",
+    inbound: "In",
+    outbound: "Out",
+    drillDown: "Drill down",
+    readTheory: "Read theory",
+    readContract: "Read contract",
+    details: "Details",
+    showOnMap: "Show on map",
+    expandCollapse: "Expand or collapse",
+    matchCount: (n) => `${n} + (${n} === 1 ? " match" : " matches")`,
+    noViewMatchPrefix: "No views or nodes match “",
+    noViewMatchSuffix: "”",
+    clearSearch: "Clear search",
+    noModelIndex: "No model index data",
+    secElements: "Architecture elements",
+    secContracts: "Contract modules",
+    secTheories: "Domain theories",
+    secFlows: "Concurrent flows",
+    noModelMatchPrefix: "No model objects match “",
+    noModelMatchSuffix: "”",
+    viewNotFoundA: "View “",
+    viewNotFoundB: "” not found, showing “",
+    viewNotFoundC: "” instead",
+  },
+};
+
+function coordinatorJs(locale: Locale): string {
+  const t = COORDINATOR_TEXT[locale];
+  return String.raw`
 (function() {
   const inHostFrame = (() => {
     try { return window.self !== window.top; } catch { return true; }
@@ -511,32 +885,32 @@ const COORDINATOR_JS = String.raw`
     statusEl.classList.remove("failed", "has-warn", "has-info");
     if (site.state && site.state.kind === "failed") {
       statusEl.classList.add("failed");
-      statusText.textContent = "构建失败 (" + (errors || site.state.diagnostics || 0) + ")";
+      statusText.textContent = "${jsDouble(t.buildFailed)} (" + (errors || site.state.diagnostics || 0) + ")";
     } else if (errors > 0) {
       statusEl.classList.add("failed");
-      statusText.textContent = errors + " 错误";
+      statusText.textContent = ${t.errorCount("errors")};
     } else if (warnings > 0) {
       statusEl.classList.add("has-warn");
-      statusText.textContent = warnings + " 警告";
+      statusText.textContent = ${t.warningCount("warnings")};
     } else if (infos > 0) {
       statusEl.classList.add("has-info");
-      statusText.textContent = infos + " 提示";
+      statusText.textContent = ${t.infoCount("infos")};
     } else {
-      statusText.textContent = "已验证";
+      statusText.textContent = "${jsDouble(t.verified)}";
     }
 
     const ex = wb && wb.explain ? wb.explain : null;
     explainStatusBtn.classList.remove("has-stale", "all-fresh");
     if (ex) {
       const total = ex.fresh + ex.stale + ex.missing;
-      explainStatusText.textContent = total > 0 ? "讲解 " + ex.fresh + "/" + total : "讲解";
+      explainStatusText.textContent = total > 0 ? "${jsDouble(t.explainCountLabel)} " + ex.fresh + "/" + total : "${jsDouble(t.explainLabel)}";
       if (ex.stale > 0 || ex.orphaned > 0) {
         explainStatusBtn.classList.add("has-stale");
       } else if (total > 0 && ex.missing === 0) {
         explainStatusBtn.classList.add("all-fresh");
       }
     } else {
-      explainStatusText.textContent = "讲解";
+      explainStatusText.textContent = "${jsDouble(t.explainLabel)}";
     }
   }
 
@@ -551,25 +925,25 @@ const COORDINATOR_JS = String.raw`
       diagFailNote.style.display = "none";
       const ex = wb && wb.explain ? wb.explain : null;
       if (!ex) {
-        diagSummary.innerHTML = '<span class="insp-chip">无独立讲解数据</span>';
-        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前设计暂未加载独立讲解版本信息。</div>';
+        diagSummary.innerHTML = '<span class="insp-chip">${jsSingle(t.noExplainData)}</span>';
+        diagList.innerHTML = '<div class="muted" style="font-size:13px">${jsSingle(t.noExplainInfo)}</div>';
         return;
       }
       const total = ex.fresh + ex.stale + ex.missing;
       const filterPills = [
-        { id: "all", label: "全部 " + (ex.items || []).length },
-        ...(ex.stale > 0 ? [{ id: "stale", label: "待更新 " + ex.stale }] : []),
-        ...(ex.orphaned > 0 ? [{ id: "orphaned", label: "孤立 " + ex.orphaned }] : []),
-        ...(ex.missing > 0 ? [{ id: "missing", label: "未讲解 " + ex.missing }] : []),
-        ...(ex.fresh > 0 ? [{ id: "fresh", label: "最新 " + ex.fresh }] : []),
+        { id: "all", label: "${jsDouble(t.all)} " + (ex.items || []).length },
+        ...(ex.stale > 0 ? [{ id: "stale", label: "${jsDouble(t.stale)} " + ex.stale }] : []),
+        ...(ex.orphaned > 0 ? [{ id: "orphaned", label: "${jsDouble(t.orphaned)} " + ex.orphaned }] : []),
+        ...(ex.missing > 0 ? [{ id: "missing", label: "${jsDouble(t.missing)} " + ex.missing }] : []),
+        ...(ex.fresh > 0 ? [{ id: "fresh", label: "${jsDouble(t.fresh)} " + ex.fresh }] : []),
       ];
       if (!filterPills.some((p) => p.id === explainFilter)) explainFilter = "all";
       diagSummary.innerHTML =
-        '<span class="insp-chip insp-chip-ok">最新 ' + ex.fresh + "</span>" +
-        (ex.stale > 0 ? '<span class="insp-chip insp-chip-warn">待更新 ' + ex.stale + "</span>" : "") +
-        (ex.missing > 0 ? '<span class="insp-chip">未讲解 ' + ex.missing + "</span>" : "") +
-        (ex.orphaned > 0 ? '<span class="insp-chip insp-chip-danger">孤立 ' + ex.orphaned + "</span>" : "") +
-        '<span class="insp-chip">覆盖 ' + ex.fresh + "/" + total + "</span>" +
+        '<span class="insp-chip insp-chip-ok">${jsSingle(t.fresh)} ' + ex.fresh + "</span>" +
+        (ex.stale > 0 ? '<span class="insp-chip insp-chip-warn">${jsSingle(t.stale)} ' + ex.stale + "</span>" : "") +
+        (ex.missing > 0 ? '<span class="insp-chip">${jsSingle(t.missing)} ' + ex.missing + "</span>" : "") +
+        (ex.orphaned > 0 ? '<span class="insp-chip insp-chip-danger">${jsSingle(t.orphaned)} ' + ex.orphaned + "</span>" : "") +
+        '<span class="insp-chip">${jsSingle(t.coverage)} ' + ex.fresh + "/" + total + "</span>" +
         '<div class="diag-filter-row">' +
           filterPills.map((p) =>
             '<button type="button" class="diag-filter-pill' + (explainFilter === p.id ? " active" : "") + '" data-explain-filter="' + esc(p.id) + '">' + esc(p.label) + "</button>"
@@ -582,7 +956,7 @@ const COORDINATOR_JS = String.raw`
         .slice()
         .sort((a, b) => rank(a.status) - rank(b.status) || a.module.localeCompare(b.module) || a.key.localeCompare(b.key));
       if (sorted.length === 0) {
-        diagList.innerHTML = '<div class="muted" style="font-size:13px">当前筛选下暂无讲解条目。</div>';
+        diagList.innerHTML = '<div class="muted" style="font-size:13px">${jsSingle(t.noExplainMatch)}</div>';
         return;
       }
       const explainNodeAnchor = (key) => {
@@ -597,7 +971,7 @@ const COORDINATOR_JS = String.raw`
         return null;
       };
       diagList.innerHTML = sorted.map((it) => {
-        const stLabel = it.status === "fresh" ? "最新" : it.status === "stale" ? "待更新" : it.status === "orphaned" ? "孤立" : "未讲解";
+        const stLabel = it.status === "fresh" ? "${jsDouble(t.fresh)}" : it.status === "stale" ? "${jsDouble(t.stale)}" : it.status === "orphaned" ? "${jsDouble(t.orphaned)}" : "${jsDouble(t.missing)}";
         const stCls = it.status === "stale" ? "sev-warning" : it.status === "orphaned" ? "sev-error" : "";
         const sevTxtCls = it.status === "stale"
           ? "diag-sev-warning"
@@ -608,7 +982,7 @@ const COORDINATOR_JS = String.raw`
               : "diag-sev-muted";
         const anchor = explainNodeAnchor(it.key);
         const jump = it.diagramId && byId.has(it.diagramId)
-          ? '<button type="button" class="diag-jump" data-diag-open="' + esc(it.diagramId) + '"' + (anchor ? ' data-diag-node="' + esc(anchor) + '"' : "") + ">定位 →</button>"
+          ? '<button type="button" class="diag-jump" data-diag-open="' + esc(it.diagramId) + '"' + (anchor ? ' data-diag-node="' + esc(anchor) + '"' : "") + ">${jsDouble(t.locate)} →</button>"
           : "";
         return '<div class="diag-item ' + stCls + '">' +
           '<div class="diag-item-top">' +
@@ -630,29 +1004,29 @@ const COORDINATOR_JS = String.raw`
     const infos = items.filter((d) => d.severity === "info").length;
 
     diagSummary.innerHTML = items.length === 0
-      ? '<span class="insp-chip insp-chip-ok">全部通过 · 无诊断</span>'
-      : (errors > 0 ? '<span class="insp-chip insp-chip-danger">错误 ' + errors + "</span>" : "") +
-        (warnings > 0 ? '<span class="insp-chip insp-chip-warn">警告 ' + warnings + "</span>" : "") +
-        (infos > 0 ? '<span class="insp-chip insp-chip-here">提示 ' + infos + "</span>" : "");
+      ? '<span class="insp-chip insp-chip-ok">${jsSingle(t.allPassNoDiag)}</span>'
+      : (errors > 0 ? '<span class="insp-chip insp-chip-danger">${jsSingle(t.errorChip)} ' + errors + "</span>" : "") +
+        (warnings > 0 ? '<span class="insp-chip insp-chip-warn">${jsSingle(t.warningChip)} ' + warnings + "</span>" : "") +
+        (infos > 0 ? '<span class="insp-chip insp-chip-here">${jsSingle(t.infoChip)} ' + infos + "</span>" : "");
 
     if (site.state && site.state.kind === "failed") {
       diagFailNote.style.display = "block";
-      diagFailNote.textContent = "最近一次构建失败，画布保留上一版可编译内容；修复下方错误后保存即可自动刷新。";
+      diagFailNote.textContent = "${jsDouble(t.buildFailedNote)}";
     } else {
       diagFailNote.style.display = "none";
     }
 
     if (items.length === 0) {
-      diagList.innerHTML = '<div class="muted" style="font-size:13px">当前所有架构、契约与接线检查均未发现问题。</div>';
+      diagList.innerHTML = '<div class="muted" style="font-size:13px">${jsSingle(t.noIssues)}</div>';
       return;
     }
 
     diagList.innerHTML = items.map((d) => {
       const sevCls = d.severity === "error" ? "sev-error" : d.severity === "warning" ? "sev-warning" : "";
       const sevTextCls = d.severity === "error" ? "diag-sev-error" : d.severity === "warning" ? "diag-sev-warning" : "diag-sev-info";
-      const sevLabel = d.severity === "error" ? "错误" : d.severity === "warning" ? "警告" : "提示";
+      const sevLabel = d.severity === "error" ? "${jsDouble(t.errorLabel)}" : d.severity === "warning" ? "${jsDouble(t.warningLabel)}" : "${jsDouble(t.infoLabel)}";
       const jump = d.diagramId && byId.has(d.diagramId)
-        ? '<button type="button" class="diag-jump" data-diag-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-diag-node="' + esc(d.nodeId) + '"' : "") + ">定位 →</button>"
+        ? '<button type="button" class="diag-jump" data-diag-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-diag-node="' + esc(d.nodeId) + '"' : "") + ">${jsDouble(t.locate)} →</button>"
         : "";
       return '<div class="diag-item ' + sevCls + '">' +
         '<div class="diag-item-top">' +
@@ -675,8 +1049,8 @@ const COORDINATOR_JS = String.raw`
       mobileUpBtn.classList.remove("hidden");
       mobileUpBtn.dataset.upMode = "origin";
       mobileUpBtn.dataset.upTarget = crossOrigin.id;
-      mobileUpBtn.title = "返回 " + crossOrigin.title;
-      mobileUpBtn.setAttribute("aria-label", "返回 " + crossOrigin.title);
+      mobileUpBtn.title = "${jsDouble(t.backTo)} " + crossOrigin.title;
+      mobileUpBtn.setAttribute("aria-label", "${jsDouble(t.backTo)} " + crossOrigin.title);
       return;
     }
     if (cur && cur.parent && byId.has(cur.parent)) {
@@ -684,8 +1058,8 @@ const COORDINATOR_JS = String.raw`
       mobileUpBtn.classList.remove("hidden");
       mobileUpBtn.dataset.upMode = "parent";
       mobileUpBtn.dataset.upTarget = parentDiag.id;
-      mobileUpBtn.title = "返回上级 · " + parentDiag.title;
-      mobileUpBtn.setAttribute("aria-label", "返回上级 · " + parentDiag.title);
+      mobileUpBtn.title = "${jsDouble(t.backToParent)} · " + parentDiag.title;
+      mobileUpBtn.setAttribute("aria-label", "${jsDouble(t.backToParent)} · " + parentDiag.title);
       return;
     }
     mobileUpBtn.classList.add("hidden");
@@ -735,20 +1109,20 @@ const COORDINATOR_JS = String.raw`
     const levelLabel = cur.c4Level || cur.kind;
     const parentHtml = parentDiag
       ? '<div class="view-meta-parent">' +
-          '<span>所属上级：<strong>' + esc(parentDiag.title) + "</strong></span>" +
-          '<button type="button" class="banner-btn" data-meta-open="' + esc(parentDiag.id) + '">前往</button>' +
+          '<span>${jsSingle(t.parentLabel)}<strong>' + esc(parentDiag.title) + "</strong></span>" +
+          '<button type="button" class="banner-btn" data-meta-open="' + esc(parentDiag.id) + '">${jsSingle(t.go)}</button>' +
         "</div>"
       : "";
     viewMetaPopover.innerHTML =
       '<div class="sheet-mobile-head">' +
-        '<span class="sheet-mobile-title">视图说明</span>' +
-        '<button type="button" class="hud-icon-btn" data-sheet-close="meta" aria-label="关闭视图说明">' + icons().close + "</button>" +
+        '<span class="sheet-mobile-title">${jsSingle(t.viewMeta)}</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="meta" aria-label="${jsSingle(t.closeViewMeta)}">' + icons().close + "</button>" +
       "</div>" +
       '<div class="view-meta-head">' +
         '<h3 class="view-meta-title">' + esc(cur.title) + "</h3>" +
         '<span class="insp-chip">' + esc(levelLabel) + "</span>" +
       "</div>" +
-      '<p class="view-meta-desc">' + esc(cur.description || "该视图暂无补充描述。") + "</p>" +
+      '<p class="view-meta-desc">' + esc(cur.description || "${jsDouble(t.noDescription)}") + "</p>" +
       parentHtml;
   }
 
@@ -764,20 +1138,20 @@ const COORDINATOR_JS = String.raw`
     flowsBtn.classList.toggle("active", Boolean(state.flow));
     const headHtml =
       '<div class="sheet-mobile-head">' +
-        '<span class="sheet-mobile-title">选择并发流程</span>' +
-        '<button type="button" class="hud-icon-btn" data-sheet-close="flows" aria-label="关闭流程菜单">' + icons().close + "</button>" +
+        '<span class="sheet-mobile-title">${jsSingle(t.chooseFlow)}</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="flows" aria-label="${jsSingle(t.closeFlowMenu)}">' + icons().close + "</button>" +
       "</div>";
     if (wirings.length === 0) {
-      flowsMenu.innerHTML = headHtml + '<div class="muted" style="padding:8px 10px;font-size:12.5px">当前设计暂无并发流程</div>';
+      flowsMenu.innerHTML = headHtml + '<div class="muted" style="padding:8px 10px;font-size:12.5px">${jsSingle(t.noFlows)}</div>';
       return;
     }
     const items = wirings.map((w) => {
       const active = state.flow && state.flow.wiringModule === w.module;
       const traceCount = w.traces ? Object.keys(w.traces).length : 0;
       const stepCount = (w.tracks || []).reduce((acc, tr) => acc + (tr.steps ? tr.steps.length : 0), 0) + (w.crashSteps ? w.crashSteps.length : 0);
-      const stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
+      const stText = !w.simulated ? "${jsDouble(t.notSimulated)}" : w.hasViolation ? "${jsDouble(t.violationFound)}" : "${jsDouble(t.allPassed)}";
       const modPrefix = w.title !== w.module ? w.module + " · " : "";
-      const leftMeta = traceCount > 0 ? modPrefix + traceCount + " 条轨迹" : modPrefix + stepCount + " 步 · 待模拟";
+      const leftMeta = traceCount > 0 ? modPrefix + ${t.traceCount("traceCount")} : modPrefix + ${t.stepCountPending("stepCount")};
       const rightMeta = traceCount > 0 ? stText : "";
       return '<button type="button" class="flow-menu-item' + (active ? " active" : "") + '" data-flow-pick="' + esc(w.module) + '">' +
         "<span>" + esc(w.title) + "</span>" +
@@ -788,7 +1162,7 @@ const COORDINATOR_JS = String.raw`
       "</button>";
     });
     if (state.flow) {
-      items.push('<button type="button" class="flow-menu-item" data-flow-stop="1" style="color:var(--wb-danger)">退出当前流程回放</button>');
+      items.push('<button type="button" class="flow-menu-item" data-flow-stop="1" style="color:var(--wb-danger)">${jsSingle(t.exitFlow)}</button>');
     }
     flowsMenu.innerHTML = headHtml + items.join("");
   }
@@ -802,7 +1176,7 @@ const COORDINATOR_JS = String.raw`
         .map((r, idx) => ({
           kind: "trace",
           num: r.displaySeq != null ? String(r.displaySeq) : String(idx + 1),
-          title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "步骤 " + (idx + 1),
+          title: r.actionTitle || (r.call ? r.call.operationTitle : "") || "${jsDouble(t.stepN)} " + (idx + 1),
           row: r,
           trace,
         }));
@@ -812,7 +1186,7 @@ const COORDINATOR_JS = String.raw`
       for (const s of tr.steps || []) out.push({ kind: "static", num: String(out.length + 1), title: s.title, track: s.track || tr.title || "", step: s });
     }
     for (const s of wiring.crashSteps || []) {
-      out.push({ kind: "static", num: String(out.length + 1), title: s.title, track: s.track || "故障扰动", step: s });
+      out.push({ kind: "static", num: String(out.length + 1), title: s.title, track: s.track || "${jsDouble(t.faultTrack)}", step: s });
     }
     return out;
   }
@@ -843,16 +1217,16 @@ const COORDINATOR_JS = String.raw`
       flowTraceSelect.classList.add("hidden");
       if (flowStaticBadge) flowStaticBadge.classList.remove("hidden");
       if (flowPlayerTop) flowPlayerTop.classList.remove("has-traces");
-      flowTraceSelect.innerHTML = '<option value="__static__">静态流程路径</option>';
+      flowTraceSelect.innerHTML = '<option value="__static__">${jsSingle(t.staticPath)}</option>';
       flowTraceSelect.value = "__static__";
     } else {
       flowTraceSelect.classList.remove("hidden");
       if (flowStaticBadge) flowStaticBadge.classList.add("hidden");
       if (flowPlayerTop) flowPlayerTop.classList.add("has-traces");
-      const traceOpts = ['<option value="__static__">静态流程路径</option>'];
+      const traceOpts = ['<option value="__static__">${jsSingle(t.staticPath)}</option>'];
       for (const tk of traceKeys) {
         const t = w.traces[tk];
-        const prefix = t.kind === "violation" ? "违例 · " : "场景 · ";
+        const prefix = t.kind === "violation" ? "${jsDouble(t.violationPrefix)} · " : "${jsDouble(t.scenarioPrefix)} · ";
         traceOpts.push('<option value="' + esc(tk) + '">' + esc(prefix + t.title) + "</option>");
       }
       flowTraceSelect.innerHTML = traceOpts.join("");
@@ -861,17 +1235,17 @@ const COORDINATOR_JS = String.raw`
 
     const steps = getActiveFlowSteps(w, state.flow.traceKey);
     if (steps.length === 0) {
-      flowStepSelect.innerHTML = '<option value="0">暂无步骤</option>';
+      flowStepSelect.innerHTML = '<option value="0">${jsSingle(t.noSteps)}</option>';
       flowPrev.disabled = true;
       flowNext.disabled = true;
       flowRestart.disabled = true;
-      flowStepBody.innerHTML = '<div class="muted">当前流程暂无可回放步骤。</div>';
+      flowStepBody.innerHTML = '<div class="muted">${jsSingle(t.noReplaySteps)}</div>';
       positionFlowPlayer();
       return;
     }
     const idx = Math.max(0, Math.min(steps.length - 1, state.flow.stepIndex || 0));
     state.flow.stepIndex = idx;
-    flowStepSelect.innerHTML = steps.map((s, i) => '<option value="' + i + '">第 ' + (i + 1) + " / " + steps.length + " 步 · " + esc(s.title) + "</option>").join("");
+    flowStepSelect.innerHTML = steps.map((s, i) => '<option value="' + i + '">${jsSingle(t.stepOfPrefix)}' + (i + 1) + " / " + steps.length + "${jsDouble(t.stepOfSuffix)} · " + esc(s.title) + "</option>").join("");
     flowStepSelect.value = String(idx);
     flowPrev.disabled = idx <= 0;
     flowNext.disabled = idx >= steps.length - 1;
@@ -882,26 +1256,26 @@ const COORDINATOR_JS = String.raw`
       const r = active.row;
       let routeHtml = "";
       if (r.kind === "restart") {
-        routeHtml = '<div class="flow-step-route"><span class="insp-chip insp-chip-danger">进程崩溃重启</span><span>' +
-          esc((r.restarts || []).map((x) => x.laneTitle + " #" + x.fromRun + " -> #" + x.toRun).join("；")) + "</span></div>";
+        routeHtml = '<div class="flow-step-route"><span class="insp-chip insp-chip-danger">${jsSingle(t.crashRestart)}</span><span>' +
+          esc((r.restarts || []).map((x) => x.laneTitle + " #" + x.fromRun + " -> #" + x.toRun).join("${jsDouble(t.listSep)}")) + "</span></div>";
       } else if (r.call) {
         const args = r.call.argsPlain && r.call.argsPlain.length > 0 ? "(" + r.call.argsPlain.join(", ") + ")" : "";
         routeHtml = '<div class="flow-step-route">' +
-          '<span class="insp-chip">' + esc(r.actorName || "参与者") + "</span>" +
+          '<span class="insp-chip">' + esc(r.actorName || "${jsDouble(t.participant)}") + "</span>" +
           icons().arrowRight +
           '<span class="insp-chip insp-chip-contract">' + esc(r.call.contractTitle + "·" + r.call.operationTitle + args) + "</span>" +
-          (r.call.resultPlain !== null ? '<span class="insp-chip insp-chip-ok">返回 ' + esc(r.call.resultPlain) + "</span>" : "") +
+          (r.call.resultPlain !== null ? '<span class="insp-chip insp-chip-ok">${jsSingle(t.returns)} ' + esc(r.call.resultPlain) + "</span>" : "") +
         "</div>";
       } else if (r.actorName) {
         routeHtml = '<div class="flow-step-route"><span class="insp-chip">' + esc(r.actorName) + "</span></div>";
       }
       const noEndpointNote = !r.actorElementFqn && !r.call && !(r.sentMessages && r.sentMessages.length > 0) && !(r.recvMessages && r.recvMessages.length > 0) && !(r.restarts && r.restarts.length > 0)
-        ? '<div class="flow-step-note">' + (r.kind === "restart" ? "故障扰动步骤：已高亮本流程全部参与节点。" : "环境 / 内部步骤：已高亮本流程参与节点。") + "</div>"
+        ? '<div class="flow-step-note">' + (r.kind === "restart" ? "${jsDouble(t.faultNote)}" : "${jsDouble(t.envNote)}") + "</div>"
         : "";
       const changed = (r.cells || []).filter((c) => c.changed);
       const diffHtml = changed.length > 0
         ? '<div class="flow-step-diff">' + changed.map((c) =>
-            '<div><strong>' + esc(c.columnTitle) + "：</strong>" +
+            '<div><strong>' + esc(c.columnTitle) + "${jsDouble(t.colon)}</strong>" +
             (c.prevPlain !== null ? '<span class="muted">' + esc(c.prevPlain) + "</span> → " : "") +
             '<span class="changed">' + esc(c.valuePlain) + "</span></div>"
           ).join("") + "</div>"
@@ -916,8 +1290,8 @@ const COORDINATOR_JS = String.raw`
       const trackName = st.track || active.track || "";
       const trackHtml = trackName ? '<span class="insp-chip">' + esc(trackName) + "</span>" : "";
       const callsHtml = (st.calls || []).map((c) => {
-        const ops = (c.operations || []).map((o) => o.title).join("、");
-        return '<span class="insp-chip insp-chip-contract">' + esc((c.kind === "call" ? "调用 " : "读取 ") + c.contractTitle + (ops ? "·" + ops : "")) + "</span>";
+        const ops = (c.operations || []).map((o) => o.title).join("${jsDouble(t.enumSep)}");
+        return '<span class="insp-chip insp-chip-contract">' + esc((c.kind === "call" ? "${jsDouble(t.callPrefix)}" : "${jsDouble(t.readPrefix)}") + c.contractTitle + (ops ? "·" + ops : "")) + "</span>";
       }).join("");
       const hasActor = Boolean(st.actorName);
       const hasCalls = Boolean(callsHtml);
@@ -927,7 +1301,7 @@ const COORDINATOR_JS = String.raw`
       if (hasActor && hasCalls) routeParts.push(icons().arrowRight);
       if (hasCalls) routeParts.push(callsHtml);
       const noEndpointNote = !st.actorElementFqn && !(st.calls && st.calls.length > 0)
-        ? '<div class="flow-step-note">' + (st.isCrash ? "故障扰动步骤：已高亮本流程全部参与节点。" : "环境 / 内部步骤：无直接契约调用，已高亮本流程参与节点。") + "</div>"
+        ? '<div class="flow-step-note">' + (st.isCrash ? "${jsDouble(t.faultNote)}" : "${jsDouble(t.envNoCallNote)}") + "</div>"
         : "";
       flowStepBody.innerHTML =
         '<div class="flow-step-title">' + esc(active.num + ". " + active.title) + "</div>" +
@@ -949,35 +1323,35 @@ const COORDINATOR_JS = String.raw`
     const groups = [];
     groups.push(
       '<div class="sheet-mobile-head">' +
-        '<span class="sheet-mobile-title">透镜与图例</span>' +
-        '<button type="button" class="hud-icon-btn" data-sheet-close="filter" aria-label="关闭透镜面板">' + icons().close + "</button>" +
+        '<span class="sheet-mobile-title">${jsSingle(t.lensLegend)}</span>' +
+        '<button type="button" class="hud-icon-btn" data-sheet-close="filter" aria-label="${jsSingle(t.closeLens)}">' + icons().close + "</button>" +
       "</div>"
     );
     groups.push(
       '<div class="filter-group mobile-edge-label-group">' +
-        '<div class="filter-group-title">连线标签</div>' +
+        '<div class="filter-group-title">${jsSingle(t.edgeLabels)}</div>' +
         '<div class="filter-group-chips">' +
-          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "hover" ? " active" : "") + '" data-lens-edge-mode="hover">按需显示</button>' +
-          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "auto" ? " active" : "") + '" data-lens-edge-mode="auto">自动</button>' +
-          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "all" ? " active" : "") + '" data-lens-edge-mode="all">全部显示</button>' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "hover" ? " active" : "") + '" data-lens-edge-mode="hover">${jsSingle(t.onDemand)}</button>' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "auto" ? " active" : "") + '" data-lens-edge-mode="auto">${jsSingle(t.auto)}</button>' +
+          '<button type="button" class="filter-chip' + (state.lens.edgeLabels === "all" ? " active" : "") + '" data-lens-edge-mode="all">${jsSingle(t.showAll)}</button>' +
         "</div>" +
       "</div>"
     );
     groups.push(
       '<div class="filter-group">' +
-        '<div class="filter-group-title">验证状态</div>' +
+        '<div class="filter-group-title">${jsSingle(t.verification)}</div>' +
         '<div class="filter-group-chips">' +
           '<button type="button" class="filter-chip' + (state.lens.verification ? " active" : "") + '" data-lens-verify="1">' +
-            '<span class="filter-swatch" style="background:#15803d"></span><span>验证覆盖</span>' +
+            '<span class="filter-swatch" style="background:#15803d"></span><span>${jsSingle(t.verificationCoverage)}</span>' +
           "</button>" +
         "</div>" +
       "</div>"
     );
 
     const byCat = [
-      { key: "kind", title: "节点类型" },
-      { key: "group", title: "业务分组" },
-      { key: "tag", title: "标签" },
+      { key: "kind", title: "${jsDouble(t.nodeKind)}" },
+      { key: "group", title: "${jsDouble(t.businessGroup)}" },
+      { key: "tag", title: "${jsDouble(t.tags)}" },
     ];
     for (const cat of byCat) {
       const items = legend.filter((item) => item.category === cat.key);
@@ -1001,9 +1375,9 @@ const COORDINATOR_JS = String.raw`
     const footerHtml =
       '<div class="filter-footer">' +
         '<button type="button" class="filter-chip' + (state.lens.focusOnly ? " active" : "") + '" data-lens-focus="1"' + (!hasFilter ? " disabled" : "") + ">" +
-          icons().focus + "<span>聚焦</span>" +
+          icons().focus + "<span>${jsDouble(t.focus)}</span>" +
         "</button>" +
-        (hasActive ? '<button type="button" class="filter-chip" data-lens-clear="1">清除</button>' : "<span></span>") +
+        (hasActive ? '<button type="button" class="filter-chip" data-lens-clear="1">${jsSingle(t.clear)}</button>' : "<span></span>") +
       "</div>";
 
     filterStrip.innerHTML = groups.join("") + footerHtml;
@@ -1011,8 +1385,8 @@ const COORDINATOR_JS = String.raw`
 
   function updateEdgeLabelButton() {
     const mode = state.lens.edgeLabels;
-    const hoverLabel = isTouchOrMobile() ? "边标签: 按需" : "边标签: 仅悬停";
-    edgeLabelModeText.textContent = mode === "all" ? "边标签: 全部" : mode === "hover" ? hoverLabel : "边标签: 自动";
+    const hoverLabel = isTouchOrMobile() ? "${jsDouble(t.edgeOnDemand)}" : "${jsDouble(t.edgeHover)}";
+    edgeLabelModeText.textContent = mode === "all" ? "${jsDouble(t.edgeAll)}" : mode === "hover" ? hoverLabel : "${jsDouble(t.edgeAuto)}";
     edgeLabelModeBtn.classList.toggle("active", mode !== "auto");
   }
 
@@ -1021,20 +1395,20 @@ const COORDINATOR_JS = String.raw`
     const v = node.verification;
     if (v) {
       const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
-      if (hasRealViolation) out.push('<span class="m-card-badge is-violation">违例</span>');
-      else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">待修复</span>');
-      else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">待核</span>');
-      else if (node.kind === "theory" && v.status === "verified") out.push('<span class="m-card-badge is-verified">理论 · 已验</span>');
-      else if (node.kind === "theory") out.push('<span class="m-card-badge is-theory">理论</span>');
-      else if (v.hasOwnContract && v.status === "verified") out.push('<span class="m-card-badge is-verified">契约 · 已验</span>');
-      else if (v.hasOwnContract) out.push('<span class="m-card-badge is-contract">契约</span>');
-      else if (v.status === "verified" && v.wiringPassCount > 0) out.push('<span class="m-card-badge is-verified">已验</span>');
+      if (hasRealViolation) out.push('<span class="m-card-badge is-violation">${jsSingle(t.badgeViolation)}</span>');
+      else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsFix)}</span>');
+      else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsReview)}</span>');
+      else if (node.kind === "theory" && v.status === "verified") out.push('<span class="m-card-badge is-verified">${jsSingle(t.badgeTheoryVerified)}</span>');
+      else if (node.kind === "theory") out.push('<span class="m-card-badge is-theory">${jsSingle(t.badgeTheory)}</span>');
+      else if (v.hasOwnContract && v.status === "verified") out.push('<span class="m-card-badge is-verified">${jsSingle(t.badgeContractVerified)}</span>');
+      else if (v.hasOwnContract) out.push('<span class="m-card-badge is-contract">${jsSingle(t.badgeContract)}</span>');
+      else if (v.status === "verified" && v.wiringPassCount > 0) out.push('<span class="m-card-badge is-verified">${jsSingle(t.badgeVerified)}</span>');
     }
     const elMeta = wb && wb.elements ? (wb.elements[node.elementFqn || node.id] || null) : null;
     const contractMod = (elMeta && elMeta.contractModule) || node.contractModule || null;
     const contractInfo = contractMod && wb && wb.contracts ? wb.contracts[contractMod] : null;
     if (contractInfo && contractInfo.explainStatus === "stale") {
-      out.push('<span class="m-card-badge is-warning">讲解待更新</span>');
+      out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeExplainStale)}</span>');
     }
     return out.join("");
   }
@@ -1044,7 +1418,7 @@ const COORDINATOR_JS = String.raw`
     const cur = state.current;
     const scene = cur && cur.scene ? cur.scene : null;
     if (!scene || !Array.isArray(scene.nodes)) {
-      mobileCardList.innerHTML = '<div class="m-card-empty">当前视图暂无可浏览节点。</div>';
+      mobileCardList.innerHTML = '<div class="m-card-empty">${jsSingle(t.noBrowseNodes)}</div>';
       return;
     }
     const ic = icons();
@@ -1078,10 +1452,10 @@ const COORDINATOR_JS = String.raw`
     const issueCount = nodes.filter(hasIssueFor).length;
 
     const filters = [
-      { id: "all", label: "全部 " + nodes.length },
-      ...(drillCount > 0 ? [{ id: "drill", label: "有下层 " + drillCount }] : []),
-      ...(contractCount > 0 ? [{ id: "contract", label: "有契约 " + contractCount }] : []),
-      ...(issueCount > 0 ? [{ id: "issue", label: "异常/待核 " + issueCount }] : []),
+      { id: "all", label: "${jsDouble(t.all)} " + nodes.length },
+      ...(drillCount > 0 ? [{ id: "drill", label: "${jsDouble(t.withDrill)} " + drillCount }] : []),
+      ...(contractCount > 0 ? [{ id: "contract", label: "${jsDouble(t.withContract)} " + contractCount }] : []),
+      ...(issueCount > 0 ? [{ id: "issue", label: "${jsDouble(t.issues)} " + issueCount }] : []),
     ];
     if (!filters.some((f) => f.id === state.mobileCardFilter)) state.mobileCardFilter = "all";
 
@@ -1108,27 +1482,27 @@ const COORDINATOR_JS = String.raw`
         }
       }
       const rest = filtered.filter((n) => !assigned.has(n.id));
-      if (rest.length > 0) groups.push({ title: "外部与周边", items: rest });
+      if (rest.length > 0) groups.push({ title: "${jsDouble(t.groupExternal)}", items: rest });
     } else {
       const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "theory" && n.kind !== "person" && n.kind !== "external");
       const stores = filtered.filter((n) => n.kind === "store");
       const theories = filtered.filter((n) => n.kind === "theory");
       const external = filtered.filter((n) => n.kind === "person" || n.kind === "external");
-      if (core.length > 0) groups.push({ title: "核心元素", items: core });
-      if (stores.length > 0) groups.push({ title: "数据存储", items: stores });
-      if (theories.length > 0) groups.push({ title: "领域理论", items: theories });
-      if (external.length > 0) groups.push({ title: "角色与外部系统", items: external });
+      if (core.length > 0) groups.push({ title: "${jsDouble(t.groupCore)}", items: core });
+      if (stores.length > 0) groups.push({ title: "${jsDouble(t.groupStores)}", items: stores });
+      if (theories.length > 0) groups.push({ title: "${jsDouble(t.groupTheories)}", items: theories });
+      if (external.length > 0) groups.push({ title: "${jsDouble(t.groupPeople)}", items: external });
     }
 
     const filterHtml =
-      '<div class="m-card-filter-bar" role="tablist" aria-label="筛选节点卡片">' +
+      '<div class="m-card-filter-bar" role="tablist" aria-label="${jsSingle(t.filterCardsAria)}">' +
         filters.map((f) =>
           '<button type="button" class="m-card-filter-pill' + (state.mobileCardFilter === f.id ? " active" : "") + '" data-mcard-filter="' + esc(f.id) + '" role="tab" aria-selected="' + (state.mobileCardFilter === f.id ? "true" : "false") + '">' + esc(f.label) + "</button>"
         ).join("") +
       "</div>";
 
     const groupsHtml = groups.length === 0
-      ? '<div class="m-card-empty">当前筛选下暂无节点。</div>'
+      ? '<div class="m-card-empty">${jsSingle(t.noFilteredNodes)}</div>'
       : groups.map((g) => {
           const cardsHtml = g.items.map((n) => {
             const iconHtml = n.iconSvg ? n.iconSvg : ic.kind(n.kind);
@@ -1136,19 +1510,19 @@ const COORDINATOR_JS = String.raw`
             const kindMeta = n.technology ? n.kindLabel + " · " + n.technology : n.kindLabel;
             const inC = inCounts.get(n.id) || 0;
             const outC = outCounts.get(n.id) || 0;
-            const connText = "入 " + inC + " / 出 " + outC;
+            const connText = "${jsDouble(t.inbound)} " + inC + " / ${jsDouble(t.outbound)} " + outC;
             const drillId = hasDrillFor(n) ? n.drillViewId : null;
             const contractId = contractDiagramFor(n);
             const actions = [];
             if (drillId) {
-              actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(drillId) + '">进入下层 →</button>');
+              actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(drillId) + '">${jsSingle(t.drillDown)} →</button>');
             }
             if (contractId) {
-              const openLabel = contractId.startsWith("theory:") ? "阅读理论 →" : "阅读契约 →";
+              const openLabel = contractId.startsWith("theory:") ? "${jsDouble(t.readTheory)} →" : "${jsDouble(t.readContract)} →";
               actions.push('<button type="button" class="m-card-btn contract" data-mcard-open="' + esc(contractId) + '">' + openLabel + "</button>");
             }
-            actions.push('<button type="button" class="m-card-btn" data-mcard-inspect="' + esc(n.id) + '">详情</button>');
-            actions.push('<button type="button" class="m-card-btn" data-mcard-locate="' + esc(n.id) + '">在图中看</button>');
+            actions.push('<button type="button" class="m-card-btn" data-mcard-inspect="' + esc(n.id) + '">${jsSingle(t.details)}</button>');
+            actions.push('<button type="button" class="m-card-btn" data-mcard-locate="' + esc(n.id) + '">${jsSingle(t.showOnMap)}</button>');
             return '<article class="m-node-card' + (n.kind === "external" ? " is-external" : "") + '" data-mcard-node="' + esc(n.id) + '">' +
               '<div class="m-card-head">' +
                 '<div class="m-card-title-row">' +
@@ -1242,7 +1616,7 @@ const COORDINATOR_JS = String.raw`
         const isActive = state.current && state.current.id === d.id;
         const iconHtml = d.c4Level ? ic.c4Level(d.c4Level) : ic.kind(d.kind);
         const foldHtml = kids.length > 0
-          ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-fold="' + esc(d.id) + '" aria-label="展开或折叠">' + ic.chevronDown + "</button>"
+          ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-fold="' + esc(d.id) + '" aria-label="${jsSingle(t.expandCollapse)}">' + ic.chevronDown + "</button>"
           : '<span class="tree-fold-spacer"></span>';
         secRows.push(
           '<div class="tree-row" style="padding-left:' + (8 + depth * 14) + 'px">' +
@@ -1275,13 +1649,13 @@ const COORDINATOR_JS = String.raw`
 
     searchWrap.classList.toggle("has-query", Boolean(q));
     searchMeta.classList.toggle("visible", Boolean(q) && count > 0);
-    if (q) searchCount.textContent = "匹配 " + count + " 项";
+    if (q) searchCount.textContent = ${t.matchCount("count")};
 
     if (parts.length === 0) {
       treeEl.innerHTML =
         '<div class="tree-empty">' +
-          "<div>未找到匹配「" + esc(query.trim()) + "」的视图或节点</div>" +
-          '<button type="button" class="clear-search-btn" data-clear-search="1">清空搜索</button>' +
+          "<div>${jsDouble(t.noViewMatchPrefix)}" + esc(query.trim()) + "${jsDouble(t.noViewMatchSuffix)}</div>" +
+          '<button type="button" class="clear-search-btn" data-clear-search="1">${jsSingle(t.clearSearch)}</button>' +
         "</div>";
     } else {
       treeEl.innerHTML = parts.join("");
@@ -1294,7 +1668,7 @@ const COORDINATOR_JS = String.raw`
     const q = (query || "").trim().toLowerCase();
     const ic = icons();
     if (!wb) {
-      modelTreeEl.innerHTML = '<div class="tree-empty"><div>暂无模型索引数据</div></div>';
+      modelTreeEl.innerHTML = '<div class="tree-empty"><div>${jsSingle(t.noModelIndex)}</div></div>';
       return;
     }
     const parts = [];
@@ -1329,9 +1703,9 @@ const COORDINATOR_JS = String.raw`
       const isFolded = !q && foldedModel.has(el.fqn);
       const isSelected = state.selected && state.selected.kind === "node" && state.selected.id === el.fqn;
       const foldHtml = kids.length > 0
-        ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-model-fold="' + esc(el.fqn) + '" aria-label="展开或折叠">' + ic.chevronDown + "</button>"
+        ? '<button type="button" class="tree-fold' + (isFolded ? " folded" : "") + '" data-model-fold="' + esc(el.fqn) + '" aria-label="${jsSingle(t.expandCollapse)}">' + ic.chevronDown + "</button>"
         : '<span class="tree-fold-spacer"></span>';
-      const badge = el.contractModule ? '<span class="tree-badge">契约</span>' : "";
+      const badge = el.contractModule ? '<span class="tree-badge">${jsSingle(t.badgeContract)}</span>' : "";
       out.push(
         '<div class="tree-row" style="padding-left:' + (8 + depth * 14) + 'px">' +
           foldHtml +
@@ -1349,7 +1723,7 @@ const COORDINATOR_JS = String.raw`
 
     for (const r of roots) visitEl(r, 0, elRows);
     if (elRows.length > 0) {
-      parts.push('<div class="sec-head">架构元素</div>' + elRows.join(""));
+      parts.push('<div class="sec-head">${jsSingle(t.secElements)}</div>' + elRows.join(""));
     }
 
     const allContracts = Object.values(wb.contracts || {}).filter((c) =>
@@ -1371,7 +1745,7 @@ const COORDINATOR_JS = String.raw`
           "</button>" +
         "</div>";
       });
-      parts.push('<div class="sec-head">契约模块</div>' + rows.join(""));
+      parts.push('<div class="sec-head">${jsSingle(t.secContracts)}</div>' + rows.join(""));
     }
     if (theories.length > 0) {
       const rows = theories.map((t) => {
@@ -1387,7 +1761,7 @@ const COORDINATOR_JS = String.raw`
           "</button>" +
         "</div>";
       });
-      parts.push('<div class="sec-head">领域理论</div>' + rows.join(""));
+      parts.push('<div class="sec-head">${jsSingle(t.secTheories)}</div>' + rows.join(""));
     }
 
     const wirings = Object.values(wb.wirings || {}).filter((w) =>
@@ -1407,18 +1781,18 @@ const COORDINATOR_JS = String.raw`
           "</button>" +
         "</div>";
       });
-      parts.push('<div class="sec-head">并发流程</div>' + rows.join(""));
+      parts.push('<div class="sec-head">${jsSingle(t.secFlows)}</div>' + rows.join(""));
     }
 
     searchWrap.classList.toggle("has-query", Boolean(q));
     searchMeta.classList.toggle("visible", Boolean(q) && count > 0);
-    if (q) searchCount.textContent = "匹配 " + count + " 项";
+    if (q) searchCount.textContent = ${t.matchCount("count")};
 
     if (parts.length === 0) {
       modelTreeEl.innerHTML =
         '<div class="tree-empty">' +
-          "<div>未找到匹配「" + esc(query.trim()) + "」的模型对象</div>" +
-          '<button type="button" class="clear-search-btn" data-clear-search="1">清空搜索</button>' +
+          "<div>${jsDouble(t.noModelMatchPrefix)}" + esc(query.trim()) + "${jsDouble(t.noModelMatchSuffix)}</div>" +
+          '<button type="button" class="clear-search-btn" data-clear-search="1">${jsSingle(t.clearSearch)}</button>' +
         "</div>";
     } else {
       modelTreeEl.innerHTML = parts.join("");
@@ -1755,7 +2129,7 @@ const COORDINATOR_JS = String.raw`
       return;
     }
     if (requested && !byId.has(requested)) {
-      showRouteNotice("未找到视图「" + requested + "」，已回退到「" + diagram.title + "」");
+      showRouteNotice("${jsDouble(t.viewNotFoundA)}" + requested + "${jsDouble(t.viewNotFoundB)}" + diagram.title + "${jsDouble(t.viewNotFoundC)}");
     }
     if (mode === "push" && state.current && state.current.section !== diagram.section) {
       if (crossOrigin && crossOrigin.id === diagram.id) {
@@ -2354,7 +2728,7 @@ const COORDINATOR_JS = String.raw`
       ? routeInput.value
       : (byId.has("index") ? "index" : ((site.diagrams || [])[0]?.id ?? null));
     if (fallback) {
-      showRouteNotice("未找到视图「" + initialHash.id + "」，已回退到「" + byId.get(fallback).title + "」");
+      showRouteNotice("${jsDouble(t.viewNotFoundA)}" + initialHash.id + "${jsDouble(t.viewNotFoundB)}" + byId.get(fallback).title + "${jsDouble(t.viewNotFoundC)}");
       go(fallback, null, "replace", false);
     } else {
       emptyEl.classList.remove("hidden");
@@ -2370,6 +2744,7 @@ const COORDINATOR_JS = String.raw`
   }
 })();
 `;
+}
 
 export function projectViewer(
   title: string,
@@ -2384,7 +2759,7 @@ export function projectViewer(
   const sectionOfDiagram = new Map(diagrams.map((d) => [d.id, sectionOf(rootOf(d, byId).kind)]));
   const sections = SECTIONS
     .filter((sec) => diagrams.some((d) => sectionOfDiagram.get(d.id) === sec))
-    .map((sec) => ({ id: sec, name: sectionName(sec) }));
+    .map((sec) => ({ id: sec, name: SECTION_NAMES[locale][sec] }));
 
   const serialized: SerializedDiagram[] = [];
   const entries: ViewerEntry[] = [];
@@ -2418,7 +2793,7 @@ export function projectViewer(
     });
   }
 
-  const diagnostics = serializeDiagnostics(state.items ?? [], byId, diagrams);
+  const diagnostics = serializeDiagnostics(locale, state.items ?? [], byId, diagrams);
   const payload: SerializedSite = {
     title,
     state: { kind: state.kind, diagnostics: state.diagnostics },
@@ -2429,10 +2804,10 @@ export function projectViewer(
   };
 
   const clientScript = [
-    CANVAS_CLIENT_JS,
-    INSPECTOR_CLIENT_JS,
-    DEEP_VIEWS_CLIENT_JS,
-    COORDINATOR_JS,
+    canvasClientJs(locale),
+    inspectorClientJs(locale),
+    deepViewsClientJs(locale),
+    coordinatorJs(locale),
   ].join("\n");
 
   const html = renderShellHtml(title, safeJson(payload, restore), clientScript, locale);

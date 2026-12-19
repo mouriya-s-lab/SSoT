@@ -39,7 +39,7 @@ import { runSsot } from "../cli-exec";
 async function verifyExamples(fixture: string): Promise<void> {
   const [module] = await contractExamples([join(fixture, "contract", "shop.holds.vdmsl")]);
   assert.ok(module !== undefined && module.skipped === null, `例子枚举失败：${module?.skipped}`);
-  const d = projectExamples(module);
+  const d = projectExamples("zh", module);
   const port = (name: string) => {
     const p = d.ports.find((x) => x.name === name);
     assert.ok(p !== undefined && p.kind === "port", `缺少端口 ${name}`);
@@ -76,6 +76,7 @@ function verifyTrace(): void {
     state("accept", set(), set("x", "m1"), 1),
   ];
   const d = projectTrace({
+    locale: "zh",
     module: "toy", target: { kind: "witness", name: "witnessLate", comment: [] },
     participants: [
       { id: "sender", name: "发送方", actions: ["send", "idle"], run: "epoch" },
@@ -193,7 +194,7 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
   assert.deepEqual(deployed.edges.map((e) => `${e.source} -> ${e.target} ${e.label}`).sort(), ["core.api -> core.ledger writes", "core.api -> partner.pay charges", "core.edge.web -> core.api forwards"]);
   // 各框分开排版（nested）时，节点画在自己的框里，并排的框互不重叠。
   // 有下一层的节点画出下钻标注，PNG 里也看得见；没有下一层的节点不画。
-  const nested = (await c4Svg(deployed, new Map([["core.api", { kind: "box", diagram: "box:shop_api", node: null } as const]]), ["nested"])).svg;
+  const nested = (await c4Svg(deployed, new Map([["core.api", { kind: "box", diagram: "box:shop_api", node: null } as const]]), ["nested"], "en")).svg;
   assert.match(nested, /class="drill" data-open="box:shop_api" data-of="core\.api" data-primary=""/);
   assert.equal(nested.match(/class="drill"/g)?.length, 1);
   const drawn = (id: string): Rect => {
@@ -283,7 +284,7 @@ export async function verifyLayersTierBands(): Promise<number> {
     assert.equal(svg.includes("打开该理论模块的理论代数"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明理论按钮");
     assert.equal(svg.includes("打开该元素的契约规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明契约按钮");
     checks += 2;
-    const scene = await projectLayersScene(diagram, new Map(), drills, {}, [], new Map());
+    const scene = await projectLayersScene("zh", diagram, new Map(), drills, {}, [], new Map());
     verifyBands(
       "serve 页面",
       diagram,
@@ -425,33 +426,33 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
   assert.equal(glossary.callables.get("reserve")?.title, "申请锁库");
 
   const env = { glossary, aliases: new Map<string, string>(), resultName: "r" };
-  const preText = plainVdmClauses("h not in set dom held", env)[0]!;
+  const preText = plainVdmClauses("zh", "h not in set dom held", env)[0]!;
   assert.ok(preText.includes("当前有效锁库") && !preText.includes("dom") && !preText.includes("not in set"), preText);
-  const postClauses = plainVdmClauses("released = released~ union {it} and held = held~ :-> {it}", env);
+  const postClauses = plainVdmClauses("zh", "released = released~ union {it} and held = held~ :-> {it}", env);
   assert.equal(postClauses.length, 2);
   const releasedClause = postClauses[0]!, heldClause = postClauses[1]!;
   assert.ok(releasedClause.includes("已关闭锁库窗口") && !releasedClause.includes("union"), releasedClause);
   assert.ok(heldClause.includes("清除") && !heldClause.includes(":->"), heldClause);
 
-  const domSub = plainVdmClauses("held = {h} <-: held~", env)[0]!;
+  const domSub = plainVdmClauses("zh", "held = {h} <-: held~", env)[0]!;
   assert.ok(domSub.includes("移除键为") && !domSub.includes("<-:"), domSub);
-  const negFlag = plainVdmClauses("not alternativesExhausted", env)[0]!;
+  const negFlag = plainVdmClauses("zh", "not alternativesExhausted", env)[0]!;
   assert.equal(negFlag, "alternativesExhausted 不成立");
 
   const aliases = extractStateBinderAliases("mk_Reservations(rs, hs)", ["released", "held"]);
-  const invText = plainVdmClauses("rng hs inter rs = {}", { glossary, aliases, resultName: null })[0]!;
+  const invText = plainVdmClauses("zh", "rng hs inter rs = {}", { glossary, aliases, resultName: null })[0]!;
   assert.ok(invText.includes("不能有交集") && invText.includes("当前有效锁库") && invText.includes("已关闭锁库窗口"), invText);
-  assert.ok(plainExampleFact("it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
-  assert.equal(plainVdmType({ kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "一组「ItemId」");
+  assert.ok(plainExampleFact("zh", "it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
+  assert.equal(plainVdmType("zh", { kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "一组「ItemId」");
 
   const box = projectBox(invMod, []);
-  const summary = contractSummaryHtml(invMod, box, glossary, [{ module: "checkout_ledger", title: "订单账本", names: ["ItemId"] }]);
+  const summary = contractSummaryHtml("zh", invMod, box, glossary, [{ module: "checkout_ledger", title: "订单账本", names: ["ItemId"] }]);
   assert.ok(summary.html.includes("仓储库存") && summary.html.includes('id="node-reserve"') && summary.html.includes('<details class="formula">'));
   assert.ok(summary.html.trimEnd().endsWith("</html>"));
 
   const [exRaw] = await contractExamples([exampleInv, exampleLedger]);
   assert.ok(exRaw !== undefined && exRaw.skipped === null);
-  const exDoc = examplesHtml(exRaw, projectExamples(exRaw), glossary);
+  const exDoc = examplesHtml("zh", exRaw, projectExamples("zh", exRaw), glossary);
   assert.ok(exDoc.html.includes("已拒绝") && exDoc.html.includes('id="node-port-reserve"') && exDoc.html.includes('<details class="formula">'));
   assert.ok(!exDoc.html.split("<details")[0]!.includes("∉"), "场景举例主视图不应裸露集合符号 ∉");
 }
@@ -574,7 +575,7 @@ async function verifyStepDispatch(stage: string): Promise<void> {
 function example(kind: "seq" | "set", clause: string, expected: number[], actual: number[]) {
   const value = (ns: number[]): ExampleValue => ({ kind, items: ns.map(n => ({ kind: "other", text: String(n) })) });
   const outcome = (ns: number[]) => ({ result: null, fresh: false, after: [value(ns)] });
-  const [port] = projectExamples({
+  const [port] = projectExamples("zh", {
     name: "m", skipped: null, fields: ["xs"], stateComment: null, inv: [], functions: [],
     operations: [{
       name: "op", skipped: null, location: { file: "m.vdmsl", module: "m", line: 1, col: 1 }, comment: "", params: [], result: null,
@@ -852,7 +853,7 @@ end shop_api
   const modules = compiled.project.modules;
   const glossaries = resolveVdmGlossaries(modules, new Map(modules.map(m => [m.name, extractVdmGlossary(m, null)])));
   const api = modules.find(m => m.name === "shop_api")!;
-  const { html } = contractSummaryHtml(api, projectBox(api, []), glossaries.get(api.name)!, []);
+  const { html } = contractSummaryHtml("zh", api, projectBox(api, []), glossaries.get(api.name)!, []);
   const promise = `<strong>业务承诺：</strong>返回 「${local ? "本地已完成" : "底层已完成"}」。`;
   assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
   assert.equal(glossaries.get(api.name)!.types.get("Status")?.title, "底层状态");

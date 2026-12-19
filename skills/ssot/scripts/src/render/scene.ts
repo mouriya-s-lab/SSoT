@@ -1,5 +1,6 @@
 import type { C4View, Structure } from "../compile/likec4";
 import { type Severity, assertNever } from "../diag";
+import type { Locale } from "../locale";
 import { within } from "../model";
 import type {
   C4LevelTag,
@@ -47,31 +48,56 @@ const SCENE_PAD_Y = 36;
 
 const ASYNC_RELATION_RE = /async|event|notify|callback|webhook|stream|queue|indirect|异步|事件|回调|通知/i;
 
-const KIND_META: Readonly<Record<C4NodeKind, { readonly label: string; readonly notation: string; readonly color: string }>> = {
-  person: { label: "角色", notation: "Person", color: "#1d5bbf" },
-  system: { label: "系统", notation: "Software System", color: "#1d5bbf" },
-  external: { label: "外部系统", notation: "External Software System", color: "#5c5c66" },
-  container: { label: "容器", notation: "Container", color: "#1e5fa8" },
-  store: { label: "数据存储", notation: "Container: Data Store", color: "#15803d" },
-  component: { label: "组件", notation: "Component", color: "#0f766e" },
-  deploymentNode: { label: "部署节点", notation: "Deployment Node", color: "#52525b" },
+const KIND_META: Readonly<Record<C4NodeKind, { readonly notation: string; readonly color: string }>> = {
+  person: { notation: "Person", color: "#1d5bbf" },
+  system: { notation: "Software System", color: "#1d5bbf" },
+  external: { notation: "External Software System", color: "#5c5c66" },
+  container: { notation: "Container", color: "#1e5fa8" },
+  store: { notation: "Container: Data Store", color: "#15803d" },
+  component: { notation: "Component", color: "#0f766e" },
+  deploymentNode: { notation: "Deployment Node", color: "#52525b" },
 };
 
-const TIER_META: Readonly<Record<LayerTier, { readonly label: string; readonly color: string }>> = {
-  business: { label: "业务层", color: "#c2410c" },
-  architecture: { label: "架构层", color: "#1d5bbf" },
-  store: { label: "数据存储", color: "#15803d" },
-  theory: { label: "领域理论", color: "#6d28d9" },
+const TIER_META: Readonly<Record<LayerTier, { readonly color: string }>> = {
+  business: { color: "#c2410c" },
+  architecture: { color: "#1d5bbf" },
+  store: { color: "#15803d" },
+  theory: { color: "#6d28d9" },
 };
 
 const GROUP_LENS_COLORS = ["#1d5bbf", "#0f766e", "#c2410c", "#6d28d9", "#b45309", "#0369a1"] as const;
 const TAG_LENS_COLORS = ["#c2410c", "#1d5bbf", "#15803d", "#6d28d9", "#b45309", "#5c5c66"] as const;
 
-const VERIFICATION_META: Readonly<Record<Exclude<VerificationPosture, "none">, { readonly label: string; readonly color: string }>> = {
-  violation: { label: "发现违例", color: "#b91c1c" },
-  warning: { label: "存在诊断或待修复", color: "#b45309" },
-  verified: { label: "已通过验证", color: "#15803d" },
-  pending: { label: "待补全验证", color: "#5c5c66" },
+const VERIFICATION_META: Readonly<Record<Exclude<VerificationPosture, "none">, { readonly color: string }>> = {
+  violation: { color: "#b91c1c" },
+  warning: { color: "#b45309" },
+  verified: { color: "#15803d" },
+  pending: { color: "#5c5c66" },
+};
+
+interface SceneText {
+  readonly kinds: Readonly<Record<C4NodeKind, string>>;
+  readonly tiers: Readonly<Record<LayerTier, string>>;
+  readonly verification: Readonly<Record<Exclude<VerificationPosture, "none">, string>>;
+  readonly theoryDescription: string;
+  readonly tierContract: (tier: string) => string;
+}
+
+const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
+  zh: {
+    kinds: { person: "角色", system: "系统", external: "外部系统", container: "容器", store: "数据存储", component: "组件", deploymentNode: "部署节点" },
+    tiers: { business: "业务层", architecture: "架构层", store: "数据存储", theory: "领域理论" },
+    verification: { violation: "发现违例", warning: "存在诊断或待修复", verified: "已通过验证", pending: "待补全验证" },
+    theoryDescription: "纯 VDM-SL 领域理论",
+    tierContract: (tier) => `${tier}契约`,
+  },
+  en: {
+    kinds: { person: "Person", system: "System", external: "External system", container: "Container", store: "Data store", component: "Component", deploymentNode: "Deployment node" },
+    tiers: { business: "Business layer", architecture: "Architecture layer", store: "Data store", theory: "Domain theory" },
+    verification: { violation: "Violation found", warning: "Has diagnostics or open fixes", verified: "Verified", pending: "Verification incomplete" },
+    theoryDescription: "Pure VDM-SL domain theory",
+    tierContract: (tier) => `${tier} contract`,
+  },
 };
 
 const widthOf = (value: string): number =>
@@ -155,8 +181,8 @@ function frameNoteLines(node: C4DiagramNode): string[] {
   return node.kind === "deploymentNode" && node.description ? sizedWrap(node.description, 400, 12) : [];
 }
 
-function boundaryHeaderRect(node: C4DiagramNode, x: number, y: number, tags: readonly string[]): Rect {
-  const kindText = `${KIND_META[node.kind].label}${node.technology ? ` · ${node.technology}` : ""}${tags.map((t) => ` #${t}`).join("")}`;
+function boundaryHeaderRect(text: SceneText, node: C4DiagramNode, x: number, y: number, tags: readonly string[]): Rect {
+  const kindText = `${text.kinds[node.kind]}${node.technology ? ` · ${node.technology}` : ""}${tags.map((t) => ` #${t}`).join("")}`;
   const notes = frameNoteLines(node);
   const topWidth = 28 + sizedWidth(node.title, 14) + 12 + sizedWidth(kindText, 12) + 28;
   const noteWidth = notes.length > 0 ? Math.max(...notes.map((line) => sizedWidth(line, 12))) + 24 : 0;
@@ -305,7 +331,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   };
 }
 
-function buildC4Legend(nodes: readonly SceneNode[]): SceneLegendItem[] {
+function buildC4Legend(text: SceneText, nodes: readonly SceneNode[]): SceneLegendItem[] {
   const legend: SceneLegendItem[] = [];
   const kindOrder: readonly C4NodeKind[] = ["person", "system", "external", "container", "store", "component", "deploymentNode"];
   for (const kind of kindOrder) {
@@ -314,7 +340,7 @@ function buildC4Legend(nodes: readonly SceneNode[]): SceneLegendItem[] {
     legend.push({
       id: `kind:${kind}`,
       category: "kind",
-      label: KIND_META[kind].label,
+      label: text.kinds[kind],
       color: KIND_META[kind].color,
       count: ids.length,
       nodeIds: ids,
@@ -374,7 +400,7 @@ function buildC4Legend(nodes: readonly SceneNode[]): SceneLegendItem[] {
     legend.push({
       id: `verification:${posture}`,
       category: "verification",
-      label: VERIFICATION_META[posture].label,
+      label: text.verification[posture],
       color: VERIFICATION_META[posture].color,
       count: ids.length,
       nodeIds: ids,
@@ -384,6 +410,7 @@ function buildC4Legend(nodes: readonly SceneNode[]): SceneLegendItem[] {
 }
 
 export async function projectC4Scene(
+  locale: Locale,
   diagram: C4Diagram,
   structure: Structure,
   drills: ReadonlyMap<string, Drill>,
@@ -404,6 +431,7 @@ export async function projectC4Scene(
       legend: [],
     };
   }
+  const text = SCENE_TEXT[locale];
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const groupNameById = new Map(diagram.groups.map((g) => [g.id, g.name]));
   const tagsById = new Map<string, readonly string[]>(
@@ -439,7 +467,7 @@ export async function projectC4Scene(
   const headersAt = (box: (id: string) => Rect): Rect[] => [
     ...boundaries.map((node) => {
       const r = box(node.id);
-      return boundaryHeaderRect(node, r.x, r.y, tagsById.get(node.id) ?? []);
+      return boundaryHeaderRect(text, node, r.x, r.y, tagsById.get(node.id) ?? []);
     }),
     ...diagram.groups.map((group) => {
       const r = box(group.id);
@@ -452,7 +480,7 @@ export async function projectC4Scene(
       height: node.kind === "store" ? C4_STORE_HEIGHT : node.kind === "person" ? C4_PERSON_HEIGHT : C4_CARD_HEIGHT,
     }),
     boundaryMinWidth: (node) => {
-      const header = boundaryHeaderRect(node, 0, 0, tagsById.get(node.id) ?? node.tags);
+      const header = boundaryHeaderRect(text, node, 0, 0, tagsById.get(node.id) ?? node.tags);
       return header.x + header.width + 20;
     },
     boundaryTopPad: (node) => 60 + frameNoteLines(node).length * 17,
@@ -497,7 +525,7 @@ export async function projectC4Scene(
     const tags = tagsById.get(node.id) ?? [];
     const tagKey = tags.map((t) => `#${t}`).join(" ");
     const tintIndex = tags.length > 0 && tagKeys.includes(tagKey) ? tagKeys.indexOf(tagKey) : null;
-    const rawHeader = boundaryHeaderRect(node, box(node.id).x, box(node.id).y, tags);
+    const rawHeader = boundaryHeaderRect(text, node, box(node.id).x, box(node.id).y, tags);
     const drill = drills.get(node.id);
     const isViewRoot = view?.type === "element" && node.element !== null && view.viewOf === node.element;
     return {
@@ -506,7 +534,7 @@ export async function projectC4Scene(
       elementFqn: node.element,
       title: node.title,
       kind: node.kind,
-      kindLabel: KIND_META[node.kind].label,
+      kindLabel: text.kinds[node.kind],
       technology: node.technology,
       tags,
       description: node.description,
@@ -560,7 +588,7 @@ export async function projectC4Scene(
       contractModule,
       title: node.title,
       kind: node.kind,
-      kindLabel: KIND_META[node.kind].label,
+      kindLabel: text.kinds[node.kind],
       technology: node.technology,
       description: node.description,
       tags,
@@ -624,11 +652,12 @@ export async function projectC4Scene(
     groups,
     nodes,
     edges,
-    legend: buildC4Legend(nodes),
+    legend: buildC4Legend(text, nodes),
   };
 }
 
 export async function projectLayersScene(
+  locale: Locale,
   layers: LayersDiagram,
   contractNames: ReadonlyMap<string, string>,
   drills: ReadonlyMap<string, Drill>,
@@ -651,6 +680,7 @@ export async function projectLayersScene(
       legend: [],
     };
   }
+  const text = SCENE_TEXT[locale];
   const graph = layersGraph(layers, (m) => ({
     width: LAYER_CARD_WIDTH,
     height: m.tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
@@ -686,7 +716,7 @@ export async function projectLayersScene(
     const bottom = Math.max(...members.map((r) => r.y + r.height)) + 18;
     rawBands.push({
       tier,
-      label: TIER_META[tier].label,
+      label: text.tiers[tier],
       x: 0,
       y: top,
       width: bandWidth,
@@ -723,8 +753,8 @@ export async function projectLayersScene(
         : m.title !== title && m.title !== m.element
           ? m.title
           : isTheory
-            ? "纯 VDM-SL 领域理论"
-            : `${TIER_META[m.tier].label}契约`;
+            ? text.theoryDescription
+            : text.tierContract(text.tiers[m.tier]);
     return {
       id: m.module,
       hitId: hitNodes[m.module] ?? `node-${safeId(m.module)}`,
@@ -732,11 +762,11 @@ export async function projectLayersScene(
       contractModule: m.module,
       title,
       kind: m.tier,
-      kindLabel: TIER_META[m.tier].label,
+      kindLabel: text.tiers[m.tier],
       technology: null,
       description,
       tags: isTheory ? ["theory"] : ["contract", m.tier],
-      groupName: TIER_META[m.tier].label,
+      groupName: text.tiers[m.tier],
       iconSvg: null,
       x: r.x,
       y: r.y,
@@ -775,7 +805,7 @@ export async function projectLayersScene(
     legend.push({
       id: `kind:${tier}`,
       category: "kind",
-      label: TIER_META[tier].label,
+      label: text.tiers[tier],
       color: TIER_META[tier].color,
       count: tierNodes.length,
       nodeIds: tierNodes,
@@ -788,7 +818,7 @@ export async function projectLayersScene(
     legend.push({
       id: `verification:${posture}`,
       category: "verification",
-      label: VERIFICATION_META[posture].label,
+      label: text.verification[posture],
       color: VERIFICATION_META[posture].color,
       count: postureNodes.length,
       nodeIds: postureNodes,

@@ -4,7 +4,8 @@ import { assertNever } from "../diag";
 import type { Participant } from "../participants";
 import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } from "./box";
 import type { CompositionDiagram } from "./composition";
-import { type ExamplesDiagram, caseLabels, coverageOf, sameExampleValue, theoryAllowedNote } from "./examples";
+import type { Locale } from "../locale";
+import { type ExamplesDiagram, caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import { type TraceDiagram, columnVariable, traceCellText, traceValueText } from "./trace";
@@ -265,9 +266,564 @@ details[open] > summary .summary-chev { transform: rotate(90deg); }
 }
 `;
 
-function wrapDocument(title: string, width: number, estimatedHeight: number, body: string): HtmlPart {
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+interface HtmlText {
+  readonly htmlLang: string;
+  readonly listJoin: string;
+  readonly clauseJoin: string;
+  readonly period: string;
+  readonly poFailed: string;
+  readonly poExploded: string;
+  readonly poDefined: string;
+  readonly poProven: string;
+  readonly poSampled: string;
+  readonly poNone: string;
+  readonly poFailedCount: (n: number) => string;
+  readonly poExplodedCount: (n: number) => string;
+  readonly poProvableCount: (n: number) => string;
+  readonly poMaybeCount: (n: number) => string;
+  readonly poRestCount: (n: number) => string;
+  readonly scenarioKind: { readonly [K in GherkinScenarioKind]: string };
+  readonly viewStoryboard: string;
+  readonly gherkinStale: string;
+  readonly gherkinAuthored: string;
+  readonly gherkinDerived: string;
+  readonly gherkinBackground: string;
+  readonly gherkinTitle: (rules: number, scenarios: number) => string;
+  readonly gherkinSource: string;
+  readonly component: (label: string) => string;
+  readonly dependsOnContracts: string;
+  readonly stateInvDefault: string;
+  readonly labelled: (label: string) => string;
+  readonly showStatePredicates: (n: number) => string;
+  readonly stateInvAll: string;
+  readonly stateInvOne: string;
+  readonly stateHeading: string;
+  readonly noParams: string;
+  readonly reads: (field: string) => string;
+  readonly writes: (field: string) => string;
+  readonly businessNote: string;
+  readonly precondition: string;
+  readonly noPrecondition: string;
+  readonly guarantee: string;
+  readonly noGuarantee: string;
+  readonly contractCompanion: string;
+  readonly contractCompanionCue: string;
+  readonly contractBadge: string;
+  readonly exported: (n: number, functions: boolean) => string;
+  readonly noExports: string;
+  readonly viewFullVdm: string;
+  readonly contractDocTitle: (title: string) => string;
+  readonly dependsOnTheories: string;
+  readonly usedBy: string;
+  readonly poCounterexamples: (n: number) => string;
+  readonly counterexampleJoin: string;
+  readonly counterexample: (code: string) => string;
+  readonly exportPublic: string;
+  readonly exportStruct: string;
+  readonly exportOpaque: string;
+  readonly exportInternal: string;
+  readonly typeInvariant: string;
+  readonly typesHeading: (n: number) => string;
+  readonly typesDesc: string;
+  readonly meaning: string;
+  readonly theoryPre: string;
+  readonly theoryPost: string;
+  readonly reduction: string;
+  readonly explicitReduction: string;
+  readonly fnGuarantee: string;
+  readonly fnSignatureOnly: string;
+  readonly appliesWhen: string;
+  readonly viewLaw: string;
+  readonly lawsHeading: (n: number) => string;
+  readonly lawsDesc: string;
+  readonly constantsHeading: (n: number) => string;
+  readonly fnsHeading: (n: number) => string;
+  readonly noFns: string;
+  readonly viewFullTheory: string;
+  readonly theoryCompanion: string;
+  readonly theoryCompanionCue: string;
+  readonly theoryBadge: string;
+  readonly theoryDocTitle: (title: string) => string;
+  readonly unchanged: string;
+  readonly functionExamples: string;
+  readonly scenarioExamples: string;
+  readonly backToTheory: string;
+  readonly backToContract: string;
+  readonly moduleNoExamples: string;
+  readonly noExamples: string;
+  readonly anySituation: string;
+  readonly contractAllowsAny: (n: number) => string;
+  readonly freshNote: string;
+  readonly noAllowedResult: string;
+  readonly option: (n: number) => string;
+  readonly freshId: string;
+  readonly alwaysSatisfied: string;
+  readonly refusalExample: (situation: string) => string;
+  readonly noSeparateCounterexample: string;
+  readonly wrongExample: (situation: string, wrong: string) => string;
+  readonly allowedResults: (theory: boolean) => string;
+  readonly situationHead: string;
+  readonly callHead: string;
+  readonly resultHead: string;
+  readonly hiddenCases: (n: number) => string;
+  readonly refusalsHeading: string;
+  readonly noPreconditionDefault: string;
+  readonly wrongsHeading: string;
+  readonly explicitFunction: string;
+  readonly noPostLimit: string;
+  readonly viewRawPrePost: string;
+  readonly noViolatingState: string;
+  readonly illegalState: (fields: string) => string;
+  readonly stateCounterexamplesHeading: string;
+  readonly viewRawInv: string;
+  readonly examplesLead: (theory: boolean) => string;
+  readonly highlightNote: string;
+  readonly mapsTo: string;
+  readonly noTheoryFns: string;
+  readonly businessSteps: string;
+  readonly mayCrash: string;
+  readonly contractChip: (title: string) => string;
+  readonly calls: (contract: string, ops: string) => string;
+  readonly readsContract: (contract: string) => string;
+  readonly callsPersistent: string;
+  readonly path: (n: number, title: string) => string;
+  readonly steps: (n: number) => string;
+  readonly faults: string;
+  readonly processCrash: string;
+  readonly guardrail: (n: number, name: string) => string;
+  readonly mustHold: string;
+  readonly notSimulated: string;
+  readonly violationFound: string;
+  readonly passed: string;
+  readonly viewQuintFormula: string;
+  readonly notSimulatedCondition: string;
+  readonly notReachedCondition: string;
+  readonly notSimulatedYet: string;
+  readonly violationStoryboard: string;
+  readonly allPassed: string;
+  readonly setupNotice: (module: string) => string;
+  readonly coreConcern: string;
+  readonly backToWirings: string;
+  readonly contractsInvolved: string;
+  readonly flowHeading: string;
+  readonly flowDesc: string;
+  readonly guardrailsHeading: (n: number) => string;
+  readonly guardrailsSimulated: string;
+  readonly guardrailsPending: string;
+  readonly noGuardrails: string;
+  readonly coverageHeading: (simulated: boolean) => string;
+  readonly wiringDocTitle: (title: string) => string;
+  readonly stepHead: string;
+  readonly persistentContract: string;
+  readonly crashLane: string;
+  readonly participantLane: string;
+  readonly keyStateChanges: string;
+  readonly highlightStep: string;
+  readonly folded: (count: number, first: number, last: number | null, names: string) => string;
+  readonly stateKey: (label: string) => string;
+  readonly initialState: string;
+  readonly restart: (lane: string, from: string, to: string) => string;
+  readonly processRestart: (action: string) => string;
+  readonly returns: (value: string) => string;
+  readonly received: (lane: string, label: string, stale: string | null) => string;
+  readonly inFlight: (from: string, to: string, label: string, stale: string | null) => string;
+  readonly focus: (names: string) => string;
+  readonly autoFolded: (n: number) => string;
+  readonly backToWiring: string;
+  readonly violationBadge: string;
+  readonly witnessBadge: string;
+  readonly viewSimulationSource: (source: string) => string;
+  readonly targetFormula: (formula: string) => string;
+  readonly keySteps: (steps: string) => string;
+  readonly traceDocTitle: (violation: boolean, title: string) => string;
+  readonly participantsMissing: string;
+  readonly indexViolation: string;
+  readonly indexAllPassed: string;
+  readonly stepCount: (n: number) => string;
+  readonly guardrailCount: (n: number) => string;
+  readonly scenarioCount: (n: number) => string;
+  readonly openFlow: string;
+  readonly indexHeading: string;
+  readonly indexLead: string;
+  readonly indexBadge: string;
+  readonly wiringTotal: (n: number) => string;
+  readonly indexDocTitle: string;
+}
+
+const TEXT: { readonly [L in Locale]: HtmlText } = {
+  zh: {
+    htmlLang: "zh-CN",
+    listJoin: "、",
+    clauseJoin: "；",
+    period: "。",
+    poFailed: "发现证明反例",
+    poExploded: "组合空间超限",
+    poDefined: "已定义",
+    poProven: "全部已证明",
+    poSampled: "已通过采样校验",
+    poNone: "无证明义务",
+    poFailedCount: (n) => `${n} 条反例`,
+    poExplodedCount: (n) => `${n} 条超限`,
+    poProvableCount: (n) => `${n} 条已证`,
+    poMaybeCount: (n) => `${n} 条采样无反例`,
+    poRestCount: (n) => `${n} 条待证`,
+    scenarioKind: { behavior: "正常行为", refusal: "拒绝调用", forbidden: "禁止错误", invariant: "铁律底线", law: "代数定律", witness: "关键场景", violation: "安全违例" },
+    viewStoryboard: "查看故事板 →",
+    gherkinStale: "Gherkin 待更新",
+    gherkinAuthored: "定制 Gherkin · 最新",
+    gherkinDerived: "自动派生 Gherkin",
+    gherkinBackground: "Background · 共同前提",
+    gherkinTitle: (rules, scenarios) => `行为规约 · Gherkin（${rules} 条规则 / ${scenarios} 个场景）`,
+    gherkinSource: "查看标准 .feature 源码",
+    component: (label) => `所属组件：${label}`,
+    dependsOnContracts: "依赖契约：",
+    stateInvDefault: "状态铁律",
+    labelled: (label) => `${label}：`,
+    showStatePredicates: (n) => `查看逐条状态谓词展开（${n} 条）`,
+    stateInvAll: "状态铁律（每一步状态必须同时满足）：",
+    stateInvOne: "状态铁律：",
+    stateHeading: "管辖状态与铁律",
+    noParams: "无参数",
+    reads: (field) => `读 ${field}`,
+    writes: (field) => `写 ${field}`,
+    businessNote: "业务说明：",
+    precondition: "调用前提：",
+    noPrecondition: "无特殊限制，满足状态铁律时均可调用。",
+    guarantee: "业务承诺：",
+    noGuarantee: "仅声明接口签名与边界，未在此处限制内部结果。",
+    contractCompanion: "具体输入输出例子、拒绝调用反例与错误实现反例",
+    contractCompanionCue: "进入场景举例 →",
+    contractBadge: "契约规则",
+    exported: (n, functions) => `对外提供的 ${n} 个${functions ? "函数" : "操作"}`,
+    noExports: "本模块未导出操作或函数。",
+    viewFullVdm: "查看完整 VDM-SL 原文与证明义务",
+    contractDocTitle: (title) => `契约规则 · ${title}`,
+    dependsOnTheories: "依赖理论：",
+    usedBy: "引用方：",
+    poCounterexamples: (n) => `发现 ${n} 条证明义务反例：`,
+    counterexampleJoin: "，",
+    counterexample: (code) => `（反例：${code}）`,
+    exportPublic: "公开",
+    exportStruct: "公开结构",
+    exportOpaque: "不透明",
+    exportInternal: "内部",
+    typeInvariant: "类型不变式：",
+    typesHeading: (n) => `代数类型与不变量（${n}）`,
+    typesDesc: "定义跨契约共享的值空间、记录结构与类型级不变量（无运行时可变状态）。",
+    meaning: "语义说明：",
+    theoryPre: "前置条件：",
+    theoryPost: "后置性质：",
+    reduction: "归约形式：",
+    explicitReduction: "显式纯函数定义（确定性求值）。",
+    fnGuarantee: "函数承诺：",
+    fnSignatureOnly: "仅声明纯函数签名与类型边界。",
+    appliesWhen: "适用前提：",
+    viewLaw: "查看定律签名与条件",
+    lawsHeading: (n) => `代数定律（${n} 条）`,
+    lawsDesc: "以布尔函数加 <code>post RESULT</code> 声明的代数不变量，由 VDMJ QuickCheck 自动抽样证伪。",
+    constantsHeading: (n) => `常量定义（${n}）`,
+    fnsHeading: (n) => `纯函数与归约（${n}）`,
+    noFns: "本理论模块未导出额外归约函数。",
+    viewFullTheory: "查看完整 VDM-SL 理论原文与证明义务",
+    theoryCompanion: "函数的具体输入与结果、拒绝输入反例与错误结果反例",
+    theoryCompanionCue: "进入函数举例 →",
+    theoryBadge: "领域理论 · VDM-SL",
+    theoryDocTitle: (title) => `理论代数 · ${title}`,
+    unchanged: "（不变）",
+    functionExamples: "函数举例",
+    scenarioExamples: "场景举例",
+    backToTheory: "← 返回理论代数",
+    backToContract: "← 返回契约规则",
+    moduleNoExamples: "本模块暂未生成最小例子：",
+    noExamples: "未生成例子：",
+    anySituation: "满足调用前提的任意情况",
+    contractAllowsAny: (n) => `契约允许以上 ${n} 种结果任选其一，不规定具体选哪种`,
+    freshNote: "「新标识」表示调用前不存在的新身份",
+    noAllowedResult: "在最小例子范围内未找到允许结果",
+    option: (n) => `方案${n}：`,
+    freshId: "（新标识）",
+    alwaysSatisfied: "在最小例子范围内总能满足",
+    refusalExample: (situation) => `反例：${situation}`,
+    noSeparateCounterexample: "在最小例子范围内无单独反例",
+    wrongExample: (situation, wrong) => `被排除的错误做法：${situation}，却${wrong}`,
+    allowedResults: (theory) => `${theory ? "规格允许" : "契约允许"}的结果（每类情况的最小具体例子）`,
+    situationHead: "当前情况",
+    callHead: "发起调用",
+    resultHead: "返回结果",
+    hiddenCases: (n) => `另有 ${n} 类细微情况未展开`,
+    refusalsHeading: "什么时候不允许调用（拒绝反例）",
+    noPreconditionDefault: "无前置限制：满足状态铁律时均可调用。",
+    wrongsHeading: "绝不允许的错误做法（后置底线）",
+    explicitFunction: "显式函数：结果由函数体唯一确定。",
+    noPostLimit: "未额外限制后置结果。",
+    viewRawPrePost: "查看原始 pre / post 条件表达式",
+    noViolatingState: "在最小例子范围内未找到违反状态",
+    illegalState: (fields) => `非法状态反例：${fields}`,
+    stateCounterexamplesHeading: "状态铁律反例（绝不允许出现的数据组合）",
+    viewRawInv: "查看原始状态不变式",
+    examplesLead: (theory) => theory ? "用最小具体输入展示每个函数的计算结果或规格允许的全部结果、拒绝条件与错误反例。" : "用最小具体场景展示每个操作的允许结果、拒绝条件与错误反例，帮助无需 VDM 语法也能核对业务边界。",
+    highlightNote: "黄色高亮表示本次调用改写后的新值；",
+    mapsTo: " 表示键值映射",
+    noTheoryFns: "本理论模块没有导出的非定律函数。",
+    businessSteps: "业务步骤",
+    mayCrash: "（会崩溃重启）",
+    contractChip: (title) => `契约：${title}`,
+    calls: (contract, ops) => `调用 ${contract}·${ops}`,
+    readsContract: (contract) => `读取 ${contract}`,
+    callsPersistent: "调用持久契约",
+    path: (n, title) => `路径 ${n} · ${title}`,
+    steps: (n) => `${n} 步`,
+    faults: "故障扰动（随时可能发生）：",
+    processCrash: "进程中断",
+    guardrail: (n, name) => `底线 ${n}：${name}`,
+    mustHold: "必须在模拟的每一步状态中持续成立。",
+    notSimulated: "待模拟",
+    violationFound: "发现违例 →",
+    passed: "已通过",
+    viewQuintFormula: "查看 Quint 原公式",
+    notSimulatedCondition: "待模拟 · 查看条件",
+    notReachedCondition: "未到达 · 查看条件",
+    notSimulatedYet: "尚未模拟",
+    violationStoryboard: "存在违例 · 查看故事板 →",
+    allPassed: "全部通过模拟检查",
+    setupNotice: (module) => `<strong>如何启用自动模拟与故事板：</strong>在 <code>${module}.qnt</code> 中为每个参与角色补充 <code>pure val participant_&lt;角色名&gt; = Set("动作1", ...)</code> 声明并覆盖全部业务动作；保存后 <code>ssot serve</code> 将自动运行随机模拟并生成故事板。`,
+    coreConcern: "核心担心：",
+    backToWirings: "← 接线总览",
+    contractsInvolved: "涉及契约：",
+    flowHeading: "参与角色与业务流程地图",
+    flowDesc: "按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。",
+    guardrailsHeading: (n) => `系统绝对不能打破的底线（${n} 条）`,
+    guardrailsSimulated: "由 Quint 随机模拟在每一步状态持续检查。",
+    guardrailsPending: "以下底线已在模型中声明，补充参与者声明后将自动执行模拟校验。",
+    noGuardrails: "本模块未声明安全底线。",
+    coverageHeading: (simulated) => `关键业务场景覆盖（${simulated ? "点击已到达的场景进入极简故事板" : "点击展开各场景的目标条件"}）`,
+    wiringDocTitle: (title) => `流程与底线 · ${title}`,
+    stepHead: "步",
+    persistentContract: "持久化契约",
+    crashLane: "会崩溃重启",
+    participantLane: "参与角色",
+    keyStateChanges: "关键状态变化",
+    highlightStep: "黄色高亮为本步变更",
+    folded: (count, first, last, names) => `已折叠 ${count} 步无关步骤（原第 ${first}${last !== null ? `–${last}` : ""} 步：${names}）`,
+    stateKey: (label) => `${label}：`,
+    initialState: "初始状态",
+    restart: (lane, from, to) => `${lane} 崩溃重启：运行 #${from} → #${to}（进程内进度丢失，持久契约与在途消息保留）`,
+    processRestart: (action) => `${action}（进程重启）`,
+    returns: (value) => `返回：${value}`,
+    received: (lane, label, stale) => `收到来自「${lane}」的消息：${label}${stale !== null ? `（${stale}）` : ""}`,
+    inFlight: (from, to, label, stale) => `仍在网络中尚未送达：${from} → ${to}（${label}）${stale !== null ? ` · ${stale}` : ""}`,
+    focus: (names) => `聚焦对象：${names}`,
+    autoFolded: (n) => `已自动折叠 ${n} 步无关步骤`,
+    backToWiring: "← 返回流程与底线",
+    violationBadge: "违例故事板 · 安全底线被打破",
+    witnessBadge: "场景故事板 · 已验证可到达",
+    viewSimulationSource: (source) => `查看原始模拟来源与底层步序（${source}）`,
+    targetFormula: (formula) => `目标公式：${formula}`,
+    keySteps: (steps) => `关键步序：${steps}`,
+    traceDocTitle: (violation, title) => `${violation ? "违例" : "场景"} · ${title}`,
+    participantsMissing: "待补充参与者声明",
+    indexViolation: "发现违例",
+    indexAllPassed: "底线全部通过",
+    stepCount: (n) => `${n} 个步骤`,
+    guardrailCount: (n) => `${n} 条底线`,
+    scenarioCount: (n) => `${n} 个关键场景`,
+    openFlow: "进入流程与底线 →",
+    indexHeading: "并发与跨组件协作清单",
+    indexLead: "每张接线图围绕一个具体并发或崩溃担心展开，点击任意卡片进入对应的角色流程地图、安全底线与场景故事板。",
+    indexBadge: "接线总览 · Quint",
+    wiringTotal: (n) => `共 ${n} 张接线图`,
+    indexDocTitle: "接线总览",
+  },
+  en: {
+    htmlLang: "en",
+    listJoin: ", ",
+    clauseJoin: "; ",
+    period: ".",
+    poFailed: "Proof counterexample found",
+    poExploded: "Search space exceeded",
+    poDefined: "Defined",
+    poProven: "All proven",
+    poSampled: "Passed sampling checks",
+    poNone: "No proof obligations",
+    poFailedCount: (n) => count(n, "counterexample", "counterexamples"),
+    poExplodedCount: (n) => `${n} over the search limit`,
+    poProvableCount: (n) => `${n} proven`,
+    poMaybeCount: (n) => `${n} with no counterexample in sampling`,
+    poRestCount: (n) => `${n} pending`,
+    scenarioKind: { behavior: "Normal behavior", refusal: "Refused call", forbidden: "Forbidden mistake", invariant: "Invariant", law: "Algebraic law", witness: "Key scenario", violation: "Safety violation" },
+    viewStoryboard: "View storyboard →",
+    gherkinStale: "Gherkin out of date",
+    gherkinAuthored: "Custom Gherkin · up to date",
+    gherkinDerived: "Auto-derived Gherkin",
+    gherkinBackground: "Background · shared preconditions",
+    gherkinTitle: (rules, scenarios) => `Behavior specification · Gherkin (${count(rules, "rule", "rules")} / ${count(scenarios, "scenario", "scenarios")})`,
+    gherkinSource: "View the standard .feature source",
+    component: (label) => `Component: ${label}`,
+    dependsOnContracts: "Depends on contracts:",
+    stateInvDefault: "State invariant",
+    labelled: (label) => `${label}: `,
+    showStatePredicates: (n) => `Show each state predicate (${n})`,
+    stateInvAll: "State invariants (every state must satisfy all of them): ",
+    stateInvOne: "State invariant: ",
+    stateHeading: "Governed state and invariants",
+    noParams: "no parameters",
+    reads: (field) => `reads ${field}`,
+    writes: (field) => `writes ${field}`,
+    businessNote: "Business note: ",
+    precondition: "Precondition: ",
+    noPrecondition: "No special restriction; callable whenever the state invariant holds.",
+    guarantee: "Guarantee: ",
+    noGuarantee: "Declares only the interface signature and boundaries; the result is not constrained here.",
+    contractCompanion: "Concrete input/output examples, refused-call counterexamples and wrong-implementation counterexamples",
+    contractCompanionCue: "Open scenario examples →",
+    contractBadge: "Contract rules",
+    exported: (n, functions) => `${n} exported ${functions ? (n === 1 ? "function" : "functions") : (n === 1 ? "operation" : "operations")}`,
+    noExports: "This module exports no operations or functions.",
+    viewFullVdm: "View the full VDM-SL source and proof obligations",
+    contractDocTitle: (title) => `Contract rules · ${title}`,
+    dependsOnTheories: "Depends on theories:",
+    usedBy: "Used by:",
+    poCounterexamples: (n) => `Found ${count(n, "proof obligation counterexample", "proof obligation counterexamples")}: `,
+    counterexampleJoin: ", ",
+    counterexample: (code) => ` (counterexample: ${code})`,
+    exportPublic: "Public",
+    exportStruct: "Public structure",
+    exportOpaque: "Opaque",
+    exportInternal: "Internal",
+    typeInvariant: "Type invariant: ",
+    typesHeading: (n) => `Algebraic types and invariants (${n})`,
+    typesDesc: "Defines the value spaces, record structures and type-level invariants shared across contracts (no mutable runtime state).",
+    meaning: "Meaning: ",
+    theoryPre: "Precondition: ",
+    theoryPost: "Postcondition: ",
+    reduction: "Reduction: ",
+    explicitReduction: "Explicit pure function definition (deterministic evaluation).",
+    fnGuarantee: "Function guarantee: ",
+    fnSignatureOnly: "Declares only the pure function signature and type boundaries.",
+    appliesWhen: "Applies when: ",
+    viewLaw: "View the law signature and conditions",
+    lawsHeading: (n) => `Algebraic laws (${n})`,
+    lawsDesc: "Algebraic invariants declared as boolean functions with <code>post RESULT</code>; VDMJ QuickCheck tries to falsify them by automatic sampling.",
+    constantsHeading: (n) => `Constants (${n})`,
+    fnsHeading: (n) => `Pure functions and reductions (${n})`,
+    noFns: "This theory module exports no further reduction functions.",
+    viewFullTheory: "View the full VDM-SL theory source and proof obligations",
+    theoryCompanion: "Concrete function inputs and results, refused-input counterexamples and wrong-result counterexamples",
+    theoryCompanionCue: "Open function examples →",
+    theoryBadge: "Domain theory · VDM-SL",
+    theoryDocTitle: (title) => `Theory algebra · ${title}`,
+    unchanged: " (unchanged)",
+    functionExamples: "Function examples",
+    scenarioExamples: "Scenario examples",
+    backToTheory: "← Back to theory algebra",
+    backToContract: "← Back to contract rules",
+    moduleNoExamples: "No minimal examples were generated for this module yet: ",
+    noExamples: "No examples generated: ",
+    anySituation: "Any situation that satisfies the precondition",
+    contractAllowsAny: (n) => `The contract allows any one of the ${n} results above, without saying which`,
+    freshNote: "“new id” marks an identity that did not exist before the call",
+    noAllowedResult: "No allowed result found within the minimal example range",
+    option: (n) => `Option ${n}: `,
+    freshId: " (new id)",
+    alwaysSatisfied: "Always satisfied within the minimal example range",
+    refusalExample: (situation) => `Counterexample: ${situation}`,
+    noSeparateCounterexample: "No separate counterexample within the minimal example range",
+    wrongExample: (situation, wrong) => `Excluded wrong behavior: ${situation}, but ${wrong}`,
+    allowedResults: (theory) => `Results the ${theory ? "specification" : "contract"} allows (the smallest concrete example of each kind of situation)`,
+    situationHead: "Situation",
+    callHead: "Call",
+    resultHead: "Result",
+    hiddenCases: (n) => `${count(n, "more subtle case", "more subtle cases")} not expanded`,
+    refusalsHeading: "When the call is refused (refusal counterexamples)",
+    noPreconditionDefault: "No precondition: callable whenever the state invariant holds.",
+    wrongsHeading: "Wrong behavior that is never allowed (postcondition guardrails)",
+    explicitFunction: "Explicit function: the body determines the result uniquely.",
+    noPostLimit: "No further constraint on the result.",
+    viewRawPrePost: "View the raw pre / post condition expressions",
+    noViolatingState: "No violating state found within the minimal example range",
+    illegalState: (fields) => `Illegal state counterexample: ${fields}`,
+    stateCounterexamplesHeading: "State invariant counterexamples (data combinations that must never occur)",
+    viewRawInv: "View the raw state invariant",
+    examplesLead: (theory) => theory ? "Shows, with the smallest concrete inputs, each function's computed result or every result the specification allows, its refusal conditions and wrong-result counterexamples." : "Shows, with the smallest concrete scenarios, each operation's allowed results, refusal conditions and wrong-behavior counterexamples, so business boundaries can be checked without reading VDM.",
+    highlightNote: "Yellow highlights mark values this call rewrote; ",
+    mapsTo: " maps a key to a value",
+    noTheoryFns: "This theory module exports no functions other than laws.",
+    businessSteps: "Business steps",
+    mayCrash: " (may crash and restart)",
+    contractChip: (title) => `Contract: ${title}`,
+    calls: (contract, ops) => `Calls ${contract} · ${ops}`,
+    readsContract: (contract) => `Reads ${contract}`,
+    callsPersistent: "Calls a persistent contract",
+    path: (n, title) => `Path ${n} · ${title}`,
+    steps: (n) => count(n, "step", "steps"),
+    faults: "Faults (may happen at any time): ",
+    processCrash: "Process crash",
+    guardrail: (n, name) => `Guardrail ${n}: ${name}`,
+    mustHold: "Must hold in every state of the simulation.",
+    notSimulated: "Not simulated",
+    violationFound: "Violation found →",
+    passed: "Passed",
+    viewQuintFormula: "View the Quint formula",
+    notSimulatedCondition: "Not simulated · view condition",
+    notReachedCondition: "Not reached · view condition",
+    notSimulatedYet: "Not simulated yet",
+    violationStoryboard: "Violation found · view storyboard →",
+    allPassed: "All simulation checks passed",
+    setupNotice: (module) => `<strong>How to enable automatic simulation and storyboards: </strong>in <code>${module}.qnt</code>, add a <code>pure val participant_&lt;role&gt; = Set("action1", ...)</code> declaration for each participant so that together they cover every business action; after you save, <code>ssot serve</code> runs a random simulation and builds the storyboards.`,
+    coreConcern: "Core concern: ",
+    backToWirings: "← Wirings overview",
+    contractsInvolved: "Contracts involved:",
+    flowHeading: "Participants and business flow map",
+    flowDesc: "Breaks each business path into steps, showing who performs each one and which contract it calls; click any contract tag to open its details.",
+    guardrailsHeading: (n) => `Guardrails the system must never break (${n})`,
+    guardrailsSimulated: "Checked in every state by Quint random simulation.",
+    guardrailsPending: "These guardrails are declared in the model; simulation checks run automatically once participant declarations are added.",
+    noGuardrails: "This module declares no safety guardrails.",
+    coverageHeading: (simulated) => `Key business scenario coverage (${simulated ? "click a reached scenario to open its minimal storyboard" : "click a scenario to expand its target condition"})`,
+    wiringDocTitle: (title) => `Flow and guardrails · ${title}`,
+    stepHead: "Step",
+    persistentContract: "Persistent contract",
+    crashLane: "May crash and restart",
+    participantLane: "Participant",
+    keyStateChanges: "Key state changes",
+    highlightStep: "Yellow marks this step's changes",
+    folded: (n, first, last, names) => `Folded ${count(n, "unrelated step", "unrelated steps")} (original ${last !== null ? `steps ${first}–${last}` : `step ${first}`}: ${names})`,
+    stateKey: (label) => `${label}:`,
+    initialState: "Initial state",
+    restart: (lane, from, to) => `${lane} crashed and restarted: run #${from} → #${to} (in-process progress lost; persistent contracts and in-flight messages kept)`,
+    processRestart: (action) => `${action} (process restart)`,
+    returns: (value) => `Returns: ${value}`,
+    received: (lane, label, stale) => `Received a message from “${lane}”: ${label}${stale !== null ? ` (${stale})` : ""}`,
+    inFlight: (from, to, label, stale) => `Still in the network, not yet delivered: ${from} → ${to} (${label})${stale !== null ? ` · ${stale}` : ""}`,
+    focus: (names) => `Focus: ${names}`,
+    autoFolded: (n) => `Auto-folded ${count(n, "unrelated step", "unrelated steps")}`,
+    backToWiring: "← Back to flow and guardrails",
+    violationBadge: "Violation storyboard · a safety guardrail was broken",
+    witnessBadge: "Scenario storyboard · verified reachable",
+    viewSimulationSource: (source) => `View the raw simulation source and step sequence (${source})`,
+    targetFormula: (formula) => `Target formula: ${formula}`,
+    keySteps: (steps) => `Key steps: ${steps}`,
+    traceDocTitle: (violation, title) => `${violation ? "Violation" : "Scenario"} · ${title}`,
+    participantsMissing: "Participant declarations missing",
+    indexViolation: "Violation found",
+    indexAllPassed: "All guardrails passed",
+    stepCount: (n) => count(n, "step", "steps"),
+    guardrailCount: (n) => count(n, "guardrail", "guardrails"),
+    scenarioCount: (n) => count(n, "key scenario", "key scenarios"),
+    openFlow: "Open flow and guardrails →",
+    indexHeading: "Concurrency and cross-component collaboration",
+    indexLead: "Each wiring centers on one concrete concurrency or crash concern; click a card to open its participant flow map, safety guardrails and scenario storyboards.",
+    indexBadge: "Wirings overview · Quint",
+    wiringTotal: (n) => `${count(n, "wiring", "wirings")} in total`,
+    indexDocTitle: "Wirings overview",
+  },
+};
+
+function wrapDocument(t: HtmlText, title: string, width: number, estimatedHeight: number, body: string): HtmlPart {
   const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="${t.htmlLang}">
 <head>
 <meta charset="utf-8">
 <title>${esc(title)}</title>
@@ -284,51 +840,51 @@ body { width: ${width}px; }
   return { width, height: estimatedHeight, html, body };
 }
 
-function poBadge(obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
-  if (obligations.some((o) => o.status === "FAILED")) return { text: "发现证明反例", cls: "badge-danger" };
-  if (obligations.some((o) => o.status === "EXPLODED")) return { text: "组合空间超限", cls: "badge-danger" };
-  if (obligations.length === 0) return { text: "已定义", cls: "badge-neutral" };
-  if (obligations.every((o) => o.status === "PROVABLE")) return { text: "全部已证明", cls: "badge-ok" };
-  return { text: "已通过采样校验", cls: "badge-ok" };
+function poBadge(t: HtmlText, obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
+  if (obligations.some((o) => o.status === "FAILED")) return { text: t.poFailed, cls: "badge-danger" };
+  if (obligations.some((o) => o.status === "EXPLODED")) return { text: t.poExploded, cls: "badge-danger" };
+  if (obligations.length === 0) return { text: t.poDefined, cls: "badge-neutral" };
+  if (obligations.every((o) => o.status === "PROVABLE")) return { text: t.poProven, cls: "badge-ok" };
+  return { text: t.poSampled, cls: "badge-ok" };
 }
 
-function poTextSummary(obligations: readonly BoxObligation[]): string {
-  if (obligations.length === 0) return "无证明义务";
+function poTextSummary(t: HtmlText, obligations: readonly BoxObligation[]): string {
+  if (obligations.length === 0) return t.poNone;
   const failed = obligations.filter((o) => o.status === "FAILED").length;
   const exploded = obligations.filter((o) => o.status === "EXPLODED").length;
   const provable = obligations.filter((o) => o.status === "PROVABLE").length;
   const maybe = obligations.filter((o) => o.status === "MAYBE").length;
   const rest = obligations.length - failed - exploded - provable - maybe;
   return [
-    failed > 0 ? `${failed} 条反例` : "",
-    exploded > 0 ? `${exploded} 条超限` : "",
-    provable > 0 ? `${provable} 条已证` : "",
-    maybe > 0 ? `${maybe} 条采样无反例` : "",
-    rest > 0 ? `${rest} 条待证` : "",
+    failed > 0 ? t.poFailedCount(failed) : "",
+    exploded > 0 ? t.poExplodedCount(exploded) : "",
+    provable > 0 ? t.poProvableCount(provable) : "",
+    maybe > 0 ? t.poMaybeCount(maybe) : "",
+    rest > 0 ? t.poRestCount(rest) : "",
   ].filter(Boolean).join(" · ");
 }
 
-function gherkinKindMeta(kind: GherkinScenarioKind): { readonly label: string; readonly cls: string } {
+function gherkinKindMeta(t: HtmlText, kind: GherkinScenarioKind): { readonly label: string; readonly cls: string } {
   switch (kind) {
-    case "behavior": return { label: "正常行为", cls: "badge-ok" };
-    case "refusal": return { label: "拒绝调用", cls: "badge-contract" };
-    case "forbidden": return { label: "禁止错误", cls: "badge-danger" };
-    case "invariant": return { label: "铁律底线", cls: "badge-contract" };
-    case "law": return { label: "代数定律", cls: "badge-theory" };
-    case "witness": return { label: "关键场景", cls: "badge-behavior" };
-    case "violation": return { label: "安全违例", cls: "badge-danger" };
+    case "behavior": return { label: t.scenarioKind.behavior, cls: "badge-ok" };
+    case "refusal": return { label: t.scenarioKind.refusal, cls: "badge-contract" };
+    case "forbidden": return { label: t.scenarioKind.forbidden, cls: "badge-danger" };
+    case "invariant": return { label: t.scenarioKind.invariant, cls: "badge-contract" };
+    case "law": return { label: t.scenarioKind.law, cls: "badge-theory" };
+    case "witness": return { label: t.scenarioKind.witness, cls: "badge-behavior" };
+    case "violation": return { label: t.scenarioKind.violation, cls: "badge-danger" };
     default: return assertNever(kind);
   }
 }
 
-function gherkinScenarioHtml(sc: WorkbenchGherkinScenario): string {
-  const meta = gherkinKindMeta(sc.kind);
+function gherkinScenarioHtml(t: HtmlText, sc: WorkbenchGherkinScenario): string {
+  const meta = gherkinKindMeta(t, sc.kind);
   const stepsHtml = sc.steps.map((st) => {
     const kwCls = `gh-kw-${st.keyword.toLowerCase()}`;
     return `<li class="gh-step"><span class="gh-kw ${kwCls}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`;
   }).join("");
   const traceBtn = sc.traceDiagramId !== null
-    ? `<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="${esc(sc.traceDiagramId)}">查看故事板 →</span>`
+    ? `<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="${esc(sc.traceDiagramId)}">${t.viewStoryboard}</span>`
     : "";
   return `<div class="gh-scenario">
     <div class="gh-sc-head">
@@ -339,16 +895,16 @@ function gherkinScenarioHtml(sc: WorkbenchGherkinScenario): string {
   </div>`;
 }
 
-function gherkinCardHtml(gherkin: WorkbenchGherkinFeature | null | undefined): string {
+function gherkinCardHtml(t: HtmlText, gherkin: WorkbenchGherkinFeature | null | undefined): string {
   if (!gherkin || gherkin.rules.length === 0) return "";
   const scenarioTotal = gherkin.rules.reduce((sum, r) => sum + r.scenarios.length, 0);
   const sourceBadge = gherkin.source === "authored"
     ? gherkin.status === "stale"
-      ? `<span class="badge badge-danger">Gherkin 待更新</span>`
-      : `<span class="badge badge-ok">定制 Gherkin · 最新</span>`
-    : `<span class="badge badge-neutral">自动派生 Gherkin</span>`;
+      ? `<span class="badge badge-danger">${t.gherkinStale}</span>`
+      : `<span class="badge badge-ok">${t.gherkinAuthored}</span>`
+    : `<span class="badge badge-neutral">${t.gherkinDerived}</span>`;
   const bgHtml = gherkin.background.length > 0
-    ? `<div class="gh-bg"><div class="section-label" style="margin:0">Background · 共同前提</div><ul class="gh-steps">${gherkin.background.map((st) =>
+    ? `<div class="gh-bg"><div class="section-label" style="margin:0">${t.gherkinBackground}</div><ul class="gh-steps">${gherkin.background.map((st) =>
         `<li class="gh-step"><span class="gh-kw gh-kw-${st.keyword.toLowerCase()}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`,
       ).join("")}</ul></div>`
     : "";
@@ -360,13 +916,13 @@ function gherkinCardHtml(gherkin: WorkbenchGherkinFeature | null | undefined): s
         ${srcChips ? `<div class="tag-row">${srcChips}</div>` : ""}
       </div>
       ${r.description ? `<p class="gh-rule-desc">${esc(r.description)}</p>` : ""}
-      <div class="gh-scenarios">${r.scenarios.map(gherkinScenarioHtml).join("")}</div>
+      <div class="gh-scenarios">${r.scenarios.map((sc) => gherkinScenarioHtml(t, sc)).join("")}</div>
     </div>`;
   }).join("");
   return `<section class="card" id="node-gherkin" data-node="gherkin">
     <div class="card-head">
       <div>
-        <h2 class="card-title">行为规约 · Gherkin（${gherkin.rules.length} 条规则 / ${scenarioTotal} 个场景）</h2>
+        <h2 class="card-title">${t.gherkinTitle(gherkin.rules.length, scenarioTotal)}</h2>
         ${gherkin.narrative ? `<p class="card-desc">${esc(gherkin.narrative)}</p>` : ""}
       </div>
       ${sourceBadge}
@@ -374,7 +930,7 @@ function gherkinCardHtml(gherkin: WorkbenchGherkinFeature | null | undefined): s
     ${bgHtml}
     ${rulesHtml}
     <details class="formula">
-      <summary>${CHEV_RIGHT_SVG}<span>查看标准 .feature 源码</span></summary>
+      <summary>${CHEV_RIGHT_SVG}<span>${t.gherkinSource}</span></summary>
       <div class="formula-box">${esc(gherkin.text.trimEnd())}</div>
     </details>
   </section>`;
@@ -395,12 +951,14 @@ export interface ContractHtmlOptions {
 }
 
 export function contractSummaryHtml(
+  locale: Locale,
   module: VdmModule,
   box: BoxDiagram,
   glossary: VdmGlossary,
   imports: readonly ContractImportRef[],
   options: ContractHtmlOptions = {},
 ): HtmlPart {
+  const t = TEXT[locale];
   const width = 960;
   const stateDef = module.definitions.find((d) => d.category === "state");
   const callableMap = new Map(
@@ -409,11 +967,11 @@ export function contractSummaryHtml(
 
   const compLabel = options.elementTitle || box.element;
   const componentBadge = options.homeView
-    ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(options.homeView)}" data-open-node="${esc(box.element)}" title="${esc(box.element)}">所属组件：${esc(compLabel)} ↗</span>`
-    : `<span class="badge badge-neutral" title="${esc(box.element)}">所属组件：${esc(compLabel)}</span>`;
+    ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(options.homeView)}" data-open-node="${esc(box.element)}" title="${esc(box.element)}">${t.component(esc(compLabel))} ↗</span>`
+    : `<span class="badge badge-neutral" title="${esc(box.element)}">${t.component(esc(compLabel))}</span>`;
 
   const depText = imports.length > 0
-    ? `<span>·</span><span>依赖契约：</span>${imports.map((i) => {
+    ? `<span>·</span><span>${t.dependsOnContracts}</span>${imports.map((i) => {
         const isTheory = i.kind === "theory";
         const cls = isTheory ? "badge-theory" : "badge-contract";
         const dest = isTheory ? `theory:${i.module}` : `contract:${i.module}`;
@@ -423,7 +981,7 @@ export function contractSummaryHtml(
 
   let stateSection = "";
   if (box.state !== null && stateDef?.category === "state") {
-    const stateBadge = poBadge(box.state.obligations);
+    const stateBadge = poBadge(t, box.state.obligations);
     const aliases = stateDef.inv !== null ? extractStateBinderAliases(stateDef.inv.pattern, stateDef.fields.map((f) => f.name)) : new Map<string, string>();
     const fieldCards = stateDef.fields.map((f) => {
       const label = glossary.fields.get(f.name);
@@ -432,27 +990,27 @@ export function contractSummaryHtml(
       const desc = label?.description ? `<div class="muted" style="font-size:12.5px;margin-top:4px">${esc(label.description)}</div>` : "";
       return `<div class="mini-box">
         <h3><span>${esc(title)}</span>${showId ? `<span class="code-id">${esc(f.name)}</span>` : ""}</h3>
-        <div class="muted" style="font-size:13px">${esc(plainVdmType(f.type, glossary))}</div>
+        <div class="muted" style="font-size:13px">${esc(plainVdmType(locale, f.type, glossary))}</div>
         ${desc}
       </div>`;
     }).join("");
     let invHtml = "";
     if (stateDef.inv !== null) {
-      const clauses = plainVdmClauses(stateDef.inv.expression, { glossary, aliases, resultName: null });
+      const clauses = plainVdmClauses(locale, stateDef.inv.expression, { glossary, aliases, resultName: null });
       if (glossary.stateInv && glossary.stateInv.description) {
-        const invTitle = glossary.stateInv.title || "状态铁律";
+        const invTitle = glossary.stateInv.title || t.stateInvDefault;
         invHtml = `<div class="invariant-callout">
-          <strong>${esc(invTitle)}：</strong>
+          <strong>${t.labelled(esc(invTitle))}</strong>
           <div>${esc(glossary.stateInv.description)}</div>
           <details class="formula" style="border-top:none;padding-top:4px;margin-top:2px">
-            <summary>${CHEV_RIGHT_SVG}<span>查看逐条状态谓词展开（${clauses.length} 条）</span></summary>
+            <summary>${CHEV_RIGHT_SVG}<span>${t.showStatePredicates(clauses.length)}</span></summary>
             <ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
           </details>
         </div>`;
       } else {
         invHtml = clauses.length > 1
-          ? `<div class="invariant-callout"><strong>状态铁律（每一步状态必须同时满足）：</strong><ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>`
-          : `<div class="invariant-callout"><div><strong>状态铁律：</strong>${esc(clauses.join("；"))}。</div></div>`;
+          ? `<div class="invariant-callout"><strong>${t.stateInvAll}</strong><ul>${clauses.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>`
+          : `<div class="invariant-callout"><div><strong>${t.stateInvOne}</strong>${esc(clauses.join(t.clauseJoin))}${t.period}</div></div>`;
       }
     }
     const stateDesc = glossary.stateDescription
@@ -461,7 +1019,7 @@ export function contractSummaryHtml(
     stateSection = `<section class="card" id="node-state-${safeId(box.state.name)}" data-node="state:${esc(box.state.name)}">
       <div class="card-head">
         <div>
-          <h2 class="card-title">管辖状态与铁律 <span class="code-id">${esc(box.state.name)}</span></h2>
+          <h2 class="card-title">${t.stateHeading} <span class="code-id">${esc(box.state.name)}</span></h2>
           ${stateDesc}
         </div>
         <span class="badge ${stateBadge.cls}">${esc(stateBadge.text)}</span>
@@ -477,25 +1035,25 @@ export function contractSummaryHtml(
     const opTitle = info?.title ?? port.name;
     const paramText = def
       ? def.params.map((p) => {
-          const t = plainVdmType(p.type, glossary);
-          return p.name !== null ? `${t} ${p.name}` : t;
-        }).join("、")
-      : port.inputs.join("、");
-    const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
+          const typeText = plainVdmType(locale, p.type, glossary);
+          return p.name !== null ? `${typeText} ${p.name}` : typeText;
+        }).join(t.listJoin)
+      : port.inputs.join(t.listJoin);
+    const retText = def ? plainVdmType(locale, def.result.type, glossary) : port.output;
     const tpSuffix = formatTypeParams(port.typeParams);
-    const sigPlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+    const sigPlain = `${port.name}${tpSuffix}(${paramText || t.noParams})${def?.result.type.kind === "void" ? "" : ` → ${retText}`}`;
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
-    const preSentences = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
-    const postSentences = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
-    const readTags = (port.ext?.rd ?? []).map((f) => `<span class="badge badge-neutral">读 ${esc(glossary.fields.get(f)?.title ?? f)}</span>`).join("");
-    const writeTags = (port.ext?.wr ?? []).map((f) => `<span class="badge badge-contract">写 ${esc(glossary.fields.get(f)?.title ?? f)}</span>`).join("");
+    const preSentences = port.pre !== null ? plainVdmClauses(locale, port.pre.text, env) : [];
+    const postSentences = port.post !== null ? plainVdmClauses(locale, port.post.text, env) : [];
+    const readTags = (port.ext?.rd ?? []).map((f) => `<span class="badge badge-neutral">${t.reads(esc(glossary.fields.get(f)?.title ?? f))}</span>`).join("");
+    const writeTags = (port.ext?.wr ?? []).map((f) => `<span class="badge badge-contract">${t.writes(esc(glossary.fields.get(f)?.title ?? f))}</span>`).join("");
 
     const bullets: string[] = [];
-    if (info?.description) bullets.push(`<li><strong>业务说明：</strong>${esc(info.description)}</li>`);
-    if (preSentences.length > 0) bullets.push(`<li><strong>调用前提：</strong>${esc(preSentences.join("；"))}。</li>`);
-    else bullets.push(`<li><strong>调用前提：</strong>无特殊限制，满足状态铁律时均可调用。</li>`);
-    if (postSentences.length > 0) bullets.push(`<li><strong>业务承诺：</strong>${esc(postSentences.join("；"))}。</li>`);
-    else bullets.push(`<li><strong>业务承诺：</strong>仅声明接口签名与边界，未在此处限制内部结果。</li>`);
+    if (info?.description) bullets.push(`<li><strong>${t.businessNote}</strong>${esc(info.description)}</li>`);
+    if (preSentences.length > 0) bullets.push(`<li><strong>${t.precondition}</strong>${esc(preSentences.join(t.clauseJoin))}${t.period}</li>`);
+    else bullets.push(`<li><strong>${t.precondition}</strong>${t.noPrecondition}</li>`);
+    if (postSentences.length > 0) bullets.push(`<li><strong>${t.guarantee}</strong>${esc(postSentences.join(t.clauseJoin))}${t.period}</li>`);
+    else bullets.push(`<li><strong>${t.guarantee}</strong>${t.noGuarantee}</li>`);
 
     return `<div class="op-row" id="node-${safeId(port.name)}" data-node="${esc(port.name)}">
       <div class="op-meta">
@@ -509,14 +1067,14 @@ export function contractSummaryHtml(
 
   const rawLines: string[] = [];
   if (box.state !== null) {
-    rawLines.push(`state ${box.state.name} (${poTextSummary(box.state.obligations)}):`);
+    rawLines.push(`state ${box.state.name} (${poTextSummary(t, box.state.obligations)}):`);
     for (const f of box.state.fields) rawLines.push(`  ${f}`);
     if (box.state.inv) rawLines.push(`  inv ${box.state.inv.text}`);
     if (box.state.init) rawLines.push(`  init ${box.state.init.value ?? box.state.init.clause}`);
   }
   for (const p of box.ports) {
     rawLines.push("");
-    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(p.obligations)})`);
+    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} ${p.kind === "operation" ? "==>" : "->"} ${p.output} (${poTextSummary(t, p.obligations)})`);
     if (p.ext) rawLines.push(`  ext rd ${p.ext.rd.join(", ") || "—"} | wr ${p.ext.wr.join(", ") || "—"}`);
     if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
     if (p.post) rawLines.push(`  post ${p.post.text}`);
@@ -524,18 +1082,18 @@ export function contractSummaryHtml(
 
   const companionHtml = options.hasExamples !== false
     ? `<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:${esc(box.module)}">
-      <span>具体输入输出例子、拒绝调用反例与错误实现反例</span>
-      <span class="drill-cue contract">进入场景举例 →</span>
+      <span>${t.contractCompanion}</span>
+      <span class="drill-cue contract">${t.contractCompanionCue}</span>
     </div>`
     : "";
 
-  const gherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(options.gherkin) : "";
+  const gherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(t, options.gherkin) : "";
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.moduleTitle, box.module)}</h1>
       ${glossary.moduleSummary ? `<p class="lead">${esc(glossary.moduleSummary)}</p>` : ""}
       <div class="meta-bar">
-        <span class="badge badge-contract">契约规则</span>
+        <span class="badge badge-contract">${t.contractBadge}</span>
         ${componentBadge}
         ${depText}
       </div>
@@ -543,10 +1101,10 @@ export function contractSummaryHtml(
     ${gherkinSection}
     ${stateSection}
     <section class="card">
-      <h2 class="card-title">对外提供的 ${box.ports.length} 个${box.ports.every((p) => p.kind === "function") ? "函数" : "操作"}</h2>
-      ${opRows || `<p class="muted">本模块未导出操作或函数。</p>`}
+      <h2 class="card-title">${t.exported(box.ports.length, box.ports.every((p) => p.kind === "function"))}</h2>
+      ${opRows || `<p class="muted">${t.noExports}</p>`}
       <details class="formula">
-        <summary>${CHEV_RIGHT_SVG}<span>查看完整 VDM-SL 原文与证明义务</span></summary>
+        <summary>${CHEV_RIGHT_SVG}<span>${t.viewFullVdm}</span></summary>
         <div class="formula-box">${esc(rawLines.join("\n").trim())}</div>
       </details>
     </section>
@@ -554,7 +1112,7 @@ export function contractSummaryHtml(
   `;
 
   const estHeight = 260 + (box.state ? 210 + Math.ceil(box.state.fields.length / 2) * 72 : 0) + Math.max(1, box.ports.length) * 145;
-  return wrapDocument(`契约规则 · ${glossary.moduleTitle}`, width, estHeight, body);
+  return wrapDocument(t, t.contractDocTitle(glossary.moduleTitle), width, estHeight, body);
 }
 
 export interface TheoryHtmlOptions {
@@ -565,6 +1123,7 @@ export interface TheoryHtmlOptions {
 }
 
 export function theorySummaryHtml(
+  locale: Locale,
   module: VdmModule,
   box: BoxDiagram,
   types: TypesDiagram,
@@ -572,6 +1131,7 @@ export function theorySummaryHtml(
   obligations: readonly ProofObligation[],
   options: TheoryHtmlOptions = {},
 ): HtmlPart {
+  const t = TEXT[locale];
   const width = 960;
   const imports = options.imports ?? [];
   const importedBy = options.importedBy ?? [];
@@ -588,14 +1148,14 @@ export function theorySummaryHtml(
   );
 
   const moduleBoxPOs: BoxObligation[] = obligations.map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
-  const overallPO = poBadge(moduleBoxPOs);
+  const overallPO = poBadge(t, moduleBoxPOs);
   const failedPOs = obligations.filter((o) => o.status === "FAILED" || o.status === "EXPLODED");
 
   const depText = imports.length > 0
-    ? `<span>·</span><span>依赖理论：</span>${imports.map((i) => `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
+    ? `<span>·</span><span>${t.dependsOnTheories}</span>${imports.map((i) => `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
     : "";
   const usedByText = importedBy.length > 0
-    ? `<span>·</span><span>引用方：</span>${importedBy.map((i) => {
+    ? `<span>·</span><span>${t.usedBy}</span>${importedBy.map((i) => {
         const isTheory = i.kind === "theory";
         const cls = isTheory ? "badge-theory" : "badge-contract";
         const dest = isTheory ? `theory:${i.module}` : `contract:${i.module}`;
@@ -604,9 +1164,9 @@ export function theorySummaryHtml(
     : "";
 
   const failedCard = failedPOs.length > 0
-    ? `<section class="card"><div class="rule-callout"><strong>发现 ${failedPOs.length} 条证明义务反例：</strong><ul>${failedPOs.map((po) => {
-        const ce = Object.entries(po.counterexample).map(([k, v]) => `${k} = ${v}`).join("，");
-        return `<li>#${po.number} ${esc(po.kind)} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}${ce ? `（反例：<code>${esc(ce)}</code>）` : ""}</li>`;
+    ? `<section class="card"><div class="rule-callout"><strong>${t.poCounterexamples(failedPOs.length)}</strong><ul>${failedPOs.map((po) => {
+        const ce = Object.entries(po.counterexample).map(([k, v]) => `${k} = ${v}`).join(t.counterexampleJoin);
+        return `<li>#${po.number} ${esc(po.kind)} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}${ce ? t.counterexample(`<code>${esc(ce)}</code>`) : ""}</li>`;
       }).join("")}</ul></div></section>`
     : "";
 
@@ -616,10 +1176,10 @@ export function theorySummaryHtml(
     const label = glossary.types.get(n.name);
     const title = label?.title ?? n.name;
     const expLabel = exportsAll
-      ? "公开"
+      ? t.exportPublic
       : exportedTypes.has(n.name)
-        ? exportedTypes.get(n.name) ? "公开结构" : "不透明"
-        : "内部";
+        ? exportedTypes.get(n.name) ? t.exportStruct : t.exportOpaque
+        : t.exportInternal;
     let shapeHtml = "";
     if (n.shape.kind === "record") {
       shapeHtml = `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${n.shape.fields.map((f) =>
@@ -632,14 +1192,14 @@ export function theorySummaryHtml(
     } else if (n.shape.kind === "quote") {
       shapeHtml = `<div style="margin-top:6px"><span class="badge badge-theory">${esc(n.shape.value)}</span></div>`;
     } else {
-      const plain = def ? plainVdmType(def.type, glossary) : n.shape.type;
+      const plain = def ? plainVdmType(locale, def.type, glossary) : n.shape.type;
       shapeHtml = `<div class="muted" style="font-size:13px">${esc(plain)}</div><div class="code-id" style="margin-top:2px">= ${esc(n.shape.type)}</div>`;
     }
     let invHtml = "";
     if (def?.inv) {
       const env = { glossary, aliases: new Map<string, string>(), resultName: null };
-      const clauses = plainVdmClauses(def.inv.expression, env);
-      invHtml = `<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12.5px"><div><strong>类型不变式：</strong>${esc(clauses.join("；"))}</div></div>`;
+      const clauses = plainVdmClauses(locale, def.inv.expression, env);
+      invHtml = `<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12.5px"><div><strong>${t.typeInvariant}</strong>${esc(clauses.join(t.clauseJoin))}</div></div>`;
     }
     const descHtml = label?.description ? `<div class="muted" style="font-size:12.5px;margin-top:6px">${esc(label.description)}</div>` : "";
     return `<div class="mini-box" id="node-type-${safeId(n.name)}" data-node="type:${esc(n.name)}">
@@ -654,8 +1214,8 @@ export function theorySummaryHtml(
     ? `<section class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">代数类型与不变量（${ownTypeNodes.length}）</h2>
-            <p class="card-desc">定义跨契约共享的值空间、记录结构与类型级不变量（无运行时可变状态）。</p>
+            <h2 class="card-title">${t.typesHeading(ownTypeNodes.length)}</h2>
+            <p class="card-desc">${t.typesDesc}</p>
           </div>
         </div>
         <div class="two-col">${typeCardsHtml}</div>
@@ -676,23 +1236,23 @@ export function theorySummaryHtml(
     const tpSuffix = formatTypeParams(port.typeParams);
     const paramText = def
       ? def.params.map((p) => {
-          const t = plainVdmType(p.type, glossary);
-          return p.name !== null ? `${t} ${p.name}` : t;
-        }).join("、")
-      : port.inputs.join("、");
-    const retText = def ? plainVdmType(def.result.type, glossary) : port.output;
-    const sigPlain = `${port.name}${tpSuffix}(${paramText || "无参数"})${retText === "无返回值" ? "" : ` → ${retText}`}`;
+          const typeText = plainVdmType(locale, p.type, glossary);
+          return p.name !== null ? `${typeText} ${p.name}` : typeText;
+        }).join(t.listJoin)
+      : port.inputs.join(t.listJoin);
+    const retText = def ? plainVdmType(locale, def.result.type, glossary) : port.output;
+    const sigPlain = `${port.name}${tpSuffix}(${paramText || t.noParams})${def?.result.type.kind === "void" ? "" : ` → ${retText}`}`;
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
-    const preSentences = port.pre !== null ? plainVdmClauses(port.pre.text, env) : [];
-    const postSentences = port.post !== null ? plainVdmClauses(port.post.text, env) : [];
-    const fnPO = poBadge(port.obligations);
+    const preSentences = port.pre !== null ? plainVdmClauses(locale, port.pre.text, env) : [];
+    const postSentences = port.post !== null ? plainVdmClauses(locale, port.post.text, env) : [];
+    const fnPO = poBadge(t, port.obligations);
 
     const bullets: string[] = [];
-    if (info?.description) bullets.push(`<li><strong>语义说明：</strong>${esc(info.description)}</li>`);
-    if (preSentences.length > 0) bullets.push(`<li><strong>前置条件：</strong>${esc(preSentences.join("；"))}。</li>`);
-    if (postSentences.length > 0) bullets.push(`<li><strong>后置性质：</strong>${esc(postSentences.join("；"))}。</li>`);
-    else if (def?.kind === "explicit") bullets.push(`<li><strong>归约形式：</strong>显式纯函数定义（确定性求值）。</li>`);
-    else bullets.push(`<li><strong>函数承诺：</strong>仅声明纯函数签名与类型边界。</li>`);
+    if (info?.description) bullets.push(`<li><strong>${t.meaning}</strong>${esc(info.description)}</li>`);
+    if (preSentences.length > 0) bullets.push(`<li><strong>${t.theoryPre}</strong>${esc(preSentences.join(t.clauseJoin))}${t.period}</li>`);
+    if (postSentences.length > 0) bullets.push(`<li><strong>${t.theoryPost}</strong>${esc(postSentences.join(t.clauseJoin))}${t.period}</li>`);
+    else if (def?.kind === "explicit") bullets.push(`<li><strong>${t.reduction}</strong>${t.explicitReduction}</li>`);
+    else bullets.push(`<li><strong>${t.fnGuarantee}</strong>${t.fnSignatureOnly}</li>`);
 
     return `<div class="op-row" id="node-${safeId(port.name)}" data-node="${esc(port.name)}">
       <div class="op-meta">
@@ -712,9 +1272,9 @@ export function theorySummaryHtml(
     const hasFailed = law.obligations.some((o) => o.status === "FAILED" || o.status === "EXPLODED");
     const hasChecked = law.obligations.some((o) => o.status === "PROVABLE" || o.status === "MAYBE");
     const cardCls = hasFailed ? " failed" : hasChecked ? " passed" : " pending";
-    const badge = poBadge(law.obligations);
+    const badge = poBadge(t, law.obligations);
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
-    const preSentences = law.pre !== null ? plainVdmClauses(law.pre.text, env) : [];
+    const preSentences = law.pre !== null ? plainVdmClauses(locale, law.pre.text, env) : [];
     const rawFormula = [
       `${law.name}${tpSuffix}: ${law.inputs.join(" * ") || "()"} -> ${law.output}`,
       ...(law.pre ? [`pre ${law.pre.text}`] : []),
@@ -726,9 +1286,9 @@ export function theorySummaryHtml(
         <span class="badge ${badge.cls}">${esc(badge.text)}</span>
       </div>
       ${info?.description ? `<div class="safety-desc">${esc(info.description)}</div>` : ""}
-      ${preSentences.length > 0 ? `<div class="safety-desc"><strong>适用前提：</strong>${esc(preSentences.join("；"))}。</div>` : ""}
+      ${preSentences.length > 0 ? `<div class="safety-desc"><strong>${t.appliesWhen}</strong>${esc(preSentences.join(t.clauseJoin))}${t.period}</div>` : ""}
       <details class="formula">
-        <summary>${CHEV_RIGHT_SVG}<span>查看定律签名与条件</span></summary>
+        <summary>${CHEV_RIGHT_SVG}<span>${t.viewLaw}</span></summary>
         <div class="formula-box">${esc(rawFormula)}</div>
       </details>
     </div>`;
@@ -738,8 +1298,8 @@ export function theorySummaryHtml(
     ? `<section class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">代数定律（${lawPorts.length} 条）</h2>
-            <p class="card-desc">以布尔函数加 <code>post RESULT</code> 声明的代数不变量，由 VDMJ QuickCheck 自动抽样证伪。</p>
+            <h2 class="card-title">${t.lawsHeading(lawPorts.length)}</h2>
+            <p class="card-desc">${t.lawsDesc}</p>
           </div>
         </div>
         <div class="safety-grid">${lawsHtml}</div>
@@ -748,7 +1308,7 @@ export function theorySummaryHtml(
 
   const valuesSection = valueDefs.length > 0
     ? `<section class="card">
-        <h2 class="card-title">常量定义（${valueDefs.reduce((acc, v) => acc + v.names.length, 0)}）</h2>
+        <h2 class="card-title">${t.constantsHeading(valueDefs.reduce((acc, v) => acc + v.names.length, 0))}</h2>
         <div class="tag-row">${valueDefs.flatMap((v) =>
           v.names.map((name) => `<span class="badge badge-neutral"><span class="code-id" style="color:inherit">${esc(name)} : ${esc(vdmTypeName(v.type))}</span></span>`),
         ).join("")}</div>
@@ -780,25 +1340,25 @@ export function theorySummaryHtml(
   }
   for (const p of box.ports) {
     rawLines.push("");
-    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} -> ${p.output} (${poTextSummary(p.obligations)})`);
+    rawLines.push(`${p.name}${formatTypeParams(p.typeParams)}: ${p.inputs.join(" * ") || "()"} -> ${p.output} (${poTextSummary(t, p.obligations)})`);
     if (p.pre) rawLines.push(`  pre ${p.pre.text}`);
     if (p.post) rawLines.push(`  post ${p.post.text}`);
   }
 
   const fnsCard = `<section class="card">
-    <h2 class="card-title">纯函数与归约（${fnPorts.length}）</h2>
-    ${fnRows || `<p class="muted">本理论模块未导出额外归约函数。</p>`}
+    <h2 class="card-title">${t.fnsHeading(fnPorts.length)}</h2>
+    ${fnRows || `<p class="muted">${t.noFns}</p>`}
     <details class="formula">
-      <summary>${CHEV_RIGHT_SVG}<span>查看完整 VDM-SL 理论原文与证明义务</span></summary>
+      <summary>${CHEV_RIGHT_SVG}<span>${t.viewFullTheory}</span></summary>
       <div class="formula-box">${esc(rawLines.join("\n").trim())}</div>
     </details>
   </section>`;
 
-  const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(options.gherkin) : "";
+  const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(t, options.gherkin) : "";
   const examplesCard = options.hasExamples === true
     ? `<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:${esc(module.name)}">
-      <span>函数的具体输入与结果、拒绝输入反例与错误结果反例</span>
-      <span class="drill-cue contract">进入函数举例 →</span>
+      <span>${t.theoryCompanion}</span>
+      <span class="drill-cue contract">${t.theoryCompanionCue}</span>
     </div>`
     : "";
   const body = `
@@ -806,7 +1366,7 @@ export function theorySummaryHtml(
       <h1 class="title">${titleWithId(glossary.moduleTitle, module.name)}</h1>
       ${glossary.moduleSummary ? `<p class="lead">${esc(glossary.moduleSummary)}</p>` : ""}
       <div class="meta-bar">
-        <span class="badge badge-theory">领域理论 · VDM-SL</span>
+        <span class="badge badge-theory">${t.theoryBadge}</span>
         <span class="badge ${overallPO.cls}">${esc(overallPO.text)}</span>
         ${depText}
         ${usedByText}
@@ -822,44 +1382,46 @@ export function theorySummaryHtml(
   `;
 
   const estHeight = 260 + Math.ceil(ownTypeNodes.length / 2) * 120 + Math.max(1, fnPorts.length) * 130 + Math.ceil(lawPorts.length / 2) * 160;
-  return wrapDocument(`理论代数 · ${glossary.moduleTitle}`, width, estHeight, body);
+  return wrapDocument(t, t.theoryDocTitle(glossary.moduleTitle), width, estHeight, body);
 }
 
-function diffCellHtml(before: ExampleValue, after: ExampleValue | null, glossary: VdmGlossary): string {
-  const bText = plainExampleValue(before, glossary);
+function diffCellHtml(locale: Locale, before: ExampleValue, after: ExampleValue | null, glossary: VdmGlossary): string {
+  const bText = plainExampleValue(locale, before, glossary);
   if (after === null) return esc(bText);
-  if (sameExampleValue(before, after)) return `${esc(bText)}<span class="muted">（不变）</span>`;
-  return `<span class="diff-cell"><span class="diff-before">${esc(bText)}</span>${DIFF_ARROW_SVG}<span class="changed">${esc(plainExampleValue(after, glossary))}</span></span>`;
+  if (sameExampleValue(before, after)) return `${esc(bText)}<span class="muted">${TEXT[locale].unchanged}</span>`;
+  return `<span class="diff-cell"><span class="diff-before">${esc(bText)}</span>${DIFF_ARROW_SVG}<span class="changed">${esc(plainExampleValue(locale, after, glossary))}</span></span>`;
 }
 
 export function examplesHtml(
+  locale: Locale,
   raw: ExampleModule,
   diagram: ExamplesDiagram,
   glossary: VdmGlossary,
   homeView: string | null = null,
   elementTitle: string | null = null,
 ): HtmlPart {
+  const t = TEXT[locale];
   const width = 1040;
   const theory = diagram.kind === "theory";
-  const pageTitle = theory ? "函数举例" : "场景举例";
+  const pageTitle = theory ? t.functionExamples : t.scenarioExamples;
   const compLabel = elementTitle || diagram.element;
   const backBadge = theory
-    ? `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(diagram.module)}">← 返回理论代数</span>`
-    : `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(diagram.module)}">← 返回契约规则</span>`;
+    ? `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(diagram.module)}">${t.backToTheory}</span>`
+    : `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(diagram.module)}">${t.backToContract}</span>`;
   const compBadge = theory
     ? ""
     : homeView
-      ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(homeView)}" data-open-node="${esc(diagram.element)}" title="${esc(diagram.element)}">所属组件：${esc(compLabel)} ↗</span>`
-      : `<span class="badge badge-neutral" title="${esc(diagram.element)}">所属组件：${esc(compLabel)}</span>`;
+      ? `<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="${esc(homeView)}" data-open-node="${esc(diagram.element)}" title="${esc(diagram.element)}">${t.component(esc(compLabel))} ↗</span>`
+      : `<span class="badge badge-neutral" title="${esc(diagram.element)}">${t.component(esc(compLabel))}</span>`;
   if (!theory && (raw.skipped !== null || diagram.skipped !== null)) {
     const body = `
       <header class="header">
         <h1 class="title">${titleWithId(`${glossary.moduleTitle} · ${pageTitle}`, diagram.module)}</h1>
         <div class="meta-bar">${backBadge}${compBadge}</div>
       </header>
-      <section class="card"><p class="muted">本模块暂未生成最小例子：${esc(raw.skipped ?? diagram.skipped ?? "")}</p></section>
+      <section class="card"><p class="muted">${t.moduleNoExamples}${esc(raw.skipped !== null ? exampleSkipText(locale, raw.skipped) : diagram.skipped ?? "")}</p></section>
     `;
-    return wrapDocument(`${pageTitle} · ${glossary.moduleTitle}`, width, 260, body);
+    return wrapDocument(t, `${pageTitle} · ${glossary.moduleTitle}`, width, 260, body);
   }
 
   let estimated = 220;
@@ -871,43 +1433,43 @@ export function examplesHtml(
       estimated += 120;
       return `<section class="card" id="node-port-${safeId(op.name)}" data-node="port:${esc(op.name)}">
         <h2 class="card-title">${titleWithId(opTitle, op.name)}</h2>
-        <p class="muted">未生成例子：${esc(op.skipped)}</p>
+        <p class="muted">${t.noExamples}${esc(exampleSkipText(locale, op.skipped))}</p>
       </section>`;
     }
 
     const writes = new Set(op.writes);
     const reads = op.fields.filter((f) => !writes.has(f));
     const accessTags = [
-      ...reads.map((f) => `<span class="badge badge-neutral">读 ${esc(glossary.fields.get(f)?.title ?? f)}</span>`),
-      ...op.writes.map((f) => `<span class="badge badge-contract">写 ${esc(glossary.fields.get(f)?.title ?? f)}</span>`),
+      ...reads.map((f) => `<span class="badge badge-neutral">${t.reads(esc(glossary.fields.get(f)?.title ?? f))}</span>`),
+      ...op.writes.map((f) => `<span class="badge badge-contract">${t.writes(esc(glossary.fields.get(f)?.title ?? f))}</span>`),
     ].join("");
 
     const hasResult = op.cases.some((c) => c.outcomes.some((o) => o.result !== null));
     const fieldHeaders = op.fields.map((f) => `<th>${esc(glossary.fields.get(f)?.title ?? f)}</th>`).join("");
-    const whens = caseLabels(op, {
-      fact: (fact) => plainExampleFact(fact, glossary),
-      value: (v) => plainExampleValue(v, glossary),
+    const whens = caseLabels(locale, op, {
+      fact: (fact) => plainExampleFact(locale, fact, glossary),
+      value: (v) => plainExampleValue(locale, v, glossary),
       field: (f) => glossary.fields.get(f)?.title ?? f,
-      any: "满足调用前提的任意情况",
+      any: t.anySituation,
     });
     const caseRows = op.cases.map((c, ci) => {
       const whenPlain = whens[ci]!;
-      const callPlain = `${opTitle}(${c.args.map((a) => plainExampleValue(a, glossary)).join(", ")})`;
+      const callPlain = `${opTitle}(${c.args.map((a) => plainExampleValue(locale, a, glossary)).join(", ")})`;
       const noteParts = [
-        c.outcomes.length + c.more > 1 ? (theory ? theoryAllowedNote(c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : `契约允许以上 ${c.outcomes.length + c.more} 种结果任选其一，不规定具体选哪种`) : "",
-        c.outcomes.some((o) => o.fresh) ? "「新标识」表示调用前不存在的新身份" : "",
+        c.outcomes.length + c.more > 1 ? (theory ? theoryAllowedNote(locale, c.outcomes.length, c.more, "resultExhaustive" in op ? op.resultExhaustive : true) : t.contractAllowsAny(c.outcomes.length + c.more)) : "",
+        c.outcomes.some((o) => o.fresh) ? t.freshNote : "",
       ].filter(Boolean);
-      const multiNote = noteParts.length > 0 ? `<div class="case-or">${esc(noteParts.join("；"))}</div>` : "";
+      const multiNote = noteParts.length > 0 ? `<div class="case-or">${esc(noteParts.join(t.clauseJoin))}</div>` : "";
 
       if (c.outcomes.length === 0) {
-        return `<tr><td><strong>${esc(whenPlain)}</strong></td><td>${esc(callPlain)}</td><td colspan="${op.fields.length + (hasResult ? 1 : 0)}" class="muted">在最小例子范围内未找到允许结果</td></tr>`;
+        return `<tr><td><strong>${esc(whenPlain)}</strong></td><td>${esc(callPlain)}</td><td colspan="${op.fields.length + (hasResult ? 1 : 0)}" class="muted">${t.noAllowedResult}</td></tr>`;
       }
 
       const fieldCols = op.fields.map((f, idx) => {
         const w = op.writes.indexOf(f);
         const lines = c.outcomes.map((o, oi) => {
-          const cell = diffCellHtml(c.before[idx]!, w < 0 ? null : o.after[w]!, glossary);
-          const prefix = c.outcomes.length > 1 ? `<span class="muted">方案${oi + 1}：</span>` : "";
+          const cell = diffCellHtml(locale, c.before[idx]!, w < 0 ? null : o.after[w]!, glossary);
+          const prefix = c.outcomes.length > 1 ? `<span class="muted">${t.option(oi + 1)}</span>` : "";
           return `<div>${prefix}${cell}</div>`;
         }).join("");
         return `<td>${lines}</td>`;
@@ -915,8 +1477,8 @@ export function examplesHtml(
 
       const resCol = hasResult
         ? `<td>${c.outcomes.map((o, oi) => {
-            const val = o.result === null ? "—" : `${plainExampleValue(o.result, glossary)}${o.fresh && o.result.kind === "token" ? "（新标识）" : ""}`;
-            const prefix = c.outcomes.length > 1 ? `<span class="muted">方案${oi + 1}：</span>` : "";
+            const val = o.result === null ? "—" : `${plainExampleValue(locale, o.result, glossary)}${o.fresh && o.result.kind === "token" ? t.freshId : ""}`;
+            const prefix = c.outcomes.length > 1 ? `<span class="muted">${t.option(oi + 1)}</span>` : "";
             return `<div>${prefix}<strong>${esc(val)}</strong></div>`;
           }).join("")}${multiNote}</td>`
         : "";
@@ -926,23 +1488,23 @@ export function examplesHtml(
 
     const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
     const coverage = theory && "kind" in op
-      ? coverageOf(op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => plainExampleValue(a, glossary)).join(", ")})` })
+      ? coverageOf(locale, op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => plainExampleValue(locale, a, glossary)).join(", ")})` })
       : null;
     const refusalItems = op.refusals.map((r) => {
       const clause = op.pre[r.conjunct]!;
-      const plainClause = plainVdmExpr(clause, env);
+      const plainClause = plainVdmExpr(locale, clause, env);
       const ex = r.args === null
-        ? "在最小例子范围内总能满足"
-        : `反例：${plainExampleSituation(opTitle, r.args, op.fields, r.before, glossary)}`;
+        ? t.alwaysSatisfied
+        : t.refusalExample(plainExampleSituation(locale, opTitle, r.args, op.fields, r.before, glossary));
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
 
     const wrongItems = op.wrongs.map((w) => {
       const clause = op.post[w.conjunct]!;
-      const plainClause = plainVdmExpr(clause, env);
+      const plainClause = plainVdmExpr(locale, clause, env);
       const ex = w.args === null
-        ? "在最小例子范围内无单独反例"
-        : `被排除的错误做法：${plainExampleSituation(opTitle, w.args, op.fields, w.before, glossary)}，却${plainWrongOutcome(op.writes, w.allowed, w.wrong, glossary)}`;
+        ? t.noSeparateCounterexample
+        : t.wrongExample(plainExampleSituation(locale, opTitle, w.args, op.fields, w.before, glossary), plainWrongOutcome(locale, op.writes, w.allowed, w.wrong, glossary));
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
 
@@ -961,37 +1523,37 @@ export function examplesHtml(
         <div class="tag-row">${accessTags}</div>
       </div>
       <div>
-        <p class="section-label">${theory ? "规格允许" : "契约允许"}的结果（每类情况的最小具体例子）</p>
+        <p class="section-label">${t.allowedResults(theory)}</p>
         <div class="table-wrap">
           <table class="spec-table">
             <thead>
               <tr>
-                <th style="width:24%">当前情况</th>
-                <th style="width:20%">发起调用</th>
+                <th style="width:24%">${t.situationHead}</th>
+                <th style="width:20%">${t.callHead}</th>
                 ${fieldHeaders}
-                ${hasResult ? `<th style="width:18%">返回结果</th>` : ""}
+                ${hasResult ? `<th style="width:18%">${t.resultHead}</th>` : ""}
               </tr>
             </thead>
             <tbody>
               ${caseRows}
-              ${op.groups > op.cases.length ? `<tr><td colspan="${2 + op.fields.length + (hasResult ? 1 : 0)}" class="muted">另有 ${op.groups - op.cases.length} 类细微情况未展开</td></tr>` : ""}
+              ${op.groups > op.cases.length ? `<tr><td colspan="${2 + op.fields.length + (hasResult ? 1 : 0)}" class="muted">${t.hiddenCases(op.groups - op.cases.length)}</td></tr>` : ""}
             </tbody>
           </table>
-        </div>${coverage?.incomplete ? `<p class="muted" style="font-size:13px">${esc(coverage.incomplete)}。</p>` : ""}
+        </div>${coverage?.incomplete ? `<p class="muted" style="font-size:13px">${esc(coverage.incomplete)}${t.period}</p>` : ""}
       </div>
       <div class="two-col">
         <div class="mini-box">
-          <h3>什么时候不允许调用（拒绝反例）</h3>
+          <h3>${t.refusalsHeading}</h3>
           ${refusalItems
-            ? `<ul>${refusalItems}</ul>${coverage?.errored ? `<div class="muted" style="font-size:13px">${esc(coverage.errored)}。</div>` : ""}`
-            : `<div class="muted" style="font-size:13px">${esc(coverage?.unrestricted ?? "无前置限制：满足状态铁律时均可调用。")}</div>`}
+            ? `<ul>${refusalItems}</ul>${coverage?.errored ? `<div class="muted" style="font-size:13px">${esc(coverage.errored)}${t.period}</div>` : ""}`
+            : `<div class="muted" style="font-size:13px">${esc(coverage?.unrestricted ?? t.noPreconditionDefault)}</div>`}
         </div>
         <div class="mini-box">
-          <h3>绝不允许的错误做法（后置底线）</h3>
-          ${wrongItems ? `<ul>${wrongItems}</ul>` : `<div class="muted" style="font-size:13px">${"kind" in op && op.kind === "explicit" ? "显式函数：结果由函数体唯一确定。" : "未额外限制后置结果。"}</div>`}
+          <h3>${t.wrongsHeading}</h3>
+          ${wrongItems ? `<ul>${wrongItems}</ul>` : `<div class="muted" style="font-size:13px">${"kind" in op && op.kind === "explicit" ? t.explicitFunction : t.noPostLimit}</div>`}
         </div>
       </div>
-      ${rawClauses ? `<details class="formula"><summary>${CHEV_RIGHT_SVG}<span>查看原始 pre / post 条件表达式</span></summary><div class="formula-box">${esc(rawClauses)}</div></details>` : ""}
+      ${rawClauses ? `<details class="formula"><summary>${CHEV_RIGHT_SVG}<span>${t.viewRawPrePost}</span></summary><div class="formula-box">${esc(rawClauses)}</div></details>` : ""}
     </section>`;
   }).join("");
 
@@ -1000,36 +1562,36 @@ export function examplesHtml(
     estimated += 210 + raw.inv.length * 52;
     const env = { glossary, aliases: new Map<string, string>(), resultName: null };
     const invItems = raw.inv.map((c) => {
-      const plainClause = plainVdmExpr(c.text, env);
+      const plainClause = plainVdmExpr(locale, c.text, env);
       const ex = c.state === null
-        ? "在最小例子范围内未找到违反状态"
-        : `非法状态反例：${raw.fields.map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(c.state![i]!, glossary)}`).join("，")}`;
+        ? t.noViolatingState
+        : t.illegalState(raw.fields.map((f, i) => `${glossary.fields.get(f)?.title ?? f} = ${plainExampleValue(locale, c.state![i]!, glossary)}`).join(t.counterexampleJoin));
       return `<li><strong>${esc(plainClause)}</strong><br><span class="muted">${esc(ex)}</span></li>`;
     }).join("");
     stateCard = `<section class="card" id="node-state" data-node="state">
-      <h2 class="card-title">状态铁律反例（绝不允许出现的数据组合）</h2>
+      <h2 class="card-title">${t.stateCounterexamplesHeading}</h2>
       ${raw.stateComment ? `<p class="card-desc">${esc(raw.stateComment)}</p>` : ""}
       <div class="mini-box"><ul>${invItems}</ul></div>
-      <details class="formula"><summary>${CHEV_RIGHT_SVG}<span>查看原始状态不变式</span></summary><div class="formula-box">${esc(raw.inv.map((c) => c.text).join("\n"))}</div></details>
+      <details class="formula"><summary>${CHEV_RIGHT_SVG}<span>${t.viewRawInv}</span></summary><div class="formula-box">${esc(raw.inv.map((c) => c.text).join("\n"))}</div></details>
     </section>`;
   }
 
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(`${glossary.moduleTitle} · ${pageTitle}`, diagram.module)}</h1>
-      <p class="lead">${theory ? "用最小具体输入展示每个函数的计算结果或规格允许的全部结果、拒绝条件与错误反例。" : "用最小具体场景展示每个操作的允许结果、拒绝条件与错误反例，帮助无需 VDM 语法也能核对业务边界。"}</p>
+      <p class="lead">${t.examplesLead(theory)}</p>
       <div class="meta-bar">
         ${backBadge}
         ${compBadge}
         <span>·</span>
-        <span>${theory ? "" : "黄色高亮表示本次调用改写后的新值；"}<code>↦</code> 表示键值映射</span>
+        <span>${theory ? "" : t.highlightNote}<code>↦</code>${t.mapsTo}</span>
       </div>
     </header>
-    ${portCards || (theory ? `<section class="card"><p class="muted">本理论模块没有导出的非定律函数。</p></section>` : "")}
+    ${portCards || (theory ? `<section class="card"><p class="muted">${t.noTheoryFns}</p></section>` : "")}
     ${stateCard}
   `;
 
-  return wrapDocument(`${pageTitle} · ${glossary.moduleTitle}`, width, estimated, body);
+  return wrapDocument(t, `${pageTitle} · ${glossary.moduleTitle}`, width, estimated, body);
 }
 
 export interface WiringOverviewStatus {
@@ -1042,6 +1604,7 @@ export interface WiringOverviewStatus {
 const ROLE_COLORS = ["#1d4ed8", "#0f766e", "#7c3aed", "#b45309", "#0369a1", "#4f46e5"] as const;
 
 export function wiringOverviewHtml(
+  locale: Locale,
   module: QuintModule,
   composition: CompositionDiagram,
   properties: PropertiesDiagram,
@@ -1051,6 +1614,7 @@ export function wiringOverviewHtml(
   contractOps: ReadonlyMap<string, string>,
   status: WiringOverviewStatus,
 ): HtmlPart {
+  const t = TEXT[locale];
   const width = 980;
   const actorByStep = new Map<string, Participant>();
   for (const p of participants) for (const a of p.actions) actorByStep.set(a, p);
@@ -1077,7 +1641,7 @@ export function wiringOverviewHtml(
   const tracks = new Map<string, string[]>();
   for (const s of normalSteps) {
     const meta = glossary.actions.get(s);
-    const groupName = meta?.section ?? actorByStep.get(s)?.name ?? "业务步骤";
+    const groupName = meta?.section ?? actorByStep.get(s)?.name ?? t.businessSteps;
     tracks.set(groupName, [...(tracks.get(groupName) ?? []), s]);
   }
 
@@ -1085,9 +1649,9 @@ export function wiringOverviewHtml(
   const roleChips = [
     ...participants
       .filter((p) => !p.actions.every((a) => crashSteps.has(a)))
-      .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(p.name)}${p.run !== null ? "（会崩溃重启）" : ""}</span>`),
+      .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(p.name)}${p.run !== null ? t.mayCrash : ""}</span>`),
     ...(usedContracts.length > 0
-      ? usedContracts.map((c) => `<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>契约：${esc(contractNames.get(c) ?? c)}&nbsp;↗</span>`)
+      ? usedContracts.map((c) => `<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>${t.contractChip(esc(contractNames.get(c) ?? c))}&nbsp;↗</span>`)
       : []),
   ].join("");
 
@@ -1102,11 +1666,11 @@ export function wiringOverviewHtml(
       const callHtml = calls.map((c) => {
         const cTitle = contractNames.get(c.contract) ?? c.contract;
         if (c.kind === "call") {
-          const opsText = c.ops.map((o) => contractOps.get(`${c.contract}.${o}`) ?? o).join("、");
+          const opsText = c.ops.map((o) => contractOps.get(`${c.contract}.${o}`) ?? o).join(t.listJoin);
           const nodeAttr = c.ops.length === 1 ? ` data-open-node="${esc(c.ops[0]!)}"` : "";
-          return `<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}"${nodeAttr}>调用 ${esc(cTitle)}·${esc(opsText)}&nbsp;↗</span>`;
+          return `<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}"${nodeAttr}>${t.calls(esc(cTitle), esc(opsText))}&nbsp;↗</span>`;
         }
-        return `<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}">读取 ${esc(cTitle)}&nbsp;↗</span>`;
+        return `<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:${esc(c.contract)}">${t.readsContract(esc(cTitle))}&nbsp;↗</span>`;
       }).join("");
       const seq = String(i + 1).padStart(2, "0");
       const flowCue = i < steps.length - 1 ? STEP_ARROW_SVG : "";
@@ -1115,7 +1679,7 @@ export function wiringOverviewHtml(
           <span class="step-top-left">
             <span class="step-index">${seq}</span>
             ${actor ? `<span class="step-actor">${esc(actor.name)}</span>` : ""}
-            ${hasWriteCall ? `<span class="step-contract-dot" title="调用持久契约"></span>` : ""}
+            ${hasWriteCall ? `<span class="step-contract-dot" title="${t.callsPersistent}"></span>` : ""}
           </span>
           ${flowCue}
         </div>
@@ -1126,8 +1690,8 @@ export function wiringOverviewHtml(
     }).join("");
     return `<div class="track">
       <div class="track-head">
-        <span class="track-title">路径 ${idx + 1} · ${esc(trackTitle)}</span>
-        <span class="badge badge-neutral">${steps.length} 步</span>
+        <span class="track-title">${t.path(idx + 1, esc(trackTitle))}</span>
+        <span class="badge badge-neutral">${t.steps(steps.length)}</span>
       </div>
       <div class="step-chain">${nodes}</div>
     </div>`;
@@ -1140,22 +1704,22 @@ export function wiringOverviewHtml(
   const crashStrip = crashSteps.size > 0
     ? `<div class="crash-strip" id="node-step-${safeId([...crashSteps][0]!)}" data-node="step:${esc([...crashSteps][0]!)}">
         <div>
-          <strong style="color:var(--danger-accent)">故障扰动（随时可能发生）：</strong>
-          ${esc(crashNames.join("；"))}
+          <strong style="color:var(--danger-accent)">${t.faults}</strong>
+          ${esc(crashNames.join(t.clauseJoin))}
         </div>
-        <span class="badge badge-danger">进程中断</span>
+        <span class="badge badge-danger">${t.processCrash}</span>
       </div>`
     : "";
 
   const falsified = new Set(status.falsifiedSafety);
   const safetyCards = (properties.conjuncts.length > 0 ? properties.conjuncts : properties.safety !== null ? [properties.safety] : []).map((c, idx) => {
     const info = glossary.properties.get(c.name);
-    const title = info?.title && info.title !== c.name ? info.title : `底线 ${idx + 1}：${c.name}`;
-    const desc = info?.description || c.comment.join(" ") || "必须在模拟的每一步状态中持续成立。";
+    const title = info?.title && info.title !== c.name ? info.title : t.guardrail(idx + 1, c.name);
+    const desc = info?.description || c.comment.join(" ") || t.mustHold;
     const bad = status.simulated && (falsified.has(c.name) || falsified.has("safety"));
     const cardStateCls = !status.simulated ? " pending" : bad ? " failed drill-card" : " passed";
     const badgeCls = !status.simulated ? "badge-neutral" : bad ? "badge-danger" : "badge-ok";
-    const badgeText = !status.simulated ? "待模拟" : bad ? "发现违例 →" : "已通过";
+    const badgeText = !status.simulated ? t.notSimulated : bad ? t.violationFound : t.passed;
     const drillAttr = bad ? ` role="button" tabindex="0" data-open="trace:${esc(module.name)}:violation"` : "";
     return `<div class="safety-card${cardStateCls}" id="node-property-${safeId(c.name)}" data-node="property:${esc(c.name)}"${drillAttr}>
       <div class="safety-title">
@@ -1164,59 +1728,59 @@ export function wiringOverviewHtml(
       </div>
       <div class="safety-desc">${esc(desc)}</div>
       <details class="formula">
-        <summary>${CHEV_RIGHT_SVG}<span>查看 Quint 原公式</span></summary>
+        <summary>${CHEV_RIGHT_SVG}<span>${t.viewQuintFormula}</span></summary>
         <div class="formula-box">${esc(c.text)}</div>
       </details>
     </div>`;
   }).join("");
 
-  const targetPills = properties.targets.map((t) => {
-    const info = glossary.properties.get(t.name);
-    const label = info?.title && info.title !== t.name ? info.title : t.comment[0] ?? t.name;
-    const reached = status.simulated && status.reachedTargets.has(t.name);
+  const targetPills = properties.targets.map((target) => {
+    const info = glossary.properties.get(target.name);
+    const label = info?.title && info.title !== target.name ? info.title : target.comment[0] ?? target.name;
+    const reached = status.simulated && status.reachedTargets.has(target.name);
     if (reached) {
-      return `<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-${safeId(t.name)}" data-node="target:${esc(t.name)}" data-open="trace:${esc(module.name)}:${esc(t.name)}">
+      return `<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-${safeId(target.name)}" data-node="target:${esc(target.name)}" data-open="trace:${esc(module.name)}:${esc(target.name)}">
         <span class="dot-ok"></span>
         <span>${esc(label)}</span>
-        <span class="drill-cue">查看故事板 →</span>
+        <span class="drill-cue">${t.viewStoryboard}</span>
       </span>`;
     }
     const dotCls = !status.simulated ? "dot-pending" : "dot-miss";
-    const stateLabel = !status.simulated ? "待模拟 · 查看条件" : "未到达 · 查看条件";
-    return `<details class="target-detail" id="node-target-${safeId(t.name)}" data-node="target:${esc(t.name)}">
+    const stateLabel = !status.simulated ? t.notSimulatedCondition : t.notReachedCondition;
+    return `<details class="target-detail" id="node-target-${safeId(target.name)}" data-node="target:${esc(target.name)}">
       <summary>
         <span class="${dotCls}"></span>
         <span>${esc(label)}</span>
         <span class="code-id">${stateLabel}</span>
         ${CHEV_RIGHT_SVG}
       </summary>
-      <div class="formula-box">${esc(t.text)}</div>
+      <div class="formula-box">${esc(target.text)}</div>
     </details>`;
   }).join("");
 
   const anyFailed = status.simulated && status.falsifiedSafety.length > 0;
   const overallBadgeCls = !status.simulated ? "badge-neutral" : anyFailed ? "badge-danger drill-link" : "badge-ok";
-  const overallBadgeText = !status.simulated ? "尚未模拟" : anyFailed ? "存在违例 · 查看故事板 →" : "全部通过模拟检查";
+  const overallBadgeText = !status.simulated ? t.notSimulatedYet : anyFailed ? t.violationStoryboard : t.allPassed;
   const overallDrillAttr = anyFailed ? ` role="button" tabindex="0" data-open="trace:${esc(module.name)}:violation"` : "";
   const setupNotice = !status.simulated
-    ? `<div class="info-callout"><strong>如何启用自动模拟与故事板：</strong>在 <code>${esc(module.name)}.qnt</code> 中为每个参与角色补充 <code>pure val participant_&lt;角色名&gt; = Set("动作1", ...)</code> 声明并覆盖全部业务动作；保存后 <code>ssot serve</code> 将自动运行随机模拟并生成故事板。</div>`
+    ? `<div class="info-callout">${t.setupNotice(esc(module.name))}</div>`
     : "";
 
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.title, module.name)}</h1>
-      ${glossary.concern.length > 0 ? `<p class="lead"><strong>核心担心：</strong>${esc(glossary.concern.join(" "))}</p>` : ""}
+      ${glossary.concern.length > 0 ? `<p class="lead"><strong>${t.coreConcern}</strong>${esc(glossary.concern.join(" "))}</p>` : ""}
       <div class="meta-bar">
-        <span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">← 接线总览</span>
-        ${usedContracts.length > 0 ? `<span>涉及契约：</span>${usedContracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}">${esc(contractNames.get(c) ?? c)}&nbsp;↗</span>`).join("")}` : ""}
+        <span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">${t.backToWirings}</span>
+        ${usedContracts.length > 0 ? `<span>${t.contractsInvolved}</span>${usedContracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}">${esc(contractNames.get(c) ?? c)}&nbsp;↗</span>`).join("")}` : ""}
       </div>
     </header>
     ${setupNotice}
     <section class="card">
       <div class="card-head">
         <div>
-          <h2 class="card-title">参与角色与业务流程地图</h2>
-          <p class="card-desc">按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。</p>
+          <h2 class="card-title">${t.flowHeading}</h2>
+          <p class="card-desc">${t.flowDesc}</p>
         </div>
       </div>
       <div class="flow-wrap">
@@ -1227,19 +1791,19 @@ export function wiringOverviewHtml(
     <section class="card">
       <div class="card-head">
         <div>
-          <h2 class="card-title">系统绝对不能打破的底线（${Math.max(properties.conjuncts.length, properties.safety ? 1 : 0)} 条）</h2>
-          <p class="card-desc">${status.simulated ? "由 Quint 随机模拟在每一步状态持续检查。" : "以下底线已在模型中声明，补充参与者声明后将自动执行模拟校验。"}</p>
+          <h2 class="card-title">${t.guardrailsHeading(Math.max(properties.conjuncts.length, properties.safety ? 1 : 0))}</h2>
+          <p class="card-desc">${status.simulated ? t.guardrailsSimulated : t.guardrailsPending}</p>
         </div>
         <span class="badge ${overallBadgeCls}"${overallDrillAttr}>${overallBadgeText}</span>
       </div>
-      ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">本模块未声明安全底线。</p>`}
-      ${properties.targets.length > 0 ? `<div><p class="section-label">关键业务场景覆盖（${status.simulated ? "点击已到达的场景进入极简故事板" : "点击展开各场景的目标条件"}）</p><div class="witness-row">${targetPills}</div></div>` : ""}
+      ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">${t.noGuardrails}</p>`}
+      ${properties.targets.length > 0 ? `<div><p class="section-label">${t.coverageHeading(status.simulated)}</p><div class="witness-row">${targetPills}</div></div>` : ""}
     </section>
-    ${status.gherkin?.source === "authored" ? gherkinCardHtml(status.gherkin) : ""}
+    ${status.gherkin?.source === "authored" ? gherkinCardHtml(t, status.gherkin) : ""}
   `;
 
   const estHeight = 360 + tracks.size * 155 + (crashSteps.size > 0 ? 70 : 0) + Math.ceil(Math.max(1, properties.conjuncts.length) / 2) * 140 + (properties.targets.length > 0 ? 85 : 0);
-  return wrapDocument(`流程与底线 · ${glossary.title}`, width, estHeight, body);
+  return wrapDocument(t, t.wiringDocTitle(glossary.title), width, estHeight, body);
 }
 
 function laneSpanStyle(fromIdx: number, toIdx: number, laneCount: number): string {
@@ -1260,6 +1824,7 @@ function laneSpanStyle(fromIdx: number, toIdx: number, laneCount: number): strin
 }
 
 export function traceHtml(
+  locale: Locale,
   diagram: TraceDiagram,
   glossary: QuintGlossary,
   contractNames: ReadonlyMap<string, string>,
@@ -1269,6 +1834,7 @@ export function traceHtml(
   stateQuotes: ReadonlyMap<string, ReadonlyMap<string, string>>,
   rawFormula: string | null,
 ): HtmlPart {
+  const t = TEXT[locale];
   const { shared: quotes } = quoteScope;
   const columnQuotes = diagram.columns.map((c) => stateQuotes.get(columnVariable(c)) ?? quotes);
   const hasColumns = diagram.columns.length > 0;
@@ -1298,10 +1864,10 @@ export function traceHtml(
 
   const msgLabel = (label: string): string => {
     const space = label.indexOf(" ");
-    if (space < 0) return traceCellText(label, quotes);
+    if (space < 0) return traceCellText(locale, label, quotes);
     const ch = label.slice(0, space), payload = label.slice(space + 1);
     const chName = colLabel(ch);
-    return `${chName} ${traceCellText(payload, quotes)}`;
+    return `${chName} ${traceCellText(locale, payload, quotes)}`;
   };
   const sentAt = new Map<number, (typeof diagram.messages)[number][]>();
   const recvAt = new Map<number, (typeof diagram.messages)[number][]>();
@@ -1312,12 +1878,12 @@ export function traceHtml(
   }
 
   const headHtml = `<div class="swim-head" style="grid-template-columns:${gridCols}">
-    <div style="text-align:center">步</div>
+    <div style="text-align:center">${t.stepHead}</div>
     ${diagram.lanes.map((l) => `<div${l.kind === "contract" ? ` class="drill-link" role="button" tabindex="0" data-open="contract:${esc(l.id)}"` : ""}>
       <span class="lane-title${l.kind === "contract" ? " contract" : ""}">${esc(laneName(l.id))}${l.kind === "contract" ? " ↗" : ""}</span>
-      <span class="lane-sub">${esc(l.kind === "contract" ? "持久化契约" : l.sub.includes("崩溃") ? "会崩溃重启" : "参与角色")}</span>
+      <span class="lane-sub">${esc(l.kind === "contract" ? t.persistentContract : diagram.runs.some((r) => r.lane === l.id) ? t.crashLane : t.participantLane)}</span>
     </div>`).join("")}
-    ${hasColumns ? `<div><span class="lane-title">关键状态变化</span><span class="lane-sub">黄色高亮为本步变更</span></div>` : ""}
+    ${hasColumns ? `<div><span class="lane-title">${t.keyStateChanges}</span><span class="lane-sub">${t.highlightStep}</span></div>` : ""}
   </div>`;
 
   const guides = `<div class="lane-guides" style="grid-template-columns:repeat(${laneCount}, 1fr)">${diagram.lanes.map(() => "<span></span>").join("")}</div>`;
@@ -1329,29 +1895,29 @@ export function traceHtml(
     switch (row.kind) {
       case "folded": {
         estimated += 38;
-        const names = [...new Set(row.actions.map(actionLabel))].join("、");
-        return `<div class="noise-note">已折叠 ${row.steps.length} 步无关步骤（原第 ${row.steps[0]}${row.steps.length > 1 ? `–${row.steps.at(-1)}` : ""} 步：${esc(names)}）</div>`;
+        const names = [...new Set(row.actions.map(actionLabel))].join(t.listJoin);
+        return `<div class="noise-note">${t.folded(row.steps.length, row.steps[0]!, row.steps.length > 1 ? row.steps.at(-1)! : null, esc(names))}</div>`;
       }
       case "initial": {
         estimated += 52;
         const stateCells = hasColumns
-          ? `<div class="cell-state">${diagram.columns.map((c, i) => `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span><span>${esc(traceCellText(row.cells[i]!.text, columnQuotes[i]!))}</span></div>`).join("")}</div>`
+          ? `<div class="cell-state">${diagram.columns.map((c, i) => `<div class="state-kv"><span class="state-k">${t.stateKey(esc(colLabel(c)))}</span><span>${esc(traceCellText(locale, row.cells[i]!.text, columnQuotes[i]!))}</span></div>`).join("")}</div>`
           : "";
         return `<div class="swim-row" style="grid-template-columns:${gridCols}" id="node-step-0" data-node="step:0">
           <div class="cell-step">0</div>
-          <div class="lane-stage${hasColumns ? "" : " no-state"}" style="grid-column:2 / ${2 + laneCount}">${guides}<div class="lane-action"><span class="muted" style="font-size:12.5px">初始状态</span></div></div>
+          <div class="lane-stage${hasColumns ? "" : " no-state"}" style="grid-column:2 / ${2 + laneCount}">${guides}<div class="lane-action"><span class="muted" style="font-size:12.5px">${t.initialState}</span></div></div>
           ${stateCells}
         </div>`;
       }
       case "restart": {
         stepSeq++;
         estimated += 68;
-        const who = row.restarts.map((r) => `${laneName(r.lane)} 崩溃重启：运行 #${r.from} → #${r.to}（进程内进度丢失，持久契约与在途消息保留）`).join("；") || `${actionLabel(row.action)}（进程重启）`;
+        const who = row.restarts.map((r) => t.restart(laneName(r.lane), r.from, r.to)).join(t.clauseJoin) || t.processRestart(actionLabel(row.action));
         const stateCells = hasColumns
           ? `<div class="cell-state">${diagram.columns.map((c, i) => {
               const cell = row.cells[i]!;
-              const text = traceCellText(cell.text, columnQuotes[i]!);
-              return `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
+              const text = traceCellText(locale, cell.text, columnQuotes[i]!);
+              return `<div class="state-kv"><span class="state-k">${t.stateKey(esc(colLabel(c)))}</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
             }).join("")}</div>`
           : "";
         return `<div class="swim-row crash-row" style="grid-template-columns:${gridCols}" id="node-step-${row.step}" data-node="step:${row.step}">
@@ -1373,8 +1939,8 @@ export function traceHtml(
           const opName = row.call.operation ? (contractOps.get(`${row.call.contract}.${row.call.operation}`) ?? row.call.operation) : row.call.label;
           const callQuotes = quoteScope.modules.get(row.call.contract);
           if (callQuotes === undefined) throw new Error(`轨迹调用的 ${row.call.contract} 不是契约模块`);
-          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => traceValueText(a, callQuotes)).join(", ")})` : "";
-          const retText = row.call.result !== null ? `返回：${traceCellText(row.call.result, callQuotes)}` : "";
+          const argsText = row.call.args && row.call.args.length > 0 ? `(${row.call.args.map((a) => traceValueText(locale, a, callQuotes)).join(", ")})` : "";
+          const retText = row.call.result !== null ? t.returns(traceCellText(locale, row.call.result, callQuotes)) : "";
           const toIdx = laneIndex.get(row.call.contract) ?? -1;
           const spanStyle = laneSpanStyle(fromIdx, toIdx, laneCount);
           barHtml = `<div class="action-bar call"${spanStyle ? ` style="${spanStyle}"` : ""}>
@@ -1388,7 +1954,7 @@ export function traceHtml(
           const target = laneName(sent[0]!.to.lane);
           const toIdx = laneIndex.get(sent[0]!.to.lane) ?? -1;
           const spanStyle = laneSpanStyle(fromIdx, toIdx, laneCount);
-          const msgSummary = sent.map((m) => msgLabel(m.label)).join("；");
+          const msgSummary = sent.map((m) => msgLabel(m.label)).join(t.clauseJoin);
           barHtml = `<div class="action-bar msg"${spanStyle ? ` style="${spanStyle}"` : ""}>
             <span class="action-from">${esc(actor)}</span>
             <span class="muted">→</span>
@@ -1406,21 +1972,21 @@ export function traceHtml(
 
         const recvNotes = recv.map((m) => {
           const cls = m.stale !== null ? "stale-banner" : "inflight-banner";
-          return `<div class="${cls}">收到来自「${esc(laneName(m.from.lane))}」的消息：${esc(msgLabel(m.label))}${m.stale !== null ? `（${esc(m.stale)}）` : ""}</div>`;
+          return `<div class="${cls}">${t.received(esc(laneName(m.from.lane)), esc(msgLabel(m.label)), m.stale !== null ? esc(m.stale) : null)}</div>`;
         }).join("");
 
         const tailNotes = row.final
           ? inFlight.map((m) => {
               const cls = m.stale !== null ? "stale-banner" : "inflight-banner";
-              return `<div class="${cls}">仍在网络中尚未送达：${esc(laneName(m.from.lane))} → ${esc(laneName(m.to.lane))}（${esc(msgLabel(m.label))}）${m.stale !== null ? ` · ${esc(m.stale)}` : ""}</div>`;
+              return `<div class="${cls}">${t.inFlight(esc(laneName(m.from.lane)), esc(laneName(m.to.lane)), esc(msgLabel(m.label)), m.stale !== null ? esc(m.stale) : null)}</div>`;
             }).join("")
           : "";
 
         const stateCells = hasColumns
           ? `<div class="cell-state">${diagram.columns.map((c, i) => {
               const cell = row.cells[i]!;
-              const text = traceCellText(cell.text, columnQuotes[i]!);
-              return `<div class="state-kv"><span class="state-k">${esc(colLabel(c))}：</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
+              const text = traceCellText(locale, cell.text, columnQuotes[i]!);
+              return `<div class="state-kv"><span class="state-k">${t.stateKey(esc(colLabel(c)))}</span>${cell.changed ? `<span class="changed">${esc(text)}</span>` : `<span>${esc(text)}</span>`}</div>`;
             }).join("")}</div>`
           : "";
 
@@ -1455,10 +2021,10 @@ export function traceHtml(
         ? `<p class="lead">${esc(leadDetail)}${diagram.question !== null ? ` <strong>${esc(diagram.question)}</strong>` : ""}</p>`
         : ""}
       <div class="meta-bar">
-        <span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wiring:${esc(diagram.module)}">← 返回流程与底线</span>
-        <span class="badge ${diagram.kind === "violation" ? "badge-danger" : "badge-ok"}">${diagram.kind === "violation" ? "违例故事板 · 安全底线被打破" : "场景故事板 · 已验证可到达"}</span>
-        ${diagram.focus.length > 0 ? `<span>聚焦对象：${esc(diagram.focus.join("、"))}</span>` : ""}
-        ${foldedTotal > 0 ? `<span>·</span><span>已自动折叠 ${foldedTotal} 步无关步骤</span>` : ""}
+        <span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wiring:${esc(diagram.module)}">${t.backToWiring}</span>
+        <span class="badge ${diagram.kind === "violation" ? "badge-danger" : "badge-ok"}">${diagram.kind === "violation" ? t.violationBadge : t.witnessBadge}</span>
+        ${diagram.focus.length > 0 ? `<span>${t.focus(esc(diagram.focus.join(t.listJoin)))}</span>` : ""}
+        ${foldedTotal > 0 ? `<span>·</span><span>${t.autoFolded(foldedTotal)}</span>` : ""}
       </div>
     </header>
     <section class="story-card">
@@ -1466,12 +2032,12 @@ export function traceHtml(
       ${rowsHtml}
     </section>
     <details class="formula" style="border-top:none;padding-top:0">
-      <summary>${CHEV_RIGHT_SVG}<span>查看原始模拟来源与底层步序（${esc(diagram.source)}）</span></summary>
-      <div class="formula-box">${esc([rawFormula ? `目标公式：${rawFormula}` : "", `关键步序：${rawSteps}`].filter(Boolean).join("\n"))}</div>
+      <summary>${CHEV_RIGHT_SVG}<span>${t.viewSimulationSource(esc(diagram.source))}</span></summary>
+      <div class="formula-box">${esc([rawFormula ? t.targetFormula(rawFormula) : "", t.keySteps(rawSteps)].filter(Boolean).join("\n"))}</div>
     </details>
   `;
 
-  return wrapDocument(`${diagram.kind === "violation" ? "违例" : "场景"} · ${pageTitle}`, width, estimated, body);
+  return wrapDocument(t, t.traceDocTitle(diagram.kind === "violation", pageTitle), width, estimated, body);
 }
 
 export interface WiringIndexContract {
@@ -1491,11 +2057,12 @@ export interface WiringIndexItem {
   readonly hasViolation: boolean;
 }
 
-export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
+export function wiringsIndexHtml(locale: Locale, items: readonly WiringIndexItem[]): HtmlPart {
+  const t = TEXT[locale];
   const width = 820;
   const cards = items.map((item) => {
     const badgeCls = !item.simulated ? "badge-neutral" : item.hasViolation ? "badge-danger" : "badge-ok";
-    const badgeText = !item.simulated ? "待补充参与者声明" : item.hasViolation ? "发现违例" : "底线全部通过";
+    const badgeText = !item.simulated ? t.participantsMissing : item.hasViolation ? t.indexViolation : t.indexAllPassed;
     return `<section class="card drill-card" role="button" tabindex="0" id="node-${safeId(item.module)}" data-node="${esc(item.module)}" data-open="wiring:${esc(item.module)}">
     <div class="card-head">
       <div>
@@ -1505,25 +2072,25 @@ export function wiringsIndexHtml(items: readonly WiringIndexItem[]): HtmlPart {
       <span class="badge ${badgeCls}">${badgeText}</span>
     </div>
     <div class="tag-row">
-      ${item.contracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c.module)}">契约：${esc(c.title)} ↗</span>`).join("")}
-      <span class="badge badge-neutral">${item.steps} 个步骤</span>
-      <span class="badge badge-neutral">${item.safetyCount} 条底线</span>
-      <span class="badge badge-neutral">${item.targetCount} 个关键场景</span>
-      <span class="drill-cue" style="margin-left:auto">进入流程与底线 →</span>
+      ${item.contracts.map((c) => `<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:${esc(c.module)}">${t.contractChip(esc(c.title))} ↗</span>`).join("")}
+      <span class="badge badge-neutral">${t.stepCount(item.steps)}</span>
+      <span class="badge badge-neutral">${t.guardrailCount(item.safetyCount)}</span>
+      <span class="badge badge-neutral">${t.scenarioCount(item.targetCount)}</span>
+      <span class="drill-cue" style="margin-left:auto">${t.openFlow}</span>
     </div>
   </section>`;
   }).join("");
 
   const body = `
     <header class="header">
-      <h1 class="title">并发与跨组件协作清单</h1>
-      <p class="lead">每张接线图围绕一个具体并发或崩溃担心展开，点击任意卡片进入对应的角色流程地图、安全底线与场景故事板。</p>
+      <h1 class="title">${t.indexHeading}</h1>
+      <p class="lead">${t.indexLead}</p>
       <div class="meta-bar">
-        <span class="badge badge-behavior">接线总览 · Quint</span>
-        <span>共 ${items.length} 张接线图</span>
+        <span class="badge badge-behavior">${t.indexBadge}</span>
+        <span>${t.wiringTotal(items.length)}</span>
       </div>
     </header>
     ${cards}
   `;
-  return wrapDocument("接线总览", width, 200 + items.length * 165, body);
+  return wrapDocument(t, t.indexDocTitle, width, 200 + items.length * 165, body);
 }

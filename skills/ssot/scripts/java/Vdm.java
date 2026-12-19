@@ -1191,7 +1191,7 @@ public class Vdm {
     List<Value> universe(TCType type,int width) throws Exception {
       String key=typeKey(type)+"#"+width;
       List<Value> known=universes.get(key); if(known!=null) return known;
-      if(!visiting.add(key)) throw new UnsupportedOperationException("递归类型不能枚举例子");
+      if(!visiting.add(key)) throw new Unenumerable("recursiveType",null,"递归类型不能枚举例子");
       try {
         List<Value> out=new ArrayList<>();
         TCType t=type; while(t instanceof TCBracketType b) t=b.type;
@@ -1242,7 +1242,7 @@ public class Vdm {
           List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
           for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
         }
-        else throw new UnsupportedOperationException("类型 "+type+" 不能枚举例子");
+        else throw new Unenumerable("unenumerableType",String.valueOf(type),"类型 "+type+" 不能枚举例子");
         out.sort(Comparator.comparingInt(Vdm::size));
         List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
         universes.put(key,kept); return kept;
@@ -1325,6 +1325,19 @@ public class Vdm {
   }
 
   static final class DeadlineExceeded extends RuntimeException {}
+  static final class Unenumerable extends UnsupportedOperationException {
+    final String code, type;
+    Unenumerable(String code,String type,String message) { super(message); this.code=code; this.type=type; }
+  }
+  static J skip(Exception e) {
+    String text=reason(e);
+    for(Throwable t=e;t!=null;t=t.getCause())
+      if(t instanceof Unenumerable u && text.equals(u.getMessage())) {
+        Obj o=put(obj(),"code",s(u.code));
+        return u.type==null?o:put(o,"type",s(u.type));
+      }
+    return put(put(obj(),"code",s("other")),"text",s(text));
+  }
   static long looseDeadlineNs=0;
   static void checkLooseDeadline() {
     if(looseDeadlineNs>0 && System.nanoTime()>looseDeadlineNs) throw new DeadlineExceeded();
@@ -1334,7 +1347,7 @@ public class Vdm {
     Obj x=obj(); put(x,"name",s(tm.name.getName()));
     try { examplesInto(x,tm,in,interpreter); put(x,"skipped",new Nil()); }
     catch(DeadlineExceeded d) { throw d; }
-    catch(Exception e) { put(x,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
+    catch(Exception e) { put(x,"skipped",skip(e)); }
     put(x,"functions",functionExamples(tm,in,interpreter));
     return x;
   }
@@ -1380,7 +1393,7 @@ public class Vdm {
       Obj o=obj(); put(o,"name",s(d.name.getName())); put(o,"location",loc(d.location));
       try { functionInto(o,ex,fnSpec(d,im)); put(o,"skipped",new Nil()); }
       catch(DeadlineExceeded d2) { throw d2; }
-      catch(Exception e) { put(o,"skipped",s(reason(e))); }
+      catch(Exception e) { put(o,"skipped",skip(e)); }
       out.add(o);
     }
     return new Arr(out);
@@ -1390,16 +1403,16 @@ public class Vdm {
     var def=im.defs.stream().filter(x->x.name!=null && x.name.getName().equals(fn) && (x instanceof INExplicitFunctionDefinition || x instanceof com.fujitsu.vdmj.in.definitions.INImplicitFunctionDefinition)).findFirst().orElseThrow();
     List<Param> params=new ArrayList<>();
     if(def instanceof INExplicitFunctionDefinition z) {
-      if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new UnsupportedOperationException("多态函数不能枚举例子");
-      if(z.paramPatternList.size()>1) throw new UnsupportedOperationException("柯里化函数不能枚举例子");
-      if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new UnsupportedOperationException("函数体尚未规定（is not yet specified），没有可计算的结果");
+      if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"多态函数不能枚举例子");
+      if(z.paramPatternList.size()>1) throw new Unenumerable("curried",null,"柯里化函数不能枚举例子");
+      if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"函数体尚未规定（is not yet specified），没有可计算的结果");
       var ps=z.paramPatternList.isEmpty()?new com.fujitsu.vdmj.in.patterns.INPatternList():z.paramPatternList.get(0);
       for(int i=0;i<ps.size();i++) params.add(new Param(ps.get(i).toString(),ps.get(i),z.type.parameters.get(i)));
       return new FnSpec(fn,d,params,null,z.type.result,z.precondition,null,z.body,false);
     }
     var z=(com.fujitsu.vdmj.in.definitions.INImplicitFunctionDefinition)def;
-    if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new UnsupportedOperationException("多态函数不能枚举例子");
-    if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new UnsupportedOperationException("函数体尚未规定（is not yet specified），没有可计算的结果");
+    if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"多态函数不能枚举例子");
+    if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"函数体尚未规定（is not yet specified），没有可计算的结果");
     for(var group:z.parameterPatterns) for(var p:group.patterns) params.add(new Param(p.toString(),p,group.type));
     return new FnSpec(fn,d,params,z.result.pattern,z.result.type,z.precondition,z.body==null?z.postcondition:null,z.body,z.body==null);
   }
@@ -1614,7 +1627,7 @@ public class Vdm {
       Obj o=obj(); put(o,"name",s(op.name.getName())); put(o,"location",loc(op.location));
       try { operationExamples(o,ex,op,inop,fields,valid); put(o,"skipped",new Nil()); }
       catch(DeadlineExceeded d2) { throw d2; }
-      catch(Exception e) { put(o,"skipped",s(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())); }
+      catch(Exception e) { put(o,"skipped",skip(e)); }
       opsOut.add(o);
     }
     put(x,"operations",new Arr(opsOut));

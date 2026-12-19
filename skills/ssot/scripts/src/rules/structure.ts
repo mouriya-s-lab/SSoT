@@ -119,16 +119,29 @@ function groups(s: Structure): Diagnostic[] {
 
 function codeRefs(s: Structure): Diagnostic[] {
   const out: Diagnostic[] = [];
-  for (const e of s.elements.values()) {
-    const value = e.metadata[CODE_REF_METADATA];
-    if (value === undefined) continue;
+  const reported = new Set<string>();
+  const validate = (e: C4Element, value: string | readonly string[], at: C4Element["at"]): void => {
     const kind = parseElementKind(e.kind);
     if (kind === "actor" || (kind === "system" && hasTag(e, TAG_EXTERNAL))) {
-      out.push(diag("struct.code-ref", element(e.fqn), e.at, `metadata ${CODE_REF_METADATA} 只能标在非 #external 的 system、container、store 或 component 上`));
-      continue;
+      out.push(diag("struct.code-ref", element(e.fqn), at, `metadata ${CODE_REF_METADATA} 只能标在非 #external 的 system、container、store 或 component 上`));
+      reported.add(e.fqn);
+      return;
     }
-    if (parseCodeRefValue(value) === null)
-      out.push(diag("struct.code-ref", element(e.fqn), e.at, `metadata ${CODE_REF_METADATA} 只能写非空路径字符串或非空路径字符串列表`));
+    if (parseCodeRefValue(value) === null) {
+      out.push(diag("struct.code-ref", element(e.fqn), at, `metadata ${CODE_REF_METADATA} 只能写非空路径字符串或非空路径字符串列表`));
+      reported.add(e.fqn);
+    }
+  };
+  for (const entry of s.codeRefEntries) {
+    const e = s.elements.get(entry.element);
+    if (e === undefined) continue;
+    validate(e, entry.values, entry.at ?? e.at);
+  }
+  for (const e of s.elements.values()) {
+    if (reported.has(e.fqn)) continue;
+    const value = e.metadata[CODE_REF_METADATA];
+    if (value === undefined) continue;
+    validate(e, value, e.at);
   }
   return out;
 }

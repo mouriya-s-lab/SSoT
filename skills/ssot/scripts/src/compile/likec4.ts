@@ -92,6 +92,12 @@ export interface C4View {
   readonly at: Position | null;
 }
 
+export interface C4CodeRefEntry {
+  readonly element: string;
+  readonly values: readonly string[];
+  readonly at: Position | null;
+}
+
 export interface Structure {
   readonly elements: ReadonlyMap<string, C4Element>;
   readonly deployments: ReadonlyMap<string, C4DeploymentPlacement>;
@@ -99,6 +105,7 @@ export interface Structure {
   readonly views: readonly C4View[];
   /** `views { ... }` 块里写在视图之外的样式规则；它们作用到块内的每张视图。 */
   readonly viewBlockRules: readonly C4ViewRule[];
+  readonly codeRefEntries: readonly C4CodeRefEntry[];
   readonly spec: {
     readonly elementKinds: readonly string[];
     readonly relationKinds: readonly string[];
@@ -203,6 +210,60 @@ function writtenViewRules(compiler: unknown): { readonly views: ReadonlyMap<stri
   return { views, blocks };
 }
 
+function metadataStringValue(node: unknown): string {
+  const rec = asRecord(node);
+  if (typeof rec?.text === "string") return rec.text;
+  if (typeof rec?.markdown === "string") return rec.markdown;
+  return "";
+}
+
+function writtenCodeRefs(compiler: unknown): readonly C4CodeRefEntry[] {
+  const out: C4CodeRefEntry[] = [];
+  for (const document of documentsOf(compiler)) {
+    const doc = asRecord(document);
+    const ast = asRecord(asRecord(doc?.parseResult)?.value);
+    if (ast?.$type !== "LikeC4Grammar") continue;
+    const uri = typeof doc?.uri === "string" ? doc.uri : doc?.uri === undefined ? null : String(doc.uri);
+    if (uri === null || !uri.startsWith("file:")) continue;
+    const file = fileURLToPath(uri);
+    const walk = (item: unknown, prefix: string): void => {
+      const node = asRecord(item);
+      if (node === null) return;
+      let fqn: string | null = null;
+      if (node.$type === "Element" && typeof node.name === "string") {
+        fqn = prefix ? `${prefix}.${node.name}` : node.name;
+      } else if (node.$type === "ExtendElement") {
+        const refText = asRecord(asRecord(node.element)?.$cstNode)?.text;
+        if (typeof refText === "string" && refText.trim() !== "") fqn = refText.trim();
+      }
+      if (fqn === null) return;
+      const body = asRecord(node.body);
+      for (const prop of Array.isArray(body?.props) ? body.props : []) {
+        const propRec = asRecord(prop);
+        if (propRec?.$type !== "MetadataBody") continue;
+        for (const attr of Array.isArray(propRec.props) ? propRec.props : []) {
+          const attrRec = asRecord(attr);
+          if (attrRec?.$type !== "MetadataAttribute" || attrRec.key !== "codeRef") continue;
+          const valRec = asRecord(attrRec.value);
+          let values: string[] = [];
+          if (valRec?.$type === "MarkdownOrString") {
+            values = [metadataStringValue(valRec)];
+          } else if (valRec?.$type === "MetadataArray") {
+            values = (Array.isArray(valRec.values) ? valRec.values : []).map(metadataStringValue);
+          }
+          out.push({ element: fqn, values, at: rulePosition(attrRec, file) });
+        }
+      }
+      for (const child of Array.isArray(body?.elements) ? body.elements : []) walk(child, fqn);
+    };
+    for (const model of Array.isArray(ast.models) ? ast.models : []) {
+      const modelRec = asRecord(model);
+      for (const el of Array.isArray(modelRec?.elements) ? modelRec.elements : []) walk(el, "");
+    }
+  }
+  return out;
+}
+
 const LIKEC4_EXTENSIONS: readonly string[] = [".c4", ".likec4", ".like-c4"];
 const LIKEC4_SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", ".git", ".svn", ".yarn", ".pnpm"]);
 
@@ -272,6 +333,7 @@ interface SerializedC4Ok {
     readonly relations: readonly C4Relation[];
     readonly views: readonly C4View[];
     readonly viewBlockRules: readonly C4ViewRule[];
+    readonly codeRefEntries: readonly C4CodeRefEntry[];
     readonly spec: Structure["spec"];
   };
 }
@@ -282,7 +344,7 @@ function c4CacheKey(root: string, files: readonly string[]): string | null {
   if (!cacheEnabled()) return null;
   try {
     const hasher = new Bun.CryptoHasher("sha256");
-    hasher.update("likec4-v1\0");
+    hasher.update("likec4-v2\0");
     for (const file of files) {
       hasher.update(`${relative(root, file)}\0`);
       hasher.update(readFileSync(file));
@@ -306,6 +368,7 @@ function encodeC4Cache(result: C4Result, files: readonly string[]): string {
           relations: result.structure.relations,
           views: result.structure.views,
           viewBlockRules: result.structure.viewBlockRules,
+          codeRefEntries: result.structure.codeRefEntries,
           spec: result.structure.spec,
         },
       };
@@ -342,6 +405,7 @@ function decodeC4Cache(raw: string, files: readonly string[]): C4Result {
       relations: parsed.structure.relations,
       views: parsed.structure.views,
       viewBlockRules: parsed.structure.viewBlockRules,
+      codeRefEntries: parsed.structure.codeRefEntries,
       spec: parsed.structure.spec,
     },
   };
@@ -451,6 +515,7 @@ async function compileFiles(files: readonly string[]): Promise<C4Result> {
       at: position(ls.locate({ relation: r.id })),
     }));
     const written = writtenViewRules(compiler);
+    const codeRefEntries = writtenCodeRefs(compiler);
     const views: C4View[] = [...model.views()].map((v) => {
       const at = position(ls.locate({ view: v.id }));
       return {
@@ -496,6 +561,7 @@ async function compileFiles(files: readonly string[]): Promise<C4Result> {
         relations,
         views,
         viewBlockRules: written.blocks,
+        codeRefEntries,
         spec: {
           elementKinds: Object.keys(spec.elements ?? {}),
           relationKinds: Object.keys(spec.relationships ?? {}),

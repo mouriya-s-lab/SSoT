@@ -215,7 +215,7 @@ export interface WorkbenchPO {
   readonly number: number;
   readonly kind: string;
   readonly name: string;
-  readonly status: "PROVABLE" | "MAYBE" | "FAILED" | "UNPROVED" | "UNCHECKED" | "TIMEOUT";
+  readonly status: "PROVABLE" | "MAYBE" | "FAILED" | "UNPROVED" | "UNCHECKED" | "TIMEOUT" | "EXPLODED";
   readonly location: string | null;
   readonly counterexample: Readonly<Record<string, string>>;
   readonly message: string | null;

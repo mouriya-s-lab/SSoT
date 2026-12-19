@@ -41,6 +41,8 @@ export const RULES = {
   "replay.model": "quint",
   "contract.body": "vdm", // 显式体出现局部可变变量、赋值或循环（error）
   "spec.implicit": "vdm",
+  "spec.arity": "vdm",
+  "spec.po-space": "vdm",
   "replay.frame": "quint", // ext rd 分量或未写分量在前后状态不相等（error）
   "replay.initial": "quint", // 轨迹初态不满足 VDM init（error）
   "behavior.init": "quint", // 状态变量没有用生成的 <模块>::initial 初始化（error）

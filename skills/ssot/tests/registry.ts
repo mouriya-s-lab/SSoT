@@ -37,6 +37,7 @@ import { mutations as readingLinks, verifyDesignLinks, verifyStructureLinks } fr
 import { mutations as requirements, statusCases as requirementStatusCases, verifyRequirementRecognizer, verifyRequirementRefsRender } from "./cases/requirements";
 import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, verifyModelComposition, verifyModelDiamond, verifyModelEligibility, verifyModelGeneration, verifyQuintNames } from "./cases/model";
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
+import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
@@ -74,7 +75,7 @@ export interface TestTask {
   readonly run: () => Promise<Outcome>;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...purefn, ...readingLinks];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...purefn, ...readingLinks];
 
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
@@ -686,6 +687,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
         const checks = await verifyChangesReadings();
         return { id: "changes-readings", expect: "-", ok: true, line: `${checks} 项 ssot changes 解释层（消解/放宽解释名、逐解释定义层条目、--reading、--json 解释名、未知解释用法错误）断言通过` };
       },
+    },
+    {
+      id: "spec-limits-e2e",
+      run: async (): Promise<Outcome> =>
+        settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} 项 spec.arity 与 spec.po-space 的 gen/check/status/缓存与 EXPLODED 呈现端到端断言通过`),
     },
     {
       id: "manuals",

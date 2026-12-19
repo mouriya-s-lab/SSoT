@@ -286,6 +286,7 @@ body { width: ${width}px; }
 
 function poBadge(obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
   if (obligations.some((o) => o.status === "FAILED")) return { text: "发现证明反例", cls: "badge-danger" };
+  if (obligations.some((o) => o.status === "EXPLODED")) return { text: "组合空间超限", cls: "badge-danger" };
   if (obligations.length === 0) return { text: "已定义", cls: "badge-neutral" };
   if (obligations.every((o) => o.status === "PROVABLE")) return { text: "全部已证明", cls: "badge-ok" };
   return { text: "已通过采样校验", cls: "badge-ok" };
@@ -294,11 +295,13 @@ function poBadge(obligations: readonly BoxObligation[]): { readonly text: string
 function poTextSummary(obligations: readonly BoxObligation[]): string {
   if (obligations.length === 0) return "无证明义务";
   const failed = obligations.filter((o) => o.status === "FAILED").length;
+  const exploded = obligations.filter((o) => o.status === "EXPLODED").length;
   const provable = obligations.filter((o) => o.status === "PROVABLE").length;
   const maybe = obligations.filter((o) => o.status === "MAYBE").length;
-  const rest = obligations.length - failed - provable - maybe;
+  const rest = obligations.length - failed - exploded - provable - maybe;
   return [
     failed > 0 ? `${failed} 条反例` : "",
+    exploded > 0 ? `${exploded} 条超限` : "",
     provable > 0 ? `${provable} 条已证` : "",
     maybe > 0 ? `${maybe} 条采样无反例` : "",
     rest > 0 ? `${rest} 条待证` : "",
@@ -586,7 +589,7 @@ export function theorySummaryHtml(
 
   const moduleBoxPOs: BoxObligation[] = obligations.map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
   const overallPO = poBadge(moduleBoxPOs);
-  const failedPOs = obligations.filter((o) => o.status === "FAILED");
+  const failedPOs = obligations.filter((o) => o.status === "FAILED" || o.status === "EXPLODED");
 
   const depText = imports.length > 0
     ? `<span>·</span><span>依赖理论：</span>${imports.map((i) => `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
@@ -706,7 +709,7 @@ export function theorySummaryHtml(
     const info = glossary.callables.get(law.name);
     const lawTitle = info?.title ?? law.name;
     const tpSuffix = formatTypeParams(law.typeParams);
-    const hasFailed = law.obligations.some((o) => o.status === "FAILED");
+    const hasFailed = law.obligations.some((o) => o.status === "FAILED" || o.status === "EXPLODED");
     const hasChecked = law.obligations.some((o) => o.status === "PROVABLE" || o.status === "MAYBE");
     const cardCls = hasFailed ? " failed" : hasChecked ? " passed" : " pending";
     const badge = poBadge(law.obligations);

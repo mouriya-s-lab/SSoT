@@ -25,6 +25,9 @@ export function obligationRules(
         diagnostics.push(diag("contract.po", subject, vdmPosition(po.location), `${details}; counterexample: ${bindings || "(no bindings)"}`));
         break;
       }
+      case "EXPLODED":
+        diagnostics.push(diag("spec.po-space", subject, vdmPosition(po.location), `${details}；证明义务绑定组合空间超过上限，禁止继续平铺独立自由参数，请将相关参数收拢为结构化 record 类型或拆分规约`));
+        break;
       case "UNPROVED":
       case "MAYBE":
       case "UNCHECKED":

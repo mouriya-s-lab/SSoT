@@ -828,6 +828,7 @@ function createCanvasController(ctx) {
       pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "：" + baseText : ""));
       pill.style.left = pos.x + "px";
       pill.style.top = pos.y + "px";
+      if (edge.labelRect) pill.style.maxWidth = edge.labelRect.width + "px";
       pill.innerHTML =
         '<span class="wb-edge-pill-num"></span>' +
         '<span class="wb-edge-pill-text">' + esc(baseText || (srcTitle + " → " + tgtTitle)) + "</span>" +

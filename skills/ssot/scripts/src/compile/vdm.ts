@@ -237,7 +237,7 @@ export interface VdmImplicitCall {
   readonly location: VdmLocation;
 }
 
-export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED" | "TIMEOUT";
+export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED" | "TIMEOUT" | "EXPLODED";
 
 export interface ProofObligation {
   readonly number: number;

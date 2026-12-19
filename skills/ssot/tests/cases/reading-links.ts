@@ -48,7 +48,7 @@ async function ssot(args: readonly string[]): Promise<Ran> {
 
 function git(dir: string, args: readonly string[]): Ran {
   const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  return { code: r.exitCode ?? -1, out: r.stdout.toString() + r.stderr.toString() };
 }
 
 function design(prefix: string): string {

@@ -53,6 +53,7 @@ import { evalCommand, parseEvalArgs } from "./src/evalcmd";
 import { hintRules } from "./src/rules/hints";
 import { requirementRules } from "./src/rules/requirements";
 import { initialRules } from "./src/rules/init";
+import { arityRules } from "./src/rules/arity";
 import { explainedInitRules, implicitRules, settleInit } from "./src/rules/implicit";
 import { setup } from "./src/setup";
 import { type Status, deriveStatus } from "./src/status";
@@ -183,6 +184,7 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
   if (project) {
     const cycles = importCycleRules(project, subjectOf);
     diagnostics.push(...cycles);
+    diagnostics.push(...arityRules(project, subjectOf));
     if (buildOutputs && cycles.length === 0 && !initExplained) {
       if (typecheckContract) {
         const settled = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);

@@ -330,7 +330,7 @@ export async function buildSite(structure: string): Promise<SiteBuild> {
         const poTotal = c.obligations.length;
         const poProvable = c.obligations.filter((o) => o.status === "PROVABLE").length;
         const poMaybe = c.obligations.filter((o) => o.status === "MAYBE").length;
-        const poFailed = c.obligations.filter((o) => o.status === "FAILED").length;
+        const poFailed = c.obligations.filter((o) => o.status === "FAILED" || o.status === "EXPLODED").length;
         const modDiags = diagnostics.filter((d) => d.subject.kind === "theory" && d.subject.module === c.module);
         const diagnosticErrorCount = modDiags.filter((d) => d.severity === "error").length;
         const diagnosticWarningCount = modDiags.filter((d) => d.severity === "warning").length;
@@ -639,7 +639,7 @@ function c4LevelOf(s: Structure, view: C4View): C4LevelTag {
 
 function poSummaryStatusOf(obligations: readonly ProofObligation[], moduleName: string): PoSummaryStatus {
   const mine = obligations.filter((o) => o.module === moduleName);
-  if (mine.some((o) => o.status === "FAILED")) return "failed";
+  if (mine.some((o) => o.status === "FAILED" || o.status === "EXPLODED")) return "failed";
   if (mine.length > 0 && mine.every((o) => o.status === "PROVABLE")) return "provable";
   if (mine.some((o) => o.status === "PROVABLE" || o.status === "MAYBE")) return "sampled";
   return "defined";

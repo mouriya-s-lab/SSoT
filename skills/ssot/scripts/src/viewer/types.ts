@@ -195,6 +195,7 @@ export interface WorkbenchElement {
   readonly description: string;
   readonly tags: readonly string[];
   readonly group: string | null;
+  readonly codeRefs: readonly string[];
   readonly parent: string | null;
   readonly children: readonly string[];
   readonly iconSvg: string | null;

@@ -11,6 +11,30 @@ export const TAG_BUSINESS = "business";
 export const TAG_EXTERNAL = "external";
 /** 元素 metadata 里声明所属分组的键：分组是模型事实，每张逻辑图都按这一处声明画出。 */
 export const GROUP_METADATA = "group";
+export const CODE_REF_METADATA = "codeRef";
+
+export function parseCodeRefValue(value: string | readonly string[]): readonly string[] | null {
+  const raw = typeof value === "string" ? [value] : value;
+  if (raw.length === 0) return null;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") return null;
+    const trimmed = item.trim();
+    if (trimmed === "") return null;
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+export function elementCodeRefs(e: C4Element): readonly string[] {
+  const value = e.metadata[CODE_REF_METADATA];
+  if (value === undefined) return [];
+  return parseCodeRefValue(value) ?? [];
+}
 
 export function parseElementKind(k: string): ElementKind | null {
   return ELEMENT_KINDS.find((kind) => kind === k) ?? null;

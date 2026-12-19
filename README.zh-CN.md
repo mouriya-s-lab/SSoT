@@ -179,9 +179,9 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 全量检查设计：需求清单、三种载体、`.gen/` 新鲜度、模拟、覆盖目标、轨迹回放与证明义务 |
 | `ssot render` | 从 C4 视图到接线轨迹导出全部 PNG 图，并列出 `<路径>\t<id>` |
-| `ssot serve` | 把面向人读的图写成 Artideck 交互页面，设计文件改动后自动重画 |
+| `ssot serve` | 把面向人读的图写成 Artideck 交互页面，设计文件改动后自动重画；`--lang en` 写出英文页面（`html/ssot-<设计目录>--en`），叠加 `<design>/explain/en/` 下的英文讲解 |
 | `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
-| `ssot explain` | 核查、写入与清理 `<design>/explain/` 中的讲解 |
+| `ssot explain` | 核查、写入与清理 `<design>/explain/` 中的讲解；加 `--lang en` 时处理 `<design>/explain/en/` 下的英文讲解 |
 | `ssot eval` | 在原样 VDM 规格中对表达式求值 |
 | `ssot status` | 报告下一步要做的 `{skill, scope, reason}`，或说明没有前沿 |
 | `ssot changes` | 给某个 git 版本之后的每处设计改动定类，并列出受影响的下游 |

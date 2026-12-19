@@ -188,9 +188,9 @@ An answer the designer has not yet chosen is written as reading variants: a file
 | `ssot gen` | Regenerates `.gen/structure*.json` and `.gen/contract*.qnt` from the structure, theory and contract sources |
 | `ssot check` | Checks the whole design: requirement list, the three carriers, `.gen/` freshness, simulation, coverage targets, trace replay and proof obligations |
 | `ssot render` | Exports every PNG diagram, from C4 views down to wiring traces, and lists `<path>\t<id>` |
-| `ssot serve` | Serves the human-facing diagrams as an interactive Artideck page that redraws when a design file changes |
+| `ssot serve` | Serves the human-facing diagrams as an interactive Artideck page that redraws when a design file changes; `--lang en` serves an English page (`html/ssot-<design dir>--en`) that overlays the English explanations under `<design>/explain/en/` |
 | `ssot gherkin` | Derives Gherkin specifications from the compiled modules and `explain/` |
-| `ssot explain` | Checks, writes and prunes the explanations under `<design>/explain/` |
+| `ssot explain` | Checks, writes and prunes the explanations under `<design>/explain/`; with `--lang en` it works on the English explanations under `<design>/explain/en/` |
 | `ssot eval` | Evaluates a VDM expression against the unmodified specification |
 | `ssot status` | Reports the next `{skill, scope, reason}` to work on, or that there is no frontier |
 | `ssot changes` | Classifies each design change since a git revision and lists what is downstream of it |

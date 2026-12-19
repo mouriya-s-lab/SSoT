@@ -152,30 +152,36 @@ end gauge
 
 const CAPPED = `module capped
 exports
+  types
+    struct Pair
   operations
-    early : set of nat * set of nat * set of nat ==> nat;
-    late : set of nat * set of nat * set of nat ==> nat;
+    early : Pair ==> nat;
+    late : Pair ==> nat;
     edge : set of nat ==> nat
 definitions
+types
+  Pair :: p : set of nat
+          q : set of nat
 state Big of
   a : set of nat
   b : set of nat
   c : set of nat
-init s == s = mk_Big({}, {}, {})
+  d : set of nat
+init s == s = mk_Big({}, {}, {}, {})
 end
 operations
-  early(p : set of nat, q : set of nat, r : set of nat) x : nat
-  ext rd a rd b rd c
+  early(arg : Pair) x : nat
+  ext rd a rd b rd c rd d
   post x <= 1;
 
-  late(p : set of nat, q : set of nat, r : set of nat) x : nat
-  ext rd a rd b rd c
-  pre card p = 2 and card q = 2 and card r = 2 and card a = 2 and card b = 2 and card c = 2
+  late(arg : Pair) x : nat
+  ext rd a rd b rd c rd d
+  pre card arg.p = 2 and card arg.q = 2 and card a = 2 and card b = 2 and card c = 2 and card d = 2
   post x <= 1;
 
   edge(p : set of nat) x : nat
-  ext rd a rd b rd c
-  pre card p = 2 and card a = 2 and card b = 2 and card c = 2
+  ext rd a rd b rd c rd d
+  pre card p = 2 and card a = 2 and card b = 2 and card c = 2 and card d = 2
   post x <= 1;
 end capped
 `;

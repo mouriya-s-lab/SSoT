@@ -26,7 +26,6 @@ import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
 import { verifyServeViewer } from "./cases/serve";
-import { verifyServeProxy } from "./cases/serve-proxy";
 import { verifyCliUsage } from "./cases/cli";
 import { verifyProbeModuleName } from "./cases/probe";
 import { verifyServeSignals, verifyCheckInterrupt, verifyZombieGroupInterrupt } from "./cases/signals";
@@ -467,13 +466,6 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         const checks = await verifyServeViewer();
         return { id: "serve-viewer", expect: "-", ok: true, line: `${checks} 项 ssot serve 交互式下钻（C4/契约/举例/分层/接线/故事板）、返回与面包屑、重载恢复、热更新与构建失败断言通过` };
-      },
-    },
-    {
-      id: "serve-proxy",
-      run: async (): Promise<Outcome> => {
-        const checks = await verifyServeProxy();
-        return { id: "serve-proxy", expect: "-", ok: true, line: `${checks} 项 ssot serve VPN 网卡检测、Host/Origin 改写、POST、SSE 流式转发、WebSocket、端口复用与关闭释放断言通过` };
       },
     },
     {

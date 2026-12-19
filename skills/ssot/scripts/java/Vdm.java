@@ -38,6 +38,7 @@ import com.fujitsu.vdmj.runtime.*;
 import com.fujitsu.vdmj.messages.*;
 import com.fujitsu.vdmj.values.*;
 import java.io.*;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.function.Function;
 
@@ -1885,6 +1886,22 @@ public class Vdm {
       values.possibleValues.put(key,list);
     }
   }
+  static final long MAX_PO_COMBINATIONS = 500_000L;
+  static String poCombinationError(StrategyResults values) {
+    if (values == null || values.possibleValues == null || values.possibleValues.isEmpty()) return null;
+    BigInteger product = BigInteger.ONE;
+    TreeMap<String, Integer> sizes = new TreeMap<>();
+    for (var entry : values.possibleValues.entrySet()) {
+      int sz = entry.getValue().size();
+      if (sz == 0) return null;
+      sizes.put(entry.getKey().split(":", 2)[0], sz);
+      product = product.multiply(BigInteger.valueOf(sz));
+    }
+    if (product.compareTo(BigInteger.valueOf(MAX_PO_COMBINATIONS)) <= 0) return null;
+    List<String> parts = new ArrayList<>(sizes.size());
+    for (var entry : sizes.entrySet()) parts.add(entry.getKey() + "=" + entry.getValue());
+    return "QuickCheck binding space exceeds limit " + MAX_PO_COMBINATIONS + " (" + product + " combinations: " + String.join(", ", parts) + ")";
+  }
   static void checkWithin(QuickCheck qc,ProofObligation p,StrategyResults values) throws InterruptedException {
     if(timeoutMillis<=0) { qc.checkObligation(p,values); return; }
     ConsoleExecTimer timer=new ConsoleExecTimer(timeoutMillis);
@@ -2283,7 +2300,7 @@ public class Vdm {
     }
     Collections.sort(defs);
     StringBuilder key = new StringBuilder();
-    key.append("po-v1\0").append(modName).append('\0').append(p.kind.name()).append('\0')
+    key.append("po-v2\0").append(modName).append('\0').append(p.kind.name()).append('\0')
        .append(p.name).append('\0').append(invariantsAssumed).append('\0').append(p.getSource()).append('\0');
     for (String d : defs) key.append(d).append('\0');
     return sha256Hex(key.toString());
@@ -2298,6 +2315,7 @@ public class Vdm {
     if(checkModules!=null) obligations.removeIf(p->!inSlice(p.location.module));
     if(checkLaws!=null) obligations.removeIf(p->p.kind!=POType.FUNC_POST_CONDITION || !checkLaws.contains(p.name.split(";")[0].trim()));
     Map<ProofObligation,List<String>> emptyBindings=new IdentityHashMap<>();
+    Map<ProofObligation,String> explodedPos=new IdentityHashMap<>();
     Map<ProofObligation,CachedPo> cachedPos=new IdentityHashMap<>();
     String cacheDir=(samplesFile==null && timeoutMillis<=0)?activeCacheDir:null;
     if(!obligations.isEmpty()) {
@@ -2351,14 +2369,21 @@ public class Vdm {
             else {
               try { sampled(p,values,samples,interpreter); } finally { interpreter.setDefaultName(defaultName); }
               emptyBindings.put(p,values.possibleValues.entrySet().stream().filter(e->e.getValue().isEmpty()).map(e->e.getKey().split(":",2)[0]).sorted().toList());
-              checkWithin(qc,p,values);
+              String exploded=poCombinationError(values);
+              if(exploded!=null) explodedPos.put(p,exploded);
+              else checkWithin(qc,p,values);
             }
             if(cacheDir!=null) {
               String key=poKeys.get(p);
               if(key!=null) {
-                TreeMap<String,String> cex=new TreeMap<>();
-                if(p.counterexample!=null) p.counterexample.entrySet().forEach(e->cex.put(e.getKey().toString(),e.getValue().toString()));
-                poCachePut(cacheDir,key,new CachedPo(p.status.name(),p.message,p.qualifier,emptyBindings.getOrDefault(p,List.of()),cex));
+                String exploded=explodedPos.get(p);
+                if(exploded!=null) {
+                  poCachePut(cacheDir,key,new CachedPo("EXPLODED",exploded,null,emptyBindings.getOrDefault(p,List.of()),new TreeMap<>()));
+                } else {
+                  TreeMap<String,String> cex=new TreeMap<>();
+                  if(p.counterexample!=null) p.counterexample.entrySet().forEach(e->cex.put(e.getKey().toString(),e.getValue().toString()));
+                  poCachePut(cacheDir,key,new CachedPo(p.status.name(),p.message,p.qualifier,emptyBindings.getOrDefault(p,List.of()),cex));
+                }
               }
             }
           }
@@ -2375,6 +2400,13 @@ public class Vdm {
         Obj bindings=obj();
         hit.counterexample().forEach((k,v)->put(bindings,k,s(v)));
         put(x,"counterexample",bindings);
+        return x;
+      }
+      String exploded=explodedPos.get(p);
+      if(exploded!=null) {
+        put(x,"status",s("EXPLODED")); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(exploded)); put(x,"qualifier",s(null));
+        put(x,"emptyBindings",new Arr(emptyBindings.getOrDefault(p,List.of()).stream().map(Vdm::s).toList()));
+        put(x,"counterexample",obj());
         return x;
       }
       put(x,"status",s(p.status.name())); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(p.message)); put(x,"qualifier",s(p.qualifier));

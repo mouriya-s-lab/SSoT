@@ -9,9 +9,8 @@ description: SSoT 核心操作手册（必读）：三层单向建模、入口�
 
 > [!WARNING]
 > 1. **读写隔离**：主会话、写作与评审只读设计目录、用户需求原文与批注、本 skill 树、`ssot:reader` 与 `ssot:hotspot` 报告；严禁读业务代码、测试、配置、旧文档、git diff 或 issue 堆栈（代码/旧文档归 `ssot:reader`，热点/commit/issue 归 `ssot:hotspot`）。
-> 2. **回环安全**：远程访问 `ssot serve` 经自动 VPN 代理；严禁向 `adeck start` 传非回环 `--host`（会开启 `?key=` 认证）。
-> 3. **子代理边界**：子代理严禁启动 `ssot serve`。
-> 4. **无过程状态**：不保存“已确认/已评审/已判断”记录；画板评论不进设计目录。
+> 2. **子代理边界**：子代理严禁启动 `ssot serve`。
+> 3. **无过程状态**：不保存“已确认/已评审/已判断”记录；画板评论不进设计目录。
 
 ## SSOT-1 入口路由、三层模型与核心原则
 
@@ -77,7 +76,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `工具缺陷` | 文件无错但图画错（不符、框/带子/文字遮挡、违背副标题/图例） | 交用户附图 id/文件名与图/设计位置，不改设计迁就图 | 否 |
 | `需用户拍板` | 模糊选型、无来源或冲突来源的注释/定义矛盾、需求澄清 | 交用户决策（附区分场景与方案） | 挂起 |
 
-- **预览与评论**：主会话全程后台跑 `ssot serve`（多解释各起），回复附页面与 VPN 链接，提图写路由与标题；缺 `adeck` 装自 <https://artideck.dev>（`SERVE-1`）。评论用 `adeck comment list/reply`，仅用户确认后 `resolve`（`SERVE-2`）。
+- **预览与评论**：主会话全程后台跑 `ssot serve`（多解释各起），回复附页面链接，提图写路由与标题；缺 `adeck` 装自 <https://artideck.dev>（`SERVE-1`）。评论用 `adeck comment list/reply`，仅用户确认后 `resolve`（`SERVE-2`）。
 - **讲解分离**：载体不夹写面向读者的长篇讲解，仅保留 `SERVE-3` 功能性注释（`REQ-*`、`participant_` 泳道名、`safety`/`witness*`、`state` 说明）及轻量标注/说明注释；读者讲解归 `explain/`，呈现前 `ssot explain check --json` → `write` → `prune` → `ssot serve`（`SERVE-3`、`SERVE-4`）。
 
 ## SSOT-4 切片检查与交付标准程序
@@ -107,7 +106,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot gen` | 生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 查需求/编译/新鲜度/模拟/回放/PO/`spec.loose`；`--scope`/`--base` 切片越界 |
 | `ssot render` | 导 PNG 列 `<路径>\t<id>`；单层失败跳过下游退出 `1` |
-| `ssot serve` | 回环交互页、VPN 代理、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
+| `ssot serve` | 交互页、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
 | `ssot explain check\|write\|prune` | 讲解核查、写入与清理 |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
@@ -158,7 +157,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、19 产物 ID、`scope`、缩写
 - [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、55 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
-- [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：回环/VPN、评论、注释/讲解、路由
+- [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：预览、评论、注释/讲解、路由
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness
 - [theory-rationale.md](references/theory-rationale.md)（`RAT-1`..`RAT-4`）：四种状态、保结论、范畴直觉、反凑数
 - [setup.md](references/setup.md)（`SETUP-1`..`SETUP-3`）：依赖、安装与验收；[sources.md](references/sources.md)：文献出处

@@ -13,7 +13,8 @@ import type { CompositionDiagram, CompositionNode } from "./composition";
 import type { TraceCell, TraceDiagram, TraceLane, TraceRow } from "./trace";
 import type { ExampleClauseRow, ExamplePort, ExamplesDiagram } from "./examples";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
-import { type Point, type Rect, type RouteBox, type RouteRequest, routeCost, routeEdges } from "./route";
+import type { Point, Rect, RouteBox } from "./route";
+import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 
 export type SvgLocale = "en" | "zh";
@@ -595,160 +596,11 @@ function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, ic
   return out;
 }
 
-const overlaps = (a: Rect, b: Rect, gap = 10): boolean => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
-const LABEL_GAP = 4;
-
-type Segment = readonly [Point, Point];
-/** 轴对齐线段是否穿过矩形内部。 */
-const cuts = (r: Rect, [a, b]: Segment): boolean =>
-  Math.abs(a.x - b.x) < 0.5
-    ? a.x > r.x && a.x < r.x + r.width && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.height
-    : a.y > r.y && a.y < r.y + r.height && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.width;
-
-/**
- * 标签不交给 ELK：ELK 把标签当作层里的占位节点，线为了绕开占位节点会多出拐弯。布局之后，每个标签压在
- * 自己那条线最长的竖段正中，盖住的是自己的线；与已放好的标签、节点、框标题或别的线相撞时沿这段上下滑动，
- * 这段放不下换次长的竖段，再不行换横段；压在线上都放不下，再贴在线的一侧找。沿线都不空时，从线上各点向外
- * 一圈圈找最近的空处：标签之间、标签与节点或标注之间永不重叠。
- */
-function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly ({ readonly width: number; readonly height: number } | null)[], obstacles: readonly Rect[]): (Rect | null)[] {
-  const segments = routes.map((points) => points.slice(1).map((b, i): Segment => [points[i]!, b]));
-  const length = ([a, b]: Segment): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-  const placed: Rect[] = [];
-  return routes.map((_, index) => {
-    const size = sizes[index];
-    if (!size) return null;
-    const { width, height } = size, own = [...segments[index]!].sort((p, q) => length(q) - length(p));
-    const others = segments.flatMap((s, j) => j === index ? [] : s);
-    const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
-    const clutter = (r: Rect): number => placed.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0)
-      + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0) + others.filter((s) => cuts(r, s)).length * 400;
-    const blocked = (r: Rect): boolean => placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP));
-    /** 沿一段线滑动的各个位置：压在线上，或贴在线的两侧。 */
-    const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
-      const [a, b] = segment, out: Rect[] = [];
-      if (Math.abs(a.x - b.x) < 0.5) {
-        const top = Math.min(a.y, b.y) + 6, bottom = Math.max(a.y, b.y) - height - 14, mid = (top + bottom) / 2;
-        const xs = side === "on" ? [a.x - width / 2] : [a.x + 6, a.x - width - 6];
-        for (let k = 0; k <= Math.max(16, (bottom - top) / 16); k++) for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) if (y >= top && y <= bottom) for (const x of xs) out.push({ x, y, width, height });
-      } else {
-        const left = Math.min(a.x, b.x) + 8, right = Math.max(a.x, b.x) - width - 8, mid = (left + right) / 2;
-        const ys = side === "on" ? [a.y - height / 2] : [a.y - height - 4, a.y + 4];
-        for (let k = 0; k <= Math.max(16, (right - left) / 20); k++) for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) if (x >= left && x <= right) for (const y of ys) out.push({ x, y, width, height });
-      }
-      return out;
-    };
-    const vertical = own.filter(([a, b]) => Math.abs(a.x - b.x) < 0.5), horizontal = own.filter(([a, b]) => Math.abs(a.x - b.x) >= 0.5);
-    const ordered = [...vertical, ...horizontal];
-    const candidates = [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))];
-    let chosen: Rect | null = null, least = Infinity;
-    for (const r of candidates) {
-      if (blocked(r)) continue;
-      const c = clutter(r);
-      if (c < least) { chosen = r; least = c; }
-      if (c === 0) break;
-    }
-    const anchors = own.flatMap(([a, b]) => {
-      const n = Math.max(1, Math.ceil(length([a, b]) / 40));
-      return Array.from({ length: n + 1 }, (_, k): Point => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }));
-    });
-    for (let radius = 8; chosen === null; radius += 8) {
-      for (const p of anchors) {
-        for (let t = -radius; t < radius; t += 8) {
-          for (const [dx, dy] of [[t, -radius], [radius, t], [-t, radius], [-radius, -t]] as const) {
-            const r = { x: p.x + dx - width / 2, y: p.y + dy - height / 2, width, height };
-            if (blocked(r)) continue;
-            const c = clutter(r);
-            if (c < least) { chosen = r; least = c; }
-          }
-        }
-      }
-    }
-    placed.push(chosen);
-    return chosen;
-  });
-}
-
 /** 部署节点框在标题下面多写一行描述：信任边界靠它与标签说明。 */
 const frameNote = (node: C4DiagramNode): string[] => node.kind === "deploymentNode" && node.description ? sizedWrap(node.description, 420, 12) : [];
 
 /** 一行行标签文字在图上占的框。 */
 const labelSize = (lines: readonly string[]): { width: number; height: number } => ({ width: Math.max(...lines.map((line) => sizedWidth(line, 12))) + 14, height: lines.length * 16 + 8 });
-
-/**
- * ELK 只摆节点，连线交给 route.ts 重走。摆法有几种：线头都收在框边正中时，ELK 把相连的框中线对齐；由 ELK 把线头
- * 沿框边分散时，长线更容易各占一列。节点放置用网络单纯形或 Brandes–Köpf。每种摆法都摆一次、走一遍线，取线的
- * 代价（长度、拐弯、交叉、重叠）最小的一种：哪种摆法好取决于图的形状，没有一种总是最好。
- */
-const PLACEMENTS = [
-  { ports: "center", strategy: "NETWORK_SIMPLEX" },
-  { ports: "center", strategy: "BRANDES_KOEPF" },
-  { ports: "spread", strategy: "NETWORK_SIMPLEX" },
-  { ports: "spread", strategy: "BRANDES_KOEPF" },
-] as const satisfies readonly { readonly ports: "center" | "spread"; readonly strategy: "NETWORK_SIMPLEX" | "BRANDES_KOEPF" }[];
-type Placement = (typeof PLACEMENTS)[number];
-
-function placed(graph: ElkNode, placement: Placement): ElkNode {
-  const leaves = new Set<string>();
-  const collect = (node: ElkNode): void => { if (node.children?.length) node.children.forEach(collect); else leaves.add(node.id); };
-  (graph.children ?? []).forEach(collect);
-  const end = (id: string, port: "in" | "out"): string => placement.ports === "center" && leaves.has(id) ? `${id}\u0000${port}` : id;
-  const edges = (list: ElkExtendedEdge[] | undefined): ElkExtendedEdge[] | undefined =>
-    list?.map((edge) => ({ ...edge, sources: edge.sources.map((id) => end(id, "out")), targets: edge.targets.map((id) => end(id, "in")) }));
-  const visit = (node: ElkNode): ElkNode => {
-    if (node.children?.length) return { ...node, children: node.children.map(visit), edges: edges(node.edges) };
-    if (placement.ports === "spread") return node;
-    const width = node.width ?? 0, height = node.height ?? 0;
-    return {
-      ...node,
-      layoutOptions: { ...node.layoutOptions, "elk.portConstraints": "FIXED_POS" },
-      ports: [
-        { id: `${node.id}\u0000in`, x: width / 2, y: 0, width: 0, height: 0, layoutOptions: { "elk.port.side": "NORTH" } },
-        { id: `${node.id}\u0000out`, x: width / 2, y: height, width: 0, height: 0, layoutOptions: { "elk.port.side": "SOUTH" } },
-      ],
-    };
-  };
-  // 节点放置策略要写在每个框上：框各自排版时（nested）不从父框继承。
-  const bk: Record<string, string> = placement.strategy === "BRANDES_KOEPF" ? { "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED", "elk.layered.nodePlacement.bk.edgeStraightening": "IMPROVE_STRAIGHTNESS" } : {};
-  const strategy = (node: ElkNode): ElkNode => node.children?.length
-    ? { ...node, layoutOptions: { ...node.layoutOptions, "elk.layered.nodePlacement.strategy": placement.strategy, ...bk }, children: node.children.map(strategy) }
-    : node;
-  return strategy({ ...visit(graph), edges: edges(graph.edges) });
-}
-
-/**
- * 整图适应一个 FIT_VIEW 大小的窗口（常见笔记本屏幕上的图区）时，缩放低于 FIT_SCALE 的摆法，线的代价按
- * FIT_SCALE / 缩放 放大：框沿对角线错开的摆法线不一定更长，但画布又高又空，缩到屏幕上看不清。缩放够大的摆法只比线。
- */
-const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
-/**
- * 每张候选图按每种摆法摆一次、快速走一遍线（quick），取代价最小的摆法，再对它完整地走线（full）。request 由框的
- * 位置给出路由要的框、标题与线。
- */
-async function bestLayout(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][] }> {
-  const tried = await Promise.all(graphs.flatMap((graph) => PLACEMENTS.map((placement) => ({ graph, placement }))).map(async ({ graph, placement }) => {
-    const laid = await layoutElk(placed(graph, placement));
-    // ELK 给的坐标相对父框（elk.json.shapeCoords 取 ROOT 时，各框分开排版的子节点会换算错），这里逐层累加成绝对坐标。
-    // 取整到像素：路由网格把线头所在的线取到 0.5 像素，框边是小数时线头会落进框四周的留空，线就走不出来。
-    const at = new Map<string, Rect>();
-    const collect = (node: ElkNode, dx: number, dy: number): void => {
-      if (node.x === undefined || node.y === undefined || node.width === undefined || node.height === undefined) throw new Error(`ELK 没有布置 ${node.id}`);
-      const x = dx + node.x, y = dy + node.y;
-      at.set(node.id, { x: Math.round(x), y: Math.round(y), width: Math.round(node.width), height: Math.round(node.height) });
-      for (const child of node.children ?? []) collect(child, x, y);
-    };
-    for (const child of laid.children ?? []) collect(child, 0, 0);
-    const box = (id: string): Rect => {
-      const r = at.get(id);
-      if (!r) throw new Error(`ELK 没有布置 ${id}`);
-      return r;
-    };
-    const fit = Math.min(FIT_VIEW.width / (laid.width ?? 1), FIT_VIEW.height / (laid.height ?? 1));
-    return { box, cost: routeCost(routeEdges(request(box), "quick")) * Math.max(1, FIT_SCALE / fit) };
-  }));
-  const { box } = tried.reduce((best, next) => next.cost < best.cost ? next : best);
-  return { box, routes: routeEdges(request(box), "full") };
-}
 
 /** 框、线与标签合起来占的范围：线可能绕到 ELK 给的画布之外。 */
 function extent(rects: readonly Rect[], routes: readonly (readonly Point[])[]): Rect {
@@ -775,94 +627,6 @@ function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
   return { ...spec, rect: { x: spec.x - 6, y: spec.y - spec.titleSize - 2, width, height: spec.titleSize + 10 + spec.note.length * 17 } };
 }
 
-/**
- * 框里的节点怎样分层。global：所有节点一起分层（ELK 的 INCLUDE_CHILDREN），跨框的线尽量拉直，但一串框按线首尾
- * 相接时，框沿对角线一级级错开，图又高又空。nested：每个框只按框内的线把子节点排好（上下分层），框之间的线提升到
- * 两端所在的那两个兄弟框之间，含有子框的那一层左右排开：调用方在左、框在中、被调方在右，框各自紧凑。
- * 哪种好取决于图，由 bestLayout 按线的代价挑。
- */
-export type Hierarchy = "global" | "nested";
-/** 没有框时两种分层是同一张图，只摆一次。 */
-const hierarchiesOf = (diagram: C4Diagram): readonly Hierarchy[] => diagram.nodes.some((n) => n.boundary) || diagram.groups.length > 0 ? ["global", "nested"] : ["global"];
-
-/**
- * C4 图交给 ELK 的图：嵌套的边界与分组、叶子节点的尺寸与箭头。
- * 同一张图的叶子取同一高度，同一层的框上下边都对齐；标签不进 ELK（见 placeLabels），层距留出放标签的竖段。
- */
-function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, locale: SvgLocale = "en"): ElkNode {
-  const leafHeight = Math.max(0, ...diagram.nodes.filter((node) => !node.boundary).map((node) => c4NodeText(node, locale).height));
-  const dense = diagram.nodes.length >= 10;
-  const pad = dense ? 32 : 40;
-  const spacing = {
-    "elk.spacing.nodeNode": dense ? "56" : "72", "elk.spacing.componentComponent": dense ? "56" : "72", "elk.layered.spacing.nodeNodeBetweenLayers": dense ? "88" : "104", "elk.spacing.edgeNode": "26",
-    "elk.spacing.edgeEdge": "16", "elk.layered.spacing.edgeNodeBetweenLayers": "26", "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
-  };
-  // nested 时每个框单独排版，方向、算法同样不继承，每个框都写上。含子框的那一层左右排开。
-  const holdsFrames = (frame: string | null): boolean => diagram.groups.some((g) => g.parent === frame) || diagram.nodes.some((n) => n.boundary && n.parent === frame && n.group === null);
-  const own = (frame: string | null): Record<string, string> => {
-    switch (hierarchy) {
-      case "global": return {};
-      case "nested": return { "elk.algorithm": "layered", "elk.direction": holdsFrames(frame) ? "RIGHT" : "DOWN", "elk.edgeRouting": "ORTHOGONAL", "elk.layered.thoroughness": "100" };
-      default: return assertNever(hierarchy);
-    }
-  };
-  // 每个节点、分组所在的框：分组的框是父元素，节点的框是分组（有分组时）或父元素。null 是图的顶层。
-  const container = new Map<string, string | null>([
-    ...diagram.groups.map((group): [string, string | null] => [group.id, group.parent]),
-    ...diagram.nodes.map((node): [string, string | null] => [node.id, node.group ?? node.parent]),
-  ]);
-  // 从 id 往外到顶层的一串框，首项是 id 自己，末项是 null。
-  const chain = (id: string): (string | null)[] => {
-    const out: (string | null)[] = [id];
-    let c = container.get(id) ?? null;
-    while (c !== null) { out.push(c); c = container.get(c) ?? null; }
-    out.push(null);
-    return out;
-  };
-  // nested：线提升到两端最近的公共框里，两端换成该框下包含它们的那两个子框或节点；同一对只留一条。
-  const lifted = new Map<string | null, Map<string, ElkExtendedEdge>>();
-  for (const [index, edge] of diagram.edges.entries()) {
-    if (hierarchy === "global") continue;
-    const up = chain(edge.source), down = chain(edge.target);
-    const common = up.find((c) => c !== edge.source && down.includes(c)) ?? null;
-    const source = up[up.indexOf(common) - 1]!, target = down[down.indexOf(common) - 1]!;
-    if (source === null || target === null || source === target) continue;
-    const edges = lifted.get(common) ?? new Map<string, ElkExtendedEdge>();
-    if (!edges.has(`${source}\u0000${target}`)) edges.set(`${source}\u0000${target}`, { id: `edge${index}`, sources: [source], targets: [target] });
-    lifted.set(common, edges);
-  }
-  const edgesIn = (frame: string | null): ElkExtendedEdge[] => [...(lifted.get(frame)?.values() ?? [])];
-  const childrenOf = (frame: string | null): ElkNode[] => [
-    ...diagram.groups.filter((group) => group.parent === frame).map((group): ElkNode => ({
-      id: group.id,
-      layoutOptions: { ...own(group.id), ...spacing, "elk.padding": `[top=56,left=${pad},bottom=${pad},right=${pad}]` },
-      children: diagram.nodes.filter((node) => node.group === group.id).map(elkNode),
-      edges: edgesIn(group.id),
-    })),
-    ...diagram.nodes.filter((node) => node.parent === frame && node.group === null).map(elkNode),
-  ];
-  function elkNode(node: C4DiagramNode): ElkNode {
-    const partition: Record<string, string> = node.parent === null ? { "elk.partitioning.partition": node.kind === "person" ? "0" : "1" } : {};
-    if (node.boundary) {
-      const header = boundaryHeader(node, 0, 0, "", "", locale).rect, minimum = `(${Math.ceil(header.x + header.width + 16)},0)`;
-      const size = { "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": minimum };
-      return { id: node.id, layoutOptions: { ...own(node.id), ...spacing, ...partition, ...size, "elk.padding": `[top=${68 + frameNote(node).length * 17},left=${pad},bottom=${pad},right=${pad}]` }, children: childrenOf(node.id), edges: edgesIn(node.id) };
-    }
-    return { id: node.id, width: C4_NODE_WIDTH, height: leafHeight, layoutOptions: partition };
-  }
-  return {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered", "elk.edgeRouting": "ORTHOGONAL", "elk.direction": "DOWN", ...own(null),
-      "elk.hierarchyHandling": hierarchy === "global" ? "INCLUDE_CHILDREN" : "SEPARATE_CHILDREN",
-      "elk.partitioning.activate": "true", "elk.layered.thoroughness": "100", ...spacing,
-      "elk.padding": "[top=10,left=10,bottom=10,right=10]",
-    },
-    children: childrenOf(null),
-    edges: hierarchy === "global" ? diagram.edges.map((edge, index) => ({ id: `edge${index}`, sources: [edge.source], targets: [edge.target] })) : edgesIn(null),
-  };
-}
-
 export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram), locale: SvgLocale = "en"): Promise<SvgPart> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const tagKeys = [...new Set(diagram.nodes.filter((n) => n.boundary && n.tags.length > 0).map((n) => n.tags.map((t) => `#${t}`).join(" ")))].sort();
@@ -885,7 +649,15 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
       const { x, y, width } = box(node.id);
       return [{ node, drill, right: x + width - (node.boundary ? 14 : 8), cy: node.kind === "store" ? y + C4_STORE_CAP * 2 + 12 : y + (node.boundary ? 0 : -2) }];
     });
-  const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h, locale)), (box) => ({
+  const leafHeight = Math.max(0, ...leaves.map((node) => c4NodeText(node, locale).height));
+  const geometry: C4Geometry = {
+    leaf: () => ({ width: C4_NODE_WIDTH, height: leafHeight }),
+    boundaryMinWidth: (node) => { const header = boundaryHeader(node, 0, 0, "", "", locale).rect; return header.x + header.width + 16; },
+    boundaryTopPad: (node) => 68 + frameNote(node).length * 17,
+    groupMinWidth: (group) => { const header = frameHeader({ id: group.id, x: 14, y: 24, icon: null, title: group.name, titleSize: 13, kind: locale === "zh" ? "[分组]" : "[Group]", kindSize: 11.5, ink: "", backing: "", note: [] }).rect; return header.x + header.width + 8; },
+    groupTopPad: 56,
+  };
+  const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h, geometry)), (box) => ({
     boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
     pills: pillsAt(box).map((p) => pillBox(p.right, p.cy, p.drill.kind, locale)),
@@ -969,16 +741,7 @@ const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly b
 export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: SvgLocale = "en"): Promise<SvgPart> {
   const width = 268, height = 76, gutter = 144;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
-  const graph: ElkNode = {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.edgeRouting": "ORTHOGONAL", "elk.partitioning.activate": "true", "elk.separateConnectedComponents": "false", "elk.layered.thoroughness": "100",
-      "elk.spacing.nodeNode": "48", "elk.layered.spacing.nodeNodeBetweenLayers": "104", "elk.spacing.edgeNode": "24", "elk.spacing.edgeEdge": "14",
-      "elk.padding": "[top=26,left=20,bottom=26,right=20]",
-    },
-    children: diagram.modules.map((m) => ({ id: m.module, width, height, layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) } })),
-    edges: diagram.imports.map((i, index) => ({ id: `import${index}`, sources: [i.from], targets: [i.to] })),
-  };
+  const graph = layersGraph(diagram, () => ({ width, height }));
   const ids = diagram.modules.map((m) => m.module);
   const pillsAt = (box: (id: string) => Rect): Rect[] => ids.flatMap((id) => {
     const d = drills.get(id), r = box(id);

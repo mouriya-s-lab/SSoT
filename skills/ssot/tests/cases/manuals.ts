@@ -144,7 +144,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 2,
     prefix: "C4",
     kind: "carrier",
-    requiredSections: ["C4-0", "C4-1", "C4-2", "C4-3", "C4-4", "C4-5", "C4-6", "C4-7"],
+    requiredSections: ["C4-0", "C4-1", "C4-2", "C4-3", "C4-4", "C4-5", "C4-6", "C4-7", "C4-8"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,

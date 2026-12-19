@@ -8,6 +8,7 @@ export const RULES = {
   "struct.nesting": "likec4",
   "struct.external": "likec4", // #external 只能标在没有子元素的顶层 system 上
   "struct.group": "likec4", // metadata group 相同的元素必须是同一父元素下的兄弟
+  "struct.code-ref": "likec4",
   "struct.layering": "likec4",
   "struct.views": "likec4",
   "struct.ids": "likec4",

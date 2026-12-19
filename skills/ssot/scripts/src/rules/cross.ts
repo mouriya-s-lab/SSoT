@@ -5,7 +5,7 @@ import type { QuintModule } from "../compile/quint";
 import type { VdmModule, VdmProject } from "../compile/vdm";
 import { vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, relation, theory } from "../diag";
-import { GROUP_METADATA, THEORY_MODULE_RE, THEORY_RESERVED_MODULES, contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
+import { CODE_REF_METADATA, GROUP_METADATA, THEORY_MODULE_RE, THEORY_RESERVED_MODULES, contractElements, contractFileOf, elementOfModule, isBusiness, moduleNameOf } from "../model";
 
 /** #contract ⇔ contract/<fqn>.vdmsl ⇔ 文件里恰好一个模块，模块名 = 映射名。 */
 export function moduleRules(s: Structure, files: readonly string[], project: VdmProject | null): Diagnostic[] {
@@ -199,7 +199,7 @@ export function vocabRules(
   for (const e of s.elements.values()) {
     for (const [k, v] of Object.entries(e.metadata)) {
       check(element(e.fqn), e.at, "metadata 键", k);
-      if (k === GROUP_METADATA) continue;
+      if (k === GROUP_METADATA || k === CODE_REF_METADATA) continue;
       for (const w of tokens(v)) check(element(e.fqn), e.at, `metadata ${k} 的值`, w);
     }
   }

@@ -413,14 +413,14 @@ export function deriveTraceScenario(
         : t.restartFallback(row.actionTitle);
       steps.push({ keyword: kw, text: `${stepPrefix}${desc}` });
     } else if (row.call !== null) {
-      const actor = `${row.actorName ?? t.defaultActor}${row.runLabel ? ` #${row.runLabel}` : ""}`;
+      const actor = `${row.actorName ?? t.defaultActor}${row.run ? ` #${row.run}` : ""}`;
       const args = row.call.argsPlain.length > 0 ? `(${row.call.argsPlain.join(", ")})` : "";
       steps.push({
         keyword: kw,
         text: `${stepPrefix}${t.callStep(actor, row.call.contractTitle, row.call.operationTitle, args, row.call.resultPlain)}`,
       });
     } else {
-      const actor = row.actorName ? `${row.actorName}${row.runLabel ? ` #${row.runLabel}` : ""}` : t.systemActor;
+      const actor = row.actorName ? `${row.actorName}${row.run ? ` #${row.run}` : ""}` : t.systemActor;
       steps.push({
         keyword: kw,
         text: `${stepPrefix}${t.actionStep(actor, row.actionTitle ?? row.actionId, row.sentMessages.map((m) => m.toTitle), row.sentMessages.map((m) => m.labelPlain))}`,

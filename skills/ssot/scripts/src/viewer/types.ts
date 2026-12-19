@@ -346,7 +346,7 @@ export interface WorkbenchTraceStep {
   readonly actorLaneId: string | null;
   readonly actorName: string | null;
   readonly actorElementFqn: string | null;
-  readonly runLabel: string | null;
+  readonly run: string | null;
   readonly actionId: string | null;
   readonly actionTitle: string | null;
   readonly call: {

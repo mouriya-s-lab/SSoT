@@ -165,6 +165,15 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       ok(args.length === 4 && args[1] === "{t1, t2}" && /^\{(n: 1, k: 2|k: 2, n: 1)\}$/.test(args[2] ?? "") && args[3] === "标记已驳回", `workbench argsPlain 保留集合与记录的 {}：${JSON.stringify(args)}`);
       const final = byAction("hubReconcile")?.cells.map((c) => `${c.columnId}：${c.valuePlain}`) ?? [];
       ok(final.includes("ledger.outcomes：o1 ↦ 账本已拒绝") && final.includes("book.marks：o1 ↦ 标记已驳回"), `workbench 状态列按各自契约词表译出：${final.join(" | ")}`);
+
+      const example = await buildSite(join(import.meta.dir, "..", "..", "references", "example", "design", "structure"), "zh");
+      if (example.kind !== "ok") throw new Error(example.diagnostics.map(format).join("\n"));
+      const cancellation = example.workbench.wirings["cancellation"];
+      if (cancellation === undefined) throw new Error("workbench 缺少 cancellation 接线");
+      const runs = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.run === null ? [] : [r.run])));
+      ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处加 #：${[...new Set(runs)].join(", ")}`);
+      const gherkin = JSON.stringify(cancellation.gherkin);
+      ok(/Order Service #0/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者写成「Order Service #0」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

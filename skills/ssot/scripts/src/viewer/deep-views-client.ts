@@ -2082,9 +2082,9 @@ function createDeepViewsController(ctx) {
       }).join("${jsDouble(t.semicolon)}") || (row.actionTitle || "${jsDouble(t.processRestart)}");
     } else if (row.call) {
       var args = row.call.argsPlain && row.call.argsPlain.length > 0 ? "(" + row.call.argsPlain.join(", ") + ")" : "";
-      actionDesc = (row.actorName || "") + (row.runLabel ? " #" + row.runLabel : "") + "${jsDouble(t.callWord)}" + row.call.contractTitle + "·" + row.call.operationTitle + args + (row.call.resultPlain !== null ? "${jsDouble(t.commaReturns)}" + row.call.resultPlain : "");
+      actionDesc = (row.actorName || "") + (row.run ? " #" + row.run : "") + "${jsDouble(t.callWord)}" + row.call.contractTitle + "·" + row.call.operationTitle + args + (row.call.resultPlain !== null ? "${jsDouble(t.commaReturns)}" + row.call.resultPlain : "");
     } else {
-      actionDesc = (row.actorName ? row.actorName + (row.runLabel ? " #" + row.runLabel : "") + "${jsDouble(t.colon)}" : "") + (row.actionTitle || row.actionId || "");
+      actionDesc = (row.actorName ? row.actorName + (row.run ? " #" + row.run : "") + "${jsDouble(t.colon)}" : "") + (row.actionTitle || row.actionId || "");
     }
 
     var cells = row.cells || [];
@@ -2277,7 +2277,7 @@ function createDeepViewsController(ctx) {
         '</div>';
       }
 
-      var actor = (row.actorName || "") + (row.runLabel ? " #" + row.runLabel : "");
+      var actor = (row.actorName || "") + (row.run ? " #" + row.run : "");
       var fromIdx = row.actorLaneId && laneIndex.has(row.actorLaneId) ? laneIndex.get(row.actorLaneId) : -1;
       var sent = row.sentMessages || [];
       var recv = row.recvMessages || [];

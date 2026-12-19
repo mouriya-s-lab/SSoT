@@ -289,9 +289,14 @@ function explainPaths(d: DesignFiles, reading: string): string[] {
     if (sourceIn(d, g.path, reading) === null) continue;
     const [dir, name, ...deeper] = g.path.split("/");
     if (name === undefined || deeper.length > 0) continue;
-    if (dir === "theory" && name.endsWith(".vdmsl")) out.push(`explain/theory/${basename(name, ".vdmsl")}.json`);
-    if (dir === "contract" && name.endsWith(".vdmsl")) out.push(`explain/contract/${moduleNameOf(basename(name, ".vdmsl"))}.json`);
-    if (dir === "behavior" && name.endsWith(".qnt")) out.push(`explain/behavior/${basename(name, ".qnt")}.json`);
+    const sidecar = dir === "theory" && name.endsWith(".vdmsl")
+      ? `theory/${basename(name, ".vdmsl")}.json`
+      : dir === "contract" && name.endsWith(".vdmsl")
+        ? `contract/${moduleNameOf(basename(name, ".vdmsl"))}.json`
+        : dir === "behavior" && name.endsWith(".qnt")
+          ? `behavior/${basename(name, ".qnt")}.json`
+          : null;
+    if (sidecar !== null) out.push(`explain/${sidecar}`, `explain/en/${sidecar}`);
   }
   return out;
 }
@@ -415,7 +420,7 @@ export function chooseAny(d: DesignFiles, requested: string | null): ReadingChoi
 export type ExplainKind = "theory" | "contract" | "behavior";
 
 function parseExplainPath(path: string): { readonly kind: ExplainKind; readonly module: string } | null {
-  const m = /^explain\/(theory|contract|behavior)\/([^/]+)\.json$/.exec(path);
+  const m = /^explain\/(?:en\/)?(theory|contract|behavior)\/([^/]+)\.json$/.exec(path);
   if (!m) return null;
   const kind = m[1] as ExplainKind;
   return { kind, module: m[2]! };

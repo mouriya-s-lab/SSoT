@@ -148,7 +148,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     cpSync(BASE, baseCopy, { recursive: true });
 
     const [initialReport, cliMissing] = await Promise.all([
-      checkExplain(baseCopy),
+      checkExplain(baseCopy, "zh"),
       runCli(["explain", "check", baseCopy, "--json"]),
     ]);
     check(initialReport.error === null, "initial checkExplain has no compile error");
@@ -175,7 +175,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     const [cliWriteFile, cliWriteStdin, apiWriteRes] = await Promise.all([
       runCli(["explain", "write", baseCopy, "vdm", "shop_ledger", "--file", patchFile]),
       runCli(["explain", "write", baseCopy, "quint", "flow", "--stdin"], JSON.stringify(flowPatch)),
-      writeExplain(baseCopy, "vdm", "shop_api", apiPatch),
+      writeExplain(baseCopy, "zh", "vdm", "shop_api", apiPatch),
     ]);
     rmSync(patchFile);
     check(cliWriteFile.code === 0, `expected exit 0 on explain write --file, got ${cliWriteFile.code}: ${cliWriteFile.stdout}`);
@@ -183,7 +183,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     check(apiWriteRes.written === Object.keys(apiPatch).length, "writeExplain returns written count");
     check(existsSync(apiWriteRes.file), "writeExplain creates sidecar file");
 
-    const ledgerSidecar = readExplainSidecar(baseCopy, "vdm", "shop_ledger") as ExplainSidecarFile;
+    const ledgerSidecar = readExplainSidecar(baseCopy, "zh", "vdm", "shop_ledger") as ExplainSidecarFile;
     const expectedRecordVer = initialReport.items.find((i) => i.module === "shop_ledger" && i.key === "op:record")!.currentVersion;
     check(ledgerSidecar.schema === 1, "sidecar schema is 1");
     check(ledgerSidecar.items["op:record"]?.version === expectedRecordVer, "writeExplain stamps exact computed currentVersion");
@@ -209,7 +209,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     writeFileSync(vdmPath, commentedVdm);
     writeFileSync(qntPath, commentedQnt);
 
-    const afterComments = await checkExplain(baseCopy);
+    const afterComments = await checkExplain(baseCopy, "zh");
     check(afterComments.ok === true, "comment and whitespace edits keep checkExplain ok");
     check(afterComments.summary.stale === 0, `comment and whitespace edits cause ZERO staleness, got ${afterComments.summary.stale}`);
     check(afterComments.summary.missing === 0, "comment and whitespace edits cause ZERO missing");
@@ -226,7 +226,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     writeFileSync(qntPath, editedQnt);
 
     const [afterEdits, glossInputs] = await Promise.all([
-      checkExplain(baseCopy),
+      checkExplain(baseCopy, "zh"),
       loadGlossaryInputs(baseCopy),
     ]);
     const staleLedgerKeys = afterEdits.items.filter((i) => i.module === "shop_ledger" && i.status === "stale").map((i) => i.key);
@@ -252,6 +252,7 @@ async function verifyBaseLifecycle(): Promise<number> {
 
     const resolved = resolveExplainedGlossaries(
       baseCopy,
+      "zh",
       glossInputs.vdmModules,
       glossInputs.rawVdmGlossaries,
       glossInputs.quintModules,
@@ -288,7 +289,7 @@ async function verifyBaseLifecycle(): Promise<number> {
       }, null, 2)}\n`,
     );
 
-    const withOrphans = await checkExplain(baseCopy);
+    const withOrphans = await checkExplain(baseCopy, "zh");
     check(withOrphans.summary.orphaned === 2, `expected 2 orphaned items, got ${withOrphans.summary.orphaned}`);
     check(withOrphans.items.some((i) => i.module === "shop_ledger" && i.key === "op:deletedOp" && i.status === "orphaned"), "flags deleted op as orphaned");
     check(withOrphans.items.some((i) => i.module === "deleted_mod" && i.status === "orphaned"), "flags deleted module file as orphaned");
@@ -298,7 +299,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     const pruned = JSON.parse(cliPrune.stdout) as { prunedItems: number; removedFiles: number };
     check(pruned.prunedItems === 2 && pruned.removedFiles === 1, `expected prunedItems=2 removedFiles=1, got ${JSON.stringify(pruned)}`);
     check(!existsSync(orphanFile), "pruneExplain removes orphaned module file");
-    const pruneAgain = await pruneExplain(baseCopy);
+    const pruneAgain = await pruneExplain(baseCopy, "zh");
     check(pruneAgain.prunedItems === 0 && pruneAgain.removedFiles === 0, "pruneExplain is idempotent");
 
     const [badUsage, badModule, badKeyWrite] = await Promise.all([
@@ -325,11 +326,11 @@ async function verifyExampleHelperPropagation(): Promise<number> {
   const exampleCopy = mkdtempSync("/tmp/ssot-explain-example-");
   try {
     cpSync(EXAMPLE, exampleCopy, { recursive: true });
-    const exampleInit = await checkExplain(exampleCopy, { module: "cancellation" });
+    const exampleInit = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
     check(exampleInit.error === null, "example design compiles for checkExplain");
     const cancelPatch = buildPatchForModule(exampleInit, "quint", "cancellation");
-    await writeExplain(exampleCopy, "quint", "cancellation", cancelPatch);
-    const cancelBefore = await checkExplain(exampleCopy, { module: "cancellation" });
+    await writeExplain(exampleCopy, "zh", "quint", "cancellation", cancelPatch);
+    const cancelBefore = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
     check(cancelBefore.ok === true, "cancellation is fresh after writeExplain");
 
     const cancelPath = join(exampleCopy, "behavior", "cancellation.qnt");
@@ -341,7 +342,7 @@ async function verifyExampleHelperPropagation(): Promise<number> {
         "def active(it: Ledger::ItemId): bool = not(isCancelling(orderOf(it))) and true",
       ),
     );
-    const cancelAfter = await checkExplain(exampleCopy, { module: "cancellation" });
+    const cancelAfter = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
     const staleCancel = new Set(cancelAfter.items.filter((i) => i.status === "stale").map((i) => i.key));
     check(staleCancel.has("action:sendReserve"), "editing local helper def active marks caller action:sendReserve stale");
     check(staleCancel.has("action:fulfillCommit"), "editing local helper def active marks caller action:fulfillCommit stale");
@@ -379,7 +380,7 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
       const g = Bun.spawnSync(["git", "-C", gitCopy, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...gitArgs], { env: GIT_ENV });
       assert.equal(g.exitCode, 0, `git ${gitArgs.join(" ")} failed`);
     }
-    await writeExplain(gitCopy, "vdm", "shop_ledger", { module: { title: "账本", summary: "账本摘要" } });
+    await writeExplain(gitCopy, "zh", "vdm", "shop_ledger", { module: { title: "账本", summary: "账本摘要" } });
     const baseCheck = await runCli(["check", gitCopy, "--scope", "index", "--base", "HEAD"]);
     assert.equal(baseCheck.code, 0, `expected ssot check --base HEAD exit 0 with explain/, got ${baseCheck.code}: ${baseCheck.stdout}`);
     assert.ok(

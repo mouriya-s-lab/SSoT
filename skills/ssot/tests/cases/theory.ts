@@ -1634,7 +1634,7 @@ export async function verifyTheoryExplain(): Promise<number> {
     writeFileSync(join(dir, FLOW), calcFlowQnt(5));
 
     // 1. 初始 checkExplain：理论模块所有条目的 diagramId 为 theory:calc_alg
-    const initial = await checkExplain(dir, { module: "calc_alg" });
+    const initial = await checkExplain(dir, "zh", { module: "calc_alg" });
     assert.equal(initial.error, null, `checkExplain failed: ${initial.error}`);
     assert.equal(initial.ok, false, "expected missing explain items initially");
     const calcItems = initial.items.filter((i) => i.carrier === "vdm" && i.module === "calc_alg");
@@ -1659,15 +1659,15 @@ export async function verifyTheoryExplain(): Promise<number> {
         patch[item.key] = { title: `${item.key} 标题`, description: `${item.key} 讲解` };
       }
     }
-    const written = await writeExplain(dir, "vdm", "calc_alg", patch);
+    const written = await writeExplain(dir, "zh", "vdm", "calc_alg", patch);
     const expectedSidecarPath = join(dir, "explain", "theory", "calc_alg.json");
     const wrongContractPath = join(dir, "explain", "contract", "calc_alg.json");
     assert.equal(written.file, expectedSidecarPath, `expected write to ${expectedSidecarPath}, got ${written.file}`);
     assert.ok(existsSync(expectedSidecarPath), "explain/theory/calc_alg.json must exist");
     assert.ok(!existsSync(wrongContractPath), "explain/contract/calc_alg.json must not be created for theory");
-    const loaded = readExplainSidecar(dir, "vdm", "calc_alg", true);
+    const loaded = readExplainSidecar(dir, "zh", "vdm", "calc_alg", true);
     assert.ok(loaded !== null && loaded.module === "calc_alg" && loaded.items["fn:polyId"] !== undefined, "readExplainSidecar must read theory sidecar");
-    const afterWrite = await checkExplain(dir, { module: "calc_alg" });
+    const afterWrite = await checkExplain(dir, "zh", { module: "calc_alg" });
     assert.equal(afterWrite.ok, true, `expected calc_alg explain fresh, got ${JSON.stringify(afterWrite.summary)}`);
     assert.equal(afterWrite.summary.missing, 0);
     assert.equal(afterWrite.summary.stale, 0);
@@ -1680,7 +1680,7 @@ export async function verifyTheoryExplain(): Promise<number> {
     );
     assert.notEqual(renamedPolyVdm, CALC_ALG_VDM, "typeParams rename edit must change source");
     writeFileSync(theoryPath, renamedPolyVdm);
-    const afterTypeParamChange = await checkExplain(dir, { module: "calc_alg" });
+    const afterTypeParamChange = await checkExplain(dir, "zh", { module: "calc_alg" });
     assert.equal(afterTypeParamChange.ok, false, "changing typeParams must invalidate fn:polyId");
     const polyAfter = afterTypeParamChange.items.find((i) => i.key === "fn:polyId");
     const evalAfter = afterTypeParamChange.items.find((i) => i.key === "fn:evalGraph");
@@ -1749,9 +1749,9 @@ export async function verifyTheoryExplain(): Promise<number> {
     assert.ok(!existsSync(orphanTheoryFile), "deleted_theory.json must be removed by prune");
     assert.ok(!existsSync(wrongContractPath), "misplaced explain/contract/calc_alg.json must be removed by prune");
     assert.ok(existsSync(expectedSidecarPath), "valid explain/theory/calc_alg.json must remain");
-    const afterPruneSidecar = readExplainSidecar(dir, "vdm", "calc_alg", true);
+    const afterPruneSidecar = readExplainSidecar(dir, "zh", "vdm", "calc_alg", true);
     assert.ok(afterPruneSidecar !== null && afterPruneSidecar.items["fn:deletedTheoryFn"] === undefined && afterPruneSidecar.items["fn:polyId"] !== undefined);
-    const pruneAgain = await pruneExplain(dir);
+    const pruneAgain = await pruneExplain(dir, "zh");
     assert.equal(pruneAgain.prunedItems, 0);
     assert.equal(pruneAgain.removedFiles, 0);
     checks += 8;
@@ -1816,7 +1816,7 @@ export async function verifyTheoryRender(): Promise<number> {
     checks += 5;
 
     // 2. buildSite()：生成 theory:/examples:/promises:/types:，跳过 box:/access:，渲染 [@A] 与第 4 层
-    const siteT = await buildSite(join(withTheory, "structure"));
+    const siteT = await buildSite(join(withTheory, "structure"), "zh");
     assert.equal(siteT.kind, "ok", `buildSite(withTheory) failed: ${siteT.kind === "failed" ? JSON.stringify(siteT.diagnostics) : ""}`);
     const byIdT = new Map(siteT.diagrams.map((d) => [d.id, d]));
 
@@ -1881,12 +1881,7 @@ export async function verifyTheoryRender(): Promise<number> {
 
     // 4. projectViewer() HTML 与 entries（含 theory 诊断目标定位到 theory:calc_alg）
     const syntheticDiag = diag("hint.export", theory("calc_alg", ["shop.ledger"]), null, "测试理论诊断", "info");
-    const viewerT = projectViewer(
-      "Shop With Theory",
-      siteT.diagrams,
-      { kind: "ok", diagnostics: 1, items: [syntheticDiag] },
-      siteT.workbench,
-    );
+    const viewerT = projectViewer("Shop With Theory", siteT.diagrams, { kind: "ok", diagnostics: 1, items: [syntheticDiag] }, siteT.workbench, (text) => text, "zh");
     assert.ok(
       viewerT.entries.some((e) => e.diagram === "theory:calc_alg" && e.section === "contract" && e.parent === "layers"),
       "viewer entries must expose theory:calc_alg under contract section with parent layers",
@@ -1922,7 +1917,7 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(layersSvgPlain.svg.includes("数据存储最深"), "non-theory layersSvg must keep original subtitle");
     checks += 3;
 
-    const sitePlain = await buildSite(join(noTheory, "structure"));
+    const sitePlain = await buildSite(join(noTheory, "structure"), "zh");
     assert.equal(sitePlain.kind, "ok");
     assert.ok(sitePlain.diagrams.every((d) => d.kind !== "theory" && !d.id.startsWith("theory:")), "non-theory site must have no theory diagrams");
     const siteLayersPlain = sitePlain.diagrams.find((d) => d.id === "layers");
@@ -1940,12 +1935,7 @@ export async function verifyTheoryRender(): Promise<number> {
       Object.values(sitePlain.workbench.contracts).every((c) => c.kind === "contract"),
       "non-theory workbench must contain only contract modules",
     );
-    const viewerPlain = projectViewer(
-      "Shop Plain",
-      sitePlain.diagrams,
-      { kind: "ok", diagnostics: 0, items: [] },
-      sitePlain.workbench,
-    );
+    const viewerPlain = projectViewer("Shop Plain", sitePlain.diagrams, { kind: "ok", diagnostics: 0, items: [] }, sitePlain.workbench, (text) => text, "zh");
     assert.ok(viewerPlain.entries.every((e) => !e.diagram.startsWith("theory:")), "non-theory viewer entries must have no theory diagrams");
     checks += 8;
   } finally {

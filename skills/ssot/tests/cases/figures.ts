@@ -173,7 +173,7 @@ export const verifications: readonly VerifyCase[] = [
     id: "figures-wiring-arrow",
     passed: (checks) => `${checks} 项接线总览里契约外跳 ↗ 与前一字以不换行空格相连断言通过`,
     run: () => guarded(async (ok) => {
-      const site = await buildSite(join(import.meta.dir, "..", "base", "structure"));
+      const site = await buildSite(join(import.meta.dir, "..", "base", "structure"), "zh");
       ok(site.kind === "ok", site.kind === "ok" ? "" : site.diagnostics.map(format).join("\n"));
       if (site.kind !== "ok") return;
       const content = site.diagrams.find((d) => d.id === "wiring:flow")?.content;

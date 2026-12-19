@@ -6,6 +6,7 @@ import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
 import { NotInstalled, adeckCommand, adeckHook } from "./install";
 import { bindCurrentIo } from "./io";
+import type { Locale } from "./locale";
 import { pageSlug } from "./readings";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
@@ -374,6 +375,7 @@ export interface ServeTarget {
   readonly source: string;
   readonly design: string;
   readonly reading: string | null;
+  readonly locale: Locale;
   readonly restore: (text: string) => string;
   readonly refresh: () => void;
 }
@@ -415,8 +417,8 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   const real = realpathSync(design);
   const project = projectOf(real);
   const name = relative(project, real) || basename(real);
-  const artifact = `html/ssot-${pageSlug(name) || "design"}${target.reading === null ? "" : `--${pageSlug(target.reading)}`}`;
-  const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}`;
+  const artifact = `html/ssot-${pageSlug(name) || "design"}${target.reading === null ? "" : `--${pageSlug(target.reading)}`}${target.locale === "zh" ? "" : `--${target.locale}`}`;
+  const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}${target.locale === "zh" ? "" : ` (${target.locale})`}`;
   const startArgs = ["start", "--background", "--no-open", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
   let timer: Timer | undefined;
@@ -447,7 +449,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
     const began = performance.now();
     try {
       target.refresh();
-      return { kind: "ok" as const, began, site: await buildSite(structure) };
+      return { kind: "ok" as const, began, site: await buildSite(structure, target.locale) };
     } catch (error) {
       return { kind: "error" as const, error };
     }
@@ -485,7 +487,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   let workbench: WorkbenchModel | null = null;
   let listed = "";
   const publish = (state: BuildState): boolean => {
-    const bundle = projectViewer(title, diagrams, state, workbench, target.restore);
+    const bundle = projectViewer(title, diagrams, state, workbench, target.restore, target.locale);
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
     if (changed) {
@@ -523,7 +525,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
         } else {
           began = performance.now();
           target.refresh();
-          site = await buildSite(structure);
+          site = await buildSite(structure, target.locale);
           if (isStopped()) break;
         }
         if (site.kind === "ok") {

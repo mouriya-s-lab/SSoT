@@ -74,7 +74,7 @@ async function siteOf(stage: string, name: string, edits: readonly Edit[]) {
   const dir = join(stage, name);
   cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
   for (const e of edits) writeFileSync(join(dir, e.file), e.replace);
-  return buildSite(join(dir, "structure"));
+  return buildSite(join(dir, "structure"), "zh");
 }
 
 function htmlOf(diagrams: readonly SiteDiagram[], id: string): string {

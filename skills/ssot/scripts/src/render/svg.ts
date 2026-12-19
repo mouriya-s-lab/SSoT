@@ -1,6 +1,7 @@
 import type { ElkExtendedEdge, ElkNode, ElkPort } from "elkjs/lib/elk-api";
 import type { Browser, Page } from "playwright-core";
 import { assertNever } from "../diag";
+import type { Locale } from "../locale";
 import { layoutElk } from "../install";
 import type { POStatus, VdmSample } from "../compile/vdm";
 import type { Access, AccessRow, AccessTable } from "./access";
@@ -17,7 +18,6 @@ import type { Point, Rect, RouteBox } from "./route";
 import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 
-export type SvgLocale = "en" | "zh";
 export interface SvgPart { readonly width: number; readonly height: number; readonly svg: string }
 const INK = "#171717", MUTED = "#52525b", BEHAVIOR = "#1d5bbf", CONTRACT = "#c2410c";
 const SVG_FONT = "'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif";
@@ -161,10 +161,10 @@ const DRILL_STYLE: Readonly<Record<DrillKind, { readonly label: string; readonly
   properties: { label: "Properties", zhLabel: "性质", fill: BEHAVIOR, legend: "opens safety and coverage targets", zhLegend: "打开安全性质与覆盖目标" },
 };
 const DRILL_HEIGHT = 20;
-const drillLabel = (kind: DrillKind, locale: SvgLocale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLabel : DRILL_STYLE[kind].label;
-const drillLegendText = (kind: DrillKind, locale: SvgLocale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLegend : DRILL_STYLE[kind].legend;
-const drillWidth = (kind: DrillKind, locale: SvgLocale = "en"): number => Math.round(sizedWidth(drillLabel(kind, locale), 11) + 30);
-function drillShape(x: number, y: number, kind: DrillKind, locale: SvgLocale = "en"): string {
+const drillLabel = (kind: DrillKind, locale: Locale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLabel : DRILL_STYLE[kind].label;
+const drillLegendText = (kind: DrillKind, locale: Locale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLegend : DRILL_STYLE[kind].legend;
+const drillWidth = (kind: DrillKind, locale: Locale = "en"): number => Math.round(sizedWidth(drillLabel(kind, locale), 11) + 30);
+function drillShape(x: number, y: number, kind: DrillKind, locale: Locale = "en"): string {
   const style = DRILL_STYLE[kind], label = drillLabel(kind, locale), w = drillWidth(kind, locale);
   return `<rect x="${x}" y="${y}" width="${w}" height="${DRILL_HEIGHT}" rx="10" fill="${style.fill}" stroke="#fff" stroke-width="1.5"/>`
     + text(x + 10, y + 14, [label], "start", 11, "bold", "#fff")
@@ -172,11 +172,11 @@ function drillShape(x: number, y: number, kind: DrillKind, locale: SvgLocale = "
 }
 const drillAttrs = (d: Drill, of: string, primary: boolean): string =>
   `class="drill" data-open="${esc(d.diagram)}"${d.node !== null ? ` data-open-node="${esc(d.node)}"` : ""} data-of="${esc(of)}"${primary ? ' data-primary=""' : ""}`;
-const pillBox = (right: number, cy: number, kind: DrillKind, locale: SvgLocale): Rect => ({ x: right - drillWidth(kind, locale), y: cy - DRILL_HEIGHT / 2, width: drillWidth(kind, locale), height: DRILL_HEIGHT });
-function drillPill(right: number, cy: number, d: Drill, of: string, primary: boolean, locale: SvgLocale = "en"): string {
+const pillBox = (right: number, cy: number, kind: DrillKind, locale: Locale): Rect => ({ x: right - drillWidth(kind, locale), y: cy - DRILL_HEIGHT / 2, width: drillWidth(kind, locale), height: DRILL_HEIGHT });
+function drillPill(right: number, cy: number, d: Drill, of: string, primary: boolean, locale: Locale = "en"): string {
   return `<g ${drillAttrs(d, of, primary)}><title>${locale === "zh" ? `打开${esc(drillLabel(d.kind, locale))}` : `Open ${esc(drillLabel(d.kind, locale))}`}</title>${drillShape(right - drillWidth(d.kind, locale), cy - DRILL_HEIGHT / 2, d.kind, locale)}</g>`;
 }
-const drillLegend = (kind: DrillKind, locale: SvgLocale = "en"): LegendEntry => ({ swatch: drillWidth(kind, locale) + 8, label: drillLegendText(kind, locale), draw: (x, base) => drillShape(x, base - 15, kind, locale) });
+const drillLegend = (kind: DrillKind, locale: Locale = "en"): LegendEntry => ({ swatch: drillWidth(kind, locale) + 8, label: drillLegendText(kind, locale), draw: (x, base) => drillShape(x, base - 15, kind, locale) });
 const linkLegend = (sample: string, label: string): LegendEntry => ({
   swatch: sizedWidth(sample, 13) + 10, label,
   draw: (x, base) => `<text x="${x}" y="${base}" font-size="13" fill="${CONTRACT}" text-decoration="underline">${esc(sample)}</text>`,
@@ -526,7 +526,7 @@ const C4_STYLE: Readonly<Record<C4NodeKind, { readonly notation: string; readonl
   component: { notation: "Component", zhNotation: "组件", fill: "#e8f1fb", stroke: "#1e5fa8", ink: "#171717", sub: "#3b4b5c" },
   deploymentNode: { notation: "Deployment Node", zhNotation: "部署节点", fill: "#f8fafc", stroke: "#52525b", ink: "#171717", sub: MUTED },
 };
-const c4Notation = (kind: C4NodeKind, locale: SvgLocale = "en"): string => locale === "zh" ? C4_STYLE[kind].zhNotation : C4_STYLE[kind].notation;
+const c4Notation = (kind: C4NodeKind, locale: Locale = "en"): string => locale === "zh" ? C4_STYLE[kind].zhNotation : C4_STYLE[kind].notation;
 const TAG_TINTS: readonly { readonly fill: string; readonly stroke: string; readonly ink: string }[] = [
   { fill: "#fdf2ef", stroke: "#b5523b", ink: "#7a2e1d" },
   { fill: "#f4f0fb", stroke: "#6f4fb0", ink: "#45307a" },
@@ -538,8 +538,8 @@ const C4_NODE_WIDTH = 248, C4_PERSON_HEAD = 30, C4_STORE_CAP = 12;
 interface C4NodeText { readonly icon: NodeIcon | null; readonly title: string[]; readonly type: string[]; readonly description: string[]; readonly height: number }
 const C4_TYPE_SIZE = 11.5, C4_TYPE_LEAD = 16;
 const C4_BADGE = 34, C4_ICON = 24, C4_BADGE_BAND = 44;
-const c4Icon = (node: C4DiagramNode, locale: SvgLocale): NodeIcon => nodeIcon(node, c4Notation(node.kind, locale));
-function c4NodeText(node: C4DiagramNode, locale: SvgLocale = "en"): C4NodeText {
+const c4Icon = (node: C4DiagramNode, locale: Locale): NodeIcon => nodeIcon(node, c4Notation(node.kind, locale));
+function c4NodeText(node: C4DiagramNode, locale: Locale = "en"): C4NodeText {
   const found = c4Icon(node, locale), icon = node.kind === "person" && found.source === "kind" ? null : found;
   const title = sizedWrap(node.title, C4_NODE_WIDTH - 28, 15);
   const type = sizedWrap(`[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]`, C4_NODE_WIDTH - 28, C4_TYPE_SIZE);
@@ -578,7 +578,7 @@ function c4Shape(node: C4DiagramNode, x: number, y: number, width: number, heigh
 }
 
 /** icon：按 url 取 loadIcons 画好的图标。 */
-function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string, locale: SvgLocale = "en"): string {
+function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string, locale: Locale = "en"): string {
   const style = C4_STYLE[node.kind], content = c4NodeText(node, locale), cx = x + width / 2;
   let top = y + c4Head(node.kind) + (node.kind === "person" ? 4 : 0);
   let out = "";
@@ -617,8 +617,8 @@ function extent(rects: readonly Rect[], routes: readonly (readonly Point[])[]): 
  */
 interface FrameHeader { readonly id: string; readonly x: number; readonly y: number; readonly icon: string | null; readonly title: string; readonly titleSize: number; readonly kind: string; readonly kindSize: number; readonly ink: string; readonly backing: string; readonly note: readonly string[]; readonly rect: Rect }
 const FRAME_ICON = 18, FRAME_ICON_SPACE = 24;
-const boundaryKind = (node: C4DiagramNode, locale: SvgLocale = "en"): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
-const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: SvgLocale = "en"): FrameHeader =>
+const boundaryKind = (node: C4DiagramNode, locale: Locale = "en"): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
+const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: Locale = "en"): FrameHeader =>
   frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node, locale).url, title: node.title, titleSize: 15, kind: boundaryKind(node, locale), kindSize: 12, ink, backing, note: frameNote(node) });
 const frameTitleX = (h: Omit<FrameHeader, "rect">): number => h.x + (h.icon ? FRAME_ICON_SPACE : 0);
 function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
@@ -627,7 +627,7 @@ function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
   return { ...spec, rect: { x: spec.x - 6, y: spec.y - spec.titleSize - 2, width, height: spec.titleSize + 10 + spec.note.length * 17 } };
 }
 
-export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram), locale: SvgLocale = "en"): Promise<SvgPart> {
+export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram), locale: Locale = "en"): Promise<SvgPart> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const tagKeys = [...new Set(diagram.nodes.filter((n) => n.boundary && n.tags.length > 0).map((n) => n.tags.map((t) => `#${t}`).join(" ")))].sort();
   const tint = (node: C4DiagramNode) => node.tags.length === 0 ? null : TAG_TINTS[tagKeys.indexOf(node.tags.map((t) => `#${t}`).join(" ")) % TAG_TINTS.length]!;
@@ -738,7 +738,7 @@ const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly b
   theory: { name: "领域理论", band: "#f5f3ff", fill: "#ede9fe", stroke: "#6d28d9" },
 };
 
-export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: SvgLocale = "en"): Promise<SvgPart> {
+export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: Locale = "en"): Promise<SvgPart> {
   const width = 268, height = 76, gutter = 144;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
   const graph = layersGraph(diagram, () => ({ width, height }));

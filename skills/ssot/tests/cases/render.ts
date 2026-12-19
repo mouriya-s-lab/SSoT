@@ -470,7 +470,7 @@ function editModel(dir: string, edit: (source: string) => string): void {
 async function verifyStructureDiagnostic(stage: string, rule: string, edit: (s: string) => string): Promise<void> {
   const dir = copyDesign(stage, rule);
   editModel(dir, edit);
-  const site = await buildSite(join(dir, "structure"));
+  const site = await buildSite(join(dir, "structure"), "zh");
   assert.ok(site.kind === "failed" && site.diagnostics.some(d => d.severity === "error" && d.rule === rule),
     `期望 ${rule}，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
 }
@@ -481,7 +481,7 @@ const callBarReturns = (html: string): readonly string[] =>
 async function verifyIconDiagnostic(stage: string): Promise<void> {
   const dir = copyDesign(stage, "icon-unsupported");
   editModel(dir, s => s.replace("technology 'Job process'", "technology 'Job process'\n      style { icon md:home }"));
-  const site = await buildSite(join(dir, "structure"));
+  const site = await buildSite(join(dir, "structure"), "zh");
   const found = site.kind === "failed" ? site.diagnostics.filter(d => d.severity === "error" && d.rule === "compile.c4") : [];
   const [first] = found;
   assert.ok(found.length === 1 && first !== undefined && first.message.includes("md:home"),
@@ -493,7 +493,7 @@ async function verifyIconDiagnostic(stage: string): Promise<void> {
 }
 
 async function witnessHtml(dir: string): Promise<string> {
-  const site = await buildSite(join(dir, "structure"));
+  const site = await buildSite(join(dir, "structure"), "zh");
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
   const content = site.diagrams.find(d => d.id === "trace:flow:witnessDone")?.content;
   if (content?.kind !== "html") throw new Error("缺少 trace:flow:witnessDone HTML");
@@ -564,7 +564,7 @@ async function verifyStepDispatch(stage: string): Promise<void> {
   assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
     ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
   for (const [name, step] of [["step-all", "all { setDone, clearCall }"], ["step-wrapper", "wrapper"], ["step-if", "if (done) alt else doTouch"], ["step-inline", "all { done' = true, lastCall' = shop_ledger(Ledger::touch) }"]] as const) {
-    const site = await buildSite(join(design(name, step), "structure"));
+    const site = await buildSite(join(design(name, step), "structure"), "zh");
     assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step 只支持两种写法")),
       `${name}：期望 behavior.participant 指出 step 写法，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
     assert.ok(!site.diagrams.some(d => d.id.startsWith("trace:flow:")), `${name}：step 写法不受支持时不画轨迹图`);
@@ -716,7 +716,7 @@ end shop_api
   val witnessDone = finished
 }
 `);
-  const site = await buildSite(join(dir, "structure"));
+  const site = await buildSite(join(dir, "structure"), "zh");
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
   const html = (id: string) => {
     const content = site.diagrams.find(d => d.id === id)?.content;
@@ -865,7 +865,7 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
       const wiring = copyDesign(stage, "wiring-broken");
       const flow = join(wiring, "behavior", "flow.qnt");
       writeFileSync(flow, readFileSync(flow, "utf8").replace("val safety = ", "val safety = undefinedName and "));
-      const site = await buildSite(join(wiring, "structure"));
+      const site = await buildSite(join(wiring, "structure"), "zh");
       ok(site.kind === "ok", `接线模块编译失败时仍应构建出其余各层：\n${site.diagnostics.map(format).join("\n")}`);
       if (site.kind !== "ok") return;
       const ids = site.diagrams.map((d) => d.id);
@@ -880,7 +880,7 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
 
       const contract = copyDesign(stage, "contract-broken");
       writeFileSync(join(contract, "contract", "shop.api.vdmsl"), "module shop_api\nthis is not vdm\nend shop_api\n");
-      const upstream = await buildSite(join(contract, "structure"));
+      const upstream = await buildSite(join(contract, "structure"), "zh");
       ok(upstream.kind === "ok", `契约编译失败时仍应构建出结构图：\n${upstream.diagnostics.map(format).join("\n")}`);
       if (upstream.kind !== "ok") return;
       const upstreamIds = upstream.diagrams.map((d) => d.id);

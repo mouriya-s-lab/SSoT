@@ -108,7 +108,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(derivedLedger?.gherkin.text.includes("Feature:") && derivedLedger.gherkin.text.includes("Rule:") && derivedLedger.gherkin.text.includes("Scenario:"), "derived .feature has valid Gherkin structure");
     check(derivedFlow?.source === "derived" && derivedFlow.gherkin.rules.some((r) => r.scenarios.some((s) => s.kind === "witness" && s.traceDiagramId === "trace:flow:witnessBothClosed")), "derived flow Gherkin links witness trace storyboard");
 
-    const initReport = await checkExplain(copy);
+    const initReport = await checkExplain(copy, "zh");
     check(initReport.items.some((i) => i.carrier === "vdm" && i.module === "shop_ledger" && i.key === "gherkin" && i.required === false), "explain enumerates optional gherkin item for VDM");
     check(initReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "gherkin" && i.required === false), "explain enumerates optional gherkin item for Quint");
 
@@ -174,7 +174,7 @@ export async function verifyGherkinLayer(): Promise<number> {
       ],
     };
 
-    await writeExplain(copy, "vdm", "shop_ledger", {
+    await writeExplain(copy, "zh", "vdm", "shop_ledger", {
       "inv:state": {
         title: "关账必已入账铁律",
         summary: "任何已关账订单都必须先在账本中有入账记录。",
@@ -183,7 +183,7 @@ export async function verifyGherkinLayer(): Promise<number> {
       gherkin: { gherkin: ledgerGherkin },
     });
 
-    await writeExplain(copy, "quint", "flow", {
+    await writeExplain(copy, "zh", "quint", "flow", {
       gherkin: {
         gherkin: {
           feature: "下单入账与关账协作（flow）",
@@ -213,13 +213,13 @@ export async function verifyGherkinLayer(): Promise<number> {
       },
     });
 
-    const sidecar = readExplainSidecar(copy, "vdm", "shop_ledger");
+    const sidecar = readExplainSidecar(copy, "zh", "vdm", "shop_ledger");
     check(sidecar?.items.gherkin?.gherkin?.feature === ledgerGherkin.feature, "authored gherkin persisted in explain sidecar");
 
     const vdmPath = join(copy, "contract", "shop.ledger.vdmsl");
     const origVdm = readFileSync(vdmPath, "utf8");
     writeFileSync(vdmPath, `-- 仅注释改动\n${origVdm}`);
-    const afterComment = await checkExplain(copy, { module: "shop_ledger" });
+    const afterComment = await checkExplain(copy, "zh", { module: "shop_ledger" });
     check(afterComment.items.find((i) => i.key === "gherkin")?.status === "fresh", "comment edit keeps authored gherkin fresh");
 
     const exportRes = await runCli(["gherkin", copy, "--out", outDir, "--json"]);
@@ -229,7 +229,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     const exportedText = readFileSync(join(outDir, "contract", "shop_ledger.feature"), "utf8");
     check(exportedText.includes("@authored") && exportedText.includes("Rule: 每笔订单至多入账一次且关账后不可再入账"), "exported .feature reflects authored Gherkin");
 
-    const built = await buildSite(join(copy, "structure"));
+    const built = await buildSite(join(copy, "structure"), "zh");
     assert.equal(built.kind, "ok");
     const ledgerModel = built.workbench.contracts.shop_ledger!;
     check(ledgerModel.state?.invTitle === "关账必已入账铁律", "inv:state title flows into WorkbenchContract");
@@ -238,7 +238,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(flowModel.gherkin.rules[0]!.scenarios[0]!.traceDiagramId === "trace:flow:witnessBothClosed", "authored Quint gherkin resolves traceDiagramId");
 
     const htmlPath = join(copy, "viewer.html");
-    const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench);
+    const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, (text) => text, "zh");
     writeFileSync(htmlPath, bundle.html, "utf8");
     const shared = process.env.SSOT_SHARE_BROWSER === "1";
     const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
@@ -279,7 +279,7 @@ export async function verifyGherkinLayer(): Promise<number> {
         "post closed = closed~ union {o} and o in set dom entries and r = <Closed>;",
       ),
     );
-    const afterSemanticEdit = await checkExplain(copy, { module: "shop_ledger" });
+    const afterSemanticEdit = await checkExplain(copy, "zh", { module: "shop_ledger" });
     check(afterSemanticEdit.items.find((i) => i.key === "gherkin")?.status === "stale", "semantic VDM edit flips authored gherkin to stale");
     check(afterSemanticEdit.ok === false, "stale authored gherkin causes checkExplain ok=false");
   } finally {

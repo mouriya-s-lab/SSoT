@@ -56,7 +56,7 @@ export function parseGherkinArgs(args: readonly string[]): GherkinCliParse {
 }
 
 export async function runGherkinCommand(options: GherkinCliOptions): Promise<number> {
-  const built = await buildSite(join(options.design, "structure"));
+  const built = await buildSite(join(options.design, "structure"), "zh");
   if (built.kind === "failed" || built.skipReasons.length > 0) {
     if (options.json) {
       console.log(JSON.stringify({ ok: false, designDir: options.design, error: "设计编译失败", diagnostics: built.diagnostics }, null, 2));

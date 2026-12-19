@@ -1,6 +1,464 @@
+import type { Locale } from "../locale";
 import { REQ_ID_SOURCE } from "../reqrefs";
+import { jsDouble as dq, jsSingle as sq } from "./js-literal";
 
-export const INSPECTOR_CLIENT_JS: string = String.raw`
+interface InspectorText {
+  readonly lp: string;
+  readonly rp: string;
+  readonly listSep: string;
+  readonly clauseSep: string;
+  readonly sentenceEnd: string;
+  readonly colon: string;
+  readonly explainFresh: string;
+  readonly explainStale: string;
+  readonly explainMissing: string;
+  readonly poExploded: string;
+  readonly poFailed: string;
+  readonly poDefined: string;
+  readonly poAllProved: string;
+  readonly poSampled: string;
+  readonly poCeTitlePre: string;
+  readonly poCeTitlePost: string;
+  readonly counterexample: string;
+  readonly kindTheory: string;
+  readonly kindElement: string;
+  readonly noDiag: string;
+  readonly sevError: string;
+  readonly sevWarning: string;
+  readonly sevInfo: string;
+  readonly locate: string;
+  readonly theoryDescFallback: string;
+  readonly metaLayer: string;
+  readonly metaPo: string;
+  readonly metaContents: string;
+  readonly typesPre: string;
+  readonly typesPost: string;
+  readonly fnsPre: string;
+  readonly fnsPost: string;
+  readonly lawsPre: string;
+  readonly lawsPost: string;
+  readonly metaModuleId: string;
+  readonly metaImports: string;
+  readonly metaImportedBy: string;
+  readonly diagSection: string;
+  readonly allDiag: string;
+  readonly topLevel: string;
+  readonly collapse: string;
+  readonly expandAllPre: string;
+  readonly expandAllPost: string;
+  readonly children: string;
+  readonly tags: string;
+  readonly reqs: string;
+  readonly appearsIn: string;
+  readonly current: string;
+  readonly deployHost: string;
+  readonly untrustedTag: string;
+  readonly trustedZone: string;
+  readonly markedUntrusted: string;
+  readonly deploySection: string;
+  readonly noDescription: string;
+  readonly metaKind: string;
+  readonly metaTech: string;
+  readonly notSpecified: string;
+  readonly metaParent: string;
+  readonly metaGroup: string;
+  readonly metaId: string;
+  readonly none: string;
+  readonly dirOut: string;
+  readonly dirIn: string;
+  readonly highlightEdge: string;
+  readonly lowerConns: string;
+  readonly childOut: string;
+  readonly childIn: string;
+  readonly outCalls: string;
+  readonly inCalls: string;
+  readonly sampleSatisfied: string;
+  readonly sampleRejected: string;
+  readonly sampleLabel: string;
+  readonly preSample: string;
+  readonly postSample: string;
+  readonly noContract: string;
+  readonly invDefault: string;
+  readonly stateGoverned: string;
+  readonly reads: string;
+  readonly writes: string;
+  readonly examplePreview: string;
+  readonly allExamples: string;
+  readonly returns: string;
+  readonly viewRaw: string;
+  readonly bizNote: string;
+  readonly pre: string;
+  readonly preNone: string;
+  readonly post: string;
+  readonly postNone: string;
+  readonly ghTitlePre: string;
+  readonly ghRules: string;
+  readonly ghScenarios: string;
+  readonly fullSpec: string;
+  readonly moreRulesPre: string;
+  readonly moreRulesPost: string;
+  readonly theoryExamples: string;
+  readonly contractExamples: string;
+  readonly sectionTheory: string;
+  readonly sectionContract: string;
+  readonly emptyTheory: string;
+  readonly emptyContract: string;
+  readonly noWiring: string;
+  readonly pendingSim: string;
+  readonly violationFound: string;
+  readonly allPass: string;
+  readonly stepsLead: string;
+  readonly stepsMid: string;
+  readonly storyLead: string;
+  readonly storyPost: string;
+  readonly storyZero: string;
+  readonly rolesPre: string;
+  readonly rolesPost: string;
+  readonly safetyPre: string;
+  readonly safetyPost: string;
+  readonly playOnCanvas: string;
+  readonly openFlow: string;
+  readonly violationStoryboard: string;
+  readonly wiringSection: string;
+  readonly ctaDrillDesktop: string;
+  readonly ctaDrillMobile: string;
+  readonly ctaTheoryDesktop: string;
+  readonly ctaTheoryMobile: string;
+  readonly ctaContractDesktop: string;
+  readonly ctaContractMobile: string;
+  readonly ctaFlowDesktop: string;
+  readonly ctaFlowMobile: string;
+  readonly closeInspector: string;
+  readonly tabOverview: string;
+  readonly tabConnections: string;
+  readonly tabTheory: string;
+  readonly tabContract: string;
+  readonly tabFlow: string;
+  readonly tabsAria: string;
+  readonly edgeDetails: string;
+  readonly lowerSummary: string;
+  readonly asyncConn: string;
+  readonly archConn: string;
+  readonly relCountPre: string;
+  readonly relCountPost: string;
+  readonly asyncDep: string;
+  readonly syncCall: string;
+  readonly noRelMeta: string;
+  readonly crossingSteps: string;
+  readonly play: string;
+  readonly flowOf: string;
+  readonly actor: string;
+  readonly archRels: string;
+  readonly relatedDiag: string;
+  readonly sheetHandle: string;
+}
+
+const TEXT: { readonly [L in Locale]: InspectorText } = {
+  zh: {
+    lp: "（",
+    rp: "）",
+    listSep: "，",
+    clauseSep: "；",
+    sentenceEnd: "。",
+    colon: "：",
+    explainFresh: "最新",
+    explainStale: "讲解待更新",
+    explainMissing: "未独立讲解",
+    poExploded: "组合空间超限 (",
+    poFailed: "发现反例 (",
+    poDefined: "已定义",
+    poAllProved: "全部已证明 (",
+    poSampled: "采样通过 (",
+    poCeTitlePre: "证明义务反例（",
+    poCeTitlePost: " 条）",
+    counterexample: "反例：",
+    kindTheory: "领域理论",
+    kindElement: "元素",
+    noDiag: "当前对象无诊断问题",
+    sevError: "错误",
+    sevWarning: "警告",
+    sevInfo: "提示",
+    locate: "定位 ",
+    theoryDescFallback: "纯函数 VDM-SL 领域理论（无运行时可变状态与操作，不绑定 C4 元素）。",
+    metaLayer: "层次",
+    metaPo: "证明义务",
+    metaContents: "组成",
+    typesPre: "",
+    typesPost: " 个类型",
+    fnsPre: "",
+    fnsPost: " 个纯函数",
+    lawsPre: "",
+    lawsPost: " 条定律",
+    metaModuleId: "模块标识",
+    metaImports: "依赖理论",
+    metaImportedBy: "引用此理论的模块",
+    diagSection: "诊断与检查",
+    allDiag: "查看全部诊断 ",
+    topLevel: "顶层",
+    collapse: "收起",
+    expandAllPre: "展开全部 ",
+    expandAllPost: " 项",
+    children: "包含子元素",
+    tags: "标签",
+    reqs: "关联需求",
+    appearsIn: "出现在视图",
+    current: "（当前）",
+    deployHost: "部署宿主节点",
+    untrustedTag: "非信任边界（#untrusted）",
+    trustedZone: "受控信任域",
+    markedUntrusted: "标记为非信任边界（#untrusted）",
+    deploySection: "部署与信任边界",
+    noDescription: "该元素尚未填写补充说明。",
+    metaKind: "类型",
+    metaTech: "技术栈",
+    notSpecified: "未指定",
+    metaParent: "所属上级",
+    metaGroup: "分组",
+    metaId: "标识",
+    none: "无",
+    dirOut: "发出调用",
+    dirIn: "收到调用",
+    highlightEdge: "高亮连线",
+    lowerConns: "下层子元素汇总连接",
+    childOut: "子元素发出",
+    childIn: "子元素收到",
+    outCalls: "发出的调用",
+    inCalls: "收到的调用",
+    sampleSatisfied: "：满足 ",
+    sampleRejected: " · 拒绝 ",
+    sampleLabel: "采样",
+    preSample: "前提采样",
+    postSample: "后置采样",
+    noContract: "该元素暂无关联 VDM-SL 契约模块。",
+    invDefault: "状态铁律",
+    stateGoverned: "管辖状态 · ",
+    reads: "读 ",
+    writes: "写 ",
+    examplePreview: "最小场景预览",
+    allExamples: "全部例子 ",
+    returns: "返回：",
+    viewRaw: "查看 VDM-SL 原文",
+    bizNote: "业务说明：",
+    pre: "调用前提：",
+    preNone: "满足状态铁律时均可调用。",
+    post: "业务承诺：",
+    postNone: "仅声明接口边界。",
+    ghTitlePre: "行为规约 · Gherkin（",
+    ghRules: " 规则 / ",
+    ghScenarios: " 场景）",
+    fullSpec: "完整规约 ",
+    moreRulesPre: "其余 ",
+    moreRulesPost: " 条规则…",
+    theoryExamples: "查看函数举例",
+    contractExamples: "查看最小场景与反例矩阵",
+    sectionTheory: "纯函数与代数定律",
+    sectionContract: "对外操作与函数",
+    emptyTheory: "本理论模块未导出函数。",
+    emptyContract: "本模块未导出操作。",
+    noWiring: "当前元素暂未参与任何 Quint 并发流程。",
+    pendingSim: "待模拟",
+    violationFound: "发现违例",
+    allPass: "全部通过",
+    stepsLead: "",
+    stepsMid: " 步 · ",
+    storyLead: "",
+    storyPost: " 个故事板",
+    storyZero: "0 个故事板",
+    rolesPre: "",
+    rolesPost: " 个角色",
+    safetyPre: "",
+    safetyPost: " 条底线",
+    playOnCanvas: "在画布逐步播放流程",
+    openFlow: "打开完整流程与故事板 ",
+    violationStoryboard: "违例故事板",
+    wiringSection: "参与的并发与协作流程",
+    ctaDrillDesktop: "进入子视图",
+    ctaDrillMobile: "进入下层",
+    ctaTheoryDesktop: "阅读完整理论",
+    ctaTheoryMobile: "阅读理论",
+    ctaContractDesktop: "阅读完整契约",
+    ctaContractMobile: "阅读契约",
+    ctaFlowDesktop: "播放关联流程",
+    ctaFlowMobile: "播放流程",
+    closeInspector: "关闭检查器",
+    tabOverview: "概览",
+    tabConnections: "连接",
+    tabTheory: "理论",
+    tabContract: "契约",
+    tabFlow: "流程",
+    tabsAria: "检查器分区",
+    edgeDetails: "连接详情",
+    lowerSummary: "下层关系汇总",
+    asyncConn: "异步 / 间接连接",
+    archConn: "架构连接",
+    relCountPre: "",
+    relCountPost: " 条关系",
+    asyncDep: "异步 / 间接依赖",
+    syncCall: "同步调用",
+    noRelMeta: "无额外底层关系元数据。",
+    crossingSteps: "跨越此连线的流程步骤",
+    play: "播放",
+    flowOf: "所属流程：",
+    actor: " · 执行者：",
+    archRels: "底层架构关系",
+    relatedDiag: "关联诊断",
+    sheetHandle: "展开或收起检查器面板",
+  },
+  en: {
+    lp: " (",
+    rp: ")",
+    listSep: ", ",
+    clauseSep: "; ",
+    sentenceEnd: ".",
+    colon: ": ",
+    explainFresh: "Up to date",
+    explainStale: "Explanation outdated",
+    explainMissing: "Not explained",
+    poExploded: "State space too large (",
+    poFailed: "Counterexample found (",
+    poDefined: "Defined",
+    poAllProved: "All proved (",
+    poSampled: "Sampling passed (",
+    poCeTitlePre: "Proof obligation counterexamples (",
+    poCeTitlePost: ")",
+    counterexample: "Counterexample: ",
+    kindTheory: "Domain theory",
+    kindElement: "Element",
+    noDiag: "No diagnostics for this object",
+    sevError: "Error",
+    sevWarning: "Warning",
+    sevInfo: "Info",
+    locate: "Locate ",
+    theoryDescFallback: "Pure-function VDM-SL domain theory (no mutable runtime state or operations, not bound to a C4 element).",
+    metaLayer: "Layer",
+    metaPo: "Proof obligations",
+    metaContents: "Contents",
+    typesPre: "Types: ",
+    typesPost: "",
+    fnsPre: "Pure functions: ",
+    fnsPost: "",
+    lawsPre: "Laws: ",
+    lawsPost: "",
+    metaModuleId: "Module ID",
+    metaImports: "Depends on",
+    metaImportedBy: "Used by",
+    diagSection: "Diagnostics and checks",
+    allDiag: "All diagnostics ",
+    topLevel: "Top level",
+    collapse: "Show less",
+    expandAllPre: "Show all ",
+    expandAllPost: "",
+    children: "Children",
+    tags: "Tags",
+    reqs: "Requirements",
+    appearsIn: "Appears in views",
+    current: " (current)",
+    deployHost: "Deployment host",
+    untrustedTag: "Untrusted boundary (#untrusted)",
+    trustedZone: "Trusted zone",
+    markedUntrusted: "Marked as an untrusted boundary (#untrusted)",
+    deploySection: "Deployment and trust boundary",
+    noDescription: "No description has been written for this element yet.",
+    metaKind: "Kind",
+    metaTech: "Technology",
+    notSpecified: "Not specified",
+    metaParent: "Parent",
+    metaGroup: "Group",
+    metaId: "ID",
+    none: "None",
+    dirOut: "Outgoing call",
+    dirIn: "Incoming call",
+    highlightEdge: "Highlight edge",
+    lowerConns: "Connections of nested elements",
+    childOut: "Outgoing from nested elements",
+    childIn: "Incoming to nested elements",
+    outCalls: "Outgoing calls",
+    inCalls: "Incoming calls",
+    sampleSatisfied: ": satisfied ",
+    sampleRejected: " · rejected ",
+    sampleLabel: "Sample",
+    preSample: "Precondition sample",
+    postSample: "Postcondition sample",
+    noContract: "This element has no linked VDM-SL contract module.",
+    invDefault: "State invariant",
+    stateGoverned: "Governed state · ",
+    reads: "Reads ",
+    writes: "Writes ",
+    examplePreview: "Minimal scenario preview",
+    allExamples: "All examples ",
+    returns: "Returns: ",
+    viewRaw: "View VDM-SL source",
+    bizNote: "Description: ",
+    pre: "Precondition: ",
+    preNone: "Callable whenever the state invariant holds.",
+    post: "Guarantee: ",
+    postNone: "Declares the interface boundary only.",
+    ghTitlePre: "Behavior spec · Gherkin (rules: ",
+    ghRules: ", scenarios: ",
+    ghScenarios: ")",
+    fullSpec: "Full spec ",
+    moreRulesPre: "+",
+    moreRulesPost: " more…",
+    theoryExamples: "View function examples",
+    contractExamples: "View minimal scenarios and counterexamples",
+    sectionTheory: "Pure functions and algebraic laws",
+    sectionContract: "Exported operations and functions",
+    emptyTheory: "This theory module exports no functions.",
+    emptyContract: "This module exports no operations.",
+    noWiring: "This element does not take part in any Quint concurrency flow yet.",
+    pendingSim: "Not simulated",
+    violationFound: "Violation found",
+    allPass: "All passed",
+    stepsLead: "\"Steps: \" + ",
+    stepsMid: " · ",
+    storyLead: "\"Storyboards: \" + ",
+    storyPost: "",
+    storyZero: "Storyboards: 0",
+    rolesPre: "Roles: ",
+    rolesPost: "",
+    safetyPre: "Safety properties: ",
+    safetyPost: "",
+    playOnCanvas: "Play the flow step by step on the canvas",
+    openFlow: "Open full flow and storyboards ",
+    violationStoryboard: "Violation storyboard",
+    wiringSection: "Concurrency and collaboration flows",
+    ctaDrillDesktop: "Open subview",
+    ctaDrillMobile: "Drill in",
+    ctaTheoryDesktop: "Read full theory",
+    ctaTheoryMobile: "Theory",
+    ctaContractDesktop: "Read full contract",
+    ctaContractMobile: "Contract",
+    ctaFlowDesktop: "Play related flow",
+    ctaFlowMobile: "Play flow",
+    closeInspector: "Close inspector",
+    tabOverview: "Overview",
+    tabConnections: "Connections",
+    tabTheory: "Theory",
+    tabContract: "Contract",
+    tabFlow: "Flows",
+    tabsAria: "Inspector sections",
+    edgeDetails: "Connection details",
+    lowerSummary: "Summary of nested relations",
+    asyncConn: "Async / indirect connection",
+    archConn: "Architecture connection",
+    relCountPre: "Relations: ",
+    relCountPost: "",
+    asyncDep: "Async / indirect dependency",
+    syncCall: "Synchronous call",
+    noRelMeta: "No further relation metadata.",
+    crossingSteps: "Flow steps crossing this edge",
+    play: "Play",
+    flowOf: "Flow: ",
+    actor: " · Actor: ",
+    archRels: "Underlying architecture relations",
+    relatedDiag: "Related diagnostics",
+    sheetHandle: "Expand or collapse the inspector panel",
+  },
+};
+
+export function inspectorClientJs(locale: Locale): string {
+  const t = TEXT[locale];
+  return String.raw`
 function createInspectorController(ctx) {
   var STYLE_ID = "ssot-inspector-style";
   var activeTab = "overview";
@@ -363,9 +821,9 @@ function createInspectorController(ctx) {
   }
 
   function explainBadgeHtml(status) {
-    if (status === "fresh") return '<span class="insp-chip insp-chip-ok">最新</span>';
-    if (status === "stale") return '<span class="insp-chip insp-chip-warn">讲解待更新</span>';
-    if (status === "missing") return '<span class="insp-chip">未独立讲解</span>';
+    if (status === "fresh") return '<span class="insp-chip insp-chip-ok">${sq(t.explainFresh)}</span>';
+    if (status === "stale") return '<span class="insp-chip insp-chip-warn">${sq(t.explainStale)}</span>';
+    if (status === "missing") return '<span class="insp-chip">${sq(t.explainMissing)}</span>';
     return "";
   }
 
@@ -398,35 +856,35 @@ function createInspectorController(ctx) {
     var provable = list.filter(function (o) { return o.status === "PROVABLE"; });
     var maybe = list.filter(function (o) { return o.status === "MAYBE"; });
     if (failed.length > 0) {
-      var label = exploded.length === failed.length ? "组合空间超限 (" + exploded.length + ")" : "发现反例 (" + failed.length + ")";
+      var label = exploded.length === failed.length ? "${dq(t.poExploded)}" + exploded.length + ")" : "${dq(t.poFailed)}" + failed.length + ")";
       return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: label, failed: failed };
     }
     if (list.length === 0) {
-      return { cls: "", dot: "insp-dot-muted", text: "已定义", failed: [] };
+      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poDefined)}", failed: [] };
     }
     if (provable.length === list.length) {
-      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "全部已证明 (" + provable.length + ")", failed: [] };
+      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poAllProved)}" + provable.length + ")", failed: [] };
     }
-    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "采样通过 (" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [] };
+    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poSampled)}" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [] };
   }
 
   function formatCounterexample(ce) {
     if (!ce || typeof ce !== "object") return "";
     var keys = Object.keys(ce);
     if (keys.length === 0) return "";
-    return keys.map(function (k) { return k + " = " + ce[k]; }).join("，");
+    return keys.map(function (k) { return k + " = " + ce[k]; }).join("${dq(t.listSep)}");
   }
 
   function renderFailedPOBlock(failedList) {
     if (!failedList || failedList.length === 0) return "";
     return '<div class="insp-flat-box danger">' +
-      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>证明义务反例（' + failedList.length + ' 条）</span></div>' +
+      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>${sq(t.poCeTitlePre)}' + failedList.length + '${sq(t.poCeTitlePost)}</span></div>' +
       failedList.map(function (po) {
         var ceText = formatCounterexample(po.counterexample);
         return '<div style="display:flex;flex-direction:column;gap:4px">' +
           '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</div>' +
           (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
-          (ceText ? '<div class="insp-po-kv">反例：' + esc(ceText) + '</div>' : "") +
+          (ceText ? '<div class="insp-po-kv">${sq(t.counterexample)}' + esc(ceText) + '</div>' : "") +
           '</div>';
       }).join("") +
       '</div>';
@@ -519,7 +977,7 @@ function createInspectorController(ctx) {
     var title = (element && element.title) || (contract && contract.title) || (sceneNode && sceneNode.title) || (sceneFrame && sceneFrame.title) ||
       (diagram && diagram.nodeLabels && diagram.nodeLabels[nodeId]) || nodeId;
     var kind = isTheory ? "theory" : ((element && element.kind) || (sceneNode && sceneNode.kind) || (sceneFrame && sceneFrame.kind) || (contractModule ? "contract" : "component"));
-    var kindLabel = isTheory ? "领域理论" : ((element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "元素");
+    var kindLabel = isTheory ? "${dq(t.kindTheory)}" : ((element && element.kindLabel) || (sceneNode && sceneNode.kindLabel) || (sceneFrame && sceneFrame.kindLabel) || "${dq(t.kindElement)}");
     var isLayersDiagram = Boolean(diagram && diagram.kind === "layers");
     var rawSceneTech = (sceneNode && sceneNode.technology) || (sceneFrame && sceneFrame.technology) || null;
     var safeSceneTech = rawSceneTech && !isLayersDiagram && rawSceneTech !== contractModule && rawSceneTech !== nodeId ? rawSceneTech : null;
@@ -565,13 +1023,13 @@ function createInspectorController(ctx) {
   function renderDiagItems(diags) {
     if (!diags || diags.length === 0) {
       return '<div class="insp-flat-box ok" style="flex-direction:row;align-items:center;gap:6px;color:var(--wb-ok-ink);font-size:12.5px">' +
-        icon("check", 14) + '<span>当前对象无诊断问题</span></div>';
+        icon("check", 14) + '<span>${sq(t.noDiag)}</span></div>';
     }
     return diags.map(function (d) {
-      var sevLabel = d.severity === "error" ? "错误" : d.severity === "warning" ? "警告" : "提示";
+      var sevLabel = d.severity === "error" ? "${dq(t.sevError)}" : d.severity === "warning" ? "${dq(t.sevWarning)}" : "${dq(t.sevInfo)}";
       var sevCls = d.severity === "error" ? "insp-chip-danger" : d.severity === "warning" ? "insp-chip-warn" : "insp-chip-here";
       var jump = d.diagramId && ctx.byId.has(d.diagramId)
-        ? '<button type="button" class="insp-link-btn" data-insp-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-insp-open-node="' + esc(d.nodeId) + '"' : "") + '>定位 ' + icon("arrowRight", 12) + '</button>'
+        ? '<button type="button" class="insp-link-btn" data-insp-open="' + esc(d.diagramId) + '"' + (d.nodeId ? ' data-insp-open-node="' + esc(d.nodeId) + '"' : "") + '>${sq(t.locate)}' + icon("arrowRight", 12) + '</button>'
         : "";
       return '<div class="insp-diag-item sev-' + esc(d.severity) + '">' +
         '<div class="insp-diag-top">' +
@@ -609,24 +1067,24 @@ function createInspectorController(ctx) {
       return '<section class="insp-sec" id="insp-overview">' +
           (nodeCtx.description
             ? '<p class="insp-desc">' + esc(nodeCtx.description) + '</p>'
-            : '<p class="insp-desc muted">纯函数 VDM-SL 领域理论（无运行时可变状态与操作，不绑定 C4 元素）。</p>') +
+            : '<p class="insp-desc muted">${sq(t.theoryDescFallback)}</p>') +
           '<div class="insp-meta-grid">' +
-            '<div class="insp-meta-cell"><span class="insp-meta-k">层次</span><div class="insp-meta-v"><span class="insp-chip insp-chip-theory">领域理论</span></div></div>' +
-            '<div class="insp-meta-cell"><span class="insp-meta-k">证明义务</span><div class="insp-meta-v"><span class="insp-chip ' + poInfo.cls + '">' + esc(poInfo.text) + '</span></div></div>' +
-            '<div class="insp-meta-cell full"><span class="insp-meta-k">组成</span><div class="insp-meta-v">' +
-              '<span class="insp-chip">' + typeCount + ' 个类型</span>' +
-              '<span class="insp-chip">' + fnCount + ' 个纯函数</span>' +
-              (lawCount > 0 ? '<span class="insp-chip insp-chip-ok">' + lawCount + ' 条定律</span>' : "") +
+            '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaLayer)}</span><div class="insp-meta-v"><span class="insp-chip insp-chip-theory">${sq(t.kindTheory)}</span></div></div>' +
+            '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaPo)}</span><div class="insp-meta-v"><span class="insp-chip ' + poInfo.cls + '">' + esc(poInfo.text) + '</span></div></div>' +
+            '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaContents)}</span><div class="insp-meta-v">' +
+              '<span class="insp-chip">${sq(t.typesPre)}' + typeCount + '${sq(t.typesPost)}</span>' +
+              '<span class="insp-chip">${sq(t.fnsPre)}' + fnCount + '${sq(t.fnsPost)}</span>' +
+              (lawCount > 0 ? '<span class="insp-chip insp-chip-ok">${sq(t.lawsPre)}' + lawCount + '${sq(t.lawsPost)}</span>' : "") +
             '</div></div>' +
-            '<div class="insp-meta-cell full"><span class="insp-meta-k">模块标识</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(th.module) + '</span></div></div>' +
-            (importsChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">依赖理论</span><div class="insp-meta-v">' + importsChips + '</div></div>' : "") +
-            (importedByChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">引用此理论的模块</span><div class="insp-meta-v">' + importedByChips + '</div></div>' : "") +
+            '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaModuleId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(th.module) + '</span></div></div>' +
+            (importsChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaImports)}</span><div class="insp-meta-v">' + importsChips + '</div></div>' : "") +
+            (importedByChips ? '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaImportedBy)}</span><div class="insp-meta-v">' + importedByChips + '</div></div>' : "") +
           '</div>' +
         '</section>' +
         '<section class="insp-sec" id="insp-diag">' +
           '<div class="insp-sec-head">' +
-            '<h3 class="insp-sec-title">诊断与检查（' + diags.length + '）</h3>' +
-            '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+            '<h3 class="insp-sec-title">${sq(t.diagSection)}${sq(t.lp)}' + diags.length + '${sq(t.rp)}</h3>' +
+            '<button type="button" class="insp-link-btn" data-insp-all-diag="1">${sq(t.allDiag)}' + icon("arrowRight", 12) + '</button>' +
           '</div>' +
           renderDiagItems(diags) +
         '</section>';
@@ -636,7 +1094,7 @@ function createInspectorController(ctx) {
     var reqIds = extractReqIds(el, nodeCtx.contract);
     var tags = (el && el.tags) || (nodeCtx.sceneNode && nodeCtx.sceneNode.tags) || (nodeCtx.sceneFrame && nodeCtx.sceneFrame.tags) || [];
 
-    var parentHtml = '<span class="muted">顶层</span>';
+    var parentHtml = '<span class="muted">${sq(t.topLevel)}</span>';
     if (el && el.parent) {
       var pEl = wb && wb.elements ? wb.elements[el.parent] : null;
       var pLabel = pEl ? pEl.title : el.parent;
@@ -652,17 +1110,17 @@ function createInspectorController(ctx) {
         return '<button type="button" class="insp-chip insp-chip-btn" data-insp-locate="' + esc(cfqn) + '">' + esc(cEl ? cEl.title : cfqn) + '</button>';
       }).join("");
       var moreBtn = el.children.length > 8
-        ? '<button type="button" class="insp-link-btn" data-insp-toggle-children="1">' + (expandedChildren ? "收起" : "展开全部 " + el.children.length + " 项") + '</button>'
+        ? '<button type="button" class="insp-link-btn" data-insp-toggle-children="1">' + (expandedChildren ? "${dq(t.collapse)}" : "${dq(t.expandAllPre)}" + el.children.length + "${dq(t.expandAllPost)}") + '</button>'
         : "";
       childrenCell = '<div class="insp-meta-cell full">' +
-        '<span class="insp-meta-k">包含子元素（' + el.children.length + '）</span>' +
+        '<span class="insp-meta-k">${sq(t.children)}${sq(t.lp)}' + el.children.length + '${sq(t.rp)}</span>' +
         '<div class="insp-meta-v">' + chips + moreBtn + '</div>' +
       '</div>';
     }
 
     var tagsCell = tags.length > 0
       ? '<div class="insp-meta-cell full">' +
-          '<span class="insp-meta-k">标签</span>' +
+          '<span class="insp-meta-k">${sq(t.tags)}</span>' +
           '<div class="insp-meta-v">' + tags.map(function (t) {
             var cls = t === "untrusted" ? "insp-chip-danger" : t === "contract" ? "insp-chip-contract" : "";
             return '<span class="insp-chip ' + cls + '">#' + esc(t) + '</span>';
@@ -672,7 +1130,7 @@ function createInspectorController(ctx) {
 
     var reqCell = reqIds.length > 0
       ? '<div class="insp-meta-cell full">' +
-          '<span class="insp-meta-k">关联需求</span>' +
+          '<span class="insp-meta-k">${sq(t.reqs)}</span>' +
           '<div class="insp-meta-v">' + reqIds.map(function (r) {
             return '<span class="insp-chip insp-chip-here">' + esc(r) + '</span>';
           }).join("") + '</div>' +
@@ -693,11 +1151,11 @@ function createInspectorController(ctx) {
     var curViewId = ctx.state.current ? ctx.state.current.id : null;
     var viewsCell = viewApps.length > 0
       ? '<div class="insp-meta-cell full">' +
-          '<span class="insp-meta-k">出现在视图（' + viewApps.length + '）</span>' +
+          '<span class="insp-meta-k">${sq(t.appearsIn)}${sq(t.lp)}' + viewApps.length + '${sq(t.rp)}</span>' +
           '<div class="insp-meta-v">' + viewApps.map(function (app) {
             var isCur = app.viewId === curViewId;
             return '<button type="button" class="insp-chip insp-chip-btn' + (isCur ? " insp-chip-here" : "") + '" data-insp-open="' + esc(app.viewId) + '" data-insp-open-node="' + esc(app.nodeId || el.fqn) + '">' +
-              esc(app.viewTitle) + (isCur ? "（当前）" : "") +
+              esc(app.viewTitle) + (isCur ? "${dq(t.current)}" : "") +
             '</button>';
           }).join("") + '</div>' +
         '</div>'
@@ -712,21 +1170,21 @@ function createInspectorController(ctx) {
       var deployRows = deployApps.map(function (dApp) {
         return '<div class="insp-flat-box' + (dApp.untrusted ? " danger" : "") + '">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-            '<span style="font-weight:600;font-size:12.5px">' + esc(dApp.hostTitle || "部署宿主节点") + '</span>' +
+            '<span style="font-weight:600;font-size:12.5px">' + esc(dApp.hostTitle || "${dq(t.deployHost)}") + '</span>' +
             (ctx.byId.has(dApp.viewId)
               ? '<button type="button" class="insp-link-btn" data-insp-open="' + esc(dApp.viewId) + '" data-insp-open-node="' + esc(dApp.nodeId || el.fqn) + '">' + esc(dApp.viewTitle) + " " + icon("openFull", 12) + '</button>'
               : '<span class="muted" style="font-size:12px">' + esc(dApp.viewTitle) + '</span>') +
           '</div>' +
           (dApp.untrusted
-            ? '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 13) + '<span>非信任边界（#untrusted）</span></div>'
-            : '<div style="font-size:12px;color:var(--wb-muted)">受控信任域</div>') +
+            ? '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 13) + '<span>${sq(t.untrustedTag)}</span></div>'
+            : '<div style="font-size:12px;color:var(--wb-muted)">${sq(t.trustedZone)}</div>') +
         '</div>';
       }).join("");
       if (deployApps.length === 0 && hasUntrusted) {
-        deployRows = '<div class="insp-flat-box danger"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>标记为非信任边界（#untrusted）</span></div></div>';
+        deployRows = '<div class="insp-flat-box danger"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>${sq(t.markedUntrusted)}</span></div></div>';
       }
       deploySection = '<section class="insp-sec" id="insp-deploy">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">部署与信任边界</h3></div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.deploySection)}</h3></div>' +
         deployRows +
       '</section>';
     }
@@ -734,13 +1192,13 @@ function createInspectorController(ctx) {
     return '<section class="insp-sec" id="insp-overview">' +
         (nodeCtx.description
           ? '<p class="insp-desc">' + esc(nodeCtx.description) + '</p>'
-          : '<p class="insp-desc muted">该元素尚未填写补充说明。</p>') +
+          : '<p class="insp-desc muted">${sq(t.noDescription)}</p>') +
         '<div class="insp-meta-grid">' +
-          '<div class="insp-meta-cell"><span class="insp-meta-k">类型</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
-          '<div class="insp-meta-cell"><span class="insp-meta-k">技术栈</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "未指定") + '</div></div>' +
-          '<div class="insp-meta-cell' + (el && el.group ? "" : " full") + '"><span class="insp-meta-k">所属上级</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
-          (el && el.group ? '<div class="insp-meta-cell"><span class="insp-meta-k">分组</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
-          '<div class="insp-meta-cell full"><span class="insp-meta-k">标识</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(nodeCtx.fqn) + '</span></div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaKind)}</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaTech)}</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "${dq(t.notSpecified)}") + '</div></div>' +
+          '<div class="insp-meta-cell' + (el && el.group ? "" : " full") + '"><span class="insp-meta-k">${sq(t.metaParent)}</span><div class="insp-meta-v">' + parentHtml + '</div></div>' +
+          (el && el.group ? '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaGroup)}</span><div class="insp-meta-v">' + esc(el.group) + '</div></div>' : "") +
+          '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(nodeCtx.fqn) + '</span></div></div>' +
           childrenCell +
           tagsCell +
           reqCell +
@@ -750,8 +1208,8 @@ function createInspectorController(ctx) {
       deploySection +
       '<section class="insp-sec" id="insp-diag">' +
         '<div class="insp-sec-head">' +
-          '<h3 class="insp-sec-title">诊断与检查（' + diags.length + '）</h3>' +
-          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+          '<h3 class="insp-sec-title">${sq(t.diagSection)}${sq(t.lp)}' + diags.length + '${sq(t.rp)}</h3>' +
+          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">${sq(t.allDiag)}' + icon("arrowRight", 12) + '</button>' +
         '</div>' +
         renderDiagItems(diags) +
       '</section>';
@@ -857,14 +1315,14 @@ function createInspectorController(ctx) {
 
   function renderRelationRows(list) {
     if (list.length === 0) {
-      return '<div class="muted" style="font-size:12.5px">无</div>';
+      return '<div class="muted" style="font-size:12.5px">${sq(t.none)}</div>';
     }
     return '<div class="insp-rel-list">' + list.map(function (item) {
       var dirIcon = item.dir === "out"
-        ? '<span class="insp-rel-dir-out" title="发出调用">' + icon("arrowRight", 13) + '</span>'
-        : '<span class="insp-rel-dir-in" title="收到调用">' + icon("arrowLeft", 13) + '</span>';
+        ? '<span class="insp-rel-dir-out" title="${sq(t.dirOut)}">' + icon("arrowRight", 13) + '</span>'
+        : '<span class="insp-rel-dir-in" title="${sq(t.dirIn)}">' + icon("arrowLeft", 13) + '</span>';
       var edgeBtn = item.edgeIndex >= 0
-        ? '<button type="button" class="insp-link-btn" data-insp-edge="' + item.edgeIndex + '">高亮连线</button>'
+        ? '<button type="button" class="insp-link-btn" data-insp-edge="' + item.edgeIndex + '">${sq(t.highlightEdge)}</button>'
         : "";
       var metaChips = [];
       if (item.kind) metaChips.push('<span class="insp-chip">' + esc(item.kind) + '</span>');
@@ -891,17 +1349,17 @@ function createInspectorController(ctx) {
     var lowerSection = "";
     if (conns.outLower.length > 0 || conns.inLower.length > 0) {
       lowerSection = '<section class="insp-sec" id="insp-connections-lower">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">下层子元素汇总连接（' + (conns.outLower.length + conns.inLower.length) + '）</h3></div>' +
-        (conns.outLower.length > 0 ? '<div class="insp-meta-k">子元素发出（' + conns.outLower.length + '）</div>' + renderRelationRows(conns.outLower) : "") +
-        (conns.inLower.length > 0 ? '<div class="insp-meta-k" style="margin-top:4px">子元素收到（' + conns.inLower.length + '）</div>' + renderRelationRows(conns.inLower) : "") +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.lowerConns)}${sq(t.lp)}' + (conns.outLower.length + conns.inLower.length) + '${sq(t.rp)}</h3></div>' +
+        (conns.outLower.length > 0 ? '<div class="insp-meta-k">${sq(t.childOut)}${sq(t.lp)}' + conns.outLower.length + '${sq(t.rp)}</div>' + renderRelationRows(conns.outLower) : "") +
+        (conns.inLower.length > 0 ? '<div class="insp-meta-k" style="margin-top:4px">${sq(t.childIn)}${sq(t.lp)}' + conns.inLower.length + '${sq(t.rp)}</div>' + renderRelationRows(conns.inLower) : "") +
       '</section>';
     }
     return '<section class="insp-sec" id="insp-connections">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">发出的调用（' + conns.outDirect.length + '）</h3></div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.outCalls)}${sq(t.lp)}' + conns.outDirect.length + '${sq(t.rp)}</h3></div>' +
         renderRelationRows(conns.outDirect) +
       '</section>' +
       '<section class="insp-sec">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">收到的调用（' + conns.inDirect.length + '）</h3></div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.inCalls)}${sq(t.lp)}' + conns.inDirect.length + '${sq(t.rp)}</h3></div>' +
         renderRelationRows(conns.inDirect) +
       '</section>' +
       lowerSection;
@@ -909,12 +1367,12 @@ function createInspectorController(ctx) {
 
   function sampleChip(label, sample) {
     if (!sample) return "";
-    return '<span class="insp-chip">' + esc(label) + '：满足 ' + sample.trueCount + ' · 拒绝 ' + sample.falseCount + '</span>';
+    return '<span class="insp-chip">' + esc(label) + '${sq(t.sampleSatisfied)}' + sample.trueCount + '${sq(t.sampleRejected)}' + sample.falseCount + '</span>';
   }
 
   function renderContractTab(contract) {
     if (!contract) {
-      return '<section class="insp-sec" id="insp-contract"><div class="muted">该元素暂无关联 VDM-SL 契约模块。</div></section>';
+      return '<section class="insp-sec" id="insp-contract"><div class="muted">${sq(t.noContract)}</div></section>';
     }
     var allPOs = collectContractPOs(contract);
     var poInfo = poSummaryInfo(allPOs);
@@ -952,10 +1410,10 @@ function createInspectorController(ctx) {
             '</ul>';
         invHtml = '<div class="insp-flat-box contract">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-            '<strong style="font-size:12.5px;color:var(--wb-contract-ink)">' + esc(st.invTitle || "状态铁律") + '</strong>' +
+            '<strong style="font-size:12.5px;color:var(--wb-contract-ink)">' + esc(st.invTitle || "${dq(t.invDefault)}") + '</strong>' +
             '<div class="tag-row">' +
               itemExplainBadge(st.invExplainStatus) +
-              sampleChip("采样", st.invSample) +
+              sampleChip("${dq(t.sampleLabel)}", st.invSample) +
             '</div>' +
           '</div>' +
           invBody +
@@ -964,7 +1422,7 @@ function createInspectorController(ctx) {
 
       stateHtml = '<section class="insp-sec">' +
         '<div class="insp-sec-head">' +
-          '<h3 class="insp-sec-title">管辖状态 · ' + esc(st.title) + '</h3>' +
+          '<h3 class="insp-sec-title">${sq(t.stateGoverned)}' + esc(st.title) + '</h3>' +
           itemExplainBadge(st.explainStatus) +
         '</div>' +
         (st.description ? '<p class="insp-desc">' + esc(st.description) + '</p>' : "") +
@@ -980,9 +1438,9 @@ function createInspectorController(ctx) {
       var isOpen = openOps.has(opKey) || (openOps.size === 0 && (idx === 0 || opPO.failed.length > 0));
       var sameName = op.title.trim() === op.name.trim();
       var accessBadges = (op.reads || []).map(function (r) {
-        return '<span class="insp-chip">读 ' + esc(r.title) + '</span>';
+        return '<span class="insp-chip">${sq(t.reads)}' + esc(r.title) + '</span>';
       }).concat((op.writes || []).map(function (w) {
-        return '<span class="insp-chip insp-chip-contract">写 ' + esc(w.title) + '</span>';
+        return '<span class="insp-chip insp-chip-contract">${sq(t.writes)}' + esc(w.title) + '</span>';
       })).join("");
 
       var examplePreviewHtml = "";
@@ -996,19 +1454,19 @@ function createInspectorController(ctx) {
         var diffParts = out0 && Array.isArray(out0.diffs)
           ? out0.diffs.filter(function (d) { return d.changed && d.after !== null; }).map(function (d) {
               var fLabel = colMap.get(d.field) || d.field;
-              return esc(fLabel) + "：" + esc(d.before) + " " + icon("arrowRight", 12) + ' <span class="changed">' + esc(d.after) + '</span>';
+              return esc(fLabel) + "${dq(t.colon)}" + esc(d.before) + " " + icon("arrowRight", 12) + ' <span class="changed">' + esc(d.after) + '</span>';
             })
           : [];
         examplePreviewHtml = '<div class="insp-flat-box insp-example-preview">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
-            '<span style="font-size:12px;font-weight:600;color:var(--wb-ink)">最小场景预览</span>' +
+            '<span style="font-size:12px;font-weight:600;color:var(--wb-ink)">${sq(t.examplePreview)}</span>' +
             (ctx.byId.has("examples:" + contract.module)
-              ? '<button type="button" class="insp-link-btn" data-insp-open="examples:' + esc(contract.module) + '" data-insp-open-node="port:' + esc(op.name) + '">全部例子 ' + icon("openFull", 12) + '</button>'
+              ? '<button type="button" class="insp-link-btn" data-insp-open="examples:' + esc(contract.module) + '" data-insp-open-node="port:' + esc(op.name) + '">${sq(t.allExamples)}' + icon("openFull", 12) + '</button>'
               : "") +
           '</div>' +
           '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(c0.whenPlain) + " · " + esc(c0.callPlain) + '</div>' +
           (diffParts.length > 0 ? '<div style="font-size:12px;display:flex;flex-direction:column;gap:3px">' + diffParts.map(function (p) { return '<div>' + p + '</div>'; }).join("") + '</div>' : "") +
-          (out0 && out0.resultPlain ? '<div style="font-size:12px">返回：<strong>' + esc(out0.resultPlain) + '</strong></div>' : "") +
+          (out0 && out0.resultPlain ? '<div style="font-size:12px">${sq(t.returns)}<strong>' + esc(out0.resultPlain) + '</strong></div>' : "") +
         '</div>';
       }
 
@@ -1016,7 +1474,7 @@ function createInspectorController(ctx) {
       if (op.preRaw) rawParts.push("pre " + op.preRaw);
       if (op.postRaw) rawParts.push("post " + op.postRaw);
       var rawFormulaHtml = '<details class="formula" style="margin-top:2px;padding-top:8px">' +
-        '<summary>' + icon("chevronRight", 12) + '<span>查看 VDM-SL 原文</span></summary>' +
+        '<summary>' + icon("chevronRight", 12) + '<span>${sq(t.viewRaw)}</span></summary>' +
         '<div class="formula-box">' + esc(rawParts.join("\n")) + '</div>' +
       '</details>';
 
@@ -1025,12 +1483,12 @@ function createInspectorController(ctx) {
             '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
             (accessBadges ? '<div class="tag-row">' + accessBadges + '</div>' : "") +
             '<ul class="insp-op-rules">' +
-              (op.description ? '<li><strong>业务说明：</strong>' + esc(op.description) + '</li>' : "") +
-              '<li><strong>调用前提：</strong>' + esc(op.prePlain && op.prePlain.length > 0 ? op.prePlain.join("；") + "。" : "满足状态铁律时均可调用。") + '</li>' +
-              '<li><strong>业务承诺：</strong>' + esc(op.postPlain && op.postPlain.length > 0 ? op.postPlain.join("；") + "。" : "仅声明接口边界。") + '</li>' +
+              (op.description ? '<li><strong>${sq(t.bizNote)}</strong>' + esc(op.description) + '</li>' : "") +
+              '<li><strong>${sq(t.pre)}</strong>' + esc(op.prePlain && op.prePlain.length > 0 ? op.prePlain.join("${dq(t.clauseSep)}") + "${dq(t.sentenceEnd)}" : "${dq(t.preNone)}") + '</li>' +
+              '<li><strong>${sq(t.post)}</strong>' + esc(op.postPlain && op.postPlain.length > 0 ? op.postPlain.join("${dq(t.clauseSep)}") + "${dq(t.sentenceEnd)}" : "${dq(t.postNone)}") + '</li>' +
             '</ul>' +
             (op.preSample || op.postSample
-              ? '<div class="tag-row">' + sampleChip("前提采样", op.preSample) + sampleChip("后置采样", op.postSample) + '</div>'
+              ? '<div class="tag-row">' + sampleChip("${dq(t.preSample)}", op.preSample) + sampleChip("${dq(t.postSample)}", op.postSample) + '</div>'
               : "") +
             renderFailedPOBlock(opPO.failed) +
             examplePreviewHtml +
@@ -1045,7 +1503,7 @@ function createInspectorController(ctx) {
             '<span>' + esc(op.title) + (sameName ? "" : ' <span class="code-id">' + esc(op.name) + '</span>') + '</span>' +
           '</span>' +
           '<span class="tag-row">' +
-            (op.explainStatus === "stale" ? '<span class="insp-dot insp-dot-warn" title="讲解待更新"></span>' : "") +
+            (op.explainStatus === "stale" ? '<span class="insp-dot insp-dot-warn" title="${sq(t.explainStale)}"></span>' : "") +
             '<span class="insp-dot ' + opPO.dot + '" title="' + esc(opPO.text) + '"></span>' +
           '</span>' +
         '</button>' +
@@ -1061,24 +1519,24 @@ function createInspectorController(ctx) {
       var ghDest = (contract.kind === "theory" ? "theory:" : "contract:") + contract.module;
       gherkinSummaryHtml = '<div class="insp-flat-box">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
-          '<strong style="font-size:12.5px;color:var(--wb-ink)">行为规约 · Gherkin（' + contract.gherkin.rules.length + ' 规则 / ' + ghTotal + ' 场景）</strong>' +
-          '<button type="button" class="insp-link-btn" data-insp-open="' + esc(ghDest) + '" data-insp-open-node="gherkin">完整规约 ' + icon("openFull", 12) + '</button>' +
+          '<strong style="font-size:12.5px;color:var(--wb-ink)">${sq(t.ghTitlePre)}' + contract.gherkin.rules.length + '${sq(t.ghRules)}' + ghTotal + '${sq(t.ghScenarios)}</strong>' +
+          '<button type="button" class="insp-link-btn" data-insp-open="' + esc(ghDest) + '" data-insp-open-node="gherkin">${sq(t.fullSpec)}' + icon("openFull", 12) + '</button>' +
         '</div>' +
         '<ul class="insp-op-rules" style="margin-top:4px">' +
           contract.gherkin.rules.slice(0, 4).map(function (r) {
             return '<li>' + esc(r.title) + '</li>';
           }).join("") +
-          (contract.gherkin.rules.length > 4 ? '<li class="muted">其余 ' + (contract.gherkin.rules.length - 4) + ' 条规则…</li>' : "") +
+          (contract.gherkin.rules.length > 4 ? '<li class="muted">${sq(t.moreRulesPre)}' + (contract.gherkin.rules.length - 4) + '${sq(t.moreRulesPost)}</li>' : "") +
         '</ul>' +
       '</div>';
     }
 
     var examplesBtn = ctx.byId.has("examples:" + contract.module)
-      ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">' + (contract.kind === "theory" ? "查看函数举例" : "查看最小场景与反例矩阵") + ' ' + icon("openFull", 13) + '</button>'
+      ? '<button type="button" class="insp-cta insp-cta-neutral" style="width:100%;justify-content:center" data-insp-open="examples:' + esc(contract.module) + '">' + (contract.kind === "theory" ? "${dq(t.theoryExamples)}" : "${dq(t.contractExamples)}") + ' ' + icon("openFull", 13) + '</button>'
       : "";
 
-    var sectionHeading = contract.kind === "theory" ? "纯函数与代数定律（" + ops.length + "）" : "对外操作与函数（" + ops.length + "）";
-    var emptyLabel = contract.kind === "theory" ? "本理论模块未导出函数。" : "本模块未导出操作。";
+    var sectionHeading = contract.kind === "theory" ? "${dq(t.sectionTheory)}${dq(t.lp)}" + ops.length + "${dq(t.rp)}" : "${dq(t.sectionContract)}${dq(t.lp)}" + ops.length + "${dq(t.rp)}";
+    var emptyLabel = contract.kind === "theory" ? "${dq(t.emptyTheory)}" : "${dq(t.emptyContract)}";
 
     return '<section class="insp-sec" id="insp-contract">' +
         '<div class="tag-row">' +
@@ -1100,11 +1558,11 @@ function createInspectorController(ctx) {
 
   function renderWiringTab(wirings) {
     if (!wirings || wirings.length === 0) {
-      return '<section class="insp-sec" id="insp-wiring"><div class="muted">当前元素暂未参与任何 Quint 并发流程。</div></section>';
+      return '<section class="insp-sec" id="insp-wiring"><div class="muted">${sq(t.noWiring)}</div></section>';
     }
     var cards = wirings.map(function (w) {
       var stCls = !w.simulated ? "" : w.hasViolation ? "insp-chip-danger" : "insp-chip-ok";
-      var stText = !w.simulated ? "待模拟" : w.hasViolation ? "发现违例" : "全部通过";
+      var stText = !w.simulated ? "${dq(t.pendingSim)}" : w.hasViolation ? "${dq(t.violationFound)}" : "${dq(t.allPass)}";
       var traceKeys = w.traces ? Object.keys(w.traces) : [];
       var traceCount = traceKeys.length;
       var violTrace = w.traces && w.traces.violation ? w.traces.violation : null;
@@ -1112,7 +1570,7 @@ function createInspectorController(ctx) {
       var stepCount = (w.tracks || []).reduce(function (acc, t) {
         return acc + (Array.isArray(t.steps) ? t.steps.length : 0);
       }, 0) + (Array.isArray(w.crashSteps) ? w.crashSteps.length : 0);
-      var stepSummary = stepCount + " 步 · " + (traceCount > 0 ? traceCount + " 个故事板" : (w.simulated ? "0 个故事板" : "待模拟"));
+      var stepSummary = ${t.stepsLead}stepCount + "${dq(t.stepsMid)}" + (traceCount > 0 ? ${t.storyLead}traceCount + "${dq(t.storyPost)}" : (w.simulated ? "${dq(t.storyZero)}" : "${dq(t.pendingSim)}"));
       var partCount = w.participants ? w.participants.length : 0;
       return '<div class="insp-wiring-item">' +
         '<div class="insp-wiring-top">' +
@@ -1123,17 +1581,17 @@ function createInspectorController(ctx) {
         (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="insp-desc">' + esc(w.concern.join(" ")) + '</p>' : "") +
         '<div class="tag-row">' +
           '<span class="insp-chip">' + stepSummary + '</span>' +
-          (partCount > 0 ? '<span class="insp-chip">' + partCount + ' 个角色</span>' : "") +
-          '<span class="insp-chip">' + (w.safety ? w.safety.length : 0) + ' 条底线</span>' +
+          (partCount > 0 ? '<span class="insp-chip">${sq(t.rolesPre)}' + partCount + '${sq(t.rolesPost)}</span>' : "") +
+          '<span class="insp-chip">${sq(t.safetyPre)}' + (w.safety ? w.safety.length : 0) + '${sq(t.safetyPost)}</span>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:6px">' +
-          '<button type="button" class="insp-full-btn insp-full-behavior" data-insp-flow="' + esc(w.module) + '"' + (defaultTraceKey ? ' data-insp-trace="' + esc(defaultTraceKey) + '"' : "") + '>' + icon("play", 13) + '<span>在画布逐步播放流程</span></button>' +
+          '<button type="button" class="insp-full-btn insp-full-behavior" data-insp-flow="' + esc(w.module) + '"' + (defaultTraceKey ? ' data-insp-trace="' + esc(defaultTraceKey) + '"' : "") + '>' + icon("play", 13) + '<span>${sq(t.playOnCanvas)}</span></button>' +
           '<div class="insp-cta-row">' +
             (ctx.byId.has("wiring:" + w.module)
-              ? '<button type="button" class="insp-cta insp-cta-neutral" style="flex:1 1 auto;justify-content:center" data-insp-open="wiring:' + esc(w.module) + '">打开完整流程与故事板 ' + icon("openFull", 13) + '</button>'
+              ? '<button type="button" class="insp-cta insp-cta-neutral" style="flex:1 1 auto;justify-content:center" data-insp-open="wiring:' + esc(w.module) + '">${sq(t.openFlow)}' + icon("openFull", 13) + '</button>'
               : "") +
             (violTrace && ctx.byId.has(violTrace.diagramId)
-              ? '<button type="button" class="insp-cta insp-cta-danger" data-insp-open="' + esc(violTrace.diagramId) + '">违例故事板</button>'
+              ? '<button type="button" class="insp-cta insp-cta-danger" data-insp-open="' + esc(violTrace.diagramId) + '">${sq(t.violationStoryboard)}</button>'
               : "") +
           '</div>' +
         '</div>' +
@@ -1141,7 +1599,7 @@ function createInspectorController(ctx) {
     }).join("");
 
     return '<section class="insp-sec" id="insp-wiring">' +
-      '<div class="insp-sec-head"><h3 class="insp-sec-title">参与的并发与协作流程（' + wirings.length + '）</h3></div>' +
+      '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.wiringSection)}${sq(t.lp)}' + wirings.length + '${sq(t.rp)}</h3></div>' +
       cards +
     '</section>';
   }
@@ -1168,8 +1626,8 @@ function createInspectorController(ctx) {
       ctaItems.push({
         cls: "insp-cta-primary",
         attrs: 'data-insp-open="' + esc(nodeCtx.drillViewId) + '"',
-        desktopLabel: "进入子视图",
-        mobileLabel: "进入下层",
+        desktopLabel: "${dq(t.ctaDrillDesktop)}",
+        mobileLabel: "${dq(t.ctaDrillMobile)}",
         iconName: "arrowRight",
         iconSize: 14
       });
@@ -1179,8 +1637,8 @@ function createInspectorController(ctx) {
       ctaItems.push({
         cls: "insp-cta-theory",
         attrs: 'data-insp-open="theory:' + esc(nodeCtx.contractModule) + '"',
-        desktopLabel: "阅读完整理论",
-        mobileLabel: "阅读理论",
+        desktopLabel: "${dq(t.ctaTheoryDesktop)}",
+        mobileLabel: "${dq(t.ctaTheoryMobile)}",
         iconName: "arrowRight",
         iconSize: 14
       });
@@ -1189,8 +1647,8 @@ function createInspectorController(ctx) {
       ctaItems.push({
         cls: "insp-cta-contract",
         attrs: 'data-insp-open="contract:' + esc(nodeCtx.contractModule) + '"',
-        desktopLabel: "阅读完整契约",
-        mobileLabel: "阅读契约",
+        desktopLabel: "${dq(t.ctaContractDesktop)}",
+        mobileLabel: "${dq(t.ctaContractMobile)}",
         iconName: "arrowRight",
         iconSize: 14
       });
@@ -1204,8 +1662,8 @@ function createInspectorController(ctx) {
       ctaItems.push({
         cls: "insp-cta-flow",
         attrs: 'data-insp-flow="' + esc(firstWiring.module) + '"' + (firstTraceKey ? ' data-insp-trace="' + esc(firstTraceKey) + '"' : ""),
-        desktopLabel: "播放关联流程",
-        mobileLabel: "播放流程",
+        desktopLabel: "${dq(t.ctaFlowDesktop)}",
+        mobileLabel: "${dq(t.ctaFlowMobile)}",
         iconName: "play",
         iconSize: 13
       });
@@ -1236,7 +1694,7 @@ function createInspectorController(ctx) {
           '</div>' +
         '</div>' +
         inlineCtaHtml +
-        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 15) + '</button>' +
+        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="${sq(t.closeInspector)}">' + icon("close", 15) + '</button>' +
       '</div>' +
       (ctaItems.length > 0
         ? '<div class="insp-cta-row insp-mobile-actions' + (hasDesktopCta ? "" : " insp-cta-row-mobile-only") + (singleInline ? " insp-cta-row-single-inline" : "") + '">' + ctasHtml + '</div>'
@@ -1245,7 +1703,7 @@ function createInspectorController(ctx) {
     var tabs = [
       {
         id: "overview",
-        label: "概览",
+        label: "${dq(t.tabOverview)}",
         dot: diags.some(function (d) { return d.severity === "error"; })
           ? "insp-dot-bad"
           : diags.length > 0 ? "insp-dot-warn" : null,
@@ -1253,21 +1711,21 @@ function createInspectorController(ctx) {
       },
       {
         id: "connections",
-        label: "连接",
+        label: "${dq(t.tabConnections)}",
         dot: null,
         count: conns.total
       }
     ];
     if (hasContract) {
       var poInfo = poSummaryInfo(collectContractPOs(nodeCtx.contract));
-      tabs.push({ id: "contract", label: nodeCtx.isTheory ? "理论" : "契约", dot: poInfo.dot, count: null });
+      tabs.push({ id: "contract", label: nodeCtx.isTheory ? "${dq(t.tabTheory)}" : "${dq(t.tabContract)}", dot: poInfo.dot, count: null });
     }
     if (hasWirings) {
       var anyBad = nodeCtx.wirings.some(function (w) { return w.hasViolation; });
-      tabs.push({ id: "wiring", label: "流程", dot: anyBad ? "insp-dot-bad" : null, count: nodeCtx.wirings.length });
+      tabs.push({ id: "wiring", label: "${dq(t.tabFlow)}", dot: anyBad ? "insp-dot-bad" : null, count: nodeCtx.wirings.length });
     }
 
-    tabsEl.innerHTML = '<div class="insp-tablist" role="tablist" aria-label="检查器分区">' +
+    tabsEl.innerHTML = '<div class="insp-tablist" role="tablist" aria-label="${sq(t.tabsAria)}">' +
       tabs.map(function (t) {
         var isAct = activeTab === t.id;
         return '<button type="button" class="insp-tab' + (isAct ? " active" : "") + '" role="tab" aria-selected="' + (isAct ? "true" : "false") + '" data-insp-tab="' + t.id + '">' +
@@ -1336,11 +1794,11 @@ function createInspectorController(ctx) {
       singleRel.target === targetId &&
       (!singleRel.title || !edgeLabel || singleRel.title === edgeLabel)
     );
-    var headTitle = edgeLabel || (singleRel && singleRel.title) || "连接详情";
+    var headTitle = edgeLabel || (singleRel && singleRel.title) || "${dq(t.edgeDetails)}";
     var headSub = sceneEdge && sceneEdge.isLowerRefinement
-      ? "下层关系汇总"
-      : (sceneEdge && sceneEdge.dashed ? "异步 / 间接连接" : "架构连接");
-    if (rels.length > 1) headSub += " · " + rels.length + " 条关系";
+      ? "${dq(t.lowerSummary)}"
+      : (sceneEdge && sceneEdge.dashed ? "${dq(t.asyncConn)}" : "${dq(t.archConn)}");
+    if (rels.length > 1) headSub += " · ${dq(t.relCountPre)}" + rels.length + "${dq(t.relCountPost)}";
 
     headEl.classList.add("insp-head-no-tabs");
     headEl.classList.remove("insp-head-has-actions");
@@ -1352,15 +1810,15 @@ function createInspectorController(ctx) {
           '<h2 class="insp-title">' + esc(headTitle) + '</h2>' +
           '<div class="insp-sub"><span>' + esc(headSub) + '</span></div>' +
         '</div>' +
-        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="关闭检查器">' + icon("close", 15) + '</button>' +
+        '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="${sq(t.closeInspector)}">' + icon("close", 15) + '</button>' +
       '</div>';
 
     tabsEl.innerHTML = "";
 
     var overviewTags = [];
-    if (sceneEdge && sceneEdge.isLowerRefinement) overviewTags.push('<span class="insp-chip">下层关系汇总</span>');
+    if (sceneEdge && sceneEdge.isLowerRefinement) overviewTags.push('<span class="insp-chip">${sq(t.lowerSummary)}</span>');
     if (sceneEdge) {
-      overviewTags.push(sceneEdge.dashed ? '<span class="insp-chip">异步 / 间接依赖</span>' : '<span class="insp-chip">同步调用</span>');
+      overviewTags.push(sceneEdge.dashed ? '<span class="insp-chip">${sq(t.asyncDep)}</span>' : '<span class="insp-chip">${sq(t.syncCall)}</span>');
     }
     var singleRelMetaHtml = "";
     if (sameSingleRel && singleRel) {
@@ -1394,7 +1852,7 @@ function createInspectorController(ctx) {
             (loc ? '<div class="code-id">' + esc(loc) + '</div>' : "") +
           '</div>';
         }).join("")
-      : '<div class="muted" style="font-size:12.5px">无额外底层关系元数据。</div>';
+      : '<div class="muted" style="font-size:12.5px">${sq(t.noRelMeta)}</div>';
 
     var relatedSteps = [];
     if (wb && wb.wirings) {
@@ -1418,14 +1876,14 @@ function createInspectorController(ctx) {
 
     var wiringSec = relatedSteps.length > 0
       ? '<section class="insp-sec" id="insp-wiring">' +
-          '<div class="insp-sec-head"><h3 class="insp-sec-title">跨越此连线的流程步骤（' + relatedSteps.length + '）</h3></div>' +
+          '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.crossingSteps)}${sq(t.lp)}' + relatedSteps.length + '${sq(t.rp)}</h3></div>' +
           relatedSteps.map(function (item) {
             return '<div class="insp-flat-box">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
                 '<span style="font-weight:600;font-size:12.5px">' + esc(item.step.title) + '</span>' +
-                '<button type="button" class="insp-link-btn" data-insp-flow="' + esc(item.wiring.module) + '">' + icon("play", 12) + '<span>播放</span></button>' +
+                '<button type="button" class="insp-link-btn" data-insp-flow="' + esc(item.wiring.module) + '">' + icon("play", 12) + '<span>${sq(t.play)}</span></button>' +
               '</div>' +
-              '<div style="font-size:12px;color:var(--wb-muted)">所属流程：' + esc(item.wiring.title) + (item.step.actorName ? " · 执行者：" + esc(item.step.actorName) : "") + '</div>' +
+              '<div style="font-size:12px;color:var(--wb-muted)">${sq(t.flowOf)}' + esc(item.wiring.title) + (item.step.actorName ? "${dq(t.actor)}" + esc(item.step.actorName) : "") + '</div>' +
             '</div>';
           }).join("") +
         '</section>'
@@ -1438,7 +1896,7 @@ function createInspectorController(ctx) {
     var relSectionHtml = sameSingleRel
       ? ""
       : '<section class="insp-sec" id="insp-relations">' +
-          '<div class="insp-sec-head"><h3 class="insp-sec-title">底层架构关系（' + rels.length + '）</h3></div>' +
+          '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.archRels)}${sq(t.lp)}' + rels.length + '${sq(t.rp)}</h3></div>' +
           relCards +
         '</section>';
 
@@ -1456,8 +1914,8 @@ function createInspectorController(ctx) {
       wiringSec +
       '<section class="insp-sec" id="insp-diag">' +
         '<div class="insp-sec-head">' +
-          '<h3 class="insp-sec-title">关联诊断（' + diags.length + '）</h3>' +
-          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">查看全部诊断 ' + icon("arrowRight", 12) + '</button>' +
+          '<h3 class="insp-sec-title">${sq(t.relatedDiag)}${sq(t.lp)}' + diags.length + '${sq(t.rp)}</h3>' +
+          '<button type="button" class="insp-link-btn" data-insp-all-diag="1">${sq(t.allDiag)}' + icon("arrowRight", 12) + '</button>' +
         '</div>' +
         renderDiagItems(diags) +
       '</section>';
@@ -1704,7 +2162,7 @@ function createInspectorController(ctx) {
     var handle = document.createElement("button");
     handle.type = "button";
     handle.className = "insp-sheet-handle";
-    handle.setAttribute("aria-label", "展开或收起检查器面板");
+    handle.setAttribute("aria-label", "${dq(t.sheetHandle)}");
     handle.setAttribute("aria-expanded", insp.classList.contains("is-expanded") ? "true" : "false");
     handle.innerHTML = '<span class="insp-sheet-pill" aria-hidden="true"></span>';
     insp.insertBefore(handle, insp.firstChild);
@@ -1955,3 +2413,4 @@ function createInspectorController(ctx) {
   };
 }
 `;
+}

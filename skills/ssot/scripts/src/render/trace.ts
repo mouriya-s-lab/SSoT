@@ -1,5 +1,6 @@
 import { assertNever } from "../diag";
 import type { ItfState, ItfTrace, ItfValue } from "../itf";
+import type { Locale } from "../locale";
 import type { Participant } from "../participants";
 import type { CompositionDiagram } from "./composition";
 
@@ -8,6 +9,7 @@ export type TraceTarget =
   | { readonly kind: "witness"; readonly name: string; readonly comment: readonly string[] };
 
 export interface TraceInput {
+  readonly locale: Locale;
   readonly module: string;
   readonly target: TraceTarget;
   readonly participants: readonly Participant[];
@@ -106,15 +108,56 @@ export function itfText(v: ItfValue, variants: VariantNames): string {
   }
 }
 
-export function traceValueText(text: string, quotes: ReadonlyMap<string, string>): string {
-  if (text === "∅" || text === "—") return "空";
-  let out = text.replaceAll("∅", "空").replaceAll("→", " ↦ ");
+interface TraceText {
+  readonly empty: string;
+  readonly staleRun: (sent: string, now: string | null) => string;
+  readonly crashLaneSub: (id: string) => string;
+  readonly contractLaneSub: string;
+  readonly runLabel: (run: string | null) => string;
+  readonly violationHeadline: (step: number, names: readonly string[]) => string;
+  readonly violationSource: (seed: string) => string;
+  readonly witnessHeadline: (step: number, target: string) => string;
+  readonly witnessQuestion: string;
+  readonly witnessSource: (seed: string, target: string) => string;
+}
+
+const TEXT: { readonly [L in Locale]: TraceText } = {
+  zh: {
+    empty: "空",
+    staleRun: (sent, now) => `发出它的运行 #${sent} 已退出（现在是 #${now}）`,
+    crashLaneSub: (id) => `${id} · 会崩溃重启`,
+    contractLaneSub: "契约盒子",
+    runLabel: (run) => `运行 #${run}`,
+    violationHeadline: (step, names) => `第 ${step} 步之后，${names.join("、")} 不再成立`,
+    violationSource: (seed) => `ssot check 的随机模拟（seed ${seed}）找到的第一条违例轨迹`,
+    witnessHeadline: (step, target) => `第 ${step} 步到达覆盖目标 ${target}`,
+    witnessQuestion: "这条路径是你预期会发生的吗？走到这里之后系统的处理是你想要的吗？",
+    witnessSource: (seed, target) => `ssot check 的定向模拟（seed ${seed}）第一次到达 ${target} 的轨迹`,
+  },
+  en: {
+    empty: "empty",
+    staleRun: (sent, now) => `the run #${sent} that sent it has exited (now #${now})`,
+    crashLaneSub: (id) => `${id} · may crash and restart`,
+    contractLaneSub: "Contract module",
+    runLabel: (run) => `Run #${run}`,
+    violationHeadline: (step, names) => `After step ${step}, ${names.join(", ")} no longer ${names.length === 1 ? "holds" : "hold"}`,
+    violationSource: (seed) => `the first violating trace found by the random simulation of ssot check (seed ${seed})`,
+    witnessHeadline: (step, target) => `Coverage target ${target} reached at step ${step}`,
+    witnessQuestion: "Is this a path you expect to happen? Is what the system does from here what you want?",
+    witnessSource: (seed, target) => `the trace in which the targeted simulation of ssot check (seed ${seed}) first reached ${target}`,
+  },
+};
+
+export function traceValueText(locale: Locale, text: string, quotes: ReadonlyMap<string, string>): string {
+  const empty = TEXT[locale].empty;
+  if (text === "∅" || text === "—") return empty;
+  let out = text.replaceAll("∅", empty).replaceAll("→", " ↦ ");
   for (const [k, v] of quotes) out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
   return out;
 }
 
-export function traceCellText(text: string, quotes: ReadonlyMap<string, string>): string {
-  return traceValueText(text.startsWith("{") && text.endsWith("}") ? text.slice(1, -1) : text, quotes);
+export function traceCellText(locale: Locale, text: string, quotes: ReadonlyMap<string, string>): string {
+  return traceValueText(locale, text.startsWith("{") && text.endsWith("}") ? text.slice(1, -1) : text, quotes);
 }
 
 function atoms(v: ItfValue, out: Set<string>): Set<string> {
@@ -175,6 +218,7 @@ interface Pending {
 
 export function projectTrace(input: TraceInput): TraceDiagram {
   const { trace, participants, composition, variants } = input;
+  const t = TEXT[input.locale];
   const contractTyped = new Set(composition.contractTypedVars);
   const namesOf = (variable: string): VariantNames => contractTyped.has(variable) ? variants : LOCAL_NAMES;
   const stepNodes = composition.nodes.filter((node) => node.kind === "step");
@@ -269,7 +313,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const staleAt = (put: Pending, k: number): string | null => {
     const sender = participants.find((x) => x.id === put.lane)!;
     const now = runOf(sender, k);
-    return put.run !== null && now !== put.run ? `发出它的运行 #${put.run} 已退出（现在是 #${now}）` : null;
+    return put.run !== null && now !== put.run ? t.staleRun(put.run, now) : null;
   };
   const followed = follow(states);
   const found: (TraceMessage & { readonly keys: ReadonlySet<string> })[] = [
@@ -407,12 +451,12 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const contracts: string[] = [];
   for (const r of rows) if (r.kind === "step" && r.call !== null && !contracts.includes(r.call.contract)) contracts.push(r.call.contract);
   const lanes: TraceLane[] = [
-    ...participants.filter((p) => usedParticipants.has(p.id)).map((p): TraceLane => ({ id: p.id, kind: "participant", title: p.name, sub: p.run === null ? p.id : `${p.id} · 会崩溃重启` })),
-    ...contracts.map((c): TraceLane => ({ id: c, kind: "contract", title: c, sub: "契约盒子" })),
+    ...participants.filter((p) => usedParticipants.has(p.id)).map((p): TraceLane => ({ id: p.id, kind: "participant", title: p.name, sub: p.run === null ? p.id : t.crashLaneSub(p.id) })),
+    ...contracts.map((c): TraceLane => ({ id: c, kind: "contract", title: c, sub: t.contractLaneSub })),
   ];
   const runs: TraceRun[] = participants.filter((p) => p.run !== null && usedParticipants.has(p.id)).map((p) => ({
     lane: p.id,
-    segments: [0, ...shownSteps.filter((k) => restarts(k).some((x) => x.lane === p.id))].map((k) => ({ step: k, label: `运行 #${runOf(p, k)}` })),
+    segments: [0, ...shownSteps.filter((k) => restarts(k).some((x) => x.lane === p.id))].map((k) => ({ step: k, label: t.runLabel(runOf(p, k)) })),
   }));
 
   const n = last;
@@ -421,19 +465,19 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     case "violation":
       return {
         module: input.module, target: "violation", kind: "violation",
-        headline: `第 ${n} 步之后，${target.falsified.map((f) => f.name).join("、")} 不再成立`,
+        headline: t.violationHeadline(n, target.falsified.map((f) => f.name)),
         detail: target.falsified.flatMap((f) => f.comment),
         question: null,
-        source: `ssot check 的随机模拟（seed ${input.seed}）找到的第一条违例轨迹`,
+        source: t.violationSource(input.seed),
         lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
       };
     case "witness":
       return {
         module: input.module, target: target.name, kind: "witness",
-        headline: `第 ${n} 步到达覆盖目标 ${target.name}`,
+        headline: t.witnessHeadline(n, target.name),
         detail: target.comment,
-        question: "这条路径是你预期会发生的吗？走到这里之后系统的处理是你想要的吗？",
-        source: `ssot check 的定向模拟（seed ${input.seed}）第一次到达 ${target.name} 的轨迹`,
+        question: t.witnessQuestion,
+        source: t.witnessSource(input.seed, target.name),
         lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
       };
     default:

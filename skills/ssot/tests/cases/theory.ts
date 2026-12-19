@@ -1501,12 +1501,12 @@ end rec_op_box
     );
     const examples = await contractExamples([recTheory, recBoxState, recBoxOp]);
     const stateEx = examples.find((m) => m.name === "rec_state_box");
-    assert.ok(stateEx && stateEx.skipped !== null && stateEx.skipped.includes("递归类型不能枚举例子"), `expected skipped recursive state box, got ${JSON.stringify(stateEx)}`);
+    assert.ok(stateEx && stateEx.skipped !== null && stateEx.skipped.kind === "recursiveType", `expected skipped recursive state box, got ${JSON.stringify(stateEx)}`);
     checks++;
     const opBoxEx = examples.find((m) => m.name === "rec_op_box");
     assert.ok(opBoxEx && opBoxEx.skipped === null, `expected opBoxEx not module-skipped, got ${JSON.stringify(opBoxEx)}`);
     const inspectEx = opBoxEx.operations.find((op) => op.name === "inspect");
-    assert.ok(inspectEx && inspectEx.skipped !== null && inspectEx.skipped.includes("递归类型不能枚举例子"), `expected skipped recursive op, got ${JSON.stringify(inspectEx)}`);
+    assert.ok(inspectEx && inspectEx.skipped !== null && inspectEx.skipped.kind === "recursiveType", `expected skipped recursive op, got ${JSON.stringify(inspectEx)}`);
     checks++;
 
     // 3. 按需生成 .gen/contract.qnt 检查 + ssot eval 直接求值递归与多态理论函数
@@ -1809,7 +1809,7 @@ export async function verifyTheoryRender(): Promise<number> {
     const theoryLayerMod = layersT.modules.find((m) => m.module === "calc_alg");
     assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
     assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
-    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]));
+    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]), undefined, "zh");
     assert.ok(layersSvgT.svg.includes("领域理论"), "layersSvg with theory must include 领域理论 band/legend");
     assert.ok(layersSvgT.svg.includes("数据存储与领域理论垫底"), "layersSvg with theory must include theory subtitle");
     assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
@@ -1912,7 +1912,7 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.equal(vdmPlain.kind, "ok");
     const layersPlain = projectLayers(c4Plain.structure, vdmPlain.project, elementOfModule(c4Plain.structure));
     assert.ok(layersPlain.modules.every((m) => m.tier !== "theory"), "non-theory projectLayers must have no theory tier");
-    const layersSvgPlain = await layersSvg(layersPlain, new Map());
+    const layersSvgPlain = await layersSvg(layersPlain, new Map(), undefined, "zh");
     assert.ok(!layersSvgPlain.svg.includes("领域理论"), "non-theory layersSvg must omit 领域理论");
     assert.ok(layersSvgPlain.svg.includes("数据存储最深"), "non-theory layersSvg must keep original subtitle");
     checks += 3;

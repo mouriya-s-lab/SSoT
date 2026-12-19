@@ -47,6 +47,7 @@ import { mutations as purefn, verifications as purefnVerifications, verifyGenNam
 import { surfaceCases } from "./cases/changes-surface";
 import { verifyManuals } from "./cases/manuals";
 import { verifyLocaleUtf8 } from "./cases/locale";
+import { verifyEnglishPage } from "./cases/english";
 import { verifyTraceStory } from "./cases/trace-story";
 import { runSsot } from "./cli-exec";
 import { assertNever } from "../scripts/src/diag";
@@ -397,6 +398,13 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         const checks = await verifyLocaleUtf8();
         return { id: "locale-utf8", expect: "-", ok: true, line: `${checks} 项例子 JSON 与 examples 页面在 LC_ALL=C 与 en_US.UTF-8 下逐字节相同、保留 ∉/∈ 与中文且无 ? 替换断言通过` };
+      },
+    },
+    {
+      id: "english-page",
+      run: async (): Promise<Outcome> => {
+        const checks = await verifyEnglishPage();
+        return { id: "english-page", expect: "-", ok: true, line: `${checks} 项 --lang en 英文讲解落位与隔离、英文页面叠加、页面中文只来自设计原文与变体英文讲解断言通过` };
       },
     },
     {

@@ -526,7 +526,7 @@ const C4_STYLE: Readonly<Record<C4NodeKind, { readonly notation: string; readonl
   component: { notation: "Component", zhNotation: "组件", fill: "#e8f1fb", stroke: "#1e5fa8", ink: "#171717", sub: "#3b4b5c" },
   deploymentNode: { notation: "Deployment Node", zhNotation: "部署节点", fill: "#f8fafc", stroke: "#52525b", ink: "#171717", sub: MUTED },
 };
-const c4Notation = (kind: C4NodeKind, locale: Locale = "en"): string => locale === "zh" ? C4_STYLE[kind].zhNotation : C4_STYLE[kind].notation;
+const c4Notation = (kind: C4NodeKind, locale: Locale): string => locale === "zh" ? C4_STYLE[kind].zhNotation : C4_STYLE[kind].notation;
 const TAG_TINTS: readonly { readonly fill: string; readonly stroke: string; readonly ink: string }[] = [
   { fill: "#fdf2ef", stroke: "#b5523b", ink: "#7a2e1d" },
   { fill: "#f4f0fb", stroke: "#6f4fb0", ink: "#45307a" },
@@ -539,7 +539,7 @@ interface C4NodeText { readonly icon: NodeIcon | null; readonly title: string[];
 const C4_TYPE_SIZE = 11.5, C4_TYPE_LEAD = 16;
 const C4_BADGE = 34, C4_ICON = 24, C4_BADGE_BAND = 44;
 const c4Icon = (node: C4DiagramNode, locale: Locale): NodeIcon => nodeIcon(node, c4Notation(node.kind, locale));
-function c4NodeText(node: C4DiagramNode, locale: Locale = "en"): C4NodeText {
+function c4NodeText(node: C4DiagramNode, locale: Locale): C4NodeText {
   const found = c4Icon(node, locale), icon = node.kind === "person" && found.source === "kind" ? null : found;
   const title = sizedWrap(node.title, C4_NODE_WIDTH - 28, 15);
   const type = sizedWrap(`[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]`, C4_NODE_WIDTH - 28, C4_TYPE_SIZE);
@@ -578,7 +578,7 @@ function c4Shape(node: C4DiagramNode, x: number, y: number, width: number, heigh
 }
 
 /** icon：按 url 取 loadIcons 画好的图标。 */
-function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string, locale: Locale = "en"): string {
+function c4NodeBody(node: C4DiagramNode, x: number, y: number, width: number, icon: (url: string) => string, locale: Locale): string {
   const style = C4_STYLE[node.kind], content = c4NodeText(node, locale), cx = x + width / 2;
   let top = y + c4Head(node.kind) + (node.kind === "person" ? 4 : 0);
   let out = "";
@@ -617,8 +617,8 @@ function extent(rects: readonly Rect[], routes: readonly (readonly Point[])[]): 
  */
 interface FrameHeader { readonly id: string; readonly x: number; readonly y: number; readonly icon: string | null; readonly title: string; readonly titleSize: number; readonly kind: string; readonly kindSize: number; readonly ink: string; readonly backing: string; readonly note: readonly string[]; readonly rect: Rect }
 const FRAME_ICON = 18, FRAME_ICON_SPACE = 24;
-const boundaryKind = (node: C4DiagramNode, locale: Locale = "en"): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
-const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: Locale = "en"): FrameHeader =>
+const boundaryKind = (node: C4DiagramNode, locale: Locale): string => `[${c4Notation(node.kind, locale)}${node.technology ? `: ${node.technology}` : ""}]${node.tags.map((t) => ` #${t}`).join("")}`;
+const boundaryHeader = (node: C4DiagramNode, x: number, y: number, ink: string, backing: string, locale: Locale): FrameHeader =>
   frameHeader({ id: node.id, x: x + 16, y: y + 26, icon: c4Icon(node, locale).url, title: node.title, titleSize: 15, kind: boundaryKind(node, locale), kindSize: 12, ink, backing, note: frameNote(node) });
 const frameTitleX = (h: Omit<FrameHeader, "rect">): number => h.x + (h.icon ? FRAME_ICON_SPACE : 0);
 function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
@@ -627,7 +627,7 @@ function frameHeader(spec: Omit<FrameHeader, "rect">): FrameHeader {
   return { ...spec, rect: { x: spec.x - 6, y: spec.y - spec.titleSize - 2, width, height: spec.titleSize + 10 + spec.note.length * 17 } };
 }
 
-export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] = hierarchiesOf(diagram), locale: Locale = "en"): Promise<SvgPart> {
+export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, hierarchies: readonly Hierarchy[] | undefined, locale: Locale): Promise<SvgPart> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const tagKeys = [...new Set(diagram.nodes.filter((n) => n.boundary && n.tags.length > 0).map((n) => n.tags.map((t) => `#${t}`).join(" ")))].sort();
   const tint = (node: C4DiagramNode) => node.tags.length === 0 ? null : TAG_TINTS[tagKeys.indexOf(node.tags.map((t) => `#${t}`).join(" ")) % TAG_TINTS.length]!;
@@ -657,7 +657,7 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
     groupMinWidth: (group) => { const header = frameHeader({ id: group.id, x: 14, y: 24, icon: null, title: group.name, titleSize: 13, kind: locale === "zh" ? "[分组]" : "[Group]", kindSize: 11.5, ink: "", backing: "", note: [] }).rect; return header.x + header.width + 8; },
     groupTopPad: 56,
   };
-  const { box, routes } = await bestLayout(hierarchies.map((h) => c4Graph(diagram, h, geometry)), (box) => ({
+  const { box, routes } = await bestLayout((hierarchies ?? hierarchiesOf(diagram)).map((h) => c4Graph(diagram, h, geometry)), (box) => ({
     boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
     pills: pillsAt(box).map((p) => pillBox(p.right, p.cy, p.drill.kind, locale)),
@@ -731,14 +731,47 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
   return frame(diagram.title, diagram.description, area.width + 56, area.height + 140, `<g transform="translate(${28 - area.x},${95 - area.y})">${frames}${edges}${headers}${nodes}${labels}${pills}</g>`, [items]);
 }
 
-const TIER_STYLE: Readonly<Record<LayerTier, { readonly name: string; readonly band: string; readonly fill: string; readonly stroke: string }>> = {
-  business: { name: "业务层", band: "#fff7ed", fill: "#ffedd5", stroke: "#c2410c" },
-  architecture: { name: "架构层", band: "#eff6ff", fill: "#dbeafe", stroke: "#1d5bbf" },
-  store: { name: "数据存储", band: "#f0fdf4", fill: "#dcfce7", stroke: "#15803d" },
-  theory: { name: "领域理论", band: "#f5f3ff", fill: "#ede9fe", stroke: "#6d28d9" },
+const TIER_STYLE: Readonly<Record<LayerTier, { readonly band: string; readonly fill: string; readonly stroke: string }>> = {
+  business: { band: "#fff7ed", fill: "#ffedd5", stroke: "#c2410c" },
+  architecture: { band: "#eff6ff", fill: "#dbeafe", stroke: "#1d5bbf" },
+  store: { band: "#f0fdf4", fill: "#dcfce7", stroke: "#15803d" },
+  theory: { band: "#f5f3ff", fill: "#ede9fe", stroke: "#6d28d9" },
 };
 
-export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles?: ReadonlyMap<string, string>, locale: Locale = "en"): Promise<SvgPart> {
+interface LayersText {
+  readonly title: string;
+  readonly subtitle: (hasTheory: boolean) => string;
+  readonly tiers: Readonly<Record<LayerTier, string>>;
+  readonly theoryElement: string;
+  readonly empty: string;
+  readonly dependency: string;
+}
+
+const LAYERS_TEXT: { readonly [L in Locale]: LayersText } = {
+  zh: {
+    title: "契约分层",
+    subtitle: (hasTheory) => hasTheory
+      ? "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储与领域理论垫底"
+      : "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深",
+    tiers: { business: "业务层", architecture: "架构层", store: "数据存储", theory: "领域理论" },
+    theoryElement: "领域理论",
+    empty: "暂无契约模块",
+    dependency: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）",
+  },
+  en: {
+    title: "Contract layers",
+    subtitle: (hasTheory) => hasTheory
+      ? "Who uses whose definitions: modules that others depend on sit lower; business on top, architecture in the middle, data stores and domain theory at the bottom"
+      : "Who uses whose definitions: modules that others depend on sit lower; business on top, architecture in the middle, data stores at the bottom",
+    tiers: { business: "Business layer", architecture: "Architecture layer", store: "Data store", theory: "Domain theory" },
+    theoryElement: "Domain theory",
+    empty: "No contract modules yet",
+    dependency: "Dependency · user → used module (line labels name the imported definitions)",
+  },
+};
+
+export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<string, Drill>, titles: ReadonlyMap<string, string> | undefined, locale: Locale): Promise<SvgPart> {
+  const t = LAYERS_TEXT[locale];
   const width = 268, height = 76, gutter = 144;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
   const graph = layersGraph(diagram, () => ({ width, height }));
@@ -764,7 +797,7 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     if (members.length === 0) continue;
     const top = Math.min(...members.map((r) => r.y)) - 18, bottom = Math.max(...members.map((r) => r.y + r.height)) + 18;
     bands += `<rect x="0" y="${top}" width="${bandWidth}" height="${bottom - top}" rx="8" fill="${TIER_STYLE[tier].band}" stroke="${TIER_STYLE[tier].stroke}" stroke-opacity="0.32"/>`;
-    bands += text(18, top + 28, [TIER_STYLE[tier].name], "start", 13.5, "bold", TIER_STYLE[tier].stroke);
+    bands += text(18, top + 28, [t.tiers[tier]], "start", 13.5, "bold", TIER_STYLE[tier].stroke);
   }
   for (const [index, points] of routes.entries()) {
     const model = diagram.imports[index]!, attrs = `data-edge="${index}" data-source="${esc(model.from)}" data-target="${esc(model.to)}"`;
@@ -779,25 +812,22 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
   for (const m of diagram.modules) {
     const r = at(m.module), style = TIER_STYLE[m.tier];
     const primaryTitle = titles?.get(m.module) ?? m.title;
-    const subText = primaryTitle !== m.module ? m.module : (m.element ?? "领域理论");
+    const subText = primaryTitle !== m.module ? m.module : (m.element ?? t.theoryElement);
     nodes += `<g data-node="${esc(m.module)}"><rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="8" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1.5"/>`;
     nodes += text(r.x + r.width / 2, r.y + 30, [primaryTitle], "middle", 14, "bold", INK);
     nodes += `<g font-family="'IBM Plex Mono', 'JetBrains Mono', Menlo, monospace">${text(r.x + r.width / 2, r.y + 52, [subText], "middle", 11.5, "normal", MUTED)}</g></g>`;
     const d = drills.get(m.module);
     if (d !== undefined) labels += drillPill(r.x + r.width - 8, r.y - 2, d, m.module, true, locale);
   }
-  if (diagram.modules.length === 0) nodes += text(20, 30, ["暂无契约模块"]);
+  if (diagram.modules.length === 0) nodes += text(20, 30, [t.empty]);
   const hasTheory = diagram.modules.some((m) => m.tier === "theory");
   const legendTiers = hasTheory ? TIER_ORDER : TIER_ORDER.filter((tier) => tier !== "theory");
   const legend: LegendEntry[] = [
-    ...legendTiers.map((tier): LegendEntry => ({ swatch: 30, label: TIER_STYLE[tier].name, draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
-    { swatch: 30, label: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）", draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
+    ...legendTiers.map((tier): LegendEntry => ({ swatch: 30, label: t.tiers[tier], draw: (x, base) => `<rect x="${x}" y="${base - 13}" width="22" height="16" rx="3" fill="${TIER_STYLE[tier].fill}" stroke="${TIER_STYLE[tier].stroke}"/>` })),
+    { swatch: 30, label: t.dependency, draw: (x, base) => `<path d="M${x},${base - 5} h22" stroke="#5d6b78" stroke-width="1.6" marker-end="url(#arrow)"/>` },
     ...(["box", "theory"] as const).filter((kind) => [...drills.values()].some((d) => d.kind === kind)).map((kind) => drillLegend(kind, locale)),
   ];
-  const subtitle = hasTheory
-    ? "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储与领域理论垫底"
-    : "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深";
-  return frame("契约分层", subtitle, bandWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
+  return frame(t.title, t.subtitle(hasTheory), bandWidth + 56, area.y + area.height + 160, `<g transform="translate(28,95)">${bands}${edges}${nodes}${labels}</g>`, [legend]);
 }
 
 type TypeRole = "own" | "state" | "imported";

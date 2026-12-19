@@ -46,6 +46,7 @@ function verifyPlainParserImprovements(): number {
   };
 
   const setCompText = plainVdmExpr(
+    "zh",
     "forall l in set rng lo & card {a | a in set dom lo & lo(a) = l and ro(a) = <Normal> and a not in set dom outs} <= 1",
     env,
   );
@@ -53,16 +54,17 @@ function verifyPlainParserImprovements(): number {
   check(setCompText.includes("不超过 1") && setCompText.includes("「正常写」"), `set comprehension renders Chinese: ${setCompText}`);
 
   const letText = plainVdmExpr(
+    "zh",
     "let clear = forall x in set dom laneOf~ & x in set dom outcomes in (clear => r = <Admitted>) and (not clear => r = <LaneBlocked>)",
     env,
   );
   check(letText.includes("令 clear 为") && letText.includes("返回 「准入通过」"), `let expression renders Chinese: ${letText}`);
 
-  const orText = plainVdmExpr("a = 1 or b = 2 or c = 3", env);
+  const orText = plainVdmExpr("zh", "a = 1 or b = 2 or c = 3", env);
   check(orText.includes("①") && orText.includes("②") && orText.includes("③"), `flat or renders 3 numbered branches: ${orText}`);
   check(orText.split("以下任一情况").length === 2, `flat or must not nest 以下任一情况: ${orText}`);
 
-  const multiBinder = plainVdmClauses("forall m1, m2 in set dom lo & lo(m1) = lo(m2) => m1 = m2", env);
+  const multiBinder = plainVdmClauses("zh", "forall m1, m2 in set dom lo & lo(m1) = lo(m2) => m1 = m2", env);
   check(multiBinder[0]!.includes("m1、m2") && multiBinder[0]!.includes("必须"), `multi-binder forall renders cleanly: ${multiBinder[0]}`);
 
   return count;

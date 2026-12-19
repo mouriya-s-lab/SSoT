@@ -91,6 +91,49 @@ interface Layers {
 
 const isError = (d: Diagnostic): boolean => d.severity === "error";
 
+interface SiteText {
+  readonly layersTitle: string;
+  readonly layersDescription: string;
+  readonly contractTitle: (module: string) => string;
+  readonly examplesTitle: (theory: boolean, module: string) => string;
+  readonly theoryTitle: (module: string) => string;
+  readonly theoryDescription: string;
+  readonly wiringsTitle: string;
+  readonly wiringsDescription: string;
+  readonly wiringTitle: (title: string) => string;
+  readonly violationTitle: (title: string) => string;
+  readonly witnessTitle: (target: string) => string;
+}
+
+const SITE_TEXT: { readonly [L in Locale]: SiteText } = {
+  zh: {
+    layersTitle: "契约分层",
+    layersDescription: "谁引用了谁的定义",
+    contractTitle: (module) => `契约规则 · ${module}`,
+    examplesTitle: (theory, module) => `${theory ? "函数举例" : "场景举例"} · ${module}`,
+    theoryTitle: (module) => `理论代数 · ${module}`,
+    theoryDescription: "纯 VDM-SL 领域理论",
+    wiringsTitle: "接线总览",
+    wiringsDescription: "每张接线图围绕一个并发或崩溃担心展开",
+    wiringTitle: (title) => `流程与底线 · ${title}`,
+    violationTitle: (title) => `违例故事板 · ${title}`,
+    witnessTitle: (target) => `场景故事板 · ${target}`,
+  },
+  en: {
+    layersTitle: "Contract layers",
+    layersDescription: "Who uses whose definitions",
+    contractTitle: (module) => `Contract rules · ${module}`,
+    examplesTitle: (theory, module) => `${theory ? "Function examples" : "Scenario examples"} · ${module}`,
+    theoryTitle: (module) => `Theory algebra · ${module}`,
+    theoryDescription: "Pure VDM-SL domain theory",
+    wiringsTitle: "Wirings overview",
+    wiringsDescription: "Each wiring diagram is built around one concurrency or crash concern",
+    wiringTitle: (title) => `Flow and guardrails · ${title}`,
+    violationTitle: (title) => `Violation storyboard · ${title}`,
+    witnessTitle: (target) => `Scenario storyboard · ${target}`,
+  },
+};
+
 function withoutVdm(diagnostics: readonly Diagnostic[]): Layers {
   return { project: { modules: [] }, theoryModules: new Set(), obligations: [], examples: [], modules: [], variants: new Map(), diagnostics, skipReasons: diagnostics.filter(isError) };
 }
@@ -227,7 +270,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       if (participants.kind === "invalid") {
         return { module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
-      const traces = await simulate(join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants, layered.virtual);
+      const traces = await simulate(locale, join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants, layered.virtual);
       return { module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
@@ -281,6 +324,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       reachedTargets: c.reachedTargets,
     }));
     const workbench = buildWorkbenchModel({
+      locale,
       structure: s,
       vdmProject: project,
       owner,
@@ -377,7 +421,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           const hits = computeHitIds(viewNodes, viewEdges);
           const [svg, scene] = await Promise.all([
             c4Svg(diagram, viewDrills, undefined, locale),
-            projectC4Scene(diagram, s, viewDrills, hits.nodes, hits.edges, {
+            projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
               level,
               parentViewId: pView,
               contractFqns,
@@ -409,9 +453,9 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       const layerHits = computeHitIds(layerNodes, layerEdges);
       const [svg, scene] = await Promise.all([
         layersSvg(layers, layerDrills, contractNames, locale),
-        projectLayersScene(layers, contractNames, layerDrills, layerHits.nodes, layerHits.edges, poStatusByModule, verificationByModule),
+        projectLayersScene(locale, layers, contractNames, layerDrills, layerHits.nodes, layerHits.edges, poStatusByModule, verificationByModule),
       ]);
-      diagrams.push(layersEntry(layers, svg, contractNames, scene));
+      diagrams.push(layersEntry(locale, layers, svg, contractNames, scene));
     }
 
     for (const m of contractModules) {
@@ -427,15 +471,15 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       const homeView = home === "layers" ? null : home;
       const elementTitle = s.elements.get(box.element)?.title ?? box.element;
       const example = examples.find((e) => e.name === m.name);
-      diagrams.push(contractSummaryEntry(box, glossary, contractSummaryHtml(m, box, glossary, imports, {
+      diagrams.push(contractSummaryEntry(locale, box, glossary, contractSummaryHtml(locale, m, box, glossary, imports, {
         homeView,
         hasExamples: example !== undefined,
         elementTitle,
         gherkin: workbench.contracts[m.name]?.gherkin ?? null,
       })));
       if (example !== undefined) {
-        const d = projectExamples(example);
-        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary, homeView, elementTitle)));
+        const d = projectExamples(locale, example);
+        diagrams.push(examplesEntry(locale, d, glossary, examplesHtml(locale, example, d, glossary, homeView, elementTitle)));
       }
       const drills: BoxDrills = { promises: `promises:${m.name}`, access: table !== undefined ? `access:${m.name}` : null, types: `types:${m.name}`, typeIds: typeIdsByName(types) };
       diagrams.push(boxEntry(links, box, await boxSvg(box, drills)));
@@ -472,15 +516,15 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       const importedBy = importedByMap.get(m.name) ?? [];
       const modPOs = obligations.filter((o) => o.module === m.name);
       const example = examples.find((e) => e.name === m.name);
-      diagrams.push(theorySummaryEntry(m, box, glossary, theorySummaryHtml(m, box, types, glossary, modPOs, {
+      diagrams.push(theorySummaryEntry(locale, m, box, glossary, theorySummaryHtml(locale, m, box, types, glossary, modPOs, {
         imports,
         importedBy,
         gherkin: workbench.contracts[m.name]?.gherkin ?? null,
         hasExamples: example !== undefined,
       })));
       if (example !== undefined) {
-        const d = projectExamples(example, "theory");
-        diagrams.push(examplesEntry(d, glossary, examplesHtml(example, d, glossary)));
+        const d = projectExamples(locale, example, "theory");
+        diagrams.push(examplesEntry(locale, d, glossary, examplesHtml(locale, example, d, glossary)));
       }
       diagrams.push(promisesEntry(box, promisesSvg(box), `theory:${m.name}`));
       diagrams.push(typesEntry(types, await typesSvg(types), `theory:${m.name}`));
@@ -503,7 +547,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           hasViolation: c.falsifiedSafety.length > 0,
         };
       });
-      diagrams.push(wiringsEntry(indexItems, wiringsIndexHtml(indexItems)));
+      diagrams.push(wiringsEntry(locale, indexItems, wiringsIndexHtml(locale, indexItems)));
       for (const item of compositions) {
         const g = quintGlossaries.get(item.module.name)!;
         const localFields = new Map(fieldLabels);
@@ -516,11 +560,12 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           }
         }
         diagrams.push(wiringOverviewEntry(
+          locale,
           item.module.name,
           g,
           item.diagram,
           item.properties,
-          wiringOverviewHtml(item.module, item.diagram, item.properties, item.participants, g, contractNames, contractOps, {
+          wiringOverviewHtml(locale, item.module, item.diagram, item.properties, item.participants, g, contractNames, contractOps, {
             simulated: item.simulated,
             falsifiedSafety: item.falsifiedSafety,
             reachedTargets: item.reachedTargets,
@@ -536,7 +581,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           const formula = t.kind === "violation"
             ? (item.falsifiedSafety.map((n) => propFormula.get(n)).filter(Boolean).join("\n") || propFormula.get("safety") || null)
             : (propFormula.get(t.target) ?? null);
-          diagrams.push(traceEntry(t, g, traceHtml(t, g, contractNames, contractOps, localFields, quoteScope, varQuotes, formula)));
+          diagrams.push(traceEntry(locale, t, g, traceHtml(locale, t, g, contractNames, contractOps, localFields, quoteScope, varQuotes, formula)));
         }
         diagrams.push(compositionEntry(item.diagram, await compositionSvg(item.diagram, { properties: `properties:${item.diagram.module}`, boxes })));
         diagrams.push(propertiesEntry(item.properties, propertiesSvg(item.properties)));
@@ -547,6 +592,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
 }
 
 async function simulate(
+  locale: Locale,
   file: string,
   work: string,
   module: QuintModule,
@@ -570,7 +616,7 @@ async function simulate(
     runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global, module.stage, virtual),
     coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5, virtual }),
   ]);
-  const base = { module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
+  const base = { locale, module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
   const traces: TraceDiagram[] = [];
   const falsifiedSafety: string[] = [];
   const violation = run.violation ?? cover.violation;
@@ -666,13 +712,14 @@ function c4Entry(
 }
 
 function layersEntry(
+  locale: Locale,
   layers: LayersDiagram,
   svg: SvgPart,
   contractNames: ReadonlyMap<string, string>,
   scene: SpatialScene,
 ): SiteDiagram {
   return {
-    id: "layers", file: "layers.png", kind: "layers", audience: "both", c4Level: "layers", viewOfFqn: null, title: "契约分层", description: "谁引用了谁的定义", parent: null,
+    id: "layers", file: "layers.png", kind: "layers", audience: "both", c4Level: "layers", viewOfFqn: null, title: SITE_TEXT[locale].layersTitle, description: SITE_TEXT[locale].layersDescription, parent: null,
     content: { kind: "svg", svg },
     scene,
     nodes: layers.modules.map((m) => m.module),
@@ -689,20 +736,20 @@ function typeIdsByName(types: TypesDiagram): Map<string, string> {
 
 const boxNodes = (box: BoxDiagram): string[] => [...box.ports.map((p) => p.name), ...(box.state ? [`state:${box.state.name}`] : [])];
 
-function contractSummaryEntry(box: BoxDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
+function contractSummaryEntry(locale: Locale, box: BoxDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
   return {
     id: `contract:${box.module}`, file: `contract-${box.module}.png`, kind: "contract", audience: "both",
-    title: `契约规则 · ${glossary.moduleTitle}`, description: box.element, parent: "layers",
+    title: SITE_TEXT[locale].contractTitle(glossary.moduleTitle), description: box.element, parent: "layers",
     content: { kind: "html", html },
     nodes: boxNodes(box),
     edges: [],
   };
 }
 
-function examplesEntry(e: ExamplesDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
+function examplesEntry(locale: Locale, e: ExamplesDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
   return {
     id: `examples:${e.module}`, file: `examples-${e.module}.png`, kind: "examples", audience: "both",
-    title: `${e.kind === "theory" ? "函数举例" : "场景举例"} · ${glossary.moduleTitle}`, description: e.element, parent: `${e.kind}:${e.module}`,
+    title: SITE_TEXT[locale].examplesTitle(e.kind === "theory", glossary.moduleTitle), description: e.element, parent: `${e.kind}:${e.module}`,
     content: { kind: "html", html },
     nodes: [...e.ports.map((p) => `port:${p.name}`), ...(e.state !== null ? ["state"] : [])],
     edges: [],
@@ -718,11 +765,11 @@ function boxEntry(links: Links, box: BoxDiagram, svg: SvgPart): SiteDiagram {
   };
 }
 
-function theorySummaryEntry(module: VdmModule, box: BoxDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
+function theorySummaryEntry(locale: Locale, module: VdmModule, box: BoxDiagram, glossary: VdmGlossary, html: HtmlPart): SiteDiagram {
   const typeNodes = module.definitions.flatMap((d) => (d.category === "type" ? [`type:${d.name}`] : []));
   return {
     id: `theory:${box.module}`, file: `theory-${box.module}.png`, kind: "theory", audience: "both",
-    title: `理论代数 · ${glossary.moduleTitle}`, description: glossary.moduleSummary || "纯 VDM-SL 领域理论", parent: "layers",
+    title: SITE_TEXT[locale].theoryTitle(glossary.moduleTitle), description: glossary.moduleSummary || SITE_TEXT[locale].theoryDescription, parent: "layers",
     content: { kind: "html", html },
     nodes: [...typeNodes, ...box.ports.map((p) => p.name)],
     edges: [],
@@ -751,19 +798,19 @@ function accessEntry(table: AccessTable, svg: SvgPart): SiteDiagram {
   };
 }
 
-function wiringsEntry(items: readonly { readonly module: string }[], html: HtmlPart): SiteDiagram {
+function wiringsEntry(locale: Locale, items: readonly { readonly module: string }[], html: HtmlPart): SiteDiagram {
   return {
-    id: "wirings", file: "wirings.png", kind: "wirings", audience: "both", title: "接线总览", description: "每张接线图围绕一个并发或崩溃担心展开", parent: null,
+    id: "wirings", file: "wirings.png", kind: "wirings", audience: "both", title: SITE_TEXT[locale].wiringsTitle, description: SITE_TEXT[locale].wiringsDescription, parent: null,
     content: { kind: "html", html },
     nodes: items.map((w) => w.module),
     edges: [],
   };
 }
 
-function wiringOverviewEntry(module: string, glossary: QuintGlossary, composition: CompositionDiagram, properties: PropertiesDiagram, html: HtmlPart): SiteDiagram {
+function wiringOverviewEntry(locale: Locale, module: string, glossary: QuintGlossary, composition: CompositionDiagram, properties: PropertiesDiagram, html: HtmlPart): SiteDiagram {
   return {
     id: `wiring:${module}`, file: `wiring-${module}.png`, kind: "wiring", audience: "both",
-    title: `流程与底线 · ${glossary.title}`, description: glossary.concern.join(" "), parent: "wirings",
+    title: SITE_TEXT[locale].wiringTitle(glossary.title), description: glossary.concern.join(" "), parent: "wirings",
     content: { kind: "html", html },
     nodes: [
       ...composition.nodes.flatMap((n) => n.kind === "step" ? [`step:${n.id}`] : []),
@@ -774,11 +821,11 @@ function wiringOverviewEntry(module: string, glossary: QuintGlossary, compositio
   };
 }
 
-function traceEntry(t: TraceDiagram, glossary: QuintGlossary, html: HtmlPart): SiteDiagram {
+function traceEntry(locale: Locale, t: TraceDiagram, glossary: QuintGlossary, html: HtmlPart): SiteDiagram {
   const targetTitle = glossary.properties.get(t.target)?.title ?? t.target;
   return {
     id: `trace:${t.module}:${t.target}`, file: `trace-${t.module}-${t.target}.png`, kind: "trace", audience: "both",
-    title: t.kind === "violation" ? `违例故事板 · ${glossary.title}` : `场景故事板 · ${targetTitle}`,
+    title: t.kind === "violation" ? SITE_TEXT[locale].violationTitle(glossary.title) : SITE_TEXT[locale].witnessTitle(targetTitle),
     description: t.headline,
     parent: `wiring:${t.module}`,
     content: { kind: "html", html },

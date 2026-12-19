@@ -2197,7 +2197,10 @@ function overlayLabel(entry: ExplainSidecarItem | undefined, fallback: LabelInfo
   return { title, description };
 }
 
+const STATE_INV_TITLE: { readonly [L in Locale]: string } = { zh: "状态铁律", en: "State invariant" };
+
 function overlayVdmGlossary(
+  locale: Locale,
   module: VdmModule,
   raw: VdmGlossary,
   sidecar: ExplainSidecarFile | undefined,
@@ -2241,7 +2244,7 @@ function overlayVdmGlossary(
         }
         const invEntry = sidecar.items["inv:state"];
         if (invEntry) {
-          const invTitle = invEntry.title?.trim() || stateInv?.title || "状态铁律";
+          const invTitle = invEntry.title?.trim() || stateInv?.title || STATE_INV_TITLE[locale];
           const invDescription = invEntry.description?.trim() || invEntry.summary?.trim() || stateInv?.description || "";
           stateInv = { title: invTitle, description: invDescription };
         }
@@ -2374,7 +2377,7 @@ export function resolveExplainedGlossaries(
       fields: new Map<string, LabelInfo>(),
       callables: new Map<string, LabelInfo>(),
     };
-    overlaidOwnVdm.set(m.name, overlayVdmGlossary(m, raw, evaluated.sidecars.get(`vdm:${m.name}`)));
+    overlaidOwnVdm.set(m.name, overlayVdmGlossary(locale, m, raw, evaluated.sidecars.get(`vdm:${m.name}`)));
   }
   const vdmGlossaries = new Map(resolveVdmGlossaries(vdmModules, overlaidOwnVdm));
 

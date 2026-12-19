@@ -81,7 +81,7 @@
 | `struct.nesting` | error | 违反 C4 严格嵌套层级（如 `store` 展开、`component` 不在 `container` 下） | `ssot-write-level` |
 | `struct.external` | error | `#external` 标在非顶层 `system` 上，或外部系统含子元素 | `ssot-write-level` |
 | `struct.group` | error | `metadata.group` 为空/非字符串，或同组元素不共享同一父元素 | `ssot-write-level` |
-| `struct.code-ref` | error | `metadata codeRef` 标在 `actor`/`#external` `system` 上，或值为空串/空列表/含空白项 | `ssot-write-level` |
+| `struct.code-ref` | error | `metadata codeRef` 标在 `actor`/`#external` `system` 上，或值为空串/含空白项 | `ssot-write-level` |
 | `struct.layering` | error | `#business` 标在 `actor` 上，或在已带 `#business` 的祖先下重复标注 | `ssot-write-level` |
 | `struct.views` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露或视图不配对 | `ssot-write-level`（部署视图的规则归 `ssot-write-deploy`） |
 | `struct.ids` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |

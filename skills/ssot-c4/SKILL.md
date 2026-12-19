@@ -187,7 +187,7 @@ view serviceView of checkout.service {
 | `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
 | `struct.external` | `#external` 标在顶层 `system` 以外的元素上；带 `#external` 的 `system` 有子元素 |
 | `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
-| `struct.code-ref` | `metadata codeRef` 标在 `actor` 或 `#external` `system` 上；或值为空串、空列表、含空白项 |
+| `struct.code-ref` | `metadata codeRef` 标在 `actor` 或 `#external` `system` 上；或值为空串、含空白项 |
 | `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
 | `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
 | `struct.ids` | 带 `#contract` 的元素或其祖先的 `id` 含字母数字以外字符（模块名由 FQN 映射） |

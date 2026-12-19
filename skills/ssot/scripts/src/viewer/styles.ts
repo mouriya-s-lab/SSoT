@@ -2159,11 +2159,14 @@ summary:focus-visible,
   pointer-events: auto;
   cursor: pointer;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 0 5px;
+  box-sizing: border-box;
   max-width: 220px;
-  padding: 3px 9px;
-  border-radius: 99px;
+  padding: 3px 7px;
+  border-radius: 12px;
   background: var(--wb-edge-pill-bg);
   border: 1px solid var(--wb-line-card);
   box-shadow: var(--wb-pill-shadow);
@@ -2172,14 +2175,9 @@ summary:focus-visible,
   transition: opacity 0.16s var(--wb-ease), border-color 0.16s var(--wb-ease), background-color 0.16s var(--wb-ease);
 }
 
-.wb-edge-pill.is-selected {
-  max-width: 360px;
-}
-
 .wb-edge-pill-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .wb-edge-pill-num {
@@ -2221,7 +2219,6 @@ summary:focus-visible,
   background: linear-gradient(var(--wb-accent-soft), var(--wb-accent-soft)), var(--wb-surface);
   border: 1.5px solid var(--wb-accent);
   color: var(--wb-accent-ink);
-  max-width: 260px;
   z-index: 9;
 }
 
@@ -2229,7 +2226,6 @@ summary:focus-visible,
   background: linear-gradient(var(--wb-danger-soft), var(--wb-danger-soft)), var(--wb-surface);
   border: 1.5px solid var(--wb-danger);
   color: var(--wb-danger);
-  max-width: 260px;
   z-index: 9;
 }
 
@@ -2975,7 +2971,6 @@ html.in-artideck #sidebar {
     background: var(--wb-accent-hover-strong);
   }
   .wb-edge-pill:hover {
-    max-width: 360px;
     border-color: var(--wb-accent);
     color: var(--wb-accent-ink);
     z-index: 8;

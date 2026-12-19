@@ -409,10 +409,14 @@ function createDeepViewsController(ctx) {
 
   function poBadgeInfo(list) {
     var arr = list || [];
-    var failed = arr.filter(function (o) { return o.status === "FAILED"; });
+    var failed = arr.filter(function (o) { return o.status === "FAILED" || o.status === "EXPLODED"; });
+    var exploded = arr.filter(function (o) { return o.status === "EXPLODED"; });
     var provable = arr.filter(function (o) { return o.status === "PROVABLE"; });
     var maybe = arr.filter(function (o) { return o.status === "MAYBE"; });
-    if (failed.length > 0) return { text: "发现证明反例 (" + failed.length + ")", cls: "badge-danger", failed: failed };
+    if (failed.length > 0) {
+      var text = exploded.length === failed.length ? "组合空间超限 (" + exploded.length + ")" : "发现证明反例 (" + failed.length + ")";
+      return { text: text, cls: "badge-danger", failed: failed };
+    }
     if (arr.length === 0) return { text: "已定义", cls: "badge-neutral", failed: [] };
     if (provable.length === arr.length) return { text: "全部已证明 (" + provable.length + ")", cls: "badge-ok", failed: [] };
     return { text: "采样通过 (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [] };

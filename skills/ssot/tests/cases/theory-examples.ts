@@ -384,14 +384,20 @@ export function verifyTheoryErrored(): Promise<Verdict> {
 
 const CAP_THEORY = `module board_cap
 exports
+  types
+    struct Pair3
   functions
-    many6 : nat * nat * nat * nat * nat * nat -> nat;
+    many6 : Pair3 * Pair3 -> nat;
     tri : nat +> nat * nat * nat;
     small : nat -> nat
 definitions
+types
+  Pair3 :: a : nat
+           b : nat
+           c : nat
 functions
-  many6 : nat * nat * nat * nat * nat * nat -> nat
-  many6(a, b, c, d, e, f) == a + b + c + d + e + f;
+  many6 : Pair3 * Pair3 -> nat
+  many6(mk_Pair3(a, b, c), mk_Pair3(d, e, f)) == a + b + c + d + e + f;
 
   tri(n : nat) r : nat * nat * nat
   post let mk_(a, b, c) = r in a + b + c = n;

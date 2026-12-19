@@ -99,7 +99,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与调用约束
 
-`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 53 诊断见 `CLI-1`..`CLI-5`。
+`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 55 诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -120,7 +120,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-6 诊断处置与三方职责
 
-- **`error` 必修**：`compile.*`/`requirement.*`/`reading.*`/`struct.*`/`vocab.*`/`gen.*`/`theory.*`/`contract.*`/`spec.implicit`/`behavior.*`/`replay.*` 的 error。
+- **`error` 必修**：`compile.*`/`requirement.*`/`reading.*`/`struct.*`/`vocab.*`/`gen.*`/`theory.*`/`contract.*`/`spec.{implicit,arity,po-space}`/`behavior.*`/`replay.*` 的 error。
 - **专项归属**：`gen.fresh` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`replay.*` 交 `ssot-write-behavior`（模块名）改接线或上抛。
 - **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.unknown`/`spec.loose`）不作待清零错，评审逐条判并写理由：
   - `po.unknown` 属工具既未证明也未证伪的认识局限、不说明允许多解；关键 `po.unknown` 用 `ssot eval` 搜反例，找到即为发现，找不到须写明试过实例并说明仍未证明；仅属递归类型、大映射域等 QuickCheck 有界局限时写明理由即非问题。
@@ -156,7 +156,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 ## SSOT-8 补充程序与参考附录索引
 
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、19 产物 ID、`scope`、缩写
-- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、53 诊断
+- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、55 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：回环/VPN、评论、注释/讲解、路由
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness

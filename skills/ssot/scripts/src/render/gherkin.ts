@@ -429,11 +429,14 @@ export function deriveTheoryGherkin(
   const laws = theory.operations.filter((o) => Boolean(o.isLaw));
   for (const law of laws) {
     const failed = law.obligations.filter((o) => o.status === "FAILED");
+    const exploded = law.obligations.filter((o) => o.status === "EXPLODED");
     const statusText = failed.length > 0
       ? `发现反例（${failed.length} 条）`
-      : law.obligations.length > 0 && law.obligations.every((o) => o.status === "PROVABLE")
-        ? `已证明（${law.obligations.length} 条证明义务）`
-        : `QuickCheck 采样通过`;
+      : exploded.length > 0
+        ? `组合空间超限（${exploded.length} 条）`
+        : law.obligations.length > 0 && law.obligations.every((o) => o.status === "PROVABLE")
+          ? `已证明（${law.obligations.length} 条证明义务）`
+          : `QuickCheck 采样通过`;
     const steps: WorkbenchGherkinStep[] = [];
     if (law.prePlain.length > 0) {
       law.prePlain.forEach((p, idx) => {

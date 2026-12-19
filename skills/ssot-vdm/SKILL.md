@@ -106,7 +106,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 - **契约只承诺结果**：只写稳定结果与规律，连接不变时可替换的实现过程与常变业务内容留代码。
 - **持续关系先写持有事实处**：恒成立的关系先写在反馈线的 `inv`，或产生它的端口的 `pre`/`post`。
 - **接口自我保护**：被业务元素或系统外调用方调用的端口，绕开预期次序的调用须靠自身 `pre`/`post` 挡住。
-- **名字即词汇**：契约名字是概念唯一定义，行为经 `.gen/contract.qnt` 引用，结构槽位（`metadata group` 组名除外）不得复用（`vocab.slots`、`behavior.names`）。契约模块全部定义参与这两项检查；理论模块**仅导出定义**参与检查，私有辅助函数（如 `visit`、`step`、`buildCols`）不引发误冲突。
+- **名字即词汇**：契约名字是概念唯一定义，行为经 `.gen/contract.qnt` 引用，结构槽位（`metadata group` 组名与元素 `metadata codeRef` 路径值除外）不得复用（`vocab.slots`、`behavior.names`）。契约模块全部定义参与这两项检查；理论模块**仅导出定义**参与检查，私有辅助函数（如 `visit`、`step`、`buildCols`）不引发误冲突。
 
 ## VDM-4 文件组织与按需降级到 Quint
 

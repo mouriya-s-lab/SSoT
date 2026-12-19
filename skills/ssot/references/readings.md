@@ -53,14 +53,14 @@
 | `ssot changes` | 可选（省略则自动全跑） | 自动对比基线与工作区两侧出现的全部解释 |
 | `ssot gen` | **禁止传入** | 自动为全部解释生成 `.gen/*@<解释名>.*` 并清理陈旧派生文件 |
 | `ssot render` | **必传** | 每次导出单个解释的 PNG；交付或送审时每个涉及解释各导一套并注明解释名 |
-| `ssot serve` | **必传** | 为单个解释启动预览页 `html/ssot-<设计目录>--<解释名>`；看多个解释时各起一个终端 |
+| `ssot serve` | **必传** | 为单个解释启动预览页 `html/ssot-<设计目录>--<解释名>`（`--lang en` 时末尾加 `--en`）；看多个解释时各起一个终端 |
 | `ssot eval` | **必传** | 在指定解释物化环境下求值表达式或证伪 `law_*` |
 | `ssot gherkin` | **必传** | 导出或打印指定解释的 Gherkin 规约 |
 | `ssot explain` | **必传** | 在指定解释下执行 `check`、`write` 或 `prune` |
 
 ### `ssot explain` 变体落位与清理规则
 
-- **`explain write --reading R`**：若目标模块在解释 `R` 下来自载体变体文件，或 `explain/<kind>/<模块名>@R.json` 已存在，则写入 `@R.json`；否则写入共用 `<模块名>.json`。`write` 永不删除任何讲解文件。
+- **`explain write --reading R`**：若目标模块在解释 `R` 下来自载体变体文件，或该语言讲解目录（中文 `explain/<kind>/`，英文 `explain/en/<kind>/`）下的 `<模块名>@R.json` 已存在，则写入 `@R.json`；否则写入共用 `<模块名>.json`。`write` 永不删除任何讲解文件。
 - **`explain prune --reading R`**：仅清理或清空解释 `R` 下实际读取到的那个讲解文件；共用 `<模块名>.json` 仅在**全部解释**下都不再存在对应载体时才会被删除。
 
 ## READ-4 跨解释诊断标注、区分场景与评审

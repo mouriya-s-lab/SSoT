@@ -11,14 +11,14 @@
 
 ### 主会话预览常开生命周期
 
-1. **启动与复用**：主会话执行任何 SSoT 任务期间，保持该设计的 `ssot serve <design>` 在后台终端持续运行；若终端已存在则直接复用。存在解释变体时，为每个需查看的解释各启一个 `ssot serve <design> --reading <解释名>`。
+1. **启动与复用**：主会话执行任何 SSoT 任务期间，保持该设计的 `ssot serve <design>` 在后台终端持续运行；若终端已存在则直接复用。存在解释变体时，为每个需查看的解释各启一个 `ssot serve <design> --reading <解释名>`。用户需要英文页面时另启一个带 `--lang en` 的终端（可与 `--reading` 组合）。
 2. **依赖缺失处置**：若工具报告 `PATH` 上缺少 `adeck`，告知用户按 `https://artideck.dev` 安装，不阻塞纯检查任务。
 3. **每次回复附链接**：主会话每次回复用户均附上本地页面链接（存在 VPN 代理时一并附免认证 VPN 链接）；提及具体图表时，同时给出路由（如 `#/checkoutView`）与图索引表中的标题。
 4. **退出与清理**：任务结束且用户不再查看页面时，向该后台终端发送 `Ctrl-C`（`SIGINT`）或 `SIGTERM`。`ssot serve` 停止文件监听、终止运行中的 Quint 与 VDMJ Java 进程、删除自己的 `ssot-site-*` 暂存目录、**仅关闭自身启动的 VPN 代理（不关闭复用的代理）**，并以退出码 `0` 退出。
 
 ### 回环服务、VPN 代理与局部失败降级
 
-- **页面落位与幂等**：项目目录默认取设计所在 git 仓库根目录（非 git 仓库时回退为设计目录的父目录），页面写入 `<项目目录>/.artideck/html/ssot-<相对路径 slug>`（解释变体为 `html/ssot-<slug>--<解释名>`）；同一设计并发启动多个 `ssot serve` 写出相同页面。
+- **页面落位与幂等**：项目目录默认取设计所在 git 仓库根目录（非 git 仓库时回退为设计目录的父目录），页面写入 `<项目目录>/.artideck/html/ssot-<相对路径 slug>`（解释变体为 `html/ssot-<slug>--<解释名>`，英文页面末尾再加 `--en`）；同一设计并发启动多个 `ssot serve` 写出相同页面。
 - **启动输出**：启动后依次打印「评论送达」状态行、本地与 VPN 链接、项目目录及图索引表（含分区、图 id、路由、标题；图 id 与 `ssot render` 相同）。
 - **回环与 VPN 代理**：Artideck 固定监听 `127.0.0.1`（免 `?key=` 认证）。`ssot serve` 自动检测 VPN 网卡（`100.64.0.0/10`，如 NetBird/Tailscale）并启动或复用反向代理；可用 `SSOT_VPN_HOST=<ip>` 指定地址，或 `SSOT_VPN_HOST=off` 关闭代理。
 - **局部编译失败策略**：某下游层编译失败时，页面仅跳过该层及依赖它的图表（跳过范围与 `ssot render` 一致）并在终端打印原因；若结构层编译失败，页面保留上一版有效内容不清空。
@@ -57,9 +57,10 @@
 |---|---|---|---|
 | **1. 功能性注释** | 形式载体源码 | **工具硬读取，不受 `explain/` 覆盖** | `REQ-<n>` 需求锚点；Quint `participant_<id>` 上方首行 `// <泳道名>`；Quint `safety`/合取项/`witness*` 上方 `// <说明>`（直供 `properties:<M>` 与违例轨迹）；VDM `state` 上方 `-- <说明>`（直供契约 `examples:<M>` 状态卡片） |
 | **2. 轻量标注与说明注释** | 形式载体源码 | 载体允许；无 `explain/` 时作呈现回退，并作显式函数预期值依据 | VDM 模块头与定义前 `--` 说明、引号值映射、字段行尾注释；Quint `// 标题：`、`// 担心：`、`// --- <路径名> ---` 分节线及声明注释（`// 盒子：` 起之后行被忽略） |
-| **3. 面向读者的完整讲解与定制 Gherkin** | `<design>/explain/` | 站点构建期（`ssot serve` 与 `ssot render`）读取并覆盖第 2 层回退文本；改注释不触发哈希过期 | `explain/theory/<M>.json`、`explain/contract/<M>.json`、`explain/behavior/<M>.json` 中的条目讲解与可选模块级 `gherkin` |
+| **3. 面向读者的完整讲解与定制 Gherkin** | `<design>/explain/`（英文：`<design>/explain/en/`） | 站点构建期（`ssot serve` 与 `ssot render`）读取并覆盖第 2 层回退文本；改注释不触发哈希过期 | `explain/<theory\|contract\|behavior>/<M>.json` 中的条目讲解与可选模块级 `gherkin`；英文讲解在 `explain/en/` 下同名子目录 |
 
 - **读取边界与评审准绳**：`ssot check` 与 `ssot status` 不读写 `<design>/explain/`；`ssot render` 与 `ssot serve` 同走站点构建，若 `<design>/explain/` 存在会将其文案叠加到 `theory:<M>`、`examples:<M>` 及覆盖目标 `trace:<M>:*` 上（无论新鲜或过期），因此评审时须以形式源码为准（呈现前应先同步 `explain/`）。
+- **讲解按语言分开**：中文页面只叠加 `explain/<层>/`，英文页面（`ssot serve --lang en`）只叠加 `explain/en/<层>/`；两种语言各自计算新鲜度与孤立项，英文缺项回退到第 2 层注释，不借用中文讲解。界面与从规格自动派生的文字随页面语言切换，设计里写的标题与注释按原文呈现。
 - **页面需求链接**：交互页 `reqIds` 扫描词表描述，若 `explain/` 描述省略 `REQ-<n>` 会丢失页面上的需求链接（不影响 `ssot check` 校验）。
 - **哈希稳定性**：`ssot explain` 计算 AST/IR 版本哈希时严格剥离全部 VDM `--`/`/* */` 与 Quint `//`/`/* */` 注释，修改注释永不触发 `stale`。
 - **注释矛盾处置**：若载体注释与其说明的定义/声明矛盾，按 SSOT-6 裁决（有来源的一方为准，均无来源或来源冲突则交用户拍板）。
@@ -70,21 +71,23 @@
 
 1. **检查讲解状态**（快速编译，不跑模拟或 QuickCheck）：
    ```bash
-   ssot explain check <design> --json [--reading <解释名>]
+   ssot explain check <design> --json [--lang en] [--reading <解释名>]
    ```
    返回 JSON 含汇总 `summary.{fresh, stale, missing, orphaned, optionalMissing}` 及逐条明细 `items[]`（含 `status`、`required` 等字段）。
 2. **写入或更新讲解**：对 `missing` 与 `stale` 模块运行：
    ```bash
-   ssot explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--reading <解释名>]
+   ssot explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--lang en] [--reading <解释名>]
    ```
-   - `vdm` 自动落位到 `explain/theory/<M>.json` 或 `explain/contract/<M>.json`；`quint` 落位到 `explain/behavior/<M>.json`。
+   - `vdm` 自动落位到 `explain/theory/<M>.json` 或 `explain/contract/<M>.json`；`quint` 落位到 `explain/behavior/<M>.json`；带 `--lang en` 时落位到 `explain/en/` 下同名子目录。
    - 命令自动写入当前精确 AST/IR 版本哈希。
    - 若写入可选模块级 `gherkin` 条目，工具自动校验语法结构及 `sourceKeys`/`traceTarget` 引用合法性。
 3. **清理孤立条目**：对已删除定义或模块的残留讲解运行：
    ```bash
-   ssot explain prune <design> [--reading <解释名>]
+   ssot explain prune <design> [--lang en] [--reading <解释名>]
    ```
 4. **刷新预览**：启动或等待后台 `ssot serve <design>` 自动热更新。
+
+- **英文页面**：用户要看英文页面时，带 `--lang en` 对英文讲解执行步骤 1–3，英文讲解用英文书写，再启动或等待 `ssot serve <design> --lang en`。
 
 - **零手写 Gherkin 回退**：未在 `explain/` 编写定制 `gherkin` 时，页面与 `ssot gherkin` 均自动从形式规格与轨迹派生 Gherkin 规约。
 - **多解释落位规则**：带 `--reading R` 时 `write` 与 `prune` 的 `@R.json` / 共用 `.json` 落位规则见 READ-3。

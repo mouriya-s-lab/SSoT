@@ -77,17 +77,18 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     exits: [["0", "全部图表非空导出且无跳过"], ["1", "结构失败、图为空或有层被跳过"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], SIGNAL_EXITS],
   },
   serve: {
-    usage: ["serve <design> [--reading <解释名>]"],
+    usage: ["serve <design> [--lang zh|en] [--reading <解释名>]"],
     summary: "把面向读者的图写成交互式 Artideck 页面并随设计文件变化重画，直到 Ctrl-C 或 SIGTERM",
     details: [
-      "页面写到设计所在项目（git 根，git 外为设计目录的父目录）的 html/ssot-<设计目录>，带解释时为 html/ssot-<设计目录>--<解释名>；打印页面链接、项目目录与图索引（分区、图 id、路由、标题）。",
+      "页面写到设计所在项目（git 根，git 外为设计目录的父目录）的 html/ssot-<设计目录>，带解释时为 html/ssot-<设计目录>--<解释名>，--lang en 时页面名末尾再加 --en；打印页面链接、项目目录与图索引（分区、图 id、路由、标题）。",
+      "--lang en 时界面、分区、图中文字与从规格自动派生的说明为英文，讲解只叠加 explain/en/ 下的英文讲解，缺英文讲解的条目回退到形式载体的说明注释；设计里写的标题与注释按原文呈现。",
       "每张图对应路由 #/<图 id>，节点锚 #node-<节点 id>，箭头标签锚 #edge-<起点>--<终点>[--n]（字母、数字、_、- 以外的字符写成 -）；评论用 adeck comment 读与回复。",
       "打印链接前经 Artideck agent 集成下载到 ~/.artideck/hook/ 的钩子程序为启动它的会话登记评论送达，并打印一行「评论送达」说明登记结果。",
       "只监听回环地址 127.0.0.1；可启动本机 VPN 反向代理（SSOT_VPN_HOST 指定主机，设为 off 或 none 关闭）。需要 PATH 上有 adeck。评审仍以 render 导出的 PNG 为准。",
       "局部编译失败时页面只缺受影响层的图（跳过范围同 render）；结构编译失败时保留上一版页面。",
       "收到 SIGINT 或 SIGTERM 后停止监视、只关闭自己启动的 VPN 代理、终止 Quint 与 VDMJ Java 进程、删除自己的暂存目录并以 0 退出。",
     ],
-    options: [READING_REQUIRED],
+    options: [["--lang zh|en", "页面语言，默认 zh"], READING_REQUIRED],
     exits: [["0", "收到 SIGINT / SIGTERM 后正常退出"], ["1", "adeck start 启动失败"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"]],
   },
   gherkin: {
@@ -104,20 +105,22 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   },
   explain: {
     usage: [
-      "explain check <design> [--json] [--module <name>] [--reading <解释名>]",
-      "explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--json] [--reading <解释名>]",
-      "explain prune <design> [--json] [--reading <解释名>]",
+      "explain check <design> [--json] [--module <name>] [--lang zh|en] [--reading <解释名>]",
+      "explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--json] [--lang zh|en] [--reading <解释名>]",
+      "explain prune <design> [--json] [--lang zh|en] [--reading <解释名>]",
     ],
     summary: "核查、写入与清理 <design>/explain/ 中的讲解，不运行模拟或 QuickCheck，不改规格",
     details: [
       "check：按剥离注释后的 AST/IR 哈希报告未讲解、过期与孤立条目。",
       "write：从标准输入或文件写入一个模块的讲解补丁，校验 gherkin 结构与 sourceKeys / traceTarget 引用，并写入各条目 sha256；vdm 写 explain/theory/ 或 explain/contract/，quint 写 explain/behavior/；带 --reading 时若该解释的载体来自变体或变体讲解已存在则写 <module>@<解释名>.json，从不删除讲解文件。",
       "prune：删除孤立条目、错放目录的讲解文件与空文件；带 --reading 时只处理该解释读到的文件。",
+      "--lang en 时三个子命令改读写 explain/en/ 下同名子目录（explain/en/theory/、explain/en/contract/、explain/en/behavior/）里的英文讲解，新鲜度与孤立项按语言各自计算。",
     ],
     options: [
       ["--json", "输出 JSON 结果或错误"],
       ["--module <name>", "check 只核查该模块"],
       ["--stdin | --file <json>", "write 的补丁来源，二选一且必须给一个"],
+      ["--lang zh|en", "讲解语言，默认 zh"],
       READING_REQUIRED,
     ],
     exits: [

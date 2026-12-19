@@ -2204,7 +2204,7 @@ summary:focus-visible,
 .wb-edge-pill.is-out,
 .wb-edge-pill.is-selected,
 .wb-edge-pill.is-hover {
-  background: var(--wb-accent-soft);
+  background: linear-gradient(var(--wb-accent-soft), var(--wb-accent-soft)), var(--wb-surface);
   border-color: var(--wb-accent);
   color: var(--wb-accent-ink);
   z-index: 7;
@@ -2218,7 +2218,7 @@ summary:focus-visible,
 }
 
 .wb-edge-pill.is-flow-active {
-  background: var(--wb-accent-soft);
+  background: linear-gradient(var(--wb-accent-soft), var(--wb-accent-soft)), var(--wb-surface);
   border: 1.5px solid var(--wb-accent);
   color: var(--wb-accent-ink);
   max-width: 260px;
@@ -2226,7 +2226,7 @@ summary:focus-visible,
 }
 
 .wb-edge-pill.is-flow-crash {
-  background: var(--wb-danger-soft);
+  background: linear-gradient(var(--wb-danger-soft), var(--wb-danger-soft)), var(--wb-surface);
   border: 1.5px solid var(--wb-danger);
   color: var(--wb-danger);
   max-width: 260px;

@@ -393,11 +393,13 @@ function createInspectorController(ctx) {
 
   function poSummaryInfo(obligations) {
     var list = obligations || [];
-    var failed = list.filter(function (o) { return o.status === "FAILED"; });
+    var failed = list.filter(function (o) { return o.status === "FAILED" || o.status === "EXPLODED"; });
+    var exploded = list.filter(function (o) { return o.status === "EXPLODED"; });
     var provable = list.filter(function (o) { return o.status === "PROVABLE"; });
     var maybe = list.filter(function (o) { return o.status === "MAYBE"; });
     if (failed.length > 0) {
-      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: "发现反例 (" + failed.length + ")", failed: failed };
+      var label = exploded.length === failed.length ? "组合空间超限 (" + exploded.length + ")" : "发现反例 (" + failed.length + ")";
+      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: label, failed: failed };
     }
     if (list.length === 0) {
       return { cls: "", dot: "insp-dot-muted", text: "已定义", failed: [] };

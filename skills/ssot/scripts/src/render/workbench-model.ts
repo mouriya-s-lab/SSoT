@@ -153,11 +153,13 @@ function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
 function poTextSummary(obligations: readonly WorkbenchPO[]): string {
   if (obligations.length === 0) return "无证明义务";
   const failed = obligations.filter((o) => o.status === "FAILED").length;
+  const exploded = obligations.filter((o) => o.status === "EXPLODED").length;
   const provable = obligations.filter((o) => o.status === "PROVABLE").length;
   const maybe = obligations.filter((o) => o.status === "MAYBE").length;
-  const rest = obligations.length - failed - provable - maybe;
+  const rest = obligations.length - failed - exploded - provable - maybe;
   return [
     failed > 0 ? `${failed} 条反例` : "",
+    exploded > 0 ? `${exploded} 条超限` : "",
     provable > 0 ? `${provable} 条已证` : "",
     maybe > 0 ? `${maybe} 条采样无反例` : "",
     rest > 0 ? `${rest} 条待证` : "",
@@ -1702,7 +1704,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         poTotal++;
         if (po.status === "PROVABLE") poProvable++;
         else if (po.status === "MAYBE") poMaybe++;
-        else if (po.status === "FAILED") poFailed++;
+        else if (po.status === "FAILED" || po.status === "EXPLODED") poFailed++;
       }
     }
 

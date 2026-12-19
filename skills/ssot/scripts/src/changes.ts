@@ -773,6 +773,9 @@ function lawOutcomes(obligations: readonly ProofObligation[], laws: readonly Law
       case "UNCHECKED":
         out.set(id, { kind: "unchecked", reason: po.message ?? "QuickCheck 没有生成取值" });
         break;
+      case "EXPLODED":
+        out.set(id, { kind: "unchecked", reason: po.message ?? "QuickCheck 绑定组合空间超过上限" });
+        break;
       case "TIMEOUT":
         out.set(id, { kind: "timedOut", seconds: LAW_TIMEOUT_MS / 1000 });
         break;

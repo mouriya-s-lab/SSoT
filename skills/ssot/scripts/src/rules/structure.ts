@@ -3,6 +3,7 @@ import type { C4Element, Structure, ViewRuleKind } from "../compile/likec4";
 import { type Diagnostic, assertNever, diag, element, global, relation, view } from "../diag";
 import { ICON_SETS, classifyIcon } from "../render/icon";
 import {
+  CODE_REF_METADATA,
   ELEMENT_KINDS,
   GROUP_METADATA,
   TAG_BUSINESS,
@@ -10,6 +11,7 @@ import {
   ancestors,
   hasTag,
   isContract,
+  parseCodeRefValue,
   parseElementKind,
   within,
 } from "../model";
@@ -111,6 +113,35 @@ function groups(s: Structure): Diagnostic[] {
     if (first === undefined) members.set(named, { parent: e.parent, fqn: e.fqn });
     else if (first.parent !== e.parent)
       out.push(diag("struct.group", element(e.fqn), e.at, `与 ${first.fqn} 同名分组 '${named}'，但不在同一父元素下；同一分组的成员只在这一个父元素下的兄弟之间`));
+  }
+  return out;
+}
+
+function codeRefs(s: Structure): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const reported = new Set<string>();
+  const validate = (e: C4Element, value: string | readonly string[], at: C4Element["at"]): void => {
+    const kind = parseElementKind(e.kind);
+    if (kind === "actor" || (kind === "system" && hasTag(e, TAG_EXTERNAL))) {
+      out.push(diag("struct.code-ref", element(e.fqn), at, `metadata ${CODE_REF_METADATA} 只能标在非 #external 的 system、container、store 或 component 上`));
+      reported.add(e.fqn);
+      return;
+    }
+    if (parseCodeRefValue(value) === null) {
+      out.push(diag("struct.code-ref", element(e.fqn), at, `metadata ${CODE_REF_METADATA} 只能写非空路径字符串或非空路径字符串列表`));
+      reported.add(e.fqn);
+    }
+  };
+  for (const entry of s.codeRefEntries) {
+    const e = s.elements.get(entry.element);
+    if (e === undefined) continue;
+    validate(e, entry.values, entry.at ?? e.at);
+  }
+  for (const e of s.elements.values()) {
+    if (reported.has(e.fqn)) continue;
+    const value = e.metadata[CODE_REF_METADATA];
+    if (value === undefined) continue;
+    validate(e, value, e.at);
   }
   return out;
 }
@@ -230,5 +261,5 @@ function icons(s: Structure): Diagnostic[] {
 }
 
 export function structureRules(s: Structure): Diagnostic[] {
-  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...ids(s), ...layering(s), ...views(s), ...icons(s)];
+  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...codeRefs(s), ...ids(s), ...layering(s), ...views(s), ...icons(s)];
 }

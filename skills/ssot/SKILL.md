@@ -34,7 +34,7 @@ VDM 理论 (theory/<M>.vdmsl，无 state/operations，不绑 C4) ─无环 impor
 ```
 
 - **单向与核心**：下游缺回上游改，上游不为下游迁就（LikeC4 不为 import 画线或为理论捏造元素；VDM 不为 Quint 改事实，见 `VDM-4`）。未接 Quint 的契约不要求轨迹；已定显式函数 `gen` 翻译直调，不可翻译与隐式走模型表回放对照 VDM（`QNT-3`）。只写连接不变时不改的组成、职责、承诺与次序；实现留代码（护不变量只写不变量）；架构不引业务；不写过程、废弃方案与论证。
-- **默认不可见与深入三问**：元素与连接默认停为框或箭头，不为标准范式、常规 CRUD 或排错简单处展开。C4 上下文/容器不走三问，组件层按需画。下探理论/契约/行为按序答三问，任一答不出停原处：1) 有何具体可证伪担心（需求或 `ssot:hotspot` 文件→commit→issue）？2) C4+编译能否定位？能则不下探。3) 下探后何种非法值、错误模块或接线会被揭露？
+- **默认不可见与深入三问**：元素与连接默认停为框或箭头，不为标准范式、常规 CRUD 或排错简单处展开。C4 上下文/容器不走三问，组件层按需画；运行时/类型系统/深层机制设计可由用户显式选用「机制与代码边界模式」（与默认领域架构模式互斥，见 `C4-8`）。下探理论/契约/行为按序答三问，任一答不出停原处：1) 有何具体可证伪担心（需求或 `ssot:hotspot` 文件→commit→issue）？2) C4+编译能否定位？能则不下探。3) 下探后何种非法值、错误模块或接线会被揭露？
 - **精度收敛**：只写挡住担心、兑现需求或覆盖热点故障边界的最小区分；热点溯源只述端口调用/返回、崩溃重启与持久化偏差，不带表字段、锁、状态码或调用栈。
 
 | 层 | 默认留白（无关处） | 守住边界（担心/需求/热点处） |
@@ -98,7 +98,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与调用约束
 
-`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 55 诊断见 `CLI-1`..`CLI-5`。
+`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 56 诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -155,7 +155,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 ## SSOT-8 补充程序与参考附录索引
 
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、19 产物 ID、`scope`、缩写
-- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、55 诊断
+- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、56 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：预览、评论、注释/讲解、路由
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness

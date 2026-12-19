@@ -12,6 +12,7 @@ import { mutations as base, verifications as baseVerifications } from "./cases/b
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
 import {
   mutations as theory,
@@ -75,7 +76,7 @@ export interface TestTask {
   readonly run: () => Promise<Outcome>;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...purefn, ...readingLinks];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...purefn, ...readingLinks];
 
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
@@ -687,6 +688,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
         const checks = await verifyChangesReadings();
         return { id: "changes-readings", expect: "-", ok: true, line: `${checks} 项 ssot changes 解释层（消解/放宽解释名、逐解释定义层条目、--reading、--json 解释名、未知解释用法错误）断言通过` };
       },
+    },
+    {
+      id: "code-ref-e2e",
+      run: async (): Promise<Outcome> =>
+        settled("code-ref-e2e", await verifyCodeRefE2E(), (checks) => `${checks} 项 metadata codeRef 的校验、vocab 豁免、structure.json、SVG 纯净性与中英文检查器端到端断言通过`),
     },
     {
       id: "spec-limits-e2e",

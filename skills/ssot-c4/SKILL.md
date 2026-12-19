@@ -39,7 +39,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 
 ## C4-2 元素写法
 
-- **标题与职责**：标题是名字；`description` 用一句话写它负责什么，不写存在理由、做法或依据。
+- **标题与职责**：标题是名字；`description` 用一句话写它负责什么，不写存在理由、做法、依据或源码路径清单；需锚定源码时使用 `metadata codeRef`（见 `C4-8`）。
 - **`technology`**：`container` 与 `store` 须写 `technology`（运行单元类型如 `'Service process'`、`'Transactional database'`，或已定技术）；`component` 仅在技术已定下时写，可替换选型属实现不写。
 - **`#external` 与图标**：外部系统标 `#external`，只能标在无子元素的顶层 `system` 上。记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式，仅在显式指定图标时写 `icon`（如 `icon tech:go`）。
 - **`icon` 合法性**：`icon` 只写支持图标集 `tech`、`bootstrap`、`aws`、`azure`、`gcp` 内的 `<集>:<名>` 或 http(s) 图片地址；图标集不受支持且非 http(s) 地址，或图标不存在时，`ssot check` 报 `compile.c4` error。
@@ -187,13 +187,40 @@ view serviceView of checkout.service {
 | `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
 | `struct.external` | `#external` 标在顶层 `system` 以外的元素上；带 `#external` 的 `system` 有子元素 |
 | `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
+| `struct.code-ref` | `metadata codeRef` 标在 `actor` 或 `#external` `system` 上；或值为空串、含空白项 |
 | `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
 | `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
 | `struct.ids` | 带 `#contract` 的元素或其祖先的 `id` 含字母数字以外字符（模块名由 FQN 映射） |
-| `vocab.slots` | 元素种类、关系种类、标签、关系标签或 `metadata` 键值等于契约（理论模块只扫导出定义）或行为定义名；元素与关系上 `metadata group` 的值不扫描 |
+| `vocab.slots` | 元素种类、关系种类、标签、关系标签或 `metadata` 键值等于契约（理论模块只扫导出定义）或行为定义名；元素与关系上 `metadata group` 的值及元素上 `metadata codeRef` 的值不扫描 |
 | `contract.module` | `#contract` 标在有子元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件及模块名不 1:1 对应 |
 | `gen.fresh` | `.gen/structure.json`（多解释时为 `.gen/structure@<解释名>.json`）与重生成结果不一致（仅由 `ssot gen` 写出，不手改） |
 | `reading.name` | 解释变体文件名或解释名不合 `READ-1` 规则 |
 
 > [!NOTE]
 > 元素、关系与视图的标题、`description` 不由工具静态扫描，全部交由结构盲审（`ssot-verify-structure`）按渲染图把关。
+
+## C4-8 机制与代码边界模式
+
+> [!CAUTION]
+> 本模式与默认「领域架构模式」（`C4-1`..`C4-6`）互斥，仅由用户在运行时、agent harness、编译器、类型系统或深层存量机制分析中显式选用；严禁在同一设计目录或同一系统子树内混用两套拆分口径。
+
+本模式保留 `C4-0`..`C4-5` 与 `C4-7` 的全部结构铁律（五种元素与严格嵌套、单向箭头无上推、无动态视图、无视图样式/布局规则、不为共享值代数捏造 `#theory` 或假组件、`store` 不展开、图内不写 `REQ-*`/操作名/字段/时序），仅在以下五点特化口径：
+
+| 维度 | 默认：领域架构模式 | 显式选用：机制与代码边界模式 |
+|---|---|---|
+| 顶层 `index` 范围 | 全系统上下文（全部直接交互的人与外部系统） | 有界机制闭包：仅收入当前机制与信任边界内的 `actor`、本 `system` 与直接关联 `#external`，并在 `index` 的 `description` 写明边界口径 |
+| 默认展开深度 | 上下文 + 容器两层，`component` 仅按需 | 允许直接展开机制关键容器到 `component` 层以看清跨边界防线交接；无机制争议的常规容器仍停在容器层 |
+| `component` 与分组轴 | 业务功能块、子系统或团队 | 允许按宿主类型系统、编译期门禁、运行时协议、并发或安全机制切分；每框必须拥有独立职责、清晰接口或独立不变量，严禁一文件一框、照抄目录树或按函数/步骤切框 |
+| 静态门禁 `#contract` | 常见于业务服务、账本与通道叶元素 | 编译期静态类型门禁、校验器、结构化编解码边界等无子元素 `component` 经深入三问（`SSOT-1`）后可标 `#contract`，与运行时内核契约呈现分层防线接力 |
+| 源码锚点 | 不写源码路径 | 允许在非 `#external` `system`/`container`/`store`/`component` 上声明 `metadata codeRef`（单路径字符串或非空列表）；不写入 `description`，由交互页检查器展示且免 `vocab.slots` 值扫描 |
+
+```text
+gate = component 'Static Type Gate' {
+  #contract
+  description '在脚本进入主内核前完成编译期静态类型与边界校验'
+  metadata {
+    group 'Type gates'
+    codeRef ['src/core/types.lisp', 'src/worker/check.lisp']
+  }
+}
+```

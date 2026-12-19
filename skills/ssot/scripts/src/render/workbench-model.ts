@@ -12,7 +12,7 @@ import type {
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import type { Locale } from "../locale";
-import { TAG_EXTERNAL, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
+import { CODE_REF_METADATA, TAG_EXTERNAL, elementCodeRefs, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
 import { compareReqIds, reqIdsIn, stripReqPrefix } from "../reqrefs";
 import type {
@@ -1860,7 +1860,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     };
 
     const reqSources: string[] = [e.description];
-    for (const v of Object.values(e.metadata)) {
+    for (const [k, v] of Object.entries(e.metadata)) {
+      if (k === CODE_REF_METADATA) continue;
       if (typeof v === "string") reqSources.push(v);
       else reqSources.push(...v);
     }
@@ -1892,6 +1893,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       description: e.description,
       tags: e.tags,
       group,
+      codeRefs: elementCodeRefs(e),
       parent: e.parent,
       children: e.children,
       iconSvg: input.icons?.get(e.fqn) ?? null,

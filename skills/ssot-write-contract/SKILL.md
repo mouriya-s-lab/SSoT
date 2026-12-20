@@ -47,7 +47,7 @@ hide: true
 - **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --scope <V>`，修 `compile.vdm`、`contract.*`（含 `contract.po` 反例）、`spec.implicit`、`spec.arity`、`spec.po-space`、`requirement.anchor`、`gen.*`（`gen.fresh` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
 - **`requirement.answer` 处置**：本模块锚点与回答方 `契约` 对不上时改回答方；片段本身对不上时交 `ssot-requirement`。
 - **`replay.*` 与下游边界**：`replay.*` 诊断首归对应行为模块的 `ssot-write-behavior` 处置，本切片不抢接；仅当行为切片上抛证实本模块 `post` 或签名有误时由本切片修正。改了签名、类型或反馈线后，接入本模块的行为模块报 `compile.quint` 或回放错误交 `ssot-write-behavior`。
-- **诊断与过度建模自查**：核查留下的 `spec.loose`、`hint.*`、`po.unknown` 等 `info`，确认无缺乏 `REQ-*` 或可证伪担心支撑的过度展开、无存储表结构/状态码/锁泄漏，对照 `VDM-8` 与 `VCTR-2` 逐项确认；不运行 `ssot render`。
+- **诊断与过度建模自查**：核查留下的 `spec.loose`、`spec.loose-incomplete`、`hint.*`、`po.unknown` 等 `info`，确认无缺乏 `REQ-*` 或可证伪担心支撑的过度展开、无存储表结构/状态码/锁泄漏，对照 `VDM-8` 与 `VCTR-2` 逐项确认；不运行 `ssot render`。
 
 ## WCTR-4 上抛停工条件
 

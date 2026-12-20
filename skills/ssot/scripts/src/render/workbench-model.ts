@@ -1036,7 +1036,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           : exFn.skipped !== null ? { mode: "implicit", skipped: exampleSkipText(locale, exFn.skipped), columns: [], allowedCases: [], refusals: [], wrongs: [] }
           : {
               ...previewOf(locale, exFn, glossary, opTitle, exFn.kind),
-              coverage: coverageOf(locale, exFn.complete, exFn.errored === null ? null : { count: exFn.errored.count, call: callOf(locale, opTitle, exFn.errored.args, glossary) }),
+              coverage: coverageOf(locale, exFn.limits.length === 0, exFn.errored === null ? null : { count: exFn.errored.count, call: callOf(locale, opTitle, exFn.errored.args, glossary) }),
             },
       };
     });

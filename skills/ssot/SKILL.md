@@ -102,7 +102,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与调用约束
 
-用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 57 诊断见 `CLI-1`..`CLI-5`。
+用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 58 诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -157,7 +157,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 ## SSOT-8 补充程序与参考附录索引
 
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、11 类图 ID、`scope`、缩写
-- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、57 诊断
+- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、58 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-6`）：预览、评论、讲解、路由、对照
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness

@@ -278,6 +278,7 @@ ssot eval <design> checkout_ledger \
 ### 提示（`info`，交评审逐条判断）
 
 - `po.unknown`（证明义务未决，见 `SSOT-6`）、`spec.loose`（报在导出隐式函数与隐式操作上，允许多解）、`gen.function`（显式函数未翻译，见 `VDM-4.3`）。
+- `spec.loose-incomplete`：未定搜索达到枚举上限，上限之内没有找到同一输入的两个结果，是否允许多解未知；需求或担心追问该定义是否确定时，用 `ssot eval` 构造同一输入的两个结果核对，找到即按 `spec.loose` 判断。
 - `hint.export`：导出定义无消费者；自动豁免理论模块中导出且带 `post` 的 `law_*` 布尔定律函数，以及当不透明类型在 Quint 中被使用时其对应的活跃不透明构造函数。
 - `hint.single-business`：同时检查非业务契约模块与理论模块——若某定义只被单个 `#business` 模块引用，提示检查单业务泄漏。
 - `hint.struct-unread`：结合 VDM 与 Quint 两侧共同判定。VDM 导入方对导入 `struct` 类型的 `.field` 读取、`mk_M\`R(...)` 构造与记录模式匹配、`is_` 判定及对 `struct` 并/quote/集合的结构操作都算消费结构；只 `import`、仅类型标注或只写部分字段的开放记录不算。

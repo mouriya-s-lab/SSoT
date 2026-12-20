@@ -209,24 +209,40 @@ async function verifyHelp(): Promise<number> {
     Promise.all(topicHelpCases.map(async ({ topic, args }) => ({ ...await invoke(args), topic }))),
     Promise.all(unknownHelpCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
   ]);
+  let extraChecks = 0;
   for (const { name, stdout, code } of globals) {
     assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
     for (const topic of HELP_TOPICS) assert.match(stdout, new RegExp(`^  ${topic} `, "m"), `${name}: missing command ${topic}`);
     for (const section of ["退出码：", "临时工作目录：", "信号："]) assert.ok(stdout.includes(section), `${name}: missing ${section}`);
     assert.ok(stdout.includes("130") && stdout.includes("143"), `${name}: missing signal exit codes`);
+    assert.ok(stdout.includes("gen、check、status、serve 打印一行指向 skills/ssot/references/setup.md"), `${name}: global help must exclude render from java requirement`);
+    assert.equal(stdout.includes("gen、check、status、render、serve"), false, `${name}: global help must not list render in java requirement`);
+    extraChecks += 2;
   }
   for (const { name, stdout, code, topic } of topics) {
     assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
     assert.ok(stdout.startsWith(`ssot ${topic}：`), `${name}: expected ${topic} help`);
     assert.match(stdout, new RegExp(`^  ssot ${topic}\\b`, "m"), `${name}: missing usage of ${topic}`);
     assert.ok(stdout.includes("退出码："), `${name}: missing exit codes`);
+    if (topic === "render") {
+      assert.ok(stdout.includes("C4 架构视图（逻辑视图与部署视图）"), `${name}: render help must state C4 logical & deployment view export`);
+      assert.ok(stdout.includes("只编译并校验 LikeC4 结构") && stdout.includes("不依赖 Java"), `${name}: render help must state LikeC4-only compilation without Java`);
+      for (const removed of ["box:", "promises:", "types:", "access:", "composition:", "properties:"]) {
+        assert.equal(stdout.includes(removed), false, `${name}: render help must not mention deleted review diagram ${removed}`);
+      }
+      extraChecks += 8;
+    }
+    if (topic === "serve") {
+      assert.equal(stdout.includes("评审仍以 render 导出的 PNG 为准"), false, `${name}: serve help must not contain removed screenshot-review claim`);
+      extraChecks += 1;
+    }
   }
   for (const { name, stdout, code, reason } of unknown) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
     assert.ok(stdout.includes(`用法错误：${reason}`), `${name}: expected 用法错误：${reason}`);
     assert.match(stdout, /^用法：ssot setup/m, `${name}: missing usage`);
   }
-  return globals.length + topics.length + unknown.length;
+  return globals.length + topics.length + unknown.length + extraChecks;
 }
 
 async function verifyPreservedChecks(): Promise<number> {

@@ -5,7 +5,7 @@ import type { Drill, DrillKind } from "./drill";
 import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import type { Point, Rect, RouteBox } from "./route";
-import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
+import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 import { type WordBreak, widthOf, wrap } from "./wrap";
 
@@ -213,12 +213,13 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
     groupMinWidth: (group) => { const header = frameHeader({ id: group.id, x: 14, y: 24, icon: null, title: group.name, titleSize: 13, kind: locale === "zh" ? "[分组]" : "[Group]", kindSize: 11.5, ink: "", backing: "", note: [] }).rect; return header.x + header.width + 8; },
     groupTopPad: 56,
   };
-  const { box, routes } = await bestLayout((hierarchies ?? hierarchiesOf(diagram)).map((h) => c4Graph(diagram, h, geometry)), (box) => ({
+  const labelLines = diagram.edges.map((edge) => edge.label ? sizedWrap(edge.label, 150, 12) : ["[...]"]);
+  const { box, routes, labels: labelBoxes } = await bestLayout((room) => (hierarchies ?? hierarchiesOf(diagram)).map((h) => c4Graph(diagram, h, geometry, room)), (box) => ({
     boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
     pills: pillsAt(box).map((p) => pillBox(p.right, p.cy, p.drill.kind, locale)),
     edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
-  }));
+  }), labelLines.map(labelSize));
   const placedPills = pillsAt(box);
   const frameHeaders = headersAt(box);
   const leafIcons = leaves.flatMap((n) => { const i = c4NodeText(n, locale).icon; return i ? [{ node: n, icon: i }] : []; });
@@ -242,8 +243,6 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
       + text(titleX, h.y, [h.title], "start", h.titleSize, "bold", h.ink) + text(kindX, h.y, [h.kind], "start", h.kindSize, "normal", MUTED)
       + (h.note.length ? text(h.x, h.y + 19, h.note, "start", 12, "normal", MUTED) : "") + "</g>";
   }
-  const labelLines = diagram.edges.map((edge) => edge.label ? sizedWrap(edge.label, 150, 12) : ["[...]"]);
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...leaves.map((n) => box(n.id)), ...frameHeaders.map((h) => h.rect), ...placedPills.map((p) => pillBox(p.right, p.cy, p.drill.kind, locale))]);
   for (const [index, points] of routes.entries()) {
     const model = diagram.edges[index]!, attrs = `data-edge="${index}" data-source="${esc(model.source)}" data-target="${esc(model.target)}"`;
     const d = roundedPath(points, 12);
@@ -330,21 +329,20 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
   const t = LAYERS_TEXT[locale];
   const width = 268, height = 76, gutter = 144;
   const labelLines = diagram.imports.map((i) => sizedWrap(i.names.join(", "), 170, 12));
-  const graph = layersGraph(diagram, () => ({ width, height }));
   const ids = diagram.modules.map((m) => m.module);
   const pillsAt = (box: (id: string) => Rect): Rect[] => ids.flatMap((id) => {
     const d = drills.get(id), r = box(id);
     return d === undefined ? [] : [pillBox(r.x + r.width - 8, r.y - 2, d.kind, locale)];
   });
-  const { box, routes: raw } = await bestLayout([graph], (box) => ({
+  const { box, routes: raw, labels: rawLabels } = await bestLayout((room) => [layersGraph(diagram, () => ({ width, height }), room)], (box) => ({
     boxes: ids.map((id): RouteBox => ({ kind: "node", rect: box(id) })),
     headers: [],
     pills: pillsAt(box),
     edges: diagram.imports.map((i) => ({ source: ids.indexOf(i.from), target: ids.indexOf(i.to) })),
-  }));
+  }), labelLines.map(labelSize));
   const at = (module: string): Rect => { const r = box(module); return { ...r, x: r.x + gutter }; };
   const routes = raw.map((points) => points.map((p) => ({ x: p.x + gutter, y: p.y })));
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...ids.map(at), ...pillsAt(at)]);
+  const labelBoxes = rawLabels.map((r) => r === null ? null : { ...r, x: r.x + gutter });
   const area = extent([...ids.map(at), ...labelBoxes.filter((r): r is Rect => r !== null)], routes);
   const bandWidth = Math.max(area.x + area.width + 24, 804);
   let bands = "", edges = "", nodes = "", labels = "";

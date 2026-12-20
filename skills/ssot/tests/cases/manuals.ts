@@ -435,6 +435,7 @@ const SYNONYM_BANNED: readonly { readonly re: RegExp; readonly label: string }[]
   { re: /行为一侧的盒子/, label: "banned term: 行为一侧的盒子 (use 行为节点)" },
   { re: /纯 VDM 理论/, label: "banned term: 纯 VDM 理论 (use 理论模块)" },
   { re: /Call\s*变体|结局变体|构造变体/, label: "banned term: Call变体/结局变体/构造变体 (use Call 分支/结局分支/构造分支)" },
+  { re: /diff\s*补丁/, label: "banned term: diff 补丁 (use 对照补丁)" },
 ];
 
 const STORYBOARD_RE = /去噪泳道故事板|去噪故事板/;

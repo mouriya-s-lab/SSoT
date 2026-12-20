@@ -56,12 +56,13 @@
 | `ssot serve` | **必传** | 为单个解释启动预览页 `html/ssot-<设计目录>--<解释名>`（`--lang en` 时末尾加 `--en`）；看多个解释时各起一个终端 |
 | `ssot eval` | **必传** | 在指定解释物化环境下求值表达式或证伪 `law_*` |
 | `ssot gherkin` | **必传** | 导出或打印指定解释的 Gherkin 规约 |
-| `ssot explain` | **必传** | 在指定解释下执行 `check`、`write` 或 `prune` |
+| `ssot explain` | **必传** | 在指定解释下执行 `check`、`write`、`prune` 或 `patch` |
 
 ### `ssot explain` 变体落位与清理规则
 
 - **`explain write --reading R`**：若目标模块在解释 `R` 下来自载体变体文件，或该语言讲解目录（中文 `explain/<kind>/`，英文 `explain/en/<kind>/`）下的 `<模块名>@R.json` 已存在，则写入 `@R.json`；否则写入共用 `<模块名>.json`。`write` 永不删除任何讲解文件。
 - **`explain prune --reading R`**：仅清理或清空解释 `R` 下实际读取到的那个讲解文件；共用 `<模块名>.json` 仅在**全部解释**下都不再存在对应载体时才会被删除。
+- **`explain patch --reading R`**：对照补丁总是写入 `patch@R.json`，只作用于解释 `R` 的预览页；修改前与修改后都按解释 `R` 物化后比较（SERVE-6）。
 
 ## READ-4 跨解释诊断标注、区分场景与评审
 

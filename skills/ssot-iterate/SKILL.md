@@ -13,7 +13,7 @@ hide: true
 | 输入 | `scope`（局部代码目录、提交/分支改动面或局部设计说明）；局部材料路径；设计目录路径 |
 | 可读 | `scope` 内项目材料及 git 热点统计；`<design>/structure/*.c4`（含 `<文件名>@<解释名>.c4` 解释变体）与 `<design>/requirements.md`；本卡、`ssot` 与 `ssot-c4`。严禁读 `theory/`、`contract/`、`behavior/`、`.gen/` |
 | 可改 | 无 |
-| 可运行 | `ssot hotspots <局部材料路径>`（由 `ssot:hotspot` 运行）；主会话运行 `git rev-parse HEAD` 与 `ssot changes --base` |
+| 可运行 | `ssot hotspots <局部材料路径>`（由 `ssot:hotspot` 运行）；主会话运行 `git rev-parse HEAD`、`ssot changes --base` 与 `ssot explain patch --base` |
 | 输出 | 本次 `scope` 的增量准入报告（含存量暧昧候选线索，见 `ITER-4`） |
 | 上抛 | 局部材料揭示现有 `structure/*.c4` 上层划分（父层容器边界或归属）与实际运行边界失真时，在交付中指明对应父层视图 id 交 `ssot-write-level` |
 
@@ -29,6 +29,7 @@ hide: true
    - `等价` 与 `消解` 不重查；`精化` 重查“几个结果都允许”（`spec.loose`）的见证（`RAT-2`）。
    - 定义层的 `放宽`/`重划`/`删除`：重审 `CLI-4` 所列受影响模块与行为接线。
    - 解释名增加（同属 `放宽`，`CLI-4` 不列受影响项）：在新解释下（`--reading`）重审该解释的变体文件所属切片，以及直接或传递依赖这些文件的下游切片。
+5. **对照送审**：重查通过且改动已提交后，以起始提交为 `--base` 按 `SERVE-6` 写对照补丁，回复用户时附页面链接与受影响图的路由。
 
 ## ITER-2 勘探过滤准则
 

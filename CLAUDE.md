@@ -93,6 +93,7 @@
 | `行为节点` | `行为一侧的盒子` | 与契约模块、skill 彻底脱钩 |
 | `解释变体` / `解释族` | 裸用 `变体` 指代类型分支 | 文件级称 `解释变体`；类型/返回级称 `Call 分支`、`结局分支`、`构造分支` |
 | `示例图` | `例子图`、`例子板` | 统一 `examples:<M>` 称谓 |
+| `对照补丁` | `diff 补丁` | `ssot explain patch` 写出的修改前/修改后对照文件，与 `explain write` 的讲解补丁区分 |
 | `轨迹图` | `去噪故事板`、`去噪泳道故事板` | 引用交互页原文标题时加 `「…」`，且仅限 `glossary.md` / `serve-and-explain.md` |
 | 工程直述（如 `调用方自报布尔标志`） | `Span(Set)`、`Span(Graph)`、`String Diagram`、`Fudge Factor`、`Anti-Fudge-Factor` | 学术术语仅允许留在 `theory-rationale.md`、`glossary.md` 与 `sources.md` |
 

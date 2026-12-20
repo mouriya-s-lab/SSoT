@@ -46,7 +46,7 @@ hide: true
 - **本切片必修 `error`**：`compile.vdm`、`theory.module`、`contract.imports`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.po-space`、`requirement.anchor`、本模块变体 `reading.name`、`contract.po`（QuickCheck 反例），及本模块导出引发的 `gen.unmappable`/`gen.names`。
 - **非本切片 `gen.*`**：`.gen/contract*.qnt` 的 `gen.fresh` 归 `ssot-write-contract`（`global`），`gen.function` 为 `info`。
 - **移交下游**：改动导出类型或函数签名后，导入本模块的契约模块或下游行为模块报的编译或回放错误不越界改，分别交 `ssot-write-contract` 或 `ssot-write-behavior`。
-- **诊断与过度建模自查**：核查留下的 `spec.loose`、`hint.*`、`po.unknown` 等 `info`（确认无单业务泄漏、无无用导出、无缺乏 `REQ-*` 或跨模块可证伪担心支撑的过度展开），再对照 `VDM-8` 写作自查检查单与 `VTHY-2` 评审检查单逐项确认；不运行 `ssot render`。
+- **诊断与过度建模自查**：核查留下的 `spec.loose`、`spec.loose-incomplete`、`hint.*`、`po.unknown` 等 `info`（确认无单业务泄漏、无无用导出、无缺乏 `REQ-*` 或跨模块可证伪担心支撑的过度展开），再对照 `VDM-8` 写作自查检查单与 `VTHY-2` 评审检查单逐项确认；不运行 `ssot render`。
 
 ## WTHY-4 上抛停工条件
 

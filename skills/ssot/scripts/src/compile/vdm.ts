@@ -1527,6 +1527,8 @@ export interface ExampleLoose {
   readonly outcomes: readonly ExampleOutcome[];
 }
 
+export type ExampleLimit = "inputs" | "searches" | "results";
+
 export type ExampleSkip =
   | { readonly kind: "recursiveType" }
   | { readonly kind: "unenumerableType"; readonly type: string }
@@ -1584,8 +1586,7 @@ type ExampleBody = {
       readonly groups: number;
       readonly refusals: readonly ExampleRefusal[];
       readonly wrongs: readonly ExampleWrong[];
-      /** 是否枚举完了全部情况；false 时达到了数量上限。 */
-      readonly complete: boolean;
+      readonly limits: readonly ExampleLimit[];
       readonly loose: ExampleLoose | null;
     };
 

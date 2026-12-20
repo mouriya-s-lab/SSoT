@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 57 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 58 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -65,7 +65,7 @@
 
 ## CLI-5 全量诊断 ID 索引
 
-以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 57 项诊断 ID。
+以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 58 项诊断 ID。
 
 ### 编译与解释变体（4 项）
 
@@ -140,12 +140,13 @@
 | `replay.incomplete` | error | 定向模拟未在步数内到达见证目标，或轨迹值无法转回 VDM 回放 | `ssot-write-behavior` |
 | `replay.outcome` | info | 各返回联合类型的导出操作在轨迹中出现的结局分支计数与未覆盖分支 | `ssot-write-behavior` / 行为评审 |
 
-### 提示、未定与资源（9 项）
+### 提示、未定与资源（10 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
 | `resource.deadline` | warning | Quint 模拟、定向见证搜索或未定枚举超出 `--deadline`（无 error 时退出码为 `3`） | 调大 `--deadline` 或降采样重跑 |
 | `spec.loose` | info | 隐式操作或隐式函数在相同最小输入/状态下允许至少两个不同结果 | 评审确认是否为有意留出的自由 |
+| `spec.loose-incomplete` | info | 隐式操作或隐式函数的未定搜索被枚举上限截断，且上限之内没有找到两个不同结果；消息写明达到上限的枚举项 | 评审用 `ssot eval` 构造同一输入的两个结果核对是否为有意留出的自由 |
 | `hint.export` | info | 导出的 VDM 定义无 VDM 引用方、无 Quint 使用方且无外部/actor 连入 | 评审确认是否冗余导出 |
 | `hint.single-business` | info | 非 `#business` VDM 定义仅被单个 `#business` 模块引用 | 评审确认是否属单业务泄漏 |
 | `hint.struct-unread` | info | 导出的 `struct` 类型没有任何引用方或行为模块读取其字段/分支 | 评审确认是否应退回不透明类型 |

@@ -419,7 +419,7 @@ function port(locale: Locale, op: ExampleOperation | ExampleFunction, kind: Exam
       ? { clause, example: null, note: t.wrongNone }
       : { clause, example: t.wrongExample(situation(t, op.name, w.args, op.fields, w.before, clause), wrongText(t, op.writes, w.allowed, w.wrong)), note: others(t, w.alsoFalse, "excludes") };
   });
-  return { kind: "port", name: op.name, signature, comment: op.comment, access, columns: op.fields, cases, hiddenCases: Math.max(0, op.groups - op.cases.length), refusals, wrongs, complete: op.complete };
+  return { kind: "port", name: op.name, signature, comment: op.comment, access, columns: op.fields, cases, hiddenCases: Math.max(0, op.groups - op.cases.length), refusals, wrongs, complete: op.limits.length === 0 };
 }
 
 export function projectExamples(locale: Locale, module: ExampleModule, kind: ExamplesKind = "contract"): ExamplesDiagram {

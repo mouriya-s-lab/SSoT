@@ -424,7 +424,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     {
       id: "render-layers",
       run: async (): Promise<Outcome> =>
-        settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} 项接线或契约编译失败时 render 只跳过出错的层、照常导出上游各层的图、打印原因并以 1 退出断言通过`),
+        settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} 项接线或契约编译失败时 buildSite 只跳过出错层且不产评审专用图、render 仅编译 LikeC4 并以 0 导出 C4 图断言通过`),
     },
     {
       id: "trace-story",
@@ -494,7 +494,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "check-interrupt",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCheckInterrupt();
-        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDMJ Java 进程组，render 回收 quint 进程组与 ssot-site-* 暂存目录` };
+        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDMJ Java 进程组，render 回收浏览器进程与暂存目录` };
       },
     },
     {

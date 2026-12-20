@@ -152,13 +152,18 @@ async function verifyMissingJava(): Promise<number> {
     const design = join(home, "design");
     cpSync(BASE, design, { recursive: true });
     const env = { PATH: [bin, delimiter].join("") };
+    const outNoJava = join(home, "render-nojava");
     let checks = 0;
-    for (const cmd of ["gen", "check", "status", "render", "serve"] as const) {
+    for (const cmd of ["gen", "check", "status", "serve"] as const) {
       const run = await invokeWithJdkPath([cmd, design], env);
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
       assertOneUsageStderrLine(run, "PATH 上没有 java：");
       checks += 5;
     }
+    const rendered = await invokeWithJdkPath(["render", design, "--out", outNoJava], env);
+    assert.equal(rendered.code, 0, `${rendered.name}: render without java expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
+    assert.ok(rendered.stdout.includes("\tindex\n") && rendered.stdout.includes("\tdeployed\n"), `${rendered.name}: expected C4 outputs:\n${rendered.stdout}`);
+    checks += 5;
     return checks;
   } finally {
     rmSync(bin, { recursive: true, force: true });
@@ -173,12 +178,21 @@ async function verifyColdCacheNoJavac(): Promise<number> {
     symlinkSync(process.execPath, join(bin, "bun"));
     symlinkSync(realJava(), join(bin, "java"));
     const env = { PATH: [bin, delimiter].join(""), XDG_DATA_HOME: dataHome };
+    const outNoJavac = mkdtempSync("/tmp/ssot-cli-render-nojavac-");
     let checks = 0;
-    for (const cmd of ["check", "render"] as const) {
-      const run = await invokeWithJdkPath([cmd, BASE], env);
-      assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assertOneUsageStderrLine(run, "PATH 上没有 javac：");
+    try {
+      for (const cmd of ["check"] as const) {
+        const run = await invokeWithJdkPath([cmd, BASE], env);
+        assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
+        assertOneUsageStderrLine(run, "PATH 上没有 javac：");
+        checks += 5;
+      }
+      const rendered = await invokeWithJdkPath(["render", BASE, "--out", outNoJavac], env);
+      assert.equal(rendered.code, 0, `${rendered.name}: render without javac expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
+      assert.ok(rendered.stdout.includes("\tindex\n"), `${rendered.name}: expected index output:\n${rendered.stdout}`);
       checks += 5;
+    } finally {
+      rmSync(outNoJavac, { recursive: true, force: true });
     }
     assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false, "cold cache must not create vdm-classes");
     checks += 1;

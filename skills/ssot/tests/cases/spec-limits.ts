@@ -235,8 +235,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(wbEl !== undefined, "workbench 应包含 wide.box 元素");
       assert.equal(wbEl.verification.status, "violation");
       assert.ok(wbEl.verification.poFailed > 0, "EXPLODED 应计入 poFailed");
-      const boxSvg = built.diagrams.find((d) => d.id === "box:wide_box");
-      assert.ok(boxSvg?.content.kind === "svg" && boxSvg.content.svg.svg.includes("exploded"), "box SVG 应显示 exploded 计数");
+      assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractHtml = built.diagrams.find((d) => d.id === "contract:wide_box");
       assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条超限"), "contract HTML 应显示 1 条超限");
       checks += 8;

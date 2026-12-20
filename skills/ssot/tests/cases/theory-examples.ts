@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
@@ -10,6 +10,7 @@ import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
 import { runSsot, startSsotServe } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -90,7 +91,7 @@ export const verifyTheoryExamples = (): Promise<Verdict> => counted(theoryBoardC
 
 async function theoryBoardChecks(): Promise<number> {
   let checks = 0;
-  const root = mkdtempSync("/tmp/ssot-theory-examples-");
+  const root = scratchDir("ssot-theory-examples-");
   const project = join(root, "project"), design = join(project, "design"), out = join(root, "render");
   mkdirSync(project);
   Bun.spawnSync(["git", "init", "-q", project], { env: GIT_ENV });
@@ -189,7 +190,7 @@ function embeddedSite(indexPath: string): EmbeddedSite {
 }
 
 async function withServed<T>(label: string, theory: Readonly<Record<string, string>>, body: (served: Served) => Promise<T>, arrange: (design: string) => void = () => {}): Promise<T> {
-  const root = mkdtempSync(`/tmp/ssot-${label}-`);
+  const root = scratchDir(`ssot-${label}-`);
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
   cpSync(BASE, design, { recursive: true });
@@ -561,7 +562,7 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
       choose: ["结果不含新身份", "结果不含新身份（2 种）"],
     };
     const plain = (label: string): string => label.replace(/^m = /, "m 为 ");
-    const stage = mkdtempSync("/tmp/ssot-thex-cases-");
+    const stage = scratchDir("ssot-thex-cases-");
     try {
       const file = join(stage, "board_cases.vdmsl");
       writeFileSync(file, CASES_THEORY);
@@ -636,7 +637,7 @@ function arrangeQuoteDesign(design: string): void {
 
 export function verifyExampleQuoteTokens(): Promise<Verdict> {
   return guarded(async (ok) => {
-    const root = mkdtempSync("/tmp/ssot-examples-quote-");
+    const root = scratchDir("ssot-examples-quote-");
     try {
       const design = join(root, "design");
       cpSync(BASE, design, { recursive: true });
@@ -731,7 +732,7 @@ end quote_marks
 
 export function verifyExampleQuoteUnions(): Promise<Verdict> {
   return guarded(async (ok) => {
-    const stage = mkdtempSync("/tmp/ssot-examples-quote-union-");
+    const stage = scratchDir("ssot-examples-quote-union-");
     try {
       const file = join(stage, "quote_marks.vdmsl");
       writeFileSync(file, QUOTE_UNION_CONTRACT);

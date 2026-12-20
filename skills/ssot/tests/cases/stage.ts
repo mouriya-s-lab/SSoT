@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchDir } from "../git-scratch";
 import { runSsot } from "../cli-exec";
 import { mutations } from "../mutations";
 
@@ -180,7 +181,7 @@ async function verifyBase(design: string): Promise<void> {
 }
 
 export async function verifyStageCleanup(): Promise<number> {
-  const scratch = mkdtempSync("/tmp/ssot-stage-test-");
+  const scratch = scratchDir("ssot-stage-test-");
   try {
     const mkObservable = (tag: string, work: number): string => {
       const dir = join(scratch, `observable-${tag}`);

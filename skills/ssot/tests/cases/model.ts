@@ -9,6 +9,7 @@ import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/sr
 import { DATA } from "../../scripts/src/install";
 import { projectComposition } from "../../scripts/src/render/composition";
 import { withTempDir } from "../../scripts/src/tempdir";
+import { scratchRoot } from "../git-scratch";
 import { runSsot, startSsotServe } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
@@ -1096,7 +1097,7 @@ async function ssot(args: readonly string[], limitMs: number): Promise<Ran> {
 }
 
 function inDesign<T>(prefix: string, files: Readonly<Record<string, string>>, use: (dir: string) => Promise<T>): Promise<T> {
-  return withTempDir(`/tmp/ssot-fixture-${prefix}-`, async (dir) => {
+  return withTempDir(join(scratchRoot(), `ssot-fixture-${prefix}-`), async (dir) => {
     cpSync(BASE, dir, { recursive: true });
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -1151,7 +1152,7 @@ const INIT_VIEW_LEAKS: readonly string[] = ["Cannot initialize contract state", 
 const SERVE_LIMIT_MS = 120_000;
 
 function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
-  return withTempDir("/tmp/ssot-fixture-implicit-serve-", async (project) => {
+  return withTempDir(join(scratchRoot(), "ssot-fixture-implicit-serve-"), async (project) => {
     cpSync(design, join(project, "design"), { recursive: true });
     const git = Bun.spawnSync(["git", "-C", project, "init", "-q"], { env: GIT_ENV });
     if (git.exitCode !== 0) throw new Error(`git init：${git.stderr.toString()}`);
@@ -1316,7 +1317,7 @@ async function inBatches<T, R>(items: readonly T[], size: number, f: (item: T) =
 }
 
 export const verifyQuintNames = (): Promise<Verdict> =>
-  guarded((ok) => withTempDir("/tmp/ssot-fixture-quint-names-", async (dir) => {
+  guarded((ok) => withTempDir(join(scratchRoot(), "ssot-fixture-quint-names-"), async (dir) => {
     const lexer = readFileSync(join(QUINT_DIST, "generated", "QuintLexer.js"), "utf8");
     const words = [...new Set([...bracketBody(lexer, "QuintLexer._LITERAL_NAMES = [").matchAll(/"'([A-Za-z]+)'"/g)].map((m) => m[1]!).concat(["true", "false"]))];
     ok(words.includes("type") && words.includes("match"), `读不到 Quint 词法表：${words.join(" ")}`);

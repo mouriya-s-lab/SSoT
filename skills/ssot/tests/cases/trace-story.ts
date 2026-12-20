@@ -1,8 +1,9 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "../../scripts/src/diag";
 import { buildSite } from "../../scripts/src/site";
 import { type Verdict, guarded } from "../verdict";
+import { scratchDir } from "../git-scratch";
 
 const LEDGER = `-- 账本
 module shop_ledger
@@ -123,7 +124,7 @@ const FLOW = `module flow {
 
 export const verifyTraceStory = (): Promise<Verdict> =>
   guarded(async (ok) => {
-    const stage = mkdtempSync("/tmp/ssot-trace-story-");
+    const stage = scratchDir("ssot-trace-story-");
     try {
       const dir = join(stage, "design");
       cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });

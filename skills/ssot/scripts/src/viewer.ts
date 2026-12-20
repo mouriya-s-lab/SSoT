@@ -284,6 +284,15 @@ interface CoordinatorText {
   readonly viewNotFoundA: string;
   readonly viewNotFoundB: string;
   readonly viewNotFoundC: string;
+  readonly patchTitle: string;
+  readonly patchSpan: string;
+  readonly patchUnchanged: string;
+  readonly patchStale: string;
+  readonly patchInvalid: string;
+  readonly patchAbsentBefore: string;
+  readonly patchAbsentAfter: string;
+  readonly patchTreeTitle: string;
+  readonly patchBeforeLabel: string;
 }
 
 const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
@@ -409,6 +418,15 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     viewNotFoundA: "未找到视图「",
     viewNotFoundB: "」，已回退到「",
     viewNotFoundC: "」",
+    patchTitle: "对照补丁",
+    patchSpan: "修改前 ",
+    patchUnchanged: "本图没有改动",
+    patchStale: "对照补丁已过期：写补丁后设计又有改动，页面只显示当前设计；重新运行 ssot explain patch",
+    patchInvalid: "对照补丁无法使用：",
+    patchAbsentBefore: "修改前没有这张图",
+    patchAbsentAfter: "修改后没有这张图",
+    patchTreeTitle: "这张图有对照补丁",
+    patchBeforeLabel: "修改前",
   },
   en: {
     buildFailed: "Build failed",
@@ -532,6 +550,15 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     viewNotFoundA: "View “",
     viewNotFoundB: "” not found, showing “",
     viewNotFoundC: "” instead",
+    patchTitle: "Comparison patch",
+    patchSpan: "Before ",
+    patchUnchanged: "No changes in this view",
+    patchStale: "The comparison patch is out of date: the design changed after it was written, so the page shows the current design only; run ssot explain patch again",
+    patchInvalid: "The comparison patch cannot be used: ",
+    patchAbsentBefore: "This view does not exist before the change",
+    patchAbsentAfter: "This view does not exist after the change",
+    patchTreeTitle: "This view has a comparison patch",
+    patchBeforeLabel: "Before",
   },
 };
 
@@ -549,8 +576,13 @@ function coordinatorJs(locale: Locale): string {
   const site = JSON.parse($("ssot-data").textContent || "{}");
   const byId = new Map((site.diagrams || []).map((d) => [d.id, d]));
   const wb = site.workbench || null;
+  const patchState = site.patch || null;
+  let patchMode = "both";
 
   const app = $("app");
+  const patchBar = $("patch-bar");
+  const patchNote = $("patch-bar-note");
+  const patchModes = $("patch-modes");
   const routeInput = $("ssot-route");
   const navInput = $("ssot-nav");
   const inspectInput = $("ssot-inspect");
@@ -677,6 +709,110 @@ function coordinatorJs(locale: Locale): string {
 
   function isSpatialDiagram(d) {
     return Boolean(d && (d.scene || (d.content && d.content.kind === "svg")));
+  }
+
+  function patchEntry(d) {
+    if (!patchState || patchState.kind !== "ok" || !d) return null;
+    return Object.prototype.hasOwnProperty.call(patchState.diagrams, d.id) ? patchState.diagrams[d.id] : null;
+  }
+
+  function patchedWorkbench(d) {
+    const entry = patchEntry(d);
+    if (!entry || !entry.models || !wb) return { wb, absent: false };
+    const model = entry.models[patchMode];
+    if (!model) return { wb, absent: true };
+    const suffix = d.id.slice(d.id.indexOf(":") + 1);
+    switch (d.kind) {
+      case "contract":
+      case "theory":
+      case "examples":
+        return { wb: Object.assign({}, wb, { contracts: Object.assign({}, wb.contracts, { [suffix]: model }) }), absent: false };
+      case "wiring":
+        return { wb: Object.assign({}, wb, { wirings: Object.assign({}, wb.wirings, { [suffix]: model }) }), absent: false };
+      case "wirings":
+        return { wb: Object.assign({}, wb, { wirings: model }), absent: false };
+      case "trace": {
+        const parts = d.id.split(":");
+        const module = parts[1];
+        const key = parts.slice(2).join(":");
+        const owner = wb.wirings[module] || { module, title: module, traces: {} };
+        const traces = Object.assign({}, owner.traces);
+        for (const k of Object.keys(traces)) if (traces[k] && traces[k].diagramId === d.id) delete traces[k];
+        traces[key] = model;
+        return { wb: Object.assign({}, wb, { wirings: Object.assign({}, wb.wirings, { [module]: Object.assign({}, owner, { traces }) }) }), absent: false };
+      }
+      default:
+        return { wb, absent: false };
+    }
+  }
+
+  function syncPatchBar() {
+    if (!patchState) {
+      patchBar.classList.add("hidden");
+      stageEl.removeAttribute("data-patch-mode");
+      return;
+    }
+    patchBar.classList.remove("hidden");
+    switch (patchState.kind) {
+      case "ok": {
+        const here = patchEntry(state.current);
+        patchModes.classList.toggle("hidden", !here);
+        patchNote.textContent = here ? "${jsDouble(t.patchTitle)}" : "${jsDouble(t.patchUnchanged)}";
+        patchBar.title = "${jsDouble(t.patchSpan)}" + patchState.base.slice(0, 7) + " → " + patchState.head.slice(0, 7);
+        stageEl.dataset.patchMode = patchMode;
+        for (const btn of patchModes.querySelectorAll("[data-patch-mode]")) {
+          const on = btn.dataset.patchMode === patchMode;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        break;
+      }
+      case "stale":
+        patchModes.classList.add("hidden");
+        patchNote.textContent = "${jsDouble(t.patchStale)}";
+        stageEl.removeAttribute("data-patch-mode");
+        break;
+      case "invalid":
+        patchModes.classList.add("hidden");
+        patchNote.textContent = "${jsDouble(t.patchInvalid)}" + patchState.message;
+        stageEl.removeAttribute("data-patch-mode");
+        break;
+    }
+  }
+
+  function mountPatchedSheet(diagram, keepTab) {
+    const patched = patchedWorkbench(diagram);
+    ctx.wb = patched.wb;
+    if (patched.absent) {
+      sheetHost.innerHTML = '<div class="sheet"><section class="card patch-absent"><p class="muted">' +
+        (patchMode === "after" ? "${jsDouble(t.patchAbsentAfter)}" : "${jsDouble(t.patchAbsentBefore)}") + "</p></section></div>";
+      return;
+    }
+    const entry = patchEntry(diagram);
+    const previous = entry && entry.models && patchMode === "both" && diagram.kind === "trace" && entry.models.both
+      ? (entry.models.both.patchPrevious || {}).trace
+      : undefined;
+    let oldHtml = "";
+    if (previous) {
+      const scratch = document.createElement("div");
+      const parts = diagram.id.split(":");
+      const owner = patched.wb.wirings[parts[1]];
+      ctx.wb = Object.assign({}, patched.wb, { wirings: Object.assign({}, patched.wb.wirings, { [parts[1]]: Object.assign({}, owner, { traces: Object.assign({}, owner.traces, { [parts.slice(2).join(":")]: previous }) }) }) });
+      deepViews.mountSheet(diagram, scratch);
+      oldHtml = scratch.innerHTML;
+      ctx.wb = patched.wb;
+    }
+    if (keepTab) deepViews.remountSheet(diagram, sheetHost);
+    else deepViews.mountSheet(diagram, sheetHost);
+    if (oldHtml) {
+      const old = document.createElement("section");
+      old.className = "patch-old-sheet";
+      old.setAttribute("data-patch", "removed");
+      old.setAttribute("data-patch-label", "${jsDouble(t.patchBeforeLabel)}");
+      old.inert = true;
+      old.innerHTML = oldHtml;
+      sheetHost.prepend(old);
+    }
   }
 
   function formatHash(id, node) {
@@ -1625,6 +1761,7 @@ function coordinatorJs(locale: Locale): string {
             '<button type="button" class="tree-item' + (isActive ? " active" : "") + '" data-nav="' + esc(d.id) + '"' + (kids.length > 0 ? ' data-has-kids="1"' : "") + ">" +
               '<span class="tree-icon kind-' + esc(d.kind) + '" aria-hidden="true">' + iconHtml + "</span>" +
               '<span class="tree-title">' + esc(d.title) + "</span>" +
+              (patchEntry(d) ? '<span class="tree-patch-dot" title="${jsSingle(t.patchTreeTitle)}" aria-label="${jsSingle(t.patchTreeTitle)}"></span>' : "") +
             "</button>" +
           "</div>"
         );
@@ -2082,6 +2219,7 @@ function coordinatorJs(locale: Locale): string {
       inspectorEl.classList.remove("is-expanded");
       inspector.close();
       state.lens.filterId = null;
+      ctx.wb = wb;
       canvas.mountScene(diagram);
       renderFilterStrip();
       renderFlowsMenu();
@@ -2108,7 +2246,7 @@ function coordinatorJs(locale: Locale): string {
       inspectorEl.classList.remove("is-expanded");
       inspector.close();
       sheetScroll.classList.remove("hidden");
-      deepViews.mountSheet(diagram, sheetHost);
+      mountPatchedSheet(diagram);
       sheetScroll.scrollTop = 0;
       if (focusNodeId) {
         const hitId = diagram.hits && diagram.hits.nodes && diagram.hits.nodes[focusNodeId];
@@ -2120,7 +2258,18 @@ function coordinatorJs(locale: Locale): string {
     renderCrumbs();
     renderExplorer();
     updateNavButtons();
+    syncPatchBar();
   }
+
+  patchModes.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-patch-mode]");
+    if (!btn || btn.dataset.patchMode === patchMode) return;
+    patchMode = btn.dataset.patchMode;
+    if (state.current && !isSpatialDiagram(state.current) && patchEntry(state.current)) {
+      mountPatchedSheet(state.current, true);
+    }
+    syncPatchBar();
+  });
 
   function go(id, focusNodeId = null, mode = "push", inspectOnArrive = false) {
     const requested = id;

@@ -267,6 +267,8 @@ const ZH = {
   targetFormula: "目标公式：",
   keySteps: "关键步序：",
   ghCopied: "已复制 .feature",
+  patchRemoved: "修改前",
+  patchAdded: "修改后",
 };
 
 const EN: typeof ZH = {
@@ -535,6 +537,8 @@ const EN: typeof ZH = {
   targetFormula: "Target formula: ",
   keySteps: "Key steps: ",
   ghCopied: "Copied .feature",
+  patchRemoved: "Before",
+  patchAdded: "After",
 };
 
 const TEXT: { readonly [L in Locale]: typeof ZH } = { zh: ZH, en: EN };
@@ -851,6 +855,41 @@ function createDeepViewsController(ctx) {
     return String(v == null ? "" : v).replace(/[^A-Za-z0-9_-]/g, "-");
   }
 
+  function patchAttr(mark) {
+    if (mark === "removed") return ' data-patch="removed" data-patch-label="${jsSingle(t.patchRemoved)}"';
+    if (mark === "added") return ' data-patch="added" data-patch-label="${jsSingle(t.patchAdded)}"';
+    return "";
+  }
+
+  function pa(item) {
+    return patchAttr(item ? item.patch : null);
+  }
+
+  function sm(model, unit) {
+    return patchAttr(model && model.patchMarks ? model.patchMarks[unit] : null);
+  }
+
+  function unitBlock(attr, html) {
+    return attr && html ? '<div class="patch-unit"' + attr + '>' + html + '</div>' : html;
+  }
+
+  function oldUnit(model, unit, render) {
+    var prev = model && model.patchPrevious ? model.patchPrevious[unit] : undefined;
+    return prev == null ? "" : unitBlock(patchAttr("removed"), render(prev));
+  }
+
+  function withPrevious(model, unit, current, render) {
+    return oldUnit(model, unit, render) + (current == null ? "" : unitBlock(sm(model, unit), render(current)));
+  }
+
+  function oldHeader(model) {
+    return oldUnit(model, "header", function (prev) {
+      var lead = prev.summary || (Array.isArray(prev.concern) ? prev.concern.join(" ") : "");
+      return '<div class="header"><h1 class="title">' + titleWithId(prev.title || prev.module || "", prev.module || "") + '</h1>' +
+        (lead ? '<p class="lead">' + esc(lead) + '</p>' : "") + '</div>';
+    });
+  }
+
   function splitCamelWbr(value) {
     return esc(value)
       .replace(/([a-z0-9])([A-Z])/g, "$1<wbr>$2")
@@ -1112,9 +1151,7 @@ function createDeepViewsController(ctx) {
       ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
       : "";
 
-    var stateSection = "";
-    if (contract.state) {
-      var st = contract.state;
+    function buildState(st) {
       var stPO = poBadgeInfo(st.obligations);
       var fieldBoxes = (st.fields || []).map(function (f) {
         var same = f.title.trim() === f.name.trim();
@@ -1154,7 +1191,7 @@ function createDeepViewsController(ctx) {
         }
       }
 
-      stateSection = '<section class="card" id="node-state-' + safeId(st.name) + '" data-node="state:' + esc(st.name) + '">' +
+      return '<section class="card" id="node-state-' + safeId(st.name) + '" data-node="state:' + esc(st.name) + '">' +
         '<div class="card-head">' +
           '<div>' +
             '<h2 class="card-title">${jsSingle(t.stateTitle)} <span class="code-id">' + esc(st.name) + '</span></h2>' +
@@ -1166,6 +1203,7 @@ function createDeepViewsController(ctx) {
         invHtml +
       '</section>';
     }
+    var stateSection = withPrevious(contract, "state", contract.state, buildState);
 
     var hasAuthoredGherkin = Boolean(contract.gherkin && contract.gherkin.source === "authored");
     var ops = contract.operations || [];
@@ -1194,7 +1232,7 @@ function createDeepViewsController(ctx) {
       var foldedClauses = detailBullets.length > 0
         ? '<details class="formula" style="border-top:none;padding-top:2px;margin-top:0"><summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.clausesFold)}</span></summary><ul class="rule-list" style="margin-top:8px">' + detailBullets.join("") + '</ul></details>'
         : "";
-      return '<div class="op-row" id="node-' + safeId(op.name) + '" data-node="' + esc(op.name) + '">' +
+      return '<div class="op-row" id="node-' + safeId(op.name) + '" data-node="' + esc(op.name) + '"' + pa(op) + '>' +
         '<div class="op-meta">' +
           '<div class="op-name">' + titleWithId(op.title, op.name) + '</div>' +
           '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
@@ -1212,9 +1250,9 @@ function createDeepViewsController(ctx) {
       '</div>';
     }).join("");
 
-    var gherkinLead = hasAuthoredGherkin
-      ? renderGherkinCard(contract.gherkin, { openTabAttr: 'data-deep-tab="gherkin"' })
-      : "";
+    var gherkinLead = withPrevious(contract, "gherkin", contract.gherkin, function (g) {
+      return g.source === "authored" ? renderGherkinCard(g, { openTabAttr: 'data-deep-tab="gherkin"' }) : "";
+    });
 
     var companion = ctx.byId.has("examples:" + contract.module)
       ? '<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:' + esc(contract.module) + '">' +
@@ -1229,10 +1267,12 @@ function createDeepViewsController(ctx) {
       '<section class="card">' +
         '<h2 class="card-title">${t.opsHeading("ops.length", "allFns")}</h2>' +
         (opRows || '<p class="muted">${jsSingle(t.opsEmpty)}</p>') +
-        '<details class="formula">' +
-          '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.rawSummary)}</span></summary>' +
-          '<div class="formula-box">' + esc(contract.rawSummary || "") + '</div>' +
-        '</details>' +
+        withPrevious(contract, "raw", contract.rawSummary || "", function (raw) {
+          return '<details class="formula">' +
+            '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.rawSummary)}</span></summary>' +
+            '<div class="formula-box">' + esc(raw) + '</div>' +
+          '</details>';
+        }) +
       '</section>' +
       companion;
   }
@@ -1246,7 +1286,7 @@ function createDeepViewsController(ctx) {
       var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">${jsSingle(t.writeTag)}' + esc(w.title) + '</span>'; }).join("");
       var ex = op.examples;
       if (ex && ex.skipped) {
-        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '"' + pa(op) + '>' +
           '<div class="card-head">' +
             '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
             (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
@@ -1256,7 +1296,7 @@ function createDeepViewsController(ctx) {
         '</section>';
       }
       if (!ex) {
-        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '"' + pa(op) + '>' +
           '<div class="card-head">' +
             '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
             (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
@@ -1320,7 +1360,7 @@ function createDeepViewsController(ctx) {
       for (var ri = 0; ri < (ex.refusals || []).length; ri++) rawLines.push("pre #" + (ri + 1) + ": " + ex.refusals[ri].rawClause);
       for (var wi = 0; wi < (ex.wrongs || []).length; wi++) rawLines.push("post #" + (wi + 1) + ": " + ex.wrongs[wi].rawClause);
 
-      return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '">' +
+      return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '"' + pa(op) + '>' +
         '<div class="card-head">' +
           '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
           (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
@@ -1350,20 +1390,20 @@ function createDeepViewsController(ctx) {
       '</section>';
     }).join("");
 
-    var stateCard = "";
-    if (contract.state && Array.isArray(contract.state.invCounterexamples) && contract.state.invCounterexamples.length > 0) {
-      var invItems = contract.state.invCounterexamples.map(function (c) {
+    var stateCard = withPrevious(contract, "state", contract.state, function (state) {
+      if (!Array.isArray(state.invCounterexamples) || state.invCounterexamples.length === 0) return "";
+      var invItems = state.invCounterexamples.map(function (c) {
         return '<li><strong>' + esc(c.plainClause) + '</strong><br><span class="muted">' + esc(c.counterexample || "${jsDouble(t.exNoInvViolation)}") + '</span></li>';
       }).join("");
-      stateCard = '<section class="card" id="node-state" data-node="state">' +
+      return '<section class="card" id="node-state" data-node="state">' +
         '<h2 class="card-title">${jsSingle(t.invCounterTitle)}</h2>' +
-        (contract.state.description ? '<p class="card-desc">' + esc(contract.state.description) + '</p>' : "") +
+        (state.description ? '<p class="card-desc">' + esc(state.description) + '</p>' : "") +
         '<div class="mini-box"><ul>' + invItems + '</ul></div>' +
-        (contract.state.invRaw
-          ? '<details class="formula"><summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.invRawSummary)}</span></summary><div class="formula-box">' + esc(contract.state.invRaw) + '</div></details>'
+        (state.invRaw
+          ? '<details class="formula"><summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.invRawSummary)}</span></summary><div class="formula-box">' + esc(state.invRaw) + '</div></details>'
           : "") +
       '</section>';
-    }
+    });
 
     return (portCards || (isTheory ? '<section class="card"><p class="muted">${jsSingle(t.theoryNoFns)}</p></section>' : "")) + stateCard;
   }
@@ -1417,7 +1457,7 @@ function createDeepViewsController(ctx) {
           }).join("${jsDouble(t.semicolon)}") + '</div>'
         : "";
 
-      return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '">' +
+      return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '"' + pa(n) + '>' +
         '<h3><span>' + esc(formatVdmTypeName(n.name, contract.module)) + '</span>' + originBadge + '</h3>' +
         shapeHtml + invHtml + refsHtml +
       '</div>';
@@ -1431,9 +1471,7 @@ function createDeepViewsController(ctx) {
       (typeCards ? '<div class="dv-type-grid">' + typeCards + '</div>' : '<p class="muted">${jsSingle(t.typesEmpty)}</p>') +
     '</section>';
 
-    var accessCard = "";
-    if (contract.access) {
-      var acc = contract.access;
+    function buildAccess(acc) {
       var fieldTitleByName = new Map();
       if (contract.state && Array.isArray(contract.state.fields)) {
         for (var fi = 0; fi < contract.state.fields.length; fi++) {
@@ -1474,7 +1512,7 @@ function createDeepViewsController(ctx) {
         '</tr>';
       }).join("");
 
-      accessCard = '<section class="card">' +
+      return '<section class="card">' +
         '<div class="card-head">' +
           '<div><h2 class="card-title">${jsSingle(t.accessTitle)} <span class="code-id">' + esc(acc.state) + '</span></h2>' +
           '<p class="card-desc">${jsSingle(t.accessDesc)}</p></div>' +
@@ -1485,6 +1523,7 @@ function createDeepViewsController(ctx) {
         '</table></div>' +
       '</section>';
     }
+    var accessCard = withPrevious(contract, "access", contract.access, buildAccess);
 
     return typesCard + accessCard;
   }
@@ -1541,13 +1580,14 @@ function createDeepViewsController(ctx) {
     '</div>';
 
     var bodyHtml = "";
-    if (activeTab === "gherkin") bodyHtml = renderGherkinCard(contract.gherkin, { expandRaw: false });
+    if (activeTab === "gherkin") bodyHtml = oldUnit(contract, "gherkin", function (g) { return renderGherkinCard(g, { expandRaw: false }); }) + unitBlock(sm(contract, "gherkin"), renderGherkinCard(contract.gherkin, { expandRaw: false }));
     else if (activeTab === "examples") bodyHtml = renderContractExamplesBody(contract);
     else if (activeTab === "types") bodyHtml = renderContractTypesAndAccessBody(contract);
     else bodyHtml = renderContractRulesBody(contract);
 
     hostEl.innerHTML = '<div class="sheet">' +
-      '<header class="header">' +
+      oldHeader(contract) +
+      '<header class="header"' + sm(contract, "header") + '>' +
         '<h1 class="title">' + titleWithId(contract.title, contract.module) + '</h1>' +
         (contract.summary ? '<p class="lead">' + esc(contract.summary) + '</p>' : "") +
         '<div class="meta-bar">' +
@@ -1600,7 +1640,7 @@ function createDeepViewsController(ctx) {
               (n.inv.sample ? ' <span>${jsSingle(t.typeSamplePre)}' + n.inv.sample.trueCount + '${jsSingle(t.sampleRejected)}' + n.inv.sample.falseCount + '${jsSingle(t.parenClose)}</span>' : "") +
             '</div>'
           : "";
-        return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '">' +
+        return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '"' + pa(n) + '>' +
           '<h3><span>' + esc(n.name) + '</span><span class="badge badge-neutral">' + esc(n.shape.kind) + '</span></h3>' +
           shapeHtml + invHtml +
         '</div>';
@@ -1626,7 +1666,7 @@ function createDeepViewsController(ctx) {
       } else {
         bullets.push('<li><strong>${jsSingle(t.fnReduction)}</strong>${jsSingle(t.fnPureDef)}</li>');
       }
-      return '<div class="op-row" id="node-' + safeId(fn.name) + '" data-node="' + esc(fn.name) + '">' +
+      return '<div class="op-row" id="node-' + safeId(fn.name) + '" data-node="' + esc(fn.name) + '"' + pa(fn) + '>' +
         '<div class="op-meta">' +
           '<div class="op-name">' + titleWithId(fn.title, fn.name) + '</div>' +
           '<div class="code-id">' + esc(fn.signaturePlain) + '</div>' +
@@ -1651,7 +1691,7 @@ function createDeepViewsController(ctx) {
         var rawLines = [law.signatureRaw];
         if (law.preRaw) rawLines.push("pre " + law.preRaw);
         if (law.postRaw) rawLines.push("post " + law.postRaw);
-        return '<div class="safety-card' + cardCls + '" id="node-' + safeId(law.name) + '" data-node="' + esc(law.name) + '">' +
+        return '<div class="safety-card' + cardCls + '" id="node-' + safeId(law.name) + '" data-node="' + esc(law.name) + '"' + pa(law) + '>' +
           '<div class="safety-title">' +
             '<span>' + titleWithId(law.title, law.name) + '</span>' +
             '<div class="tag-row">' + itemExplainBadge(law.explainStatus, parentMissing) + '<span class="badge ' + lawPO.cls + '">' + esc(lawPO.text) + '</span></div>' +
@@ -1679,14 +1719,14 @@ function createDeepViewsController(ctx) {
       valuesCard = '<section class="card">' +
         '<h2 class="card-title">${jsSingle(t.valuesTitlePre)}' + theory.values.length + '${jsSingle(t.parenClose)}</h2>' +
         '<div class="tag-row">' + theory.values.map(function (v) {
-          return '<span class="badge badge-neutral"><span class="code-id" style="color:inherit">' + esc(v.name) + ' : ' + esc(v.rawType) + '</span></span>';
+          return '<span class="badge badge-neutral"' + pa(v) + '><span class="code-id" style="color:inherit">' + esc(v.name) + ' : ' + esc(v.rawType) + '</span></span>';
         }).join("") + '</div>' +
       '</section>';
     }
 
-    var theoryGherkinLead = theory.gherkin && theory.gherkin.source === "authored"
-      ? renderGherkinCard(theory.gherkin, { openTabAttr: 'data-deep-tab="gherkin"' })
-      : "";
+    var theoryGherkinLead = withPrevious(theory, "gherkin", theory.gherkin, function (g) {
+      return g.source === "authored" ? renderGherkinCard(g, { openTabAttr: 'data-deep-tab="gherkin"' }) : "";
+    });
 
     var examplesCompanion = ctx.byId.has("examples:" + theory.module)
       ? '<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:' + esc(theory.module) + '">' +
@@ -1701,10 +1741,12 @@ function createDeepViewsController(ctx) {
       '<section class="card">' +
         '<h2 class="card-title">${jsSingle(t.fnsTitlePre)}' + fns.length + '${jsSingle(t.parenClose)}</h2>' +
         (fnRows || '<p class="muted">${jsSingle(t.fnsEmpty)}</p>') +
-        '<details class="formula">' +
-          '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.theoryRawSummary)}</span></summary>' +
-          '<div class="formula-box">' + esc(theory.rawSummary || "") + '</div>' +
-        '</details>' +
+        withPrevious(theory, "raw", theory.rawSummary || "", function (raw) {
+          return '<details class="formula">' +
+            '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.theoryRawSummary)}</span></summary>' +
+            '<div class="formula-box">' + esc(raw) + '</div>' +
+          '</details>';
+        }) +
       '</section>' +
       examplesCompanion +
       lawsCard +
@@ -1758,7 +1800,7 @@ function createDeepViewsController(ctx) {
     '</div>';
 
     var bodyHtml = activeTab === "gherkin"
-      ? renderGherkinCard(theory.gherkin, { expandRaw: false })
+      ? oldUnit(theory, "gherkin", function (g) { return renderGherkinCard(g, { expandRaw: false }); }) + unitBlock(sm(theory, "gherkin"), renderGherkinCard(theory.gherkin, { expandRaw: false }))
       : activeTab === "types"
         ? renderContractTypesAndAccessBody(theory)
         : activeTab === "examples"
@@ -1766,7 +1808,8 @@ function createDeepViewsController(ctx) {
           : renderTheoryRulesBody(theory);
 
     hostEl.innerHTML = '<div class="sheet">' +
-      '<header class="header">' +
+      oldHeader(theory) +
+      '<header class="header"' + sm(theory, "header") + '>' +
         '<h1 class="title">' + titleWithId(theory.title, theory.module) + '</h1>' +
         (theory.summary ? '<p class="lead">' + esc(theory.summary) + '</p>' : "") +
         '<div class="meta-bar">' +
@@ -1798,7 +1841,7 @@ function createDeepViewsController(ctx) {
       var stText = !w.simulated ? "${jsDouble(t.wStPending)}" : w.hasViolation ? "${jsDouble(t.wStViolation)}" : "${jsDouble(t.wStPassed)}";
       var stepTotal = (w.tracks || []).reduce(function (acc, t) { return acc + (t.steps ? t.steps.length : 0); }, 0) + (w.crashSteps ? w.crashSteps.length : 0);
       var violTrace = w.traces && w.traces.violation ? w.traces.violation : null;
-      return '<section class="card" id="node-' + safeId(w.module) + '" data-node="' + esc(w.module) + '">' +
+      return '<section class="card" id="node-' + safeId(w.module) + '" data-node="' + esc(w.module) + '"' + pa(w) + '>' +
         '<div class="card-head">' +
           '<div>' +
             '<h2 class="card-title">' + titleWithId(w.title, w.module) + '</h2>' +
@@ -1858,9 +1901,9 @@ function createDeepViewsController(ctx) {
       var dotCls = "dv-role-dot-" + (i % ROLE_DOT_COUNT);
       var extra = p.crashRestart ? "${jsDouble(t.crashRestart)}" : "";
       if (p.elementFqn) {
-        return '<span class="role-chip drill-link" role="button" tabindex="0" data-locate-fqn="' + esc(p.elementFqn) + '"><span class="role-dot ' + dotCls + '"></span>' + esc(p.name) + extra + '</span>';
+        return '<span class="role-chip drill-link" role="button" tabindex="0" data-locate-fqn="' + esc(p.elementFqn) + '"' + pa(p) + '><span class="role-dot ' + dotCls + '"></span>' + esc(p.name) + extra + '</span>';
       }
-      return '<span class="role-chip"><span class="role-dot ' + dotCls + '"></span>' + esc(p.name) + extra + '</span>';
+      return '<span class="role-chip"' + pa(p) + '><span class="role-dot ' + dotCls + '"></span>' + esc(p.name) + extra + '</span>';
     }).concat((w.contracts || []).map(function (c) {
       return '<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '"><span class="role-dot dv-role-dot-contract"></span>${jsSingle(t.contractChip)}' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
     })).join("");
@@ -1895,20 +1938,21 @@ function createDeepViewsController(ctx) {
           callHtml +
         '</div>';
       }).join("");
-      return '<div class="track">' +
+      return '<div class="track"' + pa(tr) + '>' +
         '<div class="track-head"><span class="track-title">${jsSingle(t.trackPre)}' + (idx + 1) + ' · ' + esc(tr.title) + '</span><span class="badge badge-neutral">${jsSingle(t.trackStepsPre)}' + steps.length + '${jsSingle(t.trackStepsPost)}</span></div>' +
         '<div class="step-chain">' + stepCards + '</div>' +
       '</div>';
     }).join("");
 
-    var crashStrip = (w.crashSteps || []).length > 0
-      ? '<div class="crash-strip" id="node-step-' + safeId(w.crashSteps[0].id) + '" data-node="step:' + esc(w.crashSteps[0].id) + '">' +
+    var crashStrip = withPrevious(w, "crash", (w.crashSteps || []).length > 0 ? w.crashSteps : null, function (crashSteps) {
+      if (!Array.isArray(crashSteps) || crashSteps.length === 0) return "";
+      return '<div class="crash-strip" id="node-step-' + safeId(crashSteps[0].id) + '" data-node="step:' + esc(crashSteps[0].id) + '">' +
           '<div><strong style="color:var(--wb-danger)">${jsSingle(t.crashTitle)}</strong>' +
-            esc(w.crashSteps.map(function (c) { return c.description || c.title || c.id; }).join("${jsDouble(t.semicolon)}")) +
+            esc(crashSteps.map(function (c) { return c.description || c.title || c.id; }).join("${jsDouble(t.semicolon)}")) +
           '</div>' +
           '<span class="badge badge-danger">${jsSingle(t.processCrash)}</span>' +
-        '</div>'
-      : "";
+        '</div>';
+    });
 
     var safetyList = w.safety || [];
     var safetyCards = safetyList.map(function (p) {
@@ -1919,7 +1963,7 @@ function createDeepViewsController(ctx) {
       var violBtn = st === "failed" && p.violationDiagramId && ctx.byId.has(p.violationDiagramId)
         ? '<button type="button" class="dv-btn dv-btn-danger" data-open="' + esc(p.violationDiagramId) + '">${jsSingle(t.openViolation)} ' + icon("arrowRight", 12) + '</button>'
         : "";
-      return '<div class="safety-card' + cardCls + '" id="node-property-' + safeId(p.id) + '" data-node="property:' + esc(p.id) + '">' +
+      return '<div class="safety-card' + cardCls + '" id="node-property-' + safeId(p.id) + '" data-node="property:' + esc(p.id) + '"' + pa(p) + '>' +
         '<div class="safety-title">' +
           '<span>' + splitCamelWbr(p.title) + '</span>' +
           '<div class="tag-row">' + itemExplainBadge(p.explainStatus, wiringMissing) + '<span class="badge ' + bCls + '">' + bText + '</span></div>' +
@@ -1936,7 +1980,7 @@ function createDeepViewsController(ctx) {
     var targets = w.targets || [];
     var targetPills = targets.map(function (t) {
       if (t.status === "reached" && t.traceDiagramId && ctx.byId.has(t.traceDiagramId)) {
-        return '<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '" data-open="' + esc(t.traceDiagramId) + '">' +
+        return '<span class="witness-pill drill-pill" role="button" tabindex="0" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '" data-open="' + esc(t.traceDiagramId) + '"' + pa(t) + '>' +
           '<span class="dot-ok"></span>' +
           '<span>' + splitCamelWbr(t.title) + '</span>' +
           '<span class="drill-cue">${jsSingle(t.openStoryboard)} ' + icon("arrowRight", 12) + '</span>' +
@@ -1948,7 +1992,7 @@ function createDeepViewsController(ctx) {
       var maxStepsBadge = t.maxSteps ? '<span class="badge badge-neutral">${jsSingle(t.maxSteps)}' + esc(t.maxSteps) + '</span>' : "";
       if (!hasExtraDesc && !hasRawFormula) {
         var flatStatus = t.status === "missed" ? "${jsDouble(t.targetMissed)}" : "${jsDouble(t.pendingSim)}";
-        return '<div class="target-flat" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '">' +
+        return '<div class="target-flat" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '"' + pa(t) + '>' +
           '<span class="' + dotCls + '"></span>' +
           '<span>' + splitCamelWbr(t.title) + '</span>' +
           maxStepsBadge +
@@ -1956,7 +2000,7 @@ function createDeepViewsController(ctx) {
         '</div>';
       }
       var stLabel = t.status === "missed" ? "${jsDouble(t.targetMissedDetail)}" : "${jsDouble(t.targetPendingDetail)}";
-      return '<details class="target-detail" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '">' +
+      return '<details class="target-detail" id="node-target-' + safeId(t.id) + '" data-node="target:' + esc(t.id) + '"' + pa(t) + '>' +
         '<summary>' +
           '<span class="' + dotCls + '"></span>' +
           '<span>' + splitCamelWbr(t.title) + '</span>' +
@@ -1984,7 +2028,9 @@ function createDeepViewsController(ctx) {
     '</div>';
 
     var overviewBodyHtml = setupNotice +
-      (w.gherkin && w.gherkin.source === "authored" ? renderGherkinCard(w.gherkin, { openTabAttr: 'data-wiring-tab="gherkin"' }) : "") +
+      withPrevious(w, "gherkin", w.gherkin, function (g) {
+        return g.source === "authored" ? renderGherkinCard(g, { openTabAttr: 'data-wiring-tab="gherkin"' }) : "";
+      }) +
       '<section class="card">' +
         '<div class="card-head"><div><h2 class="card-title">${jsSingle(t.rolesTitle)}</h2><p class="card-desc">${jsSingle(t.rolesDesc)}</p></div></div>' +
         '<div class="flow-wrap">' +
@@ -2003,7 +2049,8 @@ function createDeepViewsController(ctx) {
       '</section>';
 
     hostEl.innerHTML = '<div class="sheet">' +
-      '<header class="header">' +
+      oldHeader(w) +
+      '<header class="header"' + sm(w, "header") + '>' +
         '<h1 class="title">' + titleWithId(w.title, w.module) + '</h1>' +
         (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="lead"><strong>${jsSingle(t.concernLabel)}</strong>' + esc(w.concern.join(" ")) + '</p>' : "") +
         '<div class="meta-bar">' +
@@ -2016,7 +2063,7 @@ function createDeepViewsController(ctx) {
         '</div>' +
         wiringTabsHtml +
       '</header>' +
-      (activeWiringTab === "gherkin" ? renderGherkinCard(w.gherkin, { expandRaw: false }) : overviewBodyHtml) +
+      (activeWiringTab === "gherkin" ? oldUnit(w, "gherkin", function (g) { return renderGherkinCard(g, { expandRaw: false }); }) + unitBlock(sm(w, "gherkin"), renderGherkinCard(w.gherkin, { expandRaw: false })) : overviewBodyHtml) +
     '</div>';
   }
 
@@ -2362,7 +2409,7 @@ function createDeepViewsController(ctx) {
         '</section>'
       : "";
 
-    hostEl.innerHTML = '<div class="sheet">' +
+    hostEl.innerHTML = '<div class="sheet"' + sm(trace, "trace") + '>' +
       '<header class="header">' +
         '<h1 class="title">' + titleWithId(trace.title, trace.target) + '</h1>' +
         (trace.detail || trace.question
@@ -2823,8 +2870,19 @@ function createDeepViewsController(ctx) {
     return false;
   }
 
+  function remountSheet(diagram, hostEl) {
+    var keepWiring = wiringSubTab;
+    pendingContractSubTab = contractSubTab;
+    mountSheet(diagram, hostEl);
+    if (diagram && ctx.wb && diagram.id.indexOf("wiring:") === 0 && keepWiring !== "overview") {
+      wiringSubTab = keepWiring;
+      renderWiringOverview(diagram, hostEl);
+    }
+  }
+
   return {
     mountSheet: mountSheet,
+    remountSheet: remountSheet,
     renderDeepView: mountSheet,
     focusSelector: focusSelector,
     onKeydown: onKeydown

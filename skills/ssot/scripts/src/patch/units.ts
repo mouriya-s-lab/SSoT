@@ -116,18 +116,18 @@ const WIRING: Catalog = {
   },
 };
 
-const indexItem = (wiring: JsonObject): JsonObject => {
-  const { composition: _composition, traces, ...rest } = wiring;
-  return { ...rest, traces: traceLinks(traces) };
-};
-
 const WIRINGS: Catalog = {
   sections: [{
     kind: "list", prefix: "wiring", keys: [],
-    read: (model) => Object.values(model).filter(isJsonObject).map(indexItem),
+    read: (model) => Object.values(model).filter(isJsonObject),
     id: (item) => text(item["module"]),
     write: (model, items) => {
-      for (const item of items) model[text(item["module"])] = item;
+      for (const item of items) {
+        const key = text(item["module"]);
+        const earlier = model[key];
+        if (earlier !== undefined) model[`${key}~before`] = earlier;
+        model[key] = item;
+      }
     },
   }],
   headerKeys: () => [],

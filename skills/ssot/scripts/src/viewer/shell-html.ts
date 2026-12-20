@@ -118,6 +118,10 @@ interface ShellText {
   readonly diagTabsAria: string;
   readonly diagTab: string;
   readonly explainTab: string;
+  readonly patchAria: string;
+  readonly patchBefore: string;
+  readonly patchBoth: string;
+  readonly patchAfter: string;
 }
 
 const SHELL_TEXT: { readonly [L in Locale]: ShellText } = {
@@ -210,6 +214,10 @@ const SHELL_TEXT: { readonly [L in Locale]: ShellText } = {
     diagTabsAria: "诊断面板标签",
     diagTab: "诊断",
     explainTab: "讲解版本",
+    patchAria: "修改前后对照",
+    patchBefore: "修改前",
+    patchBoth: "对照",
+    patchAfter: "修改后",
   },
   en: {
     htmlLang: "en",
@@ -300,6 +308,10 @@ const SHELL_TEXT: { readonly [L in Locale]: ShellText } = {
     diagTabsAria: "Diagnostics panel tabs",
     diagTab: "Diagnostics",
     explainTab: "Explanation versions",
+    patchAria: "Before and after comparison",
+    patchBefore: "Before",
+    patchBoth: "Compare",
+    patchAfter: "After",
   },
 };
 
@@ -346,6 +358,15 @@ ${WORKBENCH_CSS}</style>
     </div>
   </div>
   <div id="view-meta-popover" role="dialog" aria-label="${t.viewMetaAria}"></div>
+
+  <div id="patch-bar" class="hud-pill hidden" role="group" aria-label="${t.patchAria}">
+    <span id="patch-bar-note"></span>
+    <div id="patch-modes" class="patch-modes">
+      <button type="button" class="patch-mode-btn" data-patch-mode="before" aria-pressed="false"><span class="patch-swatch is-before" aria-hidden="true"></span>${t.patchBefore}</button>
+      <button type="button" class="patch-mode-btn active" data-patch-mode="both" aria-pressed="true">${t.patchBoth}</button>
+      <button type="button" class="patch-mode-btn" data-patch-mode="after" aria-pressed="false"><span class="patch-swatch is-after" aria-hidden="true"></span>${t.patchAfter}</button>
+    </div>
+  </div>
 
   <div id="hud-lens-row" role="toolbar" aria-label="${t.lensRowAria}">
     <div id="mobileModeToggle" class="mobile-mode-toggle" role="group" aria-label="${t.modeAria}">

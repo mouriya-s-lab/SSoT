@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 
@@ -55,7 +56,7 @@ function foreignRuns(text: string, source: string): string[] {
 
 export async function verifyEnglishPage(): Promise<number> {
   let checks = 0;
-  const design = realpathSync(mkdtempSync("/tmp/ssot-english-"));
+  const design = realpathSync(scratchDir("ssot-english-"));
   cpSync(BASE, design, { recursive: true });
   try {
     await explainWrite(design, ["vdm", "shop_ledger"], { module: { title: "账本中文标题", summary: "账本中文摘要" } });

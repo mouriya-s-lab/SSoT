@@ -1,10 +1,11 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { format } from "../../scripts/src/diag";
 import { deploymentSlice } from "../../scripts/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
+import { scratchDir } from "../git-scratch";
 
 const BASE_DESIGN = join(import.meta.dir, "..", "base");
 const FAST = ["--samples", "5", "--steps", "12"] as const;
@@ -59,7 +60,7 @@ interface Repo {
 }
 
 function repo(prefix: string): Repo {
-  const root = realpathSync(mkdtempSync(`/tmp/ssot-basefix-${prefix}-`));
+  const root = realpathSync(scratchDir(`ssot-basefix-${prefix}-`));
   const design = join(root, "design");
   cpSync(BASE_DESIGN, design, { recursive: true });
   git(root, ["init", "-q"]);

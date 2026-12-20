@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { jsSingle } from "../../scripts/src/viewer/js-literal";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
 
@@ -176,7 +177,7 @@ export const mutations: readonly Mutation[] = [
 export function verifyCodeRefE2E(): Promise<Verdict> {
   return counted(async () => {
     let checks = 0;
-    const root = mkdtempSync("/tmp/ssot-code-ref-");
+    const root = scratchDir("ssot-code-ref-");
     try {
       const baseDir = join(root, "base-design");
       cpSync(BASE, baseDir, { recursive: true });

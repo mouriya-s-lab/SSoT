@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { scratchDir } from "../git-scratch";
 import { counted, type Verdict, type VerifyCase } from "../verdict";
 import { type Entry, type Files, compare, expectKinds, git, put, ssot } from "./changes-rule";
 
@@ -24,7 +25,7 @@ export async function verifyChangesNonAscii(): Promise<Verdict> {
 }
 
 export async function verifyChangesFileDesign(): Promise<Verdict> {
-  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  return counted(async () => { const repo = scratchDir("ssot-changes-surface-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -33,7 +34,7 @@ export async function verifyChangesFileDesign(): Promise<Verdict> {
     git(repo, ["commit", "-qm", "baseline"]);
     const run = await ssot(["changes", join(design, "theory", "calc.vdmsl"), "--base", "HEAD"]);
     assert.equal(run.code, 2, run.out);
-    assert.match(run.out, /^用法错误：设计路径不是目录：.*calc\.vdmsl/m, run.out);
+    assert.match(run.out, /^拒绝运行：设计路径不是目录：.*calc\.vdmsl/m, run.out);
     assert.ok(!run.out.includes("不在 git 仓库里"), run.out);
     return 3;
   } finally {
@@ -57,7 +58,7 @@ end calc
 `;
 
 export async function verifyChangesJsonFailure(): Promise<Verdict> {
-  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  return counted(async () => { const repo = scratchDir("ssot-changes-surface-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -84,7 +85,7 @@ export async function verifyChangesJsonFailure(): Promise<Verdict> {
 }
 
 export async function verifyChangesJsonFailureReading(): Promise<Verdict> {
-  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  return counted(async () => { const repo = scratchDir("ssot-changes-surface-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -117,7 +118,7 @@ end ${name}
 `;
 
 export async function verifyChangesGitIgnore(): Promise<Verdict> {
-  return counted(async () => { const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  return counted(async () => { const repo = scratchDir("ssot-changes-surface-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -249,7 +250,7 @@ export async function verifyChangesLawsCleanup(): Promise<Verdict> {
   return counted(async () => { const marker = `cleanup${Math.random().toString(36).slice(2, 10)}`;
   const theory = (body: string): string => `module ${marker}_t\nexports all\ndefinitions\nfunctions\n  tf : nat -> nat\n  tf(n) == ${body};\nend ${marker}_t\n`;
   const contract = (body: string): string => `module ${marker}_c\nexports all\ndefinitions\nfunctions\n  cf : nat -> nat\n  cf(n) == ${body};\nend ${marker}_c\n`;
-  const repo = mkdtempSync("/tmp/ssot-changes-surface-");
+  const repo = scratchDir("ssot-changes-surface-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -362,7 +363,7 @@ export async function verifyChangesAffectedBehavior(): Promise<Verdict> {
 
 export const surfaceCases: readonly VerifyCase[] = [
   { id: "changes-non-ascii", passed: (checks) => `${checks} 项ssot changes 设计里含非 ASCII 文件名时仍能取到 base 的文件并比较断言通过`, run: verifyChangesNonAscii },
-  { id: "changes-file-design", passed: (checks) => `${checks} 项ssot changes 的设计路径是文件时报用法错误并说明不是目录断言通过`, run: verifyChangesFileDesign },
+  { id: "changes-file-design", passed: (checks) => `${checks} 项ssot changes 的设计路径是文件时拒绝运行并说明不是目录断言通过`, run: verifyChangesFileDesign },
   { id: "changes-json-failure", passed: (checks) => `${checks} 项ssot changes --json 在一侧编译失败时仍输出含诊断的 JSON 并以 1 退出断言通过`, run: verifyChangesJsonFailure },
   { id: "changes-json-failure-reading", passed: (checks) => `${checks} 项ssot changes --json 在某个解释下编译失败时 JSON 带解释名断言通过`, run: verifyChangesJsonFailureReading },
   { id: "changes-git-ignore", passed: (checks) => `${checks} 项ssot changes 的工作区一侧不含被 git 忽略的文件，仍含未跟踪但未忽略的新文件，且已删除的跟踪文件算删除断言通过`, run: verifyChangesGitIgnore },

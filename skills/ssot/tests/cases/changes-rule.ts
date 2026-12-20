@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import { counted, type Verdict } from "../verdict";
 
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -49,7 +50,7 @@ let emptyGitTemplate: string | null = null;
 
 function ensureEmptyGitTemplate(): string {
   if (emptyGitTemplate !== null) return emptyGitTemplate;
-  const dir = mkdtempSync("/tmp/ssot-git-empty-");
+  const dir = scratchDir("ssot-git-empty-");
   git(dir, ["init", "-q"]);
   emptyGitTemplate = join(dir, ".git");
   process.on("exit", () => {
@@ -62,7 +63,7 @@ function ensureEmptyGitTemplate(): string {
 }
 
 export async function compare(before: Files, after: Files, extra: readonly string[] = []): Promise<{ readonly entries: readonly Entry[]; readonly text: string }> {
-  const repo = mkdtempSync("/tmp/ssot-changes-rule-");
+  const repo = scratchDir("ssot-changes-rule-");
   try {
     const design = join(repo, "design");
     cpSync(ensureEmptyGitTemplate(), join(repo, ".git"), { recursive: true });

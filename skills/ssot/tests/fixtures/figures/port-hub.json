@@ -1,0 +1,653 @@
+{
+ "diagram": {
+  "view": "runtimeView",
+  "title": "调度中枢与接入层",
+  "description": "一个调度中枢与并排边界里的多个接入器相连",
+  "nodes": [
+   {
+    "id": "app",
+    "element": "app",
+    "title": "应用",
+    "kind": "container",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "应用的职责",
+    "parent": null,
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "app.core",
+    "element": "app.core",
+    "title": "核心服务",
+    "kind": "container",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "核心服务的职责",
+    "parent": "app",
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "app.core.hub",
+    "element": "app.core.hub",
+    "title": "调度中枢",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "调度中枢的职责",
+    "parent": "app.core",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge",
+    "element": "app.edge",
+    "title": "接入层",
+    "kind": "container",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入层的职责",
+    "parent": "app",
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "app.edge.n1",
+    "element": "app.edge.n1",
+    "title": "接入器1",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器1的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n2",
+    "element": "app.edge.n2",
+    "title": "接入器2",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器2的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n3",
+    "element": "app.edge.n3",
+    "title": "接入器3",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器3的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n4",
+    "element": "app.edge.n4",
+    "title": "接入器4",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器4的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n5",
+    "element": "app.edge.n5",
+    "title": "接入器5",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器5的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n6",
+    "element": "app.edge.n6",
+    "title": "接入器6",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器6的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n7",
+    "element": "app.edge.n7",
+    "title": "接入器7",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器7的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n8",
+    "element": "app.edge.n8",
+    "title": "接入器8",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器8的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n9",
+    "element": "app.edge.n9",
+    "title": "接入器9",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器9的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n10",
+    "element": "app.edge.n10",
+    "title": "接入器10",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器10的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n11",
+    "element": "app.edge.n11",
+    "title": "接入器11",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器11的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n12",
+    "element": "app.edge.n12",
+    "title": "接入器12",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器12的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n13",
+    "element": "app.edge.n13",
+    "title": "接入器13",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器13的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n14",
+    "element": "app.edge.n14",
+    "title": "接入器14",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器14的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n15",
+    "element": "app.edge.n15",
+    "title": "接入器15",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器15的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n16",
+    "element": "app.edge.n16",
+    "title": "接入器16",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器16的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n17",
+    "element": "app.edge.n17",
+    "title": "接入器17",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器17的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n18",
+    "element": "app.edge.n18",
+    "title": "接入器18",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器18的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n19",
+    "element": "app.edge.n19",
+    "title": "接入器19",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器19的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n20",
+    "element": "app.edge.n20",
+    "title": "接入器20",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器20的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n21",
+    "element": "app.edge.n21",
+    "title": "接入器21",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器21的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n22",
+    "element": "app.edge.n22",
+    "title": "接入器22",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器22的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n23",
+    "element": "app.edge.n23",
+    "title": "接入器23",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器23的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n24",
+    "element": "app.edge.n24",
+    "title": "接入器24",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器24的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n25",
+    "element": "app.edge.n25",
+    "title": "接入器25",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器25的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n26",
+    "element": "app.edge.n26",
+    "title": "接入器26",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器26的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n27",
+    "element": "app.edge.n27",
+    "title": "接入器27",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器27的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "app.edge.n28",
+    "element": "app.edge.n28",
+    "title": "接入器28",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "接入器28的职责",
+    "parent": "app.edge",
+    "group": null,
+    "boundary": false
+   }
+  ],
+  "groups": [],
+  "edges": [
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n1",
+    "label": "分派1",
+    "relations": [
+     "r1"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n2",
+    "label": "分派2",
+    "relations": [
+     "r2"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n3",
+    "label": "分派3",
+    "relations": [
+     "r3"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n4",
+    "label": "分派4",
+    "relations": [
+     "r4"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n5",
+    "label": "分派5",
+    "relations": [
+     "r5"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n6",
+    "label": "分派6",
+    "relations": [
+     "r6"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n7",
+    "label": "分派7",
+    "relations": [
+     "r7"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n8",
+    "label": "分派8",
+    "relations": [
+     "r8"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n9",
+    "label": "分派9",
+    "relations": [
+     "r9"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n10",
+    "label": "分派10",
+    "relations": [
+     "r10"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n11",
+    "label": "分派11",
+    "relations": [
+     "r11"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n12",
+    "label": "分派12",
+    "relations": [
+     "r12"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n13",
+    "label": "分派13",
+    "relations": [
+     "r13"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n14",
+    "label": "分派14",
+    "relations": [
+     "r14"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n15",
+    "label": "分派15",
+    "relations": [
+     "r15"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n16",
+    "label": "分派16",
+    "relations": [
+     "r16"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n17",
+    "label": "分派17",
+    "relations": [
+     "r17"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n18",
+    "label": "分派18",
+    "relations": [
+     "r18"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n19",
+    "label": "分派19",
+    "relations": [
+     "r19"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n20",
+    "label": "分派20",
+    "relations": [
+     "r20"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n21",
+    "label": "分派21",
+    "relations": [
+     "r21"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n22",
+    "label": "分派22",
+    "relations": [
+     "r22"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n23",
+    "label": "分派23",
+    "relations": [
+     "r23"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n24",
+    "label": "分派24",
+    "relations": [
+     "r24"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n25",
+    "label": "分派25",
+    "relations": [
+     "r25"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n26",
+    "label": "分派26",
+    "relations": [
+     "r26"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n27",
+    "label": "分派27",
+    "relations": [
+     "r27"
+    ]
+   },
+   {
+    "source": "app.core.hub",
+    "target": "app.edge.n28",
+    "label": "分派28",
+    "relations": [
+     "r28"
+    ]
+   }
+  ]
+ },
+ "drills": []
+}

@@ -3,7 +3,7 @@ import { assertNever } from "../diag";
 import { layoutElk } from "../install";
 import type { C4Diagram, C4DiagramGroup, C4DiagramNode } from "./c4";
 import { type LayersDiagram, type LayerModule, TIER_ORDER } from "./layers";
-import { LABEL_CLEAR, type Point, type Rect, type RouteRequest, STUB, type Seat, routeAround, routeCost, routeEdges } from "./route";
+import { type Face, LABEL_CLEAR, PORT_PITCH, type Point, type Rect, type RouteRequest, STUB, type Seat, portRoom, routeAround, routeCost, routeEdges } from "./route";
 
 const PLACEMENTS = [
   { ports: "center", strategy: "NETWORK_SIMPLEX" },
@@ -45,6 +45,7 @@ const LABEL_GAP = 4;
 const BESIDE = 6;
 
 type Size = { readonly width: number; readonly height: number };
+export type Grown = ReadonlyMap<string, Size>;
 type Segment = readonly [Point, Point];
 type Spot = { readonly kind: "none" } | { readonly kind: "placed"; readonly rect: Rect } | { readonly kind: "crowded" };
 
@@ -143,15 +144,24 @@ function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[
   return chosen;
 }
 
+type Crowding = { readonly kind: "crowded"; readonly node: string; readonly face: Face; readonly ends: number; readonly length: number };
 type Labelled =
   | { readonly kind: "seated"; readonly routes: Point[][]; readonly labels: (Rect | null)[] }
-  | { readonly kind: "cramped"; readonly edge: number };
+  | { readonly kind: "cramped"; readonly edge: number }
+  | Crowding;
 
 function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Labelled {
   const obstacles = [...request.boxes.flatMap((b) => b.kind === "node" ? [b.rect] : []), ...request.headers, ...request.pills];
   const borders = request.boxes.flatMap((b) => b.kind === "frame" ? bordersOf(b.rect) : []);
   const seats: Seat[] = [];
-  let routes = routeEdges(request, "full");
+  const first = routeEdges(request, "full");
+  switch (first.kind) {
+    case "routed": break;
+    case "crowded": return first;
+    case "unroutable": throw new Error(first.reason);
+    default: return assertNever(first);
+  }
+  let routes = first.routes;
   for (;;) {
     const labels: (Rect | null)[] = [], crowded: number[] = [];
     for (const [index, spot] of placeLabels(routes, sizes, obstacles, borders, seats).entries()) {
@@ -169,22 +179,42 @@ function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Label
       if (seat !== null) seats.push(seat);
       else if (seats.length === before) return { kind: "cramped", edge: index };
     }
-    routes = routeAround(request, seats);
+    const around = routeAround(request, seats);
+    switch (around.kind) {
+      case "routed": routes = around.routes; break;
+      case "crowded": return around;
+      case "unroutable": return { kind: "cramped", edge: crowded[0]! };
+      default: return assertNever(around);
+    }
   }
 }
 
 const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
-const ROOM_STEPS = 4;
-export async function bestLayout(graphs: (room: number) => readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest, sizes: readonly (Size | null)[]): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][]; readonly labels: (Rect | null)[] }> {
+const ROOM_STEPS = 4, GROW_STEPS = 8;
+const FACE_NAMES: { readonly [F in Face]: string } = { top: "上", right: "右", bottom: "下", left: "左" };
+
+export async function bestLayout(graphs: (room: number, grown: Grown) => readonly ElkNode[], request: (box: (id: string) => Rect, grown: Grown) => RouteRequest, sizes: readonly (Size | null)[]): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][]; readonly labels: (Rect | null)[]; readonly grown: Grown }> {
   const step = Math.max(0, ...sizes.map((size) => size?.height ?? 0)) + LABEL_CLEAR;
-  for (let attempt = 0; ; attempt++) {
-    const box = await boxed(graphs(attempt * step), request);
-    const result = labelled(request(box), sizes);
+  const grown = new Map<string, Size>(), grows = new Map<string, number>();
+  const asked = (box: (id: string) => Rect): RouteRequest => request(box, grown);
+  for (let attempt = 0; ; ) {
+    const box = await boxed(graphs(attempt * step, grown), asked);
+    const result = labelled(asked(box), sizes);
     switch (result.kind) {
-      case "seated": return { box, routes: result.routes, labels: result.labels };
+      case "seated": return { box, routes: result.routes, labels: result.labels, grown };
       case "cramped":
         if (attempt === ROOM_STEPS) throw new Error(`连线 ${result.edge} 的标签在自身连线旁找不到位置，层间距已加宽 ${attempt * step}`);
+        attempt++;
         break;
+      case "crowded": {
+        const wide = result.face === "top" || result.face === "bottom", was = grown.get(result.node) ?? { width: 0, height: 0 };
+        const length = Math.max(result.length + PORT_PITCH, portRoom(result.ends), wide ? was.width : was.height);
+        const count = (grows.get(result.node) ?? 0) + 1;
+        if (count > GROW_STEPS) throw new Error(`节点 ${result.node} 的${FACE_NAMES[result.face]}边放不下 ${result.ends} 个彼此分开的线头，已加长到 ${length}`);
+        grows.set(result.node, count);
+        grown.set(result.node, wide ? { width: length, height: was.height } : { width: was.width, height: length });
+        break;
+      }
       default: return assertNever(result);
     }
   }
@@ -207,7 +237,13 @@ async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => 
       return r;
     };
     const fit = Math.min(FIT_VIEW.width / (laid.width ?? 1), FIT_VIEW.height / (laid.height ?? 1));
-    return { box, cost: routeCost(routeEdges(request(box), "quick")) * Math.max(1, FIT_SCALE / fit) };
+    const quick = routeEdges(request(box), "quick");
+    switch (quick.kind) {
+      case "routed": return { box, cost: routeCost(quick.routes) * Math.max(1, FIT_SCALE / fit) };
+      case "crowded": return { box, cost: Infinity };
+      case "unroutable": throw new Error(quick.reason);
+      default: return assertNever(quick);
+    }
   }));
   return tried.reduce((best, next) => next.cost < best.cost ? next : best).box;
 }
@@ -223,7 +259,9 @@ export interface C4Geometry {
   readonly groupTopPad: number;
 }
 
-export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Geometry, room: number): ElkNode {
+const minimumOf = (grown: Grown, id: string, width: number): string => `(${Math.ceil(Math.max(width, grown.get(id)?.width ?? 0))},${Math.ceil(grown.get(id)?.height ?? 0)})`;
+
+export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Geometry, room: number, grown: Grown): ElkNode {
   const dense = diagram.nodes.length >= 10;
   const pad = dense ? 32 : 40;
   const spacing = {
@@ -264,7 +302,7 @@ export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Ge
   const childrenOf = (frame: string | null): ElkNode[] => [
     ...diagram.groups.filter((group) => group.parent === frame).map((group): ElkNode => ({
       id: group.id,
-      layoutOptions: { ...own(group.id), ...spacing, "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": `(${Math.ceil(geometry.groupMinWidth(group))},0)`, "elk.padding": `[top=${geometry.groupTopPad},left=${pad},bottom=${pad},right=${pad}]` },
+      layoutOptions: { ...own(group.id), ...spacing, "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": minimumOf(grown, group.id, geometry.groupMinWidth(group)), "elk.padding": `[top=${geometry.groupTopPad},left=${pad},bottom=${pad},right=${pad}]` },
       children: diagram.nodes.filter((node) => node.group === group.id).map(elkNode),
       edges: edgesIn(group.id),
     })),
@@ -273,9 +311,10 @@ export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Ge
   function elkNode(node: C4DiagramNode): ElkNode {
     const partition: Record<string, string> = node.parent === null ? { "elk.partitioning.partition": node.kind === "person" ? "0" : "1" } : {};
     if (node.boundary) {
-      return { id: node.id, layoutOptions: { ...own(node.id), ...spacing, ...partition, "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": `(${Math.ceil(geometry.boundaryMinWidth(node))},0)`, "elk.padding": `[top=${geometry.boundaryTopPad(node)},left=${pad},bottom=${pad},right=${pad}]` }, children: childrenOf(node.id), edges: edgesIn(node.id) };
+      return { id: node.id, layoutOptions: { ...own(node.id), ...spacing, ...partition, "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": minimumOf(grown, node.id, geometry.boundaryMinWidth(node)), "elk.padding": `[top=${geometry.boundaryTopPad(node)},left=${pad},bottom=${pad},right=${pad}]` }, children: childrenOf(node.id), edges: edgesIn(node.id) };
     }
-    return { id: node.id, ...geometry.leaf(node), layoutOptions: partition };
+    const leaf = geometry.leaf(node), more = grown.get(node.id);
+    return { id: node.id, width: Math.max(leaf.width, more?.width ?? 0), height: Math.max(leaf.height, more?.height ?? 0), layoutOptions: partition };
   }
   return {
     id: "root",
@@ -290,7 +329,7 @@ export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Ge
   };
 }
 
-export function layersGraph(diagram: LayersDiagram, size: (module: LayerModule) => { readonly width: number; readonly height: number }, room: number): ElkNode {
+export function layersGraph(diagram: LayersDiagram, size: (module: LayerModule) => Size, room: number, grown: Grown): ElkNode {
   return {
     id: "root",
     layoutOptions: {
@@ -298,7 +337,7 @@ export function layersGraph(diagram: LayersDiagram, size: (module: LayerModule) 
       "elk.spacing.nodeNode": String(48 + room), "elk.layered.spacing.nodeNodeBetweenLayers": String(104 + room), "elk.spacing.edgeNode": "24", "elk.spacing.edgeEdge": "14",
       "elk.padding": "[top=26,left=20,bottom=26,right=20]",
     },
-    children: diagram.modules.map((m) => ({ id: m.module, ...size(m), layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) } })),
+    children: diagram.modules.map((m) => ({ id: m.module, width: Math.max(size(m).width, grown.get(m.module)?.width ?? 0), height: Math.max(size(m).height, grown.get(m.module)?.height ?? 0), layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) } })),
     edges: diagram.imports.map((i, index) => ({ id: `import${index}`, sources: [i.from], targets: [i.to] })),
   };
 }

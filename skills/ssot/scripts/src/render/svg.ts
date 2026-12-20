@@ -4,7 +4,7 @@ import type { Locale } from "../locale";
 import type { Drill, DrillKind } from "./drill";
 import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
-import type { Point, Rect, RouteBox } from "./route";
+import { type Point, type Rect, type RouteBox, portRoom } from "./route";
 import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
 import { type WordBreak, widthOf, wrap } from "./wrap";
@@ -206,16 +206,18 @@ export async function c4Svg(diagram: C4Diagram, drills: ReadonlyMap<string, Dril
       return [{ node, drill, right: x + width - (node.boundary ? 14 : 8), cy: node.kind === "store" ? y + C4_STORE_CAP * 2 + 12 : y + (node.boundary ? 0 : -2) }];
     });
   const leafHeight = Math.max(0, ...leaves.map((node) => c4NodeText(node, locale).height));
+  const endsOf = new Map<string, number>();
+  for (const { source, target } of diagram.edges) for (const id of [source, target]) endsOf.set(id, (endsOf.get(id) ?? 0) + 1);
   const geometry: C4Geometry = {
-    leaf: () => ({ width: C4_NODE_WIDTH, height: leafHeight }),
+    leaf: (node) => ({ width: Math.max(C4_NODE_WIDTH, portRoom(endsOf.get(node.id) ?? 0)), height: leafHeight }),
     boundaryMinWidth: (node) => { const header = boundaryHeader(node, 0, 0, "", "", locale).rect; return header.x + header.width + 16; },
     boundaryTopPad: (node) => 68 + frameNote(node).length * 17,
     groupMinWidth: (group) => { const header = frameHeader({ id: group.id, x: 14, y: 24, icon: null, title: group.name, titleSize: 13, kind: locale === "zh" ? "[分组]" : "[Group]", kindSize: 11.5, ink: "", backing: "", note: [] }).rect; return header.x + header.width + 8; },
     groupTopPad: 56,
   };
   const labelLines = diagram.edges.map((edge) => edge.label ? sizedWrap(edge.label, 150, 12) : ["[...]"]);
-  const { box, routes, labels: labelBoxes } = await bestLayout((room) => (hierarchies ?? hierarchiesOf(diagram)).map((h) => c4Graph(diagram, h, geometry, room)), (box) => ({
-    boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: box(id) })),
+  const { box, routes, labels: labelBoxes } = await bestLayout((room, grown) => (hierarchies ?? hierarchiesOf(diagram)).map((h) => c4Graph(diagram, h, geometry, room, grown)), (box) => ({
+    boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", id, rect: box(id) })),
     headers: headersAt(box).map((h) => h.rect),
     pills: pillsAt(box).map((p) => pillBox(p.right, p.cy, p.drill.kind, locale)),
     edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
@@ -334,8 +336,8 @@ export async function layersSvg(diagram: LayersDiagram, drills: ReadonlyMap<stri
     const d = drills.get(id), r = box(id);
     return d === undefined ? [] : [pillBox(r.x + r.width - 8, r.y - 2, d.kind, locale)];
   });
-  const { box, routes: raw, labels: rawLabels } = await bestLayout((room) => [layersGraph(diagram, () => ({ width, height }), room)], (box) => ({
-    boxes: ids.map((id): RouteBox => ({ kind: "node", rect: box(id) })),
+  const { box, routes: raw, labels: rawLabels } = await bestLayout((room, grown) => [layersGraph(diagram, () => ({ width, height }), room, grown)], (box) => ({
+    boxes: ids.map((id): RouteBox => ({ kind: "node", id, rect: box(id) })),
     headers: [],
     pills: pillsAt(box),
     edges: diagram.imports.map((i) => ({ source: ids.indexOf(i.from), target: ids.indexOf(i.to) })),

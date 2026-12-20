@@ -5,7 +5,7 @@
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
 > 1. 严禁把 `SKILL.md` 写成方法论散文、设计讨论或 CLI 全量 man-page；必须按第 1 节分册落位。
-> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；57 项诊断 ID、11 类视图/页面 ID 及注释解析以 `skills/ssot/scripts/src/` 为准。
+> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；58 项诊断 ID、11 类视图/页面 ID 及注释解析以 `skills/ssot/scripts/src/` 为准。
 > 3. 严禁在手册中暴露工具源码内部标识符（如 `opaqueEncoding`、`structReads`、`projectAccess`、`separateConnectedComponents`），严禁声明“权威入口”，严禁留新旧对照或变更记录。
 > 4. 严禁在 `bun skills/ssot/tests/run.ts --only manuals` 失败的情况下提交或推送对 `skills/` 的改动。
 
@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **总册（Core）** | `skills/ssot/SKILL.md` | 每次任务必读的 1 页速查与编排总纲 | 置顶安全红线、路由表、放行标准、切片 SOP、命令速查、派发矩阵；**禁塞** CLI 参数细节、多解释边角、学术推导 |
 | **补充程序（Supplementary）** | `skills/ssot/references/readings.md`、`serve-and-explain.md` | 特定模式按需加载（多解释 `--reading`、实时预览与 `explain/`） | 仅在触发对应场景时读取；主路径不重复展开其边角规则 |
-| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 调用约束/57 诊断、术语/11 类视图产物/`scope`、harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
+| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 调用约束/58 诊断、术语/11 类视图产物/`scope`、harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
 | **原理附录（Rationale）** | `skills/ssot/references/theory-rationale.md`、`sources.md` | 背景原理与学术文献 | 范畴论与论文术语（`Span(Set)`、`Span(Graph)`、`String Diagram`、`Fudge Factor`）**仅允许**出现在此与 `glossary.md` |
 | **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、降级规则与工具拒绝表 | 聚焦写作规范与硬约束；**不外包**评审检查单（检查单内联于各 `ssot-verify-*`） |
 | **现场工卡（Task / Verify Card）** | 14 份操作、判断与评审 `skills/ssot-*/SKILL.md` | 现场自包含执行卡，尽量不来回翻册 | 必含 6 栏接口表、置顶警示、编号步骤、可勾选检查单、可复制交付模板 |
@@ -128,6 +128,6 @@ bun skills/ssot/tests/run.ts --only manuals
 
 - [ ] `bun skills/ssot/tests/run.ts --only manuals` 全部通过且退出码为 `0`
 - [ ] 新增/修改的每条规则仅落在一个分册，无跨册复制与语义矛盾
-- [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；57 项诊断与 11 类视图/页面 ID 与源码一致
+- [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；58 项诊断与 11 类视图/页面 ID 与源码一致
 - [ ] 无源码内部符号泄漏、无禁用同义词、无旧式 `第X节` 锚点、无“权威入口”声明
 - [ ] 无临时文件残留，且保留仓库中他人未提交改动

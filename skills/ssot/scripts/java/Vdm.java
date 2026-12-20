@@ -982,7 +982,8 @@ public class Vdm {
    * the nearest outcome it excludes. All bounds are counts, never wall clock, so the examples do not depend on machine load.
    * State collections hold at most 2 of 2 tokens per token type; arguments and outcomes may use a third, fresh token.
    */
-  static final int STATE_TOKENS=2, ARG_TOKENS=3, POOL=3, LIMIT=64, STATES=50_000, SCENARIOS=20_000, SEARCHES=160, FRONTIER=4_000, GROUPS=8, OUTCOMES=6, FACTS=3;
+  static final int STATE_TOKENS=2, ARG_TOKENS=3, POOL=3, LIMIT=64, STATES=50_000, SCENARIOS=20_000, SEARCHES=160, FRONTIER=4_000, GROUPS=8, OUTCOMES=6, FACTS=3, OP_RESULTS=8, BRANCHES=8;
+  enum Limit { inputs, searches, results }
   record Lexed(List<LexToken> tokens, String[] lines) {}
   static final Map<File,Lexed> lexedFiles=new HashMap<>();
   static Lexed lexed(File file) throws Exception {
@@ -1450,13 +1451,14 @@ public class Vdm {
     put(o,"pre",array(pre,c->s(c.text()))); put(o,"post",array(post,c->s(c.text())));
     List<List<Value>> pools=new ArrayList<>(); for(Param p:params) pools.add(ex.universe(p.type(),FN_TOKENS));
     List<Value[]> rows=product(pools,LIMIT*LIMIT);
-    boolean complete=rows.size()<LIMIT*LIMIT && rows.size()<=FN_INPUTS;
+    EnumSet<Limit> limits=EnumSet.noneOf(Limit.class);
+    if(rows.size()>=LIMIT*LIMIT || rows.size()>FN_INPUTS) limits.add(Limit.inputs);
     rows.sort(Comparator.comparingInt(Vdm::size));
     if(rows.size()>FN_INPUTS) rows=new ArrayList<>(rows.subList(0,FN_INPUTS));
     List<Value> results=new ArrayList<>();
     if(fn.implicit()) {
       List<Value> u=ex.universe(fn.resultType(),FN_TOKENS);
-      if(u.size()>FN_RESULTS || u.size()>=LIMIT) complete=false;
+      if(u.size()>FN_RESULTS || u.size()>=LIMIT) limits.add(Limit.results);
       results.addAll(u.subList(0,Math.min(FN_RESULTS,u.size())));
     }
     Value[] noState=new Value[0]; List<Integer> none=List.of();
@@ -1507,7 +1509,7 @@ public class Vdm {
       Group g=groups.computeIfAbsent(shapeKey(shapes),k2->new Group(k2,sc,allowed)); g.facts.add(facts(params,args,new TCFieldList(),none,noState)); g.count++;
       if(!allowed.isEmpty()) noteWrongs(wrongs,candidates,allowed,sc,none);
     }
-    emit(o,groups,refusals,wrongs,none,none,complete);
+    emit(o,groups,refusals,wrongs,none,none,limits);
     if(errored==0) put(o,"errored",new Nil());
     else { Obj e=obj(); put(e,"count",n(errored)); put(e,"args",array(Arrays.asList(erroredArgs),Vdm::ex)); put(o,"errored",e); }
     put(o,"loose",loose==null?new Nil():loose.json(none,none));
@@ -1595,6 +1597,7 @@ public class Vdm {
 
     List<List<Value>> fieldPools=new ArrayList<>(); for(TCField f:fields) fieldPools.add(ex.universe(f.type,STATE_TOKENS));
     List<Value[]> states=product(fieldPools,STATES); states.sort(Comparator.comparingInt(Vdm::size));
+    boolean statesCut=states.size()>=STATES;
     List<Boolean[]> invTruths=new ArrayList<>();
     for(int si=0;si<states.size();si++) {
       if((si&63)==0) checkLooseDeadline();
@@ -1625,7 +1628,7 @@ public class Vdm {
       checkLooseDeadline();
       var inop=im.defs.stream().filter(d->d instanceof com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition z && z.name.getName().equals(op.name.getName())).map(d->(com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition)d).findFirst().orElseThrow();
       Obj o=obj(); put(o,"name",s(op.name.getName())); put(o,"location",loc(op.location));
-      try { operationExamples(o,ex,op,inop,fields,valid); put(o,"skipped",new Nil()); }
+      try { operationExamples(o,ex,op,inop,fields,valid,statesCut); put(o,"skipped",new Nil()); }
       catch(DeadlineExceeded d2) { throw d2; }
       catch(Exception e) { put(o,"skipped",skip(e)); }
       opsOut.add(o);
@@ -1633,7 +1636,7 @@ public class Vdm {
     put(x,"operations",new Arr(opsOut));
   }
 
-  static void operationExamples(Obj o,Examples ex,TCImplicitOperationDefinition op,com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition inop,TCFieldList fields,List<Value[]> states) throws Exception {
+  static void operationExamples(Obj o,Examples ex,TCImplicitOperationDefinition op,com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition inop,TCFieldList fields,List<Value[]> states,boolean statesCut) throws Exception {
     List<Param> params=new ArrayList<>();
     for(var group:inop.parameterPatterns) for(var p:group.patterns) params.add(new Param(p.toString(),p,group.type));
     Set<String> rd=new HashSet<>(), wrNames=new HashSet<>();
@@ -1648,11 +1651,21 @@ public class Vdm {
 
     List<List<Value>> argPools=new ArrayList<>(); for(Param p:params) argPools.add(ex.universe(p.type(),ARG_TOKENS));
     List<Value[]> argRows=product(argPools,LIMIT*LIMIT); argRows.sort(Comparator.comparingInt(Vdm::size));
+    EnumSet<Limit> limits=EnumSet.noneOf(Limit.class);
     List<Value> results=new ArrayList<>();
-    if(inop.result==null) results.add(null); else { List<Value> u=ex.universe(inop.result.type,ARG_TOKENS); results.addAll(u.subList(0,Math.min(8,u.size()))); }
+    if(inop.result==null) results.add(null);
+    else {
+      List<Value> u=ex.universe(inop.result.type,ARG_TOKENS);
+      if(u.size()>OP_RESULTS) limits.add(Limit.results);
+      results.addAll(u.subList(0,Math.min(OP_RESULTS,u.size())));
+    }
+    Map<String,Integer> targets=new HashMap<>();
+    for(int f:wr) targets.put(fields.get(f).tag,f);
+    if(inop.result!=null && inop.result.pattern instanceof com.fujitsu.vdmj.in.patterns.INIdentifierPattern id) targets.put(id.name.getName(),-1);
+    List<List<Equation>> branches=inop.postcondition==null?List.of():equations(inop.postcondition,targets);
 
     Pairs pairs=new Pairs(sizes(states),sizes(argRows));
-    boolean complete=(long)states.size()*argRows.size()<=SCENARIOS;
+    if(statesCut || argRows.size()>=LIMIT*LIMIT || (long)states.size()*argRows.size()>SCENARIOS) limits.add(Limit.inputs);
 
     Refusals refusals=new Refusals(pre.size());
     Map<List<J>,Group> groups=new LinkedHashMap<>(); Map<String,Boolean> signatures=new HashMap<>(); Set<String> seenScenarios=new HashSet<>();
@@ -1676,9 +1689,10 @@ public class Vdm {
       Set<String> facts=facts(params,args,fields,ext,state);
       String signature=String.join("\u0000",new TreeSet<>(facts));
       if(signatures.containsKey(signature)) continue;
-      if(searches>=SEARCHES) { complete=false; continue; }
+      if(searches>=SEARCHES) { limits.add(Limit.searches); continue; }
       signatures.put(signature,true); searches++;
       List<Candidate> candidates=search(ex,params,inop,post,fields,wr,sc,results);
+      candidates.addAll(derived(ex,params,inop,post,fields,wr,sc,results,branches));
       List<Candidate> allowed=new ArrayList<>(); Set<String> keys=new HashSet<>();
       Set<String> known=new HashSet<>(); for(Value v:state) tokens(v,known); for(Value a:args) tokens(a,known);
       for(Candidate cand:candidates) if(cand.allowed() && keys.add(canonical(cand,wr,known))) allowed.add(cand);
@@ -1690,10 +1704,65 @@ public class Vdm {
       if(allowed.isEmpty()) continue;
       noteWrongs(wrongs,candidates,allowed,sc,wr);
     }
-    emit(o,groups,refusals,wrongs,ext,wr,complete);
+    emit(o,groups,refusals,wrongs,ext,wr,limits);
     put(o,"loose",loose==null?new Nil():loose.json(ext,wr));
   }
-  static void emit(Obj o,Map<List<J>,Group> groups,Refusals refusals,Wrong[] wrongs,List<Integer> ext,List<Integer> wr,boolean complete) {
+  record Equation(int target,INExpression value) {}
+  static List<List<Equation>> equations(INExpression e,Map<String,Integer> targets) {
+    if(e instanceof com.fujitsu.vdmj.in.expressions.INOrExpression or) {
+      List<List<Equation>> out=new ArrayList<>(equations(or.left,targets)); out.addAll(equations(or.right,targets));
+      return out.size()>BRANCHES?new ArrayList<>(out.subList(0,BRANCHES)):out;
+    }
+    if(e instanceof com.fujitsu.vdmj.in.expressions.INAndExpression and) {
+      List<List<Equation>> out=new ArrayList<>();
+      for(List<Equation> a:equations(and.left,targets)) for(List<Equation> b2:equations(and.right,targets)) if(out.size()<BRANCHES) { List<Equation> x=new ArrayList<>(a); x.addAll(b2); out.add(x); }
+      return out;
+    }
+    if(e instanceof com.fujitsu.vdmj.in.expressions.INEqualsExpression eq) {
+      Equation q=equation(eq.left,eq.right,targets);
+      if(q==null) q=equation(eq.right,eq.left,targets);
+      return List.of(q==null?List.of():List.of(q));
+    }
+    return List.of(List.of());
+  }
+  static Equation equation(INExpression target,INExpression value,Map<String,Integer> targets) {
+    if(target instanceof com.fujitsu.vdmj.in.expressions.INVariableExpression v && !v.name.isOld() && targets.containsKey(v.name.getName())) return new Equation(targets.get(v.name.getName()),value);
+    return null;
+  }
+  static List<Candidate> derived(Examples ex,List<Param> params,com.fujitsu.vdmj.in.definitions.INImplicitOperationDefinition op,List<Conjunct> post,TCFieldList fields,List<Integer> wr,Scenario sc,List<Value> results,List<List<Equation>> branches) {
+    List<Candidate> out=new ArrayList<>(); Set<String> seen=new HashSet<>();
+    INPattern resultPattern=op.result==null?null:op.result.pattern;
+    for(List<Equation> branch:branches) {
+      if(branch.isEmpty()) continue;
+      checkLooseDeadline();
+      List<Value> rs=results;
+      for(Equation q:branch) if(q.target()<0) {
+        try {
+          Context c=new Context(LexLocation.ANY,"ssot example derived result",ex.base); bind(c,params,sc.args(),null,null,fields,sc.state(),sc.state());
+          Value r=q.value().eval(c); r.convertTo(op.result.type,ex.base); rs=List.of(r);
+        } catch(Exception e) { rs=List.of(); }
+        break;
+      }
+      for(Value result:rs) {
+        Value[] neu=sc.state().clone(); boolean computed=true;
+        for(Equation q:branch) if(q.target()>=0) {
+          try {
+            Context c=new Context(LexLocation.ANY,"ssot example derived",ex.base); bind(c,params,sc.args(),resultPattern,result,fields,sc.state(),neu);
+            neu[q.target()]=q.value().eval(c);
+          } catch(Exception e) { computed=false; break; }
+        }
+        if(!computed || !seen.add((result==null?"":norm(result,null))+"|"+key(neu,wr))) continue;
+        Boolean[] truths=new Boolean[post.size()];
+        try {
+          Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),resultPattern,result,fields,sc.state(),neu);
+          for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
+        } catch(Exception e) { continue; }
+        if(allTrue(truths) && allTrue(ex.invariant(neu)) && writesTyped(ex,fields,wr,neu)) out.add(new Candidate(result,neu,truths,true));
+      }
+    }
+    return out;
+  }
+  static void emit(Obj o,Map<List<J>,Group> groups,Refusals refusals,Wrong[] wrongs,List<Integer> ext,List<Integer> wr,EnumSet<Limit> limits) {
     Set<String> global=null; for(Group g:groups.values()) for(Set<String> f:g.facts) { if(global==null) global=new HashSet<>(f); else global.retainAll(f); }
     Map<Group,Set<String>> common=new LinkedHashMap<>();
     for(Group g:groups.values()) { Set<String> c=null; for(Set<String> f:g.facts) { if(c==null) c=new LinkedHashSet<>(f); else c.retainAll(f); } if(c!=null && global!=null) c.removeAll(global); common.put(g,c==null?Set.of():c); }
@@ -1731,7 +1800,7 @@ public class Vdm {
       }
       wrongOut.add(r);
     }
-    put(o,"wrongs",new Arr(wrongOut)); put(o,"complete",b(complete));
+    put(o,"wrongs",new Arr(wrongOut)); put(o,"limits",array(limits,l->s(l.name())));
   }
   /** The `--` comment lines directly above a definition, joined; empty when there are none. */
   static String comment(LexLocation at) throws Exception {

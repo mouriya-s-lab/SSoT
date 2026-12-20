@@ -1488,7 +1488,7 @@ export function examplesHtml(
 
     const env = { glossary, aliases: new Map<string, string>(), resultName: op.result };
     const coverage = theory && "kind" in op
-      ? coverageOf(locale, op.complete, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => plainExampleValue(locale, a, glossary)).join(", ")})` })
+      ? coverageOf(locale, op.limits.length === 0, op.errored === null ? null : { count: op.errored.count, call: `${opTitle}(${op.errored.args.map((a) => plainExampleValue(locale, a, glossary)).join(", ")})` })
       : null;
     const refusalItems = op.refusals.map((r) => {
       const clause = op.pre[r.conjunct]!;

@@ -37,17 +37,17 @@ function tail(text: string): string {
 interface OperationProbe {
   readonly name: string;
   readonly found: boolean;
-  readonly complete: boolean;
+  readonly limits: readonly string[];
 }
 
 interface HelperOutput {
-  readonly modules: readonly { readonly operations: readonly { readonly name: string; readonly loose: object | null; readonly complete: boolean }[] }[];
+  readonly modules: readonly { readonly operations: readonly { readonly name: string; readonly loose: object | null; readonly limits: readonly string[] }[] }[];
 }
 
 function operationsOf(stdout: string): readonly OperationProbe[] {
   const parsed = JSON.parse(stdout) as HelperOutput;
   if (!("modules" in parsed)) throw new Error(`Vdm.java 的输出里没有 modules：${stdout.slice(0, 300)}`);
-  return parsed.modules.flatMap((m) => m.operations.map((o) => ({ name: o.name, found: o.loose !== null, complete: o.complete })));
+  return parsed.modules.flatMap((m) => m.operations.map((o) => ({ name: o.name, found: o.loose !== null, limits: o.limits })));
 }
 
 const THEORY = "theory/loose_alg.vdmsl";
@@ -70,6 +70,40 @@ operations
   ext rd a rd b rd c rd d rd e
   post x <= 1;
 end big_state
+`;
+
+const KERNEL = `module kernel
+exports
+  types
+    ThmId; Checker; struct Passes; struct Fails; struct Thm; Failed; Passed
+  operations
+    check : Checker ==> ThmId | Failed;
+    refute : Checker ==> ThmId | Passed
+definitions
+types
+  ThmId = token;
+  Checker = token;
+  Passes :: checker : Checker;
+  Fails :: checker : Checker;
+  Atom = Passes | Fails;
+  Thm :: spec : set1 of Atom;
+  Failed = <Failed>;
+  Passed = <Passed>;
+state Kernel of
+  thms : map ThmId to Thm
+init s == s = mk_Kernel({|->})
+end
+operations
+  check(c : Checker) r : ThmId | Failed
+  ext wr thms
+  post (r = <Failed> and thms = thms~) or
+       (r not in set dom thms~ and thms = thms~ munion {r |-> mk_Thm({mk_Passes(c)})});
+
+  refute(c : Checker) r : ThmId | Passed
+  ext wr thms
+  post (r = <Passed> and thms = thms~) or
+       (r not in set dom thms~ and thms = thms~ munion {r |-> mk_Thm({mk_Fails(c)})});
+end kernel
 `;
 
 const LOOSE_ALG = `module loose_alg
@@ -262,6 +296,38 @@ export const mutations: readonly Mutation[] = [
     expectPass: true,
     outputExcludes: ["spec.loose"],
   },
+  {
+    id: "loose-post-equation",
+    expect: "spec.loose",
+    description: "post 用等式给出写入字段的新值、而这个值不在逐项改动的取值池里时，照样找到两个结果并报 spec.loose；同形的两个端口都报",
+    edits: [
+      { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  kernel = system 'Kernel' {\n    #contract\n  }" },
+      { file: "contract/kernel.vdmsl", find: null, replace: KERNEL },
+    ],
+    regen: true,
+    expectPass: true,
+    outputIncludes: [
+      "未定：kernel`check 在输入 check(c1)（调用前 thms = ∅） 上允许两个不同的结果：返回 <Failed>，thms = ∅；返回 t1，thms = {t1↦Thm(spec = {Passes(checker = c1)})}。规格不规定选哪个",
+      "未定：kernel`refute 在输入 refute(c1)（调用前 thms = ∅） 上允许两个不同的结果：返回 <Passed>，thms = ∅；返回 t1，thms = {t1↦Thm(spec = {Fails(checker = c1)})}。规格不规定选哪个",
+    ],
+    outputExcludes: ["spec.loose-incomplete"],
+  },
+  {
+    id: "loose-incomplete",
+    expect: "spec.loose-incomplete",
+    description: "未定搜索被上限截断且上限之内没有两个结果时报 spec.loose-incomplete（info），写明哪个上限；搜索完整或已找到两个结果的操作不报它",
+    edits: [
+      { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  capped = system 'Capped' {\n    #contract\n  }" },
+      { file: "contract/capped.vdmsl", find: null, replace: CAPPED },
+    ],
+    regen: true,
+    expectPass: true,
+    outputIncludes: [
+      "info [vdm/spec.loose-incomplete] element capped",
+      "未知：capped`late 的未定搜索没有跑完（输入与调用前状态的枚举达到上限），上限之内没有找到同一输入上允许两个不同结果的例子；规格在这里是否允许多个结果未知",
+    ],
+    outputExcludes: ["capped`early 的未定搜索", "capped`edge 的未定搜索"],
+  },
 ];
 
 export function verifyLoosePairing(): Promise<Verdict> {
@@ -287,7 +353,7 @@ export function verifyLoosePairing(): Promise<Verdict> {
       let checks = 0;
       for (let i = 0; i < commands.length; i++) {
         const command = commands[i]!;
-        assert.deepEqual(operationsOf(lines[i]!), [{ name: "pick", found: true, complete: false }], `Vdm ${command} 的输出：${lines[i]!.slice(0, 300)}`);
+        assert.deepEqual(operationsOf(lines[i]!), [{ name: "pick", found: true, limits: ["inputs"] }], `Vdm ${command} 的输出：${lines[i]!.slice(0, 300)}`);
         checks += 2;
       }
       return checks;

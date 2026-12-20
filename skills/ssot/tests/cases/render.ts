@@ -580,7 +580,7 @@ function example(kind: "seq" | "set", clause: string, expected: number[], actual
     operations: [{
       name: "op", skipped: null, location: { file: "m.vdmsl", module: "m", line: 1, col: 1 }, comment: "", params: [], result: null,
       fields: ["xs"], writes: ["xs"], pre: [], post: [clause],
-      cases: [], groups: 0, refusals: [], complete: true, loose: null,
+      cases: [], groups: 0, refusals: [], limits: [], loose: null,
       wrongs: [{ conjunct: 0, args: [], before: [value([])], allowed: [outcome(expected)],
         wrong: outcome(actual), alsoFalse: [] }],
     }],

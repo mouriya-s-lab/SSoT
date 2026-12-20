@@ -58,6 +58,7 @@ export const RULES = {
   "hint.state-unused": "vdm", // 状态分量从未被写或从未被读（info）
   "hint.no-ext": "vdm", // 没有 ext 子句的操作（info）
   "spec.loose": "vdm",
+  "spec.loose-incomplete": "vdm",
 } as const;
 
 export type RuleId = keyof typeof RULES;

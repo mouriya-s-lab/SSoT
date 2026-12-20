@@ -354,13 +354,24 @@ async function serveViewerIn(root: string): Promise<number> {
       await page.waitForSelector("#flows-menu.open");
       await page.locator("#flows-menu [data-flow-pick]").first().click();
       await page.waitForSelector("#flow-player.open");
-      await page.waitForFunction(() => {
-        const el = document.getElementById("spatial-canvas");
-        if (!el) return false;
-        const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(el).backgroundColor);
-        return m !== null && (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3 < 60;
-      });
-      const darkProbe = await page.evaluate(() => {
+      const darkTargets: [string, string, string?][] = [
+        ["canvas", "#spatial-canvas"],
+        ["hudPill", ".hud-pill"],
+        ["node", '.wb-node:not([data-kind="store"]):not(.is-flow-active):not(.is-flow-target):not(.is-flow-crash)', ".wb-node"],
+        ["inspector", "#inspector"],
+        ["flowPlayer", "#flow-player"],
+      ];
+      await page.waitForFunction((targets) => {
+        const brightness = (css: string): number => {
+          const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
+          return m === null ? Infinity : (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3;
+        };
+        return targets.every(([, selector, fallback]) => {
+          const el = document.querySelector(selector) ?? (fallback === undefined ? null : document.querySelector(fallback));
+          return el !== null && brightness(getComputedStyle(el).backgroundColor) < 60;
+        });
+      }, darkTargets);
+      const darkProbe = await page.evaluate((targets) => {
         const brightness = (css: string): number => {
           const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
           if (!m) return -1;
@@ -371,14 +382,11 @@ async function serveViewerIn(root: string): Promise<number> {
           const cs = getComputedStyle(el);
           return { bg: brightness(cs.backgroundColor), fg: brightness(cs.color) };
         };
-        return {
-          canvas: inspectEl(document.getElementById("spatial-canvas")),
-          hudPill: inspectEl(document.querySelector(".hud-pill")),
-          node: inspectEl(document.querySelector('.wb-node:not([data-kind="store"]):not(.is-flow-active):not(.is-flow-target):not(.is-flow-crash)') ?? document.querySelector(".wb-node")),
-          inspector: inspectEl(document.getElementById("inspector")),
-          flowPlayer: inspectEl(document.getElementById("flow-player")),
-        };
-      });
+        return Object.fromEntries(targets.map(([name, selector, fallback]) => [
+          name,
+          inspectEl(document.querySelector(selector) ?? (fallback === undefined ? null : document.querySelector(fallback))),
+        ]));
+      }, darkTargets);
       for (const [name, sample] of Object.entries(darkProbe)) {
         assert.ok(sample !== null, `暗色模式下应可读取 ${name} 的样式`);
         assert.ok(sample!.bg >= 0 && sample!.bg < 60, `暗色模式下 ${name} 背景应为深色 (bg=${sample!.bg})`);

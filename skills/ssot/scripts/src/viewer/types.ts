@@ -487,7 +487,7 @@ export interface SerializedSite {
 }
 
 export interface PatchedPage {
-  readonly ghost: boolean;
+  readonly missing: "before" | "after" | null;
   readonly models: {
     readonly before: JsonObject | null;
     readonly after: JsonObject | null;

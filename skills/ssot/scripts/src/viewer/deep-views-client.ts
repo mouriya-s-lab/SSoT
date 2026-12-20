@@ -882,11 +882,21 @@ function createDeepViewsController(ctx) {
     return oldUnit(model, unit, render) + (current == null ? "" : unitBlock(sm(model, unit), render(current)));
   }
 
-  function oldHeader(model) {
+  function sideOf(model, drop) {
+    var out = {};
+    Object.keys(model).forEach(function (k) {
+      var v = model[k];
+      out[k] = Array.isArray(v) ? v.filter(function (item) { return !(item && item.patch === drop); }) : v;
+    });
+    return out;
+  }
+
+  function oldHeader(model, lead, metaBar) {
     return oldUnit(model, "header", function (prev) {
-      var lead = prev.summary || (Array.isArray(prev.concern) ? prev.concern.join(" ") : "");
-      return '<div class="header"><h1 class="title">' + titleWithId(prev.title || prev.module || "", prev.module || "") + '</h1>' +
-        (lead ? '<p class="lead">' + esc(lead) + '</p>' : "") + '</div>';
+      var old = sideOf(Object.assign({}, model, prev), "added");
+      var leadHtml = lead(old);
+      return '<div class="header"><h1 class="title">' + titleWithId(old.title, old.module) + '</h1>' +
+        leadHtml + '<div class="meta-bar">' + metaBar(old) + '</div></div>';
     });
   }
 
@@ -1536,32 +1546,39 @@ function createDeepViewsController(ctx) {
       return;
     }
 
-    var allPOs = collectContractPOs(contract);
-    var poInfo = poBadgeInfo(allPOs);
     var hasExamplesRoute = ctx.byId.has("examples:" + mod);
     var isExamplesRoute = diagram.id.indexOf("examples:") === 0;
     var activeTab = contractSubTab;
 
-    var compChip = contract.homeViewId && ctx.byId.has(contract.homeViewId)
-      ? '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(contract.homeViewId) + '" data-open-node="' + esc(contract.elementFqn) + '">${jsSingle(t.ownerComponent)}' + esc(contract.elementTitle || contract.elementFqn) + ' ' + icon("openFull", 12) + '</span>'
-      : '<span class="badge badge-neutral">${jsSingle(t.ownerComponent)}' + esc(contract.elementTitle || contract.elementFqn) + '</span>';
+    function lead(m) {
+      return m.summary ? '<p class="lead">' + esc(m.summary) + '</p>' : "";
+    }
 
-    var depChips = (contract.imports || []).length > 0
-      ? '<span>·</span><span>${jsSingle(t.dependsOn)}</span>' + contract.imports.map(function (imp) {
-          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
-          var dest = (isTh ? "theory:" : "contract:") + imp.module;
-          var cls = isTh ? "badge-theory" : "badge-contract";
-          return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
-        }).join("")
-      : "";
-
-    var importedByChips = (contract.importedBy || []).length > 0
-      ? '<span>·</span><span>${jsSingle(t.importedByLabel)}</span>' + contract.importedBy.map(function (imp) {
-          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
-          var dest = (isTh ? "theory:" : "contract:") + imp.module;
-          return '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
-        }).join("")
-      : "";
+    function metaBar(m) {
+      var poInfo = poBadgeInfo(collectContractPOs(m));
+      var compChip = m.homeViewId && ctx.byId.has(m.homeViewId)
+        ? '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(m.homeViewId) + '" data-open-node="' + esc(m.elementFqn) + '">${jsSingle(t.ownerComponent)}' + esc(m.elementTitle || m.elementFqn) + ' ' + icon("openFull", 12) + '</span>'
+        : '<span class="badge badge-neutral">${jsSingle(t.ownerComponent)}' + esc(m.elementTitle || m.elementFqn) + '</span>';
+      var depChips = (m.imports || []).length > 0
+        ? '<span>·</span><span>${jsSingle(t.dependsOn)}</span>' + m.imports.map(function (imp) {
+            var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+            var dest = (isTh ? "theory:" : "contract:") + imp.module;
+            var cls = isTh ? "badge-theory" : "badge-contract";
+            return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("")
+        : "";
+      var importedByChips = (m.importedBy || []).length > 0
+        ? '<span>·</span><span>${jsSingle(t.importedByLabel)}</span>' + m.importedBy.map(function (imp) {
+            var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+            var dest = (isTh ? "theory:" : "contract:") + imp.module;
+            return '<span class="badge badge-neutral drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("")
+        : "";
+      return '<span class="badge badge-contract">${jsSingle(t.contractBadge)}</span>' +
+        '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
+        explainBadge(m.explainStatus, true) +
+        compChip + depChips + importedByChips;
+    }
 
     var rulesTabAttrs = isExamplesRoute
       ? 'data-open="contract:' + esc(mod) + '"'
@@ -1586,16 +1603,11 @@ function createDeepViewsController(ctx) {
     else bodyHtml = renderContractRulesBody(contract);
 
     hostEl.innerHTML = '<div class="sheet">' +
-      oldHeader(contract) +
+      oldHeader(contract, lead, metaBar) +
       '<header class="header"' + sm(contract, "header") + '>' +
         '<h1 class="title">' + titleWithId(contract.title, contract.module) + '</h1>' +
-        (contract.summary ? '<p class="lead">' + esc(contract.summary) + '</p>' : "") +
-        '<div class="meta-bar">' +
-          '<span class="badge badge-contract">${jsSingle(t.contractBadge)}</span>' +
-          '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
-          explainBadge(contract.explainStatus, true) +
-          compChip + depChips + importedByChips +
-        '</div>' +
+        lead(contract) +
+        '<div class="meta-bar">' + metaBar(sideOf(contract, "removed")) + '</div>' +
         tabsHtml +
       '</header>' +
       bodyHtml +
@@ -1767,28 +1779,36 @@ function createDeepViewsController(ctx) {
       return;
     }
 
-    var allPOs = collectContractPOs(theory);
-    var poInfo = poBadgeInfo(allPOs);
     var isExamplesRoute = diagram.id.indexOf("examples:") === 0;
     var hasExamplesRoute = ctx.byId.has("examples:" + mod);
     var activeTab = contractSubTab === "types" ? "types" : contractSubTab === "gherkin" ? "gherkin" : contractSubTab === "examples" && isExamplesRoute ? "examples" : "rules";
     var rulesTabAttrs = isExamplesRoute ? 'data-open="theory:' + esc(mod) + '"' : 'data-deep-tab="rules"';
     var examplesTabAttrs = !isExamplesRoute && hasExamplesRoute ? 'data-open="examples:' + esc(mod) + '"' : 'data-deep-tab="examples"';
 
-    var depChips = (theory.imports || []).length > 0
-      ? '<span>·</span><span>${jsSingle(t.theoryDependsOn)}</span>' + theory.imports.map(function (imp) {
-          return '<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
-        }).join("")
-      : "";
+    function lead(m) {
+      return m.summary ? '<p class="lead">' + esc(m.summary) + '</p>' : "";
+    }
 
-    var importedByChips = (theory.importedBy || []).length > 0
-      ? '<span>·</span><span>${jsSingle(t.theoryImportedBy)}</span>' + theory.importedBy.map(function (imp) {
-          var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
-          var dest = (isTh ? "theory:" : "contract:") + imp.module;
-          var cls = isTh ? "badge-theory" : "badge-contract";
-          return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
-        }).join("")
-      : "";
+    function metaBar(m) {
+      var poInfo = poBadgeInfo(collectContractPOs(m));
+      var depChips = (m.imports || []).length > 0
+        ? '<span>·</span><span>${jsSingle(t.theoryDependsOn)}</span>' + m.imports.map(function (imp) {
+            return '<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:' + esc(imp.module) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("")
+        : "";
+      var importedByChips = (m.importedBy || []).length > 0
+        ? '<span>·</span><span>${jsSingle(t.theoryImportedBy)}</span>' + m.importedBy.map(function (imp) {
+            var isTh = imp.kind === "theory" || ctx.byId.has("theory:" + imp.module);
+            var dest = (isTh ? "theory:" : "contract:") + imp.module;
+            var cls = isTh ? "badge-theory" : "badge-contract";
+            return '<span class="badge ' + cls + ' drill-link" role="button" tabindex="0" data-open="' + esc(dest) + '">' + esc(imp.title) + ' ' + icon("openFull", 12) + '</span>';
+          }).join("")
+        : "";
+      return '<span class="badge badge-theory">${jsSingle(t.theoryBadge)}</span>' +
+        '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
+        explainBadge(m.explainStatus, true) +
+        depChips + importedByChips;
+    }
 
     var typeNodeCount = theory.types && Array.isArray(theory.types.nodes) ? theory.types.nodes.length : 0;
     var ghCount = gherkinScenarioCount(theory.gherkin);
@@ -1808,16 +1828,11 @@ function createDeepViewsController(ctx) {
           : renderTheoryRulesBody(theory);
 
     hostEl.innerHTML = '<div class="sheet">' +
-      oldHeader(theory) +
+      oldHeader(theory, lead, metaBar) +
       '<header class="header"' + sm(theory, "header") + '>' +
         '<h1 class="title">' + titleWithId(theory.title, theory.module) + '</h1>' +
-        (theory.summary ? '<p class="lead">' + esc(theory.summary) + '</p>' : "") +
-        '<div class="meta-bar">' +
-          '<span class="badge badge-theory">${jsSingle(t.theoryBadge)}</span>' +
-          '<span class="badge ' + poInfo.cls + '">' + esc(poInfo.text) + '</span>' +
-          explainBadge(theory.explainStatus, true) +
-          depChips + importedByChips +
-        '</div>' +
+        lead(theory) +
+        '<div class="meta-bar">' + metaBar(sideOf(theory, "removed")) + '</div>' +
         tabsHtml +
       '</header>' +
       bodyHtml +
@@ -2048,17 +2063,25 @@ function createDeepViewsController(ctx) {
         (targets.length > 0 ? '<div><p class="section-label">${jsSingle(t.targetsLabelPre)}' + (w.simulated ? "${jsDouble(t.targetsSimulated)}" : "${jsDouble(t.targetsNotSim)}") + '${jsSingle(t.parenClose)}</p><div class="witness-row">' + targetPills + '</div></div>' : "") +
       '</section>';
 
+    function lead(m) {
+      return Array.isArray(m.concern) && m.concern.length > 0 ? '<p class="lead"><strong>${jsSingle(t.concernLabel)}</strong>' + esc(m.concern.join(" ")) + '</p>' : "";
+    }
+
+    function metaBar(m) {
+      return '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">' + icon("arrowLeft", 12) + '<span>${jsSingle(t.wiringsBack)}</span></span>' +
+        explainBadge(m.explainStatus, true) +
+        (m.contracts || []).map(function (c) {
+          return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
+        }).join("");
+    }
+
     hostEl.innerHTML = '<div class="sheet">' +
-      oldHeader(w) +
+      oldHeader(w, lead, metaBar) +
       '<header class="header"' + sm(w, "header") + '>' +
         '<h1 class="title">' + titleWithId(w.title, w.module) + '</h1>' +
-        (Array.isArray(w.concern) && w.concern.length > 0 ? '<p class="lead"><strong>${jsSingle(t.concernLabel)}</strong>' + esc(w.concern.join(" ")) + '</p>' : "") +
+        lead(w) +
         '<div class="meta-bar">' +
-          '<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="wirings">' + icon("arrowLeft", 12) + '<span>${jsSingle(t.wiringsBack)}</span></span>' +
-          explainBadge(w.explainStatus, true) +
-          (w.contracts || []).map(function (c) {
-            return '<span class="badge badge-contract drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.module) + '">' + esc(c.title) + ' ' + icon("openFull", 12) + '</span>';
-          }).join("") +
+          metaBar(w) +
           '<button type="button" class="dv-btn dv-btn-primary dv-wiring-play-btn" style="margin-left:auto" data-start-flow="' + esc(w.module) + '"' + (w.recommendedViewId ? ' data-flow-view="' + esc(w.recommendedViewId) + '"' : "") + '>' + icon("play", 13) + '<span>${jsSingle(t.playHighlight)}</span></button>' +
         '</div>' +
         wiringTabsHtml +

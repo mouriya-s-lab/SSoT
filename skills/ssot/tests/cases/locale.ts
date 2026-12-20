@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { scratchDir } from "../git-scratch";
 
 const HOLDS = join(import.meta.dir, "..", "render", "contract", "shop.holds.vdmsl");
 const VDM = join(import.meta.dir, "..", "..", "scripts", "src", "compile", "vdm.ts");
@@ -61,7 +62,7 @@ async function probe(script: string, design: string, locale: string): Promise<Pr
 }
 
 export async function verifyLocaleUtf8(): Promise<number> {
-  const stage = mkdtempSync("/tmp/ssot-locale-utf8-");
+  const stage = scratchDir("ssot-locale-utf8-");
   try {
     const design = join(stage, "design");
     mkdirSync(join(design, "structure"), { recursive: true });

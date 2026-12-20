@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 
@@ -24,7 +25,7 @@ function probeOf(r: { readonly code: number; readonly stdout: string; readonly s
 
 async function runEvalIn(design: string, args: readonly string[], env?: EvalEnv): Promise<EvalProbe> {
   if (env === undefined) return probeOf(await runSsot(["eval", design, ...args]));
-  const bin = mkdtempSync("/tmp/ssot-eval-bin-");
+  const bin = scratchDir("ssot-eval-bin-");
   try {
     symlinkSync(process.execPath, join(bin, "bun"));
     for (const tool of env.tools) symlinkSync(tool, join(bin, basename(tool)));
@@ -47,7 +48,7 @@ function realJava(): string {
 }
 
 function coldDataHome(): string {
-  const home = mkdtempSync("/tmp/ssot-eval-xdg-");
+  const home = scratchDir("ssot-eval-xdg-");
   mkdirSync(join(home, "ssot"));
   for (const entry of readdirSync(DATA)) {
     if (entry === "vdm-classes") continue;
@@ -89,7 +90,7 @@ export async function verifyEvalCommand(): Promise<number> {
   assert.equal(unknownModule.code, 2);
   assert.equal(unknownModule.payload.kind, "invalidExpression");
 
-  const missingHome = mkdtempSync("/tmp/ssot-eval-missing-");
+  const missingHome = scratchDir("ssot-eval-missing-");
   const missingPath = join(missingHome, "gone");
   try {
     const missing = await runEvalIn(missingPath, ["shop_ledger", "1 + 1"]);
@@ -102,7 +103,7 @@ export async function verifyEvalCommand(): Promise<number> {
     rmSync(missingHome, { recursive: true, force: true });
   }
 
-  const fileHome = mkdtempSync("/tmp/ssot-eval-file-");
+  const fileHome = scratchDir("ssot-eval-file-");
   const filePath = join(fileHome, "plain.txt");
   writeFileSync(filePath, "not a design");
   try {
@@ -120,7 +121,7 @@ export async function verifyEvalCommand(): Promise<number> {
     rmSync(fileHome, { recursive: true, force: true });
   }
 
-  const noJava = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [] });
+  const noJava = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [Bun.which("git")!] });
   assert.equal(noJava.code, 1);
   assert.equal(noJava.payload.kind, "commandError");
   assert.ok(messageOf(noJava).includes("PATH 上没有 java："), messageOf(noJava));
@@ -129,7 +130,7 @@ export async function verifyEvalCommand(): Promise<number> {
 
   const dataHome = coldDataHome();
   try {
-    const noJavac = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [realJava()], dataHome });
+    const noJavac = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [realJava(), Bun.which("git")!], dataHome });
     assert.equal(noJavac.code, 1);
     assert.equal(noJavac.payload.kind, "commandError");
     assert.ok(messageOf(noJavac).includes("PATH 上没有 javac："), messageOf(noJavac));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkExplain, readExplainSidecar, writeExplain } from "../../scripts/src/explain";
@@ -8,6 +8,7 @@ import { plainVdmClauses, plainVdmExpr } from "../../scripts/src/render/plain";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 
@@ -77,7 +78,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     count++;
   };
 
-  const copy = mkdtempSync("/tmp/ssot-gherkin-test-");
+  const copy = scratchDir("ssot-gherkin-test-");
   const outDir = join(copy, "exported-features");
   try {
     cpSync(BASE, copy, { recursive: true });

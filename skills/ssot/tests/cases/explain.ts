@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { compileBehavior } from "../../scripts/src/compile/quint";
@@ -29,6 +29,7 @@ import {
 import { projectProperties } from "../../scripts/src/render/wiring";
 import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
@@ -88,7 +89,7 @@ async function loadGlossaryInputs(designDir: string) {
   const owner = elementOfModule(c4.structure);
   const subjectOf = (m: string) => (owner.has(m) ? element(owner.get(m)!) : global);
   const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
-  const stage = mkdtempSync("/tmp/ssot-explain-test-stage-");
+  const stage = scratchDir("ssot-explain-test-stage-");
   try {
     mkdirSync(join(stage, "behavior"));
     mkdirSync(join(stage, ".gen"));
@@ -143,7 +144,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     assert.ok(cond, message);
     count++;
   };
-  const baseCopy = mkdtempSync("/tmp/ssot-explain-base-");
+  const baseCopy = scratchDir("ssot-explain-base-");
   try {
     cpSync(BASE, baseCopy, { recursive: true });
 
@@ -323,7 +324,7 @@ async function verifyExampleHelperPropagation(): Promise<number> {
     assert.ok(cond, message);
     count++;
   };
-  const exampleCopy = mkdtempSync("/tmp/ssot-explain-example-");
+  const exampleCopy = scratchDir("ssot-explain-example-");
   try {
     cpSync(EXAMPLE, exampleCopy, { recursive: true });
     const exampleInit = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
@@ -356,7 +357,7 @@ async function verifyExampleHelperPropagation(): Promise<number> {
 }
 
 async function verifyBrokenCompileExitCode(): Promise<number> {
-  const brokenCopy = mkdtempSync("/tmp/ssot-explain-broken-");
+  const brokenCopy = scratchDir("ssot-explain-broken-");
   try {
     cpSync(BASE, brokenCopy, { recursive: true });
     writeFileSync(join(brokenCopy, "contract", "shop.ledger.vdmsl"), "module broken ???\n");
@@ -369,7 +370,7 @@ async function verifyBrokenCompileExitCode(): Promise<number> {
 }
 
 async function verifyBaseIgnoresExplainDir(): Promise<number> {
-  const gitCopy = mkdtempSync("/tmp/ssot-explain-git-");
+  const gitCopy = scratchDir("ssot-explain-git-");
   try {
     cpSync(BASE, gitCopy, { recursive: true });
     for (const gitArgs of [
@@ -395,7 +396,7 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
 }
 
 async function verifyMissingParticipantsDegradesCleanly(): Promise<number> {
-  const copy = mkdtempSync("/tmp/ssot-explain-nopart-");
+  const copy = scratchDir("ssot-explain-nopart-");
   try {
     cpSync(BASE, copy, { recursive: true });
     const flowPath = join(copy, "behavior", "flow.qnt");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { probeConjuncts } from "../../scripts/src/behavior";
 import { compileBehavior } from "../../scripts/src/compile/quint";
@@ -7,10 +7,11 @@ import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
+import { scratchDir } from "../git-scratch";
 
 export async function verifyProbeModuleName(): Promise<number> {
   const base = join(import.meta.dir, "..", "base");
-  const stage = mkdtempSync("/tmp/ssot-probe-");
+  const stage = scratchDir("ssot-probe-");
   try {
     const files = ["shop.api.vdmsl", "shop.ledger.vdmsl"].map((name) => join(base, "contract", name));
     const vdm = await compileVdm(files, () => global, new Set());

@@ -5,6 +5,7 @@ import { delimiter, join } from "node:path";
 import { HELP_TOPICS } from "../../scripts/src/help";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
+import { ISOLATED_GIT_ENV, scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 const bind = "a=shop_ledger:1:shop_ledger:Amount";
@@ -81,7 +82,7 @@ function realJava(): string {
 }
 
 function coldDataHome(): string {
-  const home = mkdtempSync("/tmp/ssot-cli-xdg-");
+  const home = scratchDir("ssot-cli-xdg-");
   mkdirSync(join(home, "ssot"));
   for (const entry of readdirSync(DATA)) {
     if (entry === "vdm-classes") continue;
@@ -106,7 +107,7 @@ async function verifyScopeNone(): Promise<number> {
 }
 
 async function verifyDesignValidation(): Promise<number> {
-  const home = mkdtempSync("/tmp/ssot-cli-design-");
+  const home = scratchDir("ssot-cli-design-");
   try {
     const file = join(home, "plain.txt");
     writeFileSync(file, "not a design");
@@ -141,8 +142,8 @@ async function verifyDesignValidation(): Promise<number> {
 }
 
 async function verifyMissingJava(): Promise<number> {
-  const bin = mkdtempSync("/tmp/ssot-cli-bin-");
-  const home = mkdtempSync("/tmp/ssot-cli-nojava-");
+  const bin = scratchDir("ssot-cli-bin-");
+  const home = scratchDir("ssot-cli-nojava-");
   try {
     symlinkSync(process.execPath, join(bin, "bun"));
     for (const tool of ["adeck", "git", "node"]) {
@@ -173,12 +174,13 @@ async function verifyMissingJava(): Promise<number> {
 
 async function verifyColdCacheNoJavac(): Promise<number> {
   const dataHome = coldDataHome();
-  const bin = mkdtempSync("/tmp/ssot-cli-jdk-");
+  const bin = scratchDir("ssot-cli-jdk-");
   try {
     symlinkSync(process.execPath, join(bin, "bun"));
     symlinkSync(realJava(), join(bin, "java"));
+    symlinkSync(Bun.which("git")!, join(bin, "git"));
     const env = { PATH: [bin, delimiter].join(""), XDG_DATA_HOME: dataHome };
-    const outNoJavac = mkdtempSync("/tmp/ssot-cli-render-nojavac-");
+    const outNoJavac = scratchDir("ssot-cli-render-nojavac-");
     let checks = 0;
     try {
       for (const cmd of ["check"] as const) {
@@ -246,7 +248,7 @@ async function verifyHelp(): Promise<number> {
 }
 
 async function verifyPreservedChecks(): Promise<number> {
-  const home = mkdtempSync("/tmp/ssot-cli-keep-");
+  const home = scratchDir("ssot-cli-keep-");
   try {
     const copy = join(home, "design");
     cpSync(BASE, copy, { recursive: true });
@@ -268,8 +270,60 @@ async function verifyPreservedChecks(): Promise<number> {
   }
 }
 
+async function verifyGitRefusal(): Promise<number> {
+  const plain = mkdtempSync("/tmp/ssot-cli-nogit-");
+  try {
+    const design = join(plain, "design");
+    cpSync(BASE, design, { recursive: true });
+    rmSync(join(design, ".gen"), { recursive: true, force: true });
+    const commands: readonly (readonly string[])[] = [
+      ["gen", design],
+      ["check", design],
+      ["status", design],
+      ["render", design, "--out", join(plain, "out")],
+      ["serve", design],
+      ["explain", "check", design],
+      ["gherkin", design],
+      ["changes", design, "--base", "HEAD"],
+    ];
+    const runs = await Promise.all(commands.map((args) => invoke(args)));
+    let checks = 0;
+    for (const run of runs) {
+      assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
+      assert.ok(run.stdout.includes("拒绝运行：设计目录不在 git 仓库里"), `${run.name}: missing git refusal:\n${run.stdout}`);
+      checks += 2;
+    }
+    const evaluation = await invoke(["eval", design, "shop_ledger", "1"]);
+    assert.equal(evaluation.code, 2, `${evaluation.name}: expected exit 2, got ${evaluation.code}\nstdout: ${evaluation.stdout}`);
+    const payload = JSON.parse(evaluation.stdout) as Readonly<Record<string, unknown>>;
+    assert.equal(payload.kind, "refused", `${evaluation.name}: expected kind refused:\n${evaluation.stdout}`);
+    assert.ok(String(payload.message).includes("设计目录不在 git 仓库里"), `${evaluation.name}: missing git refusal message:\n${evaluation.stdout}`);
+    checks += 3;
+
+    const repo = scratchDir("ssot-cli-ignored-");
+    try {
+      const init = Bun.spawnSync(["git", "-C", repo, "init", "-q"], { env: ISOLATED_GIT_ENV });
+      assert.equal(init.exitCode, 0, `git init ${repo} failed`);
+      writeFileSync(join(repo, ".gitignore"), "design/\n");
+      cpSync(BASE, join(repo, "design"), { recursive: true });
+      const ignored = await invoke(["check", join(repo, "design")]);
+      assert.equal(ignored.code, 2, `${ignored.name}: expected exit 2, got ${ignored.code}\nstdout: ${ignored.stdout}\nstderr: ${ignored.stderr}`);
+      assert.ok(ignored.stdout.includes("拒绝运行：设计目录被 git 忽略"), `${ignored.name}: missing git-ignored refusal:\n${ignored.stdout}`);
+      checks += 3;
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+
+    assert.equal(existsSync(join(design, ".gen")), false, `${design}: a refused command must not compile`);
+    checks += 1;
+    return checks;
+  } finally {
+    rmSync(plain, { recursive: true, force: true });
+  }
+}
+
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved, help] = await Promise.all([
+  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved, help, gitRefusal] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
@@ -279,6 +333,7 @@ export async function verifyCliUsage(): Promise<number> {
     verifyColdCacheNoJavac(),
     verifyPreservedChecks(),
     verifyHelp(),
+    verifyGitRefusal(),
   ]);
 
   for (const { name, stdout, code, reason } of usage) {
@@ -304,5 +359,5 @@ export async function verifyCliUsage(): Promise<number> {
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
     assert.equal(payload.kind, "usageError", `${name}: expected JSON kind usageError`);
   }
-  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved + help;
+  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved + help + gitRefusal;
 }

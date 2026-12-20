@@ -125,7 +125,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - **`error` 必修**：`compile.*`/`requirement.*`/`reading.*`/`struct.*`/`vocab.*`/`gen.*`/`theory.*`/`contract.*`/`spec.{implicit,arity,po-space}`/`behavior.*`/`replay.*` 的 error。
 - **专项归属**：`gen.fresh` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`replay.*` 交 `ssot-write-behavior`（模块名）改接线或上抛。
 - **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.unknown`/`spec.loose`）不作待清零错，评审逐条判并写理由：
-  - `po.unknown` 属工具既未证明也未证伪的认识局限、非允许多解；关键项用 `ssot eval` 搜反例（找到即发现，找不到写明试过实例与未证）；属递归/大映射域等 QuickCheck 局限时写明理由即非问题。
+  - `po.unknown` 属工具未证明也未证伪、非允许多解；关键项用 `ssot eval` 搜反例（找到即发现，找不到写明试过实例与未证）；QuickCheck 局限（递归/大映射域）写明理由即非问题；「未检查」项按所附错误判规格写法或 `工具缺陷`。
   - `spec.loose` 属同输入允许多解的语义未定，所附双见证均满足类型/记录/字段/状态 `inv`。
 - **修法先问出处（减法优先）**：无 `REQ-*`、无通过深入三问的可证伪担心或无观察者/消费者项，一律删模块/删定义/取消导出/退 `token` 或 `is not yet specified`；严禁凭模块头自写承诺或下游自造引用自证，不为消诊断捏造。注释矛盾以有来源方为准，交写作 skill 改另一方；双无或冲突交用户拍板。
 

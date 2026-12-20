@@ -114,7 +114,7 @@
 | `gen.names` | error | 生成 Quint 标识符冲突（如类型名 `Call`、状态与类型重名、参数名 `result` 或 Quint 重名错） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.function` | info | 显式 VDM 函数或值无法翻译为 Quint `pure def`/`pure val` | 评审与对应写作 skill 判断 |
 | `gen.fresh` | error | `.gen/structure*.json` 或 `.gen/contract*.qnt` 缺失或落后于源文件 | `.gen/structure*` 归 `ssot-write-level`（`index`）；`.gen/contract*` 归 `ssot-write-contract`（`global`） |
-| `po.unknown` | info | 证明义务状态为 `UNPROVED`、`MAYBE`、`UNCHECKED` 或 `TIMEOUT` | 评审与对应写作 skill 判断 |
+| `po.unknown` | info | 证明义务状态为 `UNPROVED`、`MAYBE`、`UNCHECKED` 或 `TIMEOUT`；`UNCHECKED` 报为「未检查」并附该义务自身的错误位置与原文 | 评审与对应写作 skill 判断 |
 
 ### 行为与回放（16 项）
 

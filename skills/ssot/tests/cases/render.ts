@@ -908,7 +908,7 @@ export async function verifyRenderProjections(): Promise<number> {
     if (vdm.kind !== "ok") throw new Error("VDM fixture compilation failed");
     const module = vdm.project.modules[0]!;
     // 义务按名字的第一段归属：`increment; post_increment` 归 increment，`Store` 归状态，别的模块的同名义务不算。
-    const po = (number: number, name: string, status: ProofObligation["status"], owner = "shop_worker"): ProofObligation =>
+    const po = (number: number, name: string, status: Exclude<ProofObligation["status"], "UNCHECKED">, owner = "shop_worker"): ProofObligation =>
       ({ number, kind: "TOTAL_FUNCTION", name, module: owner, status, location: { file: "f", module: owner, line: 1, col: 1 }, counterexample: {}, emptyBindings: [], message: null, qualifier: null, checkable: true });
     const box = projectBox(module, [po(1, "Store", "PROVABLE"), po(2, "increment; post_increment", "MAYBE"), po(3, "increment", "FAILED"), po(4, "increment", "PROVABLE", "other")]);
     assert.deepEqual(box, {

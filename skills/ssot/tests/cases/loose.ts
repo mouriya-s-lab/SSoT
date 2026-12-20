@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { vdmClassesDir } from "../../scripts/src/compile/vdm";
 import { vdmClasspath } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
 import { counted, type Verdict } from "../verdict";
 
@@ -266,7 +267,7 @@ export const mutations: readonly Mutation[] = [
 
 export function verifyLoosePairing(): Promise<Verdict> {
   return counted(async () => {
-    const dir = mkdtempSync("/tmp/ssot-loose-pairing-");
+    const dir = scratchDir("ssot-loose-pairing-");
     try {
       const file = join(dir, "big_state.vdmsl");
       writeFileSync(file, BIG_STATE);
@@ -299,7 +300,7 @@ export function verifyLoosePairing(): Promise<Verdict> {
 
 export function verifyLooseBounds(): Promise<Verdict> {
   return counted(async () => {
-    const dir = mkdtempSync("/tmp/ssot-loose-bounds-");
+    const dir = scratchDir("ssot-loose-bounds-");
     try {
       cpSync(BASE, dir, { recursive: true });
       mkdirSync(join(dir, "theory"));
@@ -331,7 +332,7 @@ export function verifyLooseBounds(): Promise<Verdict> {
 
 export function verifyLooseDeadline(): Promise<Verdict> {
   return counted(async () => {
-    const dir = mkdtempSync("/tmp/ssot-loose-deadline-");
+    const dir = scratchDir("ssot-loose-deadline-");
     try {
       cpSync(BASE, dir, { recursive: true });
       writeFileSync(join(dir, "contract", "capped.vdmsl"), CAPPED);

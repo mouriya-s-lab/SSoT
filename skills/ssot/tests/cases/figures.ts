@@ -122,6 +122,25 @@ function labelsOffFrames(ok: Check, where: string, svg: string): void {
   }
 }
 
+const ARROW_WIDTH = 9, CROWDED = 8;
+
+function portSpacing(ok: Check, where: string, svg: string): void {
+  const sides = new Map<string, number[]>();
+  for (const m of svg.matchAll(/<g data-edge="\d+" data-source="([^"]+)" data-target="([^"]+)"><path d="([^"]+)"/g)) {
+    const pts = [...m[3]!.matchAll(/([-\d.]+),([-\d.]+)/g)].map((q): Point => ({ x: Number(q[1]), y: Number(q[2]) }));
+    for (const [id, at, next] of [[m[1]!, pts[0]!, pts[1]!], [m[2]!, pts[pts.length - 1]!, pts[pts.length - 2]!]] as const) {
+      const upright = Math.abs(at.x - next.x) < 0.5, key = `${id}@${upright ? "y" : "x"}=${Math.round(upright ? at.y : at.x)}`;
+      sides.set(key, [...(sides.get(key) ?? []), upright ? at.x : at.y]);
+    }
+  }
+  ok([...sides.values()].some((v) => v.length >= CROWDED), `${where}：图上有线头不少于 ${CROWDED} 个的框边`);
+  for (const [key, along] of sides) {
+    const sortedAlong = [...along].sort((a, b) => a - b);
+    const least = Math.min(Infinity, ...sortedAlong.slice(1).map((v, i) => v - sortedAlong[i]!));
+    ok(least >= ARROW_WIDTH, `${where}：${key} 的 ${along.length} 个线头最小间距 ${least.toFixed(1)}，小于箭头宽度 ${ARROW_WIDTH}`);
+  }
+}
+
 function noDefects(ok: Check, where: string, svg: string, edges: number, pills: number): void {
   const d = figureDefects(svg), labels = labelRects(svg);
   ok(labels.length === edges, `${where}：每条连线一个标签（${labels.length} / ${edges}）`);
@@ -163,6 +182,24 @@ export const verifications: readonly VerifyCase[] = [
         labelsOffFrames(ok, file, svg);
         labelOwnership(ok, file, svg);
       }
+    }),
+  },
+  {
+    id: "figures-c4-port-spacing",
+    passed: (checks) => `${checks} 项 C4 视图（含 51 条连线的扩展视图与连线密集的运行时视图）同一框边上的线头互不重合、相邻线头间距不小于箭头宽度断言通过`,
+    run: () => guarded(async (ok) => {
+      for (const file of ["omomp-extensions.json", "dense-runtime.json"]) {
+        const { diagram, drills } = c4Fixture(file);
+        portSpacing(ok, file, (await c4Svg(diagram, drills, undefined, "zh")).svg);
+      }
+    }),
+  },
+  {
+    id: "figures-c4-port-spacing-grown",
+    passed: (checks) => `${checks} 项 C4 视图（一个调度中枢与并排边界里的 28 个接入器相连，同一框边上的线头多到按原框边放不下）同一框边上的线头互不重合、相邻线头间距不小于箭头宽度断言通过`,
+    run: () => guarded(async (ok) => {
+      const { diagram, drills } = c4Fixture("port-hub.json");
+      portSpacing(ok, "port-hub.json", (await c4Svg(diagram, drills, undefined, "zh")).svg);
     }),
   },
   {

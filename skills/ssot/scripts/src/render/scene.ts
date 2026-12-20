@@ -22,8 +22,8 @@ import type { C4Diagram, C4DiagramGroup, C4DiagramNode, C4NodeKind } from "./c4"
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
-import { type C4Geometry, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
-import type { Point, Rect, RouteBox } from "./route";
+import { type C4Geometry, type Grown, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
+import { type Point, type Rect, type RouteBox, portRoom } from "./route";
 import { widthOf, wrap } from "./wrap";
 
 export type PoSummaryStatus = "provable" | "sampled" | "failed" | "defined";
@@ -675,6 +675,18 @@ function stackedHeaders(text: SceneText, heads: readonly SceneFrameDecor[], x: n
   });
 }
 
+function enlarged<C extends PlanCard>(cards: readonly C[], minimum: (card: C) => Size): C[] {
+  const size = (card: C): Size => {
+    const least = minimum(card);
+    return { width: Math.max(card.size.width, least.width), height: Math.max(card.size.height, least.height) };
+  };
+  return cards.map((card) => ({
+    ...card,
+    offsetX: card.offsetX + cards.filter((o) => o.layoutId === card.layoutId && o.offsetX < card.offsetX).reduce((sum, o) => sum + size(o).width - o.size.width, 0),
+    size: size(card),
+  }));
+}
+
 function slotSizes(cards: readonly PlanCard[]): Map<string, Size> {
   const sizes = new Map<string, Size>();
   for (const card of cards) {
@@ -690,7 +702,12 @@ function slotSizes(cards: readonly PlanCard[]): Map<string, Size> {
 export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScene> {
   if (plan.cards.length === 0 && plan.frames.length === 0) return EMPTY_SCENE;
   const text = SCENE_TEXT[locale];
-  const leafSize = slotSizes(plan.cards);
+  const ends = new Map<string, number>();
+  for (const { source, target } of plan.edges) for (const id of [source, target]) ends.set(id, (ends.get(id) ?? 0) + 1);
+  const cardsAt = (grown: Grown): PlanCard[] => enlarged(plan.cards, (card) => ({
+    width: Math.max(portRoom(ends.get(card.decor.id) ?? 0), grown.get(card.decor.id)?.width ?? 0),
+    height: grown.get(card.decor.id)?.height ?? 0,
+  }));
   const heads = new Map<string, SceneFrameDecor[]>();
   for (const frame of plan.frames) heads.set(frame.layoutId, [...(heads.get(frame.layoutId) ?? []), frame.decor]);
   const frameIds = [...heads.keys()];
@@ -733,28 +750,31 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       return groupHeaderRect(group.name, r.x, r.y);
     }),
   ];
-  const geometry: C4Geometry = {
-    leaf: (node) => {
-      const size = leafSize.get(node.id);
-      if (size === undefined) throw new Error(`视图 ${plan.view} 的 ${node.id} 没有卡片`);
-      return size;
-    },
-    boundaryMinWidth: (node) => Math.max(...headersOf(node.id, 0, 0).map((h) => h.x + h.width + 20)),
-    boundaryTopPad: (node) => {
-      const hs = headersOf(node.id, 0, 0);
-      return hs.length === 0 ? 60 : hs[hs.length - 1]!.y + hs[hs.length - 1]!.height + 22;
-    },
-    groupMinWidth: (group) => groupHeaderRect(group.name, 0, 0).width + 24,
-    groupTopPad: 54,
+  const geometryAt = (grown: Grown): C4Geometry => {
+    const leafSize = slotSizes(cardsAt(grown));
+    return {
+      leaf: (node) => {
+        const size = leafSize.get(node.id);
+        if (size === undefined) throw new Error(`视图 ${plan.view} 的 ${node.id} 没有卡片`);
+        return size;
+      },
+      boundaryMinWidth: (node) => Math.max(...headersOf(node.id, 0, 0).map((h) => h.x + h.width + 20)),
+      boundaryTopPad: (node) => {
+        const hs = headersOf(node.id, 0, 0);
+        return hs.length === 0 ? 60 : hs[hs.length - 1]!.y + hs[hs.length - 1]!.height + 22;
+      },
+      groupMinWidth: (group) => groupHeaderRect(group.name, 0, 0).width + 24,
+      groupTopPad: 54,
+    };
   };
   const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
-  const { box, routes, labels: labelBoxes } = await bestLayout(
-    (room) => hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometry, room)),
-    (b) => ({
+  const { box, routes, labels: labelBoxes, grown } = await bestLayout(
+    (room, more) => hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometryAt(more), room, more)),
+    (b, more) => ({
       boxes: [
-        ...plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
-        ...frameIds.map((id): RouteBox => ({ kind: "frame", rect: b(id) })),
-        ...plan.groups.map((g): RouteBox => ({ kind: "frame", rect: b(g.id) })),
+        ...cardsAt(more).map((card): RouteBox => ({ kind: "node", id: card.decor.id, rect: cardRect(b, card) })),
+        ...frameIds.map((id): RouteBox => ({ kind: "frame", id, rect: b(id) })),
+        ...plan.groups.map((g): RouteBox => ({ kind: "frame", id: g.id, rect: b(g.id) })),
       ],
       headers: headersAt(b),
       pills: [],
@@ -764,7 +784,8 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
   );
 
   const rawHeaders = headersAt(box);
-  const cardRects = plan.cards.map((card) => cardRect(box, card));
+  const placedCards = cardsAt(grown);
+  const cardRects = placedCards.map((card) => cardRect(box, card));
   const area = extent(
     [
       ...cardRects,
@@ -913,7 +934,7 @@ export function layersTrivialPlan(layers: LayersDiagram, decor: LayersDecor): La
 export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<SpatialScene> {
   if (plan.cards.length === 0) return EMPTY_SCENE;
   const text = SCENE_TEXT[locale];
-  const leafSize = slotSizes(plan.cards);
+  const cardsAt = (grown: Grown): LayersPlanCard[] => enlarged(plan.cards, (card) => grown.get(card.decor.id) ?? { width: 0, height: 0 });
   const tierOf = new Map(plan.cards.map((c) => [c.layoutId, c.tier]));
   const layoutOfCard = new Map(plan.cards.map((c) => [c.decor.id, c.layoutId]));
   const layoutOf = (id: string): string => layoutOfCard.get(id) ?? id;
@@ -927,10 +948,13 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
     return { x: r.x + card.offsetX, y: r.y, width: card.size.width, height: card.size.height };
   };
   const labelLines = plan.edges.map((e) => sizedWrap(e.decor.label ?? "", 170, 12));
-  const { box, routes: rawRoutes, labels } = await bestLayout(
-    (room) => [layersGraph(layout, (m) => leafSize.get(m.module) ?? layerCardSize(m.tier), room)],
-    (b) => ({
-      boxes: plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
+  const { box, routes: rawRoutes, labels, grown } = await bestLayout(
+    (room, more) => {
+      const leafSize = slotSizes(cardsAt(more));
+      return [layersGraph(layout, (m) => leafSize.get(m.module) ?? layerCardSize(m.tier), room, more)];
+    },
+    (b, more) => ({
+      boxes: cardsAt(more).map((card): RouteBox => ({ kind: "node", id: card.decor.id, rect: cardRect(b, card) })),
       headers: [],
       pills: [],
       edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
@@ -941,7 +965,7 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
     const r = cardRect(box, card);
     return { ...r, x: r.x + LAYER_GUTTER };
   };
-  const cardRects = plan.cards.map(shiftedCard);
+  const cardRects = cardsAt(grown).map(shiftedCard);
   const routesWithGutter = rawRoutes.map((pts) => pts.map((p) => ({ x: p.x + LAYER_GUTTER, y: p.y })));
   const rawLabelBoxes = labels.map((r) => (r === null ? null : { ...r, x: r.x + LAYER_GUTTER }));
   const nodeExtent = extent(

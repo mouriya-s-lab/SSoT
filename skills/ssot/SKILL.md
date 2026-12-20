@@ -11,6 +11,7 @@ description: SSoT 核心操作手册（必读）：三层单向建模、入口�
 > 1. **读写隔离**：主会话、写作与评审只读设计目录、用户需求原文与批注、本 skill 树、`ssot:reader` 与 `ssot:hotspot` 报告；严禁读业务代码、测试、配置、旧文档、git diff 或 issue 堆栈（代码/旧文档归 `ssot:reader`，热点/commit/issue 归 `ssot:hotspot`）。
 > 2. **子代理边界**：子代理严禁启动 `ssot serve`。
 > 3. **无过程状态**：不保存“已确认/已评审/已判断”记录；画板评论不进设计目录。
+> 4. **git 保护**：设计须在 git 工作树内，每改即 `git commit`；不在 git 仓库时 `ssot` 拒绝运行，须向用户说明并获授权后才可 `git init`。
 
 ## SSOT-1 入口路由、三层模型与核心原则
 
@@ -79,8 +80,8 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `工具缺陷` | 文件无错但结构图画错（不符/遮挡/违图例），或检查器/`ssot eval`/回放结果与规格不符 | 交用户附图 id 或命令输出及设计位置，不改设计迁就工具 | 否 |
 | `需用户拍板` | 模糊选型、无来源或冲突来源的注释/定义矛盾、需求澄清 | 交用户决策（附区分场景与方案） | 挂起 |
 
-- **预览与评论**：主会话全程后台跑 `ssot serve`（多解释各起），回复附页面链接，提图写路由与标题；缺 `adeck` 装自 <https://artideck.dev>（`SERVE-1`）。评论用 `adeck comment list/reply`，仅用户确认后 `resolve`（`SERVE-2`）。
-- **讲解分离**：载体不夹写长篇讲解，仅留 `SERVE-3` 功能性注释（`REQ-*`、`participant_` 泳道名、`safety`/`witness*`、`state` 说明）与轻量标注；读者讲解归 `explain/`，呈现前 `ssot explain check --json` → `write` → `prune` → `ssot serve`（`SERVE-3`、`SERVE-4`）。
+- **预览与评论**：主会话全程后台跑 `ssot serve`（多解释各起），回复附页面链接，提图写路由与标题；缺 `adeck` 见 `SERVE-1`。评论用 `adeck comment list/reply`，仅用户确认后 `resolve`（`SERVE-2`）。
+- **讲解与对照**：载体只留 `SERVE-3` 功能性注释与轻量标注，读者讲解归 `explain/`，呈现前 `ssot explain check --json` → `write` → `prune` → `ssot serve`（`SERVE-4`）；改动提交后以起点为 `--base` 跑 `ssot explain patch` 供用户对照修改前后（`SERVE-6`）。
 
 ## SSOT-4 切片检查与交付标准程序
 
@@ -101,7 +102,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-5 命令速查与调用约束
 
-`ssot` 由 `ssot setup` 装入 PATH（`skills/ssot/scripts/ssot.ts`）。用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 57 诊断见 `CLI-1`..`CLI-5`。
+用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <命令> --help` 为准；编排处置与 57 诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -111,7 +112,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot render` | 仅编译 LikeC4 并导全部 C4 视图 PNG，列 `<路径>\t<id>` |
 | `ssot serve` | 交互页、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
-| `ssot explain check\|write\|prune` | 讲解核查、写入与清理 |
+| `ssot explain` | 讲解核查/写入/清理、对照补丁 |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
 | `ssot status` | 全量检查按优先级报 `{skill, scope, reason}`（缺模块仅 `#contract` 叶子）或“没有前沿” |
 | `ssot changes --base` | 对比 `<rev>` 定类改动并列受影响下游（`CLI-4`） |
@@ -158,7 +159,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、11 类图 ID、`scope`、缩写
 - [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、57 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
-- [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：预览、评论、注释/讲解、路由
+- [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-6`）：预览、评论、讲解、路由、对照
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：omp 拷贝/清理、模型/工具映射、harness
 - [theory-rationale.md](references/theory-rationale.md)（`RAT-1`..`RAT-5`）：四种状态、保结论、范畴直觉、反凑数、存量逆向
 - [setup.md](references/setup.md)（`SETUP-1`..`SETUP-3`）：依赖、安装与验收；[sources.md](references/sources.md)：文献出处

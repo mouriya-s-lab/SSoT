@@ -24,7 +24,7 @@ hide: true
 
 ## ALN-1 产物盘点与遮蔽门禁
 
-1. **记起点**：目标目录在 git 仓库内时，先运行 `git rev-parse HEAD` 记下本次对齐起点（仅用于对齐后核对改动，不翻阅任何历史提交）。
+1. **记起点**：先运行 `git rev-parse HEAD` 记下本次对齐起点（仅用于对齐后核对改动，不翻阅任何历史提交）。设计目录不在 git 仓库内时 `ssot` 命令一律拒绝运行，停下按 `SSOT-0` 向用户说明并取得授权。
 2. **纯产物清点**：扫描 `<design>/` 实有目录与文件，列出全部 `@<解释名>` 解释变体，以及不属于现行布局（`requirements.md`、`structure/`、`theory/`、`contract/`、`behavior/`、`.gen/`、`explain/`）的遗留或孤立文件（旧说明文档、孤立 `.vdmsl`/`.qnt`、陈旧 `.gen/*@*`）。
 3. **只读探活**：运行 `ssot check <design>`（设充足 `--deadline`）与 `ssot explain check <design> --json`。**存在波次 1 遮蔽时跳过 `ssot render`**（`render` 仅编译 LikeC4，不检验 `.gen/` 磁盘新鲜度，绝不可代替 `check` 的解遮蔽门禁）；无遮蔽时按需运行 `ssot render <design>` 核查 C4 逻辑视图与部署视图导出完整度（无 `--deadline`，须预留足够外部超时，查完清理默认临时输出）。
 4. **超时与遮蔽门禁**：
@@ -69,7 +69,7 @@ hide: true
 
 全部对齐切片落地后，按顺序完成三步收口（不得跳步）：
 
-1. **语义守恒检查**：目标目录在 git 仓库内时，运行 `ssot changes <design> --base <ALN-1 起点>`（`CLI-4`）。已有资产对齐的 VDM 改动正常应以 `等价` 或预期 `精化` 为主；凡出现非预期 `放宽`、`重划` 或 `删除`，立即核查是否误改规格并修正后再推进。非 git 仓库跳过本步，由第 2 步全量盲审兜底语义核验。
+1. **语义守恒检查**：运行 `ssot changes <design> --base <ALN-1 起点>`（`CLI-4`）。已有资产对齐的 VDM 改动正常应以 `等价` 或预期 `精化` 为主；凡出现非预期 `放宽`、`重划` 或 `删除`，立即核查是否误改规格并修正后再推进。
 2. **全量盲审放行**：无论切片本次是否修改，对 `<design>` 全部 C4 逻辑视图与部署视图、全部理论模块、全部契约模块与全部行为模块，按 `SSOT-7` 逐切片派发 `ssot:reviewer` 执行对应 `ssot-verify-*` 盲审（多解释按 `READ-4` 逐解释给材料盲审：结构导 C4 图，其余交设计目录与诊断）。发现的 `阻塞` 项（含过度建模删减项）接回对应写作 skill 或 `ssot-judge` 处置复检，直至全库零 `阻塞`。
 3. **呈现层同步**：全部形式载体通过全量盲审后，再按 `SERVE-4` 依次执行 `ssot explain check <design> --json` → `write` → `prune`，补齐缺失与过期讲解及定制 Gherkin 并清理孤立侧车，随后刷新预览页。
 
@@ -85,7 +85,7 @@ hide: true
 
 ```markdown
 ### 1. 产物盘点与遮蔽状态
-- 对齐起点提交：`<git rev-parse HEAD 或 非 git 仓库>`
+- 对齐起点提交：`<git rev-parse HEAD>`
 - 实有产物清点：`structure`=`<n>` / `theory`=`<n>` / `contract`=`<n>` / `behavior`=`<n>` / 解释变体=`<列表或无>` / 遗留杂项=`<列表或无>`
 - 工具检查状态：`ssot check` 退出码=`<0/1/2/3>`，遮蔽层=`<无 / 列出被遮蔽层及原因>`；`ssot explain check` 汇总=`<fresh/stale/missing/orphaned/optionalMissing>`
 - 是否需先解遮蔽再重入：`是（先清波次 1 后重跑 ssot-align；下方第 3 节为预检发现与重入待补项）/ 否（已进入六维全量对齐）`

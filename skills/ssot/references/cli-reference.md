@@ -11,6 +11,7 @@
 - **先查帮助**：首次调用某命令或选项前，运行 `ssot <命令> --help`（或 `ssot help <命令>`）读取用法、选项约束与退出码。
 - **被拒即改命令**：参数被拒时以 `2` 退出且不输出诊断；按 `用法错误：` 行或 JSON 消息改命令重跑，不改设计。
 - **多解释必传 `--reading`**：设计有解释变体时，`render`、`serve`、`eval`、`gherkin` 与 `explain` 必传 `--reading <解释名>`（READ-3）。
+- **git 保护被拒**：命令打印「拒绝运行：」并以 `2` 退出时，设计不在 git 工作树内或被 git 忽略；按 SSOT-0 向用户说明并取得授权，不改命令重试。
 
 ## CLI-2 命令帮助索引与编排要点
 
@@ -22,7 +23,7 @@
 | `ssot render` | `ssot render --help` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG（见帮助与 GLOS-2） |
 | `ssot serve` | `ssot serve --help` | 主会话后台运行，子代理严禁启动（SSOT-0）；预览与评论见 SERVE-1、SERVE-2 |
 | `ssot gherkin` | `ssot gherkin --help` | 定制 Gherkin 写在 `explain/`，未定制时自动派生（SERVE-4） |
-| `ssot explain` | `ssot explain --help` | 呈现前依次 `check` → `write` → `prune`（SERVE-4） |
+| `ssot explain` | `ssot explain --help` | 呈现前依次 `check` → `write` → `prune`（SERVE-4）；已提交改动送审用 `patch`（SERVE-6） |
 | `ssot eval` | `ssot eval --help` | 构造违反实例、核对显式函数值与 `law_*`（SSOT-6） |
 | `ssot status` | `ssot status --help` | 「没有前沿」不说明需求已兑现，也不说明结构已展开到足够深 |
 | `ssot changes` | `ssot changes --help` | 定类与影响传播见 CLI-4 |
@@ -38,6 +39,8 @@
 | `render` 退 `1` | LikeC4 结构编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy` 修复 |
 | `eval` 退 `2` 或 `1` | `2` 改表达式或参数；`1` 先查规格编译或求值报错 |
 | `explain check` 退 `1` | 按 SERVE-4 补写讲解再清理 |
+| `explain patch` 退 `1` | 按逐条原因补列或删列单元后重跑（SERVE-6） |
+| `explain patch` 退 `2` 且列出未提交文件 | 先 `git commit` 这些改动再重跑（SSOT-0） |
 | 多解释 `check` | 退出码取各解释中最重的一个，逐解释看结论行 |
 
 ## CLI-4 ssot changes 定类与影响传播

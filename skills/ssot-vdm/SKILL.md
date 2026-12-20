@@ -47,7 +47,7 @@ VDM-SL 承担两种分离的模块角色（范畴与设计直觉见 `RAT-3`）�
 精度由深入判断交出的具体担心、要兑现的需求以及热点 commit/issue 暴露的故障边界决定（`SSOT-1`）：
 
 - **无关处默认留白**：只写端口签名；类型多为 `token`；效果不在此担心约束内的端口写成显式操作 `is not yet specified`；判定写成 `is not yet specified` 函数；不预建无关 `state`。
-- **边界处最小精确**：只把挡住该错误或兑现该需求所必需的几条性质写成 `pre`/`post`/`inv`；显式函数体与说明注释须有本模块附着的需求、模块开头声明的承诺边界或下游依赖支撑（无支撑时按 `SSOT-6` 删去或退回 `token`/`is not yet specified`）。例如 `checkout_ledger` 停在“事实只写一次、按序写下”，商品明细与金额不透明：
+- **边界处最小精确**：只把挡住该错误或兑现该需求所必需的几条性质写成 `pre`/`post`/`inv`；显式函数体、展开类型、`state` 分量与说明注释均须有附着 `REQ-*` 或通过深入三问的可证伪担心支撑（严禁凭模块头自写承诺说明或下游自造引用自证；无支撑时按 `SSOT-6` 删去或退回 `token`/`is not yet specified`）。例如 `checkout_ledger` 停在“事实只写一次、按序写下”，商品明细与金额不透明：
 
 ```vdm
   -- 订单项的结算内容保持不透明，只区分正常成交还是取消。
@@ -112,7 +112,7 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 
 - **契约文件**：`design/contract/<fqn>.vdmsl`，恰含 1 个模块，模块名把 fqn 的 `.` 换成 `_`（如 `checkout.ledger` → `checkout_ledger`），与无子元素 `#contract` 严格 1:1 对应（`contract.module`）。
 - **理论文件**：`design/theory/<module>.vdmsl`，恰含 1 个同名模块（`^[A-Za-z][A-Za-z0-9_]*$`，不含 `.`，不撞契约模块名、`"contract"` 或 `"Vdm"`），无 `state`/`operations`（`theory.module`），不绑 C4。
-- **解释变体**：同目录 `<文件名>@<解释名>.vdmsl`（如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同（`READ-1`、`READ-2`）。理论层放解释族成本最低：各解释写可执行显式体，示例图逐解释算出区分输入。
+- **解释变体**：同目录 `<文件名>@<解释名>.vdmsl`（如 `theory/retractable_delta@strict.vdmsl`、`contract/checkout.ledger@strict.vdmsl`），模块名与共用文件相同（`READ-1`、`READ-2`）。理论层放解释族成本最低：各解释写可执行显式体，用 `ssot eval` 逐解释求出区分输入（交互页 `examples:<M>` 亦按解释展示）。
 - **`imports` 与格式**：从持有者 `import` 且只列实际用到的名字，结构不为 `import` 画关系；遵守 `VDM-1` 三层无环分层；只写原生 `.vdmsl`，不嵌在 Markdown 里。
 
 ### VDM-4.1 按需可达与不透明类型编码
@@ -219,8 +219,8 @@ post RESULT;
 
 ## VDM-6 违反实例与显式函数边界核对
 
-- **违反实例范围**：仅针对 `pre`、`post`、`inv` 与 `law_*`。先看 `examples:<M>` 示例图（覆盖契约模块导出隐式操作与状态 `inv`，及理论模块导出函数 `pre` 与隐式函数 `post`）；示例图找不到结果、要研究别的情形，或要证伪未覆盖项（理论 `inv` 与 `law_*`、契约模块内函数的 `pre`/`post` 等）时，用 `ssot eval` 在原样规格求值。示例图列出多个允许结果时，逐个确认规格确实不该规定选哪个。
-- **显式函数边界值核对**：显式函数体只允许唯一值，不对体求违反实例（其 `pre` 仍求违反实例）。按 `SSOT-6`「已定」行核对边界输入算出的值：理论函数先看 `examples:<M>`，未覆盖边界与契约模块函数用 `ssot eval <design> <模块> '<函数>(<实参>)'` 求；期望值取自需求与说明注释，不从函数体推。
+- **违反实例范围**：仅针对 `pre`、`post`、`inv` 与 `law_*`。写作与评审时直接用 `ssot eval` 在原样规格求值核对违反实例并确认规格拒绝它；同一输入或调用允许多个结果时（参见 `spec.loose` 双见证），确认规格确实不该规定选哪个。
+- **显式函数边界值核对**：显式函数体只允许唯一值，不对体求违反实例（其 `pre` 仍求违反实例）。按 `SSOT-6`「已定」行用 `ssot eval <design> <模块> '<函数>(<实参>)'` 核对边界输入算出的值；期望值取自需求与说明注释，绝不从函数体反推。
 - **`ssot eval` 用法**：优先用边界值；`pre_op(实参, 前状态)`、`post_op(实参, 结果, 前状态, 后状态)`、`pre_<f>(...)`、`post_<f>(..., 结果)` 均可求：
 
 ```sh
@@ -238,9 +238,9 @@ ssot eval <design> checkout_ledger \
   - 测 `mk_<记录>` 等构造器不变式拒绝：VDMJ 以退出码 `1`（`kind: "error"`，如 VDMJ `4079` `Type invariant violated...`）拒绝非法构造，须核实报错编号/消息确源于该 `inv` 违例方可作拒绝裁决，不可把任意报错（`compileError`/`commandError` 或无关运行时错误）当作规格拒绝；
   - 退出码 `2` 为表达式非法或用法错误（`invalidExpression`/`usageError`）。
 
-## VDM-7 渲染图视图与轻量标注
+## VDM-7 交互页视图与轻量标注
 
-完整产物表与注释三层分工见 `GLOS-2`、`SERVE-3`、`SERVE-5`（`ssot render` 导出条件见 `ssot render --help`）：
+`ssot serve` 交互页呈现下述契约分区视图（完整 11 类页面与注释三层分工见 `GLOS-2`、`SERVE-3`、`SERVE-5`；理论与契约的写作、盲审全程不跑 `ssot render`，也不查看截图）：
 
 - **`layers`（契约分层）**：自上而下呈现 `business → architecture → store → theory`（空层省略），依赖箭头严格向下流入理论层。
 - **`theory:<M>`（理论代数）**：展示模块摘要、QuickCheck 证明义务态势、代数类型与 `inv`、纯折叠/推导函数、`law_*` 与 PO 徽章及导入它的契约模块链接。
@@ -289,7 +289,7 @@ ssot eval <design> checkout_ledger \
 
 - [ ] 无过程体（`dcl`/`:=`/循环）、无状态机进度字段、无调用方自报布尔标志，无直接应用隐式函数，无超过 4 个平铺参数或组合空间超限 PO
 - [ ] 每个 `or` 分支均显式约束全部 `ext wr` 分量（未变写 `x = x~`），分号符合 `VDM-0` 禁忌
-- [ ] 每条 `pre`/`post`/`inv`/`law_*` 已核对违反实例，每个显式函数已用 `examples:<M>`/`ssot eval` 核对边界值
+- [ ] 每条 `pre`/`post`/`inv`/`law_*` 已用 `ssot eval` 核对违反实例，每个显式函数已用 `ssot eval` 核对边界值，无缺乏 `REQ-*` 或可证伪担心支撑的过度建模
 - [ ] 三层无环依赖与 `VDM-4` Quint 降级限制全部满足
 
 > [!NOTE]

@@ -19,6 +19,7 @@ interface GherkinText {
   readonly restartOne: (lane: string, from: string, to: string) => string;
   readonly restartJoin: string;
   readonly restartFallback: (action: string | null) => string;
+  readonly crashEffect: (note: string) => string;
   readonly defaultActor: string;
   readonly callStep: (actor: string, contract: string, operation: string, args: string, result: string | null) => string;
   readonly systemActor: string;
@@ -114,9 +115,10 @@ const TEXT: { readonly [L in Locale]: GherkinText } = {
     traceInitial: (cells) => `系统处于初始状态（${cells.join("；")}）`,
     traceInitialAll: "所有参与角色与持久契约处于初始状态",
     stepPrefix: (step) => `第 ${step} 步：`,
-    restartOne: (lane, from, to) => `${lane} 崩溃重启（#${from} → #${to}，进程内状态丢失，持久契约与在途消息保留）`,
+    restartOne: (lane, from, to) => `${lane} 崩溃重启（#${from} → #${to}）`,
     restartJoin: "；",
     restartFallback: (action) => `${action ?? "进程"}崩溃重启`,
+    crashEffect: (note) => `，${note}`,
     defaultActor: "参与者",
     callStep: (actor, contract, operation, args, result) => `${actor} 调用「${contract}」的「${operation}」${args}${result !== null ? `，返回「${result}」` : ""}`,
     systemActor: "系统",
@@ -209,9 +211,10 @@ const TEXT: { readonly [L in Locale]: GherkinText } = {
     traceInitial: (cells) => `the system is in its initial state (${cells.join("; ")})`,
     traceInitialAll: "every participant and persistent contract is in its initial state",
     stepPrefix: (step) => `in step ${step}, `,
-    restartOne: (lane, from, to) => `${lane} crashes and restarts (#${from} → #${to}; in-process state is lost, persistent contracts and in-flight messages are kept)`,
+    restartOne: (lane, from, to) => `${lane} crashes and restarts (#${from} → #${to})`,
     restartJoin: "; ",
     restartFallback: (action) => `${action ?? "the process"} crashes and restarts`,
+    crashEffect: (note) => `; the crash ${note}`,
     defaultActor: "a participant",
     callStep: (actor, contract, operation, args, result) => `${actor} calls ${enQuoted(operation)}${args} on ${enQuoted(contract)}${result !== null ? `, which returns ${enQuoted(result)}` : ""}`,
     systemActor: "the system",
@@ -411,7 +414,8 @@ export function deriveTraceScenario(
       const desc = row.restarts.length > 0
         ? row.restarts.map((r) => t.restartOne(r.laneTitle, r.fromRun, r.toRun)).join(t.restartJoin)
         : t.restartFallback(row.actionTitle);
-      steps.push({ keyword: kw, text: `${stepPrefix}${desc}` });
+      const crash = row.crashNote === "" ? "" : t.crashEffect(row.crashNote);
+      steps.push({ keyword: kw, text: `${stepPrefix}${desc}${crash}` });
     } else if (row.call !== null) {
       const actor = `${row.actorName ?? t.defaultActor}${row.run ? ` #${row.run}` : ""}`;
       const args = row.call.argsPlain.length > 0 ? `(${row.call.argsPlain.join(", ")})` : "";

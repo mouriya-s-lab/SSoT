@@ -238,7 +238,8 @@ const ZH = {
   expand: "展开",
   beforeChange: "变更前：",
   restartRunPre: " 崩溃重启：运行 #",
-  restartNote: "（进程内进度丢失，持久契约与在途消息保留）",
+  crashNoteOpen: "（",
+  crashNoteClose: "）",
   processRestartParen: "（进程重启）",
   returnsLabel: "返回：",
   recvPre: "收到来自「",
@@ -506,7 +507,8 @@ const EN: typeof ZH = {
   expand: "expand",
   beforeChange: "Before: ",
   restartRunPre: " crashed and restarted: run #",
-  restartNote: " (in-process progress is lost; persistent contracts and in-flight messages are kept)",
+  crashNoteOpen: " (",
+  crashNoteClose: ")",
   processRestartParen: " (process restart)",
   returnsLabel: "Returns: ",
   recvPre: "Message from “",
@@ -2267,9 +2269,10 @@ function createDeepViewsController(ctx) {
         : (row.displaySeq !== null && row.displaySeq !== undefined ? row.displaySeq : playablePos);
 
       if (row.kind === "restart") {
-        var who = (row.restarts || []).map(function (r) {
-          return r.laneTitle + "${jsDouble(t.restartRunPre)}" + r.fromRun + " -> #" + r.toRun + "${jsDouble(t.restartNote)}";
-        }).join("${jsDouble(t.semicolon)}") || ((row.actionTitle || "${jsDouble(t.processRestart)}") + "${jsDouble(t.processRestartParen)}");
+        var who = ((row.restarts || []).map(function (r) {
+          return r.laneTitle + "${jsDouble(t.restartRunPre)}" + r.fromRun + " -> #" + r.toRun;
+        }).join("${jsDouble(t.semicolon)}") || ((row.actionTitle || "${jsDouble(t.processRestart)}") + "${jsDouble(t.processRestartParen)}")) +
+          (row.crashNote ? "${jsDouble(t.crashNoteOpen)}" + row.crashNote + "${jsDouble(t.crashNoteClose)}" : "");
         return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
           '<div class="cell-step" style="color:var(--wb-danger)"><span><span class="dv-step-prefix">${jsSingle(t.stepPre)}</span>' + esc(stepNum) + '<span class="dv-step-suffix">${jsSingle(t.stepPost)}</span></span><span class="dv-step-tag badge badge-danger">${jsSingle(t.crashRestartTag)}</span></div>' +
           '<div class="lane-stage' + (hasColumns ? "" : " no-state") + '" style="grid-column:2 / ' + (2 + laneCount) + '">' + guides + '<div class="lane-action"><div class="action-bar crash">' + icon("cross", 13) + '<span>' + esc(who) + '</span></div></div></div>' +

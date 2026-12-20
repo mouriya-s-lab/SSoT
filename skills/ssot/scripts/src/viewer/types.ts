@@ -362,6 +362,7 @@ export interface WorkbenchTraceStep {
   readonly sentMessages: readonly { readonly toLaneId: string; readonly toTitle: string; readonly toElementFqn: string | null; readonly labelPlain: string; readonly stale: string | null }[];
   readonly recvMessages: readonly { readonly fromLaneId: string; readonly fromTitle: string; readonly fromElementFqn: string | null; readonly labelPlain: string; readonly stale: string | null }[];
   readonly restarts: readonly { readonly laneId: string; readonly laneTitle: string; readonly elementFqn: string | null; readonly fromRun: string; readonly toRun: string }[];
+  readonly crashNote: string;
   readonly foldedItems: readonly { readonly step: number; readonly actionId: string; readonly actionTitle: string }[];
   readonly cells: readonly { readonly columnId: string; readonly columnTitle: string; readonly valuePlain: string; readonly prevPlain: string | null; readonly changed: boolean }[];
   readonly isFinal: boolean;

@@ -17,7 +17,7 @@ hide: true
 | 可读 | `theory/<T>.vdmsl` 及变体与已有解释名；`T` 所 `import` 理论模块的导出签名（`struct` 导出类型定义可读）；导入 `T` 的契约模块 `imports`/`exports` 及引用处 `pre`/`post`；`requirements.md` 相关原文与归属行；`check`/`eval`/`render` 输出 |
 | 可改 | `theory/<T>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `理论`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`；`ssot check <design>`（`--scope`/`--base` 按切片交付程序）；`ssot eval <design> <T> '<表达式>' [--bind …] [--reading <解释名>]`；`ssot render <design>`（多解释均加 `--reading <解释名>`） |
-| 输出 | 改动摘要与附着 `REQ-*`；`check` 结果、退出码与留下的 `info`；交 `ssot-requirement` 的编号（如有）；评审材料：`layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>`、设计目录与 `check` 诊断 |
+| 输出 | 改动摘要与附着 `REQ-*`；`check` 结果、退出码与留下的 `info`；交 `ssot-requirement` 的编号（如有）；评审材料：设计目录与 `check` 诊断 |
 | 上抛 | 见 `WTHY-4` |
 
 ## WTHY-1 核对准入护栏、状态与删除特例
@@ -79,5 +79,5 @@ hide: true
 - 需求与回答方：<附着/移除的 REQ-*、requirements.md 改动、交 ssot-requirement 的编号>
 - 检查结果：`ssot check` 退出码=`<0/1/3>`，本切片 error=0；留下的 `info`：<逐条列或无>
 - 越界核对：`--base <rev>` 归属说明（本切片保留 / 已撤越界 / 他人未动）
-- 评审材料（ssot render ID）：`layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>`；设计目录=`<path>`；`check` 诊断=<附或路径>
+- 评审材料：设计目录=`<path>`；`check` 诊断=<附或路径>
 ```

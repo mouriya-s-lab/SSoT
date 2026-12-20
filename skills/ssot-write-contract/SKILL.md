@@ -17,7 +17,7 @@ hide: true
 | 可读 | `E` 在 `structure/*.c4` 的标题/描述/标签/关系；`reason` 点名的 `REQ-*` 与本模块已附着编号在 `requirements.md` 里的原文与归属行；理论与其他契约模块的导出签名（`struct` 导出类型定义可读）；引用 `M` 的行为模块引用处；本模块及变体；`check`/`eval`/`render` 输出 |
 | 可改 | `contract/<E 的 fqn>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `契约`（移空时写 `尚未形式化`；不改原文与片段） |
 | 可运行 | `ssot gen <design>`（多解释禁止传 `--reading`）；`ssot check <design> --scope <V>`（交付前加 `--base <起点>`）；`ssot eval <design> <M> '<表达式>'` 与 `ssot render <design>`（多解释均加 `--reading <解释名>`，依据 `READ-3`） |
-| 输出 | 改动摘要（含各变体解释）与附着 `REQ-*`；`check --scope` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：`layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时）、设计目录与 `check --scope <V>` 诊断 |
+| 输出 | 改动摘要（含各变体解释）与附着 `REQ-*`；`check --scope` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：设计目录与 `check --scope <V>` 诊断 |
 | 上抛 | 见 `WCTR-4` |
 
 ## WCTR-1 核对承诺边界、状态与删除特例
@@ -81,5 +81,5 @@ hide: true
 - 需求与回答方：<附着/移除的 REQ-*、requirements.md 改动、交 ssot-requirement 的编号>
 - 检查结果：`ssot check --scope <V>` 退出码=`<0/1/3>`，本切片 error=0；留下的 `info`：<逐条列或无>
 - 越界核对：`--base <rev>` 归属说明（本切片保留 / 已撤越界 / 他人未动）
-- 评审材料（ssot render ID）：`layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 state 时）；设计目录=`<path>`；`check --scope <V>` 诊断=<附或路径>
+- 评审材料：设计目录=`<path>`；`check --scope <V>` 诊断=<附或路径>
 ```

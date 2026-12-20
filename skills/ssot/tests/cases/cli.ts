@@ -145,11 +145,10 @@ async function verifyMissingJava(): Promise<number> {
   const home = mkdtempSync("/tmp/ssot-cli-nojava-");
   try {
     symlinkSync(process.execPath, join(bin, "bun"));
-    for (const tool of ["git", "node"]) {
+    for (const tool of ["adeck", "git", "node"]) {
       const found = Bun.which(tool);
       if (found !== null) symlinkSync(found, join(bin, tool));
     }
-    symlinkSync(join(import.meta.dir, "..", "adeck", "adeck"), join(bin, "adeck"));
     const design = join(home, "design");
     cpSync(BASE, design, { recursive: true });
     const env = { PATH: [bin, delimiter].join("") };

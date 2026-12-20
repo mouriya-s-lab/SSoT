@@ -47,6 +47,7 @@ import { verifyChangesCommand, verifyChangesReadings } from "./cases/changes";
 import { verifyChangesBoundarySamples, verifyChangesInvariantPremises, verifyChangesSamplingMarker, verifyChangesStateInitCall, verifyChangesStateInvariant, verifyChangesTokenExpansion, verifyChangesUnifiedRule, verifyChangesUnsampled } from "./cases/changes-rule";
 import { mutations as purefn, verifications as purefnVerifications, verifyGenNames, verifyPureFunctionDifferential, verifyPureFunctionFallback, verifyPureFunctionForms } from "./cases/purefn";
 import { surfaceCases } from "./cases/changes-surface";
+import { patchCases } from "./cases/patch";
 import { verifyManuals } from "./cases/manuals";
 import { verifyLocaleUtf8 } from "./cases/locale";
 import { verifyEnglishPage } from "./cases/english";
@@ -705,5 +706,6 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       },
     },
     ...surfaceCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
+    ...patchCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
   ];
 }

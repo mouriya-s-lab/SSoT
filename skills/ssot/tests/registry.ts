@@ -416,7 +416,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     {
       id: "trace-story",
       run: async (): Promise<Outcome> =>
-        settled("trace-story", await verifyTraceStory(), (checks) => `${checks} 项轨迹图保留可见步收到或读取的跨参与者消息的发送步、无关背景步仍折叠、调用参数保留集合与记录的 {}、状态列按所属契约词表译出（静态页与 workbench）断言通过`),
+        settled("trace-story", await verifyTraceStory(), (checks) => `${checks} 项轨迹图只把一方放入、另一方取出的线画成消息且保留其发送步、一方自有他方只读的状态不算消息、崩溃带按崩溃动作列出清空与保留的线、无关背景步仍折叠、调用参数保留集合与记录的 {}、状态列按所属契约词表译出（静态页、workbench 与 Gherkin）断言通过`),
     },
     {
       id: "cover-safety-render",

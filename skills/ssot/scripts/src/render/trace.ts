@@ -50,10 +50,17 @@ export interface TraceRestart {
   readonly to: string;
 }
 
+export interface TraceCrash {
+  readonly cleared: readonly string[];
+  readonly reset: readonly string[];
+  readonly changed: readonly string[];
+  readonly kept: readonly string[];
+}
+
 export type TraceRow =
   | { readonly kind: "initial"; readonly cells: readonly TraceCell[] }
   | { readonly kind: "step"; readonly step: number; readonly lane: string; readonly run?: string | null; readonly action: string; readonly call: TraceCall | null; readonly cells: readonly TraceCell[]; readonly final: boolean }
-  | { readonly kind: "restart"; readonly step: number; readonly action: string; readonly restarts: readonly TraceRestart[]; readonly cells: readonly TraceCell[]; readonly final: boolean }
+  | { readonly kind: "restart"; readonly step: number; readonly action: string; readonly restarts: readonly TraceRestart[]; readonly crash: TraceCrash; readonly cells: readonly TraceCell[]; readonly final: boolean }
   | { readonly kind: "folded"; readonly steps: readonly number[]; readonly actions: readonly string[] };
 
 export interface TraceMessage {
@@ -110,6 +117,9 @@ export function itfText(v: ItfValue, variants: VariantNames): string {
 
 interface TraceText {
   readonly empty: string;
+  readonly crashGroups: { readonly [G in keyof TraceCrash]: (lines: string) => string };
+  readonly crashListJoin: string;
+  readonly crashGroupJoin: string;
   readonly staleRun: (sent: string, now: string | null) => string;
   readonly crashLaneSub: (id: string) => string;
   readonly contractLaneSub: string;
@@ -124,6 +134,9 @@ interface TraceText {
 const TEXT: { readonly [L in Locale]: TraceText } = {
   zh: {
     empty: "空",
+    crashGroups: { cleared: (l) => `清空 ${l}`, reset: (l) => `重置 ${l}`, changed: (l) => `改写 ${l}`, kept: (l) => `保留 ${l}` },
+    crashListJoin: "、",
+    crashGroupJoin: "；",
     staleRun: (sent, now) => `发出它的运行 #${sent} 已退出（现在是 #${now}）`,
     crashLaneSub: (id) => `${id} · 会崩溃重启`,
     contractLaneSub: "契约盒子",
@@ -136,6 +149,9 @@ const TEXT: { readonly [L in Locale]: TraceText } = {
   },
   en: {
     empty: "empty",
+    crashGroups: { cleared: (l) => `clears ${l}`, reset: (l) => `resets ${l}`, changed: (l) => `rewrites ${l}`, kept: (l) => `keeps ${l}` },
+    crashListJoin: ", ",
+    crashGroupJoin: "; ",
     staleRun: (sent, now) => `the run #${sent} that sent it has exited (now #${now})`,
     crashLaneSub: (id) => `${id} · may crash and restart`,
     contractLaneSub: "Contract module",
@@ -147,6 +163,12 @@ const TEXT: { readonly [L in Locale]: TraceText } = {
     witnessSource: (seed, target) => `the trace in which the targeted simulation of ssot check (seed ${seed}) first reached ${target}`,
   },
 };
+
+export function traceCrashText(locale: Locale, crash: TraceCrash, title: (line: string) => string): string {
+  const t = TEXT[locale];
+  const groups: readonly (keyof TraceCrash)[] = ["cleared", "reset", "changed", "kept"];
+  return groups.flatMap((g) => crash[g].length === 0 ? [] : [t.crashGroups[g](crash[g].map(title).join(t.crashListJoin))]).join(t.crashGroupJoin);
+}
 
 export function traceValueText(locale: Locale, text: string, quotes: ReadonlyMap<string, string>): string {
   const empty = TEXT[locale].empty;
@@ -216,6 +238,13 @@ interface Pending {
   readonly channel: string;
 }
 
+interface Delivery {
+  readonly via: "taken" | "read";
+  readonly put: Pending;
+  readonly step: number;
+  readonly receiver: string;
+}
+
 export function projectTrace(input: TraceInput): TraceDiagram {
   const { trace, participants, composition, variants } = input;
   const t = TEXT[input.locale];
@@ -238,9 +267,9 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     const p = actor.get(e.step);
     if (p !== undefined) (touch.get(e.wire) ?? touch.set(e.wire, new Set()).get(e.wire)!).add(p.id);
   }
-  const messageVars = [...touch].filter(([, ps]) => ps.size >= 2).map(([wire]) => wire).sort();
+  const sharedVars = [...touch].filter(([, ps]) => ps.size >= 2).map(([wire]) => wire).sort();
   const readers = new Map<string, Set<string>>();
-  for (const e of composition.edges) if (e.kind === "take" && messageVars.includes(e.wire)) (readers.get(e.wire) ?? readers.set(e.wire, new Set()).get(e.wire)!).add(e.step);
+  for (const e of composition.edges) if (e.kind === "take" && sharedVars.includes(e.wire)) (readers.get(e.wire) ?? readers.set(e.wire, new Set()).get(e.wire)!).add(e.step);
   const callAtomsIn = (s: readonly ItfState[], k: number): Set<string> => {
     const v = input.callVar === null ? undefined : s[k]!.vars.get(input.callVar);
     return v === undefined ? new Set() : atoms(v, new Set());
@@ -267,16 +296,16 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   });
   const restarts = (k: number): TraceRestart[] => restartsIn(states, k);
 
-  const follow = (s: readonly ItfState[]): { readonly delivered: readonly { readonly put: Pending; readonly step: number; readonly receiver: string }[]; readonly open: readonly Pending[] } => {
+  const follow = (s: readonly ItfState[]): { readonly delivered: readonly Delivery[]; readonly open: readonly Pending[] } => {
     const pending = new Map<string, Map<string, Pending>>();
-    const delivered: { put: Pending; step: number; receiver: string }[] = [];
+    const delivered: Delivery[] = [];
     const read = new Set<Pending>();
     for (let k = 1; k < s.length; k++) {
       const action = resolveAction(s[k]!) ?? "?";
       const p = actor.get(action);
       const restarting = restartsIn(s, k).length > 0 || restartActions.has(action);
       const reader = p !== undefined && !restarting && [...readers.values()].some((steps) => steps.has(action)) ? { lane: p.id, atoms: effectAtoms(s, k) } : null;
-      for (const name of messageVars) {
+      for (const name of sharedVars) {
         const before = channels(s[k - 1]!, name, namesOf(name)), after = channels(s[k]!, name, namesOf(name));
         for (const [channel, now] of after) {
           const was = before.get(channel) ?? [];
@@ -286,7 +315,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
             if (nowKeys.has(e.key)) continue;
             const put = open.get(e.key);
             open.delete(e.key);
-            if (put !== undefined && !restarting && p !== undefined && p.id !== put.lane) delivered.push({ put, step: k, receiver: p.id });
+            if (put !== undefined && !restarting && p !== undefined && p.id !== put.lane) delivered.push({ via: "taken", put, step: k, receiver: p.id });
           }
           for (const e of now) {
             if (wasKeys.has(e.key) || restarting || p === undefined) continue;
@@ -296,16 +325,17 @@ export function projectTrace(input: TraceInput): TraceDiagram {
           for (const put of open.values()) {
             if (read.has(put) || put.lane === reader.lane || ![...atoms(put.element.value, new Set())].some((x) => reader.atoms.has(x))) continue;
             read.add(put);
-            delivered.push({ put, step: k, receiver: reader.lane });
+            delivered.push({ via: "read", put, step: k, receiver: reader.lane });
           }
         }
       }
     }
-    return { delivered, open: [...pending.values()].flatMap((m) => [...m.values()].filter((put) => !read.has(put))) };
+    return { delivered, open: [...pending.values()].flatMap((m) => [...m.values()]) };
   };
   const routes = new Map<string, Set<string>>();
   for (const t of [...input.corpus, trace]) {
     for (const d of follow(t.states).delivered) {
+      if (d.via === "read") continue;
       const key = `${d.put.channel}\u0000${d.put.lane}`;
       (routes.get(key) ?? routes.set(key, new Set()).get(key)!).add(d.receiver);
     }
@@ -316,8 +346,9 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     return put.run !== null && now !== put.run ? t.staleRun(put.run, now) : null;
   };
   const followed = follow(states);
-  const found: (TraceMessage & { readonly keys: ReadonlySet<string> })[] = [
+  const found: (TraceMessage & { readonly via: Delivery["via"]; readonly keys: ReadonlySet<string> })[] = [
     ...followed.delivered.map((d) => ({
+      via: d.via,
       from: { lane: d.put.lane, step: d.put.step },
       to: { lane: d.receiver, step: d.step },
       label: `${d.put.channel} ${d.put.element.label}`,
@@ -327,6 +358,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     ...followed.open.flatMap((put) => {
       const receivers = [...(routes.get(`${put.channel}\u0000${put.lane}`) ?? [])];
       return receivers.length !== 1 ? [] : [{
+        via: "taken" as const,
         from: { lane: put.lane, step: put.step },
         to: { lane: receivers[0]!, step: null },
         label: `${put.channel} ${put.element.label}`,
@@ -415,12 +447,25 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     }
   }
   const byRoute = new Map<string, (typeof found)[number]>();
-  for (const m of found.filter((x) => kept.has(x))) {
+  for (const m of found.filter((x) => kept.has(x) && x.via === "taken")) {
     const key = `${m.from.lane}\u0000${m.from.step}\u0000${m.to.lane}\u0000${m.to.step}`;
     const prior = byRoute.get(key);
     if (prior === undefined || m.label.length > prior.label.length) byRoute.set(key, m);
   }
   const messages = [...byRoute.values()];
+
+  const lines = [...states[0]!.vars.keys()].filter((name) => name !== input.callVar && ![...runVars.values()].includes(name)).sort();
+  const crashAt = (k: number, action: string): TraceCrash => {
+    const writes = new Map(composition.edges.flatMap((e) => (e.kind === "put" || e.kind === "update") && e.step === action ? [[e.wire, e.kind] as const] : []));
+    const crash: { cleared: string[]; reset: string[]; changed: string[]; kept: string[] } = { cleared: [], reset: [], changed: [], kept: [] };
+    for (const line of lines) {
+      const before = states[k - 1]!.vars.get(line), after = states[k]!.vars.get(line);
+      const same = (before === undefined ? "—" : itfText(before, LOCAL_NAMES)) === (after === undefined ? "—" : itfText(after, LOCAL_NAMES));
+      if (writes.get(line) === "put") (elements(after, LOCAL_NAMES)?.length === 0 ? crash.cleared : crash.reset).push(line);
+      else (same ? crash.kept : crash.changed).push(line);
+    }
+    return crash;
+  };
 
   const rows: TraceRow[] = [{ kind: "initial", cells: cellsAt(0) }];
   let folded: number[] = [];
@@ -434,7 +479,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     flush();
     const action = resolveAction(states[k]!) ?? "?";
     const restart = restarts(k);
-    if (restart.length > 0 || restartActions.has(action)) rows.push({ kind: "restart", step: k, action, restarts: restart, cells: cellsAt(k), final: k === last });
+    if (restart.length > 0 || restartActions.has(action)) rows.push({ kind: "restart", step: k, action, restarts: restart, crash: crashAt(k, action), cells: cellsAt(k), final: k === last });
     else {
       const p = actor.get(action);
       if (p === undefined) throw new Error(`${input.module} 的动作 ${action} 没有参与者`);
@@ -469,7 +514,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
         detail: target.falsified.flatMap((f) => f.comment),
         question: null,
         source: t.violationSource(input.seed),
-        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
+        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, via: __, ...m }) => m), runs,
       };
     case "witness":
       return {
@@ -478,7 +523,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
         detail: target.comment,
         question: t.witnessQuestion,
         source: t.witnessSource(input.seed, target.name),
-        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, ...m }) => m), runs,
+        lanes, columns: input.columns, focus: [...focus].sort(), rows, messages: messages.map(({ keys: _, via: __, ...m }) => m), runs,
       };
     default:
       return assertNever(target);

@@ -8,7 +8,7 @@ import type { Locale } from "../locale";
 import { type ExamplesDiagram, caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
 import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
-import { type TraceDiagram, columnVariable, traceCellText, traceValueText } from "./trace";
+import { type TraceDiagram, columnVariable, traceCellText, traceCrashText, traceValueText } from "./trace";
 import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 import type { GherkinScenarioKind, WorkbenchGherkinFeature, WorkbenchGherkinScenario } from "../viewer/types";
@@ -425,6 +425,7 @@ interface HtmlText {
   readonly stateKey: (label: string) => string;
   readonly initialState: string;
   readonly restart: (lane: string, from: string, to: string) => string;
+  readonly crashEffect: (note: string) => string;
   readonly processRestart: (action: string) => string;
   readonly returns: (value: string) => string;
   readonly received: (lane: string, label: string, stale: string | null) => string;
@@ -609,7 +610,8 @@ const TEXT: { readonly [L in Locale]: HtmlText } = {
     folded: (count, first, last, names) => `已折叠 ${count} 步无关步骤（原第 ${first}${last !== null ? `–${last}` : ""} 步：${names}）`,
     stateKey: (label) => `${label}：`,
     initialState: "初始状态",
-    restart: (lane, from, to) => `${lane} 崩溃重启：运行 #${from} → #${to}（进程内进度丢失，持久契约与在途消息保留）`,
+    restart: (lane, from, to) => `${lane} 崩溃重启：运行 #${from} → #${to}`,
+    crashEffect: (note) => `（${note}）`,
     processRestart: (action) => `${action}（进程重启）`,
     returns: (value) => `返回：${value}`,
     received: (lane, label, stale) => `收到来自「${lane}」的消息：${label}${stale !== null ? `（${stale}）` : ""}`,
@@ -792,7 +794,8 @@ const TEXT: { readonly [L in Locale]: HtmlText } = {
     folded: (n, first, last, names) => `Folded ${count(n, "unrelated step", "unrelated steps")} (original ${last !== null ? `steps ${first}–${last}` : `step ${first}`}: ${names})`,
     stateKey: (label) => `${label}:`,
     initialState: "Initial state",
-    restart: (lane, from, to) => `${lane} crashed and restarted: run #${from} → #${to} (in-process progress lost; persistent contracts and in-flight messages kept)`,
+    restart: (lane, from, to) => `${lane} crashed and restarted: run #${from} → #${to}`,
+    crashEffect: (note) => ` (${note})`,
     processRestart: (action) => `${action} (process restart)`,
     returns: (value) => `Returns: ${value}`,
     received: (lane, label, stale) => `Received a message from “${lane}”: ${label}${stale !== null ? ` (${stale})` : ""}`,
@@ -1912,7 +1915,8 @@ export function traceHtml(
       case "restart": {
         stepSeq++;
         estimated += 68;
-        const who = row.restarts.map((r) => t.restart(laneName(r.lane), r.from, r.to)).join(t.clauseJoin) || t.processRestart(actionLabel(row.action));
+        const note = traceCrashText(locale, row.crash, colLabel);
+        const who = (row.restarts.map((r) => t.restart(laneName(r.lane), r.from, r.to)).join(t.clauseJoin) || t.processRestart(actionLabel(row.action))) + (note === "" ? "" : t.crashEffect(note));
         const stateCells = hasColumns
           ? `<div class="cell-state">${diagram.columns.map((c, i) => {
               const cell = row.cells[i]!;

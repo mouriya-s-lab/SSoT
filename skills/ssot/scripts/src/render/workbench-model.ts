@@ -49,7 +49,7 @@ import {
 import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary, stateQuotes } from "./glossary";
 import type { LayerTier } from "./layers";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
-import { type TraceDiagram, columnVariable, traceCellText, traceValueText } from "./trace";
+import { type TraceDiagram, columnVariable, traceCellText, traceCrashText, traceValueText } from "./trace";
 import { projectTypes } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 
@@ -1488,6 +1488,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               sentMessages: [],
               recvMessages: [],
               restarts: [],
+              crashNote: "",
               foldedItems: [],
               cells: trace.columns.map((c, i) => ({
                 columnId: c,
@@ -1520,6 +1521,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
               sentMessages: [],
               recvMessages: [],
               restarts: [],
+              crashNote: "",
               foldedItems,
               cells: [],
               isFinal: false,
@@ -1552,6 +1554,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                 fromRun: r.from,
                 toRun: r.to,
               })),
+              crashNote: traceCrashText(locale, row.crash, colTitleOf),
               foldedItems: [],
               cells: trace.columns.map((c, i) => ({
                 columnId: c,
@@ -1609,6 +1612,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
                 stale: m.stale,
               })),
               restarts: [],
+              crashNote: "",
               foldedItems: [],
               cells: trace.columns.map((c, i) => ({
                 columnId: c,

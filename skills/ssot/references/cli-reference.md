@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 56 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码的处置、`ssot changes` 的定类算法与 57 项诊断 ID。各命令的用法、选项、参数校验、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <命令> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -62,7 +62,7 @@
 
 ## CLI-5 全量诊断 ID 索引
 
-以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 56 项诊断 ID。
+以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 57 项诊断 ID。
 
 ### 编译与解释变体（4 项）
 
@@ -116,7 +116,7 @@
 | `gen.fresh` | error | `.gen/structure*.json` 或 `.gen/contract*.qnt` 缺失或落后于源文件 | `.gen/structure*` 归 `ssot-write-level`（`index`）；`.gen/contract*` 归 `ssot-write-contract`（`global`） |
 | `po.unknown` | info | 证明义务状态为 `UNPROVED`、`MAYBE`、`UNCHECKED` 或 `TIMEOUT` | 评审与对应写作 skill 判断 |
 
-### 行为与回放（15 项）
+### 行为与回放（16 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -125,6 +125,7 @@
 | `behavior.assume` | error | 行为模块中声明了 `assume` 语句 | `ssot-write-behavior` |
 | `behavior.init` | error | Quint `init` 未用 `<模块>::initial` 直接初始化契约状态变量 | `ssot-write-behavior` |
 | `behavior.participant` | error | `participant_<id>` 非法、动作未归属或重复归属参与者；`step` 非顶层 `any { ... }` 分发或单动作直接调用（`all { a, b }`、`if ... else`、内联 `all` 或经 `any` 动作包裹）；或 `run_<id>` 非整数状态变量 | `ssot-write-behavior` |
+| `behavior.dead-action` | error | 可运行行为模块 `step` 分发的具名动作在模拟与覆盖轨迹中 0 次命中（删除悬空动作、修正永假守卫或补充覆盖目标） | `ssot-write-behavior`（`<模块名>`） |
 | `behavior.run` | error | Quint 模拟失败、违反 `val safety` 或定向见证模拟失败 | `ssot-write-behavior` |
 | `replay.initial` | error | 回放轨迹初态（第 0 步）不等于 VDM `state init` 初值 | `ssot-write-behavior` |
 | `replay.pre` | error | 回放调用时 VDM `pre_<操作>` 为假（或前置/构造错） | `ssot-write-behavior` |

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSsot, startSsotServe } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import { type Check, type Verdict, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -41,7 +42,7 @@ function seedReadings(dir: string): string {
 }
 
 function twoReadings(prefix: string): string {
-  return seedReadings(realpathSync(mkdtempSync(`/tmp/ssot-reading-${prefix}-`)));
+  return seedReadings(realpathSync(scratchDir(`ssot-reading-${prefix}-`)));
 }
 
 interface EvalOutput {
@@ -102,7 +103,7 @@ async function readingCheck(ok: Check): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  const bad = realpathSync(mkdtempSync("/tmp/ssot-reading-name-"));
+  const bad = realpathSync(scratchDir("ssot-reading-name-"));
   try {
     cpSync(BASE, bad, { recursive: true });
     writeFileSync(join(bad, "requirements.md"), "- REQ-1 下单\n");
@@ -122,7 +123,7 @@ async function readingCheck(ok: Check): Promise<void> {
     rmSync(bad, { recursive: true, force: true });
   }
 
-  const root = realpathSync(mkdtempSync("/tmp/ssot-reading-base-"));
+  const root = realpathSync(scratchDir("ssot-reading-base-"));
   try {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
@@ -226,7 +227,7 @@ async function readingCommands(ok: Check): Promise<void> {
 
     const renderUsage = await ssot(["render", dir]);
     ok(renderUsage.code === 2 && renderUsage.out.includes("loose、strict"), `有解释时 render 必须 --reading：\n${renderUsage.out}`);
-    const out = mkdtempSync("/tmp/ssot-reading-render-");
+    const out = scratchDir("ssot-reading-render-");
     const strictC4 = join(dir, "structure/model@strict.c4");
     try {
       const render = await ssot(["render", dir, "--reading", "strict", "--out", out]);
@@ -286,7 +287,7 @@ end pricing
 export const verifyReadingMerge = (): Promise<Verdict> => guarded(readingMerge);
 
 async function readingMerge(ok: Check): Promise<void> {
-  const dir = realpathSync(mkdtempSync("/tmp/ssot-reading-merge-"));
+  const dir = realpathSync(scratchDir("ssot-reading-merge-"));
   try {
     cpSync(BASE, dir, { recursive: true });
     mkdirSync(join(dir, "theory"));
@@ -383,7 +384,7 @@ async function readingStatus(ok: Check): Promise<void> {
 export const verifyReadingDeadline = (): Promise<Verdict> => guarded(readingDeadline);
 
 async function readingDeadline(ok: Check): Promise<void> {
-  const dir = realpathSync(mkdtempSync("/tmp/ssot-reading-deadline-"));
+  const dir = realpathSync(scratchDir("ssot-reading-deadline-"));
   try {
     cpSync(BASE, dir, { recursive: true });
     rmSync(join(dir, ".gen"), { recursive: true, force: true });
@@ -420,8 +421,8 @@ const untimed = (text: string): string => text.replace(/\d+ms/g, "0ms").replace(
 
 async function readingEquals(ok: Check): Promise<void> {
   const dir = twoReadings("equals");
-  const root = realpathSync(mkdtempSync("/tmp/ssot-reading-equals-repo-"));
-  const out = mkdtempSync("/tmp/ssot-reading-equals-out-");
+  const root = realpathSync(scratchDir("ssot-reading-equals-repo-"));
+  const out = scratchDir("ssot-reading-equals-out-");
   try {
     const repo = join(root, "design");
     seedReadings(repo);
@@ -534,7 +535,7 @@ function pagePayload(html: string): string {
 export const verifyReadingServe = (): Promise<Verdict> => guarded(readingServe);
 
 async function readingServe(ok: Check): Promise<void> {
-  const root = realpathSync(mkdtempSync("/tmp/ssot-reading-serve-"));
+  const root = realpathSync(scratchDir("ssot-reading-serve-"));
   const project = join(root, "project");
   const design = join(project, "design");
   mkdirSync(design, { recursive: true });

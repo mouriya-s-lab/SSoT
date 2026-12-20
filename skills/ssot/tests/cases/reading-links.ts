@@ -1,6 +1,7 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { type Verdict, guarded } from "../verdict";
@@ -52,7 +53,7 @@ function git(dir: string, args: readonly string[]): Ran {
 }
 
 function design(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(`/tmp/ssot-links-${prefix}-`));
+  const dir = realpathSync(scratchDir(`ssot-links-${prefix}-`));
   cpSync(BASE, dir, { recursive: true });
   mkdirSync(join(dir, "theory"));
   writeFileSync(join(dir, "theory", "tt.vdmsl"), TT);
@@ -84,7 +85,7 @@ interface Observed {
 
 async function observe(dir: string): Promise<Observed> {
   const gen = await ssot(["gen", dir]);
-  const out = mkdtempSync("/tmp/ssot-links-render-");
+  const out = scratchDir("ssot-links-render-");
   try {
     const [check, status, explain, render, evaluated] = await Promise.all([
       ssot(["check", dir]),
@@ -142,7 +143,7 @@ const EXTRA_STRUCTURE = `model {
 `;
 
 function structureDesign(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(`/tmp/ssot-structlinks-${prefix}-`));
+  const dir = realpathSync(scratchDir(`ssot-structlinks-${prefix}-`));
   cpSync(BASE, dir, { recursive: true });
   return dir;
 }
@@ -166,7 +167,7 @@ interface ObservedStructure {
 
 async function observeStructure(dir: string): Promise<ObservedStructure> {
   const gen = await ssot(["gen", dir]);
-  const out = mkdtempSync("/tmp/ssot-structlinks-render-");
+  const out = scratchDir("ssot-structlinks-render-");
   try {
     const [check, status, render] = await Promise.all([ssot(["check", dir]), ssot(["status", dir]), ssot(["render", dir, "--out", out])]);
     return { gen, structureJson: readFileSync(join(dir, ".gen", "structure.json"), "utf8"), check, status, render };
@@ -179,7 +180,7 @@ export function verifyStructureLinks(): Promise<Verdict> {
   return guarded(async (ok) => {
     const clean = structureDesign("clean");
     const linked = structureDesign("linked");
-    const outside = realpathSync(mkdtempSync("/tmp/ssot-structlinks-outside-"));
+    const outside = realpathSync(scratchDir("ssot-structlinks-outside-"));
     try {
       writeFileSync(join(clean, "structure", "extra.c4"), EXTRA_STRUCTURE);
       writeFileSync(join(outside, "extra.c4"), EXTRA_STRUCTURE);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Baseline, FixtureMutation } from "../run";
@@ -8,6 +8,7 @@ import type { StatusCase } from "../status";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
 import { startSsotServe } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const example: Baseline = { design: "example", committed: [], removed: [] };
 const REQS = "requirements.md";
@@ -327,7 +328,7 @@ function plantReferences(design: string): void {
 }
 
 export async function verifyRequirementRefsRender(): Promise<number> {
-  const root = mkdtempSync("/tmp/ssot-req-render-");
+  const root = scratchDir("ssot-req-render-");
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
   Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });

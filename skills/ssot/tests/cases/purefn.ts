@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { quintTypecheckText } from "../../scripts/src/compile/quint";
 import { QUINT_BUILTIN_OPERATOR_NAMES, QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS, isQuintValueNameTaken } from "../../scripts/src/gen/quint-names";
 import { DATA, loadQuintRuntime, quintCommand } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { counted, guarded, type Verdict, type VerifyCase } from "../verdict";
@@ -669,7 +670,7 @@ function quintOutcomes(out: string): readonly QuintOutcome[] {
 
 export const verifyPureFunctionDifferential = (): Promise<Verdict> =>
   counted(async () => {
-    const dir = mkdtempSync("/tmp/ssot-purefn-");
+    const dir = scratchDir("ssot-purefn-");
     try {
       return await differential(dir);
     } finally {
@@ -1173,7 +1174,7 @@ function failures(out: string): string {
 }
 
 async function checkForms(): Promise<number> {
-  const dir = mkdtempSync("/tmp/ssot-purefn-forms-");
+  const dir = scratchDir("ssot-purefn-forms-");
   cpSync(BASE, dir, { recursive: true });
   mkdirSync(join(dir, "theory"), { recursive: true });
   for (const m of FORM_MODULES) writeFileSync(join(dir, "theory", `${m.name}.vdmsl`), m.text);
@@ -1253,7 +1254,7 @@ end residual
 `;
 
 async function checkFallback(): Promise<void> {
-  const dir = mkdtempSync("/tmp/ssot-purefn-fallback-");
+  const dir = scratchDir("ssot-purefn-fallback-");
   cpSync(BASE, dir, { recursive: true });
   mkdirSync(join(dir, "theory"), { recursive: true });
   writeFileSync(join(dir, "theory", "residual.vdmsl"), RESIDUAL);
@@ -1286,7 +1287,7 @@ export const verifyPureFunctionFallback = (): Promise<Verdict> =>
   });
 
 async function checkGenNames(): Promise<void> {
-  const dir = mkdtempSync("/tmp/ssot-gen-names-");
+  const dir = scratchDir("ssot-gen-names-");
   cpSync(BASE, dir, { recursive: true });
   const api = join(dir, "contract", "shop.api.vdmsl");
   const text = readFileSync(api, "utf8");
@@ -1327,7 +1328,7 @@ async function inBatches<T, R>(items: readonly T[], size: number, f: (item: T) =
 
 export const verifyQuintValueNames = (): Promise<Verdict> =>
   guarded(async (ok) => {
-    const dir = mkdtempSync("/tmp/ssot-purefn-names-");
+    const dir = scratchDir("ssot-purefn-names-");
     try {
       const table = readFileSync(join(QUINT_DIST, "names", "base.js"), "utf8");
       const start = table.indexOf("exports.builtinNames = [");
@@ -1401,7 +1402,7 @@ function stateOrderModules(qnt: string): ReadonlyMap<string, string> {
 
 async function checkStateOrderDesign(element: "api" | "zapi"): Promise<{ readonly api: string; readonly ledger: string }> {
   const label = `shop.${element}`;
-  const dir = mkdtempSync(`/tmp/ssot-state-order-${element}-`);
+  const dir = scratchDir(`ssot-state-order-${element}-`);
   try {
     mkdirSync(join(dir, "structure"));
     mkdirSync(join(dir, "contract"));
@@ -1439,7 +1440,7 @@ export const verifyStateOrder = (): Promise<Verdict> =>
   });
 
 async function checkCrossModuleAlias(): Promise<number> {
-  const dir = mkdtempSync("/tmp/ssot-purefn-alias-");
+  const dir = scratchDir("ssot-purefn-alias-");
   try {
     cpSync(BASE, dir, { recursive: true });
     for (const e of aliasDesign) {

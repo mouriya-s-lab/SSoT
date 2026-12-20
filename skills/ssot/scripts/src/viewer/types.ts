@@ -1,4 +1,5 @@
 import type { Severity } from "../diag";
+import type { JsonObject } from "../json";
 import type { AccessTable } from "../render/access";
 import type { C4NodeKind } from "../render/c4";
 import type { CompositionDiagram } from "../render/composition";
@@ -482,4 +483,19 @@ export interface SerializedSite {
   readonly sections: readonly { readonly id: Section; readonly name: string }[];
   readonly diagrams: readonly SerializedDiagram[];
   readonly workbench: WorkbenchModel | null;
+  readonly patch: PatchState | null;
 }
+
+export interface PatchedPage {
+  readonly ghost: boolean;
+  readonly models: {
+    readonly before: JsonObject | null;
+    readonly after: JsonObject | null;
+    readonly both: JsonObject | null;
+  } | null;
+}
+
+export type PatchState =
+  | { readonly kind: "ok"; readonly base: string; readonly head: string; readonly diagrams: Readonly<Record<string, PatchedPage>> }
+  | { readonly kind: "stale"; readonly base: string; readonly head: string }
+  | { readonly kind: "invalid"; readonly message: string };

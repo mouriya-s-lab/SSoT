@@ -13,6 +13,7 @@ import {
 } from "./compile/vdm";
 import { type Diagnostic, assertNever, global } from "./diag";
 import { generateSettled } from "./gen/settle";
+import { type JsonLike, sha256Version } from "./json";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import { type Participant, projectParticipants } from "./participants";
 import { filesIn } from "./readings";
@@ -159,9 +160,6 @@ interface VdmToken {
   readonly isIdent: boolean;
 }
 
-type JsonPrimitive = null | boolean | number | string;
-type JsonLike = JsonPrimitive | readonly JsonLike[] | { readonly [key: string]: JsonLike | undefined };
-
 interface RawIrRecord {
   readonly [key: string]: unknown;
 }
@@ -215,26 +213,6 @@ export function formatExplainSummaryLine(summary: {
   ];
   if (summary.orphaned > 0) parts.push(`${summary.orphaned} 孤立`);
   return `讲解检查：${parts.join(" · ")}`;
-}
-
-function canonicalizeJson(value: JsonLike): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map((item) => canonicalizeJson(item)).join(",")}]`;
-  const record = value as Readonly<Record<string, JsonLike | undefined>>;
-  const keys = Object.keys(record).sort();
-  const pairs: string[] = [];
-  for (const key of keys) {
-    const entry = record[key];
-    if (entry === undefined) continue;
-    pairs.push(`${JSON.stringify(key)}:${canonicalizeJson(entry)}`);
-  }
-  return `{${pairs.join(",")}}`;
-}
-
-function sha256Version(payload: JsonLike): string {
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(canonicalizeJson(payload));
-  return `sha256:${hasher.digest("hex").slice(0, 16)}`;
 }
 
 function isIdentStart(ch: string): boolean {
@@ -2458,7 +2436,7 @@ export function parseExplainArgs(input: readonly string[]): ExplainCliParse {
   const { locale, args } = lang;
   const [sub, design, ...rest] = args;
   if (sub !== "check" && sub !== "write" && sub !== "prune") {
-    return { kind: "usage", message: "explain 需要子命令 check | write | prune" };
+    return { kind: "usage", message: "explain 需要子命令 check | write | prune | patch" };
   }
   if (!design || design.startsWith("--")) {
     return { kind: "usage", message: `explain ${sub} 需要 <design>` };

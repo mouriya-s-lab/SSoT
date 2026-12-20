@@ -203,7 +203,7 @@ async function withServed<T>(label: string, theory: Readonly<Record<string, stri
     const built = await buildSite(join(design, "structure"), "zh");
     assert.equal(built.kind, "ok", built.diagnostics.map(format).join("\n"));
     if (built.kind !== "ok") throw new Error("buildSite failed");
-    const bundle = projectViewer("SSoT · design", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, (text) => text, "zh");
+    const bundle = projectViewer("SSoT · design", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, null, (text) => text, "zh");
     const indexPath = join(project, "index.html");
     writeFileSync(indexPath, bundle.html);
     return await body({ indexPath, site: embeddedSite(indexPath) });

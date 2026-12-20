@@ -1877,7 +1877,7 @@ export async function verifyTheoryRender(): Promise<number> {
 
     // 4. projectViewer() HTML 与 entries（含 theory 诊断目标定位到 theory:calc_alg）
     const syntheticDiag = diag("hint.export", theory("calc_alg", ["shop.ledger"]), null, "测试理论诊断", "info");
-    const viewerT = projectViewer("Shop With Theory", siteT.diagrams, { kind: "ok", diagnostics: 1, items: [syntheticDiag] }, siteT.workbench, (text) => text, "zh");
+    const viewerT = projectViewer("Shop With Theory", siteT.diagrams, { kind: "ok", diagnostics: 1, items: [syntheticDiag] }, siteT.workbench, null, (text) => text, "zh");
     assert.ok(
       viewerT.entries.some((e) => e.diagram === "theory:calc_alg" && e.section === "contract" && e.parent === "layers"),
       "viewer entries must expose theory:calc_alg under contract section with parent layers",
@@ -1931,7 +1931,7 @@ export async function verifyTheoryRender(): Promise<number> {
       Object.values(sitePlain.workbench.contracts).every((c) => c.kind === "contract"),
       "non-theory workbench must contain only contract modules",
     );
-    const viewerPlain = projectViewer("Shop Plain", sitePlain.diagrams, { kind: "ok", diagnostics: 0, items: [] }, sitePlain.workbench, (text) => text, "zh");
+    const viewerPlain = projectViewer("Shop Plain", sitePlain.diagrams, { kind: "ok", diagnostics: 0, items: [] }, sitePlain.workbench, null, (text) => text, "zh");
     assert.ok(viewerPlain.entries.every((e) => !e.diagram.startsWith("theory:")), "non-theory viewer entries must have no theory diagrams");
     checks += 8;
   } finally {

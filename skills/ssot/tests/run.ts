@@ -1,19 +1,20 @@
 #!/usr/bin/env bun
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
 import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm";
 import { loadPlaywright } from "../scripts/src/install";
+import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
 import { type Outcome, buildTasks } from "./registry";
 
 const HERE = import.meta.dir;
 const WORKER = join(HERE, "worker.ts");
-const FIXTURE_ADECK_DIR = join(HERE, "adeck");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 const CACHE_DIR = process.env.SSOT_NO_CACHE === "1" ? null : mkdtempSync("/tmp/ssot-cache-");
 const RUNTIME_DIR = mkdtempSync("/tmp/ssot-runtime-");
+const ARTIDECK = artideckIsolation(join(RUNTIME_DIR, "adeck"));
 
 export type { Baseline, FixtureMutation } from "./registry";
 
@@ -22,6 +23,14 @@ const workerGroups = new Set<number>();
 let vdmBroker: VdmBroker | null = null;
 let cacheGate: CacheGate | null = null;
 let browserServer: { readonly close: () => Promise<void> } | null = null;
+let artideck: ArtideckLedger | null = null;
+
+async function releaseArtideck(): Promise<readonly string[]> {
+  if (artideck === null) return [];
+  const ledger = artideck;
+  artideck = null;
+  return closeArtideckLedger(ledger);
+}
 
 function cleanupAll(): void {
   for (const group of workerGroups) {
@@ -62,7 +71,12 @@ function interrupt(signal: "SIGINT" | "SIGTERM", code: 130 | 143): void {
     }
   }
   const stopped = Promise.all([...activeWorkers].map((w) => w.exited));
-  interrupted = Promise.race([stopped, Bun.sleep(WORKER_STOP_MS)]).then(() => process.exit(code));
+  interrupted = Promise.race([stopped, Bun.sleep(WORKER_STOP_MS)])
+    .then(() => releaseArtideck())
+    .then((problems) => {
+      for (const p of problems) console.error(`artideck teardown: ${p}`);
+      process.exit(code);
+    });
 }
 
 process.on("exit", cleanupAll);
@@ -247,18 +261,20 @@ if (selected.length > 0) {
   const needsBrowser = selected.some((t) =>
     ["serve-viewer", "req-render-refs", "thex-board", "thex-errored", "thex-case-labels", "thex-no-functions", "thex-incomplete", "thex-invariants", "theory-render", "design-links", "structure-links", "reading-equals", "reading-commands", "render-layers", "implicit-init-views", "gherkin"].includes(t.id),
   );
-  const [broker, launchedBrowser, rustExe] = await Promise.all([
+  const [broker, launchedBrowser, rustExe, ledger] = await Promise.all([
     startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
     needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
+    openArtideckLedger(ARTIDECK, join(RUNTIME_DIR, "adeck-anchor")),
   ]);
   vdmBroker = broker;
   browserServer = launchedBrowser;
+  artideck = ledger;
 
   const AGENT_SESSION_ENV: ReadonlySet<string> = new Set(["PI_SESSION_ID", "PI_SESSION_FILE", "OMP_BASH_SESSION", "OMPCODE"]);
   const workerEnv: Record<string, string | undefined> = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !AGENT_SESSION_ENV.has(key))),
-    PATH: `${FIXTURE_ADECK_DIR}${delimiter}${process.env.PATH ?? ""}`,
+    ...ARTIDECK,
     SSOT_IN_PROCESS: "1",
     SSOT_RUNTIME_DIR: RUNTIME_DIR,
     SSOT_VDM_SOCKET: vdmSocket,
@@ -348,6 +364,9 @@ if (selected.length > 0) {
   await Promise.all(workerRuns);
 }
 if (interrupted !== null) await interrupted;
+for (const problem of await releaseArtideck()) {
+  results.push({ id: "artideck-teardown", expect: "无残留登记", ok: false, line: problem });
+}
 
 const order = new Map(selected.map((t, i) => [t.id, i]));
 results.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

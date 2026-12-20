@@ -218,7 +218,8 @@ async function verifyPatchCommand(): Promise<Verdict> {
       if (layer != null) checkGeometry(ok, layer, "shopLayer");
 
       const ghost = applied.diagrams.find((d) => d.id === "batchView");
-      ok(ghost !== undefined && state.diagrams["batchView"]?.ghost === true, "整张删除的 batchView 仍在页面上");
+      ok(ghost !== undefined && state.diagrams["batchView"]?.missing === "after", "整张删除的 batchView 仍在页面上，标明修改后没有");
+      ok(state.diagrams["apiView"]?.missing === null, "两侧都有的 apiView 不标缺失");
       ok(ghost?.scene != null && ghost.scene.nodes.length > 0 && ghost.scene.nodes.every((n) => n.patch === "removed"), "batchView 的单元都标修改前");
       ok(ghost?.content.kind === "svg" && ghost.content.svg.svg.includes("Job"), "batchView 有修改前的图");
 

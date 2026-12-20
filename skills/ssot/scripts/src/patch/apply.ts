@@ -149,7 +149,7 @@ async function patchDiagram(
 ): Promise<{ readonly diagram: SiteDiagram; readonly page: PatchedPage }> {
   const change: UnitChange = { removed: new Set(p.remove), added: new Set(p.add) };
   const { before, after } = sides(p, units);
-  const ghost = current === undefined;
+  const missing = current === undefined ? "after" : p.order.length === 0 ? "before" : null;
   const base = (content: SiteDiagram["content"], scene: SpatialScene | null, projection: SiteDiagram["projection"]): SiteDiagram => ({
     id,
     file: `${id.replaceAll(":", "-")}.png`,
@@ -170,17 +170,17 @@ async function patchDiagram(
     case "deployment": {
       const b = c4SideOf(before), a = c4SideOf(after);
       const scene = await placeC4(locale, mergedC4Plan(id, b, a, change));
-      if (current !== undefined) return { diagram: { ...current, scene }, page: { ghost, models: null } };
+      if (current !== undefined) return { diagram: { ...current, scene }, page: { missing, models: null } };
       const old = c4DiagramOf(id, p, b);
       const svg = await c4Svg(old, new Map(), undefined, locale);
-      return { diagram: base({ kind: "svg", svg }, scene, { kind: "c4", diagram: old }), page: { ghost, models: null } };
+      return { diagram: base({ kind: "svg", svg }, scene, { kind: "c4", diagram: old }), page: { missing, models: null } };
     }
     case "layers": {
       const b = layersSideOf(before), a = layersSideOf(after);
       const scene = await placeLayers(locale, mergedLayersPlan(b, a, change));
-      if (current !== undefined) return { diagram: { ...current, scene }, page: { ghost, models: null } };
+      if (current !== undefined) return { diagram: { ...current, scene }, page: { missing, models: null } };
       const svg = await layersSvg(b.diagram, new Map(), new Map(), locale);
-      return { diagram: base({ kind: "svg", svg }, scene, { kind: "layers", diagram: b.diagram }), page: { ghost, models: null } };
+      return { diagram: base({ kind: "svg", svg }, scene, { kind: "layers", diagram: b.diagram }), page: { missing, models: null } };
     }
     case "contract":
     case "theory":
@@ -189,7 +189,7 @@ async function patchDiagram(
     case "wiring":
     case "trace": {
       const models = pageModels({ id, kind: p.meta.kind }, p, units);
-      return { diagram: current ?? base({ kind: "html", html: GHOST_HTML }, null, { kind: "page" }), page: { ghost, models } };
+      return { diagram: current ?? base({ kind: "html", html: GHOST_HTML }, null, { kind: "page" }), page: { missing, models } };
     }
     default:
       return assertNever(p.meta.kind);

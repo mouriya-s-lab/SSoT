@@ -757,7 +757,11 @@ function coordinatorJs(locale: Locale): string {
       case "ok": {
         const here = patchEntry(state.current);
         patchModes.classList.toggle("hidden", !here);
-        patchNote.textContent = here ? "${jsDouble(t.patchTitle)}" : "${jsDouble(t.patchUnchanged)}";
+        patchNote.textContent = !here
+          ? "${jsDouble(t.patchUnchanged)}"
+          : here.missing === patchMode
+            ? (patchMode === "after" ? "${jsDouble(t.patchAbsentAfter)}" : "${jsDouble(t.patchAbsentBefore)}")
+            : "${jsDouble(t.patchTitle)}";
         patchBar.title = "${jsDouble(t.patchSpan)}" + patchState.base.slice(0, 7) + " → " + patchState.head.slice(0, 7);
         stageEl.dataset.patchMode = patchMode;
         for (const btn of patchModes.querySelectorAll("[data-patch-mode]")) {

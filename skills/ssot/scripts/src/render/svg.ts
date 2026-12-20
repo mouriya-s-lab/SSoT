@@ -7,29 +7,12 @@ import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import type { Point, Rect, RouteBox } from "./route";
 import { type C4Geometry, type Hierarchy, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
 import { type NodeIcon, loadIcons, nodeIcon } from "./icon";
+import { type WordBreak, widthOf, wrap } from "./wrap";
 
 export interface SvgPart { readonly width: number; readonly height: number; readonly svg: string }
 const INK = "#171717", MUTED = "#52525b", BEHAVIOR = "#1d5bbf", CONTRACT = "#c2410c";
 const SVG_FONT = "'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif";
 const esc = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const widthOf = (value: string): number => [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
-
-type WordBreak = "anywhere" | "between-words";
-function wrap(value: string, maxWidth: number, words: WordBreak = "anywhere"): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const token of value.split(/(\s+)/)) {
-    if (line && widthOf(line + token) > maxWidth) { lines.push(line.trimEnd()); line = ""; }
-    const next = line ? token : token.trimStart();
-    if (words === "between-words") { line += next; continue; }
-    for (const char of next) {
-      if (line && widthOf(line + char) > maxWidth) { lines.push(line); line = ""; }
-      line += char;
-    }
-  }
-  if (line) lines.push(line.trimEnd());
-  return lines.length > 0 ? lines : [""];
-}
 function text(x: number, y: number, lines: readonly string[], anchor: "start" | "middle" | "end" = "start", size = 14, weight = "normal", fill = INK): string {
   const lead = Math.round(size * 1.36);
   return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${lines.map((line, index) => `<tspan x="${x}" dy="${index === 0 ? 0 : lead}">${esc(line)}</tspan>`).join("")}</text>`;

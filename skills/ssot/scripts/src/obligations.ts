@@ -1,7 +1,21 @@
 import type { Structure } from "./compile/likec4";
-import { type POStatus, type ProofObligation, vdmPosition } from "./compile/vdm";
+import { type ObligationError, type POStatus, type ProofObligation, vdmPosition } from "./compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global } from "./diag";
 import { elementOfModule } from "./model";
+
+function errorText(error: ObligationError, expression: string): string {
+  const place = error.place;
+  switch (place.kind) {
+    case "expression":
+      return `证明义务表达式第 ${place.line} 行第 ${place.col} 列：${error.message}（该行：${(expression.split("\n")[place.line - 1] ?? "").trimEnd()}）`;
+    case "source":
+      return `${place.location.file}:${place.location.line}:${place.location.col}：${error.message}`;
+    case "none":
+      return error.message;
+    default:
+      return assertNever(place);
+  }
+}
 
 /** QuickCheck owns the outcome; unresolved obligations are information, never refutations. */
 export function obligationRules(
@@ -30,12 +44,16 @@ export function obligationRules(
         break;
       case "UNPROVED":
       case "MAYBE":
-      case "UNCHECKED":
       case "TIMEOUT":
         diagnostics.push(diag("po.unknown", subject, vdmPosition(po.location), `未知：工具既没有证明，也没有找到反例；${details}`, "info"));
         break;
+      case "UNCHECKED": {
+        const errors = po.errors.map((e) => `错误 ${e.number}，${errorText(e, po.expression)}`);
+        diagnostics.push(diag("po.unknown", subject, vdmPosition(po.location), [`未检查：QuickCheck 没有检查这条证明义务，结论未知；${details}`, ...errors].join("；"), "info"));
+        break;
+      }
       default:
-        return assertNever(po.status);
+        return assertNever(po);
     }
   }
   return { diagnostics, summary: `QuickCheck: ${obligations.length} POs; ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([status, count]) => `${status}=${count}`).join(", ") || "(none)"}` };

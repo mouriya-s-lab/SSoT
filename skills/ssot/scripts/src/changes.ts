@@ -791,7 +791,7 @@ function lawOutcomes(obligations: readonly ProofObligation[], laws: readonly Law
         break;
       }
       default:
-        return assertNever(po.status);
+        return assertNever(po);
     }
   }
   for (const l of laws) if (!out.has(l.id)) out.set(l.id, { kind: "unchecked", reason: "没有生成证明义务" });

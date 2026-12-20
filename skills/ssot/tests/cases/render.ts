@@ -325,9 +325,11 @@ function verifyRouting(): void {
   const A: Rect = { x: 0, y: 0, width: 248, height: 150 }, B: Rect = { x: 0, y: 400, width: 248, height: 150 };
   const C: Rect = { x: 600, y: 760, width: 248, height: 150 }, O: Rect = { x: 320, y: 300, width: 248, height: 150 };
   const F: Rect = { x: -40, y: -60, width: 328, height: 650 };
-  const boxes = [A, B, C, O].map((rect) => ({ kind: "node" as const, rect }));
+  const boxes = [A, B, C, O].map((rect, k) => ({ kind: "node" as const, id: `n${k}`, rect }));
   const edges = [{ source: 0, target: 1 }, { source: 0, target: 2 }, { source: 1, target: 2 }];
-  const routes = routeEdges({ boxes: [...boxes, { kind: "frame", rect: F }], headers: [], pills: [], edges }, "full");
+  const routing = routeEdges({ boxes: [...boxes, { kind: "frame", id: "F", rect: F }], headers: [], pills: [], edges }, "full");
+  assert.equal(routing.kind, "routed", "连线路由应当走通");
+  const routes = routing.kind === "routed" ? routing.routes : [];
   const rects = [A, B, C, O];
   const inside = (r: Rect, p: Point): boolean => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
   const segments = (points: readonly Point[]): [Point, Point][] => points.slice(1).map((b, i) => [points[i]!, b]);

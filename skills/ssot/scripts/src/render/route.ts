@@ -8,7 +8,14 @@ export type Point = { readonly x: number; readonly y: number };
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
 /** 节点框线不能穿过；边界与分组框线可以穿进穿出，但每穿一次都有代价，也不贴着框边走。两种框都可以是线的端点。 */
-export type RouteBox = { readonly kind: "node"; readonly rect: Rect } | { readonly kind: "frame"; readonly rect: Rect };
+export type RouteBox = { readonly kind: "node"; readonly id: string; readonly rect: Rect } | { readonly kind: "frame"; readonly id: string; readonly rect: Rect };
+
+export type Face = "top" | "right" | "bottom" | "left";
+
+export type Routing =
+  | { readonly kind: "routed"; readonly routes: Point[][] }
+  | { readonly kind: "crowded"; readonly node: string; readonly face: Face; readonly ends: number; readonly length: number }
+  | { readonly kind: "unroutable"; readonly reason: string };
 
 export interface RouteRequest {
   readonly boxes: readonly RouteBox[];
@@ -43,8 +50,11 @@ const CLEARANCE = 12;
 export const STUB = 20;
 /** 同一条框边上两个线头之间的最小距离。 */
 const PORT_GAP = 32;
+const PORT_APART = 16;
 /** 线头离框角的最小距离。 */
 const PORT_INSET = 24;
+export const PORT_PITCH = 24;
+export const portRoom = (ends: number): number => 2 * PORT_INSET + Math.max(0, ends - 1) * PORT_PITCH;
 const CORNER_INSET = 14;
 /** 两次拐弯之间短于这个长度的一段是错位，平移拉直。 */
 const MIN_JOG = 24;
@@ -136,17 +146,37 @@ function simplify(points: readonly Point[]): Point[] {
   });
 }
 
-export const routeEdges = (request: RouteRequest, effort: Effort): Point[][] => route(request, effort, []);
+export const routeEdges = (request: RouteRequest, effort: Effort): Routing => route(request, effort, []);
 
-export const routeAround = (request: RouteRequest, seats: readonly Seat[]): Point[][] => route(request, "full", seats);
+class NoRoute extends Error {}
 
-function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Point[][] {
+class Crowded extends Error {
+  constructor(readonly node: string, readonly face: Face, readonly ends: number, readonly length: number) {
+    super(`节点 ${node} 的 ${face} 边放不下 ${ends} 个彼此分开的线头`);
+  }
+}
+
+const FACES = ["top", "right", "bottom", "left"] as const satisfies readonly Face[];
+
+export const routeAround = (request: RouteRequest, seats: readonly Seat[]): Routing => route(request, "full", seats);
+
+function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Routing {
+  try {
+    return { kind: "routed", routes: solve(request, effort, seats) };
+  } catch (error) {
+    if (error instanceof Crowded) return { kind: "crowded", node: error.node, face: error.face, ends: error.ends, length: error.length };
+    if (error instanceof NoRoute) return { kind: "unroutable", reason: error.message };
+    throw error;
+  }
+}
+
+function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Point[][] {
   const { boxes, edges } = request, headers = [...request.headers, ...request.pills];
   if (edges.length === 0) return [];
   let cacheKey: string | null = null;
   if (cacheEnabled()) {
     const raw = JSON.stringify([effort, request, seats]);
-    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v4\0${raw}`).digest("hex")}`;
+    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v6\0${raw}`).digest("hex")}`;
     const hit = cacheGet(cacheKey);
     if (hit !== null) {
       try {
@@ -318,7 +348,13 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
   let epoch = 0;
   const vertical = (t: Terminal): boolean => t.side === 0 || t.side === 2;
   const clash = (t: Terminal, v: number): number => (ports.get(portKey(t)) ?? []).some((u) => Math.abs(u - v) < PORT_GAP) ? PORT_CLASH : 0;
-  const aim = (k: number, to: End): { readonly heuristic: (i: number, j: number, dir: Dir) => number; readonly finish: (cell: number, dir: Dir, cost: number) => number } => {
+  const onLattice = (t: Terminal, v: number): boolean => {
+    const quotient = (v - (vertical(t) ? minX : minY)) / PORT_APART;
+    return Math.abs(quotient - Math.round(quotient)) < 1e-6;
+  };
+  const apart = (t: Terminal, v: number): boolean => (ports.get(portKey(t)) ?? []).every((u) => Math.abs(u - v) >= PORT_APART)
+    && (v === t.center || onLattice(t, v));
+  const aim = (k: number, to: End, strict: boolean): { readonly heuristic: (i: number, j: number, dir: Dir) => number; readonly finish: (cell: number, dir: Dir, cost: number) => number } => {
     switch (to.kind) {
       case "port": {
         const t = to.terminal;
@@ -336,7 +372,7 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
             const i = Math.floor(cell / ny), j = cell % ny;
             if (vertical(t) ? j !== toLine : i !== toLine) return Infinity;
             const v = vertical(t) ? xs[i]! : ys[j]!;
-            if (v < t.lo || v > t.hi || !stubClear(k, t, v)) return Infinity;
+            if (v < t.lo || v > t.hi || !stubClear(k, t, v) || (strict && !apart(t, v))) return Infinity;
             return cost + STUB + (dir === arrive ? 0 : BEND) + OFF_CENTER * Math.abs(v - t.center) + clash(t, v);
           },
         };
@@ -351,10 +387,10 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
       default: return assertNever(to);
     }
   };
-  const search = (k: number, from: End, to: End): number[] => {
+  const search = (k: number, from: End, to: End, strict: boolean): number[] | null => {
     epoch++;
     const heap = new Heap();
-    const { heuristic, finish } = aim(k, to);
+    const { heuristic, finish } = aim(k, to, strict);
     const visit = (state: number, cost: number, from: number, i: number, j: number): void => {
       if (seen[state] === epoch && g[state]! <= cost) return;
       seen[state] = epoch; g[state] = cost; parent[state] = from;
@@ -367,7 +403,7 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
         const span = vertical(t) ? xs : ys;
         for (let n = 0; n < span.length; n++) {
           const v = span[n]!;
-          if (v < t.lo || v > t.hi || !stubClear(k, t, v)) continue;
+          if (v < t.lo || v > t.hi || !stubClear(k, t, v) || (strict && !apart(t, v))) continue;
           const i = vertical(t) ? n : fromLine, j = vertical(t) ? fromLine : n;
           if (closed(k, at(i, j))) continue;
           visit(at(i, j) * 4 + t.side, STUB + OFF_CENTER * Math.abs(v - t.center) + clash(t, v), -1, i, j);
@@ -409,19 +445,39 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
         visit(q * 4 + next, cost + step, state, i2, j2);
       }
     }
-    if (best < 0) throw new Error(`连线路由没有找到路径：节点 ${ends[k]!.from.node} → ${ends[k]!.to.node}`);
+    if (best < 0) return null;
     const cells: number[] = [];
     for (let s = best; s >= 0; s = parent[s]!) cells.push(s >> 2);
     return cells.reverse();
   };
+  const searched = (k: number, from: End, to: End): number[] => {
+    const strict = search(k, from, to, true);
+    if (strict !== null) return strict;
+    const none = new NoRoute(`连线路由没有找到路径：节点 ${ends[k]!.from.node} → ${ends[k]!.to.node}`);
+    const loose = search(k, from, to, false);
+    if (loose === null) throw none;
+    const crowded = (t: Terminal): Crowded => {
+      const room = all[t.node]!;
+      return new Crowded(boxes[t.node]!.id, FACES[t.side], terminals.filter((u) => portKey(u) === portKey(t)).length, vertical(t) ? room.width : room.height);
+    };
+    const full = [from, to].flatMap((end) => end.kind === "port" ? [end.terminal] : [])
+      .find((t) => !(vertical(t) ? xs : ys).some((v) => v >= t.lo && v <= t.hi && stubClear(k, t, v) && apart(t, v)));
+    if (full !== undefined) throw crowded(full);
+    for (const [end, cell] of [[from, loose[0]!], [to, loose[loose.length - 1]!]] as const) {
+      if (end.kind !== "port") continue;
+      const t = end.terminal, v = vertical(t) ? xs[Math.floor(cell / ny)]! : ys[cell % ny]!;
+      if (!apart(t, v)) throw crowded(t);
+    }
+    throw none;
+  };
   const routeOne = (k: number): Path => {
     const { from, to } = ends[k]!, spine = spines.get(k);
     const cells = spine === undefined
-      ? search(k, { kind: "port", terminal: from }, { kind: "port", terminal: to })
+      ? searched(k, { kind: "port", terminal: from }, { kind: "port", terminal: to })
       : [
-        ...search(k, { kind: "port", terminal: from }, { kind: "cell", cell: spine.cells[0]!, dir: spine.dir }),
+        ...searched(k, { kind: "port", terminal: from }, { kind: "cell", cell: spine.cells[0]!, dir: spine.dir }),
         ...spine.cells.slice(1),
-        ...search(k, { kind: "cell", cell: spine.cells.at(-1)!, dir: spine.dir }, { kind: "port", terminal: to }).slice(1),
+        ...searched(k, { kind: "cell", cell: spine.cells.at(-1)!, dir: spine.dir }, { kind: "port", terminal: to }).slice(1),
       ];
     const coord = (cell: number, t: Terminal): number => vertical(t) ? xs[Math.floor(cell / ny)]! : ys[cell % ny]!;
     return { cells, from: coord(cells[0]!, from), to: coord(cells[cells.length - 1]!, to) };
@@ -446,6 +502,10 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
       return false;
     }));
     const set = (p: Point, vertical: boolean, v: number): Point => vertical ? { x: v, y: p.y } : { x: p.x, y: v };
+    const crowds = (k: number, t: Terminal, p: Point): boolean => {
+      const along = (q: Point): number => vertical(t) ? q.x : q.y;
+      return out.some((other, m) => m !== k && ([[ends[m]!.from, other[0]!], [ends[m]!.to, other[other.length - 1]!]] as const).some(([u, q]) => portKey(u) === portKey(t) && Math.abs(along(q) - along(p)) < PORT_APART));
+    };
     for (const [k, pts] of out.entries()) {
       const { from, to } = ends[k]!, spine = spines.get(k);
       let changed = true;
@@ -467,6 +527,7 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
             const shifted = (n: number): boolean => moved[n]!.x !== pts[n]!.x || moved[n]!.y !== pts[n]!.y;
             const touched = [i - 2, i - 1, i, i + 1, i + 2].filter((n) => n >= 0 && n + 1 < moved.length && (shifted(n) || shifted(n + 1)));
             if (touched.some((n) => nodes.some((r) => cut(r, moved[n]!, moved[n + 1]!)) || presses(k, moved[n]!, moved[n + 1]!) || intrudes(k, moved[n]!, moved[n + 1]!))) continue;
+            if ((shifted(0) && crowds(k, from, moved[0]!)) || (shifted(moved.length - 1) && crowds(k, to, moved[moved.length - 1]!))) continue;
             if (spine !== undefined && !covers(simplify(moved), spine.from, spine.to)) continue;
             pts.splice(0, pts.length, ...simplify(moved));
             changed = true;
@@ -485,7 +546,13 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
       for (const k of order) {
         const { from, to } = ends[k]!, old = paths[k];
         if (old) { apply(old, -1); claim(portKey(from), old.from, -1); claim(portKey(to), old.to, -1); }
-        const path = routeOne(k);
+        let path: Path;
+        try {
+          path = routeOne(k);
+        } catch (error) {
+          if (error instanceof Crowded && old) path = old;
+          else throw error;
+        }
         apply(path, 1); claim(portKey(from), path.from, 1); claim(portKey(to), path.to, 1);
         paths[k] = path;
       }
@@ -501,8 +568,18 @@ function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
       routed = run(shortFirst, 1);
       break;
     case "full": {
-      const results = [run(shortFirst, 3), run([...shortFirst].reverse(), 3)];
-      routed = results.reduce((best, next) => routeCost(next) < routeCost(best) ? next : best);
+      const attempt = (order: readonly number[]): Point[][] | Crowded => {
+        try {
+          return run(order, 3);
+        } catch (error) {
+          if (error instanceof Crowded) return error;
+          throw error;
+        }
+      };
+      const results = [attempt(shortFirst), attempt([...shortFirst].reverse())];
+      const done = results.filter((r): r is Point[][] => !(r instanceof Crowded));
+      if (done.length === 0) throw results[0];
+      routed = done.reduce((best, next) => routeCost(next) < routeCost(best) ? next : best);
       break;
     }
     default:

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
@@ -8,6 +8,7 @@ import { cases as contractBody } from "./cases/contract-body";
 import { mutations as replay, verifyCoverSafetyRender } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
+import { ISOLATED_GIT_ENV, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
@@ -94,24 +95,8 @@ function applyEdits(dir: string, edits: readonly Edit[]): string | null {
   return null;
 }
 
-const ISOLATED_GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-
-let workerScratchRoot: string | null = null;
 let fixtureSeq = 0;
 const baselineTemplates = new Map<string, string>();
-
-function ensureWorkerScratch(): string {
-  if (workerScratchRoot !== null) return workerScratchRoot;
-  workerScratchRoot = mkdtempSync("/tmp/ssot-w-");
-  const root = workerScratchRoot;
-  process.on("exit", () => {
-    try {
-      rmSync(root, { recursive: true, force: true });
-    } catch {
-    }
-  });
-  return root;
-}
 
 function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { readonly failure: string } {
   const key = JSON.stringify([baseline.design, baseline.committed]);
@@ -148,7 +133,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
     baselineTemplates.set(key, sharedDir);
     return { dir: sharedDir };
   }
-  const dir = join(ensureWorkerScratch(), `tpl-${baselineTemplates.size}`);
+  const dir = join(scratchRoot(), `tpl-${baselineTemplates.size}`);
   mkdirSync(dir, { recursive: true });
   cpSync(baseline.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
   const failure = applyEdits(dir, baseline.committed);
@@ -202,7 +187,7 @@ type Prepared =
 const GEN_CONCLUSION = /^(已生成 .+|未生成：\d+ 个错误)$/;
 
 async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline, needsGit = false): Promise<Prepared> {
-  const dir = join(ensureWorkerScratch(), `fx-${id}-${fixtureSeq++}`);
+  const dir = join(scratchRoot(), `fx-${id}-${fixtureSeq++}`);
   mkdirSync(dir, { recursive: true });
   if (baseline && needsGit) {
     const tpl = baselineTemplateDir(baseline);

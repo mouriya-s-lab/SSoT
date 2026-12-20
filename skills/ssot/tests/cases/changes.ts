@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -228,7 +229,7 @@ interface JsonEntry {
 }
 
 export async function verifyChangesCommand(): Promise<number> {
-  const repo = mkdtempSync("/tmp/ssot-changes-fixture-");
+  const repo = scratchDir("ssot-changes-fixture-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);
@@ -353,7 +354,7 @@ interface ReadingEntry {
 }
 
 export async function verifyChangesReadings(): Promise<number> {
-  const repo = mkdtempSync("/tmp/ssot-changes-readings-");
+  const repo = scratchDir("ssot-changes-readings-");
   try {
     const design = join(repo, "design");
     git(repo, ["init", "-q"]);

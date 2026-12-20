@@ -210,7 +210,7 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
         const wide = result.face === "top" || result.face === "bottom", was = grown.get(result.node) ?? { width: 0, height: 0 };
         const length = Math.max(result.length + PORT_PITCH, portRoom(result.ends), wide ? was.width : was.height);
         const count = (grows.get(result.node) ?? 0) + 1;
-        if (count > GROW_STEPS) throw new Error(`节点 ${result.node} 的${FACE_NAMES[result.face]}边放不下 ${result.ends} 个彼此分开的线头，已加长到 ${length}`);
+        if (count > GROW_STEPS) throw new Error(`节点 ${result.node} 的${FACE_NAMES[result.face]}边放不下 ${result.ends} 个彼此分开的线头，已加长到 ${result.length}`);
         grows.set(result.node, count);
         grown.set(result.node, wide ? { width: length, height: was.height } : { width: was.width, height: length });
         break;

@@ -456,12 +456,17 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
     const none = new NoRoute(`连线路由没有找到路径：节点 ${ends[k]!.from.node} → ${ends[k]!.to.node}`);
     const loose = search(k, from, to, false);
     if (loose === null) throw none;
+    const crowded = (t: Terminal): Crowded => {
+      const room = all[t.node]!;
+      return new Crowded(boxes[t.node]!.id, FACES[t.side], terminals.filter((u) => portKey(u) === portKey(t)).length, vertical(t) ? room.width : room.height);
+    };
+    const full = [from, to].flatMap((end) => end.kind === "port" ? [end.terminal] : [])
+      .find((t) => !(vertical(t) ? xs : ys).some((v) => v >= t.lo && v <= t.hi && stubClear(k, t, v) && apart(t, v)));
+    if (full !== undefined) throw crowded(full);
     for (const [end, cell] of [[from, loose[0]!], [to, loose[loose.length - 1]!]] as const) {
       if (end.kind !== "port") continue;
       const t = end.terminal, v = vertical(t) ? xs[Math.floor(cell / ny)]! : ys[cell % ny]!;
-      if (apart(t, v)) continue;
-      const room = all[t.node]!;
-      throw new Crowded(boxes[t.node]!.id, FACES[t.side], terminals.filter((u) => portKey(u) === portKey(t)).length, vertical(t) ? room.width : room.height);
+      if (!apart(t, v)) throw crowded(t);
     }
     throw none;
   };

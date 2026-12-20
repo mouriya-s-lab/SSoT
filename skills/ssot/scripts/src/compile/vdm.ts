@@ -239,12 +239,22 @@ export interface VdmImplicitCall {
 
 export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED" | "TIMEOUT" | "EXPLODED";
 
-export interface ProofObligation {
+export type ObligationErrorPlace =
+  | { readonly kind: "expression"; readonly line: number; readonly col: number }
+  | { readonly kind: "source"; readonly location: VdmLocation }
+  | { readonly kind: "none" };
+
+export interface ObligationError {
+  readonly number: number;
+  readonly message: string;
+  readonly place: ObligationErrorPlace;
+}
+
+interface ObligationCommon {
   readonly number: number;
   readonly kind: string;
   readonly name: string;
   readonly module: string;
-  readonly status: POStatus;
   readonly location: VdmLocation;
   readonly counterexample: Readonly<Record<string, string>>;
   readonly emptyBindings: readonly string[];
@@ -252,6 +262,10 @@ export interface ProofObligation {
   readonly qualifier: string | null;
   readonly checkable: boolean;
 }
+
+export type ProofObligation =
+  | (ObligationCommon & { readonly status: Exclude<POStatus, "UNCHECKED"> })
+  | (ObligationCommon & { readonly status: "UNCHECKED"; readonly expression: string; readonly errors: readonly ObligationError[] });
 
 interface Message {
   readonly severity: "error" | "warning";

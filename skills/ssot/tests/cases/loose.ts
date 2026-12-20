@@ -202,6 +202,51 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["[vdm/contract.po]"],
   },
   {
+    id: "po-unchecked",
+    expect: "po.unknown",
+    description: "证明义务自身有类型错误而未被 QuickCheck 检查时，po.unknown 说明未检查并带出该义务的错误位置与原文，不说成没证出也没找到反例",
+    edits: [
+      { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  keep = system 'Keep' {\n    #contract\n  }" },
+      { file: "theory/ids.vdmsl", find: null, replace: "module ids\nexports\n  types Ref\ndefinitions\ntypes\n  Ref = token;\nend ids\n" },
+      {
+        file: "contract/keep.vdmsl",
+        find: null,
+        replace: `module keep
+imports
+  from ids types Ref
+exports
+  types struct Gone
+  operations
+    take : ids\`Ref ==> ids\`Ref | Gone
+definitions
+types
+  Gone = <Gone>;
+state Store of
+  held : set of ids\`Ref
+init s == s = mk_Store({})
+end
+operations
+  take(x : ids\`Ref) r : ids\`Ref | Gone
+  ext wr held
+  post (x in set held~ and r = x and held = held~ \\ {x}) or
+       (x not in set held~ and r = <Gone> and held = held~);
+end keep
+`,
+      },
+    ],
+    regen: true,
+    expectPass: true,
+    outputIncludes: [
+      "info [vdm/po.unknown] element keep @",
+      "keep.vdmsl:16:3",
+      "未检查：QuickCheck 没有检查这条证明义务，结论未知；PO #",
+      "keep`take (OP_SATISFIABILITY): UNCHECKED; not checkable; PO has errors；错误 2336，证明义务表达式第 2 行第 13 列：POG: Unable to resolve type name 'Ref'（该行：  exists r:(Ref /* opaque */ | Gone), newstate:Store & post_take(x, r, oldstate, newstate))）",
+      "QuickCheck: ",
+      "UNCHECKED=1",
+    ],
+    outputExcludes: ["也没有找到反例；PO #3 keep`take"],
+  },
+  {
     id: "loose-contract-op",
     expect: "spec.loose",
     description: "隐式操作在同一输入与调用前状态上允许两个不同结果时报 spec.loose（info）",

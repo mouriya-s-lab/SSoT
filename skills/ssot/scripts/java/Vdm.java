@@ -2327,6 +2327,10 @@ public class Vdm {
     obligations.renumber();
     if(checkModules!=null) obligations.removeIf(p->!inSlice(p.location.module));
     if(checkLaws!=null) obligations.removeIf(p->p.kind!=POType.FUNC_POST_CONDITION || !checkLaws.contains(p.name.split(";")[0].trim()));
+    Map<ProofObligation,List<J>> poErrors=new IdentityHashMap<>();
+    Set<File> sources=new HashSet<>();
+    for(TCModule m:tc) sources.addAll(m.files);
+    for(ProofObligation p:obligations) if(!p.isCheckable && ProofObligation.PO_HAS_ERRORS.equals(p.message)) poErrors.put(p,poTypeErrors(modules,p,sources));
     Map<ProofObligation,List<String>> emptyBindings=new IdentityHashMap<>();
     Map<ProofObligation,String> explodedPos=new IdentityHashMap<>();
     Map<ProofObligation,CachedPo> cachedPos=new IdentityHashMap<>();
@@ -2409,6 +2413,7 @@ public class Vdm {
       CachedPo hit=cachedPos.get(p);
       if(hit!=null) {
         put(x,"status",s(hit.status())); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(hit.message())); put(x,"qualifier",s(hit.qualifier()));
+        if(hit.status().equals(POStatus.UNCHECKED.name())) put(x,"errors",new Arr(List.of()));
         put(x,"emptyBindings",new Arr(hit.emptyBindings().stream().map(Vdm::s).toList()));
         Obj bindings=obj();
         hit.counterexample().forEach((k,v)->put(bindings,k,s(v)));
@@ -2423,11 +2428,35 @@ public class Vdm {
         return x;
       }
       put(x,"status",s(p.status.name())); put(x,"checkable",b(p.isCheckable)); put(x,"message",s(p.message)); put(x,"qualifier",s(p.qualifier));
+      if(p.status==POStatus.UNCHECKED) put(x,"errors",new Arr(poErrors.getOrDefault(p,List.of())));
       put(x,"emptyBindings",new Arr(emptyBindings.getOrDefault(p,List.of()).stream().map(Vdm::s).toList()));
       Obj bindings=obj();
       if(p.counterexample!=null) p.counterexample.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->put(bindings,e.getKey().toString(),s(e.getValue().toString())));
       put(x,"counterexample",bindings); return x;
     });
+  }
+  static List<J> poTypeErrors(POModuleList modules, ProofObligation p, Set<File> sources) throws Exception {
+    java.lang.reflect.Method check=ProofObligationList.class.getDeclaredMethod("typeCheck",ProofObligation.class,String.class,Environment.class);
+    check.setAccessible(true);
+    String module=TypeComparator.getCurrentModule(), message=p.message;
+    Exception thrown=null;
+    TypeChecker.clearErrors();
+    try { check.invoke(new ProofObligationList(),p,p.location.module,new com.fujitsu.vdmj.po.modules.MultiModuleEnvironment(modules)); }
+    catch(java.lang.reflect.InvocationTargetException e) { thrown=e.getCause() instanceof Exception c?c:e; }
+    finally { TypeComparator.setCurrentModule(module); p.message=message; }
+    List<J> errors=new ArrayList<>();
+    for(VDMError e:TypeChecker.getErrors()) errors.add(poError(e.number,e.message,e.location,sources));
+    TypeChecker.clearErrors();
+    if(errors.isEmpty() && thrown instanceof LocatedException e) errors.add(poError(e.number,e.getMessage(),e.location,sources));
+    else if(errors.isEmpty() && thrown!=null) errors.add(poError(0,thrown.getMessage(),null,sources));
+    return errors;
+  }
+  static J poError(int number, String message, LexLocation l, Set<File> sources) {
+    Obj place;
+    if(l==null || l==LexLocation.ANY) place=tagged("none");
+    else if(sources.contains(l.file)) { place=tagged("source"); put(place,"location",loc(l)); }
+    else { place=tagged("expression"); put(place,"line",n(l.startLine)); put(place,"col",n(l.startPos)); }
+    Obj x=obj(); put(x,"number",n(number)); put(x,"message",s(message)); put(x,"place",place); return x;
   }
   static J run(String[] args) throws Exception { return run(args, null); }
   static J run(String[] args, String stdinText) throws Exception {
@@ -2538,10 +2567,8 @@ public class Vdm {
       put(out,"initFailure",initFailure);
     }
     if(ok && cmd.equals("obligations")) {
-      TypeChecker.clearErrors();
       long poStart=System.nanoTime();
       put(out,"proofObligations",obligations(tc,unit,activeCacheDir)); put(out,"poMs",n(ms(poStart)));
-      put(out,"poDiagnostics",diagnostics(TypeChecker.getErrors(),TypeChecker.getWarnings()));
     }
     if(ok && cmd.equals("examples")) {
       long examplesStart=System.nanoTime();

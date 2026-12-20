@@ -146,7 +146,7 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
       return {
         kind: "violated",
         trace: bad,
-        diagnostic: diag("behavior.run", global, at, `${q.name} 的 safety 在覆盖目标 ${w} 的定向模拟（${steps} 步上限）中被违反，不算到达该目标；轨迹 ${bad.file}：${path}；ssot render 与 ssot serve 把它画成 trace:${q.name}:violation`),
+        diagnostic: diag("behavior.run", global, at, `${q.name} 的 safety 在覆盖目标 ${w} 的定向模拟（${steps} 步上限）中被违反，不算到达该目标；轨迹 ${bad.file}：${path}；ssot serve 把它画成 trace:${q.name}:violation`),
       };
     }
     case "observed": {
@@ -311,7 +311,7 @@ export async function runBehavior(
         violation: bad ?? null,
         ms,
         diagnostics: [
-          diag("behavior.run", last ? subjectOfModules([last]) : global, null, `${module} 的 safety 被违反；轨迹 ${bad?.file ?? "-"}：${steps}；ssot render 与 ssot serve 把它画成 trace:${module}:violation`),
+          diag("behavior.run", last ? subjectOfModules([last]) : global, null, `${module} 的 safety 被违反；轨迹 ${bad?.file ?? "-"}：${steps}；ssot serve 把它画成 trace:${module}:violation`),
         ],
       };
     }

@@ -115,11 +115,10 @@ async function theoryBoardChecks(): Promise<number> {
       const listing = render.stdout;
       assert.equal(render.code, 0, render.out);
       const ids = listing.trim().split("\n").map((line) => line.split("\t")[1]);
-      const at = (id: string): number => ids.indexOf(id);
-      assert.ok(at("theory:fn_theory") >= 0 && at("examples:fn_theory") === at("theory:fn_theory") + 1, `examples:fn_theory 紧跟 theory:fn_theory：${ids.join(", ")}`);
-      assert.ok(at("examples:fn_theory") < at("types:fn_theory"), `examples:fn_theory 在 types:fn_theory 之前：${ids.join(", ")}`);
-      const png = join(out, "examples-fn_theory.png");
-      assert.ok(existsSync(png) && statSync(png).size > 0, "导出 examples-fn_theory.png");
+      assert.deepEqual(ids, ["index", "shopLayer", "deployed"], `render 只导出 C4 视图：${ids.join(", ")}`);
+      const png = join(out, "index.png");
+      assert.ok(existsSync(png) && statSync(png).size > 0, "导出 index.png");
+      assert.equal(existsSync(join(out, "examples-fn_theory.png")), false, "render 不导出下层 examples PNG");
       checks += 3;
       const diagrams = embedded(indexPath);
       const board = diagrams.find((d) => d.id === "examples:fn_theory");

@@ -15,6 +15,32 @@ const OWN_JVM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
 
 type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly args: string };
 
+function readingStagesWith(marker: string): readonly string[] {
+  return readdirSync("/tmp").filter(name => name.startsWith("ssot-reading-")).map(name => join("/tmp", name)).filter(dir => {
+    try {
+      return readFileSync(join(dir, "design", "structure", "model.c4"), "utf8").includes(marker);
+    } catch (err) {
+      if (err instanceof Error && "code" in err && (err.code === "ENOENT" || err.code === "ENOTDIR")) return false;
+      throw err;
+    }
+  });
+}
+
+function addHeavyC4Variant(design: string, reading: string, marker: string): void {
+  const base = readFileSync(join(design, "structure", "model.c4"), "utf8");
+  const count = 48;
+  const containers = Array.from({ length: count }, (_, i) => {
+    const parts = Array.from({ length: 5 }, (__, j) => `      k${i}_${j} = component 'K${i}_${j}' { description 'Part ${j}' }`).join("\n");
+    const rels = Array.from({ length: 4 }, (__, j) => `      k${i}_${j} -> shop.c${i}.k${i}_${j + 1} 'Step ${j}'`).join("\n");
+    return `    c${i} = container 'C${i} ${marker}' {\n      description 'Service ${i}'\n      technology 'Service'\n${parts}\n${rels}\n    }`;
+  }).join("\n");
+  const views = Array.from({ length: count }, (_, i) => `  view c${i}View of shop.c${i} {\n    include *\n  }`).join("\n");
+  const heavy = base
+    .replace("    description '下单与记账'", `    description '下单与记账'\n${containers}`)
+    .replace("views {", `views {\n${views}`);
+  writeFileSync(join(design, "structure", `model@${reading}.c4`), heavy);
+  writeFileSync(join(design, "structure", "model@plain.c4"), base);
+}
 function siteStagesWith(marker: string): readonly string[] {
   return readdirSync("/tmp").filter(name => name.startsWith("ssot-site-")).map(name => join("/tmp", name)).filter(dir => {
     try {
@@ -259,22 +285,25 @@ export async function verifyCheckInterrupt(): Promise<number> {
   await allClean(SIGNALS.map(([signal, expected]) => withTempDir("/tmp/ssot-render-interrupt-", async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
-    const tag = `Render${signal}`;
-    const marker = `witnessSlow${tag}`;
-    const earlier = new Set(siteStagesWith(marker));
-    addSlowWitness(design, 800, tag, 500);
-    const render = start("render", design, ["--out", join(root, "out")]);
+    const marker = `RenderMarker${signal}`;
+    const earlier = new Set(readingStagesWith(marker));
+    addHeavyC4Variant(design, "slow", marker);
+    const render = start("render", design, ["--reading", "slow"], { SSOT_NO_CACHE: "1", SSOT_SHARE_BROWSER: "0", SSOT_BROWSER_WS: "" });
     const stages = new Set<string>();
+    const browserPids = new Set<number>();
     try {
-      await render.trackSiteStages(stages, "render", marker, earlier);
-      assert.deepEqual([...stages].filter(stage => !existsSync(stage)), [], `Site stage vanished before ${signal} arrived`);
-      await render.interrupt(signal, expected);
-      let left: Awaited<ReturnType<typeof render.remaining>> = [];
       await until(async () => {
-        left = await render.remaining();
-        return left.length === 0;
-      }, 3_000, () => `Processes remain in quint groups ${[...render.groups]}: ${JSON.stringify(left)}`);
-      assert.deepEqual([...stages].filter(stage => existsSync(stage)), [], `ssot render ${signal} left site stage directories`);
+        for (const stage of readingStagesWith(marker)) if (!earlier.has(stage)) stages.add(stage);
+        for (const p of await render.descendants()) {
+          if (/chromium|headless_shell|playwright/i.test(p.args)) browserPids.add(p.pid);
+        }
+        return stages.size > 0 && browserPids.size > 0;
+      }, 120_000, () => `No reading stage or Playwright descendant during ssot render:\n${render.output()}`, 20);
+      assert.deepEqual([...stages].filter(stage => !existsSync(stage)), [], `Reading stage vanished before ${signal} arrived`);
+      await render.interrupt(signal, expected);
+      await until(async () => !(await processes(true)).some(p => !p.zombie && browserPids.has(p.pid)), 5_000,
+        () => `Playwright processes remain after ssot render ${signal}: ${[...browserPids]}`);
+      assert.deepEqual([...stages].filter(stage => existsSync(stage)), [], `ssot render ${signal} left reading stage directories`);
     } finally {
       await render.stop();
       for (const stage of stages) await rm(stage, { recursive: true, force: true });

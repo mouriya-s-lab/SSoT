@@ -68,13 +68,13 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   },
   render: {
     usage: ["render <design> [--out <dir>] [--reading <解释名>]"],
-    summary: "导出全部 PNG 图表并逐行输出 <路径>\\t<id>",
+    summary: "导出全部 C4 架构视图（逻辑视图与部署视图）的 PNG 并逐行输出 <路径>\\t<id>",
     details: [
-      "顺序：C4 逻辑视图（index → 逐层下钻）与部署视图；layers；每个契约模块 contract:<M>、examples:<M>、box:<M>、promises:<M>、types:<M>、access:<M>（有 state 时）；每个理论模块 theory:<M>、examples:<M>、promises:<M>、types:<M>；wirings；每个可运行行为模块 wiring:<M>、trace:<M>:violation（safety 违例时）、trace:<M>:<目标>、composition:<M>、properties:<M>。",
-      "某层编译失败时只跳过该层及其下游：理论或契约失败跳过 layers、理论、契约与接线各图；生成 .gen/contract.qnt 报 error 跳过全部接线图；单个行为模块失败只跳过该模块的图。其余图照常导出，打印跳过原因并以 1 退出；结构编译失败时什么也不导出。",
+      "只编译并校验 LikeC4 结构（structure/*.c4），不编译或运行理论、契约与行为模块，不依赖 Java。",
+      "顺序：C4 逻辑视图（index → 逐层下钻）与部署视图；结构编译或结构规则报 error 时不导出任何图并以 1 退出。",
     ],
     options: [["--out <dir>", "输出目录，默认临时目录"], READING_REQUIRED],
-    exits: [["0", "全部图表非空导出且无跳过"], ["1", "结构失败、图为空或有层被跳过"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], SIGNAL_EXITS],
+    exits: [["0", "全部 C4 图表非空导出"], ["1", "结构编译或结构规则失败，或导出的图为空"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], SIGNAL_EXITS],
   },
   serve: {
     usage: ["serve <design> [--lang zh|en] [--reading <解释名>]"],
@@ -84,8 +84,8 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "--lang en 时界面、分区、图中文字与从规格自动派生的说明为英文，讲解只叠加 explain/en/ 下的英文讲解，缺英文讲解的条目回退到形式载体的说明注释；设计里写的标题与注释按原文呈现。",
       "每张图对应路由 #/<图 id>，节点锚 #node-<节点 id>，箭头标签锚 #edge-<起点>--<终点>[--n]（字母、数字、_、- 以外的字符写成 -）；评论用 adeck comment 读与回复。",
       "打印链接前经 Artideck agent 集成下载到 ~/.artideck/hook/ 的钩子程序为启动它的会话登记评论送达，并打印一行「评论送达」说明登记结果。",
-      "页面由本机 Artideck 提供，需要 PATH 上有 adeck。评审仍以 render 导出的 PNG 为准。",
-      "局部编译失败时页面只缺受影响层的图（跳过范围同 render）；结构编译失败时保留上一版页面。",
+      "页面由本机 Artideck 提供，需要 PATH 上有 adeck。",
+      "局部编译失败时页面只跳过该层及其下游（理论或契约失败跳过契约与接线分区，生成 .gen/contract.qnt 失败跳过接线分区，单个行为模块失败只跳过该模块的图）；结构编译失败时保留上一版页面。",
       "收到 SIGINT 或 SIGTERM 后停止监视、终止 Quint 与 VDMJ Java 进程、删除自己的暂存目录并以 0 退出。",
     ],
     options: [["--lang zh|en", "页面语言，默认 zh"], READING_REQUIRED],
@@ -203,7 +203,7 @@ const GLOBAL_HELP = [
   "  一般命令先打印「用法错误：<原因>」再打印用法行；缺 <design> 时只打印用法行。eval 输出 usageError JSON，hotspots 输出 failed JSON。",
   "  每个命令只接受其用法行列出的选项；未知选项、其他命令的选项与多余位置参数都按用法错误退出。",
   "  设计有解释变体时 render、serve、eval、gherkin、explain 必须传 --reading；--reading R 与 --reading=R 等价。",
-  "  PATH 缺 java，或需编译 VDM 辅助进程时缺 javac：gen、check、status、render、serve 打印一行指向 skills/ssot/references/setup.md 的提示并以 2 退出。",
+  "  PATH 缺 java，或需编译 VDM 辅助进程时缺 javac：gen、check、status、serve 打印一行指向 skills/ssot/references/setup.md 的提示并以 2 退出。",
   "",
   "退出码：",
   ...table([

@@ -1,6 +1,6 @@
 ---
 name: ssot-write-theory
-description: SSoT 理论模块写作任务卡：当深入判断或评审发现要求跨模块共用的无状态值代数、`law_*` 或设计未选定答案需写解释变体时，编写或删除 design/theory/<T>.vdmsl 及其解释变体，完成边界自验、检查渲染并交付评审。先读 ssot，与 ssot-vdm 同读。
+description: SSoT 理论模块写作任务卡：当深入判断或评审发现要求跨模块共用的无状态值代数、`law_*` 或设计未选定答案需写解释变体时，编写或删除 design/theory/<T>.vdmsl 及其解释变体，完成边界自验、检查并交付评审。先读 ssot，与 ssot-vdm 同读。
 hide: true
 ---
 
@@ -14,9 +14,9 @@ hide: true
 | 项 | 内容 |
 |---|---|
 | 输入 | `T`；`reason`（深入判断交出的担心、需求编号、跨模块共用值代数与精度、设计未选定的候选答案，或评审发现） |
-| 可读 | `theory/<T>.vdmsl` 及变体与已有解释名；`T` 所 `import` 理论模块的导出签名（`struct` 导出类型定义可读）；导入 `T` 的契约模块 `imports`/`exports` 及引用处 `pre`/`post`；`requirements.md` 相关原文与归属行；`check`/`eval`/`render` 输出 |
+| 可读 | `theory/<T>.vdmsl` 及变体与已有解释名；`T` 所 `import` 理论模块的导出签名（`struct` 导出类型定义可读）；导入 `T` 的契约模块 `imports`/`exports` 及引用处 `pre`/`post`；`requirements.md` 相关原文与归属行；`check`/`eval` 输出 |
 | 可改 | `theory/<T>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `理论`（移空时写 `尚未形式化`；不改原文与片段） |
-| 可运行 | `ssot gen <design>`；`ssot check <design>`（`--scope`/`--base` 按切片交付程序）；`ssot eval <design> <T> '<表达式>' [--bind …] [--reading <解释名>]`；`ssot render <design>`（多解释均加 `--reading <解释名>`） |
+| 可运行 | `ssot gen <design>`；`ssot check <design>`（`--scope`/`--base` 按切片交付程序）；`ssot eval <design> <T> '<表达式>' [--bind …] [--reading <解释名>]` |
 | 输出 | 改动摘要与附着 `REQ-*`；`check` 结果、退出码与留下的 `info`；交 `ssot-requirement` 的编号（如有）；评审材料：设计目录与 `check` 诊断 |
 | 上抛 | 见 `WTHY-4` |
 
@@ -36,17 +36,17 @@ hide: true
 3. **纯函数与 `law_*` 代数定律**：按判定状态写显式函数（递归配 `measure`，禁过程体）或隐式函数（禁直接应用，改用 `post_<f>`）；交由 QuickCheck 检验的代数性质写成导出布尔函数 `law_*` 并附 `post RESULT`。
 4. **需求锚点与回答方**：在兑现需求的声明首行紧贴 `-- REQ-<编号>`（不贴空占位），同步维护 `requirements.md` 对应片段的回答方 `理论`（`SSOT-2`）。
 5. **解释变体**：`reason` 含设计未选定的候选答案时，按 `READ-2` 写 `theory/<T>@<解释名>.vdmsl`；用户已选定时按 `READ-5` 消解。
-6. **当场边界验证**：写完先看 `examples:<T>`，再按 `VDM-6` 用 `ssot eval`（多解释加 `--reading <解释名>`）补测两类，问题当场修正（测试实例仅用于本次调用）：
-   - **违反实例**：为每个 `pre`、隐式 `post`、`inv` 与 `law_*` 确认规格拒绝违反实例；示例图列多个允许结果时，逐个确认规格确不应规定选哪个。
+6. **当场边界验证**：写完按 `VDM-6` 用 `ssot eval`（多解释加 `--reading <解释名>`）实测两类，问题当场修正（测试实例仅用于本次调用）：
+   - **违反实例**：为每个 `pre`、隐式 `post`、`inv` 与 `law_*` 确认规格拒绝违反实例；同一输入允许多个结果时，确认规格确不应规定选哪个。
    - **显式函数边界值**：对照需求与说明注释核对显式函数在边界输入上算出的值（不从函数体推）。
 
-## WTHY-3 检查与渲染自查
+## WTHY-3 检查与自查
 
 - **生成与检查**：按 `SSOT-4` 记起始提交、跑 `ssot gen` 与对 `V` 的 `ssot check --scope`（`V` 为空全量）。
 - **本切片必修 `error`**：`compile.vdm`、`theory.module`、`contract.imports`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.po-space`、`requirement.anchor`、本模块变体 `reading.name`、`contract.po`（QuickCheck 反例），及本模块导出引发的 `gen.unmappable`/`gen.names`。
 - **非本切片 `gen.*`**：`.gen/contract*.qnt` 的 `gen.fresh` 归 `ssot-write-contract`（`global`），`gen.function` 为 `info`。
 - **移交下游**：改动导出类型或函数签名后，导入本模块的契约模块或下游行为模块报的编译或回放错误不越界改，分别交 `ssot-write-contract` 或 `ssot-write-behavior`。
-- **渲染自查**：运行 `ssot render`（多解释加 `--reading <解释名>`），逐张自查 `layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>` 与留下的 `spec.loose` 等 `info`（确认无单业务泄漏、无无用导出、无错画遮挡），再对照 `VDM-8` 写作自查检查单与 `VTHY-2` 评审检查单逐项确认。
+- **诊断与过度建模自查**：核查留下的 `spec.loose`、`hint.*`、`po.unknown` 等 `info`（确认无单业务泄漏、无无用导出、无缺乏 `REQ-*` 或跨模块可证伪担心支撑的过度展开），再对照 `VDM-8` 写作自查检查单与 `VTHY-2` 评审检查单逐项确认；不运行 `ssot render`。
 
 ## WTHY-4 上抛停工条件
 
@@ -59,17 +59,17 @@ hide: true
 
 ## WTHY-5 交付与现场检查单
 
-按切片交付程序执行 `--base <起点>` 越界核对：保留 `theory/<T>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
+按切片交付程序执行 `--base <起点>` 越界核对：保留 `theory/<T>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
 ### 交付前检查单
 
 删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
 - [ ] 零 `state`、零 `operations`，只 `import` 理论模块且无环，符合防垃圾场准入护栏
-- [ ] 每个 `pre`、隐式 `post`、`inv`、`law_*` 已核对违反实例；显式函数已核对边界算出值
+- [ ] 每个 `pre`、隐式 `post`、`inv`、`law_*` 已用 `ssot eval` 核对违反实例；显式函数已用 `ssot eval` 核对边界算出值
 - [ ] 本切片所有 `error` 已清零，`--base` 越界改动已清理且他人改动保持原样
 - [ ] `requirements.md` 中 `理论` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
-- [ ] 已导出 `layers`、`theory:<T>`、`examples:<T>`、`types:<T>`、`promises:<T>`（多解释逐解释列出）
+- [ ] 每项展开类型、纯函数与 `law_*` 均有 `REQ-*` 或跨模块可证伪担心支撑，无过度建模
 
 ### 交付模板
 

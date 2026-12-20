@@ -67,17 +67,19 @@ VDM 理论 (theory/<M>.vdmsl，无 state/operations，不绑 C4) ─无环 impor
 
 ## SSOT-3 编排协议、放行标准与预览入口
 
-Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法串联：**顺接**（判断→写→渲染→评审）、**反馈**（按放行表处置，检查通过且无本切片`阻塞`即放行，不求零发现）、**并接**（不相交切片并行）、**上抛**（上层错接回上层写作）、**输入先决**（迭代/需求/判断需 C4 基线，无则先 `ssot-migrate`；契约需无子元素 `#contract` 及依赖理论无 error；行为需所接契约及依赖理论无 error）。
+Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法串联：**顺接**（判断→写→评审；仅结构/部署写后跑 `ssot render` 送审）、**反馈**（按放行表处置，检查通过且无本切片`阻塞`即放行，不求零发现）、**并接**（不相交切片并行）、**上抛**（上层错接回上层写作）、**输入先决**（迭代/需求/判断需 C4 基线，无则先 `ssot-migrate`；契约需无子元素 `#contract` 及依赖理论无 error；行为需所接契约及依赖理论无 error）。
+
+- **双向反过度建模**：评审首步按 `SSOT-1` 核查过度建模（命中判 `阻塞` 做减法删或退回 `token`/`is not yet specified`）；严禁脱离需求与既定担心臆造场景或把无关留白判为漏约束/模糊错写。
 
 | 级别 | 判定条件 | 处置 | 阻塞 |
 |---|---|---|---|
-| `阻塞` | 硬规范违规、逻辑/状态/边界缺陷、漏检或本切片 error | 接回写作修正复检（上层则上抛） | 是 |
+| `阻塞` | 硬规范违规、过度建模、逻辑/状态/边界缺陷、漏检或本切片 error | 接回写作修正/删减复检（上层则上抛） | 是 |
 | `非阻塞` | 表述/可读性建议、轻微改进 | 记入交付摘要，不打回 | 否 |
-| `工具缺陷` | 文件无错但结构评审的图画错（不符、遮挡、违背副标题/图例），或检查器、`ssot eval`、回放结果与规格不符 | 交用户附图 id 或命令与输出及设计位置，不改设计迁就工具 | 否 |
+| `工具缺陷` | 文件无错但结构图画错（不符、遮挡、违背副标题/图例），或检查器/`ssot eval`/回放结果与规格不符 | 交用户附图 id 或命令输出及设计位置，不改设计迁就工具 | 否 |
 | `需用户拍板` | 模糊选型、无来源或冲突来源的注释/定义矛盾、需求澄清 | 交用户决策（附区分场景与方案） | 挂起 |
 
 - **预览与评论**：主会话全程后台跑 `ssot serve`（多解释各起），回复附页面链接，提图写路由与标题；缺 `adeck` 装自 <https://artideck.dev>（`SERVE-1`）。评论用 `adeck comment list/reply`，仅用户确认后 `resolve`（`SERVE-2`）。
-- **讲解分离**：载体不夹写面向读者的长篇讲解，仅保留 `SERVE-3` 功能性注释（`REQ-*`、`participant_` 泳道名、`safety`/`witness*`、`state` 说明）及轻量标注/说明注释；读者讲解归 `explain/`，呈现前 `ssot explain check --json` → `write` → `prune` → `ssot serve`（`SERVE-3`、`SERVE-4`）。
+- **讲解分离**：载体不夹写长篇讲解，仅留 `SERVE-3` 功能性注释（`REQ-*`、`participant_` 泳道名、`safety`/`witness*`、`state` 说明）与轻量说明注释；读者讲解归 `explain/`，呈现前 `ssot explain check --json` → `write` → `prune` → `ssot serve`（`SERVE-3`、`SERVE-4`）。
 
 ## SSOT-4 切片检查与交付标准程序
 
@@ -91,8 +93,8 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 - [ ] **记起点**：`git rev-parse HEAD` 记起始提交。
 - [ ] **生成与检查**：`ssot gen` 后对 V 跑 `ssot check --scope <V>`（V 空全量）；修本切片 error，其余交出（退 `1` 不阻交付）；info 交评审；退 `3` 如实报。
-- [ ] **渲染自查**：`ssot render` 查本切片图，看不懂先改；别切片 error 跳过下游退 `1` 时照常交付。
-- [ ] **越界核对**：`ssot check --scope <V> --base <起点>`（V 空用 `--scope index`，仅列越界不代全量）；留「可改」与 `.gen/`，仅撤本切片越界编辑，再 `ssot render` 交付。
+- [ ] **结构渲染自查**：仅 `ssot-write-level`/`ssot-write-deploy` 跑 `ssot render` 查 C4 图；下层不跑。
+- [ ] **越界核对**：`ssot check --scope <V> --base <起点>`（V 空用 `--scope index`，只列越界不代全量）；留「可改」与 `.gen/`，撤本切片越界编辑（结构/部署再 `ssot render`）交付。
 
 多解释模式 `check`/`status` 全跑，`render`/`serve`/`eval`/`gherkin`/`explain` 必传 `--reading <解释名>`；「可改」含全部变体（`READ-1`..`READ-5`）。
 
@@ -105,7 +107,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 | `ssot setup` | 装工具链入 PATH（`SETUP-1`..`SETUP-3`） |
 | `ssot gen` | 生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 查需求/编译/新鲜度/模拟/回放/PO/`spec.loose`；`--scope`/`--base` 切片越界 |
-| `ssot render` | 导 PNG 列 `<路径>\t<id>`；单层失败跳过下游退出 `1` |
+| `ssot render` | 仅编译 LikeC4 并导全部 C4 视图 PNG，列 `<路径>\t<id>` |
 | `ssot serve` | 交互页、评论钩子与热更新（`SERVE-1`、`SERVE-2`） |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
 | `ssot explain check\|write\|prune` | 讲解核查、写入与清理 |
@@ -122,15 +124,15 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 - **`error` 必修**：`compile.*`/`requirement.*`/`reading.*`/`struct.*`/`vocab.*`/`gen.*`/`theory.*`/`contract.*`/`spec.{implicit,arity,po-space}`/`behavior.*`/`replay.*` 的 error。
 - **专项归属**：`gen.fresh` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`replay.*` 交 `ssot-write-behavior`（模块名）改接线或上抛。
 - **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.unknown`/`spec.loose`）不作待清零错，评审逐条判并写理由：
-  - `po.unknown` 属工具既未证明也未证伪的认识局限、不说明允许多解；关键 `po.unknown` 用 `ssot eval` 搜反例，找到即为发现，找不到须写明试过实例并说明仍未证明；仅属递归类型、大映射域等 QuickCheck 有界局限时写明理由即非问题。
+  - `po.unknown` 属工具既未证明也未证伪的认识局限、非允许多解；关键项用 `ssot eval` 搜反例（找到即发现，找不到写明试过实例与未证）；属递归类型、大映射域等 QuickCheck 有界局限时写明理由即非问题。
   - `spec.loose` 属同输入允许多解的语义未定，所附双见证均满足类型/记录/字段/状态 `inv`。
-- **修法先问出处**：无来源项删/取消导出/退 `token`，不为消诊断捏造。注释与定义/声明矛盾以有来源方为准，交拥有该文件的写作 skill 改另一方；双无或各有来源交用户拍板。
+- **修法先问出处（减法优先）**：无 `REQ-*`、无通过深入三问的可证伪担心或无观察者/消费者项，一律删模块/删定义/取消导出/退 `token` 或 `is not yet specified`；严禁凭模块头自写承诺或下游自造引用自证，不为消诊断捏造。注释矛盾以有来源方为准，交写作 skill 改另一方；双无或冲突交用户拍板。
 
 | 状态 | 检查器 | 评审 | 用户 |
 |---|---|---|---|
-| 已定 | `law_*` 求值、`replay.model` | 查需求/担心支撑；核显式函数边界值（用 `ssot eval` 求；期望值取需求与说明注释（解释变体中说明注释写该解释对模糊点的回答），不从体推；无附着需求、模块头承诺边界或下游依赖支撑时按修法先问出处；体不求违反实例，`pre` 按 `VDM-6` 求） | 无 |
-| 实现者自由 | 非空、全称、模型表、`spec.loose` 双见证 | 判自由是否有意给，否则属模糊错写 | 无 |
-| 环境自由 | 模拟、覆盖目标、隐式操作 `spec.loose` 双结局 | 判结局确会发生且调用方全处理；判环境行为节点确需 | 无 |
+| 已定 | `law_*` 求值、`replay.model` | 先核过度建模（须有 `REQ-*` 或跨边界可证伪担心支撑，禁凭模块头自证；无出处删或退 `token`）；用 `ssot eval` 核显式函数边界值（期望取需求与说明注释，不从体推；体不求违反实例，`pre` 按 `VDM-6` 求） | 无 |
+| 实现者自由 | 非空、全称、模型表、`spec.loose` 双见证 | 无关处留白（`token`、`is not yet specified`、`spec.loose`）即合法终态，禁判漏约束；仅对需求或既定担心明确追问项判是否模糊错写 | 无 |
+| 环境自由 | 模拟、覆盖目标、隐式操作 `spec.loose` 双结局 | 判结局与环境节点确有需求或可证伪担心支撑（禁凭空加故障节点），且调用方接住相关结局 | 无 |
 | 模糊 | 逐解释自洽、部分解释标注、`requirement.*`（`READ-4`） | 判如实写解释族、仅模糊点不同、区分场景易懂 | 删落选（`READ-5`） |
 
 ## SSOT-7 隔离子代理派发规范
@@ -152,7 +154,7 @@ Skill 间不互调，跨切片写明 `{skill, scope, reason}`，主会话五法�
 
 ## SSOT-8 补充程序与参考附录索引
 
-- [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、19 产物 ID、`scope`、缩写
+- [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：术语、11 类图 ID、`scope`、缩写
 - [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes`、56 诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：解释变体、命令矩阵、跨解释与消解
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-5`）：预览、评论、注释/讲解、路由

@@ -19,7 +19,7 @@
 | `ssot setup` | `ssot setup --help` | 首次使用或工具新增依赖后重跑（SETUP-2） |
 | `ssot gen` | `ssot gen --help` | `gen.fresh` 只重跑本命令，不改源文件（SSOT-6） |
 | `ssot check` | `ssot check --help` | 切片用 `--scope <V>`，越界核对加 `--base <起点>`（SSOT-4）；部署切片用 `--scope index` |
-| `ssot render` | `ssot render --help` | 图的导出顺序与条件见帮助；产物 ID 与受众见 GLOS-2 |
+| `ssot render` | `ssot render --help` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG（见帮助与 GLOS-2） |
 | `ssot serve` | `ssot serve --help` | 主会话后台运行，子代理严禁启动（SSOT-0）；预览与评论见 SERVE-1、SERVE-2 |
 | `ssot gherkin` | `ssot gherkin --help` | 定制 Gherkin 写在 `explain/`，未定制时自动派生（SERVE-4） |
 | `ssot explain` | `ssot explain --help` | 呈现前依次 `check` → `write` → `prune`（SERVE-4） |
@@ -35,7 +35,7 @@
 | `check` 退 `1` | 修本切片 error，其余交出（SSOT-4） |
 | `check` 或 `status` 退 `3` | 验证未在时限内做完，不代表设计被拒绝；如实报告，可调大 `--deadline` 重跑 |
 | `check` 退 `2` | 用法错误或 `--scope` 视图不存在；改命令，不改设计 |
-| `render` 退 `1` | 有层被跳过；跳过原因来自别切片 error 时照常交付（SSOT-4） |
+| `render` 退 `1` | LikeC4 结构编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy` 修复 |
 | `eval` 退 `2` 或 `1` | `2` 改表达式或参数；`1` 先查规格编译或求值报错 |
 | `explain check` 退 `1` | 按 SERVE-4 补写讲解再清理 |
 | 多解释 `check` | 退出码取各解释中最重的一个，逐解释看结论行 |

@@ -17,8 +17,8 @@
 ### 页面落位与局部失败降级
 
 - **页面落位与幂等**：项目目录默认取设计所在 git 仓库根目录（非 git 仓库时回退为设计目录的父目录），页面写入 `<项目目录>/.artideck/html/ssot-<相对路径 slug>`（解释变体为 `html/ssot-<slug>--<解释名>`，英文页面末尾再加 `--en`）；同一设计并发启动多个 `ssot serve` 写出相同页面。
-- **启动输出**：启动后依次打印页面链接与本地链接、项目目录、「评论送达」状态行及图索引表（含分区、图 id、路由、标题；图 id 与 `ssot render` 相同）。
-- **局部编译失败策略**：某下游层编译失败时，页面仅跳过该层及依赖它的图表（跳过范围与 `ssot render` 一致）并在终端打印原因；若结构层编译失败，页面保留上一版有效内容不清空。
+- **启动输出**：启动后依次打印页面链接与本地链接、项目目录、「评论送达」状态行及图索引表（含分区、图 id、路由、标题）。
+- **局部编译失败策略**：某下游层编译失败时，页面仅跳过该层及依赖它的图表（理论或契约失败跳过契约与接线分区，生成 `.gen/contract.qnt` 失败跳过接线分区，单个行为模块失败仅跳过该模块的图）并在终端打印原因；若结构层编译失败，页面保留上一版有效内容不清空。
 
 ## SERVE-2 Artideck 评论钩子与处理闭环
 
@@ -52,11 +52,11 @@
 
 | 层级 | 存放位置 | 工具读取与覆盖规则 | 典型内容 |
 |---|---|---|---|
-| **1. 功能性注释** | 形式载体源码 | **工具硬读取，不受 `explain/` 覆盖** | `REQ-<n>` 需求锚点；Quint `participant_<id>` 上方首行 `// <泳道名>`；Quint `safety`/合取项/`witness*` 上方 `// <说明>`（直供 `properties:<M>` 与违例轨迹）；VDM `state` 上方 `-- <说明>`（直供契约 `examples:<M>` 状态卡片） |
+| **1. 功能性注释** | 形式载体源码 | **工具硬读取，不受 `explain/` 覆盖** | `REQ-<n>` 需求锚点；Quint `participant_<id>` 上方首行 `// <泳道名>`；Quint `safety`/合取项/`witness*` 上方 `// <说明>`（直供 `wiring:<M>` 与违例轨迹）；VDM `state` 上方 `-- <说明>`（直供契约 `examples:<M>` 状态卡片） |
 | **2. 轻量标注与说明注释** | 形式载体源码 | 载体允许；无 `explain/` 时作呈现回退，并作显式函数预期值依据 | VDM 模块头与定义前 `--` 说明、引号值映射、字段行尾注释；Quint `// 标题：`、`// 担心：`、`// --- <路径名> ---` 分节线及声明注释（`// 盒子：` 起之后行被忽略） |
-| **3. 面向读者的完整讲解与定制 Gherkin** | `<design>/explain/`（英文：`<design>/explain/en/`） | 站点构建期（`ssot serve` 与 `ssot render`）读取并覆盖第 2 层回退文本；改注释不触发哈希过期 | `explain/<theory\|contract\|behavior>/<M>.json` 中的条目讲解与可选模块级 `gherkin`；英文讲解在 `explain/en/` 下同名子目录 |
+| **3. 面向读者的完整讲解与定制 Gherkin** | `<design>/explain/`（英文：`<design>/explain/en/`） | 站点构建期（`ssot serve`）读取并覆盖第 2 层回退文本；改注释不触发哈希过期 | `explain/<theory\|contract\|behavior>/<M>.json` 中的条目讲解与可选模块级 `gherkin`；英文讲解在 `explain/en/` 下同名子目录 |
 
-- **读取边界与评审准绳**：`ssot check` 与 `ssot status` 不读写 `<design>/explain/`；`ssot render` 与 `ssot serve` 同走站点构建，若 `<design>/explain/` 存在会将其文案叠加到 `theory:<M>`、`examples:<M>` 及覆盖目标 `trace:<M>:*` 上（无论新鲜或过期），因此评审时须以形式源码为准（呈现前应先同步 `explain/`）。
+- **读取边界与呈现时机**：`ssot check`、`ssot status` 与 `ssot render`（仅导 C4 图）均不读写 `<design>/explain/`；`explain/` 仅在形式切片通过盲审后、面向用户呈现 `ssot serve` 前按 `SERVE-4` 填写与同步，严禁在未填说明前对下层页面截图或送审。
 - **讲解按语言分开**：中文页面只叠加 `explain/<层>/`，英文页面（`ssot serve --lang en`）只叠加 `explain/en/<层>/`；两种语言各自计算新鲜度与孤立项，英文缺项回退到第 2 层注释，不借用中文讲解。界面与从规格自动派生的文字随页面语言切换，设计里写的标题与注释按原文呈现。
 - **页面需求链接**：交互页 `reqIds` 扫描词表描述，若 `explain/` 描述省略 `REQ-<n>` 会丢失页面上的需求链接（不影响 `ssot check` 校验）。
 - **哈希稳定性**：`ssot explain` 计算 AST/IR 版本哈希时严格剥离全部 VDM `--`/`/* */` 与 Quint `//`/`/* */` 注释，修改注释永不触发 `stale`。
@@ -102,14 +102,13 @@
 | **契约** | `layers`「契约分层」、`theory:<M>`「理论代数」、`examples:<M>`「函数举例」、`contract:<M>`「契约规则总览」、`examples:<M>`「场景举例」 | `layers` 自上而下呈 `business -> architecture -> store -> theory`（空层省略）；`theory:<M>` 展示 PO 态势、代数类型、推导函数与 `law_*`；`contract:<M>` 展示状态铁律、中文前提/承诺与折叠原始 VDM-SL |
 | **接线** | `wirings`「接线总览」、`wiring:<M>`「流程与底线」、`trace:<M>:violation`「违例故事板」、`trace:<M>:<target>`「场景故事板」 | `wirings` 展示担心卡片与底线状态；`wiring:<M>` 按分节线与 `participant_*` 排布步骤链，崩溃收入底部红色故障带，下区列底线与覆盖胶囊 |
 
-### 示例图、轨迹图与评审专用图索引
+### 示例图与轨迹图索引
 
 - **示例图（`examples:<M>`）**：理论「函数举例」与契约「场景举例」的极小枚举边界、按结果形状分组及 `pre`/`post`/`inv` 反例呈现规则统一见 `VDM-7`。
 - **轨迹图（`trace:<M>:*`，分区内统称「去噪泳道故事板」）**：最短路径因果切片、参与者泳道、崩溃带、在途消息、右侧值列高亮与无关步骤折叠规则统一见 `QNT-6`。
-- **评审专用图（`box:<M>`、`composition:<M>`、`properties:<M>` 等）**：仅经 `ssot render` 导出，不进入交互页；盒子图读法见 `VCTR-1`，组合图与性质图读法见 `QNT-6`，全部 19 类产物与导出条件见 `GLOS-2`。
 
 ### 路由与锚点规范
 
 - **图路由**：`#/<图 id>`（例如 `#/index`、`#/theory:Money`、`#/wiring:checkout_retry`）。
 - **元素锚点**：节点为 `#node-<节点 id>`，SVG 箭头为 `#edge-<起点>--<终点>[--n]`。
-- **受众边界**：`ssot serve` 交互页面仅供用户阅读与评论；盲审验收一律以 `ssot render` 导出的 PNG（含评审专用图）为准。
+- **职责边界**：`ssot serve` 交互页面供用户阅读与评论（11 类页面见 `GLOS-2`）；截图盲审仅限 `ssot-verify-structure` 审阅 `ssot render` 导出的 C4 逻辑视图与部署视图 PNG，理论、契约与行为盲审直接审形式源码与诊断，不看任何页面或截图。

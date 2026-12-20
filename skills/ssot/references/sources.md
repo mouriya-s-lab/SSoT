@@ -20,7 +20,7 @@
 ## String Diagram：盒子、接线与反馈
 
 - Di Lavore, E., Gianola, A., Román, M., Sabadini, N., Sobociński, P. (2020). "Span(Graph): a Canonical Feedback Algebra of Open Transition Systems." [arXiv:2010.10069](https://arxiv.org/abs/2010.10069)：Span(Graph) 是 Span(Set) 上自由的反馈范畴——“Theory of Processes + Feedback = Theory of Stateful Processes”；基础范畴 `Set` / `Span(Set)` 在引入反馈之前刻画线的类型与纯值代数（同态、折叠、布局推导与代数定律），加反馈后得到 `Span(Graph)` 中的开放迁移系统，再沿共同边界同步组合。据此将无状态、无操作的共享值代数放进 `design/theory/<模块>.vdmsl`（`Span(Set)`，不绑 C4 元素），把有端口与反馈线的 VDM 契约模块（`design/contract/<fqn>.vdmsl`）读成 `Span(Graph)` 中的盒子（端口上的谓词，`state` 是它自己的反馈线），把 Quint 模块读成接线（每个 `var` 是一条带延迟的线：盒子的反馈或盒子之间在途的值；顺接的步骤写成一串盒子），不把纯值代数伪装成运行期进程，也不直接写全局状态图或为实体记进度。
-- Piedeleu, R., Zanasi, F. (2023). "An Introduction to String Diagrams for Computer Scientists." [arXiv:2305.08768](https://arxiv.org/abs/2305.08768)：把 string diagram 当作带语义的语法，盒子、线、顺序与并行组合。据此渲染盒子图与组合图。
+- Piedeleu, R., Zanasi, F. (2023). "An Introduction to String Diagrams for Computer Scientists." [arXiv:2305.08768](https://arxiv.org/abs/2305.08768)：把 string diagram 当作带语义的语法，盒子、线、顺序与并行组合。据此组织契约端口/反馈线与行为接线步骤的数据投影。
 
 ## 设计是什么
 

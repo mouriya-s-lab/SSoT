@@ -1141,7 +1141,6 @@ interface InitView {
 }
 
 const INIT_VIEWS: readonly InitView[] = [
-  { name: "render", args: (dir) => ["render", dir] },
   { name: "explain check", args: (dir) => ["explain", "check", dir] },
   { name: "gherkin", args: (dir) => ["gherkin", dir] },
   { name: "eval", args: (dir, frontier) => ["eval", dir, frontier.module, "1"] },
@@ -1173,7 +1172,6 @@ export const verifyImplicitInitViews = (): Promise<Verdict> =>
         const seen: readonly (readonly [string, string])[] = [["serve", serve.out], ...INIT_VIEWS.map((view, i): readonly [string, string] => [view.name, views[i]!.out])];
         ok(serve.code === 0, `${frontier.name} serve：首次构建跳过契约层后收到 SIGINT 以 0 退出（实为 ${serve.code}）：\n${serve.out}`);
         ok(views.every((r) => !r.killed), `${frontier.name}：入口超时`);
-        ok(views[0]!.code === 1, `${frontier.name} render：契约层被跳过时退出 1（实为 ${views[0]!.code}）：\n${views[0]!.out}`);
         for (const [view, out] of seen) {
           ok(out.includes("spec.implicit") && out.includes("改用 post_pick(参数, 结果) 描述结果"), `${frontier.name} ${view}：应报带 post_ 改法的 spec.implicit：\n${out}`);
           for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}：不应出现 ${JSON.stringify(leak)}：\n${out}`);

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { startSsotServe } from "../cli-exec";
+import { scratchRoot } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 
@@ -43,7 +44,7 @@ function readEmbeddedSite(htmlPath: string): EmbeddedSite {
 }
 
 export function verifyServeViewer(): Promise<number> {
-  return withTempDir("/tmp/ssot-serve-test-", async (root) => ({ kind: "discard", value: await serveViewerIn(root) }));
+  return withTempDir(join(scratchRoot(), "ssot-serve-test-"), async (root) => ({ kind: "discard", value: await serveViewerIn(root) }));
 }
 
 async function serveViewerIn(root: string): Promise<number> {

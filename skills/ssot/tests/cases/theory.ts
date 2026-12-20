@@ -5,7 +5,7 @@
 // 6. --scope、--base（含仅 import 理论模块的 Quint 辅助与 importersAtRev）、status 四级优先级、ssot eval；
 // 7. 理论层 explain check/write/prune 与 render/site/workbench-model/viewer。
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { compileVdm, contractExamples } from "../../scripts/src/compile/vdm";
@@ -22,6 +22,7 @@ import { elementOfModule } from "../../scripts/src/model";
 import { projectLayers } from "../../scripts/src/render/layers";
 import { layersSvg } from "../../scripts/src/render/svg";
 import { buildSite } from "../../scripts/src/site";
+import { scratchDir } from "../git-scratch";
 import { projectViewer } from "../../scripts/src/viewer";
 import type { Edit } from "../mutations";
 import type { Baseline, FixtureMutation } from "../run";
@@ -1402,7 +1403,7 @@ async function runCli(args: readonly string[]): Promise<{ readonly code: number;
  */
 export async function verifyTheoryRuntime(): Promise<number> {
   let checks = 0;
-  const dir = mkdtempSync("/tmp/ssot-theory-runtime-");
+  const dir = scratchDir("ssot-theory-runtime-");
   try {
     // 1. Vdm.java Crash #1（多态 pre/post + typeParams 投影）与直接自递归记录 Facts
     const polyFile = join(dir, "poly_check.vdmsl");
@@ -1624,7 +1625,7 @@ end facts_consumer
  */
 export async function verifyTheoryExplain(): Promise<number> {
   let checks = 0;
-  const dir = mkdtempSync("/tmp/ssot-theory-explain-");
+  const dir = scratchDir("ssot-theory-explain-");
   try {
     cpSync(BASE_DIR, dir, { recursive: true });
     mkdirSync(join(dir, "theory"), { recursive: true });
@@ -1783,7 +1784,7 @@ const RENDER_THEORY_VDM = `${CALC_ALG_VDM.replace(
  */
 export async function verifyTheoryRender(): Promise<number> {
   let checks = 0;
-  const dir = mkdtempSync("/tmp/ssot-theory-render-");
+  const dir = scratchDir("ssot-theory-render-");
   try {
     // ---- A. 含理论模块的设计 ----
     const withTheory = join(dir, "with-theory");

@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { onShutdown } from "../shutdown";
+import { scratchRoot } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
@@ -189,7 +190,7 @@ async function allClean<T>(promises: readonly Promise<T>[]): Promise<void> {
 }
 
 export async function verifyServeSignals(): Promise<number> {
-  const runCase = (window: "initial" | "rebuild", signal: "SIGINT" | "SIGTERM"): Promise<void> => withTempDir("/tmp/ssot-serve-signal-", async (root) => {
+  const runCase = (window: "initial" | "rebuild", signal: "SIGINT" | "SIGTERM"): Promise<void> => withTempDir(join(scratchRoot(), "ssot-serve-signal-"), async (root) => {
     const tag = `${window}${signal}`;
     const marker = `witnessSlow${tag}`;
     const earlier = new Set(siteStagesWith(marker));
@@ -232,7 +233,7 @@ export async function verifyServeSignals(): Promise<number> {
 }
 
 export async function verifyCheckInterrupt(): Promise<number> {
-  await allClean(SIGNALS.map(([signal, expected]) => withTempDir("/tmp/ssot-interrupt-", async (root) => {
+  await allClean(SIGNALS.map(([signal, expected]) => withTempDir(join(scratchRoot(), "ssot-interrupt-"), async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
     const check = start("check", design, ["--samples", "50000"]);
@@ -261,7 +262,7 @@ export async function verifyCheckInterrupt(): Promise<number> {
     }
     return { kind: "discard", value: undefined };
   })));
-  await allClean((["gen", "check", "status", "eval"] as const).flatMap((command) => SIGNALS.map(([signal, expected]) => withTempDir("/tmp/ssot-java-reap-", async (root) => {
+  await allClean((["gen", "check", "status", "eval"] as const).flatMap((command) => SIGNALS.map(([signal, expected]) => withTempDir(join(scratchRoot(), "ssot-java-reap-"), async (root) => {
     const design = join(root, "design");
     cpSync(EXAMPLE, design, { recursive: true });
     const run = start(command, design, command === "eval" ? ["checkout_ledger", "1"] : [], OWN_JVM);
@@ -282,7 +283,7 @@ export async function verifyCheckInterrupt(): Promise<number> {
     } finally { await run.stop(); }
     return { kind: "discard", value: undefined };
   }))));
-  await allClean(SIGNALS.map(([signal, expected]) => withTempDir("/tmp/ssot-render-interrupt-", async (root) => {
+  await allClean(SIGNALS.map(([signal, expected]) => withTempDir(join(scratchRoot(), "ssot-render-interrupt-"), async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
     const marker = `RenderMarker${signal}`;
@@ -314,7 +315,7 @@ export async function verifyCheckInterrupt(): Promise<number> {
 }
 
 export async function verifyZombieGroupInterrupt(): Promise<number> {
-  return withTempDir("/tmp/ssot-zombie-", async (root) => {
+  return withTempDir(join(scratchRoot(), "ssot-zombie-"), async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
     addSlowWitness(design, 300, "zombie", 200);

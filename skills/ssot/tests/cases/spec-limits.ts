@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { runSsot } from "../cli-exec";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 
@@ -167,7 +168,7 @@ export const mutations: readonly Mutation[] = [
 export function verifySpecLimitsE2E(): Promise<Verdict> {
   return counted(async () => {
     let checks = 0;
-    const root = mkdtempSync("/tmp/ssot-spec-limits-");
+    const root = scratchDir("ssot-spec-limits-");
     try {
       const theoryDir = join(root, "theory-case");
       cpSync(BASE, theoryDir, { recursive: true });

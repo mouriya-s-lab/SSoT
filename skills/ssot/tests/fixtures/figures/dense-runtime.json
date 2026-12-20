@@ -1,0 +1,398 @@
+{
+ "diagram": {
+  "view": "runtimeView",
+  "title": "扩展运行时组件图",
+  "description": "扩展运行时内部由哪些功能块组成，它们之间以及与外部怎样调用",
+  "nodes": [
+   {
+    "id": "host",
+    "element": "host",
+    "title": "omp 宿主",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "承载会话与会话记录、子代理任务与 eval 内核，在 Git 检出里为子代理创建隔离工作区，并接收远端 CI 等外部系统的通知",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime",
+    "element": "plugin.runtime",
+    "title": "扩展运行时",
+    "kind": "container",
+    "technology": "omp 宿主进程内加载的扩展",
+    "icon": null,
+    "tags": [],
+    "description": "在每个会话里以工具与钩子承担子代理的派发、结果满足规约的证明与把关",
+    "parent": null,
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "plugin.runtime.forkTask",
+    "element": "plugin.runtime.forkTask",
+    "title": "对话分叉",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "派发一个接着调用方当前对话继续干活的子代理",
+    "parent": "plugin.runtime",
+    "group": "group:plugin.runtime:委派",
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.swarm",
+    "element": "plugin.runtime.swarm",
+    "title": "编排者委派",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把主会话的一项任务交给一个编排者子代理完成，并凭证明放行它的交回",
+    "parent": "plugin.runtime",
+    "group": "group:plugin.runtime:委派",
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.guards",
+    "element": "plugin.runtime.guards",
+    "title": "派发守卫",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "按派发规则拦截不合规的子代理派发与工具调用，并为子代理租下它编辑的文件",
+    "parent": "plugin.runtime",
+    "group": "group:plugin.runtime:派发与交付关口",
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.completionJudge",
+    "element": "plugin.runtime.completionJudge",
+    "title": "完成度裁判",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "在子代理交付前判断任务是否已完成",
+    "parent": "plugin.runtime",
+    "group": "group:plugin.runtime:派发与交付关口",
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.promptInject",
+    "element": "plugin.runtime.promptInject",
+    "title": "用户提示注入",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把主会话中用户的原始请求注入目标子代理",
+    "parent": "plugin.runtime",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.usage",
+    "element": "plugin.runtime.usage",
+    "title": "用量估算",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "用本机会话记录估算各子代理还能派发多少次",
+    "parent": "plugin.runtime",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.runtime.kernel",
+    "element": "plugin.runtime.kernel",
+    "title": "证明内核",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "派发 eval 编排库要的子代理，只按推理规则签发子代理结果满足规约的证明，并把宿主转交的外部通知记为另一种证明来源",
+    "parent": "plugin.runtime",
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.forkRecords",
+    "element": "plugin.forkRecords",
+    "title": "分叉记录",
+    "kind": "store",
+    "technology": "会话制品目录中的文件",
+    "icon": null,
+    "tags": [],
+    "description": "每次对话分叉留下的来源与起点记录",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.leases",
+    "element": "plugin.leases",
+    "title": "路径租约登记",
+    "kind": "store",
+    "technology": "检出 git 目录中由本系统写入的文件",
+    "icon": null,
+    "tags": [],
+    "description": "共享检出中哪些路径正由哪个子代理持有",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "plugin.usageCache",
+    "element": "plugin.usageCache",
+    "title": "用量校准缓存",
+    "kind": "store",
+    "technology": "omp agent 目录中的文件",
+    "icon": null,
+    "tags": [],
+    "description": "用量估算的校准常数与会话记录扫描结果",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "llm",
+    "element": "llm",
+    "title": "模型提供方",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "回应会话的模型请求与 omp-subagent-ng 发起的裁判问询",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "checkout",
+    "element": "checkout",
+    "title": "Git 检出",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "保存用户仓库的主工作区、版本历史与宿主为子代理创建的隔离工作区",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   }
+  ],
+  "groups": [
+   {
+    "id": "group:plugin.runtime:委派",
+    "name": "委派",
+    "parent": "plugin.runtime"
+   },
+   {
+    "id": "group:plugin.runtime:派发与交付关口",
+    "name": "派发与交付关口",
+    "parent": "plugin.runtime"
+   }
+  ],
+  "edges": [
+   {
+    "source": "host",
+    "target": "plugin.runtime.forkTask",
+    "label": "调用分叉工具",
+    "relations": [
+     "19s2hbt"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.kernel",
+    "label": "转交证明工具调用与收到的外部通知",
+    "relations": [
+     "2pqkyd"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.swarm",
+    "label": "调用委派工具",
+    "relations": [
+     "134xa67"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.guards",
+    "label": "在工具调用与子代理启动前触发守卫钩子",
+    "relations": [
+     "18olnow"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.completionJudge",
+    "label": "在子代理交付前触发裁判钩子",
+    "relations": [
+     "e0qhcq"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.promptInject",
+    "label": "在子代理请求前触发注入钩子",
+    "relations": [
+     "211lvf"
+    ]
+   },
+   {
+    "source": "host",
+    "target": "plugin.runtime.usage",
+    "label": "调用用量工具",
+    "relations": [
+     "1hq9oqs"
+    ]
+   },
+   {
+    "source": "plugin.runtime.swarm",
+    "target": "plugin.runtime.kernel",
+    "label": "查询交回所需的证明",
+    "relations": [
+     "15ju0wi"
+    ]
+   },
+   {
+    "source": "plugin.runtime.forkTask",
+    "target": "host",
+    "label": "派发接续调用方对话的子代理",
+    "relations": [
+     "1pt4pw0"
+    ]
+   },
+   {
+    "source": "plugin.runtime.forkTask",
+    "target": "plugin.forkRecords",
+    "label": "读写分叉记录",
+    "relations": [
+     "dhioxd"
+    ]
+   },
+   {
+    "source": "plugin.runtime.kernel",
+    "target": "host",
+    "label": "在隔离工作区派发子代理并收回工作区",
+    "relations": [
+     "qbf5bt"
+    ]
+   },
+   {
+    "source": "plugin.runtime.kernel",
+    "target": "llm",
+    "label": "请求子代理结果是否满足规约的裁判",
+    "relations": [
+     "17jv2vu"
+    ]
+   },
+   {
+    "source": "plugin.runtime.kernel",
+    "target": "checkout",
+    "label": "在主工作区或隔离工作区运行项目的检查命令",
+    "relations": [
+     "1jqbwds"
+    ]
+   },
+   {
+    "source": "plugin.runtime.swarm",
+    "target": "host",
+    "label": "启动编排者子代理并向它发送消息",
+    "relations": [
+     "1v6gqny"
+    ]
+   },
+   {
+    "source": "plugin.runtime.swarm",
+    "target": "llm",
+    "label": "请求新编排者与在跑编排者的冲突结论",
+    "relations": [
+     "w7ydow"
+    ]
+   },
+   {
+    "source": "plugin.runtime.swarm",
+    "target": "plugin.leases",
+    "label": "为编排者租下任务路径",
+    "relations": [
+     "hhwlf5"
+    ]
+   },
+   {
+    "source": "plugin.runtime.guards",
+    "target": "llm",
+    "label": "请求派发项是否合乎派发规则的判断",
+    "relations": [
+     "1xndqyj"
+    ]
+   },
+   {
+    "source": "plugin.runtime.guards",
+    "target": "plugin.forkRecords",
+    "label": "读取分叉来源",
+    "relations": [
+     "1bfay8i"
+    ]
+   },
+   {
+    "source": "plugin.runtime.guards",
+    "target": "plugin.leases",
+    "label": "为子代理租下它编辑的文件",
+    "relations": [
+     "m37a3j"
+    ]
+   },
+   {
+    "source": "plugin.runtime.completionJudge",
+    "target": "host",
+    "label": "读取会话记录与待办",
+    "relations": [
+     "1bhjxgx"
+    ]
+   },
+   {
+    "source": "plugin.runtime.completionJudge",
+    "target": "llm",
+    "label": "请求完成度结论",
+    "relations": [
+     "5qj5wy"
+    ]
+   },
+   {
+    "source": "plugin.runtime.promptInject",
+    "target": "host",
+    "label": "读取主会话中用户的原始请求",
+    "relations": [
+     "1hpbzkp"
+    ]
+   },
+   {
+    "source": "plugin.runtime.usage",
+    "target": "host",
+    "label": "读取本机会话记录",
+    "relations": [
+     "b9gxae"
+    ]
+   },
+   {
+    "source": "plugin.runtime.usage",
+    "target": "plugin.usageCache",
+    "label": "读写用量校准缓存",
+    "relations": [
+     "pmrnsb"
+    ]
+   }
+  ]
+ },
+ "drills": []
+}

@@ -25,6 +25,10 @@ export interface RouteRequest {
  */
 export type Effort = "quick" | "full";
 
+export type Seat = { readonly edge: number; readonly rect: Rect; readonly spine: readonly [Point, Point] };
+
+export const LABEL_CLEAR = 10;
+
 const STEP = 8;
 const gridStep = (effort: Effort): number => {
   switch (effort) {
@@ -36,7 +40,7 @@ const gridStep = (effort: Effort): number => {
 /** 线与节点框之间至少留的空。 */
 const CLEARANCE = 12;
 /** 线离开或进入节点时先垂直走的长度：箭头总是正对着框边。 */
-const STUB = 20;
+export const STUB = 20;
 /** 同一条框边上两个线头之间的最小距离。 */
 const PORT_GAP = 32;
 /** 线头离框角的最小距离。 */
@@ -132,13 +136,17 @@ function simplify(points: readonly Point[]): Point[] {
   });
 }
 
-export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
+export const routeEdges = (request: RouteRequest, effort: Effort): Point[][] => route(request, effort, []);
+
+export const routeAround = (request: RouteRequest, seats: readonly Seat[]): Point[][] => route(request, "full", seats);
+
+function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Point[][] {
   const { boxes, edges } = request, headers = [...request.headers, ...request.pills];
   if (edges.length === 0) return [];
   let cacheKey: string | null = null;
   if (cacheEnabled()) {
-    const raw = JSON.stringify([effort, request]);
-    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v3\0${raw}`).digest("hex")}`;
+    const raw = JSON.stringify([effort, request, seats]);
+    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v4\0${raw}`).digest("hex")}`;
     const hit = cacheGet(cacheKey);
     if (hit !== null) {
       try {
@@ -151,6 +159,9 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   const nodes = boxes.flatMap((box) => box.kind === "node" ? [box.rect] : []), frames = boxes.flatMap((box) => box.kind === "frame" ? [box.rect] : []);
   const minX = Math.min(...all.map((r) => r.x)) - 48, maxX = Math.max(...all.map((r) => r.x + r.width)) + 48;
   const minY = Math.min(...all.map((r) => r.y)) - 48, maxY = Math.max(...all.map((r) => r.y + r.height)) + 48;
+  const zones = seats.map(({ edge, rect: r }) => ({ edge, x: r.x - LABEL_CLEAR, y: r.y - LABEL_CLEAR, width: r.width + 2 * LABEL_CLEAR, height: r.height + 2 * LABEL_CLEAR }));
+  const intrudes = (k: number, a: Point, b: Point): boolean =>
+    zones.some((z) => z.edge !== k && Math.max(a.x, b.x) > z.x && Math.min(a.x, b.x) < z.x + z.width && Math.max(a.y, b.y) > z.y && Math.min(a.y, b.y) < z.y + z.height);
 
   const sideOf = (from: Rect, to: Rect): Side =>
     to.y >= from.y + from.height ? 2 : to.y + to.height <= from.y ? 0 : to.x >= from.x + from.width ? 1 : 3;
@@ -201,6 +212,19 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
       }
     }
   }
+  const fence = new Int16Array(points), owned = new Map<number, Uint8Array>();
+  for (const z of zones) {
+    const mine = new Uint8Array(points);
+    for (let i = 0; i < nx; i++) {
+      const x = xs[i]!;
+      if (x <= z.x || x >= z.x + z.width) continue;
+      for (let j = 0; j < ny; j++) {
+        const y = ys[j]!;
+        if (y > z.y && y < z.y + z.height) { fence[at(i, j)] = fence[at(i, j)]! + 1; mine[at(i, j)] = 1; }
+      }
+    }
+    owned.set(z.edge, mine);
+  }
   const inside = (r: Rect, x: number, y: number): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height;
   // 每一步的固定代价：穿框、贴着框边走、从标题底下过。step[at(i,j)*2] 是向右一步，*2+1 是向下一步。
   const fixed = new Float64Array(points * 2);
@@ -247,8 +271,34 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (values[mid]! < v) lo = mid + 1; else hi = mid; }
     return lo;
   };
+  const nearest = (values: readonly number[], v: number): number => {
+    const k = index(values, v);
+    return k > 0 && Math.abs(values[k - 1]! - v) < Math.abs(values[k]! - v) ? k - 1 : k;
+  };
+  const faceAt = (t: Terminal, v: number): Point => t.side === 0 || t.side === 2 ? { x: v, y: t.face } : { x: t.face, y: v };
+  const stubClear = (k: number, t: Terminal, v: number): boolean => !intrudes(k, faceAt(t, v), t.side === 0 || t.side === 2 ? { x: v, y: t.line } : { x: t.line, y: v });
+  const spines = new Map(seats.map(({ edge, spine: [s, e] }) => {
+    const upright = Math.abs(s.x - e.x) < 0.5, forward = upright ? e.y > s.y : e.x > s.x;
+    const dir: Dir = upright ? (forward ? 2 : 0) : (forward ? 1 : 3);
+    const inward = (values: readonly number[], v: number, up: boolean): number => {
+      const k = index(values, v);
+      return up ? k : values[k]! > v ? k - 1 : k;
+    };
+    const i0 = upright ? nearest(xs, s.x) : inward(xs, s.x, forward), i1 = upright ? i0 : inward(xs, e.x, !forward);
+    const j0 = upright ? inward(ys, s.y, forward) : nearest(ys, s.y), j1 = upright ? inward(ys, e.y, !forward) : j0;
+    const cells: number[] = [];
+    for (let i = i0, j = j0; ; i += DX[dir], j += DY[dir]) { cells.push(at(i, j)); if (i === i1 && j === j1) break; }
+    return [edge, { cells, held: new Set(cells), dir, from: { x: xs[i0]!, y: ys[j0]! }, to: { x: xs[i1]!, y: ys[j1]! } }] as const;
+  }));
+  const closed = (k: number, cell: number): boolean => blocked[cell] === 1 || (fence[cell]! > (owned.get(k)?.[cell] ?? 0) && spines.get(k)?.held.has(cell) !== true);
+  const covers = (pts: readonly Point[], a: Point, b: Point): boolean => pts.slice(1).some((d, n) => {
+    const c = pts[n]!;
+    if (a.x === b.x) return c.x === a.x && d.x === a.x && Math.min(c.y, d.y) <= Math.min(a.y, b.y) && Math.max(c.y, d.y) >= Math.max(a.y, b.y);
+    return c.y === a.y && d.y === a.y && Math.min(c.x, d.x) <= Math.min(a.x, b.x) && Math.max(c.x, d.x) >= Math.max(a.x, b.x);
+  });
 
   type Path = { readonly cells: number[]; readonly from: number; readonly to: number };
+  type End = { readonly kind: "port"; readonly terminal: Terminal } | { readonly kind: "cell"; readonly cell: number; readonly dir: Dir };
   const apply = (path: Path, sign: 1 | -1): void => {
     const { cells } = path;
     for (let k = 1; k < cells.length; k++) {
@@ -266,33 +316,68 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   // 一条线的搜索：起点是出发框边伸出后那条线上的任一格点，终点是目标框边伸出后那条线上的任一格点。
   const g = new Float64Array(points * 4), parent = new Int32Array(points * 4), seen = new Uint32Array(points * 4);
   let epoch = 0;
-  const search = (from: Terminal, to: Terminal): Path => {
+  const vertical = (t: Terminal): boolean => t.side === 0 || t.side === 2;
+  const clash = (t: Terminal, v: number): number => (ports.get(portKey(t)) ?? []).some((u) => Math.abs(u - v) < PORT_GAP) ? PORT_CLASH : 0;
+  const aim = (k: number, to: End): { readonly heuristic: (i: number, j: number, dir: Dir) => number; readonly finish: (cell: number, dir: Dir, cost: number) => number } => {
+    switch (to.kind) {
+      case "port": {
+        const t = to.terminal;
+        const toLine = vertical(t) ? index(ys, t.line) : index(xs, t.line);
+        const goal = vertical(t) ? membership(t.center, t.line) : membership(t.line, t.center);
+        const arrive = ((t.side + 2) % 4) as Dir;
+        // 估计到终点的最小代价：剩下的长度、还要穿的框；方向不是进框方向时，要么再拐一次弯，要么斜着进框，都至少多一个 BEND。
+        return {
+          heuristic: (i, j, dir) => {
+            const x = xs[i]!, y = ys[j]!, rest = bits(member[at(i, j)]! ^ goal) * FRAME_CROSS + (dir === arrive ? 0 : BEND);
+            if (vertical(t)) return rest + Math.max(0, t.lo - x, x - t.hi) + Math.abs(y - t.line);
+            return rest + Math.max(0, t.lo - y, y - t.hi) + Math.abs(x - t.line);
+          },
+          finish: (cell, dir, cost) => {
+            const i = Math.floor(cell / ny), j = cell % ny;
+            if (vertical(t) ? j !== toLine : i !== toLine) return Infinity;
+            const v = vertical(t) ? xs[i]! : ys[j]!;
+            if (v < t.lo || v > t.hi || !stubClear(k, t, v)) return Infinity;
+            return cost + STUB + (dir === arrive ? 0 : BEND) + OFF_CENTER * Math.abs(v - t.center) + clash(t, v);
+          },
+        };
+      }
+      case "cell": {
+        const gx = xs[Math.floor(to.cell / ny)]!, gy = ys[to.cell % ny]!, goal = member[to.cell]!, arrive = to.dir;
+        return {
+          heuristic: (i, j, dir) => bits(member[at(i, j)]! ^ goal) * FRAME_CROSS + (dir === arrive ? 0 : BEND) + Math.abs(xs[i]! - gx) + Math.abs(ys[j]! - gy),
+          finish: (cell, dir, cost) => cell !== to.cell || dir === ((arrive + 2) & 3) ? Infinity : cost + (dir === arrive ? 0 : BEND),
+        };
+      }
+      default: return assertNever(to);
+    }
+  };
+  const search = (k: number, from: End, to: End): number[] => {
     epoch++;
     const heap = new Heap();
-    const vertical = (t: Terminal): boolean => t.side === 0 || t.side === 2;
-    const toLine = vertical(to) ? index(ys, to.line) : index(xs, to.line);
-    const goal = vertical(to) ? membership(to.center, to.line) : membership(to.line, to.center);
-    const arrive = ((to.side + 2) % 4) as Dir;
-    // 估计到终点的最小代价：剩下的长度、还要穿的框；方向不是进框方向时，要么再拐一次弯，要么斜着进框，都至少多一个 BEND。
-    const heuristic = (i: number, j: number, dir: Dir): number => {
-      const x = xs[i]!, y = ys[j]!, rest = bits(member[at(i, j)]! ^ goal) * FRAME_CROSS + (dir === arrive ? 0 : BEND);
-      if (vertical(to)) return rest + Math.max(0, to.lo - x, x - to.hi) + Math.abs(y - to.line);
-      return rest + Math.max(0, to.lo - y, y - to.hi) + Math.abs(x - to.line);
-    };
-    const clash = (t: Terminal, v: number): number => (ports.get(portKey(t)) ?? []).some((u) => Math.abs(u - v) < PORT_GAP) ? PORT_CLASH : 0;
+    const { heuristic, finish } = aim(k, to);
     const visit = (state: number, cost: number, from: number, i: number, j: number): void => {
       if (seen[state] === epoch && g[state]! <= cost) return;
       seen[state] = epoch; g[state] = cost; parent[state] = from;
       heap.push(cost + heuristic(i, j, (state & 3) as Dir), state);
     };
-    const fromLine = vertical(from) ? index(ys, from.line) : index(xs, from.line);
-    const span = vertical(from) ? xs : ys;
-    for (let k = 0; k < span.length; k++) {
-      const v = span[k]!;
-      if (v < from.lo || v > from.hi) continue;
-      const i = vertical(from) ? k : fromLine, j = vertical(from) ? fromLine : k;
-      if (blocked[at(i, j)]) continue;
-      visit(at(i, j) * 4 + from.side, STUB + OFF_CENTER * Math.abs(v - from.center) + clash(from, v), -1, i, j);
+    switch (from.kind) {
+      case "port": {
+        const t = from.terminal;
+        const fromLine = vertical(t) ? index(ys, t.line) : index(xs, t.line);
+        const span = vertical(t) ? xs : ys;
+        for (let n = 0; n < span.length; n++) {
+          const v = span[n]!;
+          if (v < t.lo || v > t.hi || !stubClear(k, t, v)) continue;
+          const i = vertical(t) ? n : fromLine, j = vertical(t) ? fromLine : n;
+          if (closed(k, at(i, j))) continue;
+          visit(at(i, j) * 4 + t.side, STUB + OFF_CENTER * Math.abs(v - t.center) + clash(t, v), -1, i, j);
+        }
+        break;
+      }
+      case "cell":
+        visit(from.cell * 4 + from.dir, 0, -1, Math.floor(from.cell / ny), from.cell % ny);
+        break;
+      default: assertNever(from);
     }
     let best = -1, bestCost = Infinity;
     while (heap.size > 0) {
@@ -300,20 +385,14 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
       const cost = g[state]!;
       if (cost >= bestCost) break;
       const cell = state >> 2, dir = (state & 3) as Dir, i = Math.floor(cell / ny), j = cell % ny;
-      const onLine = vertical(to) ? j === toLine : i === toLine;
-      if (onLine) {
-        const v = vertical(to) ? xs[i]! : ys[j]!;
-        if (v >= to.lo && v <= to.hi) {
-          const end = cost + STUB + (dir === arrive ? 0 : BEND) + OFF_CENTER * Math.abs(v - to.center) + clash(to, v);
-          if (end < bestCost) { bestCost = end; best = state; }
-        }
-      }
+      const end = finish(cell, dir, cost);
+      if (end < bestCost) { bestCost = end; best = state; }
       for (let next: Dir = 0; next < 4; next = (next + 1) as Dir) {
         if (next === ((dir + 2) & 3)) continue;
         const i2 = i + DX[next], j2 = j + DY[next];
         if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
         const q = at(i2, j2);
-        if (blocked[q]) continue;
+        if (closed(k, q)) continue;
         const horizontal = next === 1 || next === 3;
         const low = Math.min(cell, q);
         const len = horizontal ? Math.abs(xs[i2]! - xs[i]!) : Math.abs(ys[j2]! - ys[j]!);
@@ -330,10 +409,20 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
         visit(q * 4 + next, cost + step, state, i2, j2);
       }
     }
-    if (best < 0) throw new Error(`连线路由没有找到路径：节点 ${from.node} → ${to.node}`);
+    if (best < 0) throw new Error(`连线路由没有找到路径：节点 ${ends[k]!.from.node} → ${ends[k]!.to.node}`);
     const cells: number[] = [];
     for (let s = best; s >= 0; s = parent[s]!) cells.push(s >> 2);
-    cells.reverse();
+    return cells.reverse();
+  };
+  const routeOne = (k: number): Path => {
+    const { from, to } = ends[k]!, spine = spines.get(k);
+    const cells = spine === undefined
+      ? search(k, { kind: "port", terminal: from }, { kind: "port", terminal: to })
+      : [
+        ...search(k, { kind: "port", terminal: from }, { kind: "cell", cell: spine.cells[0]!, dir: spine.dir }),
+        ...spine.cells.slice(1),
+        ...search(k, { kind: "cell", cell: spine.cells.at(-1)!, dir: spine.dir }, { kind: "port", terminal: to }).slice(1),
+      ];
     const coord = (cell: number, t: Terminal): number => vertical(t) ? xs[Math.floor(cell / ny)]! : ys[cell % ny]!;
     return { cells, from: coord(cells[0]!, from), to: coord(cells[cells.length - 1]!, to) };
   };
@@ -341,8 +430,7 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
   const polyline = (path: Path, k: number): Point[] => {
     const { from, to } = ends[k]!;
     const grid = path.cells.map((c): Point => ({ x: xs[Math.floor(c / ny)]!, y: ys[c % ny]! }));
-    const face = (t: Terminal, v: number): Point => t.side === 0 || t.side === 2 ? { x: v, y: t.face } : { x: t.face, y: v };
-    return simplify([face(from, path.from), ...grid, face(to, path.to)]);
+    return simplify([faceAt(from, path.from), ...grid, faceAt(to, path.to)]);
   };
   // 网格上的线为了躲标题、躲邻线会留下小错位：两次拐弯夹着一小段。把错位一侧的那段平移过去对齐另一侧，
   // 只要平移后的线不穿节点、不压在别的线上，线头也还在框边的可用范围里。
@@ -359,7 +447,7 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
     }));
     const set = (p: Point, vertical: boolean, v: number): Point => vertical ? { x: v, y: p.y } : { x: p.x, y: v };
     for (const [k, pts] of out.entries()) {
-      const { from, to } = ends[k]!;
+      const { from, to } = ends[k]!, spine = spines.get(k);
       let changed = true;
       while (changed) {
         changed = false;
@@ -378,7 +466,8 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
             for (let n = i - 1; n <= i + 2; n++) moved[n] = set(moved[n]!, vertical, v);
             const shifted = (n: number): boolean => moved[n]!.x !== pts[n]!.x || moved[n]!.y !== pts[n]!.y;
             const touched = [i - 2, i - 1, i, i + 1, i + 2].filter((n) => n >= 0 && n + 1 < moved.length && (shifted(n) || shifted(n + 1)));
-            if (touched.some((n) => nodes.some((r) => cut(r, moved[n]!, moved[n + 1]!)) || presses(k, moved[n]!, moved[n + 1]!))) continue;
+            if (touched.some((n) => nodes.some((r) => cut(r, moved[n]!, moved[n + 1]!)) || presses(k, moved[n]!, moved[n + 1]!) || intrudes(k, moved[n]!, moved[n + 1]!))) continue;
+            if (spine !== undefined && !covers(simplify(moved), spine.from, spine.to)) continue;
             pts.splice(0, pts.length, ...simplify(moved));
             changed = true;
             break;
@@ -396,7 +485,7 @@ export function routeEdges(request: RouteRequest, effort: Effort): Point[][] {
       for (const k of order) {
         const { from, to } = ends[k]!, old = paths[k];
         if (old) { apply(old, -1); claim(portKey(from), old.from, -1); claim(portKey(to), old.to, -1); }
-        const path = search(from, to);
+        const path = routeOne(k);
         apply(path, 1); claim(portKey(from), path.from, 1); claim(portKey(to), path.to, 1);
         paths[k] = path;
       }

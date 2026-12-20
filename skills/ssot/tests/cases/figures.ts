@@ -75,6 +75,29 @@ function onCanvas(ok: Check, where: string, svg: string, rects: readonly Rect[])
   for (const r of rects) ok(r.x + dx >= 0 && r.y + dy >= 0 && r.x + dx + r.width <= w && r.y + dy + r.height <= h, `${where}：${JSON.stringify(r)} 平移 (${dx}, ${dy}) 后越出画布 ${w}×${h}`);
 }
 
+const edgeRoutes = (svg: string): Map<string, Point[]> =>
+  new Map([...svg.matchAll(/<g data-edge="(\d+)"[^>]*><path d="([^"]+)"/g)].map((m) => [m[1]!, [...m[2]!.matchAll(/([-\d.]+),([-\d.]+)/g)].map((q) => ({ x: Number(q[1]), y: Number(q[2]) }))]));
+
+const gap = (r: Rect, pts: readonly Point[]): number =>
+  Math.min(...pts.slice(1).map((b, i) => {
+    const a = pts[i]!;
+    return Math.hypot(Math.max(0, r.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - r.x - r.width), Math.max(0, r.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - r.y - r.height));
+  }));
+
+const HUG = 6, CLEAR = 10;
+
+function labelOwnership(ok: Check, where: string, svg: string): void {
+  const routes = edgeRoutes(svg);
+  const labels = [...svg.matchAll(new RegExp(`<g data-edge="(\\d+)"[^>]*><rect x="${NUM}" y="${NUM}" width="${NUM}" height="${NUM}"[^>]*/><text[^>]*>.*?</text></g>`, "g"))];
+  ok(labels.length === routes.size, `${where}：每条连线一个标签（${labels.length} / ${routes.size}）`);
+  for (const m of labels) {
+    const edge = m[1]!, rect = rectAt(m, 2), own = gap(rect, routes.get(edge)!);
+    ok(own <= HUG + 1e-6, `${where}：连线 ${edge} 的标签 ${JSON.stringify(rect)} 离自身连线 ${own.toFixed(1)}，没有贴着自身连线`);
+    const close = [...routes].filter(([id]) => id !== edge).map(([id, pts]) => [id, gap(rect, pts)] as const).filter(([, d]) => d < CLEAR);
+    ok(close.length === 0, `${where}：连线 ${edge} 的标签 ${JSON.stringify(rect)} 离其他连线不足 ${CLEAR}：${close.map(([id, d]) => `${id}（${d.toFixed(1)}）`).join("、")}`);
+  }
+}
+
 function noDefects(ok: Check, where: string, svg: string, edges: number, pills: number): void {
   const d = figureDefects(svg), labels = labelRects(svg);
   ok(labels.length === edges, `${where}：每条连线一个标签（${labels.length} / ${edges}）`);
@@ -93,6 +116,16 @@ export const verifications: readonly VerifyCase[] = [
       for (const file of ["uta-index.json", "uta-view.json", "uta-deployed.json"]) {
         const { diagram, drills } = c4Fixture(file);
         noDefects(ok, file, (await c4Svg(diagram, drills, undefined, "zh")).svg, diagram.edges.length, drills.size);
+      }
+    }),
+  },
+  {
+    id: "figures-c4-label-ownership",
+    passed: (checks) => `${checks} 项 C4 视图（含连线密集的运行时视图）每个边标签贴着自身连线、与其他连线保持间距断言通过`,
+    run: () => guarded(async (ok) => {
+      for (const file of ["dense-runtime.json", "uta-index.json", "uta-view.json", "uta-deployed.json"]) {
+        const { diagram, drills } = c4Fixture(file);
+        labelOwnership(ok, file, (await c4Svg(diagram, drills, undefined, "zh")).svg);
       }
     }),
   },

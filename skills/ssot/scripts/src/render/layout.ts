@@ -3,7 +3,7 @@ import { assertNever } from "../diag";
 import { layoutElk } from "../install";
 import type { C4Diagram, C4DiagramGroup, C4DiagramNode } from "./c4";
 import { type LayersDiagram, type LayerModule, TIER_ORDER } from "./layers";
-import { type Point, type Rect, type RouteRequest, routeCost, routeEdges } from "./route";
+import { LABEL_CLEAR, type Point, type Rect, type RouteRequest, STUB, type Seat, routeAround, routeCost, routeEdges } from "./route";
 
 const PLACEMENTS = [
   { ports: "center", strategy: "NETWORK_SIMPLEX" },
@@ -42,72 +42,149 @@ function placed(graph: ElkNode, placement: Placement): ElkNode {
 
 const overlaps = (a: Rect, b: Rect, gap = 10): boolean => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 const LABEL_GAP = 4;
+const BESIDE = 6;
 
+type Size = { readonly width: number; readonly height: number };
 type Segment = readonly [Point, Point];
-const cuts = (r: Rect, [a, b]: Segment): boolean =>
-  Math.abs(a.x - b.x) < 0.5
-    ? a.x > r.x && a.x < r.x + r.width && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.height
-    : a.y > r.y && a.y < r.y + r.height && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.width;
+type Spot = { readonly kind: "none" } | { readonly kind: "placed"; readonly rect: Rect } | { readonly kind: "crowded" };
 
-export function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly ({ readonly width: number; readonly height: number } | null)[], obstacles: readonly Rect[]): (Rect | null)[] {
-  const segments = routes.map((points) => points.slice(1).map((b, i): Segment => [points[i]!, b]));
+const separation = (r: Rect, [a, b]: Segment): number =>
+  Math.hypot(Math.max(0, r.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - r.x - r.width), Math.max(0, r.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - r.y - r.height));
+const segmentsOf = (points: readonly Point[]): Segment[] => points.slice(1).map((b, i): Segment => [points[i]!, b]);
+const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
+const clutterOf = (r: Rect, labels: readonly Rect[], obstacles: readonly Rect[]): number =>
+  labels.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0) + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0);
+
+type Hug = { readonly rect: Rect; readonly along: Segment };
+type Reach = "roomy" | "tight";
+
+function hugging(route: readonly Point[], { width, height }: Size, reach: Reach): Hug[] {
   const length = ([a, b]: Segment): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-  const placed: Rect[] = [];
-  return routes.map((_, index) => {
+  const own = segmentsOf(route).sort((p, q) => length(q) - length(p));
+  const tight = (segment: Segment): Hug[] => {
+    const [a, b] = segment, upright = Math.abs(a.x - b.x) < 0.5;
+    const lo = upright ? Math.min(a.y, b.y) : Math.min(a.x, b.x), hi = (upright ? Math.max(a.y, b.y) - height : Math.max(a.x, b.x) - width);
+    const spots = Array.from({ length: Math.max(0, Math.floor((hi - lo) / 4)) + 1 }, (_, k) => lo + k * 4).filter((v) => v <= hi);
+    return spots.flatMap((v) => (upright ? [a.x + BESIDE, a.x - width - BESIDE] : [a.y - height - 4, a.y + 4])
+      .map((across): Hug => ({ rect: upright ? { x: across, y: v, width, height } : { x: v, y: across, width, height }, along: segment })));
+  };
+  const along = (segment: Segment, side: "on" | "beside"): Hug[] => {
+    const [a, b] = segment, out: Hug[] = [];
+    if (Math.abs(a.x - b.x) < 0.5) {
+      const top = Math.min(a.y, b.y) + 6, bottom = Math.max(a.y, b.y) - height - 14, mid = (top + bottom) / 2;
+      const xs = side === "on" ? [a.x - width / 2] : [a.x + BESIDE, a.x - width - BESIDE];
+      for (let k = 0; k <= Math.max(16, (bottom - top) / 16); k++) for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) if (y >= top && y <= bottom) for (const x of xs) out.push({ rect: { x, y, width, height }, along: segment });
+    } else {
+      const left = Math.min(a.x, b.x) + 8, right = Math.max(a.x, b.x) - width - 8, mid = (left + right) / 2;
+      const ys = side === "on" ? [a.y - height / 2] : [a.y - height - 4, a.y + 4];
+      for (let k = 0; k <= Math.max(16, (right - left) / 20); k++) for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) if (x >= left && x <= right) for (const y of ys) out.push({ rect: { x, y, width, height }, along: segment });
+    }
+    return out;
+  };
+  const ordered = [...own.filter(([a, b]) => Math.abs(a.x - b.x) < 0.5), ...own.filter(([a, b]) => Math.abs(a.x - b.x) >= 0.5)];
+  switch (reach) {
+    case "roomy": return [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))];
+    case "tight": return own.flatMap(tight);
+    default: return assertNever(reach);
+  }
+}
+
+function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly (Size | null)[], obstacles: readonly Rect[], seats: readonly Seat[]): Spot[] {
+  const segments = routes.map(segmentsOf);
+  const placed: Rect[] = seats.map((seat) => seat.rect);
+  return routes.map((_, index): Spot => {
     const size = sizes[index];
-    if (!size) return null;
-    const { width, height } = size, own = [...segments[index]!].sort((p, q) => length(q) - length(p));
+    if (!size) return { kind: "none" };
+    const seat = seats.find((s) => s.edge === index);
+    if (seat) return { kind: "placed", rect: seat.rect };
     const others = segments.flatMap((s, j) => j === index ? [] : s);
-    const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
-    const clutter = (r: Rect): number => placed.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0)
-      + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0) + others.filter((s) => cuts(r, s)).length * 400;
-    const blocked = (r: Rect): boolean => placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP));
-    const along = (segment: Segment, side: "on" | "beside"): Rect[] => {
-      const [a, b] = segment, out: Rect[] = [];
-      if (Math.abs(a.x - b.x) < 0.5) {
-        const top = Math.min(a.y, b.y) + 6, bottom = Math.max(a.y, b.y) - height - 14, mid = (top + bottom) / 2;
-        const xs = side === "on" ? [a.x - width / 2] : [a.x + 6, a.x - width - 6];
-        for (let k = 0; k <= Math.max(16, (bottom - top) / 16); k++) for (const y of k === 0 ? [mid] : [mid - k * 8, mid + k * 8]) if (y >= top && y <= bottom) for (const x of xs) out.push({ x, y, width, height });
-      } else {
-        const left = Math.min(a.x, b.x) + 8, right = Math.max(a.x, b.x) - width - 8, mid = (left + right) / 2;
-        const ys = side === "on" ? [a.y - height / 2] : [a.y - height - 4, a.y + 4];
-        for (let k = 0; k <= Math.max(16, (right - left) / 20); k++) for (const x of k === 0 ? [mid] : [mid - k * 10, mid + k * 10]) if (x >= left && x <= right) for (const y of ys) out.push({ x, y, width, height });
-      }
-      return out;
-    };
-    const vertical = own.filter(([a, b]) => Math.abs(a.x - b.x) < 0.5), horizontal = own.filter(([a, b]) => Math.abs(a.x - b.x) >= 0.5);
-    const ordered = [...vertical, ...horizontal];
-    const candidates = [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))];
     let chosen: Rect | null = null, least = Infinity;
-    for (const r of candidates) {
-      if (blocked(r)) continue;
-      const c = clutter(r);
+    for (const { rect: r } of hugging(routes[index]!, size, "roomy")) {
+      if (placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || others.some((s) => separation(r, s) < LABEL_CLEAR)) continue;
+      const c = clutterOf(r, placed, obstacles);
       if (c < least) { chosen = r; least = c; }
       if (c === 0) break;
     }
-    const anchors = own.flatMap(([a, b]) => {
-      const n = Math.max(1, Math.ceil(length([a, b]) / 40));
-      return Array.from({ length: n + 1 }, (_, k): Point => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }));
-    });
-    for (let radius = 8; chosen === null; radius += 8) {
-      for (const p of anchors) {
-        for (let t = -radius; t < radius; t += 8) {
-          for (const [dx, dy] of [[t, -radius], [radius, t], [-t, radius], [-radius, -t]] as const) {
-            const r = { x: p.x + dx - width / 2, y: p.y + dy - height / 2, width, height };
-            if (blocked(r)) continue;
-            const c = clutter(r);
-            if (c < least) { chosen = r; least = c; }
-          }
-        }
-      }
-    }
+    if (chosen === null) return { kind: "crowded" };
     placed.push(chosen);
-    return chosen;
+    return { kind: "placed", rect: chosen };
   });
 }
 
+function spineOf(route: readonly Point[], { rect, along: [a, b] }: Hug): readonly [Point, Point] | null {
+  const upright = Math.abs(a.x - b.x) < 0.5, axis = (p: Point): number => upright ? p.y : p.x;
+  const [near, far] = upright ? [rect.y, rect.y + rect.height] : [rect.x, rect.x + rect.width];
+  const start = axis(a), end = axis(b), lo = Math.min(start, end), hi = Math.max(start, end);
+  const trim = (p: Point, q: Point, [l, h]: readonly [number, number]): readonly [number, number] =>
+    p.x === q.x && p.y === q.y ? (axis(p) === lo ? [Math.max(l, lo + STUB), h] : [l, Math.min(h, hi - STUB)]) : [l, h];
+  const [from, to] = trim(route.at(-1)!, b, trim(route[0]!, a, [Math.max(lo, near - LABEL_CLEAR), Math.min(hi, far + LABEL_CLEAR)]));
+  if (to - from < 24 || from >= far || to <= near) return null;
+  const at = (v: number): Point => upright ? { x: a.x, y: v } : { x: v, y: a.y };
+  return start < end ? [at(from), at(to)] : [at(to), at(from)];
+}
+
+function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[], obstacles: readonly Rect[], seats: readonly Seat[]): Seat | null {
+  const movable = routes.flatMap((pts, j) => j === index ? [] : segmentsOf(pts));
+  const seated = seats.map((s) => s.rect);
+  let chosen: Seat | null = null, least = Infinity;
+  for (const hug of [...hugging(routes[index]!, size, "roomy"), ...hugging(routes[index]!, size, "tight")]) {
+    const r = hug.rect;
+    if (obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || seated.some((s) => overlaps(s, r, LABEL_GAP)) || seats.some((s) => separation(r, s.spine) < LABEL_CLEAR)) continue;
+    const spine = spineOf(routes[index]!, hug);
+    if (spine === null || seats.some((s) => separation(s.rect, spine) < LABEL_CLEAR)) continue;
+    const c = movable.filter((s) => separation(r, s) < LABEL_CLEAR).length * 1_000_000 + clutterOf(r, seated, obstacles);
+    if (c < least) { chosen = { edge: index, rect: r, spine }; least = c; }
+  }
+  return chosen;
+}
+
+type Labelled =
+  | { readonly kind: "seated"; readonly routes: Point[][]; readonly labels: (Rect | null)[] }
+  | { readonly kind: "cramped"; readonly edge: number };
+
+function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Labelled {
+  const obstacles = [...request.boxes.flatMap((b) => b.kind === "node" ? [b.rect] : []), ...request.headers, ...request.pills];
+  const seats: Seat[] = [];
+  let routes = routeEdges(request, "full");
+  for (;;) {
+    const labels: (Rect | null)[] = [], crowded: number[] = [];
+    for (const [index, spot] of placeLabels(routes, sizes, obstacles, seats).entries()) {
+      switch (spot.kind) {
+        case "none": labels.push(null); break;
+        case "placed": labels.push(spot.rect); break;
+        case "crowded": labels.push(null); crowded.push(index); break;
+        default: assertNever(spot);
+      }
+    }
+    if (crowded.length === 0) return { kind: "seated", routes, labels };
+    const before = seats.length;
+    for (const index of crowded) {
+      const seat = seatFor(index, sizes[index]!, routes, obstacles, seats);
+      if (seat !== null) seats.push(seat);
+      else if (seats.length === before) return { kind: "cramped", edge: index };
+    }
+    routes = routeAround(request, seats);
+  }
+}
+
 const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
-export async function bestLayout(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][] }> {
+const ROOM_STEPS = 4;
+export async function bestLayout(graphs: (room: number) => readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest, sizes: readonly (Size | null)[]): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][]; readonly labels: (Rect | null)[] }> {
+  const step = Math.max(0, ...sizes.map((size) => size?.height ?? 0)) + LABEL_CLEAR;
+  for (let attempt = 0; ; attempt++) {
+    const box = await boxed(graphs(attempt * step), request);
+    const result = labelled(request(box), sizes);
+    switch (result.kind) {
+      case "seated": return { box, routes: result.routes, labels: result.labels };
+      case "cramped":
+        if (attempt === ROOM_STEPS) throw new Error(`连线 ${result.edge} 的标签在自身连线旁找不到位置，层间距已加宽 ${attempt * step}`);
+        break;
+      default: return assertNever(result);
+    }
+  }
+}
+
+async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest): Promise<(id: string) => Rect> {
   const tried = await Promise.all(graphs.flatMap((graph) => PLACEMENTS.map((placement) => ({ graph, placement }))).map(async ({ graph, placement }) => {
     const laid = await layoutElk(placed(graph, placement));
     const at = new Map<string, Rect>();
@@ -126,8 +203,7 @@ export async function bestLayout(graphs: readonly ElkNode[], request: (box: (id:
     const fit = Math.min(FIT_VIEW.width / (laid.width ?? 1), FIT_VIEW.height / (laid.height ?? 1));
     return { box, cost: routeCost(routeEdges(request(box), "quick")) * Math.max(1, FIT_SCALE / fit) };
   }));
-  const { box } = tried.reduce((best, next) => next.cost < best.cost ? next : best);
-  return { box, routes: routeEdges(request(box), "full") };
+  return tried.reduce((best, next) => next.cost < best.cost ? next : best).box;
 }
 
 export type Hierarchy = "global" | "nested";
@@ -141,11 +217,11 @@ export interface C4Geometry {
   readonly groupTopPad: number;
 }
 
-export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Geometry): ElkNode {
+export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Geometry, room: number): ElkNode {
   const dense = diagram.nodes.length >= 10;
   const pad = dense ? 32 : 40;
   const spacing = {
-    "elk.spacing.nodeNode": dense ? "56" : "72", "elk.spacing.componentComponent": dense ? "56" : "72", "elk.layered.spacing.nodeNodeBetweenLayers": dense ? "88" : "104", "elk.spacing.edgeNode": "26",
+    "elk.spacing.nodeNode": String((dense ? 56 : 72) + room), "elk.spacing.componentComponent": dense ? "56" : "72", "elk.layered.spacing.nodeNodeBetweenLayers": String((dense ? 88 : 104) + room), "elk.spacing.edgeNode": "26",
     "elk.spacing.edgeEdge": "16", "elk.layered.spacing.edgeNodeBetweenLayers": "26", "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
   };
   const holdsFrames = (frame: string | null): boolean => diagram.groups.some((g) => g.parent === frame) || diagram.nodes.some((n) => n.boundary && n.parent === frame && n.group === null);
@@ -208,12 +284,12 @@ export function c4Graph(diagram: C4Diagram, hierarchy: Hierarchy, geometry: C4Ge
   };
 }
 
-export function layersGraph(diagram: LayersDiagram, size: (module: LayerModule) => { readonly width: number; readonly height: number }): ElkNode {
+export function layersGraph(diagram: LayersDiagram, size: (module: LayerModule) => { readonly width: number; readonly height: number }, room: number): ElkNode {
   return {
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.edgeRouting": "ORTHOGONAL", "elk.partitioning.activate": "true", "elk.separateConnectedComponents": "false", "elk.layered.thoroughness": "100",
-      "elk.spacing.nodeNode": "48", "elk.layered.spacing.nodeNodeBetweenLayers": "104", "elk.spacing.edgeNode": "24", "elk.spacing.edgeEdge": "14",
+      "elk.spacing.nodeNode": String(48 + room), "elk.layered.spacing.nodeNodeBetweenLayers": String(104 + room), "elk.spacing.edgeNode": "24", "elk.spacing.edgeEdge": "14",
       "elk.padding": "[top=26,left=20,bottom=26,right=20]",
     },
     children: diagram.modules.map((m) => ({ id: m.module, ...size(m), layoutOptions: { "elk.partitioning.partition": String(TIER_ORDER.indexOf(m.tier)) } })),

@@ -414,6 +414,16 @@ const ALWAYS_BANNED: readonly { readonly re: RegExp; readonly label: string }[] 
     re: /\b(?:opaqueEncoding|structReads|projectAccess|separateConnectedComponents)\b/,
     label: "internal implementation symbol leaked",
   },
+  {
+    re: /\b(?:box|promises|types|access|composition|properties):/,
+    label: "deleted review-only diagram ID prefix",
+  },
+  { re: /盒子图|承诺图|类型图|读写图|性质图/, label: "deleted review-only diagram name" },
+  {
+    re: /评审专用图|先图后码|评审仍以 render 导出的 PNG 为准/,
+    label: "removed lower-layer screenshot-review rule",
+  },
+  { re: /模块头承诺边界/, label: "removed self-justifying module-header over-modeling loophole" },
 ];
 
 const SYNONYM_BANNED: readonly { readonly re: RegExp; readonly label: string }[] = [
@@ -437,6 +447,29 @@ const SEVERITY_TAGS = ["阻塞", "非阻塞", "工具缺陷", "需用户拍板"]
 const UI_QUOTE_ALLOWED_FILES = new Set([
   "skills/ssot/references/glossary.md",
   "skills/ssot/references/serve-and-explain.md",
+]);
+
+const LOWER_WRITE_CARDS = new Set([
+  "skills/ssot-write-theory/SKILL.md",
+  "skills/ssot-write-contract/SKILL.md",
+  "skills/ssot-write-behavior/SKILL.md",
+]);
+
+const LOWER_VERIFY_CARDS = new Set([
+  "skills/ssot-verify-theory/SKILL.md",
+  "skills/ssot-verify-contract/SKILL.md",
+  "skills/ssot-verify-behavior/SKILL.md",
+]);
+
+const REQUIRED_CLAUSES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
+  ["skills/ssot/SKILL.md", ["减法优先", "严禁凭模块头自写承诺", "无关处留白", "禁判漏约束"]],
+  ["skills/ssot/agents/ssot-reviewer.md", ["双向反过度建模", "减法准入审查", "严禁凭模块头自写承诺", "严禁逼迫加码"]],
+  ["skills/ssot-verify-structure/SKILL.md", ["不过度下钻与防膨胀", "判 `阻塞`", "严禁要求继续拆分"]],
+  ["skills/ssot-verify-theory/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁脱离"]],
+  ["skills/ssot-verify-contract/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁臆造边缘场景"]],
+  ["skills/ssot-verify-behavior/SKILL.md", ["准入与不过度建模", "单契约", "判 `阻塞`", "严禁脱离需求"]],
+  ["skills/ssot/references/glossary.md", ["11 类", "`ssot render` 仅导出前两类 C4 架构图"]],
+  ["skills/ssot/references/serve-and-explain.md", ["仅在形式切片通过盲审后", "仅限 `ssot-verify-structure`"]],
 ]);
 
 function parseLines(content: string): ParsedLine[] {
@@ -825,6 +858,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
     const maxPara = spec.maxParaChars ?? 280;
     let crossFileXrefs = 0;
     const foundInterfaceRows = new Set<string>();
+    const interfaceRowValues = new Map<string, string>();
     let hasChecklistTable = false;
     let hasCheckboxItem = false;
     const foundSeverities = new Set<string>();
@@ -988,6 +1022,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
           for (const label of INTERFACE_ROWS) {
             if (firstCellClean === label || firstCellClean.startsWith(`${label}（`) || firstCellClean.startsWith(`${label}(`)) {
               foundInterfaceRows.add(label);
+              interfaceRowValues.set(label, (cells[1] ?? "").trim());
             }
           }
           if (cells.some((c) => {
@@ -1127,6 +1162,77 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
             line: 1,
             rule: "ffi.skill-indexed",
             message: `skill directory "${dirName}" not mentioned in skills/ssot/SKILL.md`,
+          });
+        }
+      }
+    }
+
+    if (LOWER_WRITE_CARDS.has(spec.path) || LOWER_VERIFY_CARDS.has(spec.path)) {
+      for (const row of ["输入", "可读", "可运行", "输出"] as const) {
+        checksRun++;
+        const cellVal = interfaceRowValues.get(row) ?? "";
+        if (/\brender\b/.test(cellVal)) {
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "render.c4-only-boundary",
+            message: `lower-layer card interface row "${row}" must not reference render: ${cellVal}`,
+          });
+        }
+      }
+      checksRun++;
+      if (LOWER_WRITE_CARDS.has(spec.path) && !content.includes("不运行 `ssot render`")) {
+        issues.push({
+          file: spec.path,
+          line: 1,
+          rule: "render.c4-only-boundary",
+          message: `lower-layer write card must explicitly state "不运行 \`ssot render\`"`,
+        });
+      }
+      if (LOWER_VERIFY_CARDS.has(spec.path) && !content.includes("绝不看任何渲染图")) {
+        issues.push({
+          file: spec.path,
+          line: 1,
+          rule: "render.c4-only-boundary",
+          message: `lower-layer verify card must explicitly state "绝不看任何渲染图"`,
+        });
+      }
+    }
+
+    if (spec.path === "skills/ssot-write-level/SKILL.md" || spec.path === "skills/ssot-write-deploy/SKILL.md") {
+      checksRun++;
+      if (!(interfaceRowValues.get("可运行") ?? "").includes("ssot render")) {
+        issues.push({
+          file: spec.path,
+          line: 1,
+          rule: "render.c4-only-boundary",
+          message: `C4 structure/deploy write card must keep "ssot render" in "可运行"`,
+        });
+      }
+    }
+
+    if (spec.path === "skills/ssot-verify-structure/SKILL.md") {
+      checksRun++;
+      if (!(interfaceRowValues.get("输入") ?? "").includes("ssot render") || (interfaceRowValues.get("可运行") ?? "") !== "无") {
+        issues.push({
+          file: spec.path,
+          line: 1,
+          rule: "render.c4-only-boundary",
+          message: `C4 structure verify card must receive "ssot render" images in "输入" and have "可运行" === "无"`,
+        });
+      }
+    }
+
+    const requiredClauses = REQUIRED_CLAUSES_BY_FILE.get(spec.path);
+    if (requiredClauses !== undefined) {
+      for (const clause of requiredClauses) {
+        checksRun++;
+        if (!content.includes(clause)) {
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "review.anti-overmodeling",
+            message: `missing required rule clause "${clause}"`,
           });
         }
       }

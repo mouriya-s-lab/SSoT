@@ -91,7 +91,7 @@ export async function verifyEnglishPage(): Promise<number> {
 
     const source = designText(design);
     const pages = [
-      ...en.diagrams.filter((d) => d.audience !== "review").map((d) => ({ id: d.id, text: `${d.title}\n${d.description ?? ""}\n${d.content.kind === "svg" ? d.content.svg.svg : d.content.html.html}` })),
+      ...en.diagrams.map((d) => ({ id: d.id, text: `${d.title}\n${d.description ?? ""}\n${d.content.kind === "svg" ? d.content.svg.svg : d.content.html.html}` })),
       { id: "viewer", text: withoutDiagnosticMessages(enViewer.html) },
     ];
     for (const page of pages) {

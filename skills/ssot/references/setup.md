@@ -18,7 +18,7 @@
 | VDMJ 与 QuickCheck jar（Maven Central） | `${XDG_DATA_HOME:-~/.local/share}/ssot/` |
 | LikeC4、Quint、TypeScript、elkjs（图排版）、@likec4/icons 与 React（节点图标）（npm） | 同目录 `node_modules/` |
 | Quint 模拟用 rust 求值器（版本随所装 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`（设 `QUINT_HOME` 时在其下） |
-| `ssot render` 截图用 Playwright 无头浏览器（版本随 LikeC4 决定） | Playwright 浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
+| `ssot render` 导出 C4 视图 PNG 用 Playwright 无头浏览器（版本随 LikeC4 决定） | Playwright 浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
 | `Vdm.java` 编译产物（不由 `setup` 装，`check` 首次需要时编译；源码或 jar 变动时编译到新子目录） | 同目录 `vdm-classes/<内容哈希>/` |
 | `ssot` 可执行启动命令 | `~/.local/bin/ssot`（调用本 skill 的 `scripts/ssot.ts`） |
 
@@ -28,5 +28,5 @@
 
 1. **检查 PATH 优先级**：`setup` 结束时会校验 PATH 上的 `ssot` 是否指向 `~/.local/bin/ssot`；若未命中，按其提示将 `export PATH=…` 加入 shell 启动文件，再在新 shell 中运行 `command -v ssot`，确认输出 `~/.local/bin/ssot` 完整路径。
 2. **验证检查链**：对一个设计目录运行 `ssot check <design>`，确认能正常输出诊断与 `PASS`、`FAIL` 或 `INCOMPLETE` 结论行。
-3. **验证渲染链**：运行 `ssot render <design>`（有解释变体时加 `--reading <解释名>`），确认能列出各层图表 PNG 路径：C4 逻辑视图、部署视图、契约分层图、理论图、契约总览、示例图、盒子图、承诺图、类型图、读写表、接线总览、流程与底线、轨迹图、组合图与性质图。
+3. **验证渲染链**：运行 `ssot render <design>`（有解释变体时加 `--reading <解释名>`），确认能列出全部 C4 逻辑视图与部署视图的 PNG 路径。
 4. **验证预览依赖（使用 `ssot serve` 时）**：运行 `command -v adeck`，确认输出 Artideck 的 `adeck` 可执行路径。

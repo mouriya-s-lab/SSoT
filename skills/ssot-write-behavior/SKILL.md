@@ -14,9 +14,9 @@ hide: true
 | 项 | 内容 |
 |---|---|
 | 输入 | `Q`；`reason`（深入判断交出的担心、接入的契约模块、需求编号与精度含热点暴露的故障环境，或评审发现） |
-| 可读 | `behavior/<Q>.qnt` 及变体与所 `import` 非生成行为模块；`.gen/contract*.qnt`；`M` 各模块及所 `import` 理论模块的导出签名、导出端口及导出函数的 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 信息；`requirements.md` 原文与归属行；`check`/`render` 输出 |
+| 可读 | `behavior/<Q>.qnt` 及变体与所 `import` 非生成行为模块；`.gen/contract*.qnt`；`M` 各模块及所 `import` 理论模块的导出签名、导出端口及导出函数的 `pre`/`post` 或显式体；`M` 在 `structure/*.c4` 信息；`requirements.md` 原文与归属行；`check` 输出 |
 | 可改 | `behavior/<Q>.qnt` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `接线`（移空时写 `尚未形式化`；不改原文与片段） |
-| 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空时运行全量 `ssot check <design>`）；交付时对 `V` 每视图加 `--base <起点>`（`V` 空用 `--scope index --base <起点>`）；`ssot render <design>`（多解释均加 `--reading`） |
+| 可运行 | `ssot gen <design>`；对 `V` 每视图 `ssot check <design> --scope <视图>`（`V` 空时运行全量 `ssot check <design>`）；交付时对 `V` 每视图加 `--base <起点>`（`V` 空用 `--scope index --base <起点>`） |
 | 输出 | 改动摘要与附着 `REQ-*`；每次 `check`（`V` 空时为全量 `ssot check <design>`）结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：设计目录与每次 `check` 诊断 |
 | 上抛 | 见 `WBEH-4` |
 
@@ -39,14 +39,14 @@ hide: true
 6. **参与者**：按 `QNT-4` 用 `participant_<id>` 归属 `step` 每个动作并紧贴泳道名注释；会崩溃重启的参与者再配 `run_<id>`。
 7. **需求锚点与解释变体**：在兑现需求的声明上方紧贴 `// REQ-<编号>` 并维护 `requirements.md` 回答方 `接线`（`SSOT-2`）；模糊点按 `READ-2` 写 `behavior/<Q>@<解释名>.qnt`，用户选定后按 `READ-5` 消解。
 
-## WBEH-3 检查、回放处置与渲染自查
+## WBEH-3 检查、回放处置与自查
 
 - **生成与检查**：记起始提交、跑 `ssot gen`，并对 `V` 中每个视图运行 `ssot check --scope <视图>`（`Q` 未接契约模块时 `V` 为空，改跑全量 `ssot check <design>`）。
 - **本切片必修 `error`**：`compile.quint`、`behavior.*`、`replay.*`，按以下规则处置：
   - `replay.pre` / `replay.post` / `replay.frame` / `replay.initial`：VDM 是事实来源，先当作本模块对 `post` 的第二份手写有误来修；确认是 VDM `post` 本身与担心不符再按 `WBEH-4` 上抛。
   - `replay.model`：修正 `Model_<f>` 候选表（仅在 `pre` 成立处给值且满足 `post`/显式值）并确保 `init` 后不再改动；显式函数已生成 `pure def` 时改为直接调用。
   - `replay.incomplete`：调整调度降频或对应覆盖目标的 `maxSteps_<目标名>`，**严禁删除 `witness*` 覆盖目标来过检**。
-- **`info` 与渲染自查**：`replay.outcome` 与其余 `info` 原样交给评审。运行 `ssot render`（多解释加 `--reading`），对照 `QNT-6` 自查 `composition:<Q>`、`properties:<Q>` 与 `trace:<Q>:*`（确认顺接成串、无进度变量、覆盖路径合理、每张覆盖轨迹回答标题所问）。
+- **`info` 与过度建模自查**：`replay.outcome` 与其余 `info` 原样交给评审；对照 `QNT-7` 与 `VBEH-2` 自查本模块确属单契约挡不住的跨模块交错或崩溃收束、顺接步骤仅靠凭据线推进、无进度变量、线上数据收敛至最小身份精度且每个 `witness*` 走到预期情形；不运行 `ssot render`。
 
 ## WBEH-4 上抛停工条件
 
@@ -60,7 +60,7 @@ hide: true
 
 ## WBEH-5 交付与现场检查单
 
-按切片交付程序对 `V` 执行 `--base <起点>` 越界核对（`V` 空用 `--scope index --base <起点>`）：保留 `behavior/<Q>.qnt`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
+按切片交付程序对 `V` 执行 `--base <起点>` 越界核对（`V` 空用 `--scope index --base <起点>`）：保留 `behavior/<Q>.qnt`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
 ### 交付前检查单
 
@@ -71,7 +71,7 @@ hide: true
 - [ ] 每条性质涉及的情形均有 `witness*` 覆盖目标
 - [ ] `compile.quint`、`behavior.*`、`replay.*` 全部 `error` 清零，未删 `witness*` 过检，`--base` 越界已清理
 - [ ] `requirements.md` 中 `接线` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
-- [ ] 已导出 `composition:<Q>`、`properties:<Q>`、`trace:<Q>:*`（多解释逐解释列出）
+- [ ] 确属单契约挡不住的跨模块交错或崩溃收束，线上数据与故障节点未超出该担心所需的最小边界
 
 ### 交付模板
 

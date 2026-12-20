@@ -16,44 +16,33 @@
 | 模糊点下的单解释源文件 | 解释变体 | — | 形如 `<文件名>@<解释名>.<扩展名>` 的完整独立文件 |
 | 同一模糊点的全部候选解释 | 解释族 | — | 由共享解释名的一组解释变体构成，详查 READ-1 |
 | 联合返回或调用标签的分支 | 结局分支 / Call 分支 / 类型分支 | Call 变体、结局变体 | 与「解释变体」严格区分，禁止在类型/调用分支上使用「变体」 |
-| 枚举允许结果与反例的 HTML 图 | 示例图 | 例子板、例子图 | 对应 `examples:<M>`；交互页标题为「函数举例」或「场景举例」 |
+| 枚举允许结果与反例的 HTML 页 | 示例图 | 例子板、例子图 | 对应 `examples:<M>`；交互页标题为「函数举例」或「场景举例」 |
 | 理论模块的规则与定律页 | 理论图 | — | 对应 `theory:<M>`；交互页标题为「理论代数」 |
-| 契约模块的端口与反馈线 SVG | 盒子图 | — | 对应 `box:<M>`；仅面向盲审，不进入 `ssot serve` |
 | 契约模块的规则摘要页 | 契约总览 | — | 对应 `contract:<M>`；交互页标题为「契约规则总览」 |
-| 行为违例或覆盖路径的泳道图 | 轨迹图 | 去噪泳道故事板、去噪故事板 | 对应 `trace:<M>:*`；仅引用 UI 标题时可用「去噪泳道故事板」 |
+| 行为违例或覆盖路径的泳道页 | 轨迹图 | 去噪泳道故事板、去噪故事板 | 对应 `trace:<M>:*`；仅引用 UI 标题时可用「去噪泳道故事板」 |
 | 行为模块的步骤与安全底线页 | 流程与底线 | — | 对应 `wiring:<M>`；交互页标题为「流程与底线」 |
-| 行为模块的盒子与连线 SVG | 组合图 | — | 对应 `composition:<M>`；仅面向盲审，不进入 `ssot serve` |
-| 行为模块的底线与目标清单 SVG | 性质图 | — | 对应 `properties:<M>`；仅面向盲审，不进入 `ssot serve` |
-| 评审发现：必须修复才可放行 | 阻塞 | — | 影响正确性、一致性或守不住需求的发现，须退回作者修复 |
+| 评审发现：必须修复才可放行 | 阻塞 | — | 影响正确性、一致性、守不住需求或存在过度建模的发现，退回修复或删减 |
 | 评审发现：建议改进不拦放行 | 非阻塞 | — | 命名、可读性或可选收敛建议，可记录后继续推进 |
 | 评审发现：工具渲染或检查器异常 | 工具缺陷 | — | 设计文件本身无误但图画错或工具异常，直接上报用户 |
 | 评审发现：来源缺失或冲突待选 | 需用户拍板 | — | 设计者未选定的模糊点或来源冲突，交用户决策 |
 
-## GLOS-2 渲染图与交互页 ID 对照表
+## GLOS-2 交互页与 C4 渲染图 ID 对照表
 
-`ssot render` 导出全部 19 类产物（PNG）；`ssot serve` 仅呈现受众为「两者」的产物，受众为「评审」的产物仅用于盲审。
+`ssot render` 仅导出前两类 C4 架构图（PNG，供结构自查与结构盲审）；`ssot serve` 呈现全部 11 类面向读者的视图与页面。
 
-| 图 ID | 标准术语 | 交互页标题 | 受众 | 导出条件 |
+| 图 ID | 标准术语 | 交互页标题 | 产出入口 | 构建条件 |
 |---|---|---|---|---|
-| `<view.id>`（自 `index` 起） | C4 逻辑视图 | 视图定义标题 | 两者 | LikeC4 结构编译并通过结构规则的每个元素视图 |
-| `<deploymentView.id>` | C4 部署视图 | 视图定义标题 | 两者 | LikeC4 结构编译并通过结构规则的每个部署视图 |
-| `layers` | 契约分层图 | 「契约分层」 | 两者 | VDM 编译无错无环，且至少存在 1 个理论或契约模块 |
-| `theory:<M>` | 理论图 | 「理论代数」 | 两者 | VDM 编译无错无环的每个 `theory/` 理论模块 |
-| `examples:<M>`（理论） | 示例图 | 「函数举例」 | 两者 | 存在示例枚举结果的每个理论模块 |
-| `types:<M>`（理论） | 类型图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个理论模块 |
-| `promises:<M>`（理论） | 承诺图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个理论模块 |
-| `contract:<M>` | 契约总览 | 「契约规则总览」 | 两者 | VDM 编译无错无环的每个 `#contract` 契约模块 |
-| `examples:<M>`（契约） | 示例图 | 「场景举例」 | 两者 | 存在示例枚举结果的每个契约模块 |
-| `box:<M>` | 盒子图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
-| `promises:<M>`（契约） | 承诺图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
-| `types:<M>`（契约） | 类型图 | —（仅 PNG） | 评审 | VDM 编译无错无环的每个契约模块 |
-| `access:<M>` | 读写表 | —（仅 PNG） | 评审 | 含 `state` 定义的每个契约模块 |
-| `wirings` | 接线总览 | 「接线总览」 | 两者 | `.gen/contract.qnt` 成功且至少 1 个可运行行为模块编译通过 |
-| `wiring:<M>` | 流程与底线 | 「流程与底线」 | 两者 | 每个可运行且编译通过的行为模块 |
-| `trace:<M>:violation` | 轨迹图 | 「违例故事板」 | 两者 | 参与者合法、完成模拟且 `safety` 被违例的行为模块 |
-| `trace:<M>:<target>` | 轨迹图 | 「场景故事板」 | 两者 | 参与者合法、完成模拟且定向模拟到达 `witness*` 的目标 |
-| `composition:<M>` | 组合图 | —（仅 PNG） | 评审 | 每个可运行且编译通过的行为模块 |
-| `properties:<M>` | 性质图 | —（仅 PNG） | 评审 | 每个可运行且编译通过的行为模块 |
+| `<view.id>`（自 `index` 起） | C4 逻辑视图 | 视图定义标题 | `render` + `serve` | LikeC4 结构编译并通过结构规则的每个元素视图 |
+| `<deploymentView.id>` | C4 部署视图 | 视图定义标题 | `render` + `serve` | LikeC4 结构编译并通过结构规则的每个部署视图 |
+| `layers` | 契约分层图 | 「契约分层」 | 仅 `serve` | VDM 编译无错无环，且至少存在 1 个理论或契约模块 |
+| `theory:<M>` | 理论图 | 「理论代数」 | 仅 `serve` | VDM 编译无错无环的每个 `theory/` 理论模块 |
+| `examples:<M>`（理论） | 示例图 | 「函数举例」 | 仅 `serve` | 存在示例枚举结果的每个理论模块 |
+| `contract:<M>` | 契约总览 | 「契约规则总览」 | 仅 `serve` | VDM 编译无错无环的每个 `#contract` 契约模块 |
+| `examples:<M>`（契约） | 示例图 | 「场景举例」 | 仅 `serve` | 存在示例枚举结果的每个契约模块 |
+| `wirings` | 接线总览 | 「接线总览」 | 仅 `serve` | `.gen/contract.qnt` 成功且至少 1 个可运行行为模块编译通过 |
+| `wiring:<M>` | 流程与底线 | 「流程与底线」 | 仅 `serve` | 每个可运行且编译通过的行为模块 |
+| `trace:<M>:violation` | 轨迹图 | 「违例故事板」 | 仅 `serve` | 参与者合法、完成模拟且 `safety` 被违例的行为模块 |
+| `trace:<M>:<target>` | 轨迹图 | 「场景故事板」 | 仅 `serve` | 参与者合法、完成模拟且定向模拟到达 `witness*` 的目标 |
 
 > [!NOTE]
 > `trace:<M>:*` 在交互页分区说明中也统称为「去噪泳道故事板」。在手册正文、评审报告与诊断中统一称「轨迹图」。
@@ -74,10 +63,10 @@
 | `ssot-write-theory` | 理论模块名 | `Money` | 写 `theory/<模块>.vdmsl` 及其解释变体 |
 | `ssot-write-contract` | `#contract` 元素 fqn 或 `global` | `shop.checkout.ledger`、`global` | 写契约模块；同步 `.gen/contract*.qnt` 时为 `global` |
 | `ssot-write-behavior` | 行为模块名 | `checkout_retry` | 写 `behavior/<模块>.qnt` 及其解释变体 |
-| `ssot-verify-structure` | 逻辑视图 id 或部署视图 id | `index`、`prodDeploy` | 盲审 C4 逻辑视图或部署视图渲染图 |
-| `ssot-verify-theory` | 理论模块名 | `Money` | 先图后码评审理论模块与 `info` 判断 |
-| `ssot-verify-contract` | `#contract` 元素 fqn | `shop.checkout.ledger` | 先图后码评审契约模块与 `info` 判断 |
-| `ssot-verify-behavior` | 行为模块名 | `checkout_retry` | 先图后码评审行为模块与回放/轨迹 |
+| `ssot-verify-structure` | 逻辑视图 id 或部署视图 id | `index`、`prodDeploy` | 盲审 C4 逻辑视图或部署视图渲染图（含过度下钻核查） |
+| `ssot-verify-theory` | 理论模块名 | `Money` | 审理论模块源码、过度建模与 `info` 判断（不看渲染图） |
+| `ssot-verify-contract` | `#contract` 元素 fqn | `shop.checkout.ledger` | 审契约模块源码、过度建模与 `info` 判断（不看渲染图） |
+| `ssot-verify-behavior` | 行为模块名 | `checkout_retry` | 审行为模块源码、过度建模、回放与 `info` 判断（不看渲染图） |
 | `ssot:reviewer` | 对应 verify skill 的 `scope` | 同上 4 个 verify skill | 隔离子代理，按指定 verify skill 盲审 |
 | `ssot:reader` | 所执行 `ssot-iterate` / `ssot-migrate` 的 `scope` | `src/orders/`、`.` | 隔离子代理，对照现有 C4 勘探代码或文档 |
 | `ssot:hotspot` | 仓库或子目录路径 | `.`、`packages/core` | 隔离子代理，运行 `ssot hotspots` 溯源改动热点 |

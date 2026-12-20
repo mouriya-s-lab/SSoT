@@ -10,7 +10,7 @@
 
 其余模块在 git 历史中仅为常规功能演进，无反复修补的问题热点。
 
-**结构。** 上下文图（`index`）与容器图（`checkoutView`）是默认的导航图。`Order Service` 画了组件图（`serviceView`），因为上述热点都落在 `Order Service` 内部：读图的人需要看清履约（`Fulfillment`）与取消（`Cancellation`）是 `Order Service` 里的哪两块、各自连接哪些容器（`structure/checkout.c4`）。五个组件按职责分成 `Request entry`（`API`、`Pricing`）与 `Order lifecycle`（`Fulfillment`、`Cancellation`）两组，`Notifier` 独立：分组写在元素的 `metadata group` 上，三张逻辑图按这一处声明画出同一组。
+**结构。** 上下文图（`index`）与容器图（`checkoutView`）是默认的导航图。`Order Service` 画了组件图（`serviceView`），因为上述热点都落在 `Order Service` 内部：读者需要看清履约（`Fulfillment`）与取消（`Cancellation`）是 `Order Service` 里的哪两块、各自连接哪些容器（`structure/checkout.c4`）。五个组件按职责分成 `Request entry`（`API`、`Pricing`）与 `Order lifecycle`（`Fulfillment`、`Cancellation`）两组，`Notifier` 独立：分组写在元素的 `metadata group` 上，三张逻辑图按这一处声明画出同一组。
 
 **往下写的位置只有两个盒子和一张接线图**，深入三问的回答与支撑精度的热点溯源如下：
 
@@ -24,4 +24,4 @@
 
 **其余位置保持不可见。** `API`、`Pricing`、`Notifier` 与外部 `Payment Gateway` 没有 `#contract`，也不出现在接线图里：它们属于标准范式，在提交历史中无反复修补的问题热点。`Fulfillment` 与 `Cancellation` 只作为接线图里的顺接步骤与取消收束过程出现，不单独立 VDM 盒子：它们的隐患在跨边界交错上，不在自身某一个端口的数据契约上。`requirements.md` 中的 `REQ-1` 至 `REQ-4` 没有附着到 VDM 或 Quint，它们由 C4 结构回答或留给代码实现。
 
-**渲染。** `ssot serve design` 在 Artideck 交互页面里呈现面向普通读者的中文视图，支持点击元素逐层下钻：C4 视图（`index` → `checkoutView` → `serviceView` → 点击 `#contract` 元素直接进入契约规则）、部署视图（`deployed`）、契约分区（`layers` 契约分层 → 点击模块进入「契约规则总览」`contract:*` → 点击进入「场景举例」`examples:*`）、接线分区（`wirings` 总览 → 点击进入「流程与底线」`wiring:cancellation` → 点击违例或已到达场景进入 5 张去噪泳道故事板 `trace:cancellation:*`）。`ssot render design` 除导出上述全部 PNG 外，另保留 `box:*`、`promises:*`、`types:*`、`access:*`、`composition:*`、`properties:*` 供 `ssot:reviewer` 评审。
+**呈现与结构渲染。** `ssot serve design` 在 Artideck 交互页面里呈现面向读者的中文视图，支持点击元素逐层下钻：C4 视图（`index` → `checkoutView` → `serviceView` → 点击 `#contract` 元素直接进入契约规则）、部署视图（`deployed`）、契约分区（`layers` 契约分层 → 点击模块进入「契约规则总览」`contract:*` → 点击进入「场景举例」`examples:*`）、接线分区（`wirings` 总览 → 点击进入「流程与底线」`wiring:cancellation` → 点击违例或已到达场景进入 5 张轨迹图 `trace:cancellation:*`）。`ssot render design` 仅导出 4 张 C4 架构视图 PNG（`index`、`checkoutView`、`serviceView`、`deployed`）供 `ssot-verify-structure` 结构盲审；理论、契约与行为评审直接审源码、诊断与 `ssot eval`，不导出下层截图。

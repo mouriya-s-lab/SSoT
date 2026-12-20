@@ -13,7 +13,7 @@ web
 
 ## Product Purpose
 
-SSoT (Single Source of Truth) is a three-layer progressive formal design and verification toolchain that solves the split between unverifiable prose design docs and premature upfront formal modeling. Its visual surface (`ssot serve` in Artideck and `ssot render` PNG exports) turns machine-verified structure (LikeC4), contract boxes (VDM-SL), and cross-boundary dynamic wirings (Quint) into a navigable, human-readable design workspace where every architectural layer can be inspected, drilled into, and discussed directly on the artifact.
+SSoT (Single Source of Truth) is a three-layer progressive formal design and verification toolchain that solves the split between unverifiable prose design docs and premature upfront formal modeling. Its visual surface (`ssot serve` in Artideck for full interactive exploration and `ssot render` PNG exports strictly for C4 architectural views) turns machine-verified structure (LikeC4), contract boxes (VDM-SL), and cross-boundary dynamic wirings (Quint) into a navigable, human-readable design workspace where every architectural layer can be inspected, drilled into, and discussed directly on the artifact.
 
 Underneath every layer, SSoT helps people settle which state each question asked of the design is in: **determined** (one reading, one allowed answer), **undetermined** (one reading that leaves a set of answers to the implementer's freedom or the environment's freedom), or **vague** (several candidate readings the designer has not yet chosen between). Each state has its own notation and its own split of work between the checker, the reviewer, and the human; vague points are written as named reading variants rather than being collapsed into an opaque placeholder or guessed.
 
@@ -31,20 +31,20 @@ Unlike prose wikis or standalone diagramming tools, every diagram, rule, concret
 
 - **Live review in Artideck:** `ssot serve <design>` publishes a self-contained Artideck `html` artifact (`html/ssot-<design>`) viewed inside Artideck's web host (which supplies the outer header bar, sharing/cloud sync, and bottom floating comment bar). Design edits trigger automatic rebuilds and live reloads while preserving the active diagram route. A design with reading variants (files named `<file>@<reading>.<ext>`) is served one reading at a time with `ssot serve <design> --reading <reading>`, published as `html/ssot-<design>--<reading>`.
 - **Agent-in-the-loop feedback:** Readers switch Artideck into element-pick comment mode to drop anchored comments on SVG nodes, SVG arrow labels, or HTML rule/step cards; agents read and reply via `adeck comment`.
-- **Blind visual review:** `ssot render <design>` exports every reader-facing diagram plus technical review diagrams (`box`, `promises`, `types`, `access`, `composition`, `properties`) as static PNGs for isolated visual review (`ssot:reviewer`); a design with reading variants is rendered once per reading with `--reading <reading>`.
+- **C4 architectural blind review:** `ssot render <design>` compiles only LikeC4 and exports C4 logical and deployment view PNGs for isolated architectural visual review (`ssot-verify-structure` via `ssot:reviewer`); theory, contract, and behavior slices are reviewed directly against formal source, scoped diagnostics, and `ssot eval` without screenshots. A design with reading variants is rendered per reading with `--reading <reading>`.
 - **Per-reading checking and change classification:** `ssot check` and `ssot status` run every reading and mark each diagnostic as holding in all readings or only in some; `ssot changes <design> --base <rev>` classifies each design change (refine, resolve, relax, redraw, equivalent, add, delete) and lists the modules and wirings affected by relaxations, redraws, and deletions.
 - **Typical designs:** Range from compact examples (`checkout`, 16 reader diagrams) to complex production designs (`omomp/omp-dispatch`, 15+ node component diagrams, multiple contracts, and multi-track wirings).
 
 ## Capabilities and Constraints
 
-- **UI scope:** Everything rendered by SSoT outside Artideck's own host chrome is in scope—the interactive Artideck viewer shell (navigation tree, breadcrumbs, history, SVG canvas, zoom/fit controls), all reader-facing Chinese HTML sheets (theory algebra, contract rules, concrete examples for theory and contract modules, wiring index, flows & invariants, denoised swimlane trace storyboards), and all generated SVG diagrams (C4 views, deployment views, contract layers, and review SVGs). Artideck's own host chrome is external and untouchable.
+- **UI scope:** Everything rendered by SSoT outside Artideck's own host chrome is in scope—the interactive Artideck viewer shell (navigation tree, breadcrumbs, history, SVG canvas, zoom/fit controls), all reader-facing Chinese HTML sheets (theory algebra, contract rules, concrete examples for theory and contract modules, wiring index, flows & invariants, denoised swimlane trace storyboards), and all generated SVG diagrams (C4 logical views, deployment views, and contract dependency layers). Artideck's own host chrome is external and untouchable.
 - **Information posture:** Natural Chinese business descriptions lead by default; raw VDM-SL / Quint formulas and formal symbols stay folded on demand, while code/model identifiers remain visible for source lookup and comment anchoring.
 - **Hard platform constraints:**
   - Must run as self-contained output inside Artideck's sandboxed `html` iframe (no `localStorage`/`sessionStorage`/`cookies`, no external build step required at serve time).
   - Must preserve hash routing (`#/<diagramId>`) for Artideck's per-route comment scoping, deterministic `#node-*` / `#edge-*` anchor selectors for element-level comments, and control-based state restoration across Artideck live reloads.
   - Must avoid overlapping Artideck's floating bottom-center comment bar on both SVG canvases and scrollable HTML sheets.
-  - Must keep HTML sheets and SVGs cleanly renderable to static PNGs via `ssot render` (no nested iframes that break Artideck screenshot capture).
-- **Language:** Chinese-first UI copy and business translations for reader surfaces; English technical labels remain where `ssot render` review fixtures rely on them unless explicitly changed together with fixtures.
+  - Must keep C4 logical and deployment SVGs cleanly renderable to static PNGs via `ssot render`, and keep all 11 reader-facing views/sheets free of nested iframes inside Artideck.
+- **Language:** Chinese-first UI copy and business translations for default reader surfaces, with optional English overlay support via `ssot serve --lang en`.
 
 ## Evidence on Hand
 
@@ -60,4 +60,4 @@ Unlike prose wikis or standalone diagramming tools, every diagram, rule, concret
 2. **Business meaning first, formal proof one click away:** Default views speak clear Chinese domain language so teammates can verify intent immediately, while preserving exact identifiers and expandable VDM/Quint formulas for engineers.
 3. **Receding chrome, legible artifacts:** Navigation, breadcrumbs, and canvas controls stay quiet and compact so dense C4 diagrams, contract tables, and swimlane traces command the viewport.
 4. **Coexist seamlessly with Artideck:** Treat Artideck's header and floating comment bar as permanent neighbors—never duplicate their chrome, occlude comment anchors, or break comment picking and live-reload route continuity.
-5. **One source of truth across live view and static export:** Reader-facing diagrams and sheets remain truthful projections of the compiled model across both interactive `ssot serve` browsing and static `ssot render` PNG review.
+5. **One source of truth across live workspace and C4 static export:** Reader-facing diagrams and sheets in `ssot serve` and static C4 architecture PNGs exported by `ssot render` remain truthful projections of the compiled model.

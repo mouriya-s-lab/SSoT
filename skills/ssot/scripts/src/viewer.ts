@@ -29,8 +29,8 @@ function sectionOf(kind: DiagramKind): Section {
   switch (kind) {
     case "view": return "c4";
     case "deployment": return "deployment";
-    case "layers": case "contract": case "theory": case "box": case "promises": case "types": case "access": case "examples": return "contract";
-    case "wirings": case "wiring": case "composition": case "properties": case "trace": return "wiring";
+    case "layers": case "contract": case "theory": case "examples": return "contract";
+    case "wirings": case "wiring": case "trace": return "wiring";
     default: return assertNever(kind);
   }
 }
@@ -2748,13 +2748,12 @@ function coordinatorJs(locale: Locale): string {
 
 export function projectViewer(
   title: string,
-  allDiagrams: readonly SiteDiagram[],
+  diagrams: readonly SiteDiagram[],
   state: BuildState,
   workbench: WorkbenchModel | null,
   restore: (text: string) => string,
   locale: Locale,
 ): ViewerBundle {
-  const diagrams = allDiagrams.filter((d) => d.audience !== "review");
   const byId = new Map(diagrams.map((d) => [d.id, d]));
   const sectionOfDiagram = new Map(diagrams.map((d) => [d.id, sectionOf(rootOf(d, byId).kind)]));
   const sections = SECTIONS

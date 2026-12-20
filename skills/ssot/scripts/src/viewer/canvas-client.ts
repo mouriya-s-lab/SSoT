@@ -23,6 +23,8 @@ interface CanvasText {
   readonly stepPrefix: string;
   readonly tipDrill: string;
   readonly tipUp: string;
+  readonly patchRemoved: string;
+  readonly patchAdded: string;
 }
 
 const TEXT: { readonly [L in Locale]: CanvasText } = {
@@ -48,6 +50,8 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     stepPrefix: "步骤 ",
     tipDrill: "进入子视图 · ",
     tipUp: "返回上级 · ",
+    patchRemoved: "修改前",
+    patchAdded: "修改后",
   },
   en: {
     zoomPrefix: "Zoom ",
@@ -71,6 +75,8 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     stepPrefix: "Step ",
     tipDrill: "Open subview · ",
     tipUp: "Back to parent · ",
+    patchRemoved: "Before",
+    patchAdded: "After",
   },
 };
 
@@ -119,6 +125,15 @@ function createCanvasController(ctx) {
   let edgeGroupByIndex = new Map();
   let edgePillByIndex = new Map();
   let baseEdgeTextByIndex = new Map();
+
+  const patchTagHtml = (patch) => patch === "removed"
+    ? '<span class="wb-patch-tag is-removed">${dq(t.patchRemoved)}</span>'
+    : patch === "added"
+      ? '<span class="wb-patch-tag is-added">${dq(t.patchAdded)}</span>'
+      : "";
+  const markPatch = (el, patch) => {
+    if (patch) el.setAttribute("data-patch", patch);
+  };
 
   const icons = () => window.__ssotIcons || {
     drillDown: "",
@@ -757,6 +772,7 @@ function createCanvasController(ctx) {
       frameById.set(frame.id, frame);
       const div = document.createElement("div");
       div.className = "wb-frame" + (frame.untrusted ? " is-untrusted" : "");
+      markPatch(div, frame.patch);
       if (frame.hitId) div.id = frame.hitId;
       div.dataset.frameId = frame.id;
       div.dataset.node = frame.id;
@@ -776,12 +792,14 @@ function createCanvasController(ctx) {
         ? '<span class="wb-untrusted-pill">' + ic.alert + "<span>${dq(t.untrusted)}</span></span>"
         : "";
 
+      const headTop = frame.patch && frame.headerRect ? ' style="top:' + (frame.headerRect.y - frame.y - 2) + 'px"' : "";
       div.innerHTML =
-        '<div class="wb-frame-head">' +
+        '<div class="wb-frame-head"' + headTop + '>' +
           upBtnHtml +
           '<button type="button" class="wb-frame-title-btn" data-frame-select="' + esc(frame.id) + '">' + esc(frame.title) + "</button>" +
           (metaText ? '<span class="wb-frame-meta">' + esc(metaText) + "</span>" : "") +
           untrustedHtml +
+          patchTagHtml(frame.patch) +
         "</div>";
       layerFrames.appendChild(div);
       frameElById.set(frame.id, div);
@@ -790,6 +808,7 @@ function createCanvasController(ctx) {
     for (const group of activeScene.groups || []) {
       const div = document.createElement("div");
       div.className = "wb-group";
+      markPatch(div, group.patch);
       div.dataset.group = group.id;
       div.style.left = group.x + "px";
       div.style.top = group.y + "px";
@@ -810,6 +829,8 @@ function createCanvasController(ctx) {
     defs.appendChild(createArrowMarker("wb-arr-in", "var(--wb-incoming)"));
     defs.appendChild(createArrowMarker("wb-arr-danger", "var(--wb-danger)"));
     defs.appendChild(createArrowMarker("wb-arr-caller", "var(--wb-contract)"));
+    defs.appendChild(createArrowMarker("wb-arr-removed", "var(--wb-before)"));
+    defs.appendChild(createArrowMarker("wb-arr-added", "var(--wb-after)"));
     svg.appendChild(defs);
 
     for (const edge of activeScene.edges || []) {
@@ -820,6 +841,7 @@ function createCanvasController(ctx) {
       g.setAttribute("data-edge", String(edge.index));
       g.setAttribute("data-source", edge.source);
       g.setAttribute("data-target", edge.target);
+      markPatch(g, edge.patch);
 
       const hit = document.createElementNS(SVG_NS, "path");
       hit.setAttribute("class", "wb-edge-hit");
@@ -829,7 +851,7 @@ function createCanvasController(ctx) {
       const vis = document.createElementNS(SVG_NS, "path");
       vis.setAttribute("class", "wb-edge-vis");
       vis.setAttribute("d", d);
-      vis.setAttribute("marker-end", "url(#wb-arr-default)");
+      vis.setAttribute("marker-end", edge.patch === "removed" ? "url(#wb-arr-removed)" : edge.patch === "added" ? "url(#wb-arr-added)" : "url(#wb-arr-default)");
 
       g.appendChild(hit);
       g.appendChild(vis);
@@ -842,6 +864,7 @@ function createCanvasController(ctx) {
       nodeById.set(node.id, node);
       const card = document.createElement("div");
       card.className = "wb-node";
+      markPatch(card, node.patch);
       if (node.hitId) card.id = node.hitId;
       card.dataset.node = node.id;
       card.dataset.kind = node.kind;
@@ -875,6 +898,7 @@ function createCanvasController(ctx) {
       const cylHtml = node.kind === "store" ? buildCylinderSvg(node.width, node.height) : "";
 
       card.innerHTML =
+        patchTagHtml(node.patch) +
         actorCapHtml +
         cylHtml +
         '<div class="wb-node-inner">' +
@@ -903,6 +927,7 @@ function createCanvasController(ctx) {
       const pill = document.createElement("button");
       pill.type = "button";
       pill.className = "wb-edge-pill" + (baseText ? "" : " is-empty");
+      markPatch(pill, edge.patch);
       if (edge.hitId) pill.id = edge.hitId;
       pill.dataset.edge = String(edge.index);
       pill.title = baseText ? (baseText + " (" + srcTitle + " → " + tgtTitle + ")") : (srcTitle + " → " + tgtTitle);
@@ -1074,7 +1099,8 @@ function createCanvasController(ctx) {
         "is-flow-ghost",
         "is-lens-dim"
       );
-      setEdgeMarker(g, "wb-arr-default");
+      const patched = g.getAttribute("data-patch");
+      setEdgeMarker(g, patched === "removed" ? "wb-arr-removed" : patched === "added" ? "wb-arr-added" : "wb-arr-default");
       const pill = edgePillByIndex.get(idx);
       if (pill) {
         pill.classList.remove(

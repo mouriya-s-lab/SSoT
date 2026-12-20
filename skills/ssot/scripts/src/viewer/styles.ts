@@ -50,6 +50,12 @@ export const WORKBENCH_CSS = `
   --wb-incoming: #3f3f46;
   --wb-change-bg: #fef3c7;
   --wb-change-ink: #92400e;
+  --wb-before: #a21caf;
+  --wb-before-soft: #fdf4ff;
+  --wb-before-border: rgba(162, 28, 175, 0.42);
+  --wb-after: #0e7490;
+  --wb-after-soft: #ecfeff;
+  --wb-after-border: rgba(14, 116, 144, 0.42);
   --wb-selection: rgba(29, 91, 191, 0.16);
   --wb-scrollbar: rgba(23, 23, 23, 0.18);
   --wb-scrim: rgba(247, 247, 248, 0.94);
@@ -627,6 +633,129 @@ summary:focus-visible,
   border-radius: 8px;
   background: var(--wb-inset);
   font-size: 12.5px;
+}
+
+#patch-bar {
+  position: fixed;
+  top: 56px;
+  right: 12px;
+  z-index: 33;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 4px 4px 4px 12px;
+  font: 500 12.5px/1.3 var(--wb-font);
+  color: var(--wb-secondary);
+}
+
+#patch-bar.hidden {
+  display: none;
+}
+
+#patch-bar-note {
+  min-width: 0;
+}
+
+.patch-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--wb-subtle);
+}
+
+.patch-modes.hidden {
+  display: none;
+}
+
+.patch-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-secondary);
+  font: 600 12.5px/1 var(--wb-font);
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out);
+}
+
+.patch-mode-btn.active {
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  box-shadow: var(--wb-tab-shadow);
+}
+
+.patch-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.patch-swatch.is-before {
+  background: var(--wb-before);
+}
+
+.patch-swatch.is-after {
+  background: var(--wb-after);
+}
+
+.tree-patch-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--wb-before) 50%, var(--wb-after) 50%);
+}
+
+#sheet-host [data-patch="removed"],
+#sheet-host [data-patch="added"] {
+  position: relative;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+#sheet-host [data-patch="removed"] {
+  outline: 2px solid var(--wb-before);
+  background-color: var(--wb-before-soft);
+}
+
+#sheet-host [data-patch="added"] {
+  outline: 2px solid var(--wb-after);
+  background-color: var(--wb-after-soft);
+}
+
+#sheet-host [data-patch-label]::before {
+  content: attr(data-patch-label);
+  position: absolute;
+  top: -12px;
+  right: 10px;
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font: 600 11px/18px var(--wb-font);
+  color: var(--wb-badge-ink);
+  pointer-events: none;
+}
+
+#sheet-host [data-patch="removed"][data-patch-label]::before {
+  background: var(--wb-before);
+}
+
+#sheet-host [data-patch="added"][data-patch-label]::before {
+  background: var(--wb-after);
+}
+
+.patch-old-sheet {
+  display: block;
+  margin: 18px auto 28px;
+  opacity: 0.92;
 }
 
 #hud-lens-row {
@@ -1664,6 +1793,83 @@ summary:focus-visible,
 
 .wb-edge.is-dashed .wb-edge-vis {
   stroke-dasharray: 5 4;
+}
+
+.wb-node[data-patch="removed"],
+.wb-frame[data-patch="removed"] {
+  border: 2px solid var(--wb-before);
+  background: var(--wb-before-soft);
+}
+
+.wb-node[data-patch="added"],
+.wb-frame[data-patch="added"] {
+  border: 2px solid var(--wb-after);
+  background: var(--wb-after-soft);
+}
+
+.wb-node[data-patch="before"],
+.wb-node[data-patch="after"],
+.wb-frame[data-patch="before"],
+.wb-frame[data-patch="after"],
+.wb-group[data-patch="before"],
+.wb-group[data-patch="after"] {
+  border-style: dashed;
+}
+
+.wb-node[data-patch="removed"],
+.wb-node[data-patch="before"] {
+  pointer-events: none;
+}
+
+.wb-patch-tag {
+  position: absolute;
+  top: -11px;
+  right: 10px;
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font: 600 11px/18px var(--wb-font);
+  color: var(--wb-badge-ink);
+  pointer-events: none;
+}
+
+.wb-frame-head .wb-patch-tag {
+  position: static;
+}
+
+.wb-patch-tag.is-removed {
+  background: var(--wb-before);
+}
+
+.wb-patch-tag.is-added {
+  background: var(--wb-after);
+}
+
+.wb-edge[data-patch="removed"] .wb-edge-vis {
+  stroke: var(--wb-before);
+  stroke-width: 2.2;
+}
+
+.wb-edge[data-patch="added"] .wb-edge-vis {
+  stroke: var(--wb-after);
+  stroke-width: 2.2;
+}
+
+.wb-edge-pill[data-patch="removed"] {
+  border-color: var(--wb-before-border);
+  color: var(--wb-before);
+}
+
+.wb-edge-pill[data-patch="added"] {
+  border-color: var(--wb-after-border);
+  color: var(--wb-after);
+}
+
+#stage[data-patch-mode="before"] [data-patch="added"],
+#stage[data-patch-mode="before"] [data-patch="after"],
+#stage[data-patch-mode="after"] [data-patch="removed"],
+#stage[data-patch-mode="after"] [data-patch="before"] {
+  display: none;
 }
 
 #stage.dense-quiet .wb-edge:not(.is-out):not(.is-in):not(.is-selected):not(.is-hover):not(.is-flow-active):not(.is-flow-crash):not(.is-flow-step) .wb-edge-vis {
@@ -3910,6 +4116,12 @@ html.in-artideck #sidebar {
     --wb-incoming: #a1a1aa;
     --wb-change-bg: rgba(245, 158, 11, 0.22);
     --wb-change-ink: #fde68a;
+    --wb-before: #e879f9;
+    --wb-before-soft: rgba(217, 70, 239, 0.16);
+    --wb-before-border: rgba(232, 121, 249, 0.46);
+    --wb-after: #22d3ee;
+    --wb-after-soft: rgba(6, 182, 212, 0.16);
+    --wb-after-border: rgba(34, 211, 238, 0.46);
     --wb-selection: rgba(96, 165, 250, 0.28);
     --wb-scrollbar: rgba(255, 255, 255, 0.22);
     --wb-scrim: rgba(18, 19, 22, 0.92);

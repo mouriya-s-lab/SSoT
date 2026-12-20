@@ -125,7 +125,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 1,
     prefix: "RAT",
     kind: "rationale",
-    requiredSections: ["RAT-1", "RAT-2", "RAT-3", "RAT-4"],
+    requiredSections: ["RAT-1", "RAT-2", "RAT-3", "RAT-4", "RAT-5"],
     maxCellChars: 240,
     maxParaChars: 300,
     allowAcademicTerms: true,

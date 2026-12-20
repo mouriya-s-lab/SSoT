@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { scratchDir } from "../git-scratch";
 import { compileBehavior } from "../../scripts/src/compile/quint";
 import { type ProofObligation, type VdmDefinition, type VdmModule, type VdmType, compileVdm } from "../../scripts/src/compile/vdm";
 import { projectAccess } from "../../scripts/src/render/access";
@@ -861,7 +862,7 @@ end shop_api
 
 export const verifyRenderLayers = (): Promise<Verdict> =>
   guarded(async (ok) => {
-    const stage = mkdtempSync("/tmp/ssot-render-layers-");
+    const stage = scratchDir("ssot-render-layers-");
     try {
       const wiring = copyDesign(stage, "wiring-broken");
       const flow = join(wiring, "behavior", "flow.qnt");
@@ -901,7 +902,7 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
 
 export async function verifyRenderProjections(): Promise<number> {
   const fixture = join(import.meta.dir, "..", "render");
-  const stage = mkdtempSync("/tmp/ssot-render-fixture-");
+  const stage = scratchDir("ssot-render-fixture-");
   try {
     const vdm = await compileVdm([join(fixture, "contract", "shop.worker.vdmsl")], () => global, new Set());
     assert.equal(vdm.kind, "ok", vdm.diagnostics.map(format).join("\n"));

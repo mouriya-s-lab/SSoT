@@ -1,6 +1,7 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
 const API = "contract/shop.api.vdmsl";
@@ -38,7 +39,7 @@ async function ssot(args: readonly string[]): Promise<Ran> {
 }
 
 function design(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(`/tmp/ssot-reading-${prefix}-`));
+  const dir = realpathSync(scratchDir(`ssot-reading-${prefix}-`));
   cpSync(BASE, dir, { recursive: true });
   return dir;
 }
@@ -51,8 +52,8 @@ export async function verifyReadingLinks(): Promise<Verdict> {
   return judged("符号链接：悬空链接与目录链接不跟随不崩溃、链接环不重复、指向普通文件的链接按文件读取断言通过", async (check) => {
     const clean = design("links-clean");
     const linked = design("links");
-    const outside = realpathSync(mkdtempSync("/tmp/ssot-reading-links-outside-"));
-    const strict = realpathSync(mkdtempSync("/tmp/ssot-reading-links-strict-"));
+    const outside = realpathSync(scratchDir("ssot-reading-links-outside-"));
+    const strict = realpathSync(scratchDir("ssot-reading-links-strict-"));
     try {
       const cleanCheck = await ssot(["check", clean]);
       check(cleanCheck.code === 0, `没有链接的设计 check 通过：\n${cleanCheck.out}`);

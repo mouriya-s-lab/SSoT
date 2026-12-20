@@ -1,6 +1,7 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -145,7 +146,7 @@ function withReachableCleanup(baseFlow: string): string {
 
 export function verifyDeadActionE2E(): Promise<Verdict> {
   return guarded(async (ok) => {
-    const root = mkdtempSync("/tmp/ssot-dead-action-");
+    const root = scratchDir("ssot-dead-action-");
     try {
       const baseFlow = readFileSync(join(BASE, "behavior", "flow.qnt"), "utf8");
       const deadFlow = withDeadCleanup(baseFlow);

@@ -38,6 +38,7 @@ import { mutations as requirements, statusCases as requirementStatusCases, verif
 import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, verifyModelComposition, verifyModelDiamond, verifyModelEligibility, verifyModelGeneration, verifyQuintNames } from "./cases/model";
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
 import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
+import { verifyDeadActionE2E } from "./cases/dead-action";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
@@ -698,6 +699,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "spec-limits-e2e",
       run: async (): Promise<Outcome> =>
         settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} 项 spec.arity 与 spec.po-space 的 gen/check/status/缓存与 EXPLODED 呈现端到端断言通过`),
+    },
+    {
+      id: "dead-action-e2e",
+      run: async (): Promise<Outcome> =>
+        settled("dead-action-e2e", await verifyDeadActionE2E(), (checks) => `${checks} 项 behavior.dead-action 死动作拦截、status 路由、可达修复、单动作别名与局部/上游不叠报端到端断言通过`),
     },
     {
       id: "manuals",

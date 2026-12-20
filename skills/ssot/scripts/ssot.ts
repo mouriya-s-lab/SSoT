@@ -49,7 +49,7 @@ import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, i
 import { structureRules } from "./src/rules/structure";
 import { type Scope, partition, resolveScope } from "./src/scope";
 import { obligationRules } from "./src/obligations";
-import { participantRules } from "./src/participants";
+import { deadActionRules, participantRules } from "./src/participants";
 import { evalCommand, parseEvalArgs } from "./src/evalcmd";
 import { hintRules } from "./src/rules/hints";
 import { requirementRules } from "./src/rules/requirements";
@@ -330,11 +330,15 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
       runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers), q.stage, x.virtual),
       coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules, virtual: x.virtual }),
     ]);
-    const r = await replay({ structure: s, project: x.project, vdmFiles: x.vdmFiles, module: q, callVar, traces: [...run.traces, ...cover.traces], callModules });
+    const traces = [...run.traces, ...cover.traces];
+    const r = await replay({ structure: s, project: x.project, vdmFiles: x.vdmFiles, module: q, callVar, traces, callModules });
+    const dead = callModules === null && run.diagnostics.length === 0 && cover.diagnostics.length === 0
+      ? deadActionRules(s, q, x.project, traces, x.importers)
+      : [];
     return {
       kind: "verified",
       module: q.name,
-      diagnostics: [...run.diagnostics, ...cover.diagnostics, ...r.diagnostics],
+      diagnostics: [...run.diagnostics, ...cover.diagnostics, ...dead, ...r.diagnostics],
       info: [
         `行为 ${q.name}：模拟 ${run.traces.length} 条轨迹（${run.ms}ms）`,
         `行为 ${q.name}：覆盖目标 ${[...cover.reached].map(([w, c]) => `${w}（定向模拟，${c.states} 个状态，${c.ms}ms）`).join("，") || "（无）"}`,

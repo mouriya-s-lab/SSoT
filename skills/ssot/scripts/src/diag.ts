@@ -34,6 +34,7 @@ export const RULES = {
   "behavior.assume": "quint", // 行为模块声明了 assume（error）
   "behavior.run": "quint",
   "behavior.participant": "quint",
+  "behavior.dead-action": "quint",
   "replay.pre": "quint",
   "replay.post": "quint",
   "replay.inv": "quint",

@@ -2,6 +2,7 @@ import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, rena
 import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
+import { locateDesign } from "./git";
 import { NotInstalled, adeckCommand, adeckHook } from "./install";
 import { bindCurrentIo } from "./io";
 import type { Locale } from "./locale";
@@ -81,12 +82,9 @@ function parseStarted(out: string): Started | null {
 }
 
 function projectOf(design: string): string {
-  const top = Bun.spawnSync(["git", "-C", design, "rev-parse", "--show-toplevel"], {
-    stdout: "pipe",
-    stderr: "ignore",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
-  });
-  return top.exitCode === 0 ? top.stdout.toString().trim() : dirname(design);
+  const located = locateDesign(design);
+  if (located.kind === "refused") throw new Error(located.message);
+  return located.repository.toplevel;
 }
 
 export interface ServeTarget {

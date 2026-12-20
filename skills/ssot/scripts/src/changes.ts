@@ -1,9 +1,10 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { type ProofObligation, type VdmDefinition, type VdmModule, type VdmParam, type VdmProject, type VdmType, checkObligations, compileVdm } from "./compile/vdm";
 import { type BehaviorUse, behaviorUses } from "./changes-behavior";
 import { Sampler } from "./changes-samples";
 import { type Diagnostic, assertNever, format, global } from "./diag";
+import { type Repository, extractRevision, extractWorktree, locateDesign, resolveCommit } from "./git";
 import { type DesignFiles, type ReadingView, filesIn, materialize, scanDesign } from "./readings";
 import { withTempDir } from "./tempdir";
 import { exportAllVdm, renameVdmModules, stripVdmComments } from "./vdm-lex";
@@ -1045,98 +1046,13 @@ export function parseChangesArgs(args: readonly string[], reading: string | null
   return { kind: "ok", options: { design: resolve(design), base, json, reading } };
 }
 
-function git(cwd: string, args: readonly string[]): { readonly ok: boolean; readonly out: Uint8Array; readonly err: string } {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
-  return { ok: r.exitCode === 0, out: r.stdout, err: r.stderr.toString().trim() };
-}
-
-interface Repository {
-  readonly toplevel: string;
-  readonly rel: string;
-}
-
 type Located = { readonly kind: "ok"; readonly repository: Repository } | { readonly kind: "usage"; readonly message: string };
 
 function locate(design: string, rev: string): Located {
-  if (!existsSync(design)) return { kind: "usage", message: `设计目录不存在：${design}` };
-  if (!statSync(design).isDirectory()) return { kind: "usage", message: `设计路径不是目录：${design}` };
-  const real = realpathSync(design);
-  const top = git(real, ["rev-parse", "--show-toplevel"]);
-  if (!top.ok) return { kind: "usage", message: `设计目录不在 git 仓库里：${top.err}` };
-  const toplevel = new TextDecoder().decode(top.out).replace(/\n$/, "");
-  if (!git(toplevel, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).ok) return { kind: "usage", message: `找不到提交 ${rev}` };
-  return { kind: "ok", repository: { toplevel, rel: relative(toplevel, real) } };
-}
-
-const nulSeparated = (out: Uint8Array): string[] => new TextDecoder().decode(out).split("\0").filter((l) => l.length > 0);
-
-function extractRevision(repository: Repository, rev: string, dest: string): string | null {
-  const { toplevel, rel } = repository;
-  const listed = git(toplevel, ["ls-tree", "-r", "-z", "--name-only", rev, "--", rel || "."]);
-  if (!listed.ok) return listed.err;
-  const files = nulSeparated(listed.out);
-  if (files.length === 0) return null;
-  const createdDirs = new Set<string>();
-  const ensureDir = (dir: string): void => {
-    if (createdDirs.has(dir)) return;
-    mkdirSync(dir, { recursive: true });
-    createdDirs.add(dir);
-  };
-  if (files.some((f) => f.includes("\n"))) {
-    for (const file of files) {
-      const shown = git(toplevel, ["show", `${rev}:${file}`]);
-      if (!shown.ok) return shown.err;
-      const target = join(dest, relative(rel, file));
-      ensureDir(dirname(target));
-      writeFileSync(target, shown.out);
-    }
-    return null;
-  }
-  const input = `${files.map((f) => `${rev}:${f}`).join("\n")}\n`;
-  const r = Bun.spawnSync(["git", "-C", toplevel, "cat-file", "--batch"], {
-    stdin: new TextEncoder().encode(input),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (r.exitCode !== 0) return r.stderr.toString().trim();
-  const buf = r.stdout;
-  const decoder = new TextDecoder();
-  let offset = 0;
-  for (const file of files) {
-    let nl = offset;
-    while (nl < buf.length && buf[nl] !== 10) nl++;
-    if (nl >= buf.length) return `git cat-file 输出截断：${file}`;
-    const header = decoder.decode(buf.subarray(offset, nl));
-    offset = nl + 1;
-    const parts = header.split(" ");
-    if (parts[1] === "missing" || parts.length < 3) return `git cat-file 找不到对象：${rev}:${file}`;
-    const size = Number(parts[2]);
-    if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) return `git cat-file 长度无效：${file}`;
-    const target = join(dest, relative(rel, file));
-    ensureDir(dirname(target));
-    writeFileSync(target, buf.subarray(offset, offset + size));
-    offset += size + 1;
-  }
-  return null;
-}
-
-function extractWorktree(repository: Repository, dest: string): string | null {
-  const { toplevel, rel } = repository;
-  const listed = git(toplevel, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", rel === "" ? "." : `:(literal)${rel}`]);
-  if (!listed.ok) return listed.err;
-  const createdDirs = new Set<string>();
-  for (const file of nulSeparated(listed.out)) {
-    const source = join(toplevel, file);
-    if (statSync(source, { throwIfNoEntry: false })?.isFile() !== true) continue;
-    const target = join(dest, relative(rel, file));
-    const dir = dirname(target);
-    if (!createdDirs.has(dir)) {
-      mkdirSync(dir, { recursive: true });
-      createdDirs.add(dir);
-    }
-    copyFileSync(source, target);
-  }
-  return null;
+  const located = locateDesign(design);
+  if (located.kind === "refused") return { kind: "usage", message: located.message };
+  if (resolveCommit(located.repository, rev) === null) return { kind: "usage", message: `找不到提交 ${rev}` };
+  return { kind: "ok", repository: located.repository };
 }
 
 function restoreFrom(roots: readonly string[], design: string): (file: string) => string {

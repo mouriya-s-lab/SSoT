@@ -37,7 +37,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "不接受 --reading。",
     ],
     options: [],
-    exits: [["0", "生成完成"], ["1", "编译、import 成环或生成 error"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], SIGNAL_EXITS],
+    exits: [["0", "生成完成"], ["1", "编译、import 成环或生成 error"], ["2", "用法错误、<design> 不是已存在目录、设计不受 git 保护或工具链未安装"], SIGNAL_EXITS],
   },
   check: {
     usage: ["check <design> [--scope <视图 id> [--base <rev>]] [--samples N] [--steps K] [--seed S] [--deadline 秒] [--reading <解释名>]"],
@@ -61,7 +61,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     exits: [
       ["0", "PASS"],
       ["1", "FAIL：至少一项 error"],
-      ["2", "用法错误、--scope 视图不存在或工具链未安装"],
+      ["2", "用法错误、--scope 视图不存在、设计不受 git 保护或工具链未安装"],
       ["3", "INCOMPLETE：无 error 但验证没有在时限内做完，不代表设计被拒绝"],
       SIGNAL_EXITS,
     ],
@@ -74,13 +74,13 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "顺序：C4 逻辑视图（index → 逐层下钻）与部署视图；结构编译或结构规则报 error 时不导出任何图并以 1 退出。",
     ],
     options: [["--out <dir>", "输出目录，默认临时目录"], READING_REQUIRED],
-    exits: [["0", "全部 C4 图表非空导出"], ["1", "结构编译或结构规则失败，或导出的图为空"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], SIGNAL_EXITS],
+    exits: [["0", "全部 C4 图表非空导出"], ["1", "结构编译或结构规则失败，或导出的图为空"], ["2", "用法错误、<design> 不是已存在目录、设计不受 git 保护或工具链未安装"], SIGNAL_EXITS],
   },
   serve: {
     usage: ["serve <design> [--lang zh|en] [--reading <解释名>]"],
     summary: "把面向读者的图写成交互式 Artideck 页面并随设计文件变化重画，直到 Ctrl-C 或 SIGTERM",
     details: [
-      "页面写到设计所在项目（git 根，git 外为设计目录的父目录）的 html/ssot-<设计目录>，带解释时为 html/ssot-<设计目录>--<解释名>，--lang en 时页面名末尾再加 --en；打印页面链接、项目目录与图索引（分区、图 id、路由、标题）。",
+      "页面写到设计所在 git 仓库根目录的 html/ssot-<设计目录>，带解释时为 html/ssot-<设计目录>--<解释名>，--lang en 时页面名末尾再加 --en；打印页面链接、项目目录与图索引（分区、图 id、路由、标题）。",
       "--lang en 时界面、分区、图中文字与从规格自动派生的说明为英文，讲解只叠加 explain/en/ 下的英文讲解，缺英文讲解的条目回退到形式载体的说明注释；设计里写的标题与注释按原文呈现。",
       "每张图对应路由 #/<图 id>，节点锚 #node-<节点 id>，箭头标签锚 #edge-<起点>--<终点>[--n]（字母、数字、_、- 以外的字符写成 -）；评论用 adeck comment 读与回复。",
       "打印链接前经 Artideck agent 集成下载到 ~/.artideck/hook/ 的钩子程序为启动它的会话登记评论送达，并打印一行「评论送达」说明登记结果。",
@@ -89,7 +89,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "收到 SIGINT 或 SIGTERM 后停止监视、终止 Quint 与 VDMJ Java 进程、删除自己的暂存目录并以 0 退出。",
     ],
     options: [["--lang zh|en", "页面语言，默认 zh"], READING_REQUIRED],
-    exits: [["0", "收到 SIGINT / SIGTERM 后正常退出"], ["1", "adeck start 启动失败"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"]],
+    exits: [["0", "收到 SIGINT / SIGTERM 后正常退出"], ["1", "adeck start 启动失败"], ["2", "用法错误、<design> 不是已存在目录、设计不受 git 保护或工具链未安装"]],
   },
   gherkin: {
     usage: ["gherkin <design> [--out <dir>] [--module <name>] [--json] [--reading <解释名>]"],
@@ -101,7 +101,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       ["--json", "输出 JSON 摘要"],
       READING_REQUIRED,
     ],
-    exits: [["0", "派生或导出成功"], ["1", "编译失败或存在跳过层"], ["2", "用法错误、模块不存在或工具链未安装"], SIGNAL_EXITS],
+    exits: [["0", "派生或导出成功"], ["1", "编译失败或存在跳过层"], ["2", "用法错误、模块不存在、设计不受 git 保护或工具链未安装"], SIGNAL_EXITS],
   },
   explain: {
     usage: [
@@ -139,7 +139,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "PATH 缺 java 或需编译 VDM 辅助进程时缺 javac：输出命令错 JSON 并以 1 退出。",
     ],
     options: [["--bind name=<module>:<expr>:<typeModule>:<typeName>", "把 <expr> 按该类型求值后绑定为 name，可重复，名字不得重复"], READING_REQUIRED],
-    exits: [["0", "求值成功（value）"], ["1", "编译错、求值报错或命令错"], ["2", "用法错误（usageError）、模块未知或表达式非法"], SIGNAL_EXITS],
+    exits: [["0", "求值成功（value）"], ["1", "编译错、求值报错或命令错"], ["2", "用法错误（usageError）、设计不受 git 保护（kind 为 refused 的 JSON）、模块未知或表达式非法"], SIGNAL_EXITS],
   },
   status: {
     usage: ["status <design> [--deadline 秒] [--reading <解释名>]"],
@@ -151,7 +151,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "临时工作目录规则同 check，保留时不另加文字。",
     ],
     options: [["--deadline 秒", `总时限，正数，默认 ${SIMULATION.deadlineMs / 1000}`], READING_OPTION],
-    exits: [["0", "报出前沿或「没有前沿」"], ["2", "用法错误、<design> 不是已存在目录或工具链未安装"], ["3", "无高优先级 error 但验证没有做完"], SIGNAL_EXITS],
+    exits: [["0", "报出前沿或「没有前沿」"], ["2", "用法错误、<design> 不是已存在目录、设计不受 git 保护或工具链未安装"], ["3", "无高优先级 error 但验证没有做完"], SIGNAL_EXITS],
   },
   changes: {
     usage: ["changes <design> --base <rev> [--json] [--reading <解释名>]"],
@@ -162,7 +162,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "放宽、重划与删除列出直接或传递 import 它的 VDM 模块与经 Quint import 引用它的行为模块；不比较 LikeC4 与 Quint 内容。",
     ],
     options: [["--base <rev>", "必传，基线 git 版本"], ["--json", "输出结构化 JSON"], ["--reading <解释名>", "只比较该解释；不传时比较两侧出现的全部解释"]],
-    exits: [["0", "比较完成"], ["1", "基线或工作区 VDM 编译或合成失败"], ["2", "用法错误、不在 git 仓库内或 <rev> 无效"], SIGNAL_EXITS],
+    exits: [["0", "比较完成"], ["1", "基线或工作区 VDM 编译或合成失败"], ["2", "用法错误、设计不受 git 保护或 <rev> 无效"], SIGNAL_EXITS],
   },
   hotspots: {
     usage: ["hotspots <path> [--top N] [--since <日期>]"],
@@ -205,11 +205,14 @@ const GLOBAL_HELP = [
   "  设计有解释变体时 render、serve、eval、gherkin、explain 必须传 --reading；--reading R 与 --reading=R 等价。",
   "  PATH 缺 java，或需编译 VDM 辅助进程时缺 javac：gen、check、status、serve 打印一行指向 skills/ssot/references/setup.md 的提示并以 2 退出。",
   "",
+  "git 保护：",
+  "  除 setup 与 hotspots 外，命令在参数校验之后要求 <design> 位于 git 工作树内且没有被 git 忽略；否则打印「拒绝运行：<原因>」并以 2 退出（eval 输出 kind 为 refused 的 JSON），不做任何编译。",
+  "",
   "退出码：",
   ...table([
     ["0", "成功"],
     ["1", "设计有 error、命令失败或有层被跳过"],
-    ["2", "用法错误、视图不存在或工具链未安装"],
+    ["2", "用法错误、视图不存在、设计不受 git 保护或工具链未安装"],
     ["3", "check / status 无 error 但验证没有在 --deadline 内做完，不代表设计被拒绝"],
   ]),
   "  各命令的确切含义见 ssot <命令> --help。",

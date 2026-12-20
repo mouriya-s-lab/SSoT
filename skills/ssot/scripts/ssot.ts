@@ -29,6 +29,7 @@ import { baseChanges } from "./src/base";
 import { type ChangesOptions, parseChangesArgs, runChangesCommand } from "./src/changes";
 import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
 import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
+import { locateDesign } from "./src/git";
 import { hotspotsCommand } from "./src/hotspots";
 import { type HelpTopic, USAGE, helpText, isHelpTopic } from "./src/help";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
@@ -1006,6 +1007,25 @@ function evalUsage(message: string): number {
   return 2;
 }
 
+function designOf(command: Command): string | null {
+  switch (command.kind) {
+    case "setup":
+    case "hotspots":
+      return null;
+    case "explain": return command.explain.design;
+    case "gherkin": return command.options.design;
+    case "changes": return command.options.design;
+    case "gen":
+    case "render":
+    case "serve":
+    case "eval":
+    case "status":
+    case "check":
+      return command.l.root;
+    default: return assertNever(command);
+  }
+}
+
 function exitOnSignal(): void {
   process.on("SIGINT", () => process.exit(130));
   process.on("SIGTERM", () => process.exit(143));
@@ -1030,6 +1050,13 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
     default: return assertNever(parsed);
   }
   const { command } = parsed;
+  const design = designOf(command);
+  const located = design === null ? null : locateDesign(resolve(design));
+  if (located?.kind === "refused") {
+    if (command.kind === "eval") console.log(JSON.stringify({ kind: "refused", message: located.message }, null, 2));
+    else console.log(`拒绝运行：${located.message}`);
+    return 2;
+  }
   switch (command.kind) {
     case "setup":
       signal();

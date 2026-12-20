@@ -227,11 +227,25 @@ async function readingCommands(ok: Check): Promise<void> {
     const renderUsage = await ssot(["render", dir]);
     ok(renderUsage.code === 2 && renderUsage.out.includes("loose、strict"), `有解释时 render 必须 --reading：\n${renderUsage.out}`);
     const out = mkdtempSync("/tmp/ssot-reading-render-");
+    const strictC4 = join(dir, "structure/model@strict.c4");
     try {
       const render = await ssot(["render", dir, "--reading", "strict", "--out", out]);
-      ok(render.code === 0 && render.out.includes(`${out}/contract-shop_api.png\tcontract:shop_api`), `render 在物化视图上导出：\n${render.out}`);
-      ok(render.out.includes(`${dir}/${STRICT}`) && !render.out.includes("/design/contract/"), `render 的诊断路径还原为源变体文件：\n${render.out}`);
+      ok(
+        render.code === 0 &&
+          render.out.includes(`${out}/index.png\tindex`) &&
+          render.out.includes(`${out}/deployed.png\tdeployed`) &&
+          !render.out.includes("contract:"),
+        `render 在物化视图上仅导出 C4 图：\n${render.out}`,
+      );
+      const baseC4 = readFileSync(join(dir, "structure/model.c4"), "utf8");
+      writeFileSync(strictC4, baseC4.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }"));
+      const badRender = await ssot(["render", dir, "--reading", "strict", "--out", out]);
+      ok(
+        badRender.code === 1 && badRender.out.includes(strictC4) && !badRender.out.includes("/design/structure/"),
+        `render 的结构诊断路径还原为源变体文件：\n${badRender.out}`,
+      );
     } finally {
+      rmSync(strictC4, { force: true });
       rmSync(out, { recursive: true, force: true });
     }
   } finally {

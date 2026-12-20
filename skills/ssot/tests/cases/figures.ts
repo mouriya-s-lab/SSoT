@@ -2,12 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "../../scripts/src/diag";
 import type { C4Diagram } from "../../scripts/src/render/c4";
-import type { CompositionDiagram } from "../../scripts/src/render/composition";
 import type { Drill } from "../../scripts/src/render/drill";
 import type { Point, Rect } from "../../scripts/src/render/route";
-import { c4Svg, compositionSvg, propertiesSvg, typesSvg } from "../../scripts/src/render/svg";
-import type { TypesDiagram } from "../../scripts/src/render/types";
-import type { PropertiesDiagram } from "../../scripts/src/render/wiring";
+import { c4Svg } from "../../scripts/src/render/svg";
 import { buildSite } from "../../scripts/src/site";
 import { type Check, type VerifyCase, guarded } from "../verdict";
 
@@ -88,16 +85,6 @@ function noDefects(ok: Check, where: string, svg: string, edges: number, pills: 
   onCanvas(ok, where, svg, [...labels, ...nodeRects(svg).values()]);
 }
 
-const glyphWidth = (value: string, size: number): number => [...value].reduce((w, c) => w + (c.codePointAt(0)! > 255 ? 15 : 8.5), 0) * size / 14;
-const textBoxes = (svg: string, size: number): { readonly text: string; readonly rect: Rect }[] =>
-  [...svg.matchAll(new RegExp(`<text x="${NUM}" y="${NUM}" text-anchor="(start|end)" font-size="${size}"[^>]*>((?:<tspan[^>]*>(?:[^<]|<tspan[^>]*>[^<]*</tspan>)*</tspan>)+)</text>`, "g"))].flatMap((m) => {
-    const x = Number(m[1]), y = Number(m[2]), lead = Math.round(size * 1.36);
-    return [...m[4]!.matchAll(/<tspan x="[^"]*" dy="[^"]*">((?:[^<]|<tspan[^>]*>[^<]*<\/tspan>)*)<\/tspan>/g)].map((t, i) => {
-      const text = t[1]!.replace(/<[^>]+>/g, ""), width = glyphWidth(text, size);
-      return { text, rect: { x: m[3] === "end" ? x - width : x, y: y + i * lead - size, width, height: size } };
-    });
-  });
-
 export const verifications: readonly VerifyCase[] = [
   {
     id: "figures-c4-geometry",
@@ -122,51 +109,6 @@ export const verifications: readonly VerifyCase[] = [
       ok(!zh.some((t) => /Deployment Node|Container|External/.test(t)), `中文图例混入英文记法：${zh.join(" | ")}`);
       ok(!en.some((t) => /[\u4e00-\u9fff]/.test(t)), `英文图例混入中文：${en.join(" | ")}`);
       ok(en.includes("Container") && en.includes("External Software System"), `英文图例的元素记法：${en.join(" | ")}`);
-    }),
-  },
-  {
-    id: "figures-types-geometry",
-    passed: (checks) => `${checks} 项类型图多行字段标签不压住节点（含底部证明义务行）、标签互不重叠且不越出画布断言通过`,
-    run: () => guarded(async (ok) => {
-      const diagram = JSON.parse(readFileSync(join(FIXTURES, "approval-gate-types.json"), "utf8")) as TypesDiagram;
-      noDefects(ok, "types:uta_hub_approvalGate", (await typesSvg(diagram)).svg, diagram.edges.filter((e) => e.fields.length > 0).length, 0);
-    }),
-  },
-  {
-    id: "figures-composition-ports",
-    passed: (checks) => `${checks} 项组合图步骤里的长端口名不在标识符中间折行、端口名保持承诺图下钻链接断言通过`,
-    run: () => guarded(async (ok) => {
-      const contract = "uta_hub_subscriptionDispatcher";
-      const diagram: CompositionDiagram = {
-        module: "gap", dispatch: { kind: "dispatch" }, contractTypedVars: [],
-        nodes: [{ kind: "step", id: "hubDispatchObs" }, { kind: "contract", id: contract }],
-        edges: [{ kind: "call", step: "hubDispatchObs", contract, operations: ["deliverOrGap"] }],
-      };
-      const svg = (await compositionSvg(diagram, { properties: "properties:gap", boxes: new Set([contract]) })).svg;
-      const step = /<g data-node="step:hubDispatchObs">([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? "";
-      const lines = [...step.matchAll(/<text [^>]*font-size="12"[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ""));
-      ok(JSON.stringify(lines) === JSON.stringify(["calls", `${contract}.deliverOrGap`]), `调用行按词折行：${JSON.stringify(lines)}`);
-      ok(step.includes(`<tspan class="drill" data-open="promises:${contract}" data-open-node="deliverOrGap" data-of="step:hubDispatchObs"`), "端口名 deliverOrGap 打开承诺图里的该端口");
-      ok(step.includes(`<tspan class="drill" data-open="box:${contract}" data-of="step:hubDispatchObs"`), "契约模块名打开盒子图");
-      const rect = /<rect x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)"/.exec(step)!;
-      const right = Math.max(...textBoxes(step, 12).map(({ rect: r }) => r.x + r.width));
-      ok(right <= Number(rect[1]) + Number(rect[2]), `调用行 ${right} 不越出步骤框右边 ${Number(rect[1]) + Number(rect[2])}`);
-    }),
-  },
-  {
-    id: "figures-properties-title",
-    passed: (checks) => `${checks} 项性质图长覆盖目标标题与右侧 max steps 标注不重叠断言通过`,
-    run: () => guarded(async (ok) => {
-      const name = "witnessEmbeddedDerivativeRejectedWhenMissingFieldAndAcceptedWhenComplete";
-      const diagram: PropertiesDiagram = { module: "wb", safety: null, conjuncts: [], targets: [{ name, comment: [], text: "done", maxSteps: 65 }, { name: "witnessShort", comment: [], text: "done", maxSteps: 7 }] };
-      const svg = propertiesSvg(diagram).svg;
-      for (const [id, steps] of [[name, 65], ["witnessShort", 7]] as const) {
-        const card = new RegExp(`<g data-node="target:${id}">([\\s\\S]*?)</g>`).exec(svg)?.[1] ?? "";
-        const titles = textBoxes(card, 14).map((t) => t.rect), note = textBoxes(card, 12).find((t) => t.text === `max steps ${steps}`)?.rect;
-        ok(note !== undefined, `${id} 卡片写出 max steps ${steps}`);
-        ok(titles.length > 0 && titles.every((t) => note === undefined || !intersects(t, note)), `${id} 标题 ${JSON.stringify(titles)} 与 max steps ${JSON.stringify(note)} 重叠`);
-        ok(titles.every((t) => t.x + t.width <= 760 - 16), `${id} 标题不越出卡片`);
-      }
     }),
   },
   {

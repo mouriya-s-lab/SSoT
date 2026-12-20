@@ -1815,7 +1815,6 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
     checks += 5;
 
-    // 2. buildSite()：生成 theory:/examples:/promises:/types:，跳过 box:/access:，渲染 [@A] 与第 4 层
     const siteT = await buildSite(join(withTheory, "structure"), "zh");
     assert.equal(siteT.kind, "ok", `buildSite(withTheory) failed: ${siteT.kind === "failed" ? JSON.stringify(siteT.diagnostics) : ""}`);
     const byIdT = new Map(siteT.diagrams.map((d) => [d.id, d]));
@@ -1824,17 +1823,13 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(theorySummary !== undefined && theorySummary.kind === "theory" && theorySummary.parent === "layers");
     assert.equal(theorySummary.content.kind, "html");
     assert.ok(theorySummary.content.html.body.includes("[@A]"), "theorySummaryHtml must render polymorphic typeParams [@A]");
-    const theoryPromises = byIdT.get("promises:calc_alg");
-    assert.ok(theoryPromises !== undefined && theoryPromises.kind === "promises" && theoryPromises.parent === "theory:calc_alg");
-    assert.equal(theoryPromises.content.kind, "svg");
-    assert.ok(theoryPromises.content.svg.svg.includes("polyId[@A]"), "promisesSvg must render polyId[@A]");
-    const theoryTypes = byIdT.get("types:calc_alg");
-    assert.ok(theoryTypes !== undefined && theoryTypes.kind === "types" && theoryTypes.parent === "theory:calc_alg");
-    assert.equal(byIdT.has("box:calc_alg"), false, "theory module must skip box diagram");
+    assert.ok(theorySummary.content.html.body.includes("polyId[@A]"), "theorySummaryHtml must render polyId[@A]");
     const theoryExamples = byIdT.get("examples:calc_alg");
     assert.ok(theoryExamples !== undefined && theoryExamples.kind === "examples" && theoryExamples.parent === "theory:calc_alg", "theory module must export its function examples board");
-    assert.equal(byIdT.has("access:calc_alg"), false, "theory module must skip access diagram");
-    checks += 10;
+    for (const prefix of ["box:", "promises:", "types:", "access:", "composition:", "properties:"]) {
+      assert.equal(siteT.diagrams.some((d) => d.id.startsWith(prefix)), false, `buildSite must not produce ${prefix} review diagram`);
+    }
+    checks += 11;
 
     // layers 图的 SVG 与 scene 包含第 4 层 "theory"
     const siteLayersT = byIdT.get("layers");

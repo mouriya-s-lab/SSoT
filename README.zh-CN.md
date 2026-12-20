@@ -87,7 +87,7 @@ SSoT 选用 VDM-SL，正是利用它在“精确数学约束”与“默认留�
 
 剥离人为发明的阶段标签后，一个阶段标签背后真正的类型，实质上是**特定生命周期通道上当前持有的值（由上游端口交出的凭据）及其满足的契约不变量**。基于开放迁移系统的反馈代数（Di Lavore 等，*Span(Graph): a Canonical Feedback Algebra of Open Transition Systems*，arXiv:2010.10069，其引言概括为“Theory of Processes + Feedback = Theory of Stateful Processes”），SSoT 在第三层不按阶段标签编写迁移表，而是采用 **String Diagram（接线图）** 与具备静态类型系统和现代语法的 **Quint**（取代无类型的 TLA+）来组合多个盒子。
 
-在一张 Quint 接线图中，每个 `var` 都是一条具有明确类型与生命周期的延迟线：契约盒子的反馈线直接采用 `.gen/contract.qnt` 从 VDM 生成的状态类型并以 `<别名>::initial` 初始化；进程内部步骤之间的传递线（如 `toReserve: Set[ItemId]`、`awaiting: Set[(ItemId, HoldId)]`）与跨崩溃留存的在途请求线（`inflight`）则各自携带对应的领域凭据类型。一串连续处理被写成顺接的步骤盒子（`action`），步骤能否触发不读任何阶段字段，只看其输入线上是否有前一步放上去的值（未调用 `writeItem` 取得 `ItemId`，下一步连入参都不存在）。`ssot render` 将模块直接渲染为“线 $\to$ 步骤 $\to$ 线 $\to$ 步骤”的组合图，任何被大量步骤共同读写的伪状态机进度变量都会在图上暴露为异常的汇聚中心；而引入进程崩溃或取消接管时，只需新增一个环境盒子，声明其清空进程内局部线、保留持久化契约反馈线与在途网络线，即可局部组合出故障重入场景。
+在一张 Quint 接线图中，每个 `var` 都是一条具有明确类型与生命周期的延迟线：契约盒子的反馈线直接采用 `.gen/contract.qnt` 从 VDM 生成的状态类型并以 `<别名>::initial` 初始化；进程内部步骤之间的传递线（如 `toReserve: Set[ItemId]`、`awaiting: Set[(ItemId, HoldId)]`）与跨崩溃留存的在途请求线（`inflight`）则各自携带对应的领域凭据类型。一串连续处理被写成顺接的步骤盒子（`action`），步骤能否触发不读任何阶段字段，只看其输入线上是否有前一步放上去的值（未调用 `writeItem` 取得 `ItemId`，下一步连入参都不存在）。`ssot serve` 在 `wiring:<模块名>` 页面将各业务流与步骤链直接呈现为按输入输出线衔接的交互卡片，而任何被大量无关步骤共同读写的伪状态机进度变量会在行为源码盲审（`ssot-verify-behavior`）中被直接检出；引入进程崩溃或取消接管时，只需新增一个环境盒子，声明其清空进程内局部线、保留持久化契约反馈线与在途网络线，即可局部组合出故障重入场景。
 
 将 Quint 置于第三层且仅按需启用，对应着工程演进的先后律：在单个盒子的 VDM 不变量尚未站稳之前，跨盒子的并发模型没有稳定的边界可言；当各个底层盒子的 `pre`/`post`/`inv` 确立后，再围绕具体的并发或崩溃担心将相关盒子接成 String Diagram。因为 VDM-SL 的隐式 `post` 是前后状态的数学关系，而 Quint 模拟需要可执行的状态推进步骤（`commit`），`ssot check` 在运行 Quint 有界模拟（验证可观察线上的安全性 `safety`，并通过 `witness*` 覆盖目标证明模型确实走到了关键交错而非空转满足）之后，会将生成的 ITF 轨迹中的每一次契约调用**自动回放到原样 VDM 规格中由 VDMJ 求值**，逐步核验 `pre`、`post`、`inv` 与 `ext rd`/`wr` 帧条件（`replay.*`），使单点契约与跨边界交错在单向链条上严格闭环。
 
@@ -101,7 +101,7 @@ SSoT 选用 VDM-SL，正是利用它在“精确数学约束”与“默认留�
 
 将大语言模型引入形式化设计时，首要威胁并非语法错误，而是**上下文污染**。只要模型在上下文中接触到旧设计文档、业务实现代码或原始 git diff，就会不可避免地把旧文档里的表结构字段、校验步骤、重试参数，或现有代码里的临时补丁、锁机制与历史缺陷照搬进规格，使设计真源退化为实现细节的复述。
 
-SSoT 在代理工作流上强制实施三道信息隔离。第一是**项目材料准入与热点溯源隔离（`ssot-iterate` / `ssot-migrate` + `ssot:reader` + `ssot:hotspot`）**：日常开发中随代码落地补充 SSoT 用 `ssot-iterate`，把整座存量项目或旧设计迁入 SSoT 用它的全景放大版 `ssot-migrate`。主会话不直接接触旧设计文档、代码目录、部署配置或 git 提交历史：由隔离的 `ssot:hotspot` 子代理运行 `ssot hotspots` 分析哪些文件与模块的代码改得最多、哪些文件总在同一修复提交里协同修改，并从热点文件反推到关键修复 commit 与关联 issue/PR，提炼出剥离了补丁细节的边界级候选担心与故障环境；由隔离的 `ssot:reader` 子代理结合热点报告勘探静态材料，当场拦截表结构字段、状态枚举、锁与重试参数及标准 CRUD 流程，仅向主会话交回 C4 结构事实、系统级需求与领域性质、带 commit/issue 溯源的候选担心，以及显式停在 C4 或留给代码的淘汰清单。第二是**规格与实现单向隔离**：全部建模（`ssot-write-*`）与评审（`ssot-verify-*`）环节只读 `design/` 目录与需求原文，严禁读取业务实现代码或测试，也不拿实现代码反向改写契约，切断由错误实现污染规格的路径。第三是**无上下文独立盲审（`ssot:reviewer`）**：每个切片完成后，派发全新的 `ssot:reviewer` 子代理执行对应的 `ssot-verify-*` 审查；评审者不接触作者的推理记录与草稿；结构切片只看 `ssot render` 导出的 C4 视图，理论、契约与行为切片读该切片源码与作用域诊断并用 `ssot eval` 实测（设计有解释变体时逐个解释进行），给出独立裁决。
+SSoT 在代理工作流上强制实施三道信息隔离。第一是**项目材料准入与热点溯源隔离（`ssot-iterate` / `ssot-migrate` + `ssot:reader` + `ssot:hotspot`）**：日常开发中随代码落地补充 SSoT 用 `ssot-iterate`，把整座存量项目或旧设计迁入 SSoT 用它的全景放大版 `ssot-migrate`。主会话不直接接触旧设计文档、代码目录、部署配置或 git 提交历史：由隔离的 `ssot:hotspot` 子代理运行 `ssot hotspots` 分析哪些文件与模块的代码改得最多、哪些文件总在同一修复提交里协同修改，并从热点文件反推到关键修复 commit 与关联 issue/PR，提炼出剥离了补丁细节的边界级候选担心与故障环境；由隔离的 `ssot:reader` 子代理结合热点报告勘探静态材料，当场拦截表结构字段、状态枚举、锁与重试参数及标准 CRUD 流程，仅向主会话交回 C4 结构事实、系统级需求与领域性质、带 commit/issue 溯源的候选担心，以及显式停在 C4 或留给代码的淘汰清单。第二是**规格与实现单向隔离**：全部建模（`ssot-write-*`）与评审（`ssot-verify-*`）环节只读 `design/` 目录与需求原文，严禁读取业务实现代码或测试，也不拿实现代码反向改写契约，切断由错误实现污染规格的路径。第三是**无上下文独立盲审（`ssot:reviewer`）**：每个切片完成后，派发全新的 `ssot:reviewer` 子代理执行对应的 `ssot-verify-*` 审查；评审者不接触作者的推理记录与草稿。截图视觉盲审（`ssot render`）仅用于 C4 结构切片（`ssot-verify-structure`），理论、契约与行为切片在填写 `explain/` 说明前直接审阅切片源码、作用域诊断并用 `ssot eval` 实测（设计有解释变体时逐个解释进行）。全部四类评审首项均执行“不过度建模”减法审计（对无依据下钻、标准 CRUD 分层或实现细节泄漏判阻塞删除/退回留白），同时严禁评审脱离 `requirements.md` 与既定担心脑补边缘情况或逼迫展开 `token`、`is not yet specified`、`spec.loose` 等默认留白。
 
 为了使每次建模或演进只需动用局部能力，SSoT 将整套方法拆解为**核心判据 + 载体规则 + 独立操作盒子**。每个判断与操作 skill 都在头部声明严格的六元组接口（**输入、可读、可改、可运行、输出、上抛**），并在交付前通过 `ssot check <design> --scope <视图> --base <起始提交>` 校验改动边界：本切片自己做出、落在可改范围之外的修改撤回，不是本切片做出的改动（例如先完成的切片尚未提交的改动）只写明归属、不动；凡在底层建模中发现上游结构缺失或契约端口不足，严禁越权修补，必须通过**上抛**将事实交回上游切片。
 
@@ -167,7 +167,7 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 | 核心 | [`ssot-align`](skills/ssot-align/SKILL.md) | 已有 SSoT 产物的现行规范对齐：只看设计产物本身、不查 SSoT 历史也不读业务代码，先排解遮蔽与硬错误，再按六维检出语义与呈现漂移，输出单向链切片任务单、变更守恒检查与全量盲审闭环 |
 | 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三种载体各自的写法、惯用法、工具拒绝规则与评审判据 |
 | 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个结构层级、部署视图、纯 VDM 理论、VDM 盒子或 Quint 接线切片 |
-| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载） |
+| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载）：结构切片只审 C4 渲染图，理论/契约/行为切片审源码与 `ssot eval`，双向守住“不过度建模”减法审计与默认留白护栏 |
 
 ### 命令
 
@@ -178,7 +178,7 @@ Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用�
 | `ssot setup` | 安装检查与渲染工具链，并将 `ssot` 放入 `PATH` |
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 全量检查设计：需求清单、三种载体、`.gen/` 新鲜度、模拟、覆盖目标、轨迹回放与证明义务 |
-| `ssot render` | 从 C4 视图到接线轨迹导出全部 PNG 图，并列出 `<路径>\t<id>` |
+| `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，列出 `<路径>\t<id>` |
 | `ssot serve` | 把面向人读的图写成 Artideck 交互页面，设计文件改动后自动重画；`--lang en` 写出英文页面（`html/ssot-<设计目录>--en`），叠加 `<design>/explain/en/` 下的英文讲解 |
 | `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
 | `ssot explain` | 核查、写入与清理 `<design>/explain/` 中的讲解；加 `--lang en` 时处理 `<design>/explain/en/` 下的英文讲解 |

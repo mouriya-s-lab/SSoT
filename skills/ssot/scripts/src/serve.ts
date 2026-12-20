@@ -9,7 +9,9 @@ import type { Locale } from "./locale";
 import { pageSlug } from "./readings";
 import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
-import type { WorkbenchModel } from "./viewer/types";
+import type { PatchState, WorkbenchModel } from "./viewer/types";
+import { applyPatch } from "./patch/apply";
+import { readPatchFile } from "./patch/file";
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
@@ -194,9 +196,10 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
 
   let diagrams: readonly SiteDiagram[] = [];
   let workbench: WorkbenchModel | null = null;
+  let patch: PatchState | null = null;
   let listed = "";
   const publish = (state: BuildState): boolean => {
-    const bundle = projectViewer(title, diagrams, state, workbench, target.restore, target.locale);
+    const bundle = projectViewer(title, diagrams, state, workbench, patch, target.restore, target.locale);
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
     if (changed) {
@@ -238,7 +241,10 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
           if (isStopped()) break;
         }
         if (site.kind === "ok") {
-          diagrams = site.diagrams;
+          const patched = await applyPatch(site.diagrams, site.workbench, readPatchFile(target.design, target.locale), target.locale);
+          if (isStopped()) break;
+          diagrams = patched.diagrams;
+          patch = patched.patch;
           workbench = site.workbench;
           const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length, items: site.diagnostics });
           console.log(`已重画：${diagrams.length} 张图（${changed ? "页面已更新" : "无变化"}），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);

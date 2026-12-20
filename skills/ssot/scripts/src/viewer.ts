@@ -12,6 +12,7 @@ import type {
   SerializedDiagnostic,
   SerializedSite,
   WorkbenchModel,
+  PatchState,
 } from "./viewer/types";
 
 export type { Section };
@@ -2751,6 +2752,7 @@ export function projectViewer(
   diagrams: readonly SiteDiagram[],
   state: BuildState,
   workbench: WorkbenchModel | null,
+  patch: PatchState | null,
   restore: (text: string) => string,
   locale: Locale,
 ): ViewerBundle {
@@ -2800,6 +2802,7 @@ export function projectViewer(
     sections,
     diagrams: serialized,
     workbench,
+    patch,
   };
 
   const clientScript = [

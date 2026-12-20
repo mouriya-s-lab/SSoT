@@ -84,8 +84,8 @@ export async function verifyEnglishPage(): Promise<number> {
     assert.ok(ledgerHtml(zh).includes("账本中文标题") && !ledgerHtml(zh).includes("Ledger English title"), "中文页面只叠加中文讲解");
     checks += 3;
 
-    const enViewer = projectViewer("SSoT · design", en.diagrams, { kind: "ok", diagnostics: en.diagnostics.length, items: en.diagnostics }, en.workbench, (text) => text, "en");
-    const zhViewer = projectViewer("SSoT · design", zh.diagrams, { kind: "ok", diagnostics: zh.diagnostics.length, items: zh.diagnostics }, zh.workbench, (text) => text, "zh");
+    const enViewer = projectViewer("SSoT · design", en.diagrams, { kind: "ok", diagnostics: en.diagnostics.length, items: en.diagnostics }, en.workbench, null, (text) => text, "en");
+    const zhViewer = projectViewer("SSoT · design", zh.diagrams, { kind: "ok", diagnostics: zh.diagnostics.length, items: zh.diagnostics }, zh.workbench, null, (text) => text, "zh");
     assert.ok(enViewer.html.includes('<html lang="en">') && zhViewer.html.includes('<html lang="zh-CN">'), "页面语言标记随 locale");
     assert.deepEqual(enViewer.entries.map((e) => e.diagram), zhViewer.entries.map((e) => e.diagram), "两种语言的页面包含同一组图");
     checks += 2;

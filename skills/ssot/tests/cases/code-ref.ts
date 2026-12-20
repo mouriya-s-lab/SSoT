@@ -221,14 +221,14 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
       const workerSvg = builtZh.diagrams.find((d) => d.id === "workerView");
       assert.ok(workerSvg?.content.kind === "svg", "workerView 应为 SVG 图");
       assert.ok(!workerSvg.content.svg.svg.includes("src/core/check.lisp"), "C4 逻辑图框体不应平铺 codeRef");
-      const viewerZh = projectViewer("harness", builtZh.diagrams, { kind: "ok", diagnostics: 0 }, builtZh.workbench, (t) => t, "zh");
+      const viewerZh = projectViewer("harness", builtZh.diagrams, { kind: "ok", diagnostics: 0 }, builtZh.workbench, null, (t) => t, "zh");
       assert.ok(viewerZh.html.includes(jsSingle("代码锚点")), "中文交互页检查器应包含代码锚点标签");
       assert.ok(viewerZh.html.includes("src/core/check.lisp"), "中文交互页数据应包含 codeRefs");
       checks += 7;
 
       const builtEn = await buildSite(join(mechDir, "structure"), "en");
       assert.equal(builtEn.kind, "ok", "buildSite(en) 应成功");
-      const viewerEn = projectViewer("harness", builtEn.diagrams, { kind: "ok", diagnostics: 0 }, builtEn.workbench, (t) => t, "en");
+      const viewerEn = projectViewer("harness", builtEn.diagrams, { kind: "ok", diagnostics: 0 }, builtEn.workbench, null, (t) => t, "en");
       assert.ok(viewerEn.html.includes("Code anchors"), "英文交互页检查器应包含 Code anchors 标签");
       assert.ok(!viewerEn.html.includes(jsSingle("代码锚点")), "英文交互页不应出现中文标签代码锚点");
       checks += 3;

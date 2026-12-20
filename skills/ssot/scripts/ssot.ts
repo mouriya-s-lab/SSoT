@@ -28,6 +28,7 @@ import {
 import { baseChanges } from "./src/base";
 import { type ChangesOptions, parseChangesArgs, runChangesCommand } from "./src/changes";
 import { type ExplainCliCommand, parseExplainArgs, runExplainCommand } from "./src/explain";
+import { type PatchCliOptions, parsePatchArgs, runPatchCommand } from "./src/patch/command";
 import { type GherkinCliOptions, parseGherkinArgs, runGherkinCommand } from "./src/gherkin-cmd";
 import { locateDesign } from "./src/git";
 import { hotspotsCommand } from "./src/hotspots";
@@ -701,6 +702,7 @@ type Command =
   | { readonly kind: "setup" }
   | { readonly kind: "hotspots"; readonly path: string; readonly args: readonly string[] }
   | { readonly kind: "explain"; readonly explain: ExplainCliCommand; readonly reading: string | null }
+  | { readonly kind: "patch"; readonly options: PatchCliOptions; readonly reading: string | null }
   | { readonly kind: "gherkin"; readonly options: GherkinCliOptions; readonly reading: string | null }
   | { readonly kind: "changes"; readonly options: ChangesOptions }
   | { readonly kind: "gen"; readonly l: Layout }
@@ -718,7 +720,7 @@ type Parsed =
 
 const isHelpFlag = (arg: string | undefined): boolean => arg === "--help" || arg === "-h";
 
-const EXPLAIN_SUBCOMMANDS: readonly string[] = ["check", "write", "prune"];
+const EXPLAIN_SUBCOMMANDS: readonly string[] = ["check", "write", "prune", "patch"];
 
 function parseHelp(input: readonly string[]): Parsed | null {
   const [first, second, third] = input;
@@ -788,6 +790,11 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
   const [cmd, dir, ...rest] = argv;
   if (cmd === "setup") return dir === undefined ? { kind: "command", command: { kind: "setup" } } : { kind: "usage", message: `setup 不接受参数 ${dir}` };
   if (cmd === "hotspots" && dir) return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
+  if (cmd === "explain" && dir === "patch") {
+    const parsed = parsePatchArgs(argv.slice(2));
+    if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
+    return { kind: "command", command: { kind: "patch", options: parsed.options, reading } };
+  }
   if (cmd === "explain") {
     const parsed = parseExplainArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
@@ -1013,6 +1020,7 @@ function designOf(command: Command): string | null {
     case "hotspots":
       return null;
     case "explain": return command.explain.design;
+    case "patch": return command.options.design;
     case "gherkin": return command.options.design;
     case "changes": return command.options.design;
     case "gen":
@@ -1067,6 +1075,9 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
     case "explain":
       signal();
       return explainOnReading(command.explain, command.reading);
+    case "patch":
+      signal();
+      return runPatchCommand(command.options, command.reading);
     case "gherkin": {
       signal();
       const { options } = command;

@@ -39,6 +39,8 @@ All text pairings meet WCAG AA (`>= 4.5:1` normal text, `>= 3:1` large text and 
 | Violation / Build failure | `#b91c1c` (soft `#fef2f2`, border `rgba(185, 28, 28, 0.24)`) | Strictly reserved for safety violations, failed POs, and build errors (`5.9:1` on `#fef2f2`) |
 | Pending / Unsimulated | `#52525b` (dashed border `rgba(23, 23, 23, 0.18)`) | Unsimulated wirings and pending targets—never green |
 | Change highlight | `#fef3c7` bg / `#92400e` ink | Modified state values in concrete examples and trace storyboards |
+| Comparison patch · before | `#a21caf` (soft `#fdf4ff`, border `rgba(162, 28, 175, 0.42)`; dark `#e879f9` on `rgba(217, 70, 239, 0.16)`) | Units a comparison patch removed: dashed edges, tinted cards, 修改前 tags; strictly reserved for comparison patches |
+| Comparison patch · after | `#0e7490` (soft `#ecfeff`, border `rgba(14, 116, 144, 0.42)`; dark `#22d3ee` on `rgba(6, 182, 212, 0.16)`) | Units a comparison patch added: tinted cards and edges, 修改后 tags; strictly reserved for comparison patches |
 
 ### C4 & Deployment SVG Palette
 

@@ -20,6 +20,7 @@ import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import { type C4Geometry, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
 import type { Point, Rect, RouteBox } from "./route";
+import { widthOf, wrap } from "./wrap";
 
 export type PoSummaryStatus = "provable" | "sampled" | "failed" | "defined";
 
@@ -100,31 +101,7 @@ const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
   },
 };
 
-const widthOf = (value: string): number =>
-  [...value].reduce((width, char) => width + (char.codePointAt(0)! > 255 ? 15 : 8.5), 0);
-
 const sizedWidth = (value: string, size: number): number => (widthOf(value) * size) / 14;
-
-function wrap(value: string, maxWidth: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const token of value.split(/(\s+)/)) {
-    if (line && widthOf(line + token) > maxWidth) {
-      lines.push(line.trimEnd());
-      line = "";
-    }
-    const next = line ? token : token.trimStart();
-    for (const char of next) {
-      if (line && widthOf(line + char) > maxWidth) {
-        lines.push(line);
-        line = "";
-      }
-      line += char;
-    }
-  }
-  if (line) lines.push(line.trimEnd());
-  return lines.length > 0 ? lines : [""];
-}
 
 const sizedWrap = (value: string, maxWidth: number, size: number): string[] =>
   wrap(value, (maxWidth * 14) / size);

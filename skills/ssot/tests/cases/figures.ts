@@ -98,6 +98,30 @@ function labelOwnership(ok: Check, where: string, svg: string): void {
   }
 }
 
+const framesOf = (svg: string): [string, Rect][] => [
+  ...[...svg.matchAll(new RegExp(`<g data-node="([^"]+)" data-frame=""><rect x="${NUM}" y="${NUM}" width="${NUM}" height="${NUM}"`, "g"))].map((m): [string, Rect] => [`边界 ${m[1]!}`, rectAt(m, 2)]),
+  ...[...svg.matchAll(new RegExp(`<g data-group="([^"]+)"><rect x="${NUM}" y="${NUM}" width="${NUM}" height="${NUM}"`, "g"))].map((m): [string, Rect] => [`分组 ${m[1]!}`, rectAt(m, 2)]),
+];
+
+const cutsRect = (a: Point, b: Point, r: Rect): boolean => {
+  if (Math.abs(a.x - b.x) < 0.5) return a.x > r.x && a.x < r.x + r.width && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.height;
+  if (Math.abs(a.y - b.y) < 0.5) return a.y > r.y && a.y < r.y + r.height && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.width;
+  return false;
+};
+
+function labelsOffFrames(ok: Check, where: string, svg: string): void {
+  const frames = framesOf(svg);
+  ok(frames.length > 0, `${where}：图上有边界框或分组框`);
+  for (const m of svg.matchAll(new RegExp(`<g data-edge="(\\d+)"[^>]*><rect x="${NUM}" y="${NUM}" width="${NUM}" height="${NUM}"`, "g"))) {
+    const rect = rectAt(m, 2);
+    for (const [name, f] of frames) {
+      const tl = { x: f.x, y: f.y }, tr = { x: f.x + f.width, y: f.y }, br = { x: f.x + f.width, y: f.y + f.height }, bl = { x: f.x, y: f.y + f.height };
+      const cut = [[tl, tr], [tr, br], [br, bl], [bl, tl]].some(([a, b]) => cutsRect(a!, b!, rect));
+      ok(!cut, `${where}：连线 ${m[1]!} 的标签 ${JSON.stringify(rect)} 压在${name} ${JSON.stringify(f)} 的框线上`);
+    }
+  }
+}
+
 function noDefects(ok: Check, where: string, svg: string, edges: number, pills: number): void {
   const d = figureDefects(svg), labels = labelRects(svg);
   ok(labels.length === edges, `${where}：每条连线一个标签（${labels.length} / ${edges}）`);
@@ -126,6 +150,18 @@ export const verifications: readonly VerifyCase[] = [
       for (const file of ["dense-runtime.json", "uta-index.json", "uta-view.json", "uta-deployed.json"]) {
         const { diagram, drills } = c4Fixture(file);
         labelOwnership(ok, file, (await c4Svg(diagram, drills, undefined, "zh")).svg);
+      }
+    }),
+  },
+  {
+    id: "figures-c4-label-frames",
+    passed: (checks) => `${checks} 项 C4 逻辑与部署视图（含 51 条连线的扩展视图）边标签不压边界框与分组框的框线、贴着自身连线且与其他连线保持间距断言通过`,
+    run: () => guarded(async (ok) => {
+      for (const file of ["omomp-extensions.json", "uta-deployed.json"]) {
+        const { diagram, drills } = c4Fixture(file);
+        const svg = (await c4Svg(diagram, drills, undefined, "zh")).svg;
+        labelsOffFrames(ok, file, svg);
+        labelOwnership(ok, file, svg);
       }
     }),
   },

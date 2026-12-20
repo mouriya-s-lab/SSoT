@@ -51,6 +51,11 @@ type Spot = { readonly kind: "none" } | { readonly kind: "placed"; readonly rect
 const separation = (r: Rect, [a, b]: Segment): number =>
   Math.hypot(Math.max(0, r.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - r.x - r.width), Math.max(0, r.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - r.y - r.height));
 const segmentsOf = (points: readonly Point[]): Segment[] => points.slice(1).map((b, i): Segment => [points[i]!, b]);
+const bordersOf = (r: Rect): Segment[] => {
+  const tl = { x: r.x, y: r.y }, tr = { x: r.x + r.width, y: r.y }, br = { x: r.x + r.width, y: r.y + r.height }, bl = { x: r.x, y: r.y + r.height };
+  return [[tl, tr], [tr, br], [br, bl], [bl, tl]];
+};
+const onBorder = (r: Rect, borders: readonly Segment[]): boolean => borders.some((s) => separation(r, s) < LABEL_GAP);
 const area = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y));
 const clutterOf = (r: Rect, labels: readonly Rect[], obstacles: readonly Rect[]): number =>
   labels.reduce((sum, p) => sum + area(p, r) + (overlaps(p, r, 10) ? 120 : 0), 0) + obstacles.reduce((sum, o) => sum + area(o, r) + (overlaps(o, r, 6) ? 40 : 0), 0);
@@ -89,7 +94,7 @@ function hugging(route: readonly Point[], { width, height }: Size, reach: Reach)
   }
 }
 
-function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly (Size | null)[], obstacles: readonly Rect[], seats: readonly Seat[]): Spot[] {
+function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly (Size | null)[], obstacles: readonly Rect[], borders: readonly Segment[], seats: readonly Seat[]): Spot[] {
   const segments = routes.map(segmentsOf);
   const placed: Rect[] = seats.map((seat) => seat.rect);
   return routes.map((_, index): Spot => {
@@ -100,7 +105,7 @@ function placeLabels(routes: readonly (readonly Point[])[], sizes: readonly (Siz
     const others = segments.flatMap((s, j) => j === index ? [] : s);
     let chosen: Rect | null = null, least = Infinity;
     for (const { rect: r } of hugging(routes[index]!, size, "roomy")) {
-      if (placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || others.some((s) => separation(r, s) < LABEL_CLEAR)) continue;
+      if (placed.some((p) => overlaps(p, r, LABEL_GAP)) || obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || onBorder(r, borders) || others.some((s) => separation(r, s) < LABEL_CLEAR)) continue;
       const c = clutterOf(r, placed, obstacles);
       if (c < least) { chosen = r; least = c; }
       if (c === 0) break;
@@ -123,13 +128,13 @@ function spineOf(route: readonly Point[], { rect, along: [a, b] }: Hug): readonl
   return start < end ? [at(from), at(to)] : [at(to), at(from)];
 }
 
-function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[], obstacles: readonly Rect[], seats: readonly Seat[]): Seat | null {
+function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[], obstacles: readonly Rect[], borders: readonly Segment[], seats: readonly Seat[]): Seat | null {
   const movable = routes.flatMap((pts, j) => j === index ? [] : segmentsOf(pts));
   const seated = seats.map((s) => s.rect);
   let chosen: Seat | null = null, least = Infinity;
   for (const hug of [...hugging(routes[index]!, size, "roomy"), ...hugging(routes[index]!, size, "tight")]) {
     const r = hug.rect;
-    if (obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || seated.some((s) => overlaps(s, r, LABEL_GAP)) || seats.some((s) => separation(r, s.spine) < LABEL_CLEAR)) continue;
+    if (obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || onBorder(r, borders) || seated.some((s) => overlaps(s, r, LABEL_GAP)) || seats.some((s) => separation(r, s.spine) < LABEL_CLEAR)) continue;
     const spine = spineOf(routes[index]!, hug);
     if (spine === null || seats.some((s) => separation(s.rect, spine) < LABEL_CLEAR)) continue;
     const c = movable.filter((s) => separation(r, s) < LABEL_CLEAR).length * 1_000_000 + clutterOf(r, seated, obstacles);
@@ -144,11 +149,12 @@ type Labelled =
 
 function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Labelled {
   const obstacles = [...request.boxes.flatMap((b) => b.kind === "node" ? [b.rect] : []), ...request.headers, ...request.pills];
+  const borders = request.boxes.flatMap((b) => b.kind === "frame" ? bordersOf(b.rect) : []);
   const seats: Seat[] = [];
   let routes = routeEdges(request, "full");
   for (;;) {
     const labels: (Rect | null)[] = [], crowded: number[] = [];
-    for (const [index, spot] of placeLabels(routes, sizes, obstacles, seats).entries()) {
+    for (const [index, spot] of placeLabels(routes, sizes, obstacles, borders, seats).entries()) {
       switch (spot.kind) {
         case "none": labels.push(null); break;
         case "placed": labels.push(spot.rect); break;
@@ -159,7 +165,7 @@ function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Label
     if (crowded.length === 0) return { kind: "seated", routes, labels };
     const before = seats.length;
     for (const index of crowded) {
-      const seat = seatFor(index, sizes[index]!, routes, obstacles, seats);
+      const seat = seatFor(index, sizes[index]!, routes, obstacles, borders, seats);
       if (seat !== null) seats.push(seat);
       else if (seats.length === before) return { kind: "cramped", edge: index };
     }

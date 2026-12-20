@@ -1,0 +1,834 @@
+{
+ "diagram": {
+  "view": "extensionsView",
+  "title": "插件扩展包组件图",
+  "description": "插件扩展包由哪些插件组成，它们之间以及与外部怎样调用",
+  "nodes": [
+   {
+    "id": "omp",
+    "element": "omp",
+    "title": "omp 宿主",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "运行编码代理会话并加载插件的代理宿主",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "antigravity",
+    "element": "antigravity",
+    "title": "Antigravity",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "Google 的代理 CLI 与模型服务",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions",
+    "element": "omomp.extensions",
+    "title": "插件扩展包",
+    "kind": "container",
+    "technology": "随 omp 宿主进程启动并在其中运行的扩展包",
+    "icon": null,
+    "tags": [],
+    "description": "以工具与钩子把各插件的能力接入每个 omp 会话",
+    "parent": null,
+    "group": null,
+    "boundary": true
+   },
+   {
+    "id": "omomp.extensions.subagentNg",
+    "element": "omomp.extensions.subagentNg",
+    "title": "子代理编排",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "派发与分叉子代理，把任务委派给编排者，并把守子代理的派发与交回",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:编排类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.proofKernel",
+    "element": "omomp.extensions.proofKernel",
+    "title": "证明内核",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "派发推进子代理，只按推理规则签发结果满足规约的证明，并把证明写进会话记录",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:编排类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.askNg",
+    "element": "omomp.extensions.askNg",
+    "title": "提问",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "统一提问表单，并在操作员离开时延后提问或代答",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:交互类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.peers",
+    "element": "omomp.extensions.peers",
+    "title": "会话互问",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "向本机其他 omp 会话提出旁路问题",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:交互类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.sessions",
+    "element": "omomp.extensions.sessions",
+    "title": "会话查询",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把会话历史查询交给查询引擎并返回结果",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:交互类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.thinkingTranslator",
+    "element": "omomp.extensions.thinkingTranslator",
+    "title": "思考翻译",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把可见的模型思考内容翻译给操作员",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:交互类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.remoteBuild",
+    "element": "omomp.extensions.remoteBuild",
+    "title": "远端构建",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把工作区同步到远端构建主机，并在远端容器里开终端会话",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:终端类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.poolRouter",
+    "element": "omomp.extensions.poolRouter",
+    "title": "模型池路由",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "在动态模型池中分级、探测并选择模型",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:模型类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.antigravityBridge",
+    "element": "omomp.extensions.antigravityBridge",
+    "title": "Antigravity 接入",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "把 Antigravity 接成模型提供方与可委派的外部代理",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:模型类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.promptRewrite",
+    "element": "omomp.extensions.promptRewrite",
+    "title": "提示改写",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "改写宿主构建的系统提示与工具说明",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:宿主行为类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.operationGuards",
+    "element": "omomp.extensions.operationGuards",
+    "title": "操作守卫",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "拦截删除与不合规的工具调用并给出改用方式",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:宿主行为类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.worktreeManager",
+    "element": "omomp.extensions.worktreeManager",
+    "title": "worktree 管理",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "为会话创建与移除独立工作区",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:宿主行为类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.turnWatch",
+    "element": "omomp.extensions.turnWatch",
+    "title": "回合看护",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "判断回合是否该继续，并在后台看护会话",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:宿主行为类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.forkRecords",
+    "element": "omomp.forkRecords",
+    "title": "分叉记录",
+    "kind": "store",
+    "technology": "会话制品目录中的文件",
+    "icon": null,
+    "tags": [],
+    "description": "每次对话分叉从哪个会话的哪一处出发",
+    "parent": null,
+    "group": "group::委派",
+    "boundary": false
+   },
+   {
+    "id": "omomp.leases",
+    "element": "omomp.leases",
+    "title": "文件占用登记",
+    "kind": "store",
+    "technology": "检出 git 目录中的文件",
+    "icon": null,
+    "tags": [],
+    "description": "共享工作区里哪些文件正被哪个子代理独占修改",
+    "parent": null,
+    "group": "group::委派",
+    "boundary": false
+   },
+   {
+    "id": "omomp.usageCache",
+    "element": "omomp.usageCache",
+    "title": "用量校准缓存",
+    "kind": "store",
+    "technology": "本机文件",
+    "icon": null,
+    "tags": [],
+    "description": "估算子代理可派发次数所用的校准常数与会话扫描结果",
+    "parent": null,
+    "group": "group::委派",
+    "boundary": false
+   },
+   {
+    "id": "afkSolver",
+    "element": "afkSolver",
+    "title": "外部代答服务",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "在操作员离开时回答提问的外部 HTTP 服务",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "omomp.sessionsEngine",
+    "element": "omomp.sessionsEngine",
+    "title": "会话查询引擎",
+    "kind": "container",
+    "technology": "本机 Rust 进程",
+    "icon": null,
+    "tags": [],
+    "description": "在会话历史上执行查询与导出",
+    "parent": null,
+    "group": "group::会话交互",
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.actualTerminal",
+    "element": "omomp.extensions.actualTerminal",
+    "title": "终端",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "提供随开启它的代理结束而销毁的终端会话、输出监视与终端通知",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:终端类插件",
+    "boundary": false
+   },
+   {
+    "id": "remoteDocker",
+    "element": "remoteDocker",
+    "title": "远端构建主机",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "运行构建容器的远端 Docker 主机",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "fibery",
+    "element": "fibery",
+    "title": "Fibery",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "记录产品、项目与决策意图的外部工作空间",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "omomp.extensions.todoNg",
+    "element": "omomp.extensions.todoNg",
+    "title": "待办",
+    "kind": "component",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "维护分支自有的待办与提醒，并在主会话完成待办时运行收尾检查、提交改动",
+    "parent": "omomp.extensions",
+    "group": "group:omomp.extensions:交互类插件",
+    "boundary": false
+   },
+   {
+    "id": "omomp.terminalLogs",
+    "element": "omomp.terminalLogs",
+    "title": "终端日志",
+    "kind": "store",
+    "technology": "本机文件",
+    "icon": null,
+    "tags": [],
+    "description": "终端会话的输出记录",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "llm",
+    "element": "llm",
+    "title": "模型提供方",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "回应会话与插件发起的模型请求",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "tern",
+    "element": "tern",
+    "title": "Tern",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "承载终端窗格、面板与插件的终端前端",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   },
+   {
+    "id": "checkout",
+    "element": "checkout",
+    "title": "Git 仓库",
+    "kind": "external",
+    "technology": null,
+    "icon": null,
+    "tags": [],
+    "description": "操作员自有、也被操作员与其他工具修改的仓库工作区、项目配置与版本历史",
+    "parent": null,
+    "group": null,
+    "boundary": false
+   }
+  ],
+  "groups": [
+   {
+    "id": "group:omomp.extensions:编排类插件",
+    "name": "编排类插件",
+    "parent": "omomp.extensions"
+   },
+   {
+    "id": "group:omomp.extensions:交互类插件",
+    "name": "交互类插件",
+    "parent": "omomp.extensions"
+   },
+   {
+    "id": "group:omomp.extensions:终端类插件",
+    "name": "终端类插件",
+    "parent": "omomp.extensions"
+   },
+   {
+    "id": "group:omomp.extensions:模型类插件",
+    "name": "模型类插件",
+    "parent": "omomp.extensions"
+   },
+   {
+    "id": "group:omomp.extensions:宿主行为类插件",
+    "name": "宿主行为类插件",
+    "parent": "omomp.extensions"
+   },
+   {
+    "id": "group::委派",
+    "name": "委派",
+    "parent": null
+   },
+   {
+    "id": "group::会话交互",
+    "name": "会话交互",
+    "parent": null
+   }
+  ],
+  "edges": [
+   {
+    "source": "omp",
+    "target": "omomp.extensions.subagentNg",
+    "label": "调用派发与委派工具",
+    "relations": [
+     "1hs16wp"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.proofKernel",
+    "label": "转交证明工具调用",
+    "relations": [
+     "1x0czg3"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.todoNg",
+    "label": "调用待办工具",
+    "relations": [
+     "1yo4yfx"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.askNg",
+    "label": "调用提问工具",
+    "relations": [
+     "gi4u45"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.peers",
+    "label": "调用互问工具",
+    "relations": [
+     "jvbo3b"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.sessions",
+    "label": "调用查询工具",
+    "relations": [
+     "1350g7e"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.thinkingTranslator",
+    "label": "转交思考内容",
+    "relations": [
+     "9zodfy"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.actualTerminal",
+    "label": "调用终端工具",
+    "relations": [
+     "rvunrf"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.remoteBuild",
+    "label": "调用远端构建工具",
+    "relations": [
+     "i69ze8"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.poolRouter",
+    "label": "请求选择模型",
+    "relations": [
+     "scfo6s"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.antigravityBridge",
+    "label": "请求模型回复",
+    "relations": [
+     "8gh9fr"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.promptRewrite",
+    "label": "交出待构建的提示",
+    "relations": [
+     "1l9ve9v"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.operationGuards",
+    "label": "交出待执行的工具调用",
+    "relations": [
+     "1st569w"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.worktreeManager",
+    "label": "调用 worktree 工具",
+    "relations": [
+     "gmrt5e"
+    ]
+   },
+   {
+    "source": "omp",
+    "target": "omomp.extensions.turnWatch",
+    "label": "在回合结束时触发判断",
+    "relations": [
+     "1ssgbip"
+    ]
+   },
+   {
+    "source": "antigravity",
+    "target": "omomp.extensions.antigravityBridge",
+    "label": "调用桥接工具",
+    "relations": [
+     "ptfl7n"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "omomp.extensions.todoNg",
+    "label": "读取子代理的待办进度",
+    "relations": [
+     "ydc5qj"
+    ]
+   },
+   {
+    "source": "omomp.extensions.actualTerminal",
+    "target": "omomp.extensions.todoNg",
+    "label": "读取会话的待办进度",
+    "relations": [
+     "lzjx78"
+    ]
+   },
+   {
+    "source": "omomp.extensions.remoteBuild",
+    "target": "omomp.extensions.actualTerminal",
+    "label": "复用终端会话",
+    "relations": [
+     "127g2u1"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "omp",
+    "label": "派发子代理并读取会话记录中的证明",
+    "relations": [
+     "tzdupc"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "llm",
+    "label": "请求完成度与派发合规判断",
+    "relations": [
+     "v7a4a4"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "checkout",
+    "label": "应用分叉继承的改动",
+    "relations": [
+     "1ny724l"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "omomp.forkRecords",
+    "label": "读写分叉记录",
+    "relations": [
+     "bldqjh"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "omomp.leases",
+    "label": "登记与释放文件占用",
+    "relations": [
+     "16cwimx"
+    ]
+   },
+   {
+    "source": "omomp.extensions.subagentNg",
+    "target": "omomp.usageCache",
+    "label": "读写用量校准缓存",
+    "relations": [
+     "1fm4fks"
+    ]
+   },
+   {
+    "source": "omomp.extensions.proofKernel",
+    "target": "omp",
+    "label": "派发推进子代理并写入证明记录",
+    "relations": [
+     "yd2c64"
+    ]
+   },
+   {
+    "source": "omomp.extensions.proofKernel",
+    "target": "llm",
+    "label": "请求规约裁判",
+    "relations": [
+     "1c0f1d0"
+    ]
+   },
+   {
+    "source": "omomp.extensions.proofKernel",
+    "target": "checkout",
+    "label": "运行检查命令",
+    "relations": [
+     "tq707j"
+    ]
+   },
+   {
+    "source": "omomp.extensions.todoNg",
+    "target": "omp",
+    "label": "唤醒会话",
+    "relations": [
+     "j40vcr"
+    ]
+   },
+   {
+    "source": "omomp.extensions.todoNg",
+    "target": "llm",
+    "label": "请求收尾验收判断",
+    "relations": [
+     "13kdher"
+    ]
+   },
+   {
+    "source": "omomp.extensions.todoNg",
+    "target": "tern",
+    "label": "显示待办面板",
+    "relations": [
+     "1c5h7pq"
+    ]
+   },
+   {
+    "source": "omomp.extensions.todoNg",
+    "target": "checkout",
+    "label": "读取收尾检查清单、运行收尾检查并提交完成的改动",
+    "relations": [
+     "1wtgtgu"
+    ]
+   },
+   {
+    "source": "omomp.extensions.askNg",
+    "target": "omp",
+    "label": "启动代答子代理",
+    "relations": [
+     "1xgh2tt"
+    ]
+   },
+   {
+    "source": "omomp.extensions.askNg",
+    "target": "llm",
+    "label": "请求可读性判定与代答裁决",
+    "relations": [
+     "1wsks4t"
+    ]
+   },
+   {
+    "source": "omomp.extensions.askNg",
+    "target": "tern",
+    "label": "安装并重载自带的 Tern 插件",
+    "relations": [
+     "vy2g9y"
+    ]
+   },
+   {
+    "source": "omomp.extensions.askNg",
+    "target": "afkSolver",
+    "label": "请求代答",
+    "relations": [
+     "1pmvakf"
+    ]
+   },
+   {
+    "source": "omomp.extensions.peers",
+    "target": "omp",
+    "label": "向其他会话提问",
+    "relations": [
+     "1yxefyp"
+    ]
+   },
+   {
+    "source": "omomp.extensions.sessions",
+    "target": "omomp.sessionsEngine",
+    "label": "提交会话查询",
+    "relations": [
+     "uwmxig"
+    ]
+   },
+   {
+    "source": "omomp.extensions.thinkingTranslator",
+    "target": "llm",
+    "label": "请求翻译",
+    "relations": [
+     "ls2dwx"
+    ]
+   },
+   {
+    "source": "omomp.extensions.actualTerminal",
+    "target": "omp",
+    "label": "登记作业并投递通知",
+    "relations": [
+     "1yidw11"
+    ]
+   },
+   {
+    "source": "omomp.extensions.actualTerminal",
+    "target": "llm",
+    "label": "请求完成判定与屏幕判定",
+    "relations": [
+     "1yx5v1y"
+    ]
+   },
+   {
+    "source": "omomp.extensions.actualTerminal",
+    "target": "tern",
+    "label": "安装自带的 Tern 插件",
+    "relations": [
+     "1thaj5m"
+    ]
+   },
+   {
+    "source": "omomp.extensions.actualTerminal",
+    "target": "omomp.terminalLogs",
+    "label": "写入终端输出",
+    "relations": [
+     "17mhrh1"
+    ]
+   },
+   {
+    "source": "omomp.extensions.remoteBuild",
+    "target": "remoteDocker",
+    "label": "运行构建容器",
+    "relations": [
+     "ubakk1"
+    ]
+   },
+   {
+    "source": "omomp.extensions.poolRouter",
+    "target": "llm",
+    "label": "探测模型",
+    "relations": [
+     "4dtio9"
+    ]
+   },
+   {
+    "source": "omomp.extensions.antigravityBridge",
+    "target": "antigravity",
+    "label": "委派任务",
+    "relations": [
+     "1ijfjpe"
+    ]
+   },
+   {
+    "source": "omomp.extensions.worktreeManager",
+    "target": "omp",
+    "label": "把会话移入工作区",
+    "relations": [
+     "q7bye2"
+    ]
+   },
+   {
+    "source": "omomp.extensions.worktreeManager",
+    "target": "checkout",
+    "label": "增删 worktree",
+    "relations": [
+     "11e3l1e"
+    ]
+   },
+   {
+    "source": "omomp.extensions.turnWatch",
+    "target": "omp",
+    "label": "催促会话继续",
+    "relations": [
+     "ujaqaa"
+    ]
+   },
+   {
+    "source": "omomp.extensions.turnWatch",
+    "target": "llm",
+    "label": "请求回合判断",
+    "relations": [
+     "12tbzhh"
+    ]
+   },
+   {
+    "source": "omomp.extensions.turnWatch",
+    "target": "fibery",
+    "label": "写入会话观察",
+    "relations": [
+     "1yy22h9"
+    ]
+   }
+  ]
+ },
+ "drills": []
+}

@@ -74,6 +74,8 @@ export interface SceneTierBand {
   readonly height: number;
 }
 
+export type ScenePatch = "removed" | "added" | "before" | "after";
+
 export interface SceneFrame {
   readonly id: string;
   readonly hitId: string;
@@ -94,6 +96,7 @@ export interface SceneFrame {
   readonly headerRect: Rect;
   readonly stepUpViewId: string | null;
   readonly drillViewId: string | null;
+  readonly patch: ScenePatch | null;
 }
 
 export interface SceneGroup {
@@ -104,6 +107,7 @@ export interface SceneGroup {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  readonly patch: ScenePatch | null;
 }
 
 export interface SceneNode {
@@ -127,7 +131,12 @@ export interface SceneNode {
   readonly primaryOpenId: string | null;
   readonly childCount: number;
   readonly verification: VerificationBadge;
+  readonly patch: ScenePatch | null;
 }
+
+export type SceneNodeDecor = Omit<SceneNode, "x" | "y" | "width" | "height" | "patch">;
+export type SceneFrameDecor = Omit<SceneFrame, "x" | "y" | "width" | "height" | "headerRect" | "patch">;
+export type SceneEdgeDecor = Omit<SceneEdge, "index" | "points" | "pathD" | "labelRect" | "patch">;
 
 export interface SceneEdge {
   readonly index: number;
@@ -141,6 +150,7 @@ export interface SceneEdge {
   readonly pathD: string;
   readonly labelRect: Rect | null;
   readonly dashed: boolean;
+  readonly patch: ScenePatch | null;
 }
 
 export interface SceneLegendItem {

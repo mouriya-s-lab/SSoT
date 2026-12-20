@@ -46,6 +46,11 @@ export interface SiteEdge {
   readonly label: string | null;
 }
 
+export type DiagramProjection =
+  | { readonly kind: "c4"; readonly diagram: C4Diagram }
+  | { readonly kind: "layers"; readonly diagram: LayersDiagram }
+  | { readonly kind: "page" };
+
 export interface SiteDiagram {
   readonly id: string;
   readonly file: string;
@@ -57,6 +62,7 @@ export interface SiteDiagram {
   readonly parent: string | null;
   readonly content: DiagramContent;
   readonly scene?: SpatialScene | null;
+  readonly projection: DiagramProjection;
   readonly nodes: readonly string[];
   readonly nodeLabels?: Readonly<Record<string, string>>;
   readonly edges: readonly SiteEdge[];
@@ -726,6 +732,7 @@ function c4Entry(
     id: view.id, file: `${view.id}.png`, kind, c4Level, viewOfFqn: view.viewOf, title: diagram.title, description: diagram.description, parent: parentView(s, view),
     content: { kind: "svg", svg },
     scene,
+    projection: { kind: "c4", diagram },
     nodes: diagram.nodes.map((n) => n.id),
     nodeLabels: Object.fromEntries(diagram.nodes.map((n) => [n.id, n.title])),
     edges: diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label })),
@@ -743,6 +750,7 @@ function layersEntry(
     id: "layers", file: "layers.png", kind: "layers", c4Level: "layers", viewOfFqn: null, title: SITE_TEXT[locale].layersTitle, description: SITE_TEXT[locale].layersDescription, parent: null,
     content: { kind: "svg", svg },
     scene,
+    projection: { kind: "layers", diagram: layers },
     nodes: layers.modules.map((m) => m.module),
     nodeLabels: Object.fromEntries(layers.modules.map((m) => [m.module, contractNames.get(m.module) ?? m.module])),
     edges: layers.imports.map((i) => ({ source: i.from, target: i.to, label: i.names.join(", ") })),
@@ -756,6 +764,7 @@ function contractSummaryEntry(locale: Locale, box: BoxDiagram, glossary: VdmGlos
     id: `contract:${box.module}`, file: `contract-${box.module}.png`, kind: "contract",
     title: SITE_TEXT[locale].contractTitle(glossary.moduleTitle), description: box.element, parent: "layers",
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: boxNodes(box),
     edges: [],
   };
@@ -766,6 +775,7 @@ function examplesEntry(locale: Locale, e: ExamplesDiagram, glossary: VdmGlossary
     id: `examples:${e.module}`, file: `examples-${e.module}.png`, kind: "examples",
     title: SITE_TEXT[locale].examplesTitle(e.kind === "theory", glossary.moduleTitle), description: e.element, parent: `${e.kind}:${e.module}`,
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: [...e.ports.map((p) => `port:${p.name}`), ...(e.state !== null ? ["state"] : [])],
     edges: [],
   };
@@ -777,6 +787,7 @@ function theorySummaryEntry(locale: Locale, module: VdmModule, box: BoxDiagram, 
     id: `theory:${box.module}`, file: `theory-${box.module}.png`, kind: "theory",
     title: SITE_TEXT[locale].theoryTitle(glossary.moduleTitle), description: glossary.moduleSummary || SITE_TEXT[locale].theoryDescription, parent: "layers",
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: [...typeNodes, ...box.ports.map((p) => p.name)],
     edges: [],
   };
@@ -786,6 +797,7 @@ function wiringsEntry(locale: Locale, items: readonly { readonly module: string 
   return {
     id: "wirings", file: "wirings.png", kind: "wirings", title: SITE_TEXT[locale].wiringsTitle, description: SITE_TEXT[locale].wiringsDescription, parent: null,
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: items.map((w) => w.module),
     edges: [],
   };
@@ -796,6 +808,7 @@ function wiringOverviewEntry(locale: Locale, module: string, glossary: QuintGlos
     id: `wiring:${module}`, file: `wiring-${module}.png`, kind: "wiring",
     title: SITE_TEXT[locale].wiringTitle(glossary.title), description: glossary.concern.join(" "), parent: "wirings",
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: [
       ...composition.nodes.flatMap((n) => n.kind === "step" ? [`step:${n.id}`] : []),
       ...properties.conjuncts.map((c) => `property:${c.name}`),
@@ -813,6 +826,7 @@ function traceEntry(locale: Locale, t: TraceDiagram, glossary: QuintGlossary, ht
     description: t.headline,
     parent: `wiring:${t.module}`,
     content: { kind: "html", html },
+    projection: { kind: "page" },
     nodes: t.rows.flatMap((r) => r.kind === "initial" ? ["step:0"] : r.kind === "folded" ? [] : [`step:${r.step}`]),
     edges: [],
   };

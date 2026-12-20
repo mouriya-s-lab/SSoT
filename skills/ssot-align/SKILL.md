@@ -26,7 +26,7 @@ hide: true
 
 1. **记起点**：目标目录在 git 仓库内时，先运行 `git rev-parse HEAD` 记下本次对齐起点（仅用于对齐后核对改动，不翻阅任何历史提交）。
 2. **纯产物清点**：扫描 `<design>/` 实有目录与文件，列出全部 `@<解释名>` 解释变体，以及不属于现行布局（`requirements.md`、`structure/`、`theory/`、`contract/`、`behavior/`、`.gen/`、`explain/`）的遗留或孤立文件（旧说明文档、孤立 `.vdmsl`/`.qnt`、陈旧 `.gen/*@*`）。
-3. **只读探活**：运行 `ssot check <design>`（设充足 `--deadline`）与 `ssot explain check <design> --json`。**存在波次 1 遮蔽时跳过 `ssot render`**（`render` 内部重合成，不检验 `.gen/` 磁盘新鲜度，绝不可代替 `check` 的解遮蔽门禁）；无遮蔽时按需运行 `ssot render <design>` 核查导出完整度（无 `--deadline`，须预留足够外部超时，查完清理默认临时输出）。
+3. **只读探活**：运行 `ssot check <design>`（设充足 `--deadline`）与 `ssot explain check <design> --json`。**存在波次 1 遮蔽时跳过 `ssot render`**（`render` 仅编译 LikeC4，不检验 `.gen/` 磁盘新鲜度，绝不可代替 `check` 的解遮蔽门禁）；无遮蔽时按需运行 `ssot render <design>` 核查 C4 逻辑视图与部署视图导出完整度（无 `--deadline`，须预留足够外部超时，查完清理默认临时输出）。
 4. **超时与遮蔽门禁**：
    - `check` 以 `3`（`resource.deadline`）退出时，标明“验证未做完”并调大 `--deadline` 重跑，不得视作零错误放行。
    - 若存在遮蔽下游的硬错误（`reading.name`、上层 `compile.*`、`struct.*`、`theory.module`/`contract.module` 或 `gen.fresh`），先输出波次 1 解遮蔽队列，并在 `ALN-5` 第 3 节仅标注「预检发现 + 重入待补项」（如重算后的 `.gen/` 消费与 `replay.outcome`）；**待波次 1 清零后，再次运行本卡进入完整 `ALN-2`**（不保存过程状态）。
@@ -52,7 +52,7 @@ hide: true
 |---|---|---|
 | 1. 需求与锚点（`SSOT-2`） | 查 `hint.requirement-unanswered`；查 `structure/*.c4` 是否偷写 `REQ-*`；查载体 `REQ-*` 是否贴在空占位或泛滥贴在无关定义上；核对归属行与锚点能否双向对应 | `ssot-requirement`（补片段与归属）+ 对应 `ssot-write-*`（修锚点与回答方） |
 | 2. 跨层去重与生成消费（`VDM-4`、`QNT-3`） | 比对 `.gen/contract*.qnt` 已生成的 `pure def`/`pure val`/`Model_<f>` 与 `behavior/*.qnt` 的手写定义，揪出已生成却仍手写的副本；逐条分流 `gen.function`（微调 VDM 使之可翻译、接线改用 `Model_<f>` 或合理保留） | `ssot-write-behavior`（删副本直调生成定义或改模型表）；必要时 `ssot-write-theory` / `ssot-write-contract` |
-| 3. 层级边界与反凑数 | 查 C4 是否为纯值代数捏造假元素或 `#theory`；查 `theory/` 是否塞入单持有者身份/枚举或单业务定义（`hint.single-business`）；查端口是否收调用方自报布尔标志或无结构哈希；查 `state`/行为 `var` 是否藏有状态机进度字段 | `ssot-judge`（重判落点）、`ssot-write-level`、`ssot-write-theory`、`ssot-write-contract`、`ssot-write-behavior` |
+| 3. 层级边界、过度建模与反凑数 | 查 C4 是否为纯值代数捏造假元素/`#theory` 或过度拆出 CRUD `component` 图；查 `theory/`/`contract/`/`behavior/` 是否存在无 `REQ-*` 且无通过深入三问可证伪担心的冗余模块或过度展开（禁凭模块头自证）；查 `theory/` 是否塞单持有者定义（`hint.single-business`）、端口是否收自报布尔标志、`state`/行为 `var` 是否藏进度字段 | `ssot-judge`（重判或删模块）、`ssot-write-level`、`ssot-write-theory`、`ssot-write-contract`、`ssot-write-behavior` |
 | 4. 四种状态与模糊点（`SSOT-1`、`READ-2`） | 审 `spec.loose`、`token`、`is not yet specified`、隐式定义、无来源显式函数体与行为每步 `nondet`：实现者自由错写成每步 `nondet` 交行为改 `Model_<f>`；无法从需求与承诺边界判定是否未选定的项收入待拍板；核对已有 `@<解释名>` 变体独立完整且仅在模糊点不同 | `ssot-write-behavior`（改 `Model_<f>`）；未选定或疑似压平项交**用户**拍板 |
 | 5. `info` 归组与漏检红线 | 按切片归组 `hint.export`/`struct-unread`/`string`/`sampled`/`state-unused`/`no-ext`、`po.unknown`、`replay.outcome`；抽查工具不检红线：`ext wr` 在 `post` 各 `or` 分支漏约束、单条 `safety` 合取项缺对应 `witness*`、显式函数缺期望语义注释或注释与定义矛盾 | 明确违规交对应 `ssot-write-*`；判断类 `info` 留给 `ALN-4` 全量盲审 |
 | 6. 注释三层与呈现侧车（`SERVE-3`、`GLOS-1`） | 查功能性注释（VDM `state` 上 `-- <说明>`、Quint `participant_*` 泳道名与 `safety`/`witness*` 说明）；查长篇读者讲解与 `GLOS-1` 禁用术语（行为头部 `// 盒子：` 分隔符按工具契约保留）；`explain check` 查新鲜度并另扫 `explain/**/*.json` 对照载体 `REQ-*` 链接缺口 | 载体注释随对应 `ssot-write-*` 修正；`explain/` 延至 `ALN-4` 末尾同步 |
@@ -70,7 +70,7 @@ hide: true
 全部对齐切片落地后，按顺序完成三步收口（不得跳步）：
 
 1. **语义守恒检查**：目标目录在 git 仓库内时，运行 `ssot changes <design> --base <ALN-1 起点>`（`CLI-4`）。已有资产对齐的 VDM 改动正常应以 `等价` 或预期 `精化` 为主；凡出现非预期 `放宽`、`重划` 或 `删除`，立即核查是否误改规格并修正后再推进。非 git 仓库跳过本步，由第 2 步全量盲审兜底语义核验。
-2. **全量盲审放行**：无论切片本次是否修改，对 `<design>` 全部 C4 逻辑视图与部署视图、全部理论模块、全部契约模块与全部行为模块，按 `SSOT-7` 逐切片派发 `ssot:reviewer` 执行对应 `ssot-verify-*` 盲审（多解释按 `READ-4` 逐解释导出并盲审）。发现的 `阻塞` 项接回对应写作 skill 修正复检，直至全库零 `阻塞`。
+2. **全量盲审放行**：无论切片本次是否修改，对 `<design>` 全部 C4 逻辑视图与部署视图、全部理论模块、全部契约模块与全部行为模块，按 `SSOT-7` 逐切片派发 `ssot:reviewer` 执行对应 `ssot-verify-*` 盲审（多解释按 `READ-4` 逐解释给材料盲审：结构导 C4 图，其余交设计目录与诊断）。发现的 `阻塞` 项（含过度建模删减项）接回对应写作 skill 或 `ssot-judge` 处置复检，直至全库零 `阻塞`。
 3. **呈现层同步**：全部形式载体通过全量盲审后，再按 `SERVE-4` 依次执行 `ssot explain check <design> --json` → `write` → `prune`，补齐缺失与过期讲解及定制 Gherkin 并清理孤立侧车，随后刷新预览页。
 
 ## ALN-5 交付模板与自查检查单

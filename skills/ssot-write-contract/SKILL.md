@@ -14,9 +14,9 @@ hide: true
 | 项 | 内容 |
 |---|---|
 | 输入 | `E` 的 `fqn`（或 `global`）；`reason`（担心、需求编号与精度、候选解释名与答案，或评审发现/`gen.fresh`） |
-| 可读 | `E` 在 `structure/*.c4` 的标题/描述/标签/关系；`reason` 点名的 `REQ-*` 与本模块已附着编号在 `requirements.md` 里的原文与归属行；理论与其他契约模块的导出签名（`struct` 导出类型定义可读）；引用 `M` 的行为模块引用处；本模块及变体；`check`/`eval`/`render` 输出 |
+| 可读 | `E` 在 `structure/*.c4` 的标题/描述/标签/关系；`reason` 点名的 `REQ-*` 与本模块已附着编号在 `requirements.md` 里的原文与归属行；理论与其他契约模块的导出签名（`struct` 导出类型定义可读）；引用 `M` 的行为模块引用处；本模块及变体；`check`/`eval` 输出 |
 | 可改 | `contract/<E 的 fqn>.vdmsl` 及全部解释变体；`requirements.md` 中本切片增删编号片段的回答方 `契约`（移空时写 `尚未形式化`；不改原文与片段） |
-| 可运行 | `ssot gen <design>`（多解释禁止传 `--reading`）；`ssot check <design> --scope <V>`（交付前加 `--base <起点>`）；`ssot eval <design> <M> '<表达式>'` 与 `ssot render <design>`（多解释均加 `--reading <解释名>`，依据 `READ-3`） |
+| 可运行 | `ssot gen <design>`（多解释禁止传 `--reading`）；`ssot check <design> --scope <V>`（交付前加 `--base <起点>`）；`ssot eval <design> <M> '<表达式>'`（多解释加 `--reading <解释名>`，依据 `READ-3`） |
 | 输出 | 改动摘要（含各变体解释）与附着 `REQ-*`；`check --scope` 结果、退出码与留下的 `info`；回答方改动与交 `ssot-requirement` 编号；评审材料：设计目录与 `check --scope <V>` 诊断 |
 | 上抛 | 见 `WCTR-4` |
 
@@ -38,16 +38,16 @@ hide: true
 5. **需求锚点与回答方**：在兑现需求的声明首行紧贴 `-- REQ-<编号>`，维护 `requirements.md` 对应片段回答方 `契约`（`SSOT-2`）。
 6. **解释变体**：按 `READ-2` 写 `contract/<E 的 fqn>@<解释名>.vdmsl`；用户已选定时按 `READ-5` 消解。
 7. **当场边界验证**：按 `VDM-6` 逐项验证，问题当场修正（测试实例仅用于本次调用）：
-   - **违反实例**：每写一条 `pre`/`post`/`inv`，先核对 `examples:<M>`，未覆盖项（如契约内函数的 `pre`/`post`）用 `ssot eval` 确认规格拒绝违反实例。
+   - **违反实例**：每写一条 `pre`/`post`/`inv`，用 `ssot eval` 确认规格拒绝违反实例。
    - **显式函数边界值**：每写一个显式函数，对照需求与说明注释用 `ssot eval` 核对边界输入算出的值（不从函数体推）。
 
-## WCTR-3 检查与渲染自查（含 `.gen/contract*.qnt` `gen.fresh`）
+## WCTR-3 检查与自查（含 `.gen/contract*.qnt` `gen.fresh`）
 
 - **`.gen/contract*.qnt` 的 `gen.fresh` 专职处置**：当 `scope = global` 或诊断报 `.gen/contract*.qnt` 的 `gen.fresh` 时，仅运行 `ssot gen <design>` 同步派生文件，**不改任何源文件**，再重跑检查使被挡住的下游恢复结论。
 - **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --scope <V>`，修 `compile.vdm`、`contract.*`（含 `contract.po` 反例）、`spec.implicit`、`spec.arity`、`spec.po-space`、`requirement.anchor`、`gen.*`（`gen.fresh` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
 - **`requirement.answer` 处置**：本模块锚点与回答方 `契约` 对不上时改回答方；片段本身对不上时交 `ssot-requirement`。
 - **`replay.*` 与下游边界**：`replay.*` 诊断首归对应行为模块的 `ssot-write-behavior` 处置，本切片不抢接；仅当行为切片上抛证实本模块 `post` 或签名有误时由本切片修正。改了签名、类型或反馈线后，接入本模块的行为模块报 `compile.quint` 或回放错误交 `ssot-write-behavior`。
-- **渲染自查**：运行 `ssot render`（多解释加 `--reading <解释名>`），逐张自查 `layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>`、`access:<M>`（有 `state` 时）及留下的 `spec.loose` 等 `info`。
+- **诊断与过度建模自查**：核查留下的 `spec.loose`、`hint.*`、`po.unknown` 等 `info`，确认无缺乏 `REQ-*` 或可证伪担心支撑的过度展开、无存储表结构/状态码/锁泄漏，对照 `VDM-8` 与 `VCTR-2` 逐项确认；不运行 `ssot render`。
 
 ## WCTR-4 上抛停工条件
 
@@ -61,17 +61,17 @@ hide: true
 
 ## WCTR-5 交付与现场检查单
 
-按切片交付程序执行 `ssot check --scope <V> --base <起点>`：保留 `contract/<E 的 fqn>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动；重跑 `ssot render` 后交付。
+按切片交付程序执行 `ssot check --scope <V> --base <起点>`：保留 `contract/<E 的 fqn>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
 ### 交付前检查单
 
 删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
 - [ ] 零状态机进度字段、零自报布尔凑数，`ext wr` 每个分量在 `post` 每个 `or` 分支均已显式约束
-- [ ] 每个 `pre`/`post`/`inv` 已核对违反实例；显式函数已核对边界算出值
+- [ ] 每个 `pre`/`post`/`inv` 已用 `ssot eval` 核对违反实例；显式函数已用 `ssot eval` 核对边界算出值
 - [ ] 本切片所有 `error` 已清零（`.gen/contract*.qnt` 无 `gen.fresh`），`--base` 越界改动已清理且他人改动未动
 - [ ] `requirements.md` 中 `契约` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
-- [ ] 已导出 `layers`、`box:<M>`、`examples:<M>`、`types:<M>`、`promises:<M>` 与 `access:<M>`（有 `state` 时）
+- [ ] 每处展开类型、`state` 分量、谓词与显式函数均有 `REQ-*` 或可证伪担心支撑，无过度建模
 
 ### 交付模板
 

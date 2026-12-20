@@ -2,6 +2,7 @@ import type { Structure } from "./compile/likec4";
 import { type QuintModule, compiledIrOf } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag } from "./diag";
+import type { ItfState, ItfTrace } from "./itf";
 import { type CompositionDiagram, type UnsupportedStep, projectComposition } from "./render/composition";
 import { isRunnable, moduleSubject } from "./rules/cross";
 
@@ -92,4 +93,45 @@ export async function participantRules(
     if (projection.kind === "invalid") out.push(...projection.diagnostics);
   }
   return out;
+}
+
+export function deadActionRules(
+  s: Structure,
+  module: QuintModule,
+  project: VdmProject,
+  traces: readonly ItfTrace[],
+  importers: ReadonlyMap<string, readonly string[]> = new Map(),
+): Diagnostic[] {
+  const subject = moduleSubject(s, module, importers);
+  const composition = projectComposition(compiledIrOf(module), module, project);
+  const projection = projectParticipants(module, composition, subject);
+  if (projection.kind !== "ok") return [];
+  const stepNodes = composition.nodes.filter((node) => node.kind === "step");
+  const resolveAction = (state: ItfState): string | null =>
+    state.action === "step" && stepNodes.length === 1 ? stepNodes[0]!.id : state.action;
+  const taken = new Set<string>();
+  for (const trace of traces) {
+    for (let k = 1; k < trace.states.length; k++) {
+      const hit = resolveAction(trace.states[k]!);
+      if (hit !== null) taken.add(hit);
+    }
+  }
+  const bySource = (a: string, b: string): number => {
+    const da = module.decls.find((d) => d.kind === "action" && d.name === a)?.at;
+    const db = module.decls.find((d) => d.kind === "action" && d.name === b)?.at;
+    return (da?.line ?? 0) - (db?.line ?? 0) || (da?.col ?? 0) - (db?.col ?? 0);
+  };
+  return stepNodes
+    .map((node) => node.id)
+    .filter((id) => !taken.has(id))
+    .sort(bySource)
+    .map((action) => {
+      const at = module.decls.find((d) => d.kind === "action" && d.name === action)?.at ?? null;
+      return diag(
+        "behavior.dead-action",
+        subject,
+        at,
+        `${module.name}.step 分发的动作 ${action} 在模拟与覆盖轨迹中 0 次命中；删除悬空动作、修正永假守卫或补充到达它的覆盖目标（val witness…）`,
+      );
+    });
 }

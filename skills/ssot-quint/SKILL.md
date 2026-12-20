@@ -150,6 +150,8 @@ module cancellation {
 
 - **`step` 顶层形态**：可运行模块的 `step` 只允许两种顶层写法：顶层 `any { ... }` 分发，各分支为具名动作或 `all { 守卫, 具名动作(...) }`；或直接调用单个具名动作（`action step = doTouch`）。写成 `all { a, b }`、`if ... else`、内联 `all` 带赋值或经另一 `any` 动作包裹时，`ssot check` 报 `behavior.participant` error；`participant_* = Set("step")` 不被接受。
 - **动作名匹配规则**：`participant_<id>` 中的动作名必须是 `step` 里 `any` 各分支最先调用的动作（如 `all { roll == 1, requestCancel(o) }` 里为 `requestCancel`），与 ITF 轨迹 `mbt::actionTaken` 一致。这些声明不改变 `step` 取样；紧贴 `participant_<id>` 首行 `//` 是泳道名。
+- **零死动作闭环**：`step` 分发的每个具名动作在全量模拟与 `witness*` 覆盖轨迹中必须至少命中 1 次；全量检查中 0 次命中的悬空动作报 `behavior.dead-action`（须删除悬空动作、修正永假守卫或补充到达它的 `witness*` 覆盖目标）。
+- **封闭环境降维**：未纳入建模的外围子系统与传输队列坍缩为每步 `nondet` 环境动作或单调消息集合，严禁写成缩水实现桩、严禁靠阻断环境自主动作凑绿灯；若环境模型复杂度倒挂超过核心切片，须上抛重划边界或退回上层。
 
 ## QNT-5 可观察性质与覆盖目标
 
@@ -195,6 +197,7 @@ module cancellation {
 | `behavior.names` | error | 类型与契约类型/`state` 或理论导出类型重名；`var`/`const` 外定义与契约操作/函数或理论导出函数/值重名 |
 | `behavior.call` | error | 可运行模块缺/多 `Call` 变量、缺 `val safety` 或 `val witness*`；覆盖目标初态已成立；`witness*` 非无参状态谓词 `val`；`maxSteps_*` 非正整数字面量 `pure val`；契约反馈线变动而 `lastCall` 非该模块调用 |
 | `behavior.participant` | error | `step` 动作无归属或属两参与者；`step` 非顶层 `any { ... }` 分发或单动作直接调用（`all { a, b }`、`if ... else`、内联 `all` 或经 `any` 动作包裹）；`participant_*` 含非分支动作名（含 `Set("step")`）或非空字符串 `Set` 字面量 `pure val`；`run_*` 无对应 `participant_*` 或非 `int` 状态变量 |
+| `behavior.dead-action` | error | 全量检查中 `step` 分发的具名动作在模拟与 `witness*` 覆盖轨迹中 0 次命中（须删除悬空动作、修正永假守卫或补充到达它的 `witness*` 覆盖目标） |
 | `behavior.assume` | error | 声明了 `assume`（环境假设须写成行为节点、线与步骤） |
 | `behavior.init` | error | `init` 未把契约反馈线直接赋为 `<别名>::initial` |
 | `behavior.run` | error | 普通模拟或覆盖目标定向模拟途中违反 `safety`（定向轨迹不算到达目标）；普通模拟本身失败（报 Quint 给出的错误，没有错误说明时报模拟状态）；或覆盖目标定向模拟遇 Quint 运行时错误（直接报原错，不当作目标未到达） |
@@ -209,4 +212,5 @@ module cancellation {
 - [ ] 无状态机进度字段、无 `assume`、无手写已定函数副本、无把实现者自由错写成每步 `nondet`
 - [ ] 普通辅助定义未占用 `participant_`、`run_`、`witness`、`maxSteps_` 四个保留前缀
 - [ ] 每个 `participant_<id>` 上方已写功能性 `// <泳道名>`，头部 `// 盒子：` 分隔符完整，且 `safety` 与 `witness*` 均落在可观察线上
+- [ ] `step` 分发的每个具名动作均在模拟或覆盖轨迹中至少命中 1 次（无 `behavior.dead-action`），外围环境已降维为 `nondet` 或单调消息集合且无缩水实现桩
 - [ ] 确属单契约挡不住的跨模块交错或崩溃收束，线上数据已收敛至最小身份精度，每条性质涉及的情形均有 `witness*` 覆盖目标并通过 `ssot check` 模拟回放（评审清单见 `ssot-verify-behavior`）

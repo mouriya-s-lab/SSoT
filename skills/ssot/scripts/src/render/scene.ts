@@ -22,7 +22,7 @@ import type { C4Diagram, C4DiagramGroup, C4DiagramNode, C4NodeKind } from "./c4"
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
-import { type C4Geometry, bestLayout, c4Graph, hierarchiesOf, layersGraph, placeLabels } from "./layout";
+import { type C4Geometry, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
 import type { Point, Rect, RouteBox } from "./route";
 import { widthOf, wrap } from "./wrap";
 
@@ -747,8 +747,9 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
     groupMinWidth: (group) => groupHeaderRect(group.name, 0, 0).width + 24,
     groupTopPad: 54,
   };
-  const { box, routes } = await bestLayout(
-    hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometry)),
+  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
+  const { box, routes, labels: labelBoxes } = await bestLayout(
+    (room) => hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometry, room)),
     (b) => ({
       boxes: [
         ...plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
@@ -759,12 +760,11 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       pills: [],
       edges: plan.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
     }),
+    labelLines.map(labelSize),
   );
 
-  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
   const rawHeaders = headersAt(box);
   const cardRects = plan.cards.map((card) => cardRect(box, card));
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...cardRects, ...rawHeaders]);
   const area = extent(
     [
       ...cardRects,
@@ -921,26 +921,29 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
     modules: [...tierOf.entries()].map(([module, tier]) => ({ module, element: null, title: module, tier })),
     imports: plan.edges.map((e) => ({ from: layoutOf(e.source), to: layoutOf(e.target), names: [] })),
   };
-  const graph = layersGraph(layout, (m) => leafSize.get(m.module) ?? layerCardSize(m.tier));
   const cardIds = plan.cards.map((c) => c.decor.id);
   const cardRect = (box: (id: string) => Rect, card: PlanCard): Rect => {
     const r = box(card.layoutId);
     return { x: r.x + card.offsetX, y: r.y, width: card.size.width, height: card.size.height };
   };
-  const { box, routes: rawRoutes } = await bestLayout([graph], (b) => ({
-    boxes: plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
-    headers: [],
-    pills: [],
-    edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
-  }));
+  const labelLines = plan.edges.map((e) => sizedWrap(e.decor.label ?? "", 170, 12));
+  const { box, routes: rawRoutes, labels } = await bestLayout(
+    (room) => [layersGraph(layout, (m) => leafSize.get(m.module) ?? layerCardSize(m.tier), room)],
+    (b) => ({
+      boxes: plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
+      headers: [],
+      pills: [],
+      edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
+    }),
+    labelLines.map(labelSize),
+  );
   const shiftedCard = (card: PlanCard): Rect => {
     const r = cardRect(box, card);
     return { ...r, x: r.x + LAYER_GUTTER };
   };
   const cardRects = plan.cards.map(shiftedCard);
   const routesWithGutter = rawRoutes.map((pts) => pts.map((p) => ({ x: p.x + LAYER_GUTTER, y: p.y })));
-  const labelLines = plan.edges.map((e) => sizedWrap(e.decor.label ?? "", 170, 12));
-  const rawLabelBoxes = placeLabels(routesWithGutter, labelLines.map(labelSize), cardRects);
+  const rawLabelBoxes = labels.map((r) => (r === null ? null : { ...r, x: r.x + LAYER_GUTTER }));
   const nodeExtent = extent(
     [...cardRects, ...rawLabelBoxes.filter((r): r is Rect => r !== null)],
     routesWithGutter,

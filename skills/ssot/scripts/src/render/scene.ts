@@ -5,16 +5,20 @@ import { within } from "../model";
 import type {
   C4LevelTag,
   SceneEdge,
+  SceneEdgeDecor,
   SceneFrame,
+  SceneFrameDecor,
   SceneGroup,
   SceneLegendItem,
   SceneNode,
+  SceneNodeDecor,
+  ScenePatch,
   SceneTierBand,
   SpatialScene,
   VerificationBadge,
   VerificationPosture,
 } from "../viewer/types";
-import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
+import type { C4Diagram, C4DiagramGroup, C4DiagramNode, C4NodeKind } from "./c4";
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
@@ -154,11 +158,18 @@ const shiftPoints = (pts: readonly Point[], dx: number, dy: number): Point[] =>
 
 const safeId = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, "-");
 
-function frameNoteLines(node: C4DiagramNode): string[] {
+interface HeaderFields {
+  readonly title: string;
+  readonly kind: C4NodeKind;
+  readonly technology: string | null;
+  readonly description: string;
+}
+
+function frameNoteLines(node: HeaderFields): string[] {
   return node.kind === "deploymentNode" && node.description ? sizedWrap(node.description, 400, 12) : [];
 }
 
-function boundaryHeaderRect(text: SceneText, node: C4DiagramNode, x: number, y: number, tags: readonly string[]): Rect {
+function boundaryHeaderRect(text: SceneText, node: HeaderFields, x: number, y: number, tags: readonly string[]): Rect {
   const kindText = `${text.kinds[node.kind]}${node.technology ? ` · ${node.technology}` : ""}${tags.map((t) => ` #${t}`).join("")}`;
   const notes = frameNoteLines(node);
   const topWidth = 28 + sizedWidth(node.title, 14) + 12 + sizedWidth(kindText, 12) + 28;
@@ -386,7 +397,114 @@ function buildC4Legend(text: SceneText, nodes: readonly SceneNode[]): SceneLegen
   return legend;
 }
 
-export async function projectC4Scene(
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+export const PATCH_SLOT_GAP = 32;
+
+export const c4CardSize = (kind: C4NodeKind): Size => ({
+  width: C4_CARD_WIDTH,
+  height: kind === "store" ? C4_STORE_HEIGHT : kind === "person" ? C4_PERSON_HEIGHT : C4_CARD_HEIGHT,
+});
+
+export const layerCardSize = (tier: LayerTier): Size => ({
+  width: LAYER_CARD_WIDTH,
+  height: tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
+});
+
+export interface C4Decor {
+  readonly leaves: ReadonlyMap<string, SceneNodeDecor>;
+  readonly frames: ReadonlyMap<string, SceneFrameDecor>;
+  readonly edges: readonly SceneEdgeDecor[];
+}
+
+export interface LayersDecor {
+  readonly modules: ReadonlyMap<string, SceneNodeDecor>;
+  readonly edges: readonly SceneEdgeDecor[];
+}
+
+export interface PlanCard {
+  readonly decor: SceneNodeDecor;
+  readonly layoutId: string;
+  readonly offsetX: number;
+  readonly size: Size;
+  readonly patch: ScenePatch | null;
+}
+
+export interface PlanFrame {
+  readonly decor: SceneFrameDecor;
+  readonly layoutId: string;
+  readonly patch: ScenePatch | null;
+}
+
+export interface PlanGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly parent: string | null;
+  readonly patch: ScenePatch | null;
+}
+
+export interface PlanEdge {
+  readonly decor: SceneEdgeDecor;
+  readonly source: string;
+  readonly target: string;
+  readonly patch: ScenePatch | null;
+}
+
+export interface C4Plan {
+  readonly view: string;
+  readonly layoutNodes: readonly C4DiagramNode[];
+  readonly layoutGroups: readonly C4DiagramGroup[];
+  readonly cards: readonly PlanCard[];
+  readonly frames: readonly PlanFrame[];
+  readonly groups: readonly PlanGroup[];
+  readonly edges: readonly PlanEdge[];
+}
+
+export interface LayersPlanCard extends PlanCard {
+  readonly tier: LayerTier;
+}
+
+export interface LayersPlan {
+  readonly cards: readonly LayersPlanCard[];
+  readonly edges: readonly PlanEdge[];
+}
+
+const EMPTY_SCENE: SpatialScene = {
+  width: 640,
+  height: 320,
+  denseEdges: false,
+  tierBands: [],
+  frames: [],
+  groups: [],
+  nodes: [],
+  edges: [],
+  legend: [],
+};
+
+const placedNode = (decor: SceneNodeDecor, r: Rect, patch: ScenePatch | null): SceneNode => ({
+  ...decor,
+  x: r.x,
+  y: r.y,
+  width: r.width,
+  height: r.height,
+  patch,
+});
+
+const placedEdge = (decor: SceneEdgeDecor, index: number, pts: Point[], labelRect: Rect | null, patch: ScenePatch | null): SceneEdge => ({
+  ...decor,
+  index,
+  points: pts,
+  pathD: roundedPath(pts, 12),
+  labelRect,
+  patch,
+});
+
+const onCurrentSide = (patch: ScenePatch | null): boolean => patch !== "removed" && patch !== "before";
+
+export async function decorateC4(
   locale: Locale,
   diagram: C4Diagram,
   structure: Structure,
@@ -394,20 +512,7 @@ export async function projectC4Scene(
   hitNodes: Readonly<Record<string, string>>,
   hitEdges: readonly string[],
   options: C4SceneOptions,
-): Promise<SpatialScene> {
-  if (diagram.nodes.length === 0) {
-    return {
-      width: 640,
-      height: 320,
-      denseEdges: false,
-      tierBands: [],
-      frames: [],
-      groups: [],
-      nodes: [],
-      edges: [],
-      legend: [],
-    };
-  }
+): Promise<C4Decor> {
   const text = SCENE_TEXT[locale];
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const groupNameById = new Map(diagram.groups.map((g) => [g.id, g.name]));
@@ -424,55 +529,6 @@ export async function projectC4Scene(
         .map((n) => (tagsById.get(n.id) ?? []).map((t) => `#${t}`).join(" ")),
     ),
   ].sort();
-  const depth = (id: string): number => {
-    let d = 0;
-    let p = byId.get(id)?.parent ?? null;
-    while (p !== null) {
-      d++;
-      p = byId.get(p)?.parent ?? null;
-    }
-    return d;
-  };
-  const boundaries = diagram.nodes.filter((n) => n.boundary).sort((a, b) => depth(a.id) - depth(b.id));
-  const leaves = diagram.nodes.filter((n) => !n.boundary);
-  const ids = [...leaves.map((n) => n.id), ...boundaries.map((n) => n.id), ...diagram.groups.map((g) => g.id)];
-  const indexOf = (id: string): number => {
-    const k = ids.indexOf(id);
-    if (k < 0) throw new Error(`视图 ${diagram.view} 的连线引用了图上没有的 ${id}`);
-    return k;
-  };
-  const headersAt = (box: (id: string) => Rect): Rect[] => [
-    ...boundaries.map((node) => {
-      const r = box(node.id);
-      return boundaryHeaderRect(text, node, r.x, r.y, tagsById.get(node.id) ?? []);
-    }),
-    ...diagram.groups.map((group) => {
-      const r = box(group.id);
-      return groupHeaderRect(group.name, r.x, r.y);
-    }),
-  ];
-  const geometry: C4Geometry = {
-    leaf: (node) => ({
-      width: C4_CARD_WIDTH,
-      height: node.kind === "store" ? C4_STORE_HEIGHT : node.kind === "person" ? C4_PERSON_HEIGHT : C4_CARD_HEIGHT,
-    }),
-    boundaryMinWidth: (node) => {
-      const header = boundaryHeaderRect(text, node, 0, 0, tagsById.get(node.id) ?? node.tags);
-      return header.x + header.width + 20;
-    },
-    boundaryTopPad: (node) => 60 + frameNoteLines(node).length * 17,
-    groupMinWidth: (group) => groupHeaderRect(group.name, 0, 0).width + 24,
-    groupTopPad: 54,
-  };
-  const { box, routes } = await bestLayout(
-    hierarchiesOf(diagram).map((hierarchy) => c4Graph(diagram, hierarchy, geometry)),
-    (b) => ({
-      boxes: ids.map((id, k): RouteBox => ({ kind: k < leaves.length ? "node" : "frame", rect: b(id) })),
-      headers: headersAt(b),
-      pills: [],
-      edges: diagram.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
-    }),
-  );
   const nodeIcons = diagram.nodes.map((n) => ({
     id: n.id,
     icon: nodeIcon(n, KIND_META[n.kind].notation),
@@ -480,85 +536,42 @@ export async function projectC4Scene(
   const loadedIcons = await loadIcons(nodeIcons.map((item) => item.icon), ICON_SIZE);
   const iconById = new Map(nodeIcons.map((item) => [item.id, loadedIcons.get(item.icon.url) ?? null]));
 
-  const labelLines = diagram.edges.map((edge) => (edge.label ? sizedWrap(edge.label, 156, 12) : ["···"]));
-  const rawHeaders = headersAt(box);
-  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [
-    ...leaves.map((n) => box(n.id)),
-    ...rawHeaders,
-  ]);
-  const area = extent(
-    [...ids.map(box), ...rawHeaders, ...labelBoxes.filter((r): r is Rect => r !== null)],
-    routes,
-  );
-  const dx = SCENE_PAD_X - area.x;
-  const dy = SCENE_PAD_Y - area.y;
-
   const view = structure.views.find((v) => v.id === diagram.view);
   const stepUpTarget = options.parentViewId !== undefined ? options.parentViewId : parentViewOf(structure, view);
   const relationsById = new Map(structure.relations.map((r) => [r.id, r]));
 
-  const frames: SceneFrame[] = boundaries.map((node) => {
-    const r = shiftRect(box(node.id), dx, dy);
-    const tags = tagsById.get(node.id) ?? [];
-    const tagKey = tags.map((t) => `#${t}`).join(" ");
-    const tintIndex = tags.length > 0 && tagKeys.includes(tagKey) ? tagKeys.indexOf(tagKey) : null;
-    const rawHeader = boundaryHeaderRect(text, node, box(node.id).x, box(node.id).y, tags);
-    const drill = drills.get(node.id);
-    const isViewRoot = view?.type === "element" && node.element !== null && view.viewOf === node.element;
-    return {
-      id: node.id,
-      hitId: hitNodes[node.id] ?? `node-${safeId(node.id)}`,
-      elementFqn: node.element,
-      title: node.title,
-      kind: node.kind,
-      kindLabel: text.kinds[node.kind],
-      technology: node.technology,
-      tags,
-      description: node.description,
-      iconSvg: iconById.get(node.id) ?? null,
-      untrusted: tags.includes("untrusted"),
-      tintIndex,
-      x: r.x,
-      y: r.y,
-      width: r.width,
-      height: r.height,
-      headerRect: shiftRect(rawHeader, dx, dy),
-      stepUpViewId: isViewRoot ? stepUpTarget : null,
-      drillViewId: drill?.kind === "view" ? drill.diagram : null,
-    };
-  });
-
-  const groups: SceneGroup[] = diagram.groups.map((group) => {
-    const r = shiftRect(box(group.id), dx, dy);
-    return {
-      id: group.id,
-      name: group.name,
-      parent: group.parent,
-      x: r.x,
-      y: r.y,
-      width: r.width,
-      height: r.height,
-    };
-  });
-
-  const nodes: SceneNode[] = leaves.map((node) => {
-    const r = shiftRect(box(node.id), dx, dy);
+  const frames = new Map<string, SceneFrameDecor>();
+  const leaves = new Map<string, SceneNodeDecor>();
+  for (const node of diagram.nodes) {
     const tags = tagsById.get(node.id) ?? [];
     const drill = drills.get(node.id);
+    if (node.boundary) {
+      const tagKey = tags.map((t) => `#${t}`).join(" ");
+      const isViewRoot = view?.type === "element" && node.element !== null && view.viewOf === node.element;
+      frames.set(node.id, {
+        id: node.id,
+        hitId: hitNodes[node.id] ?? `node-${safeId(node.id)}`,
+        elementFqn: node.element,
+        title: node.title,
+        kind: node.kind,
+        kindLabel: text.kinds[node.kind],
+        technology: node.technology,
+        tags,
+        description: node.description,
+        iconSvg: iconById.get(node.id) ?? null,
+        untrusted: tags.includes("untrusted"),
+        tintIndex: tags.length > 0 && tagKeys.includes(tagKey) ? tagKeys.indexOf(tagKey) : null,
+        stepUpViewId: isViewRoot ? stepUpTarget : null,
+        drillViewId: drill?.kind === "view" ? drill.diagram : null,
+      });
+      continue;
+    }
     const contractInfo = node.element !== null ? options.contractFqns.get(node.element) ?? null : null;
     const contractModule = contractInfo?.module ?? null;
     const drillViewId = drill?.kind === "view" ? drill.diagram : null;
-    const primaryOpenId =
-      drillViewId ?? (contractModule !== null ? `contract:${contractModule}` : (drill?.diagram ?? null));
     const el = node.element !== null ? structure.elements.get(node.element) : undefined;
     const metaGroup = el?.metadata["group"];
-    const groupName =
-      node.group !== null
-        ? (groupNameById.get(node.group) ?? null)
-        : typeof metaGroup === "string"
-          ? metaGroup
-          : null;
-    return {
+    leaves.set(node.id, {
       id: node.id,
       hitId: hitNodes[node.id] ?? `node-${safeId(node.id)}`,
       elementFqn: node.element,
@@ -569,22 +582,21 @@ export async function projectC4Scene(
       technology: node.technology,
       description: node.description,
       tags,
-      groupName,
+      groupName:
+        node.group !== null
+          ? (groupNameById.get(node.group) ?? null)
+          : typeof metaGroup === "string"
+            ? metaGroup
+            : null,
       iconSvg: iconById.get(node.id) ?? null,
-      x: r.x,
-      y: r.y,
-      width: r.width,
-      height: r.height,
       drillViewId,
-      primaryOpenId,
+      primaryOpenId: drillViewId ?? (contractModule !== null ? `contract:${contractModule}` : (drill?.diagram ?? null)),
       childCount: el?.children.length ?? 0,
       verification: synthesizeElementBadge(node.element, structure, options),
-    };
-  });
+    });
+  }
 
-  const edges: SceneEdge[] = routes.map((rawPoints, index) => {
-    const edge = diagram.edges[index]!;
-    const pts = shiftPoints(rawPoints, dx, dy);
+  const edges = diagram.edges.map((edge, index): SceneEdgeDecor => {
     const relationIds = options.edgeRelations?.get(index) ?? edge.relations;
     const sourceElement = byId.get(edge.source)?.element ?? edge.source;
     const targetElement = byId.get(edge.target)?.element ?? edge.target;
@@ -604,20 +616,196 @@ export async function projectC4Scene(
           (r.title !== null && ASYNC_RELATION_RE.test(r.title)),
       ) ||
       (resolvedRelations.length === 0 && edge.label !== null && ASYNC_RELATION_RE.test(edge.label));
-    const rawLabel = labelBoxes[index] ?? null;
     return {
-      index,
       hitId: hitEdges[index] ?? `edge-${safeId(edge.source)}--${safeId(edge.target)}`,
       source: edge.source,
       target: edge.target,
       label: edge.label,
       relationIds,
       isLowerRefinement,
-      points: pts,
-      pathD: roundedPath(pts, 12),
-      labelRect: rawLabel !== null ? shiftRect(rawLabel, dx, dy) : null,
       dashed: isLowerRefinement || isAsyncOrIndirect,
     };
+  });
+  return { leaves, frames, edges };
+}
+
+function present<T>(map: ReadonlyMap<string, T>, id: string): T {
+  const found = map.get(id);
+  if (found === undefined) throw new Error(`场景里没有 ${id} 的装饰`);
+  return found;
+}
+
+export function c4Depth(nodes: readonly C4DiagramNode[]): (id: string) => number {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return (id) => {
+    let d = 0;
+    let p = byId.get(id)?.parent ?? null;
+    while (p !== null) {
+      d++;
+      p = byId.get(p)?.parent ?? null;
+    }
+    return d;
+  };
+}
+
+export function c4TrivialPlan(diagram: C4Diagram, decor: C4Decor): C4Plan {
+  const depth = c4Depth(diagram.nodes);
+  return {
+    view: diagram.view,
+    layoutNodes: diagram.nodes,
+    layoutGroups: diagram.groups,
+    cards: diagram.nodes
+      .filter((n) => !n.boundary)
+      .map((n) => ({ decor: present(decor.leaves, n.id), layoutId: n.id, offsetX: 0, size: c4CardSize(n.kind), patch: null })),
+    frames: diagram.nodes
+      .filter((n) => n.boundary)
+      .sort((a, b) => depth(a.id) - depth(b.id))
+      .map((n) => ({ decor: present(decor.frames, n.id), layoutId: n.id, patch: null })),
+    groups: diagram.groups.map((g) => ({ ...g, patch: null })),
+    edges: diagram.edges.map((e, index) => ({ decor: decor.edges[index]!, source: e.source, target: e.target, patch: null })),
+  };
+}
+
+function stackedHeaders(text: SceneText, heads: readonly SceneFrameDecor[], x: number, y: number): Rect[] {
+  let top = y;
+  return heads.map((head) => {
+    const r = boundaryHeaderRect(text, head, x, top, head.tags);
+    top += r.height + 6;
+    return r;
+  });
+}
+
+function slotSizes(cards: readonly PlanCard[]): Map<string, Size> {
+  const sizes = new Map<string, Size>();
+  for (const card of cards) {
+    const was = sizes.get(card.layoutId) ?? { width: 0, height: 0 };
+    sizes.set(card.layoutId, {
+      width: Math.max(was.width, card.offsetX + card.size.width),
+      height: Math.max(was.height, card.size.height),
+    });
+  }
+  return sizes;
+}
+
+export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScene> {
+  if (plan.cards.length === 0 && plan.frames.length === 0) return EMPTY_SCENE;
+  const text = SCENE_TEXT[locale];
+  const leafSize = slotSizes(plan.cards);
+  const heads = new Map<string, SceneFrameDecor[]>();
+  for (const frame of plan.frames) heads.set(frame.layoutId, [...(heads.get(frame.layoutId) ?? []), frame.decor]);
+  const frameIds = [...heads.keys()];
+  const headersOf = (layoutId: string, x: number, y: number): Rect[] => stackedHeaders(text, heads.get(layoutId) ?? [], x, y);
+  const boxKeys = [...plan.cards.map((c) => c.decor.id), ...frameIds, ...plan.groups.map((g) => g.id)];
+  const layoutOfKey = new Map<string, string>([
+    ...plan.cards.map((c): [string, string] => [c.decor.id, c.layoutId]),
+    ...frameIds.map((id): [string, string] => [id, id]),
+    ...plan.groups.map((g): [string, string] => [g.id, g.id]),
+  ]);
+  const indexOf = (id: string): number => {
+    const k = boxKeys.indexOf(id);
+    if (k < 0) throw new Error(`视图 ${plan.view} 的连线引用了图上没有的 ${id}`);
+    return k;
+  };
+  const layoutOf = (id: string): string => {
+    const found = layoutOfKey.get(id);
+    if (found === undefined) throw new Error(`视图 ${plan.view} 的连线引用了图上没有的 ${id}`);
+    return found;
+  };
+  const layout: C4Diagram = {
+    view: plan.view,
+    title: "",
+    description: "",
+    nodes: plan.layoutNodes,
+    groups: plan.layoutGroups,
+    edges: plan.edges.map((e) => ({ source: layoutOf(e.source), target: layoutOf(e.target), label: null, relations: [] })),
+  };
+  const cardRect = (box: (id: string) => Rect, card: PlanCard): Rect => {
+    const r = box(card.layoutId);
+    return { x: r.x + card.offsetX, y: r.y, width: card.size.width, height: card.size.height };
+  };
+  const headersAt = (box: (id: string) => Rect): Rect[] => [
+    ...frameIds.flatMap((id) => {
+      const r = box(id);
+      return headersOf(id, r.x, r.y);
+    }),
+    ...plan.groups.map((group) => {
+      const r = box(group.id);
+      return groupHeaderRect(group.name, r.x, r.y);
+    }),
+  ];
+  const geometry: C4Geometry = {
+    leaf: (node) => {
+      const size = leafSize.get(node.id);
+      if (size === undefined) throw new Error(`视图 ${plan.view} 的 ${node.id} 没有卡片`);
+      return size;
+    },
+    boundaryMinWidth: (node) => Math.max(...headersOf(node.id, 0, 0).map((h) => h.x + h.width + 20)),
+    boundaryTopPad: (node) => {
+      const hs = headersOf(node.id, 0, 0);
+      return hs.length === 0 ? 60 : hs[hs.length - 1]!.y + hs[hs.length - 1]!.height + 22;
+    },
+    groupMinWidth: (group) => groupHeaderRect(group.name, 0, 0).width + 24,
+    groupTopPad: 54,
+  };
+  const { box, routes } = await bestLayout(
+    hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometry)),
+    (b) => ({
+      boxes: [
+        ...plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
+        ...frameIds.map((id): RouteBox => ({ kind: "frame", rect: b(id) })),
+        ...plan.groups.map((g): RouteBox => ({ kind: "frame", rect: b(g.id) })),
+      ],
+      headers: headersAt(b),
+      pills: [],
+      edges: plan.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
+    }),
+  );
+
+  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
+  const rawHeaders = headersAt(box);
+  const cardRects = plan.cards.map((card) => cardRect(box, card));
+  const labelBoxes = placeLabels(routes, labelLines.map(labelSize), [...cardRects, ...rawHeaders]);
+  const area = extent(
+    [
+      ...cardRects,
+      ...frameIds.map(box),
+      ...plan.groups.map((g) => box(g.id)),
+      ...rawHeaders,
+      ...labelBoxes.filter((r): r is Rect => r !== null),
+    ],
+    routes,
+  );
+  const dx = SCENE_PAD_X - area.x;
+  const dy = SCENE_PAD_Y - area.y;
+
+  const headerIndex = new Map<string, number>();
+  const frames: SceneFrame[] = plan.frames.map((frame) => {
+    const raw = box(frame.layoutId);
+    const k = headerIndex.get(frame.layoutId) ?? 0;
+    headerIndex.set(frame.layoutId, k + 1);
+    const r = shiftRect(raw, dx, dy);
+    return {
+      ...frame.decor,
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+      headerRect: shiftRect(headersOf(frame.layoutId, raw.x, raw.y)[k]!, dx, dy),
+      patch: frame.patch,
+    };
+  });
+
+  const groups: SceneGroup[] = plan.groups.map((group) => {
+    const r = shiftRect(box(group.id), dx, dy);
+    return { id: group.id, name: group.name, parent: group.parent, x: r.x, y: r.y, width: r.width, height: r.height, patch: group.patch };
+  });
+
+  const nodes = plan.cards.map((card, k) => placedNode(card.decor, shiftRect(cardRects[k]!, dx, dy), card.patch));
+
+  const edges = routes.map((rawPoints, index) => {
+    const edge = plan.edges[index]!;
+    const rawLabel = labelBoxes[index] ?? null;
+    return placedEdge(edge.decor, index, shiftPoints(rawPoints, dx, dy), rawLabel !== null ? shiftRect(rawLabel, dx, dy) : null, edge.patch);
   });
 
   return {
@@ -629,11 +817,25 @@ export async function projectC4Scene(
     groups,
     nodes,
     edges,
-    legend: buildC4Legend(text, nodes),
+    legend: buildC4Legend(text, nodes.filter((n) => onCurrentSide(n.patch))),
   };
 }
 
-export async function projectLayersScene(
+export async function projectC4Scene(
+  locale: Locale,
+  diagram: C4Diagram,
+  structure: Structure,
+  drills: ReadonlyMap<string, Drill>,
+  hitNodes: Readonly<Record<string, string>>,
+  hitEdges: readonly string[],
+  options: C4SceneOptions,
+): Promise<SpatialScene> {
+  if (diagram.nodes.length === 0) return EMPTY_SCENE;
+  const decor = await decorateC4(locale, diagram, structure, drills, hitNodes, hitEdges, options);
+  return placeC4(locale, c4TrivialPlan(diagram, decor));
+}
+
+export function decorateLayers(
   locale: Locale,
   layers: LayersDiagram,
   contractNames: ReadonlyMap<string, string>,
@@ -643,51 +845,110 @@ export async function projectLayersScene(
   poStatusByModule: ReadonlyMap<string, PoSummaryStatus>,
   verificationByModule?: ReadonlyMap<string, VerificationBadge>,
   descriptionsByModule?: ReadonlyMap<string, string>,
-): Promise<SpatialScene> {
-  if (layers.modules.length === 0) {
-    return {
-      width: 640,
-      height: 320,
-      denseEdges: false,
-      tierBands: [],
-      frames: [],
-      groups: [],
-      nodes: [],
-      edges: [],
-      legend: [],
-    };
-  }
+): LayersDecor {
   const text = SCENE_TEXT[locale];
-  const graph = layersGraph(layers, (m) => ({
-    width: LAYER_CARD_WIDTH,
-    height: m.tier === "store" ? LAYER_STORE_HEIGHT : LAYER_CARD_HEIGHT,
+  const modules = new Map(
+    layers.modules.map((m): [string, SceneNodeDecor] => {
+      const drill = drills.get(m.module);
+      const poStatus = poStatusByModule.get(m.module) ?? "defined";
+      const title = contractNames.get(m.module) ?? m.title;
+      const summary = descriptionsByModule?.get(m.module)?.trim() ?? "";
+      const isTheory = m.tier === "theory";
+      return [
+        m.module,
+        {
+          id: m.module,
+          hitId: hitNodes[m.module] ?? `node-${safeId(m.module)}`,
+          elementFqn: isTheory ? null : m.element,
+          contractModule: m.module,
+          title,
+          kind: m.tier,
+          kindLabel: text.tiers[m.tier],
+          technology: null,
+          description:
+            summary !== ""
+              ? summary
+              : m.title !== title && m.title !== m.element
+                ? m.title
+                : isTheory
+                  ? text.theoryDescription
+                  : text.tierContract(text.tiers[m.tier]),
+          tags: isTheory ? ["theory"] : ["contract", m.tier],
+          groupName: text.tiers[m.tier],
+          iconSvg: null,
+          drillViewId: null,
+          primaryOpenId: drill?.diagram ?? (isTheory ? `theory:${m.module}` : `contract:${m.module}`),
+          childCount: 0,
+          verification: verificationByModule?.get(m.module) ?? badgeFromPoStatus(m.module, poStatus),
+        },
+      ];
+    }),
+  );
+  const edges = layers.imports.map((imp, index): SceneEdgeDecor => ({
+    hitId: hitEdges[index] ?? `edge-${safeId(imp.from)}--${safeId(imp.to)}`,
+    source: imp.from,
+    target: imp.to,
+    label: imp.names.join(", "),
+    relationIds: [],
+    isLowerRefinement: false,
+    dashed: false,
   }));
-  const ids = layers.modules.map((m) => m.module);
+  return { modules, edges };
+}
+
+export function layersTrivialPlan(layers: LayersDiagram, decor: LayersDecor): LayersPlan {
+  return {
+    cards: layers.modules.map((m) => ({
+      decor: present(decor.modules, m.module),
+      layoutId: m.module,
+      offsetX: 0,
+      size: layerCardSize(m.tier),
+      tier: m.tier,
+      patch: null,
+    })),
+    edges: layers.imports.map((imp, index) => ({ decor: decor.edges[index]!, source: imp.from, target: imp.to, patch: null })),
+  };
+}
+
+export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<SpatialScene> {
+  if (plan.cards.length === 0) return EMPTY_SCENE;
+  const text = SCENE_TEXT[locale];
+  const leafSize = slotSizes(plan.cards);
+  const tierOf = new Map(plan.cards.map((c) => [c.layoutId, c.tier]));
+  const layoutOfCard = new Map(plan.cards.map((c) => [c.decor.id, c.layoutId]));
+  const layoutOf = (id: string): string => layoutOfCard.get(id) ?? id;
+  const layout: LayersDiagram = {
+    modules: [...tierOf.entries()].map(([module, tier]) => ({ module, element: null, title: module, tier })),
+    imports: plan.edges.map((e) => ({ from: layoutOf(e.source), to: layoutOf(e.target), names: [] })),
+  };
+  const graph = layersGraph(layout, (m) => leafSize.get(m.module) ?? layerCardSize(m.tier));
+  const cardIds = plan.cards.map((c) => c.decor.id);
+  const cardRect = (box: (id: string) => Rect, card: PlanCard): Rect => {
+    const r = box(card.layoutId);
+    return { x: r.x + card.offsetX, y: r.y, width: card.size.width, height: card.size.height };
+  };
   const { box, routes: rawRoutes } = await bestLayout([graph], (b) => ({
-    boxes: ids.map((id): RouteBox => ({ kind: "node", rect: b(id) })),
+    boxes: plan.cards.map((card): RouteBox => ({ kind: "node", rect: cardRect(b, card) })),
     headers: [],
     pills: [],
-    edges: layers.imports.map((imp) => ({ source: ids.indexOf(imp.from), target: ids.indexOf(imp.to) })),
+    edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
   }));
-  const shiftedBox = (module: string): Rect => {
-    const r = box(module);
+  const shiftedCard = (card: PlanCard): Rect => {
+    const r = cardRect(box, card);
     return { ...r, x: r.x + LAYER_GUTTER };
   };
+  const cardRects = plan.cards.map(shiftedCard);
   const routesWithGutter = rawRoutes.map((pts) => pts.map((p) => ({ x: p.x + LAYER_GUTTER, y: p.y })));
-  const labelLines = layers.imports.map((imp) => sizedWrap(imp.names.join(", "), 170, 12));
-  const rawLabelBoxes = placeLabels(
-    routesWithGutter,
-    labelLines.map(labelSize),
-    layers.modules.map((m) => shiftedBox(m.module)),
-  );
+  const labelLines = plan.edges.map((e) => sizedWrap(e.decor.label ?? "", 170, 12));
+  const rawLabelBoxes = placeLabels(routesWithGutter, labelLines.map(labelSize), cardRects);
   const nodeExtent = extent(
-    [...ids.map(shiftedBox), ...rawLabelBoxes.filter((r): r is Rect => r !== null)],
+    [...cardRects, ...rawLabelBoxes.filter((r): r is Rect => r !== null)],
     routesWithGutter,
   );
   const bandWidth = Math.max(nodeExtent.x + nodeExtent.width + 24, 780);
   const rawBands: SceneTierBand[] = [];
   for (const tier of TIER_ORDER) {
-    const members = layers.modules.filter((m) => m.tier === tier).map((m) => shiftedBox(m.module));
+    const members = cardRects.filter((_, k) => plan.cards[k]!.tier === tier);
     if (members.length === 0) continue;
     const top = Math.min(...members.map((r) => r.y)) - 18;
     const bottom = Math.max(...members.map((r) => r.y + r.height)) + 18;
@@ -703,7 +964,7 @@ export async function projectLayersScene(
   const area = extent(
     [
       ...rawBands.map((b): Rect => ({ x: b.x, y: b.y, width: b.width, height: b.height })),
-      ...ids.map(shiftedBox),
+      ...cardRects,
       ...rawLabelBoxes.filter((r): r is Rect => r !== null),
     ],
     routesWithGutter,
@@ -716,68 +977,18 @@ export async function projectLayersScene(
     ...shiftRect({ x: band.x, y: band.y, width: band.width, height: band.height }, dx, dy),
   }));
 
-  const nodes: SceneNode[] = layers.modules.map((m) => {
-    const r = shiftRect(shiftedBox(m.module), dx, dy);
-    const drill = drills.get(m.module);
-    const poStatus = poStatusByModule.get(m.module) ?? "defined";
-    const verification = verificationByModule?.get(m.module) ?? badgeFromPoStatus(m.module, poStatus);
-    const title = contractNames.get(m.module) ?? m.title;
-    const summary = descriptionsByModule?.get(m.module)?.trim() ?? "";
-    const isTheory = m.tier === "theory";
-    const description =
-      summary !== ""
-        ? summary
-        : m.title !== title && m.title !== m.element
-          ? m.title
-          : isTheory
-            ? text.theoryDescription
-            : text.tierContract(text.tiers[m.tier]);
-    return {
-      id: m.module,
-      hitId: hitNodes[m.module] ?? `node-${safeId(m.module)}`,
-      elementFqn: isTheory ? null : m.element,
-      contractModule: m.module,
-      title,
-      kind: m.tier,
-      kindLabel: text.tiers[m.tier],
-      technology: null,
-      description,
-      tags: isTheory ? ["theory"] : ["contract", m.tier],
-      groupName: text.tiers[m.tier],
-      iconSvg: null,
-      x: r.x,
-      y: r.y,
-      width: r.width,
-      height: r.height,
-      drillViewId: null,
-      primaryOpenId: drill?.diagram ?? (isTheory ? `theory:${m.module}` : `contract:${m.module}`),
-      childCount: 0,
-      verification,
-    };
-  });
+  const nodes = plan.cards.map((card, k) => placedNode(card.decor, shiftRect(cardRects[k]!, dx, dy), card.patch));
 
-  const edges: SceneEdge[] = routesWithGutter.map((rawPoints, index) => {
-    const imp = layers.imports[index]!;
-    const pts = shiftPoints(rawPoints, dx, dy);
+  const edges = routesWithGutter.map((rawPoints, index) => {
+    const edge = plan.edges[index]!;
     const rawLabel = rawLabelBoxes[index] ?? null;
-    return {
-      index,
-      hitId: hitEdges[index] ?? `edge-${safeId(imp.from)}--${safeId(imp.to)}`,
-      source: imp.from,
-      target: imp.to,
-      label: imp.names.join(", "),
-      relationIds: [],
-      isLowerRefinement: false,
-      points: pts,
-      pathD: roundedPath(pts, 12),
-      labelRect: rawLabel !== null ? shiftRect(rawLabel, dx, dy) : null,
-      dashed: false,
-    };
+    return placedEdge(edge.decor, index, shiftPoints(rawPoints, dx, dy), rawLabel !== null ? shiftRect(rawLabel, dx, dy) : null, edge.patch);
   });
 
+  const legendNodes = nodes.filter((n) => onCurrentSide(n.patch));
   const legend: SceneLegendItem[] = [];
   for (const tier of TIER_ORDER) {
-    const tierNodes = nodes.filter((n) => n.kind === tier).map((n) => n.id);
+    const tierNodes = legendNodes.filter((n) => n.kind === tier).map((n) => n.id);
     if (tierNodes.length === 0) continue;
     legend.push({
       id: `kind:${tier}`,
@@ -790,7 +1001,7 @@ export async function projectLayersScene(
   }
   const postureOrder: readonly Exclude<VerificationPosture, "none">[] = ["violation", "warning", "verified", "pending"];
   for (const posture of postureOrder) {
-    const postureNodes = nodes.filter((n) => n.verification.status === posture).map((n) => n.id);
+    const postureNodes = legendNodes.filter((n) => n.verification.status === posture).map((n) => n.id);
     if (postureNodes.length === 0) continue;
     legend.push({
       id: `verification:${posture}`,
@@ -813,4 +1024,20 @@ export async function projectLayersScene(
     edges,
     legend,
   };
+}
+
+export async function projectLayersScene(
+  locale: Locale,
+  layers: LayersDiagram,
+  contractNames: ReadonlyMap<string, string>,
+  drills: ReadonlyMap<string, Drill>,
+  hitNodes: Readonly<Record<string, string>>,
+  hitEdges: readonly string[],
+  poStatusByModule: ReadonlyMap<string, PoSummaryStatus>,
+  verificationByModule?: ReadonlyMap<string, VerificationBadge>,
+  descriptionsByModule?: ReadonlyMap<string, string>,
+): Promise<SpatialScene> {
+  if (layers.modules.length === 0) return EMPTY_SCENE;
+  const decor = decorateLayers(locale, layers, contractNames, drills, hitNodes, hitEdges, poStatusByModule, verificationByModule, descriptionsByModule);
+  return placeLayers(locale, layersTrivialPlan(layers, decor));
 }

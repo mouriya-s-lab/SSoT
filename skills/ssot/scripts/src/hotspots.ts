@@ -207,6 +207,7 @@ type NumstatCounts = { kind: "text"; added: number; deleted: number } | { kind: 
 type NumstatEntry =
   | { kind: "plain"; path: string; counts: NumstatCounts }
   | { kind: "rename"; oldPath: string; newPath: string; counts: NumstatCounts };
+type LogEntryMode = "numstat" | "name-status";
 
 function assertNever(value: never): never {
   throw new Error(`Unexpected variant: ${JSON.stringify(value)}`);
@@ -226,6 +227,28 @@ function parseNumstatEntry(token: string, tokens: Iterator<string>): NumstatEntr
   const newPath = tokens.next();
   if (oldPath.done || newPath.done) throw new Error("Incomplete git numstat rename");
   return { kind: "rename", oldPath: oldPath.value, newPath: newPath.value, counts };
+}
+
+function parseNameStatusEntry(token: string, tokens: Iterator<string>): NumstatEntry {
+  const status = token.trim();
+  const counts: NumstatCounts = { kind: "text", added: 0, deleted: 0 };
+  if (/^[RC]\d*$/.test(status)) {
+    const oldPath = tokens.next();
+    const newPath = tokens.next();
+    if (oldPath.done || newPath.done) throw new Error("Incomplete git name-status rename");
+    return { kind: "rename", oldPath: oldPath.value, newPath: newPath.value, counts };
+  }
+  const path = tokens.next();
+  if (path.done) throw new Error("Incomplete git name-status entry");
+  return { kind: "plain", path: path.value, counts };
+}
+
+function parseLogEntry(mode: LogEntryMode, token: string, tokens: Iterator<string>): NumstatEntry {
+  switch (mode) {
+    case "numstat": return parseNumstatEntry(token, tokens);
+    case "name-status": return parseNameStatusEntry(token, tokens);
+    default: return assertNever(mode);
+  }
 }
 
 interface PathEdge {
@@ -287,17 +310,38 @@ interface LogRecord {
   readonly entries: readonly NumstatEntry[];
 }
 
-function parseRecord(record: string): LogRecord {
+function parseRecord(record: string, mode: LogEntryMode): LogRecord {
   const headerEnd = record.indexOf("\x1d");
   const [fullHash = "", parents = "", date = "", subject = "", body = ""] = record.slice(0, headerEnd).split("\x1f");
   const entries: NumstatEntry[] = [];
-  const tokens = record.slice(headerEnd + 1).replace(/^\0\n/, "").split("\0").values();
-  for (const token of tokens) if (token) entries.push(parseNumstatEntry(token, tokens));
+  const tokens = record.slice(headerEnd + 1).replace(/^\0\n?/, "").split("\0").values();
+  for (const token of tokens) if (token) entries.push(parseLogEntry(mode, token, tokens));
   return { fullHash, parents: parents.split(" ").filter(Boolean), date, subject, body, entries };
 }
 
-function parseGitLog(raw: string): readonly LogRecord[] {
-  return raw.split("\x1e").filter(Boolean).map(parseRecord);
+function parseGitLog(raw: string, mode: LogEntryMode): readonly LogRecord[] {
+  return raw.split("\x1e").filter(Boolean).map((record) => parseRecord(record, mode));
+}
+
+async function isPromisorRepo(toplevel: string): Promise<boolean> {
+  const res = await git(toplevel, ["--no-lazy-fetch", "config", "--get-regexp", "^(remote\\..*\\.promisor|extensions\\.partialclone)$"]);
+  if (!res.ok) return false;
+  let hasPartialExt = false;
+  let sawPromisorKey = false;
+  for (const raw of res.out.split("\n")) {
+    const line = raw.trim();
+    if (line.length === 0) continue;
+    const space = line.search(/\s/);
+    const key = (space === -1 ? line : line.slice(0, space)).toLowerCase();
+    const val = (space === -1 ? "" : line.slice(space).trim()).toLowerCase();
+    if (key === "extensions.partialclone") {
+      if (val.length > 0) hasPartialExt = true;
+    } else {
+      sawPromisorKey = true;
+      if (val === "" || val === "true" || val === "1" || val === "yes" || val === "on") return true;
+    }
+  }
+  return !sawPromisorKey && hasPartialExt;
 }
 
 const parentEdge = (commit: string, parent: string): string => `${commit} ${parent}`;
@@ -391,7 +435,7 @@ function attributeCommits(
 
 async function hasGitHubRemote(toplevel: string): Promise<boolean> {
   if (process.env.SSOT_GH_DISABLED === "1") return false;
-  const r = await git(toplevel, ["remote", "get-url", "origin"]);
+  const r = await git(toplevel, ["--no-lazy-fetch", "remote", "get-url", "origin"]);
   return r.ok && /github\.com[:/]/i.test(r.out);
 }
 
@@ -428,31 +472,53 @@ interface HotspotTarget {
 }
 
 async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOptions): Promise<HotspotReport> {
-  const topRes = await git(cwd, ["rev-parse", "--show-toplevel"]);
+  const topRes = await git(cwd, ["--no-lazy-fetch", "rev-parse", "--show-toplevel"]);
   if (!topRes.ok) return { kind: "failed", message: `路径不在 git 仓库内：${topRes.out.trim()}` };
   const toplevel = realpathSync(topRes.out.trim());
   const rel = relative(toplevel, real);
-  const logArgs: string[] = [
-    "log",
-    "-z",
-    "-M",
-    "--topo-order",
-    "--full-history",
-    "--sparse",
-    "--diff-merges=first-parent",
-    "--numstat",
-    "--date=short",
-    "--format=%x1e%H%x1f%P%x1f%ad%x1f%s%x1f%b%x1d",
-  ];
+  const promisor = await isPromisorRepo(toplevel);
+  const entryMode: LogEntryMode = promisor ? "name-status" : "numstat";
+  const logArgs: string[] = promisor
+    ? [
+        "--no-lazy-fetch",
+        "log",
+        "-z",
+        "--no-renames",
+        "--topo-order",
+        "--full-history",
+        "--sparse",
+        "--diff-merges=first-parent",
+        "--name-status",
+        "--date=short",
+        "--format=%x1e%H%x1f%P%x1f%ad%x1f%s%x1f%b%x1d",
+      ]
+    : [
+        "log",
+        "-z",
+        "-M",
+        "--topo-order",
+        "--full-history",
+        "--sparse",
+        "--diff-merges=first-parent",
+        "--numstat",
+        "--date=short",
+        "--format=%x1e%H%x1f%P%x1f%ad%x1f%s%x1f%b%x1d",
+      ];
   if (options.since !== null) logArgs.push(`--since=${options.since}`);
   const pathspec = rel.length > 0 ? ["--", rel] : [];
   const logRes = await git(toplevel, [...logArgs, ...pathspec]);
   if (!logRes.ok) return { kind: "failed", message: `读取 git 历史失败：${logRes.out.trim()}` };
-  const records = parseGitLog(logRes.out);
-  const otherRenames = await otherParentRenames(toplevel, records, pathspec);
+  const records = parseGitLog(logRes.out, entryMode);
+  const emptyOtherRenames: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map();
+  const otherRenames = promisor
+    ? { kind: "ok" as const, renames: emptyOtherRenames }
+    : await otherParentRenames(toplevel, records, pathspec);
   if (otherRenames.kind === "failed") return otherRenames;
 
-  const treeRes = await git(toplevel, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]);
+  const treeArgs = promisor
+    ? ["--no-lazy-fetch", "ls-tree", "-r", "-z", "--name-only", "HEAD"]
+    : ["ls-tree", "-r", "-z", "--name-only", "HEAD"];
+  const treeRes = await git(toplevel, treeArgs);
   if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
   const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
   const commits = attributeCommits(records, headFiles, otherRenames.renames);

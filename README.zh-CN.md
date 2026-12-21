@@ -5,12 +5,12 @@
 ## 安装
 
 ```sh
-npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
+npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
 安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun` 与 Java 21+ JDK），自动配置 VDMJ、QuickCheck、LikeC4、Quint、elkjs 与无头浏览器，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
 
-`ssot serve` 的可视化体验目前依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 命令出现在 `PATH` 上；PATH 上没有 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒 agent 会话，还要在官网为所用的 agent 安装 Artideck 的集成；`ssot serve` 通过它替启动自己的会话登记。
+`ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 
 ---
 
@@ -20,208 +20,209 @@ npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-
 
 解开这一死结的切入点，是承认软件系统中**不同层次的认知具有截然不同的半衰期**，并按认知稳定的先后次序，将建模与验证拆解到三种不同的载体上：
 
-最先稳定的是**宏观拓扑与权威归属**——系统由哪些运行单元组成、哪一处是某类事实的唯一存储源头、信任边界落在何处。这些划分是一切形式化契约的宿主，但只能在容器或组件粒度上截断（绝不下探到代码层），且其合理性依赖对领域角色的定性，必须借由层级遮蔽与视觉密度来审视（**LikeC4**）。其次稳定的是**单个底层边界上的消极约束**——一个模块对外暴露哪些端口、守住哪些不可违背的数据不变量。这一层直接替代传统的模块设计文档，但前提是规格语言必须在一阶逻辑谓词之外原生支持“局部留白”，允许对未定的内部结构与可替换的实现机制保持不透明（**VDM-SL**）。最后稳定的才是**跨边界的串并行动态组合**——并发竞争、异步消息乱序与进程崩溃恢复几乎全部发生在盒子与盒子的交界处；只有当单个盒子内部的不变量经过验证站稳之后，才针对确有交错风险的边界接入动态模型，在有界模拟与跨层轨迹回放中检验各盒子的边界规则在串并行组合下是否自洽（**Quint**）。
+最先稳定的是**宏观拓扑与权威归属**——系统由哪些运行单元组成、哪一处是某类事实的唯一 `source-of-truth store`、信任边界落在何处。这些划分是一切形式化契约的宿主，但只能在 `container` 或 `component` 粒度上截断（绝不下探到代码层），且其合理性依赖对领域角色的定性，必须借由层级信息隐藏与视觉密度来审视（**LikeC4**）。其次稳定的是**单个底层边界上的 `safety constraint`**——一个 `contract module` 对外暴露哪些 `exported operation` / `exported function`、守住哪些不可违背的数据 `invariant` 与 `pre`/`post`。这一层直接替代传统的模块设计文档，前提是规格语言必须在一阶逻辑谓词之外原生支持 `intentional underspecification`，允许对未定的内部结构与可替换实现机制保持 `opaque`（**VDM-SL**）。最后稳定的才是**跨边界的串并行动态组合**——并发竞争、异步消息乱序与进程崩溃恢复几乎全部发生在模块与模块的交界处；只有当单个 `contract module` 的不变量经过验证站稳之后，才针对确有交错风险的边界接入 `behavior module`，在有界模拟与跨层轨迹 replay 中检验各边界规则在组合下是否自洽（**Quint**）。
 
-SSoT（Single Source of Truth）将这三层载体组织为单向生成与验证链。系统中的任何位置默认只停留在架构图上的一个框或一根箭头（默认不可见）。只有当某处存在具体的可证伪担心（由需求或 git 历史中的问题热点溯源反推出）、仅凭结构边界与常规编译检查无法定位、且向下建模确实能揭露某类错误的契约或交错时，才向下展开一层；模型的精度则严格收敛于挡住该担心、兑现该需求或覆盖热点 commit/issue 所暴露故障边界所需的最小区分，与该担心无关之处保持留白。
+SSoT（Single Source of Truth）将这三层载体组织为 `top-down DAG` 单向生成与验证链，并严格执行 **`selective formalization`**：系统中的任何位置默认只停留在架构图上的一个框或一根箭头。只有当某处存在具体的 `falsifiable hazard`（源于需求或 git 历史 `ssot:hotspot` 溯源）、仅凭 C4 边界与常规编译无法定位、且向下 `formalize` 确实能揭露某类非法值、错误模块或交错缺陷时，才向下展开一层；模型精度严格收敛于挡住该 hazard、兑现该需求或覆盖热点故障边界所需的最小区分，无关之处保持 `intentional underspecification`。
 
-设计阶段工具要帮人的，是界定每个被问到的问题处在哪种状态，三种状态各有写法，也各由不同的一方判定：
+设计阶段工具要帮人界定的，是每个被问到的问题所处的 **`specification determinacy`**（3 类 4 态），各自对应不同写法与消除责任：
 
-| 状态 | 含义 | 写法 | 由谁消除 |
+| `specification determinacy` | 含义 | 写法 | 由谁消除 |
 |---|---|---|---|
-| 已定 | 只有一种解释，只允许一个值 | 显式函数体、`struct` 结构、唯一确定调用后状态的 `post` | 已经消除 |
-| 未定：实现者的自由 | 只有一种解释，允许多个值，每个实现固定选其中一个 | 只写 `pre`/`post` 的隐式函数、`token` 类型 | 实现者，构建时 |
-| 未定：环境的自由 | 只有一种解释，允许多个值，每次调用都可以不同 | 隐式操作与带 `or` 的 `post`，接线里对端与环境的每步枚举 | 永不消除，调用方对每一种取值都要成立 |
-| 模糊 | 设计者在几种候选解释之间还没选定，各解释允许的值不全相同 | 解释族：每种候选解释一套解释变体；还没写出任何解释的需求片段标为 `尚未形式化` | 人，设计时删掉落选的解释 |
+| `determined` | 单一解释、唯一允许值 | 显式函数体、`struct` 结构、唯一确定调用后状态的 `post` | 设计期已消除 |
+| `underspecified`（`implementation-defined`） | 单一解释、多解，每个实现构建期固定选一 | 仅写 `pre`/`post` 的隐式函数、`token` 类型、`FnGraph_<fn>` | 实现者，构建期 |
+| `underspecified`（`nondeterministic`） | 单一解释、多解，每次调用均可不同 | 隐式操作与带 `or` 的 `post`；行为中每步 `nondet` | 永不消除，调用方对每种取值均须成立 |
+| `vague` | 设计者在多种候选 `precisification` 之间尚未选定 | `precisification family`（`supervaluation`）：`@<precisification>` 变体文件族；未写出的需求摘录标为 `unformalized` | 用户，设计期 `resolve` 删掉落选变体 |
 
-模糊不压成 `token`（那会把“由人来选”变成“由实现者来挑”），也不猜一个值提前写死。检查器对已定求值与证明，对未定只下对全部允许值成立的结论，对模糊逐个解释检查并标出只在部分解释出现的诊断；评审判断每份自由是否有意给出、模糊是否如实写成了解释族；人只做选择。改了设计之后，`ssot changes` 把每处改动定类为精化、消解、放宽、重划、等价、新增或删除，并列出放宽、重划与删除影响到的下游。
+严禁将 `vagueness` 压成 `underspecification`（写 `token` 会把“由人裁决”偷换为“由实现者任选”），也不猜一个值写死为 `determined`。检查器对 `determined` 求值与验证 `PO`，对 `underspecified` 只下对全部允许值成立的结论，对 `vague` 逐个 `precisification` `materialize` 检查并标出仅在部分 `precisification` 出现的诊断；评审判断每份自由是否有意给出、`vague` 是否如实写成 `precisification family`；人只做选择。设计改动后，`ssot changes --base <rev>` 将每处改动分类为 11 项英文 `ChangeKind`（`refinement`、`weakening`、`equivalent`、`sampled-equivalent`、`incomparable`、`breaking`、`inconclusive`、`precisification-resolved`、`precisification-added`、`added`、`removed`），并列出受影响的下游模块。
 
 ---
 
 ## 一、结构层（LikeC4）：为什么架构图不能按代码审查的方式审核
 
-形式化契约不能脱离宿主单独存在。在写下任何前置条件或不变量之前，必须先界定契约归属于哪一个架构单元。然而，在宏观层面决定“什么应当单独成为一个框”，本质上是一次无法用语法规则预先形式化的本体定性：这个区块究竟是一个独立的操作系统进程（`container`），一个容器内部隐藏在接口之后的功能模块（`component`），还是某类核心事实的持久化权威源头（`store`）？例如，当系统通过外部托管服务的接口来读写某类核心业务记录时，若仅按网络调用的表象将其标为外部系统（`#external`），而非本系统的领域数据存储（`store`），围绕它的权威源头归属、读写方向与容错边界就会全部扭曲。
+形式化契约不能脱离宿主单独存在。在写下任何 `pre` 或 `inv` 之前，必须先界定契约归属于哪一个架构单元。然而，在宏观层面决定“什么应当单独成为一个框”，本质上是一次无法用语法规则预先形式化的 `architectural role classification`：这个区块究竟是独立运行的操作系统进程（`container`），容器内部隐藏在接口之后的功能模块（`component`），还是某类核心事实的持久化 `source-of-truth store`（`store`）？例如，当系统通过托管外部服务读写核心业务记录时，若仅按网络调用表象将其标为外部系统（`#external`）而非本系统的 `store`，权威归属、读写方向与容错边界就会全部扭曲。
 
-SSoT 早期曾尝试用类似代码审查的方式审核 LikeC4：让评审者读取 `.c4` 源码、需求清单以及工具导出的 Markdown 文本评审包（`ssot view`）。三次实测失败直接表明架构图无法用代码或文本审查的方式把关，并迫使结构验证全面转向纯视觉盲审。
+SSoT 早期曾尝试用类似代码审查的方式审核 LikeC4：让评审者读取 `.c4` 源码、需求清单以及工具导出的 Markdown 文本评审包。三次实测失败直接表明架构图无法用代码或文本审查把关，并迫使结构验证全面转向 **`diagram-only review`**。
 
-第一，源码与文本审查会把架构图推向“文字垃圾回收站”。当评审者像审代码一样审阅 `.c4` 文本时，注意力会本能地滑向文字逻辑是否自洽——追问某条引文是否写明了因果推导、某个子元素描述是否列全了权限归属、某根箭头是否附带了方向理由。写作者为了通过审查不断往 `description` 里堆砌引文、需求编号与运行事故统计：在实测案例中，单个元素的 `description` 被撑到 768 字符以上，示例 `checkout.c4` 的 `ledger` 单个框被挂上 22 个需求编号，甚至出现跳过容器层按流水线步骤切出 84 个组件、再靠 23 条 `callback` 绕过无环检查的畸形模型。这些模型在 `.c4` 源码和文本评审包里看似“条理完备、编译全绿”，文本评审者也给出了“划分合理”的通过结论；但一旦用无头浏览器渲染成真实图形，画布宽度高达 6887px 至 11927px，满屏都是塞满小字、形状颜色完全相同的方框，根本无法作为架构图阅读。
+第一，源码与文本审查会把架构图推向“文字垃圾回收站”。评审者审阅 `.c4` 文本时，注意力会滑向文字逻辑是否完备，迫使作者往 `description` 里堆砌引文、需求编号与运行统计：实测中单个元素 `description` 被撑到 768 字符以上，示例 `checkout.c4` 的 `ledger` 单个框被挂上 22 个需求编号，甚至出现跳过容器层切出 84 个组件、靠 23 条 `callback` 绕过无环检查的畸形模型。文本里看似“编译全绿”，经无头浏览器渲染后画布宽达 6,887px 至 11,927px，根本无法作为架构图阅读。
 
-第二，为配合文本审查而发明的机械规则反而会制造错误的架构设计。在早期针对文本评审包的盲评实验中，逐层文本审查不仅漏检了删边突变（删除 `api -> fulfillment`），还产生了高达 `0.413 条/层` 的误报率。当工具链试图用机械规则（如强制父层每条边必须有同向子边落实的 `view.unrealized` 检查）修补文本审查的盲区时，建模代理为了消掉报错，直接硬造出穿透 `Inventory` 契约边界的 `fulfillment -> inventory.allocator` 错误依赖——而语法检查与文本规则全部放行。
+第二，为配合文本审查发明的机械规则反而会诱发错误架构。早期盲评实验中，逐层文本审查不仅漏检了删边突变，还产生高达 `0.413 条/层` 的误报率；当工具新增机械规则强迫父边必须有同向子边时，建模代理直接捏造出穿透 `Inventory` 契约边界的错误依赖以消掉报错，而语法检查与文本规则全部放行。
 
-第三，源码完全掩盖了渲染层的真实信息缺失。废除文本评审包、切换为只给 `ssot render` 导出的 PNG 图片且严禁看 `.c4` 源码的盲评（`RenderReview`）后，第一轮看图就当场抓出了 7 个源码审查完全看不见的缺陷：包括未满足 LikeC4 `--description` 渲染条件导致全部 4 张导出图丢失顶部标题栏、部署图中组件级关系被自动合并成无法辨认的 `[...]` 箭头、`global style` 在部署视图静默失效导致存储桶退化为普通矩形，以及 `Cancellation -> Fulfillment` 箭头写上“等待在途锁库返回”而在画面上直接暴露出跨连接时序混入静态结构。
+第三，源码完全掩盖渲染层的真实信息缺失。切换为仅向评审者提供 `ssot render` 导出的 PNG 图片且严禁看 `.c4` 源码的 `diagram-only review` 后，第一轮看图即当场抓出 7 项源码审查看不见的缺陷：顶部标题栏缺失、部署图组件关系被折叠成 `[...]` 箭头、`global style` 在部署视图静默失效，以及静态箭头文案直接暴露跨连接时序混入结构。
 
-因此，SSoT 将结构层的验证彻底切开：由确定性的编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、数据存储 `store`、`component`，不再向代码层下钻，数据存储不展开）、外部系统只能是不展开的顶层 `system`（`struct.external`）、每个非叶子元素必须具备唯一对应的下钻视图（`struct.views`），并禁止在结构元数据中夹带契约或行为层的标识符（`vocab.slots`）；而结构评审（`ssot-verify-structure`）则严禁查看渲染图之外的任何材料。结构评审只看渲染图、不看源码，依据并非主观审美，而是 LikeC4 的层级遮蔽机制（`view of`）将**信息隐藏与跨层耦合守恒**转化成了直接可见的几何约束：每一层视图隐去下层内部细节，父层框体上的每一根进出箭头在下钻到子层视图时都必须能看出由哪一个直接子元素承接，且高层不得泄漏低层概念。独立评审代理（`ssot:reviewer`）在不接触 `.c4` 源码、诊断与需求文档的条件下按序审阅渲染图，凡是在图上读不懂或视觉密度失衡的地方，一律判定为结构缺陷。
+因此，SSoT 将结构验证彻底切开：确定性编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、`store`、`component`，不向代码层下钻，`store` 不展开）、外部系统只能是不展开的顶层 `system`（`struct.external`）、非叶子元素须具唯一 `view of`（`struct.views`），并禁止在结构槽位中泄漏 VDM/Quint 标识符（`struct.vocab-leak`）；而结构评审（`ssot-verify-structure`）严格执行 `diagram-only review`。LikeC4 的层级信息隐藏（`view of`）将 `information hiding` 与跨层耦合守恒转化为直接可见的几何约束：每层视图隐去下层细节，父框的每条进出箭头在下钻后均须可见承担者，独立评审代理（`ssot:reviewer`）在无源码、无诊断条件下按序审图，图上读不懂或出现 `visual occlusion` 一律判为结构缺陷。
 
 ---
 
-## 二、盒子层（VDM-SL）：以“可留白的一阶逻辑”替代模块设计文档
+## 二、理论与契约层（VDM-SL）：以支持 `intentional underspecification` 的一阶逻辑替代模块设计文档
 
-当结构图上的某个叶子元素（不继续展开子元素的 `container`、`store` 或 `component`）通过深入三问、决定标记 `#contract` 向下建模时，它所承担的是对传统模块设计文档的替代。但无论是自然语言文档、领域驱动设计（DDD）辅助工具、同属一阶与关系逻辑的 Z 与 Alloy，还是以证明为中心的验证工具，在处理“模块边界该写什么、不该写什么”以及如何接入单向生成与回放链时都会遇到掣肘。
+当结构图上的叶子元素通过 3 项 `formalization admission criteria` 并标记 `#contract` 时，对应的 `contract module` 直接替代传统模块设计文档。自然语言文档、DDD Schema DSL、Z/Alloy 与证明驱动验证器在处理“模块边界该写什么、不该写什么”以及接入单向生成与 replay 链时都会遇到掣肘。
 
-模块内部绝大多数代码机制，仅仅是为了维持某条外部可观察的不变量而存在的手段。例如，两个模块经由缓冲通道交接任务时，为了防止并发读写破坏通道内的数据形态，实现层可以在写入端加互斥锁、在读取端加锁，或采用无锁原子队列。但同步原语本身绝不应进入设计规格：只要通道两端观察到的输入输出关系不变，锁的形态与位置在接口不变时随时可以替换；在设计模型里刻画互斥锁并证明其互斥性，既是在重复验证早已成熟的标准范式，又会将特定的实现手段固化为契约偏差（implementation bias）。设计唯一应当锁死的，是通道端口对外承诺的结果关系与数据不变量。
+模块内部绝大多数代码机制，只是维持某条外部可观察不变量的手段。两个模块经缓冲通道交接任务时，实现层可以加写端互斥锁、读端互斥锁或采用无锁原子队列；同步原语本身绝不应进入规格——只要外部端口观察到的输入输出关系不变，锁的形态与位置可随时替换；把锁写进模型既在重复验证成熟范式，又会将特定实现固化为 **`implementation bias`**（Cliff Jones 1990）。设计唯一应当锁死的，是模块操作对外承诺的结果关系与数据 `invariant`。
 
 | 载体类型 | 作为模块边界规格的局限 |
 |---|---|
-| 自然语言设计文档 | 无语法边界，极易混入锁、重试、缓存与临时字段等实现手段；无法做类型检查或反例求值，随代码演进静默失效 |
-| DDD 辅助工具 / Schema DSL | 本质是结构化字段清单，迫使设计者在早期展开 Entity 与 Value Object 的存储布局，却缺乏一阶逻辑谓词与集合/映射代数来陈述不变量 |
-| 以证明为中心的验证工具（Dafny / Lean / Event-B） | 留白虽可做到（Dafny 的 `{:axiom}` 与无体方法、Lean 的 `sorry`、Event-B 的前后状态谓词 `x :| P(x, x')` 与未完成的证明义务），但在这些工具中留白是被警告、需逐条审计的例外，工作流以完成证明为终点；早期大量留白的规格会表现为一长串待清除的警告，推着建模者补全证明，进而把同步机制与算法步骤写回规格 |
-| Z（经 ProB / ProZ 执行） | 一阶逻辑与隐式 schema 足以表达盒子，但可执行求值须经由 LaTeX 源提取、Fuzz 类型检查再翻译到 B 的链路，规格须符合固定结构（如必须有 `Init` schema）且不支持泛型定义，难以作为单向生成与回放的求值后端 |
-| Alloy | 关系逻辑与有界分析擅长找反例，但没有带读写帧声明（`ext rd`/`wr`）的隐式操作，也没有 `is not yet specified` 式的留白；记录与 quote 并类型须改写为签名（`sig`）与原子，难以一一对应到 Quint 的静态类型 |
-| **VDM-SL（SSoT 盒子载体）** | **在完整的一阶逻辑谓词（$\forall, \exists$）与集合、序列、映射代数之上，把留白（`token`、`is not yet specified`、隐式操作）与反例搜寻（VDMJ + QuickCheck，`MAYBE` 不报错）作为工具链的默认工作方式** |
+| 自然语言设计文档 | 无语法边界，易混入锁、重试、缓存与临时字段；无法类型检查或反例求值，随代码演进静默失效 |
+| DDD 工具 / Schema DSL | 本质是结构化字段清单，迫使早期展开存储布局，缺乏一阶逻辑谓词与集合/映射代数陈述 `invariant` |
+| 证明驱动验证器（Dafny / Lean / Event-B） | 虽可语法留白（`{:axiom}`、`sorry`、未证 PO），但在工作流中被视为待清零警告，推着作者补全证明并把同步机制与算法写回规格 |
+| Z（经 ProB / ProZ 执行） | 需经 LaTeX 提取、Fuzz 类型检查再译至 B，强制固定结构且缺泛型定义，难以作为单向生成与 replay 的求值后端 |
+| Alloy | 擅长关系逻辑有界反例搜索，但缺带 `frame condition`（`ext rd`/`wr`）的隐式操作与 `is not yet specified`；记录与 `union type` 难以 1:1 映射至 Quint 静态类型 |
+| **VDM-SL（SSoT 理论与契约载体）** | **在完整一阶逻辑（$\forall, \exists$）与集合/序列/映射代数之上，原生支持 `intentional underspecification`（`token`、`is not yet specified`、隐式操作）与反例搜索（VDMJ + QuickCheck，`MAYBE`/`UNPROVED` 不报错）** |
 
-SSoT 选用 VDM-SL，正是利用它在“精确数学约束”与“默认留白”之间的平衡，并且它的写法恰好能区分三种状态：显式体与唯一确定结果的 `post` 是已定，只写 `pre`/`post` 的隐式函数与 `token` 是实现者的自由，允许几种结果的隐式操作是环境的自由。在同一份 VDM-SL 载体之内，SSoT 划分出两种清晰分离的模块角色（不新增第四种形式化载体）：
+SSoT 选用 VDM-SL，正在于它在数学精确性与 `intentional underspecification` 之间的平衡，且其语法直接区分 `specification determinacy`：显式体与唯一后态 `post` 为 `determined`，隐式函数与 `token` 为 `implementation-defined`，带 `or` 的隐式操作为 `nondeterministic`。在同一份 VDM-SL 载体中，SSoT 严格分离两种模块角色（不新增第四种形式载体）：
 
-- **纯理论模块（`design/theory/<模块名>.vdmsl`，引入反馈之前的基础范畴 `Span(Set)`）**：可选的无状态、无操作值代数（`types` + `inv`、`values`、纯 `functions` 与经 QuickCheck 检验的代数定律 `law_*`；零 `state`、零 `operations`、不绑定任何 C4 元素）。仅在某个可证伪的担心横跨多个盒子且没有单一运行时状态持有者时引入（如组合图 DAG、多遍折叠与物理布局推导），避免跨盒子领域代数退化成 Jackson 所称的“凑数（Fudge Factor）”——由调用方自报一组布尔检查清单，也不必在 C4 图里捏造假组件。单持有者身份与状态枚举仍留在对应契约盒子；仅被契约盒子或导出函数签名传递到达的可映射理论类型会按需降级进 `.gen/contract.qnt`，未到达的 VDM 独有类型（如递归 AST 或高阶函数）自动跳过。
-- **契约盒子模块（`design/contract/<fqn>.vdmsl`，`Span(Graph)`）**：与结构图上的底层 `#contract` 叶子元素严格 1:1 对应。导出的函数与操作是盒子的**端口**，参数与返回值类型是连接端口的**线**，模块的 `state` 则是盒子自身的**反馈线**——将上一次端口调用留下的源头事实传递给下一次调用（例如 `checkout_inventory` 在反馈线上记录 `released` 集合，唯一原因是 `reserve` 端口的后置条件承诺在释放之后拒绝晚到的锁库请求，而非为了记录订单生命周期走到了哪一步）。模块之间的 import 严格遵守三层有向无环依赖（`理论 ← 架构/存储盒子 ← 业务盒子`）。
+- **`theory module`（`design/theory/<M>.vdmsl`）**：可选的无状态、无操作值代数（`types` + `inv`、`values`、纯 `functions` 与经 QuickCheck 检验的代数定律 `law_*`；零 `state`、零 `operations`、不绑定 C4 元素）。仅在某个 `falsifiable hazard` 横跨多个模块且无单一运行时持有者时引入（如组合图 DAG 折叠、物理布局推导），避免跨模块领域代数退化为 Michael Jackson 警示的 **`fudge factor`**（`caller-asserted boolean predicate`），也不必在 C4 捏造假组件。`single-owner`（`module-local type`）身份与枚举留在对应 `contract module`；仅从契约导出签名或 `state` 传递可达的 `theory` 类型才执行 **`on-demand lowering`** 进入 `.gen/contract.qnt`，未到达的 VDM 独有类型自动跳过；`opaque type` 按是否有显式非递归构造函数区分 **`constructor-argument lowering`** 与 **`underlying-type lowering`**（最常见为 `uninterpreted token`: `token -> str`）。
+- **`contract module`（`design/contract/<fqn>.vdmsl`）**：与底层叶子 `#contract` 元素严格 1:1 对应。`exported operation` 与 `exported function` 定义模块边界，`module state` 保存跨调用持久化的源头事实（如 `checkout_inventory` 记录 `released` 集合，唯一原因是 `reserve` 的 `post` 承诺在释放后拒绝晚到请求，而非追踪订单阶段）；`ext rd`/`ext wr` 声明 `frame condition`；模块间严格遵守无环依赖（`vdm.import-cycle`）与 `foundation-to-domain acyclic dependency`（`theory ← foundation/store contract ← #business contract`，`contract.layering`）。
 
-与当前担心或需求无关的身份与载荷直接声明为不透明的 `token`，未受此担心约束的端口声明为 `is not yet specified`，不预建无关的状态字段；而对深入判断锁定要守住的底线（或由热点 commit/issue 反推出的边界故障），则将其写入隐式操作的 `ext rd`/`ext wr`、`pre`/`post` 与状态 `inv`，同时工具强制拒绝任何包含局部变量（`dcl`）、赋值（`:=`）或循环的过程式实现体（`contract.body`）。`token`、`is not yet specified` 与只写 `pre`/`post` 的隐式函数都表示有意留给实现者的自由；问题已经存在、设计者却还没在几种答案之间选定时，不用它们，而是把每种答案写成一个解释变体（如 `contract/checkout.ledger@strict.vdmsl`）。理论层是放解释族成本最低的地方：各种解释写成可执行的显式体，示例图逐个解释算出结果，同一输入在不同解释下的不同结果就是可以直接拿给人看的区分输入。每个变体自身自洽：一条 `law_*` 只写进承诺它的那几个解释的变体，另一个解释是否也满足它用 `ssot eval --reading` 求值来看。隐式函数没有体，任何定义都不直接应用它——`pre`、`post`、`inv`、状态 `init`、`values` 条目、显式体与操作体（含 `cases` 的 `others` 分支）、隐式操作的 `errs` 子句与 `law_*` 都不行（`spec.implicit`）；要说它的结果就写 `post_<f>(参数, 结果)`（函数在另一个模块时，那个模块先导出它，用到它的模块再 import `post_<f>`），隐式函数上的定律写成以它为前提的蕴含式。
+无关身份与载荷保持 `opaque` `token`，未受约束操作写 `is not yet specified`，不预建无关 `state`；需要守住的边界写入隐式操作的 `ext`、`pre`/`post` 与 `state inv`，同时工具硬拒绝过程式实现体（`dcl`/`:=`/循环，`contract.body`）、超限参数（`arity` limit `≤ 4`，`spec.arity`）、超限 `PO` 空间（`po.space-exceeded`）与直接应用隐式函数（`spec.implicit`，应改用 `post_<fn>(args, result)`）。设计未选定的 `vague` 点写成 `@<precisification>` 文件族；在 `theory/` 放 `precisification family` 成本最低，不同 `precisification` 在同一输入下求得的不同结果即直接区分证据。
 
-为了防止留白让规格退化成毫无约束的空壳，SSoT 不要求完成每条证明义务的证明（QuickCheck 既没有证明、也没有找到反例的证明义务报为 `po.unknown`，这是认识上的未知，只作评审提示；找到确定反例时才报 `contract.po` 错误；隐式函数或隐式操作对同一输入允许两个不同结果时另报 `spec.loose`，附一对见证（输入与结果都满足类型、记录、字段与状态 `inv`），这是语义上的未定，交给评审确认这份自由是否有意给出），但强制执行两项判据：**充分性**要求规格约束加上外部世界的领域性质（Domain Properties）足以推出所附着的需求（$\text{Spec} \land \text{Domain} \Rightarrow \text{Req}$），且每个 `pre`、`post`、`inv` 都必须有一个被原样规格拒绝的具体违反实例：契约盒子的场景举例与理论模块的函数举例（`examples:<模块名>`；理论模块的函数举例只用满足类型、记录与字段 `inv` 的输入与结果）已经给出一部分，其余用 `ssot eval` 在原样规格中代入求值；**无偏差**则要求反馈线上的每一处状态区分都必须能被一串导出端口调用观察到，任何无法被外部端口区分的阶段枚举、计数器或进度标志都会被当作实现偏差剔除。
-
----
-
-## 三、接线层（Quint + String Diagram）：用类型化反馈接线检验跨边界组合
-
-单个盒子内部的不变量在 VDM-SL 中确立后，系统最隐蔽的故障往往出现在**多个盒子的交界处**：守护进程半途崩溃重启、在途异步请求晚于关闭信号到达、多个过程并发修改同一份持久化事实。
-
-一种常见的并发建模习惯，是为每个实体定义阶段标签、再按标签编写迁移表（$S_1 \to S_2 \to S_3$）。TLA+ 与 Quint 的状态本身是全部变量的一组取值，并不要求这样写；缺陷出在**用阶段标签刻画进度**的写法上，它在跨组件组合时存在结构性问题。对于单一端口返回并类型（如 `HoldId | Rejected`）后的局部分支，常规条件判断即可表达，无需状态机；而对于真正复杂的跨进程协作，这种写法把每个节点定义为一个枚举标签（如 `Pending | Reserving | Reserved | Cancelling | Settled`），并围绕“标签如何跃迁”编写转移表。然而，控制流标签只是一个空洞的**类型标识符**——标签本身既不解释系统凭什么到达该位置，也不携带此时已经建立的数据凭据与不变量。更严重的是，分布式与并发系统中的状态分布在不同生命周期的位置上（崩溃即失的进程内存、跨崩溃留存的在途网络消息、持久化的存储源头），强行用阶段标签的笛卡尔积去穷举全局迁移表，只要增加一个正交维度（如进程重启代次 `epoch` 或异步取消触发），迁移规则就会组合爆炸。
-
-剥离人为发明的阶段标签后，一个阶段标签背后真正的类型，实质上是**特定生命周期通道上当前持有的值（由上游端口交出的凭据）及其满足的契约不变量**。基于开放迁移系统的反馈代数（Di Lavore 等，*Span(Graph): a Canonical Feedback Algebra of Open Transition Systems*，arXiv:2010.10069，其引言概括为“Theory of Processes + Feedback = Theory of Stateful Processes”），SSoT 在第三层不按阶段标签编写迁移表，而是采用 **String Diagram（接线图）** 与具备静态类型系统和现代语法的 **Quint**（取代无类型的 TLA+）来组合多个盒子。
-
-在一张 Quint 接线图中，每个 `var` 都是一条具有明确类型与生命周期的延迟线：契约盒子的反馈线直接采用 `.gen/contract.qnt` 从 VDM 生成的状态类型并以 `<别名>::initial` 初始化；进程内部步骤之间的传递线（如 `toReserve: Set[ItemId]`、`awaiting: Set[(ItemId, HoldId)]`）与跨崩溃留存的在途请求线（`inflight`）则各自携带对应的领域凭据类型。一串连续处理被写成顺接的步骤盒子（`action`），步骤能否触发不读任何阶段字段，只看其输入线上是否有前一步放上去的值（未调用 `writeItem` 取得 `ItemId`，下一步连入参都不存在）。`ssot serve` 在 `wiring:<模块名>` 页面将各业务流与步骤链直接呈现为按输入输出线衔接的交互卡片，而任何被大量无关步骤共同读写的伪状态机进度变量会在行为源码盲审（`ssot-verify-behavior`）中被直接检出；引入进程崩溃或取消接管时，只需新增一个环境盒子，声明其清空进程内局部线、保留持久化契约反馈线与在途网络线，即可局部组合出故障重入场景。
-
-将 Quint 置于第三层且仅按需启用，对应着工程演进的先后律：在单个盒子的 VDM 不变量尚未站稳之前，跨盒子的并发模型没有稳定的边界可言；当各个底层盒子的 `pre`/`post`/`inv` 确立后，再围绕具体的并发或崩溃担心将相关盒子接成 String Diagram。因为 VDM-SL 的隐式 `post` 是前后状态的数学关系，而 Quint 模拟需要可执行的状态推进步骤（`commit`），`ssot check` 在运行 Quint 有界模拟（验证可观察线上的安全性 `safety`，并通过 `witness*` 覆盖目标证明模型确实走到了关键交错而非空转满足）之后，会将生成的 ITF 轨迹中的每一次契约调用**自动回放到原样 VDM 规格中由 VDMJ 求值**，逐步核验 `pre`、`post`、`inv` 与 `ext rd`/`wr` 帧条件（`replay.*`），使单点契约与跨边界交错在单向链条上严格闭环。同时，全量检查强制核验 `step` 分发的全部具名动作在模拟与 `witness*` 覆盖轨迹中均至少命中一次，0 次命中的悬空死动作直接报 `behavior.dead-action` 错误拒绝，确保凡准入的有状态转移在纯模型内自足闭环；被裁剪掉的外围子系统与传输队列则坍缩为每步 `nondet` 环境动作或单调消息集合，不写成缩水实现桩，也不允许环境复杂度倒挂超过核心切片。
-
-接线要用到 VDM 函数时，按函数所处的状态选写法。已定的显式函数由 `ssot gen` 翻译成 `.gen/contract.qnt` 里的 `pure def`（无参函数与每个 `values` 条目翻译成 `pure val`），接线直接调用，不手写会与 VDM 走散的副本。在 VDMJ 求值不出错的每个输入上，Quint 函数给出同一个值或在运行时报错，不会给出不同的值；VDMJ 自己求值出错的输入（`cases` 没有分支命中、映射合并的键冲突、结果违反 `nat` 或 `inv`）由证明义务覆盖。翻译不了的函数不生成，报 `gen.function` 提示：函数名或值名与 Quint 的内置名或关键字冲突（参数与局部名自动改名）、几个并类型成员之间 quote 类型重叠，或生成的 Quint 通不过 Quint 的类型检查（此时提示附上 Quint 的消息）；`law_*` 既不翻译也不报。实现者的自由（隐式函数、体为 `is not yet specified` 的函数，以及翻译不了的显式函数）写成类型为生成的 `Model_<函数名>` 的模型表：`init` 从几张候选表里选一张，之后整条运行不变，代表这次运行里的那个实现。环境的自由（对端可以给出不同的回复）写成每一步独立的 `nondet`。签名里的类型降不成合法 Quint 的函数（如小写开头的类型名、与 Quint 内置类型同名的类型名、用 Quint 关键字作字段名），或 `Model_<函数名>` 与模块里已有的名字冲突时，不生成它的 `Model_<函数名>`。回放同样逐项核对轨迹里出现过的模型表：前置条件不成立处给了结果、隐式函数的 `post` 为假、显式函数算出的值不同，或模型表在轨迹中途变了，都报 `replay.model`；没有 `Call` 变量的接线模块也一样。
-
-按需启用也意味着 Quint 只针对具体的跨边界担心或 git 历史中反复出现修复 commit 与关联 issue 的问题热点引入：接线图里的环境盒子（崩溃、乱序、重入）只接触发该担心或热点 commit/issue 证实发生过的情形，使模型检验的是真实困扰该边界的交错。`ssot check` 检验的是模型自身——接线与 VDM 契约是否一致、可观察线上的性质是否成立——并不直接读取或对比业务实现代码；当模块演进或新的修复提交出现时，通过 `ssot-iterate` 与 `ssot:hotspot` 反推新的问题热点交回 `ssot-judge`。
+为防止留白退化为空壳，SSoT 不要求穷尽证明每条 `proof obligation (PO)`（QuickCheck 未证明亦未证伪的 `PO` 报 `po.inconclusive`，属 `epistemic unknown`，仅作评审提示；找到反例才报 `po.failed` error；同输入允许多解报 `spec.loose`，附 `non-uniqueness witness pair`，属 `semantic underspecification`），而是强制执行两项判据：**Sufficiency（$W, S \vdash R$）**要求规格 $S$ 结合外部世界 `domain assumption` $W$ 推出目标需求 $R$，且每条 `pre`/`post`/`inv`/`law_*` 均通过 `ssot eval` 核对拒绝具体违反实例；**`bias-free`**要求 `module state` 中的每处区分都存在 `behavioral observer`，不可观察的阶段枚举或进度标志一律当作 `implementation bias` 剔除。
 
 ---
 
-## 四、防污染隔离墙与可组合的 Skill 盒子
+## 三、行为层（Quint）：用 `orthogonal state decomposition` 检验跨边界并发与崩溃组合
 
-将大语言模型引入形式化设计时，首要威胁并非语法错误，而是**上下文污染**。只要模型在上下文中接触到旧设计文档、业务实现代码或原始 git diff，就会不可避免地把旧文档里的表结构字段、校验步骤、重试参数，或现有代码里的临时补丁、锁机制与历史缺陷照搬进规格，使设计真源退化为实现细节的复述。
+单个 `contract module` 的不变量站稳后，系统最隐蔽的故障往往出现在**多个模块的交界处**：进程半途崩溃重启、在途异步请求晚于关闭信号到达、并发流程修改同一份权威事实。
 
-SSoT 在代理工作流上强制实施三道信息隔离。第一是**项目材料准入与热点溯源隔离（`ssot-iterate` / `ssot-migrate` + `ssot:reader` + `ssot:hotspot`）**：日常开发中随代码落地补充 SSoT 用 `ssot-iterate`，把整座存量项目或旧设计迁入 SSoT 用它的全景放大版 `ssot-migrate`。主会话不直接接触旧设计文档、代码目录、部署配置或 git 提交历史：由隔离的 `ssot:hotspot` 子代理运行 `ssot hotspots` 分析哪些文件与模块的代码改得最多、哪些文件总在同一修复提交里协同修改，并从热点文件反推到关键修复 commit 与关联 issue/PR，提炼出剥离了补丁细节的边界级候选担心与故障环境；由隔离的 `ssot:reader` 子代理结合热点报告勘探静态材料，以“核心本体支点（权威事实源头、共享判定代数、故障咽喉）+ 修复热点”双信号掐尖，当场拦截表结构字段、状态枚举、锁与重试参数及标准 CRUD 流程，仅向主会话交回 C4 结构事实、系统级需求与领域性质、带 commit/issue 或支点溯源的候选担心，以及显式停在 C4 或留给代码的淘汰清单。第二是**规格与实现单向隔离**：全部建模（`ssot-write-*`）与评审（`ssot-verify-*`）环节只读 `design/` 目录与需求原文，严禁读取业务实现代码或测试，也不拿实现代码反向改写契约，切断由错误实现污染规格的路径。第三是**无上下文独立盲审（`ssot:reviewer`）**：每个切片完成后，派发全新的 `ssot:reviewer` 子代理执行对应的 `ssot-verify-*` 审查；评审者不接触作者的推理记录与草稿。截图视觉盲审（`ssot render`）仅用于 C4 结构切片（`ssot-verify-structure`），理论、契约与行为切片在填写 `explain/` 说明前直接审阅切片源码、作用域诊断并用 `ssot eval` 实测（设计有解释变体时逐个解释进行）。全部四类评审首项均执行“不过度建模”减法审计（对无依据下钻、标准 CRUD 分层或实现细节泄漏判阻塞删除/退回留白），同时严禁评审脱离 `requirements.md` 与既定担心脑补边缘情况或逼迫展开 `token`、`is not yet specified`、`spec.loose` 等默认留白。
+常见的并发建模习惯是为实体定义全局阶段枚举并编写状态迁移表（$S_1 \to S_2 \to S_3$）。TLA+ 与 Quint 本身将状态定义为全部变量的赋值，并不要求阶段枚举；缺陷出在**用阶段标签编码进度**：控制流标签只是空洞标识符，既不解释系统凭什么到达该位置，也不携带上游操作交出的凭据与不变量；一旦叠加分布式正交维度（崩溃即失的 `participant-local state`、跨崩溃留存的 `in-flight message channel`、持久化的 `contract state variable`、进程重启代次 `epoch`），笛卡尔积迁移表立刻组合爆炸。
 
-面对已在运行的存量代码库，SSoT 坚持**手写概念提纯**而非源码自动提取：严禁引入绑定具体语言的源码自动转译、AST 规格提取或动态不变量挖掘，也不做模型—代码一致性回验（Conformance Checking），避免将既有实现细节、临时止血与同步机制反向写进规格。存量逆向的准入底线高于从零正向设计——先以“核心本体支点 + 修复热点”双信号掐尖淘汰外围 CRUD 与胶水代码；再在“外部不可观察即偏差”之上，对存量候选不变量逐条执行**去具体化五问**（共享词汇、调用迹区分、去确定化松绑、目标溯源、历史交织识别），筛除本身外部可观察的历史折衷与确定性副产物；对源于折衷、性能优化或意图不明的暧昧候选规则，严禁 AI 私自写死或静默丢弃，必须附溯源判定、正反见证对与最短区分场景交用户二选一拍板（或在未决时立为命名解释族）。
+剥离人为阶段标签后，真实状态本质上是**不同生命周期维度上持有的 `causal token` 及其满足的契约不变量**。受 Di Lavore 等人开放迁移系统反馈代数（*Span(Graph): a Canonical Feedback Algebra of Open Transition Systems*，arXiv:2010.10069）启发，SSoT 第三层采用静态类型化的 **Quint** 按 **`orthogonal state decomposition`** 组织 `behavior module`：
 
-为了使每次建模或演进只需动用局部能力，SSoT 将整套方法拆解为**核心判据 + 载体规则 + 独立操作盒子**。每个判断与操作 skill 都在头部声明严格的六元组接口（**输入、可读、可改、可运行、输出、上抛**），并在交付前通过 `ssot check <design> --scope <视图> --base <起始提交>` 校验改动边界：本切片自己做出、落在可改范围之外的修改撤回，不是本切片做出的改动（例如先完成的切片尚未提交的改动）只写明归属、不动；凡在底层建模中发现上游结构缺失或契约端口不足，严禁越权修补，必须通过**上抛**将事实交回上游切片。
+- 每个 `contract state variable` 使用 `.gen/contract.qnt` 生成的状态类型并初始化为 `<Alias>::initial`（`behavior.init`），仅在对应 `Call variant` 步骤变动，其余步骤遵守 **`stuttering invariance`**（`behavior.call`）。
+- 进程内步骤通过 `causal token`（`handoff set`）构成 **`causal step chaining`**，前一步交出的值即下一步使能守卫；跨崩溃留存的在途请求归入独立 `in-flight message channel`（`message soup`）；进程崩溃被建模为递增 `epoch_<id>`、清空 `participant-local state` 并保留持久化契约状态与在途消息的 `environment actor`。
 
-这种正交的盒子化架构使 SSoT 既可用于新系统的渐进建模、日常迭代准入与存量项目迁移，也可直接作为存量系统疑难缺陷的**隔离实验场**：当某个局部模块在 git 历史中反复出现并发失步或状态错乱的修复提交与 issue 时，无需通读或迁就既有代码，可以直接通过 `ssot:hotspot` 将该热点边界与担心单独抽入 SSoT 建模实验，待不变量与接线组合在模型中彻底理顺后，再用验证清晰的结构直接重构或重写问题模块。
+因为 VDM-SL 隐式 `post` 是前后状态数学关系，而 Quint 模拟需要可执行状态转移，`ssot check` 在运行有界模拟（验证 `observable state` 上的 `val safety`，并通过 `val witness*` `reachability witness` 防止 `vacuous pass`）后，自动将 ITF trace 中的每次契约调用**回放至原样 VDM 规格由 VDMJ 求值**，逐歩核验 `pre`、`post`、`inv` 与 `frame condition`（`replay.*`）。同时全量检查强制 **`zero dead-action closure`**（`step` 分发中 0 次命中的 `dead action` 报 `behavior.dead-action`），外围未建模子系统须经 `environment abstraction` 简化为每步 `nondeterministic environment` 或单调 `message soup`，严禁写成 `operational clone` 或制造 `environment complexity inversion`。
+
+行为侧使用 VDM 函数时严格按 `specification determinacy` 分流：`determined` 显式函数由 `ssot gen` lower 为 `pure def`/`pure val` 直调（无法 lower 报 `gen.function` info，`law_*` 仅由 QuickCheck 验证）；`implementation-defined`（隐式函数、`is not yet specified` 或不可 lower 显式函数）使用生成的 `FnGraph_<fn>` 类型声明 `finite function graph` 变量，在 `init` 选定并在整条 trace 内保持恒定，replay 逐项校验（违者报 `replay.fn-graph`）；`nondeterministic` 对端回复则每步独立 `nondet`。
 
 ---
 
-## 五、单向验证链与仓库概览
+## 四、双向隔离防火墙与可组合 Skill 体系
 
-### 三层载体与单向生成链
+将 LLM 引入形式化工程时，首要威胁是**双向受众与上下文污染**：入站若让设计会话直读业务代码与 git diff，表字段、锁、重试参数与临时补丁会立刻污染规格；出站若让写形式规格的主会话兼职给非形式化读者写中文导读，又会逼出满仓生造伪译与两头不沾的黑话。
+
+SSoT 确立了**严格对称的双向隔离防火墙**：
+
+```text
+存量代码 / 旧文档 / Git 历史
+   ──▶ [入站防火墙] ssot:hotspot + ssot:reader（滤除表字段/锁/重试/调用栈）
+   ──▶ [纯形式化核心] 主会话 + ssot-write-* + ssot:reviewer（100% 精确英文形式化原词，仅读写 .c4/.vdmsl/.qnt/requirements.md）
+   ──▶ [出站防火墙] ssot:presenter + ssot-present + explain.jargon=0（单向去专业化，仅写 explain/** 与 diff/**）
+   ──▶ [人类可视化工作台] 主会话独占常驻 ssot serve（100% 业务自然语言：系统架构 / 业务规则 / 协作流程 / 流程回放）
+```
+
+1. **入站隔离（`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`）**：主会话不接触业务代码、配置、旧文档或 git 历史。`ssot:hotspot` 运行 `ssot hotspots` 反推高频文件 → 修复 commit → issue/PR；`ssot:reader` 执行 **`dual-signal triage`**（`churn-hotspot` + 三类 `architectural locus`：`source-of-truth store`、跨模块 `value algebra`、`fault/concurrency boundary`），当场拦截实现细节与常规 CRUD。
+2. **规格与实现单向隔离 + `context-isolated review`（`ssot:reviewer`）**：所有写作与评审不读代码与测试；每个切片由全新 `ssot:reviewer` 独立盲审（结构切片仅看 `ssot render` PNG 做 `diagram-only review`；理论、契约、行为直审源码、作用域诊断与 `ssot eval`），首步执行 `minimal-admission` 与 `anti-overmodeling & anti-scope-creep` 审计，给出 4 级英文 `verdict`（`blocker` / `non-blocking` / `tooling-bug` / `human-decision`）。
+3. **存量手写概念提纯**：严禁自动源码转译或模型—代码一致性回验。存量候选规则须通过 5 项 **`abstraction & de-biasing checks`**（`boundary vocabulary`、`observational equivalence`、`nondeterministic relaxation`、`requirement provenance`、`accidental/legacy coupling isolation`）；`candidate legacy invariant` 严禁 AI 擅自写死或丢弃，须输出带 `positive/negative witness pair` 与 `minimal distinguishing trace` 的审核单交用户拍板。
+4. **出站隔离（`ssot:presenter` + `ssot-present` + `explain.jargon`）**：形式切片通过评审并 `git commit` 后，主会话派发 `ssot:presenter`（不授源码修改权，严禁启停 `ssot serve`），仅经 `ssot explain write`/`prune` 与 `ssot diff` CLI 将形式语义单向转译为彻底去专业化的业务表达落盘至 `<design>/explain/**` 与 `<design>/diff/**`，由 5 类禁词防火墙（`explain.jargon = 0`）把关；主会话常驻的 `ssot serve` 自动热更新呈现给人类读者。
+
+全部 15 张工卡顶部均声明 6 栏英文接口表（**`Input`、`Read`、`Write`、`Run`、`Output`、`Escalate`**），并在交付前通过 `ssot check <design> --view <V> --guard-base <start-rev>` 执行 `write-scope guard`；发现上游缺失或错位时严禁越权修补，必须 `escalate` 回上游切片。
+
+---
+
+## 五、单向验证链、双向隔离与仓库概览
+
+### 三层载体与 `top-down DAG` 单向生成链
 
 | 层 | 载体 | 文件 | 回答什么 |
 |---|---|---|---|
-| 结构 | LikeC4 | `design/structure/*.c4` | 按 C4 逐层放大的架构图：人、系统、容器与数据存储、组件，谁调用谁，部署与信任边界 |
-| 理论与盒子 | VDM-SL | `design/theory/<模块名>.vdmsl` 与 `design/contract/<元素 fqn>.vdmsl` | 纯理论（`Span(Set)`）：跨盒子共用的无状态值代数、类型 `inv`、纯折叠/推导与 `law_*` 代数定律（零 `state`/`operations`，不绑 C4）；契约盒子（`Span(Graph)`）：带 `#contract` 的底层元素（1:1）——导出端口、线上的类型、自身反馈线（`state`）与端口上的 `pre`/`post`/`inv` |
-| 接线 | Quint | `design/behavior/<模块名>.qnt` | 围绕一个具体担心把盒子接成 String Diagram：带延迟的线、跨盒子的先后与收束、可观察线上的 `safety` 与 `witness*` 覆盖目标 |
-
-下层只在经过深入判断决定写下时才存在，存在时严格对照上层单向验证：
+| Structure | LikeC4 | `design/structure/*.c4` | C4 逐层放大架构图：`actor`、`system`、`container`、`store`、`component`、调用方向、部署与信任边界 |
+| Theory & Contract | VDM-SL | `design/theory/<M>.vdmsl` 与 `design/contract/<fqn>.vdmsl` | `theory module`：跨模块无状态值代数、类型 `inv`、纯函数与 `law_*`（零 `state`/`operations`，不绑 C4）；`contract module`：叶子 `#contract`（1:1）的 `exported operation`/`function`、`module state`、`frame condition` 与 `pre`/`post`/`inv` |
+| Behavior | Quint | `design/behavior/<M>.qnt` | 围绕单个 `falsifiable hazard` 的 `orthogonal state decomposition`、`causal step chaining`、崩溃 `epoch_<id>`、`safety` 与 `reachability witness` |
 
 ```text
-LikeC4 (structure/*.c4) ──gen──▶ .gen/structure.json（元素树、视图、带 #contract 的底层元素与模块名）
-                                     │ 一个带 #contract 的底层元素 1:1 对应 contract/<fqn>.vdmsl
-VDM 理论 (theory/<module>.vdmsl，纯类型/inv/值/函数/定律，无 state/operations，不绑 C4)
-  │ import（单向无环：理论只可 import 理论；盒子可 import 理论与其他盒子）
+LikeC4 (structure/*.c4) ──gen──▶ .gen/structure.json（元素树、视图、#contract 叶子与模块名）
+                                     │ 1:1 #contract 叶子 ↔ contract/<fqn>.vdmsl
+VDM theory (theory/<M>.vdmsl，纯类型/inv/值/函数/law_*，零 state/operations，不绑 C4)
+  │ import（无环：theory 只可 import theory；contract 遵守 foundation-to-domain acyclic dependency）
   ▼
-VDM 盒子 (contract/<fqn>.vdmsl) ──gen──▶ .gen/contract.qnt（盒子状态/Call、按需可达的可映射理论类型、导出函数的模型表类型、可翻译的显式函数；只读）
+VDM contract (contract/<fqn>.vdmsl) ──gen──▶ .gen/contract.qnt（contract state/Call、on-demand lowering 可达理论类型、FnGraph_<fn>、可 lower 显式函数；只读）
                                      │ import
-Quint 接线 (behavior/*.qnt) ──回放──▶ 轨迹中每次契约调用与每张模型表，在原样 VDM（理论 + 盒子）中求值检验 pre / post / inv、frame 与函数值
+Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call 与 FnGraph_<fn> 在原样 VDM 中求值检验 pre / post / inv、frame condition 与函数值
 ```
 
-需求清单 `design/requirements.md` 独立于三层载体：每条需求是一个 `-` 列表项，以 `REQ-<编号>` 记录用户原文，只编号、不改写；原文可以接着写在后面缩进的非列表行上，顶层用 `*` 或 `+` 写的 `REQ-` 行报 `requirement.format`。每条需求下用缩进的归属行记下它现在由谁回答，只写归属，不写理由或变化过程：
+需求清单 `design/requirements.md` 独立于三层载体：每条需求为顶层 `- REQ-<n> <text>` 原文列表项，下挂英文 `traceability allocation` 行（`- all: <targets>` 或 `- "<verbatim excerpt>": <targets>`），`allocation target` 取 `structure`、`theory`、`contract`、`behavior`、`code`、`unformalized`：
 
 ```markdown
 - REQ-7 买家可以取消订单，取消后库存要释放，取消结果要通知买家
-  - 「库存要释放」：契约、接线
-  - 「通知买家」：尚未形式化
+  - "库存要释放": contract, behavior
+  - "通知买家": unformalized
 ```
 
-片段是 `全部` 或逐字出现在原文里的「…」；回答方取 `结构`（图上看得出）、`理论`、`契约`、`接线`（由某份纯理论、某个盒子或某张接线图兑现）、`代码`（标准范式，不建模）与 `尚未形式化`（还没有写出任何解释）。编号只附在确实兑现它、且确有决定的 VDM 定义或 Quint 声明（含 Quint 的 `module` 行）上方，不附在没有 `inv` 的 `= token` 类型上，也不附在体为 `is not yet specified` 且既无 `pre` 也无 `post` 的定义上，并且按整词识别（`PREREQ-3` 不带编号）；标了 `理论`、`契约` 或 `接线` 的需求在对应载体里有带编号的定义，带编号的定义所在的载体也都在这条需求下标出（`requirement.*`）。片段的划分与 `结构`、`代码`、`尚未形式化` 由 `ssot-requirement` 写；写作切片写下或去掉编号时，在同一个切片里把自己的载体加进或移出它所兑现的那个片段的回答方，原文与片段不改。没有 `requirements.md` 的设计不做需求检查。完整示例见 [`skills/ssot/references/example/`](skills/ssot/references/example/README.md)，方法论与学术文献出处见 [`sources.md`](skills/ssot/references/sources.md)。
+需求编号仅紧贴附着在真正施加约束的 VDM/Quint 声明上方，严禁 `vacuous tagging`（`requirement.anchor`）；`traceability allocation` 与载体锚点双向校验（`requirement.allocation`）。完整示例见 [`skills/ssot/references/example/`](skills/ssot/references/example/README.md)，文献出处见 [`sources.md`](skills/ssot/references/sources.md)。
 
-### 解释变体
+### `precisification family`（`supervaluation`）
 
-设计者还没选定的答案写成解释变体：文件名形如 `<文件名>@<解释名>.<扩展名>` 的文件，是 `<文件名>.<扩展名>` 在这个解释下的变体。变体只适用于 `ssot` 读取的设计源文件：`structure/` 下的 LikeC4 文件、`theory/` 与 `contract/` 下的 `.vdmsl`、`behavior/` 下的 `.qnt`，以及 `explain/` 下的 `.json`（`requirements.md` 没有变体，各解释共用）。其他文件名里的 `@`（如图片或 `.gen/` 下的派生文件）没有特殊含义，不定义解释；悬空的或指向目录的符号链接不跟随。解释名在整份设计里共享，同名变体组成一套，没有变体的文件在所有解释里共用；两个只差字母大小写、或得出同一个 `ssot serve` 页面名的解释名报 `reading.name`。每个变体只写一种解释，不在模块里按解释分支，解释族不进任何一种语言。工具对每个解释把整份设计物化一次，单向链在每个解释内部照常成立：
+尚未选定的 `vague` 设计点写成 `@<precisification>` 变体文件（`<base>@<precisification>.<ext>`），适用于 `structure/`、`theory/`、`contract/`、`behavior/` 与 `explain/`（`requirements.md` 全员共用，建变体报 `precisification.name`）。工具为每个 `precisification` 独立 `materialize` 完整设计：
 
-- `ssot check` 与 `ssot status` 自动逐个解释运行。同一条诊断只报一次，行尾标 `（全部解释）` 或 `（仅解释 a、b）`；几个解释在一组变体的同一位置报出的同一条诊断合并成一条，列出每个解释的源文件（来自同一个文件时只列一次）；诊断、`ssot explain check` 与 `ssot serve` 页面里的位置一律指向设计里的源文件，变体用它的变体文件名。`ssot status` 同样把各解释里技能、范围与原因都相同的前沿合并成一条，它的解释是解释名列表或 `全部`。在全部解释下成立的结论在人做出选择之后依然有效。每个解释自身必须自洽：只在部分解释出现的 error 是那几个解释写错了，在它们的变体里修；它说明某个解释守不住各解释共同承担的需求时，作为删掉这个解释的理由交给人。区分各解释的场景，是只在部分解释出现的 info，以及同一输入在各解释的示例图上得出的不同结果。`--reading <解释名>` 只查一个解释。
-- `ssot gen` 为每个解释各写一份 `.gen/contract@<解释名>.qnt` 与 `.gen/structure@<解释名>.json`；设计没有解释时，删掉过期的 `.gen/*@<解释名>.*` 文件。
-- `ssot render`、`ssot serve`、`ssot eval`、`ssot gherkin` 与 `ssot explain` 必须加 `--reading <解释名>`；`ssot serve --reading <解释名>` 写出的页面是 `html/ssot-<设计目录>--<解释名>`。
-- 人选定一个解释时，删掉落选的变体，不留记录。解释集合由变体文件名里出现的解释名构成，所以整份设计只剩一个解释时，把它的变体改名为共用文件，设计里不再有这个解释名。`ssot changes` 把去掉的解释报为消解、新增的解释报为放宽。
+- `ssot check` 与 `ssot status` 自动逐个 `precisification` 运行并合并同位诊断（附 `[all precisifications]` 或 `[precisifications: ...]`）；传 `--precisification <name>`（短别名 `--prec <name>`）可只查单个。
+- `ssot gen` 自动生成 `.gen/structure@<name>.json` 与 `.gen/contract@<name>.qnt` 并清理陈旧文件。
+- `ssot render`、`ssot serve`、`ssot eval`、`ssot gherkin`、`ssot explain` 与 `ssot diff` 必传 `--precisification <name>`（或 `--prec <name>`）。
+- 用户选定后执行 `resolve`：删掉落选变体，仅剩一个时重命名为共用文件并重跑 `ssot gen`；`ssot changes` 分别定类为 `precisification-resolved` / `precisification-added`。
 
-### 诊断
+### 60 项诊断
 
-`ssot check` 的诊断分三级。**error** 是能确证的错误，必须修，包括需求清单的格式、归属与编号锚点（`requirement.format`、`requirement.answer`、`requirement.anchor`）、不合规则的变体文件名或冲突的解释名（`reading.name`）、直接应用隐式函数（`spec.implicit`）、QuickCheck 找到反例（`contract.po`）、全量检查中 `step` 0 次命中的悬空死动作（`behavior.dead-action`），以及回放发现的调用或模型表不符（`replay.*`，含 `replay.model`）。**warning** 不让检查失败，其中只有 `resource.deadline` 改变退出码。**info** 是交给评审判断的提示：没有归属行或标为 `尚未形式化` 的需求（`hint.requirement-unanswered`、`hint.requirement-unformalized`）、翻译不了的显式函数（`gen.function`），以及两类不确定——`po.unknown` 是认识上的未知（工具既没有证明，也没有找到反例），`spec.loose` 是语义上的未定（规格对同一输入允许两个不同结果，附一对见证）；前者是工具的局限，后者是规格的内容。
+`ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.name`、`struct.*`（含 `struct.vocab-leak`）、`vdm.import-cycle`、`po.{failed,space-exceeded}`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、`po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
 
-### Skill 树
+### Skill 树与 4 个隔离子代理
 
-| 层 | Skill | 职责 |
+| 层 | Skill / Agent | 职责 |
 |---|---|---|
-| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心总纲：三种状态（模糊、未定、已定）与解释变体、三载体定位（结构、VDM 理论与盒子、接线）、默认不可见、存量逆向提纯底线、深度与精度两条轴、skill 组合协议、命令与诊断准则 |
-| 核心 | [`ssot-judge`](skills/ssot-judge/SKILL.md) | 对一个位置或一项候选担心（含热点 commit/issue 溯源）按深入三问与存量去具体化五问判断停在原处、写纯理论、写盒子还是写接线，判定模糊/未定/已定、输出暧昧候选最短区分场景审核单并定精度 |
-| 核心 | [`ssot-requirement`](skills/ssot-requirement/SKILL.md) | 编号收录一条需求原文，记下它各片段当前由谁回答，写出领域性质论证，并在同一次调用内完成深入判断 |
-| 核心 | [`ssot-iterate`](skills/ssot-iterate/SKILL.md) | 日常迭代补充：随代码落地结合 [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md) 与 [`ssot:reader`](skills/ssot/agents/ssot-reader.md) 勘探局部范围，判断哪些增量进入或更新 SSoT、哪些留在代码里 |
-| 核心 | [`ssot-migrate`](skills/ssot-migrate/SKILL.md) | 存量项目迁移（`ssot-iterate` 的全景放大版）：勘探全局立起 C4 基线，以“核心本体支点 + 全仓 commit/issue 热点”双信号掐尖，将存量模块分流为停在 C4 或排入 `ssot-iterate` |
-| 核心 | [`ssot-align`](skills/ssot-align/SKILL.md) | 已有 SSoT 产物的现行规范对齐：只看设计产物本身、不查 SSoT 历史也不读业务代码，先排解遮蔽与硬错误，再按六维检出语义与呈现漂移，输出单向链切片任务单、变更守恒检查与全量盲审闭环 |
-| 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三种载体各自的写法、惯用法、工具拒绝规则与评审判据 |
-| 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个结构层级、部署视图、纯 VDM 理论、VDM 盒子或 Quint 接线切片 |
-| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 对单个切片执行盲审（由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 承载）：结构切片只审 C4 渲染图，理论/契约/行为切片审源码与 `ssot eval`，双向守住“不过度建模”减法审计与默认留白护栏 |
+| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、编排协议、CLI 与 60 项诊断准则 |
+| 判断与准入 | [`ssot-judge`](skills/ssot-judge/SKILL.md)、[`ssot-requirement`](skills/ssot-requirement/SKILL.md)、[`ssot-iterate`](skills/ssot-iterate/SKILL.md)、[`ssot-migrate`](skills/ssot-migrate/SKILL.md)、[`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria` 与 `abstraction & de-biasing checks`、需求 `traceability allocation`、日常迭代与存量迁移 `dual-signal triage`、已有 SSoT 六维对齐审计 |
+| 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering`、工具硬拒绝与自查清单 |
+| 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片 |
+| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 执行 `context-isolated review`（结构为 `diagram-only review`，其余审源码与 `ssot eval`），守住 `minimal-admission` 与 4 级英文 `verdict` |
+| 出站呈现 | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | 出站隔离子代理：只读形式载体，经 `ssot explain`/`ssot diff`/`ssot gherkin` 生成去专业化人类呈现层并确保 `explain.jargon = 0` |
+| 入站勘探 | [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md)、[`ssot:reader`](skills/ssot/agents/ssot-reader.md) | 入站隔离子代理：反推 git 热点并滤除业务代码实现细节 |
 
-### 命令
+### CLI 命令
 
-`ssot --help` 列出全部命令以及共用的参数校验、退出码、临时目录与信号规则；`ssot <命令> --help`（也可用 `-h` 或 `ssot help <命令>`）打印该命令的用法、选项、参数约束与退出码。
+`ssot --help` 与 `ssot <command> --help` 输出完整用法、选项、参数校验与退出码：
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装检查与渲染工具链，并将 `ssot` 放入 `PATH` |
+| `ssot setup` | 安装验证与渲染工具链，将 `ssot` 链入 `PATH` |
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
-| `ssot check` | 全量检查设计：需求清单、三种载体、`.gen/` 新鲜度、模拟、覆盖目标、轨迹回放与证明义务 |
-| `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，列出 `<路径>\t<id>` |
-| `ssot serve` | 把面向人读的图写成 Artideck 交互页面，设计文件改动后自动重画；`--lang en` 写出英文页面（`html/ssot-<设计目录>--en`），叠加 `<design>/explain/en/` 下的英文讲解 |
+| `ssot check` | 全量或 `--view <V>` 切片检查（支持 `--guard-base <rev>` 越界核对与 `--prec <name>`） |
+| `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，供 `diagram-only review` |
+| `ssot serve` | 主会话独占：启动去专业化 Artideck 人类工作台并热更新（支持 `--lang en` 与 `--prec <name>`） |
 | `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
-| `ssot explain` | 核查、写入与清理 `<design>/explain/` 中的讲解；加 `--lang en` 时处理 `<design>/explain/en/` 下的英文讲解 |
-| `ssot eval` | 在原样 VDM 规格中对表达式求值 |
-| `ssot status` | 报告下一步要做的 `{skill, scope, reason}`，或说明没有前沿 |
-| `ssot changes` | 给某个 git 版本之后的每处设计改动定类，并列出受影响的下游 |
-| `ssot hotspots` | 统计高频改动文件与协同改动对，反推到修复 commit 与 issue/PR |
+| `ssot explain` | `ssot:presenter` 专用：`check --pending`、`write <theory\|contract\|behavior>`、`prune` 与 `explain.jargon` 门禁 |
+| `ssot diff` | `ssot:presenter` 专用：`--base <rev> --plan --json` 探测差异并以三态 `{removed, added, changed}` 落盘 `design/diff/` |
+| `ssot eval` | 在原样 VDM 规格中求值（构造反例、核对显式函数 `test oracle` 与 `law_*`） |
+| `ssot status` | 全量检查并输出结构化 `frontier`（`{kind, skill, target, reason}`，支持 `--json`） |
+| `ssot changes` | 对比 `--base <rev>` 分类 11 项英文 `ChangeKind` 并列出受影响下游 |
+| `ssot hotspots` | 统计高频改动文件与协同改动对，反推修复 commit 与 issue/PR |
 
 ---
 
 ## 六、开放的领域问题
 
-SSoT 当前的验证链解决了从宏观拓扑、单盒子消极约束到单担心动态接线的单向闭环，但在形式化方法与规格工程领域仍有几类尚未解决的开放问题（相关文献见 [`sources.md`](skills/ssot/references/sources.md)「理论参考」）：
+SSoT 当前验证链闭合了从宏观拓扑、单模块 `safety constraint` 到单 hazard 并发组合的单向闭环，但以下问题仍属开放研究域（背景文献见 [`sources.md`](skills/ssot/references/sources.md)）：
 
-- **跨层回放是有界安全性精化，而非全状态空间精化证明：** 在接线层，契约盒子的 `state` 属于内部状态，工具通过 `behavior.call` 约束它在非本盒子 `Call` 步骤保持口吃不变（stuttering），再由 `replay.*` 对模拟采样的轨迹逐调用核验 VDM 的 `pre`/`post`/`inv` 与帧条件。这构成了采样轨迹上的有界安全性精化检验，并不构成对整个可达状态空间的全量精化证明；此外，隐式操作的 `post` 关系在接线侧仍需手写可执行的反馈线推进步骤并依赖回放兜底（只有已定的显式 VDM 函数由 `ssot gen` 自动翻译）。
-- **活性、公平性与最终收束的盲区：** 许多跨边界担心本质上关乎活性（liveness）——例如崩溃重启、取消或撤回之后，系统必须在所有合理调度下*最终*收束。当前接线验证以 `safety` 不变式守住“坏状态不发生”，以 `witness*` 覆盖目标证明“存在至少一条到达关键交错或收束的路径”，二者都无法排除无限重试、饥饿或活锁（例如调用方反复发出失败请求而永不完成）。在形式化规格中，活性性质在组合下还依赖显式的公平性假设与机器封闭性（machine-closed），不能像安全性那样直接沿有限前缀归纳组合。
-- **行为层跨担心组合与开放子协议复用：** SSoT 将多个 VDM 契约盒子接进围绕单个担心的 Quint 模块，既避开了把全系统焊成一份巨型时序规格的困境，也通过集合与映射参数化自然处理了一对多（1-to-N）实体实例。但**多个 Quint 行为模块之间如何组合**、以及如何把跨担心共用的交互模式抽成可独立验证的*开放*行为子协议（区分内部状态与外部通信边界、经外包环境夹具封闭验证后再组合到上层接线并保住其性质），目前仍是开放问题。当前每个可运行接线模块都是彼此独立的封闭模块，系统存在多个共用同一批盒子的担心时，要么在多个接线之间重复维护推进逻辑，要么容易把过多担心塞进同一张大型接线图。
+- **跨层 replay 是有界安全性精化，而非全状态空间精化证明：** 在行为层，`contract state variable` 通过 `behavior.call` 在非本模块 `Call` 步骤保持 `stuttering invariance`，再由 `replay.*` 对采样 trace 逐调用核验 VDM `pre`/`post`/`inv` 与 `frame condition`。这构成采样轨迹上的有界安全性精化检验，而非全可达状态空间完备证明；隐式操作的 `post` 仍需在 Quint 侧手写可执行状态推进并靠 replay 兜底。
+- **活性、公平性与最终收束的盲区：** 许多跨边界 hazard 本质上是活性（liveness）性质——崩溃重启、取消或撤回后在所有合理调度下*最终*收束。当前 `safety` + `reachability witness` 无法排除无限重试、饥饿或活锁；活性组合依赖显式公平性假设与 machine-closure。
+- **行为层跨 hazard 组合与开放子协议复用：** 多个 Quint `behavior module` 之间的组合，以及将共用交互模式抽为可独立验证的开放子协议（分离内部状态与外部通道、经外包环境夹具封闭验证后再组合并保性质），仍是开放问题。
 
 ---
 
 ## 七、展望：走向测试规格生成，而非代码 1:1 证明
 
-SSoT 当前验证的是设计模型自身的单向自洽，刻意将规格与实现代码单向隔离。沿着这条脉络往下走，SSoT 与实现代码衔接的下一步**必定不是代码 1:1 形式化证明或代码生成，而是测试规格生成**。
+SSoT 验证的是设计模型自身的单向自洽，并刻意与实现代码隔离。SSoT 衔接生产代码的下一步**不是代码 1:1 形式化证明或代码生成，而是测试规格生成**。
 
-SSoT 的内容物本身是带留白的局部设计规格（`token`、`is not yet specified`、隐式 `pre`/`post`、`po.unknown`、`spec.loose` 以及只覆盖具体担心的局部接线），它不构成完备的数学定理，也不适合当作已完备证明让实现代码照抄。刻意让 SSoT 的下游产物向 BDD 行为规约靠拢（`ssot gherkin` 只是第一步），背后有三个根本原因：
+SSoT 持有的是带 `intentional underspecification` 的局部设计规格（`token`、`is not yet specified`、隐式 `pre`/`post`、`po.inconclusive`、`spec.loose` 与单 hazard 行为模型）。下游向 BDD 与高信号测试规格靠拢（`ssot gherkin` 是第一步），有三个根本原因：
 
-1. **描述适合描述测试，不适合描述实现。** 规格应当只锁定通过外部端口可观察到的结果关系与不变量（做什么），而代码实现取决于数据结构布局、并发同步原语、缓存、重试与调度（怎么做）。让规格 1:1 贴合实现必然引入实现偏差；反过来，黑盒契约测试、BDD 验收测试与故障注入集成测试的观察面，与 SSoT 规格的抽象边界天然同构。
-2. **形式规格与工程语言的类型系统差别太大。** VDM-SL 的有限集合、数学映射、带任意一阶谓词的 `inv` 子类型、不透明 `token` 与非确定并类型，与主流工程语言的运行时类型系统之间存在显著鸿沟。强行做代码 1:1 证明或代码提取，要么迫使生产代码缩进极窄的可验证子集，要么依赖厚重且易失真的跨语言翻译层；而在测试边界，只需要一层极薄的测试适配器把数学身份、前置输入、后置预言机（oracle）与动作步骤绑定到真实系统入口，生产代码的内部类型与实现结构得以完全自由。
-3. **即便证明了代码符合规格，也无法替代真实运行测试。** 在工程实践中，已证明正确的代码依然可能因环境假设在现实中不成立、规格本身漏掉了真正需要的行为、两个各自证对的模块在真实环境中集成出错，或性能等外部维度不可用而失效。与其滑向“只证代码、不验现场”的形式化剧场，不如把规格转化为运行在真实代码与真实依赖上的测试规格，一次同时检验实现行为、环境假设与运行时表现。
+1. **规格适合描述测试，不适合描述实现。** 规格只锁定外部可观察的结果关系与 `invariant`（做什么），而代码取决于数据结构、同步原语、缓存、重试与调度（怎么做）。黑盒契约测试、BDD 验收测试与故障注入集成测试的观察面与 SSoT 抽象边界天然同构。
+2. **形式规格与工程语言的类型系统鸿沟过大。** VDM-SL 的有限集合、数学映射、带一阶谓词的 `inv` 子类型、不透明 `token` 与非确定 `union type` 远异于主流工程语言类型系统；在测试边界只需极薄的适配器绑定身份、输入与关系型 `test oracle`，生产代码架构得以保持自由。
+3. **局部代码证明无法替代真实运行测试。** 即便代码相对规格证毕，仍可能因 `domain assumption` 失效、规格遗漏、真实集成偏差或性能退化而失败；将规格投影为运行在真实代码上的测试规格，可一次同时检验实现行为、`domain assumption` 与运行时表现。
 
-更重要的是，SSoT 划分的**三种状态**无法直接生成代码，却能无损落入测试规格：
+SSoT 的 **`specification determinacy`** 无法直接生成实现代码，却能无损投影为测试规格：
 
-| SSoT 状态 | 在测试规格中的落点 |
+| `specification determinacy` | 在测试规格中的落点 |
 |---|---|
-| 已定（显式函数、唯一 `post`） | 确定性期望值断言 |
-| 未定：实现者的自由（`token`、隐式 `pre`/`post`、`law_*`） | 关系型预言机（oracle）与代数性质断言——不规定实现挑选哪个具体值，只裁决结果满足 `post` 与定律 |
-| 未定：环境的自由（隐式操作 `or` 分支、崩溃与乱序环境盒子） | 对端桩与故障注入矩阵——驱动被测实现覆盖全部可观察结局分支与故障场景 |
-| 模糊（解释变体） | 区分输入与待定验收边界——在人做出选择前显式标出依赖决定的测试分支 |
+| `determined`（显式函数、唯一 `post`） | 确定性期望值断言 |
+| `implementation-defined`（`token`、隐式 `pre`/`post`、`law_*`） | 关系型 `test oracle` 与代数性质断言——不限定实现挑哪个值，只裁决结果满足 `post` 与定律 |
+| `nondeterministic`（隐式操作 `or` 分支、崩溃与乱序 `environment actor`） | 对端桩与故障注入矩阵——驱动被测系统覆盖全部可观察 `result variant` 与故障场景 |
+| `vague`（`precisification family`） | 区分输入与待定验收边界——在用户 `resolve` 前显式标出依赖决策的测试分支 |
 
-因此，SSoT 下一步在下游要生成的不是脆弱的代码脚手架，而是三类直接源自形式载体的高信号测试规格：
-
-- **契约边界用例与负向测试清单（源自 VDM 示例图）：** 从最小场景枚举直接导出合法等价类、每条 `pre` 的最小拒收反例，以及每条 `post` 与状态 `inv` 明确禁止的错误结果。
-- **属性测试（PBT）定律与合法输入约束（源自 VDM 纯理论）：** 将跨盒子值代数的类型 `inv` 与 `law_*` 代数定律投影为属性测试的输入约束与通用断言。
-- **并发与故障注入的确定性调度剧本（源自 Quint 最短因果切片轨迹）：** 将带参与方归属、`run_*` 崩溃重启断层与旧代次晚到消息的 ITF 轨迹投影为可复现的并发与故障注入测试序列，补齐纯自然语言 BDD 难以精准表达异步交错时序的短板。
+因此，SSoT 下游将直接从形式载体导出三类高信号测试规格：源自操作示例的契约边界与负向测试矩阵、源自 `theory module` 类型 `inv` 与 `law_*` 的属性测试（PBT）约束与定律断言，以及源自 Quint 最短因果切片 ITF trace（含 `epoch_<id>` 崩溃断层与旧代次在途消息）的确定性并发与故障注入测试剧本。

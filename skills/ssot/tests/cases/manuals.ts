@@ -26,7 +26,7 @@ interface ManualSpec {
   readonly maxParaChars?: number;
   readonly maxXrefs?: number;
   readonly requireTopWarningLines?: number;
-  readonly allowAcademicTerms?: boolean;
+  readonly allowCategoryTheoryTerms?: boolean;
   readonly skillName?: string;
   readonly hide?: boolean;
 }
@@ -77,7 +77,24 @@ interface CliOptions {
 const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
 const AGENTS_MD_PATH = "AGENTS.md";
 const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
-const EXTRA_CHECKED_PATHS = new Set<string>([AGENTS_MD_PATH, EXAMPLE_README_PATH]);
+const PRESENT_CARD_PATH = "skills/ssot-present/SKILL.md";
+const PRESENTER_AGENT_PATH = "skills/ssot/agents/ssot-presenter.md";
+const SERVE_EXPLAIN_PATH = "skills/ssot/references/serve-and-explain.md";
+const FACADE_DOC_PATHS = [
+  "CLAUDE.md",
+  "PRODUCT.md",
+  "DESIGN.md",
+  "README.zh-CN.md",
+  "README.md",
+] as const;
+const FACADE_DOC_SET = new Set<string>(FACADE_DOC_PATHS);
+const EXTRA_CHECKED_PATHS = new Set<string>([AGENTS_MD_PATH, EXAMPLE_README_PATH, ...FACADE_DOC_PATHS]);
+const HUMAN_JARGON_EXEMPT_FILES = new Set<string>([
+  PRESENT_CARD_PATH,
+  PRESENTER_AGENT_PATH,
+  SERVE_EXPLAIN_PATH,
+]);
+const CLI_COMMANDS: readonly string[] = Array.from(new Set<string>([...HELP_TOPICS, "diff"]));
 
 const REGISTRY: readonly ManualSpec[] = [
   {
@@ -102,7 +119,7 @@ const REGISTRY: readonly ManualSpec[] = [
     requiredSections: ["GLOS-1", "GLOS-2", "GLOS-3", "GLOS-4"],
     maxCellChars: 220,
     maxParaChars: 280,
-    allowAcademicTerms: true,
+    allowCategoryTheoryTerms: true,
   },
   {
     path: "skills/ssot/references/cli-reference.md",
@@ -148,7 +165,7 @@ const REGISTRY: readonly ManualSpec[] = [
     requiredSections: ["RAT-1", "RAT-2", "RAT-3", "RAT-4", "RAT-5"],
     maxCellChars: 240,
     maxParaChars: 300,
-    allowAcademicTerms: true,
+    allowCategoryTheoryTerms: true,
   },
   {
     path: "skills/ssot/references/setup.md",
@@ -329,6 +346,19 @@ const REGISTRY: readonly ManualSpec[] = [
     hide: true,
   },
   {
+    path: PRESENT_CARD_PATH,
+    wave: 3,
+    prefix: "PRES",
+    kind: "task-card",
+    requiredSections: ["PRES-1", "PRES-2", "PRES-3", "PRES-4", "PRES-5"],
+    maxDescChars: 160,
+    maxCellChars: 220,
+    maxParaChars: 280,
+    maxXrefs: 14,
+    skillName: "ssot-present",
+    hide: true,
+  },
+  {
     path: "skills/ssot-verify-structure/SKILL.md",
     wave: 3,
     prefix: "VSTR",
@@ -410,6 +440,16 @@ const REGISTRY: readonly ManualSpec[] = [
     maxCellChars: 220,
     maxParaChars: 280,
   },
+  {
+    path: PRESENTER_AGENT_PATH,
+    wave: 3,
+    prefix: "AGENT",
+    kind: "agent",
+    requiredSections: [],
+    maxDescChars: 160,
+    maxCellChars: 220,
+    maxParaChars: 280,
+  },
 ];
 
 const REGISTRY_BY_PATH = new Map<string, ManualSpec>(REGISTRY.map((s) => [s.path, s]));
@@ -417,11 +457,13 @@ const REGISTRY_BY_PREFIX = new Map<string, ManualSpec>(
   REGISTRY.filter((s) => s.prefix !== "AGENT").map((s) => [s.prefix, s]),
 );
 
-const ATA_TOKEN_RE =
-  /\b(SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|ALN|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-(\d+(?:\.\d+)?)\b/g;
+const ATA_PREFIX_PATTERN = REGISTRY.filter((s) => s.prefix !== "AGENT")
+  .map((s) => s.prefix)
+  .join("|");
 
-const HEADING_ATA_RE =
-  /^(#{2,3})\s+((?:SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|ALN|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-\d+(?:\.\d+)?)\b/;
+const ATA_TOKEN_RE = new RegExp(`\\b(${ATA_PREFIX_PATTERN})-(\\d+(?:\\.\\d+)?)\\b`, "g");
+
+const HEADING_ATA_RE = new RegExp(`^(#{2,3})\\s+((?:${ATA_PREFIX_PATTERN})-\\d+(?:\\.\\d+)?)\\b`);
 
 const LEGACY_REFS: readonly { readonly re: RegExp; readonly label: string }[] = [
   { re: /第\s*[0-9一二三四五六七八九十]+\s*节/, label: "legacy section ref (第X节)" },
@@ -452,24 +494,66 @@ const SYNONYM_BANNED: readonly { readonly re: RegExp; readonly label: string }[]
   { re: /决策人/, label: "banned term: 决策人 (use 用户)" },
   { re: /读图的人|读图人|普通读者/, label: "banned term: 读图的人/读图人/普通读者 (use 读者/用户)" },
   { re: /主代理/, label: "banned term: 主代理 (use 主会话)" },
-  { re: /例子板|例子图/, label: "banned term: 例子板/例子图 (use 示例图)" },
-  { re: /契约盒子/, label: "banned term: 契约盒子 (use 契约模块)" },
-  { re: /行为一侧的盒子/, label: "banned term: 行为一侧的盒子 (use 行为节点)" },
-  { re: /纯 VDM 理论/, label: "banned term: 纯 VDM 理论 (use 理论模块)" },
-  { re: /Call\s*变体|结局变体|构造变体/, label: "banned term: Call变体/结局变体/构造变体 (use Call 分支/结局分支/构造分支)" },
-  { re: /diff\s*补丁/, label: "banned term: diff 补丁 (use 对照补丁)" },
+  { re: /例子板|例子图/, label: "banned term: 例子板/例子图 (use examples:<M>)" },
+  { re: /纯 VDM 理论/, label: "banned term: 纯 VDM 理论 (use theory module)" },
+];
+
+const PSEUDO_TRANSLATION_BANNED: readonly { readonly re: RegExp; readonly label: string }[] = [
+  { re: /解释变体|解释族/, label: "pseudo-translation: 解释变体/解释族 (use precisification / precisification family)" },
+  { re: /口吃不变/, label: "pseudo-translation: 口吃不变 (use stuttering invariance)" },
+  { re: /按需降级/, label: "pseudo-translation: 按需降级 (use on-demand lowering)" },
+  { re: /结构编码/, label: "pseudo-translation: 结构编码 (use underlying-type lowering / uninterpreted token)" },
+  { re: /引号值|引号类型/, label: "pseudo-translation: 引号值/引号类型 (use quote literal / quote type)" },
+  { re: /并类型/, label: "pseudo-translation: 并类型 (use union type / tagged union)" },
+  { re: /模型表/, label: "pseudo-translation: 模型表 (use function interpretation / FnGraph_<fn>)" },
+  { re: /契约偏差/, label: "pseudo-translation: 契约偏差 (use implementation bias)" },
+  { re: /消极约束/, label: "pseudo-translation: 消极约束 (use safety constraint)" },
+  {
+    re: /反馈线|带延迟的线|拆线|凭据线|传递线|在途线|可观察线|线上数据/,
+    label: "plumber metaphor: 反馈线/拆线/在途线等 (use module state / orthogonal state decomposition / causal token / in-flight message channel)",
+  },
+  {
+    re: /行为节点|行为一侧的盒子|契约盒子/,
+    label: "plumber metaphor: 行为节点/行为一侧的盒子/契约盒子 (use participant / contract module)",
+  },
+  { re: /环境神谕|预言机/, label: "pseudo-translation: 环境神谕/预言机 (use nondeterministic environment / test oracle)" },
+  { re: /反凑数|自报布尔/, label: "colloquial jargon: 反凑数/自报布尔 (use fudge factor / caller-asserted boolean predicate)" },
+  { re: /悬空死动作|悬空动作/, label: "colloquial jargon: 悬空死动作/悬空动作 (use dead action)" },
+  { re: /凑绿灯/, label: "colloquial jargon: 凑绿灯 (use vacuous pass / vacuity)" },
+  { re: /黑盒坍缩|主从定界/, label: "colloquial jargon: 黑盒坍缩/主从定界 (use unexpanded monolith black-box / SuD scoping)" },
+  { re: /去具体化/, label: "colloquial jargon: 去具体化 (use abstraction & de-biasing checks)" },
+  { re: /双信号掐尖/, label: "colloquial jargon: 双信号掐尖 (use dual-signal triage)" },
+  { re: /存量暧昧/, label: "colloquial jargon: 存量暧昧 (use candidate legacy invariant)" },
+  { re: /折叠底座/, label: "colloquial jargon: 折叠底座 (use trusted computing base / TCB)" },
+];
+
+const FACADE_BANNED: readonly { readonly re: RegExp; readonly label: string }[] = [
+  { re: /契约盒子/, label: "deprecated facade term: 契约盒子" },
+  { re: /盒子层/, label: "deprecated facade term: 盒子层" },
+  { re: /Skill\s*盒子/i, label: "deprecated facade term: Skill 盒子" },
+  { re: /\bThe Box Layer\b/i, label: "deprecated facade term: The Box Layer" },
+  { re: /\bContract Box(?:es)?\b/i, label: "deprecated facade term: Contract Box" },
+  { re: /\bComposable Skill Boxes\b/i, label: "deprecated facade term: Composable Skill Boxes" },
+  { re: /\bstoryboards?\b/i, label: "deprecated facade term: storyboard" },
+  { re: /口吃不变/, label: "deprecated facade term: 口吃不变" },
+  { re: /契约偏差/, label: "deprecated facade term: 契约偏差" },
+  { re: /权威入口/, label: "deprecated facade term: 权威入口" },
 ];
 
 const STORYBOARD_RE = /去噪泳道故事板|去噪故事板/;
 const PURE_THEORY_RE = /纯理论(?!模块)/;
-const ACADEMIC_JARGON_RE = /Span\(Set\)|Span\(Graph\)|String Diagram|Anti-Fudge-Factor|Fudge Factor/;
+const CATEGORY_THEORY_ONLY_IN_RATIONALE_RE = /Span\(Set\)|Span\(Graph\)|String Diagram/;
+const OUTBOUND_EXPLAIN_WRITE_RE = /\bexplain\s+(?:write|prune|patch)\b|\bssot\s+diff\b/;
+const FORMAL_CARRIER_WRITE_RE = /\.(?:c4|vdmsl|qnt)\b|\brequirements(?:@[^`\s,，、；;)]*)?\.md\b/;
+const FORMAL_CLI_RUN_RE = /\bssot\s+(?:serve|check|gen|render|eval)\b/;
+const HUMAN_JARGON_CONTEXT_RE = /禁词|防火墙|黑话|explain\.jargon|去专业化/i;
 
-const INTERFACE_ROWS = ["输入", "可读", "可改", "可运行", "输出", "上抛"] as const;
-const SEVERITY_TAGS = ["阻塞", "非阻塞", "工具缺陷", "需用户拍板"] as const;
+const INTERFACE_ROWS = ["Input", "Read", "Write", "Run", "Output", "Escalate"] as const;
+const SEVERITY_TAGS = ["blocker", "non-blocking", "tooling-bug", "human-decision"] as const;
 
 const UI_QUOTE_ALLOWED_FILES = new Set([
   "skills/ssot/references/glossary.md",
-  "skills/ssot/references/serve-and-explain.md",
+  SERVE_EXPLAIN_PATH,
 ]);
 
 const LOWER_WRITE_CARDS = new Set([
@@ -488,42 +572,39 @@ const REQUIRED_CLAUSES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map
   [
     "skills/ssot/SKILL.md",
     [
-      "减法优先",
-      "严禁凭模块头自写承诺",
-      "无关处留白",
-      "禁判漏约束",
-      "严禁主次倒置",
-      "防黑盒坍缩",
-      "严禁用 `ssot render` 盲审静态图或散文流水账页替代 `ssot serve`",
-      "严禁绕过 `ssot explain`",
+      "minimal-admission",
+      "anti-overmodeling",
+      "scope inversion",
+      "unexpanded monolith black-box",
+      "ssot:presenter",
+      "ssot-present",
+      "ssot serve",
+      "ssot explain",
     ],
   ],
-  ["skills/ssot/agents/ssot-reviewer.md", ["双向反过度建模", "减法准入审查", "严禁凭模块头自写承诺", "严禁逼迫加码"]],
-  ["skills/ssot/agents/ssot-hotspot.md", ["核心内核子目录定向补跑", "ssot hotspots <子路径>"]],
-  ["skills/ssot-migrate/SKILL.md", ["主从定界（防主次倒置）与单体主容器防坍缩", "严禁跳过主容器只给外挂 `store` 建契约"]],
-  ["skills/ssot-iterate/SKILL.md", ["单体主容器粗粒度展开与主从分立（防黑盒坍缩）", "防单容器黑盒坍缩"]],
-  ["skills/ssot-c4/SKILL.md", ["主从定界与默认深度", "防主容器坍缩为单框黑盒"]],
   [
-    "skills/ssot-verify-structure/SKILL.md",
-    ["不过度下钻与防膨胀", "判 `阻塞`", "严禁要求继续拆分", "严禁主次倒置", "单体主容器黑盒坍缩"],
+    "skills/ssot/agents/ssot-reviewer.md",
+    ["minimal-admission", "anti-overmodeling", "context-isolated review", "blocker", "non-blocking", "tooling-bug", "human-decision"],
   ],
-  ["skills/ssot-verify-theory/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁脱离"]],
-  ["skills/ssot-verify-contract/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁臆造边缘场景"]],
-  ["skills/ssot-verify-behavior/SKILL.md", ["准入与不过度建模", "单契约", "判 `阻塞`", "严禁脱离需求"]],
+  ["skills/ssot/agents/ssot-hotspot.md", ["dual-signal triage", "architectural locus", "ssot hotspots"]],
+  [PRESENTER_AGENT_PATH, ["ssot-present", "ssot explain", "ssot diff", "explain.jargon"]],
+  ["skills/ssot-migrate/SKILL.md", ["SuD scoping", "scope inversion", "unexpanded monolith black-box", "dual-signal triage"]],
+  ["skills/ssot-iterate/SKILL.md", ["unexpanded monolith black-box", "vertical lifecycle slicing", "TCB"]],
+  ["skills/ssot-c4/SKILL.md", ["SuD scoping", "unexpanded monolith black-box", "foundation-to-domain acyclic dependency"]],
+  ["skills/ssot-verify-structure/SKILL.md", ["diagram-only review", "scope inversion", "unexpanded monolith black-box", "blocker"]],
+  ["skills/ssot-verify-theory/SKILL.md", ["formalization admission criteria", "intentional underspecification", "blocker", "ssot eval"]],
+  ["skills/ssot-verify-contract/SKILL.md", ["formalization admission criteria", "intentional underspecification", "blocker", "ssot eval"]],
+  ["skills/ssot-verify-behavior/SKILL.md", ["formalization admission criteria", "vacuous pass", "blocker"]],
+  [PRESENT_CARD_PATH, ["explain check", "explain write", "ssot diff", "explain.jargon"]],
   ["skills/ssot/references/glossary.md", ["11 类", "`ssot render` 仅导出前两类 C4 架构图"]],
   [
-    "skills/ssot/references/serve-and-explain.md",
-    [
-      "仅在形式切片通过盲审后",
-      "仅限 `ssot-verify-structure`",
-      "严禁用 `ssot render` 盲审静态导出图或另建散文流水账页面顶替 `ssot serve`",
-      "严禁绕过 `ssot explain`",
-    ],
+    SERVE_EXPLAIN_PATH,
+    ["ssot:presenter", "ssot-present", "ssot serve", "ssot explain", "ssot diff", "explain.jargon", "ssot-verify-structure"],
   ],
-  ["skills/ssot/references/theory-rationale.md", ["主从定界与单体主容器防黑盒坍缩"]],
-  ["skills/ssot/references/cli-reference.md", ["`requirements@*` 归 `ssot-requirement`"]],
-  ["skills/ssot-align/SKILL.md", ["`requirements@*` 归 `ssot-requirement`"]],
-  ["skills/ssot-requirement/SKILL.md", ["`reading.name`", "`requirements@<解释名>.md`"]],
+  ["skills/ssot/references/theory-rationale.md", ["specification determinacy", "unexpanded monolith black-box", "environment abstraction"]],
+  ["skills/ssot/references/cli-reference.md", ["requirements@", "ssot-requirement", "ssot diff"]],
+  ["skills/ssot-align/SKILL.md", ["requirements@", "ssot-requirement", "top-down DAG", "ssot:presenter"]],
+  ["skills/ssot-requirement/SKILL.md", ["precisification.name", "requirements@", "traceability allocation"]],
 ]);
 
 function parseLines(content: string): ParsedLine[] {
@@ -590,6 +671,16 @@ function parseLines(content: string): ParsedLine[] {
   return result;
 }
 
+function parseToolsField(raw: unknown): string | undefined {
+  if (typeof raw === "string") {
+    return raw;
+  }
+  if (Array.isArray(raw) && raw.every((item): item is string => typeof item === "string")) {
+    return raw.join(", ");
+  }
+  return undefined;
+}
+
 function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult {
   const fmLines = lines.filter((l) => l.inFrontmatter);
   if (fmLines.length < 2) {
@@ -650,7 +741,7 @@ function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult 
       description: typeof rec.description === "string" ? rec.description : undefined,
       hide: typeof rec.hide === "boolean" ? rec.hide : undefined,
       model: typeof rec.model === "string" ? rec.model : undefined,
-      tools: typeof rec.tools === "string" ? rec.tools : undefined,
+      tools: parseToolsField(rec.tools),
       spawns: typeof rec.spawns === "boolean" ? rec.spawns : undefined,
     },
     truncatedKeys,
@@ -661,8 +752,17 @@ function stripInlineCode(text: string): string {
   return text.replace(/`[^`]*`/g, "");
 }
 
+const VISIBLE_TOKEN_RE = /[A-Za-z0-9_./-]+|[^\x00-\x7f]|[\x00-\x7f]/gu;
+const ASCII_WORD_TOKEN_RE = /^[A-Za-z0-9_./-]+$/;
+
 function visibleLength(text: string): number {
-  return text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").length;
+  const stripped = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  let width = 0;
+  for (const match of stripped.matchAll(VISIBLE_TOKEN_RE)) {
+    const token = match[0];
+    width += ASCII_WORD_TOKEN_RE.test(token) ? Math.ceil(token.length / 4) : 1;
+  }
+  return width;
 }
 
 function extractHeadings(lines: readonly ParsedLine[]): { h2: Set<string>; all: Set<string> } {
@@ -706,9 +806,23 @@ function normalizePath(repoRoot: string, input: string): string {
 function resolveScope(
   options: RunOptions,
   repoRoot: string,
-): { specs: ManualSpec[]; maxWave: number; unknownFiles: string[]; checkAgentsMd: boolean; checkExampleReadme: boolean } {
+): {
+  specs: ManualSpec[];
+  maxWave: number;
+  unknownFiles: string[];
+  checkAgentsMd: boolean;
+  checkExampleReadme: boolean;
+  facadeFiles: readonly string[];
+} {
   if (options.mode === "all") {
-    return { specs: [...REGISTRY], maxWave: 3, unknownFiles: [], checkAgentsMd: true, checkExampleReadme: true };
+    return {
+      specs: [...REGISTRY],
+      maxWave: 3,
+      unknownFiles: [],
+      checkAgentsMd: true,
+      checkExampleReadme: true,
+      facadeFiles: [...FACADE_DOC_PATHS],
+    };
   }
   if (options.mode === "wave") {
     return {
@@ -717,10 +831,12 @@ function resolveScope(
       unknownFiles: [],
       checkAgentsMd: options.wave === 1,
       checkExampleReadme: options.wave >= 2,
+      facadeFiles: options.wave === 1 ? [...FACADE_DOC_PATHS] : [],
     };
   }
   const specs: ManualSpec[] = [];
   const unknownFiles: string[] = [];
+  const facadeFiles: string[] = [];
   let maxWave = 1;
   let checkAgentsMd = false;
   let checkExampleReadme = false;
@@ -734,6 +850,12 @@ function resolveScope(
       checkExampleReadme = true;
       continue;
     }
+    if (FACADE_DOC_SET.has(norm)) {
+      if (!facadeFiles.includes(norm)) {
+        facadeFiles.push(norm);
+      }
+      continue;
+    }
     const spec = REGISTRY_BY_PATH.get(norm);
     if (!spec) {
       unknownFiles.push(norm);
@@ -744,16 +866,114 @@ function resolveScope(
       }
     }
   }
-  return { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme };
+  return { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme, facadeFiles };
+}
+
+function checkFacadeDocs(repoRoot: string, facadeFiles: readonly string[], issues: Issue[]): number {
+  let checks = 0;
+  for (const relPath of facadeFiles) {
+    checks++;
+    const absPath = join(repoRoot, relPath);
+    if (!existsSync(absPath)) {
+      issues.push({
+        file: relPath,
+        line: 1,
+        rule: "file.exists",
+        message: "required facade document does not exist",
+      });
+      continue;
+    }
+    const isClaudeMd = relPath === "CLAUDE.md";
+    const lines = parseLines(readFileSync(absPath, "utf8"));
+    let inClaudeSec4 = false;
+    let inSec4Table = false;
+    let bannedColIndices = new Set<number>();
+
+    for (const line of lines) {
+      if (line.inCodeBlock || line.inFrontmatter) {
+        continue;
+      }
+      const trimmed = line.raw.trim();
+      if (isClaudeMd) {
+        if (/^##\s+4\b/.test(trimmed)) {
+          inClaudeSec4 = true;
+          inSec4Table = false;
+          bannedColIndices = new Set<number>();
+        } else if (/^##\s+/.test(trimmed)) {
+          inClaudeSec4 = false;
+          inSec4Table = false;
+          bannedColIndices = new Set<number>();
+        }
+      }
+
+      const isTableRow = trimmed.startsWith("|");
+      if (!isTableRow) {
+        inSec4Table = false;
+        bannedColIndices = new Set<number>();
+      }
+
+      if (isClaudeMd && inClaudeSec4 && isTableRow) {
+        if (isTableSeparator(trimmed)) {
+          continue;
+        }
+        const cells = splitTableCells(trimmed);
+        if (!inSec4Table) {
+          inSec4Table = true;
+          for (let c = 0; c < cells.length; c++) {
+            const header = (cells[c] ?? "").trim();
+            if (/严禁|禁用|伪译|黑话|旧/.test(header)) {
+              bannedColIndices.add(c);
+            }
+          }
+          continue;
+        }
+        for (let c = 0; c < cells.length; c++) {
+          if (bannedColIndices.has(c)) {
+            continue;
+          }
+          const cellText = stripInlineCode(cells[c] ?? "");
+          for (const ban of FACADE_BANNED) {
+            checks++;
+            if (ban.re.test(cellText)) {
+              issues.push({
+                file: relPath,
+                line: line.lineNo,
+                rule: "facade.banned-term",
+                message: ban.label,
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      const targetText = isClaudeMd
+        ? stripInlineCode(line.raw).replace(/(?:严禁|禁止|不得|无)[^，。；;\n]{0,8}[“「]权威入口[”」]/g, "")
+        : line.raw;
+      for (const ban of FACADE_BANNED) {
+        checks++;
+        if (ban.re.test(targetText)) {
+          issues.push({
+            file: relPath,
+            line: line.lineNo,
+            rule: "facade.banned-term",
+            message: ban.label,
+          });
+        }
+      }
+    }
+  }
+  return checks;
 }
 
 function checkExtraFiles(
   repoRoot: string,
   checkAgentsMd: boolean,
   checkExampleReadme: boolean,
+  facadeFiles: readonly string[],
   issues: Issue[],
 ): number {
-  let checks = 0;
+  let checks = checkFacadeDocs(repoRoot, facadeFiles, issues);
   if (checkAgentsMd) {
     checks++;
     const absAgents = join(repoRoot, AGENTS_MD_PATH);
@@ -789,6 +1009,17 @@ function checkExtraFiles(
             });
           }
         }
+        const stripped = stripInlineCode(line.raw);
+        for (const pseudo of PSEUDO_TRANSLATION_BANNED) {
+          if (pseudo.re.test(stripped)) {
+            issues.push({
+              file: AGENTS_MD_PATH,
+              line: line.lineNo,
+              rule: "term.pseudo-translation",
+              message: pseudo.label,
+            });
+          }
+        }
       }
     }
   }
@@ -810,12 +1041,13 @@ function checkExtraFiles(
           continue;
         }
         checks++;
-        if (/盒子/.test(stripInlineCode(line.raw))) {
+        const stripped = stripInlineCode(line.raw);
+        if (/盒子/.test(stripped)) {
           issues.push({
             file: EXAMPLE_README_PATH,
             line: line.lineNo,
             rule: "term.banned",
-            message: "banned term: 盒子 in example/README.md (use 契约模块)",
+            message: "banned term: 盒子 in example/README.md (use contract module / 业务规则模块)",
           });
         }
         for (const ban of ALWAYS_BANNED) {
@@ -838,6 +1070,16 @@ function checkExtraFiles(
             });
           }
         }
+        for (const pseudo of PSEUDO_TRANSLATION_BANNED) {
+          if (pseudo.re.test(stripped)) {
+            issues.push({
+              file: EXAMPLE_README_PATH,
+              line: line.lineNo,
+              rule: "term.pseudo-translation",
+              message: pseudo.label,
+            });
+          }
+        }
       }
     }
   }
@@ -851,7 +1093,7 @@ function checkManuals(
 ): { issues: Issue[]; checkedFiles: number; checksRun: number } {
   const issues: Issue[] = [];
   let checksRun = 0;
-  const { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme } = resolveScope(options, repoRoot);
+  const { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme, facadeFiles } = resolveScope(options, repoRoot);
 
   for (const u of unknownFiles) {
     issues.push({
@@ -862,7 +1104,7 @@ function checkManuals(
     });
   }
 
-  checksRun += checkExtraFiles(repoRoot, checkAgentsMd, checkExampleReadme, issues);
+  checksRun += checkExtraFiles(repoRoot, checkAgentsMd, checkExampleReadme, facadeFiles, issues);
 
   const fileContents = new Map<string, string>();
   const fileLines = new Map<string, ParsedLine[]>();
@@ -1002,7 +1244,7 @@ function checkManuals(
             checksRun++;
             if (
               !fm.name ||
-              !fm.name.startsWith("ssot:") ||
+              (!fm.name.startsWith("ssot:") && !fm.name.startsWith("ssot-")) ||
               !fm.model ||
               fm.model.trim().length === 0 ||
               !fm.tools ||
@@ -1013,7 +1255,7 @@ function checkManuals(
                 file: spec.path,
                 line: 2,
                 rule: "frontmatter.agent-fields",
-                message: "agent frontmatter must preserve name (ssot:*), model, tools, and spawns: false",
+                message: "agent frontmatter must preserve name (ssot:* or ssot-*), model, tools, and spawns: false",
               });
             }
           }
@@ -1026,13 +1268,16 @@ function checkManuals(
                 rule: "frontmatter.description",
                 message: "frontmatter description is missing",
               });
-            } else if (fm.description.length > spec.maxDescChars) {
-              issues.push({
-                file: spec.path,
-                line: 3,
-                rule: "frontmatter.description-budget",
-                message: `description length ${fm.description.length} exceeds budget ${spec.maxDescChars}`,
-              });
+            } else {
+              const descWidth = visibleLength(fm.description);
+              if (descWidth > spec.maxDescChars) {
+                issues.push({
+                  file: spec.path,
+                  line: 3,
+                  rule: "frontmatter.description-budget",
+                  message: `description visible width ${descWidth} exceeds budget ${spec.maxDescChars}`,
+                });
+              }
             }
           }
           break;
@@ -1057,12 +1302,13 @@ function checkManuals(
 
     if (spec.maxTotalChars !== undefined) {
       checksRun++;
-      if (content.length > spec.maxTotalChars) {
+      const totalWidth = visibleLength(content);
+      if (totalWidth > spec.maxTotalChars) {
         issues.push({
           file: spec.path,
           line: 1,
           rule: "ergo.total-chars",
-          message: `total length ${content.length} exceeds budget ${spec.maxTotalChars}`,
+          message: `total visible width ${totalWidth} exceeds budget ${spec.maxTotalChars}`,
         });
       }
     }
@@ -1087,6 +1333,7 @@ function checkManuals(
     }
 
     const isGlossary = spec.path === "skills/ssot/references/glossary.md";
+    const isHumanJargonDoc = HUMAN_JARGON_EXEMPT_FILES.has(spec.path);
     const allowUiQuoted = UI_QUOTE_ALLOWED_FILES.has(spec.path);
     const maxCell = spec.maxCellChars ?? 220;
     const maxPara = spec.maxParaChars ?? 280;
@@ -1098,6 +1345,9 @@ function checkManuals(
     const foundSeverities = new Set<string>();
     let currentH2Id: string | null = null;
     let seenActionInSection = false;
+    let inJargonH2 = false;
+    let inJargonH3 = false;
+    let inJargonBlock = false;
     const h2FormatRe = new RegExp(`^(${spec.prefix}-\\d+)\\s+\\S`);
     const h3FormatRe = new RegExp(`^(${spec.prefix}-\\d+)\\.(\\d+)\\s+\\S`);
 
@@ -1113,14 +1363,26 @@ function checkManuals(
 
       if (/^#\s+/.test(raw)) {
         seenActionInSection = false;
+        inJargonH2 = false;
+        inJargonH3 = false;
+        inJargonBlock = false;
       } else {
         const headingAny = raw.match(/^(#{2,6})\s+(.*)$/);
         if (headingAny) {
           seenActionInSection = false;
+          inJargonBlock = false;
+          const hashes = headingAny[1] ?? "";
+          const titleBody = headingAny[2] ?? "";
+          if (isHumanJargonDoc) {
+            if (hashes === "##") {
+              inJargonH2 = HUMAN_JARGON_CONTEXT_RE.test(titleBody);
+              inJargonH3 = false;
+            } else if (hashes === "###") {
+              inJargonH3 = HUMAN_JARGON_CONTEXT_RE.test(titleBody);
+            }
+          }
           if (spec.prefix !== "AGENT") {
             checksRun++;
-            const hashes = headingAny[1] ?? "";
-            const titleBody = headingAny[2] ?? "";
             if (hashes === "##") {
               const m2 = titleBody.match(h2FormatRe);
               if (!m2 || !m2[1]) {
@@ -1152,8 +1414,18 @@ function checkManuals(
               });
             }
           }
+        } else if (isHumanJargonDoc) {
+          if (HUMAN_JARGON_CONTEXT_RE.test(raw)) {
+            inJargonBlock = true;
+          } else if (trimmed.length === 0) {
+            inJargonBlock = false;
+          } else if (!/^\s{2,}/.test(raw) && !isTableRow && /^\d+\.\s+/.test(trimmed)) {
+            inJargonBlock = false;
+          }
         }
       }
+
+      const inHumanJargonContext = isHumanJargonDoc && (inJargonH2 || inJargonH3 || inJargonBlock);
 
       const alertMatch = trimmed.match(/^>\s*\[!([A-Z]+)\]/);
       if (alertMatch) {
@@ -1209,7 +1481,9 @@ function checkManuals(
         }
       }
 
-      if (!inGlossarySynonymTable) {
+      const lineWithoutCode = stripInlineCode(raw);
+
+      if (!inGlossarySynonymTable && !inHumanJargonContext) {
         for (const syn of SYNONYM_BANNED) {
           if (syn.re.test(raw)) {
             issues.push({
@@ -1220,36 +1494,46 @@ function checkManuals(
             });
           }
         }
+        for (const pseudo of PSEUDO_TRANSLATION_BANNED) {
+          if (pseudo.re.test(lineWithoutCode)) {
+            issues.push({
+              file: spec.path,
+              line: line.lineNo,
+              rule: "term.pseudo-translation",
+              message: `${pseudo.label}`,
+            });
+          }
+        }
       }
 
-      if (!inGlossarySynonymTable) {
+      if (!inGlossarySynonymTable && !inHumanJargonContext) {
         const lineForStoryboard = allowUiQuoted ? raw.replace(/「[^」]*」/g, "") : raw;
         if (STORYBOARD_RE.test(lineForStoryboard)) {
           issues.push({
             file: spec.path,
             line: line.lineNo,
             rule: "term.storyboard",
-            message: `banned term: 去噪泳道故事板/去噪故事板 (use 轨迹图)`,
+            message: `banned term: 去噪泳道故事板/去噪故事板 (use trace:<M>:* / 流程回放)`,
           });
         }
       }
 
-      if (!isGlossary && PURE_THEORY_RE.test(raw)) {
+      if (!isGlossary && !inHumanJargonContext && PURE_THEORY_RE.test(raw)) {
         issues.push({
           file: spec.path,
           line: line.lineNo,
           rule: "term.pure-theory",
-          message: `banned term: 纯理论 not followed by 模块 (use 理论模块)`,
+          message: `banned term: 纯理论 not followed by 模块 (use theory module)`,
         });
       }
 
-      if (!spec.allowAcademicTerms && ACADEMIC_JARGON_RE.test(raw)) {
-        const match = raw.match(ACADEMIC_JARGON_RE);
+      if (!spec.allowCategoryTheoryTerms && !inHumanJargonContext && CATEGORY_THEORY_ONLY_IN_RATIONALE_RE.test(raw)) {
+        const match = raw.match(CATEGORY_THEORY_ONLY_IN_RATIONALE_RE);
         issues.push({
           file: spec.path,
           line: line.lineNo,
-          rule: "term.academic",
-          message: `academic jargon "${match?.[0] ?? ""}" allowed only in theory-rationale.md and glossary.md`,
+          rule: "term.category-theory",
+          message: `category-theory symbol "${match?.[0] ?? ""}" allowed only in theory-rationale.md, glossary.md, sources.md, and human jargon-firewall rules`,
         });
       }
 
@@ -1286,7 +1570,6 @@ function checkManuals(
         }
       }
 
-      const lineWithoutCode = stripInlineCode(raw);
       const linkRe = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
       let linkMatch: RegExpExecArray | null;
       while ((linkMatch = linkRe.exec(lineWithoutCode)) !== null) {
@@ -1332,17 +1615,30 @@ function checkManuals(
               });
             }
           }
-          const firstCellClean = (cells[0] ?? "").replace(/\*\*/g, "").trim();
+          const firstCellClean = (cells[0] ?? "").replace(/\*\*/g, "").replace(/`/g, "").trim();
           for (const label of INTERFACE_ROWS) {
-            if (firstCellClean === label || firstCellClean.startsWith(`${label}（`) || firstCellClean.startsWith(`${label}(`)) {
+            if (
+              firstCellClean === label ||
+              firstCellClean.startsWith(`${label}（`) ||
+              firstCellClean.startsWith(`${label}(`) ||
+              firstCellClean.startsWith(`${label} `)
+            ) {
               foundInterfaceRows.add(label);
               interfaceRowValues.set(label, (cells[1] ?? "").trim());
             }
           }
-          if (cells.some((c) => {
-            const clean = c.replace(/\*\*/g, "").trim();
-            return clean === "清单项" || clean === "检查项" || clean.startsWith("清单项") || clean.startsWith("检查项");
-          })) {
+          if (
+            cells.some((c) => {
+              const clean = c.replace(/\*\*/g, "").trim();
+              return (
+                clean === "清单项" ||
+                clean === "检查项" ||
+                clean.startsWith("清单项") ||
+                clean.startsWith("检查项") ||
+                /^check\s*item$/i.test(clean)
+              );
+            })
+          ) {
             hasChecklistTable = true;
           }
         }
@@ -1364,7 +1660,7 @@ function checkManuals(
 
       if (spec.kind === "verify-card") {
         for (const tag of SEVERITY_TAGS) {
-          if (raw.includes(tag)) {
+          if (new RegExp(`\\b${tag}\\b`).test(raw)) {
             foundSeverities.add(tag);
           }
         }
@@ -1405,6 +1701,53 @@ function checkManuals(
           message: `cross-file ATA references (${crossFileXrefs}) exceed budget ${maxXrefs}`,
         });
       }
+      if (spec.path === PRESENT_CARD_PATH) {
+        checksRun++;
+        const writeVal = interfaceRowValues.get("Write") ?? "";
+        const writeMatch = writeVal.match(FORMAL_CARRIER_WRITE_RE);
+        if (writeMatch) {
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "explain.outbound-isolation",
+            message: `ssot-present interface row "Write" must not reference formal carrier "${writeMatch[0]}"`,
+          });
+        }
+        checksRun++;
+        const runVal = interfaceRowValues.get("Run") ?? "";
+        const runMatch = runVal.match(FORMAL_CLI_RUN_RE);
+        if (runMatch) {
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "explain.outbound-isolation",
+            message: `ssot-present interface row "Run" must not reference formal CLI command "${runMatch[0]}"`,
+          });
+        }
+        checksRun++;
+        if (!lines.some((l) => l.sectionId === "PRES-5" && l.inCodeBlock)) {
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "card.delivery-template",
+            message: `ssot-present section "## PRES-5" must include a fenced Markdown delivery template`,
+          });
+        }
+      } else {
+        for (const row of ["Write", "Run"] as const) {
+          checksRun++;
+          const cellVal = interfaceRowValues.get(row) ?? "";
+          const match = cellVal.match(OUTBOUND_EXPLAIN_WRITE_RE);
+          if (match) {
+            issues.push({
+              file: spec.path,
+              line: 1,
+              rule: "explain.outbound-isolation",
+              message: `formal card interface row "${row}" must not reference "${match[0]}" (outbound presentation belongs exclusively to ssot-present)`,
+            });
+          }
+        }
+      }
     }
 
     if (spec.kind === "verify-card") {
@@ -1442,7 +1785,7 @@ function checkManuals(
           });
         }
       }
-      for (const cmd of HELP_TOPICS) {
+      for (const cmd of CLI_COMMANDS) {
         checksRun++;
         if (!content.includes(`\`ssot ${cmd} --help\``)) {
           issues.push({
@@ -1456,7 +1799,7 @@ function checkManuals(
     }
 
     if (spec.path === "skills/ssot/SKILL.md") {
-      for (const cmd of HELP_TOPICS) {
+      for (const cmd of CLI_COMMANDS) {
         checksRun++;
         const re = new RegExp(`\\bssot\\s+${cmd}\\b`);
         if (!re.test(content)) {
@@ -1482,7 +1825,7 @@ function checkManuals(
     }
 
     if (LOWER_WRITE_CARDS.has(spec.path) || LOWER_VERIFY_CARDS.has(spec.path)) {
-      for (const row of ["输入", "可读", "可运行", "输出"] as const) {
+      for (const row of ["Input", "Read", "Run", "Output"] as const) {
         checksRun++;
         const cellVal = interfaceRowValues.get(row) ?? "";
         if (/\brender\b/.test(cellVal)) {
@@ -1495,7 +1838,7 @@ function checkManuals(
         }
       }
       checksRun++;
-      if (LOWER_WRITE_CARDS.has(spec.path) && !content.includes("不运行 `ssot render`")) {
+      if (LOWER_WRITE_CARDS.has(spec.path) && !/(?:不|严禁|不得)运行\s*`ssot render`/.test(content)) {
         issues.push({
           file: spec.path,
           line: 1,
@@ -1503,7 +1846,7 @@ function checkManuals(
           message: `lower-layer write card must explicitly state "不运行 \`ssot render\`"`,
         });
       }
-      if (LOWER_VERIFY_CARDS.has(spec.path) && !content.includes("绝不看任何渲染图")) {
+      if (LOWER_VERIFY_CARDS.has(spec.path) && !/(?:绝不|严禁|不)看(?:任何)?渲染图/.test(content)) {
         issues.push({
           file: spec.path,
           line: 1,
@@ -1515,24 +1858,26 @@ function checkManuals(
 
     if (spec.path === "skills/ssot-write-level/SKILL.md" || spec.path === "skills/ssot-write-deploy/SKILL.md") {
       checksRun++;
-      if (!(interfaceRowValues.get("可运行") ?? "").includes("ssot render")) {
+      if (!(interfaceRowValues.get("Run") ?? "").includes("ssot render")) {
         issues.push({
           file: spec.path,
           line: 1,
           rule: "render.c4-only-boundary",
-          message: `C4 structure/deploy write card must keep "ssot render" in "可运行"`,
+          message: `C4 structure/deploy write card must keep "ssot render" in "Run"`,
         });
       }
     }
 
     if (spec.path === "skills/ssot-verify-structure/SKILL.md") {
       checksRun++;
-      if (!(interfaceRowValues.get("输入") ?? "").includes("ssot render") || (interfaceRowValues.get("可运行") ?? "") !== "无") {
+      const runVal = (interfaceRowValues.get("Run") ?? "").trim();
+      const isNoRun = runVal === "无" || /^(?:none|无)(?:[（(].*[)）])?$/i.test(runVal);
+      if (!(interfaceRowValues.get("Input") ?? "").includes("ssot render") || !isNoRun) {
         issues.push({
           file: spec.path,
           line: 1,
           rule: "render.c4-only-boundary",
-          message: `C4 structure verify card must receive "ssot render" images in "输入" and have "可运行" === "无"`,
+          message: `C4 structure verify card must receive "ssot render" images in "Input" and have "Run" === "无" or "none"`,
         });
       }
     }
@@ -1614,10 +1959,14 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
   return { run, repoRoot };
 }
 
-interface NegativeCase {
+type CliSelfTestExpect =
+  | { readonly kind: "fail"; readonly rule: string }
+  | { readonly kind: "pass" };
+
+interface CliSelfTestCase {
   readonly label: string;
   readonly args: readonly string[];
-  readonly expectedRule: string;
+  readonly expect: CliSelfTestExpect;
   readonly mutate: (tmpRoot: string) => void;
   readonly restore: (tmpRoot: string) => void;
 }
@@ -1640,7 +1989,11 @@ async function verifyNegativeCliCases(): Promise<number> {
   const tmpRoot = mkdtempSync("/tmp/ssot-manuals-neg-");
   try {
     cpSync(join(REPO_ROOT, AGENTS_MD_PATH), join(tmpRoot, AGENTS_MD_PATH));
-    cpSync(join(REPO_ROOT, "CLAUDE.md"), join(tmpRoot, "CLAUDE.md"));
+    for (const facadePath of FACADE_DOC_PATHS) {
+      if (existsSync(join(REPO_ROOT, facadePath))) {
+        cpSync(join(REPO_ROOT, facadePath), join(tmpRoot, facadePath));
+      }
+    }
     mkdirSyncForCopy(tmpRoot, EXAMPLE_README_PATH);
     cpSync(join(REPO_ROOT, "skills/ssot/references/example"), join(tmpRoot, "skills/ssot/references/example"), {
       recursive: true,
@@ -1651,31 +2004,33 @@ async function verifyNegativeCliCases(): Promise<number> {
       join(tmpRoot, "skills/ssot-vdm/references/vdm/README.md"),
     );
     for (const spec of REGISTRY) {
-      mkdirSyncForCopy(tmpRoot, spec.path);
-      cpSync(join(REPO_ROOT, spec.path), join(tmpRoot, spec.path));
+      if (existsSync(join(REPO_ROOT, spec.path))) {
+        mkdirSyncForCopy(tmpRoot, spec.path);
+        cpSync(join(REPO_ROOT, spec.path), join(tmpRoot, spec.path));
+      }
     }
 
     const restoreFromRepo = (relPath: string) => {
       cpSync(join(REPO_ROOT, relPath), join(tmpRoot, relPath));
     };
 
-    const cases: readonly NegativeCase[] = [
+    const cases: readonly CliSelfTestCase[] = [
       {
         label: "missing AGENTS.md",
         args: ["--files", AGENTS_MD_PATH],
-        expectedRule: "agents.exists",
+        expect: { kind: "fail", rule: "agents.exists" },
         mutate: (root) => unlinkSync(join(root, AGENTS_MD_PATH)),
         restore: () => restoreFromRepo(AGENTS_MD_PATH),
       },
       {
         label: "unquoted YAML #contract comment truncation",
         args: ["--files", "skills/ssot-write-contract/SKILL.md"],
-        expectedRule: "frontmatter.yaml-comment-truncation",
+        expect: { kind: "fail", rule: "frontmatter.yaml-comment-truncation" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-write-contract/SKILL.md");
           const raw = readFileSync(p, "utf8").replace(
-            /^description:\s*"([^"]+)"/m,
-            "description: $1",
+            /^description:\s*"?([^"\n]+)"?/m,
+            (_m, d: string) => `description: ${d.includes("#") ? d : `${d} #contract`}`,
           );
           writeFileSync(p, raw);
         },
@@ -1684,7 +2039,7 @@ async function verifyNegativeCliCases(): Promise<number> {
       {
         label: "missing agent spawns: false frontmatter",
         args: ["--files", "skills/ssot/agents/ssot-reviewer.md"],
-        expectedRule: "frontmatter.agent-fields",
+        expect: { kind: "fail", rule: "frontmatter.agent-fields" },
         mutate: (root) => {
           const p = join(root, "skills/ssot/agents/ssot-reviewer.md");
           writeFileSync(p, readFileSync(p, "utf8").replace("spawns: false\n", ""));
@@ -1694,17 +2049,21 @@ async function verifyNegativeCliCases(): Promise<number> {
       {
         label: "unnumbered ### subsection in ATA manual",
         args: ["--files", "skills/ssot-vdm/SKILL.md"],
-        expectedRule: "ata.heading-format",
+        expect: { kind: "fail", rule: "ata.heading-format" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-vdm/SKILL.md");
-          writeFileSync(p, readFileSync(p, "utf8").replace("### VDM-8.3 写作自查检查单", "### 写作自查检查单"));
+          const raw = readFileSync(p, "utf8");
+          const mutated = /^### VDM-\d+\.\d+\s+/m.test(raw)
+            ? raw.replace(/^### VDM-\d+\.\d+\s+/m, "### ")
+            : `${raw}\n### 未编号小节\n`;
+          writeFileSync(p, mutated);
         },
         restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
       },
       {
         label: "Arabic numeral legacy section ref",
         args: ["--files", "skills/ssot-align/SKILL.md"],
-        expectedRule: "xref.legacy",
+        expect: { kind: "fail", rule: "xref.legacy" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-align/SKILL.md");
           writeFileSync(p, `${readFileSync(p, "utf8")}\n补充见第 3 节与「评审」列。\n`);
@@ -1714,7 +2073,7 @@ async function verifyNegativeCliCases(): Promise<number> {
       {
         label: "alert placed after action list items",
         args: ["--files", "skills/ssot-c4/SKILL.md"],
-        expectedRule: "ergo.alert-placement",
+        expect: { kind: "fail", rule: "ergo.alert-placement" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-c4/SKILL.md");
           writeFileSync(p, `${readFileSync(p, "utf8")}\n- 执行补充动作。\n\n> [!CAUTION]\n> 后置警示测试。\n`);
@@ -1723,23 +2082,108 @@ async function verifyNegativeCliCases(): Promise<number> {
       },
       {
         label: "leaked ssot-site-* prefix and SIGTERM duplication",
-        args: ["--files", "skills/ssot/references/serve-and-explain.md"],
-        expectedRule: "term.banned",
+        args: ["--files", SERVE_EXPLAIN_PATH],
+        expect: { kind: "fail", rule: "term.banned" },
         mutate: (root) => {
-          const p = join(root, "skills/ssot/references/serve-and-explain.md");
+          const p = join(root, SERVE_EXPLAIN_PATH);
           writeFileSync(p, `${readFileSync(p, "utf8")}\n收到 SIGTERM 删除 ssot-site-* 目录。\n`);
         },
-        restore: () => restoreFromRepo("skills/ssot/references/serve-and-explain.md"),
+        restore: () => restoreFromRepo(SERVE_EXPLAIN_PATH),
       },
       {
         label: "bare 盒子 in example/README.md",
         args: ["--files", EXAMPLE_README_PATH],
-        expectedRule: "term.banned",
+        expect: { kind: "fail", rule: "term.banned" },
         mutate: (root) => {
           const p = join(root, EXAMPLE_README_PATH);
           writeFileSync(p, `${readFileSync(p, "utf8")}\n两个盒子各自独立。\n`);
         },
         restore: () => restoreFromRepo(EXAMPLE_README_PATH),
+      },
+      {
+        label: "pseudo-translation banned (口吃不变 / 反馈线)",
+        args: ["--files", "skills/ssot-vdm/SKILL.md"],
+        expect: { kind: "fail", rule: "term.pseudo-translation" },
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-vdm/SKILL.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n保持口吃不变并更新反馈线。\n`);
+        },
+        restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
+      },
+      {
+        label: "category-theory symbol outside rationale",
+        args: ["--files", "skills/ssot-vdm/SKILL.md"],
+        expect: { kind: "fail", rule: "term.category-theory" },
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-vdm/SKILL.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n基于 Span(Graph) 组织模块。\n`);
+        },
+        restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
+      },
+      {
+        label: "outbound isolation violation on formal write card",
+        args: ["--files", "skills/ssot-write-contract/SKILL.md"],
+        expect: { kind: "fail", rule: "explain.outbound-isolation" },
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-write-contract/SKILL.md");
+          const raw = readFileSync(p, "utf8").replace(
+            /^(\|\s*\*{0,2}`?Run`?(?:[（(][^|]*[)）])?\*{0,2}\s*\|)(.+)\|\s*$/m,
+            "$1$2; ssot diff <design> --base HEAD |",
+          );
+          writeFileSync(p, raw);
+        },
+        restore: () => restoreFromRepo("skills/ssot-write-contract/SKILL.md"),
+      },
+      {
+        label: "outbound isolation violation on ssot-present Write",
+        args: ["--files", PRESENT_CARD_PATH],
+        expect: { kind: "fail", rule: "explain.outbound-isolation" },
+        mutate: (root) => {
+          const p = join(root, PRESENT_CARD_PATH);
+          const raw = readFileSync(p, "utf8").replace(
+            /^(\|\s*\*{0,2}`?Write`?(?:[（(][^|]*[)）])?\*{0,2}\s*\|)(.+)\|\s*$/m,
+            "$1$2, contract/foo.vdmsl |",
+          );
+          writeFileSync(p, raw);
+        },
+        restore: () => restoreFromRepo(PRESENT_CARD_PATH),
+      },
+      {
+        label: "outbound isolation violation on ssot-present Run",
+        args: ["--files", PRESENT_CARD_PATH],
+        expect: { kind: "fail", rule: "explain.outbound-isolation" },
+        mutate: (root) => {
+          const p = join(root, PRESENT_CARD_PATH);
+          const raw = readFileSync(p, "utf8").replace(
+            /^(\|\s*\*{0,2}`?Run`?(?:[（(][^|]*[)）])?\*{0,2}\s*\|)(.+)\|\s*$/m,
+            "$1$2; ssot serve <design> |",
+          );
+          writeFileSync(p, raw);
+        },
+        restore: () => restoreFromRepo(PRESENT_CARD_PATH),
+      },
+      {
+        label: "deprecated facade term in README.md",
+        args: ["--files", "README.md"],
+        expect: { kind: "fail", rule: "facade.banned-term" },
+        mutate: (root) => {
+          const p = join(root, "README.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\nThe Box Layer connects Contract Box storyboards.\n`);
+        },
+        restore: () => restoreFromRepo("README.md"),
+      },
+      {
+        label: "exact English formal terms pass without false positive",
+        args: ["--files", "skills/ssot-vdm/SKILL.md"],
+        expect: { kind: "pass" },
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-vdm/SKILL.md");
+          writeFileSync(
+            p,
+            `${readFileSync(p, "utf8")}\n按 Fudge Factor、precisification、stuttering invariance、on-demand lowering、Call variant 与 vacuous pass 核对。\n`,
+          );
+        },
+        restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
       },
     ];
 
@@ -1749,10 +2193,21 @@ async function verifyNegativeCliCases(): Promise<number> {
       try {
         const res = await runCliCheck(tmpRoot, tc.args);
         checks++;
-        if (res.code !== 1 || !res.out.includes(`[${tc.expectedRule}]`)) {
-          throw new Error(
-            `negative case "${tc.label}" expected exit 1 with [${tc.expectedRule}], got exit ${res.code}:\n${res.out}`,
-          );
+        switch (tc.expect.kind) {
+          case "fail":
+            if (res.code !== 1 || !res.out.includes(`[${tc.expect.rule}]`)) {
+              throw new Error(
+                `negative case "${tc.label}" expected exit 1 with [${tc.expect.rule}], got exit ${res.code}:\n${res.out}`,
+              );
+            }
+            break;
+          case "pass":
+            if (res.code !== 0) {
+              throw new Error(`positive case "${tc.label}" expected exit 0, got exit ${res.code}:\n${res.out}`);
+            }
+            break;
+          default:
+            assertNever(tc.expect);
         }
       } finally {
         tc.restore(tmpRoot);
@@ -1768,8 +2223,28 @@ function mkdirSyncForCopy(root: string, relFile: string): void {
   mkdirSync(dirname(join(root, relFile)), { recursive: true });
 }
 
+function verifyVisibleLengthUnits(): number {
+  const cases: readonly { readonly input: string; readonly expected: number }[] = [
+    { input: "契约模块", expected: 4 },
+    { input: "VDM", expected: 1 },
+    { input: "Quint", expected: 2 },
+    { input: "precisification", expected: 4 },
+    { input: "a/b_c-d.1", expected: 3 },
+    { input: "[参考手册](references/cli-reference.md)", expected: 4 },
+    { input: "采用 precisification 方案", expected: 10 },
+  ];
+  for (const tc of cases) {
+    const actual = visibleLength(tc.input);
+    if (actual !== tc.expected) {
+      throw new Error(`visibleLength(${JSON.stringify(tc.input)}) expected ${tc.expected}, got ${actual}`);
+    }
+  }
+  return cases.length;
+}
+
 export async function verifyManuals(): Promise<Verdict> {
   return counted(async () => {
+    const unitChecks = verifyVisibleLengthUnits();
     const { issues, checkedFiles, checksRun } = checkManuals({ mode: "all" });
     if (checkedFiles !== REGISTRY.length) {
       throw new Error(`expected ${REGISTRY.length} manuals, checked ${checkedFiles}`);
@@ -1781,7 +2256,7 @@ export async function verifyManuals(): Promise<Verdict> {
       throw new Error(formatIssues(issues));
     }
     const negChecks = await verifyNegativeCliCases();
-    return checksRun + negChecks;
+    return unitChecks + checksRun + negChecks;
   });
 }
 

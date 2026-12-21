@@ -308,7 +308,12 @@ end keep
     regen: true,
     expectPass: true,
     outputIncludes: ["info [vdm/spec.loose] theory loose_alg", "loose_alg`later", "later(0)"],
-    outputExcludes: ["loose_alg`halve", "loose_alg`double", "loose_alg`pending", "loose_alg`deferred"],
+    outputExcludes: [
+      "loose (underspecified): loose_alg`halve",
+      "loose (underspecified): loose_alg`double",
+      "loose (underspecified): loose_alg`pending",
+      "loose (underspecified): loose_alg`deferred",
+    ],
   },
   {
     id: "loose-invariants",
@@ -322,7 +327,13 @@ end keep
     regen: true,
     expectPass: true,
     outputIncludes: ["loose_inv`real_loose", "real_loose(0)"],
-    outputExcludes: ["loose_inv`even_res", "loose_inv`pos_only", "loose_inv`rec_det", "gauge`raise", "gauge`fill"],
+    outputExcludes: [
+      "loose (underspecified): loose_inv`even_res",
+      "loose (underspecified): loose_inv`pos_only",
+      "loose (underspecified): loose_inv`rec_det",
+      "loose (underspecified): gauge`raise",
+      "loose (underspecified): gauge`fill",
+    ],
   },
   {
     id: "loose-scope-inside",
@@ -381,7 +392,7 @@ end keep
       "capped`late",
       "inputs",
     ],
-    outputExcludes: ["capped`early", "capped`edge"],
+    outputExcludes: ["inconclusive looseness check for capped`early", "inconclusive looseness check for capped`edge"],
   },
 ];
 

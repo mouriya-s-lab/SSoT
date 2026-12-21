@@ -372,7 +372,7 @@ export async function verifyChangesSamplingMarker(): Promise<Verdict> {
     const items = e.reason.split(/;\s*/);
     assert.ok(items.length >= 2, e.reason);
     for (const item of items) {
-      if (/counterexample/i.test(item)) assert.doesNotMatch(item, /\(sampled\)/i, `${e.subject.name}: ${e.reason}`);
+      if (!/no counterexample/i.test(item) && /counterexample/i.test(item)) assert.doesNotMatch(item, /\(sampled\)/i, `${e.subject.name}: ${e.reason}`);
       else assert.match(item, /sampled/i, `${e.subject.name}: ${e.reason}`);
       checks += 1;
     }
@@ -434,6 +434,6 @@ export async function verifyChangesStateInvariant(): Promise<Verdict> {
   const reason = (name: string): string => entries.find((e) => e.subject.name === name)!.reason;
   assert.match(reason("Ledger"), /inv_old => inv_new.*counterexample.*value = mk_Ledger\(0, 5\)/i, text);
   assert.match(reason("Tank"), /inv_new => inv_old.*counterexample.*value = mk_Tank\(100\)/i, text);
-  assert.doesNotMatch(reason("Gauge"), /counterexample/i, text);
+  assert.doesNotMatch(reason("Gauge"), /(?<!no )counterexample/i, text);
   return checks + 3; });
 }

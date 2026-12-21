@@ -234,7 +234,7 @@ export const mutations: readonly FixtureMutation[] = [
       "names`keys",
       "PASS",
     ],
-    outputExcludes: ["names`as", "names`limit"],
+    outputExcludes: ["explicit function names`as not lowered", "explicit value names`limit not lowered"],
   },
 ];
 

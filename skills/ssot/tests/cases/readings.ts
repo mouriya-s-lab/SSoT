@@ -72,7 +72,7 @@ async function readingCheck(ok: Check): Promise<void> {
     const noExt = line(all.out, "[vdm/hint.no-ext]");
     ok(noExt.includes(`${dir}/${LOOSE}:13:3, ${dir}/${STRICT}:13:3`), `identical variant diagnostics merge with ', ' location separator:\n${noExt}`);
     ok(all.out.split("\n").filter((l) => l.includes("[vdm/hint.no-ext]")).length === 1, "merged variant diagnostic appears once");
-    const outLines = all.out.split("\n");
+    const outLines = all.out.trimEnd().split("\n");
     ok(outLines.some((l) => l.includes("loose") && l.includes("PASS")), `per-precisification PASS line for loose:\n${all.out}`);
     ok(outLines.some((l) => l.includes("strict") && l.includes("FAIL")), `per-precisification FAIL line for strict:\n${all.out}`);
     ok(outLines.at(-1)?.includes("FAIL") === true && outLines.at(-1)?.includes("loose") === true && outLines.at(-1)?.includes("strict") === true, `aggregate FAIL verdict line lists loose and strict:\n${all.out}`);
@@ -327,7 +327,7 @@ async function readingMerge(ok: Check): Promise<void> {
     const only = headers.filter((l) => l.includes(`${floor}:`) && !l.includes(ceil));
     ok(only.length === 1 && only[0]!.startsWith("warning [vdm/compile.vdm] theory pricing @ ") && only[0]!.includes("floor") && !only[0]!.includes("ceil"), `floor-only warning stays annotated for floor only:\n${only.join("\n")}`);
     ok(!headers.some((l) => l.includes(`${ceil}:`) && !l.includes(`${floor}:`)), `ceil has no ceil-only diagnostics:\n${headers.join("\n")}`);
-    const lines = r.out.split("\n");
+    const lines = r.out.trimEnd().split("\n");
     ok(lines.some((l) => l.includes("ceil") && l.includes("PASS") && l.includes("3")), `ceil verdict reports 3 warnings:\n${r.out}`);
     ok(lines.some((l) => l.includes("floor") && l.includes("PASS") && l.includes("4")), `floor verdict reports 4 warnings:\n${r.out}`);
     ok(lines.at(-1)?.includes("PASS") === true && lines.at(-1)?.includes("4") === true, `aggregate verdict deduplicates merged warning count to 4:\n${r.out}`);
@@ -416,7 +416,7 @@ async function readingDeadline(ok: Check): Promise<void> {
 
     const all = await ssot(["check", dir, "--deadline", "0.001"]);
     ok(all.code === 3, `check exits 3 when any precisification exceeds --deadline, got ${all.code}:\n${all.out}`);
-    const lines = all.out.split("\n");
+    const lines = all.out.trimEnd().split("\n");
     ok(lines.some((l) => l.includes("full") && l.includes("INCOMPLETE")), `full reports INCOMPLETE:\n${all.out}`);
     ok(lines.some((l) => l.includes("min") && l.includes("PASS")), `min reports PASS:\n${all.out}`);
     ok(lines.at(-1)?.includes("INCOMPLETE") === true && lines.at(-1)?.includes("full") === true && lines.at(-1)?.includes("min") === true, `aggregate verdict is INCOMPLETE:\n${all.out}`);

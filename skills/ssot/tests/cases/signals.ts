@@ -18,7 +18,7 @@ const OWN_JVM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
 type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly args: string };
 
 function readingStagesWith(marker: string): readonly string[] {
-  return readdirSync("/tmp").filter(name => name.startsWith("ssot-reading-") || name.startsWith("ssot-precisification-")).map(name => join("/tmp", name)).filter(dir => {
+  return readdirSync("/tmp").filter(name => name.startsWith("ssot-prec-") || name.startsWith("ssot-reading-") || name.startsWith("ssot-precisification-")).map(name => join("/tmp", name)).filter(dir => {
     try {
       return readFileSync(join(dir, "design", "structure", "model.c4"), "utf8").includes(marker);
     } catch (err) {

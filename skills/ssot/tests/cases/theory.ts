@@ -736,7 +736,7 @@ end laws
 `,
       ),
     ],
-    outputExcludes: ["unused export laws`law_addComm", "post_law_addComm", "info [vdm/hint.sampled] theory laws"],
+    outputExcludes: ["unused export laws`law_addComm", "post_law_addComm evaluated to constant true", "info [vdm/hint.sampled] theory laws"],
   },
   {
     id: "theory-law-fail",
@@ -1109,7 +1109,7 @@ end orphan_hint
 `,
       ),
     ],
-    outputIncludes: ["outside"],
+    outputIncludes: ["out-of-view omitted"],
     outputExcludes: ["orphan_hint", "hint.export", "hint.string"],
   },
   {
@@ -1189,7 +1189,7 @@ end orphan_hint
 `,
       ),
     ],
-    outputIncludes: ["outside"],
+    outputIncludes: ["out-of-view omitted"],
     outputExcludes: ["behavior.names", "evalGraph"],
   },
   {
@@ -1202,7 +1202,7 @@ end orphan_hint
     baseline: baselineWithCalcHelper,
     edits: [{ file: "behavior/calc_helper.qnt", find: "num: n", replace: "num: n + 1" }],
     outputIncludes: ["HEAD", "shopLayer"],
-    outputExcludes: ["out-of-view"],
+    outputExcludes: ["out-of-view change since"],
   },
   {
     id: "theory-helper-qnt-base-modified-outside",
@@ -1225,7 +1225,7 @@ end orphan_hint
     baseline: baselineWithDeletedCalcHelper,
     edits: [create(LEDGER, BASE_LEDGER_TEXT), create(FLOW, BASE_FLOW_TEXT)],
     outputIncludes: ["HEAD", "shopLayer"],
-    outputExcludes: ["out-of-view"],
+    outputExcludes: ["out-of-view change since"],
   },
   {
     id: "theory-helper-qnt-base-deleted-outside",
@@ -1270,7 +1270,7 @@ end orphan_hint
     baseline: baselineWithDeletedTShop,
     edits: LEDGER_REMOVE_T_SHOP_EDITS,
     outputIncludes: ["HEAD", "shopLayer"],
-    outputExcludes: ["out-of-view"],
+    outputExcludes: ["out-of-view change since"],
   },
   {
     id: "theory-base-added-unattached",

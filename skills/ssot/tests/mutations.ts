@@ -591,7 +591,7 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     expectPass: true,
-    outputIncludes: ["shop_api`place×"],
+    outputIncludes: ["shop_api`placex"],
     outputExcludes: ["VDMJ 3126"],
   },
   {

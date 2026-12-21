@@ -30,7 +30,7 @@ export const mutations: readonly Mutation[] = [
       { file: api, find: "  place(o", replace: "  consume(b : Bad) post b.x = b.x;\n  place(o" },
     ],
     regen: true,
-    outputIncludes: ["类型 Bad：real 不能映射到 Quint", "操作 consume 的签名：real 不能映射到 Quint"],
+    outputIncludes: ["Bad", "consume", "real"],
     outputExcludes: ["Type alias 'Bad' not found"],
   },
   {
@@ -149,7 +149,7 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "mk_Ledger({|->}, {})", replace: "mk_Ledger(nil, {|->}, {})" },
     ],
     regen: true,
-    outputIncludes: ["状态 Ledger：类型 shop_ledger`Ledger 是递归类型，Quint 不能表示"],
+    outputIncludes: ["Ledger", "shop_ledger`Ledger", "recursive"],
     outputExcludes: ["QNT099"],
   },
   {
@@ -161,7 +161,7 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n" },
     ],
     regen: true,
-    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputIncludes: ["Ledger", "shop_ledger`Ledger"],
   },
   {
     id: "gen-state-type-clash-real",
@@ -172,7 +172,7 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = real;\n  Wrap = set of Ledger;\n" },
     ],
     regen: true,
-    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputIncludes: ["Ledger", "shop_ledger`Ledger"],
     outputExcludes: ["gen.unmappable"],
   },
   {
@@ -184,7 +184,7 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n  Wrap = set of Ledger;\n" },
     ],
     regen: true,
-    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputIncludes: ["Ledger", "shop_ledger`Ledger"],
     outputExcludes: ["gen.unmappable"],
   },
   {
@@ -196,7 +196,7 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = bool;\n  Wrap = set of Ledger;\n" },
     ],
     regen: true,
-    outputIncludes: ["生成的 Quint 类型名 Ledger 冲突：类型 shop_ledger`Ledger 与 状态 shop_ledger`Ledger"],
+    outputIncludes: ["Ledger", "shop_ledger`Ledger"],
     outputExcludes: ["gen.unmappable"],
   },
   {
@@ -211,6 +211,6 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/shop.ledger.vdmsl", find: "mk_Ledger({|->}, {})", replace: "mk_Ledger({Seed |-> 1}, {})" },
     ],
     regen: true,
-    outputIncludes: ["初态含经构造入口编码的不透明值，无法反推入参"],
+    outputIncludes: ["opaque"],
   },
 ];

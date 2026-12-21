@@ -161,13 +161,14 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       ok(deadCheck.out.includes("doDeadCleanup"), `缺少死动作名 doDeadCleanup：\n${deadCheck.out}`);
 
       const deadStatus = await runSsot(["status", deadDir]);
-      ok(deadStatus.code === 0, `死动作 status 应以 0 退出，实际 ${deadStatus.code}：\n${deadStatus.out}`);
+      ok(deadStatus.code === 0, `dead-action status should exit 0, got ${deadStatus.code}:\n${deadStatus.out}`);
       const statusJsonLine = deadStatus.stdout.trim().split("\n").find((line) => line.startsWith("{"));
-      ok(statusJsonLine !== undefined, `status 未输出前沿 JSON：\n${deadStatus.out}`);
-      const frontier = JSON.parse(statusJsonLine!) as { readonly skill: string; readonly scope: string; readonly reason: string };
-      ok(frontier.skill === "ssot-write-behavior", `status 应路由至 ssot-write-behavior，实际 ${frontier.skill}`);
-      ok(frontier.scope === "flow", `status scope 应为 flow，实际 ${frontier.scope}`);
-      ok(frontier.reason.includes("behavior.dead-action"), `status reason 应包含 behavior.dead-action，实际 ${frontier.reason}`);
+      ok(statusJsonLine !== undefined, `status did not emit frontier JSON:\n${deadStatus.out}`);
+      const frontier = JSON.parse(statusJsonLine!) as { readonly kind: string; readonly skill: string; readonly target: string; readonly reason: string };
+      ok(frontier.kind === "frontier", `status kind should be frontier, got ${frontier.kind}`);
+      ok(frontier.skill === "ssot-write-behavior", `status should route to ssot-write-behavior, got ${frontier.skill}`);
+      ok(frontier.target === "flow", `status target should be flow, got ${frontier.target}`);
+      ok(frontier.reason.includes("behavior.dead-action"), `status reason should include behavior.dead-action, got ${frontier.reason}`);
 
       const reachableDir = join(root, "reachable-case");
       cpSync(BASE, reachableDir, { recursive: true });
@@ -185,9 +186,9 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       ok(singleCheck.code === 0, `单动作直接别名 action step = tick 应以 0 退出，实际 ${singleCheck.code}：\n${singleCheck.out}`);
       ok(!singleCheck.out.includes("behavior.dead-action"), `单动作直接别名 action step = tick 不应误报 behavior.dead-action：\n${singleCheck.out}`);
 
-      const scopedCheck = await runSsot(["check", deadDir, "--scope", "shopLayer", ...CHECK_FAST]);
-      ok(scopedCheck.code === 0, `--scope shopLayer 局部检查应以 0 退出，实际 ${scopedCheck.code}：\n${scopedCheck.out}`);
-      ok(!scopedCheck.out.includes("behavior.dead-action"), `--scope 局部视图不应报 behavior.dead-action：\n${scopedCheck.out}`);
+      const scopedCheck = await runSsot(["check", deadDir, "--view", "shopLayer", ...CHECK_FAST]);
+      ok(scopedCheck.code === 0, `--view shopLayer check should exit 0, got ${scopedCheck.code}:\n${scopedCheck.out}`);
+      ok(!scopedCheck.out.includes("behavior.dead-action"), `--view check should not report behavior.dead-action:\n${scopedCheck.out}`);
 
       const incompleteDir = join(root, "incomplete-case");
       cpSync(deadDir, incompleteDir, { recursive: true });
@@ -197,9 +198,9 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       );
 
       const incompleteCheck = await runSsot(["check", incompleteDir, ...CHECK_FAST]);
-      ok(incompleteCheck.code === 1, `未到达覆盖目标应以 1 退出，实际 ${incompleteCheck.code}：\n${incompleteCheck.out}`);
-      ok(incompleteCheck.out.includes("error [quint/replay.incomplete]"), `缺少上游 replay.incomplete 错误：\n${incompleteCheck.out}`);
-      ok(!incompleteCheck.out.includes("behavior.dead-action"), `上游 replay.incomplete 时不应叠报 behavior.dead-action：\n${incompleteCheck.out}`);
+      ok(incompleteCheck.code === 1, `unreached witness should exit 1, got ${incompleteCheck.code}:\n${incompleteCheck.out}`);
+      ok(incompleteCheck.out.includes("error [quint/behavior.witness]"), `missing upstream behavior.witness error:\n${incompleteCheck.out}`);
+      ok(!incompleteCheck.out.includes("behavior.dead-action"), `upstream behavior.witness should suppress behavior.dead-action:\n${incompleteCheck.out}`);
 
       const violationDir = join(root, "violation-case");
       cpSync(deadDir, violationDir, { recursive: true });

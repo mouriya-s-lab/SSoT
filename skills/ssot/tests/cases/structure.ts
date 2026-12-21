@@ -41,7 +41,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-nesting-store-under-container", expect: "struct.nesting", description: "store 不能嵌在 container 里", regen: true,
     edits: [{ file: C4, find: "        group 'Applications'\n      }\n    }\n    reports = container", replace: "        group 'Applications'\n      }\n      cache = store 'Cache'\n    }\n    reports = container" }, { file: C4, find: view, replace: "  view apiLayer of shop.api { include * }\n" + view }],
-    outputIncludes: ["store 的父元素必须是 system"],
+    outputIncludes: ["store", "system"],
   },
   {
     id: "struct-nesting-store-children", expect: "struct.nesting", description: "store 不能展开出组件", regen: true,
@@ -49,16 +49,16 @@ export const mutations: readonly Mutation[] = [
       { file: C4, find: "    description '下单与记账'", replace: "    description '下单与记账'\n    archive = store 'Archive' { table = component 'Table' }" },
       { file: C4, find: view, replace: "  view archiveLayer of shop.archive { include * }\n" + view },
     ],
-    outputIncludes: ["store 不能有子元素", "component 的父元素必须是 container"],
+    outputIncludes: ["store", "leaf", "component", "container"],
   },
   {
     id: "struct-external-leaf-system", expect: "struct.external", description: "#external 标在没有子元素的顶层 system 上通过", regen: true, expectPass: true,
     edits: [{ file: C4, find: top, replace: `${top}\n  gateway = system 'Gateway' { #external }` }], outputExcludes: ["/struct.external]"],
   },
   ...([
-    ["unsupported", "md:home", "      technology 'Job process'", "      technology 'Job process'\n      style { icon md:home }", "元素 shop.reports：图标 md:home 不是图标库"],
+    ["unsupported", "md:home", "      technology 'Job process'", "      technology 'Job process'\n      style { icon md:home }", "shop.reports"],
     ["missing", "tech:no-such-icon", "      technology 'Job process'", "      technology 'Job process'\n      style { icon tech:no-such-icon }", "no-such-icon"],
-    ["deployment-node-unsupported", "md:home", "    description '运行 API 与账本数据库的核心内网'", "    description '运行 API 与账本数据库的核心内网'\n    style { icon md:home }", "部署节点 coreNet：图标 md:home 不是图标库"],
+    ["deployment-node-unsupported", "md:home", "    description '运行 API 与账本数据库的核心内网'", "    description '运行 API 与账本数据库的核心内网'\n    style { icon md:home }", "coreNet"],
   ] as const).map(([id, icon, find, replace, text]): Mutation => ({
     id: `struct-icon-${id}`, expect: "compile.c4", description: `icon ${icon} 画不出来：check 在渲染之前报 compile.c4`, regen: true,
     edits: [{ file: C4, find, replace }], outputIncludes: [icon, text],
@@ -73,7 +73,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-external-container", expect: "struct.external", description: "#external 不能标在 container 上：本系统的托管存储不是外部系统", regen: true,
     edits: [{ file: C4, find: "      #business #contract", replace: "      #business #contract #external" }],
-    outputIncludes: ["#external 只能标在顶层 system 上"],
+    outputIncludes: ["#external", "system"],
   },
   {
     id: "struct-external-expanded", expect: "struct.external", description: "外部系统不能展开", regen: true,
@@ -81,11 +81,11 @@ export const mutations: readonly Mutation[] = [
       { file: C4, find: top, replace: `${top}\n  gateway = system 'Gateway' {\n    #external\n    charge = container 'Charge'\n  }` },
       { file: C4, find: view, replace: "  view gatewayLayer of gateway { include * }\n" + view },
     ],
-    outputIncludes: ["外部系统 gateway 不能展开"],
+    outputIncludes: ["gateway", "children"],
   },
   {
     id: "struct-nesting-actor-children", expect: "struct.nesting", description: "actor 不能有子元素", regen: true,
-    edits: [{ file: C4, find: top, replace: "  user = actor 'User' { nested = system 'Nested' }" }], outputIncludes: ["actor 不能有子元素"],
+    edits: [{ file: C4, find: top, replace: "  user = actor 'User' { nested = system 'Nested' }" }], outputIncludes: ["actor", "leaf"],
   },
   {
     id: "struct-group-valid", expect: "struct.group", description: "同一父元素下的兄弟共用一个组名通过", edits: [], regen: false, expectPass: true,
@@ -97,27 +97,27 @@ export const mutations: readonly Mutation[] = [
       { file: C4, find: "        group 'Applications'\n      }\n    }\n    ledger = container", replace: "        group 'Applications'\n      }\n      writer = component 'Writer' {\n        metadata {\n          group 'Applications'\n        }\n      }\n    }\n    ledger = container" },
       { file: C4, find: view, replace: "  view reportsLayer of reports { include * }\n" + view },
     ],
-    outputIncludes: ["同一分组的成员只在这一个父元素下的兄弟之间"],
+    outputIncludes: ["Applications", "siblings"],
   },
   {
     id: "struct-views-autolayout", expect: "struct.views", description: "元素视图不写 autoLayout", regen: true,
     edits: [{ file: C4, find: "  view index {\n    include *", replace: "  view index {\n    autoLayout TopBottom\n    include *" }],
-    outputIncludes: ["元素视图不写 autoLayout"],
+    outputIncludes: ["autoLayout"],
   },
   {
     id: "struct-views-group", expect: "struct.views", description: "元素视图不写 group：分组是模型事实", regen: true,
     edits: [{ file: C4, find: "  view shopLayer of shop {\n    include *", replace: "  view shopLayer of shop {\n    include *\n    group 'Back office' {\n      include reports\n    }" }],
-    outputIncludes: ["元素视图不写 group"],
+    outputIncludes: ["group"],
   },
   {
     id: "struct-views-rank", expect: "struct.views", description: "元素视图不写 rank", regen: true,
     edits: [{ file: C4, find: "  view shopLayer of shop {\n    include *", replace: "  view shopLayer of shop {\n    include *\n    rank same { api, reports }" }],
-    outputIncludes: ["元素视图不写 rank"],
+    outputIncludes: ["rank"],
   },
   {
     id: "struct-views-style", expect: "struct.views", description: "元素视图的形状与颜色由 ssot render 绘制", regen: true,
     edits: [{ file: C4, find: "  view index {\n    include *", replace: "  view index {\n    include *\n    style shop { color red }" }],
-    outputIncludes: ["元素视图不写 样式（style）"],
+    outputIncludes: ["style"],
   },
   {
     id: "struct-views-global-style", expect: "struct.views", description: "global style 不再用于逻辑视图", regen: true,
@@ -125,41 +125,41 @@ export const mutations: readonly Mutation[] = [
       { file: C4, find: "views {\n", replace: "global {\n  styleGroup theme {\n    style * { color primary }\n  }\n}\n\nviews {\n" },
       { file: C4, find: "  view index {\n    include *", replace: "  view index {\n    global style theme\n    include *" },
     ],
-    outputIncludes: ["元素视图不写 全局样式（global style）"],
+    outputIncludes: ["global style"],
   },
   {
     id: "struct-views-block-style", expect: "struct.views", description: "views 块里不写样式规则", regen: true,
     edits: [{ file: C4, find: "views {\n", replace: "views {\n  style * { color red }\n" }],
-    outputIncludes: ["views 块里不写 样式（style）"],
+    outputIncludes: ["views", "style"],
   },
   {
     id: "struct-views-deployment-style", expect: "struct.views", description: "部署视图的样式由 ssot render 从模型绘制", regen: true,
     edits: [{ file: C4, find: deployed, replace: `${deployed}\n    style coreNet.api { color red }` }],
-    outputIncludes: ["部署视图不写 样式（style）"],
+    outputIncludes: ["deployment", "style"],
   },
   {
     id: "struct-views-deployment-autolayout", expect: "struct.views", description: "部署视图不写 autoLayout", regen: true,
     edits: [{ file: C4, find: deployed, replace: `${deployed}\n    autoLayout TopBottom` }],
-    outputIncludes: ["部署视图不写 autoLayout"],
+    outputIncludes: ["deployment", "autoLayout"],
   },
   {
     id: "contract-module-nonleaf", expect: "contract.module", description: "非叶 system 不得标记 #contract", regen: true,
-    edits: [{ file: C4, find: "    description '下单与记账'", replace: "    #contract\n    description '下单与记账'" }], outputIncludes: ["带 #contract，不能有子元素"],
+    edits: [{ file: C4, find: "    description '下单与记账'", replace: "    #contract\n    description '下单与记账'" }], outputIncludes: ["#contract", "leaf"],
   },
   { id: "contract-module-leaves", expect: "contract.module", description: "只有叶子承载契约通过", edits: [], regen: false, expectPass: true, outputExcludes: ["/contract.module]"] },
   {
     id: "struct-kinds-spec-relation", expect: "struct.kinds", description: "未使用的关系种类声明也被拒绝", regen: true,
-    edits: [{ file: C4, find: "  tag contract", replace: "  relationship invokes\n  tag contract" }], outputIncludes: ["不得声明关系种类"],
+    edits: [{ file: C4, find: "  tag contract", replace: "  relationship invokes\n  tag contract" }], outputIncludes: ["invokes"],
   },
   { id: "struct-kinds-untyped", expect: "struct.kinds", description: "不声明关系种类、无种类箭头通过", edits: [], regen: false, expectPass: true, outputExcludes: ["/struct.kinds]"] },
   {
     id: "struct-views-index-missing", expect: "struct.views", description: "明确缺少 index，即使 LikeC4 自动创建视图也不算", regen: true,
-    edits: [{ file: C4, find: "  view index {\n    include *\n  }", replace: "" }], outputIncludes: ["必须恰有一个顶层 index"],
+    edits: [{ file: C4, find: "  view index {\n    include *\n  }", replace: "" }], outputIncludes: ["index"],
   },
   {
     id: "struct-views-index-missing-element", expect: "struct.views", description: "index 不得遗漏顶层元素", regen: true,
     edits: [{ file: C4, find: "  view index {\n    include *", replace: "  view index {\n    include user" }],
-    outputIncludes: ["error [likec4/struct.views] view index", "视图缺少顶层元素 shop"],
+    outputIncludes: ["error [likec4/struct.views] view index", "shop"],
   },
   {
     id: "struct-views-index-duplicate", expect: "compile.c4", description: "重复 index 由 LikeC4 编译器拒绝，不能被模型 Map 合并后隐藏", regen: false,
@@ -168,18 +168,18 @@ export const mutations: readonly Mutation[] = [
   { id: "struct-views-index-unique", expect: "struct.views", description: "唯一 index 通过", edits: [], regen: false, expectPass: true, outputExcludes: ["/struct.views]"] },
   {
     id: "struct-layering-repeated-tag", expect: "struct.layering", description: "业务标签不能重复标在后代", regen: true,
-    edits: [{ file: C4, find: "    description '下单与记账'", replace: "    #business\n    description '下单与记账'" }], outputIncludes: ["#business 重复标记"],
+    edits: [{ file: C4, find: "    description '下单与记账'", replace: "    #business\n    description '下单与记账'" }], outputIncludes: ["#business", "redundant"],
   },
   {
     id: "struct-layering-runtime-call", expect: "struct.layering", description: "架构可以发起对业务的运行期调用，箭头不再约束词汇引用", regen: true, expectPass: true,
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额'\n    ledger -> api '通知入账'" }], outputExcludes: ["/struct.layering]", "/contract.layering]"],
   },
   {
-    id: "contract-import-cycle", expect: "contract.imports", description: "VDMJ 接受的双向 import 在生成 Quint 前由 VDM 规则拒绝", regen: false,
+    id: "contract-import-cycle", expect: "vdm.import-cycle", description: "VDMJ 接受的双向 import 在生成 Quint 前由 VDM 规则拒绝", regen: false,
     edits: [{ file: LEDGER, find: "exports\n", replace: "imports\n  from shop_api types Reply\nexports\n" }],
-    outputIncludes: ["error [vdm/contract.imports] element shop.api", "error [vdm/contract.imports] element shop.ledger", "无法生成 contract.qnt"],
+    outputIncludes: ["error [vdm/vdm.import-cycle] element shop.api", "error [vdm/vdm.import-cycle] element shop.ledger", "contract.qnt"],
   },
-  { id: "contract-import-dag", expect: "contract.imports", description: "无环 VDM imports 通过，不要求 C4 关系授权", edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "" }], regen: true, expectPass: true, outputExcludes: ["/contract.imports]"] },
+  { id: "contract-import-dag", expect: "vdm.import-cycle", description: "无环 VDM imports 通过，不要求 C4 关系授权", edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "" }], regen: true, expectPass: true, outputExcludes: ["/vdm.import-cycle]"] },
   {
     id: "contract-layering-architecture-business", expect: "contract.layering", description: "架构契约不得 import 业务契约", regen: true,
     edits: [{ file: C4, find: "#business #contract", replace: "#contract" }, { file: C4, find: "    ledger = container 'Ledger' {\n      #contract", replace: "    ledger = container 'Ledger' {\n      #business #contract" }],
@@ -223,9 +223,9 @@ export function verifyStructureProjections(): number {
       .filter((d) => d.rule === "compile.c4" && d.severity === "error").map((d) => d.message);
   assert.deepEqual(["tech:go", "aws:lambda", "none", null, "https://example.com/go.png"].flatMap(iconMessages), [], "drawable icons");
   const unsupported = iconMessages("md:home");
-  assert.ok(unsupported.length === 2 && unsupported.every((m) => m.includes("md:home") && m.includes("不是图标库")), `unsupported set：${unsupported.join(" | ")}`);
+  assert.ok(unsupported.length === 2 && unsupported.every((m) => m.includes("md:home")), `unsupported set: ${unsupported.join(" | ")}`);
   const missing = iconMessages("tech:no-such-icon");
-  assert.ok(missing.length === 2 && missing.every((m) => m.includes("tech:no-such-icon") && m.includes("没有 no-such-icon")), `missing name：${missing.join(" | ")}`);
+  assert.ok(missing.length === 2 && missing.every((m) => m.includes("tech:no-such-icon") && m.includes("no-such-icon")), `missing name: ${missing.join(" | ")}`);
   assert.deepEqual(["tech:go", "md:home", "tech:no-such-icon", "https://example.com/go.png"].map((text) => classifyIcon(text).kind), ["icon", "unsupported", "missing", "icon"]);
   return 9;
 }

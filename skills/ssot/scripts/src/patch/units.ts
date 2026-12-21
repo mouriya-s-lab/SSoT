@@ -13,7 +13,7 @@ export type ModelMark = "removed" | "added";
 
 type Section =
   | { readonly kind: "single"; readonly unit: string; readonly key: string }
-  | { readonly kind: "list"; readonly prefix: string; readonly keys: readonly string[]; readonly read: (model: JsonObject) => readonly JsonObject[]; readonly id: (item: JsonObject) => string; readonly write: (model: Record<string, JsonLike>, items: readonly JsonObject[]) => void };
+  | { readonly kind: "list"; readonly prefix: string; readonly keys: readonly string[]; readonly read: (model: JsonObject) => readonly JsonObject[]; readonly id: (item: JsonObject, index: number) => string; readonly write: (model: Record<string, JsonLike>, items: readonly JsonObject[]) => void };
 
 interface Catalog {
   readonly sections: readonly Section[];
@@ -87,7 +87,7 @@ function tracksSection(): Section {
   return {
     kind: "list", prefix: "track", keys: ["tracks"],
     read: (model) => objects(model["tracks"]),
-    id: (item) => text(item["title"]),
+    id: (_item, index) => String(index + 1),
     write: (model, items) => { model["tracks"] = items; },
   };
 }
@@ -223,8 +223,10 @@ export function modelUnits(page: PageModel, model: JsonObject): readonly Unit[] 
       }
       case "list": {
         const seen = new Map<string, number>();
-        for (const item of s.read(model)) {
-          const base = `${s.prefix}:${s.id(item)}`;
+        const items = s.read(model);
+        for (let index = 0; index < items.length; index++) {
+          const item = items[index]!;
+          const base = `${s.prefix}:${s.id(item, index)}`;
           const n = (seen.get(base) ?? 0) + 1;
           seen.set(base, n);
           push(n === 1 ? base : `${base}#${n}`, item);

@@ -258,6 +258,15 @@ async function verifyHelp(): Promise<number> {
       assert.equal(stdout.includes("评审仍以 render 导出的 PNG 为准"), false, `${name}: serve help must not contain removed screenshot-review claim`);
       extraChecks += 1;
     }
+    if (topic === "explain") {
+      assert.ok(stdout.includes("<theory|contract|behavior>") && stdout.includes("--pending"), `${name}: explain help must document <theory|contract|behavior> and --pending`);
+      assert.equal(stdout.includes("explain patch"), false, `${name}: explain help must not mention removed explain patch`);
+      extraChecks += 2;
+    }
+    if (topic === "diff") {
+      assert.ok(stdout.includes("--plan") && stdout.includes("--base") && stdout.includes("--clear"), `${name}: diff help must document --plan, --base, and --clear`);
+      extraChecks += 1;
+    }
   }
   for (const { name, stdout, code, reason } of unknown) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
@@ -312,6 +321,7 @@ async function verifyGitRefusal(): Promise<number> {
       ["render", design, "--out", join(plain, "out")],
       ["serve", design],
       ["explain", "check", design],
+      ["diff", design, "--base", "HEAD", "--plan"],
       ["gherkin", design],
       ["changes", design, "--base", "HEAD"],
     ];

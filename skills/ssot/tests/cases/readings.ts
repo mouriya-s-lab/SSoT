@@ -224,9 +224,9 @@ async function readingCommands(ok: Check): Promise<void> {
 
     const patch = join(dir, "..", `${dir.split("/").at(-1)}-patch.json`);
     writeFileSync(patch, JSON.stringify({ module: { title: "严格下单", summary: "严格方案下的下单" } }));
-    const writeVariant = await ssot(["explain", "write", dir, "--precisification", "strict", "vdm", "shop_api", "--file", patch]);
+    const writeVariant = await ssot(["explain", "write", dir, "--precisification", "strict", "contract", "shop_api", "--file", patch]);
     ok(writeVariant.code === 0 && writeVariant.out.includes(`${dir}/explain/contract/shop_api@strict.json`), `variant carrier writes <module>@R.json:\n${writeVariant.out}`);
-    const writeShared = await ssot(["explain", "write", dir, "vdm", "shop_ledger", "--file", patch, "--prec", "strict"]);
+    const writeShared = await ssot(["explain", "write", dir, "contract", "shop_ledger", "--file", patch, "--prec", "strict"]);
     ok(writeShared.code === 0 && existsSync(join(dir, "explain/contract/shop_ledger.json")) && !existsSync(join(dir, "explain/contract/shop_ledger@strict.json")), `shared carrier writes <module>.json:\n${writeShared.out}`);
     rmSync(patch);
     const looseCheck = await ssot(["explain", "check", dir, "--precisification", "loose", "--json"]);
@@ -462,6 +462,7 @@ async function readingEquals(ok: Check): Promise<void> {
       ["eval", (r) => ["eval", dir, "shop_api", 'pre_place(mk_token("o"), 1)', ...r]],
       ["gherkin", (r) => ["gherkin", dir, "--json", ...r]],
       ["explain check", (r) => ["explain", "check", dir, "--json", ...r]],
+      ["diff", (r) => ["diff", repo, "--base", "HEAD", "--plan", "--json", ...r]],
       ["changes", (r) => ["changes", repo, "--base", "HEAD", ...r]],
     ];
     await Promise.all([

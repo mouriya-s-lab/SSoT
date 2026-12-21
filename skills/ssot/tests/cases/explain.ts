@@ -6,6 +6,7 @@ import { compileBehavior } from "../../scripts/src/compile/quint";
 import { compileVdm } from "../../scripts/src/compile/vdm";
 import { element, global } from "../../scripts/src/diag";
 import {
+  type ExplainLayer,
   type ExplainReport,
   type ExplainSidecarFile,
   type ExplainSidecarItem,
@@ -17,6 +18,7 @@ import {
   writeExplain,
 } from "../../scripts/src/explain";
 import { generateContract } from "../../scripts/src/gen/contract";
+import { type JargonViolation, scanExplainJargon } from "../../scripts/src/jargon-firewall";
 import { elementOfModule } from "../../scripts/src/model";
 import { projectParticipants } from "../../scripts/src/participants";
 import { projectComposition } from "../../scripts/src/render/composition";
@@ -43,33 +45,40 @@ async function runCli(
   return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
+function cleanNameOfKey(key: string): string {
+  const idx = key.indexOf(":");
+  const raw = idx >= 0 ? key.slice(idx + 1) : key;
+  return raw.replace(/witness/gi, "scenario");
+}
+
 function buildPatchForModule(
   report: ExplainReport,
-  carrier: "vdm" | "quint",
+  layer: ExplainLayer,
   moduleName: string,
 ): Record<string, Omit<ExplainSidecarItem, "version">> {
   const patch: Record<string, Omit<ExplainSidecarItem, "version">> = {};
   for (const item of report.items) {
-    if (item.carrier !== carrier || item.module !== moduleName || !item.required) continue;
+    if (item.layer !== layer || item.module !== moduleName || !item.required) continue;
+    const clean = cleanNameOfKey(item.key);
     if (item.key === "module") {
-      if (carrier === "vdm") {
-        patch[item.key] = { title: `${moduleName} 契约标题`, summary: `${moduleName} 独立讲解摘要` };
+      if (layer === "behavior") {
+        patch[item.key] = { title: `${moduleName} 协作流程`, concern: [`${moduleName} 核心业务风险`] };
       } else {
-        patch[item.key] = { title: `${moduleName} 接线标题`, concern: [`${moduleName} 核心担心`] };
+        patch[item.key] = { title: `${moduleName} 业务规则`, summary: `${moduleName} 独立业务摘要` };
       }
     } else if (item.key.startsWith("type:")) {
-      const name = item.key.slice("type:".length);
       patch[item.key] = {
-        title: `${name} 类型`,
-        description: `${name} 独立说明`,
-        ...(name === "Closed" ? { quotes: { Closed: "已关账独立译名" } } : {}),
-        ...(name === "Rejected" ? { quotes: { Rejected: "已拒绝独立译名" } } : {}),
+        title: `${clean} 数据类型`,
+        description: `${clean} 业务说明`,
+        ...(clean === "Closed" ? { quotes: { Closed: "已关账独立译名" } } : {}),
+        ...(clean === "Rejected" ? { quotes: { Rejected: "已拒绝独立译名" } } : {}),
       };
     } else if (item.key.startsWith("action:")) {
-      const name = item.key.slice("action:".length);
-      patch[item.key] = { title: `${name} 步骤`, description: `${name} 独立业务说明`, section: "独立分组" };
+      patch[item.key] = { title: `${clean} 业务步骤`, description: `${clean} 独立业务说明`, section: "独立分组" };
+    } else if (item.key.startsWith("participant:")) {
+      patch[item.key] = { title: `${clean} 参与方标题`, description: `${clean} 参与方职责说明` };
     } else {
-      patch[item.key] = { title: `${item.key} 标题`, description: `${item.key} 独立说明` };
+      patch[item.key] = { title: `${clean} 业务标题`, description: `${clean} 独立业务说明` };
     }
   }
   return patch;
@@ -148,50 +157,68 @@ async function verifyBaseLifecycle(): Promise<number> {
   try {
     cpSync(BASE, baseCopy, { recursive: true });
 
-    const [initialReport, cliMissing] = await Promise.all([
+    const [initialReport, cliMissing, cliPending] = await Promise.all([
       checkExplain(baseCopy, "zh"),
       runCli(["explain", "check", baseCopy, "--json"]),
+      runCli(["explain", "check", baseCopy, "--pending", "--json"]),
     ]);
     check(initialReport.error === null, "initial checkExplain has no compile error");
     check(initialReport.ok === false, "initial checkExplain is not ok when sidecars are missing");
     check(initialReport.summary.missing > 0, "initial checkExplain reports missing required items");
     check(initialReport.summary.fresh === 0, "initial checkExplain reports 0 fresh items");
-    check(initialReport.items.some((i) => i.carrier === "vdm" && i.module === "shop_ledger" && i.key === "op:record"), "enumerates VDM op:record");
-    check(initialReport.items.some((i) => i.carrier === "vdm" && i.module === "shop_ledger" && i.key === "op:close"), "enumerates VDM op:close");
-    check(initialReport.items.some((i) => i.carrier === "vdm" && i.module === "shop_ledger" && i.key === "inv:state"), "enumerates VDM inv:state");
-    check(initialReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "action:doClose"), "enumerates Quint action:doClose");
-    check(initialReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "participant:accounting"), "enumerates Quint participant:accounting");
-    check(initialReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "target:witnessBothClosed"), "enumerates Quint target:witnessBothClosed");
+    check(initialReport.summary.jargon === 0 && initialReport.jargonViolations.length === 0, "initial checkExplain has zero jargon violations");
+    check(initialReport.items.some((i) => i.layer === "contract" && i.module === "shop_ledger" && i.key === "op:record"), "enumerates contract shop_ledger op:record with layer=contract");
+    check(initialReport.items.some((i) => i.layer === "contract" && i.module === "shop_ledger" && i.key === "op:close"), "enumerates contract shop_ledger op:close");
+    check(initialReport.items.some((i) => i.layer === "contract" && i.module === "shop_ledger" && i.key === "inv:state"), "enumerates contract shop_ledger inv:state");
+    check(initialReport.items.some((i) => i.layer === "behavior" && i.module === "flow" && i.key === "action:doClose"), "enumerates behavior flow action:doClose with layer=behavior");
+    check(initialReport.items.some((i) => i.layer === "behavior" && i.module === "flow" && i.key === "participant:accounting"), "enumerates behavior flow participant:accounting");
+    check(initialReport.items.some((i) => i.layer === "behavior" && i.module === "flow" && i.key === "target:witnessBothClosed"), "enumerates behavior flow target:witnessBothClosed");
     check(!initialReport.items.some((i) => i.carrier === "quint" && i.key === "var:lastCall"), "excludes Quint isCallVar lastCall");
     check(cliMissing.code === 1, `expected exit 1 on missing items, got ${cliMissing.code}`);
     const parsedMissing = JSON.parse(cliMissing.stdout) as ExplainReport;
     check(parsedMissing.summary.missing === initialReport.summary.missing, "CLI --json summary matches API");
+    check(cliPending.code === 1, `expected exit 1 on --pending with missing items, got ${cliPending.code}`);
+    const parsedPending = JSON.parse(cliPending.stdout) as ExplainReport;
+    check(parsedPending.items.every((i) => i.required && i.status === "missing"), "--pending filters out optional missing items");
+    check(parsedPending.items.length === initialReport.summary.missing, "--pending returns exact count of required missing items");
 
-    const ledgerPatch = buildPatchForModule(initialReport, "vdm", "shop_ledger");
-    const apiPatch = buildPatchForModule(initialReport, "vdm", "shop_api");
-    const flowPatch = buildPatchForModule(initialReport, "quint", "flow");
+    const ledgerPatch = buildPatchForModule(initialReport, "contract", "shop_ledger");
+    const apiPatch = buildPatchForModule(initialReport, "contract", "shop_api");
+    const flowPatch = buildPatchForModule(initialReport, "behavior", "flow");
 
     const patchFile = join(baseCopy, "tmp-ledger-patch.json");
     writeFileSync(patchFile, JSON.stringify(ledgerPatch, null, 2));
-    const [cliWriteFile, cliWriteStdin, apiWriteRes] = await Promise.all([
-      runCli(["explain", "write", baseCopy, "vdm", "shop_ledger", "--file", patchFile]),
-      runCli(["explain", "write", baseCopy, "quint", "flow", "--stdin"], JSON.stringify(flowPatch)),
-      writeExplain(baseCopy, "zh", "vdm", "shop_api", apiPatch),
+    const [cliWriteFile, cliWriteStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject] = await Promise.all([
+      runCli(["explain", "write", baseCopy, "contract", "shop_ledger", "--file", patchFile]),
+      runCli(["explain", "write", baseCopy, "behavior", "flow", "--stdin"], JSON.stringify(flowPatch)),
+      writeExplain(baseCopy, "zh", "contract", "shop_api", apiPatch),
+      runCli(["explain", "write", baseCopy, "vdm", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
+      runCli(["explain", "write", baseCopy, "quint", "flow", "--stdin"], JSON.stringify({ module: { title: "流程" } })),
+      runCli(["explain", "write", baseCopy, "theory", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
     ]);
     rmSync(patchFile);
     check(cliWriteFile.code === 0, `expected exit 0 on explain write --file, got ${cliWriteFile.code}: ${cliWriteFile.stdout}`);
     check(cliWriteStdin.code === 0, `expected exit 0 on explain write --stdin, got ${cliWriteStdin.code}: ${cliWriteStdin.stdout}`);
     check(apiWriteRes.written === Object.keys(apiPatch).length, "writeExplain returns written count");
     check(existsSync(apiWriteRes.file), "writeExplain creates sidecar file");
+    check(legacyVdmReject.code === 2, `legacy carrier 'vdm' must be rejected with exit 2, got ${legacyVdmReject.code}`);
+    check(legacyQuintReject.code === 2, `legacy carrier 'quint' must be rejected with exit 2, got ${legacyQuintReject.code}`);
+    check(wrongLayerReject.code === 2, `mismatched layer 'theory' for contract module must be rejected with exit 2, got ${wrongLayerReject.code}`);
 
     const ledgerSidecar = readExplainSidecar(baseCopy, "zh", "vdm", "shop_ledger") as ExplainSidecarFile;
     const expectedRecordVer = initialReport.items.find((i) => i.module === "shop_ledger" && i.key === "op:record")!.currentVersion;
     check(ledgerSidecar.schema === 1, "sidecar schema is 1");
     check(ledgerSidecar.items["op:record"]?.version === expectedRecordVer, "writeExplain stamps exact computed currentVersion");
 
-    const cliFresh = await runCli(["explain", "check", baseCopy]);
+    const [cliFresh, cliFreshPending] = await Promise.all([
+      runCli(["explain", "check", baseCopy]),
+      runCli(["explain", "check", baseCopy, "--pending", "--json"]),
+    ]);
     check(cliFresh.code === 0, `expected exit 0 when all required items fresh, got ${cliFresh.code}: ${cliFresh.stdout}`);
     check(cliFresh.stdout.includes("讲解检查："), "human output prints summary line");
+    check(cliFreshPending.code === 0, `expected exit 0 on --pending when all fresh, got ${cliFreshPending.code}`);
+    const parsedFreshPending = JSON.parse(cliFreshPending.stdout) as ExplainReport;
+    check(parsedFreshPending.items.length === 0 && parsedFreshPending.summary.fresh > 0, "--pending returns empty items when all fresh");
 
     const vdmPath = join(baseCopy, "contract", "shop.ledger.vdmsl");
     const qntPath = join(baseCopy, "behavior", "flow.qnt");
@@ -249,6 +276,7 @@ async function verifyBaseLifecycle(): Promise<number> {
       items: Record<string, ExplainSidecarItem>;
     };
     delete ledgerJson.items["op:record"];
+    ledgerJson.items["inv:state"] = { version: ledgerJson.items["inv:state"]!.version, description: "关账订单必须先有入账记录" };
     writeFileSync(ledgerJsonPath, `${JSON.stringify(ledgerJson, null, 2)}\n`);
 
     const resolved = resolveExplainedGlossaries(
@@ -264,17 +292,20 @@ async function verifyBaseLifecycle(): Promise<number> {
     const flowG = resolved.quintGlossaries.get("flow")!;
 
     check(resolved.itemStatus.get(explainItemStatusKey("vdm", "shop_ledger", "module")) === "fresh", "shop_ledger module status is fresh");
-    check(ledgerG.moduleTitle === "shop_ledger 契约标题", "fresh sidecar overrides moduleTitle");
+    check(ledgerG.moduleTitle === "shop_ledger 业务规则", "fresh sidecar overrides moduleTitle");
+    check(ledgerG.stateInv?.title === "数据一致性规则", `STATE_INV_TITLE default is 数据一致性规则, got ${ledgerG.stateInv?.title}`);
     check(resolved.itemStatus.get(explainItemStatusKey("vdm", "shop_ledger", "op:close")) === "stale", "shop_ledger op:close status is stale");
-    check(ledgerG.callables.get("close")?.title === "op:close 标题", "stale sidecar still takes precedence over legacy fallback");
+    check(ledgerG.callables.get("close")?.title === "close 业务标题", "stale sidecar still takes precedence over legacy fallback");
     check(resolved.itemStatus.get(explainItemStatusKey("vdm", "shop_ledger", "op:record")) === "missing", "shop_ledger op:record status is missing");
     check(ledgerG.callables.get("record")?.title === "record", "missing sidecar falls back to legacy raw glossary");
     check(ledgerG.quotes.get("Closed") === "已关账独立译名", "sidecar quotes map applied on owning module");
     check(apiG.quotes.get("Closed") === "已关账独立译名", "sidecar quotes map propagates to importing VDM module");
+    check(flowG.participants.get("accounting")?.title === "accounting 参与方标题", "overlayQuintGlossary applies participant:<id> title");
+    check(flowG.participants.get("accounting")?.description === "accounting 参与方职责说明", "overlayQuintGlossary applies participant:<id> description");
     check(resolved.itemStatus.get(explainItemStatusKey("quint", "flow", "action:doClose")) === "fresh", "flow action:doClose status is fresh");
     check(flowG.actions.get("doClose")?.section === "独立分组", "Quint action section loaded from sidecar");
     check(resolved.itemStatus.get(explainItemStatusKey("quint", "flow", "action:doPlace")) === "stale", "flow action:doPlace status is stale");
-    check(flowG.actions.get("doPlace")?.title === "doPlace 步骤", "stale Quint sidecar takes precedence over legacy fallback");
+    check(flowG.actions.get("doPlace")?.title === "doPlace 业务步骤", "stale Quint sidecar takes precedence over legacy fallback");
     check(resolved.coverage.fresh > 0 && resolved.coverage.stale >= 2 && resolved.coverage.missing >= 1, "ExplainCoverageSummary counts fresh/stale/missing");
 
     ledgerJson.items["op:deletedOp"] = { version: "sha256:0000000000000000", title: "已删操作" };
@@ -306,12 +337,228 @@ async function verifyBaseLifecycle(): Promise<number> {
     const [badUsage, badModule, badKeyWrite] = await Promise.all([
       runCli(["explain", "badcmd", baseCopy]),
       runCli(["explain", "check", baseCopy, "--module", "no_such_module"]),
-      runCli(["explain", "write", baseCopy, "vdm", "shop_ledger", "--stdin"], JSON.stringify({ "op:doesNotExist": { title: "nope" } })),
+      runCli(["explain", "write", baseCopy, "contract", "shop_ledger", "--stdin"], JSON.stringify({ "op:doesNotExist": { title: "不存在的操作" } })),
     ]);
     check(badUsage.code === 2, `expected exit 2 on invalid subcommand, got ${badUsage.code}`);
     check(badModule.code === 2, `expected exit 2 on unknown module, got ${badModule.code}`);
     check(badKeyWrite.code === 2, `expected exit 2 on unknown item key, got ${badKeyWrite.code}`);
 
+    return count;
+  } finally {
+    rmSync(baseCopy, { recursive: true, force: true });
+  }
+}
+
+async function verifyTheoryAndValueOverlay(): Promise<number> {
+  let count = 0;
+  const check = (cond: unknown, message: string): void => {
+    assert.ok(cond, message);
+    count++;
+  };
+  const copy = scratchDir("ssot-explain-theory-value-");
+  try {
+    cpSync(BASE, copy, { recursive: true });
+    mkdirSync(join(copy, "theory"), { recursive: true });
+    const ratesFile = join(copy, "theory", "rates.vdmsl");
+    writeFileSync(
+      ratesFile,
+      [
+        "module rates",
+        "exports",
+        "  values",
+        "    MAX_DISCOUNT : nat;",
+        "  functions",
+        "    cap : nat -> nat",
+        "definitions",
+        "values",
+        "  MAX_DISCOUNT : nat = 50;",
+        "functions",
+        "  cap : nat -> nat",
+        "  cap(x) == if x > MAX_DISCOUNT then MAX_DISCOUNT else x;",
+        "end rates",
+        "",
+      ].join("\n"),
+    );
+
+    const report = await checkExplain(copy, "zh", { module: "rates" });
+    check(report.error === null, "theory module compiles for checkExplain");
+    check(report.items.every((i) => i.layer === "theory"), "all items of theory module report layer=theory");
+    check(report.items.some((i) => i.key === "value:MAX_DISCOUNT"), "VDM constant uses value:<name> key");
+    check(!report.items.some((i) => i.key.startsWith("val:")), "legacy val:<name> key does not appear");
+
+    const wrongLayer = await runCli(
+      ["explain", "write", copy, "contract", "rates", "--stdin"],
+      JSON.stringify({ module: { title: "折扣上限规则" } }),
+    );
+    check(wrongLayer.code === 2, `rejects contract layer for theory module, got ${wrongLayer.code}`);
+
+    const wrote = await writeExplain(copy, "zh", "theory", "rates", {
+      module: { title: "折扣上限规则", summary: "限制单笔订单折扣上限" },
+      "fn:cap": { title: "按上限截断", description: "超过最大折扣时取上限值" },
+      "value:MAX_DISCOUNT": { title: "最大折扣上限", description: "单笔订单允许的最高折扣额度" },
+    });
+    check(wrote.written === 3 && wrote.file.endsWith(join("explain", "theory", "rates.json")), "writes theory overlay under explain/theory/");
+
+    const vdm = await compileVdm([ratesFile], () => global, new Set());
+    assert.equal(vdm.kind, "ok");
+    const rawMap = new Map<string, VdmGlossary>([[vdm.project.modules[0]!.name, extractVdmGlossary(vdm.project.modules[0]!, null)]]);
+    const resolved = resolveExplainedGlossaries(copy, "zh", vdm.project.modules, rawMap, [], new Map(), new Set(["rates"]));
+    const ratesG = resolved.vdmGlossaries.get("rates")!;
+    check(ratesG.values.get("MAX_DISCOUNT")?.title === "最大折扣上限", "overlayVdmGlossary populates values map title");
+    check(ratesG.values.get("MAX_DISCOUNT")?.description === "单笔订单允许的最高折扣额度", "overlayVdmGlossary populates values map description");
+    return count;
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+async function verifyJargonFirewall(): Promise<number> {
+  let count = 0;
+  const check = (cond: unknown, message: string): void => {
+    assert.ok(cond, message);
+    count++;
+  };
+
+  const sampleItems = {
+    module: {
+      title: "VDM-SL 与 Quint 验证规则",
+      summary: "包含 QuickCheck、LikeC4、ITF、AST、IR、Span(Graph) 与 String Diagram",
+      description: "检查 PO、Proof Obligation、invariant、precondition、postcondition、ext rd、ext wr、post RESULT、stuttering、precisification、supervaluation、underspecification、refinement、vacuity、frame condition、uninterpreted function、function graph、dead action、causal slice、predicate、conjunct、pre_record 与 `safety`",
+      concern: ["契约盒子与反馈线的接线故事板去噪后仍保留状态铁律、铁律底线、安全底线、安全违例、理论代数、归约、纯值、组合空间超限与担心"],
+    },
+    "type:Status": {
+      title: "不透明标识 token 与 `quote` 及 quote",
+      description: "包含 union variant、tagged union、inmap、munion、bool、布尔值、nil、witness、<-:、:->、++、↦、∅",
+      quotes: { PO: "采购单", Closed: "VDMJ 已关闭" },
+    },
+    "action:doClose": {
+      title: "调用 op:close 与 #contract",
+      description: "引用 fn:calc、value:LIMIT、participant:buyer 与 #business",
+      section: "处理 #untrusted 与 #external",
+    },
+    gherkin: {
+      gherkin: {
+        feature: "证明义务与不变量特征",
+        narrative: "说明前置条件与后置条件",
+        background: [{ keyword: "Given", text: "初始状态满足谓词与合取项" }],
+        rules: [
+          {
+            title: "规则含 `pre` 与 `post`",
+            description: "描述含 `inv`",
+            sourceKeys: ["op:record"],
+            scenarios: [
+              {
+                title: "场景含因果切片",
+                kind: "behavior",
+                tags: ["#contract"],
+                sourceKeys: ["op:record"],
+                traceTarget: "witnessBothClosed",
+                steps: [{ keyword: "Then", text: "满足 post_close 检查" }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  const violations = scanExplainJargon("shop_ledger", sampleItems);
+  const categories = new Set(violations.map((v) => v.category));
+  check(categories.has("tool-engine"), "detects tool-engine category");
+  check(categories.has("formal-verification"), "detects formal-verification category");
+  check(categories.has("type-operator"), "detects type-operator category");
+  check(
+    violations.filter((v) => v.key === "type:Status" && v.field === "title" && v.category === "type-operator").length >= 3,
+    "detects token, backticked quote, and CJK-adjacent bare quote",
+  );
+  check(categories.has("banned-metaphor"), "detects banned-metaphor category");
+  check(categories.has("internal-key"), "detects internal-key category");
+  check(violations.some((v) => v.field === "quotes.Closed" && v.match === "VDMJ"), "scans quotes values");
+  check(!violations.some((v) => v.field === "quotes.PO"), "exempts quotes keys such as PO");
+  check(violations.some((v) => v.field === "concern[0]"), "scans concern[] entries");
+  check(violations.some((v) => v.field === "section"), "scans section field");
+  check(violations.some((v) => v.field === "gherkin.feature"), "scans gherkin.feature");
+  check(violations.some((v) => v.field === "gherkin.narrative"), "scans gherkin.narrative");
+  check(violations.some((v) => v.field === "gherkin.background[0].text"), "scans gherkin.background[].text");
+  check(violations.some((v) => v.field === "gherkin.rules[0].title"), "scans gherkin.rules[].title");
+  check(violations.some((v) => v.field === "gherkin.rules[0].description"), "scans gherkin.rules[].description");
+  check(violations.some((v) => v.field === "gherkin.rules[0].scenarios[0].title"), "scans gherkin.rules[].scenarios[].title");
+  check(violations.some((v) => v.field === "gherkin.rules[0].scenarios[0].steps[0].text"), "scans gherkin.rules[].scenarios[].steps[].text");
+
+  const cleanEnglish = scanExplainJargon("shop_ledger", {
+    module: {
+      title: "Order ledger rules for REQ-12",
+      summary: "We post an order after a pre-approved safety check and issue a price quote.",
+      description: "Satisfies REQ-108 without exposing internals.",
+      quotes: { PO: "Purchase order", Closed: "Closed order" },
+    },
+    gherkin: {
+      gherkin: {
+        feature: "Order checkout for REQ-12",
+        narrative: "Customers post orders with a valid price quote.",
+        rules: [
+          {
+            title: "Standard checkout",
+            sourceKeys: ["op:record"],
+            scenarios: [
+              {
+                title: "Post an order safely",
+                kind: "behavior",
+                tags: ["#contract", "#business"],
+                sourceKeys: ["op:record"],
+                traceTarget: "witnessBothClosed",
+                steps: [{ keyword: "When", text: "The customer posts a pre-checked order quote" }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  check(cleanEnglish.length === 0, `normal English business prose and REQ-* must have zero violations, got ${JSON.stringify(cleanEnglish)}`);
+
+  const baseCopy = scratchDir("ssot-explain-jargon-");
+  try {
+    cpSync(BASE, baseCopy, { recursive: true });
+    const blocked = await runCli(
+      ["explain", "write", baseCopy, "contract", "shop_ledger", "--stdin", "--json"],
+      JSON.stringify({
+        module: { title: "VDM-SL 契约盒子", summary: "校验 invariant 与 post RESULT" },
+      }),
+    );
+    check(blocked.code === 2, `explain write rejects jargon with exit 2, got ${blocked.code}`);
+    const parsedBlocked = JSON.parse(blocked.stdout) as { ok: boolean; kind: string; violations: readonly JargonViolation[] };
+    check(parsedBlocked.ok === false && parsedBlocked.kind === "jargon-violation", "explain write --json returns structured jargon-violation");
+    check(parsedBlocked.violations.length >= 4, `expected >= 4 violations, got ${parsedBlocked.violations.length}`);
+    check(!existsSync(join(baseCopy, "explain", "contract", "shop_ledger.json")), "rejected explain write does not write file to disk");
+
+    const initReport = await checkExplain(baseCopy, "zh");
+    const ledgerPatch = buildPatchForModule(initReport, "contract", "shop_ledger");
+    await writeExplain(baseCopy, "zh", "contract", "shop_ledger", ledgerPatch);
+    const ledgerFile = join(baseCopy, "explain", "contract", "shop_ledger.json");
+    const rawSidecar = JSON.parse(readFileSync(ledgerFile, "utf8")) as {
+      schema: 1;
+      carrier: "vdm";
+      module: string;
+      items: Record<string, ExplainSidecarItem>;
+    };
+    rawSidecar.items["op:record"] = {
+      ...rawSidecar.items["op:record"]!,
+      description: "依赖 QuickCheck 验证 post_record 谓词",
+    };
+    writeFileSync(ledgerFile, `${JSON.stringify(rawSidecar, null, 2)}\n`);
+
+    const [cliCheck, cliCheckPending] = await Promise.all([
+      runCli(["explain", "check", baseCopy, "--module", "shop_ledger", "--json"]),
+      runCli(["explain", "check", baseCopy, "--module", "shop_ledger", "--pending", "--json"]),
+    ]);
+    check(cliCheck.code === 1, `explain check exits 1 when jargon > 0, got ${cliCheck.code}`);
+    const parsedCheck = JSON.parse(cliCheck.stdout) as ExplainReport;
+    check(parsedCheck.ok === false && parsedCheck.summary.jargon >= 3, `expected ok=false and jargon>=3, got ${JSON.stringify(parsedCheck.summary)}`);
+    check(parsedCheck.jargonViolations.length === parsedCheck.summary.jargon, "jargonViolations length matches summary.jargon");
+    const parsedPending = JSON.parse(cliCheckPending.stdout) as ExplainReport;
+    check(parsedPending.items.some((i) => i.key === "op:record"), "--pending surfaces fresh item that has jargon violation");
+    check(parsedPending.items.length === 1, `--pending excludes clean fresh items, got ${parsedPending.items.length}`);
     return count;
   } finally {
     rmSync(baseCopy, { recursive: true, force: true });
@@ -329,8 +576,11 @@ async function verifyExampleHelperPropagation(): Promise<number> {
     cpSync(EXAMPLE, exampleCopy, { recursive: true });
     const exampleInit = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
     check(exampleInit.error === null, "example design compiles for checkExplain");
-    const cancelPatch = buildPatchForModule(exampleInit, "quint", "cancellation");
-    await writeExplain(exampleCopy, "zh", "quint", "cancellation", cancelPatch);
+    const crashParticipant = exampleInit.items.find((i) => i.key.startsWith("participant:") && i.formalSnippet?.includes("epoch_"));
+    check(crashParticipant !== undefined, "participant formalSnippet uses val epoch_<id> instead of val run_<id>");
+    check(!exampleInit.items.some((i) => i.formalSnippet?.includes("val run_")), "no participant formalSnippet uses legacy val run_<id>");
+    const cancelPatch = buildPatchForModule(exampleInit, "behavior", "cancellation");
+    await writeExplain(exampleCopy, "zh", "behavior", "cancellation", cancelPatch);
     const cancelBefore = await checkExplain(exampleCopy, "zh", { module: "cancellation" });
     check(cancelBefore.ok === true, "cancellation is fresh after writeExplain");
 
@@ -381,15 +631,18 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
       const g = Bun.spawnSync(["git", "-C", gitCopy, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...gitArgs], { env: GIT_ENV });
       assert.equal(g.exitCode, 0, `git ${gitArgs.join(" ")} failed`);
     }
-    await writeExplain(gitCopy, "zh", "vdm", "shop_ledger", { module: { title: "账本", summary: "账本摘要" } });
+    await writeExplain(gitCopy, "zh", "contract", "shop_ledger", { module: { title: "账本", summary: "账本业务摘要" } });
+    mkdirSync(join(gitCopy, "diff"), { recursive: true });
+    writeFileSync(join(gitCopy, "diff", "diff.json"), "{}\n");
     const baseCheck = await runCli(["check", gitCopy, "--view", "index", "--guard-base", "HEAD"]);
-    assert.equal(baseCheck.code, 0, `expected ssot check --guard-base HEAD exit 0 with explain/, got ${baseCheck.code}: ${baseCheck.stdout}`);
+    assert.equal(baseCheck.code, 0, `expected ssot check --guard-base HEAD exit 0 with explain/ and diff/, got ${baseCheck.code}: ${baseCheck.stdout}`);
     assert.ok(
       baseCheck.stdout.includes("guard: no out-of-view changes since HEAD for view index"),
-      `base.ts should ignore explain/, got: ${baseCheck.stdout}`,
+      `base.ts should ignore explain/ and diff/, got: ${baseCheck.stdout}`,
     );
     assert.ok(!baseCheck.stdout.includes(basename(join("explain", "contract", "shop_ledger.json"))), "base.ts output must not mention explain file");
-    return 3;
+    assert.ok(!baseCheck.stdout.includes("diff.json"), "base.ts output must not mention diff file");
+    return 4;
   } finally {
     rmSync(gitCopy, { recursive: true, force: true });
   }
@@ -411,7 +664,7 @@ async function verifyMissingParticipantsDegradesCleanly(): Promise<number> {
     assert.equal(parsed.error, null, "missing participants must not abort explain check");
     assert.ok(parsed.summary.missing > 0, "should still enumerate missing explain items");
     assert.ok(
-      parsed.items.some((it) => it.carrier === "quint" && it.module === "flow" && it.key === "action:doPlace"),
+      parsed.items.some((it) => it.layer === "behavior" && it.module === "flow" && it.key === "action:doPlace"),
       "should still enumerate Quint actions when participants are missing",
     );
     for (const it of parsed.items) {
@@ -428,6 +681,8 @@ async function verifyMissingParticipantsDegradesCleanly(): Promise<number> {
 export async function verifyExplainLayer(): Promise<number> {
   const counts = await Promise.all([
     verifyBaseLifecycle(),
+    verifyTheoryAndValueOverlay(),
+    verifyJargonFirewall(),
     verifyExampleHelperPropagation(),
     verifyBrokenCompileExitCode(),
     verifyBaseIgnoresExplainDir(),

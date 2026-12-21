@@ -117,7 +117,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(initReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "gherkin" && i.required === false), "explain enumerates optional gherkin item for Quint");
 
     const badRef = await runCli(
-      ["explain", "write", copy, "vdm", "shop_ledger", "--stdin"],
+      ["explain", "write", copy, "contract", "shop_ledger", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "账本",
@@ -128,7 +128,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(badRef.code === 2 && badRef.stdout.includes("op:doesNotExist"), `rejects nonexistent sourceKey: ${badRef.stdout}`);
 
     const badTrace = await runCli(
-      ["explain", "write", copy, "quint", "flow", "--stdin"],
+      ["explain", "write", copy, "behavior", "flow", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "流程",
@@ -178,16 +178,16 @@ export async function verifyGherkinLayer(): Promise<number> {
       ],
     };
 
-    await writeExplain(copy, "zh", "vdm", "shop_ledger", {
+    await writeExplain(copy, "zh", "contract", "shop_ledger", {
       "inv:state": {
-        title: "关账必已入账铁律",
+        title: "关账必已入账规则",
         summary: "任何已关账订单都必须先在账本中有入账记录。",
         description: "账本禁止凭空关账：所有出现在已关账集合中的订单必然已经记录在入账表中。",
       },
       gherkin: { gherkin: ledgerGherkin },
     });
 
-    await writeExplain(copy, "zh", "quint", "flow", {
+    await writeExplain(copy, "zh", "behavior", "flow", {
       gherkin: {
         gherkin: {
           feature: "下单入账与关账协作（flow）",
@@ -207,7 +207,7 @@ export async function verifyGherkinLayer(): Promise<number> {
                   steps: [
                     { keyword: "Given" as const, text: "账本与下单流程均处于初始空状态" },
                     { keyword: "When" as const, text: "买家分别下单并经入账与关账步骤推进" },
-                    { keyword: "Then" as const, text: "两笔订单均进入已关账集合且未打破安全底线" },
+                    { keyword: "Then" as const, text: "两笔订单均进入已关账集合且未打破业务红线" },
                   ],
                 },
               ],
@@ -236,7 +236,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     const built = await buildSite(join(copy, "structure"), "zh");
     assert.equal(built.kind, "ok");
     const ledgerModel = built.workbench.contracts.shop_ledger!;
-    check(ledgerModel.state?.invTitle === "关账必已入账铁律", "inv:state title flows into WorkbenchContract");
+    check(ledgerModel.state?.invTitle === "关账必已入账规则", "inv:state title flows into WorkbenchContract");
     check(ledgerModel.gherkin.source === "authored" && ledgerModel.gherkin.status === "fresh", "authored gherkin flows into WorkbenchContract");
     const flowModel = built.workbench.wirings.flow!;
     check(flowModel.gherkin.rules[0]!.scenarios[0]!.traceDiagramId === "trace:flow:witnessBothClosed", "authored Quint gherkin resolves traceDiagramId");
@@ -255,7 +255,7 @@ export async function verifyGherkinLayer(): Promise<number> {
         await page.waitForSelector("#node-gherkin");
         const contractText = await page.locator("#sheet-host").textContent();
         check(contractText?.includes("每笔订单至多入账一次且关账后不可再入账"), "authored Gherkin leads on contract view");
-        check(contractText?.includes("关账必已入账铁律"), "curated inv:state title renders on contract view");
+        check(contractText?.includes("关账必已入账规则"), "curated inv:state title renders on contract view");
 
         await page.click('#sheet-host [data-deep-tab="gherkin"]');
         await page.waitForSelector('#sheet-host [data-copy-gherkin]');

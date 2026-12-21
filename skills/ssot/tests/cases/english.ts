@@ -59,9 +59,9 @@ export async function verifyEnglishPage(): Promise<number> {
   const design = realpathSync(scratchDir("ssot-english-"));
   cpSync(BASE, design, { recursive: true });
   try {
-    await explainWrite(design, ["vdm", "shop_ledger"], { module: { title: "账本中文标题", summary: "账本中文摘要" } });
-    await explainWrite(design, ["--lang", "en", "vdm", "shop_ledger"], { module: { title: "Ledger English title", summary: "Ledger English summary" } });
-    await explainWrite(design, ["--lang", "en", "vdm", "shop_api"], { module: { title: "Shop API English title", summary: "Shop API English summary" } });
+    await explainWrite(design, ["contract", "shop_ledger"], { module: { title: "账本中文标题", summary: "账本中文摘要" } });
+    await explainWrite(design, ["--lang", "en", "contract", "shop_ledger"], { module: { title: "Ledger English title", summary: "Ledger English summary" } });
+    await explainWrite(design, ["--lang", "en", "contract", "shop_api"], { module: { title: "Shop API English title", summary: "Shop API English summary" } });
     const zhFile = join(design, "explain/contract/shop_ledger.json"), enFile = join(design, "explain/en/contract/shop_ledger.json");
     assert.ok(readFileSync(zhFile, "utf8").includes("账本中文标题") && !readFileSync(zhFile, "utf8").includes("Ledger English title"), "中文讲解写在 explain/contract/");
     assert.ok(readFileSync(enFile, "utf8").includes("Ledger English title") && !readFileSync(enFile, "utf8").includes("账本中文标题"), "英文讲解写在 explain/en/contract/");
@@ -102,7 +102,7 @@ export async function verifyEnglishPage(): Promise<number> {
     }
 
     copyFileSync(join(design, "contract/shop.ledger.vdmsl"), join(design, "contract/shop.ledger@alt.vdmsl"));
-    await explainWrite(design, ["--lang", "en", "--precisification", "alt", "vdm", "shop_ledger"], { module: { title: "Ledger alt English", summary: "Alt reading summary" } });
+    await explainWrite(design, ["--lang", "en", "--precisification", "alt", "contract", "shop_ledger"], { module: { title: "Ledger alt English", summary: "Alt reading summary" } });
     assert.ok(existsSync(join(design, "explain/en/contract/shop_ledger@alt.json")), "载体来自变体时英文讲解写成 explain/en/contract/shop_ledger@alt.json");
     assert.ok(!readFileSync(enFile, "utf8").includes("Ledger alt English"), "变体英文讲解不改共用英文讲解");
     assert.equal(await moduleStatus(design, ["--lang", "en", "--precisification", "alt"], "shop_ledger"), "fresh", "带解释名的英文核查读到变体英文讲解");

@@ -1766,8 +1766,8 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
     assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
     const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]), undefined, "zh");
-    assert.ok(layersSvgT.svg.includes("领域理论"), "layersSvg with theory must include 领域理论 band/legend");
-    assert.ok(layersSvgT.svg.includes("数据存储与领域理论垫底"), "layersSvg with theory must include theory subtitle");
+    assert.ok(layersSvgT.svg.includes("共享业务规则"), "layersSvg with theory must include 共享业务规则 band/legend");
+    assert.ok(layersSvgT.svg.includes("数据存储与共享业务规则垫底"), "layersSvg with theory must include theory subtitle");
     assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
     checks += 5;
 
@@ -1789,7 +1789,7 @@ export async function verifyTheoryRender(): Promise<number> {
 
     const siteLayersT = byIdT.get("layers");
     assert.ok(siteLayersT !== undefined && siteLayersT.content.kind === "svg");
-    assert.ok(siteLayersT.content.svg.svg.includes("领域理论"));
+    assert.ok(siteLayersT.content.svg.svg.includes("共享业务规则"));
     const sceneT = siteLayersT.scene;
     assert.ok(sceneT !== undefined && sceneT !== null);
     const theoryNodeT = sceneT.nodes.find((n) => n.id === "calc_alg");
@@ -1800,10 +1800,10 @@ export async function verifyTheoryRender(): Promise<number> {
         theoryNodeT.primaryOpenId === "theory:calc_alg",
     );
     assert.ok(
-      sceneT.tierBands.some((b) => b.tier === "theory" && b.label === "领域理论"),
-      "layers scene must include theory tierBand with label 领域理论",
+      sceneT.tierBands.some((b) => b.tier === "theory" && b.label === "共享业务规则"),
+      "layers scene must include theory tierBand with label 共享业务规则",
     );
-    assert.ok(sceneT.legend.some((l) => l.id === "kind:theory" && l.label === "领域理论"), "layers scene legend must include kind:theory");
+    assert.ok(sceneT.legend.some((l) => l.id === "kind:theory" && l.label === "共享业务规则"), "layers scene legend must include kind:theory");
     checks += 5;
 
     const wbCalc = siteT.workbench.contracts["calc_alg"];
@@ -1811,7 +1811,7 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.equal(wbCalc.kind, "theory");
     assert.equal(wbCalc.tier, "theory");
     assert.equal(wbCalc.elementFqn, null);
-    assert.equal(wbCalc.elementTitle, "领域理论");
+    assert.equal(wbCalc.elementTitle, "共享业务规则");
     assert.equal(wbCalc.homeViewId, null);
     assert.equal(wbCalc.access, null);
     assert.equal(wbCalc.state, null);
@@ -1860,7 +1860,7 @@ export async function verifyTheoryRender(): Promise<number> {
     const layersPlain = projectLayers(c4Plain.structure, vdmPlain.project, elementOfModule(c4Plain.structure));
     assert.ok(layersPlain.modules.every((m) => m.tier !== "theory"), "non-theory projectLayers must have no theory tier");
     const layersSvgPlain = await layersSvg(layersPlain, new Map(), undefined, "zh");
-    assert.ok(!layersSvgPlain.svg.includes("领域理论"), "non-theory layersSvg must omit 领域理论");
+    assert.ok(!layersSvgPlain.svg.includes("共享业务规则"), "non-theory layersSvg must omit 共享业务规则");
     assert.ok(layersSvgPlain.svg.includes("数据存储最深"), "non-theory layersSvg must keep original subtitle");
     checks += 3;
 
@@ -1869,12 +1869,12 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(sitePlain.diagrams.every((d) => d.kind !== "theory" && !d.id.startsWith("theory:")), "non-theory site must have no theory diagrams");
     const siteLayersPlain = sitePlain.diagrams.find((d) => d.id === "layers");
     assert.ok(siteLayersPlain !== undefined && siteLayersPlain.content.kind === "svg");
-    assert.ok(!siteLayersPlain.content.svg.svg.includes("领域理论"), "non-theory site layers SVG must omit 领域理论");
+    assert.ok(!siteLayersPlain.content.svg.svg.includes("共享业务规则"), "non-theory site layers SVG must omit 共享业务规则");
     const scenePlain = siteLayersPlain.scene;
     assert.ok(scenePlain !== undefined && scenePlain !== null);
     assert.ok(scenePlain.nodes.every((n) => n.kind !== "theory"), "non-theory layers scene must have no theory nodes");
     assert.ok(
-      scenePlain.tierBands.every((b) => b.tier !== "theory" && b.label !== "领域理论"),
+      scenePlain.tierBands.every((b) => b.tier !== "theory" && b.label !== "共享业务规则"),
       "non-theory layers scene must omit theory tierBand",
     );
     assert.ok(scenePlain.legend.every((l) => l.id !== "kind:theory"), "non-theory layers scene must omit kind:theory legend");

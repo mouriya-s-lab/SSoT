@@ -1,5 +1,3 @@
-// 契约分层图的投影：契约模块之间的 import → 纵向的知识依赖。
-// 被 import 的模块在下；业务元素的模块在架构之上，数据存储的模块最深。箭头从 import 方指向被 import 方。
 import type { Structure } from "../compile/likec4";
 import type { VdmProject } from "../compile/vdm";
 import { assertNever } from "../diag";
@@ -17,7 +15,6 @@ export interface LayerModule {
 export interface LayerImport {
   readonly from: string;
   readonly to: string;
-  /** 被 import 的名字；import 整个模块时为 ["all"]。 */
   readonly names: readonly string[];
 }
 
@@ -35,7 +32,6 @@ function tierOf(s: Structure, fqn: string): LayerTier {
   return e.kind === "store" ? "store" : "architecture";
 }
 
-/** owner：模块名 → 元素 fqn（只含带 #contract 的元素）；theoryModules：纯 VDM-SL 理论模块名集合。 */
 export function projectLayers(
   s: Structure,
   project: VdmProject,

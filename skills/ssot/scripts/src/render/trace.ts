@@ -137,30 +137,30 @@ const TEXT: { readonly [L in Locale]: TraceText } = {
     crashGroups: { cleared: (l) => `清空 ${l}`, reset: (l) => `重置 ${l}`, changed: (l) => `改写 ${l}`, kept: (l) => `保留 ${l}` },
     crashListJoin: "、",
     crashGroupJoin: "；",
-    staleRun: (sent, now) => `发出它的运行 #${sent} 已退出（现在是 #${now}）`,
+    staleRun: (sent, now) => `发出该消息的第 ${sent} 次运行已退出（当前为第 ${now} 次运行）`,
     crashLaneSub: (id) => `${id} · 会崩溃重启`,
-    contractLaneSub: "契约盒子",
-    runLabel: (run) => `运行 #${run}`,
-    violationHeadline: (step, names) => `第 ${step} 步之后，${names.join("、")} 不再成立`,
-    violationSource: (seed) => `ssot check 的随机模拟（seed ${seed}）找到的第一条违例轨迹`,
-    witnessHeadline: (step, target) => `第 ${step} 步到达覆盖目标 ${target}`,
+    contractLaneSub: "业务规则模块",
+    runLabel: (run) => `第 ${run} 次运行`,
+    violationHeadline: (step, names) => `第 ${step} 步之后，触发业务红线冲突：${names.join("、")}`,
+    violationSource: (seed) => `由自动推演复现的首条违规回放路径（随机种子 ${seed}）`,
+    witnessHeadline: (step, target) => `第 ${step} 步已复现关键场景「${target}」`,
     witnessQuestion: "这条路径是你预期会发生的吗？走到这里之后系统的处理是你想要的吗？",
-    witnessSource: (seed, target) => `ssot check 的定向模拟（seed ${seed}）第一次到达 ${target} 的轨迹`,
+    witnessSource: (seed, target) => `由自动推演首次复现「${target}」的场景回放路径（随机种子 ${seed}）`,
   },
   en: {
     empty: "empty",
     crashGroups: { cleared: (l) => `clears ${l}`, reset: (l) => `resets ${l}`, changed: (l) => `rewrites ${l}`, kept: (l) => `keeps ${l}` },
     crashListJoin: ", ",
     crashGroupJoin: "; ",
-    staleRun: (sent, now) => `the run #${sent} that sent it has exited (now #${now})`,
+    staleRun: (sent, now) => `Run #${sent}, which sent this message, has exited (now Run #${now})`,
     crashLaneSub: (id) => `${id} · may crash and restart`,
-    contractLaneSub: "Contract module",
+    contractLaneSub: "Module business rules",
     runLabel: (run) => `Run #${run}`,
-    violationHeadline: (step, names) => `After step ${step}, ${names.join(", ")} no longer ${names.length === 1 ? "holds" : "hold"}`,
-    violationSource: (seed) => `the first violating trace found by the random simulation of ssot check (seed ${seed})`,
-    witnessHeadline: (step, target) => `Coverage target ${target} reached at step ${step}`,
+    violationHeadline: (step, names) => `After step ${step}, business red-line conflict triggered: ${names.join(", ")}`,
+    violationSource: (seed) => `First violation replay path reproduced automatically (seed ${seed})`,
+    witnessHeadline: (step, target) => `Key scenario “${target}” reproduced at step ${step}`,
     witnessQuestion: "Is this a path you expect to happen? Is what the system does from here what you want?",
-    witnessSource: (seed, target) => `the trace in which the targeted simulation of ssot check (seed ${seed}) first reached ${target}`,
+    witnessSource: (seed, target) => `First scenario replay path reproducing “${target}” automatically (seed ${seed})`,
   },
 };
 
@@ -173,7 +173,7 @@ export function traceCrashText(locale: Locale, crash: TraceCrash, title: (line: 
 export function traceValueText(locale: Locale, text: string, quotes: ReadonlyMap<string, string>): string {
   const empty = TEXT[locale].empty;
   if (text === "∅" || text === "—") return empty;
-  let out = text.replaceAll("∅", empty).replaceAll("→", " ↦ ");
+  let out = text.replaceAll("∅", empty).replaceAll("↦", "→").replace(/\s*→\s*/g, " → ");
   for (const [k, v] of quotes) out = out.replace(new RegExp(`\\b${k}\\b`, "g"), v);
   return out;
 }

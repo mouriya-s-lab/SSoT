@@ -151,9 +151,10 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       ok(html.includes("已折叠 1 步无关步骤（原第 1 步：tick）"), `与焦点、状态列和可见因果链都无关的 tick 仍折叠：\n${html.match(/已折叠[^<]*/g)?.join("\n")}`);
       ok(row(2).includes("hubSend") && row(2).includes("toHost m1"), `可见步 hostConsume 消费的 toHost m1 的发送步 hubSend 不折叠：\n${row(2)}`);
       ok(row(3).includes("收到来自「hub」的消息：toHost m1"), `hostConsume 显示收到 hub 的 toHost m1：\n${row(3)}`);
-      ok(row(5).includes("hub 崩溃重启：运行 #0 → #1（清空 toHub；保留 book、ledger、noise、phase、reports、toHost）"), `崩溃带按 crash 动作实际清空与保留的线写说明：\n${row(5)}`);
+      ok(row(5).includes("hub 崩溃重启（第 0 次运行 → 第 1 次运行）（清空 toHub；保留 book、ledger、noise、phase、reports、toHost）"), `崩溃带按 crash 动作实际清空与保留的线写说明：\n${row(5)}`);
       ok(!html.includes("在途消息保留"), "崩溃带不再写死在途消息保留");
-      ok(row(6).includes("hostReport") && !row(6).includes("→"), `写入 host 自有、hub 只读的 reports 的 hostReport 作为因果步不折叠，但不画成发给 hub 的消息：\n${row(6)}`);
+      const actionBar = (step: number): string => row(step).split('class="cell-state"')[0] ?? "";
+      ok(actionBar(6).includes("hostReport") && !actionBar(6).includes("→"), `写入 host 自有、hub 只读的 reports 的 hostReport 作为因果步不折叠，但不画成发给 hub 的消息：\n${row(6)}`);
       ok(!html.includes("消息：reports"), `hub 只读 host 自有的 reports，不算收到消息：\n${row(7)}`);
       ok(!html.includes("仍在网络中尚未送达"), "只读共享状态不算在途消息");
 
@@ -161,8 +162,8 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       ok(/^mark\(o1, \{t1, t2\}, \{(n: 1, k: 2|k: 2, n: 1)\}, 标记已驳回\)$/.test(callText), `集合与记录参数保留外层 {}：${callText}`);
 
       const cells = (step: number): readonly string[] => [...row(step).matchAll(/<span class="state-k">([^<]*)<\/span><span[^>]*>([^<]*)<\/span>/g)].map((m) => `${m[1]}${m[2]}`);
-      ok(cells(7).includes("outcomes：o1 ↦ 账本已拒绝"), `ledger.outcomes 列按 shop_ledger 的词表译出：${cells(7).join(" | ")}`);
-      ok(cells(7).includes("marks：o1 ↦ 标记已驳回"), `book.marks 列按 shop_api 的词表译出：${cells(7).join(" | ")}`);
+      ok(cells(7).includes("outcomes：o1 → 账本已拒绝"), `ledger.outcomes 列按 shop_ledger 的词表译出：${cells(7).join(" | ")}`);
+      ok(cells(7).includes("marks：o1 → 标记已驳回"), `book.marks 列按 shop_api 的词表译出：${cells(7).join(" | ")}`);
 
       const trace = site.workbench.wirings["flow"]?.traces["witnessSettled"];
       if (trace === undefined) throw new Error("workbench 缺少 flow 的 witnessSettled 轨迹");
@@ -175,20 +176,20 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       const crashRow = trace.rows.find((r) => r.kind === "restart");
       ok(crashRow?.crashNote === "清空 toHub；保留 book、ledger、noise、phase、reports、toHost", `workbench 崩溃行的说明来自 crash 动作：${crashRow?.crashNote}`);
       const scenario = JSON.stringify(trace.gherkinScenario?.steps ?? []);
-      ok(scenario.includes("hub 崩溃重启（#0 → #1），清空 toHub；保留 book、ledger、noise、phase、reports、toHost") && !scenario.includes("在途消息保留"), `派生 Gherkin 的崩溃步来自 crash 动作：${scenario}`);
+      ok(scenario.includes("hub 崩溃重启（第 0 次运行 → 第 1 次运行），清空 toHub；保留 book、ledger、noise、phase、reports、toHost") && !scenario.includes("在途消息保留"), `派生 Gherkin 的崩溃步来自 crash 动作：${scenario}`);
       const args = byAction("hubAccept")?.call?.argsPlain ?? [];
       ok(args.length === 4 && args[1] === "{t1, t2}" && /^\{(n: 1, k: 2|k: 2, n: 1)\}$/.test(args[2] ?? "") && args[3] === "标记已驳回", `workbench argsPlain 保留集合与记录的 {}：${JSON.stringify(args)}`);
       const final = byAction("hubReconcile")?.cells.map((c) => `${c.columnId}：${c.valuePlain}`) ?? [];
-      ok(final.includes("ledger.outcomes：o1 ↦ 账本已拒绝") && final.includes("book.marks：o1 ↦ 标记已驳回"), `workbench 状态列按各自契约词表译出：${final.join(" | ")}`);
+      ok(final.includes("ledger.outcomes：o1 → 账本已拒绝") && final.includes("book.marks：o1 → 标记已驳回"), `workbench 状态列按各自契约词表译出：${final.join(" | ")}`);
 
       const example = await buildSite(join(import.meta.dir, "..", "..", "references", "example", "design", "structure"), "zh");
       if (example.kind !== "ok") throw new Error(example.diagnostics.map(format).join("\n"));
       const cancellation = example.workbench.wirings["cancellation"];
       if (cancellation === undefined) throw new Error("workbench 缺少 cancellation 接线");
       const runs = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.run === null ? [] : [r.run])));
-      ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处加 #：${[...new Set(runs)].join(", ")}`);
+      ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处渲染为第 N 次运行：${[...new Set(runs)].join(", ")}`);
       const gherkin = JSON.stringify(cancellation.gherkin);
-      ok(/Order Service #0/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者写成「Order Service #0」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
+      ok(/Order Service（第 0 次运行）/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者写成「Order Service（第 0 次运行）」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

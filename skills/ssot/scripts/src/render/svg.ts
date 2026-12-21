@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { assertNever } from "../diag";
 import type { Locale } from "../locale";
+import { uiTerms } from "../viewer/ui-terms";
 import type { Drill, DrillKind } from "./drill";
 import type { C4Diagram, C4DiagramNode, C4NodeKind } from "./c4";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
@@ -62,8 +63,8 @@ function frame(title: string, subtitle: string, width: number, canvasHeight: num
 
 const DRILL_STYLE: Readonly<Record<DrillKind, { readonly label: string; readonly zhLabel: string; readonly fill: string; readonly legend: string; readonly zhLegend: string }>> = {
   view: { label: "Sub-view", zhLabel: "子视图", fill: BEHAVIOR, legend: "opens the element's own view", zhLegend: "打开该元素的子视图" },
-  box: { label: "Contract box", zhLabel: "契约", fill: CONTRACT, legend: "opens the element's contract box", zhLegend: "打开该元素的契约规则" },
-  theory: { label: "Theory", zhLabel: "理论", fill: CONTRACT, legend: "opens the module's theory algebra", zhLegend: "打开该理论模块的理论代数" },
+  box: { label: "Business rules", zhLabel: "业务规则", fill: CONTRACT, legend: "opens the element's business rules", zhLegend: "打开该元素的业务规则" },
+  theory: { label: "Shared rules", zhLabel: "共享规则", fill: CONTRACT, legend: "opens the module's shared business rules", zhLegend: "打开该模块的共享业务规则" },
 };
 const DRILL_HEIGHT = 20;
 const drillLabel = (kind: DrillKind, locale: Locale = "en"): string => locale === "zh" ? DRILL_STYLE[kind].zhLabel : DRILL_STYLE[kind].label;
@@ -306,24 +307,24 @@ interface LayersText {
 
 const LAYERS_TEXT: { readonly [L in Locale]: LayersText } = {
   zh: {
-    title: "契约分层",
+    title: uiTerms("zh").pageTitles.layers,
     subtitle: (hasTheory) => hasTheory
-      ? "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储与领域理论垫底"
-      : "谁引用了谁的定义：被依赖的模块在下方，业务在上，架构居中，数据存储最深",
-    tiers: { business: "业务层", architecture: "架构层", store: "数据存储", theory: "领域理论" },
-    theoryElement: "领域理论",
-    empty: "暂无契约模块",
-    dependency: "依赖关系 · 引用方 → 被引用方（线上为引用的类型名）",
+      ? "谁引用了谁的定义：被依赖的模块在下方，核心业务在上，基础架构居中，数据存储与共享业务规则垫底"
+      : "谁引用了谁的定义：被依赖的模块在下方，核心业务在上，基础架构居中，数据存储最深",
+    tiers: { business: "核心业务", architecture: "基础架构", store: "数据存储", theory: uiTerms("zh").modelTree.sharedRules },
+    theoryElement: uiTerms("zh").modelTree.sharedRules,
+    empty: "暂无业务规则模块",
+    dependency: uiTerms("zh").common.layersLegend,
   },
   en: {
-    title: "Contract layers",
+    title: uiTerms("en").pageTitles.layers,
     subtitle: (hasTheory) => hasTheory
-      ? "Who uses whose definitions: modules that others depend on sit lower; business on top, architecture in the middle, data stores and domain theory at the bottom"
-      : "Who uses whose definitions: modules that others depend on sit lower; business on top, architecture in the middle, data stores at the bottom",
-    tiers: { business: "Business layer", architecture: "Architecture layer", store: "Data store", theory: "Domain theory" },
-    theoryElement: "Domain theory",
-    empty: "No contract modules yet",
-    dependency: "Dependency · user → used module (line labels name the imported definitions)",
+      ? "Who uses whose definitions: modules that others depend on sit lower; business domain on top, foundation in the middle, data stores and shared business rules at the bottom"
+      : "Who uses whose definitions: modules that others depend on sit lower; business domain on top, foundation in the middle, data stores at the bottom",
+    tiers: { business: "Business domain", architecture: "Foundation", store: "Data store", theory: uiTerms("en").modelTree.sharedRules },
+    theoryElement: uiTerms("en").modelTree.sharedRules,
+    empty: "No business rule modules yet",
+    dependency: uiTerms("en").common.layersLegend,
   },
 };
 

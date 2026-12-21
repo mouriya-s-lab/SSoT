@@ -1,5 +1,40 @@
 import type { Locale } from "../locale";
 import { jsDouble, jsSingle } from "./js-literal";
+import type { GherkinStepKeyword } from "./types";
+import { humanGherkinStep, humanPoKind, pageTitles, uiTerms } from "./ui-terms";
+
+const PO_KIND_KEYS = [
+  "FUNC_POST_CONDITION",
+  "OP_POST_CONDITION",
+  "OP_SATISFIABILITY",
+  "FUNC_SATISFIABILITY",
+  "STATE_INVARIANT",
+  "STATE_INIT",
+  "TYPE_INVARIANT",
+  "INVARIANT",
+  "SUB_TYPE",
+  "MAP_APPLY",
+  "MAP_COMPATIBLE",
+  "MAP_COMPOSE",
+  "MAP_ITERATE",
+  "MAP_SEQ_OF_COMPATIBLE",
+  "MAP_SET_OF_COMPATIBLE",
+  "SEQ_APPLY",
+  "CASES_EXHAUSTIVE",
+  "NON_EMPTY_SET",
+  "NON_EMPTY_SEQ",
+  "NON_ZERO",
+  "FINITE_SET",
+  "FINITE_MAP",
+  "UNIQUE_EXISTENCE",
+  "FUNC_APPLY",
+  "RECURSIVE",
+  "LET_BE_EXISTS",
+  "VALUE_BINDING",
+  "TUPLE_SELECT",
+] as const;
+
+const GHERKIN_STEP_KEYS: readonly GherkinStepKeyword[] = ["Given", "When", "Then", "And", "But"];
 
 const ZH = {
   comma: "，",
@@ -7,229 +42,233 @@ const ZH = {
   enumComma: "、",
   colon: "：",
   period: "。",
-  sample: "采样",
-  explainStale: "讲解待更新",
-  explainMissing: "未独立讲解",
-  explainFresh: "讲解最新",
-  poExploded: "组合空间超限",
-  poFailed: "发现证明反例",
-  poDefined: "已定义",
-  poAllProven: "全部已证明",
-  poSampled: "采样通过",
-  poFailuresPre: "发现 ",
-  poFailuresPost: " 条证明义务反例",
-  poCounterexample: "具体反例：",
-  sampleAccepted: "：满足 ",
-  sampleRejected: " / 拒绝 ",
+  sample: "抽样验证",
+  explainStale: "说明待更新",
+  explainMissing: uiTerms("zh").common.explainSync.missing,
+  explainFresh: uiTerms("zh").common.explainSync.fresh,
+  poExploded: uiTerms("zh").verification.exploded.label,
+  poFailed: uiTerms("zh").verification.failed.label,
+  poDefined: uiTerms("zh").verification.none.label,
+  poAllProven: uiTerms("zh").verification.provable.label,
+  poSampled: uiTerms("zh").verification.sampled.label,
+  poFailuresPre: "自动核验发现 ",
+  poFailuresPost: " 处规则冲突",
+  poExplodedPre: "自动核验有 ",
+  poExplodedPost: " 项搜索范围超限（未发现冲突）",
+  poCounterexample: "冲突反例：",
+  sampleAccepted: "：命中 ",
+  sampleRejected: " 次 / 排除 ",
+  sampleTail: " 次",
   kindBehavior: "正常行为",
   kindRefusal: "拒绝调用",
   kindForbidden: "禁止错误",
-  kindInvariant: "铁律底线",
-  kindLaw: "代数定律",
+  kindInvariant: "数据一致性",
+  kindLaw: "通用恒等规则",
   kindWitness: "关键场景",
-  kindViolation: "安全违例",
+  kindViolation: "红线冲突",
   kindScenario: "场景",
-  ghStaleItem: "对应形式项待更新",
-  openSwimlane: "查看泳道故事板",
-  ghEmpty: "当前模块暂无可展示的行为规约。",
-  ghAuthoredStale: "定制 Gherkin · 待更新",
-  ghAuthoredFresh: "定制 Gherkin · 已锚定形式版本",
-  ghDerived: "自动派生 Gherkin（零手写基线）",
-  ghBackground: "Background · 共同前提",
+  ghStaleItem: "对应规则已变更，说明待更新",
+  openSwimlane: "查看流程回放",
+  ghEmpty: "当前模块暂无可展示的业务验收场景。",
+  ghAuthoredStale: "定制验收场景 · 待更新",
+  ghAuthoredFresh: "定制验收场景 · 已同步",
+  ghDerived: "自动生成验收场景",
+  ghBackground: "共同前提",
+  ghRuleBadge: "规则",
   ghRuleStale: "含待更新项",
   ghCopy: "复制 .feature",
-  ghOpenTab: "独立 Gherkin 视图",
-  ghRawSummary: "查看标准 .feature 源码（可直接用于验收测试）",
-  ghTitle: "行为规约 · Gherkin",
+  ghOpenTab: "独立场景视图",
+  ghRawSummary: "查看标准验收脚本（.feature）",
+  ghTitle: "业务验收场景",
   ghRulesPre: "",
   ghRulesPost: " 条规则 / ",
   ghScenariosPost: " 个场景",
-  invTitleDefault: "状态铁律（每一步状态必须同时满足）",
-  invClausesPre: "查看逐条状态谓词展开（",
+  invTitleDefault: "数据一致性规则（每一步数据必须同时满足）",
+  invClausesPre: "查看逐条规则明细（",
   invClausesPost: " 条）",
-  stateTitle: "管辖状态与铁律",
+  stateTitle: "模块数据与一致性规则",
   readTag: "读 ",
   writeTag: "写 ",
   opDescription: "业务说明：",
   prePrefix: "调用前提：",
-  preUnrestricted: "无特殊限制，满足状态铁律时均可调用。",
-  postPrefix: "业务承诺：",
-  postUnrestricted: "仅声明接口签名与边界，未在此处限制内部结果。",
-  clausesFold: "查看逐条前置/后置谓词",
-  companionText: "查看最小具体输入输出例子、拒绝调用反例与错误实现反例",
-  companionCue: "进入最小场景与反例 ",
-  opsHeading: (n: string, fns: string): string => `${jsSingle("对外提供的 ")}' + ${n} + '${jsSingle(" 个")}' + (${fns} ? "${jsDouble("函数")}" : "${jsDouble("操作")}") + '`,
-  opsEmpty: "本模块未导出操作或函数。",
-  rawSummary: "查看完整 VDM-SL 原文与证明义务",
-  exNotGenerated: "未生成例子：",
-  exNoneYet: "本操作暂未生成最小具体例子。",
+  preUnrestricted: "无额外调用前提，数据合法时均可调用。",
+  postPrefix: "结果承诺：",
+  postUnrestricted: "仅声明接口输入输出边界，未在此处限制内部实现细节。",
+  clausesFold: "查看逐条调用前提与结果承诺",
+  companionText: "查看具体输入输出示例、拒绝调用示例与禁止错误示例",
+  companionCue: "查看操作示例 ",
+  opsHeading: (n: string, fns: string): string => `${jsSingle("对外提供的 ")}' + ${n} + '${jsSingle(" 个")}' + (${fns} ? "${jsDouble("计算规则")}" : "${jsDouble("业务操作")}") + '`,
+  opsEmpty: "本模块未对外提供业务操作或计算规则。",
+  rawSummary: uiTerms("zh").common.rawDetailsSummary,
+  exNotGenerated: "未生成示例：",
+  exNoneYet: "本操作暂未生成具体示例。",
   colWhen: "当前情况",
   colCall: "发起调用",
   colResult: "返回结果",
-  exNoAllowed: "在最小例子范围内未找到允许结果",
+  exNoAllowed: "在有限示例范围内未找到允许的结果",
   unchangedMark: "（不变）",
-  optionPre: "方案",
+  optionPre: "允许结果 ",
   optionPost: "：",
-  exAlwaysHolds: "在最小例子范围内总能满足",
-  exNoWrong: "在最小例子范围内无单独反例",
-  exAllowedTheory: "规格允许的结果（↦ 表示键值映射）",
-  exAllowedContract: "契约允许的结果（黄色高亮为改写后的新值，↦ 表示键值映射）",
-  exNoCases: "无具体场景记录",
-  exRefusalTitle: "什么时候不允许调用（拒绝反例）",
-  exUnrestricted: "无前置限制：满足状态铁律时均可调用。",
-  exWrongTitle: "绝不允许的错误做法（后置底线）",
-  exExplicit: "显式函数：结果由函数体唯一确定。",
-  exNoPost: "未额外限制后置结果。",
-  exRawSummary: "查看原始 pre / post 条件表达式",
-  exNoInvViolation: "在最小例子范围内未找到违反状态",
-  invCounterTitle: "状态铁律反例（绝不允许出现的数据组合）",
-  invRawSummary: "查看原始状态不变式",
-  theoryNoFns: "本理论模块没有导出的非定律函数。",
+  exAlwaysHolds: "在有限示例范围内总能满足",
+  exNoWrong: "在有限示例范围内无单独反例",
+  exAllowedTheory: "规则允许的结果（→ 表示对照关系）",
+  exAllowedContract: "业务规则允许的结果（黄色高亮为改写后的新值，→ 表示对照关系）",
+  exNoCases: "无具体示例记录",
+  exRefusalTitle: "什么时候不允许调用（调用前提）",
+  exUnrestricted: "无额外调用前提：数据合法时均可调用。",
+  exWrongTitle: "绝不允许的错误结果（结果承诺）",
+  exExplicit: "固定计算规则：结果由输入唯一确定。",
+  exNoPost: "未对输出做额外限制。",
+  exRawSummary: uiTerms("zh").common.rawDetailsSummary,
+  exNoInvViolation: "在有限示例范围内未找到违反规则的数据组合",
+  invCounterTitle: "数据一致性反例（绝不允许出现的数据组合）",
+  invRawSummary: uiTerms("zh").common.rawDetailsSummary,
+  theoryNoFns: "本模块没有对外提供的计算规则。",
   importedFrom: "引自 ",
-  typeState: "状态",
-  typeType: "类型",
-  invariantLabel: "不变式：",
-  typeSamplePre: "（采样 满足 ",
+  typeState: "模块数据",
+  typeType: "数据类型",
+  shapeRecord: "结构字段",
+  shapeUnion: "多选一类型",
+  shapeQuote: "固定枚举项",
+  shapeAlias: "类型别名",
+  invariantLabel: "取值规则：",
+  typeSamplePre: "（抽样验证：命中 ",
   parenOpen: "（",
   parenClose: "）",
   refTypes: "引用类型：",
-  typesTitlePre: "类型结构与跨模块引用（",
-  typesDesc: "列出本模块定义的数据类型、状态结构以及显式引入的外部契约类型。",
-  typesEmpty: "本模块未定义具名类型。",
+  typesTitlePre: "数据结构与跨模块引用（",
+  typesDesc: "列出本模块定义的数据类型、模块数据结构以及引用的外部模块数据类型。",
+  typesEmpty: "本模块未定义具名数据类型。",
   accessWrite: "写",
   accessRead: "读",
   accessReadWrite: "读写",
-  accessNone: "无状态访问",
-  accessFromExt: "状态访问：",
+  accessNone: "无数据访问",
+  accessFromExt: "数据访问：",
   accessFromBody: "规则推导：",
   exported: "公开",
   internal: "内部",
-  accessTitle: "状态读写矩阵",
-  accessDesc: "展示每个操作对各状态字段的读取（读）与改写（写）权限边界。",
-  accessOpCol: "操作",
-  accessNoOps: "无状态操作",
+  accessTitle: "数据读写权限矩阵",
+  accessDesc: "展示每个业务操作对各模块数据字段的读取（读）与改写（写）权限边界。",
+  accessOpCol: "业务操作",
+  accessNoOps: uiTerms("zh").common.accessNoOps,
   ownerComponent: "所属组件：",
-  dependsOn: "依赖：",
+  dependsOn: "引用规则：",
   importedByLabel: "被引用：",
-  tabsAria: "契约视图切换",
+  tabsAria: "业务规则视图切换",
   tabRules: "规则总览",
-  tabGherkin: "行为规约 (Gherkin)",
-  tabExamples: "最小场景与反例",
-  tabTypes: "类型与读写矩阵",
-  contractBadge: "契约规则 · VDM-SL",
-  theoryTypesTitlePre: "代数类型与不变量（",
-  theoryTypesDesc: "定义跨契约共享的值空间、记录结构与类型级不变量（无运行时状态）。",
-  fnSemantics: "语义说明：",
-  fnPre: "前置条件：",
-  fnPost: "后置性质：",
-  fnReduction: "归约形式：",
-  fnPureDef: "纯函数定义（确定性求值）。",
+  tabGherkin: "验收场景",
+  tabExamples: "操作示例",
+  tabTypes: "数据结构与读写权限",
+  contractBadge: uiTerms("zh").modelTree.moduleRules,
+  theoryTypesTitlePre: "数据类型与取值规则（",
+  theoryTypesDesc: "定义跨模块共用的数据结构与取值规则（不含可变模块数据）。",
+  fnSemantics: "业务说明：",
+  fnPre: "调用前提：",
+  fnPost: "结果承诺：",
+  fnReduction: "计算方式：",
+  fnPureDef: "固定计算规则（相同输入始终得出相同结果）。",
   lawPre: "适用前提：",
-  lawRawSummary: "查看定律签名与条件",
-  lawsTitlePre: "代数定律（",
+  lawRawSummary: uiTerms("zh").common.rawDetailsSummary,
+  lawsTitlePre: "通用恒等规则（",
   lawsTitlePost: " 条）",
-  lawsDescPre: "以布尔函数 + ",
-  lawsDescPost: " 声明，由 VDMJ QuickCheck 自动抽样证伪。",
-  valuesTitlePre: "常量定义（",
-  theoryCompanionText: "查看函数的具体输入与结果、拒绝输入反例与错误结果反例",
-  theoryCompanionCue: "进入函数举例 ",
-  fnsTitlePre: "纯函数与归约（",
-  fnsEmpty: "本理论模块未导出额外归约函数。",
-  theoryRawSummary: "查看完整 VDM-SL 理论原文与证明义务",
-  theoryDependsOn: "依赖理论：",
-  theoryImportedBy: "引用方：",
-  theoryTabsAria: "领域理论视图切换",
-  theoryTabRules: "理论与定律",
-  theoryTabExamples: "函数举例",
-  theoryTabTypes: "类型结构",
-  theoryBadge: "领域理论 · VDM-SL",
-  wStPending: "待补充参与者声明",
-  wStViolation: "发现违例",
-  wStPassed: "底线全部通过",
-  contractChip: "契约：",
+  lawsDesc: "对任意合法输入始终成立的通用业务规则，由自动核验引擎持续抽样检查。",
+  valuesTitlePre: "固定配置与常量（",
+  theoryCompanionText: "查看计算规则的具体输入与结果、拒绝输入示例与错误结果示例",
+  theoryCompanionCue: "查看计算示例 ",
+  fnsTitlePre: "计算规则（",
+  fnsEmpty: "本模块未对外提供额外计算规则。",
+  theoryRawSummary: uiTerms("zh").common.rawDetailsSummary,
+  theoryDependsOn: "引用共享规则：",
+  theoryImportedBy: "被以下模块引用：",
+  theoryTabsAria: "共享业务规则视图切换",
+  theoryTabRules: "规则总览",
+  theoryTabExamples: "计算示例",
+  theoryTabTypes: "数据结构",
+  theoryBadge: uiTerms("zh").modelTree.sharedRules,
+  wStPending: "待补充参与者配置",
+  wStViolation: "触发红线冲突",
+  wStPassed: "红线规则全部通过",
+  contractChip: "业务模块：",
   wStepsPre: "",
   wStepsPost: " 个步骤",
   wSafetyPre: "",
-  wSafetyPost: " 条底线",
+  wSafetyPost: " 条红线规则",
   wTargetsPre: "",
   wTargetsPost: " 个关键场景",
   playOnCanvas: "在画布播放流程",
-  openViolation: "查看违例故事板",
-  openWiring: "进入流程与底线",
-  wiringsTitle: "并发与跨组件协作清单",
-  wiringsLead: "每张接线图围绕一个具体并发或崩溃担心展开，可在 C4 拓扑画布逐步回放，或进入对应的角色流程地图、安全底线与场景故事板。",
-  wiringsBadge: "接线总览 · Quint",
+  openViolation: "查看违规回放",
+  openWiring: "查看协作流程",
+  wiringsTitle: pageTitles("zh").wirings,
+  wiringsLead: "每条协作流程围绕一个具体的并发或故障风险展开，可在架构图画布逐步回放，或查看参与者步骤、业务红线规则与流程回放。",
+  wiringsBadge: pageTitles("zh").wirings,
   wiringsCountPre: "共 ",
-  wiringsCountPost: " 张接线图",
+  wiringsCountPost: " 条协作流程",
   passedPost: " 通过",
-  violatedPost: " 违例",
-  pendingPost: " 待模拟",
-  wiringsEmpty: "当前设计暂无 Quint 接线模块。",
-  setupTitle: "如何启用自动模拟与故事板：",
-  setupIn: "在 ",
-  setupAdd: " 中为每个参与角色补充 ",
-  setupRole: "角色名",
-  setupAction: "动作1",
-  setupDeclare: " 声明并覆盖全部业务动作；保存后 ",
-  setupAfter: " 将自动运行随机模拟并生成故事板。",
+  violatedPost: " 冲突",
+  pendingPost: " 待推演",
+  wiringsEmpty: "当前设计暂无多方协作流程。",
+  setupTitle: "如何启用自动推演与流程回放：",
+  setupBody: "补充本流程各参与者的动作归属配置并保存设计，系统将自动运行推演并生成流程回放。",
   crashRestart: "（会崩溃重启）",
   callPre: "调用 ",
   readPre: "读取 ",
-  callDotTitle: "调用持久契约",
+  callDotTitle: "调用业务规则模块",
   trackPre: "路径 ",
   trackStepsPre: "",
   trackStepsPost: " 步",
-  crashTitle: "故障扰动（随时可能发生）：",
-  processCrash: "进程中断",
-  safetyPassed: "已通过",
-  pendingSim: "待模拟",
-  safetyDescDefault: "必须在模拟的每一步状态中持续成立。",
-  quintRaw: "查看 Quint 原公式",
-  openStoryboard: "查看故事板",
+  crashTitle: "异常与崩溃（随时可能发生）：",
+  processCrash: "进程崩溃重启",
+  safetyPassed: "推演未发现冲突",
+  pendingSim: "待推演",
+  safetyDescDefault: "必须在协作流程的每一步中持续成立。",
+  quintRaw: uiTerms("zh").common.rawDetailsSummary,
+  openStoryboard: "查看场景回放",
   maxSteps: "步数上限：",
-  targetMissed: "未到达",
-  targetMissedDetail: "未到达 · 查看条件",
-  targetPendingDetail: "待模拟 · 查看条件",
-  overallNotSim: "尚未模拟",
-  overallViolation: "存在违例 · 查看故事板",
-  overallPassed: "全部通过模拟检查",
-  wiringTabsAria: "接线视图切换",
-  wiringTabOverview: "流程与底线",
-  rolesTitle: "参与角色与业务流程地图",
-  rolesDesc: "按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。",
-  safetyTitlePre: "系统绝对不能打破的底线（",
+  targetMissed: uiTerms("zh").common.notReproduced,
+  targetMissedDetail: "推演未复现 · 查看条件",
+  targetPendingDetail: "待推演 · 查看条件",
+  overallNotSim: "尚未推演",
+  overallViolation: "触发红线冲突 · 查看违规回放",
+  overallPassed: "全部红线规则通过推演",
+  wiringTabsAria: "协作流程视图切换",
+  wiringTabOverview: "协作流程与红线",
+  rolesTitle: "参与者与协作步骤",
+  rolesDesc: "按业务路径拆解每一步由谁执行、调用哪个业务规则模块；点击任意模块标签可查看其详细规则。",
+  safetyTitlePre: `${uiTerms("zh").common.businessRedLine}（`,
   safetyTitlePost: " 条）",
-  safetySimulated: "由 Quint 随机模拟在每一步状态持续检查。",
-  safetyNotSimulated: "以下底线已在模型中声明，补充参与者声明后将自动执行模拟校验。",
-  safetyEmpty: "本模块未声明安全底线。",
-  targetsLabelPre: "关键业务场景覆盖（",
-  targetsSimulated: "点击已到达的场景进入交互故事板",
+  safetySimulated: "已由自动推演引擎在每一步持续检查。",
+  safetyNotSimulated: "以下业务红线规则已记录，补充参与者配置后将自动执行推演核验。",
+  safetyEmpty: "本流程未声明业务红线规则。",
+  targetsLabelPre: "关键业务场景（",
+  targetsSimulated: "点击已复现的场景进入交互回放",
   targetsNotSim: "点击展开各场景的目标条件",
-  concernLabel: "核心担心：",
-  wiringsBack: "接线总览",
-  playHighlight: "在 C4 画布上逐步高亮此流程",
+  concernLabel: "核心关注风险：",
+  wiringsBack: pageTitles("zh").wirings,
+  playHighlight: "在架构图画布上逐步高亮此流程",
   initialStep: "初始状态（第 0 步）",
   stepPre: "第 ",
   stepPost: " 步",
   restartStepPost: " 步 · 进程崩溃重启",
   keyStepMid: " 步（关键步 ",
-  allInitial: "所有参与者与契约处于初始状态",
-  crashRestartPre: " 崩溃重启（#",
+  allInitial: "所有参与者与业务模块处于初始状态",
+  crashRestartPre: " 崩溃重启（第 ",
+  crashRestartMid: " 次运行 → 第 ",
+  crashRestartPost: " 次运行）",
   processRestart: "进程重启",
   callWord: " 调用 ",
   commaReturns: "，返回 ",
-  noStateChange: "本步未改动关键持久化状态列。",
+  noStateChange: "本步未改动关键模块数据。",
   changedPre: "变动 ",
-  changedPost: " 项状态",
+  changedPost: " 项数据",
   initialState: "初始状态",
   crashRestartTag: "崩溃重启",
   callFallback: "调用",
   stepFallback: "步骤",
   lanesAria: "参与泳道",
   stepCol: "步",
-  laneContract: "持久化契约",
-  laneParticipant: "参与角色",
-  keyState: "关键状态变化",
+  laneContract: uiTerms("zh").common.businessModule,
+  laneParticipant: "参与者",
+  keyState: "关键数据变化",
   keyStateSub: "黄色高亮为本步变更",
   foldPre: "已折叠 ",
   foldMid: " 步无关步骤（",
@@ -237,7 +276,11 @@ const ZH = {
   collapse: "收起",
   expand: "展开",
   beforeChange: "变更前：",
-  restartRunPre: " 崩溃重启：运行 #",
+  restartRunPre: " 崩溃重启（第 ",
+  restartRunMid: " 次运行 → 第 ",
+  restartRunPost: " 次运行）",
+  actorRunPre: "（第 ",
+  actorRunPost: " 次运行）",
   crashNoteOpen: "（",
   crashNoteClose: "）",
   processRestartParen: "（进程重启）",
@@ -245,27 +288,27 @@ const ZH = {
   recvPre: "收到来自「",
   recvMid: "」的消息：",
   inFlight: "仍在网络中尚未送达：",
-  violationEnd: "违例终点 · 底线打破",
-  targetReached: "到达目标场景",
-  traceGhTitle: "Gherkin 场景剧本",
-  traceGhDesc: "由本条最短因果切片轨迹单向派生，与下方泳道每一步严格一一对应。",
-  backToWiring: "返回流程与底线",
-  violationStoryBadge: "违例故事板 · 安全底线被打破",
-  witnessStoryBadge: "场景故事板 · 已验证可到达",
+  violationEnd: "违规终点 · 触发红线冲突",
+  targetReached: "复现目标场景",
+  traceGhTitle: "验收场景剧本",
+  traceGhDesc: "由本条最短复现路径导出，与下方每一步执行过程严格一一对应。",
+  backToWiring: "返回协作流程",
+  violationStoryBadge: "违规回放 · 触发业务红线冲突",
+  witnessStoryBadge: "场景回放 · 已复现",
   focusLabel: "聚焦对象：",
   foldedTotalPre: "包含 ",
   foldedTotalPost: " 步可展开的折叠步骤",
-  scrubberAria: "故事板播放控制",
-  rangeAria: "拖动定位故事板步骤",
-  selectAria: "选择故事板步骤",
+  scrubberAria: "流程回放控制",
+  rangeAria: "拖动定位回放步骤",
+  selectAria: "选择回放步骤",
   prevStep: "上一步",
   nextStep: "下一步",
-  focusCurrent: "聚焦当前步",
-  expandAll: "全部展开",
-  playSync: "在 C4 画布同步播放",
+  focusCurrent: uiTerms("zh").common.focusCurrentStep,
+  expandAll: uiTerms("zh").common.showAllClearly,
+  playSync: "在架构图画布同步播放",
   playShort: "画布播放",
-  rawSourcePre: "查看原始模拟来源与底层步序（",
-  targetFormula: "目标公式：",
+  rawSourcePre: `${uiTerms("zh").common.rawDetailsSummary}（`,
+  targetFormula: "目标条件：",
   keySteps: "关键步序：",
   ghCopied: "已复制 .feature",
   patchRemoved: "修改前",
@@ -278,229 +321,233 @@ const EN: typeof ZH = {
   enumComma: ", ",
   colon: ": ",
   period: ".",
-  sample: "Sampling",
-  explainStale: "Explanation outdated",
-  explainMissing: "No separate explanation",
-  explainFresh: "Explanation up to date",
-  poExploded: "Combination space exceeded",
-  poFailed: "Proof counterexample found",
-  poDefined: "Defined",
-  poAllProven: "All proven",
-  poSampled: "Sampling passed",
-  poFailuresPre: "Proof obligation counterexamples: ",
+  sample: "Sampled",
+  explainStale: "Note outdated",
+  explainMissing: uiTerms("en").common.explainSync.missing,
+  explainFresh: uiTerms("en").common.explainSync.fresh,
+  poExploded: uiTerms("en").verification.exploded.label,
+  poFailed: uiTerms("en").verification.failed.label,
+  poDefined: uiTerms("en").verification.none.label,
+  poAllProven: uiTerms("en").verification.provable.label,
+  poSampled: uiTerms("en").verification.sampled.label,
+  poFailuresPre: "Rule conflicts found: ",
   poFailuresPost: "",
+  poExplodedPre: "Search range exceeded (no conflict found): ",
+  poExplodedPost: "",
   poCounterexample: "Counterexample: ",
-  sampleAccepted: ": accepted ",
-  sampleRejected: " / rejected ",
+  sampleAccepted: ": ",
+  sampleRejected: " matched / ",
+  sampleTail: " excluded",
   kindBehavior: "Normal behavior",
   kindRefusal: "Refused call",
   kindForbidden: "Forbidden mistake",
-  kindInvariant: "Invariant",
-  kindLaw: "Algebraic law",
+  kindInvariant: "Data consistency",
+  kindLaw: "Always-true rule",
   kindWitness: "Key scenario",
-  kindViolation: "Safety violation",
+  kindViolation: "Red-line conflict",
   kindScenario: "Scenario",
-  ghStaleItem: "Formal item changed since written",
-  openSwimlane: "View swimlane storyboard",
-  ghEmpty: "This module has no behavior specification to show yet.",
-  ghAuthoredStale: "Custom Gherkin · outdated",
-  ghAuthoredFresh: "Custom Gherkin · pinned to the formal version",
-  ghDerived: "Auto-derived Gherkin (no hand-written baseline)",
-  ghBackground: "Background · Shared preconditions",
+  ghStaleItem: "Rule changed since note was written",
+  openSwimlane: "View replay",
+  ghEmpty: "This module has no acceptance scenarios to show yet.",
+  ghAuthoredStale: "Custom scenarios · needs update",
+  ghAuthoredFresh: "Custom scenarios · synced",
+  ghDerived: "Auto-derived scenarios",
+  ghBackground: "Shared prerequisites",
+  ghRuleBadge: "Rule",
   ghRuleStale: "Has outdated items",
   ghCopy: "Copy .feature",
-  ghOpenTab: "Open Gherkin view",
-  ghRawSummary: "View the standard .feature source (ready for acceptance tests)",
-  ghTitle: "Behavior specification · Gherkin",
+  ghOpenTab: "Open scenarios view",
+  ghRawSummary: "View standard .feature script",
+  ghTitle: "Acceptance scenarios",
   ghRulesPre: "Rules: ",
   ghRulesPost: " · Scenarios: ",
   ghScenariosPost: "",
-  invTitleDefault: "State invariant (must hold in every state)",
-  invClausesPre: "Show each state predicate (",
+  invTitleDefault: "Data consistency rules (stored data must satisfy all of them)",
+  invClausesPre: "Show individual rule details (",
   invClausesPost: ")",
-  stateTitle: "Owned state and invariants",
+  stateTitle: "Stored data and consistency rules",
   readTag: "Reads ",
   writeTag: "Writes ",
-  opDescription: "Description: ",
-  prePrefix: "Precondition: ",
-  preUnrestricted: "None; callable whenever the state invariant holds.",
-  postPrefix: "Guarantee: ",
-  postUnrestricted: "Only the signature and boundary are declared; the result is not constrained here.",
-  clausesFold: "Show each pre/postcondition",
-  companionText: "See minimal concrete input/output examples, refused-call counterexamples and wrong-implementation counterexamples",
-  companionCue: "Open minimal scenarios and counterexamples ",
-  opsHeading: (n: string, fns: string): string => `' + (${fns} ? "Exported functions" : "Exported operations") + ' (' + ${n} + ')`,
-  opsEmpty: "This module exports no operations or functions.",
-  rawSummary: "View the full VDM-SL source and proof obligations",
+  opDescription: "Business note: ",
+  prePrefix: "Call prerequisites: ",
+  preUnrestricted: "No extra prerequisites; callable whenever stored data is valid.",
+  postPrefix: "Guaranteed outcome: ",
+  postUnrestricted: "Only the signature and boundary are declared; internal details are not constrained here.",
+  clausesFold: "Show individual prerequisites and guaranteed outcomes",
+  companionText: "See concrete input/output examples, refused-call examples and forbidden-error examples",
+  companionCue: "View operation examples ",
+  opsHeading: (n: string, fns: string): string => `' + (${fns} ? "Exported calculation rules" : "Exported business operations") + ' (' + ${n} + ')`,
+  opsEmpty: "This module exports no business operations or calculation rules.",
+  rawSummary: uiTerms("en").common.rawDetailsSummary,
   exNotGenerated: "No examples generated: ",
-  exNoneYet: "No minimal concrete examples have been generated for this operation yet.",
+  exNoneYet: "No concrete examples have been generated for this operation yet.",
   colWhen: "Situation",
   colCall: "Call",
   colResult: "Result",
-  exNoAllowed: "No allowed result found within the minimal example range",
+  exNoAllowed: "No allowed outcome found within the example range",
   unchangedMark: " (unchanged)",
-  optionPre: "Option ",
+  optionPre: "allowed outcome ",
   optionPost: ": ",
-  exAlwaysHolds: "Always satisfied within the minimal example range",
-  exNoWrong: "No standalone counterexample within the minimal example range",
-  exAllowedTheory: "Results the specification allows (↦ marks a key-value mapping)",
-  exAllowedContract: "Results the contract allows (yellow marks values after the write; ↦ marks a key-value mapping)",
-  exNoCases: "No concrete scenarios recorded",
-  exRefusalTitle: "When the call is not allowed (refusal counterexamples)",
-  exUnrestricted: "No precondition: callable whenever the state invariant holds.",
-  exWrongTitle: "Mistakes that are never allowed (postcondition guarantees)",
-  exExplicit: "Explicit function: the body determines the result uniquely.",
-  exNoPost: "No extra constraint on the result.",
-  exRawSummary: "View the raw pre / post condition expressions",
-  exNoInvViolation: "No violating state found within the minimal example range",
-  invCounterTitle: "State invariant counterexamples (data combinations that must never occur)",
-  invRawSummary: "View the raw state invariant",
-  theoryNoFns: "This theory module exports no functions other than laws.",
+  exAlwaysHolds: "Always satisfied within the example range",
+  exNoWrong: "No standalone counterexample within the example range",
+  exAllowedTheory: "Allowed outcomes (→ maps a key to a value)",
+  exAllowedContract: "Allowed outcomes (yellow marks rewritten values; → maps a key to a value)",
+  exNoCases: "No concrete examples recorded",
+  exRefusalTitle: "When the call is refused (call prerequisites)",
+  exUnrestricted: "No extra prerequisites: callable whenever stored data is valid.",
+  exWrongTitle: "Forbidden wrong outcomes (guaranteed outcome)",
+  exExplicit: "Fixed calculation rule: the result is uniquely determined by the inputs.",
+  exNoPost: "No extra constraint on the output.",
+  exRawSummary: uiTerms("en").common.rawDetailsSummary,
+  exNoInvViolation: "No violating data combination found within the example range",
+  invCounterTitle: "Data consistency counterexamples (combinations that must never occur)",
+  invRawSummary: uiTerms("en").common.rawDetailsSummary,
+  theoryNoFns: "This module exports no calculation rules.",
   importedFrom: "From ",
-  typeState: "State",
-  typeType: "Type",
-  invariantLabel: "Invariant: ",
-  typeSamplePre: "(sampling: accepted ",
+  typeState: "Stored data",
+  typeType: "Data type",
+  shapeRecord: "Record",
+  shapeUnion: "One of",
+  shapeQuote: "Fixed option",
+  shapeAlias: "Type alias",
+  invariantLabel: "Value rules: ",
+  typeSamplePre: "(Sampled: ",
   parenOpen: " (",
   parenClose: ")",
   refTypes: "References: ",
-  typesTitlePre: "Types and cross-module references (",
-  typesDesc: "Lists the data types and state structure this module defines, plus the external contract types it imports explicitly.",
-  typesEmpty: "This module defines no named types.",
+  typesTitlePre: "Data types and cross-module references (",
+  typesDesc: "Lists the data types and stored data structure this module defines, plus external data types it references.",
+  typesEmpty: "This module defines no named data types.",
   accessWrite: "Write",
   accessRead: "Read",
   accessReadWrite: "Read/write",
-  accessNone: "No state access",
-  accessFromExt: "State access: ",
+  accessNone: "No data access",
+  accessFromExt: "Data access: ",
   accessFromBody: "Inferred from rules: ",
   exported: "Public",
   internal: "Internal",
-  accessTitle: "State read/write matrix",
-  accessDesc: "Shows which state fields each operation reads (Read) and writes (Write).",
+  accessTitle: "Data read/write permissions",
+  accessDesc: "Shows which stored data fields each operation reads (Read) and writes (Write).",
   accessOpCol: "Operation",
-  accessNoOps: "No stateful operations",
+  accessNoOps: uiTerms("en").common.accessNoOps,
   ownerComponent: "Component: ",
-  dependsOn: "Depends on:",
-  importedByLabel: "Used by:",
-  tabsAria: "Contract views",
+  dependsOn: "References rules:",
+  importedByLabel: "Referenced by:",
+  tabsAria: "Business rules views",
   tabRules: "Rules",
-  tabGherkin: "Behavior (Gherkin)",
-  tabExamples: "Scenarios and counterexamples",
-  tabTypes: "Types and access",
-  contractBadge: "Contract rules · VDM-SL",
-  theoryTypesTitlePre: "Algebraic types and invariants (",
-  theoryTypesDesc: "Defines the value spaces, record structures and type-level invariants shared across contracts (no runtime state).",
-  fnSemantics: "Meaning: ",
-  fnPre: "Precondition: ",
-  fnPost: "Postcondition: ",
-  fnReduction: "Form: ",
-  fnPureDef: "Pure function definition (deterministic evaluation).",
+  tabGherkin: "Acceptance scenarios",
+  tabExamples: "Operation examples",
+  tabTypes: "Data types & permissions",
+  contractBadge: uiTerms("en").modelTree.moduleRules,
+  theoryTypesTitlePre: "Data types and value rules (",
+  theoryTypesDesc: "Defines shared data structures and value rules used across modules (no mutable stored data).",
+  fnSemantics: "Business note: ",
+  fnPre: "Call prerequisites: ",
+  fnPost: "Guaranteed outcome: ",
+  fnReduction: "Calculation mode: ",
+  fnPureDef: "Fixed calculation rule (same inputs always produce the same output).",
   lawPre: "Applies when: ",
-  lawRawSummary: "View the law signature and conditions",
-  lawsTitlePre: "Algebraic laws (",
+  lawRawSummary: uiTerms("en").common.rawDetailsSummary,
+  lawsTitlePre: "Always-true rules (",
   lawsTitlePost: ")",
-  lawsDescPre: "Declared as boolean functions with ",
-  lawsDescPost: "; VDMJ QuickCheck tries to falsify them by sampling.",
+  lawsDesc: "General business rules that must hold for all valid inputs, continuously checked by automated sampling.",
   valuesTitlePre: "Constants (",
-  theoryCompanionText: "See concrete inputs and results, refused-input counterexamples and wrong-result counterexamples",
-  theoryCompanionCue: "Open function examples ",
-  fnsTitlePre: "Pure functions and reductions (",
-  fnsEmpty: "This theory module exports no further functions.",
-  theoryRawSummary: "View the full VDM-SL theory source and proof obligations",
-  theoryDependsOn: "Depends on theories:",
-  theoryImportedBy: "Used by:",
-  theoryTabsAria: "Theory views",
-  theoryTabRules: "Theory and laws",
-  theoryTabExamples: "Function examples",
-  theoryTabTypes: "Types",
-  theoryBadge: "Domain theory · VDM-SL",
-  wStPending: "Participant declarations missing",
-  wStViolation: "Violation found",
-  wStPassed: "All safety rules pass",
-  contractChip: "Contract: ",
+  theoryCompanionText: "See concrete inputs and results, refused-input examples and forbidden-result examples",
+  theoryCompanionCue: "View calculation examples ",
+  fnsTitlePre: "Calculation rules (",
+  fnsEmpty: "This module exports no additional calculation rules.",
+  theoryRawSummary: uiTerms("en").common.rawDetailsSummary,
+  theoryDependsOn: "References shared rules:",
+  theoryImportedBy: "Referenced by:",
+  theoryTabsAria: "Shared rules views",
+  theoryTabRules: "Rules",
+  theoryTabExamples: "Calculation examples",
+  theoryTabTypes: "Data types",
+  theoryBadge: uiTerms("en").modelTree.sharedRules,
+  wStPending: "Participant config missing",
+  wStViolation: "Red-line conflict",
+  wStPassed: "All red-line rules passed",
+  contractChip: "Module: ",
   wStepsPre: "Steps: ",
   wStepsPost: "",
-  wSafetyPre: "Safety rules: ",
+  wSafetyPre: "Red-line rules: ",
   wSafetyPost: "",
   wTargetsPre: "Key scenarios: ",
   wTargetsPost: "",
   playOnCanvas: "Play flow on canvas",
-  openViolation: "View violation storyboard",
-  openWiring: "Open flow and safety rules",
-  wiringsTitle: "Concurrency and cross-component collaboration",
-  wiringsLead: "Each wiring centers on one concrete concurrency or crash concern. Replay it step by step on the C4 canvas, or open its role flow map, safety rules and scenario storyboards.",
-  wiringsBadge: "Wirings · Quint",
-  wiringsCountPre: "Wirings: ",
+  openViolation: "View violation replay",
+  openWiring: "Open collaboration flow",
+  wiringsTitle: pageTitles("en").wirings,
+  wiringsLead: "Each collaboration flow centers on one concrete concurrency or crash risk. Replay it step by step on the architecture canvas, or open its participant steps, red-line rules and flow replays.",
+  wiringsBadge: pageTitles("en").wirings,
+  wiringsCountPre: "Flows: ",
   wiringsCountPost: "",
   passedPost: " passed",
-  violatedPost: " violated",
+  violatedPost: " conflict",
   pendingPost: " not simulated",
-  wiringsEmpty: "This design has no Quint wiring modules yet.",
-  setupTitle: "How to enable automatic simulation and storyboards: ",
-  setupIn: "In ",
-  setupAdd: ", add a ",
-  setupRole: "role",
-  setupAction: "action1",
-  setupDeclare: " declaration for each participant role, covering all of its business actions. After saving, ",
-  setupAfter: " runs random simulation automatically and generates storyboards.",
+  wiringsEmpty: "This design has no collaboration flows yet.",
+  setupTitle: "How to enable automatic simulation and replays: ",
+  setupBody: "Assign participant ownership for the flow's actions and save the design to generate automatic replays.",
   crashRestart: " (may crash and restart)",
   callPre: "Calls ",
   readPre: "Reads ",
-  callDotTitle: "Calls a persistent contract",
+  callDotTitle: "Calls module business rules",
   trackPre: "Path ",
   trackStepsPre: "Steps: ",
   trackStepsPost: "",
-  crashTitle: "Faults (may happen at any time): ",
-  processCrash: "Process crash",
-  safetyPassed: "Passed",
+  crashTitle: "Faults and crashes (may happen at any time): ",
+  processCrash: "Process crash & restart",
+  safetyPassed: "No conflict found",
   pendingSim: "Not simulated",
-  safetyDescDefault: "Must hold in every simulated state.",
-  quintRaw: "View the original Quint formula",
-  openStoryboard: "View storyboard",
+  safetyDescDefault: "Must hold at every step of the flow.",
+  quintRaw: uiTerms("en").common.rawDetailsSummary,
+  openStoryboard: "View scenario replay",
   maxSteps: "Step limit: ",
-  targetMissed: "Not reached",
-  targetMissedDetail: "Not reached · view condition",
+  targetMissed: uiTerms("en").common.notReproduced,
+  targetMissedDetail: "Not reproduced · view condition",
   targetPendingDetail: "Not simulated · view condition",
   overallNotSim: "Not simulated yet",
-  overallViolation: "Violation found · view storyboard",
-  overallPassed: "All simulation checks passed",
-  wiringTabsAria: "Wiring views",
-  wiringTabOverview: "Flow and safety rules",
-  rolesTitle: "Participants and business flow map",
-  rolesDesc: "Breaks each business path into steps showing who acts and which contract is called; click a contract tag to open it.",
-  safetyTitlePre: "Safety rules the system must never break (",
+  overallViolation: "Red-line conflict · view violation replay",
+  overallPassed: "All red-line rules passed",
+  wiringTabsAria: "Collaboration flow views",
+  wiringTabOverview: "Flow and red-line rules",
+  rolesTitle: "Participants and collaboration steps",
+  rolesDesc: "Breaks each business path into steps showing who acts and which rule module is called; click a module tag to open it.",
+  safetyTitlePre: `${uiTerms("en").common.businessRedLine}s (`,
   safetyTitlePost: ")",
-  safetySimulated: "Checked in every state by Quint random simulation.",
-  safetyNotSimulated: "These safety rules are declared in the model; simulation checks run automatically once participant declarations are added.",
-  safetyEmpty: "This module declares no safety rules.",
-  targetsLabelPre: "Key business scenario coverage (",
-  targetsSimulated: "click a reached scenario to open its interactive storyboard",
+  safetySimulated: "Continuously checked at every step by the simulation engine.",
+  safetyNotSimulated: "These red-line rules are recorded; automatic simulation runs once participant assignments are configured.",
+  safetyEmpty: "This flow declares no red-line rules.",
+  targetsLabelPre: "Key business scenarios (",
+  targetsSimulated: "click a reproduced scenario to open its interactive replay",
   targetsNotSim: "click a scenario to see its target condition",
-  concernLabel: "Core concern: ",
-  wiringsBack: "Wirings",
-  playHighlight: "Highlight this flow step by step on the C4 canvas",
+  concernLabel: "Core risk: ",
+  wiringsBack: pageTitles("en").wirings,
+  playHighlight: "Highlight this flow step by step on the architecture canvas",
   initialStep: "Initial state (step 0)",
   stepPre: "Step ",
   stepPost: "",
   restartStepPost: " · process crash and restart",
   keyStepMid: " (key step ",
-  allInitial: "All participants and contracts are in their initial state",
-  crashRestartPre: " crashed and restarted (#",
+  allInitial: "All participants and business modules are in their initial state",
+  crashRestartPre: " crashed and restarted (Run #",
+  crashRestartMid: " → Run #",
+  crashRestartPost: ")",
   processRestart: "Process restart",
   callWord: " calls ",
   commaReturns: ", returns ",
-  noStateChange: "This step changes no key persistent state column.",
-  changedPre: "State changes: ",
+  noStateChange: "This step changes no key stored data column.",
+  changedPre: "Data changes: ",
   changedPost: "",
   initialState: "Initial state",
-  crashRestartTag: "Crash restart",
+  crashRestartTag: "Crash & restart",
   callFallback: "Call",
   stepFallback: "Step",
   lanesAria: "Participant lanes",
   stepCol: "Step",
-  laneContract: "Persistent contract",
+  laneContract: uiTerms("en").common.businessModule,
   laneParticipant: "Participant",
-  keyState: "Key state changes",
+  keyState: "Key data changes",
   keyStateSub: "Yellow marks this step's changes",
   foldPre: "Unrelated steps folded: ",
   foldMid: " (",
@@ -508,7 +555,11 @@ const EN: typeof ZH = {
   collapse: "collapse",
   expand: "expand",
   beforeChange: "Before: ",
-  restartRunPre: " crashed and restarted: run #",
+  restartRunPre: " crashed and restarted (Run #",
+  restartRunMid: " → Run #",
+  restartRunPost: ")",
+  actorRunPre: " (Run #",
+  actorRunPost: ")",
   crashNoteOpen: " (",
   crashNoteClose: ")",
   processRestartParen: " (process restart)",
@@ -516,27 +567,27 @@ const EN: typeof ZH = {
   recvPre: "Message from “",
   recvMid: "”: ",
   inFlight: "Still in the network, not delivered: ",
-  violationEnd: "Violation end · safety rule broken",
-  targetReached: "Target scenario reached",
-  traceGhTitle: "Gherkin scenario script",
-  traceGhDesc: "Derived one way from this shortest causal-slice trace; each step matches one swimlane step below.",
-  backToWiring: "Back to flow and safety rules",
-  violationStoryBadge: "Violation storyboard · safety rule broken",
-  witnessStoryBadge: "Scenario storyboard · verified reachable",
+  violationEnd: "Violation end · red-line conflict",
+  targetReached: "Target scenario reproduced",
+  traceGhTitle: "Acceptance scenario script",
+  traceGhDesc: "Derived from this shortest replay path; each step matches one row below.",
+  backToWiring: "Back to collaboration flow",
+  violationStoryBadge: "Violation replay · red-line conflict triggered",
+  witnessStoryBadge: "Scenario replay · reproduced",
   focusLabel: "Focus: ",
   foldedTotalPre: "Folded steps you can expand: ",
   foldedTotalPost: "",
-  scrubberAria: "Storyboard playback controls",
-  rangeAria: "Drag to move through storyboard steps",
-  selectAria: "Choose a storyboard step",
+  scrubberAria: "Replay playback controls",
+  rangeAria: "Drag to move through replay steps",
+  selectAria: "Choose a replay step",
   prevStep: "Previous",
   nextStep: "Next",
-  focusCurrent: "Focus current step",
-  expandAll: "Show all",
-  playSync: "Play in sync on the C4 canvas",
+  focusCurrent: uiTerms("en").common.focusCurrentStep,
+  expandAll: uiTerms("en").common.showAllClearly,
+  playSync: "Play in sync on the architecture canvas",
   playShort: "Play on canvas",
-  rawSourcePre: "View the raw simulation source and underlying steps (",
-  targetFormula: "Target formula: ",
+  rawSourcePre: `${uiTerms("en").common.rawDetailsSummary} (`,
+  targetFormula: "Target condition: ",
   keySteps: "Key steps: ",
   ghCopied: "Copied .feature",
   patchRemoved: "Before",
@@ -547,8 +598,14 @@ const TEXT: { readonly [L in Locale]: typeof ZH } = { zh: ZH, en: EN };
 
 export function deepViewsClientJs(locale: Locale): string {
   const t = TEXT[locale];
+  const poKindMapJson = JSON.stringify(Object.fromEntries(PO_KIND_KEYS.map((k) => [k, humanPoKind(locale, k)])));
+  const poKindFallback = humanPoKind(locale, "__FALLBACK__");
+  const gherkinStepMapJson = JSON.stringify(Object.fromEntries(GHERKIN_STEP_KEYS.map((k) => [k, humanGherkinStep(locale, k)])));
   return String.raw`
 function createDeepViewsController(ctx) {
+  var PO_KIND_MAP = ${poKindMapJson};
+  var PO_KIND_FALLBACK = "${jsDouble(poKindFallback)}";
+  var GHERKIN_STEP_MAP = ${gherkinStepMapJson};
   var STYLE_ID = "ssot-deep-views-style";
   var ROLE_DOT_COUNT = 6;
   var mountedHost = null;
@@ -1001,19 +1058,33 @@ function createDeepViewsController(ctx) {
     return out;
   }
 
+  function humanPoKindLabel(kind) {
+    var k = String(kind || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+    return PO_KIND_MAP[k] || PO_KIND_FALLBACK;
+  }
+
+  function shapeKindLabel(kind) {
+    if (kind === "record") return "${jsDouble(t.shapeRecord)}";
+    if (kind === "union") return "${jsDouble(t.shapeUnion)}";
+    if (kind === "quote") return "${jsDouble(t.shapeQuote)}";
+    return "${jsDouble(t.shapeAlias)}";
+  }
+
   function poBadgeInfo(list) {
     var arr = list || [];
-    var failed = arr.filter(function (o) { return o.status === "FAILED" || o.status === "EXPLODED"; });
-    var exploded = arr.filter(function (o) { return o.status === "EXPLODED"; });
+    var failed = arr.filter(function (o) { return o.status === "FAILED"; });
+    var exploded = arr.filter(function (o) { return o.status === "EXPLODED" || o.status === "TIMEOUT"; });
     var provable = arr.filter(function (o) { return o.status === "PROVABLE"; });
     var maybe = arr.filter(function (o) { return o.status === "MAYBE"; });
     if (failed.length > 0) {
-      var text = exploded.length === failed.length ? "${jsDouble(t.poExploded)} (" + exploded.length + ")" : "${jsDouble(t.poFailed)} (" + failed.length + ")";
-      return { text: text, cls: "badge-danger", failed: failed };
+      return { text: "${jsDouble(t.poFailed)} (" + failed.length + ")", cls: "badge-danger", failed: failed, exploded: exploded };
     }
-    if (arr.length === 0) return { text: "${jsDouble(t.poDefined)}", cls: "badge-neutral", failed: [] };
-    if (provable.length === arr.length) return { text: "${jsDouble(t.poAllProven)} (" + provable.length + ")", cls: "badge-ok", failed: [] };
-    return { text: "${jsDouble(t.poSampled)} (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [] };
+    if (exploded.length > 0) {
+      return { text: "${jsDouble(t.poExploded)} (" + exploded.length + ")", cls: "badge-warn", failed: [], exploded: exploded };
+    }
+    if (arr.length === 0) return { text: "${jsDouble(t.poDefined)}", cls: "badge-neutral", failed: [], exploded: [] };
+    if (provable.length === arr.length) return { text: "${jsDouble(t.poAllProven)} (" + provable.length + ")", cls: "badge-ok", failed: [], exploded: [] };
+    return { text: "${jsDouble(t.poSampled)} (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [], exploded: [] };
   }
 
   function formatCounterexample(ce) {
@@ -1023,27 +1094,44 @@ function createDeepViewsController(ctx) {
     return keys.map(function (k) { return k + " = " + ce[k]; }).join("${jsDouble(t.comma)}");
   }
 
-  function renderPOFailures(failedList) {
-    if (!failedList || failedList.length === 0) return "";
-    return '<div class="rule-callout" style="display:flex;flex-direction:column;gap:10px">' +
-      '<div style="display:flex;align-items:center;gap:6px"><strong>' + icon("warn", 14) + ' ${jsSingle(t.poFailuresPre)}' + failedList.length + '${jsSingle(t.poFailuresPost)}</strong></div>' +
-      failedList.map(function (po) {
-        var ceText = formatCounterexample(po.counterexample);
-        return '<div class="dv-po-item">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-            '<strong>#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</strong>' +
-            (po.location ? '<span class="code-id">' + esc(formatRelLocation(po.location)) + '</span>' : "") +
-          '</div>' +
-          (po.message ? '<div style="font-size:12.5px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
-          (ceText ? '<div class="dv-po-kv">${jsSingle(t.poCounterexample)}' + esc(ceText) + '</div>' : "") +
-        '</div>';
-      }).join("") +
-    '</div>';
+  function renderPOFailures(failedList, explodedList) {
+    var blocks = [];
+    if (failedList && failedList.length > 0) {
+      blocks.push('<div class="rule-callout" style="display:flex;flex-direction:column;gap:10px">' +
+        '<div style="display:flex;align-items:center;gap:6px"><strong>' + icon("warn", 14) + ' ${jsSingle(t.poFailuresPre)}' + failedList.length + '${jsSingle(t.poFailuresPost)}</strong></div>' +
+        failedList.map(function (po) {
+          var ceText = formatCounterexample(po.counterexample);
+          return '<div class="dv-po-item">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+              '<strong>' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</strong>' +
+              (po.location ? '<span class="code-id">' + esc(formatRelLocation(po.location)) + '</span>' : "") +
+            '</div>' +
+            (po.message ? '<div style="font-size:12.5px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
+            (ceText ? '<div class="dv-po-kv">${jsSingle(t.poCounterexample)}' + esc(ceText) + '</div>' : "") +
+          '</div>';
+        }).join("") +
+      '</div>');
+    }
+    if (explodedList && explodedList.length > 0) {
+      blocks.push('<div class="invariant-callout" style="background:var(--wb-change-bg);display:flex;flex-direction:column;gap:10px">' +
+        '<div style="display:flex;align-items:center;gap:6px"><strong style="color:var(--wb-change-ink)">' + icon("warn", 14) + ' ${jsSingle(t.poExplodedPre)}' + explodedList.length + '${jsSingle(t.poExplodedPost)}</strong></div>' +
+        explodedList.map(function (po) {
+          return '<div class="dv-po-item">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+              '<strong>' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</strong>' +
+              (po.location ? '<span class="code-id">' + esc(formatRelLocation(po.location)) + '</span>' : "") +
+            '</div>' +
+            (po.message ? '<div style="font-size:12.5px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
+          '</div>';
+        }).join("") +
+      '</div>');
+    }
+    return blocks.join("");
   }
 
   function samplePill(label, sample) {
     if (!sample) return "";
-    return '<span class="badge badge-neutral">' + esc(label) + '${jsSingle(t.sampleAccepted)}' + sample.trueCount + '${jsSingle(t.sampleRejected)}' + sample.falseCount + '</span>';
+    return '<span class="badge badge-neutral">' + esc(label) + '${jsSingle(t.sampleAccepted)}' + sample.trueCount + '${jsSingle(t.sampleRejected)}' + sample.falseCount + '${jsSingle(t.sampleTail)}</span>';
   }
 
   function gherkinKindBadge(kind) {
@@ -1063,7 +1151,8 @@ function createDeepViewsController(ctx) {
   function renderGherkinStepList(steps) {
     return '<ul class="gh-steps">' + (steps || []).map(function (st) {
       var kw = String(st.keyword || "And");
-      return '<li class="gh-step"><span class="gh-kw gh-kw-' + esc(kw.toLowerCase()) + '">' + esc(kw) + '</span><span class="gh-step-text">' + esc(st.text || "") + '</span></li>';
+      var kwText = GHERKIN_STEP_MAP[kw] || kw;
+      return '<li class="gh-step"><span class="gh-kw gh-kw-' + esc(kw.toLowerCase()) + '">' + esc(kwText) + '</span><span class="gh-step-text">' + esc(st.text || "") + '</span></li>';
     }).join("") + '</ul>';
   }
 
@@ -1074,18 +1163,12 @@ function createDeepViewsController(ctx) {
     var traceBtn = sc.traceDiagramId && ctx.byId.has(sc.traceDiagramId)
       ? '<button type="button" class="dv-btn dv-btn-primary" data-open="' + esc(sc.traceDiagramId) + '"><span>${jsSingle(t.openSwimlane)}</span>' + icon("arrowRight", 12) + '</button>'
       : "";
-    var srcChips = Array.isArray(sc.sourceKeys) && sc.sourceKeys.length > 0
-      ? '<div class="tag-row">' + sc.sourceKeys.map(function (k) {
-          return '<span class="gh-source-chip">' + esc(k) + '</span>';
-        }).join("") + '</div>'
-      : "";
     return '<div class="gh-scenario" id="node-gh-' + safeId(sc.id || sc.title) + '">' +
       '<div class="gh-sc-head">' +
         '<div class="gh-sc-title">' + gherkinKindBadge(sc.kind) + '<span>' + esc(sc.title) + '</span>' + staleBadge + '</div>' +
         traceBtn +
       '</div>' +
       renderGherkinStepList(sc.steps) +
-      srcChips +
     '</div>';
   }
 
@@ -1116,14 +1199,10 @@ function createDeepViewsController(ctx) {
       var ruleStale = Array.isArray(r.staleKeys) && r.staleKeys.length > 0
         ? '<span class="badge badge-warn">${jsSingle(t.ghRuleStale)}</span>'
         : "";
-      var srcChips = Array.isArray(r.sourceKeys) && r.sourceKeys.length > 0
-        ? '<div class="tag-row">' + r.sourceKeys.map(function (k) { return '<span class="gh-source-chip">' + esc(k) + '</span>'; }).join("") + '</div>'
-        : "";
       var scenariosHtml = (r.scenarios || []).map(renderGherkinScenarioCard).join("");
       return '<div class="gh-rule" id="node-gh-rule-' + safeId(r.id || r.title) + '">' +
         '<div class="gh-rule-head">' +
-          '<h3 class="gh-rule-title"><span class="gh-rule-label">Rule</span><span>' + esc(r.title) + '</span>' + ruleStale + '</h3>' +
-          srcChips +
+          '<h3 class="gh-rule-title"><span class="gh-rule-label">${jsSingle(t.ghRuleBadge)}</span><span>' + esc(r.title) + '</span>' + ruleStale + '</h3>' +
         '</div>' +
         (r.description ? '<p class="gh-rule-desc">' + esc(r.description) + '</p>' : "") +
         '<div class="gh-scenarios">' + scenariosHtml + '</div>' +
@@ -1155,12 +1234,21 @@ function createDeepViewsController(ctx) {
     '</section>';
   }
 
+  function formatRawWithPOs(raw, pos) {
+    var base = String(raw || "").trim();
+    if (!Array.isArray(pos) || pos.length === 0) return base;
+    var lines = pos.map(function (po) {
+      return "PO #" + po.number + " [" + po.status + "] " + po.kind + " · " + po.name;
+    });
+    return (base ? base + "\n\n" : "") + lines.join("\n");
+  }
+
   function renderContractRulesBody(contract) {
     var allPOs = collectContractPOs(contract);
     var poInfo = poBadgeInfo(allPOs);
     var parentMissing = contract.explainStatus === "missing";
-    var failureSection = poInfo.failed.length > 0
-      ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
+    var failureSection = (poInfo.failed.length > 0 || poInfo.exploded.length > 0)
+      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.exploded) + '</section>'
       : "";
 
     function buildState(st) {
@@ -1250,14 +1338,14 @@ function createDeepViewsController(ctx) {
           '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
           '<div class="tag-row">' +
             readTags + writeTags +
-            (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : "") +
+            (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : opPO.exploded.length > 0 ? '<span class="badge badge-warn">' + esc(opPO.text) + '</span>' : "") +
             itemExplainBadge(op.explainStatus, parentMissing) +
           '</div>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
           '<ul class="rule-list">' + bullets.join("") + '</ul>' +
           foldedClauses +
-          renderPOFailures(opPO.failed) +
+          renderPOFailures(opPO.failed, opPO.exploded) +
         '</div>' +
       '</div>';
     }).join("");
@@ -1282,7 +1370,7 @@ function createDeepViewsController(ctx) {
         withPrevious(contract, "raw", contract.rawSummary || "", function (raw) {
           return '<details class="formula">' +
             '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.rawSummary)}</span></summary>' +
-            '<div class="formula-box">' + esc(raw) + '</div>' +
+            '<div class="formula-box">' + esc(formatRawWithPOs(raw, allPOs)) + '</div>' +
           '</details>';
         }) +
       '</section>' +
@@ -1458,7 +1546,7 @@ function createDeepViewsController(ctx) {
 
       var invHtml = n.inv
         ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>${jsSingle(t.invariantLabel)}</strong><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(n.inv.text, contract.module)) + '</span>' +
-            (n.inv.sample ? ' <span>${jsSingle(t.typeSamplePre)}' + n.inv.sample.trueCount + '${jsSingle(t.sampleRejected)}' + n.inv.sample.falseCount + '${jsSingle(t.parenClose)}</span>' : "") +
+            (n.inv.sample ? ' <span>${jsSingle(t.typeSamplePre)}' + n.inv.sample.trueCount + '${jsSingle(t.sampleRejected)}' + n.inv.sample.falseCount + '${jsSingle(t.sampleTail)}${jsSingle(t.parenClose)}</span>' : "") +
           '</div>'
         : "";
 
@@ -1620,8 +1708,8 @@ function createDeepViewsController(ctx) {
     var allPOs = collectContractPOs(theory);
     var poInfo = poBadgeInfo(allPOs);
     var parentMissing = theory.explainStatus === "missing";
-    var failureSection = poInfo.failed.length > 0
-      ? '<section class="card">' + renderPOFailures(poInfo.failed) + '</section>'
+    var failureSection = (poInfo.failed.length > 0 || poInfo.exploded.length > 0)
+      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.exploded) + '</section>'
       : "";
 
     var ops = theory.operations || [];
@@ -1651,11 +1739,11 @@ function createDeepViewsController(ctx) {
         }
         var invHtml = n.inv
           ? '<div class="invariant-callout" style="margin-top:8px;padding:8px 10px;font-size:12px"><strong>${jsSingle(t.invariantLabel)}</strong><span class="code-id" style="color:inherit">' + esc(formatVdmTypeName(n.inv.text, theory.module)) + '</span>' +
-              (n.inv.sample ? ' <span>${jsSingle(t.typeSamplePre)}' + n.inv.sample.trueCount + '${jsSingle(t.sampleRejected)}' + n.inv.sample.falseCount + '${jsSingle(t.parenClose)}</span>' : "") +
+              (n.inv.sample ? ' <span>${jsSingle(t.typeSamplePre)}' + n.inv.sample.trueCount + '${jsSingle(t.sampleRejected)}' + n.inv.sample.falseCount + '${jsSingle(t.sampleTail)}${jsSingle(t.parenClose)}</span>' : "") +
             '</div>'
           : "";
         return '<div class="mini-box" id="node-type-' + safeId(n.name) + '" data-node="type:' + esc(n.name) + '"' + pa(n) + '>' +
-          '<h3><span>' + esc(n.name) + '</span><span class="badge badge-neutral">' + esc(n.shape.kind) + '</span></h3>' +
+          '<h3><span>' + esc(n.name) + '</span><span class="badge badge-neutral">' + esc(shapeKindLabel(n.shape.kind)) + '</span></h3>' +
           shapeHtml + invHtml +
         '</div>';
       }).join("");
@@ -1685,13 +1773,13 @@ function createDeepViewsController(ctx) {
           '<div class="op-name">' + titleWithId(fn.title, fn.name) + '</div>' +
           '<div class="code-id">' + esc(fn.signaturePlain) + '</div>' +
           '<div class="tag-row">' +
-            (fnPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(fnPO.text) + '</span>' : (fn.obligations && fn.obligations.length > 0 ? '<span class="badge ' + fnPO.cls + '">' + esc(fnPO.text) + '</span>' : "")) +
+            (fnPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(fnPO.text) + '</span>' : fnPO.exploded.length > 0 ? '<span class="badge badge-warn">' + esc(fnPO.text) + '</span>' : (fn.obligations && fn.obligations.length > 0 ? '<span class="badge ' + fnPO.cls + '">' + esc(fnPO.text) + '</span>' : "")) +
             itemExplainBadge(fn.explainStatus, parentMissing) +
           '</div>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
           '<ul class="rule-list">' + bullets.join("") + '</ul>' +
-          renderPOFailures(fnPO.failed) +
+          renderPOFailures(fnPO.failed, fnPO.exploded) +
         '</div>' +
       '</div>';
     }).join("");
@@ -1701,10 +1789,16 @@ function createDeepViewsController(ctx) {
       var lawItems = laws.map(function (law) {
         var lawPO = poBadgeInfo(law.obligations);
         var hasChecked = (law.obligations || []).some(function (o) { return o.status === "PROVABLE" || o.status === "MAYBE"; });
-        var cardCls = lawPO.failed.length > 0 ? " failed" : hasChecked ? " passed" : " pending";
+        var cardCls = lawPO.failed.length > 0 ? " failed" : lawPO.exploded.length > 0 ? " warning" : hasChecked ? " passed" : " pending";
         var rawLines = [law.signatureRaw];
         if (law.preRaw) rawLines.push("pre " + law.preRaw);
         if (law.postRaw) rawLines.push("post " + law.postRaw);
+        if (Array.isArray(law.obligations) && law.obligations.length > 0) {
+          for (var li = 0; li < law.obligations.length; li++) {
+            var lpo = law.obligations[li];
+            rawLines.push("PO #" + lpo.number + " [" + lpo.status + "] " + lpo.kind + " · " + lpo.name);
+          }
+        }
         return '<div class="safety-card' + cardCls + '" id="node-' + safeId(law.name) + '" data-node="' + esc(law.name) + '"' + pa(law) + '>' +
           '<div class="safety-title">' +
             '<span>' + titleWithId(law.title, law.name) + '</span>' +
@@ -1712,7 +1806,7 @@ function createDeepViewsController(ctx) {
           '</div>' +
           (law.description ? '<div class="safety-desc">' + esc(law.description) + '</div>' : "") +
           (law.prePlain && law.prePlain.length > 0 ? '<div class="safety-desc"><strong>${jsSingle(t.lawPre)}</strong>' + esc(law.prePlain.join("${jsDouble(t.semicolon)}")) + '${jsSingle(t.period)}</div>' : "") +
-          renderPOFailures(lawPO.failed) +
+          renderPOFailures(lawPO.failed, lawPO.exploded) +
           '<details class="formula">' +
             '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.lawRawSummary)}</span></summary>' +
             '<div class="formula-box">' + esc(rawLines.join("\n")) + '</div>' +
@@ -1722,7 +1816,7 @@ function createDeepViewsController(ctx) {
       lawsCard = '<section class="card">' +
         '<div class="card-head">' +
           '<div><h2 class="card-title">${jsSingle(t.lawsTitlePre)}' + laws.length + '${jsSingle(t.lawsTitlePost)}</h2>' +
-          '<p class="card-desc">${jsSingle(t.lawsDescPre)}<code>post RESULT</code>${jsSingle(t.lawsDescPost)}</p></div>' +
+          '<p class="card-desc">${jsSingle(t.lawsDesc)}</p></div>' +
         '</div>' +
         '<div class="safety-grid">' + lawItems + '</div>' +
       '</section>';
@@ -1733,7 +1827,8 @@ function createDeepViewsController(ctx) {
       valuesCard = '<section class="card">' +
         '<h2 class="card-title">${jsSingle(t.valuesTitlePre)}' + theory.values.length + '${jsSingle(t.parenClose)}</h2>' +
         '<div class="tag-row">' + theory.values.map(function (v) {
-          return '<span class="badge badge-neutral"' + pa(v) + '><span class="code-id" style="color:inherit">' + esc(v.name) + ' : ' + esc(v.rawType) + '</span></span>';
+          var vLabel = v.title && v.title !== v.name ? esc(v.title) + ' <span class="code-id">' + esc(v.name) + '</span>' : '<span class="code-id" style="color:inherit">' + esc(v.name) + '</span>';
+          return '<span class="badge badge-neutral"' + pa(v) + '>' + vLabel + ' : ' + esc(v.plainType || v.rawType) + '</span>';
         }).join("") + '</div>' +
       '</section>';
     }
@@ -1758,7 +1853,7 @@ function createDeepViewsController(ctx) {
         withPrevious(theory, "raw", theory.rawSummary || "", function (raw) {
           return '<details class="formula">' +
             '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.theoryRawSummary)}</span></summary>' +
-            '<div class="formula-box">' + esc(raw) + '</div>' +
+            '<div class="formula-box">' + esc(formatRawWithPOs(raw, allPOs)) + '</div>' +
           '</details>';
         }) +
       '</section>' +
@@ -1911,7 +2006,7 @@ function createDeepViewsController(ctx) {
     }
 
     var setupNotice = !w.simulated
-      ? '<div class="info-callout"><strong>${jsSingle(t.setupTitle)}</strong>${jsSingle(t.setupIn)}<code>' + esc(w.module) + '.qnt</code>${jsSingle(t.setupAdd)}<code>pure val participant_&lt;${jsSingle(t.setupRole)}&gt; = Set("${jsSingle(t.setupAction)}", ...)</code>${jsSingle(t.setupDeclare)}<code>ssot serve</code>${jsSingle(t.setupAfter)}</div>'
+      ? '<div class="info-callout"><strong>${jsSingle(t.setupTitle)}</strong>${jsSingle(t.setupBody)}</div>'
       : "";
 
     var roleChips = (w.participants || []).map(function (p, i) {
@@ -2150,13 +2245,13 @@ function createDeepViewsController(ctx) {
       actionDesc = "${jsDouble(t.allInitial)}";
     } else if (row.kind === "restart") {
       actionDesc = (row.restarts || []).map(function (r) {
-        return r.laneTitle + "${jsDouble(t.crashRestartPre)}" + r.fromRun + " -> #" + r.toRun + "${jsDouble(t.parenClose)}";
+        return r.laneTitle + "${jsDouble(t.crashRestartPre)}" + r.fromRun + "${jsDouble(t.crashRestartMid)}" + r.toRun + "${jsDouble(t.crashRestartPost)}";
       }).join("${jsDouble(t.semicolon)}") || (row.actionTitle || "${jsDouble(t.processRestart)}");
     } else if (row.call) {
       var args = row.call.argsPlain && row.call.argsPlain.length > 0 ? "(" + row.call.argsPlain.join(", ") + ")" : "";
-      actionDesc = (row.actorName || "") + (row.run ? " #" + row.run : "") + "${jsDouble(t.callWord)}" + row.call.contractTitle + "·" + row.call.operationTitle + args + (row.call.resultPlain !== null ? "${jsDouble(t.commaReturns)}" + row.call.resultPlain : "");
+      actionDesc = (row.actorName || "") + (row.run ? "${jsDouble(t.actorRunPre)}" + row.run + "${jsDouble(t.actorRunPost)}" : "") + "${jsDouble(t.callWord)}" + row.call.contractTitle + "·" + row.call.operationTitle + args + (row.call.resultPlain !== null ? "${jsDouble(t.commaReturns)}" + row.call.resultPlain : "");
     } else {
-      actionDesc = (row.actorName ? row.actorName + (row.run ? " #" + row.run : "") + "${jsDouble(t.colon)}" : "") + (row.actionTitle || row.actionId || "");
+      actionDesc = (row.actorName ? row.actorName + (row.run ? "${jsDouble(t.actorRunPre)}" + row.run + "${jsDouble(t.actorRunPost)}" : "") + "${jsDouble(t.colon)}" : "") + (row.actionTitle || row.actionId || "");
     }
 
     var cells = row.cells || [];
@@ -2340,7 +2435,7 @@ function createDeepViewsController(ctx) {
 
       if (row.kind === "restart") {
         var who = ((row.restarts || []).map(function (r) {
-          return r.laneTitle + "${jsDouble(t.restartRunPre)}" + r.fromRun + " -> #" + r.toRun;
+          return r.laneTitle + "${jsDouble(t.restartRunPre)}" + r.fromRun + "${jsDouble(t.restartRunMid)}" + r.toRun + "${jsDouble(t.restartRunPost)}";
         }).join("${jsDouble(t.semicolon)}") || ((row.actionTitle || "${jsDouble(t.processRestart)}") + "${jsDouble(t.processRestartParen)}")) +
           (row.crashNote ? "${jsDouble(t.crashNoteOpen)}" + row.crashNote + "${jsDouble(t.crashNoteClose)}" : "");
         return '<div class="swim-row crash-row dv-row-clickable' + focusCls + '" style="grid-template-columns:' + gridCols + '" id="node-step-' + safeId(stepNum) + '" data-node="step:' + esc(stepNum) + '" data-scrubber-pos="' + playablePos + '" tabindex="0" aria-current="' + (isActive ? "step" : "false") + '">' +
@@ -2350,7 +2445,7 @@ function createDeepViewsController(ctx) {
         '</div>';
       }
 
-      var actor = (row.actorName || "") + (row.run ? " #" + row.run : "");
+      var actor = (row.actorName || "") + (row.run ? "${jsDouble(t.actorRunPre)}" + row.run + "${jsDouble(t.actorRunPost)}" : "");
       var fromIdx = row.actorLaneId && laneIndex.has(row.actorLaneId) ? laneIndex.get(row.actorLaneId) : -1;
       var sent = row.sentMessages || [];
       var recv = row.recvMessages || [];

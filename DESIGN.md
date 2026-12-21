@@ -2,11 +2,12 @@
 
 ## Visual Direction
 
-SSoT renders a **precision engineering instrument** embedded seamlessly inside Artideck's graphite-and-white studio workspace. All three visual surfaces—the interactive viewer shell, the Chinese HTML specification sheets, and the generated C4 / Deployment / Layers SVG diagrams—share one cohesive neutral ramp, one typography system, and one restrained semantic color language so moving from macro topology to VDM-SL contracts and Quint traces feels like adjusting magnification on a single optical instrument.
+SSoT renders a **precision engineering instrument** embedded seamlessly inside Artideck's graphite-and-white studio workspace. All three visual surfaces—the interactive viewer shell, the HTML business-rule and flow replay sheets, and the generated Architecture / Deployment / Rule dependency map SVG diagrams—share one cohesive neutral ramp, one typography system, and one restrained semantic color language so moving from macro topology to business rules and collaboration flow replays feels like adjusting magnification on a single optical instrument.
 
 - **Mode:** Operate & Read (clarity, trust, and scanability outrank ornament).
 - **Character:** Architectural, exact, calm, unhurried.
 - **Habitat:** Coexists with Artideck's outer header bar and bottom-center floating comment bar without duplicating chrome or occluding content.
+- **Zero Formal Jargon on Default Surfaces:** The outer human workbench (`ssot serve` + `ssot:presenter` overlays) must never expose raw formal-methods carrier names, verification engine names, raw proof-obligation enum codes, or legacy internal metaphors on default visible views. All 4 navigation sections, 11 page titles, built-in C4 tag filters, four-level verification badges, and Gherkin step badges (`前提 / 当 / 结果 / 且` in ZH; `Given / When / Then / And` in EN) are sourced from the shared bilingual dictionary `skills/ssot/scripts/src/viewer/ui-terms.ts`. Raw formal source and proof-obligation numbers stay collapsed inside the bottom `查看形式源码与核验明细` / `View formal source and check details` drawer.
 
 ## Typography
 
@@ -33,14 +34,15 @@ All text pairings meet WCAG AA (`>= 4.5:1` normal text, `>= 3:1` large text and 
 | Secondary ink | `#4a4a52` | Descriptions, rule lists, default icons |
 | Muted ink | `#5c5c66` | Technical metadata, code IDs, section labels (`>= 5.8:1` on `#f4f4f5`) |
 | Hairline border | `rgba(23, 23, 23, 0.09)` | Card outlines, section dividers, subtle structural framing |
-| Structure / Behavior accent | `#1d5bbf` (soft `#eff6ff`, border `rgba(29, 91, 191, 0.22)`) | C4 drill focus, behavior flows, interactive links |
-| Contract accent | `#c2410c` (text `#9a3412`, soft `#fff7ed`, border `rgba(194, 65, 12, 0.22)`) | VDM-SL contracts, healthy state invariants, contract links |
-| Verification passed | `#15803d` (soft `#f0fdf4`, border `rgba(21, 128, 61, 0.22)`) | Strictly reserved for proved or simulated-pass states (`simulated && !bad`) |
-| Violation / Build failure | `#b91c1c` (soft `#fef2f2`, border `rgba(185, 28, 28, 0.24)`) | Strictly reserved for safety violations, failed POs, and build errors (`5.9:1` on `#fef2f2`) |
-| Pending / Unsimulated | `#52525b` (dashed border `rgba(23, 23, 23, 0.18)`) | Unsimulated wirings and pending targets—never green |
-| Change highlight | `#fef3c7` bg / `#92400e` ink | Modified state values in concrete examples and trace storyboards |
-| Comparison patch · before | `#a21caf` (soft `#fdf4ff`, border `rgba(162, 28, 175, 0.42)`; dark `#e879f9` on `rgba(217, 70, 239, 0.16)`) | Units a comparison patch removed: dashed edges, tinted cards, 修改前 tags; strictly reserved for comparison patches |
-| Comparison patch · after | `#0e7490` (soft `#ecfeff`, border `rgba(14, 116, 144, 0.42)`; dark `#22d3ee` on `rgba(6, 182, 212, 0.16)`) | Units a comparison patch added: tinted cards and edges, 修改后 tags; strictly reserved for comparison patches |
+| Structure / Collaboration accent | `#1d5bbf` (soft `#eff6ff`, border `rgba(29, 91, 191, 0.22)`) | Architecture drill focus, collaboration flows, interactive links |
+| Business rule accent | `#c2410c` (text `#9a3412`, soft `#fff7ed`, border `rgba(194, 65, 12, 0.22)`) | Module business rules, data consistency callouts, rule links |
+| Verification passed (Green) | `#15803d` (soft `#f0fdf4`, border `rgba(21, 128, 61, 0.22)`) | Strictly reserved for proved (`PROVABLE`), sampled-pass (`MAYBE`), or simulated-pass states (`simulated && !bad`); **never** used for `0 PO` modules without passed simulation |
+| Warning / Range exceeded (Amber) | `#b45309` (soft `#fef3c7`, text `#92400e`, border `rgba(180, 83, 9, 0.28)`) | Strictly used for `EXPLODED` / `TIMEOUT` checks (`搜索范围超限（未发现冲突）` / compact badge `超限`, EN `Search range exceeded (no conflict found)` / `Over limit`) and non-fatal diagnostics—never painted red as a confirmed counterexample |
+| Violation / Build failure (Red) | `#b91c1c` (soft `#fef2f2`, border `rgba(185, 28, 28, 0.24)`) | Strictly reserved for confirmed red-line conflicts, `FAILED` proof obligations with counterexamples, and build errors (`5.9:1` on `#fef2f2`) |
+| Neutral / No extra checks / Pending (Gray) | `#52525b` (soft `#f1f2f4`, dashed border `rgba(23, 23, 23, 0.18)`) | Modules with `0 PO` and no passed simulation (`无需额外核验` / `No extra checks needed`), unsimulated flows, and pending targets—**never** green |
+| Change highlight | `#fef3c7` bg / `#92400e` ink | Modified data values in concrete examples and flow replay sheets |
+| Change comparison · before (`修改前` / `Before`) | `#a21caf` (soft `#fdf4ff`, border `rgba(162, 28, 175, 0.42)`; dark `#e879f9` on `rgba(217, 70, 239, 0.16)`) | Units removed by a change comparison: dashed edges, tinted cards, `修改前` / `Before` tags; header range uses `对比版本：<base> → <head>` / `Comparing <base> → <head>`; strictly reserved for change comparisons |
+| Change comparison · after (`修改后` / `After`) | `#0e7490` (soft `#ecfeff`, border `rgba(14, 116, 144, 0.42)`; dark `#22d3ee` on `rgba(6, 182, 212, 0.16)`) | Units added by a change comparison: tinted cards and edges, `修改后` / `After` tags; strictly reserved for change comparisons |
 
 ### C4 & Deployment SVG Palette
 

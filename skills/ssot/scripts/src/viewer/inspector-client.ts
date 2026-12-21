@@ -1,6 +1,40 @@
 import type { Locale } from "../locale";
 import { REQ_ID_SOURCE } from "../reqrefs";
 import { jsDouble as dq, jsSingle as sq } from "./js-literal";
+import { humanC4Tag, humanPoKind, uiTerms } from "./ui-terms";
+
+const PO_KIND_KEYS = [
+  "FUNC_POST_CONDITION",
+  "OP_POST_CONDITION",
+  "OP_SATISFIABILITY",
+  "FUNC_SATISFIABILITY",
+  "STATE_INVARIANT",
+  "STATE_INIT",
+  "TYPE_INVARIANT",
+  "INVARIANT",
+  "SUB_TYPE",
+  "MAP_APPLY",
+  "MAP_COMPATIBLE",
+  "MAP_COMPOSE",
+  "MAP_ITERATE",
+  "MAP_SEQ_OF_COMPATIBLE",
+  "MAP_SET_OF_COMPATIBLE",
+  "SEQ_APPLY",
+  "CASES_EXHAUSTIVE",
+  "NON_EMPTY_SET",
+  "NON_EMPTY_SEQ",
+  "NON_ZERO",
+  "FINITE_SET",
+  "FINITE_MAP",
+  "UNIQUE_EXISTENCE",
+  "FUNC_APPLY",
+  "RECURSIVE",
+  "LET_BE_EXISTS",
+  "VALUE_BINDING",
+  "TUPLE_SELECT",
+] as const;
+
+const BUILTIN_TAG_KEYS = ["contract", "business", "untrusted", "external"] as const;
 
 interface InspectorText {
   readonly lp: string;
@@ -19,6 +53,8 @@ interface InspectorText {
   readonly poSampled: string;
   readonly poCeTitlePre: string;
   readonly poCeTitlePost: string;
+  readonly poExplodedTitlePre: string;
+  readonly poExplodedTitlePost: string;
   readonly counterexample: string;
   readonly kindTheory: string;
   readonly kindElement: string;
@@ -73,8 +109,13 @@ interface InspectorText {
   readonly childIn: string;
   readonly outCalls: string;
   readonly inCalls: string;
-  readonly sampleSatisfied: string;
-  readonly sampleRejected: string;
+  readonly referencesRules: string;
+  readonly referencedByModules: string;
+  readonly ruleReference: string;
+  readonly layersLegend: string;
+  readonly sampleMatchedPre: string;
+  readonly sampleExcludedMid: string;
+  readonly sampleExcludedPost: string;
   readonly sampleLabel: string;
   readonly preSample: string;
   readonly postSample: string;
@@ -162,54 +203,56 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     clauseSep: "；",
     sentenceEnd: "。",
     colon: "：",
-    explainFresh: "最新",
-    explainStale: "讲解待更新",
-    explainMissing: "未独立讲解",
-    poExploded: "组合空间超限 (",
-    poFailed: "发现反例 (",
-    poDefined: "已定义",
-    poAllProved: "全部已证明 (",
-    poSampled: "采样通过 (",
-    poCeTitlePre: "证明义务反例（",
-    poCeTitlePost: " 条）",
-    counterexample: "反例：",
-    kindTheory: "领域理论",
-    kindElement: "元素",
-    noDiag: "当前对象无诊断问题",
+    explainFresh: uiTerms("zh").common.explainSync.fresh,
+    explainStale: "说明待更新",
+    explainMissing: uiTerms("zh").common.explainSync.missing,
+    poExploded: `${uiTerms("zh").verification.exploded.label} (`,
+    poFailed: `${uiTerms("zh").verification.failed.label} (`,
+    poDefined: uiTerms("zh").verification.none.label,
+    poAllProved: `${uiTerms("zh").verification.provable.label} (`,
+    poSampled: `${uiTerms("zh").verification.sampled.label} (`,
+    poCeTitlePre: "自动核验发现规则冲突（",
+    poCeTitlePost: " 处）",
+    poExplodedTitlePre: "搜索范围超限，未发现冲突（",
+    poExplodedTitlePost: " 项）",
+    counterexample: "冲突反例：",
+    kindTheory: uiTerms("zh").modelTree.sharedRules,
+    kindElement: "组件",
+    noDiag: "当前对象无核验问题",
     sevError: "错误",
     sevWarning: "警告",
     sevInfo: "提示",
     locate: "定位 ",
-    theoryDescFallback: "纯函数 VDM-SL 领域理论（无运行时可变状态与操作，不绑定 C4 元素）。",
+    theoryDescFallback: "跨模块共用的数据结构与计算规则（不含可变模块数据）。",
     metaLayer: "层次",
-    metaPo: "证明义务",
+    metaPo: uiTerms("zh").common.automatedRuleChecks,
     metaContents: "组成",
     typesPre: "",
-    typesPost: " 个类型",
+    typesPost: " 个数据类型",
     fnsPre: "",
-    fnsPost: " 个纯函数",
+    fnsPost: " 条计算规则",
     lawsPre: "",
-    lawsPost: " 条定律",
+    lawsPost: " 条恒等规则",
     metaModuleId: "模块标识",
-    metaImports: "依赖理论",
-    metaImportedBy: "引用此理论的模块",
-    diagSection: "诊断与检查",
-    allDiag: "查看全部诊断 ",
+    metaImports: uiTerms("zh").common.referencesRules,
+    metaImportedBy: uiTerms("zh").common.referencedByModules,
+    diagSection: "检查与诊断",
+    allDiag: "查看全部检查 ",
     topLevel: "顶层",
     collapse: "收起",
     expandAllPre: "展开全部 ",
     expandAllPost: " 项",
-    children: "包含子元素",
+    children: "包含子组件",
     tags: "标签",
     reqs: "关联需求",
     appearsIn: "出现在视图",
     current: "（当前）",
     deployHost: "部署宿主节点",
-    untrustedTag: "非信任边界（#untrusted）",
+    untrustedTag: uiTerms("zh").builtinTags.untrusted.label,
     trustedZone: "受控信任域",
-    markedUntrusted: "标记为非信任边界（#untrusted）",
+    markedUntrusted: `标记为${uiTerms("zh").builtinTags.untrusted.label}`,
     deploySection: "部署与信任边界",
-    noDescription: "该元素尚未填写补充说明。",
+    noDescription: "该组件尚未填写补充说明。",
     metaKind: "类型",
     metaTech: "技术栈",
     notSpecified: "未指定",
@@ -218,92 +261,97 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     metaCodeRefs: "代码锚点",
     metaId: "标识",
     none: "无",
-    dirOut: "发出调用",
-    dirIn: "收到调用",
+    dirOut: "发出往来",
+    dirIn: "收到往来",
     highlightEdge: "高亮连线",
-    lowerConns: "下层子元素汇总连接",
-    childOut: "子元素发出",
-    childIn: "子元素收到",
-    outCalls: "发出的调用",
-    inCalls: "收到的调用",
-    sampleSatisfied: "：满足 ",
-    sampleRejected: " · 拒绝 ",
-    sampleLabel: "采样",
-    preSample: "前提采样",
-    postSample: "后置采样",
-    noContract: "该元素暂无关联 VDM-SL 契约模块。",
-    invDefault: "状态铁律",
-    stateGoverned: "管辖状态 · ",
+    lowerConns: "下层子组件汇总连接",
+    childOut: "子组件发出",
+    childIn: "子组件收到",
+    outCalls: "发出的往来",
+    inCalls: "收到的往来",
+    referencesRules: uiTerms("zh").common.referencesRules,
+    referencedByModules: uiTerms("zh").common.referencedByModules,
+    ruleReference: uiTerms("zh").common.ruleReference,
+    layersLegend: uiTerms("zh").common.layersLegend,
+    sampleMatchedPre: "：命中 ",
+    sampleExcludedMid: " 次 / 排除 ",
+    sampleExcludedPost: " 次",
+    sampleLabel: "抽样验证",
+    preSample: "调用前提抽样验证",
+    postSample: "结果承诺抽样验证",
+    noContract: "该组件暂无关联业务规则模块。",
+    invDefault: uiTerms("zh").common.dataConsistencyRules,
+    stateGoverned: "模块数据 · ",
     reads: "读 ",
     writes: "写 ",
-    examplePreview: "最小场景预览",
-    allExamples: "全部例子 ",
+    examplePreview: "操作示例预览",
+    allExamples: "全部示例 ",
     returns: "返回：",
-    viewRaw: "查看 VDM-SL 原文",
+    viewRaw: uiTerms("zh").common.rawDetailsSummary,
     bizNote: "业务说明：",
     pre: "调用前提：",
-    preNone: "满足状态铁律时均可调用。",
-    post: "业务承诺：",
-    postNone: "仅声明接口边界。",
-    ghTitlePre: "行为规约 · Gherkin（",
+    preNone: "无额外调用前提，数据合法时均可调用。",
+    post: "结果承诺：",
+    postNone: "仅声明接口输入输出边界。",
+    ghTitlePre: "业务验收场景（",
     ghRules: " 规则 / ",
     ghScenarios: " 场景）",
-    fullSpec: "完整规约 ",
+    fullSpec: "完整场景 ",
     moreRulesPre: "其余 ",
     moreRulesPost: " 条规则…",
-    theoryExamples: "查看函数举例",
-    contractExamples: "查看最小场景与反例矩阵",
-    sectionTheory: "纯函数与代数定律",
-    sectionContract: "对外操作与函数",
-    emptyTheory: "本理论模块未导出函数。",
-    emptyContract: "本模块未导出操作。",
-    noWiring: "当前元素暂未参与任何 Quint 并发流程。",
-    pendingSim: "待模拟",
-    violationFound: "发现违例",
+    theoryExamples: "查看计算示例",
+    contractExamples: "查看操作示例与反例",
+    sectionTheory: "计算规则与通用恒等规则",
+    sectionContract: "对外业务操作与计算规则",
+    emptyTheory: "本模块未对外提供计算规则。",
+    emptyContract: "本模块未对外提供业务操作。",
+    noWiring: "当前组件暂未参与任何多方协作流程。",
+    pendingSim: "待推演",
+    violationFound: "触发红线冲突",
     allPass: "全部通过",
     stepsLead: "",
     stepsMid: " 步 · ",
     storyLead: "",
-    storyPost: " 个故事板",
-    storyZero: "0 个故事板",
+    storyPost: " 条回放",
+    storyZero: "0 条回放",
     rolesPre: "",
-    rolesPost: " 个角色",
+    rolesPost: " 个参与者",
     safetyPre: "",
-    safetyPost: " 条底线",
+    safetyPost: " 条红线规则",
     playOnCanvas: "在画布逐步播放流程",
-    openFlow: "打开完整流程与故事板 ",
-    violationStoryboard: "违例故事板",
-    wiringSection: "参与的并发与协作流程",
+    openFlow: "打开协作流程详情 ",
+    violationStoryboard: "违规回放",
+    wiringSection: "参与的多方协作流程",
     ctaDrillDesktop: "进入子视图",
     ctaDrillMobile: "进入下层",
-    ctaTheoryDesktop: "阅读完整理论",
-    ctaTheoryMobile: "阅读理论",
-    ctaContractDesktop: "阅读完整契约",
-    ctaContractMobile: "阅读契约",
-    ctaFlowDesktop: "播放关联流程",
+    ctaTheoryDesktop: "查看共享业务规则",
+    ctaTheoryMobile: "共享规则",
+    ctaContractDesktop: "查看模块业务规则",
+    ctaContractMobile: "业务规则",
+    ctaFlowDesktop: "播放协作流程",
     ctaFlowMobile: "播放流程",
     closeInspector: "关闭检查器",
     tabOverview: "概览",
     tabConnections: "连接",
-    tabTheory: "理论",
-    tabContract: "契约",
-    tabFlow: "流程",
+    tabTheory: "共享规则",
+    tabContract: "业务规则",
+    tabFlow: "协作流程",
     tabsAria: "检查器分区",
     edgeDetails: "连接详情",
     lowerSummary: "下层关系汇总",
     asyncConn: "异步 / 间接连接",
-    archConn: "架构连接",
+    archConn: uiTerms("zh").common.directRelation,
     relCountPre: "",
     relCountPost: " 条关系",
-    asyncDep: "异步 / 间接依赖",
-    syncCall: "同步调用",
-    noRelMeta: "无额外底层关系元数据。",
-    crossingSteps: "跨越此连线的流程步骤",
+    asyncDep: "异步 / 间接往来",
+    syncCall: uiTerms("zh").common.directRelation,
+    noRelMeta: "无额外底层关系说明。",
+    crossingSteps: "跨越此连线的协作步骤",
     play: "播放",
     flowOf: "所属流程：",
-    actor: " · 执行者：",
+    actor: " · 参与者：",
     archRels: "底层架构关系",
-    relatedDiag: "关联诊断",
+    relatedDiag: "关联检查",
     sheetHandle: "展开或收起检查器面板",
   },
   en: {
@@ -313,39 +361,41 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     clauseSep: "; ",
     sentenceEnd: ".",
     colon: ": ",
-    explainFresh: "Up to date",
-    explainStale: "Explanation outdated",
-    explainMissing: "Not explained",
-    poExploded: "State space too large (",
-    poFailed: "Counterexample found (",
-    poDefined: "Defined",
-    poAllProved: "All proved (",
-    poSampled: "Sampling passed (",
-    poCeTitlePre: "Proof obligation counterexamples (",
+    explainFresh: uiTerms("en").common.explainSync.fresh,
+    explainStale: "Note outdated",
+    explainMissing: uiTerms("en").common.explainSync.missing,
+    poExploded: `${uiTerms("en").verification.exploded.label} (`,
+    poFailed: `${uiTerms("en").verification.failed.label} (`,
+    poDefined: uiTerms("en").verification.none.label,
+    poAllProved: `${uiTerms("en").verification.provable.label} (`,
+    poSampled: `${uiTerms("en").verification.sampled.label} (`,
+    poCeTitlePre: "Rule conflicts found (",
     poCeTitlePost: ")",
+    poExplodedTitlePre: "Search range exceeded, no conflict found (",
+    poExplodedTitlePost: ")",
     counterexample: "Counterexample: ",
-    kindTheory: "Domain theory",
-    kindElement: "Element",
-    noDiag: "No diagnostics for this object",
+    kindTheory: uiTerms("en").modelTree.sharedRules,
+    kindElement: "Component",
+    noDiag: "No issues for this component",
     sevError: "Error",
     sevWarning: "Warning",
     sevInfo: "Info",
     locate: "Locate ",
-    theoryDescFallback: "Pure-function VDM-SL domain theory (no mutable runtime state or operations, not bound to a C4 element).",
+    theoryDescFallback: "Shared data structures and calculation rules used across modules (no mutable stored data).",
     metaLayer: "Layer",
-    metaPo: "Proof obligations",
+    metaPo: uiTerms("en").common.automatedRuleChecks,
     metaContents: "Contents",
     typesPre: "Types: ",
     typesPost: "",
-    fnsPre: "Pure functions: ",
+    fnsPre: "Calculation rules: ",
     fnsPost: "",
-    lawsPre: "Laws: ",
+    lawsPre: "Always-true rules: ",
     lawsPost: "",
     metaModuleId: "Module ID",
-    metaImports: "Depends on",
-    metaImportedBy: "Used by",
-    diagSection: "Diagnostics and checks",
-    allDiag: "All diagnostics ",
+    metaImports: uiTerms("en").common.referencesRules,
+    metaImportedBy: uiTerms("en").common.referencedByModules,
+    diagSection: "Checks and diagnostics",
+    allDiag: "All checks ",
     topLevel: "Top level",
     collapse: "Show less",
     expandAllPre: "Show all ",
@@ -356,11 +406,11 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     appearsIn: "Appears in views",
     current: " (current)",
     deployHost: "Deployment host",
-    untrustedTag: "Untrusted boundary (#untrusted)",
+    untrustedTag: uiTerms("en").builtinTags.untrusted.label,
     trustedZone: "Trusted zone",
-    markedUntrusted: "Marked as an untrusted boundary (#untrusted)",
+    markedUntrusted: `Marked as ${uiTerms("en").builtinTags.untrusted.label.toLowerCase()}`,
     deploySection: "Deployment and trust boundary",
-    noDescription: "No description has been written for this element yet.",
+    noDescription: "No description has been written for this component yet.",
     metaKind: "Kind",
     metaTech: "Technology",
     notSpecified: "Not specified",
@@ -369,100 +419,111 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     metaCodeRefs: "Code anchors",
     metaId: "ID",
     none: "None",
-    dirOut: "Outgoing call",
-    dirIn: "Incoming call",
+    dirOut: "Outgoing interaction",
+    dirIn: "Incoming interaction",
     highlightEdge: "Highlight edge",
-    lowerConns: "Connections of nested elements",
-    childOut: "Outgoing from nested elements",
-    childIn: "Incoming to nested elements",
-    outCalls: "Outgoing calls",
-    inCalls: "Incoming calls",
-    sampleSatisfied: ": satisfied ",
-    sampleRejected: " · rejected ",
-    sampleLabel: "Sample",
-    preSample: "Precondition sample",
-    postSample: "Postcondition sample",
-    noContract: "This element has no linked VDM-SL contract module.",
-    invDefault: "State invariant",
-    stateGoverned: "Governed state · ",
+    lowerConns: "Connections of nested components",
+    childOut: "Outgoing from nested components",
+    childIn: "Incoming to nested components",
+    outCalls: "Outgoing interactions",
+    inCalls: "Incoming interactions",
+    referencesRules: uiTerms("en").common.referencesRules,
+    referencedByModules: uiTerms("en").common.referencedByModules,
+    ruleReference: uiTerms("en").common.ruleReference,
+    layersLegend: uiTerms("en").common.layersLegend,
+    sampleMatchedPre: ": ",
+    sampleExcludedMid: " matched / ",
+    sampleExcludedPost: " excluded",
+    sampleLabel: "Sampled",
+    preSample: "Prerequisite sampled",
+    postSample: "Outcome sampled",
+    noContract: "This component has no linked business rule module.",
+    invDefault: uiTerms("en").common.dataConsistencyRules,
+    stateGoverned: "Stored data · ",
     reads: "Reads ",
     writes: "Writes ",
-    examplePreview: "Minimal scenario preview",
+    examplePreview: "Operation example preview",
     allExamples: "All examples ",
     returns: "Returns: ",
-    viewRaw: "View VDM-SL source",
+    viewRaw: uiTerms("en").common.rawDetailsSummary,
     bizNote: "Description: ",
-    pre: "Precondition: ",
-    preNone: "Callable whenever the state invariant holds.",
-    post: "Guarantee: ",
+    pre: "Call prerequisites: ",
+    preNone: "No extra prerequisites; callable whenever stored data is valid.",
+    post: "Guaranteed outcome: ",
     postNone: "Declares the interface boundary only.",
-    ghTitlePre: "Behavior spec · Gherkin (rules: ",
+    ghTitlePre: "Acceptance scenarios (rules: ",
     ghRules: ", scenarios: ",
     ghScenarios: ")",
-    fullSpec: "Full spec ",
+    fullSpec: "Full scenarios ",
     moreRulesPre: "+",
     moreRulesPost: " more…",
-    theoryExamples: "View function examples",
-    contractExamples: "View minimal scenarios and counterexamples",
-    sectionTheory: "Pure functions and algebraic laws",
-    sectionContract: "Exported operations and functions",
-    emptyTheory: "This theory module exports no functions.",
-    emptyContract: "This module exports no operations.",
-    noWiring: "This element does not take part in any Quint concurrency flow yet.",
+    theoryExamples: "View calculation examples",
+    contractExamples: "View operation examples and counterexamples",
+    sectionTheory: "Calculation rules and always-true rules",
+    sectionContract: "Exported business operations and calculation rules",
+    emptyTheory: "This module exports no calculation rules.",
+    emptyContract: "This module exports no business operations.",
+    noWiring: "This component does not take part in any collaboration flow yet.",
     pendingSim: "Not simulated",
-    violationFound: "Violation found",
+    violationFound: "Red-line conflict",
     allPass: "All passed",
     stepsLead: "\"Steps: \" + ",
     stepsMid: " · ",
-    storyLead: "\"Storyboards: \" + ",
+    storyLead: "\"Replays: \" + ",
     storyPost: "",
-    storyZero: "Storyboards: 0",
-    rolesPre: "Roles: ",
+    storyZero: "Replays: 0",
+    rolesPre: "Participants: ",
     rolesPost: "",
-    safetyPre: "Safety properties: ",
+    safetyPre: "Red-line rules: ",
     safetyPost: "",
     playOnCanvas: "Play the flow step by step on the canvas",
-    openFlow: "Open full flow and storyboards ",
-    violationStoryboard: "Violation storyboard",
-    wiringSection: "Concurrency and collaboration flows",
+    openFlow: "Open collaboration flow ",
+    violationStoryboard: "Violation replay",
+    wiringSection: "Collaboration flows",
     ctaDrillDesktop: "Open subview",
     ctaDrillMobile: "Drill in",
-    ctaTheoryDesktop: "Read full theory",
-    ctaTheoryMobile: "Theory",
-    ctaContractDesktop: "Read full contract",
-    ctaContractMobile: "Contract",
+    ctaTheoryDesktop: "Read shared rules",
+    ctaTheoryMobile: "Shared rules",
+    ctaContractDesktop: "Read business rules",
+    ctaContractMobile: "Rules",
     ctaFlowDesktop: "Play related flow",
     ctaFlowMobile: "Play flow",
     closeInspector: "Close inspector",
     tabOverview: "Overview",
     tabConnections: "Connections",
-    tabTheory: "Theory",
-    tabContract: "Contract",
+    tabTheory: "Shared rules",
+    tabContract: "Business rules",
     tabFlow: "Flows",
     tabsAria: "Inspector sections",
     edgeDetails: "Connection details",
     lowerSummary: "Summary of nested relations",
     asyncConn: "Async / indirect connection",
-    archConn: "Architecture connection",
+    archConn: uiTerms("en").common.directRelation,
     relCountPre: "Relations: ",
     relCountPost: "",
-    asyncDep: "Async / indirect dependency",
-    syncCall: "Synchronous call",
+    asyncDep: "Async / indirect interaction",
+    syncCall: uiTerms("en").common.directRelation,
     noRelMeta: "No further relation metadata.",
     crossingSteps: "Flow steps crossing this edge",
     play: "Play",
     flowOf: "Flow: ",
-    actor: " · Actor: ",
+    actor: " · Participant: ",
     archRels: "Underlying architecture relations",
-    relatedDiag: "Related diagnostics",
+    relatedDiag: "Related checks",
     sheetHandle: "Expand or collapse the inspector panel",
   },
 };
 
 export function inspectorClientJs(locale: Locale): string {
   const t = TEXT[locale];
+  const poKindMapJson = JSON.stringify(Object.fromEntries(PO_KIND_KEYS.map((k) => [k, humanPoKind(locale, k)])));
+  const poKindFallback = humanPoKind(locale, "__FALLBACK__");
+  const c4TagMapJson = JSON.stringify(Object.fromEntries(BUILTIN_TAG_KEYS.map((k) => [k, humanC4Tag(locale, k)])));
   return String.raw`
 function createInspectorController(ctx) {
+  var PO_KIND_MAP = ${poKindMapJson};
+  var PO_KIND_FALLBACK = "${dq(poKindFallback)}";
+  var C4_TAG_MAP = ${c4TagMapJson};
   var STYLE_ID = "ssot-inspector-style";
   var activeTab = "overview";
   var lastTargetKey = null;
@@ -852,23 +913,30 @@ function createInspectorController(ctx) {
     return out;
   }
 
+  function humanPoKindLabel(kind) {
+    var k = String(kind || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+    return PO_KIND_MAP[k] || PO_KIND_FALLBACK;
+  }
+
   function poSummaryInfo(obligations) {
     var list = obligations || [];
-    var failed = list.filter(function (o) { return o.status === "FAILED" || o.status === "EXPLODED"; });
-    var exploded = list.filter(function (o) { return o.status === "EXPLODED"; });
+    var failed = list.filter(function (o) { return o.status === "FAILED"; });
+    var exploded = list.filter(function (o) { return o.status === "EXPLODED" || o.status === "TIMEOUT"; });
     var provable = list.filter(function (o) { return o.status === "PROVABLE"; });
     var maybe = list.filter(function (o) { return o.status === "MAYBE"; });
     if (failed.length > 0) {
-      var label = exploded.length === failed.length ? "${dq(t.poExploded)}" + exploded.length + ")" : "${dq(t.poFailed)}" + failed.length + ")";
-      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: label, failed: failed };
+      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: "${dq(t.poFailed)}" + failed.length + ")", failed: failed, exploded: exploded };
+    }
+    if (exploded.length > 0) {
+      return { cls: "insp-chip-warn", dot: "insp-dot-warn", text: "${dq(t.poExploded)}" + exploded.length + ")", failed: [], exploded: exploded };
     }
     if (list.length === 0) {
-      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poDefined)}", failed: [] };
+      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poDefined)}", failed: [], exploded: [] };
     }
     if (provable.length === list.length) {
-      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poAllProved)}" + provable.length + ")", failed: [] };
+      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poAllProved)}" + provable.length + ")", failed: [], exploded: [] };
     }
-    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poSampled)}" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [] };
+    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poSampled)}" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [], exploded: [] };
   }
 
   function formatCounterexample(ce) {
@@ -878,19 +946,33 @@ function createInspectorController(ctx) {
     return keys.map(function (k) { return k + " = " + ce[k]; }).join("${dq(t.listSep)}");
   }
 
-  function renderFailedPOBlock(failedList) {
-    if (!failedList || failedList.length === 0) return "";
-    return '<div class="insp-flat-box danger">' +
-      '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>${sq(t.poCeTitlePre)}' + failedList.length + '${sq(t.poCeTitlePost)}</span></div>' +
-      failedList.map(function (po) {
-        var ceText = formatCounterexample(po.counterexample);
-        return '<div style="display:flex;flex-direction:column;gap:4px">' +
-          '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">#' + esc(po.number) + " " + esc(po.kind) + " · " + esc(po.name) + '</div>' +
-          (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
-          (ceText ? '<div class="insp-po-kv">${sq(t.counterexample)}' + esc(ceText) + '</div>' : "") +
-          '</div>';
-      }).join("") +
-      '</div>';
+  function renderFailedPOBlock(failedList, explodedList) {
+    var parts = [];
+    if (failedList && failedList.length > 0) {
+      parts.push('<div class="insp-flat-box danger">' +
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-danger)">' + icon("warn", 14) + '<span>${sq(t.poCeTitlePre)}' + failedList.length + '${sq(t.poCeTitlePost)}</span></div>' +
+        failedList.map(function (po) {
+          var ceText = formatCounterexample(po.counterexample);
+          return '<div style="display:flex;flex-direction:column;gap:4px">' +
+            '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</div>' +
+            (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
+            (ceText ? '<div class="insp-po-kv">${sq(t.counterexample)}' + esc(ceText) + '</div>' : "") +
+            '</div>';
+        }).join("") +
+        '</div>');
+    }
+    if (explodedList && explodedList.length > 0) {
+      parts.push('<div class="insp-flat-box warn">' +
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-change-ink)">' + icon("warn", 14) + '<span>${sq(t.poExplodedTitlePre)}' + explodedList.length + '${sq(t.poExplodedTitlePost)}</span></div>' +
+        explodedList.map(function (po) {
+          return '<div style="display:flex;flex-direction:column;gap:3px">' +
+            '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</div>' +
+            (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
+            '</div>';
+        }).join("") +
+        '</div>');
+    }
+    return parts.join("");
   }
 
   function extractReqIds(element, contract) {
@@ -1131,12 +1213,18 @@ function createInspectorController(ctx) {
         '</div>'
       : "";
 
-    var tagsCell = tags.length > 0
+    var visibleTags = tags.filter(function (tg) {
+      var mapped = C4_TAG_MAP[tg];
+      return !(mapped && mapped.hidden);
+    });
+    var tagsCell = visibleTags.length > 0
       ? '<div class="insp-meta-cell full">' +
           '<span class="insp-meta-k">${sq(t.tags)}</span>' +
-          '<div class="insp-meta-v">' + tags.map(function (t) {
-            var cls = t === "untrusted" ? "insp-chip-danger" : t === "contract" ? "insp-chip-contract" : "";
-            return '<span class="insp-chip ' + cls + '">#' + esc(t) + '</span>';
+          '<div class="insp-meta-v">' + visibleTags.map(function (tg) {
+            var mapped = C4_TAG_MAP[tg];
+            var cls = tg === "untrusted" ? "insp-chip-danger" : tg === "contract" ? "insp-chip-contract" : "";
+            var label = mapped ? mapped.label : "#" + tg;
+            return '<span class="insp-chip ' + cls + '">' + esc(label) + '</span>';
           }).join("") + '</div>' +
         '</div>'
       : "";
@@ -1360,6 +1448,9 @@ function createInspectorController(ctx) {
   }
 
   function renderConnectionsTab(conns) {
+    var isLayers = Boolean(ctx.state.current && ctx.state.current.kind === "layers");
+    var outHeading = isLayers ? "${dq(t.referencesRules)}" : "${dq(t.outCalls)}";
+    var inHeading = isLayers ? "${dq(t.referencedByModules)}" : "${dq(t.inCalls)}";
     var lowerSection = "";
     if (conns.outLower.length > 0 || conns.inLower.length > 0) {
       lowerSection = '<section class="insp-sec" id="insp-connections-lower">' +
@@ -1369,11 +1460,11 @@ function createInspectorController(ctx) {
       '</section>';
     }
     return '<section class="insp-sec" id="insp-connections">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.outCalls)}${sq(t.lp)}' + conns.outDirect.length + '${sq(t.rp)}</h3></div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">' + outHeading + '${sq(t.lp)}' + conns.outDirect.length + '${sq(t.rp)}</h3></div>' +
         renderRelationRows(conns.outDirect) +
       '</section>' +
       '<section class="insp-sec">' +
-        '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.inCalls)}${sq(t.lp)}' + conns.inDirect.length + '${sq(t.rp)}</h3></div>' +
+        '<div class="insp-sec-head"><h3 class="insp-sec-title">' + inHeading + '${sq(t.lp)}' + conns.inDirect.length + '${sq(t.rp)}</h3></div>' +
         renderRelationRows(conns.inDirect) +
       '</section>' +
       lowerSection;
@@ -1381,7 +1472,7 @@ function createInspectorController(ctx) {
 
   function sampleChip(label, sample) {
     if (!sample) return "";
-    return '<span class="insp-chip">' + esc(label) + '${sq(t.sampleSatisfied)}' + sample.trueCount + '${sq(t.sampleRejected)}' + sample.falseCount + '</span>';
+    return '<span class="insp-chip">' + esc(label) + '${sq(t.sampleMatchedPre)}' + sample.trueCount + '${sq(t.sampleExcludedMid)}' + sample.falseCount + '${sq(t.sampleExcludedPost)}</span>';
   }
 
   function renderContractTab(contract) {
@@ -1390,7 +1481,7 @@ function createInspectorController(ctx) {
     }
     var allPOs = collectContractPOs(contract);
     var poInfo = poSummaryInfo(allPOs);
-    var topFailedHtml = renderFailedPOBlock(poInfo.failed);
+    var topFailedHtml = renderFailedPOBlock(poInfo.failed, poInfo.exploded);
     var parentMissing = contract.explainStatus === "missing";
     function itemExplainBadge(status) {
       if (!status) return "";
@@ -1487,6 +1578,12 @@ function createInspectorController(ctx) {
       var rawParts = [op.signatureRaw];
       if (op.preRaw) rawParts.push("pre " + op.preRaw);
       if (op.postRaw) rawParts.push("post " + op.postRaw);
+      if (Array.isArray(op.obligations) && op.obligations.length > 0) {
+        for (var poi = 0; poi < op.obligations.length; poi++) {
+          var poItem = op.obligations[poi];
+          rawParts.push("PO #" + poItem.number + " [" + poItem.status + "] " + poItem.kind + " · " + poItem.name);
+        }
+      }
       var rawFormulaHtml = '<details class="formula" style="margin-top:2px;padding-top:8px">' +
         '<summary>' + icon("chevronRight", 12) + '<span>${sq(t.viewRaw)}</span></summary>' +
         '<div class="formula-box">' + esc(rawParts.join("\n")) + '</div>' +
@@ -1504,7 +1601,7 @@ function createInspectorController(ctx) {
             (op.preSample || op.postSample
               ? '<div class="tag-row">' + sampleChip("${dq(t.preSample)}", op.preSample) + sampleChip("${dq(t.postSample)}", op.postSample) + '</div>'
               : "") +
-            renderFailedPOBlock(opPO.failed) +
+            renderFailedPOBlock(opPO.failed, opPO.exploded) +
             examplePreviewHtml +
             rawFormulaHtml +
           '</div>'
@@ -1808,11 +1905,14 @@ function createInspectorController(ctx) {
       singleRel.target === targetId &&
       (!singleRel.title || !edgeLabel || singleRel.title === edgeLabel)
     );
+    var isLayers = Boolean(diagram && diagram.kind === "layers");
     var headTitle = edgeLabel || (singleRel && singleRel.title) || "${dq(t.edgeDetails)}";
-    var headSub = sceneEdge && sceneEdge.isLowerRefinement
-      ? "${dq(t.lowerSummary)}"
-      : (sceneEdge && sceneEdge.dashed ? "${dq(t.asyncConn)}" : "${dq(t.archConn)}");
-    if (rels.length > 1) headSub += " · ${dq(t.relCountPre)}" + rels.length + "${dq(t.relCountPost)}";
+    var headSub = isLayers
+      ? "${dq(t.ruleReference)}"
+      : sceneEdge && sceneEdge.isLowerRefinement
+        ? "${dq(t.lowerSummary)}"
+        : (sceneEdge && sceneEdge.dashed ? "${dq(t.asyncConn)}" : "${dq(t.archConn)}");
+    if (!isLayers && rels.length > 1) headSub += " · ${dq(t.relCountPre)}" + rels.length + "${dq(t.relCountPost)}";
 
     headEl.classList.add("insp-head-no-tabs");
     headEl.classList.remove("insp-head-has-actions");
@@ -1830,11 +1930,15 @@ function createInspectorController(ctx) {
     tabsEl.innerHTML = "";
 
     var overviewTags = [];
-    if (sceneEdge && sceneEdge.isLowerRefinement) overviewTags.push('<span class="insp-chip">${sq(t.lowerSummary)}</span>');
-    if (sceneEdge) {
-      overviewTags.push(sceneEdge.dashed ? '<span class="insp-chip">${sq(t.asyncDep)}</span>' : '<span class="insp-chip">${sq(t.syncCall)}</span>');
+    if (isLayers) {
+      overviewTags.push('<span class="insp-chip">${sq(t.ruleReference)}</span>');
+    } else {
+      if (sceneEdge && sceneEdge.isLowerRefinement) overviewTags.push('<span class="insp-chip">${sq(t.lowerSummary)}</span>');
+      if (sceneEdge) {
+        overviewTags.push(sceneEdge.dashed ? '<span class="insp-chip">${sq(t.asyncDep)}</span>' : '<span class="insp-chip">${sq(t.syncCall)}</span>');
+      }
     }
-    var singleRelMetaHtml = "";
+    var singleRelMetaHtml = isLayers ? '<p class="insp-desc">${sq(t.layersLegend)}</p>' : "";
     if (sameSingleRel && singleRel) {
       if (singleRel.kind) overviewTags.push('<span class="insp-chip">' + esc(singleRel.kind) + '</span>');
       for (var st = 0; st < (singleRel.tags || []).length; st++) {
@@ -1907,7 +2011,7 @@ function createInspectorController(ctx) {
       return d.subject && d.subject.indexOf(sourceId) >= 0 && d.subject.indexOf(targetId) >= 0;
     });
 
-    var relSectionHtml = sameSingleRel
+    var relSectionHtml = sameSingleRel || (isLayers && rels.length === 0)
       ? ""
       : '<section class="insp-sec" id="insp-relations">' +
           '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.archRels)}${sq(t.lp)}' + rels.length + '${sq(t.rp)}</h3></div>' +

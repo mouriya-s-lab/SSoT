@@ -29,6 +29,7 @@ import { type Participant, projectParticipants } from "./participants";
 import { projectTypes } from "./render/types";
 import { withLazyTempDir } from "./tempdir";
 import { type PropertiesDiagram, projectProperties, projectWiring } from "./render/wiring";
+import { pageTitles, uiTerms } from "./viewer/ui-terms";
 import type { C4LevelTag, HitMap, SpatialScene, VerificationBadge, WorkbenchModel } from "./viewer/types";
 
 export type DiagramKind =
@@ -109,30 +110,32 @@ interface SiteText {
 
 const SITE_TEXT: { readonly [L in Locale]: SiteText } = {
   zh: {
-    layersTitle: "契约分层",
-    layersDescription: "谁引用了谁的定义",
-    contractTitle: (module) => `契约规则 · ${module}`,
-    examplesTitle: (theory, module) => `${theory ? "函数举例" : "场景举例"} · ${module}`,
-    theoryTitle: (module) => `理论代数 · ${module}`,
-    theoryDescription: "纯 VDM-SL 领域理论",
-    wiringsTitle: "接线总览",
-    wiringsDescription: "每张接线图围绕一个并发或崩溃担心展开",
-    wiringTitle: (title) => `流程与底线 · ${title}`,
-    violationTitle: (title) => `违例故事板 · ${title}`,
-    witnessTitle: (target) => `场景故事板 · ${target}`,
+    layersTitle: pageTitles("zh").layers,
+    layersDescription: uiTerms("zh").common.layersLegend,
+    contractTitle: (module) => pageTitles("zh").contract(module),
+    examplesTitle: (theory, module) =>
+      theory ? pageTitles("zh").theoryExamples(module) : pageTitles("zh").contractExamples(module),
+    theoryTitle: (module) => pageTitles("zh").theory(module),
+    theoryDescription: uiTerms("zh").modelTree.sharedRules,
+    wiringsTitle: pageTitles("zh").wirings,
+    wiringsDescription: "每条协作流程围绕一个并发或故障风险展开",
+    wiringTitle: (title) => pageTitles("zh").wiring(title),
+    violationTitle: (title) => pageTitles("zh").violationTrace(title),
+    witnessTitle: (target) => pageTitles("zh").witnessTrace(target),
   },
   en: {
-    layersTitle: "Contract layers",
-    layersDescription: "Who uses whose definitions",
-    contractTitle: (module) => `Contract rules · ${module}`,
-    examplesTitle: (theory, module) => `${theory ? "Function examples" : "Scenario examples"} · ${module}`,
-    theoryTitle: (module) => `Theory algebra · ${module}`,
-    theoryDescription: "Pure VDM-SL domain theory",
-    wiringsTitle: "Wirings overview",
-    wiringsDescription: "Each wiring diagram is built around one concurrency or crash concern",
-    wiringTitle: (title) => `Flow and guardrails · ${title}`,
-    violationTitle: (title) => `Violation storyboard · ${title}`,
-    witnessTitle: (target) => `Scenario storyboard · ${target}`,
+    layersTitle: pageTitles("en").layers,
+    layersDescription: uiTerms("en").common.layersLegend,
+    contractTitle: (module) => pageTitles("en").contract(module),
+    examplesTitle: (theory, module) =>
+      theory ? pageTitles("en").theoryExamples(module) : pageTitles("en").contractExamples(module),
+    theoryTitle: (module) => pageTitles("en").theory(module),
+    theoryDescription: uiTerms("en").modelTree.sharedRules,
+    wiringsTitle: pageTitles("en").wirings,
+    wiringsDescription: "Each collaboration flow centers on one concurrency or crash risk",
+    wiringTitle: (title) => pageTitles("en").wiring(title),
+    violationTitle: (title) => pageTitles("en").violationTrace(title),
+    witnessTitle: (target) => pageTitles("en").witnessTrace(target),
   },
 };
 
@@ -413,17 +416,20 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
         const poTotal = c.obligations.length;
         const poProvable = c.obligations.filter((o) => o.status === "PROVABLE").length;
         const poMaybe = c.obligations.filter((o) => o.status === "MAYBE").length;
-        const poFailed = c.obligations.filter((o) => o.status === "FAILED" || o.status === "EXPLODED").length;
+        const poFailed = c.obligations.filter((o) => o.status === "FAILED").length;
+        const poExploded = c.obligations.filter((o) => o.status === "EXPLODED" || o.status === "TIMEOUT").length;
         const modDiags = diagnostics.filter((d) => d.subject.kind === "theory" && d.subject.module === c.module);
         const diagnosticErrorCount = modDiags.filter((d) => d.severity === "error").length;
         const diagnosticWarningCount = modDiags.filter((d) => d.severity === "warning").length;
         const status = poFailed > 0
           ? "violation"
-          : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+          : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
             ? "warning"
-            : poProvable > 0 || poMaybe > 0 || poTotal === 0
+            : poProvable > 0 || poMaybe > 0
               ? "verified"
-              : "pending";
+              : poTotal > 0
+                ? "pending"
+                : "none";
         return [[c.module, {
           status,
           hasOwnContract: false,
@@ -432,6 +438,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           poProvable,
           poMaybe,
           poFailed,
+          poExploded,
           wiringModules: [],
           wiringPassCount: 0,
           wiringViolationCount: 0,
@@ -713,7 +720,8 @@ function c4LevelOf(s: Structure, view: C4View): C4LevelTag {
 
 function poSummaryStatusOf(obligations: readonly ProofObligation[], moduleName: string): PoSummaryStatus {
   const mine = obligations.filter((o) => o.module === moduleName);
-  if (mine.some((o) => o.status === "FAILED" || o.status === "EXPLODED")) return "failed";
+  if (mine.some((o) => o.status === "FAILED")) return "failed";
+  if (mine.some((o) => o.status === "EXPLODED" || o.status === "TIMEOUT")) return "exploded";
   if (mine.length > 0 && mine.every((o) => o.status === "PROVABLE")) return "provable";
   if (mine.some((o) => o.status === "PROVABLE" || o.status === "MAYBE")) return "sampled";
   return "defined";

@@ -91,17 +91,17 @@ export const verifyCoverSafetyRender = (): Promise<Verdict> =>
       ok(!ids.includes("trace:flow:witnessPastLimit"), `违反 safety 的定向轨迹不算到达覆盖目标：${ids.join(", ")}`);
       ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `站点诊断含定向模拟的 behavior.run：\n${broken.diagnostics.map(format).join("\n")}`);
       const wiring = htmlOf(broken.diagrams, "wiring:flow");
-      ok(wiring.includes("存在违例 · 查看故事板 →") && wiring.includes("发现违例 →") && !wiring.includes("全部通过模拟检查"), "接线页把被打破的 boundDepth 标为违例，不再显示全部通过模拟检查");
-      ok(wiring.includes("boundDepth"), "接线页列出被打破的 safety 合取项 boundDepth");
+      ok(wiring.includes("触发业务红线冲突 · 查看违规回放 →") && wiring.includes("触发红线冲突 →") && !wiring.includes("全部红线规则通过推演"), "协作流程页把被打破的 boundDepth 标为红线冲突，不再显示全部红线规则通过推演");
+      ok(wiring.includes("boundDepth"), "协作流程页列出被打破的 safety 合取项 boundDepth");
       const overview = htmlOf(broken.diagrams, "wirings");
-      ok(overview.includes("发现违例") && !overview.includes("底线全部通过"), "接线总览把 flow 标为发现违例");
+      ok(overview.includes("触发红线冲突") && !overview.includes("红线规则全部通过"), "多方协作流程总览把 flow 标为触发红线冲突");
 
       const safe = await siteOf(stage, "safe", pastLimitDesign(50));
       ok(safe.kind === "ok", `全程满足 safety 时站点照常构建：${safe.diagnostics.map(format).join("\n")}`);
       if (safe.kind !== "ok") return;
       const safeIds = safe.diagrams.map((d) => d.id);
-      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成覆盖故事板：${safeIds.join(", ")}`);
-      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部通过模拟检查"), "全程满足 safety 时接线页仍显示全部通过模拟检查");
+      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成场景回放：${safeIds.join(", ")}`);
+      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部红线规则通过推演"), "全程满足 safety 时协作流程页显示全部红线规则通过推演");
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

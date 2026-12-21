@@ -128,9 +128,11 @@ async function serveViewerIn(root: string): Promise<number> {
           assert.ok((await page.locator("#sheet-host details.formula").count()) > 0, "契约页应有可展开原公式");
 
           await page.click('#sheet-host [data-deep-tab="types"]');
-          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("类型结构"));
+          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("数据结构与跨模块引用"));
           await page.click('#sheet-host [data-deep-tab="rules"]');
           await page.waitForSelector("#sheet-host details.formula");
+          const rawSummaryText = await page.locator("#sheet-host details.formula > summary").first().textContent();
+          assert.ok(rawSummaryText?.includes("查看形式源码与核验明细"), `折叠区应使用去专业化标题：${rawSummaryText}`);
 
           const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
           assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
@@ -245,6 +247,8 @@ async function serveViewerIn(root: string): Promise<number> {
 
       await page.click("#filterBtn");
       await page.waitForSelector("#filter-strip.open");
+      const filterText = (await page.locator("#filter-strip").textContent()) ?? "";
+      assert.ok(filterText.includes("含业务规则") && filterText.includes("核心业务") && !filterText.includes("#external"), `筛选栏应显示人类标签并隐藏重复 #external：${filterText}`);
       await page.click('#filter-strip [data-lens-verify="1"]');
       assert.equal(
         await page.locator("#filter-strip").evaluate((el) => el.classList.contains("open") && getComputedStyle(el).display !== "none"),
@@ -279,6 +283,16 @@ async function serveViewerIn(root: string): Promise<number> {
 
       await page.click("#navToggle");
       await page.waitForFunction(() => !document.getElementById("app")?.classList.contains("nav-closed"));
+      const sidebarText = (await page.locator("#sidebar").textContent()) ?? "";
+      assert.ok(
+        sidebarText.includes("系统架构") &&
+          sidebarText.includes("部署拓扑") &&
+          sidebarText.includes("业务规则") &&
+          sidebarText.includes("协作流程") &&
+          sidebarText.includes("规则依赖全景") &&
+          sidebarText.includes("多方协作流程"),
+        `左侧目录应使用去专业化 4 分区与页面标题：${sidebarText}`,
+      );
       const desktopNavLensClearance = await page.evaluate(() => {
         const sb = document.getElementById("sidebar")!.getBoundingClientRect();
         const lens = document.getElementById("hud-lens-row")!.getBoundingClientRect();
@@ -324,6 +338,12 @@ async function serveViewerIn(root: string): Promise<number> {
         await traceTrigger.first().click();
         await page.waitForFunction(() => location.hash.startsWith("#/trace%3A"));
         await page.waitForSelector("#dv-step-counter");
+        const modeBtn = page.locator("#sheet-host [data-scrubber-mode]");
+        assert.equal((await modeBtn.textContent())?.trim(), "全部正常显示");
+        await modeBtn.click();
+        assert.equal((await modeBtn.textContent())?.trim(), "仅突出当前步");
+        await modeBtn.click();
+        assert.equal((await modeBtn.textContent())?.trim(), "全部正常显示");
         const beforeStep = await page.locator("#dv-step-counter").textContent();
         await page.keyboard.press("j");
         await page.waitForFunction((prev) => document.getElementById("dv-step-counter")?.textContent !== prev, beforeStep);

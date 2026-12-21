@@ -236,12 +236,13 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(wbContract.obligations.some((po) => po.status === "EXPLODED"), "workbench PO 应保留 EXPLODED 状态");
       const wbEl = built.workbench.elements["wide.box"];
       assert.ok(wbEl !== undefined, "workbench 应包含 wide.box 元素");
-      assert.equal(wbEl.verification.status, "violation");
-      assert.ok(wbEl.verification.poFailed > 0, "EXPLODED 应计入 poFailed");
+      assert.equal(wbEl.verification.status, "warning");
+      assert.equal(wbEl.verification.poFailed, 0, "EXPLODED 不应混入 poFailed");
+      assert.ok((wbEl.verification.poExploded ?? 0) > 0, "EXPLODED 应单独计入 poExploded");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractHtml = built.diagrams.find((d) => d.id === "contract:wide_box");
-      assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条超限"), "contract HTML 应显示 1 条超限");
-      checks += 8;
+      assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条搜索超限"), "contract HTML 应显示 1 条搜索超限");
+      checks += 9;
 
       return checks;
     } finally {

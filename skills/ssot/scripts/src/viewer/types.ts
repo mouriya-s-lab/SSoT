@@ -58,6 +58,7 @@ export interface VerificationBadge {
   readonly poProvable: number;
   readonly poMaybe: number;
   readonly poFailed: number;
+  readonly poExploded?: number;
   readonly wiringModules: readonly string[];
   readonly wiringPassCount: number;
   readonly wiringViolationCount: number;
@@ -290,6 +291,7 @@ export interface WorkbenchContractOp {
 
 export interface WorkbenchContractValue {
   readonly name: string;
+  readonly title?: string;
   readonly plainType: string;
   readonly rawType: string;
 }

@@ -34,6 +34,7 @@ import type {
   WorkbenchWiring,
   WorkbenchWiringStep,
 } from "../viewer/types";
+import { uiTerms } from "../viewer/ui-terms";
 import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import type { C4NodeKind } from "./c4";
@@ -125,31 +126,31 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
       component: "组件",
       deploymentNode: "部署节点",
     },
-    noObligations: "无证明义务",
-    poFailed: (count) => `${count} 条反例`,
-    poExploded: (count) => `${count} 条超限`,
-    poProvable: (count) => `${count} 条已证`,
-    poMaybe: (count) => `${count} 条采样无反例`,
-    poPending: (count) => `${count} 条待证`,
+    noObligations: uiTerms("zh").verification.none.label,
+    poFailed: (count) => `${count} 条冲突反例`,
+    poExploded: (count) => `${count} 条搜索超限`,
+    poProvable: (count) => `${count} 条逻辑证毕`,
+    poMaybe: (count) => `${count} 条抽样通过`,
+    poPending: (count) => `${count} 条待核验`,
     anyCase: "满足调用前提的任意情况",
-    freshMark: "（新标识）",
-    noAllowedResult: "在最小例子范围内未找到允许结果",
-    contractAllowed: (count) => `契约允许以上 ${count} 种结果任选其一，不规定具体选哪种`,
-    freshNote: "「新标识」表示调用前不存在的新身份",
+    freshMark: `（${uiTerms("zh").common.freshValue}）`,
+    noAllowedResult: "在有限示例范围内未找到允许的结果",
+    contractAllowed: (count) => `业务规则允许以上 ${count} 种结果任选其一，不限定具体选哪种`,
+    freshNote: `「${uiTerms("zh").common.freshValue}」表示调用前不存在的新值`,
     noteJoin: "；",
     wrongOutcome: (situation, outcome) => `${situation}，却${outcome}`,
     stateJoin: "，",
-    theoryElement: "领域理论",
+    theoryElement: uiTerms("zh").modelTree.sharedRules,
     paramJoin: "、",
     noParams: "无参数",
     businessTrack: "业务步骤",
-    faultTrack: "故障扰动",
-    safetyTitle: (index, name) => `底线 ${index}：${name}`,
-    safetyDefault: "必须在模拟的每一步状态中持续成立。",
+    faultTrack: "异常与崩溃",
+    safetyTitle: (index, name) => `${uiTerms("zh").common.businessRedLine} ${index}：${name}`,
+    safetyDefault: "必须在推演的每一步状态中持续成立。",
     initialState: "初始状态",
-    contractLane: "持久化契约",
+    contractLane: uiTerms("zh").common.businessModule,
     crashLane: "会崩溃重启",
-    participantLane: "参与角色",
+    participantLane: "参与者",
   },
   en: {
     kindLabels: {
@@ -161,29 +162,29 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
       component: "Component",
       deploymentNode: "Deployment node",
     },
-    noObligations: "no proof obligations",
-    poFailed: (count) => `${count} ${count === 1 ? "counterexample" : "counterexamples"}`,
-    poExploded: (count) => `${count} over the limit`,
-    poProvable: (count) => `${count} proved`,
-    poMaybe: (count) => `${count} sampled without counterexample`,
+    noObligations: uiTerms("en").verification.none.label,
+    poFailed: (count) => `${count} ${count === 1 ? "conflict counterexample" : "conflict counterexamples"}`,
+    poExploded: (count) => `${count} search range exceeded`,
+    poProvable: (count) => `${count} fully verified`,
+    poMaybe: (count) => `${count} sampled passed`,
     poPending: (count) => `${count} pending`,
-    anyCase: "any situation that meets the precondition",
-    freshMark: " (new id)",
-    noAllowedResult: "no allowed result found within the smallest examples",
-    contractAllowed: (count) => `the contract allows any one of the ${count} results above and does not say which`,
-    freshNote: "“new id” marks an identity that did not exist before the call",
+    anyCase: "any situation that meets the call prerequisites",
+    freshMark: ` (${uiTerms("en").common.freshValue})`,
+    noAllowedResult: "no allowed outcome found within the example range",
+    contractAllowed: (count) => `the business rules allow any one of the ${count} outcomes above without fixing which`,
+    freshNote: `“${uiTerms("en").common.freshValue}” marks a value that did not exist before the call`,
     noteJoin: "; ",
     wrongOutcome: (situation, outcome) => `${situation}, but ${outcome}`,
     stateJoin: ", ",
-    theoryElement: "Domain theory",
+    theoryElement: uiTerms("en").modelTree.sharedRules,
     paramJoin: ", ",
     noParams: "no parameters",
     businessTrack: "Business steps",
-    faultTrack: "Faults",
-    safetyTitle: (index, name) => `Safety property ${index}: ${name}`,
-    safetyDefault: "Must hold in every state of the simulation.",
+    faultTrack: "Faults and crashes",
+    safetyTitle: (index, name) => `${uiTerms("en").common.businessRedLine} ${index}: ${name}`,
+    safetyDefault: "Must hold at every step of the flow.",
     initialState: "Initial state",
-    contractLane: "Persistent contract",
+    contractLane: uiTerms("en").common.businessModule,
     crashLane: "May crash and restart",
     participantLane: "Participant",
   },
@@ -1043,7 +1044,15 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
 
     const values = m.definitions.flatMap((d) =>
       d.category === "value"
-        ? d.names.map((name) => ({ name, plainType: plainVdmType(locale, d.type, glossary), rawType: vdmTypeName(d.type) }))
+        ? d.names.map((name) => {
+            const title = glossary.values.get(name)?.title;
+            return {
+              name,
+              ...(title !== undefined && title !== "" ? { title } : {}),
+              plainType: plainVdmType(locale, d.type, glossary),
+              rawType: vdmTypeName(d.type),
+            };
+          })
         : [],
     );
 
@@ -1140,6 +1149,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
 
   for (const w of [...wirings].sort((a, b) => a.module.name.localeCompare(b.module.name))) {
     const { module: mod, composition, properties, participants, glossary, traces, simulated, falsifiedSafety, reachedTargets } = w;
+    const participantTitleOf = (p: Participant): string => glossary.participants.get(p.id)?.title ?? p.name;
     const actorByStep = new Map<string, Participant>();
     for (const p of participants) {
       for (const a of p.actions) actorByStep.set(a, p);
@@ -1194,7 +1204,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     if (participants.length === 0 || crashStepSet.size === 0) {
       for (const stepId of allSteps) {
         const meta = glossary.actions.get(stepId);
-        const rawTrack = meta?.section ?? actorByStep.get(stepId)?.name ?? TRACK_HINT.business;
+        const actor = actorByStep.get(stepId);
+        const rawTrack = meta?.section ?? (actor ? participantTitleOf(actor) : TRACK_HINT.business);
         const hasContractCalls = (callsByStep.get(stepId) ?? []).length > 0;
         if (isHeuristicCrashStep(stepId, meta?.title ?? stepId, meta?.description ?? "", rawTrack, hasContractCalls)) {
           crashStepSet.add(stepId);
@@ -1256,7 +1267,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const trackGroups = new Map<string, { readonly title: string; readonly steps: readonly string[] }>();
     for (const s of normalSteps) {
       const meta = glossary.actions.get(s);
-      const authored = meta?.section ?? actorByStep.get(s)?.name ?? null;
+      const actor = actorByStep.get(s);
+      const authored = meta?.section ?? (actor ? participantTitleOf(actor) : null);
       const hint = authored ?? TRACK_HINT.business;
       const group = trackGroups.get(hint);
       trackGroups.set(hint, { title: group?.title ?? authored ?? t.businessTrack, steps: [...(group?.steps ?? []), s] });
@@ -1295,7 +1307,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         })),
       }));
 
-      let actorName: string | null = actor?.name ?? null;
+      let actorName: string | null = actor ? participantTitleOf(actor) : null;
       let actorElementFqn: string | null = actor ? (participantFqnById.get(actor.id) ?? null) : null;
       const ctx = stepContextOf(stepId, trackHint, isCrash);
       if (actor === null) {
@@ -1435,7 +1447,9 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       const laneTitleOf = (id: string): string => {
         const lane = laneById.get(id);
         if (!lane) return id;
-        return lane.kind === "contract" ? (contractNames.get(lane.id) ?? lane.title) : lane.title;
+        return lane.kind === "contract"
+          ? (contractNames.get(lane.id) ?? lane.title)
+          : (glossary.participants.get(lane.id)?.title ?? lane.title);
       };
       const laneFqnOf = (id: string): string | null => {
         const lane = laneById.get(id);
@@ -1700,7 +1714,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       contracts: contractList,
       participants: participants.map((p) => ({
         id: p.id,
-        name: p.name,
+        name: participantTitleOf(p),
         crashRestart: p.run !== null,
         elementFqn: participantFqnById.get(p.id) ?? null,
         actions: p.actions,
@@ -1804,6 +1818,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     let poProvable = 0;
     let poMaybe = 0;
     let poFailed = 0;
+    let poExploded = 0;
     for (const modName of subtreeContractModules) {
       const c = contractsRecord[modName];
       if (!c) continue;
@@ -1811,7 +1826,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         poTotal++;
         if (po.status === "PROVABLE") poProvable++;
         else if (po.status === "MAYBE") poMaybe++;
-        else if (po.status === "FAILED" || po.status === "EXPLODED") poFailed++;
+        else if (po.status === "FAILED") poFailed++;
+        else if (po.status === "EXPLODED" || po.status === "TIMEOUT") poExploded++;
       }
     }
 
@@ -1837,15 +1853,13 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const status: VerificationPosture =
       poFailed > 0 || wiringViolationCount > 0
         ? "violation"
-        : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+        : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
           ? "warning"
           : poProvable > 0 || poMaybe > 0 || wiringPassCount > 0
             ? "verified"
             : wiringPendingCount > 0 || poTotal > 0
               ? "pending"
-              : subtreeContractModules.length > 0
-                ? "verified"
-                : "none";
+              : "none";
 
     const verification: VerificationBadge = {
       status,
@@ -1855,6 +1869,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       poProvable,
       poMaybe,
       poFailed,
+      poExploded,
       wiringModules,
       wiringPassCount,
       wiringViolationCount,

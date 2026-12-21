@@ -18,6 +18,7 @@ import type {
   VerificationBadge,
   VerificationPosture,
 } from "../viewer/types";
+import { humanC4Tag, uiTerms } from "../viewer/ui-terms";
 import type { C4Diagram, C4DiagramGroup, C4DiagramNode, C4NodeKind } from "./c4";
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
@@ -26,7 +27,7 @@ import { type C4Geometry, type Grown, bestLayout, c4Graph, hierarchiesOf, layers
 import { type Point, type Rect, type RouteBox, portRoom } from "./route";
 import { widthOf, wrap } from "./wrap";
 
-export type PoSummaryStatus = "provable" | "sampled" | "failed" | "defined";
+export type PoSummaryStatus = "provable" | "sampled" | "exploded" | "failed" | "defined";
 
 export interface C4SceneOptions {
   readonly level: C4LevelTag;
@@ -91,17 +92,17 @@ interface SceneText {
 const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
   zh: {
     kinds: { person: "角色", system: "系统", external: "外部系统", container: "容器", store: "数据存储", component: "组件", deploymentNode: "部署节点" },
-    tiers: { business: "业务层", architecture: "架构层", store: "数据存储", theory: "领域理论" },
-    verification: { violation: "发现违例", warning: "存在诊断或待修复", verified: "已通过验证", pending: "待补全验证" },
-    theoryDescription: "纯 VDM-SL 领域理论",
-    tierContract: (tier) => `${tier}契约`,
+    tiers: { business: "核心业务", architecture: "基础架构", store: "数据存储", theory: uiTerms("zh").modelTree.sharedRules },
+    verification: { violation: uiTerms("zh").verification.failed.label, warning: "搜索超限或存在警告", verified: "核验通过", pending: "待推演或待核验" },
+    theoryDescription: uiTerms("zh").modelTree.sharedRules,
+    tierContract: (tier) => `${tier} · ${uiTerms("zh").common.businessModule}`,
   },
   en: {
     kinds: { person: "Person", system: "System", external: "External system", container: "Container", store: "Data store", component: "Component", deploymentNode: "Deployment node" },
-    tiers: { business: "Business layer", architecture: "Architecture layer", store: "Data store", theory: "Domain theory" },
-    verification: { violation: "Violation found", warning: "Has diagnostics or open fixes", verified: "Verified", pending: "Verification incomplete" },
-    theoryDescription: "Pure VDM-SL domain theory",
-    tierContract: (tier) => `${tier} contract`,
+    tiers: { business: "Business domain", architecture: "Foundation", store: "Data store", theory: uiTerms("en").modelTree.sharedRules },
+    verification: { violation: uiTerms("en").verification.failed.label, warning: "Range exceeded or warning", verified: "Checks passed", pending: "Pending simulation or checks" },
+    theoryDescription: uiTerms("en").modelTree.sharedRules,
+    tierContract: (tier) => `${tier} · ${uiTerms("en").common.businessModule}`,
   },
 };
 
@@ -210,6 +211,7 @@ const EMPTY_BADGE: VerificationBadge = {
   poProvable: 0,
   poMaybe: 0,
   poFailed: 0,
+  poExploded: 0,
   wiringModules: [],
   wiringPassCount: 0,
   wiringViolationCount: 0,
@@ -228,6 +230,15 @@ function badgeFromPoStatus(module: string, poStatus: PoSummaryStatus): Verificat
         contractModule: module,
         poTotal: 1,
         poFailed: 1,
+      };
+    case "exploded":
+      return {
+        ...EMPTY_BADGE,
+        status: "warning",
+        hasOwnContract: true,
+        contractModule: module,
+        poTotal: 1,
+        poExploded: 1,
       };
     case "provable":
       return {
@@ -250,7 +261,7 @@ function badgeFromPoStatus(module: string, poStatus: PoSummaryStatus): Verificat
     case "defined":
       return {
         ...EMPTY_BADGE,
-        status: "verified",
+        status: "none",
         hasOwnContract: true,
         contractModule: module,
       };
@@ -268,19 +279,21 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   let poProvable = 0;
   let poMaybe = 0;
   let poFailed = 0;
+  let poExploded = 0;
   let wiringCount = 0;
   let diagnosticErrorCount = 0;
   let diagnosticWarningCount = 0;
-  let hasSubContract = ownContract !== null;
   const subtreeFqns = [...structure.elements.keys()].filter((k) => within(k, fqn));
   const checkFqns = subtreeFqns.length > 0 ? subtreeFqns : [fqn];
   for (const sub of checkFqns) {
     const c = options.contractFqns.get(sub);
     if (c !== undefined) {
-      hasSubContract = true;
       if (c.poStatus === "failed") {
         poTotal++;
         poFailed++;
+      } else if (c.poStatus === "exploded") {
+        poTotal++;
+        poExploded++;
       } else if (c.poStatus === "provable") {
         poTotal++;
         poProvable++;
@@ -297,9 +310,9 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   const status: VerificationPosture =
     poFailed > 0
       ? "violation"
-      : diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+      : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
         ? "warning"
-        : poProvable > 0 || poMaybe > 0 || hasSubContract || wiringCount > 0
+        : poProvable > 0 || poMaybe > 0 || wiringCount > 0
           ? "verified"
           : "none";
   return {
@@ -310,6 +323,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
     poProvable,
     poMaybe,
     poFailed,
+    poExploded,
     wiringModules: [],
     wiringPassCount: wiringCount,
     wiringViolationCount: 0,
@@ -319,7 +333,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   };
 }
 
-function buildC4Legend(text: SceneText, nodes: readonly SceneNode[]): SceneLegendItem[] {
+function buildC4Legend(locale: Locale, text: SceneText, nodes: readonly SceneNode[]): SceneLegendItem[] {
   const legend: SceneLegendItem[] = [];
   const kindOrder: readonly C4NodeKind[] = ["person", "system", "external", "container", "store", "component", "deploymentNode"];
   for (const kind of kindOrder) {
@@ -362,6 +376,8 @@ function buildC4Legend(text: SceneText, nodes: readonly SceneNode[]): SceneLegen
   [...tagMap.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .forEach(([tag, ids], idx) => {
+      const mapped = humanC4Tag(locale, tag);
+      if (mapped !== null && mapped.hidden) return;
       const color =
         tag === "contract"
           ? "#c2410c"
@@ -375,7 +391,7 @@ function buildC4Legend(text: SceneText, nodes: readonly SceneNode[]): SceneLegen
       legend.push({
         id: `tag:${tag}`,
         category: "tag",
-        label: `#${tag}`,
+        label: mapped !== null ? mapped.label : `#${tag}`,
         color,
         count: ids.length,
         nodeIds: ids,
@@ -838,7 +854,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
     groups,
     nodes,
     edges,
-    legend: buildC4Legend(text, nodes.filter((n) => onCurrentSide(n.patch))),
+    legend: buildC4Legend(locale, text, nodes.filter((n) => onCurrentSide(n.patch))),
   };
 }
 

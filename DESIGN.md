@@ -2,7 +2,7 @@
 
 ## Visual Direction
 
-SSoT renders a **precision engineering instrument** embedded seamlessly inside Artideck's graphite-and-white studio workspace. All three visual surfaces—the interactive viewer shell, the Chinese HTML specification sheets, and the generated C4 / Deployment / Layers SVG diagrams—share one cohesive neutral ramp, one typography system, and one restrained semantic color language so moving from macro topology to VDM-SL contracts and Quint traces feels like adjusting magnification on a single optical instrument.
+SSoT renders a **precision engineering instrument** embedded seamlessly inside Artideck's graphite-and-white studio workspace. All three visual surfaces—the interactive viewer shell, the Chinese HTML specification sheets, and the spatial architecture canvas (shared across live exploration, C4 PNG export, and SVG download)—share one cohesive neutral ramp, one typography system, and one restrained semantic color language so moving from macro topology to VDM-SL contracts and Quint traces feels like adjusting magnification on a single optical instrument.
 
 - **Mode:** Operate & Read (clarity, trust, and scanability outrank ornament).
 - **Character:** Architectural, exact, calm, unhurried.
@@ -10,7 +10,7 @@ SSoT renders a **precision engineering instrument** embedded seamlessly inside A
 
 ## Typography
 
-- **Interface & CJK body:** `"IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, sans-serif` (shared verbatim by viewer shell, HTML sheets, and SVG diagrams—never `Inter` or `Arial`).
+- **Interface & CJK body:** `"IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, sans-serif` (shared verbatim by viewer shell, HTML sheets, and spatial architecture diagrams—never `Inter` or `Arial`).
 - **Code, identifiers & figures:** `"IBM Plex Mono", "JetBrains Mono", "SF Mono", "Menlo", monospace` with `font-variant-numeric: tabular-nums`.
 - **Scale & hierarchy:**
   - Sheet `h1` title: `24px`, weight `600`, `-0.015em` tracking, leading directly at the top of the sheet (no decorative eyebrow/kicker above headings).
@@ -26,7 +26,7 @@ All text pairings meet WCAG AA (`>= 4.5:1` normal text, `>= 3:1` large text and 
 
 | Role | Value | Usage |
 |---|---|---|
-| Page canvas | `#fafafa` | Viewer canvas, HTML sheet page background, sidebar surface |
+| Page canvas | `#f7f7f8` / `#fafafa` | Spatial dot-grid canvas (`#f7f7f8`), HTML sheet page background, sidebar surface |
 | Raised surface | `#ffffff` | Top bar, specification cards, active sidebar row, floating canvas dock |
 | Subtle surface | `#f4f4f5` | Table headers, folded formula chips, inset sub-blocks |
 | Primary ink | `#171717` | Headings, primary body, active navigation |
@@ -42,13 +42,14 @@ All text pairings meet WCAG AA (`>= 4.5:1` normal text, `>= 3:1` large text and 
 | Comparison patch · before | `#a21caf` (soft `#fdf4ff`, border `rgba(162, 28, 175, 0.42)`; dark `#e879f9` on `rgba(217, 70, 239, 0.16)`) | Units a comparison patch removed: dashed edges, tinted cards, 修改前 tags; strictly reserved for comparison patches |
 | Comparison patch · after | `#0e7490` (soft `#ecfeff`, border `rgba(14, 116, 144, 0.42)`; dark `#22d3ee` on `rgba(6, 182, 212, 0.16)`) | Units a comparison patch added: tinted cards and edges, 修改后 tags; strictly reserved for comparison patches |
 
-### C4 & Deployment SVG Palette
+### Spatial Architecture Canvas Palette
 
-- **Actor:** `#182940` fill / `#0f1c2e` stroke / `#ffffff` & `#dbeafe` ink
-- **Software System:** `#1d4ed8` fill / `#1e40af` stroke / `#ffffff` & `#dbeafe` ink
-- **Container & Data Store:** `#1e5fa8` fill / `#174a85` stroke / `#ffffff` & `#e0effe` ink
-- **Component:** `#e8f1fb` fill / `#1e5fa8` stroke / `#171717` & `#3b4b5c` ink
-- **External System:** `#4b5563` fill / `#374151` stroke / `#ffffff` & `#e5e7eb` ink
+- **Dot-grid canvas:** `#f7f7f8` surface with `rgba(23, 23, 23, 0.11)` `20px` dot grid
+- **Element card (Person, System, Container, Component):** `#ffffff` raised card / `rgba(23, 23, 23, 0.14)` border / `#171717` title & `#4a4a52` description ink (Person adds a centered `#ffffff` avatar cap)
+- **External System card:** `#eaecef` muted surface / `rgba(23, 23, 23, 0.14)` border / `#171717` & `#4a4a52` ink
+- **Data Store cylinder:** `#ffffff` body with `#f4f5f7` top cap / `rgba(23, 23, 23, 0.18)` stroke
+- **Boundary & Deployment frame:** `rgba(239, 241, 244, 0.78)` neutral frame (`#fdf2ef` / `#b5523b` dashed for `#untrusted`, soft dashed tints for tagged deployment domains)
+- **Relation edges:** `#64748b` orthogonal rounded paths with `#ffffff` label pills—solid strokes for direct calls and dashed strokes for async or lower-level refined relations
 
 ## Surface & Component Rules
 
@@ -59,6 +60,6 @@ All text pairings meet WCAG AA (`>= 4.5:1` normal text, `>= 3:1` large text and 
 
 ## Layout, Responsive & Artideck Safe Area
 
-- **Safe area for Artideck comment bar:** Scrollable HTML sheets keep `148px` bottom padding; SVG auto-fit reserves `132px` bottom clearance; below `1120px` width the floating canvas dock relocates to top-right so it never collides with Artideck's centered bottom bar.
-- **Narrow viewports (`<= 860px`):** Sidebar defaults closed and opens as an overlay drawer with backdrop; tables scroll inside `.table-wrap`; SVG auto-refits on viewport resize unless the user manually panned/zoomed.
-- **Keyboard & ARIA:** Every SVG drill target, HTML drill trigger, tree fold toggle, diagnostics drawer, and shortcut guide is keyboard operable (`Tab`, `Enter`/`Space`, `ArrowLeft`/`ArrowRight`, `Esc`) with complete `role`, `aria-label`, `aria-current`, and `aria-expanded` semantics.
+- **Safe area for Artideck comment bar:** Scrollable HTML sheets keep `148px` bottom padding; spatial canvas auto-fit reserves bottom clearance; below `1120px` width the floating canvas dock relocates to top-right so it never collides with Artideck's centered bottom bar.
+- **Narrow viewports (`<= 860px`):** Sidebar defaults closed and opens as an overlay drawer with backdrop; tables scroll inside `.table-wrap`; spatial canvas auto-refits on viewport resize unless the user manually panned/zoomed.
+- **Keyboard & ARIA:** Every spatial card, drill target, HTML drill trigger, tree fold toggle, diagnostics drawer, and shortcut guide is keyboard operable (`Tab`, `Enter`/`Space`, `ArrowLeft`/`ArrowRight`, `Esc`) with complete `role`, `aria-label`, `aria-current`, and `aria-expanded` semantics.

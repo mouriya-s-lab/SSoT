@@ -1,97 +1,98 @@
-# 解释变体与解释族操作规范
+# `precisification` 与 `precisification family` 操作规范
 
-当设计存在尚未选定的模糊点时，SSoT 用「解释族」在文件层并列保存多种候选解释，避免将未定决策混入单个规格文件。本规范定义解释变体的命名、写作、命令调用、跨解释诊断与消解程序。
+当设计存在尚未拍板的 `vagueness` 时，SSoT 按 `supervaluation` 原则在文件层并列维护多套候选 `precisification`（构成 `precisification family`），避免将未决业务分支混入单一规格文件或错误压平为 `underspecification`。本规范定义命名、写作、命令矩阵、跨分支诊断与 `resolve` 收敛程序。
 
-## READ-1 命名、物化与合法性规则
+## READ-1 命名、`materialize` 与合法性规则
 
 ### READ-1.1 命名与生效范围
 
-- 解释变体仅在设计源文件目录生效：`structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt` 与 `explain/**/*.json`。
-- 文件名格式为 `<文件名>@<解释名>.<扩展名>`（例如 `structure/core@optimistic.c4`、`theory/Money@banker.vdmsl`）。
-- 解释名必须匹配正则 `^[A-Za-z][A-Za-z0-9_]*$`（以字母开头，仅含字母、数字与下划线）。
-- 非设计源文件（如图片资源、`.gen/` 下的派生文件）文件名中的 `@` 无特殊含义，也不定义新解释。
+- `@<precisification>` 文件仅在设计源文件与呈现层目录生效：`structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt`、`explain/**/*.json` 与 `diff/**/*.json`。
+- 文件名格式为 `<base>@<precisification>.<ext>`（例如 `structure/core@optimistic.c4`、`theory/Money@banker.vdmsl`）。
+- `<precisification>` 名称必须匹配正则 `^[A-Za-z][A-Za-z0-9_]*$`（以字母开头，仅含 ASCII 字母、数字与下划线）。
+- 非设计源文件（如图片资源、`.gen/` 下的派生文件）文件名中的 `@` 无特殊含义，也不定义新 `precisification`。
 - 设计目录内的悬空符号链接与指向目录的符号链接均不跟随。
-- `requirements.md` 不允许存在解释变体；所有解释共用同一份需求清单。
+- `requirements.md` 严禁存在 `@<precisification>` 文件；全部 `precisification` 共用同一份需求清单。
 
-### READ-1.2 `reading.name` 错误触发条件
+### READ-1.2 `precisification.name` 错误触发条件
 
-出现以下任一情况时，工具报 `reading.name`（error），其余检查照常进行：
+出现以下任一情况时，工具报 `precisification.name`（error），其余检查照常进行：
 
-1. 设计源文件名包含 `@`，但不是 `<文件名>@<解释名>.<扩展名>` 形式（如 `<解释名>` 不符合 `^[A-Za-z][A-Za-z0-9_]*$`）：该文件不参与任何解释。
-2. 为 `requirements.md` 创建了带 `@<解释名>` 的变体文件：该变体被忽略。
-3. 两个不同解释名仅大小写不同，或转换为 `ssot serve` 页面名后发生碰撞：按名称排序靠后的解释名不参与任何命令。
+1. 设计源文件名包含 `@`，但不符合 `<base>@<precisification>.<ext>` 规范（或名称不匹配 `^[A-Za-z][A-Za-z0-9_]*$`）：该文件不参与任何 `precisification`。
+2. 为 `requirements.md` 创建了带 `@<precisification>` 的文件：该文件被忽略。
+3. 两个不同名称仅大小写不同，或转换为 `ssot serve` 页面 slug 后发生碰撞：按字典序靠后的名称不参与任何命令。
 
-### READ-1.3 物化与链外生成
+### READ-1.3 `materialize` 与链外生成
 
-- 解释名在整份设计内全局共享，所有同名变体组成一套完整解释；无变体的文件在全部解释下共用。
-- 检查或生成时，工具按每个解释分别物化整份设计（存在同名变体则取变体，否则取共用文件）。
-- `ssot gen` 为每个解释各输出一份 `.gen/structure@<解释名>.json` 与 `.gen/contract@<解释名>.qnt`，并清理陈旧的 `.gen` 变体。
-- 解释族完全停留在工具链外，不进入 VDM-SL 或 Quint 语法。
+- `<precisification>` 名称在整份设计内全局共享，所有同名文件组成一套完整候选规格；无 `@` 后缀的文件在全部 `precisification` 下共用。
+- 检查或生成时，工具为每个 `precisification` 独立 `materialize` 一份完整设计视图（存在同名文件则取该文件，否则取共用文件）。
+- `ssot gen` 为每个 `precisification` 分别输出 `.gen/structure@<name>.json` 与 `.gen/contract@<name>.qnt`，并清理陈旧的 `.gen/*@*` 文件。
+- `precisification family` 完全停留在工具链外，不进入 VDM-SL 或 Quint 语法。
 
-## READ-2 各层变体写作原则
+## READ-2 各层 `precisification` 写作原则
 
-- **完整独立文件**：每个解释变体必须是该解释下可独立编译的完整文件；禁止在同一文件内按解释分支，也禁止在一张图或一个模块里并列多个候选方案。
-- **只在模糊点不同**：各解释的相同部分照写完全一致的文本，仅在模糊点处体现差异。
-- **跨层沿用解释名**：同一模糊点在其他文件已命名解释时，直接沿用该解释名，不另起新名。
-- **按需派生下游变体**：依赖该模糊点的下游文件，仅当自身内容确实随解释变化时才新建同名变体；内容不变则保持共用文件。
-- **最低成本落点**：模糊点若能归结为值代数差异，优先在 `theory/` 写解释变体，避免无谓扩散到契约与行为层。
-- **部分承诺定律**：仅部分解释承诺的 `law_*` 只写进对应解释的变体文件，不放进共用文件。
-- **结构与行为变体细则**：
-  - 结构变体命名为 `structure/<文件名>@<解释名>.c4`。
-  - 行为变体命名为 `behavior/<模块>@<解释名>.qnt`，模块名仍保持 `<模块>`，导入路径仍写 `../.gen/contract`（工具物化时自动指向该解释生成的契约）。
-  - 禁止将设计者未选定的模糊答案压成行为模块的每步 `nondet` 或多张候选模型表。
-- **写作可改范围**：写作 skill 的切片可改范围包含其切片文件对应的各个解释变体。
+- **完整独立文件**：每个 `@<precisification>` 文件必须是该候选分支下可独立编译的完整文件；严禁在同一文件内按分支写条件逻辑，也严禁在一张图或一个模块里并列多种候选方案。
+- **只在 `vagueness` 处不同**：各分支的相同部分保持完全一致的文本，仅在未决分歧点体现差异。
+- **跨层沿用名称**：同一分歧点在其他文件已命名 `<precisification>` 时，直接沿用该名称，不另起新名。
+- **按需派生下游文件**：依赖该分歧点的下游文件，仅当自身内容确实随分支变化时才新建同名 `@<precisification>` 文件；内容不变则保持共用。
+- **最低成本落点**：分歧若可归结为纯值代数差异，优先在 `theory/` 写 `@<precisification>` 文件，避免无谓扩散到 `contract` 与 `behavior` 层。
+- **部分承诺定律**：仅部分分支承诺的 `law_*` 只写进对应分支文件，不放进共用文件。
+- **结构与行为分支细则**：
+  - 结构分支命名为 `structure/<base>@<precisification>.c4`。
+  - 行为分支命名为 `behavior/<module>@<precisification>.qnt`，模块名仍保持 `<module>`，导入路径仍写 `../.gen/contract`（工具 `materialize` 时自动绑定对应分支生成的契约）。
+  - 严禁将待用户裁决的 `vagueness` 压成行为层的每步 `nondet` 或多组候选 `FnGraph_<fn>`。
+- **写作可改范围**：写作 skill 的切片 `Write` 范围包含其切片文件对应的各个 `@<precisification>` 文件。
 
-## READ-3 多解释模式下的命令矩阵
+## READ-3 多 `precisification` 模式下的命令矩阵
 
-当设计中存在至少一个解释变体时，各子命令对 `--reading <解释名>` 的要求如下：
+当设计中存在至少一个 `@<precisification>` 文件时，各子命令对 `--precisification <name>`（短别名 `--prec <name>`）的要求如下：
 
-| 命令 | `--reading` 要求 | 多解释模式行为 |
+| 命令 | `--precisification` / `--prec` 要求 | 多 `precisification` 模式行为 |
 |---|---|---|
-| `ssot check` | 可选（省略则自动全跑） | 逐解释物化检查并合并诊断，行尾附跨解释标注 |
-| `ssot status` | 可选（省略则自动全跑） | 逐解释求前沿；`{skill, scope, reason}` 逐字相同时合并并标明解释列表或「全部」 |
-| `ssot changes` | 可选（省略则自动全跑） | 自动对比基线与工作区两侧出现的全部解释 |
-| `ssot gen` | **禁止传入** | 自动为全部解释生成 `.gen/*@<解释名>.*` 并清理陈旧派生文件 |
-| `ssot render` | **必传** | 每次导出单个解释的 C4 视图 PNG；结构自查或结构送审时每个涉及解释各导一套并注明解释名 |
-| `ssot serve` | **必传** | 为单个解释启动预览页 `html/ssot-<设计目录>--<解释名>`（`--lang en` 时末尾加 `--en`）；看多个解释时各起一个终端 |
-| `ssot eval` | **必传** | 在指定解释物化环境下求值表达式或证伪 `law_*` |
-| `ssot gherkin` | **必传** | 导出或打印指定解释的 Gherkin 规约 |
-| `ssot explain` | **必传** | 在指定解释下执行 `check`、`write`、`prune` 或 `patch` |
+| `ssot check` | 可选（省略则自动全跑） | 逐分支 `materialize` 并合并诊断，附 `[all precisifications]` 或 `[precisifications: ...]` |
+| `ssot status` | 可选（省略则自动全跑） | 逐分支求 `frontier`；`{skill, target, reason}` 相同则合并并标注 `"precisifications": "all"` 或列表 |
+| `ssot changes` | 可选（省略则自动全跑） | 自动对比基线与工作区两侧出现的全部分支，并检出 `precisification-resolved` / `precisification-added` |
+| `ssot gen` | **禁止传入** | 自动为全部分支生成 `.gen/*@<name>.*` 并清理陈旧派生文件 |
+| `ssot render` | **必传** | 每次导出单个分支的 C4 PNG；自查或送审时为每个涉及分支各导一套并注明分支名 |
+| `ssot serve` | **必传** | 为单个分支启动交互页 `html/ssot-<slug>--<name>`（`--lang en` 追加 `--en`）；多分支各启一个主会话终端 |
+| `ssot eval` | **必传** | 在指定分支 `materialize` 环境下求值表达式或证伪 `law_*` |
+| `ssot gherkin` | **必传** | 导出或打印指定分支的 Gherkin 规约 |
+| `ssot explain` | **必传** | 由 `ssot:presenter` 在指定分支下执行 `check`、`write` 或 `prune` |
+| `ssot diff` | **必传** | 由 `ssot:presenter` 在指定分支下执行 `--plan`、写入或清除 `design/diff/` |
 
-### READ-3.1 `ssot explain` 解释变体落位与清理规则
+### READ-3.1 `ssot explain` 与 `ssot diff` 的 `precisification` 落位规则
 
-- **`explain write --reading R`**：若目标模块在解释 `R` 下来自载体变体文件，或该语言讲解目录（中文 `explain/<kind>/`，英文 `explain/en/<kind>/`）下的 `<模块名>@R.json` 已存在，则写入 `@R.json`；否则写入共用 `<模块名>.json`。`write` 永不删除任何讲解文件。
-- **`explain prune --reading R`**：仅清理或清空解释 `R` 下实际读取到的那个讲解文件；共用 `<模块名>.json` 仅在**全部解释**下都不再存在对应载体时才会被删除。
-- **`explain patch --reading R`**：对照补丁总是写入 `patch@R.json`，只作用于解释 `R` 的预览页；修改前与修改后都按解释 `R` 物化后比较（SERVE-6）。
+- **`ssot explain write --prec R`**：若目标模块在分支 `R` 下来自载体 `@R` 文件，或该语言目录（`explain/<layer>/` 或 `explain/en/<layer>/`）下的 `<module>@R.json` 已存在，则写入 `@R.json`；否则写入共用 `<module>.json`。`write` 永不删除任何文件。
+- **`ssot explain prune --prec R`**：仅清理或清空分支 `R` 下实际读取到的覆盖文件；共用 `<module>.json` 仅在**全部 `precisification`** 下均无对应载体时才被删除。
+- **`ssot diff --prec R`**：`visual semantic diff` 总是写入 `design/diff/[en/]diff@R.json`，仅作用于分支 `R` 的预览页；基线与当前设计均按分支 `R` 执行 `materialize` 后比较（SERVE-6）。
 
-## READ-4 跨解释诊断标注、区分场景与评审
+## READ-4 跨 `precisification` 诊断标注、区分证据与评审
 
-### READ-4.1 跨解释诊断标注
+### READ-4.1 跨 `precisification` 诊断标注
 
-- `（全部解释）`：该诊断在全部解释下均成立，即使后续用户选定某一解释，该结论依然有效。
-- `（仅解释 a、b）`：该诊断仅在列出的解释中出现。交付与评审报告中必须原样保留行尾的解释标注。
+- `[all precisifications]`：该诊断在全部分支下均成立，用户后续 `resolve` 选定任一分支后该结论依然有效。
+- `[precisifications: a, b]`：该诊断仅在列出的分支中出现。交付与评审报告必须原样保留分支标注。
 
-### READ-4.2 单解释自洽与修复原则
+### READ-4.2 单 `precisification` 自洽与修复原则
 
-- 每个解释自身必须自洽。标注 `（仅解释 …）` 的 `error` 表明对应解释存在规格错误，须在出现该错误的解释变体（或共用文件）中修复。
-- 严禁为消除某个解释的 `error` 而把各解释改成一致，也严禁削弱安全性质来掩盖违例。
-- 若某个解释的 `error` 证明它无法守住各解释共同承担的需求，不应强行修补，而应将其作为淘汰该解释的证据提交用户。
+- 每个 `precisification` 自身必须自洽。标注 `[precisifications: ...]` 的 `error` 表明对应分支存在规格错误，须在出现该错误的 `@<precisification>` 文件（或共用文件）中修复。
+- 严禁为消除某个分支的 `error` 而把各分支改成一致，也严禁削弱 `safety` 或 `inv` 来掩盖违例。
+- 若某个分支的 `error` 证明它无法守住共同承担的 `REQ-*`，不应强行修补，而应将其作为淘汰该候选方案的证据提交用户。
 
-### READ-4.3 区分场景与评审交付
+### READ-4.3 区分证据与评审交付
 
-- 向用户展示候选解释的差异时，提供三类区分证据：
-  1. 仅在部分解释出现的 `info` 诊断（如 `spec.loose`、`replay.outcome`）。
-  2. 同一输入在各解释下经 `ssot eval` 求出的不同结果（及交互页 `examples:<M>` 呈现的差异）。
-  3. 对仅部分解释承诺的 `law_*`，用 `ssot eval --reading <其他解释>` 求值得到 `false` 的区分输入。
-- 送审材料在多解释模式下按每个涉及解释分别给出（结构评审为 C4 图，其余为诊断），并逐解释核对。
+- 向用户呈现候选方案差异时，提供三类区分证据：
+  1. 仅在部分分支出现的 `info` 诊断（如 `spec.loose`、`replay.outcome`）。
+  2. 同一输入在各分支下经 `ssot eval --prec <name>` 求出的不同结果（及交互页 `examples:<M>` 呈现的差异）。
+  3. 对仅部分分支承诺的 `law_*`，用 `ssot eval --prec <other>` 求值得到 `false` 的区分输入。
+- 多 `precisification` 模式下，送审材料按每个涉及分支分别提供（结构评审为 C4 图，其余为源码与诊断），并逐分支核对。
 
-## READ-5 消解（Resolution）标准程序
+## READ-5 `resolve`（消解收敛）标准程序
 
-当用户拍板选定某一解释（或淘汰部分候选解释）后，按以下步骤执行消解：
+当用户拍板选定某一 `precisification`（或淘汰部分候选分支）后，按以下步骤执行 `resolve`：
 
-1. **删除落选变体**：由拥有对应文件的写作 skill 删除落选解释的全部变体文件（`structure/`、`theory/`、`contract/`、`behavior/`、`explain/`），不在设计内保留历史决策日志。
-2. **检查剩余解释数量**：
-   - 若仍剩余 2 个及以上解释，保留剩余解释的 `@<解释名>` 文件名。
-   - 若整份设计仅剩 1 个解释，将其全部变体文件重命名为无 `@<解释名>` 的共用文件（覆盖原共用文件），并从设计中彻底移除该解释名。
-3. **清理派生文件**：运行 `ssot gen <design>`，自动重写共用 `.gen/structure.json`、`.gen/contract.qnt` 并删除陈旧的 `.gen/*@<解释名>.*`。
-4. **回归验证**：运行 `ssot check <design>` 确认零错误，必要时按 SERVE-4 同步 `explain/` 并刷新预览页。
+1. **删除落选文件**：由拥有对应文件的写作 skill 删除落选分支的全部 `@<precisification>` 文件（`structure/`、`theory/`、`contract/`、`behavior/`），并派 `ssot:presenter` 清理对应 `explain/` 与 `diff/` 文件，不在设计内保留历史决策日志。
+2. **检查剩余分支数量**：
+   - 若仍剩余 2 个及以上 `precisification`，保留剩余分支的 `@<precisification>` 文件名。
+   - 若整份设计仅剩 1 个 `precisification`，将其全部 `@<precisification>` 文件重命名为无 `@` 后缀的共用文件（覆盖原共用文件），彻底移除该分支名。
+3. **清理派生文件**：运行 `ssot gen <design>`，重写共用 `.gen/structure.json`、`.gen/contract.qnt` 并自动清除陈旧 `.gen/*@*`。
+4. **回归验证与呈现同步**：运行 `ssot check <design>` 确认零错误（`ssot changes --base <rev>` 将被删分支定类为 `precisification-resolved`，新增分支定类为 `precisification-added`，见 CLI-4），随后派 `ssot:presenter` 按 SERVE-4 同步 `explain/` 并刷新主会话 `ssot serve`。

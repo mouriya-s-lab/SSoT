@@ -342,6 +342,7 @@ export async function verifyRequirementRefsRender(): Promise<number> {
   mkdirSync(project);
   Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
   cpSync(EXAMPLE, design, { recursive: true });
+  rmSync(join(design, "explain"), { recursive: true, force: true });
   plantReferences(design);
   const server = startSsotServe([design]);
   const text = (): string => server.output();

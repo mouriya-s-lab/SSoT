@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "checkout_inventory",
+  "items": {
+    "field:held": {
+      "version": "sha256:1df10f011311a87d",
+      "title": "当前有效锁库单",
+      "description": "已锁定但尚未确认扣减或释放的锁库单号与所属订单项对照表（REQ-5）。"
+    },
+    "field:released": {
+      "version": "sha256:18b4d9ee1141614d",
+      "title": "已关闭窗口的订单项",
+      "description": "已完成库存释放或确认扣减、不再接受新锁库申请的订单项集合（REQ-6、REQ-7）。"
+    },
+    "inv:state": {
+      "version": "sha256:2862ba9eb1e41fa6",
+      "title": "锁库窗口互斥规则",
+      "description": "任何已关闭锁库窗口的订单项下，均不得残留仍在生效的锁库单（REQ-6、REQ-10）。"
+    },
+    "module": {
+      "version": "sha256:b91670293d0b9102",
+      "title": "仓储库存规则",
+      "summary": "按订单项接纳库存锁定、确认扣减或释放库存，保证已关闭锁库窗口的订单项拒绝一切后续锁库请求（REQ-5、REQ-6、REQ-7）。"
+    },
+    "op:commitHold": {
+      "version": "sha256:f6e3494546655245",
+      "title": "确认扣减库存",
+      "description": "核销该订单项名下已生效的锁库单，完成实际库存扣减并关闭该订单项的锁库窗口（REQ-5、REQ-7）。"
+    },
+    "op:release": {
+      "version": "sha256:bca7da2f416c104c",
+      "title": "释放订单项库存",
+      "description": "关闭该订单项的锁库窗口并清空其名下全部未扣减的锁库单；对同一订单项重复调用保持同样结果（REQ-5、REQ-6）。"
+    },
+    "op:reserve": {
+      "version": "sha256:b76132b9c934f7e9",
+      "title": "申请锁定库存",
+      "description": "为指定订单项申请新的锁库单（REQ-5、REQ-6）：若该订单项已关闭锁库窗口则直接返回已拒绝锁库；否则仓储可接纳锁库并登记锁库单，也可因库存不足返回已拒绝锁库。"
+    },
+    "state:Reservations": {
+      "version": "sha256:f7ffb0950b1ab291",
+      "title": "库存锁定台账",
+      "description": "记录哪些订单项已关闭锁库窗口，以及当前尚未核销或释放的有效锁库单归属。"
+    },
+    "type:HoldId": {
+      "version": "sha256:ccbd763fac1e78ea",
+      "title": "锁库单号",
+      "description": "单次库存锁定申请的唯一业务编号。"
+    },
+    "type:Rejected": {
+      "version": "sha256:fd49314ec11277ce",
+      "title": "锁库拒绝结果",
+      "description": "仓储拒绝本次库存锁定申请时返回的结果。",
+      "quotes": {
+        "Rejected": "已拒绝锁库"
+      }
+    }
+  }
+}

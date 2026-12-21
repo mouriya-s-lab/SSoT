@@ -189,7 +189,7 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       const runs = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.run === null ? [] : [r.run])));
       ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处渲染为第 N 次运行：${[...new Set(runs)].join(", ")}`);
       const gherkin = JSON.stringify(cancellation.gherkin);
-      ok(/Order Service（第 0 次运行）/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者写成「Order Service（第 0 次运行）」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
+      ok(/订单服务（第 0 次运行）/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者按 explain 译名写成「订单服务（第 0 次运行）」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "checkout_ledger",
+  "items": {
+    "field:cancels": {
+      "version": "sha256:65a29d8b9a00f52b",
+      "title": "整单取消完成记录",
+      "description": "已完成整单取消收束的订单编号与触发原因记录（REQ-11）。"
+    },
+    "field:items": {
+      "version": "sha256:dcb93399f58a7e1f",
+      "title": "订单项归属表",
+      "description": "每个已登记订单项编号到所属订单编号的归属记录（REQ-9）。"
+    },
+    "field:orders": {
+      "version": "sha256:bfa253f688659f45",
+      "title": "已登记订单",
+      "description": "已完成下单登记的订单编号集合（REQ-1）。"
+    },
+    "field:outcomes": {
+      "version": "sha256:734715551899d336",
+      "title": "订单项最终结果表",
+      "description": "每个已结束订单项记录的最终结算结果（已成交或已取消，REQ-8）。"
+    },
+    "inv:state": {
+      "version": "sha256:5a538584e8d29c23",
+      "title": "账本归属一致性规则",
+      "description": "所有订单项与整单取消记录所属的订单均必须已登记，且所有已记录结算结果的订单项均必须已登记在订单项归属表中。"
+    },
+    "module": {
+      "version": "sha256:5c3b0b3081bf7c7d",
+      "title": "订单账本规则",
+      "summary": "集中记录已提交订单、订单项归属、不可篡改的订单项最终结算结果与整单取消完成标记（REQ-1、REQ-8、REQ-9、REQ-11）。"
+    },
+    "op:writeCancel": {
+      "version": "sha256:374996c548bba158",
+      "title": "写入整单取消标记",
+      "description": "仅当该订单名下全部已登记订单项均已写入最终结算结果后，为该订单一次性写入整单取消完成标记与取消原因（REQ-11）。"
+    },
+    "op:writeItem": {
+      "version": "sha256:6588228fd79a7343",
+      "title": "登记订单项",
+      "description": "为已登记且尚未完成整单取消的订单分配并写入新的订单项编号（REQ-9）。"
+    },
+    "op:writeOrder": {
+      "version": "sha256:c85dec9e97c71331",
+      "title": "登记新订单",
+      "description": "将尚未登记的新订单编号正式写入账本（REQ-1）。"
+    },
+    "op:writeOutcome": {
+      "version": "sha256:05e6776528d3fa2f",
+      "title": "写入订单项结算结果",
+      "description": "为已登记且尚未结算的订单项一次性写入最终结算结果（已成交或已取消），每个订单项至多写入一次（REQ-8）。"
+    },
+    "state:Records": {
+      "version": "sha256:3dd46cc93760b48c",
+      "title": "订单账本记录",
+      "description": "持久保存已登记订单、订单项与订单归属、各订单项最终结算结果以及整单取消完成标记。"
+    },
+    "type:ItemId": {
+      "version": "sha256:e0e45ed38fdbc736",
+      "title": "订单项编号",
+      "description": "订单内单个待履约商品项的唯一业务编号（REQ-9）。"
+    },
+    "type:OrderId": {
+      "version": "sha256:c54bfe3972b65112",
+      "title": "订单编号",
+      "description": "单笔买家订单的唯一业务编号（REQ-1）。"
+    },
+    "type:Outcome": {
+      "version": "sha256:fcb372280a6d2811",
+      "title": "订单项结算结果",
+      "description": "订单项结束履约或取消后不可更改的最终结果（REQ-8）。",
+      "quotes": {
+        "Fulfilled": "已成交",
+        "Cancelled": "已取消"
+      }
+    },
+    "type:Trigger": {
+      "version": "sha256:5d40635b8a2e108c",
+      "title": "取消原因",
+      "description": "触发整单取消的业务原因标识，如买家主动取消、缺货取消或服务重启接管（REQ-11、REQ-12）。"
+    }
+  }
+}

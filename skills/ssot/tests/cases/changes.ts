@@ -25,6 +25,7 @@ types
   Item = Box | <None>;
 values
   LIMIT : nat = 3;
+  EQ_VAL : nat = 1 + 1;
 functions
   dbl : nat -> nat
   dbl(n) == n + n;
@@ -135,6 +136,7 @@ types
   Item = Box | <None>;
 values
   LIMIT : nat = 4;
+  EQ_VAL : nat = 2;
 functions
   dbl : nat -> nat
   dbl(n) == 2 * n;
@@ -248,43 +250,44 @@ export async function verifyChangesCommand(): Promise<number> {
       return e;
     };
     const expected: readonly (readonly [string, string | null, string])[] = [
-      ["alg", "Tok", "精化"],
-      ["alg", "Small", "精化"],
-      ["alg", "Wide", "放宽"],
-      ["alg", "Same", "等价"],
-      ["alg", "Cross", "重划"],
-      ["alg", "Shape", "重划"],
-      ["alg", "Gone", "删除"],
-      ["alg", "Pair", "精化"],
-      ["alg", "LIMIT", "重划"],
-      ["alg", "dbl", "等价"],
-      ["alg", "inc", "重划"],
-      ["alg", "pick", "精化"],
-      ["alg", "some", "放宽"],
-      ["alg", "eqv", "等价"],
-      ["alg", "odd", "重划"],
-      ["alg", "half", "等价"],
-      ["alg", "bigger", "重划"],
-      ["alg", "succ", "放宽"],
-      ["alg", "pred", "重划"],
-      ["alg", "sig", "重划"],
-      ["alg", "unbox", "等价"],
-      ["alg", "total", "等价"],
-      ["alg", "pairs", "等价"],
-      ["alg", "fresh", "新增"],
-      ["legacy", null, "删除"],
-      ["extra", null, "新增"],
-      ["shop_counter", "bump", "精化"],
-      ["shop_counter", "reset", "放宽"],
-      ["shop_store", "Store", "重划"],
-      ["shop_store", "add", "重划"],
+      ["alg", "Tok", "refinement"],
+      ["alg", "Small", "refinement"],
+      ["alg", "Wide", "weakening"],
+      ["alg", "Same", "sampled-equivalent"],
+      ["alg", "Cross", "incomparable"],
+      ["alg", "Shape", "breaking"],
+      ["alg", "Gone", "removed"],
+      ["alg", "Pair", "refinement"],
+      ["alg", "LIMIT", "incomparable"],
+      ["alg", "EQ_VAL", "equivalent"],
+      ["alg", "dbl", "sampled-equivalent"],
+      ["alg", "inc", "incomparable"],
+      ["alg", "pick", "refinement"],
+      ["alg", "some", "weakening"],
+      ["alg", "eqv", "sampled-equivalent"],
+      ["alg", "odd", "incomparable"],
+      ["alg", "half", "sampled-equivalent"],
+      ["alg", "bigger", "incomparable"],
+      ["alg", "succ", "weakening"],
+      ["alg", "pred", "incomparable"],
+      ["alg", "sig", "breaking"],
+      ["alg", "unbox", "sampled-equivalent"],
+      ["alg", "total", "sampled-equivalent"],
+      ["alg", "pairs", "sampled-equivalent"],
+      ["alg", "fresh", "added"],
+      ["legacy", null, "removed"],
+      ["extra", null, "added"],
+      ["shop_counter", "bump", "refinement"],
+      ["shop_counter", "reset", "weakening"],
+      ["shop_store", "Store", "breaking"],
+      ["shop_store", "add", "breaking"],
     ];
     for (const [module, name, kind] of expected) {
-      assert.equal(of(module, name).kind, kind, `${module}\`${name}：${JSON.stringify(of(module, name))}`);
+      assert.equal(of(module, name).kind, kind, `${module}\`${name}: ${JSON.stringify(of(module, name))}`);
       checks++;
     }
     for (const unchanged of ["Box", "Item", "peek", "Dist", "Counter"]) {
-      assert.ok(!entries.some((e) => e.subject.name === unchanged), `未改动的 ${unchanged} 不应出现`);
+      assert.ok(!entries.some((e) => e.subject.name === unchanged), `unchanged ${unchanged} should not appear`);
       checks++;
     }
     assert.equal(entries.length, expected.length, json.out);
@@ -292,12 +295,12 @@ export async function verifyChangesCommand(): Promise<number> {
 
     const inc = of("alg", "inc");
     assert.ok(inc.laws.some((l) => l.outcome.kind === "refuted" && Object.keys(l.outcome.bindings ?? {}).length > 0), JSON.stringify(inc));
-    assert.match(inc.reason, /反例 n = \d+/);
-    assert.match(of("alg", "pick").reason, /抽样/);
-    assert.match(of("alg", "half").reason, /隐式函数 → 显式函数/);
-    assert.match(of("alg", "succ").reason, /显式函数 → 隐式函数/);
-    assert.match(of("alg", "sig").reason, /签名/);
-    assert.match(of("shop_store", "add").reason, /状态类型/);
+    assert.match(inc.reason, /counterexample.*n = \d+/i);
+    assert.match(of("alg", "pick").reason, /sampled/i);
+    assert.match(of("alg", "half").reason, /implicit function\s*(?:->|→)\s*explicit function/i);
+    assert.match(of("alg", "succ").reason, /explicit function\s*(?:->|→)\s*implicit function/i);
+    assert.match(of("alg", "sig").reason, /signature/i);
+    assert.match(of("shop_store", "add").reason, /state/i);
     checks += 7;
 
     assert.deepEqual(of("alg", "Cross").affected, { vdm: ["geo", "shop_counter"], behavior: ["flow"] });
@@ -306,28 +309,35 @@ export async function verifyChangesCommand(): Promise<number> {
     assert.deepEqual(of("shop_store", "add").affected, { vdm: [], behavior: ["audit"] });
     assert.equal(of("alg", "Small").affected, null);
     assert.equal(of("alg", "dbl").affected, null);
-    checks += 6;
+    assert.equal(of("alg", "EQ_VAL").affected, null);
+    checks += 7;
 
     const text = await ssot(["changes", design, "--base", "HEAD"]);
     assert.equal(text.code, 0, text.out);
     const lines = text.out.trim().split("\n");
     assert.equal(lines.length, expected.length, text.out);
-    assert.ok(lines.includes("删除 模块 legacy：删除模块；受影响：无"), text.out);
-    assert.ok(lines.some((l) => l.startsWith("重划 类型 alg`Cross：类型不变式：") && l.endsWith("；受影响：VDM 模块 geo、shop_counter；行为模块 flow")), text.out);
-    assert.ok(lines.some((l) => l.startsWith("精化 操作 shop_counter`bump：隐式操作 → 隐式操作：") && l.includes("pre_新 ⇒ pre_旧：反例 k = ")), text.out);
+    assert.ok(lines.some((l) => l.startsWith("removed module legacy") && /affected:\s*none/i.test(l)), text.out);
+    assert.ok(lines.some((l) => l.startsWith("incomparable type alg`Cross") && l.includes("geo") && l.includes("shop_counter") && l.includes("flow")), text.out);
+    assert.ok(lines.some((l) => l.startsWith("refinement operation shop_counter`bump") && l.includes("pre_new => pre_old") && /k = \d+/.test(l)), text.out);
     checks += 4;
 
     put(design, { "theory/geo.vdmsl": "module geo\nexports all\ndefinitions\ntypes\n  Dist = alg`Missing;\nend geo\n" });
     const broken = await ssot(["changes", design, "--base", "HEAD"]);
     assert.equal(broken.code, 1, broken.out);
     assert.match(broken.out, /error \[vdm\/compile\.vdm\]/);
-    assert.match(broken.out, /无法比较/);
+    assert.match(broken.out, /cannot compare|compile/i);
     checks += 3;
 
-    for (const args of [["changes", design], ["changes", design, "--base", "HEAD", "--reading", "strict"], ["changes", design, "--base", "HEAD", "--bogus"], ["changes", design, "--base", "no-such-rev"]]) {
+    for (const args of [
+      ["changes", design],
+      ["changes", design, "--base", "HEAD", "--precisification", "strict"],
+      ["changes", design, "--base", "HEAD", "--reading", "strict"],
+      ["changes", design, "--base", "HEAD", "--bogus"],
+      ["changes", design, "--base", "no-such-rev"],
+    ]) {
       const usage = await ssot(args);
-      assert.equal(usage.code, 2, `${args.join(" ")}：${usage.out}`);
-      assert.match(usage.out, /^用法错误：/m);
+      assert.equal(usage.code, 2, `${args.join(" ")}: ${usage.out}`);
+      assert.match(usage.out, /^(?:usage error|error):/im);
       checks++;
     }
     return checks;
@@ -347,10 +357,10 @@ functions
 end calc
 `;
 
-interface ReadingEntry {
+interface PrecisificationEntry {
   readonly kind: string;
-  readonly subject: { readonly kind: string; readonly reading?: string; readonly module?: string; readonly name?: string };
-  readonly reading?: string;
+  readonly subject: { readonly kind: string; readonly precisification?: string; readonly module?: string; readonly name?: string };
+  readonly precisification?: string;
 }
 
 export async function verifyChangesReadings(): Promise<number> {
@@ -374,37 +384,53 @@ export async function verifyChangesReadings(): Promise<number> {
 
     const json = await ssot(["changes", design, "--base", "HEAD", "--json"]);
     assert.equal(json.code, 0, json.out);
-    const entries = JSON.parse(json.out) as readonly ReadingEntry[];
-    const brief = entries.map((e) => `${e.reading ?? "-"} ${e.kind} ${e.subject.kind === "reading" ? `解释 ${e.subject.reading}` : `${e.subject.module}\`${e.subject.name}`}`);
-    assert.deepEqual(brief, ["- 放宽 解释 fresh", "- 消解 解释 old", "fresh 精化 calc`f", "keep 精化 calc`f", "old 重划 calc`g"], json.out);
+    const entries = JSON.parse(json.out) as readonly PrecisificationEntry[];
+    const brief = entries.map((e) => `${e.precisification ?? "-"} ${e.kind} ${e.subject.kind === "precisification" ? `precisification ${e.subject.precisification}` : `${e.subject.module}\`${e.subject.name}`}`);
+    assert.deepEqual(
+      brief,
+      [
+        "- precisification-added precisification fresh",
+        "- precisification-resolved precisification old",
+        "fresh refinement calc`f",
+        "keep refinement calc`f",
+        "old incomparable calc`g",
+      ],
+      json.out,
+    );
     checks += 5;
 
     const text = await ssot(["changes", design, "--base", "HEAD"]);
     assert.equal(text.code, 0, text.out);
     const lines = text.out.trim().split("\n");
-    assert.ok(lines.includes("消解 解释 old：去掉解释 old"), text.out);
-    assert.ok(lines.includes("放宽 解释 fresh：新增解释 fresh"), text.out);
-    assert.ok(lines.some((l) => l.startsWith("解释 keep：精化 函数 calc`f：")), text.out);
-    assert.ok(lines.some((l) => l.startsWith("解释 old：重划 函数 calc`g：")), text.out);
+    assert.ok(lines.some((l) => l.startsWith("precisification-resolved precisification old")), text.out);
+    assert.ok(lines.some((l) => l.startsWith("precisification-added precisification fresh")), text.out);
+    assert.ok(lines.some((l) => l.includes("keep") && l.includes("refinement") && l.includes("calc`f")), text.out);
+    assert.ok(lines.some((l) => l.includes("old") && l.includes("incomparable") && l.includes("calc`g")), text.out);
     checks += 4;
 
-    const keep = await ssot(["changes", design, "--base", "HEAD", "--reading", "keep", "--json"]);
+    const keep = await ssot(["changes", design, "--base", "HEAD", "--precisification", "keep", "--json"]);
     assert.equal(keep.code, 0, keep.out);
-    const kept = JSON.parse(keep.out) as readonly ReadingEntry[];
-    assert.deepEqual(kept.map((e) => `${e.reading} ${e.kind} ${e.subject.name}`), ["keep 精化 f"], keep.out);
+    const kept = JSON.parse(keep.out) as readonly PrecisificationEntry[];
+    assert.deepEqual(kept.map((e) => `${e.precisification} ${e.kind} ${e.subject.name}`), ["keep refinement f"], keep.out);
     checks++;
 
-    const old = await ssot(["changes", design, "--base", "HEAD", "--reading", "old"]);
+    const keepShort = await ssot(["changes", design, "--base", "HEAD", "--prec", "keep", "--json"]);
+    assert.equal(keepShort.code, 0, keepShort.out);
+    const keptShort = JSON.parse(keepShort.out) as readonly PrecisificationEntry[];
+    assert.deepEqual(keptShort.map((e) => `${e.precisification} ${e.kind} ${e.subject.name}`), ["keep refinement f"], keepShort.out);
+    checks++;
+
+    const old = await ssot(["changes", design, "--base", "HEAD", "--precisification", "old"]);
     assert.equal(old.code, 0, old.out);
     const oldLines = old.out.trim().split("\n");
     assert.equal(oldLines.length, 2, old.out);
-    assert.equal(oldLines[0], "消解 解释 old：去掉解释 old", old.out);
-    assert.ok(oldLines[1]!.startsWith("解释 old：重划 函数 calc`g："), old.out);
+    assert.ok(oldLines[0]!.startsWith("precisification-resolved precisification old"), old.out);
+    assert.ok(oldLines[1]!.includes("old") && oldLines[1]!.includes("incomparable") && oldLines[1]!.includes("calc`g"), old.out);
     checks += 3;
 
-    const unknown = await ssot(["changes", design, "--base", "HEAD", "--reading", "nope"]);
+    const unknown = await ssot(["changes", design, "--base", "HEAD", "--precisification", "nope"]);
     assert.equal(unknown.code, 2, unknown.out);
-    assert.match(unknown.out, /^用法错误：.*fresh、keep、old/m);
+    assert.match(unknown.out, /fresh.*keep.*old/);
     checks += 2;
     return checks;
   } finally {

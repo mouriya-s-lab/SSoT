@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, relative } from "node:path";
 import { type Diagnostic, type Position, assertNever, diag, formatAt, global } from "./diag";
 import { moduleNameOf } from "./model";
 
-const READING = /^[A-Za-z][A-Za-z0-9_]*$/;
+const PRECISIFICATION = /^[A-Za-z][A-Za-z0-9_]*$/;
 const GEN_OUTPUTS: readonly string[] = [".gen/contract.qnt", ".gen/structure.json"];
 
 type FileName =
@@ -17,10 +17,10 @@ function parseFileName(name: string): FileName {
   const ext = last.includes("@") ? "" : last;
   const stemAndReading = name.slice(0, name.length - ext.length);
   const parts = stemAndReading.split("@");
-  if (parts.length !== 2) return { kind: "invalid", reason: "文件名里只能有一个 @" };
+  if (parts.length !== 2) return { kind: "invalid", reason: "filename may contain at most one '@'" };
   const [stem, reading] = parts as [string, string];
-  if (stem.length === 0) return { kind: "invalid", reason: "@ 之前没有原文件名" };
-  if (!READING.test(reading)) return { kind: "invalid", reason: `解释名 ${JSON.stringify(reading)} 不匹配 ^[A-Za-z][A-Za-z0-9_]*$` };
+  if (stem.length === 0) return { kind: "invalid", reason: "missing base filename before '@'" };
+  if (!PRECISIFICATION.test(reading)) return { kind: "invalid", reason: `precisification name ${JSON.stringify(reading)} does not match ^[A-Za-z][A-Za-z0-9_]*$` };
   return { kind: "variant", base: `${stem}${ext}`, reading };
 }
 
@@ -158,8 +158,14 @@ function distinctReadings(root: string, found: ReadonlyMap<string, string>, diag
       kept.push(reading);
       continue;
     }
-    const why = holder.toLowerCase() === reading.toLowerCase() ? "只差大小写" : `在 serve 页面名里写成同一个 slug ${JSON.stringify(slug)}`;
-    diagnostics.push(diag("reading.name", global, { file: join(root, found.get(reading)!), line: 1, col: 1 }, `解释名 ${reading} 与 ${holder} ${why}，不能并存；${reading} 不参与任何命令`));
+    diagnostics.push(
+      diag(
+        "precisification.name",
+        global,
+        { file: join(root, found.get(reading)!), line: 1, col: 1 },
+        `precisification '${reading}' collides with '${holder}' (case-insensitive or same serve slug '${slug}')`,
+      ),
+    );
   }
   return kept;
 }
@@ -181,7 +187,6 @@ export function scanDesign(designRoot: string): DesignFiles {
   };
   const found = new Map<string, string>();
   for (const rel of files) {
-    const dir = dirname(rel);
     const { role, name: parsed } = classify(rel);
     const at = { file: join(root, rel), line: 1, col: 1 };
     switch (parsed.kind) {
@@ -189,22 +194,20 @@ export function scanDesign(designRoot: string): DesignFiles {
         group(rel).plain = true;
         break;
       case "invalid":
-        diagnostics.push(diag("reading.name", global, at, `文件名 ${rel} 含 @，但不是 <原文件名>@<解释名><扩展名>：${parsed.reason}`));
+        diagnostics.push(diag("precisification.name", global, at, `filename '${rel}' contains '@' but does not match <base>@<precisification><ext>: ${parsed.reason}`));
         break;
       case "variant": {
         const path = groupPathOf(rel);
         if (path === "requirements.md") {
-          diagnostics.push(diag("reading.name", global, at, `${rel}：requirements.md 不能有解释变体，需求原文由全部解释共享`));
+          diagnostics.push(diag("precisification.name", global, at, `${rel}: requirements.md cannot have precisification variants; requirements are shared across all precisifications`));
           break;
         }
         group(path).variants.set(parsed.reading, rel);
         if (role === "source" && !found.has(parsed.reading)) found.set(parsed.reading, rel);
         break;
       }
-      default: {
-        const unreachable: never = parsed;
-        throw new Error(`unhandled file name ${JSON.stringify(unreachable)}`);
-      }
+      default:
+        assertNever(parsed);
     }
   }
   const readings = distinctReadings(root, found, diagnostics);
@@ -334,7 +337,7 @@ export const readingDiagnostic = (view: ReadingView, d: Diagnostic): ReadingDiag
 });
 
 export function annotation(readings: readonly string[], all: readonly string[]): string {
-  return readings.length === all.length ? "（全部解释）" : `（仅解释 ${readings.join("、")}）`;
+  return readings.length === all.length ? " [all precisifications]" : ` [precisifications: ${readings.join(", ")}]`;
 }
 
 export interface Merged<T> {
@@ -401,15 +404,15 @@ export type ReadingChoice = SingleChoice | { readonly kind: "all"; readonly read
 export type ReadingUsage = { readonly kind: "usage"; readonly message: string };
 
 function requestedReading(d: DesignFiles, requested: string): SingleChoice | ReadingUsage {
-  if (d.readings.length === 0) return { kind: "usage", message: `--reading ${requested}：设计没有任何解释（没有 <原文件名>@<解释名><扩展名> 形式的变体文件）` };
-  if (!d.readings.includes(requested)) return { kind: "usage", message: `--reading ${requested}：设计没有这个解释；设计的解释：${d.readings.join("、")}` };
+  if (d.readings.length === 0) return { kind: "usage", message: `--precisification ${requested}: design has no precisifications (no <base>@<precisification><ext> variant files)` };
+  if (!d.readings.includes(requested)) return { kind: "usage", message: `--precisification ${requested}: unknown precisification; available: ${d.readings.join(", ")}` };
   return { kind: "one", reading: requested };
 }
 
 export function chooseOne(d: DesignFiles, requested: string | null): SingleChoice | ReadingUsage {
   if (requested !== null) return requestedReading(d, requested);
   if (d.readings.length === 0) return { kind: "plain" };
-  return { kind: "usage", message: `设计有解释 ${d.readings.join("、")}，需要 --reading <解释名> 选一个` };
+  return { kind: "usage", message: `design has precisifications ${d.readings.join(", ")}; specify one with --precisification <name> or --prec <name>` };
 }
 
 export function chooseAny(d: DesignFiles, requested: string | null): ReadingChoice | ReadingUsage {
@@ -434,10 +437,8 @@ function carrierPath(d: DesignFiles, kind: ExplainKind, module: string): string 
       return `behavior/${module}.qnt`;
     case "contract":
       return [...d.groups.keys()].find((p) => p.startsWith("contract/") && p.endsWith(".vdmsl") && !p.slice("contract/".length).includes("/") && moduleNameOf(basename(p, ".vdmsl")) === module) ?? null;
-    default: {
-      const unreachable: never = kind;
-      throw new Error(`unhandled explain kind ${JSON.stringify(unreachable)}`);
-    }
+    default:
+      return assertNever(kind);
   }
 }
 

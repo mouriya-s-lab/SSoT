@@ -1,5 +1,5 @@
 -- 仓储库存：按订单项接纳锁库、确认扣减或释放库存。
--- 只写每个端口在数据上的前后条件；释放与在途 reserve 的先后由 design/behavior 持有。
+-- 只写每个操作在数据上的前后条件；释放与在途 reserve 的先后由 design/behavior 持有。
 -- 精度停在“释放与锁库互斥”：SKU 数量、库位与仓储内部失败不在这里展开。
 module checkout_inventory
 imports

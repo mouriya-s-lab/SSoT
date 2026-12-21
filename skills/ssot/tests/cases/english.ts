@@ -102,10 +102,10 @@ export async function verifyEnglishPage(): Promise<number> {
     }
 
     copyFileSync(join(design, "contract/shop.ledger.vdmsl"), join(design, "contract/shop.ledger@alt.vdmsl"));
-    await explainWrite(design, ["--lang", "en", "--reading", "alt", "vdm", "shop_ledger"], { module: { title: "Ledger alt English", summary: "Alt reading summary" } });
+    await explainWrite(design, ["--lang", "en", "--precisification", "alt", "vdm", "shop_ledger"], { module: { title: "Ledger alt English", summary: "Alt reading summary" } });
     assert.ok(existsSync(join(design, "explain/en/contract/shop_ledger@alt.json")), "载体来自变体时英文讲解写成 explain/en/contract/shop_ledger@alt.json");
     assert.ok(!readFileSync(enFile, "utf8").includes("Ledger alt English"), "变体英文讲解不改共用英文讲解");
-    assert.equal(await moduleStatus(design, ["--lang", "en", "--reading", "alt"], "shop_ledger"), "fresh", "带解释名的英文核查读到变体英文讲解");
+    assert.equal(await moduleStatus(design, ["--lang", "en", "--precisification", "alt"], "shop_ledger"), "fresh", "带解释名的英文核查读到变体英文讲解");
     checks += 3;
     return checks;
   } finally {

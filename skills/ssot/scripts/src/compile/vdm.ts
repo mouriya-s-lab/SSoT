@@ -327,15 +327,8 @@ export interface EvalResult {
   readonly location?: VdmLocation;
 }
 
-/** VDMJ 调用的截止：回放求值可能遇到不终止的递归，超时即失败而不是死等。 */
 const DEADLINE_MS = 300_000;
 
-/**
- * Vdm.java 编译出的 class 目录。它是派生副本：源头是 Vdm.java 与 VDMJ、QuickCheck 两个 jar，目录名是三者内容的 sha256，
- * 任何一个变了就落到另一个目录，旧目录不再被读，所以不会用到过期的 class。缺了才用 javac 编译到临时目录再整体改名进位；
- * 并发的 check 同时编译时，改名失败的一方删掉自己的临时目录，用已经进位的那份（内容相同）。
- * 省掉的是源文件模式每次调用约 0.65s 的编译（checkout：1.2s → 0.6s）。同一进程只算一次。
- */
 let classes: Promise<string> | null = null;
 
 async function compileHelper(): Promise<string> {
@@ -350,7 +343,7 @@ async function compileHelper(): Promise<string> {
   const build = mkdtempSync(join(root, ".build-"));
   try {
     const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, HELPER], { stdout: "pipe", stderr: "pipe" });
-    if (built.exitCode !== 0) throw new Error(`javac 编译 Vdm.java 失败（${built.exitCode}）：${built.stderr.toString().trim()}`);
+    if (built.exitCode !== 0) throw new Error(`javac failed to compile Vdm.java (exit ${built.exitCode}): ${built.stderr.toString().trim()}`);
     try {
       renameSync(build, dir);
     } catch (e) {
@@ -446,7 +439,7 @@ class VdmWorker {
       const code = await this.proc.exited.catch(() => -1);
       const p = this.pending;
       this.pending = null;
-      if (p !== null) p.reject(new Error(`Vdm.java 以 ${code} 退出`));
+      if (p !== null) p.reject(new Error(`Vdm.java exited with code ${code}`));
     }
   }
 
@@ -456,11 +449,11 @@ class VdmWorker {
     killVdmGroup(this.pid);
     const p = this.pending;
     this.pending = null;
-    if (p !== null) p.reject(new Error("Vdm.java 已终止"));
+    if (p !== null) p.reject(new Error("Vdm.java terminated"));
   }
 
   request(args: readonly string[], stdin: string | undefined, deadlineMs: number): Promise<HelperRun<string>> {
-    if (!this.alive) return Promise.reject(new Error("Vdm.java worker 不可用"));
+    if (!this.alive) return Promise.reject(new Error("Vdm.java worker unavailable"));
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -656,7 +649,7 @@ async function getBrokerClient(socketPath: string): Promise<BrokerClient> {
           writer.onDrain();
         },
         close() {
-          failAll(new Error("VDM broker 连接已关闭"));
+          failAll(new Error("VDM broker connection closed"));
         },
         error(_s, err) {
           failAll(err instanceof Error ? err : new Error(String(err)));
@@ -778,7 +771,7 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
 
   const acquire = async (fast: boolean, affinity: string): Promise<VdmWorker> => {
     for (;;) {
-      if (closed) throw new Error("VDM broker 已关闭");
+      if (closed) throw new Error("VDM broker closed");
       if (fast || slowActive < maxSlow) {
         for (let i = idle.length - 1; i >= 0; i--) {
           if (!idle[i]!.alive) {
@@ -1285,16 +1278,12 @@ async function helper<T>(args: readonly string[], stdin?: string): Promise<T> {
     case "done":
       return run.value;
     case "deadline":
-      throw new Error(`Vdm.java 超过截止 ${DEADLINE_MS / 1000}s 被终止`);
+      throw new Error(`Vdm.java exceeded deadline ${DEADLINE_MS / 1000}s and was terminated`);
     default:
       return assertNever(run);
   }
 }
 
-/**
- * 文件 → 元素归属由调用方给出；这里只把 VDMJ 消息变成诊断。
- * checked：只对这些模块做谓词采样（`--scope` 的切片闭包）；null 为全部模块。编译与投影总是全量。
- */
 const healthyFileSets = new Set<string>();
 
 function fileSetDigest(files: readonly string[]): string | null {
@@ -1364,9 +1353,9 @@ function moduleClosures(files: readonly string[]): readonly ModuleClosure[] | nu
 export async function compileVdm(files: readonly string[], subjectOf: (file: string) => Diagnostic["subject"], checked: ReadonlySet<string> | null): Promise<VdmResult> {
   if (files.length === 0) return { kind: "ok", project: { modules: [] }, diagnostics: [], initFailure: null };
   const out = await helper<ProjectOutput>(["project", ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]), ...files]);
-  if (out.kind === "error") return { kind: "failed", diagnostics: [diag("compile.vdm", global, null, `VDMJ 投影失败：${out.message}`)] };
+  if (out.kind === "error") return { kind: "failed", diagnostics: [diag("compile.vdm", global, null, `VDM projection failed: ${out.message ?? ""}`)] };
   const toDiagnostic = (m: Message): Diagnostic =>
-    diag("compile.vdm", subjectOf(m.file), { file: m.file, line: m.line, col: m.col }, `VDMJ ${m.number}: ${m.message}`, m.severity);
+    diag("compile.vdm", subjectOf(m.file), { file: m.file, line: m.line, col: m.col }, m.number === 0 ? m.message : `VDMJ ${m.number}: ${m.message}`, m.severity);
   const diagnostics = [...out.parseDiagnostics, ...out.typecheckDiagnostics].map(toDiagnostic);
   if (!out.ok || !out.modules) return { kind: "failed", diagnostics };
   const failure = out.initFailure ?? null;
@@ -1456,7 +1445,7 @@ export async function checkObligations(files: readonly string[], checked: Readon
     ...(options.timeoutMs === null ? [] : [`--timeout=${options.timeoutMs}`]),
     ...files,
   ]);
-  if (out.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDMJ 证明义务检查失败：${out.message}`) };
+  if (out.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDM PO check failed: ${out.message ?? ""}`) };
   return { kind: "ok", obligations: out.proofObligations ?? [] };
 }
 
@@ -1621,7 +1610,6 @@ function parseExampleModule(module: WireExampleModule): ExampleModule {
     : { ...module, functions, skipped: parseExampleSkip(module.skipped) };
 }
 
-/** 每个契约模块的例子：Vdm.java examples 在小范围内枚举状态与参数求出，见其中的说明。 */
 export async function contractExamples(files: readonly string[]): Promise<readonly ExampleModule[]> {
   if (files.length === 0) return [];
   if (cacheEnabled()) {
@@ -1643,7 +1631,7 @@ export async function contractExamples(files: readonly string[]): Promise<readon
     }
   }
   const out = await helper<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(["examples", ...files]);
-  if (out.kind === "error" || !out.modules) throw new Error(`VDMJ 例子枚举失败：${out.message ?? "规格未通过类型检查"}`);
+  if (out.kind === "error" || !out.modules) throw new Error(`VDM example enumeration failed: ${out.message ?? "specification failed typecheck"}`);
   return out.modules.map(parseExampleModule);
 }
 
@@ -1689,12 +1677,12 @@ export async function looseExamples(files: readonly string[], checked: ReadonlyS
   );
   switch (run.kind) {
     case "deadline":
-      return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `语义未定枚举超过截止 ${deadlineMs / 1000}s 被终止；验证未完成`, "warning") };
+      return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `VDM looseness enumeration exceeded deadline ${deadlineMs / 1000}s; verification incomplete`, "warning") };
     case "done":
       if (run.value.deadline === true) {
-        return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `语义未定枚举超过截止 ${deadlineMs / 1000}s 被终止；验证未完成`, "warning") };
+        return { kind: "deadline", diagnostic: diag("resource.deadline", global, null, `VDM looseness enumeration exceeded deadline ${deadlineMs / 1000}s; verification incomplete`, "warning") };
       }
-      if (run.value.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDMJ 语义未定枚举失败：${run.value.message ?? ""}`) };
+      if (run.value.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDM looseness enumeration failed: ${run.value.message ?? ""}`) };
       return { kind: "ok", modules: (run.value.modules ?? []).map(parseExampleModule) };
     default:
       return assertNever(run);
@@ -1790,7 +1778,7 @@ export async function evaluate(files: readonly string[], items: readonly EvalIte
         const missingItems = missingIdx.map((i) => items[i]!);
         const rows = missingItems.map((i) => [i.module, i.expr, ...i.binds.flatMap((b) => [b.name, b.module, b.expr, b.typeModule, b.typeName])]);
         const out = await helper<{ ok: boolean; results?: EvalResult[]; message?: string }>(["eval", ...files], JSON.stringify(rows));
-        if (!out.ok || !out.results) throw new Error(`VDMJ 求值未能开始：${out.message ?? "规格未通过类型检查"}`);
+        if (!out.ok || !out.results) throw new Error(`VDM evaluation failed to start: ${out.message ?? "specification failed typecheck"}`);
         for (let j = 0; j < missingIdx.length; j++) {
           const res = out.results[j]!;
           results[missingIdx[j]!] = res;
@@ -1803,7 +1791,7 @@ export async function evaluate(files: readonly string[], items: readonly EvalIte
   }
   const rows = items.map((i) => [i.module, i.expr, ...i.binds.flatMap((b) => [b.name, b.module, b.expr, b.typeModule, b.typeName])]);
   const out = await helper<{ ok: boolean; results?: EvalResult[]; message?: string }>(["eval", ...files], JSON.stringify(rows));
-  if (!out.ok || !out.results) throw new Error(`VDMJ 求值未能开始：${out.message ?? "规格未通过类型检查"}`);
+  if (!out.ok || !out.results) throw new Error(`VDM evaluation failed to start: ${out.message ?? "specification failed typecheck"}`);
   return out.results;
 }
 

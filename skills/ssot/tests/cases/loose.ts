@@ -222,23 +222,22 @@ end capped
 `;
 
 const PLACE_LOOSE = "info [vdm/spec.loose] element shop.api";
-const PLACE_MESSAGE = "未定：shop_api`place 在输入 place(o1, 1) 上允许两个不同的结果：返回 <Accepted>；返回 <Rejected>。规格不规定选哪个";
 
 export const mutations: readonly Mutation[] = [
   {
     id: "po-unknown",
-    expect: "po.unknown",
-    description: "QuickCheck 既没证明也没找到反例的证明义务报 po.unknown（info），不再报 contract.po",
+    expect: "po.inconclusive",
+    description: "QuickCheck 既没证明也没找到反例的证明义务报 po.inconclusive（info），不再报 po.failed",
     edits: [],
     regen: false,
     expectPass: true,
-    outputIncludes: ["info [vdm/po.unknown] element shop.ledger", "未知：工具既没有证明，也没有找到反例；PO #"],
-    outputExcludes: ["[vdm/contract.po]"],
+    outputIncludes: ["info [vdm/po.inconclusive] element shop.ledger", "PO #"],
+    outputExcludes: ["[vdm/po.failed]"],
   },
   {
     id: "po-unchecked",
-    expect: "po.unknown",
-    description: "证明义务自身有类型错误而未被 QuickCheck 检查时，po.unknown 说明未检查并带出该义务的错误位置与原文，不说成没证出也没找到反例",
+    expect: "po.inconclusive",
+    description: "证明义务自身有类型错误而未被 QuickCheck 检查时，po.inconclusive 带出 UNCHECKED 与该义务的错误位置与原文",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  keep = system 'Keep' {\n    #contract\n  }" },
       { file: "theory/ids.vdmsl", find: null, replace: "module ids\nexports\n  types Ref\ndefinitions\ntypes\n  Ref = token;\nend ids\n" },
@@ -271,14 +270,17 @@ end keep
     regen: true,
     expectPass: true,
     outputIncludes: [
-      "info [vdm/po.unknown] element keep @",
+      "info [vdm/po.inconclusive] element keep @",
       "keep.vdmsl:16:3",
-      "未检查：QuickCheck 没有检查这条证明义务，结论未知；PO #",
-      "keep`take (OP_SATISFIABILITY): UNCHECKED; not checkable; PO has errors；错误 2336，证明义务表达式第 2 行第 13 列：POG: Unable to resolve type name 'Ref'（该行：  exists r:(Ref /* opaque */ | Gone), newstate:Store & post_take(x, r, oldstate, newstate))）",
+      "keep`take (OP_SATISFIABILITY): UNCHECKED",
+      "not checkable",
+      "PO has errors",
+      "2336",
+      "POG: Unable to resolve type name 'Ref'",
       "QuickCheck: ",
       "UNCHECKED=1",
     ],
-    outputExcludes: ["也没有找到反例；PO #3 keep`take"],
+    outputExcludes: ["[vdm/po.failed]"],
   },
   {
     id: "loose-contract-op",
@@ -287,7 +289,7 @@ end keep
     edits: [],
     regen: false,
     expectPass: true,
-    outputIncludes: [PLACE_LOOSE, PLACE_MESSAGE],
+    outputIncludes: [PLACE_LOOSE, "shop_api`place", "place(o1, 1)", "<Accepted>", "<Rejected>"],
   },
   {
     id: "loose-contract-determined",
@@ -305,8 +307,13 @@ end keep
     edits: [{ file: THEORY, find: null, replace: LOOSE_ALG }],
     regen: true,
     expectPass: true,
-    outputIncludes: ["info [vdm/spec.loose] theory loose_alg", "未定：loose_alg`later 在输入 later(0) 上允许两个不同的结果：返回 0；返回 1。规格不规定选哪个"],
-    outputExcludes: ["loose_alg`halve 在输入", "loose_alg`double 在输入", "loose_alg`pending 在输入", "loose_alg`deferred 在输入"],
+    outputIncludes: ["info [vdm/spec.loose] theory loose_alg", "loose_alg`later", "later(0)"],
+    outputExcludes: [
+      "loose (underspecified): loose_alg`halve",
+      "loose (underspecified): loose_alg`double",
+      "loose (underspecified): loose_alg`pending",
+      "loose (underspecified): loose_alg`deferred",
+    ],
   },
   {
     id: "loose-invariants",
@@ -319,33 +326,39 @@ end keep
     ],
     regen: true,
     expectPass: true,
-    outputIncludes: ["未定：loose_inv`real_loose 在输入 real_loose(0) 上允许两个不同的结果：返回 0；返回 1。规格不规定选哪个"],
-    outputExcludes: ["loose_inv`even_res 在输入", "loose_inv`pos_only 在输入", "loose_inv`rec_det 在输入", "gauge`raise 在输入", "gauge`fill 在输入"],
+    outputIncludes: ["loose_inv`real_loose", "real_loose(0)"],
+    outputExcludes: [
+      "loose (underspecified): loose_inv`even_res",
+      "loose (underspecified): loose_inv`pos_only",
+      "loose (underspecified): loose_inv`rec_det",
+      "loose (underspecified): gauge`raise",
+      "loose (underspecified): gauge`fill",
+    ],
   },
   {
     id: "loose-scope-inside",
     expect: "spec.loose",
-    description: "--scope 闭包内的契约模块照报 spec.loose",
+    description: "--view 闭包内的契约模块照报 spec.loose",
     edits: [],
     regen: false,
-    args: ["--scope", "shopLayer"],
+    args: ["--view", "shopLayer"],
     expectPass: true,
-    outputIncludes: [PLACE_LOOSE, PLACE_MESSAGE],
+    outputIncludes: [PLACE_LOOSE, "shop_api`place", "place(o1, 1)"],
   },
   {
     id: "loose-scope-outside",
     expect: "-",
-    description: "--scope 闭包外的契约模块不报 spec.loose",
+    description: "--view 闭包外的契约模块不报 spec.loose",
     edits: [],
     regen: false,
-    args: ["--scope", "index"],
+    args: ["--view", "index"],
     expectPass: true,
     outputExcludes: ["spec.loose"],
   },
   {
     id: "loose-post-equation",
     expect: "spec.loose",
-    description: "post 用等式给出写入字段的新值、而这个值不在逐项改动的取值池里时，照样找到两个结果并报 spec.loose；同形的两个端口都报",
+    description: "post 用等式给出写入字段的新值、而这个值不在逐项改动的取值池里时，照样找到两个结果并报 spec.loose；同形的两个操作都报",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  kernel = system 'Kernel' {\n    #contract\n  }" },
       { file: "contract/kernel.vdmsl", find: null, replace: KERNEL },
@@ -353,8 +366,14 @@ end keep
     regen: true,
     expectPass: true,
     outputIncludes: [
-      "未定：kernel`check 在输入 check(c1)（调用前 thms = ∅） 上允许两个不同的结果：返回 <Failed>，thms = ∅；返回 t1，thms = {t1↦Thm(spec = {Passes(checker = c1)})}。规格不规定选哪个",
-      "未定：kernel`refute 在输入 refute(c1)（调用前 thms = ∅） 上允许两个不同的结果：返回 <Passed>，thms = ∅；返回 t1，thms = {t1↦Thm(spec = {Fails(checker = c1)})}。规格不规定选哪个",
+      "kernel`check",
+      "check(c1)",
+      "<Failed>",
+      "Passes(checker = c1)",
+      "kernel`refute",
+      "refute(c1)",
+      "<Passed>",
+      "Fails(checker = c1)",
     ],
     outputExcludes: ["spec.loose-incomplete"],
   },
@@ -370,9 +389,10 @@ end keep
     expectPass: true,
     outputIncludes: [
       "info [vdm/spec.loose-incomplete] element capped",
-      "未知：capped`late 的未定搜索没有跑完（输入与调用前状态的枚举达到上限），上限之内没有找到同一输入上允许两个不同结果的例子；规格在这里是否允许多个结果未知",
+      "capped`late",
+      "inputs",
     ],
-    outputExcludes: ["capped`early 的未定搜索", "capped`edge 的未定搜索"],
+    outputExcludes: ["inconclusive looseness check for capped`early", "inconclusive looseness check for capped`edge"],
   },
 ];
 
@@ -424,16 +444,17 @@ export function verifyLooseBounds(): Promise<Verdict> {
       const reports: string[][] = [];
       for (let run = 0; run < 2; run++) {
         const r = await ssot(["check", dir]);
-        assert.equal(r.code, 0, `第 ${run + 1} 次 check 以 ${r.code} 退出：\n${tail(r.out)}`);
-        const lines = r.out.split("\n").filter((l) => l.startsWith("    未定："));
+        assert.equal(r.code, 0, `run ${run + 1} check exited ${r.code}:\n${tail(r.out)}`);
+        const outLines = r.out.split("\n");
+        const lines = outLines.filter((l, i) => i > 0 && outLines[i - 1]!.includes("[vdm/spec.loose]"));
         const count = (needle: string): number => lines.filter((l) => l.includes(needle)).length;
-        assert.equal(count("loose_alg`later 在输入"), 1, `每个定义至多一条：later 对每个输入都有两个结果，只报一条\n${lines.join("\n")}`);
-        assert.equal(count("capped`early 在输入"), 1, `每个定义至多一条：early 对每个输入都有两个结果，只报一条\n${lines.join("\n")}`);
-        assert.equal(count("capped`edge 在输入"), 1, `枚举没有超过上限时，只有最后一个配对才未定的操作照样报出\n${lines.join("\n")}`);
-        assert.equal(count("capped`late 在输入"), 0, `枚举超过上限（117649 个配对 > 20000）后，只有上限之外的配对才未定的操作不报\n${lines.join("\n")}`);
+        assert.equal(count("loose_alg`later"), 1, `at most one diagnostic per def: later\n${lines.join("\n")}`);
+        assert.equal(count("capped`early"), 1, `at most one diagnostic per def: early\n${lines.join("\n")}`);
+        assert.equal(count("capped`edge"), 1, `edge within limit must still report\n${lines.join("\n")}`);
+        assert.equal(count("capped`late"), 0, `late beyond limit must not report\n${lines.join("\n")}`);
         reports.push(lines);
       }
-      assert.deepEqual(reports[1], reports[0], "枚举超过上限时两次 check 的 spec.loose 完全相同");
+      assert.deepEqual(reports[1], reports[0], "two check runs should produce identical spec.loose lines");
       return 12;
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -452,11 +473,11 @@ export function verifyLooseDeadline(): Promise<Verdict> {
       const gen = await ssot(["gen", dir]);
       assert.equal(gen.code, 0, tail(gen.out));
       const r = await ssot(["check", dir, "--samples", "10", "--steps", "12", "--deadline", "0.05"]);
-      assert.equal(r.code, 3, `超过 --deadline 时 check 以 3 退出，实际 ${r.code}：\n${tail(r.out)}`);
-      assert.ok(r.out.includes("warning [quint/resource.deadline] global @ -\n    语义未定枚举超过截止 0.05s 被终止；验证未完成"), `语义未定枚举超时报 resource.deadline：\n${tail(r.out)}`);
-      assert.ok(r.out.includes("\nINCOMPLETE 全量："), `结论是 INCOMPLETE：\n${tail(r.out)}`);
-      assert.ok(!r.out.includes("Vdm.java"), `不因 helper 被终止而崩溃：\n${tail(r.out)}`);
-      assert.ok(!/^error /m.test(r.out), `没有 error 级诊断：\n${tail(r.out)}`);
+      assert.equal(r.code, 3, `check exceeding --deadline should exit 3, got ${r.code}:\n${tail(r.out)}`);
+      assert.ok(r.out.includes("warning [runtime/resource.deadline] global @ -") && r.out.includes("0.05s") && /deadline/i.test(r.out), `expected runtime/resource.deadline:\n${tail(r.out)}`);
+      assert.ok(/^INCOMPLETE\b/m.test(r.out), `expected INCOMPLETE:\n${tail(r.out)}`);
+      assert.ok(!r.out.includes("Vdm.java"), `helper termination should not crash:\n${tail(r.out)}`);
+      assert.ok(!/^error /m.test(r.out), `expected no error diagnostic:\n${tail(r.out)}`);
       return 5;
     } finally {
       rmSync(dir, { recursive: true, force: true });

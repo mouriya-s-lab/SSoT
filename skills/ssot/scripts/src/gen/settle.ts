@@ -32,7 +32,7 @@ async function settleContract(
       else if (!rejected.has(key)) rejected.set(key, error.explanation.trim());
     }
     if (rejected.size === 0) return { contract, errors: rest };
-    for (const [key, text] of rejected) dropped.set(key, `生成的 Quint 没有通过类型检查：${text}`);
+    for (const [key, text] of rejected) dropped.set(key, `generated Quint failed typechecking: ${text}`);
   }
 }
 
@@ -61,7 +61,7 @@ export function contractErrorDiagnostics(contract: ContractGen, errors: readonly
     const generated: Position | null = loc ? { file, line, col: loc.start.col + 1 } : null;
     const subject = origin ? subjectOf(origin.module) : global;
     const d = NAME_ERROR.test(text)
-      ? diag("gen.names", subject, origin ? origin.at : generated, `生成的 Quint 里有名字冲突或名字无法解析（与 Quint 保留字、内建名或其他生成名重名）：${text}`)
+      ? diag("gen.names", subject, origin ? origin.at : generated, `generated Quint name collision or unresolved name (conflicts with Quint reserved word, built-in, or generated name): ${text}`)
       : diag("compile.quint", subject, generated, text);
     const key = `${d.rule}|${d.at?.file}:${d.at?.line}:${d.at?.col}|${d.message}`;
     if (seen.has(key)) continue;

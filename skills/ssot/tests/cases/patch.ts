@@ -243,7 +243,7 @@ async function verifyPatchCommand(): Promise<Verdict> {
       ok(broken.patch?.kind === "invalid", `补丁文件损坏时标无效：${JSON.stringify(broken.patch)}`);
 
       const misuse = await runSsot(["explain", "patch", design, "--clear", "--base", baseSha]);
-      ok(misuse.code === 2 && misuse.out.includes("用法错误"), `--clear 与 --base 同给是用法错误：${misuse.out}`);
+      ok(misuse.code === 2 && misuse.out.includes("usage error:"), `--clear 与 --base 同给是用法错误：${misuse.out}`);
       const cleared = await runSsot(["explain", "patch", design, "--clear"]);
       ok(cleared.code === 0 && !existsSync(path), `--clear 删除补丁：${cleared.out}`);
     } finally {

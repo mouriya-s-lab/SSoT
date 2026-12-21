@@ -1,4 +1,4 @@
-// 下单、记账、关账的次序（方案 a：账本状态用生成的 shop_ledger::Ledger）。
+// @title: 下单、记账与关账流程
 module flow {
   import contract.* from "../.gen/contract"
   import shop_ledger as L from "../.gen/contract"
@@ -52,6 +52,6 @@ module flow {
 
   val safety = ledger.closed.subseteq(ledger.entries.keys())
 
-  // 覆盖目标：两张订单都关账。
+  // 两张订单都关账。
   val witnessBothClosed = ledger.closed.size() == 2
 }

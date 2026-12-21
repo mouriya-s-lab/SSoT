@@ -31,7 +31,7 @@ export interface GherkinExportEntry {
 export function parseGherkinArgs(args: readonly string[]): GherkinCliParse {
   const [design, ...rest] = args;
   if (!design || design.startsWith("--")) {
-    return { kind: "usage", message: "gherkin 需要 <design>" };
+    return { kind: "usage", message: "gherkin requires <design>" };
   }
   let out: string | null = null;
   let module: string | null = null;
@@ -42,27 +42,28 @@ export function parseGherkinArgs(args: readonly string[]): GherkinCliParse {
       json = true;
     } else if (flag === "--out") {
       const value = rest[++i];
-      if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--out 需要一个目录路径" };
+      if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--out requires a directory path" };
       out = resolve(value);
     } else if (flag === "--module") {
       const value = rest[++i];
-      if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--module 需要一个模块名" };
+      if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--module requires a module name" };
       module = value;
     } else {
-      return { kind: "usage", message: `gherkin 不识别参数 ${flag}` };
+      return { kind: "usage", message: `gherkin does not recognize argument ${flag}` };
     }
   }
   return { kind: "ok", options: { design: resolve(design), out, module, json } };
 }
 
-export async function runGherkinCommand(options: GherkinCliOptions): Promise<number> {
+export async function runGherkinCommand(options: GherkinCliOptions, precisification: string | null = null): Promise<number> {
   const built = await buildSite(join(options.design, "structure"), "zh");
+  const precField = precisification === null ? {} : { precisification };
   if (built.kind === "failed" || built.skipReasons.length > 0) {
     if (options.json) {
-      console.log(JSON.stringify({ ok: false, designDir: options.design, error: "设计编译失败", diagnostics: built.diagnostics }, null, 2));
+      console.log(JSON.stringify({ ok: false, designDir: options.design, ...precField, error: "design compilation failed", diagnostics: built.diagnostics }, null, 2));
     } else {
       for (const d of built.diagnostics) console.log(format(d));
-      console.log("错误：设计编译失败，无法生成 Gherkin 规约");
+      console.log("error: design compilation failed; cannot generate Gherkin specs");
     }
     return 1;
   }
@@ -108,11 +109,11 @@ export async function runGherkinCommand(options: GherkinCliOptions): Promise<num
   }
 
   if (options.module !== null && entries.length === 0) {
-    const message = `未找到名为 ${options.module} 的理论、契约或行为模块`;
+    const message = `no theory, contract, or behavior module named '${options.module}'`;
     if (options.json) {
-      console.log(JSON.stringify({ ok: false, designDir: options.design, error: message, features: [] }, null, 2));
+      console.log(JSON.stringify({ ok: false, designDir: options.design, ...precField, error: message, features: [] }, null, 2));
     } else {
-      console.log(`错误：${message}`);
+      console.log(`error: ${message}`);
     }
     return 2;
   }
@@ -130,6 +131,7 @@ export async function runGherkinCommand(options: GherkinCliOptions): Promise<num
     console.log(JSON.stringify({
       ok: true,
       designDir: options.design,
+      ...precField,
       outDir: options.out,
       count: written.length,
       features: written,
@@ -146,7 +148,7 @@ export async function runGherkinCommand(options: GherkinCliOptions): Promise<num
   }
 
   if (written.length === 0) {
-    console.log("当前设计没有可派生的理论、契约或行为模块。");
+    console.log("no derivable theory, contract, or behavior modules in design");
     return 0;
   }
 

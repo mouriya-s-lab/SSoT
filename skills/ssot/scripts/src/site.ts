@@ -18,7 +18,7 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { Drill } from "./render/drill";
 import { type HtmlPart, contractSummaryHtml, examplesHtml, theorySummaryHtml, traceHtml, wiringOverviewHtml, wiringsIndexHtml } from "./render/html";
-import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, stateQuotes, traceQuoteScope } from "./render/glossary";
+import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, stateQuotes, traceQuoteScope } from "./render/labels";
 import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type SvgPart, c4Svg, layersSvg } from "./render/svg";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";

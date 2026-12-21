@@ -6,7 +6,7 @@ import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } fr
 import type { CompositionDiagram } from "./composition";
 import type { Locale } from "../locale";
 import { type ExamplesDiagram, caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
-import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
+import type { QuintGlossary, QuoteScope, VdmGlossary } from "./labels";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import { type TraceDiagram, columnVariable, traceCellText, traceCrashText, traceValueText } from "./trace";
 import type { TypesDiagram } from "./types";

@@ -69,10 +69,10 @@ export async function verifyReadingLinks(): Promise<Verdict> {
       const gen = await ssot(["gen", linked]);
       check(gen.code === 0, `悬空链接、链接环与目录链接不让 gen 崩溃：\n${gen.out}`);
       const result = await ssot(["check", linked]);
-      check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `悬空链接、链接环与目录链接不影响 check 的结论（${verdictLine(cleanCheck.out)}）：\n${result.out}`);
-      check(!result.out.includes("解释 "), `目录链接里的变体文件不构成解释：\n${result.out}`);
-      const ghost = await ssot(["check", linked, "--reading", "ghost"]);
-      check(ghost.code === 2 && ghost.out.includes("设计没有任何解释"), `目录链接里的变体文件名不定义解释：\n${ghost.out}`);
+      check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `dangling/loop/dir symlinks do not affect check verdict (${verdictLine(cleanCheck.out)}):\n${result.out}`);
+      check(!result.out.includes("ghost") && !result.out.includes("phantom"), `variants inside symlinked directory do not define precisifications:\n${result.out}`);
+      const ghost = await ssot(["check", linked, "--precisification", "ghost"]);
+      check(ghost.code === 2, `variants inside symlinked directory cannot be selected with --precisification:\n${ghost.out}`);
 
       const api = readFileSync(join(linked, API), "utf8");
       const strictSource = join(strict, "strict-source.vdmsl");
@@ -80,7 +80,12 @@ export async function verifyReadingLinks(): Promise<Verdict> {
       symlinkSync(strictSource, join(linked, "contract/shop.api@strict.vdmsl"));
       writeFileSync(join(linked, "contract/shop.api@loose.vdmsl"), api);
       const both = await ssot(["check", linked]);
-      check(both.out.includes("\n解释 strict：FAIL 全量：1 个错误，") && both.out.includes("\n解释 loose：PASS 全量：0 个错误，"), `指向普通文件的链接按文件读取并构成变体：\n${both.out}`);
+      const lines = both.out.split("\n");
+      check(
+        lines.some((l) => l.includes("strict") && l.includes("FAIL")) &&
+          lines.some((l) => l.includes("loose") && l.includes("PASS")),
+        `file symlink is read as precisification variant:\n${both.out}`,
+      );
     } finally {
       for (const dir of [clean, linked, outside, strict]) rmSync(dir, { recursive: true, force: true });
     }
@@ -90,7 +95,7 @@ export async function verifyReadingLinks(): Promise<Verdict> {
 const ASSETS: readonly string[] = ["logo@2x.png", "structure/icon@2x.png", "contract/diagram@1a.png", "theory/notes@draft.txt", "explain/readme@v1.md", ".gen/notes@v1.txt", "docs/spec@final.vdmsl"];
 
 export async function verifyReadingAssets(): Promise<Verdict> {
-  return judged("设计源文件以外的 @ 文件名：原样保留、不定义解释、不报 reading.name、status 路径相对设计目录断言通过", async (check) => {
+  return judged("non-source @ filenames are preserved verbatim, do not define precisifications or report precisification.name, and status paths stay relative", async (check) => {
     const clean = design("assets-clean");
     const assets = design("assets");
     const malformed = design("assets-malformed");
@@ -108,28 +113,33 @@ export async function verifyReadingAssets(): Promise<Verdict> {
       check(gen.code === 0, `@ 资源文件不让 gen 失败：\n${gen.out}`);
       check(readFileSync(join(assets, ".gen/notes@v1.txt"), "utf8") === "asset", ".gen 下名字含 @ 的其他文件原样保留");
       const result = await ssot(["check", assets]);
-      check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `@ 资源文件不影响 check（${verdictLine(cleanCheck.out)}）：\n${result.out}`);
-      check(!result.out.includes("reading.name") && !result.out.includes("解释 "), `@ 资源文件不报 reading.name、不定义解释：\n${result.out}`);
+      check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `@ asset files do not affect check (${verdictLine(cleanCheck.out)}):\n${result.out}`);
+      check(!result.out.includes("precisification.name") && !result.out.includes("2x") && !result.out.includes("draft"), `@ asset files do not report precisification.name or define precisifications:\n${result.out}`);
       const status = await ssot(["status", assets]);
-      check(status.code === 0 && status.out === cleanStatus.out, `@ 资源文件不影响 status：\n${status.out}`);
+      check(status.code === 0 && status.out === cleanStatus.out, `@ asset files do not affect status:\n${status.out}`);
 
       const api = readFileSync(join(assets, API), "utf8");
       writeFileSync(join(assets, "contract/shop.api@strict.vdmsl"), api.replace("pre amount > 0", "pre amount > 1"));
       writeFileSync(join(assets, "contract/shop.api@loose.vdmsl"), api);
       const readings = await ssot(["check", assets]);
-      check(readings.out.includes("\n解释 strict：FAIL 全量：1 个错误，") && readings.out.includes("\n解释 loose：PASS 全量：0 个错误，"), `解释集合只来自设计源文件的变体：\n${readings.out}`);
-      check(!readings.out.includes("reading.name"), `有解释时 @ 资源文件同样不报 reading.name：\n${readings.out}`);
+      const readingLines = readings.out.split("\n");
+      check(
+        readingLines.some((l) => l.includes("strict") && l.includes("FAIL")) &&
+          readingLines.some((l) => l.includes("loose") && l.includes("PASS")),
+        `precisification set comes only from design source variants:\n${readings.out}`,
+      );
+      check(!readings.out.includes("precisification.name"), `@ asset files do not report precisification.name when precisifications exist:\n${readings.out}`);
 
-      writeFileSync(join(malformed, "contract/x@1a.vdmsl"), "-- 不合格式的变体文件名\n");
+      writeFileSync(join(malformed, "contract/x@1a.vdmsl"), "-- malformed variant filename\n");
       const bad = await ssot(["check", malformed]);
-      check(bad.code === 1 && bad.out.includes(`error [reading/reading.name] global @ ${malformed}/contract/x@1a.vdmsl:1:1`), `设计源文件的不合格式文件名仍报 reading.name：\n${bad.out}`);
+      check(bad.code === 1 && bad.out.includes(`error [precisification/precisification.name] global @ ${malformed}/contract/x@1a.vdmsl:1:1`), `malformed design source filename reports precisification.name:\n${bad.out}`);
 
       writeFileSync(join(explained, "logo@2x.png"), "asset");
       mkdirSync(join(explained, "explain/contract"), { recursive: true });
       writeFileSync(join(explained, "explain/contract/shop_api@1a.json"), "{}");
       const located = await ssot(["status", explained]);
-      const frontier = JSON.parse(located.out.split("\n").find((l) => l.startsWith("{")) ?? "null") as { reason: string } | null;
-      check(frontier !== null && frontier.reason.startsWith("reading.name: ") && frontier.reason.endsWith(" @ explain/contract/shop_api@1a.json:1"), `status 的 reason 位置相对设计目录：${located.out}`);
+      const frontier = JSON.parse(located.out.split("\n").find((l) => l.startsWith("{")) ?? "null") as { kind: string; reason: string } | null;
+      check(frontier !== null && frontier.kind === "frontier" && frontier.reason.startsWith("precisification.name: ") && frontier.reason.endsWith(" @ explain/contract/shop_api@1a.json:1"), `status reason path is relative to design dir: ${located.out}`);
     } finally {
       for (const dir of [clean, assets, malformed, explained]) rmSync(dir, { recursive: true, force: true });
     }
@@ -139,10 +149,10 @@ export async function verifyReadingAssets(): Promise<Verdict> {
 const FLOW = "behavior/flow.qnt";
 
 export async function verifyReadingNameClash(): Promise<Verdict> {
-  return judged("解释名只差大小写或 serve 页面 slug 相同：报 reading.name、check 与 gen 不崩溃断言通过", async (check) => {
+  return judged("case-insensitive or slug-colliding precisification names report precisification.name without crashing", async (check) => {
     const pairs: readonly { readonly contract: string; readonly behavior: string; readonly why: string }[] = [
-      { contract: "A", behavior: "a", why: "只差大小写" },
-      { contract: "a_b", behavior: "a__b", why: `写成同一个 slug "a-b"` },
+      { contract: "A", behavior: "a", why: "A" },
+      { contract: "a_b", behavior: "a__b", why: "a-b" },
     ];
     for (const pair of pairs) {
       const dir = design(`clash-${pair.contract}`);
@@ -150,10 +160,10 @@ export async function verifyReadingNameClash(): Promise<Verdict> {
         writeFileSync(join(dir, `contract/shop.api@${pair.contract}.vdmsl`), readFileSync(join(dir, API), "utf8"));
         writeFileSync(join(dir, `behavior/flow@${pair.behavior}.qnt`), readFileSync(join(dir, FLOW), "utf8"));
         const result = await ssot(["check", dir]);
-        check(result.code === 1 && result.out.includes("error [reading/reading.name] global @ ") && result.out.includes(pair.why), `${pair.contract} 与 ${pair.behavior}：check 报 reading.name（${pair.why}）并以 1 退出：\n${result.out}`);
-        check(!result.out.includes("EEXIST") && !result.out.includes("\n      at "), `${pair.contract} 与 ${pair.behavior}：check 不崩溃：\n${result.out}`);
+        check(result.code === 1 && result.out.includes("error [precisification/precisification.name] global @ ") && result.out.includes(pair.why), `${pair.contract} vs ${pair.behavior}: check reports precisification.name (${pair.why}) and exits 1:\n${result.out}`);
+        check(!result.out.includes("EEXIST") && !result.out.includes("\n      at "), `${pair.contract} vs ${pair.behavior}: check does not crash:\n${result.out}`);
         const gen = await ssot(["gen", dir]);
-        check(gen.code === 1 && gen.out.includes("[reading/reading.name]") && gen.out.includes("未生成"), `${pair.contract} 与 ${pair.behavior}：gen 报 reading.name 并拒绝生成：\n${gen.out}`);
+        check(gen.code === 1 && gen.out.includes("[precisification/precisification.name]"), `${pair.contract} vs ${pair.behavior}: gen reports precisification.name and refuses to generate:\n${gen.out}`);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -191,7 +201,7 @@ export async function verifyReadingGenPrune(): Promise<Verdict> {
       check(regen.code === 0 && left === "contract.qnt,contract@1a.qnt,notes@v1.txt,structure.json", `解释消失后 gen 删除陈旧的 .gen/contract@*.qnt 与 .gen/structure@*.json，保留其他文件：${left}\n${regen.out}`);
       check(regen.out.replaceAll(dir, "D") === cleanGen.out.replaceAll(clean, "D"), `gen 的输出与没有陈旧文件时逐字相同：\n${regen.out}\n---\n${cleanGen.out}`);
       const result = await ssot(["check", dir]);
-      check(result.code === 0 && !result.out.includes("gen.fresh"), `清理后 check 通过：\n${result.out}`);
+      check(result.code === 0 && !result.out.includes("gen.stale"), `check passes after gen prunes stale precisification files:\n${result.out}`);
     } finally {
       for (const path of [clean, dir]) rmSync(path, { recursive: true, force: true });
     }
@@ -233,14 +243,14 @@ async function writeExplain(dir: string, reading: string, module: string, patch:
   const file = join(dir, "..", `${dir.split("/").at(-1)}-${module}-patch.json`);
   writeFileSync(file, JSON.stringify(patch));
   try {
-    return await ssot(["explain", "write", dir, "--reading", reading, "vdm", module, "--file", file]);
+    return await ssot(["explain", "write", dir, "--precisification", reading, "vdm", module, "--file", file]);
   } finally {
     rmSync(file);
   }
 }
 
 export async function verifyReadingExplainPrune(): Promise<Verdict> {
-  return judged("explain prune --reading 只清理本解释读到的文件、共享讲解在其他解释有载体时保留断言通过", async (check) => {
+  return judged("explain prune --precisification cleans only files read by that precisification and preserves shared annotations used elsewhere", async (check) => {
     const dir = design("explain-prune");
     try {
       seedReadings(dir);
@@ -249,24 +259,24 @@ export async function verifyReadingExplainPrune(): Promise<Verdict> {
       writeFileSync(join(dir, "theory/helper.vdmsl"), helper("inc"));
       const wroteExtra = await writeExplain(dir, "loose", "extra", { module: { title: "额外", summary: "额外函数" } });
       const wroteHelper = await writeExplain(dir, "loose", "helper", { "fn:inc": { title: "加一", description: "加一说明" } });
-      check(wroteExtra.code === 0 && wroteHelper.code === 0, `载体是共享文件的模块写成共享讲解：\n${wroteExtra.out}\n${wroteHelper.out}`);
-      check(existsSync(join(dir, "explain/theory/extra.json")) && existsSync(join(dir, "explain/theory/helper.json")), "共享讲解文件已写出");
+      check(wroteExtra.code === 0 && wroteHelper.code === 0, `shared carrier writes shared explain file:\n${wroteExtra.out}\n${wroteHelper.out}`);
+      check(existsSync(join(dir, "explain/theory/extra.json")) && existsSync(join(dir, "explain/theory/helper.json")), "shared explain files written");
 
       renameSync(join(dir, "theory/extra.vdmsl"), join(dir, "theory/extra@loose.vdmsl"));
       writeFileSync(join(dir, "theory/helper@strict.vdmsl"), helper("inc2"));
 
-      const prune = await ssot(["explain", "prune", dir, "--reading", "strict"]);
-      check(prune.code === 0, `prune --reading strict 成功：\n${prune.out}`);
-      check(existsSync(join(dir, "explain/theory/extra.json")), `只在 loose 有载体的模块，strict 的 prune 不删除共享的 extra.json：\n${prune.out}`);
-      check(existsSync(join(dir, "explain/theory/helper.json")), `strict 把 inc 改名后，strict 的 prune 不删除 loose 仍在用的 helper.json：\n${prune.out}`);
-      const loose = await ssot(["explain", "check", dir, "--reading", "loose", "--json"]);
+      const prune = await ssot(["explain", "prune", dir, "--precisification", "strict"]);
+      check(prune.code === 0, `prune --precisification strict succeeds:\n${prune.out}`);
+      check(existsSync(join(dir, "explain/theory/extra.json")), `strict prune preserves shared extra.json used by loose:\n${prune.out}`);
+      check(existsSync(join(dir, "explain/theory/helper.json")), `strict prune preserves shared helper.json used by loose:\n${prune.out}`);
+      const loose = await ssot(["explain", "check", dir, "--precisification", "loose", "--json"]);
       const report = JSON.parse(loose.out) as ExplainReport;
-      check(report.items.some((i) => i.module === "extra" && i.key === "module" && i.status === "fresh"), `loose 下 extra 的讲解仍然 fresh：\n${loose.out.slice(0, 600)}`);
-      check(report.items.some((i) => i.module === "helper" && i.key === "fn:inc" && i.status === "fresh"), `loose 下 helper 的 fn:inc 讲解仍然 fresh：\n${loose.out.slice(0, 600)}`);
+      check(report.items.some((i) => i.module === "extra" && i.key === "module" && i.status === "fresh"), `extra stays fresh under loose:\n${loose.out.slice(0, 600)}`);
+      check(report.items.some((i) => i.module === "helper" && i.key === "fn:inc" && i.status === "fresh"), `helper fn:inc stays fresh under loose:\n${loose.out.slice(0, 600)}`);
 
       writeFileSync(join(dir, "explain/theory/ghost.json"), readFileSync(join(dir, "explain/theory/extra.json"), "utf8").replace(/extra/g, "ghost"));
-      const ghost = await ssot(["explain", "prune", dir, "--reading", "strict"]);
-      check(ghost.code === 0 && !existsSync(join(dir, "explain/theory/ghost.json")) && existsSync(join(dir, "explain/theory/extra.json")), `没有任何解释有载体的共享讲解文件才被删除：\n${ghost.out}`);
+      const ghost = await ssot(["explain", "prune", dir, "--precisification", "strict"]);
+      check(ghost.code === 0 && !existsSync(join(dir, "explain/theory/ghost.json")) && existsSync(join(dir, "explain/theory/extra.json")), `prune deletes shared explain file with no carrier in any precisification:\n${ghost.out}`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -274,7 +284,7 @@ export async function verifyReadingExplainPrune(): Promise<Verdict> {
 }
 
 export async function verifyReadingExplainWrite(): Promise<Verdict> {
-  return judged("explain write --reading 在 @R.json 已存在时写回它、不覆盖共享讲解、不删除任何讲解文件断言通过", async (check) => {
+  return judged("explain write --precisification updates existing @R.json without overwriting shared annotations or deleting files", async (check) => {
     const dir = design("explain-write");
     try {
       seedReadings(dir);

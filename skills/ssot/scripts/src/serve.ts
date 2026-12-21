@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
 import { locateDesign } from "./git";
-import { NotInstalled, adeckCommand, adeckHook } from "./install";
+import { NotInstalled, adeckCommand, adeckHook, jdkTool } from "./install";
 import { bindCurrentIo } from "./io";
 import type { Locale } from "./locale";
 import { pageSlug } from "./readings";
@@ -130,6 +130,7 @@ export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<
 
 async function page(target: ServeTarget, stopped: Promise<number>, isStopped: () => boolean, fatal: PromiseWithResolvers<never>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
+  jdkTool("java");
   const design = target.source;
   const structure = join(target.design, "structure");
   const real = realpathSync(design);

@@ -311,9 +311,11 @@ export async function verifyLayersTierBands(): Promise<number> {
       new Map([...svg.matchAll(/<g data-tier="([^"]+)"><rect x="[-.\d]+" y="([-.\d]+)" width="[.\d]+" height="([.\d]+)"/g)]
         .map((m) => [m[1]!, { top: Number(m[2]), bottom: Number(m[2]) + Number(m[3]) }] as const)),
       (module) => {
-        const r = new RegExp(`<g[^>]*data-node="${module}"[^>]*><rect x="[-.\\d]+" y="([-.\\d]+)" width="[.\\d]+" height="([.\\d]+)"`).exec(svg);
-        assert.ok(r, `图上没有画出 ${module}`);
-        return { top: Number(r[1]), bottom: Number(r[1]) + Number(r[2]) };
+        const rectMatch = new RegExp(`<g[^>]*data-node="${module}"[^>]*><rect x="[-.\\d]+" y="([-.\\d]+)" width="[.\\d]+" height="([.\\d]+)"`).exec(svg);
+        if (rectMatch) return { top: Number(rectMatch[1]), bottom: Number(rectMatch[1]) + Number(rectMatch[2]) };
+        const cylMatch = new RegExp(`<g[^>]*data-node="${module}"[^>]*><path d="M [-.\\d]+ ([-.\\d]+) L [-.\\d]+ ([-.\\d]+) A `).exec(svg);
+        assert.ok(cylMatch, `图上没有画出 ${module}`);
+        return { top: Number(cylMatch[1]) - 11.5, bottom: Number(cylMatch[2]) + 11.5 };
       },
     );
     for (const m of diagram.modules) {

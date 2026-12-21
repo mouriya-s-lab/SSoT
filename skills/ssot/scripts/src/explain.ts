@@ -2255,6 +2255,7 @@ function overlayVdmGlossary(
     moduleSummary,
     types,
     quotes,
+    values: raw.values,
     stateTitle,
     stateDescription,
     stateInv,
@@ -2315,7 +2316,7 @@ function overlayQuintGlossary(
     if (entry) properties.set(t.name, overlayLabel(entry, raw.properties.get(t.name), t.name));
   }
 
-  return { title, concern, vars, actions, properties };
+  return { title, concern, participants: raw.participants, vars, actions, properties };
 }
 
 export function resolveExplainedGlossaries(
@@ -2350,6 +2351,7 @@ export function resolveExplainedGlossaries(
       moduleSummary: "",
       types: new Map<string, LabelInfo>(),
       quotes: new Map<string, string>(),
+      values: new Map<string, LabelInfo>(),
       stateTitle: null,
       stateDescription: "",
       fields: new Map<string, LabelInfo>(),
@@ -2364,6 +2366,7 @@ export function resolveExplainedGlossaries(
     const raw = rawQuintGlossaries.get(q.module.name) ?? {
       title: q.module.name,
       concern: [],
+      participants: new Map<string, LabelInfo>(),
       vars: new Map<string, LabelInfo>(),
       actions: new Map<string, QuintActionMeta>(),
       properties: new Map<string, LabelInfo>(),

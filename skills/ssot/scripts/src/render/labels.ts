@@ -259,7 +259,9 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
       extractQuoteMappings(inline ? [inline, ...comments] : comments, quotes);
       types.set(def.name, splitLabel(comments, inline, def.name, locale));
     } else if (def.category === "value") {
-      values.set(def.name, splitLabel(comments, inline, def.name, locale));
+      for (const vName of def.names) {
+        values.set(vName, splitLabel(comments, inline, vName, locale));
+      }
     } else if (def.category === "state") {
       const info = splitLabel(comments, inline, def.name, locale);
       stateTitle = info.title;

@@ -53,7 +53,7 @@ Specular targets concurrent and distributed systems and thus chooses TLA⁺ as t
 
 TLA⁺ model checking operates on two key elements: a *model* that describes behaviors of the system and *properties* that define its correctness. The model specifies system behaviors as a collection of state variables, an initial predicate that defines their initial values, and a next-state relation that determines state transitions. The next-state relation is expressed as multiple *actions*, each describing an atomic state update of the variables. Properties express conditions that the model’s behaviors must satisfy and include both safety and liveness.
 
-![Figure 1(a)](specular-push-button-model-checking.fig-1a.png)
+![Figure 1(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-1a.png)
 
 ```
 void fsm::append_entries(...) {       /* raft/fsm.cc */
@@ -67,7 +67,7 @@ void fsm::append_entries(...) {       /* raft/fsm.cc */
 
 (a) Code snippet in C++
 
-![Figure 1(b)](specular-push-button-model-checking.fig-1b.png)
+![Figure 1(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-1b.png)
 
 ```
 HandleAppendEntriesRequest(i, j, m) ==
@@ -83,7 +83,7 @@ HandleAppendEntriesRequest(i, j, m) ==
 
 (b) The TLA⁺ action that models the code snippet in (1(a))
 
-![Figure 1(c)](specular-push-button-model-checking.fig-1c.png)
+![Figure 1(c)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-1c.png)
 
 ```
 CommitIndexSafety ==
@@ -112,7 +112,7 @@ AI’s ability to formally model software systems has improved substantially ove
 
 Model-code conformance remains challenging even for frontier AI models and agents. Recent work adopts Specular’s trace-validation approach to check AI-generated TLA⁺ models against generated code [98]. With weaker AI, generated TLA⁺ models often misrepresent the implementation; they hallucinate code paths, oversimplify concurrency, or fall back to training data [12]. As Specular users may not have access to the newest AI models and are often constrained by token cost, we do not assume frontier capabilities from AI agents.
 
-![Figure 2](specular-push-button-model-checking.fig-2.png)
+![Figure 2](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-2.png)
 
 **Figure 2**: The process of model checking of system code; the TLA⁺ model and properties are written by human experts.
 
@@ -130,7 +130,7 @@ Specular uses AI agents to identify correctness properties the target system mus
 
 Our key insight is that, with frontier AI (§2.2), generating high-quality formal models and inferring correctness properties no longer require laborious and time-consuming efforts from human experts. However, generating precise, comprehensive, and efficient formal specifications with no model-code gap is still challenging beyond the raw capabilities of frontier AI. Specular thus teaches AI agents the principles of specifying systems at the right level of abstraction, with a rigorous harness to evolve AI-generated models and properties to achieve model-code conformance and bug reproducibility.
 
-![Figure 3](specular-push-button-model-checking.fig-3.svg)
+![Figure 3](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-3.svg)
 
 **Figure 3**: Cross-validation of model, code, and properties.
 
@@ -148,7 +148,7 @@ Specular addresses both *safety* and *liveness* properties. Safety properties ar
 
 Specular instructs AI agents to identify two kinds of invariants: (1) *protocol-level* invariants and (2) *implementation-level* invariants. Protocol-level invariants are typically sourced from documentation, in addition to the knowledge of the AI model (§2.2). For example, for a Raft system [63], protocol-level invariants often include Election Safety, Log Matching, Leader Completeness, etc., as exemplified in Figure 4. We take a broad definition of *protocol* that each system is implemented based on explicit or implicit protocols.
 
-![Figure 4](specular-push-button-model-checking.fig-4.png)
+![Figure 4](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-4.png)
 
 ```
 \* Every committed entry is durable on a majority
@@ -173,7 +173,7 @@ Historically, TLA⁺ models are written by experts who decide the abstraction. A
 
 Specular instructs AI agents to generate a reference TLA⁺ model by reading and understanding the system code. Specular lets AI agents decide the abstraction levels of different parts of system code based on the correctness properties—the reference model must describe all the behaviors relevant to each property. For example, data structures of hashing code are typically abstracted out; but, for Papaya (a concurrent hash map), Specular explicitly models the state of each table slot, allowing it to check that concurrent operations never lose an entry. In contrast, the hash function itself stays out of the model, as no property depends on it.
 
-![Figure 5(a)](specular-push-button-model-checking.fig-5a.png)
+![Figure 5(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-5a.png)
 
 ```
 CrashLimit       = 0     \* disabled: limit is 0
@@ -187,7 +187,7 @@ MCCrash(s) ==
 
 (a) **Selectively enabling actions.** Enables only actions needed to exercise the scenario and bounds their occurrences. This scenario disables crashes and keeps lease reads (`ReadRequestLimit = 2`), focusing the search on the stale-leader read path.
 
-![Figure 5(b)](specular-push-button-model-checking.fig-5b.png)
+![Figure 5(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-5b.png)
 
 ```
 MCNext ==
@@ -204,7 +204,7 @@ MCLeaderElection(s) ==
 
 (b) **Coarsening actions.** Replaces a multi-step process in the reference model with one action. `MCLeaderElection` replaces the full voting protocol with one action (picking a node that preserves the election semantics—the node’s log is up-to-date for a majority).
 
-![Figure 5(c)](specular-push-button-model-checking.fig-5c.png)
+![Figure 5(c)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-5c.png)
 
 ```
 MCNext ==
@@ -229,7 +229,7 @@ For each scenario, Specular generates a TLA⁺ model as a *projection* of the re
 
 ### 4.3 Checking Liveness Properties
 
-![Figure 6(a)](specular-push-button-model-checking.fig-6a.png)
+![Figure 6(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-6a.png)
 
 ```
 \* A lost peer is eventually marked as inactive
@@ -239,7 +239,7 @@ PeerLossEventuallyObserved ==
 
 (a) Liveness property
 
-![Figure 6(b)](specular-push-button-model-checking.fig-6b.png)
+![Figure 6(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-6b.png)
 
 ```
 LivenessNext == ...
@@ -268,7 +268,7 @@ Specular checks model-code conformance by trace validation [84, 16, 67]. Histori
 
 Specular automates trace validation in three steps: (1) Specular uses AI agents to emit an instrumentation plan based on the target model. For each TLA⁺ action, the plan lists the program location that the action maps to, the program variables that the model’s state variables map to, and the point at that location where a trace event captures these variables. (2) Specular uses the agent to instrument code with calls to its own tracing library API (§6.1) that records, for each action invocation, the action name and the captured state. (3) Specular instructs the agent to generate TLA⁺ code for TLC to step through each collected trace, one event at a time. At each event, TLC takes the model-level action named in the event and checks that the post-state agrees with the captured state. Any failures of trace validation mean that the model or instrumentation is wrong and must be repaired.
 
-![Figure 7(a)](specular-push-button-model-checking.fig-7a.png)
+![Figure 7(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-7a.png)
 
 ```
 HandleAppendEntriesRequest(i, m) == /\ logOk
@@ -285,7 +285,7 @@ HandleAppendEntriesRequest(i, m) == /\ logOk
 
 (a) The overfitted repair (red) and the correct repair (green) of the follower’s accept path in Kudu-Raft.
 
-![Figure 7(b)](specular-push-button-model-checking.fig-7b.png)
+![Figure 7(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-7b.png)
 
 ```
 StateMachineSafety ==
@@ -324,7 +324,7 @@ Specular does not assume correctness of any outputs of AI agents. It devises evo
 
 When a model fails a protocol-level invariant, there can be a combination of three cases: ① the model is still incorrect, ② there is a code bug that fails the invariant, and ③ the invariant is incorrect. Specular instructs the agent to reason about the three cases and decide the corresponding action: ① continuing to repair the model, ② reproducing the bug (§5.2), and/or ③ correcting the invariant, and then restarting model generation (§4.2). In our experience, agents typically judge ③ correctly, as they are enforced to provide concrete evidence for justifications. (If agents make mistakes on invariants, the process will not converge but continue to iterate.) On the other hand, agents often have difficulty differentiating ① and ②, as both surface a model state that violates invariants—the code alone does not directly show whether the state can be reached during execution. If the agent mistakenly treats ② as ①, it will tighten the model to exclude the state, which will be rejected by trace validation. If the agent mistakenly treats ① as ②, the mistake will be surfaced during bug replay.
 
-![Figure 8](specular-push-button-model-checking.fig-8.png)
+![Figure 8](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-8.png)
 
 **Figure 8**: The evolving loops of Specular’s components.
 
@@ -362,7 +362,7 @@ For the other evaluations (§7.2–§7.5), we apply Specular to six large projec
 
 We applied Specular to 71 open-source projects in the course of its development (many were by request). Specular found 867 bugs. The bugs found by Specular are deep with severe consequences, such as deadlocks and system hangs [30, 27], data loss and corruption [76, 86], and service outage [61].
 
-![Figure 9](specular-push-button-model-checking.fig-9.svg)
+![Figure 9](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-9.svg)
 
 **Figure 9**: Counterexample lengths of the 659 bugs found by Specular via model checking. BFS returns shortest counterexamples for safety invariants; Simulation does not. For liveness violations, the length counts the states before the loop.
 
@@ -387,7 +387,7 @@ Agent-TLA⁺ found only 29 bugs. The official TLA⁺ skills teach agents how to 
 
 Agent-Raw found 46 bugs, showing the strong bug finding capability of frontier agents. However, compared with Specular, its analysis falls short in breadth and depth. We find that Agent-Raw can hardly reason out behaviors that take multiple interleaved events with specific timing. For example, Specular found a bug [19] in CometBFT, which only manifests when a node crashes after saving its data block but before saving its state. Specular finds such bugs effectively through model checking, while Agent-Raw tends to miss them.
 
-![Figure 10](specular-push-button-model-checking.fig-10.svg)
+![Figure 10](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-10.svg)
 
 **Figure 10**: Venn diagram of bugs found by Specular, Agent-Raw, and Agent-TLA⁺ on six open-source projects.
 
@@ -579,7 +579,7 @@ Specular is empowered by AI agents; its effectiveness is influenced by AI’s ab
 
 At a high level, more capable AI agents generate higher quality formal models and more properties. We find that stronger agents tend to generate models that cover target code more broadly and deeply. For example, bugs found with Astra span 78 source files, compared with 51 for Sol and 37 for Terra. Moreover, weaker agents often overlook important behaviors. In libgomp-129146 [29], Sol and Terra both incorrectly modeled holding a lock as preventing the OpenMP worker group from being freed, thereby missing a use-after-free bug found with Astra. We also observe that stronger agents develop more efficient scenario-based models. For example, for a crash safety property of CometBFT, Specular with Astra developed a scenario-based model that exposed a bug [19] with a single node setup; TLC found a counterexample within 12 minutes. With Sol, the same bug was found in a four-node setup; TLC took more than 30 minutes.
 
-![Figure 11](specular-push-button-model-checking.fig-11.svg)
+![Figure 11](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-11.svg)
 
 **Figure 11**: Venn diagram of bugs found by Specular with GPT-6 Astra, GPT-6.1 Sol, and GPT-6.1 Terra on six projects.
 
@@ -809,11 +809,11 @@ We present case studies of applying Specular to five systems of different types 
 
 Temporal is a durable execution engine that applications use to run long-running workflows. For each workflow, it persists every step, retries the steps that fail, and enforces their timeouts. Most of its logic is not a protocol but a set of features, such as updating a running workflow, resetting a workflow to an early checkpoint, and calling an operation in another service. These features share a common challenge that the events are asynchronous—a request can be retried, a response can be delayed or lost, a timer can fire, and a cancellation or a callback can arrive at any time. Each feature has its own tests, and the bugs appear when several such events meet in an order that developers did not anticipate. Specular models the state that Temporal persists for a workflow and makes each of these events a separate action, so that model checking explores the orders in which they can occur. The correctness properties are the guarantees that Temporal gives to applications. For example, a retried request must take effect only once, and an operation with a timeout must end by its deadline. Specular found 15 new bugs in Temporal’s History and Matching services.
 
-![Figure 12](specular-push-button-model-checking.fig-12.svg)
+![Figure 12](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-12.svg)
 
 **Figure 12**: Distribution of the ages of the 1,207 new bugs found by Specular.
 
-![Figure 13](specular-push-button-model-checking.fig-13.svg)
+![Figure 13](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-13.svg)
 
 **Figure 13**: A new bug Specular found in Temporal [85].
 
@@ -850,7 +850,7 @@ Specular checks scenario-based models (§4.2.2). Each is a projection of the ref
 
 The GNU Offloading and Multi-Processing library (aka libgomp) is the runtime library of GCC for shared-memory parallel programming. Its low-level concurrency is hard to reason about. The bugs Specular found in libgomp took very complex interleavings to trigger: the shortest counterexamples had a median of 26 steps. We ran Specular with GPT-5.4 in March 2026 on an unmerged version with a patch from Nvidia that adds a faster barrier. We describe two bugs Specular found (Figure 14): one introduced by the patch and one latent in an existing barrier. According to the developer, these two bugs took 1.5 hours of human review to confirm.
 
-![Figure 14(a)](specular-push-button-model-checking.fig-14a.png)
+![Figure 14(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-14a.png)
 
 ```
 void gomp_team_barrier_wait_for_tasks(...) {
@@ -869,7 +869,7 @@ void gomp_team_barrier_wait_for_tasks(...) {
 
 (a) A waiting thread keeps a stale cancellation flag.
 
-![Figure 14(b)](specular-push-button-model-checking.fig-14b.png)
+![Figure 14(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-14b.png)
 
 ```
 void omp_fulfill_event(omp_event_handle_t event) {
@@ -941,7 +941,7 @@ We discussed scenario-based models in §4.2.2. In this section, we elaborate on 
 
 In Raft, only voters take part in decisions. ScyllaDB changes the set of voters through a joint configuration, where the previous and the current configurations are both in effect, and a decision needs a majority of the voters in each. A demoted node is a voter in the previous configuration but a non-voter in the current one. Specular creates this scenario because it observes that (1) the code that tracks voters has been changed by three earlier fixes, and (2) different code snippets decide the voter in different ways. Figure 15(a) shows two of them. Before serving a read, the leader asks nodes to acknowledge it, and it picks these nodes by a per-node flag that follows the current configuration. When it counts the acknowledgments, however, it requires a majority of the current voters and a majority of the previous voters. The scenario helps model checking focus on executions in which voters are demoted while reads are in progress.
 
-![Figure 15(a)](specular-push-button-model-checking.fig-15a.png)
+![Figure 15(a)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-15a.png)
 
 ```
 /* fsm.cc: asks nodes to acknowledge a read */
@@ -957,7 +957,7 @@ if (!current.committed() ||    // current voters
 
 (a) Code snippets cited as evidence
 
-![Figure 15(b)](specular-push-button-model-checking.fig-15b.png)
+![Figure 15(b)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-15b.png)
 
 ```
 Scenario. Joint consensus quorum on voter demotion:
@@ -976,7 +976,7 @@ Modeling proposal:
 
 (b) Scenario description (simplified for clarity of presentation)
 
-![Figure 15(c)](specular-push-button-model-checking.fig-15c.png)
+![Figure 15(c)](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-15c.png)
 
 ```
 MCNext ==                \* scenario-based model
@@ -1007,7 +1007,7 @@ The cost of each component varies across projects, mainly depending on three fac
 
 Second, we find that the mapping from code to a state machine determines the cost of model generation and code instrumentation the most. SONiC’s link manager is already written as explicit state machines, with one class for each state, such as a link being active or on standby. As a result, model generation is the least expensive (\$12.8). GCC libgomp has no such direct mapping. It implements its synchronization mechanisms, such as barriers and thread waiting, in three variants: one based on Linux futexes, one on POSIX semaphores, and a compile-time fallback. Model generation has to cover every variant; code instrumentation has to build, instrument, and trace three separate runtime libraries. This makes both model generation and code instrumentation the most expensive on GCC libgomp (\$35.8 and \$32.4).
 
-![Figure 16](specular-push-button-model-checking.fig-16.svg)
+![Figure 16](../assets/specular-push-button-model-checking/specular-push-button-model-checking.fig-16.svg)
 
 **Figure 16**: Token cost (in USD) of each component of Specular on the six projects in the evaluation (Table 1).
 

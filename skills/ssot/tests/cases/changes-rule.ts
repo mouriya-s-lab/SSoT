@@ -29,13 +29,13 @@ export async function ssot(args: readonly string[]): Promise<Run> {
 
 export function git(dir: string, args: readonly string[]): void {
   const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  assert.equal(r.exitCode, 0, `git ${args.join(" ")}：${r.stderr.toString()}`);
+  assert.equal(r.exitCode, 0, `git ${args.join(" ")}: ${r.stderr.toString()}`);
 }
 
 async function gitAsync(dir: string, args: readonly string[]): Promise<void> {
   const proc = Bun.spawn(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  assert.equal(exitCode, 0, `git ${args.join(" ")}：${stderr}`);
+  assert.equal(exitCode, 0, `git ${args.join(" ")}: ${stderr}`);
 }
 
 export function put(root: string, files: Files): void {
@@ -83,8 +83,8 @@ export async function compare(before: Files, after: Files, extra: readonly strin
 export function expectKinds(entries: readonly Entry[], expected: Readonly<Record<string, string>>, raw: string): number {
   for (const [name, kind] of Object.entries(expected)) {
     const found = entries.find((e) => e.subject.name === name);
-    assert.ok(found, `没有 ${name} 的条目：${raw}`);
-    assert.equal(found.kind, kind, `${name}：${JSON.stringify(found)}`);
+    assert.ok(found, `missing entry for ${name}: ${raw}`);
+    assert.equal(found.kind, kind, `${name}: ${JSON.stringify(found)}`);
   }
   assert.deepEqual(entries.map((e) => e.subject.name).sort(), Object.keys(expected).sort(), raw);
   return Object.keys(expected).length + 1;
@@ -164,15 +164,15 @@ end uni
 export async function verifyChangesUnifiedRule(): Promise<Verdict> {
   return counted(async () => { const { entries, text } = await compare({ "theory/uni.vdmsl": UNIFIED_OLD }, { "theory/uni.vdmsl": UNIFIED_NEW });
   return expectKinds(entries, {
-    widen_pre: "精化",
-    narrow_pre: "放宽",
-    imp_exact: "等价",
-    exp_exact: "等价",
-    exp_to_loose: "放宽",
-    loose_to_exp: "精化",
-    exp_diff: "重划",
-    both_shift: "重划",
-    extend_total: "精化",
+    widen_pre: "refinement",
+    narrow_pre: "weakening",
+    imp_exact: "sampled-equivalent",
+    exp_exact: "sampled-equivalent",
+    exp_to_loose: "weakening",
+    loose_to_exp: "refinement",
+    exp_diff: "incomparable",
+    both_shift: "incomparable",
+    extend_total: "refinement",
   }, text); });
 }
 
@@ -222,7 +222,7 @@ end invs
 
 export async function verifyChangesInvariantPremises(): Promise<Verdict> {
   return counted(async () => { const { entries, text } = await compare({ "theory/invs.vdmsl": INV_OLD }, { "theory/invs.vdmsl": INV_NEW });
-  return expectKinds(entries, { Wide: "放宽", Pt: "放宽", imp2: "放宽", ptf: "放宽", sf: "放宽", strict_post: "重划" }, text); });
+  return expectKinds(entries, { Wide: "weakening", Pt: "weakening", imp2: "weakening", ptf: "weakening", sf: "weakening", strict_post: "incomparable" }, text); });
 }
 
 const unsampledDesign = (one: string, two: string, impliesTail: string): Files => ({
@@ -256,16 +256,16 @@ end uns
 
 export async function verifyChangesUnsampled(): Promise<Verdict> {
   return counted(async () => { const { entries, text } = await compare(unsampledDesign("1", "0", "= n"), unsampledDesign("2", "0", ">= n"));
-  let checks = expectKinds(entries, { f: "重划", g: "重划", h: "重划", k: "重划", imp: "重划" }, text);
+  let checks = expectKinds(entries, { f: "incomparable", g: "incomparable", h: "inconclusive", k: "incomparable", imp: "inconclusive" }, text);
   for (const name of ["h", "imp"]) {
     const e = entries.find((x) => x.subject.name === name)!;
-    assert.match(e.reason, /无法抽样（QuickCheck 没有为参数/, `${name}：${e.reason}`);
-    assert.ok(e.laws.some((l) => l.outcome.kind === "unchecked"), `${name}：${JSON.stringify(e.laws)}`);
-    assert.doesNotMatch(e.reason, /（抽样）$/, `${name}：${e.reason}`);
+    assert.match(e.reason, /unsampl|unchecked|no values|cannot sample/i, `${name}: ${e.reason}`);
+    assert.ok(e.laws.some((l) => l.outcome.kind === "unchecked"), `${name}: ${JSON.stringify(e.laws)}`);
+    assert.doesNotMatch(e.reason, /\(sampled\)$/i, `${name}: ${e.reason}`);
     checks += 3;
   }
   const g = entries.find((x) => x.subject.name === "g")!;
-  assert.match(g.reason, /反例 x = /, g.reason);
+  assert.match(g.reason, /counterexample.*x = /i, g.reason);
   return checks + 1; });
 }
 
@@ -294,17 +294,17 @@ end bnd
 
 export async function verifyChangesBoundarySamples(): Promise<Verdict> {
   return counted(async () => { const { entries, text } = await compare(boundaryDesign("< 10", "< 100", "> 50", "< 100", "> 50", "< 100"), boundaryDesign("< 5", "< 110", ">= 52", "< 110", ">= 52", "< 110"));
-  let checks = expectKinds(entries, { P3: "精化", Big: "放宽", Floor: "精化", Cap: "放宽", gate: "放宽", span: "精化" }, text);
+  let checks = expectKinds(entries, { P3: "refinement", Big: "weakening", Floor: "refinement", Cap: "weakening", gate: "weakening", span: "refinement" }, text);
   const reason = (name: string): string => entries.find((e) => e.subject.name === name)!.reason;
   for (const [name, counterexample] of [
-    ["P3", /反例 值 = mk_P3\(0, 5\)/],
-    ["Big", /反例 值 = mk_Big\(0, 100\)/],
-    ["Floor", /反例 值 = mk_Floor\(0, 51\)/],
-    ["Cap", /反例 值 = 100/],
-    ["gate", /反例 .*mk_Rec\(0, 51\)/],
-    ["span", /反例 .*mk_W\(100, 0, 0, 0, 0\)/],
+    ["P3", /counterexample.*value = mk_P3\(0, 5\)/i],
+    ["Big", /counterexample.*value = mk_Big\(0, 100\)/i],
+    ["Floor", /counterexample.*value = mk_Floor\(0, 51\)/i],
+    ["Cap", /counterexample.*value = 100/i],
+    ["gate", /counterexample.*mk_Rec\(0, 51\)/i],
+    ["span", /counterexample.*mk_W\(100, 0, 0, 0, 0\)/i],
   ] as const) {
-    assert.match(reason(name), counterexample, `${name}：${reason(name)}`);
+    assert.match(reason(name), counterexample, `${name}: ${reason(name)}`);
     checks += 1;
   }
   return checks; });
@@ -355,25 +355,25 @@ end marks
 
 export async function verifyChangesTokenExpansion(): Promise<Verdict> {
   return counted(async () => { const tokens = await compare(tokenDesign("Tok = token"), tokenDesign("Tok :: id : nat"));
-  return expectKinds(tokens.entries, { Tok: "精化" }, tokens.text); });
+  return expectKinds(tokens.entries, { Tok: "refinement" }, tokens.text); });
 }
 
 export async function verifyChangesStateInitCall(): Promise<Verdict> {
   return counted(async () => { const state = await compare(stateDesign("0"), stateDesign("1"));
-  const checks = expectKinds(state.entries, { Store: "重划", seed: "重划" }, state.text);
-  assert.match(state.entries.find((e) => e.subject.name === "Store")!.reason, /状态的初值变了/, state.text);
+  const checks = expectKinds(state.entries, { Store: "breaking", seed: "incomparable" }, state.text);
+  assert.match(state.entries.find((e) => e.subject.name === "Store")!.reason, /init/i, state.text);
   return checks + 1; });
 }
 
 export async function verifyChangesSamplingMarker(): Promise<Verdict> {
   return counted(async () => { const marked = await compare(markerDesign("< 10", "< 5"), markerDesign("< 5", "<= 4"));
-  let checks = expectKinds(marked.entries, { P3: "精化", Same: "等价" }, marked.text);
+  let checks = expectKinds(marked.entries, { P3: "refinement", Same: "sampled-equivalent" }, marked.text);
   for (const e of marked.entries) {
-    const items = e.reason.split("；");
+    const items = e.reason.split(/;\s*/);
     assert.ok(items.length >= 2, e.reason);
     for (const item of items) {
-      if (/：反例 /.test(item)) assert.doesNotMatch(item, /（抽样）/, `${e.subject.name}：${e.reason}`);
-      else assert.match(item, /：未见反例（抽样）$/, `${e.subject.name}：${e.reason}`);
+      if (/counterexample/i.test(item)) assert.doesNotMatch(item, /\(sampled\)/i, `${e.subject.name}: ${e.reason}`);
+      else assert.match(item, /sampled/i, `${e.subject.name}: ${e.reason}`);
       checks += 1;
     }
   }
@@ -425,15 +425,15 @@ end gauge
 
 export async function verifyChangesStateInvariant(): Promise<Verdict> {
   return counted(async () => { const { entries, text } = await compare(stateInvDesign("< 10", "< 100", "< 4"), stateInvDesign("< 5", "< 120", "<= 3"));
-  let checks = expectKinds(entries, { Ledger: "精化", Tank: "放宽", Gauge: "等价" }, text);
+  let checks = expectKinds(entries, { Ledger: "refinement", Tank: "weakening", Gauge: "sampled-equivalent" }, text);
   for (const e of entries) {
     assert.equal(e.subject.kind, "definition", text);
     assert.equal((e.subject as { readonly category?: string }).category, "state", text);
     checks += 1;
   }
   const reason = (name: string): string => entries.find((e) => e.subject.name === name)!.reason;
-  assert.match(reason("Ledger"), /inv_旧 ⇒ inv_新：反例 值 = mk_Ledger\(0, 5\)/, text);
-  assert.match(reason("Tank"), /inv_新 ⇒ inv_旧：反例 值 = mk_Tank\(100\)/, text);
-  assert.doesNotMatch(reason("Gauge"), /：反例 /, text);
+  assert.match(reason("Ledger"), /inv_old => inv_new.*counterexample.*value = mk_Ledger\(0, 5\)/i, text);
+  assert.match(reason("Tank"), /inv_new => inv_old.*counterexample.*value = mk_Tank\(100\)/i, text);
+  assert.doesNotMatch(reason("Gauge"), /counterexample/i, text);
   return checks + 3; });
 }

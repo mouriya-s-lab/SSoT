@@ -122,8 +122,8 @@ async function theoryBoardChecks(): Promise<number> {
       const halveEx = previewOf(servedSite, "fn_theory", "halve");
       assert.ok(halveEx.refusals.some((r) => (r.counterexample ?? "").includes("调用 halve(1)")), "pre 配它拒绝的最小输入");
       assert.ok(halveEx.wrongs.some((w) => (w.counterexample ?? "").includes("调用 halve(0)")), "隐式函数 post 配它排除的最近错误结果");
-      assert.equal(operationOf(servedSite, "fn_theory", "pending").examples?.skipped, "未生成例子：函数体尚未规定（is not yet specified），没有可计算的结果");
-      assert.match(operationOf(servedSite, "fn_theory", "applyTwice").examples?.skipped ?? "", /未生成例子：类型 .*不能枚举例子/);
+      assert.equal(operationOf(servedSite, "fn_theory", "pending").examples?.skipped, "函数体尚未规定（is not yet specified），没有可计算的结果");
+      assert.match(operationOf(servedSite, "fn_theory", "applyTwice").examples?.skipped ?? "", /类型 .*不能枚举例子/);
       assert.equal(operationOf(servedSite, "fn_theory", "law_double").isLaw, true);
       assert.equal(operationOf(servedSite, "fn_theory", "law_double").examples, null);
       checks += 10;

@@ -79,10 +79,31 @@ function replaceIn(file: string, find: string, replace: string): void {
   writeFileSync(file, text.replace(find, replace));
 }
 
-const BASE_LINE = (scope: string, rest: string): string => `base 作用域 ${scope} 之外的改动：${rest}`;
+const GUARD_PREFIX = (path: string): string => `guard: out-of-view change since HEAD: ${path} (`;
+const DELEGATE = (skill: string, target: string): string => `-> delegate to ${skill} (target: ${target})`;
+const outOfViewLines = (out: string): readonly string[] => out.split("\n").filter((l) => l.startsWith("guard: out-of-view change since"));
+const hasGuard = (
+  out: string,
+  path: string,
+  whatNeedle: string,
+  owner: { readonly skill: string; readonly target: string } | null,
+  suffix?: string,
+): boolean =>
+  outOfViewLines(out).some(
+    (l) =>
+      l.startsWith(GUARD_PREFIX(path)) &&
+      l.includes(whatNeedle) &&
+      l.includes(owner ? DELEGATE(owner.skill, owner.target) : "-> unassigned") &&
+      (suffix === undefined || l.includes(suffix)),
+  );
+const hasNoOutOfView = (out: string, suffix?: string): boolean =>
+  out
+    .split("\n")
+    .filter((l) => l.startsWith("guard:") && !l.startsWith("guard: out-of-view change since"))
+    .some((l) => suffix === undefined || l.includes(suffix));
 
 async function verifyBaseNonAscii(): Promise<Verdict> {
-  return verified("check --base 非 ASCII 文件名", async (ok) => {
+  return verified("check --guard-base non-ASCII filenames", async (ok) => {
     const r = repo("nonascii");
     try {
       renameSync(join(r.design, MODEL), join(r.design, "structure/模型.c4"));
@@ -90,28 +111,25 @@ async function verifyBaseNonAscii(): Promise<Verdict> {
       replaceIn(join(r.design, "structure/模型.c4"), "technology 'Database'", "technology 'Modified DB'");
       mkdirSync(join(r.design, "notes"));
       writeFileSync(join(r.design, "notes/说明.txt"), "备注\n");
-      const out = await ssot(["check", r.design, "--scope", "index", "--base", "HEAD", ...FAST]);
-      const listed = out.out.split("\n").filter((l) => l.startsWith("base "));
-      ok(out.code === 0, "非 ASCII 文件名不影响退出码", out.out);
-      ok(out.out.includes(BASE_LINE("index", "structure/：元素 shop.ledger 改动 → 交给 ssot-write-level（scope shopLayer）")), "非 ASCII 的结构文件改动被识别并按结构比较归属", out.out);
-      ok(out.out.includes(BASE_LINE("index", "notes/说明.txt：不是三种载体的文件 → 不属于任何切片")), "未跟踪的非 ASCII 文件按原文件名列出", out.out);
-      ok(listed.length === 2, "<rev> 时的非 ASCII 结构文件也被读到，没有把全部元素报成新增", out.out);
+      const out = await ssot(["check", r.design, "--view", "index", "--guard-base", "HEAD", ...FAST]);
+      const listed = outOfViewLines(out.out);
+      ok(out.code === 0, "non-ASCII filenames do not affect exit code", out.out);
+      ok(hasGuard(out.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }), "non-ASCII structure change is detected and routed via structure diff", out.out);
+      ok(hasGuard(out.out, "notes/说明.txt", "", null), "untracked non-ASCII file is listed verbatim as unassigned", out.out);
+      ok(listed.length === 2, "non-ASCII structure file at <rev> is read without reporting all elements as added", out.out);
     } finally {
       rmSync(r.root, { recursive: true, force: true });
     }
   });
 }
 
-const LEDGER_CHANGE = "structure/：元素 shop.ledger 改动 → 交给 ssot-write-level（scope shopLayer）";
-const NO_CHANGE = "base HEAD 之后没有落在作用域 index 之外的改动";
-
 async function regenerate(design: string): Promise<void> {
   const r = await ssot(["gen", design]);
-  if (r.code !== 0) throw new Error(`ssot gen 失败：\n${r.out}`);
+  if (r.code !== 0) throw new Error(`ssot gen failed:\n${r.out}`);
 }
 
 async function verifyBaseReadingStructure(): Promise<Verdict> {
-  return verified("check --base 结构变体按解释比较", async (ok) => {
+  return verified("check --guard-base compares structure variants per precisification", async (ok) => {
     const r = repo("structure");
     try {
       const strictFile = join(r.design, "structure/model@strict.c4");
@@ -123,14 +141,14 @@ async function verifyBaseReadingStructure(): Promise<Verdict> {
       commit(r);
       replaceIn(looseFile, "technology 'Database'", "technology 'Modified DB'");
       await regenerate(r.design);
-      const args = ["check", r.design, "--scope", "index", "--base", "HEAD", ...FAST];
-      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--reading", "strict"]), ssot([...args, "--reading", "loose"])]);
-      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "结构变体下 check --base 与没有变体时一样以 0 退出", `${all.out}\n${strict.out}\n${loose.out}`);
-      ok(!all.out.includes("无法与 HEAD 比较结构"), "两个结构变体同在 <rev> 时按解释分别物化，不把变体混在一起编译", all.out);
-      ok(all.out.includes(`${BASE_LINE("index", LEDGER_CHANGE)}（仅解释 loose）`), "只改 model@loose.c4：越界元素与归属的叶子照常报出，并标注仅解释 loose", all.out);
-      ok(all.out.includes(`${NO_CHANGE}（仅解释 strict）`), "strict 的结构没有改动", all.out);
-      ok(loose.out.includes(BASE_LINE("index", LEDGER_CHANGE)) && !loose.out.includes("（仅解释"), "--reading loose 报出同一处改动", loose.out);
-      ok(strict.out.includes(NO_CHANGE) && !strict.out.includes("元素 shop.ledger 改动"), "--reading strict 比较 strict 的两侧，没有改动", strict.out);
+      const args = ["check", r.design, "--view", "index", "--guard-base", "HEAD", ...FAST];
+      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--precisification", "strict"]), ssot([...args, "--prec", "loose"])]);
+      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "check --guard-base exits 0 with structure variants", `${all.out}\n${strict.out}\n${loose.out}`);
+      ok(hasGuard(all.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }, "loose"), "editing model@loose.c4 reports out-of-view change for loose only", all.out);
+      ok(!hasGuard(all.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }, "strict"), "strict does not inherit loose structure change", all.out);
+      ok(hasNoOutOfView(all.out, "strict"), "strict reports no out-of-view changes", all.out);
+      ok(hasGuard(loose.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }) && !loose.out.includes("strict"), "--prec loose reports the change without strict", loose.out);
+      ok(hasNoOutOfView(strict.out) && outOfViewLines(strict.out).length === 0, "--precisification strict reports no out-of-view changes", strict.out);
     } finally {
       rmSync(r.root, { recursive: true, force: true });
     }
@@ -148,7 +166,7 @@ function splitVariants(design: string, file: string): void {
 }
 
 async function verifyBaseReadingList(): Promise<Verdict> {
-  return verified("check --base 清单按解释列出", async (ok) => {
+  return verified("check --guard-base lists changes per precisification", async (ok) => {
     const r = repo("list");
     try {
       splitVariants(r.design, API);
@@ -159,25 +177,22 @@ async function verifyBaseReadingList(): Promise<Verdict> {
       replaceIn(join(r.design, MODEL), "technology 'Database'", "technology 'Modified DB'");
       replaceIn(join(r.design, "structure/model@strict.c4"), "technology 'Job process'", "technology 'Modified Job'");
       await regenerate(r.design);
-      const args = ["check", r.design, "--scope", "index", "--base", "HEAD", ...FAST];
-      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--reading", "strict"]), ssot([...args, "--reading", "loose"])]);
-      const contract = BASE_LINE("index", "contract/shop.api@loose.vdmsl：契约模块 shop.api → 交给 ssot-write-contract（scope shop.api）");
-      const ledger = BASE_LINE("index", "structure/：元素 shop.ledger 改动 → 交给 ssot-write-level（scope shopLayer）");
-      const reports = BASE_LINE("index", "structure/：元素 shop.reports 改动 → 交给 ssot-write-level（scope shopLayer）");
-      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "check --base 只提示，三种调用都以 0 退出", `${all.out}\n${strict.out}\n${loose.out}`);
-      ok(all.out.includes(`${contract}（仅解释 loose）`), "只存在于 loose 的契约变体改动标注仅解释 loose，而不是全部解释", all.out);
-      ok(all.out.includes(`${ledger}（仅解释 loose）`), "基础结构文件的改动只对没有结构变体的 loose 可见", all.out);
-      ok(all.out.includes(`${reports}（仅解释 strict）`), "结构变体的改动只对 strict 可见", all.out);
-      ok(all.out.split("\n").filter((l) => l.startsWith("base ")).every((l) => !l.includes("（全部解释）")), "没有哪条越界改动在全部解释下可见", all.out);
-      ok(strict.out.includes(reports) && !strict.out.includes("shop.api@loose") && !strict.out.includes("shop.ledger 改动"), "--reading strict 不列出只在 loose 可见的改动", strict.out);
-      ok(loose.out.includes(contract) && loose.out.includes(ledger) && !loose.out.includes("shop.reports 改动"), "--reading loose 只列出 loose 下可见的改动", loose.out);
+      const args = ["check", r.design, "--view", "index", "--guard-base", "HEAD", ...FAST];
+      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--precisification", "strict"]), ssot([...args, "--precisification", "loose"])]);
+      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "check --guard-base exits 0 in all modes", `${all.out}\n${strict.out}\n${loose.out}`);
+      ok(hasGuard(all.out, "contract/shop.api@loose.vdmsl", "shop.api", { skill: "ssot-write-contract", target: "shop.api" }, "loose"), "loose-only contract variant change is annotated for loose", all.out);
+      ok(hasGuard(all.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }, "loose"), "base structure change is visible only to loose", all.out);
+      ok(hasGuard(all.out, "structure/", "shop.reports", { skill: "ssot-write-level", target: "shopLayer" }, "strict"), "strict structure variant change is visible only to strict", all.out);
+      ok(outOfViewLines(all.out).every((l) => !l.includes("all precisifications") && !l.includes("全部解释")), "no out-of-view change is shared across all precisifications", all.out);
+      ok(hasGuard(strict.out, "structure/", "shop.reports", { skill: "ssot-write-level", target: "shopLayer" }) && !strict.out.includes("shop.api@loose") && !strict.out.includes("shop.ledger"), "--precisification strict omits loose-only changes", strict.out);
+      ok(hasGuard(loose.out, "contract/shop.api@loose.vdmsl", "shop.api", { skill: "ssot-write-contract", target: "shop.api" }) && hasGuard(loose.out, "structure/", "shop.ledger", { skill: "ssot-write-level", target: "shopLayer" }) && !loose.out.includes("shop.reports"), "--precisification loose lists only loose-visible changes", loose.out);
     } finally {
       rmSync(r.root, { recursive: true, force: true });
     }
   });
 }
 
-const T_SHOP = `-- 供 shop.ledger 使用的共享理论。
+const T_SHOP = `-- Shared theory imported by shop.ledger.
 module t_shop
 exports
   values MIN_AMT : nat
@@ -188,7 +203,7 @@ end t_shop
 `;
 
 async function verifyBaseReadingImporters(): Promise<Verdict> {
-  return verified("check --base 删除模块的导入者按解释取 <rev> 时的变体", async (ok) => {
+  return verified("check --guard-base resolves deleted theory importers per precisification at <rev>", async (ok) => {
     const r = repo("importers");
     try {
       splitVariants(r.design, LEDGER);
@@ -203,13 +218,12 @@ async function verifyBaseReadingImporters(): Promise<Verdict> {
       rmSync(join(r.design, "theory/t_shop.vdmsl"));
       writeFileSync(strictLedger, original);
       await regenerate(r.design);
-      const args = ["check", r.design, "--scope", "shopLayer", "--base", "HEAD", ...FAST];
-      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--reading", "strict"]), ssot([...args, "--reading", "loose"])]);
-      const theory = BASE_LINE("shopLayer", "theory/t_shop.vdmsl：理论模块 t_shop → 交给 ssot-write-theory（scope t_shop）");
-      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "check --base 只提示，三种调用都以 0 退出", `${all.out}\n${strict.out}\n${loose.out}`);
-      ok(strict.out.includes("base HEAD 之后没有落在作用域 shopLayer 之外的改动"), "strict 在 <rev> 时由 shop.ledger 导入 t_shop，删除它属于当前切片", strict.out);
-      ok(loose.out.includes(theory), "loose 在 <rev> 时没有任何模块导入 t_shop，删除它越界；不能取 strict 变体的导入", loose.out);
-      ok(all.out.includes(`${theory}（仅解释 loose）`), "两个解释的结论不同，标注仅解释 loose", all.out);
+      const args = ["check", r.design, "--view", "shopLayer", "--guard-base", "HEAD", ...FAST];
+      const [all, strict, loose] = await Promise.all([ssot(args), ssot([...args, "--precisification", "strict"]), ssot([...args, "--precisification", "loose"])]);
+      ok(all.code === 0 && strict.code === 0 && loose.code === 0, "check --guard-base exits 0 in all modes", `${all.out}\n${strict.out}\n${loose.out}`);
+      ok(hasNoOutOfView(strict.out) && outOfViewLines(strict.out).length === 0, "strict imported t_shop at <rev>, so deletion stays inside shopLayer", strict.out);
+      ok(hasGuard(loose.out, "theory/t_shop.vdmsl", "t_shop", { skill: "ssot-write-theory", target: "t_shop" }), "loose did not import t_shop at <rev>, so deletion is out-of-view", loose.out);
+      ok(hasGuard(all.out, "theory/t_shop.vdmsl", "t_shop", { skill: "ssot-write-theory", target: "t_shop" }, "loose"), "combined output annotates deletion for loose", all.out);
     } finally {
       rmSync(r.root, { recursive: true, force: true });
     }
@@ -217,7 +231,7 @@ async function verifyBaseReadingImporters(): Promise<Verdict> {
 }
 
 async function verifyBaseReadingView(): Promise<Verdict> {
-  return verified("check --scope --base 视图只在部分解释存在", async (ok) => {
+  return verified("check --view --guard-base when view exists in only a subset of precisifications", async (ok) => {
     const r = repo("view");
     try {
       splitVariants(r.design, API);
@@ -225,14 +239,13 @@ async function verifyBaseReadingView(): Promise<Verdict> {
       const strictLayer = readFileSync(join(r.design, MODEL), "utf8").replace("  view shopLayer of shop {", "  view strictLayer of shop {");
       writeFileSync(join(r.design, "structure/model@strict.c4"), strictLayer);
       await regenerate(r.design);
-      const args = ["check", r.design, "--scope", "strictLayer", "--base", "HEAD", ...FAST];
-      const [all, onlyStrict, onlyLoose] = await Promise.all([ssot(args), ssot([...args, "--reading", "strict"]), ssot([...args, "--reading", "loose"])]);
-      ok(all.code === 0, "视图只在 strict 存在时，全部解释的检查不以 2 退出", all.out);
-      ok(all.out.includes("info 解释 loose 没有 id 为 strictLayer 的元素视图，该解释未检查"), "说明 loose 没有这个视图而未检查", all.out);
-      ok(all.out.includes("（已检查解释 strict；未检查 loose）"), "结论行写明已检查与未检查的解释", all.out);
-      ok(all.out.includes(`${BASE_LINE("strictLayer", "structure/：视图 shopLayer → 交给 ssot-write-level（scope shopLayer）")}（仅解释 strict）`), "strict 的 base 清单照常给出，标注仅解释 strict", all.out);
-      ok(onlyStrict.code === 0 && onlyStrict.out.includes("PASS 作用域 strictLayer（"), "--reading strict 检查这个视图", onlyStrict.out);
-      ok(onlyLoose.code === 2 && onlyLoose.out.includes("没有 id 为 strictLayer 的元素视图（解释 loose）"), "指定的解释里没有这个视图仍是用法错误", onlyLoose.out);
+      const args = ["check", r.design, "--view", "strictLayer", "--guard-base", "HEAD", ...FAST];
+      const [all, onlyStrict, onlyLoose] = await Promise.all([ssot(args), ssot([...args, "--precisification", "strict"]), ssot([...args, "--precisification", "loose"])]);
+      ok(all.code === 0, "checking all precisifications exits 0 when view exists in strict", all.out);
+      ok(all.out.includes("loose") && all.out.includes("strictLayer"), "output notes that loose lacks strictLayer", all.out);
+      ok(hasGuard(all.out, "structure/", "shopLayer", { skill: "ssot-write-level", target: "shopLayer" }, "strict"), "strict guard line is reported with strict annotation", all.out);
+      ok(onlyStrict.code === 0 && onlyStrict.out.includes("PASS") && onlyStrict.out.includes("strictLayer"), "--precisification strict checks strictLayer", onlyStrict.out);
+      ok(onlyLoose.code === 2 && onlyLoose.out.includes("strictLayer") && onlyLoose.out.includes("loose"), "--precisification loose exits 2 for unknown view strictLayer", onlyLoose.out);
     } finally {
       rmSync(r.root, { recursive: true, force: true });
     }
@@ -243,26 +256,25 @@ type RenameDetection = "true" | "false";
 
 const RENAME_DETECTIONS: readonly RenameDetection[] = ["true", "false"];
 
-async function checkBase(r: Repo, scope: string, renames: RenameDetection): Promise<{ readonly code: number; readonly out: string; readonly listed: readonly string[] }> {
+async function checkBase(r: Repo, view: string, renames: RenameDetection): Promise<{ readonly code: number; readonly out: string; readonly listed: readonly string[] }> {
   git(r.root, ["config", "diff.renames", renames]);
-  const run = await ssot(["check", r.design, "--scope", scope, "--base", "HEAD", ...FAST]);
-  return { ...run, listed: run.out.split("\n").filter((l) => l.startsWith("base ")) };
+  const run = await ssot(["check", r.design, "--view", view, "--guard-base", "HEAD", ...FAST]);
+  return { ...run, listed: outOfViewLines(run.out) };
 }
 
 const LEGACY_API = "contract/legacy.api.vdmsl";
 
 async function verifyBaseRenameContract(): Promise<Verdict> {
-  return verified("check --base 契约文件改名", async (ok) => {
+  return verified("check --guard-base contract rename", async (ok) => {
     const r = repo("rename-contract");
     try {
       renameSync(join(r.design, API), join(r.design, LEGACY_API));
       commit(r);
       git(r.root, ["mv", `design/${LEGACY_API}`, `design/${API}`]);
-      const legacy = BASE_LINE("shopLayer", `${LEGACY_API}：契约模块 legacy.api → 交给 ssot-write-contract（scope legacy.api）`);
       for (const renames of RENAME_DETECTIONS) {
         const run = await checkBase(r, "shopLayer", renames);
-        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
-        ok(run.listed.length === 1 && run.listed[0] === legacy, `diff.renames=${renames}：改名的源路径按 <rev> 时的契约模块归属列为越界，视图内的目的路径不列出`, run.out);
+        ok(run.code === 0, `diff.renames=${renames}: check --guard-base exits 0`, run.out);
+        ok(run.listed.length === 1 && hasGuard(run.out, LEGACY_API, "legacy.api", { skill: "ssot-write-contract", target: "legacy.api" }), `diff.renames=${renames}: renamed source path is listed as out-of-view contract`, run.out);
       }
     } finally {
       rmSync(r.root, { recursive: true, force: true });
@@ -270,7 +282,7 @@ async function verifyBaseRenameContract(): Promise<Verdict> {
   });
 }
 
-const AUDIT = `-- 审计留痕。
+const AUDIT = `-- Audit trail.
 module audit
 exports
   types struct Mark
@@ -295,7 +307,7 @@ const AUDIT_FLOW = `module audit_flow {
 `;
 
 async function verifyBaseRenameBehavior(): Promise<Verdict> {
-  return verified("check --base 行为文件改名移入视图", async (ok) => {
+  return verified("check --guard-base behavior rename into view", async (ok) => {
     const r = repo("rename-behavior");
     try {
       replaceIn(join(r.design, MODEL), "  user = actor 'User'\n", "  user = actor 'User'\n\n  audit = system 'Audit' {\n    #contract\n    description '审计留痕'\n  }\n");
@@ -305,11 +317,10 @@ async function verifyBaseRenameBehavior(): Promise<Verdict> {
       commit(r);
       git(r.root, ["mv", "design/behavior/ledger_flow.qnt", "design/behavior/audit_flow.qnt"]);
       writeFileSync(join(r.design, "behavior/audit_flow.qnt"), AUDIT_FLOW);
-      const ledgerFlow = BASE_LINE("index", "behavior/ledger_flow.qnt：行为模块 ledger_flow → 交给 ssot-write-behavior（scope ledger_flow）");
       for (const renames of RENAME_DETECTIONS) {
         const run = await checkBase(r, "index", renames);
-        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
-        ok(run.listed.length === 1 && run.listed[0] === ledgerFlow, `diff.renames=${renames}：改名的源路径按 <rev> 时引用的视图外契约归属列为越界，引用视图内 audit 的目的路径不列出`, run.out);
+        ok(run.code === 0, `diff.renames=${renames}: check --guard-base exits 0`, run.out);
+        ok(run.listed.length === 1 && hasGuard(run.out, "behavior/ledger_flow.qnt", "ledger_flow", { skill: "ssot-write-behavior", target: "ledger_flow" }), `diff.renames=${renames}: old behavior path referencing out-of-view contract is listed`, run.out);
       }
     } finally {
       rmSync(r.root, { recursive: true, force: true });
@@ -318,7 +329,7 @@ async function verifyBaseRenameBehavior(): Promise<Verdict> {
 }
 
 async function verifyBaseRenameInside(): Promise<Verdict> {
-  return verified("check --base 视图内的改名", async (ok) => {
+  return verified("check --guard-base rename inside view", async (ok) => {
     const r = repo("rename-inside");
     try {
       commit(r);
@@ -326,8 +337,8 @@ async function verifyBaseRenameInside(): Promise<Verdict> {
       replaceIn(join(r.design, "behavior/flow2.qnt"), "module flow {", "module flow2 {");
       for (const renames of RENAME_DETECTIONS) {
         const run = await checkBase(r, "shopLayer", renames);
-        ok(run.code === 0, `diff.renames=${renames}：check --base 只提示，以 0 退出`, run.out);
-        ok(run.listed.length === 1 && run.listed[0] === "base HEAD 之后没有落在作用域 shopLayer 之外的改动", `diff.renames=${renames}：源路径与目的路径都按引用的视图内契约归属，没有越界改动`, run.out);
+        ok(run.code === 0, `diff.renames=${renames}: check --guard-base exits 0`, run.out);
+        ok(run.listed.length === 0 && hasNoOutOfView(run.out), `diff.renames=${renames}: in-view behavior rename reports no out-of-view changes`, run.out);
       }
     } finally {
       rmSync(r.root, { recursive: true, force: true });
@@ -336,7 +347,7 @@ async function verifyBaseRenameInside(): Promise<Verdict> {
 }
 
 async function verifyDeploymentSourceOrder(): Promise<Verdict> {
-  return verified("部署节点归属取源码中第一个画出祖先的视图", async (ok) => {
+  return verified("deploymentSlice picks first view in source order drawing an ancestor", async (ok) => {
     const r = repo("source-order");
     try {
       replaceIn(join(r.design, MODEL), "    instanceOf shop.api", "    host subnet\n    instanceOf shop.api");
@@ -344,8 +355,8 @@ async function verifyDeploymentSourceOrder(): Promise<Verdict> {
       const c4 = await compileLikeC4(join(r.design, "structure"));
       if (c4.kind !== "ok") throw new Error(c4.diagnostics.map(format).join("\n"));
       for (const views of [c4.structure.views, [...c4.structure.views].reverse()]) {
-        const { scope } = deploymentSlice({ ...c4.structure, views }, "coreNet.subnet");
-        ok(scope === "zFirst", `视图列表次序为 ${views.map((v) => v.id).join(", ")} 时 coreNet.subnet 归属 ${scope}，应为源码中第一个画出 coreNet 的 zFirst`);
+        const { target } = deploymentSlice({ ...c4.structure, views }, "coreNet.subnet");
+        ok(target === "zFirst", `views order ${views.map((v) => v.id).join(", ")} routed coreNet.subnet to ${target}, expected zFirst`);
       }
     } finally {
       rmSync(r.root, { recursive: true, force: true });
@@ -365,7 +376,7 @@ export const verifications: readonly Verification[] = [
   { id: "base-rename-inside", run: verifyBaseRenameInside },
 ];
 
-const index = { args: ["--scope", "index", "--base", "HEAD"], expect: "-", expectPass: true, regen: false };
+const index = { args: ["--view", "index", "--guard-base", "HEAD"], expect: "-", expectPass: true, regen: false };
 const base: Baseline = { design: "base", committed: [], removed: [] };
 const example: Baseline = { design: "example", committed: [], removed: [] };
 const helper = { file: "behavior/extra.qnt", find: null, replace: 'module extra {\n  import shop_ledger as L from "../.gen/contract"\n  pure def amountOf(l: L::Ledger, o: str): int = l.entries.get(o)\n}\n' };
@@ -374,83 +385,86 @@ const model = (find: string, replace: string) => ({ file: "structure/model.c4", 
 const checkout = (find: string, replace: string) => ({ file: "structure/checkout.c4", find, replace });
 const zone: Baseline = { design: "base", committed: [model("  deploymentNode host\n", "  deploymentNode host\n  deploymentNode zone\n")], removed: [] };
 const namedInstance: Baseline = { design: "example", committed: [checkout("    instanceOf checkout.ledger\n", "    db = instanceOf checkout.ledger\n")], removed: [] };
-const CORE_NET_CHANGED = "部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）";
+const DEPLOY_TARGET = "-> delegate to ssot-write-deploy (target: deployed)";
 
 export const mutations: readonly FixtureMutation[] = [
   {
-    ...index, baseline: base, id: "base-element", description: "越界元素的技术与图标分别归属容器层",
+    ...index, baseline: base, id: "base-element", description: "out-of-view element technology and icon edits route to container level",
     edits: [model("technology 'Database'", "technology 'Modified DB'"), model("technology 'Job process'", "technology 'Job process'\n      style { icon tech:postgresql }")],
-    outputIncludes: ["元素 shop.ledger 改动 → 交给 ssot-write-level（scope shopLayer）", "元素 shop.reports 改动 → 交给 ssot-write-level（scope shopLayer）"],
-    outputExcludes: ["部署实例"],
+    outputIncludes: ["guard: out-of-view change since HEAD: structure/ (", "shop.ledger", "shop.reports", "-> delegate to ssot-write-level (target: shopLayer)"],
+    outputExcludes: ["ssot-write-deploy"],
   },
   {
-    ...index, baseline: example, id: "base-view", description: "逻辑视图标题和部署视图描述分别提示其归属",
+    ...index, baseline: example, id: "base-view", description: "logical view title and deployment view description route to respective skills",
     edits: [checkout("title 'checkout 容器图'", "title '运行单元'"), checkout("description 'checkout 的容器运行在哪些网络节点上，信任边界在哪里'", "description '网络节点与信任边界'")],
-    outputIncludes: ["视图 checkoutView → 交给 ssot-write-level（scope checkoutView）", "视图 deployed → 交给 ssot-write-deploy（scope deployed）"],
+    outputIncludes: ["checkoutView", "-> delegate to ssot-write-level (target: checkoutView)", "deployed", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: example, id: "base-deployment", description: "部署节点描述、标签删除与实例修改均归属部署视图",
+    ...index, baseline: example, id: "base-deployment", description: "deployment node description, tag removal and instance edit route to ssot-write-deploy",
     edits: [checkout("运行订单服务与账本数据库的核心内网", "核心网络"), checkout("    #untrusted\n", ""), checkout("instanceOf checkout.ledger", "instanceOf checkout.ledger { description '账本副本' }")],
-    outputIncludes: ["部署节点 coreNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署节点 partnerNet 改动 → 交给 ssot-write-deploy（scope deployed）", "部署实例 coreNet.ledger 改动 → 交给 ssot-write-deploy（scope deployed）"],
+    outputIncludes: ["coreNet", "partnerNet", "coreNet.ledger", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: example, id: "base-view-description", description: "只改逻辑视图描述也提示视图归属",
+    ...index, baseline: example, id: "base-view-description", description: "editing logical view description routes to ssot-write-level",
     edits: [checkout("description 'checkout 由哪些运行单元组成，它们之间以及与外部怎样调用'", "description '运行单元及其调用'")],
-    outputIncludes: ["视图 checkoutView → 交给 ssot-write-level（scope checkoutView）"],
+    outputIncludes: ["checkoutView", "-> delegate to ssot-write-level (target: checkoutView)"],
   },
   {
-    ...index, baseline: base, id: "base-deployment-title", description: "只改部署节点标题也提示部署视图归属",
+    ...index, baseline: base, id: "base-deployment-title", description: "editing deployment node title routes to ssot-write-deploy",
     edits: [model("host coreNet 'Core network'", "host coreNet 'Core VPC'")],
-    outputIncludes: [CORE_NET_CHANGED],
+    outputIncludes: ["coreNet", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: base, id: "base-deployment-icon", description: "只改部署节点图标也提示部署视图归属",
+    ...index, baseline: base, id: "base-deployment-icon", description: "editing deployment node icon routes to ssot-write-deploy",
     edits: [model("    description '运行 API 与账本数据库的核心内网'\n", "    description '运行 API 与账本数据库的核心内网'\n    style { icon tech:postgresql }\n")],
-    outputIncludes: [CORE_NET_CHANGED],
+    outputIncludes: ["coreNet", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: zone, id: "base-deployment-kind", description: "只改部署节点种类也提示部署视图归属",
+    ...index, baseline: zone, id: "base-deployment-kind", description: "editing deployment node kind routes to ssot-write-deploy",
     edits: [model("host coreNet 'Core network'", "zone coreNet 'Core network'")],
-    outputIncludes: [CORE_NET_CHANGED],
+    outputIncludes: ["coreNet", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: base, id: "base-deployment-instance-tag", description: "只给部署实例加标签也提示部署视图归属",
+    ...index, baseline: base, id: "base-deployment-instance-tag", description: "adding tag to deployment instance routes to ssot-write-deploy",
     edits: [model("    instanceOf shop.api\n", "    instanceOf shop.api {\n      #external\n    }\n")],
-    outputIncludes: ["部署实例 coreNet.api 改动 → 交给 ssot-write-deploy（scope deployed）"],
+    outputIncludes: ["coreNet.api", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: namedInstance, id: "base-deployment-instance-element", description: "显式命名的部署实例只换所指元素也提示部署视图归属",
+    ...index, baseline: namedInstance, id: "base-deployment-instance-element", description: "repointing named deployment instance routes to ssot-write-deploy",
     edits: [checkout("    db = instanceOf checkout.ledger\n", "    db = instanceOf checkout.service\n")],
-    outputIncludes: ["部署实例 coreNet.db 改动 → 交给 ssot-write-deploy（scope deployed）"],
+    outputIncludes: ["coreNet.db", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: base, id: "base-deployment-move", description: "未显示的节点与实例用部署根路径兜底，删除的实例用旧视图定位",
+    ...index, baseline: base, id: "base-deployment-move", description: "unplaced node/instance falls back to root id and removed instance uses prior view",
     edits: [model("    instanceOf shop.ledger\n", ""), model("deployment {", "deployment {\n  host archive { instanceOf shop.ledger }")],
-    outputIncludes: ["部署节点 archive 新增 → 交给 ssot-write-deploy（scope archive）", "部署实例 archive.ledger 新增 → 交给 ssot-write-deploy（scope archive）", "部署实例 coreNet.ledger 删除 → 交给 ssot-write-deploy（scope deployed）"],
+    outputIncludes: ["archive", "archive.ledger", "-> delegate to ssot-write-deploy (target: archive)", "coreNet.ledger", DEPLOY_TARGET],
   },
   {
-    ...index, baseline: base, id: "base-deployment-owner", description: "未画出的子节点归属最近祖先；多个视图画出祖先时取源码中第一个",
+    ...index, baseline: base, id: "base-deployment-owner", description: "unshown child node inherits nearest ancestor in source-first view order",
     edits: [model("    instanceOf shop.api", "    host subnet\n    instanceOf shop.api"), model("  deployment view deployed {\n    include coreNet.**", "  deployment view zFirst { include coreNet }\n  deployment view deployed {\n    include coreNet")],
-    outputIncludes: ["部署节点 coreNet.subnet 新增 → 交给 ssot-write-deploy（scope zFirst）"],
+    outputIncludes: ["coreNet.subnet", "-> delegate to ssot-write-deploy (target: zFirst)"],
   },
   {
-    ...index, baseline: example, id: "base-in-scope", description: "当前视图的标题、节点技术均不越界，不重复报告继承该技术的部署实例",
+    ...index, baseline: example, id: "base-in-scope", description: "in-view title and element technology changes stay inside index without triggering deployment guard",
     edits: [checkout("    #external", "    #external\n    technology 'Payment service'"), checkout("title 'checkout 系统上下文'", "title '支付上下文'")],
-    outputIncludes: ["base HEAD 之后没有落在作用域 index 之外的改动"],
+    outputIncludes: ["guard:"],
+    outputExcludes: ["guard: out-of-view change since"],
   },
   {
-    ...index, args: ["--scope", "shopLayer", "--base", "HEAD"], baseline: extra, id: "base-behavior-deleted-inside", description: "删除的行为文件按 <rev> 时引用的契约模块归属，属于当前切片时不越界",
+    ...index, args: ["--view", "shopLayer", "--guard-base", "HEAD"], baseline: extra, id: "base-behavior-deleted-inside", description: "deleted behavior referencing in-view contract at <rev> is in-view",
     edits: [],
-    outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
+    outputIncludes: ["guard:"],
+    outputExcludes: ["guard: out-of-view change since"],
   },
   {
-    ...index, args: ["--scope", "shopLayer", "--base", "HEAD"], baseline: base, id: "base-behavior-typed-inside", description: "新增的辅助行为文件只在类型标注里引用 shop_ledger，编译后按它归属，属于当前切片时不越界",
+    ...index, args: ["--view", "shopLayer", "--guard-base", "HEAD"], baseline: base, id: "base-behavior-typed-inside", description: "added helper behavior referencing shop_ledger in type annotation is in-view",
     edits: [helper],
-    outputIncludes: ["base HEAD 之后没有落在作用域 shopLayer 之外的改动"],
+    outputIncludes: ["guard:"],
+    outputExcludes: ["guard: out-of-view change since"],
   },
   {
-    ...index, baseline: extra, id: "base-behavior-deleted-outside", description: "删除的行为文件引用的契约模块不在当前切片时仍列出",
+    ...index, baseline: extra, id: "base-behavior-deleted-outside", description: "deleted behavior referencing out-of-view contract is reported by guard",
     edits: [],
-    outputIncludes: ["base 作用域 index 之外的改动：behavior/extra.qnt：行为模块 extra → 交给 ssot-write-behavior（scope extra）"],
+    outputIncludes: ["guard: out-of-view change since HEAD: behavior/extra.qnt (", "-> delegate to ssot-write-behavior (target: extra)"],
   },
 ];

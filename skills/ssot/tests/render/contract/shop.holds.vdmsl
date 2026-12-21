@@ -1,4 +1,4 @@
--- 例子图夹具：锁库与释放互斥；reserve 在未释放时可接纳也可拒绝，mint 给出新的锁库身份。
+-- 示例夹具：锁库与释放互斥；reserve 在未释放时可接纳也可拒绝，mint 给出新的锁库标识。
 module shop_holds
 exports
   types

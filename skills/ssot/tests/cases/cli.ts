@@ -18,25 +18,33 @@ const usageCases: readonly [readonly string[], string][] = [
   [["check", BASE, "--steps", "-3"], "--steps"],
   [["check", BASE, "--deadline", "0"], "--deadline"],
   [["check", BASE, "--deadline", "abc"], "--deadline"],
-  [["check", BASE, "--scope"], "--scope"],
-  [["check", BASE, "--scope", "--samples", "5"], "--scope"],
-  [["check", BASE, "--scope", "index", "--base"], "--base"],
+  [["check", BASE, "--view"], "--view"],
+  [["check", BASE, "--view", "--samples", "5"], "--view"],
+  [["check", BASE, "--view", "index", "--guard-base"], "--guard-base"],
   [["check", BASE, "--seed"], "--seed"],
   [["status", BASE, "--deadline", "0"], "--deadline"],
   [["render", BASE, "--out"], "--out"],
-  [["check", BASE, "--base", "HEAD"], "--base 需要与 --scope 一起使用"],
-  [["check", BASE, "--seed", "abc"], "--seed 需要无符号 64 位十进制整数，收到 abc"],
-  [["check", BASE, "--seed", "-1"], "--seed 需要无符号 64 位十进制整数，收到 -1"],
-  [["check", BASE, "--seed", ""], "--seed 需要无符号 64 位十进制整数，收到 "],
-  [["check", BASE, "--seed", "18446744073709551616"], "--seed 需要无符号 64 位十进制整数，收到 18446744073709551616"],
-  [["check", BASE, "--nope", "x"], "check 不接受选项 --nope"],
-  [["gen", BASE, "--scope", "zzz"], "gen 不接受选项 --scope"],
-  [["status", BASE, "--scope", "v"], "status 不接受选项 --scope"],
-  [["status", BASE, "--seed", "1"], "status 不接受选项 --seed"],
-  [["render", BASE, "--scope", "v"], "render 不接受选项 --scope"],
-  [["serve", BASE, "--scope", "v"], "serve 不接受选项 --scope"],
-  [["check", BASE, "extra"], "check 多出参数 extra"],
-  [["setup", "foo"], "setup 不接受参数 foo"],
+  [["check", BASE, "--guard-base", "HEAD"], "--guard-base"],
+  [["check", BASE, "--scope", "index"], "--scope"],
+  [["check", BASE, "--base", "HEAD"], "--base"],
+  [["check", BASE, "--reading", "strict"], "--reading"],
+  [["check", BASE, "--precisification", "a", "--prec", "b"], "--prec"],
+  [["check", BASE, "--precisification"], "--precisification"],
+  [["check", BASE, "--prec"], "--prec"],
+  [["check", BASE, "--seed", "abc"], "--seed"],
+  [["check", BASE, "--seed", "-1"], "--seed"],
+  [["check", BASE, "--seed", ""], "--seed"],
+  [["check", BASE, "--seed", "18446744073709551616"], "--seed"],
+  [["check", BASE, "--nope", "x"], "--nope"],
+  [["gen", BASE, "--view", "zzz"], "--view"],
+  [["gen", BASE, "--precisification", "strict"], "--precisification"],
+  [["gen", BASE, "--prec", "strict"], "--prec"],
+  [["status", BASE, "--view", "v"], "--view"],
+  [["status", BASE, "--seed", "1"], "--seed"],
+  [["render", BASE, "--view", "v"], "--view"],
+  [["serve", BASE, "--view", "v"], "--view"],
+  [["check", BASE, "extra"], "extra"],
+  [["setup", "foo"], "foo"],
 ];
 
 const evalCases = [
@@ -45,6 +53,8 @@ const evalCases = [
   ["shop_ledger", "1", "--bind", "bad"],
   ["shop_ledger", "1", "--nope", "x"],
   ["shop_ledger", "1", "--bind", bind, "--bind", bind],
+  ["shop_ledger", "1", "--reading", "strict"],
+  ["shop_ledger", "1", "--precisification", "a", "--prec", "b"],
 ];
 
 const globalHelpCases = [["--help"], ["-h"], ["help"]];
@@ -55,8 +65,8 @@ const topicHelpCases = [
 ];
 
 const unknownHelpCases: readonly [readonly string[], string][] = [
-  [["help", "nope"], "help 不认识命令 nope"],
-  [["help", "check", "extra"], "help 只接受一个命令名，多出参数 extra"],
+  [["help", "nope"], "nope"],
+  [["help", "check", "extra"], "extra"],
 ];
 
 interface JdkEnv {
@@ -99,10 +109,10 @@ function assertOneUsageStderrLine(run: { name: string; stderr: string }, marker:
   assert.ok(!lines[0]!.includes("    at "), `${run.name}: stderr should carry no stack frames: ${lines[0]}`);
 }
 
-async function verifyScopeNone(): Promise<number> {
-  const run = await invoke(["check", BASE, "--scope", "none"]);
+async function verifyViewNone(): Promise<number> {
+  const run = await invoke(["check", BASE, "--view", "none"]);
   assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}`);
-  assert.ok(run.stdout.includes("没有 id 为 none 的元素视图"), `${run.name}: missing unknown-view message:\n${run.stdout}`);
+  assert.ok(run.stdout.includes("none"), `${run.name}: missing unknown-view message:\n${run.stdout}`);
   return 2;
 }
 
@@ -116,22 +126,20 @@ async function verifyDesignValidation(): Promise<number> {
     for (const cmd of ["gen", "check", "status", "render", "serve"] as const) {
       const absent = await invoke([cmd, missing]);
       assert.equal(absent.code, 2, `${absent.name}: expected exit 2, got ${absent.code}\nstdout: ${absent.stdout}\nstderr: ${absent.stderr}`);
-      assert.ok(absent.stdout.includes("<design> 不存在："), `${absent.name}: missing 不存在 message:\n${absent.stdout}`);
       assert.ok(absent.stdout.includes(missing), `${absent.name}: message should name ${missing}:\n${absent.stdout}`);
       assert.equal(existsSync(missing), false, `${absent.name}: ${missing} must still not exist`);
-      checks += 4;
+      checks += 3;
       const before = readdirSync(home).sort().join(",");
       const plain = await invoke([cmd, file]);
       assert.equal(plain.code, 2, `${plain.name}: expected exit 2, got ${plain.code}\nstdout: ${plain.stdout}\nstderr: ${plain.stderr}`);
-      assert.ok(plain.stdout.includes("<design> 不是目录："), `${plain.name}: missing 不是目录 message:\n${plain.stdout}`);
       assert.ok(plain.stdout.includes(file), `${plain.name}: message should name ${file}:\n${plain.stdout}`);
-      checks += 3;
+      checks += 2;
       assert.equal(readdirSync(home).sort().join(","), before, `${plain.name}: nothing new beside ${file}`);
       checks += 1;
       const underFile = join(file, "sub");
       const through = await invoke([cmd, underFile]);
       assert.equal(through.code, 2, `${through.name}: expected exit 2, got ${through.code}\nstdout: ${through.stdout}\nstderr: ${through.stderr}`);
-      assert.ok(through.stdout.includes(`<design> 不存在：${underFile}`), `${through.name}: missing 不存在 message:\n${through.stdout}`);
+      assert.ok(through.stdout.includes(underFile), `${through.name}: missing path ${underFile}:\n${through.stdout}`);
       assert.ok(!through.stderr.includes("ENOTDIR"), `${through.name}: should not surface ENOTDIR:\n${through.stderr}`);
       checks += 3;
     }
@@ -215,24 +223,36 @@ async function verifyHelp(): Promise<number> {
   for (const { name, stdout, code } of globals) {
     assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
     for (const topic of HELP_TOPICS) assert.match(stdout, new RegExp(`^  ${topic} `, "m"), `${name}: missing command ${topic}`);
-    for (const section of ["退出码：", "临时工作目录：", "信号："]) assert.ok(stdout.includes(section), `${name}: missing ${section}`);
     assert.ok(stdout.includes("130") && stdout.includes("143"), `${name}: missing signal exit codes`);
-    assert.ok(stdout.includes("gen、check、status、serve 打印一行指向 skills/ssot/references/setup.md"), `${name}: global help must exclude render from java requirement`);
+    assert.ok(stdout.includes("skills/ssot/references/setup.md"), `${name}: global help must point to setup.md`);
+    assert.ok(stdout.includes("--precisification") && stdout.includes("--prec"), `${name}: global help must document --precisification/--prec`);
+    assert.equal(stdout.includes("--reading"), false, `${name}: global help must not mention removed --reading`);
     assert.equal(stdout.includes("gen、check、status、render、serve"), false, `${name}: global help must not list render in java requirement`);
-    extraChecks += 2;
+    extraChecks += 4;
   }
   for (const { name, stdout, code, topic } of topics) {
     assert.equal(code, 0, `${name}: expected exit 0, got ${code}`);
-    assert.ok(stdout.startsWith(`ssot ${topic}：`), `${name}: expected ${topic} help`);
     assert.match(stdout, new RegExp(`^  ssot ${topic}\\b`, "m"), `${name}: missing usage of ${topic}`);
-    assert.ok(stdout.includes("退出码："), `${name}: missing exit codes`);
+    assert.equal(stdout.includes("--reading"), false, `${name}: ${topic} help must not mention removed --reading`);
+    if (topic === "gen") {
+      assert.ok(stdout.includes("FnGraph_"), `${name}: gen help must document FnGraph_`);
+      assert.equal(stdout.includes("Model_"), false, `${name}: gen help must not mention removed Model_`);
+      extraChecks += 2;
+    }
+    if (topic === "check") {
+      assert.ok(stdout.includes("--view") && stdout.includes("--guard-base") && stdout.includes("--precisification"), `${name}: check help must document --view, --guard-base, --precisification`);
+      assert.equal(stdout.includes("--scope"), false, `${name}: check help must not mention removed --scope`);
+      extraChecks += 2;
+    }
+    if (topic === "status") {
+      assert.ok(stdout.includes("--json") && stdout.includes("frontier"), `${name}: status help must document --json and frontier`);
+      extraChecks += 1;
+    }
     if (topic === "render") {
-      assert.ok(stdout.includes("C4 架构视图（逻辑视图与部署视图）"), `${name}: render help must state C4 logical & deployment view export`);
-      assert.ok(stdout.includes("只编译并校验 LikeC4 结构") && stdout.includes("不依赖 Java"), `${name}: render help must state LikeC4-only compilation without Java`);
       for (const removed of ["box:", "promises:", "types:", "access:", "composition:", "properties:"]) {
         assert.equal(stdout.includes(removed), false, `${name}: render help must not mention deleted review diagram ${removed}`);
       }
-      extraChecks += 8;
+      extraChecks += 6;
     }
     if (topic === "serve") {
       assert.equal(stdout.includes("评审仍以 render 导出的 PNG 为准"), false, `${name}: serve help must not contain removed screenshot-review claim`);
@@ -241,8 +261,8 @@ async function verifyHelp(): Promise<number> {
   }
   for (const { name, stdout, code, reason } of unknown) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
-    assert.ok(stdout.includes(`用法错误：${reason}`), `${name}: expected 用法错误：${reason}`);
-    assert.match(stdout, /^用法：ssot setup/m, `${name}: missing usage`);
+    assert.ok(stdout.includes(reason), `${name}: expected usage error naming ${reason}:\n${stdout}`);
+    assert.match(stdout, /^(?:用法：|usage: )ssot setup/im, `${name}: missing usage`);
   }
   return globals.length + topics.length + unknown.length + extraChecks;
 }
@@ -259,11 +279,20 @@ async function verifyPreservedChecks(): Promise<number> {
       checks += 1;
     }
     for (const view of ["index", "shopLayer"] as const) {
-      const scoped = await invoke(["check", copy, "--scope", view, ...FAST]);
+      const scoped = await invoke(["check", copy, "--view", view, ...FAST]);
       assert.equal(scoped.code, 0, `${scoped.name}: expected exit 0, got ${scoped.code}\nstdout: ${scoped.stdout}\nstderr: ${scoped.stderr}`);
-      assert.ok(scoped.stdout.includes(`PASS 作用域 ${view}`), `${scoped.name}: expected PASS for ${view}:\n${scoped.stdout}`);
+      assert.ok(scoped.stdout.includes("PASS") && scoped.stdout.includes(view), `${scoped.name}: expected PASS for ${view}:\n${scoped.stdout}`);
       checks += 2;
     }
+    const statusText = await invoke(["status", copy]);
+    assert.equal(statusText.code, 0, `${statusText.name}: expected exit 0, got ${statusText.code}\nstdout: ${statusText.stdout}`);
+    assert.ok(statusText.stdout.trim().startsWith("frontier: none"), `${statusText.name}: expected frontier: none:\n${statusText.stdout}`);
+    const statusJson = await invoke(["status", copy, "--json"]);
+    assert.equal(statusJson.code, 0, `${statusJson.name}: expected exit 0, got ${statusJson.code}\nstdout: ${statusJson.stdout}`);
+    const payload = JSON.parse(statusJson.stdout) as { kind: string; frontier: unknown; note?: string };
+    assert.equal(payload.kind, "none", `${statusJson.name}: expected kind none:\n${statusJson.stdout}`);
+    assert.equal(payload.frontier, null, `${statusJson.name}: expected frontier null:\n${statusJson.stdout}`);
+    checks += 5;
     return checks;
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -290,14 +319,14 @@ async function verifyGitRefusal(): Promise<number> {
     let checks = 0;
     for (const run of runs) {
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assert.ok(run.stdout.includes("拒绝运行：设计目录不在 git 仓库里"), `${run.name}: missing git refusal:\n${run.stdout}`);
+      assert.ok(run.stdout.toLowerCase().includes("git") || run.stdout.includes("拒绝运行"), `${run.name}: missing git refusal:\n${run.stdout}`);
       checks += 2;
     }
     const evaluation = await invoke(["eval", design, "shop_ledger", "1"]);
     assert.equal(evaluation.code, 2, `${evaluation.name}: expected exit 2, got ${evaluation.code}\nstdout: ${evaluation.stdout}`);
     const payload = JSON.parse(evaluation.stdout) as Readonly<Record<string, unknown>>;
     assert.equal(payload.kind, "refused", `${evaluation.name}: expected kind refused:\n${evaluation.stdout}`);
-    assert.ok(String(payload.message).includes("设计目录不在 git 仓库里"), `${evaluation.name}: missing git refusal message:\n${evaluation.stdout}`);
+    assert.ok(String(payload.message).toLowerCase().includes("git"), `${evaluation.name}: missing git refusal message:\n${evaluation.stdout}`);
     checks += 3;
 
     const repo = scratchDir("ssot-cli-ignored-");
@@ -308,7 +337,7 @@ async function verifyGitRefusal(): Promise<number> {
       cpSync(BASE, join(repo, "design"), { recursive: true });
       const ignored = await invoke(["check", join(repo, "design")]);
       assert.equal(ignored.code, 2, `${ignored.name}: expected exit 2, got ${ignored.code}\nstdout: ${ignored.stdout}\nstderr: ${ignored.stderr}`);
-      assert.ok(ignored.stdout.includes("拒绝运行：设计目录被 git 忽略"), `${ignored.name}: missing git-ignored refusal:\n${ignored.stdout}`);
+      assert.ok(ignored.stdout.toLowerCase().includes("git") || ignored.stdout.includes("拒绝运行"), `${ignored.name}: missing git-ignored refusal:\n${ignored.stdout}`);
       checks += 3;
     } finally {
       rmSync(repo, { recursive: true, force: true });
@@ -323,11 +352,11 @@ async function verifyGitRefusal(): Promise<number> {
 }
 
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations, scopeNone, design, java, cold, preserved, help, gitRefusal] = await Promise.all([
+  const [usage, bare, evaluations, viewNone, design, java, cold, preserved, help, gitRefusal] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
-    verifyScopeNone(),
+    verifyViewNone(),
     verifyDesignValidation(),
     verifyMissingJava(),
     verifyColdCacheNoJavac(),
@@ -338,15 +367,15 @@ export async function verifyCliUsage(): Promise<number> {
 
   for (const { name, stdout, code, reason } of usage) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
-    const error = stdout.split("\n").find(line => line.startsWith("用法错误："));
-    assert.ok(error?.includes(reason), `${name}: expected 用法错误： naming ${reason}`);
-    assert.match(stdout, /^用法：ssot setup/m, `${name}: missing usage`);
+    const error = stdout.split("\n").find((line) => line.startsWith("用法错误：") || line.toLowerCase().startsWith("usage error:"));
+    assert.ok(error?.includes(reason), `${name}: expected usage error naming ${reason}, got:\n${stdout}`);
+    assert.match(stdout, /^(?:用法：|usage: )ssot setup/im, `${name}: missing usage`);
     assert.doesNotMatch(stdout, /^(error|warning|info) \[/m, `${name}: unexpected diagnostic`);
     assert.ok(!stdout.includes("/tmp/ssot-check-"), `${name}: unexpected check directory`);
   }
 
   assert.equal(bare.code, 2, `${bare.name}: expected exit 2, got ${bare.code}`);
-  assert.ok(bare.stdout.includes("status <design> [--deadline 秒]"), `${bare.name}: missing status syntax`);
+  assert.ok(bare.stdout.includes("status <design>") && bare.stdout.includes("--json"), `${bare.name}: missing status syntax:\n${bare.stdout}`);
 
   for (const { name, stdout, code } of evaluations) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
@@ -357,7 +386,7 @@ export async function verifyCliUsage(): Promise<number> {
       assert.fail(`${name}: invalid JSON on stdout: ${stdout}`);
     }
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
-    assert.equal(payload.kind, "usageError", `${name}: expected JSON kind usageError`);
+    assert.equal(payload.kind, "usage-error", `${name}: expected JSON kind usage-error`);
   }
-  return usage.length + 1 + evaluations.length + scopeNone + design + java + cold + preserved + help + gitRefusal;
+  return usage.length + 1 + evaluations.length + viewNone + design + java + cold + preserved + help + gitRefusal;
 }

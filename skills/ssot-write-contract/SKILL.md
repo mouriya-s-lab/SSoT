@@ -1,6 +1,6 @@
 ---
 name: ssot-write-contract
-description: SSoT 契约模块写作任务卡：编写或删除 #contract 元素的 design/contract/<fqn>.vdmsl 及其解释变体（端口、state、pre/post/inv），同步 .gen/contract*.qnt 并交付评审。与 ssot、ssot-vdm 同读。
+description: "SSoT 契约模块写作任务卡：编写或删除 #contract 元素的 design/contract/<fqn>.vdmsl 及其解释变体（端口、state、pre/post/inv），同步 .gen/contract*.qnt 并交付评审。与 ssot、ssot-vdm 同读。"
 hide: true
 ---
 
@@ -63,7 +63,7 @@ hide: true
 
 按切片交付程序执行 `ssot check --scope <V> --base <起点>`：保留 `contract/<E 的 fqn>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
-### 交付前检查单
+### WCTR-5.1 交付前检查单
 
 删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
@@ -73,7 +73,7 @@ hide: true
 - [ ] `requirements.md` 中 `契约` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
 - [ ] 每处展开类型、`state` 分量、谓词与显式函数均有 `REQ-*` 或可证伪担心支撑，无过度建模
 
-### 交付模板
+### WCTR-5.2 交付模板
 
 ```markdown
 - 切片：`ssot-write-contract` / scope=`<E 的 fqn 或 global>`

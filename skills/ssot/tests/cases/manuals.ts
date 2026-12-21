@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { RULES } from "../../scripts/src/diag";
+import { assertNever, RULES } from "../../scripts/src/diag";
 import { HELP_TOPICS } from "../../scripts/src/help";
 import { counted, type Verdict } from "../verdict";
 
@@ -42,8 +42,20 @@ interface ParsedLine {
 interface Frontmatter {
   readonly name?: string;
   readonly description?: string;
-  readonly hide?: string;
+  readonly hide?: boolean;
+  readonly model?: string;
+  readonly tools?: string;
+  readonly spawns?: boolean;
 }
+
+type FrontmatterParseResult =
+  | { readonly kind: "missing" }
+  | { readonly kind: "syntax-error"; readonly line: number; readonly message: string }
+  | {
+      readonly kind: "ok";
+      readonly value: Frontmatter;
+      readonly truncatedKeys: readonly { readonly key: string; readonly line: number }[];
+    };
 
 interface Issue {
   readonly file: string;
@@ -57,7 +69,15 @@ type RunOptions =
   | { readonly mode: "wave"; readonly wave: 1 | 2 | 3 }
   | { readonly mode: "files"; readonly files: readonly string[] };
 
+interface CliOptions {
+  readonly run: RunOptions;
+  readonly repoRoot: string;
+}
+
 const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
+const AGENTS_MD_PATH = "AGENTS.md";
+const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
+const EXTRA_CHECKED_PATHS = new Set<string>([AGENTS_MD_PATH, EXAMPLE_README_PATH]);
 
 const REGISTRY: readonly ManualSpec[] = [
   {
@@ -107,7 +127,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 1,
     prefix: "SERVE",
     kind: "supplementary",
-    requiredSections: ["SERVE-1", "SERVE-2", "SERVE-3", "SERVE-4", "SERVE-5"],
+    requiredSections: ["SERVE-1", "SERVE-2", "SERVE-3", "SERVE-4", "SERVE-5", "SERVE-6"],
     maxCellChars: 220,
     maxParaChars: 280,
   },
@@ -404,8 +424,8 @@ const HEADING_ATA_RE =
   /^(#{2,3})\s+((?:SSOT|GLOS|CLI|READ|SERVE|HARN|RAT|SETUP|C4|VDM|QNT|JUDGE|REQM|ITER|MIG|ALN|WLVL|WDPL|WTHY|WCTR|WBEH|VSTR|VTHY|VCTR|VBEH)-\d+(?:\.\d+)?)\b/;
 
 const LEGACY_REFS: readonly { readonly re: RegExp; readonly label: string }[] = [
-  { re: /第[一二三四五六七八九十]+节/, label: "legacy Chinese section ref (第X节)" },
-  { re: /「[^」]+」一列/, label: "legacy fragile column ref (「...」一列)" },
+  { re: /第\s*[0-9一二三四五六七八九十]+\s*节/, label: "legacy section ref (第X节)" },
+  { re: /「[^」]+」一?列(?!出|举|入|明|为|表)/, label: "legacy fragile column ref (「...」列)" },
 ];
 
 const ALWAYS_BANNED: readonly { readonly re: RegExp; readonly label: string }[] = [
@@ -414,6 +434,7 @@ const ALWAYS_BANNED: readonly { readonly re: RegExp; readonly label: string }[] 
     re: /\b(?:opaqueEncoding|structReads|projectAccess|separateConnectedComponents)\b/,
     label: "internal implementation symbol leaked",
   },
+  { re: /\bssot-site-/, label: "internal staging directory prefix leaked (ssot-site-)" },
   {
     re: /\b(?:box|promises|types|access|composition|properties):/,
     label: "deleted review-only diagram ID prefix",
@@ -428,6 +449,7 @@ const ALWAYS_BANNED: readonly { readonly re: RegExp; readonly label: string }[] 
 
 const SYNONYM_BANNED: readonly { readonly re: RegExp; readonly label: string }[] = [
   { re: /使用者/, label: "banned term: 使用者 (use 用户)" },
+  { re: /决策人/, label: "banned term: 决策人 (use 用户)" },
   { re: /读图的人|读图人|普通读者/, label: "banned term: 读图的人/读图人/普通读者 (use 读者/用户)" },
   { re: /主代理/, label: "banned term: 主代理 (use 主会话)" },
   { re: /例子板|例子图/, label: "banned term: 例子板/例子图 (use 示例图)" },
@@ -499,6 +521,9 @@ const REQUIRED_CLAUSES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map
     ],
   ],
   ["skills/ssot/references/theory-rationale.md", ["主从定界与单体主容器防黑盒坍缩"]],
+  ["skills/ssot/references/cli-reference.md", ["`requirements@*` 归 `ssot-requirement`"]],
+  ["skills/ssot-align/SKILL.md", ["`requirements@*` 归 `ssot-requirement`"]],
+  ["skills/ssot-requirement/SKILL.md", ["`reading.name`", "`requirements@<解释名>.md`"]],
 ]);
 
 function parseLines(content: string): ParsedLine[] {
@@ -565,36 +590,23 @@ function parseLines(content: string): ParsedLine[] {
   return result;
 }
 
-function parseFrontmatter(lines: readonly ParsedLine[]): Frontmatter | null {
+function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult {
   const fmLines = lines.filter((l) => l.inFrontmatter);
   if (fmLines.length < 2) {
-    return null;
+    return { kind: "missing" };
   }
-  const inner = fmLines.slice(1, -1).map((l) => l.raw);
-  const fields: Record<string, string> = {};
-  let currentKey: string | null = null;
-  let blockLines: string[] = [];
-  let blockMode: ">" | "|" | null = null;
+  const inner = fmLines.slice(1, -1);
+  const truncatedKeys: { readonly key: string; readonly line: number }[] = [];
+  let inBlockScalar = false;
 
-  const flushBlock = () => {
-    if (currentKey && blockMode) {
-      const joined =
-        blockMode === ">"
-          ? blockLines.map((s) => s.trim()).filter((s) => s.length > 0).join(" ")
-          : blockLines.join("\n").trim();
-      fields[currentKey] = joined;
+  for (const item of inner) {
+    const raw = item.raw;
+    if (inBlockScalar) {
+      if (raw.startsWith(" ") || raw.startsWith("\t") || raw.trim() === "") {
+        continue;
+      }
+      inBlockScalar = false;
     }
-    currentKey = null;
-    blockLines = [];
-    blockMode = null;
-  };
-
-  for (const raw of inner) {
-    if (blockMode && (raw.startsWith(" ") || raw.startsWith("\t") || raw.trim() === "")) {
-      blockLines.push(raw);
-      continue;
-    }
-    flushBlock();
     const m = raw.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
     if (!m || !m[1]) {
       continue;
@@ -602,24 +614,46 @@ function parseFrontmatter(lines: readonly ParsedLine[]): Frontmatter | null {
     const key = m[1];
     const val = (m[2] ?? "").trim();
     if (val === ">" || val === ">-" || val === "|" || val === "|-") {
-      currentKey = key;
-      blockMode = val.startsWith(">") ? ">" : "|";
-      blockLines = [];
-    } else if (
+      inBlockScalar = true;
+      continue;
+    }
+    const isQuoted =
       (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      fields[key] = val.slice(1, -1);
-    } else {
-      fields[key] = val;
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2);
+    if (!isQuoted && (val.startsWith("#") || /\s#/.test(val))) {
+      truncatedKeys.push({ key, line: item.lineNo });
     }
   }
-  flushBlock();
 
+  let rawParsed: unknown;
+  try {
+    rawParsed = Bun.YAML.parse(inner.map((l) => l.raw).join("\n"));
+  } catch (error) {
+    return {
+      kind: "syntax-error",
+      line: inner[0]?.lineNo ?? 2,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (typeof rawParsed !== "object" || rawParsed === null || Array.isArray(rawParsed)) {
+    return {
+      kind: "syntax-error",
+      line: inner[0]?.lineNo ?? 2,
+      message: "frontmatter YAML must decode to a mapping",
+    };
+  }
+  const rec = rawParsed as Record<string, unknown>;
   return {
-    name: fields.name,
-    description: fields.description,
-    hide: fields.hide,
+    kind: "ok",
+    value: {
+      name: typeof rec.name === "string" ? rec.name : undefined,
+      description: typeof rec.description === "string" ? rec.description : undefined,
+      hide: typeof rec.hide === "boolean" ? rec.hide : undefined,
+      model: typeof rec.model === "string" ? rec.model : undefined,
+      tools: typeof rec.tools === "string" ? rec.tools : undefined,
+      spawns: typeof rec.spawns === "boolean" ? rec.spawns : undefined,
+    },
+    truncatedKeys,
   };
 }
 
@@ -664,44 +698,160 @@ function splitTableCells(trimmed: string): string[] {
   return inner.split(/(?<!\\)\|/);
 }
 
-function normalizePath(input: string): string {
-  const abs = resolve(REPO_ROOT, input);
-  return relative(REPO_ROOT, abs).replace(/\\/g, "/");
+function normalizePath(repoRoot: string, input: string): string {
+  const abs = resolve(repoRoot, input);
+  return relative(repoRoot, abs).replace(/\\/g, "/");
 }
 
-function resolveScope(options: RunOptions): { specs: ManualSpec[]; maxWave: number; unknownFiles: string[] } {
+function resolveScope(
+  options: RunOptions,
+  repoRoot: string,
+): { specs: ManualSpec[]; maxWave: number; unknownFiles: string[]; checkAgentsMd: boolean; checkExampleReadme: boolean } {
   if (options.mode === "all") {
-    return { specs: [...REGISTRY], maxWave: 3, unknownFiles: [] };
+    return { specs: [...REGISTRY], maxWave: 3, unknownFiles: [], checkAgentsMd: true, checkExampleReadme: true };
   }
   if (options.mode === "wave") {
     return {
       specs: REGISTRY.filter((s) => s.wave <= options.wave),
       maxWave: options.wave,
       unknownFiles: [],
+      checkAgentsMd: options.wave === 1,
+      checkExampleReadme: options.wave >= 2,
     };
   }
   const specs: ManualSpec[] = [];
   const unknownFiles: string[] = [];
   let maxWave = 1;
+  let checkAgentsMd = false;
+  let checkExampleReadme = false;
   for (const raw of options.files) {
-    const norm = normalizePath(raw);
+    const norm = normalizePath(repoRoot, raw);
+    if (norm === AGENTS_MD_PATH) {
+      checkAgentsMd = true;
+      continue;
+    }
+    if (norm === EXAMPLE_README_PATH) {
+      checkExampleReadme = true;
+      continue;
+    }
     const spec = REGISTRY_BY_PATH.get(norm);
     if (!spec) {
       unknownFiles.push(norm);
-    } else {
+    } else if (!EXTRA_CHECKED_PATHS.has(norm)) {
       specs.push(spec);
       if (spec.wave > maxWave) {
         maxWave = spec.wave;
       }
     }
   }
-  return { specs, maxWave, unknownFiles };
+  return { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme };
 }
 
-function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: number; checksRun: number } {
+function checkExtraFiles(
+  repoRoot: string,
+  checkAgentsMd: boolean,
+  checkExampleReadme: boolean,
+  issues: Issue[],
+): number {
+  let checks = 0;
+  if (checkAgentsMd) {
+    checks++;
+    const absAgents = join(repoRoot, AGENTS_MD_PATH);
+    if (!existsSync(absAgents)) {
+      issues.push({
+        file: AGENTS_MD_PATH,
+        line: 1,
+        rule: "agents.exists",
+        message: "AGENTS.md must exist at repository root and reference CLAUDE.md",
+      });
+    } else {
+      const content = readFileSync(absAgents, "utf8");
+      checks++;
+      if (!/\[CLAUDE\.md\]\((?:\.\/)?CLAUDE\.md\)/.test(content)) {
+        issues.push({
+          file: AGENTS_MD_PATH,
+          line: 1,
+          rule: "agents.claude-ref",
+          message: "AGENTS.md must link to CLAUDE.md",
+        });
+      }
+      for (const line of parseLines(content)) {
+        if (line.inCodeBlock || line.inFrontmatter) {
+          continue;
+        }
+        for (const ban of ALWAYS_BANNED) {
+          if (ban.re.test(line.raw)) {
+            issues.push({
+              file: AGENTS_MD_PATH,
+              line: line.lineNo,
+              rule: "term.banned",
+              message: ban.label,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (checkExampleReadme) {
+    checks++;
+    const absEx = join(repoRoot, EXAMPLE_README_PATH);
+    if (!existsSync(absEx)) {
+      issues.push({
+        file: EXAMPLE_README_PATH,
+        line: 1,
+        rule: "file.exists",
+        message: "required example README file does not exist",
+      });
+    } else {
+      const lines = parseLines(readFileSync(absEx, "utf8"));
+      for (const line of lines) {
+        if (line.inCodeBlock || line.inFrontmatter) {
+          continue;
+        }
+        checks++;
+        if (/盒子/.test(stripInlineCode(line.raw))) {
+          issues.push({
+            file: EXAMPLE_README_PATH,
+            line: line.lineNo,
+            rule: "term.banned",
+            message: "banned term: 盒子 in example/README.md (use 契约模块)",
+          });
+        }
+        for (const ban of ALWAYS_BANNED) {
+          if (ban.re.test(line.raw)) {
+            issues.push({
+              file: EXAMPLE_README_PATH,
+              line: line.lineNo,
+              rule: "term.banned",
+              message: ban.label,
+            });
+          }
+        }
+        for (const syn of SYNONYM_BANNED) {
+          if (syn.re.test(line.raw)) {
+            issues.push({
+              file: EXAMPLE_README_PATH,
+              line: line.lineNo,
+              rule: "term.synonym",
+              message: syn.label,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return checks;
+}
+
+function checkManuals(
+  options: RunOptions,
+  repoRoot: string = REPO_ROOT,
+): { issues: Issue[]; checkedFiles: number; checksRun: number } {
   const issues: Issue[] = [];
   let checksRun = 0;
-  const { specs, maxWave, unknownFiles } = resolveScope(options);
+  const { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme } = resolveScope(options, repoRoot);
 
   for (const u of unknownFiles) {
     issues.push({
@@ -712,6 +862,8 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
     });
   }
 
+  checksRun += checkExtraFiles(repoRoot, checkAgentsMd, checkExampleReadme, issues);
+
   const fileContents = new Map<string, string>();
   const fileLines = new Map<string, ParsedLine[]>();
   const definedHeadingsByPrefix = new Map<string, Set<string>>();
@@ -720,7 +872,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
 
   for (const spec of specs) {
     checksRun++;
-    const absPath = join(REPO_ROOT, spec.path);
+    const absPath = join(repoRoot, spec.path);
     if (!existsSync(absPath)) {
       issues.push({
         file: spec.path,
@@ -747,7 +899,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
         continue;
       }
       if (spec.wave <= maxWave) {
-        const absPath = join(REPO_ROOT, spec.path);
+        const absPath = join(repoRoot, spec.path);
         if (existsSync(absPath)) {
           const content = readFileSync(absPath, "utf8");
           const lines = parseLines(content);
@@ -758,21 +910,25 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
     }
   }
 
-  const skillsDir = join(REPO_ROOT, "skills");
-  const diskSkillDirs = readdirSync(skillsDir)
-    .filter((entry) => entry.startsWith("ssot") && statSync(join(skillsDir, entry)).isDirectory())
-    .sort();
+  const skillsDir = join(repoRoot, "skills");
+  const diskSkillDirs = existsSync(skillsDir)
+    ? readdirSync(skillsDir)
+        .filter((entry) => entry.startsWith("ssot") && statSync(join(skillsDir, entry)).isDirectory())
+        .sort()
+    : [];
 
-  for (const dirName of diskSkillDirs) {
-    checksRun++;
-    const expectedPath = `skills/${dirName}/SKILL.md`;
-    if (!REGISTRY_BY_PATH.has(expectedPath)) {
-      issues.push({
-        file: expectedPath,
-        line: 1,
-        rule: "ffi.skill-registered",
-        message: `skills/${dirName} exists on disk but is not registered in manuals.ts`,
-      });
+  if (options.mode === "all") {
+    for (const dirName of diskSkillDirs) {
+      checksRun++;
+      const expectedPath = `skills/${dirName}/SKILL.md`;
+      if (!REGISTRY_BY_PATH.has(expectedPath)) {
+        issues.push({
+          file: expectedPath,
+          line: 1,
+          rule: "ffi.skill-registered",
+          message: `skills/${dirName} exists on disk but is not registered in manuals.ts`,
+        });
+      }
     }
   }
 
@@ -785,55 +941,104 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
 
     if (spec.skillName !== undefined || spec.kind === "agent") {
       checksRun++;
-      const fm = parseFrontmatter(lines);
-      if (!fm) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "frontmatter.missing",
-          message: `missing YAML frontmatter`,
-        });
-      } else {
-        if (spec.skillName !== undefined) {
-          checksRun++;
-          if (fm.name !== spec.skillName) {
+      const fmRes = parseFrontmatter(lines);
+      switch (fmRes.kind) {
+        case "missing":
+          issues.push({
+            file: spec.path,
+            line: 1,
+            rule: "frontmatter.missing",
+            message: "missing YAML frontmatter",
+          });
+          break;
+        case "syntax-error":
+          issues.push({
+            file: spec.path,
+            line: fmRes.line,
+            rule: "frontmatter.yaml-syntax",
+            message: `invalid YAML frontmatter: ${fmRes.message}`,
+          });
+          break;
+        case "ok": {
+          const fm = fmRes.value;
+          for (const tk of fmRes.truncatedKeys) {
             issues.push({
               file: spec.path,
-              line: 2,
-              rule: "frontmatter.name",
-              message: `frontmatter name "${fm.name ?? ""}" must equal "${spec.skillName}"`,
+              line: tk.line,
+              rule: "frontmatter.yaml-comment-truncation",
+              message: `frontmatter field "${tk.key}" contains unquoted "#" comment truncation; wrap value in quotes`,
             });
           }
-          if (spec.hide) {
+          if (spec.skillName !== undefined) {
             checksRun++;
-            if (fm.hide !== "true") {
+            if (fm.name !== spec.skillName) {
+              issues.push({
+                file: spec.path,
+                line: 2,
+                rule: "frontmatter.name",
+                message: `frontmatter name "${fm.name ?? ""}" must equal "${spec.skillName}"`,
+              });
+            }
+            checksRun++;
+            if (spec.hide) {
+              if (fm.hide !== true) {
+                issues.push({
+                  file: spec.path,
+                  line: 2,
+                  rule: "frontmatter.hide",
+                  message: "non-root skill must set hide: true",
+                });
+              }
+            } else if (fm.hide === true) {
               issues.push({
                 file: spec.path,
                 line: 2,
                 rule: "frontmatter.hide",
-                message: `non-root skill must set hide: true`,
+                message: "root skill ssot must not set hide: true",
               });
             }
           }
-        }
-        if (spec.maxDescChars !== undefined) {
-          checksRun++;
-          if (!fm.description || fm.description.length === 0) {
-            issues.push({
-              file: spec.path,
-              line: 3,
-              rule: "frontmatter.description",
-              message: `frontmatter description is missing`,
-            });
-          } else if (fm.description.length > spec.maxDescChars) {
-            issues.push({
-              file: spec.path,
-              line: 3,
-              rule: "frontmatter.description-budget",
-              message: `description length ${fm.description.length} exceeds budget ${spec.maxDescChars}`,
-            });
+          if (spec.kind === "agent") {
+            checksRun++;
+            if (
+              !fm.name ||
+              !fm.name.startsWith("ssot:") ||
+              !fm.model ||
+              fm.model.trim().length === 0 ||
+              !fm.tools ||
+              fm.tools.trim().length === 0 ||
+              fm.spawns !== false
+            ) {
+              issues.push({
+                file: spec.path,
+                line: 2,
+                rule: "frontmatter.agent-fields",
+                message: "agent frontmatter must preserve name (ssot:*), model, tools, and spawns: false",
+              });
+            }
           }
+          if (spec.maxDescChars !== undefined) {
+            checksRun++;
+            if (!fm.description || fm.description.length === 0) {
+              issues.push({
+                file: spec.path,
+                line: 3,
+                rule: "frontmatter.description",
+                message: "frontmatter description is missing",
+              });
+            } else if (fm.description.length > spec.maxDescChars) {
+              issues.push({
+                file: spec.path,
+                line: 3,
+                rule: "frontmatter.description-budget",
+                message: `description length ${fm.description.length} exceeds budget ${spec.maxDescChars}`,
+              });
+            }
+          }
+          break;
         }
+        default:
+          assertNever(fmRes);
       }
     }
 
@@ -891,6 +1096,10 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
     let hasChecklistTable = false;
     let hasCheckboxItem = false;
     const foundSeverities = new Set<string>();
+    let currentH2Id: string | null = null;
+    let seenActionInSection = false;
+    const h2FormatRe = new RegExp(`^(${spec.prefix}-\\d+)\\s+\\S`);
+    const h3FormatRe = new RegExp(`^(${spec.prefix}-\\d+)\\.(\\d+)\\s+\\S`);
 
     for (const line of lines) {
       if (line.inCodeBlock || line.inFrontmatter) {
@@ -901,6 +1110,82 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
       const trimmed = raw.trim();
       const isTableRow = trimmed.startsWith("|");
       const inGlossarySynonymTable = isGlossary && line.sectionId === "GLOS-1" && isTableRow;
+
+      if (/^#\s+/.test(raw)) {
+        seenActionInSection = false;
+      } else {
+        const headingAny = raw.match(/^(#{2,6})\s+(.*)$/);
+        if (headingAny) {
+          seenActionInSection = false;
+          if (spec.prefix !== "AGENT") {
+            checksRun++;
+            const hashes = headingAny[1] ?? "";
+            const titleBody = headingAny[2] ?? "";
+            if (hashes === "##") {
+              const m2 = titleBody.match(h2FormatRe);
+              if (!m2 || !m2[1]) {
+                issues.push({
+                  file: spec.path,
+                  line: line.lineNo,
+                  rule: "ata.heading-format",
+                  message: `## heading must start with "${spec.prefix}-<N> ": ${trimmed.slice(0, 80)}`,
+                });
+              } else {
+                currentH2Id = m2[1];
+              }
+            } else if (hashes === "###") {
+              const m3 = titleBody.match(h3FormatRe);
+              if (!m3 || !m3[1] || m3[1] !== currentH2Id) {
+                issues.push({
+                  file: spec.path,
+                  line: line.lineNo,
+                  rule: "ata.heading-format",
+                  message: `### heading must start with "${currentH2Id ?? `${spec.prefix}-<N>`}.<M> ": ${trimmed.slice(0, 80)}`,
+                });
+              }
+            } else {
+              issues.push({
+                file: spec.path,
+                line: line.lineNo,
+                rule: "ata.heading-format",
+                message: `heading level ${hashes.length} is not allowed; use ## ${spec.prefix}-<N> or ### ${spec.prefix}-<N>.<M>`,
+              });
+            }
+          }
+        }
+      }
+
+      const alertMatch = trimmed.match(/^>\s*\[!([A-Z]+)\]/);
+      if (alertMatch) {
+        checksRun++;
+        const alertKind = alertMatch[1] ?? "";
+        if (alertKind !== "WARNING" && alertKind !== "CAUTION" && alertKind !== "NOTE") {
+          issues.push({
+            file: spec.path,
+            line: line.lineNo,
+            rule: "ergo.alert-kind",
+            message: `unsupported alert kind "[!${alertKind}]" (only WARNING, CAUTION, NOTE are allowed)`,
+          });
+        } else if ((alertKind === "WARNING" || alertKind === "CAUTION") && seenActionInSection) {
+          issues.push({
+            file: spec.path,
+            line: line.lineNo,
+            rule: "ergo.alert-placement",
+            message: `[!${alertKind}] must be placed before action list items in its section`,
+          });
+        }
+      } else if (/^(?:[-*]\s+|\d+\.\s+)/.test(trimmed)) {
+        seenActionInSection = true;
+      }
+
+      if (spec.path === "skills/ssot/references/serve-and-explain.md" && /\b(?:SIGINT|SIGTERM)\b/.test(raw)) {
+        issues.push({
+          file: spec.path,
+          line: line.lineNo,
+          rule: "help.duplicate-signals",
+          message: "do not duplicate ssot serve --help signal/exit-code details in serve-and-explain.md",
+        });
+      }
 
       for (const leg of LEGACY_REFS) {
         if (leg.re.test(raw)) {
@@ -1020,7 +1305,7 @@ function checkManuals(options: RunOptions): { issues: Issue[]; checkedFiles: num
         if (filePart.length === 0) {
           continue;
         }
-        const resolved = resolve(dirname(join(REPO_ROOT, spec.path)), filePart);
+        const resolved = resolve(dirname(join(repoRoot, spec.path)), filePart);
         checksRun++;
         if (!existsSync(resolved)) {
           issues.push({
@@ -1289,29 +1574,198 @@ function formatIssues(issues: readonly Issue[]): string {
   return out.join("\n");
 }
 
-function parseCliArgs(argv: readonly string[]): RunOptions {
+function parseCliArgs(argv: readonly string[]): CliOptions {
+  let run: RunOptions = { mode: "all" };
+  let repoRoot = REPO_ROOT;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === "--root") {
+      const next = argv[i + 1];
+      if (!next) {
+        throw new Error("missing value for --root");
+      }
+      repoRoot = resolve(next);
+      i++;
+      continue;
+    }
     if (arg === "--wave") {
       const next = argv[i + 1];
       if (next === "1" || next === "2" || next === "3") {
-        return { mode: "wave", wave: Number(next) as 1 | 2 | 3 };
+        run = { mode: "wave", wave: Number(next) as 1 | 2 | 3 };
+        i++;
+        continue;
       }
       throw new Error(`invalid --wave value "${next ?? ""}" (expected 1, 2, or 3)`);
     }
     if (arg === "--files") {
       const next = argv[i + 1];
       if (!next) {
-        throw new Error(`missing value for --files`);
+        throw new Error("missing value for --files");
       }
       const files = next
         .split(",")
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
-      return { mode: "files", files };
+      run = { mode: "files", files };
+      i++;
+      continue;
     }
   }
-  return { mode: "all" };
+  return { run, repoRoot };
+}
+
+interface NegativeCase {
+  readonly label: string;
+  readonly args: readonly string[];
+  readonly expectedRule: string;
+  readonly mutate: (tmpRoot: string) => void;
+  readonly restore: (tmpRoot: string) => void;
+}
+
+async function runCliCheck(repoRoot: string, extraArgs: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
+  const proc = Bun.spawn([process.execPath, import.meta.path, "--root", repoRoot, ...extraArgs], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { code, out: `${out}${err}` };
+}
+
+async function verifyNegativeCliCases(): Promise<number> {
+  const tmpRoot = mkdtempSync("/tmp/ssot-manuals-neg-");
+  try {
+    cpSync(join(REPO_ROOT, AGENTS_MD_PATH), join(tmpRoot, AGENTS_MD_PATH));
+    cpSync(join(REPO_ROOT, "CLAUDE.md"), join(tmpRoot, "CLAUDE.md"));
+    mkdirSyncForCopy(tmpRoot, EXAMPLE_README_PATH);
+    cpSync(join(REPO_ROOT, "skills/ssot/references/example"), join(tmpRoot, "skills/ssot/references/example"), {
+      recursive: true,
+    });
+    mkdirSyncForCopy(tmpRoot, "skills/ssot-vdm/references/vdm/README.md");
+    cpSync(
+      join(REPO_ROOT, "skills/ssot-vdm/references/vdm/README.md"),
+      join(tmpRoot, "skills/ssot-vdm/references/vdm/README.md"),
+    );
+    for (const spec of REGISTRY) {
+      mkdirSyncForCopy(tmpRoot, spec.path);
+      cpSync(join(REPO_ROOT, spec.path), join(tmpRoot, spec.path));
+    }
+
+    const restoreFromRepo = (relPath: string) => {
+      cpSync(join(REPO_ROOT, relPath), join(tmpRoot, relPath));
+    };
+
+    const cases: readonly NegativeCase[] = [
+      {
+        label: "missing AGENTS.md",
+        args: ["--files", AGENTS_MD_PATH],
+        expectedRule: "agents.exists",
+        mutate: (root) => unlinkSync(join(root, AGENTS_MD_PATH)),
+        restore: () => restoreFromRepo(AGENTS_MD_PATH),
+      },
+      {
+        label: "unquoted YAML #contract comment truncation",
+        args: ["--files", "skills/ssot-write-contract/SKILL.md"],
+        expectedRule: "frontmatter.yaml-comment-truncation",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-write-contract/SKILL.md");
+          const raw = readFileSync(p, "utf8").replace(
+            /^description:\s*"([^"]+)"/m,
+            "description: $1",
+          );
+          writeFileSync(p, raw);
+        },
+        restore: () => restoreFromRepo("skills/ssot-write-contract/SKILL.md"),
+      },
+      {
+        label: "missing agent spawns: false frontmatter",
+        args: ["--files", "skills/ssot/agents/ssot-reviewer.md"],
+        expectedRule: "frontmatter.agent-fields",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot/agents/ssot-reviewer.md");
+          writeFileSync(p, readFileSync(p, "utf8").replace("spawns: false\n", ""));
+        },
+        restore: () => restoreFromRepo("skills/ssot/agents/ssot-reviewer.md"),
+      },
+      {
+        label: "unnumbered ### subsection in ATA manual",
+        args: ["--files", "skills/ssot-vdm/SKILL.md"],
+        expectedRule: "ata.heading-format",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-vdm/SKILL.md");
+          writeFileSync(p, readFileSync(p, "utf8").replace("### VDM-8.3 写作自查检查单", "### 写作自查检查单"));
+        },
+        restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
+      },
+      {
+        label: "Arabic numeral legacy section ref",
+        args: ["--files", "skills/ssot-align/SKILL.md"],
+        expectedRule: "xref.legacy",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-align/SKILL.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n补充见第 3 节与「评审」列。\n`);
+        },
+        restore: () => restoreFromRepo("skills/ssot-align/SKILL.md"),
+      },
+      {
+        label: "alert placed after action list items",
+        args: ["--files", "skills/ssot-c4/SKILL.md"],
+        expectedRule: "ergo.alert-placement",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-c4/SKILL.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n- 执行补充动作。\n\n> [!CAUTION]\n> 后置警示测试。\n`);
+        },
+        restore: () => restoreFromRepo("skills/ssot-c4/SKILL.md"),
+      },
+      {
+        label: "leaked ssot-site-* prefix and SIGTERM duplication",
+        args: ["--files", "skills/ssot/references/serve-and-explain.md"],
+        expectedRule: "term.banned",
+        mutate: (root) => {
+          const p = join(root, "skills/ssot/references/serve-and-explain.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n收到 SIGTERM 删除 ssot-site-* 目录。\n`);
+        },
+        restore: () => restoreFromRepo("skills/ssot/references/serve-and-explain.md"),
+      },
+      {
+        label: "bare 盒子 in example/README.md",
+        args: ["--files", EXAMPLE_README_PATH],
+        expectedRule: "term.banned",
+        mutate: (root) => {
+          const p = join(root, EXAMPLE_README_PATH);
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n两个盒子各自独立。\n`);
+        },
+        restore: () => restoreFromRepo(EXAMPLE_README_PATH),
+      },
+    ];
+
+    let checks = 0;
+    for (const tc of cases) {
+      tc.mutate(tmpRoot);
+      try {
+        const res = await runCliCheck(tmpRoot, tc.args);
+        checks++;
+        if (res.code !== 1 || !res.out.includes(`[${tc.expectedRule}]`)) {
+          throw new Error(
+            `negative case "${tc.label}" expected exit 1 with [${tc.expectedRule}], got exit ${res.code}:\n${res.out}`,
+          );
+        }
+      } finally {
+        tc.restore(tmpRoot);
+      }
+    }
+    return checks;
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+}
+
+function mkdirSyncForCopy(root: string, relFile: string): void {
+  mkdirSync(dirname(join(root, relFile)), { recursive: true });
 }
 
 export async function verifyManuals(): Promise<Verdict> {
@@ -1321,19 +1775,20 @@ export async function verifyManuals(): Promise<Verdict> {
       throw new Error(`expected ${REGISTRY.length} manuals, checked ${checkedFiles}`);
     }
     if (checksRun <= 0) {
-      throw new Error(`expected at least one manual check`);
+      throw new Error("expected at least one manual check");
     }
     if (issues.length > 0) {
       throw new Error(formatIssues(issues));
     }
-    return checksRun;
+    const negChecks = await verifyNegativeCliCases();
+    return checksRun + negChecks;
   });
 }
 
 if (import.meta.main) {
   try {
-    const options = parseCliArgs(process.argv.slice(2));
-    const { issues, checkedFiles, checksRun } = checkManuals(options);
+    const { run, repoRoot } = parseCliArgs(process.argv.slice(2));
+    const { issues, checkedFiles, checksRun } = checkManuals(run, repoRoot);
     if (issues.length === 0) {
       console.log(`PASS: ${checkedFiles} manual(s), ${checksRun} check(s)`);
       process.exit(0);

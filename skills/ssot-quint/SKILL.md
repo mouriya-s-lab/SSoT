@@ -207,7 +207,7 @@ module cancellation {
 | `replay.outcome` | info | 各结局分支出现次数，仅作评审提示（不作错误） |
 | `resource.deadline` | warning | 检查被截止时间打断，`ssot check` 以退出码 `3` 结束（验证未做完） |
 
-### 写作自查检查单
+### QNT-7.1 写作自查检查单
 
 - [ ] 无状态机进度字段、无 `assume`、无手写已定函数副本、无把实现者自由错写成每步 `nondet`
 - [ ] 普通辅助定义未占用 `participant_`、`run_`、`witness`、`maxSteps_` 四个保留前缀

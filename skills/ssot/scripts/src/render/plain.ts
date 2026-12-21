@@ -5,7 +5,24 @@ import { isEmptyExample, quoteLabel, sameExampleValue } from "./examples";
 import type { VdmGlossary } from "./labels";
 
 type BaseType = "nat" | "nat1" | "int" | "num" | "bool" | "char" | "token" | "void" | "unknown";
-type UnaryWord = "dom" | "rng" | "card" | "len" | "elems" | "dunion" | "dinter" | "merge";
+type UnaryWord = "dom" | "rng" | "card" | "len" | "elems" | "inds" | "hd" | "tl" | "dunion" | "dinter" | "merge";
+
+const CJK_OPEN_PUNCT = /^[（「『【]/;
+const CJK_CLOSE_PUNCT = /[）」』】，。；：、]$/;
+const CJK_FOLLOW_PUNCT = /^[）」』】，。；：、]/;
+const CJK_LEAD_PUNCT = /[（「『【]$/;
+
+function spaced(left: string, right: string): string {
+  if (left === "") return right;
+  if (right === "") return left;
+  if (CJK_FOLLOW_PUNCT.test(right) || CJK_LEAD_PUNCT.test(left)) return `${left}${right}`;
+  if (CJK_CLOSE_PUNCT.test(left) && CJK_OPEN_PUNCT.test(right)) return `${left}${right}`;
+  return /[\x21-\x7e]$/.test(left) || /^[\x21-\x7e]/.test(right) ? `${left} ${right}` : `${left}${right}`;
+}
+
+function wrapZh(pre: string, inner: string, post: string): string {
+  return spaced(spaced(pre, inner), post);
+}
 
 interface PlainText {
   readonly baseType: Readonly<Record<BaseType, string>>;
@@ -15,6 +32,7 @@ interface PlainText {
   readonly setOf: (e: string) => string;
   readonly set1Of: (e: string) => string;
   readonly mapOf: (from: string, to: string) => string;
+  readonly inmapOf: (from: string, to: string) => string;
   readonly optionalOf: (e: string) => string;
   readonly typeList: string;
   readonly typeUnion: string;
@@ -47,17 +65,27 @@ interface PlainText {
   readonly termJoin: string;
   readonly binderJoin: string;
   readonly setCompAll: (domain: string, expr: string) => string;
-  readonly setCompWhere: (domain: string, pred: string, binders: string) => string;
+  readonly setCompWhere: (domain: string, pred: string, expr: string) => string;
   readonly emptySeq: string;
   readonly emptyMap: string;
   readonly mapJoin: string;
   readonly fieldOf: (target: string, title: string) => string;
   readonly lookup: (map: string, key: string) => string;
+  readonly entryCount: (map: string) => string;
   readonly unary: Readonly<Record<UnaryWord, (inner: string) => string>>;
   readonly notSentence: (s: string) => string;
   readonly mod: (l: string, r: string) => string;
   readonly rem: (l: string, r: string) => string;
   readonly div: (l: string, r: string) => string;
+  readonly setUnionExpr: (l: string, r: string) => string;
+  readonly setInterExpr: (l: string, r: string) => string;
+  readonly setDiffExpr: (l: string, r: string) => string;
+  readonly mapMunionExpr: (l: string, r: string) => string;
+  readonly mapOverrideExpr: (l: string, r: string) => string;
+  readonly domSubExpr: (keys: string, map: string) => string;
+  readonly rngSubExpr: (map: string, values: string) => string;
+  readonly domResExpr: (keys: string, map: string) => string;
+  readonly rngResExpr: (map: string, values: string) => string;
   readonly and: (l: string, r: string) => string;
   readonly anyOf: (branches: readonly string[]) => string;
   readonly implies: (l: string, r: string) => string;
@@ -69,18 +97,23 @@ interface PlainText {
   readonly noValue: (x: string, map: string) => string;
   readonly notIn: (x: string, set: string) => string;
   readonly subset: (l: string, r: string) => string;
+  readonly psubset: (l: string, r: string) => string;
   readonly divisible: (a: string, b: string, yes: boolean) => string;
   readonly returns: (v: string) => string;
   readonly unchanged: (name: string) => string;
   readonly removeKey: (target: string, key: string) => string;
+  readonly keepKeys: (target: string, keys: string) => string;
+  readonly keepValues: (target: string, values: string) => string;
   readonly addTo: (target: string, v: string) => string;
   readonly removeFrom: (target: string, v: string) => string;
-  readonly recordIn: (target: string, v: string) => string;
+  readonly addEntries: (target: string, v: string) => string;
+  readonly upsertEntries: (target: string, v: string) => string;
   readonly clearPointing: (target: string, v: string) => string;
   readonly increase: (target: string, v: string) => string;
   readonly decrease: (target: string, v: string) => string;
   readonly disjoint: (a: string, b: string) => string;
   readonly isEmpty: (l: string) => string;
+  readonly isNotEmpty: (l: string) => string;
   readonly equals: (l: string, r: string) => string;
   readonly notEquals: (l: string, r: string) => string;
   readonly lessThan: (l: string, r: string) => string;
@@ -100,185 +133,223 @@ const CIRCLED_NUMS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "�
 
 const TEXT: { readonly [L in Locale]: PlainText } = {
   zh: {
-    baseType: { nat: "非负整数", nat1: "正整数", int: "整数", num: "数值", bool: "布尔值", char: "字符", token: "唯一标识", void: "无返回值", unknown: "未知类型" },
+    baseType: { nat: "非负整数", nat1: "正整数", int: "整数", num: "数值", bool: "是/否", char: "字符", token: "未限定格式的值", void: "无返回值", unknown: "未知类型" },
     quoted: (s) => `「${s}」`,
     seqOf: (e) => `「${e}」列表`,
     seq1Of: (e) => `非空「${e}」列表`,
-    setOf: (e) => `一组「${e}」`,
-    set1Of: (e) => `非空一组「${e}」`,
-    mapOf: (from, to) => `「${from}」→「${to}」映射`,
+    setOf: (e) => `「${e}」集合`,
+    set1Of: (e) => `至少一项「${e}」`,
+    mapOf: (from, to) => `「${from}」到「${to}」的对照表`,
+    inmapOf: (from, to) => `「${from}」与「${to}」的一对一对照表`,
     optionalOf: (e) => `可选「${e}」`,
     typeList: "、",
     typeUnion: " 或 ",
     noParams: "无参数",
-    nil: "无值",
+    nil: "空（未设置）",
     empty: "空",
     valueSetJoin: "、",
     valueSeqJoin: "、",
     valueMapJoin: "，",
     valueRecordJoin: "，",
-    fieldIs: (title, value) => `${title}为「${value}」`,
-    stateNote: (items) => `，当${items.join("、")}时`,
-    emptyState: "，当状态为空时",
-    call: (op, args, note) => `调用 ${op}(${args})${note}`,
-    wrongReturn: (wrong, allowed, fresh) => `错误返回「${wrong}」而非「${allowed}」${fresh ? "（新标识）" : ""}`,
+    fieldIs: (title, value) => `${spaced(title, "为")}「${value}」`,
+    stateNote: (items) => `${spaced(spaced("当", items.join("、")), "时，")}`,
+    emptyState: "当数据为空时，",
+    call: (op, args, note) => `${note}执行 ${op}(${args})`,
+    wrongReturn: (wrong, allowed, fresh) => `错误返回「${wrong}」而非「${allowed}」${fresh ? "（须为新生成的值）" : ""}`,
     wrongField: (title, wrong, allowed) => `「${title}」变成 ${wrong} 而非 ${allowed}`,
     partsJoin: "，",
     alternativesJoin: "；或者 ",
-    keysOf: (name) => `「${name}」的键`,
-    valuesOf: (name) => `「${name}」关联的对象`,
-    factNotIn: (x, where) => `${x} 不在${where}中`,
-    factIn: (x, where) => `${x} 已在${where}中`,
-    factIs: (x, value) => `${x} 为 ${value}`,
-    factIsNot: (x, value) => `${x} 不是 ${value}`,
-    trueText: "真",
-    falseText: "假",
+    keysOf: (name) => `「${name}」已记录的键`,
+    valuesOf: (name) => `「${name}」中的全部值`,
+    factNotIn: (x, where) => spaced(x, wrapZh("不在", where, "中")),
+    factIn: (x, where) => spaced(x, wrapZh("已在", where, "中")),
+    factIs: (x, value) => spaced(spaced(x, "为"), value),
+    factIsNot: (x, value) => spaced(spaced(x, "不是"), value),
+    trueText: "是",
+    falseText: "否",
     resultName: "返回值",
-    old: (name) => `原有的${name}`,
-    emptySet: "空",
+    old: (name) => spaced("调用前的", name),
+    emptySet: "空集合",
     termJoin: "、",
     binderJoin: "、",
-    setCompAll: (domain, expr) => `从${domain}中取出的全部 ${expr}`,
-    setCompWhere: (domain, pred, binders) => `${domain}中满足（${pred}）的 ${binders}`,
+    setCompAll: (domain, expr) => spaced(wrapZh("从", domain, "中取出的全部"), expr),
+    setCompWhere: (domain, pred, expr) => spaced(`${wrapZh("从", domain, "中筛选出满足")}「${pred}」的`, expr),
     emptySeq: "空列表",
-    emptyMap: "空",
+    emptyMap: "空对照表",
     mapJoin: "，",
-    fieldOf: (target, title) => `${target}的${title}`,
-    lookup: (map, key) => `${map}中 ${key} 对应的值`,
+    fieldOf: (target, title) => spaced(spaced(target, "的"), title),
+    lookup: (map, key) => spaced(spaced(spaced(map, "中"), key), "对应的值"),
+    entryCount: (map) => spaced(map, "的记录数"),
     unary: {
-      dom: (inner) => `${inner}的全部键`,
-      rng: (inner) => `${inner}关联的全部对象`,
-      card: (inner) => `${inner}的数量`,
-      len: (inner) => `${inner}的长度`,
-      elems: (inner) => `${inner}的全部元素`,
-      dunion: (inner) => `${inner}的并集`,
-      dinter: (inner) => `${inner}的交集`,
-      merge: (inner) => `合并${inner}`,
+      dom: (inner) => spaced(inner, "已记录的键"),
+      rng: (inner) => spaced(inner, "中的全部值"),
+      card: (inner) => spaced(inner, "的数量"),
+      len: (inner) => spaced(inner, "的长度"),
+      elems: (inner) => spaced(inner, "的全部元素"),
+      inds: (inner) => spaced(inner, "的全部位置序号"),
+      hd: (inner) => spaced(inner, "的第一项"),
+      tl: (inner) => spaced(inner, "去掉第一项后的其余项"),
+      dunion: (inner) => wrapZh("合并", inner, "中的全部项"),
+      dinter: (inner) => spaced(inner, "的共同项"),
+      merge: (inner) => wrapZh("合并", inner, "中的对照表"),
     },
     notSentence: (s) => `不满足（${s}）`,
-    mod: (l, r) => `${l} 除以 ${r} 的余数`,
-    rem: (l, r) => `${l} 除以 ${r} 的余数（符号随被除数）`,
-    div: (l, r) => `${l} 除以 ${r} 的整数商`,
-    and: (l, r) => `${l}，且${r}`,
+    mod: (l, r) => spaced(spaced(spaced(l, "除以"), r), "的余数"),
+    rem: (l, r) => spaced(spaced(spaced(l, "除以"), r), "的余数（保留被除数正负号）"),
+    div: (l, r) => spaced(spaced(spaced(l, "除以"), r), "的整数部分"),
+    setUnionExpr: (l, r) => spaced(spaced(l, "与"), spaced(r, "合并后的集合")),
+    setInterExpr: (l, r) => spaced(spaced(l, "与"), spaced(r, "的共同项")),
+    setDiffExpr: (l, r) => spaced(wrapZh("从", l, "中排除"), r),
+    mapMunionExpr: (l, r) => spaced(wrapZh("在", l, "中新增记录"), r),
+    mapOverrideExpr: (l, r) => spaced(wrapZh("在", l, "中新增或更新"), r),
+    domSubExpr: (keys, map) => spaced(spaced(wrapZh("从", map, "中移除键"), keys), "后的记录"),
+    rngSubExpr: (map, values) => spaced(spaced(wrapZh("从", map, "中移除值为"), values), "后的记录"),
+    domResExpr: (keys, map) => spaced(spaced(spaced(map, "中仅保留键属于"), keys), "的记录"),
+    rngResExpr: (map, values) => spaced(spaced(spaced(map, "中仅保留值为"), values), "的记录"),
+    and: (l, r) => `${l}，${spaced("且", r)}`,
     anyOf: (branches) => `以下任一情况：${branches.map((b, i) => `${CIRCLED_NUMS[i] ?? `(${i + 1})`} ${b}`).join("；")}`,
-    implies: (l, r) => `当 ${l} 时，必须${r}`,
-    iff: (l, r) => `${l} 当且仅当 ${r}`,
-    hasKey: (x, map) => `${x} 在${map}中已有记录`,
-    hasValue: (x, map) => `${x} 在${map}中有对应记录`,
-    isIn: (x, set) => `${x} 已在${set}中`,
-    noKey: (x, map) => `${x} 在${map}中尚无记录`,
-    noValue: (x, map) => `${x} 在${map}中无对应记录`,
-    notIn: (x, set) => `${x} 不在${set}中`,
-    subset: (l, r) => `${l}必须全部属于${r}`,
-    divisible: (a, b, yes) => `${a} ${yes ? "能" : "不能"}被 ${b} 整除`,
-    returns: (v) => `返回 ${v}`,
-    unchanged: (name) => `${name}保持不变`,
-    removeKey: (target, key) => `从${target}中移除键为 ${key} 的记录`,
-    addTo: (target, v) => `将 ${v} 加入${target}`,
-    removeFrom: (target, v) => `从${target}中移除 ${v}`,
-    recordIn: (target, v) => `在${target}中记录「${v}」`,
-    clearPointing: (target, v) => `从${target}中清除指向 ${v} 的全部记录`,
-    increase: (target, v) => `${target}增加 ${v}`,
-    decrease: (target, v) => `${target}减少 ${v}`,
-    disjoint: (a, b) => `${a}与${b}不能有交集`,
-    isEmpty: (l) => `${l}为空`,
-    equals: (l, r) => `${l}等于 ${r}`,
-    notEquals: (l, r) => `${l}不等于 ${r}`,
-    lessThan: (l, r) => `${l}小于 ${r}`,
-    atMost: (l, r) => `${l}不超过 ${r}`,
-    greaterThan: (l, r) => `${l}大于 ${r}`,
-    atLeast: (l, r) => `${l}不少于 ${r}`,
-    forall: (binder, domain, body) => `对${domain}中的每一项 ${binder}：${body}`,
-    exists: (binder, domain, body) => `在${domain}中至少有一项 ${binder} 满足：${body}`,
-    ifThen: (c, t, e) => `若${c}，则${t}；否则${e}`,
-    letDef: (name, value) => `令 ${name} 为（${value}）`,
-    letJoin: "，",
-    letBody: (defs, body) => `${defs}：${body}`,
-    notHolds: (x) => `${x} 不成立`,
+    implies: (l, r) => `若 ${l}，则 ${r}`,
+    iff: (l, r) => spaced(spaced(l, "与"), spaced(r, "同时成立或同时不成立")),
+    hasKey: (x, map) => spaced(x, wrapZh("在", map, "中已有记录")),
+    hasValue: (x, map) => spaced(x, wrapZh("在", map, "中有对应记录")),
+    isIn: (x, set) => spaced(x, wrapZh("已在", set, "中")),
+    noKey: (x, map) => spaced(x, wrapZh("在", map, "中尚无记录")),
+    noValue: (x, map) => spaced(x, wrapZh("在", map, "中无对应记录")),
+    notIn: (x, set) => spaced(x, wrapZh("不在", set, "中")),
+    subset: (l, r) => spaced(l, wrapZh("均包含在", r, "中")),
+    psubset: (l, r) => spaced(spaced(l, wrapZh("均包含在", r, "中且不等于")), r),
+    divisible: (a, b, yes) => spaced(spaced(spaced(a, yes ? "能被" : "不能被"), b), "整除"),
+    returns: (v) => spaced("返回", v),
+    unchanged: (name) => spaced(name, "保持不变"),
+    removeKey: (target, key) => spaced(spaced(wrapZh("从", target, "中移除键为"), key), "的记录"),
+    keepKeys: (target, keys) => spaced(spaced(wrapZh("在", target, "中仅保留键属于"), keys), "的记录"),
+    keepValues: (target, values) => spaced(spaced(wrapZh("在", target, "中仅保留值为"), values), "的记录"),
+    addTo: (target, v) => spaced(spaced("将", v), spaced("加入", target)),
+    removeFrom: (target, v) => spaced(wrapZh("从", target, "中移除"), v),
+    addEntries: (target, v) => spaced(wrapZh("在", target, "中新增记录"), v),
+    upsertEntries: (target, v) => spaced(wrapZh("在", target, "中新增或更新"), v),
+    clearPointing: (target, v) => spaced(spaced(wrapZh("从", target, "中清除值为"), v), "的全部记录"),
+    increase: (target, v) => spaced(spaced(target, "增加"), v),
+    decrease: (target, v) => spaced(spaced(target, "减少"), v),
+    disjoint: (a, b) => spaced(spaced(a, "与"), spaced(b, "没有重叠项")),
+    isEmpty: (l) => spaced(l, "为空"),
+    isNotEmpty: (l) => spaced(l, "不为空"),
+    equals: (l, r) => spaced(spaced(l, "等于"), r),
+    notEquals: (l, r) => spaced(spaced(l, "不等于"), r),
+    lessThan: (l, r) => spaced(spaced(l, "小于"), r),
+    atMost: (l, r) => spaced(spaced(l, "不超过"), r),
+    greaterThan: (l, r) => spaced(spaced(l, "大于"), r),
+    atLeast: (l, r) => spaced(spaced(l, "不少于"), r),
+    forall: (binder, domain, body) => `${spaced(wrapZh("对", domain, "中的每一项"), binder)}：${body}`,
+    exists: (binder, domain, body) => `${spaced(spaced(wrapZh("在", domain, "中至少有一项"), binder), "满足")}：${body}`,
+    ifThen: (c, t, e) => `${spaced("若", c)}，${spaced("则", t)}；${spaced("否则", e)}`,
+    letDef: (name, value) => `${name} 为 ${value}`,
+    letJoin: "、",
+    letBody: (defs, body) => `先记 ${defs}，再满足：${body}`,
+    notHolds: (x) => spaced(x, "不成立"),
   },
   en: {
-    baseType: { nat: "non-negative integer", nat1: "positive integer", int: "integer", num: "number", bool: "boolean", char: "character", token: "unique identifier", void: "no return value", unknown: "unknown type" },
+    baseType: { nat: "non-negative integer", nat1: "positive integer", int: "integer", num: "number", bool: "yes/no", char: "character", token: "unspecified-format value", void: "no return value", unknown: "unknown type" },
     quoted: (s) => `“${s}”`,
     seqOf: (e) => `list of “${e}”`,
     seq1Of: (e) => `non-empty list of “${e}”`,
     setOf: (e) => `set of “${e}”`,
-    set1Of: (e) => `non-empty set of “${e}”`,
-    mapOf: (from, to) => `map from “${from}” to “${to}”`,
+    set1Of: (e) => `at least one “${e}”`,
+    mapOf: (from, to) => `lookup table from “${from}” to “${to}”`,
+    inmapOf: (from, to) => `one-to-one lookup table between “${from}” and “${to}”`,
     optionalOf: (e) => `optional “${e}”`,
     typeList: ", ",
     typeUnion: " or ",
     noParams: "no parameters",
-    nil: "no value",
+    nil: "none",
     empty: "empty",
     valueSetJoin: ", ",
     valueSeqJoin: ", ",
     valueMapJoin: ", ",
     valueRecordJoin: ", ",
     fieldIs: (title, value) => `${title} is “${value}”`,
-    stateNote: (items) => ` when ${items.join(", ")}`,
-    emptyState: " with an empty state",
-    call: (op, args, note) => `call ${op}(${args})${note}`,
-    wrongReturn: (wrong, allowed, fresh) => `wrongly returns “${wrong}” instead of “${allowed}”${fresh ? " (a new identifier)" : ""}`,
+    stateNote: (items) => `when ${items.join(", ")}, `,
+    emptyState: "with empty data, ",
+    call: (op, args, note) => `${note}execute ${op}(${args})`,
+    wrongReturn: (wrong, allowed, fresh) => `wrongly returns “${wrong}” instead of “${allowed}”${fresh ? " (must be a newly generated value)" : ""}`,
     wrongField: (title, wrong, allowed) => `“${title}” becomes ${wrong} instead of ${allowed}`,
     partsJoin: ", ",
     alternativesJoin: "; or ",
-    keysOf: (name) => `the keys of “${name}”`,
-    valuesOf: (name) => `the values of “${name}”`,
+    keysOf: (name) => `the recorded keys of “${name}”`,
+    valuesOf: (name) => `the values in “${name}”`,
     factNotIn: (x, where) => `${x} is not in ${where}`,
     factIn: (x, where) => `${x} is in ${where}`,
     factIs: (x, value) => `${x} is ${value}`,
     factIsNot: (x, value) => `${x} is not ${value}`,
-    trueText: "true",
-    falseText: "false",
+    trueText: "yes",
+    falseText: "no",
     resultName: "the return value",
-    old: (name) => `the original ${name}`,
+    old: (name) => `${name} before the call`,
     emptySet: "the empty set",
     termJoin: ", ",
     binderJoin: ", ",
     setCompAll: (domain, expr) => `every ${expr} taken from ${domain}`,
-    setCompWhere: (domain, pred, binders) => `the ${binders} in ${domain} such that (${pred})`,
+    setCompWhere: (domain, pred, expr) => `every ${expr} from ${domain} where (${pred})`,
     emptySeq: "the empty list",
-    emptyMap: "the empty map",
+    emptyMap: "the empty lookup table",
     mapJoin: ", ",
     fieldOf: (target, title) => `the ${title} of ${target}`,
     lookup: (map, key) => `the value for ${key} in ${map}`,
+    entryCount: (map) => `the number of entries in ${map}`,
     unary: {
-      dom: (inner) => `the keys of ${inner}`,
-      rng: (inner) => `the values of ${inner}`,
+      dom: (inner) => `the recorded keys of ${inner}`,
+      rng: (inner) => `the values in ${inner}`,
       card: (inner) => `the number of ${inner}`,
       len: (inner) => `the length of ${inner}`,
       elems: (inner) => `the elements of ${inner}`,
-      dunion: (inner) => `the union of ${inner}`,
-      dinter: (inner) => `the intersection of ${inner}`,
-      merge: (inner) => `the merge of ${inner}`,
+      inds: (inner) => `the valid indices of ${inner}`,
+      hd: (inner) => `the first item of ${inner}`,
+      tl: (inner) => `the remaining items of ${inner} after the first`,
+      dunion: (inner) => `the combined elements of ${inner}`,
+      dinter: (inner) => `the common elements of ${inner}`,
+      merge: (inner) => `the merged lookup tables in ${inner}`,
     },
     notSentence: (s) => `not (${s})`,
     mod: (l, r) => `the remainder of ${l} divided by ${r}`,
-    rem: (l, r) => `the remainder of ${l} divided by ${r} (sign follows the dividend)`,
-    div: (l, r) => `the integer quotient of ${l} divided by ${r}`,
+    rem: (l, r) => `the remainder of ${l} divided by ${r} (keeps the sign of ${l})`,
+    div: (l, r) => `the whole-number quotient of ${l} divided by ${r}`,
+    setUnionExpr: (l, r) => `${l} combined with ${r}`,
+    setInterExpr: (l, r) => `items common to ${l} and ${r}`,
+    setDiffExpr: (l, r) => `${l} excluding ${r}`,
+    mapMunionExpr: (l, r) => `${l} with new entries ${r}`,
+    mapOverrideExpr: (l, r) => `${l} with entries ${r} added or updated`,
+    domSubExpr: (keys, map) => `${map} without keys in ${keys}`,
+    rngSubExpr: (map, values) => `${map} without entries whose value is in ${values}`,
+    domResExpr: (keys, map) => `entries in ${map} restricted to keys in ${keys}`,
+    rngResExpr: (map, values) => `entries in ${map} whose value is in ${values}`,
     and: (l, r) => `${l}, and ${r}`,
     anyOf: (branches) => `any of the following: ${branches.map((b, i) => `(${i + 1}) ${b}`).join("; ")}`,
-    implies: (l, r) => `whenever ${l}, ${r} must hold`,
-    iff: (l, r) => `${l} if and only if ${r}`,
+    implies: (l, r) => `if ${l}, then ${r}`,
+    iff: (l, r) => `${l} and ${r} hold together or neither holds`,
     hasKey: (x, map) => `${map} has an entry for ${x}`,
     hasValue: (x, map) => `${x} is a value in ${map}`,
     isIn: (x, set) => `${x} is in ${set}`,
     noKey: (x, map) => `${map} has no entry for ${x}`,
     noValue: (x, map) => `${x} is not a value in ${map}`,
     notIn: (x, set) => `${x} is not in ${set}`,
-    subset: (l, r) => `every element of ${l} must belong to ${r}`,
+    subset: (l, r) => `every element of ${l} is in ${r}`,
+    psubset: (l, r) => `every element of ${l} is in ${r} and ${l} is not equal to ${r}`,
     divisible: (a, b, yes) => `${a} is ${yes ? "" : "not "}divisible by ${b}`,
     returns: (v) => `returns ${v}`,
     unchanged: (name) => `${name} stays unchanged`,
     removeKey: (target, key) => `the entry for ${key} is removed from ${target}`,
+    keepKeys: (target, keys) => `${target} keeps only entries with keys in ${keys}`,
+    keepValues: (target, values) => `${target} keeps only entries with values in ${values}`,
     addTo: (target, v) => `${v} is added to ${target}`,
     removeFrom: (target, v) => `${v} is removed from ${target}`,
-    recordIn: (target, v) => `${target} records “${v}”`,
-    clearPointing: (target, v) => `every entry pointing to ${v} is cleared from ${target}`,
+    addEntries: (target, v) => `adds new entries ${v} to ${target}`,
+    upsertEntries: (target, v) => `adds or updates ${v} in ${target}`,
+    clearPointing: (target, v) => `every entry with value ${v} is cleared from ${target}`,
     increase: (target, v) => `${target} increases by ${v}`,
     decrease: (target, v) => `${target} decreases by ${v}`,
-    disjoint: (a, b) => `${a} and ${b} must not overlap`,
+    disjoint: (a, b) => `${a} and ${b} have no overlap`,
     isEmpty: (l) => `${l} is empty`,
+    isNotEmpty: (l) => `${l} is not empty`,
     equals: (l, r) => `${l} equals ${r}`,
     notEquals: (l, r) => `${l} does not equal ${r}`,
     lessThan: (l, r) => `${l} is less than ${r}`,
@@ -288,9 +359,9 @@ const TEXT: { readonly [L in Locale]: PlainText } = {
     forall: (binder, domain, body) => `for every ${binder} in ${domain}: ${body}`,
     exists: (binder, domain, body) => `for at least one ${binder} in ${domain}: ${body}`,
     ifThen: (c, t, e) => `if ${c}, then ${t}; otherwise ${e}`,
-    letDef: (name, value) => `let ${name} be (${value})`,
+    letDef: (name, value) => `${name} as ${value}`,
     letJoin: ", ",
-    letBody: (defs, body) => `${defs}: ${body}`,
+    letBody: (defs, body) => `taking ${defs}, then ${body}`,
     notHolds: (x) => `${x} does not hold`,
   },
 };
@@ -321,7 +392,8 @@ export function plainVdmType(locale: Locale, type: VdmType, glossary: VdmGlossar
     case "seq1": return t.seq1Of(inner(type.element));
     case "set": return t.setOf(inner(type.element));
     case "set1": return t.set1Of(inner(type.element));
-    case "map": case "inmap": return t.mapOf(inner(type.from), inner(type.to));
+    case "map": return t.mapOf(inner(type.from), inner(type.to));
+    case "inmap": return t.inmapOf(inner(type.from), inner(type.to));
     case "optional": return t.optionalOf(inner(type.type));
     case "product": return type.types.map(inner).join(t.typeList);
     case "union": return type.types.map(inner).join(t.typeUnion);
@@ -335,12 +407,13 @@ export function plainExampleValue(locale: Locale, value: ExampleValue, glossary:
   const inner = (x: ExampleValue): string => plainExampleValue(locale, x, glossary);
   switch (value.kind) {
     case "quote": return quoteLabel(value.text, glossary.quotes.get(value.text));
-    case "token": case "bool": case "other": return value.text;
+    case "bool": return value.text === "true" ? t.trueText : value.text === "false" ? t.falseText : value.text;
+    case "token": case "other": return value.text;
     case "nil": return t.nil;
     case "set": return value.items.length === 0 ? t.empty : value.items.map(inner).sort().join(t.valueSetJoin);
     case "seq": return value.items.length === 0 ? t.empty : `[${value.items.map(inner).join(t.valueSeqJoin)}]`;
     case "tuple": return `(${value.items.map(inner).join(", ")})`;
-    case "map": return value.entries.length === 0 ? t.empty : value.entries.map(([k, v]) => `${inner(k)} ↦ ${inner(v)}`).sort().join(t.valueMapJoin);
+    case "map": return value.entries.length === 0 ? t.empty : value.entries.map(([k, v]) => `${inner(k)} → ${inner(v)}`).sort().join(t.valueMapJoin);
     case "record": return value.fields.map((f) => `${glossary.fields.get(f.name)?.title ?? f.name}=${inner(f.value)}`).join(t.valueRecordJoin);
     default: return assertNever(value);
   }
@@ -370,6 +443,13 @@ export function plainWrongOutcome(locale: Locale, writes: readonly string[], all
 
 export function plainExampleFact(locale: Locale, fact: string, glossary: VdmGlossary): string {
   const t = TEXT[locale];
+  const scalarLabel = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (trimmed === "true") return t.trueText;
+    if (trimmed === "false") return t.falseText;
+    if (trimmed === "nil") return t.nil;
+    return glossary.quotes.get(trimmed) ?? trimmed;
+  };
   const fieldLabel = (raw: string): string => {
     const trimmed = raw.trim();
     const domMatch = /^dom\s+([A-Za-z_][A-Za-z0-9_]*)$/.exec(trimmed);
@@ -383,9 +463,9 @@ export function plainExampleFact(locale: Locale, fact: string, glossary: VdmGlos
   const isIn = /^([A-Za-z_][A-Za-z0-9_]*)\s*∈\s*(.+)$/.exec(fact.trim());
   if (isIn) return t.factIn(isIn[1]!, fieldLabel(isIn[2]!));
   const eq = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(fact.trim());
-  if (eq) return t.factIs(eq[1]!, glossary.quotes.get(eq[2]!.trim()) ?? eq[2]!.trim());
+  if (eq) return t.factIs(eq[1]!, scalarLabel(eq[2]!));
   const neq = /^([A-Za-z_][A-Za-z0-9_]*)\s*[≠!=]+\s*(.+)$/.exec(fact.trim());
-  if (neq) return t.factIsNot(neq[1]!, glossary.quotes.get(neq[2]!.trim()) ?? neq[2]!.trim());
+  if (neq) return t.factIsNot(neq[1]!, scalarLabel(neq[2]!));
   return fact;
 }
 
@@ -698,8 +778,9 @@ function renderTerm(t: PlainText, e: VdmExpr, env: PlainEnv): string {
     case "set": return e.items.length === 0 ? t.emptySet : e.items.map(term).join(t.termJoin);
     case "setComp": {
       const domText = term(e.domain);
-      if (e.pred === null) return t.setCompAll(domText, term(e.expr));
-      return t.setCompWhere(domText, renderSentence(t, e.pred, env), e.binders.join(t.binderJoin));
+      const exprText = term(e.expr);
+      if (e.pred === null) return t.setCompAll(domText, exprText);
+      return t.setCompWhere(domText, renderSentence(t, e.pred, env), exprText);
     }
     case "seq": return e.items.length === 0 ? t.emptySeq : `[${e.items.map(term).join(t.termJoin)}]`;
     case "map": return e.entries.length === 0 ? t.emptyMap : e.entries.map(([k, v]) => `${term(k)} → ${term(v)}`).join(t.mapJoin);
@@ -711,9 +792,13 @@ function renderTerm(t: PlainText, e: VdmExpr, env: PlainEnv): string {
       return `${term(e.fn)}(${e.args.map(term).join(", ")})`;
     }
     case "unary": {
+      if (e.op === "card" && e.expr.kind === "unary" && e.expr.op === "dom") {
+        return t.entryCount(term(e.expr.expr));
+      }
       const inner = term(e.expr);
       switch (e.op) {
-        case "dom": case "rng": case "card": case "len": case "elems": case "dunion": case "dinter": case "merge": return t.unary[e.op](inner);
+        case "dom": case "rng": case "card": case "len": case "elems": case "inds": case "hd": case "tl": case "dunion": case "dinter": case "merge":
+          return t.unary[e.op](inner);
         case "not": return t.notSentence(renderSentence(t, e.expr, env));
         default: return `${e.op}(${inner})`;
       }
@@ -723,6 +808,15 @@ function renderTerm(t: PlainText, e: VdmExpr, env: PlainEnv): string {
         case "mod": return t.mod(term(e.left), term(e.right));
         case "rem": return t.rem(term(e.left), term(e.right));
         case "div": return t.div(term(e.left), term(e.right));
+        case "union": return t.setUnionExpr(term(e.left), term(e.right));
+        case "inter": return t.setInterExpr(term(e.left), term(e.right));
+        case "\\": return t.setDiffExpr(term(e.left), term(e.right));
+        case "munion": return t.mapMunionExpr(term(e.left), term(e.right));
+        case "++": return t.mapOverrideExpr(term(e.left), term(e.right));
+        case "<-:": return t.domSubExpr(term(e.left), term(e.right));
+        case ":->": return t.rngSubExpr(term(e.left), term(e.right));
+        case "<:": return t.domResExpr(term(e.left), term(e.right));
+        case ":>": return t.rngResExpr(term(e.left), term(e.right));
         default: return renderSentence(t, e, env);
       }
     }
@@ -757,6 +851,7 @@ function renderSentence(t: PlainText, e: VdmExpr, env: PlainEnv): string {
         return t.notIn(term(left), term(right));
       }
       if (op === "subset") return t.subset(term(left), term(right));
+      if (op === "psubset") return t.psubset(term(left), term(right));
       if ((op === "=" || op === "<>") && left.kind === "binary" && left.op === "mod" && right.kind === "num" && right.value === "0") {
         return t.divisible(term(left.left), term(left.right), op === "=");
       }
@@ -767,15 +862,19 @@ function renderSentence(t: PlainText, e: VdmExpr, env: PlainEnv): string {
         if (left.kind === "id" && !left.old && right.kind === "id" && right.old && sameId(left, right)) {
           return t.unchanged(resolveName(t, left.name, env));
         }
-        if (left.kind === "id" && !left.old && right.kind === "binary" && right.op === "<-:" && right.right.kind === "id" && right.right.old && sameId(left, right.right)) {
-          return t.removeKey(resolveName(t, left.name, env), term(right.left));
+        if (left.kind === "id" && !left.old && right.kind === "binary" && right.right.kind === "id" && right.right.old && sameId(left, right.right)) {
+          const target = resolveName(t, left.name, env);
+          if (right.op === "<-:") return t.removeKey(target, term(right.left));
+          if (right.op === "<:") return t.keepKeys(target, term(right.left));
         }
         if (left.kind === "id" && !left.old && right.kind === "binary" && right.left.kind === "id" && right.left.old && sameId(left, right.left)) {
           const target = resolveName(t, left.name, env);
           if (right.op === "union") return t.addTo(target, term(right.right));
           if (right.op === "\\") return t.removeFrom(target, term(right.right));
-          if (right.op === "munion" || right.op === "++") return t.recordIn(target, term(right.right));
+          if (right.op === "munion") return t.addEntries(target, term(right.right));
+          if (right.op === "++") return t.upsertEntries(target, term(right.right));
           if (right.op === ":->") return t.clearPointing(target, term(right.right));
+          if (right.op === ":>") return t.keepValues(target, term(right.right));
           if (right.op === "<-:") return t.removeKey(target, term(right.right));
           if (right.op === "+") return t.increase(target, term(right.right));
           if (right.op === "-") return t.decrease(target, term(right.right));
@@ -784,13 +883,30 @@ function renderSentence(t: PlainText, e: VdmExpr, env: PlainEnv): string {
           return t.disjoint(term(left.left), term(left.right));
         }
         if (isEmptyCollection(right)) return t.isEmpty(term(left));
+        if (isEmptyCollection(left)) return t.isEmpty(term(right));
         return t.equals(term(left), term(right));
       }
-      if (op === "<>") return t.notEquals(term(left), term(right));
+      if (op === "<>") {
+        if (isEmptyCollection(right)) return t.isNotEmpty(term(left));
+        if (isEmptyCollection(left)) return t.isNotEmpty(term(right));
+        return t.notEquals(term(left), term(right));
+      }
       if (op === "<") return t.lessThan(term(left), term(right));
       if (op === "<=") return t.atMost(term(left), term(right));
       if (op === ">") return t.greaterThan(term(left), term(right));
       if (op === ">=") return t.atLeast(term(left), term(right));
+      if (op === "mod") return t.mod(term(left), term(right));
+      if (op === "rem") return t.rem(term(left), term(right));
+      if (op === "div") return t.div(term(left), term(right));
+      if (op === "union") return t.setUnionExpr(term(left), term(right));
+      if (op === "inter") return t.setInterExpr(term(left), term(right));
+      if (op === "\\") return t.setDiffExpr(term(left), term(right));
+      if (op === "munion") return t.mapMunionExpr(term(left), term(right));
+      if (op === "++") return t.mapOverrideExpr(term(left), term(right));
+      if (op === "<-:") return t.domSubExpr(term(left), term(right));
+      if (op === ":->") return t.rngSubExpr(term(left), term(right));
+      if (op === "<:") return t.domResExpr(term(left), term(right));
+      if (op === ":>") return t.rngResExpr(term(left), term(right));
       return `${term(left)} ${op} ${term(right)}`;
     }
     case "quant": {
@@ -799,7 +915,7 @@ function renderSentence(t: PlainText, e: VdmExpr, env: PlainEnv): string {
       return t.exists(binder, term(e.domain), sentence(e.body));
     }
     case "if": return t.ifThen(sentence(e.cond), sentence(e.thenExpr), sentence(e.elseExpr));
-    case "let": return t.letBody(e.bindings.map(([name, val]) => t.letDef(name, sentence(val))).join(t.letJoin), sentence(e.body));
+    case "let": return t.letBody(e.bindings.map(([name, val]) => t.letDef(name, term(val))).join(t.letJoin), sentence(e.body));
     case "unary":
       if (e.op === "not") {
         if (e.expr.kind === "id") return t.notHolds(term(e.expr));

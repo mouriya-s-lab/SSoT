@@ -1,3 +1,4 @@
+import { assertNever } from "../diag";
 import type { AuthoredGherkinFeature, ExplainCarrier, ExplainStatus } from "../explain";
 import type { Locale } from "../locale";
 import type {
@@ -10,9 +11,13 @@ import type {
   WorkbenchTrace,
   WorkbenchWiring,
 } from "../viewer/types";
+import { type PoVerificationState, classifyPoVerification } from "../viewer/ui-terms";
 
 interface GherkinText {
   readonly titled: (title: string, id: string) => string;
+  readonly contractMetaTags: readonly string[];
+  readonly theoryMetaTags: readonly string[];
+  readonly wiringMetaTags: readonly string[];
   readonly traceInitial: (cells: readonly string[]) => string;
   readonly traceInitialAll: string;
   readonly stepPrefix: (step: number) => string;
@@ -21,6 +26,7 @@ interface GherkinText {
   readonly restartFallback: (action: string | null) => string;
   readonly crashEffect: (note: string) => string;
   readonly defaultActor: string;
+  readonly actorWithRun: (actor: string, run: string | null) => string;
   readonly callStep: (actor: string, contract: string, operation: string, args: string, result: string | null) => string;
   readonly systemActor: string;
   readonly actionStep: (actor: string, action: string | null, recipients: readonly string[], labels: readonly string[]) => string;
@@ -82,11 +88,12 @@ interface GherkinText {
   readonly lawExploded: (count: number) => string;
   readonly lawProved: (count: number) => string;
   readonly lawSampled: string;
+  readonly lawNone: string;
   readonly lawGiven: (signature: string) => string;
   readonly lawWhen: (law: string) => string;
   readonly lawThen: (name: string) => string;
   readonly lawStatus: (status: string) => string;
-  readonly lawTags: (failed: boolean) => readonly string[];
+  readonly lawTags: (state: PoVerificationState) => readonly string[];
   readonly fnGiven: (signature: string) => string;
   readonly fnWhen: (title: string, name: string) => string;
   readonly fnThen: string;
@@ -109,198 +116,230 @@ interface GherkinText {
 
 const enQuoted = (text: string): string => `“${text}”`;
 
+function zhLawTags(state: PoVerificationState): readonly string[] {
+  switch (state) {
+    case "failed": return ["通用恒等规则", "发现冲突反例"];
+    case "exploded": return ["通用恒等规则", "搜索范围超限"];
+    case "provable": return ["通用恒等规则", "全部逻辑证毕"];
+    case "sampled": return ["通用恒等规则", "抽样核验通过"];
+    case "none": return ["通用恒等规则", "无需额外核验"];
+    default: return assertNever(state);
+  }
+}
+
+function enLawTags(state: PoVerificationState): readonly string[] {
+  switch (state) {
+    case "failed": return ["always-true-rule", "conflict-found"];
+    case "exploded": return ["always-true-rule", "search-range-exceeded"];
+    case "provable": return ["always-true-rule", "fully-verified"];
+    case "sampled": return ["always-true-rule", "sampled-passed"];
+    case "none": return ["always-true-rule", "no-extra-checks"];
+    default: return assertNever(state);
+  }
+}
+
 const TEXT: { readonly [L in Locale]: GherkinText } = {
   zh: {
     titled: (title, id) => `${title}（${id}）`,
+    contractMetaTags: ["业务规则"],
+    theoryMetaTags: ["通用规则"],
+    wiringMetaTags: ["协作流程"],
     traceInitial: (cells) => `系统处于初始状态（${cells.join("；")}）`,
-    traceInitialAll: "所有参与角色与持久契约处于初始状态",
+    traceInitialAll: "所有参与者与业务模块处于初始状态",
     stepPrefix: (step) => `第 ${step} 步：`,
-    restartOne: (lane, from, to) => `${lane} 崩溃重启（#${from} → #${to}）`,
+    restartOne: (lane, from, to) => `${lane} 崩溃重启（第 ${from} 次运行 → 第 ${to} 次运行）`,
     restartJoin: "；",
     restartFallback: (action) => `${action ?? "进程"}崩溃重启`,
     crashEffect: (note) => `，${note}`,
     defaultActor: "参与者",
+    actorWithRun: (actor, run) => run ? `${actor}（第 ${run} 次运行）` : actor,
     callStep: (actor, contract, operation, args, result) => `${actor} 调用「${contract}」的「${operation}」${args}${result !== null ? `，返回「${result}」` : ""}`,
     systemActor: "系统",
     actionStep: (actor, action, recipients, labels) =>
-      `${actor}执行「${action ?? "动作"}」${recipients.length > 0 ? `，投递消息给「${recipients.join("、")}」（${labels.join("；")}）` : ""}`,
-    advance: "沿模型步骤推进状态",
-    safetyBroken: (headline) => `安全底线被打破：${headline}`,
+      `${actor}执行「${action ?? "动作"}」${recipients.length > 0 ? `，发送消息给「${recipients.join("、")}」（${labels.join("；")}）` : ""}`,
+    advance: "推进协作步骤",
+    safetyBroken: (headline) => `触发业务红线冲突：${headline}`,
     targetReached: (goal) => `到达目标场景：${goal}`,
-    finalState: (changes) => `最终关键状态收敛为：${changes.map((c) => `${c.column} 变为 ${c.value}`).join("；")}`,
-    inFlight: (messages) => `仍有在途消息：${messages.map((m) => `${m.from}→${m.to}（${m.label}）${m.stale ? `，${m.stale}` : ""}`).join("；")}`,
-    violationTags: ["安全违例", "模拟反例"],
-    witnessTags: ["关键场景", "已验证可达"],
-    stateBackground: (contract, state, fields) => `「${contract}」维护状态「${state}」，包含：${fields.map((f) => `「${f}」`).join("、")}`,
-    invRejectTitle: (clause) => `拒绝违反不变量的非法状态：${clause}`,
-    invRejectTags: ["状态铁律", "拒绝非法状态"],
-    invRejectGiven: (counterexample) => `尝试构造数据组合：${counterexample}`,
-    invRejectWhen: (state) => `校验「${state}」状态铁律`,
-    invRejectThen: (clause) => `状态被契约拒绝，因为必须满足：${clause}`,
-    invAlwaysGiven: (state) => `「${state}」处于任意合法状态`,
-    invAlwaysWhen: "执行任意契约端口操作",
-    invAlwaysThen: (clause) => `状态持续满足：${clause}`,
-    invAlwaysTitle: "任意操作前后状态铁律均持续成立",
-    invTags: ["状态铁律"],
-    invRuleTitle: "状态铁律（每一步状态必须同时满足）",
-    caseGiven: (when) => `当前状态满足：${when}`,
-    caseWhen: (call) => `调用 ${call}`,
-    caseNoResult: "在最小例子范围内无允许结果",
+    finalState: (changes) => `结束时关键数据变为：${changes.map((c) => `${c.column} 变为 ${c.value}`).join("；")}`,
+    inFlight: (messages) => `仍有在途消息：${messages.map((m) => `${m.from} → ${m.to}（${m.label}）${m.stale ? `，${m.stale}` : ""}`).join("；")}`,
+    violationTags: ["红线冲突", "推演反例"],
+    witnessTags: ["关键场景", "已复现"],
+    stateBackground: (contract, state, fields) => `「${contract}」维护模块数据「${state}」，包含：${fields.map((f) => `「${f}」`).join("、")}`,
+    invRejectTitle: (clause) => `拒绝违反数据一致性规则的异常数据：${clause}`,
+    invRejectTags: ["数据一致性规则", "拒绝异常数据"],
+    invRejectGiven: (counterexample) => `当构造如下异常数据时：${counterexample}`,
+    invRejectWhen: (state) => `校验「${state}」的数据一致性规则`,
+    invRejectThen: (clause) => `系统拒绝该数据，因为必须满足：${clause}`,
+    invAlwaysGiven: (state) => `「${state}」处于任意合法数据状态`,
+    invAlwaysWhen: "执行任意业务操作",
+    invAlwaysThen: (clause) => `模块数据持续满足：${clause}`,
+    invAlwaysTitle: "任意业务操作前后数据一致性规则均持续成立",
+    invTags: ["数据一致性规则"],
+    invRuleTitle: "数据一致性规则",
+    caseGiven: (when) => `当前数据满足：${when}`,
+    caseWhen: (call) => `执行 ${call}`,
+    caseNoResult: "在有限示例范围内未找到允许的结果",
     returns: (result) => `返回「${result}」`,
     fieldUpdated: (field, before, after) => `「${field}」从 ${before} 更新为 ${after}`,
-    stateUnchanged: "持久化状态保持不变",
-    callUnchanged: "调用成功且状态保持不变",
-    anyOutcome: (count) => `允许以下 ${count} 种结果中的任一种（契约不规定具体选择）`,
+    stateUnchanged: "模块数据保持不变",
+    callUnchanged: "调用成功且模块数据保持不变",
+    anyOutcome: (count) => `允许以下 ${count} 种结果中的任一种（规则不规定具体选择）`,
     fieldBecomes: (field, after) => `「${field}」变为 ${after}`,
     partJoin: "，",
-    outcomeUnchanged: "状态不变",
-    option: (index, parts) => `方案 ${index}：${parts.join("，")}`,
+    outcomeUnchanged: "模块数据保持不变",
+    option: (index, parts) => `允许结果 ${index}：${parts.join("，")}`,
     behaviorTags: ["正常行为"],
     refusalTitle: (clause) => `拒绝调用：违反「${clause}」`,
-    refusalTags: ["拒绝调用", "前置条件"],
-    refusalGiven: (counterexample) => `调用上下文为：${counterexample}`,
+    refusalTags: ["拒绝调用", "调用前提"],
+    refusalGiven: (counterexample) => `在以下条件下发起调用：${counterexample}`,
     refusalWhen: (operation) => `尝试执行「${operation}」`,
-    refusalThen: (clause) => `调用被契约拒绝，因为未满足前置前提：${clause}`,
-    wrongTitle: (clause) => `禁止错误实现：违反「${clause}」`,
-    wrongTags: ["禁止错误", "后置底线"],
+    refusalThen: (clause) => `调用被系统拒绝，因为未满足调用前提：${clause}`,
+    wrongTitle: (clause) => `禁止错误结果：违反「${clause}」`,
+    wrongTags: ["禁止错误", "结果承诺"],
     wrongGiven: (counterexample) => `在具体调用下出现错误结果：${counterexample}`,
-    wrongWhen: (operation) => `校验「${operation}」的后置承诺`,
-    wrongThen: (clause) => `该实现被契约禁止，因为违反：${clause}`,
-    specGiven: "满足模块状态铁律",
-    specWhen: (operation, signature) => `调用 ${operation}（${signature}）`,
-    specThen: "遵循端口签名与边界约束",
-    specTitle: (operation) => `${operation} 的端口承诺`,
-    specTags: ["端口承诺"],
-    typeRuleTitle: (type) => `类型不变量 · ${type}`,
-    typeRuleDescription: (type, inv) => `类型 ${type} 必须满足不变式：${inv}`,
-    typeScenarioTitle: (type) => `任何「${type}」值必须满足类型不变量`,
-    typeTags: ["类型不变量"],
-    typeGiven: (type) => `构造一个「${type}」类型的纯值实例`,
-    typeWhen: "校验类型不变量",
+    wrongWhen: (operation) => `核对「${operation}」的结果承诺`,
+    wrongThen: (clause) => `该结果不被允许，因为违反：${clause}`,
+    specGiven: "满足模块数据一致性规则",
+    specWhen: (operation, signature) => `执行业务操作 ${operation}（${signature}）`,
+    specThen: "满足接口输入输出约定",
+    specTitle: (operation) => `「${operation}」的业务规则`,
+    specTags: ["业务规则"],
+    typeRuleTitle: (type) => `取值规则 · ${type}`,
+    typeRuleDescription: (type, inv) => `「${type}」必须满足取值规则：${inv}`,
+    typeScenarioTitle: (type) => `任意「${type}」数据必须满足取值规则`,
+    typeTags: ["取值规则"],
+    typeGiven: (type) => `构造一个「${type}」数据`,
+    typeWhen: "校验取值规则",
     typeThen: (inv) => `必须满足：${inv}`,
-    lawFailed: (count) => `发现反例（${count} 条）`,
-    lawExploded: (count) => `组合空间超限（${count} 条）`,
-    lawProved: (count) => `已证明（${count} 条证明义务）`,
-    lawSampled: `QuickCheck 采样通过`,
-    lawGiven: (signature) => `任意满足 ${signature} 的输入值`,
-    lawWhen: (law) => `校验代数定律「${law}」`,
-    lawThen: (name) => `定律 ${name} 恒为真`,
-    lawStatus: (status) => `形式校验态势：${status}`,
-    lawTags: (failed) => ["代数定律", failed ? "发现反例" : "QuickCheck已验"],
+    lawFailed: (count) => `发现冲突反例（${count} 项）`,
+    lawExploded: (count) => `搜索范围超限（未发现冲突，${count} 项）`,
+    lawProved: (count) => `全部逻辑证毕（${count} 项）`,
+    lawSampled: "抽样核验通过",
+    lawNone: "无需额外核验",
+    lawGiven: (signature) => `任意满足 ${signature} 的输入数据`,
+    lawWhen: (law) => `核验通用恒等规则「${law}」`,
+    lawThen: (name) => `规则「${name}」对所有合法输入始终成立`,
+    lawStatus: (status) => `自动核验结论：${status}`,
+    lawTags: zhLawTags,
     fnGiven: (signature) => `给定合法输入：${signature}`,
-    fnWhen: (title, name) => `计算纯函数「${title}」（${name}）`,
-    fnThen: "确定性返回纯值结果",
-    fnTitle: (title) => `${title} 的纯值规则`,
-    fnTags: ["纯值函数"],
-    participantsBackground: (participants) => `参与协作的角色包括：${participants.map((p) => `${p.name}${p.crashRestart ? "（可崩溃重启）" : ""}`).join("、")}`,
-    contractsBackground: (contracts) => `接入的持久契约盒子包括：${contracts.map((c) => `「${c}」`).join("、")}`,
-    safetyTitle: (property) => `${property} 在所有可达交错路径中持续成立`,
-    safetyTags: (passed) => ["安全底线", passed ? "模拟已通过" : "待模拟"],
-    safetyGiven: "系统处于任意可达并发状态（包含乱序、重试与故障扰动）",
-    safetyWhen: "任一参与角色推进协作步骤或调用契约端口",
-    safetyRuleTitle: (property) => `底线 · ${property}`,
-    witnessFallbackTags: (missed) => ["关键场景", missed ? "未到达" : "待模拟"],
+    fnWhen: (title, name) => `按计算规则「${title}」（${name}）计算`,
+    fnThen: "相同输入始终得出相同结果（不修改外部数据）",
+    fnTitle: (title) => `「${title}」的计算规则`,
+    fnTags: ["计算规则"],
+    participantsBackground: (participants) => `协作参与者包括：${participants.map((p) => `${p.name}${p.crashRestart ? "（可崩溃重启）" : ""}`).join("、")}`,
+    contractsBackground: (contracts) => `协作涉及的业务模块包括：${contracts.map((c) => `「${c}」`).join("、")}`,
+    safetyTitle: (property) => `${property} 在所有可达并发路径中持续成立`,
+    safetyTags: (passed) => ["业务红线", passed ? "推演未发现冲突" : "待推演"],
+    safetyGiven: "系统处于任意可达并发状态（包含乱序、重试与异常崩溃）",
+    safetyWhen: "任一参与者推进协作步骤或执行业务操作",
+    safetyRuleTitle: (property) => `业务红线 · ${property}`,
+    witnessFallbackTags: (missed) => ["关键场景", missed ? "推演未复现" : "待推演"],
     witnessGiven: "系统从初始状态启动",
-    witnessWhen: "各参与角色按交错路径推进协作",
+    witnessWhen: "各参与者按并发交错路径推进协作",
     witnessThen: (title) => `到达场景：${title}`,
-    witnessRuleTitle: "关键业务场景与并发交错验证",
-    witnessRuleDescription: "每一条场景均由 Quint 定向模拟求得最短因果切片轨迹并回放校验 VDM 契约。",
+    witnessRuleTitle: "关键业务场景与并发交错核验",
+    witnessRuleDescription: "每条场景均由自动推演生成的最短复现路径导出，并已逐步骤核对各模块业务规则。",
   },
   en: {
     titled: (title, id) => `${title} (${id})`,
+    contractMetaTags: ["business-rules"],
+    theoryMetaTags: ["shared-rules"],
+    wiringMetaTags: ["collaboration-flow"],
     traceInitial: (cells) => `the system is in its initial state (${cells.join("; ")})`,
-    traceInitialAll: "every participant and persistent contract is in its initial state",
+    traceInitialAll: "every participant and business module is in its initial state",
     stepPrefix: (step) => `in step ${step}, `,
-    restartOne: (lane, from, to) => `${lane} crashes and restarts (#${from} → #${to})`,
+    restartOne: (lane, from, to) => `${lane} crashes and restarts (Run #${from} → Run #${to})`,
     restartJoin: "; ",
     restartFallback: (action) => `${action ?? "the process"} crashes and restarts`,
     crashEffect: (note) => `; the crash ${note}`,
     defaultActor: "a participant",
+    actorWithRun: (actor, run) => run ? `${actor} (Run #${run})` : actor,
     callStep: (actor, contract, operation, args, result) => `${actor} calls ${enQuoted(operation)}${args} on ${enQuoted(contract)}${result !== null ? `, which returns ${enQuoted(result)}` : ""}`,
     systemActor: "the system",
     actionStep: (actor, action, recipients, labels) =>
       `${actor} performs ${enQuoted(action ?? "an action")}${recipients.length > 0 ? `, sending messages to ${recipients.map(enQuoted).join(", ")} (${labels.join("; ")})` : ""}`,
-    advance: "the state advances along the model steps",
-    safetyBroken: (headline) => `a safety property is broken: ${headline}`,
+    advance: "the collaboration steps advance",
+    safetyBroken: (headline) => `a business red-line conflict occurred: ${headline}`,
     targetReached: (goal) => `the target scenario is reached: ${goal}`,
-    finalState: (changes) => `the key state finally settles as: ${changes.map((c) => `${c.column} becomes ${c.value}`).join("; ")}`,
-    inFlight: (messages) => `messages are still in flight: ${messages.map((m) => `${m.from}→${m.to} (${m.label})${m.stale ? `, ${m.stale}` : ""}`).join("; ")}`,
-    violationTags: ["safety-violation", "simulation-counterexample"],
-    witnessTags: ["key-scenario", "verified-reachable"],
-    stateBackground: (contract, state, fields) => `${enQuoted(contract)} keeps the state ${enQuoted(state)}, which holds ${fields.map(enQuoted).join(", ")}`,
-    invRejectTitle: (clause) => `Reject an illegal state that breaks the invariant: ${clause}`,
-    invRejectTags: ["state-invariant", "reject-illegal-state"],
-    invRejectGiven: (counterexample) => `an attempt to build the data combination ${counterexample}`,
-    invRejectWhen: (state) => `the state invariant of ${enQuoted(state)} is checked`,
-    invRejectThen: (clause) => `the contract rejects the state, because it must satisfy: ${clause}`,
-    invAlwaysGiven: (state) => `${enQuoted(state)} is in any legal state`,
-    invAlwaysWhen: "any contract port operation runs",
-    invAlwaysThen: (clause) => `the state still satisfies: ${clause}`,
-    invAlwaysTitle: "The state invariant holds before and after every operation",
-    invTags: ["state-invariant"],
-    invRuleTitle: "State invariant (every state must satisfy all of these)",
-    caseGiven: (when) => `the current state satisfies: ${when}`,
-    caseWhen: (call) => `${call} is called`,
-    caseNoResult: "no allowed result exists within the smallest examples",
+    finalState: (changes) => `at the end, key data becomes: ${changes.map((c) => `${c.column} becomes ${c.value}`).join("; ")}`,
+    inFlight: (messages) => `messages are still in flight: ${messages.map((m) => `${m.from} → ${m.to} (${m.label})${m.stale ? `, ${m.stale}` : ""}`).join("; ")}`,
+    violationTags: ["red-line-conflict", "counterexample"],
+    witnessTags: ["key-scenario", "reproduced"],
+    stateBackground: (contract, state, fields) => `${enQuoted(contract)} maintains module data ${enQuoted(state)}, containing ${fields.map(enQuoted).join(", ")}`,
+    invRejectTitle: (clause) => `Reject invalid data that breaks data consistency rules: ${clause}`,
+    invRejectTags: ["data-consistency", "reject-invalid-data"],
+    invRejectGiven: (counterexample) => `the following invalid data is constructed: ${counterexample}`,
+    invRejectWhen: (state) => `the data consistency rules of ${enQuoted(state)} are checked`,
+    invRejectThen: (clause) => `the system rejects the data because it must satisfy: ${clause}`,
+    invAlwaysGiven: (state) => `${enQuoted(state)} holds valid data`,
+    invAlwaysWhen: "any business operation runs",
+    invAlwaysThen: (clause) => `module data continues to satisfy: ${clause}`,
+    invAlwaysTitle: "Data consistency rules hold before and after every business operation",
+    invTags: ["data-consistency"],
+    invRuleTitle: "Data consistency rules",
+    caseGiven: (when) => `current data satisfies: ${when}`,
+    caseWhen: (call) => `${call} is executed`,
+    caseNoResult: "no allowed outcome found within the finite example range",
     returns: (result) => `it returns ${enQuoted(result)}`,
     fieldUpdated: (field, before, after) => `${enQuoted(field)} changes from ${before} to ${after}`,
-    stateUnchanged: "the persisted state stays unchanged",
-    callUnchanged: "the call succeeds and the state stays unchanged",
-    anyOutcome: (count) => `any one of the following ${count} results is allowed (the contract does not say which)`,
+    stateUnchanged: "module data stays unchanged",
+    callUnchanged: "the call succeeds and module data stays unchanged",
+    anyOutcome: (count) => `any one of the following ${count} outcomes is allowed (the rule does not mandate which)`,
     fieldBecomes: (field, after) => `${enQuoted(field)} becomes ${after}`,
     partJoin: ", ",
-    outcomeUnchanged: "the state is unchanged",
-    option: (index, parts) => `option ${index}: ${parts.join(", ")}`,
+    outcomeUnchanged: "module data stays unchanged",
+    option: (index, parts) => `allowed outcome ${index}: ${parts.join(", ")}`,
     behaviorTags: ["normal-behavior"],
     refusalTitle: (clause) => `Refused call: violates ${enQuoted(clause)}`,
-    refusalTags: ["refused-call", "precondition"],
-    refusalGiven: (counterexample) => `the call context is ${counterexample}`,
+    refusalTags: ["refused-call", "call-prerequisite"],
+    refusalGiven: (counterexample) => `the call is made under the following conditions: ${counterexample}`,
     refusalWhen: (operation) => `${enQuoted(operation)} is attempted`,
-    refusalThen: (clause) => `the contract refuses the call, because the precondition is not met: ${clause}`,
-    wrongTitle: (clause) => `Forbidden wrong implementation: violates ${enQuoted(clause)}`,
-    wrongTags: ["forbidden-error", "postcondition"],
+    refusalThen: (clause) => `the system refuses the call because the call prerequisite is not met: ${clause}`,
+    wrongTitle: (clause) => `Forbidden outcome: violates ${enQuoted(clause)}`,
+    wrongTags: ["forbidden-outcome", "guaranteed-outcome"],
     wrongGiven: (counterexample) => `a concrete call produces a wrong result: ${counterexample}`,
-    wrongWhen: (operation) => `the postcondition of ${enQuoted(operation)} is checked`,
-    wrongThen: (clause) => `the contract forbids this implementation, because it violates: ${clause}`,
-    specGiven: "the state invariant of the module holds",
-    specWhen: (operation, signature) => `${operation} (${signature}) is called`,
-    specThen: "the port signature and its boundary constraints are respected",
-    specTitle: (operation) => `Port promise of ${operation}`,
-    specTags: ["port-promise"],
-    typeRuleTitle: (type) => `Type invariant · ${type}`,
-    typeRuleDescription: (type, inv) => `Type ${type} must satisfy the invariant: ${inv}`,
-    typeScenarioTitle: (type) => `Every ${enQuoted(type)} value satisfies the type invariant`,
-    typeTags: ["type-invariant"],
-    typeGiven: (type) => `a pure value of type ${enQuoted(type)} is built`,
-    typeWhen: "the type invariant is checked",
+    wrongWhen: (operation) => `the guaranteed outcome of ${enQuoted(operation)} is checked`,
+    wrongThen: (clause) => `this outcome is forbidden because it violates: ${clause}`,
+    specGiven: "the module data consistency rules hold",
+    specWhen: (operation, signature) => `business operation ${operation} (${signature}) runs`,
+    specThen: "the input and output rules of the operation are respected",
+    specTitle: (operation) => `Business rules of ${enQuoted(operation)}`,
+    specTags: ["business-rule"],
+    typeRuleTitle: (type) => `Value rules · ${type}`,
+    typeRuleDescription: (type, inv) => `${enQuoted(type)} must satisfy the value rule: ${inv}`,
+    typeScenarioTitle: (type) => `Every ${enQuoted(type)} value satisfies its value rules`,
+    typeTags: ["value-rules"],
+    typeGiven: (type) => `a ${enQuoted(type)} value is constructed`,
+    typeWhen: "its value rules are checked",
     typeThen: (inv) => `it must satisfy: ${inv}`,
-    lawFailed: (count) => `counterexamples found (${count})`,
-    lawExploded: (count) => `combination space exceeded (${count})`,
-    lawProved: (count) => `proved (${count} proof ${count === 1 ? "obligation" : "obligations"})`,
-    lawSampled: "QuickCheck sampling passed",
+    lawFailed: (count) => `conflict counterexamples found (${count})`,
+    lawExploded: (count) => `search range exceeded (no conflict found, ${count})`,
+    lawProved: (count) => `fully verified (${count})`,
+    lawSampled: "sampled checks passed",
+    lawNone: "no extra checks needed",
     lawGiven: (signature) => `any input that fits ${signature}`,
-    lawWhen: (law) => `the algebraic law ${enQuoted(law)} is checked`,
-    lawThen: (name) => `law ${name} is always true`,
-    lawStatus: (status) => `formal check status: ${status}`,
-    lawTags: (failed) => ["algebraic-law", failed ? "counterexample-found" : "quickcheck-verified"],
-    fnGiven: (signature) => `a valid input ${signature}`,
-    fnWhen: (title, name) => `the pure function ${enQuoted(title)} (${name}) is evaluated`,
-    fnThen: "it deterministically returns a pure value",
-    fnTitle: (title) => `Pure value rule of ${title}`,
-    fnTags: ["pure-function"],
+    lawWhen: (law) => `the always-true rule ${enQuoted(law)} is checked`,
+    lawThen: (name) => `rule ${enQuoted(name)} holds for all valid inputs`,
+    lawStatus: (status) => `automated check result: ${status}`,
+    lawTags: enLawTags,
+    fnGiven: (signature) => `given valid input: ${signature}`,
+    fnWhen: (title, name) => `the calculation rule ${enQuoted(title)} (${name}) is evaluated`,
+    fnThen: "the same input always yields the same result without modifying external data",
+    fnTitle: (title) => `Calculation rule of ${enQuoted(title)}`,
+    fnTags: ["calculation-rule"],
     participantsBackground: (participants) => `the collaborating participants are ${participants.map((p) => `${p.name}${p.crashRestart ? " (may crash and restart)" : ""}`).join(", ")}`,
-    contractsBackground: (contracts) => `the connected persistent contracts are ${contracts.map(enQuoted).join(", ")}`,
-    safetyTitle: (property) => `${property} holds on every reachable interleaving`,
-    safetyTags: (passed) => ["safety-property", passed ? "simulation-passed" : "pending-simulation"],
-    safetyGiven: "the system is in any reachable concurrent state (including reordering, retries and faults)",
-    safetyWhen: "any participant takes a step or calls a contract port",
-    safetyRuleTitle: (property) => `Safety property · ${property}`,
-    witnessFallbackTags: (missed) => ["key-scenario", missed ? "not-reached" : "pending-simulation"],
+    contractsBackground: (contracts) => `the business modules involved are ${contracts.map(enQuoted).join(", ")}`,
+    safetyTitle: (property) => `${property} holds across all reachable concurrent paths`,
+    safetyTags: (passed) => ["business-red-line", passed ? "no-conflict-found" : "pending-check"],
+    safetyGiven: "the system is in any reachable concurrent state (including reordering, retries and crashes)",
+    safetyWhen: "any participant takes a step or runs a business operation",
+    safetyRuleTitle: (property) => `Business red line · ${property}`,
+    witnessFallbackTags: (missed) => ["key-scenario", missed ? "not-reproduced" : "pending-check"],
     witnessGiven: "the system starts from its initial state",
     witnessWhen: "the participants advance along interleaved paths",
     witnessThen: (title) => `the scenario is reached: ${title}`,
-    witnessRuleTitle: "Key business scenarios and interleaving checks",
-    witnessRuleDescription: "Each scenario is the shortest causal trace found by targeted Quint simulation, replayed against the VDM contracts.",
+    witnessRuleTitle: "Key business scenarios and concurrency checks",
+    witnessRuleDescription: "Each scenario is derived from the shortest automatically reproduced path and checked step by step against each module's business rules.",
   },
 };
 
@@ -311,15 +350,16 @@ function compactText(text: string, maxLen = 84): string {
 
 function sanitizeTag(raw: string): string {
   const cleaned = raw.trim().replace(/^@+/, "").replace(/\s+/g, "_");
-  return cleaned === "" ? "spec" : cleaned;
+  return cleaned === "" ? "rule" : cleaned;
 }
 
 function uniqueStrings(items: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of items) {
-    if (!seen.has(item)) {
-      seen.add(item);
+    const key = item.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
       out.push(item);
     }
   }
@@ -328,13 +368,14 @@ function uniqueStrings(items: readonly string[]): string[] {
 
 function kindDefaultTag(kind: GherkinScenarioKind): string {
   switch (kind) {
-    case "behavior": return "behavior";
-    case "refusal": return "refusal";
-    case "forbidden": return "forbidden";
-    case "invariant": return "invariant";
-    case "law": return "law";
-    case "witness": return "witness";
-    case "violation": return "violation";
+    case "behavior": return "normal-behavior";
+    case "refusal": return "refused-call";
+    case "forbidden": return "forbidden-outcome";
+    case "invariant": return "data-consistency";
+    case "law": return "always-true-rule";
+    case "witness": return "key-scenario";
+    case "violation": return "red-line-conflict";
+    default: return assertNever(kind);
   }
 }
 
@@ -343,7 +384,9 @@ export function formatGherkinFeatureText(
   metaTags: readonly string[] = [],
 ): string {
   const lines: string[] = [];
-  const headerTags = uniqueStrings([...metaTags, feature.source].map(sanitizeTag));
+  const headerTags = uniqueStrings(
+    (metaTags.length > 0 ? metaTags : [feature.source]).map(sanitizeTag),
+  );
   if (headerTags.length > 0) {
     lines.push(headerTags.map((t) => `@${t}`).join(" "));
   }
@@ -373,7 +416,8 @@ export function formatGherkinFeatureText(
     }
     for (const scenario of rule.scenarios) {
       lines.push("");
-      const scTags = uniqueStrings([kindDefaultTag(scenario.kind), ...scenario.tags].map(sanitizeTag));
+      const rawTags = scenario.tags.length > 0 ? scenario.tags : [kindDefaultTag(scenario.kind)];
+      const scTags = uniqueStrings(rawTags.map(sanitizeTag));
       if (scTags.length > 0) {
         lines.push(`    ${scTags.map((t) => `@${t}`).join(" ")}`);
       }
@@ -417,14 +461,14 @@ export function deriveTraceScenario(
       const crash = row.crashNote === "" ? "" : t.crashEffect(row.crashNote);
       steps.push({ keyword: kw, text: `${stepPrefix}${desc}${crash}` });
     } else if (row.call !== null) {
-      const actor = `${row.actorName ?? t.defaultActor}${row.run ? ` #${row.run}` : ""}`;
+      const actor = t.actorWithRun(row.actorName ?? t.defaultActor, row.run);
       const args = row.call.argsPlain.length > 0 ? `(${row.call.argsPlain.join(", ")})` : "";
       steps.push({
         keyword: kw,
         text: `${stepPrefix}${t.callStep(actor, row.call.contractTitle, row.call.operationTitle, args, row.call.resultPlain)}`,
       });
     } else {
-      const actor = row.actorName ? `${row.actorName}${row.run ? ` #${row.run}` : ""}` : t.systemActor;
+      const actor = row.actorName ? t.actorWithRun(row.actorName, row.run) : t.systemActor;
       steps.push({
         keyword: kw,
         text: `${stepPrefix}${t.actionStep(actor, row.actionTitle ?? row.actionId, row.sentMessages.map((m) => m.toTitle), row.sentMessages.map((m) => m.labelPlain))}`,
@@ -474,7 +518,7 @@ export function deriveTraceScenario(
 export function deriveContractGherkin(
   locale: Locale,
   contract: Omit<WorkbenchContract, "gherkin">,
-  metaTags: readonly string[] = ["vdm", "contract"],
+  metaTags?: readonly string[],
 ): WorkbenchGherkinFeature {
   const t = TEXT[locale];
   const rules: WorkbenchGherkinRule[] = [];
@@ -681,7 +725,25 @@ export function deriveContractGherkin(
     background,
     rules,
   };
-  return { ...base, text: formatGherkinFeatureText(base, [...metaTags, contract.module]) };
+  const tags = metaTags !== undefined ? [...metaTags, contract.module] : [...t.contractMetaTags, contract.module];
+  return { ...base, text: formatGherkinFeatureText(base, tags) };
+}
+
+function formatLawStatus(t: GherkinText, state: PoVerificationState, obligations: readonly { readonly status: string }[]): string {
+  switch (state) {
+    case "failed":
+      return t.lawFailed(obligations.filter((o) => o.status === "FAILED").length);
+    case "exploded":
+      return t.lawExploded(obligations.filter((o) => o.status === "EXPLODED" || o.status === "TIMEOUT").length);
+    case "provable":
+      return t.lawProved(obligations.length);
+    case "sampled":
+      return t.lawSampled;
+    case "none":
+      return t.lawNone;
+    default:
+      return assertNever(state);
+  }
 }
 
 export function deriveTheoryGherkin(
@@ -723,15 +785,8 @@ export function deriveTheoryGherkin(
 
   const laws = theory.operations.filter((o) => Boolean(o.isLaw));
   for (const law of laws) {
-    const failed = law.obligations.filter((o) => o.status === "FAILED");
-    const exploded = law.obligations.filter((o) => o.status === "EXPLODED");
-    const statusText = failed.length > 0
-      ? t.lawFailed(failed.length)
-      : exploded.length > 0
-        ? t.lawExploded(exploded.length)
-        : law.obligations.length > 0 && law.obligations.every((o) => o.status === "PROVABLE")
-          ? t.lawProved(law.obligations.length)
-          : t.lawSampled;
+    const verificationState = classifyPoVerification(law.obligations);
+    const statusText = formatLawStatus(t, verificationState, law.obligations);
     const steps: WorkbenchGherkinStep[] = [];
     if (law.prePlain.length > 0) {
       law.prePlain.forEach((p, idx) => {
@@ -754,7 +809,7 @@ export function deriveTheoryGherkin(
           id: `law:${law.name}`,
           title: t.titled(law.title, law.name),
           kind: "law",
-          tags: [...t.lawTags(failed.length > 0)],
+          tags: [...t.lawTags(verificationState)],
           steps,
           sourceKeys: [`fn:${law.name}`],
           staleKeys: [],
@@ -811,7 +866,7 @@ export function deriveTheoryGherkin(
     background: [],
     rules,
   };
-  return { ...base, text: formatGherkinFeatureText(base, ["vdm", "theory", theory.module]) };
+  return { ...base, text: formatGherkinFeatureText(base, [...t.theoryMetaTags, theory.module]) };
 }
 
 export function deriveWiringGherkin(
@@ -898,7 +953,7 @@ export function deriveWiringGherkin(
     background,
     rules,
   };
-  return { ...base, text: formatGherkinFeatureText(base, ["quint", "behavior", wiring.module]) };
+  return { ...base, text: formatGherkinFeatureText(base, [...t.wiringMetaTags, wiring.module]) };
 }
 
 export function resolveAuthoredGherkin(
@@ -912,7 +967,7 @@ export function resolveAuthoredGherkin(
     readonly traceDiagramIds?: ReadonlyMap<string, string>;
   },
 ): WorkbenchGherkinFeature {
-  const { carrier, kindTag, moduleName, status, itemStatus, traceDiagramIds } = options;
+  const { carrier, moduleName, status, itemStatus, traceDiagramIds } = options;
   const staleOf = (keys: readonly string[]): string[] =>
     keys.filter((k) => {
       const s = itemStatus.get(`${carrier}:${moduleName}:${k}`);
@@ -955,5 +1010,5 @@ export function resolveAuthoredGherkin(
     background: authored.background ?? [],
     rules,
   };
-  return { ...base, text: formatGherkinFeatureText(base, [carrier, kindTag, moduleName]) };
+  return { ...base, text: formatGherkinFeatureText(base, [moduleName]) };
 }

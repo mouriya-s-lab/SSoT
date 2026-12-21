@@ -774,7 +774,13 @@ function createCanvasController(ctx) {
       div.style.width = frame.width + "px";
       div.style.height = frame.height + "px";
 
-      if (frame.tintIndex !== null && frame.tintIndex !== undefined && !frame.untrusted) {
+      if (
+        frame.tintIndex !== null &&
+        frame.tintIndex !== undefined &&
+        !frame.untrusted &&
+        frame.patch !== "removed" &&
+        frame.patch !== "added"
+      ) {
         div.dataset.tint = String(frame.tintIndex % 4);
       }
       const upId = frame.stepUpViewId && ctx.byId && ctx.byId.has(frame.stepUpViewId) ? frame.stepUpViewId : null;

@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { applyPatch } from "../../scripts/src/patch/apply";
 import { readPatchFile } from "../../scripts/src/patch/file";
 import { buildSite } from "../../scripts/src/site";
-import { serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import {
+  type PatchViewMode,
+  type SvgSceneInput,
+  renderStaticScenePage,
+  sceneSvgExporterJs,
+  serializeSceneSvg,
+} from "../../scripts/src/viewer/static-scene";
 import type { SceneEdge, SpatialScene } from "../../scripts/src/viewer/types";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
@@ -50,6 +56,7 @@ model {
       description '订单事实'
     }${after ? "" : `
     batch = container 'Batch' {
+      #business
       description '夜间批处理'
       job = component 'Job' {
         description '对账'
@@ -222,7 +229,31 @@ async function verifyPatchCommand(): Promise<Verdict> {
       ok(ghost !== undefined && state.diagrams["batchView"]?.missing === "after", "整张删除的 batchView 仍在页面上，标明修改后没有");
       ok(state.diagrams["apiView"]?.missing === null, "两侧都有的 apiView 不标缺失");
       ok(ghost?.scene != null && ghost.scene.nodes.length > 0 && ghost.scene.nodes.every((n) => n.patch === "removed"), "batchView 的单元都标修改前");
-      ok(ghost?.scene != null && ghost.scene.nodes.some((n) => n.title === "Job") && serializeSceneSvg({ title: ghost.title, description: ghost.description, scene: ghost.scene }, "zh", "both").includes("Job"), "batchView 有修改前的图");
+      if (ghost?.scene != null) {
+        const ghostFrame = ghost.scene.frames.find((f) => f.id === "shop.batch");
+        ok(ghostFrame?.tintIndex === 0 && ghostFrame.patch === "removed", "带标签的边界框在删除补丁中保留 tintIndex 与 removed 标记");
+        const staticGhost = renderStaticScenePage(
+          { id: ghost.id, kind: "view", c4Level: ghost.c4Level ?? null, title: ghost.title, description: ghost.description, scene: ghost.scene },
+          "zh",
+        );
+        const stageHtml = staticGhost.html.split('<div id="stage"')[1] ?? "";
+        ok(stageHtml.includes('data-frame-id="shop.batch"') && stageHtml.includes('data-patch="removed"') && !stageHtml.includes("data-tint="), "带标签框体处于 removed/added 补丁时不挂载覆盖补丁配色的 data-tint");
+        const browserExport = new Function(`${sceneSvgExporterJs("zh")}\nreturn exportSceneSvg;`)() as (
+          d: SvgSceneInput,
+          mode: PatchViewMode | null,
+        ) => string;
+        const svgInput: SvgSceneInput = { id: ghost.id, kind: "view", title: ghost.title, description: ghost.description, scene: ghost.scene };
+        const bothSvg = browserExport(svgInput, "both");
+        ok(
+          ghost.scene.nodes.some((n) => n.title === "Job") &&
+            bothSvg.includes("Job") &&
+            bothSvg.includes('fill="#fdf4ff" stroke="#a21caf"') &&
+            !bothSvg.includes('fill="#f4f0fb"') &&
+            bothSvg === serializeSceneSvg(svgInput, "zh", "both"),
+          "batchView 通过真实浏览器 exportSceneSvg 导出修改前框体与配色，且与 serializeSceneSvg 完全一致",
+        );
+        ok(!browserExport(svgInput, "after").includes("Job"), "after 模式下浏览器 exportSceneSvg 过滤已删除单元");
+      }
 
       const models = state.diagrams["theory:money"]?.models;
       ok(models != null, "theory:money 有三种模式的页面模型");

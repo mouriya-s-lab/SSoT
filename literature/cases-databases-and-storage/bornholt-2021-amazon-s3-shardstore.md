@@ -29,7 +29,7 @@ This paper reports our experience applying lightweight formal methods to validat
 
 James Bornholt, Rajeev Joshi, Vytautas Astrauskas, Brendan Cully, Bernhard Kragl, Seth Markle, Kyle Sauri, Drew Schleit, Grant Slatton, Serdar Tasiran, Jacob Van Geffen, and Andrew Warfield. 2021. Using Lightweight Formal Methods to Validate a Key-Value Storage Node in Amazon S3. In *ACM SIGOPS 28th Symposium on Operating Systems Principles (SOSP ’21)*, October 26–28, 2021, Virtual Event, Germany. ACM, New York, NY, USA, 15 pages. https://doi.org/10.1145/3477132.3483540
 
-![CC BY-NC-ND 4.0 license badge](lightweight-formal-methods-amazon-s3.fig-0.jpg)
+![CC BY-NC-ND 4.0 license badge](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-0.jpg)
 
 This work is licensed under a Creative Commons Attribution-NonCommercial-NoDerivs International 4.0 License.
 
@@ -75,7 +75,7 @@ ShardStore presents a key-value store interface to the rest of the S3 system, wh
 
 ShardStore’s key-value store comprises a log-structured merge tree (LSM tree) [41] but with shard data stored outside the tree to reduce write amplification, similar to WiscKey [31]. Figure 1 shows an overview of how this LSM tree stores object data on disk. The LSM tree maps each shard identifier to a list of (pointers to) *chunks*, each of which is stored within an *extent*. Extents are contiguous regions of physical storage on a disk; a typical disk has tens of thousands of extents. ShardStore requires that writes within each extent are sequential, tracked by a *write pointer* defining the next valid write position, and so data on an extent cannot be immediately overwritten. Each extent has a reset operation to return the write pointer to the beginning of the extent and allow overwrites.
 
-![Figure 1](lightweight-formal-methods-amazon-s3.fig-1.png)
+![Figure 1](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-1.png)
 
 **Figure 1.** ShardStore’s on-disk layout. Each extent offers append-only writes. A log-structured merge tree (LSM tree) maps shards to their data, stored as chunks on the extents. The LSM tree itself is also stored as chunks on disk (on extent 17). In (a), extent 18 has an unreferenced chunk left by a deleted shard. To make that space available for reuse, *chunk reclamation* evacuates live chunks from extent 18 to elsewhere on disk, resulting in the state in (b).
 
@@ -103,7 +103,7 @@ fn append(&self, ..., dep: Dependency) -> Dependency
 
 both taking as input and returning a dependency. The contract for the `append` API is that the append will not be issued to disk until the input dependency has been persisted. ShardStore’s IO scheduler ensures that writebacks respect these dependencies. The dependency returned from `append` can be passed back into subsequent `append` operations, or first combined with other dependencies (e.g., `dep1.and(dep2)`) to construct more complex dependency graphs. Dependencies also have an `is_persistent` operation that clients can use to poll the persistence of an operation.
 
-![Figure 2](lightweight-formal-methods-amazon-s3.fig-2.png)
+![Figure 2](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-2.png)
 
 **Figure 2.** Dependency graph for three put operations (a) and the corresponding on-disk data (b) after all three puts persist successfully. Each put is only durable once both the shard data and the index entry that points to it are durable. Writing to each extent also requires updating the soft write pointers stored in the superblock.
 
@@ -279,11 +279,11 @@ We have also implemented a variant of `DirtyReboot` that *does* enumerate crash 
 
 The issue arose from how chunk data is serialized. Chunk data is framed on disk with a two-byte magic header (“M” below) and a random UUID, repeated on both ends to allow validating the chunk’s length. The issue involved a chunk whose serialized form spilled the UUID onto a second page on an extent:
 
-![Unnumbered figure (p. 844)](lightweight-formal-methods-amazon-s3.fig-3.png)
+![Unnumbered figure (p. 844)](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-3.png)
 
 At this point, a crash occurs and loses the data on page 1 but not the data on page 0, which had been flushed before the crash. This data loss corrupts the chunk, but so far there is no consistency issue because we never considered the chunk persistent (as the `Dependency` graph for the chunk includes both page 0 and page 1). After reboot and recovery, a second chunk is written to the same extent, starting from page 1 (the current write pointer):
 
-![Unnumbered figure (p. 844)](lightweight-formal-methods-amazon-s3.fig-4.png)
+![Unnumbered figure (p. 844)](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-4.png)
 
 This second chunk is then flushed to disk, and so is considered persistent. Next, the scenario runs reclamation on this extent, which scans all the chunks on the extent. Normally this reclamation would see the first chunk is corrupted because its leading and trailing UUIDs do not match, and so it would skip to the second chunk, which it can decode successfully. However, this logic fails if the trailing bytes of the first chunk’s UUID (the bytes that spilled onto page 1 and were lost in the crash) are the same as the magic bytes. In that case, the reclamation will successfully decode that first chunk, and then skip over the second chunk because reclamation does not expect overlapping chunks. Once the reclamation finishes, the second chunk becomes inaccessible, as resetting the extent prevents access to data stored on it. This outcome is a consistency violation: the `Dependency` for the second chunk was considered persistent once the chunk was flushed to disk, but after a subsequent reclamation, the chunk was lost.
 
@@ -337,15 +337,15 @@ loom::model(|| {
 
 The issue involved a concurrent compaction and reclamation on an index where the metadata pointed to three chunks currently storing the LSM tree:
 
-![Unnumbered figure (p. 845)](lightweight-formal-methods-amazon-s3.fig-5.png)
+![Unnumbered figure (p. 845)](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-5.png)
 
 From this state, the compaction thread ran and stored the in-memory section of the LSM tree into a new chunk, which was small enough to write into extent 0:
 
-![Unnumbered figure (p. 845)](lightweight-formal-methods-amazon-s3.fig-6.png)
+![Unnumbered figure (p. 845)](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-6.png)
 
 The compaction thread’s next step is to update the in-memory metadata to include a pointer to the new chunk (the dashed pointer above). However, before it could do this, it was preempted by the reclamation thread, which chose to perform a reclamation on extent 0. The reclamation thread scanned the three chunks on that extent. The first two were referenced by the metadata, and so were evacuated to extent 2. However, the newly written chunk was not yet referenced by the metadata (as the compaction thread was preempted before it could update the metadata), and so the reclamation dropped the new chunk and reset the extent:
 
-![Unnumbered figure (p. 845)](lightweight-formal-methods-amazon-s3.fig-7.png)
+![Unnumbered figure (p. 845)](../assets/lightweight-formal-methods-amazon-s3/lightweight-formal-methods-amazon-s3.fig-7.png)
 
 Now when the compaction thread resumes and updates the metadata, it will introduce a dangling pointer to a chunk that was dropped by reclamation, and so the index entries the LSM tree wanted to store on that chunk are lost. The fix was to make compaction lock the extents it writes new chunks into until it can update the metadata to point to them.
 

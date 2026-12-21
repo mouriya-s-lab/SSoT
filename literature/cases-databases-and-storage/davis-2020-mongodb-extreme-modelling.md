@@ -117,7 +117,7 @@ Prior to our research, there were 423 integration tests handwritten in JavaScrip
 
 For our prototype we chose one specification, a 345-line TLA+ file called `RaftMongo.tla` in the MongoDB Server repository [27]. The specification’s primary concern is to describe the gossip protocol by which nodes learn the *commit point*: the newest oplog entry that has been replicated by a majority. This specification is based on Diego Ongaro’s TLA+ specification for Raft [31]. The same as in Raft, nodes in our specification can assume roles Leader or Follower. Time is divided into consecutively numbered election terms. A new term begins whenever a node calls for an election to choose a new leader. One difference from Raft is that the MongoDB Server uses a pull protocol for replication, whereas Raft uses a push protocol; the MongoDB Server’s follower nodes request oplog entries from the leader or other nodes, rather than the leader sending entries to followers. `RaftMongo.tla` is very high-level with few state variables and invariants in order to focus on how the commit point is gossiped. Unlike Ongaro’s work, our specification does not explicitly model messages passed between nodes.
 
-![Figure 1](extreme-modelling-in-practice.fig-1.png)
+![Figure 1](../assets/extreme-modelling-in-practice/extreme-modelling-in-practice.fig-1.png)
 
 **Figure 1: MBTC data pipeline**
 
@@ -196,7 +196,7 @@ In the following sections we describe our issues trace-checking `RaftMongo.tla`,
 
 **Hierarchical locking**: Formal specifications of distributed systems algorithms, such as Raft, model a concurrent system of interacting processes, but they typically model each process as single-threaded. Production database systems such as the MongoDB Server, however, almost always have high intra-process concurrency and employ some degree of hierarchical locking [11]. The MongoDB Server specifically combines hierarchical locking with storage-engine Multi-Version Concurrency Control (MVCC), C++ latches, and higher level concurrency control primitives like futures. It may not be feasible to log a consistent snapshot of such a process’s state at the moment of a trace event.
 
-![Figure 3](extreme-modelling-in-practice.fig-3.png)
+![Figure 3](../assets/extreme-modelling-in-practice/extreme-modelling-in-practice.fig-3.png)
 
 **Figure 3: Trace Event Processing**
 

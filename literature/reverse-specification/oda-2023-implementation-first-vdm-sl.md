@@ -41,11 +41,11 @@ The following are RE:MOBIDYC’s design principles to support the user’s tasks
 
 DP1 and DP2 are to support biologists and ecologists who are not necessarily familiar with imperative programming languages. In general, it is hard to verify whether or not an imperative program with assignments and conditional loops implements the mathematical model at hand. The termination property is also hard to verify. DP2 implies that the language will not be Turing complete. In return, the model will be free of incidental infinite loops. DP3 and DP4 help the user to reduce the burdens of syntax and semantic errors in the model. Fig. 1 shows the GUI-based modeler for DP3. The basic idea of DP4 is to use measurement units as static types to detect semantically ill-formed expressions in the model. DP5 and DP6 are for the verifiability and reproducibility of simulation results to make the simulation more useful as a tool for scientific research.
 
-![Figure 1](implementation-first-vdm-sl.fig-1.png)
+![Figure 1](../assets/implementation-first-vdm-sl/implementation-first-vdm-sl.fig-1.png)
 
 **Figure 1:** Screenshot of RE:MOBIDYC’s GUI-based modeler
 
-![Figure 2](implementation-first-vdm-sl.fig-2.svg)
+![Figure 2](../assets/implementation-first-vdm-sl/implementation-first-vdm-sl.fig-2.svg)
 
 **Figure 2:** Major components of RE:MOBIDYC simulation environment
 
@@ -57,7 +57,7 @@ The development of RE:MOBIDYC required a GUI-based modeling environment and expl
 
 RE:MOBIDYC is designed to be friendly to mathematical modelers in biology and ecology, demanding less programming skills[9]. The models in RE:MOBIDYC are constructed in the declarative manner so that the models look more like definitions of numeric sequence in the form of recurrence relations rather than a series of imperative statements.
 
-![Figure 3](implementation-first-vdm-sl.fig-3.svg)
+![Figure 3](../assets/implementation-first-vdm-sl/implementation-first-vdm-sl.fig-3.svg)
 
 **Figure 3:** Class diagram of re:mobidyc’s modeling language AST
 
@@ -65,7 +65,7 @@ Fig. 3 illustrates the major constructs of the modeling language. Agent, action,
 
 Each agent has a set of *attribute declarations* each of which specifies the identifier, the measurement unit and optionally the initial value of the attribute allocated in the persistent heap memory. An interaction among agents is modeled as an *Action* which consists of a set of *attribute definitions*, each of which modifies the next value of the attribute of an animat that participates in the interaction. Local variables are defined in the *utility definitions* so that right-hand expressions in attribute declarations and attribute definitions are concisely presented. A task definition binds an action to an agent so that each individual of the agent will do the action at every time step in the simulation.
 
-![Figure 4](implementation-first-vdm-sl.fig-4.png)
+![Figure 4](../assets/implementation-first-vdm-sl/implementation-first-vdm-sl.fig-4.png)
 
 **Figure 4:** Screenshot of re:mobidyc’s Observatory
 

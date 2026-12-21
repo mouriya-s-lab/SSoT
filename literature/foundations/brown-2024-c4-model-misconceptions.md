@@ -8,25 +8,25 @@ Brown 说他在世界各地看过大量架构图，大多数都很糟。过去�
 
 C4 的核心是四个有层级关系的抽象：软件系统（software system）由一个或多个容器（container）组成，容器指应用程序和数据存储，和 Docker 无关（他调侃说这个名字是他先用的）；容器里面是组件（component），即一组相关功能，在容器内部运行，有清晰的接口；组件由代码构成。与这四个抽象对应的是四种图：系统上下文图、容器图、组件图和代码图。C4 这个名字就来自这四种图：Context、Containers、Components、Code。
 
-![C4 的四个层级：从上下文逐级放大到代码](c4-model-misconceptions.blog.at-118000ms.jpg)
+![C4 的四个层级：从上下文逐级放大到代码](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-118000ms.jpg)
 
 *图：幻灯片“The C4 model for visualising software architecture”，四张图从 Level 1 Context 依次放大（Zoom in）到 Level 4 Code（视频 01:58）。*
 
 他用地图解释这种层级。他住在英吉利海峡的泽西岛，在 Google 地图上搜泽西，看到的那张图适合找机场和主城、规划路线；但如果你根本不知道泽西在哪，这张图一上来细节就太多了，于是你会双指缩小看更大的范围。反过来也可以一直放大，最后进入街景，那几乎是拍照那一刻现实世界的一比一映射。他想让架构图也这样：不同层级的图，向不同的听众讲不同的故事。
 
-![地图式缩放的类比](c4-model-misconceptions.blog.at-134000ms.jpg)
+![地图式缩放的类比](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-134000ms.jpg)
 
 *图：“Diagrams are maps that help software developers navigate a large and/or complex codebase”，上排四张地图从欧洲放大到泽西岛的街景，下排是对应的四层架构图（视频 02:14）。*
 
 演讲只简短讲了最上面两层。系统上下文图展示你正在关注、描述或设计的那个系统，以及它周围的人和其他软件系统。要画它，需要回答这几个问题：要建的东西范围是什么，哪些功能在里面、哪些在外面；谁在用它，也就是有哪些参与者、角色和真实用户；他们在用它做什么；系统和系统之间有哪些集成点（03:07）。他展示的例子是一张培训现场手绘的“金融风险系统”上下文图：中间红框是要设计的系统，周围是两类业务用户和若干已有的外部系统。
 
-![手绘的系统上下文图](c4-model-misconceptions.blog.at-213000ms.jpg)
+![手绘的系统上下文图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-213000ms.jpg)
 
 *图：一个小组在白板纸上画的 Financial Risk System 上下文图，红框是拟建系统，其余是业务用户、邮件、认证、交易数据、参考数据和中央监控等外部系统（视频 03:33）。*
 
 对红框做一次“双指放大”，就到了第二层容器图。容器图要回答另一组问题：主要的技术构件是什么，也就是有哪些应用和数据存储；它们各自负责什么；用了什么技术；彼此怎样通信。回答完，就能画出组成这个软件系统的应用与数据存储。
 
-![同一系统的容器图](c4-model-misconceptions.blog.at-249000ms.jpg)
+![同一系统的容器图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-249000ms.jpg)
 
 *图：放大红框后的 Financial Risk System 容器图，可见 Web 服务器、报表 Web 应用、配置 Web 应用、各类存储、调度器与“Risk Cruncher”计算程序（视频 04:09）。*
 
@@ -34,11 +34,11 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 最近有不少人跟 Brown 说“我刚听说 C4，应该是新东西吧”。他考证后认为 C4 大约诞生在 2010 年。那年他在 QCon London 讲“Software architecture for developers”，当时还没有 C4 这些名字，但概念已经在了：系统的广角视图、长焦视图和微距视图，一路放大到代码。几个月后在伦敦另一场演讲里，C4 的名字开始出现，那时是 context、containers、components 和 classes，因为他当时主要面向 Java 和 C#。C4 这个缩写本身大约在 2011 年定下来。2018 年前后 C4 网站上线，classes 改成了更通用的 code（04:51–05:32）。
 
-![2010 年的雏形](c4-model-misconceptions.blog.at-302000ms.jpg)
+![2010 年的雏形](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-302000ms.jpg)
 
 *图：2010 年 3 月 IASA London 演讲“Where do you start?”的幻灯片，四张手绘图依次标为 Systems、Containers、Components 和 Classes，旁注“每张图应讲同一个故事的不同部分”（视频 05:02）。*
 
-![2018 年的四层定义](c4-model-misconceptions.blog.at-331000ms.jpg)
+![2018 年的四层定义](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-331000ms.jpg)
 
 *图：2018 年 Build Stuff Spain 上的版本，第四层已改为“Code (e.g. classes)”，四层分别对应“先看概览、放大与过滤、按需看细节”（视频 05:31）。*
 
@@ -58,7 +58,7 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 也有人批评 C4 的图太啰嗦，逼着人往图里写更多字。他的看法正相反：加字是为了解决歧义。他展示了一张很典型的图，每个方框里只有一两个词。盯着它看半天，问你“文件系统（File System）是干什么的”，唯一能答的是“存文件”。所以他明确说不要画一个只写着“file system”的框；他加文字，是为了写明职责、功能或存放的数据类型。改完以后，读图的人能看出这个文件系统存的是搜索索引。软件系统是有功能的，看一套房屋平面图时功能一目了然，看软件架构图时却不然。
 
-![只写名字的框与带说明的框](c4-model-misconceptions.blog.at-648000ms.jpg)
+![只写名字的框与带说明的框](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-648000ms.jpg)
 
 *图：techtribes.je 容器图的两个版本。左边每个框只有名字；右边写明了容器类型、技术选型和职责，例如 File System 一栏写着“Stores search indexes”（视频 10:48）。*
 
@@ -66,7 +66,7 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 同样有人抱怨“元数据碍事”。这里的元数据指 C4 图上名字下面那一行，比如“这是一个容器”“这是一个软件系统”，以及技术选型。他很喜欢这行字，因为它消除了关于抽象层级的疑问：一个只有名字的框，到底是一个部署单元、一个系统，还是代码里的某样东西？删掉元数据当然可以，但对第一次看这张图的人来说，哪些是可部署的部分、哪些是应用、哪些是系统就看不出来了，抽象类型的信息丢了。所以他建议尽量保留元数据。
 
-![带元数据的容器图](c4-model-misconceptions.blog.at-731000ms.jpg)
+![带元数据的容器图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-731000ms.jpg)
 
 *图：网上银行系统的容器图，每个框在名字下标注了抽象类型和技术，如“[Container: Java and Spring MVC]”“[Software System]”。演讲随后展示了删掉这些标注后的同一张图（视频 12:11）。*
 
@@ -76,13 +76,13 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 也有人说 C4 缺了部署这部分（13:41）。他认为这多少也是他的问题：C4 以四种静态结构图命名，但要讲完整的故事还需要部署图这类别的图。C4 本身受 UML 和 Philippe Kruchten 的 4+1 视图模型启发，4+1 里同一个系统有多个视图，其中之一就是物理视图。因此 C4 网站描述了几种补充图，部署图是其中之一。C4 的部署图展示 C4 容器（应用和数据存储）如何映射到基础设施世界里的东西，比如服务器和 Docker 容器。比如把一个 Spring Boot 应用部署进一个 Docker 容器时，C4 容器和 Docker 容器之间恰好就是一对一的关系，他称之为“方便的巧合”。
 
-![开发环境的部署图](c4-model-misconceptions.blog.at-856000ms.jpg)
+![开发环境的部署图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-856000ms.jpg)
 
 *图：网上银行系统开发环境的部署图，开发者笔记本上的 Docker 容器里运行着 Apache Tomcat 中的 Web 应用与 API 应用，以及数据库（视频 14:16）。*
 
 同样的方法也能画常见的云架构图，带上 AWS、Azure、GCP 的图标，只是仍然以“把 C4 容器映射到云基础设施上”为思路。
 
-![AWS 上的部署图](c4-model-misconceptions.blog.at-891000ms.jpg)
+![AWS 上的部署图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-891000ms.jpg)
 
 *图：Spring PetClinic 生产环境的部署图：Route 53 → Elastic Load Balancer → 自动伸缩组中 EC2 上的 Web 应用 → Amazon RDS 上的 MySQL 数据库（视频 14:51）。*
 
@@ -100,7 +100,7 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 问题出在 LikeC4 网站自己的示例上。它定义了一个 service，里面有 component，component 里面还有 component，组件嵌套了两层。他说他不知道这是什么意思，这正是 UML 的老问题：UML 把组件描述为“在其环境中可替换的模块化单元”，从软件开发的角度他同样不知道这是什么意思。
 
-![LikeC4 示例里嵌套的组件](c4-model-misconceptions.blog.at-1210000ms.jpg)
+![LikeC4 示例里嵌套的组件](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1210000ms.jpg)
 
 *图：LikeC4 网站示例的 DSL 片段，service 里的 component backend1、backend2 又各自包含 component api、graphql，旁边问“什么是一个‘组件’？”（视频 20:10）。*
 
@@ -112,13 +112,13 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 他认为人们觉得 C4 太局限，是因为脑子里混了概念：想把所有东西都定义成抽象，而有些东西更适合当作组织结构，不必自成一种抽象。人们想额外建模的通常是三类东西。一是子系统：一个庞大的单体系统，想画一张简化图展示里面有哪些子系统。二是限界上下文：一个单体覆盖了好几个 DDD 限界上下文，底层的图惨不忍睹，于是画一张简化图展示各上下文怎样协作。三是分层：单体应用细节太复杂，就画一张只有几层的简图。三张示意图在幻灯片上都被打了红叉，他说他不认为这些图特别有用。
 
-![把子系统画成一张图](c4-model-misconceptions.blog.at-1350000ms.jpg)
+![把子系统画成一张图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1350000ms.jpg)
 
 *图：Software System X 里只画三个彩色方块：Customer、Order、Billing Subsystem，右下角红叉表示不推荐（视频 22:30）。*
 
 他强调，他不是说子系统、限界上下文和分层没用，而是认为它们不是独立的抽象，而是组织性的构造，在画 C4 图时这样理解更合适（23:17）。以分层为例：假设在用 Java、Spring Boot、Spring MVC 构建一个 Web 应用，里面有很多组件，按架构分层组织为 Web 层、业务（服务）层和数据层。图上仍然把两个 service 和两个 repository 画成组件，然后用虚线框把 service 圈起来，标注“这是服务层”，repository 层同理。如果想说明这些 repository 组件来自某个构建期的模块，比如一个 JAR 文件，也可以同样画一个框。分层和模块边界在这里都是叠加在 C4 抽象之上的组织结构。
 
-![用虚线框表达分层](c4-model-misconceptions.blog.at-1444000ms.jpg)
+![用虚线框表达分层](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1444000ms.jpg)
 
 *图：Service A、Service B 两个组件被虚线框标为 Service Layer，Repository A、B 被标为 Repository Layer，右下角绿勾表示推荐（视频 24:04，画面中的圆形光圈是演示时的高亮效果）。*
 
@@ -126,25 +126,25 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 消息驱动架构总是难倒人。最诱人的画法是把一堆服务都连到一条消息总线上，再由总线转发给另一堆服务。他说这不是用 C4 建模消息架构的好方法：结果是一个星形结构，所有东西进去、所有东西出来，看不到真实的细节。而且这种画法把消息总线（RabbitMQ 或 Kafka）当成了一个 C4 容器，这是错误的做法，所以图角上打了叉（24:45）。
 
-![把消息总线画成一个容器](c4-model-misconceptions.blog.at-1486000ms.jpg)
+![把消息总线画成一个容器](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1486000ms.jpg)
 
 *图：Service A、B 都“Sends messages to” 一个 Message Bus 容器，再由它发往 Service C、D，右下角红叉（视频 24:46）。*
 
 他会这样画：假设 Service A 通过一个叫 X 的队列与 Service C 点对点耦合，就照实画出来；Service B 和 D 之间通过队列 Y 也是一样。也就是把每个具体的主题和队列当成 C4 容器（25:45）。理由是 C4 容器要么是应用，要么是数据存储；一个队列或主题不是应用，但它是数据存储：一个桶，有东西往里放消息，有一个或多个进程从里面取消息。这样还能把静态视图和部署视图分开：开发时两个队列可能都在笔记本上的同一个 RabbitMQ broker 里；到了生产环境，队列 X 可能在一个集群上，队列 Y 在另一个集群上，甚至在另一个 AWS 区域。
 
-![把每个队列画成容器](c4-model-misconceptions.blog.at-1549000ms.jpg)
+![把每个队列画成容器](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1549000ms.jpg)
 
 *图：Service A → Queue X → Service C、Service B → Queue Y → Service D，两个队列都是独立的容器，右下角绿勾（视频 25:49）。*
 
 如果确实是一对一的点对点耦合，你可以说中间那些队列和主题只是添乱，为什么不直接在服务之间画箭头？他说也可以。C4 的作图和建模往往没有唯一正确的方式，几种方式本质相同，只是视觉上的杂乱程度和简洁程度不同。直接连线的版本视觉上更简单，箭头上写“via Queue X”，但主题和队列就变得隐含了。有人喜欢前一种，有人喜欢后一种，他觉得都行。
 
-![直接在服务之间连线](c4-model-misconceptions.blog.at-1630000ms.jpg)
+![直接在服务之间连线](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1630000ms.jpg)
 
 *图：Service A 直接指向 Service C，箭头标注“Sends messages to [via Queue X]”，下方 B→D 同理（视频 27:10）。*
 
 到目前为止所有箭头都是从左向右的。如果是真正的发布订阅架构，尤其是一对多，可以把部分箭头反过来并改写说明：Service A“向队列 X 发布消息”，订阅方“从中订阅消息”。他认为这种写法更适合真正一对多的情况，鼓励大家多试试箭头方向，尤其是箭头上的描述。总之，把队列和主题当作容器，是用 C4 建模消息驱动架构最好的方式。
 
-![发布订阅的箭头方向](c4-model-misconceptions.blog.at-1675000ms.jpg)
+![发布订阅的箭头方向](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1675000ms.jpg)
 
 *图：Service A“Publishes messages to” Queue X，Service C“Subscribes to messages from”它；Service B 发布到 Topic Y，Service D、E 同时订阅（视频 27:55）。*
 
@@ -152,13 +152,13 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 共享库和共享代码怎么画，也是他常被问到的问题（28:08）。假设两个应用都用了一个共享的日志组件，它来自一个共享库，可能发布在 NuGet、Maven Central 或 npm 上。很多人会把这个共享库画成一个 C4 容器，这样只需要画一份，再让两个应用都指向它，表示它是共享的。他说这不是最好的做法。
 
-![把共享库画成独立容器](c4-model-misconceptions.blog.at-1714000ms.jpg)
+![把共享库画成独立容器](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1714000ms.jpg)
 
 *图：Application 1 的 Customer Component 和 Application 2 的 Billing Component 都“Writes logs using”一个放在 shared-library.jar 容器里的 Logging Component（一个 log4j 封装），右下角红叉（视频 28:34）。*
 
 从开发者的角度想：两个应用在运行，每个应用里都跑着一份共享代码。部署时实际上有两份共享代码，分别运行在两个独立应用、两个独立的容器边界里，所以就照这样画：两个应用容器里各有一份日志组件。有人会说这样看不出两个日志组件是共享代码，这没错，所以可以再加一层颜色编码，标出它们是共享代码，并记得在图例里说明。还可以用前面讲的组织结构，在日志组件外面画一个小框，标明它来自 shared-library.jar。这里是把几种手法组合起来用。
 
-![每个应用各有一份共享代码](c4-model-misconceptions.blog.at-1798000ms.jpg)
+![每个应用各有一份共享代码](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1798000ms.jpg)
 
 *图：两个应用容器里各有一个 Logging Component，用浅绿色标为共享代码，并各自套上 shared-library.jar 的虚线框，右下角绿勾（视频 29:58）。*
 
@@ -170,7 +170,7 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 假设我们在一家小创业公司，两三个开发者，一个团队，第一版做成单体。上下文图说：我们在建软件系统 X，向用户提供业务能力 A、B、C。容器图也很简单：一个单体 Web 应用提供单体界面，读写一个单体数据库 schema。
 
-![第一版：单体](c4-model-misconceptions.blog.at-1912000ms.jpg)
+![第一版：单体](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-1912000ms.jpg)
 
 *图：Software System X 的容器图，User 通过 Web app（Java and Spring MVC）完成 A、B、C，Web app 读写一个 MySQL 数据库 schema（视频 31:52）。*
 
@@ -178,25 +178,25 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 这样一来，上下文图不变，因为仍然是一个团队在构建全部软件。容器图变了：保留单体 Web 界面，把能力 A、B、C 拆成独立服务，每个服务有自己独立的数据库 schema。每个服务因此由两样东西组成：一个 API（比如一个 Spring Boot 应用），加一个关系型数据库 schema。他用颜色表示成对的元素属于同一个服务；想更明确，可以再用组织结构的手法给每个服务画上边界。
 
-![把能力拆成服务，并用边界分组](c4-model-misconceptions.blog.at-2026000ms.jpg)
+![把能力拆成服务，并用边界分组](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2026000ms.jpg)
 
 *图：Web app 分别调用 Service A、B、C 的 API，每个 API 读写自己的数据库 schema；同色元素外的虚线框标出 Service A、B、C 的边界（视频 33:46）。*
 
 业务继续增长，系统加了能力 D，用一个 Python 写的 AWS Lambda 实现，完全无状态，不存数据。这时这个服务就是一个单独的 C4 容器。这张图展示了三种选项中的两种：微服务可以是单个容器（D），也可以是一组容器（A、B、C）。这里的前提是仍然只有一个开发团队。按照改写后的定义，微服务风格是用一组小服务开发单个软件系统的方式，所以这些服务全都在软件系统的边界之内：大家是一个团队，团队可以改其中任何一个服务。
 
-![单个容器形式的服务 D](c4-model-misconceptions.blog.at-2038000ms.jpg)
+![单个容器形式的服务 D](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2038000ms.jpg)
 
 *图：在前一张图基础上新增 Service D，它只有一个容器，没有数据库（视频 33:58）。*
 
 再假设钱多了起来，要按康威定律来组织（34:42）：开始为各个服务组建新团队，把服务推出原团队的边界，因为这样效率更高。“我”留在团队 X 继续构建软件系统 X，其他服务各自交给独立的团队。这时“我”的上下文图变了：我在建系统 X，用户使用我的系统，我的系统依赖那些服务，而那些服务都被当作独立的软件系统。你们去建服务 A 了，我看不到你们的内部实现；B、C、D 也一样。我的容器图仍然是那个单体 Web 应用，只是现在调用的是被映射成软件系统的外部服务。
 
-![团队拆分后，服务成为外部软件系统](c4-model-misconceptions.blog.at-2108000ms.jpg)
+![团队拆分后，服务成为外部软件系统](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2108000ms.jpg)
 
 *图：团队 X 视角的系统上下文图：User 使用 Software system X，系统 X 依赖作为独立软件系统的 Service A–D（视频 35:08）。*
 
 如果你们都加入了服务 A 的团队，你们的上下文图是：这是你们的系统，有一个来自我的系统的入站依赖；放大到容器图，你们在建的服务由一个 API 和一个数据库组成。这里用软件系统这个抽象来描述微服务，判断依据是团队边界：你能看到它的实现细节吗？
 
-![服务 A 团队的容器图](c4-model-misconceptions.blog.at-2154000ms.jpg)
+![服务 A 团队的容器图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2154000ms.jpg)
 
 *图：服务 A 团队的视角：Software system X 调用 Service A API，Service A API 读写 Service A 的数据库 schema，两者在 Service A 的软件系统边界内（视频 35:54）。*
 
@@ -208,13 +208,13 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 他不建议把两张图混在一起，画成我的容器直接调用你的容器。原因是这样一来双方都知道了对方的细节：我把 Spring Boot 应用改写成别的技术，你的图就得改；你把单个 Node.js 应用拆成两个，我的图也得改。既然我对你们在做什么了解这么多，也许我们其实应该是一个团队。这里存在一种没人谈论的额外耦合，也许真该合并成一个团队。
 
-![把对方的容器画进自己的图](c4-model-misconceptions.blog.at-2236000ms.jpg)
+![把对方的容器画进自己的图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2236000ms.jpg)
 
 *图：系统 A 的 App（Spring Boot）直接调用系统 B 的 API（Node.js），对应的 Structurizr 视图写作 `include a.app b.api`，右下角红叉。推荐的版本只画 A 的 App 指向软件系统 B（视频 37:16）。*
 
 这条规则有例外，比如共享数据库。他知道不该通过共享数据库做集成，但大量现存软件就是这样做的。假设系统 A 和系统 B 之间通过一个共享数据库交换数据，你要问的是：这个共享数据库归谁？如果大家定不下来，也许就在中间建一个约定俗成的系统来放它。消息架构也一样：两个系统通过一个队列通信，队列归谁？数据格式归谁？消息的 schema 归谁？回答了这些问题，就知道该把队列放进哪个系统的上下文；答不上来，也许就在中间放一个占位的东西。
 
-![共享数据库放进一个独立系统](c4-model-misconceptions.blog.at-2280000ms.jpg)
+![共享数据库放进一个独立系统](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2280000ms.jpg)
 
 *图：系统 A 的 App 读写一个 Shared Database Schema（Container: Oracle），这个 schema 被放在单独的软件系统 C 里，视图写作 `include a.app c.db`（视频 38:00）。*
 
@@ -222,23 +222,23 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 很多人说 C4 无法扩展到大系统，他认为这是工具问题（38:39）。假设有一个微服务架构，八个服务，每个服务都是一个 API 加一个数据库 schema。八个还勉强能看，加到九个、十个、十二个、二十个，图很快就会乱成一团。
 
-![八个服务的容器图](c4-model-misconceptions.blog.at-2335000ms.jpg)
+![八个服务的容器图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2335000ms.jpg)
 
 *图：八个服务的 API 与数据库 schema 全部画在一张容器图里，连线已经开始交错（视频 38:55）。*
 
 一种办法是每个服务画一张图，只显示进出这个服务的东西，也就是收窄视角。用 Visio 做这件事非常难：你得弄清楚哪些元素相连，把它们复制到单独的标签页，还得一直保持同步。用他的 Structurizr，因为是基于模型的，写一个小表达式，剩下的事情自动完成；服务二、服务三的视图写法完全一样。这是在对模型做切片，展示信息的一个子集、一个分区。
 
-![按服务过滤出的视图](c4-model-misconceptions.blog.at-2357000ms.jpg)
+![按服务过滤出的视图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2357000ms.jpg)
 
 *图：左上角的视图定义 `include user` 和 `include ->service1->`，右边只显示与 Service 1 API 直接相连的元素（视频 39:17）。*
 
 也可以换别的可视化形式。Structurizr 支持 D3 力导向图，完全可交互，展示这个软件系统里的所有容器，形式更紧凑；可以点来点去、显示最近的邻居，有提示框，可以嵌入元数据。他认为这种可视化风格更适合探索复杂的架构。同样，也可以把模型导入 Ilograph 这类能浏览层级数据结构的工具。
 
-![D3 力导向图](c4-model-misconceptions.blog.at-2392000ms.jpg)
+![D3 力导向图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2392000ms.jpg)
 
 *图：同一个系统的所有容器以力导向图展示，节点是各服务的 API 与数据库（视频 39:52）。*
 
-![在 Ilograph 中浏览](c4-model-misconceptions.blog.at-2418000ms.jpg)
+![在 Ilograph 中浏览](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2418000ms.jpg)
 
 *图：同一模型在 Ilograph 中的层级视图，当前聚焦在 Service 3 API（视频 40:18）。*
 
@@ -250,11 +250,11 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 至于具体怎么做，他介绍了演讲前几周刚发布的 Structurizr 第 3 版，全部开源，基于 Java（41:57）。在 Structurizr DSL 里现在可以写一个 `!components` 块，把 DSL 指向一些编译好的 Java 代码和源代码。他的例子识别两类很不一样的组件：Web 控制器组件和 repository 组件。工具会找出它们之间所有的依赖关系，这一小段代码就能从真实代码库生成组件图。
 
-![Structurizr DSL 的 !components 块](c4-model-misconceptions.blog.at-2524000ms.jpg)
+![Structurizr DSL 的 !components 块](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2524000ms.jpg)
 
 *图：针对 Spring PetClinic 的 DSL：`classes` 指向编译好的 jar，`source` 指向 src/main/java；一条策略按注解 `org.springframework.stereotype.Controller` 识别 Spring MVC Controller，另一条按是否实现 `org.springframework.data.repository.Repository` 识别 Spring Data Repository（视频 42:04）。*
 
-![由代码生成的组件图](c4-model-misconceptions.blog.at-2554000ms.jpg)
+![由代码生成的组件图](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2554000ms.jpg)
 
 *图：上面那段 DSL 生成的组件图：Clinic Employee 使用 Owner、Pet、Visit、Welcome、Vet 五个控制器，控制器经 Owner Repository 和 Vet Repository 读写关系型数据库 schema（视频 42:34）。*
 
@@ -264,7 +264,7 @@ C4 的核心是四个有层级关系的抽象：软件系统（software system�
 
 结尾他介绍了最近和客户一起用的一个“软件架构图成熟度模型”（42:52），分五级。第一级“初始”：没有架构图，很多团队在这里。第二级“临时”：画着他前面展示的那种随手画的图，不少团队在这里。第三级“已定义”：在通用作图工具里，用定义好的抽象和记法画架构图；仅仅采用 C4 就能到这一级，用作图工具或建模工具都行。要往上走，就得开始用建模工具，他认为这可能是最大的一跃。第四级“已建模”：用建模工具，手工编写模型。第五级“持续优化”：对接 Backstage，从数据源自动生成图，对模型做查询，比如把模型导入 Neo4j 向它提问。他说一旦跨过从作图工具到建模工具这道坎，能做很多有意思的事。
 
-![成熟度模型第五级](c4-model-misconceptions.blog.at-2609000ms.jpg)
+![成熟度模型第五级](../assets/c4-model-misconceptions/c4-model-misconceptions.blog.at-2609000ms.jpg)
 
 *图：“Software architecture diagramming maturity model”的第五级 Optimising：模型元素在团队间共享；集中的系统全景视图由各团队的去中心化模型聚合生成；模型元素从源代码、部署环境、日志等逆向工程得到；针对不同用途（沟通还是探索）使用不同的可视化；模型被当作可查询的数据集（视频 43:29）。*
 

@@ -70,11 +70,11 @@ The protocol specification follows the pen-and-paper description of the original
 
 Our TLA+ specifications also specify several missing components that are not described in the Zab protocol, e.g., the Zab protocol does not describe leader election (it uses an assumed leader oracle) and does not describe certain unexpected cases (e.g., when the leader does not receive sufficient acknowledgments from the followers).
 
-![Figure 1(a)](multi-grained-specifications.fig-1.svg)
+![Figure 1(a)](../assets/multi-grained-specifications/multi-grained-specifications.fig-1.svg)
 
 **(a) Pen-and-paper description in the Zab paper [61]**
 
-![Figure 1(b)](multi-grained-specifications.fig-2.svg)
+![Figure 1(b)](../assets/multi-grained-specifications/multi-grained-specifications.fig-2.svg)
 
 **(b) Protocol specification in TLA+**
 
@@ -84,11 +84,11 @@ Our TLA+ specifications also specify several missing components that are not des
 
 With the protocol specification, we then wrote the system specification of ZooKeeper, as a precise, testable system design document [81]. The system specification is developed based on the ZooKeeper source code, instead of the Zab paper. For example, ZooKeeper implements a fast leader election algorithm, which is specified in the system specification, which refines the leader oracle in the protocol specification.
 
-![Figure 2(a)](multi-grained-specifications.fig-3.svg)
+![Figure 2(a)](../assets/multi-grained-specifications/multi-grained-specifications.fig-3.svg)
 
 **(a) Code implementation (v3.9.1) in Java [28]**
 
-![Figure 2(b)](multi-grained-specifications.fig-4.svg)
+![Figure 2(b)](../assets/multi-grained-specifications/multi-grained-specifications.fig-4.svg)
 
 **(b) System specification in TLA+**
 
@@ -143,25 +143,25 @@ For a given specification, we write its fine-grained counterpart by modeling low
 
 We decide atomic blocks based on how threads/nodes communicate, following prior work [55]. An atomic block starts with reading the external state, performing internal computations, and ends with writing to the external state. The results of internal computations are invisible to other threads/nodes, thus can be safely folded in an atomic block. An example atomic block starts with receiving a message from the network, and ends with putting another message in a queue to be handled by another thread.
 
-![Figure 3(a)](multi-grained-specifications.fig-5.svg)
+![Figure 3(a)](../assets/multi-grained-specifications/multi-grained-specifications.fig-5.svg)
 
 **(a) Action 1: Updating the current epoch**
 
-![Figure 3(b)](multi-grained-specifications.fig-6.svg)
+![Figure 3(b)](../assets/multi-grained-specifications/multi-grained-specifications.fig-6.svg)
 
 **(b) Action 2: Queuing requests for asynchronous logging**
 
-![Figure 3(c)](multi-grained-specifications.fig-7.svg)
+![Figure 3(c)](../assets/multi-grained-specifications/multi-grained-specifications.fig-7.svg)
 
 **(c) Action 3: Sending** `ACK` **to the leader**
 
 **Figure 3. Fine-grained modeling that splits the atomic action,** `FollowerProcessNEWLEADER` **in Figure 2b, into three actions (Actions 1–3).**
 
-![Figure 4(a)](multi-grained-specifications.fig-8.svg)
+![Figure 4(a)](../assets/multi-grained-specifications/multi-grained-specifications.fig-8.svg)
 
 **(a) Fine-grained specification in TLA+**
 
-![Figure 4(b)](multi-grained-specifications.fig-9.svg)
+![Figure 4(b)](../assets/multi-grained-specifications/multi-grained-specifications.fig-9.svg)
 
 **(b) Code implementation in Java**
 
@@ -209,11 +209,11 @@ To do so, we first identify internal variables that do not interact and thus do 
 
 In comparison, variables `state` and `zabState` have external effects; hence, they cannot be abstracted away. We use ① to show how the variable `state` is updated before and after the coarsening. Before coarsening, the `state` of a node is updated according to the leader information, which is stored in `currentVote`. After coarsening, all the participating nodes atomically update their `state` as either `LEADING` or `FOLLOWING` (line 3-4 in Figure 5b). This coarsening is interaction preserving, which is checked based on the constraints. We use ② to show how the variable `zabState` (i.e., the node phase) is updated before and after the coarsening. Before the coarsening, `zabState` is updated in different actions (lines 13 and 15 in Figure 5a); after coarsening, all the participating nodes are collectively transitioned to the Synchronization phase (line 5-6 in Figure 5b).
 
-![Figure 5(a)](multi-grained-specifications.fig-10.svg)
+![Figure 5(a)](../assets/multi-grained-specifications/multi-grained-specifications.fig-10.svg)
 
 **(a) Before coarsening (eight actions in two modules)**
 
-![Figure 5(b)](multi-grained-specifications.fig-11.svg)
+![Figure 5(b)](../assets/multi-grained-specifications/multi-grained-specifications.fig-11.svg)
 
 **(b) After coarsening (one action)**
 
@@ -229,11 +229,11 @@ This style of composition captures non-deterministic natures of distributed syst
 
 In this way, we compose different combinations of coarse- and fine-grained modules into different specifications for checking different phases of the Zab implementation.
 
-![Figure 6](multi-grained-specifications.fig-12.svg)
+![Figure 6](../assets/multi-grained-specifications/multi-grained-specifications.fig-12.svg)
 
 **Figure 6. We define four modules and write specifications per module based on phases in Zab.**
 
-![Figure 7](multi-grained-specifications.fig-13.svg)
+![Figure 7](../assets/multi-grained-specifications/multi-grained-specifications.fig-13.svg)
 
 **Figure 7. Composition of coarse- and fine-grained actions.** ①: the coarsened action for Election and Discovery (Figure 5b). ②: the fine-grained actions for Synchronization (Figure 3 and Figure 4a). ③: the actions for Broadcast.
 
@@ -445,7 +445,7 @@ Table 5 shows verification efficiency results in two modes: (5a) stopping at the
 
 Fixing bugs is challenging—it is easier to prevent specific symptoms, but harder to rule out root causes due to the complexity of reasoning about all interleavings of actions. We first fixed ZK-4712, but found the other bugs are much harder to fix. They are rooted in various performance optimizations since 2017, triggered by ZK-2678 [2]. These optimizations have introduced over ten data loss/inconsistency bugs [3, 4, 6–8, 11–13, 15, 16, 26]. Some of them were fixed, while others were not. Without sufficient verification at the time, some accepted fixes introduced new bugs (Figure 8).
 
-![Figure 8](multi-grained-specifications.fig-14.png)
+![Figure 8](../assets/multi-grained-specifications/multi-grained-specifications.fig-14.png)
 
 **Figure 8. Bugs introduced in ZooKeeper’s log replication implementation.** \* refers to those with fixes merged.
 

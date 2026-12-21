@@ -12,8 +12,6 @@ export function levelTarget(s: Structure, parent: string | null): string {
   return s.views.find((v) => v.type === "element" && v.viewOf === parent)?.id ?? parent;
 }
 
-export const levelScope = levelTarget;
-
 export function elementSlice(s: Structure, fqn: string): Slice {
   return { skill: "ssot-write-level", target: levelTarget(s, s.elements.get(fqn)?.parent ?? null) };
 }

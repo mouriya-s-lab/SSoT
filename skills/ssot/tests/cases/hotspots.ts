@@ -624,6 +624,89 @@ export async function verifyHotspotsCommand(): Promise<number> {
     }
   };
 
-  await Promise.all([runBasic(), runRename(), runParallel(), runGap(), runScopedMerge(), runDeadRoutes(), runHiddenMerge(), runEvilMerge(), runMergeSubjects(), runInterrupted()]);
-  return 21;
+  const runPromisorPartialClone = async (): Promise<void> => {
+    const root = mkdtempSync("/tmp/ssot-hotspots-test-");
+    try {
+      const origin = join(root, "origin");
+      const partial = join(root, "partial");
+      mkdirSync(join(origin, "src", "kernel"), { recursive: true });
+      await gitExec(origin, ["init", "-b", "main"]);
+      await gitExec(origin, ["config", "uploadpack.allowFilter", "true"]);
+
+      writeFileSync(join(origin, "src", "kernel", "tx.ts"), "export const tx = 1;\n");
+      writeFileSync(join(origin, "src", "kernel", "wal.ts"), "export const wal = 1;\n");
+      writeFileSync(join(origin, "src", "obsolete.ts"), "export const legacy = 1;\n");
+      await gitExec(origin, ["add", "-A"]);
+      await gitExec(origin, ["commit", "-m", "feat: initial kernel"]);
+
+      writeFileSync(join(origin, "src", "kernel", "tx.ts"), "export const tx = 2;\n");
+      writeFileSync(join(origin, "src", "kernel", "wal.ts"), "export const wal = 2;\n");
+      await gitExec(origin, ["add", "-A"]);
+      await gitExec(origin, ["commit", "-m", "fix(kernel): prevent wal replay race (#42)"]);
+
+      writeFileSync(join(origin, "src", "kernel", "tx.ts"), "export const tx = 3;\n");
+      rmSync(join(origin, "src", "obsolete.ts"));
+      await gitExec(origin, ["add", "-A"]);
+      await gitExec(origin, ["commit", "-m", "fix(kernel): guard checkpoint rollback (#88)"]);
+
+      writeFileSync(join(origin, "src", "kernel", "tx.ts"), "export const tx = 4;\n");
+      writeFileSync(join(origin, "src", "kernel", "wal.ts"), "export const wal = 4;\n");
+      await gitExec(origin, ["add", "-A"]);
+      await gitExec(origin, ["commit", "-m", "feat(kernel): add attach catalog (#99)"]);
+
+      await gitExec(root, ["clone", "--filter=blob:none", `file://${origin}`, partial]);
+      rmSync(origin, { recursive: true, force: true });
+
+      const [full, scoped] = await Promise.all([
+        runHotspots([partial, "--top", "5"]),
+        runHotspots([join(partial, "src", "kernel")]),
+      ]);
+
+      assert.equal(full.code, 0, "promisor partial clone hotspots failed without origin");
+      assert.equal(full.report.kind, "ok", "promisor partial clone must return ok report");
+      assert.equal(full.report.totalCommits, 4);
+      assert.equal(full.report.totalFixCommits, 2);
+      assert.equal(full.report.files.some((f) => f.file.endsWith("obsolete.ts")), false);
+      assert.equal(full.report.files[0]?.file, "src/kernel/tx.ts");
+      assert.deepEqual(
+        [full.report.files[0]?.commits, full.report.files[0]?.fixCommits, full.report.files[0]?.churn, full.report.files[0]?.score],
+        [4, 2, 0, 10],
+      );
+      assert.deepEqual(full.report.files[0]?.issueRefs, [42, 88, 99]);
+      assert.equal(full.report.files[1]?.file, "src/kernel/wal.ts");
+      assert.deepEqual(
+        [full.report.files[1]?.commits, full.report.files[1]?.fixCommits, full.report.files[1]?.churn, full.report.files[1]?.score],
+        [3, 1, 0, 6],
+      );
+      assert.deepEqual(full.report.files[1]?.issueRefs, [42, 99]);
+      const pair = full.report.coChanges.find((p) => p.fileA === "src/kernel/tx.ts" && p.fileB === "src/kernel/wal.ts");
+      assert.ok(pair, "promisor partial clone omitted tx/wal co-change");
+      assert.equal(pair.sharedCommits, 3);
+      assert.equal(pair.sharedFixCommits, 1);
+      assert.deepEqual(full.report.issues.map((i) => i.number).sort((a, b) => a - b), [42, 88, 99]);
+
+      assert.equal(scoped.code, 0, "scoped promisor partial clone hotspots failed");
+      assert.equal(scoped.report.kind, "ok");
+      assert.equal(scoped.report.scope, "src/kernel");
+      assert.equal(scoped.report.totalCommits, 4);
+      assert.equal(scoped.report.totalFixCommits, 2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  await Promise.all([
+    runBasic(),
+    runRename(),
+    runParallel(),
+    runGap(),
+    runScopedMerge(),
+    runDeadRoutes(),
+    runHiddenMerge(),
+    runEvilMerge(),
+    runMergeSubjects(),
+    runInterrupted(),
+    runPromisorPartialClone(),
+  ]);
+  return 23;
 }

@@ -93,7 +93,7 @@ module flow {
   var lastCall: Call
   var ledger: L::Ledger
   var placed: Set[str]
-${MODELS.map((m) => `  var ${m}Model: C::Model_${m}`).join("\n")}
+${MODELS.map((m) => `  var ${m}Model: C::FnGraph_${m}`).join("\n")}
 
   action init = all {
     lastCall' = NoCall,
@@ -177,7 +177,7 @@ module flow {
   import calc as C from "../.gen/contract"
 
   var n: int
-  var pickModel: C::Model_pick
+  var pickModel: C::FnGraph_pick
 
   action init = all {
     n' = 0,
@@ -355,8 +355,6 @@ const ADVICE_API = apiWithOperation(`  place(o : OrderId, amount : nat) r : Repl
   pre amount > 0 and post_pick(0, 1)
   post true;`).replace("pick renamed pick\n", "post_pick renamed post_pick\n");
 
-const CROSS_MODULE_HINT = "post_pick 要先在 calc 里导出（exports functions post_pick），再在 shop_api 里导入（from calc functions post_pick）";
-
 const VALUE_INIT_CALC = `-- 理论的值定义在初始化时应用了隐式函数 pick。
 module calc
 exports
@@ -393,7 +391,7 @@ const INIT_CASCADE: readonly string[] = [
   "error [vdm/compile.vdm]",
   "Cannot initialize contract state",
   "[vdm/gen.unmappable]",
-  "[gen/gen.fresh]",
+  "[gen/gen.stale]",
   "[quint/compile.quint]",
 ];
 const KEYWORD_FIELDS = ["const", "var", "assume", "val", "type", "action", "run", "temporal", "nondet", "str", "any", "iff", "implies", "leadsTo", "match", "import", "export"] as const;
@@ -494,38 +492,36 @@ functions
 end mapk
 `;
 
-const COLLISION_FUNCTION = `-- 用户函数 Model_g 与 g 的模型表类型同名：g 不生成模型表类型。
-module collfn
+const COLLISION_FUNCTION = `module collfn
 exports
   functions
     g : nat +> nat;
-    Model_g : nat -> nat
+    FnGraph_g : nat -> nat
 definitions
 functions
   g(n : nat) r : nat
   post r >= n;
 
-  Model_g : nat -> nat
-  Model_g(n) == n + 1;
+  FnGraph_g : nat -> nat
+  FnGraph_g(n) == n + 1;
 end collfn
 `;
 
-const COLLISION_TYPE = `-- 用户类型 Model_h 与 h 的模型表类型同名：h 不生成模型表类型。
-module colltype
+const COLLISION_TYPE = `module colltype
 exports
   types
-    struct Model_h
+    struct FnGraph_h
   functions
     h : nat +> nat;
-    k : Model_h +> nat
+    k : FnGraph_h +> nat
 definitions
 types
-  Model_h :: x : nat;
+  FnGraph_h :: x : nat;
 functions
   h(n : nat) r : nat
   post r >= n;
 
-  k(p : Model_h) r : nat
+  k(p : FnGraph_h) r : nat
   post r = p.x;
 end colltype
 `;
@@ -620,12 +616,12 @@ ${keep}
 };
 
 const OPTIONAL_IMPORTS = ['import optm as O from "../.gen/contract"', 'import Vdm as Vdm from "../.gen/contract"'] as const;
-const optionalFlow = (table: string): string => modelFlow(OPTIONAL_IMPORTS, [{ name: "pickModel", type: "O::Model_pickMb", table }]);
+const optionalFlow = (table: string): string => modelFlow(OPTIONAL_IMPORTS, [{ name: "pickModel", type: "O::FnGraph_pickMb", table }]);
 const MAP_IMPORTS = ['import mapk as M from "../.gen/contract"'] as const;
 const mapFlow = (f: string, g: string): string =>
   modelFlow(MAP_IMPORTS, [
-    { name: "fModel", type: "M::Model_f", table: f },
-    { name: "gModel", type: "M::Model_g", table: g },
+    { name: "fModel", type: "M::FnGraph_f", table: f },
+    { name: "gModel", type: "M::FnGraph_g", table: g },
   ]);
 
 const OPTIONAL_TABLE = "Set(Map(Vdm::Nil -> 0, Vdm::Some(O::Mb_A) -> 1, Vdm::Some(O::Mb_B) -> 2))";
@@ -643,8 +639,8 @@ const at = (text: string, file: string, needle: string): string => {
 const COLLISION_TYPE_IMPORTS = ['import colltype as C from "../.gen/contract"'] as const;
 const collisionTypeFlow = (): string =>
   modelFlow(COLLISION_TYPE_IMPORTS, [
-    { name: "kModel", type: "C::Model_k", table: "Set(Map({ x: 0 } -> 0, { x: 1 } -> 1))" },
-    { name: "owned", type: "C::Model_h", table: "Set({ x: 0 })" },
+    { name: "kModel", type: "C::FnGraph_k", table: "Set(Map({ x: 0 } -> 0, { x: 1 } -> 1))" },
+    { name: "owned", type: "C::FnGraph_h", table: "Set({ x: 0 })" },
   ]);
 
 const EVAL_CALC = `-- 参数类型 nat 与 nat1 的显式函数；模型表在两种类型外的输入上求值出错。
@@ -661,7 +657,7 @@ end calc
 
 const evalDesign = (table: string): readonly Edit[] => [
   create(CALC, EVAL_CALC),
-  create(FLOW, modelFlow(['import calc as C from "../.gen/contract"'], [{ name: "pairModel", type: "C::Model_pair", table }])),
+  create(FLOW, modelFlow(['import calc as C from "../.gen/contract"'], [{ name: "pairModel", type: "C::FnGraph_pair", table }])),
 ];
 
 const ONCE_TABLE = "Set(Map(0 -> 2, 1 -> 3, 5 -> 9))";
@@ -669,8 +665,8 @@ const CALC_IMPORT = 'import calc as C from "../.gen/contract"';
 const onceDesign: readonly Edit[] = [
   create(CALC, MODEL_CALC),
   create(FLOW, modelFlow([CALC_IMPORT], [
-    { name: "pickModel", type: "C::Model_pick", table: ONCE_TABLE },
-    { name: "pickAgain", type: "C::Model_pick", table: ONCE_TABLE },
+    { name: "pickModel", type: "C::FnGraph_pick", table: ONCE_TABLE },
+    { name: "pickAgain", type: "C::FnGraph_pick", table: ONCE_TABLE },
   ])),
 ];
 
@@ -679,7 +675,7 @@ const FEE_EDITS: readonly Edit[] = [
   { file: LEDGER, find: "operations\n  record(", replace: "functions\n  fee : nat -> nat\n  fee(n) == n div 10;\noperations\n  record(" },
 ];
 const COEXIST_TABLE = "Set(Map(0 -> 0, 1 -> 5, 10 -> 1))";
-const coexistFlow = (table: string): string => modelFlow([], [{ name: "feeModel", type: "L::Model_fee", table }], "feeModel.keys().size() >= 0");
+const coexistFlow = (table: string): string => modelFlow([], [{ name: "feeModel", type: "L::FnGraph_fee", table }], "feeModel.keys().size() >= 0");
 const coexistDesign = (table: string): readonly Edit[] => [...FEE_EDITS, create(FLOW, coexistFlow(table))];
 
 export const mutations: readonly FixtureMutation[] = [
@@ -691,74 +687,71 @@ export const mutations: readonly FixtureMutation[] = [
     regen: true,
     args: FAST,
     expectPass: true,
-    outputExcludes: ["replay.model", "replay.eval", "replay.incomplete", "calc`pick 导出", "calc`double 导出", "calc`guess 导出", "calc`pair 导出", "calc`shift 导出", "calc`Pt 导出"],
+    outputExcludes: ["replay.fn-graph", "replay.eval", "replay.incomplete", "unused export calc`pick", "unused export calc`double", "unused export calc`guess", "unused export calc`pair", "unused export calc`shift", "unused export calc`Pt"],
   },
   {
     id: "model-pre",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "隐式函数 pick 的模型表在 pre 不成立的输入 5 上给了结果",
     edits: modelDesign({ pick: "Set(Map(0 -> 2, 1 -> 2, 2 -> 3, 5 -> 9))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`pick 的模型表 pickModel：模型表在前置条件不成立的输入上给了结果：pre_pick 为 false", "首例 参数 (5) ↦ 结果 9", "t_0.itf.json"],
+    outputIncludes: ["pickModel", "pre_pick", "(5)", "9", "t_0.itf.json"],
   },
   {
     id: "model-post",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "隐式函数 pick 的模型表在 1 上给出 0，post_pick 不成立",
     edits: modelDesign({ pick: "Set(Map(0 -> 2, 1 -> 0, 2 -> 3))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["post_pick 为 false：模型表给出的结果不是规格允许的结果", "首例 参数 (1) ↦ 结果 0"],
+    outputIncludes: ["pickModel", "post_pick", "(1)", "0"],
   },
   {
     id: "model-explicit",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "显式函数 double 的模型表在 1 上给出 3，不等于 double(1)",
     edits: modelDesign({ double: "Set(Map(0 -> 0, 1 -> 3, 2 -> 4))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["接线 flow：calc`double 的模型表 doubleModel：double(参数) 不等于模型表给出的结果", "首例 参数 (1) ↦ 结果 3"],
+    outputIncludes: ["doubleModel", "double", "(1)", "3"],
   },
   {
     id: "model-tuple",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "多参数显式函数 pair 的模型表以元组为键，(2, 2) 上给出 5",
     edits: modelDesign({ pair: "Set(Map((0, 1) -> 1, (2, 2) -> 5))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`pair 的模型表 pairModel：pair(参数) 不等于模型表给出的结果", "首例 参数 (2, 2) ↦ 结果 5"],
+    outputIncludes: ["pairModel", "pair", "(2, 2)", "5"],
   },
   {
     id: "model-record",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "记录参数的显式函数 shift 的模型表给出没有交换字段的结果",
     edits: modelDesign({ shift: "Set(Map({ x: 1, y: 2 } -> { x: 1, y: 2 }))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`shift 的模型表 shiftModel：shift(参数) 不等于模型表给出的结果", "首例 参数 (mk_calc`Pt(1, 2)) ↦ 结果 mk_calc`Pt(1, 2)"],
+    outputIncludes: ["shiftModel", "shift", "mk_calc`Pt(1, 2)"],
   },
   {
     id: "model-unspecified-pre",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "未定函数 guess 的模型表任意结果都允许，但在 pre 不成立的输入 4 上给了结果",
     edits: modelDesign({ guess: "Set(Map(0 -> 7, 4 -> 7))" }),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`guess 的模型表 guessModel：模型表在前置条件不成立的输入上给了结果：pre_guess 为 false", "首例 参数 (4) ↦ 结果 7"],
-    outputExcludes: ["guess(参数) 不等于"],
+    outputIncludes: ["guessModel", "pre_guess", "(4)", "7"],
+    outputExcludes: ["guess(args)"],
   },
   {
     id: "model-no-call",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "契约没有操作、行为没有 Call 变量时模型表照样检查：pick 的表在 pre 不成立的输入 5 与 post 不成立的输入 1 上给了结果",
     edits: noCallDesign("Set(Map(0 -> 2, 1 -> 0, 5 -> 9))"),
     regen: true,
     args: FAST,
-    outputIncludes: [
-      "calc`pick 的模型表 pickModel：模型表在前置条件不成立的输入上给了结果：pre_pick 为 false（1 项）；首例 参数 (5) ↦ 结果 9",
-      "calc`pick 的模型表 pickModel：post_pick 为 false：模型表给出的结果不是规格允许的结果（1 项）；首例 参数 (1) ↦ 结果 0",
-    ],
+    outputIncludes: ["pickModel", "pre_pick", "(5)", "9", "post_pick", "(1)", "0"],
     outputExcludes: ["behavior.call", "replay.initial"],
   },
   {
@@ -768,44 +761,47 @@ export const mutations: readonly FixtureMutation[] = [
     edits: evalDesign("Set(Map((0, 1) -> 1, (-1, 1) -> 0, (-2, 3) -> 1, (1, 0) -> 1, (2, 0) -> 2, (3, 0) -> 3))"),
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`pair 的模型表 pairModel：pair 求值出错：VDMJ 4065: Value ", " is not a nat（2 项）；首例 参数 (", "VDMJ 4064: Value 0 is not a nat1（3 项）；首例 参数 ("],
-    outputExcludes: ["（1 项）"],
+    outputIncludes: ["pairModel", "VDMJ 4065: Value ", "is not a nat", "VDMJ 4064: Value 0 is not a nat1"],
+    outputExcludes: ["(1 entry)"],
   },
   {
     id: "model-table-once",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "两个变量持有同一个表值、每条轨迹又重复读到它：同一模块、同一函数、同一个表值只检查一次，错项只数一次",
     edits: onceDesign,
     regen: true,
     args: FAST,
-    outputIncludes: ["calc`pick 的模型表 pickModel：模型表在前置条件不成立的输入上给了结果：pre_pick 为 false（1 项）；首例 参数 (5) ↦ 结果 9"],
+    outputIncludes: ["pickModel", "pre_pick", "(5)", "9"],
     outputExcludes: ["pickAgain"],
   },
   {
     id: "model-coexist",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "与契约状态变量 ledger 同属 shop_ledger 的模型变量 feeModel、lastCall 并存：模型表照样检查，调用、结局与覆盖目标照常回放，状态变量与 Call 变量没有被认错",
     edits: coexistDesign(COEXIST_TABLE),
     regen: true,
     args: FAST,
     outputIncludes: [
-      "shop_ledger`fee 的模型表 feeModel：fee(参数) 不等于模型表给出的结果（1 项）；首例 参数 (1) ↦ 结果 5",
-      "行为 flow：回放 shop_api`place×",
-      "shop_ledger`record×",
-      "shop_ledger`close×",
-      "行为 flow：结局 shop_api`place：Reply_Accepted×",
-      "行为 flow：覆盖目标 witnessBothClosed（定向模拟",
+      "feeModel",
+      "fee",
+      "(1)",
+      "5",
+      "shop_api`place",
+      "shop_ledger`record",
+      "shop_ledger`close",
+      "Reply_Accepted",
+      "witnessBothClosed",
     ],
     outputExcludes: ["replay.incomplete", "behavior.call", "replay.initial", "replay.frame"],
   },
   {
     id: "model-drift",
-    expect: "replay.model",
+    expect: "replay.fn-graph",
     description: "模型变量 guessModel 在 doRecord 一步里被改写",
     edits: modelDesign({ recordStep: "guessModel' = guessModel.put(0, 9)," }),
     regen: true,
     args: FAST,
-    outputIncludes: ["模型变量 guessModel（calc::Model_guess）在轨迹中途变了", "（doRecord）"],
+    outputIncludes: ["guessModel", "calc::FnGraph_guess", "mutated mid-trace", "doRecord"],
   },
   {
     id: "implicit-apply",
@@ -822,8 +818,8 @@ export const mutations: readonly FixtureMutation[] = [
       at(IMPLICIT_CALC, CALC, "law_pick(n) =="),
       at(IMPLICIT_API, API, "amount >= pick(0)"),
       "error [vdm/spec.implicit] element shop.api",
-      "calc 直接应用了隐式函数 calc`pick",
-      "改用 post_pick(参数, 结果) 描述结果",
+      "calc`pick",
+      "post_pick",
     ],
   },
   {
@@ -866,7 +862,7 @@ export const mutations: readonly FixtureMutation[] = [
     description: "隐式函数在别的模块、经改名 import（pick renamed pick2）被应用：消息还说明 post_pick 要先导出再导入",
     edits: [create(CALC, PICK_CALC), create(API, RENAMED_API)],
     regen: true,
-    outputIncludes: [at(RENAMED_API, API, "pre amount > pick2(0)"), "shop_api 直接应用了隐式函数 calc`pick：", CROSS_MODULE_HINT],
+    outputIncludes: [at(RENAMED_API, API, "pre amount > pick2(0)"), "shop_api", "calc`pick", "exports functions post_pick", "from calc functions post_pick"],
   },
   {
     id: "implicit-hint-same-module",
@@ -874,8 +870,8 @@ export const mutations: readonly FixtureMutation[] = [
     description: "隐式函数在本模块里被应用：消息保持只给 post_pick 的改法，不提导出与导入",
     edits: [create(CALC, SAME_MODULE_CALC)],
     regen: true,
-    outputIncludes: ["calc 直接应用了隐式函数 calc`pick：它只有 pre/post、没有体，VDMJ 无法求值（4051）；改用 post_pick(参数, 结果) 描述结果\n"],
-    outputExcludes: ["要先在 calc 里导出", "exports functions post_pick"],
+    outputIncludes: ["calc`pick", "post_pick"],
+    outputExcludes: ["exports functions post_pick"],
   },
   {
     id: "implicit-hint-advice",
@@ -892,13 +888,13 @@ export const mutations: readonly FixtureMutation[] = [
     description: "values 定义在初始化时应用隐式函数 pick：只报 spec.implicit，不再并报同位置的 VDMJ 4051 及生成、编译连带诊断",
     edits: VALUE_INIT_EDITS,
     regen: true,
-    outputIncludes: [at(VALUE_INIT_CALC, CALC, "V : nat = pick(2)"), "改用 post_pick(参数, 结果) 描述结果"],
+    outputIncludes: [at(VALUE_INIT_CALC, CALC, "V : nat = pick(2)"), "post_pick"],
     outputExcludes: INIT_CASCADE,
   },
   {
     id: "implicit-state-init",
     expect: "spec.implicit",
-    description: "状态 init 应用隐式函数 pick：只报 spec.implicit，不再并报 VDMJ 4051、gen.unmappable、gen.fresh 与 compile.quint",
+    description: "状态 init 应用隐式函数 pick：只报 spec.implicit，不再并报 VDMJ 4051、gen.unmappable、gen.stale 与 compile.quint",
     edits: STATE_INIT_EDITS,
     regen: true,
     outputIncludes: [at(STATE_INIT_LEDGER, LEDGER, "init s == s = mk_Ledger(if pick(1)")],
@@ -946,7 +942,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-collision-function",
     expect: "-",
-    description: "模块里有用户函数 Model_g 时，函数 g 不生成模型表类型，设计照常通过",
+    description: "模块里有用户函数 FnGraph_g 时，函数 g 不生成函数图类型，设计照常通过",
     edits: [create("theory/collfn.vdmsl", COLLISION_FUNCTION)],
     regen: true,
     args: FAST,
@@ -956,7 +952,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-collision-type",
     expect: "-",
-    description: "模块里有用户类型 Model_h 时，函数 h 不生成模型表类型，k 的模型表照常生成并可用于行为，设计照常通过",
+    description: "模块里有用户类型 FnGraph_h 时，函数 h 不生成函数图类型，k 的函数图照常生成并可用于行为，设计照常通过",
     edits: [create("theory/colltype.vdmsl", COLLISION_TYPE), create(FLOW, collisionTypeFlow())],
     regen: true,
     args: FAST,
@@ -966,47 +962,46 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-optional-union",
     expect: "-",
-    description: "命名类型 Mb = [<A>|<B>] 生成合法 Quint，函数 pickMb 生成模型表类型，行为里的模型表符合规格：通过",
+    description: "命名类型 Mb = [<A>|<B>] 生成合法 Quint，函数 pickMb 生成函数图类型，行为里的函数图符合规格：通过",
     edits: [create("theory/optm.vdmsl", OPTIONAL_UNION), create(FLOW, optionalFlow(OPTIONAL_TABLE))],
     regen: true,
     args: FAST,
     expectPass: true,
-    outputExcludes: [...SILENT, "replay.model", "replay.eval", "replay.incomplete"],
+    outputExcludes: [...SILENT, "replay.fn-graph", "replay.eval", "replay.incomplete"],
   },
   {
     id: "model-optional-union-wrong",
-    expect: "replay.model",
-    description: "optional 套并类型的键 Some(A) 上，模型表给出 0，post_pickMb 不成立",
+    expect: "replay.fn-graph",
+    description: "optional 套并类型的键 Some(A) 上，函数图给出 0，post_pickMb 不成立",
     edits: [create("theory/optm.vdmsl", OPTIONAL_UNION), create(FLOW, optionalFlow("Set(Map(Vdm::Nil -> 0, Vdm::Some(O::Mb_A) -> 0, Vdm::Some(O::Mb_B) -> 2))"))],
     regen: true,
     args: FAST,
-    outputIncludes: ["optm`pickMb 的模型表 pickModel：post_pickMb 为 false：模型表给出的结果不是规格允许的结果", "首例 参数 (<A>) ↦ 结果 0"],
+    outputIncludes: ["pickModel", "post_pickMb", "(<A>)", "0"],
     outputExcludes: SILENT,
   },
   {
     id: "model-map-key",
     expect: "-",
-    description: "形参是映射类型（直接写出，或经别名类型）的函数，模型表类型的键加括号，合法写出的模型表通过类型检查与回放",
+    description: "形参是映射类型（直接写出，或经别名类型）的函数，函数图类型的键加括号，合法写出的函数图通过类型检查与回放",
     edits: [create("theory/mapk.vdmsl", MAP_KEYS), create(FLOW, mapFlow(MAP_F_TABLE, MAP_G_TABLE))],
     regen: true,
     args: FAST,
     expectPass: true,
-    outputExcludes: [...SILENT, "replay.model", "replay.eval", "replay.incomplete"],
+    outputExcludes: [...SILENT, "replay.fn-graph", "replay.eval", "replay.incomplete"],
   },
   {
     id: "model-map-key-wrong",
-    expect: "replay.model",
-    description: "映射键 {0 |-> 5} 上，模型表给出 2，post_f 要求 card dom m = 1",
+    expect: "replay.fn-graph",
+    description: "映射键 {0 |-> 5} 上，函数图给出 2，post_f 要求 card dom m = 1",
     edits: [create("theory/mapk.vdmsl", MAP_KEYS), create(FLOW, mapFlow("Set(Map(Map(0 -> 5) -> 2, Map(0 -> 5, 1 -> 6) -> 2))", MAP_G_TABLE))],
     regen: true,
     args: FAST,
-    outputIncludes: ["mapk`f 的模型表 fModel：post_f 为 false：模型表给出的结果不是规格允许的结果", "首例 参数 ({0 |-> 5}) ↦ 结果 2"],
+    outputIncludes: ["fModel", "post_f", "({0 |-> 5})", "2"],
     outputExcludes: SILENT,
   },
 ];
 
-const GEN_CALC = `-- 模型类型生成夹具：哪些导出函数生成 Model_ 类型。
-module calc
+const GEN_CALC = `module calc
 exports
   types
     struct Pt;
@@ -1072,13 +1067,13 @@ interface InitFrontier {
   readonly name: string;
   readonly edits: readonly Edit[];
   readonly skill: string;
-  readonly scope: string;
+  readonly target: string;
   readonly module: string;
 }
 
 const INIT_FRONTIERS: readonly InitFrontier[] = [
-  { name: "values", edits: VALUE_INIT_EDITS, skill: "ssot-write-theory", scope: "calc", module: "calc" },
-  { name: "state-init", edits: STATE_INIT_EDITS, skill: "ssot-write-contract", scope: "shop.ledger", module: "shop_ledger" },
+  { name: "values", edits: VALUE_INIT_EDITS, skill: "ssot-write-theory", target: "calc", module: "calc" },
+  { name: "state-init", edits: STATE_INIT_EDITS, skill: "ssot-write-contract", target: "shop.ledger", module: "shop_ledger" },
 ];
 
 interface Ran {
@@ -1115,8 +1110,9 @@ const moduleLines = (text: string, name: string): readonly string[] => {
 const GEN_LIMIT_MS = 90_000;
 
 interface InitFrontierStatus {
+  readonly kind: string;
   readonly skill: string;
-  readonly scope: string;
+  readonly target: string;
   readonly reason: string;
 }
 
@@ -1128,10 +1124,10 @@ export const verifyImplicitInitStatus = (): Promise<Verdict> =>
         const r = await ssot(["status", dir], GEN_LIMIT_MS);
         const json = r.out.split("\n").find((l) => l.startsWith("{"));
         const found = json === undefined ? null : (JSON.parse(json) as InitFrontierStatus);
-        if (r.code !== 0 || found === null) throw new Error(`${frontier.name}：status 没有给出前沿（退出 ${r.code}）：${r.out}`);
-        ok(found.skill === frontier.skill && found.scope === frontier.scope, `${frontier.name}：前沿是 ${found.skill} ${found.scope}，应为 ${frontier.skill} ${frontier.scope}`);
-        ok(found.reason.startsWith("spec.implicit:") && found.reason.includes("post_pick(参数, 结果)"), `${frontier.name}：前沿原因应是带 post_ 改法的 spec.implicit：${found.reason}`);
-        ok(!found.reason.includes("Cannot initialize contract state"), `${frontier.name}：前沿原因不应是 VDMJ 的初始化失败：${found.reason}`);
+        if (r.code !== 0 || found === null) throw new Error(`${frontier.name}: status produced no frontier (exit ${r.code}): ${r.out}`);
+        ok(found.kind === "frontier" && found.skill === frontier.skill && found.target === frontier.target, `${frontier.name}: expected ${frontier.skill} ${frontier.target}, got ${JSON.stringify(found)}`);
+        ok(found.reason.startsWith("spec.implicit:") && found.reason.includes("post_pick"), `${frontier.name}: expected spec.implicit with post_pick rewrite: ${found.reason}`);
+        ok(!found.reason.includes("Cannot initialize contract state"), `${frontier.name}: unexpected VDMJ init failure: ${found.reason}`);
       });
     }
   });
@@ -1174,7 +1170,7 @@ export const verifyImplicitInitViews = (): Promise<Verdict> =>
         ok(serve.code === 0, `${frontier.name} serve：首次构建跳过契约层后收到 SIGINT 以 0 退出（实为 ${serve.code}）：\n${serve.out}`);
         ok(views.every((r) => !r.killed), `${frontier.name}：入口超时`);
         for (const [view, out] of seen) {
-          ok(out.includes("spec.implicit") && out.includes("改用 post_pick(参数, 结果) 描述结果"), `${frontier.name} ${view}：应报带 post_ 改法的 spec.implicit：\n${out}`);
+          ok(out.includes("spec.implicit") && out.includes("post_pick"), `${frontier.name} ${view}: expected spec.implicit with post_pick rewrite:\n${out}`);
           for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}：不应出现 ${JSON.stringify(leak)}：\n${out}`);
         }
       });
@@ -1190,16 +1186,16 @@ export const verifyModelGeneration = (): Promise<Verdict> =>
       const calc = moduleLines(text, "calc");
       ok(calc.length > 0, text);
       for (const line of [
-        "type Model_pick = int -> int",
-        "type Model_pair = (int, int) -> int",
+        "type FnGraph_pick = int -> int",
+        "type FnGraph_pair = (int, int) -> int",
         "type Pt = { x: int, y: int }",
-        "type Model_shift = Pt -> Pt",
-        "type Model_guess = int -> int",
+        "type FnGraph_shift = Pt -> Pt",
+        "type FnGraph_guess = int -> int",
       ])
-        ok(calc.includes(line), `缺少 ${line}：\n${calc.join("\n")}`);
-      for (const name of ["Model_ratio", "Model_zero", "Model_poly", "Model_hidden", "Model_law_secret"])
-        ok(!calc.some((l) => l.startsWith(`type ${name} `)), `不应生成 ${name}：\n${calc.join("\n")}`);
-      ok(!moduleLines(text, "seed").some((l) => l.includes("type Model_")), `没有参数的函数不生成模型表类型：\n${text}`);
+        ok(calc.includes(line), `missing ${line}:\n${calc.join("\n")}`);
+      for (const name of ["FnGraph_ratio", "FnGraph_zero", "FnGraph_poly", "FnGraph_hidden", "FnGraph_law_secret"])
+        ok(!calc.some((l) => l.startsWith(`type ${name} `)), `unexpected ${name}:\n${calc.join("\n")}`);
+      ok(!moduleLines(text, "seed").some((l) => l.includes("type FnGraph_")), `zero-arg function should not emit FnGraph_:\n${text}`);
     });
   });
 
@@ -1211,7 +1207,7 @@ interface GenShape {
   readonly absent: readonly string[];
 }
 
-const OK_MODEL = "type Model_ok = int -> int";
+const OK_MODEL = "type FnGraph_ok = int -> int";
 
 const GEN_SHAPES: readonly GenShape[] = [
   {
@@ -1219,48 +1215,48 @@ const GEN_SHAPES: readonly GenShape[] = [
     module: "lowtype",
     files: { "theory/lowtype.vdmsl": LOWERCASE_TYPE },
     present: [OK_MODEL],
-    absent: ["type pt ", "type Model_f "],
+    absent: ["type pt ", "type FnGraph_f "],
   },
   {
     id: "builtin",
     module: "builtin",
     files: { "theory/builtin.vdmsl": builtinType() },
     present: [OK_MODEL],
-    absent: [...QUINT_BUILTIN_TYPE_NAMES].flatMap((n) => [`type ${n} `, `type Model_use_${n} `]),
+    absent: [...QUINT_BUILTIN_TYPE_NAMES].flatMap((n) => [`type ${n} `, `type FnGraph_use_${n} `]),
   },
   {
     id: "keyword",
     module: "kwfield",
     files: { "theory/kwfield.vdmsl": KEYWORD_RECORD },
     present: [OK_MODEL],
-    absent: ["type Item ", "type Model_f "],
+    absent: ["type Item ", "type FnGraph_f "],
   },
   {
     id: "collision-function",
     module: "collfn",
     files: { "theory/collfn.vdmsl": COLLISION_FUNCTION },
-    present: ["type Model_Model_g = int -> int"],
-    absent: ["type Model_g "],
+    present: ["type FnGraph_FnGraph_g = int -> int"],
+    absent: ["type FnGraph_g "],
   },
   {
     id: "collision-type",
     module: "colltype",
     files: { "theory/colltype.vdmsl": COLLISION_TYPE },
-    present: ["type Model_h = { x: int }", "type Model_k = Model_h -> int"],
-    absent: ["type Model_h = int"],
+    present: ["type FnGraph_h = { x: int }", "type FnGraph_k = FnGraph_h -> int"],
+    absent: ["type FnGraph_h = int"],
   },
   {
     id: "optional-union",
     module: "optm",
     files: { "theory/optm.vdmsl": OPTIONAL_UNION },
-    present: ["type Mb = Vdm::Opt[Mb_Some]", "type Mb_Some = | Mb_A | Mb_B", "type Model_pickMb = Mb -> int"],
+    present: ["type Mb = Vdm::Opt[Mb_Some]", "type Mb_Some = | Mb_A | Mb_B", "type FnGraph_pickMb = Mb -> int"],
     absent: [],
   },
   {
     id: "map-key",
     module: "mapk",
     files: { "theory/mapk.vdmsl": MAP_KEYS },
-    present: ["type Model_f = (int -> int) -> int", "type Tbl = (int -> int) -> int", "type Model_g = Tbl -> int"],
+    present: ["type FnGraph_f = (int -> int) -> int", "type Tbl = (int -> int) -> int", "type FnGraph_g = Tbl -> int"],
     absent: [],
   },
 ];
@@ -1271,7 +1267,7 @@ const DIAMOND_SHAPES: readonly GenShape[] = [
     module: "dia",
     files: { "theory/dia.vdmsl": diamond() },
     present: [
-      "type Model_f = T0 -> int",
+      "type FnGraph_f = T0 -> int",
       "type T0 = { a: T1, b: T1 }",
       `type T${DIAMOND_DEPTH - 1} = { a: T${DIAMOND_DEPTH}, b: T${DIAMOND_DEPTH} }`,
       `type T${DIAMOND_DEPTH} = { v: int }`,

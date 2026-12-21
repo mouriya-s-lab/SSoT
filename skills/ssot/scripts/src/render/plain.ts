@@ -2,7 +2,7 @@ import type { ExampleOutcome, ExampleValue, VdmType } from "../compile/vdm";
 import { assertNever } from "../diag";
 import type { Locale } from "../locale";
 import { isEmptyExample, quoteLabel, sameExampleValue } from "./examples";
-import type { VdmGlossary } from "./glossary";
+import type { VdmGlossary } from "./labels";
 
 type BaseType = "nat" | "nat1" | "int" | "num" | "bool" | "char" | "token" | "void" | "unknown";
 type UnaryWord = "dom" | "rng" | "card" | "len" | "elems" | "dunion" | "dinter" | "merge";

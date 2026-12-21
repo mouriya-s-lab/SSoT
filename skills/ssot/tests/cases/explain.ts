@@ -25,7 +25,7 @@ import {
   type VdmGlossary,
   extractQuintGlossary,
   extractVdmGlossary,
-} from "../../scripts/src/render/glossary";
+} from "../../scripts/src/render/labels";
 import { projectProperties } from "../../scripts/src/render/wiring";
 import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
 import { runSsot } from "../cli-exec";

@@ -33,6 +33,7 @@ function verifyPlainParserImprovements(): number {
       moduleSummary: "",
       types: new Map(),
       quotes: new Map([["Normal", "正常写"], ["Admitted", "准入通过"], ["LaneBlocked", "泳道占用受阻"]]),
+      values: new Map(),
       stateTitle: "Boundary",
       stateDescription: "",
       fields: new Map([

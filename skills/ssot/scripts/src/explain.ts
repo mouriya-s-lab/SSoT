@@ -24,7 +24,7 @@ import {
   type QuintGlossary,
   type VdmGlossary,
   resolveVdmGlossaries,
-} from "./render/glossary";
+} from "./render/labels";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { explainedInitRules, settleInit } from "./rules/implicit";

@@ -46,7 +46,7 @@ import {
   deriveWiringGherkin,
   resolveAuthoredGherkin,
 } from "./gherkin";
-import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary, stateQuotes } from "./glossary";
+import { type QuintGlossary, type QuoteScope, type VdmGlossary, extractVdmGlossary, stateQuotes } from "./labels";
 import type { LayerTier } from "./layers";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import { type TraceDiagram, columnVariable, traceCellText, traceCrashText, traceValueText } from "./trace";

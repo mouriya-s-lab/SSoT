@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { QuintModule } from "../compile/quint";
 import type { VdmModule } from "../compile/vdm";
+import type { Locale } from "../locale";
 import { REQ_LIST_SOURCE, REQ_TOKEN, precedingComments, stripReqPrefix } from "../reqrefs";
 
 export interface LabelInfo {
@@ -13,12 +14,15 @@ export interface VdmGlossary {
   readonly moduleSummary: string;
   readonly types: ReadonlyMap<string, LabelInfo>;
   readonly quotes: ReadonlyMap<string, string>;
+  readonly values: ReadonlyMap<string, LabelInfo>;
   readonly stateTitle: string | null;
   readonly stateDescription: string;
   readonly stateInv?: LabelInfo | null;
   readonly fields: ReadonlyMap<string, LabelInfo>;
   readonly callables: ReadonlyMap<string, LabelInfo>;
 }
+
+export type VdmLabels = VdmGlossary;
 
 export interface QuoteScope {
   readonly modules: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -30,9 +34,14 @@ interface ImportedTable<V> {
   readonly ambiguous: ReadonlySet<string>;
 }
 
-function mergeImports<V>(own: ReadonlyMap<string, V>, imports: readonly ImportedTable<V>[], same: (a: V, b: V) => boolean): { table: Map<string, V>; ambiguous: Set<string> } {
-  const table = new Map(own), ambiguous = new Set<string>();
-  const block = (name: string) => {
+function mergeImports<V>(
+  own: ReadonlyMap<string, V>,
+  imports: readonly ImportedTable<V>[],
+  same: (a: V, b: V) => boolean,
+): { table: Map<string, V>; ambiguous: Set<string> } {
+  const table = new Map(own);
+  const ambiguous = new Set<string>();
+  const block = (name: string): void => {
     table.delete(name);
     ambiguous.add(name);
   };
@@ -77,6 +86,8 @@ export function resolveVdmGlossaries(
   return new Map(modules.map((m) => [m.name, resolve(m).glossary]));
 }
 
+export const resolveVdmLabels = resolveVdmGlossaries;
+
 export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): QuoteScope {
   const modules = new Map<string, ReadonlyMap<string, string>>();
   const shared = new Map<string, string>();
@@ -97,10 +108,12 @@ export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): Q
 }
 
 export function stateQuotes(module: QuintModule, scope: QuoteScope): ReadonlyMap<string, ReadonlyMap<string, string>> {
-  return new Map(module.decls.flatMap((decl) => {
-    const quotes = decl.kind === "var" && decl.varType !== null ? scope.modules.get(decl.varType.module) : undefined;
-    return quotes === undefined ? [] : [[decl.name, quotes] as const];
-  }));
+  return new Map(
+    module.decls.flatMap((decl) => {
+      const quotes = decl.kind === "var" && decl.varType !== null ? scope.modules.get(decl.varType.module) : undefined;
+      return quotes === undefined ? [] : [[decl.name, quotes] as const];
+    }),
+  );
 }
 
 export interface QuintActionMeta {
@@ -112,10 +125,13 @@ export interface QuintActionMeta {
 export interface QuintGlossary {
   readonly title: string;
   readonly concern: readonly string[];
+  readonly participants: ReadonlyMap<string, LabelInfo>;
   readonly vars: ReadonlyMap<string, LabelInfo>;
   readonly actions: ReadonlyMap<string, QuintActionMeta>;
   readonly properties: ReadonlyMap<string, LabelInfo>;
 }
+
+export type QuintLabels = QuintGlossary;
 
 function readLines(file: string): readonly string[] {
   if (!file || !existsSync(file)) return [];
@@ -138,9 +154,11 @@ function parseInlineComment(line: string, prefix: "--" | "//"): string | null {
 const REQ_ONLY = new RegExp(`^${REQ_LIST_SOURCE}$`, "i");
 const REQ_LEADING = new RegExp(`^${REQ_TOKEN}`, "i");
 
-function splitLabel(comments: readonly string[], inline: string | null, fallback: string): LabelInfo {
+function splitLabel(comments: readonly string[], inline: string | null, fallback: string, locale: Locale = "zh"): LabelInfo {
   const raw = inline !== null ? [inline, ...comments] : [...comments];
   if (raw.length === 0) return { title: fallback, description: "" };
+  const reqJoin = locale === "en" ? ", " : "、";
+  const reqSep = locale === "en" ? ": " : "：";
   const reqLines: string[] = [];
   let start = 0;
   while (start < raw.length && REQ_ONLY.test(raw[start]!)) {
@@ -148,10 +166,14 @@ function splitLabel(comments: readonly string[], inline: string | null, fallback
     start++;
   }
   const source = raw.slice(start);
-  const reqTag = reqLines.length > 0 ? `${reqLines.join("、")}：` : "";
-  if (source.length === 0) return { title: fallback, description: reqLines.join("、") };
+  const reqTag = reqLines.length > 0 ? `${reqLines.join(reqJoin)}${reqSep}` : "";
+  if (source.length === 0) return { title: fallback, description: reqLines.join(reqJoin) };
   const first = source[0]!;
   const rest = source.slice(1).join(" ").trim();
+  const directiveTitle = /^@title[：:]\s*(.+)$/i.exec(first);
+  if (directiveTitle) {
+    return { title: directiveTitle[1]!.trim() || fallback, description: rest ? `${reqTag}${rest}` : reqLines.join(reqJoin) };
+  }
   const unprefixed = stripReqPrefix(first);
   if (unprefixed !== first && unprefixed !== "") {
     const body = unprefixed.trim();
@@ -169,7 +191,7 @@ function splitShortTitle(line: string): { readonly title: string; readonly rest:
   const match = /^([^：:。；;]{1,22})[：:]\s*(.*)$/.exec(line);
   if (!match) return null;
   const candidate = match[1]!.trim();
-  if (candidate === "" || REQ_LEADING.test(candidate)) return null;
+  if (candidate === "" || REQ_LEADING.test(candidate) || candidate.startsWith("@")) return null;
   return { title: candidate, rest: match[2]!.trim() };
 }
 
@@ -177,7 +199,8 @@ function extractQuoteMappings(comments: readonly string[], into: Map<string, str
   const joined = comments.join(" ");
   const pattern = /<?([A-Z][A-Za-z0-9_]*)>?\s*=\s*([^，,；;。)\s]+)/g;
   for (const match of joined.matchAll(pattern)) {
-    const key = match[1]!, val = match[2]!.trim();
+    const key = match[1]!;
+    const val = match[2]!.trim();
     if (val !== "" && !into.has(key)) into.set(key, val);
   }
 }
@@ -186,7 +209,9 @@ function hasCjk(text: string): boolean {
   return /[\u3400-\u9fff]/.test(text);
 }
 
-export function extractVdmGlossary(module: VdmModule, elementTitle: string | null): VdmGlossary {
+const VDM_MODULE_SUFFIX_RE = /(?:业务规则模块|契约模块|理论模块|契约边界|边界|(?:边界)?这个盒子)$/;
+
+export function extractVdmGlossary(module: VdmModule, elementTitle: string | null, locale: Locale = "zh"): VdmGlossary {
   const lines = readLines(module.file);
   const headerLines: string[] = [];
   for (const line of lines) {
@@ -199,18 +224,26 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
     const text = trimmed.slice(2).trim();
     if (text !== "" && !/^-{3,}/.test(text)) headerLines.push(text);
   }
-  const headerInfo = splitLabel(headerLines, null, module.name);
-  const cleanedHeaderTitle = headerInfo.title.replace(/(?:边界)?这个盒子$/, "").trim() || headerInfo.title;
+  const explicitTitleLine = headerLines.find((line) => /^@title[：:]/i.test(line));
+  const nonTitleHeader = headerLines.filter((line) => !/^@title[：:]/i.test(line));
+  const headerInfo = splitLabel(nonTitleHeader, null, module.name, locale);
+  const rawHeaderTitle = explicitTitleLine ? explicitTitleLine.replace(/^@title[：:]\s*/i, "").trim() : headerInfo.title;
+  const cleanedHeaderTitle = rawHeaderTitle.replace(VDM_MODULE_SUFFIX_RE, "").trim() || rawHeaderTitle;
   const moduleTitle =
-    elementTitle && hasCjk(elementTitle)
-      ? elementTitle
-      : cleanedHeaderTitle !== module.name && hasCjk(headerInfo.title)
-        ? cleanedHeaderTitle
-        : elementTitle ?? module.name;
-  const moduleSummary = headerInfo.description || headerLines.join(" ");
+    explicitTitleLine && cleanedHeaderTitle !== ""
+      ? cleanedHeaderTitle
+      : locale === "en"
+        ? elementTitle ?? (cleanedHeaderTitle !== module.name ? cleanedHeaderTitle : module.name)
+        : elementTitle && hasCjk(elementTitle)
+          ? elementTitle
+          : cleanedHeaderTitle !== module.name && hasCjk(rawHeaderTitle)
+            ? cleanedHeaderTitle
+            : elementTitle ?? module.name;
+  const moduleSummary = explicitTitleLine ? nonTitleHeader.join(" ") : headerInfo.description || nonTitleHeader.join(" ");
 
   const types = new Map<string, LabelInfo>();
   const quotes = new Map<string, string>();
+  const values = new Map<string, LabelInfo>();
   const fields = new Map<string, LabelInfo>();
   const callables = new Map<string, LabelInfo>();
   let stateTitle: string | null = null;
@@ -224,9 +257,11 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
 
     if (def.category === "type") {
       extractQuoteMappings(inline ? [inline, ...comments] : comments, quotes);
-      types.set(def.name, splitLabel(comments, inline, def.name));
+      types.set(def.name, splitLabel(comments, inline, def.name, locale));
+    } else if (def.category === "value") {
+      values.set(def.name, splitLabel(comments, inline, def.name, locale));
     } else if (def.category === "state") {
-      const info = splitLabel(comments, inline, def.name);
+      const info = splitLabel(comments, inline, def.name, locale);
       stateTitle = info.title;
       stateDescription = info.description;
       const fieldNames = new Set(def.fields.map((f) => f.name));
@@ -240,15 +275,17 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
         if (!fieldNames.has(fieldName)) continue;
         const fieldComments = precedingComments(lines, i, "--");
         const fieldInline = parseInlineComment(raw, "--");
-        fields.set(fieldName, splitLabel(fieldComments, fieldInline, fieldName));
+        fields.set(fieldName, splitLabel(fieldComments, fieldInline, fieldName, locale));
       }
     } else if (def.category === "operation" || def.category === "function") {
-      callables.set(def.name, splitLabel(comments, inline, def.name));
+      callables.set(def.name, splitLabel(comments, inline, def.name, locale));
     }
   }
 
-  return { moduleTitle, moduleSummary, types, quotes, stateTitle, stateDescription, fields, callables };
+  return { moduleTitle, moduleSummary, types, quotes, values, stateTitle, stateDescription, fields, callables };
 }
+
+export const extractVdmLabels = extractVdmGlossary;
 
 function cleanSectionTitle(raw: string): string {
   const stripped = raw.replace(/^[-=\s]+/, "").replace(/[-=\s]+$/, "").trim();
@@ -256,14 +293,19 @@ function cleanSectionTitle(raw: string): string {
   return colon ? colon[1]!.trim() : stripped;
 }
 
-export function extractQuintGlossary(module: QuintModule): QuintGlossary {
+const QUINT_TITLE_RE = /^(?:@title|标题)[：:]\s*/i;
+const QUINT_CONTRACTS_RE = /^(?:@contracts|参与方|参与者|涉及组件|盒子)[：:]/i;
+const QUINT_HAZARD_RE = /^(?:@hazard|关注风险|验证风险|风险场景|担心)[：:]\s*/i;
+
+export function extractQuintGlossary(module: QuintModule, locale: Locale = "zh"): QuintGlossary {
   const lines = readLines(module.file);
-  const titleLine = module.header.find((line) => /^标题[：:]/.test(line));
-  const title = titleLine ? titleLine.replace(/^标题[：:]\s*/, "").trim() : module.name;
-  const headerWithoutTitle = module.header.filter((line) => !/^标题[：:]/.test(line));
-  const boxesAt = headerWithoutTitle.findIndex((line) => line.startsWith("盒子："));
-  const concern = (boxesAt < 0 ? headerWithoutTitle : headerWithoutTitle.slice(0, boxesAt)).map((line, i) =>
-    i === 0 ? line.replace(/^担心[：:]\s*/, "") : line,
+  const titleLine = module.header.find((line) => QUINT_TITLE_RE.test(line));
+  const title = titleLine ? titleLine.replace(QUINT_TITLE_RE, "").trim() : module.name;
+  const headerWithoutTitle = module.header.filter((line) => !QUINT_TITLE_RE.test(line));
+  const contractsAt = headerWithoutTitle.findIndex((line) => QUINT_CONTRACTS_RE.test(line));
+  const rawConcern = contractsAt < 0 ? headerWithoutTitle : headerWithoutTitle.slice(0, contractsAt);
+  const concern = rawConcern.map((line, i) =>
+    QUINT_HAZARD_RE.test(line) ? line.replace(QUINT_HAZARD_RE, "") : i === 0 ? line.replace(QUINT_HAZARD_RE, "") : line,
   );
 
   const sections: { readonly line: number; readonly title: string }[] = [];
@@ -286,6 +328,7 @@ export function extractQuintGlossary(module: QuintModule): QuintGlossary {
     return found;
   };
 
+  const participants = new Map<string, LabelInfo>();
   const vars = new Map<string, LabelInfo>();
   const actions = new Map<string, QuintActionMeta>();
   const properties = new Map<string, LabelInfo>();
@@ -294,21 +337,24 @@ export function extractQuintGlossary(module: QuintModule): QuintGlossary {
     const lineIndex = d.at !== null ? d.at.line - 1 : -1;
     const lineText = lineIndex >= 0 && lineIndex < lines.length ? lines[lineIndex]! : "";
     const inline = parseInlineComment(lineText, "//");
-    const comments = d.source !== null
-      ? d.source.comment
-      : lineIndex >= 0 && lineIndex < lines.length
-        ? precedingComments(lines, lineIndex, "//")
-        : [];
+    const comments =
+      d.source !== null
+        ? d.source.comment
+        : lineIndex >= 0 && lineIndex < lines.length
+          ? precedingComments(lines, lineIndex, "//")
+          : [];
 
     if (d.kind === "var") {
-      vars.set(d.name, splitLabel(comments, inline, d.name));
+      vars.set(d.name, splitLabel(comments, inline, d.name, locale));
     } else if (d.kind === "action") {
-      const info = splitLabel(comments, inline, d.name);
+      const info = splitLabel(comments, inline, d.name, locale);
       actions.set(d.name, { ...info, section: sectionBefore(d.at?.line) });
     } else if (d.kind === "val") {
-      properties.set(d.name, splitLabel(comments, inline, d.name));
+      properties.set(d.name, splitLabel(comments, inline, d.name, locale));
     }
   }
 
-  return { title, concern, vars, actions, properties };
+  return { title, concern, participants, vars, actions, properties };
 }
+
+export const extractQuintLabels = extractQuintGlossary;

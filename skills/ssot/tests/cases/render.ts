@@ -24,7 +24,7 @@ import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
-import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/glossary";
+import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
 import { buildSite } from "../../scripts/src/site";

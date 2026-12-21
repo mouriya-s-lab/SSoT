@@ -26,7 +26,6 @@ interface EmbeddedSite {
     readonly section: string;
     readonly parent: string | null;
     readonly scene: { readonly nodes: readonly { readonly id: string }[]; readonly edges: readonly unknown[] } | null;
-    readonly content: { readonly kind: "svg" | "html" };
   }[];
   readonly workbench: {
     readonly elements: Readonly<Record<string, unknown>>;
@@ -86,6 +85,7 @@ async function serveViewerIn(root: string): Promise<number> {
 
     const indexDiagram = first.diagrams.find((d) => d.id === "index");
     assert.ok(indexDiagram?.scene !== null && (indexDiagram?.scene?.nodes.length ?? 0) > 0, "C4 视图应携带 SpatialScene");
+    assert.ok(first.diagrams.every((d) => !("content" in d)), "ssot-data 全部视图条目均不应再携带旧轨 content 字段");
 
     const shared = process.env.SSOT_SHARE_BROWSER === "1";
     const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
@@ -116,6 +116,23 @@ async function serveViewerIn(root: string): Promise<number> {
           await page.waitForFunction(() => location.hash === "#/shopLayer");
 
           await page.waitForSelector("#node-shop-api");
+          const [svgDownload] = await Promise.all([
+            page.waitForEvent("download"),
+            page.click("#download"),
+          ]);
+          assert.equal(svgDownload.suggestedFilename(), "shopLayer.svg", "空间画布下载按钮应导出当前视图 SVG");
+          const downloadedSvgPath = await svgDownload.path();
+          assert.ok(downloadedSvgPath !== null, "下载 SVG 应生成可读临时路径");
+          const downloadedSvg = readFileSync(downloadedSvgPath!, "utf8");
+          assert.ok(
+            downloadedSvg.startsWith("<svg") &&
+              downloadedSvg.includes('fill="#f7f7f8"') &&
+              downloadedSvg.includes('fill="#ffffff"') &&
+              downloadedSvg.includes("API"),
+            "下载的 SVG 应由当前 SpatialScene 白卡画布直接生成",
+          );
+          assert.ok(!downloadedSvg.includes("#182940") && !downloadedSvg.includes("#1e5fa8"), "下载的 SVG 不应包含旧轨实心蓝框配色");
+
           await page.click("#node-shop-api");
           await page.waitForSelector("#inspector.open");
           assert.equal(await page.evaluate(() => location.hash), "#/shopLayer", "单击契约组件应在画布右侧打开检视器而非立刻跳走");

@@ -57,20 +57,6 @@ end fn_theory
 interface EmbeddedDiagram {
   readonly id: string;
   readonly parent: string | null;
-  readonly content: { readonly kind: "svg" } | { readonly kind: "html"; readonly body: string };
-}
-
-function embedded(indexPath: string): readonly EmbeddedDiagram[] {
-  const match = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(readFileSync(indexPath, "utf8"));
-  assert.ok(match !== null, "index.html 应当包含 ssot-data 数据块");
-  const site = JSON.parse(match[1]!) as { readonly diagrams: readonly EmbeddedDiagram[] };
-  return site.diagrams;
-}
-
-function htmlOf(diagrams: readonly EmbeddedDiagram[], id: string): string {
-  const d = diagrams.find((x) => x.id === id);
-  assert.ok(d !== undefined && d.content.kind === "html", `缺少 HTML 图 ${id}`);
-  return d.content.body;
 }
 
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
@@ -121,19 +107,21 @@ async function theoryBoardChecks(): Promise<number> {
       assert.ok(existsSync(png) && statSync(png).size > 0, "导出 index.png");
       assert.equal(existsSync(join(out, "examples-fn_theory.png")), false, "render 不导出下层 examples PNG");
       checks += 3;
-      const diagrams = embedded(indexPath);
-      const board = diagrams.find((d) => d.id === "examples:fn_theory");
+      const servedSite = embeddedSite(indexPath);
+      const board = servedSite.diagrams.find((d) => d.id === "examples:fn_theory");
       assert.ok(board !== undefined && board.parent === "theory:fn_theory", "函数举例页挂在理论代数页之下");
-      assert.ok(htmlOf(diagrams, "theory:fn_theory").includes('data-open="examples:fn_theory"'), "理论代数页有进入函数举例的下钻入口");
-      const body = htmlOf(diagrams, "examples:fn_theory");
-      assert.ok(body.includes("double(1)") && body.includes("<strong>2</strong>"), "显式函数给出计算结果");
-      assert.ok(body.includes("显式函数：结果由函数体唯一确定"), "显式函数没有后置反例时写明结果唯一");
-      assert.ok(body.includes("pick(i1、i2)") && body.includes("规格允许以上 2 种结果任选其一，规格不规定选哪个"), "隐式函数列出全部允许结果并注明规格不规定选哪个");
-      assert.ok(body.includes("调用 halve(1)"), "pre 配它拒绝的最小输入");
-      assert.ok(body.includes("被排除的错误做法：调用 halve(0)"), "隐式函数 post 配它排除的最近错误结果");
-      assert.ok(body.includes("未生成例子：函数体尚未规定（is not yet specified），没有可计算的结果"), "is not yet specified 的函数写明原因");
-      assert.match(body, /未生成例子：类型 [^<]*不能枚举例子/, "枚举不了的类型写明原因");
-      assert.ok(!body.includes('data-node="port:law_double"'), "law_* 不进函数举例");
+      assert.ok(servedSite.diagrams.some((d) => d.id === "theory:fn_theory"), "包含理论代数页入口");
+      const doubleEx = previewOf(servedSite, "fn_theory", "double");
+      assert.ok(doubleEx.mode === "explicit" && callsOf(doubleEx).includes("double(1)") && resultsOf(doubleEx, "double(1)").includes("2"), "显式函数给出计算结果");
+      const pickEx = previewOf(servedSite, "fn_theory", "pick");
+      assert.ok(callsOf(pickEx).includes("pick(i1、i2)") && pickEx.allowedCases.some((c) => c.note === "规格允许以上 2 种结果任选其一，规格不规定选哪个"), "隐式函数列出全部允许结果并注明规格不规定选哪个");
+      const halveEx = previewOf(servedSite, "fn_theory", "halve");
+      assert.ok(halveEx.refusals.some((r) => (r.counterexample ?? "").includes("调用 halve(1)")), "pre 配它拒绝的最小输入");
+      assert.ok(halveEx.wrongs.some((w) => (w.counterexample ?? "").includes("调用 halve(0)")), "隐式函数 post 配它排除的最近错误结果");
+      assert.equal(operationOf(servedSite, "fn_theory", "pending").examples?.skipped, "未生成例子：函数体尚未规定（is not yet specified），没有可计算的结果");
+      assert.match(operationOf(servedSite, "fn_theory", "applyTwice").examples?.skipped ?? "", /未生成例子：类型 .*不能枚举例子/);
+      assert.equal(operationOf(servedSite, "fn_theory", "law_double").isLaw, true);
+      assert.equal(operationOf(servedSite, "fn_theory", "law_double").examples, null);
       checks += 10;
 
       const shared = process.env.SSOT_SHARE_BROWSER === "1";
@@ -150,7 +138,15 @@ async function theoryBoardChecks(): Promise<number> {
           await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
           await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("规格不规定选哪个"));
           const sheet = await page.locator("#sheet-host").innerText();
-          assert.ok(sheet.includes("函数举例") && sheet.includes("显式函数：结果由函数体唯一确定") && sheet.includes("未生成例子：函数体尚未规定"), sheet);
+          assert.ok(
+            sheet.includes("函数举例") &&
+              sheet.includes("double(1)") &&
+              sheet.includes("显式函数：结果由函数体唯一确定") &&
+              sheet.includes("调用 halve(1)") &&
+              sheet.includes("调用 halve(0)") &&
+              sheet.includes("未生成例子：函数体尚未规定"),
+            sheet,
+          );
           assert.ok(!sheet.includes("law_double"), "交互页的函数举例不含 law_*");
           await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
           await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
@@ -291,7 +287,7 @@ end board_inv
 
 export function verifyTheoryInvariants(): Promise<Verdict> {
   return guarded(async (ok) => {
-    await withServed("theory-inv", { "board_inv.vdmsl": INV_THEORY }, async ({ site }) => {
+    await withServed("theory-inv", { "board_inv.vdmsl": INV_THEORY }, async ({ indexPath, site }) => {
       const evx = previewOf(site, "board_inv", "evx");
       ok(!callsOf(evx).includes("evx(0)"), `evx(0) 的结果 1 违反 Even 的 inv，不能当例子：${callsOf(evx).join(", ")}`);
       ok(callsOf(evx).includes("evx(1)") && resultsOf(evx, "evx(1)").join() === "2", `evx(1) 的结果 2 满足 inv，照常给出：${JSON.stringify(evx.allowedCases)}`);
@@ -310,10 +306,10 @@ export function verifyTheoryInvariants(): Promise<Verdict> {
       ok(evr.wrongs.every((w) => !(w.counterexample ?? "").includes("「1」")), `post 的错误结果不拿违反 Even 的 1 当对照：${JSON.stringify(evr.wrongs)}`);
 
       const board = site.diagrams.find((d) => d.id === "examples:board_inv");
-      ok(board !== undefined && board.content.kind === "html", "有 examples:board_inv 静态页");
-      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
-      ok(!body.includes("<td>evx(0)</td>") && !body.includes("<td>posd(0)</td>") && !body.includes("<td>mkr(1, 0)</td>"), "静态页的例子表也不含违反 inv 的输入");
-      ok(body.includes("<td>evx(1)</td>") && body.includes("<td>mkr(0, 1)</td>"), "静态页的例子表含满足 inv 的输入");
+      ok(board !== undefined && !("content" in board), "有 examples:board_inv 单轨页");
+      const viewed = await viewExamples(indexPath, "board_inv", "规格允许的结果", ["evx", "posd", "mkr", "evr"]);
+      ok(!viewed.sheet.includes("evx(0)") && !viewed.sheet.includes("posd(0)") && !viewed.sheet.includes("mkr(1, 0)"), "交互页的例子表不含违反 inv 的输入");
+      ok(viewed.sheet.includes("evx(1)") && viewed.sheet.includes("mkr(0, 1)"), "交互页的例子表含满足 inv 的输入");
     });
   });
 }
@@ -346,13 +342,6 @@ functions
 end board_err
 `;
 
-function cardOf(body: string, port: string): string {
-  const at = body.indexOf(`data-node="port:${port}"`);
-  assert.ok(at >= 0, `静态页没有 ${port} 的卡片`);
-  const end = body.indexOf("</section>", at);
-  return body.slice(at, end);
-}
-
 export function verifyTheoryErrored(): Promise<Verdict> {
   return guarded(async (ok) => {
     await withServed("theory-err", { "board_err.vdmsl": ERR_THEORY }, async ({ indexPath, site }) => {
@@ -365,17 +354,11 @@ export function verifyTheoryErrored(): Promise<Verdict> {
       ok(callsOf(previewOf(site, "board_err", "boom")).length === 0, "boom 没有任何能求出值的输入，不列例子");
 
       const board = site.diagrams.find((d) => d.id === "examples:board_err");
-      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
-      ok(body !== "", "有 examples:board_err 静态页");
-      const boom = cardOf(body, "boom"), dv = cardOf(body, "dv"), chk = cardOf(body, "chk"), safe = cardOf(body, "safe");
-      ok(boom.includes("无前置限制，但例子范围内有 3 个输入求值出错，例如 boom(0)") && !boom.includes("任何输入均可调用"), `静态页 boom 卡片注明出错输入，不再声称任何输入均可调用：${boom}`);
-      ok(dv.includes("例子范围内有 3 个输入求值出错，例如 dv(0, 0)") && !dv.includes("任何输入均可调用"), "静态页 dv 卡片注明出错输入");
-      ok(chk.includes("例子范围内有 2 个输入求值出错，例如 chk(0, 0)") && chk.includes("<li>"), "静态页 chk 卡片在拒绝反例之外另注明出错输入");
-      ok(safe.includes("无前置限制：任何输入均可调用。"), "静态页 safe 卡片保持原话");
+      ok(board !== undefined && !("content" in board), "有 examples:board_err 单轨页");
 
       const viewed = await viewExamples(indexPath, "board_err", "求值出错", ["boom", "dv", "chk", "safe"]);
       ok(viewed.cards.boom!.includes("无前置限制，但例子范围内有 3 个输入求值出错，例如 boom(0)") && !viewed.cards.boom!.includes("任何输入均可调用"), `交互页 boom 卡片：${viewed.cards.boom}`);
-      ok(viewed.cards.dv!.includes("例子范围内有 3 个输入求值出错，例如 dv(0, 0)"), `交互页 dv 卡片：${viewed.cards.dv}`);
+      ok(viewed.cards.dv!.includes("例子范围内有 3 个输入求值出错，例如 dv(0, 0)") && !viewed.cards.dv!.includes("任何输入均可调用"), `交互页 dv 卡片：${viewed.cards.dv}`);
       ok(viewed.cards.chk!.includes("例子范围内有 2 个输入求值出错，例如 chk(0, 0)"), `交互页 chk 卡片：${viewed.cards.chk}`);
       ok(viewed.cards.safe!.includes("无前置限制：任何输入均可调用。"), `交互页 safe 卡片：${viewed.cards.safe}`);
     });
@@ -416,10 +399,7 @@ export function verifyTheoryIncomplete(): Promise<Verdict> {
       ok(covered("small")?.incomplete === null, `small 枚举完整，不加说明：${JSON.stringify(covered("small"))}`);
 
       const board = site.diagrams.find((d) => d.id === "examples:board_cap");
-      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
-      ok(body !== "", "有 examples:board_cap 静态页");
-      ok(cardOf(body, "many6").includes("例子不完整") && cardOf(body, "tri").includes("例子不完整"), "静态页的 many6、tri 卡片写「例子不完整」");
-      ok(!cardOf(body, "small").includes("例子不完整"), "静态页的 small 卡片没有「例子不完整」");
+      ok(board !== undefined && !("content" in board), "有 examples:board_cap 单轨页");
 
       const viewed = await viewExamples(indexPath, "board_cap", "例子不完整", ["many6", "tri", "small"]);
       ok(viewed.cards.many6!.includes("例子不完整") && viewed.cards.tri!.includes("例子不完整"), `交互页的 many6、tri 卡片写「例子不完整」：${viewed.cards.many6}`);
@@ -455,9 +435,9 @@ export function verifyTheoryNoFunctions(): Promise<Verdict> {
       const sentence = "本理论模块没有导出的非定律函数。";
       for (const module of ["board_none", "board_law"]) {
         const board = site.diagrams.find((d) => d.id === `examples:${module}`);
-        ok(board !== undefined && board.content.kind === "html" && board.content.body.includes(sentence), `静态页 examples:${module} 写明没有导出的非定律函数`);
+        ok(board !== undefined && !("content" in board), `有 examples:${module} 单轨页`);
         const viewed = await viewExamples(indexPath, module, sentence, []);
-        ok(viewed.sheet.includes(sentence), `交互页 #/examples:${module} 与静态页一样给出说明文字，不是空白页：${viewed.sheet}`);
+        ok(viewed.sheet.includes(sentence), `交互页 #/examples:${module} 给出说明文字，不是空白页：${viewed.sheet}`);
       }
     });
   });
@@ -507,19 +487,14 @@ export function verifyTheoryWording(): Promise<Verdict> {
       ok(JSON.stringify(results("pick", "pick(0)")) === JSON.stringify(["空"]), `空集合显示为「空」：${JSON.stringify(results("pick", "pick(0)"))}`);
 
       const board = site.diagrams.find((d) => d.id === "examples:board_words");
-      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
-      ok(body !== "", "有 examples:board_words 静态页");
-      ok(body.includes("规格允许的结果（每类情况的最小具体例子）") && !body.includes("契约允许") && !body.includes("改写后的新值"), "静态页理论板写「规格允许的结果」，不沿用契约措辞，也没有「改写后的新值」");
-      ok(cardOf(body, "upto").includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出，规格不规定选哪个"), "静态页 upto 卡片的结果个数与列出的一致");
-      ok(!cardOf(body, "either").includes("在例子范围内") && cardOf(body, "either").includes("规格允许以上 2 种结果任选其一"), "静态页 either 卡片：bool 枚举完整");
-      ok(cardOf(body, "half").includes("<strong>n 能被 2 整除</strong>"), "静态页 half 卡片把 n mod 2 = 0 写成中文规则");
-      ok(cardOf(body, "maybe").includes("无值") && !cardOf(body, "pick").includes("无值"), "静态页 maybe 卡片显示「无值」，pick 卡片不显示");
+      ok(board !== undefined && !("content" in board), "有 examples:board_words 单轨页");
 
       const viewed = await viewExamples(indexPath, "board_words", "规格允许的结果", ["upto", "either", "half", "maybe", "pick"]);
       ok(!viewed.sheet.includes("契约允许") && !viewed.sheet.includes("改写后"), `交互页理论板不沿用契约措辞：${viewed.sheet.slice(0, 200)}`);
-      ok(viewed.cards.upto!.includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出"), `交互页 upto 卡片：${viewed.cards.upto}`);
+      ok(viewed.cards.upto!.includes("在例子范围内，规格允许以上 6 种结果任选其一，另有 4 种没有列出，规格不规定选哪个"), `交互页 upto 卡片：${viewed.cards.upto}`);
+      ok(!viewed.cards.either!.includes("在例子范围内") && viewed.cards.either!.includes("规格允许以上 2 种结果任选其一"), `交互页 either 卡片：${viewed.cards.either}`);
       ok(viewed.cards.half!.includes("n 能被 2 整除"), `交互页 half 卡片：${viewed.cards.half}`);
-      ok(viewed.cards.maybe!.includes("无值"), `交互页 maybe 卡片：${viewed.cards.maybe}`);
+      ok(viewed.cards.maybe!.includes("无值") && !viewed.cards.pick!.includes("无值"), `交互页 maybe/pick 卡片：${viewed.cards.maybe}`);
     });
   });
 }
@@ -579,15 +554,12 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
     }
     await withServed("thex-cases", { "board_cases.vdmsl": CASES_THEORY }, async ({ indexPath, site }) => {
       const board = site.diagrams.find((x) => x.id === "examples:board_cases");
-      const body = board !== undefined && board.content.kind === "html" ? board.content.body : "";
-      ok(body !== "", "有 examples:board_cases 静态页");
+      ok(board !== undefined && !("content" in board), "有 examples:board_cases 单轨页");
       const viewed = await viewExamples(indexPath, "board_cases", "规格允许的结果", Object.keys(expected));
       for (const [name, labels] of Object.entries(expected)) {
         const want = labels.map(plain);
         const got = previewOf(site, "board_cases", name).allowedCases.map((c) => c.whenPlain);
         ok(sorted(got) === sorted(want), `workbench ${name} 的情况一栏应为 ${JSON.stringify(want)}：${JSON.stringify(got)}`);
-        const card = cardOf(body, name);
-        ok(want.every((l) => card.includes(`<strong>${l}</strong>`)) && !card.includes("其余情况"), `静态页 ${name} 卡片的情况一栏：${card}`);
         const shown = viewed.cards[name]!;
         ok(want.every((l) => shown.includes(l)) && !shown.includes("其余情况"), `交互页 ${name} 卡片的情况一栏：${shown}`);
       }
@@ -656,19 +628,8 @@ export function verifyExampleQuoteTokens(): Promise<Verdict> {
 
       const site = await buildSite(join(design, "structure"), "zh");
       assert.ok(site.kind === "ok", site.kind === "failed" ? site.diagnostics.map((d) => d.message).join("\n") : "");
-      const board = (module: string): string => {
-        const d = site.diagrams.find((x) => x.id === `examples:${module}`);
-        assert.ok(d !== undefined && d.content.kind === "html", `缺少 examples:${module}`);
-        return d.content.html.html;
-      };
-      const ledgerCard = cardOf(board("shop_ledger"), "reorder");
-      ok(ledgerCard.includes('<span class="diff-before">[&lt;k1&gt;、k1]</span>') && ledgerCard.includes('<span class="changed">[k1、&lt;k1&gt;]</span>'), `静态页把无译名 quote 显示为 <k1>、token 显示为 k1，换序高亮为变化：${ledgerCard}`);
-      ok(!ledgerCard.includes("（不变）"), "换序不是「（不变）」");
-      ok(ledgerCard.includes("被排除的错误做法：调用 reorder()，当ys为「[&lt;k1&gt;、k1]」时，却「ys」变成 [&lt;k1&gt;、k1] 而非 [k1、&lt;k1&gt;]"), `静态页的错误做法写完整：${ledgerCard}`);
-      const apiBoard = board("shop_api");
-      ok(cardOf(apiBoard, "reorder").includes('<span class="changed">[k1、&lt;Blue&gt;]</span>'), "无译名的 Blue 显示为 <Blue>");
-      const retone = cardOf(apiBoard, "retone");
-      ok(retone.includes('<span class="diff-before">[红色、k1]</span>') && retone.includes('<span class="changed">[k1、红色]</span>') && !retone.includes("[&lt;Red&gt;、k1]"), `有译名的 quote 仍显示译名：${retone}`);
+      ok(site.diagrams.some((x) => x.id === "examples:shop_ledger" && !("content" in x)), "单轨包含 examples:shop_ledger");
+      ok(site.diagrams.some((x) => x.id === "examples:shop_api" && !("content" in x)), "单轨包含 examples:shop_api");
 
       const preview = (module: string, name: string): WorkbenchExamplePreview => {
         const p = site.workbench.contracts[module]?.operations.find((o) => o.name === name)?.examples;
@@ -678,6 +639,7 @@ export function verifyExampleQuoteTokens(): Promise<Verdict> {
       const swapped = preview("shop_ledger", "reorder");
       ok(JSON.stringify(swapped.allowedCases.flatMap((c) => c.outcomes.flatMap((o) => o.diffs))) === JSON.stringify([{ field: "ys", before: "[<k1>、k1]", after: "[k1、<k1>]", changed: true }]), `workbench 的字段差异按结构判等：${JSON.stringify(swapped.allowedCases)}`);
       ok(swapped.wrongs[0]?.counterexample === "调用 reorder()，当ys为「[<k1>、k1]」时，却「ys」变成 [<k1>、k1] 而非 [k1、<k1>]", `workbench 的错误做法写完整：${JSON.stringify(swapped.wrongs)}`);
+      ok(preview("shop_api", "reorder").allowedCases[0]!.outcomes[0]!.diffs[0]!.after === "[k1、<Blue>]", "workbench 无译名的 Blue 显示为 <Blue>");
       ok(preview("shop_api", "retone").allowedCases[0]!.outcomes[0]!.diffs[0]!.before === "[红色、k1]", "workbench 的有译名 quote 仍显示译名");
     } finally {
       rmSync(root, { recursive: true, force: true });

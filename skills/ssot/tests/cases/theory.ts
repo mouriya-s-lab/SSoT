@@ -20,8 +20,9 @@ import {
 } from "../../scripts/src/explain";
 import { elementOfModule } from "../../scripts/src/model";
 import { projectLayers } from "../../scripts/src/render/layers";
-import { layersSvg } from "../../scripts/src/render/svg";
+import { projectLayersScene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
+import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import { scratchDir } from "../git-scratch";
 import { projectViewer } from "../../scripts/src/viewer";
 import type { Edit } from "../mutations";
@@ -1778,7 +1779,6 @@ const RENDER_THEORY_VDM = `${CALC_ALG_VDM.replace(
 
 /**
  * 理论层 render / site.ts / workbench-model / viewer.ts 回归与非理论 A/B 一致性验证：
- * - 含 design/theory/*.vdmsl 时：第 4 层 "theory" 泳道（projectLayers + layersSvg）、theory:<mod> / promises:<mod> / types:<mod>、
  *   函数举例 examples:<mod>、跳过 box/access、[@A] 类型参数渲染、workbench-model 字段（kind/tier/values/isLaw/typeParams）与 viewer HTML；
  * - 无 design/theory/*.vdmsl 时：严格省略 "领域理论" 与 theory 层级，保持原有非理论输出不变。
  */
@@ -1810,10 +1810,12 @@ export async function verifyTheoryRender(): Promise<number> {
     const theoryLayerMod = layersT.modules.find((m) => m.module === "calc_alg");
     assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
     assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
-    const layersSvgT = await layersSvg(layersT, new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]), undefined, "zh");
-    assert.ok(layersSvgT.svg.includes("领域理论"), "layersSvg with theory must include 领域理论 band/legend");
-    assert.ok(layersSvgT.svg.includes("数据存储与领域理论垫底"), "layersSvg with theory must include theory subtitle");
-    assert.ok(layersSvgT.svg.includes('data-node="calc_alg"'), "layersSvg with theory must render calc_alg node");
+    const directSceneT = await projectLayersScene("zh", layersT, new Map(), new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]), {}, [], new Map());
+    const staticLayersT = renderStaticScenePage({ id: "layers", kind: "layers", c4Level: "layers", title: "契约分层", description: "谁引用了谁的定义", scene: directSceneT }, "zh");
+    const exportedLayersSvgT = serializeSceneSvg({ title: "契约分层", description: "谁引用了谁的定义", scene: directSceneT }, "zh");
+    assert.ok(staticLayersT.html.includes("领域理论") && exportedLayersSvgT.includes("领域理论"), "layers scene static page and SVG with theory must include 领域理论");
+    assert.ok(staticLayersT.html.includes("打开该理论模块的理论代数"), "layers static legend with theory must explain theory pill");
+    assert.ok(staticLayersT.html.includes('data-node="calc_alg"') && exportedLayersSvgT.includes('data-node="calc_alg"'), "layers scene must render calc_alg node");
     checks += 5;
 
     const siteT = await buildSite(join(withTheory, "structure"), "zh");
@@ -1822,9 +1824,9 @@ export async function verifyTheoryRender(): Promise<number> {
 
     const theorySummary = byIdT.get("theory:calc_alg");
     assert.ok(theorySummary !== undefined && theorySummary.kind === "theory" && theorySummary.parent === "layers");
-    assert.equal(theorySummary.content.kind, "html");
-    assert.ok(theorySummary.content.html.body.includes("[@A]"), "theorySummaryHtml must render polymorphic typeParams [@A]");
-    assert.ok(theorySummary.content.html.body.includes("polyId[@A]"), "theorySummaryHtml must render polyId[@A]");
+    assert.equal("content" in theorySummary, false);
+    assert.ok(siteT.workbench.contracts["calc_alg"]?.operations.some((op) => op.signaturePlain.includes("[@A]")), "workbench theory must render polymorphic typeParams [@A]");
+    assert.ok(siteT.workbench.contracts["calc_alg"]?.rawSummary.includes("polyId[@A]"), "workbench theory rawSummary must render polyId[@A]");
     const theoryExamples = byIdT.get("examples:calc_alg");
     assert.ok(theoryExamples !== undefined && theoryExamples.kind === "examples" && theoryExamples.parent === "theory:calc_alg", "theory module must export its function examples board");
     for (const prefix of ["box:", "promises:", "types:", "access:", "composition:", "properties:"]) {
@@ -1832,10 +1834,9 @@ export async function verifyTheoryRender(): Promise<number> {
     }
     checks += 11;
 
-    // layers 图的 SVG 与 scene 包含第 4 层 "theory"
     const siteLayersT = byIdT.get("layers");
-    assert.ok(siteLayersT !== undefined && siteLayersT.content.kind === "svg");
-    assert.ok(siteLayersT.content.svg.svg.includes("领域理论"));
+    assert.ok(siteLayersT !== undefined && !("content" in siteLayersT) && siteLayersT.scene != null);
+    assert.ok(serializeSceneSvg({ title: siteLayersT.title, description: siteLayersT.description, scene: siteLayersT.scene }, "zh").includes("领域理论"));
     const sceneT = siteLayersT.scene;
     assert.ok(sceneT !== undefined && sceneT !== null);
     const theoryNodeT = sceneT.nodes.find((n) => n.id === "calc_alg");
@@ -1908,17 +1909,19 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.equal(vdmPlain.kind, "ok");
     const layersPlain = projectLayers(c4Plain.structure, vdmPlain.project, elementOfModule(c4Plain.structure));
     assert.ok(layersPlain.modules.every((m) => m.tier !== "theory"), "non-theory projectLayers must have no theory tier");
-    const layersSvgPlain = await layersSvg(layersPlain, new Map(), undefined, "zh");
-    assert.ok(!layersSvgPlain.svg.includes("领域理论"), "non-theory layersSvg must omit 领域理论");
-    assert.ok(layersSvgPlain.svg.includes("数据存储最深"), "non-theory layersSvg must keep original subtitle");
+    const directScenePlain = await projectLayersScene("zh", layersPlain, new Map(), new Map(), {}, [], new Map());
+    const staticLayersPlain = renderStaticScenePage({ id: "layers", kind: "layers", c4Level: "layers", title: "契约分层", description: "谁引用了谁的定义", scene: directScenePlain }, "zh");
+    const exportedLayersSvgPlain = serializeSceneSvg({ title: "契约分层", description: "谁引用了谁的定义", scene: directScenePlain }, "zh");
+    assert.ok(!staticLayersPlain.html.includes("领域理论") && !exportedLayersSvgPlain.includes("领域理论"), "non-theory layers static page and SVG must omit 领域理论");
+    assert.ok(!staticLayersPlain.html.includes("打开该理论模块的理论代数"), "non-theory layers static legend must omit theory pill");
     checks += 3;
 
     const sitePlain = await buildSite(join(noTheory, "structure"), "zh");
     assert.equal(sitePlain.kind, "ok");
     assert.ok(sitePlain.diagrams.every((d) => d.kind !== "theory" && !d.id.startsWith("theory:")), "non-theory site must have no theory diagrams");
     const siteLayersPlain = sitePlain.diagrams.find((d) => d.id === "layers");
-    assert.ok(siteLayersPlain !== undefined && siteLayersPlain.content.kind === "svg");
-    assert.ok(!siteLayersPlain.content.svg.svg.includes("领域理论"), "non-theory site layers SVG must omit 领域理论");
+    assert.ok(siteLayersPlain !== undefined && !("content" in siteLayersPlain) && siteLayersPlain.scene != null);
+    assert.ok(!serializeSceneSvg({ title: siteLayersPlain.title, description: siteLayersPlain.description, scene: siteLayersPlain.scene }, "zh").includes("领域理论"), "non-theory site layers SVG must omit 领域理论");
     const scenePlain = siteLayersPlain.scene;
     assert.ok(scenePlain !== undefined && scenePlain !== null);
     assert.ok(scenePlain.nodes.every((n) => n.kind !== "theory"), "non-theory layers scene must have no theory nodes");

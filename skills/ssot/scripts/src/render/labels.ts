@@ -22,8 +22,6 @@ export interface VdmGlossary {
   readonly callables: ReadonlyMap<string, LabelInfo>;
 }
 
-export type VdmLabels = VdmGlossary;
-
 export interface QuoteScope {
   readonly modules: ReadonlyMap<string, ReadonlyMap<string, string>>;
   readonly shared: ReadonlyMap<string, string>;
@@ -86,8 +84,6 @@ export function resolveVdmGlossaries(
   return new Map(modules.map((m) => [m.name, resolve(m).glossary]));
 }
 
-export const resolveVdmLabels = resolveVdmGlossaries;
-
 export function traceQuoteScope(glossaries: ReadonlyMap<string, VdmGlossary>): QuoteScope {
   const modules = new Map<string, ReadonlyMap<string, string>>();
   const shared = new Map<string, string>();
@@ -131,8 +127,6 @@ export interface QuintGlossary {
   readonly properties: ReadonlyMap<string, LabelInfo>;
 }
 
-export type QuintLabels = QuintGlossary;
-
 function readLines(file: string): readonly string[] {
   if (!file || !existsSync(file)) return [];
   try {
@@ -170,7 +164,7 @@ function splitLabel(comments: readonly string[], inline: string | null, fallback
   if (source.length === 0) return { title: fallback, description: reqLines.join(reqJoin) };
   const first = source[0]!;
   const rest = source.slice(1).join(" ").trim();
-  const directiveTitle = /^@title[：:]\s*(.+)$/i.exec(first);
+  const directiveTitle = /^@title:\s*(.+)$/i.exec(first);
   if (directiveTitle) {
     return { title: directiveTitle[1]!.trim() || fallback, description: rest ? `${reqTag}${rest}` : reqLines.join(reqJoin) };
   }
@@ -209,8 +203,6 @@ function hasCjk(text: string): boolean {
   return /[\u3400-\u9fff]/.test(text);
 }
 
-const VDM_MODULE_SUFFIX_RE = /(?:业务规则模块|契约模块|理论模块|契约边界|边界|(?:边界)?这个盒子)$/;
-
 export function extractVdmGlossary(module: VdmModule, elementTitle: string | null, locale: Locale = "zh"): VdmGlossary {
   const lines = readLines(module.file);
   const headerLines: string[] = [];
@@ -224,20 +216,19 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
     const text = trimmed.slice(2).trim();
     if (text !== "" && !/^-{3,}/.test(text)) headerLines.push(text);
   }
-  const explicitTitleLine = headerLines.find((line) => /^@title[：:]/i.test(line));
-  const nonTitleHeader = headerLines.filter((line) => !/^@title[：:]/i.test(line));
+  const explicitTitleLine = headerLines.find((line) => /^@title:/i.test(line));
+  const nonTitleHeader = headerLines.filter((line) => !/^@title:/i.test(line));
   const headerInfo = splitLabel(nonTitleHeader, null, module.name, locale);
-  const rawHeaderTitle = explicitTitleLine ? explicitTitleLine.replace(/^@title[：:]\s*/i, "").trim() : headerInfo.title;
-  const cleanedHeaderTitle = rawHeaderTitle.replace(VDM_MODULE_SUFFIX_RE, "").trim() || rawHeaderTitle;
+  const rawHeaderTitle = explicitTitleLine ? explicitTitleLine.replace(/^@title:\s*/i, "").trim() : headerInfo.title;
   const moduleTitle =
-    explicitTitleLine && cleanedHeaderTitle !== ""
-      ? cleanedHeaderTitle
+    explicitTitleLine && rawHeaderTitle !== ""
+      ? rawHeaderTitle
       : locale === "en"
-        ? elementTitle ?? (cleanedHeaderTitle !== module.name ? cleanedHeaderTitle : module.name)
+        ? elementTitle ?? (rawHeaderTitle !== module.name ? rawHeaderTitle : module.name)
         : elementTitle && hasCjk(elementTitle)
           ? elementTitle
-          : cleanedHeaderTitle !== module.name && hasCjk(rawHeaderTitle)
-            ? cleanedHeaderTitle
+          : rawHeaderTitle !== module.name && hasCjk(rawHeaderTitle)
+            ? rawHeaderTitle
             : elementTitle ?? module.name;
   const moduleSummary = explicitTitleLine ? nonTitleHeader.join(" ") : headerInfo.description || nonTitleHeader.join(" ");
 
@@ -287,17 +278,15 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
   return { moduleTitle, moduleSummary, types, quotes, values, stateTitle, stateDescription, fields, callables };
 }
 
-export const extractVdmLabels = extractVdmGlossary;
-
 function cleanSectionTitle(raw: string): string {
   const stripped = raw.replace(/^[-=\s]+/, "").replace(/[-=\s]+$/, "").trim();
   const colon = /^([^：:]{1,28})[：:]/.exec(stripped);
   return colon ? colon[1]!.trim() : stripped;
 }
 
-const QUINT_TITLE_RE = /^(?:@title|标题)[：:]\s*/i;
-const QUINT_CONTRACTS_RE = /^(?:@contracts|参与方|参与者|涉及组件|盒子)[：:]/i;
-const QUINT_HAZARD_RE = /^(?:@hazard|关注风险|验证风险|风险场景|担心)[：:]\s*/i;
+const QUINT_TITLE_RE = /^@title:\s*/i;
+const QUINT_CONTRACTS_RE = /^@contracts:/i;
+const QUINT_HAZARD_RE = /^@hazard:\s*/i;
 
 export function extractQuintGlossary(module: QuintModule, locale: Locale = "zh"): QuintGlossary {
   const lines = readLines(module.file);
@@ -306,9 +295,7 @@ export function extractQuintGlossary(module: QuintModule, locale: Locale = "zh")
   const headerWithoutTitle = module.header.filter((line) => !QUINT_TITLE_RE.test(line));
   const contractsAt = headerWithoutTitle.findIndex((line) => QUINT_CONTRACTS_RE.test(line));
   const rawConcern = contractsAt < 0 ? headerWithoutTitle : headerWithoutTitle.slice(0, contractsAt);
-  const concern = rawConcern.map((line, i) =>
-    QUINT_HAZARD_RE.test(line) ? line.replace(QUINT_HAZARD_RE, "") : i === 0 ? line.replace(QUINT_HAZARD_RE, "") : line,
-  );
+  const concern = rawConcern.map((line) => line.replace(QUINT_HAZARD_RE, ""));
 
   const sections: { readonly line: number; readonly title: string }[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -358,5 +345,3 @@ export function extractQuintGlossary(module: QuintModule, locale: Locale = "zh")
 
   return { title, concern, participants, vars, actions, properties };
 }
-
-export const extractQuintLabels = extractQuintGlossary;

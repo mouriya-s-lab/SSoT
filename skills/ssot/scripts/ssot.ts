@@ -725,7 +725,8 @@ type Parsed =
   | { readonly kind: "help"; readonly topic: HelpTopic | null }
   | { readonly kind: "usage"; readonly message: string | null }
   | { readonly kind: "evalUsage"; readonly message: string }
-  | { readonly kind: "hotspotsUsage"; readonly message: string };
+  | { readonly kind: "hotspotsUsage"; readonly message: string }
+  | { readonly kind: "changesJsonUsage"; readonly message: string };
 
 const isHelpFlag = (arg: string | undefined): boolean => arg === "--help" || arg === "-h";
 
@@ -775,7 +776,11 @@ function parseCommand(input: readonly string[]): Parsed {
   if (help !== null) return help;
   if (input[0] === "setup" || input[0] === "hotspots") return parseWithPrecisification(input, null);
   const flag = takePrecisification(input);
-  if (flag.kind === "usage") return input[0] === "eval" ? { kind: "evalUsage", message: flag.message } : { kind: "usage", message: flag.message };
+  if (flag.kind === "usage") {
+    if (input[0] === "eval") return { kind: "evalUsage", message: flag.message };
+    if (input[0] === "changes" && input.includes("--json")) return { kind: "changesJsonUsage", message: flag.message };
+    return { kind: "usage", message: flag.message };
+  }
   if (input[0] === "gen" && flag.precisification !== null) return { kind: "usage", message: "gen writes .gen outputs for all precisifications and does not accept --precisification / --prec" };
   return parseWithPrecisification(flag.argv, flag.precisification);
 }
@@ -834,7 +839,10 @@ function parseWithPrecisification(argv: readonly string[], precisification: stri
   }
   if (cmd === "changes") {
     const parsed = parseChangesArgs(argv.slice(1), precisification);
-    if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
+    if (parsed.kind === "usage") {
+      if (argv.includes("--json")) return { kind: "changesJsonUsage", message: parsed.message ?? "changes requires <design> and --base <rev>" };
+      return { kind: "usage", message: parsed.message };
+    }
     return { kind: "command", command: { kind: "changes", options: parsed.options } };
   }
   if (cmd === "eval") {
@@ -1055,15 +1063,20 @@ function hotspotsUsage(message: string): number {
   return 2;
 }
 
+function changesJsonUsage(message: string): number {
+  console.log(JSON.stringify({ kind: "usage-error", message }, null, 2));
+  return 2;
+}
+
 function designOf(command: Command): string | null {
   switch (command.kind) {
     case "setup":
     case "hotspots":
+    case "changes":
       return null;
     case "explain": return command.explain.design;
     case "patch": return command.options.design;
     case "gherkin": return command.options.design;
-    case "changes": return command.options.design;
     case "gen":
     case "render":
     case "serve":
@@ -1097,6 +1110,8 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
       return evalUsage(parsed.message);
     case "hotspotsUsage":
       return hotspotsUsage(parsed.message);
+    case "changesJsonUsage":
+      return changesJsonUsage(parsed.message);
     case "command": break;
     default: return assertNever(parsed);
   }

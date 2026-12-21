@@ -88,7 +88,7 @@ export async function verifyGherkinLayer(): Promise<number> {
       runCli(["gherkin", copy, "--json"]),
       runCli(["gherkin", copy, "--nope"]),
     ]);
-    check(badUsageRes.code === 2 && badUsageRes.stdout.includes("用法错误："), `bad flag exits 2: ${badUsageRes.stdout}`);
+    check(badUsageRes.code === 2 && badUsageRes.stdout.includes("usage error:"), `bad flag exits 2: ${badUsageRes.stdout}`);
     check(derivedJsonRes.code === 0, `derived ssot gherkin --json exits 0, got ${derivedJsonRes.code}: ${derivedJsonRes.stdout}`);
 
     const derived = JSON.parse(derivedJsonRes.stdout) as {

@@ -2,7 +2,7 @@ import type { C4Element, Structure } from "../compile/likec4";
 import { type QuintModule, compiledIrOf } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
-import { MODEL_PREFIX } from "../gen/contract";
+import { FN_GRAPH_PREFIX } from "../gen/contract";
 import { ancestors, elementOfModule, isBusiness } from "../model";
 import { opaqueEncoding } from "../opaque";
 
@@ -219,8 +219,8 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         if (type !== undefined) {
           types.add(type);
           const cut = type.indexOf("`") + 1;
-          if (type.startsWith(MODEL_PREFIX, cut) && !userTypes.has(type)) {
-            functions.add(`${type.slice(0, cut)}${type.slice(cut + MODEL_PREFIX.length)}`);
+          if (type.startsWith(FN_GRAPH_PREFIX, cut) && !userTypes.has(type)) {
+            functions.add(`${type.slice(0, cut)}${type.slice(cut + FN_GRAPH_PREFIX.length)}`);
             expand(target, definitions.get(target));
           }
         }

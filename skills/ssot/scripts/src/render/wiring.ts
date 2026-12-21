@@ -48,10 +48,10 @@ export function projectProperties(module: QuintModule): PropertiesDiagram {
 }
 
 export function projectWiring(module: QuintModule, composition: CompositionDiagram, properties: PropertiesDiagram): WiringSummary {
-  const boxesAt = module.header.findIndex((line) => /^(?:@contracts:|盒子：)/.test(line.trim()));
+  const boxesAt = module.header.findIndex((line) => /^@contracts:/i.test(line.trim()));
   const raw = (boxesAt < 0 ? module.header : module.header.slice(0, boxesAt))
-    .filter((line) => !/^(?:@title:|标题：)/.test(line.trim()));
-  const concern = raw.map((line, i) => i === 0 ? line.replace(/^(?:@hazard:\s*|担心：)/, "") : line);
+    .filter((line) => !/^@title:/i.test(line.trim()));
+  const concern = raw.map((line) => line.replace(/^@hazard:\s*/i, ""));
   return {
     module: module.name,
     concern,

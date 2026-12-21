@@ -382,10 +382,10 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
       assert.equal(g.exitCode, 0, `git ${gitArgs.join(" ")} failed`);
     }
     await writeExplain(gitCopy, "zh", "vdm", "shop_ledger", { module: { title: "账本", summary: "账本摘要" } });
-    const baseCheck = await runCli(["check", gitCopy, "--scope", "index", "--base", "HEAD"]);
-    assert.equal(baseCheck.code, 0, `expected ssot check --base HEAD exit 0 with explain/, got ${baseCheck.code}: ${baseCheck.stdout}`);
+    const baseCheck = await runCli(["check", gitCopy, "--view", "index", "--guard-base", "HEAD"]);
+    assert.equal(baseCheck.code, 0, `expected ssot check --guard-base HEAD exit 0 with explain/, got ${baseCheck.code}: ${baseCheck.stdout}`);
     assert.ok(
-      baseCheck.stdout.includes("base HEAD 之后没有落在作用域 index 之外的改动"),
+      baseCheck.stdout.includes("guard: no out-of-view changes since HEAD for view index"),
       `base.ts should ignore explain/, got: ${baseCheck.stdout}`,
     );
     assert.ok(!baseCheck.stdout.includes(basename(join("explain", "contract", "shop_ledger.json"))), "base.ts output must not mention explain file");

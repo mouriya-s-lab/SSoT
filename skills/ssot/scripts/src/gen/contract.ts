@@ -25,7 +25,6 @@ type TypeDef = Extract<VdmDefinition, { category: "type" }>;
 export type VdmFunction = Extract<VdmDefinition, { category: "function" }>;
 
 export const FN_GRAPH_PREFIX = "FnGraph_";
-export const MODEL_PREFIX = FN_GRAPH_PREFIX;
 export const modelTypeName = (fn: string): string => `${FN_GRAPH_PREFIX}${fn}`;
 export const functionParamHint = (fn: string, p: VdmParam, index: number): string => fieldHint(fn, p.name ?? String(index + 1));
 

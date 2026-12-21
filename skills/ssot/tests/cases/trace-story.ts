@@ -118,7 +118,7 @@ const FLOW = `module flow {
   }
 
   pure val participant_hub = Set("hubSend", "hubAccept", "hubReconcile")
-  val run_hub = epoch
+  val epoch_hub = epoch
   pure val participant_host = Set("hostConsume", "hostReport")
   pure val participant_bg = Set("tick", "idle")
   pure val participant_env = Set("crash")

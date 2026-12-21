@@ -36,7 +36,13 @@ export async function verifyChangesFileDesign(): Promise<Verdict> {
     assert.equal(run.code, 2, run.out);
     assert.match(run.out, /not a directory.*calc\.vdmsl|calc\.vdmsl.*not a directory/i, run.out);
     assert.ok(!/not in a git repository/i.test(run.out), run.out);
-    return 3;
+    const jsonRefused = await ssot(["changes", join(design, "theory", "calc.vdmsl"), "--base", "HEAD", "--json"]);
+    assert.equal(jsonRefused.code, 2, jsonRefused.out);
+    assert.equal((JSON.parse(jsonRefused.out) as { kind: string }).kind, "refused", jsonRefused.out);
+    const jsonUsage = await ssot(["changes", design, "--json"]);
+    assert.equal(jsonUsage.code, 2, jsonUsage.out);
+    assert.equal((JSON.parse(jsonUsage.out) as { kind: string }).kind, "usage-error", jsonUsage.out);
+    return 7;
   } finally {
     rmSync(repo, { recursive: true, force: true });
   } });

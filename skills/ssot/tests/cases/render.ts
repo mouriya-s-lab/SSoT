@@ -569,7 +569,7 @@ async function verifyStepDispatch(stage: string): Promise<void> {
     ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
   for (const [name, step] of [["step-all", "all { setDone, clearCall }"], ["step-wrapper", "wrapper"], ["step-if", "if (done) alt else doTouch"], ["step-inline", "all { done' = true, lastCall' = shop_ledger(Ledger::touch) }"]] as const) {
     const site = await buildSite(join(design(name, step), "structure"), "zh");
-    assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step 只支持两种写法")),
+    assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step supports two forms")),
       `${name}：期望 behavior.participant 指出 step 写法，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
     assert.ok(!site.diagrams.some(d => d.id.startsWith("trace:flow:")), `${name}：step 写法不受支持时不画轨迹图`);
   }

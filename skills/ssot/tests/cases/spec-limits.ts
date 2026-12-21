@@ -107,7 +107,7 @@ export const mutations: readonly Mutation[] = [
         replace: "  place(o : OrderId, amount : nat, a : nat, b : nat, c : nat) r : Reply",
       },
     ],
-    outputIncludes: ["error [vdm/spec.arity]", "shop_api`place 平铺声明了 5 个参数（上限 4 个）"],
+    outputIncludes: ["error [vdm/spec.arity]", "shop_api`place", "5"],
   },
   {
     id: "spec-arity-theory-fn",
@@ -115,7 +115,7 @@ export const mutations: readonly Mutation[] = [
     description: "理论函数平铺声明超过 4 个参数时报 spec.arity error",
     regen: false,
     edits: [{ file: "theory/wide_alg.vdmsl", find: null, replace: WIDE_THEORY }],
-    outputIncludes: ["error [vdm/spec.arity] theory wide_alg", "wide_alg`combine 平铺声明了 5 个参数（上限 4 个）"],
+    outputIncludes: ["error [vdm/spec.arity] theory wide_alg", "wide_alg`combine", "5"],
   },
   {
     id: "spec-arity-curried-fn",
@@ -123,7 +123,7 @@ export const mutations: readonly Mutation[] = [
     description: "柯里化函数累计参数超过 4 个时报 spec.arity error",
     regen: false,
     edits: [{ file: "theory/curried_alg.vdmsl", find: null, replace: CURRIED_THEORY }],
-    outputIncludes: ["error [vdm/spec.arity] theory curried_alg", "curried_alg`sum5 平铺声明了 5 个参数（上限 4 个）"],
+    outputIncludes: ["error [vdm/spec.arity] theory curried_alg", "curried_alg`sum5", "5"],
   },
   {
     id: "spec-arity-four-allowed",
@@ -132,12 +132,12 @@ export const mutations: readonly Mutation[] = [
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/four_alg.vdmsl", find: null, replace: FOUR_PARAM_THEORY }],
-    outputExcludes: ["spec.arity", "spec.po-space"],
+    outputExcludes: ["spec.arity", "po.space-exceeded"],
   },
   {
     id: "spec-po-space-contract",
-    expect: "spec.po-space",
-    description: "4 个参数加返回值导致 PO 绑定笛卡尔积超过 1000000 时跳过枚举并报 spec.po-space error",
+    expect: "po.space-exceeded",
+    description: "4 个参数加返回值导致 PO 绑定笛卡尔积超过 1000000 时跳过枚举并报 po.space-exceeded error",
     regen: true,
     edits: [
       {
@@ -151,17 +151,17 @@ export const mutations: readonly Mutation[] = [
         replace: EXPLODED_CONTRACT.replaceAll("wide_box", "wide"),
       },
     ],
-    outputIncludes: ["error [vdm/spec.po-space] element wide", "EXPLODED", "1280000000 combinations", "EXPLODED="],
+    outputIncludes: ["error [vdm/po.space-exceeded] element wide", "EXPLODED", "1280000000 combinations", "EXPLODED="],
     outputExcludes: ["spec.arity"],
   },
   {
     id: "spec-po-space-empty-binding-allowed",
     expect: "-",
-    description: "存在空候选集绑定的多参数 PO 笛卡尔积为 0，不报 spec.po-space",
+    description: "存在空候选集绑定的多参数 PO 笛卡尔积为 0，不报 po.space-exceeded",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/empty_alg.vdmsl", find: null, replace: EMPTY_BINDING_THEORY }],
-    outputExcludes: ["spec.po-space", "spec.arity"],
+    outputExcludes: ["po.space-exceeded", "spec.arity"],
   },
 ];
 
@@ -182,11 +182,12 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
 
       const statusWide = await runSsot(["status", theoryDir]);
       assert.equal(statusWide.code, 0, statusWide.out);
-      const wideFrontier = JSON.parse(statusWide.stdout.trim()) as { readonly skill: string; readonly scope: string; readonly reason: string };
+      const wideFrontier = JSON.parse(statusWide.stdout.trim()) as { readonly kind: string; readonly skill: string; readonly target: string; readonly reason: string };
+      assert.equal(wideFrontier.kind, "frontier");
       assert.equal(wideFrontier.skill, "ssot-write-theory");
-      assert.equal(wideFrontier.scope, "wide_alg");
+      assert.equal(wideFrontier.target, "wide_alg");
       assert.ok(wideFrontier.reason.startsWith("spec.arity:"), wideFrontier.reason);
-      checks += 4;
+      checks += 5;
 
       const poDir = join(root, "po-case");
       cpSync(BASE, poDir, { recursive: true });
@@ -208,24 +209,25 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       const firstCheck = await runSsot(["check", poDir]);
       const elapsedMs = performance.now() - started;
       assert.equal(firstCheck.code, 1, firstCheck.out);
-      assert.ok(elapsedMs < 30_000, `spec.po-space 应在枚举前秒级拦截，实际耗时 ${Math.round(elapsedMs)}ms`);
-      assert.ok(firstCheck.out.includes("error [vdm/spec.po-space] element wide.box"), firstCheck.out);
+      assert.ok(elapsedMs < 30_000, `po.space-exceeded should stop before enumeration, took ${Math.round(elapsedMs)}ms`);
+      assert.ok(firstCheck.out.includes("error [vdm/po.space-exceeded] element wide.box"), firstCheck.out);
       assert.ok(firstCheck.out.includes("1280000000 combinations"), firstCheck.out);
       assert.ok(!firstCheck.out.includes("spec.arity"), firstCheck.out);
       checks += 5;
 
       const secondCheck = await runSsot(["check", poDir]);
       assert.equal(secondCheck.code, 1, secondCheck.out);
-      assert.ok(secondCheck.out.includes("error [vdm/spec.po-space] element wide.box"), secondCheck.out);
+      assert.ok(secondCheck.out.includes("error [vdm/po.space-exceeded] element wide.box"), secondCheck.out);
       checks += 2;
 
       const statusPo = await runSsot(["status", poDir]);
       assert.equal(statusPo.code, 0, statusPo.out);
-      const poFrontier = JSON.parse(statusPo.stdout.trim()) as { readonly skill: string; readonly scope: string; readonly reason: string };
+      const poFrontier = JSON.parse(statusPo.stdout.trim()) as { readonly kind: string; readonly skill: string; readonly target: string; readonly reason: string };
+      assert.equal(poFrontier.kind, "frontier");
       assert.equal(poFrontier.skill, "ssot-write-contract");
-      assert.equal(poFrontier.scope, "wide.box");
-      assert.ok(poFrontier.reason.startsWith("spec.po-space:"), poFrontier.reason);
-      checks += 4;
+      assert.equal(poFrontier.target, "wide.box");
+      assert.ok(poFrontier.reason.startsWith("po.space-exceeded:"), poFrontier.reason);
+      checks += 5;
 
       const built = await buildSite(join(poDir, "structure"), "zh");
       assert.equal(built.kind, "ok", "buildSite 应能构建包含 EXPLODED PO 的站点");
@@ -234,12 +236,13 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(wbContract.obligations.some((po) => po.status === "EXPLODED"), "workbench PO 应保留 EXPLODED 状态");
       const wbEl = built.workbench.elements["wide.box"];
       assert.ok(wbEl !== undefined, "workbench 应包含 wide.box 元素");
-      assert.equal(wbEl.verification.status, "violation");
-      assert.ok(wbEl.verification.poFailed > 0, "EXPLODED 应计入 poFailed");
+      assert.equal(wbEl.verification.status, "warning");
+      assert.equal(wbEl.verification.poFailed, 0, "EXPLODED 不应混入 poFailed");
+      assert.ok((wbEl.verification.poExploded ?? 0) > 0, "EXPLODED 应单独计入 poExploded");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractHtml = built.diagrams.find((d) => d.id === "contract:wide_box");
-      assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条超限"), "contract HTML 应显示 1 条超限");
-      checks += 8;
+      assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条搜索超限"), "contract HTML 应显示 1 条搜索超限");
+      checks += 9;
 
       return checks;
     } finally {

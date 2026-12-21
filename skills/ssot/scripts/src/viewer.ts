@@ -6,6 +6,7 @@ import { deepViewsClientJs } from "./viewer/deep-views-client";
 import { inspectorClientJs } from "./viewer/inspector-client";
 import { jsDouble, jsSingle } from "./viewer/js-literal";
 import { renderShellHtml } from "./viewer/shell-html";
+import { sectionName, uiTerms } from "./viewer/ui-terms";
 import type {
   Section,
   SerializedDiagram,
@@ -18,11 +19,6 @@ import type {
 export type { Section };
 
 const SECTIONS: readonly Section[] = ["c4", "deployment", "contract", "wiring"];
-
-const SECTION_NAMES: { readonly [L in Locale]: { readonly [S in Section]: string } } = {
-  zh: { c4: "C4 视图", deployment: "部署", contract: "契约", wiring: "接线" },
-  en: { c4: "C4 views", deployment: "Deployment", contract: "Contracts", wiring: "Wiring" },
-};
 
 const GLOBAL_SUBJECT: { readonly [L in Locale]: string } = { zh: "全局", en: "Global" };
 
@@ -243,6 +239,7 @@ interface CoordinatorText {
   readonly edgeAll: string;
   readonly edgeAuto: string;
   readonly badgeViolation: string;
+  readonly badgeExploded: string;
   readonly badgeNeedsFix: string;
   readonly badgeNeedsReview: string;
   readonly badgeTheoryVerified: string;
@@ -292,6 +289,8 @@ interface CoordinatorText {
   readonly patchAbsentBefore: string;
   readonly patchAbsentAfter: string;
   readonly patchTreeTitle: string;
+  readonly runPrefix: string;
+  readonly runSuffix: string;
   readonly patchBeforeLabel: string;
 }
 
@@ -301,25 +300,25 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     errorCount: (n) => `${n} + "${jsDouble(" 错误")}"`,
     warningCount: (n) => `${n} + "${jsDouble(" 警告")}"`,
     infoCount: (n) => `${n} + "${jsDouble(" 提示")}"`,
-    verified: "已验证",
-    explainCountLabel: "讲解",
-    explainLabel: "讲解",
-    noExplainData: "无独立讲解数据",
-    noExplainInfo: "当前设计暂未加载独立讲解版本信息。",
+    verified: "核验通过",
+    explainCountLabel: "说明",
+    explainLabel: "说明",
+    noExplainData: "无说明同步数据",
+    noExplainInfo: "当前设计暂未加载说明同步信息。",
     all: "全部",
-    stale: "待更新",
-    orphaned: "孤立",
-    missing: "未讲解",
-    fresh: "最新",
+    stale: uiTerms("zh").common.explainSync.stale,
+    orphaned: uiTerms("zh").common.explainSync.orphaned,
+    missing: uiTerms("zh").common.explainSync.missing,
+    fresh: uiTerms("zh").common.explainSync.fresh,
     coverage: "覆盖",
-    noExplainMatch: "当前筛选下暂无讲解条目。",
+    noExplainMatch: "当前筛选下暂无说明条目。",
     locate: "定位",
-    allPassNoDiag: "全部通过 · 无诊断",
+    allPassNoDiag: "全部通过 · 无异常",
     errorChip: "错误",
     warningChip: "警告",
     infoChip: "提示",
     buildFailedNote: "最近一次构建失败，画布保留上一版可编译内容；修复下方错误后保存即可自动刷新。",
-    noIssues: "当前所有架构、契约与接线检查均未发现问题。",
+    noIssues: "当前所有系统架构、业务规则与协作流程检查均未发现问题。",
     errorLabel: "错误",
     warningLabel: "警告",
     infoLabel: "提示",
@@ -330,19 +329,19 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     viewMeta: "视图说明",
     closeViewMeta: "关闭视图说明",
     noDescription: "该视图暂无补充描述。",
-    chooseFlow: "选择并发流程",
+    chooseFlow: "选择协作流程",
     closeFlowMenu: "关闭流程菜单",
-    noFlows: "当前设计暂无并发流程",
-    notSimulated: "待模拟",
-    violationFound: "发现违例",
+    noFlows: "当前设计暂无协作流程",
+    notSimulated: "待推演",
+    violationFound: "红线冲突",
     allPassed: "全部通过",
-    traceCount: (n) => `${n} + "${jsDouble(" 条轨迹")}"`,
-    stepCountPending: (n) => `${n} + "${jsDouble(" 步 · 待模拟")}"`,
+    traceCount: (n) => `${n} + "${jsDouble(" 条回放")}"`,
+    stepCountPending: (n) => `${n} + "${jsDouble(" 步 · 待推演")}"`,
     exitFlow: "退出当前流程回放",
     stepN: "步骤",
-    faultTrack: "故障扰动",
+    faultTrack: "异常与崩溃",
     staticPath: "静态流程路径",
-    violationPrefix: "违例",
+    violationPrefix: "违规",
     scenarioPrefix: "场景",
     noSteps: "暂无步骤",
     noReplaySteps: "当前流程暂无可回放步骤。",
@@ -352,9 +351,9 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     listSep: "；",
     participant: "参与者",
     returns: "返回",
-    faultNote: "故障扰动步骤：已高亮本流程全部参与节点。",
+    faultNote: "异常与崩溃步骤：已高亮本流程全部参与节点。",
     envNote: "环境 / 内部步骤：已高亮本流程参与节点。",
-    envNoCallNote: "环境 / 内部步骤：无直接契约调用，已高亮本流程参与节点。",
+    envNoCallNote: "环境 / 内部步骤：无直接业务规则调用，已高亮本流程参与节点。",
     colon: "：",
     enumSep: "、",
     callPrefix: "调用 ",
@@ -365,8 +364,8 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     onDemand: "按需显示",
     auto: "自动",
     showAll: "全部显示",
-    verification: "验证状态",
-    verificationCoverage: "验证覆盖",
+    verification: "核验状态",
+    verificationCoverage: "核验覆盖",
     nodeKind: "节点类型",
     businessGroup: "业务分组",
     tags: "标签",
@@ -376,31 +375,32 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     edgeHover: "边标签: 仅悬停",
     edgeAll: "边标签: 全部",
     edgeAuto: "边标签: 自动",
-    badgeViolation: "违例",
+    badgeViolation: "冲突",
+    badgeExploded: "超限",
     badgeNeedsFix: "待修复",
-    badgeNeedsReview: "待核",
-    badgeTheoryVerified: "理论 · 已验",
-    badgeTheory: "理论",
-    badgeContractVerified: "契约 · 已验",
-    badgeContract: "契约",
-    badgeVerified: "已验",
-    badgeExplainStale: "讲解待更新",
+    badgeNeedsReview: "待检查",
+    badgeTheoryVerified: "共享规则 · 通过",
+    badgeTheory: "共享规则",
+    badgeContractVerified: "业务规则 · 通过",
+    badgeContract: "业务规则",
+    badgeVerified: "通过",
+    badgeExplainStale: "说明待更新",
     noBrowseNodes: "当前视图暂无可浏览节点。",
     withDrill: "有下层",
-    withContract: "有契约",
-    issues: "异常/待核",
+    withContract: "含业务规则",
+    issues: "异常/超限",
     groupExternal: "外部与周边",
-    groupCore: "核心元素",
+    groupCore: "核心组件",
     groupStores: "数据存储",
-    groupTheories: "领域理论",
+    groupTheories: uiTerms("zh").modelTree.sharedRules,
     groupPeople: "角色与外部系统",
     filterCardsAria: "筛选节点卡片",
     noFilteredNodes: "当前筛选下暂无节点。",
     inbound: "入",
     outbound: "出",
     drillDown: "进入下层",
-    readTheory: "阅读理论",
-    readContract: "阅读契约",
+    readTheory: "查看共享规则",
+    readContract: "查看业务规则",
     details: "详情",
     showOnMap: "在图中看",
     expandCollapse: "展开或折叠",
@@ -409,23 +409,25 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     noViewMatchSuffix: "」的视图或节点",
     clearSearch: "清空搜索",
     noModelIndex: "暂无模型索引数据",
-    secElements: "架构元素",
-    secContracts: "契约模块",
-    secTheories: "领域理论",
-    secFlows: "并发流程",
+    secElements: "架构组件",
+    secContracts: uiTerms("zh").modelTree.moduleRules,
+    secTheories: uiTerms("zh").modelTree.sharedRules,
+    secFlows: uiTerms("zh").sections.wiring,
     noModelMatchPrefix: "未找到匹配「",
     noModelMatchSuffix: "」的模型对象",
     viewNotFoundA: "未找到视图「",
     viewNotFoundB: "」，已回退到「",
     viewNotFoundC: "」",
-    patchTitle: "对照补丁",
-    patchSpan: "修改前 ",
+    patchTitle: "变更对照",
+    patchSpan: uiTerms("zh").common.compareVersionsPrefix,
     patchUnchanged: "本图没有改动",
-    patchStale: "对照补丁已过期：写补丁后设计又有改动，页面只显示当前设计；重新运行 ssot explain patch",
-    patchInvalid: "对照补丁无法使用：",
+    patchStale: "变更对照已过期：生成后设计又有改动，当前仅显示最新版本；请重新生成变更对照",
+    patchInvalid: "变更对照无法使用：",
     patchAbsentBefore: "修改前没有这张图",
     patchAbsentAfter: "修改后没有这张图",
-    patchTreeTitle: "这张图有对照补丁",
+    patchTreeTitle: "这张图有变更对照",
+    runPrefix: "第 ",
+    runSuffix: " 次运行",
     patchBeforeLabel: "修改前",
   },
   en: {
@@ -433,25 +435,25 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     errorCount: (n) => `${n} + (${n} === 1 ? " error" : " errors")`,
     warningCount: (n) => `${n} + (${n} === 1 ? " warning" : " warnings")`,
     infoCount: (n) => `${n} + " info"`,
-    verified: "Verified",
-    explainCountLabel: "Explained",
-    explainLabel: "Explain",
-    noExplainData: "No explanation data",
-    noExplainInfo: "No explanation version info is loaded for this design.",
+    verified: "Checks passed",
+    explainCountLabel: "Notes",
+    explainLabel: "Notes",
+    noExplainData: "No explanation sync data",
+    noExplainInfo: "No explanation sync info is loaded for this design.",
     all: "All",
-    stale: "Stale",
-    orphaned: "Orphaned",
-    missing: "Unexplained",
-    fresh: "Fresh",
+    stale: uiTerms("en").common.explainSync.stale,
+    orphaned: uiTerms("en").common.explainSync.orphaned,
+    missing: uiTerms("en").common.explainSync.missing,
+    fresh: uiTerms("en").common.explainSync.fresh,
     coverage: "Coverage",
     noExplainMatch: "No explanation entries match this filter.",
     locate: "Locate",
-    allPassNoDiag: "All checks pass · no diagnostics",
+    allPassNoDiag: "All checks pass · no issues",
     errorChip: "Errors",
     warningChip: "Warnings",
     infoChip: "Info",
     buildFailedNote: "The last build failed, so the canvas keeps the last version that compiled. Fix the errors below and save to refresh automatically.",
-    noIssues: "No architecture, contract or wiring check found a problem.",
+    noIssues: "No architecture, business rule or collaboration flow check found a problem.",
     errorLabel: "Error",
     warningLabel: "Warning",
     infoLabel: "Info",
@@ -462,17 +464,17 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     viewMeta: "About this view",
     closeViewMeta: "Close view details",
     noDescription: "This view has no description.",
-    chooseFlow: "Choose a concurrent flow",
+    chooseFlow: "Choose a collaboration flow",
     closeFlowMenu: "Close flow menu",
-    noFlows: "This design has no concurrent flows",
+    noFlows: "This design has no collaboration flows",
     notSimulated: "Not simulated",
-    violationFound: "Violation found",
+    violationFound: "Red-line conflict",
     allPassed: "All passed",
-    traceCount: (n) => `${n} + (${n} === 1 ? " trace" : " traces")`,
+    traceCount: (n) => `${n} + (${n} === 1 ? " replay" : " replays")`,
     stepCountPending: (n) => `${n} + (${n} === 1 ? " step" : " steps") + "${jsDouble(" · not simulated")}"`,
     exitFlow: "Exit flow playback",
     stepN: "Step",
-    faultTrack: "Faults",
+    faultTrack: "Faults & crashes",
     staticPath: "Static flow path",
     violationPrefix: "Violation",
     scenarioPrefix: "Scenario",
@@ -486,7 +488,7 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     returns: "Returns",
     faultNote: "Fault step: every participant of this flow is highlighted.",
     envNote: "Environment / internal step: the participants of this flow are highlighted.",
-    envNoCallNote: "Environment / internal step: no direct contract call, so the participants of this flow are highlighted.",
+    envNoCallNote: "Environment / internal step: no direct business rule call, so the participants of this flow are highlighted.",
     colon: ": ",
     enumSep: ", ",
     callPrefix: "Calls ",
@@ -497,8 +499,8 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     onDemand: "On demand",
     auto: "Auto",
     showAll: "Show all",
-    verification: "Verification",
-    verificationCoverage: "Verification coverage",
+    verification: "Check status",
+    verificationCoverage: "Check coverage",
     nodeKind: "Node kind",
     businessGroup: "Business group",
     tags: "Tags",
@@ -508,31 +510,32 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     edgeHover: "Edge labels: hover only",
     edgeAll: "Edge labels: all",
     edgeAuto: "Edge labels: auto",
-    badgeViolation: "Violation",
+    badgeViolation: "Conflict",
+    badgeExploded: "Over limit",
     badgeNeedsFix: "Needs fix",
-    badgeNeedsReview: "Needs review",
-    badgeTheoryVerified: "Theory · verified",
-    badgeTheory: "Theory",
-    badgeContractVerified: "Contract · verified",
-    badgeContract: "Contract",
-    badgeVerified: "Verified",
-    badgeExplainStale: "Explanation stale",
+    badgeNeedsReview: "Needs check",
+    badgeTheoryVerified: "Shared rules · passed",
+    badgeTheory: "Shared rules",
+    badgeContractVerified: "Rules · passed",
+    badgeContract: "Rules",
+    badgeVerified: "Passed",
+    badgeExplainStale: "Note outdated",
     noBrowseNodes: "This view has no nodes to browse.",
     withDrill: "Drill-down",
-    withContract: "With contract",
-    issues: "Issues",
+    withContract: "Has rules",
+    issues: "Issues / over limit",
     groupExternal: "External and surrounding",
-    groupCore: "Core elements",
+    groupCore: "Core components",
     groupStores: "Data stores",
-    groupTheories: "Domain theories",
+    groupTheories: uiTerms("en").modelTree.sharedRules,
     groupPeople: "People and external systems",
     filterCardsAria: "Filter node cards",
     noFilteredNodes: "No nodes match this filter.",
     inbound: "In",
     outbound: "Out",
     drillDown: "Drill down",
-    readTheory: "Read theory",
-    readContract: "Read contract",
+    readTheory: "Shared rules",
+    readContract: "Business rules",
     details: "Details",
     showOnMap: "Show on map",
     expandCollapse: "Expand or collapse",
@@ -541,23 +544,25 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     noViewMatchSuffix: "”",
     clearSearch: "Clear search",
     noModelIndex: "No model index data",
-    secElements: "Architecture elements",
-    secContracts: "Contract modules",
-    secTheories: "Domain theories",
-    secFlows: "Concurrent flows",
+    secElements: uiTerms("en").modelTree.architecture,
+    secContracts: uiTerms("en").modelTree.moduleRules,
+    secTheories: uiTerms("en").modelTree.sharedRules,
+    secFlows: uiTerms("en").sections.wiring,
     noModelMatchPrefix: "No model objects match “",
     noModelMatchSuffix: "”",
     viewNotFoundA: "View “",
     viewNotFoundB: "” not found, showing “",
     viewNotFoundC: "” instead",
-    patchTitle: "Comparison patch",
-    patchSpan: "Before ",
+    patchTitle: "Change comparison",
+    patchSpan: uiTerms("en").common.compareVersionsPrefix,
     patchUnchanged: "No changes in this view",
-    patchStale: "The comparison patch is out of date: the design changed after it was written, so the page shows the current design only; run ssot explain patch again",
-    patchInvalid: "The comparison patch cannot be used: ",
-    patchAbsentBefore: "This view does not exist before the change",
+    patchStale: "The change comparison is out of date: the design changed after it was generated, so only the latest version is shown; regenerate the diff",
+    patchInvalid: "The change comparison cannot be used: ",
+    patchAbsentBefore: "This view did not exist before the change",
     patchAbsentAfter: "This view does not exist after the change",
-    patchTreeTitle: "This view has a comparison patch",
+    patchTreeTitle: "This view has a change comparison",
+    runPrefix: "Run #",
+    runSuffix: "",
     patchBeforeLabel: "Before",
   },
 };
@@ -1398,7 +1403,7 @@ function coordinatorJs(locale: Locale): string {
       let routeHtml = "";
       if (r.kind === "restart") {
         routeHtml = '<div class="flow-step-route"><span class="insp-chip insp-chip-danger">${jsSingle(t.crashRestart)}</span><span>' +
-          esc((r.restarts || []).map((x) => x.laneTitle + " #" + x.fromRun + " -> #" + x.toRun).join("${jsDouble(t.listSep)}")) + "</span></div>";
+          esc((r.restarts || []).map((x) => x.laneTitle + " (${jsDouble(t.runPrefix)}" + x.fromRun + "${jsDouble(t.runSuffix)} → ${jsDouble(t.runPrefix)}" + x.toRun + "${jsDouble(t.runSuffix)})").join("${jsDouble(t.listSep)}")) + "</span></div>";
       } else if (r.call) {
         const args = r.call.argsPlain && r.call.argsPlain.length > 0 ? "(" + r.call.argsPlain.join(", ") + ")" : "";
         routeHtml = '<div class="flow-step-route">' +
@@ -1537,6 +1542,7 @@ function coordinatorJs(locale: Locale): string {
     if (v) {
       const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
       if (hasRealViolation) out.push('<span class="m-card-badge is-violation">${jsSingle(t.badgeViolation)}</span>');
+      else if ((v.poExploded || 0) > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeExploded)}</span>');
       else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsFix)}</span>');
       else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsReview)}</span>');
       else if (node.kind === "theory" && v.status === "verified") out.push('<span class="m-card-badge is-verified">${jsSingle(t.badgeTheoryVerified)}</span>');
@@ -1585,7 +1591,7 @@ function coordinatorJs(locale: Locale): string {
     const hasDrillFor = (node) => Boolean(node.drillViewId && byId.has(node.drillViewId));
     const hasIssueFor = (node) => {
       const v = node.verification;
-      return Boolean(v && (v.poFailed > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
+      return Boolean(v && (v.poFailed > 0 || (v.poExploded || 0) > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
     };
 
     const drillCount = nodes.filter(hasDrillFor).length;
@@ -2913,7 +2919,7 @@ export function projectViewer(
   const sectionOfDiagram = new Map(diagrams.map((d) => [d.id, sectionOf(rootOf(d, byId).kind)]));
   const sections = SECTIONS
     .filter((sec) => diagrams.some((d) => sectionOfDiagram.get(d.id) === sec))
-    .map((sec) => ({ id: sec, name: SECTION_NAMES[locale][sec] }));
+    .map((sec) => ({ id: sec, name: sectionName(locale, sec) }));
 
   const serialized: SerializedDiagram[] = [];
   const entries: ViewerEntry[] = [];

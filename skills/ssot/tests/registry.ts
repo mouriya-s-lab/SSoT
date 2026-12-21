@@ -185,7 +185,7 @@ type Prepared =
   | { readonly kind: "unapplied"; readonly dir: string; readonly reason: string }
   | { readonly kind: "regenFailed"; readonly dir: string; readonly code: number; readonly out: string };
 
-const GEN_CONCLUSION = /^(已生成 .+|未生成：\d+ 个错误)$/;
+const GEN_CONCLUSION = /^(generated .+|not generated: \d+ error\(s\))$/;
 
 async function copyWith(id: string, edits: readonly Edit[], regen: boolean, baseline?: Baseline, needsGit = false): Promise<Prepared> {
   const dir = join(scratchRoot(), `fx-${id}-${fixtureSeq++}`);
@@ -242,7 +242,7 @@ async function unprepared(copy: Exclude<Prepared, { readonly kind: "ready" }>, i
 }
 
 async function mutation(m: FixtureMutation, resultsDir: string): Promise<Outcome> {
-  const copy = await copyWith(m.id, m.edits, m.regen, m.baseline, (m.args ?? []).includes("--base"));
+  const copy = await copyWith(m.id, m.edits, m.regen, m.baseline, (m.args ?? []).includes("--guard-base"));
   try {
     if (copy.kind !== "ready") return await unprepared(copy, m.id, m.expect, m.description, resultsDir);
     const r = await runSsot(["check", copy.dir, ...(m.args ?? [])]);
@@ -261,7 +261,7 @@ async function mutation(m: FixtureMutation, resultsDir: string): Promise<Outcome
 }
 
 async function status(c: StatusCase, resultsDir: string): Promise<Outcome> {
-  const expect = c.expect === "none" ? "没有前沿" : `${c.expect.skill} ${c.expect.scope}`;
+  const expect = c.expect === "none" ? "frontier: none" : `${c.expect.skill} ${c.expect.target}`;
   const copy = await copyWith(c.id, c.edits, c.regen);
   try {
     if (copy.kind !== "ready") return await unprepared(copy, c.id, expect, c.description, resultsDir);
@@ -269,10 +269,10 @@ async function status(c: StatusCase, resultsDir: string): Promise<Outcome> {
     writeFileSync(join(resultsDir, `${c.id}.txt`), `# ${c.id}：${c.description}\n# 期望 ${expect}\n$ ssot status <copy>\n${r.out}`);
     const lines = r.out.trim().split("\n");
     const json = lines.find((l) => l.startsWith("{"));
-    const found = json ? (JSON.parse(json) as { skill: string; scope: string }) : null;
+    const found = json ? (JSON.parse(json) as { skill: string; target: string }) : null;
     const ok =
       r.code === 0 &&
-      (c.expect === "none" ? found === null && lines.some((l) => l.startsWith("没有前沿")) : found !== null && found.skill === c.expect.skill && found.scope === c.expect.scope);
+      (c.expect === "none" ? found === null && lines.some((l) => l.startsWith("frontier: none")) : found !== null && found.skill === c.expect.skill && found.target === c.expect.target);
     return { id: c.id, expect, ok, line: json ?? lines.at(-1) ?? "" };
   } finally {
     discardDir(copy.dir);

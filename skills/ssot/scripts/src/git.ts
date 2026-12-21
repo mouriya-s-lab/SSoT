@@ -23,17 +23,17 @@ export interface Repository {
 
 export type Located = { readonly kind: "ok"; readonly repository: Repository } | { readonly kind: "refused"; readonly message: string };
 
-const UNPROTECTED = "ssot 会反复迭代修改设计，每一版设计都要由 git 保护；先向用户说明这一点并取得使用 git 的授权，授权后在设计所在目录建立 git 仓库并提交设计，再运行 ssot";
+const UNPROTECTED = "ssot iteratively modifies the design and requires git protection; explain this to the user and obtain authorization to initialize a git repository and commit the design before running ssot";
 
 export function locateDesign(design: string): Located {
-  if (!existsSync(design)) return { kind: "refused", message: `设计目录不存在：${design}` };
-  if (!statSync(design).isDirectory()) return { kind: "refused", message: `设计路径不是目录：${design}` };
+  if (!existsSync(design)) return { kind: "refused", message: `design directory does not exist: ${design}` };
+  if (!statSync(design).isDirectory()) return { kind: "refused", message: `design path is not a directory: ${design}` };
   const real = realpathSync(design);
   const top = git(real, ["rev-parse", "--show-toplevel"]);
-  if (!top.ok) return { kind: "refused", message: `设计目录不在 git 仓库里：${real}。${UNPROTECTED}` };
+  if (!top.ok) return { kind: "refused", message: `design directory is not in a git repository: ${real}. ${UNPROTECTED}` };
   const toplevel = gitText(top).replace(/\n$/, "");
   const rel = relative(toplevel, real);
-  if (rel !== "" && git(toplevel, ["check-ignore", "-q", "--", rel]).ok) return { kind: "refused", message: `设计目录被 git 忽略：${real}。${UNPROTECTED}` };
+  if (rel !== "" && git(toplevel, ["check-ignore", "-q", "--", rel]).ok) return { kind: "refused", message: `design directory is git-ignored: ${real}. ${UNPROTECTED}` };
   return { kind: "ok", repository: { toplevel, rel } };
 }
 

@@ -191,13 +191,13 @@ class Env {
     if (cached === null) return;
     if (cached !== undefined) throw new Unsupported(cached);
     try {
-      if (!this.generatable(module)) throw new Unsupported(`类型 ${key} 所在的模块不生成到 Quint`);
-      if (!/^[A-Z]/.test(name)) throw new Unsupported(`类型名 ${key} 不以大写字母开头，Quint 不接受`);
-      if (visiting.has(key)) throw new Unsupported(`类型 ${key} 是递归类型`);
+      if (!this.generatable(module)) throw new Unsupported(`module of type ${key} is not lowered to Quint`);
+      if (!/^[A-Z]/.test(name)) throw new Unsupported(`type name ${key} does not start with an uppercase letter`);
+      if (visiting.has(key)) throw new Unsupported(`recursive type ${key} cannot be lowered to Quint`);
       const def = this.typeDef(module, name);
-      if (!def) throw new Unsupported(`找不到类型 ${key}`);
+      if (!def) throw new Unsupported(`type ${key} not found`);
       if (opaqueEncoding(this.project, module, name)?.kind === "constructor")
-        throw new Unsupported(`不透明类型 ${key} 在 Quint 里按构造入口的入参编码，与 VDM 里的结构不同`);
+        throw new Unsupported(`opaque type ${key} uses constructor-argument lowering in Quint and differs from its VDM representation`);
       visiting.add(key);
       try {
         this.checkShape(def.type, visiting, true);
@@ -239,10 +239,10 @@ class Env {
         for (const x of t.types) this.checkShape(x, visiting, false);
         return;
       case "quote":
-        if (!top) throw new Unsupported("匿名引号类型");
+        if (!top) throw new Unsupported("anonymous quote type");
         return;
       case "union":
-        if (!top) throw new Unsupported("匿名并类型");
+        if (!top) throw new Unsupported("anonymous union type");
         for (const m of t.types) {
           switch (m.kind) {
             case "quote":
@@ -256,7 +256,7 @@ class Env {
               this.checkNamed(m.module, m.name, visiting);
               break;
             default:
-              throw new Unsupported(`并类型的成员 ${m.kind}`);
+              throw new Unsupported(`unsupported union member kind ${m.kind}`);
           }
         }
         return;
@@ -270,7 +270,7 @@ class Env {
       case "parameter":
       case "void":
       case "unknown":
-        throw new Unsupported(`类型 ${t.kind}`);
+        throw new Unsupported(`unsupported type ${t.kind}`);
       default:
         return assertNever(t);
     }
@@ -293,7 +293,7 @@ class Translator {
   }
 
   bind(name: string): string {
-    if (!IDENT.test(name)) throw new Unsupported(`标识符 ${name} 不能作为 Quint 名字`);
+    if (!IDENT.test(name)) throw new Unsupported(`identifier '${name}' is not a valid Quint identifier`);
     const taken = this.env.namesOf(this.module);
     let q = name;
     for (let i = 1; isQuintValueNameTaken(q) || this.used.has(q) || taken.has(q); i++) q = `${name}_${i}`;
@@ -344,7 +344,7 @@ class Translator {
         return this.validate(t.type);
       case "rat":
       case "real":
-        throw new Unsupported(`类型 ${t.kind}`);
+        throw new Unsupported(`unsupported type ${t.kind}`);
       case "bool":
       case "nat":
       case "nat1":
@@ -364,7 +364,7 @@ class Translator {
   }
 
   typeText(t: VdmType | null): string {
-    if (t === null) throw new Unsupported("类型未知");
+    if (t === null) throw new Unsupported("unknown type");
     switch (t.kind) {
       case "bool":
         return "bool";
@@ -390,7 +390,7 @@ class Translator {
         return `(${t.types.map((x) => this.typeText(x)).join(", ")})`;
       case "quote":
       case "union":
-        throw new Unsupported("匿名并类型或引号类型（没有命名的并类型）");
+        throw new Unsupported("anonymous union or quote type (requires named union type)");
       case "optional":
         return `${this.qualify("Vdm", "Opt")}[${this.typeText(t.type)}]`;
       case "rat":
@@ -401,7 +401,7 @@ class Translator {
       case "parameter":
       case "void":
       case "unknown":
-        throw new Unsupported(`类型 ${t.kind}`);
+        throw new Unsupported(`unsupported type ${t.kind}`);
       default:
         return assertNever(t);
     }
@@ -525,7 +525,7 @@ class Translator {
   requireSingleEncoding(u: NamedUnion): void {
     const leaves = this.quoteLeaves({ kind: "ref", module: u.module, name: u.name }, new Set());
     const overlapping = [...new Set(leaves.filter((q, i) => leaves.indexOf(q) !== i))];
-    if (overlapping.length > 0) throw new Unsupported(`并类型 ${keyOf(u.module, u.name)} 展开后引号 ${overlapping.map((q) => `<${q}>`).join("、")} 出现在多个成员里，同一个值有两种编码`);
+    if (overlapping.length > 0) throw new Unsupported(`union type ${keyOf(u.module, u.name)} has overlapping quote literal(s) ${overlapping.map((q) => `<${q}>`).join(", ")} across multiple members (ambiguous encoding)`);
   }
 
   injectQuote(value: string, u: NamedUnion, seen: Set<string>): string {
@@ -542,7 +542,7 @@ class Translator {
         if (!(e instanceof Unsupported)) throw e;
       }
     }
-    throw new Unsupported(`引号值 <${value}> 不是并类型 ${keyOf(u.module, u.name)} 的成员`);
+    throw new Unsupported(`quote literal <${value}> is not a member of union type ${keyOf(u.module, u.name)}`);
   }
 
   memberFor(u: NamedUnion, actual: VdmType): VdmType | null {
@@ -591,7 +591,7 @@ class Translator {
       if (own !== null && own.module === u.module && own.name === u.name) return null;
       this.requireSingleEncoding(u);
       const member = this.memberFor(u, actual);
-      if (member === null) throw new Unsupported(`无法把类型为 ${actual.kind === "ref" ? keyOf(actual.module, actual.name) : actual.kind} 的值放进并类型 ${keyOf(u.module, u.name)}`);
+      if (member === null) throw new Unsupported(`cannot lift value of type ${actual.kind === "ref" ? keyOf(actual.module, actual.name) : actual.kind} into union type ${keyOf(u.module, u.name)}`);
       const tag = this.tag(u, member);
       return (text) => `${tag}(${text})`;
     }
@@ -690,11 +690,11 @@ class Translator {
         return this.coerce(String(e.value), e.type, expected);
       case "quote": {
         const u = this.namedUnion(expected);
-        if (u === null) throw new Unsupported(`无法确定引号值 <${e.value}> 属于哪个命名的并类型`);
+        if (u === null) throw new Unsupported(`cannot determine named union type for quote literal <${e.value}>`);
         return this.injectQuote(e.value, u, new Set());
       }
       case "nil":
-        if (this.deref(expected)?.kind !== "optional") throw new Unsupported("无法确定 nil 所属的可选类型");
+        if (this.deref(expected)?.kind !== "optional") throw new Unsupported("cannot determine optional type for nil");
         return this.qualify("Vdm", "Nil");
       case "variable": {
         const local = locals.get(e.name);
@@ -703,40 +703,40 @@ class Translator {
           this.calls.add(keyOf(e.module, e.name));
           return this.coerce(this.qualify(e.module, e.name), e.type, expected);
         }
-        if (e.target.kind === "function") throw new Unsupported(`把函数 ${keyOf(e.target.module, e.target.name)} 当作值使用`);
-        throw new Unsupported(`引用 ${keyOf(e.module, e.name)}`);
+        if (e.target.kind === "function") throw new Unsupported(`function ${keyOf(e.target.module, e.target.name)} used as a first-class value`);
+        throw new Unsupported(`unsupported reference ${keyOf(e.module, e.name)}`);
       }
       case "apply":
         switch (e.rootKind) {
           case "map": {
-            if (e.args.length !== 1) throw new Unsupported("映射应用的实参个数不是 1");
+            if (e.args.length !== 1) throw new Unsupported("map application expects 1 argument");
             const types = this.mapTypes(this.stripOpt(e.root.type));
             return this.coerce(`${atom(this.operand(e.root, locals))}.get(${sub(e.args[0]!, types?.from ?? null)})`, e.type, expected);
           }
           case "seq": {
-            if (this.isString(this.stripOpt(e.root.type))) throw new Unsupported("字符串下标");
-            if (e.args.length !== 1) throw new Unsupported("序列应用的实参个数不是 1");
+            if (this.isString(this.stripOpt(e.root.type))) throw new Unsupported("string indexing is not supported");
+            if (e.args.length !== 1) throw new Unsupported("sequence application expects 1 argument");
             return this.coerce(`${atom(this.operand(e.root, locals))}[${atom(sub(e.args[0]!))} - 1]`, e.type, expected);
           }
           case "function":
             return this.coerce(this.call(e.root, e.args, locals), e.type, expected);
           case "other":
-            throw new Unsupported(`应用 ${e.root.kind === "variable" ? e.root.name : "表达式"}`);
+            throw new Unsupported(`unsupported application of ${e.root.kind === "variable" ? e.root.name : "expression"}`);
           default:
             return assertNever(e.rootKind);
         }
       case "field": {
-        if (this.record(this.stripOpt(e.object.type)) === null) throw new Unsupported(`读取非记录值的字段 ${e.field}`);
+        if (this.record(this.stripOpt(e.object.type)) === null) throw new Unsupported(`field access '${e.field}' on non-record value`);
         return this.coerce(`${atom(this.operand(e.object, locals))}.${e.field}`, e.type, expected);
       }
       case "tupleField":
         return this.coerce(`${atom(this.operand(e.tuple, locals))}._${e.index}`, e.type, expected);
       case "record": {
         const def = this.env.typeDef(e.module, e.name);
-        if (!def || def.type.kind !== "record") throw new Unsupported(`mk_${e.name} 不是记录类型`);
+        if (!def || def.type.kind !== "record") throw new Unsupported(`mk_${e.name} is not a record type`);
         this.env.checkNamed(e.module, e.name);
         const fields = def.type.fields;
-        if (fields.length !== e.args.length) throw new Unsupported(`mk_${e.name} 的实参个数与字段不符`);
+        if (fields.length !== e.args.length) throw new Unsupported(`mk_${e.name} argument count does not match record fields`);
         const text = `{ ${fields.map((f, i) => `${f.name}: ${demand(e.args[i]!, f.type)}`).join(", ")} }`;
         return this.coerce(text, { kind: "ref", module: e.module, name: e.name }, expected);
       }
@@ -759,7 +759,7 @@ class Translator {
         for (const d of e.definitions) {
           switch (d.kind) {
             case "unsupported":
-              throw new Unsupported(`let 里的局部定义 ${d.text}`);
+              throw new Unsupported(`unsupported local definition in let: ${d.text}`);
             case "value":
               this.validate(d.type);
               switch (d.pattern.kind) {
@@ -778,7 +778,7 @@ class Translator {
                 case "int":
                 case "bool":
                 case "unsupported":
-                  throw new Unsupported(`let 的模式 ${patternText(d.pattern)}`);
+                  throw new Unsupported(`unsupported let pattern ${patternText(d.pattern)}`);
                 default:
                   return assertNever(d.pattern);
               }
@@ -792,11 +792,11 @@ class Translator {
       }
       case "mu": {
         const r = this.record(e.record.type);
-        if (r === null) throw new Unsupported("mu 的对象不是记录");
+        if (r === null) throw new Unsupported("mu target is not a record");
         this.env.checkNamed(r.module, r.name);
         const mods = e.modifiers.map((m) => {
           const f = r.fields.find((x) => x.name === m.field);
-          if (!f) throw new Unsupported(`mu 修改了不存在的字段 ${m.field}`);
+          if (!f) throw new Unsupported(`mu updates unknown field ${m.field}`);
           return `${m.field}: ${demand(m.value, f.type)}`;
         });
         return this.coerce(`{ ...${atom(sub(e.record))}, ${mods.join(", ")} }`, e.type, expected);
@@ -808,7 +808,7 @@ class Translator {
       case "seqEnum": {
         if (this.isString(e.type) || this.isString(expected)) {
           if (e.members.length === 0) return '""';
-          throw new Unsupported("字符串字面量");
+          throw new Unsupported("non-empty string literal is not supported");
         }
         const el = this.element(expected) ?? this.element(e.type);
         return `List(${e.members.map((m) => sub(m, el)).join(", ")})`;
@@ -835,7 +835,7 @@ class Translator {
         return `${atom(set)}.setToMap()`;
       }
       case "seqComp": {
-        if (this.isString(e.type) || this.isString(expected)) throw new Unsupported("字符串的序列推导");
+        if (this.isString(e.type) || this.isString(expected)) throw new Unsupported("string sequence comprehension is not supported");
         const b = this.singleBind(e.bind, locals);
         const element = this.expr(e.element, this.element(expected) ?? this.element(e.type), b.scope);
         const predicate = e.predicate ? this.expr(e.predicate, null, b.scope) : null;
@@ -852,7 +852,7 @@ class Translator {
       }
       case "exists1": {
         const b = this.singleBind(e.bind, locals);
-        if (b.kind !== "set") throw new Unsupported("exists1 只支持 in set 绑定");
+        if (b.kind !== "set") throw new Unsupported("exists1 only supports 'in set' bindings");
         return `(${atom(b.source)}.filter(${b.name} => ${bare(this.expr(e.predicate, null, b.scope))}).size() == 1)`;
       }
       case "binary":
@@ -860,7 +860,7 @@ class Translator {
       case "unary":
         return this.unary(e, expected, locals);
       case "unsupported":
-        throw new Unsupported(`${e.construct}（${e.text}）`);
+        throw new Unsupported(`unsupported construct ${e.construct} (${e.text})`);
       default:
         return assertNever(e);
     }
@@ -881,7 +881,7 @@ class Translator {
       case "int":
       case "bool":
       case "unsupported":
-        throw new Unsupported(`绑定模式 ${patternText(p)}`);
+        throw new Unsupported(`unsupported binding pattern ${patternText(p)}`);
       default:
         return assertNever(p);
     }
@@ -893,7 +893,7 @@ class Translator {
     for (const b of bs) {
       switch (b.kind) {
         case "unsupported":
-          throw new Unsupported(`绑定 ${b.text}（只支持 in set）`);
+          throw new Unsupported(`unsupported binding ${b.text} (only 'in set' is supported)`);
         case "set": {
           const set = this.expr(b.set, null, locals);
           for (const p of b.patterns) names.push({ name: this.binder(p, scope), set });
@@ -913,11 +913,11 @@ class Translator {
     const scope = new Map(locals);
     switch (b.kind) {
       case "unsupported":
-        throw new Unsupported(`绑定 ${b.text}（只支持 in set 与 in seq）`);
+        throw new Unsupported(`unsupported binding ${b.text} (only 'in set' and 'in seq' are supported)`);
       case "set": {
         const source = this.expr(b.set, null, locals);
         const name = this.binder(b.pattern, scope);
-        if (!numeric(this.deref(this.element(this.stripOpt(b.set.type))))) throw new Unsupported("序列推导里 in set 绑定的集合元素不是整数，没有升序");
+        if (!numeric(this.deref(this.element(this.stripOpt(b.set.type))))) throw new Unsupported("sequence comprehension 'in set' binding requires integer elements for ascending order");
         const acc = this.fresh("acc");
         const x = this.fresh("x");
         const lower = this.fresh("y");
@@ -926,7 +926,7 @@ class Translator {
         return { kind: "set", name, source, ordered, scope };
       }
       case "seq": {
-        if (this.isString(this.stripOpt(b.sequence.type))) throw new Unsupported("字符串上的 in seq 绑定");
+        if (this.isString(this.stripOpt(b.sequence.type))) throw new Unsupported("'in seq' binding on string is not supported");
         const source = this.expr(b.sequence, null, locals);
         const name = this.binder(b.pattern, scope);
         return { kind: "seq", name, source, ordered: source, scope };
@@ -956,7 +956,7 @@ class Translator {
   }
 
   call(root: VdmExpr, args: readonly VdmExpr[], locals: ReadonlyMap<string, string>): string {
-    if (root.kind !== "variable" || root.target.kind !== "function") throw new Unsupported("应用的不是有名字的函数");
+    if (root.kind !== "variable" || root.target.kind !== "function") throw new Unsupported("application target is not a named function");
     const { module, name } = root.target;
     const key = keyOf(module, name);
     if (key === this.selfKey) {
@@ -965,7 +965,7 @@ class Translator {
       args.forEach((a, i) => {
         if (i === tab.measureIndex) return;
         if (!(a.kind === "variable" && a.name === tab.names[i] && locals.get(a.name) === tab.params[i]))
-          throw new Unsupported(`递归调用 ${name} 的第 ${i + 1} 个实参不是同名形参`);
+          throw new Unsupported(`recursive call to ${name} argument ${i + 1} must be the corresponding parameter`);
       });
       return `${tab.table}.get(${this.expr(args[tab.measureIndex]!, null, locals)})`;
     }
@@ -981,13 +981,13 @@ class Translator {
     const operand = (x: VdmExpr): string => this.operand(x, locals);
     const side = (x: VdmExpr, other: VdmExpr, shape: Shape): string => this.expr(x, this.peerType(expected, other.type, shape), locals, true);
     const arith = (op: string): string => {
-      if (!numeric(this.deref(this.stripOpt(e.left.type))) || !numeric(this.deref(this.stripOpt(e.right.type)))) throw new Unsupported(`非整数的 ${op} 运算`);
+      if (!numeric(this.deref(this.stripOpt(e.left.type))) || !numeric(this.deref(this.stripOpt(e.right.type)))) throw new Unsupported(`non-integer '${op}' operation`);
       return this.coerce(`(${operand(e.left)} ${op} ${operand(e.right)})`, e.type, expected);
     };
     const compare = (op: string): string => `(${operand(e.left)} ${op} ${operand(e.right)})`;
     const maps = (): { readonly l: string; readonly r: string } => ({ l: this.fresh("m"), r: this.fresh("m") });
     const requireMaps = (...xs: VdmExpr[]): void => {
-      for (const x of xs) if (this.mapTypes(x.type) === null) throw new Unsupported(`${e.operator} 的操作数不是映射`);
+      for (const x of xs) if (this.mapTypes(x.type) === null) throw new Unsupported(`operand of '${e.operator}' is not a map`);
     };
     switch (e.operator) {
       case "Plus":
@@ -1003,7 +1003,7 @@ class Translator {
       case "StarStar":
         return arith("^");
       case "Mod": {
-        if (!numeric(this.deref(this.stripOpt(e.left.type))) || !numeric(this.deref(this.stripOpt(e.right.type)))) throw new Unsupported("非整数的 mod 运算");
+        if (!numeric(this.deref(this.stripOpt(e.left.type))) || !numeric(this.deref(this.stripOpt(e.right.type)))) throw new Unsupported("non-integer 'mod' operation");
         const d = this.fresh("d");
         const r = this.fresh("r");
         const body = `if (${r} != 0 and (${r} < 0) != (${d} < 0)) ${r} + ${d} else ${r}`;
@@ -1050,7 +1050,7 @@ class Translator {
       case "PlusPlus": {
         if (e.operator === "PlusPlus" && this.isSequence(e.left.type)) {
           requireMaps(e.right);
-          if (this.isString(e.left.type)) throw new Unsupported("字符串的 ++");
+          if (this.isString(e.left.type)) throw new Unsupported("string '++' is not supported");
           const s = this.fresh("s");
           const m = this.fresh("m");
           const acc = this.fresh("acc");
@@ -1093,7 +1093,7 @@ class Translator {
         );
       }
       case "SeqConcat":
-        if (this.isString(e.left.type) || this.isString(e.right.type)) throw new Unsupported("字符串拼接");
+        if (this.isString(e.left.type) || this.isString(e.right.type)) throw new Unsupported("string concatenation is not supported");
         return `${atom(side(e.left, e.right, "seq"))}.concat(${side(e.right, e.left, "seq")})`;
       default:
         return assertNever(e.operator);
@@ -1103,10 +1103,10 @@ class Translator {
   unary(e: Extract<VdmExpr, { kind: "unary" }>, expected: VdmType | null, locals: ReadonlyMap<string, string>): string {
     const x = (exp: VdmType | null = null): string => this.operand(e.operand, locals, exp);
     const noString = (what: string): void => {
-      if (this.isString(e.operand.type)) throw new Unsupported(`字符串的 ${what}`);
+      if (this.isString(e.operand.type)) throw new Unsupported(`string '${what}' is not supported`);
     };
     const requireNumeric = (): void => {
-      if (!numeric(this.deref(this.stripOpt(e.operand.type)))) throw new Unsupported(`非整数的 ${e.operator}`);
+      if (!numeric(this.deref(this.stripOpt(e.operand.type)))) throw new Unsupported(`non-integer '${e.operator}' operation`);
     };
     switch (e.operator) {
       case "Not":
@@ -1169,7 +1169,7 @@ class Translator {
         return `${atom(x())}.fold(Map(), (${acc}, ${m}) => ${acc}.keys().union(${m}.keys()).mapBy(${k} => if (${acc}.keys().contains(${k})) ${acc}.get(${k}) else ${m}.get(${k})))`;
       }
       case "DistConcat": {
-        if (this.isString(this.element(e.operand.type))) throw new Unsupported("字符串的 conc");
+        if (this.isString(this.element(e.operand.type))) throw new Unsupported("string 'conc' is not supported");
         const a = this.fresh("acc");
         const s = this.fresh("s");
         return `${atom(x())}.foldl(List(), (${a}, ${s}) => ${a}.concat(${s}))`;
@@ -1210,7 +1210,7 @@ class Translator {
       });
       return valBlock(vals, this.expr(arm.result, want, scope, this.demanding));
     };
-    if (arms.length === 0) throw new Unsupported("cases 没有分支");
+    if (arms.length === 0) throw new Unsupported("cases has no alternatives");
     let acc: string;
     let rest: Arm[];
     if (e.others !== null) {
@@ -1239,25 +1239,25 @@ class Translator {
         return;
       case "quote": {
         const u = this.namedUnion(type);
-        if (u === null) throw new Unsupported(`无法确定引号模式 <${p.value}> 属于哪个命名的并类型`);
+        if (u === null) throw new Unsupported(`cannot determine named union type for quote pattern <${p.value}>`);
         conditions.push(`${value} == ${this.injectQuote(p.value, u, new Set())}`);
         return;
       }
       case "record": {
         const r = this.record(type);
-        if (r === null || p.type?.kind !== "ref" || r.module !== p.type.module || r.name !== p.type.name) throw new Unsupported(`记录模式 ${patternText(p)} 不匹配被分支的类型`);
+        if (r === null || p.type?.kind !== "ref" || r.module !== p.type.module || r.name !== p.type.name) throw new Unsupported(`record pattern ${patternText(p)} does not match scrutinee type`);
         this.env.checkNamed(r.module, r.name);
         p.fields.forEach((f, i) => this.matchPattern(f, `${value}.${r.fields[i]!.name}`, r.fields[i]!.type, conditions, bindings));
         return;
       }
       case "tuple": {
         const d = this.deref(type);
-        if (d === null || d.kind !== "product") throw new Unsupported(`元组模式 ${patternText(p)} 不匹配被分支的类型`);
+        if (d === null || d.kind !== "product") throw new Unsupported(`tuple pattern ${patternText(p)} does not match scrutinee type`);
         p.items.forEach((item, i) => this.matchPattern(item, `${value}._${i + 1}`, d.types[i] ?? null, conditions, bindings));
         return;
       }
       case "unsupported":
-        throw new Unsupported(`模式 ${p.text}`);
+        throw new Unsupported(`unsupported pattern ${p.text}`);
       default:
         return assertNever(p);
     }
@@ -1273,12 +1273,12 @@ class Translator {
       const p = a.pattern;
       switch (p.kind) {
         case "record": {
-          if (p.type?.kind !== "ref") throw new Unsupported(`记录模式 ${patternText(p)}`);
+          if (p.type?.kind !== "ref") throw new Unsupported(`unsupported record pattern ${patternText(p)}`);
           const ref = p.type;
           const member = u.members.find((m) => m.kind === "ref" && m.module === ref.module && m.name === ref.name);
           const r = this.record(ref);
-          if (!member || r === null) throw new Unsupported(`记录模式 ${patternText(p)} 不是并类型 ${keyOf(u.module, u.name)} 的成员`);
-          if (covered.has(variantKey(member))) throw new Unsupported(`cases 对并类型成员 ${ref.name} 有多个分支`);
+          if (!member || r === null) throw new Unsupported(`record pattern ${patternText(p)} is not a member of union type ${keyOf(u.module, u.name)}`);
+          if (covered.has(variantKey(member))) throw new Unsupported(`multiple cases alternatives for union member ${ref.name}`);
           covered.add(variantKey(member));
           const x = this.fresh("x");
           const scope = new Map(locals);
@@ -1299,7 +1299,7 @@ class Translator {
               case "int":
               case "bool":
               case "unsupported":
-                throw new Unsupported(`并类型分支里的嵌套模式 ${patternText(f)}`);
+                throw new Unsupported(`nested pattern ${patternText(f)} inside union arm`);
               default:
                 return assertNever(f);
             }
@@ -1310,7 +1310,7 @@ class Translator {
         }
         case "quote": {
           const member = u.members.find((m) => m.kind === "quote" && m.value === p.value);
-          if (!member) throw new Unsupported(`引号模式 <${p.value}> 不是并类型 ${keyOf(u.module, u.name)} 的成员`);
+          if (!member) throw new Unsupported(`quote pattern <${p.value}> is not a member of union type ${keyOf(u.module, u.name)}`);
           if (covered.has(variantKey(member))) continue;
           covered.add(variantKey(member));
           arms.push(`| ${this.tag(u, member)} => ${this.expr(a.result, want, locals, this.demanding)}`);
@@ -1332,7 +1332,7 @@ class Translator {
         case "bool":
         case "tuple":
         case "unsupported":
-          throw new Unsupported(`并类型上的模式 ${patternText(p)}`);
+          throw new Unsupported(`unsupported pattern ${patternText(p)} on union type`);
         default:
           return assertNever(p);
       }
@@ -1341,7 +1341,7 @@ class Translator {
       arms.push(`| _ => ${this.expr(e.others, want, locals, this.demanding)}`);
       catchAll = true;
     }
-    if (!catchAll && covered.size < u.members.length) throw new Unsupported(`cases 没有覆盖并类型 ${keyOf(u.module, u.name)} 的全部成员，也没有 others`);
+    if (!catchAll && covered.size < u.members.length) throw new Unsupported(`cases does not cover all members of union type ${keyOf(u.module, u.name)} and has no 'others' branch`);
     return `(match ${v} { ${arms.join(" ")} })`;
   }
 }
@@ -1351,16 +1351,16 @@ function translateFunction(env: Env, module: VdmModule, fn: Fn): Entry {
   const at = vdmPosition(fn.location);
   const attempt = (recursive: boolean): PureDefinition => {
     const source = fn.source;
-    if (!source || source.body === null) throw new Unsupported("没有函数体");
-    if ((fn.typeParams ?? []).length > 0) throw new Unsupported("多态函数");
-    if (source.curried) throw new Unsupported("柯里化函数（多组形参）");
-    if (!IDENT.test(fn.name) || isQuintValueNameTaken(fn.name)) throw new Unsupported(`函数名 ${fn.name} 是 Quint 的保留字或内建名`);
+    if (!source || source.body === null) throw new Unsupported("function has no body");
+    if ((fn.typeParams ?? []).length > 0) throw new Unsupported("polymorphic function");
+    if (source.curried) throw new Unsupported("curried function (multiple parameter groups)");
+    if (!IDENT.test(fn.name) || isQuintValueNameTaken(fn.name)) throw new Unsupported(`function name '${fn.name}' is a Quint reserved word or built-in`);
     const t = new Translator(env, module.name, key);
     const locals = new Map<string, string>();
     const params: string[] = [];
     const quintParams: string[] = [];
     for (const p of fn.params) {
-      if (p.name === null) throw new Unsupported(`形参 ${p.pattern} 不是标识符`);
+      if (p.name === null) throw new Unsupported(`parameter pattern '${p.pattern}' is not an identifier`);
       const q = t.bind(p.name);
       locals.set(p.name, q);
       quintParams.push(q);
@@ -1372,11 +1372,11 @@ function translateFunction(env: Env, module: VdmModule, fn: Fn): Entry {
       body = t.expr(source.body, fn.result.type, locals, true);
     } else {
       const measure = source.measure;
-      if (measure === null) throw new Unsupported("递归函数没有 measure");
-      if (measure.kind === "other") throw new Unsupported(`measure ${measure.text} 不是单个形参`);
+      if (measure === null) throw new Unsupported("recursive function has no measure");
+      if (measure.kind === "other") throw new Unsupported(`measure '${measure.text}' is not a single parameter`);
       const index = fn.params.findIndex((p) => p.name === measure.name);
-      if (index < 0) throw new Unsupported(`measure ${measure.name} 不是形参`);
-      if (t.deref(fn.params[index]!.type)?.kind !== "nat") throw new Unsupported(`measure 形参 ${measure.name} 的类型不是 nat`);
+      if (index < 0) throw new Unsupported(`measure '${measure.name}' is not a parameter`);
+      if (t.deref(fn.params[index]!.type)?.kind !== "nat") throw new Unsupported(`measure parameter '${measure.name}' must have type nat`);
       const table = t.fresh("tbl");
       const j = t.fresh("j");
       const inner = new Map(locals);
@@ -1408,8 +1408,8 @@ function translateValue(env: Env, module: VdmModule, value: Value, name: string)
   const key = keyOf(module.name, name);
   const at = vdmPosition(value.location);
   try {
-    if (value.names.length !== 1 || value.pattern !== name || !value.source) throw new Unsupported("值的模式不是单个标识符");
-    if (!IDENT.test(name) || isQuintValueNameTaken(name)) throw new Unsupported(`值名 ${name} 是 Quint 的保留字或内建名`);
+    if (value.names.length !== 1 || value.pattern !== name || !value.source) throw new Unsupported("value pattern is not a single identifier");
+    if (!IDENT.test(name) || isQuintValueNameTaken(name)) throw new Unsupported(`value name '${name}' is a Quint reserved word or built-in`);
     const t = new Translator(env, module.name, key);
     const type = t.typeText(value.type);
     const body = t.expr(value.source, value.type, new Map(), true);
@@ -1428,12 +1428,12 @@ function classify(env: Env, key: string): Entry {
   const moduleName = key.slice(0, at);
   const name = key.slice(at + 1);
   const module = env.module(moduleName);
-  if (!module) return { kind: "absent", reason: `找不到模块 ${moduleName}` };
+  if (!module) return { kind: "absent", reason: `module ${moduleName} not found` };
   const fn = env.fn(moduleName, name);
   const value = fn ? undefined : env.value(moduleName, name);
-  if (!fn && !value) return { kind: "absent", reason: `${key} 不是有体的显式函数或值（例如 pre_/post_/inv_ 条件函数）` };
-  if (!env.generatable(moduleName)) return { kind: "absent", reason: `${key} 所在的模块不生成到 Quint` };
-  if (name.startsWith("law_")) return { kind: "absent", reason: `${key} 是 law_ 规律函数，不翻译到 Quint` };
+  if (!fn && !value) return { kind: "absent", reason: `${key} is not an explicit function or value with a body (e.g., pre_/post_/inv_ predicate)` };
+  if (!env.generatable(moduleName)) return { kind: "absent", reason: `module of ${key} is not lowered to Quint` };
+  if (name.startsWith("law_")) return { kind: "absent", reason: `${key} is a law_* algebraic law; verified by VDMJ QuickCheck only, not lowered to Quint` };
   if (fn) {
     if (fn.kind === "implicit") return { kind: "implicit" };
     if (fn.body === "notYetSpecified") return { kind: "unspecified" };
@@ -1445,15 +1445,15 @@ function classify(env: Env, key: string): Entry {
 function dependencyReason(key: string, entry: Entry, reasons: ReadonlyMap<string, string>): string {
   switch (entry.kind) {
     case "unspecified":
-      return `依赖未指定的函数 ${key}（is not yet specified）`;
+      return `depends on unspecified function ${key} (is not yet specified)`;
     case "implicit":
-      return `依赖隐式函数 ${key}（只有 post，没有可求值的体）`;
+      return `depends on implicit function ${key} (postcondition only, no executable body)`;
     case "absent":
-      return `依赖 ${entry.reason}`;
+      return `depends on ${entry.reason}`;
     case "failed":
-      return `依赖的 ${key} 无法生成：${entry.reason}`;
+      return `dependency ${key} could not be lowered: ${entry.reason}`;
     case "translated":
-      return `依赖的 ${key} 无法生成：${reasons.get(key) ?? "未知原因"}`;
+      return `dependency ${key} could not be lowered: ${reasons.get(key) ?? "unknown reason"}`;
     default:
       return assertNever(entry);
   }
@@ -1518,7 +1518,7 @@ export function planPureFunctions(project: VdmProject, generatable: (module: str
       for (const key of names) {
         const entry = entries.get(key)!;
         if (entry.kind !== "translated") continue;
-        const reason = `互递归：${names.join("、")}`;
+        const reason = `mutual recursion: ${names.join(", ")}`;
         reasons.set(key, reason);
         failures.push({ module: entry.definition.module, name: entry.definition.name, at: entry.definition.at, what: entry.definition.what, reason });
       }

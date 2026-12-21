@@ -5,6 +5,53 @@ import type { SceneEdgeDecor, SceneFrameDecor, SceneNodeDecor, VerificationBadge
 
 export class PatchDecodeError extends Error {}
 
+export interface TriStateUnits {
+  readonly removed: readonly string[];
+  readonly added: readonly string[];
+  readonly changed: readonly string[];
+}
+
+export function uniqueTexts(value: JsonLike | undefined, at: string, optional = false): readonly string[] {
+  if (value === undefined && optional) return [];
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
+    throw new PatchDecodeError(`${at} 必须是单元 id 的字符串数组`);
+  }
+  const seen = new Set<string>();
+  for (const id of value) {
+    if (seen.has(id)) throw new PatchDecodeError(`${at} 重复列出 ${id}`);
+    seen.add(id);
+  }
+  return value;
+}
+
+export function assertDisjointTriState(tri: TriStateUnits, at: string): void {
+  const removed = new Set(tri.removed);
+  const added = new Set(tri.added);
+  for (const id of tri.added) {
+    if (removed.has(id)) {
+      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 removed 与 added；改动单元必须只列入 changed`);
+    }
+  }
+  for (const id of tri.changed) {
+    if (removed.has(id)) {
+      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 removed 与 changed；三态必须互斥`);
+    }
+    if (added.has(id)) {
+      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 added 与 changed；三态必须互斥`);
+    }
+  }
+}
+
+export function decodeTriState(o: JsonObject, at: string, optional = false): TriStateUnits {
+  const tri: TriStateUnits = {
+    removed: uniqueTexts(o["removed"], `${at}.removed`, optional),
+    added: uniqueTexts(o["added"], `${at}.added`, optional),
+    changed: uniqueTexts(o["changed"], `${at}.changed`, optional),
+  };
+  assertDisjointTriState(tri, at);
+  return tri;
+}
+
 const C4_KINDS: readonly C4NodeKind[] = ["person", "system", "external", "container", "store", "component", "deploymentNode"];
 const TIERS: readonly LayerTier[] = ["business", "architecture", "store", "theory"];
 const POSTURES: readonly VerificationPosture[] = ["verified", "violation", "warning", "pending", "none"];
@@ -74,6 +121,7 @@ function badge(value: JsonLike | undefined, at: string): VerificationBadge {
     poProvable: count(o, "poProvable", at),
     poMaybe: count(o, "poMaybe", at),
     poFailed: count(o, "poFailed", at),
+    ...(o["poExploded"] !== undefined ? { poExploded: count(o, "poExploded", at) } : {}),
     wiringModules: texts(o, "wiringModules", at),
     wiringPassCount: count(o, "wiringPassCount", at),
     wiringViolationCount: count(o, "wiringViolationCount", at),

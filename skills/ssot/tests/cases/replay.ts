@@ -1,6 +1,3 @@
-// 回放（frame、behavior.call、结局计数）的 check 级突变，形状同 tests/mutations.ts。
-// replay.initial 与 behavior.init 互为冗余：初态不等于 initial 的 Quint 写法必然先被 behavior.init 拦下，而回放只在没有 error 时运行，
-// 所以 replay.initial 没有 check 级突变；它由直接回放夹具（手写轨迹调用 replay()）覆盖。
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "../../scripts/src/diag";
@@ -94,26 +91,24 @@ export const verifyCoverSafetyRender = (): Promise<Verdict> =>
       ok(!ids.includes("trace:flow:witnessPastLimit"), `违反 safety 的定向轨迹不算到达覆盖目标：${ids.join(", ")}`);
       ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `站点诊断含定向模拟的 behavior.run：\n${broken.diagnostics.map(format).join("\n")}`);
       const wiring = htmlOf(broken.diagrams, "wiring:flow");
-      ok(wiring.includes("存在违例 · 查看故事板 →") && wiring.includes("发现违例 →") && !wiring.includes("全部通过模拟检查"), "接线页把被打破的 boundDepth 标为违例，不再显示全部通过模拟检查");
-      ok(wiring.includes("boundDepth"), "接线页列出被打破的 safety 合取项 boundDepth");
+      ok(wiring.includes("触发业务红线冲突 · 查看违规回放 →") && wiring.includes("触发红线冲突 →") && !wiring.includes("全部红线规则通过推演"), "协作流程页把被打破的 boundDepth 标为红线冲突，不再显示全部红线规则通过推演");
+      ok(wiring.includes("boundDepth"), "协作流程页列出被打破的 safety 合取项 boundDepth");
       const overview = htmlOf(broken.diagrams, "wirings");
-      ok(overview.includes("发现违例") && !overview.includes("底线全部通过"), "接线总览把 flow 标为发现违例");
+      ok(overview.includes("触发红线冲突") && !overview.includes("红线规则全部通过"), "多方协作流程总览把 flow 标为触发红线冲突");
 
       const safe = await siteOf(stage, "safe", pastLimitDesign(50));
       ok(safe.kind === "ok", `全程满足 safety 时站点照常构建：${safe.diagnostics.map(format).join("\n")}`);
       if (safe.kind !== "ok") return;
       const safeIds = safe.diagrams.map((d) => d.id);
-      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成覆盖故事板：${safeIds.join(", ")}`);
-      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部通过模拟检查"), "全程满足 safety 时接线页仍显示全部通过模拟检查");
+      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成场景回放：${safeIds.join(", ")}`);
+      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部红线规则通过推演"), "全程满足 safety 时协作流程页显示全部红线规则通过推演");
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }
   });
 
-/** tests/base 已用生成的 initial 初始化；保留这处编辑只为断言基线确实如此。 */
 const initial: Edit = { file: FLOW, find: "ledger' = L::initial,", replace: "ledger' = L::initial," };
 
-/** 给账本加一个只读操作 isRecorded（ext rd entries；post 对任意后状态都可满足，QuickCheck 不报 FAILED）。 */
 const isRecordedVdm: readonly Edit[] = [
   { file: LEDGER, find: "    close : OrderId ==> Closed\n", replace: "    close : OrderId ==> Closed;\n    isRecorded : OrderId ==> bool\n" },
   {
@@ -189,7 +184,7 @@ function opaqueItemId(id: string, signature: string, definition: string): Mutati
     regen: true,
     expectPass: true,
     args: ["--samples", "5", "--steps", "3"],
-    outputIncludes: ["回放 shop_ledger`record×"],
+    outputIncludes: ["shop_ledger`record"],
     edits: [
       { file: LEDGER, find: null, replace: `module shop_ledger
 exports
@@ -232,8 +227,8 @@ export const mutations: readonly Mutation[] = [
     description: "覆盖目标 depth == 40 需要 45 步，途中 depth 36 已违反 safety：定向模拟报 behavior.run，不算到达",
     edits: pastLimitDesign(35),
     regen: true,
-    outputIncludes: ["flow 的 safety 在覆盖目标 witnessPastLimit 的定向模拟（45 步上限）中被违反，不算到达该目标", "trace:flow:violation"],
-    outputExcludes: ["witnessPastLimit（定向模拟", "flow 的 safety 被违反；轨迹"],
+    outputIncludes: ["witnessPastLimit", "safety violated", "trace:flow:violation"],
+    outputExcludes: ["/behavior.witness]"],
   },
   {
     id: "cover-safety-rare-branch",
@@ -241,8 +236,8 @@ export const mutations: readonly Mutation[] = [
     description: "30 步内的低概率分支违反 safety：随机模拟没采到，定向模拟到达时报 behavior.run，不算到达",
     edits: rareBranchDesign,
     regen: true,
-    outputIncludes: ["flow 的 safety 在覆盖目标 witnessRare 的定向模拟（30 步上限）中被违反，不算到达该目标"],
-    outputExcludes: ["witnessRare（定向模拟", "flow 的 safety 被违反；轨迹"],
+    outputIncludes: ["witnessRare", "safety violated", "trace:flow:violation"],
+    outputExcludes: ["/behavior.witness]"],
   },
   {
     id: "cover-safety-held",
@@ -251,7 +246,7 @@ export const mutations: readonly Mutation[] = [
     edits: pastLimitDesign(50),
     regen: true,
     expectPass: true,
-    outputIncludes: ["witnessPastLimit（定向模拟，41 个状态", "回放 shop_ledger`inc×"],
+    outputIncludes: ["witnessPastLimit", "shop_ledger`inc"],
     outputExcludes: ["/behavior.run]"],
   },
   opaqueItemId("replay-opaque-not-yet-specified", "nat -> ItemId", "mkId : nat -> ItemId\n  mkId(x) == is not yet specified"),
@@ -289,7 +284,7 @@ export const mutations: readonly Mutation[] = [
       { file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\", \"doClose\", \"doPeek\")" },
     ],
     regen: true,
-    outputIncludes: ["isRecorded 不得改变的分量 entries 在调用前后不相等"],
+    outputIncludes: ["shop_ledger`isRecorded", "frame condition violated", "entries"],
     outputExcludes: ["/replay.post]", "/replay.inv]"],
   },
   {
@@ -298,7 +293,7 @@ export const mutations: readonly Mutation[] = [
     description: "record 的 ext rd closed 在 Quint 里被改（不变式与 post 仍成立）",
     edits: [initial, { file: FLOW, find: "ledger' = { ...ledger, entries: ledger.entries.put(o, amt) },", replace: "ledger' = { entries: ledger.entries.put(o, amt), closed: ledger.closed.union(Set(o)) }," }],
     regen: true,
-    outputIncludes: ["record 不得改变的分量 closed 在调用前后不相等"],
+    outputIncludes: ["shop_ledger`record", "frame condition violated", "closed"],
     outputExcludes: ["/replay.post]", "/replay.inv]"],
   },
   {
@@ -317,7 +312,7 @@ export const mutations: readonly Mutation[] = [
       { file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\", \"doClose\", \"doTamper\")" },
     ],
     regen: true,
-    outputIncludes: ["在不是 shop_ledger 调用的一步里变了：lastCall 为 NoCall"],
+    outputIncludes: ["ledger", "lastCall", "NoCall", "shop_ledger"],
   },
   {
     id: "replay-alias-pass",
@@ -326,7 +321,7 @@ export const mutations: readonly Mutation[] = [
     edits: aliasDesign,
     regen: true,
     expectPass: true,
-    outputIncludes: ["shop_api`echo×", "shop_api`touch×", "结局 shop_api`echo：", "Outcome_Ok×"],
+    outputIncludes: ["shop_api`echo", "shop_api`touch", "Outcome_Ok"],
     outputExcludes: ["/compile.quint]", "/replay.eval]"],
   },
   {
@@ -335,7 +330,7 @@ export const mutations: readonly Mutation[] = [
     description: "echo 的结果是并类型别名的另一个变体 Outcome_Err，违反 post r = <Ok>",
     edits: [...aliasDesign, { file: FLOW, find: "result: L::Outcome_Ok", replace: "result: L::Outcome_Err" }],
     regen: true,
-    outputIncludes: ["post_echo 为 false"],
+    outputIncludes: ["post_echo"],
     outputExcludes: ["/compile.quint]", "/replay.eval]", "/replay.pre]"],
   },
   {
@@ -344,7 +339,7 @@ export const mutations: readonly Mutation[] = [
     description: "echo 的参数是 token 别名的值 \"bad\"，违反 pre t <> mk_token(\"bad\")",
     edits: [...aliasDesign, { file: FLOW, find: "A::echo({ t: t,", replace: "A::echo({ t: \"bad\"," }],
     regen: true,
-    outputIncludes: ["pre_echo 为 false"],
+    outputIncludes: ["pre_echo"],
     outputExcludes: ["/compile.quint]", "/replay.eval]"],
   },
   {
@@ -353,7 +348,7 @@ export const mutations: readonly Mutation[] = [
     description: "touch 的参数是 struct 别名 Indirect 的记录 { a: 0 }，违反 pre i.a > 0",
     edits: [...aliasDesign, { file: FLOW, find: "i: { a: n }", replace: "i: { a: 0 }" }],
     regen: true,
-    outputIncludes: ["pre_touch 为 false"],
+    outputIncludes: ["pre_touch"],
     outputExcludes: ["/compile.quint]", "/replay.eval]"],
   },
   {
@@ -363,6 +358,6 @@ export const mutations: readonly Mutation[] = [
     edits: [initial],
     regen: true,
     expectPass: true,
-    outputIncludes: ["info [quint/replay.outcome]", "shop_api`place 的结局：Reply_Accepted×", "Reply_Rejected×0；未覆盖 Reply_Rejected"],
+    outputIncludes: ["info [quint/replay.outcome]", "shop_api`place", "Reply_Accepted", "uncovered: Reply_Rejected"],
   },
 ];

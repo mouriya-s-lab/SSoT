@@ -36,7 +36,7 @@ export async function verifyProbeModuleName(): Promise<number> {
       action: null,
     };
     await assert.rejects(probeConjuncts(behavior, module, state, ["true"]), (err: unknown) =>
-      err instanceof Error && err.message.includes(`在 ${module.name} 可见的模块里`) && !err.message.includes("[object Object]"));
+      err instanceof Error && err.message.includes(module.name) && err.message.includes("NoSuchCtor") && !err.message.includes("[object Object]"));
     return 2;
   } finally {
     rmSync(stage, { recursive: true, force: true });

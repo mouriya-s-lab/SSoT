@@ -1,6 +1,6 @@
-// 担心：左右两条线交换之后失去同步（REQ-1），
+// @hazard: 左右两条线交换之后失去同步（REQ-1），
 // 或者移动时工人计数没有前进。
-// 盒子：契约盒子 shop_worker；行为一侧：左右两条线。
+// @contracts: shop_worker
 module wiring {
   import contract.* from "../.gen/contract"
   import shop_worker as Api from "../.gen/contract"

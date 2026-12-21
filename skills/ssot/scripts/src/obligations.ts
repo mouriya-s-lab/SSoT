@@ -7,9 +7,9 @@ function errorText(error: ObligationError, expression: string): string {
   const place = error.place;
   switch (place.kind) {
     case "expression":
-      return `证明义务表达式第 ${place.line} 行第 ${place.col} 列：${error.message}（该行：${(expression.split("\n")[place.line - 1] ?? "").trimEnd()}）`;
+      return `PO expression line ${place.line} col ${place.col}: ${error.message} (line: ${(expression.split("\n")[place.line - 1] ?? "").trimEnd()})`;
     case "source":
-      return `${place.location.file}:${place.location.line}:${place.location.col}：${error.message}`;
+      return `${place.location.file}:${place.location.line}:${place.location.col}: ${error.message}`;
     case "none":
       return error.message;
     default:
@@ -17,7 +17,6 @@ function errorText(error: ObligationError, expression: string): string {
   }
 }
 
-/** QuickCheck owns the outcome; unresolved obligations are information, never refutations. */
 export function obligationRules(
   structure: Structure,
   obligations: readonly ProofObligation[],
@@ -36,20 +35,20 @@ export function obligationRules(
         break;
       case "FAILED": {
         const bindings = Object.entries(po.counterexample).map(([name, value]) => `${name} = ${value}`).join(", ");
-        diagnostics.push(diag("contract.po", subject, vdmPosition(po.location), `${details}; counterexample: ${bindings || "(no bindings)"}`));
+        diagnostics.push(diag("po.failed", subject, vdmPosition(po.location), `${details}; counterexample: ${bindings || "(no bindings)"}`));
         break;
       }
       case "EXPLODED":
-        diagnostics.push(diag("spec.po-space", subject, vdmPosition(po.location), `${details}；证明义务绑定组合空间超过上限，禁止继续平铺独立自由参数，请将相关参数收拢为结构化 record 类型或拆分规约`));
+        diagnostics.push(diag("po.space-exceeded", subject, vdmPosition(po.location), `${details}; QuickCheck binding space exceeded; group related parameters into a record type or decompose the specification`));
         break;
       case "UNPROVED":
       case "MAYBE":
       case "TIMEOUT":
-        diagnostics.push(diag("po.unknown", subject, vdmPosition(po.location), `未知：工具既没有证明，也没有找到反例；${details}`, "info"));
+        diagnostics.push(diag("po.inconclusive", subject, vdmPosition(po.location), `${details} (inconclusive; neither proved nor refuted)`, "info"));
         break;
       case "UNCHECKED": {
-        const errors = po.errors.map((e) => `错误 ${e.number}，${errorText(e, po.expression)}`);
-        diagnostics.push(diag("po.unknown", subject, vdmPosition(po.location), [`未检查：QuickCheck 没有检查这条证明义务，结论未知；${details}`, ...errors].join("；"), "info"));
+        const errors = po.errors.map((e) => `error ${e.number}: ${errorText(e, po.expression)}`);
+        diagnostics.push(diag("po.inconclusive", subject, vdmPosition(po.location), [`${details} (inconclusive; QuickCheck could not evaluate this PO)`, ...errors].join("; "), "info"));
         break;
       }
       default:

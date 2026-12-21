@@ -6,12 +6,13 @@ import { type BoxDiagram, type BoxObligation, formatTypeParams, vdmTypeName } fr
 import type { CompositionDiagram } from "./composition";
 import type { Locale } from "../locale";
 import { type ExamplesDiagram, caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
-import type { QuintGlossary, QuoteScope, VdmGlossary } from "./glossary";
+import type { QuintGlossary, QuoteScope, VdmGlossary } from "./labels";
 import { extractStateBinderAliases, plainExampleFact, plainExampleSituation, plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType, plainWrongOutcome } from "./plain";
 import { type TraceDiagram, columnVariable, traceCellText, traceCrashText, traceValueText } from "./trace";
 import type { TypesDiagram } from "./types";
 import type { PropertiesDiagram } from "./wiring";
 import type { GherkinScenarioKind, WorkbenchGherkinFeature, WorkbenchGherkinScenario } from "../viewer/types";
+import { humanGherkinStep, humanPoKind, pageTitles, summarizePoVerification, uiTerms } from "../viewer/ui-terms";
 
 export interface HtmlPart {
   readonly width: number;
@@ -100,6 +101,7 @@ export const HTML_SHEET_CSS = `
 .badge-theory { background: var(--theory-soft); color: var(--theory-ink); }
 .badge-behavior { background: var(--behavior-soft); color: var(--behavior-ink); }
 .badge-ok { background: var(--ok-soft); color: var(--ok-ink); }
+.badge-warn { background: var(--change-bg); color: var(--change-ink); }
 .badge-danger { background: var(--danger-soft); color: var(--danger-accent); }
 .badge-neutral { background: var(--bg-subtle); color: var(--ink-secondary); }
 .title { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.25; color: var(--ink-primary); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -179,6 +181,7 @@ details[open] > summary .summary-chev { transform: rotate(90deg); }
 .safety-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .safety-card { background: var(--bg-inset); border-radius: var(--radius-md); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .safety-card.passed { background: var(--ok-soft); }
+.safety-card.warning { background: var(--change-bg); }
 .safety-card.failed { background: var(--danger-soft); }
 .safety-card.pending { background: var(--bg-subtle); }
 .safety-title { font-size: 13.5px; font-weight: 600; color: var(--ink-primary); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -290,6 +293,7 @@ interface HtmlText {
   readonly gherkinAuthored: string;
   readonly gherkinDerived: string;
   readonly gherkinBackground: string;
+  readonly gherkinRuleBadge: string;
   readonly gherkinTitle: (rules: number, scenarios: number) => string;
   readonly gherkinSource: string;
   readonly component: (label: string) => string;
@@ -318,6 +322,7 @@ interface HtmlText {
   readonly dependsOnTheories: string;
   readonly usedBy: string;
   readonly poCounterexamples: (n: number) => string;
+  readonly poExplodedNotice: (n: number) => string;
   readonly counterexampleJoin: string;
   readonly counterexample: (code: string) => string;
   readonly exportPublic: string;
@@ -425,6 +430,7 @@ interface HtmlText {
   readonly stateKey: (label: string) => string;
   readonly initialState: string;
   readonly restart: (lane: string, from: string, to: string) => string;
+  readonly actorWithRun: (name: string, run: string | null) => string;
   readonly crashEffect: (note: string) => string;
   readonly processRestart: (action: string) => string;
   readonly returns: (value: string) => string;
@@ -459,158 +465,161 @@ const TEXT: { readonly [L in Locale]: HtmlText } = {
     listJoin: "、",
     clauseJoin: "；",
     period: "。",
-    poFailed: "发现证明反例",
-    poExploded: "组合空间超限",
-    poDefined: "已定义",
-    poProven: "全部已证明",
-    poSampled: "已通过采样校验",
-    poNone: "无证明义务",
-    poFailedCount: (n) => `${n} 条反例`,
-    poExplodedCount: (n) => `${n} 条超限`,
-    poProvableCount: (n) => `${n} 条已证`,
-    poMaybeCount: (n) => `${n} 条采样无反例`,
-    poRestCount: (n) => `${n} 条待证`,
-    scenarioKind: { behavior: "正常行为", refusal: "拒绝调用", forbidden: "禁止错误", invariant: "铁律底线", law: "代数定律", witness: "关键场景", violation: "安全违例" },
-    viewStoryboard: "查看故事板 →",
-    gherkinStale: "Gherkin 待更新",
-    gherkinAuthored: "定制 Gherkin · 最新",
-    gherkinDerived: "自动派生 Gherkin",
-    gherkinBackground: "Background · 共同前提",
-    gherkinTitle: (rules, scenarios) => `行为规约 · Gherkin（${rules} 条规则 / ${scenarios} 个场景）`,
-    gherkinSource: "查看标准 .feature 源码",
+    poFailed: uiTerms("zh").verification.failed.label,
+    poExploded: uiTerms("zh").verification.exploded.label,
+    poDefined: uiTerms("zh").verification.none.label,
+    poProven: uiTerms("zh").verification.provable.label,
+    poSampled: uiTerms("zh").verification.sampled.label,
+    poNone: uiTerms("zh").verification.none.label,
+    poFailedCount: (n) => `${n} 条冲突反例`,
+    poExplodedCount: (n) => `${n} 条搜索超限`,
+    poProvableCount: (n) => `${n} 条逻辑证毕`,
+    poMaybeCount: (n) => `${n} 条抽样通过`,
+    poRestCount: (n) => `${n} 条待核验`,
+    scenarioKind: { behavior: "正常行为", refusal: "拒绝调用", forbidden: "禁止错误", invariant: "数据一致性", law: "通用恒等规则", witness: "关键场景", violation: "红线冲突" },
+    viewStoryboard: "查看流程回放 →",
+    gherkinStale: "验收场景待更新",
+    gherkinAuthored: "定制验收场景 · 已同步",
+    gherkinDerived: "自动生成验收场景",
+    gherkinBackground: "共同前提",
+    gherkinRuleBadge: "规则",
+    gherkinTitle: (rules, scenarios) => `业务验收场景（${rules} 条规则 / ${scenarios} 个场景）`,
+    gherkinSource: "查看标准验收脚本（.feature）",
     component: (label) => `所属组件：${label}`,
-    dependsOnContracts: "依赖契约：",
-    stateInvDefault: "状态铁律",
+    dependsOnContracts: "引用规则：",
+    stateInvDefault: uiTerms("zh").common.dataConsistencyRules,
     labelled: (label) => `${label}：`,
-    showStatePredicates: (n) => `查看逐条状态谓词展开（${n} 条）`,
-    stateInvAll: "状态铁律（每一步状态必须同时满足）：",
-    stateInvOne: "状态铁律：",
-    stateHeading: "管辖状态与铁律",
+    showStatePredicates: (n) => `查看逐条规则明细（${n} 条）`,
+    stateInvAll: "数据一致性规则（每一步数据必须同时满足）：",
+    stateInvOne: "数据一致性规则：",
+    stateHeading: "模块数据与一致性规则",
     noParams: "无参数",
     reads: (field) => `读 ${field}`,
     writes: (field) => `写 ${field}`,
     businessNote: "业务说明：",
     precondition: "调用前提：",
-    noPrecondition: "无特殊限制，满足状态铁律时均可调用。",
-    guarantee: "业务承诺：",
-    noGuarantee: "仅声明接口签名与边界，未在此处限制内部结果。",
-    contractCompanion: "具体输入输出例子、拒绝调用反例与错误实现反例",
-    contractCompanionCue: "进入场景举例 →",
-    contractBadge: "契约规则",
-    exported: (n, functions) => `对外提供的 ${n} 个${functions ? "函数" : "操作"}`,
-    noExports: "本模块未导出操作或函数。",
-    viewFullVdm: "查看完整 VDM-SL 原文与证明义务",
-    contractDocTitle: (title) => `契约规则 · ${title}`,
-    dependsOnTheories: "依赖理论：",
-    usedBy: "引用方：",
-    poCounterexamples: (n) => `发现 ${n} 条证明义务反例：`,
+    noPrecondition: "无额外调用前提，数据合法时均可调用。",
+    guarantee: "结果承诺：",
+    noGuarantee: "仅声明接口输入输出边界，未在此处限制内部实现细节。",
+    contractCompanion: "具体输入输出示例、拒绝调用示例与禁止错误示例",
+    contractCompanionCue: "查看操作示例 →",
+    contractBadge: uiTerms("zh").modelTree.moduleRules,
+    exported: (n, functions) => `对外提供的 ${n} 个${functions ? "计算规则" : "业务操作"}`,
+    noExports: "本模块未对外提供操作或计算规则。",
+    viewFullVdm: uiTerms("zh").common.rawDetailsSummary,
+    contractDocTitle: (title) => pageTitles("zh").contract(title),
+    dependsOnTheories: "引用共享规则：",
+    usedBy: "被以下模块引用：",
+    poCounterexamples: (n) => `自动核验发现 ${n} 处规则冲突：`,
+    poExplodedNotice: (n) => `自动核验有 ${n} 项搜索范围超限（未发现冲突）：`,
     counterexampleJoin: "，",
     counterexample: (code) => `（反例：${code}）`,
     exportPublic: "公开",
-    exportStruct: "公开结构",
-    exportOpaque: "不透明",
-    exportInternal: "内部",
-    typeInvariant: "类型不变式：",
-    typesHeading: (n) => `代数类型与不变量（${n}）`,
-    typesDesc: "定义跨契约共享的值空间、记录结构与类型级不变量（无运行时可变状态）。",
-    meaning: "语义说明：",
-    theoryPre: "前置条件：",
-    theoryPost: "后置性质：",
-    reduction: "归约形式：",
-    explicitReduction: "显式纯函数定义（确定性求值）。",
-    fnGuarantee: "函数承诺：",
-    fnSignatureOnly: "仅声明纯函数签名与类型边界。",
+    exportStruct: "公开字段",
+    exportOpaque: "仅暴露类型",
+    exportInternal: "内部使用",
+    typeInvariant: "取值规则：",
+    typesHeading: (n) => `数据类型与取值规则（${n}）`,
+    typesDesc: "定义跨模块共用的数据结构与取值规则（不含可变模块数据）。",
+    meaning: "业务说明：",
+    theoryPre: "调用前提：",
+    theoryPost: "结果承诺：",
+    reduction: "计算方式：",
+    explicitReduction: "固定计算规则（相同输入始终得出相同结果）。",
+    fnGuarantee: "规则承诺：",
+    fnSignatureOnly: "仅声明计算规则的输入输出边界。",
     appliesWhen: "适用前提：",
-    viewLaw: "查看定律签名与条件",
-    lawsHeading: (n) => `代数定律（${n} 条）`,
-    lawsDesc: "以布尔函数加 <code>post RESULT</code> 声明的代数不变量，由 VDMJ QuickCheck 自动抽样证伪。",
-    constantsHeading: (n) => `常量定义（${n}）`,
-    fnsHeading: (n) => `纯函数与归约（${n}）`,
-    noFns: "本理论模块未导出额外归约函数。",
-    viewFullTheory: "查看完整 VDM-SL 理论原文与证明义务",
-    theoryCompanion: "函数的具体输入与结果、拒绝输入反例与错误结果反例",
-    theoryCompanionCue: "进入函数举例 →",
-    theoryBadge: "领域理论 · VDM-SL",
-    theoryDocTitle: (title) => `理论代数 · ${title}`,
+    viewLaw: uiTerms("zh").common.rawDetailsSummary,
+    lawsHeading: (n) => `通用恒等规则（${n} 条）`,
+    lawsDesc: "对任意合法输入始终成立的通用业务规则，由自动核验引擎持续抽样检查。",
+    constantsHeading: (n) => `固定配置与常量（${n}）`,
+    fnsHeading: (n) => `计算规则（${n}）`,
+    noFns: "本模块未对外提供额外计算规则。",
+    viewFullTheory: uiTerms("zh").common.rawDetailsSummary,
+    theoryCompanion: "计算规则的具体输入与结果、拒绝输入示例与错误结果示例",
+    theoryCompanionCue: "查看计算示例 →",
+    theoryBadge: uiTerms("zh").modelTree.sharedRules,
+    theoryDocTitle: (title) => pageTitles("zh").theory(title),
     unchanged: "（不变）",
-    functionExamples: "函数举例",
-    scenarioExamples: "场景举例",
-    backToTheory: "← 返回理论代数",
-    backToContract: "← 返回契约规则",
-    moduleNoExamples: "本模块暂未生成最小例子：",
-    noExamples: "未生成例子：",
+    functionExamples: "计算示例",
+    scenarioExamples: "操作示例",
+    backToTheory: "← 返回共享业务规则",
+    backToContract: "← 返回模块业务规则",
+    moduleNoExamples: "本模块暂未生成具体示例：",
+    noExamples: "未生成示例：",
     anySituation: "满足调用前提的任意情况",
-    contractAllowsAny: (n) => `契约允许以上 ${n} 种结果任选其一，不规定具体选哪种`,
-    freshNote: "「新标识」表示调用前不存在的新身份",
-    noAllowedResult: "在最小例子范围内未找到允许结果",
-    option: (n) => `方案${n}：`,
-    freshId: "（新标识）",
-    alwaysSatisfied: "在最小例子范围内总能满足",
-    refusalExample: (situation) => `反例：${situation}`,
-    noSeparateCounterexample: "在最小例子范围内无单独反例",
-    wrongExample: (situation, wrong) => `被排除的错误做法：${situation}，却${wrong}`,
-    allowedResults: (theory) => `${theory ? "规格允许" : "契约允许"}的结果（每类情况的最小具体例子）`,
+    contractAllowsAny: (n) => `业务规则允许以上 ${n} 种结果任选其一，不限定具体选哪种`,
+    freshNote: `「${uiTerms("zh").common.freshValue}」表示调用前不存在的新值`,
+    noAllowedResult: "在有限示例范围内未找到允许的结果",
+    option: (n) => uiTerms("zh").common.allowedOutcome(n),
+    freshId: `（${uiTerms("zh").common.freshValue}）`,
+    alwaysSatisfied: "在有限示例范围内总能满足",
+    refusalExample: (situation) => `拒绝示例：${situation}`,
+    noSeparateCounterexample: "在有限示例范围内无单独反例",
+    wrongExample: (situation, wrong) => `被禁止的错误结果：${situation}，却${wrong}`,
+    allowedResults: () => "规则允许的结果（每类情况的具体示例）",
     situationHead: "当前情况",
     callHead: "发起调用",
     resultHead: "返回结果",
     hiddenCases: (n) => `另有 ${n} 类细微情况未展开`,
-    refusalsHeading: "什么时候不允许调用（拒绝反例）",
-    noPreconditionDefault: "无前置限制：满足状态铁律时均可调用。",
-    wrongsHeading: "绝不允许的错误做法（后置底线）",
-    explicitFunction: "显式函数：结果由函数体唯一确定。",
-    noPostLimit: "未额外限制后置结果。",
-    viewRawPrePost: "查看原始 pre / post 条件表达式",
-    noViolatingState: "在最小例子范围内未找到违反状态",
-    illegalState: (fields) => `非法状态反例：${fields}`,
-    stateCounterexamplesHeading: "状态铁律反例（绝不允许出现的数据组合）",
-    viewRawInv: "查看原始状态不变式",
-    examplesLead: (theory) => theory ? "用最小具体输入展示每个函数的计算结果或规格允许的全部结果、拒绝条件与错误反例。" : "用最小具体场景展示每个操作的允许结果、拒绝条件与错误反例，帮助无需 VDM 语法也能核对业务边界。",
-    highlightNote: "黄色高亮表示本次调用改写后的新值；",
-    mapsTo: " 表示键值映射",
-    noTheoryFns: "本理论模块没有导出的非定律函数。",
+    refusalsHeading: "什么时候不允许调用（调用前提）",
+    noPreconditionDefault: "无额外调用前提：数据合法时均可调用。",
+    wrongsHeading: "绝不允许的错误结果（结果承诺）",
+    explicitFunction: "固定计算规则：结果由输入唯一确定。",
+    noPostLimit: "未对输出做额外限制。",
+    viewRawPrePost: uiTerms("zh").common.rawDetailsSummary,
+    noViolatingState: "在有限示例范围内未找到违反规则的数据组合",
+    illegalState: (fields) => `非法数据示例：${fields}`,
+    stateCounterexamplesHeading: "数据一致性反例（绝不允许出现的数据组合）",
+    viewRawInv: uiTerms("zh").common.rawDetailsSummary,
+    examplesLead: (theory) => theory ? "用具体输入展示每条计算规则的预期结果、拒绝输入条件与错误结果示例。" : "用具体场景展示每个业务操作的允许结果、拒绝条件与错误结果示例，无需了解技术语法即可核对业务边界。",
+    highlightNote: "黄色高亮表示本次操作改写后的新值；",
+    mapsTo: " 表示对照关系",
+    noTheoryFns: "本模块没有对外提供的计算规则。",
     businessSteps: "业务步骤",
     mayCrash: "（会崩溃重启）",
-    contractChip: (title) => `契约：${title}`,
+    contractChip: (title) => `业务模块：${title}`,
     calls: (contract, ops) => `调用 ${contract}·${ops}`,
     readsContract: (contract) => `读取 ${contract}`,
-    callsPersistent: "调用持久契约",
+    callsPersistent: "调用业务规则模块",
     path: (n, title) => `路径 ${n} · ${title}`,
     steps: (n) => `${n} 步`,
-    faults: "故障扰动（随时可能发生）：",
-    processCrash: "进程中断",
-    guardrail: (n, name) => `底线 ${n}：${name}`,
-    mustHold: "必须在模拟的每一步状态中持续成立。",
-    notSimulated: "待模拟",
-    violationFound: "发现违例 →",
-    passed: "已通过",
-    viewQuintFormula: "查看 Quint 原公式",
-    notSimulatedCondition: "待模拟 · 查看条件",
-    notReachedCondition: "未到达 · 查看条件",
-    notSimulatedYet: "尚未模拟",
-    violationStoryboard: "存在违例 · 查看故事板 →",
-    allPassed: "全部通过模拟检查",
-    setupNotice: (module) => `<strong>如何启用自动模拟与故事板：</strong>在 <code>${module}.qnt</code> 中为每个参与角色补充 <code>pure val participant_&lt;角色名&gt; = Set("动作1", ...)</code> 声明并覆盖全部业务动作；保存后 <code>ssot serve</code> 将自动运行随机模拟并生成故事板。`,
-    coreConcern: "核心担心：",
-    backToWirings: "← 接线总览",
-    contractsInvolved: "涉及契约：",
-    flowHeading: "参与角色与业务流程地图",
-    flowDesc: "按业务路径拆解每一步由谁执行、调用哪个契约；点击任意契约标注进入契约详情。",
-    guardrailsHeading: (n) => `系统绝对不能打破的底线（${n} 条）`,
-    guardrailsSimulated: "由 Quint 随机模拟在每一步状态持续检查。",
-    guardrailsPending: "以下底线已在模型中声明，补充参与者声明后将自动执行模拟校验。",
-    noGuardrails: "本模块未声明安全底线。",
-    coverageHeading: (simulated) => `关键业务场景覆盖（${simulated ? "点击已到达的场景进入极简故事板" : "点击展开各场景的目标条件"}）`,
-    wiringDocTitle: (title) => `流程与底线 · ${title}`,
+    faults: "异常与崩溃（随时可能发生）：",
+    processCrash: "进程崩溃重启",
+    guardrail: (n, name) => `${uiTerms("zh").common.businessRedLine} ${n}：${name}`,
+    mustHold: "必须在协作流程的每一步中持续成立。",
+    notSimulated: "待推演",
+    violationFound: "触发红线冲突 →",
+    passed: "推演未发现冲突",
+    viewQuintFormula: uiTerms("zh").common.rawDetailsSummary,
+    notSimulatedCondition: "待推演 · 查看条件",
+    notReachedCondition: "推演未复现 · 查看条件",
+    notSimulatedYet: "尚未推演",
+    violationStoryboard: "触发业务红线冲突 · 查看违规回放 →",
+    allPassed: "全部红线规则通过推演",
+    setupNotice: () => "<strong>如何启用自动推演与流程回放：</strong>补充本流程各参与者的动作归属配置后，保存设计即可自动运行推演并生成流程回放。",
+    coreConcern: "核心关注风险：",
+    backToWirings: "← 返回多方协作流程",
+    contractsInvolved: "涉及业务模块：",
+    flowHeading: "参与者与协作步骤",
+    flowDesc: "按业务路径拆解每一步由谁执行、调用哪个业务规则模块；点击任意模块标签可查看其详细规则。",
+    guardrailsHeading: (n) => `${uiTerms("zh").common.businessRedLine}（${n} 条）`,
+    guardrailsSimulated: "已由自动推演引擎在每一步持续检查。",
+    guardrailsPending: "以下业务红线规则已记录，补充参与者配置后将自动执行推演核验。",
+    noGuardrails: "本流程未声明业务红线规则。",
+    coverageHeading: (simulated) => `关键业务场景（${simulated ? "点击已复现的场景进入流程回放" : "点击展开各场景的目标条件"}）`,
+    wiringDocTitle: (title) => pageTitles("zh").wiring(title),
     stepHead: "步",
-    persistentContract: "持久化契约",
+    persistentContract: uiTerms("zh").common.businessModule,
     crashLane: "会崩溃重启",
-    participantLane: "参与角色",
-    keyStateChanges: "关键状态变化",
+    participantLane: "参与者",
+    keyStateChanges: "关键数据变化",
     highlightStep: "黄色高亮为本步变更",
     folded: (count, first, last, names) => `已折叠 ${count} 步无关步骤（原第 ${first}${last !== null ? `–${last}` : ""} 步：${names}）`,
     stateKey: (label) => `${label}：`,
     initialState: "初始状态",
-    restart: (lane, from, to) => `${lane} 崩溃重启：运行 #${from} → #${to}`,
+    restart: (lane, from, to) => `${lane} 崩溃重启（${uiTerms("zh").common.runNumber(from)} → ${uiTerms("zh").common.runNumber(to)}）`,
+    actorWithRun: (name, run) => (run ? `${name}（${uiTerms("zh").common.runNumber(run)}）` : name),
     crashEffect: (note) => `（${note}）`,
     processRestart: (action) => `${action}（进程重启）`,
     returns: (value) => `返回：${value}`,
@@ -618,183 +627,186 @@ const TEXT: { readonly [L in Locale]: HtmlText } = {
     inFlight: (from, to, label, stale) => `仍在网络中尚未送达：${from} → ${to}（${label}）${stale !== null ? ` · ${stale}` : ""}`,
     focus: (names) => `聚焦对象：${names}`,
     autoFolded: (n) => `已自动折叠 ${n} 步无关步骤`,
-    backToWiring: "← 返回流程与底线",
-    violationBadge: "违例故事板 · 安全底线被打破",
-    witnessBadge: "场景故事板 · 已验证可到达",
-    viewSimulationSource: (source) => `查看原始模拟来源与底层步序（${source}）`,
-    targetFormula: (formula) => `目标公式：${formula}`,
+    backToWiring: "← 返回协作流程",
+    violationBadge: "违规回放 · 触发业务红线冲突",
+    witnessBadge: "场景回放 · 已复现",
+    viewSimulationSource: () => uiTerms("zh").common.rawDetailsSummary,
+    targetFormula: (formula) => `目标条件：${formula}`,
     keySteps: (steps) => `关键步序：${steps}`,
-    traceDocTitle: (violation, title) => `${violation ? "违例" : "场景"} · ${title}`,
-    participantsMissing: "待补充参与者声明",
-    indexViolation: "发现违例",
-    indexAllPassed: "底线全部通过",
+    traceDocTitle: (violation, title) => violation ? pageTitles("zh").violationTrace(title) : pageTitles("zh").witnessTrace(title),
+    participantsMissing: "待补充参与者配置",
+    indexViolation: "触发红线冲突",
+    indexAllPassed: "红线规则全部通过",
     stepCount: (n) => `${n} 个步骤`,
-    guardrailCount: (n) => `${n} 条底线`,
+    guardrailCount: (n) => `${n} 条红线规则`,
     scenarioCount: (n) => `${n} 个关键场景`,
-    openFlow: "进入流程与底线 →",
-    indexHeading: "并发与跨组件协作清单",
-    indexLead: "每张接线图围绕一个具体并发或崩溃担心展开，点击任意卡片进入对应的角色流程地图、安全底线与场景故事板。",
-    indexBadge: "接线总览 · Quint",
-    wiringTotal: (n) => `共 ${n} 张接线图`,
-    indexDocTitle: "接线总览",
+    openFlow: "查看协作流程 →",
+    indexHeading: pageTitles("zh").wirings,
+    indexLead: "每条协作流程围绕一个具体的并发或故障风险展开，点击任意卡片进入参与者步骤、业务红线规则与流程回放。",
+    indexBadge: pageTitles("zh").wirings,
+    wiringTotal: (n) => `共 ${n} 条协作流程`,
+    indexDocTitle: pageTitles("zh").wirings,
   },
   en: {
     htmlLang: "en",
     listJoin: ", ",
     clauseJoin: "; ",
     period: ".",
-    poFailed: "Proof counterexample found",
-    poExploded: "Search space exceeded",
-    poDefined: "Defined",
-    poProven: "All proven",
-    poSampled: "Passed sampling checks",
-    poNone: "No proof obligations",
-    poFailedCount: (n) => count(n, "counterexample", "counterexamples"),
+    poFailed: uiTerms("en").verification.failed.label,
+    poExploded: uiTerms("en").verification.exploded.label,
+    poDefined: uiTerms("en").verification.none.label,
+    poProven: uiTerms("en").verification.provable.label,
+    poSampled: uiTerms("en").verification.sampled.label,
+    poNone: uiTerms("en").verification.none.label,
+    poFailedCount: (n) => count(n, "conflict counterexample", "conflict counterexamples"),
     poExplodedCount: (n) => `${n} over the search limit`,
-    poProvableCount: (n) => `${n} proven`,
-    poMaybeCount: (n) => `${n} with no counterexample in sampling`,
+    poProvableCount: (n) => `${n} fully verified`,
+    poMaybeCount: (n) => `${n} passed sampled checks`,
     poRestCount: (n) => `${n} pending`,
-    scenarioKind: { behavior: "Normal behavior", refusal: "Refused call", forbidden: "Forbidden mistake", invariant: "Invariant", law: "Algebraic law", witness: "Key scenario", violation: "Safety violation" },
-    viewStoryboard: "View storyboard →",
-    gherkinStale: "Gherkin out of date",
-    gherkinAuthored: "Custom Gherkin · up to date",
-    gherkinDerived: "Auto-derived Gherkin",
-    gherkinBackground: "Background · shared preconditions",
-    gherkinTitle: (rules, scenarios) => `Behavior specification · Gherkin (${count(rules, "rule", "rules")} / ${count(scenarios, "scenario", "scenarios")})`,
-    gherkinSource: "View the standard .feature source",
+    scenarioKind: { behavior: "Normal behavior", refusal: "Refused call", forbidden: "Forbidden mistake", invariant: "Data consistency", law: "Always-true rule", witness: "Key scenario", violation: "Red-line conflict" },
+    viewStoryboard: "View replay →",
+    gherkinStale: "Scenarios need update",
+    gherkinAuthored: "Custom scenarios · synced",
+    gherkinDerived: "Auto-derived scenarios",
+    gherkinBackground: "Shared prerequisites",
+    gherkinRuleBadge: "Rule",
+    gherkinTitle: (rules, scenarios) => `Acceptance scenarios (${count(rules, "rule", "rules")} / ${count(scenarios, "scenario", "scenarios")})`,
+    gherkinSource: "View standard .feature script",
     component: (label) => `Component: ${label}`,
-    dependsOnContracts: "Depends on contracts:",
-    stateInvDefault: "State invariant",
+    dependsOnContracts: "References rules:",
+    stateInvDefault: uiTerms("en").common.dataConsistencyRules,
     labelled: (label) => `${label}: `,
-    showStatePredicates: (n) => `Show each state predicate (${n})`,
-    stateInvAll: "State invariants (every state must satisfy all of them): ",
-    stateInvOne: "State invariant: ",
-    stateHeading: "Governed state and invariants",
+    showStatePredicates: (n) => `Show individual rule details (${n})`,
+    stateInvAll: "Data consistency rules (stored data must satisfy all of them): ",
+    stateInvOne: "Data consistency rules: ",
+    stateHeading: "Stored data and consistency rules",
     noParams: "no parameters",
     reads: (field) => `reads ${field}`,
     writes: (field) => `writes ${field}`,
     businessNote: "Business note: ",
-    precondition: "Precondition: ",
-    noPrecondition: "No special restriction; callable whenever the state invariant holds.",
-    guarantee: "Guarantee: ",
-    noGuarantee: "Declares only the interface signature and boundaries; the result is not constrained here.",
-    contractCompanion: "Concrete input/output examples, refused-call counterexamples and wrong-implementation counterexamples",
-    contractCompanionCue: "Open scenario examples →",
-    contractBadge: "Contract rules",
-    exported: (n, functions) => `${n} exported ${functions ? (n === 1 ? "function" : "functions") : (n === 1 ? "operation" : "operations")}`,
-    noExports: "This module exports no operations or functions.",
-    viewFullVdm: "View the full VDM-SL source and proof obligations",
-    contractDocTitle: (title) => `Contract rules · ${title}`,
-    dependsOnTheories: "Depends on theories:",
-    usedBy: "Used by:",
-    poCounterexamples: (n) => `Found ${count(n, "proof obligation counterexample", "proof obligation counterexamples")}: `,
+    precondition: "Call prerequisites: ",
+    noPrecondition: "No extra call prerequisites; callable whenever stored data is valid.",
+    guarantee: "Guaranteed outcome: ",
+    noGuarantee: "Declares only the interface signature and boundaries; internal details are not constrained here.",
+    contractCompanion: "Concrete input/output examples, refused-call examples and forbidden-error examples",
+    contractCompanionCue: "View operation examples →",
+    contractBadge: uiTerms("en").modelTree.moduleRules,
+    exported: (n, functions) => `${n} exported ${functions ? (n === 1 ? "calculation rule" : "calculation rules") : (n === 1 ? "business operation" : "business operations")}`,
+    noExports: "This module exports no operations or calculation rules.",
+    viewFullVdm: uiTerms("en").common.rawDetailsSummary,
+    contractDocTitle: (title) => pageTitles("en").contract(title),
+    dependsOnTheories: "References shared rules:",
+    usedBy: "Referenced by:",
+    poCounterexamples: (n) => `Automated checks found ${count(n, "rule conflict", "rule conflicts")}: `,
+    poExplodedNotice: (n) => `Automated checks hit the search limit on ${count(n, "item", "items")} (no conflict found): `,
     counterexampleJoin: ", ",
     counterexample: (code) => ` (counterexample: ${code})`,
     exportPublic: "Public",
-    exportStruct: "Public structure",
-    exportOpaque: "Opaque",
+    exportStruct: "Public fields",
+    exportOpaque: "Type only",
     exportInternal: "Internal",
-    typeInvariant: "Type invariant: ",
-    typesHeading: (n) => `Algebraic types and invariants (${n})`,
-    typesDesc: "Defines the value spaces, record structures and type-level invariants shared across contracts (no mutable runtime state).",
-    meaning: "Meaning: ",
-    theoryPre: "Precondition: ",
-    theoryPost: "Postcondition: ",
-    reduction: "Reduction: ",
-    explicitReduction: "Explicit pure function definition (deterministic evaluation).",
-    fnGuarantee: "Function guarantee: ",
-    fnSignatureOnly: "Declares only the pure function signature and type boundaries.",
+    typeInvariant: "Value rules: ",
+    typesHeading: (n) => `Data types and value rules (${n})`,
+    typesDesc: "Defines the shared data structures and value rules used across modules (no mutable stored data).",
+    meaning: "Business note: ",
+    theoryPre: "Call prerequisites: ",
+    theoryPost: "Guaranteed outcome: ",
+    reduction: "Calculation mode: ",
+    explicitReduction: "Fixed calculation rule (same inputs always produce the same output).",
+    fnGuarantee: "Rule guarantee: ",
+    fnSignatureOnly: "Declares only the input and output boundaries.",
     appliesWhen: "Applies when: ",
-    viewLaw: "View the law signature and conditions",
-    lawsHeading: (n) => `Algebraic laws (${n})`,
-    lawsDesc: "Algebraic invariants declared as boolean functions with <code>post RESULT</code>; VDMJ QuickCheck tries to falsify them by automatic sampling.",
+    viewLaw: uiTerms("en").common.rawDetailsSummary,
+    lawsHeading: (n) => `Always-true rules (${n})`,
+    lawsDesc: "General business rules that must hold for all valid inputs, continuously checked by automated sampling.",
     constantsHeading: (n) => `Constants (${n})`,
-    fnsHeading: (n) => `Pure functions and reductions (${n})`,
-    noFns: "This theory module exports no further reduction functions.",
-    viewFullTheory: "View the full VDM-SL theory source and proof obligations",
-    theoryCompanion: "Concrete function inputs and results, refused-input counterexamples and wrong-result counterexamples",
-    theoryCompanionCue: "Open function examples →",
-    theoryBadge: "Domain theory · VDM-SL",
-    theoryDocTitle: (title) => `Theory algebra · ${title}`,
+    fnsHeading: (n) => `Calculation rules (${n})`,
+    noFns: "This module exports no additional calculation rules.",
+    viewFullTheory: uiTerms("en").common.rawDetailsSummary,
+    theoryCompanion: "Concrete calculation inputs and results, refused-input examples and forbidden-result examples",
+    theoryCompanionCue: "View calculation examples →",
+    theoryBadge: uiTerms("en").modelTree.sharedRules,
+    theoryDocTitle: (title) => pageTitles("en").theory(title),
     unchanged: " (unchanged)",
-    functionExamples: "Function examples",
-    scenarioExamples: "Scenario examples",
-    backToTheory: "← Back to theory algebra",
-    backToContract: "← Back to contract rules",
-    moduleNoExamples: "No minimal examples were generated for this module yet: ",
+    functionExamples: "Calculation examples",
+    scenarioExamples: "Operation examples",
+    backToTheory: "← Back to shared rules",
+    backToContract: "← Back to module rules",
+    moduleNoExamples: "No concrete examples were generated for this module yet: ",
     noExamples: "No examples generated: ",
-    anySituation: "Any situation that satisfies the precondition",
-    contractAllowsAny: (n) => `The contract allows any one of the ${n} results above, without saying which`,
-    freshNote: "“new id” marks an identity that did not exist before the call",
-    noAllowedResult: "No allowed result found within the minimal example range",
-    option: (n) => `Option ${n}: `,
-    freshId: " (new id)",
-    alwaysSatisfied: "Always satisfied within the minimal example range",
-    refusalExample: (situation) => `Counterexample: ${situation}`,
-    noSeparateCounterexample: "No separate counterexample within the minimal example range",
-    wrongExample: (situation, wrong) => `Excluded wrong behavior: ${situation}, but ${wrong}`,
-    allowedResults: (theory) => `Results the ${theory ? "specification" : "contract"} allows (the smallest concrete example of each kind of situation)`,
+    anySituation: "Any situation that satisfies the call prerequisites",
+    contractAllowsAny: (n) => `The business rules allow any one of the ${n} outcomes above without fixing which`,
+    freshNote: `“${uiTerms("en").common.freshValue}” marks a value that did not exist before the call`,
+    noAllowedResult: "No allowed outcome found within the example range",
+    option: (n) => uiTerms("en").common.allowedOutcome(n),
+    freshId: ` (${uiTerms("en").common.freshValue})`,
+    alwaysSatisfied: "Always satisfied within the example range",
+    refusalExample: (situation) => `Refusal example: ${situation}`,
+    noSeparateCounterexample: "No separate counterexample within the example range",
+    wrongExample: (situation, wrong) => `Forbidden wrong outcome: ${situation}, but ${wrong}`,
+    allowedResults: () => "Allowed outcomes (smallest concrete example for each case)",
     situationHead: "Situation",
     callHead: "Call",
     resultHead: "Result",
     hiddenCases: (n) => `${count(n, "more subtle case", "more subtle cases")} not expanded`,
-    refusalsHeading: "When the call is refused (refusal counterexamples)",
-    noPreconditionDefault: "No precondition: callable whenever the state invariant holds.",
-    wrongsHeading: "Wrong behavior that is never allowed (postcondition guardrails)",
-    explicitFunction: "Explicit function: the body determines the result uniquely.",
-    noPostLimit: "No further constraint on the result.",
-    viewRawPrePost: "View the raw pre / post condition expressions",
-    noViolatingState: "No violating state found within the minimal example range",
-    illegalState: (fields) => `Illegal state counterexample: ${fields}`,
-    stateCounterexamplesHeading: "State invariant counterexamples (data combinations that must never occur)",
-    viewRawInv: "View the raw state invariant",
-    examplesLead: (theory) => theory ? "Shows, with the smallest concrete inputs, each function's computed result or every result the specification allows, its refusal conditions and wrong-result counterexamples." : "Shows, with the smallest concrete scenarios, each operation's allowed results, refusal conditions and wrong-behavior counterexamples, so business boundaries can be checked without reading VDM.",
-    highlightNote: "Yellow highlights mark values this call rewrote; ",
+    refusalsHeading: "When the call is refused (call prerequisites)",
+    noPreconditionDefault: "No extra call prerequisites: callable whenever stored data is valid.",
+    wrongsHeading: "Forbidden wrong outcomes (guaranteed outcome)",
+    explicitFunction: "Fixed calculation rule: the result is uniquely determined by the inputs.",
+    noPostLimit: "No further constraint on the output.",
+    viewRawPrePost: uiTerms("en").common.rawDetailsSummary,
+    noViolatingState: "No violating data combination found within the example range",
+    illegalState: (fields) => `Invalid data example: ${fields}`,
+    stateCounterexamplesHeading: "Data consistency counterexamples (combinations that must never occur)",
+    viewRawInv: uiTerms("en").common.rawDetailsSummary,
+    examplesLead: (theory) => theory ? "Shows, with concrete inputs, each calculation rule's expected output, refusal conditions and forbidden-result examples." : "Shows, with concrete scenarios, each business operation's allowed outcomes, refusal conditions and forbidden-error examples without needing technical syntax.",
+    highlightNote: "Yellow highlights mark values rewritten by this operation; ",
     mapsTo: " maps a key to a value",
-    noTheoryFns: "This theory module exports no functions other than laws.",
+    noTheoryFns: "This module exports no calculation rules.",
     businessSteps: "Business steps",
     mayCrash: " (may crash and restart)",
-    contractChip: (title) => `Contract: ${title}`,
+    contractChip: (title) => `Module: ${title}`,
     calls: (contract, ops) => `Calls ${contract} · ${ops}`,
     readsContract: (contract) => `Reads ${contract}`,
-    callsPersistent: "Calls a persistent contract",
+    callsPersistent: "Calls module business rules",
     path: (n, title) => `Path ${n} · ${title}`,
     steps: (n) => count(n, "step", "steps"),
-    faults: "Faults (may happen at any time): ",
-    processCrash: "Process crash",
-    guardrail: (n, name) => `Guardrail ${n}: ${name}`,
-    mustHold: "Must hold in every state of the simulation.",
+    faults: "Faults and crashes (may happen at any time): ",
+    processCrash: "Process crash & restart",
+    guardrail: (n, name) => `${uiTerms("en").common.businessRedLine} ${n}: ${name}`,
+    mustHold: "Must hold at every step of the flow.",
     notSimulated: "Not simulated",
-    violationFound: "Violation found →",
-    passed: "Passed",
-    viewQuintFormula: "View the Quint formula",
+    violationFound: "Red-line conflict →",
+    passed: "No conflict found",
+    viewQuintFormula: uiTerms("en").common.rawDetailsSummary,
     notSimulatedCondition: "Not simulated · view condition",
-    notReachedCondition: "Not reached · view condition",
+    notReachedCondition: "Not reproduced · view condition",
     notSimulatedYet: "Not simulated yet",
-    violationStoryboard: "Violation found · view storyboard →",
-    allPassed: "All simulation checks passed",
-    setupNotice: (module) => `<strong>How to enable automatic simulation and storyboards: </strong>in <code>${module}.qnt</code>, add a <code>pure val participant_&lt;role&gt; = Set("action1", ...)</code> declaration for each participant so that together they cover every business action; after you save, <code>ssot serve</code> runs a random simulation and builds the storyboards.`,
-    coreConcern: "Core concern: ",
-    backToWirings: "← Wirings overview",
-    contractsInvolved: "Contracts involved:",
-    flowHeading: "Participants and business flow map",
-    flowDesc: "Breaks each business path into steps, showing who performs each one and which contract it calls; click any contract tag to open its details.",
-    guardrailsHeading: (n) => `Guardrails the system must never break (${n})`,
-    guardrailsSimulated: "Checked in every state by Quint random simulation.",
-    guardrailsPending: "These guardrails are declared in the model; simulation checks run automatically once participant declarations are added.",
-    noGuardrails: "This module declares no safety guardrails.",
-    coverageHeading: (simulated) => `Key business scenario coverage (${simulated ? "click a reached scenario to open its minimal storyboard" : "click a scenario to expand its target condition"})`,
-    wiringDocTitle: (title) => `Flow and guardrails · ${title}`,
+    violationStoryboard: "Red-line conflict · view violation replay →",
+    allPassed: "All red-line rules passed",
+    setupNotice: () => "<strong>How to enable automatic simulation and replays:</strong> assign participant ownership for the flow's actions and save the design to generate automatic replays.",
+    coreConcern: "Core risk: ",
+    backToWirings: "← Collaboration flows",
+    contractsInvolved: "Modules involved:",
+    flowHeading: "Participants and collaboration steps",
+    flowDesc: "Breaks each business path into steps showing who acts and which rule module is called; click a module tag to open its details.",
+    guardrailsHeading: (n) => `${uiTerms("en").common.businessRedLine}s (${n})`,
+    guardrailsSimulated: "Continuously checked at every step by the simulation engine.",
+    guardrailsPending: "These red-line rules are recorded; automatic simulation runs once participant assignments are configured.",
+    noGuardrails: "This flow declares no red-line rules.",
+    coverageHeading: (simulated) => `Key business scenarios (${simulated ? "click a reproduced scenario to open its replay" : "click a scenario to view its target condition"})`,
+    wiringDocTitle: (title) => pageTitles("en").wiring(title),
     stepHead: "Step",
-    persistentContract: "Persistent contract",
+    persistentContract: uiTerms("en").common.businessModule,
     crashLane: "May crash and restart",
     participantLane: "Participant",
-    keyStateChanges: "Key state changes",
+    keyStateChanges: "Key data changes",
     highlightStep: "Yellow marks this step's changes",
     folded: (n, first, last, names) => `Folded ${count(n, "unrelated step", "unrelated steps")} (original ${last !== null ? `steps ${first}–${last}` : `step ${first}`}: ${names})`,
     stateKey: (label) => `${label}:`,
     initialState: "Initial state",
-    restart: (lane, from, to) => `${lane} crashed and restarted: run #${from} → #${to}`,
+    restart: (lane, from, to) => `${lane} crashed and restarted (${uiTerms("en").common.runNumber(from)} → ${uiTerms("en").common.runNumber(to)})`,
+    actorWithRun: (name, run) => (run ? `${name} (${uiTerms("en").common.runNumber(run)})` : name),
     crashEffect: (note) => ` (${note})`,
     processRestart: (action) => `${action} (process restart)`,
     returns: (value) => `Returns: ${value}`,
@@ -802,25 +814,25 @@ const TEXT: { readonly [L in Locale]: HtmlText } = {
     inFlight: (from, to, label, stale) => `Still in the network, not yet delivered: ${from} → ${to} (${label})${stale !== null ? ` · ${stale}` : ""}`,
     focus: (names) => `Focus: ${names}`,
     autoFolded: (n) => `Auto-folded ${count(n, "unrelated step", "unrelated steps")}`,
-    backToWiring: "← Back to flow and guardrails",
-    violationBadge: "Violation storyboard · a safety guardrail was broken",
-    witnessBadge: "Scenario storyboard · verified reachable",
-    viewSimulationSource: (source) => `View the raw simulation source and step sequence (${source})`,
-    targetFormula: (formula) => `Target formula: ${formula}`,
+    backToWiring: "← Back to collaboration flow",
+    violationBadge: "Violation replay · red-line conflict triggered",
+    witnessBadge: "Scenario replay · reproduced",
+    viewSimulationSource: () => uiTerms("en").common.rawDetailsSummary,
+    targetFormula: (formula) => `Target condition: ${formula}`,
     keySteps: (steps) => `Key steps: ${steps}`,
-    traceDocTitle: (violation, title) => `${violation ? "Violation" : "Scenario"} · ${title}`,
-    participantsMissing: "Participant declarations missing",
-    indexViolation: "Violation found",
-    indexAllPassed: "All guardrails passed",
+    traceDocTitle: (violation, title) => violation ? pageTitles("en").violationTrace(title) : pageTitles("en").witnessTrace(title),
+    participantsMissing: "Participant config missing",
+    indexViolation: "Red-line conflict",
+    indexAllPassed: "All red-line rules passed",
     stepCount: (n) => count(n, "step", "steps"),
-    guardrailCount: (n) => count(n, "guardrail", "guardrails"),
+    guardrailCount: (n) => count(n, "red-line rule", "red-line rules"),
     scenarioCount: (n) => count(n, "key scenario", "key scenarios"),
-    openFlow: "Open flow and guardrails →",
-    indexHeading: "Concurrency and cross-component collaboration",
-    indexLead: "Each wiring centers on one concrete concurrency or crash concern; click a card to open its participant flow map, safety guardrails and scenario storyboards.",
-    indexBadge: "Wirings overview · Quint",
-    wiringTotal: (n) => `${count(n, "wiring", "wirings")} in total`,
-    indexDocTitle: "Wirings overview",
+    openFlow: "Open collaboration flow →",
+    indexHeading: pageTitles("en").wirings,
+    indexLead: "Each collaboration flow centers on one concrete concurrency or crash risk; click a card to inspect participant steps, red-line rules and flow replays.",
+    indexBadge: pageTitles("en").wirings,
+    wiringTotal: (n) => `${count(n, "collaboration flow", "collaboration flows")} in total`,
+    indexDocTitle: pageTitles("en").wirings,
   },
 };
 
@@ -843,12 +855,17 @@ body { width: ${width}px; }
   return { width, height: estimatedHeight, html, body };
 }
 
-function poBadge(t: HtmlText, obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
-  if (obligations.some((o) => o.status === "FAILED")) return { text: t.poFailed, cls: "badge-danger" };
-  if (obligations.some((o) => o.status === "EXPLODED")) return { text: t.poExploded, cls: "badge-danger" };
-  if (obligations.length === 0) return { text: t.poDefined, cls: "badge-neutral" };
-  if (obligations.every((o) => o.status === "PROVABLE")) return { text: t.poProven, cls: "badge-ok" };
-  return { text: t.poSampled, cls: "badge-ok" };
+function poBadge(locale: Locale, obligations: readonly BoxObligation[]): { readonly text: string; readonly cls: string } {
+  const display = summarizePoVerification(locale, obligations);
+  const cls =
+    display.tone === "red"
+      ? "badge-danger"
+      : display.tone === "amber"
+        ? "badge-warn"
+        : display.tone === "green"
+          ? "badge-ok"
+          : "badge-neutral";
+  return { text: display.label, cls };
 }
 
 function poTextSummary(t: HtmlText, obligations: readonly BoxObligation[]): string {
@@ -880,11 +897,11 @@ function gherkinKindMeta(t: HtmlText, kind: GherkinScenarioKind): { readonly lab
   }
 }
 
-function gherkinScenarioHtml(t: HtmlText, sc: WorkbenchGherkinScenario): string {
+function gherkinScenarioHtml(locale: Locale, t: HtmlText, sc: WorkbenchGherkinScenario): string {
   const meta = gherkinKindMeta(t, sc.kind);
   const stepsHtml = sc.steps.map((st) => {
     const kwCls = `gh-kw-${st.keyword.toLowerCase()}`;
-    return `<li class="gh-step"><span class="gh-kw ${kwCls}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`;
+    return `<li class="gh-step"><span class="gh-kw ${kwCls}">${esc(humanGherkinStep(locale, st.keyword))}</span><span class="gh-step-text">${esc(st.text)}</span></li>`;
   }).join("");
   const traceBtn = sc.traceDiagramId !== null
     ? `<span class="badge badge-behavior drill-link" role="button" tabindex="0" data-open="${esc(sc.traceDiagramId)}">${t.viewStoryboard}</span>`
@@ -898,7 +915,7 @@ function gherkinScenarioHtml(t: HtmlText, sc: WorkbenchGherkinScenario): string 
   </div>`;
 }
 
-function gherkinCardHtml(t: HtmlText, gherkin: WorkbenchGherkinFeature | null | undefined): string {
+function gherkinCardHtml(locale: Locale, t: HtmlText, gherkin: WorkbenchGherkinFeature | null | undefined): string {
   if (!gherkin || gherkin.rules.length === 0) return "";
   const scenarioTotal = gherkin.rules.reduce((sum, r) => sum + r.scenarios.length, 0);
   const sourceBadge = gherkin.source === "authored"
@@ -908,18 +925,16 @@ function gherkinCardHtml(t: HtmlText, gherkin: WorkbenchGherkinFeature | null | 
     : `<span class="badge badge-neutral">${t.gherkinDerived}</span>`;
   const bgHtml = gherkin.background.length > 0
     ? `<div class="gh-bg"><div class="section-label" style="margin:0">${t.gherkinBackground}</div><ul class="gh-steps">${gherkin.background.map((st) =>
-        `<li class="gh-step"><span class="gh-kw gh-kw-${st.keyword.toLowerCase()}">${esc(st.keyword)}</span><span class="gh-step-text">${esc(st.text)}</span></li>`,
+        `<li class="gh-step"><span class="gh-kw gh-kw-${st.keyword.toLowerCase()}">${esc(humanGherkinStep(locale, st.keyword))}</span><span class="gh-step-text">${esc(st.text)}</span></li>`,
       ).join("")}</ul></div>`
     : "";
   const rulesHtml = gherkin.rules.map((r) => {
-    const srcChips = r.sourceKeys.map((k) => `<span class="gh-source-chip">${esc(k)}</span>`).join("");
     return `<div class="gh-rule">
       <div class="gh-rule-head">
-        <h3 class="gh-rule-title"><span class="gh-rule-label">Rule</span><span>${esc(r.title)}</span></h3>
-        ${srcChips ? `<div class="tag-row">${srcChips}</div>` : ""}
+        <h3 class="gh-rule-title"><span class="gh-rule-label">${esc(t.gherkinRuleBadge)}</span><span>${esc(r.title)}</span></h3>
       </div>
       ${r.description ? `<p class="gh-rule-desc">${esc(r.description)}</p>` : ""}
-      <div class="gh-scenarios">${r.scenarios.map((sc) => gherkinScenarioHtml(t, sc)).join("")}</div>
+      <div class="gh-scenarios">${r.scenarios.map((sc) => gherkinScenarioHtml(locale, t, sc)).join("")}</div>
     </div>`;
   }).join("");
   return `<section class="card" id="node-gherkin" data-node="gherkin">
@@ -984,7 +999,7 @@ export function contractSummaryHtml(
 
   let stateSection = "";
   if (box.state !== null && stateDef?.category === "state") {
-    const stateBadge = poBadge(t, box.state.obligations);
+    const stateBadge = poBadge(locale, box.state.obligations);
     const aliases = stateDef.inv !== null ? extractStateBinderAliases(stateDef.inv.pattern, stateDef.fields.map((f) => f.name)) : new Map<string, string>();
     const fieldCards = stateDef.fields.map((f) => {
       const label = glossary.fields.get(f.name);
@@ -1090,7 +1105,7 @@ export function contractSummaryHtml(
     </div>`
     : "";
 
-  const gherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(t, options.gherkin) : "";
+  const gherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(locale, t, options.gherkin) : "";
   const body = `
     <header class="header">
       <h1 class="title">${titleWithId(glossary.moduleTitle, box.module)}</h1>
@@ -1151,8 +1166,9 @@ export function theorySummaryHtml(
   );
 
   const moduleBoxPOs: BoxObligation[] = obligations.map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
-  const overallPO = poBadge(t, moduleBoxPOs);
-  const failedPOs = obligations.filter((o) => o.status === "FAILED" || o.status === "EXPLODED");
+  const overallPO = poBadge(locale, moduleBoxPOs);
+  const failedPOs = obligations.filter((o) => o.status === "FAILED");
+  const explodedPOs = obligations.filter((o) => o.status === "EXPLODED" || o.status === "TIMEOUT");
 
   const depText = imports.length > 0
     ? `<span>·</span><span>${t.dependsOnTheories}</span>${imports.map((i) => `<span class="badge badge-theory drill-link" role="button" tabindex="0" data-open="theory:${esc(i.module)}">${esc(i.title)} ↗</span>`).join("")}`
@@ -1166,11 +1182,11 @@ export function theorySummaryHtml(
       }).join("")}`
     : "";
 
-  const failedCard = failedPOs.length > 0
-    ? `<section class="card"><div class="rule-callout"><strong>${t.poCounterexamples(failedPOs.length)}</strong><ul>${failedPOs.map((po) => {
+  const failedCard = failedPOs.length > 0 || explodedPOs.length > 0
+    ? `<section class="card">${failedPOs.length > 0 ? `<div class="rule-callout"><strong>${t.poCounterexamples(failedPOs.length)}</strong><ul>${failedPOs.map((po) => {
         const ce = Object.entries(po.counterexample).map(([k, v]) => `${k} = ${v}`).join(t.counterexampleJoin);
-        return `<li>#${po.number} ${esc(po.kind)} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}${ce ? t.counterexample(`<code>${esc(ce)}</code>`) : ""}</li>`;
-      }).join("")}</ul></div></section>`
+        return `<li>${esc(humanPoKind(locale, po.kind))} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}${ce ? t.counterexample(`<code>${esc(ce)}</code>`) : ""}</li>`;
+      }).join("")}</ul></div>` : ""}${explodedPOs.length > 0 ? `<div class="invariant-callout"><strong>${t.poExplodedNotice(explodedPOs.length)}</strong><ul>${explodedPOs.map((po) => `<li>${esc(humanPoKind(locale, po.kind))} · ${esc(po.name)}${po.message ? ` — ${esc(po.message)}` : ""}</li>`).join("")}</ul></div>` : ""}</section>`
     : "";
 
   const ownTypeNodes = types.nodes.filter((n) => n.module === module.name && n.category === "type");
@@ -1248,7 +1264,7 @@ export function theorySummaryHtml(
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
     const preSentences = port.pre !== null ? plainVdmClauses(locale, port.pre.text, env) : [];
     const postSentences = port.post !== null ? plainVdmClauses(locale, port.post.text, env) : [];
-    const fnPO = poBadge(t, port.obligations);
+    const fnPO = poBadge(locale, port.obligations);
 
     const bullets: string[] = [];
     if (info?.description) bullets.push(`<li><strong>${t.meaning}</strong>${esc(info.description)}</li>`);
@@ -1272,10 +1288,11 @@ export function theorySummaryHtml(
     const info = glossary.callables.get(law.name);
     const lawTitle = info?.title ?? law.name;
     const tpSuffix = formatTypeParams(law.typeParams);
-    const hasFailed = law.obligations.some((o) => o.status === "FAILED" || o.status === "EXPLODED");
+    const hasFailed = law.obligations.some((o) => o.status === "FAILED");
+    const hasExploded = law.obligations.some((o) => o.status === "EXPLODED" || o.status === "TIMEOUT");
     const hasChecked = law.obligations.some((o) => o.status === "PROVABLE" || o.status === "MAYBE");
-    const cardCls = hasFailed ? " failed" : hasChecked ? " passed" : " pending";
-    const badge = poBadge(t, law.obligations);
+    const cardCls = hasFailed ? " failed" : hasExploded ? " warning" : hasChecked ? " passed" : " pending";
+    const badge = poBadge(locale, law.obligations);
     const env = { glossary, aliases: new Map<string, string>(), resultName: def?.result.name ?? null };
     const preSentences = law.pre !== null ? plainVdmClauses(locale, law.pre.text, env) : [];
     const rawFormula = [
@@ -1313,7 +1330,11 @@ export function theorySummaryHtml(
     ? `<section class="card">
         <h2 class="card-title">${t.constantsHeading(valueDefs.reduce((acc, v) => acc + v.names.length, 0))}</h2>
         <div class="tag-row">${valueDefs.flatMap((v) =>
-          v.names.map((name) => `<span class="badge badge-neutral"><span class="code-id" style="color:inherit">${esc(name)} : ${esc(vdmTypeName(v.type))}</span></span>`),
+          v.names.map((name) => {
+            const label = glossary.values.get(name)?.title;
+            const display = label && label !== name ? `${esc(label)} <span class="code-id">${esc(name)}</span>` : `<span class="code-id" style="color:inherit">${esc(name)}</span>`;
+            return `<span class="badge badge-neutral">${display} : ${esc(plainVdmType(locale, v.type, glossary))}</span>`;
+          }),
         ).join("")}</div>
       </section>`
     : "";
@@ -1357,7 +1378,7 @@ export function theorySummaryHtml(
     </details>
   </section>`;
 
-  const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(t, options.gherkin) : "";
+  const theoryGherkinSection = options.gherkin?.source === "authored" ? gherkinCardHtml(locale, t, options.gherkin) : "";
   const examplesCard = options.hasExamples === true
     ? `<div class="companion-note drill-card" role="button" tabindex="0" data-open="examples:${esc(module.name)}">
       <span>${t.theoryCompanion}</span>
@@ -1587,7 +1608,7 @@ export function examplesHtml(
         ${backBadge}
         ${compBadge}
         <span>·</span>
-        <span>${theory ? "" : t.highlightNote}<code>↦</code>${t.mapsTo}</span>
+        <span>${theory ? "" : t.highlightNote}<code>→</code>${t.mapsTo}</span>
       </div>
     </header>
     ${portCards || (theory ? `<section class="card"><p class="muted">${t.noTheoryFns}</p></section>` : "")}
@@ -1619,6 +1640,7 @@ export function wiringOverviewHtml(
 ): HtmlPart {
   const t = TEXT[locale];
   const width = 980;
+  const participantTitleOf = (p: Participant): string => glossary.participants.get(p.id)?.title ?? p.name;
   const actorByStep = new Map<string, Participant>();
   for (const p of participants) for (const a of p.actions) actorByStep.set(a, p);
   const runVars = new Set(participants.flatMap((p) => p.run === null ? [] : [p.run]));
@@ -1644,7 +1666,7 @@ export function wiringOverviewHtml(
   const tracks = new Map<string, string[]>();
   for (const s of normalSteps) {
     const meta = glossary.actions.get(s);
-    const groupName = meta?.section ?? actorByStep.get(s)?.name ?? t.businessSteps;
+    const groupName = meta?.section ?? (actorByStep.get(s) ? participantTitleOf(actorByStep.get(s)!) : t.businessSteps);
     tracks.set(groupName, [...(tracks.get(groupName) ?? []), s]);
   }
 
@@ -1652,7 +1674,7 @@ export function wiringOverviewHtml(
   const roleChips = [
     ...participants
       .filter((p) => !p.actions.every((a) => crashSteps.has(a)))
-      .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(p.name)}${p.run !== null ? t.mayCrash : ""}</span>`),
+      .map((p, i) => `<span class="role-chip"><span class="role-dot" style="background:${ROLE_COLORS[i % ROLE_COLORS.length]}"></span>${esc(participantTitleOf(p))}${p.run !== null ? t.mayCrash : ""}</span>`),
     ...(usedContracts.length > 0
       ? usedContracts.map((c) => `<span class="role-chip drill-link" role="button" tabindex="0" data-open="contract:${esc(c)}"><span class="role-dot" style="background:var(--contract-accent)"></span>${t.contractChip(esc(contractNames.get(c) ?? c))}&nbsp;↗</span>`)
       : []),
@@ -1681,7 +1703,7 @@ export function wiringOverviewHtml(
         <div class="step-top">
           <span class="step-top-left">
             <span class="step-index">${seq}</span>
-            ${actor ? `<span class="step-actor">${esc(actor.name)}</span>` : ""}
+            ${actor ? `<span class="step-actor">${esc(participantTitleOf(actor))}</span>` : ""}
             ${hasWriteCall ? `<span class="step-contract-dot" title="${t.callsPersistent}"></span>` : ""}
           </span>
           ${flowCue}
@@ -1802,7 +1824,7 @@ export function wiringOverviewHtml(
       ${safetyCards ? `<div class="safety-grid">${safetyCards}</div>` : `<p class="muted">${t.noGuardrails}</p>`}
       ${properties.targets.length > 0 ? `<div><p class="section-label">${t.coverageHeading(status.simulated)}</p><div class="witness-row">${targetPills}</div></div>` : ""}
     </section>
-    ${status.gherkin?.source === "authored" ? gherkinCardHtml(t, status.gherkin) : ""}
+    ${status.gherkin?.source === "authored" ? gherkinCardHtml(locale, t, status.gherkin) : ""}
   `;
 
   const estHeight = 360 + tracks.size * 155 + (crashSteps.size > 0 ? 70 : 0) + Math.ceil(Math.max(1, properties.conjuncts.length) / 2) * 140 + (properties.targets.length > 0 ? 85 : 0);
@@ -1851,7 +1873,9 @@ export function traceHtml(
   const laneName = (id: string): string => {
     const lane = laneById.get(id);
     if (!lane) return id;
-    return lane.kind === "contract" ? (contractNames.get(lane.id) ?? lane.title) : lane.title;
+    return lane.kind === "contract"
+      ? (contractNames.get(lane.id) ?? lane.title)
+      : (glossary.participants.get(lane.id)?.title ?? lane.title);
   };
   const actionLabel = (action: string): string => glossary.actions.get(action)?.title ?? action;
   const colLabel = (col: string): string => {
@@ -1933,7 +1957,7 @@ export function traceHtml(
       case "step": {
         stepSeq++;
         estimated += 76 + (row.final ? inFlight.length * 44 : 0);
-        const actor = `${laneName(row.lane)}${row.run ? ` #${row.run}` : ""}`;
+        const actor = t.actorWithRun(laneName(row.lane), row.run ?? null);
         const fromIdx = laneIndex.get(row.lane) ?? -1;
         const sent = sentAt.get(row.step) ?? [];
         const recv = recvAt.get(row.step) ?? [];

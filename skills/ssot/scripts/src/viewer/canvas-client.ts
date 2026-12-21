@@ -1,10 +1,12 @@
 import type { Locale } from "../locale";
 import { jsDouble as dq, jsSingle as sq } from "./js-literal";
+import { uiTerms } from "./ui-terms";
 
 interface CanvasText {
   readonly zoomPrefix: string;
   readonly zoomSuffix: string;
   readonly statusViolation: string;
+  readonly statusExploded: string;
   readonly statusFixNeeded: string;
   readonly statusReview: string;
   readonly statusTheory: string;
@@ -31,16 +33,17 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
   zh: {
     zoomPrefix: "当前缩放 ",
     zoomSuffix: "%，点击重置为 100%",
-    statusViolation: "违例",
+    statusViolation: "冲突",
+    statusExploded: "超限",
     statusFixNeeded: "待修复",
-    statusReview: "待核",
-    statusTheory: "理论",
-    statusContract: "契约",
-    statusVerified: "已验",
-    statusPending: "待模",
+    statusReview: "待检查",
+    statusTheory: "共享规则",
+    statusContract: "业务规则",
+    statusVerified: "通过",
+    statusPending: "待推演",
     frameUpPrefix: "返回上一级视图 ",
     frameUpFallback: "上一级",
-    untrusted: "非可信边界",
+    untrusted: uiTerms("zh").builtinTags.untrusted.label,
     drillPrefix: "进入 ",
     drillSuffix: " 子视图",
     drillButton: "子视图",
@@ -56,16 +59,17 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
   en: {
     zoomPrefix: "Zoom ",
     zoomSuffix: "%, click to reset to 100%",
-    statusViolation: "Violation",
+    statusViolation: "Conflict",
+    statusExploded: "Over limit",
     statusFixNeeded: "Fix needed",
     statusReview: "Review",
-    statusTheory: "Theory",
-    statusContract: "Contract",
-    statusVerified: "Verified",
+    statusTheory: "Shared rules",
+    statusContract: "Rules",
+    statusVerified: "Passed",
     statusPending: "Pending",
     frameUpPrefix: "Back to parent view ",
     frameUpFallback: "Parent",
-    untrusted: "Untrusted boundary",
+    untrusted: uiTerms("en").builtinTags.untrusted.label,
     drillPrefix: "Open subview of ",
     drillSuffix: "",
     drillButton: "Subview",
@@ -659,6 +663,9 @@ function createCanvasController(ctx) {
     const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
     if (hasRealViolation) {
       return '<span class="wb-node-status is-violation">' + ic.alert + "<span>${dq(t.statusViolation)}</span></span>";
+    }
+    if ((v.poExploded || 0) > 0) {
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusExploded)}</span></span>";
     }
     if (v.diagnosticErrorCount > 0) {
       return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusFixNeeded)}</span></span>";

@@ -75,7 +75,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-valid-single",
     expect: "-",
-    description: "container 上声明与 VDM 操作同名的单路径 codeRef 通过且不触发 vocab.slots",
+    description: "container 上声明与 VDM 操作同名的单路径 codeRef 通过且不触发 struct.vocab-leak",
     regen: true,
     expectPass: true,
     edits: [
@@ -85,7 +85,7 @@ export const mutations: readonly Mutation[] = [
         replace: "        group 'Applications'\n        codeRef 'src/shop/place.ts'\n      }\n    }\n    reports = container",
       },
     ],
-    outputExcludes: ["/struct.code-ref]", "/vocab.slots]"],
+    outputExcludes: ["/struct.code-ref]", "/struct.vocab-leak]"],
   },
   {
     id: "struct-code-ref-valid-list",
@@ -100,7 +100,7 @@ export const mutations: readonly Mutation[] = [
         replace: "        group 'Applications'\n        codeRef ['src/shop/place.ts', 'src/shop/OrderId.ts']\n      }\n    }\n    reports = container",
       },
     ],
-    outputExcludes: ["/struct.code-ref]", "/vocab.slots]"],
+    outputExcludes: ["/struct.code-ref]", "/struct.vocab-leak]"],
   },
   {
     id: "struct-code-ref-actor",
@@ -160,8 +160,8 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "struct-code-ref-other-meta-blocked",
-    expect: "vocab.slots",
-    description: "非 group 且非 codeRef 的普通元数据出现 VDM 操作名时仍报 vocab.slots",
+    expect: "struct.vocab-leak",
+    description: "非 group 且非 codeRef 的普通元数据出现 VDM 操作名时仍报 struct.vocab-leak",
     regen: true,
     edits: [
       {
@@ -170,7 +170,7 @@ export const mutations: readonly Mutation[] = [
         replace: "        group 'Applications'\n        owner 'place'\n      }\n    }\n    reports = container",
       },
     ],
-    outputIncludes: ["error [likec4/vocab.slots] element shop.api"],
+    outputIncludes: ["error [likec4/struct.vocab-leak] element shop.api"],
   },
 ];
 
@@ -208,7 +208,7 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
 
       const checkOk = await runSsot(["check", mechDir]);
       assert.equal(checkOk.code, 0, checkOk.out);
-      assert.ok(!checkOk.out.includes("vocab.slots"), checkOk.out);
+      assert.ok(!checkOk.out.includes("struct.vocab-leak"), checkOk.out);
       assert.ok(!checkOk.out.includes("struct.code-ref"), checkOk.out);
       checks += 3;
 
@@ -247,11 +247,12 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
       assert.ok(badCheck.out.includes("error [likec4/struct.code-ref] element harness.worker.gate"), badCheck.out);
       const badStatus = await runSsot(["status", badDir]);
       assert.equal(badStatus.code, 0, badStatus.out);
-      const badFrontier = JSON.parse(badStatus.stdout.trim()) as { readonly skill: string; readonly scope: string; readonly reason: string };
+      const badFrontier = JSON.parse(badStatus.stdout.trim()) as { readonly kind: string; readonly skill: string; readonly target: string; readonly reason: string };
+      assert.equal(badFrontier.kind, "frontier");
       assert.equal(badFrontier.skill, "ssot-write-level");
-      assert.equal(badFrontier.scope, "workerView");
+      assert.equal(badFrontier.target, "workerView");
       assert.ok(badFrontier.reason.startsWith("struct.code-ref:"), badFrontier.reason);
-      checks += 6;
+      checks += 7;
 
       return checks;
     } finally {

@@ -79,7 +79,7 @@ async function verifyDiscard(design: string, ...args: string[]): Promise<void> {
 
 async function verifyRetained(design: string): Promise<void> {
   cpSync(BASE, design, { recursive: true });
-  const mutation = mutations.find(m => m.description === "关账不再要求已记账，safety 被违反");
+  const mutation = mutations.find(m => m.id === "behavior-run");
   assert.ok(mutation);
   for (const edit of mutation.edits) {
     const file = join(design, edit.file);
@@ -90,12 +90,12 @@ async function verifyRetained(design: string): Promise<void> {
   const gen = await runSsot(["gen", design]);
   assert.equal(gen.code, 0, gen.out);
   const { code, out } = await runSsot(["check", design]);
-  const retained = out.match(/；轨迹保留在 (\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
+  const retained = out.match(/^(?:PASS|FAIL|INCOMPLETE)\b.*(\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
   try {
     assert.equal(code, 1, out);
     assert.ok(retained, out);
     assert.ok(statSync(retained).isDirectory(), retained);
-    const trace = out.match(/^error \[[^\]]*\/behavior\.run\][^\n]*\n[^\n]*?轨迹 ([^：\s]+)：/m)?.[1];
+    const trace = out.match(/^error \[[^\]]*\/behavior\.run\][^\n]*\n[^\n]*?trace:\s*(\S+?\.itf\.json)/m)?.[1];
     assert.ok(trace?.startsWith(`${retained}/`) && statSync(trace).isFile(), `Missing retained trace: ${trace}`);
   } finally {
     if (retained) await remove(retained);
@@ -111,10 +111,10 @@ async function verifyWitnessRetained(design: string): Promise<void> {
   assert.ok(source.includes(original) && source.includes(witness), `Cannot edit ${flow}`);
   writeFileSync(flow, source.replace(original, "entries: ledger.entries.put(o, amt + 1) }").replace(witness, `${witness}  pure val maxSteps_witnessBothClosed = 6\n`));
   const { code, out } = await runSsot(["check", design, "--steps", "1"]);
-  const retained = out.match(/；轨迹保留在 (\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
+  const retained = out.match(/^(?:PASS|FAIL|INCOMPLETE)\b.*(\/tmp\/ssot-check-[\w-]+)$/m)?.[1];
   try {
     assert.equal(code, 1, out);
-    const trace = out.match(/^error \[[^\]]*\/replay\.post\][^\n]*\n[^\n]*?首例 (\S+?\.itf\.json)#/m)?.[1];
+    const trace = out.match(/^error \[[^\]]*\/replay\.post\][^\n]*\n[^\n]*?(\S+?\.itf\.json)#/m)?.[1];
     assert.ok(trace?.includes("/work/flow.cover."), `replay.post should cite a witness trace:\n${out}`);
     assert.ok(trace !== undefined && retained !== undefined && trace.startsWith(`${retained}/`) && statSync(trace).isFile(), `Missing retained witness trace ${trace}:\n${out}`);
   } finally {
@@ -137,7 +137,7 @@ async function verifyCompileErrorDiscard(design: string, replacement: string, fi
       assert.equal(code, expected, out);
       assert.ok(cited, `${command} did not cite its stage in a compile error:\n${out}`);
       assert.ok(out.includes(`${cited}/${cites}`), `${command} did not cite ${cites} in its stage:\n${out}`);
-      assert.ok(!out.includes("轨迹保留在"), out);
+      assert.ok(!/traces? (?:retained|kept)/i.test(out), out);
       assert.ok(!existsSync(cited), `${command} kept a stage without traces: ${cited}`);
     } finally {
       if (cited) await remove(cited);
@@ -169,11 +169,11 @@ async function verifyBase(design: string): Promise<void> {
       throw err;
     }
   });
-  const { code, out } = await runSsot(["check", design, "--scope", "index", "--base", "HEAD"]);
+  const { code, out } = await runSsot(["check", design, "--view", "index", "--guard-base", "HEAD"]);
   const leaked = ours();
   try {
     assert.equal(code, 0, out);
-    assert.ok(out.includes("元素 shop.reports 改动"), out);
+    assert.ok(out.includes("guard: out-of-view change since HEAD:") && out.includes("shop.reports"), out);
     if (leaked.length) assert.fail(`Base stage still exists: ${leaked.map(name => join("/tmp", name)).join(", ")}`);
   } finally {
     for (const name of leaked) await remove(join("/tmp", name));

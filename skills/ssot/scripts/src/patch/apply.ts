@@ -27,8 +27,8 @@ interface SideUnit {
 function sides(p: PatchDiagram, current: readonly Unit[]): { readonly before: readonly SideUnit[]; readonly after: readonly SideUnit[] } {
   const now = new Map(current.map((u) => [u.id, u.value]));
   const before = p.order.map((id): SideUnit => {
-    const value = p.removed.get(id) ?? now.get(id);
-    if (value === undefined) throw new PatchDecodeError(`对照补丁的单元 ${id} 在修改前与当前设计里都找不到`);
+    const value = p.before.get(id) ?? now.get(id);
+    if (value === undefined) throw new PatchDecodeError(`差异快照的单元 ${id} 在修改前与当前设计里都找不到`);
     return { id, value };
   });
   return { before, after: current.map((u) => ({ id: u.id, value: u.value })) };
@@ -98,10 +98,10 @@ function c4DiagramOf(view: string, p: PatchDiagram, side: C4Side): C4Diagram {
 }
 
 export function bothOrder(p: PatchDiagram, current: readonly Unit[]): readonly { readonly id: string; readonly side: "before" | "after" }[] {
-  const removed = new Set(p.remove);
-  const added = new Set(p.add);
+  const pureRemoved = new Set(p.removed);
+  const changed = new Set(p.changed);
   const oldIndex = new Map(p.order.map((id, k) => [id, k]));
-  const pending = p.order.filter((id) => removed.has(id) && !added.has(id));
+  const pending = p.order.filter((id) => pureRemoved.has(id));
   const out: { id: string; side: "before" | "after" }[] = [];
   const flushBefore = (limit: number): void => {
     while (pending.length > 0 && (oldIndex.get(pending[0]!) ?? 0) < limit) out.push({ id: pending.shift()!, side: "before" });
@@ -109,7 +109,7 @@ export function bothOrder(p: PatchDiagram, current: readonly Unit[]): readonly {
   for (const u of current) {
     const at = oldIndex.get(u.id);
     if (at !== undefined) flushBefore(at);
-    if (removed.has(u.id) && added.has(u.id)) out.push({ id: u.id, side: "before" });
+    if (changed.has(u.id)) out.push({ id: u.id, side: "before" });
     out.push({ id: u.id, side: "after" });
   }
   flushBefore(Number.POSITIVE_INFINITY);
@@ -119,21 +119,21 @@ export function bothOrder(p: PatchDiagram, current: readonly Unit[]): readonly {
 function pageModels(d: { readonly id: string; readonly kind: SiteDiagram["kind"] }, p: PatchDiagram, current: readonly Unit[]): PatchedPage["models"] {
   const page = pageModelOf(d.kind);
   if (page === null) throw new PatchDecodeError(`图 ${d.id} 不是页面`);
-  const removed = new Set(p.remove);
-  const added = new Set(p.add);
+  const beforeMarked = new Set([...p.removed, ...p.changed]);
+  const afterMarked = new Set([...p.added, ...p.changed]);
   const now = new Map(current.map((u) => [u.id, u.value]));
   const before = sides(p, current).before;
   const valueOf = (id: string, side: "before" | "after"): JsonLike => {
-    const v = side === "before" ? (p.removed.get(id) ?? now.get(id)) : now.get(id);
-    if (v === undefined) throw new PatchDecodeError(`对照补丁的单元 ${id} 找不到`);
+    const v = side === "before" ? (p.before.get(id) ?? now.get(id)) : now.get(id);
+    if (v === undefined) throw new PatchDecodeError(`差异快照的单元 ${id} 找不到`);
     return v;
   };
-  const beforePlaced: Placed[] = before.map((u) => ({ id: u.id, value: u.value, mark: removed.has(u.id) ? "removed" : null }));
-  const afterPlaced: Placed[] = current.map((u) => ({ id: u.id, value: u.value, mark: added.has(u.id) ? "added" : null }));
+  const beforePlaced: Placed[] = before.map((u) => ({ id: u.id, value: u.value, mark: beforeMarked.has(u.id) ? "removed" : null }));
+  const afterPlaced: Placed[] = current.map((u) => ({ id: u.id, value: u.value, mark: afterMarked.has(u.id) ? "added" : null }));
   const bothPlaced: Placed[] = bothOrder(p, current).map(({ id, side }) => ({
     id,
     value: valueOf(id, side),
-    mark: side === "before" ? (removed.has(id) ? "removed" : null) : added.has(id) ? "added" : null,
+    mark: side === "before" ? (beforeMarked.has(id) ? "removed" : null) : afterMarked.has(id) ? "added" : null,
   }));
   return { before: composeModel(page, beforePlaced), after: composeModel(page, afterPlaced), both: composeModel(page, bothPlaced) };
 }
@@ -147,7 +147,10 @@ async function patchDiagram(
   units: readonly Unit[],
   locale: Locale,
 ): Promise<{ readonly diagram: SiteDiagram; readonly page: PatchedPage }> {
-  const change: UnitChange = { removed: new Set(p.remove), added: new Set(p.add) };
+  const change: UnitChange = {
+    removed: new Set([...p.removed, ...p.changed]),
+    added: new Set([...p.added, ...p.changed]),
+  };
   const { before, after } = sides(p, units);
   const missing = current === undefined ? "after" : p.order.length === 0 ? "before" : null;
   const base = (content: SiteDiagram["content"], scene: SpatialScene | null, projection: SiteDiagram["projection"]): SiteDiagram => ({
@@ -231,7 +234,7 @@ export async function applyPatch(diagrams: readonly SiteDiagram[], wb: Workbench
       patch: { kind: "ok", base: file.base, head: file.head, diagrams: pages },
     };
   } catch (e) {
-    if (e instanceof PatchDecodeError) return { diagrams, patch: { kind: "invalid", message: `对照补丁内容错误：${e.message}` } };
+    if (e instanceof PatchDecodeError) return { diagrams, patch: { kind: "invalid", message: `差异快照内容错误：${e.message}` } };
     throw e;
   }
 }

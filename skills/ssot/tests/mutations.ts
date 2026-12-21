@@ -1,4 +1,3 @@
-// 每条规则至少一处违反。edit.find 为 null 表示新建或整体替换该文件。
 export interface Edit {
   readonly file: string;
   readonly find: string | null;
@@ -10,10 +9,8 @@ export interface Mutation {
   readonly expect: string;
   readonly description: string;
   readonly edits: readonly Edit[];
-  /** 施加后先运行 gen（让 .gen 跟上，单独暴露被测规则）。 */
   readonly regen: boolean;
   readonly args?: readonly string[];
-  /** 期望通过（用于作用域：违反在作用域外时不报告）。 */
   readonly expectPass?: boolean;
   readonly outputIncludes?: readonly string[];
   readonly outputExcludes?: readonly string[];
@@ -24,8 +21,12 @@ const LEDGER = "contract/shop.ledger.vdmsl";
 const API = "contract/shop.api.vdmsl";
 const FLOW = "behavior/flow.qnt";
 const CALL_AT_FLOW = "error [quint/behavior.call] behavior flow @";
+const SPEC_AT_FLOW = "error [quint/behavior.spec] behavior flow @";
+const WITNESS_AT_FLOW = "error [quint/behavior.witness] behavior flow @";
 const PARTICIPANT_AT_FLOW = "error [quint/behavior.participant] behavior flow @";
 const CALL_GLOBAL = "error [quint/behavior.call] global @";
+const SPEC_GLOBAL = "error [quint/behavior.spec] global @";
+const WITNESS_GLOBAL = "error [quint/behavior.witness] global @";
 const PARTICIPANT_GLOBAL = "error [quint/behavior.participant] global @";
 
 export const mutations: readonly Mutation[] = [
@@ -137,7 +138,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "vocab-slots",
-    expect: "vocab.slots",
+    expect: "struct.vocab-leak",
     description: "metadata 里写了 VDM 操作名",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        ops 'record, close'\n      }\n    }" }],
     regen: true,
@@ -153,11 +154,11 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     expectPass: true,
-    outputExcludes: ["/vocab.slots]"],
+    outputExcludes: ["/struct.vocab-leak]"],
   },
   {
     id: "vocab-slots-tag",
-    expect: "vocab.slots",
+    expect: "struct.vocab-leak",
     description: "标签名是 VDM 类型名",
     edits: [
       { file: C4, find: "  tag business\n", replace: "  tag business\n  tag Reply\n" },
@@ -221,14 +222,14 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "gen-fresh",
-    expect: "gen.fresh",
+    expect: "gen.stale",
     description: ".gen/contract.qnt 被手改",
     edits: [{ file: ".gen/contract.qnt", find: "module contract {", replace: "// 手改\nmodule contract {" }],
     regen: false,
   },
   {
     id: "gen-fresh-upstream",
-    expect: "gen.fresh",
+    expect: "gen.stale",
     description: "VDM 改名后没有重新生成：.gen 落后",
     edits: [{ file: LEDGER, find: "  Closed = <Closed>;", replace: "  Closed = <Closed> | <AlreadyClosed>;" }],
     regen: false,
@@ -246,7 +247,7 @@ export const mutations: readonly Mutation[] = [
     description: "Quint 自定义了与 VDM 状态同名的类型",
     edits: [{ file: FLOW, find: "  var lastCall: Call", replace: "  type Ledger = int\n\n  var lastCall: Call" }],
     regen: false,
-    outputIncludes: ["'Ledger' 与 VDM shop_ledger 的状态同名"],
+    outputIncludes: ["'Ledger'", "shop_ledger"],
   },
   {
     id: "behavior-call",
@@ -260,52 +261,52 @@ export const mutations: readonly Mutation[] = [
       { file: FLOW, find: "    lastCall' = shop_ledger(L::close({ o: o, result: L::Closed_Closed })),", replace: "    lastCall' = \"close\"," },
     ],
     regen: false,
-    outputIncludes: ["必须恰有一个类型为 contract::Call 的状态变量", CALL_AT_FLOW],
+    outputIncludes: ["contract::Call", CALL_AT_FLOW],
     outputExcludes: [CALL_GLOBAL],
   },
   {
     id: "behavior-call-no-safety",
-    expect: "behavior.call",
+    expect: "behavior.spec",
     description: "可运行模块没有 val safety",
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())\n", replace: "" }],
     regen: false,
-    outputIncludes: ["缺少 val safety", CALL_AT_FLOW],
-    outputExcludes: [CALL_GLOBAL],
+    outputIncludes: ["safety", SPEC_AT_FLOW],
+    outputExcludes: [SPEC_GLOBAL],
   },
   {
     id: "behavior-call-safety-pure",
-    expect: "behavior.call",
+    expect: "behavior.spec",
     description: "safety 写成不依赖状态的 pure val",
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())", replace: "  pure val safety = true" }],
     regen: false,
-    outputIncludes: ["的 safety 必须是无参状态谓词 val", CALL_AT_FLOW],
-    outputExcludes: [CALL_GLOBAL],
+    outputIncludes: ["safety", SPEC_AT_FLOW],
+    outputExcludes: [SPEC_GLOBAL],
   },
   {
     id: "behavior-call-no-witness",
-    expect: "behavior.call",
+    expect: "behavior.witness",
     description: "可运行模块没有覆盖目标：空转的模型也满足 safety，check 失败",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "" }],
     regen: false,
-    outputIncludes: ["没有覆盖目标", CALL_AT_FLOW],
-    outputExcludes: [CALL_GLOBAL],
+    outputIncludes: ["witness", WITNESS_AT_FLOW],
+    outputExcludes: [WITNESS_GLOBAL],
   },
   {
     id: "behavior-call-witness-init",
-    expect: "behavior.call",
+    expect: "behavior.witness",
     description: "覆盖目标在 init 初态已成立，未经过任何 step：空转的模型不能以此过关",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 0" }],
     regen: false,
-    outputIncludes: ["在 init 初态已成立，未经过任何 step"],
+    outputIncludes: ["witnessBothClosed", "init"],
   },
   {
     id: "behavior-call-witness-pure",
-    expect: "behavior.call",
-    description: "覆盖目标写成不依赖状态的 pure val，直接按 behavior.call 拒绝",
+    expect: "behavior.witness",
+    description: "覆盖目标写成不依赖状态的 pure val，直接按 behavior.witness 拒绝",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  pure val witnessBothClosed = true" }],
     regen: false,
-    outputIncludes: ["的覆盖目标 witnessBothClosed 必须是无参状态谓词 val", CALL_AT_FLOW],
-    outputExcludes: [CALL_GLOBAL],
+    outputIncludes: ["witnessBothClosed", WITNESS_AT_FLOW],
+    outputExcludes: [WITNESS_GLOBAL],
   },
   {
     id: "behavior-assume",
@@ -327,7 +328,7 @@ export const mutations: readonly Mutation[] = [
     description: "step 里的 doClose 没有写进任何参与者",
     edits: [{ file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\")" }],
     regen: false,
-    outputIncludes: ["动作 doClose 没有参与者", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["doClose", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
@@ -336,7 +337,7 @@ export const mutations: readonly Mutation[] = [
     description: "participant_ 声明写成 val 而不是 pure val",
     edits: [{ file: FLOW, find: "  pure val participant_customer = Set(\"doPlace\")", replace: "  pure val participant_customer = Set(\"doPlace\")\n  val participant_audit = Set(\"doPlace\")" }],
     regen: false,
-    outputIncludes: ["participant_audit 必须写成 pure val", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["participant_audit", "pure val", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
@@ -345,7 +346,7 @@ export const mutations: readonly Mutation[] = [
     description: "participant_ 里写了 step 没有的动作",
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRefund\")" }],
     regen: false,
-    outputIncludes: ["participant_customer 里的 \"doRefund\" 不是 flow.step 里的动作", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["participant_customer", "doRefund", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
@@ -354,25 +355,25 @@ export const mutations: readonly Mutation[] = [
     description: "同一动作写进两个参与者",
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRecord\")" }],
     regen: false,
-    outputIncludes: ["动作 doRecord 同时写在 participant_customer 与 participant_accounting 里", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["doRecord", "participant_customer", "participant_accounting", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-run-orphan",
     expect: "behavior.participant",
-    description: "run_ 没有同名的 participant_",
-    edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val run_auditor = placed" }],
+    description: "epoch_ 没有同名的 participant_",
+    edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val epoch_auditor = placed" }],
     regen: false,
-    outputIncludes: ["run_auditor 没有对应的 participant_auditor", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["epoch_auditor", "participant_auditor", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
     id: "behavior-participant-run",
     expect: "behavior.participant",
-    description: "run_ 指向的不是 int 类型的 var",
-    edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val run_accounting = placed" }],
+    description: "epoch_ 指向的不是 int 类型的 var",
+    edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val epoch_accounting = placed" }],
     regen: false,
-    outputIncludes: ["run_accounting 必须写成 val run_accounting", PARTICIPANT_AT_FLOW],
+    outputIncludes: ["epoch_accounting", PARTICIPANT_AT_FLOW],
     outputExcludes: [PARTICIPANT_GLOBAL],
   },
   {
@@ -422,7 +423,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "replay-incomplete-witness",
-    expect: "replay.incomplete",
+    expect: "behavior.witness",
     description: "覆盖目标不可达（只有两张订单，却要求三张都关账）：验证不完整，check 失败",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessThreeClosed = ledger.closed.size() == 3" }],
     regen: false,
@@ -470,36 +471,36 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "scope-outside",
-    expect: "vocab.slots",
+    expect: "struct.vocab-leak",
     description: "违反在 shop.api→shop.ledger 关系上（shop 内部一层）；顶层视图 index 只含 user 与 shop，不报告",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        op 'record'\n      }\n    }" }],
     regen: true,
-    args: ["--scope", "index"],
+    args: ["--view", "index"],
     expectPass: true,
   },
   {
     id: "scope-inside",
-    expect: "vocab.slots",
-    description: "同一违反在 shop 的逐层视图 shopLayer 的作用域内，报告",
+    expect: "struct.vocab-leak",
+    description: "同一违反在 shop 的逐层视图 shopLayer 的视图内，报告",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        op 'record'\n      }\n    }" }],
     regen: true,
-    args: ["--scope", "shopLayer"],
+    args: ["--view", "shopLayer"],
   },
   {
     id: "contract-po-failed",
-    expect: "contract.po",
+    expect: "po.failed",
     description: "total function 返回 int 入参而声称 nat：QuickCheck 以负数反驳结果类型 PO",
     edits: [{ file: LEDGER, find: "end shop_ledger", replace: "functions\n  nonnegative : int -> nat\n  nonnegative(x) == x;\nend shop_ledger" }],
     regen: true,
   },
   {
     id: "witness-step-bound-missing",
-    expect: "replay.incomplete",
+    expect: "behavior.witness",
     description: "两张订单各需 place/record/close，三步界限无法到达覆盖目标",
     edits: [],
     regen: false,
     args: ["--steps", "3"],
-    outputIncludes: ["1000 次 × 3 步内没有到达"],
+    outputIncludes: ["witnessBothClosed", "1000 x 3"],
   },
   {
     id: "witness-step-bound",
@@ -509,11 +510,11 @@ export const mutations: readonly Mutation[] = [
     regen: false,
     args: ["--steps", "3"],
     expectPass: true,
-    outputIncludes: ["witnessBothClosed（定向模拟", "shop_ledger`close×"],
+    outputIncludes: ["witnessBothClosed", "shop_ledger`close"],
   },
   {
     id: "witness-step-bound-expression",
-    expect: "behavior.call",
+    expect: "behavior.witness",
     description: "maxSteps 不能是待求值表达式，必须直接是正整数字面量",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  pure val maxSteps_witnessBothClosed = 6 + 6" }],
     regen: false,
@@ -524,28 +525,27 @@ export const mutations: readonly Mutation[] = [
     description: "index 中没有生成 Call 的模块，即使目标不可达也完全跳过行为运行",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 3" }],
     regen: false,
-    args: ["--scope", "index"],
+    args: ["--view", "index"],
     expectPass: true,
-    outputIncludes: ["跳过模拟、覆盖目标与回放"],
-    outputExcludes: ["行为 flow：模拟", "行为 flow：覆盖目标", "行为 flow：回放"],
+    outputExcludes: ["witnessBothClosed", "shop_api`place", "shop_ledger`record"],
   },
   {
     id: "scope-witness-transitive",
-    expect: "replay.incomplete",
+    expect: "behavior.witness",
     description: "同模块两层 val 引用最终到达 ledger 状态变量，不可达目标在 shopLayer 仍必须搜索",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val observedClosed = ledger.closed\n  val observedCount = observedClosed.size()\n  val witnessBothClosed = observedCount == 3" }],
     regen: false,
-    args: ["--scope", "shopLayer"],
-    outputIncludes: ["覆盖目标 witnessBothClosed"],
+    args: ["--view", "shopLayer"],
+    outputIncludes: ["witnessBothClosed"],
   },
   {
     id: "scope-witness-match-variant",
-    expect: "replay.incomplete",
+    expect: "behavior.witness",
     description: "只经 match lastCall 的 Call 变体引用 ledger 的不可达目标，在 shopLayer 仍必须搜索",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessLedgerCallNever = match lastCall { | shop_ledger(_) => false | _ => false }" }],
     regen: false,
-    args: ["--scope", "shopLayer"],
-    outputIncludes: ["覆盖目标 witnessLedgerCallNever"],
+    args: ["--view", "shopLayer"],
+    outputIncludes: ["witnessLedgerCallNever"],
   },
   {
     id: "scope-witness-unrelated",
@@ -553,10 +553,10 @@ export const mutations: readonly Mutation[] = [
     description: "非空 S 保留 safety 模拟与相关目标，但跳过没有状态或 Call 依赖的不可达目标",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessUnrelated = false" }],
     regen: false,
-    args: ["--scope", "shopLayer"],
+    args: ["--view", "shopLayer"],
     expectPass: true,
-    outputIncludes: ["行为 flow：模拟", "witnessBothClosed（定向模拟", "shop_ledger`record×"],
-    outputExcludes: ["覆盖目标 witnessUnrelated"],
+    outputIncludes: ["witnessBothClosed", "shop_ledger`record"],
+    outputExcludes: ["witnessUnrelated"],
   },
   {
     id: "scope-replay-module",
@@ -572,10 +572,10 @@ export const mutations: readonly Mutation[] = [
       { file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val calledProbe = lastCall == audit(S::probe)\n  val witnessProbe = calledProbe" },
     ],
     regen: true,
-    args: ["--scope", "index"],
+    args: ["--view", "index"],
     expectPass: true,
-    outputIncludes: ["行为 flow：模拟", "witnessProbe（定向模拟", "audit`probe×"],
-    outputExcludes: ["witnessBothClosed（定向模拟", "shop_api`place×", "shop_ledger`record×"],
+    outputIncludes: ["witnessProbe", "audit`probe"],
+    outputExcludes: ["witnessBothClosed", "shop_api`place", "shop_ledger`record"],
   },
   {
     id: "replay-nested-record",
@@ -591,7 +591,7 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     expectPass: true,
-    outputIncludes: ["shop_api`place×"],
+    outputIncludes: ["shop_api`placex"],
     outputExcludes: ["VDMJ 3126"],
   },
   {

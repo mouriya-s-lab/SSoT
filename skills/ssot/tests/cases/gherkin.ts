@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkExplain, readExplainSidecar, writeExplain } from "../../scripts/src/explain";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
-import { plainVdmClauses, plainVdmExpr } from "../../scripts/src/render/plain";
+import { plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType } from "../../scripts/src/render/plain";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { runSsot } from "../cli-exec";
@@ -33,6 +33,7 @@ function verifyPlainParserImprovements(): number {
       moduleSummary: "",
       types: new Map(),
       quotes: new Map([["Normal", "正常写"], ["Admitted", "准入通过"], ["LaneBlocked", "泳道占用受阻"]]),
+      values: new Map(),
       stateTitle: "Boundary",
       stateDescription: "",
       fields: new Map([
@@ -59,14 +60,32 @@ function verifyPlainParserImprovements(): number {
     "let clear = forall x in set dom laneOf~ & x in set dom outcomes in (clear => r = <Admitted>) and (not clear => r = <LaneBlocked>)",
     env,
   );
-  check(letText.includes("令 clear 为") && letText.includes("返回 「准入通过」"), `let expression renders Chinese: ${letText}`);
+  check(letText.includes("先记 clear 为") && letText.includes("调用前的「所属泳道表」") && letText.includes("返回「准入通过」"), `let expression renders Chinese: ${letText}`);
 
   const orText = plainVdmExpr("zh", "a = 1 or b = 2 or c = 3", env);
   check(orText.includes("①") && orText.includes("②") && orText.includes("③"), `flat or renders 3 numbered branches: ${orText}`);
   check(orText.split("以下任一情况").length === 2, `flat or must not nest 以下任一情况: ${orText}`);
 
   const multiBinder = plainVdmClauses("zh", "forall m1, m2 in set dom lo & lo(m1) = lo(m2) => m1 = m2", env);
-  check(multiBinder[0]!.includes("m1、m2") && multiBinder[0]!.includes("必须"), `multi-binder forall renders cleanly: ${multiBinder[0]}`);
+  check(multiBinder[0]!.includes("m1、m2") && multiBinder[0]!.includes("若 ") && multiBinder[0]!.includes("，则 m1 等于 m2") && !multiBinder[0]!.includes("必须"), `multi-binder forall renders cleanly without forced modal verb: ${multiBinder[0]}`);
+
+  const rngAndCount = plainVdmExpr("zh", "card (dom lo) > 0 and rng lo <> {}", env);
+  check(rngAndCount.includes("「所属泳道表」的记录数大于 0") && rngAndCount.includes("「所属泳道表」中的全部值不为空"), `card(dom m), rng and <> {} render cleanly: ${rngAndCount}`);
+
+  const mapDiff = plainVdmClauses("zh", "laneOf = laneOf~ munion {a |-> l} and roleOf = roleOf~ ++ {a |-> <Normal>}", env);
+  check(mapDiff[0]!.includes("新增记录") && mapDiff[0]!.includes("a → l"), `munion renders 新增记录 with →: ${mapDiff[0]}`);
+  check(mapDiff[1]!.includes("新增或更新") && mapDiff[1]!.includes("a → 「正常写」"), `++ renders 新增或更新 with →: ${mapDiff[1]}`);
+
+  check(plainVdmType("zh", { kind: "token" }, env.glossary) === "未限定格式的值", "token renders 未限定格式的值");
+  check(plainVdmType("zh", { kind: "bool" }, env.glossary) === "是/否", "bool renders 是/否");
+  check(plainVdmType("zh", { kind: "set1", element: { kind: "nat" } }, env.glossary) === "至少一项「非负整数」", "set1 renders 至少一项");
+  check(plainVdmType("zh", { kind: "map", from: { kind: "nat" }, to: { kind: "bool" } }, env.glossary) === "「非负整数」到「是/否」的对照表", "map renders 对照表");
+  check(plainVdmType("zh", { kind: "inmap", from: { kind: "nat" }, to: { kind: "bool" } }, env.glossary) === "「非负整数」与「是/否」的一对一对照表", "inmap renders 一对一对照表");
+  check(plainExampleValue("zh", { kind: "nil", text: "nil" }, env.glossary) === "空（未设置）", "nil renders 空（未设置）");
+  check(plainExampleValue("zh", { kind: "bool", text: "true" }, env.glossary) === "是" && plainExampleValue("zh", { kind: "bool", text: "false" }, env.glossary) === "否", "bool example values localize to 是/否");
+
+  const enImplies = plainVdmExpr("en", "it in set dom lo => r = <Admitted>", env);
+  check(enImplies.includes("if ") && enImplies.includes("returns “准入通过”") && !enImplies.includes("must hold") && !enImplies.includes("必须it"), `en implies renders grammatically: ${enImplies}`);
 
   return count;
 }
@@ -87,7 +106,7 @@ export async function verifyGherkinLayer(): Promise<number> {
       runCli(["gherkin", copy, "--json"]),
       runCli(["gherkin", copy, "--nope"]),
     ]);
-    check(badUsageRes.code === 2 && badUsageRes.stdout.includes("用法错误："), `bad flag exits 2: ${badUsageRes.stdout}`);
+    check(badUsageRes.code === 2 && badUsageRes.stdout.includes("usage error:"), `bad flag exits 2: ${badUsageRes.stdout}`);
     check(derivedJsonRes.code === 0, `derived ssot gherkin --json exits 0, got ${derivedJsonRes.code}: ${derivedJsonRes.stdout}`);
 
     const derived = JSON.parse(derivedJsonRes.stdout) as {
@@ -116,7 +135,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(initReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "gherkin" && i.required === false), "explain enumerates optional gherkin item for Quint");
 
     const badRef = await runCli(
-      ["explain", "write", copy, "vdm", "shop_ledger", "--stdin"],
+      ["explain", "write", copy, "contract", "shop_ledger", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "账本",
@@ -127,7 +146,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(badRef.code === 2 && badRef.stdout.includes("op:doesNotExist"), `rejects nonexistent sourceKey: ${badRef.stdout}`);
 
     const badTrace = await runCli(
-      ["explain", "write", copy, "quint", "flow", "--stdin"],
+      ["explain", "write", copy, "behavior", "flow", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "流程",
@@ -177,16 +196,16 @@ export async function verifyGherkinLayer(): Promise<number> {
       ],
     };
 
-    await writeExplain(copy, "zh", "vdm", "shop_ledger", {
+    await writeExplain(copy, "zh", "contract", "shop_ledger", {
       "inv:state": {
-        title: "关账必已入账铁律",
+        title: "关账必已入账规则",
         summary: "任何已关账订单都必须先在账本中有入账记录。",
         description: "账本禁止凭空关账：所有出现在已关账集合中的订单必然已经记录在入账表中。",
       },
       gherkin: { gherkin: ledgerGherkin },
     });
 
-    await writeExplain(copy, "zh", "quint", "flow", {
+    await writeExplain(copy, "zh", "behavior", "flow", {
       gherkin: {
         gherkin: {
           feature: "下单入账与关账协作（flow）",
@@ -206,7 +225,7 @@ export async function verifyGherkinLayer(): Promise<number> {
                   steps: [
                     { keyword: "Given" as const, text: "账本与下单流程均处于初始空状态" },
                     { keyword: "When" as const, text: "买家分别下单并经入账与关账步骤推进" },
-                    { keyword: "Then" as const, text: "两笔订单均进入已关账集合且未打破安全底线" },
+                    { keyword: "Then" as const, text: "两笔订单均进入已关账集合且未打破业务红线" },
                   ],
                 },
               ],
@@ -230,12 +249,18 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(existsSync(join(outDir, "contract", "shop_ledger.feature")), "writes contract/shop_ledger.feature");
     check(existsSync(join(outDir, "behavior", "flow.feature")), "writes behavior/flow.feature");
     const exportedText = readFileSync(join(outDir, "contract", "shop_ledger.feature"), "utf8");
-    check(exportedText.includes("@authored") && exportedText.includes("Rule: 每笔订单至多入账一次且关账后不可再入账"), "exported .feature reflects authored Gherkin");
+    check(
+      exportedText.includes("@shop_ledger") &&
+        !exportedText.includes("@authored") &&
+        !exportedText.includes("@contract") &&
+        exportedText.includes("Rule: 每笔订单至多入账一次且关账后不可再入账"),
+      `exported .feature reflects authored Gherkin with deduplicated single-language tags: ${exportedText}`,
+    );
 
     const built = await buildSite(join(copy, "structure"), "zh");
     assert.equal(built.kind, "ok");
     const ledgerModel = built.workbench.contracts.shop_ledger!;
-    check(ledgerModel.state?.invTitle === "关账必已入账铁律", "inv:state title flows into WorkbenchContract");
+    check(ledgerModel.state?.invTitle === "关账必已入账规则", "inv:state title flows into WorkbenchContract");
     check(ledgerModel.gherkin.source === "authored" && ledgerModel.gherkin.status === "fresh", "authored gherkin flows into WorkbenchContract");
     const flowModel = built.workbench.wirings.flow!;
     check(flowModel.gherkin.rules[0]!.scenarios[0]!.traceDiagramId === "trace:flow:witnessBothClosed", "authored Quint gherkin resolves traceDiagramId");
@@ -254,11 +279,13 @@ export async function verifyGherkinLayer(): Promise<number> {
         await page.waitForSelector("#node-gherkin");
         const contractText = await page.locator("#sheet-host").textContent();
         check(contractText?.includes("每笔订单至多入账一次且关账后不可再入账"), "authored Gherkin leads on contract view");
-        check(contractText?.includes("关账必已入账铁律"), "curated inv:state title renders on contract view");
+        check(contractText?.includes("关账必已入账规则"), "curated inv:state title renders on contract view");
 
         await page.click('#sheet-host [data-deep-tab="gherkin"]');
         await page.waitForSelector('#sheet-host [data-copy-gherkin]');
         check(await page.locator("#sheet-host .gh-step").count() >= 6, "Gherkin tab renders structured Given/When/Then steps");
+        const kwLabels = await page.locator("#sheet-host .gh-kw").allTextContents();
+        check(kwLabels.includes("前提") && kwLabels.includes("当") && kwLabels.includes("结果"), `Gherkin UI step badges localize to 前提/当/结果: ${kwLabels.join(", ")}`);
 
         await page.goto(`${pathToFileURL(htmlPath).href}#/wiring%3Aflow`);
         await page.waitForSelector('#sheet-host [data-wiring-tab="gherkin"]');

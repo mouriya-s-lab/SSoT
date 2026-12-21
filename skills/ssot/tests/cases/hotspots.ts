@@ -28,20 +28,29 @@ async function gitExec(cwd: string, args: readonly string[], date?: string): Pro
   return stdout.trim();
 }
 
-async function runHotspots(args: readonly string[]): Promise<{ readonly code: number; readonly report: HotspotReport }> {
+type HotspotsOutput =
+  | Extract<HotspotReport, { readonly kind: "ok" }>
+  | { readonly kind: "usage-error"; readonly message: string }
+  | { readonly kind: "runtime-error"; readonly message: string };
+
+async function runHotspots(args: readonly string[]): Promise<{ readonly code: number; readonly report: HotspotsOutput }> {
   const r = await runSsot(
     ["hotspots", ...args],
     process.env.SSOT_GH_DISABLED === "1" ? undefined : { env: { SSOT_GH_DISABLED: "1" } },
   );
   assert.equal(r.stderr.trim(), "", `unexpected stderr: ${r.stderr}`);
-  return { code: r.code, report: JSON.parse(r.stdout) as HotspotReport };
+  return { code: r.code, report: JSON.parse(r.stdout) as HotspotsOutput };
 }
 
-function failureMessage(report: HotspotReport): string {
+function failureMessage(report: HotspotsOutput): string {
   switch (report.kind) {
-    case "failed": return report.message;
-    case "ok": return "";
-    default: return assertNeverReport(report);
+    case "usage-error":
+    case "runtime-error":
+      return report.message;
+    case "ok":
+      return "";
+    default:
+      return assertNeverReport(report);
   }
 }
 
@@ -392,17 +401,26 @@ export async function verifyHotspotsCommand(): Promise<number> {
       assert.deepEqual(scoped.report.files[0]?.issueRefs, [200]);
 
       assert.equal(badOpt.code, 2);
-      assert.equal(badOpt.report.kind, "failed");
+      assert.equal(badOpt.report.kind, "usage-error");
 
       for (const [flag, missing] of [["--top", missingTop], ["--since", missingSince]] as const) {
         assert.equal(missing.code, 2, `${flag} without a value must exit with code 2`);
-        assert.equal(missing.report.kind, "failed", `${flag} without a value must return a failed JSON report`);
+        assert.equal(missing.report.kind, "usage-error", `${flag} without a value must return a usage-error JSON report`);
         const message = failureMessage(missing.report);
-        assert.ok(message.includes(flag) && message.includes("值") && !message.includes("未知"), `${flag} without a value must say the option needs a value: ${message}`);
+        assert.ok(message.includes(flag) && !message.includes("unknown") && !message.includes("未知"), `${flag} without a value must say the option needs a value: ${message}`);
       }
 
       assert.equal(absent.code, 2, "a nonexistent path must exit with code 2");
-      assert.equal(absent.report.kind, "failed", "a nonexistent path must return a failed JSON report");
+      assert.equal(absent.report.kind, "usage-error", "a nonexistent path must return a usage-error JSON report");
+
+      const nogit = mkdtempSync("/tmp/ssot-hotspots-nogit-");
+      try {
+        const outside = await runHotspots([nogit]);
+        assert.equal(outside.code, 1, "a non-git directory must exit with code 1");
+        assert.equal(outside.report.kind, "runtime-error", "a non-git directory must return a runtime-error JSON report");
+      } finally {
+        rmSync(nogit, { recursive: true, force: true });
+      }
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -454,7 +472,7 @@ export async function verifyHotspotsCommand(): Promise<number> {
         }
       }
       assert.equal(invalid.code, 2, "invalid --since must exit with code 2");
-      assert.equal(invalid.report.kind, "failed", "invalid --since must return a failed JSON report");
+      assert.equal(invalid.report.kind, "usage-error", "invalid --since must return a usage-error JSON report");
       for (const [date, since] of [["2 weeks ago", since1], ["2000-01-01", since2]] as const) {
         assert.equal(since.code, 0, `valid --since '${date}' was rejected`);
         assert.equal(since.report.kind, "ok", `valid --since '${date}' did not return an ok report`);

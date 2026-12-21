@@ -2,6 +2,7 @@ import { assertNever } from "../diag";
 import { type JsonLike, sha256Version, toJson } from "../json";
 import type { SiteDiagram } from "../site";
 import type { SceneEdge, SceneEdgeDecor, SceneFrame, SceneFrameDecor, SceneNode, SceneNodeDecor, SpatialScene, WorkbenchModel } from "../viewer/types";
+import type { TriStateUnits } from "./decode";
 import { type Unit, modelUnits, pageModelOf, pageObject } from "./units";
 
 export const nodeDecorOf = ({ x: _x, y: _y, width: _w, height: _h, patch: _p, ...decor }: SceneNode): SceneNodeDecor => decor;
@@ -106,4 +107,24 @@ export function siteFingerprint(units: ReadonlyMap<string, readonly Unit[]>): st
     shown[id] = list.map((u) => [u.id, u.fingerprint]);
   }
   return sha256Version(shown);
+}
+
+export function diffDiagramUnits(
+  before: readonly Unit[] | undefined,
+  after: readonly Unit[] | undefined,
+): TriStateUnits {
+  const old = new Map((before ?? []).map((u) => [u.id, u.fingerprint]));
+  const now = new Map((after ?? []).map((u) => [u.id, u.fingerprint]));
+  const removed: string[] = [];
+  const added: string[] = [];
+  const changed: string[] = [];
+  for (const [id, fp] of old) {
+    const next = now.get(id);
+    if (next === undefined) removed.push(id);
+    else if (next !== fp) changed.push(id);
+  }
+  for (const id of now.keys()) {
+    if (!old.has(id)) added.push(id);
+  }
+  return { removed, added, changed };
 }

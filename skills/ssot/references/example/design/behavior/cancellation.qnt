@@ -1,9 +1,7 @@
-// 标题：订单取消与崩溃收束
-// 担心：取消订单或 Order Service 崩溃重启之后，某个订单项的结局在它的库存尚未释放时就被写下（REQ-10），
+// @title: 订单取消与崩溃收束
+// @hazard: 取消订单或 Order Service 崩溃重启之后，某个订单项的结局在它的库存尚未释放时就被写下（REQ-10），
 // 或者已退出的旧进程发出的在途 reserve 在订单项释放之后才到达仓储边界、却仍被接纳锁库（REQ-6）。
-// 盒子：买家 buyer、取消收束过程 cancelling、进程崩溃环境 epoch，契约盒子 checkout_ledger、checkout_inventory；
-// 履约过程是一串顺接的步骤（startItem → sendReserve → answerReserve → fulfillCommit → fulfillSettle），
-// 每一步从输入线取值、调用端口、把凭据放到下一步的输入线上。每个 var 是一条带延迟的线；先后只来自线上的值，不记“走到哪一步”。
+// @contracts: checkout_ledger, checkout_inventory
 module cancellation {
   import contract.* from "../.gen/contract"
   import Vdm.* from "../.gen/contract"
@@ -25,7 +23,7 @@ module cancellation {
   var epoch: int // 订单服务运行代次
   // 在途锁库请求：带上发出它的进程代次，跨崩溃保留。
   var inflight: Set[(Ledger::ItemId, Inv::HoldId, int)]
-  // 履约过程各步之间的传递线（Order Service 进程内，崩溃时清空）。
+  // 履约流程各步之间的进程内队列（Order Service 崩溃时清空）。
   var toReserve: Set[Ledger::ItemId] // 待发锁库订单项
   var awaiting: Set[(Ledger::ItemId, Inv::HoldId)] // 等待锁库回复
   var toCommit: Set[(Ledger::ItemId, Inv::HoldId)] // 待确认扣减锁库
@@ -45,7 +43,7 @@ module cancellation {
     awaiting.exists(p => p._1 == it) or toCommit.exists(p => p._1 == it)
   def busyHolds: Set[Inv::HoldId] = inv.held.keys().union(inflight.map(p => p._2))
 
-  // ---------- 契约盒子的反馈线按 VDM post 前进 ----------
+  // ---------- 契约状态按 VDM post 前进 ----------
   pure def ledgerAfter(s: Ledger::Records, call: Call): Ledger::Records = match call {
     | checkout_ledger(op) => match op {
         | writeOrder(a) => { ...s, orders: s.orders.union(Set(a.o)) }
@@ -122,7 +120,7 @@ module cancellation {
     commit(checkout_ledger(Ledger::writeItem({ o: o, result: it }))),
   }
 
-  // 发出锁库请求：进入在途网络线，带上发出它的进程运行代次。
+  // 发出锁库请求：进入在途消息集合，带上发出它的进程运行代次。
   action sendReserve(it: Ledger::ItemId, h: Inv::HoldId): bool = all {
     it.in(toReserve),
     active(it),
@@ -256,7 +254,7 @@ module cancellation {
   // Order Service
   pure val participant_orderService = Set("startItem", "sendReserve", "fulfillCommit", "fulfillSettle",
     "beginCancel", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
-  val run_orderService = epoch
+  val epoch_orderService = epoch
   // 仓储网络
   pure val participant_network = Set("answerReserve")
   // 崩溃环境
@@ -279,14 +277,14 @@ module cancellation {
     }
   }
 
-  // ---------- 性质：写在对外可观察的线上 ----------
+  // ---------- 性质：写在对外可观察状态上 ----------
   // 写结局后绝无残留锁库：REQ-10：一个订单项写下结算结局时，仓储里没有属于它的未释放锁库。
   val noHoldAfterOutcome = inv.held.keys().forall(h => not(settled(inv.held.get(h))))
   // 写结局前必先关闭锁库窗口：REQ-10：任何已写下结算结局的订单项，它在仓储中的锁库窗口都已关闭（防止晚到的在途锁库死锁库存）。
   val outcomeAfterRelease = ledger.outcomes.keys().forall(it => it.in(inv.released))
   val safety = noHoldAfterOutcome and outcomeAfterRelease
 
-  // ---------- 覆盖目标：证明模型确实走到了关键交错 ----------
+  // ---------- 关键可达见证 ----------
   // 正常履约成交：订单项顺利完成锁库、扣减并写入成交结局。
   val witnessFulfilled = ledger.outcomes.keys().exists(it => ledger.outcomes.get(it) == Ledger::Outcome_Fulfilled)
   // 买家主动取消收束：买家发起取消后，系统完成释放并落整单取消锚点。

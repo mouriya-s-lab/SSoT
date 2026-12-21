@@ -3,19 +3,16 @@ import { assertNever } from "../diag";
 import type { Locale } from "../locale";
 import type { WorkbenchExampleCoverage } from "../viewer/types";
 
-/** 一个字段格：调用前的值，或调用前 → 调用后；changed 时这一格被这次调用改写。 */
 export interface ExampleCell {
   readonly text: string;
   readonly changed: boolean;
 }
 
-/** 一个允许的结果：返回值与每个字段列的格。 */
 export interface ExampleResultRow {
   readonly result: string;
   readonly cells: readonly ExampleCell[];
 }
 
-/** 一类情况：区分它的条件、最小的那次调用、契约允许的全部结果。 */
 export interface ExampleCaseRow {
   readonly when: string;
   readonly call: string;
@@ -23,7 +20,6 @@ export interface ExampleCaseRow {
   readonly note: string | null;
 }
 
-/** 一条 pre、post 或 inv 合取项，以及它对应的例子（找不到时为 null）与补充说明。 */
 export interface ExampleClauseRow {
   readonly clause: string;
   readonly example: string | null;
@@ -100,35 +96,35 @@ interface ExamplesText {
 const spaced = (left: string, right: string): string =>
   /[\x21-\x7e]$/.test(left) || /^[\x21-\x7e]/.test(right) ? `${left} ${right}` : `${left}${right}`;
 
-const ZH_COLLECTION: Readonly<Record<Collection, string>> = { set: "集合", seq: "序列", map: "映射" };
+const ZH_COLLECTION: Readonly<Record<Collection, string>> = { set: "集合", seq: "列表", map: "对照表" };
 const ZH_WRITE: Readonly<Record<ExampleWriteKind, string>> = { same: "不变", grew: "增加", shrank: "减少", both: "有增有减", changed: "被改写" };
-const EN_COLLECTION: Readonly<Record<Collection, string>> = { set: "set", seq: "list", map: "map" };
+const EN_COLLECTION: Readonly<Record<Collection, string>> = { set: "set", seq: "list", map: "lookup table" };
 const EN_WRITE: Readonly<Record<ExampleWriteKind, string>> = { same: "stays unchanged", grew: "grows", shrank: "shrinks", both: "both gains and loses entries", changed: "changes" };
 
 const TEXT: { readonly [L in Locale]: ExamplesText } = {
   zh: {
-    theoryAllowed: (shown, more, exhaustive) => `${exhaustive ? "" : "在例子范围内，"}规格允许以上 ${shown} 种结果任选其一${more > 0 ? `，另有 ${more} 种没有列出` : ""}，规格不规定选哪个`,
-    incomplete: "例子不完整：输入或结果的枚举达到了上限，以上只是上限之内的例子",
-    unrestricted: "无前置限制：任何输入均可调用。",
-    erroredNote: (count, call) => `例子范围内有 ${count} 个输入求值出错，例如 ${call}`,
-    unrestrictedButErrored: (note) => `无前置限制，但${note}。`,
-    situation: (call, shown, hasFields) => `${call}${shown.length > 0 ? `，${shown.join("，")}` : hasFields ? "，状态为空" : ""}`,
+    theoryAllowed: (shown, more, exhaustive) => `${exhaustive ? "" : "在示例范围内，"}规则允许以上 ${shown} 种结果任选其一${more > 0 ? `，另有 ${more} 种没有列出` : ""}，不规定具体选哪个`,
+    incomplete: "示例不完整：输入或结果的枚举达到了上限，以上只是上限之内的示例",
+    unrestricted: "无调用前提限制：任何输入均可调用。",
+    erroredNote: (count, call) => `示例范围内有 ${count} 个输入求值出错，例如 ${call}`,
+    unrestrictedButErrored: (note) => `无调用前提限制，但${note}。`,
+    situation: (call, shown, hasFields) => `${call}${shown.length > 0 ? `，${shown.join("，")}` : hasFields ? "，数据为空" : ""}`,
     extra: (field, items) => `${field} 多了 ${items}`,
     missing: (field, items) => `${field} 少了 ${items}`,
     isInstead: (subject, wrong, allowed) => `${subject} 是 ${wrong} 而不是 ${allowed}`,
-    returnsInstead: (wrong, allowed, fresh) => `返回 ${wrong} 而不是 ${allowed}${fresh ? "（新）" : ""}`,
+    returnsInstead: (wrong, allowed, fresh) => `返回 ${wrong} 而不是 ${allowed}${fresh ? "（须为新生成的值）" : ""}`,
     partsJoin: "，",
     alternativesJoin: "；或者 ",
     others: (clauses, verb) => `${clauses.map((n) => `第 ${n} 条`).join("、")}${verb === "fails" ? "也不成立" : "也排除它"}`,
     sign: { zero: "0", positive: "正数", negative: "负数" },
     sameAs: (name) => spaced("与", `${name} 相同`),
-    freshNoun: (fresh) => fresh ? "新身份" : "已有身份",
+    freshNoun: (fresh) => fresh ? "新生成的值" : "已有的值",
     collectionNoun: (empty, collection) => `${empty ? "空" : "非空"}${ZH_COLLECTION[collection]}`,
     resultEquals: (name) => spaced("结果等于", name),
-    resultFresh: (fresh) => fresh ? "结果含新身份" : "结果不含新身份",
+    resultFresh: (fresh) => fresh ? "结果包含新生成的值" : "结果不包含新生成的值",
     resultIs: (noun) => spaced("结果为", noun),
     fieldChange: (field, write) => spaced(field, ZH_WRITE[write]),
-    noAllowed: "例子范围内没有允许的结果",
+    noAllowed: "示例范围内没有允许的结果",
     shapeJoin: "，",
     shapeTimes: (text, times) => `${text}（${times} 种）`,
     shapeOr: "；或",
@@ -136,81 +132,81 @@ const TEXT: { readonly [L in Locale]: ExamplesText } = {
     factShape: (facts, shape) => `${facts}，${shape}`,
     reads: (fields) => `读 ${fields.join("、")}`,
     writes: (fields) => `写 ${fields.join("、")}`,
-    anyPre: "满足 pre 的任何调用",
-    freshResult: (text) => `${text}（新）`,
-    unchangedCell: (before) => `${before} （不变）`,
-    noOutcome: (kind) => `在例子范围内找不到${kind === "theory" ? "规格" : "契约"}允许的结果`,
-    contractAllowed: (count) => `契约允许以上 ${count} 种结果中的任何一种，不规定选哪个`,
-    freshNote: "（新）表示调用前没有的身份；换成别的新身份也同样允许",
+    anyPre: "满足调用前提的任何调用",
+    freshResult: (text) => `${text}（新生成的值）`,
+    unchangedCell: (before) => `${before}（不变）`,
+    noOutcome: (kind) => `在示例范围内找不到${kind === "theory" ? "规则" : "业务规则"}允许的结果`,
+    contractAllowed: (count) => `规则允许以上 ${count} 种结果中的任何一种，不规定具体选哪个`,
+    freshNote: "（新生成的值）表示调用前不存在的值；换成其他新生成的值也同样允许",
     noteJoin: "；",
-    refusalAlways: "不变式与前面各条成立时，这一条在例子范围内总成立",
-    wrongNone: "在例子范围内找不到只被这一条排除的结果",
+    refusalAlways: "数据一致性规则与前面各条成立时，这一条在示例范围内总成立",
+    wrongNone: "在示例范围内找不到只被这一条排除的结果",
     wrongExample: (situation, wrong) => `${situation}：${wrong}`,
-    invNone: "在例子范围内找不到违反它的状态",
+    invNone: "在示例范围内找不到违反它的数据状态",
     invJoin: "，",
     skip: (skip) => {
       switch (skip.kind) {
-        case "recursiveType": return "递归类型不能枚举例子";
-        case "unenumerableType": return `类型 ${skip.type} 不能枚举例子`;
-        case "polymorphic": return "多态函数不能枚举例子";
-        case "curried": return "柯里化函数不能枚举例子";
-        case "notYetSpecified": return "函数体尚未规定（is not yet specified），没有可计算的结果";
+        case "recursiveType": return "递归数据类型暂不支持自动生成示例";
+        case "unenumerableType": return `数据类型 ${skip.type} 暂不支持自动生成示例`;
+        case "polymorphic": return "泛型计算规则暂不支持自动生成示例";
+        case "curried": return "分步传参的计算规则暂不支持自动生成示例";
+        case "notYetSpecified": return "具体计算过程尚未约定，暂无可计算的示例结果";
         case "other": return skip.text;
         default: return assertNever(skip);
       }
     },
   },
   en: {
-    theoryAllowed: (shown, more, exhaustive) => `${exhaustive ? "The spec allows" : "Within the example range, the spec allows"} any one of the ${shown} results above${more > 0 ? ` (${more} more not listed)` : ""}; it does not specify which`,
-    incomplete: "Examples incomplete: enumerating inputs or results hit the limit, so only examples within the limit are shown",
-    unrestricted: "No precondition: any input may be used to call it.",
+    theoryAllowed: (shown, more, exhaustive) => `${exhaustive ? "The rule allows" : "Within the example range, the rule allows"} any one of the ${shown} outcomes above${more > 0 ? ` (${more} more not listed)` : ""}; it does not mandate which`,
+    incomplete: "Examples incomplete: enumerating inputs or outcomes hit the limit, so only examples within the limit are shown",
+    unrestricted: "No call prerequisite: any input may be used.",
     erroredNote: (count, call) => `${count === 1 ? "1 input" : `${count} inputs`} in the example range failed to evaluate, e.g. ${call}`,
-    unrestrictedButErrored: (note) => `No precondition, but ${note}.`,
-    situation: (call, shown, hasFields) => `${call}${shown.length > 0 ? `, ${shown.join(", ")}` : hasFields ? ", with an empty state" : ""}`,
+    unrestrictedButErrored: (note) => `No call prerequisite, but ${note}.`,
+    situation: (call, shown, hasFields) => `${call}${shown.length > 0 ? `, ${shown.join(", ")}` : hasFields ? ", with empty data" : ""}`,
     extra: (field, items) => `${field} has extra ${items}`,
     missing: (field, items) => `${field} is missing ${items}`,
     isInstead: (subject, wrong, allowed) => `${subject} is ${wrong} instead of ${allowed}`,
-    returnsInstead: (wrong, allowed, fresh) => `returns ${wrong} instead of ${allowed}${fresh ? " (new)" : ""}`,
+    returnsInstead: (wrong, allowed, fresh) => `returns ${wrong} instead of ${allowed}${fresh ? " (must be a newly generated value)" : ""}`,
     partsJoin: ", ",
     alternativesJoin: "; or ",
     others: (clauses, verb) => clauses.length === 1
-      ? `Clause ${clauses[0]} also ${verb === "fails" ? "fails" : "excludes it"}`
-      : `Clauses ${clauses.join(", ")} also ${verb === "fails" ? "fail" : "exclude it"}`,
+      ? `Rule ${clauses[0]} also ${verb === "fails" ? "fails" : "excludes it"}`
+      : `Rules ${clauses.join(", ")} also ${verb === "fails" ? "fail" : "exclude it"}`,
     sign: { zero: "0", positive: "positive", negative: "negative" },
     sameAs: (name) => `the same as ${name}`,
-    freshNoun: (fresh) => fresh ? "a new identity" : "an existing identity",
+    freshNoun: (fresh) => fresh ? "a newly generated value" : "an existing value",
     collectionNoun: (empty, collection) => `${empty ? "an empty" : "a non-empty"} ${EN_COLLECTION[collection]}`,
     resultEquals: (name) => `result equals ${name}`,
-    resultFresh: (fresh) => fresh ? "result contains a new identity" : "result contains no new identity",
+    resultFresh: (fresh) => fresh ? "result contains a newly generated value" : "result contains no newly generated value",
     resultIs: (noun) => `result is ${noun}`,
     fieldChange: (field, write) => `${field} ${EN_WRITE[write]}`,
-    noAllowed: "no allowed result within the example range",
+    noAllowed: "no allowed outcome within the example range",
     shapeJoin: ", ",
-    shapeTimes: (text, times) => `${text} (${times} variants)`,
+    shapeTimes: (text, times) => `${text} (${times} outcomes)`,
     shapeOr: "; or ",
     factsJoin: ", ",
     factShape: (facts, shape) => `${facts}, ${shape}`,
     reads: (fields) => `reads ${fields.join(", ")}`,
     writes: (fields) => `writes ${fields.join(", ")}`,
-    anyPre: "any call that satisfies pre",
-    freshResult: (text) => `${text} (new)`,
+    anyPre: "any call meeting the call prerequisites",
+    freshResult: (text) => `${text} (newly generated)`,
     unchangedCell: (before) => `${before} (unchanged)`,
-    noOutcome: (kind) => `No result allowed by the ${kind === "theory" ? "spec" : "contract"} within the example range`,
-    contractAllowed: (count) => `The contract allows any one of the ${count} results above, without specifying which`,
-    freshNote: "(new) marks an identity that did not exist before the call; any other new identity is allowed as well",
+    noOutcome: (kind) => `No outcome allowed by the ${kind === "theory" ? "rule" : "business rule"} within the example range`,
+    contractAllowed: (count) => `The rule allows any one of the ${count} outcomes above, without mandating which`,
+    freshNote: "(newly generated) marks a value that did not exist before the call; any other newly generated value is allowed as well",
     noteJoin: "; ",
-    refusalAlways: "Whenever the invariant and the earlier clauses hold, this clause always holds within the example range",
-    wrongNone: "No result within the example range is excluded by this clause alone",
+    refusalAlways: "Whenever the data consistency rules and earlier rules hold, this rule always holds within the example range",
+    wrongNone: "No outcome within the example range is excluded by this rule alone",
     wrongExample: (situation, wrong) => `${situation}: ${wrong}`,
-    invNone: "No state within the example range violates it",
+    invNone: "No data state within the example range violates it",
     invJoin: ", ",
     skip: (skip) => {
       switch (skip.kind) {
-        case "recursiveType": return "Recursive types cannot be enumerated into examples";
-        case "unenumerableType": return `Type ${skip.type} cannot be enumerated into examples`;
-        case "polymorphic": return "Polymorphic functions cannot be enumerated into examples";
-        case "curried": return "Curried functions cannot be enumerated into examples";
-        case "notYetSpecified": return "The function body is still “is not yet specified”, so there is no result to compute";
+        case "recursiveType": return "Recursive data types cannot be enumerated into examples";
+        case "unenumerableType": return `Data type ${skip.type} cannot be enumerated into examples`;
+        case "polymorphic": return "Generic calculation rules cannot be enumerated into examples";
+        case "curried": return "Curried calculation rules cannot be enumerated into examples";
+        case "notYetSpecified": return "The calculation steps are not specified yet, so no computed example is available";
         case "other": return skip.text;
         default: return assertNever(skip);
       }
@@ -257,7 +253,7 @@ export function exampleText(value: ExampleValue): string {
     case "set": return value.items.length === 0 ? "∅" : `{${value.items.map(exampleText).sort().join(", ")}}`;
     case "seq": return `[${value.items.map(exampleText).join(", ")}]`;
     case "tuple": return `(${value.items.map(exampleText).join(", ")})`;
-    case "map": return value.entries.length === 0 ? "∅" : `{${value.entries.map(([k, v]) => `${exampleText(k)}↦${exampleText(v)}`).sort().join(", ")}}`;
+    case "map": return value.entries.length === 0 ? "∅" : `{${value.entries.map(([k, v]) => `${exampleText(k)} → ${exampleText(v)}`).sort().join(", ")}}`;
     case "record": return `${value.name}(${value.fields.map((f) => `${f.name} = ${exampleText(f.value)}`).join(", ")})`;
     default: return assertNever(value);
   }
@@ -282,13 +278,11 @@ export const isEmptyExample = (value: ExampleValue): boolean =>
 
 const mentions = (text: string, name: string): boolean => new RegExp(`(?<![\\w\`'])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w'])`).test(text);
 
-/** 一次调用连同读到的状态：只列条件提到的字段和非空字段，全空时写“状态为空”。 */
 function situation(t: ExamplesText, op: string, args: readonly ExampleValue[], fields: readonly string[], before: readonly ExampleValue[], clause: string): string {
   const shown = fields.flatMap((f, i) => mentions(clause, f) || !isEmptyExample(before[i]!) ? [`${f} = ${exampleText(before[i]!)}`] : []);
   return t.situation(`${op}(${args.map(exampleText).join(", ")})`, shown, fields.length > 0);
 }
 
-/** 两个值的差：集合与映射按元素说多了什么、少了什么、哪一项不同，其余值整体比较。 */
 function difference(t: ExamplesText, field: string, allowed: ExampleValue, wrong: ExampleValue): string[] {
   if (sameExampleValue(allowed, wrong)) return [];
   switch (allowed.kind) {
@@ -301,7 +295,7 @@ function difference(t: ExamplesText, field: string, allowed: ExampleValue, wrong
     case "map": {
       if (wrong.kind !== "map") break;
       const find = (entries: typeof allowed.entries, key: ExampleValue) => entries.find(([k]) => sameExampleValue(k, key));
-      const entryText = ([k, v]: readonly [ExampleValue, ExampleValue]): string => `${exampleText(k)}↦${exampleText(v)}`;
+      const entryText = ([k, v]: readonly [ExampleValue, ExampleValue]): string => `${exampleText(k)} → ${exampleText(v)}`;
       const extra = wrong.entries.filter(([k]) => find(allowed.entries, k) === undefined).map(entryText);
       const missing = allowed.entries.filter(([k]) => find(wrong.entries, k) === undefined).map(entryText);
       const changed = wrong.entries.flatMap(([k, v]) => {
@@ -316,7 +310,6 @@ function difference(t: ExamplesText, field: string, allowed: ExampleValue, wrong
   return [t.isInstead(field, exampleText(wrong), exampleText(allowed))];
 }
 
-/** 错误结果与一个允许结果的差；离它同样近的允许结果有几个，就用“或者”并列几种说法。 */
 function wrongText(t: ExamplesText, writes: readonly string[], allowed: readonly ExampleOutcome[], wrong: ExampleOutcome): string {
   return allowed.map((a) => {
     const parts: string[] = [];

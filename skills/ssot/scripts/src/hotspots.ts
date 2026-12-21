@@ -1,9 +1,3 @@
-// `ssot hotspots <路径> [--top N] [--since <日期>]`：
-// 事后从 git 历史做问题热点溯源：
-//   1. 哪个文件、哪个目录/模块的代码改得最多（提交次数、修复提交次数、行改动量 churn）；
-//   2. 哪些文件总在同一提交（尤其是修复提交）里协同改动（暴露跨文件/跨边界耦合热点）；
-//   3. 从热点文件反推到关键 commit（修复/回滚/高频改动提交及其正文摘要）；
-//   4. 从 commit 反推到关联的 issue/PR（汇总每个 #issue 触及的热点 commit 与热点文件，并在 GitHub 远端可用时附上标题与摘要）。
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 
@@ -80,7 +74,11 @@ export type HotspotReport =
       readonly issues: readonly IssueHotspot[];
     }
   | {
-      readonly kind: "failed";
+      readonly kind: "usage-error";
+      readonly message: string;
+    }
+  | {
+      readonly kind: "runtime-error";
       readonly message: string;
     };
 
@@ -350,13 +348,13 @@ async function otherParentRenames(
   toplevel: string,
   records: readonly LogRecord[],
   pathspec: readonly string[],
-): Promise<{ readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "failed"; readonly message: string }> {
+): Promise<{ readonly kind: "ok"; readonly renames: ReadonlyMap<string, ReadonlyMap<string, string>> } | { readonly kind: "runtime-error"; readonly message: string }> {
   const edges = records.flatMap((r) => r.parents.slice(1).map((parent) => ({ commit: r.fullHash, parent })));
   const renames = new Map<string, Map<string, string>>();
   if (edges.length === 0) return { kind: "ok", renames };
   const input = edges.map((e) => `${e.commit} ${e.parent}\n`).join("");
   const res = await git(toplevel, ["diff-tree", "--stdin", "--always", "-z", "-r", "-M", "--diff-filter=R", "--name-status", ...pathspec], input);
-  if (!res.ok) return { kind: "failed", message: `读取 merge 相对其他父提交的改名失败：${res.out.trim()}` };
+  if (!res.ok) return { kind: "runtime-error", message: `failed to read merge renames against other parents: ${res.out.trim()}` };
   const tokens = res.out.split("\0");
   let next = 0;
   let current: Map<string, string> | null = null;
@@ -373,7 +371,7 @@ async function otherParentRenames(
     const oldPath = tokens[i + 1];
     const newPath = tokens[i + 2];
     if (current === null || !/^R\d*$/.test(token) || !oldPath || !newPath) {
-      return { kind: "failed", message: `无法解析 git diff-tree 输出：${token}` };
+      return { kind: "runtime-error", message: `failed to parse git diff-tree output: ${token}` };
     }
     current.set(oldPath, newPath);
     i += 2;
@@ -473,7 +471,7 @@ interface HotspotTarget {
 
 async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOptions): Promise<HotspotReport> {
   const topRes = await git(cwd, ["--no-lazy-fetch", "rev-parse", "--show-toplevel"]);
-  if (!topRes.ok) return { kind: "failed", message: `路径不在 git 仓库内：${topRes.out.trim()}` };
+  if (!topRes.ok) return { kind: "runtime-error", message: `path is not inside a git repository: ${topRes.out.trim()}` };
   const toplevel = realpathSync(topRes.out.trim());
   const rel = relative(toplevel, real);
   const promisor = await isPromisorRepo(toplevel);
@@ -507,19 +505,19 @@ async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOpt
   if (options.since !== null) logArgs.push(`--since=${options.since}`);
   const pathspec = rel.length > 0 ? ["--", rel] : [];
   const logRes = await git(toplevel, [...logArgs, ...pathspec]);
-  if (!logRes.ok) return { kind: "failed", message: `读取 git 历史失败：${logRes.out.trim()}` };
+  if (!logRes.ok) return { kind: "runtime-error", message: `failed to read git history: ${logRes.out.trim()}` };
   const records = parseGitLog(logRes.out, entryMode);
   const emptyOtherRenames: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map();
   const otherRenames = promisor
     ? { kind: "ok" as const, renames: emptyOtherRenames }
     : await otherParentRenames(toplevel, records, pathspec);
-  if (otherRenames.kind === "failed") return otherRenames;
+  if (otherRenames.kind === "runtime-error") return otherRenames;
 
   const treeArgs = promisor
     ? ["--no-lazy-fetch", "ls-tree", "-r", "-z", "--name-only", "HEAD"]
     : ["ls-tree", "-r", "-z", "--name-only", "HEAD"];
   const treeRes = await git(toplevel, treeArgs);
-  if (!treeRes.ok) return { kind: "failed", message: `读取 HEAD 文件列表失败：${treeRes.out.trim()}` };
+  if (!treeRes.ok) return { kind: "runtime-error", message: `failed to read HEAD file list: ${treeRes.out.trim()}` };
   const headFiles: ReadonlySet<string> = new Set(treeRes.out.split("\0").filter(Boolean));
   const commits = attributeCommits(records, headFiles, otherRenames.renames);
   const fileAcc = new Map<
@@ -572,7 +570,6 @@ async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOpt
       moduleAcc.set(mod, mCur);
     }
 
-    // 单次提交涉及文件数在合理范围内（<= 20）时统计协同改动对，排除全库格式化噪音。
     if (c.kind === "change" && c.files.length >= 2 && c.files.length <= 20) {
       const sorted = [...new Set(c.files.map((f) => f.file))].sort();
       for (let i = 0; i < sorted.length; i++) {
@@ -638,7 +635,6 @@ async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOpt
     )
     .slice(0, options.top);
 
-  // 从热点文件反推到关键 commit：优先取触及热点文件、属修复或带 issue 引用的提交。
   const hotspotCommits: CommitHotspot[] = commits
     .map((c) => {
       const touched = c.files.filter((f) => topFileSet.has(f.file));
@@ -661,7 +657,6 @@ async function analyzeHotspots({ real, cwd }: HotspotTarget, options: HotspotOpt
       hotspotFiles: touched,
     }));
 
-  // 从 commit 反推到关联的 issue/PR。
   const issueAcc = new Map<number, { commits: string[]; files: Set<string>; subjects: string[] }>();
   for (const c of commits) {
     for (const num of c.issueRefs) {
@@ -710,7 +705,7 @@ type Usage<T> =
 
 function resolveTarget(targetPath: string): Usage<HotspotTarget> {
   const abs = resolve(targetPath);
-  if (!existsSync(abs)) return { kind: "usage", message: `路径不存在：${targetPath}` };
+  if (!existsSync(abs)) return { kind: "usage", message: `path does not exist: ${targetPath}` };
   const real = realpathSync(abs);
   return { kind: "ok", value: { real, cwd: statSync(real).isDirectory() ? real : dirname(real) } };
 }
@@ -727,18 +722,18 @@ async function parseOptions(rest: readonly string[]): Promise<Usage<HotspotOptio
   const tokens = rest.values();
   for (const flag of tokens) {
     const next = tokens.next();
-    if (flag !== "--top" && flag !== "--since") return { kind: "usage", message: `未知的 hotspots 选项：${flag}` };
-    if (next.done) return { kind: "usage", message: `${flag} 需要一个值` };
+    if (flag !== "--top" && flag !== "--since") return { kind: "usage", message: `unknown hotspots option: ${flag}` };
+    if (next.done) return { kind: "usage", message: `${flag} requires a value` };
     const val = next.value;
     switch (flag) {
       case "--top": {
         const parsed = Number(val);
-        if (!Number.isInteger(parsed) || parsed <= 0) return { kind: "usage", message: `--top 需要正整数：${val}` };
+        if (!Number.isInteger(parsed) || parsed <= 0) return { kind: "usage", message: `--top requires a positive integer: ${val}` };
         top = parsed;
         break;
       }
       case "--since":
-        if (!(await isGitDate(val))) return { kind: "usage", message: `--since 需要 git 可识别的日期：${val}` };
+        if (!(await isGitDate(val))) return { kind: "usage", message: `--since requires a git-recognized date: ${val}` };
         since = val;
         break;
       default:
@@ -749,7 +744,7 @@ async function parseOptions(rest: readonly string[]): Promise<Usage<HotspotOptio
 }
 
 function printUsage(message: string): number {
-  console.log(JSON.stringify({ kind: "failed", message }, null, 2));
+  console.log(JSON.stringify({ kind: "usage-error", message }, null, 2));
   return 2;
 }
 
@@ -762,7 +757,8 @@ export async function hotspotsCommand(targetPath: string, rest: readonly string[
   console.log(JSON.stringify(report, null, 2));
   switch (report.kind) {
     case "ok": return 0;
-    case "failed": return 1;
+    case "runtime-error": return 1;
+    case "usage-error": return 2;
     default: return assertNever(report);
   }
 }

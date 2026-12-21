@@ -24,7 +24,7 @@ import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
-import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/glossary";
+import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
 import { buildSite } from "../../scripts/src/site";
@@ -49,16 +49,16 @@ async function verifyExamples(fixture: string): Promise<void> {
   const reserve = port("reserve");
   const results = reserve.cases.map((c) => c.results.map((r) => [r.result, r.cells[1]!.text]));
   assert.deepEqual(reserve.cases.map((c) => c.when.split("，")[0]), ["it ∉ released", "it ∈ released"]);
-  assert.deepEqual(results, [[["<Rejected>", "∅ （不变）"], ["h1", "∅ → {h1↦i1}"]], [["<Rejected>", "∅ （不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
-  assert.match(reserve.cases[0]!.note ?? "", /不规定选哪个/);
-  assert.deepEqual(reserve.refusals, [{ clause: "h not in set dom held", example: "reserve(i1, h1)，held = {h1↦i1}", note: null }]);
+  assert.deepEqual(results, [[["<Rejected>", "∅（不变）"], ["h1", "∅ → {h1 → i1}"]], [["<Rejected>", "∅（不变）"]]], "未释放时接纳与拒绝都应列出，已释放时只有拒绝");
+  assert.match(reserve.cases[0]!.note ?? "", /不规定具体选哪个/);
+  assert.deepEqual(reserve.refusals, [{ clause: "h not in set dom held", example: "reserve(i1, h1)，held = {h1 → i1}", note: null }]);
   assert.equal(reserve.wrongs[0]!.note, "第 2 条也排除它", "被第二条蕴含的条款应指出第二条也排除同一做法");
-  assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 <Rejected>；或者 held 少了 h1↦i1");
-  assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1} （不变）")), "幂等的再次释放应作为单独一类情况出现");
+  assert.equal(reserve.wrongs[1]!.example, "reserve(i1, h1)，released = ∅，held = ∅：返回 h1 而不是 <Rejected>；或者 held 少了 h1 → i1");
+  assert.ok(port("release").cases.some((c) => c.results.some((r) => r.cells[0]!.text === "{i1}（不变）")), "幂等的再次释放应作为单独一类情况出现");
   const mint = port("mint");
-  assert.equal(mint.cases[0]!.results[0]!.result, "h1（新）");
+  assert.equal(mint.cases[0]!.results[0]!.result, "h1（新生成的值）");
   assert.equal(mint.wrongs[0]!.clause, "h not in set dom held~");
-  assert.deepEqual(d.state?.inv, [{ clause: "rng held inter released = {}", example: "released = {i1}，held = {h1↦i1}", note: null }]);
+  assert.deepEqual(d.state?.inv, [{ clause: "rng held inter released = {}", example: "released = {i1}，held = {h1 → i1}", note: null }]);
 }
 
 /** 轨迹图：不改变任何显示列的步骤折叠，改变显示列的步骤即使与焦点无关也不折叠；跨崩溃送达的消息标出发出它的运行已退出。 */
@@ -94,7 +94,7 @@ function verifyTrace(): void {
   assert.deepEqual(d.rows.map((r) => r.kind === "folded" ? `folded:${r.steps.join(",")}` : r.kind === "initial" ? "initial" : `${r.kind}:${r.step}`),
     ["initial", "step:1", "folded:2", "restart:3", "step:4", "folded:5", "step:6"], "只折叠不改变 got 的步骤；peek 改变 got，不能折叠");
   assert.deepEqual(d.lanes.map((l) => l.id), ["sender", "receiver"]);
-  assert.deepEqual(d.messages, [{ from: { lane: "sender", step: 1 }, to: { lane: "receiver", step: 6 }, label: "box m1", stale: "发出它的运行 #0 已退出（现在是 #1）" }]);
+  assert.deepEqual(d.messages, [{ from: { lane: "sender", step: 1 }, to: { lane: "receiver", step: 6 }, label: "box m1", stale: "发出该消息的第 0 次运行已退出（当前为第 1 次运行）" }]);
 }
 
 const C4_FIXTURE = `specification {
@@ -279,11 +279,11 @@ export async function verifyLayersTierBands(): Promise<number> {
     );
     for (const m of diagram.modules) {
       const pill = new RegExp(`<g class="drill" data-open="${m.tier === "theory" ? "theory" : "contract"}:${m.module}"[^>]*><title>([^<]+)</title>`).exec(svg);
-      assert.equal(pill?.[1], m.tier === "theory" ? "打开理论" : "打开契约", `${m.module} 的跳转按钮`);
+      assert.equal(pill?.[1], m.tier === "theory" ? "打开共享规则" : "打开业务规则", `${m.module} 的跳转按钮`);
       checks++;
     }
-    assert.equal(svg.includes("打开该理论模块的理论代数"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明理论按钮");
-    assert.equal(svg.includes("打开该元素的契约规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明契约按钮");
+    assert.equal(svg.includes("打开该模块的共享业务规则"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明共享规则按钮");
+    assert.equal(svg.includes("打开该元素的业务规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明业务规则按钮");
     checks += 2;
     const scene = await projectLayersScene("zh", diagram, new Map(), drills, {}, [], new Map());
     verifyBands(
@@ -444,9 +444,9 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
 
   const aliases = extractStateBinderAliases("mk_Reservations(rs, hs)", ["released", "held"]);
   const invText = plainVdmClauses("zh", "rng hs inter rs = {}", { glossary, aliases, resultName: null })[0]!;
-  assert.ok(invText.includes("不能有交集") && invText.includes("当前有效锁库") && invText.includes("已关闭锁库窗口"), invText);
+  assert.ok(invText.includes("没有重叠项") && invText.includes("当前有效锁库") && invText.includes("已关闭锁库窗口"), invText);
   assert.ok(plainExampleFact("zh", "it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
-  assert.equal(plainVdmType("zh", { kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "一组「ItemId」");
+  assert.equal(plainVdmType("zh", { kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "「ItemId」集合");
 
   const box = projectBox(invMod, []);
   const summary = contractSummaryHtml("zh", invMod, box, glossary, [{ module: "checkout_ledger", title: "订单账本", names: ["ItemId"] }]);
@@ -569,7 +569,7 @@ async function verifyStepDispatch(stage: string): Promise<void> {
     ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
   for (const [name, step] of [["step-all", "all { setDone, clearCall }"], ["step-wrapper", "wrapper"], ["step-if", "if (done) alt else doTouch"], ["step-inline", "all { done' = true, lastCall' = shop_ledger(Ledger::touch) }"]] as const) {
     const site = await buildSite(join(design(name, step), "structure"), "zh");
-    assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step 只支持两种写法")),
+    assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step supports two forms")),
       `${name}：期望 behavior.participant 指出 step 写法，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
     assert.ok(!site.diagrams.some(d => d.id.startsWith("trace:flow:")), `${name}：step 写法不受支持时不画轨迹图`);
   }
@@ -857,7 +857,7 @@ end shop_api
   const glossaries = resolveVdmGlossaries(modules, new Map(modules.map(m => [m.name, extractVdmGlossary(m, null)])));
   const api = modules.find(m => m.name === "shop_api")!;
   const { html } = contractSummaryHtml("zh", api, projectBox(api, []), glossaries.get(api.name)!, []);
-  const promise = `<strong>业务承诺：</strong>返回 「${local ? "本地已完成" : "底层已完成"}」。`;
+  const promise = `<strong>结果承诺：</strong>返回「${local ? "本地已完成" : "底层已完成"}」。`;
   assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
   assert.equal(glossaries.get(api.name)!.types.get("Status")?.title, "底层状态");
 }

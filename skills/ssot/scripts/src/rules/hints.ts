@@ -1,9 +1,8 @@
-// 评审提示只读取编译器投影；只有可确证的命令式体违反是 error。
 import type { C4Element, Structure } from "../compile/likec4";
 import { type QuintModule, compiledIrOf } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
-import { MODEL_PREFIX } from "../gen/contract";
+import { FN_GRAPH_PREFIX } from "../gen/contract";
 import { ancestors, elementOfModule, isBusiness } from "../model";
 import { opaqueEncoding } from "../opaque";
 
@@ -70,13 +69,13 @@ function stringForms(t: VdmType, module: string, modules: ReadonlyMap<string, Vd
 }
 
 function stringFormsText(forms: ReadonlySet<StringForm>): string {
-  return [...forms].sort((a, b) => (a === b ? 0 : a === "seq" ? -1 : 1)).map((f) => STRING_FORM_TEXT[f]).join(" 与 ");
+  return [...forms].sort((a, b) => (a === b ? 0 : a === "seq" ? -1 : 1)).map((f) => STRING_FORM_TEXT[f]).join(", ");
 }
 
 function sampled(sample: VdmSample | null, label: string, subject: Subject, d: VdmDefinition): Diagnostic[] {
   if (sample === null || sample.trueCount + sample.falseCount === 0 || (sample.trueCount !== 0 && sample.falseCount !== 0)) return [];
   return [diag("hint.sampled", subject, vdmPosition(d.location),
-    `${label} 的采样结果全${sample.falseCount === 0 ? "真" : "假"}（true=${sample.trueCount}, false=${sample.falseCount}）；采样不是证明`, "info")];
+    `${label} evaluated to constant ${sample.falseCount === 0 ? "true" : "false"} across all QuickCheck samples (true=${sample.trueCount}, false=${sample.falseCount}); sampling is not a proof`, "info")];
 }
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
@@ -220,8 +219,8 @@ function quintUses(project: VdmProject, behavior: readonly QuintModule[]): Quint
         if (type !== undefined) {
           types.add(type);
           const cut = type.indexOf("`") + 1;
-          if (type.startsWith(MODEL_PREFIX, cut) && !userTypes.has(type)) {
-            functions.add(`${type.slice(0, cut)}${type.slice(cut + MODEL_PREFIX.length)}`);
+          if (type.startsWith(FN_GRAPH_PREFIX, cut) && !userTypes.has(type)) {
+            functions.add(`${type.slice(0, cut)}${type.slice(cut + FN_GRAPH_PREFIX.length)}`);
             expand(target, definitions.get(target));
           }
         }
@@ -279,7 +278,6 @@ export function hintRules(
     const subject = fqn !== undefined ? element(fqn) : isTheory ? theory(m.name, importers.get(m.name) ?? []) : global;
     const owner = fqn === undefined ? undefined : structure.elements.get(fqn);
     const external = owner !== undefined && hasExternalIncoming(structure, owner);
-    // 活跃不透明构造入口：对应的不透明类型被 Quint 或其他 VDM 模块消费时，构造入口由 gen/replay 隐式使用。
     const activeConstructors = new Set<string>();
     for (const td of m.definitions) {
       if (td.category !== "type") continue;
@@ -298,22 +296,22 @@ export function hintRules(
             i.module === m.name && i.items.some((item) => item.kind === "all" || (item.kind === d.category && item.name === name))));
           const key = `${m.name}\`${name}`;
           if (isExported && consumers.length === 0 && !external && !quintConsumes(d, key, uses, isTheory, activeConstructors))
-            out.push(diag("hint.export", subject, vdmPosition(d.location), `${key} 导出没有其他模块 import，没有被 Quint 行为引用，也没有来自 actor 或系统外元素的关系`, "info"));
+            out.push(diag("hint.export", subject, vdmPosition(d.location), `unused export ${key}: not imported by any VDM module, not referenced by Quint behavior, and no incoming actor/external relation`, "info"));
           if (owner === undefined || !isBusiness(structure, owner.fqn)) {
             const references = project.modules.filter((consumer) => consumer.name !== m.name && consumer.references.includes(`${m.name}\`${name}`));
             const only = references.length === 1 ? owners.get(references[0]!.name) : undefined;
             if (only !== undefined && isBusiness(structure, only))
-              out.push(diag("hint.single-business", subject, vdmPosition(d.location), `${m.name}\`${name} 只被业务模块 ${references[0]!.name} 引用`, "info"));
+              out.push(diag("hint.single-business", subject, vdmPosition(d.location), `foundation definition ${m.name}\`${name} is referenced by only one #business module (${references[0]!.name})`, "info"));
           }
           if (d.category === "type" && isExported) {
             const struct = m.exports.some((e) => e.kind === "all" || (e.kind === "type" && e.name === name && e.struct));
             const prefix = `${m.name}\`${name}.`;
             if (struct && !uses.structReads.has(key) && !consumers.some((consumer) =>
               consumer.fieldReads.some((read) => read.startsWith(prefix)) || (consumer.structReads?.includes(key) ?? false)))
-              out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${key} 为 struct 导出，但没有 importer 或 Quint 行为读取其字段`, "info"));
+              out.push(diag("hint.struct-unread", subject, vdmPosition(d.location), `${key} is exported 'struct', but no external VDM or Quint consumer reads its fields or variants`, "info"));
             const forms = stringForms(d.type, m.name, modules, new Set());
             if (forms.size > 0)
-              out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} 的类型结构含 ${stringFormsText(forms)}`, "info"));
+              out.push(diag("hint.string", subject, vdmPosition(d.location), `${m.name}\`${name} contains unconstrained string type (${stringFormsText(forms)})`, "info"));
           }
         }
       }
@@ -326,9 +324,9 @@ export function hintRules(
           out.push(...sampled(d.preSample, `pre_${d.name}`, subject, d));
           out.push(...sampled(d.postSample, `post_${d.name}`, subject, d));
           if (d.imperative.length > 0)
-            out.push(diag("contract.body", subject, vdmPosition(d.imperative[0]!), `${m.name}\`${d.name} 的显式体含局部可变变量、赋值或循环`));
+            out.push(diag("contract.body", subject, vdmPosition(d.imperative[0]!), `${m.name}\`${d.name}: explicit body contains imperative construct (local mutable variable, assignment, or loop); use declarative expressions or pre/post`));
           if (d.category === "operation" && d.kind === "implicit" && d.ext === null)
-            out.push(diag("hint.no-ext", subject, vdmPosition(d.location), `${m.name}\`${d.name} 是没有 ext 子句的隐式操作`, "info"));
+            out.push(diag("hint.no-ext", subject, vdmPosition(d.location), `implicit operation ${m.name}\`${d.name} has no 'ext' frame clause`, "info"));
           break;
         case "state": {
           out.push(...sampled(d.invSample, `inv_${d.name}`, subject, d));
@@ -341,7 +339,7 @@ export function hintRules(
             const unread = !reads.has(field.name) && !invReads.has(field.name);
             if (unwritten || unread)
               out.push(diag("hint.state-unused", subject, vdmPosition(d.location),
-                `${m.name}\`${d.name}.${field.name} ${[...(unwritten ? ["没有操作写入"] : []), ...(unread ? ["没有操作或 inv 读取"] : [])].join("，")}`, "info"));
+                `state field ${m.name}\`${d.name}.${field.name} is ${[...(unwritten ? ["never written by any operation"] : []), ...(unread ? ["never read by any operation or inv"] : [])].join(" and ")}`, "info"));
           }
           break;
         }

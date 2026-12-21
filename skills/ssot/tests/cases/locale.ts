@@ -76,7 +76,7 @@ export async function verifyLocaleUtf8(): Promise<number> {
     assert.ok(u.json.includes("∉") && u.json.includes("∈"), `例子 JSON 应保留集合符号 ∉/∈：${u.json.slice(0, 200)}`);
     assert.ok(u.json.includes("已关闭锁库窗口"), "例子 JSON 应保留中文注释原文");
     assert.ok(!u.json.includes("?"), `例子 JSON 不应出现 ? 替换字符：${u.json.slice(0, 200)}`);
-    assert.ok(u.html.includes("已释放") && u.html.includes("不在") && u.html.includes("↦"), "examples 页面 HTML 应保留中文与 ↦");
+    assert.ok(u.html.includes("已释放") && u.html.includes("不在") && u.html.includes("→"), "examples 页面 HTML 应保留中文与 →");
     assert.ok(!u.html.includes("?"), `examples 页面 HTML 不应出现 ? 替换字符：${u.html.slice(0, 200)}`);
     return 10;
   } finally {

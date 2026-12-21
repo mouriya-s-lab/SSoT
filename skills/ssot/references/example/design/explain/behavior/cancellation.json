@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "cancellation",
+  "items": {
+    "action:answerReserve": {
+      "version": "sha256:c788441b8944c149",
+      "title": "仓储异步回复锁库请求",
+      "description": "仓储处理在途锁库请求：订单项已关闭锁库窗口时一律拒绝（REQ-6），否则可批准锁库或因缺货拒绝；若回复属于当前运行轮次且被拒绝，订单服务启动缺货取消收束。",
+      "section": "异步仓储回复"
+    },
+    "action:beginCancel": {
+      "version": "sha256:618a1bb01cabf2f9",
+      "title": "受理买家取消申请",
+      "description": "订单服务接纳买家的取消申请，将该订单标记为买家主动取消并开始取消收束。",
+      "section": "取消与重启接管收束"
+    },
+    "action:cancelAnchor": {
+      "version": "sha256:8f8b293fbc368a22",
+      "title": "写入整单取消完成标记",
+      "description": "当取消中的订单名下全部订单项均已写入结算结果后，在账本中写入整单取消完成标记（REQ-11）。",
+      "section": "取消与重启接管收束"
+    },
+    "action:cancelRelease": {
+      "version": "sha256:afd5e6ac3488d59b",
+      "title": "释放库存并关闭锁库窗口",
+      "description": "取消流程无需等待在途锁库完成，直接通知仓储释放该订单项库存并关闭锁库窗口，同时清理进程内履约进度（REQ-6、REQ-10）。",
+      "section": "取消与重启接管收束"
+    },
+    "action:cancelSettle": {
+      "version": "sha256:7249a9300a8b8f52",
+      "title": "写入订单项已取消结果",
+      "description": "确认该订单项在仓储中的锁库窗口已关闭后，在账本中写入已取消结果（REQ-8、REQ-10）。",
+      "section": "取消与重启接管收束"
+    },
+    "action:crash": {
+      "version": "sha256:c1a25ed1608e93d2",
+      "title": "订单服务故障重启",
+      "description": "订单服务进程异常退出并重启：运行轮次加一，内存中的履约与取消进度清空，账本、仓储与网络在途请求保留（REQ-12）。",
+      "section": "进程故障环境"
+    },
+    "action:fulfillCommit": {
+      "version": "sha256:6d7b241992d834c0",
+      "title": "确认扣减锁定库存",
+      "description": "对已获锁库批准的活跃订单项执行库存确认扣减并关闭其锁库窗口，转入待写成交结果队列（REQ-7）。",
+      "section": "正常履约主路"
+    },
+    "action:fulfillSettle": {
+      "version": "sha256:786d016d2a088b48",
+      "title": "写入订单项已成交结果",
+      "description": "在库存完成扣减并关闭锁库窗口后，将该订单项在账本中记录为已成交（REQ-8、REQ-10）。",
+      "section": "正常履约主路"
+    },
+    "action:placeOrder": {
+      "version": "sha256:b5d48bde7fc8fa01",
+      "title": "买家提交订单",
+      "description": "买家创建新订单并登记写入订单账本（REQ-1）。",
+      "section": "买家操作"
+    },
+    "action:requestCancel": {
+      "version": "sha256:4a84691eae392ab3",
+      "title": "买家申请取消订单",
+      "description": "买家对本人已提交的订单发起取消申请。",
+      "section": "买家操作"
+    },
+    "action:sendReserve": {
+      "version": "sha256:44a3e6d908c4317d",
+      "title": "发送库存锁定请求",
+      "description": "为活跃订单项分配锁库单号并发出异步锁库请求，附带当前服务运行轮次进入在途请求集合。",
+      "section": "正常履约主路"
+    },
+    "action:serviceLost": {
+      "version": "sha256:54a4d704e3a4578f",
+      "title": "重启后接管未决订单",
+      "description": "进程重启后发现未写整单取消标记的订单存在无人推进的未结算订单项或已取消订单项时，以服务中断恢复原因启动取消收束（REQ-12）。",
+      "section": "取消与重启接管收束"
+    },
+    "action:startItem": {
+      "version": "sha256:04c3b7ee8992ef83",
+      "title": "登记订单项并排入履约",
+      "description": "为未进入取消流程的已登记订单写入新订单项，并排入待发锁库队列（REQ-9）。",
+      "section": "正常履约主路"
+    },
+    "module": {
+      "version": "sha256:e6965df74b1d44c6",
+      "title": "订单取消与故障重启收束",
+      "concern": [
+        "取消订单或订单服务进程故障重启后，订单项的最终结果在库存尚未释放前就被提前写入账本（REQ-10），或旧进程发出的延迟锁库请求在库存释放后仍被仓储接纳而造成库存死锁（REQ-6）。"
+      ]
+    },
+    "participant:buyer": {
+      "version": "sha256:fcb826b3cb9f961d",
+      "title": "买家",
+      "description": "发起下单与主动申请取消已提交订单。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程故障环境",
+      "description": "模拟订单服务进程突发退出并重启，清空进程内存进度但保留账本、仓储与网络在途请求。"
+    },
+    "participant:network": {
+      "version": "sha256:8468f641c1e9b11b",
+      "title": "仓储消息通道",
+      "description": "异步传递仓储对在途锁库请求的接纳或拒绝回复（含跨进程重启后晚到的旧请求回复）。"
+    },
+    "participant:orderService": {
+      "version": "sha256:19543c860bced65e",
+      "title": "订单服务",
+      "description": "推进订单项登记、锁库、扣减与成交，或执行整单取消与进程重启后的未决订单接管收束。"
+    },
+    "property:noHoldAfterOutcome": {
+      "version": "sha256:7a501762302979bf",
+      "title": "结算后无残留锁库单",
+      "description": "任何已写入最终结算结果的订单项，在仓储中绝不残留未释放的有效锁库单（REQ-10）。"
+    },
+    "property:outcomeAfterRelease": {
+      "version": "sha256:1e51ffc4fc1b248c",
+      "title": "结算前必先关闭锁库窗口",
+      "description": "任何已写入最终结算结果的订单项，其在仓储中的锁库窗口必定已经关闭，杜绝延迟到达的旧锁库请求重新锁死库存（REQ-6、REQ-10）。"
+    },
+    "property:safety": {
+      "version": "sha256:b63a9c4e5d399fec",
+      "title": "库存释放与结算一致性红线",
+      "description": "同时守住结算后无残留锁库单与结算前必先关闭锁库窗口两条业务红线规则（REQ-6、REQ-10）。"
+    },
+    "target:witnessBuyerCancel": {
+      "version": "sha256:ff6b7643d1fc6404",
+      "title": "买家主动取消完成收束",
+      "description": "买家发起取消后，系统完成库存释放并在账本写入买家主动取消完成标记。"
+    },
+    "target:witnessCrashBeforeAnchor": {
+      "version": "sha256:69286f27f0269184",
+      "title": "写完订单项取消结果后未落整单标记前故障",
+      "description": "取消流程已将全部订单项记为已取消，但在写入整单取消标记前进程突发故障退出，留待下次启动接管收束（REQ-12）。"
+    },
+    "target:witnessFulfilled": {
+      "version": "sha256:37e933ba2c380032",
+      "title": "订单项正常履约成交",
+      "description": "订单项顺利完成锁库、确认扣减并在账本中记为已成交。"
+    },
+    "target:witnessLateReserveAfterRelease": {
+      "version": "sha256:4f12ef4126e5bb00",
+      "title": "旧进程锁库请求在释放后晚到",
+      "description": "已退出的旧订单服务进程发出的锁库请求仍在网络途中，而该订单项的锁库窗口已被提前释放关闭（REQ-6）。"
+    },
+    "target:witnessServiceLostCancel": {
+      "version": "sha256:daaa6e014e60c91d",
+      "title": "服务故障重启后接管取消",
+      "description": "订单服务故障重启后识别出未决订单项，主动释放库存并完成整单取消收束（REQ-12）。"
+    },
+    "type:Buyer": {
+      "version": "sha256:2169948d78e900e0",
+      "title": "买家订单视图",
+      "description": "买家已知的本人已提交订单与已发起取消申请的订单集合。"
+    },
+    "var:awaiting": {
+      "version": "sha256:72e9e5025d8f60c5",
+      "title": "等待锁库回复列表",
+      "description": "当前订单服务进程已发出锁库请求、正在等待仓储回复的订单项与锁库单号。"
+    },
+    "var:buyer": {
+      "version": "sha256:7273824713a167be",
+      "title": "买家侧记录",
+      "description": "买家当前已提交的订单与待受理的取消申请。"
+    },
+    "var:cancelling": {
+      "version": "sha256:f52cf43038b36099",
+      "title": "取消收束中订单",
+      "description": "订单服务当前正在推进取消收束的订单及其取消原因（进程故障时清空）。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "服务运行轮次",
+      "description": "订单服务进程的启动轮次编号，每次进程故障重启时递增 1。"
+    },
+    "var:inflight": {
+      "version": "sha256:7722e36d7c98ff8d",
+      "title": "网络在途锁库请求",
+      "description": "已发出但尚未收到仓储回复的锁库请求集合（携带订单项、锁库单号与发出时的服务运行轮次，跨故障保留）。"
+    },
+    "var:toCommit": {
+      "version": "sha256:4dd54bec9b3fb805",
+      "title": "待确认扣减列表",
+      "description": "已获仓储锁定批准、等待在当前进程内确认扣减库存的订单项与锁库单号。"
+    },
+    "var:toReserve": {
+      "version": "sha256:73342ba2703f06d5",
+      "title": "待发锁库队列",
+      "description": "已登记入账、等待在当前订单服务进程内发出锁库请求的订单项集合。"
+    },
+    "var:toSettle": {
+      "version": "sha256:6f8b19310c374d8c",
+      "title": "待写成交结果队列",
+      "description": "已完成库存扣减、等待写入账本已成交结果的订单项集合。"
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
 import { locateDesign } from "./git";
-import { NotInstalled, adeckCommand, adeckHook } from "./install";
+import { NotInstalled, adeckCommand, adeckHook, jdkTool } from "./install";
 import { bindCurrentIo } from "./io";
 import type { Locale } from "./locale";
 import { pageSlug } from "./readings";
@@ -11,7 +11,7 @@ import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
 import type { PatchState, WorkbenchModel } from "./viewer/types";
 import { applyPatch } from "./patch/apply";
-import { readPatchFile } from "./patch/file";
+import { readDiffFile } from "./patch/file";
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
@@ -130,6 +130,7 @@ export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<
 
 async function page(target: ServeTarget, stopped: Promise<number>, isStopped: () => boolean, fatal: PromiseWithResolvers<never>, cleanups: (() => void)[]): Promise<number> {
   const adeck = adeckCommand();
+  jdkTool("java");
   const design = target.source;
   const structure = join(target.design, "structure");
   const real = realpathSync(design);
@@ -241,7 +242,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
           if (isStopped()) break;
         }
         if (site.kind === "ok") {
-          const patched = await applyPatch(site.diagrams, site.workbench, readPatchFile(target.design, target.locale), target.locale);
+          const patched = await applyPatch(site.diagrams, site.workbench, readDiffFile(target.source, target.locale, target.reading), target.locale);
           if (isStopped()) break;
           diagrams = patched.diagrams;
           patch = patched.patch;

@@ -12,7 +12,7 @@ export const mutations: readonly Mutation[] = [
     }],
     regen: true,
     args: ["--samples", "5", "--steps", "5"],
-    outputIncludes: ["覆盖目标 witnessCrash 定向模拟出错", "Called 'get' with a non-existing key"],
-    outputExcludes: ["/replay.incomplete]"],
+    outputIncludes: ["witnessCrash", "Called 'get' with a non-existing key"],
+    outputExcludes: ["/behavior.witness]", "/replay.incomplete]"],
   },
 ];

@@ -13,6 +13,7 @@ import {
 } from "./compile/vdm";
 import { type Diagnostic, assertNever, global } from "./diag";
 import { generateSettled } from "./gen/settle";
+import { type JargonViolation, scanExplainJargon } from "./jargon-firewall";
 import { type JsonLike, sha256Version } from "./json";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import { type Participant, projectParticipants } from "./participants";
@@ -24,7 +25,7 @@ import {
   type QuintGlossary,
   type VdmGlossary,
   resolveVdmGlossaries,
-} from "./render/glossary";
+} from "./render/labels";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { explainedInitRules, settleInit } from "./rules/implicit";
@@ -33,6 +34,7 @@ import { withLazyTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
 export type ExplainCarrier = "vdm" | "quint";
+export type ExplainLayer = "theory" | "contract" | "behavior";
 export type GherkinStepKeyword = "Given" | "When" | "Then" | "And" | "But";
 export type GherkinScenarioKind = "behavior" | "refusal" | "forbidden" | "invariant" | "law" | "witness" | "violation";
 
@@ -86,6 +88,7 @@ export interface ExplainSidecarFile {
 
 export interface ExplainItemCheck {
   readonly carrier: ExplainCarrier;
+  readonly layer: ExplainLayer;
   readonly module: string;
   readonly key: string;
   readonly status: ExplainStatus;
@@ -96,6 +99,8 @@ export interface ExplainItemCheck {
   readonly formalSnippet: string | null;
   readonly diagramId: string | null;
 }
+
+export type ExplainItemReport = ExplainItemCheck;
 
 export interface ExplainReport {
   readonly designDir: string;
@@ -108,8 +113,10 @@ export interface ExplainReport {
     readonly missing: number;
     readonly orphaned: number;
     readonly optionalMissing: number;
+    readonly jargon: number;
   };
   readonly items: readonly ExplainItemCheck[];
+  readonly jargonViolations: readonly JargonViolation[];
 }
 
 export interface ExplainCoverageSummary {
@@ -142,8 +149,19 @@ export class ExplainError extends Error {
   }
 }
 
+export class ExplainJargonError extends ExplainError {
+  readonly violations: readonly JargonViolation[];
+
+  constructor(violations: readonly JargonViolation[]) {
+    super(`检测到 ${violations.length} 处形式化术语或禁用词违例，已拒绝写入`);
+    this.name = "ExplainJargonError";
+    this.violations = violations;
+  }
+}
+
 interface FormalItem {
   readonly carrier: ExplainCarrier;
+  readonly layer: ExplainLayer;
   readonly module: string;
   readonly key: string;
   readonly version: string;
@@ -205,6 +223,7 @@ export function formatExplainSummaryLine(summary: {
   readonly stale: number;
   readonly missing: number;
   readonly orphaned: number;
+  readonly jargon?: number;
 }): string {
   const parts = [
     `${summary.fresh} 最新`,
@@ -212,6 +231,7 @@ export function formatExplainSummaryLine(summary: {
     `${summary.missing} 未讲解`,
   ];
   if (summary.orphaned > 0) parts.push(`${summary.orphaned} 孤立`);
+  if ((summary.jargon ?? 0) > 0) parts.push(`${summary.jargon} 黑话违例`);
   return `讲解检查：${parts.join(" · ")}`;
 }
 
@@ -573,6 +593,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
   };
 
   const items: FormalItem[] = [];
+  const layer: ExplainLayer = isTheory ? "theory" : "contract";
   const diagramId = isTheory ? `theory:${module.name}` : `contract:${module.name}`;
   const memberInventory: string[] = [];
 
@@ -599,6 +620,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
         const toks = defTokens.get(def) ?? [];
         items.push({
           carrier: "vdm",
+          layer,
           module: module.name,
           key,
           version,
@@ -622,6 +644,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
         const stateToks = defTokens.get(def) ?? [];
         items.push({
           carrier: "vdm",
+          layer,
           module: module.name,
           key: stateKey,
           version: stateVersion,
@@ -638,6 +661,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
           const fieldSnippet = compactSnippet(tokenizeVdm(rawLine));
           items.push({
             carrier: "vdm",
+            layer,
             module: module.name,
             key: fieldKey,
             version: sha256Version({
@@ -658,6 +682,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
           const invLine = findStateLine(sourceLines, def.location.line, /^inv\b/);
           items.push({
             carrier: "vdm",
+            layer,
             module: module.name,
             key: invKey,
             version: sha256Version({
@@ -714,6 +739,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
         const toks = defTokens.get(def) ?? [];
         items.push({
           carrier: "vdm",
+          layer,
           module: module.name,
           key,
           version,
@@ -727,14 +753,15 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
       case "value": {
         const toks = defTokens.get(def) ?? [];
         for (const name of def.names) {
-          const key = `val:${name}`;
+          const key = `value:${name}`;
           memberInventory.push(key);
           items.push({
             carrier: "vdm",
+            layer,
             module: module.name,
             key,
             version: sha256Version({
-              kind: "vdm.val",
+              kind: "vdm.value",
               name,
               names: [...def.names].sort(),
               type: def.type as unknown as JsonLike,
@@ -769,6 +796,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
 
   const moduleItem: FormalItem = {
     carrier: "vdm",
+    layer,
     module: module.name,
     key: "module",
     version: moduleVersion,
@@ -787,6 +815,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
   });
   const gherkinItem: FormalItem = {
     carrier: "vdm",
+    layer,
     module: module.name,
     key: "gherkin",
     version: gherkinVersion,
@@ -1163,6 +1192,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     const actions = [...p.actions].sort();
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `participant:${p.id}`,
       version: sha256Version({
@@ -1173,7 +1203,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
       }),
       required: true,
       location: formatLoc(decl),
-      formalSnippet: `pure val participant_${p.id} = Set(${actions.map((a) => JSON.stringify(a)).join(", ")})${p.run ? `; val run_${p.id} = ${p.run}` : ""}`,
+      formalSnippet: `pure val participant_${p.id} = Set(${actions.map((a) => JSON.stringify(a)).join(", ")})${p.run ? `; val epoch_${p.id} = ${p.run}` : ""}`,
       diagramId,
     });
   }
@@ -1186,6 +1216,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     const wireNode = composition.nodes.find((n) => n.kind === "wire" && n.id === d.name);
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `var:${d.name}`,
       version: sha256Version({
@@ -1206,6 +1237,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     const typeIr = canonicalizeQuintType(raw?.type, parsed, module.name, null);
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `type:${d.name}`,
       version: sha256Version({
@@ -1230,6 +1262,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
       : null;
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `action:${stepName}`,
       version: sha256Version({
@@ -1257,6 +1290,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     const exprIr = canonicalizeQuintExpr(raw?.expr, parsed, module.name, new Map(), 0, new Set());
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `property:${propName}`,
       version: sha256Version({
@@ -1279,6 +1313,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
     const snippet = snippetOf(decl, `val ${target.name}`);
     items.push({
       carrier: "quint",
+      layer: "behavior",
       module: module.name,
       key: `target:${target.name}`,
       version: sha256Version({
@@ -1310,6 +1345,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
 
   const moduleItem: FormalItem = {
     carrier: "quint",
+    layer: "behavior",
     module: module.name,
     key: "module",
     version: moduleVersion,
@@ -1327,6 +1363,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
   });
   const gherkinItem: FormalItem = {
     carrier: "quint",
+    layer: "behavior",
     module: module.name,
     key: "gherkin",
     version: gherkinVersion,
@@ -1602,12 +1639,14 @@ function evaluateFormalAgainstSidecars(
   readonly checks: readonly ExplainItemCheck[];
   readonly itemStatus: Map<string, ExplainStatus>;
   readonly sidecars: Map<string, ExplainSidecarFile>;
+  readonly jargonViolations: readonly JargonViolation[];
   readonly error: string | null;
 } {
   const sidecars = new Map<string, ExplainSidecarFile>();
   const sidecarCache = new Map<string, ExplainSidecarFile | null>();
   const checks: ExplainItemCheck[] = [];
   const itemStatus = new Map<string, ExplainStatus>();
+  const jargonViolations: JargonViolation[] = [];
 
   const loadSidecarFromSubdir = (
     carrier: ExplainCarrier,
@@ -1649,6 +1688,7 @@ function evaluateFormalAgainstSidecars(
       itemStatus.set(explainItemStatusKey(item.carrier, item.module, item.key), status);
       checks.push({
         carrier: item.carrier,
+        layer: item.layer,
         module: item.module,
         key: item.key,
         status,
@@ -1676,6 +1716,7 @@ function evaluateFormalAgainstSidecars(
             itemStatus.set(explainItemStatusKey(carrier, modName, key), "orphaned");
             checks.push({
               carrier,
+              layer: subdir,
               module: modName,
               key,
               status: "orphaned",
@@ -1698,6 +1739,7 @@ function evaluateFormalAgainstSidecars(
           itemStatus.set(explainItemStatusKey(carrier, modName, key), "orphaned");
           checks.push({
             carrier,
+            layer: subdir,
             module: modName,
             key,
             status: "orphaned",
@@ -1711,17 +1753,22 @@ function evaluateFormalAgainstSidecars(
         }
       }
     }
+
+    for (const key of [...sidecars.keys()].sort()) {
+      const sidecar = sidecars.get(key)!;
+      jargonViolations.push(...scanExplainJargon(sidecar.module, sidecar.items));
+    }
   } catch (e) {
     if (e instanceof ExplainError) {
-      return { checks: [], itemStatus, sidecars, error: e.message };
+      return { checks: [], itemStatus, sidecars, jargonViolations: [], error: e.message };
     }
     throw e;
   }
 
-  return { checks, itemStatus, sidecars, error: null };
+  return { checks, itemStatus, sidecars, jargonViolations, error: null };
 }
 
-function summarizeChecks(checks: readonly ExplainItemCheck[]): ExplainReport["summary"] {
+function summarizeChecks(checks: readonly ExplainItemCheck[], jargonCount: number): ExplainReport["summary"] {
   let fresh = 0;
   let stale = 0;
   let missing = 0;
@@ -1746,7 +1793,7 @@ function summarizeChecks(checks: readonly ExplainItemCheck[]): ExplainReport["su
         assertNever(item.status);
     }
   }
-  return { fresh, stale, missing, orphaned, optionalMissing };
+  return { fresh, stale, missing, orphaned, optionalMissing, jargon: jargonCount };
 }
 
 async function compileDesignForExplain(designDir: string): Promise<CompiledDesign> {
@@ -1912,7 +1959,7 @@ function collectAllFormalItems(
 export async function checkExplain(
   designDir: string,
   locale: Locale,
-  options?: { readonly module?: string },
+  options?: { readonly module?: string; readonly pending?: boolean },
 ): Promise<ExplainReport> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
@@ -1922,8 +1969,9 @@ export async function checkExplain(
       ok: false,
       error: "设计编译失败，无法执行讲解版本检查",
       diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0 },
+      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
       items: [],
+      jargonViolations: [],
     };
   }
 
@@ -1936,8 +1984,9 @@ export async function checkExplain(
       ok: false,
       error: evaluated.error,
       diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0 },
+      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
       items: [],
+      jargonViolations: [],
     };
   }
 
@@ -1945,22 +1994,34 @@ export async function checkExplain(
     return {
       designDir: root,
       ok: false,
-      error: `未找到名为 ${moduleFilter} 的契约或行为模块`,
+      error: `未找到名为 ${moduleFilter} 的理论、契约或行为模块`,
       diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0 },
+      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
       items: [],
+      jargonViolations: [],
     };
   }
 
-  const summary = summarizeChecks(evaluated.checks);
-  const ok = summary.stale === 0 && summary.missing === 0 && summary.orphaned === 0;
+  const summary = summarizeChecks(evaluated.checks, evaluated.jargonViolations.length);
+  const ok = summary.stale === 0 && summary.missing === 0 && summary.orphaned === 0 && summary.jargon === 0;
+  const jargonKeys = new Set(evaluated.jargonViolations.map((v) => `${v.module}\0${v.key}`));
+  const items = options?.pending
+    ? evaluated.checks.filter(
+        (item) =>
+          item.status === "stale" ||
+          item.status === "orphaned" ||
+          (item.status === "missing" && item.required) ||
+          jargonKeys.has(`${item.module}\0${item.key}`),
+      )
+    : evaluated.checks;
   return {
     designDir: root,
     ok,
     error: null,
     diagnostics: compiled.diagnostics,
     summary,
-    items: evaluated.checks,
+    items,
+    jargonViolations: evaluated.jargonViolations,
   };
 }
 
@@ -2067,10 +2128,22 @@ function serializeSidecar(sidecar: ExplainSidecarFile): string {
   return `${JSON.stringify(normalized, null, 2)}\n`;
 }
 
+function carrierOfLayer(layer: ExplainLayer): ExplainCarrier {
+  switch (layer) {
+    case "theory":
+    case "contract":
+      return "vdm";
+    case "behavior":
+      return "quint";
+    default:
+      return assertNever(layer);
+  }
+}
+
 export async function writeExplain(
   designDir: string,
   locale: Locale,
-  carrier: ExplainCarrier,
+  layer: ExplainLayer,
   moduleName: string,
   patch: Readonly<Record<string, Omit<ExplainSidecarItem, "version">>>,
 ): Promise<{ readonly written: number; readonly file: string }> {
@@ -2080,8 +2153,24 @@ export async function writeExplain(
     throw new ExplainError("设计编译失败，无法写入讲解版本");
   }
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules, compiled.theoryModules);
+  const carrier = carrierOfLayer(layer);
   if (!moduleSet.get(carrier)?.has(moduleName)) {
-    throw new ExplainError(`设计中不存在 ${carrier} 模块 ${moduleName}`);
+    const actualLayer: ExplainLayer | null = moduleSet.get("quint")?.has(moduleName)
+      ? "behavior"
+      : moduleSet.get("vdm")?.has(moduleName)
+        ? compiled.theoryModules.has(moduleName)
+          ? "theory"
+          : "contract"
+        : null;
+    if (actualLayer !== null) {
+      throw new ExplainError(`模块 ${moduleName} 属于 ${actualLayer} 层，不属于 ${layer} 层`);
+    }
+    throw new ExplainError(`设计中不存在 ${layer} 模块 ${moduleName}`);
+  }
+  const isTheory = carrier === "vdm" && compiled.theoryModules.has(moduleName);
+  const actualLayer: ExplainLayer = carrier === "quint" ? "behavior" : isTheory ? "theory" : "contract";
+  if (actualLayer !== layer) {
+    throw new ExplainError(`模块 ${moduleName} 属于 ${actualLayer} 层，不属于 ${layer} 层`);
   }
   const versions = new Map<string, string>(
     formalItems
@@ -2091,19 +2180,21 @@ export async function writeExplain(
   const patchKeys = Object.keys(patch).sort();
   for (const key of patchKeys) {
     if (!versions.has(key)) {
-      throw new ExplainError(`${carrier} 模块 ${moduleName} 中不存在形式条目 ${key}`);
+      throw new ExplainError(`${layer} 模块 ${moduleName} 中不存在形式条目 ${key}`);
     }
   }
-  const isTheory = carrier === "vdm" && compiled.theoryModules.has(moduleName);
-  const subdir = sidecarSubdirFor(carrier, isTheory);
   const existing = readExplainSidecar(root, locale, carrier, moduleName, isTheory);
   const merged: Record<string, ExplainSidecarItem> = existing ? { ...existing.items } : {};
   const validKeys = new Set(versions.keys());
   for (const key of patchKeys) {
     merged[key] = sanitizePatchItem(key, patch[key]!, versions.get(key)!, carrier, moduleName, validKeys);
   }
-  const file = sidecarPathInSubdir(root, locale, subdir, moduleName);
-  mkdirSync(join(explainDir(root, locale), subdir), { recursive: true });
+  const violations = scanExplainJargon(moduleName, merged);
+  if (violations.length > 0) {
+    throw new ExplainJargonError(violations);
+  }
+  const file = sidecarPathInSubdir(root, locale, layer, moduleName);
+  mkdirSync(join(explainDir(root, locale), layer), { recursive: true });
   writeFileSync(file, serializeSidecar({ schema: 1, carrier, module: moduleName, items: merged }), "utf8");
   return { written: patchKeys.length, file };
 }
@@ -2175,7 +2266,7 @@ function overlayLabel(entry: ExplainSidecarItem | undefined, fallback: LabelInfo
   return { title, description };
 }
 
-const STATE_INV_TITLE: { readonly [L in Locale]: string } = { zh: "状态铁律", en: "State invariant" };
+const STATE_INV_TITLE: { readonly [L in Locale]: string } = { zh: "数据一致性规则", en: "Data consistency rules" };
 
 function overlayVdmGlossary(
   locale: Locale,
@@ -2192,6 +2283,7 @@ function overlayVdmGlossary(
 
   const types = new Map<string, LabelInfo>(raw.types);
   const quotes = new Map<string, string>(raw.quotes);
+  const values = new Map<string, LabelInfo>(raw.values);
   const fields = new Map<string, LabelInfo>(raw.fields);
   const callables = new Map<string, LabelInfo>(raw.callables);
   let stateTitle = raw.stateTitle;
@@ -2243,8 +2335,15 @@ function overlayVdmGlossary(
         }
         break;
       }
-      case "value":
+      case "value": {
+        for (const name of def.names) {
+          const entry = sidecar.items[`value:${name}`];
+          if (entry) {
+            values.set(name, overlayLabel(entry, raw.values.get(name), name));
+          }
+        }
         break;
+      }
       default:
         assertNever(def);
     }
@@ -2255,6 +2354,7 @@ function overlayVdmGlossary(
     moduleSummary,
     types,
     quotes,
+    values,
     stateTitle,
     stateDescription,
     stateInv,
@@ -2281,9 +2381,17 @@ function overlayQuintGlossary(
           : raw.concern
     : raw.concern;
 
+  const participants = new Map<string, LabelInfo>(raw.participants);
   const vars = new Map<string, LabelInfo>(raw.vars);
   const actions = new Map<string, QuintActionMeta>(raw.actions);
   const properties = new Map<string, LabelInfo>(raw.properties);
+
+  for (const p of input.participants) {
+    const entry = sidecar.items[`participant:${p.id}`];
+    if (entry) {
+      participants.set(p.id, overlayLabel(entry, raw.participants.get(p.id) ?? { title: p.name, description: "" }, p.name));
+    }
+  }
 
   for (const d of input.module.decls) {
     if (d.kind === "var" && !d.isCallVar) {
@@ -2315,7 +2423,7 @@ function overlayQuintGlossary(
     if (entry) properties.set(t.name, overlayLabel(entry, raw.properties.get(t.name), t.name));
   }
 
-  return { title, concern, vars, actions, properties };
+  return { title, concern, participants, vars, actions, properties };
 }
 
 export function resolveExplainedGlossaries(
@@ -2335,7 +2443,7 @@ export function resolveExplainedGlossaries(
 } {
   const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, quintModules, theoryModules);
   const evaluated = evaluateFormalAgainstSidecars(designDir, locale, formalItems, moduleSet, null, theoryModules);
-  const summary = summarizeChecks(evaluated.checks);
+  const summary = summarizeChecks(evaluated.checks, evaluated.jargonViolations.length);
 
   const authoredGherkin = new Map<string, AuthoredGherkinFeature>();
   for (const [modKey, sidecar] of evaluated.sidecars) {
@@ -2350,6 +2458,7 @@ export function resolveExplainedGlossaries(
       moduleSummary: "",
       types: new Map<string, LabelInfo>(),
       quotes: new Map<string, string>(),
+      values: new Map<string, LabelInfo>(),
       stateTitle: null,
       stateDescription: "",
       fields: new Map<string, LabelInfo>(),
@@ -2364,6 +2473,7 @@ export function resolveExplainedGlossaries(
     const raw = rawQuintGlossaries.get(q.module.name) ?? {
       title: q.module.name,
       concern: [],
+      participants: new Map<string, LabelInfo>(),
       vars: new Map<string, LabelInfo>(),
       actions: new Map<string, QuintActionMeta>(),
       properties: new Map<string, LabelInfo>(),
@@ -2398,12 +2508,12 @@ export function resolveExplainedGlossaries(
 }
 
 export type ExplainCliCommand =
-  | { readonly kind: "check"; readonly design: string; readonly locale: Locale; readonly json: boolean; readonly module: string | null }
+  | { readonly kind: "check"; readonly design: string; readonly locale: Locale; readonly json: boolean; readonly module: string | null; readonly pending: boolean }
   | {
       readonly kind: "write";
       readonly design: string;
       readonly locale: Locale;
-      readonly carrier: ExplainCarrier;
+      readonly layer: ExplainLayer;
       readonly module: string;
       readonly source: { readonly kind: "stdin" } | { readonly kind: "file"; readonly path: string };
       readonly json: boolean;
@@ -2422,12 +2532,23 @@ function takeLang(args: readonly string[]): LangFlag {
   const at = args.indexOf("--lang");
   if (at < 0) return { kind: "ok", locale: DEFAULT_LOCALE, args };
   const value = args[at + 1];
-  if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--lang 需要一个语言" };
+  if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--lang requires a locale (zh or en)" };
   const locale = parseLocale(value);
   if (locale === null) return { kind: "usage", message: localeUsage(value) };
   const remaining = [...args.slice(0, at), ...args.slice(at + 2)];
-  if (remaining.includes("--lang")) return { kind: "usage", message: "--lang 只能给一次" };
+  if (remaining.includes("--lang")) return { kind: "usage", message: "--lang may only be specified once" };
   return { kind: "ok", locale, args: remaining };
+}
+
+function parseExplainLayer(raw: string | undefined): ExplainLayer | null {
+  switch (raw) {
+    case "theory":
+    case "contract":
+    case "behavior":
+      return raw;
+    default:
+      return null;
+  }
 }
 
 export function parseExplainArgs(input: readonly string[]): ExplainCliParse {
@@ -2436,69 +2557,73 @@ export function parseExplainArgs(input: readonly string[]): ExplainCliParse {
   const { locale, args } = lang;
   const [sub, design, ...rest] = args;
   if (sub !== "check" && sub !== "write" && sub !== "prune") {
-    return { kind: "usage", message: "explain 需要子命令 check | write | prune | patch" };
+    return { kind: "usage", message: "explain requires subcommand check | write | prune" };
   }
   if (!design || design.startsWith("--")) {
-    return { kind: "usage", message: `explain ${sub} 需要 <design>` };
+    return { kind: "usage", message: `explain ${sub} requires <design>` };
   }
   switch (sub) {
     case "check": {
       let json = false;
+      let pending = false;
       let module: string | null = null;
       for (let i = 0; i < rest.length; i++) {
         const flag = rest[i]!;
         if (flag === "--json") {
           json = true;
+        } else if (flag === "--pending") {
+          pending = true;
         } else if (flag === "--module") {
           const val = rest[++i];
-          if (val === undefined || val.startsWith("--")) return { kind: "usage", message: "--module 需要一个模块名" };
+          if (val === undefined || val.startsWith("--")) return { kind: "usage", message: "--module requires a module name" };
           module = val;
         } else {
-          return { kind: "usage", message: `explain check 不识别参数 ${flag}` };
+          return { kind: "usage", message: `explain check does not accept option ${flag}` };
         }
       }
-      return { kind: "command", command: { kind: "check", design: resolve(design), locale, json, module } };
+      return { kind: "command", command: { kind: "check", design: resolve(design), locale, json, module, pending } };
     }
     case "prune": {
       let json = false;
       for (const flag of rest) {
         if (flag === "--json") json = true;
-        else return { kind: "usage", message: `explain prune 不识别参数 ${flag}` };
+        else return { kind: "usage", message: `explain prune does not accept option ${flag}` };
       }
       return { kind: "command", command: { kind: "prune", design: resolve(design), locale, json } };
     }
     case "write": {
-      const [carrier, moduleName, ...flags] = rest;
-      if (carrier !== "vdm" && carrier !== "quint") {
-        return { kind: "usage", message: "explain write 需要载体 vdm 或 quint" };
+      const [rawLayer, moduleName, ...flags] = rest;
+      const layer = parseExplainLayer(rawLayer);
+      if (layer === null) {
+        return { kind: "usage", message: "explain write requires layer theory | contract | behavior" };
       }
       if (!moduleName || moduleName.startsWith("--")) {
-        return { kind: "usage", message: "explain write 需要 <module>" };
+        return { kind: "usage", message: "explain write requires <module>" };
       }
       let source: { readonly kind: "stdin" } | { readonly kind: "file"; readonly path: string } | null = null;
       let json = false;
       for (let i = 0; i < flags.length; i++) {
         const flag = flags[i]!;
         if (flag === "--stdin") {
-          if (source !== null) return { kind: "usage", message: "--stdin 与 --file 只能指定一个" };
+          if (source !== null) return { kind: "usage", message: "--stdin and --file are mutually exclusive" };
           source = { kind: "stdin" };
         } else if (flag === "--file") {
-          if (source !== null) return { kind: "usage", message: "--stdin 与 --file 只能指定一个" };
+          if (source !== null) return { kind: "usage", message: "--stdin and --file are mutually exclusive" };
           const path = flags[++i];
-          if (path === undefined || path.startsWith("--")) return { kind: "usage", message: "--file 需要一个路径" };
+          if (path === undefined || path.startsWith("--")) return { kind: "usage", message: "--file requires a path" };
           source = { kind: "file", path: resolve(path) };
         } else if (flag === "--json") {
           json = true;
         } else {
-          return { kind: "usage", message: `explain write 不识别参数 ${flag}` };
+          return { kind: "usage", message: `explain write does not accept option ${flag}` };
         }
       }
       if (source === null) {
-        return { kind: "usage", message: "explain write 需要 --stdin 或 --file <jsonPath>" };
+        return { kind: "usage", message: "explain write requires --stdin or --file <json>" };
       }
       return {
         kind: "command",
-        command: { kind: "write", design: resolve(design), locale, carrier, module: moduleName, source, json },
+        command: { kind: "write", design: resolve(design), locale, layer, module: moduleName, source, json },
       };
     }
     default:
@@ -2525,8 +2650,11 @@ function formatCheckHuman(report: ExplainReport): string {
         : item.storedVersion
           ? ` (${item.storedVersion})`
           : "";
-    lines.push(`[${item.status}] ${item.carrier}/${item.module} ${item.key}${ver}${loc}`);
+    lines.push(`[${item.status}] ${item.layer}/${item.module} ${item.key}${ver}${loc}`);
     if (item.formalSnippet) lines.push(`    ${item.formalSnippet}`);
+  }
+  for (const v of report.jargonViolations) {
+    lines.push(`[jargon:${v.category}] ${v.module} ${v.key}.${v.field}: 命中 ${JSON.stringify(v.match)}（${v.hint}）`);
   }
   lines.push(formatExplainSummaryLine(report.summary));
   return lines.join("\n");
@@ -2537,14 +2665,14 @@ function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSi
   try {
     parsed = JSON.parse(rawText);
   } catch (e) {
-    throw new ExplainError(`补丁不是合法 JSON：${e instanceof Error ? e.message : String(e)}`);
+    throw new ExplainError(`注解 JSON 格式非法：${e instanceof Error ? e.message : String(e)}`);
   }
   const rec = asRecord(parsed);
-  if (!rec) throw new ExplainError("补丁顶层必须是 JSON 对象");
+  if (!rec) throw new ExplainError("注解 JSON 顶层必须是 JSON 对象");
   const out: Record<string, Omit<ExplainSidecarItem, "version">> = {};
   for (const [key, val] of Object.entries(rec)) {
     const itemRec = asRecord(val);
-    if (!itemRec) throw new ExplainError(`补丁条目 ${key} 必须是 JSON 对象`);
+    if (!itemRec) throw new ExplainError(`注解条目 ${key} 必须是 JSON 对象`);
     out[key] = itemRec as Omit<ExplainSidecarItem, "version">;
   }
   return out;
@@ -2553,7 +2681,10 @@ function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSi
 export async function runExplainCommand(command: ExplainCliCommand): Promise<number> {
   switch (command.kind) {
     case "check": {
-      const report = await checkExplain(command.design, command.locale, command.module !== null ? { module: command.module } : undefined);
+      const report = await checkExplain(command.design, command.locale, {
+        ...(command.module !== null ? { module: command.module } : {}),
+        ...(command.pending ? { pending: true } : {}),
+      });
       if (command.json) console.log(JSON.stringify(report, null, 2));
       else console.log(formatCheckHuman(report));
       if (report.error !== null) return 2;
@@ -2565,11 +2696,22 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
           ? readFileSync(command.source.path, "utf8")
           : await readStdinText();
         const patch = parsePatchJson(rawText);
-        const result = await writeExplain(command.design, command.locale, command.carrier, command.module, patch);
+        const result = await writeExplain(command.design, command.locale, command.layer, command.module, patch);
         if (command.json) console.log(JSON.stringify(result, null, 2));
         else console.log(`已写入 ${result.written} 条讲解 → ${result.file}`);
         return 0;
       } catch (e) {
+        if (e instanceof ExplainJargonError) {
+          if (command.json) {
+            console.log(JSON.stringify({ ok: false, kind: "jargon-violation", violations: e.violations }, null, 2));
+          } else {
+            console.log(`错误：${e.message}`);
+            for (const v of e.violations) {
+              console.log(`- [${v.category}] ${v.module} ${v.key}.${v.field}: 命中 ${JSON.stringify(v.match)}（${v.hint}）`);
+            }
+          }
+          return 2;
+        }
         const message = e instanceof Error ? e.message : String(e);
         if (command.json) console.log(JSON.stringify({ ok: false, error: message }, null, 2));
         else console.log(`错误：${message}`);

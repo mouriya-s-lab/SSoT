@@ -62,7 +62,7 @@ hide: true
 
 按切片交付程序对 `V` 执行 `--base <起点>` 越界核对（`V` 空用 `--scope index --base <起点>`）：保留 `behavior/<Q>.qnt`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
-### 交付前检查单
+### WBEH-5.1 交付前检查单
 
 删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
@@ -73,7 +73,7 @@ hide: true
 - [ ] `requirements.md` 中 `接线` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
 - [ ] 确属单契约挡不住的跨模块交错或崩溃收束，线上数据与故障节点未超出该担心所需的最小边界
 
-### 交付模板
+### WBEH-5.2 交付模板
 
 ```markdown
 - 切片：`ssot-write-behavior` / scope=`<Q>`

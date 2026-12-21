@@ -67,16 +67,16 @@
 
 以下 6 张表覆盖 `skills/ssot/scripts/src/diag.ts` 中的全部 58 项诊断 ID。
 
-### 编译与解释变体（4 项）
+### CLI-5.1 编译与解释变体（4 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
 | `compile.c4` | error | LikeC4 语法、引用或工作区编译错误；不支持的图标集（`tech`/`bootstrap`/`aws`/`azure`/`gcp` 以外且非 http(s) 地址）或不存在的图标 | `ssot-write-level` / `ssot-write-deploy` |
 | `compile.vdm` | error / warning | VDMJ 语法/类型错、`init` 求值失败或 VDM 辅助工具错 | `ssot-write-theory` / `ssot-write-contract` |
 | `compile.quint` | error | Quint 行为模块编译错、模块名不符文件名或生成文件类型错 | `ssot-write-behavior` |
-| `reading.name` | error | `@<解释>` 命名非法、`requirements.md` 建变体或解释名冲突 | 对应载体写作 skill |
+| `reading.name` | error | `@<解释>` 命名非法、`requirements.md` 建变体或解释名冲突 | 对应载体写作 skill（`requirements@*` 归 `ssot-requirement`） |
 
-### 结构与词表（9 项）
+### CLI-5.2 结构与词表（9 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -90,7 +90,7 @@
 | `struct.ids` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |
 | `vocab.slots` | error | LikeC4 种类、标签或非 `group`/元素 `codeRef` 元数据与 VDM/Quint 标识符重名 | `ssot-write-level` / `ssot-write-deploy`（谁写下的种类或标签归谁） |
 
-### 需求清单（5 项）
+### CLI-5.3 需求清单（5 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -100,7 +100,7 @@
 | `hint.requirement-unanswered` | info | `requirements.md` 中某条需求下没有任何归属行 | `ssot-requirement` |
 | `hint.requirement-unformalized` | info | `requirements.md` 中某片段归属为「尚未形式化」 | `ssot-requirement` |
 
-### 理论、契约与生成链（14 项）
+### CLI-5.4 理论、契约与生成链（14 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -119,7 +119,7 @@
 | `gen.fresh` | error | `.gen/structure*.json` 或 `.gen/contract*.qnt` 缺失或落后于源文件 | `.gen/structure*` 归 `ssot-write-level`（`index`）；`.gen/contract*` 归 `ssot-write-contract`（`global`） |
 | `po.unknown` | info | 证明义务状态为 `UNPROVED`、`MAYBE`、`UNCHECKED` 或 `TIMEOUT`；`UNCHECKED` 报为「未检查」并附该义务自身的错误位置与原文 | 评审与对应写作 skill 判断 |
 
-### 行为与回放（16 项）
+### CLI-5.5 行为与回放（16 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|
@@ -140,7 +140,7 @@
 | `replay.incomplete` | error | 定向模拟未在步数内到达见证目标，或轨迹值无法转回 VDM 回放 | `ssot-write-behavior` |
 | `replay.outcome` | info | 各返回联合类型的导出操作在轨迹中出现的结局分支计数与未覆盖分支 | `ssot-write-behavior` / 行为评审 |
 
-### 提示、未定与资源（10 项）
+### CLI-5.6 提示、未定与资源（10 项）
 
 | 诊断 ID | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|

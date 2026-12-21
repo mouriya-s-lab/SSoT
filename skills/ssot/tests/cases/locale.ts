@@ -40,8 +40,9 @@ const { buildSite } = await import(process.env.PROBE_SITE!);
 const site = await buildSite(join(process.env.PROBE_DESIGN!, "structure"), "zh");
 if (site.kind !== "ok") throw new Error(JSON.stringify(site.diagnostics));
 const diagram = site.diagrams.find((d) => d.id === "examples:shop_holds");
-if (diagram?.content.kind !== "html") throw new Error(\`缺少 examples:shop_holds HTML：\${site.diagrams.map((d) => d.id).join(", ")}\`);
-process.stdout.write(\`\${JSON.stringify(modules)}\n\${JSON.stringify(diagram.content.html.html)}\n\`);
+const wbHolds = site.workbench.contracts["shop_holds"];
+if (!diagram || !wbHolds) throw new Error(\`缺少 examples:shop_holds 或 workbench.contracts.shop_holds：\${site.diagrams.map((d) => d.id).join(", ")}\`);
+process.stdout.write(\`\${JSON.stringify(modules)}\n\${JSON.stringify(wbHolds)}\n\`);
 process.exit(0);
 `;
 

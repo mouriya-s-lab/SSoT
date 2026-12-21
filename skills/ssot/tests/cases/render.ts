@@ -16,18 +16,19 @@ import { elementOfModule } from "../../scripts/src/model";
 import { projectC4View, projectDeploymentView } from "../../scripts/src/render/c4";
 import { type LayersDiagram, TIER_ORDER, projectLayers } from "../../scripts/src/render/layers";
 import { type Point, type Rect, routeEdges } from "../../scripts/src/render/route";
-import { c4Svg, layersSvg } from "../../scripts/src/render/svg";
-import { projectLayersScene } from "../../scripts/src/render/scene";
+import { projectC4Scene, projectLayersScene } from "../../scripts/src/render/scene";
 import type { Drill } from "../../scripts/src/render/drill";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
-import { extractQuintGlossary, extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
+import { extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
-import { contractSummaryHtml, examplesHtml, traceHtml, wiringOverviewHtml } from "../../scripts/src/render/html";
 import { buildSite } from "../../scripts/src/site";
+import { projectViewer } from "../../scripts/src/viewer";
+import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import type { WorkbenchTrace } from "../../scripts/src/viewer/types";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
 import { type Verdict, guarded } from "../verdict";
 
@@ -193,15 +194,45 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
     "partner.pay": { element: "pay", kind: "external", technology: null, tags: [], parent: "partner", boundary: false },
   });
   assert.deepEqual(deployed.edges.map((e) => `${e.source} -> ${e.target} ${e.label}`).sort(), ["core.api -> core.ledger writes", "core.api -> partner.pay charges", "core.edge.web -> core.api forwards"]);
-  // 各框分开排版（nested）时，节点画在自己的框里，并排的框互不重叠。
-  // 有下一层的节点画出下钻标注，PNG 里也看得见；没有下一层的节点不画。
-  const nested = (await c4Svg(deployed, new Map([["core.api", { kind: "box", diagram: "box:shop_api", node: null } as const]]), ["nested"], "en")).svg;
-  assert.match(nested, /class="drill" data-open="box:shop_api" data-of="core\.api" data-primary=""/);
-  assert.equal(nested.match(/class="drill"/g)?.length, 1);
+  const deployedDrills = new Map<string, Drill>([["core.api", { kind: "box", diagram: "contract:shop_api", node: null }]]);
+  const deployedScene = await projectC4Scene("en", deployed, c4.structure, deployedDrills, {}, [], {
+    level: "deployment",
+    contractFqns: new Map([["shop.api", { module: "shop_api", poStatus: "defined" }]]),
+    wiringCountByFqn: new Map(),
+    diagSeverityByFqn: new Map(),
+    verificationByFqn: new Map([
+      ["shop.api", {
+        status: "none",
+        hasOwnContract: true,
+        contractModule: "shop_api",
+        poTotal: 0,
+        poProvable: 0,
+        poMaybe: 0,
+        poFailed: 0,
+        wiringModules: [],
+        wiringPassCount: 0,
+        wiringViolationCount: 0,
+        wiringPendingCount: 0,
+        diagnosticErrorCount: 0,
+        diagnosticWarningCount: 0,
+      }],
+    ]),
+  });
+  const staticDeployed = renderStaticScenePage({
+    id: deployed.view,
+    kind: "deployment",
+    c4Level: "deployment",
+    title: deployed.title,
+    description: deployed.description,
+    scene: deployedScene,
+  }, "en");
+  const stageOnly = staticDeployed.html.split('<footer class="static-legend">')[0]!;
+  assert.match(stageOnly, /data-node="core\.api"[^>]*data-primary-open="contract:shop_api"/);
+  assert.equal(stageOnly.match(/class="wb-node-status is-contract"/g)?.length, 1);
   const drawn = (id: string): Rect => {
-    const m = new RegExp(`<g data-node="${id.replaceAll(".", "\\.")}"[^>]*><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"`).exec(nested);
-    assert.ok(m, `图上没有画出 ${id}`);
-    return { x: Number(m[1]), y: Number(m[2]), width: Number(m[3]), height: Number(m[4]) };
+    const found = deployedScene.nodes.find((n) => n.id === id) ?? deployedScene.frames.find((f) => f.id === id);
+    assert.ok(found, `图上没有画出 ${id}`);
+    return { x: found.x, y: found.y, width: found.width, height: found.height };
   };
   const within = (inner: string, outer: string): void => {
     const a = drawn(inner), b = drawn(outer);
@@ -226,7 +257,6 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
 }
 
 export async function verifyLayersTierBands(): Promise<number> {
-  const bandFill: Readonly<Record<string, string>> = { "#fff7ed": "business", "#eff6ff": "architecture", "#f0fdf4": "store", "#f5f3ff": "theory" };
   const cases: readonly LayersDiagram[] = [
     {
       modules: [
@@ -265,27 +295,37 @@ export async function verifyLayersTierBands(): Promise<number> {
   };
   for (const diagram of cases) {
     const drills = new Map<string, Drill>(diagram.modules.map((m) => [m.module, m.tier === "theory" ? { kind: "theory", diagram: `theory:${m.module}`, node: null } : { kind: "box", diagram: `contract:${m.module}`, node: null }]));
-    const { svg } = await layersSvg(diagram, drills, undefined, "zh");
+    const scene = await projectLayersScene("zh", diagram, new Map(), drills, {}, [], new Map());
+    const staticLayers = renderStaticScenePage({
+      id: "layers",
+      kind: "layers",
+      c4Level: "layers",
+      title: "契约分层",
+      description: "谁引用了谁的定义",
+      scene,
+    }, "zh");
+    const svg = serializeSceneSvg({ title: "契约分层", description: "谁引用了谁的定义", scene }, "zh");
     verifyBands(
-      "layers.png",
+      "导出 SVG",
       diagram,
-      new Map([...svg.matchAll(/<rect x="0" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" rx="8" fill="(#[0-9a-f]{6})"/g)]
-        .map((m) => [bandFill[m[3]!] ?? m[3]!, { top: Number(m[1]), bottom: Number(m[1]) + Number(m[2]) }] as const)),
+      new Map([...svg.matchAll(/<g data-tier="([^"]+)"><rect x="[-.\d]+" y="([-.\d]+)" width="[.\d]+" height="([.\d]+)"/g)]
+        .map((m) => [m[1]!, { top: Number(m[2]), bottom: Number(m[2]) + Number(m[3]) }] as const)),
       (module) => {
-        const r = new RegExp(`<g data-node="${module}"><rect x="[-\\d.]+" y="([-\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`).exec(svg);
-        assert.ok(r, `图上没有画出 ${module}`);
-        return { top: Number(r[1]), bottom: Number(r[1]) + Number(r[2]) };
+        const rectMatch = new RegExp(`<g[^>]*data-node="${module}"[^>]*><rect x="[-.\\d]+" y="([-.\\d]+)" width="[.\\d]+" height="([.\\d]+)"`).exec(svg);
+        if (rectMatch) return { top: Number(rectMatch[1]), bottom: Number(rectMatch[1]) + Number(rectMatch[2]) };
+        const cylMatch = new RegExp(`<g[^>]*data-node="${module}"[^>]*><path d="M [-.\\d]+ ([-.\\d]+) L [-.\\d]+ ([-.\\d]+) A `).exec(svg);
+        assert.ok(cylMatch, `图上没有画出 ${module}`);
+        return { top: Number(cylMatch[1]) - 11.5, bottom: Number(cylMatch[2]) + 11.5 };
       },
     );
     for (const m of diagram.modules) {
-      const pill = new RegExp(`<g class="drill" data-open="${m.tier === "theory" ? "theory" : "contract"}:${m.module}"[^>]*><title>([^<]+)</title>`).exec(svg);
-      assert.equal(pill?.[1], m.tier === "theory" ? "打开共享规则" : "打开业务规则", `${m.module} 的跳转按钮`);
+      const node = scene.nodes.find((n) => n.id === m.module);
+      assert.equal(node?.primaryOpenId, `${m.tier === "theory" ? "theory" : "contract"}:${m.module}`, `${m.module} 的跳转目标`);
       checks++;
     }
-    assert.equal(svg.includes("打开该模块的共享业务规则"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明共享规则按钮");
-    assert.equal(svg.includes("打开该元素的业务规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明业务规则按钮");
+    assert.equal(staticLayers.html.includes("打开该模块的共享业务规则"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明共享规则按钮");
+    assert.equal(staticLayers.html.includes("打开该元素的业务规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明业务规则按钮");
     checks += 2;
-    const scene = await projectLayersScene("zh", diagram, new Map(), drills, {}, [], new Map());
     verifyBands(
       "serve 页面",
       diagram,
@@ -448,16 +488,23 @@ async function verifyPlainAndHtml(fixture: string): Promise<void> {
   assert.ok(plainExampleFact("zh", "it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
   assert.equal(plainVdmType("zh", { kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "「ItemId」集合");
 
-  const box = projectBox(invMod, []);
-  const summary = contractSummaryHtml("zh", invMod, box, glossary, [{ module: "checkout_ledger", title: "订单账本", names: ["ItemId"] }]);
-  assert.ok(summary.html.includes("仓储库存") && summary.html.includes('id="node-reserve"') && summary.html.includes('<details class="formula">'));
-  assert.ok(summary.html.trimEnd().endsWith("</html>"));
-
-  const [exRaw] = await contractExamples([exampleInv, exampleLedger]);
-  assert.ok(exRaw !== undefined && exRaw.skipped === null);
-  const exDoc = examplesHtml("zh", exRaw, projectExamples("zh", exRaw), glossary);
-  assert.ok(exDoc.html.includes("已拒绝") && exDoc.html.includes('id="node-port-reserve"') && exDoc.html.includes('<details class="formula">'));
-  assert.ok(!exDoc.html.split("<details")[0]!.includes("∉"), "场景举例主视图不应裸露集合符号 ∉");
+  const exampleSite = await buildSite(join(fixture, "..", "..", "references", "example", "design", "structure"), "zh");
+  assert.equal(exampleSite.kind, "ok", exampleSite.kind === "ok" ? "" : exampleSite.diagnostics.map(format).join("\n"));
+  if (exampleSite.kind !== "ok") throw new Error("example site build failed");
+  const wbInv = exampleSite.workbench.contracts["checkout_inventory"];
+  assert.ok(wbInv !== undefined && wbInv.title === "仓储库存规则", "workbench 应构建仓储库存规则契约");
+  const reserveOp = wbInv.operations.find((o) => o.name === "reserve");
+  assert.ok(reserveOp !== undefined && reserveOp.examples !== null && reserveOp.examples.skipped === null);
+  assert.ok(
+    reserveOp.examples.allowedCases.some((c) => c.outcomes.some((o) => o.resultPlain === "已拒绝锁库")),
+    "场景举例应包含译名已拒绝锁库",
+  );
+  assert.ok(
+    reserveOp.examples.allowedCases.every((c) => !c.whenPlain.includes("∉")),
+    "场景举例主视图条件不应裸露集合符号 ∉",
+  );
+  const viewerBundle = projectViewer("checkout", exampleSite.diagrams, { kind: "ok", diagnostics: 0 }, exampleSite.workbench, null, (t) => t, "zh");
+  assert.ok(viewerBundle.html.trimEnd().endsWith("</html>"));
 }
 
 function copyDesign(stage: string, name: string): string {
@@ -479,8 +526,8 @@ async function verifyStructureDiagnostic(stage: string, rule: string, edit: (s: 
     `期望 ${rule}，实际 ${site.kind}：${site.diagnostics.map(format).join("\n")}`);
 }
 
-const callBarReturns = (html: string): readonly string[] =>
-  [...html.matchAll(/<div class="action-bar call"[^>]*>([\s\S]*?)<\/div>/g)].flatMap((m) => m[1]!.match(/返回：[^<]*/g) ?? []);
+const traceCallReturns = (trace: WorkbenchTrace): readonly string[] =>
+  trace.rows.flatMap((r) => (r.call && r.call.resultPlain !== null ? [`返回：${r.call.resultPlain}`] : []));
 
 async function verifyIconDiagnostic(stage: string): Promise<void> {
   const dir = copyDesign(stage, "icon-unsupported");
@@ -496,12 +543,12 @@ async function verifyIconDiagnostic(stage: string): Promise<void> {
   assert.ok(!/^\s+at \S/m.test(out) && !out.includes("Error:"), `render 不泄露调用栈：\n${out}`);
 }
 
-async function witnessHtml(dir: string): Promise<string> {
+async function witnessTrace(dir: string): Promise<WorkbenchTrace> {
   const site = await buildSite(join(dir, "structure"), "zh");
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
-  const content = site.diagrams.find(d => d.id === "trace:flow:witnessDone")?.content;
-  if (content?.kind !== "html") throw new Error("缺少 trace:flow:witnessDone HTML");
-  return content.html.html;
+  const trace = site.workbench.wirings["flow"]?.traces["witnessDone"];
+  if (!trace) throw new Error("缺少 trace:flow:witnessDone");
+  return trace;
 }
 
 async function verifySingleStep(stage: string): Promise<void> {
@@ -531,11 +578,13 @@ end shop_ledger
   val witnessDone = done
 }
 `);
-  const html = await witnessHtml(dir);
-  const row = html.split('data-node="step:1"')[1]?.split('class="swim-row')[0] ?? "";
-  assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
-    ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
-  assert.ok(html.includes("step 1: doTouch [touch()]"), "原始轨迹应保留步骤名与契约调用");
+  const trace = await witnessTrace(dir);
+  const step1 = trace.rows.find((r) => r.kind === "step" && r.stepNumber === 1);
+  assert.deepEqual(
+    [step1?.actorName, step1?.call?.contractTitle, step1?.call?.operationTitle],
+    ["u", "Ledger", "touch"],
+  );
+  assert.equal(step1?.actionId, "doTouch", "轨迹步应保留原始步骤动作名");
 }
 
 async function verifyStepDispatch(stage: string): Promise<void> {
@@ -563,10 +612,12 @@ async function verifyStepDispatch(stage: string): Promise<void> {
 `);
     return dir;
   };
-  const html = await witnessHtml(design("step-any", "any { all { not(done), doTouch }, alt }"));
-  const row = html.split('data-node="step:1"')[1]?.split('class="swim-row')[0] ?? "";
-  assert.deepEqual(row.match(/class="action-(?:from|to|text)">[^<]*<\/span>/g),
-    ['class="action-from">u</span>', 'class="action-to">Ledger</span>', 'class="action-text">touch</span>']);
+  const trace = await witnessTrace(design("step-any", "any { all { not(done), doTouch }, alt }"));
+  const step1 = trace.rows.find((r) => r.kind === "step" && r.stepNumber === 1);
+  assert.deepEqual(
+    [step1?.actorName, step1?.call?.contractTitle, step1?.call?.operationTitle],
+    ["u", "Ledger", "touch"],
+  );
   for (const [name, step] of [["step-all", "all { setDone, clearCall }"], ["step-wrapper", "wrapper"], ["step-if", "if (done) alt else doTouch"], ["step-inline", "all { done' = true, lastCall' = shop_ledger(Ledger::touch) }"]] as const) {
     const site = await buildSite(join(design(name, step), "structure"), "zh");
     assert.ok(site.kind === "ok" && site.diagnostics.some(d => d.severity === "error" && d.rule === "behavior.participant" && d.message.includes("step supports two forms")),
@@ -671,8 +722,8 @@ end shop_ledger
   val witnessDone = finished
 }
 `);
-  const html = await witnessHtml(dir);
-  assert.deepEqual(callBarReturns(html), ["返回：账本已终结"]);
+  const trace = await witnessTrace(dir);
+  assert.deepEqual(traceCallReturns(trace), ["返回：账本已终结"]);
 }
 
 async function verifyCompetingImportQuote(stage: string): Promise<void> {
@@ -722,14 +773,10 @@ end shop_api
 `);
   const site = await buildSite(join(dir, "structure"), "zh");
   if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
-  const html = (id: string) => {
-    const content = site.diagrams.find(d => d.id === id)?.content;
-    if (content?.kind !== "html") throw new Error(`缺少 ${id} HTML`);
-    return content.html.html;
-  };
-  const trace = html("trace:flow:witnessDone");
-  assert.deepEqual(callBarReturns(trace), ["返回：Done"]);
-  assert.ok(!html("contract:shop_api").includes("报表已归档"), "shop_api 的契约摘要不应显示 shop_reports 的含义");
+  const trace = site.workbench.wirings["flow"]?.traces["witnessDone"];
+  assert.ok(trace !== undefined, "缺少 trace:flow:witnessDone");
+  assert.deepEqual(traceCallReturns(trace), ["返回：Done"]);
+  assert.ok(!JSON.stringify(site.workbench.contracts["shop_api"]).includes("报表已归档"), "shop_api 的契约摘要不应显示 shop_reports 的含义");
 }
 
 async function verifyVariantBoard(stage: string): Promise<void> {
@@ -768,8 +815,8 @@ end shop_ledger
   val witnessDone = finished
 }
 `);
-  const html = await witnessHtml(dir);
-  assert.deepEqual(callBarReturns(html), ["返回：Not_Found"]);
+  const trace = await witnessTrace(dir);
+  assert.deepEqual(traceCallReturns(trace), ["返回：Not_Found"]);
 }
 
 async function verifyLocalConstructorState(stage: string): Promise<void> {
@@ -810,14 +857,15 @@ end shop_ledger
   val witnessDone = phase == Err_Not_Found and verdict == Ledger::Err_Not_Found
 }
 `);
-  const html = await witnessHtml(dir);
-  assert.deepEqual(html.match(/<span class="state-k">[^<]*<\/span><span[^>]*>[^<]*<\/span>/g), [
-    '<span class="state-k">phase：</span><span>Begin</span>',
-    '<span class="state-k">verdict：</span><span>Gone</span>',
-    '<span class="state-k">phase：</span><span class="changed">Err_Not_Found</span>',
-    '<span class="state-k">verdict：</span><span class="changed">Not_Found</span>',
+  const trace = await witnessTrace(dir);
+  const cellPairs = trace.rows.flatMap((r) => r.cells.map((c) => `${c.columnTitle}：${c.valuePlain}${c.changed ? "*" : ""}`));
+  assert.deepEqual(cellPairs, [
+    "phase：Begin",
+    "verdict：Gone",
+    "phase：Err_Not_Found*",
+    "verdict：Not_Found*",
   ]);
-  assert.deepEqual(html.match(/返回：[^<]*/g), ["返回：Not_Found"]);
+  assert.deepEqual(traceCallReturns(trace), ["返回：Not_Found"]);
 }
 
 async function verifyTransitiveQuote(stage: string, local: boolean): Promise<void> {
@@ -856,10 +904,11 @@ end shop_api
   const modules = compiled.project.modules;
   const glossaries = resolveVdmGlossaries(modules, new Map(modules.map(m => [m.name, extractVdmGlossary(m, null)])));
   const api = modules.find(m => m.name === "shop_api")!;
-  const { html } = contractSummaryHtml("zh", api, projectBox(api, []), glossaries.get(api.name)!, []);
-  const promise = `<strong>结果承诺：</strong>返回「${local ? "本地已完成" : "底层已完成"}」。`;
-  assert.ok(html.includes(promise) && (!local || !html.includes("底层已完成")), promise);
-  assert.equal(glossaries.get(api.name)!.types.get("Status")?.title, "底层状态");
+  const apiGlossary = glossaries.get(api.name)!;
+  const clauses = plainVdmClauses("zh", "r = <Done>", { glossary: apiGlossary, aliases: new Map(), resultName: "r" });
+  const promise = `返回「${local ? "本地已完成" : "底层已完成"}」`;
+  assert.ok(clauses.some((c) => c.includes(promise)) && (!local || clauses.every((c) => !c.includes("底层已完成"))), `${promise}：${clauses.join(" | ")}`);
+  assert.equal(apiGlossary.types.get("Status")?.title, "底层状态");
 }
 
 export const verifyRenderLayers = (): Promise<Verdict> =>
@@ -873,11 +922,13 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
       ok(site.kind === "ok", `接线模块编译失败时仍应构建出其余各层：\n${site.diagnostics.map(format).join("\n")}`);
       if (site.kind !== "ok") return;
       const ids = site.diagrams.map((d) => d.id);
+      ok(site.diagrams.every((d) => !("content" in d)), "单轨站点条目不应携带旧轨 content 字段");
       ok(["index", "deployed", "layers", "contract:shop_api", "contract:shop_ledger"].every((id) => ids.includes(id)), `结构图、分层图与契约图照常构建：${ids.join(", ")}`);
       ok(!ids.some((id) => id === "wirings" || id.startsWith("wiring:") || id.startsWith("trace:")), `编译失败的接线模块不出图：${ids.join(", ")}`);
       ok(!ids.some((id) => ["box:", "promises:", "types:", "access:", "composition:", "properties:"].some((p) => id.startsWith(p))), `站点不生成 6 类评审专用图：${ids.join(", ")}`);
       ok(site.skipReasons.length > 0 && site.skipReasons.every((d) => d.rule === "compile.quint"), `跳过的原因是接线编译错误：\n${site.skipReasons.map(format).join("\n")}`);
-      const run = await runSsot(["render", wiring, "--out", join(stage, "png")]);
+      const pngDir = join(stage, "png");
+      const run = await runSsot(["render", wiring, "--out", pngDir]);
       const stdout = run.stdout, stderr = run.stderr;
       ok(run.code === 0, `接线失败时 render 仅编译 LikeC4 并以 0 退出（实为 ${run.code}）：\n${stderr}`);
       ok(
@@ -885,6 +936,10 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
         `render 仅列出 C4 图：\n${stdout}`,
       );
       ok(!stderr.includes("compile.quint"), `render 不编译接线层：\n${stderr}`);
+      for (const file of ["index.png", "shopLayer.png", "deployed.png"]) {
+        const buf = readFileSync(join(pngDir, file));
+        ok(buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47, `${file} 应为有效 PNG 图像`);
+      }
 
       const contract = copyDesign(stage, "contract-broken");
       writeFileSync(join(contract, "contract", "shop.api.vdmsl"), "module shop_api\nthis is not vdm\nend shop_api\n");

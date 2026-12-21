@@ -33,27 +33,27 @@ Unlike prose wikis or standalone diagramming tools, every diagram, business rule
 ## Operating Context
 
 - **Live review in Artideck:** `ssot serve <design>` publishes a self-contained Artideck `html` artifact (`html/ssot-<design>`) viewed inside Artideck's web host (which supplies the outer header bar, sharing/cloud sync, and bottom floating comment bar). Design edits trigger automatic rebuilds and live reloads while preserving the active diagram route. A design with multiple candidate options (`<file>@<precisification>.<ext>`) is served one precisification at a time with `ssot serve <design> --precisification <name>`, published as `html/ssot-<design>--<name>`.
-- **Agent-in-the-loop feedback:** Readers switch Artideck into element-pick comment mode to drop anchored comments on SVG nodes, SVG arrow labels, or HTML rule/step cards; agents read and reply via `adeck comment`.
+- **Agent-in-the-loop feedback:** Readers switch Artideck into element-pick comment mode to drop anchored comments on spatial canvas cards, edge label pills, or HTML rule/step cards; agents read and reply via `adeck comment`.
 - **C4 architectural blind review:** `ssot render <design>` compiles only LikeC4 and exports C4 logical and deployment view PNGs for isolated architectural visual review (`ssot-verify-structure` via `ssot:reviewer`); theory, contract, and behavior slices are reviewed directly against formal source, scoped diagnostics, and `ssot eval` without screenshots.
 - **Per-precisification checking and change classification:** `ssot check` and `ssot status` evaluate every precisification and report whether each diagnostic holds across all or only specific precisifications; `ssot changes <design> --base <rev>` classifies each formal change (`refinement`, `weakening`, `equivalent`, `sampled-equivalent`, `incomparable`, `breaking`, `inconclusive`, `precisification-resolved`, `precisification-added`, `added`, `removed`) and lists downstream affected modules; `ssot diff` / `explain/` overlays power the human-facing Before / Comparing / After view.
 - **Typical designs:** Range from compact examples (`checkout`, 16 reader diagrams) to complex production designs (`omomp/omp-dispatch`, 15+ node component diagrams, multiple rule modules, and multi-track collaboration flows).
 
 ## Capabilities and Constraints
 
-- **UI scope:** Everything rendered by SSoT outside Artideck's own host chrome is in scope—the interactive Artideck viewer shell (navigation tree across 4 sections: Architecture, Deployment, Business rules, Collaboration flows; breadcrumbs, history, spatial canvas, zoom/fit controls), all reader-facing HTML sheets (shared business rules, module business rules, operation and calculation examples, collaboration flows overview, collaboration flow details, violation and scenario replays), and all generated SVG diagrams (C4 logical views, deployment views, and rule dependency map). Artideck's own host chrome is external and untouchable.
+- **UI scope:** Everything rendered by SSoT outside Artideck's own host chrome is in scope—the interactive Artideck viewer shell (navigation tree across 4 sections: Architecture, Deployment, Business rules, Collaboration flows; breadcrumbs, history, spatial canvas, zoom/fit controls), all reader-facing HTML sheets (shared business rules, module business rules, operation and calculation examples, collaboration flows overview, collaboration flow details, violation and scenario replays), and all spatial architecture diagrams (C4 logical views, deployment views, and rule dependency map). Artideck's own host chrome is external and untouchable.
 - **Information posture:** Plain business language leads by default with zero formal jargon exposed on default surfaces; raw VDM-SL / Quint formulas and raw proof-obligation IDs stay folded inside the bottom `View formal source and check details` (`查看形式源码与核验明细`) drawer, while stable route IDs and `#node-*`/`#edge-*` anchors remain preserved for lookup and comment anchoring.
 - **Hard platform constraints:**
   - Must run as self-contained output inside Artideck's sandboxed `html` iframe (no `localStorage`/`sessionStorage`/`cookies`, no external build step required at serve time).
   - Must preserve hash routing (`#/<diagramId>`) for Artideck's per-route comment scoping, deterministic `#node-*` / `#edge-*` anchor selectors for element-level comments, and control-based state restoration across Artideck live reloads.
-  - Must avoid overlapping Artideck's floating bottom-center comment bar on both SVG canvases and scrollable HTML sheets.
-  - Must keep C4 logical and deployment SVGs cleanly renderable to static PNGs via `ssot render`, and keep all 11 reader-facing views/sheets free of nested iframes inside Artideck.
+  - Must avoid overlapping Artideck's floating bottom-center comment bar on both spatial canvases and scrollable HTML sheets.
+  - Must keep C4 logical and deployment spatial views cleanly renderable to static PNGs via `ssot render` and exportable as vector SVGs from `ssot serve`, and keep all 11 reader-facing views/sheets free of nested iframes inside Artideck.
 - **Language:** Chinese-first UI copy and business translations for default reader surfaces, with full English support via `ssot serve --lang en`.
 
 ## Evidence on Hand
 
 - Reference example design: `skills/ssot/references/example/design` (`checkout` — 3 C4 levels, deployment, 2 module business rules with operation examples, 1 collaboration flow with 5 scenario replays).
 - Live production test design: `/Users/mouriya/Ext/code/omomp/omp-dispatch/design` (3 C4 levels including a 15-node component view, multi-boundary deployment, 2 module business rules, 2 collaboration flows).
-- Existing viewer and renderers: `skills/ssot/scripts/src/viewer.ts`, `skills/ssot/scripts/src/viewer/ui-terms.ts`, `skills/ssot/scripts/src/render/html.ts`, `skills/ssot/scripts/src/render/svg.ts`.
+- Existing viewer and renderers: `skills/ssot/scripts/src/viewer.ts`, `skills/ssot/scripts/src/viewer/ui-terms.ts`, `skills/ssot/scripts/src/render/scene.ts`, `skills/ssot/scripts/src/render/workbench-model.ts`, `skills/ssot/scripts/src/viewer/static-scene.ts`.
 - Automated verification suite: `skills/ssot/tests/run.ts` (`serve-viewer`, `render-projections`, `serve-signals`, `cli-usage`).
 - Absent (do not fabricate): External marketing claims, customer logos, user testimonials, pricing, or third-party benchmarks.
 

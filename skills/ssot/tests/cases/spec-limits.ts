@@ -240,8 +240,8 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.equal(wbEl.verification.poFailed, 0, "EXPLODED 不应混入 poFailed");
       assert.ok((wbEl.verification.poExploded ?? 0) > 0, "EXPLODED 应单独计入 poExploded");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
-      const contractHtml = built.diagrams.find((d) => d.id === "contract:wide_box");
-      assert.ok(contractHtml?.content.kind === "html" && contractHtml.content.html.body.includes("1 条搜索超限"), "contract HTML 应显示 1 条搜索超限");
+      const contractDiag = built.diagrams.find((d) => d.id === "contract:wide_box");
+      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条搜索超限"), "契约模型应显示 1 条搜索超限");
       checks += 9;
 
       return checks;

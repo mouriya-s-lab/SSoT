@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "../../scripts/src/diag";
-import { type SiteDiagram, buildSite } from "../../scripts/src/site";
+import { buildSite } from "../../scripts/src/site";
 import type { Edit, Mutation } from "../mutations";
 import { type Verdict, guarded } from "../verdict";
 
@@ -74,11 +74,6 @@ async function siteOf(stage: string, name: string, edits: readonly Edit[]) {
   return buildSite(join(dir, "structure"), "zh");
 }
 
-function htmlOf(diagrams: readonly SiteDiagram[], id: string): string {
-  const content = diagrams.find((d) => d.id === id)?.content;
-  return content?.kind === "html" ? content.html.html : "";
-}
-
 export const verifyCoverSafetyRender = (): Promise<Verdict> =>
   guarded(async (ok) => {
     const stage = mkdtempSync("/tmp/ssot-cover-safety-");
@@ -90,18 +85,18 @@ export const verifyCoverSafetyRender = (): Promise<Verdict> =>
       ok(ids.includes("trace:flow:violation"), `定向模拟的违例画成 trace:flow:violation：${ids.join(", ")}`);
       ok(!ids.includes("trace:flow:witnessPastLimit"), `违反 safety 的定向轨迹不算到达覆盖目标：${ids.join(", ")}`);
       ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `站点诊断含定向模拟的 behavior.run：\n${broken.diagnostics.map(format).join("\n")}`);
-      const wiring = htmlOf(broken.diagrams, "wiring:flow");
-      ok(wiring.includes("触发业务红线冲突 · 查看违规回放 →") && wiring.includes("触发红线冲突 →") && !wiring.includes("全部红线规则通过推演"), "协作流程页把被打破的 boundDepth 标为红线冲突，不再显示全部红线规则通过推演");
-      ok(wiring.includes("boundDepth"), "协作流程页列出被打破的 safety 合取项 boundDepth");
-      const overview = htmlOf(broken.diagrams, "wirings");
-      ok(overview.includes("触发红线冲突") && !overview.includes("红线规则全部通过"), "多方协作流程总览把 flow 标为触发红线冲突");
+      const wiring = broken.workbench.wirings["flow"];
+      ok(wiring !== undefined && wiring.hasViolation === true && wiring.traces["violation"]?.diagramId === "trace:flow:violation", "协作流程模型把 flow 标为触发红线冲突并关联违规回放");
+      ok(wiring?.safety.some((s) => s.id === "boundDepth" && s.status === "failed" && s.violationDiagramId === "trace:flow:violation") === true, "协作流程页列出被打破的 safety 合取项 boundDepth");
+      ok(ids.includes("wirings") && wiring?.simulated === true, "多方协作流程总览包含已推演且触发红线冲突的 flow");
 
       const safe = await siteOf(stage, "safe", pastLimitDesign(50));
       ok(safe.kind === "ok", `全程满足 safety 时站点照常构建：${safe.diagnostics.map(format).join("\n")}`);
       if (safe.kind !== "ok") return;
       const safeIds = safe.diagrams.map((d) => d.id);
       ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成场景回放：${safeIds.join(", ")}`);
-      ok(htmlOf(safe.diagrams, "wiring:flow").includes("全部红线规则通过推演"), "全程满足 safety 时协作流程页显示全部红线规则通过推演");
+      const safeWiring = safe.workbench.wirings["flow"];
+      ok(safeWiring !== undefined && safeWiring.hasViolation === false && safeWiring.safety.every((s) => s.status === "passed"), "全程满足 safety 时协作流程模型标记全部红线规则通过推演");
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

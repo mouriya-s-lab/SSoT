@@ -232,7 +232,7 @@ export const mutations: readonly Mutation[] = [
     regen: false,
     expectPass: true,
     outputIncludes: ["info [vdm/po.inconclusive] element shop.ledger", "PO #"],
-    outputExcludes: ["[vdm/po.failed]", "[vdm/contract.po]"],
+    outputExcludes: ["[vdm/po.failed]"],
   },
   {
     id: "po-unchecked",

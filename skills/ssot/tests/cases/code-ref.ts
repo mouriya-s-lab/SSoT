@@ -75,7 +75,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-valid-single",
     expect: "-",
-    description: "container 上声明与 VDM 操作同名的单路径 codeRef 通过且不触发 vocab.slots",
+    description: "container 上声明与 VDM 操作同名的单路径 codeRef 通过且不触发 struct.vocab-leak",
     regen: true,
     expectPass: true,
     edits: [

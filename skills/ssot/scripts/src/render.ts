@@ -3,14 +3,14 @@ import { join, resolve } from "node:path";
 import { cacheCopyOut, cacheEnabled, cachePutFile, recordProfile, singleFlight } from "./cache";
 import { format } from "./diag";
 import { acquireRenderPage, loadPlaywright, releaseRenderPage } from "./install";
-import { type SvgPart, screenshotSvgOnPage } from "./render/svg";
 import { type RenderedC4Diagram, buildC4Diagrams } from "./site";
+import { type StaticScenePage, renderStaticScenePage, screenshotSceneOnPage } from "./viewer/static-scene";
 
 const SCREENSHOT_CONCURRENCY = 6;
 
-function pngCacheKey(svg: SvgPart): string {
+function pngCacheKey(page: StaticScenePage): string {
   const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(`png-svg-v1\0${svg.width}\0${svg.height}\0${svg.svg}`);
+  hasher.update(`png-scene-v1\0${page.width}\0${page.minHeight}\0${page.html}`);
   return `png-${hasher.digest("hex")}`;
 }
 
@@ -27,19 +27,20 @@ export async function render(structure: string, output: string | null): Promise<
   try {
     mkdirSync(dir, { recursive: true });
     const useCache = cacheEnabled();
-    const pending: { readonly diagram: RenderedC4Diagram; readonly target: string; readonly key: string | null }[] = [];
+    const pending: { readonly diagram: RenderedC4Diagram; readonly rendered: StaticScenePage; readonly target: string; readonly key: string | null }[] = [];
     for (const diagram of built.diagrams) {
       const target = join(dir, diagram.file);
+      const rendered = renderStaticScenePage(diagram, "zh");
       if (useCache) {
-        const key = pngCacheKey(diagram.svg);
+        const key = pngCacheKey(rendered);
         const t0 = performance.now();
         if (cacheCopyOut(key, "png", target)) {
           recordProfile("render:png", true, performance.now() - t0);
           continue;
         }
-        pending.push({ diagram, target, key });
+        pending.push({ diagram, rendered, target, key });
       } else {
-        pending.push({ diagram, target, key: null });
+        pending.push({ diagram, rendered, target, key: null });
       }
     }
     if (pending.length > 0) {
@@ -56,7 +57,7 @@ export async function render(structure: string, output: string | null): Promise<
               const index = cursor++;
               if (index >= pending.length) return;
               const item = pending[index]!;
-              const { diagram, target, key } = item;
+              const { rendered, target, key } = item;
               const tryCopy = (): boolean | null => {
                 if (key === null) return null;
                 const t0 = performance.now();
@@ -68,7 +69,7 @@ export async function render(structure: string, output: string | null): Promise<
                 const t0 = performance.now();
                 const activePage = holder.page ?? (shared ? await acquireRenderPage() : await context!.newPage());
                 holder.page = activePage;
-                await screenshotSvgOnPage(activePage, diagram.svg, target);
+                await screenshotSceneOnPage(activePage, rendered, target);
                 recordProfile("render:png", false, performance.now() - t0);
                 if (key !== null) cachePutFile(key, "png", target, true);
                 return true;

@@ -6,6 +6,7 @@ import { deepViewsClientJs } from "./viewer/deep-views-client";
 import { inspectorClientJs } from "./viewer/inspector-client";
 import { jsDouble, jsSingle } from "./viewer/js-literal";
 import { renderShellHtml } from "./viewer/shell-html";
+import { sceneSvgExporterJs } from "./viewer/static-scene";
 import type {
   Section,
   SerializedDiagram,
@@ -708,7 +709,7 @@ function coordinatorJs(locale: Locale): string {
   }
 
   function isSpatialDiagram(d) {
-    return Boolean(d && (d.scene || (d.content && d.content.kind === "svg")));
+    return Boolean(d && d.scene);
   }
 
   function patchEntry(d) {
@@ -2639,9 +2640,11 @@ function coordinatorJs(locale: Locale): string {
   zoomResetBtn.addEventListener("click", () => canvas.resetZoom());
   fitBtn.addEventListener("click", () => canvas.fitScene(true));
   downloadBtn.addEventListener("click", () => {
-    if (!state.current || !state.current.content || state.current.content.kind !== "svg") return;
+    if (!state.current || !state.current.scene) return;
+    const activePatchMode = patchState && patchState.kind === "ok" && patchEntry(state.current) ? patchMode : null;
+    const svg = exportSceneSvg(state.current, activePatchMode);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([state.current.content.svg], { type: "image/svg+xml" }));
+    a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
     a.download = state.current.id.replace(/[:/]/g, "-") + ".svg";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -2919,9 +2922,6 @@ export function projectViewer(
   const entries: ViewerEntry[] = [];
   for (const d of diagrams) {
     const sec = sectionOfDiagram.get(d.id)!;
-    const content: SerializedDiagram["content"] = d.content.kind === "svg"
-      ? { kind: "svg", width: d.content.svg.width, height: d.content.svg.height, svg: d.content.svg.svg }
-      : { kind: "html", width: d.content.html.width, body: d.content.html.body };
     serialized.push({
       id: d.id,
       section: sec,
@@ -2936,7 +2936,6 @@ export function projectViewer(
       edges: d.edges,
       hits: computeHitIds(d.nodes, d.edges),
       scene: d.scene ?? null,
-      content,
     });
     entries.push({
       diagram: d.id,
@@ -2959,6 +2958,7 @@ export function projectViewer(
   };
 
   const clientScript = [
+    sceneSvgExporterJs(locale),
     canvasClientJs(locale),
     inspectorClientJs(locale),
     deepViewsClientJs(locale),

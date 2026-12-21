@@ -3,7 +3,6 @@ import type { JsonLike } from "../json";
 import type { Locale } from "../locale";
 import type { C4Diagram, C4DiagramGroup } from "../render/c4";
 import type { LayersDiagram } from "../render/layers";
-import { c4Svg, layersSvg } from "../render/svg";
 import { type C4Side, type C4SideNode, type LayersSide, type SideEdge, type UnitChange, mergedC4Plan, mergedLayersPlan } from "../render/patch-scene";
 import { placeC4, placeLayers } from "../render/scene";
 import type { SiteDiagram } from "../site";
@@ -138,8 +137,6 @@ function pageModels(d: { readonly id: string; readonly kind: SiteDiagram["kind"]
   return { before: composeModel(page, beforePlaced), after: composeModel(page, afterPlaced), both: composeModel(page, bothPlaced) };
 }
 
-const GHOST_HTML = { width: 0, height: 0, html: "", body: "" };
-
 async function patchDiagram(
   id: string,
   p: PatchDiagram,
@@ -150,7 +147,7 @@ async function patchDiagram(
   const change: UnitChange = { removed: new Set(p.remove), added: new Set(p.add) };
   const { before, after } = sides(p, units);
   const missing = current === undefined ? "after" : p.order.length === 0 ? "before" : null;
-  const base = (content: SiteDiagram["content"], scene: SpatialScene | null, projection: SiteDiagram["projection"]): SiteDiagram => ({
+  const base = (scene: SpatialScene | null, projection: SiteDiagram["projection"]): SiteDiagram => ({
     id,
     file: `${id.replaceAll(":", "-")}.png`,
     kind: p.meta.kind,
@@ -159,7 +156,6 @@ async function patchDiagram(
     title: p.meta.title,
     description: p.meta.description,
     parent: p.meta.parent,
-    content,
     scene,
     projection,
     nodes: [],
@@ -172,15 +168,13 @@ async function patchDiagram(
       const scene = await placeC4(locale, mergedC4Plan(id, b, a, change));
       if (current !== undefined) return { diagram: { ...current, scene }, page: { missing, models: null } };
       const old = c4DiagramOf(id, p, b);
-      const svg = await c4Svg(old, new Map(), undefined, locale);
-      return { diagram: base({ kind: "svg", svg }, scene, { kind: "c4", diagram: old }), page: { missing, models: null } };
+      return { diagram: base(scene, { kind: "c4", diagram: old }), page: { missing, models: null } };
     }
     case "layers": {
       const b = layersSideOf(before), a = layersSideOf(after);
       const scene = await placeLayers(locale, mergedLayersPlan(b, a, change));
       if (current !== undefined) return { diagram: { ...current, scene }, page: { missing, models: null } };
-      const svg = await layersSvg(b.diagram, new Map(), new Map(), locale);
-      return { diagram: base({ kind: "svg", svg }, scene, { kind: "layers", diagram: b.diagram }), page: { missing, models: null } };
+      return { diagram: base(scene, { kind: "layers", diagram: b.diagram }), page: { missing, models: null } };
     }
     case "contract":
     case "theory":
@@ -189,7 +183,7 @@ async function patchDiagram(
     case "wiring":
     case "trace": {
       const models = pageModels({ id, kind: p.meta.kind }, p, units);
-      return { diagram: current ?? base({ kind: "html", html: GHOST_HTML }, null, { kind: "page" }), page: { missing, models } };
+      return { diagram: current ?? base(null, { kind: "page" }), page: { missing, models } };
     }
     default:
       return assertNever(p.meta.kind);

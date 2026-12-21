@@ -17,14 +17,14 @@ export type ParticipantProjection =
   | { readonly kind: "ok"; readonly participants: readonly Participant[] }
   | { readonly kind: "invalid"; readonly diagnostics: readonly Diagnostic[] };
 
-const PARTICIPANT = "participant_", RUN = "run_";
+const PARTICIPANT = "participant_", EPOCH = "epoch_";
 
 function unsupportedStep(module: string, reason: UnsupportedStep): string {
-  const forms = "step 只支持两种写法：顶层 any { ... } 分发，每个分支是具名动作调用或 all { 守卫, 具名动作(...) }；或直接调用单个具名动作，如 action step = doTouch";
+  const forms = "step supports two forms: a top-level 'any { ... }' dispatch where each branch is a named action call or 'all { guard, namedAction(...) }', or a single direct named action call such as 'action step = doTouch'";
   switch (reason.kind) {
-    case "shape": return `${module}.step 既不是顶层 any { ... } 分发，也不是直接调用单个具名动作；${forms}`;
-    case "branch": return `${module}.step 的 any 第 ${reason.index} 个分支既不是具名动作调用，也不是 all { 守卫, 具名动作(...) }；${forms}`;
-    case "nested": return `${module}.step 分发到的动作 ${reason.action} 里又有 any，模拟轨迹记下的动作名与 step 的分发对不上；${forms}`;
+    case "shape": return `${module}.step is neither a top-level 'any { ... }' dispatch nor a direct call to a single named action; ${forms}`;
+    case "branch": return `${module}.step branch #${reason.index} of 'any' is neither a named action call nor 'all { guard, namedAction(...) }'; ${forms}`;
+    case "nested": return `${module}.step dispatches to action '${reason.action}' containing a nested 'any', so trace action names cannot match step dispatch; ${forms}`;
     default: return assertNever(reason);
   }
 }
@@ -48,14 +48,14 @@ export function projectParticipants(
   for (const d of declared) {
     const id = d.name.slice(PARTICIPANT.length);
     if (d.kind !== "pureval" || d.strings === null || d.strings.length === 0 || id === "") {
-      diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} 必须写成 pure val ${PARTICIPANT}<参与者> = Set("动作名", ...)：值是 ${module.name}.step 里动作名的非空 Set 字面量`));
+      diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} must be declared as 'pure val ${PARTICIPANT}<id> = Set("<action>", ...)' with a non-empty Set literal of action names from ${module.name}.step`));
       continue;
     }
     const actions: string[] = [];
     for (const action of d.strings) {
       const earlier = owner.get(action);
-      if (!isStep.has(action)) diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} 里的 "${action}" 不是 ${module.name}.step 里的动作；step 里的动作是 ${steps.join(", ")}`));
-      else if (earlier !== undefined) diagnostics.push(diag("behavior.participant", subject, d.at, `动作 ${action} 同时写在 ${PARTICIPANT}${earlier} 与 ${d.name} 里；一个动作只由一个参与者执行`));
+      if (!isStep.has(action)) diagnostics.push(diag("behavior.participant", subject, d.at, `"${action}" in ${d.name} is not an action in ${module.name}.step; step actions are: ${steps.join(", ")}`));
+      else if (earlier !== undefined) diagnostics.push(diag("behavior.participant", subject, d.at, `action '${action}' is assigned to both ${PARTICIPANT}${earlier} and ${d.name}; each action must belong to exactly one participant`));
       else {
         owner.set(action, id);
         actions.push(action);
@@ -66,19 +66,19 @@ export function projectParticipants(
   for (const step of steps) {
     if (owner.has(step)) continue;
     const at = module.decls.find((d) => d.kind === "action" && d.name === step)?.at ?? null;
-    diagnostics.push(diag("behavior.participant", subject, at, `动作 ${step} 没有参与者：把它写进某个 pure val ${PARTICIPANT}<参与者> = Set(...)，声明是谁执行这一步`));
+    diagnostics.push(diag("behavior.participant", subject, at, `action '${step}' has no participant; assign it to a 'pure val ${PARTICIPANT}<id> = Set(...)' declaration`));
   }
-  const runs = new Map<string, string>();
-  for (const d of module.decls.filter((x) => x.name.startsWith(RUN)).sort(bySource)) {
-    const id = d.name.slice(RUN.length);
+  const epochs = new Map<string, string>();
+  for (const d of module.decls.filter((x) => x.name.startsWith(EPOCH)).sort(bySource)) {
+    const id = d.name.slice(EPOCH.length);
     const target = d.alias === null ? undefined : module.decls.find((x) => x.name === d.alias);
-    if (!found.some((p) => p.id === id)) diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} 没有对应的 ${PARTICIPANT}${id}`));
+    if (!found.some((p) => p.id === id)) diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} has no matching ${PARTICIPANT}${id}`));
     else if (d.kind !== "val" || target === undefined || target.kind !== "var" || target.varKind !== "int")
-      diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} 必须写成 val ${RUN}${id} = <int 类型的 var>：值直接是记录该参与者第几次运行的变量，崩溃重启时它变化`));
-    else runs.set(id, target.name);
+      diagnostics.push(diag("behavior.participant", subject, d.at, `${d.name} must be declared as 'val ${EPOCH}${id} = <int var>' aliasing the int state var tracking this participant's crash-restart epoch`));
+    else epochs.set(id, target.name);
   }
   if (diagnostics.length > 0) return { kind: "invalid", diagnostics };
-  return { kind: "ok", participants: found.map((p) => ({ ...p, run: runs.get(p.id) ?? null })) };
+  return { kind: "ok", participants: found.map((p) => ({ ...p, run: epochs.get(p.id) ?? null })) };
 }
 
 export async function participantRules(
@@ -131,7 +131,7 @@ export function deadActionRules(
         "behavior.dead-action",
         subject,
         at,
-        `${module.name}.step 分发的动作 ${action} 在模拟与覆盖轨迹中 0 次命中；删除悬空动作、修正永假守卫或补充到达它的覆盖目标（val witness…）`,
+        `${module.name}.step action '${action}' had 0 hits across simulation and witness traces; remove dead action, fix unsatisfiable guard, or add a reaching 'val witness*'`,
       );
     });
 }

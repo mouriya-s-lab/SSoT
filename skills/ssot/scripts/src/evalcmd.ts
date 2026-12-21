@@ -45,25 +45,31 @@ export async function evalCommand(load: () => Promise<EvalFront>, request: EvalI
     const front = await load();
     const errors = front.diagnostics.filter((d) => d.severity === "error");
     if (!front.project || errors.length > 0) {
-      console.log(JSON.stringify({ kind: "compileError", diagnostics: errors }, null, 2));
+      console.log(JSON.stringify({ kind: "compile-error", diagnostics: errors }, null, 2));
       return 1;
     }
     if (!front.project.modules.some((m) => m.name === module)) {
-      console.log(JSON.stringify({ module, expression: expr, kind: "invalidExpression", message: `Unknown module: ${module}` }, null, 2));
+      console.log(JSON.stringify({ module, expression: expr, kind: "unknown-module", message: `Unknown module: ${module}` }, null, 2));
       return 2;
     }
     const results = await evaluate(front.vdmFiles, [request]);
     const result = results[0];
     if (!result) throw new Error("VDMJ returned no evaluation result");
-    console.log(JSON.stringify(result, null, 2));
     switch (result.kind) {
-      case "value": return 0;
-      case "error": return 1;
-      case "invalidExpression": return 2;
-      default: return assertNever(result.kind);
+      case "value":
+        console.log(JSON.stringify(result, null, 2));
+        return 0;
+      case "error":
+        console.log(JSON.stringify(result, null, 2));
+        return 1;
+      case "invalidExpression":
+        console.log(JSON.stringify({ ...result, kind: "invalid-expression" }, null, 2));
+        return 2;
+      default:
+        return assertNever(result.kind);
     }
   } catch (error: unknown) {
-    console.log(JSON.stringify({ kind: "commandError", message: error instanceof Error ? error.message : String(error) }, null, 2));
+    console.log(JSON.stringify({ kind: "runtime-error", message: error instanceof Error ? error.message : String(error) }, null, 2));
     return 1;
   }
 }

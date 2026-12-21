@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import {
@@ -81,7 +81,6 @@ const layout = (root: string): Layout => ({
   gen: join(root, ".gen"),
 });
 
-/** 在 compileVdm 之前轻量预扫 imports from，以便 --scope 计算初始 checked 闭包与理论错误归属。 */
 function scanVdmImports(file: string): readonly string[] {
   try {
     const text = readFileSync(file, "utf8").replace(/--[^\n]*/g, "");
@@ -97,9 +96,6 @@ type Sampling = { readonly kind: "skip" } | { readonly kind: "scope"; readonly v
 
 const SKIP_SAMPLING: Sampling = { kind: "skip" };
 
-/**
- * 编译 LikeC4 与 VDM，并生成两份 .gen 内容（在内存中）。
- */
 async function front(l: Layout, sampling: Sampling, typecheckContract = true, buildOutputs = true) {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
@@ -208,14 +204,14 @@ async function gen(l: Layout, extra: readonly Diagnostic[]): Promise<number> {
   const errors = ds.filter((d) => d.severity === "error");
   for (const d of ds) console.log(format(d));
   if (errors.length > 0 || !f.structureJson || !f.contract) {
-    console.log(`\n未生成：${errors.length} 个错误`);
+    console.log(`\nnot generated: ${errors.length} error(s)`);
     return 1;
   }
   mkdirSync(l.gen, { recursive: true });
   writeFileSync(join(l.gen, "structure.json"), f.structureJson);
   writeFileSync(join(l.gen, "contract.qnt"), f.contract.text);
   pruneGen(l.gen, GEN_FILES);
-  console.log(`已生成 ${join(l.gen, "structure.json")} 与 ${join(l.gen, "contract.qnt")}`);
+  console.log(`generated ${join(l.gen, "structure.json")} and ${join(l.gen, "contract.qnt")}`);
   return 0;
 }
 
@@ -228,32 +224,32 @@ function pruneGen(dir: string, keep: readonly string[]): void {
   }
 }
 
-async function genReadings(design: DesignFiles, readings: readonly string[]): Promise<number> {
+async function genPrecisifications(design: DesignFiles, precisifications: readonly string[]): Promise<number> {
   return withTempDir("/tmp/ssot-gen-", async (stage) => {
-    const outs = await Promise.all(readings.map(async (reading) => {
-      const view = materialize(design, reading, join(stage, reading));
+    const outs = await Promise.all(precisifications.map(async (precisification) => {
+      const view = materialize(design, precisification, join(stage, precisification));
       const f = await front(layout(view.root), SKIP_SAMPLING);
-      return { reading, f, diagnostics: [...design.diagnostics, ...f.diagnostics].map((d) => readingDiagnostic(view, d)) };
+      return { precisification, f, diagnostics: [...design.diagnostics, ...f.diagnostics].map((d) => readingDiagnostic(view, d)) };
     }));
-    const merged = mergeAcross(outs.map((o) => ({ reading: o.reading, items: o.diagnostics })), diagnosticKey);
-    for (const m of merged) console.log(formatMerged(m, annotation(m.readings, readings)));
+    const merged = mergeAcross(outs.map((o) => ({ reading: o.precisification, items: o.diagnostics })), diagnosticKey);
+    for (const m of merged) console.log(formatMerged(m, annotation(m.readings, precisifications)));
     const errors = merged.filter((m) => m.item.source.severity === "error").length;
     if (errors > 0 || outs.some((o) => !o.f.structureJson || !o.f.contract)) {
-      console.log(`\n未生成：${errors} 个错误`);
+      console.log(`\nnot generated: ${errors} error(s)`);
       return { kind: "discard", value: 1 };
     }
     const dir = join(design.root, ".gen");
     mkdirSync(dir, { recursive: true });
     const written: string[] = [];
     for (const o of outs) {
-      const structure = join(dir, `structure@${o.reading}.json`);
-      const contract = join(dir, `contract@${o.reading}.qnt`);
+      const structure = join(dir, `structure@${o.precisification}.json`);
+      const contract = join(dir, `contract@${o.precisification}.qnt`);
       writeFileSync(structure, o.f.structureJson!);
       writeFileSync(contract, o.f.contract!.text);
-      written.push(`${structure} 与 ${contract}`);
+      written.push(`${structure} and ${contract}`);
     }
-    pruneGen(dir, readings.flatMap((reading) => [`structure@${reading}.json`, `contract@${reading}.qnt`]));
-    for (const line of written) console.log(`已生成 ${line}`);
+    pruneGen(dir, precisifications.flatMap((p) => [`structure@${p}.json`, `contract@${p}.qnt`]));
+    for (const line of written) console.log(`generated ${line}`);
     return { kind: "discard", value: 0 };
   });
 }
@@ -262,11 +258,20 @@ function freshness(l: Layout, name: string, expected: string): Diagnostic[] {
   const path = join(l.gen, name);
   const actual = existsSync(path) ? readFileSync(path, "utf8") : null;
   if (actual === expected) return [];
-  return [diag("gen.fresh", global, { file: path, line: 1, col: 1 }, actual === null ? `缺少 .gen/${name}；运行 ssot gen` : `.gen/${name} 与重新生成的结果不一致（被手改或上游已变）；运行 ssot gen`)];
+  return [
+    diag(
+      "gen.stale",
+      global,
+      { file: path, line: 1, col: 1 },
+      actual === null
+        ? `.gen/${name} is missing; run 'ssot gen'`
+        : `.gen/${name} is stale (differs from regenerated output); run 'ssot gen'`,
+    ),
+  ];
 }
 
 interface CheckOptions {
-  readonly scope: string | null;
+  readonly view: string | null;
   readonly samples: number;
   readonly steps: number;
   readonly seed: string;
@@ -279,14 +284,12 @@ interface CheckRun {
   readonly scope: Scope;
   readonly diagnostics: readonly Diagnostic[];
   readonly behavior: readonly QuintModule[];
-  /** 模拟、覆盖目标与回放产生的诊断 → 产生它的可运行模块。 */
   readonly behaviorOf: ReadonlyMap<Diagnostic, string>;
   readonly project: VdmProject | null;
   readonly importers: ReadonlyMap<string, readonly string[]>;
   readonly info: readonly string[];
 }
 
-/** 先挂上处理器的结果：并行启动、稍后才 await 的 promise 若在此期间失败，不成为未处理的拒绝；await 时照原样抛出。 */
 type Settled<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "thrown"; readonly error: unknown };
 
 function settle<T>(p: Promise<T>): Promise<Settled<T>> {
@@ -316,16 +319,11 @@ interface BehaviorInput {
   readonly virtual?: VirtualStage;
 }
 
-/**
- * 每个可运行模块：模拟与覆盖目标搜索，再用全部轨迹回放。模块之间、模拟与覆盖搜索之间都并发（并发数由 quint 的进程池限定）；
- * 结果按模块次序返回，诊断与 info 的次序不随完成先后变化。
- */
 function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]> {
   const { structure: s, options: o, callModules } = x;
   return Promise.all(x.behavior.filter(isRunnable).map(async (q): Promise<ModuleVerification> => {
-    // 切片闭包：不引用作用域内任何生成模块（Call 变体、构造子或状态类型）的可运行模块，不模拟也不回放。
     if (callModules !== null && !q.decls.some((d) => d.modules.some((m) => callModules.has(m)) || (d.varType !== null && callModules.has(d.varType.module))))
-      return { kind: "skipped", info: `行为 ${q.name}：不引用作用域内的生成模块，跳过模拟、覆盖目标与回放` };
+      return { kind: "skipped", info: `behavior ${q.name}: does not reference generated modules in view; skipping simulation, witnesses, and replay` };
     const callVar = q.decls.find((d) => d.isCallVar)?.name ?? null;
     const file = join(x.stage, "behavior", `${q.name}.qnt`);
     const [run, cover] = await Promise.all([
@@ -342,17 +340,17 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
       module: q.name,
       diagnostics: [...run.diagnostics, ...cover.diagnostics, ...dead, ...r.diagnostics],
       info: [
-        `行为 ${q.name}：模拟 ${run.traces.length} 条轨迹（${run.ms}ms）`,
-        `行为 ${q.name}：覆盖目标 ${[...cover.reached].map(([w, c]) => `${w}（定向模拟，${c.states} 个状态，${c.ms}ms）`).join("，") || "（无）"}`,
-        `行为 ${q.name}：回放 ${[...r.replayed].map(([k, n]) => `${k}×${n}`).join("，") || "（无）"}`,
-        ...[...r.outcomes].map(([op, counts]) => `行为 ${q.name}：结局 ${op}：${[...counts].map(([v, n]) => `${v}×${n}`).join("，")}`),
+        `behavior ${q.name}: simulated ${run.traces.length} trace(s) (${run.ms}ms)`,
+        `behavior ${q.name}: witnesses ${[...cover.reached].map(([w, c]) => `${w} (directed, ${c.states} states, ${c.ms}ms)`).join(", ") || "(none)"}`,
+        `behavior ${q.name}: replayed ${[...r.replayed].map(([k, n]) => `${k}x${n}`).join(", ") || "(none)"}`,
+        ...[...r.outcomes].map(([op, counts]) => `behavior ${q.name}: outcomes ${op}: ${[...counts].map(([v, n]) => `${v}x${n}`).join(", ")}`),
       ],
     };
   }));
 }
 
 async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
-  const f = await front(l, { kind: "scope", view: o.scope });
+  const f = await front(l, { kind: "scope", view: o.view });
   const scope = f.scope;
   if (scope.kind === "unknown") return { kind: "unknown", id: scope.id };
   const ds: Diagnostic[] = [...f.diagnostics];
@@ -437,8 +435,6 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
     behaviorSubjectOf: (q) => (s ? behaviorSubject(s, q.contracts, f.importers) : global),
   }));
 
-  // 行为验证与回放只在前面没有错误时进行：类型不对时模拟没有意义。证明义务的 FAILED 也是前面的错误：
-  // 模拟先与 QuickCheck 并行，QuickCheck 报出错误时丢弃模拟的全部结果，输出与等 QuickCheck 之后再决定是否模拟相同。
   const owner = s ? elementOfModule(s) : new Map<string, string>();
   const callModules = scope.kind === "all" ? null : new Set(
     (f.contract?.callModules ?? []).filter((m) => {
@@ -448,7 +444,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
   );
   let verification: Promise<Settled<readonly ModuleVerification[]>> | null = null;
   if (callModules !== null && callModules.size === 0) {
-    info.push("作用域没有生成的 Call 模块：跳过模拟、覆盖目标与回放");
+    info.push("view has no generated Call modules: skipping simulation, witnesses, and replay");
   } else if (s && f.project && f.contract && !ds.some((d) => d.severity === "error")) {
     verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual }));
   }
@@ -513,42 +509,42 @@ function exitOf(ds: readonly Diagnostic[]): 0 | 1 | 3 {
   return ds.some((d) => d.severity === "error") ? 1 : ds.some((d) => d.rule === "resource.deadline") ? 3 : 0;
 }
 
-async function baseLines(root: string, base: string, scope: Extract<Scope, { kind: "view" }>, run: CheckRun & { readonly structure: Structure }, reading: string | null): Promise<string[]> {
-  const r = await baseChanges(root, base, scope, run.structure, run.behavior, elementOfModule(run.structure), run.importers, reading);
-  if (r.kind === "failed") return [`base 无法列出 ${base} 之后的改动：${r.message}`];
-  if (r.changes.length === 0) return [`base ${base} 之后没有落在作用域 ${scope.id} 之外的改动`];
-  return r.changes.map((c) => `base 作用域 ${scope.id} 之外的改动：${c.path}：${c.what} → ${c.owner ? `交给 ${c.owner.skill}（scope ${c.owner.scope}）` : "不属于任何切片"}`);
+async function baseLines(root: string, base: string, scope: Extract<Scope, { kind: "view" }>, run: CheckRun & { readonly structure: Structure }, precisification: string | null): Promise<string[]> {
+  const r = await baseChanges(root, base, scope, run.structure, run.behavior, elementOfModule(run.structure), run.importers, precisification);
+  if (r.kind === "failed") return [`guard: failed to list changes since ${base}: ${r.message}`];
+  if (r.changes.length === 0) return [`guard: no out-of-view changes since ${base} for view ${scope.id}`];
+  return r.changes.map((c) => `guard: out-of-view change since ${base}: ${c.path} (${c.what}) -> ${c.owner ? `delegate to ${c.owner.skill} (target: ${c.owner.target})` : "unassigned"}`);
 }
 
 const verdictOf = (exit: 0 | 1 | 3): string => (exit === 1 ? "FAIL" : exit === 3 ? "INCOMPLETE" : "PASS");
 
-const whereOf = (scope: Scope): string => (scope.kind === "view" ? `作用域 ${scope.id}（${[...scope.nodes].sort().join(", ")}）` : "全量");
+const whereOf = (scope: Scope): string => (scope.kind === "view" ? `view ${scope.id} (${[...scope.nodes].sort().join(", ")})` : "all");
 
-async function check(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, base: string | null): Promise<number> {
+async function check(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, guardBase: string | null): Promise<number> {
   return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
     const stage = lazy.path;
     const run = await runCheck(l, o, stage, lazy.ensure);
     if (run.kind === "unknown") {
-      console.log(`没有 id 为 ${run.id} 的元素视图`);
+      console.log(`no element view with id '${run.id}'`);
       return { kind: "discard", value: 2 };
     }
     const scope = run.scope;
     const { shown, hidden } = partition(scope, [...extra, ...run.diagnostics]);
     const lines = shown.map(format);
     for (const i of run.info) lines.push(`info ${i}`);
-    if (base !== null && scope.kind === "view" && run.structure) lines.push(...(await baseLines(l.root, base, scope, { ...run, structure: run.structure }, null)));
+    if (guardBase !== null && scope.kind === "view" && run.structure) lines.push(...(await baseLines(l.root, guardBase, scope, { ...run, structure: run.structure }, null)));
     const errors = shown.filter((d) => d.severity === "error").length;
     const warnings = shown.filter((d) => d.severity === "warning").length;
     const exit = exitOf(shown);
     const retain = lines.some((line) => citesTrace(stage, line));
     for (const line of lines) console.log(line);
-    console.log(`\n${verdictOf(exit)} ${whereOf(scope)}：${errors} 个错误，${warnings} 个警告${hidden > 0 ? `；作用域外 ${hidden} 条未列出` : ""}${retain ? `；轨迹保留在 ${stage}` : ""}`);
+    console.log(`\n${verdictOf(exit)} ${whereOf(scope)}: ${errors} error(s), ${warnings} warning(s)${hidden > 0 ? `; ${hidden} out-of-view omitted` : ""}${retain ? `; traces retained at ${stage}` : ""}`);
     return { kind: retain ? "retain" : "discard", value: exit };
   });
 }
 
-interface ReadingCheck {
-  readonly reading: string;
+interface PrecisificationCheck {
+  readonly precisification: string;
   readonly scope: Scope;
   readonly shown: readonly ReadingDiagnostic[];
   readonly hidden: number;
@@ -557,73 +553,79 @@ interface ReadingCheck {
 }
 
 interface MissingView {
-  readonly reading: string;
+  readonly precisification: string;
   readonly id: string;
 }
 
-type ReadingRuns<T> = { readonly kind: "ran"; readonly runs: readonly T[]; readonly missing: readonly MissingView[] } | ({ readonly kind: "unknown" } & MissingView);
+type PrecisificationRuns<T> = { readonly kind: "ran"; readonly runs: readonly T[]; readonly missing: readonly MissingView[] } | ({ readonly kind: "unknown" } & MissingView);
 
-async function runReadings<T>(design: DesignFiles, readings: readonly string[], o: CheckOptions, stage: string, use: (view: ReadingView, run: CheckRun) => Promise<T>): Promise<ReadingRuns<T>> {
-  const runs = await Promise.all(readings.map(async (reading) => {
-    const view = materialize(design, reading, join(stage, reading, "design"));
-    const runStage = join(stage, reading, "run");
+async function runPrecisifications<T>(design: DesignFiles, precisifications: readonly string[], o: CheckOptions, stage: string, use: (view: ReadingView, run: CheckRun) => Promise<T>): Promise<PrecisificationRuns<T>> {
+  const runs = await Promise.all(precisifications.map(async (precisification) => {
+    const view = materialize(design, precisification, join(stage, precisification, "design"));
+    const runStage = join(stage, precisification, "run");
     mkdirSync(runStage, { recursive: true });
     const run = await runCheck(layout(view.root), o, runStage);
-    return run.kind === "unknown" ? ({ kind: "unknown", id: run.id, reading } as const) : ({ kind: "ran", value: await use(view, run) } as const);
+    return run.kind === "unknown" ? ({ kind: "unknown", id: run.id, precisification } as const) : ({ kind: "ran", value: await use(view, run) } as const);
   }));
   const ran = runs.flatMap((r) => (r.kind === "ran" ? [r.value] : []));
-  const missing = runs.flatMap((r): MissingView[] => (r.kind === "unknown" ? [{ reading: r.reading, id: r.id }] : []));
+  const missing = runs.flatMap((r): MissingView[] => (r.kind === "unknown" ? [{ precisification: r.precisification, id: r.id }] : []));
   if (ran.length === 0 && missing.length > 0) return { kind: "unknown", ...missing[0]! };
   return { kind: "ran", runs: ran, missing };
 }
 
-async function checkReadings(design: DesignFiles, readings: readonly string[], annotate: boolean, o: CheckOptions, base: string | null): Promise<number> {
+async function checkPrecisifications(design: DesignFiles, precisifications: readonly string[], annotate: boolean, o: CheckOptions, guardBase: string | null): Promise<number> {
   return withTempDir("/tmp/ssot-check-", async (stage) => {
-    const ran = await runReadings(design, readings, o, stage, async (view, run): Promise<ReadingCheck> => {
+    const ran = await runPrecisifications(design, precisifications, o, stage, async (view, run): Promise<PrecisificationCheck> => {
       const { shown, hidden } = partition(run.scope, [...design.diagnostics, ...run.diagnostics]);
-      const lines = base !== null && run.scope.kind === "view" && run.structure ? await baseLines(design.root, base, run.scope, { ...run, structure: run.structure }, view.reading) : [];
-      return { reading: view.reading, scope: run.scope, shown: shown.map((d) => readingDiagnostic(view, d)), hidden, info: run.info.map(view.restoreText), base: lines };
+      const lines = guardBase !== null && run.scope.kind === "view" && run.structure ? await baseLines(design.root, guardBase, run.scope, { ...run, structure: run.structure }, view.reading) : [];
+      return { precisification: view.reading, scope: run.scope, shown: shown.map((d) => readingDiagnostic(view, d)), hidden, info: run.info.map(view.restoreText), base: lines };
     });
     if (ran.kind === "unknown") {
-      console.log(`没有 id 为 ${ran.id} 的元素视图（解释 ${ran.reading}）`);
+      console.log(`no element view with id '${ran.id}' (precisification ${ran.precisification})`);
       return { kind: "discard", value: 2 };
     }
-    const note = (rs: readonly string[]): string => (annotate ? annotation(rs, readings) : "");
-    const diagnostics = mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.shown })), diagnosticKey);
+    const note = (ps: readonly string[]): string => (annotate ? annotation(ps, precisifications) : "");
+    const diagnostics = mergeAcross(ran.runs.map((r) => ({ reading: r.precisification, items: r.shown })), diagnosticKey);
     const lines = [
-      ...ran.missing.map((m) => `info 解释 ${m.reading} 没有 id 为 ${m.id} 的元素视图，该解释未检查`),
+      ...ran.missing.map((m) => `info precisification ${m.precisification} has no element view with id '${m.id}'; skipped`),
       ...diagnostics.map((m) => formatMerged(m, note(m.readings))),
-      ...mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.info })), withoutDurations).map((m) => `info ${mergedLine(m)}${note(m.readings)}`),
-      ...mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: r.base })), (s) => s).map((m) => `${m.item}${note(m.readings)}`),
+      ...mergeAcross(ran.runs.map((r) => ({ reading: r.precisification, items: r.info })), withoutDurations).map((m) => `info ${mergedLine(m)}${note(m.readings)}`),
+      ...mergeAcross(ran.runs.map((r) => ({ reading: r.precisification, items: r.base })), (s) => s).map((m) => `${m.item}${note(m.readings)}`),
     ];
     const shown = diagnostics.map((m) => m.item.source);
     const count = (ds: readonly Diagnostic[], severity: Diagnostic["severity"]): number => ds.filter((d) => d.severity === severity).length;
-    const sourcesOf = (r: ReadingCheck): Diagnostic[] => r.shown.map((d) => d.source);
+    const sourcesOf = (r: PrecisificationCheck): Diagnostic[] => r.shown.map((d) => d.source);
     const exit = exitOf(shown);
     const retain = lines.some((line) => citesTrace(stage, line));
     for (const line of lines) console.log(line);
-    const tally = (r: ReadingCheck): string => `${count(sourcesOf(r), "error")} 个错误，${count(sourcesOf(r), "warning")} 个警告${r.hidden > 0 ? `；作用域外 ${r.hidden} 条未列出` : ""}`;
-    const kept = retain ? `；轨迹保留在 ${stage}` : "";
+    const tally = (r: PrecisificationCheck): string => `${count(sourcesOf(r), "error")} error(s), ${count(sourcesOf(r), "warning")} warning(s)${r.hidden > 0 ? `; ${r.hidden} out-of-view omitted` : ""}`;
+    const kept = retain ? `; traces retained at ${stage}` : "";
     const first = ran.runs[0]!;
     if (annotate) {
       console.log("");
-      for (const r of ran.runs) console.log(`解释 ${r.reading}：${verdictOf(exitOf(sourcesOf(r)))} ${whereOf(r.scope)}：${tally(r)}`);
-      const checked = ran.runs.map((r) => r.reading).join("、");
-      const covered = ran.missing.length === 0 ? `全部解释 ${checked}` : `已检查解释 ${checked}；未检查 ${ran.missing.map((m) => m.reading).join("、")}`;
-      console.log(`${verdictOf(exit)} ${first.scope.kind === "view" ? `作用域 ${first.scope.id}` : "全量"}（${covered}）：${count(shown, "error")} 个错误，${count(shown, "warning")} 个警告${kept}`);
-    } else console.log(`\n${verdictOf(exit)} ${whereOf(first.scope)}（解释 ${first.reading}）：${tally(first)}${kept}`);
+      for (const r of ran.runs) console.log(`precisification ${r.precisification}: ${verdictOf(exitOf(sourcesOf(r)))} ${whereOf(r.scope)}: ${tally(r)}`);
+      const checked = ran.runs.map((r) => r.precisification).join(", ");
+      const covered = ran.missing.length === 0 ? `all precisifications: ${checked}` : `checked: ${checked}; skipped: ${ran.missing.map((m) => m.precisification).join(", ")}`;
+      console.log(`${verdictOf(exit)} ${first.scope.kind === "view" ? `view ${first.scope.id}` : "all"} (${covered}): ${count(shown, "error")} error(s), ${count(shown, "warning")} warning(s)${kept}`);
+    } else console.log(`\n${verdictOf(exit)} ${whereOf(first.scope)} (precisification ${first.precisification}): ${tally(first)}${kept}`);
     return { kind: retain ? "retain" : "discard", value: exit };
   });
 }
 
-function statusLine(result: Status): string {
+const STATUS_NONE_NOTE = "no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth";
+
+function statusLine(result: Status, json: boolean): string {
   switch (result.kind) {
     case "frontier":
-      return JSON.stringify({ skill: result.skill, scope: result.scope, reason: result.reason });
+      return JSON.stringify({ kind: "frontier", skill: result.skill, target: result.target, reason: result.reason });
     case "none":
-      return "没有前沿：可派生的事实里没有待办（不说明需求已经兑现，也不说明结构已经展开到足够深）";
+      return json
+        ? JSON.stringify({ kind: "none", frontier: null, note: STATUS_NONE_NOTE })
+        : `frontier: none (${STATUS_NONE_NOTE})`;
     case "incomplete":
-      return `验证没有做完，不派生前沿：${result.reason}`;
+      return json
+        ? JSON.stringify({ kind: "incomplete", frontier: null, reason: result.reason })
+        : `frontier: blocked (incomplete: ${result.reason})`;
     default:
       return assertNever(result);
   }
@@ -642,13 +644,13 @@ function statusOf(l: Layout, run: CheckRun, diagnostics: readonly Diagnostic[], 
   });
 }
 
-async function status(l: Layout, extra: readonly Diagnostic[], o: CheckOptions): Promise<number> {
+async function status(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, json: boolean): Promise<number> {
   return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
     const stage = lazy.path;
     const run = await runCheck(l, o, stage, lazy.ensure);
-    if (run.kind === "unknown") throw new Error("全量检查不应解析出未知视图");
+    if (run.kind === "unknown") throw new Error("full check should not resolve an unknown view");
     const result = statusOf(l, run, [...extra, ...run.diagnostics], (file) => relativeToDesign(l.root, file));
-    const line = statusLine(result);
+    const line = statusLine(result, json);
     console.log(line);
     return { kind: citesTrace(stage, line) ? "retain" : "discard", value: result.kind === "incomplete" ? 3 : 0 };
   });
@@ -667,29 +669,35 @@ const statusRank = (status: Status): 0 | 1 | 2 => {
   }
 };
 
-function mergedStatusLine(status: Status, readings: readonly string[], all: readonly string[]): string {
-  switch (status.kind) {
+function mergedStatusLine(result: Status, precisifications: readonly string[], all: readonly string[], json: boolean): string {
+  const scope = precisifications.length === all.length ? "all" : precisifications;
+  switch (result.kind) {
     case "frontier":
-      return JSON.stringify({ skill: status.skill, scope: status.scope, reason: status.reason, reading: readings.length === all.length ? "全部" : readings });
+      return JSON.stringify({ kind: "frontier", skill: result.skill, target: result.target, reason: result.reason, precisifications: scope });
     case "none":
+      return json
+        ? JSON.stringify({ kind: "none", frontier: null, note: STATUS_NONE_NOTE, precisifications: scope })
+        : `${statusLine(result, false)}${annotation(precisifications, all)}`;
     case "incomplete":
-      return `${statusLine(status)}${annotation(readings, all)}`;
+      return json
+        ? JSON.stringify({ kind: "incomplete", frontier: null, reason: result.reason, precisifications: scope })
+        : `${statusLine(result, false)}${annotation(precisifications, all)}`;
     default:
-      return assertNever(status);
+      return assertNever(result);
   }
 }
 
-async function statusReadings(design: DesignFiles, readings: readonly string[], o: CheckOptions): Promise<number> {
+async function statusPrecisifications(design: DesignFiles, precisifications: readonly string[], o: CheckOptions, json: boolean): Promise<number> {
   return withTempDir("/tmp/ssot-check-", async (stage) => {
-    const ran = await runReadings(design, readings, o, stage, async (view, run) => {
+    const ran = await runPrecisifications(design, precisifications, o, stage, async (view, run) => {
       const result = statusOf(layout(view.root), run, [...design.diagnostics, ...run.diagnostics], (file) => relativeSource(view, file));
-      const status: Status = result.kind === "none" ? result : { ...result, reason: view.restoreText(result.reason) };
-      return { reading: view.reading, status };
+      const next: Status = result.kind === "none" ? result : { ...result, reason: view.restoreText(result.reason) };
+      return { precisification: view.reading, status: next };
     });
-    if (ran.kind === "unknown") throw new Error("全量检查不应解析出未知视图");
-    const merged = mergeAcross(ran.runs.map((r) => ({ reading: r.reading, items: [r.status] })), (status) => JSON.stringify(status))
+    if (ran.kind === "unknown") throw new Error("full check should not resolve an unknown view");
+    const merged = mergeAcross(ran.runs.map((r) => ({ reading: r.precisification, items: [r.status] })), (s) => JSON.stringify(s))
       .sort((a, b) => statusRank(a.item) - statusRank(b.item));
-    const lines = merged.map((m) => mergedStatusLine(m.item, m.readings, design.readings));
+    const lines = merged.map((m) => mergedStatusLine(m.item, m.readings, design.readings, json));
     for (const line of lines) console.log(line);
     return {
       kind: lines.some((line) => citesTrace(stage, line)) ? "retain" : "discard",
@@ -701,22 +709,23 @@ async function statusReadings(design: DesignFiles, readings: readonly string[], 
 type Command =
   | { readonly kind: "setup" }
   | { readonly kind: "hotspots"; readonly path: string; readonly args: readonly string[] }
-  | { readonly kind: "explain"; readonly explain: ExplainCliCommand; readonly reading: string | null }
-  | { readonly kind: "patch"; readonly options: PatchCliOptions; readonly reading: string | null }
-  | { readonly kind: "gherkin"; readonly options: GherkinCliOptions; readonly reading: string | null }
+  | { readonly kind: "explain"; readonly explain: ExplainCliCommand; readonly precisification: string | null }
+  | { readonly kind: "patch"; readonly options: PatchCliOptions; readonly precisification: string | null }
+  | { readonly kind: "gherkin"; readonly options: GherkinCliOptions; readonly precisification: string | null }
   | { readonly kind: "changes"; readonly options: ChangesOptions }
   | { readonly kind: "gen"; readonly l: Layout }
-  | { readonly kind: "render"; readonly l: Layout; readonly out: string | null; readonly reading: string | null }
-  | { readonly kind: "serve"; readonly l: Layout; readonly reading: string | null; readonly locale: Locale }
-  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem; readonly reading: string | null }
-  | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions; readonly reading: string | null }
-  | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly base: string | null; readonly reading: string | null };
+  | { readonly kind: "render"; readonly l: Layout; readonly out: string | null; readonly precisification: string | null }
+  | { readonly kind: "serve"; readonly l: Layout; readonly precisification: string | null; readonly locale: Locale }
+  | { readonly kind: "eval"; readonly l: Layout; readonly request: EvalItem; readonly precisification: string | null }
+  | { readonly kind: "status"; readonly l: Layout; readonly options: CheckOptions; readonly precisification: string | null; readonly json: boolean }
+  | { readonly kind: "check"; readonly l: Layout; readonly options: CheckOptions; readonly guardBase: string | null; readonly precisification: string | null };
 
 type Parsed =
   | { readonly kind: "command"; readonly command: Command }
   | { readonly kind: "help"; readonly topic: HelpTopic | null }
   | { readonly kind: "usage"; readonly message: string | null }
-  | { readonly kind: "evalUsage"; readonly message: string };
+  | { readonly kind: "evalUsage"; readonly message: string }
+  | { readonly kind: "hotspotsUsage"; readonly message: string };
 
 const isHelpFlag = (arg: string | undefined): boolean => arg === "--help" || arg === "-h";
 
@@ -726,8 +735,8 @@ function parseHelp(input: readonly string[]): Parsed | null {
   const [first, second, third] = input;
   if (input.length === 1 && (isHelpFlag(first) || first === "help")) return { kind: "help", topic: null };
   if (first === "help") {
-    if (input.length > 2) return { kind: "usage", message: `help 只接受一个命令名，多出参数 ${third}` };
-    return isHelpTopic(second) ? { kind: "help", topic: second } : { kind: "usage", message: `help 不认识命令 ${second}` };
+    if (input.length > 2) return { kind: "usage", message: `help accepts at most one command name; unexpected argument ${third}` };
+    return isHelpTopic(second) ? { kind: "help", topic: second } : { kind: "usage", message: `unknown help topic ${second}` };
   }
   if (!isHelpTopic(first)) return null;
   if (input.length === 2 && isHelpFlag(second)) return { kind: "help", topic: first };
@@ -735,44 +744,59 @@ function parseHelp(input: readonly string[]): Parsed | null {
   return null;
 }
 
-type ReadingFlag =
-  | { readonly kind: "ok"; readonly reading: string | null; readonly argv: readonly string[] }
+type PrecisificationFlag =
+  | { readonly kind: "ok"; readonly precisification: string | null; readonly argv: readonly string[] }
   | { readonly kind: "usage"; readonly message: string };
 
-const READING_FLAG = "--reading";
+const PRECISIFICATION_FLAGS = ["--precisification", "--prec"] as const;
 
-const isReadingFlag = (arg: string): boolean => arg === READING_FLAG || arg.startsWith(`${READING_FLAG}=`);
+function matchedPrecisificationFlag(arg: string): string | null {
+  for (const flag of PRECISIFICATION_FLAGS) {
+    if (arg === flag || arg.startsWith(`${flag}=`)) return flag;
+  }
+  return null;
+}
 
-function takeReading(argv: readonly string[]): ReadingFlag {
-  const at = argv.findIndex(isReadingFlag);
-  if (at < 0) return { kind: "ok", reading: null, argv };
+function takePrecisification(argv: readonly string[]): PrecisificationFlag {
+  const at = argv.findIndex((arg) => matchedPrecisificationFlag(arg) !== null);
+  if (at < 0) return { kind: "ok", precisification: null, argv };
   const arg = argv[at]!;
-  const inline = arg.startsWith(`${READING_FLAG}=`);
-  const value = inline ? arg.slice(READING_FLAG.length + 1) : argv[at + 1];
-  if (value === undefined || (!inline && value.startsWith("--"))) return { kind: "usage", message: "--reading 需要一个解释名" };
+  const flag = matchedPrecisificationFlag(arg)!;
+  const inline = arg.startsWith(`${flag}=`);
+  const value = inline ? arg.slice(flag.length + 1) : argv[at + 1];
+  if (value === undefined || (!inline && value.startsWith("--"))) return { kind: "usage", message: `${flag} requires a precisification name` };
   const remaining = [...argv.slice(0, at), ...argv.slice(at + (inline ? 1 : 2))];
-  if (remaining.some(isReadingFlag)) return { kind: "usage", message: "--reading 只能给一次" };
-  return { kind: "ok", reading: value, argv: remaining };
+  if (remaining.some((a) => matchedPrecisificationFlag(a) !== null)) return { kind: "usage", message: "--precisification / --prec may only be specified once" };
+  return { kind: "ok", precisification: value, argv: remaining };
 }
 
 function parseCommand(input: readonly string[]): Parsed {
   const help = parseHelp(input);
   if (help !== null) return help;
-  if (input[0] === "setup" || input[0] === "hotspots") return parseWithReading(input, null);
-  const flag = takeReading(input);
+  if (input[0] === "setup" || input[0] === "hotspots") return parseWithPrecisification(input, null);
+  const flag = takePrecisification(input);
   if (flag.kind === "usage") return input[0] === "eval" ? { kind: "evalUsage", message: flag.message } : { kind: "usage", message: flag.message };
-  if (input[0] === "gen" && flag.reading !== null) return { kind: "usage", message: "gen 为每个解释各写一份 .gen，不接受 --reading" };
-  return parseWithReading(flag.argv, flag.reading);
+  if (input[0] === "gen" && flag.precisification !== null) return { kind: "usage", message: "gen writes .gen outputs for all precisifications and does not accept --precisification / --prec" };
+  return parseWithPrecisification(flag.argv, flag.precisification);
 }
 
-type ValueFlag = "--scope" | "--base" | "--samples" | "--steps" | "--seed" | "--deadline" | "--out" | "--lang";
+type ValueFlag = "--view" | "--guard-base" | "--samples" | "--steps" | "--seed" | "--deadline" | "--out" | "--lang";
+type BoolFlag = "--json";
 
 const DESIGN_FLAGS: { readonly [C in "gen" | "check" | "render" | "serve" | "status"]: readonly ValueFlag[] } = {
   gen: [],
-  check: ["--scope", "--base", "--samples", "--steps", "--seed", "--deadline"],
+  check: ["--view", "--guard-base", "--samples", "--steps", "--seed", "--deadline"],
   render: ["--out"],
   serve: ["--lang"],
   status: ["--deadline"],
+};
+
+const DESIGN_BOOL_FLAGS: { readonly [C in "gen" | "check" | "render" | "serve" | "status"]: readonly BoolFlag[] } = {
+  gen: [],
+  check: [],
+  render: [],
+  serve: [],
+  status: ["--json"],
 };
 
 const MAX_SEED = 18446744073709551615n;
@@ -781,32 +805,35 @@ type DesignDir = { readonly kind: "ok"; readonly root: string } | { readonly kin
 
 function designDir(dir: string): DesignDir {
   const root = resolve(dir);
-  if (!existsSync(root)) return { kind: "usage", message: `<design> 不存在：${root}` };
-  if (!statSync(root).isDirectory()) return { kind: "usage", message: `<design> 不是目录：${root}` };
+  if (!existsSync(root)) return { kind: "usage", message: `<design> does not exist: ${root}` };
+  if (!statSync(root).isDirectory()) return { kind: "usage", message: `<design> is not a directory: ${root}` };
   return { kind: "ok", root };
 }
 
-function parseWithReading(argv: readonly string[], reading: string | null): Parsed {
+function parseWithPrecisification(argv: readonly string[], precisification: string | null): Parsed {
   const [cmd, dir, ...rest] = argv;
-  if (cmd === "setup") return dir === undefined ? { kind: "command", command: { kind: "setup" } } : { kind: "usage", message: `setup 不接受参数 ${dir}` };
-  if (cmd === "hotspots" && dir) return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
+  if (cmd === "setup") return dir === undefined ? { kind: "command", command: { kind: "setup" } } : { kind: "usage", message: `setup does not accept argument ${dir}` };
+  if (cmd === "hotspots") {
+    if (!dir || dir.startsWith("--")) return { kind: "hotspotsUsage", message: "hotspots requires <path>" };
+    return { kind: "command", command: { kind: "hotspots", path: dir, args: rest } };
+  }
   if (cmd === "explain" && dir === "patch") {
     const parsed = parsePatchArgs(argv.slice(2));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
-    return { kind: "command", command: { kind: "patch", options: parsed.options, reading } };
+    return { kind: "command", command: { kind: "patch", options: parsed.options, precisification } };
   }
   if (cmd === "explain") {
     const parsed = parseExplainArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
-    return { kind: "command", command: { kind: "explain", explain: parsed.command, reading } };
+    return { kind: "command", command: { kind: "explain", explain: parsed.command, precisification } };
   }
   if (cmd === "gherkin") {
     const parsed = parseGherkinArgs(argv.slice(1));
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
-    return { kind: "command", command: { kind: "gherkin", options: parsed.options, reading } };
+    return { kind: "command", command: { kind: "gherkin", options: parsed.options, precisification } };
   }
   if (cmd === "changes") {
-    const parsed = parseChangesArgs(argv.slice(1), reading);
+    const parsed = parseChangesArgs(argv.slice(1), precisification);
     if (parsed.kind === "usage") return { kind: "usage", message: parsed.message };
     return { kind: "command", command: { kind: "changes", options: parsed.options } };
   }
@@ -816,25 +843,34 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
     if (parsed.kind === "usage") return { kind: "evalUsage", message: parsed.message };
     const design = designDir(dir);
     if (design.kind === "usage") return { kind: "evalUsage", message: design.message };
-    return { kind: "command", command: { kind: cmd, l: layout(design.root), request: parsed.request, reading } };
+    return { kind: "command", command: { kind: cmd, l: layout(design.root), request: parsed.request, precisification } };
   }
   if (!dir || dir.startsWith("--") || (cmd !== "gen" && cmd !== "check" && cmd !== "render" && cmd !== "serve" && cmd !== "status")) {
     return { kind: "usage", message: null };
   }
-  let scope: string | null = null, base: string | null = null, out: string | null = null;
+  let view: string | null = null, guardBase: string | null = null, out: string | null = null;
+  let json = false;
   let locale: Locale = DEFAULT_LOCALE;
   let samples: number = SIMULATION.samples, steps: number = SIMULATION.steps;
   let seed: string = SIMULATION.seed, deadlineMs: number = SIMULATION.deadlineMs;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
-    if (!arg.startsWith("--")) return { kind: "usage", message: `${cmd} 多出参数 ${arg}` };
+    if (!arg.startsWith("--")) return { kind: "usage", message: `${cmd} unexpected argument ${arg}` };
+    const boolFlag = DESIGN_BOOL_FLAGS[cmd].find((f) => f === arg);
+    if (boolFlag !== undefined) {
+      switch (boolFlag) {
+        case "--json": json = true; break;
+        default: assertNever(boolFlag);
+      }
+      continue;
+    }
     const flag = DESIGN_FLAGS[cmd].find((f) => f === arg);
-    if (flag === undefined) return { kind: "usage", message: `${cmd} 不接受选项 ${arg}` };
+    if (flag === undefined) return { kind: "usage", message: `${cmd} does not accept option ${arg}` };
     const value = rest[++i];
-    if (value === undefined || value.startsWith("--")) return { kind: "usage", message: `${flag} 需要一个值` };
+    if (value === undefined || value.startsWith("--")) return { kind: "usage", message: `${flag} requires a value` };
     switch (flag) {
-      case "--scope": scope = value; break;
-      case "--base": base = value; break;
+      case "--view": view = value; break;
+      case "--guard-base": guardBase = value; break;
       case "--out": out = value; break;
       case "--lang": {
         const parsed = parseLocale(value);
@@ -843,20 +879,20 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
         break;
       }
       case "--seed":
-        if (!/^\d+$/.test(value) || BigInt(value) > MAX_SEED) return { kind: "usage", message: `--seed 需要无符号 64 位十进制整数，收到 ${value}` };
+        if (!/^\d+$/.test(value) || BigInt(value) > MAX_SEED) return { kind: "usage", message: `--seed requires an unsigned 64-bit decimal integer, got ${value}` };
         seed = value;
         break;
       case "--steps":
       case "--samples": {
         const n = Number(value);
-        if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n <= 0) return { kind: "usage", message: `${flag} 需要正整数，收到 ${value}` };
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n <= 0) return { kind: "usage", message: `${flag} requires a positive integer, got ${value}` };
         if (flag === "--steps") steps = n;
         else samples = n;
         break;
       }
       case "--deadline": {
         const seconds = Number(value);
-        if (!Number.isFinite(seconds) || seconds <= 0) return { kind: "usage", message: `--deadline 需要正数（秒），收到 ${value}` };
+        if (!Number.isFinite(seconds) || seconds <= 0) return { kind: "usage", message: `--deadline requires a positive number of seconds, got ${value}` };
         deadlineMs = seconds * 1000;
         break;
       }
@@ -866,33 +902,33 @@ function parseWithReading(argv: readonly string[], reading: string | null): Pars
   const design = designDir(dir);
   if (design.kind === "usage") return design;
   const l = layout(design.root);
-  const options = { scope, samples, steps, seed, deadlineMs };
+  const options = { view, samples, steps, seed, deadlineMs };
   switch (cmd) {
     case "gen": return { kind: "command", command: { kind: cmd, l } };
-    case "serve": return { kind: "command", command: { kind: cmd, l, reading, locale } };
-    case "render": return { kind: "command", command: { kind: cmd, l, out, reading } };
-    case "status": return { kind: "command", command: { kind: cmd, l, options, reading } };
+    case "serve": return { kind: "command", command: { kind: cmd, l, precisification, locale } };
+    case "render": return { kind: "command", command: { kind: cmd, l, out, precisification } };
+    case "status": return { kind: "command", command: { kind: cmd, l, options, precisification, json } };
     case "check":
-      if (base !== null && scope === null) return { kind: "usage", message: "--base 需要与 --scope 一起使用" };
-      return { kind: "command", command: { kind: cmd, l, options, base, reading } };
+      if (guardBase !== null && view === null) return { kind: "usage", message: "--guard-base requires --view" };
+      return { kind: "command", command: { kind: cmd, l, options, guardBase, precisification } };
     default: return assertNever(cmd);
   }
 }
 
 function usage(message: string): number {
-  console.log(`用法错误：${message}`);
+  console.log(`usage error: ${message}`);
   console.log(USAGE);
   return 2;
 }
 
-async function inReading(design: DesignFiles, reading: string, body: (view: ReadingView) => Promise<number>): Promise<number> {
-  return withTempDir("/tmp/ssot-reading-", async (dir) => {
-    const view = materialize(design, reading, join(dir, "design"));
+async function inPrecisification(design: DesignFiles, precisification: string, body: (view: ReadingView) => Promise<number>): Promise<number> {
+  return withTempDir("/tmp/ssot-prec-", async (dir) => {
+    const view = materialize(design, precisification, join(dir, "design"));
     return { kind: "discard", value: await withRestoredIo(view.restoreText, () => body(view)) };
   });
 }
 
-async function onReading(root: string, requested: string | null, body: (root: string) => Promise<number>, usageOf: (message: string) => number = usage): Promise<number> {
+async function onPrecisification(root: string, requested: string | null, body: (root: string) => Promise<number>, usageOf: (message: string) => number = usage): Promise<number> {
   const design = scanDesign(root);
   const choice = chooseOne(design, requested);
   switch (choice.kind) {
@@ -901,13 +937,13 @@ async function onReading(root: string, requested: string | null, body: (root: st
     case "plain":
       return body(root);
     case "one":
-      return inReading(design, choice.reading, (view) => body(view.root));
+      return inPrecisification(design, choice.reading, (view) => body(view.root));
     default:
       return assertNever(choice);
   }
 }
 
-async function explainOnReading(command: ExplainCliCommand, requested: string | null): Promise<number> {
+async function explainOnPrecisification(command: ExplainCliCommand, requested: string | null): Promise<number> {
   const design = scanDesign(command.design);
   const choice = chooseOne(design, requested);
   switch (choice.kind) {
@@ -916,7 +952,7 @@ async function explainOnReading(command: ExplainCliCommand, requested: string | 
     case "plain":
       return runExplainCommand(command);
     case "one":
-      return inReading(design, choice.reading, async (view) => {
+      return inPrecisification(design, choice.reading, async (view) => {
         const before = snapshotExplain(view);
         const code = await runExplainCommand({ ...command, design: view.root });
         switch (command.kind) {
@@ -936,7 +972,7 @@ async function explainOnReading(command: ExplainCliCommand, requested: string | 
   }
 }
 
-async function serveOnReading(l: Layout, requested: string | null, locale: Locale, signal?: AbortSignal): Promise<number> {
+async function serveOnPrecisification(l: Layout, requested: string | null, locale: Locale, signal?: AbortSignal): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseOne(design, requested);
   switch (choice.kind) {
@@ -945,11 +981,11 @@ async function serveOnReading(l: Layout, requested: string | null, locale: Local
     case "plain":
       return serve({ source: l.root, design: l.root, reading: null, locale, restore: (text) => text, refresh: () => {} }, signal);
     case "one": {
-      const reading = choice.reading;
-      return withTempDir("/tmp/ssot-reading-", async (dir) => {
-        let view = materialize(design, reading, join(dir, "design"));
+      const precisification = choice.reading;
+      return withTempDir("/tmp/ssot-prec-", async (dir) => {
+        let view = materialize(design, precisification, join(dir, "design"));
         const code = await withRestoredIo((text) => view.restoreText(text), () =>
-          serve({ source: l.root, design: view.root, reading, locale, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }, signal));
+          serve({ source: l.root, design: view.root, reading: precisification, locale, restore: (text) => view.restoreText(text), refresh: () => { view = rematerialize(view); } }, signal));
         return { kind: "discard", value: code };
       });
     }
@@ -958,41 +994,41 @@ async function serveOnReading(l: Layout, requested: string | null, locale: Local
   }
 }
 
-async function checkOnReading(l: Layout, requested: string | null, options: CheckOptions, base: string | null): Promise<number> {
+async function checkOnPrecisification(l: Layout, requested: string | null, options: CheckOptions, guardBase: string | null): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseAny(design, requested);
   switch (choice.kind) {
     case "usage":
       return usage(choice.message);
     case "plain":
-      return check(l, design.diagnostics, options, base);
+      return check(l, design.diagnostics, options, guardBase);
     case "one":
-      return checkReadings(design, [choice.reading], false, options, base);
+      return checkPrecisifications(design, [choice.reading], false, options, guardBase);
     case "all":
-      return checkReadings(design, choice.readings, true, options, base);
+      return checkPrecisifications(design, choice.readings, true, options, guardBase);
     default:
       return assertNever(choice);
   }
 }
 
-async function statusOnReading(l: Layout, requested: string | null, options: CheckOptions): Promise<number> {
+async function statusOnPrecisification(l: Layout, requested: string | null, options: CheckOptions, json: boolean): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseAny(design, requested);
   switch (choice.kind) {
     case "usage":
       return usage(choice.message);
     case "plain":
-      return status(l, design.diagnostics, options);
+      return status(l, design.diagnostics, options, json);
     case "one":
-      return statusReadings(design, [choice.reading], options);
+      return statusPrecisifications(design, [choice.reading], options, json);
     case "all":
-      return statusReadings(design, choice.readings, options);
+      return statusPrecisifications(design, choice.readings, options, json);
     default:
       return assertNever(choice);
   }
 }
 
-async function genOnReadings(l: Layout): Promise<number> {
+async function genOnPrecisifications(l: Layout): Promise<number> {
   const design = scanDesign(l.root);
   const choice = chooseAny(design, null);
   switch (choice.kind) {
@@ -1001,16 +1037,21 @@ async function genOnReadings(l: Layout): Promise<number> {
     case "plain":
       return gen(l, design.diagnostics);
     case "one":
-      return genReadings(design, [choice.reading]);
+      return genPrecisifications(design, [choice.reading]);
     case "all":
-      return genReadings(design, choice.readings);
+      return genPrecisifications(design, choice.readings);
     default:
       return assertNever(choice);
   }
 }
 
 function evalUsage(message: string): number {
-  console.log(JSON.stringify({ kind: "usageError", message }, null, 2));
+  console.log(JSON.stringify({ kind: "usage-error", message }, null, 2));
+  return 2;
+}
+
+function hotspotsUsage(message: string): number {
+  console.log(JSON.stringify({ kind: "usage-error", message }, null, 2));
   return 2;
 }
 
@@ -1049,11 +1090,13 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
       console.log(helpText(parsed.topic));
       return 0;
     case "usage":
-      if (parsed.message !== null) console.log(`用法错误：${parsed.message}`);
+      if (parsed.message !== null) console.log(`usage error: ${parsed.message}`);
       console.log(USAGE);
       return 2;
     case "evalUsage":
       return evalUsage(parsed.message);
+    case "hotspotsUsage":
+      return hotspotsUsage(parsed.message);
     case "command": break;
     default: return assertNever(parsed);
   }
@@ -1062,7 +1105,7 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
   const located = design === null ? null : locateDesign(resolve(design));
   if (located?.kind === "refused") {
     if (command.kind === "eval") console.log(JSON.stringify({ kind: "refused", message: located.message }, null, 2));
-    else console.log(`拒绝运行：${located.message}`);
+    else console.log(`refused: ${located.message}`);
     return 2;
   }
   switch (command.kind) {
@@ -1074,39 +1117,39 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
       return hotspotsCommand(command.path, command.args);
     case "explain":
       signal();
-      return explainOnReading(command.explain, command.reading);
+      return explainOnPrecisification(command.explain, command.precisification);
     case "patch":
       signal();
-      return runPatchCommand(command.options, command.reading);
+      return runPatchCommand(command.options, command.precisification);
     case "gherkin": {
       signal();
       const { options } = command;
-      return onReading(options.design, command.reading, (root) => runGherkinCommand({ ...options, design: root }));
+      return onPrecisification(options.design, command.precisification, (root) => runGherkinCommand({ ...options, design: root }, command.precisification));
     }
     case "changes":
       signal();
       return runChangesCommand(command.options);
     case "gen":
       signal();
-      return genOnReadings(command.l);
+      return genOnPrecisifications(command.l);
     case "render": {
       signal();
       const { out } = command;
-      return onReading(command.l.root, command.reading, (root) => render(layout(root).structure, out));
+      return onPrecisification(command.l.root, command.precisification, (root) => render(layout(root).structure, out));
     }
-    case "serve": return serveOnReading(command.l, command.reading, command.locale, abortSignal);
+    case "serve": return serveOnPrecisification(command.l, command.precisification, command.locale, abortSignal);
     case "eval": {
       signal();
       const { request } = command;
-      return onReading(command.l.root, command.reading, (root) => evalCommand(() => front(layout(root), SKIP_SAMPLING, false, false), request), evalUsage);
+      return onPrecisification(command.l.root, command.precisification, (root) => evalCommand(() => front(layout(root), SKIP_SAMPLING, false, false), request), evalUsage);
     }
     case "status":
       signal();
-      return statusOnReading(command.l, command.reading, command.options);
+      return statusOnPrecisification(command.l, command.precisification, command.options, command.json);
     case "check": {
       signal();
-      const { l, options, base } = command;
-      return checkOnReading(l, command.reading, options, base);
+      const { l, options, guardBase } = command;
+      return checkOnPrecisification(l, command.precisification, options, guardBase);
     }
     default: return assertNever(command);
   }

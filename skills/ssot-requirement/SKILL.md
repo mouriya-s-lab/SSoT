@@ -12,12 +12,12 @@ hide: true
 |---|---|
 | 输入 | 用户给的一条需求原文，或 `ssot-iterate` / `ssot-migrate` 筛出的系统级需求摘录（含配套领域性质，每条各做一遍）；或 `ssot status` 交来的需求清单诊断 |
 | 可读 | `requirements.md`；`ssot-judge` 的「可读」；`ssot-iterate` / `ssot-migrate` 交出的需求与领域性质摘录；`ssot check` 报出的 `requirement.*` 与 `hint.requirement-*` 诊断 |
-| 可改 | 仅 `requirements.md`：追加新需求并编号，写下与更新每条需求下的归属行；已有需求原文不改，编号仅在 `requirement.format` 报重复时改 |
+| 可改 | 仅 `requirements.md`：追加新需求并编号，写下与更新每条需求下的归属行（已有需求原文不改，编号仅在 `requirement.format` 报重复时改）；删除违规的 `requirements@<解释名>.md` 解释变体（`reading.name`） |
 | 可运行 | `ssot render <design>`、`ssot check <design>`（多解释时按 `READ-3` 加 `--reading <解释名>`） |
 | 输出 | 需求 id、论证摘要、判断（同 `ssot-judge` 交付）、写下的归属行，以及交给下游的诊断与 `reason`（见 `REQM-6`） |
 | 上抛 | 同 `ssot-judge`；需求清单诊断修法落在某个载体上时，交给拥有该载体的写作 skill（见 `REQM-5`） |
 
-> [!CAUTION]
+> [!WARNING]
 > 收需求、做判断与写归属行必须在**同一次调用**内完成（判断不落盘，落盘仅原文与归属行），禁止拆分，否则已编号无归属的需求会在会话间静默丢失；严禁改写需求原文，严禁把未选定答案替用户写死或压成实现者自由。
 
 ## REQM-1 原文编号与录入
@@ -67,6 +67,7 @@ hide: true
 
 | 规则 | 触发条件 | 处置方式 |
 |---|---|---|
+| `reading.name`（error） | 为 `requirements.md` 创建了带 `@<解释名>` 的违规解释变体 | 删除 `requirements@<解释名>.md` 违规解释变体，所有解释共用唯一 `requirements.md`（`READ-1`） |
 | `requirement.format`（error） | 需求行或归属行不合 `SSOT-2` 格式（含顶层 `*`/`+`）、回答方非法、片段非原文逐字子串或编号重复 | 改归属行；片段对不上时从原文重新逐字摘出（不改原文）；编号重复时后追加者改最大编号加一，带旧编号定义交对应写作 skill 核对 |
 | `requirement.answer`（error） | 编号与回答方不双向对应，或编号注释引用清单不存在的需求 | 片段划分不对时重划片段；编号附错定义、引用不存在或写作切片漏改回答方时，交拥有该载体的写作 skill，`reason` 写需求 id 与该定义 |
 | `requirement.anchor`（error） | 编号附在什么也没决定的定义上 | 交拥有该载体的写作 skill：去掉编号，或按需求补写决定内容（补 `inv`/`pre`/`post` 亦可） |

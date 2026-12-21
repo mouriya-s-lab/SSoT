@@ -61,7 +61,7 @@ hide: true
 
 按切片交付程序执行 `--base <起点>` 越界核对：保留 `theory/<T>.vdmsl`、全部解释变体、`.gen/` 及 `requirements.md` 中本切片回答方改动；仅撤回本切片越界编辑，不动他人未提交改动，随后交付。
 
-### 交付前检查单
+### WTHY-5.1 交付前检查单
 
 删除特例只勾选 `requirements.md` 回答方一项，其余不适用。
 
@@ -71,7 +71,7 @@ hide: true
 - [ ] `requirements.md` 中 `理论` 回答方与本模块 `REQ-*` 锚点一致（删除特例已移除对应回答方）
 - [ ] 每项展开类型、纯函数与 `law_*` 均有 `REQ-*` 或跨模块可证伪担心支撑，无过度建模
 
-### 交付模板
+### WTHY-5.2 交付模板
 
 ```markdown
 - 切片：`ssot-write-theory` / scope=`<T>`

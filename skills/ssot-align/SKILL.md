@@ -29,13 +29,13 @@ hide: true
 3. **只读探活**：运行 `ssot check <design>`（设充足 `--deadline`）与 `ssot explain check <design> --json`。**存在波次 1 遮蔽时跳过 `ssot render`**（`render` 仅编译 LikeC4，不检验 `.gen/` 磁盘新鲜度，绝不可代替 `check` 的解遮蔽门禁）；无遮蔽时按需运行 `ssot render <design>` 核查 C4 逻辑视图与部署视图导出完整度（无 `--deadline`，须预留足够外部超时，查完清理默认临时输出）。
 4. **超时与遮蔽门禁**：
    - `check` 以 `3`（`resource.deadline`）退出时，标明“验证未做完”并调大 `--deadline` 重跑，不得视作零错误放行。
-   - 若存在遮蔽下游的硬错误（`reading.name`、上层 `compile.*`、`struct.*`、`theory.module`/`contract.module` 或 `gen.fresh`），先输出波次 1 解遮蔽队列，并在 `ALN-5` 第 3 节仅标注「预检发现 + 重入待补项」（如重算后的 `.gen/` 消费与 `replay.outcome`）；**待波次 1 清零后，再次运行本卡进入完整 `ALN-2`**（不保存过程状态）。
+   - 若存在遮蔽下游的硬错误（`reading.name`、上层 `compile.*`、`struct.*`、`theory.module`/`contract.module` 或 `gen.fresh`），先输出波次 1 解遮蔽队列，并在 `ALN-5` 交付模板「波次 2」分项仅标注「预检发现 + 重入待补项」（如重算后的 `.gen/` 消费与 `replay.outcome`）；**待波次 1 清零后，再次运行本卡进入完整 `ALN-2`**（不保存过程状态）。
 
 波次 1 解遮蔽与硬错误严格按单向链自上而下排序：
 
 | 顺序 | 硬错误类别 | 路由目标 |
 |---|---|---|
-| 1 | `reading.name` | 对应载体写作 skill |
+| 1 | `reading.name` | 对应载体写作 skill（`requirements@*` 归 `ssot-requirement`） |
 | 2 | `compile.c4`、`struct.*`、`vocab.slots` | `ssot-write-level` / `ssot-write-deploy` |
 | 3 | `.gen/structure*.json` 的 `gen.fresh` | `ssot-write-level`（`scope: index`，仅跑 `ssot gen`） |
 | 4 | 理论层 error（`compile.vdm`、`theory.module`、`contract.imports/layering/body/po`、`spec.implicit/arity/po-space`） | `ssot-write-theory` |
@@ -63,7 +63,7 @@ hide: true
 - **同层并行、跨层等绿**：同一层内互不相交且无 `import` 依赖的切片可并行交接；下游依赖上游导出或 `.gen/` 产物时，须待上游零 `error` 后再启动。
 - **修法先问出处**：任务单 `reason` 只写精确文件位置、违背事实与来源依据；无需求或担心支撑的定义交写作切片删减或退回 `token`，绝不为消 `info` 捏造元素、导出或守卫。
 - **遗留杂项分流**：陈旧 `.gen/*@*` 交 `ssot gen` 清理；孤立 `explain/` 留到 `ALN-4` 由 `ssot explain prune` 清理；混入 `<design>/` 的非 SSoT 旧文档单列清单交用户确认移出。
-- **待拍板项面向人写作**：第 6 节「需用户拍板清单」必须用自然业务语言写给决策人读——讲清真实场景、当前设计实际做法与各候选方案的行为差别（可用 `1A`/`2B` 编号速答），严禁堆砌 VDM/Quint 内部标识符、枚举名或源码行号。
+- **待拍板项面向用户写作**：`ALN-5` 交付模板「需用户拍板清单」必须用自然业务语言写给用户读——讲清真实场景、当前设计实际做法与各候选方案的行为差别（可用 `1A`/`2B` 编号速答），严禁堆砌 VDM/Quint 内部标识符、枚举名或源码行号。
 
 ## ALN-4 语义守恒、全量盲审与呈现收口
 
@@ -88,7 +88,7 @@ hide: true
 - 对齐起点提交：`<git rev-parse HEAD>`
 - 实有产物清点：`structure`=`<n>` / `theory`=`<n>` / `contract`=`<n>` / `behavior`=`<n>` / 解释变体=`<列表或无>` / 遗留杂项=`<列表或无>`
 - 工具检查状态：`ssot check` 退出码=`<0/1/2/3>`，遮蔽层=`<无 / 列出被遮蔽层及原因>`；`ssot explain check` 汇总=`<fresh/stale/missing/orphaned/optionalMissing>`
-- 是否需先解遮蔽再重入：`是（先清波次 1 后重跑 ssot-align；下方第 3 节为预检发现与重入待补项）/ 否（已进入六维全量对齐）`
+- 是否需先解遮蔽再重入：`是（先清波次 1 后重跑 ssot-align；下方波次 2 任务单为预检发现与重入待补项）/ 否（已进入六维全量对齐）`
 
 ### 2. 波次 1：解遮蔽与硬错误清零队列
 - <无 / 按单向链顺序逐条写：{skill, scope, reason}>

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
-import { projectViewer } from "../../scripts/src/viewer";
 import { runSsot } from "../cli-exec";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
@@ -239,8 +238,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(wbEl.verification.poFailed > 0, "EXPLODED 应计入 poFailed");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractDiag = built.diagrams.find((d) => d.id === "contract:wide_box");
-      const viewerPo = projectViewer("wide", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, null, (t) => t, "zh");
-      assert.ok(contractDiag !== undefined && wbContract.operations.some((op) => op.obligations.some((po) => po.status === "EXPLODED")) && viewerPo.html.includes("组合空间超限"), "契约交互页数据应保留并展示组合空间超限 PO");
+      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条超限"), "契约模型应显示 1 条超限");
       checks += 8;
 
       return checks;

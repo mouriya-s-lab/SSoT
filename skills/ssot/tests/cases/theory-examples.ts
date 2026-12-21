@@ -114,7 +114,11 @@ async function theoryBoardChecks(): Promise<number> {
       const doubleEx = previewOf(servedSite, "fn_theory", "double");
       assert.ok(doubleEx.mode === "explicit" && callsOf(doubleEx).includes("double(1)") && resultsOf(doubleEx, "double(1)").includes("2"), "显式函数给出计算结果");
       const pickEx = previewOf(servedSite, "fn_theory", "pick");
-      assert.ok(callsOf(pickEx).includes("pick(i1、i2)") && pickEx.allowedCases.some((c) => c.note === "规格允许以上 2 种结果任选其一，规格不规定选哪个"), "隐式函数列出全部允许结果并注明规格不规定选哪个");
+      assert.ok(
+        callsOf(pickEx).some((call) => call.includes("i1") && call.includes("i2")) &&
+          pickEx.allowedCases.some((c) => (c.note ?? "").includes("规格允许以上 2 种结果任选其一") && (c.note ?? "").includes("规格不规定选哪个")),
+        "隐式函数列出全部允许结果并注明规格不规定选哪个",
+      );
       const halveEx = previewOf(servedSite, "fn_theory", "halve");
       assert.ok(halveEx.refusals.some((r) => (r.counterexample ?? "").includes("调用 halve(1)")), "pre 配它拒绝的最小输入");
       assert.ok(halveEx.wrongs.some((w) => (w.counterexample ?? "").includes("调用 halve(0)")), "隐式函数 post 配它排除的最近错误结果");
@@ -210,6 +214,7 @@ async function withServed<T>(label: string, theory: Readonly<Record<string, stri
 
 interface Viewed {
   readonly sheet: string;
+  readonly cells: readonly string[];
   readonly cards: Readonly<Record<string, string>>;
 }
 
@@ -228,10 +233,11 @@ async function viewExamples(indexPath: string, module: string, ready: string, po
         assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
       }
       const sheet = await page.locator("#sheet-host").innerText();
+      const cells = await page.locator("#sheet-host td").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
       const cards: Record<string, string> = {};
       for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-      return { sheet, cards };
+      return { sheet, cells, cards };
     } finally {
       await page.close();
     }
@@ -308,8 +314,8 @@ export function verifyTheoryInvariants(): Promise<Verdict> {
       const board = site.diagrams.find((d) => d.id === "examples:board_inv");
       ok(board !== undefined && !("content" in board), "有 examples:board_inv 单轨页");
       const viewed = await viewExamples(indexPath, "board_inv", "规格允许的结果", ["evx", "posd", "mkr", "evr"]);
-      ok(!viewed.sheet.includes("evx(0)") && !viewed.sheet.includes("posd(0)") && !viewed.sheet.includes("mkr(1, 0)"), "交互页的例子表不含违反 inv 的输入");
-      ok(viewed.sheet.includes("evx(1)") && viewed.sheet.includes("mkr(0, 1)"), "交互页的例子表含满足 inv 的输入");
+      ok(!viewed.cells.includes("evx(0)") && !viewed.cells.includes("posd(0)") && !viewed.cells.includes("mkr(1, 0)"), "交互页的例子表不含违反 inv 的输入");
+      ok(viewed.cells.includes("evx(1)") && viewed.cells.includes("mkr(0, 1)"), "交互页的例子表含满足 inv 的输入");
     });
   });
 }

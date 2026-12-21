@@ -121,9 +121,9 @@ async function serveViewerIn(root: string): Promise<number> {
             page.click("#download"),
           ]);
           assert.equal(svgDownload.suggestedFilename(), "shopLayer.svg", "空间画布下载按钮应导出当前视图 SVG");
-          const downloadedSvgPath = await svgDownload.path();
-          assert.ok(downloadedSvgPath !== null, "下载 SVG 应生成可读临时路径");
-          const downloadedSvg = readFileSync(downloadedSvgPath!, "utf8");
+          const downloadedSvgPath = join(root, "downloaded-shopLayer.svg");
+          await svgDownload.saveAs(downloadedSvgPath);
+          const downloadedSvg = readFileSync(downloadedSvgPath, "utf8");
           assert.ok(
             downloadedSvg.startsWith("<svg") &&
               downloadedSvg.includes('fill="#f7f7f8"') &&

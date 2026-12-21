@@ -188,9 +188,9 @@ export function mergedC4Plan(view: string, before: C4Side, after: C4Side, change
       const patch = nodePatch(side, id);
       switch (item.kind) {
         case "leaf": {
-          const size = c4CardSize(item.node.kind);
+          const size = c4CardSize(item.node);
           const offsetX =
-            side === "after" && standing(id) === "slot" ? c4CardSize(present("before", id).node.kind).width + PATCH_SLOT_GAP : 0;
+            side === "after" && standing(id) === "slot" ? c4CardSize(present("before", id).node).width + PATCH_SLOT_GAP : 0;
           cards.push({ decor: sid === id ? item.decor : beforeCopy(item.decor, sid), layoutId: lid, offsetX, size, patch });
           break;
         }

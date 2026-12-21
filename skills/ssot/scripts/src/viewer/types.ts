@@ -474,9 +474,6 @@ export interface SerializedDiagram {
   readonly edges: readonly { readonly source: string; readonly target: string; readonly label: string | null }[];
   readonly hits: HitMap;
   readonly scene: SpatialScene | null;
-  readonly content:
-    | { readonly kind: "svg"; readonly width: number; readonly height: number; readonly svg: string }
-    | { readonly kind: "html"; readonly width: number; readonly body: string };
 }
 
 export interface SerializedSite {

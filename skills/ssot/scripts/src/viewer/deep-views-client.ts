@@ -699,8 +699,8 @@ function createDeepViewsController(ctx) {
       ".target-detail>.formula-box,.target-detail>div{margin:0 12px 10px;}",
       ".target-flat{background:var(--wb-inset);border-radius:var(--radius-md,8px);padding:6px 12px;font-size:12.5px;color:var(--wb-ink);display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;}",
       ".step-node>.badge{align-self:flex-start;max-width:100%;}",
-      ".step-call,.step-read{display:inline-flex;align-items:flex-start;gap:4px;flex-wrap:wrap;max-width:100%;min-width:0;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}",
-      ".step-call svg,.step-read svg{flex:0 0 auto;margin-top:2px;}",
+      ".step-call,.step-read{display:inline-block;max-width:100%;min-width:0;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}",
+      ".step-call svg,.step-read svg{display:inline-block;vertical-align:-2px;margin-left:3px;}",
       ".step-node .code-id{overflow-wrap:anywhere;word-break:break-word;}",
       ".safety-title{overflow-wrap:anywhere;word-break:break-word;}",
       ".safety-title>span{min-width:0;overflow-wrap:anywhere;}",
@@ -1632,7 +1632,7 @@ function createDeepViewsController(ctx) {
     var mod = diagram.id.slice(diagram.id.indexOf(":") + 1);
     var contract = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
     if (!contract) {
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
 
@@ -1872,7 +1872,7 @@ function createDeepViewsController(ctx) {
     var mod = diagram.id.slice(diagram.id.indexOf(":") + 1);
     var theory = ctx.wb && ctx.wb.contracts ? ctx.wb.contracts[mod] : null;
     if (!theory) {
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
 
@@ -1940,7 +1940,7 @@ function createDeepViewsController(ctx) {
     var wb = ctx.wb;
     var wiringsObj = wb && wb.wirings ? wb.wirings : null;
     if (!wiringsObj) {
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
     var list = Object.keys(wiringsObj).map(function (k) { return wiringsObj[k]; });
@@ -2001,7 +2001,7 @@ function createDeepViewsController(ctx) {
     var mod = diagram.id.slice("wiring:".length);
     var w = ctx.wb && ctx.wb.wirings ? ctx.wb.wirings[mod] : null;
     if (!w) {
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
 
@@ -2030,9 +2030,9 @@ function createDeepViewsController(ctx) {
           if (c.kind === "call") {
             var opsText = (c.operations || []).map(function (o) { return o.title; }).join("${jsDouble(t.enumComma)}");
             var openNode = c.operations && c.operations.length === 1 ? ' data-open-node="' + esc(c.operations[0].id) + '"' : "";
-            return '<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"' + openNode + '><span>${jsSingle(t.callPre)}' + esc(c.contractTitle) + '·' + splitCamelWbr(opsText) + '</span>' + icon("openFull", 12) + '</span>';
+            return '<span class="step-call drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"' + openNode + '><span>${jsSingle(t.callPre)}' + esc(c.contractTitle) + '·' + splitCamelWbr(opsText) + '&nbsp;' + icon("openFull", 12) + '</span></span>';
           }
-          return '<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"><span>${jsSingle(t.readPre)}' + esc(c.contractTitle) + '</span>' + icon("openFull", 12) + '</span>';
+          return '<span class="step-read drill-link" role="button" tabindex="0" data-open="contract:' + esc(c.contract) + '"><span>${jsSingle(t.readPre)}' + esc(c.contractTitle) + '&nbsp;' + icon("openFull", 12) + '</span></span>';
         }).join("");
         return '<div class="step-node" id="node-step-' + safeId(s.id) + '" data-node="step:' + esc(s.id) + '">' +
           '<div class="step-top">' +
@@ -2295,7 +2295,7 @@ function createDeepViewsController(ctx) {
     var found = findTraceByDiagramId(diagram.id);
     if (!found) {
       traceState = null;
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
 
@@ -2848,7 +2848,7 @@ function createDeepViewsController(ctx) {
 
     if (!diagram || !hostEl) return;
     if (!ctx.wb) {
-      hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+      hostEl.innerHTML = '<div class="sheet"></div>';
       return;
     }
 
@@ -2883,7 +2883,7 @@ function createDeepViewsController(ctx) {
       renderTraceStoryboard(diagram, hostEl, focusItem || null);
       return;
     }
-    hostEl.innerHTML = '<div class="sheet">' + (diagram.content && diagram.content.body ? diagram.content.body : "") + '</div>';
+    hostEl.innerHTML = '<div class="sheet"></div>';
   }
 
   function focusSelector(selector) {

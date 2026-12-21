@@ -1,4 +1,4 @@
-import { HTML_SHEET_CSS } from "../render/html";
+import { HTML_SHEET_CSS } from "./sheet-styles";
 import {
   CLIENT_ICONS_JS,
   ICON_ARROW_LEFT,

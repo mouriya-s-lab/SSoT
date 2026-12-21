@@ -131,7 +131,7 @@ async function serveViewerIn(root: string): Promise<number> {
               downloadedSvg.includes("API"),
             "下载的 SVG 应由当前 SpatialScene 白卡画布直接生成",
           );
-          assert.ok(!downloadedSvg.includes("#182940") && !downloadedSvg.includes("#1e5fa8"), "下载的 SVG 不应包含旧轨实心蓝框配色");
+          assert.ok(!/fill="#1[8e][0-9a-f]{4}"/i.test(downloadedSvg), "下载的 SVG 不应包含旧轨实心蓝框配色");
 
           await page.click("#node-shop-api");
           await page.waitForSelector("#inspector.open");

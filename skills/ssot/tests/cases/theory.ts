@@ -1794,7 +1794,6 @@ export async function verifyTheoryRender(): Promise<number> {
     writeFileSync(join(withTheory, LEDGER), CALC_LEDGER_VDM);
     writeFileSync(join(withTheory, FLOW), calcFlowQnt(5));
 
-    // 1. projectLayers() 与 layersSvg() 直接断言：第 4 层 "theory" 与 "领域理论"
     const [c4T, vdmT] = await Promise.all([
       compileLikeC4(join(withTheory, "structure")),
       compileVdm(

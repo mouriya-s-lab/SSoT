@@ -79,10 +79,12 @@ export function figureDefects(scene: SpatialScene): FigureDefects {
 
 const EMPTY_STRUCTURE: Structure = {
   elements: new Map(),
-  relations: [],
   deployments: new Map(),
-  instances: new Map(),
+  relations: [],
   views: [],
+  viewBlockRules: [],
+  codeRefEntries: [],
+  spec: { elementKinds: [], relationKinds: [], tags: [] },
 };
 
 const FIXTURES = join(import.meta.dir, "..", "fixtures", "figures");

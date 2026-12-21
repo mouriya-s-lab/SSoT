@@ -3,6 +3,7 @@ import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, realpathSy
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
+import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
@@ -75,13 +76,14 @@ export async function verifyEnglishPage(): Promise<number> {
     const en = await buildSite(join(design, "structure"), "en");
     const zh = await buildSite(join(design, "structure"), "zh");
     assert.ok(en.kind === "ok" && zh.kind === "ok", "两种语言的站点都构建成功");
-    const ledgerHtml = (site: typeof en): string => {
-      const d = site.kind === "ok" ? site.diagrams.find((x) => x.id === "contract:shop_ledger") : undefined;
-      assert.ok(d !== undefined && d.content.kind === "html", "缺少 contract:shop_ledger 页面");
-      return d.content.html.body;
+    const ledgerText = (site: typeof en): string => {
+      assert.ok(site.kind === "ok" && site.diagrams.some((x) => x.id === "contract:shop_ledger"), "缺少 contract:shop_ledger 页面");
+      const wbLedger = site.workbench.contracts["shop_ledger"];
+      assert.ok(wbLedger !== undefined, "缺少 shop_ledger workbench 契约");
+      return JSON.stringify(wbLedger);
     };
-    assert.ok(ledgerHtml(en).includes("Ledger English title") && !ledgerHtml(en).includes("账本中文标题"), "英文页面叠加英文讲解，不借用中文讲解");
-    assert.ok(ledgerHtml(zh).includes("账本中文标题") && !ledgerHtml(zh).includes("Ledger English title"), "中文页面只叠加中文讲解");
+    assert.ok(ledgerText(en).includes("Ledger English title") && !ledgerText(en).includes("账本中文标题"), "英文页面叠加英文讲解，不借用中文讲解");
+    assert.ok(ledgerText(zh).includes("账本中文标题") && !ledgerText(zh).includes("Ledger English title"), "中文页面只叠加中文讲解");
     checks += 3;
 
     const enViewer = projectViewer("SSoT · design", en.diagrams, { kind: "ok", diagnostics: en.diagnostics.length, items: en.diagnostics }, en.workbench, null, (text) => text, "en");
@@ -92,7 +94,13 @@ export async function verifyEnglishPage(): Promise<number> {
 
     const source = designText(design);
     const pages = [
-      ...en.diagrams.map((d) => ({ id: d.id, text: `${d.title}\n${d.description ?? ""}\n${d.content.kind === "svg" ? d.content.svg.svg : d.content.html.html}` })),
+      ...en.diagrams.map((d) => {
+        const rendered =
+          d.scene && (d.kind === "view" || d.kind === "deployment" || d.kind === "layers")
+            ? `${renderStaticScenePage({ id: d.id, kind: d.kind, c4Level: d.c4Level ?? null, title: d.title, description: d.description, scene: d.scene }, "en").html}\n${serializeSceneSvg({ title: d.title, description: d.description, scene: d.scene }, "en")}`
+            : "";
+        return { id: d.id, text: `${d.title}\n${d.description ?? ""}\n${rendered}` };
+      }),
       { id: "viewer", text: withoutDiagnosticMessages(enViewer.html) },
     ];
     for (const page of pages) {

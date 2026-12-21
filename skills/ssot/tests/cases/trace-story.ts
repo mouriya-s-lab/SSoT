@@ -143,41 +143,30 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       if (site.kind !== "ok") throw new Error(site.diagnostics.map(format).join("\n"));
       const errors = site.diagnostics.filter((d) => d.severity === "error");
       ok(errors.length === 0, `设计不应有 error：\n${errors.map(format).join("\n")}`);
-      const content = site.diagrams.find((d) => d.id === "trace:flow:witnessSettled")?.content;
-      if (content?.kind !== "html") throw new Error(`缺少 trace:flow:witnessSettled HTML：${site.diagrams.map((d) => d.id).join(", ")}`);
-      const html = content.html.html;
-      const row = (step: number): string => html.split(`data-node="step:${step}"`)[1]?.split('class="swim-row')[0] ?? "";
-
-      ok(html.includes("已折叠 1 步无关步骤（原第 1 步：tick）"), `与焦点、状态列和可见因果链都无关的 tick 仍折叠：\n${html.match(/已折叠[^<]*/g)?.join("\n")}`);
-      ok(row(2).includes("hubSend") && row(2).includes("toHost m1"), `可见步 hostConsume 消费的 toHost m1 的发送步 hubSend 不折叠：\n${row(2)}`);
-      ok(row(3).includes("收到来自「hub」的消息：toHost m1"), `hostConsume 显示收到 hub 的 toHost m1：\n${row(3)}`);
-      ok(row(5).includes("hub 崩溃重启：运行 #0 → #1（清空 toHub；保留 book、ledger、noise、phase、reports、toHost）"), `崩溃带按 crash 动作实际清空与保留的线写说明：\n${row(5)}`);
-      ok(!html.includes("在途消息保留"), "崩溃带不再写死在途消息保留");
-      ok(row(6).includes("hostReport") && !row(6).includes("→"), `写入 host 自有、hub 只读的 reports 的 hostReport 作为因果步不折叠，但不画成发给 hub 的消息：\n${row(6)}`);
-      ok(!html.includes("消息：reports"), `hub 只读 host 自有的 reports，不算收到消息：\n${row(7)}`);
-      ok(!html.includes("仍在网络中尚未送达"), "只读共享状态不算在途消息");
-
-      const callText = row(4).match(/<span class="action-text">([^<]*)<\/span>/)?.[1] ?? "";
-      ok(/^mark\(o1, \{t1, t2\}, \{(n: 1, k: 2|k: 2, n: 1)\}, 标记已驳回\)$/.test(callText), `集合与记录参数保留外层 {}：${callText}`);
-
-      const cells = (step: number): readonly string[] => [...row(step).matchAll(/<span class="state-k">([^<]*)<\/span><span[^>]*>([^<]*)<\/span>/g)].map((m) => `${m[1]}${m[2]}`);
-      ok(cells(7).includes("outcomes：o1 ↦ 账本已拒绝"), `ledger.outcomes 列按 shop_ledger 的词表译出：${cells(7).join(" | ")}`);
-      ok(cells(7).includes("marks：o1 ↦ 标记已驳回"), `book.marks 列按 shop_api 的词表译出：${cells(7).join(" | ")}`);
+      ok(site.diagrams.some((d) => d.id === "trace:flow:witnessSettled"), `缺少 trace:flow:witnessSettled 图：${site.diagrams.map((d) => d.id).join(", ")}`);
 
       const trace = site.workbench.wirings["flow"]?.traces["witnessSettled"];
       if (trace === undefined) throw new Error("workbench 缺少 flow 的 witnessSettled 轨迹");
       const steps = trace.rows.filter((r) => r.kind === "step");
       const byAction = (action: string) => steps.find((r) => r.actionId === action);
-      ok(trace.rows.some((r) => r.kind === "folded" && r.foldedItems.map((x) => x.actionId).join() === "tick"), "workbench 里 tick 仍折叠");
+      ok(trace.rows.some((r) => r.kind === "folded" && r.foldedItems.map((x) => `${x.step}:${x.actionId}`).join() === "1:tick"), "与焦点、状态列和可见因果链都无关的 tick 折叠");
+      ok(byAction("hubSend")?.sentMessages.some((m) => m.toLaneId === "host" && m.labelPlain === "toHost m1") === true, "可见步 hostConsume 消费的 toHost m1 的发送步 hubSend 不折叠");
       ok(byAction("hubSend") !== undefined && byAction("hostReport") !== undefined, `workbench 里 hubSend 与 hostReport 不折叠：${steps.map((r) => r.actionId).join(", ")}`);
       ok(byAction("hostConsume")?.recvMessages.some((m) => m.fromLaneId === "hub" && m.labelPlain === "toHost m1") === true, `workbench 里 hostConsume 收到 toHost m1：${JSON.stringify(byAction("hostConsume")?.recvMessages)}`);
       ok(byAction("hostReport")?.sentMessages.length === 0 && byAction("hubReconcile")?.recvMessages.length === 0, `workbench 里只读共享状态 reports 不算消息：${JSON.stringify([byAction("hostReport")?.sentMessages, byAction("hubReconcile")?.recvMessages])}`);
+      ok(trace.inFlightAtEnd.length === 0, "只读共享状态不算在途消息");
       const crashRow = trace.rows.find((r) => r.kind === "restart");
       ok(crashRow?.crashNote === "清空 toHub；保留 book、ledger、noise、phase、reports、toHost", `workbench 崩溃行的说明来自 crash 动作：${crashRow?.crashNote}`);
+      ok(
+        crashRow?.restarts.some((r) => r.laneId === "hub" && r.fromRun === "0" && r.toRun === "1") === true &&
+          !crashRow.crashNote.includes("在途消息保留"),
+        "崩溃带记录运行 #0 → #1 且不写死在途消息保留",
+      );
       const scenario = JSON.stringify(trace.gherkinScenario?.steps ?? []);
       ok(scenario.includes("hub 崩溃重启（#0 → #1），清空 toHub；保留 book、ledger、noise、phase、reports、toHost") && !scenario.includes("在途消息保留"), `派生 Gherkin 的崩溃步来自 crash 动作：${scenario}`);
-      const args = byAction("hubAccept")?.call?.argsPlain ?? [];
-      ok(args.length === 4 && args[1] === "{t1, t2}" && /^\{(n: 1, k: 2|k: 2, n: 1)\}$/.test(args[2] ?? "") && args[3] === "标记已驳回", `workbench argsPlain 保留集合与记录的 {}：${JSON.stringify(args)}`);
+      const acceptCall = byAction("hubAccept")?.call;
+      const args = acceptCall?.argsPlain ?? [];
+      ok(acceptCall?.operationId === "mark" && args.length === 4 && args[0] === "o1" && args[1] === "{t1, t2}" && /^\{(n: 1, k: 2|k: 2, n: 1)\}$/.test(args[2] ?? "") && args[3] === "标记已驳回", `workbench argsPlain 保留集合与记录的 {}：${JSON.stringify(args)}`);
       const final = byAction("hubReconcile")?.cells.map((c) => `${c.columnId}：${c.valuePlain}`) ?? [];
       ok(final.includes("ledger.outcomes：o1 ↦ 账本已拒绝") && final.includes("book.marks：o1 ↦ 标记已驳回"), `workbench 状态列按各自契约词表译出：${final.join(" | ")}`);
 

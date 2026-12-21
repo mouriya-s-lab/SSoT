@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { applyPatch } from "../../scripts/src/patch/apply";
 import { readPatchFile } from "../../scripts/src/patch/file";
 import { buildSite } from "../../scripts/src/site";
+import { serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import type { SceneEdge, SpatialScene } from "../../scripts/src/viewer/types";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
@@ -221,7 +222,7 @@ async function verifyPatchCommand(): Promise<Verdict> {
       ok(ghost !== undefined && state.diagrams["batchView"]?.missing === "after", "整张删除的 batchView 仍在页面上，标明修改后没有");
       ok(state.diagrams["apiView"]?.missing === null, "两侧都有的 apiView 不标缺失");
       ok(ghost?.scene != null && ghost.scene.nodes.length > 0 && ghost.scene.nodes.every((n) => n.patch === "removed"), "batchView 的单元都标修改前");
-      ok(ghost?.content.kind === "svg" && ghost.content.svg.svg.includes("Job"), "batchView 有修改前的图");
+      ok(ghost?.scene != null && ghost.scene.nodes.some((n) => n.title === "Job") && serializeSceneSvg({ title: ghost.title, description: ghost.description, scene: ghost.scene }, "zh", "both").includes("Job"), "batchView 有修改前的图");
 
       const models = state.diagrams["theory:money"]?.models;
       ok(models != null, "theory:money 有三种模式的页面模型");

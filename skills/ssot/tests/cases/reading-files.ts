@@ -95,7 +95,7 @@ export async function verifyReadingLinks(): Promise<Verdict> {
 const ASSETS: readonly string[] = ["logo@2x.png", "structure/icon@2x.png", "contract/diagram@1a.png", "theory/notes@draft.txt", "explain/readme@v1.md", ".gen/notes@v1.txt", "docs/spec@final.vdmsl"];
 
 export async function verifyReadingAssets(): Promise<Verdict> {
-  return judged("设计源文件以外的 @ 文件名：原样保留、不定义解释、不报 reading.name、status 路径相对设计目录断言通过", async (check) => {
+  return judged("non-source @ filenames are preserved verbatim, do not define precisifications or report precisification.name, and status paths stay relative", async (check) => {
     const clean = design("assets-clean");
     const assets = design("assets");
     const malformed = design("assets-malformed");
@@ -284,7 +284,7 @@ export async function verifyReadingExplainPrune(): Promise<Verdict> {
 }
 
 export async function verifyReadingExplainWrite(): Promise<Verdict> {
-  return judged("explain write --reading 在 @R.json 已存在时写回它、不覆盖共享讲解、不删除任何讲解文件断言通过", async (check) => {
+  return judged("explain write --precisification updates existing @R.json without overwriting shared annotations or deleting files", async (check) => {
     const dir = design("explain-write");
     try {
       seedReadings(dir);

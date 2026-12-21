@@ -174,7 +174,7 @@ export async function baseChanges(
       if (!visibleInReading(path)) continue;
       const [dirName, ...restParts] = groupPathOf(path).split("/");
       const carrier = restParts.join("/");
-      if (dirName === ".gen" || path === "requirements.md" || dirName === "explain") continue;
+      if (dirName === ".gen" || path === "requirements.md" || dirName === "explain" || dirName === "diff") continue;
       if (dirName === "structure" && carrier.endsWith(".c4")) {
         structureTouched ??= path;
         continue;

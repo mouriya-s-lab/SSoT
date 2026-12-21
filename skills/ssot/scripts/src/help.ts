@@ -1,7 +1,7 @@
 import { SIMULATION } from "./behavior";
 import { HOTSPOTS_TOP } from "./hotspots";
 
-export type HelpTopic = "setup" | "gen" | "check" | "render" | "serve" | "gherkin" | "explain" | "eval" | "status" | "changes" | "hotspots";
+export type HelpTopic = "setup" | "gen" | "check" | "render" | "serve" | "gherkin" | "explain" | "diff" | "eval" | "status" | "changes" | "hotspots";
 
 interface CommandHelp {
   readonly usage: readonly string[];
@@ -21,7 +21,7 @@ const PRECISIFICATION_REQUIRED = [
 ] as const;
 const SIGNAL_EXITS = ["130 / 143", "Terminated by SIGINT / SIGTERM"] as const;
 
-export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "render", "serve", "gherkin", "explain", "eval", "status", "changes", "hotspots"];
+export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "render", "serve", "gherkin", "explain", "diff", "eval", "status", "changes", "hotspots"];
 
 const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   setup: {
@@ -61,7 +61,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     details: [
       "Verdict line is PASS (0 errors), FAIL (>= 1 error), or INCOMPLETE (0 errors, exceeded --deadline).",
       "--view <V> still compiles all carriers, but runs simulation, replay, and QuickCheck only within logical view V's slice closure, reporting diagnostics for V, transitively imported theory modules, and global rules; unknown view id exits 2.",
-      "--guard-base <rev> additionally reports out-of-view changes since <rev> with their owning skill and target; structure diffs compare model objects rather than raw text; .gen/, explain/, and requirements.md are ignored; deployment changes belong to no logical view and are always listed.",
+      "--guard-base <rev> additionally reports out-of-view changes since <rev> with their owning skill and target; structure diffs compare model objects rather than raw text; .gen/, explain/, diff/, and requirements.md are ignored; deployment changes belong to no logical view and are always listed.",
       "When the design defines precisifications and neither --precisification nor --prec is passed, runs every precisification, merges identical diagnostics with [all precisifications] or [precisifications: ...], and takes the severest exit code.",
       "Temporary work directories are deleted on exit unless output cites a retained ITF trace (safety violation or replay error).",
     ],
@@ -133,32 +133,55 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   },
   explain: {
     usage: [
-      "explain check <design> [--json] [--module <name>] [--lang zh|en] [--precisification <name> | --prec <name>]",
-      "explain write <design> <vdm|quint> <module> (--stdin | --file <json>) [--json] [--lang zh|en] [--precisification <name> | --prec <name>]",
+      "explain check <design> [--pending] [--json] [--module <name>] [--lang zh|en] [--precisification <name> | --prec <name>]",
+      "explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>) [--json] [--lang zh|en] [--precisification <name> | --prec <name>]",
       "explain prune <design> [--json] [--lang zh|en] [--precisification <name> | --prec <name>]",
-      "explain patch <design> --base <rev> (--stdin | --file <json>) [--lang zh|en] [--precisification <name> | --prec <name>]",
-      "explain patch <design> --clear [--lang zh|en] [--precisification <name> | --prec <name>]",
     ],
-    summary: "Check, write, prune, or patch <design>/explain/ overlays without running simulation or QuickCheck",
+    summary: "Check, write, or prune <design>/explain/ overlays with AST/IR freshness and explain.jargon enforcement",
     details: [
-      "check: reports missing, stale, and orphaned overlay entries using comment-stripped AST/IR hashes.",
-      "write: writes a module's overlay JSON from stdin or file, validating gherkin structure and sourceKeys/traceTarget references.",
+      "check: reports missing, stale, orphaned, and jargon-violating overlay entries using comment-stripped AST/IR hashes; --pending filters items to actionable entries only.",
+      "write: writes a module's overlay JSON under explain/[en/]<theory|contract|behavior>/<module>[@<prec>].json (covering module, types, quotes, value:<name>, state, field:<name>, inv:state, op:<name>, fn:<name>, participant:<id>, var:<name>, action:<name>, property:<name>, target:<name>, and gherkin), rejecting layer mismatches and explain.jargon hits with exit 2.",
       "prune: removes orphaned entries, misplaced overlay files, and empty files.",
-      "patch: writes or clears a before/after comparison overlay against git revision --base <rev>.",
     ],
     options: [
+      ["--pending", "For explain check: output only missing (required), stale, orphaned, or jargon-violating items"],
       ["--json", "Emit JSON for check, write, or prune"],
       ["--module <name>", "Restrict explain check to one module"],
-      ["--stdin | --file <json>", "Input source for write or patch (mutually exclusive, one required)"],
-      ["--base <rev>", "Baseline git revision for explain patch"],
-      ["--clear", "Delete the comparison patch file (mutually exclusive with --base, --stdin, --file)"],
+      ["--stdin | --file <json>", "Input source for explain write (mutually exclusive, one required)"],
       ["--lang zh|en", "Overlay language, default zh"],
       PRECISIFICATION_REQUIRED,
     ],
     exits: [
-      ["0", "check: all fresh with no orphans; write / prune / patch: completed"],
-      ["1", "check: missing, stale, or orphaned entries; patch: mismatch or no unit changes"],
-      ["2", "Compile/validation/usage error, design not git-protected, dirty worktree or invalid <rev> for patch, or toolchain not installed"],
+      ["0", "check: all required items fresh with 0 orphans and 0 jargon hits; write / prune: completed"],
+      ["1", "check: missing, stale, orphaned, or explain.jargon entries"],
+      ["2", "Compile/validation/usage/jargon-write error, design not git-protected, or toolchain not installed"],
+      SIGNAL_EXITS,
+    ],
+  },
+  diff: {
+    usage: [
+      "diff <design> --base <rev> (--stdin | --file <json> | --plan [--json]) [--lang zh|en] [--precisification <name> | --prec <name>]",
+      "diff <design> --clear [--lang zh|en] [--precisification <name> | --prec <name>]",
+    ],
+    summary: "Probe (--plan), write, or clear tri-state visual comparison snapshots under <design>/diff/",
+    details: [
+      "--plan [--json] compares git revision <rev> against HEAD and outputs { base, head, diagrams: { '<diagram-id>': { removed, added, changed } } } without modifying files.",
+      "Writing requires a clean worktree (ignoring diff/ and dotfiles) and validates that { removed, added, changed } unit lists are pairwise disjoint and match actual unit fingerprint deltas before writing <design>/diff/[en/]diff[@<prec>].json.",
+      "--clear removes the active diff snapshot for the selected locale and precisification.",
+    ],
+    options: [
+      ["--base <rev>", "Baseline git revision to compare against HEAD"],
+      ["--plan", "Probe tri-state diagram unit diffs between <rev> and HEAD without writing"],
+      ["--json", "Emit structured JSON (valid with --plan only)"],
+      ["--stdin | --file <json>", "Tri-state diff manifest input for writing (mutually exclusive)"],
+      ["--clear", "Delete the diff snapshot file (mutually exclusive with --base, --stdin, --file, --plan, --json)"],
+      ["--lang zh|en", "Snapshot language, default zh"],
+      PRECISIFICATION_REQUIRED,
+    ],
+    exits: [
+      ["0", "--plan / write / --clear completed"],
+      ["1", "Manifest does not match actual before/after unit diffs, or no unit changes exist"],
+      ["2", "Usage/JSON/disjointness error, design not git-protected, dirty worktree on write, invalid <rev>, or compilation failure"],
       SIGNAL_EXITS,
     ],
   },
@@ -268,7 +291,7 @@ const GLOBAL_HELP = [
   "  All commands validate arguments before compiling and exit 2 without diagnostics on error.",
   "  General commands print 'usage error: <reason>' followed by the usage line; eval and hotspots emit JSON with kind 'usage-error'.",
   "  Each command accepts only its documented options; unknown options and extra positional arguments exit 2.",
-  "  When a design has @<precisification> variants, render, serve, eval, gherkin, and explain require --precisification <name> (or --prec <name>); passing both exits 2.",
+  "  When a design has @<precisification> variants, render, serve, eval, gherkin, explain, and diff require --precisification <name> (or --prec <name>); passing both exits 2.",
   "  If java (or javac when compiling the VDM helper) is missing from PATH, gen, check, status, and serve print a hint pointing to skills/ssot/references/setup.md and exit 2 (render does not require Java).",
   "",
   "Git protection:",

@@ -11,7 +11,7 @@ import { type SiteDiagram, buildSite } from "./site";
 import { type BuildState, projectViewer } from "./viewer";
 import type { PatchState, WorkbenchModel } from "./viewer/types";
 import { applyPatch } from "./patch/apply";
-import { readPatchFile } from "./patch/file";
+import { readDiffFile } from "./patch/file";
 
 interface Run { readonly code: number; readonly out: string; readonly err: string }
 
@@ -242,7 +242,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
           if (isStopped()) break;
         }
         if (site.kind === "ok") {
-          const patched = await applyPatch(site.diagrams, site.workbench, readPatchFile(target.design, target.locale), target.locale);
+          const patched = await applyPatch(site.diagrams, site.workbench, readDiffFile(target.source, target.locale, target.reading), target.locale);
           if (isStopped()) break;
           diagrams = patched.diagrams;
           patch = patched.patch;

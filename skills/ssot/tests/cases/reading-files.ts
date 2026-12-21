@@ -243,7 +243,7 @@ async function writeExplain(dir: string, reading: string, module: string, patch:
   const file = join(dir, "..", `${dir.split("/").at(-1)}-${module}-patch.json`);
   writeFileSync(file, JSON.stringify(patch));
   try {
-    return await ssot(["explain", "write", dir, "--precisification", reading, "vdm", module, "--file", file]);
+    return await ssot(["explain", "write", dir, "--precisification", reading, "theory", module, "--file", file]);
   } finally {
     rmSync(file);
   }

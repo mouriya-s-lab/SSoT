@@ -1,21 +1,23 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { explainDir } from "../explain";
+import { join, resolve } from "node:path";
+import { assertNever } from "../diag";
 import type { JsonLike, JsonObject } from "../json";
 import type { Locale } from "../locale";
+import { variantPath } from "../readings";
 import type { DiagramKind } from "../site";
 import type { C4LevelTag } from "../viewer/types";
-import { PatchDecodeError, member, object, text, textOrNull, texts } from "./decode";
+import { PatchDecodeError, decodeTriState, member, object, text, textOrNull, texts } from "./decode";
 import type { DiagramMeta } from "./diagram";
 
-export const PATCH_VERSION = 1;
+export const DIFF_VERSION = 2;
 
 export interface PatchDiagram {
   readonly meta: DiagramMeta;
-  readonly remove: readonly string[];
-  readonly add: readonly string[];
+  readonly removed: readonly string[];
+  readonly added: readonly string[];
+  readonly changed: readonly string[];
   readonly order: readonly string[];
-  readonly removed: ReadonlyMap<string, JsonLike>;
+  readonly before: ReadonlyMap<string, JsonLike>;
 }
 
 export interface PatchFile {
@@ -33,11 +35,25 @@ export type PatchRead =
 const KINDS: readonly DiagramKind[] = ["view", "deployment", "layers", "contract", "theory", "examples", "wirings", "wiring", "trace"];
 const LEVELS: readonly Exclude<C4LevelTag, null>[] = ["L1", "L2", "L3", "deployment", "layers"];
 
-export const PATCH_NAME = "patch.json";
+export const DIFF_NAME = "diff.json";
 
-export const patchFilePath = (design: string, locale: Locale): string => join(explainDir(design, locale), PATCH_NAME);
+export function diffDir(design: string, locale: Locale): string {
+  switch (locale) {
+    case "zh":
+      return join(resolve(design), "diff");
+    case "en":
+      return join(resolve(design), "diff", "en");
+    default:
+      return assertNever(locale);
+  }
+}
 
-export const isPatchPath = (rel: string): boolean => /^explain\/(?:en\/)?patch(?:@[^/]+)?\.json$/.test(rel);
+export function diffFilePath(design: string, locale: Locale, precisification: string | null = null): string {
+  const dir = diffDir(design, locale);
+  return precisification === null ? join(dir, DIFF_NAME) : join(dir, variantPath(DIFF_NAME, precisification));
+}
+
+export const isDiffPath = (rel: string): boolean => /^diff\/(?:en\/)?diff(?:@[^/]+)?\.json$/.test(rel);
 
 function decodeMeta(o: JsonObject, at: string): DiagramMeta {
   const level = o["c4Level"];
@@ -53,19 +69,20 @@ function decodeMeta(o: JsonObject, at: string): DiagramMeta {
 
 function decodeDiagram(value: JsonLike | undefined, at: string): PatchDiagram {
   const o = object(value, at);
-  const removed = object(o["removed"], `${at}.removed`);
-  const remove = texts(o, "remove", at);
-  for (const id of remove) {
-    if (removed[id] === undefined) throw new PatchDecodeError(`${at}.removed 缺少 ${id} 的修改前内容`);
+  const tri = decodeTriState(o, at, false);
+  const before = object(o["before"], `${at}.before`);
+  for (const id of [...tri.removed, ...tri.changed]) {
+    if (before[id] === undefined) throw new PatchDecodeError(`${at}.before 缺少 ${id} 的修改前内容`);
   }
   const entries: [string, JsonLike][] = [];
-  for (const [id, v] of Object.entries(removed)) if (v !== undefined) entries.push([id, v]);
+  for (const [id, v] of Object.entries(before)) if (v !== undefined) entries.push([id, v]);
   return {
     meta: decodeMeta(object(o["meta"], `${at}.meta`), `${at}.meta`),
-    remove,
-    add: texts(o, "add", at),
+    removed: tri.removed,
+    added: tri.added,
+    changed: tri.changed,
     order: texts(o, "order", at),
-    removed: new Map(entries),
+    before: new Map(entries),
   };
 }
 
@@ -74,23 +91,23 @@ export function parsePatchFile(raw: string): PatchRead {
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    return { kind: "invalid", message: `对照补丁不是合法 JSON：${e instanceof Error ? e.message : String(e)}` };
+    return { kind: "invalid", message: `差异快照不是合法 JSON：${e instanceof Error ? e.message : String(e)}` };
   }
   try {
     const o = object(parsed, "$");
-    if (o["version"] !== PATCH_VERSION) return { kind: "invalid", message: `对照补丁版本不是 ${PATCH_VERSION}` };
+    if (o["version"] !== DIFF_VERSION) return { kind: "invalid", message: `差异快照版本不是 ${DIFF_VERSION}` };
     const diagrams = object(o["diagrams"], "$.diagrams");
     const out = new Map<string, PatchDiagram>();
     for (const [id, value] of Object.entries(diagrams)) out.set(id, decodeDiagram(value, `$.diagrams.${id}`));
     return { kind: "ok", file: { base: text(o, "base", "$"), head: text(o, "head", "$"), fingerprint: text(o, "fingerprint", "$"), diagrams: out } };
   } catch (e) {
-    if (e instanceof PatchDecodeError) return { kind: "invalid", message: `对照补丁格式错误：${e.message}` };
+    if (e instanceof PatchDecodeError) return { kind: "invalid", message: `差异快照格式错误：${e.message}` };
     throw e;
   }
 }
 
-export function readPatchFile(design: string, locale: Locale): PatchRead {
-  const path = patchFilePath(design, locale);
+export function readDiffFile(design: string, locale: Locale, precisification: string | null = null): PatchRead {
+  const path = diffFilePath(design, locale, precisification);
   if (!existsSync(path)) return { kind: "absent" };
   return parsePatchFile(readFileSync(path, "utf8"));
 }
@@ -100,12 +117,13 @@ export function encodePatchFile(file: PatchFile): string {
   for (const [id, d] of file.diagrams) {
     diagrams[id] = {
       meta: { ...d.meta, c4Level: d.meta.c4Level ?? null },
-      remove: d.remove,
-      add: d.add,
+      removed: d.removed,
+      added: d.added,
+      changed: d.changed,
       order: d.order,
-      removed: Object.fromEntries(d.removed),
+      before: Object.fromEntries(d.before),
     };
   }
-  const body: JsonObject = { version: PATCH_VERSION, base: file.base, head: file.head, fingerprint: file.fingerprint, diagrams };
+  const body: JsonObject = { version: DIFF_VERSION, base: file.base, head: file.head, fingerprint: file.fingerprint, diagrams };
   return `${JSON.stringify(body, null, 2)}\n`;
 }

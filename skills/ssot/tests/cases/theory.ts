@@ -1620,12 +1620,13 @@ export async function verifyTheoryExplain(): Promise<number> {
     for (const item of calcItems) {
       if (!item.required) continue;
       if (item.key === "module") {
-        patch[item.key] = { title: "计算代数理论", summary: "有限 DAG 与多态辅助理论" };
+        patch[item.key] = { title: "计算规则汇总", summary: "有限有向图与通用计算规则" };
       } else {
-        patch[item.key] = { title: `${item.key} 标题`, description: `${item.key} 讲解` };
+        const clean = item.key.replace(/^[^:]+:/, "");
+        patch[item.key] = { title: `${clean} 标题`, description: `${clean} 说明` };
       }
     }
-    const written = await writeExplain(dir, "zh", "vdm", "calc_alg", patch);
+    const written = await writeExplain(dir, "zh", "theory", "calc_alg", patch);
     const expectedSidecarPath = join(dir, "explain", "theory", "calc_alg.json");
     const wrongContractPath = join(dir, "explain", "contract", "calc_alg.json");
     assert.equal(written.file, expectedSidecarPath, `expected write to ${expectedSidecarPath}, got ${written.file}`);

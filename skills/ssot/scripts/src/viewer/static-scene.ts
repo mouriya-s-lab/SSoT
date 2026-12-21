@@ -1,10 +1,8 @@
 import type { Page } from "playwright-core";
-import { assertNever } from "../diag";
 import type { Locale } from "../locale";
 import type { C4NodeKind } from "../render/c4";
 import { type LayerTier, TIER_ORDER } from "../render/layers";
 import type { Point } from "../render/route";
-import { widthOf, wrap } from "../render/wrap";
 import {
   ICON_ACTOR_AVATAR,
   ICON_ALERT,
@@ -15,7 +13,6 @@ import {
   c4LevelIcon,
   kindIcon,
 } from "./icons";
-import { jsDouble } from "./js-literal";
 import { WORKBENCH_CSS } from "./styles";
 import type {
   C4LevelTag,
@@ -354,17 +351,6 @@ const esc = (value: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-const sizedWidth = (value: string, size: number): number => (widthOf(value) * size) / 14;
-
-const sizedWrap = (value: string, maxWidth: number, size: number): string[] =>
-  wrap(value, (maxWidth * 14) / size);
-
-function visibleInPatch(patch: ScenePatch | null, mode: PatchViewMode | null): boolean {
-  if (mode === "before") return patch !== "added" && patch !== "after";
-  if (mode === "after") return patch !== "removed" && patch !== "before";
-  return true;
-}
-
 function polylinePathD(points: readonly Point[]): string {
   if (points.length === 0) return "";
   return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
@@ -458,7 +444,10 @@ function renderTierBandHtml(band: SceneTierBand): string {
 }
 
 function renderFrameHtml(t: StaticText, frame: SceneFrame): string {
-  const tintAttr = frame.tintIndex !== null && !frame.untrusted ? ` data-tint="${frame.tintIndex % 4}"` : "";
+  const tintAttr =
+    frame.tintIndex !== null && !frame.untrusted && frame.patch !== "removed" && frame.patch !== "added"
+      ? ` data-tint="${frame.tintIndex % 4}"`
+      : "";
   const idAttr = frame.hitId ? ` id="${esc(frame.hitId)}"` : "";
   const elAttr = frame.elementFqn !== null ? ` data-element="${esc(frame.elementFqn)}"` : "";
   const metaText = frame.technology ? `${frame.kindLabel} · ${frame.technology}` : frame.kindLabel;
@@ -809,102 +798,271 @@ export async function screenshotSceneOnPage(page: Page, rendered: StaticScenePag
   await root.screenshot({ path });
 }
 
-function placeSvgFragment(fragment: string | null, x: number, y: number, size: number, color: string): string {
-  if (!fragment) return "";
-  const trimmed = fragment.trim();
-  if (trimmed.startsWith("<svg")) {
-    const openEnd = trimmed.indexOf(">");
-    if (openEnd > 0) {
-      const openTag = trimmed.slice(0, openEnd).replace(/\s(?:width|height|x|y)="[^"]*"/g, "");
-      const vb = /\sviewBox="/.test(openTag) ? "" : ' viewBox="0 0 20 20"';
-      return `<g color="${color}">${openTag}${vb} x="${x}" y="${y}" width="${size}" height="${size}">${trimmed.slice(openEnd + 1)}</g>`;
-    }
-  }
-  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 20 20" color="${color}">${trimmed}</svg>`;
+interface SvgExporterConfig {
+  readonly svgFont: string;
+  readonly fallbackIcons: Readonly<Record<string, string>>;
+  readonly actorAvatar: string;
+  readonly frameTints: readonly { readonly bg: string; readonly stroke: string }[];
+  readonly text: {
+    readonly statusViolation: string;
+    readonly statusFixNeeded: string;
+    readonly statusReview: string;
+    readonly statusTheory: string;
+    readonly statusContract: string;
+    readonly statusVerified: string;
+    readonly statusPending: string;
+    readonly untrusted: string;
+    readonly drillButton: string;
+    readonly edgeLower: string;
+    readonly patchRemoved: string;
+    readonly patchAdded: string;
+  };
 }
 
-function svgTextLines(
-  x: number,
-  y: number,
-  lines: readonly string[],
-  size: number,
-  weight: string,
-  fill: string,
-  anchor: "start" | "middle" | "end" = "start",
-  lineHeight = Math.round(size * 1.38),
-): string {
-  if (lines.length === 0) return "";
-  const tspans = lines
-    .map((line, index) => `<tspan x="${x}" dy="${index === 0 ? 0 : lineHeight}">${esc(line)}</tspan>`)
-    .join("");
-  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${tspans}</text>`;
-}
-
-function svgPill(x: number, y: number, label: string, bg: string, ink: string, border?: string): { readonly width: number; readonly svg: string } {
-  const w = Math.ceil(sizedWidth(label, 11.5) + 14);
-  const strokeAttr = border ? ` stroke="${border}" stroke-width="1"` : "";
-  const svg =
-    `<rect x="${x}" y="${y}" width="${w}" height="20" rx="5" fill="${bg}"${strokeAttr}/>` +
-    `<text x="${x + w / 2}" y="${y + 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${ink}">${esc(label)}</text>`;
-  return { width: w, svg };
-}
-
-function nodeBadgeSpec(t: StaticText, node: SceneNode): { readonly label: string; readonly bg: string; readonly ink: string } | null {
-  const v = node.verification;
-  const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && v.diagnosticErrorCount === 0);
-  if (hasRealViolation) return { label: t.statusViolation, bg: "#fef2f2", ink: "#b91c1c" };
-  if (v.diagnosticErrorCount > 0) return { label: t.statusFixNeeded, bg: "#fffbeb", ink: "#92400e" };
-  if (v.status === "warning" || v.diagnosticWarningCount > 0) return { label: t.statusReview, bg: "#fffbeb", ink: "#92400e" };
-  if (hasTheoryLink(node) && v.status === "verified") return { label: `✓ ${t.statusTheory}`, bg: "#f0fdf4", ink: "#166534" };
-  if (hasTheoryLink(node)) return { label: t.statusTheory, bg: "#f5f3ff", ink: "#5b21b6" };
-  if (hasContractLink(node) && v.status === "verified") return { label: `✓ ${t.statusContract}`, bg: "#f0fdf4", ink: "#166534" };
-  if (hasContractLink(node)) return { label: t.statusContract, bg: "#fff7ed", ink: "#9a3412" };
-  if (v.status === "verified" && v.wiringPassCount > 0) return { label: `✓ ${t.statusVerified}`, bg: "#f0fdf4", ink: "#166534" };
-  if (v.status === "pending" && v.wiringModules.length > 0) return { label: t.statusPending, bg: "#f4f4f5", ink: "#52525b" };
-  return null;
-}
-
-export function serializeSceneSvg(
-  diagram: SvgSceneInput,
-  locale: Locale = "zh",
-  patchMode: PatchViewMode | null = null,
-): string {
+function svgExporterConfig(locale: Locale): SvgExporterConfig {
   const t = STATIC_TEXT[locale];
-  const scene = diagram.scene;
-  const tierBands = scene.tierBands;
-  const frames = scene.frames.filter((f) => visibleInPatch(f.patch, patchMode));
-  const groups = scene.groups.filter((g) => visibleInPatch(g.patch, patchMode));
-  const nodes = scene.nodes.filter((n) => visibleInPatch(n.patch, patchMode));
-  const edges = scene.edges.filter((e) => visibleInPatch(e.patch, patchMode));
+  return {
+    svgFont: SVG_FONT,
+    fallbackIcons: KIND_ICONS,
+    actorAvatar: ICON_ACTOR_AVATAR,
+    frameTints: FRAME_TINTS,
+    text: {
+      statusViolation: t.statusViolation,
+      statusFixNeeded: t.statusFixNeeded,
+      statusReview: t.statusReview,
+      statusTheory: t.statusTheory,
+      statusContract: t.statusContract,
+      statusVerified: t.statusVerified,
+      statusPending: t.statusPending,
+      untrusted: t.untrusted,
+      drillButton: t.drillButton,
+      edgeLower: t.edgeLower,
+      patchRemoved: t.patchRemoved,
+      patchAdded: t.patchAdded,
+    },
+  };
+}
 
-  const stageW = Math.max(scene.width, 640);
+function exportSceneSvgCore(
+  diagram: SvgSceneInput,
+  patchMode: PatchViewMode | null,
+  cfg: SvgExporterConfig,
+): string {
+  const T = cfg.text;
+  const escXml = (v: string): string =>
+    String(v ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+
+  const rawWidth = (str: string): number =>
+    [...String(str ?? "")].reduce((acc, ch) => acc + ((ch.codePointAt(0) ?? 0) > 255 ? 15 : 8.5), 0);
+
+  const textWidth = (str: string, size: number): number => (rawWidth(str) * size) / 14;
+
+  const wrapPieces = /\s+|[^\x00-\xff]|[^\s\u0100-\u{10ffff}]+/gu;
+
+  const wrapLines = (str: string, maxWidth: number, size: number): string[] => {
+    const raw = String(str ?? "").trim();
+    if (!raw) return [];
+    const limit = (maxWidth * 14) / size;
+    const lines: string[] = [];
+    let line = "";
+    const pieces = raw.match(wrapPieces) ?? [];
+    for (const piece of pieces) {
+      if (piece.includes("\n")) {
+        const sub = piece.split("\n");
+        for (let i = 0; i < sub.length; i++) {
+          const part = sub[i]!;
+          if (part.trim()) {
+            const candidate = line ? line + part : part.trimStart();
+            if (line && rawWidth(candidate) > limit) {
+              lines.push(line.trimEnd());
+              line = part.trimStart();
+            } else {
+              line = candidate;
+            }
+          }
+          if (i < sub.length - 1 && line) {
+            lines.push(line.trimEnd());
+            line = "";
+          }
+        }
+        continue;
+      }
+      if (line && rawWidth(line + piece) > limit) {
+        lines.push(line.trimEnd());
+        line = "";
+      }
+      const next = line ? piece : piece.trimStart();
+      if (rawWidth(line + next) <= limit) {
+        line += next;
+        continue;
+      }
+      for (const ch of next) {
+        if (line && rawWidth(line + ch) > limit) {
+          lines.push(line);
+          line = "";
+        }
+        line += ch;
+      }
+    }
+    if (line) lines.push(line.trimEnd());
+    return lines;
+  };
+
+  const visible = (patch: ScenePatch | null): boolean => {
+    if (patchMode === "before") return patch !== "added" && patch !== "after";
+    if (patchMode === "after") return patch !== "removed" && patch !== "before";
+    return true;
+  };
+
+  const patchDataAttr = (patch: ScenePatch | null): string =>
+    patch !== null && patch !== undefined ? ` data-patch="${escXml(patch)}"` : "";
+
+  const pathDOf = (points: readonly Point[]): string => {
+    if (!points || points.length === 0) return "";
+    return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
+  };
+
+  const midpointOf = (points: readonly Point[]): Point => {
+    if (!points || points.length === 0) return { x: 0, y: 0 };
+    if (points.length === 1) return points[0]!;
+    let total = 0;
+    const segs: { readonly a: Point; readonly b: Point; readonly len: number }[] = [];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      segs.push({ a, b, len });
+      total += len;
+    }
+    let remain = total / 2;
+    for (const s of segs) {
+      if (remain <= s.len || s.len === 0) {
+        const ratio = s.len === 0 ? 0 : remain / s.len;
+        return { x: s.a.x + (s.b.x - s.a.x) * ratio, y: s.a.y + (s.b.y - s.a.y) * ratio };
+      }
+      remain -= s.len;
+    }
+    return points[Math.floor(points.length / 2)]!;
+  };
+
+  const placeFragment = (fragment: string | null | undefined, x: number, y: number, size: number, color: string): string => {
+    if (!fragment) return "";
+    const trimmed = String(fragment).trim();
+    if (trimmed.startsWith("<svg")) {
+      const openEnd = trimmed.indexOf(">");
+      if (openEnd > 0) {
+        const openTag = trimmed.slice(0, openEnd).replace(/\s(?:width|height|x|y)="[^"]*"/g, "");
+        const vb = /\sviewBox="/.test(openTag) ? "" : ' viewBox="0 0 20 20"';
+        return `<g color="${color}">${openTag}${vb} x="${x}" y="${y}" width="${size}" height="${size}">${trimmed.slice(openEnd + 1)}</g>`;
+      }
+    }
+    return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 20 20" color="${color}">${trimmed}</svg>`;
+  };
+
+  const textLinesSvg = (
+    x: number,
+    y: number,
+    lines: readonly string[],
+    size: number,
+    weight: string,
+    fill: string,
+    anchor: "start" | "middle" | "end" = "start",
+    lineHeight?: number,
+  ): string => {
+    if (!lines || lines.length === 0) return "";
+    const lh = lineHeight ?? Math.round(size * 1.38);
+    const tspans = lines
+      .map((line, index) => `<tspan x="${x}" dy="${index === 0 ? 0 : lh}">${escXml(line)}</tspan>`)
+      .join("");
+    return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${tspans}</text>`;
+  };
+
+  const pillSvg = (
+    x: number,
+    y: number,
+    label: string,
+    bg: string,
+    ink: string,
+    border?: string,
+  ): { readonly width: number; readonly svg: string } => {
+    const w = Math.ceil(textWidth(label, 11.5) + 14);
+    const strokeAttr = border ? ` stroke="${border}" stroke-width="1"` : "";
+    return {
+      width: w,
+      svg:
+        `<rect x="${x}" y="${y}" width="${w}" height="20" rx="5" fill="${bg}"${strokeAttr}/>` +
+        `<text x="${x + w / 2}" y="${y + 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${ink}">${escXml(label)}</text>`,
+    };
+  };
+
+  const markerSvg = (id: string, fill: string): string =>
+    `<marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">` +
+    `<path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2 z" fill="${fill}"/>` +
+    `</marker>`;
+
+  const nodeHasContract = (node: SceneNode): boolean => {
+    const v = node.verification;
+    return Boolean(
+      (v && v.hasOwnContract) ||
+      node.contractModule ||
+      (node.primaryOpenId && (node.primaryOpenId.startsWith("contract:") || node.primaryOpenId.startsWith("box:"))),
+    );
+  };
+
+  const nodeHasTheory = (node: SceneNode): boolean =>
+    Boolean(node.kind === "theory" || (node.primaryOpenId && node.primaryOpenId.startsWith("theory:")));
+
+  const badgeOfNode = (node: SceneNode): { readonly label: string; readonly bg: string; readonly ink: string } | null => {
+    const v = node.verification;
+    if (!v) return null;
+    const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
+    if (hasRealViolation) return { label: T.statusViolation, bg: "#fef2f2", ink: "#b91c1c" };
+    if (v.diagnosticErrorCount > 0) return { label: T.statusFixNeeded, bg: "#fffbeb", ink: "#92400e" };
+    if (v.status === "warning" || v.diagnosticWarningCount > 0) return { label: T.statusReview, bg: "#fffbeb", ink: "#92400e" };
+    if (nodeHasTheory(node) && v.status === "verified") return { label: `\u2713 ${T.statusTheory}`, bg: "#f0fdf4", ink: "#166534" };
+    if (nodeHasTheory(node)) return { label: T.statusTheory, bg: "#f5f3ff", ink: "#5b21b6" };
+    if (nodeHasContract(node) && v.status === "verified") return { label: `\u2713 ${T.statusContract}`, bg: "#f0fdf4", ink: "#166534" };
+    if (nodeHasContract(node)) return { label: T.statusContract, bg: "#fff7ed", ink: "#9a3412" };
+    if (v.status === "verified" && v.wiringPassCount > 0) return { label: `\u2713 ${T.statusVerified}`, bg: "#f0fdf4", ink: "#166534" };
+    if (v.status === "pending" && v.wiringModules && v.wiringModules.length > 0) return { label: T.statusPending, bg: "#f4f4f5", ink: "#52525b" };
+    return null;
+  };
+
+  const scene = diagram.scene;
+  const tierBands = scene.tierBands ?? [];
+  const frames = (scene.frames ?? []).filter((f) => visible(f.patch));
+  const groups = (scene.groups ?? []).filter((g) => visible(g.patch));
+  const nodes = (scene.nodes ?? []).filter((n) => visible(n.patch));
+  const edges = (scene.edges ?? []).filter((e) => visible(e.patch));
+
+  const stageW = Math.max(scene.width || 640, 640);
   const width = Math.max(stageW, 760);
   const offsetX = Math.max(0, Math.floor((width - stageW) / 2));
-  const descLines = diagram.description ? sizedWrap(diagram.description, width - 56, 13) : [];
+  const descLines = diagram.description ? wrapLines(diagram.description, width - 56, 13) : [];
   const headerH = 48 + (descLines.length > 0 ? descLines.length * 18 + 8 : 0);
-  const totalH = headerH + scene.height + 16;
-
-  const titleById = new Map<string, string>([
-    ...scene.frames.map((f): [string, string] => [f.id, f.title]),
-    ...scene.nodes.map((n): [string, string] => [n.id, n.title]),
-  ]);
+  const sceneH = scene.height || 480;
+  const totalH = headerH + sceneH + 16;
 
   const defs =
     `<defs>` +
     `<pattern id="wb-dots" width="20" height="20" patternUnits="userSpaceOnUse">` +
     `<circle cx="10" cy="10" r="1" fill="#171717" fill-opacity="0.11"/>` +
     `</pattern>` +
-    arrowMarkerSvg("wb-arr-default", "#64748b") +
-    arrowMarkerSvg("wb-arr-removed", "#a21caf") +
-    arrowMarkerSvg("wb-arr-added", "#0e7490") +
+    markerSvg("wb-arr-default", "#64748b") +
+    markerSvg("wb-arr-removed", "#a21caf") +
+    markerSvg("wb-arr-added", "#0e7490") +
     `</defs>`;
 
   const tiersSvg = tierBands
     .map(
       (band) =>
-        `<g data-tier="${esc(band.tier)}">` +
+        `<g data-tier="${escXml(band.tier)}">` +
         `<rect x="${band.x}" y="${band.y}" width="${band.width}" height="${band.height}" rx="14" fill="#eff1f4" fill-opacity="0.62" stroke="#171717" stroke-opacity="0.14" stroke-dasharray="5 4"/>` +
-        `<text x="${band.x + 14}" y="${band.y + 24}" font-size="12" font-weight="600" fill="#5c5c66">${esc(band.label)}</text>` +
+        `<text x="${band.x + 14}" y="${band.y + 24}" font-size="12" font-weight="600" fill="#5c5c66">${escXml(band.label)}</text>` +
         `</g>`,
     )
     .join("");
@@ -935,49 +1093,49 @@ export function serializeSceneSvg(
         stroke = "#b5523b";
         strokeOp = "";
         dash = ' stroke-dasharray="6 4"';
-      } else if (frame.tintIndex !== null) {
-        const tint = FRAME_TINTS[frame.tintIndex % FRAME_TINTS.length]!;
+      } else if (frame.tintIndex !== null && frame.tintIndex !== undefined) {
+        const tint = cfg.frameTints[frame.tintIndex % cfg.frameTints.length]!;
         fill = tint.bg;
         fillOp = "";
         stroke = tint.stroke;
         strokeOp = "";
         dash = ' stroke-dasharray="6 4"';
       }
-      const headY = frame.patch !== null ? frame.headerRect.y : frame.y + 10;
-      const meta = frame.technology ? `${frame.kindLabel} · ${frame.technology}` : frame.kindLabel;
+      const headY = frame.patch && frame.headerRect ? frame.headerRect.y : frame.y + 10;
+      const meta = frame.technology ? `${frame.kindLabel} \u00b7 ${frame.technology}` : frame.kindLabel;
       let cursorX = frame.x + 14;
-      let headerParts = `<text x="${cursorX}" y="${headY + 15}" font-size="13" font-weight="600" fill="#171717">${esc(frame.title)}</text>`;
-      cursorX += Math.ceil(sizedWidth(frame.title, 13)) + 10;
+      let headerParts = `<text x="${cursorX}" y="${headY + 15}" font-size="13" font-weight="600" fill="#171717">${escXml(frame.title)}</text>`;
+      cursorX += Math.ceil(textWidth(frame.title, 13)) + 10;
       if (meta) {
-        headerParts += `<text x="${cursorX}" y="${headY + 15}" font-size="12" fill="#5c5c66">${esc(meta)}</text>`;
-        cursorX += Math.ceil(sizedWidth(meta, 12)) + 8;
+        headerParts += `<text x="${cursorX}" y="${headY + 15}" font-size="12" fill="#5c5c66">${escXml(meta)}</text>`;
+        cursorX += Math.ceil(textWidth(meta, 12)) + 8;
       }
       if (frame.untrusted) {
-        const p = svgPill(cursorX, headY, t.untrusted, "#fae5df", "#991b1b");
+        const p = pillSvg(cursorX, headY, T.untrusted, "#fae5df", "#991b1b");
         headerParts += p.svg;
         cursorX += p.width + 6;
       }
-      for (const tag of frame.tags) {
+      for (const tag of frame.tags ?? []) {
         if (tag === "untrusted") continue;
-        const p = svgPill(cursorX, headY, `#${tag}`, "#f1f2f4", "#4a4a52", "#d4d4d8");
+        const p = pillSvg(cursorX, headY, `#${tag}`, "#f1f2f4", "#4a4a52", "#d4d4d8");
         headerParts += p.svg;
         cursorX += p.width + 6;
       }
       if (frame.patch === "removed" || frame.patch === "added") {
-        const p = svgPill(
+        const p = pillSvg(
           cursorX,
           headY,
-          frame.patch === "removed" ? t.patchRemoved : t.patchAdded,
+          frame.patch === "removed" ? T.patchRemoved : T.patchAdded,
           frame.patch === "removed" ? "#a21caf" : "#0e7490",
           "#ffffff",
         );
         headerParts += p.svg;
       }
-      const noteLines = frame.kind === "deploymentNode" && frame.description ? sizedWrap(frame.description, 400, 12) : [];
-      const noteSvg = noteLines.length > 0 ? svgTextLines(frame.x + 14, headY + 34, noteLines, 12, "400", "#5c5c66") : "";
-      const idAttr = frame.hitId ? ` id="${esc(frame.hitId)}"` : "";
+      const noteLines = frame.kind === "deploymentNode" && frame.description ? wrapLines(frame.description, 400, 12) : [];
+      const noteSvg = noteLines.length > 0 ? textLinesSvg(frame.x + 14, headY + 34, noteLines, 12, "400", "#5c5c66", "start", 17) : "";
+      const idAttr = frame.hitId ? ` id="${escXml(frame.hitId)}"` : "";
       return (
-        `<g${idAttr} data-frame-id="${esc(frame.id)}" data-node="${esc(frame.id)}"${patchAttr(frame.patch)}>` +
+        `<g${idAttr} data-frame-id="${escXml(frame.id)}" data-node="${escXml(frame.id)}"${patchDataAttr(frame.patch)}>` +
         `<rect x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" rx="14" fill="${fill}"${fillOp} stroke="${stroke}"${strokeOp} stroke-width="${sw}"${dash}/>` +
         headerParts +
         noteSvg +
@@ -989,17 +1147,17 @@ export function serializeSceneSvg(
   const groupsSvg = groups
     .map(
       (g) =>
-        `<g data-group="${esc(g.id)}"${patchAttr(g.patch)}>` +
+        `<g data-group="${escXml(g.id)}"${patchDataAttr(g.patch)}>` +
         `<rect x="${g.x}" y="${g.y}" width="${g.width}" height="${g.height}" rx="12" fill="#171717" fill-opacity="0.024" stroke="#171717" stroke-opacity="0.14" stroke-dasharray="5 4"/>` +
-        `<rect x="${g.x + 11}" y="${g.y + 7}" width="${Math.ceil(sizedWidth(g.name, 12) + 16)}" height="20" rx="5" fill="#ffffff" stroke="#171717" stroke-opacity="0.10"/>` +
-        `<text x="${g.x + 19}" y="${g.y + 21}" font-size="12" font-weight="600" fill="#4a4a52">${esc(g.name)}</text>` +
+        `<rect x="${g.x + 11}" y="${g.y + 7}" width="${Math.ceil(textWidth(g.name, 12) + 16)}" height="20" rx="5" fill="#ffffff" stroke="#171717" stroke-opacity="0.10"/>` +
+        `<text x="${g.x + 19}" y="${g.y + 21}" font-size="12" font-weight="600" fill="#4a4a52">${escXml(g.name)}</text>` +
         `</g>`,
     )
     .join("");
 
   const edgesSvg = edges
     .map((edge) => {
-      const d = edge.pathD || polylinePathD(edge.points);
+      const d = edge.pathD || pathDOf(edge.points);
       const stroke = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#64748b";
       const sw = edge.patch === "removed" || edge.patch === "added" ? "2.2" : "1.6";
       const dash = edge.dashed ? ' stroke-dasharray="5 4"' : "";
@@ -1010,8 +1168,8 @@ export function serializeSceneSvg(
             ? "url(#wb-arr-added)"
             : "url(#wb-arr-default)";
       return (
-        `<g data-edge="${edge.index}" data-source="${esc(edge.source)}" data-target="${esc(edge.target)}"${patchAttr(edge.patch)}>` +
-        `<path d="${esc(d)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="${marker}"/>` +
+        `<g data-edge="${edge.index}" data-source="${escXml(edge.source)}" data-target="${escXml(edge.target)}"${patchDataAttr(edge.patch)}>` +
+        `<path d="${escXml(d)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="${marker}"/>` +
         `</g>`
       );
     })
@@ -1050,18 +1208,18 @@ export function serializeSceneSvg(
         const cy = node.y - 2;
         shapeSvg +=
           `<circle cx="${cx}" cy="${cy}" r="17" fill="#ffffff" stroke="${cardStroke}" stroke-width="1.5"/>` +
-          placeSvgFragment(ICON_ACTOR_AVATAR, cx - 9, cy - 9, 18, "#4a4a52");
+          placeFragment(cfg.actorAvatar, cx - 9, cy - 9, 18, "#4a4a52");
       }
 
       let patchSvg = "";
       if (isRemoved || isAdded) {
-        const label = isRemoved ? t.patchRemoved : t.patchAdded;
-        const pw = Math.ceil(sizedWidth(label, 11) + 14);
+        const label = isRemoved ? T.patchRemoved : T.patchAdded;
+        const pw = Math.ceil(textWidth(label, 11) + 14);
         const px = node.x + node.width - pw - 10;
         const py = node.y - 10;
         patchSvg =
           `<rect x="${px}" y="${py}" width="${pw}" height="18" rx="9" fill="${isRemoved ? "#a21caf" : "#0e7490"}"/>` +
-          `<text x="${px + pw / 2}" y="${py + 13}" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">${esc(label)}</text>`;
+          `<text x="${px + pw / 2}" y="${py + 13}" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">${escXml(label)}</text>`;
       }
 
       const padX = node.kind === "store" ? 16 : 12;
@@ -1069,15 +1227,15 @@ export function serializeSceneSvg(
       const innerW = node.width - padX * 2;
 
       let pillsSvg = "";
-      const hasDrill = node.drillViewId !== null;
-      const badge = nodeBadgeSpec(t, node);
+      const hasDrill = Boolean(node.drillViewId);
+      const badge = badgeOfNode(node);
       if (hasDrill || badge !== null) {
         if (hasDrill) {
-          pillsSvg += svgPill(node.x + padX, innerY, t.drillButton, "#eff6ff", "#1e40af").svg;
+          pillsSvg += pillSvg(node.x + padX, innerY, T.drillButton, "#eff6ff", "#1e40af").svg;
         }
         if (badge !== null) {
-          const bw = Math.ceil(sizedWidth(badge.label, 11.5) + 14);
-          pillsSvg += svgPill(node.x + node.width - padX - bw, innerY, badge.label, badge.bg, badge.ink).svg;
+          const bw = Math.ceil(textWidth(badge.label, 11.5) + 14);
+          pillsSvg += pillSvg(node.x + node.width - padX - bw, innerY, badge.label, badge.bg, badge.ink).svg;
         }
         innerY += 25;
       }
@@ -1085,22 +1243,23 @@ export function serializeSceneSvg(
       let titleX = node.x + padX;
       let iconSvg = "";
       if (node.kind !== "person") {
-        iconSvg = placeSvgFragment(node.iconSvg ?? kindIcon(node.kind), titleX, innerY + 1, 18, "#4a4a52");
+        const fallback = cfg.fallbackIcons[node.kind] ?? cfg.fallbackIcons["component"] ?? "";
+        iconSvg = placeFragment(node.iconSvg ?? fallback, titleX, innerY + 1, 18, "#4a4a52");
         titleX += 25;
       }
-      const titleSvg = `<text x="${titleX}" y="${innerY + 15}" font-size="14" font-weight="600" fill="#171717">${esc(node.title)}</text>`;
+      const titleSvg = `<text x="${titleX}" y="${innerY + 15}" font-size="14" font-weight="600" fill="#171717">${escXml(node.title)}</text>`;
       innerY += 23;
 
-      const descLinesNode = node.description ? sizedWrap(node.description, innerW, 12) : [];
-      const descSvg = descLinesNode.length > 0 ? svgTextLines(node.x + padX, innerY + 12, descLinesNode, 12, "400", "#4a4a52", "start", 16) : "";
+      const descLinesNode = node.description ? wrapLines(node.description, innerW, 12) : [];
+      const descSvg = descLinesNode.length > 0 ? textLinesSvg(node.x + padX, innerY + 12, descLinesNode, 12, "400", "#4a4a52", "start", 16) : "";
 
-      const kindMeta = node.technology ? `${node.kindLabel} · ${node.technology}` : node.kindLabel;
+      const kindMeta = node.technology ? `${node.kindLabel} \u00b7 ${node.technology}` : node.kindLabel;
       const kindY = node.y + node.height - (node.kind === "store" ? 14 : 10);
-      const kindSvg = `<text x="${node.x + padX}" y="${kindY}" font-size="12" fill="#5c5c66">${esc(kindMeta)}</text>`;
-      const idAttr = node.hitId ? ` id="${esc(node.hitId)}"` : "";
+      const kindSvg = `<text x="${node.x + padX}" y="${kindY}" font-size="12" fill="#5c5c66">${escXml(kindMeta)}</text>`;
+      const idAttr = node.hitId ? ` id="${escXml(node.hitId)}"` : "";
 
       return (
-        `<g${idAttr} data-node="${esc(node.id)}" data-kind="${esc(node.kind)}"${patchAttr(node.patch)}>` +
+        `<g${idAttr} data-node="${escXml(node.id)}" data-kind="${escXml(node.kind)}"${patchDataAttr(node.patch)}>` +
         shapeSvg +
         patchSvg +
         pillsSvg +
@@ -1116,23 +1275,23 @@ export function serializeSceneSvg(
   const labelsSvg = edges
     .map((edge) => {
       if (!edge.label) return "";
-      const rawText = edge.isLowerRefinement ? `${edge.label} (${t.edgeLower})` : edge.label;
+      const rawText = edge.isLowerRefinement ? `${edge.label} (${T.edgeLower})` : edge.label;
       const maxW = edge.labelRect ? Math.max(120, edge.labelRect.width - 14) : 168;
-      const lines = sizedWrap(rawText, maxW, 12);
-      const boxW = edge.labelRect ? edge.labelRect.width : Math.ceil(Math.max(...lines.map((l) => sizedWidth(l, 12))) + 16);
+      const lines = wrapLines(rawText, maxW, 12);
+      const boxW = edge.labelRect ? edge.labelRect.width : Math.ceil(Math.max(...lines.map((l) => textWidth(l, 12))) + 16);
       const boxH = edge.labelRect ? Math.max(edge.labelRect.height, lines.length * 16 + 8) : lines.length * 16 + 8;
       const center = edge.labelRect
         ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
-        : polylineMidpoint(edge.points);
+        : midpointOf(edge.points);
       const rx = Math.round(center.x - boxW / 2);
       const ry = Math.round(center.y - boxH / 2);
       const stroke = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#d4d4d8";
       const ink = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#4a4a52";
-      const idAttr = edge.hitId ? ` id="${esc(edge.hitId)}"` : "";
+      const idAttr = edge.hitId ? ` id="${escXml(edge.hitId)}"` : "";
       return (
-        `<g${idAttr} data-edge="${edge.index}"${patchAttr(edge.patch)}>` +
+        `<g${idAttr} data-edge="${edge.index}"${patchDataAttr(edge.patch)}>` +
         `<rect x="${rx}" y="${ry}" width="${boxW}" height="${boxH}" rx="11" fill="#ffffff" fill-opacity="0.96" stroke="${stroke}"/>` +
-        svgTextLines(rx + boxW / 2, ry + 16, lines, 12, "500", ink, "middle", 16) +
+        textLinesSvg(rx + boxW / 2, ry + 16, lines, 12, "500", ink, "middle", 16) +
         `</g>`
       );
     })
@@ -1141,405 +1300,33 @@ export function serializeSceneSvg(
   const headerSvg =
     `<rect width="${width}" height="${headerH}" fill="#ffffff"/>` +
     `<line x1="0" y1="${headerH}" x2="${width}" y2="${headerH}" stroke="#171717" stroke-opacity="0.10"/>` +
-    `<text x="28" y="30" font-size="18" font-weight="600" fill="#171717">${esc(diagram.title)}</text>` +
-    (descLines.length > 0 ? svgTextLines(28, 52, descLines, 13, "400", "#4a4a52", "start", 18) : "");
+    `<text x="28" y="30" font-size="18" font-weight="600" fill="#171717">${escXml(diagram.title)}</text>` +
+    (descLines.length > 0 ? textLinesSvg(28, 52, descLines, 13, "400", "#4a4a52", "start", 18) : "");
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalH}" viewBox="0 0 ${width} ${totalH}" font-family="${SVG_FONT}" font-size="14">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalH}" viewBox="0 0 ${width} ${totalH}" font-family="${cfg.svgFont}" font-size="14">` +
     defs +
     `<rect width="${width}" height="${totalH}" fill="#f7f7f8"/>` +
-    `<rect y="${headerH}" width="${width}" height="${scene.height + 16}" fill="url(#wb-dots)"/>` +
+    `<rect y="${headerH}" width="${width}" height="${sceneH + 16}" fill="url(#wb-dots)"/>` +
     headerSvg +
     `<g transform="translate(${offsetX},${headerH})">${tiersSvg}${framesSvg}${groupsSvg}${edgesSvg}${nodesSvg}${labelsSvg}</g>` +
     `</svg>`
   );
 }
 
-export function sceneSvgExporterJs(locale: Locale): string {
-  const t = STATIC_TEXT[locale];
-  const fallbackIconsJson = JSON.stringify(KIND_ICONS);
-  return String.raw`
-function exportSceneSvg(diagram, patchMode) {
-  const SVG_FONT = ${JSON.stringify(SVG_FONT)};
-  const FALLBACK_ICONS = ${fallbackIconsJson};
-  const ACTOR_AVATAR = ${JSON.stringify(ICON_ACTOR_AVATAR)};
-  const FRAME_TINTS = [
-    { bg: "#f4f0fb", stroke: "#6f4fb0" },
-    { bg: "#eef7f1", stroke: "#2f7d4f" },
-    { bg: "#fdf8e8", stroke: "#a07a12" },
-    { bg: "#eff6ff", stroke: "#1d5bbf" }
-  ];
-  const T = {
-    statusViolation: "${jsDouble(t.statusViolation)}",
-    statusFixNeeded: "${jsDouble(t.statusFixNeeded)}",
-    statusReview: "${jsDouble(t.statusReview)}",
-    statusTheory: "${jsDouble(t.statusTheory)}",
-    statusContract: "${jsDouble(t.statusContract)}",
-    statusVerified: "${jsDouble(t.statusVerified)}",
-    statusPending: "${jsDouble(t.statusPending)}",
-    untrusted: "${jsDouble(t.untrusted)}",
-    drillButton: "${jsDouble(t.drillButton)}",
-    edgeLower: "${jsDouble(t.edgeLower)}",
-    patchRemoved: "${jsDouble(t.patchRemoved)}",
-    patchAdded: "${jsDouble(t.patchAdded)}"
-  };
-
-  function esc(v) {
-    return String(v == null ? "" : v)
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
-  }
-
-  function charWidth(ch) {
-    const code = ch.codePointAt(0) || 0;
-    if (
-      (code >= 0x2e80 && code <= 0x9fff) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xff01 && code <= 0xff60) ||
-      (code >= 0x20000 && code <= 0x2fa1f)
-    ) {
-      return 14;
-    }
-    return 7.8;
-  }
-
-  function textWidth(str, size) {
-    let w = 0;
-    for (const ch of String(str || "")) w += charWidth(ch);
-    return (w * size) / 14;
-  }
-
-  function wrapLines(str, maxWidth, size) {
-    const raw = String(str || "").trim();
-    if (!raw) return [];
-    const out = [];
-    let cur = "";
-    let curW = 0;
-    for (const ch of raw) {
-      if (ch === "\n") {
-        if (cur) out.push(cur);
-        cur = "";
-        curW = 0;
-        continue;
-      }
-      const cw = (charWidth(ch) * size) / 14;
-      if (cur && curW + cw > maxWidth) {
-        out.push(cur.trimEnd());
-        cur = ch === " " ? "" : ch;
-        curW = ch === " " ? 0 : cw;
-      } else {
-        cur += ch;
-        curW += cw;
-      }
-    }
-    if (cur) out.push(cur.trimEnd());
-    return out;
-  }
-
-  function visibleInPatch(patch, mode) {
-    if (mode === "before") return patch !== "added" && patch !== "after";
-    if (mode === "after") return patch !== "removed" && patch !== "before";
-    return true;
-  }
-
-  function patchAttr(patch) {
-    return patch ? ' data-patch="' + esc(patch) + '"' : "";
-  }
-
-  function polylinePathD(points) {
-    if (!points || points.length === 0) return "";
-    return points.map((p, idx) => (idx === 0 ? "M" : "L") + p.x + " " + p.y).join(" ");
-  }
-
-  function polylineMidpoint(points) {
-    if (!points || points.length === 0) return { x: 0, y: 0 };
-    if (points.length === 1) return points[0];
-    let total = 0;
-    const segs = [];
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      segs.push({ a, b, len });
-      total += len;
-    }
-    let remain = total / 2;
-    for (const s of segs) {
-      if (remain <= s.len || s.len === 0) {
-        const ratio = s.len === 0 ? 0 : remain / s.len;
-        return { x: s.a.x + (s.b.x - s.a.x) * ratio, y: s.a.y + (s.b.y - s.a.y) * ratio };
-      }
-      remain -= s.len;
-    }
-    return points[Math.floor(points.length / 2)];
-  }
-
-  function placeSvgFragment(fragment, x, y, size, color) {
-    if (!fragment) return "";
-    const trimmed = String(fragment).trim();
-    if (trimmed.startsWith("<svg")) {
-      const openEnd = trimmed.indexOf(">");
-      if (openEnd > 0) {
-        const openTag = trimmed.slice(0, openEnd).replace(/\s(?:width|height|x|y)="[^"]*"/g, "");
-        const vb = /\sviewBox="/.test(openTag) ? "" : ' viewBox="0 0 20 20"';
-        return '<g color="' + color + '">' + openTag + vb + ' x="' + x + '" y="' + y + '" width="' + size + '" height="' + size + '">' + trimmed.slice(openEnd + 1) + "</g>";
-      }
-    }
-    return '<svg x="' + x + '" y="' + y + '" width="' + size + '" height="' + size + '" viewBox="0 0 20 20" color="' + color + '">' + trimmed + "</svg>";
-  }
-
-  function svgTextLines(x, y, lines, size, weight, fill, anchor, lineHeight) {
-    if (!lines || lines.length === 0) return "";
-    const lh = lineHeight || Math.round(size * 1.38);
-    const tspans = lines.map((line, idx) => '<tspan x="' + x + '" dy="' + (idx === 0 ? 0 : lh) + '">' + esc(line) + "</tspan>").join("");
-    return '<text x="' + x + '" y="' + y + '" text-anchor="' + (anchor || "start") + '" font-size="' + size + '" font-weight="' + weight + '" fill="' + fill + '">' + tspans + "</text>";
-  }
-
-  function svgPill(x, y, label, bg, ink, border) {
-    const w = Math.ceil(textWidth(label, 11.5) + 14);
-    const strokeAttr = border ? ' stroke="' + border + '" stroke-width="1"' : "";
-    return {
-      width: w,
-      svg: '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="20" rx="5" fill="' + bg + '"' + strokeAttr + "/>" +
-        '<text x="' + (x + w / 2) + '" y="' + (y + 14) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="' + ink + '">' + esc(label) + "</text>"
-    };
-  }
-
-  function arrowMarker(id, fill) {
-    return '<marker id="' + id + '" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2 z" fill="' + fill + '"/></marker>';
-  }
-
-  function hasContractLink(node) {
-    const v = node.verification || {};
-    return Boolean(v.hasOwnContract || node.contractModule || (node.primaryOpenId && (node.primaryOpenId.startsWith("contract:") || node.primaryOpenId.startsWith("box:"))));
-  }
-
-  function hasTheoryLink(node) {
-    return Boolean(node.kind === "theory" || (node.primaryOpenId && node.primaryOpenId.startsWith("theory:")));
-  }
-
-  function nodeBadgeSpec(node) {
-    const v = node.verification;
-    if (!v) return null;
-    const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
-    if (hasRealViolation) return { label: T.statusViolation, bg: "#fef2f2", ink: "#b91c1c" };
-    if (v.diagnosticErrorCount > 0) return { label: T.statusFixNeeded, bg: "#fffbeb", ink: "#92400e" };
-    if (v.status === "warning" || v.diagnosticWarningCount > 0) return { label: T.statusReview, bg: "#fffbeb", ink: "#92400e" };
-    if (hasTheoryLink(node) && v.status === "verified") return { label: "✓ " + T.statusTheory, bg: "#f0fdf4", ink: "#166534" };
-    if (hasTheoryLink(node)) return { label: T.statusTheory, bg: "#f5f3ff", ink: "#5b21b6" };
-    if (hasContractLink(node) && v.status === "verified") return { label: "✓ " + T.statusContract, bg: "#f0fdf4", ink: "#166534" };
-    if (hasContractLink(node)) return { label: T.statusContract, bg: "#fff7ed", ink: "#9a3412" };
-    if (v.status === "verified" && v.wiringPassCount > 0) return { label: "✓ " + T.statusVerified, bg: "#f0fdf4", ink: "#166534" };
-    if (v.status === "pending" && v.wiringModules && v.wiringModules.length > 0) return { label: T.statusPending, bg: "#f4f4f5", ink: "#52525b" };
-    return null;
-  }
-
-  const scene = diagram.scene;
-  const tierBands = scene.tierBands || [];
-  const frames = (scene.frames || []).filter((f) => visibleInPatch(f.patch, patchMode));
-  const groups = (scene.groups || []).filter((g) => visibleInPatch(g.patch, patchMode));
-  const nodes = (scene.nodes || []).filter((n) => visibleInPatch(n.patch, patchMode));
-  const edges = (scene.edges || []).filter((e) => visibleInPatch(e.patch, patchMode));
-
-  const stageW = Math.max(scene.width || 640, 640);
-  const width = Math.max(stageW, 760);
-  const offsetX = Math.max(0, Math.floor((width - stageW) / 2));
-  const descLines = diagram.description ? wrapLines(diagram.description, width - 56, 13) : [];
-  const headerH = 48 + (descLines.length > 0 ? descLines.length * 18 + 8 : 0);
-  const sceneH = scene.height || 480;
-  const totalH = headerH + sceneH + 16;
-
-  const defs =
-    "<defs>" +
-    '<pattern id="wb-dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1" fill="#171717" fill-opacity="0.11"/></pattern>' +
-    arrowMarker("wb-arr-default", "#64748b") +
-    arrowMarker("wb-arr-removed", "#a21caf") +
-    arrowMarker("wb-arr-added", "#0e7490") +
-    "</defs>";
-
-  const tiersSvg = tierBands.map((band) =>
-    '<g data-tier="' + esc(band.tier) + '">' +
-      '<rect x="' + band.x + '" y="' + band.y + '" width="' + band.width + '" height="' + band.height + '" rx="14" fill="#eff1f4" fill-opacity="0.62" stroke="#171717" stroke-opacity="0.14" stroke-dasharray="5 4"/>' +
-      '<text x="' + (band.x + 14) + '" y="' + (band.y + 24) + '" font-size="12" font-weight="600" fill="#5c5c66">' + esc(band.label) + "</text>" +
-    "</g>"
-  ).join("");
-
-  const framesSvg = frames.map((frame) => {
-    let fill = "#eff1f4";
-    let fillOp = ' fill-opacity="0.78"';
-    let stroke = "#171717";
-    let strokeOp = ' stroke-opacity="0.14"';
-    let sw = "1.5";
-    let dash = frame.patch === "before" || frame.patch === "after" ? ' stroke-dasharray="6 4"' : "";
-    if (frame.patch === "removed") {
-      fill = "#fdf4ff"; fillOp = ""; stroke = "#a21caf"; strokeOp = ""; sw = "2";
-    } else if (frame.patch === "added") {
-      fill = "#ecfeff"; fillOp = ""; stroke = "#0e7490"; strokeOp = ""; sw = "2";
-    } else if (frame.untrusted) {
-      fill = "#fdf2ef"; fillOp = ""; stroke = "#b5523b"; strokeOp = ""; dash = ' stroke-dasharray="6 4"';
-    } else if (frame.tintIndex !== null && frame.tintIndex !== undefined) {
-      const tint = FRAME_TINTS[frame.tintIndex % FRAME_TINTS.length];
-      fill = tint.bg; fillOp = ""; stroke = tint.stroke; strokeOp = ""; dash = ' stroke-dasharray="6 4"';
-    }
-    const headY = frame.patch && frame.headerRect ? frame.headerRect.y : frame.y + 10;
-    const meta = frame.technology ? frame.kindLabel + " · " + frame.technology : frame.kindLabel;
-    let cursorX = frame.x + 14;
-    let headerParts = '<text x="' + cursorX + '" y="' + (headY + 15) + '" font-size="13" font-weight="600" fill="#171717">' + esc(frame.title) + "</text>";
-    cursorX += Math.ceil(textWidth(frame.title, 13)) + 10;
-    if (meta) {
-      headerParts += '<text x="' + cursorX + '" y="' + (headY + 15) + '" font-size="12" fill="#5c5c66">' + esc(meta) + "</text>";
-      cursorX += Math.ceil(textWidth(meta, 12)) + 8;
-    }
-    if (frame.untrusted) {
-      const p = svgPill(cursorX, headY, T.untrusted, "#fae5df", "#991b1b");
-      headerParts += p.svg;
-      cursorX += p.width + 6;
-    }
-    for (const tag of frame.tags || []) {
-      if (tag === "untrusted") continue;
-      const p = svgPill(cursorX, headY, "#" + tag, "#f1f2f4", "#4a4a52", "#d4d4d8");
-      headerParts += p.svg;
-      cursorX += p.width + 6;
-    }
-    if (frame.patch === "removed" || frame.patch === "added") {
-      const p = svgPill(cursorX, headY, frame.patch === "removed" ? T.patchRemoved : T.patchAdded, frame.patch === "removed" ? "#a21caf" : "#0e7490", "#ffffff");
-      headerParts += p.svg;
-    }
-    const noteLines = frame.kind === "deploymentNode" && frame.description ? wrapLines(frame.description, 400, 12) : [];
-    const noteSvg = noteLines.length > 0 ? svgTextLines(frame.x + 14, headY + 34, noteLines, 12, "400", "#5c5c66", "start", 17) : "";
-    const idAttr = frame.hitId ? ' id="' + esc(frame.hitId) + '"' : "";
-    return "<g" + idAttr + ' data-frame-id="' + esc(frame.id) + '" data-node="' + esc(frame.id) + '"' + patchAttr(frame.patch) + ">" +
-      '<rect x="' + frame.x + '" y="' + frame.y + '" width="' + frame.width + '" height="' + frame.height + '" rx="14" fill="' + fill + '"' + fillOp + ' stroke="' + stroke + '"' + strokeOp + ' stroke-width="' + sw + '"' + dash + "/>" +
-      headerParts + noteSvg + "</g>";
-  }).join("");
-
-  const groupsSvg = groups.map((g) =>
-    '<g data-group="' + esc(g.id) + '"' + patchAttr(g.patch) + ">" +
-      '<rect x="' + g.x + '" y="' + g.y + '" width="' + g.width + '" height="' + g.height + '" rx="12" fill="#171717" fill-opacity="0.024" stroke="#171717" stroke-opacity="0.14" stroke-dasharray="5 4"/>' +
-      '<rect x="' + (g.x + 11) + '" y="' + (g.y + 7) + '" width="' + Math.ceil(textWidth(g.name, 12) + 16) + '" height="20" rx="5" fill="#ffffff" stroke="#171717" stroke-opacity="0.10"/>' +
-      '<text x="' + (g.x + 19) + '" y="' + (g.y + 21) + '" font-size="12" font-weight="600" fill="#4a4a52">' + esc(g.name) + "</text>" +
-    "</g>"
-  ).join("");
-
-  const edgesSvg = edges.map((edge) => {
-    const d = edge.pathD || polylinePathD(edge.points);
-    const stroke = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#64748b";
-    const sw = edge.patch === "removed" || edge.patch === "added" ? "2.2" : "1.6";
-    const dash = edge.dashed ? ' stroke-dasharray="5 4"' : "";
-    const marker = edge.patch === "removed" ? "url(#wb-arr-removed)" : edge.patch === "added" ? "url(#wb-arr-added)" : "url(#wb-arr-default)";
-    return '<g data-edge="' + edge.index + '" data-source="' + esc(edge.source) + '" data-target="' + esc(edge.target) + '"' + patchAttr(edge.patch) + ">" +
-      '<path d="' + esc(d) + '" fill="none" stroke="' + stroke + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"' + dash + ' marker-end="' + marker + '"/>' +
-    "</g>";
-  }).join("");
-
-  const nodesSvg = nodes.map((node) => {
-    const isRemoved = node.patch === "removed";
-    const isAdded = node.patch === "added";
-    const cardFill = isRemoved ? "#fdf4ff" : isAdded ? "#ecfeff" : node.kind === "external" ? "#eaecef" : "#ffffff";
-    const cardStroke = isRemoved ? "#a21caf" : isAdded ? "#0e7490" : "#d4d4d8";
-    const sw = isRemoved || isAdded ? "2" : "1.5";
-    const dash = node.patch === "before" || node.patch === "after" ? ' stroke-dasharray="5 4"' : "";
-    let shapeSvg = "";
-    if (node.kind === "store") {
-      const ry = 10;
-      const pad = 1.5;
-      const x0 = node.x + pad;
-      const x1 = node.x + node.width - pad;
-      const rx = (x1 - x0) / 2;
-      const cx = node.x + node.width / 2;
-      const topY = node.y + ry + pad;
-      const botY = node.y + node.height - ry - pad;
-      const capFill = isRemoved ? "#fae8ff" : isAdded ? "#cffafe" : "#f4f5f7";
-      const bodyD = "M " + x0 + " " + topY + " L " + x0 + " " + botY + " A " + rx + " " + ry + " 0 0 0 " + x1 + " " + botY + " L " + x1 + " " + topY + " A " + rx + " " + ry + " 0 0 0 " + x0 + " " + topY + " Z";
-      shapeSvg = '<path d="' + bodyD + '" fill="' + cardFill + '" stroke="' + cardStroke + '" stroke-width="' + sw + '"' + dash + "/>" +
-        '<ellipse cx="' + cx + '" cy="' + topY + '" rx="' + rx + '" ry="' + ry + '" fill="' + capFill + '" stroke="' + cardStroke + '" stroke-width="' + sw + '"' + dash + "/>";
-    } else {
-      shapeSvg = '<rect x="' + node.x + '" y="' + node.y + '" width="' + node.width + '" height="' + node.height + '" rx="10" fill="' + cardFill + '" stroke="' + cardStroke + '" stroke-width="' + sw + '"' + dash + "/>";
-    }
-    if (node.kind === "person") {
-      const cx = node.x + node.width / 2;
-      const cy = node.y - 2;
-      shapeSvg += '<circle cx="' + cx + '" cy="' + cy + '" r="17" fill="#ffffff" stroke="' + cardStroke + '" stroke-width="1.5"/>' +
-        placeSvgFragment(ACTOR_AVATAR, cx - 9, cy - 9, 18, "#4a4a52");
-    }
-    let patchSvg = "";
-    if (isRemoved || isAdded) {
-      const label = isRemoved ? T.patchRemoved : T.patchAdded;
-      const pw = Math.ceil(textWidth(label, 11) + 14);
-      const px = node.x + node.width - pw - 10;
-      const py = node.y - 10;
-      patchSvg = '<rect x="' + px + '" y="' + py + '" width="' + pw + '" height="18" rx="9" fill="' + (isRemoved ? "#a21caf" : "#0e7490") + '"/>' +
-        '<text x="' + (px + pw / 2) + '" y="' + (py + 13) + '" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">' + esc(label) + "</text>";
-    }
-    const padX = node.kind === "store" ? 16 : 12;
-    let innerY = node.y + (node.kind === "store" ? 26 : node.kind === "person" ? 19 : 10);
-    const innerW = node.width - padX * 2;
-    let pillsSvg = "";
-    const hasDrill = Boolean(node.drillViewId);
-    const badge = nodeBadgeSpec(node);
-    if (hasDrill || badge) {
-      if (hasDrill) pillsSvg += svgPill(node.x + padX, innerY, T.drillButton, "#eff6ff", "#1e40af").svg;
-      if (badge) {
-        const bw = Math.ceil(textWidth(badge.label, 11.5) + 14);
-        pillsSvg += svgPill(node.x + node.width - padX - bw, innerY, badge.label, badge.bg, badge.ink).svg;
-      }
-      innerY += 25;
-    }
-    let titleX = node.x + padX;
-    let iconSvg = "";
-    if (node.kind !== "person") {
-      const fallback = FALLBACK_ICONS[node.kind] || FALLBACK_ICONS.component;
-      iconSvg = placeSvgFragment(node.iconSvg || fallback, titleX, innerY + 1, 18, "#4a4a52");
-      titleX += 25;
-    }
-    const titleSvg = '<text x="' + titleX + '" y="' + (innerY + 15) + '" font-size="14" font-weight="600" fill="#171717">' + esc(node.title) + "</text>";
-    innerY += 23;
-    const descLinesNode = node.description ? wrapLines(node.description, innerW, 12) : [];
-    const descSvg = descLinesNode.length > 0 ? svgTextLines(node.x + padX, innerY + 12, descLinesNode, 12, "400", "#4a4a52", "start", 16) : "";
-    const kindMeta = node.technology ? node.kindLabel + " · " + node.technology : node.kindLabel;
-    const kindY = node.y + node.height - (node.kind === "store" ? 14 : 10);
-    const kindSvg = '<text x="' + (node.x + padX) + '" y="' + kindY + '" font-size="12" fill="#5c5c66">' + esc(kindMeta) + "</text>";
-    const idAttr = node.hitId ? ' id="' + esc(node.hitId) + '"' : "";
-    return "<g" + idAttr + ' data-node="' + esc(node.id) + '" data-kind="' + esc(node.kind) + '"' + patchAttr(node.patch) + ">" +
-      shapeSvg + patchSvg + pillsSvg + iconSvg + titleSvg + descSvg + kindSvg + "</g>";
-  }).join("");
-
-  const labelsSvg = edges.map((edge) => {
-    if (!edge.label) return "";
-    const rawText = edge.isLowerRefinement ? edge.label + " (" + T.edgeLower + ")" : edge.label;
-    const maxW = edge.labelRect ? Math.max(120, edge.labelRect.width - 14) : 168;
-    const lines = wrapLines(rawText, maxW, 12);
-    const boxW = edge.labelRect ? edge.labelRect.width : Math.ceil(Math.max(...lines.map((l) => textWidth(l, 12))) + 16);
-    const boxH = edge.labelRect ? Math.max(edge.labelRect.height, lines.length * 16 + 8) : lines.length * 16 + 8;
-    const center = edge.labelRect
-      ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
-      : polylineMidpoint(edge.points);
-    const rx = Math.round(center.x - boxW / 2);
-    const ry = Math.round(center.y - boxH / 2);
-    const stroke = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#d4d4d8";
-    const ink = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#4a4a52";
-    const idAttr = edge.hitId ? ' id="' + esc(edge.hitId) + '"' : "";
-    return "<g" + idAttr + ' data-edge="' + edge.index + '"' + patchAttr(edge.patch) + ">" +
-      '<rect x="' + rx + '" y="' + ry + '" width="' + boxW + '" height="' + boxH + '" rx="11" fill="#ffffff" fill-opacity="0.96" stroke="' + stroke + '"/>' +
-      svgTextLines(rx + boxW / 2, ry + 16, lines, 12, "500", ink, "middle", 16) +
-    "</g>";
-  }).join("");
-
-  const headerSvg =
-    '<rect width="' + width + '" height="' + headerH + '" fill="#ffffff"/>' +
-    '<line x1="0" y1="' + headerH + '" x2="' + width + '" y2="' + headerH + '" stroke="#171717" stroke-opacity="0.10"/>' +
-    '<text x="28" y="30" font-size="18" font-weight="600" fill="#171717">' + esc(diagram.title) + "</text>" +
-    (descLines.length > 0 ? svgTextLines(28, 52, descLines, 13, "400", "#4a4a52", "start", 18) : "");
-
-  return '<svg xmlns="http:/' + '/www.w3.org/2000/svg" width="' + width + '" height="' + totalH + '" viewBox="0 0 ' + width + " " + totalH + '" font-family="' + SVG_FONT + '" font-size="14">' +
-    defs +
-    '<rect width="' + width + '" height="' + totalH + '" fill="#f7f7f8"/>' +
-    '<rect y="' + headerH + '" width="' + width + '" height="' + (sceneH + 16) + '" fill="url(#wb-dots)"/>' +
-    headerSvg +
-    '<g transform="translate(' + offsetX + "," + headerH + ')">' + tiersSvg + framesSvg + groupsSvg + edgesSvg + nodesSvg + labelsSvg + "</g>" +
-  "</svg>";
+export function serializeSceneSvg(
+  diagram: SvgSceneInput,
+  locale: Locale = "zh",
+  patchMode: PatchViewMode | null = null,
+): string {
+  return exportSceneSvgCore(diagram, patchMode, svgExporterConfig(locale));
 }
-`;
+
+export function sceneSvgExporterJs(locale: Locale): string {
+  const cfgJson = JSON.stringify(svgExporterConfig(locale)).replaceAll("</", "<\\/");
+  return [
+    `const __ssotSvgCfg = ${cfgJson};`,
+    `const __ssotExportSceneSvgCore = ${exportSceneSvgCore.toString()};`,
+    `function exportSceneSvg(diagram, patchMode) { return __ssotExportSceneSvgCore(diagram, patchMode, __ssotSvgCfg); }`,
+  ].join("\n");
 }

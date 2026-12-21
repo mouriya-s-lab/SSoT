@@ -463,14 +463,42 @@ const LOWER_VERIFY_CARDS = new Set([
 ]);
 
 const REQUIRED_CLAUSES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
-  ["skills/ssot/SKILL.md", ["减法优先", "严禁凭模块头自写承诺", "无关处留白", "禁判漏约束"]],
+  [
+    "skills/ssot/SKILL.md",
+    [
+      "减法优先",
+      "严禁凭模块头自写承诺",
+      "无关处留白",
+      "禁判漏约束",
+      "严禁主次倒置",
+      "防黑盒坍缩",
+      "严禁用 `ssot render` 盲审静态图或散文流水账页替代 `ssot serve`",
+      "严禁绕过 `ssot explain`",
+    ],
+  ],
   ["skills/ssot/agents/ssot-reviewer.md", ["双向反过度建模", "减法准入审查", "严禁凭模块头自写承诺", "严禁逼迫加码"]],
-  ["skills/ssot-verify-structure/SKILL.md", ["不过度下钻与防膨胀", "判 `阻塞`", "严禁要求继续拆分"]],
+  ["skills/ssot/agents/ssot-hotspot.md", ["核心内核子目录定向补跑", "ssot hotspots <子路径>"]],
+  ["skills/ssot-migrate/SKILL.md", ["主从定界（防主次倒置）与单体主容器防坍缩", "严禁跳过主容器只给外挂 `store` 建契约"]],
+  ["skills/ssot-iterate/SKILL.md", ["单体主容器粗粒度展开与主从分立（防黑盒坍缩）", "防单容器黑盒坍缩"]],
+  ["skills/ssot-c4/SKILL.md", ["主从定界与默认深度", "防主容器坍缩为单框黑盒"]],
+  [
+    "skills/ssot-verify-structure/SKILL.md",
+    ["不过度下钻与防膨胀", "判 `阻塞`", "严禁要求继续拆分", "严禁主次倒置", "单体主容器黑盒坍缩"],
+  ],
   ["skills/ssot-verify-theory/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁脱离"]],
   ["skills/ssot-verify-contract/SKILL.md", ["准入与不过度建模", "严禁凭模块头自写承诺", "判 `阻塞`", "严禁臆造边缘场景"]],
   ["skills/ssot-verify-behavior/SKILL.md", ["准入与不过度建模", "单契约", "判 `阻塞`", "严禁脱离需求"]],
   ["skills/ssot/references/glossary.md", ["11 类", "`ssot render` 仅导出前两类 C4 架构图"]],
-  ["skills/ssot/references/serve-and-explain.md", ["仅在形式切片通过盲审后", "仅限 `ssot-verify-structure`"]],
+  [
+    "skills/ssot/references/serve-and-explain.md",
+    [
+      "仅在形式切片通过盲审后",
+      "仅限 `ssot-verify-structure`",
+      "严禁用 `ssot render` 盲审静态导出图或另建散文流水账页面顶替 `ssot serve`",
+      "严禁绕过 `ssot explain`",
+    ],
+  ],
+  ["skills/ssot/references/theory-rationale.md", ["主从定界与单体主容器防黑盒坍缩"]],
 ]);
 
 function parseLines(content: string): ParsedLine[] {

@@ -5,7 +5,7 @@
 ## SERVE-1 实时预览与生命周期
 
 > [!WARNING]
-> **隔离红线：** 严禁任何隔离子代理（`ssot:reviewer`、`ssot:reader`、`ssot:hotspot`）启动或重启 `ssot serve`；预览终端仅由主会话统一管理。
+> **隔离与正规呈现红线：** 严禁任何隔离子代理（`ssot:reviewer`、`ssot:reader`、`ssot:hotspot`）启动或重启 `ssot serve`；预览终端仅由主会话统一管理。面向用户交付或展示 SSoT 设计时，必须且仅能通过同步 `explain/` 后的主会话 `ssot serve` 交互工作台呈现，严禁用 `ssot render` 盲审静态导出图或另建散文流水账页面顶替 `ssot serve`。
 
 ### 主会话预览常开生命周期
 
@@ -64,7 +64,7 @@
 
 ## SERVE-4 呈现前讲解与 Gherkin 同步程序
 
-仅在准备面向用户启动或刷新交互页面前，按以下顺序同步讲解：
+准备面向用户启动、刷新或交付交互页面前，必须按以下顺序完成 `ssot explain`（`check` → `write` → `prune`）与 `ssot serve` 闭环，严禁绕过 `ssot explain` 交付未同步讲解的页面，也严禁用静态盲审图或散文流水账页面替代交互页面：
 
 1. **检查讲解状态**（快速编译，不跑模拟或 QuickCheck）：
    ```bash

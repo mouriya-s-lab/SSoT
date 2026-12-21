@@ -925,7 +925,7 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         }
         return { kind: entry.status, traces, ms: entry.ms };
       }
-      return { kind: "failed", status: parsed.status ?? "无状态", errors, ms };
+      return { kind: "failed", status: parsed.status ?? "missing-status", errors, ms };
     };
     if (fastKey === null && cacheEnabled() && opts.deadlineMs >= 600_000) {
       cachedPayloadBase = stringifyRustPayload(rt, payloadBase);
@@ -1031,10 +1031,10 @@ function declKind(d: Declaration): DeclKind | null {
         case "nondet":
           return d.qualifier;
         default:
-          throw new Error(`Quint 返回了未知的定义修饰 ${d.qualifier}`);
+          throw new Error(`Quint returned unknown definition qualifier ${d.qualifier}`);
       }
     default:
-      return null; // import / export / instance 不是声明。
+      return null;
   }
 }
 
@@ -1252,13 +1252,12 @@ export async function compileBehavior(
     return e ? quintPosition({ source: map.sourceIndex[e[0]]!, start: e[1] }, mapFile) : null;
   };
 
-  // 定义 id → 所在模块。
   const ownerOf = new Map<number, string>();
   for (const m of c.modules) for (const d of m.declarations) ownerOf.set(d.id, m.name);
   const table = c.table;
   const self = c.modules.find((m) => m.name === moduleName);
   if (!self) {
-    const diagnostics = [diag("compile.quint", global, { file: mapFile(file), line: 1, col: 1 }, `行为文件里没有与文件名同名的模块 ${moduleName}`)];
+    const diagnostics = [diag("compile.quint", global, { file: mapFile(file), line: 1, col: 1 }, `behavior file missing module '${moduleName}' matching filename`)];
     cacheFailedCompile(diagnostics);
     return { kind: "failed", diagnostics };
   }
@@ -1296,7 +1295,7 @@ export async function compileBehavior(
       return null;
     }
     const name = map.map[String(d.id)], body = map.map[String(expr.id)];
-    if (!name || !body) throw new Error(`Quint 源码映射缺少 ${moduleName} 的声明 ${d.name ?? d.id}`);
+    if (!name || !body) throw new Error(`Quint source map missing declaration ${d.name ?? d.id} in ${moduleName}`);
     if (mainNorm !== null) {
       const nc = mainNorm.origToCode.get(name[1].line + 1);
       const ec = mainNorm.origToCode.get(body[2].line + 1);

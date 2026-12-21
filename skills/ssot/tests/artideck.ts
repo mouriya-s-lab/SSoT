@@ -1,5 +1,6 @@
 import { mkdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 
 interface Envelope {
   readonly outcome: string;
@@ -38,6 +39,21 @@ export function artideckIsolation(root: string): ArtideckIsolation {
     XDG_CONFIG_HOME: join(root, "config"),
   };
   for (const dir of Object.values(isolation)) mkdirSync(dir, { recursive: true });
+  return isolation;
+}
+
+export function isolationFromEnv(): ArtideckIsolation {
+  const read = (key: keyof ArtideckIsolation): string => {
+    const value = process.env[key];
+    if (value === undefined || value === "") {
+      throw new Error(`${key} 未设置：启动 ssot serve 的测试只能经 skills/ssot/tests/run.ts 运行，它为本次运行准备隔离的 Artideck hub 并在收尾注销登记的项目`);
+    }
+    return value;
+  };
+  const isolation = { RYUGI_SERVER_HOME: read("RYUGI_SERVER_HOME"), RYUGI_RUNTIME_DIR: read("RYUGI_RUNTIME_DIR"), XDG_CONFIG_HOME: read("XDG_CONFIG_HOME") };
+  if (resolve(isolation.RYUGI_SERVER_HOME) === join(homedir(), ".artideck", "server")) {
+    throw new Error(`RYUGI_SERVER_HOME 指向本机真实的 Artideck hub（${isolation.RYUGI_SERVER_HOME}），测试不得向它登记项目`);
+  }
   return isolation;
 }
 

@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFil
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { withTempDir } from "../../scripts/src/tempdir";
+import { isolationFromEnv } from "../artideck";
 import { onShutdown } from "../shutdown";
 import { scratchRoot } from "../git-scratch";
 
@@ -95,7 +96,8 @@ async function until(ready: () => boolean | Promise<boolean>, ms: number, failur
 }
 
 function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render", design: string, extra: readonly string[] = [], env?: Readonly<Record<string, string>>) {
-  const proc = Bun.spawn(["bun", SSOT, command, design, ...extra], { detached: true, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: env === undefined ? undefined : { ...process.env, ...env } });
+  const isolation = command === "serve" ? isolationFromEnv() : {};
+  const proc = Bun.spawn(["bun", SSOT, command, design, ...extra], { detached: true, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env, ...isolation } });
   const chunks: string[] = [];
   async function collect(stream: ReadableStream<Uint8Array>) {
     const decoder = new TextDecoder();

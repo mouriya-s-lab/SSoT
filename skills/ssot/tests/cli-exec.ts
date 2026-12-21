@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { captureIo } from "../scripts/src/io";
 import { runMain } from "../scripts/ssot";
+import { isolationFromEnv } from "./artideck";
 
 export const SSOT = join(import.meta.dir, "..", "scripts", "ssot.ts");
 
@@ -64,6 +65,7 @@ export interface StartedServe {
 }
 
 export function startSsotServe(args: readonly string[], options?: { readonly env?: Record<string, string | undefined>; readonly forceSubprocess?: boolean }): StartedServe {
+  const isolation = isolationFromEnv();
   const canInProcess =
     process.env.SSOT_IN_PROCESS === "1" &&
     options?.forceSubprocess !== true &&
@@ -99,7 +101,7 @@ export function startSsotServe(args: readonly string[], options?: { readonly env
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    env: options?.env ? { ...process.env, ...options.env } : undefined,
+    env: { ...process.env, ...options?.env, ...isolation },
   });
   const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
     const decoder = new TextDecoder();

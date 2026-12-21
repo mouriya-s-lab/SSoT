@@ -740,14 +740,6 @@ function createCanvasController(ctx) {
     stageEl.classList.remove("dense-quiet");
 
     if (!activeScene) {
-      if (diagram && diagram.content && diagram.content.kind === "svg") {
-        sceneSize = { width: diagram.content.width || 960, height: diagram.content.height || 640 };
-        stageEl.style.width = sceneSize.width + "px";
-        stageEl.style.height = sceneSize.height + "px";
-        layerEdges.innerHTML = diagram.content.svg;
-        if (views.has(diagram.id)) applyTransform();
-        else fitScene(false);
-      }
       return;
     }
 
@@ -782,6 +774,9 @@ function createCanvasController(ctx) {
       div.style.width = frame.width + "px";
       div.style.height = frame.height + "px";
 
+      if (frame.tintIndex !== null && frame.tintIndex !== undefined && !frame.untrusted) {
+        div.dataset.tint = String(frame.tintIndex % 4);
+      }
       const upId = frame.stepUpViewId && ctx.byId && ctx.byId.has(frame.stepUpViewId) ? frame.stepUpViewId : null;
       const upTarget = upId ? ctx.byId.get(upId) : null;
       const upBtnHtml = upId
@@ -791,6 +786,13 @@ function createCanvasController(ctx) {
       const untrustedHtml = frame.untrusted
         ? '<span class="wb-untrusted-pill">' + ic.alert + "<span>${dq(t.untrusted)}</span></span>"
         : "";
+      const extraTagsHtml = (frame.tags || [])
+        .filter((tag) => tag !== "untrusted")
+        .map((tag) => '<span class="wb-frame-tag">#' + esc(tag) + "</span>")
+        .join("");
+      const frameDescHtml = frame.kind === "deploymentNode" && frame.description
+        ? '<div class="wb-frame-desc">' + esc(frame.description) + "</div>"
+        : "";
 
       const headTop = frame.patch && frame.headerRect ? ' style="top:' + (frame.headerRect.y - frame.y - 2) + 'px"' : "";
       div.innerHTML =
@@ -799,7 +801,9 @@ function createCanvasController(ctx) {
           '<button type="button" class="wb-frame-title-btn" data-frame-select="' + esc(frame.id) + '">' + esc(frame.title) + "</button>" +
           (metaText ? '<span class="wb-frame-meta">' + esc(metaText) + "</span>" : "") +
           untrustedHtml +
+          extraTagsHtml +
           patchTagHtml(frame.patch) +
+          frameDescHtml +
         "</div>";
       layerFrames.appendChild(div);
       frameElById.set(frame.id, div);

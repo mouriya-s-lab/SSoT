@@ -57,7 +57,7 @@ const KIND_META: Readonly<Record<C4NodeKind, { readonly notation: string; readon
   person: { notation: "Person", color: "#1d5bbf" },
   system: { notation: "Software System", color: "#1d5bbf" },
   external: { notation: "External Software System", color: "#5c5c66" },
-  container: { notation: "Container", color: "#1e5fa8" },
+  container: { notation: "Container", color: "#1d5bbf" },
   store: { notation: "Container: Data Store", color: "#15803d" },
   component: { notation: "Component", color: "#0f766e" },
   deploymentNode: { notation: "Deployment Node", color: "#52525b" },
@@ -404,10 +404,14 @@ export interface Size {
 
 export const PATCH_SLOT_GAP = 32;
 
-export const c4CardSize = (kind: C4NodeKind): Size => ({
-  width: C4_CARD_WIDTH,
-  height: kind === "store" ? C4_STORE_HEIGHT : kind === "person" ? C4_PERSON_HEIGHT : C4_CARD_HEIGHT,
-});
+export const c4CardSize = (node: { readonly kind: C4NodeKind; readonly description?: string }): Size => {
+  const base = node.kind === "store" ? C4_STORE_HEIGHT : node.kind === "person" ? C4_PERSON_HEIGHT : C4_CARD_HEIGHT;
+  const desc = node.description?.trim() ?? "";
+  if (desc === "") return { width: C4_CARD_WIDTH, height: base };
+  const innerWidth = node.kind === "store" ? C4_CARD_WIDTH - 32 : C4_CARD_WIDTH - 24;
+  const extra = Math.max(0, sizedWrap(desc, innerWidth, 12).length - 2) * 17;
+  return { width: C4_CARD_WIDTH, height: base + extra };
+};
 
 export const layerCardSize = (tier: LayerTier): Size => ({
   width: LAYER_CARD_WIDTH,
@@ -656,7 +660,7 @@ export function c4TrivialPlan(diagram: C4Diagram, decor: C4Decor): C4Plan {
     layoutGroups: diagram.groups,
     cards: diagram.nodes
       .filter((n) => !n.boundary)
-      .map((n) => ({ decor: present(decor.leaves, n.id), layoutId: n.id, offsetX: 0, size: c4CardSize(n.kind), patch: null })),
+      .map((n) => ({ decor: present(decor.leaves, n.id), layoutId: n.id, offsetX: 0, size: c4CardSize(n), patch: null })),
     frames: diagram.nodes
       .filter((n) => n.boundary)
       .sort((a, b) => depth(a.id) - depth(b.id))

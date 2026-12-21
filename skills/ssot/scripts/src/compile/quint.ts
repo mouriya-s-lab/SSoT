@@ -61,20 +61,14 @@ export interface QuintDecl {
   readonly name: string;
   readonly kind: DeclKind;
   readonly at: Position | null;
-  /** 声明里引用到的生成模块（经 Call 变体或该模块的类型构造子）。 */
   readonly modules: readonly string[];
-  /** References resolved by the compiler to declarations in this runnable module. */
   readonly references: readonly string[];
-  /** Integer literal expression, without evaluating arbitrary definitions. */
   readonly intLiteral: number | null;
   readonly strings: readonly string[] | null;
   readonly alias: string | null;
   readonly varKind: string | null;
-  /** 变量声明的类型解析到的生成类型（模块、类型名）；不是生成类型时为 null。 */
   readonly varType: { readonly module: string; readonly name: string } | null;
-  /** 变量的类型是 contract::Call。 */
   readonly isCallVar: boolean;
-  /** 声明的原文与紧贴其上的 `//` 注释；没有表达式的声明（var、typedef 等）为 null。 */
   readonly source: DeclSource | null;
 }
 

@@ -121,8 +121,9 @@ export function verifyDesignLinks(): Promise<Verdict> {
       await ssot(["gen", tracked]);
       for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) git(tracked, args);
       addLinks(tracked);
-      const changes = await ssot(["changes", tracked, "--base", "HEAD"]);
-      ok(changes.code === 0 && changes.out.includes("之后 VDM 定义没有改动"), `它们不影响 changes：\n${changes.out}`);
+      const changes = await ssot(["changes", tracked, "--base", "HEAD", "--json"]);
+      const changesPayload: unknown = JSON.parse(changes.out);
+      ok(changes.code === 0 && Array.isArray(changesPayload) && changesPayload.length === 0, `symlinks do not affect changes:\n${changes.out}`);
     } finally {
       for (const dir of [clean, linked, tracked]) rmSync(dir, { recursive: true, force: true });
     }
@@ -212,30 +213,30 @@ const seed: readonly Edit[] = LITERAL.map((file) => ({ file, find: null, replace
 const touch: readonly Edit[] = LITERAL.map((file) => ({ file, find: "one", replace: "two" }));
 const variants: readonly Edit[] = ["strict", "loose"].map((reading) => ({ file: `contract/shop.api@${reading}.vdmsl`, find: null, replace: API }));
 
-const LISTED = LITERAL.map((file) => `base 作用域 index 之外的改动：${file}：不是三种载体的文件 → 不属于任何切片`);
+const LISTED = LITERAL.map((file) => `guard: out-of-view change since HEAD: ${file} (`);
 
 export const mutations: readonly FixtureMutation[] = [
   {
     id: "base-literal-at-names",
     expect: "-",
-    description: "check --base：名字含 @ 的非源文件（同目录有同基名文件，或在载体目录里但扩展名不是载体扩展名）按原文件名列为非载体文件，不推出解释",
+    description: "check --guard-base lists non-source @ filenames verbatim as unassigned without inferring precisifications",
     baseline: { design: "base", committed: seed, removed: [] },
     edits: touch,
-    args: ["--scope", "index", "--base", "HEAD"],
+    args: ["--view", "index", "--guard-base", "HEAD"],
     regen: false,
     expectPass: true,
-    outputIncludes: LISTED,
-    outputExcludes: ["（全部解释）", "（仅解释"],
+    outputIncludes: [...LISTED, "-> unassigned"],
+    outputExcludes: ["（全部解释）", "（仅解释", "all precisifications"],
   },
   {
     id: "base-literal-at-names-readings",
     expect: "-",
-    description: "check --base --reading：设计已有解释时，名字像别的解释变体的非源文件（notes/a@loose.txt）在 --reading strict 下仍按原文件名列出",
+    description: "check --guard-base --precisification lists non-source @ filenames verbatim even when precisifications exist",
     baseline: { design: "base", committed: [...seed, ...variants], removed: [] },
     edits: touch,
-    args: ["--scope", "index", "--base", "HEAD", "--reading", "strict"],
+    args: ["--view", "index", "--guard-base", "HEAD", "--precisification", "strict"],
     regen: true,
     expectPass: true,
-    outputIncludes: LISTED,
+    outputIncludes: [...LISTED, "-> unassigned"],
   },
 ];

@@ -22,10 +22,6 @@ interface InitOutput {
   readonly table?: Readonly<Record<string, Definition>>;
 }
 
-/**
- * Resolve assignment targets and RHS names from Quint's unflattened, typechecked IR. The IR is the one compileBehavior wrote for
- * the staged file, so it reads this run's freshly generated contract.qnt; a module only reaches here when that typecheck had no errors.
- */
 export async function initialRules(s: Structure, project: VdmProject, behavior: readonly QuintModule[]): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   const owners = elementOfModule(s);
@@ -35,7 +31,7 @@ export async function initialRules(s: Structure, project: VdmProject, behavior: 
     if (stateVars.length === 0) continue;
     const ir = compiledIrOf<InitOutput>(q);
     const self = ir.modules?.find((m) => m.name === q.name);
-    if (!self || !ir.table) throw new Error(`Quint 初态检查缺少 ${q.name} 的类型检查 IR`);
+    if (!self || !ir.table) throw new Error(`Quint init check missing typechecked IR for ${q.name}`);
     const table = ir.table;
     const initialIds = new Map(ir.modules!.flatMap((m) => m.declarations.flatMap((d) => d.name === "initial" ? [[m.name, d.id] as const] : [])));
     const assignments = new Map<number, Expr[]>();
@@ -92,7 +88,7 @@ export async function initialRules(s: Structure, project: VdmProject, behavior: 
       const initial = initialIds.get(module);
       if (values.length > 0 && initial !== undefined && values.every((rhs) => rhs.kind === "name" && table[String(rhs.id)]?.id === initial)) continue;
       diagnostics.push(diag("behavior.init", owners.has(module) ? element(owners.get(module)!) : global, q.decls.find((d) => d.name === "init")?.at ?? null,
-        `${q.name}.init 必须把状态变量 ${variable.name} 直接赋值为 ${module}::initial`));
+        `${q.name}.init must initialize state var ${variable.name} directly to ${module}::initial`));
     }
   }
   return diagnostics;

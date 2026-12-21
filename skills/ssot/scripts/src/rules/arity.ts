@@ -17,7 +17,7 @@ export function arityRules(project: VdmProject, subjectOf: (module: string) => S
           "spec.arity",
           subject,
           vdmPosition(d.location),
-          `${m.name}\`${d.name} 平铺声明了 ${count} 个参数（上限 ${MAX_VDM_PARAMS} 个）：请将相关参数收拢为结构化 record 类型，避免规格难以审阅与证明义务组合爆炸`,
+          `${m.name}\`${d.name} declares ${count} flat parameters (max ${MAX_VDM_PARAMS}); group related parameters into a record type`,
         ));
       }
     }

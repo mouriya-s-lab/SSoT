@@ -5,7 +5,7 @@ import { type VdmDefinition, type VdmModule, vdmPosition } from "../compile/vdm"
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { annotatedReqIds } from "../reqrefs";
 
-const ANSWERERS = ["结构", "理论", "契约", "接线", "代码", "尚未形式化"] as const;
+const ANSWERERS = ["structure", "theory", "contract", "behavior", "code", "unformalized"] as const;
 export type Answerer = (typeof ANSWERERS)[number];
 
 export type Fragment = { readonly kind: "whole" } | { readonly kind: "excerpt"; readonly text: string };
@@ -36,11 +36,41 @@ export interface RequirementsDoc {
 const REQ_LINE = /^- (REQ-\d+) (\S.*)$/;
 const NEAR_MISS_LINE = /^[-*+]\s+REQ(?![A-Za-z])/i;
 const LIST_ITEM_LINE = /^\s+(?:[-*+]|\d+[.)])\s/;
-const ATTRIBUTION_LINE = /^\s+- (全部|「(.+)」)：(.*)$/;
-const ATTRIBUTION_FORMAT = "应为 `- 全部：<回答方>` 或 `- 「<原文片段>」：<回答方>`，冒号用全角 `：`，回答方之间用 `、`";
+const ALLOCATION_PREFIX = /^\s+- (.*)$/;
+const ALLOCATION_FORMAT = `expected '- all: <targets>' or '- "<excerpt>": <targets>'`;
 
 function isAnswerer(s: string): s is Answerer {
   return (ANSWERERS as readonly string[]).includes(s);
+}
+
+function parseAllocationLine(raw: string): { readonly fragment: Fragment; readonly targetsRaw: string } | null {
+  const m = ALLOCATION_PREFIX.exec(raw);
+  if (!m) return null;
+  const rest = m[1]!;
+  if (rest.startsWith("all:")) return { fragment: { kind: "whole" }, targetsRaw: rest.slice("all:".length) };
+  if (!rest.startsWith('"')) return null;
+  let text = "";
+  let i = 1;
+  let closed = false;
+  while (i < rest.length) {
+    const ch = rest[i]!;
+    if (ch === "\\") {
+      if (i + 1 >= rest.length) return null;
+      const next = rest[i + 1]!;
+      text += next === '"' || next === "\\" ? next : ch + next;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      closed = true;
+      i++;
+      break;
+    }
+    text += ch;
+    i++;
+  }
+  if (!closed || text.length === 0 || rest[i] !== ":") return null;
+  return { fragment: { kind: "excerpt", text }, targetsRaw: rest.slice(i + 1) };
 }
 
 interface BodyLine {
@@ -65,23 +95,29 @@ export function parseRequirements(source: string): RequirementsDoc {
     const attributions: Attribution[] = [];
     for (const { line, raw } of owner.body) {
       if (!LIST_ITEM_LINE.test(raw)) continue;
-      const m = ATTRIBUTION_LINE.exec(raw);
-      if (!m) {
-        problems.push({ line, message: `${owner.id} 的归属行格式不对：${ATTRIBUTION_FORMAT}；收到 ${JSON.stringify(raw.trim())}` });
+      const parsed = parseAllocationLine(raw);
+      if (parsed === null) {
+        problems.push({ line, message: `${owner.id}: invalid allocation line; ${ALLOCATION_FORMAT}; got ${JSON.stringify(raw.trim())}` });
         continue;
       }
-      const fragment: Fragment = m[1] === "全部" ? { kind: "whole" } : { kind: "excerpt", text: m[2]! };
-      const names = m[3]!.split("、").map((s) => s.trim());
+      const { fragment, targetsRaw } = parsed;
+      const names = targetsRaw.split(",").map((s) => s.trim());
       const unknown = names.filter((n) => !isAnswerer(n));
       if (names.some((n) => n === "") || unknown.length > 0) {
+        const bad = unknown.filter((n) => n !== "");
+        const detail = bad.length > 0
+          ? `unknown allocation target(s) ${bad.map((n) => `'${n}'`).join(", ")}`
+          : names.every((n) => n === "")
+            ? "missing allocation target"
+            : "empty allocation target";
         problems.push({
           line,
-          message: `${owner.id} 的归属行回答方不对：${unknown.filter((n) => n !== "").map((n) => `「${n}」`).join("、") || "缺少回答方"}；回答方只能是 ${ANSWERERS.join("、")}，之间用 \`、\``,
+          message: `${owner.id}: ${detail}; allowed: ${ANSWERERS.join(", ")}`,
         });
         continue;
       }
       if (fragment.kind === "excerpt" && !text.includes(fragment.text)) {
-        problems.push({ line, message: `${owner.id} 的归属行片段「${fragment.text}」不是该需求原文的逐字片段` });
+        problems.push({ line, message: `${owner.id}: excerpt ${JSON.stringify(fragment.text)} is not a verbatim substring of ${owner.id}` });
         continue;
       }
       attributions.push({ fragment, answerers: names.filter(isAnswerer), line });
@@ -97,12 +133,12 @@ export function parseRequirements(source: string): RequirementsDoc {
       if (m) {
         const id = m[1]!;
         const first = seen.get(id);
-        if (first !== undefined) problems.push({ line, message: `${id} 重复：第 ${first} 行已有同一编号的条目` });
+        if (first !== undefined) problems.push({ line, message: `duplicate ${id}: already defined at line ${first}` });
         else seen.set(id, line);
         context = { kind: "requirement", id, text: m[2]!, line, body: [] };
         return;
       }
-      if (NEAR_MISS_LINE.test(raw)) problems.push({ line, message: `REQ 行格式不对：应为 \`- REQ-<编号> <原文>\`，收到 ${JSON.stringify(raw)}` });
+      if (NEAR_MISS_LINE.test(raw)) problems.push({ line, message: `invalid REQ line; expected '- REQ-<n> <text>'; got ${JSON.stringify(raw)}` });
       context = /^-\s/.test(raw) ? { kind: "other" } : { kind: "none" };
       return;
     }
@@ -112,12 +148,12 @@ export function parseRequirements(source: string): RequirementsDoc {
   return { requirements, problems };
 }
 
-type AnchorCarrier = "理论" | "契约" | "接线";
+type AnchorCarrier = "theory" | "contract" | "behavior";
 
 const CARRIER_FILES: Readonly<Record<AnchorCarrier, string>> = {
-  理论: "theory/*.vdmsl",
-  契约: "contract/*.vdmsl",
-  接线: "behavior/*.qnt",
+  theory: "theory/*.vdmsl",
+  contract: "contract/*.vdmsl",
+  behavior: "behavior/*.qnt",
 };
 
 interface Anchor {
@@ -136,11 +172,11 @@ function definitionName(d: VdmDefinition): string {
 function undecided(d: VdmDefinition): string | null {
   switch (d.category) {
     case "type":
-      return d.type.kind === "token" && d.inv === null ? `类型 ${d.name} = token` : null;
+      return d.type.kind === "token" && d.inv === null ? `type ${d.name} = token` : null;
     case "function":
     case "operation":
       return d.kind === "explicit" && d.body === "notYetSpecified" && d.pre === null && d.post === null
-        ? `${d.category === "function" ? "函数" : "操作"} ${d.name} 的体是 is not yet specified`
+        ? `${d.category} ${d.name} is not yet specified`
         : null;
     case "state":
     case "value":
@@ -175,7 +211,7 @@ function quintAnchors(q: QuintModule, subject: Subject): Anchor[] {
   const anchorAt = (owner: string, at: Position | null): Anchor[] => {
     if (at === null) return [];
     const reqs = annotatedReqIds(lines, at.line, "//");
-    return reqs.length === 0 ? [] : [{ carrier: "接线", owner, at, subject, reqs, undecided: null }];
+    return reqs.length === 0 ? [] : [{ carrier: "behavior", owner, at, subject, reqs, undecided: null }];
   };
   return [...anchorAt(q.name, q.at), ...q.decls.flatMap((d) => anchorAt(`${q.name}.${d.name}`, d.at))];
 }
@@ -192,9 +228,9 @@ export interface RequirementInput {
 function fragmentText(f: Fragment): string {
   switch (f.kind) {
     case "whole":
-      return "全部";
+      return "all";
     case "excerpt":
-      return `「${f.text}」`;
+      return JSON.stringify(f.text);
     default:
       return assertNever(f);
   }
@@ -207,43 +243,43 @@ export function requirementRules(i: RequirementInput): Diagnostic[] {
   const at = (line: number): Position => ({ file, line, col: 1 });
   const out: Diagnostic[] = doc.problems.map((p) => diag("requirement.format", global, at(p.line), p.message));
   const anchors: Anchor[] = [
-    ...(i.vdm ?? []).flatMap((m) => vdmAnchors(m, i.theoryModules.has(m.name) ? "理论" : "契约", i.subjectOf(m.name))),
+    ...(i.vdm ?? []).flatMap((m) => vdmAnchors(m, i.theoryModules.has(m.name) ? "theory" : "contract", i.subjectOf(m.name))),
     ...(i.behavior ?? []).flatMap((q) => quintAnchors(q, i.behaviorSubjectOf(q))),
   ];
-  const available: ReadonlySet<AnchorCarrier> = new Set<AnchorCarrier>([...(i.vdm !== null ? (["理论", "契约"] as const) : []), ...(i.behavior !== null ? (["接线"] as const) : [])]);
+  const available: ReadonlySet<AnchorCarrier> = new Set<AnchorCarrier>([...(i.vdm !== null ? (["theory", "contract"] as const) : []), ...(i.behavior !== null ? (["behavior"] as const) : [])]);
   const known = new Set(doc.requirements.map((r) => r.id));
   for (const r of doc.requirements) {
     if (r.attributions.length === 0) {
-      out.push(diag("hint.requirement-unanswered", global, at(r.line), `${r.id} 没有任何归属行：在条目下逐个片段写明由谁回答（${ANSWERERS.join("、")}）`, "info"));
+      out.push(diag("hint.requirement-unallocated", global, at(r.line), `${r.id} has no allocation lines; allocate 'all' or verbatim excerpts to ${ANSWERERS.join(", ")}`, "info"));
       continue;
     }
     const answered = new Set(r.attributions.flatMap((a) => a.answerers));
-    for (const carrier of ["理论", "契约", "接线"] as const) {
+    for (const carrier of ["theory", "contract", "behavior"] as const) {
       if (!available.has(carrier)) continue;
       const own = anchors.filter((a) => a.carrier === carrier && a.reqs.includes(r.id));
       if (answered.has(carrier) && own.length === 0) {
         const line = r.attributions.find((a) => a.answerers.includes(carrier))!.line;
-        out.push(diag("requirement.answer", global, at(line), `${r.id} 标了「${carrier}」，但 ${CARRIER_FILES[carrier]} 里没有任何定义或模块带 ${r.id} 编号注释`));
+        out.push(diag("requirement.allocation", global, at(line), `${r.id} allocates to '${carrier}', but no definition or module in ${CARRIER_FILES[carrier]} annotates ${r.id}`));
       }
       const first = own[0];
       if (!answered.has(carrier) && first !== undefined) {
-        out.push(diag("requirement.answer", first.subject, first.at,
-          `${r.id}：${relative(i.root, first.at.file)} 的 ${first.owner} 带 ${r.id} 编号注释，但 requirements.md 里 ${r.id} 的归属行没有任何片段标「${carrier}」`));
+        out.push(diag("requirement.allocation", first.subject, first.at,
+          `${r.id}: ${relative(i.root, first.at.file)} ${first.owner} annotates ${r.id}, but requirements.md does not allocate ${r.id} to '${carrier}'`));
       }
     }
     for (const a of r.attributions) {
-      if (a.answerers.includes("尚未形式化"))
-        out.push(diag("hint.requirement-unformalized", global, at(a.line), `${r.id} 的片段${fragmentText(a.fragment)}尚未形式化`, "info"));
+      if (a.answerers.includes("unformalized"))
+        out.push(diag("hint.requirement-unformalized", global, at(a.line), `${r.id} excerpt ${fragmentText(a.fragment)} is marked unformalized`, "info"));
     }
   }
   for (const a of anchors) {
     for (const id of a.reqs) {
       if (!known.has(id))
-        out.push(diag("requirement.answer", a.subject, a.at, `${id}：${a.owner} 的编号注释引用了 requirements.md 里不存在的需求`));
+        out.push(diag("requirement.allocation", a.subject, a.at, `unknown requirement ${id}: ${a.owner} annotates an ID not defined in requirements.md`));
     }
     if (a.undecided !== null)
       out.push(diag("requirement.anchor", a.subject, a.at,
-        `${a.reqs.join("、")}：${a.owner} 带需求编号注释，但它什么也没决定（${a.undecided}）；编号只附在确实兑现需求的定义上`));
+        `${a.reqs.join(", ")}: ${a.owner} carries requirement annotation(s) but is vacuous (${a.undecided}); annotate only constraining definitions`));
   }
   return out;
 }

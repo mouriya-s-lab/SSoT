@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import type { Locale } from "../locale";
-import type { C4NodeKind } from "../render/c4";
+import { type C4NodeKind, type ExternalPartKind, externalPartKind } from "../render/c4";
 import { type LayerTier, TIER_ORDER } from "../render/layers";
 import type { Point } from "../render/route";
 import {
@@ -68,6 +68,8 @@ interface StaticText {
   readonly patchRemoved: string;
   readonly patchAdded: string;
   readonly leafKinds: Readonly<Record<C4NodeKind, string>>;
+  readonly externalParts: Readonly<Record<ExternalPartKind, string>>;
+  readonly externalBoundaryLegend: string;
   readonly tiers: Readonly<Record<LayerTier, string>>;
   readonly boundaryLegend: string;
   readonly deploymentPrefix: string;
@@ -105,6 +107,8 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
       component: "组件",
       deploymentNode: "部署节点",
     },
+    externalParts: { container: "外部容器", store: "外部数据存储", component: "外部组件" },
+    externalBoundaryLegend: "边界 · 外部系统及其部件",
     tiers: {
       business: "核心业务",
       architecture: "基础架构",
@@ -145,6 +149,8 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
       component: "Component",
       deploymentNode: "Deployment Node",
     },
+    externalParts: { container: "External Container", store: "External Container: Data Store", component: "External Component" },
+    externalBoundaryLegend: "Boundary · External system and its parts",
     tiers: {
       business: "Business domain",
       architecture: "Foundation",
@@ -339,6 +345,9 @@ html, body {
   background: var(--wb-frame);
   border: 1.5px solid var(--wb-line-strong);
 }
+.static-swatch-frame.is-external {
+  background: var(--wb-external);
+}
 .static-swatch-group {
   width: 20px;
   height: 14px;
@@ -471,7 +480,7 @@ function renderFrameHtml(t: StaticText, frame: SceneFrame): string {
     : "";
   const headTop = frame.patch !== null ? ` style="top:${frame.headerRect.y - frame.y - 2}px"` : "";
   return (
-    `<div class="wb-frame${frame.untrusted ? " is-untrusted" : ""}"${idAttr}${patchAttr(frame.patch)}${tintAttr} data-frame-id="${esc(frame.id)}" data-node="${esc(frame.id)}"${elAttr} style="left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px">` +
+    `<div class="wb-frame${frame.untrusted ? " is-untrusted" : ""}"${idAttr}${patchAttr(frame.patch)}${tintAttr}${frame.external ? " data-external" : ""} data-frame-id="${esc(frame.id)}" data-node="${esc(frame.id)}"${elAttr} style="left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px">` +
     `<div class="wb-frame-head"${headTop}>` +
     `<span class="wb-frame-title-btn">${esc(frame.title)}</span>` +
     (metaText ? `<span class="wb-frame-meta">${esc(metaText)}</span>` : "") +
@@ -548,7 +557,7 @@ function renderNodeHtml(t: StaticText, node: SceneNode): string {
   const actorCapHtml = node.kind === "person" ? `<div class="wb-actor-cap" aria-hidden="true">${ICON_ACTOR_AVATAR}</div>` : "";
   const cylHtml = node.kind === "store" ? buildCylinderSvg(node.width, node.height) : "";
   return (
-    `<div class="wb-node"${idAttr}${patchAttr(node.patch)} data-node="${esc(node.id)}" data-kind="${esc(node.kind)}"${elAttr}${drillAttr}${openAttr} style="left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${node.height}px">` +
+    `<div class="wb-node"${idAttr}${patchAttr(node.patch)} data-node="${esc(node.id)}" data-kind="${esc(node.kind)}"${node.external ? " data-external" : ""}${elAttr}${drillAttr}${openAttr} style="left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${node.height}px">` +
     patchTagHtml(t, node.patch) +
     actorCapHtml +
     cylHtml +
@@ -605,10 +614,10 @@ function edgeArrowSwatch(dashed: boolean): string {
   );
 }
 
-function storeSwatchSvg(): string {
+function storeSwatchSvg(external: boolean): string {
   return (
     `<svg width="20" height="16" viewBox="0 0 20 16" fill="none" aria-hidden="true">` +
-    `<path d="M2 4v8c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V4" fill="#ffffff" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
+    `<path d="M2 4v8c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V4" fill="${external ? "#eaecef" : "#ffffff"}" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
     `<ellipse cx="10" cy="4" rx="8" ry="2.5" fill="#f4f5f7" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
     `</svg>`
   );
@@ -658,18 +667,24 @@ function renderLegendHtml(t: StaticText, diagram: StaticSceneInput): string {
     "deploymentNode",
   ];
   for (const kind of leafOrder) {
-    if (!scene.nodes.some((n) => n.kind === kind)) continue;
-    const swatch =
-      kind === "store"
-        ? storeSwatchSvg()
-        : kind === "person"
-          ? kindIcon("person")
-          : `<span class="static-swatch-card${kind === "external" ? " is-external" : ""}"></span>`;
-    items.push(legendItemHtml(swatch, t.leafKinds[kind]));
+    for (const external of kind === "external" ? [true] : [false, true]) {
+      if (!scene.nodes.some((n) => n.kind === kind && n.external === external)) continue;
+      const part = externalPartKind(kind, external);
+      const swatch =
+        kind === "store"
+          ? storeSwatchSvg(external)
+          : kind === "person"
+            ? kindIcon("person")
+            : `<span class="static-swatch-card${external ? " is-external" : ""}"></span>`;
+      items.push(legendItemHtml(swatch, part === null ? t.leafKinds[kind] : t.externalParts[part]));
+    }
   }
 
-  if (scene.frames.some((f) => f.kind !== "deploymentNode")) {
+  if (scene.frames.some((f) => f.kind !== "deploymentNode" && !f.external)) {
     items.push(legendItemHtml(`<span class="static-swatch-frame"></span>`, t.boundaryLegend));
+  }
+  if (scene.frames.some((f) => f.external)) {
+    items.push(legendItemHtml(`<span class="static-swatch-frame is-external"></span>`, t.externalBoundaryLegend));
   }
 
   const deployTechs = new Map<string, string | null>();
@@ -1101,6 +1116,9 @@ function exportSceneSvgCore(
         stroke = "#b5523b";
         strokeOp = "";
         dash = ' stroke-dasharray="6 4"';
+      } else if (frame.external) {
+        fill = "#eaecef";
+        fillOp = "";
       } else if (frame.tintIndex !== null && frame.tintIndex !== undefined) {
         const tint = cfg.frameTints[frame.tintIndex % cfg.frameTints.length]!;
         fill = tint.bg;
@@ -1187,7 +1205,7 @@ function exportSceneSvgCore(
     .map((node) => {
       const isRemoved = node.patch === "removed";
       const isAdded = node.patch === "added";
-      const cardFill = isRemoved ? "#fdf4ff" : isAdded ? "#ecfeff" : node.kind === "external" ? "#eaecef" : "#ffffff";
+      const cardFill = isRemoved ? "#fdf4ff" : isAdded ? "#ecfeff" : node.external ? "#eaecef" : "#ffffff";
       const cardStroke = isRemoved ? "#a21caf" : isAdded ? "#0e7490" : "#d4d4d8";
       const sw = isRemoved || isAdded ? "2" : "1.5";
       const dash = node.patch === "before" || node.patch === "after" ? ' stroke-dasharray="5 4"' : "";

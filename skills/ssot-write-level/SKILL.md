@@ -21,7 +21,7 @@ hide: true
 | 项 | 内容 |
 |---|---|
 | Input | `target`；`reason`（需要某元素、某子元素成为带 `#contract` 的叶元素，或评审发现） |
-| Read | `structure/*.c4`（`E` 本身、`E` 上一层关系、`E` 现有直接子元素、与 `E` 有关系的外部元素、`views` 块）；`requirements.md`；`ssot check`/`render` 输出。**禁读** `theory/`、`contract/`、`behavior/`、`.gen/contract*.qnt` |
+| Read | `structure/*.c4`（`E` 本身、`E` 上一层关系、`E` 现有直接子元素、与 `E` 有关系的外部元素及外部宿主的部件、`views` 块）；`requirements.md`；`ssot check`/`render` 输出。**禁读** `theory/`、`contract/`、`behavior/`、`.gen/contract*.qnt` |
 | Write | `structure/*.c4` 中 `E` 的直接子元素（种类/id/标题/描述/`technology`/标签/`metadata group`/`metadata codeRef`）、本层关系、视图 `V`；本层新增所需 `specification` 种类与标签；给带 `#contract` 的 `E` 展开子元素时去掉其 `#contract`；对应 `@<precisification>.c4` |
 | Run | `ssot gen <design>`；`ssot check <design> --view <V>`（交付前加 `--guard-base <起点提交>`）；`ssot render <design>`；多 `precisification` 按 `READ-3` 传 `--precisification <name>` / `--prec <name>` |
 | Output | 改动的元素与关系清单；`check --view <V>` 结果、退出码与保留 `info`；移交他切片的下游 error；`ssot render` 输出的 C4 图片路径与顺序（供 `diagram-only review`） |
@@ -33,16 +33,16 @@ hide: true
 2. 运行 `ssot render <design>`，查看上一层渲染图里 `E` 的职责与对外箭头（`target = index` 时无上一层，直接进入 `WLVL-2`）。
 3. 确认本层严守三条边界：
    - 上一层 `E` 的每条关系，在本层都要能看出由哪个子元素承担；
-   - 不得让 `E` 的子元素连向 `E` 在上一层没有关系的外部元素；
+   - 不得让 `E` 的子元素连向 `E` 在上一层没有关系的外部元素；`E` 或其祖先已与外部宿主或其部件有关系时，子元素连向该宿主的任一部件不算越界（`E` 是宿主或其 `container`、对侧为本设计 `system` 内的元素时同理）；
    - `E` 无对外关系、仅有子元素间交互时，本层按职责自由划分。
 4. 判断 `E` 是否展开：默认领域架构模式画上下文与容器两层，组件层按需画；显式选用 `mechanism-boundary mode`（`C4-8`）时，允许直接展开机制关键容器至 `component` 层呈现 `defense-in-depth handoff`。决定不展开时，不写子元素与视图，在输出写明理由即止。
 
 ## WLVL-2 写子元素、本层关系与视图（含 `@<precisification>.c4`）
 
 1. **子元素**：按 `C4-1` 层级写（`system` → `container`/`store`，`container` → `component`，`store` 不展开）；写一句职责，`container`/`store` 写 `technology`。同层兄弟各管一块，不按步骤、角色或单文件照抄切分；`mechanism-boundary mode`（`C4-8`）可按类型/校验/信任机制切分并将源码路径写入 `metadata codeRef`。同父兄弟逻辑分组写 `metadata group`。
-2. **外部元素与存储**：外部系统与他方负责部分不展开，写为带 `#external` 的顶层 `system`；本系统拥有、托管在别处的存储写为本系统的 `store`。
-3. **本层关系**：连在子元素之间，以及子元素与 `E` 在上一层有关系的外部元素 `X` 之间（写 `X` 本身，不写 `X` 的子元素）。标题用本层短动词短语，顺箭头读成一句话；从 `X` 指向子元素的关系也由本层声明，不改 `X`。
-4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。
+2. **外部元素与存储**：外部系统与他方负责部分写为带 `#external` 的顶层 `system`，不展开；本设计元素载入其进程内运行的外部宿主除外，以宿主或其 `container` 为 `E` 时只写本设计实际接入的部件，不标 `#contract` 与 `metadata codeRef`。本系统拥有、托管在别处的存储写为本系统的 `store`。
+3. **本层关系**：连在子元素之间，以及子元素与 `E` 在上一层有关系的外部元素 `X` 之间。`X` 是只有服务调用关系的外部元素时写 `X` 本身，不写 `X` 的子元素；关系跨外部宿主边界时，写到对方的具体部件（容器层连 `container`/`store`，组件层连 `component`）。标题用本层短动词短语，顺箭头读成一句话；从 `X` 指向子元素的关系也由本层声明，不改 `X`。
+4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`；有跨外部宿主边界的关系时写 `include *, <对方部件>…`，容器图只列对方的 `container`/`store`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。
 5. **契约标记 `#contract`**：
    - 仅在 `reason` 明确某叶节点需 `contract module` 时加 `#contract`；若 `ssot-judge` 判某叶节点不再需要，可按 `reason` 去掉 `#contract`（交 `ssot-write-contract` 走 `deletion path`）。
    - 若 `E` 原带 `#contract` 而本层按结构理由展开子元素，须去掉 `E` 的 `#contract`：原契约作废，不预设由子元素继承；在输出写明此事，交 `ssot-judge` 对原 `falsifiable hazard` 与新子元素重新判断（可能归某子元素、归跨子元素 `behavior module`，或不再需要而由 `ssot-write-contract` 走 `deletion path`）。
@@ -59,6 +59,7 @@ hide: true
 - **写入输出移交他切片的下游 error（本切片不改）**：
   - 删除、改名或改标签的子元素已有下一层或 `contract module` 引起的下游 error；
   - 新加 `#contract` 的子元素尚无 `contract module` 报出的 `contract.module`（交该元素的 `ssot-write-contract`）；
+  - 本层新写的跨宿主边界关系使对侧视图报出的 `struct.views` 上提错误（交对侧视图的 `ssot-write-level`，由它在 `include` 中补上本侧部件）；
   - 去掉 `E` 或叶节点 `#contract` 后孤立 `contract/<fqn>.vdmsl` 报出的 `contract.module`（交 `ssot-judge` 重判 / `ssot-write-contract` 走 `deletion path`）；
   - 引用 `V` 中节点 `contract module` 的 `behavior module` 诊断，以及行为层整体诊断。
 - **渲染图自查**：运行 `ssot render <design>`，按 `C4-7` 对照上一层图与本层图，核对：上一层 `E` 的每个箭头在本层能否找到承担子元素；框内描述是一句话（`C4-2`）；箭头标题是短动词短语（`C4-3`）。
@@ -67,7 +68,7 @@ hide: true
 
 遇到以下任一情形立即停工，不在本层迁就：
 
-- 某子元素需要连向 `E` 在上一层没有关系的外部元素；
+- 某子元素需要连向 `E` 在上一层没有关系的外部元素（`WLVL-1` 所列外部宿主的部件除外）；
 - `E` 在上一层的某个箭头，本层没有任何子元素能合理承担；
 - `E` 的部分职责实属 `E` 的兄弟或父元素；
 - 子元素所需种类违背 C4 层级（例如 `container` 内需放入可单独运行的单元）。

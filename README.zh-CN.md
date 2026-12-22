@@ -49,7 +49,7 @@ SSoT 早期曾尝试用类似代码审查的方式审核 LikeC4：让评审者�
 
 第三，源码完全掩盖渲染层的真实信息缺失。切换为仅向评审者提供 `ssot render` 导出的 PNG 图片且严禁看 `.c4` 源码的 `diagram-only review` 后，第一轮看图即当场抓出 7 项源码审查看不见的缺陷：顶部标题栏缺失、部署图组件关系被折叠成 `[...]` 箭头、`global style` 在部署视图静默失效，以及静态箭头文案直接暴露跨连接时序混入结构。
 
-因此，SSoT 将结构验证彻底切开：确定性编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、`store`、`component`，不向代码层下钻，`store` 不展开）、外部系统只能是不展开的顶层 `system`（`struct.external`）、非叶子元素须具唯一 `view of`（`struct.views`），并禁止在结构槽位中泄漏 VDM/Quint 标识符（`struct.vocab-leak`）；而结构评审（`ssot-verify-structure`）严格执行 `diagram-only review`。LikeC4 的层级信息隐藏（`view of`）将 `information hiding` 与跨层耦合守恒转化为直接可见的几何约束：每层视图隐去下层细节，父框的每条进出箭头在下钻后均须可见承担者，独立评审代理（`ssot:reviewer`）在无源码、无诊断条件下按序审图，图上读不懂或出现 `visual occlusion` 一律判为结构缺陷。
+因此，SSoT 将结构验证彻底切开：确定性编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、`store`、`component`，不向代码层下钻，`store` 不展开）、外部系统只能是顶层 `system`，且仅当本设计元素直接接入其部件时才可展开（`struct.external`）、非叶子元素须具唯一 `view of`（`struct.views`），并禁止在结构槽位中泄漏 VDM/Quint 标识符（`struct.vocab-leak`）；而结构评审（`ssot-verify-structure`）严格执行 `diagram-only review`。LikeC4 的层级信息隐藏（`view of`）将 `information hiding` 与跨层耦合守恒转化为直接可见的几何约束：每层视图隐去下层细节，父框的每条进出箭头在下钻后均须可见承担者，独立评审代理（`ssot:reviewer`）在无源码、无诊断条件下按序审图，图上读不懂或出现 `visual occlusion` 一律判为结构缺陷。
 
 ---
 

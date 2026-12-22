@@ -1,7 +1,7 @@
 import type { C4View, Structure } from "../compile/likec4";
 import { type Severity, assertNever } from "../diag";
 import type { Locale } from "../locale";
-import { within } from "../model";
+import { TAG_EXTERNAL, within } from "../model";
 import type {
   C4LevelTag,
   SceneEdge,
@@ -19,7 +19,7 @@ import type {
   VerificationPosture,
 } from "../viewer/types";
 import { humanC4Tag, uiTerms } from "../viewer/ui-terms";
-import type { C4Diagram, C4DiagramGroup, C4DiagramNode, C4NodeKind } from "./c4";
+import { type C4Diagram, type C4DiagramGroup, type C4DiagramNode, type C4NodeKind, type ExternalPartKind, externalPartKind } from "./c4";
 import type { Drill } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
@@ -49,6 +49,7 @@ const LAYER_CARD_HEIGHT = 124;
 const LAYER_STORE_HEIGHT = 150;
 const LAYER_GUTTER = 136;
 const ICON_SIZE = 20;
+const FRAME_DRILL_WIDTH = 80;
 const SCENE_PAD_X = 32;
 const SCENE_PAD_Y = 36;
 
@@ -83,6 +84,7 @@ const VERIFICATION_META: Readonly<Record<Exclude<VerificationPosture, "none">, {
 
 interface SceneText {
   readonly kinds: Readonly<Record<C4NodeKind, string>>;
+  readonly externalParts: Readonly<Record<ExternalPartKind, string>>;
   readonly tiers: Readonly<Record<LayerTier, string>>;
   readonly verification: Readonly<Record<Exclude<VerificationPosture, "none">, string>>;
   readonly theoryDescription: string;
@@ -92,6 +94,7 @@ interface SceneText {
 const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
   zh: {
     kinds: { person: "角色", system: "系统", external: "外部系统", container: "容器", store: "数据存储", component: "组件", deploymentNode: "部署节点" },
+    externalParts: { container: "外部容器", store: "外部数据存储", component: "外部组件" },
     tiers: { business: "核心业务", architecture: "基础架构", store: "数据存储", theory: uiTerms("zh").modelTree.sharedRules },
     verification: { violation: uiTerms("zh").verification.failed.label, warning: "搜索超限或存在警告", verified: "核验通过", pending: "待推演或待核验" },
     theoryDescription: uiTerms("zh").modelTree.sharedRules,
@@ -99,12 +102,18 @@ const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
   },
   en: {
     kinds: { person: "Person", system: "System", external: "External system", container: "Container", store: "Data store", component: "Component", deploymentNode: "Deployment node" },
+    externalParts: { container: "External container", store: "External data store", component: "External component" },
     tiers: { business: "Business domain", architecture: "Foundation", store: "Data store", theory: uiTerms("en").modelTree.sharedRules },
     verification: { violation: uiTerms("en").verification.failed.label, warning: "Range exceeded or warning", verified: "Checks passed", pending: "Pending simulation or checks" },
     theoryDescription: uiTerms("en").modelTree.sharedRules,
     tierContract: (tier) => `${tier} · ${uiTerms("en").common.businessModule}`,
   },
 };
+
+function kindLabelOf(text: SceneText, node: { readonly kind: C4NodeKind; readonly external: boolean }): string {
+  const part = externalPartKind(node.kind, node.external);
+  return part === null ? text.kinds[node.kind] : text.externalParts[part];
+}
 
 const sizedWidth = (value: string, size: number): number => (widthOf(value) * size) / 14;
 
@@ -162,18 +171,20 @@ const safeId = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, "-");
 interface HeaderFields {
   readonly title: string;
   readonly kind: C4NodeKind;
+  readonly kindLabel: string;
   readonly technology: string | null;
   readonly description: string;
+  readonly drillViewId: string | null;
 }
 
 function frameNoteLines(node: HeaderFields): string[] {
   return node.kind === "deploymentNode" && node.description ? sizedWrap(node.description, 400, 12) : [];
 }
 
-function boundaryHeaderRect(text: SceneText, node: HeaderFields, x: number, y: number, tags: readonly string[]): Rect {
-  const kindText = `${text.kinds[node.kind]}${node.technology ? ` · ${node.technology}` : ""}${tags.map((t) => ` #${t}`).join("")}`;
+function boundaryHeaderRect(node: HeaderFields, x: number, y: number, tags: readonly string[]): Rect {
+  const kindText = `${node.kindLabel}${node.technology ? ` · ${node.technology}` : ""}${tags.map((t) => ` #${t}`).join("")}`;
   const notes = frameNoteLines(node);
-  const topWidth = 28 + sizedWidth(node.title, 14) + 12 + sizedWidth(kindText, 12) + 28;
+  const topWidth = 28 + sizedWidth(node.title, 14) + 12 + sizedWidth(kindText, 12) + 28 + (node.drillViewId === null ? 0 : FRAME_DRILL_WIDTH);
   const noteWidth = notes.length > 0 ? Math.max(...notes.map((line) => sizedWidth(line, 12))) + 24 : 0;
   return {
     x: x + 12,
@@ -337,16 +348,19 @@ function buildC4Legend(locale: Locale, text: SceneText, nodes: readonly SceneNod
   const legend: SceneLegendItem[] = [];
   const kindOrder: readonly C4NodeKind[] = ["person", "system", "external", "container", "store", "component", "deploymentNode"];
   for (const kind of kindOrder) {
-    const ids = nodes.filter((n) => n.kind === kind).map((n) => n.id);
-    if (ids.length === 0) continue;
-    legend.push({
-      id: `kind:${kind}`,
-      category: "kind",
-      label: text.kinds[kind],
-      color: KIND_META[kind].color,
-      count: ids.length,
-      nodeIds: ids,
-    });
+    for (const external of kind === "external" ? [true] : [false, true]) {
+      const ids = nodes.filter((n) => n.kind === kind && n.external === external).map((n) => n.id);
+      if (ids.length === 0) continue;
+      const part = externalPartKind(kind, external);
+      legend.push({
+        id: part === null ? `kind:${kind}` : `kind:external-${part}`,
+        category: "kind",
+        label: kindLabelOf(text, { kind, external }),
+        color: KIND_META[external ? "external" : kind].color,
+        count: ids.length,
+        nodeIds: ids,
+      });
+    }
   }
   const groupMap = new Map<string, string[]>();
   for (const n of nodes) {
@@ -539,7 +553,8 @@ export async function decorateC4(
   const tagsById = new Map<string, readonly string[]>(
     diagram.nodes.map((node) => {
       const elementTags = node.element !== null ? (structure.elements.get(node.element)?.tags ?? []) : [];
-      return [node.id, [...new Set([...node.tags, ...elementTags])]];
+      const tags = [...new Set([...node.tags, ...elementTags])];
+      return [node.id, node.boundary ? tags.filter((tag) => tag !== TAG_EXTERNAL) : tags];
     }),
   );
   const tagKeys = [
@@ -565,6 +580,7 @@ export async function decorateC4(
   for (const node of diagram.nodes) {
     const tags = tagsById.get(node.id) ?? [];
     const drill = drills.get(node.id);
+    const kindLabel = kindLabelOf(text, node);
     if (node.boundary) {
       const tagKey = tags.map((t) => `#${t}`).join(" ");
       const isViewRoot = view?.type === "element" && node.element !== null && view.viewOf === node.element;
@@ -574,7 +590,8 @@ export async function decorateC4(
         elementFqn: node.element,
         title: node.title,
         kind: node.kind,
-        kindLabel: text.kinds[node.kind],
+        kindLabel,
+        external: node.external,
         technology: node.technology,
         tags,
         description: node.description,
@@ -598,7 +615,8 @@ export async function decorateC4(
       contractModule,
       title: node.title,
       kind: node.kind,
-      kindLabel: text.kinds[node.kind],
+      kindLabel,
+      external: node.external,
       technology: node.technology,
       description: node.description,
       tags,
@@ -686,10 +704,10 @@ export function c4TrivialPlan(diagram: C4Diagram, decor: C4Decor): C4Plan {
   };
 }
 
-function stackedHeaders(text: SceneText, heads: readonly SceneFrameDecor[], x: number, y: number): Rect[] {
+function stackedHeaders(heads: readonly SceneFrameDecor[], x: number, y: number): Rect[] {
   let top = y;
   return heads.map((head) => {
-    const r = boundaryHeaderRect(text, head, x, top, head.tags);
+    const r = boundaryHeaderRect(head, x, top, head.tags);
     top += r.height + 6;
     return r;
   });
@@ -731,7 +749,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
   const heads = new Map<string, SceneFrameDecor[]>();
   for (const frame of plan.frames) heads.set(frame.layoutId, [...(heads.get(frame.layoutId) ?? []), frame.decor]);
   const frameIds = [...heads.keys()];
-  const headersOf = (layoutId: string, x: number, y: number): Rect[] => stackedHeaders(text, heads.get(layoutId) ?? [], x, y);
+  const headersOf = (layoutId: string, x: number, y: number): Rect[] => stackedHeaders(heads.get(layoutId) ?? [], x, y);
   const boxKeys = [...plan.cards.map((c) => c.decor.id), ...frameIds, ...plan.groups.map((g) => g.id)];
   const layoutOfKey = new Map<string, string>([
     ...plan.cards.map((c): [string, string] => [c.decor.id, c.layoutId]),
@@ -905,6 +923,7 @@ export function decorateLayers(
           title,
           kind: m.tier,
           kindLabel: text.tiers[m.tier],
+          external: false,
           technology: null,
           description:
             summary !== ""

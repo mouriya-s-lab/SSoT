@@ -432,7 +432,7 @@ function createCanvasController(ctx) {
         height: bestFrame.height + m * 2,
       };
     }
-    const coreNodes = nodes.filter((n) => n.kind !== "external" && n.kind !== "person");
+    const coreNodes = nodes.filter((n) => !n.external && n.kind !== "person");
     const picked = (coreNodes.length > 0 ? coreNodes : nodes).slice(0, 6);
     return picked.length > 0 ? boundingBoxForNodeIds(picked.map((n) => n.id)) : null;
   }
@@ -775,6 +775,7 @@ function createCanvasController(ctx) {
       if (frame.hitId) div.id = frame.hitId;
       div.dataset.frameId = frame.id;
       div.dataset.node = frame.id;
+      if (frame.external) div.dataset.external = "";
       if (frame.elementFqn) div.dataset.element = frame.elementFqn;
       div.style.left = frame.x + "px";
       div.style.top = frame.y + "px";
@@ -885,6 +886,7 @@ function createCanvasController(ctx) {
       if (node.hitId) card.id = node.hitId;
       card.dataset.node = node.id;
       card.dataset.kind = node.kind;
+      if (node.external) card.dataset.external = "";
       if (node.elementFqn) card.dataset.element = node.elementFqn;
       if (node.drillViewId) card.dataset.drillView = node.drillViewId;
       if (node.primaryOpenId) card.dataset.primaryOpen = node.primaryOpenId;

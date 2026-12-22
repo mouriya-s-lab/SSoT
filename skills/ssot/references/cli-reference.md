@@ -90,7 +90,7 @@
 | `struct.group` | `likec4` | error | `metadata group` 为空/非字符串，或同组元素不共享同一父元素 | `ssot-write-level` |
 | `struct.code-ref` | `likec4` | error | `metadata codeRef` 标在 `actor`、`#external` `system` 或其部件上，或值为空串/含空白项 | `ssot-write-level` |
 | `struct.layering` | `likec4` | error | `#business` 标在 `actor` 上，或在已带 `#business` 的祖先下重复标注 | `ssot-write-level` |
-| `struct.views` | `likec4` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露、跨宿主边界关系的对方部件上提成顶层框或视图不配对 | `ssot-write-level`（部署视图归 `ssot-write-deploy`） |
+| `struct.views` | `likec4` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露、跨宿主边界关系的对方部件上提成顶层框或以 `component` 出现在容器图、视图不配对 | `ssot-write-level`（部署视图归 `ssot-write-deploy`） |
 | `struct.ids` | `likec4` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |
 | `struct.vocab-leak` | `likec4` | error | LikeC4 种类、标签或非 `group`/元素 `codeRef` 元数据泄漏 VDM/Quint 标识符 | `ssot-write-level` / `ssot-write-deploy` |
 

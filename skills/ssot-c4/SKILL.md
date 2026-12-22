@@ -64,7 +64,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 
 - **唯一顶层视图**：顶层恰有一个 `view index`（无 `of`），用 `include *` 包含全部顶层元素。
 - **逐层展开视图**：每个有子元素的元素恰有一个 `view <id> of <fqn>`；`id` 取 FQN 最后一段加 `View`（重名时前加父元素 FQN 最后一段）。`include *` 仅显示该元素、其直接子元素及与其有关系的外部元素，不显示孙辈，并把对方系统内的端点上提成顶层框。
-- **跨宿主边界的视图**：视图中有连到外部宿主部件、或由宿主部件连到本设计元素的关系时，在 `include *` 后逐个列出对方部件（如 `include *, omp.main, omp.configDir`），使箭头落在部件上；对方顶层 `system` 随之画成包住这些部件的边界框。仍上提成顶层框时报 `struct.views`。
+- **跨宿主边界的视图**：视图中有连到外部宿主部件、或由宿主部件连到本设计元素的关系时，在 `include *` 后逐个列出对方部件，使箭头落在部件上；对方顶层 `system` 随之画成包住这些部件的边界框。`system` 的容器图只列对方的 `container`/`store`（如 `include *, omp.main, omp.configDir`），`container` 的组件图可列对方的 `component` 或 `container`。仍上提成顶层框，或容器图列出对方 `component` 时，报 `struct.views`。
 - **标题与描述**：每个视图须写 `title`（说明图种与对象，如「checkout 容器图」）与一句话 `description`（说明本图回答什么问题）。渲染图顶部标题栏仅在视图含 `description` 时显示。
 - **仅写声明内容**：元素视图只写 `title`、`description` 与 `include`。`ssot render` 自动按「调用方在上、被调用方在下」排版并计算图例、颜色与分组；逻辑视图与部署视图均忽略且禁止 LikeC4 样式与布局规则。
 
@@ -227,7 +227,7 @@ view ompView of omp {
 | `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
 | `struct.code-ref` | `metadata codeRef` 标在 `actor`、`#external` `system` 或其部件上；或值为空串、含空白项 |
 | `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
-| `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；跨宿主边界的关系把对方部件上提成顶层框；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
+| `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；跨宿主边界的关系把对方部件上提成顶层框，或容器图显示对方的 `component`；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
 | `struct.ids` | 带 `#contract` 的元素或其祖先的 `id` 含字母数字以外字符（模块名由 FQN 映射） |
 | `struct.vocab-leak` | 元素种类、关系种类、标签、关系标签或 `metadata` 键值等于 `contract module`（`theory module` 只扫导出定义）或 `behavior module` 定义名；元素与关系上 `metadata group` 的值及元素上 `metadata codeRef` 的值不扫描 |
 | `contract.module` | `#contract` 标在有子元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件及模块名不 1:1 对应 |

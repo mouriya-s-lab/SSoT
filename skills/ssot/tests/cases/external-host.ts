@@ -187,6 +187,14 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
         ok(lifted.code === 1 && lifted.out.split("\n").some((l) => l.includes("collapses") && l.includes(part)), `只写 include * 使对方部件上提时应报 struct.views 并指明 ${part}：\n${lifted.out}`);
       }
 
+      for (const [name, find, replace, part, container] of [
+        ["host-component", "include *, omp.main, omp.configDir\n", "include *, omp.main.toolGate, omp.main.session, omp.configDir\n", "omp.main.toolGate", "omp.main"],
+        ["own-component", "include *, omomp.extensions, omomp.evalLib\n  }\n  view mainView", "include *, omomp.extensions.guards, omomp.extensions, omomp.evalLib\n  }\n  view mainView", "omomp.extensions.guards", "omomp.extensions"],
+      ] as const) {
+        const leaked = await checked(design(name, edited(find, replace)));
+        ok(leaked.code === 1 && leaked.out.includes(`shows component ${part} across the host boundary; include its container ${container} `), `容器图列出对方组件时应报 struct.views 并指明容器 ${container}：\n${leaked.out}`);
+      }
+
       const part = "description '运行会话并在进程内驱动插件'";
       const coded = await checked(design("code-ref", edited(part, `${part}\n      metadata { codeRef 'src/main.ts' }`)));
       ok(coded.code === 1 && coded.out.includes("error [likec4/struct.code-ref] element omp.main "), `宿主部件不能标 codeRef：\n${coded.out}`);

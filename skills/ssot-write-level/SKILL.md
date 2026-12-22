@@ -42,7 +42,7 @@ hide: true
 1. **子元素**：按 `C4-1` 层级写（`system` → `container`/`store`，`container` → `component`，`store` 不展开）；写一句职责，`container`/`store` 写 `technology`。同层兄弟各管一块，不按步骤、角色或单文件照抄切分；`mechanism-boundary mode`（`C4-8`）可按类型/校验/信任机制切分并将源码路径写入 `metadata codeRef`。同父兄弟逻辑分组写 `metadata group`。
 2. **外部元素与存储**：外部系统与他方负责部分写为带 `#external` 的顶层 `system`，不展开；本设计元素载入其进程内运行的外部宿主除外，以宿主或其 `container` 为 `E` 时只写本设计实际接入的部件，不标 `#contract` 与 `metadata codeRef`。本系统拥有、托管在别处的存储写为本系统的 `store`。
 3. **本层关系**：连在子元素之间，以及子元素与 `E` 在上一层有关系的外部元素 `X` 之间。`X` 是只有服务调用关系的外部元素时写 `X` 本身，不写 `X` 的子元素；关系跨外部宿主边界时，写到对方的具体部件（容器层连 `container`/`store`，组件层连 `component`）。标题用本层短动词短语，顺箭头读成一句话；从 `X` 指向子元素的关系也由本层声明，不改 `X`。
-4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`；有跨外部宿主边界的关系时写 `include *, <对方部件>…`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。
+4. **视图 `V`**：有 `E` 时写 `view <V> of E`（含 `title`、`description`、`include *`；有跨外部宿主边界的关系时写 `include *, <对方部件>…`，容器图只列对方的 `container`/`store`）；`V = index` 时写 `view index`（不带 `of`）。不写样式、布局与分组规则（由 `ssot render` 计算）。
 5. **契约标记 `#contract`**：
    - 仅在 `reason` 明确某叶节点需 `contract module` 时加 `#contract`；若 `ssot-judge` 判某叶节点不再需要，可按 `reason` 去掉 `#contract`（交 `ssot-write-contract` 走 `deletion path`）。
    - 若 `E` 原带 `#contract` 而本层按结构理由展开子元素，须去掉 `E` 的 `#contract`：原契约作废，不预设由子元素继承；在输出写明此事，交 `ssot-judge` 对原 `falsifiable hazard` 与新子元素重新判断（可能归某子元素、归跨子元素 `behavior module`，或不再需要而由 `ssot-write-contract` 走 `deletion path`）。

@@ -231,6 +231,11 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
     s.relations.some((r) => bothWays(r).some(
       ([inside, outside]) => within(inside, of.fqn) && inside !== of.fqn && (within(outside, x) || within(x, outside)),
     ));
+  const crossesHost = (x: string): boolean => (isExternal(s, of.fqn) && inOwnSystem(s, x)) || (inOwnSystem(s, of.fqn) && isExternal(s, x));
+  const atViewLevel = (x: string): string => {
+    const e = s.elements.get(x);
+    return of.parent === null && e !== undefined && e.parent !== null && parseElementKind(e.kind) === "component" ? e.parent : x;
+  };
   for (const n of nodes) {
     if (n === of.fqn || of.children.includes(n)) continue;
     if (within(n, of.fqn)) {
@@ -238,14 +243,15 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
       continue;
     }
     if (!connected(n)) out.push(diag("struct.views", view(id), at, `unrelated external element ${n} has no relation to children of ${of.fqn}`));
+    if (crossesHost(n) && atViewLevel(n) !== n)
+      out.push(diag("struct.views", view(id), at, `container view '${id}' shows component ${n} across the host boundary; include its container ${atViewLevel(n)} and declare the relation at container level`));
   }
   const collapsed = s.relations.flatMap((r) => bothWays(r).flatMap(([inside, outside]) => {
     if (inside === of.fqn || !within(inside, of.fqn) || within(outside, of.fqn)) return [];
-    const crossesHost = (isExternal(s, inside) && inOwnSystem(s, outside)) || (inOwnSystem(s, inside) && isExternal(s, outside));
     const root = rootOf(s, outside);
-    if (!crossesHost || outside === root) return [];
+    if (!crossesHost(outside) || outside === root) return [];
     const shown = [outside, ...ancestors(s, outside)].find((x) => present.has(x)) ?? root;
-    return shown === root ? [outside] : [];
+    return shown === root ? [atViewLevel(outside)] : [];
   }));
   if (collapsed.length > 0)
     out.push(diag("struct.views", view(id), at, `view '${id}' collapses ${[...new Set(collapsed)].sort().join(", ")} into its top-level system box; add these parts or their containers to 'include'`));

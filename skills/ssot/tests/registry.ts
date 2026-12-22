@@ -40,6 +40,7 @@ import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, 
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
 import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
 import { verifyDeadActionE2E } from "./cases/dead-action";
+import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
@@ -690,6 +691,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "dead-action-e2e",
       run: async (): Promise<Outcome> =>
         settled("dead-action-e2e", await verifyDeadActionE2E(), (checks) => `${checks} 项 behavior.dead-action 死动作拦截、status 路由、可达修复、单动作别名与局部/上游不叠报端到端断言通过`),
+    },
+    {
+      id: "nonlocal-read-e2e",
+      run: async (): Promise<Outcome> =>
+        settled("nonlocal-read-e2e", await verifyNonlocalReadE2E(), (checks) => `${checks} 项 behavior.nonlocal-read 越界读取警告、已调用契约跨步读取与恒等传递不误报、precisification 标注端到端断言通过`),
     },
     {
       id: "manuals",

@@ -47,6 +47,7 @@ hide: true
   - `replay.fn-graph`：修正 `FnGraph_<fn>` 候选图（仅在 `pre` 成立处给值且满足 `post`/显式值）并确保 `init` 后恒定；显式函数已 lower 为 `pure def` 时改为直接调用。
   - `behavior.witness`：调整 `sampling-weight throttling` 或对应 `maxSteps_<w>`，**严禁删除 `witness*` 制造 `vacuous pass`**。
   - `replay.incomplete`：检查 Quint 值无法转换回 VDM 的类型或缺失的 `<mod>::<State>` 变量并修正。
+- **`behavior.nonlocal-read`（`warning`）**：把被直读的值改由 `handoff set`、`in-flight message channel` 或调用返回值带入；架构确实允许直读时保留，并在交付中写明所据结构关系。严禁为消除该 `warning` 增加无关契约调用或合并 `participant`。
 - **`info` 与反过度建模自查**：`replay.outcome` 与其余 `info` 原样交评审；对照 `QNT-7` 与 `VBEH-2` 自查确属单契约挡不住的跨模块交错或崩溃收束、`causal step chaining` 仅靠 `causal token` 推进、无进度变量、`payload` 收敛至最小身份精度且每个 `witness*` 走到预期情形；不运行 `ssot render`。
 
 ## WBEH-4 `Escalation` 停工条件
@@ -80,7 +81,7 @@ hide: true
 - 切片：`ssot-write-behavior` / target=`<Q>`
 - 改动摘要：<模块及 @<precisification> 改动；或 deletion path 说明>
 - 需求与 traceability allocation：<附着/移除的 REQ-*、requirements.md 改动、交 ssot-requirement 的编号>
-- 检查结果：对 `V` 每次 `ssot check --view`（`V` 空时为全量 `ssot check <design>`）退出码=`<0/1/3>`，本切片 error=0；留下的 `info`（含 `replay.outcome`）：<逐条列或无>
+- 检查结果：对 `V` 每次 `ssot check --view`（`V` 空时为全量 `ssot check <design>`）退出码=`<0/1/3>`，本切片 error=0；留下的 `behavior.nonlocal-read` 与 `info`（含 `replay.outcome`）：<逐条列或无>
 - Write-scope guard：`--guard-base <rev>` 归属说明（本切片保留 / 已撤越界 / 他人未动）
 - 评审材料：设计目录=`<path>`；每次 `check` 诊断（`V` 空时为全量 `check` 诊断）=<附或路径>
 ```

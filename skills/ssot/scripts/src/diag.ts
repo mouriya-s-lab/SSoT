@@ -36,6 +36,7 @@ export const RULES = {
   "behavior.run": "quint",
   "behavior.participant": "quint",
   "behavior.dead-action": "quint",
+  "behavior.nonlocal-read": "quint",
   "replay.pre": "quint",
   "replay.post": "quint",
   "replay.inv": "quint",

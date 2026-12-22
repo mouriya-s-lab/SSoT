@@ -41,6 +41,7 @@ import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoose
 import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
 import { verifyDeadActionE2E } from "./cases/dead-action";
 import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
+import { verifyPrecisificationFamily } from "./cases/precisification-family";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
@@ -696,6 +697,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "nonlocal-read-e2e",
       run: async (): Promise<Outcome> =>
         settled("nonlocal-read-e2e", await verifyNonlocalReadE2E(), (checks) => `${checks} 项 behavior.nonlocal-read 越界读取警告、已调用契约跨步读取与恒等传递不误报、precisification 标注端到端断言通过`),
+    },
+    {
+      id: "precisification-family",
+      run: async (): Promise<Outcome> =>
+        settled("precisification-family", await verifyPrecisificationFamily(), (checks) => `${checks} 项 precisification 重复变体、缺共用文件与笛卡尔积警告及合法多候选零警告端到端断言通过`),
     },
     {
       id: "manuals",

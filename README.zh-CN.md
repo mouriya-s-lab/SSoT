@@ -112,7 +112,7 @@ SSoT 确立了**严格对称的双向隔离防火墙**：
 
 1. **入站隔离（`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`）**：主会话不接触业务代码、配置、旧文档或 git 历史。`ssot:hotspot` 运行 `ssot hotspots` 反推高频文件 → 修复 commit → issue/PR；`ssot:reader` 执行 **`dual-signal triage`**（`churn-hotspot` + 三类 `architectural locus`：`source-of-truth store`、跨模块 `value algebra`、`fault/concurrency boundary`），当场拦截实现细节与常规 CRUD。
 2. **规格与实现单向隔离 + `context-isolated review`（`ssot:reviewer`）**：所有写作与评审不读代码与测试；每个切片由全新 `ssot:reviewer` 独立盲审（结构切片仅看 `ssot render` PNG 做 `diagram-only review`；理论、契约、行为直审源码、作用域诊断与 `ssot eval`），首步执行 `minimal-admission` 与 `anti-overmodeling & anti-scope-creep` 审计，给出 4 级英文 `verdict`（`blocker` / `non-blocking` / `tooling-bug` / `human-decision`）。
-3. **存量手写概念提纯**：严禁自动源码转译或模型—代码一致性回验。存量候选规则须通过 5 项 **`abstraction & de-biasing checks`**（`boundary vocabulary`、`observational equivalence`、`nondeterministic relaxation`、`requirement provenance`、`accidental/legacy coupling isolation`）；`candidate legacy invariant` 严禁 AI 擅自写死或丢弃，须输出带 `positive/negative witness pair` 与 `minimal distinguishing trace` 的审核单交用户拍板。
+3. **存量手写概念提纯**：存量逆向同样受第七节的永久边界约束，不做自动源码转译，也不做模型—代码一致性回验。存量候选规则须通过 5 项 **`abstraction & de-biasing checks`**（`boundary vocabulary`、`observational equivalence`、`nondeterministic relaxation`、`requirement provenance`、`accidental/legacy coupling isolation`）；`candidate legacy invariant` 严禁 AI 擅自写死或丢弃，须输出带 `positive/negative witness pair` 与 `minimal distinguishing trace` 的审核单交用户拍板。
 4. **出站隔离（`ssot:presenter` + `ssot-present` + `explain.jargon`）**：形式切片通过评审并 `git commit` 后，主会话派发 `ssot:presenter`（不授源码修改权，严禁启停 `ssot serve`），仅经 `ssot explain write`/`prune` 与 `ssot diff` CLI 将形式语义单向转译为彻底去专业化的业务表达落盘至 `<design>/explain/**` 与 `<design>/diff/**`，由 5 类禁词防火墙（`explain.jargon = 0`）把关；主会话常驻的 `ssot serve` 自动热更新呈现给人类读者。
 
 全部 15 张工卡顶部均声明 6 栏英文接口表（**`Input`、`Read`、`Write`、`Run`、`Output`、`Escalate`**），并在交付前通过 `ssot check <design> --view <V> --guard-base <start-rev>` 执行 `write-scope guard`；发现上游缺失或错位时严禁越权修补，必须 `escalate` 回上游切片。
@@ -206,17 +206,18 @@ SSoT 当前验证链闭合了从宏观拓扑、单模块 `safety constraint` 到
 
 ---
 
-## 七、展望：走向测试规格生成，而非代码 1:1 证明
+## 七、永久边界：只做模型—测试对齐，永远不做模型—代码对齐
 
-SSoT 验证的是设计模型自身的单向自洽，并刻意与实现代码隔离。SSoT 衔接生产代码的下一步**不是代码 1:1 形式化证明或代码生成，而是测试规格生成**。
+SSoT 验证的是设计模型自身的单向自洽。它与生产代码的关系是一条贯穿全生命周期的永久边界：从零正向设计、日常迭代维护与存量逆向中，SSoT **永远不做任何形式的模型—代码对齐，永远只做模型—测试对齐**。模型—代码对齐包括代码 1:1 形式化证明、从模型生成代码、从源码提取模型、模型—代码一致性回验，以及把规格绑定到代码类型或 AST 的精化关系。缺少这些能力是设计决定，不是待补齐的缺口。
 
-SSoT 持有的是带 `intentional underspecification` 的局部设计规格（`token`、`is not yet specified`、隐式 `pre`/`post`、`po.inconclusive`、`spec.loose` 与单 hazard 行为模型）。下游向 BDD 与高信号测试规格靠拢（`ssot gherkin` 是第一步），有三个根本原因：
+这条边界有两条根本依据：
 
-1. **规格适合描述测试，不适合描述实现。** 规格只锁定外部可观察的结果关系与 `invariant`（做什么），而代码取决于数据结构、同步原语、缓存、重试与调度（怎么做）。黑盒契约测试、BDD 验收测试与故障注入集成测试的观察面与 SSoT 抽象边界天然同构。
-2. **形式规格与工程语言的类型系统鸿沟过大。** VDM-SL 的有限集合、数学映射、带一阶谓词的 `inv` 子类型、不透明 `token` 与非确定 `union type` 远异于主流工程语言类型系统；在测试边界只需极薄的适配器绑定身份、输入与关系型 `test oracle`，生产代码架构得以保持自由。
-3. **局部代码证明无法替代真实运行测试。** 即便代码相对规格证毕，仍可能因 `domain assumption` 失效、规格遗漏、真实集成偏差或性能退化而失败；将规格投影为运行在真实代码上的测试规格，可一次同时检验实现行为、`domain assumption` 与运行时表现。
+1. **软件设计只能设计外部可观察行为，绝不应该设计代码实现。** 规格只锁定外部可观察的结果关系与 `invariant`（做什么），数据结构、同步原语、缓存、重试与调度（怎么做）归实现者决定。任何机械化的代码对齐都要求规格指明代码的内部结构，从而把设计规格变成对实现的规定。黑盒契约测试、BDD 验收测试与故障注入集成测试只观察外部行为，观察面与 SSoT 抽象边界同构。
+2. **形式规格语言与工程编程语言的类型系统永远存在结构性偏差。** VDM-SL 的有限集合、数学映射、带一阶谓词的 `inv` 子类型、不透明 `token` 与非确定 `union type` 在主流工程语言中没有等价类型。这种偏差来自两类语言的不同用途，不会因翻译层变得可靠而消失；代码级类型绑定要么削弱规格，要么约束实现。测试边界只需极薄的适配器绑定身份、输入与关系型 `test oracle`，不要求两侧类型对应。
 
-SSoT 的 **`specification determinacy`** 无法直接生成实现代码，却能无损投影为测试规格：
+因此，黑盒测试规格是唯一不破坏实现自由、不引入 `implementation bias` 的对齐面。测试运行在真实代码上，还能暴露代码证明覆盖不到的 `domain assumption` 失效、规格遗漏、集成偏差与性能退化。`ssot gherkin` 是模型—测试对齐已有的第一步。
+
+SSoT 持有的是带 `intentional underspecification` 的局部设计规格（`token`、`is not yet specified`、隐式 `pre`/`post`、`po.inconclusive`、`spec.loose` 与单 hazard 行为模型），其 **`specification determinacy`** 可无损投影为测试规格：
 
 | `specification determinacy` | 在测试规格中的落点 |
 |---|---|
@@ -225,4 +226,4 @@ SSoT 的 **`specification determinacy`** 无法直接生成实现代码，却能
 | `nondeterministic`（隐式操作 `or` 分支、崩溃与乱序 `environment actor`） | 对端桩与故障注入矩阵——驱动被测系统覆盖全部可观察 `result variant` 与故障场景 |
 | `vague`（`precisification family`） | 区分输入与待定验收边界——在用户 `resolve` 前显式标出依赖决策的测试分支 |
 
-因此，SSoT 下游将直接从形式载体导出三类高信号测试规格：源自操作示例的契约边界与负向测试矩阵、源自 `theory module` 类型 `inv` 与 `law_*` 的属性测试（PBT）约束与定律断言，以及源自 Quint 最短因果切片 ITF trace（含 `epoch_<id>` 崩溃断层与旧代次在途消息）的确定性并发与故障注入测试剧本。
+沿这条边界，SSoT 下游将直接从形式载体导出三类高信号测试规格：源自操作示例的契约边界与负向测试矩阵、源自 `theory module` 类型 `inv` 与 `law_*` 的属性测试（PBT）约束与定律断言，以及源自 Quint 最短因果切片 ITF trace（含 `epoch_<id>` 崩溃断层与旧代次在途消息）的确定性并发与故障注入测试剧本。

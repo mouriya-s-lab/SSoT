@@ -1,4 +1,4 @@
-import type { C4Element, Structure, ViewRuleKind } from "../compile/likec4";
+import type { C4Element, C4Relation, Structure, ViewRuleKind } from "../compile/likec4";
 import { type Diagnostic, assertNever, diag, element, global, relation, view } from "../diag";
 import { ICON_SETS, classifyIcon } from "../render/icon";
 import {
@@ -10,8 +10,10 @@ import {
   ancestors,
   hasTag,
   isContract,
+  isExternal,
   parseCodeRefValue,
   parseElementKind,
+  rootOf,
   within,
 } from "../model";
 
@@ -84,14 +86,24 @@ function ids(s: Structure): Diagnostic[] {
 }
 
 
+const inOwnSystem = (s: Structure, fqn: string): boolean => !isExternal(s, fqn) && s.elements.get(rootOf(s, fqn))?.kind === "system";
+
+const bothWays = (r: C4Relation): readonly (readonly [string, string])[] => [[r.source, r.target], [r.target, r.source]];
+
+function hostsOwnElements(s: Structure, e: C4Element): boolean {
+  return s.relations.some((r) => bothWays(r).some(([part, other]) => part !== e.fqn && within(part, e.fqn) && inOwnSystem(s, other)));
+}
+
 function external(s: Structure): Diagnostic[] {
   const out: Diagnostic[] = [];
   for (const e of s.elements.values()) {
+    if (e.parent !== null && isContract(e) && isExternal(s, e.fqn))
+      out.push(diag("struct.external", element(e.fqn), e.at, `${e.fqn} is part of external system ${rootOf(s, e.fqn)} and must not carry #contract`));
     if (!hasTag(e, TAG_EXTERNAL)) continue;
     if (parseElementKind(e.kind) !== "system" || e.parent !== null)
       out.push(diag("struct.external", element(e.fqn), e.at, `#external is only allowed on top-level system; ${e.fqn} is ${e.parent === null ? e.kind : `nested ${e.kind}`}`));
-    if (e.children.length > 0)
-      out.push(diag("struct.external", element(e.fqn), e.at, `external system ${e.fqn} must not have children`));
+    if (e.children.length > 0 && !hostsOwnElements(s, e))
+      out.push(diag("struct.external", element(e.fqn), e.at, `external system ${e.fqn} must not have children: no element of this design's own system is directly related to a part of ${e.fqn}; keep it as one box, or relate the plugged-in elements to the host parts they attach to`));
   }
   return out;
 }
@@ -119,7 +131,7 @@ function codeRefs(s: Structure): Diagnostic[] {
   const reported = new Set<string>();
   const validate = (e: C4Element, value: string | readonly string[], at: C4Element["at"]): void => {
     const kind = parseElementKind(e.kind);
-    if (kind === "actor" || (kind === "system" && hasTag(e, TAG_EXTERNAL))) {
+    if (kind === "actor" || isExternal(s, e.fqn)) {
       out.push(diag("struct.code-ref", element(e.fqn), at, `metadata ${CODE_REF_METADATA} is only allowed on internal system, container, store, or component`));
       reported.add(e.fqn);
       return;
@@ -216,11 +228,9 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
   for (const c of of.children)
     if (!present.has(c)) out.push(diag("struct.views", view(id), at, `view '${id}' missing direct child ${c}`));
   const connected = (x: string): boolean =>
-    s.relations.some((r) =>
-      ([[r.source, r.target], [r.target, r.source]] satisfies readonly (readonly [string, string])[]).some(
-        ([inside, outside]) => within(inside, of.fqn) && inside !== of.fqn && (within(outside, x) || within(x, outside)),
-      ),
-    );
+    s.relations.some((r) => bothWays(r).some(
+      ([inside, outside]) => within(inside, of.fqn) && inside !== of.fqn && (within(outside, x) || within(x, outside)),
+    ));
   for (const n of nodes) {
     if (n === of.fqn || of.children.includes(n)) continue;
     if (within(n, of.fqn)) {
@@ -229,6 +239,16 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
     }
     if (!connected(n)) out.push(diag("struct.views", view(id), at, `unrelated external element ${n} has no relation to children of ${of.fqn}`));
   }
+  const collapsed = s.relations.flatMap((r) => bothWays(r).flatMap(([inside, outside]) => {
+    if (inside === of.fqn || !within(inside, of.fqn) || within(outside, of.fqn)) return [];
+    const crossesHost = (isExternal(s, inside) && inOwnSystem(s, outside)) || (inOwnSystem(s, inside) && isExternal(s, outside));
+    const root = rootOf(s, outside);
+    if (!crossesHost || outside === root) return [];
+    const shown = [outside, ...ancestors(s, outside)].find((x) => present.has(x)) ?? root;
+    return shown === root ? [outside] : [];
+  }));
+  if (collapsed.length > 0)
+    out.push(diag("struct.views", view(id), at, `view '${id}' collapses ${[...new Set(collapsed)].sort().join(", ")} into its top-level system box; add these parts or their containers to 'include'`));
   return out;
 }
 

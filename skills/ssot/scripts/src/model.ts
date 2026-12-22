@@ -60,6 +60,15 @@ export function ancestors(s: Structure, fqn: string): string[] {
   return out;
 }
 
+export function rootOf(s: Structure, fqn: string): string {
+  return ancestors(s, fqn).at(-1) ?? fqn;
+}
+
+export function isExternal(s: Structure, fqn: string): boolean {
+  const root = s.elements.get(rootOf(s, fqn));
+  return root !== undefined && hasTag(root, TAG_EXTERNAL);
+}
+
 /** a 是否等于 b 或在 b 的子树内。 */
 export function within(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}.`);

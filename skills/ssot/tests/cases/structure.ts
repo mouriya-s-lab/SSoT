@@ -84,6 +84,15 @@ export const mutations: readonly Mutation[] = [
     outputIncludes: ["gateway", "children"],
   },
   {
+    id: "struct-external-expanded-service-call", expect: "struct.external", description: "本设计只调用外部系统顶层框时，外部系统仍不能展开", regen: true,
+    edits: [
+      { file: C4, find: top, replace: `${top}\n  gateway = system 'Gateway' {\n    #external\n    charge = container 'Charge'\n  }` },
+      { file: C4, find: "  user -> shop.api '下单'", replace: "  user -> shop.api '下单'\n  user -> gateway.charge '付款'\n  shop -> gateway '请求扣款'\n  gateway -> shop.api '回告扣款结果'" },
+      { file: C4, find: view, replace: "  view gatewayLayer of gateway { include * }\n" + view },
+    ],
+    outputIncludes: ["gateway", "children"],
+  },
+  {
     id: "struct-nesting-actor-children", expect: "struct.nesting", description: "actor 不能有子元素", regen: true,
     edits: [{ file: C4, find: top, replace: "  user = actor 'User' { nested = system 'Nested' }" }], outputIncludes: ["actor", "leaf"],
   },

@@ -12,7 +12,7 @@ import type {
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import type { Locale } from "../locale";
-import { CODE_REF_METADATA, TAG_EXTERNAL, elementCodeRefs, hasTag, isBusiness, moduleNameOf, parseElementKind, within } from "../model";
+import { CODE_REF_METADATA, TAG_EXTERNAL, elementCodeRefs, hasTag, isBusiness, isExternal, moduleNameOf, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
 import { compareReqIds, reqIdsIn, stripReqPrefix } from "../reqrefs";
 import type {
@@ -37,7 +37,7 @@ import type {
 import { uiTerms } from "../viewer/ui-terms";
 import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
-import type { C4NodeKind } from "./c4";
+import { type C4NodeKind, type ExternalPartKind, externalPartKind } from "./c4";
 import type { CompositionDiagram } from "./composition";
 import { caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
 import {
@@ -88,6 +88,7 @@ export interface WorkbenchModelInput {
 
 interface WorkbenchText {
   readonly kindLabels: Readonly<Record<C4NodeKind, string>>;
+  readonly externalParts: Readonly<Record<ExternalPartKind, string>>;
   readonly noObligations: string;
   readonly poFailed: (count: number) => string;
   readonly poExploded: (count: number) => string;
@@ -126,6 +127,7 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
       component: "组件",
       deploymentNode: "部署节点",
     },
+    externalParts: { container: "外部容器", store: "外部数据存储", component: "外部组件" },
     noObligations: uiTerms("zh").verification.none.label,
     poFailed: (count) => `${count} 条冲突反例`,
     poExploded: (count) => `${count} 条搜索超限`,
@@ -162,6 +164,7 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
       component: "Component",
       deploymentNode: "Deployment node",
     },
+    externalParts: { container: "External container", store: "External data store", component: "External component" },
     noObligations: uiTerms("en").verification.none.label,
     poFailed: (count) => `${count} ${count === 1 ? "conflict counterexample" : "conflict counterexamples"}`,
     poExploded: (count) => `${count} search range exceeded`,
@@ -1761,6 +1764,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
   const elementsRecord: Record<string, WorkbenchElement> = {};
   for (const e of [...structure.elements.values()].sort((a, b) => a.fqn.localeCompare(b.fqn))) {
     const kind = elementKindOf(e);
+    const externalPart = externalPartKind(kind, isExternal(structure, e.fqn));
     const metaGroup = e.metadata["group"];
     const group = typeof metaGroup === "string" ? metaGroup : null;
     const ownViewId = orderedViews.find((v) => v.type === "element" && v.viewOf === e.fqn)?.id ?? null;
@@ -1907,7 +1911,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       fqn: e.fqn,
       title: e.title,
       kind,
-      kindLabel: t.kindLabels[kind],
+      kindLabel: externalPart === null ? t.kindLabels[kind] : t.externalParts[externalPart],
       technology: e.technology,
       description: e.description,
       tags: e.tags,

@@ -343,7 +343,7 @@ export async function verifyLayersTierBands(): Promise<number> {
 /** 节点图标：写明的 icon 优先，其次 technology 里最先出现的技术（按词匹配），最后按种类。 */
 function verifyIcons(): void {
   const node = (kind: C4DiagramNode["kind"], technology: string | null, icon: string | null = null): C4DiagramNode =>
-    ({ id: "n", element: null, title: "n", kind, technology, icon, tags: [], description: "", parent: null, group: null, boundary: false });
+    ({ id: "n", element: null, title: "n", kind, external: kind === "external", technology, icon, tags: [], description: "", parent: null, group: null, boundary: false });
   const url = (n: C4DiagramNode) => { const i = nodeIcon(n, "Container"); return `${i.source} ${i.url}`; };
   assert.equal(url(node("container", "Go daemon", "aws:lambda")), "declared aws:lambda");
   assert.equal(url(node("container", "NSH 应用（Rust），macOS 原生与 web")), "technology tech:rust");

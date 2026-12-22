@@ -1674,6 +1674,10 @@ summary:focus-visible,
   transition: opacity 0.16s var(--wb-ease), border-color 0.16s var(--wb-ease);
 }
 
+.wb-frame:where([data-external]:not(.is-untrusted):not([data-patch="removed"]):not([data-patch="added"])) {
+  background: var(--wb-external);
+}
+
 .wb-frame:where([data-tint="0"]:not(.is-untrusted):not([data-patch="removed"]):not([data-patch="added"])) {
   background: rgba(244, 240, 251, 0.72);
   border: 1.5px dashed #6f4fb0;
@@ -1990,7 +1994,7 @@ summary:focus-visible,
   transition: opacity 0.16s var(--wb-ease), border-color 0.16s var(--wb-ease), box-shadow 0.16s var(--wb-ease), background-color 0.16s var(--wb-ease);
 }
 
-.wb-node[data-kind="external"] {
+.wb-node[data-external] {
   background: var(--wb-external);
 }
 
@@ -2050,6 +2054,11 @@ summary:focus-visible,
   background: transparent;
   box-shadow: none;
   padding: 26px 16px 15px;
+}
+
+.wb-node[data-kind="store"][data-external] {
+  --cyl-fill: var(--wb-external);
+  background: transparent;
 }
 
 .wb-node[data-kind="store"].is-selected {

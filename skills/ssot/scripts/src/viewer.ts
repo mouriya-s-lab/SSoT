@@ -1632,10 +1632,10 @@ function coordinatorJs(locale: Locale): string {
       const rest = filtered.filter((n) => !assigned.has(n.id));
       if (rest.length > 0) groups.push({ title: "${jsDouble(t.groupExternal)}", items: rest });
     } else {
-      const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "theory" && n.kind !== "person" && n.kind !== "external");
-      const stores = filtered.filter((n) => n.kind === "store");
+      const core = filtered.filter((n) => n.kind !== "store" && n.kind !== "theory" && n.kind !== "person" && !n.external);
+      const stores = filtered.filter((n) => n.kind === "store" && !n.external);
       const theories = filtered.filter((n) => n.kind === "theory");
-      const external = filtered.filter((n) => n.kind === "person" || n.kind === "external");
+      const external = filtered.filter((n) => n.kind === "person" || n.external);
       if (core.length > 0) groups.push({ title: "${jsDouble(t.groupCore)}", items: core });
       if (stores.length > 0) groups.push({ title: "${jsDouble(t.groupStores)}", items: stores });
       if (theories.length > 0) groups.push({ title: "${jsDouble(t.groupTheories)}", items: theories });
@@ -1671,7 +1671,7 @@ function coordinatorJs(locale: Locale): string {
             }
             actions.push('<button type="button" class="m-card-btn" data-mcard-inspect="' + esc(n.id) + '">${jsSingle(t.details)}</button>');
             actions.push('<button type="button" class="m-card-btn" data-mcard-locate="' + esc(n.id) + '">${jsSingle(t.showOnMap)}</button>');
-            return '<article class="m-node-card' + (n.kind === "external" ? " is-external" : "") + '" data-mcard-node="' + esc(n.id) + '">' +
+            return '<article class="m-node-card' + (n.external ? " is-external" : "") + '" data-mcard-node="' + esc(n.id) + '">' +
               '<div class="m-card-head">' +
                 '<div class="m-card-title-row">' +
                   '<span class="m-card-icon" aria-hidden="true">' + iconHtml + "</span>" +

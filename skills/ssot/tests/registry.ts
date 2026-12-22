@@ -42,6 +42,7 @@ import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limit
 import { verifyDeadActionE2E } from "./cases/dead-action";
 import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
 import { verifyPrecisificationFamily } from "./cases/precisification-family";
+import { verifyExternalHostE2E } from "./cases/external-host";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
@@ -702,6 +703,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "precisification-family",
       run: async (): Promise<Outcome> =>
         settled("precisification-family", await verifyPrecisificationFamily(), (checks) => `${checks} 项 precisification 重复变体、缺共用文件与笛卡尔积警告及合法多候选零警告端到端断言通过`),
+    },
+    {
+      id: "external-host-e2e",
+      run: async (): Promise<Outcome> =>
+        settled("external-host-e2e", await verifyExternalHostE2E(), (checks) => `${checks} 项外部宿主展开、跨宿主视图落到部件、外部记法与图例、只有服务调用关系时仍拒绝展开端到端断言通过`),
     },
     {
       id: "manuals",

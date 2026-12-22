@@ -2,9 +2,14 @@
 // 纵向顺序按调用方向（发起方在上），由布局从箭头计算；作者不写任何布局或样式。
 import type { C4Element, C4View, C4ViewEdge, Structure } from "../compile/likec4";
 import { assertNever } from "../diag";
-import { TAG_EXTERNAL, hasTag, parseElementKind } from "../model";
+import { TAG_EXTERNAL, hasTag, isExternal, parseElementKind } from "../model";
 
 export type C4NodeKind = "person" | "system" | "external" | "container" | "store" | "component" | "deploymentNode";
+export type ExternalPartKind = Extract<C4NodeKind, "container" | "store" | "component">;
+
+export function externalPartKind(kind: C4NodeKind, external: boolean): ExternalPartKind | null {
+  return external && (kind === "container" || kind === "store" || kind === "component") ? kind : null;
+}
 
 export interface C4DiagramNode {
   /** 逻辑视图：元素 fqn；部署视图：部署路径。 */
@@ -13,6 +18,7 @@ export interface C4DiagramNode {
   readonly element: string | null;
   readonly title: string;
   readonly kind: C4NodeKind;
+  readonly external: boolean;
   /** 部署节点：部署节点的种类（如 host）。 */
   readonly technology: string | null;
   /** 模型里声明的 icon（如 tech:go）；null：没有声明，渲染时按 technology 与种类给图标。 */
@@ -88,7 +94,7 @@ export function projectC4View(s: Structure, view: C4View): C4Diagram {
       group = `group:${parent ?? ""}:${name}`;
       if (!groups.has(group)) groups.set(group, { id: group, name, parent });
     }
-    return { id: fqn, element: fqn, title: e.title, kind: nodeKind(e), technology: e.technology, icon: e.icon, tags: [], description: e.description, parent, group, boundary: withChildren.has(fqn) };
+    return { id: fqn, element: fqn, title: e.title, kind: nodeKind(e), external: isExternal(s, fqn), technology: e.technology, icon: e.icon, tags: [], description: e.description, parent, group, boundary: withChildren.has(fqn) };
   });
   return {
     view: view.id,
@@ -110,11 +116,11 @@ export function projectDeploymentView(s: Structure, view: C4View): C4Diagram {
     const parent = p.parent !== null && visible.has(p.parent) ? p.parent : null;
     switch (p.kind) {
       case "node":
-        return { id: p.id, element: null, title: p.title, kind: "deploymentNode", technology: p.nodeKind, icon: p.icon, tags: p.tags, description: p.description, parent, group: null, boundary: withChildren.has(p.id) };
+        return { id: p.id, element: null, title: p.title, kind: "deploymentNode", external: false, technology: p.nodeKind, icon: p.icon, tags: p.tags, description: p.description, parent, group: null, boundary: withChildren.has(p.id) };
       case "instance": {
         const e = s.elements.get(p.element);
         if (!e) throw new Error(`部署实例 ${p.id} 引用了不存在的元素 ${p.element}`);
-        return { id: p.id, element: p.element, title: p.title, kind: nodeKind(e), technology: p.technology, icon: e.icon, tags: [], description: p.description, parent, group: null, boundary: false };
+        return { id: p.id, element: p.element, title: p.title, kind: nodeKind(e), external: isExternal(s, p.element), technology: p.technology, icon: e.icon, tags: [], description: p.description, parent, group: null, boundary: false };
       }
       default: return assertNever(p);
     }

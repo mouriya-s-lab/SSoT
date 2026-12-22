@@ -86,11 +86,11 @@
 |---|---|---|---|---|
 | `struct.kinds` | `likec4` | error | 使用 `actor`/`system`/`container`/`store`/`component` 之外的种类，或声明带种类关系 | `ssot-write-level` |
 | `struct.nesting` | `likec4` | error | 违反 C4 严格嵌套层级（如 `store` 展开、`component` 不在 `container` 下） | `ssot-write-level` |
-| `struct.external` | `likec4` | error | `#external` 标在非顶层 `system` 上，或外部系统含子元素 | `ssot-write-level` |
+| `struct.external` | `likec4` | error | `#external` 标在非顶层 `system` 上；外部系统含子元素但本设计 `system` 内无元素与其部件直接有关系；外部宿主部件带 `#contract` | `ssot-write-level` |
 | `struct.group` | `likec4` | error | `metadata group` 为空/非字符串，或同组元素不共享同一父元素 | `ssot-write-level` |
-| `struct.code-ref` | `likec4` | error | `metadata codeRef` 标在 `actor`/`#external` `system` 上，或值为空串/含空白项 | `ssot-write-level` |
+| `struct.code-ref` | `likec4` | error | `metadata codeRef` 标在 `actor`、`#external` `system` 或其部件上，或值为空串/含空白项 | `ssot-write-level` |
 | `struct.layering` | `likec4` | error | `#business` 标在 `actor` 上，或在已带 `#business` 的祖先下重复标注 | `ssot-write-level` |
-| `struct.views` | `likec4` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露或视图不配对 | `ssot-write-level`（部署视图归 `ssot-write-deploy`） |
+| `struct.views` | `likec4` | error | 缺/重 `index`、含动态视图、含样式/布局规则、元素遗漏/泄露、跨宿主边界关系的对方部件上提成顶层框或视图不配对 | `ssot-write-level`（部署视图归 `ssot-write-deploy`） |
 | `struct.ids` | `likec4` | error | `#contract` 元素或其祖先的标识段不满足 `^[A-Za-z][A-Za-z0-9]*$` | `ssot-write-level` |
 | `struct.vocab-leak` | `likec4` | error | LikeC4 种类、标签或非 `group`/元素 `codeRef` 元数据泄漏 VDM/Quint 标识符 | `ssot-write-level` / `ssot-write-deploy` |
 

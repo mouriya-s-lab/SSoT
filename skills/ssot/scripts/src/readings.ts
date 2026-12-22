@@ -245,35 +245,58 @@ function dimensionsOf(groups: readonly VariantGroup[]): Dimension[] {
   return [...Map.groupBy(varying, (v) => v.blocks.join(","))].map(([, same]) => ({ groups: same.map((v) => v.g), blocks: same[0]!.blocks }));
 }
 
-function isProduct(dimensions: readonly Dimension[]): boolean {
-  const combinations = new Set(dimensions[0]!.blocks.map((_, i) => dimensions.map((d) => d.blocks[i]).join(",")));
-  return combinations.size === dimensions.reduce((size, d) => size * new Set(d.blocks).size, 1);
+function combinationsOf(dimensions: readonly Dimension[]): string[] {
+  return dimensions[0]!.blocks.map((_, i) => dimensions.map((d) => d.blocks[i]).join(","));
+}
+
+const outcomes = (dimensions: readonly Dimension[]): number => new Set(combinationsOf(dimensions)).size;
+
+const independent = (left: readonly Dimension[], right: readonly Dimension[]): boolean =>
+  outcomes([...left, ...right]) === outcomes(left) * outcomes(right);
+
+function splitChoices(dimensions: readonly Dimension[]): readonly [Dimension[], Dimension[]] | null {
+  const total = outcomes(dimensions);
+  for (const [i, a] of dimensions.entries()) {
+    for (const b of dimensions.slice(i + 1)) {
+      if (!independent([a], [b])) continue;
+      const left = [a];
+      const right = [b];
+      for (const d of dimensions) {
+        if (d === a || d === b) continue;
+        if (independent([...left, d], right)) left.push(d);
+        else if (independent(left, [...right, d])) right.push(d);
+      }
+      if (outcomes(left) * outcomes(right) === total) return [left, right];
+    }
+  }
+  return null;
+}
+
+function choicesOf(dimensions: readonly Dimension[]): (readonly Dimension[])[] {
+  return splitChoices(dimensions)?.flatMap(choicesOf) ?? [dimensions];
 }
 
 function cartesianProducts(root: string, readings: readonly string[], groups: readonly VariantGroup[]): Diagnostic[] {
-  const out: Diagnostic[] = [];
-  let open = dimensionsOf(groups);
-  for (let first = open[0]; first !== undefined; first = open[0]) {
-    const rest = open.slice(1);
-    const product = rest.reduce<readonly Dimension[]>((found, d) => isProduct([...found, d]) ? [...found, d] : found, [first]);
-    if (product.length === 1) {
-      open = rest;
-      continue;
-    }
-    open = rest.filter((d) => !product.includes(d));
-    const shown = product.map((d) => {
-      const blocks = [...new Set(d.blocks)].map((block) => readings.filter((_, i) => d.blocks[i] === block).join(", "));
-      return `${d.groups.map((g) => g.stem).join(" + ")} {${blocks.join(" | ")}}`;
-    });
-    out.push(diag(
-      "precisification.cartesian-product",
-      global,
-      startOf(root, first.groups[0]!.variants[0]!.path),
-      `${shown.join(" x ")} vary independently, so the precisifications are the Cartesian product of ${product.length} choices; resolve one choice first or split the choices into separate designs`,
-      "warning",
-    ));
-  }
-  return out;
+  const dimensions = dimensionsOf(groups);
+  if (dimensions.length < 2) return [];
+  const members = (ds: readonly Dimension[]): VariantGroup[] => groups.filter((g) => ds.some((d) => d.groups.includes(g)));
+  const choices = choicesOf(dimensions)
+    .map((ds) => ({ groups: members(ds), combinations: combinationsOf(ds) }))
+    .sort((a, b) => groups.indexOf(a.groups[0]!) - groups.indexOf(b.groups[0]!));
+  if (choices.length < 2) return [];
+  const shown = choices.map((c) => {
+    const blocks = [...new Set(c.combinations)].map((block) => readings.filter((_, i) => c.combinations[i] === block).join(", "));
+    return `${c.groups.map((g) => g.stem).join(" + ")} {${blocks.join(" | ")}}`;
+  });
+  const spanning = members(dimensions).filter((g) => !choices.some((c) => c.groups.includes(g))).map((g) => g.stem);
+  const across = spanning.length === 0 ? "" : `; more than one of these choices changes ${spanning.join(", ")}`;
+  return [diag(
+    "precisification.cartesian-product",
+    global,
+    startOf(root, choices[0]!.groups[0]!.variants[0]!.path),
+    `${shown.join(" x ")} vary independently, so the precisifications are the Cartesian product of ${choices.length} choices${across}; resolve one choice first or split the choices into separate designs`,
+    "warning",
+  )];
 }
 
 function familyDiagnostics(root: string, readings: readonly string[], files: Iterable<FileGroup>): Diagnostic[] {

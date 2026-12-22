@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
+import { type Verdict, guarded } from "../verdict";
+
+const BASE = join(import.meta.dir, "..", "base");
+const CHECK_FAST = ["--samples", "5", "--steps", "8"] as const;
+const API = "contract/shop.api";
+const FAMILY = /^warning \[precisification\/precisification\.(duplicate-variant|partial-coverage|cartesian-product)\]/;
+
+const rounding = (body: string, note = "rounding"): string => `-- ${note}
+module pricing
+exports
+  functions
+    roundFee : nat -> nat
+definitions
+functions
+  roundFee : nat -> nat
+  roundFee(n) == ${body};
+end pricing
+`;
+
+const discount = (rate: number): string => rounding(`n - n div ${rate}`).replaceAll("pricing", "discount").replaceAll("roundFee", "rebate");
+
+interface Found {
+  readonly rule: string;
+  readonly header: string;
+  readonly message: string;
+}
+
+function familyWarnings(out: string): Found[] {
+  const lines = out.split("\n");
+  return lines.flatMap((header, i) => {
+    const rule = FAMILY.exec(header)?.[1];
+    return rule === undefined ? [] : [{ rule, header, message: lines[i + 1]!.trim() }];
+  });
+}
+
+export function verifyPrecisificationFamily(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const root = realpathSync(scratchDir("ssot-precisification-family-"));
+    const api = readFileSync(join(BASE, `${API}.vdmsl`), "utf8");
+    assert.ok(api.includes("pre amount > 0"));
+    const strict = api.replace("pre amount > 0", "pre amount > 0 and amount < 1000");
+    const flow = readFileSync(join(BASE, "behavior/flow.qnt"), "utf8");
+    const design = (name: string, files: Readonly<Record<string, string>>, removed: readonly string[] = []): string => {
+      const dir = join(root, name);
+      cpSync(BASE, dir, { recursive: true });
+      for (const path of removed) rmSync(join(dir, path));
+      for (const [path, content] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), content);
+      }
+      return dir;
+    };
+    const run = async (dir: string): Promise<{ readonly gen: Found[]; readonly check: Found[]; readonly out: string }> => {
+      const gen = await runSsot(["gen", dir]);
+      ok(gen.code === 0, `ssot gen 应以 0 退出：\n${gen.out}`);
+      const check = await runSsot(["check", dir, ...CHECK_FAST]);
+      ok(check.code === 0, `建模缺陷只是 warning，ssot check 应以 0 退出，实际 ${check.code}：\n${check.out}`);
+      return { gen: familyWarnings(gen.out), check: familyWarnings(check.out), out: check.out };
+    };
+    const messages = (found: readonly Found[], rule: string): string[] => found.filter((f) => f.rule === rule).map((f) => f.message);
+    try {
+      const product = design("product", {
+        "theory/pricing@ceil_loose.vdmsl": rounding("n + 1"),
+        "theory/pricing@ceil_strict.vdmsl": rounding("n + 1", "same rounding, other remark"),
+        "theory/pricing@floor_loose.vdmsl": rounding("n"),
+        "theory/pricing@floor_strict.vdmsl": rounding("n"),
+        [`${API}@ceil_strict.vdmsl`]: strict,
+        [`${API}@floor_strict.vdmsl`]: strict,
+        "behavior/flow@ceil_loose.qnt": flow,
+      });
+      const productRun = await run(product);
+      ok(JSON.stringify(productRun.gen) === JSON.stringify(productRun.check), `gen 与 check 应报同样的解释族警告：\n${JSON.stringify([productRun.gen, productRun.check], null, 2)}`);
+      const duplicates = messages(productRun.check, "duplicate-variant");
+      ok(duplicates.length === 4, `应报 4 组重复变体：\n${duplicates.join("\n")}`);
+      ok(duplicates.some((m) => m.includes("behavior/flow@ceil_loose.qnt = shared file of behavior/flow")), `与共用文件相同的变体须指明路径：\n${duplicates.join("\n")}`);
+      ok(duplicates.some((m) => m.includes("theory/pricing@ceil_loose.vdmsl, theory/pricing@ceil_strict.vdmsl")), `只有注释不同的变体仍是重复：\n${duplicates.join("\n")}`);
+      ok(duplicates.some((m) => m.includes("contract/shop.api@ceil_strict.vdmsl, contract/shop.api@floor_strict.vdmsl")), `同组变体互相重复须指明路径：\n${duplicates.join("\n")}`);
+      const products = messages(productRun.check, "cartesian-product");
+      ok(
+        products.length === 1 && products[0]!.includes("contract/shop.api {ceil_loose, floor_loose | ceil_strict, floor_strict}") && products[0]!.includes("theory/pricing {ceil_loose, ceil_strict | floor_loose, floor_strict}"),
+        `笛卡尔积须指明文件组与各自的划分：\n${products.join("\n")}`,
+      );
+      ok(messages(productRun.check, "partial-coverage").length === 0, `有共用文件或覆盖全部名称的组不报缺失：\n${productRun.out}`);
+      const single = await runSsot(["check", product, "--prec", "ceil_loose", ...CHECK_FAST]);
+      ok(messages(familyWarnings(single.out), "duplicate-variant").some((m) => m.includes("behavior/flow@ceil_loose.qnt = shared file of behavior/flow;")), `--prec 单查时路径不被改写：\n${single.out}`);
+
+      const disjoint = await run(design("disjoint", {
+        "theory/pricing@ceil.vdmsl": rounding("n + 1"),
+        "theory/pricing@floor.vdmsl": rounding("n"),
+        "theory/discount@member.vdmsl": discount(10),
+        "theory/discount@none.vdmsl": discount(100),
+      }));
+      const partial = messages(disjoint.check, "partial-coverage");
+      ok(partial.length === 2 && disjoint.check.length === 2, `应只报 2 组缺失：\n${JSON.stringify(disjoint.check, null, 2)}`);
+      ok(partial.some((m) => m.startsWith("theory/pricing ") && m.includes("precisification member, none;")), `须列出 pricing 缺失的名称：\n${partial.join("\n")}`);
+      ok(partial.some((m) => m.startsWith("theory/discount ") && m.includes("precisification ceil, floor;")), `须列出 discount 缺失的名称：\n${partial.join("\n")}`);
+
+      const triple = await run(design("triple", {
+        "theory/pricing@a1x.vdmsl": rounding("n + 1"),
+        "theory/pricing@a1y.vdmsl": rounding("n + 1"),
+        "theory/pricing@a2x.vdmsl": rounding("n + 2"),
+        "theory/pricing@a2y.vdmsl": rounding("n + 2"),
+        "theory/pricing@a3x.vdmsl": rounding("n + 3"),
+        "theory/pricing@a3y.vdmsl": rounding("n + 3"),
+        "theory/discount@a1x.vdmsl": discount(10),
+        "theory/discount@a2x.vdmsl": discount(10),
+        "theory/discount@a3x.vdmsl": discount(10),
+        "theory/discount.vdmsl": discount(100),
+        [`${API}@a1y.vdmsl`]: strict,
+        [`${API}@a2y.vdmsl`]: strict,
+        [`${API}@a3y.vdmsl`]: strict,
+      }));
+      const tripleProducts = messages(triple.check, "cartesian-product");
+      ok(
+        tripleProducts.length === 1 && tripleProducts[0]!.includes("contract/shop.api + theory/discount {a1x, a2x, a3x | a1y, a2y, a3y}") && tripleProducts[0]!.includes("theory/pricing {a1x, a1y | a2x, a2y | a3x, a3y}"),
+        `划分相同的文件组合并为同一维度，3 x 2 也是笛卡尔积：\n${tripleProducts.join("\n")}`,
+      );
+
+      const legal = await run(design("legal", {
+        "theory/pricing@ceil.vdmsl": rounding("n + 1"),
+        "theory/pricing@floor.vdmsl": rounding("n"),
+        "theory/pricing@half.vdmsl": rounding("n + n mod 2"),
+        [`${API}@ceil.vdmsl`]: strict,
+        [`${API}@floor.vdmsl`]: strict.replace("< 1000", "< 500"),
+      }));
+      ok(legal.check.length === 0 && legal.gen.length === 0, `单一模糊点跨层沿用同名且各有实质差异时零警告：\n${JSON.stringify(legal.check, null, 2)}`);
+
+      const overlapping = await run(design("overlapping", {
+        "theory/pricing@a.vdmsl": rounding("n + 1"),
+        "theory/pricing.vdmsl": rounding("n"),
+        [`${API}@b.vdmsl`]: strict,
+        "behavior/flow@c.qnt": flow.replace("1.to(3)", "1.to(2)"),
+      }));
+      ok(overlapping.check.length === 0, `互斥候选各改一个文件不是笛卡尔积：\n${JSON.stringify(overlapping.check, null, 2)}`);
+
+      const invalid = await runSsot(["check", design("invalid", { [`${API}@1x.vdmsl`]: strict }), ...CHECK_FAST]);
+      ok(invalid.code === 1 && invalid.out.includes("error [precisification/precisification.name]") && familyWarnings(invalid.out).length === 0, `命名非法仍以 precisification.name error 退出 1：\n${invalid.out}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}

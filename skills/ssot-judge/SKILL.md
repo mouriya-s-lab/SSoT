@@ -68,7 +68,7 @@ hide: true
 | `vague` | 需求在意结果，但用户尚未在候选答案间选定 | 建 `precisification family`（`READ-1`）；写不出任何候选 `precisification` 时不 `formalize`，`allocation target` 标 `unformalized`（`SSOT-2`） |
 
 - **`implementation-defined` vs `vague`**：问自由有无出处——需求明确允许任选属 `implementation-defined`；需求在意结果、尚未拍板属 `vague`。
-- **`precisification family` 落位**：每种候选答案一个 `@<precisification>`，共享全设计 `precisification` 名并列出变体文件；`vagueness` 落在跨模块 `value algebra` 时优先落入 `theory` 层。
+- **`precisification family` 落位**：一次只为一个独立分歧点立族，不把互不依赖的分歧点相乘；每种候选答案一个 `@<precisification>`，共享全设计 `precisification` 名并列出变体文件；`vagueness` 落在跨模块 `value algebra` 时优先落入 `theory` 层。
 - **`invariant classification sheet`**：对所有经 `JUDGE-2` 第 5 项筛出或上游交来的 `candidate legacy invariant`，输出 `invariant classification sheet`（格式见 `JUDGE-5`）交用户裁决（`determined` / `underspecified` / `precisification family` / `drop`），必含三项：① 候选规则与 `essential vs accidental invariant` 溯源；② **`positive/negative witness pair`**（准入放行的合法场景、拦截的非法场景、松绑/排除释放的自由）；③ **`minimal distinguishing trace`**（1 条具体输入或最短交互轨迹，使两派候选一放一拒，供用户直接答“允许/禁止”）。
 
 ## JUDGE-5 交付模板

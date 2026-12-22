@@ -2,6 +2,7 @@ import { type Dirent, type Stats, copyFileSync, existsSync, mkdirSync, readFileS
 import { basename, dirname, extname, join, relative } from "node:path";
 import { type Diagnostic, type Position, assertNever, diag, formatAt, global } from "./diag";
 import { moduleNameOf } from "./model";
+import { type CommentPrefix, reqIdsIn } from "./reqrefs";
 
 const PRECISIFICATION = /^[A-Za-z][A-Za-z0-9_]*$/;
 const GEN_OUTPUTS: readonly string[] = [".gen/contract.qnt", ".gen/structure.json"];
@@ -170,6 +171,119 @@ function distinctReadings(root: string, found: ReadonlyMap<string, string>, diag
   return kept;
 }
 
+function substance(root: string, path: string): string {
+  const comment: CommentPrefix = extname(path) === ".vdmsl" ? "--" : "//";
+  return readFileSync(join(root, path), "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .flatMap((line) => line === "" ? [] : line.startsWith(comment) ? reqIdsIn(line) : [line])
+    .join("\n");
+}
+
+interface VariantGroup {
+  readonly stem: string;
+  readonly plain: string | null;
+  readonly variants: readonly { readonly path: string; readonly reading: string; readonly content: string }[];
+  readonly effective: readonly (string | null)[];
+}
+
+function variantGroups(root: string, readings: readonly string[], groups: Iterable<FileGroup>): VariantGroup[] {
+  return [...groups].flatMap((g) => {
+    if (roleOf(g.path) !== "source") return [];
+    const variants = readings.flatMap((reading) => {
+      const path = g.variants.get(reading);
+      return path === undefined ? [] : [{ path, reading, content: substance(root, path) }];
+    });
+    if (variants.length === 0) return [];
+    const plain = g.plain ? substance(root, g.path) : null;
+    const own = new Map(variants.map((v) => [v.reading, v.content]));
+    return [{
+      stem: g.path.slice(0, g.path.length - extname(g.path).length),
+      plain,
+      variants,
+      effective: readings.map((reading) => own.get(reading) ?? plain),
+    }];
+  });
+}
+
+const startOf = (root: string, path: string): Position => ({ file: join(root, path), line: 1, col: 1 });
+
+function duplicateVariants(root: string, g: VariantGroup): Diagnostic[] {
+  return [...Map.groupBy(g.variants, (v) => v.content)].flatMap(([content, same]) => {
+    const paths = same.map((v) => v.path).join(", ");
+    const at = startOf(root, same[0]!.path);
+    if (content === g.plain)
+      return [diag("precisification.duplicate-variant", global, at, `duplicate content: ${paths} = shared file of ${g.stem}; delete the variant and use the shared file`, "warning")];
+    if (same.length < 2) return [];
+    return [diag("precisification.duplicate-variant", global, at, `duplicate content: ${paths}; keep one copy as the shared file of ${g.stem} or drop the redundant precisification`, "warning")];
+  });
+}
+
+function partialCoverage(root: string, readings: readonly string[], g: VariantGroup): Diagnostic[] {
+  const missing = readings.filter((_, i) => g.effective[i] === null);
+  if (missing.length === 0) return [];
+  return [diag(
+    "precisification.partial-coverage",
+    global,
+    startOf(root, g.variants[0]!.path),
+    `${g.stem} has no shared file and no variant for precisification ${missing.join(", ")}; the file is absent from those materialized designs. Add a shared file or the missing variants`,
+    "warning",
+  )];
+}
+
+interface Dimension {
+  readonly groups: readonly VariantGroup[];
+  readonly blocks: readonly number[];
+}
+
+function dimensionsOf(groups: readonly VariantGroup[]): Dimension[] {
+  const varying = groups.flatMap((g) => {
+    if (new Set(g.effective.filter((content) => content !== null)).size < 2) return [];
+    const order = [...new Set(g.effective)];
+    return [{ g, blocks: g.effective.map((content) => order.indexOf(content)) }];
+  });
+  return [...Map.groupBy(varying, (v) => v.blocks.join(","))].map(([, same]) => ({ groups: same.map((v) => v.g), blocks: same[0]!.blocks }));
+}
+
+function isProduct(dimensions: readonly Dimension[]): boolean {
+  const combinations = new Set(dimensions[0]!.blocks.map((_, i) => dimensions.map((d) => d.blocks[i]).join(",")));
+  return combinations.size === dimensions.reduce((size, d) => size * new Set(d.blocks).size, 1);
+}
+
+function cartesianProducts(root: string, readings: readonly string[], groups: readonly VariantGroup[]): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  let open = dimensionsOf(groups);
+  for (let first = open[0]; first !== undefined; first = open[0]) {
+    const rest = open.slice(1);
+    const product = rest.reduce<readonly Dimension[]>((found, d) => isProduct([...found, d]) ? [...found, d] : found, [first]);
+    if (product.length === 1) {
+      open = rest;
+      continue;
+    }
+    open = rest.filter((d) => !product.includes(d));
+    const shown = product.map((d) => {
+      const blocks = [...new Set(d.blocks)].map((block) => readings.filter((_, i) => d.blocks[i] === block).join(", "));
+      return `${d.groups.map((g) => g.stem).join(" + ")} {${blocks.join(" | ")}}`;
+    });
+    out.push(diag(
+      "precisification.cartesian-product",
+      global,
+      startOf(root, first.groups[0]!.variants[0]!.path),
+      `${shown.join(" x ")} vary independently, so the precisifications are the Cartesian product of ${product.length} choices; resolve one choice first or split the choices into separate designs`,
+      "warning",
+    ));
+  }
+  return out;
+}
+
+function familyDiagnostics(root: string, readings: readonly string[], files: Iterable<FileGroup>): Diagnostic[] {
+  const groups = variantGroups(root, readings, files);
+  return [
+    ...groups.flatMap((g) => [...duplicateVariants(root, g), ...partialCoverage(root, readings, g)]),
+    ...cartesianProducts(root, readings, groups),
+  ];
+}
+
 export function scanDesign(designRoot: string): DesignFiles {
   if (!existsSync(designRoot)) return { root: designRoot, readings: [], diagnostics: [], groups: new Map() };
   const root = realpathSync(designRoot);
@@ -211,11 +325,12 @@ export function scanDesign(designRoot: string): DesignFiles {
     }
   }
   const readings = distinctReadings(root, found, diagnostics);
+  const collected = new Map([...groups].map(([path, g]) => [path, { path, plain: g.plain, variants: g.variants }]));
   return {
     root,
     readings,
-    diagnostics,
-    groups: new Map([...groups].map(([path, g]) => [path, { path, plain: g.plain, variants: g.variants }])),
+    diagnostics: [...diagnostics, ...familyDiagnostics(root, readings, collected.values())],
+    groups: collected,
   };
 }
 

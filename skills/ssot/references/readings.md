@@ -21,7 +21,17 @@
 2. 为 `requirements.md` 创建了带 `@<precisification>` 的文件：该文件被忽略。
 3. 两个不同名称仅大小写不同，或转换为 `ssot serve` 页面 slug 后发生碰撞：按字典序靠后的名称不参与任何命令。
 
-### READ-1.3 `materialize` 与链外生成
+### READ-1.3 `precisification family` 建模缺陷 `warning`
+
+工具扫描 `structure/`、`theory/`、`contract/`、`behavior/` 的文件组，逐组报出以下 `warning`（退出码不变）。内容比较忽略空白、空行与整行注释，保留注释中的 `REQ-*`：
+
+| 诊断 | 触发条件 | 修法 |
+|---|---|---|
+| `precisification.duplicate-variant` | 变体与同组共用文件内容相同，或同组两个及以上变体内容相同 | 删除与共用文件相同的变体；重复变体合为一份共用文件 |
+| `precisification.partial-coverage` | 文件组无共用文件，且未为全部 `<precisification>` 提供变体，缺失处 `materialize` 后没有该文件 | 补共用文件或缺失变体；互不相关的分歧点按下一行处理 |
+| `precisification.cartesian-product` | 两个及以上文件组各有多种内容，且全部 `<precisification>` 恰为各组内容划分的笛卡尔积 | 先请用户 `resolve` 其中一个分歧点，或拆成独立设计分别裁决 |
+
+### READ-1.4 `materialize` 与链外生成
 
 - `<precisification>` 名称在整份设计内全局共享，所有同名文件组成一套完整候选规格；无 `@` 后缀的文件在全部 `precisification` 下共用。
 - 检查或生成时，工具为每个 `precisification` 独立 `materialize` 一份完整设计视图（存在同名文件则取该文件，否则取共用文件）。
@@ -34,6 +44,7 @@
 - **只在 `vagueness` 处不同**：各分支的相同部分保持完全一致的文本，仅在未决分歧点体现差异。
 - **跨层沿用名称**：同一分歧点在其他文件已命名 `<precisification>` 时，直接沿用该名称，不另起新名。
 - **按需派生下游文件**：依赖该分歧点的下游文件，仅当自身内容确实随分支变化时才新建同名 `@<precisification>` 文件；内容不变则保持共用。
+- **一次只展开一个独立分歧点**：两个互不依赖的分歧点严禁相乘成复合名称（如 `ceil_loose`、`floor_strict`）；先 `resolve` 其一再展开另一个（`READ-1.3`）。
 - **最低成本落点**：分歧若可归结为纯值代数差异，优先在 `theory/` 写 `@<precisification>` 文件，避免无谓扩散到 `contract` 与 `behavior` 层。
 - **部分承诺定律**：仅部分分支承诺的 `law_*` 只写进对应分支文件，不放进共用文件。
 - **结构与行为分支细则**：
@@ -71,6 +82,7 @@
 
 - `[all precisifications]`：该诊断在全部分支下均成立，用户后续 `resolve` 选定任一分支后该结论依然有效。
 - `[precisifications: a, b]`：该诊断仅在列出的分支中出现。交付与评审报告必须原样保留分支标注。
+- `precisification.*` 诊断描述变体文件集合本身，多分支检查时固定标注 `[all precisifications]`；`resolve` 后须重新检查，不沿用原结论。
 
 ### READ-4.2 单 `precisification` 自洽与修复原则
 

@@ -81,6 +81,29 @@ export function projectParticipants(
   return { kind: "ok", participants: found.map((p) => ({ ...p, run: epochs.get(p.id) ?? null })) };
 }
 
+function nonlocalReads(
+  module: QuintModule,
+  composition: CompositionDiagram,
+  participants: readonly Participant[],
+  subject: Extract<Subject, { kind: "behavior" }>,
+): Diagnostic[] {
+  return participants.flatMap((p) => {
+    const own = new Set(p.actions);
+    const called = new Set(composition.edges.flatMap((e) => e.kind === "call" && own.has(e.step) ? [e.contract] : []));
+    return composition.edges.flatMap((e) => {
+      if (e.kind !== "read" || !own.has(e.step) || called.has(e.contract)) return [];
+      const at = module.decls.find((d) => d.kind === "action" && d.name === e.step)?.at ?? null;
+      return [diag(
+        "behavior.nonlocal-read",
+        subject,
+        at,
+        `action '${e.step}' of ${PARTICIPANT}${p.id} reads the state of contract '${e.contract}', but no action of ${PARTICIPANT}${p.id} calls '${e.contract}'; carry the value in a handoff set, an in-flight message or a call result`,
+        "warning",
+      )];
+    });
+  });
+}
+
 export async function participantRules(
   s: Structure,
   behavior: readonly QuintModule[],
@@ -89,8 +112,19 @@ export async function participantRules(
 ): Promise<Diagnostic[]> {
   const out: Diagnostic[] = [];
   for (const module of behavior.filter(isRunnable)) {
-    const projection = projectParticipants(module, projectComposition(compiledIrOf(module), module, project), moduleSubject(s, module, importers));
-    if (projection.kind === "invalid") out.push(...projection.diagnostics);
+    const subject = moduleSubject(s, module, importers);
+    const composition = projectComposition(compiledIrOf(module), module, project);
+    const projection = projectParticipants(module, composition, subject);
+    switch (projection.kind) {
+      case "invalid":
+        out.push(...projection.diagnostics);
+        break;
+      case "ok":
+        out.push(...nonlocalReads(module, composition, projection.participants, subject));
+        break;
+      default:
+        assertNever(projection);
+    }
   }
   return out;
 }

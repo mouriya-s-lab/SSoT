@@ -131,6 +131,7 @@ module cancellation {
 ## QNT-4 局部知识、`participant` 声明与 `environment closure`
 
 - **`participant` 只用局部已知值**：每步守卫与 payload 只用输入 `handoff set`、本 `participant-local state` 或前操作返回值；读取别处状态意味着存在真实耦合，仅在架构允许时读取。
+- **按端口边界判定 `contract state` 读取**：`participant` 的任一动作调用过某契约的操作，其全部动作均可读该契约 `state`；从未调用却直读时，`ssot check` 报 `behavior.nonlocal-read` warning。改由 `handoff set`、`in-flight message channel` 或调用返回值带入所需值。
 - **`result variant` 全处理**：被调操作返回 `union type` 时，每个 `result variant` 都有产生步骤与后续接住路径。
 - **有界集合与类型分工**：候选集合用有界常量完整表达（如 `pure val ORDERS = Set("o1", "o2")`）。纯身份及 `uninterpreted token` 用无序 `str` 作相等比较与索引，不用 `int`；`int` 只用于天然全序或度量（如 `epoch`、数量），不作实体步骤计数。
 - **`participant_<id>` 与 `epoch_<id>` 声明**：`step` 分发的每个具名动作须经 `participant_<id>` 归属唯一 `participant`；会崩溃重启的 `participant` 再配 `val epoch_<id> = <int var>` 指向其重启代次变量；崩溃等 `environment actor` 也是 `participant`：
@@ -194,6 +195,7 @@ module cancellation {
 | `behavior.call` | error | 可运行模块缺/多 `Call` 状态变量；`contract state variable` 变动而 `lastCall` 非该模块 `Call variant`（违反 `stuttering invariance`） |
 | `behavior.participant` | error | `step` 动作无归属或属两 `participant`；`step` 非顶层 `any { ... }` 分发或单动作直接调用；`participant_*` 非非空字符串 `Set` 字面量 `pure val` 或含非法动作名；`epoch_*` 无对应 `participant_*` 或非 `int` 状态变量 |
 | `behavior.dead-action` | error | 全量检查中 `step` 分发的具名动作在模拟与 `witness*` 轨迹中 0 次命中（须删 `dead action`、修永假守卫或补 `val witness*`） |
+| `behavior.nonlocal-read` | warning | `participant` 的动作直读其全部动作从未调用过的契约 `state`；未改写契约的恒等传递与顶层 `safety`/`witness*` 不计 |
 | `behavior.assume` | error | 声明了 `assume`（环境假设须写成显式 `participant` 动作与状态转移） |
 | `behavior.init` | error | `init` 未把 `contract state variable` 直接赋为 `<Alias>::initial` |
 | `behavior.run` | error | 普通模拟或定向模拟途中违反 `safety`（定向违例不算到达 witness）；模拟失败或遇 Quint 运行时错 |

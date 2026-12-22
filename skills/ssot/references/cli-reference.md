@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 60 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 61 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -64,9 +64,9 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-5 全量诊断 ID 索引（60 项）
+## CLI-5 全量诊断 ID 索引（61 项）
 
-以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 60 项 `RuleId` 及 `Carrier` 一一对应。
+以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 61 项 `RuleId` 及 `Carrier` 一一对应。
 
 ### CLI-5.1 编译与 `precisification`（4 项）
 
@@ -120,7 +120,7 @@
 | `gen.function` | `vdm` | info | `explicit function`/常量未 lower 至 Quint（含仅由 QuickCheck 验证的 `law_*`） | 评审与对应写作 skill 判断 |
 | `gen.stale` | `gen` | error | `.gen/structure*.json` 或 `.gen/contract*.qnt` 缺失或落后于源文件 | `.gen/structure*` 归 `ssot-write-level`；`.gen/contract*` 归 `ssot-write-contract`（`global`） |
 
-### CLI-5.5 行为与回放（18 项）
+### CLI-5.5 行为与回放（19 项）
 
 | 诊断 ID | Carrier | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|---|
@@ -132,6 +132,7 @@
 | `behavior.init` | `quint` | error | Quint `init` 未直接用 `<M>::initial` 初始化 `contract state variable` | `ssot-write-behavior` |
 | `behavior.participant` | `quint` | error | `participant_<id>` 非法、动作未归属/重归属、`step` 形态非法或 `epoch_<id>` 非整数变量别名 | `ssot-write-behavior` |
 | `behavior.dead-action` | `quint` | error | `step` 分发的具名动作在模拟与 witness 轨迹中 0 次命中（`dead action`） | `ssot-write-behavior` |
+| `behavior.nonlocal-read` | `quint` | warning | `participant` 的动作直读其全部动作从未调用过的契约 `state`（按 `participant` 端口边界判定，每处动作与契约各报一条） | `ssot-write-behavior` / 行为评审 |
 | `behavior.run` | `quint` | error | Quint 模拟失败、违反 `val safety` 或定向 witness 搜索触发违例 | `ssot-write-behavior` |
 | `replay.initial` | `quint` | error | 回放轨迹初态（第 0 步）不等于 VDM `state init` 初值 | `ssot-write-behavior` |
 | `replay.pre` | `quint` | error | 回放调用时 VDM `pre_<op>` 为假或前置/构造错 | `ssot-write-behavior` |

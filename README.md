@@ -159,15 +159,15 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 - `ssot render`, `ssot serve`, `ssot eval`, `ssot gherkin`, `ssot explain`, and `ssot diff` require `--precisification <name>` (`--prec <name>`).
 - When the user chooses, `resolve` deletes losing variants and renames the sole survivor back to plain filenames; `ssot changes` classifies these as `precisification-resolved` / `precisification-added`.
 
-### 60 Diagnostics
+### 61 Diagnostics
 
-`ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.name`, `struct.*` (including `struct.vocab-leak`), `vdm.import-cycle`, `po.{failed,space-exceeded}`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing, with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
+`ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.name`, `struct.*` (including `struct.vocab-leak`), `vdm.import-cycle`, `po.{failed,space-exceeded}`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing and includes `behavior.nonlocal-read` (a `participant` reading the `state` of a contract it never calls), with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
 
 ### Skill Tree & 4 Isolated Subagents
 
 | Layer | Skill / Agent | Role |
 |---|---|---|
-| Core | [`ssot`](skills/ssot/SKILL.md) | Core charter: `specification determinacy`, `top-down DAG`, bidirectional isolation, `selective formalization`, orchestration protocol, CLI, and 60-diagnostic triage |
+| Core | [`ssot`](skills/ssot/SKILL.md) | Core charter: `specification determinacy`, `top-down DAG`, bidirectional isolation, `selective formalization`, orchestration protocol, CLI, and 61-diagnostic triage |
 | Judgment & Intake | [`ssot-judge`](skills/ssot-judge/SKILL.md), [`ssot-requirement`](skills/ssot-requirement/SKILL.md), [`ssot-iterate`](skills/ssot-iterate/SKILL.md), [`ssot-migrate`](skills/ssot-migrate/SKILL.md), [`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria`, `abstraction & de-biasing checks`, `traceability allocation`, `dual-signal triage` for iteration/migration, and 6-dimension alignment audit |
 | Carriers | [`ssot-c4`](skills/ssot-c4/SKILL.md), [`ssot-vdm`](skills/ssot-vdm/SKILL.md), [`ssot-quint`](skills/ssot-quint/SKILL.md) | Syntax, idioms, `on-demand lowering`, tool rejections, and self-checklists for the three formal carriers |
 | Write | [`ssot-write-level`](skills/ssot-write-level/SKILL.md), [`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md), [`ssot-write-theory`](skills/ssot-write-theory/SKILL.md), [`ssot-write-contract`](skills/ssot-write-contract/SKILL.md), [`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | Authors a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module` slice |

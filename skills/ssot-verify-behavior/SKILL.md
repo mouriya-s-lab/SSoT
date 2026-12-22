@@ -40,13 +40,14 @@ hide: true
 | `mutation / vacuity check` | 对每条 `safety` 执行 `mutation / vacuity check`：构造一个应被拦截的错误模块或错位调用（如释放后仍接纳预留）；构造不出则性质大概率 `vacuous satisfaction`，记为发现 |
 | 不重写契约事实 | `contract state variable` 只用生成类型、用 `initial` 初始化、只在对应 `Call variant` 步改变；无与契约并行的第二份事实 |
 | `specification determinacy` 写法对照 | 逐处核对函数结果：`determined` 直调 lowered 定义（无手写副本）；`implementation-defined` 为 `init` 选定且恒定的 `FnGraph_<fn>`（覆盖关注实现）；`nondeterministic` 为每步 `nondet`；多 `precisification` 仅在模糊点不同，不把 `vague` 压成 `FnGraph_<fn>` 或 `nondet` |
-| 局部知识、`result variant` 与有界集合 | `participant` 只用局部知识；与本 `falsifiable hazard` 相关的 `result variant` 均有后续处理；集合完整且有界表达 |
+| 局部知识、`result variant` 与有界集合 | `participant` 只用局部知识（逐条判定 `behavior.nonlocal-read`）；与本 `falsifiable hazard` 相关的 `result variant` 均有后续处理；集合完整且有界表达 |
 | `reachability witness` 与违例定位 | 每个 `val witness*` 确实走到目标情形；违例按诊断给出的反例轨迹定位令 `safety` 失效的那一步 |
 | `REQ-*` 与 `traceability allocation` | 按 `SSOT-2` 核对本模块附着 `REQ-*` 与 `requirements.md` 中 `behavior` `allocation target` 双向一致 |
 
 ## VBEH-3 回放、闭环、`warning` 与 `info` 诊断判定
 
 - **死动作、回放与需求 `error`**：`behavior.dead-action`、`behavior.spec`、`behavior.witness`、`replay.fn-graph` 等回放 `error`（含义见 `QNT-7`）与 `requirement.*` `error` 原样记入发现判 `blocker`，交对应写作切片修，不在评审中重判；同时人工核查是否存在阻断环境动作制造 `vacuous pass`（`vacuity`）。
+- **`behavior.nonlocal-read`（`warning`）**：逐条对照结构关系判定。结构中该 `participant` 与被读契约无直接访问关系，或该值本应经在途消息、返回值到达时，判 `blocker` 交 `ssot-write-behavior`；架构确实允许直读时，写明所据关系，不构成问题。
 - **`replay.outcome` 计数为 0**：仅对与本模块 `falsifiable hazard` 直接相关的被调操作核查调用方是否接住各 `result variant`（有处理但未走到属调度不可达，无处理属缺路径）；与本 `falsifiable hazard` 无关的 `result variant` 计数为 0 属 `intentional underspecification`，严禁为凑计数要求增加无关动作、`witness*` 或删契约结局。
 - **`resource.deadline`（`warning`，退出码 `3`）与 `info`**：`resource.deadline` 属 `warning`（非 `info`），说明验证未完成，须记 `blocker` 且不得放行；每条 `info` 按 `SSOT-6` 逐条判断是否构成问题并写理由。
 
@@ -66,7 +67,7 @@ hide: true
   - **事实与理由**：<观察到的事实与原因；过度建模写明为何单契约已够、属顺序复述或超出最小边界；tooling-bug 附命令、输出与设计位置>
   - **归属**：`<skill>` / `<target>`（或 `用户`）
 
-### `info` 逐条判断
+### `info` 与 `behavior.nonlocal-read` 逐条判断
 - 所据诊断：<派发材料给出的诊断，或 fallback execution 运行 `ssot check --view <V>` 输出（`V` 空时为全量 `ssot check <design>` 输出）>
 - `<诊断代码> @ <位置> — 是问题 / 不构成问题 — <理由>`（是问题时同步记入发现列表）
 

@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 61 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 64 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -64,11 +64,11 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-5 全量诊断 ID 索引（61 项）
+## CLI-5 全量诊断 ID 索引（64 项）
 
-以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 61 项 `RuleId` 及 `Carrier` 一一对应。
+以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 64 项 `RuleId` 及 `Carrier` 一一对应。
 
-### CLI-5.1 编译与 `precisification`（4 项）
+### CLI-5.1 编译与 `precisification`（7 项）
 
 | 诊断 ID | Carrier | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|---|
@@ -76,6 +76,9 @@
 | `compile.vdm` | `vdm` | error / warning | VDMJ 语法/类型错、`init` 求值失败或 VDM 投影/PO/looseness 枚举失败 | `ssot-write-theory` / `ssot-write-contract` |
 | `compile.quint` | `quint` | error | Quint 编译错、模块名不符文件名或生成文件类型错 | `ssot-write-behavior` |
 | `precisification.name` | `precisification` | error | `@<precisification>` 命名非法、分支名冲突或为 `requirements.md` 建变体 | 对应写作 skill（`requirements@*` 归 `ssot-requirement`） |
+| `precisification.duplicate-variant` | `precisification` | warning | 变体与同组共用文件或另一变体内容相同（`READ-1.3`） | 对应写作 skill |
+| `precisification.partial-coverage` | `precisification` | warning | 文件组无共用文件且未覆盖全部 `precisification`，部分分支 `materialize` 后缺该文件（`READ-1.3`） | 对应写作 skill |
+| `precisification.cartesian-product` | `precisification` | warning | 多个文件组的内容划分相互独立，全部 `precisification` 恰为其笛卡尔积（`READ-1.3`） | `ssot-judge` / 用户 `resolve` |
 
 ### CLI-5.2 结构与词表（9 项）
 

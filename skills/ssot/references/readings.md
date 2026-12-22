@@ -29,7 +29,7 @@
 |---|---|---|
 | `precisification.duplicate-variant` | 变体与同组共用文件内容相同，或同组两个及以上变体内容相同 | 删除与共用文件相同的变体；重复变体合为一份共用文件 |
 | `precisification.partial-coverage` | 文件组无共用文件，且未为全部 `<precisification>` 提供变体，缺失处 `materialize` 后没有该文件 | 补共用文件或缺失变体；互不相关的分歧点按下一行处理 |
-| `precisification.cartesian-product` | 随内容变化的文件组可归入两个及以上独立选择（一个选择可含多个文件组），且各选择取值数之积等于内容互不相同的 `<precisification>` 数；随多个选择变化的文件组在诊断末尾另列 | 先请用户 `resolve` 其中一个分歧点，或拆成独立设计分别裁决 |
+| `precisification.cartesian-product` | 随内容变化的文件组可归入两个及以上独立选择（一个选择可含多个文件组），且各选择取值数之积等于内容互不相同的 `<precisification>` 数（缺文件也算一种取值）；随多个选择变化的文件组在诊断末尾另列 | 先请用户 `resolve` 其中一个分歧点，或拆成独立设计分别裁决 |
 
 ### READ-1.4 `materialize` 与链外生成
 

@@ -157,12 +157,35 @@ export function verifyPrecisificationFamily(): Promise<Verdict> {
         `随多个选择变化的文件组须单独列出：\n${spanning}`,
       );
 
-      const five = await run(design("five", theoryVariants({
-        eligibility: { a: 1, b: 2, c: 1, d: 2, e: 2 },
-        rebate: { a: 1, b: 1, c: 1, d: 1, e: 2 },
-        rounding: { a: 1, b: 1, c: 2, d: 2, e: 2 },
-      })));
-      ok(messages(five.check, "cartesian-product").length === 0 && messages(five.gen, "cartesian-product").length === 0, `5 个 precisification 不是笛卡尔积：\n${JSON.stringify(five.check, null, 2)}`);
+      const five = { eligibility: { a: 1, b: 2, c: 1, d: 2, e: 2 }, rounding: { a: 1, b: 1, c: 2, d: 2, e: 2 } };
+      for (const [name, rebate] of [["five", { a: 1, b: 1, c: 1, d: 1, e: 2 }], ["five-absent", { e: 1 }]] as const) {
+        const found = await run(design(name, theoryVariants({ ...five, rebate })));
+        ok(messages(found.check, "cartesian-product").length === 0 && messages(found.gen, "cartesian-product").length === 0, `${name}：5 个 precisification 不是笛卡尔积：\n${JSON.stringify(found.check, null, 2)}`);
+      }
+
+      const taxed = ["000", "011", "101", "110", "111"].flatMap((bits) => ["x", "y"].map((round) => ({ name: `t${bits}${round}`, bits, round: round === "x" ? 1 : 2 })));
+      const stepsOf = (pick: (t: (typeof taxed)[number]) => number): Record<string, number> => Object.fromEntries(taxed.map((t) => [t.name, pick(t)]));
+      const bit = (i: number): Record<string, number> => stepsOf((t) => Number(t.bits[i]) + 1);
+      for (const name of ["around", "zround"]) {
+        const ten = await soleProduct(`ten-${name}`, { [name]: stepsOf((t) => t.round), tax: bit(0), tip: bit(1), vat: bit(2) });
+        const [first, second] = ten.slice(0, ten.indexOf(" vary independently")).split(" x ");
+        const [rounds, taxes] = name === "around" ? [first, second] : [second, first];
+        ok(
+          rounds?.startsWith(`theory/${name} {`) === true && rounds.split(" | ").length === 2 && taxes?.startsWith("theory/tax + theory/tip + theory/vat {") === true && taxes.split(" | ").length === 5,
+          `三个文件组合起来才分得出 5 种取值，5 x 2 等于全部 10 个，且与文件名无关：\n${ten}`,
+        );
+      }
+
+      const absent = await soleProduct("absent", {
+        gift: { floor_gold: 1 },
+        rebate: tierSteps,
+        rounding: roundingSteps,
+        surcharge: { ceil_gold: 1, floor_gold: 1 },
+      });
+      ok(
+        absent.startsWith(`theory/rebate + theory/surcharge ${tierBlocks} x theory/rounding ${roundingBlocks} vary independently`) && absent.includes("more than one of these choices changes theory/gift;"),
+        `只在部分 precisification 下存在的文件组也要列出：\n${absent}`,
+      );
 
       const legal = await run(design("legal", {
         "theory/pricing@ceil.vdmsl": rounding("n + 1"),

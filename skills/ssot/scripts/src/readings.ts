@@ -231,42 +231,57 @@ function partialCoverage(root: string, readings: readonly string[], g: VariantGr
   )];
 }
 
+type Blocks = readonly number[];
+
 interface Dimension {
   readonly groups: readonly VariantGroup[];
-  readonly blocks: readonly number[];
+  readonly blocks: Blocks;
 }
 
 function dimensionsOf(groups: readonly VariantGroup[]): Dimension[] {
   const varying = groups.flatMap((g) => {
-    if (new Set(g.effective.filter((content) => content !== null)).size < 2) return [];
     const order = [...new Set(g.effective)];
+    if (order.length < 2) return [];
     return [{ g, blocks: g.effective.map((content) => order.indexOf(content)) }];
   });
   return [...Map.groupBy(varying, (v) => v.blocks.join(","))].map(([, same]) => ({ groups: same.map((v) => v.g), blocks: same[0]!.blocks }));
 }
 
-function combinationsOf(dimensions: readonly Dimension[]): string[] {
-  return dimensions[0]!.blocks.map((_, i) => dimensions.map((d) => d.blocks[i]).join(","));
+function joint(a: Blocks, b: Blocks): Blocks {
+  const ids = new Map<number, number>();
+  return a.map((block, i) => {
+    const pair = block * b.length + b[i]!;
+    const id = ids.get(pair) ?? ids.size;
+    ids.set(pair, id);
+    return id;
+  });
 }
 
-const outcomes = (dimensions: readonly Dimension[]): number => new Set(combinationsOf(dimensions)).size;
+const jointOf = (dimensions: readonly Dimension[]): Blocks => dimensions.map((d) => d.blocks).reduce(joint);
 
-const independent = (left: readonly Dimension[], right: readonly Dimension[]): boolean =>
-  outcomes([...left, ...right]) === outcomes(left) * outcomes(right);
+const outcomes = (blocks: Blocks): number => new Set(blocks).size;
 
 function splitChoices(dimensions: readonly Dimension[]): readonly [Dimension[], Dimension[]] | null {
-  const total = outcomes(dimensions);
+  const total = outcomes(jointOf(dimensions));
+  const visited = new Set<string>();
+  const search = (left: Blocks, right: Blocks): readonly [Blocks, Blocks] | null => {
+    const state = `${left.join(",")}|${right.join(",")}`;
+    if (visited.has(state)) return null;
+    visited.add(state);
+    const combined = outcomes(joint(left, right));
+    if (combined !== outcomes(left) * outcomes(right)) return null;
+    if (combined === total) return [left, right];
+    for (const { blocks } of dimensions) {
+      const found = search(joint(left, blocks), right) ?? search(left, joint(right, blocks));
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  const decidedBy = (choice: Blocks): Dimension[] => dimensions.filter((d) => outcomes(joint(choice, d.blocks)) === outcomes(choice));
   for (const [i, a] of dimensions.entries()) {
     for (const b of dimensions.slice(i + 1)) {
-      if (!independent([a], [b])) continue;
-      const left = [a];
-      const right = [b];
-      for (const d of dimensions) {
-        if (d === a || d === b) continue;
-        if (independent([...left, d], right)) left.push(d);
-        else if (independent(left, [...right, d])) right.push(d);
-      }
-      if (outcomes(left) * outcomes(right) === total) return [left, right];
+      const found = search(a.blocks, b.blocks);
+      if (found !== null) return [decidedBy(found[0]), decidedBy(found[1])];
     }
   }
   return null;
@@ -281,12 +296,12 @@ function cartesianProducts(root: string, readings: readonly string[], groups: re
   if (dimensions.length < 2) return [];
   const members = (ds: readonly Dimension[]): VariantGroup[] => groups.filter((g) => ds.some((d) => d.groups.includes(g)));
   const choices = choicesOf(dimensions)
-    .map((ds) => ({ groups: members(ds), combinations: combinationsOf(ds) }))
+    .map((ds) => ({ groups: members(ds), blocks: jointOf(ds) }))
     .sort((a, b) => groups.indexOf(a.groups[0]!) - groups.indexOf(b.groups[0]!));
   if (choices.length < 2) return [];
   const shown = choices.map((c) => {
-    const blocks = [...new Set(c.combinations)].map((block) => readings.filter((_, i) => c.combinations[i] === block).join(", "));
-    return `${c.groups.map((g) => g.stem).join(" + ")} {${blocks.join(" | ")}}`;
+    const values = [...new Set(c.blocks)].map((block) => readings.filter((_, i) => c.blocks[i] === block).join(", "));
+    return `${c.groups.map((g) => g.stem).join(" + ")} {${values.join(" | ")}}`;
   });
   const spanning = members(dimensions).filter((g) => !choices.some((c) => c.groups.includes(g))).map((g) => g.stem);
   const across = spanning.length === 0 ? "" : `; more than one of these choices changes ${spanning.join(", ")}`;

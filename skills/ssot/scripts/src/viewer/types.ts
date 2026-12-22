@@ -85,6 +85,7 @@ export interface SceneFrame {
   readonly title: string;
   readonly kind: C4NodeKind;
   readonly kindLabel: string;
+  readonly external: boolean;
   readonly technology: string | null;
   readonly tags: readonly string[];
   readonly description: string;
@@ -120,6 +121,7 @@ export interface SceneNode {
   readonly title: string;
   readonly kind: C4NodeKind | LayerTier;
   readonly kindLabel: string;
+  readonly external: boolean;
   readonly technology: string | null;
   readonly description: string;
   readonly tags: readonly string[];

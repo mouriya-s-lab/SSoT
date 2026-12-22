@@ -9,7 +9,7 @@ import type { C4LevelTag } from "../viewer/types";
 import { PatchDecodeError, decodeTriState, member, object, text, textOrNull, texts } from "./decode";
 import type { DiagramMeta } from "./diagram";
 
-export const DIFF_VERSION = 2;
+export const DIFF_VERSION = 3;
 
 export interface PatchDiagram {
   readonly meta: DiagramMeta;

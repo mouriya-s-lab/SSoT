@@ -257,7 +257,7 @@ async function verifyDiffCommand(): Promise<Verdict> {
         head: string;
         diagrams: Record<string, { removed: string[]; added: string[]; changed: string[]; before: Record<string, { projection: { description: string } }> }>;
       };
-      ok(raw.version === 2 && raw.base === baseSha && raw.head === headSha, `差异快照记录版本与 base/head：${raw.version} ${raw.base}`);
+      ok(raw.version === 3 && raw.base === baseSha && raw.head === headSha, `差异快照记录版本与 base/head：${raw.version} ${raw.base}`);
       ok(Object.keys(raw.diagrams).sort().join(",") === "apiView,batchView,examples:money,shopLayer,theory:money", `差异快照只含列出的图：${Object.keys(raw.diagrams)}`);
       ok(raw.diagrams["apiView"]!.before["node:shop.api.pricing"]!.projection.description === "计算价格", "changed 单元在 before 保存改动前的完整内容");
 

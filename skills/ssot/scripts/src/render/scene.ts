@@ -4,6 +4,7 @@ import type { Locale } from "../locale";
 import { TAG_EXTERNAL, within } from "../model";
 import type {
   C4LevelTag,
+  LabelPin,
   SceneEdge,
   SceneEdgeDecor,
   SceneFrame,
@@ -120,10 +121,15 @@ const sizedWidth = (value: string, size: number): number => (widthOf(value) * si
 const sizedWrap = (value: string, maxWidth: number, size: number): string[] =>
   wrap(value, (maxWidth * 14) / size);
 
-const labelSize = (lines: readonly string[]): { readonly width: number; readonly height: number } => ({
-  width: Math.max(...lines.map((line) => sizedWidth(line, 12))) + 16,
-  height: lines.length * 16 + 10,
-});
+const LABEL_TEXT_WIDTH = 156, BADGE_GAP = 5;
+
+const labelSize = (lines: readonly string[], badge: string | null = null): { readonly width: number; readonly height: number } => {
+  const text = Math.max(...lines.map((line) => sizedWidth(line, 12)));
+  const boxed = (width: number, rows: number): { readonly width: number; readonly height: number } => ({ width: Math.ceil(width) + 16, height: rows * 16 + 10 });
+  if (badge === null) return boxed(text, lines.length);
+  const extra = sizedWidth(badge, 12), beside = text + BADGE_GAP + extra;
+  return lines.length === 1 && beside <= LABEL_TEXT_WIDTH ? boxed(beside, lines.length) : boxed(Math.max(text, extra), lines.length + 1);
+};
 
 function roundedPath(points: readonly Point[], radius = 12): string {
   if (points.length < 2) return "";
@@ -527,12 +533,39 @@ const placedNode = (decor: SceneNodeDecor, r: Rect, patch: ScenePatch | null): S
   patch,
 });
 
+function midpointOf(points: readonly Point[]): Point {
+  const spans = points.slice(1).map((b, i) => ({ a: points[i]!, b, length: Math.hypot(b.x - points[i]!.x, b.y - points[i]!.y) }));
+  let remain = spans.reduce((sum, s) => sum + s.length, 0) / 2;
+  for (const { a, b, length } of spans) {
+    if (length > 0 && remain <= length) return { x: a.x + ((b.x - a.x) * remain) / length, y: a.y + ((b.y - a.y) * remain) / length };
+    remain -= length;
+  }
+  return points[0] ?? { x: 0, y: 0 };
+}
+
+const within1d = (value: number, p: number, q: number): number => Math.min(Math.max(value, Math.min(p, q)), Math.max(p, q));
+
+function labelPinOf(points: readonly Point[], rect: Rect | null): LabelPin {
+  if (rect === null) return { ...midpointOf(points), shareX: 0.5, shareY: 0.5 };
+  const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  let at = center, least = Infinity;
+  for (const [i, b] of points.slice(1).entries()) {
+    const a = points[i]!;
+    const on = { x: within1d(center.x, a.x, b.x), y: within1d(center.y, a.y, b.y) };
+    const held = { x: within1d(on.x, rect.x, rect.x + rect.width), y: within1d(on.y, rect.y, rect.y + rect.height) };
+    const gap = Math.hypot(on.x - held.x, on.y - held.y);
+    if (gap < least) { at = held; least = gap; }
+  }
+  return { ...at, shareX: (at.x - rect.x) / rect.width, shareY: (at.y - rect.y) / rect.height };
+}
+
 const placedEdge = (decor: SceneEdgeDecor, index: number, pts: Point[], labelRect: Rect | null, patch: ScenePatch | null): SceneEdge => ({
   ...decor,
   index,
   points: pts,
   pathD: roundedPath(pts, 12),
   labelRect,
+  labelPin: labelPinOf(pts, labelRect),
   patch,
 });
 
@@ -805,7 +838,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       groupTopPad: 54,
     };
   };
-  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
+  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, LABEL_TEXT_WIDTH, 12) : ["···"]));
   const { box, routes, labels: labelBoxes, grown } = await bestLayout(
     (room, more) => hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometryAt(more), room, more)),
     (b, more) => ({
@@ -818,7 +851,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       pills: [],
       edges: plan.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
     }),
-    labelLines.map(labelSize),
+    plan.edges.map((edge, k) => labelSize(labelLines[k]!, edge.decor.isLowerRefinement ? uiTerms(locale).common.edgeLower : null)),
   );
 
   const rawHeaders = headersAt(box);
@@ -834,8 +867,8 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
     ],
     routes,
   );
-  const dx = SCENE_PAD_X - area.x;
-  const dy = SCENE_PAD_Y - area.y;
+  const dx = Math.round(SCENE_PAD_X - area.x);
+  const dy = Math.round(SCENE_PAD_Y - area.y);
 
   const headerIndex = new Map<string, number>();
   const frames: SceneFrame[] = plan.frames.map((frame) => {
@@ -998,7 +1031,7 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
       pills: [],
       edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
     }),
-    labelLines.map(labelSize),
+    labelLines.map((lines) => labelSize(lines)),
   );
   const shiftedCard = (card: PlanCard): Rect => {
     const r = cardRect(box, card);
@@ -1035,8 +1068,8 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
     ],
     routesWithGutter,
   );
-  const dx = SCENE_PAD_X - area.x;
-  const dy = SCENE_PAD_Y - area.y;
+  const dx = Math.round(SCENE_PAD_X - area.x);
+  const dy = Math.round(SCENE_PAD_Y - area.y);
 
   const tierBands: SceneTierBand[] = rawBands.map((band) => ({
     ...band,

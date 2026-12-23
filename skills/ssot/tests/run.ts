@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
 import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm-host";
-import { loadPlaywright } from "../scripts/src/install";
+import { RASTER_ARGS, loadPlaywright } from "../scripts/src/install";
 import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
 import { type Outcome, buildTasks } from "./registry";
 
@@ -263,7 +263,7 @@ if (selected.length > 0) {
   );
   const [broker, launchedBrowser, rustExe, ledger] = await Promise.all([
     startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
-    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
+    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ args: RASTER_ARGS, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
     openArtideckLedger(ARTIDECK, join(RUNTIME_DIR, "adeck-anchor")),
   ]);

@@ -49,7 +49,7 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     drillButton: "子视图",
     drillCue: "下层",
     edgeLabelSep: "：",
-    edgeLower: "下层",
+    edgeLower: uiTerms("zh").common.edgeLower,
     stepPrefix: "步骤 ",
     tipDrill: "进入子视图 · ",
     tipUp: "返回上级 · ",
@@ -75,7 +75,7 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     drillButton: "Subview",
     drillCue: "Inside",
     edgeLabelSep: ": ",
-    edgeLower: "nested",
+    edgeLower: uiTerms("en").common.edgeLower,
     stepPrefix: "Step ",
     tipDrill: "Open subview · ",
     tipUp: "Back to parent · ",
@@ -611,29 +611,6 @@ function createCanvasController(ctx) {
     return points.map((p, idx) => (idx === 0 ? "M" : "L") + p.x + " " + p.y).join(" ");
   }
 
-  function polylineMidpoint(points) {
-    if (!points || points.length === 0) return { x: 0, y: 0 };
-    if (points.length === 1) return points[0];
-    let total = 0;
-    const segs = [];
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      segs.push({ a, b, len });
-      total += len;
-    }
-    let remain = total / 2;
-    for (const s of segs) {
-      if (remain <= s.len || s.len === 0) {
-        const t = s.len === 0 ? 0 : remain / s.len;
-        return { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
-      }
-      remain -= s.len;
-    }
-    return points[Math.floor(points.length / 2)];
-  }
-
   function buildCylinderSvg(w, h) {
     const ry = 10;
     const pad = 1.5;
@@ -935,9 +912,7 @@ function createCanvasController(ctx) {
     }
 
     for (const edge of activeScene.edges || []) {
-      const pos = edge.labelRect
-        ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
-        : polylineMidpoint(edge.points);
+      const pin = edge.labelPin;
       const srcTitle = (nodeById.get(edge.source) || frameById.get(edge.source))?.title || edge.source;
       const tgtTitle = (nodeById.get(edge.target) || frameById.get(edge.target))?.title || edge.target;
       const baseText = edge.label || "";
@@ -951,8 +926,9 @@ function createCanvasController(ctx) {
       pill.dataset.edge = String(edge.index);
       pill.title = baseText ? (baseText + " (" + srcTitle + " → " + tgtTitle + ")") : (srcTitle + " → " + tgtTitle);
       pill.setAttribute("aria-label", srcTitle + " → " + tgtTitle + (baseText ? "${dq(t.edgeLabelSep)}" + baseText : ""));
-      pill.style.left = pos.x + "px";
-      pill.style.top = pos.y + "px";
+      pill.style.left = pin.x + "px";
+      pill.style.top = pin.y + "px";
+      pill.style.transform = "translate(" + -100 * pin.shareX + "%," + -100 * pin.shareY + "%)";
       if (edge.labelRect) pill.style.maxWidth = edge.labelRect.width + "px";
       pill.innerHTML =
         '<span class="wb-edge-pill-num"></span>' +

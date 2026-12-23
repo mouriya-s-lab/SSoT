@@ -140,7 +140,14 @@ export interface SceneNode {
 
 export type SceneNodeDecor = Omit<SceneNode, "x" | "y" | "width" | "height" | "patch">;
 export type SceneFrameDecor = Omit<SceneFrame, "x" | "y" | "width" | "height" | "headerRect" | "patch">;
-export type SceneEdgeDecor = Omit<SceneEdge, "index" | "points" | "pathD" | "labelRect" | "patch">;
+export type SceneEdgeDecor = Omit<SceneEdge, "index" | "points" | "pathD" | "labelRect" | "labelPin" | "patch">;
+
+export interface LabelPin {
+  readonly x: number;
+  readonly y: number;
+  readonly shareX: number;
+  readonly shareY: number;
+}
 
 export interface SceneEdge {
   readonly index: number;
@@ -153,6 +160,7 @@ export interface SceneEdge {
   readonly points: readonly Point[];
   readonly pathD: string;
   readonly labelRect: Rect | null;
+  readonly labelPin: LabelPin;
   readonly dashed: boolean;
   readonly patch: ScenePatch | null;
 }

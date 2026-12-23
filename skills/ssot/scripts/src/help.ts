@@ -89,6 +89,8 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     details: [
       "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require Java.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
+      "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
+      "Reuses layout results from $XDG_CACHE_HOME/ssot/layout (default ~/.cache/ssot/layout), dropping entries unused for 30 days; SSOT_NO_CACHE=1 disables reuse.",
     ],
     options: [["--out <dir>", "Output directory (default: temporary directory)"], PRECISIFICATION_REQUIRED],
     exits: [

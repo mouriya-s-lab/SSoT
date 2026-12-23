@@ -3,7 +3,8 @@ import { assertNever } from "../diag";
 import { layoutElk } from "../install";
 import type { C4Diagram, C4DiagramGroup, C4DiagramNode } from "./c4";
 import { type LayersDiagram, type LayerModule, TIER_ORDER } from "./layers";
-import { type Face, LABEL_CLEAR, PORT_PITCH, type Point, type Rect, type RouteRequest, STUB, type Seat, portRoom, routeAround, routeCost, routeEdges } from "./route";
+import { remembered } from "./remembered";
+import { type Face, LABEL_CLEAR, type Order, PORT_PITCH, type Point, type Rect, type RouteRequest, STUB, type Router, type Seat, openRouter, portRoom, routeCost, routeEdges } from "./route";
 
 const PLACEMENTS = [
   { ports: "center", strategy: "NETWORK_SIMPLEX" },
@@ -88,9 +89,10 @@ function hugging(route: readonly Point[], { width, height }: Size, reach: Reach)
     return out;
   };
   const ordered = [...own.filter(([a, b]) => Math.abs(a.x - b.x) < 0.5), ...own.filter(([a, b]) => Math.abs(a.x - b.x) >= 0.5)];
+  const whole = ({ rect, along }: Hug): Hug => ({ rect: { ...rect, x: Math.round(rect.x), y: Math.round(rect.y) }, along });
   switch (reach) {
-    case "roomy": return [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))];
-    case "tight": return own.flatMap(tight);
+    case "roomy": return [...ordered.flatMap((s) => along(s, "on")), ...ordered.flatMap((s) => along(s, "beside"))].map(whole);
+    case "tight": return own.flatMap(tight).map(whole);
     default: return assertNever(reach);
   }
 }
@@ -129,35 +131,50 @@ function spineOf(route: readonly Point[], { rect, along: [a, b] }: Hug): readonl
   return start < end ? [at(from), at(to)] : [at(to), at(from)];
 }
 
-function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[], obstacles: readonly Rect[], borders: readonly Segment[], seats: readonly Seat[]): Seat | null {
+interface Ground {
+  readonly obstacles: readonly Rect[];
+  readonly borders: readonly Segment[];
+  readonly exits: readonly Rect[];
+}
+
+function seatFor(index: number, size: Size, routes: readonly (readonly Point[])[], { obstacles, borders, exits }: Ground, seats: readonly Seat[]): Seat | null {
   const movable = routes.flatMap((pts, j) => j === index ? [] : segmentsOf(pts));
   const seated = seats.map((s) => s.rect);
   let chosen: Seat | null = null, least = Infinity;
   for (const hug of [...hugging(routes[index]!, size, "roomy"), ...hugging(routes[index]!, size, "tight")]) {
     const r = hug.rect;
-    if (obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || onBorder(r, borders) || seated.some((s) => overlaps(s, r, LABEL_GAP)) || seats.some((s) => separation(r, s.spine) < LABEL_CLEAR)) continue;
+    if (obstacles.some((o) => overlaps(o, r, LABEL_GAP)) || exits.some((e) => overlaps(e, r, LABEL_CLEAR)) || onBorder(r, borders) || seated.some((s) => overlaps(s, r, LABEL_GAP)) || seats.some((s) => separation(r, s.spine) < LABEL_CLEAR)) continue;
     const spine = spineOf(routes[index]!, hug);
     if (spine === null || seats.some((s) => separation(s.rect, spine) < LABEL_CLEAR)) continue;
-    const c = movable.filter((s) => separation(r, s) < LABEL_CLEAR).length * 1_000_000 + clutterOf(r, seated, obstacles);
+    const c = movable.filter((s) => separation(r, s) < LABEL_CLEAR).length * NEAR_LINE + clutterOf(r, seated, obstacles);
     if (c < least) { chosen = { edge: index, rect: r, spine }; least = c; }
   }
   return chosen;
 }
 
+const NEAR_LINE = 1_000_000;
+
 type Crowding = { readonly kind: "crowded"; readonly node: string; readonly face: Face; readonly ends: number; readonly length: number };
-type Labelled =
+type Seating =
   | { readonly kind: "seated"; readonly routes: Point[][]; readonly labels: (Rect | null)[] }
   | { readonly kind: "cramped"; readonly edge: number }
   | Crowding;
+interface Labelled { readonly seating: Seating; readonly order: Order | null }
 
-function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Labelled {
+const labelled = (request: RouteRequest, sizes: readonly (Size | null)[], orders: readonly Order[]): Labelled => remembered("labels", [request, sizes, orders], () => {
+  const router = openRouter(request, orders);
+  return { seating: seatLabels(request, router, sizes), order: router.order() };
+});
+
+function seatLabels(request: RouteRequest, router: Router, sizes: readonly (Size | null)[]): Seating {
   const obstacles = [...request.boxes.flatMap((b) => b.kind === "node" ? [b.rect] : []), ...request.headers, ...request.pills];
   const borders = request.boxes.flatMap((b) => b.kind === "frame" ? bordersOf(b.rect) : []);
-  const seats: Seat[] = [];
-  const first = routeEdges(request, "full");
+  let seats: readonly Seat[] = [], exits: readonly Rect[] = [], drawnFor = seats;
+  const first = router.route();
   switch (first.kind) {
     case "routed": break;
     case "crowded": return first;
+    case "obstructed": return first.crowding;
     case "unroutable": throw new Error(first.reason);
     default: return assertNever(first);
   }
@@ -172,18 +189,25 @@ function labelled(request: RouteRequest, sizes: readonly (Size | null)[]): Label
         default: assertNever(spot);
       }
     }
-    if (crowded.length === 0) return { kind: "seated", routes, labels };
+    if (crowded.length === 0 && drawnFor === seats) return { kind: "seated", routes, labels };
     const before = seats.length;
     for (const index of crowded) {
-      const seat = seatFor(index, sizes[index]!, routes, obstacles, borders, seats);
-      if (seat !== null) seats.push(seat);
+      const seat = seatFor(index, sizes[index]!, routes, { obstacles, borders, exits }, seats);
+      if (seat !== null) seats = [...seats, seat];
       else if (seats.length === before) return { kind: "cramped", edge: index };
     }
-    const around = routeAround(request, seats);
+    const around = router.around(seats);
     switch (around.kind) {
-      case "routed": routes = around.routes; break;
+      case "routed": routes = around.routes; drawnFor = seats; break;
       case "crowded": return around;
-      case "unroutable": return { kind: "cramped", edge: crowded[0]! };
+      case "obstructed": {
+        const clear = seats.filter((s) => !overlaps(around.exit, s.rect, LABEL_CLEAR));
+        if (clear.length === seats.length) return around.crowding;
+        seats = clear;
+        exits = [...exits, around.exit];
+        break;
+      }
+      case "unroutable": return { kind: "cramped", edge: crowded[0] ?? seats[0]!.edge };
       default: return assertNever(around);
     }
   }
@@ -197,13 +221,23 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
   const step = Math.max(0, ...sizes.map((size) => size?.height ?? 0)) + LABEL_CLEAR;
   const grown = new Map<string, Size>(), grows = new Map<string, number>();
   const asked = (box: (id: string) => Rect): RouteRequest => request(box, grown);
+  let chosen: Choice | null = null, orders: readonly Order[] = ["short", "long"];
   for (let attempt = 0; ; ) {
-    const box = await boxed(graphs(attempt * step, grown), asked);
-    const result = labelled(asked(box), sizes);
+    const reused: boolean = chosen !== null;
+    const picked: Boxed = await boxed(graphs(attempt * step, grown), asked, chosen);
+    const box = picked.box;
+    chosen = picked.choice;
+    const { seating: result, order } = labelled(asked(box), sizes, orders);
+    if (order !== null) orders = [order];
     switch (result.kind) {
       case "seated": return { box, routes: result.routes, labels: result.labels, grown };
       case "cramped":
-        if (attempt === ROOM_STEPS) throw new Error(`连线 ${result.edge} 的标签在自身连线旁找不到位置，层间距已加宽 ${attempt * step}`);
+        if (attempt === ROOM_STEPS) {
+          if (!reused) throw new Error(`连线 ${result.edge} 的标签在自身连线旁找不到位置，层间距已加宽 ${attempt * step}`);
+          chosen = null;
+          orders = ["short", "long"];
+          break;
+        }
         attempt++;
         break;
       case "crowded": {
@@ -220,9 +254,20 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
   }
 }
 
-async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest): Promise<(id: string) => Rect> {
-  const tried = await Promise.all(graphs.flatMap((graph) => PLACEMENTS.map((placement) => ({ graph, placement }))).map(async ({ graph, placement }) => {
-    const laid = await layoutElk(placed(graph, placement));
+interface Choice {
+  readonly graph: number;
+  readonly placement: Placement;
+}
+
+interface Boxed {
+  readonly box: (id: string) => Rect;
+  readonly choice: Choice;
+}
+
+async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => Rect) => RouteRequest, chosen: Choice | null): Promise<Boxed> {
+  const choices = chosen !== null ? [chosen] : graphs.flatMap((_, graph) => PLACEMENTS.map((placement): Choice => ({ graph, placement })));
+  const tried = await Promise.all(choices.map(async (choice): Promise<Boxed & { readonly cost: number }> => {
+    const laid = await layoutElk(placed(graphs[choice.graph]!, choice.placement));
     const at = new Map<string, Rect>();
     const collect = (node: ElkNode, dx: number, dy: number): void => {
       if (node.x === undefined || node.y === undefined || node.width === undefined || node.height === undefined) throw new Error(`ELK 没有布置 ${node.id}`);
@@ -236,16 +281,18 @@ async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => 
       if (!r) throw new Error(`ELK 没有布置 ${id}`);
       return r;
     };
+    if (chosen !== null) return { box, choice, cost: 0 };
     const fit = Math.min(FIT_VIEW.width / (laid.width ?? 1), FIT_VIEW.height / (laid.height ?? 1));
     const quick = routeEdges(request(box), "quick");
     switch (quick.kind) {
-      case "routed": return { box, cost: routeCost(quick.routes) * Math.max(1, FIT_SCALE / fit) };
-      case "crowded": return { box, cost: Infinity };
+      case "routed": return { box, choice, cost: routeCost(quick.routes) * Math.max(1, FIT_SCALE / fit) };
+      case "crowded":
+      case "obstructed": return { box, choice, cost: Infinity };
       case "unroutable": throw new Error(quick.reason);
       default: return assertNever(quick);
     }
   }));
-  return tried.reduce((best, next) => next.cost < best.cost ? next : best).box;
+  return tried.reduce((best, next) => next.cost < best.cost ? next : best);
 }
 
 export type Hierarchy = "global" | "nested";

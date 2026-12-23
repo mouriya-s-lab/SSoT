@@ -39,6 +39,7 @@ import { mutations as requirements, statusCases as requirementStatusCases, verif
 import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, verifyModelComposition, verifyModelDiamond, verifyModelEligibility, verifyModelGeneration, verifyQuintNames } from "./cases/model";
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
 import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
+import { mutations as illegalStates, verifyStateSpace } from "./cases/state-space";
 import { verifyDeadActionE2E } from "./cases/dead-action";
 import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
 import { verifyPrecisificationFamily } from "./cases/precisification-family";
@@ -82,7 +83,7 @@ export interface TestTask {
   readonly run: () => Promise<Outcome>;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...purefn, ...readingLinks];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...illegalStates, ...purefn, ...readingLinks];
 
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
@@ -683,6 +684,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "code-ref-e2e",
       run: async (): Promise<Outcome> =>
         settled("code-ref-e2e", await verifyCodeRefE2E(), (checks) => `${checks} 项 metadata codeRef 的校验、vocab 豁免、structure.json、SVG 纯净性与中英文检查器端到端断言通过`),
+    },
+    {
+      id: "state-space",
+      run: async (): Promise<Outcome> =>
+        settled("state-space", await verifyStateSpace(), (checks) => `${checks} 项状态组合分析：互斥、嵌套、标签与载荷、可选字段联动、同键拆表、写入隔离、未写关系、读不懂的 inv 与合法积类型零误报断言通过`),
     },
     {
       id: "spec-limits-e2e",

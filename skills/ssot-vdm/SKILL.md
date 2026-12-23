@@ -16,6 +16,7 @@ hide: true
 > 3. **严禁 `fudge factor`**：涉及跨模块值结构合法性时，严禁引入 `caller-asserted boolean predicate`（如 `isValid: bool`）或无结构 `token` 哈希冒充校验；应将无状态值代数与纯函数写进 `theory/`，由 `contract module` `import` 调用。
 > 4. **禁过程体与直接调用隐式函数**：显式函数/操作体严禁 `dcl`、`:=` 或循环（`contract.body`）；任何位置严禁直接应用隐式函数（`spec.implicit`），应改用 `post_<fn>(args, result)`。
 > 5. **遵守 `arity` limit**：函数或操作平铺参数总数 `≤ 4`（超限报 `spec.arity`）；成组参数须收拢为结构化 `record` 类型。
+> 6. **严禁用并列字段冒充 `union type`**：同一对象互斥或联动的事实不得拆成多张映射、集合或多个可选字段再靠 `inv` 排除非法组合；写成一个 `union type`，每种合法组合一个 `variant`（`spec.illegal-states`，写法见 `VDM-5`）。
 
 > [!CAUTION]
 > 1. **分号陷阱**：分号只分隔同块内定义或语句，绝不写在 `end M` 后、`let` 绑定间/`in` 前、`cases` 分支间/`end` 前、`::` 字段间、`inv` 前、`ext`/`pre`/`post` 间、`if..then..else` 分支末或连写双分号。
@@ -77,7 +78,7 @@ module checkout_ledger
 
 1. **身份只比较相等**：保持 `token`，约束写成身份等式或映射。
 2. **判定不展开**：未定或外部决定的条件写成 `is not yet specified` 函数放进 `pre`/`post`。
-3. **事实写成映射与集合**：用 `map OrderId to Trigger`、`map ItemId to OrderId` 记事实，不给实体建带状态字段的 `record`。
+3. **事实写成映射与集合**：用 `map OrderId to Trigger`、`map ItemId to OrderId` 记彼此独立的事实；同一身份上互斥或联动的事实合为一个 `map Id to <union type>`，`variant` 只列合法组合，不列纯进度阶段。
 4. **结局只列调用方分支**：用 `quote literal` `union type` 列合法调用方区分的 `result variant`；不分支返回 `()`；不列违 `pre` 调用或无关内部失败。
 5. **未约束操作与外部依赖只留签名**：写 `== is not yet specified`，不预建 `state`。
 6. **数值写进 `values`**：时限、次数写成常量，何时生效归 `behavior module`。
@@ -167,7 +168,7 @@ exports
 ```
 
 - **类型与值**：`token` 无结构；`inv` 加类型不变式；`::` 定义 `record`（字段间不加分号）；`|` 组成 `union type`；`<Rejected>` 是 VDM-SL `quote literal`（单值 `quote type`）。命名常量写进 `values`，注明单位与来源，不为它建计时或计数状态。
-- **`module state`**：带 `inv` 与 `init` 的 `record`；`init` 写成 `s == s = mk_<State>(...)` 供工具求初态并生成 `initial`。只放本模块守住、存在 `behavioral observer` 的源头事实，身份关系用映射与集合，可算值写纯函数：
+- **`module state`**：带 `inv` 与 `init` 的 `record`；`init` 写成 `s == s = mk_<State>(...)` 供工具求初态并生成 `initial`。只放本模块守住、存在 `behavioral observer` 的源头事实，独立的身份关系用映射与集合，可算值写纯函数：
 
 ```vdm
 state Reservations of
@@ -177,6 +178,25 @@ inv mk_Reservations(rs, hs) ==
   rng hs inter rs = {}
 init s == s = mk_Reservations({}, {|->})
 end
+```
+
+- **互斥与联动事实写成 `union type`**：判据为 `inv` 是否排除同一对象上的字段组合。下例三张映射加 `inv` 允许写出 7 种组合，合法的只有 3 种；改写后非法组合写不出来，对应 `inv` 一并删去：
+
+```vdm
+-- rejected by spec.illegal-states
+state Slots of
+  queued : map SlotId to Job
+  running : map SlotId to Job
+  finished : map SlotId to Outcome
+inv mk_Slots(q, r, f) ==
+  dom q inter dom r = {} and dom q inter dom f = {} and dom r inter dom f = {}
+-- accepted
+  Queued :: job : Job;
+  Running :: job : Job;
+  Finished :: outcome : Outcome;
+  Slot = Queued | Running | Finished
+state Slots of
+  slots : map SlotId to Slot
 ```
 
 - **隐式操作与 `frame condition`**：只写 `ext`、`pre` 与 `post`。`ext rd` 列只读 `state field`，`ext wr` 列可写 `state field`（未列进 `ext wr` 的字段由 `frame condition` 约束不变），`x~` 为调用前值。`ext wr` 中每个字段须在每个 `or` 分支写明变化，未变写 `x = x~`：
@@ -259,6 +279,7 @@ ssot eval <design> checkout_ledger \
 | `compile.vdm` | VDMJ 语法与类型错误，含外部构造或读取 `opaque type` |
 | `spec.implicit` | `VDM-5` 禁止位置直接应用隐式函数（`pre_<fn>`、`post_<fn>` 除外） |
 | `spec.arity` | 函数或操作违反 `arity` limit（平铺声明参数总数 > 4） |
+| `spec.illegal-states` | 同一对象上 `inv` 排除的字段组合多于允许的组合，或联动字段过多无法判定；非法组合不多于合法组合时降为 `warning` |
 | `requirement.anchor` | `vacuous tagging`：`REQ-*` 附在无 `inv` 的 `= token` 或无 `pre`/`post` 的 `is not yet specified` 上（`SSOT-2`） |
 | `precisification.name` | `@<precisification>` 变体文件名或名称不合 `READ-1` |
 | `contract.body` | 显式体出现局部可变变量（`dcl`）、赋值（`:=`）或循环 |
@@ -275,10 +296,13 @@ ssot eval <design> checkout_ledger \
 | `replay.frame` | 违反 `frame condition`：调用改动了 `ext rd` 字段或未声明 `ext wr` 的 `state field` |
 
 > [!NOTE]
-> 模型检查先于取值推演：模块有 `compile.vdm`、`spec.implicit`、`spec.arity`、`contract.body` 或 `vdm.import-cycle` error 时，它与 `import` 它的模块不运行 `PO`、抽样与 looseness，逐个报 `po.blocked`（warning）；先修根因再读推演结论。
+> 模型检查先于取值推演：模块有 `compile.vdm`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`contract.body` 或 `vdm.import-cycle` error 时，它与 `import` 它的模块不运行 `PO`、抽样与 looseness，逐个报 `po.blocked`（warning）；先修根因再读推演结论。
 
-### VDM-8.2 提示（`info`，交评审逐条判断）
+### VDM-8.2 提示（`warning` 与 `info`，交评审逐条判断）
 
+- `spec.illegal-states`（`warning`）：少数字段组合被 `inv` 排除，优先改为 `union type`；两个字段都是 `record` 内的普通集合时只报 `info`，核对划分是否该写成映射。
+- `spec.split-record`（`warning`）：多张映射的键恒相同，且没有显式 `ext wr` 只写其中一部分的操作；合为一个 `map Id to <record>`。拆开是为隔离 `frame condition` 时不报。
+- `hint.unstated-relation`：同一身份的字段之间 `inv` 未写任何关系，核对是漏写还是确实独立。`hint.unjudged-inv`：`inv` 的写法读不出允许哪些组合，由评审手工判断是否该写成 `union type`。
 - `po.inconclusive`（`epistemic unknown`，按 `SSOT-6` 读其推演状态）、`spec.loose`（报在导出隐式函数与隐式操作上，`semantic underspecification`）、`gen.function`（显式函数未 lower，见 `VDM-4.3`）。
 - `spec.loose-incomplete`：未定搜索达到枚举上限且上限内未找到同输入的两个结果；需求或 hazard 追问确定性时，用 `ssot eval` 构造同输入的两个结果核对，找到即按 `spec.loose` 判断。
 - `hint.export`：导出定义无消费者；自动豁免 `theory module` 中导出且带 `post` 的 `law_*` 布尔定律函数，以及当 `opaque type` 在 Quint 中被使用时其对应的活跃不透明构造函数。
@@ -291,6 +315,7 @@ ssot eval <design> checkout_ledger \
 ### VDM-8.3 写作自查检查单
 
 - [ ] 无过程体（`dcl`/`:=`/循环）、无状态机进度字段、无 `fudge factor`（`caller-asserted boolean predicate`），无直接应用隐式函数，满足 `arity` limit（`≤ 4`）
+- [ ] 同一对象互斥或联动的事实已写成 `union type`，`inv` 不再承担排除字段组合的职责
 - [ ] 每个 `or` 分支均显式约束全部 `ext wr` 字段（未变写 `x = x~`），分号符合 `VDM-0` 禁忌
 - [ ] 每条 `pre`/`post`/`inv`/`law_*` 已用 `ssot eval` 核对违反实例，每个显式函数已对照 `test oracle` 用 `ssot eval` 核对边界值，无缺乏 `REQ-*` 或 `falsifiable hazard` 支撑的过度建模
 - [ ] 遵守 `foundation-to-domain acyclic dependency`、`VDM-4` `on-demand lowering` 限制，且源码未夹杂外行中文导读

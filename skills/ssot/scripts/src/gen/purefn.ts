@@ -859,6 +859,8 @@ class Translator {
         return this.binary(e, expected, locals);
       case "unary":
         return this.unary(e, expected, locals);
+      case "instantiation":
+        throw new Unsupported(`unsupported construct FuncInstantiation (${e.text})`);
       case "unsupported":
         throw new Unsupported(`unsupported construct ${e.construct} (${e.text})`);
       default:

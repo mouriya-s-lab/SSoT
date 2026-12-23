@@ -49,6 +49,8 @@ export const RULES = {
   "contract.body": "vdm",
   "spec.implicit": "vdm",
   "spec.arity": "vdm",
+  "spec.illegal-states": "vdm",
+  "spec.split-record": "vdm",
   "replay.frame": "quint",
   "replay.initial": "quint",
   "behavior.init": "quint",
@@ -61,6 +63,8 @@ export const RULES = {
   "hint.sampled": "vdm",
   "hint.state-unused": "vdm",
   "hint.no-ext": "vdm",
+  "hint.unstated-relation": "vdm",
+  "hint.unjudged-inv": "vdm",
   "spec.loose": "vdm",
   "spec.loose-incomplete": "vdm",
 } as const;
@@ -69,7 +73,7 @@ export type RuleId = keyof typeof RULES;
 export type ExplorationRuleId = "po.failed" | "po.inconclusive" | "po.blocked" | "hint.sampled" | "spec.loose" | "spec.loose-incomplete";
 export type StaticRuleId = Exclude<RuleId, ExplorationRuleId>;
 
-const MODEL_RULES: readonly RuleId[] = ["compile.vdm", "vdm.import-cycle", "contract.body", "spec.arity", "spec.implicit"] satisfies readonly StaticRuleId[];
+const MODEL_RULES: readonly RuleId[] = ["compile.vdm", "vdm.import-cycle", "contract.body", "spec.arity", "spec.implicit", "spec.illegal-states"] satisfies readonly StaticRuleId[];
 
 export const isModelError = (d: Diagnostic): boolean => d.severity === "error" && MODEL_RULES.includes(d.rule);
 

@@ -1,6 +1,6 @@
 # SSoT CLI 调用约束与诊断参考
 
-本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 64 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
+本文档列出编排时调用 `ssot` 的非显然约束、退出码处置、`ssot changes` 定类算法与全量 68 项 `diag.ts` 诊断索引。各命令的用法、选项、退出码、临时目录与信号行为由 `ssot --help` 与 `ssot <cmd> --help` 输出，本文不重复。日常速查与处置原则见 SSOT-5 与 SSOT-6。
 
 ## CLI-1 通用调用约束
 
@@ -64,9 +64,9 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-5 全量诊断 ID 索引（64 项）
+## CLI-5 全量诊断 ID 索引（68 项）
 
-以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 64 项 `RuleId` 及 `Carrier` 一一对应。
+以下 6 张表与 `skills/ssot/scripts/src/diag.ts` 的全部 68 项 `RuleId` 及 `Carrier` 一一对应。
 
 ### CLI-5.1 编译与 `precisification`（7 项）
 
@@ -104,7 +104,7 @@
 | `hint.requirement-unallocated` | `requirement` | info | `requirements.md` 中某条需求下无任何 `traceability allocation` 行 | `ssot-requirement` |
 | `hint.requirement-unformalized` | `requirement` | info | `requirements.md` 中某片段分配为 `unformalized` | `ssot-requirement` |
 
-### CLI-5.4 理论、契约与生成链（14 项）
+### CLI-5.4 理论、契约与生成链（16 项）
 
 | 诊断 ID | Carrier | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|---|
@@ -118,6 +118,8 @@
 | `po.blocked` | `vdm` | warning | 本模块或其 `import` 的模块有模型 error，未运行 `PO`、抽样与 looseness；诊断写明根因与 `import` 链 | 先修所列根因 error |
 | `spec.implicit` | `vdm` | error | 表达式直接调用 `implicit function`（无执行体，应改用 `post_<fn>`） | `ssot-write-theory` / `ssot-write-contract` |
 | `spec.arity` | `vdm` | error | 函数或操作平铺参数总数超出 `arity` limit（`> 4`），需收拢为 `record` | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.illegal-states` | `vdm` | error / warning / info | 同一对象的字段组合有一部分被 `inv` 排除：非法多于合法为 error，否则 warning，`record` 内的普通集合划分为 info；改为 `union type` | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.split-record` | `vdm` | warning | 多张映射的键恒相同，且无显式 `ext wr` 只写其中一部分的操作；合为一个 `map Id to <record>` | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.unmappable` | `vdm` | error / warning | VDM 类型、初态或导出操作签名无法执行 Quint `lowering`（无 `contract` 模块时为 warning） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.names` | `vdm` | error | 生成 Quint 标识符冲突（如类型名 `Call`、参数名 `result` 或重名） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.function` | `vdm` | info | `explicit function`/常量未 lower 至 Quint（含仅由 QuickCheck 验证的 `law_*`） | 评审与对应写作 skill 判断 |
@@ -147,7 +149,7 @@
 | `replay.incomplete` | `quint` | error | 轨迹 Quint 值无法转回 VDM 回放，或缺失对应 `<M>::<State>` 变量 | `ssot-write-behavior` |
 | `replay.outcome` | `quint` | info | 返回 `union type` 的导出操作在轨迹中命中的 `result variant` 计数与未覆盖项 | `ssot-write-behavior` / 行为评审 |
 
-### CLI-5.6 提示、`underspecification` 与运行时资源（10 项）
+### CLI-5.6 提示、`underspecification` 与运行时资源（12 项）
 
 | 诊断 ID | Carrier | 级别 | 触发条件 | 归属 skill |
 |---|---|---|---|---|
@@ -161,3 +163,5 @@
 | `hint.sampled` | `vdm` | info | 类型 `inv`、`state inv`、`pre` 或 `post` 在 QuickCheck 抽样中恒真或恒假 | 评审确认是否退化或不可满足 |
 | `hint.state-unused` | `vdm` | info | `state field` 从未被任何操作写入，或从未被操作/`inv` 读取 | 评审确认是否冗余状态 |
 | `hint.no-ext` | `vdm` | info | 隐式操作未声明 `ext` `frame condition` 子句 | 评审确认是否漏写读写边界 |
+| `hint.unstated-relation` | `vdm` | info | `state` 中同一身份的字段之间 `inv` 未写任何关系 | 评审确认是漏写还是确实独立 |
+| `hint.unjudged-inv` | `vdm` | info | `inv` 关联同一对象的多个字段，但工具读不出允许哪些组合 | 评审判断是否该写成 `union type` |

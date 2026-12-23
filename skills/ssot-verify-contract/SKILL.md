@@ -41,7 +41,8 @@ hide: true
 | 禁状态机与跨模块先后 | `module state` 无生命周期阶段枚举，操作可调用性不由阶段字段决定；跨模块调用先后不写进 `pre` |
 | 三层分离与 `theory-layer purity gate` | 仅服务单一 `#business` 的定义移归该业务（核查 `hint.single-business`）；混杂通用保证与业务附加条件的约束须拆开；跨模块共享 `value algebra` 抽入 `theory` 层 |
 | `representation exposure`（`struct`） | 仅存在外部 `eliminator` / `projection`（读字段、`variant` 匹配或 `mk_` 构造）的类型带 `struct`；核查 `hint.struct-unread`（仅 import/标注不算） |
-| `module state` 无冗余 | 核查 `hint.state-unused`，删去从未被读写的 `state field` |
+| `module state` 无冗余 | 核查 `hint.state-unused`，删去从未被读写的 `state field`；核查 `spec.split-record`，键恒相同的映射合为一个 `record` 映射 |
+| 非法状态写不出来 | 同一对象互斥或联动的事实写成 `union type`（核查 `spec.illegal-states`、`hint.unstated-relation`、`hint.unjudged-inv`）；保留并列字段须有 `frame condition` 隔离等具体理由 |
 | 函数还是操作 | 不读写 `module state` 的定义须写为纯函数而非操作（核查 `hint.no-ext`） |
 | 无类型字符串 | 身份、封闭取值与结构化数据不用 `seq of char` 或 `seq1 of char`（核查 `hint.string`） |
 | 恒真与不可满足 | 无空洞子句冒充约束，也无过严条件封死合法调用（核查 `hint.sampled`） |

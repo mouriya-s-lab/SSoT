@@ -164,6 +164,7 @@ export type VdmExprNode =
       readonly target: { readonly kind: "function"; readonly module: string; readonly name: string } | { readonly kind: "other" };
     }
   | { readonly kind: "apply"; readonly root: VdmExpr; readonly args: readonly VdmExpr[]; readonly rootKind: "map" | "seq" | "function" | "other" }
+  | { readonly kind: "instantiation"; readonly function: VdmExpr; readonly text: string }
   | { readonly kind: "field"; readonly object: VdmExpr; readonly field: string }
   | { readonly kind: "tupleField"; readonly tuple: VdmExpr; readonly index: number }
   | { readonly kind: "record"; readonly module: string; readonly name: string; readonly args: readonly VdmExpr[] }

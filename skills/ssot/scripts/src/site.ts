@@ -15,6 +15,7 @@ import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import { arityRules } from "./rules/arity";
 import { bodyRules } from "./rules/body";
 import { implicitRules } from "./rules/implicit";
+import { stateSpaceRules } from "./rules/state-space";
 import { structureRules } from "./rules/structure";
 import { type BoxDiagram, projectBox } from "./render/box";
 import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c4";
@@ -154,7 +155,7 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
   const byName = new Map(project.modules.map((m) => [m.name, m]));
   const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
   const subjectOf = subjectOfModule(s, theoryModules, importers);
-  const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf)];
+  const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf), ...stateSpaceRules(project, subjectOf)];
   const admission = await admit(vdmFiles, project, model, subjectOf);
   const { ready, initials } = admission;
   const blocked = new Map(admission.blocked.map((b) => [b.module, b]));

@@ -40,6 +40,7 @@ hide: true
 | `specification determinacy` 与 `precisification` | `explicit function` 仅用于结果须一致的 `determined` 承诺；无关处 `token`/隐式/`is not yet specified`/`spec.loose` 属合法 `intentional underspecification`，禁判漏约束；仅对明确追问项区分 `implementation-defined` 与 `vague`；`vague` 写 `@<precisification>` 且仅在模糊点不同 |
 | `behavioral observer` 与导出消费者 | 每个展开区分均有消费者/观察者（否则删或收回 `token`）；每个导出均有真实消费者（其他模块、行为层、系统外调用方或 `law_*`/活跃构造），核查 `hint.export` |
 | `representation exposure`（`struct`） | 仅存在外部 `eliminator` / `projection`（读字段、`variant` 匹配或 `mk_` 构造）的类型导出 `struct`；核查 `hint.struct-unread`（仅 import/类型标注不算） |
+| 非法值写不出来 | `record` 内互斥或联动的字段写成 `union type`，`inv` 不承担排除字段组合的职责（核查 `spec.illegal-states`、`hint.unjudged-inv`） |
 | 无类型字符串 | 身份、封闭取值与结构化数据不用 `seq of char` 或 `seq1 of char`（核查 `hint.string`） |
 | 恒真不可满足与 `law_*` 守卫 | 无空洞子句或过严封死（核查 `hint.sampled`）；`law_*` 符合 `VDM-5`，前置守卫既不过宽也不过窄（防 `vacuous pass`），且检验有意义的代数关系而非平凡恒真 |
 | `domain assumption` 不冒充 `inv` | 外部世界本身成立、本系统不保证的 `domain assumption` 不写成模块 `inv` |

@@ -157,6 +157,7 @@ public class Vdm {
         Obj v=tagged("apply"); put(v,"root",irExpr(z.root)); put(v,"args",array(z.args,Vdm::irExpr));
         TCType t=z.type; put(v,"rootKind",s(t==null?"other":t.isMap(z.location)?"map":t.isSeq(z.location)?"seq":t.isFunction(z.location)?"function":"other")); yield v;
       }
+      case TCFuncInstantiationExpression z -> put(put(tagged("instantiation"),"function",irExpr(z.function)),"text",s(z.toString()));
       case TCFieldExpression z -> put(put(tagged("field"),"object",irExpr(z.object)),"field",s(z.field.getName()));
       case TCFieldNumberExpression z -> put(put(tagged("tupleField"),"tuple",irExpr(z.tuple)),"index",n(z.field.value));
       case TCMkTypeExpression z -> { Obj v=tagged("record"); put(v,"module",s(z.typename.getModule())); put(v,"name",s(z.typename.getName())); put(v,"args",array(z.args,Vdm::irExpr)); yield v; }

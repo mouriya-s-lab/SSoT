@@ -64,6 +64,7 @@ import { initialRules } from "./src/rules/init";
 import { arityRules } from "./src/rules/arity";
 import { bodyRules } from "./src/rules/body";
 import { implicitRules } from "./src/rules/implicit";
+import { stateSpaceRules } from "./src/rules/state-space";
 import { setup } from "./src/setup";
 import { type Status, deriveStatus } from "./src/status";
 import { render } from "./src/render";
@@ -170,7 +171,7 @@ async function front(l: Layout, view: string | null, typecheckContract = true, b
   let contract: ContractGen | null = null;
   let contractErrors: readonly QuintError[] = [];
   if (project) {
-    const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf)];
+    const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf), ...stateSpaceRules(project, subjectOf)];
     admission = await admit(vdmFiles, project, model, subjectOf);
     diagnostics.push(...model, ...admission.diagnostics);
     if (buildOutputs && admission.blocked.length === 0) {

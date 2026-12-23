@@ -33,7 +33,7 @@ hide: true
 
 1. **头指令、`imports` 与分层**：顶部写 `-- @title: <short technical title>`（严禁在源码写外行中文导读）；遵循 `theory ← foundation/store contract ← #business contract` 无环分层（`foundation-to-domain acyclic dependency`，`VDM-1`）与 `single-owner` 规则，只 `import` 实际用到的符号（`VDM-4`）。
 2. **`exported operation` 与反 `fudge factor`**：只导出有消费者的定义（其他模块、行为层、系统外调用方，或理论的 `law_*` 与活跃不透明构造函数）；跨模块领域结构校验须接收自 `theory/` 导入的结构化值，严禁引入 `fudge factor`（`caller-asserted boolean predicate`）或无结构 `token` 哈希。
-3. **`module state`（`bias-free`）**：仅在约束要求时声明 `state`（带 `inv` 与 `init s == s = mk_...`），不预建无关 `state field`，每项区分须存在 `behavioral observer`（无 `implementation bias`）。
+3. **`module state`（`bias-free`）**：仅在约束要求时声明 `state`（带 `inv` 与 `init s == s = mk_...`），不预建无关 `state field`，每项区分须存在 `behavioral observer`（无 `implementation bias`）；同一对象互斥或联动的事实写成一个 `union type`，不拆成并列字段再用 `inv` 排除组合。
 4. **`frame condition` 与 `on-demand lowering`**：按 `VDM-5` 写隐式操作（`ext rd`/`ext wr` `frame condition`、`pre`/`post`）、函数与未约束显式操作（`is not yet specified`）；面向 Quint `on-demand lowering` 的导出名、`arity` limit（`≤ 4`）与类型遵守 `VDM-4`。
 5. **需求锚点与 `traceability allocation`**：在兑现需求的声明首行紧贴 `-- REQ-<编号>`（禁 `vacuous tagging`），维护 `requirements.md` 对应片段的 `allocation target` `contract`（`SSOT-2`）。
 6. **`@<precisification>.vdmsl`**：按 `READ-2` 写 `contract/<E 的 fqn>@<precisification>.vdmsl`；用户已拍板时按 `READ-5` 执行 `resolve`。
@@ -44,7 +44,7 @@ hide: true
 ## WCTR-3 检查与自查（含 `.gen/contract*.qnt` `gen.stale`）
 
 - **`.gen/contract*.qnt` 的 `gen.stale` 专职处置**：当 `target = global` 或诊断报 `.gen/contract*.qnt` 的 `gen.stale` 时，仅运行 `ssot gen <design>` 同步派生文件，**不改任何源文件**，再重跑检查恢复下游结论。
-- **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --view <V>`，修 `compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`spec.implicit`、`spec.arity`、`requirement.anchor`、`precisification.name`、`gen.*`（`gen.stale` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
+- **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --view <V>`，修 `compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`requirement.anchor`、`precisification.name`、`gen.*`（`gen.stale` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
 - **`requirement.allocation` 处置**：本模块锚点与 `allocation target` `contract` 对不上时改 `allocation target`；片段本身对不上时交 `ssot-requirement`。
 - **`replay.*` 与下游边界**：`replay.*` 诊断首归对应 `behavior module` 的 `ssot-write-behavior` 处置，本切片不抢接；仅当行为切片 `escalate` 证实本模块 `post` 或签名有误时修正。改签名、类型或 `module state` 后，下游 `behavior module` 所报 `compile.quint` 或回放错误交 `ssot-write-behavior`。
 - **诊断与反过度建模自查**：核查留下的 `spec.loose`、`spec.loose-incomplete`、`hint.*`、`po.inconclusive` 等 `info`，确认无缺乏 `REQ-*` 或 `falsifiable hazard` 支撑的过度展开、无存储表结构/状态码/锁泄漏，对照 `VDM-8` 与 `VCTR-2` 逐项确认；不运行 `ssot render`。

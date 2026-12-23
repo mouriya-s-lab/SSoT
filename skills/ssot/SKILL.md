@@ -1,6 +1,6 @@
 ---
 name: ssot
-description: "SSoT 核心操作手册（必读）：top-down DAG 三层建模、双向隔离子代理、需求 traceability allocation、编排放行、切片 SOP、CLI 速查与 64 项诊断处置。任何 SSoT 任务先读本手册。"
+description: "SSoT 核心操作手册（必读）：top-down DAG 三层建模、双向隔离子代理、需求 traceability allocation、编排放行、切片 SOP、CLI 速查与 68 项诊断处置。任何 SSoT 任务先读本手册。"
 ---
 
 # SSoT 核心操作手册
@@ -103,7 +103,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，主会话以五
 
 ## SSOT-5 命令速查与调用约束
 
-用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <cmd> --help` 为准；编排处置与 64 项诊断见 `CLI-1`..`CLI-5`。
+用法、选项、参数校验、退出码、临时目录与信号以 `ssot --help` 与 `ssot <cmd> --help` 为准；编排处置与 68 项诊断见 `CLI-1`..`CLI-5`。
 
 | 命令 | 作用 |
 |---|---|
@@ -125,9 +125,9 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，主会话以五
 
 ## SSOT-6 诊断处置与三方职责
 
-- **`error` 必修**：`compile.*`/`requirement.*`/`precisification.name`/`struct.*`/`gen.*`/`theory.*`/`contract.*`/`vdm.import-cycle`/`po.failed`/`spec.{implicit,arity}`/`behavior.*`/`replay.*` 的 error。
+- **`error` 必修**：`compile.*`/`requirement.*`/`precisification.name`/`struct.*`/`gen.*`/`theory.*`/`contract.*`/`vdm.import-cycle`/`po.failed`/`spec.{implicit,arity,illegal-states}`/`behavior.*`/`replay.*` 的 error。
 - **专项归属**：`gen.stale` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`replay.*` 交 `ssot-write-behavior`（模块名）改行为或 `escalate`。
-- **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`；`behavior.nonlocal-read` 由行为评审逐条判，`po.blocked` 先修所列根因 error，`precisification.*` 按 `READ-1.3` 修变体文件集合。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.inconclusive`/`spec.loose`/`spec.loose-incomplete`）不作待清零错，评审逐条判并写理由：
+- **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`；`behavior.nonlocal-read` 由行为评审逐条判，`po.blocked` 先修所列根因 error，`spec.{illegal-states,split-record}` 按 `VDM-5` 改类型，`precisification.*` 按 `READ-1.3` 修变体文件集合。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.inconclusive`/`spec.loose`/`spec.loose-incomplete`）不作待清零错，评审逐条判并写理由：
   - `po.inconclusive` 属 `epistemic unknown`（工具未证明亦未证伪，非允许多解），按所附状态判：`exhausted` 为候选输入全部试过；其中 `vacuous` 为无一满足前提，等于没查；`partial` 只试了一部分；`not run` 写明原因。
   - 后三种的关键项用 `ssot eval` 搜反例（找到即发现，找不到写明试过实例与未证）；VDMJ 生成的 `PO` 自身有类型错误属 `tooling-bug`。
   - `spec.loose` 属 `semantic underspecification`（同输入允许多解），所附 `non-uniqueness witness pair` 均满足全部 `inv`。
@@ -161,7 +161,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，主会话以五
 ## SSOT-8 补充程序与参考附录索引
 
 - [glossary.md](references/glossary.md)（`GLOS-1`..`GLOS-4`）：受控英文原词、11 类页面桥梁表、`target` 值域、缩写
-- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes` 11 类枚举、64 项诊断
+- [cli-reference.md](references/cli-reference.md)（`CLI-1`..`CLI-5`）：调用约束、帮助索引、退出码处置、`changes` 11 类枚举、68 项诊断
 - [readings.md](references/readings.md)（`READ-1`..`READ-5`）：`precisification`、`precisification family`、命令矩阵与 `resolve`
 - [serve-and-explain.md](references/serve-and-explain.md)（`SERVE-1`..`SERVE-6`）：主会话预览、评论、两层分工、`explain.jargon`、`ssot diff`
 - [harness-omp.md](references/harness-omp.md)（`HARN-1`..`HARN-3`）：4 代理 omp 拷贝/清理、模型/工具映射与 harness 适配

@@ -109,7 +109,10 @@ async function renderFixtureScene(file: string, locale: Locale): Promise<{
   readonly html: string;
 }> {
   const { diagram, drills } = c4Fixture(file);
-  const isDeploy = file.includes("deployed");
+  return { diagram, drills, ...(await renderDiagram(diagram, drills, locale, file.includes("deployed"))) };
+}
+
+async function renderDiagram(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, locale: Locale, isDeploy: boolean): Promise<{ readonly scene: SpatialScene; readonly html: string }> {
   const scene = await projectC4Scene(locale, diagram, EMPTY_STRUCTURE, drills, {}, [], {
     level: isDeploy ? "deployment" : "L2",
     contractFqns: new Map(),
@@ -127,7 +130,7 @@ async function renderFixtureScene(file: string, locale: Locale): Promise<{
     },
     locale,
   );
-  return { diagram, drills, scene, html: page.html };
+  return { scene, html: page.html };
 }
 
 function onCanvas(ok: Check, where: string, scene: SpatialScene, rects: readonly Rect[]): void {
@@ -292,8 +295,22 @@ export const verifications: readonly VerifyCase[] = [
       }),
   },
   {
+    id: "figures-boundary-legend",
+    passed: (checks) => `${checks} 项逻辑视图里带标签的边界框在图例中写作边界而非部署节点断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { diagram, drills } = c4Fixture("uta-view.json");
+        const tagged: C4Diagram = { ...diagram, nodes: diagram.nodes.map((n) => (n.boundary ? { ...n, tags: ["business"] } : n)) };
+        for (const [locale, wanted, wrong] of [["zh", "边界 #business", "部署节点"], ["en", "Boundary #business", "Deployment Node"]] as const) {
+          const legend = legendTexts((await renderDiagram(tagged, drills, locale, false)).html);
+          ok(legend.includes(wanted), `图例缺「${wanted}」：${legend.join(" | ")}`);
+          ok(!legend.some((text) => text.includes(wrong)), `逻辑视图图例出现「${wrong}」：${legend.join(" | ")}`);
+        }
+      }),
+  },
+  {
     id: "figures-deploy-legend",
-    passed: (checks) => `${checks} 项部署视图图例按种类列出 machine、trustZone 与 externalParty，框头展示部署节点说明，中文图例不混英文、英文图例保持英文断言通过`,
+    passed: (checks) => `${checks} 项部署视图图例按种类列出 machine、trustZone 与 externalParty、带标签的部署节点仍写作部署节点，框头展示部署节点说明，中文图例不混英文、英文图例保持英文断言通过`,
     run: () =>
       guarded(async (ok) => {
         const zhPage = await renderFixtureScene("uta-deployed.json", "zh");
@@ -304,6 +321,8 @@ export const verifications: readonly VerifyCase[] = [
           ok(zh.includes(`部署节点: ${kind}`), `中文图例缺部署节点 ${kind}：${zh.join(" | ")}`);
           ok(en.includes(`Deployment Node: ${kind}`), `英文图例缺部署节点 ${kind}：${en.join(" | ")}`);
         }
+        ok(zh.includes("部署节点 #untrusted"), `中文图例缺带标签的部署节点：${zh.join(" | ")}`);
+        ok(en.includes("Deployment Node #untrusted"), `英文图例缺带标签的部署节点：${en.join(" | ")}`);
         ok(!zh.some((t) => /Deployment Node|Container|External/.test(t)), `中文图例混入英文记法：${zh.join(" | ")}`);
         ok(!en.some((t) => /[\u4e00-\u9fff]/.test(t)), `英文图例混入中文：${en.join(" | ")}`);
         ok(en.includes("Container") && en.includes("External Software System"), `英文图例的元素记法：${en.join(" | ")}`);

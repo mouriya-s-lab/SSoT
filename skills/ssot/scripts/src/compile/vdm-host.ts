@@ -5,7 +5,7 @@ import { assertNever } from "../diag";
 import { DATA, jdkTool, vdmClasspath } from "../install";
 import { stripVdmComments } from "../vdm-lex";
 
-const HELPERS = ["Vdm.java", "Explore.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
+const HELPERS = ["Vdm.java", "Explore.java", "Candidates.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
 
 export const DEADLINE_MS = 300_000;
 

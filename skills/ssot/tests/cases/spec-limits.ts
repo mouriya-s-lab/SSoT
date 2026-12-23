@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ObligationAnswer, checkObligations, obligationStatus } from "../../scripts/src/explore/vdm";
+import { type ObligationAnswer, type ProofObligation, checkObligations, obligationStatus } from "../../scripts/src/explore/vdm";
 import { buildSite } from "../../scripts/src/site";
 import { admitted } from "../admission";
 import { runSsot } from "../cli-exec";
@@ -75,9 +75,9 @@ exports
 definitions
 types
   Key = token;
-  Val = token;
-  Tag = token;
-  Extra = token;
+  Val = seq of nat;
+  Tag = seq of nat;
+  Extra = seq of nat;
   Out = token
 state Box of
   seen : set of Key
@@ -120,6 +120,34 @@ functions
 end answers
 `;
 
+const DESK_CONTRACT = `module desk
+exports all
+definitions
+types
+  Id = token;
+  Item :: owner : Id phase : <Open> | <Shut>;
+state Desk of
+  items : map Id to Item
+  log : set of Id
+inv mk_Desk(i, l) == l subset dom i
+init s == s = mk_Desk({|->}, {})
+end
+operations
+  read(i : Id) r : Item
+  ext rd items
+  pre i in set dom items
+  post r = items(i);
+  shut(i : Id)
+  ext wr items rd log
+  pre i in set dom items and items(i).phase = <Open>
+  post items = items~ ++ {i |-> mk_Item(items~(i).owner, <Shut>)};
+  lose(i : Id) r : Item
+  ext wr items rd log
+  pre i in set dom items
+  post r = items(i);
+end desk
+`;
+
 const VACUOUS_THEORY = `module vacuous_alg
 exports
   functions
@@ -155,7 +183,25 @@ export function verifyExplorationAnswers(): Promise<Verdict> {
       assert.ok(slow.kind === "partial" && slow.cause.kind === "time" && slow.coverage.tried === 2, `到时间时应只计已试完的输入：${JSON.stringify(slow)}`);
       assert.deepEqual(answerOf("stuck"), { kind: "notRun", reason: { kind: "time" } });
       assert.equal(answerOf("wrong").kind, "refuted");
-      return 8;
+
+      const deskFile = join(dir, "desk.vdmsl");
+      writeFileSync(deskFile, DESK_CONTRACT);
+      const { ready: deskReady } = await admitted([deskFile]);
+      const explore = async (): Promise<readonly ProofObligation[]> => {
+        const explored = await checkObligations(deskReady, null, { invariants: "enforced", samples: null, timeoutMs: 60_000 });
+        assert.ok(explored.kind === "ok", JSON.stringify(explored));
+        return explored.obligations;
+      };
+      const desk = await explore();
+      const ofOperation = (name: string): readonly ProofObligation[] => desk.filter((o) => (o.kind === "TOTAL_FUNCTION" && o.name === `${name}; post_${name}`) || (o.kind === "OP_SATISFIABILITY" && o.name === name));
+      for (const name of ["read", "shut"]) {
+        const found = ofOperation(name);
+        assert.equal(found.length, 2, `${name} 应有 2 条义务：${JSON.stringify(desk.map((o) => [o.kind, o.name]))}`);
+        for (const o of found) assert.ok((o.answer.kind === "exhausted" || o.answer.kind === "partial") && o.answer.coverage.effective > 0, `${name} 的前提须有候选满足，且只读字段前后相同，不得报反例：${o.kind} ${JSON.stringify(o.answer)}`);
+      }
+      assert.ok(ofOperation("lose").some((o) => o.answer.kind === "refuted"), `可写字段在操作后可能不含该键，后置条件无定义：${JSON.stringify(ofOperation("lose"))}`);
+      assert.deepEqual(await explore(), desk, "同一份规格两次推演的回答必须相同");
+      return 14;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

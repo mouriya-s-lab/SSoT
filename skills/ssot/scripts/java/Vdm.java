@@ -514,10 +514,19 @@ public class Vdm {
       (clause.mode.is(Token.READ)?rd:wr).add(name.getName());
     return put(put(obj(),"rd",array(rd,Vdm::s)),"wr",array(wr,Vdm::s));
   }
-  static void operation(Obj out,TCStatement body,TCExpression post,TCExternalClauseList clauses,String module,TCStateDefinition state) {
+  static Facts stateFacts(String module,TCStateDefinition state) {
     Facts facts=new Facts(module);
     if(state!=null) for(TCDefinition component:state.statedefs)
       if(state.fields.stream().anyMatch(field->field.tag.equals(component.name.getName()))) facts.components.add(component);
+    return facts;
+  }
+  static Set<String> assigned(TCStatement body,String module,TCStateDefinition state) {
+    Facts facts=stateFacts(module,state);
+    facts.applyStatementVisitor(body,false);
+    return facts.writes;
+  }
+  static void operation(Obj out,TCStatement body,TCExpression post,TCExternalClauseList clauses,String module,TCStateDefinition state) {
+    Facts facts=stateFacts(module,state);
     facts.applyStatementVisitor(body,false); facts.applyExpressionVisitor(post,true);
     put(out,"imperative",array(facts.imperative,Vdm::loc));
     put(out,"ext",externals(clauses)); put(out,"reads",array(facts.reads,Vdm::s)); put(out,"writes",array(facts.writes,Vdm::s));

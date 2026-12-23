@@ -52,9 +52,10 @@ final class Explore extends Vdm {
   static void reset() {
     invariantsAssumed=false; timeoutMillis=0; samplesFile=null; looseOnly=false; looseDeadlineNs=0; lexedFiles.clear();
   }
+  static final int HITS=4_096;
   static final class Tuples {
     final int[] sizes, odometer, drawn; final int[][] bags; final BigInteger space; final long limit; final boolean whole; final Random random;
-    final Set<List<Integer>> seen=new HashSet<>();
+    final Set<List<Integer>> seen=new HashSet<>(); final List<int[]> hits=new ArrayList<>();
     long count=0, attempts=0;
     Tuples(int[] sizes,long limit,Random random) {
       this.sizes=sizes; this.limit=limit; this.random=random;
@@ -72,11 +73,17 @@ final class Explore extends Vdm {
       while(count<limit && attempts<4*limit) {
         attempts++;
         List<Integer> tuple=new ArrayList<>(sizes.length);
-        for(int i=0;i<sizes.length;i++) tuple.add(draw(i));
+        if(!hits.isEmpty() && (attempts&1)==0) {
+          for(int index:hits.get(random.nextInt(hits.size()))) tuple.add(index);
+          int varied=random.nextInt(sizes.length);
+          tuple.set(varied,random.nextInt(sizes[varied]));
+        }
+        else for(int i=0;i<sizes.length;i++) tuple.add(draw(i));
         if(seen.add(tuple)) { count++; return tuple.stream().mapToInt(Integer::intValue).toArray(); }
       }
       return null;
     }
+    void hit(int[] tuple) { if(hits.size()<HITS) hits.add(tuple); }
     int draw(int i) {
       if(bags[i]==null) { bags[i]=new int[sizes[i]]; for(int k=0;k<sizes[i];k++) bags[i][k]=k; drawn[i]=sizes[i]; }
       if(drawn[i]==sizes[i]) {
@@ -1303,7 +1310,7 @@ final class Explore extends Vdm {
     }
     Collections.sort(defs);
     StringBuilder key = new StringBuilder();
-    key.append("po-v3\0").append(WHOLE_WORK).append('\0').append(PART_WORK).append('\0').append(modName).append('\0').append(p.kind.name()).append('\0')
+    key.append("po-v4\0").append(WHOLE_WORK).append('\0').append(PART_WORK).append('\0').append(modName).append('\0').append(p.kind.name()).append('\0')
        .append(p.name).append('\0').append(invariantsAssumed).append('\0').append(p.getSource()).append('\0');
     for (String d : defs) key.append(d).append('\0');
     return sha256Hex(key.toString());
@@ -1366,10 +1373,59 @@ final class Explore extends Vdm {
     Claim(INExpression body,Tally tally) { super(body,tally); }
     public Value eval(Context ctxt) { tally.reached=true; return body.eval(ctxt); }
   }
+  record Frame(String before,String after,Set<String> writes) {
+    boolean mentioned(INExpression e) {
+      Set<String> tokens=new HashSet<>();
+      addIdentTokens(e.toString(),tokens);
+      return tokens.contains(after);
+    }
+    static TCNameToken named(INMultipleBindList binds,String name) {
+      for(INMultipleBind bind:binds) for(INPattern p:bind.plist) if(p instanceof INIdentifierPattern id && id.name.getName().equals(name)) return id.name;
+      return null;
+    }
+  }
+  static Frame frame(TCModuleList tc,ProofObligation p) {
+    String module=p.location.module, name=p.name.split(";")[0].trim();
+    for(TCModule m:tc) if(m.name.getName().equals(module)) {
+      TCStateDefinition state=null;
+      for(TCDefinition d:m.defs) if(d instanceof TCStateDefinition z) state=z;
+      if(state==null) return null;
+      for(TCDefinition d:m.defs) if(d.name!=null && d.name.getName().equals(name)) {
+        Set<String> writes=new HashSet<>();
+        TCStatement body;
+        if(d instanceof TCImplicitOperationDefinition op) {
+          body=op.body;
+          if(op.externals!=null) for(var clause:op.externals) if(!clause.mode.is(Token.READ)) for(TCNameToken field:clause.identifiers) writes.add(field.getName());
+        }
+        else if(d instanceof TCExplicitOperationDefinition op) body=op.body;
+        else return null;
+        writes.addAll(assigned(body,module,state));
+        String own=state.name.getName();
+        return p.kind==POType.OP_SATISFIABILITY?new Frame("oldstate","newstate",writes):new Frame("old"+own,own,writes);
+      }
+    }
+    return null;
+  }
+  static final class Framed extends Probe {
+    final TCNameToken before, after; final Set<String> writes; final boolean outside;
+    Framed(INExpression body,Tally tally,TCNameToken before,TCNameToken after,Set<String> writes,boolean outside) {
+      super(body,tally); this.before=before; this.after=after; this.writes=writes; this.outside=outside;
+    }
+    public Value eval(Context ctxt) {
+      RecordValue from=(RecordValue)ctxt.lookup(before).deref(), to=(RecordValue)ctxt.lookup(after).deref();
+      FieldMap kept=new FieldMap();
+      for(FieldValue f:to.fieldmap) kept.add(f.name,writes.contains(f.name)?f.value:from.fieldmap.get(f.name),f.comparable);
+      RecordValue state;
+      try { state=new RecordValue(to.type,kept,ctxt); }
+      catch(ValueException | ContextException e) { return new BooleanValue(outside); }
+      ctxt.put(after,state);
+      return body.eval(ctxt);
+    }
+  }
   static final class SampledForAll extends INExpression {
-    final INForAllExpression source; final INExpression predicate; final long limit; final Random random;
-    SampledForAll(INForAllExpression source,INExpression predicate,long limit,Random random) {
-      super(source.location); this.source=source; this.predicate=predicate; this.limit=limit; this.random=random;
+    final INForAllExpression source; final INExpression predicate; final long limit; final Random random; final Tally tally;
+    SampledForAll(INForAllExpression source,INExpression predicate,long limit,Random random,Tally tally) {
+      super(source.location); this.source=source; this.predicate=predicate; this.limit=limit; this.random=random; this.tally=tally;
     }
     public String toString() { return source.toString(); }
     public <R,S> R apply(INExpressionVisitor<R,S> visitor,S arg) { return visitor.caseForAllExpression(source,arg); }
@@ -1387,7 +1443,9 @@ final class Explore extends Vdm {
         for(int[] tuple=order.next();tuple!=null;tuple=order.next()) {
           Context inner=bound(quantifiers,tuple,ctxt);
           if(inner==null) continue;
+          long effective=tally.effective;
           Value result=predicate.eval(inner);
+          if(tally.effective>effective) order.hit(tuple);
           if(result.isDefined() && !result.boolValue(ctxt)) {
             if(source.globals!=null) source.globals.setCounterexample(inner);
             return new BooleanValue(false);
@@ -1456,8 +1514,14 @@ final class Explore extends Vdm {
     return product;
   }
   static final class Plan {
-    final StrategyResults values; final Tally tally; final Random random;
-    Plan(StrategyResults values,Tally tally,Random random) { this.values=values; this.tally=tally; this.random=random; }
+    final StrategyResults values; final Tally tally; final Random random; final Frame frame;
+    TCNameToken before=null, after=null;
+    Plan(StrategyResults values,Tally tally,Random random,Frame frame) { this.values=values; this.tally=tally; this.random=random; this.frame=frame; }
+    void enter(INMultipleBindList binds) {
+      if(frame==null) return;
+      if(before==null) before=Frame.named(binds,frame.before());
+      if(after==null) after=Frame.named(binds,frame.after());
+    }
     INExpression inputs(INExpression e,BigInteger allowance) {
       if(e instanceof INForAllExpression f && f.bindList.stream().allMatch(b->b instanceof INMultipleTypeBind)) {
         tally.total=tally.total.multiply(candidates(f.bindList,f.bindsUsed,values));
@@ -1466,6 +1530,15 @@ final class Explore extends Vdm {
       return new Input(claim(e,allowance),tally);
     }
     INExpression claim(INExpression e,BigInteger allowance) {
+      if(before!=null && after!=null && !(e instanceof INImpliesExpression i && !frame.mentioned(i.left))) {
+        TCNameToken changed=after;
+        after=null;
+        INExpression body=claimed(e,allowance);
+        return new Framed(body,tally,before,changed,frame.writes(),true);
+      }
+      return claimed(e,allowance);
+    }
+    INExpression claimed(INExpression e,BigInteger allowance) {
       if(e instanceof INForAllExpression f) return quantified(f,allowance,this::claim);
       if(e instanceof INImpliesExpression i) {
         BigInteger half=allowance.shiftRight(1).max(BigInteger.ONE);
@@ -1473,9 +1546,17 @@ final class Explore extends Vdm {
         return new INImpliesExpression(i.left,i.op,claim(i.right,allowance.subtract(work(i.left,values)).max(half)));
       }
       narrow(e,allowance);
+      if(e instanceof INExistsExpression x) {
+        TCNameToken changed=before==null?null:Frame.named(x.bindList,frame.after());
+        INExpression predicate=changed==null?x.predicate:new Framed(x.predicate,tally,before,changed,frame.writes(),false);
+        INExistsExpression copy=new INExistsExpression(x.location,x.bindList,predicate,x.bindsUsed);
+        copy.globals=x.globals;
+        return new Claim(copy,tally);
+      }
       return new Claim(e,tally);
     }
     INExpression quantified(INForAllExpression f,BigInteger allowance,java.util.function.BiFunction<INExpression,BigInteger,INExpression> within) {
+      enter(f.bindList);
       BigInteger space=candidates(f.bindList,f.bindsUsed,values), inner=work(f.predicate,values);
       if(space.signum()==0 || space.multiply(inner).compareTo(allowance)<=0) {
         INForAllExpression copy=new INForAllExpression(f.location,f.bindList,within.apply(f.predicate,space.signum()==0?allowance:allowance.divide(space)),f.bindsUsed);
@@ -1486,7 +1567,7 @@ final class Explore extends Vdm {
       BigInteger floor=space.min(BigInteger.valueOf(OUTER_FLOOR)).min(allowance);
       BigInteger share=inner.min(allowance.divide(floor)).max(BigInteger.ONE);
       long limit=space.min(allowance.divide(share)).max(BigInteger.ONE).longValueExact();
-      return new SampledForAll(f,within.apply(f.predicate,share),limit,random);
+      return new SampledForAll(f,within.apply(f.predicate,share),limit,random,tally);
     }
     void narrow(INExpression e,BigInteger allowance) {
       while(work(e,values).compareTo(allowance)>0) {
@@ -1564,25 +1645,68 @@ final class Explore extends Vdm {
       ProofObligationList chosen=qc.getPOs(open,List.of(),List.of(".*"));
       if(qc.hasErrors() || !qc.initStrategies()) throw new IllegalStateException("QuickCheck initialization failed");
       Map<String,Map<String,String>> samples=lawSamples();
-      for(ProofObligation p:chosen) answers.put(p,answer(qc,p,samples,it));
+      Map<String,Candidates> builders=new HashMap<>();
+      for(ProofObligation p:chosen) answers.put(p,answer(qc,p,samples,it,builders,frame(tc,p)));
       for(ProofObligation p:open) if(!answers.containsKey(p)) answers.put(p,new Answer(notRun(unsupported("QuickCheck did not select this obligation")),true));
       return answers;
     } finally { Settings.invchecks=invchecks; }
   }
-  static Answer answer(QuickCheck qc,ProofObligation p,Map<String,Map<String,String>> samples,ModuleInterpreter it) throws Exception {
+  record Attempt(Answer answer,boolean settled,long effective) {}
+  static Candidates builder(String module,ModuleInterpreter it) throws Exception {
+    String home=it.getDefaultName();
+    try {
+      it.setDefaultName(module);
+      Context base=new StateContext(LexLocation.ANY,"ssot candidates",it.getInitialContext(),it.getStateContext());
+      base.setThreadState(null); base.threadState.init();
+      return new Candidates(base);
+    } finally { it.setDefaultName(home); }
+  }
+  static Set<String> outermost(INExpression whole) {
+    Set<String> keys=new HashSet<>();
+    for(INExpression e=whole;e instanceof INForAllExpression f;e=f.predicate)
+      for(INMultipleBind bind:f.bindList) if(bind instanceof INMultipleTypeBind t && t.setter!=null) keys.add(t.setter.toString());
+    return keys;
+  }
+  static Map<String,ValueList> widened(StrategyResults values,Candidates builder,Set<String> far,Frame frame) {
+    Map<String,ValueList> out=new HashMap<>(values.possibleValues);
+    for(INBindingOverride bind:values.binds) {
+      ValueList given=values.possibleValues.get(bind.toString());
+      if(given==null) continue;
+      try {
+        TCType type=bind.getType(builder.base);
+        ValueList list=new ValueList();
+        boolean after=frame!=null && bind.toString().split(":",2)[0].equals(frame.after());
+        list.addAll(after?builder.after(type,given,frame.writes()):far.contains(bind.toString())?builder.far(type,given):builder.shallow(type,given));
+        out.put(bind.toString(),list);
+      } catch(Exception e) { /* the type cannot be enumerated, so the generated values stay */ }
+    }
+    return out;
+  }
+  static Answer answer(QuickCheck qc,ProofObligation p,Map<String,Map<String,String>> samples,ModuleInterpreter it,Map<String,Candidates> builders,Frame frame) throws Exception {
     qc.resetErrors();
     StrategyResults values=qc.getValues(p);
     if(qc.hasErrors()) return new Answer(notRun(unsupported("QuickCheck could not generate bindings")),true);
     if(!p.isCheckable) return new Answer(notRun(unsupported(p.message)),true);
     String home=it.getDefaultName();
     try { useLawSamples(p,values,samples,it); } finally { it.setDefaultName(home); }
+    if(values.updater!=null || values.hasAllValues || invariantsAssumed || samplesFile!=null) return attempt(qc,p,values,values.possibleValues,frame).answer();
+    Candidates builder=builders.get(p.location.module);
+    if(builder==null) builders.put(p.location.module,builder=builder(p.location.module,it));
+    Attempt near=attempt(qc,p,values,widened(values,builder,Set.of(),frame),frame);
+    if(near.settled() || near.effective()>0) return near.answer();
+    Attempt far=attempt(qc,p,values,widened(values,builder,outermost(values.inExpression),frame),frame);
+    return far.settled() || far.effective()>0?far.answer():near.answer();
+  }
+  static Attempt attempt(QuickCheck qc,ProofObligation p,StrategyResults given,Map<String,ValueList> lists,Frame frame) throws Exception {
     Tally tally=new Tally();
+    StrategyResults values=given;
+    if(given.updater==null) { values=new StrategyResults(new HashMap<>(lists),given.hasAllValues); values.setDetails(given.inExpression,given.binds); }
     List<String> empty=values.possibleValues.entrySet().stream().filter(e->e.getValue().isEmpty()).map(e->e.getKey().split(":",2)[0]).sorted().toList();
     StrategyResults run=values;
     if(values.updater==null) {
       BigInteger work=work(values.inExpression,values);
       BigInteger allowance=BigInteger.valueOf(work.compareTo(BigInteger.valueOf(WHOLE_WORK))<=0?WHOLE_WORK:PART_WORK);
-      INExpression planned=new Plan(values,tally,new Random(p.getSource().hashCode())).inputs(values.inExpression,allowance);
+      INExpression planned=new Plan(values,tally,new Random(p.getSource().hashCode()),frame).inputs(values.inExpression,allowance);
       run=new StrategyResults(values.possibleValues,values.hasAllValues && !tally.truncated);
       run.setDetails(planned,values.binds);
     }
@@ -1590,7 +1714,7 @@ final class Explore extends Vdm {
     timer.start();
     try { qc.checkObligation(p,run); }
     finally { timer.interrupt(); timer.join(); Breakpoint.setExecInterrupt(0); }
-    return switch(p.status) {
+    Answer answer=switch(p.status) {
       case PROVABLE -> new Answer(proved("search",p.qualifier),true);
       case FAILED -> new Answer(refuted(p),true);
       case TIMEOUT -> new Answer(stopped(tally,tagged("time")),false);
@@ -1601,6 +1725,7 @@ final class Explore extends Vdm {
         :put(tagged("exhausted"),"coverage",coverage(tally,tally.tried)),true);
       default -> new Answer(notRun(unsupported(p.message)),true);
     };
+    return new Attempt(answer,p.status!=POStatus.MAYBE,tally.effective);
   }
   static J refuted(ProofObligation p) {
     Obj bindings=obj();

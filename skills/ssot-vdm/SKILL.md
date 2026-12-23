@@ -287,7 +287,7 @@ ssot eval <design> checkout_ledger \
 | `contract.module` | `#contract` 标在有子元素上，或与 `contract/<fqn>.vdmsl` 文件/模块名不 1:1 对应 |
 | `vdm.import-cycle` | VDM 模块（`theory` ∪ `contract`）之间 `import` 成环 |
 | `contract.layering` | `theory module` `import` `contract module`，或 foundation/store `contract module` `import` `#business` `contract module` |
-| `po.failed` | QuickCheck 找到反例的 `PO`（含 `theory` `inv`、纯函数与 `law_*`，带反例） |
+| `po.failed` | QuickCheck 找到反例的 `PO`（含 `theory` `inv`、纯函数与 `law_*`，带反例）；操作的 `PO` 只让 `ext wr` 字段变化，其余字段前后相同 |
 | `gen.unmappable` | 可达 VDM 类型（含直接暴露的不可 lower 理论类型）、导出操作签名或 `init` 无法 lower 到 Quint |
 | `gen.names` | 生成 Quint 标识符冲突（如类型名 `Call`、状态与类型重名、形参 `result`、Quint 保留字/重名错） |
 | `gen.stale` | `.gen/contract*.qnt` 缺失或落后于源文件（重跑 `ssot gen`） |

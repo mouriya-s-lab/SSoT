@@ -693,7 +693,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     {
       id: "exploration-answers",
       run: async (): Promise<Outcome> =>
-        settled("exploration-answers", await verifyExplorationAnswers(), (checks) => `${checks} 项取值推演回答：全部试完、无一满足前提、到时间只试一部分、到时间未试完一个与反例的计数断言通过`),
+        settled("exploration-answers", await verifyExplorationAnswers(), (checks) => `${checks} 项取值推演回答：全部试完、无一满足前提、到时间只试一部分、到时间未试完一个与反例的计数，以及候选满足前提、只读字段前后不变、结果可复现断言通过`),
     },
     {
       id: "spec-limits-e2e",

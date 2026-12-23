@@ -125,8 +125,8 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，主会话以五
 
 ## SSOT-6 诊断处置与三方职责
 
-- **`error` 必修**：`compile.*`/`requirement.*`/`precisification.name`/`struct.*`/`gen.*`/`theory.*`/`contract.*`/`vdm.import-cycle`/`po.failed`/`spec.{implicit,arity,illegal-states}`/`behavior.*`/`replay.*` 的 error。
-- **专项归属**：`gen.stale` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`replay.*` 交 `ssot-write-behavior`（模块名）改行为或 `escalate`。
+- **`error` 必修**：`compile.*`/`requirement.*`/`precisification.{name,cartesian-product}`/`struct.*`/`gen.*`/`theory.*`/`contract.*`/`vdm.import-cycle`/`po.failed`/`spec.{implicit,arity,illegal-states}`/`behavior.*`/`replay.*` 的 error。
+- **专项归属**：`gen.stale` 只重跑 `ssot gen` 不改源（`.gen/structure*.json`→`ssot-write-level` `index`，`.gen/contract*.qnt`→`ssot-write-contract` `global`），被挡下游重查前无结论；`precisification.cartesian-product` 先交用户 `resolve` 再删变体（`READ-1.3`）；`replay.*` 交 `ssot-write-behavior`（模块名）改行为或 `escalate`。
 - **`warning`/`info`**：`warning` 不失败，仅 `resource.deadline` 退出 `3`；`behavior.nonlocal-read` 由行为评审逐条判，`po.blocked` 先修所列根因 error，`spec.{illegal-states,split-record}` 按 `VDM-5` 改类型，`precisification.*` 按 `READ-1.3` 修变体文件集合。`info`（`hint.*`/`replay.outcome`/`gen.function`/`po.inconclusive`/`spec.loose`/`spec.loose-incomplete`）不作待清零错，评审逐条判并写理由：
   - `po.inconclusive` 属 `epistemic unknown`（工具未证明亦未证伪，非允许多解），按所附状态判：`exhausted` 为候选输入全部试过；其中 `vacuous` 为无一满足前提，等于没查；`partial` 只试了一部分；`not run` 写明原因。
   - 后三种的关键项用 `ssot eval` 搜反例（找到即发现，找不到写明试过实例与未证）；VDMJ 生成的 `PO` 自身有类型错误属 `tooling-bug`。

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type ObligationAnswer, checkObligations, obligationStatus } from "../../scripts/src/explore/vdm";
 import { buildSite } from "../../scripts/src/site";
+import { admitted } from "../admission";
 import { runSsot } from "../cli-exec";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
@@ -89,6 +91,77 @@ operations
 end wide_box
 `;
 
+const ANSWERS_THEORY = `module answers
+exports all
+definitions
+functions
+  spin : nat -> bool
+  spin(n) == forall a, b, c in set {1, ..., 300} & a + b + c + n > 0;
+  whole : nat * nat -> bool
+  whole(a, b) == a + b = b + a
+  post RESULT;
+  never : nat -> bool
+  never(n) == n >= 0
+  pre n < 0
+  post RESULT;
+  some : nat -> bool
+  some(n) == n >= 0
+  pre n < 3
+  post RESULT;
+  slow : nat -> bool
+  slow(n) == n < 2 or spin(n)
+  post RESULT;
+  stuck : nat -> bool
+  stuck(n) == spin(n)
+  post RESULT;
+  wrong : nat -> bool
+  wrong(n) == n < 2
+  post RESULT;
+end answers
+`;
+
+const VACUOUS_THEORY = `module vacuous_alg
+exports
+  functions
+    never : nat +> bool
+definitions
+functions
+  never(n : nat) r : bool
+  pre n < 0
+  post r = r
+end vacuous_alg
+`;
+
+export function verifyExplorationAnswers(): Promise<Verdict> {
+  return counted(async () => {
+    const dir = scratchDir("ssot-answers-");
+    try {
+      const file = join(dir, "answers.vdmsl");
+      writeFileSync(file, ANSWERS_THEORY);
+      const { ready } = await admitted([file]);
+      const result = await checkObligations(ready, null, { invariants: "enforced", samples: null, timeoutMs: 1_500 });
+      assert.ok(result.kind === "ok", JSON.stringify(result));
+      const answerOf = (fn: string): ObligationAnswer => {
+        const found = result.obligations.filter((o) => o.kind === "FUNC_POST_CONDITION" && o.name.startsWith(`${fn};`));
+        assert.equal(found.length, 1, `${fn} 应有 1 条后置条件义务：${JSON.stringify(found)}`);
+        return found[0]!.answer;
+      };
+      assert.deepEqual(answerOf("whole"), { kind: "exhausted", coverage: { total: "400", tried: 400, effective: 400 } });
+      assert.deepEqual(answerOf("some"), { kind: "exhausted", coverage: { total: "20", tried: 20, effective: 3 } });
+      assert.deepEqual(answerOf("never"), { kind: "exhausted", coverage: { total: "20", tried: 20, effective: 0 } });
+      assert.equal(obligationStatus(answerOf("some")), "exhausted");
+      assert.equal(obligationStatus(answerOf("never")), "vacuous");
+      const slow = answerOf("slow");
+      assert.ok(slow.kind === "partial" && slow.cause.kind === "time" && slow.coverage.tried === 2, `到时间时应只计已试完的输入：${JSON.stringify(slow)}`);
+      assert.deepEqual(answerOf("stuck"), { kind: "notRun", reason: { kind: "time" } });
+      assert.equal(answerOf("wrong").kind, "refuted");
+      return 8;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-contract-op",
@@ -164,6 +237,16 @@ export const mutations: readonly Mutation[] = [
     edits: [{ file: "theory/empty_alg.vdmsl", find: null, replace: EMPTY_BINDING_THEORY }],
     outputIncludes: ["no candidate value could be generated for"],
     outputExcludes: ["[vdm/po.failed]", "spec.arity"],
+  },
+  {
+    id: "spec-po-vacuous",
+    expect: "po.inconclusive",
+    description: "全部候选输入都不满足前提时说明等于没查",
+    regen: true,
+    expectPass: true,
+    edits: [{ file: "theory/vacuous_alg.vdmsl", find: null, replace: VACUOUS_THEORY }],
+    outputIncludes: ["exhausted but vacuous: ", "so nothing was checked"],
+    outputExcludes: ["[vdm/po.failed]"],
   },
 ];
 

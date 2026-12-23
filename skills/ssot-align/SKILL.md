@@ -29,13 +29,13 @@ hide: true
 3. **`read-only baseline check`**：运行 `ssot check <design>`（设充足 `--deadline`）与只读 `ssot explain check <design> --json`。**存在波次 1 `upstream compile gating` 时跳过 `ssot render`**（`render` 仅编译 LikeC4，不检验 `.gen/` 新鲜度，绝不可代替 `check`）；无 `upstream compile gating` 时按需运行 `ssot render <design>` 核查 C4 视图导出完整度（无 `--deadline`，须预留足够外部超时并清理临时输出）。
 4. **超时与 `upstream compile gating`**：
    - `check` 以 `3`（`resource.deadline`）退出时，标明验证未完成并调大 `--deadline` 重跑，不得视作零错误放行。
-   - 若存在阻断下游的 `blocking error diagnostics`（`precisification.name`、上层 `compile.*`、`struct.*`、`theory.module`/`contract.module` 或 `gen.stale`），先输出波次 1 `compile-blocker queue`，并在 `ALN-5`「波次 2」仅标注「预检发现 + 重入待补项」；**待波次 1 清零后，再次运行本卡进入完整 `ALN-2`**（不保存过程状态）。
+   - 若存在阻断下游的 `blocking error diagnostics`（`precisification.name`、`precisification.cartesian-product`、上层 `compile.*`、`struct.*`、`theory.module`/`contract.module` 或 `gen.stale`），先输出波次 1 `compile-blocker queue`，并在 `ALN-5`「波次 2」仅标注「预检发现 + 重入待补项」；**待波次 1 清零后，再次运行本卡进入完整 `ALN-2`**（不保存过程状态）。
 
 波次 1 `compile-blocker queue` 严格按 `top-down DAG` 自上而下排序：
 
 | 顺序 | `blocking error diagnostics` 类别 | 路由目标 |
 |---|---|---|
-| 1 | `precisification.name` | 对应载体写作 skill（`requirements@*` 归 `ssot-requirement`） |
+| 1 | `precisification.name`；`precisification.cartesian-product` 的 error | 前者归对应载体写作 skill（`requirements@*` 归 `ssot-requirement`）；后者交用户 `resolve` |
 | 2 | `compile.c4`、`struct.*`、`struct.vocab-leak` | `ssot-write-level` / `ssot-write-deploy` |
 | 3 | `.gen/structure*.json` 的 `gen.stale` | `ssot-write-level`（`target: index`，仅跑 `ssot gen`） |
 | 4 | `theory` 层 error（`compile.vdm`、`theory.module`、`vdm.import-cycle`、`contract.layering/body`、`po.failed`、`spec.implicit/arity/illegal-states`） | `ssot-write-theory` |

@@ -21,15 +21,21 @@
 2. 为 `requirements.md` 创建了带 `@<precisification>` 的文件：该文件被忽略。
 3. 两个不同名称仅大小写不同，或转换为 `ssot serve` 页面 slug 后发生碰撞：按字典序靠后的名称不参与任何命令。
 
-### READ-1.3 `precisification family` 建模缺陷 `warning`
+### READ-1.3 `precisification family` 建模缺陷
 
-工具扫描 `structure/`、`theory/`、`contract/`、`behavior/` 的文件组，逐组报出以下 `warning`（退出码不变）。内容比较忽略空白、空行与整行注释，保留注释中的 `REQ-*`：
+工具在 `materialize` 任何分支之前扫描 `structure/`、`theory/`、`contract/`、`behavior/` 的文件组，报出以下诊断；除下文注明的 `error` 外均为 `warning`。内容比较忽略空白、空行与整行注释，保留注释中的 `REQ-*`：
 
 | 诊断 | 触发条件 | 修法 |
 |---|---|---|
 | `precisification.duplicate-variant` | 变体与同组共用文件内容相同，或同组两个及以上变体内容相同 | 删除与共用文件相同的变体；重复变体合为一份共用文件 |
 | `precisification.partial-coverage` | 文件组无共用文件，且未为全部 `<precisification>` 提供变体，缺失处 `materialize` 后没有该文件 | 补共用文件或缺失变体；互不相关的分歧点按下一行处理 |
-| `precisification.cartesian-product` | 随内容变化的文件组可归入两个及以上独立选择（一个选择可含多个文件组），且各选择取值数之积等于内容互不相同的 `<precisification>` 数（缺文件也算一种取值）；随多个选择变化的文件组在诊断末尾另列 | 先请用户 `resolve` 其中一个分歧点，或拆成独立设计分别裁决 |
+| `precisification.cartesian-product` | 随内容变化的文件组可归入两个及以上独立选择（一个选择可含多个文件组），且各选择取值数之积等于内容互不相同的 `<precisification>` 数（缺文件也算一种取值），或只缺少其中一部分组合；随多个选择变化的文件组在诊断末尾另列 | 先请用户 `resolve` 其中一个分歧点，或拆成独立设计分别裁决 |
+
+`precisification.cartesian-product` 的级别与处置：
+
+- **`error`**：独立选择达到 3 个，或内容互不相同的 `<precisification>` 超过 6 个。`check`、`status` 与 `gen` 只报该诊断，不展开任何分支；传 `--prec <name>` 单查时降为 `warning` 并照常检查该分支。
+- **`warning`**：其余乘积，以及文件组变化方式过多、工具无法判断是否相乘的情形；后者逐个核对全部 `<precisification>` 是否回答同一个分歧点。
+- 同一个分歧点的候选答案再多也不属于相乘，不报本诊断。
 
 ### READ-1.4 `materialize` 与链外生成
 
@@ -59,8 +65,8 @@
 
 | 命令 | `--precisification` / `--prec` 要求 | 多 `precisification` 模式行为 |
 |---|---|---|
-| `ssot check` | 可选（省略则自动全跑） | 逐分支 `materialize` 并合并诊断，附 `[all precisifications]` 或 `[precisifications: ...]` |
-| `ssot status` | 可选（省略则自动全跑） | 逐分支求 `frontier`；`{skill, target, reason}` 相同则合并并标注 `"precisifications": "all"` 或列表 |
+| `ssot check` | 可选（省略则自动全跑） | 逐分支 `materialize` 并合并诊断，附 `[all precisifications]` 或 `[precisifications: ...]`；分支集合有 `error` 时不展开（`READ-1.3`） |
+| `ssot status` | 可选（省略则自动全跑） | 逐分支求 `frontier`；`{skill, target, reason}` 相同则合并并标注 `"precisifications": "all"` 或列表；分支集合的 `warning` 一并列出 |
 | `ssot changes` | 可选（省略则自动全跑） | 自动对比基线与工作区两侧出现的全部分支，并检出 `precisification-resolved` / `precisification-added` |
 | `ssot gen` | **禁止传入** | 自动为全部分支生成 `.gen/*@<name>.*` 并清理陈旧派生文件 |
 | `ssot render` | **必传** | 每次导出单个分支的 C4 PNG；自查或送审时为每个涉及分支各导一套并注明分支名 |

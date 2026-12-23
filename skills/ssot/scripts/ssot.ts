@@ -11,11 +11,13 @@ import {
   chooseOne,
   diagnosticKey,
   filesIn,
+  forOnePrecisification,
   formatMerged,
   groupPathOf,
   materialize,
   mergeAcross,
   mergedLine,
+  oversizedFamily,
   relativeSource,
   rematerialize,
   readingDiagnostic,
@@ -214,7 +216,16 @@ function pruneGen(dir: string, keep: readonly string[]): void {
   }
 }
 
+function reportFamily(design: DesignFiles, conclusion: string): number {
+  const note = annotation(design.readings, design.readings);
+  for (const d of design.diagnostics) console.log(`${format(d)}${note}`);
+  const count = (severity: Diagnostic["severity"]): number => design.diagnostics.filter((d) => d.severity === severity).length;
+  console.log(`\n${conclusion}: ${count("error")} error(s), ${count("warning")} warning(s); none of the ${design.readings.length} precisifications was expanded`);
+  return 1;
+}
+
 async function genPrecisifications(design: DesignFiles, precisifications: readonly string[]): Promise<number> {
+  if (oversizedFamily(design) !== null) return reportFamily(design, "not generated");
   return withTempDir("/tmp/ssot-gen-", async (stage) => {
     const outs = await Promise.all(precisifications.map(async (precisification) => {
       const view = materialize(design, precisification, join(stage, precisification));
@@ -665,22 +676,41 @@ const statusRank = (status: Status): 0 | 1 | 2 => {
   }
 };
 
-function mergedStatusLine(result: Status, precisifications: readonly string[], all: readonly string[], json: boolean): string {
-  const scope = precisifications.length === all.length ? "all" : precisifications;
+function mergedStatusLine(result: Status, precisifications: readonly string[], all: readonly string[], warnings: readonly string[], json: boolean): string {
+  const shared = { precisifications: precisifications.length === all.length ? "all" : precisifications, ...(warnings.length === 0 ? {} : { warnings }) };
+  const text = (): string => `${statusLine(result, false)}${annotation(precisifications, all)}`;
   switch (result.kind) {
     case "frontier":
-      return JSON.stringify({ kind: "frontier", skill: result.skill, target: result.target, reason: result.reason, precisifications: scope });
+      return JSON.stringify({ kind: "frontier", skill: result.skill, target: result.target, reason: result.reason, ...shared });
     case "none":
-      return json
-        ? JSON.stringify({ kind: "none", frontier: null, note: STATUS_NONE_NOTE, precisifications: scope })
-        : `${statusLine(result, false)}${annotation(precisifications, all)}`;
+      return json ? JSON.stringify({ kind: "none", frontier: null, note: STATUS_NONE_NOTE, ...shared }) : text();
     case "incomplete":
-      return json
-        ? JSON.stringify({ kind: "incomplete", frontier: null, reason: result.reason, precisifications: scope })
-        : `${statusLine(result, false)}${annotation(precisifications, all)}`;
+      return json ? JSON.stringify({ kind: "incomplete", frontier: null, reason: result.reason, ...shared }) : text();
     default:
       return assertNever(result);
   }
+}
+
+function statusLines(merged: readonly { readonly item: Status; readonly readings: readonly string[] }[], design: DesignFiles, json: boolean): string[] {
+  const warnings = design.diagnostics.filter((d) => d.severity === "warning").map((d) => `${d.rule}: ${d.message}`);
+  const lines = merged.map((m) => mergedStatusLine(m.item, m.readings, design.readings, warnings, json));
+  const carried = json || merged.some((m) => m.item.kind === "frontier");
+  return carried ? lines : [...lines, ...warnings.map((w) => `warning ${w}`)];
+}
+
+function familyStatus(design: DesignFiles, json: boolean): number {
+  const result = deriveStatus({
+    root: design.root,
+    structure: null,
+    diagnostics: design.diagnostics,
+    behaviorOf: new Map(),
+    behaviorModules: [],
+    contractFiles: new Set(),
+    exit: 1,
+    shownPath: (file) => relativeToDesign(design.root, file),
+  });
+  for (const line of statusLines([{ item: result, readings: design.readings }], design, json)) console.log(line);
+  return 0;
 }
 
 async function statusPrecisifications(design: DesignFiles, precisifications: readonly string[], o: CheckOptions, json: boolean): Promise<number> {
@@ -693,7 +723,7 @@ async function statusPrecisifications(design: DesignFiles, precisifications: rea
     if (ran.kind === "unknown") throw new Error("full check should not resolve an unknown view");
     const merged = mergeAcross(ran.runs.map((r) => ({ reading: r.precisification, items: [r.status] })), (s) => JSON.stringify(s))
       .sort((a, b) => statusRank(a.item) - statusRank(b.item));
-    const lines = merged.map((m) => mergedStatusLine(m.item, m.readings, design.readings, json));
+    const lines = statusLines(merged, design, json);
     for (const line of lines) console.log(line);
     return {
       kind: lines.some((line) => citesTrace(stage, line)) ? "retain" : "discard",
@@ -1007,9 +1037,9 @@ async function checkOnPrecisification(l: Layout, requested: string | null, optio
     case "plain":
       return check(l, design.diagnostics, options, guardBase);
     case "one":
-      return checkPrecisifications(design, [choice.reading], false, options, guardBase);
+      return checkPrecisifications(forOnePrecisification(design), [choice.reading], false, options, guardBase);
     case "all":
-      return checkPrecisifications(design, choice.readings, true, options, guardBase);
+      return oversizedFamily(design) === null ? checkPrecisifications(design, choice.readings, true, options, guardBase) : reportFamily(design, "FAIL all");
     default:
       return assertNever(choice);
   }
@@ -1024,9 +1054,9 @@ async function statusOnPrecisification(l: Layout, requested: string | null, opti
     case "plain":
       return status(l, design.diagnostics, options, json);
     case "one":
-      return statusPrecisifications(design, [choice.reading], options, json);
+      return statusPrecisifications(forOnePrecisification(design), [choice.reading], options, json);
     case "all":
-      return statusPrecisifications(design, choice.readings, options, json);
+      return oversizedFamily(design) === null ? statusPrecisifications(design, choice.readings, options, json) : familyStatus(design, json);
     default:
       return assertNever(choice);
   }

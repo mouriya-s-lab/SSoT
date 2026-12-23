@@ -1,6 +1,7 @@
 import { type Dirent, type Stats, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { type Diagnostic, type Position, assertNever, diag, formatAt, global } from "./diag";
+import { type Blocks, factorFamily, joint } from "./family";
 import { moduleNameOf } from "./model";
 import { type CommentPrefix, reqIdsIn } from "./reqrefs";
 
@@ -231,8 +232,6 @@ function partialCoverage(root: string, readings: readonly string[], g: VariantGr
   )];
 }
 
-type Blocks = readonly number[];
-
 interface Dimension {
   readonly groups: readonly VariantGroup[];
   readonly blocks: Blocks;
@@ -247,72 +246,50 @@ function dimensionsOf(groups: readonly VariantGroup[]): Dimension[] {
   return [...Map.groupBy(varying, (v) => v.blocks.join(","))].map(([, same]) => ({ groups: same.map((v) => v.g), blocks: same[0]!.blocks }));
 }
 
-function joint(a: Blocks, b: Blocks): Blocks {
-  const ids = new Map<number, number>();
-  return a.map((block, i) => {
-    const pair = block * b.length + b[i]!;
-    const id = ids.get(pair) ?? ids.size;
-    ids.set(pair, id);
-    return id;
-  });
-}
-
-const jointOf = (dimensions: readonly Dimension[]): Blocks => dimensions.map((d) => d.blocks).reduce(joint);
-
-const outcomes = (blocks: Blocks): number => new Set(blocks).size;
-
-function splitChoices(dimensions: readonly Dimension[]): readonly [Dimension[], Dimension[]] | null {
-  const total = outcomes(jointOf(dimensions));
-  const visited = new Set<string>();
-  const search = (left: Blocks, right: Blocks): readonly [Blocks, Blocks] | null => {
-    const state = `${left.join(",")}|${right.join(",")}`;
-    if (visited.has(state)) return null;
-    visited.add(state);
-    const combined = outcomes(joint(left, right));
-    if (combined !== outcomes(left) * outcomes(right)) return null;
-    if (combined === total) return [left, right];
-    for (const { blocks } of dimensions) {
-      const found = search(joint(left, blocks), right) ?? search(left, joint(right, blocks));
-      if (found !== null) return found;
-    }
-    return null;
-  };
-  const decidedBy = (choice: Blocks): Dimension[] => dimensions.filter((d) => outcomes(joint(choice, d.blocks)) === outcomes(choice));
-  for (const [i, a] of dimensions.entries()) {
-    for (const b of dimensions.slice(i + 1)) {
-      const found = search(a.blocks, b.blocks);
-      if (found !== null) return [decidedBy(found[0]), decidedBy(found[1])];
-    }
-  }
-  return null;
-}
-
-function choicesOf(dimensions: readonly Dimension[]): (readonly Dimension[])[] {
-  return splitChoices(dimensions)?.flatMap(choicesOf) ?? [dimensions];
-}
+const FAMILY_RULE = "precisification.cartesian-product";
+const REVIEWABLE_CHOICES = 2;
+const REVIEWABLE_MEMBERS = 6;
 
 function cartesianProducts(root: string, readings: readonly string[], groups: readonly VariantGroup[]): Diagnostic[] {
   const dimensions = dimensionsOf(groups);
-  if (dimensions.length < 2) return [];
+  const factoring = factorFamily(dimensions.map((d) => d.blocks));
+  if (factoring.kind === "none") return [];
   const members = (ds: readonly Dimension[]): VariantGroup[] => groups.filter((g) => ds.some((d) => d.groups.includes(g)));
-  const choices = choicesOf(dimensions)
-    .map((ds) => ({ groups: members(ds), blocks: jointOf(ds) }))
+  if (factoring.kind === "undecided") {
+    const varying = members(dimensions);
+    return [diag(FAMILY_RULE, global, startOf(root, varying[0]!.variants[0]!.path),
+      `${factoring.members} precisifications change ${varying.length} files in ${dimensions.length} different patterns, too many to decide whether independent choices are multiplied together; check that every precisification answers the same single question`, "warning")];
+  }
+  const choices = factoring.choices
+    .map((indexes) => indexes.map((i) => dimensions[i]!))
+    .map((ds) => ({ groups: members(ds), blocks: ds.map((d) => d.blocks).reduce(joint) }))
     .sort((a, b) => groups.indexOf(a.groups[0]!) - groups.indexOf(b.groups[0]!));
-  if (choices.length < 2) return [];
   const shown = choices.map((c) => {
     const values = [...new Set(c.blocks)].map((block) => readings.filter((_, i) => c.blocks[i] === block).join(", "));
     return `${c.groups.map((g) => g.stem).join(" + ")} {${values.join(" | ")}}`;
   });
   const spanning = members(dimensions).filter((g) => !choices.some((c) => c.groups.includes(g))).map((g) => g.stem);
   const across = spanning.length === 0 ? "" : `; more than one of these choices changes ${spanning.join(", ")}`;
+  const claim = factoring.kind === "product"
+    ? `vary independently, so the precisifications are the Cartesian product of ${choices.length} choices`
+    : `vary almost independently: ${factoring.members} of their ${factoring.combinations} combinations exist, so the precisifications are the Cartesian product of ${choices.length} choices with some combinations left out`;
+  const oversized = choices.length > REVIEWABLE_CHOICES || factoring.members > REVIEWABLE_MEMBERS;
   return [diag(
-    "precisification.cartesian-product",
+    FAMILY_RULE,
     global,
     startOf(root, choices[0]!.groups[0]!.variants[0]!.path),
-    `${shown.join(" x ")} vary independently, so the precisifications are the Cartesian product of ${choices.length} choices${across}; resolve one choice first or split the choices into separate designs`,
-    "warning",
+    `${shown.join(" x ")} ${claim}${across}; resolve one choice first or split the choices into separate designs`,
+    oversized ? "error" : "warning",
   )];
 }
+
+export const oversizedFamily = (design: DesignFiles): Diagnostic | null =>
+  design.diagnostics.find((d) => d.rule === FAMILY_RULE && d.severity === "error") ?? null;
+
+const milder = (d: Diagnostic): Diagnostic => (d.rule === FAMILY_RULE ? { ...d, severity: "warning" } : d);
+
+export const forOnePrecisification = (design: DesignFiles): DesignFiles =>
+  ({ ...design, diagnostics: design.diagnostics.map(milder) });
 
 function familyDiagnostics(root: string, readings: readonly string[], files: Iterable<FileGroup>): Diagnostic[] {
   const groups = variantGroups(root, readings, files);

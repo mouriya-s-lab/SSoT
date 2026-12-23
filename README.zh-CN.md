@@ -73,9 +73,9 @@ SSoT 选用 VDM-SL，正在于它在数学精确性与 `intentional underspecifi
 - **`theory module`（`design/theory/<M>.vdmsl`）**：可选的无状态、无操作值代数（`types` + `inv`、`values`、纯 `functions` 与经 QuickCheck 检验的代数定律 `law_*`；零 `state`、零 `operations`、不绑定 C4 元素）。仅在某个 `falsifiable hazard` 横跨多个模块且无单一运行时持有者时引入（如组合图 DAG 折叠、物理布局推导），避免跨模块领域代数退化为 Michael Jackson 警示的 **`fudge factor`**（`caller-asserted boolean predicate`），也不必在 C4 捏造假组件。`single-owner`（`module-local type`）身份与枚举留在对应 `contract module`；仅从契约导出签名或 `state` 传递可达的 `theory` 类型才执行 **`on-demand lowering`** 进入 `.gen/contract.qnt`，未到达的 VDM 独有类型自动跳过；`opaque type` 按是否有显式非递归构造函数区分 **`constructor-argument lowering`** 与 **`underlying-type lowering`**（最常见为 `uninterpreted token`: `token -> str`）。
 - **`contract module`（`design/contract/<fqn>.vdmsl`）**：与底层叶子 `#contract` 元素严格 1:1 对应。`exported operation` 与 `exported function` 定义模块边界，`module state` 保存跨调用持久化的源头事实（如 `checkout_inventory` 记录 `released` 集合，唯一原因是 `reserve` 的 `post` 承诺在释放后拒绝晚到请求，而非追踪订单阶段）；`ext rd`/`ext wr` 声明 `frame condition`；模块间严格遵守无环依赖（`vdm.import-cycle`）与 `foundation-to-domain acyclic dependency`（`theory ← foundation/store contract ← #business contract`，`contract.layering`）。
 
-无关身份与载荷保持 `opaque` `token`，未受约束操作写 `is not yet specified`，不预建无关 `state`；需要守住的边界写入隐式操作的 `ext`、`pre`/`post` 与 `state inv`，同时工具硬拒绝过程式实现体（`dcl`/`:=`/循环，`contract.body`）、超限参数（`arity` limit `≤ 4`，`spec.arity`）、超限 `PO` 空间（`po.space-exceeded`）与直接应用隐式函数（`spec.implicit`，应改用 `post_<fn>(args, result)`）。设计未选定的 `vague` 点写成 `@<precisification>` 文件族；在 `theory/` 放 `precisification family` 成本最低，不同 `precisification` 在同一输入下求得的不同结果即直接区分证据。
+无关身份与载荷保持 `opaque` `token`，未受约束操作写 `is not yet specified`，不预建无关 `state`；需要守住的边界写入隐式操作的 `ext`、`pre`/`post` 与 `state inv`，同时工具硬拒绝过程式实现体（`dcl`/`:=`/循环，`contract.body`）、超限参数（`arity` limit `≤ 4`，`spec.arity`）与直接应用隐式函数（`spec.implicit`，应改用 `post_<fn>(args, result)`）。工具还比较一个类型能写出多少种字段组合、`inv` 允许其中多少种：互斥或联动的事实若散在并列的映射、集合或可选字段里，必须合成一个 `union type`（`spec.illegal-states`）。设计未选定的 `vague` 点写成 `@<precisification>` 文件族；在 `theory/` 放 `precisification family` 成本最低，不同 `precisification` 在同一输入下求得的不同结果即直接区分证据。
 
-为防止留白退化为空壳，SSoT 不要求穷尽证明每条 `proof obligation (PO)`（QuickCheck 未证明亦未证伪的 `PO` 报 `po.inconclusive`，属 `epistemic unknown`，仅作评审提示；找到反例才报 `po.failed` error；同输入允许多解报 `spec.loose`，附 `non-uniqueness witness pair`，属 `semantic underspecification`），而是强制执行两项判据：**Sufficiency（$W, S \vdash R$）**要求规格 $S$ 结合外部世界 `domain assumption` $W$ 推出目标需求 $R$，且每条 `pre`/`post`/`inv`/`law_*` 均通过 `ssot eval` 核对拒绝具体违反实例；**`bias-free`**要求 `module state` 中的每处区分都存在 `behavioral observer`，不可观察的阶段枚举或进度标志一律当作 `implementation bias` 剔除。
+为防止留白退化为空壳，SSoT 将模型检查与取值推演分开：有模型 error 的模块及 `import` 它的模块不做推演（`po.blocked`）。SSoT 不要求穷尽证明每条 `proof obligation (PO)`（未证明亦未证伪的 `PO` 报 `po.inconclusive`，写明候选输入总数、已试数与满足前提数，属 `epistemic unknown`，仅作评审提示；找到反例才报 `po.failed` error；同输入允许多解报 `spec.loose`，附 `non-uniqueness witness pair`，属 `semantic underspecification`），而是强制执行两项判据：**Sufficiency（$W, S \vdash R$）**要求规格 $S$ 结合外部世界 `domain assumption` $W$ 推出目标需求 $R$，且每条 `pre`/`post`/`inv`/`law_*` 均通过 `ssot eval` 核对拒绝具体违反实例；**`bias-free`**要求 `module state` 中的每处区分都存在 `behavioral observer`，不可观察的阶段枚举或进度标志一律当作 `implementation bias` 剔除。
 
 ---
 
@@ -155,19 +155,20 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 尚未选定的 `vague` 设计点写成 `@<precisification>` 变体文件（`<base>@<precisification>.<ext>`），适用于 `structure/`、`theory/`、`contract/`、`behavior/` 与 `explain/`（`requirements.md` 全员共用，建变体报 `precisification.name`）。工具为每个 `precisification` 独立 `materialize` 完整设计：
 
 - `ssot check` 与 `ssot status` 自动逐个 `precisification` 运行并合并同位诊断（附 `[all precisifications]` 或 `[precisifications: ...]`）；传 `--precisification <name>`（短别名 `--prec <name>`）可只查单个。
+- 多个独立分歧点相乘成一组时，工具在 `materialize` 之前就报出；独立选择达到 3 个或 `precisification` 超过 6 个为 error，`check`、`status` 与 `gen` 到此停止。
 - `ssot gen` 自动生成 `.gen/structure@<name>.json` 与 `.gen/contract@<name>.qnt` 并清理陈旧文件。
 - `ssot render`、`ssot serve`、`ssot eval`、`ssot gherkin`、`ssot explain` 与 `ssot diff` 必传 `--precisification <name>`（或 `--prec <name>`）。
 - 用户选定后执行 `resolve`：删掉落选变体，仅剩一个时重命名为共用文件并重跑 `ssot gen`；`ssot changes` 分别定类为 `precisification-resolved` / `precisification-added`。
 
-### 64 项诊断
+### 68 项诊断
 
-`ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.name`、`struct.*`（含 `struct.vocab-leak`）、`vdm.import-cycle`、`po.{failed,space-exceeded}`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，含 `behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`（变体重复、缺共用文件、独立分歧点相乘），仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、`po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
+`ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.{name,cartesian-product}`、`struct.*`（含 `struct.vocab-leak`）、`vdm.import-cycle`、`po.failed`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity,illegal-states}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，含 `po.blocked`（模块因模型 error 未做推演）、`spec.split-record`（键恒相同的并列映射）、`behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`（变体重复、缺共用文件、少量独立分歧点相乘），仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、`po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
 
 ### Skill 树与 4 个隔离子代理
 
 | 层 | Skill / Agent | 职责 |
 |---|---|---|
-| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、编排协议、CLI 与 64 项诊断准则 |
+| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、编排协议、CLI 与 68 项诊断准则 |
 | 判断与准入 | [`ssot-judge`](skills/ssot-judge/SKILL.md)、[`ssot-requirement`](skills/ssot-requirement/SKILL.md)、[`ssot-iterate`](skills/ssot-iterate/SKILL.md)、[`ssot-migrate`](skills/ssot-migrate/SKILL.md)、[`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria` 与 `abstraction & de-biasing checks`、需求 `traceability allocation`、日常迭代与存量迁移 `dual-signal triage`、已有 SSoT 六维对齐审计 |
 | 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering`、工具硬拒绝与自查清单 |
 | 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片 |

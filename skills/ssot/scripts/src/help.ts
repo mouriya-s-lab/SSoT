@@ -63,6 +63,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "--view <V> still compiles all carriers, but runs simulation, replay, and QuickCheck only within logical view V's slice closure, reporting diagnostics for V, transitively imported theory modules, and global rules; unknown view id exits 2.",
       "--guard-base <rev> additionally reports out-of-view changes since <rev> with their owning skill and target; structure diffs compare model objects rather than raw text; .gen/, explain/, diff/, and requirements.md are ignored; deployment changes belong to no logical view and are always listed.",
       "When the design defines precisifications and neither --precisification nor --prec is passed, runs every precisification, merges identical diagnostics with [all precisifications] or [precisifications: ...], and takes the severest exit code.",
+      "When independent choices are multiplied into more than two choices or more than six precisifications, reports that and exits 1 before expanding any of them; --precisification / --prec still checks a single one.",
       "Temporary work directories are deleted on exit unless output cites a retained ITF trace (safety violation or replay error).",
     ],
     options: [
@@ -209,8 +210,8 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     summary: "Run full verification and report the highest-priority frontier {kind, skill, target, reason}",
     details: [
       "Priority: requirement errors -> LikeC4 errors and structure.json gen.stale -> theory errors -> contract errors and contract.qnt gen.stale -> behavior errors -> leaf #contract elements missing contract/<fqn>.vdmsl.",
-      "With a pending frontier, prints single-line JSON {\"kind\":\"frontier\",\"skill\":...,\"target\":...,\"reason\":...} (adding \"precisifications\":\"all\" or \"precisifications\":[...] when the design has precisification variants).",
-      "With no pending frontier, prints 'frontier: none (...)' or with --json {\"kind\":\"none\",\"frontier\":null,\"note\":...}.",
+      "With a pending frontier, prints single-line JSON {\"kind\":\"frontier\",\"skill\":...,\"target\":...,\"reason\":...} (adding \"precisifications\":\"all\" or \"precisifications\":[...] when the design has precisification variants, and \"warnings\":[...] when the set of variants itself has warnings).",
+      "With no pending frontier, prints 'frontier: none (...)', followed by one 'warning ...' line per warning about the set of variants, or with --json {\"kind\":\"none\",\"frontier\":null,\"note\":...}.",
       "On timeout (exit 3), prints 'frontier: blocked (incomplete: ...)' or with --json {\"kind\":\"incomplete\",\"frontier\":null,\"reason\":...}.",
     ],
     options: [

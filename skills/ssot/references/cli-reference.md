@@ -78,7 +78,7 @@
 | `precisification.name` | `precisification` | error | `@<precisification>` 命名非法、分支名冲突或为 `requirements.md` 建变体 | 对应写作 skill（`requirements@*` 归 `ssot-requirement`） |
 | `precisification.duplicate-variant` | `precisification` | warning | 变体与同组共用文件或另一变体内容相同（`READ-1.3`） | 对应写作 skill |
 | `precisification.partial-coverage` | `precisification` | warning | 文件组无共用文件且未覆盖全部 `precisification`，部分分支 `materialize` 后缺该文件（`READ-1.3`） | 对应写作 skill |
-| `precisification.cartesian-product` | `precisification` | warning | 多个文件组的内容划分相互独立，全部 `precisification` 恰为其笛卡尔积（`READ-1.3`） | `ssot-judge` / 用户 `resolve` |
+| `precisification.cartesian-product` | `precisification` | error / warning | 多个独立分歧点相乘成一组 `precisification`（允许缺少部分组合）；3 个以上选择或超过 6 个 `precisification` 为 error，且不展开任何分支（`READ-1.3`） | `ssot-judge` / 用户 `resolve` |
 
 ### CLI-5.2 结构与词表（9 项）
 

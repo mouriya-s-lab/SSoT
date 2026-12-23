@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { type Blocks, factorFamily } from "../../scripts/src/family";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";
@@ -8,7 +9,41 @@ import { type Verdict, guarded } from "../verdict";
 const BASE = join(import.meta.dir, "..", "base");
 const CHECK_FAST = ["--samples", "5", "--steps", "8"] as const;
 const API = "contract/shop.api";
-const FAMILY = /^warning \[precisification\/precisification\.(duplicate-variant|partial-coverage|cartesian-product)\]/;
+const FAMILY = /^(?:warning|error) \[precisification\/precisification\.(duplicate-variant|partial-coverage|cartesian-product)\]/;
+
+const bitsOf = (count: number, width: number): Blocks[] => Array.from({ length: width }, (_, bit) => Array.from({ length: count }, (_, i) => (i >> bit) & 1));
+
+function factoringChecks(ok: (cond: boolean, message: string) => void): void {
+  const shape = (blocks: readonly Blocks[]): string => {
+    const f = factorFamily(blocks);
+    switch (f.kind) {
+      case "none": return "none";
+      case "undecided": return `undecided ${f.members}`;
+      case "product": return `product ${f.members} ${f.choices.map((c) => c.join("+")).sort().join(" x ")}`;
+      case "incomplete": return `incomplete ${f.members}/${f.combinations} ${f.choices.map((c) => c.join("+")).sort().join(" x ")}`;
+    }
+  };
+  const expect = (name: string, blocks: readonly Blocks[], want: string): void => {
+    const started = performance.now();
+    const got = shape(blocks);
+    const elapsed = performance.now() - started;
+    ok(got === want, `${name}：应为 ${want}，实际 ${got}`);
+    ok(elapsed < 3_000, `${name}：用了 ${Math.round(elapsed)}ms`);
+  };
+  const without = (blocks: readonly Blocks[], dropped: number): Blocks[] => blocks.map((b) => b.filter((_, i) => i !== dropped));
+  const grid: Blocks[] = [Array.from({ length: 9 }, (_, i) => i % 3), Array.from({ length: 9 }, (_, i) => Math.floor(i / 3))];
+  expect("2x2x2", bitsOf(8, 3), "product 8 0 x 1 x 2");
+  expect("2x2x2 缺 1", without(bitsOf(8, 3), 7), "incomplete 7/8 0 x 1 x 2");
+  expect("3x3", grid, "product 9 0 x 1");
+  expect("3x3 缺 1", without(grid, 8), "incomplete 8/9 0 x 1");
+  expect("2x2 缺 1 只是 3 个候选", without(bitsOf(4, 2), 3), "none");
+  expect("单一问题 9 个候选", [Array.from({ length: 9 }, (_, i) => i)], "none");
+  expect("一个问题改两个文件", [Array.from({ length: 9 }, (_, i) => i), Array.from({ length: 9 }, (_, i) => (i === 4 ? 1 : 0))], "none");
+  expect("63 组各自只区分一个候选", Array.from({ length: 63 }, (_, group) => Array.from({ length: 64 }, (_, i) => (i === group ? 1 : 0))), "none");
+  expect("2 的 6 次方", bitsOf(64, 6), "product 64 0 x 1 x 2 x 3 x 4 x 5");
+  const first = shape(Array.from({ length: 40 }, (_, group) => Array.from({ length: 60 }, (_, i) => ((i * (group + 3) + ((i * i) % (group + 5))) % 4 < 2 ? 0 : 1))));
+  ok(first === shape(Array.from({ length: 40 }, (_, group) => Array.from({ length: 60 }, (_, i) => ((i * (group + 3) + ((i * i) % (group + 5))) % 4 < 2 ? 0 : 1)))), `同一输入两次结果应相同：${first}`);
+}
 
 const rounding = (body: string, note = "rounding"): string => `-- ${note}
 module pricing
@@ -69,6 +104,7 @@ export function verifyPrecisificationFamily(): Promise<Verdict> {
     };
     const messages = (found: readonly Found[], rule: string): string[] => found.filter((f) => f.rule === rule).map((f) => f.message);
     try {
+      factoringChecks(ok);
       const product = design("product", {
         "theory/pricing@ceil_loose.vdmsl": rounding("n + 1"),
         "theory/pricing@ceil_strict.vdmsl": rounding("n + 1", "same rounding, other remark"),
@@ -91,6 +127,10 @@ export function verifyPrecisificationFamily(): Promise<Verdict> {
         `笛卡尔积须指明文件组与各自的划分：\n${products.join("\n")}`,
       );
       ok(messages(productRun.check, "partial-coverage").length === 0, `有共用文件或覆盖全部名称的组不报缺失：\n${productRun.out}`);
+      const visible = await runSsot(["status", product]);
+      const visibleJson = JSON.parse((await runSsot(["status", product, "--json"])).stdout.trim()) as { readonly kind: string; readonly warnings: readonly string[] };
+      ok(visible.stdout.startsWith("frontier: none") && visible.stdout.includes("\nwarning precisification.cartesian-product: "), `status 应显示候选方案族的 warning：\n${visible.out}`);
+      ok(visibleJson.kind === "none" && visibleJson.warnings.some((w) => w.startsWith("precisification.cartesian-product: ")), `status --json 应带 warnings：${JSON.stringify(visibleJson)}`);
       const single = await runSsot(["check", product, "--prec", "ceil_loose", ...CHECK_FAST]);
       ok(messages(familyWarnings(single.out), "duplicate-variant").some((m) => m.includes("behavior/flow@ceil_loose.qnt = shared file of behavior/flow;")), `--prec 单查时路径不被改写：\n${single.out}`);
 
@@ -167,7 +207,18 @@ export function verifyPrecisificationFamily(): Promise<Verdict> {
       const stepsOf = (pick: (t: (typeof taxed)[number]) => number): Record<string, number> => Object.fromEntries(taxed.map((t) => [t.name, pick(t)]));
       const bit = (i: number): Record<string, number> => stepsOf((t) => Number(t.bits[i]) + 1);
       for (const name of ["around", "zround"]) {
-        const ten = await soleProduct(`ten-${name}`, { [name]: stepsOf((t) => t.round), tax: bit(0), tip: bit(1), vat: bit(2) });
+        const dir = design(`ten-${name}`, theoryVariants({ [name]: stepsOf((t) => t.round), tax: bit(0), tip: bit(1), vat: bit(2) }));
+        const stopped = [await runSsot(["check", dir, ...CHECK_FAST]), await runSsot(["gen", dir])];
+        for (const run of stopped) {
+          ok(run.code === 1 && run.out.includes("error [precisification/precisification.cartesian-product]") && run.out.includes("none of the 10 precisifications was expanded"), `10 个候选的乘积应在展开前报 error 并退出 1，实际 ${run.code}：\n${run.out}`);
+          ok(!run.out.includes("po.inconclusive") && !run.out.includes("generated /"), `不应展开任何 precisification：\n${run.out}`);
+        }
+        const state = await runSsot(["status", dir]);
+        const next = JSON.parse(state.stdout.trim()) as { readonly kind: string; readonly skill: string; readonly reason: string; readonly precisifications: unknown };
+        ok(state.code === 0 && next.kind === "frontier" && next.skill === "ssot-write-theory" && next.reason.startsWith("precisification.cartesian-product: ") && next.precisifications === "all", `status 应直接指向乘积：\n${state.out}`);
+        const one = await runSsot(["check", dir, "--prec", "t000x", ...CHECK_FAST]);
+        ok(one.out.includes("warning [precisification/precisification.cartesian-product]") && !one.out.includes("error [precisification/") && !one.out.includes("was expanded"), `--prec 单查时降为 warning 并照常检查：\n${one.out}`);
+        const ten = messages(familyWarnings(stopped[0]!.out), "cartesian-product")[0] ?? "";
         const [first, second] = ten.slice(0, ten.indexOf(" vary independently")).split(" x ");
         const [rounds, taxes] = name === "around" ? [first, second] : [second, first];
         ok(
@@ -175,6 +226,12 @@ export function verifyPrecisificationFamily(): Promise<Verdict> {
           `三个文件组合起来才分得出 5 种取值，5 x 2 等于全部 10 个，且与文件名无关：\n${ten}`,
         );
       }
+
+      const seven = Array.from({ length: 7 }, (_, i) => i);
+      const partOf = (bit: number): Record<string, number> => Object.fromEntries(seven.map((i) => [`p${i}`, ((i >> bit) & 1) + 1]));
+      const missing = await runSsot(["check", design("missing-one", theoryVariants({ tax: partOf(0), tip: partOf(1), vat: partOf(2) })), ...CHECK_FAST]);
+      const missingClaim = messages(familyWarnings(missing.out), "cartesian-product")[0] ?? "";
+      ok(missing.code === 1 && missing.out.includes("none of the 7 precisifications was expanded") && missingClaim.includes("vary almost independently: 7 of their 8 combinations exist"), `2 x 2 x 2 缺 1 个组合仍是相乘：\n${missing.out}`);
 
       const absent = await soleProduct("absent", {
         gift: { floor_gold: 1 },

@@ -38,7 +38,7 @@ import { mutations as readingLinks, verifyDesignLinks, verifyStructureLinks } fr
 import { mutations as requirements, statusCases as requirementStatusCases, verifyRequirementRecognizer, verifyRequirementRefsRender } from "./cases/requirements";
 import { mutations as model, verifyImplicitInitStatus, verifyImplicitInitViews, verifyModelComposition, verifyModelDiamond, verifyModelEligibility, verifyModelGeneration, verifyQuintNames } from "./cases/model";
 import { mutations as loose, verifyLooseBounds, verifyLooseDeadline, verifyLoosePairing } from "./cases/loose";
-import { mutations as specLimits, verifySpecLimitsE2E } from "./cases/spec-limits";
+import { mutations as specLimits, verifyExplorationAnswers, verifySpecLimitsE2E } from "./cases/spec-limits";
 import { mutations as illegalStates, verifyStateSpace } from "./cases/state-space";
 import { verifyDeadActionE2E } from "./cases/dead-action";
 import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
@@ -689,6 +689,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "state-space",
       run: async (): Promise<Outcome> =>
         settled("state-space", await verifyStateSpace(), (checks) => `${checks} 项状态组合分析：互斥、嵌套、标签与载荷、可选字段联动、同键拆表、写入隔离、未写关系、读不懂的 inv 与合法积类型零误报断言通过`),
+    },
+    {
+      id: "exploration-answers",
+      run: async (): Promise<Outcome> =>
+        settled("exploration-answers", await verifyExplorationAnswers(), (checks) => `${checks} 项取值推演回答：全部试完、无一满足前提、到时间只试一部分、到时间未试完一个与反例的计数断言通过`),
     },
     {
       id: "spec-limits-e2e",

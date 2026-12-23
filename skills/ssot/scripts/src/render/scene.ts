@@ -4,6 +4,7 @@ import type { Locale } from "../locale";
 import { TAG_EXTERNAL, within } from "../model";
 import type {
   C4LevelTag,
+  LabelPin,
   SceneEdge,
   SceneEdgeDecor,
   SceneFrame,
@@ -532,12 +533,39 @@ const placedNode = (decor: SceneNodeDecor, r: Rect, patch: ScenePatch | null): S
   patch,
 });
 
+function midpointOf(points: readonly Point[]): Point {
+  const spans = points.slice(1).map((b, i) => ({ a: points[i]!, b, length: Math.hypot(b.x - points[i]!.x, b.y - points[i]!.y) }));
+  let remain = spans.reduce((sum, s) => sum + s.length, 0) / 2;
+  for (const { a, b, length } of spans) {
+    if (length > 0 && remain <= length) return { x: a.x + ((b.x - a.x) * remain) / length, y: a.y + ((b.y - a.y) * remain) / length };
+    remain -= length;
+  }
+  return points[0] ?? { x: 0, y: 0 };
+}
+
+const within1d = (value: number, p: number, q: number): number => Math.min(Math.max(value, Math.min(p, q)), Math.max(p, q));
+
+function labelPinOf(points: readonly Point[], rect: Rect | null): LabelPin {
+  if (rect === null) return { ...midpointOf(points), shareX: 0.5, shareY: 0.5 };
+  const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  let at = center, least = Infinity;
+  for (const [i, b] of points.slice(1).entries()) {
+    const a = points[i]!;
+    const on = { x: within1d(center.x, a.x, b.x), y: within1d(center.y, a.y, b.y) };
+    const held = { x: within1d(on.x, rect.x, rect.x + rect.width), y: within1d(on.y, rect.y, rect.y + rect.height) };
+    const gap = Math.hypot(on.x - held.x, on.y - held.y);
+    if (gap < least) { at = held; least = gap; }
+  }
+  return { ...at, shareX: (at.x - rect.x) / rect.width, shareY: (at.y - rect.y) / rect.height };
+}
+
 const placedEdge = (decor: SceneEdgeDecor, index: number, pts: Point[], labelRect: Rect | null, patch: ScenePatch | null): SceneEdge => ({
   ...decor,
   index,
   points: pts,
   pathD: roundedPath(pts, 12),
   labelRect,
+  labelPin: labelPinOf(pts, labelRect),
   patch,
 });
 

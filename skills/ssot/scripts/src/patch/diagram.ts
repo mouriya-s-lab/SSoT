@@ -9,7 +9,7 @@ export const nodeDecorOf = ({ x: _x, y: _y, width: _w, height: _h, patch: _p, ..
 
 export const frameDecorOf = ({ x: _x, y: _y, width: _w, height: _h, headerRect: _r, patch: _p, ...decor }: SceneFrame): SceneFrameDecor => decor;
 
-export const edgeDecorOf = ({ index: _i, points: _pts, pathD: _d, labelRect: _l, patch: _p, ...decor }: SceneEdge): SceneEdgeDecor => decor;
+export const edgeDecorOf = ({ index: _i, points: _pts, pathD: _d, labelRect: _l, labelPin: _a, patch: _p, ...decor }: SceneEdge): SceneEdgeDecor => decor;
 
 const unit = (id: string, value: unknown, shown: unknown): Unit => ({
   id,

@@ -372,29 +372,6 @@ function polylinePathD(points: readonly Point[]): string {
   return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
 }
 
-function polylineMidpoint(points: readonly Point[]): Point {
-  if (points.length === 0) return { x: 0, y: 0 };
-  if (points.length === 1) return points[0]!;
-  let total = 0;
-  const segs: { readonly a: Point; readonly b: Point; readonly len: number }[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    segs.push({ a, b, len });
-    total += len;
-  }
-  let remain = total / 2;
-  for (const s of segs) {
-    if (remain <= s.len || s.len === 0) {
-      const ratio = s.len === 0 ? 0 : remain / s.len;
-      return { x: s.a.x + (s.b.x - s.a.x) * ratio, y: s.a.y + (s.b.y - s.a.y) * ratio };
-    }
-    remain -= s.len;
-  }
-  return points[Math.floor(points.length / 2)]!;
-}
-
 function buildCylinderSvg(w: number, h: number): string {
   const ry = 10;
   const pad = 1.5;
@@ -582,16 +559,14 @@ function renderEdgePillHtml(
   edge: SceneEdge,
   titleById: ReadonlyMap<string, string>,
 ): string {
-  const pos = edge.labelRect
-    ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
-    : polylineMidpoint(edge.points);
+  const pin = edge.labelPin;
   const srcTitle = titleById.get(edge.source) ?? edge.source;
   const tgtTitle = titleById.get(edge.target) ?? edge.target;
   const baseText = edge.label ?? "";
   const idAttr = edge.hitId ? ` id="${esc(edge.hitId)}"` : "";
   const maxWidthStyle = edge.labelRect ? `;max-width:${edge.labelRect.width}px` : "";
   return (
-    `<div class="wb-edge-pill${baseText === "" ? " is-empty" : ""}"${idAttr}${patchAttr(edge.patch)} data-edge="${edge.index}" style="left:${pos.x}px;top:${pos.y}px${maxWidthStyle}">` +
+    `<div class="wb-edge-pill${baseText === "" ? " is-empty" : ""}"${idAttr}${patchAttr(edge.patch)} data-edge="${edge.index}" style="left:${pin.x}px;top:${pin.y}px;transform:translate(${-100 * pin.shareX}%,${-100 * pin.shareY}%)${maxWidthStyle}">` +
     `<span class="wb-edge-pill-text">${esc(baseText || `${srcTitle} → ${tgtTitle}`)}</span>` +
     (edge.isLowerRefinement ? `<span class="wb-edge-lower">${esc(t.edgeLower)}</span>` : "") +
     `</div>`
@@ -951,29 +926,6 @@ function exportSceneSvgCore(
     return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
   };
 
-  const midpointOf = (points: readonly Point[]): Point => {
-    if (!points || points.length === 0) return { x: 0, y: 0 };
-    if (points.length === 1) return points[0]!;
-    let total = 0;
-    const segs: { readonly a: Point; readonly b: Point; readonly len: number }[] = [];
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1]!;
-      const b = points[i]!;
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      segs.push({ a, b, len });
-      total += len;
-    }
-    let remain = total / 2;
-    for (const s of segs) {
-      if (remain <= s.len || s.len === 0) {
-        const ratio = s.len === 0 ? 0 : remain / s.len;
-        return { x: s.a.x + (s.b.x - s.a.x) * ratio, y: s.a.y + (s.b.y - s.a.y) * ratio };
-      }
-      remain -= s.len;
-    }
-    return points[Math.floor(points.length / 2)]!;
-  };
-
   const placeFragment = (fragment: string | null | undefined, x: number, y: number, size: number, color: string): string => {
     if (!fragment) return "";
     const trimmed = String(fragment).trim();
@@ -1311,7 +1263,7 @@ function exportSceneSvgCore(
       const boxH = edge.labelRect ? Math.max(edge.labelRect.height, lines.length * 16 + 8) : lines.length * 16 + 8;
       const center = edge.labelRect
         ? { x: edge.labelRect.x + edge.labelRect.width / 2, y: edge.labelRect.y + edge.labelRect.height / 2 }
-        : midpointOf(edge.points);
+        : edge.labelPin;
       const rx = Math.round(center.x - boxW / 2);
       const ry = Math.round(center.y - boxH / 2);
       const stroke = edge.patch === "removed" ? "#a21caf" : edge.patch === "added" ? "#0e7490" : "#d4d4d8";

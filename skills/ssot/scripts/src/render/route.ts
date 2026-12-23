@@ -1,8 +1,8 @@
 // 正交连线路由：节点位置由 ELK 定，连线在这里重新走。ELK 跨层级（INCLUDE_CHILDREN）的连线在每道框边上
 // 断成几段再拼起来，留下小错位、沿框边走的线和绕圈；这里在整张图的网格上一次找完整条线，代价里同时算
 // 长度、拐弯、穿框次数、与已走好的线交叉或重叠，线自然取最直、最少穿越的走法。
-import { cacheEnabled, cacheGet, cachePut } from "../cache";
 import { assertNever } from "../diag";
+import { remembered } from "./remembered";
 
 export type Point = { readonly x: number; readonly y: number };
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
@@ -15,6 +15,7 @@ export type Face = "top" | "right" | "bottom" | "left";
 export type Routing =
   | { readonly kind: "routed"; readonly routes: Point[][] }
   | { readonly kind: "crowded"; readonly node: string; readonly face: Face; readonly ends: number; readonly length: number }
+  | { readonly kind: "obstructed"; readonly crowding: Extract<Routing, { readonly kind: "crowded" }>; readonly exit: Rect }
   | { readonly kind: "unroutable"; readonly reason: string };
 
 export interface RouteRequest {
@@ -146,7 +147,13 @@ function simplify(points: readonly Point[]): Point[] {
   });
 }
 
-export const routeEdges = (request: RouteRequest, effort: Effort): Routing => route(request, effort, []);
+export type Order = "short" | "long";
+
+export interface Router {
+  readonly route: () => Routing;
+  readonly order: () => Order | null;
+  readonly around: (seats: readonly Seat[]) => Routing;
+}
 
 class NoRoute extends Error {}
 
@@ -156,40 +163,50 @@ class Crowded extends Error {
   }
 }
 
+class Obstructed extends Error {
+  constructor(readonly crowded: Crowded, readonly exit: Rect) {
+    super(`节点 ${crowded.node} 的 ${crowded.face} 边的出口被连线标签挡住`);
+  }
+}
+
 const FACES = ["top", "right", "bottom", "left"] as const satisfies readonly Face[];
 
-export const routeAround = (request: RouteRequest, seats: readonly Seat[]): Routing => route(request, "full", seats);
-
-function route(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Routing {
+function outcome(solve: () => Point[][]): Routing {
+  const crowding = (error: Crowded): Extract<Routing, { readonly kind: "crowded" }> => ({ kind: "crowded", node: error.node, face: error.face, ends: error.ends, length: error.length });
   try {
-    return { kind: "routed", routes: solve(request, effort, seats) };
+    return { kind: "routed", routes: solve() };
   } catch (error) {
-    if (error instanceof Crowded) return { kind: "crowded", node: error.node, face: error.face, ends: error.ends, length: error.length };
+    if (error instanceof Obstructed) return { kind: "obstructed", crowding: crowding(error.crowded), exit: error.exit };
+    if (error instanceof Crowded) return crowding(error);
     if (error instanceof NoRoute) return { kind: "unroutable", reason: error.message };
     throw error;
   }
 }
 
-function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): Point[][] {
+export function openRouter(request: RouteRequest, orders: readonly Order[]): Router {
+  if (request.edges.length === 0) return { route: () => ({ kind: "routed", routes: [] }), order: () => null, around: () => ({ kind: "routed", routes: [] }) };
+  const solver = openSolver(request, "full", orders);
+  return { route: () => outcome(solver.first), order: solver.order, around: (seats) => outcome(() => solver.around(seats)) };
+}
+
+export function routeEdges(request: RouteRequest, effort: Effort): Routing {
+  if (request.edges.length === 0) return { kind: "routed", routes: [] };
+  return remembered("route", [effort, request], () => outcome(() => openSolver(request, effort, ["short", "long"]).first()));
+}
+
+interface Solver {
+  readonly first: () => Point[][];
+  readonly order: () => Order | null;
+  readonly around: (seats: readonly Seat[]) => Point[][];
+}
+
+function openSolver(request: RouteRequest, effort: Effort, orders: readonly Order[]): Solver {
   const { boxes, edges } = request, headers = [...request.headers, ...request.pills];
-  if (edges.length === 0) return [];
-  let cacheKey: string | null = null;
-  if (cacheEnabled()) {
-    const raw = JSON.stringify([effort, request, seats]);
-    cacheKey = `route-${new Bun.CryptoHasher("sha256").update(`route-v6\0${raw}`).digest("hex")}`;
-    const hit = cacheGet(cacheKey);
-    if (hit !== null) {
-      try {
-        return JSON.parse(hit) as Point[][];
-      } catch {
-      }
-    }
-  }
   const all = boxes.map((box) => box.rect);
   const nodes = boxes.flatMap((box) => box.kind === "node" ? [box.rect] : []), frames = boxes.flatMap((box) => box.kind === "frame" ? [box.rect] : []);
   const minX = Math.min(...all.map((r) => r.x)) - 48, maxX = Math.max(...all.map((r) => r.x + r.width)) + 48;
   const minY = Math.min(...all.map((r) => r.y)) - 48, maxY = Math.max(...all.map((r) => r.y + r.height)) + 48;
-  const zones = seats.map(({ edge, rect: r }) => ({ edge, x: r.x - LABEL_CLEAR, y: r.y - LABEL_CLEAR, width: r.width + 2 * LABEL_CLEAR, height: r.height + 2 * LABEL_CLEAR }));
+  let zones: readonly (Rect & { readonly edge: number })[] = [];
   const intrudes = (k: number, a: Point, b: Point): boolean =>
     zones.some((z) => z.edge !== k && Math.max(a.x, b.x) > z.x && Math.min(a.x, b.x) < z.x + z.width && Math.max(a.y, b.y) > z.y && Math.min(a.y, b.y) < z.y + z.height);
 
@@ -243,18 +260,6 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
     }
   }
   const fence = new Int16Array(points), owned = new Map<number, Uint8Array>();
-  for (const z of zones) {
-    const mine = new Uint8Array(points);
-    for (let i = 0; i < nx; i++) {
-      const x = xs[i]!;
-      if (x <= z.x || x >= z.x + z.width) continue;
-      for (let j = 0; j < ny; j++) {
-        const y = ys[j]!;
-        if (y > z.y && y < z.y + z.height) { fence[at(i, j)] = fence[at(i, j)]! + 1; mine[at(i, j)] = 1; }
-      }
-    }
-    owned.set(z.edge, mine);
-  }
   const inside = (r: Rect, x: number, y: number): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height;
   // 每一步的固定代价：穿框、贴着框边走、从标题底下过。step[at(i,j)*2] 是向右一步，*2+1 是向下一步。
   const fixed = new Float64Array(points * 2);
@@ -307,7 +312,8 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
   };
   const faceAt = (t: Terminal, v: number): Point => t.side === 0 || t.side === 2 ? { x: v, y: t.face } : { x: t.face, y: v };
   const stubClear = (k: number, t: Terminal, v: number): boolean => !intrudes(k, faceAt(t, v), t.side === 0 || t.side === 2 ? { x: v, y: t.line } : { x: t.line, y: v });
-  const spines = new Map(seats.map(({ edge, spine: [s, e] }) => {
+  interface Spine { readonly cells: readonly number[]; readonly held: ReadonlySet<number>; readonly dir: Dir; readonly from: Point; readonly to: Point }
+  const spineOf = ({ spine: [s, e] }: Seat): Spine => {
     const upright = Math.abs(s.x - e.x) < 0.5, forward = upright ? e.y > s.y : e.x > s.x;
     const dir: Dir = upright ? (forward ? 2 : 0) : (forward ? 1 : 3);
     const inward = (values: readonly number[], v: number, up: boolean): number => {
@@ -318,8 +324,26 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
     const j0 = upright ? inward(ys, s.y, forward) : nearest(ys, s.y), j1 = upright ? inward(ys, e.y, !forward) : j0;
     const cells: number[] = [];
     for (let i = i0, j = j0; ; i += DX[dir], j += DY[dir]) { cells.push(at(i, j)); if (i === i1 && j === j1) break; }
-    return [edge, { cells, held: new Set(cells), dir, from: { x: xs[i0]!, y: ys[j0]! }, to: { x: xs[i1]!, y: ys[j1]! } }] as const;
-  }));
+    return { cells, held: new Set(cells), dir, from: { x: xs[i0]!, y: ys[j0]! }, to: { x: xs[i1]!, y: ys[j1]! } };
+  };
+  const spines = new Map<number, Spine>();
+  const seat = (seats: readonly Seat[]): void => {
+    zones = seats.map(({ edge, rect: r }) => ({ edge, x: r.x - LABEL_CLEAR, y: r.y - LABEL_CLEAR, width: r.width + 2 * LABEL_CLEAR, height: r.height + 2 * LABEL_CLEAR }));
+    fence.fill(0); owned.clear(); spines.clear();
+    for (const z of zones) {
+      const mine = new Uint8Array(points);
+      for (let i = 0; i < nx; i++) {
+        const x = xs[i]!;
+        if (x <= z.x || x >= z.x + z.width) continue;
+        for (let j = 0; j < ny; j++) {
+          const y = ys[j]!;
+          if (y > z.y && y < z.y + z.height) { fence[at(i, j)] = fence[at(i, j)]! + 1; mine[at(i, j)] = 1; }
+        }
+      }
+      owned.set(z.edge, mine);
+    }
+    for (const s of seats) spines.set(s.edge, spineOf(s));
+  };
   const closed = (k: number, cell: number): boolean => blocked[cell] === 1 || (fence[cell]! > (owned.get(k)?.[cell] ?? 0) && spines.get(k)?.held.has(cell) !== true);
   const covers = (pts: readonly Point[], a: Point, b: Point): boolean => pts.slice(1).some((d, n) => {
     const c = pts[n]!;
@@ -460,13 +484,20 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
       const room = all[t.node]!;
       return new Crowded(boxes[t.node]!.id, FACES[t.side], terminals.filter((u) => portKey(u) === portKey(t)).length, vertical(t) ? room.width : room.height);
     };
-    const full = [from, to].flatMap((end) => end.kind === "port" ? [end.terminal] : [])
-      .find((t) => !(vertical(t) ? xs : ys).some((v) => v >= t.lo && v <= t.hi && stubClear(k, t, v) && apart(t, v)));
-    if (full !== undefined) throw crowded(full);
+    const obstructed = (t: Terminal): Obstructed => {
+      const near = Math.min(t.face, t.line), across = Math.abs(t.line - t.face);
+      return new Obstructed(crowded(t), vertical(t) ? { x: t.lo, y: near, width: t.hi - t.lo, height: across } : { x: near, y: t.lo, width: across, height: t.hi - t.lo });
+    };
+    for (const end of [from, to]) {
+      if (end.kind !== "port") continue;
+      const t = end.terminal, free = (vertical(t) ? xs : ys).filter((v) => v >= t.lo && v <= t.hi && apart(t, v));
+      if (free.length === 0) throw crowded(t);
+      if (!free.some((v) => stubClear(k, t, v))) throw obstructed(t);
+    }
     for (const [end, cell] of [[from, loose[0]!], [to, loose[loose.length - 1]!]] as const) {
       if (end.kind !== "port") continue;
       const t = end.terminal, v = vertical(t) ? xs[Math.floor(cell / ny)]! : ys[cell % ny]!;
-      if (!apart(t, v)) throw crowded(t);
+      if (!apart(t, v)) throw zones.length > 0 ? obstructed(t) : crowded(t);
     }
     throw none;
   };
@@ -538,53 +569,80 @@ function solve(request: RouteRequest, effort: Effort, seats: readonly Seat[]): P
     }
     return out;
   };
-  // 按给定顺序走一遍；passes 大于 1 时再把每条线拆掉按其余线重走：先走的线不知道后面的线，重走时让出位置。
-  const run = (order: readonly number[], passes: number): Point[][] => {
+  const put = (k: number, path: Path, sign: 1 | -1): void => {
+    const { from, to } = ends[k]!;
+    apply(path, sign); claim(portKey(from), path.from, sign); claim(portKey(to), path.to, sign);
+  };
+  const occupy = (paths: readonly (Path | null)[]): void => {
     useH.fill(0); useV.fill(0); segH.fill(0); segV.fill(0); ports.clear();
-    const paths: (Path | null)[] = edges.map(() => null);
+    for (const [k, path] of paths.entries()) if (path !== null) put(k, path, 1);
+  };
+  const run = (kept: readonly (Path | null)[], order: readonly number[], passes: number): Path[] => {
+    occupy(kept);
+    const paths = [...kept];
     for (let pass = 0; pass < passes; pass++) {
       for (const k of order) {
-        const { from, to } = ends[k]!, old = paths[k];
-        if (old) { apply(old, -1); claim(portKey(from), old.from, -1); claim(portKey(to), old.to, -1); }
+        const old = paths[k] ?? null;
+        if (old !== null) put(k, old, -1);
         let path: Path;
         try {
           path = routeOne(k);
         } catch (error) {
-          if (error instanceof Crowded && old) path = old;
+          if ((error instanceof Crowded || error instanceof Obstructed) && old !== null) path = old;
           else throw error;
         }
-        apply(path, 1); claim(portKey(from), path.from, 1); claim(portKey(to), path.to, 1);
+        put(k, path, 1);
         paths[k] = path;
       }
     }
-    return straighten(paths.map((path, k) => polyline(path!, k)));
+    return paths.map((path) => path!);
   };
+  const drawn = (paths: readonly Path[]): Point[][] => straighten(paths.map(polyline));
   // 先走短线还是先走长线结果不同，两种都走，取代价小的。
   const span = (k: number): number => { const s = all[edges[k]!.source]!, t = all[edges[k]!.target]!; return Math.abs(s.x + s.width / 2 - t.x - t.width / 2) + Math.abs(s.y + s.height / 2 - t.y - t.height / 2); };
   const shortFirst = edges.map((_, k) => k).sort((a, b) => span(a) - span(b));
-  let routed: Point[][];
-  switch (effort) {
-    case "quick":
-      routed = run(shortFirst, 1);
-      break;
-    case "full": {
-      const attempt = (order: readonly number[]): Point[][] | Crowded => {
-        try {
-          return run(order, 3);
-        } catch (error) {
-          if (error instanceof Crowded) return error;
-          throw error;
-        }
-      };
-      const results = [attempt(shortFirst), attempt([...shortFirst].reverse())];
-      const done = results.filter((r): r is Point[][] => !(r instanceof Crowded));
-      if (done.length === 0) throw results[0];
-      routed = done.reduce((best, next) => routeCost(next) < routeCost(best) ? next : best);
-      break;
+  const none: readonly null[] = edges.map(() => null);
+  let current: readonly Path[] = [], best: Order | null = null;
+  const first = (): Point[][] => {
+    switch (effort) {
+      case "quick":
+        current = run(none, shortFirst, 1);
+        return drawn(current);
+      case "full": {
+        interface Attempt { readonly order: Order; readonly paths: readonly Path[]; readonly routes: Point[][] }
+        const attempt = (order: Order): Attempt | Crowded => {
+          try {
+            const paths = run(none, order === "short" ? shortFirst : [...shortFirst].reverse(), 3);
+            return { order, paths, routes: drawn(paths) };
+          } catch (error) {
+            if (error instanceof Crowded) return error;
+            throw error;
+          }
+        };
+        const results = orders.map(attempt);
+        const done = results.filter((r): r is Attempt => !(r instanceof Crowded));
+        if (done.length === 0) throw results[0];
+        const winner = done.reduce((a, b) => routeCost(b.routes) < routeCost(a.routes) ? b : a);
+        current = winner.paths;
+        best = winner.order;
+        return winner.routes;
+      }
+      default:
+        return assertNever(effort);
     }
-    default:
-      return assertNever(effort);
-  }
-  if (cacheKey !== null) cachePut(cacheKey, JSON.stringify(routed), true);
-  return routed;
+  };
+  const around = (seats: readonly Seat[]): Point[][] => {
+    seat(seats);
+    const stays = (k: number): boolean => {
+      const { from, to } = ends[k]!, path = current[k]!, spine = spines.get(k);
+      if (!stubClear(k, from, path.from) || !stubClear(k, to, path.to) || path.cells.some((cell) => closed(k, cell))) return false;
+      if (spine === undefined) return true;
+      const start = path.cells.indexOf(spine.cells[0]!);
+      return start >= 0 && spine.cells.every((cell, n) => path.cells[start + n] === cell);
+    };
+    const moved = shortFirst.filter((k) => !stays(k)), gone = new Set(moved);
+    current = run(current.map((path, k) => gone.has(k) ? null : path), moved, 2);
+    return drawn(current);
+  };
+  return { first, order: () => best, around };
 }

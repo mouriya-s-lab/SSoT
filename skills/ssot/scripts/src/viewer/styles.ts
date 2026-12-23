@@ -2418,6 +2418,7 @@ summary:focus-visible,
   justify-content: center;
   gap: 0 5px;
   box-sizing: border-box;
+  width: max-content;
   max-width: 220px;
   padding: 3px 7px;
   border-radius: 12px;

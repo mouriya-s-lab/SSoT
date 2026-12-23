@@ -265,7 +265,7 @@ export interface RenderedC4Diagram {
 }
 
 export type C4RenderBuild =
-  | { readonly kind: "ok"; readonly diagrams: readonly RenderedC4Diagram[]; readonly diagnostics: readonly Diagnostic[] }
+  | { readonly kind: "ok"; readonly diagrams: AsyncIterable<RenderedC4Diagram>; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
 export async function buildC4Diagrams(structure: string, locale: Locale = "zh"): Promise<C4RenderBuild> {
@@ -305,44 +305,45 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
   const emptyCounts = new Map<string, number>();
   const emptySeverities = new Map<string, Severity>();
   const links = new Links(s, owner);
-  const diagrams = await Promise.all(
-    renderOrder(s.views).map(async (view): Promise<RenderedC4Diagram> => {
-      switch (view.type) {
-        case "element":
-        case "deployment": {
-          const diagram = view.type === "element" ? projectC4View(s, view) : projectDeploymentView(s, view);
-          const viewDrills = links.drills(diagram, view.id);
-          const level = c4LevelOf(s, view);
-          const pView = parentView(s, view);
-          const viewNodes = diagram.nodes.map((n) => n.id);
-          const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
-          const hits = computeHitIds(viewNodes, viewEdges);
-          const scene = await projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
-            level,
-            parentViewId: pView,
-            contractFqns,
-            wiringCountByFqn: emptyCounts,
-            diagSeverityByFqn: emptySeverities,
-            verificationByFqn,
-          });
-          return {
-            id: view.id,
-            file: `${view.id}.png`,
-            kind: view.type === "element" ? "view" : "deployment",
-            c4Level: level,
-            title: diagram.title,
-            description: diagram.description,
-            scene,
-          };
-        }
-        case "dynamic":
-          throw new Error(`动态视图 ${view.id} 不应通过检查`);
-        default:
-          return assertNever(view.type);
+  async function draw(view: C4View): Promise<RenderedC4Diagram> {
+    switch (view.type) {
+      case "element":
+      case "deployment": {
+        const diagram = view.type === "element" ? projectC4View(s, view) : projectDeploymentView(s, view);
+        const viewDrills = links.drills(diagram, view.id);
+        const level = c4LevelOf(s, view);
+        const pView = parentView(s, view);
+        const viewNodes = diagram.nodes.map((n) => n.id);
+        const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
+        const hits = computeHitIds(viewNodes, viewEdges);
+        const scene = await projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
+          level,
+          parentViewId: pView,
+          contractFqns,
+          wiringCountByFqn: emptyCounts,
+          diagSeverityByFqn: emptySeverities,
+          verificationByFqn,
+        });
+        return {
+          id: view.id,
+          file: `${view.id}.png`,
+          kind: view.type === "element" ? "view" : "deployment",
+          c4Level: level,
+          title: diagram.title,
+          description: diagram.description,
+          scene,
+        };
       }
-    }),
-  );
-  return { kind: "ok", diagrams, diagnostics: c4Diagnostics };
+      case "dynamic":
+        throw new Error(`动态视图 ${view.id} 不应通过检查`);
+      default:
+        return assertNever(view.type);
+    }
+  }
+  async function* drawn(): AsyncGenerator<RenderedC4Diagram> {
+    for (const view of renderOrder(s.views)) yield await draw(view);
+  }
+  return { kind: "ok", diagrams: drawn(), diagnostics: c4Diagnostics };
 }
 
 export async function buildSite(structure: string, locale: Locale): Promise<SiteBuild> {

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Structure } from "../../scripts/src/compile/likec4";
 import { format } from "../../scripts/src/diag";
@@ -6,12 +6,13 @@ import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/instal
 import type { Locale } from "../../scripts/src/locale";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
-import type { Point, Rect } from "../../scripts/src/render/route";
+import { type Point, type Rect, type RouteRequest, portRoom } from "../../scripts/src/render/route";
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { renderStaticScenePage } from "../../scripts/src/viewer/static-scene";
 import type { SpatialScene } from "../../scripts/src/viewer/types";
+import { scratchDir } from "../git-scratch";
 import { type Check, type VerifyCase, guarded } from "../verdict";
 
 export const intersects = (a: Rect, b: Rect): boolean =>
@@ -221,6 +222,25 @@ function portSpacing(ok: Check, where: string, scene: SpatialScene): void {
   }
 }
 
+const SCRIPTS = join(import.meta.dir, "..", "..", "scripts");
+const DETOUR: RouteRequest = {
+  boxes: [
+    { kind: "node", id: "a", rect: { x: 0, y: 0, width: 200, height: 80 } },
+    { kind: "node", id: "b", rect: { x: 300, y: 240, width: 200, height: 80 } },
+  ],
+  headers: [],
+  pills: [],
+  edges: [{ source: 0, target: 1 }],
+};
+
+async function routedElsewhere(env: Readonly<Record<string, string>>): Promise<string> {
+  const code = `import { routeEdges } from ${JSON.stringify(join(SCRIPTS, "src", "render", "route"))}; console.log(JSON.stringify(routeEdges(${JSON.stringify(DETOUR)}, "full")));`;
+  const proc = Bun.spawn(["bun", "-e", code], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_CACHE_DIR: "", SSOT_NO_CACHE: "", ...env } });
+  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  if ((await proc.exited) !== 0) throw new Error(err);
+  return out.trim();
+}
+
 function noDefects(ok: Check, where: string, scene: SpatialScene, html: string, edges: number, pills: number): void {
   const d = figureDefects(scene);
   const labels = scene.edges.map((e) => e.labelRect).filter((r): r is Rect => r !== null);
@@ -289,6 +309,66 @@ export const verifications: readonly VerifyCase[] = [
       guarded(async (ok) => {
         const { scene } = await renderFixtureScene("port-hub.json", "zh");
         portSpacing(ok, "port-hub.json", scene);
+      }),
+  },
+  {
+    id: "figures-c4-hub-width",
+    passed: (checks) => `${checks} 项 C4 视图（一个系统连 11 个宿主）标签挡住线头时框不加宽、标签仍贴着自身连线且与其他连线保持间距断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { scene } = await renderFixtureScene("context-hub.json", "zh");
+        const hub = scene.nodes.find((n) => n.id === "omomp");
+        ok(hub?.width === portRoom(11), `omomp 框宽 ${hub?.width}，应等于 11 个线头所需的 ${portRoom(11)}`);
+        labelOwnership(ok, "context-hub.json", scene);
+        portSpacing(ok, "context-hub.json", scene);
+      }),
+  },
+  {
+    id: "figures-layout-cache",
+    passed: (checks) => `${checks} 项布局结果默认写入用户缓存目录、下次直接取用、SSOT_NO_CACHE=1 时不读不写断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const home = scratchDir("ssot-layout-cache-"), dir = join(home, "ssot", "layout");
+        try {
+          const uncached = await routedElsewhere({ XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" });
+          ok(!existsSync(dir), "SSOT_NO_CACHE=1 时不写缓存");
+          const first = await routedElsewhere({ XDG_CACHE_HOME: home });
+          ok(first === uncached, `开缓存与不开缓存结果一致：${first} / ${uncached}`);
+          const files = readdirSync(dir);
+          ok(files.length === 1, `一次布局写一条缓存：${files.join("、")}`);
+          const stored = JSON.stringify({ kind: "routed", routes: [[{ x: 1, y: 2 }, { x: 3, y: 4 }]] });
+          writeFileSync(join(dir, files[0]!), stored);
+          ok((await routedElsewhere({ XDG_CACHE_HOME: home })) === stored, "第二次直接取缓存里的结果");
+          ok((await routedElsewhere({ XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" })) === uncached, "SSOT_NO_CACHE=1 时不读缓存");
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      }),
+  },
+  {
+    id: "figures-render-stream",
+    passed: (checks) => `${checks} 项 ssot render 每画完一张就写出并列出该图、不等其余视图断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const out = scratchDir("ssot-render-stream-");
+        try {
+          const proc = Bun.spawn(["bun", join(SCRIPTS, "ssot.ts"), "render", join(import.meta.dir, "..", "base"), "--out", out], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_CACHE_DIR: "", SSOT_NO_CACHE: "1" } });
+          const stderr = new Response(proc.stderr).text(), decoder = new TextDecoder();
+          let text = "", listed = 0;
+          const present: string[][] = [];
+          for await (const chunk of proc.stdout) {
+            text += decoder.decode(chunk, { stream: true });
+            const lines = text.split("\n").length - 1;
+            if (lines > listed) present.push(readdirSync(out).sort());
+            listed = lines;
+          }
+          ok((await proc.exited) === 0, `render 以 0 退出：${await stderr}`);
+          ok(present[0]?.includes("index.png") === true, `列出 index 时 index.png 已写出：${JSON.stringify(present)}`);
+          ok(present[0]?.includes("deployed.png") === false, `列出 index 时最后一张 deployed.png 尚未画出：${JSON.stringify(present)}`);
+          ok(text.trim().split("\n").map((line) => line.split("\t")[1]).join(" ") === "index shopLayer deployed", `按视图顺序列出：${text}`);
+        } finally {
+          rmSync(out, { recursive: true, force: true });
+        }
       }),
   },
   {

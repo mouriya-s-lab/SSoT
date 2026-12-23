@@ -121,7 +121,7 @@ const sizedWrap = (value: string, maxWidth: number, size: number): string[] =>
   wrap(value, (maxWidth * 14) / size);
 
 const labelSize = (lines: readonly string[]): { readonly width: number; readonly height: number } => ({
-  width: Math.max(...lines.map((line) => sizedWidth(line, 12))) + 16,
+  width: Math.ceil(Math.max(...lines.map((line) => sizedWidth(line, 12)))) + 16,
   height: lines.length * 16 + 10,
 });
 
@@ -834,8 +834,8 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
     ],
     routes,
   );
-  const dx = SCENE_PAD_X - area.x;
-  const dy = SCENE_PAD_Y - area.y;
+  const dx = Math.round(SCENE_PAD_X - area.x);
+  const dy = Math.round(SCENE_PAD_Y - area.y);
 
   const headerIndex = new Map<string, number>();
   const frames: SceneFrame[] = plan.frames.map((frame) => {
@@ -1035,8 +1035,8 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
     ],
     routesWithGutter,
   );
-  const dx = SCENE_PAD_X - area.x;
-  const dy = SCENE_PAD_Y - area.y;
+  const dx = Math.round(SCENE_PAD_X - area.x);
+  const dy = Math.round(SCENE_PAD_Y - area.y);
 
   const tierBands: SceneTierBand[] = rawBands.map((band) => ({
     ...band,

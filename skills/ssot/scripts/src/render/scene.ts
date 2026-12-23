@@ -127,7 +127,7 @@ const labelSize = (lines: readonly string[], badge: string | null = null): { rea
   const boxed = (width: number, rows: number): { readonly width: number; readonly height: number } => ({ width: Math.ceil(width) + 16, height: rows * 16 + 10 });
   if (badge === null) return boxed(text, lines.length);
   const extra = sizedWidth(badge, 12), beside = text + BADGE_GAP + extra;
-  return beside <= LABEL_TEXT_WIDTH ? boxed(beside, lines.length) : boxed(Math.max(text, extra), lines.length + 1);
+  return lines.length === 1 && beside <= LABEL_TEXT_WIDTH ? boxed(beside, lines.length) : boxed(Math.max(text, extra), lines.length + 1);
 };
 
 function roundedPath(points: readonly Point[], radius = 12): string {

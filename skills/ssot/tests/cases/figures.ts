@@ -347,17 +347,19 @@ export const verifications: readonly VerifyCase[] = [
       guarded(async (ok) => {
         const { diagram, drills } = c4Fixture("context-hub.json");
         const lower = new Set(diagram.edges.map((_, index) => index));
+        const relabelled = (label: string): C4Diagram => ({ ...diagram, edges: diagram.edges.map((edge, index) => (index % 2 === 0 ? { ...edge, label } : edge)) });
         const drawings = [
           await renderDiagram(diagram, drills, "zh", false),
-          await renderDiagram(diagram, drills, "zh", false, lower),
-          await renderDiagram(diagram, drills, "en", false, lower),
+          await renderDiagram(relabelled("查看面板并重启全部 subagents"), drills, "zh", false, lower),
+          await renderDiagram(relabelled("Synchronizes configuration"), drills, "en", false, lower),
         ];
         const shared = process.env.SSOT_SHARE_BROWSER === "1";
         const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
         try {
           const page = await browser.newPage();
           try {
-            for (const { scene, html } of drawings) {
+            for (const [k, { scene, html }] of drawings.entries()) {
+              labelOwnership(ok, `context-hub.json 第 ${k + 1} 张`, scene);
               await page.setViewportSize({ width: scene.width, height: scene.height });
               await page.setContent(html, { waitUntil: "load" });
               const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => els.map((el) => ({ index: Number(el.getAttribute("data-edge")), width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight, text: el.textContent })));

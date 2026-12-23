@@ -120,10 +120,15 @@ const sizedWidth = (value: string, size: number): number => (widthOf(value) * si
 const sizedWrap = (value: string, maxWidth: number, size: number): string[] =>
   wrap(value, (maxWidth * 14) / size);
 
-const labelSize = (lines: readonly string[]): { readonly width: number; readonly height: number } => ({
-  width: Math.ceil(Math.max(...lines.map((line) => sizedWidth(line, 12)))) + 16,
-  height: lines.length * 16 + 10,
-});
+const LABEL_TEXT_WIDTH = 156, BADGE_GAP = 5;
+
+const labelSize = (lines: readonly string[], badge: string | null = null): { readonly width: number; readonly height: number } => {
+  const text = Math.max(...lines.map((line) => sizedWidth(line, 12)));
+  const boxed = (width: number, rows: number): { readonly width: number; readonly height: number } => ({ width: Math.ceil(width) + 16, height: rows * 16 + 10 });
+  if (badge === null) return boxed(text, lines.length);
+  const extra = sizedWidth(badge, 12), beside = text + BADGE_GAP + extra;
+  return beside <= LABEL_TEXT_WIDTH ? boxed(beside, lines.length) : boxed(Math.max(text, extra), lines.length + 1);
+};
 
 function roundedPath(points: readonly Point[], radius = 12): string {
   if (points.length < 2) return "";
@@ -805,7 +810,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       groupTopPad: 54,
     };
   };
-  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, 156, 12) : ["···"]));
+  const labelLines = plan.edges.map((edge) => (edge.decor.label ? sizedWrap(edge.decor.label, LABEL_TEXT_WIDTH, 12) : ["···"]));
   const { box, routes, labels: labelBoxes, grown } = await bestLayout(
     (room, more) => hierarchiesOf(layout).map((hierarchy) => c4Graph(layout, hierarchy, geometryAt(more), room, more)),
     (b, more) => ({
@@ -818,7 +823,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       pills: [],
       edges: plan.edges.map((edge) => ({ source: indexOf(edge.source), target: indexOf(edge.target) })),
     }),
-    labelLines.map(labelSize),
+    plan.edges.map((edge, k) => labelSize(labelLines[k]!, edge.decor.isLowerRefinement ? uiTerms(locale).common.edgeLower : null)),
   );
 
   const rawHeaders = headersAt(box);
@@ -998,7 +1003,7 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
       pills: [],
       edges: plan.edges.map((e) => ({ source: cardIds.indexOf(e.source), target: cardIds.indexOf(e.target) })),
     }),
-    labelLines.map(labelSize),
+    labelLines.map((lines) => labelSize(lines)),
   );
   const shiftedCard = (card: PlanCard): Rect => {
     const r = cardRect(box, card);

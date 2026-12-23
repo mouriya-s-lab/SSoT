@@ -113,12 +113,13 @@ async function renderFixtureScene(file: string, locale: Locale): Promise<{
   return { diagram, drills, ...(await renderDiagram(diagram, drills, locale, file.includes("deployed"))) };
 }
 
-async function renderDiagram(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, locale: Locale, isDeploy: boolean): Promise<{ readonly scene: SpatialScene; readonly html: string }> {
+async function renderDiagram(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, locale: Locale, isDeploy: boolean, lowerEdgeIndices: ReadonlySet<number> = new Set()): Promise<{ readonly scene: SpatialScene; readonly html: string }> {
   const scene = await projectC4Scene(locale, diagram, EMPTY_STRUCTURE, drills, {}, [], {
     level: isDeploy ? "deployment" : "L2",
     contractFqns: new Map(),
     wiringCountByFqn: new Map(),
     diagSeverityByFqn: new Map(),
+    lowerEdgeIndices,
   });
   const page = renderStaticScenePage(
     {
@@ -341,21 +342,30 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-label-drawn-size",
-    passed: (checks) => `${checks} 项浏览器里画出的边标签不超出布局给它的位置（含画布右缘的标签）断言通过`,
+    passed: (checks) => `${checks} 项浏览器里画出的边标签不超出布局给它的位置（含画布右缘与带「下层」角标的标签，中英文）断言通过`,
     run: () =>
       guarded(async (ok) => {
-        const { scene, html } = await renderFixtureScene("context-hub.json", "zh");
+        const { diagram, drills } = c4Fixture("context-hub.json");
+        const lower = new Set(diagram.edges.map((_, index) => index));
+        const drawings = [
+          await renderDiagram(diagram, drills, "zh", false),
+          await renderDiagram(diagram, drills, "zh", false, lower),
+          await renderDiagram(diagram, drills, "en", false, lower),
+        ];
         const shared = process.env.SSOT_SHARE_BROWSER === "1";
         const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
         try {
-          const page = await browser.newPage({ viewport: { width: scene.width, height: scene.height } });
+          const page = await browser.newPage();
           try {
-            await page.setContent(html, { waitUntil: "load" });
-            const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => els.map((el) => ({ index: Number(el.getAttribute("data-edge")), width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight, text: el.textContent })));
-            ok(drawn.length === scene.edges.length, `画出全部 ${scene.edges.length} 个标签（实得 ${drawn.length}）`);
-            for (const pill of drawn) {
-              const rect = scene.edges[pill.index]!.labelRect!;
-              ok(pill.width <= rect.width && pill.height <= rect.height + 2, `标签「${pill.text}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+            for (const { scene, html } of drawings) {
+              await page.setViewportSize({ width: scene.width, height: scene.height });
+              await page.setContent(html, { waitUntil: "load" });
+              const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => els.map((el) => ({ index: Number(el.getAttribute("data-edge")), width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight, text: el.textContent })));
+              ok(drawn.length === scene.edges.length, `画出全部 ${scene.edges.length} 个标签（实得 ${drawn.length}）`);
+              for (const pill of drawn) {
+                const rect = scene.edges[pill.index]!.labelRect!;
+                ok(pill.width <= rect.width && pill.height <= rect.height + 2, `标签「${pill.text}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+              }
             }
           } finally {
             await page.close();

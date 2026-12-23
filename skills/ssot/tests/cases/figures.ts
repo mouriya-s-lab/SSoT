@@ -342,7 +342,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-label-drawn-size",
-    passed: (checks) => `${checks} 项浏览器里画出的边标签不超出布局给它的位置（含画布右缘与带「下层」角标的标签，中英文）断言通过`,
+    passed: (checks) => `${checks} 项浏览器里画出的边标签不超出布局给它的位置、贴着自身连线且与其他连线保持间距（含画布右缘与带「下层」角标的标签，中英文）断言通过`,
     run: () =>
       guarded(async (ok) => {
         const { diagram, drills } = c4Fixture("context-hub.json");
@@ -352,6 +352,7 @@ export const verifications: readonly VerifyCase[] = [
           await renderDiagram(diagram, drills, "zh", false),
           await renderDiagram(relabelled("查看面板并重启全部 subagents"), drills, "zh", false, lower),
           await renderDiagram(relabelled("Synchronizes configuration"), drills, "en", false, lower),
+          await renderDiagram(relabelled("[...]"), drills, "zh", false, lower),
         ];
         const shared = process.env.SSOT_SHARE_BROWSER === "1";
         const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
@@ -362,11 +363,21 @@ export const verifications: readonly VerifyCase[] = [
               labelOwnership(ok, `context-hub.json 第 ${k + 1} 张`, scene);
               await page.setViewportSize({ width: scene.width, height: scene.height });
               await page.setContent(html, { waitUntil: "load" });
-              const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => els.map((el) => ({ index: Number(el.getAttribute("data-edge")), width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight, text: el.textContent })));
+              const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => {
+                const stage = document.querySelector("#stage")!.getBoundingClientRect();
+                return els.map((el) => {
+                  const box = el.getBoundingClientRect();
+                  return { index: Number(el.getAttribute("data-edge")), x: box.x - stage.x, y: box.y - stage.y, width: box.width, height: box.height, text: el.textContent };
+                });
+              });
               ok(drawn.length === scene.edges.length, `画出全部 ${scene.edges.length} 个标签（实得 ${drawn.length}）`);
               for (const pill of drawn) {
                 const rect = scene.edges[pill.index]!.labelRect!;
-                ok(pill.width <= rect.width && pill.height <= rect.height + 2, `标签「${pill.text}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+                ok(pill.width <= rect.width + 0.5 && pill.height <= rect.height + 2, `标签「${pill.text}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+                const own = gap(pill, scene.edges[pill.index]!.points);
+                const other = Math.min(...scene.edges.filter((e) => e.index !== pill.index).map((e) => gap(pill, e.points)));
+                ok(own <= HUG + 0.5, `标签「${pill.text}」画出来离自身连线 ${own.toFixed(1)}，没有贴着自身连线`);
+                ok(other >= CLEAR - 0.5, `标签「${pill.text}」画出来离其他连线 ${other.toFixed(1)}，不足 ${CLEAR}`);
               }
             }
           } finally {

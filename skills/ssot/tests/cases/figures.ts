@@ -310,7 +310,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-deploy-legend",
-    passed: (checks) => `${checks} 项部署视图图例按种类列出 machine、trustZone 与 externalParty，框头展示部署节点说明，中文图例不混英文、英文图例保持英文断言通过`,
+    passed: (checks) => `${checks} 项部署视图图例按种类列出 machine、trustZone 与 externalParty、带标签的部署节点仍写作部署节点，框头展示部署节点说明，中文图例不混英文、英文图例保持英文断言通过`,
     run: () =>
       guarded(async (ok) => {
         const zhPage = await renderFixtureScene("uta-deployed.json", "zh");
@@ -321,6 +321,8 @@ export const verifications: readonly VerifyCase[] = [
           ok(zh.includes(`部署节点: ${kind}`), `中文图例缺部署节点 ${kind}：${zh.join(" | ")}`);
           ok(en.includes(`Deployment Node: ${kind}`), `英文图例缺部署节点 ${kind}：${en.join(" | ")}`);
         }
+        ok(zh.includes("部署节点 #untrusted"), `中文图例缺带标签的部署节点：${zh.join(" | ")}`);
+        ok(en.includes("Deployment Node #untrusted"), `英文图例缺带标签的部署节点：${en.join(" | ")}`);
         ok(!zh.some((t) => /Deployment Node|Container|External/.test(t)), `中文图例混入英文记法：${zh.join(" | ")}`);
         ok(!en.some((t) => /[\u4e00-\u9fff]/.test(t)), `英文图例混入中文：${en.join(" | ")}`);
         ok(en.includes("Container") && en.includes("External Software System"), `英文图例的元素记法：${en.join(" | ")}`);

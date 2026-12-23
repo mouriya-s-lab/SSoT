@@ -2,7 +2,7 @@ export const widthOf = (value: string): number => [...value].reduce((width, char
 
 export type WordBreak = "anywhere" | "between-words";
 
-const PIECES = /\s+|[^\x00-\xff]|[^\s\u0100-\u{10ffff}]+/gu;
+const PIECES = /\s+|(?:[^\x00-\xff]|[^\s\u0100-\u{10ffff}]+)[、，。；：！？）」』》】]*/gu;
 
 export function wrap(value: string, maxWidth: number, words: WordBreak = "anywhere"): string[] {
   const lines: string[] = [];

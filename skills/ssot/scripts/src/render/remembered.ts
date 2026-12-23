@@ -20,10 +20,18 @@ const homeDir = (): string => {
   return join(base ? base : join(homedir(), ".cache"), "ssot", "layout");
 };
 
+function touch(path: string): void {
+  const now = new Date();
+  try {
+    utimesSync(path, now, now);
+  } catch {
+  }
+}
+
 function read(path: string): string | null {
   try {
-    const text = readFileSync(path, "utf8"), now = new Date();
-    utimesSync(path, now, now);
+    const text = readFileSync(path, "utf8");
+    touch(path);
     return text;
   } catch {
     return null;

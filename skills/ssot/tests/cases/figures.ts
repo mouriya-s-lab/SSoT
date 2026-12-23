@@ -6,7 +6,7 @@ import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/instal
 import type { Locale } from "../../scripts/src/locale";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
-import { type Point, type Rect, type RouteRequest, portRoom } from "../../scripts/src/render/route";
+import { type Point, type Rect, portRoom } from "../../scripts/src/render/route";
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
@@ -222,23 +222,22 @@ function portSpacing(ok: Check, where: string, scene: SpatialScene): void {
   }
 }
 
-const SCRIPTS = join(import.meta.dir, "..", "..", "scripts");
-const DETOUR: RouteRequest = {
-  boxes: [
-    { kind: "node", id: "a", rect: { x: 0, y: 0, width: 200, height: 80 } },
-    { kind: "node", id: "b", rect: { x: 300, y: 240, width: 200, height: 80 } },
-  ],
-  headers: [],
-  pills: [],
-  edges: [{ source: 0, target: 1 }],
-};
+const startRender = (out: string, env: Readonly<Record<string, string>>) =>
+  Bun.spawn(["bun", join(import.meta.dir, "..", "..", "scripts", "ssot.ts"), "render", join(import.meta.dir, "..", "base"), "--out", out], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_CACHE_DIR: "", SSOT_NO_CACHE: "", ...env } });
 
-async function routedElsewhere(env: Readonly<Record<string, string>>): Promise<string> {
-  const code = `import { routeEdges } from ${JSON.stringify(join(SCRIPTS, "src", "render", "route"))}; console.log(JSON.stringify(routeEdges(${JSON.stringify(DETOUR)}, "full")));`;
-  const proc = Bun.spawn(["bun", "-e", code], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_CACHE_DIR: "", SSOT_NO_CACHE: "", ...env } });
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+async function renderedIndex(out: string, env: Readonly<Record<string, string>>): Promise<string> {
+  const proc = startRender(out, env);
+  const [, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
   if ((await proc.exited) !== 0) throw new Error(err);
-  return out.trim();
+  return new Bun.CryptoHasher("sha256").update(readFileSync(join(out, "index.png"))).digest("hex");
+}
+
+const layoutsIn = (dir: string): string[] => existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("labels-")).sort() : [];
+
+function moveStoredLabels(path: string): void {
+  const stored = JSON.parse(readFileSync(path, "utf8")) as { readonly seating: { readonly labels?: readonly (Rect | null)[] } };
+  const labels = stored.seating.labels?.map((r) => (r === null ? null : { ...r, y: r.y + 40 }));
+  writeFileSync(path, JSON.stringify({ ...stored, seating: { ...stored.seating, labels } }));
 }
 
 function noDefects(ok: Check, where: string, scene: SpatialScene, html: string, edges: number, pills: number): void {
@@ -351,21 +350,20 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-layout-cache",
-    passed: (checks) => `${checks} 项布局结果默认写入用户缓存目录、下次直接取用、SSOT_NO_CACHE=1 时不读不写断言通过`,
+    passed: (checks) => `${checks} 项 ssot render 默认把布局结果写入用户缓存目录、再次渲染直接取用、SSOT_NO_CACHE=1 时不读不写断言通过`,
     run: () =>
       guarded(async (ok) => {
-        const home = scratchDir("ssot-layout-cache-"), dir = join(home, "ssot", "layout");
+        const home = scratchDir("ssot-layout-cache-"), out = join(home, "png"), dir = join(home, "ssot", "layout");
         try {
-          const uncached = await routedElsewhere({ XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" });
+          const uncached = await renderedIndex(out, { XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" });
           ok(!existsSync(dir), "SSOT_NO_CACHE=1 时不写缓存");
-          const first = await routedElsewhere({ XDG_CACHE_HOME: home });
-          ok(first === uncached, `开缓存与不开缓存结果一致：${first} / ${uncached}`);
-          const files = readdirSync(dir);
-          ok(files.length === 1, `一次布局写一条缓存：${files.join("、")}`);
-          const stored = JSON.stringify({ kind: "routed", routes: [[{ x: 1, y: 2 }, { x: 3, y: 4 }]] });
-          writeFileSync(join(dir, files[0]!), stored);
-          ok((await routedElsewhere({ XDG_CACHE_HOME: home })) === stored, "第二次直接取缓存里的结果");
-          ok((await routedElsewhere({ XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" })) === uncached, "SSOT_NO_CACHE=1 时不读缓存");
+          ok((await renderedIndex(out, { XDG_CACHE_HOME: home })) === uncached, "写缓存的一次与不开缓存画出同一张图");
+          const stored = layoutsIn(dir);
+          ok(stored.length > 0, "默认写入布局结果");
+          for (const name of stored) moveStoredLabels(join(dir, name));
+          ok((await renderedIndex(out, { XDG_CACHE_HOME: home })) !== uncached, "再次渲染画出的是缓存里的标签位置");
+          ok(layoutsIn(dir).join() === stored.join(), "再次渲染没有写出新的布局结果");
+          ok((await renderedIndex(out, { XDG_CACHE_HOME: home, SSOT_NO_CACHE: "1" })) === uncached, "SSOT_NO_CACHE=1 时不读缓存");
         } finally {
           rmSync(home, { recursive: true, force: true });
         }
@@ -376,24 +374,28 @@ export const verifications: readonly VerifyCase[] = [
     passed: (checks) => `${checks} 项 ssot render 每画完一张就写出并列出该图、不等其余视图断言通过`,
     run: () =>
       guarded(async (ok) => {
-        const out = scratchDir("ssot-render-stream-");
+        const home = scratchDir("ssot-render-stream-"), out = join(home, "png"), dir = join(home, "ssot", "layout");
         try {
-          const proc = Bun.spawn(["bun", join(SCRIPTS, "ssot.ts"), "render", join(import.meta.dir, "..", "base"), "--out", out], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_CACHE_DIR: "", SSOT_NO_CACHE: "1" } });
+          const proc = startRender(out, { XDG_CACHE_HOME: home });
           const stderr = new Response(proc.stderr).text(), decoder = new TextDecoder();
           let text = "", listed = 0;
-          const present: string[][] = [];
+          const present: string[][] = [], laidOut: number[] = [];
           for await (const chunk of proc.stdout) {
             text += decoder.decode(chunk, { stream: true });
             const lines = text.split("\n").length - 1;
-            if (lines > listed) present.push(readdirSync(out).sort());
+            if (lines > listed) {
+              present.push(readdirSync(out).sort());
+              laidOut.push(layoutsIn(dir).length);
+            }
             listed = lines;
           }
           ok((await proc.exited) === 0, `render 以 0 退出：${await stderr}`);
           ok(present[0]?.includes("index.png") === true, `列出 index 时 index.png 已写出：${JSON.stringify(present)}`);
           ok(present[0]?.includes("deployed.png") === false, `列出 index 时最后一张 deployed.png 尚未画出：${JSON.stringify(present)}`);
+          ok(laidOut[0]! < layoutsIn(dir).length, `列出 index 时其余视图尚未算完布局：${laidOut.join("、")} / ${layoutsIn(dir).length}`);
           ok(text.trim().split("\n").map((line) => line.split("\t")[1]).join(" ") === "index shopLayer deployed", `按视图顺序列出：${text}`);
         } finally {
-          rmSync(out, { recursive: true, force: true });
+          rmSync(home, { recursive: true, force: true });
         }
       }),
   },

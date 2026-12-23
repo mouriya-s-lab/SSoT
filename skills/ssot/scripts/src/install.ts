@@ -218,6 +218,8 @@ export async function layoutElk(graph: ElkNode): Promise<ElkNode> {
   return elk.layout(graph);
 }
 
+export const RASTER_ARGS: string[] = ["--force-gpu-mem-available-mb=4096"];
+
 let sharedBrowserPromise: Promise<Browser> | null = null;
 let sharedRenderContextPromise: Promise<BrowserContext> | null = null;
 const idleRenderPages: Page[] = [];
@@ -233,7 +235,7 @@ export async function acquireSharedBrowser(): Promise<Browser> {
   sharedBrowserPromise = (async () => {
     const chromiumTool = await loadPlaywright();
     const ws = process.env.SSOT_BROWSER_WS?.trim();
-    return ws && ws.length > 0 ? chromiumTool.connect(ws) : chromiumTool.launch();
+    return ws && ws.length > 0 ? chromiumTool.connect(ws) : chromiumTool.launch({ args: RASTER_ARGS });
   })();
   try {
     return await sharedBrowserPromise;

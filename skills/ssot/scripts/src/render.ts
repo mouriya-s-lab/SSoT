@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { cacheCopyOut, cacheEnabled, cachePutFile, recordProfile, singleFlight } from "./cache";
 import { format } from "./diag";
-import { acquireRenderPage, loadPlaywright, releaseRenderPage } from "./install";
+import { RASTER_ARGS, acquireRenderPage, loadPlaywright, releaseRenderPage } from "./install";
 import { buildC4Diagrams } from "./site";
 import { type StaticScenePage, renderStaticScenePage, screenshotSceneOnPage } from "./viewer/static-scene";
 
@@ -24,7 +24,7 @@ function openCamera(): Camera {
       const page = await acquireRenderPage();
       return { page, close: async () => releaseRenderPage(page) };
     }
-    const browser = await (await loadPlaywright()).launch({ handleSIGINT: false, handleSIGTERM: false });
+    const browser = await (await loadPlaywright()).launch({ args: RASTER_ARGS, handleSIGINT: false, handleSIGTERM: false });
     try {
       const page = await (await browser.newContext({ deviceScaleFactor: 2 })).newPage();
       return { page, close: () => browser.close() };

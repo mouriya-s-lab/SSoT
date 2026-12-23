@@ -96,7 +96,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
     statusPending: "待推演",
     untrusted: uiTerms("zh").builtinTags.untrusted.label,
     drillButton: "子视图",
-    edgeLower: "下层",
+    edgeLower: uiTerms("zh").common.edgeLower,
     patchRemoved: "修改前",
     patchAdded: "修改后",
     leafKinds: {
@@ -139,7 +139,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
     statusPending: "Pending",
     untrusted: uiTerms("en").builtinTags.untrusted.label,
     drillButton: "Subview",
-    edgeLower: "nested",
+    edgeLower: uiTerms("en").common.edgeLower,
     patchRemoved: "Before",
     patchAdded: "After",
     leafKinds: {

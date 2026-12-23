@@ -69,6 +69,7 @@ export interface CommonUiTerms {
   readonly referencedByModules: string;
   readonly directRelation: string;
   readonly layersLegend: string;
+  readonly edgeLower: string;
   readonly compareVersionsPrefix: string;
   readonly businessRedLine: string;
   readonly redLineConflict: string;
@@ -243,6 +244,7 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
       referencedByModules: "被以下模块引用",
       directRelation: "直接往来",
       layersLegend: "依赖关系 · 引用方 → 被引用方（线上标注引用的规则或数据类型）",
+      edgeLower: "下层",
       compareVersionsPrefix: "对比版本：",
       businessRedLine: "业务红线规则",
       redLineConflict: "触发业务红线冲突",
@@ -341,6 +343,7 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
       referencedByModules: "Referenced by",
       directRelation: "Direct interaction",
       layersLegend: "Dependencies · importer → imported module (edge shows referenced rules or data types)",
+      edgeLower: "nested",
       compareVersionsPrefix: "Comparing ",
       businessRedLine: "Business red-line rule",
       redLineConflict: "Red-line conflict",

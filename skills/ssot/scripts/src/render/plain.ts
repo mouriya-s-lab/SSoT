@@ -1,4 +1,5 @@
-import type { ExampleOutcome, ExampleValue, VdmType } from "../compile/vdm";
+import type { VdmType } from "../compile/vdm";
+import type { ExampleOutcome, ExampleValue } from "../explore/vdm";
 import { assertNever } from "../diag";
 import type { Locale } from "../locale";
 import { isEmptyExample, quoteLabel, sameExampleValue } from "./examples";

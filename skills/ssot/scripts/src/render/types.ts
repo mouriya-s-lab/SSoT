@@ -1,5 +1,6 @@
 // 契约类型图：一个契约模块的类型定义与状态，各自的结构，以及它们引用到的、别的模块的类型。
-import type { ProofObligation, VdmDefinition, VdmProject, VdmType } from "../compile/vdm";
+import type { VdmDefinition, VdmProject, VdmType } from "../compile/vdm";
+import type { ProofObligation } from "../explore/vdm";
 import { assertNever } from "../diag";
 import { type BoxObligation, type BoxPredicate, clauseText, obligationsOf, vdmTypeName } from "./box";
 

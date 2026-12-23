@@ -1,4 +1,5 @@
-import { type ExampleLimit, type ExampleLoose, type ExampleModule, type ExampleOutcome, type VdmLocation, vdmPosition } from "./compile/vdm";
+import { type VdmLocation, vdmPosition } from "./compile/vdm";
+import type { ExampleLimit, ExampleLoose, ExampleModule, ExampleOutcome } from "./explore/vdm";
 import { type Diagnostic, type Subject, diag } from "./diag";
 import { exampleText } from "./render/examples";
 

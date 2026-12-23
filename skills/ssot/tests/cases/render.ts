@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { scratchDir } from "../git-scratch";
 import { compileBehavior } from "../../scripts/src/compile/quint";
-import { type ProofObligation, type VdmDefinition, type VdmModule, type VdmType, compileVdm } from "../../scripts/src/compile/vdm";
+import { type VdmDefinition, type VdmModule, type VdmType, compileVdm } from "../../scripts/src/compile/vdm";
 import { projectAccess } from "../../scripts/src/render/access";
 import { projectTypes } from "../../scripts/src/render/types";
 import { format, global } from "../../scripts/src/diag";
@@ -20,7 +20,7 @@ import { projectC4Scene, projectLayersScene } from "../../scripts/src/render/sce
 import type { Drill } from "../../scripts/src/render/drill";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
-import { type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
+import { type ExampleValue, type ProofObligation, contractExamples } from "../../scripts/src/explore/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
 import { extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";

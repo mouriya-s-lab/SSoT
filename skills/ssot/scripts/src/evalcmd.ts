@@ -1,4 +1,5 @@
-import { type EvalBind, type EvalItem, type VdmProject, evaluate } from "./compile/vdm";
+import type { VdmProject } from "./compile/vdm";
+import { type EvalBind, type EvalItem, evaluate } from "./evaluate";
 import { type Diagnostic, assertNever } from "./diag";
 
 interface EvalFront {

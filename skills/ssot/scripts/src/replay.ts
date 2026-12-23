@@ -1,6 +1,7 @@
 import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
-import { type EvalBind, type EvalResult, type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, evaluate, vdmPosition } from "./compile/vdm";
+import { type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "./compile/vdm";
+import { type EvalBind, type EvalResult, evaluate } from "./evaluate";
 import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
 import { bindType } from "./gen/binding";
 import { FN_GRAPH_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";

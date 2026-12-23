@@ -4,7 +4,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
-import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm";
+import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm-host";
 import { loadPlaywright } from "../scripts/src/install";
 import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
 import { type Outcome, buildTasks } from "./registry";

@@ -1,4 +1,5 @@
-import type { POStatus, ProofObligation, VdmClause, VdmModule, VdmSample, VdmType, VdmValue } from "../compile/vdm";
+import type { VdmClause, VdmModule, VdmSample, VdmType, VdmValue } from "../compile/vdm";
+import type { POStatus, ProofObligation } from "../explore/vdm";
 import { assertNever } from "../diag";
 
 /** 归到一个端口、状态或类型的一条证明义务。 */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/compile/vdm";
+import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/explore/vdm";
 import { format } from "../../scripts/src/diag";
 import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
 import { projectExamples } from "../../scripts/src/render/examples";

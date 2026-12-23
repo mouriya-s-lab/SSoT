@@ -1,4 +1,4 @@
-import type { ExampleCase, ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleResultShape, ExampleShape, ExampleSkip, ExampleValue, ExampleWriteKind } from "../compile/vdm";
+import type { ExampleCase, ExampleFunction, ExampleModule, ExampleOperation, ExampleOutcome, ExampleResultShape, ExampleShape, ExampleSkip, ExampleValue, ExampleWriteKind } from "../explore/vdm";
 import { assertNever } from "../diag";
 import type { Locale } from "../locale";
 import type { WorkbenchExampleCoverage } from "../viewer/types";

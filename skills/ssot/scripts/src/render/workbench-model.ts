@@ -1,14 +1,7 @@
 import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../compile/likec4";
 import type { QuintModule } from "../compile/quint";
-import type {
-  ExampleModule,
-  ExampleFunction,
-  ExampleOperation,
-  ExampleValue,
-  ProofObligation,
-  VdmModule,
-  VdmProject,
-} from "../compile/vdm";
+import type { VdmModule, VdmProject } from "../compile/vdm";
+import type { ExampleFunction, ExampleModule, ExampleOperation, ExampleValue, ProofObligation } from "../explore/vdm";
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import type { Locale } from "../locale";

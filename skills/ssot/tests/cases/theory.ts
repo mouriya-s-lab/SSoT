@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { compileVdm, contractExamples } from "../../scripts/src/compile/vdm";
+import { compileVdm } from "../../scripts/src/compile/vdm";
+import { contractExamples } from "../../scripts/src/explore/vdm";
 import { diag, global, theory } from "../../scripts/src/diag";
 import {
   type ExplainReport,

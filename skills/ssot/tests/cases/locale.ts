@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { scratchDir } from "../git-scratch";
 
 const HOLDS = join(import.meta.dir, "..", "render", "contract", "shop.holds.vdmsl");
-const VDM = join(import.meta.dir, "..", "..", "scripts", "src", "compile", "vdm.ts");
+const VDM = join(import.meta.dir, "..", "..", "scripts", "src", "explore", "vdm.ts");
 const SITE = join(import.meta.dir, "..", "..", "scripts", "src", "site.ts");
 
 const DESIGN_C4 = `specification {

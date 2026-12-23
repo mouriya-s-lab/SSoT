@@ -1,5 +1,6 @@
 import type { Structure } from "./compile/likec4";
-import { type ObligationError, type POStatus, type ProofObligation, vdmPosition } from "./compile/vdm";
+import { vdmPosition } from "./compile/vdm";
+import type { ObligationError, POStatus, ProofObligation } from "./explore/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global } from "./diag";
 import { elementOfModule } from "./model";
 

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { type ProofObligation, type VdmDefinition, type VdmModule, type VdmParam, type VdmProject, type VdmType, checkObligations, compileVdm } from "./compile/vdm";
+import { type VdmDefinition, type VdmModule, type VdmParam, type VdmProject, type VdmType, compileVdm } from "./compile/vdm";
+import { type ProofObligation, checkObligations } from "./explore/vdm";
 import { type BehaviorUse, behaviorUses } from "./changes-behavior";
 import { Sampler } from "./changes-samples";
 import { type Diagnostic, assertNever, format, global } from "./diag";

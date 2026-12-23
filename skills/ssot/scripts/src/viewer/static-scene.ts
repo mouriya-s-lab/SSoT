@@ -72,6 +72,7 @@ interface StaticText {
   readonly externalBoundaryLegend: string;
   readonly tiers: Readonly<Record<LayerTier, string>>;
   readonly boundaryLegend: string;
+  readonly boundaryPrefix: string;
   readonly deploymentPrefix: string;
   readonly groupLegend: string;
   readonly callLegend: string;
@@ -116,6 +117,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
       theory: uiTerms("zh").modelTree.sharedRules,
     },
     boundaryLegend: "边界 · 本视图展开的元素",
+    boundaryPrefix: "边界",
     deploymentPrefix: "部署节点",
     groupLegend: "分组",
     callLegend: "调用 · 发起方 → 被调用方",
@@ -158,6 +160,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
       theory: uiTerms("en").modelTree.sharedRules,
     },
     boundaryLegend: "Boundary · element opened in this view",
+    boundaryPrefix: "Boundary",
     deploymentPrefix: "Deployment Node",
     groupLegend: "Group",
     callLegend: "Call · initiator → callee",
@@ -705,16 +708,16 @@ function renderLegendHtml(t: StaticText, diagram: StaticSceneInput): string {
   const taggedFrames = new Map<string, { readonly untrusted: boolean; readonly tintIndex: number | null }>();
   for (const frame of scene.frames) {
     if (frame.tags.length === 0) continue;
-    const key = frame.tags.map((tag) => `#${tag}`).join(" ");
+    const key = `${frame.kind === "deploymentNode" ? t.deploymentPrefix : t.boundaryPrefix} ${frame.tags.map((tag) => `#${tag}`).join(" ")}`;
     if (!taggedFrames.has(key)) {
       taggedFrames.set(key, { untrusted: frame.untrusted, tintIndex: frame.tintIndex });
     }
   }
-  for (const [tagKey, meta] of taggedFrames) {
+  for (const [label, meta] of taggedFrames) {
     const tint = meta.untrusted
       ? { bg: "#fdf2ef", stroke: "#b5523b" }
       : FRAME_TINTS[(meta.tintIndex ?? 0) % FRAME_TINTS.length]!;
-    items.push(legendItemHtml(frameTintSwatchSvg(tint.bg, tint.stroke), `${t.deploymentPrefix} ${tagKey}`));
+    items.push(legendItemHtml(frameTintSwatchSvg(tint.bg, tint.stroke), label));
   }
 
   if (scene.groups.length > 0) {

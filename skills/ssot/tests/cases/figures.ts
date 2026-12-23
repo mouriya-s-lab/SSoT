@@ -109,7 +109,10 @@ async function renderFixtureScene(file: string, locale: Locale): Promise<{
   readonly html: string;
 }> {
   const { diagram, drills } = c4Fixture(file);
-  const isDeploy = file.includes("deployed");
+  return { diagram, drills, ...(await renderDiagram(diagram, drills, locale, file.includes("deployed"))) };
+}
+
+async function renderDiagram(diagram: C4Diagram, drills: ReadonlyMap<string, Drill>, locale: Locale, isDeploy: boolean): Promise<{ readonly scene: SpatialScene; readonly html: string }> {
   const scene = await projectC4Scene(locale, diagram, EMPTY_STRUCTURE, drills, {}, [], {
     level: isDeploy ? "deployment" : "L2",
     contractFqns: new Map(),
@@ -127,7 +130,7 @@ async function renderFixtureScene(file: string, locale: Locale): Promise<{
     },
     locale,
   );
-  return { diagram, drills, scene, html: page.html };
+  return { scene, html: page.html };
 }
 
 function onCanvas(ok: Check, where: string, scene: SpatialScene, rects: readonly Rect[]): void {
@@ -289,6 +292,20 @@ export const verifications: readonly VerifyCase[] = [
       guarded(async (ok) => {
         const { scene } = await renderFixtureScene("port-hub.json", "zh");
         portSpacing(ok, "port-hub.json", scene);
+      }),
+  },
+  {
+    id: "figures-boundary-legend",
+    passed: (checks) => `${checks} 项逻辑视图里带标签的边界框在图例中写作边界而非部署节点断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { diagram, drills } = c4Fixture("uta-view.json");
+        const tagged: C4Diagram = { ...diagram, nodes: diagram.nodes.map((n) => (n.boundary ? { ...n, tags: ["business"] } : n)) };
+        for (const [locale, wanted, wrong] of [["zh", "边界 #business", "部署节点"], ["en", "Boundary #business", "Deployment Node"]] as const) {
+          const legend = legendTexts((await renderDiagram(tagged, drills, locale, false)).html);
+          ok(legend.includes(wanted), `图例缺「${wanted}」：${legend.join(" | ")}`);
+          ok(!legend.some((text) => text.includes(wrong)), `逻辑视图图例出现「${wrong}」：${legend.join(" | ")}`);
+        }
       }),
   },
   {

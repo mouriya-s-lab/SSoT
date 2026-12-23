@@ -609,6 +609,6 @@ export const mutations: readonly Mutation[] = [
     ],
     regen: true,
     expectPass: true,
-    outputExcludes: ["FAILED"],
+    outputExcludes: ["po.failed"],
   },
 ];

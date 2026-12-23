@@ -55,7 +55,7 @@ export interface SvgSceneInput {
 interface StaticText {
   readonly langAttr: string;
   readonly statusViolation: string;
-  readonly statusExploded: string;
+  readonly statusPartial: string;
   readonly statusFixNeeded: string;
   readonly statusReview: string;
   readonly statusTheory: string;
@@ -86,7 +86,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
   zh: {
     langAttr: "zh-CN",
     statusViolation: "冲突",
-    statusExploded: "超限",
+    statusPartial: "部分试过",
     statusFixNeeded: "待修复",
     statusReview: "待检查",
     statusTheory: "共享规则",
@@ -128,7 +128,7 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
   en: {
     langAttr: "en",
     statusViolation: "Conflict",
-    statusExploded: "Over limit",
+    statusPartial: "Partly searched",
     statusFixNeeded: "Fix needed",
     statusReview: "Review",
     statusTheory: "Shared rules",
@@ -437,7 +437,7 @@ function statusBadgeHtml(t: StaticText, node: SceneNode): string {
   const v: VerificationBadge = node.verification;
   const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && v.diagnosticErrorCount === 0);
   if (hasRealViolation) return `<span class="wb-node-status is-violation">${ICON_ALERT}<span>${esc(t.statusViolation)}</span></span>`;
-  if ((v.poExploded ?? 0) > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusExploded)}</span></span>`;
+  if ((v.poPartial ?? 0) > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusPartial)}</span></span>`;
   if (v.diagnosticErrorCount > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusFixNeeded)}</span></span>`;
   if (v.status === "warning" || v.diagnosticWarningCount > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusReview)}</span></span>`;
   if (hasTheoryLink(node) && v.status === "verified") return `<span class="wb-node-status is-verified">${ICON_CHECK}<span>${esc(t.statusTheory)}</span></span>`;
@@ -825,7 +825,7 @@ interface SvgExporterConfig {
   readonly frameTints: readonly { readonly bg: string; readonly stroke: string }[];
   readonly text: {
     readonly statusViolation: string;
-    readonly statusExploded: string;
+    readonly statusPartial: string;
     readonly statusFixNeeded: string;
     readonly statusReview: string;
     readonly statusTheory: string;
@@ -849,7 +849,7 @@ function svgExporterConfig(locale: Locale): SvgExporterConfig {
     frameTints: FRAME_TINTS,
     text: {
       statusViolation: t.statusViolation,
-      statusExploded: t.statusExploded,
+      statusPartial: t.statusPartial,
       statusFixNeeded: t.statusFixNeeded,
       statusReview: t.statusReview,
       statusTheory: t.statusTheory,
@@ -1043,7 +1043,7 @@ function exportSceneSvgCore(
     if (!v) return null;
     const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
     if (hasRealViolation) return { label: T.statusViolation, bg: "#fef2f2", ink: "#b91c1c" };
-    if ((v.poExploded ?? 0) > 0) return { label: T.statusExploded, bg: "#fffbeb", ink: "#92400e" };
+    if ((v.poPartial ?? 0) > 0) return { label: T.statusPartial, bg: "#fffbeb", ink: "#92400e" };
     if (v.diagnosticErrorCount > 0) return { label: T.statusFixNeeded, bg: "#fffbeb", ink: "#92400e" };
     if (v.status === "warning" || v.diagnosticWarningCount > 0) return { label: T.statusReview, bg: "#fffbeb", ink: "#92400e" };
     if (nodeHasTheory(node) && v.status === "verified") return { label: `\u2713 ${T.statusTheory}`, bg: "#f0fdf4", ink: "#166534" };

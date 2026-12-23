@@ -1,6 +1,6 @@
 import type { C4Element, Structure } from "../compile/likec4";
 import { type QuintModule, compiledIrOf } from "../compile/quint";
-import { type VdmDefinition, type VdmModule, type VdmProject, type VdmSample, type VdmType, vdmPosition } from "../compile/vdm";
+import { type VdmDefinition, type VdmModule, type VdmProject, type VdmType, vdmPosition } from "../compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag, element, global, theory } from "../diag";
 import { FN_GRAPH_PREFIX } from "../gen/contract";
 import { ancestors, elementOfModule, isBusiness } from "../model";
@@ -70,12 +70,6 @@ function stringForms(t: VdmType, module: string, modules: ReadonlyMap<string, Vd
 
 function stringFormsText(forms: ReadonlySet<StringForm>): string {
   return [...forms].sort((a, b) => (a === b ? 0 : a === "seq" ? -1 : 1)).map((f) => STRING_FORM_TEXT[f]).join(", ");
-}
-
-function sampled(sample: VdmSample | null, label: string, subject: Subject, d: VdmDefinition): Diagnostic[] {
-  if (sample === null || sample.trueCount + sample.falseCount === 0 || (sample.trueCount !== 0 && sample.falseCount !== 0)) return [];
-  return [diag("hint.sampled", subject, vdmPosition(d.location),
-    `${label} evaluated to constant ${sample.falseCount === 0 ? "true" : "false"} across all QuickCheck samples (true=${sample.trueCount}, false=${sample.falseCount}); sampling is not a proof`, "info")];
 }
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
@@ -316,20 +310,11 @@ export function hintRules(
         }
       }
       switch (d.category) {
-        case "type":
-          out.push(...sampled(d.invSample, `inv_${d.name}`, subject, d));
-          break;
         case "operation":
-        case "function":
-          out.push(...sampled(d.preSample, `pre_${d.name}`, subject, d));
-          out.push(...sampled(d.postSample, `post_${d.name}`, subject, d));
-          if (d.imperative.length > 0)
-            out.push(diag("contract.body", subject, vdmPosition(d.imperative[0]!), `${m.name}\`${d.name}: explicit body contains imperative construct (local mutable variable, assignment, or loop); use declarative expressions or pre/post`));
           if (d.category === "operation" && d.kind === "implicit" && d.ext === null)
             out.push(diag("hint.no-ext", subject, vdmPosition(d.location), `implicit operation ${m.name}\`${d.name} has no 'ext' frame clause`, "info"));
           break;
         case "state": {
-          out.push(...sampled(d.invSample, `inv_${d.name}`, subject, d));
           const operations = m.definitions.filter((def) => def.category === "operation");
           const reads = new Set(operations.flatMap((op) => op.reads));
           const writes = new Set(operations.flatMap((op) => op.writes));
@@ -343,6 +328,8 @@ export function hintRules(
           }
           break;
         }
+        case "type":
+        case "function":
         case "value":
           break;
         default:

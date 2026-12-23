@@ -22,7 +22,7 @@ export const RULES = {
   "contract.layering": "vdm",
   "po.failed": "vdm",
   "po.inconclusive": "vdm",
-  "po.space-exceeded": "vdm",
+  "po.blocked": "vdm",
   "gen.unmappable": "vdm",
   "gen.names": "vdm",
   "gen.function": "vdm",
@@ -66,6 +66,13 @@ export const RULES = {
 } as const;
 
 export type RuleId = keyof typeof RULES;
+export type ExplorationRuleId = "po.failed" | "po.inconclusive" | "po.blocked" | "hint.sampled" | "spec.loose" | "spec.loose-incomplete";
+export type StaticRuleId = Exclude<RuleId, ExplorationRuleId>;
+
+const MODEL_RULES: readonly RuleId[] = ["compile.vdm", "vdm.import-cycle", "contract.body", "spec.arity", "spec.implicit"] satisfies readonly StaticRuleId[];
+
+export const isModelError = (d: Diagnostic): boolean => d.severity === "error" && MODEL_RULES.includes(d.rule);
+
 export type Carrier = (typeof RULES)[RuleId];
 export type Severity = "error" | "warning" | "info";
 
@@ -98,7 +105,11 @@ export const relation = (source: string, target: string): Subject => ({ kind: "r
 export const view = (id: string): Subject => ({ kind: "view", id });
 export const global: Subject = { kind: "global" };
 
-export function diag(rule: RuleId, subject: Subject, at: Position | null, message: string, severity: Severity = "error"): Diagnostic {
+export function diag(rule: StaticRuleId, subject: Subject, at: Position | null, message: string, severity: Severity = "error"): Diagnostic {
+  return { rule, severity, subject, at, message };
+}
+
+export function finding(rule: ExplorationRuleId, subject: Subject, at: Position | null, message: string, severity: Severity): Diagnostic {
   return { rule, severity, subject, at, message };
 }
 

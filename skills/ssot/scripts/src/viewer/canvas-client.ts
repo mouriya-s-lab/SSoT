@@ -6,7 +6,7 @@ interface CanvasText {
   readonly zoomPrefix: string;
   readonly zoomSuffix: string;
   readonly statusViolation: string;
-  readonly statusExploded: string;
+  readonly statusPartial: string;
   readonly statusFixNeeded: string;
   readonly statusReview: string;
   readonly statusTheory: string;
@@ -34,7 +34,7 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     zoomPrefix: "当前缩放 ",
     zoomSuffix: "%，点击重置为 100%",
     statusViolation: "冲突",
-    statusExploded: "超限",
+    statusPartial: "部分试过",
     statusFixNeeded: "待修复",
     statusReview: "待检查",
     statusTheory: "共享规则",
@@ -60,7 +60,7 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     zoomPrefix: "Zoom ",
     zoomSuffix: "%, click to reset to 100%",
     statusViolation: "Conflict",
-    statusExploded: "Over limit",
+    statusPartial: "Partly searched",
     statusFixNeeded: "Fix needed",
     statusReview: "Review",
     statusTheory: "Shared rules",
@@ -664,8 +664,8 @@ function createCanvasController(ctx) {
     if (hasRealViolation) {
       return '<span class="wb-node-status is-violation">' + ic.alert + "<span>${dq(t.statusViolation)}</span></span>";
     }
-    if ((v.poExploded || 0) > 0) {
-      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusExploded)}</span></span>";
+    if ((v.poPartial || 0) > 0) {
+      return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusPartial)}</span></span>";
     }
     if (v.diagnosticErrorCount > 0) {
       return '<span class="wb-node-status is-warning">' + ic.alert + "<span>${dq(t.statusFixNeeded)}</span></span>";

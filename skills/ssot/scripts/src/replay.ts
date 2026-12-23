@@ -1,8 +1,8 @@
 import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
 import { type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "./compile/vdm";
-import { type EvalBind, type EvalResult, evaluate } from "./evaluate";
-import { type Diagnostic, type RuleId, type Subject, assertNever, diag, element, global } from "./diag";
+import { type EvalBind, type EvalResult, type InitialStates, evaluate } from "./evaluate";
+import { type Diagnostic, type StaticRuleId, type Subject, assertNever, diag, element, global } from "./diag";
 import { bindType } from "./gen/binding";
 import { FN_GRAPH_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
 import { type ItfTrace, type ItfValue, materializeTrace } from "./itf";
@@ -12,6 +12,7 @@ import { opaqueEncoding } from "./opaque";
 export interface ReplayInput {
   readonly structure: Structure;
   readonly project: VdmProject;
+  readonly initials: InitialStates;
   readonly vdmFiles: readonly string[];
   readonly module: QuintModule;
   readonly callVar: string | null;
@@ -339,7 +340,7 @@ function boolItems(value: unknown): readonly boolean[] | null {
   return out;
 }
 
-function errorRule(e: EvalResult): RuleId {
+function errorRule(e: EvalResult): StaticRuleId {
   return e.number === 4055 ? "replay.pre" : e.number === 4060 || e.number === 4079 ? "replay.inv" : "replay.eval";
 }
 
@@ -400,7 +401,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       if (msg.includes(file)) materializeTrace(trace);
     }
   };
-  const fail = (rule: RuleId, m: string, at: VdmLocation | null, msg: string): void => {
+  const fail = (rule: StaticRuleId, m: string, at: VdmLocation | null, msg: string): void => {
     materializeCited(msg);
     out.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), `behavior ${input.module.name}: ${msg}`));
   };
@@ -442,12 +443,13 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     if (callVar === null || s0 === undefined) continue;
     for (const [m, sv] of stateVar) {
       const state = stateOf.get(m)!;
-      if (!inScope(m) || state.initial === null) continue;
+      const start = input.initials.get(m);
+      if (!inScope(m) || start === undefined) continue;
       const stateRef: VdmType = { kind: "ref", module: m, name: state.name };
       try {
         const binds: EvalBind[] = [];
         const actual = render.itf(m, stateRef, s0.vars.get(sv)!, state.name, `${m} initial state`, binds);
-        const expected = render.value(m, stateRef, state.initial, `${m} initial`, binds);
+        const expected = render.value(m, stateRef, start, `${m} initial`, binds);
         initials.push({ module: m, state, r: { expr: `${actual} = ${expected}`, binds }, where: `${trace.file}#0` });
       } catch (e) {
         if (!(e instanceof Unrenderable)) throw e;
@@ -602,8 +604,8 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const byKey = new Map<string, EvalResult>(list.map(([m, r], i) => [keyOf(m, r), results[i]!]));
 
   const vdmjError = (e: EvalResult): string => (e.number !== undefined && e.number !== 0 ? `VDMJ ${e.number}: ${e.message}` : `VDMJ: ${e.message}`);
-  type Verdict = { readonly rule: RuleId; readonly why: string; readonly error: boolean } | "holds";
-  const boolVerdict = (e: EvalResult, label: string, falseRule: RuleId, falseWhy: string): Verdict => {
+  type Verdict = { readonly rule: StaticRuleId; readonly why: string; readonly error: boolean } | "holds";
+  const boolVerdict = (e: EvalResult, label: string, falseRule: StaticRuleId, falseWhy: string): Verdict => {
     if (e.kind === "error" || e.kind === "invalidExpression") {
       const rule = errorRule(e);
       const why = rule === "replay.inv" ? `violated VDM type/state invariant (${vdmjError(e)})` : `VDMJ evaluation error in ${label}: ${vdmjError(e)}`;
@@ -627,7 +629,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     return { rule: "replay.frame", why: `frame condition violated: unmodified/read-only state field(s) ${changed.join(", ")} changed (${ext}; writes: ${s.op.writes.join(", ") || "none"})`, error: false };
   };
 
-  const failures = new Map<string, { rule: RuleId; module: string; at: VdmLocation; label: string; unit: string; where: string; r: Rendered; why: string; count: number }>();
+  const failures = new Map<string, { rule: StaticRuleId; module: string; at: VdmLocation; label: string; unit: string; where: string; r: Rendered; why: string; count: number }>();
   const record = (v: Exclude<Verdict, "holds">, module: string, at: VdmLocation, label: string, unit: string, where: string, r: Rendered): void => {
     const fk = JSON.stringify([v.rule, module, label, v.why]);
     const f = failures.get(fk);
@@ -657,10 +659,10 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     const sameError = frame !== "holds" && frame.error && ((pre !== "holds" && pre.error) || (post !== "holds" && post.error));
     if (frame !== "holds" && !sameError) record(frame, s.module, s.op.location, key, "steps", s.where, s.frame!.r);
   }
-  const fnGraphFailures = new Map<string, { rule: RuleId; entry: FnGraphEntry; why: string; count: number }>();
+  const fnGraphFailures = new Map<string, { rule: StaticRuleId; entry: FnGraphEntry; why: string; count: number }>();
   const fnGraphVerdict = (e: FnGraphEntry, r: Rendered, label: string, falseWhy: string): boolean => {
     const v = byKey.get(keyOf(e.graph.module, r))!;
-    const failure: { readonly rule: RuleId; readonly why: string; readonly cause: string } | null =
+    const failure: { readonly rule: StaticRuleId; readonly why: string; readonly cause: string } | null =
       v.kind === "error" || v.kind === "invalidExpression"
         ? { rule: "replay.eval", why: `VDMJ evaluation error in ${label}: ${vdmjError(v)}`, cause: `VDMJ evaluation error in ${label}: ${v.number ?? "?"}: ${withoutValues(v.message ?? "")}` }
         : v.value?.kind === "bool" && typeof v.value.value === "boolean"

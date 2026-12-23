@@ -58,7 +58,7 @@ export interface VerificationBadge {
   readonly poProvable: number;
   readonly poMaybe: number;
   readonly poFailed: number;
-  readonly poExploded?: number;
+  readonly poPartial?: number;
   readonly wiringModules: readonly string[];
   readonly wiringPassCount: number;
   readonly wiringViolationCount: number;
@@ -230,7 +230,7 @@ export interface WorkbenchPO {
   readonly number: number;
   readonly kind: string;
   readonly name: string;
-  readonly status: "PROVABLE" | "MAYBE" | "FAILED" | "UNPROVED" | "UNCHECKED" | "TIMEOUT" | "EXPLODED";
+  readonly status: "proved" | "refuted" | "exhausted" | "vacuous" | "partial" | "notRun";
   readonly location: string | null;
   readonly counterexample: Readonly<Record<string, string>>;
   readonly message: string | null;
@@ -303,6 +303,7 @@ export interface WorkbenchContract {
   readonly module: string;
   readonly title: string;
   readonly summary: string;
+  readonly blocked: string | null;
   readonly explainStatus: ExplainStatus;
   readonly elementFqn: string | null;
   readonly elementTitle: string;

@@ -9,6 +9,7 @@ import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/sr
 import { DATA } from "../../scripts/src/install";
 import { projectComposition } from "../../scripts/src/render/composition";
 import { withTempDir } from "../../scripts/src/tempdir";
+import { admitted } from "../admission";
 import { scratchRoot } from "../git-scratch";
 import { runSsot, startSsotServe } from "../cli-exec";
 import type { Edit } from "../mutations";
@@ -1338,10 +1339,11 @@ const filesOf = (edits: readonly Edit[]): Readonly<Record<string, string>> => {
 export const verifyModelComposition = (): Promise<Verdict> =>
   guarded(async (ok) => {
     await inDesign("model-composition", filesOf(coexistDesign(COEXIST_TABLE)), async (dir) => {
-      const vdm = await compileVdm(["shop.api.vdmsl", "shop.ledger.vdmsl"].map((name) => join(dir, "contract", name)), () => global, new Set());
+      const files = ["shop.api.vdmsl", "shop.ledger.vdmsl"].map((name) => join(dir, "contract", name));
+      const vdm = await compileVdm(files, () => global);
       if (vdm.kind !== "ok") throw new Error(vdm.diagnostics.map(format).join("\n"));
       const modules = vdm.project.modules.map((m) => m.name);
-      const generated = generateContract(vdm.project, new Set(modules), () => global);
+      const generated = generateContract(vdm.project, new Set(modules), () => global, (await admitted(files)).initials);
       ok(generated.diagnostics.length === 0, generated.diagnostics.map(format).join("\n"));
       writeFileSync(join(dir, ".gen", "contract.qnt"), generated.text);
       const work = join(dir, "work");

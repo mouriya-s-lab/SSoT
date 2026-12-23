@@ -1,6 +1,6 @@
 import { type VdmLocation, vdmPosition } from "./compile/vdm";
 import type { ExampleLimit, ExampleLoose, ExampleModule, ExampleOutcome } from "./explore/vdm";
-import { type Diagnostic, type Subject, diag } from "./diag";
+import { type Diagnostic, type Subject, finding } from "./diag";
 import { exampleText } from "./render/examples";
 
 function outcomeText(o: ExampleOutcome, writes: readonly string[]): string {
@@ -20,8 +20,8 @@ function incomplete(module: string, name: string, limits: readonly ExampleLimit[
 }
 
 function verdict(subject: Subject, module: string, name: string, location: VdmLocation, loose: ExampleLoose | null, limits: readonly ExampleLimit[], fields: readonly string[], writes: readonly string[]): Diagnostic[] {
-  if (loose !== null) return [diag("spec.loose", subject, vdmPosition(location), message(module, name, loose, fields, writes), "info")];
-  if (limits.length > 0) return [diag("spec.loose-incomplete", subject, vdmPosition(location), incomplete(module, name, limits), "info")];
+  if (loose !== null) return [finding("spec.loose", subject, vdmPosition(location), message(module, name, loose, fields, writes), "info")];
+  if (limits.length > 0) return [finding("spec.loose-incomplete", subject, vdmPosition(location), incomplete(module, name, limits), "info")];
   return [];
 }
 

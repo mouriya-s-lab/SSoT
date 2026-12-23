@@ -27,7 +27,7 @@ import { type C4Geometry, type Grown, bestLayout, c4Graph, hierarchiesOf, layers
 import { type Point, type Rect, type RouteBox, portRoom } from "./route";
 import { widthOf, wrap } from "./wrap";
 
-export type PoSummaryStatus = "provable" | "sampled" | "exploded" | "failed" | "defined";
+export type PoSummaryStatus = "provable" | "sampled" | "partial" | "failed" | "defined";
 
 export interface C4SceneOptions {
   readonly level: C4LevelTag;
@@ -222,7 +222,7 @@ const EMPTY_BADGE: VerificationBadge = {
   poProvable: 0,
   poMaybe: 0,
   poFailed: 0,
-  poExploded: 0,
+  poPartial: 0,
   wiringModules: [],
   wiringPassCount: 0,
   wiringViolationCount: 0,
@@ -242,14 +242,14 @@ function badgeFromPoStatus(module: string, poStatus: PoSummaryStatus): Verificat
         poTotal: 1,
         poFailed: 1,
       };
-    case "exploded":
+    case "partial":
       return {
         ...EMPTY_BADGE,
         status: "warning",
         hasOwnContract: true,
         contractModule: module,
         poTotal: 1,
-        poExploded: 1,
+        poPartial: 1,
       };
     case "provable":
       return {
@@ -290,7 +290,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   let poProvable = 0;
   let poMaybe = 0;
   let poFailed = 0;
-  let poExploded = 0;
+  let poPartial = 0;
   let wiringCount = 0;
   let diagnosticErrorCount = 0;
   let diagnosticWarningCount = 0;
@@ -302,9 +302,9 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
       if (c.poStatus === "failed") {
         poTotal++;
         poFailed++;
-      } else if (c.poStatus === "exploded") {
+      } else if (c.poStatus === "partial") {
         poTotal++;
-        poExploded++;
+        poPartial++;
       } else if (c.poStatus === "provable") {
         poTotal++;
         poProvable++;
@@ -321,7 +321,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
   const status: VerificationPosture =
     poFailed > 0
       ? "violation"
-      : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+      : poPartial > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
         ? "warning"
         : poProvable > 0 || poMaybe > 0 || wiringCount > 0
           ? "verified"
@@ -334,7 +334,7 @@ function synthesizeElementBadge(fqn: string | null, structure: Structure, option
     poProvable,
     poMaybe,
     poFailed,
-    poExploded,
+    poPartial,
     wiringModules: [],
     wiringPassCount: wiringCount,
     wiringViolationCount: 0,

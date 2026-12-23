@@ -7,6 +7,7 @@ import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
+import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 
 export async function verifyProbeModuleName(): Promise<number> {
@@ -14,10 +15,10 @@ export async function verifyProbeModuleName(): Promise<number> {
   const stage = scratchDir("ssot-probe-");
   try {
     const files = ["shop.api.vdmsl", "shop.ledger.vdmsl"].map((name) => join(base, "contract", name));
-    const vdm = await compileVdm(files, () => global, new Set());
+    const vdm = await compileVdm(files, () => global);
     if (vdm.kind !== "ok") throw new Error(vdm.diagnostics.map(format).join("\n"));
     const modules = vdm.project.modules.map((m) => m.name);
-    const generated = generateContract(vdm.project, new Set(modules), () => global);
+    const generated = generateContract(vdm.project, new Set(modules), () => global, (await admitted(files)).initials);
     assert.deepEqual(generated.diagnostics, []);
     mkdirSync(join(stage, ".gen"));
     writeFileSync(join(stage, ".gen", "contract.qnt"), generated.text);

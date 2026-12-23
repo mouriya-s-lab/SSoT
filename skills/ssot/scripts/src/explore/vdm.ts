@@ -1,9 +1,9 @@
 import { cacheEnabled } from "../cache";
-import type { VdmLocation } from "../compile/vdm";
-import { DEADLINE_MS, fileSetDigest, healthyFileSets, helper, moduleClosures, runBatchedClosures, runHelper } from "../compile/vdm-host";
+import type { ProofQuestion, VdmLocation } from "../compile/vdm";
+import { DEADLINE_MS, helper, moduleClosures, runBatchedClosures, runHelper } from "../compile/vdm-host";
 import { type Diagnostic, assertNever, diag, global } from "../diag";
-
-export type POStatus = "UNPROVED" | "PROVABLE" | "MAYBE" | "UNCHECKED" | "FAILED" | "TIMEOUT" | "EXPLODED";
+import type { InitialStates } from "../evaluate";
+import type { BlockedModule, Explorable } from "./gate";
 
 export type ObligationErrorPlace =
   | { readonly kind: "expression"; readonly line: number; readonly col: number }
@@ -16,22 +16,47 @@ export interface ObligationError {
   readonly place: ObligationErrorPlace;
 }
 
-interface ObligationCommon {
-  readonly number: number;
-  readonly kind: string;
-  readonly name: string;
-  readonly module: string;
-  readonly location: VdmLocation;
-  readonly counterexample: Readonly<Record<string, string>>;
-  readonly emptyBindings: readonly string[];
-  readonly message: string | null;
-  readonly qualifier: string | null;
-  readonly checkable: boolean;
+export interface Coverage {
+  readonly total: string;
+  readonly tried: number;
+  readonly effective: number;
 }
 
-export type ProofObligation =
-  | (ObligationCommon & { readonly status: Exclude<POStatus, "UNCHECKED"> })
-  | (ObligationCommon & { readonly status: "UNCHECKED"; readonly expression: string; readonly errors: readonly ObligationError[] });
+export type PartialCause =
+  | { readonly kind: "budget" }
+  | { readonly kind: "time" }
+  | { readonly kind: "unevaluable"; readonly message: string };
+
+export type NotRunReason =
+  | { readonly kind: "blocked"; readonly root: string; readonly rule: string }
+  | { readonly kind: "malformed"; readonly errors: readonly ObligationError[] }
+  | { readonly kind: "unsupported"; readonly message: string | null }
+  | { readonly kind: "noCandidates"; readonly names: readonly string[] }
+  | { readonly kind: "unevaluable"; readonly message: string }
+  | { readonly kind: "time" };
+
+export type ObligationAnswer =
+  | { readonly kind: "proved"; readonly by: "types" | "search"; readonly qualifier: string | null }
+  | { readonly kind: "refuted"; readonly counterexample: Readonly<Record<string, string>>; readonly message: string | null }
+  | { readonly kind: "exhausted"; readonly coverage: Coverage }
+  | { readonly kind: "partial"; readonly cause: PartialCause; readonly coverage: Coverage }
+  | { readonly kind: "notRun"; readonly reason: NotRunReason };
+
+export type ProofObligation = ProofQuestion & { readonly answer: ObligationAnswer };
+
+export type ObligationStatus = ObligationAnswer["kind"] | "vacuous";
+
+export const obligationStatus = (answer: ObligationAnswer): ObligationStatus =>
+  answer.kind === "exhausted" && answer.coverage.effective === 0 ? "vacuous" : answer.kind;
+
+export interface Explored {
+  readonly obligations: readonly ProofObligation[];
+  readonly samples: PredicateSamples;
+  readonly initials: InitialStates;
+}
+
+export const blockedObligation = (question: ProofQuestion, blocked: BlockedModule): ProofObligation =>
+  ({ ...question, answer: { kind: "notRun", reason: { kind: "blocked", root: blocked.path.at(-1)!, rule: blocked.reason.rule } } });
 
 interface ObligationsOutput {
   readonly ok?: boolean;
@@ -55,47 +80,62 @@ export interface ObligationOptions {
 
 const ENFORCED: ObligationOptions = { invariants: "enforced", samples: null, timeoutMs: null };
 
-export async function checkObligations(files: readonly string[], checked: ReadonlySet<string> | null, options: ObligationOptions = ENFORCED): Promise<ObligationsResult> {
-  if (files.length === 0) return { kind: "ok", obligations: [] };
-  if (
-    cacheEnabled() &&
-    options.invariants === "enforced" &&
-    options.samples === null &&
-    options.timeoutMs === null &&
-    options.laws === undefined
-  ) {
-    const digest = fileSetDigest(files);
-    if (digest !== null && healthyFileSets.has(digest)) {
-      if (checked !== null && checked.size === 0) return { kind: "ok", obligations: [] };
-      const closures = moduleClosures(files);
-      if (closures !== null) {
-        const selected = checked === null ? closures : closures.filter((c) => checked.has(c.module));
-        if (selected.length === 0) return { kind: "ok", obligations: [] };
-        const parts = await runBatchedClosures<ObligationsOutput>(
-          "obligations",
-          files,
-          selected,
-          DEADLINE_MS,
-          (out, mod) => ({ ok: true, proofObligations: (out.proofObligations ?? []).filter((po) => po.module === mod) }),
-        );
-        if (parts !== null && parts.every((p) => p.proofObligations !== undefined)) {
-          const merged: ProofObligation[] = [];
-          for (const p of parts) {
-            for (const po of p.proofObligations!) merged.push({ ...po, number: merged.length + 1 });
-          }
-          return { kind: "ok", obligations: merged };
-        }
-      }
+const selected = (ready: Explorable, checked: ReadonlySet<string> | null): readonly string[] =>
+  [...ready.modules].filter((m) => checked === null || checked.has(m)).sort();
+
+async function perModule<T extends { readonly ok?: boolean; readonly kind?: "error" }>(
+  cmd: "obligations" | "samples" | "examples" | "loose",
+  ready: Explorable,
+  modules: readonly string[],
+): Promise<readonly T[] | null> {
+  if (!cacheEnabled()) return null;
+  const closures = moduleClosures(ready.files);
+  return closures === null ? null : runBatchedClosures<T>(cmd, closures.filter((c) => modules.includes(c.module)), DEADLINE_MS);
+}
+
+export interface VdmSample {
+  readonly trueCount: number;
+  readonly falseCount: number;
+}
+
+export type PredicateSamples = ReadonlyMap<string, VdmSample>;
+
+export const predicateKey = (module: string, predicate: string): string => `${module}\`${predicate}`;
+
+interface SamplesOutput {
+  readonly ok?: boolean;
+  readonly samples?: readonly { readonly module: string; readonly name: string; readonly sample: VdmSample | null }[];
+  readonly kind?: "error";
+  readonly message?: string;
+}
+
+export async function samplePredicates(ready: Explorable, checked: ReadonlySet<string> | null): Promise<PredicateSamples> {
+  const modules = selected(ready, checked);
+  if (modules.length === 0) return new Map();
+  const parts = await perModule<SamplesOutput>("samples", ready, modules) ?? [await helper<SamplesOutput>(["samples", `--check=${modules.join(",")}`, ...ready.files])];
+  return new Map(parts.flatMap((p) => {
+    if (p.samples === undefined) throw new Error(`VDM predicate sampling failed: ${p.message ?? "specification failed typecheck"}`);
+    return p.samples.flatMap((s) => (s.sample === null ? [] : [[predicateKey(s.module, s.name), s.sample] as const]));
+  }));
+}
+
+export async function checkObligations(ready: Explorable, checked: ReadonlySet<string> | null, options: ObligationOptions = ENFORCED): Promise<ObligationsResult> {
+  const modules = selected(ready, checked);
+  if (modules.length === 0) return { kind: "ok", obligations: [] };
+  if (options.invariants === "enforced" && options.samples === null && options.timeoutMs === null && options.laws === undefined) {
+    const parts = await perModule<ObligationsOutput>("obligations", ready, modules);
+    if (parts !== null && parts.every((p) => p.proofObligations !== undefined)) {
+      return { kind: "ok", obligations: parts.flatMap((p) => p.proofObligations!).map((po, i) => ({ ...po, number: i + 1 })) };
     }
   }
   const out = await helper<ObligationsOutput>([
     "obligations",
-    ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]),
+    `--check=${modules.join(",")}`,
     ...(options.laws === undefined ? [] : [`--laws=${[...options.laws].sort().join(",")}`]),
     ...(options.invariants === "assumed" ? ["--assume-invariants"] : []),
     ...(options.samples === null ? [] : [`--samples=${options.samples}`]),
     ...(options.timeoutMs === null ? [] : [`--timeout=${options.timeoutMs}`]),
-    ...files,
+    ...ready.files,
   ]);
   if (out.kind === "error") return { kind: "failed", diagnostic: diag("compile.vdm", global, null, `VDM PO check failed: ${out.message ?? ""}`) };
   return { kind: "ok", obligations: out.proofObligations ?? [] };
@@ -262,27 +302,20 @@ function parseExampleModule(module: WireExampleModule): ExampleModule {
     : { ...module, functions, skipped: parseExampleSkip(module.skipped) };
 }
 
-export async function contractExamples(files: readonly string[]): Promise<readonly ExampleModule[]> {
-  if (files.length === 0) return [];
-  if (cacheEnabled()) {
-    const digest = fileSetDigest(files);
-    if (digest !== null && healthyFileSets.has(digest)) {
-      const closures = moduleClosures(files);
-      if (closures !== null) {
-        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
-          "examples",
-          files,
-          closures,
-          DEADLINE_MS,
-          (out, mod) => ({ ok: true, modules: (out.modules ?? []).filter((m) => m.name === mod) }),
-        );
-        if (parts !== null && parts.every((p) => p.modules !== undefined)) {
-          return parts.flatMap((p) => p.modules!).map(parseExampleModule);
-        }
-      }
-    }
-  }
-  const out = await helper<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(["examples", ...files]);
+interface ExamplesOutput {
+  readonly ok?: boolean;
+  readonly deadline?: boolean;
+  readonly modules?: readonly WireExampleModule[];
+  readonly kind?: "error";
+  readonly message?: string;
+}
+
+export async function contractExamples(ready: Explorable): Promise<readonly ExampleModule[]> {
+  const modules = selected(ready, null);
+  if (modules.length === 0) return [];
+  const parts = await perModule<ExamplesOutput>("examples", ready, modules);
+  if (parts !== null && parts.every((p) => p.modules !== undefined)) return parts.flatMap((p) => p.modules!).map(parseExampleModule);
+  const out = await helper<ExamplesOutput>(["examples", `--check=${modules.join(",")}`, ...ready.files]);
   if (out.kind === "error" || !out.modules) throw new Error(`VDM example enumeration failed: ${out.message ?? "specification failed typecheck"}`);
   return out.modules.map(parseExampleModule);
 }
@@ -292,38 +325,24 @@ export type LooseResult =
   | { readonly kind: "failed"; readonly diagnostic: Diagnostic }
   | { readonly kind: "deadline"; readonly diagnostic: Diagnostic };
 
-export async function looseExamples(files: readonly string[], checked: ReadonlySet<string> | null, deadlineMs: number): Promise<LooseResult> {
-  if (files.length === 0) return { kind: "ok", modules: [] };
-  if (cacheEnabled() && deadlineMs >= DEADLINE_MS) {
-    const digest = fileSetDigest(files);
-    if (digest !== null && healthyFileSets.has(digest)) {
-      if (checked !== null && checked.size === 0) return { kind: "ok", modules: [] };
-      const closures = moduleClosures(files);
-      if (closures !== null) {
-        const selected = checked === null ? closures : closures.filter((c) => checked.has(c.module));
-        if (selected.length === 0) return { kind: "ok", modules: [] };
-        const parts = await runBatchedClosures<{ ok?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
-          "loose",
-          files,
-          selected,
-          deadlineMs,
-          (out, mod) => ({ ok: true, modules: (out.modules ?? []).filter((m) => m.name === mod) }),
-        );
-        if (parts !== null && parts.every((p) => p.modules !== undefined)) {
-          return { kind: "ok", modules: parts.flatMap((p) => p.modules!).map(parseExampleModule) };
-        }
-      }
+export async function looseExamples(ready: Explorable, checked: ReadonlySet<string> | null, deadlineMs: number): Promise<LooseResult> {
+  const modules = selected(ready, checked);
+  if (modules.length === 0) return { kind: "ok", modules: [] };
+  if (deadlineMs >= DEADLINE_MS) {
+    const parts = await perModule<ExamplesOutput>("loose", ready, modules);
+    if (parts !== null && parts.every((p) => p.modules !== undefined)) {
+      return { kind: "ok", modules: parts.flatMap((p) => p.modules!).map(parseExampleModule) };
     }
   }
   const tightDeadline = deadlineMs < DEADLINE_MS;
   const useBroker = (process.env.SSOT_VDM_SOCKET?.trim().length ?? 0) > 0;
   const args = [
     "loose",
-    ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]),
+    `--check=${modules.join(",")}`,
     ...(tightDeadline ? [`--timeout=${Math.max(1, Math.round(deadlineMs))}`] : []),
-    ...files,
+    ...ready.files,
   ];
-  const run = await runHelper<{ ok?: boolean; deadline?: boolean; modules?: readonly WireExampleModule[]; kind?: "error"; message?: string }>(
+  const run = await runHelper<ExamplesOutput>(
     args,
     tightDeadline && useBroker ? Math.max(deadlineMs + 5_000, 10_000) : deadlineMs,
   );

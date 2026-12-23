@@ -64,7 +64,7 @@ functions
 end empty_alg
 `;
 
-const EXPLODED_CONTRACT = `module wide_box
+const OVER_BUDGET_CONTRACT = `module wide_box
 exports
   types
     Key; Val; Tag; Extra; Out
@@ -128,17 +128,18 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-four-allowed",
     expect: "-",
-    description: "参数个数正好为 4 个且 PO 绑定空间不超限时放行",
+    description: "参数个数正好为 4 个时放行",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/four_alg.vdmsl", find: null, replace: FOUR_PARAM_THEORY }],
-    outputExcludes: ["spec.arity", "po.space-exceeded"],
+    outputExcludes: ["spec.arity"],
   },
   {
     id: "spec-po-space-contract",
-    expect: "po.space-exceeded",
-    description: "4 个参数加返回值导致 PO 绑定笛卡尔积超过 1000000 时跳过枚举并报 po.space-exceeded error",
+    expect: "po.inconclusive",
+    description: "候选输入超过预算时只试一部分，报告总数与已试数，不判为设计错误",
     regen: true,
+    expectPass: true,
     edits: [
       {
         file: "structure/model.c4",
@@ -148,20 +149,21 @@ export const mutations: readonly Mutation[] = [
       {
         file: "contract/wide.vdmsl",
         find: null,
-        replace: EXPLODED_CONTRACT.replaceAll("wide_box", "wide"),
+        replace: OVER_BUDGET_CONTRACT.replaceAll("wide_box", "wide"),
       },
     ],
-    outputIncludes: ["error [vdm/po.space-exceeded] element wide", "EXPLODED", "1280000000 combinations", "EXPLODED="],
-    outputExcludes: ["spec.arity"],
+    outputIncludes: ["info [vdm/po.inconclusive] element wide", "candidate inputs tried", "the candidate space exceeds the search budget", "partial=1"],
+    outputExcludes: ["spec.arity", "[vdm/po.failed]"],
   },
   {
     id: "spec-po-space-empty-binding-allowed",
     expect: "-",
-    description: "存在空候选集绑定的多参数 PO 笛卡尔积为 0，不报 po.space-exceeded",
+    description: "存在空候选集绑定的多参数 PO 没有候选输入，说明没有运行，不判为设计错误",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/empty_alg.vdmsl", find: null, replace: EMPTY_BINDING_THEORY }],
-    outputExcludes: ["po.space-exceeded", "spec.arity"],
+    outputIncludes: ["no candidate value could be generated for"],
+    outputExcludes: ["[vdm/po.failed]", "spec.arity"],
   },
 ];
 
@@ -189,6 +191,33 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(wideFrontier.reason.startsWith("spec.arity:"), wideFrontier.reason);
       checks += 5;
 
+      const blockedDir = join(root, "blocked-case");
+      cpSync(BASE, blockedDir, { recursive: true });
+      mkdirSync(join(blockedDir, "theory"), { recursive: true });
+      writeFileSync(join(blockedDir, "theory", "four_alg.vdmsl"), FOUR_PARAM_THEORY);
+      const ledgerPath = join(blockedDir, "contract", "shop.ledger.vdmsl");
+      writeFileSync(ledgerPath, readFileSync(ledgerPath, "utf8").replace(
+        "end shop_ledger",
+        "functions\n  wide : nat * nat * nat * nat * nat -> nat\n  wide(a, b, c, d, e) == a + b + c + d + e;\nend shop_ledger",
+      ));
+      const blockedCheck = await runSsot(["check", blockedDir]);
+      assert.equal(blockedCheck.code, 1, blockedCheck.out);
+      assert.ok(blockedCheck.out.includes("error [vdm/spec.arity] element shop.ledger"), blockedCheck.out);
+      assert.ok(blockedCheck.out.includes("warning [vdm/po.blocked] element shop.ledger") && blockedCheck.out.includes("because of its own model error: spec.arity"), blockedCheck.out);
+      assert.ok(blockedCheck.out.includes("warning [vdm/po.blocked] element shop.api") && blockedCheck.out.includes("a model error in shop_ledger (shop_api -> shop_ledger): spec.arity"), blockedCheck.out);
+      assert.ok(!/^info \[vdm\/(po\.inconclusive|spec\.loose|hint\.sampled)\] element shop\./m.test(blockedCheck.out), `被阻止的模块不应有推演结论：\n${blockedCheck.out}`);
+      assert.ok(!blockedCheck.out.includes("po.blocked] theory four_alg"), blockedCheck.out);
+      const blockedSite = await buildSite(join(blockedDir, "structure"), "zh");
+      assert.equal(blockedSite.kind, "ok", "有模型错误时仍应构建站点");
+      const { shop_ledger: ledgerPage, shop_api: apiPage, four_alg: freePage } = blockedSite.workbench.contracts;
+      assert.ok(ledgerPage !== undefined && apiPage !== undefined, "被阻止的模块仍应有页面");
+      assert.ok(ledgerPage.blocked?.includes("本模块的模型检查没有通过") && ledgerPage.blocked.includes("spec.arity"), `页面应写明根因：${ledgerPage.blocked}`);
+      assert.ok(apiPage.blocked?.includes("shop_api → shop_ledger"), `页面应写明导入链：${apiPage.blocked}`);
+      assert.ok(ledgerPage.obligations.length > 0 && ledgerPage.obligations.every((o) => o.status === "notRun"), JSON.stringify(ledgerPage.obligations));
+      assert.ok(ledgerPage.operations.length > 0 && ledgerPage.operations.every((o) => o.examples === null), "被阻止的模块不应有操作示例");
+      assert.ok(freePage !== undefined && freePage.blocked === null && freePage.obligations.every((o) => o.status !== "notRun"), "没有关系的模块应照常推演");
+      checks += 13;
+
       const poDir = join(root, "po-case");
       cpSync(BASE, poDir, { recursive: true });
       const modelPath = join(poDir, "structure", "model.c4");
@@ -199,7 +228,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
           "  user = actor 'User'\n  wide = system 'Wide' {\n    box = container 'Box' {\n      #contract\n    }\n  }",
         ) + "\nviews {\n  view wideLayer of wide {\n    include *\n  }\n}\n",
       );
-      writeFileSync(join(poDir, "contract", "wide.box.vdmsl"), EXPLODED_CONTRACT);
+      writeFileSync(join(poDir, "contract", "wide.box.vdmsl"), OVER_BUDGET_CONTRACT);
 
       const genPo = await runSsot(["gen", poDir]);
       assert.equal(genPo.code, 0, genPo.out);
@@ -208,40 +237,36 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       const started = performance.now();
       const firstCheck = await runSsot(["check", poDir]);
       const elapsedMs = performance.now() - started;
-      assert.equal(firstCheck.code, 1, firstCheck.out);
-      assert.ok(elapsedMs < 30_000, `po.space-exceeded should stop before enumeration, took ${Math.round(elapsedMs)}ms`);
-      assert.ok(firstCheck.out.includes("error [vdm/po.space-exceeded] element wide.box"), firstCheck.out);
-      assert.ok(firstCheck.out.includes("1280000000 combinations"), firstCheck.out);
+      assert.equal(firstCheck.code, 0, firstCheck.out);
+      assert.ok(elapsedMs < 30_000, `超预算的义务应按预算停止，实际用了 ${Math.round(elapsedMs)}ms`);
+      assert.ok(firstCheck.out.includes("info [vdm/po.inconclusive] element wide.box"), firstCheck.out);
+      assert.ok(firstCheck.out.includes("the candidate space exceeds the search budget"), firstCheck.out);
       assert.ok(!firstCheck.out.includes("spec.arity"), firstCheck.out);
       checks += 5;
 
       const secondCheck = await runSsot(["check", poDir]);
-      assert.equal(secondCheck.code, 1, secondCheck.out);
-      assert.ok(secondCheck.out.includes("error [vdm/po.space-exceeded] element wide.box"), secondCheck.out);
+      assert.equal(secondCheck.code, 0, secondCheck.out);
+      assert.ok(secondCheck.out.includes("the candidate space exceeds the search budget"), secondCheck.out);
       checks += 2;
 
       const statusPo = await runSsot(["status", poDir]);
       assert.equal(statusPo.code, 0, statusPo.out);
-      const poFrontier = JSON.parse(statusPo.stdout.trim()) as { readonly kind: string; readonly skill: string; readonly target: string; readonly reason: string };
-      assert.equal(poFrontier.kind, "frontier");
-      assert.equal(poFrontier.skill, "ssot-write-contract");
-      assert.equal(poFrontier.target, "wide.box");
-      assert.ok(poFrontier.reason.startsWith("po.space-exceeded:"), poFrontier.reason);
-      checks += 5;
+      assert.ok(statusPo.stdout.startsWith("frontier: none"), `只试了一部分不应成为待修项：${statusPo.stdout}`);
+      checks += 2;
 
       const built = await buildSite(join(poDir, "structure"), "zh");
-      assert.equal(built.kind, "ok", "buildSite 应能构建包含 EXPLODED PO 的站点");
+      assert.equal(built.kind, "ok", "buildSite 应能构建包含超预算义务的站点");
       const wbContract = built.workbench.contracts.wide_box;
       assert.ok(wbContract !== undefined, "workbench 应包含 wide_box 契约");
-      assert.ok(wbContract.obligations.some((po) => po.status === "EXPLODED"), "workbench PO 应保留 EXPLODED 状态");
+      assert.ok(wbContract.obligations.some((po) => po.status === "partial"), "workbench 应标出只试了一部分的义务");
       const wbEl = built.workbench.elements["wide.box"];
       assert.ok(wbEl !== undefined, "workbench 应包含 wide.box 元素");
       assert.equal(wbEl.verification.status, "warning");
-      assert.equal(wbEl.verification.poFailed, 0, "EXPLODED 不应混入 poFailed");
-      assert.ok((wbEl.verification.poExploded ?? 0) > 0, "EXPLODED 应单独计入 poExploded");
+      assert.equal(wbEl.verification.poFailed, 0, "只试了一部分不应计入 poFailed");
+      assert.ok((wbEl.verification.poPartial ?? 0) > 0, "只试了一部分应单独计入 poPartial");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractDiag = built.diagrams.find((d) => d.id === "contract:wide_box");
-      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条搜索超限"), "契约模型应显示 1 条搜索超限");
+      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条只试了一部分"), "契约模型应显示 1 条只试了一部分");
       checks += 9;
 
       return checks;

@@ -1,8 +1,8 @@
 // 契约类型图：一个契约模块的类型定义与状态，各自的结构，以及它们引用到的、别的模块的类型。
 import type { VdmDefinition, VdmProject, VdmType } from "../compile/vdm";
-import type { ProofObligation } from "../explore/vdm";
+import type { Explored } from "../explore/vdm";
 import { assertNever } from "../diag";
-import { type BoxObligation, type BoxPredicate, clauseText, obligationsOf, vdmTypeName } from "./box";
+import { type BoxObligation, type BoxPredicate, clauseText, obligationsOf, sampleOf, vdmTypeName } from "./box";
 
 /** 类型的结构：记录列字段，并列列出各个选项，引号类型是一个值，其余（基本类型、集合、序列、映射、可选、积）写成一个类型式。 */
 export type TypeShape =
@@ -96,12 +96,13 @@ function edgesOf(source: string, d: Named): TypeEdge[] {
   return [...fields].map(([target, via]) => ({ source, target, fields: via }));
 }
 
-function node(module: string, d: Named, obligations: readonly ProofObligation[]): TypeNode {
+function node(module: string, d: Named, { obligations, samples }: Explored): TypeNode {
+  const inv = d.inv === null ? null : { text: clauseText(d.inv), sample: sampleOf(samples, module, `inv_${d.name}`) };
   switch (d.category) {
     case "type":
-      return { id: typeId(module, d.name), module, name: d.name, category: "type", shape: shapeOf(d.type), inv: d.inv === null ? null : { text: clauseText(d.inv), sample: d.invSample }, obligations: obligationsOf(obligations, module, d.name) };
+      return { id: typeId(module, d.name), module, name: d.name, category: "type", shape: shapeOf(d.type), inv, obligations: obligationsOf(obligations, module, d.name) };
     case "state":
-      return { id: typeId(module, d.name), module, name: d.name, category: "state", shape: { kind: "record", fields: d.fields.map((f) => ({ name: f.name, type: vdmTypeName(f.type) })) }, inv: d.inv === null ? null : { text: clauseText(d.inv), sample: d.invSample }, obligations: obligationsOf(obligations, module, d.name) };
+      return { id: typeId(module, d.name), module, name: d.name, category: "state", shape: { kind: "record", fields: d.fields.map((f) => ({ name: f.name, type: vdmTypeName(f.type) })) }, inv, obligations: obligationsOf(obligations, module, d.name) };
     default: return assertNever(d);
   }
 }
@@ -113,7 +114,7 @@ function node(module: string, d: Named, obligations: readonly ProofObligation[])
 export function projectTypes(
   project: VdmProject,
   moduleName: string,
-  obligations: readonly ProofObligation[],
+  explored: Explored,
   element: string = moduleName.replaceAll("_", "."),
 ): TypesDiagram {
   const named = new Map<string, { readonly module: string; readonly definition: Named }>();
@@ -121,7 +122,7 @@ export function projectTypes(
   const module = project.modules.find((m) => m.name === moduleName);
   if (!module) throw new Error(`没有契约模块 ${moduleName}`);
   const own = module.definitions.filter((d): d is Named => d.category === "type" || d.category === "state");
-  const nodes = own.map((d) => node(module.name, d, obligations));
+  const nodes = own.map((d) => node(module.name, d, explored));
   const edges = own.flatMap((d) => edgesOf(typeId(module.name, d.name), d));
   const foreign = new Set<string>([
     ...edges.map((e) => e.target).filter((id) => !id.startsWith(`${module.name}\``)),
@@ -130,7 +131,7 @@ export function projectTypes(
   for (const id of foreign) {
     const found = named.get(id);
     if (!found) throw new Error(`${module.name} 引用的类型 ${id} 在契约里没有定义`);
-    nodes.push(node(found.module, found.definition, obligations));
+    nodes.push(node(found.module, found.definition, explored));
   }
   return { module: module.name, element, nodes, edges };
 }

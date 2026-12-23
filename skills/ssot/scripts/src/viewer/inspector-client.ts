@@ -46,15 +46,16 @@ interface InspectorText {
   readonly explainFresh: string;
   readonly explainStale: string;
   readonly explainMissing: string;
-  readonly poExploded: string;
+  readonly poPartial: string;
+  readonly poUnchecked: string;
   readonly poFailed: string;
   readonly poDefined: string;
   readonly poAllProved: string;
   readonly poSampled: string;
   readonly poCeTitlePre: string;
   readonly poCeTitlePost: string;
-  readonly poExplodedTitlePre: string;
-  readonly poExplodedTitlePost: string;
+  readonly poPartialTitlePre: string;
+  readonly poPartialTitlePost: string;
   readonly counterexample: string;
   readonly kindTheory: string;
   readonly kindElement: string;
@@ -206,15 +207,16 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     explainFresh: uiTerms("zh").common.explainSync.fresh,
     explainStale: "说明待更新",
     explainMissing: uiTerms("zh").common.explainSync.missing,
-    poExploded: `${uiTerms("zh").verification.exploded.label} (`,
+    poPartial: `${uiTerms("zh").verification.partial.label} (`,
+    poUnchecked: `${uiTerms("zh").verification.unchecked.label} (`,
     poFailed: `${uiTerms("zh").verification.failed.label} (`,
     poDefined: uiTerms("zh").verification.none.label,
     poAllProved: `${uiTerms("zh").verification.provable.label} (`,
     poSampled: `${uiTerms("zh").verification.sampled.label} (`,
     poCeTitlePre: "自动核验发现规则冲突（",
     poCeTitlePost: " 处）",
-    poExplodedTitlePre: "搜索范围超限，未发现冲突（",
-    poExplodedTitlePost: " 项）",
+    poPartialTitlePre: "只试了一部分，未发现冲突（",
+    poPartialTitlePost: " 项）",
     counterexample: "冲突反例：",
     kindTheory: uiTerms("zh").modelTree.sharedRules,
     kindElement: "组件",
@@ -364,15 +366,16 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     explainFresh: uiTerms("en").common.explainSync.fresh,
     explainStale: "Note outdated",
     explainMissing: uiTerms("en").common.explainSync.missing,
-    poExploded: `${uiTerms("en").verification.exploded.label} (`,
+    poPartial: `${uiTerms("en").verification.partial.label} (`,
+    poUnchecked: `${uiTerms("en").verification.unchecked.label} (`,
     poFailed: `${uiTerms("en").verification.failed.label} (`,
     poDefined: uiTerms("en").verification.none.label,
     poAllProved: `${uiTerms("en").verification.provable.label} (`,
     poSampled: `${uiTerms("en").verification.sampled.label} (`,
     poCeTitlePre: "Rule conflicts found (",
     poCeTitlePost: ")",
-    poExplodedTitlePre: "Search range exceeded, no conflict found (",
-    poExplodedTitlePost: ")",
+    poPartialTitlePre: "Partly searched, no conflict found (",
+    poPartialTitlePost: ")",
     counterexample: "Counterexample: ",
     kindTheory: uiTerms("en").modelTree.sharedRules,
     kindElement: "Component",
@@ -920,23 +923,26 @@ function createInspectorController(ctx) {
 
   function poSummaryInfo(obligations) {
     var list = obligations || [];
-    var failed = list.filter(function (o) { return o.status === "FAILED"; });
-    var exploded = list.filter(function (o) { return o.status === "EXPLODED" || o.status === "TIMEOUT"; });
-    var provable = list.filter(function (o) { return o.status === "PROVABLE"; });
-    var maybe = list.filter(function (o) { return o.status === "MAYBE"; });
+    var failed = list.filter(function (o) { return o.status === "refuted"; });
+    var partial = list.filter(function (o) { return o.status === "partial"; });
+    var provable = list.filter(function (o) { return o.status === "proved"; });
+    var maybe = list.filter(function (o) { return o.status === "exhausted"; });
     if (failed.length > 0) {
-      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: "${dq(t.poFailed)}" + failed.length + ")", failed: failed, exploded: exploded };
+      return { cls: "insp-chip-danger", dot: "insp-dot-bad", text: "${dq(t.poFailed)}" + failed.length + ")", failed: failed, partial: partial };
     }
-    if (exploded.length > 0) {
-      return { cls: "insp-chip-warn", dot: "insp-dot-warn", text: "${dq(t.poExploded)}" + exploded.length + ")", failed: [], exploded: exploded };
+    if (partial.length > 0) {
+      return { cls: "insp-chip-warn", dot: "insp-dot-warn", text: "${dq(t.poPartial)}" + partial.length + ")", failed: [], partial: partial };
     }
     if (list.length === 0) {
-      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poDefined)}", failed: [], exploded: [] };
+      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poDefined)}", failed: [], partial: [] };
     }
     if (provable.length === list.length) {
-      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poAllProved)}" + provable.length + ")", failed: [], exploded: [] };
+      return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poAllProved)}" + provable.length + ")", failed: [], partial: [] };
     }
-    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poSampled)}" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [], exploded: [] };
+    if (provable.length + maybe.length === 0) {
+      return { cls: "", dot: "insp-dot-muted", text: "${dq(t.poUnchecked)}" + list.length + ")", failed: [], partial: [] };
+    }
+    return { cls: "insp-chip-ok", dot: "insp-dot-ok", text: "${dq(t.poSampled)}" + (provable.length + maybe.length) + "/" + list.length + ")", failed: [], partial: [] };
   }
 
   function formatCounterexample(ce) {
@@ -946,7 +952,7 @@ function createInspectorController(ctx) {
     return keys.map(function (k) { return k + " = " + ce[k]; }).join("${dq(t.listSep)}");
   }
 
-  function renderFailedPOBlock(failedList, explodedList) {
+  function renderFailedPOBlock(failedList, partialList) {
     var parts = [];
     if (failedList && failedList.length > 0) {
       parts.push('<div class="insp-flat-box danger">' +
@@ -961,10 +967,10 @@ function createInspectorController(ctx) {
         }).join("") +
         '</div>');
     }
-    if (explodedList && explodedList.length > 0) {
+    if (partialList && partialList.length > 0) {
       parts.push('<div class="insp-flat-box warn">' +
-        '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-change-ink)">' + icon("warn", 14) + '<span>${sq(t.poExplodedTitlePre)}' + explodedList.length + '${sq(t.poExplodedTitlePost)}</span></div>' +
-        explodedList.map(function (po) {
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:600;color:var(--wb-change-ink)">' + icon("warn", 14) + '<span>${sq(t.poPartialTitlePre)}' + partialList.length + '${sq(t.poPartialTitlePost)}</span></div>' +
+        partialList.map(function (po) {
           return '<div style="display:flex;flex-direction:column;gap:3px">' +
             '<div style="font-size:12.5px;font-weight:600;color:var(--wb-ink)">' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</div>' +
             (po.message ? '<div style="font-size:12px;color:var(--wb-secondary)">' + esc(po.message) + '</div>' : "") +
@@ -1481,7 +1487,7 @@ function createInspectorController(ctx) {
     }
     var allPOs = collectContractPOs(contract);
     var poInfo = poSummaryInfo(allPOs);
-    var topFailedHtml = renderFailedPOBlock(poInfo.failed, poInfo.exploded);
+    var topFailedHtml = (contract.blocked ? '<div class="insp-flat-box warn">' + icon("warn", 14) + '<span>' + esc(contract.blocked) + '</span></div>' : "") + renderFailedPOBlock(poInfo.failed, poInfo.partial);
     var parentMissing = contract.explainStatus === "missing";
     function itemExplainBadge(status) {
       if (!status) return "";
@@ -1601,7 +1607,7 @@ function createInspectorController(ctx) {
             (op.preSample || op.postSample
               ? '<div class="tag-row">' + sampleChip("${dq(t.preSample)}", op.preSample) + sampleChip("${dq(t.postSample)}", op.postSample) + '</div>'
               : "") +
-            renderFailedPOBlock(opPO.failed, opPO.exploded) +
+            renderFailedPOBlock(opPO.failed, opPO.partial) +
             examplePreviewHtml +
             rawFormulaHtml +
           '</div>'

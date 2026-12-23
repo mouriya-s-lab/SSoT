@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
-import { type VdmModule, type VdmProject, compileVdm } from "./compile/vdm";
-import { type ExampleModule, type ProofObligation, checkObligations, contractExamples } from "./explore/vdm";
+import { type VdmModule, type VdmProject, compileVdm, proofQuestions } from "./compile/vdm";
+import { type BlockedModule, admit, blockedRules } from "./explore/gate";
+import { type ExampleModule, type Explored, type ProofObligation, blockedObligation, checkObligations, contractExamples, obligationStatus, samplePredicates } from "./explore/vdm";
 import { type Diagnostic, type Severity, assertNever, global } from "./diag";
 import { type ExplainCoverageSummary, type ExplainQuintInput, resolveExplainedGlossaries } from "./explain";
 import { generateSettled } from "./gen/settle";
@@ -11,7 +12,9 @@ import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import type { Locale } from "./locale";
 import { filesIn } from "./readings";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
-import { explainedInitRules, settleInit } from "./rules/implicit";
+import { arityRules } from "./rules/arity";
+import { bodyRules } from "./rules/body";
+import { implicitRules } from "./rules/implicit";
 import { structureRules } from "./rules/structure";
 import { type BoxDiagram, projectBox } from "./render/box";
 import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c4";
@@ -76,7 +79,8 @@ export type SiteBuild =
 interface Layers {
   readonly project: VdmProject;
   readonly theoryModules: ReadonlySet<string>;
-  readonly obligations: readonly ProofObligation[];
+  readonly explored: Explored;
+  readonly blocked: ReadonlyMap<string, BlockedModule>;
   readonly examples: readonly ExampleModule[];
   readonly modules: readonly QuintModule[];
   readonly variants: VariantNames;
@@ -133,13 +137,13 @@ const SITE_TEXT: { readonly [L in Locale]: SiteText } = {
 };
 
 function withoutVdm(diagnostics: readonly Diagnostic[]): Layers {
-  return { project: { modules: [] }, theoryModules: new Set(), obligations: [], examples: [], modules: [], variants: new Map(), diagnostics, skipReasons: diagnostics.filter(isError) };
+  return { project: { modules: [] }, theoryModules: new Set(), explored: { obligations: [], samples: new Map(), initials: new Map() }, blocked: new Map(), examples: [], modules: [], variants: new Map(), diagnostics, skipReasons: diagnostics.filter(isError) };
 }
 
 async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<string, string>, stage: string): Promise<Layers> {
   const theoryFiles = filesIn(join(root, "theory"), ".vdmsl");
   const vdmFiles = [...theoryFiles, ...filesIn(join(root, "contract"), ".vdmsl")];
-  const compiledVdm = await compileVdm(vdmFiles, () => global, null);
+  const compiledVdm = await compileVdm(vdmFiles, () => global);
   if (compiledVdm.kind === "failed") return withoutVdm(compiledVdm.diagnostics);
   const project = compiledVdm.project;
   const theoryFileSet = new Set(theoryFiles);
@@ -150,11 +154,28 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
   const byName = new Map(project.modules.map((m) => [m.name, m]));
   const importers = theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
   const subjectOf = subjectOfModule(s, theoryModules, importers);
-  const init = settleInit(compiledVdm);
-  const cycles = importCycleRules(project, subjectOf);
-  if (init.explained || cycles.length > 0) return withoutVdm([...init.diagnostics, ...explainedInitRules(init, project, subjectOf), ...cycles]);
-  const { contract, errors: contractErrors } = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
-  const front = [...init.diagnostics, ...contract.diagnostics];
+  const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf)];
+  const admission = await admit(vdmFiles, project, model, subjectOf);
+  const { ready, initials } = admission;
+  const blocked = new Map(admission.blocked.map((b) => [b.module, b]));
+  const explore = async (): Promise<{ readonly kind: "ok"; readonly explored: Explored; readonly examples: readonly ExampleModule[] } | { readonly kind: "failed"; readonly diagnostic: Diagnostic }> => {
+    const [questions, checked, samples, examples] = await Promise.all([proofQuestions(vdmFiles, new Set(blocked.keys())), checkObligations(ready, null), samplePredicates(ready, null), contractExamples(ready)]);
+    if (checked.kind === "failed") return checked;
+    const waiting = questions.map((q, i) => blockedObligation({ ...q, number: checked.obligations.length + i + 1 }, blocked.get(q.module)!));
+    return { kind: "ok", explored: { obligations: [...checked.obligations, ...waiting], samples, initials }, examples };
+  };
+  const checkedModel = [...compiledVdm.diagnostics, ...model, ...admission.diagnostics];
+  if (blocked.size > 0) {
+    const outcome = await explore();
+    if (outcome.kind === "failed") return withoutVdm([...checkedModel, outcome.diagnostic]);
+    return {
+      project, theoryModules, explored: outcome.explored, blocked, examples: outcome.examples, modules: [], variants: new Map(),
+      diagnostics: [...checkedModel, ...blockedRules(admission.blocked, subjectOf)],
+      skipReasons: checkedModel.filter(isError),
+    };
+  }
+  const { contract, errors: contractErrors } = await generateSettled(project, new Set(owner.keys()), subjectOf, initials, theoryModules);
+  const front = [...checkedModel, ...contract.diagnostics];
   const wired = !contract.diagnostics.some(isError);
   let virtual: VirtualStage | undefined;
   const wirings = async (): Promise<readonly QuintCompile[]> => {
@@ -189,13 +210,14 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
     return Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, mapSiteFile, { origins: contract.origins, subjectOf }, contractErrors.length === 0, false, virtual)));
   };
   const unwired: readonly QuintCompile[] = [];
-  const [compiled, checked, examples] = await Promise.all([wired ? wirings() : Promise.resolve(unwired), checkObligations(vdmFiles, null), contractExamples(vdmFiles)]);
-  if (checked.kind === "failed") return withoutVdm([...front, checked.diagnostic]);
+  const [compiled, outcome] = await Promise.all([wired ? wirings() : Promise.resolve(unwired), explore()]);
+  if (outcome.kind === "failed") return withoutVdm([...front, outcome.diagnostic]);
   return {
     project,
     theoryModules,
-    obligations: checked.obligations,
-    examples,
+    explored: outcome.explored,
+    blocked,
+    examples: outcome.examples,
     modules: compiled.flatMap((m) => m.kind === "ok" ? [m.module] : []),
     variants: contract.variants,
     diagnostics: [...front, ...compiled.flatMap((m) => m.diagnostics)],
@@ -268,7 +290,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
           poProvable: 0,
           poMaybe: 0,
           poFailed: 0,
-          poExploded: 0,
+          poPartial: 0,
           wiringModules: [],
           wiringPassCount: 0,
           wiringViolationCount: 0,
@@ -334,7 +356,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
     const stage = lazy.path;
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     const layered = await compileLayers(root, s, owner, stage);
-    const { project, theoryModules, obligations, examples, modules, variants } = layered;
+    const { project, theoryModules, explored, blocked, examples, modules, variants } = layered;
     const diagnostics = [...c4Diagnostics, ...layered.diagnostics];
 
     interface SimulatedWiring {
@@ -389,9 +411,9 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       properties: c.properties,
       participants: c.participants,
     }));
-    const explained = resolveExplainedGlossaries(root, locale, allVdmModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries, theoryModules);
-    const glossaries = explained.vdmGlossaries;
-    const quintGlossaries = explained.quintGlossaries;
+    const guide = resolveExplainedGlossaries(root, locale, allVdmModules, rawGlossaries, quintExplainInputs, rawQuintGlossaries, explored.initials, theoryModules);
+    const glossaries = guide.vdmGlossaries;
+    const quintGlossaries = guide.quintGlossaries;
     const quoteScope = traceQuoteScope(glossaries);
     const contractNames = new Map<string, string>([...glossaries].map(([k, g]) => [k, g.moduleTitle] as const));
 
@@ -412,21 +434,22 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       vdmProject: project,
       owner,
       theoryModules,
-      obligations,
+      explored,
+      blocked,
       examples,
       vdmGlossaries: glossaries,
       quoteScope,
       wirings: wiringInputs,
       diagnostics,
       explain: {
-        itemStatus: explained.itemStatus,
-        coverage: explained.coverage,
-        authoredGherkin: explained.authoredGherkin,
+        itemStatus: guide.itemStatus,
+        coverage: guide.coverage,
+        authoredGherkin: guide.authoredGherkin,
       },
     });
 
     const poStatusByModule = new Map<string, PoSummaryStatus>(
-      allVdmModules.map((m) => [m.name, poSummaryStatusOf(obligations, m.name)] as const),
+      allVdmModules.map((m) => [m.name, poSummaryStatusOf(explored.obligations, m.name)] as const),
     );
     const contractFqns = new Map<string, { readonly module: string; readonly poStatus: PoSummaryStatus }>(
       contractModules.flatMap((m) => {
@@ -456,16 +479,16 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           return el ? [[c.module, el.verification] as const] : [];
         }
         const poTotal = c.obligations.length;
-        const poProvable = c.obligations.filter((o) => o.status === "PROVABLE").length;
-        const poMaybe = c.obligations.filter((o) => o.status === "MAYBE").length;
-        const poFailed = c.obligations.filter((o) => o.status === "FAILED").length;
-        const poExploded = c.obligations.filter((o) => o.status === "EXPLODED" || o.status === "TIMEOUT").length;
+        const poProvable = c.obligations.filter((o) => o.status === "proved").length;
+        const poMaybe = c.obligations.filter((o) => o.status === "exhausted").length;
+        const poFailed = c.obligations.filter((o) => o.status === "refuted").length;
+        const poPartial = c.obligations.filter((o) => o.status === "partial").length;
         const modDiags = diagnostics.filter((d) => d.subject.kind === "theory" && d.subject.module === c.module);
         const diagnosticErrorCount = modDiags.filter((d) => d.severity === "error").length;
         const diagnosticWarningCount = modDiags.filter((d) => d.severity === "warning").length;
         const status = poFailed > 0
           ? "violation"
-          : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+          : poPartial > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
             ? "warning"
             : poProvable > 0 || poMaybe > 0
               ? "verified"
@@ -480,7 +503,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           poProvable,
           poMaybe,
           poFailed,
-          poExploded,
+          poPartial,
           wiringModules: [],
           wiringPassCount: 0,
           wiringViolationCount: 0,
@@ -539,7 +562,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
     }
 
     for (const m of contractModules) {
-      const box = projectBox(m, obligations);
+      const box = projectBox(m, explored);
       const glossary = glossaries.get(m.name)!;
       const example = examples.find((e) => e.name === m.name);
       diagrams.push(contractSummaryEntry(locale, box, glossary));
@@ -550,7 +573,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
     }
 
     for (const m of theoryModuleList) {
-      const box = projectBox(m, obligations, "theory");
+      const box = projectBox(m, explored, "theory");
       const glossary = glossaries.get(m.name)!;
       const example = examples.find((e) => e.name === m.name);
       diagrams.push(theorySummaryEntry(locale, m, box, glossary));
@@ -576,7 +599,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
         }
       }
     }
-    return { kind: "discard", value: { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: explained.coverage } };
+    return { kind: "discard", value: { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: guide.coverage } };
   });
 }
 
@@ -666,11 +689,11 @@ function c4LevelOf(s: Structure, view: C4View): C4LevelTag {
 }
 
 function poSummaryStatusOf(obligations: readonly ProofObligation[], moduleName: string): PoSummaryStatus {
-  const mine = obligations.filter((o) => o.module === moduleName);
-  if (mine.some((o) => o.status === "FAILED")) return "failed";
-  if (mine.some((o) => o.status === "EXPLODED" || o.status === "TIMEOUT")) return "exploded";
-  if (mine.length > 0 && mine.every((o) => o.status === "PROVABLE")) return "provable";
-  if (mine.some((o) => o.status === "PROVABLE" || o.status === "MAYBE")) return "sampled";
+  const mine = obligations.filter((o) => o.module === moduleName).map((o) => obligationStatus(o.answer));
+  if (mine.includes("refuted")) return "failed";
+  if (mine.includes("partial")) return "partial";
+  if (mine.length > 0 && mine.every((status) => status === "proved")) return "provable";
+  if (mine.includes("proved") || mine.includes("exhausted")) return "sampled";
   return "defined";
 }
 

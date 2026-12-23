@@ -5,7 +5,7 @@ import { assertNever } from "../diag";
 import { DATA, jdkTool, vdmClasspath } from "../install";
 import { stripVdmComments } from "../vdm-lex";
 
-const HELPER = join(import.meta.dir, "..", "..", "java", "Vdm.java");
+const HELPERS = ["Vdm.java", "Explore.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
 
 export const DEADLINE_MS = 300_000;
 
@@ -14,7 +14,7 @@ let classes: Promise<string> | null = null;
 async function compileHelper(): Promise<string> {
   const classpath = vdmClasspath();
   const hasher = new Bun.CryptoHasher("sha256");
-  for (const file of [HELPER, ...classpath.split(delimiter)]) hasher.update(await Bun.file(file).arrayBuffer());
+  for (const file of [...HELPERS, ...classpath.split(delimiter)]) hasher.update(await Bun.file(file).arrayBuffer());
   const root = join(DATA, "vdm-classes");
   const dir = join(root, hasher.digest("hex"));
   if (existsSync(dir)) return dir;
@@ -22,8 +22,8 @@ async function compileHelper(): Promise<string> {
   mkdirSync(root, { recursive: true });
   const build = mkdtempSync(join(root, ".build-"));
   try {
-    const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, HELPER], { stdout: "pipe", stderr: "pipe" });
-    if (built.exitCode !== 0) throw new Error(`javac failed to compile Vdm.java (exit ${built.exitCode}): ${built.stderr.toString().trim()}`);
+    const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, ...HELPERS], { stdout: "pipe", stderr: "pipe" });
+    if (built.exitCode !== 0) throw new Error(`javac failed to compile the VDM helper (exit ${built.exitCode}): ${built.stderr.toString().trim()}`);
     try {
       renameSync(build, dir);
     } catch (e) {
@@ -647,8 +647,8 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
 
 export type HelperRun<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: "deadline" };
 
-const CACHEABLE_VDM_COMMANDS: ReadonlySet<string> = new Set(["project", "obligations", "loose", "examples", "eval"]);
-const COMMENT_INVARIANT_COMMANDS: ReadonlySet<string> = new Set(["project", "obligations", "loose", "eval"]);
+const CACHEABLE_VDM_COMMANDS: ReadonlySet<string> = new Set(["project", "init", "questions", "obligations", "samples", "loose", "examples", "eval"]);
+const COMMENT_INVARIANT_COMMANDS: ReadonlySet<string> = new Set(["project", "init", "questions", "obligations", "samples", "loose", "eval"]);
 
 interface NormalizedVdmFile {
   readonly canonical: string;
@@ -1029,12 +1029,11 @@ export function moduleClosures(files: readonly string[]): readonly ModuleClosure
   }
   return closures;
 }
+
 export async function runBatchedClosures<T extends { readonly ok?: boolean; readonly kind?: "error" }>(
-  cmd: "obligations" | "examples" | "loose",
-  _files: readonly string[],
+  cmd: "obligations" | "samples" | "examples" | "loose",
   closures: readonly ModuleClosure[],
   deadlineMs: number,
-  _sliceForModule: (out: T, module: string) => T,
 ): Promise<readonly T[] | null> {
   const order = closures.map((_, i) => i).sort((a, b) => closures[b]!.files.length - closures[a]!.files.length);
   const parts = new Array<HelperRun<T>>(closures.length);

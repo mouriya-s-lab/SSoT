@@ -20,7 +20,7 @@ import { projectC4Scene, projectLayersScene } from "../../scripts/src/render/sce
 import type { Drill } from "../../scripts/src/render/drill";
 import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4DiagramNode } from "../../scripts/src/render/c4";
-import { type ExampleValue, type ProofObligation, contractExamples } from "../../scripts/src/explore/vdm";
+import { type ExampleValue, type ObligationAnswer, type ProofObligation, contractExamples } from "../../scripts/src/explore/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
 import { extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
@@ -30,6 +30,7 @@ import { projectViewer } from "../../scripts/src/viewer";
 import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import type { WorkbenchTrace } from "../../scripts/src/viewer/types";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
+import { NOT_EXPLORED, admitted } from "../admission";
 import { type Verdict, guarded } from "../verdict";
 
 import { runSsot } from "../cli-exec";
@@ -39,7 +40,7 @@ import { runSsot } from "../cli-exec";
  * 新身份标出；条款保留源码写法（含 `~`）；不变式的绑定名换回字段名。
  */
 async function verifyExamples(fixture: string): Promise<void> {
-  const [module] = await contractExamples([join(fixture, "contract", "shop.holds.vdmsl")]);
+  const [module] = await contractExamples((await admitted([join(fixture, "contract", "shop.holds.vdmsl")])).ready);
   assert.ok(module !== undefined && module.skipped === null, `例子枚举失败：${module?.skipped}`);
   const d = projectExamples("zh", module);
   const port = (name: string) => {
@@ -245,7 +246,7 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
   const [core, partner] = [drawn("core"), drawn("partner")];
   assert.ok(core.x + core.width <= partner.x || partner.x + partner.width <= core.x || core.y + core.height <= partner.y || partner.y + partner.height <= core.y, "core 与 partner 两个框重叠");
 
-  const contracts = await compileVdm(["shop.api.vdmsl", "shop.ledger.vdmsl"].map((f) => join(fixture, "..", "base", "contract", f)), () => global, new Set());
+  const contracts = await compileVdm(["shop.api.vdmsl", "shop.ledger.vdmsl"].map((f) => join(fixture, "..", "base", "contract", f)), () => global);
   assert.equal(contracts.kind, "ok", contracts.diagnostics.map(format).join("\n"));
   assert.deepEqual(projectLayers(c4.structure, contracts.project, elementOfModule(c4.structure)), {
     modules: [
@@ -405,9 +406,9 @@ function verifyRouting(): void {
 function verifyVdmViews(): void {
   const at = { file: "a.vdmsl", module: "a", line: 1, col: 1 };
   const ref = (module: string, name: string): VdmType => ({ kind: "ref", module, name });
-  const typeDef = (name: string, type: VdmType): VdmDefinition => ({ category: "type", name, location: at, type, inv: null, invSample: null });
+  const typeDef = (name: string, type: VdmType): VdmDefinition => ({ category: "type", name, location: at, type, inv: null, invSource: null });
   const op = (name: string, ext: { rd: string[]; wr: string[] } | null, reads: string[], writes: string[]): VdmDefinition =>
-    ({ category: "operation", kind: "implicit", name, location: at, params: [], result: { name: null, type: { kind: "void" } }, pre: null, post: null, imperative: [], preSample: null, postSample: null, ext, reads, writes });
+    ({ category: "operation", kind: "implicit", name, location: at, params: [], result: { name: null, type: { kind: "void" } }, pre: null, post: null, imperative: [], ext, reads, writes });
   const base = { location: at, exports: [{ kind: "all" } as const], references: [], fieldReads: [] };
   const b: VdmModule = { ...base, name: "b", file: "b.vdmsl", imports: [], definitions: [typeDef("T", { kind: "token" }), typeDef("Imported", { kind: "nat" }), typeDef("Unused", { kind: "nat" })] };
   const a: VdmModule = {
@@ -421,12 +422,12 @@ function verifyVdmViews(): void {
         { name: "z", type: { kind: "map", from: ref("a", "A"), to: ref("b", "T") } },
       ] }),
       typeDef("U", { kind: "union", types: [{ kind: "quote", value: "X" }, ref("a", "R")] }),
-      { category: "state", name: "S", location: at, fields: [{ name: "n", type: ref("a", "A") }, { name: "m", type: { kind: "nat" } }], inv: null, init: null, invReads: [], invSample: null, initial: null },
+      { category: "state", name: "S", location: at, fields: [{ name: "n", type: ref("a", "A") }, { name: "m", type: { kind: "nat" } }], inv: null, init: null, invSource: null, invReads: [] },
       op("both", { rd: ["n", "m"], wr: ["m"] }, [], []),
       op("derived", null, ["n"], ["m"]),
     ],
   };
-  const types = projectTypes({ modules: [a, b] }, "a", []);
+  const types = projectTypes({ modules: [a, b] }, "a", NOT_EXPLORED);
   // 同一目标的多个字段并成一条线；自引用不成线；非记录的引用没有字段名；引入的类型画出来并带来源模块，没被引用也画。
   assert.deepEqual(types.edges, [
     { source: "a`R", target: "b`T", fields: ["x", "z"] },
@@ -439,7 +440,7 @@ function verifyVdmViews(): void {
     ["b`T", "b", "type", "alias"], ["b`Imported", "b", "type", "alias"],
   ]);
   assert.deepEqual(types.nodes.find((n) => n.id === "a`U")!.shape, { kind: "union", alternatives: ["<X>", "R"] });
-  assert.throws(() => projectTypes({ modules: [a] }, "a", []), /b`T/);
+  assert.throws(() => projectTypes({ modules: [a] }, "a", NOT_EXPLORED), /b`T/);
 
   const table = projectAccess(a);
   // ext 子句优先；没有 ext 子句的操作按体求出的读写；写覆盖读。
@@ -457,7 +458,7 @@ function verifyVdmViews(): void {
 async function verifyPlainAndHtml(fixture: string): Promise<void> {
   const exampleInv = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.inventory.vdmsl");
   const exampleLedger = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.ledger.vdmsl");
-  const compiled = await compileVdm([exampleInv, exampleLedger], () => global, new Set());
+  const compiled = await compileVdm([exampleInv, exampleLedger], () => global);
   assert.equal(compiled.kind, "ok", compiled.diagnostics.map(format).join("\n"));
   if (compiled.kind !== "ok") throw new Error("example VDM compile failed");
   const invMod = compiled.project.modules.find((m) => m.name === "checkout_inventory")!;
@@ -664,10 +665,10 @@ types
   A_B = <C> | <E>;
 end inventory
 `);
-  const vdm = await compileVdm([file], () => global, new Set());
+  const vdm = await compileVdm([file], () => global);
   assert.equal(vdm.kind, "ok", vdm.diagnostics.map(format).join("\n"));
   if (vdm.kind !== "ok") throw new Error("variant VDM fixture compilation failed");
-  const { variants } = generateContract(vdm.project, new Set(["inventory"]), () => global);
+  const { variants } = generateContract(vdm.project, new Set(["inventory"]), () => global, (await admitted([file])).initials);
   const unit: ItfValue = { t: "tup", items: [] };
   const payload: ItfValue = { t: "rec", fields: new Map([["id", { t: "str", v: "h1" }]]) };
   assert.equal(itfText({ t: "variant", tag: "Err_Not_Found", value: unit }, variants), "Not_Found");
@@ -899,7 +900,7 @@ ${local ? `types
   post r = <Done>;
 end shop_api
 `);
-  const compiled = await compileVdm(["shop.api.vdmsl", "shop.reports.vdmsl", "shop.ledger.vdmsl"].map(f => join(dir, f)), () => global, null);
+  const compiled = await compileVdm(["shop.api.vdmsl", "shop.reports.vdmsl", "shop.ledger.vdmsl"].map(f => join(dir, f)), () => global);
   if (compiled.kind !== "ok") throw new Error(compiled.diagnostics.map(format).join("\n"));
   const modules = compiled.project.modules;
   const glossaries = resolveVdmGlossaries(modules, new Map(modules.map(m => [m.name, extractVdmGlossary(m, null)])));
@@ -961,14 +962,18 @@ export async function verifyRenderProjections(): Promise<number> {
   const fixture = join(import.meta.dir, "..", "render");
   const stage = scratchDir("ssot-render-fixture-");
   try {
-    const vdm = await compileVdm([join(fixture, "contract", "shop.worker.vdmsl")], () => global, new Set());
+    const vdm = await compileVdm([join(fixture, "contract", "shop.worker.vdmsl")], () => global);
     assert.equal(vdm.kind, "ok", vdm.diagnostics.map(format).join("\n"));
     if (vdm.kind !== "ok") throw new Error("VDM fixture compilation failed");
     const module = vdm.project.modules[0]!;
     // 义务按名字的第一段归属：`increment; post_increment` 归 increment，`Store` 归状态，别的模块的同名义务不算。
-    const po = (number: number, name: string, status: Exclude<ProofObligation["status"], "UNCHECKED">, owner = "shop_worker"): ProofObligation =>
-      ({ number, kind: "TOTAL_FUNCTION", name, module: owner, status, location: { file: "f", module: owner, line: 1, col: 1 }, counterexample: {}, emptyBindings: [], message: null, qualifier: null, checkable: true });
-    const box = projectBox(module, [po(1, "Store", "PROVABLE"), po(2, "increment; post_increment", "MAYBE"), po(3, "increment", "FAILED"), po(4, "increment", "PROVABLE", "other")]);
+    const proved: ObligationAnswer = { kind: "proved", by: "search", qualifier: null };
+    const exhausted: ObligationAnswer = { kind: "exhausted", coverage: { total: "3", tried: 3, effective: 2 } };
+    const refuted: ObligationAnswer = { kind: "refuted", counterexample: {}, message: null };
+    const po = (number: number, name: string, answer: ObligationAnswer, owner = "shop_worker"): ProofObligation =>
+      ({ number, kind: "TOTAL_FUNCTION", name, module: owner, answer, location: { file: "f", module: owner, line: 1, col: 1 }, expression: "true", uncovered: [] });
+    const { initials } = await admitted([join(fixture, "contract", "shop.worker.vdmsl")]);
+    const box = projectBox(module, { ...NOT_EXPLORED, initials, obligations: [po(1, "Store", proved), po(2, "increment; post_increment", exhausted), po(3, "increment", refuted), po(4, "increment", proved, "other")] });
     assert.deepEqual(box, {
       module: "shop_worker", element: "shop.worker",
       ports: [
@@ -976,18 +981,18 @@ export async function verifyRenderProjections(): Promise<number> {
         {
           name: "increment", kind: "operation", inputs: ["nat"], output: "nat", ext: { rd: [], wr: ["count"] }, pre: null,
           post: { text: "(count = (count~ + n)) and (result = count)", sample: null },
-          obligations: [{ number: 2, kind: "TOTAL_FUNCTION", status: "MAYBE" }, { number: 3, kind: "TOTAL_FUNCTION", status: "FAILED" }],
+          obligations: [{ number: 2, kind: "TOTAL_FUNCTION", status: "exhausted" }, { number: 3, kind: "TOTAL_FUNCTION", status: "refuted" }],
         },
       ],
-      state: { name: "Store", fields: ["count: nat"], inv: null, init: { clause: "s == s = mk_Store(0)", value: "mk_Store(0)" }, obligations: [{ number: 1, kind: "TOTAL_FUNCTION", status: "PROVABLE" }] },
+      state: { name: "Store", fields: ["count: nat"], inv: null, init: { clause: "s == s = mk_Store(0)", value: "mk_Store(0)" }, obligations: [{ number: 1, kind: "TOTAL_FUNCTION", status: "proved" }] },
     });
     assert.equal(vdmTypeName({ kind: "map", from: { kind: "ref", module: "shop_worker", name: "Input" }, to: { kind: "optional", type: { kind: "union", types: [{ kind: "quote", value: "Yes" }, { kind: "quote", value: "No" }] } } }), "map Input to [<Yes> | <No>]");
     assert.equal(vdmTypeName({ kind: "seq", element: { kind: "product", types: [{ kind: "nat" }, { kind: "bool" }] } }), "seq of (nat * bool)");
     assert.equal(vdmTypeName({ kind: "function", partial: false, params: [{ kind: "token" }], result: { kind: "set", element: { kind: "char" } } }), "(token +> set of char)");
-    assert.equal(projectBox({ ...module, exports: [{ kind: "all" }] }, []).ports.some((port) => port.name === "hidden"), true);
-    assert.equal(projectBox({ ...module, definitions: module.definitions.filter((def) => def.category !== "state") }, []).state, null);
+    assert.equal(projectBox({ ...module, exports: [{ kind: "all" }] }, NOT_EXPLORED).ports.some((port) => port.name === "hidden"), true);
+    assert.equal(projectBox({ ...module, definitions: module.definitions.filter((def) => def.category !== "state") }, NOT_EXPLORED).state, null);
 
-    const generated = generateContract(vdm.project, new Set([module.name]), () => global);
+    const generated = generateContract(vdm.project, new Set([module.name]), () => global, initials);
     assert.deepEqual(generated.diagnostics, []);
     mkdirSync(join(stage, ".gen"));
     mkdirSync(join(stage, "work"));

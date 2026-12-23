@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join } from "node:path";
 import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { compileVdm } from "../../scripts/src/compile/vdm";
-import { contractExamples } from "../../scripts/src/explore/vdm";
+import { contractExamples, predicateKey, samplePredicates } from "../../scripts/src/explore/vdm";
 import { diag, global, theory } from "../../scripts/src/diag";
 import {
   type ExplainReport,
@@ -18,6 +18,7 @@ import { projectLayers } from "../../scripts/src/render/layers";
 import { projectLayersScene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
 import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 import { projectViewer } from "../../scripts/src/viewer";
 import type { Edit } from "../mutations";
@@ -1413,7 +1414,7 @@ functions
 end poly_check
 `,
     );
-    const compiled = await compileVdm([polyFile], () => global, null);
+    const compiled = await compileVdm([polyFile], () => global);
     assert.equal(compiled.kind, "ok", `compileVdm failed: ${JSON.stringify(compiled)}`);
     checks++;
     const polyMod = compiled.project.modules.find((m) => m.name === "poly_check");
@@ -1421,8 +1422,9 @@ end poly_check
     const polyIdDef = polyMod.definitions.find((d) => d.category === "function" && d.name === "polyId");
     assert.ok(polyIdDef && polyIdDef.category === "function");
     assert.deepEqual(polyIdDef.typeParams, ["A"]);
-    assert.equal(polyIdDef.preSample, null);
-    assert.equal(polyIdDef.postSample, null);
+    const polySamples = await samplePredicates((await admitted([polyFile])).ready, null);
+    assert.equal(polySamples.has(predicateKey("poly_check", "pre_polyId")), false);
+    assert.equal(polySamples.has(predicateKey("poly_check", "post_polyId")), false);
     checks += 3;
     const polyPairDef = polyMod.definitions.find((d) => d.category === "function" && d.name === "polyPair");
     assert.ok(polyPairDef && polyPairDef.category === "function");
@@ -1478,7 +1480,7 @@ operations
 end rec_op_box
 `,
     );
-    const examples = await contractExamples([recTheory, recBoxState, recBoxOp]);
+    const examples = await contractExamples((await admitted([recTheory, recBoxState, recBoxOp])).ready);
     const stateEx = examples.find((m) => m.name === "rec_state_box");
     assert.ok(stateEx && stateEx.skipped !== null && stateEx.skipped.kind === "recursiveType", `expected skipped recursive state box, got ${JSON.stringify(stateEx)}`);
     checks++;
@@ -1570,7 +1572,7 @@ functions
 end facts_consumer
 `,
     );
-    const factsCompiled = await compileVdm([aliasFile, polyRefFile, consumerFile], () => global, null);
+    const factsCompiled = await compileVdm([aliasFile, polyRefFile, consumerFile], () => global);
     assert.equal(factsCompiled.kind, "ok", `facts compileVdm failed: ${JSON.stringify(factsCompiled)}`);
     const consumerMod = factsCompiled.project.modules.find((m) => m.name === "facts_consumer");
     assert.ok(consumerMod, "missing facts_consumer module");
@@ -1757,7 +1759,6 @@ export async function verifyTheoryRender(): Promise<number> {
       compileVdm(
         [join(withTheory, "theory", "calc_alg.vdmsl"), join(withTheory, LEDGER), join(withTheory, API)],
         () => global,
-        null,
       ),
     ]);
     assert.equal(c4T.kind, "ok");
@@ -1857,7 +1858,7 @@ export async function verifyTheoryRender(): Promise<number> {
     cpSync(BASE_DIR, noTheory, { recursive: true });
     const [c4Plain, vdmPlain] = await Promise.all([
       compileLikeC4(join(noTheory, "structure")),
-      compileVdm([join(noTheory, LEDGER), join(noTheory, API)], () => global, null),
+      compileVdm([join(noTheory, LEDGER), join(noTheory, API)], () => global),
     ]);
     assert.equal(c4Plain.kind, "ok");
     assert.equal(vdmPlain.kind, "ok");

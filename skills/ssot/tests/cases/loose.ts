@@ -237,7 +237,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "po-unchecked",
     expect: "po.inconclusive",
-    description: "证明义务自身有类型错误而未被 QuickCheck 检查时，po.inconclusive 带出 UNCHECKED 与该义务的错误位置与原文",
+    description: "证明义务自身有类型错误而没有运行时，po.inconclusive 说明这是工具限制，并带出该义务的错误位置与原文",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  keep = system 'Keep' {\n    #contract\n  }" },
       { file: "theory/ids.vdmsl", find: null, replace: "module ids\nexports\n  types Ref\ndefinitions\ntypes\n  Ref = token;\nend ids\n" },
@@ -272,13 +272,12 @@ end keep
     outputIncludes: [
       "info [vdm/po.inconclusive] element keep @",
       "keep.vdmsl:16:3",
-      "keep`take (OP_SATISFIABILITY): UNCHECKED",
-      "not checkable",
-      "PO has errors",
+      "keep`take (OP_SATISFIABILITY): not run",
+      "tool limitation and not a design error",
       "2336",
       "POG: Unable to resolve type name 'Ref'",
       "QuickCheck: ",
-      "UNCHECKED=1",
+      "notRun=1",
     ],
     outputExcludes: ["[vdm/po.failed]"],
   },

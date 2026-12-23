@@ -1,5 +1,5 @@
-import type { VdmClause, VdmModule, VdmSample, VdmType, VdmValue } from "../compile/vdm";
-import type { POStatus, ProofObligation } from "../explore/vdm";
+import type { VdmClause, VdmModule, VdmType, VdmValue } from "../compile/vdm";
+import { type Explored, type ObligationStatus, type PredicateSamples, type ProofObligation, type VdmSample, obligationStatus, predicateKey } from "../explore/vdm";
 import { assertNever } from "../diag";
 
 /** 归到一个端口、状态或类型的一条证明义务。 */
@@ -7,7 +7,7 @@ export interface BoxObligation {
   readonly number: number;
   /** VDMJ 的义务种类，如 OP_SATISFIABILITY。 */
   readonly kind: string;
-  readonly status: POStatus;
+  readonly status: ObligationStatus;
 }
 
 /** pre 或 post：文本与它在 QuickCheck 采样上的取值计数（没有采样时为 null）。 */
@@ -112,12 +112,14 @@ export const clauseText = (clause: VdmClause): string => `${clause.pattern} == $
 export function obligationsOf(obligations: readonly ProofObligation[], module: string, name: string): BoxObligation[] {
   return obligations
     .filter((o) => o.module === module && o.name.split(";")[0]!.trim() === name)
-    .map((o) => ({ number: o.number, kind: o.kind, status: o.status }));
+    .map((o) => ({ number: o.number, kind: o.kind, status: obligationStatus(o.answer) }));
 }
+
+export const sampleOf = (samples: PredicateSamples, module: string, predicate: string): VdmSample | null => samples.get(predicateKey(module, predicate)) ?? null;
 
 export function projectBox(
   module: VdmModule,
-  obligations: readonly ProofObligation[],
+  { obligations, samples, initials }: Explored,
   element: string = module.name.replaceAll("_", "."),
 ): BoxDiagram {
   const all = module.exports.some((entry) => entry.kind === "all");
@@ -132,13 +134,14 @@ export function projectBox(
         name: definition.name, kind: definition.category,
         ...(typeParams !== undefined ? { typeParams } : {}),
         inputs: definition.params.map((param) => vdmTypeName(param.type)), output: vdmTypeName(definition.result.type), ext: definition.ext,
-        pre: definition.pre === null ? null : { text: bareExpression(definition.pre), sample: definition.preSample },
-        post: definition.post === null ? null : { text: bareExpression(definition.post), sample: definition.postSample },
+        pre: definition.pre === null ? null : { text: bareExpression(definition.pre), sample: sampleOf(samples, module.name, `pre_${definition.name}`) },
+        post: definition.post === null ? null : { text: bareExpression(definition.post), sample: sampleOf(samples, module.name, `post_${definition.name}`) },
         obligations: obligationsOf(obligations, module.name, definition.name),
       });
     }
   }
   const state = module.definitions.find((definition) => definition.category === "state");
+  const initial = initials.get(module.name);
   return {
     module: module.name,
     element,
@@ -147,8 +150,8 @@ export function projectBox(
       ? {
           name: state.name,
           fields: state.fields.map((field) => `${field.name}: ${vdmTypeName(field.type)}`),
-          inv: state.inv === null ? null : { text: clauseText(state.inv), sample: state.invSample },
-          init: state.init === null ? null : { clause: clauseText(state.init), value: state.initial === null ? null : vdmValueText(state.initial) },
+          inv: state.inv === null ? null : { text: clauseText(state.inv), sample: sampleOf(samples, module.name, `inv_${state.name}`) },
+          init: state.init === null ? null : { clause: clauseText(state.init), value: initial === undefined ? null : vdmValueText(initial) },
           obligations: obligationsOf(obligations, module.name, state.name),
         }
       : null,

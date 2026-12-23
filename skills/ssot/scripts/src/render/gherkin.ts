@@ -85,7 +85,8 @@ interface GherkinText {
   readonly typeWhen: string;
   readonly typeThen: (inv: string) => string;
   readonly lawFailed: (count: number) => string;
-  readonly lawExploded: (count: number) => string;
+  readonly lawPartial: (count: number) => string;
+  readonly lawUnchecked: string;
   readonly lawProved: (count: number) => string;
   readonly lawSampled: string;
   readonly lawNone: string;
@@ -119,7 +120,8 @@ const enQuoted = (text: string): string => `“${text}”`;
 function zhLawTags(state: PoVerificationState): readonly string[] {
   switch (state) {
     case "failed": return ["通用恒等规则", "发现冲突反例"];
-    case "exploded": return ["通用恒等规则", "搜索范围超限"];
+    case "partial": return ["通用恒等规则", "只试了一部分"];
+    case "unchecked": return ["通用恒等规则", "没有核验结果"];
     case "provable": return ["通用恒等规则", "全部逻辑证毕"];
     case "sampled": return ["通用恒等规则", "抽样核验通过"];
     case "none": return ["通用恒等规则", "无需额外核验"];
@@ -130,7 +132,8 @@ function zhLawTags(state: PoVerificationState): readonly string[] {
 function enLawTags(state: PoVerificationState): readonly string[] {
   switch (state) {
     case "failed": return ["always-true-rule", "conflict-found"];
-    case "exploded": return ["always-true-rule", "search-range-exceeded"];
+    case "partial": return ["always-true-rule", "partly-searched"];
+    case "unchecked": return ["always-true-rule", "not-checked"];
     case "provable": return ["always-true-rule", "fully-verified"];
     case "sampled": return ["always-true-rule", "sampled-passed"];
     case "none": return ["always-true-rule", "no-extra-checks"];
@@ -212,7 +215,8 @@ const TEXT: { readonly [L in Locale]: GherkinText } = {
     typeWhen: "校验取值规则",
     typeThen: (inv) => `必须满足：${inv}`,
     lawFailed: (count) => `发现冲突反例（${count} 项）`,
-    lawExploded: (count) => `搜索范围超限（未发现冲突，${count} 项）`,
+    lawPartial: (count) => `只试了一部分（未发现冲突，${count} 项）`,
+    lawUnchecked: "没有核验结果",
     lawProved: (count) => `全部逻辑证毕（${count} 项）`,
     lawSampled: "抽样核验通过",
     lawNone: "无需额外核验",
@@ -313,7 +317,8 @@ const TEXT: { readonly [L in Locale]: GherkinText } = {
     typeWhen: "its value rules are checked",
     typeThen: (inv) => `it must satisfy: ${inv}`,
     lawFailed: (count) => `conflict counterexamples found (${count})`,
-    lawExploded: (count) => `search range exceeded (no conflict found, ${count})`,
+    lawPartial: (count) => `partly searched (no conflict found, ${count})`,
+    lawUnchecked: "not checked",
     lawProved: (count) => `fully verified (${count})`,
     lawSampled: "sampled checks passed",
     lawNone: "no extra checks needed",
@@ -732,9 +737,11 @@ export function deriveContractGherkin(
 function formatLawStatus(t: GherkinText, state: PoVerificationState, obligations: readonly { readonly status: string }[]): string {
   switch (state) {
     case "failed":
-      return t.lawFailed(obligations.filter((o) => o.status === "FAILED").length);
-    case "exploded":
-      return t.lawExploded(obligations.filter((o) => o.status === "EXPLODED" || o.status === "TIMEOUT").length);
+      return t.lawFailed(obligations.filter((o) => o.status === "refuted").length);
+    case "partial":
+      return t.lawPartial(obligations.filter((o) => o.status === "partial").length);
+    case "unchecked":
+      return t.lawUnchecked;
     case "provable":
       return t.lawProved(obligations.length);
     case "sampled":

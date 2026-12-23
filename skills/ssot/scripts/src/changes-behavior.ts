@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { compileLikeC4 } from "./compile/likec4";
 import { type VirtualStage, compileBehavior } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
+import type { InitialStates } from "./evaluate";
 import { generateContract } from "./gen/contract";
 import { elementOfModule, subjectOfModule, theoryImporters } from "./model";
 import { withLazyTempDir } from "./tempdir";
@@ -15,7 +16,7 @@ const QUINT_NOISE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"/g;
 
 const stripQuintNoise = (text: string): string => text.replace(QUINT_NOISE, " ");
 
-async function resolveBehavior(root: string, project: VdmProject, files: readonly string[]): Promise<ReadonlyMap<string, BehaviorUse>> {
+async function resolveBehavior(root: string, project: VdmProject, initials: InitialStates, files: readonly string[]): Promise<ReadonlyMap<string, BehaviorUse>> {
   const c4 = await compileLikeC4(join(root, "structure"));
   if (c4.kind === "failed") return new Map();
   const structure = c4.structure;
@@ -26,7 +27,7 @@ async function resolveBehavior(root: string, project: VdmProject, files: readonl
   const byName = new Map(project.modules.map((m) => [m.name, m]));
   const importers = theoryImporters(structure, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
   const subjectOf = subjectOfModule(structure, theoryModules, importers);
-  const contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
+  const contract = generateContract(project, new Set(owner.keys()), subjectOf, initials, theoryModules);
   if (contract.diagnostics.some((d) => d.severity === "error")) return new Map();
   const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
   return withLazyTempDir<ReadonlyMap<string, BehaviorUse>>("/tmp/ssot-changes-behavior-", async (lazy) => {
@@ -66,10 +67,10 @@ async function resolveBehavior(root: string, project: VdmProject, files: readonl
   });
 }
 
-export async function behaviorUses(root: string, project: VdmProject): Promise<readonly BehaviorUse[]> {
+export async function behaviorUses(root: string, project: VdmProject, initials: InitialStates): Promise<readonly BehaviorUse[]> {
   const dir = join(root, "behavior");
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".qnt")).sort() : [];
   if (files.length === 0) return [];
-  const resolved = await resolveBehavior(root, project, files);
+  const resolved = await resolveBehavior(root, project, initials, files);
   return files.map((f): BehaviorUse => resolved.get(f) ?? { kind: "text", name: basename(f, ".qnt"), text: stripQuintNoise(readFileSync(join(dir, f), "utf8")) });
 }

@@ -6,6 +6,7 @@ import { scratchDir } from "../git-scratch";
 const HOLDS = join(import.meta.dir, "..", "render", "contract", "shop.holds.vdmsl");
 const VDM = join(import.meta.dir, "..", "..", "scripts", "src", "explore", "vdm.ts");
 const SITE = join(import.meta.dir, "..", "..", "scripts", "src", "site.ts");
+const ADMISSION = join(import.meta.dir, "..", "admission.ts");
 
 const DESIGN_C4 = `specification {
   element system { notation 'Software System' }
@@ -35,7 +36,8 @@ views {
 const PROBE = `import { join } from "node:path";
 
 const { contractExamples } = await import(process.env.PROBE_VDM!);
-const modules = await contractExamples([process.env.PROBE_FILE!]);
+const { admitted } = await import(process.env.PROBE_ADMISSION!);
+const modules = await contractExamples((await admitted([process.env.PROBE_FILE!])).ready);
 const { buildSite } = await import(process.env.PROBE_SITE!);
 const site = await buildSite(join(process.env.PROBE_DESIGN!, "structure"), "zh");
 if (site.kind !== "ok") throw new Error(JSON.stringify(site.diagnostics));
@@ -53,7 +55,7 @@ interface ProbeResult {
 
 async function probe(script: string, design: string, locale: string): Promise<ProbeResult> {
   const { LANG: _lang, LANGUAGE: _language, JAVA_TOOL_OPTIONS: _javaToolOptions, _JAVA_OPTIONS: _javaOptions, SSOT_VDM_SOCKET: _vdmSocket, ...rest } = process.env;
-  const env = { ...rest, SSOT_NO_CACHE: "1", LC_ALL: locale, PROBE_FILE: HOLDS, PROBE_DESIGN: design, PROBE_VDM: VDM, PROBE_SITE: SITE };
+  const env = { ...rest, SSOT_NO_CACHE: "1", LC_ALL: locale, PROBE_FILE: HOLDS, PROBE_DESIGN: design, PROBE_VDM: VDM, PROBE_SITE: SITE, PROBE_ADMISSION: ADMISSION };
   const proc = Bun.spawn(["bun", script], { stdout: "pipe", stderr: "pipe", env });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   assert.equal(code, 0, `子进程以 ${code} 退出（LC_ALL=${locale}）：${stderr.trim()}`);

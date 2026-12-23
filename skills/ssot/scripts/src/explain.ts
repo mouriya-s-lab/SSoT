@@ -28,7 +28,9 @@ import {
 } from "./render/labels";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
-import { explainedInitRules, settleInit } from "./rules/implicit";
+import type { InitialStates } from "./evaluate";
+import { admit } from "./explore/gate";
+import { implicitRules } from "./rules/implicit";
 import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./locale";
 import { withLazyTempDir } from "./tempdir";
 
@@ -209,6 +211,7 @@ interface CompiledDesign {
   readonly root: string;
   readonly failed: boolean;
   readonly vdmModules: readonly VdmModule[];
+  readonly initials: InitialStates;
   readonly theoryModules: ReadonlySet<string>;
   readonly quintModules: readonly ExplainQuintInput[];
   readonly diagnostics: readonly Diagnostic[];
@@ -466,7 +469,7 @@ function compactSnippet(tokens: readonly VdmToken[], maxLen = 240): string {
   return joined.length <= maxLen ? joined : `${joined.slice(0, maxLen - 1)}…`;
 }
 
-function enumerateVdmItems(module: VdmModule, isTheory = false): readonly FormalItem[] {
+function enumerateVdmItems(module: VdmModule, isTheory: boolean, initials: InitialStates): readonly FormalItem[] {
   const sourceText = readSourceText(module.file);
   const sourceLines = sourceText ? sourceText.split(/\r?\n/) : [];
   const allTokens = tokenizeVdm(sourceText);
@@ -639,7 +642,7 @@ function enumerateVdmItems(module: VdmModule, isTheory = false): readonly Formal
           name: def.name,
           fields: def.fields.map((f) => ({ name: f.name, type: f.type as unknown as JsonLike })),
           init: def.init ? normalizeVdmClause(def.init) : null,
-          initial: def.initial as unknown as JsonLike,
+          initial: (initials.get(module.name) ?? null) as unknown as JsonLike,
         });
         const stateToks = defTokens.get(def) ?? [];
         items.push({
@@ -1809,20 +1812,19 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const vdmFiles = [...theoryFiles, ...contractFiles];
   const [c4, vdm] = await Promise.all([
     compileLikeC4(structureDir),
-    compileVdm(vdmFiles, () => global, new Set()),
+    compileVdm(vdmFiles, () => global),
   ]);
   diagnostics.push(...c4.diagnostics);
   if (c4.kind === "failed") {
-    return { root, failed: true, vdmModules: [], theoryModules: new Set(), quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], initials: new Map(), theoryModules: new Set(), quintModules: [], diagnostics };
   }
 
   const structure = c4.structure;
   const owner = elementOfModule(structure);
   const theoryFileSet = new Set(theoryFiles);
-  const init = settleInit(vdm);
-  diagnostics.push(...init.diagnostics);
+  diagnostics.push(...vdm.diagnostics);
   if (vdm.kind === "failed") {
-    return { root, failed: true, vdmModules: [], theoryModules: new Set(), quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], initials: new Map(), theoryModules: new Set(), quintModules: [], diagnostics };
   }
 
   const theoryModules = new Set<string>(
@@ -1835,16 +1837,18 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
   const importers = theoryImporters(structure, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? []);
   const subjectOf = subjectOfModule(structure, theoryModules, importers);
 
-  const cycles = importCycleRules(vdm.project, subjectOf);
-  diagnostics.push(...explainedInitRules(init, vdm.project, subjectOf), ...cycles);
-  if (init.explained || cycles.length > 0) {
-    return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
+  const modelErrors = [...implicitRules(vdm.project, subjectOf), ...importCycleRules(vdm.project, subjectOf)];
+  const admission = await admit(vdmFiles, vdm.project, modelErrors, subjectOf);
+  diagnostics.push(...modelErrors, ...admission.diagnostics);
+  const { initials } = admission;
+  if (admission.blocked.length > 0) {
+    return { root, failed: true, vdmModules: [], initials, theoryModules, quintModules: [], diagnostics };
   }
 
-  const { contract, errors: contractErrors } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, theoryModules);
+  const { contract, errors: contractErrors } = await generateSettled(vdm.project, new Set(owner.keys()), subjectOf, initials, theoryModules);
   diagnostics.push(...contract.diagnostics);
   if (contract.diagnostics.some((d) => d.severity === "error")) {
-    return { root, failed: true, vdmModules: [], theoryModules, quintModules: [], diagnostics };
+    return { root, failed: true, vdmModules: [], initials, theoryModules, quintModules: [], diagnostics };
   }
 
   const vdmModules = (owner.size > 0 || theoryModules.size > 0
@@ -1854,7 +1858,7 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
 
   const behaviorFiles = filesIn(behaviorDir, ".qnt");
   if (behaviorFiles.length === 0) {
-    return { root, failed: false, vdmModules, theoryModules, quintModules: [], diagnostics };
+    return { root, failed: false, vdmModules, initials, theoryModules, quintModules: [], diagnostics };
   }
 
   let quintCompileFailed = false;
@@ -1935,19 +1939,20 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
     return { kind: "discard", value: out };
   });
 
-  return { root, failed: quintCompileFailed, vdmModules, theoryModules, quintModules: quintResult, diagnostics };
+  return { root, failed: quintCompileFailed, vdmModules, initials, theoryModules, quintModules: quintResult, diagnostics };
 }
 
 function collectAllFormalItems(
   vdmModules: readonly VdmModule[],
+  initials: InitialStates,
   quintModules: readonly ExplainQuintInput[],
-  theoryModules: ReadonlySet<string> = new Set(),
+  theoryModules: ReadonlySet<string>,
 ): {
   readonly items: readonly FormalItem[];
   readonly moduleSet: ReadonlyMap<ExplainCarrier, ReadonlySet<string>>;
 } {
   const items: FormalItem[] = [];
-  for (const m of vdmModules) items.push(...enumerateVdmItems(m, theoryModules.has(m.name)));
+  for (const m of vdmModules) items.push(...enumerateVdmItems(m, theoryModules.has(m.name), initials));
   for (const q of quintModules) items.push(...enumerateQuintItems(q));
   const moduleSet = new Map<ExplainCarrier, ReadonlySet<string>>([
     ["vdm", new Set(vdmModules.map((m) => m.name))],
@@ -1975,7 +1980,7 @@ export async function checkExplain(
     };
   }
 
-  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules, compiled.theoryModules);
+  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const moduleFilter = options?.module ?? null;
   const evaluated = evaluateFormalAgainstSidecars(root, locale, formalItems, moduleSet, moduleFilter, compiled.theoryModules);
   if (evaluated.error !== null) {
@@ -2152,7 +2157,7 @@ export async function writeExplain(
   if (compiled.failed) {
     throw new ExplainError("设计编译失败，无法写入讲解版本");
   }
-  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules, compiled.theoryModules);
+  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const carrier = carrierOfLayer(layer);
   if (!moduleSet.get(carrier)?.has(moduleName)) {
     const actualLayer: ExplainLayer | null = moduleSet.get("quint")?.has(moduleName)
@@ -2208,7 +2213,7 @@ export async function pruneExplain(
   if (compiled.failed) {
     throw new ExplainError("设计编译失败，无法清理孤立讲解");
   }
-  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.quintModules, compiled.theoryModules);
+  const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const formalKeysByMod = new Map<string, Set<string>>();
   for (const item of formalItems) {
     const modKey = `${item.carrier}:${item.module}`;
@@ -2433,6 +2438,7 @@ export function resolveExplainedGlossaries(
   rawVdmGlossaries: ReadonlyMap<string, VdmGlossary>,
   quintModules: readonly ExplainQuintInput[],
   rawQuintGlossaries: ReadonlyMap<string, QuintGlossary>,
+  initials: InitialStates,
   theoryModules: ReadonlySet<string> = new Set(),
 ): {
   readonly vdmGlossaries: Map<string, VdmGlossary>;
@@ -2441,7 +2447,7 @@ export function resolveExplainedGlossaries(
   readonly itemStatus: ReadonlyMap<string, ExplainStatus>;
   readonly coverage: ExplainCoverageSummary;
 } {
-  const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, quintModules, theoryModules);
+  const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, initials, quintModules, theoryModules);
   const evaluated = evaluateFormalAgainstSidecars(designDir, locale, formalItems, moduleSet, null, theoryModules);
   const summary = summarizeChecks(evaluated.checks, evaluated.jargonViolations.length);
 

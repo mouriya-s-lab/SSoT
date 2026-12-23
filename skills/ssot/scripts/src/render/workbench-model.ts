@@ -1,7 +1,8 @@
 import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../compile/likec4";
 import type { QuintModule } from "../compile/quint";
 import type { VdmModule, VdmProject } from "../compile/vdm";
-import type { ExampleFunction, ExampleModule, ExampleOperation, ExampleValue, ProofObligation } from "../explore/vdm";
+import { type Coverage, type ExampleFunction, type ExampleModule, type ExampleOperation, type ExampleValue, type Explored, type NotRunReason, type ObligationAnswer, type PartialCause, type ProofObligation, obligationStatus } from "../explore/vdm";
+import type { BlockedModule } from "../explore/gate";
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import type { Locale } from "../locale";
@@ -65,7 +66,8 @@ export interface WorkbenchModelInput {
   readonly vdmProject: VdmProject;
   readonly owner: ReadonlyMap<string, string>;
   readonly theoryModules?: ReadonlySet<string>;
-  readonly obligations: readonly ProofObligation[];
+  readonly explored: Explored;
+  readonly blocked?: ReadonlyMap<string, BlockedModule>;
   readonly examples: readonly ExampleModule[];
   readonly vdmGlossaries: ReadonlyMap<string, VdmGlossary>;
   readonly quoteScope: QuoteScope;
@@ -84,10 +86,15 @@ interface WorkbenchText {
   readonly externalParts: Readonly<Record<ExternalPartKind, string>>;
   readonly noObligations: string;
   readonly poFailed: (count: number) => string;
-  readonly poExploded: (count: number) => string;
+  readonly poPartial: (count: number) => string;
   readonly poProvable: (count: number) => string;
   readonly poMaybe: (count: number) => string;
   readonly poPending: (count: number) => string;
+  readonly coverage: (c: Coverage) => string;
+  readonly vacuous: string;
+  readonly cause: (cause: PartialCause) => string;
+  readonly reason: (reason: NotRunReason) => string;
+  readonly blocked: (blocked: BlockedModule) => string;
   readonly anyCase: string;
   readonly freshMark: string;
   readonly noAllowedResult: string;
@@ -123,10 +130,32 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
     externalParts: { container: "外部容器", store: "外部数据存储", component: "外部组件" },
     noObligations: uiTerms("zh").verification.none.label,
     poFailed: (count) => `${count} 条冲突反例`,
-    poExploded: (count) => `${count} 条搜索超限`,
+    poPartial: (count) => `${count} 条只试了一部分`,
     poProvable: (count) => `${count} 条逻辑证毕`,
     poMaybe: (count) => `${count} 条抽样通过`,
-    poPending: (count) => `${count} 条待核验`,
+    poPending: (count) => `${count} 条没有核验结果`,
+    coverage: (c) => `候选输入 ${c.total} 组，已试 ${c.tried} 组，其中 ${c.effective} 组满足前提`,
+    vacuous: "没有一组满足前提，等于没有查到任何东西",
+    cause: (cause) => {
+      switch (cause.kind) {
+        case "budget": return "候选数量超出预算";
+        case "time": return "到达时间上限";
+        case "unevaluable": return `求值中断：${cause.message}`;
+        default: return assertNever(cause);
+      }
+    },
+    reason: (reason) => {
+      switch (reason.kind) {
+        case "blocked": return `没有运行：模块 ${reason.root} 的模型检查未通过（${reason.rule}）`;
+        case "malformed": return "没有运行：VDMJ 生成的问题自身类型不正确，属于工具限制";
+        case "unsupported": return `没有运行：VDMJ 无法求值${reason.message === null ? "" : `（${reason.message}）`}`;
+        case "noCandidates": return `没有运行：${reason.names.join("、")} 没有可用的候选值`;
+        case "unevaluable": return `没有运行：求值中断（${reason.message}）`;
+        case "time": return "没有运行：第一组输入试完之前已到达时间上限";
+        default: return assertNever(reason);
+      }
+    },
+    blocked: ({ path, reason }) => `${path.length === 1 ? "本模块的模型检查没有通过" : `依赖的模块 ${path.at(-1)!} 没有通过模型检查（${path.join(" → ")}）`}：${reason.rule}，${reason.message}。因此没有运行推演，也不显示初始值、抽样计数和操作示例。`,
     anyCase: "满足调用前提的任意情况",
     freshMark: `（${uiTerms("zh").common.freshValue}）`,
     noAllowedResult: "在有限示例范围内未找到允许的结果",
@@ -160,10 +189,32 @@ const TEXT: { readonly [L in Locale]: WorkbenchText } = {
     externalParts: { container: "External container", store: "External data store", component: "External component" },
     noObligations: uiTerms("en").verification.none.label,
     poFailed: (count) => `${count} ${count === 1 ? "conflict counterexample" : "conflict counterexamples"}`,
-    poExploded: (count) => `${count} search range exceeded`,
+    poPartial: (count) => `${count} partly searched`,
     poProvable: (count) => `${count} fully verified`,
     poMaybe: (count) => `${count} sampled passed`,
-    poPending: (count) => `${count} pending`,
+    poPending: (count) => `${count} not checked`,
+    coverage: (c) => `${c.tried} of ${c.total} candidate inputs tried, ${c.effective} satisfied the premises`,
+    vacuous: "no input satisfied the premises, so nothing was checked",
+    cause: (cause) => {
+      switch (cause.kind) {
+        case "budget": return "the candidate space exceeds the budget";
+        case "time": return "the time limit was reached";
+        case "unevaluable": return `evaluation stopped: ${cause.message}`;
+        default: return assertNever(cause);
+      }
+    },
+    reason: (reason) => {
+      switch (reason.kind) {
+        case "blocked": return `Not run: module ${reason.root} failed the model check (${reason.rule})`;
+        case "malformed": return "Not run: the obligation VDMJ generated does not typecheck, a tool limitation";
+        case "unsupported": return `Not run: VDMJ cannot evaluate it${reason.message === null ? "" : ` (${reason.message})`}`;
+        case "noCandidates": return `Not run: no candidate value for ${reason.names.join(", ")}`;
+        case "unevaluable": return `Not run: evaluation stopped (${reason.message})`;
+        case "time": return "Not run: the time limit was reached before the first input finished";
+        default: return assertNever(reason);
+      }
+    },
+    blocked: ({ path, reason }) => `${path.length === 1 ? "This module failed the model check" : `The imported module ${path.at(-1)!} failed the model check (${path.join(" → ")})`}: ${reason.rule}, ${reason.message}. Nothing was explored, so initial values, sample counts and operation examples are not shown.`,
     anyCase: "any situation that meets the call prerequisites",
     freshMark: ` (${uiTerms("en").common.freshValue})`,
     noAllowedResult: "no allowed outcome found within the example range",
@@ -233,28 +284,45 @@ function tierOf(structure: Structure, fqn: string): LayerTier {
   return e.kind === "store" ? "store" : "architecture";
 }
 
-function toWorkbenchPO(po: ProofObligation): WorkbenchPO {
+function answerNote(t: WorkbenchText, answer: ObligationAnswer): string | null {
+  switch (answer.kind) {
+    case "proved":
+      return null;
+    case "refuted":
+      return answer.message;
+    case "exhausted":
+      return answer.coverage.effective === 0 ? `${t.coverage(answer.coverage)}${t.noteJoin}${t.vacuous}` : t.coverage(answer.coverage);
+    case "partial":
+      return `${t.coverage(answer.coverage)}${t.noteJoin}${t.cause(answer.cause)}`;
+    case "notRun":
+      return t.reason(answer.reason);
+    default:
+      return assertNever(answer);
+  }
+}
+
+function toWorkbenchPO(t: WorkbenchText, po: ProofObligation): WorkbenchPO {
   return {
     number: po.number,
     kind: po.kind,
     name: po.name,
-    status: po.status,
+    status: obligationStatus(po.answer),
     location: po.location ? formatDesignLocation(po.location.file, po.location.line) : null,
-    counterexample: po.counterexample,
-    message: po.message,
+    counterexample: po.answer.kind === "refuted" ? po.answer.counterexample : {},
+    message: answerNote(t, po.answer),
   };
 }
 
 function poTextSummary(t: WorkbenchText, obligations: readonly WorkbenchPO[]): string {
   if (obligations.length === 0) return t.noObligations;
-  const failed = obligations.filter((o) => o.status === "FAILED").length;
-  const exploded = obligations.filter((o) => o.status === "EXPLODED").length;
-  const provable = obligations.filter((o) => o.status === "PROVABLE").length;
-  const maybe = obligations.filter((o) => o.status === "MAYBE").length;
-  const rest = obligations.length - failed - exploded - provable - maybe;
+  const failed = obligations.filter((o) => o.status === "refuted").length;
+  const partial = obligations.filter((o) => o.status === "partial").length;
+  const provable = obligations.filter((o) => o.status === "proved").length;
+  const maybe = obligations.filter((o) => o.status === "exhausted").length;
+  const rest = obligations.length - failed - partial - provable - maybe;
   return [
     failed > 0 ? t.poFailed(failed) : "",
-    exploded > 0 ? t.poExploded(exploded) : "",
+    partial > 0 ? t.poPartial(partial) : "",
     provable > 0 ? t.poProvable(provable) : "",
     maybe > 0 ? t.poMaybe(maybe) : "",
     rest > 0 ? t.poPending(rest) : "",
@@ -835,7 +903,7 @@ function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: rea
 }
 
 export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel {
-  const { locale, structure, vdmProject, owner, obligations, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
+  const { locale, structure, vdmProject, owner, explored, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
   const t = TEXT[locale];
   const theoryModules = input.theoryModules ?? new Set<string>();
   const orderedViews = orderViews(structure.views);
@@ -910,13 +978,13 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const fqn = isTheory ? null : owner.get(m.name)!;
     const elementTitle = fqn !== null ? (structure.elements.get(fqn)?.title ?? fqn) : t.theoryElement;
     const glossary = glossaryByModule.get(m.name)!;
-    const box = projectBox(m, obligations, isTheory ? "theory" : undefined);
-    const types = projectTypes(vdmProject, m.name, obligations, isTheory ? "theory" : undefined);
+    const box = projectBox(m, explored, isTheory ? "theory" : undefined);
+    const types = projectTypes(vdmProject, m.name, explored, isTheory ? "theory" : undefined);
     const access = isTheory ? null : projectAccess(m);
-    const modPOs = obligations
+    const modPOs = explored.obligations
       .filter((o) => o.module === m.name)
       .sort((a, b) => a.number - b.number)
-      .map(toWorkbenchPO);
+      .map((o) => toWorkbenchPO(t, o));
     const poFor = (name: string): WorkbenchPO[] =>
       modPOs.filter((o) => o.name.split(";")[0]!.trim() === name);
 
@@ -1097,6 +1165,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       module: m.name,
       title: glossary.moduleTitle,
       summary: glossary.moduleSummary,
+      blocked: input.blocked?.has(m.name) === true ? t.blocked(input.blocked.get(m.name)!) : null,
       explainStatus: explainStatusOf("vdm", m.name, "module"),
       elementFqn: fqn,
       elementTitle,
@@ -1815,16 +1884,16 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     let poProvable = 0;
     let poMaybe = 0;
     let poFailed = 0;
-    let poExploded = 0;
+    let poPartial = 0;
     for (const modName of subtreeContractModules) {
       const c = contractsRecord[modName];
       if (!c) continue;
       for (const po of c.obligations) {
         poTotal++;
-        if (po.status === "PROVABLE") poProvable++;
-        else if (po.status === "MAYBE") poMaybe++;
-        else if (po.status === "FAILED") poFailed++;
-        else if (po.status === "EXPLODED" || po.status === "TIMEOUT") poExploded++;
+        if (po.status === "proved") poProvable++;
+        else if (po.status === "exhausted") poMaybe++;
+        else if (po.status === "refuted") poFailed++;
+        else if (po.status === "partial") poPartial++;
       }
     }
 
@@ -1850,7 +1919,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const status: VerificationPosture =
       poFailed > 0 || wiringViolationCount > 0
         ? "violation"
-        : poExploded > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
+        : poPartial > 0 || diagnosticErrorCount > 0 || diagnosticWarningCount > 0
           ? "warning"
           : poProvable > 0 || poMaybe > 0 || wiringPassCount > 0
             ? "verified"
@@ -1866,7 +1935,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       poProvable,
       poMaybe,
       poFailed,
-      poExploded,
+      poPartial,
       wiringModules,
       wiringPassCount,
       wiringViolationCount,

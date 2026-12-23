@@ -1,6 +1,7 @@
 import { type QuintError, typecheckSource } from "../compile/quint";
 import { type VdmProject } from "../compile/vdm";
 import { type Diagnostic, type Position, type Subject, diag, global } from "../diag";
+import type { InitialStates } from "../evaluate";
 import { type ContractGen, generateContract } from "./contract";
 
 export interface SettledContract {
@@ -40,10 +41,11 @@ export function generateSettled(
   project: VdmProject,
   contractModules: ReadonlySet<string>,
   subjectOf: (module: string) => Subject,
+  initials: InitialStates,
   theoryModules: ReadonlySet<string>,
 ): Promise<SettledContract> {
   return settleContract(
-    (dropped) => generateContract(project, contractModules, subjectOf, theoryModules, dropped),
+    (dropped) => generateContract(project, contractModules, subjectOf, initials, theoryModules, dropped),
     (text) => typecheckSource(text, "contract.qnt"),
   );
 }

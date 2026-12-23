@@ -15,7 +15,7 @@ hide: true
 > 2. **严禁建模状态机进度**：不放阶段枚举、进度字段、计数器或纯进度布尔位进 `module state`；`state` 只放 `exported operation` 承诺必须读取的源头事实，跨模块先后归 `behavior module`。
 > 3. **严禁 `fudge factor`**：涉及跨模块值结构合法性时，严禁引入 `caller-asserted boolean predicate`（如 `isValid: bool`）或无结构 `token` 哈希冒充校验；应将无状态值代数与纯函数写进 `theory/`，由 `contract module` `import` 调用。
 > 4. **禁过程体与直接调用隐式函数**：显式函数/操作体严禁 `dcl`、`:=` 或循环（`contract.body`）；任何位置严禁直接应用隐式函数（`spec.implicit`），应改用 `post_<fn>(args, result)`。
-> 5. **遵守 `arity` limit 与 PO 空间上限**：函数或操作遵守 `arity` limit（`≤ 4`，超限报 `spec.arity`），单条 `proof obligation (PO)` 的 QuickCheck 绑定笛卡尔积不得超过 1,000,000（`po.space-exceeded`）；成组参数须收拢为结构化 `record` 类型。
+> 5. **遵守 `arity` limit**：函数或操作平铺参数总数 `≤ 4`（超限报 `spec.arity`）；成组参数须收拢为结构化 `record` 类型。
 
 > [!CAUTION]
 > 1. **分号陷阱**：分号只分隔同块内定义或语句，绝不写在 `end M` 后、`let` 绑定间/`in` 前、`cases` 分支间/`end` 前、`::` 字段间、`inv` 前、`ext`/`pre`/`post` 间、`if..then..else` 分支末或连写双分号。
@@ -259,7 +259,6 @@ ssot eval <design> checkout_ledger \
 | `compile.vdm` | VDMJ 语法与类型错误，含外部构造或读取 `opaque type` |
 | `spec.implicit` | `VDM-5` 禁止位置直接应用隐式函数（`pre_<fn>`、`post_<fn>` 除外） |
 | `spec.arity` | 函数或操作违反 `arity` limit（平铺声明参数总数 > 4） |
-| `po.space-exceeded` | 单条 `PO` 的 QuickCheck 绑定笛卡尔积超过 1,000,000，跳过枚举并拒绝 |
 | `requirement.anchor` | `vacuous tagging`：`REQ-*` 附在无 `inv` 的 `= token` 或无 `pre`/`post` 的 `is not yet specified` 上（`SSOT-2`） |
 | `precisification.name` | `@<precisification>` 变体文件名或名称不合 `READ-1` |
 | `contract.body` | 显式体出现局部可变变量（`dcl`）、赋值（`:=`）或循环 |
@@ -275,9 +274,12 @@ ssot eval <design> checkout_ledger \
 | `replay.fn-graph` | `FnGraph_<fn>` 在某项上不符（`pre` 假处给值、隐式 `post` 假、显式值不符）或 trace 中途改变 |
 | `replay.frame` | 违反 `frame condition`：调用改动了 `ext rd` 字段或未声明 `ext wr` 的 `state field` |
 
+> [!NOTE]
+> 模型检查先于取值推演：模块有 `compile.vdm`、`spec.implicit`、`spec.arity`、`contract.body` 或 `vdm.import-cycle` error 时，它与 `import` 它的模块不运行 `PO`、抽样与 looseness，逐个报 `po.blocked`（warning）；先修根因再读推演结论。
+
 ### VDM-8.2 提示（`info`，交评审逐条判断）
 
-- `po.inconclusive`（`epistemic unknown`，见 `SSOT-6`）、`spec.loose`（报在导出隐式函数与隐式操作上，`semantic underspecification`）、`gen.function`（显式函数未 lower，见 `VDM-4.3`）。
+- `po.inconclusive`（`epistemic unknown`，按 `SSOT-6` 读其推演状态）、`spec.loose`（报在导出隐式函数与隐式操作上，`semantic underspecification`）、`gen.function`（显式函数未 lower，见 `VDM-4.3`）。
 - `spec.loose-incomplete`：未定搜索达到枚举上限且上限内未找到同输入的两个结果；需求或 hazard 追问确定性时，用 `ssot eval` 构造同输入的两个结果核对，找到即按 `spec.loose` 判断。
 - `hint.export`：导出定义无消费者；自动豁免 `theory module` 中导出且带 `post` 的 `law_*` 布尔定律函数，以及当 `opaque type` 在 Quint 中被使用时其对应的活跃不透明构造函数。
 - `hint.single-business`：同时检查非业务 `contract module` 与 `theory module`——若某定义只被单个 `#business` 模块引用，提示检查单业务泄漏。
@@ -288,7 +290,7 @@ ssot eval <design> checkout_ledger \
 
 ### VDM-8.3 写作自查检查单
 
-- [ ] 无过程体（`dcl`/`:=`/循环）、无状态机进度字段、无 `fudge factor`（`caller-asserted boolean predicate`），无直接应用隐式函数，满足 `arity` limit（`≤ 4`）且无 `po.space-exceeded`
+- [ ] 无过程体（`dcl`/`:=`/循环）、无状态机进度字段、无 `fudge factor`（`caller-asserted boolean predicate`），无直接应用隐式函数，满足 `arity` limit（`≤ 4`）
 - [ ] 每个 `or` 分支均显式约束全部 `ext wr` 字段（未变写 `x = x~`），分号符合 `VDM-0` 禁忌
 - [ ] 每条 `pre`/`post`/`inv`/`law_*` 已用 `ssot eval` 核对违反实例，每个显式函数已对照 `test oracle` 用 `ssot eval` 核对边界值，无缺乏 `REQ-*` 或 `falsifiable hazard` 支撑的过度建模
 - [ ] 遵守 `foundation-to-domain acyclic dependency`、`VDM-4` `on-demand lowering` 限制，且源码未夹杂外行中文导读

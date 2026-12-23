@@ -121,7 +121,7 @@ function badge(value: JsonLike | undefined, at: string): VerificationBadge {
     poProvable: count(o, "poProvable", at),
     poMaybe: count(o, "poMaybe", at),
     poFailed: count(o, "poFailed", at),
-    ...(o["poExploded"] !== undefined ? { poExploded: count(o, "poExploded", at) } : {}),
+    ...(o["poPartial"] !== undefined ? { poPartial: count(o, "poPartial", at) } : {}),
     wiringModules: texts(o, "wiringModules", at),
     wiringPassCount: count(o, "wiringPassCount", at),
     wiringViolationCount: count(o, "wiringViolationCount", at),

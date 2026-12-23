@@ -1,8 +1,32 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { cacheEnabled, cacheGet, cacheGetAsync, cachePut, recordProfile } from "./cache";
-import type { VdmLocation } from "./compile/vdm";
+import type { VdmLocation, VdmMessage, VdmValue } from "./compile/vdm";
 import { fileSetDigest, healthyFileSets, helper, moduleClosures, normalizeVdmLineComments, vdmClassesDir } from "./compile/vdm-host";
+
+export type InitialStates = ReadonlyMap<string, VdmValue>;
+
+export type InitialResult =
+  | { readonly kind: "ok"; readonly states: InitialStates }
+  | { readonly kind: "failed"; readonly message: VdmMessage };
+
+interface InitOutput {
+  readonly failure?: { readonly cause: number; readonly diagnostic: VdmMessage } | null;
+  readonly states?: readonly { readonly module: string; readonly name: string; readonly value: VdmValue }[];
+  readonly message?: string;
+}
+
+export async function initialStates(files: readonly string[]): Promise<InitialResult> {
+  if (files.length === 0) return { kind: "ok", states: new Map() };
+  const out = await helper<InitOutput>(["init", ...files]);
+  if (out.failure) return { kind: "failed", message: out.failure.diagnostic };
+  if (out.states === undefined) throw new Error(`VDM state initialization failed: ${out.message ?? "specification failed typecheck"}`);
+  if (cacheEnabled()) {
+    const digest = fileSetDigest(files);
+    if (digest !== null) healthyFileSets.add(digest);
+  }
+  return { kind: "ok", states: new Map(out.states.map((s) => [s.module, s.value])) };
+}
 
 export interface EvalResult {
   readonly module: string;

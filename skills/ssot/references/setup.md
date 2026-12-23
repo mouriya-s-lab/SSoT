@@ -5,7 +5,7 @@
 ## SETUP-1 前置依赖
 
 - **Bun**（必选，`bun` 在 PATH 上）：用于运行 `ssot` 并驱动 Quint。未安装时按 <https://bun.sh> 说明安装，`bun --version` 能正常输出版本号即可。
-- **Java 21 或更高版本的 JDK**（必选，`java` 与 `javac` 均在 PATH 上）：`javac` 用于编译本 skill 的 `scripts/java/Vdm.java`，`java` 用于运行 VDMJ。未安装时可用系统包管理器安装（如 `brew install openjdk` 或 `mise use -g java`）并加入 PATH，确认 `java -version` 为 21 或更高且 `javac -version` 可运行后，重新执行 `setup`。
+- **Java 21 或更高版本的 JDK**（必选，`java` 与 `javac` 均在 PATH 上）：`javac` 用于编译本 skill 的 `scripts/java/*.java`，`java` 用于运行 VDMJ。未安装时可用系统包管理器安装（如 `brew install openjdk` 或 `mise use -g java`）并加入 PATH，确认 `java -version` 为 21 或更高且 `javac -version` 可运行后，重新执行 `setup`。
 - **Artideck**（`ssot serve` 必需，`adeck` 在 PATH 上）：`ssot serve` 的交互工作台依赖 Artideck，主会话执行 SSoT 任务期间独占常驻运行（SSOT-3、SERVE-1）。`setup` 不自动安装它，仅在缺失时提示，其余命令不受影响；按 <https://artideck.dev> 说明安装即可，运行时与本机共用服务由 Artideck 自行管理。
   - 若需要页面评论唤醒主会话，须在安装 Artideck 时一并装上对应 agent 集成，`ssot serve` 会使用 `~/.artideck/hook/` 下的钩子程序为会话登记。
 
@@ -19,7 +19,7 @@
 | LikeC4、Quint、TypeScript、elkjs（图排版）、@likec4/icons 与 React（节点图标）（npm） | 同目录 `node_modules/` |
 | Quint 模拟用 rust 求值器（版本随所装 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`（设 `QUINT_HOME` 时在其下） |
 | `ssot render` 导出 C4 视图 PNG 用 Playwright 无头浏览器（版本随 LikeC4 决定） | Playwright 浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
-| `Vdm.java` 编译产物（不由 `setup` 装，`check` 首次需要时编译；源码或 jar 变动时编译到新子目录） | 同目录 `vdm-classes/<内容哈希>/` |
+| `scripts/java/*.java` 编译产物（不由 `setup` 装，`check` 首次需要时编译；源码或 jar 变动时编译到新子目录） | 同目录 `vdm-classes/<内容哈希>/` |
 | `ssot` 可执行启动命令 | `~/.local/bin/ssot`（调用本 skill 的 `scripts/ssot.ts`） |
 
 需要升级到新版本，或工具新增了依赖（如排版用的 elkjs）时，直接重新运行 `ssot setup`。

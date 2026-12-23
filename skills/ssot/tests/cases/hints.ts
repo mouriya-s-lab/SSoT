@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import type { C4Element, C4Relation, Structure } from "../../scripts/src/compile/likec4";
 import type { VdmDefinition, VdmModule, VdmProject, VdmType } from "../../scripts/src/compile/vdm";
-import type { RuleId } from "../../scripts/src/diag";
+import type { RuleId, Subject } from "../../scripts/src/diag";
+import { sampleRules } from "../../scripts/src/explore/samples";
+import { type PredicateSamples, predicateKey } from "../../scripts/src/explore/vdm";
+import { bodyRules } from "../../scripts/src/rules/body";
 import { hintRules } from "../../scripts/src/rules/hints";
 import type { Edit, Mutation } from "../mutations";
 
@@ -385,17 +388,17 @@ const nat: VdmType = { kind: "nat" };
 const text: VdmType = { kind: "seq", element: { kind: "char" } };
 
 function typeDef(type: VdmType = nat, name = "Thing"): Extract<VdmDefinition, { category: "type" }> {
-  return { category: "type", name, location, type, inv: null, invSample: null };
+  return { category: "type", name, location, type, inv: null, invSource: null };
 }
 
 type ImplicitOperation = Extract<VdmDefinition, { category: "operation"; kind: "implicit" }>;
 
 function operation(overrides: Partial<ImplicitOperation> = {}): ImplicitOperation {
-  return { category: "operation", kind: "implicit", name: "work", location, params: [], result: { name: null, type: { kind: "void" } }, pre: null, post: "count = count~ + 1", imperative: [], preSample: null, postSample: null, ext: { rd: [], wr: ["count"] }, reads: ["count"], writes: ["count"], ...overrides };
+  return { category: "operation", kind: "implicit", name: "work", location, params: [], result: { name: null, type: { kind: "void" } }, pre: null, post: "count = count~ + 1", imperative: [], ext: { rd: [], wr: ["count"] }, reads: ["count"], writes: ["count"], ...overrides };
 }
 
 function state(invReads: readonly string[] = []): Extract<VdmDefinition, { category: "state" }> {
-  return { category: "state", name: "State", location, fields: [{ name: "count", type: nat }], inv: invReads.length > 0 ? { pattern: "mk_State(count)", expression: "(count > 0)" } : null, init: { pattern: "s", expression: "(s = mk_State(0))" }, initial: null, invReads, invSample: null };
+  return { category: "state", name: "State", location, fields: [{ name: "count", type: nat }], inv: invReads.length > 0 ? { pattern: "mk_State(count)", expression: "(count > 0)" } : null, init: { pattern: "s", expression: "(s = mk_State(0))" }, invSource: null, invReads };
 }
 
 function module(definitions: readonly VdmDefinition[], overrides: Partial<VdmModule> = {}): VdmModule {
@@ -422,9 +425,10 @@ export function verifyProjections(): number {
   const importer = module([], { name: "shop_api", exports: [], imports: [{ module: "shop_ledger", items: [{ kind: "type", name: "Thing", renamed: "Local" }] }] });
   const allImporter = { ...importer, imports: [{ module: "shop_ledger", items: [{ kind: "all", name: null, renamed: null } as const] }] };
   const reader = { ...importer, fieldReads: ["shop_ledger`Thing.value"] };
-  function check(id: string, rule: RuleId, count: number, modules: readonly VdmModule[], structure = s): void {
+  const subjectOf = (): Subject => ({ kind: "element", fqn: "shop.ledger" });
+  function check(id: string, rule: RuleId, count: number, modules: readonly VdmModule[], structure = s, samples: PredicateSamples = new Map()): void {
     const project: VdmProject = { modules };
-    const found = hintRules(structure, project, []).filter((d) => d.rule === rule);
+    const found = [...hintRules(structure, project, []), ...bodyRules(project, subjectOf), ...sampleRules(project, samples, subjectOf)].filter((d) => d.rule === rule);
     assert.equal(found.length, count, id);
     for (const d of found) {
       assert.equal(d.severity, rule === "contract.body" ? "error" : "info", `${id}: severity`);
@@ -478,11 +482,13 @@ export function verifyProjections(): number {
     ["true", { trueCount: 3, falseCount: 0 }, 1], ["false", { trueCount: 0, falseCount: 4 }, 1],
     ["mixed", { trueCount: 1, falseCount: 1 }, 0], ["empty", { trueCount: 0, falseCount: 0 }, 0], ["null", null, 0],
   ] as const) {
-    check(`sampled-pre-${id}`, "hint.sampled", count, [module([operation({ preSample: sample })])]);
-    check(`sampled-inv-${id}`, "hint.sampled", count, [module([{ ...typeDef(), invSample: sample }])]);
-    check(`sampled-function-${id}`, "hint.sampled", count, [module([{ ...operation({ preSample: sample }), category: "function" }])]);
-    check(`sampled-post-${id}`, "hint.sampled", count, [module([operation({ postSample: sample })])]);
-    check(`sampled-state-inv-${id}`, "hint.sampled", count, [module([{ ...state(), invSample: sample }, operation()])]);
+    const sampled = (kind: string, predicate: string, definitions: readonly VdmDefinition[]): void =>
+      check(`sampled-${kind}-${id}`, "hint.sampled", count, [module(definitions)], s, sample === null ? new Map() : new Map([[predicateKey("shop_ledger", predicate), sample]]));
+    sampled("pre", "pre_work", [operation()]);
+    sampled("inv", "inv_Thing", [typeDef()]);
+    sampled("function", "pre_work", [{ ...operation(), category: "function" }]);
+    sampled("post", "post_work", [operation()]);
+    sampled("state-inv", "inv_State", [state(), operation()]);
   }
   check("state-unwritten", "hint.state-unused", 1, [module([state(), operation({ writes: [] })])]);
   check("state-unread", "hint.state-unused", 1, [module([state(), operation({ reads: [] })])]);

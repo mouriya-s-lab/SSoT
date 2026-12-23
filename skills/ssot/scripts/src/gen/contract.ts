@@ -1,5 +1,6 @@
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type VdmDefinition, type VdmField, type VdmModule, type VdmParam, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "../compile/vdm";
+import type { InitialStates } from "../evaluate";
 import { opaqueEncoding } from "../opaque";
 import { bindType, stateTypeClash } from "./binding";
 import { fieldNameProblem, moduleNameProblem, typeNameProblem } from "./quint-names";
@@ -118,6 +119,7 @@ export function generateContract(
   project: VdmProject,
   contractModules: ReadonlySet<string>,
   subjectOf: (module: string) => Subject,
+  initials: InitialStates,
   theoryModules: ReadonlySet<string> = new Set(),
   dropped: ReadonlyMap<string, string> = new Map(),
 ): ContractGen {
@@ -189,8 +191,9 @@ export function generateContract(
       }
       if (bound.kind === "state") {
         try {
-          if (bound.def.initial === null) throw new Unmappable("VDMJ could not evaluate initial");
-          g.lines.push({ text: `  pure val initial: ${name} = ${renderValue(module, { kind: "ref", module, name }, bound.def.initial, name)}`, origin });
+          const initial = initials.get(module);
+          if (initial === undefined) throw new Unmappable("VDMJ could not evaluate initial");
+          g.lines.push({ text: `  pure val initial: ${name} = ${renderValue(module, { kind: "ref", module, name }, initial, name)}`, origin });
         } catch (e) {
           if (!(e instanceof Unmappable)) throw e;
           report(module, origin.at, "gen.unmappable", `state ${name}: ${e.message}`);

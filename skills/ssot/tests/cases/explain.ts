@@ -31,6 +31,7 @@ import {
 import { projectProperties } from "../../scripts/src/render/wiring";
 import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
 import { runSsot } from "../cli-exec";
+import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dir, "..", "base");
@@ -89,15 +90,16 @@ async function loadGlossaryInputs(designDir: string) {
     join(designDir, "contract", "shop.api.vdmsl"),
     join(designDir, "contract", "shop.ledger.vdmsl"),
   ];
-  const [c4, vdm] = await Promise.all([
+  const [c4, vdm, { initials }] = await Promise.all([
     compileLikeC4(join(designDir, "structure")),
-    compileVdm(vdmFiles, () => global, new Set()),
+    compileVdm(vdmFiles, () => global),
+    admitted(vdmFiles),
   ]);
   assert.equal(c4.kind, "ok");
   assert.equal(vdm.kind, "ok");
   const owner = elementOfModule(c4.structure);
   const subjectOf = (m: string) => (owner.has(m) ? element(owner.get(m)!) : global);
-  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf);
+  const contract = generateContract(vdm.project, new Set(owner.keys()), subjectOf, initials);
   const stage = scratchDir("ssot-explain-test-stage-");
   try {
     mkdirSync(join(stage, "behavior"));
@@ -141,7 +143,7 @@ async function loadGlossaryInputs(designDir: string) {
     const rawQuintGlossaries = new Map<string, QuintGlossary>([
       [compiled.module.name, extractQuintGlossary(compiled.module)],
     ]);
-    return { vdmModules, rawVdmGlossaries, quintModules, rawQuintGlossaries };
+    return { vdmModules, rawVdmGlossaries, quintModules, rawQuintGlossaries, initials };
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
@@ -286,6 +288,7 @@ async function verifyBaseLifecycle(): Promise<number> {
       glossInputs.rawVdmGlossaries,
       glossInputs.quintModules,
       glossInputs.rawQuintGlossaries,
+      glossInputs.initials,
     );
     const ledgerG = resolved.vdmGlossaries.get("shop_ledger")!;
     const apiG = resolved.vdmGlossaries.get("shop_api")!;
@@ -399,10 +402,10 @@ async function verifyTheoryAndValueOverlay(): Promise<number> {
     });
     check(wrote.written === 3 && wrote.file.endsWith(join("explain", "theory", "rates.json")), "writes theory overlay under explain/theory/");
 
-    const vdm = await compileVdm([ratesFile], () => global, new Set());
+    const vdm = await compileVdm([ratesFile], () => global);
     assert.equal(vdm.kind, "ok");
     const rawMap = new Map<string, VdmGlossary>([[vdm.project.modules[0]!.name, extractVdmGlossary(vdm.project.modules[0]!, null)]]);
-    const resolved = resolveExplainedGlossaries(copy, "zh", vdm.project.modules, rawMap, [], new Map(), new Set(["rates"]));
+    const resolved = resolveExplainedGlossaries(copy, "zh", vdm.project.modules, rawMap, [], new Map(), new Map(), new Set(["rates"]));
     const ratesG = resolved.vdmGlossaries.get("rates")!;
     check(ratesG.values.get("MAX_DISCOUNT")?.title === "最大折扣上限", "overlayVdmGlossary populates values map title");
     check(ratesG.values.get("MAX_DISCOUNT")?.description === "单笔订单允许的最高折扣额度", "overlayVdmGlossary populates values map description");

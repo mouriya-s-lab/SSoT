@@ -240,7 +240,7 @@ interface CoordinatorText {
   readonly edgeAll: string;
   readonly edgeAuto: string;
   readonly badgeViolation: string;
-  readonly badgeExploded: string;
+  readonly badgePartial: string;
   readonly badgeNeedsFix: string;
   readonly badgeNeedsReview: string;
   readonly badgeTheoryVerified: string;
@@ -377,7 +377,7 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     edgeAll: "边标签: 全部",
     edgeAuto: "边标签: 自动",
     badgeViolation: "冲突",
-    badgeExploded: "超限",
+    badgePartial: "部分试过",
     badgeNeedsFix: "待修复",
     badgeNeedsReview: "待检查",
     badgeTheoryVerified: "共享规则 · 通过",
@@ -512,7 +512,7 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     edgeAll: "Edge labels: all",
     edgeAuto: "Edge labels: auto",
     badgeViolation: "Conflict",
-    badgeExploded: "Over limit",
+    badgePartial: "Partly searched",
     badgeNeedsFix: "Needs fix",
     badgeNeedsReview: "Needs check",
     badgeTheoryVerified: "Shared rules · passed",
@@ -1543,7 +1543,7 @@ function coordinatorJs(locale: Locale): string {
     if (v) {
       const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && !v.diagnosticErrorCount);
       if (hasRealViolation) out.push('<span class="m-card-badge is-violation">${jsSingle(t.badgeViolation)}</span>');
-      else if ((v.poExploded || 0) > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeExploded)}</span>');
+      else if ((v.poPartial || 0) > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgePartial)}</span>');
       else if (v.diagnosticErrorCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsFix)}</span>');
       else if (v.status === "warning" || v.diagnosticWarningCount > 0) out.push('<span class="m-card-badge is-warning">${jsSingle(t.badgeNeedsReview)}</span>');
       else if (node.kind === "theory" && v.status === "verified") out.push('<span class="m-card-badge is-verified">${jsSingle(t.badgeTheoryVerified)}</span>');
@@ -1592,7 +1592,7 @@ function coordinatorJs(locale: Locale): string {
     const hasDrillFor = (node) => Boolean(node.drillViewId && byId.has(node.drillViewId));
     const hasIssueFor = (node) => {
       const v = node.verification;
-      return Boolean(v && (v.poFailed > 0 || (v.poExploded || 0) > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
+      return Boolean(v && (v.poFailed > 0 || (v.poPartial || 0) > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
     };
 
     const drillCount = nodes.filter(hasDrillFor).length;

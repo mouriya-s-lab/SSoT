@@ -10,6 +10,7 @@ import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
 import { runSsot, startSsotServe } from "../cli-exec";
+import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
 
@@ -539,7 +540,7 @@ export function verifyTheoryCaseLabels(): Promise<Verdict> {
     try {
       const file = join(stage, "board_cases.vdmsl");
       writeFileSync(file, CASES_THEORY);
-      const [module] = await contractExamples([file]);
+      const [module] = await contractExamples((await admitted([file])).ready);
       assert.ok(module !== undefined, "board_cases 应有例子");
       const d = projectExamples("zh", module, "theory");
       for (const [name, labels] of Object.entries(expected)) {
@@ -614,7 +615,7 @@ export function verifyExampleQuoteTokens(): Promise<Verdict> {
       arrangeQuoteDesign(design);
       const ledgerFile = join(design, "contract", "shop.ledger.vdmsl"), apiFile = join(design, "contract", "shop.api.vdmsl");
 
-      const [ledger, api] = await contractExamples([ledgerFile, apiFile]);
+      const [ledger, api] = await contractExamples((await admitted([ledgerFile, apiFile])).ready);
       const portOf = (module: typeof ledger, name: string) => {
         const p = projectExamples("zh", module!).ports.find((x) => x.name === name);
         assert.ok(p !== undefined && p.kind === "port", `导出图缺少 ${name}`);
@@ -696,7 +697,7 @@ export function verifyExampleQuoteUnions(): Promise<Verdict> {
     try {
       const file = join(stage, "quote_marks.vdmsl");
       writeFileSync(file, QUOTE_UNION_CONTRACT);
-      const [module] = await contractExamples([file]);
+      const [module] = await contractExamples((await admitted([file])).ready);
       assert.ok(module !== undefined && module.skipped === null, `quote_marks 应有例子：${JSON.stringify(module)}`);
       const operations: readonly ExampleOperation[] = module.operations;
       const late = { kind: "quote", text: "Late" }, kept = { kind: "quote", text: "Kept" };

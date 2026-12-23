@@ -43,7 +43,7 @@ hide: true
 ## WTHY-3 检查与自查
 
 - **生成与检查**：按 `SSOT-4` 记起始提交、跑 `ssot gen` 与对 `V` 的 `ssot check --view`（`V` 为空全量）。
-- **本切片必修 `error`**：`compile.vdm`、`theory.module`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`po.failed`、`po.space-exceeded`、`requirement.anchor`、本模块 `precisification.name`，以及本模块导出引发的 `gen.unmappable`/`gen.names`。
+- **本切片必修 `error`**：`compile.vdm`、`theory.module`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`po.failed`、`requirement.anchor`、本模块 `precisification.name`，以及本模块导出引发的 `gen.unmappable`/`gen.names`。
 - **非本切片 `gen.*`**：`.gen/contract*.qnt` 的 `gen.stale` 归 `ssot-write-contract`（`global`），`gen.function` 为 `info`。
 - **移交下游**：改动导出类型或函数签名后，导入本模块的 `contract` 或 `behavior` 模块所报编译或回放错误不越界改，分别交 `ssot-write-contract` 或 `ssot-write-behavior`。
 - **诊断与反过度建模自查**：核查留下的 `spec.loose`、`spec.loose-incomplete`、`hint.*`、`po.inconclusive` 等 `info`（确认无单业务泄漏、无无用导出、无缺乏 `REQ-*` 或跨模块 `falsifiable hazard` 支撑的过度展开），对照 `VDM-8` 与 `VTHY-2` 逐项确认；不运行 `ssot render`。

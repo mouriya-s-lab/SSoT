@@ -38,8 +38,8 @@ hide: true
 | 1 | `precisification.name` | 对应载体写作 skill（`requirements@*` 归 `ssot-requirement`） |
 | 2 | `compile.c4`、`struct.*`、`struct.vocab-leak` | `ssot-write-level` / `ssot-write-deploy` |
 | 3 | `.gen/structure*.json` 的 `gen.stale` | `ssot-write-level`（`target: index`，仅跑 `ssot gen`） |
-| 4 | `theory` 层 error（`compile.vdm`、`theory.module`、`vdm.import-cycle`、`contract.layering/body`、`po.failed`、`po.space-exceeded`、`spec.implicit/arity`） | `ssot-write-theory` |
-| 5 | `contract` 层 error（`compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`po.space-exceeded`、`spec.implicit/arity`、`gen.unmappable/names`） | `ssot-write-contract` |
+| 4 | `theory` 层 error（`compile.vdm`、`theory.module`、`vdm.import-cycle`、`contract.layering/body`、`po.failed`、`spec.implicit/arity`） | `ssot-write-theory` |
+| 5 | `contract` 层 error（`compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`spec.implicit/arity`、`gen.unmappable/names`） | `ssot-write-contract` |
 | 6 | `.gen/contract*.qnt` 的 `gen.stale` | `ssot-write-contract`（`target: global`，仅跑 `ssot gen`） |
 | 7 | `behavior` 层 error（`compile.quint`、`behavior.*`、`replay.*`） | `ssot-write-behavior` |
 | 8 | 需求 error（`requirement.format`、`requirement.allocation`、`requirement.anchor`） | `ssot-requirement` / 对应写作 skill |

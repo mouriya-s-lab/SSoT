@@ -46,15 +46,16 @@ const ZH = {
   explainStale: "说明待更新",
   explainMissing: uiTerms("zh").common.explainSync.missing,
   explainFresh: uiTerms("zh").common.explainSync.fresh,
-  poExploded: uiTerms("zh").verification.exploded.label,
+  poPartial: uiTerms("zh").verification.partial.label,
+  poUnchecked: uiTerms("zh").verification.unchecked.label,
   poFailed: uiTerms("zh").verification.failed.label,
   poDefined: uiTerms("zh").verification.none.label,
   poAllProven: uiTerms("zh").verification.provable.label,
   poSampled: uiTerms("zh").verification.sampled.label,
   poFailuresPre: "自动核验发现 ",
   poFailuresPost: " 处规则冲突",
-  poExplodedPre: "自动核验有 ",
-  poExplodedPost: " 项搜索范围超限（未发现冲突）",
+  poPartialPre: "自动核验有 ",
+  poPartialPost: " 项只试了一部分（未发现冲突）",
   poCounterexample: "冲突反例：",
   sampleAccepted: "：命中 ",
   sampleRejected: " 次 / 排除 ",
@@ -325,15 +326,16 @@ const EN: typeof ZH = {
   explainStale: "Note outdated",
   explainMissing: uiTerms("en").common.explainSync.missing,
   explainFresh: uiTerms("en").common.explainSync.fresh,
-  poExploded: uiTerms("en").verification.exploded.label,
+  poPartial: uiTerms("en").verification.partial.label,
+  poUnchecked: uiTerms("en").verification.unchecked.label,
   poFailed: uiTerms("en").verification.failed.label,
   poDefined: uiTerms("en").verification.none.label,
   poAllProven: uiTerms("en").verification.provable.label,
   poSampled: uiTerms("en").verification.sampled.label,
   poFailuresPre: "Rule conflicts found: ",
   poFailuresPost: "",
-  poExplodedPre: "Search range exceeded (no conflict found): ",
-  poExplodedPost: "",
+  poPartialPre: "Partly searched (no conflict found): ",
+  poPartialPost: "",
   poCounterexample: "Counterexample: ",
   sampleAccepted: ": ",
   sampleRejected: " matched / ",
@@ -1072,19 +1074,20 @@ function createDeepViewsController(ctx) {
 
   function poBadgeInfo(list) {
     var arr = list || [];
-    var failed = arr.filter(function (o) { return o.status === "FAILED"; });
-    var exploded = arr.filter(function (o) { return o.status === "EXPLODED" || o.status === "TIMEOUT"; });
-    var provable = arr.filter(function (o) { return o.status === "PROVABLE"; });
-    var maybe = arr.filter(function (o) { return o.status === "MAYBE"; });
+    var failed = arr.filter(function (o) { return o.status === "refuted"; });
+    var partial = arr.filter(function (o) { return o.status === "partial"; });
+    var provable = arr.filter(function (o) { return o.status === "proved"; });
+    var maybe = arr.filter(function (o) { return o.status === "exhausted"; });
     if (failed.length > 0) {
-      return { text: "${jsDouble(t.poFailed)} (" + failed.length + ")", cls: "badge-danger", failed: failed, exploded: exploded };
+      return { text: "${jsDouble(t.poFailed)} (" + failed.length + ")", cls: "badge-danger", failed: failed, partial: partial };
     }
-    if (exploded.length > 0) {
-      return { text: "${jsDouble(t.poExploded)} (" + exploded.length + ")", cls: "badge-warn", failed: [], exploded: exploded };
+    if (partial.length > 0) {
+      return { text: "${jsDouble(t.poPartial)} (" + partial.length + ")", cls: "badge-warn", failed: [], partial: partial };
     }
-    if (arr.length === 0) return { text: "${jsDouble(t.poDefined)}", cls: "badge-neutral", failed: [], exploded: [] };
-    if (provable.length === arr.length) return { text: "${jsDouble(t.poAllProven)} (" + provable.length + ")", cls: "badge-ok", failed: [], exploded: [] };
-    return { text: "${jsDouble(t.poSampled)} (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [], exploded: [] };
+    if (arr.length === 0) return { text: "${jsDouble(t.poDefined)}", cls: "badge-neutral", failed: [], partial: [] };
+    if (provable.length === arr.length) return { text: "${jsDouble(t.poAllProven)} (" + provable.length + ")", cls: "badge-ok", failed: [], partial: [] };
+    if (provable.length + maybe.length === 0) return { text: "${jsDouble(t.poUnchecked)} (" + arr.length + ")", cls: "badge-neutral", failed: [], partial: [] };
+    return { text: "${jsDouble(t.poSampled)} (" + (provable.length + maybe.length) + "/" + arr.length + ")", cls: "badge-ok", failed: [], partial: [] };
   }
 
   function formatCounterexample(ce) {
@@ -1094,7 +1097,12 @@ function createDeepViewsController(ctx) {
     return keys.map(function (k) { return k + " = " + ce[k]; }).join("${jsDouble(t.comma)}");
   }
 
-  function renderPOFailures(failedList, explodedList) {
+  function renderBlocked(text) {
+    if (!text) return "";
+    return '<section class="card"><div class="invariant-callout" style="background:var(--wb-change-bg);color:var(--wb-change-ink)">' + icon("warn", 14) + " " + esc(text) + '</div></section>';
+  }
+
+  function renderPOFailures(failedList, partialList) {
     var blocks = [];
     if (failedList && failedList.length > 0) {
       blocks.push('<div class="rule-callout" style="display:flex;flex-direction:column;gap:10px">' +
@@ -1112,10 +1120,10 @@ function createDeepViewsController(ctx) {
         }).join("") +
       '</div>');
     }
-    if (explodedList && explodedList.length > 0) {
+    if (partialList && partialList.length > 0) {
       blocks.push('<div class="invariant-callout" style="background:var(--wb-change-bg);display:flex;flex-direction:column;gap:10px">' +
-        '<div style="display:flex;align-items:center;gap:6px"><strong style="color:var(--wb-change-ink)">' + icon("warn", 14) + ' ${jsSingle(t.poExplodedPre)}' + explodedList.length + '${jsSingle(t.poExplodedPost)}</strong></div>' +
-        explodedList.map(function (po) {
+        '<div style="display:flex;align-items:center;gap:6px"><strong style="color:var(--wb-change-ink)">' + icon("warn", 14) + ' ${jsSingle(t.poPartialPre)}' + partialList.length + '${jsSingle(t.poPartialPost)}</strong></div>' +
+        partialList.map(function (po) {
           return '<div class="dv-po-item">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
               '<strong>' + esc(humanPoKindLabel(po.kind)) + " · " + esc(po.name) + '</strong>' +
@@ -1247,9 +1255,9 @@ function createDeepViewsController(ctx) {
     var allPOs = collectContractPOs(contract);
     var poInfo = poBadgeInfo(allPOs);
     var parentMissing = contract.explainStatus === "missing";
-    var failureSection = (poInfo.failed.length > 0 || poInfo.exploded.length > 0)
-      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.exploded) + '</section>'
-      : "";
+    var failureSection = renderBlocked(contract.blocked) + ((poInfo.failed.length > 0 || poInfo.partial.length > 0)
+      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.partial) + '</section>'
+      : "");
 
     function buildState(st) {
       var stPO = poBadgeInfo(st.obligations);
@@ -1338,14 +1346,14 @@ function createDeepViewsController(ctx) {
           '<div class="code-id">' + esc(op.signaturePlain) + '</div>' +
           '<div class="tag-row">' +
             readTags + writeTags +
-            (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : opPO.exploded.length > 0 ? '<span class="badge badge-warn">' + esc(opPO.text) + '</span>' : "") +
+            (opPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(opPO.text) + '</span>' : opPO.partial.length > 0 ? '<span class="badge badge-warn">' + esc(opPO.text) + '</span>' : "") +
             itemExplainBadge(op.explainStatus, parentMissing) +
           '</div>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
           '<ul class="rule-list">' + bullets.join("") + '</ul>' +
           foldedClauses +
-          renderPOFailures(opPO.failed, opPO.exploded) +
+          renderPOFailures(opPO.failed, opPO.partial) +
         '</div>' +
       '</div>';
     }).join("");
@@ -1708,9 +1716,9 @@ function createDeepViewsController(ctx) {
     var allPOs = collectContractPOs(theory);
     var poInfo = poBadgeInfo(allPOs);
     var parentMissing = theory.explainStatus === "missing";
-    var failureSection = (poInfo.failed.length > 0 || poInfo.exploded.length > 0)
-      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.exploded) + '</section>'
-      : "";
+    var failureSection = renderBlocked(theory.blocked) + ((poInfo.failed.length > 0 || poInfo.partial.length > 0)
+      ? '<section class="card">' + renderPOFailures(poInfo.failed, poInfo.partial) + '</section>'
+      : "");
 
     var ops = theory.operations || [];
     var laws = ops.filter(function (o) { return Boolean(o.isLaw); });
@@ -1773,13 +1781,13 @@ function createDeepViewsController(ctx) {
           '<div class="op-name">' + titleWithId(fn.title, fn.name) + '</div>' +
           '<div class="code-id">' + esc(fn.signaturePlain) + '</div>' +
           '<div class="tag-row">' +
-            (fnPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(fnPO.text) + '</span>' : fnPO.exploded.length > 0 ? '<span class="badge badge-warn">' + esc(fnPO.text) + '</span>' : (fn.obligations && fn.obligations.length > 0 ? '<span class="badge ' + fnPO.cls + '">' + esc(fnPO.text) + '</span>' : "")) +
+            (fnPO.failed.length > 0 ? '<span class="badge badge-danger">' + esc(fnPO.text) + '</span>' : fnPO.partial.length > 0 ? '<span class="badge badge-warn">' + esc(fnPO.text) + '</span>' : (fn.obligations && fn.obligations.length > 0 ? '<span class="badge ' + fnPO.cls + '">' + esc(fnPO.text) + '</span>' : "")) +
             itemExplainBadge(fn.explainStatus, parentMissing) +
           '</div>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px">' +
           '<ul class="rule-list">' + bullets.join("") + '</ul>' +
-          renderPOFailures(fnPO.failed, fnPO.exploded) +
+          renderPOFailures(fnPO.failed, fnPO.partial) +
         '</div>' +
       '</div>';
     }).join("");
@@ -1788,8 +1796,8 @@ function createDeepViewsController(ctx) {
     if (laws.length > 0) {
       var lawItems = laws.map(function (law) {
         var lawPO = poBadgeInfo(law.obligations);
-        var hasChecked = (law.obligations || []).some(function (o) { return o.status === "PROVABLE" || o.status === "MAYBE"; });
-        var cardCls = lawPO.failed.length > 0 ? " failed" : lawPO.exploded.length > 0 ? " warning" : hasChecked ? " passed" : " pending";
+        var hasChecked = (law.obligations || []).some(function (o) { return o.status === "proved" || o.status === "exhausted"; });
+        var cardCls = lawPO.failed.length > 0 ? " failed" : lawPO.partial.length > 0 ? " warning" : hasChecked ? " passed" : " pending";
         var rawLines = [law.signatureRaw];
         if (law.preRaw) rawLines.push("pre " + law.preRaw);
         if (law.postRaw) rawLines.push("post " + law.postRaw);
@@ -1806,7 +1814,7 @@ function createDeepViewsController(ctx) {
           '</div>' +
           (law.description ? '<div class="safety-desc">' + esc(law.description) + '</div>' : "") +
           (law.prePlain && law.prePlain.length > 0 ? '<div class="safety-desc"><strong>${jsSingle(t.lawPre)}</strong>' + esc(law.prePlain.join("${jsDouble(t.semicolon)}")) + '${jsSingle(t.period)}</div>' : "") +
-          renderPOFailures(lawPO.failed, lawPO.exploded) +
+          renderPOFailures(lawPO.failed, lawPO.partial) +
           '<details class="formula">' +
             '<summary>' + icon("chevronRight", 12) + '<span>${jsSingle(t.lawRawSummary)}</span></summary>' +
             '<div class="formula-box">' + esc(rawLines.join("\n")) + '</div>' +

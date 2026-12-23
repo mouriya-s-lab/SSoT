@@ -3,7 +3,7 @@ import type { Locale } from "../locale";
 import type { GherkinStepKeyword, Section, WorkbenchPO } from "./types";
 
 export type PoVerificationTone = "red" | "amber" | "green" | "gray";
-export type PoVerificationState = "failed" | "exploded" | "provable" | "sampled" | "none";
+export type PoVerificationState = "failed" | "partial" | "provable" | "sampled" | "unchecked" | "none";
 export type BuiltinC4Tag = "contract" | "business" | "untrusted" | "external";
 
 export interface PoVerificationDisplay {
@@ -213,7 +213,8 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
     },
     verification: {
       failed: { state: "failed", tone: "red", label: "发现冲突反例" },
-      exploded: { state: "exploded", tone: "amber", label: "搜索范围超限（未发现冲突）" },
+      partial: { state: "partial", tone: "amber", label: "只试了一部分（未发现冲突）" },
+      unchecked: { state: "unchecked", tone: "gray", label: "没有核验结果" },
       provable: { state: "provable", tone: "green", label: "全部逻辑证毕" },
       sampled: { state: "sampled", tone: "green", label: "抽样核验通过" },
       none: { state: "none", tone: "gray", label: "无需额外核验" },
@@ -310,7 +311,8 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
     },
     verification: {
       failed: { state: "failed", tone: "red", label: "Conflict counterexample found" },
-      exploded: { state: "exploded", tone: "amber", label: "Search range exceeded (no conflict found)" },
+      partial: { state: "partial", tone: "amber", label: "Partly searched (no conflict found)" },
+      unchecked: { state: "unchecked", tone: "gray", label: "Not checked" },
       provable: { state: "provable", tone: "green", label: "Fully verified" },
       sampled: { state: "sampled", tone: "green", label: "Sampled checks passed" },
       none: { state: "none", tone: "gray", label: "No extra checks needed" },
@@ -397,18 +399,19 @@ export function classifyPoVerification(
   obligations: readonly Pick<WorkbenchPO, "status">[],
 ): PoVerificationState {
   if (obligations.length === 0) return "none";
-  if (obligations.some((o) => o.status === "FAILED")) return "failed";
-  if (obligations.some((o) => o.status === "EXPLODED" || o.status === "TIMEOUT")) return "exploded";
-  if (obligations.every((o) => o.status === "PROVABLE")) return "provable";
-  return "sampled";
+  if (obligations.some((o) => o.status === "refuted")) return "failed";
+  if (obligations.some((o) => o.status === "partial")) return "partial";
+  if (obligations.every((o) => o.status === "proved")) return "provable";
+  return obligations.some((o) => o.status === "proved" || o.status === "exhausted") ? "sampled" : "unchecked";
 }
 
 export function poVerificationDisplay(locale: Locale, state: PoVerificationState): PoVerificationDisplay {
   switch (state) {
     case "failed":
-    case "exploded":
+    case "partial":
     case "provable":
     case "sampled":
+    case "unchecked":
     case "none":
       return UI_TERMS[locale].verification[state];
     default:

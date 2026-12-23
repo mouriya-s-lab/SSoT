@@ -1,6 +1,5 @@
-import { cacheEnabled } from "../cache";
 import { type Diagnostic, type Position, diag, global } from "../diag";
-import { fileSetDigest, healthyFileSets, helper } from "./vdm-host";
+import { helper } from "./vdm-host";
 
 export type VdmType =
   | { readonly kind: "nat" | "nat1" | "int" | "rat" | "real" | "bool" | "char" | "token" | "void" | "unknown" }
@@ -52,10 +51,9 @@ export interface VdmClause {
   readonly expression: string;
 }
 
-/** 一个谓词（pre、post、inv）在 QuickCheck 采样上的取值计数；没有采样时为 null。 */
-export interface VdmSample {
-  readonly trueCount: number;
-  readonly falseCount: number;
+export interface VdmClauseSource {
+  readonly pattern: VdmPattern;
+  readonly expression: VdmExpr;
 }
 
 type VdmCallable<Category extends "operation" | "function"> = {
@@ -69,10 +67,6 @@ type VdmCallable<Category extends "operation" | "function"> = {
   readonly post: string | null;
   /** 显式体里出现 dcl、赋值或循环时的位置；没有时为空。 */
   readonly imperative: readonly VdmLocation[];
-  /** pre 的采样计数。 */
-  readonly preSample: VdmSample | null;
-  /** post 的采样计数。 */
-  readonly postSample: VdmSample | null;
   /** 只对操作：ext 子句（rd、wr 的状态分量名）；没有 ext 子句时为 null。函数恒为 null。 */
   readonly ext: { readonly rd: readonly string[]; readonly wr: readonly string[] } | null;
   /** 只对操作：体或 post 里读、写到的状态分量名（由 AST 求出，不解析文本）。函数恒为空。 */
@@ -91,7 +85,7 @@ export type VdmDefinition =
       readonly type: VdmType;
       /** 没有 inv 时为 null。 */
       readonly inv: VdmClause | null;
-      readonly invSample: VdmSample | null;
+      readonly invSource: VdmClauseSource | null;
     }
   | {
       readonly category: "state";
@@ -101,11 +95,8 @@ export type VdmDefinition =
       /** 没有该子句时为 null。 */
       readonly inv: VdmClause | null;
       readonly init: VdmClause | null;
+      readonly invSource: VdmClauseSource | null;
       readonly invReads: readonly string[];
-      /** 状态 inv 的采样计数。 */
-      readonly invSample: VdmSample | null;
-      /** init 执行后的状态值（VDMJ 求得）；求不出时为 null，并由 compile.vdm 报原因。 */
-      readonly initial: VdmValue | null;
     }
   | {
       readonly category: "value";
@@ -232,7 +223,7 @@ export interface VdmImplicitCall {
   readonly location: VdmLocation;
 }
 
-interface Message {
+export interface VdmMessage {
   readonly severity: "error" | "warning";
   readonly number: number;
   readonly message: string;
@@ -241,17 +232,11 @@ interface Message {
   readonly col: number;
 }
 
-interface InitFailureOutput {
-  readonly cause: number;
-  readonly diagnostic: Message;
-}
-
 interface ProjectOutput {
   readonly ok: boolean;
-  readonly parseDiagnostics: readonly Message[];
-  readonly typecheckDiagnostics: readonly Message[];
+  readonly parseDiagnostics: readonly VdmMessage[];
+  readonly typecheckDiagnostics: readonly VdmMessage[];
   readonly modules?: readonly VdmModule[];
-  readonly initFailure?: InitFailureOutput | null;
   readonly kind?: "error";
   readonly message?: string;
 }
@@ -260,35 +245,43 @@ export interface VdmProject {
   readonly modules: readonly VdmModule[];
 }
 
-export interface VdmInitFailure {
-  readonly cause: number;
-  readonly location: VdmLocation;
-  readonly diagnostic: Diagnostic;
-}
-
 export type VdmResult =
-  | { readonly kind: "ok"; readonly project: VdmProject; readonly diagnostics: readonly Diagnostic[]; readonly initFailure: VdmInitFailure | null }
+  | { readonly kind: "ok"; readonly project: VdmProject; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
-export async function compileVdm(files: readonly string[], subjectOf: (file: string) => Diagnostic["subject"], checked: ReadonlySet<string> | null): Promise<VdmResult> {
-  if (files.length === 0) return { kind: "ok", project: { modules: [] }, diagnostics: [], initFailure: null };
-  const out = await helper<ProjectOutput>(["project", ...(checked === null ? [] : [`--check=${[...checked].sort().join(",")}`]), ...files]);
+export function vdmMessage(m: VdmMessage, subject: Diagnostic["subject"]): Diagnostic {
+  return diag("compile.vdm", subject, { file: m.file, line: m.line, col: m.col }, m.number === 0 ? m.message : `VDMJ ${m.number}: ${m.message}`, m.severity);
+}
+
+export async function compileVdm(files: readonly string[], subjectOf: (file: string) => Diagnostic["subject"]): Promise<VdmResult> {
+  if (files.length === 0) return { kind: "ok", project: { modules: [] }, diagnostics: [] };
+  const out = await helper<ProjectOutput>(["project", ...files]);
   if (out.kind === "error") return { kind: "failed", diagnostics: [diag("compile.vdm", global, null, `VDM projection failed: ${out.message ?? ""}`)] };
-  const toDiagnostic = (m: Message): Diagnostic =>
-    diag("compile.vdm", subjectOf(m.file), { file: m.file, line: m.line, col: m.col }, m.number === 0 ? m.message : `VDMJ ${m.number}: ${m.message}`, m.severity);
-  const diagnostics = [...out.parseDiagnostics, ...out.typecheckDiagnostics].map(toDiagnostic);
+  const diagnostics = [...out.parseDiagnostics, ...out.typecheckDiagnostics].map((m) => vdmMessage(m, subjectOf(m.file)));
   if (!out.ok || !out.modules) return { kind: "failed", diagnostics };
-  const failure = out.initFailure ?? null;
-  const initFailure: VdmInitFailure | null =
-    failure === null
-      ? null
-      : { cause: failure.cause, location: { file: failure.diagnostic.file, module: null, line: failure.diagnostic.line, col: failure.diagnostic.col }, diagnostic: toDiagnostic(failure.diagnostic) };
-  if (initFailure !== null) diagnostics.push(initFailure.diagnostic);
-  else if (cacheEnabled()) {
-    const digest = fileSetDigest(files);
-    if (digest !== null) healthyFileSets.add(digest);
-  }
-  return { kind: "ok", project: { modules: out.modules }, diagnostics, initFailure };
+  return { kind: "ok", project: { modules: out.modules }, diagnostics };
+}
+
+export interface ProofQuestion {
+  readonly number: number;
+  readonly kind: string;
+  readonly name: string;
+  readonly module: string;
+  readonly location: VdmLocation;
+  readonly expression: string;
+  readonly uncovered: readonly string[];
+}
+
+interface QuestionsOutput {
+  readonly questions?: readonly ProofQuestion[];
+  readonly message?: string;
+}
+
+export async function proofQuestions(files: readonly string[], modules: ReadonlySet<string>): Promise<readonly ProofQuestion[]> {
+  if (files.length === 0 || modules.size === 0) return [];
+  const out = await helper<QuestionsOutput>(["questions", `--check=${[...modules].sort().join(",")}`, ...files]);
+  if (out.questions === undefined) throw new Error(`VDM proof question listing failed: ${out.message ?? "specification failed typecheck"}`);
+  return out.questions;
 }
 
 export function vdmPosition(l: VdmLocation): Position {

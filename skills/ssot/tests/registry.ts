@@ -687,7 +687,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     {
       id: "spec-limits-e2e",
       run: async (): Promise<Outcome> =>
-        settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} 项 spec.arity 与 spec.po-space 的 gen/check/status/缓存与 EXPLODED 呈现端到端断言通过`),
+        settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} 项 spec.arity、模型错误阻止推演、超预算义务只试一部分的 gen/check/status/缓存与页面呈现端到端断言通过`),
     },
     {
       id: "dead-action-e2e",

@@ -38,7 +38,9 @@ import { compileBehavior, type QuintError, type QuintModule, type VirtualStage }
 import { compileVdm, type VdmProject } from "./src/compile/vdm";
 import { shutdownVdmPool } from "./src/compile/vdm-host";
 import type { EvalItem } from "./src/evaluate";
-import { checkObligations, looseExamples } from "./src/explore/vdm";
+import { type Admission, admit, blockedRules } from "./src/explore/gate";
+import { sampleRules } from "./src/explore/samples";
+import { checkObligations, looseExamples, samplePredicates } from "./src/explore/vdm";
 import { looseRules } from "./src/loose";
 import { type Diagnostic, assertNever, diag, element, format, global, theory } from "./src/diag";
 import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
@@ -60,7 +62,8 @@ import { hintRules } from "./src/rules/hints";
 import { requirementRules } from "./src/rules/requirements";
 import { initialRules } from "./src/rules/init";
 import { arityRules } from "./src/rules/arity";
-import { explainedInitRules, implicitRules, settleInit } from "./src/rules/implicit";
+import { bodyRules } from "./src/rules/body";
+import { implicitRules } from "./src/rules/implicit";
 import { setup } from "./src/setup";
 import { type Status, deriveStatus } from "./src/status";
 import { render } from "./src/render";
@@ -95,11 +98,7 @@ function scanVdmImports(file: string): readonly string[] {
   }
 }
 
-type Sampling = { readonly kind: "skip" } | { readonly kind: "scope"; readonly view: string | null };
-
-const SKIP_SAMPLING: Sampling = { kind: "skip" };
-
-async function front(l: Layout, sampling: Sampling, typecheckContract = true, buildOutputs = true) {
+async function front(l: Layout, view: string | null, typecheckContract = true, buildOutputs = true) {
   const diagnostics: Diagnostic[] = [];
   const c4 = await compileLikeC4(l.structure);
   diagnostics.push(...c4.diagnostics);
@@ -109,8 +108,8 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
       structure: null,
       scope: { kind: "all" } as const,
       project: null,
+      admission: null,
       contract: null,
-      implicit: [] as readonly Diagnostic[],
       structureJson: null,
       vdmFiles: [] as string[],
       contractFiles: [] as string[],
@@ -123,7 +122,7 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
     };
   }
   const s = c4.structure;
-  const scope = resolveScope(s, sampling.kind === "scope" ? sampling.view : null);
+  const scope = resolveScope(s, view);
   const structureJson = buildOutputs ? generateStructure(s) : null;
   const theoryFiles = filesIn(l.theory, ".vdmsl");
   const contractFiles = filesIn(l.contract, ".vdmsl");
@@ -142,21 +141,6 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
     if (!owner.has(mod)) preImports.set(mod, scanVdmImports(f));
   }
   const preImporters = theoryImporters(s, theoryFileModules, (m) => preImports.get(m) ?? []);
-  const checkedForScope = (mods: ReadonlySet<string>, imps: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> | null => {
-    switch (sampling.kind) {
-      case "skip":
-        return new Set();
-      case "scope":
-        return scope.kind === "view"
-          ? new Set([
-              ...[...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m),
-              ...[...mods].filter((t) => (imps.get(t) ?? []).some((fqn) => scope.nodes.has(fqn))),
-            ])
-          : null;
-      default:
-        return assertNever(sampling);
-    }
-  };
   const vdm = scope.kind === "unknown" ? null : await compileVdm(vdmFiles, (f) => {
     if (theoryFileSet.has(f)) {
       const mod = basename(f, ".vdmsl");
@@ -164,10 +148,8 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
     }
     const fqn = fileOwner.get(basename(f));
     return fqn ? element(fqn) : global;
-  }, checkedForScope(theoryFileModules, preImporters));
-  const init = vdm === null ? null : settleInit(vdm);
-  if (init !== null) diagnostics.push(...init.diagnostics);
-  const initExplained = init?.explained === true;
+  });
+  if (vdm !== null) diagnostics.push(...vdm.diagnostics);
   const project: VdmProject | null = vdm?.kind === "ok" ? vdm.project : null;
   const theoryModules = new Set(theoryFileModules);
   if (project) {
@@ -177,32 +159,36 @@ async function front(l: Layout, sampling: Sampling, typecheckContract = true, bu
   const importers = project
     ? theoryImporters(s, theoryModules, (m) => byName.get(m)?.imports.map((i) => i.module) ?? [])
     : preImporters;
-  const checked = checkedForScope(theoryModules, importers);
+  const checked = scope.kind === "view"
+    ? new Set([
+        ...[...owner].filter(([, fqn]) => scope.nodes.has(fqn)).map(([m]) => m),
+        ...[...theoryModules].filter((t) => (importers.get(t) ?? []).some((fqn) => scope.nodes.has(fqn))),
+      ])
+    : null;
   const subjectOf = subjectOfModule(s, theoryModules, importers);
-  if (init !== null && project) diagnostics.push(...explainedInitRules(init, project, subjectOf));
-  const implicit = project && !initExplained ? implicitRules(project, subjectOf) : [];
+  let admission: Admission | null = null;
   let contract: ContractGen | null = null;
   let contractErrors: readonly QuintError[] = [];
   if (project) {
-    const cycles = importCycleRules(project, subjectOf);
-    diagnostics.push(...cycles);
-    diagnostics.push(...arityRules(project, subjectOf));
-    if (buildOutputs && cycles.length === 0 && !initExplained) {
+    const model = [...importCycleRules(project, subjectOf), ...arityRules(project, subjectOf), ...bodyRules(project, subjectOf), ...implicitRules(project, subjectOf)];
+    admission = await admit(vdmFiles, project, model, subjectOf);
+    diagnostics.push(...model, ...admission.diagnostics);
+    if (buildOutputs && admission.blocked.length === 0) {
       if (typecheckContract) {
-        const settled = await generateSettled(project, new Set(owner.keys()), subjectOf, theoryModules);
+        const settled = await generateSettled(project, new Set(owner.keys()), subjectOf, admission.initials, theoryModules);
         contract = settled.contract;
         contractErrors = settled.errors;
       } else {
-        contract = generateContract(project, new Set(owner.keys()), subjectOf, theoryModules);
+        contract = generateContract(project, new Set(owner.keys()), subjectOf, admission.initials, theoryModules);
       }
       diagnostics.push(...contract.diagnostics);
     }
   }
-  return { diagnostics, structure: s, scope, project, contract, contractErrors, implicit, structureJson, vdmFiles, contractFiles, theoryFiles, theoryModules, importers, subjectOf, checked };
+  return { diagnostics, structure: s, scope, project, admission, contract, contractErrors, structureJson, vdmFiles, contractFiles, theoryFiles, theoryModules, importers, subjectOf, checked };
 }
 
 async function gen(l: Layout, extra: readonly Diagnostic[]): Promise<number> {
-  const f = await front(l, SKIP_SAMPLING);
+  const f = await front(l, null);
   const ds = [...extra, ...f.diagnostics];
   const errors = ds.filter((d) => d.severity === "error");
   for (const d of ds) console.log(format(d));
@@ -231,7 +217,7 @@ async function genPrecisifications(design: DesignFiles, precisifications: readon
   return withTempDir("/tmp/ssot-gen-", async (stage) => {
     const outs = await Promise.all(precisifications.map(async (precisification) => {
       const view = materialize(design, precisification, join(stage, precisification));
-      const f = await front(layout(view.root), SKIP_SAMPLING);
+      const f = await front(layout(view.root), null);
       return { precisification, f, diagnostics: [...design.diagnostics, ...f.diagnostics].map((d) => readingDiagnostic(view, d)) };
     }));
     const merged = mergeAcross(outs.map((o) => ({ reading: o.precisification, items: o.diagnostics })), diagnosticKey);
@@ -311,6 +297,7 @@ type ModuleVerification =
 interface BehaviorInput {
   readonly structure: Structure;
   readonly project: VdmProject;
+  readonly admission: Admission;
   readonly vdmFiles: readonly string[];
   readonly behavior: readonly QuintModule[];
   readonly stage: string;
@@ -334,7 +321,7 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
       coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules, virtual: x.virtual }),
     ]);
     const traces = [...run.traces, ...cover.traces];
-    const r = await replay({ structure: s, project: x.project, vdmFiles: x.vdmFiles, module: q, callVar, traces, callModules });
+    const r = await replay({ structure: s, project: x.project, initials: x.admission.initials, vdmFiles: x.vdmFiles, module: q, callVar, traces, callModules });
     const dead = callModules === null && run.diagnostics.length === 0 && cover.diagnostics.length === 0
       ? deadActionRules(s, q, x.project, traces, x.importers)
       : [];
@@ -353,14 +340,16 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
 }
 
 async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
-  const f = await front(l, { kind: "scope", view: o.view });
+  const f = await front(l, o.view);
   const scope = f.scope;
   if (scope.kind === "unknown") return { kind: "unknown", id: scope.id };
   const ds: Diagnostic[] = [...f.diagnostics];
   const info: string[] = [];
   const s: Structure | null = f.structure;
-  const obligations = s && f.project ? settle(checkObligations(f.vdmFiles, f.checked)) : null;
-  const loose = s && f.project ? settle(looseExamples(f.vdmFiles, f.checked, o.deadlineMs)) : null;
+  const ready = s && f.admission ? f.admission.ready : null;
+  const obligations = ready ? settle(checkObligations(ready, f.checked)) : null;
+  const samples = ready ? settle(samplePredicates(ready, f.checked)) : null;
+  const loose = ready ? settle(looseExamples(ready, f.checked, o.deadlineMs)) : null;
   let obligationsAt = ds.length;
   if (s) {
     ds.push(...structureRules(s));
@@ -368,7 +357,6 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
     ds.push(...moduleRules(s, f.contractFiles, f.project));
     ds.push(...theoryModuleRules(s, f.theoryFiles, f.project, f.importers));
     if (f.project) ds.push(...contractLayeringRules(s, f.project, f.theoryModules, f.importers));
-    ds.push(...f.implicit);
     obligationsAt = ds.length;
   }
 
@@ -427,7 +415,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
       ds.push(...(await initialRules(s, f.project, behavior)));
     }
   }
-  if (s && f.project) ds.push(...hintRules(s, f.project, behavior, f.theoryModules, f.importers));
+  if (s && f.project && f.contract) ds.push(...hintRules(s, f.project, behavior, f.theoryModules, f.importers));
   if (s) ds.push(...vocabRules(s, f.project, behavior, f.theoryModules));
   ds.push(...requirementRules({
     root: l.root,
@@ -446,16 +434,19 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
     }),
   );
   let verification: Promise<Settled<readonly ModuleVerification[]>> | null = null;
-  if (callModules !== null && callModules.size === 0) {
+  if (f.admission && f.admission.blocked.length > 0) {
+    ds.push(...blockedRules(f.admission.blocked, f.subjectOf));
+    info.push("contract.qnt and behavior were not generated, compared or run: some VDM modules have model errors");
+  } else if (callModules !== null && callModules.size === 0) {
     info.push("view has no generated Call modules: skipping simulation, witnesses, and replay");
-  } else if (s && f.project && f.contract && !ds.some((d) => d.severity === "error")) {
-    verification = settle(verifyBehavior({ structure: s, project: f.project, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual }));
+  } else if (s && f.project && f.admission && f.contract && !ds.some((d) => d.severity === "error")) {
+    verification = settle(verifyBehavior({ structure: s, project: f.project, admission: f.admission, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual }));
   }
   if (obligations && s) {
     const po = unwrap(await obligations);
     switch (po.kind) {
       case "ok": {
-        const r = obligationRules(s, po.obligations, f.subjectOf);
+        const r = obligationRules(po.obligations, f.subjectOf);
         ds.splice(obligationsAt, 0, ...r.diagnostics);
         info.unshift(r.summary);
         break;
@@ -467,6 +458,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
         assertNever(po);
     }
   }
+  if (samples && f.project) ds.push(...sampleRules(f.project, unwrap(await samples), f.subjectOf));
   if (loose) {
     const r = unwrap(await loose);
     switch (r.kind) {
@@ -1159,7 +1151,7 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
     case "eval": {
       signal();
       const { request } = command;
-      return onPrecisification(command.l.root, command.precisification, (root) => evalCommand(() => front(layout(root), SKIP_SAMPLING, false, false), request), evalUsage);
+      return onPrecisification(command.l.root, command.precisification, (root) => evalCommand(() => front(layout(root), null, false, false), request), evalUsage);
     }
     case "status":
       signal();

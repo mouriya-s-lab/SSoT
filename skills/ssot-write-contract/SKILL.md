@@ -44,7 +44,7 @@ hide: true
 ## WCTR-3 检查与自查（含 `.gen/contract*.qnt` `gen.stale`）
 
 - **`.gen/contract*.qnt` 的 `gen.stale` 专职处置**：当 `target = global` 或诊断报 `.gen/contract*.qnt` 的 `gen.stale` 时，仅运行 `ssot gen <design>` 同步派生文件，**不改任何源文件**，再重跑检查恢复下游结论。
-- **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --view <V>`，修 `compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`po.space-exceeded`、`spec.implicit`、`spec.arity`、`requirement.anchor`、`precisification.name`、`gen.*`（`gen.stale` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
+- **本切片必修 `error`**：记起始提交、跑 `ssot gen` 与 `ssot check --view <V>`，修 `compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`spec.implicit`、`spec.arity`、`requirement.anchor`、`precisification.name`、`gen.*`（`gen.stale` 仅当 `.gen/contract*.qnt` 落后或缺失时）。
 - **`requirement.allocation` 处置**：本模块锚点与 `allocation target` `contract` 对不上时改 `allocation target`；片段本身对不上时交 `ssot-requirement`。
 - **`replay.*` 与下游边界**：`replay.*` 诊断首归对应 `behavior module` 的 `ssot-write-behavior` 处置，本切片不抢接；仅当行为切片 `escalate` 证实本模块 `post` 或签名有误时修正。改签名、类型或 `module state` 后，下游 `behavior module` 所报 `compile.quint` 或回放错误交 `ssot-write-behavior`。
 - **诊断与反过度建模自查**：核查留下的 `spec.loose`、`spec.loose-incomplete`、`hint.*`、`po.inconclusive` 等 `info`，确认无缺乏 `REQ-*` 或 `falsifiable hazard` 支撑的过度展开、无存储表结构/状态码/锁泄漏，对照 `VDM-8` 与 `VCTR-2` 逐项确认；不运行 `ssot render`。

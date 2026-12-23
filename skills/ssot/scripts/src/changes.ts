@@ -1,7 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { type VdmDefinition, type VdmModule, type VdmParam, type VdmProject, type VdmType, compileVdm } from "./compile/vdm";
-import { type ProofObligation, checkObligations } from "./explore/vdm";
+import type { InitialStates } from "./evaluate";
+import { admit } from "./explore/gate";
+import { type ObligationAnswer, type ProofObligation, checkObligations } from "./explore/vdm";
 import { type BehaviorUse, behaviorUses } from "./changes-behavior";
 import { Sampler } from "./changes-samples";
 import { type Diagnostic, assertNever, format, global } from "./diag";
@@ -218,12 +220,12 @@ function stateShape(m: VdmModule): string {
   return s === undefined ? "none" : `${s.name}{${s.fields.map((f) => `${f.name}:${shape(f.type)}`).join(",")}}`;
 }
 
-function canonical(d: VdmDefinition, m: VdmModule): string {
+function canonical(d: VdmDefinition, m: VdmModule, initials: InitialStates): string {
   switch (d.category) {
     case "type":
       return JSON.stringify(["type", definitionShape(d.type, m.name, d.name), d.inv, structVisible(m, d.name)]);
     case "state":
-      return JSON.stringify(["state", d.fields.map((f) => [f.name, shape(f.type)]), d.inv, d.init, d.initial]);
+      return JSON.stringify(["state", d.fields.map((f) => [f.name, shape(f.type)]), d.inv, d.init, initials.get(m.name) ?? null]);
     case "value":
       return JSON.stringify(["value", shape(d.type), d.expression]);
     case "function":
@@ -726,7 +728,7 @@ function invPlan(synth: Synth, module: string, name: string, o: Named, n: Named,
   return { kind: "both", transition, refine: [implies("new")], widen: [implies("old")] };
 }
 
-function definitionPlan(synth: Synth, module: string, key: string, o: VdmDefinition, n: VdmDefinition, om: VdmModule, nm: VdmModule, index: Readonly<Record<Side, Index>>): Plan {
+function definitionPlan(synth: Synth, module: string, key: string, o: VdmDefinition, n: VdmDefinition, om: VdmModule, nm: VdmModule, index: Readonly<Record<Side, Index>>, initials: Readonly<Record<Side, InitialStates>>): Plan {
   if (o.category !== n.category) return { kind: "decided", change: "breaking", reason: `definition category changed from ${o.category} to ${n.category}` };
   switch (n.category) {
     case "type": {
@@ -742,7 +744,8 @@ function definitionPlan(synth: Synth, module: string, key: string, o: VdmDefinit
     case "state": {
       if (o.category !== "state") throw new Error("unreachable");
       if (stateShape(om) !== stateShape(nm)) return { kind: "decided", change: "breaking", reason: "state fields or types changed" };
-      const initChanged = o.initial !== null && n.initial !== null ? JSON.stringify(o.initial) !== JSON.stringify(n.initial) : JSON.stringify(o.init) !== JSON.stringify(n.init);
+      const before = initials.old.get(module), after = initials.new.get(module);
+      const initChanged = before !== undefined && after !== undefined ? JSON.stringify(before) !== JSON.stringify(after) : JSON.stringify(o.init) !== JSON.stringify(n.init);
       if (initChanged) return { kind: "decided", change: "breaking", reason: "state initial value changed" };
       if (!samplable({ kind: "ref", module, name: key }, index.new)) return { kind: "decided", change: "inconclusive", reason: "state invariant changed, but state is not samplable" };
       return invPlan(synth, module, key, o, n, "state invariant");
@@ -768,44 +771,58 @@ function definitionPlan(synth: Synth, module: string, key: string, o: VdmDefinit
 
 const LAW_TIMEOUT_MS = 5_000;
 
+function lawOutcome(answer: ObligationAnswer, spec: LawSpec | undefined): LawOutcome {
+  const timedOut: LawOutcome = { kind: "timedOut", seconds: LAW_TIMEOUT_MS / 1000 };
+  const held: LawOutcome = { kind: "held", proved: (spec?.params.length ?? 1) === 0 };
+  switch (answer.kind) {
+    case "refuted":
+      return { kind: "refuted", bindings: answer.counterexample };
+    case "proved":
+      return { kind: "held", proved: true };
+    case "exhausted":
+      return held;
+    case "partial":
+      switch (answer.cause.kind) {
+        case "budget":
+          return held;
+        case "time":
+          return timedOut;
+        case "unevaluable":
+          return { kind: "unchecked", reason: answer.cause.message };
+        default:
+          return assertNever(answer.cause);
+      }
+    case "notRun":
+      switch (answer.reason.kind) {
+        case "time":
+          return timedOut;
+        case "noCandidates": {
+          const labels = new Map((spec?.params ?? []).map((p) => [p.name, p.label]));
+          return { kind: "unchecked", reason: `QuickCheck generated no bindings for parameter(s) ${answer.reason.names.map((n) => `'${labels.get(n) ?? n}'`).join(", ")}` };
+        }
+        case "unevaluable":
+          return { kind: "unchecked", reason: answer.reason.message };
+        case "unsupported":
+          return { kind: "unchecked", reason: answer.reason.message ?? "QuickCheck generated no bindings" };
+        case "malformed":
+          return { kind: "unchecked", reason: answer.reason.errors.map((e) => e.message).join("; ") };
+        case "blocked":
+          return { kind: "unchecked", reason: `blocked by a model error in ${answer.reason.root}` };
+        default:
+          return assertNever(answer.reason);
+      }
+    default:
+      return assertNever(answer);
+  }
+}
+
 function lawOutcomes(obligations: readonly ProofObligation[], laws: readonly LawSpec[]): Map<string, LawOutcome> {
   const out = new Map<string, LawOutcome>();
   const specs = new Map(laws.map((l) => [l.id, l]));
   for (const po of obligations) {
     if (po.kind !== "FUNC_POST_CONDITION") continue;
     const id = po.name.split(";")[0]!.trim();
-    switch (po.status) {
-      case "FAILED":
-        out.set(id, { kind: "refuted", bindings: po.counterexample });
-        break;
-      case "UNCHECKED":
-        out.set(id, { kind: "unchecked", reason: po.message ?? "QuickCheck generated no bindings" });
-        break;
-      case "EXPLODED":
-        out.set(id, { kind: "unchecked", reason: po.message ?? "QuickCheck binding space exceeded limit" });
-        break;
-      case "TIMEOUT":
-        out.set(id, { kind: "timedOut", seconds: LAW_TIMEOUT_MS / 1000 });
-        break;
-      case "PROVABLE":
-        out.set(id, { kind: "held", proved: true });
-        break;
-      case "MAYBE":
-      case "UNPROVED": {
-        const spec = specs.get(id);
-        const labels = new Map((spec?.params ?? []).map((p) => [p.name, p.label]));
-        const empty = po.emptyBindings.map((n) => `'${labels.get(n) ?? n}'`);
-        out.set(
-          id,
-          empty.length === 0
-            ? { kind: "held", proved: (spec?.params.length ?? 1) === 0 }
-            : { kind: "unchecked", reason: `QuickCheck generated no bindings for parameter(s) ${empty.join(", ")}` },
-        );
-        break;
-      }
-      default:
-        return assertNever(po);
-    }
+    out.set(id, lawOutcome(po.answer, specs.get(id)));
   }
   for (const l of laws) if (!out.has(l.id)) out.set(l.id, { kind: "unchecked", reason: "no proof obligation generated" });
   return out;
@@ -934,10 +951,12 @@ const WITH_AFFECTED: Readonly<Record<ChangeKind, boolean>> = {
 
 export async function classifyChanges(before: DesignSide, after: DesignSide): Promise<ChangesResult> {
   const oldFiles = vdmFiles(before.root), newFiles = vdmFiles(after.root);
-  const [oc, nc] = await Promise.all([compileVdm(oldFiles, () => global, new Set()), compileVdm(newFiles, () => global, new Set())]);
+  const [oc, nc] = await Promise.all([compileVdm(oldFiles, () => global), compileVdm(newFiles, () => global)]);
   if (oc.kind === "failed" || nc.kind === "failed")
     return { kind: "compile-error", diagnostics: [...(oc.kind === "failed" ? relabel(before, oc.diagnostics) : []), ...(nc.kind === "failed" ? relabel(after, nc.diagnostics) : [])] };
   const oldProject = oc.project, newProject = nc.project;
+  const [oldAdmission, newAdmission] = await Promise.all([admit(oldFiles, oldProject, [], () => global), admit(newFiles, newProject, [], () => global)]);
+  const initials: Readonly<Record<Side, InitialStates>> = { old: oldAdmission.initials, new: newAdmission.initials };
   const index: Readonly<Record<Side, Index>> = {
     old: new Map(oldProject.modules.map((m) => [m.name, m])),
     new: new Map(newProject.modules.map((m) => [m.name, m])),
@@ -970,8 +989,8 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
         entries.push({ kind: "added", subject, reason: `added ${n.category}`, laws: [], affected: null });
         continue;
       }
-      if (canonical(o, om) === canonical(n, nm)) continue;
-      entries.push({ subject, plan: definitionPlan(synth, module, key, o, n, om, nm, index) });
+      if (canonical(o, om, initials.old) === canonical(n, nm, initials.new)) continue;
+      entries.push({ subject, plan: definitionPlan(synth, module, key, o, n, om, nm, index, initials) });
     }
     for (const [key, o] of od) {
       if (nd.has(key)) continue;
@@ -997,8 +1016,9 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
         ...newFiles.map((f) => write("new", f, after.label(f), exportAllVdm(stripVdmComments(readFileSync(f, "utf8"))))),
         write("laws", `${lawModule}.vdmsl`, "synthesized comparison module", synth.text(lawModule, [...index.new.keys(), ...[...index.old.keys()].map(oldName)], laws)),
       ];
-      const compiled = await compileVdm(files, () => global, new Set());
+      const compiled = await compileVdm(files, () => global);
       if (compiled.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: relabel({ root: dir, label: (p) => shown.get(p) ?? p }, compiled.diagnostics) } };
+      const { ready } = await admit(files, compiled.project, [], () => global);
       const samples = join(dir, "samples.tsv");
       writeFileSync(samples, synth.samples(laws));
       if (laws.length >= 2) {
@@ -1014,14 +1034,14 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
           }
         }
         const [a, b] = await Promise.all([
-          batchA.length > 0 ? checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchA }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
-          batchB.length > 0 ? checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchB }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
+          batchA.length > 0 ? checkObligations(ready, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchA }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
+          batchB.length > 0 ? checkObligations(ready, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS, laws: batchB }) : Promise.resolve({ kind: "ok" as const, obligations: [] as readonly ProofObligation[] }),
         ]);
         if (a.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: [a.diagnostic] } };
         if (b.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: [b.diagnostic] } };
         return { kind: "discard", value: { kind: "ok", obligations: [...a.obligations, ...b.obligations] } };
       }
-      const po = await checkObligations(files, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS });
+      const po = await checkObligations(ready, new Set([lawModule]), { invariants: "assumed", samples, timeoutMs: LAW_TIMEOUT_MS });
       return { kind: "discard", value: po.kind === "ok" ? { kind: "ok", obligations: po.obligations } : { kind: "failed", diagnostics: [po.diagnostic] } };
     });
     if (synthesized.kind === "failed") return { kind: "synthesis-error", diagnostics: synthesized.diagnostics };
@@ -1034,7 +1054,7 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
     const d = decide(e.plan, outcomes);
     return { kind: d.change, subject: e.subject, reason: d.reason, laws: d.laws, affected: null };
   });
-  const uses = decided.some((e) => WITH_AFFECTED[e.kind]) ? await behaviorUses(after.root, newProject) : [];
+  const uses = decided.some((e) => WITH_AFFECTED[e.kind]) ? await behaviorUses(after.root, newProject, initials.new) : [];
   return {
     kind: "ok",
     entries: decided.map((e): ChangeEntry => (WITH_AFFECTED[e.kind] && e.subject.kind !== "precisification" ? { ...e, affected: affected(e.subject.module, graph, uses) } : e)),

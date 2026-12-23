@@ -52,11 +52,11 @@
 |---|---|---|
 | `refinement` | `pre_old => pre_new` 且 `pre_old /\ post_new => post_old`；`inv_new => inv_old`；`token` 具体化；新增 `struct` 导出（仅正向成立） | `null`（向后兼容） |
 | `weakening` | 反向精化成立且正向被证伪（`pre` 变严或 `post`/`inv` 变松，契约承诺弱化） | 列出下游 VDM 与 `behavior` |
-| `equivalent` | 双向均证毕（`PROVABLE`），或 0 参数 `value` 精确求值相等 | `null` |
+| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等 | `null` |
 | `sampled-equivalent` | 双向在 QuickCheck 有限抽样（非空绑定）下均无反例，非完备证明 | `null` |
 | `incomparable` | 双向均找到反例（精化格不可比），或 `value` 求值不等 | 列出下游 VDM 与 `behavior` |
 | `breaking` | 定义类别、参数/返回签名、`state` 结构或 `init` 变化，或移除 `struct` 导出 | 列出下游 VDM 与 `behavior` |
-| `inconclusive` | 不可抽样类型、多态/柯里化函数、显式操作体、QuickCheck `UNCHECKED`/`EXPLODED`/`TIMEOUT` 或空绑定 | 保守列出下游 VDM 与 `behavior` |
+| `inconclusive` | 不可抽样类型、多态/柯里化函数、显式操作体、只试了一部分候选输入、没有运行或空绑定 | 保守列出下游 VDM 与 `behavior` |
 | `precisification-resolved` | 移除某 `precisification`（设计空间收敛） | `null` |
 | `precisification-added` | 新增某 `precisification`（新增开放候选分支） | `null` |
 | `added` / `removed` | 新增或删除模块及导出定义 | `added`: `null`；`removed`: 列出下游 |
@@ -113,9 +113,9 @@
 | `vdm.import-cycle` | `vdm` | error | VDM `theory`/`contract` 模块间 `import` 成环，阻断 `.gen/contract.qnt` 生成 | `ssot-write-theory` / `ssot-write-contract` |
 | `contract.layering` | `vdm` | error | `theory` import `contract`，或基础 `contract` import `#business` `contract` | `ssot-write-theory` / `ssot-write-contract` |
 | `contract.body` | `vdm` | error | 显式 VDM 函数或操作体含命令式结构（局部 `dcl`、赋值或循环） | `ssot-write-theory` / `ssot-write-contract` |
-| `po.failed` | `vdm` | error | VDMJ / QuickCheck `PO` 证伪（`FAILED`）并给出反例绑定 | `ssot-write-theory` / `ssot-write-contract` |
-| `po.inconclusive` | `vdm` | info | `PO` 为 `UNPROVED`/`MAYBE`/`UNCHECKED`/`TIMEOUT`（`epistemic unknown`，非允许多解） | 评审与对应写作 skill 判断 |
-| `po.space-exceeded` | `vdm` | error | 单条 `PO` 的 QuickCheck 绑定笛卡尔积超过 1,000,000（`EXPLODED`），需收拢为 `record` 或拆分 | `ssot-write-theory` / `ssot-write-contract` |
+| `po.failed` | `vdm` | error | `PO` 找到反例，诊断给出反例绑定 | `ssot-write-theory` / `ssot-write-contract` |
+| `po.inconclusive` | `vdm` | info / warning | `PO` 未证明也无反例：`exhausted`、`partial` 或 `not run`（`epistemic unknown`）；`partial`/`not run` 且 `cases` 未覆盖全部 `variant` 时为 warning | 评审与对应写作 skill 判断 |
+| `po.blocked` | `vdm` | warning | 本模块或其 `import` 的模块有模型 error，未运行 `PO`、抽样与 looseness；诊断写明根因与 `import` 链 | 先修所列根因 error |
 | `spec.implicit` | `vdm` | error | 表达式直接调用 `implicit function`（无执行体，应改用 `post_<fn>`） | `ssot-write-theory` / `ssot-write-contract` |
 | `spec.arity` | `vdm` | error | 函数或操作平铺参数总数超出 `arity` limit（`> 4`），需收拢为 `record` | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.unmappable` | `vdm` | error / warning | VDM 类型、初态或导出操作签名无法执行 Quint `lowering`（无 `contract` 模块时为 warning） | `ssot-write-theory` / `ssot-write-contract` |

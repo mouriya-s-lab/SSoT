@@ -324,6 +324,32 @@ export const verifications: readonly VerifyCase[] = [
       }),
   },
   {
+    id: "figures-label-drawn-size",
+    passed: (checks) => `${checks} 项浏览器里画出的边标签不超出布局给它的位置（含画布右缘的标签）断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { scene, html } = await renderFixtureScene("context-hub.json", "zh");
+        const shared = process.env.SSOT_SHARE_BROWSER === "1";
+        const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
+        try {
+          const page = await browser.newPage({ viewport: { width: scene.width, height: scene.height } });
+          try {
+            await page.setContent(html, { waitUntil: "load" });
+            const drawn = await page.locator(".wb-edge-pill").evaluateAll((els) => els.map((el) => ({ index: Number(el.getAttribute("data-edge")), width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight, text: el.textContent })));
+            ok(drawn.length === scene.edges.length, `画出全部 ${scene.edges.length} 个标签（实得 ${drawn.length}）`);
+            for (const pill of drawn) {
+              const rect = scene.edges[pill.index]!.labelRect!;
+              ok(pill.width <= rect.width && pill.height <= rect.height + 2, `标签「${pill.text}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+            }
+          } finally {
+            await page.close();
+          }
+        } finally {
+          if (!shared) await browser.close();
+        }
+      }),
+  },
+  {
     id: "figures-layout-cache",
     passed: (checks) => `${checks} 项布局结果默认写入用户缓存目录、下次直接取用、SSOT_NO_CACHE=1 时不读不写断言通过`,
     run: () =>

@@ -45,7 +45,7 @@ export type ObjectKey =
   | { readonly kind: "entry"; readonly name: string | null };
 
 export type SpaceFinding =
-  | { readonly kind: "illegal"; readonly key: ObjectKey; readonly fields: readonly string[]; readonly legal: number; readonly illegal: number; readonly examples: readonly string[]; readonly partition: boolean }
+  | { readonly kind: "illegal"; readonly key: ObjectKey; readonly fields: readonly string[]; readonly legal: number; readonly illegal: number; readonly examples: readonly string[] }
   | { readonly kind: "entangled"; readonly fields: readonly string[]; readonly combinations: number }
   | { readonly kind: "copresent"; readonly key: string | null; readonly fields: readonly string[] }
   | { readonly kind: "unrelated"; readonly key: string; readonly groups: readonly (readonly string[])[] }
@@ -578,12 +578,11 @@ function clusterFindings(d: StateOwner, key: string | null, entries: readonly (r
   const shown = nominal ? key!.slice(key!.indexOf("`") + 1) : null;
   const linked = new Groups(names);
   for (const t of judged) linked.join(t.fields);
-  const partition = d.category === "type" && entries.every(([, role]) => role.kind === "keyed" && role.value === null);
   const findings: SpaceFinding[] = [];
   const measure = (fieldsHere: readonly string[], limits: Domains, rooted: boolean): void => {
     const counted = count(fieldsHere, judged.filter((t) => t.fields.every((f) => fieldsHere.includes(f))), limits, key !== null, rooted);
     if (counted.kind === "entangled") findings.push({ kind: "entangled", fields: counted.fields, combinations: counted.combinations });
-    else if (counted.legal < counted.total) findings.push({ kind: "illegal", key: key === null ? { kind: "owner" } : { kind: "entry", name: shown }, fields: counted.fields, legal: counted.legal, illegal: counted.total - counted.legal, examples: counted.examples, partition });
+    else if (counted.legal < counted.total) findings.push({ kind: "illegal", key: key === null ? { kind: "owner" } : { kind: "entry", name: shown }, fields: counted.fields, legal: counted.legal, illegal: counted.total - counted.legal, examples: counted.examples });
   };
   if (key === null) measure(names, domains, true);
   else {
@@ -601,11 +600,9 @@ function clusterFindings(d: StateOwner, key: string | null, entries: readonly (r
       if (groups.length > 1) findings.push({ kind: "unrelated", key: shown!, groups });
     }
   }
-  if (!findings.some((f) => f.kind === "illegal" || f.kind === "entangled")) {
-    const unjudged = relating.filter((c, i) => tables[i]!.illegal.length === 0 && reader.crossesKeys(c.clause));
-    const involved = names.filter((n) => unjudged.some((c) => c.fields.includes(n)));
-    if (involved.length > 0) findings.push({ kind: "unjudged", fields: involved });
-  }
+  const unjudged = relating.filter((c, i) => tables[i]!.illegal.length === 0 && reader.crossesKeys(c.clause));
+  const involved = names.filter((n) => unjudged.some((c) => c.fields.includes(n)));
+  if (involved.length > 0) findings.push({ kind: "unjudged", fields: involved });
   return findings;
 }
 

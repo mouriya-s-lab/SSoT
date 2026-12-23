@@ -118,8 +118,8 @@
 | `po.blocked` | `vdm` | warning | 本模块或其 `import` 的模块有模型 error，未运行 `PO`、抽样与 looseness；诊断写明根因与 `import` 链 | 先修所列根因 error |
 | `spec.implicit` | `vdm` | error | 表达式直接调用 `implicit function`（无执行体，应改用 `post_<fn>`） | `ssot-write-theory` / `ssot-write-contract` |
 | `spec.arity` | `vdm` | error | 函数或操作平铺参数总数超出 `arity` limit（`> 4`），需收拢为 `record` | `ssot-write-theory` / `ssot-write-contract` |
-| `spec.illegal-states` | `vdm` | error / warning / info | 同一对象的字段组合有一部分被 `inv` 排除：非法多于合法为 error，否则 warning，`record` 内的普通集合划分为 info；改为 `union type` | `ssot-write-theory` / `ssot-write-contract` |
-| `spec.split-record` | `vdm` | warning | 多张映射的键恒相同，且无显式 `ext wr` 只写其中一部分的操作；合为一个 `map Id to <record>` | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.illegal-states` | `vdm` | error / warning | 同一对象的字段组合有一部分被 `inv` 排除：非法多于合法为 error，否则 warning；改为 `union type` | `ssot-write-theory` / `ssot-write-contract` |
+| `spec.split-record` | `vdm` | warning | 多张映射的键恒相同；合为一个 `map Id to <record>` | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.unmappable` | `vdm` | error / warning | VDM 类型、初态或导出操作签名无法执行 Quint `lowering`（无 `contract` 模块时为 warning） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.names` | `vdm` | error | 生成 Quint 标识符冲突（如类型名 `Call`、参数名 `result` 或重名） | `ssot-write-theory` / `ssot-write-contract` |
 | `gen.function` | `vdm` | info | `explicit function`/常量未 lower 至 Quint（含仅由 QuickCheck 验证的 `law_*`） | 评审与对应写作 skill 判断 |
@@ -164,4 +164,4 @@
 | `hint.state-unused` | `vdm` | info | `state field` 从未被任何操作写入，或从未被操作/`inv` 读取 | 评审确认是否冗余状态 |
 | `hint.no-ext` | `vdm` | info | 隐式操作未声明 `ext` `frame condition` 子句 | 评审确认是否漏写读写边界 |
 | `hint.unstated-relation` | `vdm` | info | `state` 中同一身份的字段之间 `inv` 未写任何关系 | 评审确认是漏写还是确实独立 |
-| `hint.unjudged-inv` | `vdm` | info | `inv` 关联同一对象的多个字段，但工具读不出允许哪些组合 | 评审判断是否该写成 `union type` |
+| `hint.unjudged-inv` | `vdm` | info | `inv` 关联同一对象的多个字段，但有工具读不懂的条件，可能还排除了其他组合 | 评审判断是否该写成 `union type` |

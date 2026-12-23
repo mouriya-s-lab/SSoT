@@ -300,9 +300,9 @@ ssot eval <design> checkout_ledger \
 
 ### VDM-8.2 提示（`warning` 与 `info`，交评审逐条判断）
 
-- `spec.illegal-states`（`warning`）：少数字段组合被 `inv` 排除，优先改为 `union type`；两个字段都是 `record` 内的普通集合时只报 `info`，核对划分是否该写成映射。
-- `spec.split-record`（`warning`）：多张映射的键恒相同，且没有显式 `ext wr` 只写其中一部分的操作；合为一个 `map Id to <record>`。拆开是为隔离 `frame condition` 时不报。
-- `hint.unstated-relation`：同一身份的字段之间 `inv` 未写任何关系，核对是漏写还是确实独立。`hint.unjudged-inv`：`inv` 的写法读不出允许哪些组合，由评审手工判断是否该写成 `union type`。
+- `spec.illegal-states`（`warning`）：少数字段组合被 `inv` 排除，改为 `union type`；互斥的普通集合改为 `map Id to <union type>`。
+- `spec.split-record`（`warning`）：多张映射的键恒相同，合为一个 `map Id to <record>`；只改其中一个字段的操作在 `post` 写 `t = t~ ++ {i |-> mu(t~(i), f |-> v)}`，其余字段随之不变。
+- `hint.unstated-relation`：同一身份的字段之间 `inv` 未写任何关系，核对是漏写还是确实独立。`hint.unjudged-inv`：`inv` 有读不懂的条件，可能还排除了其他组合，由评审手工判断是否该写成 `union type`；它与 `spec.illegal-states` 同时出现时，报出的允许组合数可能偏多。
 - `po.inconclusive`（`epistemic unknown`，按 `SSOT-6` 读其推演状态）、`spec.loose`（报在导出隐式函数与隐式操作上，`semantic underspecification`）、`gen.function`（显式函数未 lower，见 `VDM-4.3`）。
 - `spec.loose-incomplete`：未定搜索达到枚举上限且上限内未找到同输入的两个结果；需求或 hazard 追问确定性时，用 `ssot eval` 构造同输入的两个结果核对，找到即按 `spec.loose` 判断。
 - `hint.export`：导出定义无消费者；自动豁免 `theory module` 中导出且带 `post` 的 `law_*` 布尔定律函数，以及当 `opaque type` 在 Quint 中被使用时其对应的活跃不透明构造函数。

@@ -45,6 +45,10 @@ types
   inv s == (s.phase = <Closed> <=> s.closedAt <> nil) and (s.reason <> nil => s.phase = <Void>);
   Split :: left : set of Id right : set of Id
   inv mk_Split(l, r) == l inter r = {};
+  ThreeSets :: open : set of Id closed : set of Id gone : set of Id
+  inv mk_ThreeSets(o, c, g) == o inter c = {} and (o union c) inter g = {};
+  HalfRead :: a : map Id to nat b : map Id to nat c : map Id to nat
+  inv mk_HalfRead(a, b, c) == dom a inter dom b = {} and opaque(a, c);
   Helped :: p : map Id to Phase c : map Id to nat
   inv mk_Helped(p, c) == consistent[Id](p, c);
   Unread :: a : map Id to nat b : map Id to nat
@@ -105,12 +109,14 @@ const EXPECTED: Readonly<Record<string, { readonly found: readonly string[]; rea
   "shapes`Tagged": { found: ["illegal 2/2 phase,closedAt"], reported: ["warning spec.illegal-states"] },
   "shapes`Pair": { found: ["illegal 2/2 holder,window"], reported: ["warning spec.illegal-states"] },
   "shapes`Status": { found: ["illegal 4/8 phase,closedAt,reason"], reported: ["error spec.illegal-states"] },
-  "shapes`Split": { found: ["illegal 2/1 left,right"], reported: ["info spec.illegal-states"] },
+  "shapes`Split": { found: ["illegal 2/1 left,right"], reported: ["warning spec.illegal-states"] },
+  "shapes`ThreeSets": { found: ["illegal 3/4 open,closed,gone"], reported: ["error spec.illegal-states"] },
+  "shapes`HalfRead": { found: ["illegal 2/1 a,b", "unjudged a,c"], reported: ["warning spec.illegal-states", "info hint.unjudged-inv"] },
   "shapes`Helped": { found: ["illegal 2/2 p,c"], reported: ["warning spec.illegal-states"] },
   "shapes`Unread": { found: ["unjudged a,b"], reported: ["info hint.unjudged-inv"] },
   "shapes`Tangled": { found: [`entangled ${2 ** CHAIN.length}`], reported: ["error spec.illegal-states"] },
   "layered`Box": { found: ["copresent name,size", "unrelated name+size|mark"], reported: ["warning spec.split-record", "info hint.unstated-relation"] },
-  "isolated`Box": { found: ["copresent name,size", "unrelated name+size|mark"], reported: ["info hint.unstated-relation"] },
+  "isolated`Box": { found: ["copresent name,size", "unrelated name+size|mark"], reported: ["warning spec.split-record", "info hint.unstated-relation"] },
 };
 
 export function verifyStateSpace(): Promise<Verdict> {
@@ -139,7 +145,9 @@ export function verifyStateSpace(): Promise<Verdict> {
       assert.ok(elapsed < 2_000, `状态组合分析用了 ${Math.round(elapsed)}ms`);
       const three = diagnostics.find((d) => d.message.includes("shapes`Three"))!.message;
       assert.ok(three.includes("only 3 of their 7 combinations") && three.includes("a and c without b"), three);
-      return Object.keys(EXPECTED).length * 2 + 3;
+      const isolated = diagnostics.find((d) => d.message.includes("isolated`Box: name, size"))!.message;
+      assert.ok(isolated.includes("resize writes only some of these fields, so after merging their post must also state what stays unchanged"), isolated);
+      return Object.keys(EXPECTED).length * 2 + 4;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

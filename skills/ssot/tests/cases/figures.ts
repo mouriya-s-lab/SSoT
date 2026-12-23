@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import type { Structure } from "../../scripts/src/compile/likec4";
 import { format } from "../../scripts/src/diag";
-import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { acquireRenderPage, acquireSharedBrowser, loadDiagramTools, releaseRenderPage } from "../../scripts/src/install";
 import type { Locale } from "../../scripts/src/locale";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
@@ -10,7 +10,7 @@ import { type Point, type Rect, portRoom } from "../../scripts/src/render/route"
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
-import { renderStaticScenePage } from "../../scripts/src/viewer/static-scene";
+import { renderStaticScenePage, screenshotSceneOnPage } from "../../scripts/src/viewer/static-scene";
 import type { SpatialScene } from "../../scripts/src/viewer/types";
 import { scratchDir } from "../git-scratch";
 import { type Check, type VerifyCase, guarded } from "../verdict";
@@ -362,6 +362,41 @@ export const verifications: readonly VerifyCase[] = [
           }
         } finally {
           if (!shared) await browser.close();
+        }
+      }),
+  },
+  {
+    id: "figures-large-export",
+    passed: (checks) => `${checks} 项 13568×12000 像素的大图导出后底部图例仍有内容断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { diagram, scene } = await renderFixtureScene("context-hub.json", "zh");
+        const width = 6784, height = 6000, tiles = Math.floor(width / 300) * Math.floor(height / 160);
+        const nodes = Array.from({ length: tiles }, (_, k) => {
+          const column = k % Math.floor(width / 300), row = Math.floor(k / Math.floor(width / 300));
+          return { ...scene.nodes[k % scene.nodes.length]!, id: `tile${k}`, x: 20 + column * 300, y: 20 + row * 160 };
+        });
+        const rendered = renderStaticScenePage({ id: diagram.view, kind: "view", c4Level: "L2", title: diagram.title, description: diagram.description, scene: { ...scene, width, height, nodes, edges: [] } }, "zh");
+        const out = scratchDir("ssot-large-export-"), target = join(out, "large.png");
+        const page = await acquireRenderPage();
+        try {
+          await screenshotSceneOnPage(page, rendered, target);
+          await page.setContent("<!DOCTYPE html>");
+          const dark = await page.evaluate(async (base64) => {
+            const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+            const full = await createImageBitmap(blob), rows = 100;
+            const canvas = new OffscreenCanvas(full.width, rows), draw = canvas.getContext("2d")!;
+            draw.drawImage(full, 0, full.height - rows, full.width, rows, 0, 0, full.width, rows);
+            const { data } = draw.getImageData(0, 0, full.width, rows);
+            let count = 0;
+            for (let k = 0; k < data.length; k += 4) if (data[k]! < 120) count++;
+            return { count, width: full.width, height: full.height };
+          }, readFileSync(target).toString("base64"));
+          ok(dark.width === 2 * width && dark.height >= 2 * height, `导出尺寸 ${dark.width}×${dark.height}`);
+          ok(dark.count > 0, `最底部 100 行没有任何文字像素，图例没有画出`);
+        } finally {
+          releaseRenderPage(page);
+          rmSync(out, { recursive: true, force: true });
         }
       }),
   },

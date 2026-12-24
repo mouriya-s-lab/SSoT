@@ -1,6 +1,6 @@
 # CLAUDE.md — SSoT Skill 文本与手册规范
 
-本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 19 份 `SKILL.md`、7 份参考与补充手册及 4 份隔离子代理定义（共 30 份受管手册）均受静态手册编译器 [manuals.ts](skills/ssot/tests/cases/manuals.ts) 强制校验。
+本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 19 份 `SKILL.md`、8 份参考与补充手册及 4 份隔离子代理定义（共 31 份受管手册）均受静态手册编译器 [manuals.ts](skills/ssot/tests/cases/manuals.ts) 强制校验。
 
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
@@ -13,16 +13,28 @@
 
 ## 1. 分册架构与落位规则
 
-新增或修订规则前，先按职责落到唯一对应分册；禁止在多份文件中复制整段规则，跨册一律用 ATA 编号引用：
+每条规则只写在一处。执行者按固定路径读手册（写行为读 `ssot`、`ssot-vdm`、`ssot-quint`、`ssot-write-behavior`），路径上前面的手册写过的规则，后面的手册不再写，换一种说法、改成警示、检查单或评审表行也算重复。新增规则前先查它是否已存在，再依次按下列条件选落点：
+
+1. 只有主会话需要：`references/orchestration.md`。
+2. 两种及以上载体的任务都需要：`skills/ssot/SKILL.md`。
+3. 同一载体的写作与评审都需要：该载体分册。
+4. 只有一种任务需要：该工卡。
+5. 只在特定场景需要：对应 `references/` 手册。
+6. 工具报错原文已讲清原因与改法：只在 `CLI-4` 留诊断 ID 与归属。
+
+评审卡只写评审特有的核对方法与判级，不把载体规则改写成问句。读者未必已读到的规则才用 ATA 编号引用。
+
+各分册的内容边界：
 
 | 分册类型 | 文件路径 | 定位与职责 | 允许内容 / 禁止回灌内容 |
 |---|---|---|---|
-| **总册（Core）** | `skills/ssot/SKILL.md` | 每次任务必读的 1 页速查与编排总纲 | 置顶双向隔离红线、路由表、放行 `verdict`、切片 SOP、CLI 速查、4 代理派发矩阵；**禁塞** CLI 参数细节、多 `precisification` 边角、学术推导 |
+| **总册（Core）** | `skills/ssot/SKILL.md` | 主会话与全部子代理每次任务必读 | 双向隔离红线、三层模型与准入、需求归属、`verdict`、切片 SOP、诊断处置；**禁塞** 路由与派发、命令清单、多 `precisification` 边角、学术推导 |
+| **主会话分册（Orchestration）** | `skills/ssot/references/orchestration.md` | 只有主会话读 | 任务路由、编排、命令速查、预览与呈现收口、子代理派发 |
 | **补充程序（Supplementary）** | `skills/ssot/references/readings.md`、`serve-and-explain.md` | 特定模式按需加载（`precisification family`、实时预览与 `explain/` + `diff/`） | 仅在触发对应场景时读取；主路径不重复展开其边角规则 |
 | **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 约束/68 项诊断、术语/11 类页面桥梁/`target`、4 代理 harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
 | **原理附录（Rationale）** | `skills/ssot/references/theory-rationale.md`、`sources.md` | 背景原理与学术文献 | 范畴论专有记法（`Span(Set)`、`Span(Graph)`、`String Diagram`）**仅允许**出现在此、`glossary.md` 与 `ssot-present`/`ssot-presenter` 防火墙条目中 |
-| **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、`on-demand lowering` 规则与工具拒绝表 | 聚焦形式写作规范与硬约束；**严禁**要求形式作者在 `.vdmsl`/`.qnt` 中写外行中文导读；**不外包**评审检查单（检查单内联于 `ssot-verify-*`） |
-| **现场工卡（Task / Verify Card）** | 15 份操作、判断、评审与出站呈现 `skills/ssot-*/SKILL.md` | 现场自包含执行卡，尽量不来回翻册 | 必含 6 栏英文接口表、置顶警示、编号步骤、可勾选检查单或检查单表、可复制交付模板；严格遵守 `explain.outbound-isolation` |
+| **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、`on-demand lowering` 规则与报错没讲清的判断方法 | 聚焦形式写作规范与硬约束；**严禁**要求形式作者在 `.vdmsl`/`.qnt` 中写外行中文导读；不介绍工作台页面，不复述诊断触发条件 |
+| **现场工卡（Task / Verify Card）** | 15 份操作、判断、评审与出站呈现 `skills/ssot-*/SKILL.md` | 本切片特有的步骤、边界与交付格式 | 必含 6 栏英文接口表与可复制交付模板；评审卡另含检查单表；严格遵守 `explain.outbound-isolation`；**禁写** 总册与载体分册已有的规则 |
 | **隔离子代理（Agent）** | `skills/ssot/agents/ssot-{reviewer,reader,hotspot,presenter}.md` | `omp` 兼容的独立代理任务说明（入站 2 + 评审 1 + 出站 1） | 保留 `name`（`ssot:*`）/`model`/`tools`/`spawns: false` frontmatter；正文引用 ATA 节号 |
 
 ---
@@ -35,7 +47,7 @@
    - `name` 必须与所在目录名完全一致；除根 skill `ssot` 外，其余 18 份一律保留 `hide: true`。
    - `description` 务必用双引号 `"..."` 包裹（防止 `#contract` 等被 YAML 当注释截断），仅写“何时用 + 做什么 + 必读配套”，严格遵守 CJK 等效宽度预算（`ssot` ≤ 180，其余 ≤ 160）。
 2. **置顶警示块（前 45 行内）**：
-   - `skills/ssot/SKILL.md` 前 45 行内必须出现 `> [!WARNING]`；其余 18 份 `SKILL.md` 前 45 行内必须出现 `> [!WARNING]` 或 `> [!CAUTION]`。
+   - `skills/ssot/SKILL.md` 前 45 行内必须出现 `> [!WARNING]`；3 份载体分册与 `orchestration.md` 前 45 行内必须出现 `> [!WARNING]` 或 `> [!CAUTION]`。工卡只在有本切片特有的红线时写警示。
    - **分级规则**：`WARNING` 仅用于隔离红线与不可逆错误；`CAUTION` 用于高频语法/语义陷阱（如 VDM 分号、`ext wr` 漏约束、Quint 保留前缀、`explain.jargon`）；`NOTE` 用于背景补充与例外说明。警示必须置于对应动作**之前**。
 3. **ATA 数字节号体系**：
    - 每个 `##` 主节必须以本文件专属前缀编号（`## <PREFIX>-<N> 标题`），子节用 `### <PREFIX>-<N>.<M>`。
@@ -49,13 +61,14 @@
    | `READ` / `SERVE` | `references/readings.md`、`serve-and-explain.md` | `ITER` / `MIG` / `ALN` | `skills/ssot-{iterate,migrate,align}/SKILL.md` |
    | `HARN` / `RAT` / `SETUP` | `references/{harness-omp,theory-rationale,setup}.md` | `WLVL`/`WDPL`/`WTHY`/`WCTR`/`WBEH` | 5 份 `skills/ssot-write-*/SKILL.md` |
    | `PRES` | `skills/ssot-present/SKILL.md` | `VSTR`/`VTHY`/`VCTR`/`VBEH` | 4 份 `skills/ssot-verify-*/SKILL.md` |
+   | `ORCH` | `references/orchestration.md` | | |
 
-4. **全量检查单要求**：
-   - 全量 19 份 `SKILL.md` 均必须包含可核验检查单：操作/判断/呈现/载体/总册使用 `- [ ]` 勾选列表，4 份评审卡（`ssot-verify-*`）使用内联检查单表格（`| 检查项 | ... |`）。
+4. **检查单**：
+   - 4 份评审卡（`ssot-verify-*`）使用内联检查单表格（`| 检查项 | ... |`）。其他手册的步骤本身就是检查依据，不在文末把步骤改写成 `- [ ]` 清单。
 5. **15 张工卡专属要求（`task-card` / `verify-card`）**：
    - 顶部必须有完整 6 栏英文接口表：`Input`、`Read`、`Write`、`Run`、`Output`、`Escalate`。
-   - 文末必须有带编号的交付节与可复制 Markdown 交付模板。
-   - 4 张评审卡必须包含全部 4 级英文 `verdict` 标签：`blocker`、`non-blocking`、`tooling-bug`、`human-decision`；理论/契约/行为评审卡须包含 `info` 逐条一行判断模板。
+   - 写作卡用 `SSOT-4` 的共用交付模板，评审卡用 `ssot:reviewer` 的共用模板，卡内只写多出的字段；其余工卡文末须有带编号的交付节与可复制 Markdown 交付模板。
+   - 评审共用的判级、归属与 `info` 逐条判断写在 `ssot-reviewer.md`，它必须包含全部 4 级英文 `verdict` 标签：`blocker`、`non-blocking`、`tooling-bug`、`human-decision`。
    - **双向出站隔离静态门禁（`explain.outbound-isolation`）**：除 `ssot-present/SKILL.md` 外，其余所有工卡的 `Write`/`Run` 栏严禁出现 `explain write`、`explain prune`、`explain patch` 或 `ssot diff`；`ssot-present/SKILL.md` 的 `Write` 栏仅允许 `<design>/explain/**` 与 `<design>/diff/**`（严禁出现 `.c4`/`.vdmsl`/`.qnt`/`requirements.md`），`Run` 栏仅允许 `ssot explain`/`ssot diff`/`ssot gherkin`（严禁出现 `ssot serve`/`ssot check`/`ssot gen`/`ssot render`/`ssot eval`）。
 
 ---
@@ -68,11 +81,10 @@
 
 | 约束项 | CJK 等效宽度上限 | 说明 |
 |---|---:|---|
-| `skills/ssot/SKILL.md` 总宽度 | ≤ 9,500 | 保持首页速查轻量，详规下沉 `references/` |
+| 每条阅读路径的总宽度 | `manuals.ts` 的 `READING_PATHS` | 一次任务必读的全部手册合计；超限时先合并重复规则，不提高上限 |
 | `description` 宽度 | ≤ 180（`ssot`）/ ≤ 160（其余） | 3 秒可扫的触发索引 |
 | Markdown 表格单格宽度 | ≤ 220（`theory-rationale.md` ≤ 240） | 绝不把散文塞进单元格 |
 | 正文单行/单条列表宽度 | ≤ 280（`theory-rationale.md` ≤ 300） | 消灭文字砖块，长规则拆为编号子条或对照表 |
-| 单张工卡跨文件 ATA 引用数 | ≤ 14 处 | 强制工卡现场自包含，禁止“弹珠台式翻页” |
 
 ### 写作风格规则
 
@@ -106,10 +118,10 @@
 ## 5. 代码同步与大型修订流程
 
 1. **工具代码改动必须同步手册**：
-   - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES`（68 项）时，必须同步更新 `cli-reference.md`（`CLI-5`）及对应载体/工卡（`manuals.ts` 自动拦截漏项）。
+   - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES`（68 项）时，必须同步更新 `cli-reference.md`（`CLI-4`，`manuals.ts` 自动拦截漏项）；报错原文没讲清判断方法时才另写入对应载体或工卡。
    - 增删改 CLI 选项、退出码或信号行为时，只改 `skills/ssot/scripts/src/help.ts` 的帮助文本，手册不复写。
-   - 增删 CLI 子命令（含 `ssot diff`）或 11 类视图/页面 ID 时，同步更新 `help.ts`、`SSOT-5`/`SSOT-7`、`CLI-2`、`glossary.md`（`GLOS-2`）与受影响工卡（`manuals.ts` 按 `help.ts` 命令清单拦截漏项）。
-   - 增删 `skills/ssot*` 目录、`references/*.md` 或 `agents/*.md` 时，同步更新 `manuals.ts` 的 30 份 `REGISTRY` 与 `SSOT-1`/`SSOT-7`/`SSOT-8`。
+   - 增删 CLI 子命令（含 `ssot diff`）或 11 类视图/页面 ID 时，同步更新 `help.ts`、`ORCH-3`、`glossary.md`（`GLOS-2`）与受影响工卡（`manuals.ts` 按 `help.ts` 命令清单拦截漏项）。
+   - 增删 `skills/ssot*` 目录、`references/*.md` 或 `agents/*.md` 时，同步更新 `manuals.ts` 的 `REGISTRY`、`READING_PATHS` 与 `ORCH-1`/`ORCH-5`。
 2. **出站防火墙与两层洁净边界对齐**：
    - 修改 `jargon-firewall.ts`、`explain.ts`（含 `participant:<id>` 与 `value:<name>` Overlay）或 `ssot diff` 逻辑时，同步核对 `SERVE-3`/`SERVE-4`/`SERVE-6` 与 `ssot-present`（`PRES-1`..`PRES-4`）。
 3. **跨多文件修订闭环**：

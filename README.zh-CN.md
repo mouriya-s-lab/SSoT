@@ -168,9 +168,9 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 | 层 | Skill / Agent | 职责 |
 |---|---|---|
-| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、编排协议、CLI 与 68 项诊断准则 |
+| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、切片程序与诊断处置；主会话另读 [`orchestration.md`](skills/ssot/references/orchestration.md)（路由、派发与预览） |
 | 判断与准入 | [`ssot-judge`](skills/ssot-judge/SKILL.md)、[`ssot-requirement`](skills/ssot-requirement/SKILL.md)、[`ssot-iterate`](skills/ssot-iterate/SKILL.md)、[`ssot-migrate`](skills/ssot-migrate/SKILL.md)、[`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria` 与 `abstraction & de-biasing checks`、需求 `traceability allocation`、日常迭代与存量迁移 `dual-signal triage`、已有 SSoT 六维对齐审计 |
-| 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering`、工具硬拒绝与自查清单 |
+| 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering` 与诊断判断 |
 | 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片 |
 | 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 执行 `context-isolated review`（结构为 `diagram-only review`，其余审源码与 `ssot eval`），守住 `minimal-admission` 与 4 级英文 `verdict` |
 | 出站呈现 | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | 出站隔离子代理：只读形式载体，经 `ssot explain`/`ssot diff`/`ssot gherkin` 生成去专业化人类呈现层并确保 `explain.jargon = 0` |

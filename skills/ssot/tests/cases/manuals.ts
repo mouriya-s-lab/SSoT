@@ -21,10 +21,8 @@ interface ManualSpec {
   readonly kind: ManualKind;
   readonly requiredSections: readonly string[];
   readonly maxDescChars?: number;
-  readonly maxTotalChars?: number;
   readonly maxCellChars?: number;
   readonly maxParaChars?: number;
-  readonly maxXrefs?: number;
   readonly requireTopWarningLines?: number;
   readonly allowCategoryTheoryTerms?: boolean;
   readonly skillName?: string;
@@ -78,8 +76,10 @@ const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
 const AGENTS_MD_PATH = "AGENTS.md";
 const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
 const PRESENT_CARD_PATH = "skills/ssot-present/SKILL.md";
+const REVIEWER_AGENT_PATH = "skills/ssot/agents/ssot-reviewer.md";
 const PRESENTER_AGENT_PATH = "skills/ssot/agents/ssot-presenter.md";
 const SERVE_EXPLAIN_PATH = "skills/ssot/references/serve-and-explain.md";
+const ORCHESTRATION_PATH = "skills/ssot/references/orchestration.md";
 const FACADE_DOC_PATHS = [
   "CLAUDE.md",
   "PRODUCT.md",
@@ -102,9 +102,8 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 1,
     prefix: "SSOT",
     kind: "core",
-    requiredSections: ["SSOT-0", "SSOT-1", "SSOT-2", "SSOT-3", "SSOT-4", "SSOT-5", "SSOT-6", "SSOT-7", "SSOT-8"],
+    requiredSections: ["SSOT-0", "SSOT-1", "SSOT-2", "SSOT-3", "SSOT-4", "SSOT-5"],
     maxDescChars: 180,
-    maxTotalChars: 9500,
     maxCellChars: 220,
     maxParaChars: 280,
     requireTopWarningLines: 45,
@@ -116,7 +115,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 1,
     prefix: "GLOS",
     kind: "reference",
-    requiredSections: ["GLOS-1", "GLOS-2", "GLOS-3", "GLOS-4"],
+    requiredSections: ["GLOS-1", "GLOS-2", "GLOS-3"],
     maxCellChars: 220,
     maxParaChars: 280,
     allowCategoryTheoryTerms: true,
@@ -126,7 +125,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 1,
     prefix: "CLI",
     kind: "reference",
-    requiredSections: ["CLI-1", "CLI-2", "CLI-3", "CLI-4", "CLI-5"],
+    requiredSections: ["CLI-1", "CLI-2", "CLI-3", "CLI-4"],
     maxCellChars: 220,
     maxParaChars: 280,
   },
@@ -147,6 +146,16 @@ const REGISTRY: readonly ManualSpec[] = [
     requiredSections: ["SERVE-1", "SERVE-2", "SERVE-3", "SERVE-4", "SERVE-5", "SERVE-6"],
     maxCellChars: 220,
     maxParaChars: 280,
+  },
+  {
+    path: ORCHESTRATION_PATH,
+    wave: 1,
+    prefix: "ORCH",
+    kind: "supplementary",
+    requiredSections: ["ORCH-1", "ORCH-2", "ORCH-3", "ORCH-4", "ORCH-5"],
+    maxCellChars: 220,
+    maxParaChars: 280,
+    requireTopWarningLines: 45,
   },
   {
     path: "skills/ssot/references/harness-omp.md",
@@ -194,7 +203,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 2,
     prefix: "VDM",
     kind: "carrier",
-    requiredSections: ["VDM-0", "VDM-1", "VDM-2", "VDM-3", "VDM-4", "VDM-5", "VDM-6", "VDM-7", "VDM-8"],
+    requiredSections: ["VDM-0", "VDM-1", "VDM-2", "VDM-3", "VDM-4", "VDM-5", "VDM-6", "VDM-7"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
@@ -207,7 +216,7 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 2,
     prefix: "QNT",
     kind: "carrier",
-    requiredSections: ["QNT-0", "QNT-1", "QNT-2", "QNT-3", "QNT-4", "QNT-5", "QNT-6", "QNT-7"],
+    requiredSections: ["QNT-0", "QNT-1", "QNT-2", "QNT-3", "QNT-4", "QNT-5", "QNT-6"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
@@ -224,7 +233,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-judge",
     hide: true,
   },
@@ -233,11 +241,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "REQM",
     kind: "task-card",
-    requiredSections: ["REQM-1", "REQM-2", "REQM-3", "REQM-4", "REQM-5", "REQM-6"],
+    requiredSections: ["REQM-1", "REQM-2", "REQM-3", "REQM-4", "REQM-5"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-requirement",
     hide: true,
   },
@@ -250,7 +257,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-iterate",
     hide: true,
   },
@@ -263,7 +269,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-migrate",
     hide: true,
   },
@@ -276,7 +281,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-align",
     hide: true,
   },
@@ -285,11 +289,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "WLVL",
     kind: "task-card",
-    requiredSections: ["WLVL-1", "WLVL-2", "WLVL-3", "WLVL-4", "WLVL-5"],
+    requiredSections: ["WLVL-1", "WLVL-2", "WLVL-3", "WLVL-4"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-write-level",
     hide: true,
   },
@@ -298,11 +301,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "WDPL",
     kind: "task-card",
-    requiredSections: ["WDPL-1", "WDPL-2", "WDPL-3", "WDPL-4"],
+    requiredSections: ["WDPL-1", "WDPL-2"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-write-deploy",
     hide: true,
   },
@@ -311,11 +313,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "WTHY",
     kind: "task-card",
-    requiredSections: ["WTHY-1", "WTHY-2", "WTHY-3", "WTHY-4", "WTHY-5"],
+    requiredSections: ["WTHY-1", "WTHY-2", "WTHY-3"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-write-theory",
     hide: true,
   },
@@ -324,11 +325,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "WCTR",
     kind: "task-card",
-    requiredSections: ["WCTR-1", "WCTR-2", "WCTR-3", "WCTR-4", "WCTR-5"],
+    requiredSections: ["WCTR-1", "WCTR-2", "WCTR-3"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-write-contract",
     hide: true,
   },
@@ -337,11 +337,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "WBEH",
     kind: "task-card",
-    requiredSections: ["WBEH-1", "WBEH-2", "WBEH-3", "WBEH-4", "WBEH-5"],
+    requiredSections: ["WBEH-1", "WBEH-2", "WBEH-3"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-write-behavior",
     hide: true,
   },
@@ -354,7 +353,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-present",
     hide: true,
   },
@@ -367,7 +365,6 @@ const REGISTRY: readonly ManualSpec[] = [
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-verify-structure",
     hide: true,
   },
@@ -376,11 +373,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "VTHY",
     kind: "verify-card",
-    requiredSections: ["VTHY-1", "VTHY-2", "VTHY-3", "VTHY-4"],
+    requiredSections: ["VTHY-1"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-verify-theory",
     hide: true,
   },
@@ -389,11 +385,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "VCTR",
     kind: "verify-card",
-    requiredSections: ["VCTR-1", "VCTR-2", "VCTR-3", "VCTR-4"],
+    requiredSections: ["VCTR-1"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-verify-contract",
     hide: true,
   },
@@ -402,11 +397,10 @@ const REGISTRY: readonly ManualSpec[] = [
     wave: 3,
     prefix: "VBEH",
     kind: "verify-card",
-    requiredSections: ["VBEH-1", "VBEH-2", "VBEH-3", "VBEH-4"],
+    requiredSections: ["VBEH-1", "VBEH-2"],
     maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
-    maxXrefs: 14,
     skillName: "ssot-verify-behavior",
     hide: true,
   },
@@ -556,56 +550,42 @@ const UI_QUOTE_ALLOWED_FILES = new Set([
   SERVE_EXPLAIN_PATH,
 ]);
 
-const LOWER_WRITE_CARDS = new Set([
+const LOWER_CARDS = new Set([
   "skills/ssot-write-theory/SKILL.md",
   "skills/ssot-write-contract/SKILL.md",
   "skills/ssot-write-behavior/SKILL.md",
-]);
-
-const LOWER_VERIFY_CARDS = new Set([
   "skills/ssot-verify-theory/SKILL.md",
   "skills/ssot-verify-contract/SKILL.md",
   "skills/ssot-verify-behavior/SKILL.md",
 ]);
 
-const REQUIRED_CLAUSES_BY_FILE: ReadonlyMap<string, readonly string[]> = new Map([
-  [
-    "skills/ssot/SKILL.md",
-    [
-      "minimal-admission",
-      "anti-overmodeling",
-      "scope inversion",
-      "unexpanded monolith black-box",
-      "ssot:presenter",
-      "ssot-present",
-      "ssot serve",
-      "ssot explain",
-    ],
-  ],
-  [
-    "skills/ssot/agents/ssot-reviewer.md",
-    ["minimal-admission", "anti-overmodeling", "context-isolated review", "blocker", "non-blocking", "tooling-bug", "human-decision"],
-  ],
-  ["skills/ssot/agents/ssot-hotspot.md", ["dual-signal triage", "architectural locus", "ssot hotspots"]],
-  [PRESENTER_AGENT_PATH, ["ssot-present", "ssot explain", "ssot diff", "explain.jargon"]],
-  ["skills/ssot-migrate/SKILL.md", ["SuD scoping", "scope inversion", "unexpanded monolith black-box", "dual-signal triage"]],
-  ["skills/ssot-iterate/SKILL.md", ["unexpanded monolith black-box", "vertical lifecycle slicing", "TCB"]],
-  ["skills/ssot-c4/SKILL.md", ["SuD scoping", "unexpanded monolith black-box", "foundation-to-domain acyclic dependency"]],
-  ["skills/ssot-verify-structure/SKILL.md", ["diagram-only review", "scope inversion", "unexpanded monolith black-box", "blocker"]],
-  ["skills/ssot-verify-theory/SKILL.md", ["formalization admission criteria", "intentional underspecification", "blocker", "ssot eval"]],
-  ["skills/ssot-verify-contract/SKILL.md", ["formalization admission criteria", "intentional underspecification", "blocker", "ssot eval"]],
-  ["skills/ssot-verify-behavior/SKILL.md", ["formalization admission criteria", "vacuous pass", "blocker"]],
-  [PRESENT_CARD_PATH, ["explain check", "explain write", "ssot diff", "explain.jargon"]],
-  ["skills/ssot/references/glossary.md", ["11 类", "`ssot render` 仅导出前两类 C4 架构图"]],
-  [
-    SERVE_EXPLAIN_PATH,
-    ["ssot:presenter", "ssot-present", "ssot serve", "ssot explain", "ssot diff", "explain.jargon", "ssot-verify-structure"],
-  ],
-  ["skills/ssot/references/theory-rationale.md", ["specification determinacy", "unexpanded monolith black-box", "environment abstraction"]],
-  ["skills/ssot/references/cli-reference.md", ["requirements@", "ssot-requirement", "ssot diff"]],
-  ["skills/ssot-align/SKILL.md", ["requirements@", "ssot-requirement", "top-down DAG", "ssot:presenter"]],
-  ["skills/ssot-requirement/SKILL.md", ["precisification.name", "requirements@", "traceability allocation"]],
-]);
+interface ReadingPath {
+  readonly name: string;
+  readonly files: readonly string[];
+  readonly maxWidth: number;
+}
+
+const skillPath = (name: string): string => `skills/${name}/SKILL.md`;
+const agentPath = (name: string): string => `skills/ssot/agents/ssot-${name}.md`;
+const REVIEW_BASE = [agentPath("reviewer"), skillPath("ssot")] as const;
+
+const READING_PATHS: readonly ReadingPath[] = [
+  { name: "main-session", files: [skillPath("ssot"), ORCHESTRATION_PATH], maxWidth: 8_400 },
+  { name: "write-level", files: ["ssot", "ssot-c4", "ssot-write-level"].map(skillPath), maxWidth: 15_300 },
+  { name: "write-deploy", files: ["ssot", "ssot-c4", "ssot-write-deploy"].map(skillPath), maxWidth: 14_400 },
+  { name: "write-theory", files: ["ssot", "ssot-vdm", "ssot-write-theory"].map(skillPath), maxWidth: 18_300 },
+  { name: "write-contract", files: ["ssot", "ssot-vdm", "ssot-write-contract"].map(skillPath), maxWidth: 18_500 },
+  { name: "write-behavior", files: ["ssot", "ssot-vdm", "ssot-quint", "ssot-write-behavior"].map(skillPath), maxWidth: 25_600 },
+  { name: "verify-structure", files: [...REVIEW_BASE, ...["ssot-c4", "ssot-verify-structure"].map(skillPath)], maxWidth: 16_700 },
+  { name: "verify-theory", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-verify-theory"].map(skillPath)], maxWidth: 19_900 },
+  { name: "verify-contract", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-verify-contract"].map(skillPath)], maxWidth: 20_300 },
+  { name: "verify-behavior", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-quint", "ssot-verify-behavior"].map(skillPath)], maxWidth: 27_300 },
+  { name: "present", files: [PRESENTER_AGENT_PATH, skillPath("ssot"), PRESENT_CARD_PATH], maxWidth: 9_900 },
+  { name: "read-migrate", files: [agentPath("reader"), ...["ssot", "ssot-c4", "ssot-migrate"].map(skillPath)], maxWidth: 16_000 },
+  { name: "read-iterate", files: [agentPath("reader"), ...["ssot", "ssot-c4", "ssot-iterate"].map(skillPath)], maxWidth: 16_400 },
+  { name: "hotspot", files: [agentPath("hotspot"), skillPath("ssot")], maxWidth: 7_100 },
+  { name: "requirement", files: ["ssot", "ssot-judge", "ssot-requirement"].map(skillPath), maxWidth: 10_600 },
+];
 
 function parseLines(content: string): ParsedLine[] {
   const rawLines = content.split(/\r?\n/);
@@ -1174,6 +1154,23 @@ function checkManuals(
     }
   }
 
+  for (const path of READING_PATHS) {
+    const contents = path.files.map((file) => fileContents.get(file)).filter((text) => text !== undefined);
+    if (contents.length !== path.files.length) {
+      continue;
+    }
+    checksRun++;
+    const width = contents.reduce((sum, text) => sum + visibleLength(text), 0);
+    if (width > path.maxWidth) {
+      issues.push({
+        file: path.files[path.files.length - 1] ?? path.name,
+        line: 1,
+        rule: "ergo.path-budget",
+        message: `reading path "${path.name}" width ${width} exceeds budget ${path.maxWidth}`,
+      });
+    }
+  }
+
   for (const spec of specs) {
     const content = fileContents.get(spec.path);
     const lines = fileLines.get(spec.path);
@@ -1300,20 +1297,7 @@ function checkManuals(
       }
     }
 
-    if (spec.maxTotalChars !== undefined) {
-      checksRun++;
-      const totalWidth = visibleLength(content);
-      if (totalWidth > spec.maxTotalChars) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "ergo.total-chars",
-          message: `total visible width ${totalWidth} exceeds budget ${spec.maxTotalChars}`,
-        });
-      }
-    }
-
-    const topWarningLines = spec.requireTopWarningLines ?? (spec.skillName !== undefined ? 45 : undefined);
+    const topWarningLines = spec.requireTopWarningLines;
     if (topWarningLines !== undefined) {
       checksRun++;
       const topLines = lines.slice(0, topWarningLines);
@@ -1337,12 +1321,10 @@ function checkManuals(
     const allowUiQuoted = UI_QUOTE_ALLOWED_FILES.has(spec.path);
     const maxCell = spec.maxCellChars ?? 220;
     const maxPara = spec.maxParaChars ?? 280;
-    let crossFileXrefs = 0;
     const foundInterfaceRows = new Set<string>();
     const interfaceRowValues = new Map<string, string>();
     let hasChecklistTable = false;
-    let hasCheckboxItem = false;
-    const foundSeverities = new Set<string>();
+    const foundSeverities = new Set<string>(SEVERITY_TAGS.filter((tag) => new RegExp(`\\b${tag}\\b`).test(content)));
     let currentH2Id: string | null = null;
     let seenActionInSection = false;
     let inJargonH2 = false;
@@ -1537,15 +1519,11 @@ function checkManuals(
         });
       }
 
-      const isHeadingLine = HEADING_ATA_RE.test(raw);
       ATA_TOKEN_RE.lastIndex = 0;
       let ataMatch: RegExpExecArray | null;
       while ((ataMatch = ATA_TOKEN_RE.exec(raw)) !== null) {
         const fullToken = ataMatch[0];
         const prefix = ataMatch[1] ?? "";
-        if (!isHeadingLine && prefix !== spec.prefix) {
-          crossFileXrefs++;
-        }
         const targetSpec = REGISTRY_BY_PREFIX.get(prefix);
         if (!targetSpec) {
           issues.push({
@@ -1654,29 +1632,6 @@ function checkManuals(
         }
       }
 
-      if (/^-\s*\[ \]\s+/.test(trimmed)) {
-        hasCheckboxItem = true;
-      }
-
-      if (spec.kind === "verify-card") {
-        for (const tag of SEVERITY_TAGS) {
-          if (new RegExp(`\\b${tag}\\b`).test(raw)) {
-            foundSeverities.add(tag);
-          }
-        }
-      }
-    }
-
-    if (spec.skillName !== undefined) {
-      checksRun++;
-      if (!hasCheckboxItem && !hasChecklistTable) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "skill.checklist",
-          message: `missing checkable checklist ("- [ ]" items or "| 检查项" table)`,
-        });
-      }
     }
 
     if (spec.kind === "task-card" || spec.kind === "verify-card") {
@@ -1690,16 +1645,6 @@ function checkManuals(
             message: `missing interface table row "${label}"`,
           });
         }
-      }
-      const maxXrefs = spec.maxXrefs ?? 14;
-      checksRun++;
-      if (crossFileXrefs > maxXrefs) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "card.xref-budget",
-          message: `cross-file ATA references (${crossFileXrefs}) exceed budget ${maxXrefs}`,
-        });
       }
       if (spec.path === PRESENT_CARD_PATH) {
         checksRun++;
@@ -1760,6 +1705,9 @@ function checkManuals(
           message: `missing inline checklist table (| 清单项 or | 检查项)`,
         });
       }
+    }
+
+    if (spec.path === REVIEWER_AGENT_PATH) {
       checksRun++;
       for (const tag of SEVERITY_TAGS) {
         if (!foundSeverities.has(tag)) {
@@ -1785,20 +1733,9 @@ function checkManuals(
           });
         }
       }
-      for (const cmd of CLI_COMMANDS) {
-        checksRun++;
-        if (!content.includes(`\`ssot ${cmd} --help\``)) {
-          issues.push({
-            file: spec.path,
-            line: 1,
-            rule: "ffi.cli-command",
-            message: `CLI command "ssot ${cmd} --help" missing in cli-reference.md`,
-          });
-        }
-      }
     }
 
-    if (spec.path === "skills/ssot/SKILL.md") {
+    if (spec.path === ORCHESTRATION_PATH) {
       for (const cmd of CLI_COMMANDS) {
         checksRun++;
         const re = new RegExp(`\\bssot\\s+${cmd}\\b`);
@@ -1807,7 +1744,7 @@ function checkManuals(
             file: spec.path,
             line: 1,
             rule: "ffi.cli-command-core",
-            message: `CLI command "ssot ${cmd}" missing in skills/ssot/SKILL.md`,
+            message: `CLI command "ssot ${cmd}" missing in ${ORCHESTRATION_PATH}`,
           });
         }
       }
@@ -1818,13 +1755,13 @@ function checkManuals(
             file: spec.path,
             line: 1,
             rule: "ffi.skill-indexed",
-            message: `skill directory "${dirName}" not mentioned in skills/ssot/SKILL.md`,
+            message: `skill directory "${dirName}" not mentioned in ${ORCHESTRATION_PATH}`,
           });
         }
       }
     }
 
-    if (LOWER_WRITE_CARDS.has(spec.path) || LOWER_VERIFY_CARDS.has(spec.path)) {
+    if (LOWER_CARDS.has(spec.path)) {
       for (const row of ["Input", "Read", "Run", "Output"] as const) {
         checksRun++;
         const cellVal = interfaceRowValues.get(row) ?? "";
@@ -1836,23 +1773,6 @@ function checkManuals(
             message: `lower-layer card interface row "${row}" must not reference render: ${cellVal}`,
           });
         }
-      }
-      checksRun++;
-      if (LOWER_WRITE_CARDS.has(spec.path) && !/(?:不|严禁|不得)运行\s*`ssot render`/.test(content)) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "render.c4-only-boundary",
-          message: `lower-layer write card must explicitly state "不运行 \`ssot render\`"`,
-        });
-      }
-      if (LOWER_VERIFY_CARDS.has(spec.path) && !/(?:绝不|严禁|不)看(?:任何)?渲染图/.test(content)) {
-        issues.push({
-          file: spec.path,
-          line: 1,
-          rule: "render.c4-only-boundary",
-          message: `lower-layer verify card must explicitly state "绝不看任何渲染图"`,
-        });
       }
     }
 
@@ -1879,21 +1799,6 @@ function checkManuals(
           rule: "render.c4-only-boundary",
           message: `C4 structure verify card must receive "ssot render" images in "Input" and have "Run" === "无" or "none"`,
         });
-      }
-    }
-
-    const requiredClauses = REQUIRED_CLAUSES_BY_FILE.get(spec.path);
-    if (requiredClauses !== undefined) {
-      for (const clause of requiredClauses) {
-        checksRun++;
-        if (!content.includes(clause)) {
-          issues.push({
-            file: spec.path,
-            line: 1,
-            rule: "review.anti-overmodeling",
-            message: `missing required rule clause "${clause}"`,
-          });
-        }
       }
     }
   }
@@ -2079,6 +1984,16 @@ async function verifyNegativeCliCases(): Promise<number> {
           writeFileSync(p, `${readFileSync(p, "utf8")}\n- 执行补充动作。\n\n> [!CAUTION]\n> 后置警示测试。\n`);
         },
         restore: () => restoreFromRepo("skills/ssot-c4/SKILL.md"),
+      },
+      {
+        label: "reading path grows past its budget",
+        args: ["--files", `${agentPath("hotspot")},${skillPath("ssot")}`],
+        expect: { kind: "fail", rule: "ergo.path-budget" },
+        mutate: (root) => {
+          const p = join(root, skillPath("ssot"));
+          writeFileSync(p, `${readFileSync(p, "utf8")}${"\n- 复述前文已经写过的规则。".repeat(200)}\n`);
+        },
+        restore: () => restoreFromRepo(skillPath("ssot")),
       },
       {
         label: "leaked ssot-site-* prefix and SIGTERM duplication",

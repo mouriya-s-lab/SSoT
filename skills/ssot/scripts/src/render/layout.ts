@@ -215,6 +215,7 @@ function seatLabels(request: RouteRequest, router: Router, sizes: readonly (Size
 
 const FIT_VIEW = { width: 1600, height: 1000 }, FIT_SCALE = 0.4;
 const ROOM_STEPS = 4, GROW_STEPS = 8;
+const GROWABLE = Number.MAX_VALUE, UNROUTABLE = Infinity;
 const FACE_NAMES: { readonly [F in Face]: string } = { top: "上", right: "右", bottom: "下", left: "左" };
 
 export async function bestLayout(graphs: (room: number, grown: Grown) => readonly ElkNode[], request: (box: (id: string) => Rect, grown: Grown) => RouteRequest, sizes: readonly (Size | null)[]): Promise<{ readonly box: (id: string) => Rect; readonly routes: Point[][]; readonly labels: (Rect | null)[]; readonly grown: Grown }> {
@@ -287,8 +288,8 @@ async function boxed(graphs: readonly ElkNode[], request: (box: (id: string) => 
     switch (quick.kind) {
       case "routed": return { box, choice, cost: routeCost(quick.routes) * Math.max(1, FIT_SCALE / fit) };
       case "crowded":
-      case "obstructed": return { box, choice, cost: Infinity };
-      case "unroutable": throw new Error(quick.reason);
+      case "obstructed": return { box, choice, cost: GROWABLE };
+      case "unroutable": return { box, choice, cost: UNROUTABLE };
       default: return assertNever(quick);
     }
   }));

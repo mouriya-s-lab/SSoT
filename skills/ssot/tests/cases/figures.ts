@@ -315,6 +315,15 @@ export const verifications: readonly VerifyCase[] = [
       }),
   },
   {
+    id: "figures-c4-placement-unroutable",
+    passed: (checks) => `${checks} 项 C4 视图（有的摆法走不通连线）改用走得通的摆法画出全部连线、边标签两两不重叠且不压节点断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const { diagram, drills, scene, html } = await renderFixtureScene("omomp-containers.json", "zh");
+        noDefects(ok, "omomp-containers.json", scene, html, diagram.edges.length, drills.size);
+      }),
+  },
+  {
     id: "figures-boundary-legend",
     passed: (checks) => `${checks} 项逻辑视图里带标签的边界框在图例中写作边界而非部署节点断言通过`,
     run: () =>

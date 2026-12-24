@@ -1,12 +1,12 @@
 ---
 name: ssot-c4
-description: "SSoT 结构载体（LikeC4）：C4 五种元素与层级、SuD scoping、元素与关系写法、逻辑与部署视图、禁用项、渲染自查与工具硬拒绝规则。写评 LikeC4 切片时与操作 skill 同读，先读 ssot。"
+description: "SSoT 结构载体（LikeC4）：C4 五种元素与层级、SuD scoping、元素与关系写法、逻辑与部署视图、禁用项与渲染图判断。写评 LikeC4 切片时与操作 skill 同读，先读 ssot。"
 hide: true
 ---
 
 # ssot-c4：LikeC4 结构载体手册
 
-写或评 LikeC4 切片（`ssot-write-level`、`ssot-write-deploy`、`ssot-verify-structure`）时，先读 `ssot`，再与操作 skill 一起完整读本手册。源文件位于 `<design>/structure/*.c4`；完整范例见 [`structure/checkout.c4`](../ssot/references/example/design/structure/checkout.c4)；`precisification` 变体写为 `structure/<文件名>@<precisification>.c4`（`READ-1`）。
+源文件位于 `<design>/structure/*.c4`；完整范例见 [`structure/checkout.c4`](../ssot/references/example/design/structure/checkout.c4)；`precisification` 变体写为 `structure/<文件名>@<precisification>.c4`（`READ-1`）。
 
 ## C4-0 安全红线与禁止项
 
@@ -14,9 +14,9 @@ hide: true
 > 1. **禁止写入下层与非结构内容**：严禁在 LikeC4 中写操作名、类型名、`state field`、数据内容、取值、先后次序、需求编号（`REQ-*`）、依据与论证、决策记录及注释解释。
 > 2. **禁止捏造理论元件**：严禁为共享值代数捏造假组件、假工具容器或自创 `#theory` 标签；共享值代数归 `design/theory/<M>.vdmsl`（见 `ssot-vdm`），不进 `structure/*.c4`。
 > 3. **禁止视图样式与布局规则**：严禁在视图或 `views` 块内写 `group`、`rank`、`autoLayout`、`style` 或 `global style`；形状、颜色、图例、分组与纵向顺序均由 `ssot render` 从模型计算。
-> 4. **禁止动态视图**：LikeC4 不表达执行次序，动态视图一律禁止，时序行为归 Quint `behavior module`（`QNT-1`）。
+> 4. **禁止动态视图**：LikeC4 不表达执行次序，时序行为归 Quint `behavior module`。
 
-- 需求或其片段在结构图上可见时，仅在 `requirements.md` 的 `traceability allocation` 行将 `allocation target` 标为 `structure`（`SSOT-2`），图内不写 `REQ-*`。
+- 需求或其片段在结构图上可见时，仅在 `requirements.md` 将 `allocation target` 标为 `structure`。
 - LikeC4 只画每层自足的 C4 图：读者只看本层图即可知道本层组成、职责与连接；下层组成与做法通过 `information hiding` 藏在下一层，不泄露到本层。
 
 ## C4-1 五种元素与严格 C4 层级
@@ -40,12 +40,12 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 
 ## C4-2 元素写法
 
-- **标题与职责**：标题是名字；`description` 用一句话写它负责什么，供 `diagram-only review` 独立读懂，不写存在理由、做法、依据或源码路径清单；需锚定源码时使用 `metadata codeRef`（见 `C4-8`）。
+- **标题与职责**：标题是名字；`description` 用一句话写它负责什么，供 `diagram-only review` 独立读懂，不写存在理由、做法、依据或源码路径清单；源码锚点只在 `C4-8` 模式下写入 `metadata codeRef`。
 - **`technology`**：`container` 与 `store` 须写 `technology`（运行单元类型如 `'Service process'`、`'Transactional database'`，或已定技术）；`component` 仅在技术已定下时写，可替换选型属实现不写。
 - **`#external` 与图标**：外部系统标 `#external`，只能标在顶层 `system` 上；外部宿主的部件不重复标，自动按外部元素绘制，且不标 `#contract` 与 `metadata codeRef`。记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式，仅在显式指定图标时写 `icon`（如 `icon tech:go`）。
 - **`icon` 合法性**：`icon` 只写支持图标集 `tech`、`bootstrap`、`aws`、`azure`、`gcp` 内的 `<集>:<名>` 或 http(s) 图片地址；图标集不受支持且非 http(s) 地址，或图标不存在时，`ssot check` 报 `compile.c4` error。
-- **`#contract`**：仅标记通过 `formalization admission criteria`（`SSOT-1`）并决定写 `contract module` 的无子元素底层元素；遵守 `selective formalization`，未深入不标。结构是否展开、怎样划分只按 C4 理由决定；带 `#contract` 的元素被展开时，原 `contract module` 走 `deletion path` 并重新判断，不为保住契约迁就结构。
-- **`#business`**：仅服务一项业务的元素标 `#business`，其后代自动继承，不重复标。`foundation-to-domain acyclic dependency` 仅约束 VDM `import`（foundation/store `contract module` 不得 `import` `#business` `contract module`，`theory module` 不得 `import` 任何 `contract module`），不限制 C4 调用箭头方向。
+- **`#contract`**：仅标记通过 `formalization admission criteria` 并决定写 `contract module` 的无子元素底层元素。结构是否展开、怎样划分只按 C4 理由决定；带 `#contract` 的元素被展开时，原 `contract module` 走 `deletion path` 并重新判断，不为保住契约迁就结构。
+- **`#business`**：仅服务一项业务的元素标 `#business`，其后代自动继承，不重复标。
 - **信任边界**：在部署节点上用标签（如 `#untrusted`）表达，不在逻辑元素上另造边界框。
 
 ## C4-3 关系写法
@@ -67,16 +67,16 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 - **跨宿主边界的视图**：视图中有连到外部宿主部件、或由宿主部件连到本设计元素的关系时，在 `include *` 后逐个列出对方部件，使箭头落在部件上；对方顶层 `system` 随之画成包住这些部件的边界框。`system` 的容器图只列对方的 `container`/`store`（如 `include *, omp.main, omp.configDir`），`container` 的组件图可列对方的 `component` 或 `container`。仍上提成顶层框，或容器图列出对方 `component` 时，报 `struct.views`。
 - **排除宿主内部连线**：列出同一外部宿主的多个部件后，这些部件之间的关系也会画出。以本设计元素为范围的视图不回答宿主内部怎样调用，在 `include` 后写 `exclude <宿主>.** -> <宿主>.**`（如 `exclude omp.** -> omp.**`）：只去掉宿主部件之间的连线，部件框和跨边界的箭头照常画。宿主自己的视图不写这条；本设计元素之间、以及跨边界的关系一律不排除。
 - **标题与描述**：每个视图须写 `title`（说明图种与对象，如「checkout 容器图」）与一句话 `description`（说明本图回答什么问题）。渲染图顶部标题栏仅在视图含 `description` 时显示。
-- **仅写声明内容**：元素视图只写 `title`、`description`、`include`，以及用于排除宿主内部连线的 `exclude`。`ssot render` 自动按「调用方在上、被调用方在下」排版并计算图例、颜色与分组；逻辑视图与部署视图均忽略且禁止 LikeC4 样式与布局规则。
+- **仅写声明内容**：元素视图只写 `title`、`description`、`include`，以及用于排除宿主内部连线的 `exclude`。`ssot render` 自动按「调用方在上、被调用方在下」排版。
 
 ## C4-5 部署模型与部署视图
 
 - **节点与实例**：用 `deploymentNode` 声明运行位置，用一句话 `description` 说明该运行位置，用节点标签表达信任边界。节点内用 `instanceOf` 放入 `container`、`store` 以及顶层 `#external` `system`；部署视图单独绘制，不改变逻辑元素树。
 - **拆分粒度**：仅在运行位置确实不同（不同主机、不同信任域）时拆分子节点；`container` 与 `store` 本身即运行单元，不为单个实例套一层进程节点。
 - **渲染样式**：`ssot render` 将部署节点画为虚线边界框（框头含标题、`[Deployment Node: <种类>]`、标签与描述），带标签节点按图例着色；实例按元素种类画为 C4 框（`Container`、`Container: Data Store` 圆柱、`External Software System`），写技术与描述；箭头是 LikeC4 从模型算出的部署视图关系，带模型关系标题。
-- **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤），不写样式与布局。
+- **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤）。
 - **排除组件关系**：部署视图只画容器级连线，须写 `exclude * -> * where source.kind is component or target.kind is component`，避免同对实例间叠加组件层箭头。
-- **切片检查**：部署视图 `id` 即部署切片 `target`；部署模型不在任何逻辑视图内，诊断按全局报告，检查命令为 `ssot check <design> --view index`（`SSOT-4`、`CLI-2`）。
+- **切片检查**：部署视图 `id` 即部署切片 `target`；部署模型不在任何逻辑视图内，诊断按全局报告。
 
 ```text
 specification {
@@ -211,39 +211,23 @@ view ompView of omp {
 }
 ```
 
-## C4-7 渲染图自查与工具硬拒绝表
+## C4-7 看图判断
 
-- **渲染图自查检查单**（写完一层运行 `ssot render <design>`，多 `precisification` 按 `READ-3` 传 `--prec <name>` 逐个导出自查；结构评审者仅执行 `diagram-only review`）：
-  - [ ] 上层被展开的框与本层图讲的是同一件事，且父层箭头均在本层找到承担者
-  - [ ] 脱离 `.c4` 源文件即可独立读懂每个框与每条箭头，无节点/连线/分组框/标签 `visual occlusion`
-  - [ ] 本层未出现下层名字、操作名、`state field`、取值、时序或视图样式/布局规则
-  - [ ] 既未把常规 CRUD 分层（Controller/Service/DAO）、薄转发包装或单文件/函数步骤拆成过度下钻的 `component` 图，也未发生 `scope inversion` 或把承载核心 `architectural locus` 的单体主 `container` 留成 `unexpanded monolith black-box`
+工具不扫描标题与 `description`，也不判断拆分是否合理，写作自查与 `diagram-only review` 都按渲染图逐项判断：
 
-| 诊断规则 | 工具硬拒绝条件 |
-|---|---|
-| `compile.c4` | LikeC4 语法或引用错误；不支持的图标集（非 http(s) 地址）或不存在的图标 |
-| `struct.kinds` | 五种以外的元素种类；声明或使用关系种类 |
-| `struct.nesting` | `actor`/`system` 不在顶层；`actor`/`store` 有子元素；`container`/`store` 不在 `system` 内；`component` 不在 `container` 内 |
-| `struct.external` | `#external` 标在顶层 `system` 以外的元素上；带 `#external` 的 `system` 有子元素，但本设计 `system` 内没有元素与其部件直接有关系；外部宿主的部件带 `#contract` |
-| `struct.group` | `metadata group` 非单个非空组名；同名分组成员非同一父元素下的兄弟 |
-| `struct.code-ref` | `metadata codeRef` 标在 `actor`、`#external` `system` 或其部件上；或值为空串、含空白项 |
-| `struct.layering` | `actor` 带 `#business`；在业务元素后代上重复标 `#business` |
-| `struct.views` | `index` 缺失、不唯一或含非顶层/漏顶层元素；有子元素无唯一 `view of` 或无子元素写了 `view of`；显示孙辈或无关外部元素；跨宿主边界的关系把对方部件上提成顶层框，或容器图显示对方的 `component`；动态视图；元素/部署视图内写了 `group`/`rank`/`autoLayout`/`style`/`global style`；`views` 块内写了样式规则 |
-| `struct.ids` | 带 `#contract` 的元素或其祖先的 `id` 含字母数字以外字符（模块名由 FQN 映射） |
-| `struct.vocab-leak` | 元素种类、关系种类、标签、关系标签或 `metadata` 键值等于 `contract module`（`theory module` 只扫导出定义）或 `behavior module` 定义名；元素与关系上 `metadata group` 的值及元素上 `metadata codeRef` 的值不扫描 |
-| `contract.module` | `#contract` 标在有子元素上；`#contract` 与 `contract/<fqn>.vdmsl` 文件及模块名不 1:1 对应 |
-| `gen.stale` | `.gen/structure.json`（多 `precisification` 时为 `.gen/structure@<precisification>.json`）与重生成结果不一致（仅由 `ssot gen` 写出，不手改） |
-| `precisification.name` | `@<precisification>` 变体文件名或名称不合 `READ-1` 规则 |
+- 上层被展开的框与本层图讲的是同一件事，父层箭头均在本层找到承担者。
+- 脱离 `.c4` 源文件即可独立读懂每个框与每条箭头，无节点/连线/分组框/标签 `visual occlusion`。
+- 没有把常规 CRUD 分层（Controller/Service/DAO）、薄转发包装或单文件/函数步骤拆成 `component`。
+- 没有 `scope inversion`，也没有把承载核心 `architectural locus` 的单体主 `container` 留成 `unexpanded monolith black-box`。
 
-> [!NOTE]
-> 元素、关系与视图的标题、`description` 不由工具静态扫描，全部交由 `ssot-verify-structure` 按渲染图执行 `diagram-only review` 把关。
+带 `#contract` 的元素及其祖先的 `id` 只含字母数字（模块名由 FQN 映射）。元素、标签与 `metadata` 不得借用契约、理论导出或行为定义的名字；`metadata group` 与 `metadata codeRef` 的值不受此限。
 
 ## C4-8 `mechanism-boundary mode`（`defense-in-depth handoff`）
 
 > [!CAUTION]
 > 本模式与默认领域架构模式（`C4-1`..`C4-6`）互斥，仅由用户在运行时、agent harness、编译器、类型系统或深层存量机制分析中显式选用；严禁在同一设计目录或同一系统子树内混用两套拆分口径。
 
-本模式保留 `C4-0`..`C4-5` 与 `C4-7` 的全部结构铁律（五种元素与严格嵌套、单向箭头无上推、无动态视图、无视图样式/布局规则、不为共享值代数捏造 `#theory` 或假组件、`store` 不展开、图内不写 `REQ-*`/操作名/字段/时序），仅在以下五点特化口径：
+本模式保留 `C4-0`..`C4-5` 与 `C4-7` 的全部规则，仅在以下五点特化口径：
 
 | 维度 | 默认：领域架构模式 | 显式选用：`mechanism-boundary mode` |
 |---|---|---|

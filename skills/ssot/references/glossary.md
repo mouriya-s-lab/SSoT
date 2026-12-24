@@ -12,7 +12,7 @@
 | `contract module` | 契约盒子 | 模块业务规则 / Module business rules | 与 `#contract` 叶子元素 1:1 对应，存 `contract/` |
 | `behavior module` | 接线、接线图 | 多方协作流程 / Collaboration flow | 围绕单个 `falsifiable hazard` 建模，存 `behavior/` |
 | `exported operation` / `exported function` | 端口、盒子端口 | 业务操作 / 计算规则 | 模块边界可调用操作与无状态纯函数 |
-| `module state` / `contract state variable` / `state field` | 反馈线、带延迟的线 | 维护的数据 / Stored data | 契约模块持久状态及 Quint 中对应的状态变量 |
+| `module state` / `contract state variable` / `state field` | 反馈线、带延迟的线 | 模块数据 / Stored data | 契约模块持久状态及 Quint 中对应的状态变量 |
 | `state invariant` / `type invariant` | 状态铁律、铁律底线、代数不变量 | 数据一致性规则 / 取值规则 | VDM `state inv` 与类型 `inv` 约束 |
 | `precondition` / `postcondition` / `frame condition` | 前置前提、后置底线、不得改变的分量 | 调用前提 / 结果承诺 / 数据读写权限 | `pre`、`post` 与 `ext rd`/`ext wr` 读写边界 |
 | `law_*`（`algebraic law`） | 规律函数 | 通用恒等规则 / Always-true rules | 由 `post RESULT` 表达、经 VDMJ QuickCheck 检验的定律 |
@@ -53,33 +53,7 @@
 | `trace:<M>:violation` | 违规回放页 | 违规回放 · `<标题>` / `Red-line violation replay · <Title>` | 仅 `serve` | 参与者合法、模拟触发 `safety` 冲突的 `behavior` 模块 |
 | `trace:<M>:<target>` | 场景回放页 | 场景回放 · `<目标标题>` / `Scenario replay · <Target>` | 仅 `serve` | 参与者合法、定向模拟复现 `witness*` 目标的 `behavior` 模块 |
 
-## GLOS-3 切片 `target` 值域与工卡映射表
-
-本表列出 15 个操作/判断/呈现/评审 skill 与 4 个隔离子代理的切片 `target` 值域与示例。
-
-| Skill / Agent | `target` 类型 | 示例 | 说明 |
-|---|---|---|---|
-| `ssot-judge` | 元素 fqn / 连接 / `falsifiable hazard` 描述 | `shop.checkout`、`结账与库存并发扣减` | 运行 `formalization admission criteria` 与 `abstraction & de-biasing checks` |
-| `ssot-requirement` | 需求编号或新需求原文 | `REQ-12`、`requirements` | 录入需求、维护 `traceability allocation` 或处置需求诊断 |
-| `ssot-iterate` | 容器/子系统代码目录 / 改动面 / 局部设计说明 | `src/checkout/` | 日常迭代局部勘探、`vertical lifecycle slicing` 与增量分流 |
-| `ssot-migrate` | 仓库根路径 / 旧设计文档目录 / 未建入子系统 | `.`、`docs/legacy/` | 存量项目全局 C4 基线勘探与 `dual-signal triage` |
-| `ssot-align` | SSoT 设计目录路径（或局部范围） | `design` | 已有 SSoT 产物的 `6-dimension conformance audit` |
-| `ssot-write-level` | 逻辑视图 id 或待建视图的元素 fqn | `index`、`checkoutView`、`shop.checkout` | 写一层子元素、本层关系与逻辑视图 |
-| `ssot-write-deploy` | 部署视图 id | `prodDeploy` | 写部署节点、实例、信任边界与部署视图 |
-| `ssot-write-theory` | `theory` 模块名 | `Money` | 写 `theory/<M>.vdmsl` 及其 `@<precisification>` 文件 |
-| `ssot-write-contract` | `#contract` 元素 fqn 或 `global` | `shop.checkout.ledger`、`global` | 写 `contract` 模块；同步 `.gen/contract*.qnt` 时为 `global` |
-| `ssot-write-behavior` | `behavior` 模块名 | `checkout_retry` | 写 `behavior/<M>.qnt` 及其 `@<precisification>` 文件 |
-| `ssot-present` | 设计目录路径（可选 `--module`/`--base`/`--lang`/`--prec`） | `design`、`design --base HEAD~1` | 出站人类呈现写作：`explain/` `annotation overlay` 与 `diff/` `visual semantic diff` |
-| `ssot-verify-structure` | 逻辑视图 id 或部署视图 id | `index`、`prodDeploy` | 对 `ssot render` 导出图执行 `diagram-only review` |
-| `ssot-verify-theory` | `theory` 模块名 | `Money` | 对 `theory` 源码、诊断与 `info` 执行 `context-isolated review` |
-| `ssot-verify-contract` | `#contract` 元素 fqn | `shop.checkout.ledger` | 对 `contract` 源码、诊断与 `info` 执行 `context-isolated review` |
-| `ssot-verify-behavior` | `behavior` 模块名 | `checkout_retry` | 对 `behavior` 源码、回放与 `info` 执行 `context-isolated review` |
-| `ssot:reviewer` | 对应 verify skill 的 `target` | 同上 4 个 verify skill | 隔离子代理，按指定 verify skill 执行 `context-isolated review` |
-| `ssot:reader` | 所执行 `ssot-iterate` / `ssot-migrate` 的 `target` | `src/orders/`、`.` | 入站隔离子代理，对照现有 C4 勘探代码或文档并拦截实现细节 |
-| `ssot:hotspot` | 仓库或子目录路径 | `.`、`packages/core` | 入站隔离子代理，运行 `ssot hotspots` 溯源改动热点与历史折衷 |
-| `ssot:presenter` | 所执行 `ssot-present` 的 `target` | `design` | 出站隔离子代理，独占人类呈现层写作并受 `explain.jargon` 门禁校验 |
-
-## GLOS-4 缩写与专有名词表
+## GLOS-3 缩写与专有名词表
 
 | 缩写 / 词项 | 全称 | 在 SSoT 中的含义 |
 |---|---|---|

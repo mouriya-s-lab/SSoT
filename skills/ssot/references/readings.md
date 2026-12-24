@@ -57,7 +57,6 @@
   - 结构分支命名为 `structure/<base>@<precisification>.c4`。
   - 行为分支命名为 `behavior/<module>@<precisification>.qnt`，模块名仍保持 `<module>`，导入路径仍写 `../.gen/contract`（工具 `materialize` 时自动绑定对应分支生成的契约）。
   - 严禁将待用户裁决的 `vagueness` 压成行为层的每步 `nondet` 或多组候选 `FnGraph_<fn>`。
-- **写作可改范围**：写作 skill 的切片 `Write` 范围包含其切片文件对应的各个 `@<precisification>` 文件。
 
 ## READ-3 多 `precisification` 模式下的命令矩阵
 
@@ -65,7 +64,7 @@
 
 | 命令 | `--precisification` / `--prec` 要求 | 多 `precisification` 模式行为 |
 |---|---|---|
-| `ssot check` | 可选（省略则自动全跑） | 逐分支 `materialize` 并合并诊断，附 `[all precisifications]` 或 `[precisifications: ...]`；分支集合有 `error` 时不展开（`READ-1.3`） |
+| `ssot check` | 可选（省略则自动全跑） | 逐分支 `materialize` 并合并诊断，附 `[all precisifications]` 或 `[precisifications: ...]`；报 `precisification.cartesian-product` error 时不展开（`READ-1.3`） |
 | `ssot status` | 可选（省略则自动全跑） | 逐分支求 `frontier`；`{skill, target, reason}` 相同则合并并标注 `"precisifications": "all"` 或列表；分支集合的 `warning` 一并列出 |
 | `ssot changes` | 可选（省略则自动全跑） | 自动对比基线与工作区两侧出现的全部分支，并检出 `precisification-resolved` / `precisification-added` |
 | `ssot gen` | **禁止传入** | 自动为全部分支生成 `.gen/*@<name>.*` 并清理陈旧派生文件 |
@@ -113,4 +112,4 @@
    - 若仍剩余 2 个及以上 `precisification`，保留剩余分支的 `@<precisification>` 文件名。
    - 若整份设计仅剩 1 个 `precisification`，将其全部 `@<precisification>` 文件重命名为无 `@` 后缀的共用文件（覆盖原共用文件），彻底移除该分支名。
 3. **清理派生文件**：运行 `ssot gen <design>`，重写共用 `.gen/structure.json`、`.gen/contract.qnt` 并自动清除陈旧 `.gen/*@*`。
-4. **回归验证与呈现同步**：运行 `ssot check <design>` 确认零错误（`ssot changes --base <rev>` 将被删分支定类为 `precisification-resolved`，新增分支定类为 `precisification-added`，见 CLI-4），随后派 `ssot:presenter` 按 SERVE-4 同步 `explain/` 并刷新主会话 `ssot serve`。
+4. **回归验证与呈现同步**：运行 `ssot check <design>` 确认零错误（`ssot changes --base <rev>` 将被删分支定类为 `precisification-resolved`，新增分支定类为 `precisification-added`，见 CLI-3），随后派 `ssot:presenter` 按 SERVE-4 同步 `explain/` 并刷新主会话 `ssot serve`。

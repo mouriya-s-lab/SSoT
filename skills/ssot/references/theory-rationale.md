@@ -4,14 +4,7 @@
 
 ## RAT-1 `specification determinacy` 与两层模型
 
-SSoT 将设计中被追问的每个问题按 `specification determinacy` 严格划分为 3 类 4 态，并要求载体写法与消除责任一一对应：
-
-| `specification determinacy` | 语义与取值特征 | 由谁消除 | 载体写法 |
-|---|---|---|---|
-| **`determined`** | 只有一种解释，允许唯一结果 | 设计阶段已消除 | `explicit function`、`struct` 结构、唯一确定调用后状态的 `post` |
-| **`underspecified` (`implementation-defined`)** | 单一语义允许多个值，每个实现构建期固定选其一 | 实现者在构建期消除 | 仅写 `pre`/`post` 的 `implicit function`、`token` 类型；行为层 `init` 选定且恒定的 `FnGraph_<fn>` |
-| **`underspecified` (`nondeterministic`)** | 单一语义允许多个值，每次调用或每步皆可不同 | 永不消除，调用方须对全部取值成立 | 隐式操作与带 `or` 的 `post`；行为层对端与环境的每步 `nondet` |
-| **`vague`** | 存在多种候选语义，各候选允许的值集合不全相同 | 由用户在设计期消除 | 全局命名的 `precisification family`（READ-1..READ-5）；尚未落地的需求片段在 `requirements.md` 标为 `unformalized` |
+四种状态的定义、消除方与写法见 `SSOT-1`，这里说明为什么这样分。
 
 - **两层不可压平**：`vagueness` 是“各候选 `precisification` 允许值集合的集合”，按 `supervaluation` 高于单语义的 `underspecification`。严禁通过以下三种方式压平 `vagueness`：
   - **取并集**：把“由用户拍板”偷换为“由实现者任选”（`implementation-defined`）。
@@ -22,13 +15,14 @@ SSoT 将设计中被追问的每个问题按 `specification determinacy` 严格�
 
 ## RAT-2 规格演进规律与 `selective formalization`
 
-规格随认知推进发生三类变化，各自保住不同范围的既有结论（由 `ssot changes` 自动定类为 10 类 11 枚举，见 CLI-4）：
+规格随认知推进发生三类变化，各自保住不同范围的既有结论（由 `ssot changes` 自动定类为 10 类 11 枚举，见 CLI-3）：
 
 | 演进方向 | 含义 | 触发角色 | 保住哪些结论 | 重查要求 |
 |---|---|---|---|---|
 | **`refinement`** | 缩小单一语义允许的值集合 | 设计者或实现者 | 对全部允许值成立的结论 | 需重查 `spec.loose` 的 `non-uniqueness witness pair` |
 | **`precisification-resolved`** | 删掉落选的 `precisification` 分支 | 用户 | 在全部 `precisification` 下成立的结论 | 无需重查 |
-| **`weakening` / `precisification-added`** | 承诺弱化（`pre` 变严或 `post`/`inv` 变松）或新增开放分支 | 新需求 | 不保住下游结论 | 需重查 `affected` 列出的全部下游结论 |
+| **`weakening`** | 承诺弱化（`pre` 变严或 `post`/`inv` 变松） | 新需求 | 不保住下游结论 | 需重查 `affected` 列出的全部下游结论 |
+| **`precisification-added`** | 新增开放分支 | 新需求 | 已有分支的结论；新分支尚无结论 | 不列 `affected`；在新 `precisification` 下重审所属切片及其下游（`ITER-1`） |
 
 - **`selective formalization` 与 `intentional underspecification`**：SSoT 不证明设计完美无缺，也不是必须填满的模板。当业务边界仍在变动、既无具体 `falsifiable hazard` 又无修复热点时，规格本身可能错误；无关位置默认停在 C4，非关注细节保持 `token` 或 `is not yet specified`。
 - **只呈现当前状态**：形式载体只呈现当前 `precisification family` 与当前承诺，不保留历史决策日志或被否决方案。
@@ -47,7 +41,6 @@ SSoT 由三层载体组成 `top-down DAG`（`structure → theory → contract �
 ## RAT-4 `information hiding` 与防 `fudge factor`
 
 - **`information hiding`**：只把“接口与边界承诺不变时依然成立的事实”写进设计；纯内部实现细节、临时数据结构与不改变外部承诺的重构留在代码里，不进入规格。
-- **`foundation-to-domain acyclic dependency`**：稳定基础模块不得反向依赖易变 `#business` 模块，`theory module` 不得依赖任何 `contract module`，形成无环依赖。
 - **防 `fudge factor`**：借鉴 Michael Jackson 关于 `Fudge Factor` 的警示，严禁在操作或函数参数中引入 `caller-asserted boolean predicate`（如 `isValid: bool`、`alreadyPaid: bool`）来绕过真实值约束；合法性必须由真实域数据、`type invariant` 或目标模块自身状态推导得出。
 
 ## RAT-5 存量逆向提纯、`abstraction & de-biasing checks` 与闭环验证
@@ -56,13 +49,6 @@ SSoT 由三层载体组成 `top-down DAG`（`structure → theory → contract �
 
 - **手写概念提纯，而非源码转译或代码回验**：存量代码、配置与提交历史仅作定位边界与故障热点的线索，严禁引入源码自动转译、AST 规格提取、动态不变量挖掘或模型—代码 Conformance Checking，以免把历史缺陷、存储布局与并发补丁反向固化为规格。
 - **`dual-signal triage` 与外围淘汰**：存量系统改动少不等于无风险。准入筛同时采信两类信号——既靠 `churn-hotspot` 反推反复失步的脆弱边界，也靠三类 `architectural locus` 识别早已稳定但属 `source-of-truth store`、跨模块 `value algebra` 或 `fault/concurrency boundary` 的核心支点；常规 CRUD、适配胶水与外围路径一律停在 C4 或留代码。
-- **`SuD scoping` 与防 `unexpanded monolith black-box`**：面对“主体单体 + 可选挂载扩展/外部存储”拓扑，规范重心须锚定 `SuD`，严禁只给外挂 `store` 建契约而把单体主 `container` 留成单框（`scope inversion`）；含核心 `architectural locus` 的单体主 `container` 须展开粗粒度 `component` 视图。
-- **在 `bias-free` 之上执行 5 项 `abstraction & de-biasing checks`**：存量代码经多轮演进已丢失意图层级，许多历史折衷、缓存容量、序列化次序本身已外部可观察。凡源自存量代码的候选不变量，必须依次通过 5 项检查筛除伪规范：
-  1. **`boundary vocabulary`**：规则涉及的对象、属性与状态是否属于外部边界与领域共享词汇，而非内部数据结构或锁名？
-  2. **`observational equivalence`**：撤掉该规则后，是否存在纯外部调用历史能让外部观察到明确的非法结果？
-  3. **`nondeterministic relaxation`**：将其放宽为隐式 `pre`/`post`（`implementation-defined`）或每步 `nondet`（`nondeterministic`）后，是否仍守住全部业务红线？能松绑即不得写死确定性算法。
-  4. **`requirement provenance`**：能否追到明确需求、`domain assumption` 或故障根因，而非性能优化、临时止血或特定存储限制的副产物？
-  5. **`accidental/legacy coupling isolation`**：是否将本应分离的多项契约、迁移兼容或故障兜底硬焊在同一路径上，需要拆回各自边界？
-- **`candidate legacy invariant` 审核协议**：源自历史折衷、性能优化或意图不明的候选不变量，严禁由建模者私自写死或静默丢弃。必须输出 `invariant classification sheet`（含溯源判定、`positive/negative witness pair` 与 `minimal distinguishing trace`）交用户拍板，或在设计未决时立为 `precisification family`（RAT-1、READ-1）。
+- **为什么要在 `bias-free` 之上再过 5 项检查（`JUDGE-2`）**：存量代码经多轮演进已丢失意图层级，许多历史折衷、缓存容量与序列化次序本身已外部可观察，仅凭“能观察到”不足以证明它是需求。
 - **`closed-world reachability`**：准入行为层须满足 `zero dead-action closure`（`behavior.dead-action` 拦截 `dead action`），严禁阻断环境制造 `vacuous pass`（`vacuity`）。
 - **`environment abstraction`**：裁剪的外围子系统须建模为每步 `nondeterministic environment` 或单调 `message soup`，禁写 `operational clone`；若出现 `environment complexity inversion`，须重划 `misplaced abstraction boundary` 或退回上层。

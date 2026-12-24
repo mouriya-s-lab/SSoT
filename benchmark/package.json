@@ -1,0 +1,10 @@
+{
+  "name": "ssot-benchmark",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict",
+    "test": "bun test tests/",
+    "bench": "bun src/cli.ts"
+  }
+}

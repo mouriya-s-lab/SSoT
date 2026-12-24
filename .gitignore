@@ -7,3 +7,5 @@ target/
 .github/skills/
 .impeccable/
 .artideck/
+benchmark/.cache/
+benchmark/runs/

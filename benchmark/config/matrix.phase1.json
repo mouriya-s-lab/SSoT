@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "name": "ssot-bench-phase1",
+  "description": "Phase 1 SSoT reverse-build benchmark comparing Claude Opus 5.6 (effort high) on dim via omp auth-gateway and Gemini Neon (High) on default agy CLI.",
+  "defaults": {
+    "mainTimeoutSec": 4800,
+    "judgeTimeoutSec": 900,
+    "roleTimeoutSec": 900,
+    "ssotCheckDeadlineSec": 180
+  },
+  "candidates": [
+    {
+      "id": "dim-opus-5-6-high",
+      "label": "Claude Opus 5.6 (High) @ dim",
+      "modelFamily": "claude-opus-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with adaptive thinking and effort=high.",
+      "harness": {
+        "kind": "dim",
+        "dimBin": "/opt/homebrew/bin/dim",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "apiFormat": "anthropic",
+        "gatewayModelId": "anthropic/claude-opus-5-6",
+        "effort": "high",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 65536,
+        "requestMaxTokens": 32768
+      }
+    },
+    {
+      "id": "agy-gemini-neon-high",
+      "label": "Gemini Neon (High) @ agy (default)",
+      "modelFamily": "gemini-4-neon",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Default agy CLI invocation with zero prompt, skill, or settings overrides.",
+      "harness": {
+        "kind": "agy",
+        "agyBin": "/Users/mouriya/.local/bin/agy",
+        "modelId": "gemini-4-neon-high",
+        "effort": "high",
+        "strictDefaultCli": true
+      }
+    }
+  ],
+  "targets": ["duckdb", "element-im"]
+}

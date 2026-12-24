@@ -1,4 +1,3 @@
-// 节点图标：让人一眼看出每个框是什么。图标取自 LikeC4 带的图标库（@likec4/icons），与模型里 `icon tech:go` 的写法同名。
 import { DATA, NotInstalled, SETUP_GUIDE } from "../install";
 import { assertNever } from "../diag";
 import type { C4DiagramNode, C4NodeKind } from "./c4";
@@ -41,10 +40,6 @@ export function classifyIcon(text: string): IconClass {
   return module === null ? { kind: "missing", set, name } : { kind: "icon", icon: { kind: "library", url: text, module } };
 }
 
-/**
- * 一个节点用哪个图标、为什么。declared：模型里写了 icon；technology：从 technology 文字认出的技术；kind：只知道
- * 种类；label 写进图例。
- */
 export type NodeIcon = Icon & {
   readonly source: "declared" | "technology" | "kind";
   readonly label: string;
@@ -59,10 +54,8 @@ function nodeIconOf(source: NodeIcon["source"], text: string, label: string): No
   }
 }
 
-/** 按词匹配：前后不能紧挨着字母或数字，go 不会匹配 google，java 不会匹配 javascript。 */
 const words = (alternatives: string): RegExp => new RegExp(`(?<![a-z0-9])(?:${alternatives})(?![a-z0-9])`, "i");
 
-/** 从 technology 文字认技术，取文字里最先出现的那个。 */
 const TECHNOLOGIES: readonly { readonly pattern: RegExp; readonly url: string; readonly label: string }[] = [
   ...([
     ["go|golang", "tech:go", "Go"], ["rust", "tech:rust", "Rust"], ["typescript", "tech:typescript-icon", "TypeScript"],
@@ -80,7 +73,6 @@ const TECHNOLOGIES: readonly { readonly pattern: RegExp; readonly url: string; r
     ["openai", "tech:openai-icon", "OpenAI"], ["anthropic", "tech:anthropic-icon", "Anthropic"], ["claude", "tech:claude-icon", "Claude"],
     ["macos|ios|apple", "tech:apple", "Apple"], ["linux", "tech:linux-tux", "Linux"],
   ] as const).map(([alternatives, url, label]) => ({ pattern: words(alternatives), url, label })),
-  // 不是品牌但一看就懂的东西。
   ...([
     ["volume|卷|磁盘|disk", "bootstrap:hdd", "Volume"], ["database|数据库", "bootstrap:database", "Database"],
     ["queue|队列", "bootstrap:inbox", "Queue"], ["cli|命令行|terminal", "bootstrap:terminal", "CLI"],
@@ -88,7 +80,6 @@ const TECHNOLOGIES: readonly { readonly pattern: RegExp; readonly url: string; r
   ] as const).map(([alternatives, url, label]) => ({ pattern: words(alternatives), url, label })),
 ];
 
-/** 部署节点的种类（host、stack…）对应的图标。 */
 const DEPLOYMENT_KINDS: readonly { readonly pattern: RegExp; readonly url: string }[] = [
   { pattern: words("host|server|machine|vm|node|主机|服务器"), url: "bootstrap:hdd-rack" },
   { pattern: words("stack|compose"), url: "bootstrap:stack" },
@@ -106,7 +97,6 @@ const KIND_ICONS: Readonly<Record<Exclude<C4NodeKind, "deploymentNode">, string>
   component: "bootstrap:puzzle",
 };
 
-/** notation：种类的 C4 记法（图例里写它）。 */
 export function nodeIcon(node: C4DiagramNode, notation: string): NodeIcon {
   if (node.icon !== null && node.icon !== "none") return nodeIconOf("declared", node.icon, node.icon.replace(/^[a-z]+:/, ""));
   switch (node.kind) {
@@ -129,10 +119,6 @@ export function nodeIcon(node: C4DiagramNode, notation: string): NodeIcon {
 interface ReactRuntime { createElement(type: unknown, props: Readonly<Record<string, unknown>>): unknown }
 interface ReactServer { renderToStaticMarkup(element: unknown): string }
 
-/**
- * 把图标画成放在 (0,0)、size×size 的 SVG 片段，按 url 去重。图标库里的图标是 React 组件，在这里渲染成静态标记；
- * 图标里的 id 加上序号前缀，多个图标放进同一张图时渐变、裁剪不会互相串。
- */
 export async function loadIcons(icons: readonly Icon[], size: number): Promise<ReadonlyMap<string, string>> {
   const unique = [...new Map(icons.map((icon) => [icon.url, icon])).values()];
   if (unique.length === 0) return new Map();

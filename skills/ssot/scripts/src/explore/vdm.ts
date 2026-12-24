@@ -141,14 +141,12 @@ export async function checkObligations(ready: Explorable, checked: ReadonlySet<s
   return { kind: "ok", obligations: out.proofObligations ?? [] };
 }
 
-/** 例子里的一个值（Vdm.java 的 ex）：令牌与引号值只留名字。 */
 export type ExampleValue =
   | { readonly kind: "token" | "quote" | "bool" | "nil" | "other"; readonly text: string }
   | { readonly kind: "set" | "seq" | "tuple"; readonly items: readonly ExampleValue[] }
   | { readonly kind: "map"; readonly entries: readonly (readonly [ExampleValue, ExampleValue])[] }
   | { readonly kind: "record"; readonly name: string; readonly fields: readonly { readonly name: string; readonly value: ExampleValue }[] };
 
-/** 一次调用的一个结果：返回值（没有返回时为 null）与每个写字段的新值；fresh：用到了调用前没有的身份。 */
 export interface ExampleOutcome {
   readonly result: ExampleValue | null;
   readonly after: readonly ExampleValue[];
@@ -174,7 +172,6 @@ export interface ExampleShape {
   readonly writes: readonly ExampleWriteKind[];
 }
 
-/** 一类情况：最小的那次调用、契约允许的全部结果、区分这一类的事实。 */
 export interface ExampleCase {
   readonly args: readonly ExampleValue[];
   readonly before: readonly ExampleValue[];
@@ -185,12 +182,10 @@ export interface ExampleCase {
   readonly scenarios: number;
 }
 
-/** pre 的第 conjunct 条拒绝的最小调用；args 为 null 时在例子范围内找不到。alsoFalse：同时不成立的其他条。 */
 export type ExampleRefusal =
   | { readonly conjunct: number; readonly args: null; readonly before: null; readonly alsoFalse: readonly number[] }
   | { readonly conjunct: number; readonly args: readonly ExampleValue[]; readonly before: readonly ExampleValue[]; readonly alsoFalse: readonly number[] };
 
-/** post 的第 conjunct 条排除的错误结果，和离它最近的全部允许结果。 */
 export type ExampleWrong =
   | { readonly conjunct: number; readonly args: null; readonly before: null; readonly allowed: null; readonly wrong: null; readonly alsoFalse: readonly number[] }
   | {
@@ -257,9 +252,7 @@ type ExampleBody = {
       readonly comment: string;
       readonly params: readonly string[];
       readonly result: string | null;
-      /** ext 里的字段（按状态声明顺序）；before 与它一一对应。 */
       readonly fields: readonly string[];
-      /** wr 字段；after 与它一一对应。 */
       readonly writes: readonly string[];
       readonly pre: readonly string[];
       readonly post: readonly string[];
@@ -277,7 +270,6 @@ type ExampleModuleOf<S> = { readonly name: string; readonly functions: readonly 
       readonly skipped: null;
       readonly fields: readonly string[];
       readonly stateComment: string | null;
-      /** 每条不变式合取项与违反它的最小状态（全部字段，按声明顺序）。 */
       readonly inv: readonly { readonly text: string; readonly state: readonly ExampleValue[] | null; readonly alsoFalse: readonly number[] }[];
       readonly operations: readonly ExampleOperationOf<S>[];
     }

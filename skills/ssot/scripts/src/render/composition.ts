@@ -2,7 +2,6 @@ import type { QuintModule } from "../compile/quint";
 import type { VdmProject } from "../compile/vdm";
 import { assertNever } from "../diag";
 
-/** Steps are boxes, behavior variables are wires between them, contract modules are the boxes the steps call. */
 export type CompositionNode =
   | { readonly kind: "step"; readonly id: string }
   | { readonly kind: "wire"; readonly id: string; readonly type: string }
@@ -193,7 +192,6 @@ export function propertyColumns(input: unknown, module: string, names: readonly 
   return columns;
 }
 
-/** Compiler IDs, not surface aliases, identify every variable, definition and Call constructor. */
 export function projectComposition(input: unknown, module: QuintModule, project: VdmProject): CompositionDiagram {
   const states = new Map(project.modules.flatMap((entry) => entry.definitions.flatMap((def) => def.category === "state" ? [[entry.name, def.name] as const] : [])));
   const stateModules = new Map(module.decls.flatMap((decl) => decl.kind === "var" && decl.varType !== null && states.get(decl.varType.module) === decl.varType.name ? [[decl.name, decl.varType.module] as const] : []));

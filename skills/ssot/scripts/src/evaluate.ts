@@ -39,7 +39,6 @@ export interface EvalResult {
   readonly location?: VdmLocation;
 }
 
-/** 一个不透明值：在 module 里求 expr 得到，以 typeModule`typeName 的类型绑定为 name（见 java/Vdm.java 的 Bind）。 */
 export interface EvalBind {
   readonly name: string;
   readonly module: string;

@@ -19,7 +19,6 @@ export interface QuintError {
   readonly locs: readonly QuintLoc[];
 }
 
-/** Raw compiler JSON is confined to this projection boundary. */
 type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
 type JsonObject = { readonly [key: string]: JsonValue };
 
@@ -73,9 +72,7 @@ export interface QuintDecl {
 }
 
 export interface DeclSource {
-  /** 从声明所在行的首个非空字符到表达式末尾，续行去掉声明行的缩进。 */
   readonly text: string;
-  /** 紧贴声明之上的连续 `//` 注释行（去掉 `//`）；`// ---` 开头的分节线不算。 */
   readonly comment: readonly string[];
 }
 
@@ -95,10 +92,6 @@ export type QuintCompile =
   | { readonly kind: "ok"; readonly module: QuintModule; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
-/**
- * 每个 quint 子进程自成一个进程组（detached → setsid）。rust 后端的求值器是 quint 的子进程，只杀 quint 会把它留成孤儿继续跑，
- * 所以截止、调用结束与 ssot 自身退出时都按组杀。
- */
 const live = new Set<number>();
 
 function killGroup(pid: number): void {
@@ -136,13 +129,11 @@ function release(): void {
   else running--;
 }
 
-/** 一次 quint 调用怎样结束，以及进程本身运行了多久（不含在进程池里排队的时间）。 */
 export interface QuintExit {
   readonly kind: "exited" | "timeout";
   readonly ms: number;
 }
 
-/** 每次 Quint 调用都有截止（从进程启动算起，不含排队）；超时被杀时 kind 为 "timeout"，调用方据此报诊断，不死等。 */
 export async function quint(args: readonly string[], deadlineMs = 300_000): Promise<QuintExit> {
   await acquire();
   try {
@@ -1269,7 +1260,6 @@ export async function compileBehavior(
         if (owner === "contract" && def?.name && generated.has(def.name)) modules.add(def.name);
         else if (owner && owner !== "contract" && owner !== "Vdm" && generated.has(owner)) modules.add(owner);
       }
-      // `match lastCall { | checkout_inventory(op) => … }` 编译成 matchVariant，变体标签是字符串，不经名字解析。
       if (x.kind === "app" && x.opcode === "matchVariant" && Array.isArray(x.args)) {
         for (const a of x.args) {
           if (a !== null && typeof a === "object" && !Array.isArray(a) && a.kind === "str" && typeof a.value === "string" && a.value !== "contract" && generated.has(a.value)) modules.add(a.value);

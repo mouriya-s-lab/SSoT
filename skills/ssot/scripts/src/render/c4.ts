@@ -1,5 +1,3 @@
-// C4 逻辑视图的投影：LikeC4 计算后的视图 → 渲染器要画的节点、边界、分组与箭头。
-// 纵向顺序按调用方向（发起方在上），由布局从箭头计算；作者不写任何布局或样式。
 import type { C4Element, C4View, C4ViewEdge, Structure } from "../compile/likec4";
 import { assertNever } from "../diag";
 import { TAG_EXTERNAL, hasTag, isExternal, parseElementKind } from "../model";
@@ -12,35 +10,25 @@ export function externalPartKind(kind: C4NodeKind, external: boolean): ExternalP
 }
 
 export interface C4DiagramNode {
-  /** 逻辑视图：元素 fqn；部署视图：部署路径。 */
   readonly id: string;
-  /** 它代表的模型元素；部署节点不代表元素，为 null。 */
   readonly element: string | null;
   readonly title: string;
   readonly kind: C4NodeKind;
   readonly external: boolean;
-  /** 部署节点：部署节点的种类（如 host）。 */
   readonly technology: string | null;
-  /** 模型里声明的 icon（如 tech:go）；null：没有声明，渲染时按 technology 与种类给图标。 */
   readonly icon: string | null;
-  /** 部署节点的标签（如信任边界）；逻辑元素不在图上显示标签，为空。 */
   readonly tags: readonly string[];
   readonly description: string;
-  /** 视图里最近的可见祖先；null：画在图的顶层。 */
   readonly parent: string | null;
-  /** 所属分组的 id；null：不在分组里。 */
   readonly group: string | null;
-  /** true：它在本视图里有可见的子元素，画成边界框。 */
   readonly boundary: boolean;
 }
 
-/** 同一父元素下 metadata `group` 相同的兄弟元素；在每张图里由这一处声明画出。 */
 export interface C4DiagramGroup {
   readonly id: string;
   readonly name: string;
   readonly parent: string | null;
 }
-
 
 export interface C4Diagram {
   readonly view: string;
@@ -106,7 +94,6 @@ export function projectC4View(s: Structure, view: C4View): C4Diagram {
   };
 }
 
-/** 部署视图：部署节点画成边界框（标题旁写种类与标签），实例按它所属元素的种类画成 C4 元素。 */
 export function projectDeploymentView(s: Structure, view: C4View): C4Diagram {
   if (view.deployment === null) throw new Error(`视图 ${view.id} 不是部署视图`);
   const placements = view.deployment.placements;

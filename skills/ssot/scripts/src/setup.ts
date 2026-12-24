@@ -1,18 +1,14 @@
-// `ssot setup`：安装 VDMJ、QuickCheck、LikeC4（含导出浏览器）、Quint（含 rust 求值器）与 TypeScript；把 `ssot` 装进 BIN。
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ARTIDECK_GUIDE, BIN, DATA, JARS, SETUP_GUIDE, compareVersions, quintCommand } from "./install";
 
 const MAVEN = "https://repo1.maven.org/maven2/dk/au/ece/vdmj";
-/** Vdm.java 用到 sealed interface、record 与 switch 模式匹配。 */
 const JAVA_MAJOR = 21;
 const ENTRY = join(import.meta.dir, "..", "ssot.ts");
-/** 依赖清单只在 scripts/package.json；setup 按其中的名字取各自的最新发布。 */
 const MANIFEST = join(import.meta.dir, "..", "package.json");
 
 type Step = { readonly kind: "ok"; readonly note: string } | { readonly kind: "missing"; readonly note: string };
 
-/** Vdm.java 由 java 运行、由 javac 编译成 class（见 compile/vdm.ts），所以需要带 javac 的 JDK。 */
 function javaStep(): Step {
   const found = Bun.which("java");
   if (!found) return { kind: "missing", note: `PATH 上没有 java：需要 Java ${JAVA_MAJOR} 或更高版本的 JDK，安装方法见 ${SETUP_GUIDE}` };
@@ -57,10 +53,6 @@ function installExportBrowser(): void {
   if (run.exitCode !== 0) throw new Error(`LikeC4 导出浏览器安装失败（${run.exitCode}）`);
 }
 
-/**
- * 模拟用 Quint 的 rust 后端。它的求值器在第一次使用时才从 GitHub 下载到 ~/.quint（或 QUINT_HOME）；
- * check 会并发启动多个 quint run，若由它们同时触发下载会争写同一个文件，所以在这里用一次最小的模拟先取下来。
- */
 function installRustEvaluator(): void {
   const dir = mkdtempSync("/tmp/ssot-setup-");
   try {
@@ -81,7 +73,6 @@ function artideckStep(): Step {
 function installLauncher(): void {
   mkdirSync(BIN, { recursive: true });
   const launcher = join(BIN, "ssot");
-  // 先前安装留下的 ssot 可能是符号链接（含指向已不存在文件的）；写文件会跟随链接，所以先移除这一项本身。
   rmSync(launcher, { force: true });
   const quote = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
   writeFileSync(

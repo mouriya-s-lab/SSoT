@@ -27,13 +27,11 @@ export interface VdmLocation {
 }
 
 export interface VdmParam {
-  /** null：形参不是标识符模式。 */
   readonly name: string | null;
   readonly pattern: string;
   readonly type: VdmType;
 }
 
-/** VDMJ 值的结构化投影（由 Vdm.java 输出）。 */
 export type VdmValue =
   | { readonly kind: "bool"; readonly v: boolean }
   | { readonly kind: "int"; readonly v: string }
@@ -45,7 +43,6 @@ export type VdmValue =
   | { readonly kind: "map"; readonly entries: readonly (readonly [VdmValue, VdmValue])[] }
   | { readonly kind: "record"; readonly module: string; readonly name: string; readonly fields: readonly { readonly name: string; readonly value: VdmValue }[] };
 
-/** inv 或 init 子句 `pattern == expression`，两段都是 VDMJ 按检查后的 AST 打印的文本。 */
 export interface VdmClause {
   readonly pattern: string;
   readonly expression: string;
@@ -62,14 +59,10 @@ type VdmCallable<Category extends "operation" | "function"> = {
   readonly location: VdmLocation;
   readonly params: readonly VdmParam[];
   readonly result: { readonly name: string | null; readonly type: VdmType };
-  /** pre、post 的文本（VDMJ 按检查后的 AST 打印）；没有该谓词时为 null。 */
   readonly pre: string | null;
   readonly post: string | null;
-  /** 显式体里出现 dcl、赋值或循环时的位置；没有时为空。 */
   readonly imperative: readonly VdmLocation[];
-  /** 只对操作：ext 子句（rd、wr 的状态分量名）；没有 ext 子句时为 null。函数恒为 null。 */
   readonly ext: { readonly rd: readonly string[]; readonly wr: readonly string[] } | null;
-  /** 只对操作：体或 post 里读、写到的状态分量名（由 AST 求出，不解析文本）。函数恒为空。 */
   readonly reads: readonly string[];
   readonly writes: readonly string[];
 } & (
@@ -83,7 +76,6 @@ export type VdmDefinition =
       readonly name: string;
       readonly location: VdmLocation;
       readonly type: VdmType;
-      /** 没有 inv 时为 null。 */
       readonly inv: VdmClause | null;
       readonly invSource: VdmClauseSource | null;
     }
@@ -92,7 +84,6 @@ export type VdmDefinition =
       readonly name: string;
       readonly location: VdmLocation;
       readonly fields: readonly VdmField[];
-      /** 没有该子句时为 null。 */
       readonly inv: VdmClause | null;
       readonly init: VdmClause | null;
       readonly invSource: VdmClauseSource | null;
@@ -209,11 +200,8 @@ export interface VdmModule {
   readonly imports: readonly { readonly module: string; readonly items: readonly VdmImportItem[] }[];
   readonly exports: readonly VdmExport[];
   readonly definitions: readonly VdmDefinition[];
-  /** 本模块表达式里读到的记录字段，形如 `模块\`类型.字段`（由 AST 求出）。 */
   readonly fieldReads: readonly string[];
-  /** 本模块表达式或模式里依赖其他模块类型结构的使用，形如 `模块\`类型`（由 AST 求出）。 */
   readonly structReads?: readonly string[];
-  /** 本模块引用到的其他模块定义，形如 `模块\`名字`。 */
   readonly references: readonly string[];
   readonly implicitCalls?: readonly VdmImplicitCall[];
 }

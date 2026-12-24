@@ -15,9 +15,7 @@ export interface C4Element {
   readonly title: string;
   readonly description: string;
   readonly kind: string;
-  /** null：元素没有写 technology。 */
   readonly technology: string | null;
-  /** 元素或其种类在 style 里声明的 icon（如 tech:go）；null：没有声明。 */
   readonly icon: string | null;
   readonly parent: string | null;
   readonly children: readonly string[];
@@ -30,10 +28,8 @@ export interface C4Relation {
   readonly id: string;
   readonly source: string;
   readonly target: string;
-  /** null：关系没有写种类。 */
   readonly kind: string | null;
   readonly title: string | null;
-  /** 关系自己的 description；没写时为空串。 */
   readonly description: string;
   readonly tags: readonly string[];
   readonly metadata: Metadata;
@@ -42,31 +38,24 @@ export interface C4Relation {
 
 export type ViewType = "element" | "dynamic" | "deployment";
 
-/** 视图里画出的一条箭头：LikeC4 把关系提升到视图里可见的最近祖先之后的结果。 */
 export interface C4ViewEdge {
   readonly source: string;
   readonly target: string;
-  /** null：合并了多条关系且没有一条直接连在这两个节点之间。 */
   readonly label: string | null;
-  /** 这条箭头合并的模型关系（C4Relation.id）。 */
   readonly relations: readonly string[];
 }
 
-/** 部署视图里画出的部署节点或实例；id 是部署模型里的路径（如 `coreNet.ledger`）。 */
 export type C4DeploymentPlacement =
   | { readonly kind: "node"; readonly id: string; readonly title: string; readonly nodeKind: string; readonly icon: string | null; readonly parent: string | null; readonly tags: readonly string[]; readonly description: string; readonly technology: string | null }
   | { readonly kind: "instance"; readonly id: string; readonly title: string; readonly element: string; readonly parent: string | null; readonly tags: readonly string[]; readonly description: string; readonly technology: string | null };
 
-/** 部署视图计算后的节点与箭头，端点是部署路径。 */
 export interface C4DeploymentLayout {
   readonly placements: readonly C4DeploymentPlacement[];
   readonly edges: readonly C4ViewEdge[];
 }
 
-/** 视图里会定下图的样子、因而禁止由作者书写的规则。 */
 export type ViewRuleKind = "group" | "rank" | "autoLayout" | "style" | "globalStyle";
 
-/** 作者在源码里写下的一条视图规则；逻辑视图与部署图的形状、颜色、图例、分组与纵向顺序都由 `ssot render` 计算。 */
 export interface C4ViewRule {
   readonly kind: ViewRuleKind;
   readonly at: Position | null;
@@ -77,17 +66,11 @@ export interface C4View {
   readonly type: ViewType;
   readonly viewOf: string | null;
   readonly title: string | null;
-  /** 视图自己的 description；没写时为空串。 */
   readonly description: string;
-  /** 计算后（展开 include 规则）的元素节点。 */
   readonly nodes: readonly string[];
-  /** 计算后的箭头，端点都是 nodes 里的元素。 */
   readonly edges: readonly C4ViewEdge[];
-  /** 部署视图的部署节点、实例与它们之间的箭头；不是部署视图时为 null。 */
   readonly deployment: C4DeploymentLayout | null;
-  /** 作者在视图声明里写下的规则（按源码次序），元素视图与部署视图都收。 */
   readonly writtenRules: readonly C4ViewRule[];
-  /** false：LikeC4 自动生成的视图（没有源位置）。 */
   readonly declared: boolean;
   readonly at: Position | null;
 }
@@ -103,7 +86,6 @@ export interface Structure {
   readonly deployments: ReadonlyMap<string, C4DeploymentPlacement>;
   readonly relations: readonly C4Relation[];
   readonly views: readonly C4View[];
-  /** `views { ... }` 块里写在视图之外的样式规则；它们作用到块内的每张视图。 */
   readonly viewBlockRules: readonly C4ViewRule[];
   readonly codeRefEntries: readonly C4CodeRefEntry[];
   readonly spec: {
@@ -135,7 +117,6 @@ function viewType(t: string): ViewType {
   }
 }
 
-/** 计算视图里不保留 view 规则；作者写过哪些规则只能读工作区文档的解析结果。 */
 const RULE_KINDS: Readonly<Record<string, ViewRuleKind>> = {
   ViewRuleGroup: "group",
   ViewRuleRank: "rank",
@@ -145,7 +126,6 @@ const RULE_KINDS: Readonly<Record<string, ViewRuleKind>> = {
   DeploymentViewRuleStyle: "style",
 };
 
-/** 只挑元素、不改图的样子，不是禁止项。 */
 const HARMLESS_RULE_TYPES: Readonly<Record<string, true>> = {
   ViewRulePredicate: true,
   ViewRuleGlobalPredicateRef: true,
@@ -179,7 +159,6 @@ function documentsOf(compiler: unknown): readonly unknown[] {
   return [...(all as Iterable<unknown>)];
 }
 
-/** 元素视图与部署视图声明里的规则按视图 id 收集；`views` 块里视图之外的样式规则另收一份。 */
 function writtenViewRules(compiler: unknown): { readonly views: ReadonlyMap<string, readonly C4ViewRule[]>; readonly blocks: readonly C4ViewRule[] } {
   const views = new Map<string, readonly C4ViewRule[]>();
   const blocks: C4ViewRule[] = [];

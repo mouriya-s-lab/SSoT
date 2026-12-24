@@ -1,5 +1,3 @@
-// 不透明导出的类型（exports 里没有 struct）在 Quint 里怎样表示、回放时怎样重建。
-// 生成与回放共用这一个决定，保证 contract.qnt 的形状与回放的构造一致。
 import type { VdmDefinition, VdmModule, VdmParam, VdmProject, VdmType } from "./compile/vdm";
 import { assertNever } from "./diag";
 import { bindType } from "./gen/binding";
@@ -7,9 +5,7 @@ import { bindType } from "./gen/binding";
 type Fn = Extract<VdmDefinition, { category: "function" }>;
 
 export type OpaqueEncoding =
-  /** (i) 公开构造入口：定义模块导出的显式函数 F 有非留白的函数体并返回该类型；Quint 存 F 的入参，回放求 F(入参)。 */
   | { readonly kind: "constructor"; readonly module: string; readonly type: string; readonly fn: string; readonly params: readonly VdmParam[] }
-  /** (ii) 在定义模块里按结构构造，再以该类型绑定进使用方模块的求值（不改 exports）。 */
   | { readonly kind: "structure"; readonly module: string; readonly type: string; readonly underlying: VdmType };
 
 export function isOpaque(m: VdmModule, name: string): boolean {
@@ -20,7 +16,6 @@ function exportsFunction(m: VdmModule, name: string): boolean {
   return m.exports.some((e) => e.kind === "all" || (e.kind === "function" && e.name === name));
 }
 
-/** t 经命名类型展开后是否会到达 target。 */
 function reaches(project: VdmProject, t: VdmType, target: string, seen: Set<string>): boolean {
   switch (t.kind) {
     case "ref": {
@@ -67,7 +62,6 @@ function reaches(project: VdmProject, t: VdmType, target: string, seen: Set<stri
   }
 }
 
-/** 先找 (i)，找不到用 (ii)。返回 null 表示它不是不透明类型。 */
 export function opaqueEncoding(project: VdmProject, module: string, type: string): OpaqueEncoding | null {
   const m = project.modules.find((x) => x.name === module);
   if (!m || !isOpaque(m, type)) return null;

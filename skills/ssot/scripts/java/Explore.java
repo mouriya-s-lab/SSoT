@@ -517,7 +517,7 @@ final class Explore extends Vdm {
           for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue(prefix+i)));
         }
         else if(t instanceof TCNamedType n) {
-          for(Value v:universe(n.type,width)) try { v.convertTo(n,base); out.add(v); } catch(Exception e) { /* outside the type invariant */ }
+          for(Value v:universe(n.type,width)) try { v.convertTo(n,base); out.add(v); } catch(Exception e) { }
         }
         else if(t instanceof TCTokenType) for(int i=1;i<=width;i++) out.add(new TokenValue(new SeqValue("k"+i)));
         else if(t instanceof TCBooleanType) { out.add(new BooleanValue(false)); out.add(new BooleanValue(true)); }
@@ -557,7 +557,7 @@ final class Explore extends Vdm {
         }
         else if(t instanceof TCRecordType r) {
           List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
-          for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
+          for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { }
         }
         else throw new Unenumerable("unenumerableType",String.valueOf(type),"类型 "+type+" 不能枚举例子");
         out.sort(Comparator.comparingInt(Explore::size));
@@ -577,7 +577,7 @@ final class Explore extends Vdm {
         Context c=new Context(LexLocation.ANY,"ssot example invariant",base);
         c.putList(invPattern.getNamedValues(new RecordValue(record,new ValueList(state),base),c));
         for(int i=0;i<out.length;i++) out[i]=truth(inv.get(i).expression(),c);
-      } catch(Exception e) { /* a pattern that does not match leaves every conjunct undefined */ }
+      } catch(Exception e) { }
       finally { Settings.invchecks=checks; }
       return out;
     }
@@ -1678,7 +1678,7 @@ final class Explore extends Vdm {
         boolean after=frame!=null && bind.toString().split(":",2)[0].equals(frame.after());
         list.addAll(after?builder.after(type,given,frame.writes()):far.contains(bind.toString())?builder.far(type,given):builder.shallow(type,given));
         out.put(bind.toString(),list);
-      } catch(Exception e) { /* the type cannot be enumerated, so the generated values stay */ }
+      } catch(Exception e) { }
     }
     return out;
   }

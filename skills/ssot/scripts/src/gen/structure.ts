@@ -1,4 +1,3 @@
-// 生成阶段：LikeC4 模型 → .gen/structure.json。内容确定（排序、固定缩进），供新鲜度逐字节比较。
 import type { Structure } from "../compile/likec4";
 import { GROUP_METADATA, elementCodeRefs, isBusiness, isContract, moduleNameOf } from "../model";
 

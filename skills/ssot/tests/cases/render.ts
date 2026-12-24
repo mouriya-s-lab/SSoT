@@ -35,10 +35,6 @@ import { type Verdict, guarded } from "../verdict";
 
 import { runSsot } from "../cli-exec";
 
-/**
- * 例子图：多个允许结果全部列出并说明契约不规定；pre 每条给出它拒绝的最小调用；被其余条款蕴含的 post 条款指出谁也排除它；
- * 新身份标出；条款保留源码写法（含 `~`）；不变式的绑定名换回字段名。
- */
 async function verifyExamples(fixture: string): Promise<void> {
   const [module] = await contractExamples((await admitted([join(fixture, "contract", "shop.holds.vdmsl")])).ready);
   assert.ok(module !== undefined && module.skipped === null, `例子枚举失败：${module?.skipped}`);
@@ -63,7 +59,6 @@ async function verifyExamples(fixture: string): Promise<void> {
   assert.deepEqual(d.state?.inv, [{ clause: "rng held inter released = {}", example: "released = {i1}，held = {h1 → i1}", note: null }]);
 }
 
-/** 轨迹图：不改变任何显示列的步骤折叠，改变显示列的步骤即使与焦点无关也不折叠；跨崩溃送达的消息标出发出它的运行已退出。 */
 function verifyTrace(): void {
   const str = (v: string): ItfValue => ({ t: "str", v });
   const set = (...xs: string[]): ItfValue => ({ t: "set", items: xs.map(str) });
@@ -152,7 +147,6 @@ views {
 }
 `;
 
-/** C4 投影：可见父元素、分组只在同一可见父下合并、元素种类到 C4 记法；分层图：业务在上、存储最深、import 名字。 */
 async function verifyC4AndLayerProjections(stage: string, fixture: string): Promise<void> {
   mkdirSync(join(stage, "c4", "structure"), { recursive: true });
   writeFileSync(join(stage, "c4", "structure", "model.c4"), C4_FIXTURE);
@@ -188,7 +182,6 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
     core: { element: null, kind: "deploymentNode", technology: "host", tags: [], parent: null, boundary: true },
     "core.api": { element: "shop.api", kind: "container", technology: "HTTP", tags: [], parent: "core", boundary: false },
     "core.ledger": { element: "shop.ledger", kind: "store", technology: null, tags: [], parent: "core", boundary: false },
-    // 只装一个实例的部署节点被 LikeC4 折叠后仍是边界，实例画在它里面。
     "core.edge": { element: null, kind: "deploymentNode", technology: "host", tags: [], parent: "core", boundary: true },
     "core.edge.web": { element: "shop.web", kind: "container", technology: null, tags: [], parent: "core.edge", boundary: false },
     partner: { element: null, kind: "deploymentNode", technology: "host", tags: ["untrusted"], parent: null, boundary: true },
@@ -341,7 +334,6 @@ export async function verifyLayersTierBands(): Promise<number> {
   return checks;
 }
 
-/** 节点图标：写明的 icon 优先，其次 technology 里最先出现的技术（按词匹配），最后按种类。 */
 function verifyIcons(): void {
   const node = (kind: C4DiagramNode["kind"], technology: string | null, icon: string | null = null): C4DiagramNode =>
     ({ id: "n", element: null, title: "n", kind, external: kind === "external", technology, icon, tags: [], description: "", parent: null, group: null, boundary: false });
@@ -358,10 +350,6 @@ function verifyIcons(): void {
   assert.equal(url(node("container", "Go daemon", "none")), "technology tech:go");
 }
 
-/**
- * 连线路由：对齐的两个框连成一条直线；线不穿过别的节点；线头落在框边上；离开一个框只穿一次框边；两条线不共用一段。
- * A、B 同在框 F 里且上下对齐，C 在 F 外，O 挡在 A 与 C 之间。
- */
 function verifyRouting(): void {
   const A: Rect = { x: 0, y: 0, width: 248, height: 150 }, B: Rect = { x: 0, y: 400, width: 248, height: 150 };
   const C: Rect = { x: 600, y: 760, width: 248, height: 150 }, O: Rect = { x: 320, y: 300, width: 248, height: 150 };
@@ -381,7 +369,6 @@ function verifyRouting(): void {
     assert.equal(route.at(-1)!.y, t.y, `第 ${k} 条线应进入目标框上边`);
     for (const [a, b] of segments(route)) {
       assert.ok(a.x === b.x || a.y === b.y, `第 ${k} 条线有斜段`);
-      // 线段上每隔 4 个单位取样，不应落在别的节点里。
       const steps = Math.max(1, Math.ceil((Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) / 4));
       for (let n = 0; n <= steps; n++) {
         const p = { x: a.x + (b.x - a.x) * n / steps, y: a.y + (b.y - a.y) * n / steps };
@@ -402,7 +389,6 @@ function verifyRouting(): void {
   }
 }
 
-/** 类型图、读写表与值、表达式的写法：用手写的投影，不经 VDMJ。 */
 function verifyVdmViews(): void {
   const at = { file: "a.vdmsl", module: "a", line: 1, col: 1 };
   const ref = (module: string, name: string): VdmType => ({ kind: "ref", module, name });
@@ -428,7 +414,6 @@ function verifyVdmViews(): void {
     ],
   };
   const types = projectTypes({ modules: [a, b] }, "a", NOT_EXPLORED);
-  // 同一目标的多个字段并成一条线；自引用不成线；非记录的引用没有字段名；引入的类型画出来并带来源模块，没被引用也画。
   assert.deepEqual(types.edges, [
     { source: "a`R", target: "b`T", fields: ["x", "z"] },
     { source: "a`R", target: "a`A", fields: ["z"] },
@@ -443,7 +428,6 @@ function verifyVdmViews(): void {
   assert.throws(() => projectTypes({ modules: [a] }, "a", NOT_EXPLORED), /b`T/);
 
   const table = projectAccess(a);
-  // ext 子句优先；没有 ext 子句的操作按体求出的读写；写覆盖读。
   assert.deepEqual(table, {
     module: "a", element: "a", state: "S", fields: ["n", "m"],
     rows: [{ operation: "both", source: "ext", exported: true, cells: ["rd", "wr"] }, { operation: "derived", source: "body", exported: true, cells: ["rd", "wr"] }],
@@ -966,7 +950,6 @@ export async function verifyRenderProjections(): Promise<number> {
     assert.equal(vdm.kind, "ok", vdm.diagnostics.map(format).join("\n"));
     if (vdm.kind !== "ok") throw new Error("VDM fixture compilation failed");
     const module = vdm.project.modules[0]!;
-    // 义务按名字的第一段归属：`increment; post_increment` 归 increment，`Store` 归状态，别的模块的同名义务不算。
     const proved: ObligationAnswer = { kind: "proved", by: "search", qualifier: null };
     const exhausted: ObligationAnswer = { kind: "exhausted", coverage: { total: "3", tried: 3, effective: 2 } };
     const refuted: ObligationAnswer = { kind: "refuted", counterexample: {}, message: null };
@@ -1024,7 +1007,6 @@ export async function verifyRenderProjections(): Promise<number> {
         { kind: "update", wire: "right", step: "sync" },
       ],
     });
-    // 性质按源码次序（不是编译器或字母次序）；注释是紧贴其上的 `//` 行，分节线不算；续行去掉声明行的缩进。
     const properties = projectProperties(quint.module);
     assert.deepEqual(properties, {
       module: "wiring",
@@ -1038,7 +1020,6 @@ export async function verifyRenderProjections(): Promise<number> {
         { name: "witnessSwapped", comment: ["REQ-1：两条线交换过，", "且左线已经前进。"], text: "val witnessSwapped = left > 0 and\n  right > 0", maxSteps: 12 },
       ],
     });
-    // 接线索引的担心是开头注释里“盒子：”之前的部分。
     assert.deepEqual(projectWiring(quint.module, composition, properties), {
       module: "wiring", concern: ["左右两条线交换之后失去同步（REQ-1），", "或者移动时工人计数没有前进。"], boxes: ["shop_worker"], steps: 4, wires: 4, properties: 2, targets: 2,
     });

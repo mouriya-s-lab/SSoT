@@ -1,13 +1,9 @@
-// 正交连线路由：节点位置由 ELK 定，连线在这里重新走。ELK 跨层级（INCLUDE_CHILDREN）的连线在每道框边上
-// 断成几段再拼起来，留下小错位、沿框边走的线和绕圈；这里在整张图的网格上一次找完整条线，代价里同时算
-// 长度、拐弯、穿框次数、与已走好的线交叉或重叠，线自然取最直、最少穿越的走法。
 import { assertNever } from "../diag";
 import { remembered } from "./remembered";
 
 export type Point = { readonly x: number; readonly y: number };
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
-/** 节点框线不能穿过；边界与分组框线可以穿进穿出，但每穿一次都有代价，也不贴着框边走。两种框都可以是线的端点。 */
 export type RouteBox = { readonly kind: "node"; readonly id: string; readonly rect: Rect } | { readonly kind: "frame"; readonly id: string; readonly rect: Rect };
 
 export type Face = "top" | "right" | "bottom" | "left";
@@ -20,17 +16,11 @@ export type Routing =
 
 export interface RouteRequest {
   readonly boxes: readonly RouteBox[];
-  /** 框标题的底：线从标题后面过会被盖住，尽量绕开。 */
   readonly headers: readonly Rect[];
   readonly pills: readonly Rect[];
-  /** 每条线连接 boxes 里的两个下标。 */
   readonly edges: readonly { readonly source: number; readonly target: number }[];
 }
 
-/**
- * quick：在两倍粗的网格上短线优先走一遍，只用来比较几种摆法；full：在 STEP 网格上短线优先、长线优先各走三遍取
- * 代价小的，用于最终画出的摆法。
- */
 export type Effort = "quick" | "full";
 
 export type Seat = { readonly edge: number; readonly rect: Rect; readonly spine: readonly [Point, Point] };
@@ -45,28 +35,20 @@ const gridStep = (effort: Effort): number => {
     default: return assertNever(effort);
   }
 };
-/** 线与节点框之间至少留的空。 */
 const CLEARANCE = 12;
-/** 线离开或进入节点时先垂直走的长度：箭头总是正对着框边。 */
 export const STUB = 20;
-/** 同一条框边上两个线头之间的最小距离。 */
 const PORT_GAP = 32;
 const PORT_APART = 16;
-/** 线头离框角的最小距离。 */
 const PORT_INSET = 24;
 export const PORT_PITCH = 24;
 export const portRoom = (ends: number): number => 2 * PORT_INSET + Math.max(0, ends - 1) * PORT_PITCH;
 const CORNER_INSET = 14;
-/** 两次拐弯之间短于这个长度的一段是错位，平移拉直。 */
 const MIN_JOG = 24;
 const BEND = 40, FRAME_CROSS = 300, EDGE_CROSS = 160, SHARED = 60, NEAR = 3, HUG = 3, HEADER = 30, OFF_CENTER = 0.3, PORT_CLASH = 1000;
-/** 离框边这么近的平行线段算贴着框边走；要小于框的内边距减去 CLEARANCE，框与节点之间才留得出不算贴边的通道。 */
 const HUG_DISTANCE = 14;
 
-/** 方向：0 上 1 右 2 下 3 左。 */
 type Dir = 0 | 1 | 2 | 3;
 const DX = [0, 1, 0, -1] as const, DY = [-1, 0, 1, 0] as const;
-/** 一条线连在节点哪条边上：出发的方向，即离开框边的方向。 */
 type Side = Dir;
 
 function sorted(values: readonly number[]): number[] {
@@ -109,10 +91,8 @@ class Heap {
   }
 }
 
-/** 线头在节点框边上的一段可用范围，以及从框边伸出 STUB 后落在网格上的那条线。 */
 interface Terminal { readonly node: number; readonly side: Side; readonly lo: number; readonly hi: number; readonly reachLo: number; readonly reachHi: number; readonly center: number; readonly line: number; readonly face: number }
 
-/** 一组走好的线的代价，与路由用的代价同一把尺：长度、拐弯、线与线交叉、线与线重叠。用来在几种布局里挑一种。 */
 export function routeCost(routes: readonly (readonly Point[])[]): number {
   type Seg = { readonly route: number; readonly a: Point; readonly b: Point };
   const segs: Seg[] = routes.flatMap((points, route) => points.slice(1).map((b, k): Seg => ({ route, a: points[k]!, b })));
@@ -138,7 +118,6 @@ export function routeCost(routes: readonly (readonly Point[])[]): number {
   return cost;
 }
 
-/** 去掉重合的点和直线中间的点，只留端点与拐点。 */
 function simplify(points: readonly Point[]): Point[] {
   const distinct = points.filter((p, n) => n === 0 || p.x !== points[n - 1]!.x || p.y !== points[n - 1]!.y);
   return distinct.filter((p, n) => {
@@ -237,7 +216,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
     return { from: terminal(source, out), to: terminal(target, ((out + 2) % 4) as Side) };
   });
 
-  // 网格：每 STEP 一条线，再加上每个线头伸出后的那条线和框边正中那条线：线头落在格点上，对齐的两个框能连成一条直线。
   const terminals = ends.flatMap(({ from, to }) => [from, to]);
   const step = gridStep(effort);
   const xs = sorted([...Array.from({ length: Math.ceil((maxX - minX) / step) + 1 }, (_, i) => minX + i * step),
@@ -247,7 +225,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
   const nx = xs.length, ny = ys.length, points = nx * ny;
   const at = (i: number, j: number): number => i * ny + j;
 
-  // 框四周留空不能走线；上下两边留到线头伸出的那条线为止，线头那一小段竖线不会被别的线横穿或贴着走。
   const blocked = new Uint8Array(points);
   for (const r of nodes) {
     for (let i = 0; i < nx; i++) {
@@ -261,7 +238,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
   }
   const fence = new Int16Array(points), owned = new Map<number, Uint8Array>();
   const inside = (r: Rect, x: number, y: number): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height;
-  // 每一步的固定代价：穿框、贴着框边走、从标题底下过。step[at(i,j)*2] 是向右一步，*2+1 是向下一步。
   const fixed = new Float64Array(points * 2);
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < ny; j++) {
@@ -289,15 +265,12 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
     }
   }
 
-  // 每个格点在哪些框里（前 31 个框各占一位）。点与终点所在框不同的每一个框，线至少要穿一次，A* 的估计
-  // 把这些穿越算进去：穿框代价远大于长度，只按长度估计时搜索几乎铺满整张网格。
   const tracked = frames.slice(0, 31);
   const member = new Uint32Array(points);
   const membership = (x: number, y: number): number => tracked.reduce((mask, f, b) => inside(f, x, y) ? mask | (1 << b) : mask, 0);
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) member[at(i, j)] = membership(xs[i]!, ys[j]!);
   const bits = (v: number): number => { let n = 0; for (let w = v; w !== 0; w &= w - 1) n++; return n; };
 
-  // 已走好的线占用的格段与格点：横着经过、竖着经过分开记，重叠与交叉都靠它算。
   const useH = new Int16Array(points), useV = new Int16Array(points), segH = new Int16Array(points), segV = new Int16Array(points);
   const ports = new Map<string, number[]>();
   const portKey = (t: Terminal): string => `${t.node}:${t.side}`;
@@ -367,7 +340,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
     ports.set(key, list);
   };
 
-  // 一条线的搜索：起点是出发框边伸出后那条线上的任一格点，终点是目标框边伸出后那条线上的任一格点。
   const g = new Float64Array(points * 4), parent = new Int32Array(points * 4), seen = new Uint32Array(points * 4);
   let epoch = 0;
   const vertical = (t: Terminal): boolean => t.side === 0 || t.side === 2;
@@ -385,7 +357,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
         const toLine = vertical(t) ? index(ys, t.line) : index(xs, t.line);
         const goal = vertical(t) ? membership(t.center, t.line) : membership(t.line, t.center);
         const arrive = ((t.side + 2) % 4) as Dir;
-        // 估计到终点的最小代价：剩下的长度、还要穿的框；方向不是进框方向时，要么再拐一次弯，要么斜着进框，都至少多一个 BEND。
         return {
           heuristic: (i, j, dir) => {
             const x = xs[i]!, y = ys[j]!, rest = bits(member[at(i, j)]! ^ goal) * FRAME_CROSS + (dir === arrive ? 0 : BEND);
@@ -458,7 +429,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
         const len = horizontal ? Math.abs(xs[i2]! - xs[i]!) : Math.abs(ys[j2]! - ys[j]!);
         let step = len + fixed[low * 2 + (horizontal ? 0 : 1)]!;
         if (next !== dir) step += BEND;
-        // 与别的线贴着平行（隔一条格线）也要付代价：并排的线至少隔开两格。
         if (horizontal) {
           step += segH[low]! * SHARED * len + ((low % ny > 0 ? segH[low - 1]! : 0) + (low % ny < ny - 1 ? segH[low + 1]! : 0)) * NEAR * len;
           if (useV[q]! > 0) step += EDGE_CROSS;
@@ -519,8 +489,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
     const grid = path.cells.map((c): Point => ({ x: xs[Math.floor(c / ny)]!, y: ys[c % ny]! }));
     return simplify([faceAt(from, path.from), ...grid, faceAt(to, path.to)]);
   };
-  // 网格上的线为了躲标题、躲邻线会留下小错位：两次拐弯夹着一小段。把错位一侧的那段平移过去对齐另一侧，
-  // 只要平移后的线不穿节点、不压在别的线上，线头也还在框边的可用范围里。
   const straighten = (routes: readonly Point[][]): Point[][] => {
     const out = routes.map((r) => [...r]);
     const cut = (r: Rect, a: Point, b: Point): boolean => a.x === b.x
@@ -545,7 +513,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
         for (let i = 1; i + 2 < pts.length && !changed; i++) {
           const a = pts[i]!, b = pts[i + 1]!;
           if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= MIN_JOG) continue;
-          // 错位两侧的段是竖段时平移 x，是横段时平移 y。
           const vertical = pts[i - 1]!.x === a.x;
           const reach = [i - 1 === 0 ? from : null, i + 2 === pts.length - 1 ? to : null].filter((t) => t !== null);
           const floor = Math.max(-Infinity, ...reach.map((t) => t.reachLo)), ceil = Math.min(Infinity, ...reach.map((t) => t.reachHi));
@@ -598,7 +565,6 @@ function openSolver(request: RouteRequest, effort: Effort, orders: readonly Orde
     return paths.map((path) => path!);
   };
   const drawn = (paths: readonly Path[]): Point[][] => straighten(paths.map(polyline));
-  // 先走短线还是先走长线结果不同，两种都走，取代价小的。
   const span = (k: number): number => { const s = all[edges[k]!.source]!, t = all[edges[k]!.target]!; return Math.abs(s.x + s.width / 2 - t.x - t.width / 2) + Math.abs(s.y + s.height / 2 - t.y - t.height / 2); };
   const shortFirst = edges.map((_, k) => k).sort((a, b) => span(a) - span(b));
   const none: readonly null[] = edges.map(() => null);

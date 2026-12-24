@@ -1,10 +1,8 @@
-// 契约类型图：一个契约模块的类型定义与状态，各自的结构，以及它们引用到的、别的模块的类型。
 import type { VdmDefinition, VdmProject, VdmType } from "../compile/vdm";
 import type { Explored } from "../explore/vdm";
 import { assertNever } from "../diag";
 import { type BoxObligation, type BoxPredicate, clauseText, obligationsOf, sampleOf, vdmTypeName } from "./box";
 
-/** 类型的结构：记录列字段，并列列出各个选项，引号类型是一个值，其余（基本类型、集合、序列、映射、可选、积）写成一个类型式。 */
 export type TypeShape =
   | { readonly kind: "record"; readonly fields: readonly { readonly name: string; readonly type: string }[] }
   | { readonly kind: "union"; readonly alternatives: readonly string[] }
@@ -12,9 +10,7 @@ export type TypeShape =
   | { readonly kind: "alias"; readonly type: string };
 
 export interface TypeNode {
-  /** `模块\`名字`。 */
   readonly id: string;
-  /** 定义它的模块；与图的模块不同时，它是从那个模块引来的。 */
   readonly module: string;
   readonly name: string;
   readonly category: "type" | "state";
@@ -23,7 +19,6 @@ export interface TypeNode {
   readonly obligations: readonly BoxObligation[];
 }
 
-/** source 的结构里用到了 target；fields 是用到它的记录字段名，source 不是记录时为空。 */
 export interface TypeEdge {
   readonly source: string;
   readonly target: string;
@@ -52,7 +47,6 @@ function shapeOf(type: VdmType): TypeShape {
   }
 }
 
-/** 一个类型式里引用到的具名类型（`ref` 与嵌套的 `record`），按出现顺序、不重复。 */
 function referencesOf(type: VdmType, out: Map<string, { readonly module: string; readonly name: string }>): void {
   switch (type.kind) {
     case "nat": case "nat1": case "int": case "rat": case "real": case "bool": case "char": case "token": case "void": case "unknown":
@@ -71,7 +65,6 @@ function referencesOf(type: VdmType, out: Map<string, { readonly module: string;
 
 type Named = Extract<VdmDefinition, { readonly category: "type" | "state" }>;
 
-/** 一个定义顶层结构的各部分：记录与状态逐个字段（标上字段名），其他类型整体算一部分。 */
 function partsOf(d: Named): { readonly label: string | null; readonly type: VdmType }[] {
   switch (d.category) {
     case "type": return d.type.kind === "record" ? d.type.fields.map((f) => ({ label: f.name, type: f.type })) : [{ label: null, type: d.type }];
@@ -80,7 +73,6 @@ function partsOf(d: Named): { readonly label: string | null; readonly type: VdmT
   }
 }
 
-/** 自引用（递归类型）不成边：它在框里的字段类型上已经看得到。 */
 function edgesOf(source: string, d: Named): TypeEdge[] {
   const fields = new Map<string, string[]>();
   for (const part of partsOf(d)) {
@@ -107,10 +99,6 @@ function node(module: string, d: Named, { obligations, samples }: Explored): Typ
   }
 }
 
-/**
- * 模块自己的类型与状态都画；它们引用到、或模块显式引入的别的模块的类型也画，标出来源模块，但不再展开那些类型的引用。
- * 引用到的类型在项目里找不到定义时（只可能是 VDMJ 已报错的情况）抛错，不画成空框。
- */
 export function projectTypes(
   project: VdmProject,
   moduleName: string,

@@ -1,19 +1,13 @@
-// 读写表：契约模块的每个操作对每个状态分量是读、写还是不碰。
 import type { VdmModule } from "../compile/vdm";
 
-/** wr 含读；none：不碰。 */
 export type Access = "rd" | "wr" | "none";
 
-/**
- * 一行的依据：ext 是操作声明的 ext 子句；body 是没有 ext 子句的操作，由它的体与 post 里实际读写到的分量求出。
- */
 export type AccessSource = "ext" | "body";
 
 export interface AccessRow {
   readonly operation: string;
   readonly source: AccessSource;
   readonly exported: boolean;
-  /** 与 AccessTable.fields 一一对应。 */
   readonly cells: readonly Access[];
 }
 
@@ -25,7 +19,6 @@ export interface AccessTable {
   readonly rows: readonly AccessRow[];
 }
 
-/** 没有状态的模块没有读写表，返回 null。 */
 export function projectAccess(module: VdmModule): AccessTable | null {
   const state = module.definitions.find((d) => d.category === "state");
   if (state?.category !== "state") return null;

@@ -1,4 +1,3 @@
-// 安装位置：`ssot setup` 写入，运行时只从这里取 VDMJ、QuickCheck、LikeC4 与 Quint。不放在 skill 目录里，更新 skill 时不会被冲掉。
 import { accessSync, constants, existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -10,13 +9,11 @@ import type { Browser, BrowserContext, Page, chromium } from "playwright-core";
 import { cacheEnabled, cacheGet, cachePut, singleFlight } from "./cache";
 
 export const DATA = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "ssot");
-/** setup 把 `ssot` 命令装进这个目录；它必须在 PATH 上。 */
 export const BIN = join(homedir(), ".local", "bin");
 export const JARS = ["vdmj", "quickcheck"] as const;
 export const SETUP_GUIDE = join(import.meta.dir, "..", "..", "references", "setup.md");
 export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artideck；ssot 不负责安装 Artideck，请到 Artideck 官网 https://artideck.dev 按说明安装，让 adeck 命令出现在 PATH 上";
 
-/** 依赖还没有装好：报告缺什么、怎样装，不是程序错误。 */
 export class NotInstalled extends Error {}
 export function jdkTool(name: "java" | "javac"): string {
   const found = Bun.which(name);
@@ -65,7 +62,6 @@ export function vdmClasspath(): string {
   return jars.join(delimiter);
 }
 
-/** Quint 的命令行入口；用运行 ssot 的同一个 bun 执行，不另需 node。 */
 export function quintCommand(): readonly string[] {
   const bin = join(DATA, "node_modules", ".bin", "quint");
   if (!existsSync(bin)) throw missing("Quint");
@@ -146,7 +142,6 @@ export async function loadLikeC4(): Promise<{ readonly LikeC4: typeof LikeC4 }> 
   } catch {
     throw missing("LikeC4");
   }
-  // 动态导入：LikeC4 装在 setup 的数据目录里，位置在运行时才确定，静态 import 解析不到。
   return (await import(path)) as { readonly LikeC4: typeof LikeC4 };
 }
 

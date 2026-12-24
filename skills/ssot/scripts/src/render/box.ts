@@ -2,15 +2,12 @@ import type { VdmClause, VdmModule, VdmType, VdmValue } from "../compile/vdm";
 import { type Explored, type ObligationStatus, type PredicateSamples, type ProofObligation, type VdmSample, obligationStatus, predicateKey } from "../explore/vdm";
 import { assertNever } from "../diag";
 
-/** 归到一个端口、状态或类型的一条证明义务。 */
 export interface BoxObligation {
   readonly number: number;
-  /** VDMJ 的义务种类，如 OP_SATISFIABILITY。 */
   readonly kind: string;
   readonly status: ObligationStatus;
 }
 
-/** pre 或 post：文本与它在 QuickCheck 采样上的取值计数（没有采样时为 null）。 */
 export interface BoxPredicate {
   readonly text: string;
   readonly sample: VdmSample | null;
@@ -37,7 +34,6 @@ export interface BoxState {
   readonly name: string;
   readonly fields: readonly string[];
   readonly inv: BoxPredicate | null;
-  /** init 子句与它执行后的状态值；值为 null 时 VDMJ 求不出（compile.vdm 报原因）。没有 init 时整体为 null。 */
   readonly init: { readonly clause: string; readonly value: string | null } | null;
   readonly obligations: readonly BoxObligation[];
 }
@@ -74,7 +70,6 @@ function nestedType(type: VdmType): string {
   return type.kind === "union" || type.kind === "product" ? `(${text})` : text;
 }
 
-/** VDM 值的字面写法。 */
 export function vdmValueText(value: VdmValue): string {
   switch (value.kind) {
     case "bool": return String(value.v);
@@ -92,7 +87,6 @@ export function vdmValueText(value: VdmValue): string {
   }
 }
 
-/** VDMJ 打印的表达式整体包在一对括号里时去掉这一对。 */
 export function bareExpression(text: string): string {
   if (!text.startsWith("(")) return text;
   let depth = 0;
@@ -106,9 +100,6 @@ export function bareExpression(text: string): string {
 
 export const clauseText = (clause: VdmClause): string => `${clause.pattern} == ${bareExpression(clause.expression)}`;
 
-/**
- * 一个定义的证明义务：VDMJ 把义务名写成 `定义名` 或 `定义名; 子定义名`（如 `reserve; pre_reserve`），按第一段归属。
- */
 export function obligationsOf(obligations: readonly ProofObligation[], module: string, name: string): BoxObligation[] {
   return obligations
     .filter((o) => o.module === module && o.name.split(";")[0]!.trim() === name)

@@ -43,7 +43,6 @@ import java.util.*;
 import java.util.function.Function;
 
 public class Vdm {
-  // A small JSON boundary algebra; all compiler data stays in VDMJ's typed models.
   sealed interface J permits Obj, Arr, Str, Num, Bool, Nil, RawJson {}
   record Obj(LinkedHashMap<String,J> fields) implements J {}
   record Arr(List<J> items) implements J {}
@@ -541,7 +540,6 @@ public class Vdm {
       case NilValue z -> tagged("nil");
       case TokenValue z -> {
         try {
-          // VDMJ TokenValue exposes no public accessor for its native payload.
           var payload=TokenValue.class.getDeclaredField("value"); payload.setAccessible(true);
           yield put(tagged("token"),"v",initialValue((Value)payload.get(z)));
         } catch(ReflectiveOperationException e) { throw new IllegalStateException("Cannot project native token payload",e); }
@@ -623,11 +621,9 @@ public class Vdm {
   static J typeParams(TCTypeList ps) {
     return ps==null?new Arr(List.of()):array(ps,p->s(p instanceof TCParameterType pt?pt.name.getName():p.toString()));
   }
-  /** A pre or post predicate's text as VDMJ prints its checked AST; null when absent. */
   static J predicate(TCExpression expression) {
     return expression==null?new Nil():s(expression.toString());
   }
-  /** An inv or init clause `pattern == expression`, both printed from the checked AST; null when absent. */
   static J clause(Object pattern,TCExpression expression) {
     return expression==null?new Nil():put(put(obj(),"pattern",s(pattern.toString())),"expression",s(expression.toString()));
   }
@@ -857,12 +853,10 @@ public class Vdm {
       case TupleValue z -> put(x,"items",array(z.values,Vdm::value));
       case MapValue z -> put(x,"entries",array(z.values.entrySet(),entry->{ Obj j=obj(); put(j,"key",value(entry.getKey())); put(j,"value",value(entry.getValue())); return j; }));
       case RecordValue z -> { put(x,"module",s(z.type.name.getModule())); put(x,"name",s(z.type.name.getName())); put(x,"fields",array(z.fieldmap,f->{ Obj j=obj(); put(j,"name",s(f.name)); put(j,"value",value(f.value)); return j; })); }
-      default -> {} // Token/function/operation/undefined/nil retain native kind and exact value text.
+      default -> {}
     }
     return x;
   }
-  // Strict JSON input: an array of string arrays [module, expression, (name, module, expression, typeModule, typeName)*];
-  // no third-party JSON library required. The trailing groups are typed bindings (see Bind).
   static class Expressions {
     final String text; int at=0;
     Expressions(String text) { this.text=text; }
@@ -899,23 +893,12 @@ public class Vdm {
       ws(); if(at!=text.length()) throw new IllegalArgumentException("Trailing JSON input"); return out;
     }
   }
-  /**
-   * A value of a type that the evaluating module may only see opaquely: built by evaluating `expr` in `module`
-   * (its defining module or the module exporting its constructor), then bound as `name` with the type
-   * `typeModule`TypeName as that type is visible in the module where it is used. Nothing in the specification changes.
-   */
   record Bind(String name, String module, String expr, String typeModule, String typeName) {}
-  /**
-   * Type definitions of every module, by qualified name. Replay renders trace values as `mk_M`T(...)`; a value nested in an
-   * argument may have a record type the evaluating module never imports (it only imports the enclosing type). Visibility is
-   * a property of the specification text, not of a concrete value, so qualified type names resolve against every module.
-   */
   static TCDefinitionList allTypes=new TCDefinitionList();
   static class InvalidExpressionException extends Exception {
     final Exception cause;
     InvalidExpressionException(Exception cause) { super(cause.getMessage(),cause); this.cause=cause; }
   }
-  /** Parse, typecheck (throwing InvalidExpressionException) and evaluate `source` in `module`, with `binds` declared as typed local names. */
   static Value checked(ModuleInterpreter it, String module, String source, List<Bind> binds, Map<String,Value> values) throws Exception {
     try { it.setDefaultName(module); }
     catch(Exception e) { throw new InvalidExpressionException(e); }

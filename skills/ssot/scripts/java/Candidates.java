@@ -97,7 +97,7 @@ final class Candidates {
     switch(t) {
       case TCNamedType n -> {
         if(token(n)) return names(width);
-        for(Value v:of(n.type,width)) try { out.add(v.convertTo(n,base)); } catch(Exception e) { /* outside the type invariant */ }
+        for(Value v:of(n.type,width)) try { out.add(v.convertTo(n,base)); } catch(Exception e) { }
         return out;
       }
       case TCTokenType z -> { return names(width); }
@@ -135,7 +135,7 @@ final class Candidates {
       case TCProductType z -> { for(Value[] row:rows(z.types,width)) out.add(new TupleValue(new ValueList(row))); }
       case TCRecordType z -> {
         List<TCType> types=new ArrayList<>(); for(TCField f:z.fields) types.add(f.type);
-        for(Value[] row:rows(types,width)) try { out.add(new RecordValue(z,new ValueList(row),base)); } catch(Exception e) { /* outside the record invariant */ }
+        for(Value[] row:rows(types,width)) try { out.add(new RecordValue(z,new ValueList(row),base)); } catch(Exception e) { }
       }
       default -> throw new Explore.Unenumerable("unenumerableType",String.valueOf(t),"type "+t+" cannot be enumerated");
     }

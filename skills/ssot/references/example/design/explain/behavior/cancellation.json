@@ -10,9 +10,9 @@
       "section": "异步仓储回复"
     },
     "action:beginCancel": {
-      "version": "sha256:365ff98645d136b7",
+      "version": "sha256:751561da610405c7",
       "title": "受理买家取消申请",
-      "description": "订单服务接纳买家的取消申请，将该订单标记为买家主动取消并开始取消收束。",
+      "description": "订单服务接纳买家的取消申请，将该订单标记为买家主动取消并开始取消收束；重启后正等待接管的订单不走这一步，改由服务中断恢复接管（REQ-12）。",
       "section": "取消与重启接管收束"
     },
     "action:cancelAnchor": {
@@ -130,9 +130,9 @@
       "description": "同时守住结算后无残留锁库单与结算前必先关闭锁库窗口两条业务红线规则（REQ-6、REQ-10）。"
     },
     "target:witnessBuyerCancel": {
-      "version": "sha256:ff6b7643d1fc6404",
+      "version": "sha256:5082df5dc61ad9e6",
       "title": "买家主动取消完成收束",
-      "description": "买家发起取消后，系统完成库存释放并在账本写入买家主动取消完成标记。"
+      "description": "买家发起取消后，系统释放库存、将订单项记为已取消，并在账本写入买家主动取消完成标记。"
     },
     "target:witnessCrashBeforeAnchor": {
       "version": "sha256:69286f27f0269184",

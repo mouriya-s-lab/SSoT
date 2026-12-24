@@ -177,6 +177,7 @@ module cancellation {
     o.in(cancelRequests),
     not(isCancelling(o)),
     not(o.in(ledger.cancels.keys())),
+    not(awaitsTakeover(o)),
     cancelling' = cancelling.put(o, "BuyerCancel"),
     cancelRequests' = cancelRequests.exclude(Set(o)),
     epoch' = epoch, inflight' = inflight, processWiresUnchanged,
@@ -193,7 +194,7 @@ module cancellation {
     commit(NoCall),
   }
 
-  // REQ-12: after restart, an unanchored order with an orphaned unsettled item or a Cancelled item enters cancellation.
+  // REQ-12: after restart, an unanchored order with an orphaned unsettled item or a Cancelled item enters cancellation only as ServiceLost.
   action serviceLost(o: Ledger::OrderId): bool = all {
     o.in(ledger.orders),
     not(isCancelling(o)),
@@ -289,13 +290,15 @@ module cancellation {
   // ---------- reachability witnesses ----------
 
   val witnessFulfilled = ledger.outcomes.keys().exists(it => ledger.outcomes.get(it) == Ledger::Outcome_Fulfilled)
-  val witnessBuyerCancel = ledger.cancels.keys().exists(o => ledger.cancels.get(o) == "BuyerCancel")
+  val witnessBuyerCancel = ledger.cancels.keys().exists(o => ledger.cancels.get(o) == "BuyerCancel" and
+    ledger.outcomes.keys().exists(it => orderOf(it) == o and ledger.outcomes.get(it) == Ledger::Outcome_Cancelled))
+  pure val maxSteps_witnessBuyerCancel = 40
   val witnessServiceLostCancel = ledger.cancels.keys().exists(o => ledger.cancels.get(o) == "ServiceLost")
   pure val maxSteps_witnessServiceLostCancel = 40
   // REQ-6: stale in-flight reserve from a prior epoch arrives after item release.
   val witnessLateReserveAfterRelease = inflight.exists(p => p._3 < epoch and p._1.in(inv.released))
   pure val maxSteps_witnessLateReserveAfterRelease = 40
-  // REQ-12: crash after every item is Cancelled but before the cancel anchor is written.
+  // REQ-12: crash after every item is settled, at least one as Cancelled, but before the cancel anchor is written.
   val witnessCrashBeforeAnchor = ORDERS.exists(o => o.in(ledger.orders) and not(o.in(ledger.cancels.keys())) and not(isCancelling(o)) and
     ledger.items.keys().exists(it => orderOf(it) == o and settled(it) and ledger.outcomes.get(it) == Ledger::Outcome_Cancelled) and
     ledger.items.keys().forall(it => orderOf(it) == o implies settled(it)))

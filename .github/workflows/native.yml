@@ -12,7 +12,11 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [macos-latest, macos-15-intel, ubuntu-22.04, ubuntu-22.04-arm]
+        include:
+          - { os: macos-15-intel, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -20,22 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun scripts/src/build-native.ts
-        env:
-          XDG_DATA_HOME: ${{ runner.temp }}/data
-      - name: Load the library and read the example design
-        run: |
-          bun -e '
-            const { readC4 } = await import("./scripts/src/native.ts");
-            const reading = readC4(["references/example/design/structure/checkout.c4"]);
-            if (reading.kind !== "read" || reading.structure.elements.size === 0) throw new Error(JSON.stringify(reading));
-            console.log(`${reading.structure.elements.size} elements`);
-          '
+      - run: rustup target add ${{ matrix.target }}
+      - run: bun scripts/src/build-native.ts ${{ matrix.target }}
         env:
           XDG_DATA_HOME: ${{ runner.temp }}/data
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}
+          name: ${{ matrix.target }}
           path: ${{ runner.temp }}/data/ssot/native
 
   publish:

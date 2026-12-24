@@ -6,7 +6,7 @@ import { DATA, NotInstalled, SETUP_GUIDE } from "./install";
 
 export const CRATE = join(import.meta.dir, "..", "..", "native");
 const RELEASES = "https://github.com/mouriya-s-lab/SSoT/releases/download";
-const LIBRARY = `ssot-native-${process.platform}-${process.arch}.${suffix}`;
+const libraryName = (arch: string): string => `ssot-native-${process.platform}-${arch}.${suffix}`;
 
 export type C4Reading =
   | { readonly kind: "read"; readonly structure: Structure }
@@ -33,9 +33,9 @@ function sourceTag(): string {
   return `native-${hasher.digest("hex").slice(0, 16)}`;
 }
 
-export function placeNative(library: Uint8Array): string {
+export function placeNative(library: Uint8Array, arch: string): string {
   const dir = join(DATA, "native", sourceTag());
-  const placed = join(dir, LIBRARY);
+  const placed = join(dir, libraryName(arch));
   const partial = `${placed}.${process.pid}`;
   mkdirSync(dir, { recursive: true });
   writeFileSync(partial, library);
@@ -44,14 +44,14 @@ export function placeNative(library: Uint8Array): string {
 }
 
 export async function installNative(): Promise<string> {
-  const url = `${RELEASES}/${sourceTag()}/${LIBRARY}`;
+  const url = `${RELEASES}/${sourceTag()}/${libraryName(process.arch)}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`下载渲染库 ${url} 失败：HTTP ${response.status}`);
-  return placeNative(new Uint8Array(await response.arrayBuffer()));
+  return placeNative(new Uint8Array(await response.arrayBuffer()), process.arch);
 }
 
 function openLibrary(): NativeLibrary {
-  const library = join(DATA, "native", sourceTag(), LIBRARY);
+  const library = join(DATA, "native", sourceTag(), libraryName(process.arch));
   if (!existsSync(library)) throw new NotInstalled(`渲染库 ${library} 尚未安装：先运行 ssot setup，见 ${SETUP_GUIDE}`);
   return dlopen(library, {
     ssot_read_c4: { args: [FFIType.ptr, FFIType.u64, FFIType.ptr], returns: FFIType.ptr },

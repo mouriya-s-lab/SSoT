@@ -20,6 +20,7 @@
 | Quint 模拟用 rust 求值器（版本随所装 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`（设 `QUINT_HOME` 时在其下） |
 | `ssot render` 导出 C4 视图 PNG 用 Playwright 无头浏览器（版本随 LikeC4 决定） | Playwright 浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
 | `scripts/java/*.java` 编译产物（不由 `setup` 装，`check` 首次需要时编译；源码或 jar 变动时编译到新子目录） | 同目录 `vdm-classes/<内容哈希>/` |
+| `ssot render` 渲染库（从本仓库的 GitHub Releases 下载预编译文件，支持 macOS 与 Linux 的 arm64、x64；更新本 skill 后重新运行 `setup`） | 同目录 `native/native-<内容哈希>/` |
 | `ssot` 可执行启动命令 | `~/.local/bin/ssot`（调用本 skill 的 `scripts/ssot.ts`） |
 
 需要升级到新版本，或工具新增了依赖（如排版用的 elkjs）时，直接重新运行 `ssot setup`。

@@ -26,7 +26,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "rend
 const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   setup: {
     usage: ["setup"],
-    summary: "Install VDMJ, QuickCheck, LikeC4, Quint, elkjs, the Quint Rust evaluator, and headless Chromium, and write ~/.local/bin/ssot",
+    summary: "Install VDMJ, QuickCheck, LikeC4, Quint, elkjs, the Quint Rust evaluator, the prebuilt rendering library, and headless Chromium, and write ~/.local/bin/ssot",
     details: [
       "Fetches the latest release of each tool; requires bun and Java 21+ JDK (see skills/ssot/references/setup.md).",
       "If adeck is missing from PATH, prints a hint pointing to https://artideck.dev without failing.",

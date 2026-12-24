@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ARTIDECK_GUIDE, BIN, DATA, JARS, SETUP_GUIDE, compareVersions, quintCommand } from "./install";
+import { installNative } from "./native";
 
 const MAVEN = "https://repo1.maven.org/maven2/dk/au/ece/vdmj";
 const JAVA_MAJOR = 21;
@@ -96,6 +97,7 @@ export async function setup(): Promise<number> {
   }
   console.log(java.note);
   mkdirSync(DATA, { recursive: true });
+  console.log(`渲染库 -> ${await installNative()}`);
   await installJars();
   await installPackages();
   installExportBrowser();

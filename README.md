@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-After installing the skills, run `ssot setup` once (before `ssot` is on `PATH`, run `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`; requires `bun` and a Java 21+ JDK). `setup` installs VDMJ, QuickCheck, LikeC4, Quint, elkjs, and a headless browser, and links `ssot` into `~/.local/bin/ssot`. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+After installing the skills, run `ssot setup` once (before `ssot` is on `PATH`, run `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`; requires `bun` and a Java 21+ JDK). `setup` installs VDMJ, QuickCheck, LikeC4, Quint, elkjs, a prebuilt rendering library, and a headless browser, and links `ssot` into `~/.local/bin/ssot`. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
 
 The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
 

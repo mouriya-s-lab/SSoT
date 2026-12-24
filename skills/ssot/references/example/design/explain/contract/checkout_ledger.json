@@ -39,9 +39,9 @@
       "description": "仅当该订单名下全部已登记订单项均已写入最终结算结果后，为该订单一次性写入整单取消完成标记与取消原因（REQ-11）。"
     },
     "op:writeItem": {
-      "version": "sha256:6588228fd79a7343",
+      "version": "sha256:bd2eff0280ef6078",
       "title": "登记订单项",
-      "description": "为已登记且尚未完成整单取消的订单分配并写入新的订单项编号（REQ-9）。"
+      "description": "为已登记、尚未完成整单取消且没有任何已取消订单项的订单分配并写入新的订单项编号（REQ-9、REQ-13）。"
     },
     "op:writeOrder": {
       "version": "sha256:c85dec9e97c71331",

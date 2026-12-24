@@ -11,11 +11,9 @@ module cancellation {
   pure val ITEM_IDS = Set("i1", "i2", "i3")
   pure val HOLD_IDS = Set("h1", "h2", "h3")
 
-  type Buyer = { orders: Set[Ledger::OrderId], cancels: Set[Ledger::OrderId] }
-
   var ledger: Ledger::Records
   var inv: Inv::Reservations
-  var buyer: Buyer
+  var cancelRequests: Set[Ledger::OrderId]
   var cancelling: Ledger::OrderId -> Ledger::Trigger
   var epoch: int
   var inflight: Set[(Ledger::ItemId, Inv::HoldId, int)]
@@ -24,6 +22,7 @@ module cancellation {
   var awaiting: Set[(Ledger::ItemId, Inv::HoldId)]
   var toCommit: Set[(Ledger::ItemId, Inv::HoldId)]
   var toSettle: Set[Ledger::ItemId]
+  var toReject: Set[Ledger::ItemId]
   var lastCall: Call
 
   pure def without(m: str -> a, k: str): str -> a = m.keys().exclude(Set(k)).mapBy(j => m.get(j))
@@ -34,8 +33,12 @@ module cancellation {
   def isCancelling(o: Ledger::OrderId): bool = o.in(cancelling.keys())
   def active(it: Ledger::ItemId): bool = not(isCancelling(orderOf(it)))
   def heldInProcess(it: Ledger::ItemId): bool =
-    it.in(toReserve.union(toSettle)) or
+    it.in(toReserve.union(toSettle).union(toReject)) or
     awaiting.exists(p => p._1 == it) or toCommit.exists(p => p._1 == it)
+  def awaitsTakeover(o: Ledger::OrderId): bool =
+    ledger.items.keys().exists(it => orderOf(it) == o and (
+      (not(settled(it)) and not(heldInProcess(it))) or
+      (settled(it) and ledger.outcomes.get(it) == Ledger::Outcome_Cancelled)))
   def busyHolds: Set[Inv::HoldId] = inv.held.keys().union(inflight.map(p => p._2))
 
   // ---------- contract state transition ----------
@@ -71,17 +74,17 @@ module cancellation {
   }
 
   action processWiresUnchanged = all {
-    toReserve' = toReserve, awaiting' = awaiting, toCommit' = toCommit, toSettle' = toSettle,
+    toReserve' = toReserve, awaiting' = awaiting, toCommit' = toCommit, toSettle' = toSettle, toReject' = toReject,
   }
 
   action init = all {
     ledger' = Ledger::initial,
     inv' = Inv::initial,
-    buyer' = { orders: Set(), cancels: Set() },
+    cancelRequests' = Set(),
     cancelling' = Map(),
     epoch' = 0,
     inflight' = Set(),
-    toReserve' = Set(), awaiting' = Set(), toCommit' = Set(), toSettle' = Set(),
+    toReserve' = Set(), awaiting' = Set(), toCommit' = Set(), toSettle' = Set(), toReject' = Set(),
     lastCall' = NoCall,
   }
 
@@ -89,30 +92,30 @@ module cancellation {
 
   action placeOrder(o: Ledger::OrderId): bool = all {
     not(o.in(ledger.orders)),
-    buyer' = { ...buyer, orders: buyer.orders.union(Set(o)) },
-    cancelling' = cancelling, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
     commit(checkout_ledger(Ledger::writeOrder({ o: o }))),
   }
 
   action requestCancel(o: Ledger::OrderId): bool = all {
-    o.in(buyer.orders),
-    not(o.in(buyer.cancels)),
-    buyer' = { ...buyer, cancels: buyer.cancels.union(Set(o)) },
+    o.in(ledger.orders),
+    not(o.in(cancelRequests)),
+    cancelRequests' = cancelRequests.union(Set(o)),
     cancelling' = cancelling, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
     commit(NoCall),
   }
 
   // ---------- fulfillment ----------
 
-  // REQ-9: no new item is registered once cancellation of the order has begun.
+  // REQ-9, REQ-13: no new item is registered once cancellation of the order has begun or must be taken over after restart.
   action startItem(o: Ledger::OrderId, it: Ledger::ItemId): bool = all {
     o.in(ledger.orders),
     not(o.in(ledger.cancels.keys())),
     not(isCancelling(o)),
+    not(awaitsTakeover(o)),
     not(it.in(ledger.items.keys())),
     toReserve' = toReserve.union(Set(it)),
-    awaiting' = awaiting, toCommit' = toCommit, toSettle' = toSettle,
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
+    awaiting' = awaiting, toCommit' = toCommit, toSettle' = toSettle, toReject' = toReject,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
     commit(checkout_ledger(Ledger::writeItem({ o: o, result: it }))),
   }
 
@@ -123,8 +126,8 @@ module cancellation {
     toReserve' = toReserve.exclude(Set(it)),
     awaiting' = awaiting.union(Set((it, h))),
     inflight' = inflight.union(Set((it, h, epoch))),
-    toCommit' = toCommit, toSettle' = toSettle,
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch,
+    toCommit' = toCommit, toSettle' = toSettle, toReject' = toReject,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch,
     commit(NoCall),
   }
 
@@ -134,8 +137,8 @@ module cancellation {
     active(it),
     toCommit' = toCommit.exclude(Set((it, h))),
     toSettle' = toSettle.union(Set(it)),
-    toReserve' = toReserve, awaiting' = awaiting,
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
+    toReserve' = toReserve, awaiting' = awaiting, toReject' = toReject,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
     commit(checkout_inventory(Inv::commitHold({ it: it, h: h }))),
   }
 
@@ -144,8 +147,8 @@ module cancellation {
     it.in(toSettle),
     active(it),
     toSettle' = toSettle.exclude(Set(it)),
-    toReserve' = toReserve, awaiting' = awaiting, toCommit' = toCommit,
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
+    toReserve' = toReserve, awaiting' = awaiting, toCommit' = toCommit, toReject' = toReject,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
     commit(checkout_ledger(Ledger::writeOutcome({ it: it, out: Ledger::Outcome_Fulfilled }))),
   }
 
@@ -157,16 +160,13 @@ module cancellation {
     val res = if (it.in(inv.released) or not(accept)) Inv::Reserve_Result_Rejected(Inv::Rejected_Rejected)
               else Inv::Reserve_Result_HoldId(h)
     val waiting = e == epoch and (it, h).in(awaiting)
-    val o = orderOf(it)
     all {
       inflight' = inflight.exclude(Set((it, h, e))),
       awaiting' = if (waiting) awaiting.exclude(Set((it, h))) else awaiting,
       toCommit' = if (waiting and res == Inv::Reserve_Result_HoldId(h)) toCommit.union(Set((it, h))) else toCommit,
-      cancelling' = if (waiting and res != Inv::Reserve_Result_HoldId(h) and not(isCancelling(o)) and not(o.in(ledger.cancels.keys())))
-                      cancelling.put(o, "OutOfStock")
-                    else cancelling,
+      toReject' = if (waiting and res != Inv::Reserve_Result_HoldId(h)) toReject.union(Set(it)) else toReject,
       toReserve' = toReserve, toSettle' = toSettle,
-      buyer' = buyer, epoch' = epoch,
+      cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch,
       commit(checkout_inventory(Inv::reserve({ it: it, h: h, result: res }))),
     }
   }
@@ -174,12 +174,22 @@ module cancellation {
   // ---------- cancellation and crash recovery ----------
 
   action beginCancel(o: Ledger::OrderId): bool = all {
-    o.in(buyer.cancels),
+    o.in(cancelRequests),
     not(isCancelling(o)),
     not(o.in(ledger.cancels.keys())),
     cancelling' = cancelling.put(o, "BuyerCancel"),
-    buyer' = { ...buyer, cancels: buyer.cancels.exclude(Set(o)) },
+    cancelRequests' = cancelRequests.exclude(Set(o)),
     epoch' = epoch, inflight' = inflight, processWiresUnchanged,
+    commit(NoCall),
+  }
+
+  action cancelOutOfStock(it: Ledger::ItemId): bool = all {
+    it.in(toReject),
+    active(it),
+    toReject' = toReject.exclude(Set(it)),
+    cancelling' = cancelling.put(orderOf(it), "OutOfStock"),
+    toReserve' = toReserve, awaiting' = awaiting, toCommit' = toCommit, toSettle' = toSettle,
+    cancelRequests' = cancelRequests, epoch' = epoch, inflight' = inflight,
     commit(NoCall),
   }
 
@@ -188,11 +198,9 @@ module cancellation {
     o.in(ledger.orders),
     not(isCancelling(o)),
     not(o.in(ledger.cancels.keys())),
-    ledger.items.keys().exists(it => orderOf(it) == o and (
-      (not(settled(it)) and not(heldInProcess(it))) or
-      (settled(it) and ledger.outcomes.get(it) == Ledger::Outcome_Cancelled))),
+    awaitsTakeover(o),
     cancelling' = cancelling.put(o, "ServiceLost"),
-    buyer' = buyer, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
+    cancelRequests' = cancelRequests, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
     commit(NoCall),
   }
 
@@ -201,6 +209,7 @@ module cancellation {
     awaiting' = dropPair(awaiting, it),
     toCommit' = dropPair(toCommit, it),
     toSettle' = toSettle.exclude(Set(it)),
+    toReject' = toReject.exclude(Set(it)),
   }
 
   // REQ-10: cancellation releases inventory before any Cancelled outcome is written.
@@ -210,7 +219,7 @@ module cancellation {
     not(settled(it)),
     not(it.in(inv.released)),
     dropFromProcess(it),
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
     commit(checkout_inventory(Inv::release({ it: it }))),
   }
 
@@ -220,7 +229,7 @@ module cancellation {
     not(settled(it)),
     it.in(inv.released),
     dropFromProcess(it),
-    buyer' = buyer, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
+    cancelRequests' = cancelRequests, cancelling' = cancelling, epoch' = epoch, inflight' = inflight,
     commit(checkout_ledger(Ledger::writeOutcome({ it: it, out: Ledger::Outcome_Cancelled }))),
   }
 
@@ -229,7 +238,7 @@ module cancellation {
     isCancelling(o),
     ledger.items.keys().forall(it => orderOf(it) == o implies settled(it)),
     cancelling' = without(cancelling, o),
-    buyer' = buyer, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
+    cancelRequests' = cancelRequests, epoch' = epoch, inflight' = inflight, processWiresUnchanged,
     commit(checkout_ledger(Ledger::writeCancel({ o: o, t: cancelling.get(o) }))),
   }
 
@@ -238,8 +247,8 @@ module cancellation {
   action crash = all {
     epoch' = epoch + 1,
     cancelling' = Map(),
-    toReserve' = Set(), awaiting' = Set(), toCommit' = Set(), toSettle' = Set(),
-    buyer' = buyer, inflight' = inflight,
+    toReserve' = Set(), awaiting' = Set(), toCommit' = Set(), toSettle' = Set(), toReject' = Set(),
+    cancelRequests' = cancelRequests, inflight' = inflight,
     commit(NoCall),
   }
 
@@ -247,7 +256,7 @@ module cancellation {
 
   pure val participant_buyer = Set("placeOrder", "requestCancel")
   pure val participant_orderService = Set("startItem", "sendReserve", "fulfillCommit", "fulfillSettle",
-    "beginCancel", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
+    "beginCancel", "cancelOutOfStock", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
   val epoch_orderService = epoch
   pure val participant_network = Set("answerReserve")
   pure val participant_crashEnv = Set("crash")
@@ -263,7 +272,7 @@ module cancellation {
       placeOrder(o), startItem(o, it),
       sendReserve(it, h), fulfillCommit(it, h), fulfillSettle(it),
       answerReserve(req._1, req._2, req._3, accept),
-      beginCancel(o), serviceLost(o), cancelRelease(it), cancelSettle(it), cancelAnchor(o),
+      beginCancel(o), cancelOutOfStock(it), serviceLost(o), cancelRelease(it), cancelSettle(it), cancelAnchor(o),
       all { roll == 1, requestCancel(o) },
       all { roll == 2, epoch < 2, crash },
     }

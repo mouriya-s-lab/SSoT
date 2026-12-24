@@ -26,7 +26,7 @@ init s == s = mk_Reservations({}, {|->})
 end
 
 operations
-  -- REQ-6: once an ItemId is in released, subsequent reserve calls return <Rejected>.
+  -- REQ-5, REQ-6: an accepted hold is recorded in held; once an ItemId is in released, reserve returns <Rejected>.
   reserve(it : checkout_ledger`ItemId, h : HoldId) r : HoldId | Rejected
   ext rd released
       wr held
@@ -35,13 +35,13 @@ operations
        ((r = h and it not in set released and held = held~ munion {h |-> it}) or
         (r = <Rejected> and held = held~));
 
-  -- REQ-7: committing a held HoldId also adds its ItemId to released.
+  -- REQ-5, REQ-7: committing a held HoldId also adds its ItemId to released.
   commitHold(it : checkout_ledger`ItemId, h : HoldId)
   ext wr released, held
   pre h in set dom held and held(h) = it
   post released = released~ union {it} and held = held~ :-> {it};
 
-  -- REQ-6: release adds the ItemId to released and drops its uncommitted holds.
+  -- REQ-5, REQ-6: release adds the ItemId to released and drops its uncommitted holds.
   release(it : checkout_ledger`ItemId)
   ext wr released, held
   post released = released~ union {it} and held = held~ :-> {it};

@@ -10,8 +10,11 @@ import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
 import { startSsotServe } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const example: Baseline = { design: "example", committed: [], removed: [] };
+const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
 const REQS = "requirements.md";
+const UNALLOCATED = readFileSync(join(EXAMPLE, REQS), "utf8").split("\n").filter((line) => !/^\s+- /.test(line)).join("\n");
+const example: Baseline = { design: "example", committed: [{ file: REQS, find: null, replace: UNALLOCATED }], removed: [] };
+const allocated: Baseline = { design: "example", committed: [], removed: [] };
 const LEDGER = "contract/checkout.ledger.vdmsl";
 const INVENTORY = "contract/checkout.inventory.vdmsl";
 const FLOW = "behavior/cancellation.qnt";
@@ -20,6 +23,16 @@ const REQ8 = "- REQ-8 `writeOutcome(it, out)` 为订单项写下不可变的最�
 const after = (line: string, attributions: string): Edit => ({ file: REQS, find: line, replace: `${line}\n${attributions}` });
 
 export const mutations: readonly FixtureMutation[] = [
+  {
+    id: "req-example-allocated",
+    expect: "-",
+    description: "shipped example allocates every REQ and passes without requirement or nonlocal-read diagnostics",
+    baseline: allocated,
+    edits: [],
+    regen: false,
+    expectPass: true,
+    outputExcludes: ["[requirement/", "behavior.nonlocal-read"],
+  },
   {
     id: "req-unanswered",
     expect: "-",
@@ -304,7 +317,6 @@ export const statusCases: readonly StatusCase[] = [
 ];
 
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
 
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
   const end = Date.now() + ms;

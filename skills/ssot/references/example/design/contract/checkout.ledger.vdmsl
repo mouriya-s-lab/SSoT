@@ -29,15 +29,18 @@ init s == s = mk_Records({}, {|->}, {|->}, {|->})
 end
 
 operations
+  -- REQ-1: writeOrder registers each OrderId at most once.
   writeOrder(o : OrderId)
   ext wr orders
   pre o not in set orders
   post orders = orders~ union {o};
 
+  -- REQ-9, REQ-13: no new item once the order has a cancel anchor or any item recorded as <Cancelled>.
   writeItem(o : OrderId) res : ItemId
-  ext rd orders, cancels
+  ext rd orders, outcomes, cancels
       wr items
-  pre o in set orders and o not in set dom cancels
+  pre o in set orders and o not in set dom cancels and
+      forall it in set dom outcomes & items(it) = o => outcomes(it) <> <Cancelled>
   post res not in set dom items~ and items = items~ munion {res |-> o};
 
   -- REQ-8: each ItemId records its terminal Outcome at most once.

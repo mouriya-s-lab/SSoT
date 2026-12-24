@@ -129,8 +129,7 @@ export function verifyNonlocalReadE2E(): Promise<Verdict> {
       cpSync(EXAMPLE, exampleDir, { recursive: true });
       const exampleCheck = await runSsot(["check", exampleDir, ...CHECK_FAST]);
       const exampleHits = hits(exampleCheck.out);
-      ok(exampleHits.length === 1, `示例应只有 network 的越界读取，实际：\n${exampleHits.join("\n")}`);
-      ok(exampleHits[0]!.includes("'answerReserve'") && exampleHits[0]!.includes("participant_network") && exampleHits[0]!.includes("'checkout_ledger'"), `示例的越界读取须指向 network 的 answerReserve：\n${exampleHits[0]}`);
+      ok(exampleHits.length === 0, `示例不应有越界读取，实际：\n${exampleHits.join("\n")}`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

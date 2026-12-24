@@ -34,7 +34,7 @@ hide: true
 
 | 维度 | 检查要点 | 归属 |
 |---|---|---|
-| 1. 需求归属 | `hint.requirement-unallocated`；`.c4` 是否偷写 `REQ-*`；锚点是否滥贴 | `ssot-requirement` + 对应写作 skill |
+| 1. 需求归属 | `requirement.allocation`、`hint.requirement-unallocated`；`.c4` 是否偷写 `REQ-*`；锚点是否滥贴 | `ssot-requirement` + 对应写作 skill |
 | 2. 跨层去重 | 比对 `.gen/contract*.qnt` 已生成的 `pure def`/`pure val`/`FnGraph_<fn>` 与行为模块手写定义，找出手写副本；`gen.function` 逐条定为改 VDM 使其可 lower、改用 `FnGraph_<fn>` 或保留 | `ssot-write-behavior`；必要时理论/契约写作 skill |
 | 3. 层级与过度建模 | 假 C4 元素或 `#theory`；过度拆分的 `component`；未过准入的模块；理论层混入单业务定义；操作收 `fudge factor`；`state` 或行为 `var` 藏进度字段 | `ssot-judge` 或对应写作 skill |
 | 4. `specification determinacy` | `spec.loose`、隐式定义、`token`、`is not yet specified`、无出处显式体与每步 `nondet` 是否写对；变体是否完整且仅在模糊点不同 | 对应写作 skill；疑似压平或判不出是否已选定的交用户 |

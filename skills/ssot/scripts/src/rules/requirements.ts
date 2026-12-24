@@ -249,10 +249,8 @@ export function requirementRules(i: RequirementInput): Diagnostic[] {
   const available: ReadonlySet<AnchorCarrier> = new Set<AnchorCarrier>([...(i.vdm !== null ? (["theory", "contract"] as const) : []), ...(i.behavior !== null ? (["behavior"] as const) : [])]);
   const known = new Set(doc.requirements.map((r) => r.id));
   for (const r of doc.requirements) {
-    if (r.attributions.length === 0) {
+    if (r.attributions.length === 0 && !anchors.some((a) => a.reqs.includes(r.id)))
       out.push(diag("hint.requirement-unallocated", global, at(r.line), `${r.id} has no allocation lines; allocate 'all' or verbatim excerpts to ${ANSWERERS.join(", ")}`, "info"));
-      continue;
-    }
     const answered = new Set(r.attributions.flatMap((a) => a.answerers));
     for (const carrier of ["theory", "contract", "behavior"] as const) {
       if (!available.has(carrier)) continue;

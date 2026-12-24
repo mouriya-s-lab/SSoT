@@ -51,9 +51,9 @@ hide: true
 
 - `precisification.name`（针对 `requirements@*`）：删除该文件。
 - `requirement.format`：摘录对不上时从原文重新逐字摘出；编号重复时后追加者改最大编号加一，带旧编号的定义交对应写作 skill 核对。
-- `requirement.allocation`：片段划分不对时重划；锚点附错定义、引用不存在或写作切片漏改归属时，交拥有该载体的写作 skill，`reason` 写需求 id 与定义。
+- `requirement.allocation`：需求已有锚点却没有归属行时按 `REQM-3` 补写；片段划分不对时重划；锚点附错定义、引用不存在或写作切片漏改归属时，交拥有该载体的写作 skill，`reason` 写需求 id 与定义。
 - `requirement.anchor`：交拥有该载体的写作 skill，去掉锚点或按需求补写约束。
-- `hint.requirement-unallocated`：按 `REQM-3` 补写，存量清单可逐条补。
+- `hint.requirement-unallocated`：需求既无归属行也无锚点，按 `REQM-3` 补写，存量清单可逐条补。
 - `hint.requirement-unformalized`：不是待清零错误，列给评审与用户；因模块删除而暂标的片段按 `REQM-3` 重判。
 
 ## REQM-5 交付模板

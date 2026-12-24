@@ -12,7 +12,7 @@ import { scratchDir } from "../git-scratch";
 
 const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
 const REQS = "requirements.md";
-const UNALLOCATED = readFileSync(join(EXAMPLE, REQS), "utf8").split("\n").filter((line) => !/^\s+- /.test(line)).join("\n");
+const UNALLOCATED = readFileSync(join(EXAMPLE, REQS), "utf8").replace(/^(- REQ-[234] .*)\n(?:\s+- .*\n)+/gm, "$1\n");
 const example: Baseline = { design: "example", committed: [{ file: REQS, find: null, replace: UNALLOCATED }], removed: [] };
 const allocated: Baseline = { design: "example", committed: [], removed: [] };
 const LEDGER = "contract/checkout.ledger.vdmsl";
@@ -36,13 +36,33 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "req-unanswered",
     expect: "-",
-    description: "unallocated REQ lines report only hint.requirement-unallocated (info) and example design still passes",
+    description: "unallocated REQ lines without annotations report only hint.requirement-unallocated (info) and still pass",
     baseline: example,
     edits: [],
     regen: false,
     expectPass: true,
-    outputIncludes: ["info [requirement/hint.requirement-unallocated]", "REQ-1", "REQ-12"],
+    outputIncludes: ["info [requirement/hint.requirement-unallocated]", "REQ-2 has no allocation lines", "REQ-4 has no allocation lines"],
     outputExcludes: ["requirement.allocation", "requirement.anchor", "requirement.format"],
+  },
+  {
+    id: "req-unallocated-annotated",
+    expect: "requirement.allocation",
+    description: "annotated REQ without any allocation line fails requirement.allocation instead of the info hint",
+    baseline: allocated,
+    edits: [{ file: REQS, find: `${REQ8}\n  - all: contract\n`, replace: `${REQ8}\n` }],
+    regen: false,
+    outputIncludes: ["checkout_ledger.writeOutcome", "requirements.md does not allocate REQ-8 to 'contract'"],
+    outputExcludes: ["REQ-8 has no allocation lines"],
+  },
+  {
+    id: "req-unallocated-annotated-quint",
+    expect: "requirement.allocation",
+    description: "Quint annotation of a REQ without any allocation line fails requirement.allocation",
+    baseline: example,
+    edits: [{ file: FLOW, find: "module cancellation {", replace: "// REQ-3\nmodule cancellation {" }],
+    regen: false,
+    outputIncludes: ["requirements.md does not allocate REQ-3 to 'behavior'"],
+    outputExcludes: ["REQ-3 has no allocation lines"],
   },
   {
     id: "req-unformalized",
@@ -54,19 +74,6 @@ export const mutations: readonly FixtureMutation[] = [
     expectPass: true,
     outputIncludes: ["info [requirement/hint.requirement-unformalized]", "REQ-3", "核心内网不保存买家的支付卡密凭据"],
     outputExcludes: ["REQ-3 has no allocation lines", "error [requirement/"],
-  },
-  {
-    id: "req-answered",
-    expect: "-",
-    description: "REQ allocated to contract/behavior with matching REQ annotations passes without requirement.allocation",
-    baseline: example,
-    edits: [
-      after(REQ8, "  - all: contract"),
-      after("- REQ-12 `Order Service` 崩溃重启后不恢复半途的内存状态：下一次启动时，对每个尚未写下 `writeCancel` 锚点的订单，若存在尚未写下结局且无进程内履约步骤持有的订单项，或已存在记为 `Cancelled` 的订单项，以 `ServiceLost` 启动取消过程收束到底。", '  - "崩溃重启后不恢复半途的内存状态": behavior'),
-    ],
-    regen: false,
-    expectPass: true,
-    outputExcludes: ["REQ-8 has no allocation lines", "REQ-12 has no allocation lines", "error [requirement/"],
   },
   {
     id: "req-module-anchor",
@@ -177,7 +184,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.allocation",
     description: "contract definition annotates REQ-8 when requirements.md does not allocate REQ-8 to contract",
     baseline: example,
-    edits: [after(REQ8, "  - all: code")],
+    edits: [{ file: REQS, find: `${REQ8}\n  - all: contract\n`, replace: `${REQ8}\n  - all: code\n` }],
     regen: false,
     outputIncludes: ["checkout_ledger.writeOutcome", "REQ-8", "contract"],
   },

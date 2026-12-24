@@ -390,10 +390,14 @@ function decodeC4Cache(raw: string, files: readonly string[]): C4Result {
   };
 }
 
+export function c4Files(dir: string): string[] {
+  return filesUnder(resolve(dir), (name) => LIKEC4_EXTENSIONS.some((ext) => name !== ext && name.endsWith(ext)), (name) => LIKEC4_SKIPPED_DIRECTORIES.has(name));
+}
+
 export async function compileLikeC4(dir: string): Promise<C4Result> {
   const t0 = performance.now();
   const root = resolve(dir);
-  const files = filesUnder(root, (name) => LIKEC4_EXTENSIONS.some((ext) => name !== ext && name.endsWith(ext)), (name) => LIKEC4_SKIPPED_DIRECTORIES.has(name));
+  const files = c4Files(root);
   const key = c4CacheKey(root, files);
   const tryRead = (): C4Result | null => {
     if (key === null) return null;

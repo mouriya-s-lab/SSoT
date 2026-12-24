@@ -1,0 +1,56 @@
+name: native
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - skills/ssot/native/**
+      - .github/workflows/native.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: skills/ssot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/src/build-native.ts
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/data
+      - name: Load the library and read the example design
+        run: |
+          bun -e '
+            const { readC4 } = await import("./scripts/src/native.ts");
+            const reading = readC4(["references/example/design/structure/checkout.c4"]);
+            if (reading.kind !== "read" || reading.structure.elements.size === 0) throw new Error(JSON.stringify(reading));
+            console.log(`${reading.structure.elements.size} elements`);
+          '
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ runner.temp }}/data/ssot/native
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: native
+          merge-multiple: true
+      - run: |
+          tag=$(ls native)
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染库。"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

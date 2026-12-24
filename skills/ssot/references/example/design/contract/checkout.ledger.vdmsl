@@ -1,6 +1,6 @@
--- 订单账本：记录订单、订单项、订单项的结算结局与整单取消锚点。
--- 只写每个操作在数据上的前后条件；操作之间的先后由 design/behavior 持有。
--- 精度停在“事实只写一次、按序写下”：商品明细、金额与支付凭据保持不透明。
+-- @title: Checkout Ledger
+-- Authoritative store for orders, items, terminal outcomes, and cancel anchors.
+-- Precision stops at write-once settlement facts; product/amount/payment payloads remain opaque tokens.
 module checkout_ledger
 exports
   types
@@ -12,45 +12,42 @@ exports
     writeCancel : OrderId * Trigger ==> ()
 definitions
 types
-  OrderId = token; -- 订单编号
-  ItemId = token; -- 订单项编号
-  -- 结算结局：Fulfilled=已成交，Cancelled=已取消。订单项的结算内容保持不透明，只区分正常成交还是取消。
+  OrderId = token;
+  ItemId = token;
+  -- Only settlement polarity is observable across the boundary.
   Outcome = <Fulfilled> | <Cancelled>;
-  Trigger = token; -- 取消触发原因
+  Trigger = token;
 
--- 账本持久化事实：已登记的订单、订单项归属、结算结局与整单取消锚点。
 state Records of
-  orders   : set of OrderId -- 已提交订单
-  items    : map ItemId to OrderId -- 订单项归属
-  outcomes : map ItemId to Outcome -- 订单项结算结局
-  cancels  : map OrderId to Trigger -- 整单取消锚点
+  orders   : set of OrderId
+  items    : map ItemId to OrderId
+  outcomes : map ItemId to Outcome
+  cancels  : map OrderId to Trigger
 inv mk_Records(os, its, outs, cns) ==
   rng its subset os and dom outs subset dom its and dom cns subset os
 init s == s = mk_Records({}, {|->}, {|->}, {|->})
 end
 
 operations
-  -- 登记新订单：把尚未存在的订单写入账本。
   writeOrder(o : OrderId)
   ext wr orders
   pre o not in set orders
   post orders = orders~ union {o};
 
-  -- 登记订单项：已写下取消锚点的订单不再登记新订单项；新订单项的身份必须是新的。
   writeItem(o : OrderId) res : ItemId
   ext rd orders, cancels
       wr items
   pre o in set orders and o not in set dom cancels
   post res not in set dom items~ and items = items~ munion {res |-> o};
 
-  -- 写入结算结局：REQ-8：每个订单项的结算结局至多写下一次。
+  -- REQ-8: each ItemId records its terminal Outcome at most once.
   writeOutcome(it : ItemId, out : Outcome)
   ext rd items
       wr outcomes
   pre it in set dom items and it not in set dom outcomes
   post outcomes = outcomes~ munion {it |-> out};
 
-  -- 写入整单取消锚点：REQ-11：整单取消锚点只在该订单的全部订单项都已写下结局之后写下，且至多写一次。
+  -- REQ-11: the cancel anchor is written at most once per OrderId, only after every item of that order has an Outcome.
   writeCancel(o : OrderId, t : Trigger)
   ext rd orders, items, outcomes
       wr cancels

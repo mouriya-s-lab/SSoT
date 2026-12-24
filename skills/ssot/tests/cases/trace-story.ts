@@ -177,6 +177,11 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       ok(cancellation.crashSteps.map((s) => s.id).join() === "crash", `推进 epoch 的动作归入崩溃步骤：${cancellation.crashSteps.map((s) => s.id).join(", ")}`);
       const runs = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.run === null ? [] : [r.run])));
       ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处渲染为第 N 次运行：${[...new Set(runs)].join(", ")}`);
+      const crashNotes = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.crashNote === "" ? [] : [r.crashNote])));
+      ok(
+        crashNotes.length > 0 && crashNotes.every((n) => n.includes("库存锁定台账") && n.includes("订单账本记录") && !/\b(inv|ledger)\b/.test(n)),
+        `崩溃说明用契约 state 的讲解标题称呼契约状态变量：${crashNotes.join(" | ")}`,
+      );
       const gherkin = JSON.stringify(cancellation.gherkin);
       ok(/订单服务（第 0 次运行）/.test(gherkin) && !/##\d/.test(gherkin), `派生 Gherkin 的参与者按 explain 译名写成「订单服务（第 0 次运行）」，不出现 ##：${gherkin.match(/.{20}##\d.{10}/)?.[0] ?? ""}`);
     } finally {

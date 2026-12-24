@@ -71,18 +71,15 @@ model {
     description '执行支付扣款的外部支付通道'
   }
 
-  // 顶层
   buyer -> checkout '下单、取消并查询订单'
   checkout -> gateway '发起支付扣款'
 
-  // checkout 容器层
   buyer -> checkout.service '提交下单与取消请求'
   buyer -> checkout.ledger '查询订单状态'
   checkout.service -> checkout.ledger '读写订单与结算事实'
   checkout.service -> checkout.inventory '锁定、扣减与释放库存'
   checkout.service -> gateway '发起支付扣款'
 
-  // service 组件层
   buyer -> checkout.service.api '提交下单与取消请求'
   checkout.service.api -> checkout.service.pricing '计算订单金额'
   checkout.service.api -> checkout.service.fulfillment '交出待履约订单'

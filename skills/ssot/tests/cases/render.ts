@@ -439,13 +439,46 @@ function verifyVdmViews(): void {
   assert.equal(bareExpression("(a) and (b)"), "(a) and (b)");
 }
 
-async function verifyPlainAndHtml(fixture: string): Promise<void> {
-  const exampleInv = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.inventory.vdmsl");
-  const exampleLedger = join(fixture, "..", "..", "references", "example", "design", "contract", "checkout.ledger.vdmsl");
-  const compiled = await compileVdm([exampleInv, exampleLedger], () => global);
+const COMMENT_LABELLED_VDM = `-- 仓储库存：按订单项接纳锁库。
+module labelled_inventory
+exports
+  types
+    HoldId; struct Rejected
+  operations
+    reserve : nat * HoldId ==> HoldId | Rejected
+definitions
+types
+  HoldId = token; -- 锁库单号
+  Rejected = <Rejected>; -- 拒绝结果：Rejected=已拒绝
+
+state Reservations of
+  released : set of nat -- 已关闭锁库窗口
+  held     : map HoldId to nat -- 当前有效锁库
+inv mk_Reservations(rs, hs) ==
+  rng hs inter rs = {}
+init s == s = mk_Reservations({}, {|->})
+end
+
+operations
+  -- 申请锁库：已关闭窗口的订单项一律拒绝。
+  reserve(it : nat, h : HoldId) r : HoldId | Rejected
+  ext rd released
+      wr held
+  pre h not in set dom held
+  post (it in set released => r = <Rejected>) and
+       ((r = h and it not in set released and held = held~ munion {h |-> it}) or
+        (r = <Rejected> and held = held~));
+
+end labelled_inventory
+`;
+
+async function verifyPlainAndHtml(stage: string, fixture: string): Promise<void> {
+  const labelled = join(stage, "labelled.inventory.vdmsl");
+  writeFileSync(labelled, COMMENT_LABELLED_VDM);
+  const compiled = await compileVdm([labelled], () => global);
   assert.equal(compiled.kind, "ok", compiled.diagnostics.map(format).join("\n"));
-  if (compiled.kind !== "ok") throw new Error("example VDM compile failed");
-  const invMod = compiled.project.modules.find((m) => m.name === "checkout_inventory")!;
+  if (compiled.kind !== "ok") throw new Error("labelled VDM compile failed");
+  const invMod = compiled.project.modules.find((m) => m.name === "labelled_inventory")!;
   const glossary = extractVdmGlossary(invMod, "Inventory");
   assert.equal(glossary.moduleTitle, "仓储库存");
   assert.equal(glossary.quotes.get("Rejected"), "已拒绝");
@@ -1086,7 +1119,7 @@ export async function verifyRenderProjections(): Promise<number> {
     await Promise.all([
       verifyC4AndLayerProjections(stage, fixture),
       verifyExamples(fixture),
-      verifyPlainAndHtml(fixture),
+      verifyPlainAndHtml(stage, fixture),
       verifyStructureDiagnostic(stage, "struct.views", s => s.replace("views {", "views {\n  dynamic view dyn { title 'dyn' user -> shop.api }")),
       verifyStructureDiagnostic(stage, "struct.kinds", s => s.replace("specification {", "specification {\n  element widget").replace("user = actor 'User'", "user = widget 'User'")),
       verifyStructureDiagnostic(stage, "struct.group", s => s.replace("group 'Applications'", "group ['Applications', 'Services']")),

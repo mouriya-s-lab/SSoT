@@ -929,6 +929,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
 
   const contractNames = new Map<string, string>([...glossaryByModule].map(([k, g]) => [k, g.moduleTitle]));
   const contractOps = new Map<string, string>();
+  const contractStateNames = new Map(vdmModules.flatMap((m) => m.definitions.flatMap((d) => (d.category === "state" ? [[m.name, d.name] as const] : []))));
   const globalFieldLabels = new Map<string, string>();
   for (const [mod, g] of glossaryByModule) {
     for (const [op, info] of g.callables) contractOps.set(`${mod}.${op}`, info.title);
@@ -1475,6 +1476,11 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         const cg = glossaryByModule.get(decl.varType.module);
         if (cg) {
           for (const [f, info] of cg.fields) localFieldLabels.set(`${decl.name}.${f}`, info.title);
+          const stateName = contractStateNames.get(decl.varType.module);
+          const ownTitle = glossary.vars.get(decl.name)?.title ?? decl.name;
+          if (stateName === decl.varType.name && cg.stateTitle !== null && cg.stateTitle !== stateName && ownTitle === decl.name) {
+            localFieldLabels.set(decl.name, cg.stateTitle);
+          }
         }
       }
     }

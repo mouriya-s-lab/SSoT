@@ -61,7 +61,7 @@ export const mutations: readonly FixtureMutation[] = [
     description: "REQ annotation directly above module line satisfies contract allocation",
     baseline: example,
     edits: [
-      { file: LEDGER, find: "-- 精度停在“事实只写一次、按序写下”：商品明细、金额与支付凭据保持不透明。\nmodule checkout_ledger", replace: "-- 精度停在“事实只写一次、按序写下”：商品明细、金额与支付凭据保持不透明。\n-- REQ-2\nmodule checkout_ledger" },
+      { file: LEDGER, find: "\nmodule checkout_ledger", replace: "\n-- REQ-2\nmodule checkout_ledger" },
       after("- REQ-2 买家直接从 `Ledger` 查询订单、订单项及其结算结局，读取路径不触发任何库存变更或支付调用。", "  - all: contract"),
     ],
     regen: false,
@@ -173,7 +173,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.allocation",
     description: "VDM definition annotates unknown REQ-99",
     baseline: example,
-    edits: [{ file: INVENTORY, find: "  HoldId = token; -- 锁库单号", replace: "  -- REQ-99：不存在的需求\n  HoldIdNote = nat;\n  HoldId = token; -- 锁库单号" }],
+    edits: [{ file: INVENTORY, find: "  HoldId = token;", replace: "  -- REQ-99：不存在的需求\n  HoldIdNote = nat;\n  HoldId = token;" }],
     regen: false,
     outputIncludes: ["REQ-99", "checkout_inventory.HoldIdNote"],
   },
@@ -182,7 +182,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.allocation",
     description: "Quint declaration annotates unknown REQ-98",
     baseline: example,
-    edits: [{ file: FLOW, find: "  // 申请取消订单：买家对已提交订单发起取消。", replace: "  // 申请取消订单：REQ-98：买家对已提交订单发起取消。" }],
+    edits: [{ file: FLOW, find: "  action requestCancel(", replace: "  // REQ-98：不存在的需求\n  action requestCancel(" }],
     regen: false,
     outputIncludes: ["REQ-98", "cancellation.requestCancel"],
   },
@@ -225,7 +225,7 @@ export const mutations: readonly FixtureMutation[] = [
     description: "PREREQ-3 does not count as REQ-3 annotation",
     baseline: example,
     edits: [
-      { file: LEDGER, find: "  -- 写入结算结局：REQ-8：", replace: "  -- PREREQ-3：前置条件，不是需求编号\n  -- 写入结算结局：REQ-8：" },
+      { file: LEDGER, find: "  -- REQ-8: ", replace: "  -- PREREQ-3：前置条件，不是需求编号\n  -- REQ-8: " },
       after(REQ3, "  - all: contract"),
     ],
     regen: false,
@@ -236,7 +236,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "-",
     description: "XREQ-98 and xreq-97 are not recognized as REQ annotations",
     baseline: example,
-    edits: [{ file: LEDGER, find: "  ItemId = token; -- 订单项编号", replace: "  -- XREQ-98：不是需求编号\n  -- xreq-97\n  ItemId = token; -- 订单项编号" }],
+    edits: [{ file: LEDGER, find: "  ItemId = token;", replace: "  -- XREQ-98：不是需求编号\n  -- xreq-97\n  ItemId = token;" }],
     regen: false,
     expectPass: true,
     outputExcludes: ["REQ-98", "REQ-97", "requirement.anchor", "requirement.allocation"],
@@ -246,7 +246,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.anchor",
     description: "vacuous token type carrying REQ annotation fails requirement.anchor",
     baseline: example,
-    edits: [{ file: LEDGER, find: "  ItemId = token; -- 订单项编号", replace: "  -- REQ-9\n  ItemId = token; -- 订单项编号" }],
+    edits: [{ file: LEDGER, find: "  ItemId = token;", replace: "  -- REQ-9\n  ItemId = token;" }],
     regen: false,
     outputIncludes: ["checkout_ledger.ItemId", "token"],
   },
@@ -255,7 +255,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "-",
     description: "constrained token type with inv does not trigger requirement.anchor",
     baseline: example,
-    edits: [{ file: LEDGER, find: "  ItemId = token; -- 订单项编号", replace: "  -- REQ-9\n  Tok5 = token inv t == t = mk_token(1);\n  ItemId = token; -- 订单项编号" }],
+    edits: [{ file: LEDGER, find: "  ItemId = token;", replace: "  -- REQ-9\n  Tok5 = token inv t == t = mk_token(1);\n  ItemId = token;" }],
     regen: true,
     expectPass: true,
     outputExcludes: ["requirement.anchor"],
@@ -325,7 +325,7 @@ const DESCRIPTION_REAL = "REQ-4";
 
 function plantReferences(design: string): void {
   const ledger = join(design, "contract", "checkout.ledger.vdmsl");
-  const comment = "  -- 写入结算结局：REQ-8：每个订单项的结算结局至多写下一次。";
+  const comment = "  -- REQ-8: each ItemId records its terminal Outcome at most once.";
   const ledgerText = readFileSync(ledger, "utf8");
   assert.ok(ledgerText.includes(comment), "示例设计的账本契约里应有 writeOutcome 的编号注释");
   writeFileSync(ledger, ledgerText.replace(comment, `${comment}PREREQ-40、XREQ-41 与 xreq-42 不是编号，${COMMENT_REAL} 才是。`));

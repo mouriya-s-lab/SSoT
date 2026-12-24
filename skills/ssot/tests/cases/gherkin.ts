@@ -206,6 +206,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     });
 
     await writeExplain(copy, "zh", "behavior", "flow", {
+      "action:doClose": { title: "故障后中止并关账", summary: "上游故障时中止等待并关账。", description: "上游故障时，记账方中止等待并为已入账订单关账。" },
       gherkin: {
         gherkin: {
           feature: "下单入账与关账协作（flow）",
@@ -264,6 +265,10 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(ledgerModel.gherkin.source === "authored" && ledgerModel.gherkin.status === "fresh", "authored gherkin flows into WorkbenchContract");
     const flowModel = built.workbench.wirings.flow!;
     check(flowModel.gherkin.rules[0]!.scenarios[0]!.traceDiagramId === "trace:flow:witnessBothClosed", "authored Quint gherkin resolves traceDiagramId");
+    check(
+      flowModel.crashSteps.length === 0 && flowModel.tracks.some((track) => track.steps.some((s) => s.id === "doClose" && s.title === "故障后中止并关账")),
+      `a step is a crash only when it advances a declared epoch, whatever its title says: ${flowModel.crashSteps.map((s) => s.id).join(", ")}`,
+    );
 
     const htmlPath = join(copy, "viewer.html");
     const bundle = projectViewer("Gherkin Test", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, null, (text) => text, "zh");

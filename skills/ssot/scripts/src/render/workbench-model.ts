@@ -403,8 +403,6 @@ function previewOf(locale: Locale, op: Extract<ExampleOperation | ExampleFunctio
 
 const normalizeToken = (value: string): string => value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
 
-const CRASH_STEP_RE = /crash|restart|abort|崩溃|重启|故障/i;
-
 const LATIN_STOP_WORDS = new Set([
   "the",
   "and",
@@ -737,18 +735,6 @@ function inferStaticStepTarget(
     }
   }
   return best === null ? null : { target: best.target, relationTitle: best.relationTitle };
-}
-
-function isHeuristicCrashStep(
-  stepId: string,
-  title: string,
-  description: string,
-  track: string,
-  hasContractCalls: boolean,
-): boolean {
-  if (CRASH_STEP_RE.test(stepId) || CRASH_STEP_RE.test(title)) return true;
-  if (!hasContractCalls && (CRASH_STEP_RE.test(track) || CRASH_STEP_RE.test(description))) return true;
-  return false;
 }
 
 function resolveParticipantFqn(
@@ -1265,18 +1251,6 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const allSteps = composition.nodes
       .flatMap((n) => (n.kind === "step" ? [n.id] : []))
       .sort((a, b) => (lineOf.get(a) ?? 0) - (lineOf.get(b) ?? 0) || a.localeCompare(b));
-
-    if (participants.length === 0 || crashStepSet.size === 0) {
-      for (const stepId of allSteps) {
-        const meta = glossary.actions.get(stepId);
-        const actor = actorByStep.get(stepId);
-        const rawTrack = meta?.section ?? (actor ? participantTitleOf(actor) : TRACK_HINT.business);
-        const hasContractCalls = (callsByStep.get(stepId) ?? []).length > 0;
-        if (isHeuristicCrashStep(stepId, meta?.title ?? stepId, meta?.description ?? "", rawTrack, hasContractCalls)) {
-          crashStepSet.add(stepId);
-        }
-      }
-    }
 
     const wiringContractFqns = new Set(contractList.flatMap((c) => (c.elementFqn !== null ? [c.elementFqn] : [])));
     const wiringCallers = specificCallersOf(structure, [...wiringContractFqns]);

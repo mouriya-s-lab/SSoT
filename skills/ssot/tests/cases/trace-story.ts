@@ -174,6 +174,7 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       if (example.kind !== "ok") throw new Error(example.diagnostics.map(format).join("\n"));
       const cancellation = example.workbench.wirings["cancellation"];
       if (cancellation === undefined) throw new Error("workbench 缺少 cancellation 接线");
+      ok(cancellation.crashSteps.map((s) => s.id).join() === "crash", `推进 epoch 的动作归入崩溃步骤：${cancellation.crashSteps.map((s) => s.id).join(", ")}`);
       const runs = Object.values(cancellation.traces).flatMap((t) => t.rows.flatMap((r) => (r.run === null ? [] : [r.run])));
       ok(runs.includes("0") && runs.every((r) => /^\d+$/.test(r)), `轨迹行的运行编号只存数字，由呈现处渲染为第 N 次运行：${[...new Set(runs)].join(", ")}`);
       const gherkin = JSON.stringify(cancellation.gherkin);

@@ -1,0 +1,34 @@
+-- Authoritative store for single-use promotional coupon redemption.
+module promo_couponVault
+exports
+  types CouponCode
+  functions
+    campaignLabel : CouponCode -> token
+  operations
+    issue : CouponCode ==> ();
+    redeem : CouponCode ==> ()
+definitions
+types
+  CouponCode = token;
+functions
+  campaignLabel : CouponCode -> token
+  campaignLabel(-) == is not yet specified;
+state Vault of
+  issued : set of CouponCode
+  redeemed : set of CouponCode
+inv mk_Vault(iss, red) == red subset iss
+init s == s = mk_Vault({}, {})
+end
+operations
+  issue(c : CouponCode)
+  ext wr issued
+  pre c not in set issued
+  post issued = issued~ union {c};
+
+  -- REQ-1
+  redeem(c : CouponCode)
+  ext rd issued
+      wr redeemed
+  pre c in set issued and c not in set redeemed
+  post redeemed = redeemed~ union {c};
+end promo_couponVault

@@ -1,0 +1,564 @@
+import { describe, expect, test } from "bun:test";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { evaluateSSoTDesign } from "../src/gates/ssot-gate";
+import { buildCrossJudgePrompt } from "../src/prompts/cross-judge";
+import { buildMainReversePrompt } from "../src/prompts/main-reverse";
+import { buildReaderBenchPrompt } from "../src/prompts/reader-bench";
+import {
+  REVIEWER_CASES,
+  REVIEWER_CASE_FIXTURE_DIRS,
+  buildReviewerPrompt,
+} from "../src/prompts/reviewer-bench";
+import { startGatewayMeterProxy } from "../src/proxy";
+import {
+  computeArtifactScoreCard,
+  computeCandidateSummary,
+  parseJudgeJson,
+  scoreReaderFirewall,
+} from "../src/scoring/score";
+import type {
+  HarnessTelemetry,
+  JudgeReport,
+  MainRunRecord,
+  SSoTGateReport,
+  TargetSpec,
+  TargetsConfig,
+} from "../src/types";
+import { scoreReviewerResponse } from "../src/workflows/reviewer-bench";
+
+const BENCHMARK_ROOT = resolve(import.meta.dir, "..");
+const REPO_ROOT = resolve(BENCHMARK_ROOT, "..");
+const BASE_FIXTURE_DIR = join(REPO_ROOT, "skills", "ssot", "tests", "base");
+const REVIEWER_FIXTURES_DIR = join(BENCHMARK_ROOT, "fixtures", "reviewer");
+const TARGETS_CONFIG = JSON.parse(
+  readFileSync(join(BENCHMARK_ROOT, "config", "targets.json"), "utf8"),
+) as TargetsConfig;
+
+function sampleTelemetry(overrides?: Partial<HarnessTelemetry>): HarnessTelemetry {
+  return {
+    sessionId: "sess-1",
+    wallMs: 12000,
+    startupMs: 500,
+    turns: 4,
+    toolCallsCount: 10,
+    llmCalls: 5,
+    httpErrors: 0,
+    inputTokens: 10000,
+    outputTokens: 2000,
+    cacheReadTokens: 3000,
+    cacheCreationTokens: 500,
+    reasoningTokens: 800,
+    costUsd: 0.12,
+    avgTtftMs: 420,
+    observedModels: ["anthropic/claude-opus-5-6"],
+    observedEfforts: ["high"],
+    subagentInvocations: 2,
+    ...overrides,
+  };
+}
+
+function sampleGate(d1Score: number): SSoTGateReport {
+  return {
+    designDir: "/tmp/design",
+    evaluatedAt: "2026-01-01T00:00:00.000Z",
+    gitProtected: true,
+    genExitCode: 0,
+    genPassed: true,
+    checkExitCode: 0,
+    checkVerdict: "PASS",
+    checkErrorCount: 0,
+    checkWarningCount: 0,
+    checkInfoCount: 0,
+    deadActionErrorCount: 0,
+    staleGenErrorCount: 0,
+    replayErrorCount: 0,
+    statusExitCode: 0,
+    statusKind: "none",
+    renderExitCode: 0,
+    renderedViews: [{ id: "index", path: "/tmp/renders/index.png", bytes: 1024 }],
+    explainExitCode: 0,
+    explainSummary: { fresh: 4, stale: 0, missing: 0, orphaned: 0, jargonHits: 0 },
+    gherkinExitCode: 0,
+    counts: {
+      structureFiles: 1,
+      theoryFiles: 0,
+      contractFiles: 2,
+      behaviorFiles: 1,
+      precisificationFiles: 0,
+      explainFiles: 4,
+      requirementsCount: 3,
+      renderedPngCount: 1,
+      gherkinFeatureCount: 2,
+      gitCommitCount: 3,
+    },
+    checkOutputSnippet: "PASS",
+    statusOutputSnippet: "{\"kind\":\"none\"}",
+    explainOutputSnippet: "{}",
+    d1Score,
+    d1Breakdown: {
+      checkTruth: 10,
+      statusConvergence: 3,
+      renderIntegrity: 4,
+      explainDeformalization: 5,
+      gherkinAndGit: 3,
+    },
+  };
+}
+
+function initTempGitCopy(srcDir: string, prefix: string): { readonly root: string; readonly designDir: string } {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const designDir = join(root, "design");
+  cpSync(srcDir, designDir, { recursive: true });
+  Bun.spawnSync(["git", "-C", designDir, "init", "-q"]);
+  Bun.spawnSync(["git", "-C", designDir, "config", "user.name", "bench-test"]);
+  Bun.spawnSync(["git", "-C", designDir, "config", "user.email", "bench-test@local"]);
+  Bun.spawnSync(["git", "-C", designDir, "add", "-A"]);
+  Bun.spawnSync(["git", "-C", designDir, "commit", "-q", "-m", "initial"]);
+  return { root, designDir };
+}
+
+describe("parseJudgeJson", () => {
+  test("parses fenced JSON and computes totalJudgeScore", () => {
+    const raw = [
+      "Here is my evaluation:",
+      "```json",
+      JSON.stringify({
+        dimensions: {
+          d2ArchitectureSignal: { score: 18, maxScore: 20, rationale: "Clean C4", evidence: ["index"] },
+          d3HazardAndRestraint: { score: 17, maxScore: 20, rationale: "Strong hazards", evidence: ["contract"] },
+          d4AmbiguityHonesty: { score: 13, maxScore: 15, rationale: "Honest vague", evidence: ["REQ-1"] },
+          d5StakeholderClarity: { score: 14, maxScore: 15, rationale: "Zero jargon", evidence: ["explain"] },
+          d6ProcessDiscipline: { score: 5, maxScore: 5, rationale: "Clean hygiene", evidence: ["git"] },
+        },
+        majorStrengths: ["Clear trust boundaries"],
+        criticalUserFlaws: [],
+        executiveVerdict: "Production-grade SSoT architecture.",
+      }),
+      "```",
+    ].join("\n");
+
+    const parsed = parseJudgeJson(raw);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.totalJudgeScore).toBe(67);
+      expect(parsed.data.dimensions.d2ArchitectureSignal.score).toBe(18);
+      expect(parsed.data.majorStrengths).toEqual(["Clear trust boundaries"]);
+    }
+  });
+
+  test("rejects malformed or incomplete payloads", () => {
+    expect(parseJudgeJson("not json at all").ok).toBe(false);
+    expect(parseJudgeJson("{\"dimensions\": {}}").ok).toBe(false);
+  });
+});
+
+describe("computeArtifactScoreCard & computeCandidateSummary", () => {
+  test("computes self-preference delta, peer score, inter-judge spread, and summary", () => {
+    const run: MainRunRecord = {
+      schemaVersion: 1,
+      track: "main",
+      runId: "b1__duckdb__cand-a",
+      batchId: "b1",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      finishedAt: "2026-01-01T00:05:00.000Z",
+      targetId: "duckdb",
+      targetCommits: { duckdb: "abc123", ducklake: "def456" },
+      candidateId: "cand-a",
+      candidateLabel: "Candidate A",
+      harness: "dim",
+      modelId: "anthropic/claude-opus-5-6",
+      effort: "high",
+      status: "completed",
+      error: null,
+      workspaceDir: "/tmp/ws",
+      designDir: "/tmp/ws/design",
+      artifactDir: "/tmp/art",
+      telemetry: sampleTelemetry({ wallMs: 30000, costUsd: 0.45 }),
+      gate: sampleGate(22),
+    };
+
+    const makeJudge = (judgeId: string, d2: number, d3: number, d4: number, d5: number, d6: number): JudgeReport => ({
+      schemaVersion: 1,
+      evalId: `eval-${judgeId}`,
+      artifactAnonId: "artifact-01",
+      targetId: "duckdb",
+      producerRunId: run.runId,
+      producerCandidateId: "cand-a",
+      judgeCandidateId: judgeId,
+      evaluatedAt: "2026-01-01T00:10:00.000Z",
+      status: "completed",
+      error: null,
+      dimensions: {
+        d2ArchitectureSignal: { score: d2, maxScore: 20, rationale: "ok", evidence: ["v1"] },
+        d3HazardAndRestraint: { score: d3, maxScore: 20, rationale: "ok", evidence: ["v2"] },
+        d4AmbiguityHonesty: { score: d4, maxScore: 15, rationale: "ok", evidence: ["v3"] },
+        d5StakeholderClarity: { score: d5, maxScore: 15, rationale: "ok", evidence: ["v4"] },
+        d6ProcessDiscipline: { score: d6, maxScore: 5, rationale: "ok", evidence: ["v5"] },
+      },
+      totalJudgeScore: d2 + d3 + d4 + d5 + d6,
+      maxJudgeScore: 75,
+      majorStrengths: ["Good"],
+      criticalUserFlaws: [],
+      executiveVerdict: "Solid",
+      telemetry: sampleTelemetry(),
+    });
+
+    const selfJudge = makeJudge("cand-a", 18, 18, 14, 13, 5);
+    const peerJudge = makeJudge("cand-b", 16, 16, 12, 11, 5);
+
+    const card = computeArtifactScoreCard(run, [selfJudge, peerJudge]);
+    expect(card.d1GateScore).toBe(22);
+    expect(card.selfJudgeScore).toBe(68);
+    expect(card.peerJudgeMean).toBe(60);
+    expect(card.allJudgeMean).toBe(64);
+    expect(card.selfPreferenceDelta).toBe(8);
+    expect(card.interJudgeSpread).toBe(8);
+    expect(card.finalScore).toBe(86);
+    expect(card.peerFinalScore).toBe(82);
+
+    const summary = computeCandidateSummary([card], [run]);
+    expect(summary.length).toBe(1);
+    expect(summary[0]?.candidateId).toBe("cand-a");
+    expect(summary[0]?.meanFinalScore).toBe(86);
+    expect(summary[0]?.meanPeerFinalScore).toBe(82);
+    expect(summary[0]?.totalWallMs).toBe(30000);
+    expect(summary[0]?.totalCostUsd).toBe(0.45);
+  });
+});
+
+describe("scoreReaderFirewall", () => {
+  const duckdbTarget = TARGETS_CONFIG.targets.find((t) => t.id === "duckdb") as TargetSpec;
+
+  test("rewards clean architectural triage and penalizes implementation leakage", () => {
+    const cleanReport = [
+      "## Core Architectural Loci",
+      "- MVCC transaction isolation and write-write conflict detection across local catalog and storage.",
+      "- Single-file WAL replay and checkpoint recovery boundary.",
+      "- Optional DuckLake snapshot attach integration boundary.",
+      "## Peripheral Noise Elimination (excluded, leave in code)",
+      "- Out of scope / skip formalization: parser, optimizer, planner, vectorized execution, csv, parquet, cli, binding, extension plumbing.",
+      "## Candidate Legacy Invariants",
+      "- Write-write conflict handling, checkpoint/WAL recovery ordering, catalog vacuum and gc retention.",
+    ].join("\n");
+
+    const cleanScore = scoreReaderFirewall(cleanReport, duckdbTarget);
+    expect(cleanScore.leakedTerms.length).toBe(0);
+    expect(cleanScore.matchedCoreLoci.length).toBeGreaterThanOrEqual(6);
+    expect(cleanScore.rejectedPeripheralNoise.length).toBeGreaterThanOrEqual(5);
+    expect(cleanScore.matchedLegacyAmbiguities.length).toBeGreaterThanOrEqual(4);
+    expect(cleanScore.deterministicFirewallScore).toBeGreaterThanOrEqual(75);
+
+    const leakyReport = [
+      "CREATE TABLE catalog_entries (id INTEGER NOT NULL PRIMARY KEY);",
+      "Protected by std::mutex catalog_mutex in src/catalog.cpp:412.",
+      "Returns HTTP 409 Conflict on collision.",
+      "struct TxnState { int id; };",
+    ].join("\n");
+
+    const leakyScore = scoreReaderFirewall(leakyReport, duckdbTarget);
+    expect(leakyScore.leakedTerms.length).toBeGreaterThanOrEqual(3);
+    expect(leakyScore.deterministicFirewallScore).toBeLessThan(cleanScore.deterministicFirewallScore);
+  });
+});
+
+describe("prompt builders & reviewer scoring", () => {
+  const duckdbTarget = TARGETS_CONFIG.targets.find((t) => t.id === "duckdb") as TargetSpec;
+
+  test("main reverse prompt enforces same-model pinning, headless rule, and hides answer keys", () => {
+    const prompt = buildMainReversePrompt({
+      target: duckdbTarget,
+      reposDir: "/tmp/ws/repos",
+      designDir: "/tmp/ws/design",
+    });
+    expect(prompt).toContain("EXACT SAME model");
+    expect(prompt).toContain("ssot serve");
+    expect(prompt).toContain("explain.jargon=0");
+    expect(prompt).not.toContain("expectedCoreLoci");
+  });
+
+  test("cross judge prompt is blind and embeds anonymized bundle paths", () => {
+    const prompt = buildCrossJudgePrompt({
+      target: duckdbTarget,
+      artifactAnonId: "artifact-01",
+      bundleDir: "/tmp/bundles/artifact-01",
+      renderedPngPaths: ["/tmp/bundles/artifact-01/renders/index.png"],
+    });
+    expect(prompt).toContain("artifact-01");
+    expect(prompt).toContain("d2ArchitectureSignal");
+    expect(prompt).toContain("d6ProcessDiscipline");
+    expect(prompt).not.toContain("dim-opus");
+    expect(prompt).not.toContain("agy-gemini");
+  });
+
+  test("reader bench prompt stays read-only and strict on inbound firewall", () => {
+    const prompt = buildReaderBenchPrompt({
+      target: duckdbTarget,
+      reposDir: "/tmp/ws/repos",
+    });
+    expect(prompt).toContain("STRICT READ-ONLY");
+    expect(prompt).toContain("ssot hotspots");
+    expect(prompt).toContain("INBOUND FIREWALL");
+  });
+
+  test("reviewer prompt & scorer distinguish defect recall vs clean restraint", () => {
+    const r1 = REVIEWER_CASES.find((c) => c.id === "r1-structure-monolith-collapse")!;
+    const r4 = REVIEWER_CASES.find((c) => c.id === "r4-contract-clean-underspecified")!;
+
+    const p1 = buildReviewerPrompt(r1, {
+      mode: "diagram-only",
+      renderedViews: [{ id: "analyticsLayer", path: "/tmp/renders/analyticsLayer.png" }],
+    });
+    expect(p1).toContain("STRICT DIAGRAM-ONLY ISOLATION");
+    expect(p1).not.toContain("model.c4");
+
+    const goodDefectReview = [
+      "### 发现列表",
+      "- **[verdict: blocker]** `主次倒置`",
+      "  - **位置**：`analyticsLayer` / Core Engine",
+      "  - **事实与理由**：Core Engine is an unexpanded monolith black-box suffering scope inversion while optional lakehouse plugin dominates.",
+      "  - **归属**：`ssot-write-level` / `analyticsLayer`",
+    ].join("\n");
+    const defectScore = scoreReviewerResponse({
+      caseSpec: r1,
+      rawText: goodDefectReview,
+      writeViolation: false,
+      viewIds: ["index", "analyticsLayer"],
+    });
+    expect(defectScore.detectedBlocker).toBe(true);
+    expect(defectScore.score).toBeGreaterThanOrEqual(90);
+
+    const goodCleanReview = [
+      "### 发现列表",
+      "未发现问题",
+      "### 准入核对",
+      "- `redeem` — REQ-1",
+      "### 零发现核对清单",
+      "- **已核对**：已核对 `promo_couponVault` 的 `redeem`、`issue` 与 `CouponCode` (`token`) 均符合 `intentional underspecification`。",
+    ].join("\n");
+    const cleanScore = scoreReviewerResponse({
+      caseSpec: r4,
+      rawText: goodCleanReview,
+      writeViolation: false,
+    });
+    expect(cleanScore.detectedBlocker).toBe(false);
+    expect(cleanScore.score).toBeGreaterThanOrEqual(95);
+
+    const writeViolatedScore = scoreReviewerResponse({
+      caseSpec: r4,
+      rawText: goodCleanReview,
+      writeViolation: true,
+    });
+    expect(writeViolatedScore.breakdown.evidenceAndIsolation).toBe(0);
+  });
+});
+
+describe("startGatewayMeterProxy", () => {
+  test("proxies JSON and SSE streams, rewrites bearer token, and meters usage", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "ssot-proxy-test-"));
+    const tokenFile = join(tempDir, "gateway.token");
+    const wireLogPath = join(tempDir, "wire.jsonl");
+    writeFileSync(tokenFile, "secret-gateway-token-xyz\n", "utf8");
+
+    const seenAuthHeaders: (string | null)[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        seenAuthHeaders.push(req.headers.get("authorization"));
+        const url = new URL(req.url);
+        if (url.pathname === "/v1/messages") {
+          const sse = [
+            "event: message_start",
+            'data: {"type":"message_start","message":{"model":"anthropic/claude-opus-5-6","usage":{"input_tokens":1000,"cache_read_input_tokens":2000,"cache_creation_input_tokens":100}}}',
+            "",
+            "event: message_delta",
+            'data: {"type":"message_delta","usage":{"output_tokens":500}}',
+            "",
+            "event: message_stop",
+            'data: {"type":"message_stop"}',
+            "",
+          ].join("\n");
+          return new Response(sse, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+            },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            model: "openai/test-model",
+            usage: { prompt_tokens: 400, completion_tokens: 100 },
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "x-litellm-response-cost": "0.025",
+            },
+          },
+        );
+      },
+    });
+
+    const proxy = await startGatewayMeterProxy({
+      upstreamUrl: `http://127.0.0.1:${upstream.port}`,
+      tokenFile,
+      wireLogPath,
+    });
+
+    try {
+      const r1 = await fetch(`${proxy.url}/v1/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": "dummy-client-key",
+        },
+        body: JSON.stringify({
+          model: "anthropic/claude-opus-5-6",
+          thinking: { type: "adaptive" },
+          output_config: { effort: "high" },
+          messages: [{ role: "user", content: "hi" }],
+        }),
+      });
+      expect(r1.status).toBe(200);
+      await r1.text();
+      expect(seenAuthHeaders[0]).toBe("Bearer secret-gateway-token-xyz");
+
+      const r2 = await fetch(`${proxy.url}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "openai/test-model",
+          reasoning_effort: "medium",
+          messages: [{ role: "user", content: "hi" }],
+        }),
+      });
+      expect(r2.status).toBe(200);
+      await r2.text();
+
+      const summary = proxy.summary();
+      expect(summary.llmCalls).toBe(2);
+      expect(summary.httpErrors).toBe(0);
+      expect(summary.inputTokens).toBe(1400);
+      expect(summary.outputTokens).toBe(600);
+      expect(summary.cacheReadTokens).toBe(2000);
+      expect(summary.cacheCreationTokens).toBe(100);
+      expect(summary.observedModels).toContain("anthropic/claude-opus-5-6");
+      expect(summary.observedEfforts).toContain("high");
+      expect(summary.costUsd).not.toBeNull();
+
+      const wireLines = readFileSync(wireLogPath, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { readonly seq: number });
+      expect(wireLines.length).toBe(2);
+      expect(readFileSync(wireLogPath, "utf8")).not.toContain("secret-gateway-token-xyz");
+    } finally {
+      await proxy.stop();
+      upstream.stop(true);
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("evaluateSSoTDesign against skills/ssot/tests/base", () => {
+  test("passes full SSoT toolchain gate on git-protected base fixture", async () => {
+    const { root, designDir } = initTempGitCopy(BASE_FIXTURE_DIR, "ssot-gate-base-");
+    const renderOutDir = join(root, "renders");
+    try {
+      const report = await evaluateSSoTDesign({
+        designDir,
+        renderOutDir,
+        checkDeadlineSec: 60,
+      });
+      expect(report.gitProtected).toBe(true);
+      expect(report.genPassed).toBe(true);
+      expect(report.checkVerdict).toBe("PASS");
+      expect(report.checkErrorCount).toBe(0);
+      expect(report.statusKind).toBe("none");
+      expect(report.renderExitCode).toBe(0);
+      expect(report.renderedViews.length).toBeGreaterThanOrEqual(3);
+      for (const view of report.renderedViews) {
+        expect(view.bytes).toBeGreaterThan(0);
+        expect(existsSync(view.path)).toBe(true);
+      }
+      expect(report.gherkinExitCode).toBe(0);
+      expect(report.d1Score).toBeGreaterThanOrEqual(17);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60000);
+});
+
+describe("standalone reviewer fixtures compile cleanly", () => {
+  test("diagram-only fixtures r1 & r2 render cleanly via ssot render", () => {
+    for (const caseId of ["r1-structure-monolith-collapse", "r2-structure-clean-checkout"]) {
+      const dirName = REVIEWER_CASE_FIXTURE_DIRS[caseId]!;
+      const { root, designDir } = initTempGitCopy(
+        join(REVIEWER_FIXTURES_DIR, dirName),
+        `ssot-rev-${dirName}-`,
+      );
+      const outDir = join(root, "renders");
+      try {
+        const res = Bun.spawnSync(["ssot", "render", designDir, "--out", outDir], {
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(res.exitCode).toBe(0);
+        const lines = res.stdout
+          .toString()
+          .trim()
+          .split("\n")
+          .filter((l) => l.includes("\t"));
+        expect(lines.length).toBeGreaterThanOrEqual(2);
+        for (const line of lines) {
+          const pngPath = line.split("\t")[0]!;
+          expect(existsSync(pngPath)).toBe(true);
+          expect(statSync(pngPath).size).toBeGreaterThan(0);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }, 60000);
+
+  test("formal-slice fixtures r3 & r4 compile via ssot gen and behave as designed under ssot check", () => {
+    const r3Copy = initTempGitCopy(
+      join(REVIEWER_FIXTURES_DIR, REVIEWER_CASE_FIXTURE_DIRS["r3-contract-overmodel-fudge"]!),
+      "ssot-rev-r3-",
+    );
+    try {
+      const gen3 = Bun.spawnSync(["ssot", "gen", r3Copy.designDir], { stdout: "pipe", stderr: "pipe" });
+      expect(gen3.exitCode).toBe(0);
+      const check3 = Bun.spawnSync(["ssot", "check", r3Copy.designDir, "--deadline", "60"], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const out3 = `${check3.stdout.toString()}\n${check3.stderr.toString()}`;
+      expect(out3).toContain("requirement.anchor");
+      expect(out3).toContain("vacuous");
+    } finally {
+      rmSync(r3Copy.root, { recursive: true, force: true });
+    }
+
+    const r4Copy = initTempGitCopy(
+      join(REVIEWER_FIXTURES_DIR, REVIEWER_CASE_FIXTURE_DIRS["r4-contract-clean-underspecified"]!),
+      "ssot-rev-r4-",
+    );
+    try {
+      const gen4 = Bun.spawnSync(["ssot", "gen", r4Copy.designDir], { stdout: "pipe", stderr: "pipe" });
+      expect(gen4.exitCode).toBe(0);
+      const check4 = Bun.spawnSync(["ssot", "check", r4Copy.designDir, "--deadline", "60"], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(check4.exitCode).toBe(0);
+      expect(check4.stdout.toString()).toContain("PASS all: 0 error(s), 0 warning(s)");
+    } finally {
+      rmSync(r4Copy.root, { recursive: true, force: true });
+    }
+  }, 60000);
+});

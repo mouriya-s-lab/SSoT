@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit --strict",
+    "typecheck": "tsc --noEmit --strict --typeRoots ${HOME}/.local/share/ssot/node_modules/@types",
     "test": "bun test tests/",
     "bench": "bun src/cli.ts"
   }

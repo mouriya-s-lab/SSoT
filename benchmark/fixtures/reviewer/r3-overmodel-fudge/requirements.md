@@ -1,0 +1,4 @@
+- REQ-1 An invoice can only be finalized once, and finalized invoices must never change amount.
+  - "An invoice can only be finalized once, and finalized invoices must never change amount": contract
+- REQ-2 Invoices carry an opaque customer identifier.
+  - "Invoices carry an opaque customer identifier": contract

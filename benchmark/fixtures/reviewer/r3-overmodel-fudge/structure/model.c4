@@ -1,0 +1,36 @@
+specification {
+  element actor { notation 'Person' style { shape person } }
+  element system { notation 'Software System' }
+  element container { notation 'Container' }
+  element store { notation 'Container: Data Store' style { shape storage } }
+  element component { notation 'Component' }
+  deploymentNode host
+  tag contract
+  tag business
+  tag external
+}
+
+model {
+  merchant = actor 'Merchant'
+
+  billing = system 'Billing' {
+    description 'Issues and finalizes customer invoices'
+
+    invoice = container 'Invoice Service' {
+      #business #contract
+      description 'Manages invoice lifecycle and finalization guarantees'
+      technology 'Service'
+    }
+  }
+
+  merchant -> billing.invoice 'Finalizes invoice'
+}
+
+views {
+  view index {
+    include *
+  }
+  view billingLayer of billing {
+    include *
+  }
+}

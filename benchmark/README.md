@@ -1,0 +1,129 @@
+# SSoT Benchmark 操作与扩展指南
+
+`benchmark/` 是用于评估不同大模型与 CLI Harness 在真实复杂代码库上执行 SSoT（Single Source of Truth）逆向形式化建模、独立切片评审与入站热点勘探能力的自动化基准套件。完整的用户视角评分标准、档位锚点与偏差审计口径见 [RUBRIC.md](./RUBRIC.md)。
+
+---
+
+## 1. 基准架构
+
+### 1.1 三条评测赛道
+
+| 赛道 | 对应命令 | 输入基线 | 评分与产物 |
+|---|---|---|---|
+| **主基准（Main End-to-End Reverse-Build）** | `run-main` → `cross-eval` | 冻结的真实代码库快照（`duckdb`、`element-im`） | 先运行确定性 `ssot` 工具链门禁（D1，25 分），再由全矩阵候选以只读匿名模式完成 N × N 盲评交叉打分（D2–D6，75 分） |
+| **独立评审基准（Standalone `ssot:reviewer`）** | `run-reviewer` | 冻结的 SSoT 评审夹具（含结构 `diagram-only` 与形式切片） | 在严格只读隔离下评定缺陷召回、误报克制、判级归属与隔离合规（100 分） |
+| **独立勘探基准（Standalone `ssot:reader` + `ssot:hotspot`）** | `run-reader` | 冻结的真实代码库快照（`duckdb`、`element-im`） | 在严格只读隔离下评定核心支点召回、噪声过滤、入站防火墙纯度与存量遗留约束发现（100 分） |
+
+### 1.2 可插拔 Harness 适配层与 Phase 1 配置
+
+所有赛道均通过统一的 Harness 适配层调度待测代理，隔离不同 CLI 的启动方式、权限边界、超时控制与遥测采集逻辑。Phase 1 配置文件位于 [config/matrix.phase1.json](./config/matrix.phase1.json)，包含两组基线候选：
+
+| 候选 ID | 模型与推理档位 | Harness 形态 | 关键运行约束 |
+|---|---|---|---|
+| `dim-opus-5-6-high` | Claude Opus 5.6（`effort = high`） | `dim` 经由本地透明计量代理对接 `omp auth-gateway` | 每次运行分配独立隔离配置主目录，仅向 `dim` 暴露单一目标模型并开启自适应思考；关闭会话标题生成等辅助调用以防污染计量；本地代理按请求记录模型、推理档位、TTFT、令牌明细与费用 |
+| `agy-gemini-neon-high` | Gemini Neon（`effort = high`） | `agy` 全默认 CLI 模式 | 严格保持默认 `agy` CLI 行为（不覆盖设置文件、不禁用斜杠命令、不注入额外系统提示词覆盖），仅传入任务提示词、模型 ID、流式 JSON 输出、免确认与打印超时参数 |
+
+---
+
+## 2. 同模型锁定不变式（Same-Model Pinning Invariant）
+
+主基准与独立角色基准在模型绑定策略上有明确分工，操作或扩展矩阵时必须严格区分：
+
+- **主基准（Main Benchmark）——强制全程同模型锁定**：
+  - 主会话以及本次运行中派发的全部 SSoT 子代理（`ssot:hotspot`、`ssot:reader`、`ssot:reviewer`、`ssot:presenter`）必须全部锁定在同一个待测模型与推理档位上。
+  - 严禁沿用 `skills/ssot/agents/*.md` 中面向生产环境预设的异构模型名，也不得在运行中静默降级或跨模型兜底。
+  - 遥测系统会记录整次运行中实际观测到的模型列表（`observedModels`）与推理档位（`observedEfforts`），供 D6 维度与报告复核。
+- **独立角色基准（Standalone `ssot:reviewer` / `ssot:reader`）——单角色隔离评测**：
+  - 将待测模型直接固定为单一孤立角色执行，不启动主会话编排，也不触发其他下游子代理。
+  - 用于横向拆解不同模型在「入站勘探」与「独立盲审」单点能力上的长短板，为生产环境下的多角色模型配比提供实证数据。
+
+---
+
+## 3. 冻结目标快照与可复现锁定
+
+目标仓库清单维护在 [config/targets.json](./config/targets.json)，覆盖两种典型高复杂度架构原型：
+
+| 目标 ID | 架构原型 | 包含仓库 | 重点考察方向 |
+|---|---|---|---|
+| `duckdb` | 单体分析型数据库 + 可选湖仓扩展 | `duckdb/duckdb`（主仓，`primary`）+ `duckdb/ducklake`（扩展，`extension`） | 防止 `scope inversion` 与 `unexpanded monolith black-box`；聚焦本地 MVCC、多版本目录、WAL/checkpoint 崩溃恢复与 DuckLake 挂载/快照一致性 |
+| `element-im` | 去中心化联邦即时通讯 + 端到端加密客户端 | `element-hq/element-web`（客户端，`client`）+ `element-hq/synapse`（服务端，`server`） | 跨仓非受信 homeserver 信任边界；聚焦 E2EE 密钥与设备信任（Olm/Megolm/cross-signing）、联邦房间状态消解与同步/历史回填一致性 |
+
+### 快照锁定机制（`targets.lock.json`）
+
+1. 执行 `prepare` 时，基准工具将目标仓库按配置的浅克隆深度与稀疏拉取策略缓存到本地缓存目录，并把每个仓库的精确完整 commit SHA、分支名与克隆时间写入 `targets.lock.json`。
+2. 只要 `targets.lock.json` 已存在且未显式传入 `--refresh`，后续所有批次与全部候选模型都会严格复用锁定的同一 commit SHA。
+3. 每次运行主基准或独立勘探基准前，系统从本地缓存按锁定 SHA 物化出完全独立的工作区：
+   - `repos/<repo>`：本地离线副本，保留 git 历史元数据，确保 `ssot hotspots` 无需联网即可准确溯源。
+   - `design/`：自动初始化为独立 git 仓库并建立初始提交，满足 `ssot` 工具链的 git 保护前置条件。
+
+---
+
+## 4. 运行前提与 CLI 命令参考
+
+### 4.1 运行前提
+
+- 已安装 Bun 运行时与 `git`，且 `ssot` CLI 在当前 `PATH` 中可执行。
+- 启用 `dim` 候选时，本机 `dim` 可执行文件就绪、`omp auth-gateway` 处于监听状态且配置中指定的令牌文件可读。
+- 启用 `agy` 候选时，本机 `agy` CLI 已完成登录且可正常以默认配置执行。
+
+### 4.2 统一 CLI 命令
+
+在 `benchmark/` 目录下通过 `bun run bench <子命令> [选项]` 调用（默认加载 `config/matrix.phase1.json` 与 `config/targets.json`）：
+
+| 子命令 | 常用选项 | 作用说明 |
+|---|---|---|
+| `prepare` | `--refresh`、`--targets duckdb,element-im` | 拉取或复用目标仓库缓存，生成或刷新 `targets.lock.json` 冻结快照 |
+| `smoke` | `--candidates <id1,id2>` | 快速端到端冒烟验证：检查各启用候选的 Harness 连通性、模型与推理档位观测值以及 `ssot` 门禁链路 |
+| `run-main` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>` | 在隔离工作区运行主基准逆向建模、执行确定性 `ssot` 工具链门禁（D1）、归档设计产物并写入批次记录与总账本 |
+| `cross-eval` | `--batch <id>`、`--judges ...`、`--concurrency <N>` | 为指定批次的全部主基准产物构建脱敏匿名盲评包，驱动所有指定裁判执行 D2–D6 交叉打分并记录偏差指标 |
+| `run-reviewer` | `--batch <id>`、`--candidates ...` | 在冻结 SSoT 夹具上以只读模式执行独立 `ssot:reviewer` 评测（含 `diagram-only` 与形式切片），校验零写入违例 |
+| `run-reader` | `--batch <id>`、`--candidates ...`、`--targets ...` | 在冻结真实目标快照上以只读模式执行独立 `ssot:reader`（+ `ssot:hotspot`）评测，校验防火墙纯度与零写入违例 |
+| `report` | `--batch <id>` | 聚合指定批次全部运行与盲评记录，生成完整 Markdown 评测报告（排行榜、目标对比、N × N 矩阵、门禁明细、裁判摘录、独立角色结果与复现元数据） |
+| `run-all` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>` | 按序一键执行 `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report` 全流程 |
+
+### 4.3 套件自检命令
+
+- 静态类型检查：在 `benchmark/` 目录下运行 `bun run typecheck`。
+- 自动化单元测试：在 `benchmark/` 目录下运行 `bun run test`。
+
+---
+
+## 5. 输出记录布局（`benchmark/results/`）
+
+所有持久化评测记录统一落在 `benchmark/results/` 下，区分**跨批次追加总账本**与**单批次归档目录**：
+
+| 路径模式 | 内容说明 |
+|---|---|
+| `benchmark/results/ledger/main-runs.jsonl` | 全局追加写入的主基准运行账本（每行一条完整运行与门禁记录） |
+| `benchmark/results/ledger/cross-evals.jsonl` | 全局追加写入的盲评交叉裁判账本（每行一条裁判评分记录） |
+| `benchmark/results/ledger/reviewer-runs.jsonl` | 全局追加写入的独立 `ssot:reviewer` 用例账本 |
+| `benchmark/results/ledger/reader-runs.jsonl` | 全局追加写入的独立 `ssot:reader` 用例账本 |
+| `benchmark/results/<batchId>/` | 单批次完整结构化归档目录：按赛道保存主基准运行与 D1 门禁记录、盲评交叉裁判记录、独立 `ssot:reviewer` / `ssot:reader` 用例结果，以及该批次面向人类审阅的汇总 Markdown 报告 |
+
+此外，单次运行的工作区、归档设计快照（含完整 `design/`、导出 PNG `renders/` 与派生 `gherkin/`）、匿名盲评包以及原始日志（`stdout.jsonl`、`stderr.log` 与 `dim` 线路计量日志 `wire.jsonl`）按批次与运行 ID 独立隔离存放，确保同一批次内不同候选与不同赛道互不干扰，且事后可完整审计每一条得分证据。
+
+---
+
+## 6. 扩展指南：接入新模型与新 Harness
+
+### 6.1 在已有 Harness 下新增候选模型
+
+只需新增或编辑 `config/matrix.<phase>.json`（参考 [config/matrix.phase1.json](./config/matrix.phase1.json)），在 `candidates` 数组中追加一条候选配置即可，无需修改基准执行流程：
+
+| 必填配置字段 | 说明 |
+|---|---|
+| `id` / `label` | 矩阵内唯一候选标识与报告展示名称 |
+| `modelFamily` / `effort` | 模型族标识与推理档位（`low` \| `medium` \| `high` \| `xhigh` \| `max`） |
+| `enabled` | 是否参与当前批次的主基准、交叉盲评与独立角色评测 |
+| `harness` | 选定 `dim` 或 `agy` 并填写对应参数：`dim` 需提供 `dimBin`、`gatewayUrl`、`gatewayTokenFile`、`apiFormat`、`gatewayModelId`、`contextWindow`、`maxOutputTokens`、`requestMaxTokens`；`agy` 需提供 `agyBin`、`modelId`、`effort` 与严格全默认标记 `strictDefaultCli: true` |
+
+配置完成后，先执行 `smoke --candidates <新候选ID>` 确认连通性、令牌采集与观测模型无误，再纳入正式批次。
+
+### 6.2 接入新的 CLI Harness（如 `omp`、`claude-code`、`codex`）
+
+若需把新的代理运行器纳入横向对比，按以下四个步骤扩展适配层即可与现有三条赛道、门禁与盲评报告无缝衔接：
+
+1. **声明配置模式**：在基准类型定义中扩展 Harness 种类枚举，并为新运行器声明对应的配置参数结构（可执行路径、模型参数、鉴权或代理入口、默认行为开关）。
+2. **实现适配与分发**：在 Harness 适配目录新增对应适配器并接入统一分发入口，确保完整支持读写/只读权限切换、进程级超时清理、图片输入传递、原始标准输出与错误日志落盘，以及结构化遥测字段（墙钟耗时、令牌、费用、调用数、实际观测模型与档位）汇总。
+3. **验证基准纪律**：确认新运行器在主基准中能够强制执行同模型锁定（禁止子代理静默回退到其他模型），并屏蔽非任务相关的辅助调用（如自动标题生成），避免遥测失真。
+4. **矩阵启用与冒烟核验**：在新的矩阵配置文件（如 `config/matrix.phase2.json`）中登记候选，运行 `bun run typecheck`、`bun run test` 与 `smoke` 全部通过后，即可直接与既有候选同台参与 `run-main`、`cross-eval`、`run-reviewer` 与 `run-reader`。

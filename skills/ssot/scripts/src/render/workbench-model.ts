@@ -1062,6 +1062,9 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
           ? rawExample.operations.find((o) => o.name === port.name)
           : undefined;
       const exFn = isTheory && !isLaw ? rawExample?.functions.find((f) => f.name === port.name) : undefined;
+      const opSkip = exOp !== undefined
+        ? exOp.skipped
+        : !isTheory && def?.category === "operation" && def.kind === "implicit" ? rawExample?.skipped ?? null : null;
       return {
         name: port.name,
         kind: port.kind,
@@ -1081,8 +1084,9 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
         postRaw: port.post?.text ?? null,
         postSample: port.post?.sample ?? null,
         obligations: poFor(port.name),
-        examples: exOp !== undefined
-          ? exOp.skipped !== null ? null : previewOf(locale, exOp, glossary, opTitle, "contract")
+        examples: opSkip !== null
+          ? { mode: "contract", skipped: exampleSkipText(locale, opSkip), columns: [], allowedCases: [], refusals: [], wrongs: [] }
+          : exOp !== undefined && exOp.skipped === null ? previewOf(locale, exOp, glossary, opTitle, "contract")
           : exFn === undefined ? null
           : exFn.skipped !== null ? { mode: "implicit", skipped: exampleSkipText(locale, exFn.skipped), columns: [], allowedCases: [], refusals: [], wrongs: [] }
           : {

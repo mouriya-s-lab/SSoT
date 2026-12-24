@@ -193,16 +193,20 @@ async function withServed<T>(label: string, theory: Readonly<Record<string, stri
   try {
     const gen = await runSsot(["gen", design]);
     assert.equal(gen.code, 0, gen.out);
-    const built = await buildSite(join(design, "structure"), "zh");
-    assert.equal(built.kind, "ok", built.diagnostics.map(format).join("\n"));
-    if (built.kind !== "ok") throw new Error("buildSite failed");
-    const bundle = projectViewer("SSoT · design", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, null, (text) => text, "zh");
-    const indexPath = join(project, "index.html");
-    writeFileSync(indexPath, bundle.html);
-    return await body({ indexPath, site: embeddedSite(indexPath) });
+    return await body(await servedSite(project, design));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+async function servedSite(project: string, design: string): Promise<Served> {
+  const built = await buildSite(join(design, "structure"), "zh");
+  assert.equal(built.kind, "ok", built.diagnostics.map(format).join("\n"));
+  if (built.kind !== "ok") throw new Error("buildSite failed");
+  const bundle = projectViewer("SSoT · design", built.diagrams, { kind: "ok", diagnostics: built.diagnostics.length, items: built.diagnostics }, built.workbench, null, (text) => text, "zh");
+  const indexPath = join(project, "index.html");
+  writeFileSync(indexPath, bundle.html);
+  return { indexPath, site: embeddedSite(indexPath) };
 }
 
 interface Viewed {
@@ -719,7 +723,86 @@ export function verifyExampleQuoteUnions(): Promise<Verdict> {
   });
 }
 
+const SKIP_LEDGER = `module shop_ledger
+exports
+  functions
+    doubled : nat -> nat
+  operations
+    add : nat ==> ();
+    graft : Tree ==> ()
+definitions
+types
+  Tree :: kids : set of Tree;
+state Ledger of
+  total : nat
+init s == s = mk_Ledger(0)
+end
+functions
+  doubled : nat -> nat
+  doubled(n) == n * 2;
+operations
+  add(n : nat)
+  ext wr total
+  post total = total~ + n;
+
+  graft(t : Tree)
+  ext wr total
+  post total = total~ + card t.kids;
+end shop_ledger
+`;
+
+const SKIP_API = `module shop_api
+exports
+  functions
+    tripled : nat -> nat
+  operations
+    clear : () ==> ()
+definitions
+types
+  Tree :: kids : set of Tree;
+state Forest of
+  root : [Tree]
+init s == s = mk_Forest(nil)
+end
+functions
+  tripled : nat -> nat
+  tripled(n) == n * 3;
+operations
+  clear()
+  ext wr root
+  post root = nil;
+end shop_api
+`;
+
+export function verifyContractExampleSkips(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const root = scratchDir("ssot-examples-skip-");
+    try {
+      const project = join(root, "project"), design = join(project, "design");
+      mkdirSync(project);
+      cpSync(BASE, design, { recursive: true });
+      rmSync(join(design, "behavior"), { recursive: true, force: true });
+      writeFileSync(join(design, "contract", "shop.ledger.vdmsl"), SKIP_LEDGER);
+      writeFileSync(join(design, "contract", "shop.api.vdmsl"), SKIP_API);
+      const { indexPath, site } = await servedSite(project, design);
+      const reason = "递归数据类型暂不支持自动生成示例";
+      ok(previewOf(site, "shop_ledger", "add").allowedCases.length > 0, "可枚举的操作仍有示例");
+      ok(operationOf(site, "shop_ledger", "graft").examples?.skipped === reason, `单个操作跳过时保留原因：${JSON.stringify(operationOf(site, "shop_ledger", "graft").examples)}`);
+      ok(operationOf(site, "shop_api", "clear").examples?.skipped === reason, `整个模块跳过时保留原因：${JSON.stringify(operationOf(site, "shop_api", "clear").examples)}`);
+      ok(operationOf(site, "shop_ledger", "doubled").examples === null, "契约内函数没有示例");
+      const ledger = await viewExamples(indexPath, "shop_ledger", reason, ["add", "graft"]);
+      ok(ledger.cards.graft!.includes(reason), `交互页写出操作跳过的原因：${ledger.cards.graft}`);
+      ok(!ledger.sheet.includes("doubled"), `交互页的操作示例不列契约内函数：${ledger.sheet}`);
+      const api = await viewExamples(indexPath, "shop_api", reason, ["clear"]);
+      ok(api.cards.clear!.includes(reason) && !api.sheet.includes("tripled"), `交互页写出模块跳过的原因且不列函数：${api.sheet}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 export const verifications: readonly VerifyCase[] = [
+  { id: "examples-skip-reason", passed: (checks) => `${checks} 项契约操作示例页：操作或整个模块无法枚举时写出原因，契约内函数不列空卡片`, run: verifyContractExampleSkips },
   { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
   { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
   { id: "thex-incomplete", passed: (checks) => `${checks} 项枚举达到输入或结果上限时卡片注明「例子不完整」：workbench、静态页与交互页；枚举完整的函数不加说明`, run: verifyTheoryIncomplete },

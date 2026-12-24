@@ -102,7 +102,7 @@ const ZH = {
   opsEmpty: "本模块未对外提供业务操作或计算规则。",
   rawSummary: uiTerms("zh").common.rawDetailsSummary,
   exNotGenerated: "未生成示例：",
-  exNoneYet: "本操作暂未生成具体示例。",
+  exNoOps: "本模块没有可以生成示例的业务操作。",
   colWhen: "当前情况",
   colCall: "发起调用",
   colResult: "返回结果",
@@ -382,7 +382,7 @@ const EN: typeof ZH = {
   opsEmpty: "This module exports no business operations or calculation rules.",
   rawSummary: uiTerms("en").common.rawDetailsSummary,
   exNotGenerated: "No examples generated: ",
-  exNoneYet: "No concrete examples have been generated for this operation yet.",
+  exNoOps: "This module has no business operation that examples can be generated for.",
   colWhen: "Situation",
   colCall: "Call",
   colResult: "Result",
@@ -1387,13 +1387,13 @@ function createDeepViewsController(ctx) {
 
   function renderContractExamplesBody(contract) {
     var isTheory = contract.kind === "theory";
-    var ops = (contract.operations || []).filter(function (o) { return !(isTheory && o.isLaw); });
+    var ops = (contract.operations || []).filter(function (o) { return Boolean(o.examples); });
     var parentMissing = contract.explainStatus === "missing";
     var portCards = ops.map(function (op) {
       var readTags = (op.reads || []).map(function (r) { return '<span class="badge badge-neutral">${jsSingle(t.readTag)}' + esc(r.title) + '</span>'; }).join("");
       var writeTags = (op.writes || []).map(function (w) { return '<span class="badge badge-contract">${jsSingle(t.writeTag)}' + esc(w.title) + '</span>'; }).join("");
       var ex = op.examples;
-      if (ex && ex.skipped) {
+      if (ex.skipped) {
         return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '"' + pa(op) + '>' +
           '<div class="card-head">' +
             '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
@@ -1401,16 +1401,6 @@ function createDeepViewsController(ctx) {
             '<div class="tag-row">' + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
           '</div>' +
           '<p class="muted">${jsSingle(t.exNotGenerated)}' + esc(ex.skipped) + '</p>' +
-        '</section>';
-      }
-      if (!ex) {
-        return '<section class="card" id="node-port-' + safeId(op.name) + '" data-node="port:' + esc(op.name) + '"' + pa(op) + '>' +
-          '<div class="card-head">' +
-            '<div><h2 class="card-title">' + titleWithId(op.title, op.name) + '</h2>' +
-            (op.description ? '<p class="card-desc">' + esc(op.description) + '</p>' : "") + '</div>' +
-            '<div class="tag-row">' + readTags + writeTags + itemExplainBadge(op.explainStatus, parentMissing) + '</div>' +
-          '</div>' +
-          '<p class="muted">${jsSingle(t.exNoneYet)}</p>' +
         '</section>';
       }
 
@@ -1513,7 +1503,7 @@ function createDeepViewsController(ctx) {
       '</section>';
     });
 
-    return (portCards || (isTheory ? '<section class="card"><p class="muted">${jsSingle(t.theoryNoFns)}</p></section>' : "")) + stateCard;
+    return (portCards || '<section class="card"><p class="muted">' + (isTheory ? "${jsDouble(t.theoryNoFns)}" : "${jsDouble(t.exNoOps)}") + '</p></section>') + stateCard;
   }
 
   function renderContractTypesAndAccessBody(contract) {

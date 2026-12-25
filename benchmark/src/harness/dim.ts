@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startGatewayMeterProxy } from "../proxy";
@@ -409,8 +410,11 @@ export const dimHarnessAdapter: HarnessAdapter = {
     const stderrPath = join(req.logDir, "stderr.log");
     const wireLogPath = join(req.logDir, "wire.jsonl");
 
-    const safeRunId = sanitizePathSegment(req.runId);
-    const tempRoot = join("/tmp", `ssot-bench-dim-${safeRunId}`);
+    const shortHash = createHash("sha256")
+      .update(`${req.runId}:${Date.now()}:${Math.random()}`)
+      .digest("hex")
+      .slice(0, 10);
+    const tempRoot = join("/tmp", `sbd_${shortHash}`);
     const homeDir = join(tempRoot, "h");
     const modelConfigPath = join(tempRoot, "model.json");
     const env = buildCleanDimEnv();

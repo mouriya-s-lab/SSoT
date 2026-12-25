@@ -331,7 +331,7 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
             const run = runById.get(card.runId);
             return [
               card.candidateLabel,
-              run?.status ?? "unknown",
+              `${run?.status ?? "unknown"}${run?.earlyFinishes?.length ? `, finished early ×${run.earlyFinishes.length}` : ""}`,
               run?.machine?.hostname ?? "—",
               fmtNum(card.finalScore),
               fmtNum(card.peerFinalScore),
@@ -349,6 +349,34 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
       );
       lines.push("");
     }
+  }
+
+  const earlyFinishes = opts.mainRuns.flatMap((run) =>
+    (run.earlyFinishes ?? []).map((finish) => ({ run, finish })),
+  );
+  if (earlyFinishes.length > 0) {
+    lines.push("### Defects: Early Finishes");
+    lines.push("");
+    lines.push(
+      "_The harness exited by itself before the time limit while a whole required part of the design was missing. Each such run is repeated at most once; scores come from the last attempt._",
+    );
+    lines.push("");
+    lines.push(
+      renderTable(
+        ["Target", "Candidate", "Attempt", "Machine", "Wall Time", "D1 /25", "Missing", "Cause"],
+        earlyFinishes.map(({ run, finish }) => [
+          run.targetId,
+          run.candidateId,
+          String(finish.attempt),
+          finish.machine.hostname,
+          fmtDuration(finish.wallMs),
+          fmtNum(finish.d1Score),
+          finish.missing.join(", "),
+          finish.cause ?? "under investigation",
+        ]),
+      ),
+    );
+    lines.push("");
   }
 
   lines.push("## 3. N×N Cross-Validation Matrix");

@@ -10,6 +10,7 @@ import {
   formatComparisonMarkdown,
   rebuildArchiveIndex,
 } from "./records/archive";
+import { recordEarlyFinishCause } from "./records/early-finish";
 import {
   generateBatchMarkdownReport,
   loadBatchRecords,
@@ -158,6 +159,7 @@ function printUsage(): void {
     "  prepare       [--refresh] [--targets duckdb,element-im]",
     "  smoke         [--candidates id1,id2]",
     "  run-main      [--batch <id>] [--candidates id1,id2] [--targets duckdb,element-im] [--concurrency N]",
+    "  record-cause  --batch <id> --run <runId> --cause <text>",
     "  cross-eval    --batch <id> [--judges id1,id2] [--concurrency N]",
     "  run-reviewer  [--batch <id>] [--candidates id1,id2]",
     "  run-reader    [--batch <id>] [--candidates id1,id2] [--targets duckdb,element-im]",
@@ -390,6 +392,18 @@ export async function main(argv: readonly string[]): Promise<void> {
       concurrency: getIntFlag(flags, "concurrency", 2),
     });
     console.log(`Completed run-main batch=${batchId}: ${records.length} run(s).`);
+    return;
+  }
+
+  if (command === "record-cause") {
+    const batchId = getStringFlag(flags, "batch");
+    const runId = getStringFlag(flags, "run");
+    const cause = getStringFlag(flags, "cause");
+    if (!batchId || !runId || !cause) {
+      throw new Error("record-cause requires --batch <id>, --run <runId> and --cause <text>");
+    }
+    recordEarlyFinishCause(join(resultsDir, batchId), runId, cause);
+    console.log(`Recorded the cause of the early finish of ${runId}.`);
     return;
   }
 

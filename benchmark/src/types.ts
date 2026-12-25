@@ -321,6 +321,17 @@ export interface JudgeReport {
   readonly telemetry: HarnessTelemetry;
 }
 
+export interface EarlyFinish {
+  readonly attempt: number;
+  readonly startedAt: string;
+  readonly finishedAt: string;
+  readonly machine: MachineInfo;
+  readonly wallMs: number;
+  readonly d1Score: number;
+  readonly missing: readonly string[];
+  readonly cause: string | null;
+}
+
 export interface MainRunRecord {
   readonly schemaVersion: 1;
   readonly track: "main";
@@ -345,6 +356,7 @@ export interface MainRunRecord {
   readonly artifactDir: string;
   readonly telemetry: HarnessTelemetry;
   readonly gate: SSoTGateReport | null;
+  readonly earlyFinishes?: readonly EarlyFinish[];
 }
 
 export interface ArtifactScoreCard {

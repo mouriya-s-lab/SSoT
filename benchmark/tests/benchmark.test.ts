@@ -24,6 +24,7 @@ import {
   buildReviewerPrompt,
 } from "../src/prompts/reviewer-bench";
 import { startGatewayMeterProxy } from "../src/proxy";
+import { admitRerun, detectEarlyFinish, recordEarlyFinishCause } from "../src/records/early-finish";
 import {
   archiveBatchResults,
   compareArchiveEntries,
@@ -209,6 +210,63 @@ describe("prepareBlindBundle", () => {
       expect(() =>
         prepareBlindBundle(run, target, "artifact-01", join(root, "bundle"), run.artifactDir),
       ).toThrow("design/requirements.md");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("early finishes", () => {
+  const machine = { hostname: "host", platform: "linux", arch: "x64" };
+  const run = {
+    startedAt: "2026-01-01T00:00:00.000Z",
+    finishedAt: "2026-01-01T00:06:00.000Z",
+    machine,
+    wallMs: 360_000,
+  };
+  const full = sampleGate(25);
+  const empty: SSoTGateReport = {
+    ...full,
+    counts: { ...full.counts, structureFiles: 0, contractFiles: 0, requirementsCount: 0 },
+    explainSummary: { ...full.explainSummary, fresh: 0 },
+  };
+
+  test("flags only voluntary exits that lack a whole required part", () => {
+    expect(detectEarlyFinish({ status: "completed", gate: full, run, earlier: [] })).toEqual([]);
+    expect(detectEarlyFinish({ status: "timeout", gate: empty, run, earlier: [] })).toEqual([]);
+    expect(detectEarlyFinish({ status: "failed", gate: empty, run, earlier: [] })).toEqual([]);
+    const [finish] = detectEarlyFinish({ status: "completed", gate: empty, run, earlier: [] });
+    expect(finish).toMatchObject({
+      attempt: 1,
+      missing: ["structure", "requirements", "contract", "explain"],
+      cause: null,
+    });
+  });
+
+  test("allows one rerun, only after the cause is recorded, and keeps the first attempt's files", () => {
+    const root = mkdtempSync(join(tmpdir(), "ssot-early-"));
+    try {
+      const logDir = join(root, "logs", "r1");
+      mkdirSync(logDir, { recursive: true });
+      writeFileSync(join(logDir, "stdout.jsonl"), "first\n");
+      const admit = () => admitRerun({ batchDir: root, runId: "r1", keepDirs: [logDir] });
+      const save = (earlyFinishes: MainRunRecord["earlyFinishes"]) =>
+        saveBatchArtifact(root, "main-runs/r1.json", { runId: "r1", earlyFinishes });
+
+      expect(admit()).toEqual([]);
+      const first = detectEarlyFinish({ status: "completed", gate: empty, run, earlier: [] });
+      save(first);
+      expect(admit).toThrow("record-cause");
+      expect(existsSync(logDir)).toBe(true);
+
+      recordEarlyFinishCause(root, "r1", "adapter stopped the world");
+      const earlier = admit();
+      expect(earlier[0]?.cause).toBe("adapter stopped the world");
+      expect(readFileSync(join(`${logDir}__attempt-1`, "stdout.jsonl"), "utf8")).toBe("first\n");
+
+      save(detectEarlyFinish({ status: "completed", gate: empty, run, earlier }));
+      recordEarlyFinishCause(root, "r1", "model stopped");
+      expect(admit).toThrow("at most once");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

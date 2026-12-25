@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { evaluateSSoTDesign } from "../gates/ssot-gate";
 import { runWithHarness } from "../harness/adapter";
 import { buildMainReversePrompt } from "../prompts/main-reverse";
+import { admitRerun, detectEarlyFinish } from "../records/early-finish";
 import { appendLedger, saveBatchArtifact } from "../records/store";
 import { materializeWorkspace } from "../targets/snapshot";
 import type {
@@ -203,6 +204,7 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
     const logDir = join(opts.runsDir, opts.batchId, "logs", runId);
     const artifactDir = join(opts.runsDir, opts.batchId, "artifacts", runId);
     const renderOutDir = join(artifactDir, "renders");
+    const earlier = admitRerun({ batchDir, runId, keepDirs: [logDir, artifactDir] });
 
     mkdirSync(logDir, { recursive: true });
     mkdirSync(artifactDir, { recursive: true });
@@ -251,6 +253,9 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
         ? `${harnessResult.error}; gate error: ${gateError}`
         : harnessResult.error ?? gateError;
 
+    const finishedAt = new Date().toISOString();
+    const machine = { hostname: hostname(), platform: process.platform, arch: process.arch };
+
     const record: MainRunRecord = {
       schemaVersion: 1,
       track: "main",
@@ -259,8 +264,8 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       runDate: isoDateOf(startedAt),
       skillVersion: opts.skillVersion,
       startedAt,
-      finishedAt: new Date().toISOString(),
-      machine: { hostname: hostname(), platform: process.platform, arch: process.arch },
+      finishedAt,
+      machine,
       targetId: target.id,
       targetCommits,
       candidateId: candidate.id,
@@ -275,6 +280,12 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       artifactDir,
       telemetry: harnessResult.telemetry,
       gate,
+      earlyFinishes: detectEarlyFinish({
+        status: harnessResult.status,
+        gate,
+        run: { startedAt, finishedAt, machine, wallMs: harnessResult.telemetry.wallMs },
+        earlier,
+      }),
     };
 
     saveBatchArtifact(batchDir, `main-runs/${runId}.json`, record);

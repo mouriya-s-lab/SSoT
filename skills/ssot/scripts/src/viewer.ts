@@ -2403,7 +2403,7 @@ function coordinatorJs(locale: Locale): string {
       const drillEl = e.target.closest("[data-mcard-drill]");
       if (drillEl) {
         const dest = drillEl.dataset.mcardDrill;
-        if (dest && byId.has(dest)) go(dest, drillEl.dataset.mcardDrillNode || null, "push", false);
+        if (dest && byId.has(dest)) go(dest, drillEl.dataset.mcardDrillNode || null, "push", Boolean(drillEl.dataset.mcardDrillNode));
         return;
       }
       const openEl = e.target.closest("[data-mcard-open]");

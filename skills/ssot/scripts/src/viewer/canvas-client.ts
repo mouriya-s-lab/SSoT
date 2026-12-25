@@ -965,10 +965,10 @@ function createCanvasController(ctx) {
   }
 
   function openNode(node) {
-    const home = homeViewFor(node);
+    const isHome = homeViewFor(node) !== null;
     const dest = [node.drillViewId, node.primaryOpenId].find((id) => id && ctx.byId && ctx.byId.has(id));
     if (!dest) return false;
-    ctx.go(dest, home ? node.elementFqn : null, "push");
+    ctx.go(dest, isHome ? node.elementFqn : null, "push", isHome);
     return true;
   }
 
@@ -1810,7 +1810,7 @@ function createCanvasController(ctx) {
       e.stopPropagation();
       const targetId = drillBtn.dataset.drillView;
       if (targetId && ctx.byId && ctx.byId.has(targetId)) {
-        ctx.go(targetId, drillBtn.dataset.drillNode || null, "push");
+        ctx.go(targetId, drillBtn.dataset.drillNode || null, "push", Boolean(drillBtn.dataset.drillNode));
       }
       return;
     }

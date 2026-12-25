@@ -27,6 +27,8 @@ jobs:
         working-directory: skills/ssot/scripts
     env:
       TSN_NO_TELEMETRY: '1'
+      # Without it the program only runs on the runner's own macOS version or newer.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:

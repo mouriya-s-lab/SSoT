@@ -4,9 +4,10 @@
 
 ## 1. 评测视角与赛道总览
 
-本基准同时服务两类核心评估目标：
-- **模型横向对比（Model Comparison）**：固定冻结测试集与同一 `skillVersionId`，比较不同模型与 Harness 在主基准及独立角色赛道上的交付质量。
-- **Skill 演进回归验证（Skill Evolution Verification）**：固定冻结测试集与同一模型，按 `日期 × skillVersionId × 模型` 纵向对比修改 `skills/ssot*` 前后的得分变化、载体收敛度、误报克制与设计产物差异。
+本基准同时服务三类核心评估目标：
+- **模型横向对比（Model Comparison）**：固定冻结测试集与同一 `skillVersionId`，比较不同模型在主基准及独立角色赛道上的交付质量。
+- **Harness 横向对比（Harness Comparison）**：固定冻结测试集、同一 `skillVersionId`、同一模型与同一推理档位，对比不同代理运行器（`dim`、`claude-code`、`omp`、`autolith`、`agy`）对最终 SSoT 产出质量、门禁收敛度与运维开销的影响。
+- **Skill 演进回归验证（Skill Evolution Verification）**：固定冻结测试集与同一模型/Harness，按 `日期 × skillVersionId × 候选` 纵向对比修改 `skills/ssot*` 前后的得分变化、载体收敛度、误报克制与设计产物差异。
 
 本基准严格站在 **SSoT 真实最终用户**（对齐 `PRODUCT.md`）的立场评判设计产出，而非仅按形式化行数或工具链退出码打分：
 

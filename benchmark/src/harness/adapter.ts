@@ -1,6 +1,9 @@
 import type { HarnessKind, HarnessRunRequest, HarnessRunResult } from "../types";
 import { agyHarnessAdapter } from "./agy";
+import { autolithHarnessAdapter } from "./autolith";
+import { claudeCodeHarnessAdapter } from "./claude-code";
 import { dimHarnessAdapter } from "./dim";
+import { ompHarnessAdapter } from "./omp";
 
 export interface HarnessAdapter {
   readonly kind: HarnessKind;
@@ -17,6 +20,12 @@ export function getHarnessAdapter(kind: HarnessKind): HarnessAdapter {
       return dimHarnessAdapter;
     case "agy":
       return agyHarnessAdapter;
+    case "claude-code":
+      return claudeCodeHarnessAdapter;
+    case "omp":
+      return ompHarnessAdapter;
+    case "autolith":
+      return autolithHarnessAdapter;
     default:
       return assertNever(kind);
   }

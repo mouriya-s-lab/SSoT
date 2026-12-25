@@ -37,10 +37,22 @@ interface MainJob {
   readonly target: TargetSpec;
 }
 
+function assertNeverHarness(value: never): never {
+  throw new Error(`Unsupported harness config: ${String(value)}`);
+}
+
 function getCandidateModelId(candidate: CandidateSpec): string {
-  return candidate.harness.kind === "dim"
-    ? candidate.harness.gatewayModelId
-    : candidate.harness.modelId;
+  switch (candidate.harness.kind) {
+    case "dim":
+    case "autolith":
+      return candidate.harness.gatewayModelId;
+    case "agy":
+    case "claude-code":
+    case "omp":
+      return candidate.harness.modelId;
+    default:
+      return assertNeverHarness(candidate.harness);
+  }
 }
 
 async function runWithConcurrency<T, R>(

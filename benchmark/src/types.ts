@@ -1,4 +1,4 @@
-export type HarnessKind = "dim" | "agy";
+export type HarnessKind = "dim" | "agy" | "claude-code" | "omp" | "autolith";
 
 export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -52,7 +52,40 @@ export interface AgyHarnessConfig {
   readonly strictDefaultCli: true;
 }
 
-export type HarnessConfig = DimHarnessConfig | AgyHarnessConfig;
+export interface ClaudeCodeHarnessConfig {
+  readonly kind: "claude-code";
+  readonly claudeBin: string;
+  readonly modelId: string;
+  readonly effort: EffortLevel;
+  readonly strictDefaultCli: true;
+  readonly useLoggedInAuth: true;
+}
+
+export interface OmpHarnessConfig {
+  readonly kind: "omp";
+  readonly ompBin: string;
+  readonly gatewayUrl: string;
+  readonly gatewayTokenFile: string;
+  readonly modelId: string;
+  readonly effort: EffortLevel;
+}
+
+export interface AutolithHarnessConfig {
+  readonly kind: "autolith";
+  readonly autolithBin: string;
+  readonly gatewayUrl: string;
+  readonly gatewayTokenFile: string;
+  readonly gatewayModelId: string;
+  readonly effort: EffortLevel;
+  readonly contextWindow: number;
+}
+
+export type HarnessConfig =
+  | DimHarnessConfig
+  | AgyHarnessConfig
+  | ClaudeCodeHarnessConfig
+  | OmpHarnessConfig
+  | AutolithHarnessConfig;
 
 export interface CandidateSpec {
   readonly id: string;
@@ -427,7 +460,7 @@ export interface ComparisonDeltaRow {
 
 export interface EvaluationComparison {
   readonly schemaVersion: 1;
-  readonly mode: "skill-evolution" | "model-comparison" | "cross-matrix";
+  readonly mode: "skill-evolution" | "model-comparison" | "harness-comparison" | "cross-matrix";
   readonly baseline: ArchiveEntrySummary;
   readonly candidate: ArchiveEntrySummary;
   readonly skillDiff: SkillVersionDiff;
@@ -452,69 +485,4 @@ export interface ReaderCaseResult {
   readonly totalScore: number;
   readonly rawOutputPath: string;
   readonly telemetry: HarnessTelemetry;
-}
-
-export interface ArchiveEntrySummary {
-  readonly schemaVersion: 1;
-  readonly runDate: string;
-  readonly batchId: string;
-  readonly skillVersionId: string;
-  readonly skillVersion: SkillVersionSnapshot;
-  readonly candidateId: string;
-  readonly candidateLabel: string;
-  readonly harness: HarnessKind;
-  readonly modelId: string;
-  readonly effort: EffortLevel;
-  readonly archiveRelPath: string;
-  readonly archivedAt: string;
-  readonly mainTargets: Record<
-    string,
-    {
-      readonly runId: string;
-      readonly status: ExecutionStatus;
-      readonly d1Score: number;
-      readonly allJudgeMean: number | null;
-      readonly peerJudgeMean: number | null;
-      readonly finalScore: number;
-      readonly peerFinalScore: number | null;
-      readonly selfPreferenceDelta: number | null;
-      readonly checkVerdict: string;
-      readonly explainFresh: number;
-      readonly explainMissing: number;
-      readonly jargonHits: number;
-      readonly carrierCounts: CarrierCounts | null;
-      readonly wallMs: number;
-      readonly costUsd: number | null;
-      readonly designRelPath: string | null;
-    }
-  >;
-  readonly mainMeanFinalScore: number | null;
-  readonly mainMeanPeerFinalScore: number | null;
-  readonly reviewerMeanScore: number | null;
-  readonly reviewerCaseCount: number;
-  readonly readerMeanScore: number | null;
-  readonly readerCaseCount: number;
-}
-
-export interface ArchiveIndex {
-  readonly schemaVersion: 1;
-  readonly generatedAt: string;
-  readonly entries: readonly ArchiveEntrySummary[];
-}
-
-export interface ComparisonDeltaRow {
-  readonly label: string;
-  readonly baseline: number | null;
-  readonly candidate: number | null;
-  readonly delta: number | null;
-}
-
-export interface EvaluationComparison {
-  readonly schemaVersion: 1;
-  readonly mode: "skill-evolution" | "model-comparison" | "cross-matrix";
-  readonly baseline: ArchiveEntrySummary;
-  readonly candidate: ArchiveEntrySummary;
-  readonly skillDiff: SkillVersionDiff;
-  readonly metrics: readonly ComparisonDeltaRow[];
-  readonly perTargetMetrics: Record<string, readonly ComparisonDeltaRow[]>;
 }

@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import type { WireCallRecord } from "./types";
+import type { EffortLevel, WireCallRecord } from "./types";
 
 export interface ProxyTelemetrySummary {
   readonly llmCalls: number;
@@ -21,6 +21,7 @@ export interface GatewayMeterProxyOptions {
   readonly upstreamUrl: string;
   readonly tokenFile: string;
   readonly wireLogPath: string;
+  readonly enforceAnthropicEffort?: EffortLevel;
 }
 
 export interface GatewayMeterProxy {
@@ -200,6 +201,54 @@ function inspectJsonPayload(acc: UsageAccumulator, payload: unknown): void {
   mergeUsageObject(acc, asRecord(obj["usageMetadata"]));
 }
 
+function maybeInjectAnthropicEffort(
+  pathname: string,
+  bodyBytes: Uint8Array<ArrayBuffer>,
+  enforceEffort: EffortLevel | undefined,
+): Uint8Array<ArrayBuffer> {
+  if (
+    !enforceEffort ||
+    bodyBytes.byteLength === 0 ||
+    !pathname.endsWith("/messages")
+  ) {
+    return bodyBytes;
+  }
+  try {
+    const raw = new TextDecoder("utf-8").decode(bodyBytes);
+    const parsed = asRecord(JSON.parse(raw));
+    if (!parsed) {
+      return bodyBytes;
+    }
+    const toolChoice = asRecord(parsed["tool_choice"]);
+    if (toolChoice && toolChoice["type"] === "tool") {
+      return bodyBytes;
+    }
+    let mutated = false;
+    const thinking = asRecord(parsed["thinking"]);
+    if (!thinking) {
+      parsed["thinking"] = { type: "adaptive" };
+      mutated = true;
+    }
+    const outputConfig = asRecord(parsed["output_config"]) ?? {};
+    if (outputConfig["effort"] !== enforceEffort) {
+      parsed["output_config"] = {
+        ...outputConfig,
+        effort: enforceEffort,
+      };
+      mutated = true;
+    }
+    if (!mutated) {
+      return bodyBytes;
+    }
+    const encoded = new TextEncoder().encode(JSON.stringify(parsed));
+    const out = new Uint8Array(encoded.byteLength);
+    out.set(encoded);
+    return out;
+  } catch {
+    return bodyBytes;
+  }
+}
+
 function computeFallbackCostUsd(
   model: string | null,
   usage: {
@@ -209,7 +258,16 @@ function computeFallbackCostUsd(
     readonly cacheCreationTokens: number;
   },
 ): number | null {
-  if (!model || !model.toLowerCase().includes("claude-opus-5-6")) {
+  if (!model) {
+    return null;
+  }
+  const lower = model.toLowerCase();
+  const rates = lower.includes("claude-opus-5-6")
+    ? { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
+    : lower.includes("claude-sonnet-5-6")
+      ? { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }
+      : null;
+  if (!rates) {
     return null;
   }
   const totalTokens =
@@ -221,10 +279,10 @@ function computeFallbackCostUsd(
     return null;
   }
   const cost =
-    (usage.inputTokens * 4 +
-      usage.outputTokens * 20 +
-      usage.cacheReadTokens * 0.2 +
-      usage.cacheCreationTokens * 5) /
+    (usage.inputTokens * rates.input +
+      usage.outputTokens * rates.output +
+      usage.cacheReadTokens * rates.cacheRead +
+      usage.cacheCreationTokens * rates.cacheWrite) /
     1_000_000;
   return Math.round(cost * 1_000_000) / 1_000_000;
 }
@@ -346,9 +404,16 @@ export async function startGatewayMeterProxy(
       const targetUrl = buildUpstreamTargetUrl(opts.upstreamUrl, incomingUrl);
 
       const hasBody = req.method !== "GET" && req.method !== "HEAD";
-      const bodyBytes = hasBody
+      const rawBodyBytes = hasBody
         ? new Uint8Array(await req.arrayBuffer())
         : new Uint8Array(0);
+      const bodyBytes = hasBody
+        ? maybeInjectAnthropicEffort(
+            incomingUrl.pathname,
+            rawBodyBytes,
+            opts.enforceAnthropicEffort,
+          )
+        : rawBodyBytes;
       const outboundMeta = hasBody
         ? parseOutboundBody(bodyBytes)
         : { model: null, thinkingType: null, effort: null };

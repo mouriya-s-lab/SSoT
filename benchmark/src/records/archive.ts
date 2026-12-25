@@ -25,6 +25,36 @@ export interface ArchiveBatchOptions {
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
+function inferHarnessFromCandidateId(candidateId: string): HarnessKind {
+  if (candidateId.startsWith("agy-")) return "agy";
+  if (candidateId.startsWith("claude-code-")) return "claude-code";
+  if (candidateId.startsWith("omp-")) return "omp";
+  if (candidateId.startsWith("autolith-")) return "autolith";
+  return "dim";
+}
+
+function inferModelFromCandidateId(candidateId: string): string {
+  if (candidateId.includes("sonnet-5-6")) return "anthropic/claude-sonnet-5-6";
+  if (candidateId.includes("opus-5-6") || candidateId.includes("opus")) {
+    return "anthropic/claude-opus-5-6";
+  }
+  return "gemini-4-neon-high";
+}
+
+function inferEffortFromCandidateId(candidateId: string): ArchiveEntrySummary["effort"] {
+  if (candidateId.endsWith("-low")) return "low";
+  if (candidateId.endsWith("-medium")) return "medium";
+  if (candidateId.endsWith("-xhigh")) return "xhigh";
+  if (candidateId.endsWith("-max")) return "max";
+  return "high";
+}
+
+function normalizeModelKey(modelId: string): string {
+  const lower = modelId.trim().toLowerCase();
+  const slashIdx = lower.lastIndexOf("/");
+  return slashIdx >= 0 ? lower.slice(slashIdx + 1) : lower;
+}
+
 const mean = (values: readonly number[]): number | null =>
   values.length === 0 ? null : round2(values.reduce((acc, v) => acc + v, 0) / values.length);
 
@@ -151,12 +181,9 @@ export function archiveBatchResults(opts: ArchiveBatchOptions): readonly Archive
 
     const firstMain = candMain[0];
     const candidateLabel = firstMain?.candidateLabel ?? candidateId;
-    const harness: HarnessKind =
-      firstMain?.harness ?? (candidateId.startsWith("agy-") ? "agy" : "dim");
-    const modelId =
-      firstMain?.modelId ??
-      (candidateId.includes("opus") ? "anthropic/claude-opus-5-6" : "gemini-4-neon-high");
-    const effort = firstMain?.effort ?? "high";
+    const harness: HarnessKind = firstMain?.harness ?? inferHarnessFromCandidateId(candidateId);
+    const modelId = firstMain?.modelId ?? inferModelFromCandidateId(candidateId);
+    const effort = firstMain?.effort ?? inferEffortFromCandidateId(candidateId);
 
     const mainTargets: ArchiveEntrySummary["mainTargets"] = {};
     const finalScores: number[] = [];
@@ -422,6 +449,57 @@ export function generateHistoryMarkdown(index: ArchiveIndex): string {
   }
 
   lines.push("");
+  lines.push("## 3. Harness Comparison (Same Model, Effort & Skill Version Across Harnesses)");
+  lines.push("");
+
+  const byHarnessGroup = new Map<string, ArchiveEntrySummary[]>();
+  for (const entry of index.entries) {
+    const groupKey = `${entry.skillVersionId}::${normalizeModelKey(entry.modelId)}::${entry.effort}`;
+    const list = byHarnessGroup.get(groupKey) ?? [];
+    list.push(entry);
+    byHarnessGroup.set(groupKey, list);
+  }
+
+  let hasHarnessRows = false;
+  const harnessRows: string[] = [
+    "| Skill Version | Model | Effort | Harness | Date | Main Final /100 | Main Peer /100 | Reviewer /100 | Reader /100 | Candidate |",
+    "| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+  ];
+
+  for (const [, list] of [...byHarnessGroup.entries()].sort()) {
+    const distinctHarnesses = new Set(list.map((e) => e.harness));
+    if (distinctHarnesses.size < 2) {
+      continue;
+    }
+    hasHarnessRows = true;
+    const latestByHarness = new Map<HarnessKind, ArchiveEntrySummary>();
+    for (const item of [...list].sort(
+      (a, b) => a.runDate.localeCompare(b.runDate) || a.archivedAt.localeCompare(b.archivedAt),
+    )) {
+      latestByHarness.set(item.harness, item);
+    }
+    const sortedEntries = [...latestByHarness.values()].sort(
+      (a, b) =>
+        (b.mainMeanPeerFinalScore ?? b.mainMeanFinalScore ?? -1) -
+          (a.mainMeanPeerFinalScore ?? a.mainMeanFinalScore ?? -1) ||
+        a.harness.localeCompare(b.harness),
+    );
+    for (const e of sortedEntries) {
+      harnessRows.push(
+        `| \`${e.skillVersionId}\` | \`${normalizeModelKey(e.modelId)}\` | \`${e.effort}\` | \`${e.harness}\` | ${e.runDate} | ${fmtOpt(e.mainMeanFinalScore)} | ${fmtOpt(e.mainMeanPeerFinalScore)} | ${fmtOpt(e.reviewerMeanScore)} | ${fmtOpt(e.readerMeanScore)} | \`${e.candidateId}\` |`,
+      );
+    }
+  }
+
+  if (hasHarnessRows) {
+    lines.push(...harnessRows);
+  } else {
+    lines.push(
+      "_Archive at least two harnesses running the same model, effort, and skill version to populate Harness Comparison rows automatically._",
+    );
+  }
+
+  lines.push("");
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
@@ -439,14 +517,21 @@ export function compareArchiveEntries(
   baseline: ArchiveEntrySummary,
   candidate: ArchiveEntrySummary,
 ): EvaluationComparison {
+  const sameModelAndEffort =
+    normalizeModelKey(baseline.modelId) === normalizeModelKey(candidate.modelId) &&
+    baseline.effort === candidate.effort;
   const mode: EvaluationComparison["mode"] =
     baseline.candidateId === candidate.candidateId &&
     baseline.skillVersionId !== candidate.skillVersionId
       ? "skill-evolution"
       : baseline.skillVersionId === candidate.skillVersionId &&
-          baseline.candidateId !== candidate.candidateId
-        ? "model-comparison"
-        : "cross-matrix";
+          sameModelAndEffort &&
+          baseline.harness !== candidate.harness
+        ? "harness-comparison"
+        : baseline.skillVersionId === candidate.skillVersionId &&
+            baseline.candidateId !== candidate.candidateId
+          ? "model-comparison"
+          : "cross-matrix";
 
   const skillDiff = diffSkillVersions(baseline.skillVersion, candidate.skillVersion);
   const metrics: ComparisonDeltaRow[] = [

@@ -3,6 +3,9 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeF
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { evaluateSSoTDesign } from "../src/gates/ssot-gate";
+import { parseAutolithAcpLines } from "../src/harness/autolith";
+import { parseClaudeCodeStreamJson } from "../src/harness/claude-code";
+import { parseOmpJsonl } from "../src/harness/omp";
 import { buildCrossJudgePrompt } from "../src/prompts/cross-judge";
 import { buildMainReversePrompt } from "../src/prompts/main-reverse";
 import { buildReaderBenchPrompt } from "../src/prompts/reader-bench";
@@ -29,6 +32,7 @@ import type {
   HarnessTelemetry,
   JudgeReport,
   MainRunRecord,
+  MatrixConfig,
   SkillVersionSnapshot,
   SSoTGateReport,
   TargetSpec,
@@ -742,6 +746,294 @@ describe("skill versioning, archiving, and comparison", () => {
       expect(compMd).toContain("+15.00");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("compareArchiveEntries detects harness-comparison and HISTORY.md renders Harness Comparison section", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "ssot-harness-cmp-"));
+    try {
+      const resultsDir = join(tmp, "results");
+      const runsDir = join(tmp, "runs");
+      const skill: SkillVersionSnapshot = {
+        skillVersionId: "skill-ccccccc-33333333",
+        capturedAt: "2026-12-25T00:00:00.000Z",
+        repoCommit: "ccccccc000000000000000000000000000000000",
+        skillsLastCommit: "ccccccc000000000000000000000000000000000",
+        repoSkillsTreeSha: "3333333000000000000000000000000000000000",
+        installedSkillsDir: "/tmp/skills",
+        installedMarkdownHash: "3333333300000000",
+        installedMarkdownCount: 2,
+        repoMatchesInstalled: true,
+        driftedFiles: [],
+        fileHashes: { "ssot/SKILL.md": "ccc1" },
+      };
+      const designSrc = join(tmp, "design-src");
+      cpSync(join(REVIEWER_FIXTURES_DIR, "r4-clean-underspecified"), designSrc, { recursive: true });
+
+      const saveRun = (
+        candidateId: string,
+        harness: "dim" | "claude-code",
+        modelId: string,
+        d1: number,
+        judgeScore: number,
+      ): void => {
+        const runId = `hbatch__duckdb__${candidateId}`;
+        const run: MainRunRecord = {
+          schemaVersion: 1,
+          track: "main",
+          runId,
+          batchId: "hbatch",
+          runDate: "2026-12-25",
+          skillVersion: skill,
+          startedAt: "2026-12-25T01:00:00.000Z",
+          finishedAt: "2026-12-25T01:10:00.000Z",
+          targetId: "duckdb",
+          targetCommits: { duckdb: "0a7e8df597" },
+          candidateId,
+          candidateLabel: `Sonnet 5.6 (High) @ ${harness}`,
+          harness,
+          modelId,
+          effort: "high",
+          status: "completed",
+          error: null,
+          workspaceDir: tmp,
+          designDir: designSrc,
+          artifactDir: tmp,
+          telemetry: sampleTelemetry({ observedModels: [modelId] }),
+          gate: sampleGate(d1),
+        };
+        const judge: JudgeReport = {
+          schemaVersion: 1,
+          evalId: `${runId}__judge`,
+          artifactAnonId: "artifact-01",
+          targetId: "duckdb",
+          producerRunId: runId,
+          producerCandidateId: candidateId,
+          judgeCandidateId: "omp-sonnet-5-6-high",
+          evaluatedAt: "2026-12-25T02:00:00.000Z",
+          runDate: "2026-12-25",
+          skillVersion: skill,
+          status: "completed",
+          error: null,
+          dimensions: {
+            d2ArchitectureSignal: { score: 15, maxScore: 20, rationale: "ok", evidence: [] },
+            d3HazardAndRestraint: { score: 15, maxScore: 20, rationale: "ok", evidence: [] },
+            d4AmbiguityHonesty: { score: 10, maxScore: 15, rationale: "ok", evidence: [] },
+            d5StakeholderClarity: { score: 10, maxScore: 15, rationale: "ok", evidence: [] },
+            d6ProcessDiscipline: { score: 5, maxScore: 5, rationale: "ok", evidence: [] },
+          },
+          totalJudgeScore: judgeScore,
+          maxJudgeScore: 75,
+          majorStrengths: [],
+          criticalUserFlaws: [],
+          executiveVerdict: "ok",
+          telemetry: sampleTelemetry(),
+        };
+        saveBatchArtifact(join(resultsDir, "hbatch"), `main-runs/${runId}.json`, run);
+        saveBatchArtifact(join(resultsDir, "hbatch"), `cross-evals/${judge.evalId}.json`, judge);
+      };
+
+      saveRun("dim-sonnet-5-6-high", "dim", "anthropic/claude-sonnet-5-6", 22, 60);
+      saveRun("claude-code-sonnet-5-6-high", "claude-code", "claude-sonnet-5-6", 24, 64);
+
+      const entries = archiveBatchResults({
+        batchId: "hbatch",
+        resultsDir,
+        runsDir,
+        fallbackSkillVersion: skill,
+      });
+      const dimEntry = entries.find((e) => e.harness === "dim")!;
+      const ccEntry = entries.find((e) => e.harness === "claude-code")!;
+      const comp = compareArchiveEntries(dimEntry, ccEntry);
+      expect(comp.mode).toBe("harness-comparison");
+
+      const historyMd = readFileSync(join(resultsDir, "HISTORY.md"), "utf8");
+      expect(historyMd).toContain("Harness Comparison");
+      expect(historyMd).toContain("`claude-code`");
+      expect(historyMd).toContain("`dim`");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", () => {
+  test("parses claude-code stream-json, omp jsonl, and autolith ACP lines", () => {
+    const ccOut = [
+      JSON.stringify({ type: "system", subtype: "init", session_id: "cc-sess-1", model: "claude-sonnet-5-6" }),
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          model: "claude-sonnet-5-6",
+          content: [
+            { type: "tool_use", name: "Read", id: "t1" },
+            { type: "tool_use", name: "Agent", id: "t2" },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        session_id: "cc-sess-1",
+        result: "SSOT_SMOKE_OK",
+        num_turns: 2,
+        total_cost_usd: 0.0123,
+        ttft_ms: 410,
+        usage: {
+          input_tokens: 100,
+          output_tokens: 20,
+          cache_read_input_tokens: 500,
+          cache_creation_input_tokens: 50,
+          output_tokens_details: { thinking_tokens: 12 },
+        },
+        modelUsage: { "claude-sonnet-5-6": { inputTokens: 100 } },
+        subagent_stats: { spawned: 1 },
+      }),
+    ].join("\n");
+    const parsedCc = parseClaudeCodeStreamJson(ccOut);
+    expect(parsedCc.sessionId).toBe("cc-sess-1");
+    expect(parsedCc.assistantText).toBe("SSOT_SMOKE_OK");
+    expect(parsedCc.toolCallsCount).toBe(2);
+    expect(parsedCc.subagentInvocations).toBe(1);
+    expect(parsedCc.reasoningTokens).toBe(12);
+    expect(parsedCc.observedModels).toEqual(["claude-sonnet-5-6"]);
+
+    const ompOut = [
+      JSON.stringify({ type: "session", id: "omp-sess-1" }),
+      JSON.stringify({
+        type: "agent_end",
+        messages: [
+          {
+            role: "assistant",
+            model: "claude-sonnet-5-6",
+            ttft: 320,
+            requestControls: { effort: { topLevel: "low", tail: "low" } },
+            usage: { input: 10, output: 30, cacheRead: 200, cacheWrite: 100, cost: { total: 0.005 } },
+            content: [
+              { type: "toolCall", name: "task", id: "c1" },
+              { type: "text", text: "SSOT_SMOKE_OK" },
+            ],
+          },
+        ],
+      }),
+    ].join("\n");
+    const parsedOmp = parseOmpJsonl(ompOut);
+    expect(parsedOmp.sessionId).toBe("omp-sess-1");
+    expect(parsedOmp.assistantText).toBe("SSOT_SMOKE_OK");
+    expect(parsedOmp.toolCallsCount).toBe(1);
+    expect(parsedOmp.subagentInvocations).toBe(1);
+    expect(parsedOmp.observedEfforts).toEqual(["low"]);
+    expect(parsedOmp.costUsd).toBe(0.005);
+
+    const alOut = [
+      JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1 } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 2, result: { sessionId: "al-sess-1" } }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { update: { sessionUpdate: "tool_call", toolCallId: "tc1", title: "task_spawn" } },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "SSOT_SMOKE_OK" },
+          },
+        },
+      }),
+      JSON.stringify({ jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } }),
+    ].join("\n");
+    const parsedAl = parseAutolithAcpLines(alOut);
+    expect(parsedAl.sessionId).toBe("al-sess-1");
+    expect(parsedAl.assistantText).toBe("SSOT_SMOKE_OK");
+    expect(parsedAl.stopReason).toBe("end_turn");
+    expect(parsedAl.toolCallsCount).toBe(1);
+    expect(parsedAl.subagentInvocations).toBe(1);
+  });
+
+  test("proxy injects adaptive thinking and effort on /v1/messages and prices claude-sonnet-5-6", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "ssot-proxy-effort-"));
+    const tokenFile = join(tempDir, "gateway.token");
+    const wireLogPath = join(tempDir, "wire.jsonl");
+    writeFileSync(tokenFile, "secret-token\n", "utf8");
+
+    const receivedBodies: Record<string, unknown>[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        receivedBodies.push((await req.json()) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            model: "anthropic/claude-sonnet-5-6",
+            usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+
+    const proxy = await startGatewayMeterProxy({
+      upstreamUrl: `http://127.0.0.1:${upstream.port}`,
+      tokenFile,
+      wireLogPath,
+      enforceAnthropicEffort: "low",
+    });
+
+    try {
+      const r1 = await fetch(`${proxy.url}/v1/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "anthropic/claude-sonnet-5-6", messages: [{ role: "user", content: "hi" }] }),
+      });
+      expect(r1.status).toBe(200);
+      await r1.text();
+      expect(receivedBodies[0]?.["thinking"]).toEqual({ type: "adaptive" });
+      expect(receivedBodies[0]?.["output_config"]).toEqual({ effort: "low" });
+
+      const r2 = await fetch(`${proxy.url}/v1/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "anthropic/claude-sonnet-5-6",
+          tool_choice: { type: "tool", name: "forced" },
+          messages: [{ role: "user", content: "hi" }],
+        }),
+      });
+      expect(r2.status).toBe(200);
+      await r2.text();
+      expect(receivedBodies[1]?.["thinking"]).toBeUndefined();
+
+      await proxy.stop();
+      const summary = proxy.summary();
+      expect(summary.observedEfforts).toEqual(["low"]);
+      expect(summary.costUsd).toBe(6);
+    } finally {
+      await proxy.stop();
+      upstream.stop(true);
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test("matrix.harness-sonnet56.json defines 4 harnesses x 2 efforts with proper auth routing", () => {
+    const matrix = JSON.parse(
+      readFileSync(join(BENCHMARK_ROOT, "config", "matrix.harness-sonnet56.json"), "utf8"),
+    ) as MatrixConfig;
+    expect(matrix.candidates.length).toBe(8);
+    const harnesses = new Set(matrix.candidates.map((c) => c.harness.kind));
+    expect(harnesses).toEqual(new Set(["dim", "claude-code", "omp", "autolith"]));
+    for (const c of matrix.candidates) {
+      expect(c.modelFamily).toBe("claude-sonnet-5-6");
+      expect(["low", "high"]).toContain(c.effort);
+      if (c.harness.kind === "claude-code") {
+        expect(c.harness.useLoggedInAuth).toBe(true);
+        expect(c.harness.strictDefaultCli).toBe(true);
+      } else if (c.harness.kind === "dim" || c.harness.kind === "omp" || c.harness.kind === "autolith") {
+        expect(c.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
+      }
     }
   });
 });

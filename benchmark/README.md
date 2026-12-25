@@ -14,14 +14,17 @@
 | **独立评审基准（Standalone `ssot:reviewer`）** | `run-reviewer` | 冻结的 SSoT 评审夹具（含结构 `diagram-only` 与形式切片） | 在严格只读隔离下评定缺陷召回、误报克制、判级归属与隔离合规（100 分） |
 | **独立勘探基准（Standalone `ssot:reader` + `ssot:hotspot`）** | `run-reader` | 冻结的真实代码库快照（`duckdb`、`element-im`） | 在严格只读隔离下评定核心支点召回、噪声过滤、入站防火墙纯度与存量遗留约束发现（100 分） |
 
-### 1.2 可插拔 Harness 适配层与 Phase 1 配置
+### 1.2 可插拔 Harness 适配层与矩阵配置
 
-所有赛道均通过统一的 Harness 适配层调度待测代理，隔离不同 CLI 的启动方式、权限边界、超时控制与遥测采集逻辑。Phase 1 配置文件位于 [config/matrix.phase1.json](./config/matrix.phase1.json)，包含两组基线候选：
+所有赛道均通过统一的 Harness 适配层调度待测代理，隔离不同 CLI 的启动方式、权限边界、超时控制与遥测采集逻辑，既支持跨模型对比，也支持固定模型与推理档位下的跨 Harness 对比。已内置五种 Harness 适配器，配套两份标准矩阵配置（[config/matrix.phase1.json](./config/matrix.phase1.json) 与 [config/matrix.harness-sonnet56.json](./config/matrix.harness-sonnet56.json)）：
 
-| 候选 ID | 模型与推理档位 | Harness 形态 | 关键运行约束 |
-|---|---|---|---|
-| `dim-opus-5-6-high` | Claude Opus 5.6（`effort = high`） | `dim` 经由本地透明计量代理对接 `omp auth-gateway` | 每次运行分配独立隔离配置主目录，仅向 `dim` 暴露单一目标模型并开启自适应思考；关闭会话标题生成等辅助调用以防污染计量；本地代理按请求记录模型、推理档位、TTFT、令牌明细与费用 |
-| `agy-gemini-neon-high` | Gemini Neon（`effort = high`） | `agy` 全默认 CLI 模式 | 严格保持默认 `agy` CLI 行为（不覆盖设置文件、不禁用斜杠命令、不注入额外系统提示词覆盖），仅传入任务提示词、模型 ID、流式 JSON 输出、免确认与打印超时参数 |
+| Harness | 鉴权与路由方式 | 关键运行约束 |
+|---|---|---|
+| `dim` | 经本地透明计量代理对接 `omp auth-gateway` | 隔离配置主目录，仅暴露单一目标模型并开启自适应思考，关闭标题生成等辅助调用；本地代理记录模型、推理档位、TTFT、令牌与费用 |
+| `agy` | 本机已登录 `agy` 账号（全默认 CLI） | 保持默认 CLI 行为（不覆盖设置或系统提示词），直接流式采集会话遥测 |
+| `claude-code` | 本机已登录最新版 Claude Code 账号（全默认 CLI） | 直接调用原生 Claude Code CLI，不走网关、不覆盖默认用户配置目录，并通过环境变量将子代理锁定至同一目标模型 |
+| `omp` | 经本地透明计量代理对接 `omp auth-gateway` | 隔离配置目录并加载 SSoT skills，将主会话与全部角色/子代理统一锁定在同一目标模型与推理档位 |
+| `autolith` | 经本地透明计量代理对接 `omp auth-gateway` | 保持全部默认工具与 SSoT skills，自动隔离运行状态并经计量代理确保自适应思考与目标推理档位在线路生效 |
 
 ---
 
@@ -63,8 +66,8 @@
 ### 4.1 运行前提
 
 - 已安装 Bun 运行时与 `git`，且 `ssot` CLI 在当前 `PATH` 中可执行。
-- 启用 `dim` 候选时，本机 `dim` 可执行文件就绪、`omp auth-gateway` 处于监听状态且配置中指定的令牌文件可读。
-- 启用 `agy` 候选时，本机 `agy` CLI 已完成登录且可正常以默认配置执行。
+- 启用 `dim`、`omp` 或 `autolith` 候选时，对应 CLI 可执行文件就绪、`omp auth-gateway` 处于监听状态且配置中指定的令牌文件可读。
+- 启用 `agy` 或 `claude-code` 候选时，对应本机 CLI 已完成账号登录且可正常以默认配置执行。
 
 ### 4.2 统一 CLI 命令
 
@@ -80,7 +83,7 @@
 | `run-reader` | `--batch <id>`、`--candidates ...`、`--targets ...` | 在冻结真实目标快照上以只读模式执行独立 `ssot:reader`（+ `ssot:hotspot`）评测，校验防火墙纯度与零写入违例 |
 | `report` | `--batch <id>` | 聚合指定批次全部运行与盲评记录，生成汇总 Markdown 报告，并同步按 `日期 / skill 版本 / 模型` 归档与重建全局索引 |
 | `archive` | `--batch <id>` | 将指定批次结果（含不含 `.git` 的纯文本 `design/` 产物、盲评与独立角色结果）按 `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` 入库，并重建 `index.json` 与 `HISTORY.md` |
-| `compare` | `--baseline <选择器> --candidate <选择器> [--json]` | 横向对比两条归档记录：支持同 skill 版本比模型（`model-comparison`）与同模型比 skill 版本演进（`skill-evolution`，附变更的 skill 文件清单与各维度分差） |
+| `compare` | `--baseline <选择器> --candidate <选择器> [--json]` | 横向对比两条归档记录：支持同 skill 版本比模型（`model-comparison`）、同模型与推理档位比 Harness（`harness-comparison`）以及同模型比 skill 版本演进（`skill-evolution`，附变更的 skill 文件清单与各维度分差） |
 | `run-all` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>`、`--refresh` | 按序一键执行 `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report`（含自动归档）全流程 |
 
 ### 4.3 套件自检命令
@@ -122,13 +125,13 @@
 | `id` / `label` | 矩阵内唯一候选标识与报告展示名称 |
 | `modelFamily` / `effort` | 模型族标识与推理档位（`low` \| `medium` \| `high` \| `xhigh` \| `max`） |
 | `enabled` | 是否参与当前批次的主基准、交叉盲评与独立角色评测 |
-| `harness` | 选定 `dim` 或 `agy` 并填写对应参数：`dim` 需提供 `dimBin`、`gatewayUrl`、`gatewayTokenFile`、`apiFormat`、`gatewayModelId`、`contextWindow`、`maxOutputTokens`、`requestMaxTokens`；`agy` 需提供 `agyBin`、`modelId`、`effort` 与严格全默认标记 `strictDefaultCli: true` |
+| `harness` | 选定 `dim`、`agy`、`claude-code`、`omp` 或 `autolith` 并填写对应参数（参考 [config/matrix.phase1.json](./config/matrix.phase1.json) 与 [config/matrix.harness-sonnet56.json](./config/matrix.harness-sonnet56.json)） |
 
 配置完成后，先执行 `smoke --candidates <新候选ID>` 确认连通性、令牌采集与观测模型无误，再纳入正式批次。
 
-### 6.2 接入新的 CLI Harness（如 `omp`、`claude-code`、`codex`）
+### 6.2 接入新的 CLI Harness
 
-若需把新的代理运行器纳入横向对比，按以下四个步骤扩展适配层即可与现有三条赛道、门禁与盲评报告无缝衔接：
+若需把新的代理运行器（例如 `codex` 或其他 CLI）纳入横向对比，按以下四个步骤扩展适配层即可与现有三条赛道、门禁与盲评报告无缝衔接：
 
 1. **声明配置模式**：在基准类型定义中扩展 Harness 种类枚举，并为新运行器声明对应的配置参数结构（可执行路径、模型参数、鉴权或代理入口、默认行为开关）。
 2. **实现适配与分发**：在 Harness 适配目录新增对应适配器并接入统一分发入口，确保完整支持读写/只读权限切换、进程级超时清理、图片输入传递、原始标准输出与错误日志落盘，以及结构化遥测字段（墙钟耗时、令牌、费用、调用数、实际观测模型与档位）汇总。

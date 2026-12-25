@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "name": "ssot-bench-harness-sonnet56",
+  "description": "Cross-harness SSoT benchmark comparing dim, full-default latest Claude Code (logged-in account), omp, and autolith on Claude Sonnet 5.6 (effort low and high).",
+  "defaults": {
+    "mainTimeoutSec": 7200,
+    "judgeTimeoutSec": 900,
+    "roleTimeoutSec": 900,
+    "ssotCheckDeadlineSec": 180
+  },
+  "candidates": [
+    {
+      "id": "dim-sonnet-5-6-low",
+      "label": "Claude Sonnet 5.6 (Low) @ dim",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with adaptive thinking and effort=low.",
+      "harness": {
+        "kind": "dim",
+        "dimBin": "/opt/homebrew/bin/dim",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "apiFormat": "anthropic",
+        "gatewayModelId": "anthropic/claude-sonnet-5-6",
+        "effort": "low",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 65536,
+        "requestMaxTokens": 32768
+      }
+    },
+    {
+      "id": "dim-sonnet-5-6-high",
+      "label": "Claude Sonnet 5.6 (High) @ dim",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with adaptive thinking and effort=high.",
+      "harness": {
+        "kind": "dim",
+        "dimBin": "/opt/homebrew/bin/dim",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "apiFormat": "anthropic",
+        "gatewayModelId": "anthropic/claude-sonnet-5-6",
+        "effort": "high",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 65536,
+        "requestMaxTokens": 32768
+      }
+    },
+    {
+      "id": "claude-code-sonnet-5-6-low",
+      "label": "Claude Sonnet 5.6 (Low) @ claude-code (default)",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Full-default latest Claude Code CLI using the logged-in account directly with same-model subagent pinning.",
+      "harness": {
+        "kind": "claude-code",
+        "claudeBin": "/opt/homebrew/bin/claude",
+        "modelId": "claude-sonnet-5-6",
+        "effort": "low",
+        "strictDefaultCli": true,
+        "useLoggedInAuth": true
+      }
+    },
+    {
+      "id": "claude-code-sonnet-5-6-high",
+      "label": "Claude Sonnet 5.6 (High) @ claude-code (default)",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Full-default latest Claude Code CLI using the logged-in account directly with same-model subagent pinning.",
+      "harness": {
+        "kind": "claude-code",
+        "claudeBin": "/opt/homebrew/bin/claude",
+        "modelId": "claude-sonnet-5-6",
+        "effort": "high",
+        "strictDefaultCli": true,
+        "useLoggedInAuth": true
+      }
+    },
+    {
+      "id": "omp-sonnet-5-6-low",
+      "label": "Claude Sonnet 5.6 (Low) @ omp",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with all roles pinned to anthropic/claude-sonnet-5-6:low.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "/Users/mouriya/Library/Application Support/Tern/omp/bin/omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "anthropic/claude-sonnet-5-6",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "omp-sonnet-5-6-high",
+      "label": "Claude Sonnet 5.6 (High) @ omp",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with all roles pinned to anthropic/claude-sonnet-5-6:high.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "/Users/mouriya/Library/Application Support/Tern/omp/bin/omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "anthropic/claude-sonnet-5-6",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "autolith-sonnet-5-6-low",
+      "label": "Claude Sonnet 5.6 (Low) @ autolith",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Autolith ACP via local metering proxy to omp auth-gateway (127.0.0.1:4000) with enforced adaptive thinking and effort=low.",
+      "harness": {
+        "kind": "autolith",
+        "autolithBin": "/Users/mouriya/.local/bin/autolith",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "gatewayModelId": "anthropic/claude-sonnet-5-6",
+        "effort": "low",
+        "contextWindow": 1000000
+      }
+    },
+    {
+      "id": "autolith-sonnet-5-6-high",
+      "label": "Claude Sonnet 5.6 (High) @ autolith",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Autolith ACP via local metering proxy to omp auth-gateway (127.0.0.1:4000) with enforced adaptive thinking and effort=high.",
+      "harness": {
+        "kind": "autolith",
+        "autolithBin": "/Users/mouriya/.local/bin/autolith",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "gatewayModelId": "anthropic/claude-sonnet-5-6",
+        "effort": "high",
+        "contextWindow": 1000000
+      }
+    }
+  ],
+  "targets": ["duckdb", "element-im"]
+}

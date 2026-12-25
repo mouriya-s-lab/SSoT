@@ -5,7 +5,7 @@
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
 > 1. 严禁把 `SKILL.md` 写成方法论散文、设计讨论或 CLI 全量 man-page；必须按第 1 节分册落位。
-> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；68 项诊断 ID、11 类视图/页面 ID、`explain.jargon` 防火墙及注释解析以 `skills/ssot/scripts/src/` 为准。
+> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；69 项诊断 ID、11 类视图/页面 ID、`explain.jargon` 防火墙及注释解析以 `skills/ssot/scripts/src/` 为准。
 > 3. 严禁在手册中暴露工具源码内部标识符（如 `opaqueEncoding`、`structReads`、`projectAccess`、`separateConnectedComponents`），严禁自封唯一入口声明，严禁留新旧对照或变更记录。
 > 4. 严禁在 `bun skills/ssot/tests/run.ts --only manuals` 失败的情况下提交或推送对 `skills/` 的改动。
 
@@ -31,7 +31,7 @@
 | **总册（Core）** | `skills/ssot/SKILL.md` | 主会话与全部子代理每次任务必读 | 双向隔离红线、三层模型与准入、需求归属、`verdict`、切片 SOP、诊断处置；**禁塞** 路由与派发、命令清单、多 `precisification` 边角、学术推导 |
 | **主会话分册（Orchestration）** | `skills/ssot/references/orchestration.md` | 只有主会话读 | 任务路由、编排、命令速查、预览与呈现收口、子代理派发 |
 | **补充程序（Supplementary）** | `skills/ssot/references/readings.md`、`serve-and-explain.md` | 特定模式按需加载（`precisification family`、实时预览与 `explain/` + `diff/`） | 仅在触发对应场景时读取；主路径不重复展开其边角规则 |
-| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 约束/68 项诊断、术语/11 类页面桥梁/`target`、4 代理 harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
+| **参考附录（Reference）** | `skills/ssot/references/cli-reference.md`、`glossary.md`、`harness-omp.md`、`setup.md` | 查表手册（CLI 约束/69 项诊断、术语/11 类页面桥梁/`target`、4 代理 harness 适配、安装） | 严禁复写 `ssot --help` 已输出的用法、选项、退出码与信号细则；严禁压成千字单格表格 |
 | **原理附录（Rationale）** | `skills/ssot/references/theory-rationale.md`、`sources.md` | 背景原理与学术文献 | 范畴论专有记法（`Span(Set)`、`Span(Graph)`、`String Diagram`）**仅允许**出现在此、`glossary.md` 与 `ssot-present`/`ssot-presenter` 防火墙条目中 |
 | **载体分册（Carrier）** | `skills/ssot-{c4,vdm,quint}/SKILL.md` | 单一载体的写法、高频陷阱、`on-demand lowering` 规则与报错没讲清的判断方法 | 聚焦形式写作规范与硬约束；**严禁**要求形式作者在 `.vdmsl`/`.qnt` 中写外行中文导读；不介绍工作台页面，不复述诊断触发条件 |
 | **现场工卡（Task / Verify Card）** | 15 份操作、判断、评审与出站呈现 `skills/ssot-*/SKILL.md` | 本切片特有的步骤、边界与交付格式 | 必含 6 栏英文接口表与可复制交付模板；评审卡另含检查单表；严格遵守 `explain.outbound-isolation`；**禁写** 总册与载体分册已有的规则 |
@@ -97,7 +97,7 @@
 
 ## 4. 内层精确英文形式化原词规范与禁用的中文伪译/水电工隐喻清单
 
-内层（`skills/**`、`CLAUDE.md`、`ssot` CLI 与 68 项诊断）面向 AI Agent 与形式化工具链消费，严格采用最精确的学术与 PL/编译器英文原词；外层（`ssot serve` 工作台与 `ssot:presenter` 产出的 `explain/**`、`diff/**`）由 `explain.jargon` 强制彻底去专业化。下列中文伪译、水电工隐喻与土法黑话在受管手册（除 `glossary.md` 禁用列、`CLAUDE.md` 本表禁用列及出站防火墙示例外）与顶层门面文档中由 `manuals.ts` 硬拦截：
+内层（`skills/**`、`CLAUDE.md`、`ssot` CLI 与 69 项诊断）面向 AI Agent 与形式化工具链消费，严格采用最精确的学术与 PL/编译器英文原词；外层（`ssot serve` 工作台与 `ssot:presenter` 产出的 `explain/**`、`diff/**`）由 `explain.jargon` 强制彻底去专业化。下列中文伪译、水电工隐喻与土法黑话在受管手册（除 `glossary.md` 禁用列、`CLAUDE.md` 本表禁用列及出站防火墙示例外）与顶层门面文档中由 `manuals.ts` 硬拦截：
 
 | 内层唯一标准英文原词 | 严禁使用的伪译 / 水电工隐喻 / 歧义词 | 语义要点 |
 |---|---|---|
@@ -118,7 +118,7 @@
 ## 5. 代码同步与大型修订流程
 
 1. **工具代码改动必须同步手册**：
-   - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES`（68 项）时，必须同步更新 `cli-reference.md`（`CLI-4`，`manuals.ts` 自动拦截漏项）；报错原文没讲清判断方法时才另写入对应载体或工卡。
+   - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES`（69 项）时，必须同步更新 `cli-reference.md`（`CLI-4`，`manuals.ts` 自动拦截漏项）；报错原文没讲清判断方法时才另写入对应载体或工卡。
    - 增删改 CLI 选项、退出码或信号行为时，只改 `skills/ssot/scripts/src/help.ts` 的帮助文本，手册不复写。
    - 增删 CLI 子命令（含 `ssot diff`）或 11 类视图/页面 ID 时，同步更新 `help.ts`、`ORCH-3`、`glossary.md`（`GLOS-2`）与受影响工卡（`manuals.ts` 按 `help.ts` 命令清单拦截漏项）。
    - 增删 `skills/ssot*` 目录、`references/*.md` 或 `agents/*.md` 时，同步更新 `manuals.ts` 的 `REGISTRY`、`READING_PATHS` 与 `ORCH-1`/`ORCH-5`。
@@ -145,6 +145,6 @@ bun skills/ssot/tests/run.ts --only manuals
 
 - [ ] `bun skills/ssot/tests/run.ts --only manuals` 全部通过且退出码为 `0`
 - [ ] 新增/修改的每条规则仅落在一个分册，无跨册复制与语义矛盾
-- [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；68 项诊断与 11 类视图/页面 ID 与源码一致
+- [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；69 项诊断与 11 类视图/页面 ID 与源码一致
 - [ ] 无源码内部符号泄漏、无中文伪译/水电工隐喻、无旧式 `第X节` 锚点、无自封唯一入口声明，且 `explain.outbound-isolation` 全部通过
 - [ ] 无临时文件残留，且保留仓库中他人未提交改动

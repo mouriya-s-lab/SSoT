@@ -28,7 +28,7 @@
 
 Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编排：
 
-- **`sequential dispatch`**：判断 → 写 → 评审。仅结构/部署写后跑 `ssot render` 送审。
+- **`sequential dispatch`**：判断 → 写 → 评审。仅结构/部署写后跑 `ssot render` 送审；有 `struct.view-size` 时不送审，先走 `READ-6`。
 - **`review-fix loop`**：按 `SSOT-3` 的 `verdict` 处置，检查通过且无本切片 `blocker` 即放行，不求零发现。
 - **`parallel dispatch`**：文件不相交的切片并行。
 - **`escalation`**：上游缺陷退回上游写作 skill。
@@ -45,7 +45,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编
 | `ssot setup` | 装工具链入 PATH（`SETUP-1`..`SETUP-3`） |
 | `ssot gen` | 生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 查需求/编译/`gen.stale`/模拟/replay/PO/`spec.loose`；`--view`/`--guard-base` 切片越界 |
-| `ssot render` | 仅编译 LikeC4 并导全部 C4 视图 PNG，列 `<路径>\t<id>` |
+| `ssot render` | 仅编译 LikeC4 并导全部 C4 视图 PNG，列 `<路径>\t<id>\t<关系条数>` |
 | `ssot serve` | 人类工作台、评论钩子与热更新 |
 | `ssot gherkin` | 从规格与 `explain/` 派生 Gherkin |
 | `ssot explain` | `ssot:presenter` 专用：同步 `explain/` |

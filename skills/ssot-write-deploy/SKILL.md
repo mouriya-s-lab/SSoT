@@ -23,7 +23,7 @@ hide: true
 
 1. **实例**：`N` 内运行的每个 `container` 与 `store` 各写一个 `instanceOf`，只部署已存在的逻辑元素；外部系统也可放入其运行节点。`D` 对 `N` 的每个节点写 `include <节点>.**`，使嵌套内容全部显示。
 2. **信任边界**：画在真实信任差异上（谁能触达谁、谁持有哪些凭据），用节点标签标出，并在节点 `description` 写清边界含义。
-3. **诊断归属**：`N` 与 `D` 引起的 `compile.c4`、`struct.*` 本切片修，其余移交。`--guard-base` 清单中的部署改动只保留归 `ssot-write-deploy` 且视图为 `D` 的。
+3. **诊断归属**：`D` 报 `struct.view-size` 时停下，交回主会话走 `READ-6`；`N` 与 `D` 引起的 `compile.c4`、其余 `struct.*` 本切片修，其余移交。`--guard-base` 清单中的部署改动只保留归 `ssot-write-deploy` 且视图为 `D` 的。
 4. **看图自查**：仅看 `D` 的图就能读懂每个节点是什么运行位置、运行哪些实例、信任边界在哪里。
 
 ## WDPL-2 `Escalation` 停工条件

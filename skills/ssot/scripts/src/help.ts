@@ -85,12 +85,13 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   },
   render: {
     usage: ["render <design> [--out <dir>] [--precisification <name> | --prec <name>]"],
-    summary: "Export PNG diagrams for all C4 logical and deployment views and print <path>\\t<view-id> lines",
+    summary: "Export PNG diagrams for all C4 logical and deployment views and print <path>\\t<view-id>\\t<relation-count> lines",
     details: [
       "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require Java.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
+      "A view that draws more than 30 relations is a structure error (struct.view-size), so nothing is exported; <relation-count> is the number of relations drawn in that view.",
       "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
-      "A view too large to lay out is reported on stderr with the relation or element that does not fit; split it or shrink it in structure/*.c4. The other views are still exported and the command exits 1.",
+      "A view too large to lay out is reported on stderr with the relation or element that does not fit; in structure/*.c4 redraw the parts it shows, or draw the same element as several views (index is unique, so only the former applies to it). The other views are still exported and the command exits 1.",
     ],
     options: [["--out <dir>", "Output directory (default: temporary directory)"], PRECISIFICATION_REQUIRED],
     exits: [

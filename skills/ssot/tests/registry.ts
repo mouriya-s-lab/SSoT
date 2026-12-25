@@ -12,7 +12,7 @@ import { ISOLATED_GIT_ENV, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
-import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
 import {
@@ -23,6 +23,7 @@ import {
   verifyTheoryRuntime,
 } from "./cases/theory";
 import { verifyLayersTierBands, verifyRenderLayers, verifyRenderProjections } from "./cases/render";
+import { verifySeveralViews } from "./cases/views-several";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
@@ -372,6 +373,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       },
     },
     {
+      id: "struct-export",
+      run: async (): Promise<Outcome> =>
+        settled("struct-export", await verifyStructureExport(), (checks) => `${checks} 项连线超限时 render 不导出图片、#owned 两种读法一致断言通过`),
+    },
+    {
       id: "explain",
       run: async (): Promise<Outcome> => {
         const checks = await verifyExplainLayer();
@@ -405,6 +411,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
         const checks = await verifyRenderProjections();
         return { id: "render-projections", expect: "-", ok: true, line: `${checks} 项 C4、契约分层与 String Diagram 投影断言通过` };
       },
+    },
+    {
+      id: "views-several",
+      run: async (): Promise<Outcome> =>
+        settled("views-several", await verifySeveralViews(), (checks) => `${checks} 项同一元素多张视图的进入、父视图与面包屑、检查器与手机卡片入口、图外元素打开所在视图并注明来源、宿主内自有部件的画法、render 关系数断言通过`),
     },
     {
       id: "layers-tiers",

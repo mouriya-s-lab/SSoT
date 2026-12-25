@@ -34,7 +34,7 @@ const PO_KIND_KEYS = [
   "TUPLE_SELECT",
 ] as const;
 
-const BUILTIN_TAG_KEYS = ["contract", "business", "untrusted", "external"] as const;
+const BUILTIN_TAG_KEYS = ["contract", "business", "untrusted", "external", "owned"] as const;
 
 interface InspectorText {
   readonly lp: string;
@@ -165,6 +165,8 @@ interface InspectorText {
   readonly wiringSection: string;
   readonly ctaDrillDesktop: string;
   readonly ctaDrillMobile: string;
+  readonly ctaHomeDesktop: string;
+  readonly ctaHomeMobile: string;
   readonly ctaTheoryDesktop: string;
   readonly ctaTheoryMobile: string;
   readonly ctaContractDesktop: string;
@@ -326,6 +328,8 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     wiringSection: "参与的多方协作流程",
     ctaDrillDesktop: "进入子视图",
     ctaDrillMobile: "进入下层",
+    ctaHomeDesktop: "打开所在视图",
+    ctaHomeMobile: "所在视图",
     ctaTheoryDesktop: "查看共享业务规则",
     ctaTheoryMobile: "共享规则",
     ctaContractDesktop: "查看模块业务规则",
@@ -485,6 +489,8 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     wiringSection: "Collaboration flows",
     ctaDrillDesktop: "Open subview",
     ctaDrillMobile: "Drill in",
+    ctaHomeDesktop: "Open home view",
+    ctaHomeMobile: "Home view",
     ctaTheoryDesktop: "Read shared rules",
     ctaTheoryMobile: "Shared rules",
     ctaContractDesktop: "Read business rules",
@@ -566,6 +572,8 @@ function createInspectorController(ctx) {
       ".insp-close-btn:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px;}",
       ".insp-cta-row{display:flex;gap:8px;flex-wrap:wrap;}",
       ".insp-cta-row-mobile-only{display:none;}",
+      ".insp-cta{max-width:100%;}",
+      ".insp-cta>span{min-width:0;overflow:hidden;text-overflow:ellipsis;}",
       ".insp-cta-lbl-mobile{display:none;}",
       ".insp-cta{border:none;border-radius:7px;padding:6px 10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;line-height:1.3;touch-action:manipulation;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1),border-color 140ms cubic-bezier(0.23,1,0.32,1);}",
       ".insp-cta-primary{background:var(--wb-accent-soft);color:var(--wb-accent-ink);}",
@@ -748,6 +756,9 @@ function createInspectorController(ctx) {
       ".insp-cta.insp-cta-inline{display:inline-flex;flex:0 0 auto;min-height:36px;height:36px;padding:0 12px;font-size:13px;border-radius:999px;white-space:nowrap;gap:4px;}",
       ".insp-mobile-actions{flex-wrap:nowrap;gap:6px;padding:0;}",
       ".insp-mobile-actions .insp-cta{flex:1 1 0;min-width:0;min-height:36px;height:36px;padding:0 10px;font-size:13px;border-radius:9px;white-space:nowrap;gap:4px;}",
+      ".insp-cta.insp-cta-inline{max-width:45vw;}",
+      ".insp-mobile-actions.insp-cta-row-many{flex-wrap:wrap;}",
+      ".insp-mobile-actions.insp-cta-row-many .insp-cta{flex:1 1 calc(50% - 3px);}",
       "#inspector-tabs{padding:0 12px 6px;border-bottom:1px solid var(--wb-line);}",
       ".insp-tablist{padding:2px;border-radius:9px;gap:3px;}",
       ".insp-tab{min-height:36px;padding:4px 6px;font-size:13.5px;line-height:1.2;border-radius:7px;min-width:0;}",
@@ -1077,8 +1088,16 @@ function createInspectorController(ctx) {
     var safeSceneDesc = rawSceneDesc && (!isLayersDiagram || (rawSceneDesc !== fqn && rawSceneDesc !== nodeId)) ? rawSceneDesc : "";
     var description = (element && element.description) || (contract && contract.summary) || safeSceneDesc || "";
     var iconSvg = (element && element.iconSvg) || (sceneNode && sceneNode.iconSvg) || (sceneFrame && sceneFrame.iconSvg) || null;
-    var drillViewId = (element && element.ownViewId) || (sceneNode && sceneNode.drillViewId) || (sceneFrame && sceneFrame.drillViewId) || null;
-    if (drillViewId && !ctx.byId.has(drillViewId)) drillViewId = null;
+    var ownViews = ((element && element.ownViews) || []).filter(function (v) { return ctx.byId.has(v.id); });
+    if (ownViews.length === 0) {
+      var sceneDrill = (sceneNode && sceneNode.drillViewId) || (sceneFrame && sceneFrame.drillViewId) || null;
+      if (sceneDrill && ctx.byId.has(sceneDrill)) ownViews = [{ id: sceneDrill, title: ctx.byId.get(sceneDrill).title }];
+    }
+    var titledViews = ownViews.length > 1;
+    if (titledViews) ownViews = ownViews.filter(function (v) { return !diagram || v.id !== diagram.id; });
+    var scope = diagram && diagram.kind === "view" ? diagram.viewOfFqn : null;
+    var isOutside = Boolean(scope && element) && !isSameOrDescendant(element.fqn, scope) && !isSameOrDescendant(scope, element.fqn);
+    var homeViewId = isOutside && element.homeViewId !== diagram.id && ctx.byId.has(element.homeViewId) ? element.homeViewId : null;
 
     return {
       nodeId: nodeId,
@@ -1096,7 +1115,9 @@ function createInspectorController(ctx) {
       technology: technology,
       description: description,
       iconSvg: iconSvg,
-      drillViewId: drillViewId
+      ownViews: ownViews,
+      titledViews: titledViews,
+      homeViewId: homeViewId
     };
   }
 
@@ -1738,17 +1759,28 @@ function createInspectorController(ctx) {
 
     var ctaItems = [];
     var hasDesktopCta = false;
-    if (nodeCtx.drillViewId) {
+    if (nodeCtx.homeViewId) {
       hasDesktopCta = true;
       ctaItems.push({
         cls: "insp-cta-primary",
-        attrs: 'data-insp-open="' + esc(nodeCtx.drillViewId) + '"',
-        desktopLabel: "${dq(t.ctaDrillDesktop)}",
-        mobileLabel: "${dq(t.ctaDrillMobile)}",
+        attrs: 'data-insp-open="' + esc(nodeCtx.homeViewId) + '" data-insp-open-node="' + esc(nodeCtx.element.fqn) + '"',
+        desktopLabel: "${dq(t.ctaHomeDesktop)}",
+        mobileLabel: "${dq(t.ctaHomeMobile)}",
         iconName: "arrowRight",
         iconSize: 14
       });
     }
+    nodeCtx.ownViews.forEach(function (v) {
+      hasDesktopCta = true;
+      ctaItems.push({
+        cls: ctaItems.length === 0 ? "insp-cta-primary" : "insp-cta-neutral",
+        attrs: 'data-insp-open="' + esc(v.id) + '"',
+        desktopLabel: nodeCtx.titledViews ? esc(v.title) : "${dq(t.ctaDrillDesktop)}",
+        mobileLabel: nodeCtx.titledViews ? esc(v.title) : "${dq(t.ctaDrillMobile)}",
+        iconName: "arrowRight",
+        iconSize: 14
+      });
+    });
     if (nodeCtx.isTheory && nodeCtx.contractModule && ctx.byId.has("theory:" + nodeCtx.contractModule)) {
       hasDesktopCta = true;
       ctaItems.push({
@@ -1814,7 +1846,7 @@ function createInspectorController(ctx) {
         '<button type="button" class="insp-close-btn" data-insp-close="1" aria-label="${sq(t.closeInspector)}">' + icon("close", 15) + '</button>' +
       '</div>' +
       (ctaItems.length > 0
-        ? '<div class="insp-cta-row insp-mobile-actions' + (hasDesktopCta ? "" : " insp-cta-row-mobile-only") + (singleInline ? " insp-cta-row-single-inline" : "") + '">' + ctasHtml + '</div>'
+        ? '<div class="insp-cta-row insp-mobile-actions' + (hasDesktopCta ? "" : " insp-cta-row-mobile-only") + (singleInline ? " insp-cta-row-single-inline" : "") + (nodeCtx.titledViews && ctaItems.length > 2 ? " insp-cta-row-many" : "") + '">' + ctasHtml + '</div>'
         : "");
 
     var tabs = [

@@ -9,6 +9,7 @@ export const RULES = {
   "struct.code-ref": "likec4",
   "struct.layering": "likec4",
   "struct.views": "likec4",
+  "struct.view-size": "likec4",
   "struct.ids": "likec4",
   "struct.vocab-leak": "likec4",
   "requirement.format": "requirement",

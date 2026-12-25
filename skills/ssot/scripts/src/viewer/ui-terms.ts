@@ -4,7 +4,7 @@ import type { GherkinStepKeyword, Section, WorkbenchPO } from "./types";
 
 export type PoVerificationTone = "red" | "amber" | "green" | "gray";
 export type PoVerificationState = "failed" | "partial" | "provable" | "sampled" | "unchecked" | "none";
-export type BuiltinC4Tag = "contract" | "business" | "untrusted" | "external";
+export type BuiltinC4Tag = "contract" | "business" | "untrusted" | "external" | "owned";
 
 export interface PoVerificationDisplay {
   readonly state: PoVerificationState;
@@ -226,6 +226,7 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
       business: { label: "核心业务", hidden: false },
       untrusted: { label: "外部非受信区", hidden: false },
       external: { label: "外部非受信区", hidden: true },
+      owned: { label: "本方提供 · 运行在外部系统内", hidden: false },
     },
     gherkinSteps: {
       Given: "前提",
@@ -325,6 +326,7 @@ const UI_TERMS: { readonly [L in Locale]: UiTermsBundle } = {
       business: { label: "Business domain", hidden: false },
       untrusted: { label: "Untrusted zone", hidden: false },
       external: { label: "Untrusted zone", hidden: true },
+      owned: { label: "Ours · runs inside an external system", hidden: false },
     },
     gherkinSteps: {
       Given: "Given",
@@ -440,6 +442,7 @@ export function humanC4Tag(locale: Locale, rawTag: string): C4TagDisplay | null 
     case "business":
     case "untrusted":
     case "external":
+    case "owned":
       return UI_TERMS[locale].builtinTags[normalized];
     default:
       return null;

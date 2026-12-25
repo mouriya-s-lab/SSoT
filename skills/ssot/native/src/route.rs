@@ -10,6 +10,8 @@ const EDGE_CROSS: f32 = 160.0;
 const FRAME_CROSS: f32 = 300.0;
 const SHARED: f32 = 60.0;
 const NEAR: f32 = 3.0;
+const TOUCHING: f64 = 4.0;
+const BY: f64 = 8.0;
 const HUG: f32 = 3.0;
 const HEADER: f32 = 30.0;
 const INF: f32 = f32::INFINITY;
@@ -234,6 +236,15 @@ fn lines(q: &Request, p: &Plan, tracks: usize, x: bool, extra: impl Iterator<Ite
     out
 }
 
+fn abreast(values: &[f64], at: usize) -> Range<usize> {
+    let v = values[at];
+    at - values[..at].iter().rev().take_while(|u| v - **u <= BY).count()..at + values[at..].iter().take_while(|u| **u - v <= BY).count()
+}
+
+fn pressure(values: &[f64], at: usize, used: impl Fn(usize) -> i16) -> f32 {
+    abreast(values, at).map(|n| used(n) as f32 * if (values[n] - values[at]).abs() < TOUCHING { SHARED } else { NEAR }).sum()
+}
+
 fn find(values: &[f64], v: f64) -> usize { values.partition_point(|x| *x < v).min(values.len() - 1) }
 
 fn band(values: &[f64], lo: f64, hi: f64) -> Range<usize> { let start = values.partition_point(|v| *v <= lo); start..values.partition_point(|v| *v < hi).max(start) }
@@ -321,19 +332,13 @@ impl<'a> Grid<'a> {
         if i + 1 >= self.nx { return; }
         let q = self.hi((i, j));
         let len = (self.xs[i + 1] - self.xs[i]) as f32;
-        let mut near = 0;
-        if j > 0 && self.ys[j] - self.ys[j - 1] <= 8.0 { near += self.seg_h[q - 1]; }
-        if j + 1 < self.ny && self.ys[j + 1] - self.ys[j] <= 8.0 { near += self.seg_h[q + 1]; }
-        self.step_h[q] = len + self.fixed_h[q] + self.seg_h[q] as f32 * SHARED * len + near as f32 * NEAR * len;
+        self.step_h[q] = len + self.fixed_h[q] + pressure(&self.ys, j, |n| self.seg_h[self.hi((i, n))]) * len;
     }
     fn price_v(&mut self, i: usize, j: usize) {
         if j + 1 >= self.ny { return; }
         let q = self.vi((i, j));
         let len = (self.ys[j + 1] - self.ys[j]) as f32;
-        let mut near = 0;
-        if i > 0 && self.xs[i] - self.xs[i - 1] <= 8.0 { near += self.seg_v[q - 1]; }
-        if i + 1 < self.nx && self.xs[i + 1] - self.xs[i] <= 8.0 { near += self.seg_v[q + 1]; }
-        self.step_v[q] = len + self.fixed_v[i * self.sy + j] + self.seg_v[q] as f32 * SHARED * len + near as f32 * NEAR * len;
+        self.step_v[q] = len + self.fixed_v[i * self.sy + j] + pressure(&self.xs, i, |n| self.seg_v[self.vi((n, j))]) * len;
     }
     fn price_enter(&mut self, i: usize, j: usize) {
         let (a, b) = (self.hi((i, j)), self.vi((i, j)));
@@ -360,12 +365,12 @@ impl<'a> Grid<'a> {
                 let i = i0.min(i1);
                 let q = self.hi((i, j0));
                 self.seg_h[q] += sign; self.use_h[a] += sign; self.use_h[b] += sign;
-                for j in j0.saturating_sub(1)..(j0 + 2).min(self.ny) { self.price_h(i, j); }
+                for j in abreast(&self.ys, j0) { self.price_h(i, j); }
             } else {
                 let j = j0.min(j1);
                 let q = self.vi((i0, j));
                 self.seg_v[q] += sign; self.use_v[a] += sign; self.use_v[b] += sign;
-                for i in i0.saturating_sub(1)..(i0 + 2).min(self.nx) { self.price_v(i, j); }
+                for i in abreast(&self.xs, i0) { self.price_v(i, j); }
             }
             self.price_enter(i0, j0); self.price_enter(i1, j1);
         }
@@ -710,7 +715,7 @@ pub fn route_cost(routes: &[Vec<P>]) -> f64 {
                 let (v, h) = if pv { (p, q) } else { (q, p) };
                 let ((x0, x1), (y0, y1)) = (order(h.1.0, h.2.0), order(v.1.1, v.2.1));
                 if v.1.0 > x0 && v.1.0 < x1 && h.1.1 > y0 && h.1.1 < y1 { cost += 160.0; }
-            } else if if pv { p.1.0 == q.1.0 } else { p.1.1 == q.1.1 } {
+            } else if (if pv { p.1.0 - q.1.0 } else { p.1.1 - q.1.1 }).abs() < TOUCHING {
                 let ((p0, p1), (q0, q1)) = if pv { (order(p.1.1, p.2.1), order(q.1.1, q.2.1)) } else { (order(p.1.0, p.2.0), order(q.1.0, q.2.0)) };
                 cost += (p1.min(q1) - p0.max(q0)).max(0.0) * 60.0;
             }

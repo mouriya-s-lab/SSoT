@@ -1,4 +1,4 @@
-import type { C4Element, C4Relation, Structure, ViewRuleKind } from "../compile/likec4";
+import type { C4Element, C4Relation, C4View, C4ViewEdge, Structure, ViewRuleKind } from "../compile/likec4";
 import { type Diagnostic, assertNever, diag, element, global, relation, view } from "../diag";
 import { ICON_SETS, classifyIcon } from "../render/icon";
 import {
@@ -7,6 +7,7 @@ import {
   GROUP_METADATA,
   TAG_BUSINESS,
   TAG_EXTERNAL,
+  TAG_OWNED,
   ancestors,
   hasTag,
   isContract,
@@ -16,6 +17,7 @@ import {
   rootOf,
   within,
 } from "../model";
+import { viewsOf } from "../views";
 
 const RULE_NAMES: Readonly<Record<ViewRuleKind, string>> = {
   group: "group",
@@ -26,6 +28,8 @@ const RULE_NAMES: Readonly<Record<ViewRuleKind, string>> = {
 };
 
 const ID = /^[A-Za-z][A-Za-z0-9]*$/;
+
+const MAX_DRAWN_RELATIONS = 30;
 
 
 function kinds(s: Structure): Diagnostic[] {
@@ -91,19 +95,35 @@ const inOwnSystem = (s: Structure, fqn: string): boolean => !isExternal(s, fqn) 
 const bothWays = (r: C4Relation): readonly (readonly [string, string])[] => [[r.source, r.target], [r.target, r.source]];
 
 function hostsOwnElements(s: Structure, e: C4Element): boolean {
-  return s.relations.some((r) => bothWays(r).some(([part, other]) => part !== e.fqn && within(part, e.fqn) && inOwnSystem(s, other)));
+  return s.relations.some((r) => bothWays(r).some(([part, other]) => part !== e.fqn && within(part, e.fqn) && isExternal(s, part) && inOwnSystem(s, other)));
+}
+
+function hasPartsWithoutOwned(s: Structure, host: C4Element): boolean {
+  const parts = [...s.elements.keys()].filter((x) => x !== host.fqn && within(x, host.fqn));
+  return parts.some((part) => isExternal(s, part) && parts.every((x) => !within(x, part) || isExternal(s, x)));
+}
+
+function misplacedOwned(s: Structure, e: C4Element): string | null {
+  const root = s.elements.get(rootOf(s, e.fqn))!;
+  const kind = parseElementKind(e.kind);
+  if (kind === "actor" || kind === "system" || !hasTag(root, TAG_EXTERNAL))
+    return `#owned is only allowed on a container, store or component inside a top-level #external system; ${e.fqn} is ${e.parent === null ? `a top-level ${e.kind}` : `a ${e.kind} in ${root.fqn}`}`;
+  const owned = ancestors(s, e.fqn).find((a) => hasTag(s.elements.get(a)!, TAG_OWNED));
+  return owned === undefined ? null : `redundant #owned on ${e.fqn}; ancestor ${owned} is already #owned`;
 }
 
 function external(s: Structure): Diagnostic[] {
   const out: Diagnostic[] = [];
   for (const e of s.elements.values()) {
+    const misplaced = hasTag(e, TAG_OWNED) ? misplacedOwned(s, e) : null;
+    if (misplaced !== null) out.push(diag("struct.external", element(e.fqn), e.at, misplaced));
     if (e.parent !== null && isContract(e) && isExternal(s, e.fqn))
-      out.push(diag("struct.external", element(e.fqn), e.at, `${e.fqn} is part of external system ${rootOf(s, e.fqn)} and must not carry #contract`));
+      out.push(diag("struct.external", element(e.fqn), e.at, `${e.fqn} is part of external system ${rootOf(s, e.fqn)} and must not carry #contract; mark it #owned if this design owns it`));
     if (!hasTag(e, TAG_EXTERNAL)) continue;
     if (parseElementKind(e.kind) !== "system" || e.parent !== null)
       out.push(diag("struct.external", element(e.fqn), e.at, `#external is only allowed on top-level system; ${e.fqn} is ${e.parent === null ? e.kind : `nested ${e.kind}`}`));
-    if (e.children.length > 0 && !hostsOwnElements(s, e))
-      out.push(diag("struct.external", element(e.fqn), e.at, `external system ${e.fqn} must not have children: no element of this design's own system is directly related to a part of ${e.fqn}; keep it as one box, or relate the plugged-in elements to the host parts they attach to`));
+    if (hasPartsWithoutOwned(s, e) && !hostsOwnElements(s, e))
+      out.push(diag("struct.external", element(e.fqn), e.at, `external system ${e.fqn} must not have children that this design does not own: no own element is directly related to such a part of ${e.fqn}; remove these parts, or relate the plugged-in elements to the host parts they attach to`));
   }
   return out;
 }
@@ -172,8 +192,6 @@ function views(s: Structure): Diagnostic[] {
   const indexes = s.views.filter((v) => v.declared && v.id === "index" && v.type === "element" && v.viewOf === null);
   if (indexes.length !== 1)
     out.push(diag("struct.views", { kind: "global" }, null, `expected exactly 1 top-level 'index' view; found ${indexes.length}`));
-  const nonLeaf = [...s.elements.values()].filter((e) => e.children.length > 0);
-  const scoped = new Map<string, string[]>();
   for (const v of s.views) {
     switch (v.type) {
       case "deployment":
@@ -205,33 +223,67 @@ function views(s: Structure): Diagnostic[] {
       continue;
     }
     const of = s.elements.get(v.viewOf)!;
-    scoped.set(of.fqn, [...(scoped.get(of.fqn) ?? []), v.id]);
     if (of.children.length === 0) {
       out.push(diag("struct.views", view(v.id), v.at, `leaf element ${of.fqn} must not have a 'view of'`));
       continue;
     }
-    out.push(...scopedViewContents(s, of, v.id, v.nodes, v.at));
+    out.push(...scopedViewContents(s, of, v));
   }
-  for (const e of nonLeaf) {
-    const vs = scoped.get(e.fqn) ?? [];
-    if (vs.length === 0) out.push(diag("struct.views", element(e.fqn), e.at, `non-leaf element ${e.fqn} must have a 'view of'`));
-    if (vs.length > 1) out.push(diag("struct.views", element(e.fqn), e.at, `non-leaf element ${e.fqn} has multiple 'view of' declarations: ${vs.join(", ")}`));
+  for (const e of s.elements.values()) {
+    if (e.children.length === 0) continue;
+    const own = viewsOf(s, e.fqn);
+    if (own.length === 0) out.push(diag("struct.views", element(e.fqn), e.at, `non-leaf element ${e.fqn} must have a 'view of'`));
+    if (own.length > 1) out.push(...jointCoverage(s, e, own));
   }
   for (const rule of s.viewBlockRules)
     out.push(diag("struct.views", global, rule.at, `views block must not use '${RULE_NAMES[rule.kind]}' rule; views are styled and laid out by ssot render`));
   return out;
 }
 
-function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: readonly string[], at: C4Element["at"]): Diagnostic[] {
+function jointCoverage(s: Structure, of: C4Element, views: readonly C4View[]): Diagnostic[] {
+  const names = views.map((v) => v.id).join(", ");
+  const absent = of.children.filter((c) => !views.some((v) => v.nodes.includes(c)));
+  const edges = views.flatMap((v) => v.edges);
+  const childOf = (end: string): string | undefined => of.children.find((c) => within(end, c));
+  const standsFor = (box: string, end: string): boolean => {
+    const child = childOf(end);
+    return child === undefined ? within(box, end) || within(end, box) : box === child;
+  };
+  const undrawn = s.relations.filter((r) => {
+    const [from, to] = [childOf(r.source), childOf(r.target)];
+    if (from === to || within(of.fqn, r.source) || within(of.fqn, r.target)) return false;
+    if (absent.some((c) => c === from || c === to)) return false;
+    return !edges.some((e) => standsFor(e.source, r.source) && standsFor(e.target, r.target));
+  });
+  return [
+    ...absent.map((c) => diag("struct.views", element(of.fqn), of.at, `views ${names} of ${of.fqn} together miss direct child ${c}`)),
+    ...[...new Set(undrawn.map((r) => `${r.source} -> ${r.target}`))].map((r) =>
+      diag("struct.views", element(of.fqn), of.at, `views ${names} of ${of.fqn} together do not draw relation ${r}; draw it in one of them`)),
+  ];
+}
+
+function crossesHost(s: Structure, a: string, b: string): boolean {
+  const roots = [rootOf(s, a), rootOf(s, b)];
+  return roots[0] !== roots[1] && roots.some((r) => hasTag(s.elements.get(r)!, TAG_EXTERNAL)) && (!isExternal(s, a) || !isExternal(s, b));
+}
+
+function scopedViewContents(s: Structure, of: C4Element, { id, nodes, edges, at }: C4View): Diagnostic[] {
   const out: Diagnostic[] = [];
   const present = new Set(nodes);
-  for (const c of of.children)
+  const inChild = (x: string): boolean => of.children.some((c) => within(x, c));
+  const drawn = new Set(edges.flatMap((e) => e.relations));
+  const [children, relations] = viewsOf(s, of.fqn).length > 1
+    ? [of.children.filter((c) => present.has(c)), s.relations.filter((r) => drawn.has(r.id))]
+    : [of.children, s.relations];
+  for (const c of children)
     if (!present.has(c)) out.push(diag("struct.views", view(id), at, `view '${id}' missing direct child ${c}`));
-  const connected = (x: string): boolean =>
-    s.relations.some((r) => bothWays(r).some(
-      ([inside, outside]) => within(inside, of.fqn) && inside !== of.fqn && (within(outside, x) || within(x, outside)),
-    ));
-  const crossesHost = (x: string): boolean => (isExternal(s, of.fqn) && inOwnSystem(s, x)) || (inOwnSystem(s, of.fqn) && isExternal(s, x));
+  const foreign = edges.filter((e) => !inChild(e.source) && !inChild(e.target));
+  if (foreign.length > 0)
+    out.push(diag("struct.views", view(id), at, `view '${id}' draws relations with no end in a child of ${of.fqn}: ${foreign.map((e) => `${e.source} -> ${e.target}`).join(", ")}; after 'include', write 'exclude * -> *' and 'include -> ${of.fqn}.* ->' to keep only relations of its children`));
+  const outward = relations.flatMap(bothWays).filter(([inside, outside]) => inChild(inside) && !within(outside, of.fqn));
+  const crossing = outward.filter(([inside, outside]) => crossesHost(s, inside, outside)).map(([, outside]) => outside);
+  const related = (n: string): boolean =>
+    edges.some((e) => (e.source === n && inChild(e.target)) || (e.target === n && inChild(e.source)));
   const atViewLevel = (x: string): string => {
     const e = s.elements.get(x);
     return of.parent === null && e !== undefined && e.parent !== null && parseElementKind(e.kind) === "component" ? e.parent : x;
@@ -242,20 +294,55 @@ function scopedViewContents(s: Structure, of: C4Element, id: string, nodes: read
       out.push(diag("struct.views", view(id), at, `view '${id}' expands grandchild ${n}; scoped views must contain only direct children`));
       continue;
     }
-    if (!connected(n)) out.push(diag("struct.views", view(id), at, `unrelated external element ${n} has no relation to children of ${of.fqn}`));
-    if (crossesHost(n) && atViewLevel(n) !== n)
+    if (!related(n) && !nodes.some((x) => x !== n && within(x, n)))
+      out.push(diag("struct.views", view(id), at, `unrelated external element ${n} has no relation drawn to children of ${of.fqn} in view '${id}'; remove it from this view`));
+    if (atViewLevel(n) !== n && crossing.some((x) => within(x, n) || within(n, x)))
       out.push(diag("struct.views", view(id), at, `container view '${id}' shows component ${n} across the host boundary; include its container ${atViewLevel(n)} and declare the relation at container level`));
   }
-  const collapsed = s.relations.flatMap((r) => bothWays(r).flatMap(([inside, outside]) => {
-    if (inside === of.fqn || !within(inside, of.fqn) || within(outside, of.fqn)) return [];
+  const collapsed = crossing.flatMap((outside) => {
     const root = rootOf(s, outside);
-    if (!crossesHost(outside) || outside === root) return [];
+    if (outside === root) return [];
     const shown = [outside, ...ancestors(s, outside)].find((x) => present.has(x)) ?? root;
     return shown === root ? [atViewLevel(outside)] : [];
-  }));
+  });
   if (collapsed.length > 0)
     out.push(diag("struct.views", view(id), at, `view '${id}' collapses ${[...new Set(collapsed)].sort().join(", ")} into its top-level system box; add these parts or their containers to 'include'`));
   return out;
+}
+
+function connectedGroups(members: readonly string[], edges: readonly C4ViewEdge[]): string[][] {
+  const groups: string[][] = [];
+  const seen = new Set<string>();
+  for (const first of members) {
+    if (seen.has(first)) continue;
+    seen.add(first);
+    const group = [first];
+    for (const at of group)
+      for (const next of members)
+        if (!seen.has(next) && edges.some((e) => (e.source === at && e.target === next) || (e.source === next && e.target === at))) {
+          seen.add(next);
+          group.push(next);
+        }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function splitAdvice(s: Structure, v: C4View): string {
+  if (v.type === "deployment") return "split it into several deployment views before review";
+  if (v.viewOf === null) return "split it before review by redrawing the top-level parts of the design; 'index' stays the only top-level view";
+  const groups = connectedGroups(s.elements.get(v.viewOf)!.children.filter((c) => v.nodes.includes(c)), v.edges);
+  const shape = groups.length === 1 ? "are all connected with each other" : `form ${groups.length} groups with no relation between groups: ${groups.map((g) => `{${g.join(", ")}}`).join(", ")}`;
+  return `the direct children of ${v.viewOf} shown here ${shape}; split it before review by redrawing the parts of ${v.viewOf} or by drawing ${v.viewOf} as several views`;
+}
+
+function viewSizes(s: Structure): Diagnostic[] {
+  return s.views.flatMap((v) => {
+    const drawn = (v.deployment ?? v).edges.length;
+    return v.declared && v.type !== "dynamic" && drawn > MAX_DRAWN_RELATIONS
+      ? [diag("struct.view-size", view(v.id), v.at, `view '${v.id}' draws ${drawn} relations, more than the limit of ${MAX_DRAWN_RELATIONS}; ${splitAdvice(s, v)}`)]
+      : [];
+  });
 }
 
 function iconProblem(text: string | null): string | null {
@@ -284,5 +371,5 @@ function icons(s: Structure): Diagnostic[] {
 }
 
 export function structureRules(s: Structure): Diagnostic[] {
-  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...codeRefs(s), ...ids(s), ...layering(s), ...views(s), ...icons(s)];
+  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...codeRefs(s), ...ids(s), ...layering(s), ...views(s), ...viewSizes(s), ...icons(s)];
 }

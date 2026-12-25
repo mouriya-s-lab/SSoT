@@ -81,7 +81,10 @@ type Exchange = (input: Pointer, length: number, written: Pointer) => Address | 
 
 interface NativeLibrary {
   readonly ssot_read_c4: Exchange;
-  readonly ssot_lay: Exchange;
+  readonly ssot_lay_start: (request: Pointer, length: number) => Address | null;
+  readonly ssot_lay_ready: (work: Address) => boolean;
+  readonly ssot_lay_next: (work: Address, written: Pointer) => Address | null;
+  readonly ssot_lay_end: (work: Address) => void;
   readonly ssot_open_fonts: () => void;
   readonly ssot_draw_start: (request: Pointer, length: number) => Address | null;
   readonly ssot_draw_ready: (work: Address) => boolean;
@@ -115,7 +118,10 @@ export async function installNative(): Promise<string> {
 
 const NATIVE_CALLS = {
   ssot_read_c4: { args: [FFIType.ptr, FFIType.u64, FFIType.ptr], returns: FFIType.ptr },
-  ssot_lay: { args: [FFIType.ptr, FFIType.u64, FFIType.ptr], returns: FFIType.ptr },
+  ssot_lay_start: { args: [FFIType.ptr, FFIType.u64], returns: FFIType.ptr },
+  ssot_lay_ready: { args: [FFIType.ptr], returns: FFIType.bool },
+  ssot_lay_next: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr },
+  ssot_lay_end: { args: [FFIType.ptr], returns: FFIType.void },
   ssot_open_fonts: { args: [], returns: FFIType.void },
   ssot_draw_start: { args: [FFIType.ptr, FFIType.u64], returns: FFIType.ptr },
   ssot_draw_ready: { args: [FFIType.ptr], returns: FFIType.bool },
@@ -148,11 +154,6 @@ function handedBack(library: NativeLibrary, name: keyof NativeLibrary, call: (wr
   }
 }
 
-function exchanged(name: "ssot_read_c4" | "ssot_lay", input: Buffer): unknown {
-  const library = (opened ??= openLibrary());
-  return handedBack(library, name, (written) => library[name](ptr(input), input.length, written));
-}
-
 export function openFonts(): void {
   (opened ??= openLibrary()).ssot_open_fonts();
 }
@@ -176,12 +177,23 @@ interface Waiting {
 
 let waiting: Waiting[] = [];
 
-function layWaiting(): void {
+async function layWaiting(): Promise<void> {
   const batch = waiting;
   waiting = [];
   try {
-    const answers = exchanged("ssot_lay", Buffer.from(JSON.stringify(batch.map((w) => w.request)))) as readonly LayAnswer[];
-    batch.forEach((w, k) => w.resolve(answers[k]!));
+    const library = (opened ??= openLibrary());
+    const request = Buffer.from(JSON.stringify(batch.map((w) => w.request)));
+    const work = library.ssot_lay_start(ptr(request), request.length);
+    if (work === null) throw new Error("渲染库没有开始排版");
+    try {
+      for (let left = batch.length; left > 0; left--) {
+        while (!library.ssot_lay_ready(work)) await Bun.sleep(1);
+        const { view, answer } = handedBack(library, "ssot_lay_next", (written) => library.ssot_lay_next(work, written)) as { readonly view: number; readonly answer: LayAnswer };
+        batch[view]!.resolve(answer);
+      }
+    } finally {
+      library.ssot_lay_end(work);
+    }
   } catch (error) {
     for (const w of batch) w.reject(error);
   }
@@ -195,7 +207,8 @@ export function layGraphs(request: LayRequest): Promise<LayAnswer> {
 }
 
 export function readC4(files: readonly string[]): C4Reading {
-  const reading = exchanged("ssot_read_c4", Buffer.from(`${files.join("\0")}\0`)) as WrittenReading;
+  const library = (opened ??= openLibrary()), input = Buffer.from(`${files.join("\0")}\0`);
+  const reading = handedBack(library, "ssot_read_c4", (written) => library.ssot_read_c4(ptr(input), input.length, written)) as WrittenReading;
   if (reading.kind === "beyond") return reading;
   const { elements, deployments, ...rest } = reading.structure;
   return { kind: "read", structure: { ...rest, elements: new Map(elements.map((e) => [e.fqn, e])), deployments: new Map(deployments.map((d) => [d.id, d])) } };

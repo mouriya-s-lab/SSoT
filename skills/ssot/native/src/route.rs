@@ -1,5 +1,7 @@
+use crate::place::spread;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Mutex, MutexGuard};
 
 const BEND: f32 = 40.0;
 const STUB: f64 = 20.0;
@@ -97,9 +99,15 @@ struct Path { cells: Vec<Cell>, corners: Vec<P>, from: f64, to: f64 }
 #[derive(Clone)]
 struct Seat { edge: usize, rect: R, spine: (P, P) }
 
-enum Fail { Crowded(Cell), Obstructed(R, Cell), Lost(usize), Stopped }
+enum Fail { Crowded(Cell), Obstructed(R, Cell), Lost(usize) }
 
 type Door = (usize, usize, f64, f32);
+
+type Zone = (Range<usize>, Range<usize>);
+
+struct Field { h: Vec<f32>, v: Vec<f32> }
+
+struct Lane { field: Field, enter_h: Vec<f32>, enter_v: Vec<f32> }
 
 struct Grid<'a> {
     p: &'a Plan, seats: Vec<Seat>, spines: HashMap<usize, Vec<Cell>>,
@@ -107,47 +115,61 @@ struct Grid<'a> {
     blocked: Vec<bool>, fence: Vec<i16>, fixed_h: Vec<f32>, fixed_v: Vec<f32>,
     seg_h: Vec<i16>, seg_v: Vec<i16>, use_h: Vec<i16>, use_v: Vec<i16>,
     step_h: Vec<f32>, step_v: Vec<f32>, enter_h: Vec<f32>, enter_v: Vec<f32>,
-    ports: HashMap<Cell, Vec<f64>>, h: Vec<f32>, v: Vec<f32>,
+    ports: HashMap<Cell, Vec<f64>>, lanes: Vec<Mutex<Lane>>, team: Team,
 }
 
-fn sweep(d: &mut [f32], step: &[f32], enter: &[f32], m: usize, lines: Range<usize>, span: Range<usize>) {
+fn sweep(d: &mut [f32], step: &[f32], enter: &[f32], m: usize, lines: Range<usize>, span: Range<usize>, seeds: Range<usize>) -> Range<usize> {
     let row = |i: usize| i * m + span.start..i * m + span.end;
-    for i in lines.start + 1..lines.end {
+    let (mut top, mut bottom) = (seeds.start, seeds.end - 1);
+    for i in seeds.start + 1..lines.end {
         let (a, b) = d.split_at_mut(i * m);
-        relax(&a[row(i - 1)], &mut b[span.clone()], &step[row(i - 1)], &enter[row(i)]);
+        let better = relax(&a[row(i - 1)], &mut b[span.clone()], &step[row(i - 1)], &enter[row(i)]);
+        if better { bottom = bottom.max(i); } else if i >= seeds.end { break; }
     }
-    for i in (lines.start..lines.end - 1).rev() {
+    for i in (lines.start..bottom).rev() {
         let (a, b) = d.split_at_mut((i + 1) * m);
-        relax(&b[span.clone()], &mut a[row(i)], &step[row(i)], &enter[row(i)]);
+        let better = relax(&b[span.clone()], &mut a[row(i)], &step[row(i)], &enter[row(i)]);
+        if better { top = top.min(i); } else if i < seeds.start { break; }
     }
+    top..bottom + 1
 }
 
 #[inline]
-fn relax(prev: &[f32], cur: &mut [f32], step: &[f32], enter: &[f32]) {
+fn relax(prev: &[f32], cur: &mut [f32], step: &[f32], enter: &[f32]) -> bool {
+    let mut better = 0u32;
     for (((c, p), s), e) in cur.iter_mut().zip(prev).zip(step).zip(enter) {
         let cost = p + s + e;
+        better |= (cost < *c) as u32;
         *c = if cost < *c { cost } else { *c };
     }
+    better != 0
 }
 
-fn runs(mask: &mut [bool]) -> Vec<Range<usize>> {
-    let mut out: Vec<Range<usize>> = vec![];
-    for (n, fresh) in mask.iter_mut().enumerate() {
-        if !std::mem::take(fresh) { continue; }
-        match out.last_mut() { Some(last) if n < last.end + 4 => last.end = n + 1, _ => out.push(n..n + 1) }
+fn join(a: &mut Range<usize>, b: Range<usize>) {
+    if b.start >= b.end { return; }
+    *a = if a.start >= a.end { b } else { a.start.min(b.start)..a.end.max(b.end) };
+}
+
+fn runs(fresh: &mut [Range<usize>]) -> Vec<(Range<usize>, Range<usize>)> {
+    let mut out: Vec<(Range<usize>, Range<usize>)> = vec![];
+    for (n, fresh) in fresh.iter_mut().enumerate() {
+        let seeds = std::mem::take(fresh);
+        if seeds.start >= seeds.end { continue; }
+        match out.last_mut() { Some((span, all)) if n < span.end + 4 => { span.end = n + 1; join(all, seeds); } _ => out.push((n..n + 1, seeds)) }
     }
     out
 }
 
 #[cfg(target_arch = "aarch64")]
-unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [bool]) {
+unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [Range<usize>]) {
     use std::arch::aarch64::*;
     let (rows, cols) = (rest.0.len(), rest.1.len());
     let bend = vdupq_n_f32(BEND);
     for r in rs.step_by(4) {
         let cap = vsubq_f32(vdupq_n_f32(limit), vld1q_f32(rest.0.as_ptr().add(r)));
-        let mut hit = vdupq_n_u32(0);
+        let (mut hit, mut seen) = (vdupq_n_u32(0), 0..0);
         for c in cs.clone().step_by(4) {
+            let mut here = vdupq_n_u32(0);
             let row = |k: usize| vreinterpretq_f64_f32(vld1q_f32(src.as_ptr().add((r + k) * cols + c)));
             let half = |a: float64x2_t, b: float64x2_t| (vreinterpretq_f32_f64(vtrn1q_f64(a, b)), vreinterpretq_f32_f64(vtrn2q_f64(a, b)));
             let ((a, c0), (b, d0)) = (half(row(0), row(2)), half(row(1), row(3)));
@@ -155,25 +177,27 @@ unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<
                 let slot = dst.as_mut_ptr().add((c + k) * rows + r);
                 let (old, new) = (vld1q_f32(slot), vaddq_f32(column, bend));
                 let better = vandq_u32(vcltq_f32(new, old), vcltq_f32(vaddq_f32(new, vdupq_n_f32(rest.1[c + k])), cap));
-                hit = vorrq_u32(hit, better);
+                here = vorrq_u32(here, better);
                 vst1q_f32(slot, vbslq_f32(better, new, old));
             }
+            if vmaxvq_u32(here) != 0 { hit = vorrq_u32(hit, here); join(&mut seen, c..c + 4); }
         }
         let mut lanes = [0u32; 4];
         vst1q_u32(lanes.as_mut_ptr(), hit);
-        for (k, lane) in lanes.into_iter().enumerate() { fresh[r + k] |= lane != 0; }
+        for (k, lane) in lanes.into_iter().enumerate() { if lane != 0 { join(&mut fresh[r + k], seen.clone()); } }
     }
 }
 
 #[cfg(target_arch = "x86_64")]
-unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [bool]) {
+unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [Range<usize>]) {
     use std::arch::x86_64::*;
     let (rows, cols) = (rest.0.len(), rest.1.len());
     let bend = _mm_set1_ps(BEND);
     for r in rs.step_by(4) {
         let cap = _mm_sub_ps(_mm_set1_ps(limit), _mm_loadu_ps(rest.0.as_ptr().add(r)));
-        let mut hit = _mm_setzero_ps();
+        let (mut hit, mut seen) = (_mm_setzero_ps(), 0..0);
         for c in cs.clone().step_by(4) {
+            let mut here = _mm_setzero_ps();
             let row = |k: usize| _mm_loadu_ps(src.as_ptr().add((r + k) * cols + c));
             let (r0, r1, r2, r3) = (row(0), row(1), row(2), row(3));
             let (a, b, c0, d0) = (_mm_unpacklo_ps(r0, r1), _mm_unpackhi_ps(r0, r1), _mm_unpacklo_ps(r2, r3), _mm_unpackhi_ps(r2, r3));
@@ -181,16 +205,17 @@ unsafe fn quads(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<
                 let slot = dst.as_mut_ptr().add((c + k) * rows + r);
                 let (old, new) = (_mm_loadu_ps(slot), _mm_add_ps(column, bend));
                 let better = _mm_and_ps(_mm_cmplt_ps(new, old), _mm_cmplt_ps(_mm_add_ps(new, _mm_set1_ps(rest.1[c + k])), cap));
-                hit = _mm_or_ps(hit, better);
+                here = _mm_or_ps(here, better);
                 _mm_storeu_ps(slot, _mm_or_ps(_mm_and_ps(better, new), _mm_andnot_ps(better, old)));
             }
+            if _mm_movemask_ps(here) != 0 { hit = _mm_or_ps(hit, here); join(&mut seen, c..c + 4); }
         }
         let lanes = _mm_movemask_ps(hit);
-        for k in 0..4 { fresh[r + k] |= lanes >> k & 1 != 0; }
+        for k in 0..4 { if lanes >> k & 1 != 0 { join(&mut fresh[r + k], seen.clone()); } }
     }
 }
 
-fn turn(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [bool]) {
+fn turn(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, cs: Range<usize>, limit: f32, fresh: &mut [Range<usize>]) {
     let (rows, cols) = (rest.0.len(), rest.1.len());
     assert!(src.len() == rows * cols && dst.len() == rows * cols && rs.end <= rows && cs.end <= cols && fresh.len() == rows);
     let (r4, c4) = (rs.start + rs.len() / 4 * 4, cs.start + cs.len() / 4 * 4);
@@ -198,7 +223,7 @@ fn turn(src: &[f32], dst: &mut [f32], rest: (&[f32], &[f32]), rs: Range<usize>, 
     let mut one = |r: usize, c: usize| {
         let cost = src[r * cols + c] + BEND;
         let slot = &mut dst[c * rows + r];
-        if cost < *slot && cost + rest.0[r] + rest.1[c] < limit { *slot = cost; fresh[r] = true; }
+        if cost < *slot && cost + rest.0[r] + rest.1[c] < limit { *slot = cost; join(&mut fresh[r], c..c + 1); }
     };
     for r in rs.start..r4 { for c in c4..cs.end { one(r, c); } }
     for r in r4..rs.end { for c in cs.clone() { one(r, c); } }
@@ -235,7 +260,7 @@ fn find(values: &[f64], v: f64) -> usize { values.partition_point(|x| *x < v).mi
 fn band(values: &[f64], lo: f64, hi: f64) -> Range<usize> { let start = values.partition_point(|v| *v <= lo); start..values.partition_point(|v| *v < hi).max(start) }
 
 impl<'a> Grid<'a> {
-    fn new(q: &'a Request, p: &'a Plan, tracks: usize, edged: bool, seats: Vec<Seat>, paths: &[Path]) -> Self {
+    fn new(q: &'a Request, p: &'a Plan, (tracks, edged, team): (usize, bool, Team), seats: Vec<Seat>, paths: &[Path]) -> Self {
         let extra = || seats.iter().flat_map(|s| {
             let z = s.rect.grown(LABEL_CLEAR);
             let (near, far) = if edged { ((z.x, z.y), (z.x + z.w, z.y + z.h)) } else { s.spine };
@@ -246,7 +271,7 @@ impl<'a> Grid<'a> {
         let n = nx * ny;
         let mut g = Grid { p, seats, spines: HashMap::new(), nx, ny, xs, ys, blocked: vec![false; n], fence: vec![0; n], fixed_h: vec![0.0; n], fixed_v: vec![0.0; n],
             seg_h: vec![0; n], seg_v: vec![0; n], use_h: vec![0; n], use_v: vec![0; n], step_h: vec![INF; n], step_v: vec![INF; n], enter_h: vec![0.0; n], enter_v: vec![0.0; n],
-            ports: HashMap::new(), h: vec![INF; n], v: vec![INF; n] };
+            ports: HashMap::new(), team, lanes: (0..team.lanes).map(|_| Mutex::new(Lane { field: Field { h: vec![INF; n], v: vec![INF; n] }, enter_h: vec![], enter_v: vec![] })).collect() };
         for r in &p.nodes { for i in band(&g.xs, r.x - 12.0, r.x + r.w + 12.0) { for j in band(&g.ys, r.y - STUB, r.y + r.h + STUB) { g.blocked[i * ny + j] = true; } } }
         g.fix();
         for s in &g.seats {
@@ -311,9 +336,20 @@ impl<'a> Grid<'a> {
     }
     fn price_enter(&mut self, i: usize, j: usize) {
         let (a, b) = (self.hi((i, j)), self.vi((i, j)));
-        let wall = self.blocked[a] || self.fence[a] > 0;
-        self.enter_h[a] = if wall { INF } else if self.use_v[a] > 0 { EDGE_CROSS } else { 0.0 };
-        self.enter_v[b] = if wall { INF } else if self.use_h[a] > 0 { EDGE_CROSS } else { 0.0 };
+        (self.enter_h[a], self.enter_v[b]) = self.entry(None, (i, j));
+    }
+    fn entry(&self, own: Option<&Zone>, c: Cell) -> (f32, f32) {
+        let a = self.hi(c);
+        if self.shut(own, c) { return (INF, INF); }
+        (if self.use_v[a] > 0 { EDGE_CROSS } else { 0.0 }, if self.use_h[a] > 0 { EDGE_CROSS } else { 0.0 })
+    }
+    fn shut(&self, own: Option<&Zone>, c: Cell) -> bool {
+        let a = self.hi(c);
+        self.blocked[a] || self.fence[a] > own.is_some_and(|z| z.0.contains(&c.0) && z.1.contains(&c.1)) as i16
+    }
+    fn zone(&self, k: usize) -> Option<Zone> {
+        let z = self.seats.iter().find(|s| s.edge == k)?.rect.grown(LABEL_CLEAR);
+        Some((band(&self.xs, z.x, z.x + z.w), band(&self.ys, z.y, z.y + z.h)))
     }
     fn put(&mut self, k: usize, path: &Path, sign: i16) {
         for w in path.cells.windows(2) {
@@ -349,39 +385,39 @@ impl<'a> Grid<'a> {
         if v < t.lo || v > t.hi || (strict && !self.apart(t, v)) || !self.stub_clear(k, t, v) { return None; }
         Some((STUB + 0.3 * (v - t.center).abs()) as f32 + if self.taken(t, v, 32.0) { 1000.0 } else { 0.0 })
     }
-    fn doors(&self, k: usize, t: &Terminal, strict: bool) -> Vec<Door> {
+    fn doors(&self, k: usize, t: &Terminal, strict: bool, own: Option<&Zone>) -> Vec<Door> {
         let line = if t.upright() { find(&self.ys, t.line) } else { find(&self.xs, t.line) };
         let span = if t.upright() { &self.xs } else { &self.ys };
         (0..span.len()).filter_map(|n| {
             let c = if t.upright() { (n, line) } else { (line, n) };
             let cost = self.port_cost(k, t, span[n], strict)?;
-            let a = self.hi(c);
-            (!self.blocked[a] && self.fence[a] <= 0).then_some((c.0, c.1, span[n], cost))
+            (!self.shut(own, c)).then_some((c.0, c.1, span[n], cost))
         }).collect()
     }
     fn price(&self, k: usize, path: &Path) -> f32 {
         let (from, to) = self.p.ends[k];
         let (Some(a), Some(b)) = (self.port_cost(k, &from, path.from, true), self.port_cost(k, &to, path.to, true)) else { return INF };
-        a + b + self.stretch(&path.cells, from.upright(), to.upright())
+        a + b + self.stretch(self.zone(k).as_ref(), &path.cells, from.upright(), to.upright())
     }
-    fn stretch(&self, cells: &[Cell], start_up: bool, goal_up: bool) -> f32 {
+    fn stretch(&self, own: Option<&Zone>, cells: &[Cell], start_up: bool, goal_up: bool) -> f32 {
         let (mut cost, mut flat) = (0.0, !start_up);
         for w in cells.windows(2) {
             let ((i0, j0), (i1, j1)) = (w[0], w[1]);
             let level = j0 == j1;
             if level != flat { cost += BEND; flat = level; }
-            cost += if level { self.step_h[self.hi((i0.min(i1), j0))] + self.enter_h[self.hi(w[1])] } else { self.step_v[self.vi((i0, j0.min(j1)))] + self.enter_v[self.vi(w[1])] };
+            let (enter_h, enter_v) = self.entry(own, w[1]);
+            cost += if level { self.step_h[self.hi((i0.min(i1), j0))] + enter_h } else { self.step_v[self.vi((i0, j0.min(j1)))] + enter_v };
         }
         if flat == goal_up { cost += BEND; }
         cost
     }
-    fn halves(&self, k: usize, path: &Path, spine: &[Cell], up: bool) -> (f32, f32) {
+    fn halves(&self, k: usize, own: Option<&Zone>, path: &Path, spine: &[Cell], up: bool) -> (f32, f32) {
         let (from, to) = self.p.ends[k];
         let Some(at) = path.cells.windows(spine.len()).position(|w| w == spine) else { return (INF, INF) };
         let (Some(a), Some(b)) = (self.port_cost(k, &from, path.from, true), self.port_cost(k, &to, path.to, true)) else { return (INF, INF) };
-        (a + self.stretch(&path.cells[..=at], from.upright(), up) + 0.5, b + self.stretch(&path.cells[at + spine.len() - 1..], up, to.upright()) + 0.5)
+        (a + self.stretch(own, &path.cells[..=at], from.upright(), up) + 0.5, b + self.stretch(own, &path.cells[at + spine.len() - 1..], up, to.upright()) + 0.5)
     }
-    fn search(&mut self, mut starts: Vec<Door>, start_up: bool, mut goals: Vec<Door>, goal_up: bool, bound: f32) -> Option<(Vec<Cell>, f64, f64)> {
+    fn search(&self, Field { h, v }: &mut Field, (enter_h, enter_v): (&[f32], &[f32]), mut starts: Vec<Door>, start_up: bool, mut goals: Vec<Door>, goal_up: bool, bound: f32) -> Option<(Vec<Cell>, f64, f64)> {
         if starts.is_empty() || goals.is_empty() { return None; }
         let (nx, ny) = (self.nx, self.ny);
         let least = |d: &[Door]| d.iter().map(|d| d.3).fold(INF, f32::min);
@@ -398,33 +434,34 @@ impl<'a> Grid<'a> {
         goals.retain(|d| is.contains(&d.0) && js.contains(&d.1));
         if starts.is_empty() || goals.is_empty() { return None; }
         let (wide, tall) = (is.start.saturating_sub(1)..(is.end + 1).min(nx), js.start.saturating_sub(1)..(js.end + 1).min(ny));
-        for i in wide.clone() { self.h[i * ny + tall.start..i * ny + tall.end].fill(INF); }
-        for j in tall { self.v[j * nx + wide.start..j * nx + wide.end].fill(INF); }
-        let (mut fresh_i, mut fresh_j) = (vec![false; nx], vec![false; ny]);
+        for i in wide.clone() { h[i * ny + tall.start..i * ny + tall.end].fill(INF); }
+        for j in tall { v[j * nx + wide.start..j * nx + wide.end].fill(INF); }
+        let (mut fresh_i, mut fresh_j) = (vec![0..0; nx], vec![0..0; ny]);
         for &(i, j, _, c) in &starts {
             let (a, b) = (self.hi((i, j)), self.vi((i, j)));
-            if start_up { self.v[b] = c; self.h[a] = c + BEND; } else { self.h[a] = c; self.v[b] = c + BEND; }
-            fresh_i[i] = true; fresh_j[j] = true;
+            if start_up { v[b] = c; h[a] = c + BEND; } else { h[a] = c; v[b] = c + BEND; }
+            join(&mut fresh_i[i], j..j + 1);
+            join(&mut fresh_j[j], i..i + 1);
         }
         let mut best: (f32, usize, bool) = (INF, 0, false);
         loop {
             let limit = best.0.min(bound);
-            for span in runs(&mut fresh_j) {
-                sweep(&mut self.h, &self.step_h, &self.enter_h, ny, is.clone(), span.clone());
-                turn(&self.h, &mut self.v, (&to_i, &to_j), is.clone(), span, limit, &mut fresh_i);
+            for (span, seeds) in runs(&mut fresh_j) {
+                let reached = sweep(h, &self.step_h, enter_h, ny, is.clone(), span.clone(), seeds);
+                turn(h, v, (&to_i, &to_j), reached, span, limit, &mut fresh_i);
             }
-            for span in runs(&mut fresh_i) {
-                sweep(&mut self.v, &self.step_v, &self.enter_v, nx, js.clone(), span.clone());
-                turn(&self.v, &mut self.h, (&to_j, &to_i), js.clone(), span, limit, &mut fresh_j);
+            for (span, seeds) in runs(&mut fresh_i) {
+                let reached = sweep(v, &self.step_v, enter_v, nx, js.clone(), span.clone(), seeds);
+                turn(v, h, (&to_j, &to_i), reached, span, limit, &mut fresh_j);
             }
             best = (INF, 0, false);
             for (n, &(i, j, _, c)) in goals.iter().enumerate() {
-                let a = self.h[self.hi((i, j))] + c + if goal_up { BEND } else { 0.0 };
-                let b = self.v[self.vi((i, j))] + c + if goal_up { 0.0 } else { BEND };
+                let a = h[self.hi((i, j))] + c + if goal_up { BEND } else { 0.0 };
+                let b = v[self.vi((i, j))] + c + if goal_up { 0.0 } else { BEND };
                 if a < best.0 { best = (a, n, true); }
                 if b < best.0 { best = (b, n, false); }
             }
-            if !fresh_j.contains(&true) { break; }
+            if fresh_j.iter().all(|seeds| seeds.start >= seeds.end) { break; }
         }
         if best.0 == INF { return None; }
         let (mut i, mut j, to_v, _) = goals[best.1];
@@ -432,84 +469,111 @@ impl<'a> Grid<'a> {
         let mut cells = vec![(i, j)];
         let from_v = loop {
             let (a, b) = (self.hi((i, j)), self.vi((i, j)));
-            let cost = if flat { self.h[a] } else { self.v[b] };
+            let cost = if flat { h[a] } else { v[b] };
             if flat != start_up { if let Some(s) = starts.iter().find(|s| s.0 == i && s.1 == j && s.3 == cost) { break s.2; } }
             if flat {
-                if i > 0 && self.h[a - ny] + self.step_h[a - ny] + self.enter_h[a] == cost { i -= 1; }
-                else if i + 1 < nx && self.h[a + ny] + self.step_h[a] + self.enter_h[a] == cost { i += 1; }
-                else { assert!(self.v[b] + BEND == cost, "broken trace"); flat = false; continue; }
+                if i > 0 && h[a - ny] + self.step_h[a - ny] + enter_h[a] == cost { i -= 1; }
+                else if i + 1 < nx && h[a + ny] + self.step_h[a] + enter_h[a] == cost { i += 1; }
+                else { assert!(v[b] + BEND == cost, "broken trace"); flat = false; continue; }
             } else {
-                if j > 0 && self.v[b - nx] + self.step_v[b - nx] + self.enter_v[b] == cost { j -= 1; }
-                else if j + 1 < ny && self.v[b + nx] + self.step_v[b] + self.enter_v[b] == cost { j += 1; }
-                else { assert!(self.h[a] + BEND == cost, "broken trace"); flat = true; continue; }
+                if j > 0 && v[b - nx] + self.step_v[b - nx] + enter_v[b] == cost { j -= 1; }
+                else if j + 1 < ny && v[b + nx] + self.step_v[b] + enter_v[b] == cost { j += 1; }
+                else { assert!(h[a] + BEND == cost, "broken trace"); flat = true; continue; }
             }
             cells.push((i, j));
         };
         cells.reverse();
         Some((cells, from_v, to_v))
     }
-    fn open(&mut self, k: usize, by: i16) {
-        let Some(s) = self.seats.iter().find(|s| s.edge == k) else { return };
-        let z = s.rect.grown(LABEL_CLEAR);
-        let (is, js) = (band(&self.xs, z.x, z.x + z.w), band(&self.ys, z.y, z.y + z.h));
-        for i in is { for j in js.clone() { let a = self.hi((i, j)); self.fence[a] += by; self.price_enter(i, j); } }
+    fn path(&self, (cells, from, to): (Vec<Cell>, f64, f64)) -> Path {
+        Path { corners: simplify(cells.iter().map(|c| self.point(*c))), cells, from, to }
     }
-    fn bar(&mut self, cells: &[Cell], shut: bool) {
-        for &(i, j) in cells {
-            if shut { let (a, b) = (self.hi((i, j)), self.vi((i, j))); self.enter_h[a] = INF; self.enter_v[b] = INF; } else { self.price_enter(i, j); }
-        }
+    fn lane(&self) -> MutexGuard<'_, Lane> {
+        self.lanes.iter().find_map(|lane| lane.try_lock().ok()).unwrap_or_else(|| self.lanes[0].lock().unwrap())
     }
-    fn route(&mut self, k: usize, old: Option<&Path>) -> Result<Path, Fail> {
+    fn seek(&self, k: usize, old: Option<&Path>) -> Option<Path> {
         let (from, to) = self.p.ends[k];
-        let found = match self.spines.get(&k).cloned() {
-            None => {
-                let bound = old.map_or(INF, |path| self.price(k, path)) + 0.5;
-                let (starts, goals) = (self.doors(k, &from, true), self.doors(k, &to, true));
-                self.search(starts, from.upright(), goals, to.upright(), bound)
-            }
-            Some(spine) => {
-                self.open(k, -1);
-                let up = spine.len() > 1 && spine[0].0 == spine[1].0;
-                let (a, z) = (spine[0], spine[spine.len() - 1]);
-                let (starts, goals) = (self.doors(k, &from, true), self.doors(k, &to, true));
-                let (near, far) = old.map_or((INF, INF), |path| self.halves(k, path, &spine, up));
-                self.bar(&spine[1..], true);
-                self.bar(&[a], false);
-                let e = self.hi(a);
-                if self.enter_h[e] == INF && !self.blocked[e] { let v = self.vi(a); self.enter_h[e] = 0.0; self.enter_v[v] = 0.0; }
-                let head = self.search(starts, from.upright(), vec![(a.0, a.1, 0.0, 0.0)], up, near);
-                self.bar(&spine[1..], false);
-                self.bar(&spine[..spine.len() - 1], true);
-                let tail = if head.is_some() { self.search(vec![(z.0, z.1, 0.0, 0.0)], up, goals, to.upright(), far) } else { None };
-                self.bar(&spine, false);
-                self.open(k, 1);
-                match (head, tail) {
-                    (Some((mut cells, from_v, _)), Some((rest, _, to_v))) => { cells.extend(&spine[1..]); cells.extend(&rest[1..]); Some((cells, from_v, to_v)) }
-                    _ => None,
-                }
-            }
+        let own = self.zone(k);
+        let own = own.as_ref();
+        let (starts, goals) = (self.doors(k, &from, true, own), self.doors(k, &to, true, own));
+        let mut lane = self.lane();
+        let Lane { field, enter_h, enter_v } = &mut *lane;
+        let Some(spine) = self.spines.get(&k) else {
+            let bound = old.map_or(INF, |path| self.price(k, path)) + 0.5;
+            return self.search(field, (&self.enter_h, &self.enter_v), starts, from.upright(), goals, to.upright(), bound).map(|found| self.path(found));
         };
-        if let Some((cells, from, to)) = found { return Ok(Path { corners: simplify(cells.iter().map(|c| self.point(*c))), cells, from, to }); }
+        let up = spine.len() > 1 && spine[0].0 == spine[1].0;
+        let (a, z) = (spine[0], spine[spine.len() - 1]);
+        let (near, far) = old.map_or((INF, INF), |path| self.halves(k, own, path, spine, up));
+        enter_h.clone_from(&self.enter_h);
+        enter_v.clone_from(&self.enter_v);
+        let mut set = |c: Cell, (h, v): (f32, f32)| { enter_h[self.hi(c)] = h; enter_v[self.vi(c)] = v; };
+        let (is, js) = own?;
+        for i in is.clone() { for j in js.clone() { set((i, j), self.entry(own, (i, j))); } }
+        let door = self.entry(own, a);
+        set(a, if door.0 == INF && !self.blocked[self.hi(a)] { (0.0, 0.0) } else { door });
+        for c in &spine[1..] { set(*c, (INF, INF)); }
+        let (mut cells, from_v, _) = self.search(field, (enter_h, enter_v), starts, from.upright(), vec![(a.0, a.1, 0.0, 0.0)], up, near)?;
+        let mut set = |c: Cell, (h, v): (f32, f32)| { enter_h[self.hi(c)] = h; enter_v[self.vi(c)] = v; };
+        for c in &spine[..spine.len() - 1] { set(*c, (INF, INF)); }
+        set(z, self.entry(own, z));
+        let (rest, _, to_v) = self.search(field, (enter_h, enter_v), vec![(z.0, z.1, 0.0, 0.0)], up, goals, to.upright(), far)?;
+        cells.extend(&spine[1..]);
+        cells.extend(&rest[1..]);
+        Some(self.path((cells, from_v, to_v)))
+    }
+    fn first(&mut self, paths: &mut [Option<Path>], order: &[usize]) -> Result<(), Fail> {
+        let mut queue: Vec<(usize, Option<Path>)> = order.iter().map(|k| (*k, None)).collect();
+        while !queue.is_empty() {
+            let (mut asked, mut rest, mut held): (Vec<_>, Vec<_>, Vec<Cell>) = (vec![], vec![], vec![]);
+            for (k, guess) in queue {
+                let keys = [self.p.ends[k].0.key(), self.p.ends[k].1.key()];
+                if asked.len() < self.team.batch && !keys.iter().any(|key| held.contains(key)) { held.extend(keys); asked.push((k, guess)); } else { rest.push((k, guess)); }
+            }
+            let found = spread(asked.len(), self.lanes.len(), |n| {
+                let (k, guess) = &asked[n];
+                self.seek(*k, guess.as_ref()).map(|path| { let cost = self.price(*k, &path); (path, cost) })
+            });
+            let mut late = vec![];
+            for (n, ((k, _), found)) in asked.into_iter().zip(found).enumerate() {
+                let next = match found {
+                    Some((path, cost)) if n == 0 || self.price(k, &path) <= cost + self.team.slack => path,
+                    Some((path, _)) => { late.push((k, Some(path))); continue; }
+                    None if n > 0 => { late.push((k, None)); continue; }
+                    None => return Err(self.lost(k)),
+                };
+                self.put(k, &next, 1);
+                paths[k] = Some(next);
+            }
+            late.extend(rest);
+            queue = late;
+        }
+        Ok(())
+    }
+    fn lost(&self, k: usize) -> Fail {
+        let (from, to) = self.p.ends[k];
         for t in [from, to] {
             let span = if t.upright() { &self.xs } else { &self.ys };
             let free: Vec<f64> = span.iter().copied().filter(|v| *v >= t.lo && *v <= t.hi && self.apart(&t, *v)).collect();
-            if free.is_empty() { return Err(Fail::Crowded(t.key())); }
-            if !free.iter().any(|v| self.stub_clear(k, &t, *v)) { return Err(Fail::Obstructed(exit(&t), t.key())); }
+            if free.is_empty() { return Fail::Crowded(t.key()); }
+            if !free.iter().any(|v| self.stub_clear(k, &t, *v)) { return Fail::Obstructed(exit(&t), t.key()); }
         }
-        let (starts, goals) = (self.doors(k, &from, false), self.doors(k, &to, false));
-        let Some((_, from_v, to_v)) = self.search(starts, from.upright(), goals, to.upright(), INF) else { return Err(Fail::Lost(k)) };
+        let (starts, goals) = (self.doors(k, &from, false, None), self.doors(k, &to, false, None));
+        let mut lane = self.lane();
+        let Some((_, from_v, to_v)) = self.search(&mut lane.field, (&self.enter_h, &self.enter_v), starts, from.upright(), goals, to.upright(), INF) else { return Fail::Lost(k) };
         for (t, v) in [(from, from_v), (to, to_v)] {
-            if !self.apart(&t, v) { return Err(if self.seats.is_empty() { Fail::Crowded(t.key()) } else { Fail::Obstructed(exit(&t), t.key()) }); }
+            if !self.apart(&t, v) { return if self.seats.is_empty() { Fail::Crowded(t.key()) } else { Fail::Obstructed(exit(&t), t.key()) }; }
         }
-        Err(Fail::Lost(k))
+        Fail::Lost(k)
     }
-    fn run(&mut self, paths: &mut [Option<Path>], order: &[usize], passes: usize, stop: &impl Fn() -> bool) -> Result<(), Fail> {
-        for _ in 0..passes {
+    fn run(&mut self, paths: &mut [Option<Path>], order: &[usize], passes: usize) -> Result<(), Fail> {
+        let fresh = passes > 0 && order.iter().all(|k| paths[*k].is_none());
+        if fresh { self.first(paths, order)?; }
+        for _ in fresh as usize..passes {
             for &k in order {
-                if stop() { return Err(Fail::Stopped); }
                 let old = paths[k].take();
                 if let Some(path) = &old { self.put(k, path, -1); }
-                let next = match (self.route(k, old.as_ref()), old) {
+                let next = match (self.seek(k, old.as_ref()).ok_or_else(|| self.lost(k)), old) {
                     (Ok(path), _) => path,
                     (Err(Fail::Crowded(_) | Fail::Obstructed(..)), Some(old)) => old,
                     (Err(fail), _) => return Err(fail),
@@ -754,18 +818,20 @@ fn seat_for(k: usize, size: (f64, f64), routes: &[Vec<P>], g: &Ground, seats: &[
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Setting { pub tracks: usize, pub long: bool, pub edged: bool, pub first: usize, pub moved: usize, pub polish: bool }
+pub struct Setting { pub tracks: usize, pub long: bool, pub edged: bool, pub first: usize, pub moved: usize, pub polish: bool, pub team: Team }
+
+#[derive(Clone, Copy, Debug)]
+pub struct Team { pub lanes: usize, pub batch: usize, pub slack: f32 }
 
 pub struct Drawing { pub routes: Vec<Vec<P>>, pub labels: Vec<Option<R>> }
 
-pub enum Trouble { Crowded(Cell), Cramped(usize), Stopped }
+pub enum Trouble { Crowded(Cell), Cramped(usize) }
 
 impl From<Fail> for Trouble {
     fn from(fail: Fail) -> Trouble {
         match fail {
             Fail::Crowded(at) | Fail::Obstructed(_, at) => Trouble::Crowded(at),
             Fail::Lost(edge) => Trouble::Cramped(edge),
-            Fail::Stopped => Trouble::Stopped,
         }
     }
 }
@@ -777,13 +843,13 @@ fn carried(g: &Grid, path: Path) -> Path {
     Path { cells, ..path }
 }
 
-pub fn draw(q: &Request, p: &Plan, setting: Setting, stop: impl Fn() -> bool) -> Result<Drawing, Trouble> {
+pub fn draw(q: &Request, p: &Plan, setting: Setting) -> Result<Drawing, Trouble> {
     if q.edges.is_empty() { return Ok(Drawing { routes: vec![], labels: vec![] }); }
-    let Setting { tracks, long, edged, first, moved, polish } = setting;
+    let Setting { tracks, long, edged, first, moved, polish, team } = setting;
     let order: Vec<usize> = if long { p.short.iter().rev().copied().collect() } else { p.short.clone() };
     let mut paths: Vec<Option<Path>> = vec![None; q.edges.len()];
-    let mut grid = Grid::new(q, p, tracks, edged, vec![], &[]);
-    grid.run(&mut paths, &order, first, &stop)?;
+    let mut grid = Grid::new(q, p, (tracks, edged, team), vec![], &[]);
+    grid.run(&mut paths, &order, first)?;
     let mut routes = grid.drawn(&paths);
     let mut ground = Ground { obstacles: p.nodes.iter().chain(&p.headers).copied().collect(), borders: vec![], exits: vec![] };
     for f in &p.frames {
@@ -795,7 +861,7 @@ pub fn draw(q: &Request, p: &Plan, setting: Setting, stop: impl Fn() -> bool) ->
     for _ in 0..200 {
         let (labels, crowded) = place(q, &routes, &ground, &seats);
         if crowded.is_empty() && settled {
-            if polish && !seats.is_empty() && grid.run(&mut paths, &p.short, 1, &stop).is_ok() {
+            if polish && !seats.is_empty() && grid.run(&mut paths, &p.short, 1).is_ok() {
                 let better = grid.drawn(&paths);
                 if route_cost(&better) < route_cost(&routes) {
                     let (shifted, crowded) = place(q, &better, &ground, &seats);
@@ -814,12 +880,12 @@ pub fn draw(q: &Request, p: &Plan, setting: Setting, stop: impl Fn() -> bool) ->
             }
         }
         let kept: Vec<Path> = paths.iter().flatten().cloned().collect();
-        let mut next = Grid::new(q, p, tracks, edged, seats.clone(), &kept);
+        let mut next = Grid::new(q, p, (tracks, edged, team), seats.clone(), &kept);
         let mut trial: Vec<Option<Path>> = kept.into_iter().map(|path| Some(carried(&next, path))).collect();
         let stale: Vec<usize> = p.short.iter().copied().filter(|k| !trial[*k].as_ref().is_some_and(|path| next.stays(*k, path))).collect();
         for k in &stale { trial[*k] = None; }
         for (k, path) in trial.iter().enumerate() { if let Some(path) = path { next.put(k, path, 1); } }
-        match next.run(&mut trial, &stale, moved, &stop) {
+        match next.run(&mut trial, &stale, moved) {
             Ok(()) => { paths = trial; routes = next.drawn(&paths); settled = true; grid = next; }
             Err(Fail::Obstructed(exit, at)) => {
                 let count = seats.len();

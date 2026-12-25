@@ -572,7 +572,23 @@ const placedEdge = (decor: SceneEdgeDecor, index: number, pts: Point[], labelRec
 
 const onCurrentSide = (patch: ScenePatch | null): boolean => patch !== "removed" && patch !== "before";
 
-export async function decorateC4(
+const layoutUnderWay = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+async function c4Icons(diagram: C4Diagram): Promise<ReadonlyMap<string, string>> {
+  const chosen = diagram.nodes.map((n) => ({ id: n.id, icon: nodeIcon(n, KIND_META[n.kind].notation) }));
+  const loaded = await loadIcons(chosen.map((item) => item.icon), ICON_SIZE);
+  return new Map(chosen.flatMap(({ id, icon }) => {
+    const svg = loaded.get(icon.url);
+    return svg === undefined ? [] : [[id, svg] as const];
+  }));
+}
+
+function withIcons(scene: SpatialScene, icons: ReadonlyMap<string, string>): SpatialScene {
+  const dressed = <T extends { readonly id: string; readonly iconSvg: string | null }>(part: T): T => ({ ...part, iconSvg: icons.get(part.id) ?? null });
+  return { ...scene, frames: scene.frames.map(dressed), nodes: scene.nodes.map(dressed) };
+}
+
+function decorateC4(
   locale: Locale,
   diagram: C4Diagram,
   structure: Structure,
@@ -580,7 +596,7 @@ export async function decorateC4(
   hitNodes: Readonly<Record<string, string>>,
   hitEdges: readonly string[],
   options: C4SceneOptions,
-): Promise<C4Decor> {
+): C4Decor {
   const text = SCENE_TEXT[locale];
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const groupNameById = new Map(diagram.groups.map((g) => [g.id, g.name]));
@@ -598,13 +614,6 @@ export async function decorateC4(
         .map((n) => (tagsById.get(n.id) ?? []).map((t) => `#${t}`).join(" ")),
     ),
   ].sort();
-  const nodeIcons = diagram.nodes.map((n) => ({
-    id: n.id,
-    icon: nodeIcon(n, KIND_META[n.kind].notation),
-  }));
-  const loadedIcons = await loadIcons(nodeIcons.map((item) => item.icon), ICON_SIZE);
-  const iconById = new Map(nodeIcons.map((item) => [item.id, loadedIcons.get(item.icon.url) ?? null]));
-
   const view = structure.views.find((v) => v.id === diagram.view);
   const stepUpTarget = options.parentViewId !== undefined ? options.parentViewId : parentViewOf(structure, view);
   const relationsById = new Map(structure.relations.map((r) => [r.id, r]));
@@ -629,7 +638,7 @@ export async function decorateC4(
         technology: node.technology,
         tags,
         description: node.description,
-        iconSvg: iconById.get(node.id) ?? null,
+        iconSvg: null,
         untrusted: tags.includes("untrusted"),
         tintIndex: tags.length > 0 && tagKeys.includes(tagKey) ? tagKeys.indexOf(tagKey) : null,
         stepUpViewId: isViewRoot ? stepUpTarget : null,
@@ -660,7 +669,7 @@ export async function decorateC4(
           : typeof metaGroup === "string"
             ? metaGroup
             : null,
-      iconSvg: iconById.get(node.id) ?? null,
+      iconSvg: null,
       drillViewId,
       primaryOpenId: drillViewId ?? (contractModule !== null ? `contract:${contractModule}` : (drill?.diagram ?? null)),
       childCount: el?.children.length ?? 0,
@@ -918,7 +927,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
   };
 }
 
-export async function planC4Scene(
+export async function projectC4Scene(
   locale: Locale,
   diagram: C4Diagram,
   structure: Structure,
@@ -926,12 +935,10 @@ export async function planC4Scene(
   hitNodes: Readonly<Record<string, string>>,
   hitEdges: readonly string[],
   options: C4SceneOptions,
-): Promise<C4Plan> {
-  return c4TrivialPlan(diagram, await decorateC4(locale, diagram, structure, drills, hitNodes, hitEdges, options));
-}
-
-export async function projectC4Scene(...of: Parameters<typeof planC4Scene>): Promise<SpatialScene> {
-  return placeC4(of[0], await planC4Scene(...of));
+): Promise<SpatialScene> {
+  const placing = placeC4(locale, c4TrivialPlan(diagram, decorateC4(locale, diagram, structure, drills, hitNodes, hitEdges, options)));
+  const [scene, icons] = await Promise.all([placing, layoutUnderWay().then(() => c4Icons(diagram))]);
+  return withIcons(scene, icons);
 }
 
 export function decorateLayers(

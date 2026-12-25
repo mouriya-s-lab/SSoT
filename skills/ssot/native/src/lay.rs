@@ -1,20 +1,46 @@
 use crate::estimate::fit_penalty;
 use crate::place::{ranked_many, spread, Placement, Search};
-use crate::route::{draw, plan, route_cost, Drawing, Plan, Request, Setting, Trouble, P, R};
+use crate::route::{draw, plan, route_cost, Drawing, Plan, Request, Setting, Team, Trouble, P, R};
 use serde_json::{json, Map, Value};
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Mutex;
 
 const FACES: [&str; 4] = ["top", "right", "bottom", "left"];
 const RANKS: usize = 4;
 const LARGE: usize = 100;
-const SETTINGS: [Setting; 2] = [
-    Setting { tracks: 3, long: false, edged: true, first: 2, moved: 1, polish: true },
-    Setting { tracks: 3, long: true, edged: false, first: 1, moved: 1, polish: false },
-];
+const ALONE: Team = Team { lanes: 1, batch: 1, slack: 0.0 };
+const TOGETHER: Team = Team { lanes: 8, batch: 8, slack: 680.0 };
+const NEAT: Setting = Setting { tracks: 3, long: false, edged: true, first: 2, moved: 1, polish: true, team: ALONE };
+const SMALL: [Setting; 2] = [NEAT, Setting { tracks: 3, long: true, edged: false, first: 1, moved: 1, polish: false, team: ALONE }];
+const BIG: [Setting; 2] = [Setting { tracks: 2, long: false, edged: true, first: 1, moved: 1, polish: false, team: TOGETHER }, Setting { polish: false, ..NEAT }];
 
-struct Candidate { view: usize, placement: Placement, request: Request, plan: Plan, fit: f64 }
+struct Candidate { placement: Placement, request: Request, plan: Plan, fit: f64 }
+
+#[derive(Clone, Copy)]
+enum Job { Ladder(usize), Trial(usize, usize, Setting) }
+
+type Trials = Vec<(usize, Result<(f64, Drawing), Trouble>)>;
+
+pub struct Laying { answers: Receiver<String>, held: Option<String> }
+
+impl Laying {
+    pub fn start(asked: Vec<u8>) -> Laying {
+        let (sender, answers) = channel();
+        std::thread::spawn(move || lay(&asked, &|view, answer| { let _ = sender.send(json!({ "view": view, "answer": answer }).to_string()); }));
+        Laying { answers, held: None }
+    }
+    pub fn ready(&mut self) -> bool {
+        if self.held.is_some() { return true; }
+        match self.answers.try_recv() {
+            Ok(answer) => { self.held = Some(answer); true }
+            Err(TryRecvError::Disconnected) => true,
+            Err(TryRecvError::Empty) => false,
+        }
+    }
+    pub fn next(&mut self) -> Option<String> { self.held.take() }
+}
 
 fn number(value: &Value) -> Result<f64, String> {
     value.as_f64().ok_or_else(|| format!("不是数字：{value}"))
@@ -52,66 +78,69 @@ fn seated(candidate: &Candidate, drawing: &Drawing) -> Value {
     json!({ "kind": "seated", "rects": rects, "routes": routes, "labels": labels })
 }
 
-fn troubled(candidate: &Candidate, asked: &Value, trouble: &Trouble) -> Option<Value> {
-    Some(match trouble {
-        Trouble::Stopped => return None,
+fn troubled(candidate: &Candidate, asked: &Value, trouble: &Trouble) -> Value {
+    match trouble {
         Trouble::Cramped(edge) => json!({ "kind": "cramped", "edge": edge }),
         Trouble::Crowded(at) => {
             let (ends, length) = candidate.plan.crowding(&candidate.request, *at);
             json!({ "kind": "crowded", "node": asked["boxes"][at.0]["id"], "face": FACES[at.1], "ends": ends, "length": length })
         }
-    })
+    }
 }
 
 fn failed(reason: impl std::fmt::Display) -> Value {
     json!({ "kind": "failed", "reason": reason.to_string() })
 }
 
-pub fn lay(asked: &[u8]) -> String {
-    let asked: Vec<Value> = match serde_json::from_slice(asked) {
-        Ok(asked) => asked,
-        Err(error) => return Value::Array(vec![failed(error)]).to_string(),
-    };
-    let answers = std::panic::catch_unwind(|| answered(&asked)).unwrap_or_else(|_| asked.iter().map(|_| failed("排版程序内部出错，详情见错误输出")).collect());
-    Value::Array(answers).to_string()
+fn climbed(candidates: &[Candidate], asked: &Value) -> Value {
+    let mut trouble = None;
+    for (candidate, setting) in candidates.iter().flat_map(|candidate| BIG.iter().map(move |setting| (candidate, *setting))) {
+        match draw(&candidate.request, &candidate.plan, setting) {
+            Ok(drawing) => return seated(candidate, &drawing),
+            Err(found) => { trouble.get_or_insert_with(|| troubled(candidate, asked, &found)); }
+        }
+    }
+    trouble.unwrap_or_else(|| failed("没有可用的排版"))
 }
 
-fn answered(asked: &[Value]) -> Vec<Value> {
+fn chosen(candidates: &[Candidate], asked: &Value, mut trials: Trials) -> Value {
+    trials.sort_by_key(|(n, _)| *n);
+    let of = |n: usize| &candidates[n % candidates.len()];
+    let best = trials.iter().filter_map(|(n, result)| result.as_ref().ok().map(|(cost, drawing)| (cost, *n, drawing))).min_by(|a, b| a.0.total_cmp(b.0));
+    if let Some((_, n, drawing)) = best { return seated(of(n), drawing); }
+    trials.iter().find_map(|(n, result)| result.as_ref().err().map(|found| troubled(of(*n), asked, found))).unwrap_or_else(|| failed("没有可用的排版"))
+}
+
+fn lay(asked: &[u8], answer: &(impl Fn(usize, Value) + Sync)) {
+    let asked: Vec<Value> = serde_json::from_slice(asked).expect("排版请求读不出来");
     let search = Search::default();
     let graphs: Vec<&[Value]> = asked.iter().map(|a| items(&a["graphs"])).collect();
-    let mut answers: Vec<Option<Value>> = asked.iter().map(|_| None).collect();
-    let mut candidates: Vec<Candidate> = vec![];
-    for (view, ranked) in ranked_many(&graphs, &search).into_iter().enumerate() {
-        let ranked = match ranked {
-            Ok(ranked) => ranked,
-            Err(failure) => { answers[view] = Some(failed(failure)); continue; }
-        };
-        for scored in ranked.into_iter().take(RANKS) {
-            match request(&asked[view], &scored.placement) {
-                Ok(request) => candidates.push(Candidate { view, plan: plan(&request), fit: fit_penalty(&scored.placement), placement: scored.placement, request }),
-                Err(reason) => answers[view] = Some(failed(reason)),
-            }
+    let views: Vec<Result<Vec<Candidate>, String>> = ranked_many(&graphs, &search).into_iter().zip(&asked).map(|(ranked, asked)| {
+        ranked.map_err(|failure| failure.to_string())?.into_iter().take(RANKS).map(|scored| {
+            let request = request(asked, &scored.placement)?;
+            Ok(Candidate { plan: plan(&request), fit: fit_penalty(&scored.placement), placement: scored.placement, request })
+        }).collect()
+    }).collect();
+    let size = |view: usize| items(&asked[view]["edges"]).len();
+    let mut jobs: Vec<Job> = vec![];
+    for (view, found) in views.iter().enumerate() {
+        match found {
+            Err(reason) => answer(view, failed(reason)),
+            Ok(_) if size(view) > LARGE => jobs.push(Job::Ladder(view)),
+            Ok(candidates) => jobs.extend((0..SMALL.len() * candidates.len()).map(|n| Job::Trial(view, n, SMALL[n / candidates.len()]))),
         }
     }
-    let mut jobs: Vec<(usize, Setting)> = SETTINGS.iter().flat_map(|s| (0..candidates.len()).map(move |c| (c, *s))).collect();
-    jobs.sort_by_key(|(c, _)| (Reverse(candidates[*c].request.edges.len()), candidates[*c].view));
-    let first: Vec<AtomicUsize> = asked.iter().map(|_| AtomicUsize::new(usize::MAX)).collect();
-    let drawn = spread(jobs.len(), search.threads, |k| {
-        let (candidate, setting) = (&candidates[jobs[k].0], jobs[k].1);
-        let (done, large) = (&first[candidate.view], candidate.request.edges.len() > LARGE);
-        let drawing = draw(&candidate.request, &candidate.plan, Setting { polish: setting.polish && !large, ..setting }, || done.load(Ordering::Relaxed) < k)?;
-        if large { done.fetch_min(k, Ordering::Relaxed); }
-        Ok((route_cost(&drawing.routes) * candidate.fit, drawing))
+    jobs.sort_by_key(|job| Reverse(size(match job { Job::Ladder(view) | Job::Trial(view, ..) => *view })));
+    let trials: Vec<Mutex<Trials>> = asked.iter().map(|_| Mutex::new(vec![])).collect();
+    let candidates = |view: usize| views[view].as_deref().unwrap_or_default();
+    spread(jobs.len(), search.threads, |k| match jobs[k] {
+        Job::Ladder(view) => answer(view, climbed(candidates(view), &asked[view])),
+        Job::Trial(view, n, setting) => {
+            let candidate = &candidates(view)[n % candidates(view).len()];
+            let result = draw(&candidate.request, &candidate.plan, setting).map(|drawing| (route_cost(&drawing.routes) * candidate.fit, drawing));
+            let mut done = trials[view].lock().unwrap();
+            done.push((n, result));
+            if done.len() == SMALL.len() * candidates(view).len() { answer(view, chosen(candidates(view), &asked[view], std::mem::take(&mut done))); }
+        }
     });
-    let mut best: Vec<Option<(f64, Value)>> = asked.iter().map(|_| None).collect();
-    let mut trouble: Vec<Option<Value>> = asked.iter().map(|_| None).collect();
-    for (k, ((c, _), result)) in jobs.iter().zip(&drawn).enumerate() {
-        let candidate = &candidates[*c];
-        if k > first[candidate.view].load(Ordering::Relaxed) { continue; }
-        match result {
-            Ok((cost, drawing)) => if best[candidate.view].as_ref().map_or(true, |b| *cost < b.0) { best[candidate.view] = Some((*cost, seated(candidate, drawing))); },
-            Err(found) => if trouble[candidate.view].is_none() { trouble[candidate.view] = troubled(candidate, &asked[candidate.view], found); },
-        }
-    }
-    answers.into_iter().zip(best).zip(trouble).map(|((answer, best), trouble)| answer.or(best.map(|b| b.1)).or(trouble).unwrap_or_else(|| failed("没有可用的排版"))).collect()
 }

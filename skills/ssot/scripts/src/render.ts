@@ -43,29 +43,28 @@ export async function render(structure: string, output: string | null): Promise<
     if (output === null && exported === 0) rmSync(dir, { recursive: true, force: true });
   };
   process.once("exit", cleanupEmptyTemp);
-  let listed: Promise<void> = Promise.resolve();
+  mkdirSync(dir, { recursive: true });
+  const tag = nativeTag();
+  const outcomes = built.diagrams.map((diagram) => {
+    const target = join(dir, diagram.file);
+    const failure = diagram.scene.then((scene) => exportPng(tag, sceneDrawing({ ...diagram, scene }, "zh"), target)).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    return { id: diagram.id, target, failure };
+  });
   try {
-    mkdirSync(dir, { recursive: true });
-    const tag = nativeTag();
-    for await (const diagram of built.diagrams) {
-      const target = join(dir, diagram.file);
-      const failure = exportPng(tag, sceneDrawing(diagram, "zh"), target).then(
-        () => null,
-        (error: unknown) => (error instanceof Error ? error.message : String(error)),
-      );
-      listed = listed.then(async () => {
-        const reason = await failure;
-        if (reason === null) {
-          exported++;
-          console.log(`${target}\t${diagram.id}`);
-        } else {
-          failed++;
-          console.error(`没有导出 ${diagram.id} 的 PNG：${reason}`);
-        }
-      });
+    for (const { id, target, failure } of outcomes) {
+      const reason = await failure;
+      if (reason === null) {
+        exported++;
+        console.log(`${target}\t${id}`);
+      } else {
+        failed++;
+        console.error(`没有导出 ${id} 的 PNG：${reason}`);
+      }
     }
   } finally {
-    await listed;
     cleanupEmptyTemp();
     process.off("exit", cleanupEmptyTemp);
   }

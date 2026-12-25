@@ -23,7 +23,7 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { Drill } from "./render/drill";
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/labels";
-import { type C4Plan, type PoSummaryStatus, placeC4, planC4Scene, projectC4Scene, projectLayersScene } from "./render/scene";
+import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
 import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
 import { type WorkbenchWiringInput, buildWorkbenchModel } from "./render/workbench-model";
@@ -262,11 +262,11 @@ export interface RenderedC4Diagram {
   readonly c4Level: C4LevelTag;
   readonly title: string;
   readonly description: string;
-  readonly scene: SpatialScene;
+  readonly scene: Promise<SpatialScene>;
 }
 
 export type C4RenderBuild =
-  | { readonly kind: "ok"; readonly diagrams: AsyncIterable<RenderedC4Diagram>; readonly diagnostics: readonly Diagnostic[] }
+  | { readonly kind: "ok"; readonly diagrams: readonly RenderedC4Diagram[]; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
 async function readStructure(dir: string): Promise<C4Result> {
@@ -315,7 +315,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
   const emptyCounts = new Map<string, number>();
   const emptySeverities = new Map<string, Severity>();
   const links = new Links(s, owner);
-  async function planned(view: C4View): Promise<Omit<RenderedC4Diagram, "scene"> & { readonly plan: C4Plan }> {
+  function drawn(view: C4View): RenderedC4Diagram {
     switch (view.type) {
       case "element":
       case "deployment": {
@@ -326,14 +326,6 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
         const viewNodes = diagram.nodes.map((n) => n.id);
         const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
         const hits = computeHitIds(viewNodes, viewEdges);
-        const plan = await planC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
-          level,
-          parentViewId: pView,
-          contractFqns,
-          wiringCountByFqn: emptyCounts,
-          diagSeverityByFqn: emptySeverities,
-          verificationByFqn,
-        });
         return {
           id: view.id,
           file: `${view.id}.png`,
@@ -341,7 +333,14 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
           c4Level: level,
           title: diagram.title,
           description: diagram.description,
-          plan,
+          scene: projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
+            level,
+            parentViewId: pView,
+            contractFqns,
+            wiringCountByFqn: emptyCounts,
+            diagSeverityByFqn: emptySeverities,
+            verificationByFqn,
+          }),
         };
       }
       case "dynamic":
@@ -350,11 +349,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
         return assertNever(view.type);
     }
   }
-  async function* drawn(): AsyncGenerator<RenderedC4Diagram> {
-    const plans = await Promise.all(renderOrder(s.views).map(planned));
-    yield* await Promise.all(plans.map(async ({ plan, ...about }) => ({ ...about, scene: await placeC4(locale, plan) })));
-  }
-  return { kind: "ok", diagrams: drawn(), diagnostics: c4Diagnostics };
+  return { kind: "ok", diagrams: renderOrder(s.views).map(drawn), diagnostics: c4Diagnostics };
 }
 
 export async function buildSite(structure: string, locale: Locale): Promise<SiteBuild> {

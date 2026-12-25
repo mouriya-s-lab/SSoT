@@ -1,5 +1,5 @@
 import { assertNever } from "../diag";
-import { type LayBox, type LayEdge, type LayGraph, type LayHeader, type LayRequest, layGraphs } from "../native";
+import { type LayAnswer, type LayBox, type LayEdge, type LayGraph, type LayHeader, type LayRequest, layGraphs } from "../native";
 import type { C4Diagram, C4DiagramGroup, C4DiagramNode } from "./c4";
 import { type LayersDiagram, type LayerModule, TIER_ORDER } from "./layers";
 import { type Face, LABEL_CLEAR, PORT_PITCH, type Point, type Rect, portRoom } from "./route";
@@ -28,32 +28,68 @@ export interface Subject {
   readonly remedy: string;
 }
 
+type Seated = Extract<LayAnswer, { readonly kind: "seated" }>;
+
+export const LINE_APART = 4, SEEN_RUN = 8;
+
+function touchingLength(routes: Seated["routes"]): number {
+  const segments = routes.flatMap((route, edge) => route.slice(1).map((b, k) => {
+    const a = route[k]!, upright = a[0] === b[0];
+    const [at, from, to] = upright ? [a[0], a[1], b[1]] : [a[1], a[0], b[0]];
+    return { edge, upright, at, lo: Math.min(from, to), hi: Math.max(from, to) };
+  })).sort((p, q) => p.at - q.at);
+  let length = 0;
+  for (let k = 0; k < segments.length; k++) {
+    const p = segments[k]!;
+    for (let m = k + 1; m < segments.length && segments[m]!.at - p.at < LINE_APART; m++) {
+      const q = segments[m]!, run = Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo);
+      if (q.edge !== p.edge && q.upright === p.upright && run >= SEEN_RUN) length += run;
+    }
+  }
+  return length;
+}
+
+function laidOut({ rects, routes, labels }: Seated, grown: Grown): Laid {
+  const rectOf = ([x, y, width, height]: readonly [number, number, number, number]): Rect => ({ x, y, width, height });
+  const at = new Map(Object.entries(rects).map(([id, rect]) => [id, rectOf(rect)]));
+  const box = (id: string): Rect => {
+    const rect = at.get(id);
+    if (rect === undefined) throw new Error(`排版没有布置 ${id}`);
+    return rect;
+  };
+  return { box, routes: routes.map((route) => route.map(([x, y]) => ({ x, y }))), labels: labels.map((rect) => rect === null ? null : rectOf(rect)), grown };
+}
+
 export async function bestLayout(graphs: (room: number, grown: Grown) => readonly LayGraph[], outline: (grown: Grown) => Outline, sizes: readonly (Size | null)[], subject: Subject): Promise<Laid> {
   const step = (Math.max(0, ...sizes.map((size) => size?.height ?? 0)) + LABEL_CLEAR) / 2;
   const grown = new Map<string, Size>(), grows = new Map<string, number>();
   const labelSizes = sizes.map((size) => size === null ? null : [size.width, size.height] as const);
+  let clearest: { readonly touching: number; readonly seated: Seated; readonly grown: Grown } | null = null;
   for (let attempt = 0; ; ) {
     const answer = await layGraphs({ graphs: graphs(attempt * step, grown), ...outline(grown), sizes: labelSizes });
     switch (answer.kind) {
       case "seated": {
-        const rectOf = ([x, y, width, height]: readonly [number, number, number, number]): Rect => ({ x, y, width, height });
-        const at = new Map(Object.entries(answer.rects).map(([id, rect]) => [id, rectOf(rect)]));
-        const box = (id: string): Rect => {
-          const rect = at.get(id);
-          if (rect === undefined) throw new Error(`排版没有布置 ${id}`);
-          return rect;
-        };
-        return { box, routes: answer.routes.map((route) => route.map(([x, y]) => ({ x, y }))), labels: answer.labels.map((rect) => rect === null ? null : rectOf(rect)), grown };
+        const touching = touchingLength(answer.routes);
+        if (clearest === null || touching < clearest.touching) clearest = { touching, seated: answer, grown: new Map(grown) };
+        if (clearest.touching === 0 || attempt === ROOM_STEPS) return laidOut(clearest.seated, clearest.grown);
+        attempt++;
+        break;
       }
       case "cramped":
-        if (attempt === ROOM_STEPS) throw new Error(`图太大：连线 ${subject.edge(answer.edge)} 的标签放不下。${subject.remedy}`);
+        if (attempt === ROOM_STEPS) {
+          if (clearest !== null) return laidOut(clearest.seated, clearest.grown);
+          throw new Error(`图太大：连线 ${subject.edge(answer.edge)} 的标签放不下。${subject.remedy}`);
+        }
         attempt++;
         break;
       case "crowded": {
         const wide = answer.face === "top" || answer.face === "bottom", was = grown.get(answer.node) ?? { width: 0, height: 0 };
         const length = Math.max(answer.length + PORT_PITCH, portRoom(answer.ends), wide ? was.width : was.height);
         const count = (grows.get(answer.node) ?? 0) + 1;
-        if (count > GROW_STEPS) throw new Error(`图太大：${answer.node} 的${FACE_NAMES[answer.face]}边放不下 ${answer.ends} 条连线。${subject.remedy}`);
+        if (count > GROW_STEPS) {
+          if (clearest !== null) return laidOut(clearest.seated, clearest.grown);
+          throw new Error(`图太大：${answer.node} 的${FACE_NAMES[answer.face]}边放不下 ${answer.ends} 条连线。${subject.remedy}`);
+        }
         grows.set(answer.node, count);
         grown.set(answer.node, wide ? { width: length, height: was.height } : { width: was.width, height: length });
         break;

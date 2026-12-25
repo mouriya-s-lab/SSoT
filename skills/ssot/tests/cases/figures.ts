@@ -6,7 +6,7 @@ import type { Locale } from "../../scripts/src/locale";
 import { drawPng } from "../../scripts/src/native";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
-import { bestLayout } from "../../scripts/src/render/layout";
+import { LINE_APART, SEEN_RUN, bestLayout } from "../../scripts/src/render/layout";
 import { type Point, type Rect, portRoom } from "../../scripts/src/render/route";
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { type SiteDiagram, buildSite } from "../../scripts/src/site";
@@ -225,6 +225,18 @@ function portSpacing(ok: Check, where: string, scene: SpatialScene): void {
   }
 }
 
+function linesApart(ok: Check, where: string, scene: SpatialScene): void {
+  const segments = scene.edges.flatMap((edge) => edge.points.slice(1).map((b, k) => {
+    const a = edge.points[k]!, upright = Math.abs(a.x - b.x) < 0.5;
+    const [at, from, to] = upright ? [a.x, a.y, b.y] : [a.y, a.x, b.x];
+    return { edge: edge.index, upright, at, lo: Math.min(from, to), hi: Math.max(from, to) };
+  }));
+  const touching = segments.flatMap((p, k) => segments.slice(k + 1)
+    .filter((q) => q.edge !== p.edge && q.upright === p.upright && Math.abs(q.at - p.at) < LINE_APART && Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) >= SEEN_RUN)
+    .map((q) => `${p.edge} 与 ${q.edge} 相距 ${Math.abs(q.at - p.at)}、并行 ${Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo)}`));
+  ok(touching.length === 0, `${where}：${touching.length} 处连线粘在一起：${touching.join("；")}`);
+}
+
 const crowdedSide = (ok: Check, where: string, scene: SpatialScene): void =>
   ok([...lineEnds(scene).values()].some((ends) => ends.length >= CROWDED), `${where}：图上有线头不少于 ${CROWDED} 个的框边`);
 
@@ -316,6 +328,14 @@ export const verifications: readonly VerifyCase[] = [
           crowdedSide(ok, file, scene);
           portSpacing(ok, file, scene);
         }
+      }),
+  },
+  {
+    id: "figures-c4-line-spacing",
+    passed: (checks) => `${checks} 项 C4 视图（含 51 条连线的扩展视图与连线密集的运行时视图）并行的连线相距不小于 ${LINE_APART} 断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        for (const file of ["omomp-extensions.json", "dense-runtime.json", "omomp-containers.json"]) linesApart(ok, file, (await renderFixtureScene(file, "zh")).scene);
       }),
   },
   {

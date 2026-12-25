@@ -109,12 +109,16 @@ type Zone = (Range<usize>, Range<usize>);
 const TILE: usize = 8;
 const TIE: f32 = 0.05;
 
-struct Field { h: Vec<f32>, v: Vec<f32>, sx: usize, sy: usize, seen: Vec<u32>, goal: Vec<u32>, key: Vec<f32>, epoch: u32, queue: BinaryHeap<Reverse<(u32, usize)>> }
+const DOWN: u8 = 1;
+const UP: u8 = 2;
+const TALL: u8 = 2;
+
+struct Field { h: Vec<f32>, v: Vec<f32>, sx: usize, sy: usize, seen: Vec<u32>, goal: Vec<u32>, key: Vec<f32>, due: Vec<u8>, epoch: u32, queue: BinaryHeap<Reverse<(u32, usize)>> }
 
 impl Field {
     fn new(sx: usize, sy: usize) -> Field {
         let (n, tiles) = (sx * sy, sx / TILE * (sy / TILE));
-        Field { h: vec![INF; n], v: vec![INF; n], sx, sy, seen: vec![0; tiles], goal: vec![0; tiles], key: vec![INF; tiles], epoch: 0, queue: BinaryHeap::new() }
+        Field { h: vec![0.0; n], v: vec![0.0; n], sx, sy, seen: vec![0; tiles], goal: vec![0; tiles], key: vec![INF; tiles], due: vec![0; tiles], epoch: 0, queue: BinaryHeap::new() }
     }
     fn tile(&self, (i, j): Cell) -> usize { i / TILE * (self.sy / TILE) + j / TILE }
     fn known(&self, c: Cell) -> bool { self.seen[self.tile(c)] == self.epoch }
@@ -125,6 +129,7 @@ impl Field {
         if self.seen[n] != self.epoch {
             self.seen[n] = self.epoch;
             self.key[n] = INF;
+            self.due[n] = 0;
             let (i0, j0) = (c.0 / TILE * TILE, c.1 / TILE * TILE);
             for i in i0..i0 + TILE { self.h[i * self.sy + j0..][..TILE].fill(INF); }
             for j in j0..j0 + TILE { self.v[j * self.sx + i0..][..TILE].fill(INF); }
@@ -149,6 +154,7 @@ impl Field {
         for k in 0..TILE {
             if cost[k] < line[k] { line[k] = cost[k]; key = key.min(cost[k] + (rest_line + rest[at + k])); }
         }
+        if key < INF { self.due[n] |= if to > from { DOWN } else { UP } << if flat { 0 } else { TALL }; }
         if key < limit { self.wake(n, key); }
     }
 }
@@ -162,15 +168,15 @@ fn relax(prev: &[f32; TILE], step: &[f32; TILE], enter: &[f32; TILE], cur: &mut 
     }
 }
 
-fn along(d: &mut [f32], step: &[f32], enter: &[f32], m: usize, (first, at): Cell) {
-    for i in first + 1..first + TILE {
+fn along(d: &mut [f32], step: &[f32], enter: &[f32], m: usize, (first, at): Cell, due: u8) {
+    if due & DOWN != 0 { for i in first + 1..first + TILE {
         let (a, b) = d.split_at_mut(i * m);
         relax(row(a, (i - 1) * m + at), row(step, (i - 1) * m + at), row(enter, i * m + at), (&mut b[at..at + TILE]).try_into().unwrap());
-    }
-    for i in (first..first + TILE - 1).rev() {
+    } }
+    if due & UP != 0 { for i in (first..first + TILE - 1).rev() {
         let (a, b) = d.split_at_mut((i + 1) * m);
         relax(row(b, at), row(step, i * m + at), row(enter, i * m + at), (&mut a[i * m + at..i * m + at + TILE]).try_into().unwrap());
-    }
+    } }
 }
 
 fn turn(src: &[f32], m: usize, dst: &mut [f32], w: usize, (r0, c0): Cell) -> bool {
@@ -254,8 +260,29 @@ impl<'a> Grid<'a> {
             let (a, b) = s.spine;
             g.spines.insert(s.edge, walk((find(&g.xs, a.0), find(&g.ys, a.1)), (find(&g.xs, b.0), find(&g.ys, b.1))));
         }
-        for i in 0..nx { for j in 0..ny { g.price_h(i, j); g.price_v(i, j); g.price_enter(i, j); } }
+        g.open();
         g
+    }
+    fn open(&mut self) {
+        let (nx, ny, sx, sy) = (self.nx, self.ny, self.sx, self.sy);
+        for i in 0..nx {
+            let line = i * sy..i * sy + ny;
+            if i + 1 < nx {
+                let len = (self.xs[i + 1] - self.xs[i]) as f32;
+                for (step, fixed) in self.step_h[line.clone()].iter_mut().zip(&self.fixed_h[line.clone()]) { *step = len + fixed; }
+            }
+            for ((enter, blocked), fence) in self.enter_h[line.clone()].iter_mut().zip(&self.blocked[line.clone()]).zip(&self.fence[line]) { *enter = if *blocked | (*fence > 0) { INF } else { 0.0 }; }
+        }
+        let lens: Vec<f32> = self.ys.windows(2).map(|w| (w[1] - w[0]) as f32).collect();
+        for i0 in (0..nx).step_by(TILE) {
+            for j in 0..ny {
+                for i in i0..(i0 + TILE).min(nx) {
+                    let (a, b) = (i * sy + j, j * sx + i);
+                    self.enter_v[b] = self.enter_h[a];
+                    if j + 1 < ny { self.step_v[b] = lens[j] + self.fixed_v[a]; }
+                }
+            }
+        }
     }
     fn fix(&mut self) {
         let (nx, ny, sy) = (self.nx, self.ny, self.sy);
@@ -410,6 +437,7 @@ impl<'a> Grid<'a> {
             let n = field.touch((i, j));
             let (a, b) = (self.hi((i, j)), self.vi((i, j)));
             if start_up { field.v[b] = c; field.h[a] = c + BEND; } else { field.h[a] = c; field.v[b] = c + BEND; }
+            field.due[n] = (DOWN | UP) | (DOWN | UP) << TALL;
             field.wake(n, c + (to_i[i] + to_j[j]) + door);
         }
         for &(i, j, ..) in &goals { let n = field.tile((i, j)); field.goal[n] = field.epoch; }
@@ -420,13 +448,19 @@ impl<'a> Grid<'a> {
             if key > best.0.min(bound) + TIE { break; }
             field.key[n] = INF;
             let (i0, j0) = (n / (sy / TILE) * TILE, n % (sy / TILE) * TILE);
-            let mut settled = false;
-            loop {
-                along(&mut field.h, &self.step_h, enter_h, sy, (i0, j0));
-                if !turn(&field.h, sy, &mut field.v, sx, (i0, j0)) && settled { break; }
-                settled = true;
-                along(&mut field.v, &self.step_v, enter_v, sx, (j0, i0));
-                if !turn(&field.v, sx, &mut field.h, sy, (j0, i0)) { break; }
+            let due = std::mem::take(&mut field.due[n]);
+            let (mut wide, mut tall) = (due & (DOWN | UP), due >> TALL);
+            while wide | tall != 0 {
+                if wide != 0 {
+                    along(&mut field.h, &self.step_h, enter_h, sy, (i0, j0), wide);
+                    if turn(&field.h, sy, &mut field.v, sx, (i0, j0)) { tall = DOWN | UP; }
+                    wide = 0;
+                }
+                if tall != 0 {
+                    along(&mut field.v, &self.step_v, enter_v, sx, (j0, i0), tall);
+                    if turn(&field.v, sx, &mut field.h, sy, (j0, i0)) { wide = DOWN | UP; }
+                    tall = 0;
+                }
             }
             if field.goal[n] == field.epoch {
                 best = (INF, 0, false);

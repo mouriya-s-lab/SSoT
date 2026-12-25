@@ -10,6 +10,7 @@ const END: usize = 256;
 const LONGEST_SYMBOL: usize = 285;
 const SYMBOLS: usize = 286;
 const ADLER: u64 = 65521;
+const WIDEST: u32 = 56;
 
 struct Part { data: Vec<u8>, sum: Sum }
 
@@ -37,9 +38,11 @@ impl Sum {
             self.len += 3 * count as u64;
             return;
         }
-        for _ in 0..count {
-            for value in delta { self.byte(value); }
-        }
+        let (count, [r, g, b]) = (count as u64, delta.map(u64::from));
+        let each = r + g + b;
+        self.b += count * (3 * self.a + 3 * r + 2 * g + b) + 3 * each * (count * (count - 1) / 2);
+        self.a += count * each;
+        self.len += 3 * count;
     }
 
     fn reduce(&mut self) {
@@ -57,24 +60,33 @@ impl Sum {
 #[derive(Clone, Copy, Default)]
 struct Code { bits: u32, size: u32 }
 
-struct Bits { out: Vec<u8>, held: u64, count: u32 }
+struct Bits { out: Vec<u8>, at: usize, held: u64, count: u32 }
 
 impl Bits {
-    fn put(&mut self, bits: u32, size: u32) {
-        self.held |= (bits as u64) << self.count;
+    fn put(&mut self, bits: u32, size: u32) { self.put_wide(bits as u64, size); }
+
+    fn put_wide(&mut self, bits: u64, size: u32) {
+        self.held |= bits << self.count;
         self.count += size;
-        if self.count >= 32 {
-            self.out.extend_from_slice(&(self.held as u32).to_le_bytes());
-            self.held >>= 32;
-            self.count -= 32;
-        }
+        self.out[self.at..self.at + 8].copy_from_slice(&self.held.to_le_bytes());
+        self.at += (self.count / 8) as usize;
+        self.held >>= self.count & !7;
+        self.count &= 7;
     }
 
-    fn align(&mut self) {
-        let bytes = self.count.div_ceil(8) as usize;
-        self.out.extend_from_slice(&self.held.to_le_bytes()[..bytes]);
-        self.held = 0;
-        self.count = 0;
+    fn put_often(&mut self, bits: u32, size: u32, times: u32) {
+        let fit = WIDEST / size;
+        let mut many = 0;
+        for n in 0..fit { many |= (bits as u64) << (n * size); }
+        for _ in 0..times / fit { self.put_wide(many, fit * size); }
+        let rest = times % fit * size;
+        self.put_wide(many & ((1 << rest) - 1), rest);
+    }
+
+    fn finish(mut self, tail: &[u8]) -> Vec<u8> {
+        self.out.truncate(self.at + self.count.div_ceil(8) as usize);
+        self.out.extend_from_slice(tail);
+        self.out
     }
 }
 
@@ -129,6 +141,12 @@ fn repeat(tokens: &mut Vec<Token>, delta: [u8; 3], count: usize) {
     if rest % LONGEST > 0 { tokens.push(Token::Repeat((rest % LONGEST) as u16)); }
 }
 
+fn differ(a: &[u8; 4], b: &[u8; 4]) -> u32 {
+    const HIGH: u32 = 0x8080_8080;
+    let (a, b) = (u32::from_le_bytes(*a), u32::from_le_bytes(*b));
+    ((a | HIGH).wrapping_sub(b & !HIGH) ^ ((a ^ !b) & HIGH)) & 0xff_ffff
+}
+
 fn tokenize(band: &[u8], width: usize, tokens: &mut Vec<Token>) -> Sum {
     let mut sum = Sum { a: 1, b: 0, len: 0 };
     let stride = width * 4;
@@ -144,15 +162,20 @@ fn tokenize(band: &[u8], width: usize, tokens: &mut Vec<Token>) -> Sum {
             sum.pixels([0; 3], width);
             continue;
         }
-        let delta = |x: usize| -> [u8; 3] { std::array::from_fn(|k| row[4 * x + k].wrapping_sub(above[4 * x + k])) };
+        let (cells, over) = (row.as_chunks::<4>().0, above.as_chunks::<4>().0);
+        let (blocks, blocks_over) = (row.as_chunks::<64>().0, above.as_chunks::<64>().0);
         let mut x = 0;
         while x < width {
-            let one = delta(x);
+            let whole = differ(&cells[x], &over[x]);
             let mut end = x + 1;
-            if one == [0; 3] {
-                while end + 16 <= width && row[4 * end..4 * end + 64] == above[4 * end..4 * end + 64] { end += 16; }
+            while end < width && differ(&cells[end], &over[end]) == whole {
+                end += 1;
+                if whole == 0 && end % 16 == 0 {
+                    while end / 16 < blocks.len() && blocks[end / 16] == blocks_over[end / 16] { end += 16; }
+                }
             }
-            while end < width && delta(end) == one { end += 1; }
+            let [r, g, b, _] = whole.to_le_bytes();
+            let one = [r, g, b];
             repeat(tokens, one, end - x);
             sum.pixels(one, end - x);
             x = end;
@@ -176,7 +199,8 @@ fn write(tokens: &[Token], last: bool) -> Vec<u8> {
     }
     let sizes = code_sizes(&counts, 15);
     let table = codes(&sizes);
-    let mut bits = Bits { out: Vec::with_capacity(tokens.len() * 2 + 512), held: 0, count: 0 };
+    let coded: usize = counts.iter().zip(&sizes).enumerate().map(|(symbol, (count, size))| *count as usize * (*size as usize + if symbol > END { 6 } else { 0 })).sum();
+    let mut bits = Bits { out: vec![0; coded / 8 + 1024], at: 0, held: 0, count: 0 };
     bits.put(last as u32, 1);
     bits.put(2, 2);
     bits.put(SYMBOLS as u32 - 257, 5);
@@ -193,8 +217,11 @@ fn write(tokens: &[Token], last: bool) -> Vec<u8> {
     for token in tokens {
         match token {
             Token::Byte(value) => bits.put(table[*value as usize].bits, table[*value as usize].size),
-            Token::Pixel(delta) => for value in delta { bits.put(table[*value as usize].bits, table[*value as usize].size); },
-            Token::Longest(count) => for _ in 0..*count { bits.put(longest.bits, longest.size + 1); },
+            Token::Pixel(delta) => {
+                let [r, g, b] = delta.map(|value| table[value as usize]);
+                bits.put_wide(r.bits as u64 | (g.bits as u64) << r.size | (b.bits as u64) << (r.size + g.size), r.size + g.size + b.size);
+            }
+            Token::Longest(count) => bits.put_often(longest.bits, longest.size + 1, *count),
             Token::Repeat(length) => {
                 let (symbol, extra, size) = length_code(*length);
                 bits.put(table[symbol].bits, table[symbol].size);
@@ -203,10 +230,9 @@ fn write(tokens: &[Token], last: bool) -> Vec<u8> {
         }
     }
     bits.put(table[END].bits, table[END].size);
-    if !last { bits.put(0, 3); }
-    bits.align();
-    if !last { bits.out.extend_from_slice(&[0, 0, 0xff, 0xff]); }
-    bits.out
+    if last { return bits.finish(&[]); }
+    bits.put(0, 3);
+    bits.finish(&[0, 0, 0xff, 0xff])
 }
 
 fn pack(page: &Page, first: usize, rows: usize) -> Part {

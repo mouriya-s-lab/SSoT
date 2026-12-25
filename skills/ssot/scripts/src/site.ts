@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4Result, type C4View, type Structure, c4Files, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
@@ -201,8 +202,8 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
       mkdirSync(behavior, { recursive: true });
       mkdirSync(work, { recursive: true });
       mkdirSync(join(stage, ".gen"), { recursive: true });
-      writeFileSync(stagedContract, contract.text);
-      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+      replaceFile(stagedContract, contract.text);
+      for (const item of stagedBehaviors) replaceFile(item.dst, item.content);
     };
     virtual = { files: virtualFiles, materialize };
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);

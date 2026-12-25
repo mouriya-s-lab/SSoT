@@ -1,5 +1,5 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { replaceFile } from "./files";
 import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type QuintModule, type VirtualStage } from "./compile/quint";
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
 import { type ItfState, type ItfTrace, type ItfValue, materializeTrace } from "./itf";
@@ -189,7 +189,7 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
   const vars = [...state.vars.keys()];
   const probe = `__ssot_probe_${module.name}`;
   const file = join(behaviorDir, `${probe}.qnt`);
-  writeFileSync(file, [
+  replaceFile(file, [
     `module ${probe} {`,
     `  import ${module.name}.* from "./${module.name}"`,
     ...imports.map(([proto, from]) => `  import ${proto} as Q_${proto} from "${from}"`),

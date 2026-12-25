@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { type VdmDefinition, type VdmModule, type VdmParam, type VdmProject, type VdmType, compileVdm } from "./compile/vdm";
 import type { InitialStates } from "./evaluate";
@@ -1007,7 +1008,7 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
       const write = (sub: string, file: string, label: string, text: string): string => {
         const path = join(dir, sub, basename(file));
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
+        replaceFile(path, text);
         shown.set(path, label);
         return path;
       };
@@ -1020,7 +1021,7 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
       if (compiled.kind === "failed") return { kind: "discard", value: { kind: "failed", diagnostics: relabel({ root: dir, label: (p) => shown.get(p) ?? p }, compiled.diagnostics) } };
       const { ready } = await admit(files, compiled.project, [], () => global);
       const samples = join(dir, "samples.tsv");
-      writeFileSync(samples, synth.samples(laws));
+      replaceFile(samples, synth.samples(laws));
       if (laws.length >= 2) {
         const batchA: string[] = [];
         const batchB: string[] = [];

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { cacheEnabled, cacheGet, cachePut, recordProfile, recordSlow, singleFlight } from "../cache";
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type Origin } from "../gen/contract";
+import { replaceFile } from "../files";
 import { loadQuintRuntime } from "../install";
 import { type ItfTrace, traceFromRaw } from "../itf";
 import { runGroup } from "../proc";
@@ -619,7 +620,7 @@ export async function typecheckSource(source: string, filename: string): Promise
     }
     return withTempDir("/tmp/ssot-gen-", async (dir) => {
       const file = join(dir, filename);
-      writeFileSync(file, source);
+      replaceFile(file, source);
       const res = await analyzeInProcess(file, bundleDigest);
       recordProfile("quint:typecheck", false, performance.now() - t0);
       const errors = res.ok ? [] : (res.stage.errors ?? []);
@@ -648,7 +649,7 @@ export async function quintTypecheckText(file: string, source: string): Promise<
       return [{ explanation: err instanceof Error ? err.message : String(err), locs: [] }];
     }
   }
-  writeFileSync(file, source);
+  replaceFile(file, source);
   try {
     return await typecheckFile(file, dirname(file), "probe");
   } catch (err) {
@@ -1164,7 +1165,7 @@ export async function compileBehavior(
       }
       if (writeIrFile && irRaw !== null) {
         virtual?.materialize();
-        writeFileSync(out, irRaw);
+        replaceFile(out, irRaw);
       }
       if (compiledIr === undefined && irRaw !== null) {
         compiledIr = JSON.parse(irRaw) as unknown;
@@ -1198,7 +1199,7 @@ export async function compileBehavior(
     cacheFailedCompile(diagnostics);
     return { kind: "failed", diagnostics };
   }
-  if (writeIrFile) writeFileSync(out, outJson);
+  if (writeIrFile) replaceFile(out, outJson);
   const at = (id: number): Position | null => {
     const e = map.map[String(id)];
     return e ? quintPosition({ source: map.sourceIndex[e[0]]!, start: e[1] }, mapFile) : null;

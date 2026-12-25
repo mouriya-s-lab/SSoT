@@ -1,4 +1,5 @@
-import { type Dirent, type Stats, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { type Dirent, type Stats, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { type Diagnostic, type Position, assertNever, diag, formatAt, global } from "./diag";
 import { type Blocks, factorFamily, joint } from "./family";
@@ -609,7 +610,7 @@ export function writeBackExplain(view: ReadingView, before: ExplainSnapshot): vo
     const target = explainTarget(view, path);
     const to = join(view.design.root, target);
     mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, text);
+    replaceFile(to, text);
   }
   for (const path of before.files.keys()) {
     if (after.has(path)) continue;

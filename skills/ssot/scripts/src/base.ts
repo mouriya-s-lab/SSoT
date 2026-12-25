@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { replaceFile } from "./files";
 import { withTempDir } from "./tempdir";
 import { basename, dirname, join, relative } from "node:path";
 import { type C4DeploymentPlacement, type Structure, compileLikeC4 } from "./compile/likec4";
@@ -46,7 +47,7 @@ function scanRev(toplevel: string, rel: string, rev: string, dir: string): RevSc
     if (!CARRIER_DIRS.has(path.split("/")[0]!)) continue;
     const target = join(raw, path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, "");
+    replaceFile(target, "");
   }
   return { kind: "ok", design: scanDesign(raw) };
 }
@@ -62,7 +63,7 @@ async function structureAt(toplevel: string, rel: string, rev: string, revDesign
     if (!shown.ok) return shown.out.trim();
     const to = join(target, relative("structure", g.path));
     mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, shown.out);
+    replaceFile(to, shown.out);
   }
   const c4 = await compileLikeC4(target);
   return c4.kind === "ok" ? c4.structure : `structure compilation failed at ${rev}: ${c4.diagnostics.map((d) => d.message).join("; ")}`;

@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { replaceFile } from "./src/files";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import {
@@ -200,8 +201,8 @@ async function gen(l: Layout, extra: readonly Diagnostic[]): Promise<number> {
     return 1;
   }
   mkdirSync(l.gen, { recursive: true });
-  writeFileSync(join(l.gen, "structure.json"), f.structureJson);
-  writeFileSync(join(l.gen, "contract.qnt"), f.contract.text);
+  replaceFile(join(l.gen, "structure.json"), f.structureJson);
+  replaceFile(join(l.gen, "contract.qnt"), f.contract.text);
   pruneGen(l.gen, GEN_FILES);
   console.log(`generated ${join(l.gen, "structure.json")} and ${join(l.gen, "contract.qnt")}`);
   return 0;
@@ -245,8 +246,8 @@ async function genPrecisifications(design: DesignFiles, precisifications: readon
     for (const o of outs) {
       const structure = join(dir, `structure@${o.precisification}.json`);
       const contract = join(dir, `contract@${o.precisification}.qnt`);
-      writeFileSync(structure, o.f.structureJson!);
-      writeFileSync(contract, o.f.contract!.text);
+      replaceFile(structure, o.f.structureJson!);
+      replaceFile(contract, o.f.contract!.text);
       written.push(`${structure} and ${contract}`);
     }
     pruneGen(dir, precisifications.flatMap((p) => [`structure@${p}.json`, `contract@${p}.qnt`]));
@@ -405,8 +406,8 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
       mkdirSync(join(stage, "behavior"), { recursive: true });
       mkdirSync(join(stage, ".gen"), { recursive: true });
       mkdirSync(work, { recursive: true });
-      writeFileSync(staged, contract.text);
-      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+      replaceFile(staged, contract.text);
+      for (const item of stagedBehaviors) replaceFile(item.dst, item.content);
     };
     virtual = { files: virtualFiles, materialize };
     const compiled = await Promise.all(behaviorFiles.map((file) =>

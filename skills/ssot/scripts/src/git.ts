@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { replaceFile } from "./files";
 import { dirname, join, relative } from "node:path";
 import { runSync } from "./proc";
 
@@ -77,7 +78,7 @@ export function extractRevision(repository: Repository, rev: string, dest: strin
       if (!shown.ok) return shown.err;
       const target = join(dest, relative(rel, file));
       ensureDir(dirname(target));
-      writeFileSync(target, shown.out);
+      replaceFile(target, shown.out);
     }
     return null;
   }
@@ -98,7 +99,7 @@ export function extractRevision(repository: Repository, rev: string, dest: strin
     if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) return `git cat-file 长度无效：${file}`;
     const target = join(dest, relative(rel, file));
     ensureDir(dirname(target));
-    writeFileSync(target, buf.subarray(offset, offset + size));
+    replaceFile(target, buf.subarray(offset, offset + size));
     offset += size + 1;
   }
   return null;

@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, join, relative, resolve } from "node:path";
 import { readStdinText } from "./io";
 import { compileLikeC4 } from "./compile/likec4";
@@ -1885,8 +1886,8 @@ async function compileDesignForExplain(designDir: string): Promise<CompiledDesig
       mkdirSync(stagedBehavior, { recursive: true });
       mkdirSync(stagedGen, { recursive: true });
       mkdirSync(work, { recursive: true });
-      writeFileSync(stagedContract, contract.text);
-      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+      replaceFile(stagedContract, contract.text);
+      for (const item of stagedBehaviors) replaceFile(item.dst, item.content);
     };
     const virtual: VirtualStage = { files: virtualFiles, materialize };
     const mapFile = (p: string): string => {
@@ -2200,7 +2201,7 @@ export async function writeExplain(
   }
   const file = sidecarPathInSubdir(root, locale, layer, moduleName);
   mkdirSync(join(explainDir(root, locale), layer), { recursive: true });
-  writeFileSync(file, serializeSidecar({ schema: 1, carrier, module: moduleName, items: merged }), "utf8");
+  replaceFile(file, serializeSidecar({ schema: 1, carrier, module: moduleName, items: merged }));
   return { written: patchKeys.length, file };
 }
 
@@ -2253,7 +2254,7 @@ export async function pruneExplain(
         rmSync(path, { force: true });
         removedFiles++;
       } else {
-        writeFileSync(path, serializeSidecar({ schema: 1, carrier, module: modName, items: kept }), "utf8");
+        replaceFile(path, serializeSidecar({ schema: 1, carrier, module: modName, items: kept }));
       }
     }
   }

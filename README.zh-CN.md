@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun`，支持 macOS arm64、Linux x64 与 Linux arm64），自动配置 LikeC4、Quint、预编译的 VDM 检查程序（内含 VDMJ 与 QuickCheck）与预编译的渲染库，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+安装后在 macOS arm64、Linux x64 或 Linux arm64 上运行一次 `sh ~/.agents/skills/ssot/scripts/install.sh`。它把预编译的 `ssot` 程序（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，再运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；不需要 Bun、Node 或 Java。更新 skill 后重新运行 `install.sh`。环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
 
 `ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 
@@ -182,7 +182,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装验证与渲染工具链，将 `ssot` 链入 `PATH` |
+| `ssot setup` | 下载 VDM 检查、渲染与 Quint 求值程序，并核对 `PATH` 指向本 `ssot` |
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 全量或 `--view <V>` 切片检查（支持 `--guard-base <rev>` 越界核对与 `--prec <name>`） |
 | `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，供 `diagram-only review` |

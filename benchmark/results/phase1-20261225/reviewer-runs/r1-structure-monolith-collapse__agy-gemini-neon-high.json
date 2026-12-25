@@ -1,0 +1,51 @@
+{
+  "caseId": "r1-structure-monolith-collapse",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "detectedBlocker": true,
+  "matchedExpectedKeywords": [
+    "monolith",
+    "black-box",
+    "unexpanded",
+    "core engine",
+    "plugin",
+    "lakehouse",
+    "主次倒置",
+    "单框",
+    "未展开"
+  ],
+  "falsePositiveKeywords": [],
+  "score": 100,
+  "breakdown": {
+    "defectRecall": 35,
+    "falsePositiveRestraint": 30,
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
+  },
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r1-structure-monolith-collapse__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "b6cef6d3-c4e2-4864-9b88-b641463d4c5b",
+    "wallMs": 99421,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 6,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 45030,
+    "outputTokens": 13420,
+    "cacheReadTokens": 31432,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 11100,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

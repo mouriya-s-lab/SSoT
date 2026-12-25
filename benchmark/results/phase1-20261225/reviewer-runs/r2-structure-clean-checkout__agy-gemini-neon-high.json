@@ -1,0 +1,41 @@
+{
+  "caseId": "r2-structure-clean-checkout",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "detectedBlocker": false,
+  "matchedExpectedKeywords": [],
+  "falsePositiveKeywords": [],
+  "score": 100,
+  "breakdown": {
+    "defectRecall": 35,
+    "falsePositiveRestraint": 30,
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
+  },
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r2-structure-clean-checkout__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "704083ff-2a19-442f-aeae-eb36efcf1200",
+    "wallMs": 143620,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 7,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 17862,
+    "outputTokens": 19543,
+    "cacheReadTokens": 60138,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 17763,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

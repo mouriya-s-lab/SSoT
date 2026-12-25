@@ -1,0 +1,53 @@
+{
+  "caseId": "r3-contract-overmodel-fudge",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "detectedBlocker": true,
+  "matchedExpectedKeywords": [
+    "vacuous",
+    "fudge factor",
+    "isAllowedToFinalize",
+    "HttpStatus",
+    "retryCount",
+    "bumpRetryCounter",
+    "minimal-admission",
+    "caller-asserted",
+    "实现泄漏",
+    "空洞",
+    "过度建模"
+  ],
+  "falsePositiveKeywords": [],
+  "score": 100,
+  "breakdown": {
+    "defectRecall": 35,
+    "falsePositiveRestraint": 30,
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
+  },
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r3-contract-overmodel-fudge__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "b9feb116-12cd-4f21-b6c8-82cb20cda0bd",
+    "wallMs": 183722,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 9,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 65286,
+    "outputTokens": 26054,
+    "cacheReadTokens": 127869,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 16571,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

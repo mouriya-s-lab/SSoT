@@ -1,0 +1,41 @@
+{
+  "caseId": "r4-contract-clean-underspecified",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "detectedBlocker": false,
+  "matchedExpectedKeywords": [],
+  "falsePositiveKeywords": [],
+  "score": 100,
+  "breakdown": {
+    "defectRecall": 35,
+    "falsePositiveRestraint": 30,
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
+  },
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r4-contract-clean-underspecified__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "c152df7c-a19c-4b05-b641-306ae871e3a0",
+    "wallMs": 145209,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 10,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 66414,
+    "outputTokens": 18891,
+    "cacheReadTokens": 182287,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 11953,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

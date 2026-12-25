@@ -508,7 +508,7 @@ export const dimHarnessAdapter: HarnessAdapter = {
         "exec",
         "--json",
         "--permission",
-        req.readOnly ? "read-only" : "full-access",
+        "full-access",
       ];
       if (req.images) {
         for (const imagePath of req.images) {

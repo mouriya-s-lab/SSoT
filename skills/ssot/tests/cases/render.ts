@@ -553,7 +553,7 @@ async function verifyPlainAndHtml(stage: string, fixture: string): Promise<void>
 
 function copyDesign(stage: string, name: string): string {
   const dir = join(stage, name);
-  cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
+  cpSync(join(import.meta.dirname, "..", "base"), dir, { recursive: true });
   return dir;
 }
 
@@ -1002,7 +1002,7 @@ export const verifyRenderLayers = (): Promise<Verdict> =>
   });
 
 export async function verifyRenderProjections(): Promise<number> {
-  const fixture = join(import.meta.dir, "..", "render");
+  const fixture = join(import.meta.dirname, "..", "render");
   const stage = scratchDir("ssot-render-fixture-");
   try {
     const vdm = await compileVdm([join(fixture, "contract", "shop.worker.vdmsl")], () => global);
@@ -1043,7 +1043,7 @@ export async function verifyRenderProjections(): Promise<number> {
     const quint = await compileBehavior(join(stage, "behavior", "wiring.qnt"), "wiring", new Set(["contract", module.name]), join(stage, "work"), (path) => path, { origins: generated.origins, subjectOf: () => global });
     assert.equal(quint.kind, "ok", quint.diagnostics.map(format).join("\n"));
     if (quint.kind !== "ok") throw new Error("Quint fixture compilation failed");
-    const input: unknown = await Bun.file(quint.module.typecheckOut).json();
+    const input: unknown = JSON.parse(readFileSync(quint.module.typecheckOut, "utf8"));
     const composition = projectComposition(input, quint.module, vdm.project);
     assert.deepEqual(composition, {
       module: "wiring",
@@ -1115,7 +1115,7 @@ export async function verifyRenderProjections(): Promise<number> {
     const peekCompiled = await compileBehavior(join(stage, "behavior", "peek.qnt"), "peek", new Set(["contract", module.name]), join(stage, "work"), (path) => path, { origins: generated.origins, subjectOf: () => global });
     assert.equal(peekCompiled.kind, "ok", peekCompiled.diagnostics.map(format).join("\n"));
     if (peekCompiled.kind !== "ok") throw new Error("peek.qnt compilation failed");
-    const peekIr: unknown = await Bun.file(peekCompiled.module.typecheckOut).json();
+    const peekIr: unknown = JSON.parse(readFileSync(peekCompiled.module.typecheckOut, "utf8"));
     await verifyRouting();
     verifyIcons();
     verifyVdmViews();

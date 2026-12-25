@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { scratchDir } from "../git-scratch";
-import { runSsot } from "../cli-exec";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fixtureGit, scratchDir } from "../git-scratch";
+import { runSsot, ssotCommand } from "../cli-exec";
 import { mutations } from "../mutations";
+import { launch, run as runCommand, text } from "../process";
 
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const BASE = join(import.meta.dir, "..", "base");
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const BASE = join(import.meta.dirname, "..", "base");
 const remove = (dir: string) => rm(dir, { recursive: true, force: true });
 
 let stagePsSnap: { readonly at: number; readonly lines: readonly string[] } | null = null;
@@ -18,10 +18,9 @@ async function psLines(): Promise<readonly string[]> {
   if (stagePsSnap !== null && performance.now() - stagePsSnap.at < 10) return stagePsSnap.lines;
   if (stagePsInflight !== null) return stagePsInflight;
   const run = (async (): Promise<readonly string[]> => {
-    const psProc = Bun.spawn(["ps", "-xww", "-o", "pid=,ppid=,args="], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const [psOut, psErr, psCode] = await Promise.all([new Response(psProc.stdout).text(), new Response(psProc.stderr).text(), psProc.exited]);
-    assert.equal(psCode, 0, psErr);
-    const lines = psOut.split("\n");
+    const ps = await runCommand(["ps", "-xww", "-o", "pid=,ppid=,args="]);
+    assert.equal(ps.code, 0, ps.stderr);
+    const lines = ps.stdout.split("\n");
     stagePsSnap = { at: performance.now(), lines };
     return lines;
   })();
@@ -44,21 +43,20 @@ async function childStage(pid: number): Promise<string | undefined> {
     if (args.includes("quint")) quintPids.push(child![1]!);
   }
   if (quintPids.length === 0) return undefined;
-  const lsofProc = Bun.spawn(["lsof", "-nP", "-a", "-d", "cwd", "-Fn", "-p", quintPids.join(",")], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-  const [lsofOut] = await Promise.all([new Response(lsofProc.stdout).text(), lsofProc.exited]);
-  for (const match of lsofOut.matchAll(/\/tmp\/ssot-check-[\w-]+/g)) {
+  const lsof = await runCommand(["lsof", "-nP", "-a", "-d", "cwd", "-Fn", "-p", quintPids.join(",")]);
+  for (const match of lsof.stdout.matchAll(/\/tmp\/ssot-check-[\w-]+/g)) {
     if (existsSync(match[0])) return match[0];
   }
   return undefined;
 }
 
 async function runSubprocess(...args: string[]) {
-  const proc = Bun.spawn(["bun", SSOT, ...args], { stdout: "pipe", stderr: "pipe" });
-  const result = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  const proc = launch(ssotCommand(args));
+  const result = Promise.all([text(proc.stdout), text(proc.stderr), proc.exited]);
   let stage: string | undefined;
-  while (proc.exitCode === null && !stage) {
+  while (proc.exitCode() === null && !stage) {
     stage = await childStage(proc.pid);
-    if (!stage) await Bun.sleep(10);
+    if (!stage) await sleep(10);
   }
   const [stdout, stderr, code] = await result;
   return { code, out: stdout + stderr, stage };
@@ -151,9 +149,8 @@ async function verifyBase(design: string): Promise<void> {
   const marker = `// stage-test ${design}`;
   writeFileSync(file, `${readFileSync(file, "utf8")}\n${marker}\n`);
   const git = async (...args: string[]) => {
-    const p = Bun.spawn(["git", "-C", design, "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: GIT_ENV });
-    const [err, code] = await Promise.all([new Response(p.stderr).text(), p.exited]);
-    assert.equal(code, 0, err);
+    const { code, stderr } = await fixtureGit(design, args);
+    assert.equal(code, 0, stderr);
   };
   await git("init", "-q");
   await git("add", "-f", ".");

@@ -4,22 +4,11 @@ import { join } from "node:path";
 import { vdmProgram } from "../../scripts/src/vdm-installed";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
+import { run } from "../process";
 import type { Mutation } from "../mutations";
 import { counted, type Verdict } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
-
-interface Ran {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-async function spawn(cmd: readonly string[]): Promise<Ran> {
-  const proc = Bun.spawn([...cmd], { stdout: "pipe", stderr: "pipe", stdin: "ignore", timeout: 300_000, killSignal: "SIGKILL" });
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  return { code, stdout, stderr };
-}
+const BASE = join(import.meta.dirname, "..", "base");
 
 async function ssot(args: readonly string[], options?: { readonly forceSubprocess?: boolean; readonly noCache?: boolean }): Promise<{ readonly code: number; readonly out: string }> {
   const r = await runSsot(args, {
@@ -402,14 +391,7 @@ export function verifyLoosePairing(): Promise<Verdict> {
       writeFileSync(file, BIG_STATE);
       const commands = ["loose", "examples"] as const;
       const stdin = `${commands.map((command) => JSON.stringify(["", command, file])).join("\n")}\n`;
-      const proc = Bun.spawn([vdmProgram(), "-Xmx256m", "-Dvdmj.evalcache=true", "server"], {
-        stdin: new TextEncoder().encode(stdin),
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 300_000,
-        killSignal: "SIGKILL",
-      });
-      const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      const { code, stdout, stderr } = await run([vdmProgram(), "-Xmx256m", "-Dvdmj.evalcache=true", "server"], { input: stdin, timeoutMs: 300_000 });
       assert.equal(code, 0, `Vdm server 在 256m 堆里以 ${code} 退出：5 个状态字段（16807 个状态）× 4 个参数（2401 行）约 4 千万个配对必须惰性产出，不能先全部放进内存\n${tail(stderr)}`);
       const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
       assert.equal(lines.length, commands.length, `Vdm server 输出行数 ${lines.length}：\n${stdout.slice(0, 300)}`);

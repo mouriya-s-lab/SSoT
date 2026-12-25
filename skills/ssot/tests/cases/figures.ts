@@ -14,8 +14,10 @@ import { projectViewer } from "../../scripts/src/viewer";
 import { type SceneDrawing, sceneDrawing } from "../../scripts/src/viewer/static-scene";
 import type { SceneEdge, SceneFrame, SceneNode, ScenePatch, SpatialScene } from "../../scripts/src/viewer/types";
 import { testBrowser } from "../browser";
+import { ssotCommand } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { readPng } from "../png";
+import { launch, text as textOf } from "../process";
 import { type Check, type VerifyCase, guarded } from "../verdict";
 
 export const intersects = (a: Rect, b: Rect): boolean =>
@@ -84,7 +86,7 @@ const EMPTY_STRUCTURE: Structure = {
   spec: { elementKinds: [], relationKinds: [], tags: [] },
 };
 
-const FIXTURES = join(import.meta.dir, "..", "fixtures", "figures");
+const FIXTURES = join(import.meta.dirname, "..", "fixtures", "figures");
 
 interface C4Fixture {
   readonly diagram: C4Diagram;
@@ -518,11 +520,12 @@ export const verifications: readonly VerifyCase[] = [
       guarded(async (ok) => {
         const out = scratchDir("ssot-render-stream-");
         try {
-          const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "scripts", "ssot.ts"), "render", join(import.meta.dir, "..", "base"), "--out", out], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_NO_CACHE: "1" } });
-          const stderr = new Response(proc.stderr).text(), decoder = new TextDecoder();
+          const proc = launch(ssotCommand(["render", join(import.meta.dirname, "..", "base"), "--out", out]), { env: { ...process.env, SSOT_NO_CACHE: "1" } });
+          const stderr = textOf(proc.stderr);
           let text = "", listed = 0;
+          proc.stdout.setEncoding("utf8");
           for await (const chunk of proc.stdout) {
-            text += decoder.decode(chunk, { stream: true });
+            text += chunk;
             const lines = text.split("\n").slice(0, -1);
             for (const line of lines.slice(listed)) {
               const png = readFileSync(line.split("\t")[0]!);
@@ -563,7 +566,7 @@ export const verifications: readonly VerifyCase[] = [
     passed: (checks) => `${checks} 项接线总览里契约外跳图标与前一字以不换行空格相连断言通过`,
     run: () =>
       guarded(async (ok) => {
-        const site = await buildSite(join(import.meta.dir, "..", "base", "structure"), "zh");
+        const site = await buildSite(join(import.meta.dirname, "..", "base", "structure"), "zh");
         ok(site.kind === "ok", site.kind === "ok" ? "" : site.diagnostics.map(format).join("\n"));
         if (site.kind !== "ok") return;
         const viewer = projectViewer("base", site.diagrams, { kind: "ok", diagnostics: 0 }, site.workbench, null, (t) => t, "zh");

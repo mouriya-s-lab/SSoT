@@ -171,7 +171,7 @@ export const nativeReaderCases: readonly VerifyCase[] = [
         writeFileSync(join(dir, "model.c4"), source);
         return dir;
       };
-      const designs = { example: join(import.meta.dir, "../../references/example/design/structure"), base: join(import.meta.dir, "../base/structure") };
+      const designs = { example: join(import.meta.dirname, "../../references/example/design/structure"), base: join(import.meta.dirname, "../base/structure") };
       for (const [name, dir] of [...Object.entries(designs), ...Object.entries(SAME).map(([n, s]) => [n, place(n, s)] as const)]) {
         const wrong = await difference(dir);
         ok(wrong === null, `${name}：${wrong}`);

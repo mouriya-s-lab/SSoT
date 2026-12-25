@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const API = "contract/shop.api.vdmsl";
 
 export interface Verdict {

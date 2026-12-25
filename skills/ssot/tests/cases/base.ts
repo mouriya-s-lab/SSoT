@@ -5,13 +5,12 @@ import { format } from "../../scripts/src/diag";
 import { deploymentSlice } from "../../scripts/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import { repeatedChild, splitShop } from "./structure";
 
-const BASE_DESIGN = join(import.meta.dir, "..", "base");
+const BASE_DESIGN = join(import.meta.dirname, "..", "base");
 const FAST = ["--samples", "5", "--steps", "12"] as const;
 const MODEL = "structure/model.c4";
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 interface Verdict {
   readonly ok: boolean;
@@ -51,8 +50,8 @@ async function ssot(args: readonly string[]): Promise<{ readonly code: number; r
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}：${r.stderr.toString()}`);
+  const r = fixtureGitNow(dir, args);
+  if (r.code !== 0) throw new Error(`git ${args.join(" ")}：${r.stderr}`);
 }
 
 interface Repo {

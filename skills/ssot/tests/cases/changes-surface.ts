@@ -308,7 +308,7 @@ export async function verifyChangesLawTimeout(): Promise<Verdict> {
   return checks + 4; });
 }
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 const baseFiles = (): Record<string, string> =>
   Object.fromEntries(

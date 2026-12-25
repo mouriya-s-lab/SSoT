@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -7,7 +8,7 @@ import { cases as contractBody } from "./cases/contract-body";
 import { mutations as replay, verifyCoverSafetyRender } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
-import { ISOLATED_GIT_ENV, scratchRoot } from "./git-scratch";
+import { fixtureGitNow, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
@@ -60,7 +61,7 @@ import { verifyTraceStory } from "./cases/trace-story";
 import { runSsot } from "./cli-exec";
 import { assertNever } from "../scripts/src/diag";
 
-const HERE = import.meta.dir;
+const HERE = import.meta.dirname;
 
 export interface Baseline {
   readonly design: "base" | "example";
@@ -110,7 +111,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   if (existing !== undefined) return { dir: existing };
   const runtimeDir = process.env.SSOT_RUNTIME_DIR?.trim();
   if (runtimeDir) {
-    const hash = new Bun.CryptoHasher("sha256").update(key).digest("hex").slice(0, 16);
+    const hash = createHash("sha256").update(key).digest("hex").slice(0, 16);
     const sharedDir = join(runtimeDir, `tpl-${hash}`);
     if (existsSync(sharedDir)) {
       baselineTemplates.set(key, sharedDir);
@@ -124,11 +125,11 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
       rmSync(tmpDir, { recursive: true, force: true });
       return { failure };
     }
-    for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
-      const r = Bun.spawnSync(["git", "-C", tmpDir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", ...args], { env: ISOLATED_GIT_ENV });
-      if (r.exitCode !== 0) {
+    for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
+      const r = fixtureGitNow(tmpDir, args);
+      if (r.code !== 0) {
         rmSync(tmpDir, { recursive: true, force: true });
-        return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+        return { failure: `git ${args.join(" ")}：${r.stderr}` };
       }
     }
     try {
@@ -144,9 +145,9 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   cpSync(baseline.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
   const failure = applyEdits(dir, baseline.committed);
   if (failure !== null) return { failure };
-  for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
-    const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", ...args], { env: ISOLATED_GIT_ENV });
-    if (r.exitCode !== 0) return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+  for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
+    const r = fixtureGitNow(dir, args);
+    if (r.code !== 0) return { failure: `git ${args.join(" ")}：${r.stderr}` };
   }
   baselineTemplates.set(key, dir);
   return { dir };

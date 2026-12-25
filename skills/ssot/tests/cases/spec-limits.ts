@@ -9,7 +9,7 @@ import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 const WIDE_THEORY = `module wide_alg
 exports

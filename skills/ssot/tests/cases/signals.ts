@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { runSync } from "../../scripts/src/proc";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { isolationFromEnv } from "../artideck";
+import { ssotCommand } from "../cli-exec";
+import { fixtureGit, scratchRoot } from "../git-scratch";
+import { follow, launch, run as runCommand } from "../process";
 import { onShutdown } from "../shutdown";
-import { scratchRoot } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
+const BASE = join(import.meta.dirname, "..", "base");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
 const VDM_HELPER = /\/ssot-vdm-\S+ .*\bserver$/;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143]] as const;
 const OWN_VDM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
@@ -46,9 +48,8 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
   if (!fresh && procSnap !== null && performance.now() - procSnap.at < 25) return procSnap.rows;
   if (!fresh && procInflight !== null) return procInflight;
   const run = (async (): Promise<readonly ProcRow[]> => {
-    const proc = Bun.spawn(["ps", "-xww", "-o", "pid=,ppid=,pgid=,stat=,args="], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    assert.equal(exitCode, 0, stderr);
+    const { code, stdout, stderr } = await runCommand(["ps", "-xww", "-o", "pid=,ppid=,pgid=,stat=,args="]);
+    assert.equal(code, 0, stderr);
     const rows = Array.from(stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)[ \t]*(.*)$/gm),
       ([, pid, ppid, pgid, stat, args = ""]) => ({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), zombie: stat?.startsWith("Z") ?? false, args }));
     procSnap = { at: performance.now(), rows };
@@ -65,9 +66,8 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
 async function stageOfPid(pid: number, args: string): Promise<string | undefined> {
   const fromArgs = args.match(/\/tmp\/ssot-check-[A-Za-z0-9]+/)?.[0];
   if (fromArgs) return fromArgs;
-  const proc = Bun.spawn(["lsof", "-nP", "-a", "-d", "cwd", "-Fn", "-p", String(pid)], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-  const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  if (exitCode !== 0) return undefined;
+  const { code, stdout } = await runCommand(["lsof", "-nP", "-a", "-d", "cwd", "-Fn", "-p", String(pid)]);
+  if (code !== 0) return undefined;
   return stdout.match(/\/tmp\/ssot-check-[A-Za-z0-9]+/)?.[0];
 }
 
@@ -75,24 +75,19 @@ async function until(ready: () => boolean | Promise<boolean>, ms: number, failur
   const end = performance.now() + ms;
   while (performance.now() < end) {
     if (await ready()) return;
-    await Bun.sleep(intervalMs);
+    await sleep(intervalMs);
   }
   assert.fail(failure());
 }
 
 function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render", design: string, extra: readonly string[] = [], env?: Readonly<Record<string, string>>) {
   const isolation = command === "serve" ? isolationFromEnv() : {};
-  const proc = Bun.spawn(["bun", SSOT, command, design, ...extra], { detached: true, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env, ...isolation } });
+  const proc = launch(ssotCommand([command, design, ...extra]), { detached: true, env: { ...process.env, ...env, ...isolation } });
   const chunks: string[] = [];
-  async function collect(stream: ReadableStream<Uint8Array>) {
-    const decoder = new TextDecoder();
-    for await (const chunk of stream) chunks.push(decoder.decode(chunk, { stream: true }));
-    chunks.push(decoder.decode());
-  }
-  const drained = Promise.all([collect(proc.stdout), collect(proc.stderr)]);
+  const drained = Promise.all([follow(proc.stdout, chunks), follow(proc.stderr, chunks)]);
   const output = () => chunks.join("");
   const groups = new Set<number>();
-  const running = () => proc.exitCode === null && proc.signalCode === null;
+  const running = proc.running;
   async function children(fresh = false) {
     assert.ok(running(), `ssot ${command} exited before readiness:\n${output()}`);
     return (await processes(fresh)).filter(p => p.ppid === proc.pid);
@@ -130,7 +125,7 @@ function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render"
   async function settle(expected: number, cause: string) {
     await until(() => !running(), 10_000, () => `ssot ${command} did not exit after ${cause}:\n${output()}`, 10);
     await proc.exited;
-    assert.equal(proc.exitCode, expected, `ssot ${command} ${cause}: expected exit ${expected}, got ${proc.exitCode}\n${output()}`);
+    assert.equal(proc.exitCode(), expected, `ssot ${command} ${cause}: expected exit ${expected}, got ${proc.exitCode()}\n${output()}`);
   }
   async function interrupt(signal: "SIGINT" | "SIGTERM", expected: number) {
     send(signal);
@@ -139,7 +134,7 @@ function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render"
   const SHUTDOWN_MS = 8_000;
   const unregister = onShutdown(async (signal) => {
     if (running()) proc.kill(signal);
-    await Promise.race([proc.exited, Bun.sleep(SHUTDOWN_MS)]);
+    await Promise.race([proc.exited, sleep(SHUTDOWN_MS)]);
     await stop();
   });
   async function stop(stage?: string) {
@@ -187,9 +182,8 @@ export async function verifyServeSignals(): Promise<number> {
     const tag = `${window}${signal}`;
     const marker = `witnessSlow${tag}`;
     const earlier = new Set(siteStagesWith(marker));
-    const gitProc = Bun.spawn(["git", "init", "-q", root], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const [gitErr, gitCode] = await Promise.all([new Response(gitProc.stderr).text(), gitProc.exited]);
-    assert.equal(gitCode, 0, gitErr);
+    const init = await fixtureGit(root, ["init", "-q"]);
+    assert.equal(init.code, 0, init.stderr);
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
     if (window === "initial") addSlowWitness(design, 800, tag, 500);
@@ -286,8 +280,8 @@ export async function verifyCheckInterrupt(): Promise<number> {
     writeFileSync(join(design, "structure", "model@marked.c4"), base.replace("description '下单与记账'", `description '下单与记账 ${marker}'`));
     writeFileSync(join(design, "structure", "model@plain.c4"), base);
     mkdirSync(out);
-    const fifo = Bun.spawnSync(["mkfifo", join(out, "deployed.png")]);
-    assert.equal(fifo.exitCode, 0, fifo.stderr.toString());
+    const fifo = runSync(["mkfifo", join(out, "deployed.png")]);
+    assert.equal(fifo.code, 0, fifo.stderr.toString());
     const render = start("render", design, ["--precisification", "marked", "--out", out], { SSOT_NO_CACHE: "1" });
     const stages = new Set<string>();
     const listed = (): readonly string[] => [...render.output().matchAll(/^(.+\.png)\t\S+\t\d+$/gm)].map((m) => m[1]!);

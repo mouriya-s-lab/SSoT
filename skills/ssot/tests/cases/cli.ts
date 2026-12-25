@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { HELP_TOPICS } from "../../scripts/src/help";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
-import { ISOLATED_GIT_ENV, scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const bind = "a=shop_ledger:1:shop_ledger:Amount";
 const FAST = ["--samples", "5", "--steps", "12"] as const;
 
@@ -289,8 +289,8 @@ async function verifyGitRefusal(): Promise<number> {
 
     const repo = scratchDir("ssot-cli-ignored-");
     try {
-      const init = Bun.spawnSync(["git", "-C", repo, "init", "-q"], { env: ISOLATED_GIT_ENV });
-      assert.equal(init.exitCode, 0, `git init ${repo} failed`);
+      const init = fixtureGitNow(repo, ["init", "-q"]);
+      assert.equal(init.code, 0, `git init ${repo} failed`);
       writeFileSync(join(repo, ".gitignore"), "design/\n");
       cpSync(BASE, join(repo, "design"), { recursive: true });
       const ignored = await invoke(["check", join(repo, "design")]);

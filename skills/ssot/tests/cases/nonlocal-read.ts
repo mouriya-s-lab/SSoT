@@ -4,8 +4,8 @@ import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
-const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
+const BASE = join(import.meta.dirname, "..", "base");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
 const CHECK_FAST = ["--samples", "10", "--steps", "12"] as const;
 const RULE = "[quint/behavior.nonlocal-read]";
 

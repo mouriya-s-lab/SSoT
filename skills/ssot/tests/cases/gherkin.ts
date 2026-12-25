@@ -10,7 +10,7 @@ import { projectViewer } from "../../scripts/src/viewer";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 async function runCli(
   args: readonly string[],

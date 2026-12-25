@@ -6,7 +6,7 @@ import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const CHECK_FAST = ["--samples", "5", "--steps", "8"] as const;
 const API = "contract/shop.api";
 const FAMILY = /^(?:warning|error) \[precisification\/precisification\.(duplicate-variant|partial-coverage|cartesian-product)\]/;

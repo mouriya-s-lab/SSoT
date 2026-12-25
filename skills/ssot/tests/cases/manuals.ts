@@ -2,6 +2,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { dirname, join, relative, resolve } from "node:path";
 import { assertNever, RULES } from "../../scripts/src/diag";
 import { HELP_TOPICS } from "../../scripts/src/help";
+import { parseYaml } from "../packages";
+import { run } from "../process";
 import { counted, type Verdict } from "../verdict";
 
 type ManualKind =
@@ -72,7 +74,7 @@ interface CliOptions {
   readonly repoRoot: string;
 }
 
-const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
+const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 const AGENTS_MD_PATH = "AGENTS.md";
 const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
 const PRESENT_CARD_PATH = "skills/ssot-present/SKILL.md";
@@ -698,7 +700,7 @@ function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult 
 
   let rawParsed: unknown;
   try {
-    rawParsed = Bun.YAML.parse(inner.map((l) => l.raw).join("\n"));
+    rawParsed = parseYaml(inner.map((l) => l.raw).join("\n"), { logLevel: "error", prettyErrors: false, uniqueKeys: false });
   } catch (error) {
     return {
       kind: "syntax-error",
@@ -1877,17 +1879,8 @@ interface CliSelfTestCase {
 }
 
 async function runCliCheck(repoRoot: string, extraArgs: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
-  const proc = Bun.spawn([process.execPath, import.meta.path, "--root", repoRoot, ...extraArgs], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out: `${out}${err}` };
+  const { code, stdout, stderr } = await run([process.execPath, import.meta.filename, "--root", repoRoot, ...extraArgs]);
+  return { code, out: `${stdout}${stderr}` };
 }
 
 async function verifyNegativeCliCases(): Promise<number> {

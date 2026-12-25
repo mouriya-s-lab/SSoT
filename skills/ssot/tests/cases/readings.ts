@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { runSsot, startSsotServe } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import { type Check, type Verdict, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const API = "contract/shop.api.vdmsl";
 const STRICT = "contract/shop.api@strict.vdmsl";
 const LOOSE = "contract/shop.api@loose.vdmsl";
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 interface Ran {
   readonly code: number;
@@ -27,8 +27,8 @@ async function ssot(args: readonly string[], cwd?: string, options?: { readonly 
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  assert.equal(r.exitCode, 0, `git ${args.join(" ")}：${r.stderr.toString()}`);
+  const r = fixtureGitNow(dir, args);
+  assert.equal(r.code, 0, `git ${args.join(" ")}：${r.stderr}`);
 }
 
 function seedReadings(dir: string): string {
@@ -555,7 +555,7 @@ async function until(ready: () => boolean, ms: number, what: () => string): Prom
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(30);
+    await sleep(30);
   }
   assert.fail(`${ms} ms timeout waiting for: ${what()}`);
 }

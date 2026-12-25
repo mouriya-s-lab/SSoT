@@ -14,7 +14,7 @@ import {
 } from "../../scripts/src/viewer/static-scene";
 import type { SceneEdge, SpatialScene } from "../../scripts/src/viewer/types";
 import { runSsot } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import { type Check, guarded, type Verdict, type VerifyCase } from "../verdict";
 import { git, put } from "./changes-rule";
 
@@ -175,11 +175,11 @@ async function verifyDiffCommand(): Promise<Verdict> {
       put(design, files(false));
       git(repo, ["add", "-A"]);
       git(repo, ["commit", "-qm", "base"]);
-      const baseSha = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+      const baseSha = fixtureGitNow(repo, ["rev-parse", "HEAD"]).stdout.trim();
       put(design, files(true));
       git(repo, ["add", "-A"]);
       git(repo, ["commit", "-qm", "change"]);
-      const headSha = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+      const headSha = fixtureGitNow(repo, ["rev-parse", "HEAD"]).stdout.trim();
 
       const planRes = await runSsot(["diff", design, "--base", baseSha, "--plan", "--json"]);
       ok(planRes.code === 0, `diff --plan --json 以 0 退出：${planRes.out}`);
@@ -354,7 +354,7 @@ async function verifyDiffCommand(): Promise<Verdict> {
       });
       git(repo, ["add", "-A"]);
       git(repo, ["commit", "-qm", "prec-base"]);
-      const precBase = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+      const precBase = fixtureGitNow(repo, ["rev-parse", "HEAD"]).stdout.trim();
       put(design, {
         "theory/money@strict.vdmsl": THEORY(true, 15),
         "theory/money@loose.vdmsl": THEORY(false, 50),

@@ -379,7 +379,7 @@ export function verifyStructureExport(): Promise<Verdict> {
     const root = scratchDir("ssot-structure-export-");
     const design = (name: string, edits: readonly Edit[]): string => {
       const dir = join(root, name);
-      cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
+      cpSync(join(import.meta.dirname, "..", "base"), dir, { recursive: true });
       const model = join(dir, C4);
       writeFileSync(model, edits.filter((e) => e.file === C4).reduce((text, e) => {
         assert.ok(e.find !== null && text.includes(e.find), `夹具里找不到 ${e.find}`);

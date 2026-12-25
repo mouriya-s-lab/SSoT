@@ -8,13 +8,13 @@ import { loadQuintRuntime } from "../../scripts/src/install";
 import { QUINT_COMMAND, QUINT_DIST } from "../packages";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
+import { run as runCommand } from "../process";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { counted, guarded, type Verdict, type VerifyCase } from "../verdict";
 import { aliasDesign } from "./replay";
 
-const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
+const BASE = join(import.meta.dirname, "..", "base");
 
 export const GEO = `module geo
 exports all
@@ -467,11 +467,12 @@ async function runQuintReplInProcess(target: string, stdin: string): Promise<{ r
   return { code: 0, out: chunks.join(""), err: "" };
 }
 
+async function ssot(args: readonly string[]): Promise<{ readonly code: number; readonly out: string; readonly err: string }> {
+  const r = await runSsot(args);
+  return { code: r.code, out: r.stdout, err: r.stderr };
+}
+
 async function run(cmd: readonly string[], stdin?: string): Promise<{ readonly code: number; readonly out: string; readonly err: string }> {
-  if (cmd[0] === "bun" && cmd[1] === SSOT) {
-    const r = await runSsot(cmd.slice(2), stdin === undefined ? undefined : { stdin });
-    return { code: r.code, out: r.stdout, err: r.stderr };
-  }
   if (
     process.env.SSOT_IN_PROCESS === "1" &&
     cmd.length === 5 &&
@@ -481,9 +482,8 @@ async function run(cmd: readonly string[], stdin?: string): Promise<{ readonly c
   ) {
     return runQuintReplInProcess(cmd[4]!, stdin);
   }
-  const proc = Bun.spawn([...cmd], { stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin), stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  return { code, out, err };
+  const { code, stdout, stderr } = await runCommand(cmd, { input: stdin });
+  return { code, out: stdout, err: stderr };
 }
 
 interface PartialCall extends Call {
@@ -651,7 +651,7 @@ type VdmOutcome = { readonly kind: "value"; readonly canon: Canon } | { readonly
 type QuintOutcome = { readonly kind: "value"; readonly canon: Canon } | { readonly kind: "error" };
 
 async function vdmOutcome(dir: string, module: string, expression: string): Promise<VdmOutcome> {
-  const out = await run(["bun", SSOT, "eval", dir, module, expression]);
+  const out = await ssot(["eval", dir, module, expression]);
   const payload: { readonly kind: string; readonly value?: VdmJson; readonly number?: number } = JSON.parse(out.out);
   if (payload.kind === "value" && payload.value !== undefined) return { kind: "value", canon: canonVdm(payload.value) };
   if (payload.kind === "error" && typeof payload.number === "number") return { kind: "error", number: payload.number };
@@ -687,7 +687,7 @@ async function differential(dir: string): Promise<number> {
   writeFileSync(join(dir, "theory", "geo.vdmsl"), GEO);
   writeFileSync(join(dir, "theory", "calc.vdmsl"), CALC);
   for (const m of DIFF_MODULES) writeFileSync(join(dir, "theory", `${m.name}.vdmsl`), m.text);
-  const gen = await run(["bun", SSOT, "gen", dir]);
+  const gen = await ssot(["gen", dir]);
   assert.equal(gen.code, 0, gen.out);
   const contract = readFileSync(join(dir, ".gen", "contract.qnt"), "utf8");
   for (const name of ["sumTo", "sumFrom", "fib", "arith", "logic", "shade", "warm", "classify", "tally", "bump", "older", "squares", "mapOps", "seqOps", "setOps", "quant", "shapes", "wrapIf", "isNone", "area", "shift", "unit"])
@@ -712,9 +712,9 @@ async function differential(dir: string): Promise<number> {
   );
   const partials = DIFF_MODULES.flatMap((m) => m.partial);
   const [calcEvaluated, evaluatedPairs, vdm] = await Promise.all([
-    run(["bun", SSOT, "eval", dir, "calc", `mk_(${CALLS.map(calcVdmCall).join(", ")})`]),
+    ssot(["eval", dir, "calc", `mk_(${CALLS.map(calcVdmCall).join(", ")})`]),
     Promise.all(withCalls.map(async (m) => {
-      const out = await run(["bun", SSOT, "eval", dir, m.name, `mk_(${m.calls.map(modVdmCall).join(", ")})`]);
+      const out = await ssot(["eval", dir, m.name, `mk_(${m.calls.map(modVdmCall).join(", ")})`]);
       assert.equal(out.code, 0, `${m.name} 的整批输入应全部求值成功：${out.out}`);
       const payload: { readonly value: VdmJson } = JSON.parse(out.out);
       return [m.name, (payload.value.items ?? []).map(canonVdm)] as const;
@@ -1181,7 +1181,7 @@ async function checkForms(): Promise<number> {
   cpSync(BASE, dir, { recursive: true });
   mkdirSync(join(dir, "theory"), { recursive: true });
   for (const m of FORM_MODULES) writeFileSync(join(dir, "theory", `${m.name}.vdmsl`), m.text);
-  const gen = await run(["bun", SSOT, "gen", dir]);
+  const gen = await ssot(["gen", dir]);
   assert.equal(gen.code, 0, failures(gen.out));
   const contract = readFileSync(join(dir, ".gen", "contract.qnt"), "utf8");
   for (const m of FORM_MODULES) {
@@ -1196,7 +1196,7 @@ async function checkForms(): Promise<number> {
       assert.ok(!gen.out.includes(name), `${m.name}: ${name} should not emit gen.function:\n${gen.out}`);
     }
   }
-  const check = await run(["bun", SSOT, "check", dir]);
+  const check = await ssot(["check", dir]);
   assert.equal(check.code, 0, `ssot check exited ${check.code}:\n${failures(check.out)}`);
   assert.match(check.out, /^PASS\b/m, failures(check.out));
 
@@ -1209,7 +1209,7 @@ async function checkForms(): Promise<number> {
   const [evaluated, repl] = await Promise.all([
     Promise.all(FORM_MODULES.map(async (m) => {
       const calls = FORM_CALLS.filter((c) => c.module === m.name);
-      const out = await run(["bun", SSOT, "eval", dir, m.name, `mk_(${calls.map(vdmCall).join(", ")})`]);
+      const out = await ssot(["eval", dir, m.name, `mk_(${calls.map(vdmCall).join(", ")})`]);
       assert.equal(out.code, 0, out.out);
       const payload: { readonly value: VdmJson } = JSON.parse(out.out);
       return (payload.value.items ?? []).map(canonVdm);
@@ -1261,7 +1261,7 @@ async function checkFallback(): Promise<void> {
   cpSync(BASE, dir, { recursive: true });
   mkdirSync(join(dir, "theory"), { recursive: true });
   writeFileSync(join(dir, "theory", "residual.vdmsl"), RESIDUAL);
-  const gen = await run(["bun", SSOT, "gen", dir]);
+  const gen = await ssot(["gen", dir]);
   assert.equal(gen.code, 0, failures(gen.out));
   const file = join(dir, ".gen", "contract.qnt");
   const contract = readFileSync(file, "utf8");
@@ -1274,10 +1274,10 @@ async function checkFallback(): Promise<void> {
   assert.doesNotMatch(gen.out, /gen\.names/, gen.out);
   const typecheckErrors = await quintTypecheckText(file, readFileSync(file, "utf8"));
   assert.equal(typecheckErrors.length, 0, `.gen/contract.qnt failed quint typecheck: ${typecheckErrors.map((e) => e.explanation).join("\n")}`);
-  const check = await run(["bun", SSOT, "check", dir]);
+  const check = await ssot(["check", dir]);
   assert.equal(check.code, 0, `ssot check exited ${check.code}:\n${failures(check.out)}`);
   assert.match(check.out, /^PASS\b/m, failures(check.out));
-  const again = await run(["bun", SSOT, "gen", dir]);
+  const again = await ssot(["gen", dir]);
   assert.equal(again.code, 0, failures(again.out));
   assert.equal(readFileSync(file, "utf8"), contract, "重新 gen 得到的 .gen/contract.qnt 与第一次不同");
   rmSync(dir, { recursive: true, force: true });
@@ -1299,9 +1299,9 @@ async function checkGenNames(): Promise<void> {
   writeFileSync(api, edited);
   const flow = readFileSync(join(dir, "behavior", "flow.qnt"), "utf8");
   for (const name of ["flow2", "flow3"]) writeFileSync(join(dir, "behavior", `${name}.qnt`), flow.replace("module flow {", `module ${name} {`));
-  const gen = await run(["bun", SSOT, "gen", dir]);
+  const gen = await ssot(["gen", dir]);
   assert.equal(gen.code, 0, failures(gen.out));
-  const check = await run(["bun", SSOT, "check", dir]);
+  const check = await ssot(["check", dir]);
   assert.notEqual(check.code, 0, check.out);
   const names = check.out.split("\n").filter((l) => l.startsWith("error [vdm/gen.names]"));
   assert.equal(names.length, 2, `冲突的两处定义各报一次 gen.names，三个行为文件下不应重复，实际 ${names.length}：\n${failures(check.out)}`);
@@ -1410,12 +1410,12 @@ async function checkStateOrderDesign(element: "api" | "zapi"): Promise<{ readonl
     writeFileSync(join(dir, "structure", "model.c4"), readFileSync(join(BASE, "structure", "model.c4"), "utf8").replace(/\bapi\b/g, element));
     writeFileSync(join(dir, "contract", "shop.ledger.vdmsl"), STATE_ORDER_LEDGER);
     writeFileSync(join(dir, "contract", `shop.${element}.vdmsl`), stateOrderApi(element));
-    const gen = await run(["bun", SSOT, "gen", dir]);
+    const gen = await ssot(["gen", dir]);
     assert.equal(gen.code, 0, `${label}：ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
     const file = join(dir, ".gen", "contract.qnt");
     const typecheck = await run([...QUINT_COMMAND, "typecheck", file]);
     assert.equal(typecheck.code, 0, `${label}：.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
-    const check = await run(["bun", SSOT, "check", dir]);
+    const check = await ssot(["check", dir]);
     assert.equal(check.code, 0, `${label}: ssot check exited ${check.code}:\n${failures(check.out)}`);
     assert.match(check.out, /^PASS\b/m, `${label}: ${failures(check.out)}`);
     const modules = stateOrderModules(readFileSync(file, "utf8"));
@@ -1450,11 +1450,11 @@ async function checkCrossModuleAlias(): Promise<number> {
       assert.ok(e.find === null || text.includes(e.find), `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`);
       writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
     }
-    const gen = await run(["bun", SSOT, "gen", dir]);
+    const gen = await ssot(["gen", dir]);
     assert.equal(gen.code, 0, `ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
     const typecheck = await run([...QUINT_COMMAND, "typecheck", join(dir, ".gen", "contract.qnt")]);
     assert.equal(typecheck.code, 0, `.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
-    const check = await run(["bun", SSOT, "check", dir]);
+    const check = await ssot(["check", dir]);
     assert.doesNotMatch(check.out, /compile\.quint/, `ssot check reported compile.quint:\n${failures(check.out)}`);
     assert.equal(check.code, 0, `ssot check exited ${check.code}:\n${failures(check.out)}`);
     assert.match(check.out, /^PASS\b/m, failures(check.out));

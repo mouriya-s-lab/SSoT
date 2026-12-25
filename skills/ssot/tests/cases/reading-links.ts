@@ -1,14 +1,13 @@
 import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSsot } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { type Verdict, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const LOCK_TARGET = "user@host.1234";
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 const TT = `module tt
 exports
@@ -48,8 +47,8 @@ async function ssot(args: readonly string[]): Promise<Ran> {
 }
 
 function git(dir: string, args: readonly string[]): Ran {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  return { code: r.exitCode ?? -1, out: r.stdout.toString() + r.stderr.toString() };
+  const r = fixtureGitNow(dir, args);
+  return { code: r.code, out: r.stdout + r.stderr };
 }
 
 function design(prefix: string): string {

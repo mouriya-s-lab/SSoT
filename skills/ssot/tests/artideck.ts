@@ -3,6 +3,8 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { which } from "../scripts/src/proc";
+import { run } from "./process";
 
 interface Envelope {
   readonly outcome: string;
@@ -97,13 +99,9 @@ function text(value: unknown, what: string): string {
 }
 
 async function adeck(args: readonly string[], isolation: ArtideckIsolation | null): Promise<Envelope> {
-  const proc = Bun.spawn(["adeck", ...args, "--json"], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+  const { stdout: out, stderr: err, code } = await run(["adeck", ...args, "--json"], {
     env: isolation === null ? process.env : { ...process.env, ...isolation },
   });
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   const last = out.trim().split("\n").at(-1) ?? "";
   let parsed: unknown;
   try {
@@ -162,7 +160,7 @@ async function currentHub(isolation: ArtideckIsolation, anchor: string): Promise
 }
 
 export async function openArtideckLedger(isolation: ArtideckIsolation, anchorDir: string): Promise<ArtideckLedger | null> {
-  if (Bun.which("adeck") === null) return null;
+  if (which("adeck") === null) return null;
   mkdirSync(anchorDir, { recursive: true });
   const anchor = realpathSync(anchorDir);
   const hub = await currentHub(isolation, anchor);

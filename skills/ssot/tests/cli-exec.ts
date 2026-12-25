@@ -1,9 +1,25 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { captureIo } from "../scripts/src/io";
+import { executable } from "../scripts/src/proc";
 import { runMain } from "../scripts/ssot";
 import { isolationFromEnv } from "./artideck";
+import { follow, launch, run } from "./process";
 
-export const SSOT = join(import.meta.dir, "..", "scripts", "ssot.ts");
+const SSOT = join(import.meta.dirname, "..", "scripts", "ssot.ts");
+
+function programFromEnv(): string | null {
+  const named = process.env.SSOT_PROGRAM;
+  if (named === undefined || named === "") return null;
+  const file = resolve(named);
+  if (!executable(file)) throw new Error(`SSOT_PROGRAM 指向的 ${file} 不是可执行文件`);
+  return file;
+}
+
+const PROGRAM = programFromEnv();
+const SOURCE_IN_PROCESS = PROGRAM === null && process.env.SSOT_IN_PROCESS === "1";
+
+export const ssotCommand = (args: readonly string[]): readonly string[] =>
+  PROGRAM === null ? [process.execPath, SSOT, ...args] : [PROGRAM, ...args];
 
 export interface RunSsotOptions {
   readonly stdin?: string;
@@ -22,16 +38,16 @@ export interface RunSsotResult {
 
 export async function runSsot(args: readonly string[], options?: RunSsotOptions): Promise<RunSsotResult> {
   const canInProcess =
-    process.env.SSOT_IN_PROCESS === "1" &&
+    SOURCE_IN_PROCESS &&
     options?.forceSubprocess !== true &&
     options?.cwd === undefined &&
     options?.env === undefined;
   if (canInProcess) {
-    const run = captureIo(() => runMain(args, false), options?.stdin !== undefined ? { stdin: options.stdin } : undefined);
+    const running = captureIo(() => runMain(args, false), options?.stdin !== undefined ? { stdin: options.stdin } : undefined);
     const captured = options?.timeout === undefined
-      ? await run
+      ? await running
       : await Promise.race([
-          run,
+          running,
           new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`ssot ${args[0] ?? ""} 超过 ${options.timeout}ms`)), options.timeout)),
         ]);
     return {
@@ -41,20 +57,12 @@ export async function runSsot(args: readonly string[], options?: RunSsotOptions)
       out: captured.stdout + captured.stderr,
     };
   }
-  const proc = Bun.spawn([process.execPath, SSOT, ...args], {
-    stdin: options?.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
-    stdout: "pipe",
-    stderr: "pipe",
+  const { code, stdout, stderr } = await run(ssotCommand(args), {
+    input: options?.stdin,
     cwd: options?.cwd,
     env: options?.env ? { ...process.env, ...options.env } : undefined,
-    timeout: options?.timeout,
-    killSignal: "SIGKILL",
+    timeoutMs: options?.timeout,
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   return { code, stdout, stderr, out: stdout + stderr };
 }
 
@@ -67,7 +75,7 @@ export interface StartedServe {
 export function startSsotServe(args: readonly string[], options?: { readonly env?: Record<string, string | undefined>; readonly forceSubprocess?: boolean }): StartedServe {
   const isolation = isolationFromEnv();
   const canInProcess =
-    process.env.SSOT_IN_PROCESS === "1" &&
+    SOURCE_IN_PROCESS &&
     options?.forceSubprocess !== true &&
     options?.env === undefined;
   const chunks: string[] = [];
@@ -97,23 +105,13 @@ export function startSsotServe(args: readonly string[], options?: { readonly env
       },
     };
   }
-  const proc = Bun.spawn([process.execPath, SSOT, "serve", ...args], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...options?.env, ...isolation },
-  });
-  const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-    const decoder = new TextDecoder();
-    for await (const chunk of stream) chunks.push(decoder.decode(chunk, { stream: true }));
-    chunks.push(decoder.decode());
-  };
-  const drained = Promise.all([collect(proc.stdout), collect(proc.stderr)]);
+  const proc = launch(ssotCommand(["serve", ...args]), { env: { ...process.env, ...options?.env, ...isolation } });
+  const drained = Promise.all([follow(proc.stdout, chunks), follow(proc.stderr, chunks)]);
   return {
     output: () => chunks.join(""),
-    exitCode: () => proc.exitCode,
+    exitCode: proc.exitCode,
     stop: async (signal = "SIGTERM") => {
-      if (proc.exitCode === null) proc.kill(signal);
+      if (proc.exitCode() === null) proc.kill(signal);
       const code = await proc.exited;
       await drained;
       return code;

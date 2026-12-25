@@ -3,10 +3,8 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { runSsot } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { fixtureGit, fixtureGitNow, scratchDir } from "../git-scratch";
 import { counted, type Verdict } from "../verdict";
-
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 export type Files = Readonly<Record<string, string>>;
 
@@ -28,14 +26,13 @@ export async function ssot(args: readonly string[]): Promise<Run> {
 }
 
 export function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  assert.equal(r.exitCode, 0, `git ${args.join(" ")}: ${r.stderr.toString()}`);
+  const r = fixtureGitNow(dir, args);
+  assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.stderr}`);
 }
 
 async function gitAsync(dir: string, args: readonly string[]): Promise<void> {
-  const proc = Bun.spawn(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  assert.equal(exitCode, 0, `git ${args.join(" ")}: ${stderr}`);
+  const { code, stderr } = await fixtureGit(dir, args);
+  assert.equal(code, 0, `git ${args.join(" ")}: ${stderr}`);
 }
 
 export function put(root: string, files: Files): void {

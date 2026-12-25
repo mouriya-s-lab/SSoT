@@ -32,11 +32,10 @@ import { projectProperties } from "../../scripts/src/render/wiring";
 import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
 import { runSsot } from "../cli-exec";
 import { admitted } from "../admission";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
-const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const BASE = join(import.meta.dirname, "..", "base");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
 
 async function runCli(
   args: readonly string[],
@@ -119,7 +118,7 @@ async function loadGlossaryInputs(designDir: string) {
     );
     assert.equal(compiled.kind, "ok");
     assert.ok(isRunnable(compiled.module));
-    const ir: unknown = await Bun.file(compiled.module.typecheckOut).json();
+    const ir: unknown = JSON.parse(readFileSync(compiled.module.typecheckOut, "utf8"));
     const composition = projectComposition(ir, compiled.module, vdm.project);
     const properties = projectProperties(compiled.module);
     const participants = projectParticipants(compiled.module, composition, moduleSubject(c4.structure, compiled.module));
@@ -631,8 +630,8 @@ async function verifyBaseIgnoresExplainDir(): Promise<number> {
       ["add", "-f", "."],
       ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline"],
     ]) {
-      const g = Bun.spawnSync(["git", "-C", gitCopy, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...gitArgs], { env: GIT_ENV });
-      assert.equal(g.exitCode, 0, `git ${gitArgs.join(" ")} failed`);
+      const g = fixtureGitNow(gitCopy, gitArgs);
+      assert.equal(g.code, 0, `git ${gitArgs.join(" ")} failed`);
     }
     await writeExplain(gitCopy, "zh", "contract", "shop_ledger", { module: { title: "账本", summary: "账本业务摘要" } });
     mkdirSync(join(gitCopy, "diff"), { recursive: true });

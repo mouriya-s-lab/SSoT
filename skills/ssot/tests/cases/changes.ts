@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runSsot } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
-
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 
 const OLD: Readonly<Record<string, string>> = {
   "theory/alg.vdmsl": `module alg
@@ -207,8 +205,8 @@ async function ssot(args: readonly string[]): Promise<Run> {
 }
 
 function git(dir: string, args: readonly string[]): void {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { env: GIT_ENV });
-  assert.equal(r.exitCode, 0, `git ${args.join(" ")}: ${r.stderr.toString()}`);
+  const r = fixtureGitNow(dir, args);
+  assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.stderr}`);
 }
 
 function put(root: string, files: Readonly<Record<string, string | null>>): void {

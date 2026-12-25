@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchDir } from "../git-scratch";
+import { run } from "../process";
 
-const HOLDS = join(import.meta.dir, "..", "render", "contract", "shop.holds.vdmsl");
-const VDM = join(import.meta.dir, "..", "..", "scripts", "src", "explore", "vdm.ts");
-const SITE = join(import.meta.dir, "..", "..", "scripts", "src", "site.ts");
-const ADMISSION = join(import.meta.dir, "..", "admission.ts");
+const HOLDS = join(import.meta.dirname, "..", "render", "contract", "shop.holds.vdmsl");
+const VDM = join(import.meta.dirname, "..", "..", "scripts", "src", "explore", "vdm.ts");
+const SITE = join(import.meta.dirname, "..", "..", "scripts", "src", "site.ts");
+const ADMISSION = join(import.meta.dirname, "..", "admission.ts");
 
 const DESIGN_C4 = `specification {
   element system { notation 'Software System' }
@@ -56,8 +57,7 @@ interface ProbeResult {
 async function probe(script: string, design: string, locale: string): Promise<ProbeResult> {
   const { LANG: _lang, LANGUAGE: _language, SSOT_VDM_SOCKET: _vdmSocket, ...rest } = process.env;
   const env = { ...rest, SSOT_NO_CACHE: "1", LC_ALL: locale, PROBE_FILE: HOLDS, PROBE_DESIGN: design, PROBE_VDM: VDM, PROBE_SITE: SITE, PROBE_ADMISSION: ADMISSION };
-  const proc = Bun.spawn(["bun", script], { stdout: "pipe", stderr: "pipe", env });
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  const { code, stdout, stderr } = await run([process.execPath, script], { env });
   assert.equal(code, 0, `子进程以 ${code} 退出（LC_ALL=${locale}）：${stderr.trim()}`);
   const [json, html] = stdout.trimEnd().split("\n");
   assert.ok(json !== undefined && html !== undefined, `子进程应输出例子 JSON 与页面 HTML 两行（LC_ALL=${locale}）：${stdout.slice(0, 200)}`);

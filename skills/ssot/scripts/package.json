@@ -9,6 +9,7 @@
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
+    "yaml": "latest",
     "@types/bun": "latest",
     "@types/json-bigint": "latest",
     "@types/react": "latest",

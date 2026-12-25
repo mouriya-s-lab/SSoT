@@ -1,13 +1,16 @@
 #!/usr/bin/env bun
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { GENERATED, currentAssets } from "../scripts/embed/assets";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
 import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm-host";
 import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
 import { launchBrowserServer } from "./browser";
+import { exitStatus, runNow } from "./process";
 import { type Outcome, buildTasks } from "./registry";
 
 if (readFileSync(join(GENERATED, "assets.json"), "utf8") !== currentAssets()) {
@@ -15,7 +18,7 @@ if (readFileSync(join(GENERATED, "assets.json"), "utf8") !== currentAssets()) {
   process.exit(2);
 }
 
-const HERE = import.meta.dir;
+const HERE = import.meta.dirname;
 const WORKER = join(HERE, "worker.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 const CACHE_DIR = process.env.SSOT_NO_CACHE === "1" ? null : mkdtempSync("/tmp/ssot-cache-");
@@ -24,7 +27,12 @@ const ARTIDECK = await artideckIsolation(join(RUNTIME_DIR, "adeck"));
 
 export type { Baseline, FixtureMutation } from "./registry";
 
-const activeWorkers = new Set<ReturnType<typeof Bun.spawn>>();
+interface ActiveWorker {
+  readonly child: ChildProcess;
+  readonly exited: Promise<number>;
+}
+
+const activeWorkers = new Set<ActiveWorker>();
 const workerGroups = new Set<number>();
 let vdmBroker: VdmBroker | null = null;
 let cacheGate: CacheGate | null = null;
@@ -72,12 +80,12 @@ function interrupt(signal: "SIGINT" | "SIGTERM", code: 130 | 143): void {
   if (interrupted !== null) return;
   for (const w of activeWorkers) {
     try {
-      w.kill(signal);
+      w.child.kill(signal);
     } catch {
     }
   }
   const stopped = Promise.all([...activeWorkers].map((w) => w.exited));
-  interrupted = Promise.race([stopped, Bun.sleep(WORKER_STOP_MS)])
+  interrupted = Promise.race([stopped, sleep(WORKER_STOP_MS)])
     .then(() => releaseArtideck())
     .then((problems) => {
       for (const p of problems) console.error(`artideck teardown: ${p}`);
@@ -89,7 +97,7 @@ process.on("exit", cleanupAll);
 process.on("SIGINT", () => interrupt("SIGINT", 130));
 process.on("SIGTERM", () => interrupt("SIGTERM", 143));
 
-const argv = Bun.argv.slice(2);
+const argv = process.argv.slice(2);
 const jobsAt = argv.indexOf("--jobs");
 const defaultJobs = Math.min(4, Math.max(2, Math.floor(availableParallelism() / 3)));
 const jobs = jobsAt >= 0 ? Math.max(1, Number(argv[jobsAt + 1])) : defaultJobs;
@@ -192,6 +200,10 @@ const queue = [...selected].sort((a, b) => {
 const ioQueue = queue.filter((t) => IO_TASKS.has(t.id));
 const cpuQueue = queue.filter((t) => !IO_TASKS.has(t.id));
 
+type ParentMessage =
+  | { readonly kind: "run"; readonly id: string }
+  | { readonly kind: "shutdown" };
+
 type WorkerMessage =
   | { readonly kind: "ready" }
   | { readonly kind: "done"; readonly outcome: Outcome; readonly ms: number }
@@ -289,58 +301,68 @@ if (selected.length > 0) {
       const cpuInFlight = new Set<string>();
       let ioStarted = false;
       let shuttingDown = false;
-      const proc = Bun.spawn([process.execPath, WORKER, RESULTS], {
+      const child = spawn(process.execPath, [WORKER, RESULTS], {
         env: workerEnv,
         detached: true,
-        stdout: "inherit",
-        stderr: "inherit",
-        ipc(raw: unknown) {
-          const msg = raw as WorkerMessage;
-          if (msg.kind === "stats") {
-            workerCpu.push(msg.cpuMs);
-            slowEvents.push(...msg.slow);
-            for (const [k, v] of Object.entries(msg.stats)) {
-              const cur = subsystemStats.get(k) ?? { hits: 0, misses: 0, hitMs: 0, missMs: 0 };
-              cur.hits += v.hits;
-              cur.misses += v.misses;
-              cur.hitMs += v.hitMs;
-              cur.missMs += v.missMs;
-              subsystemStats.set(k, cur);
-            }
-            return;
-          }
-          if (msg.kind === "done") {
-            ioInFlight.delete(msg.outcome.id);
-            cpuInFlight.delete(msg.outcome.id);
-            results.push(msg.outcome);
-            timings.push({ id: msg.outcome.id, ms: msg.ms });
-          }
-          if (interrupted !== null) return;
-          if (msg.kind === "ready" || msg.kind === "done") {
-            if (!ioStarted) {
-              ioStarted = true;
-              for (const task of myIo) {
-                ioInFlight.add(task.id);
-                proc.send({ kind: "run", id: task.id });
-              }
-            }
-            while (cpuInFlight.size < slotsPerWorker) {
-              const task = nextCpuFor(workerIdx);
-              if (task === null) break;
-              cpuInFlight.add(task.id);
-              proc.send({ kind: "run", id: task.id });
-            }
-            if (ioInFlight.size === 0 && cpuInFlight.size === 0 && !hasPendingCpu() && !shuttingDown) {
-              shuttingDown = true;
-              proc.send({ kind: "shutdown" });
-            }
-          }
-        },
+        stdio: ["ignore", "inherit", "inherit", "ipc"],
       });
-      activeWorkers.add(proc);
-      workerGroups.add(proc.pid);
-      void proc.exited.then((code) => {
-        activeWorkers.delete(proc);
+      child.on("error", reject);
+      if (child.pid === undefined) return;
+      const send = (msg: ParentMessage): void => {
+        child.send(msg, () => undefined);
+      };
+      child.on("message", (raw: unknown) => {
+        const msg = raw as WorkerMessage;
+        if (msg.kind === "stats") {
+          workerCpu.push(msg.cpuMs);
+          slowEvents.push(...msg.slow);
+          for (const [k, v] of Object.entries(msg.stats)) {
+            const cur = subsystemStats.get(k) ?? { hits: 0, misses: 0, hitMs: 0, missMs: 0 };
+            cur.hits += v.hits;
+            cur.misses += v.misses;
+            cur.hitMs += v.hitMs;
+            cur.missMs += v.missMs;
+            subsystemStats.set(k, cur);
+          }
+          return;
+        }
+        if (msg.kind === "done") {
+          ioInFlight.delete(msg.outcome.id);
+          cpuInFlight.delete(msg.outcome.id);
+          results.push(msg.outcome);
+          timings.push({ id: msg.outcome.id, ms: msg.ms });
+        }
+        if (interrupted !== null) return;
+        if (msg.kind === "ready" || msg.kind === "done") {
+          if (!ioStarted) {
+            ioStarted = true;
+            for (const task of myIo) {
+              ioInFlight.add(task.id);
+              send({ kind: "run", id: task.id });
+            }
+          }
+          while (cpuInFlight.size < slotsPerWorker) {
+            const task = nextCpuFor(workerIdx);
+            if (task === null) break;
+            cpuInFlight.add(task.id);
+            send({ kind: "run", id: task.id });
+          }
+          if (ioInFlight.size === 0 && cpuInFlight.size === 0 && !hasPendingCpu() && !shuttingDown) {
+            shuttingDown = true;
+            send({ kind: "shutdown" });
+          }
+        }
+      });
+      const worker: ActiveWorker = {
+        child,
+        exited: new Promise((done) => {
+          child.once("close", (code, signal) => done(exitStatus(code, signal)));
+        }),
+      };
+      activeWorkers.add(worker);
+      workerGroups.add(child.pid);
+      void worker.exited.then((code) => {
+        activeWorkers.delete(worker);
         for (const id of [...ioInFlight, ...cpuInFlight]) {
           results.push({ id, expect: "-", ok: false, line: `测试 worker 异常退出（${code}）` });
         }
@@ -444,11 +466,11 @@ if (process.env.SSOT_PROFILE === "1") {
     }
     const pids = vdmBroker.pids();
     if (pids.length > 0) {
-      const ps = Bun.spawnSync(["ps", "-o", "pid=,time=,rss=,comm=", "-p", pids.join(",")], { stdout: "pipe" });
-      console.log("\n--- vdm broker processes ---\n" + ps.stdout.toString().trim());
+      const ps = runNow(["ps", "-o", "pid=,time=,rss=,comm=", "-p", pids.join(",")]);
+      console.log("\n--- vdm broker processes ---\n" + ps.stdout.trim());
     }
   }
-  const chromePs = Bun.spawnSync(["ps", "-Aww", "-o", "pid=,ppid=,time=,comm="], { stdout: "pipe" }).stdout.toString().split("\n").filter((l) => l.includes("chrome-headless-shell"));
+  const chromePs = runNow(["ps", "-Aww", "-o", "pid=,ppid=,time=,comm="]).stdout.split("\n").filter((l) => l.includes("chrome-headless-shell"));
   if (chromePs.length > 0) console.log("\n--- chromium procs ---\n" + chromePs.join("\n"));
 }
 const written = readdirSync(RESULTS).length > 0;

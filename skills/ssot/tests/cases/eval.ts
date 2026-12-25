@@ -5,7 +5,7 @@ import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 interface EvalProbe {
   readonly code: number;

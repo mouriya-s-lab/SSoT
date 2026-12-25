@@ -19,8 +19,9 @@ jobs:
       matrix:
         include:
           - { os: macos-15, platform: darwin-arm64 }
-          - { os: ubuntu-22.04, platform: linux-x64 }
-          - { os: ubuntu-22.04-arm, platform: linux-arm64 }
+          # tsn itself needs glibc 2.39; the programs it builds need 2.34.
+          - { os: ubuntu-24.04, platform: linux-x64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
     runs-on: ${{ matrix.os }}
     defaults:
       run:

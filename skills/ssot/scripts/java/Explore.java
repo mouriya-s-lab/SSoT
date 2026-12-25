@@ -1512,7 +1512,7 @@ final class Explore extends Vdm {
       for(FieldValue f:to.fieldmap) kept.add(f.name,writes.contains(f.name)?f.value:from.fieldmap.get(f.name),f.comparable);
       RecordValue state;
       RecordValue[] sources=new RecordValue[kept.size()];
-      for(int i=0;i<sources.length;i++) sources[i]=writes.contains(to.fieldmap.elementAt(i).name)?to:from;
+      for(int i=0;i<sources.length;i++) sources[i]=writes.contains(to.fieldmap.get(i).name)?to:from;
       EvalCache.compose(kept,sources);
       try { state=new RecordValue(to.type,kept,ctxt); }
       catch(ValueException | ContextException e) {

@@ -26,7 +26,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "rend
 const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   setup: {
     usage: ["setup"],
-    summary: "Install VDMJ, QuickCheck, LikeC4, Quint, elkjs, the Quint Rust evaluator, the prebuilt rendering library, and headless Chromium, and write ~/.local/bin/ssot",
+    summary: "Install VDMJ, QuickCheck, LikeC4, Quint, the Quint Rust evaluator, and the prebuilt rendering library, and write ~/.local/bin/ssot",
     details: [
       "Fetches the latest release of each tool; requires bun and Java 21+ JDK (see skills/ssot/references/setup.md).",
       "If adeck is missing from PATH, prints a hint pointing to https://artideck.dev without failing.",
@@ -35,7 +35,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     exits: [
       ["0", "Installation succeeded and PATH resolves ssot to this install"],
       ["1", "Java 21+ is missing or another ssot binary shadows PATH"],
-      ["2", "Usage error (accepts no arguments, including --precisification / --prec)"],
+      ["2", "Usage error (accepts no arguments, including --precisification / --prec), or the downloaded rendering library cannot be opened"],
       SIGNAL_EXITS,
     ],
   },
@@ -90,7 +90,6 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require Java.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
       "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
-      "Reuses layout results from $XDG_CACHE_HOME/ssot/layout (default ~/.cache/ssot/layout), dropping entries unused for 30 days; SSOT_NO_CACHE=1 disables reuse.",
     ],
     options: [["--out <dir>", "Output directory (default: temporary directory)"], PRECISIFICATION_REQUIRED],
     exits: [

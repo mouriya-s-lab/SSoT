@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
 import { rustEvaluatorExe } from "../scripts/src/compile/quint";
 import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm-host";
-import { RASTER_ARGS, loadPlaywright } from "../scripts/src/install";
 import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
+import { launchBrowserServer } from "./browser";
 import { type Outcome, buildTasks } from "./registry";
 
 const HERE = import.meta.dir;
@@ -165,15 +165,9 @@ const BROWSER_TASKS: ReadonlySet<string> = new Set([
   "serve-viewer",
   "req-render-refs",
   "thex-board",
-  "reading-serve",
-  "implicit-init-views",
-  "render-projections",
-  "theory-render",
-  "reading-commands",
-  "reading-equals",
-  "design-links",
-  "structure-links",
-  "render-layers",
+  "gherkin",
+  "figures-label-drawn-size",
+  "figures-wiring-arrow",
   "thex-errored",
   "thex-case-labels",
   "thex-no-functions",
@@ -219,21 +213,21 @@ if (useAffinity) {
 } else {
   for (let i = 0; i < ioQueue.length; i++) ioBuckets[i % workerCount]!.push(ioQueue[i]!);
 }
-const renderCpuQueue = useAffinity ? cpuQueue.filter((t) => BROWSER_TASKS.has(t.id)) : [];
+const browserCpuQueue = useAffinity ? cpuQueue.filter((t) => BROWSER_TASKS.has(t.id)) : [];
 const c4CpuQueue = useAffinity ? cpuQueue.filter((t) => !BROWSER_TASKS.has(t.id) && isC4Task(t.id)) : [];
 const generalCpuQueue = useAffinity ? cpuQueue.filter((t) => !BROWSER_TASKS.has(t.id) && !isC4Task(t.id)) : cpuQueue;
-let renderNext = 0;
+let browserNext = 0;
 let c4Next = 0;
 let generalNext = 0;
 
 function hasPendingCpu(): boolean {
-  return renderNext < renderCpuQueue.length || c4Next < c4CpuQueue.length || generalNext < generalCpuQueue.length;
+  return browserNext < browserCpuQueue.length || c4Next < c4CpuQueue.length || generalNext < generalCpuQueue.length;
 }
 
 function nextCpuFor(workerIdx: number): (typeof cpuQueue)[number] | null {
   if (!useAffinity) return generalNext < generalCpuQueue.length ? generalCpuQueue[generalNext++]! : null;
   if (workerIdx === 0) {
-    if (renderNext < renderCpuQueue.length) return renderCpuQueue[renderNext++]!;
+    if (browserNext < browserCpuQueue.length) return browserCpuQueue[browserNext++]!;
     if (generalNext < generalCpuQueue.length) return generalCpuQueue[generalNext++]!;
     if (c4Next < c4CpuQueue.length) return c4CpuQueue[c4Next++]!;
     return null;
@@ -241,12 +235,12 @@ function nextCpuFor(workerIdx: number): (typeof cpuQueue)[number] | null {
   if (workerIdx === 1) {
     if (c4Next < c4CpuQueue.length) return c4CpuQueue[c4Next++]!;
     if (generalNext < generalCpuQueue.length) return generalCpuQueue[generalNext++]!;
-    if (renderNext < renderCpuQueue.length) return renderCpuQueue[renderNext++]!;
+    if (browserNext < browserCpuQueue.length) return browserCpuQueue[browserNext++]!;
     return null;
   }
   if (generalNext < generalCpuQueue.length) return generalCpuQueue[generalNext++]!;
   if (c4Next < c4CpuQueue.length) return c4CpuQueue[c4Next++]!;
-  if (renderNext < renderCpuQueue.length) return renderCpuQueue[renderNext++]!;
+  if (browserNext < browserCpuQueue.length) return browserCpuQueue[browserNext++]!;
   return null;
 }
 
@@ -258,12 +252,9 @@ if (selected.length > 0) {
   const jvmCount = Number.isFinite(envJvms) && envJvms >= 1
     ? Math.floor(envJvms)
     : Math.min(4, Math.max(3, Math.floor(availableParallelism() / 2)));
-  const needsBrowser = selected.some((t) =>
-    ["serve-viewer", "req-render-refs", "thex-board", "thex-errored", "thex-case-labels", "thex-no-functions", "thex-incomplete", "thex-invariants", "theory-render", "design-links", "structure-links", "reading-equals", "reading-commands", "render-layers", "implicit-init-views", "gherkin"].includes(t.id),
-  );
   const [broker, launchedBrowser, rustExe, ledger] = await Promise.all([
     startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
-    needsBrowser ? loadPlaywright().then((chromium) => chromium.launchServer({ args: RASTER_ARGS, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })) : Promise.resolve(null),
+    selected.some((t) => BROWSER_TASKS.has(t.id)) ? launchBrowserServer() : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
     openArtideckLedger(ARTIDECK, join(RUNTIME_DIR, "adeck-anchor")),
   ]);
@@ -280,7 +271,6 @@ if (selected.length > 0) {
     SSOT_VDM_SOCKET: vdmSocket,
     SSOT_QUINT_THREADS: "1",
     SSOT_QUINT_SLOTS: process.env.SSOT_QUINT_SLOTS ?? "3",
-    SSOT_SHARE_BROWSER: "1",
     SSOT_GH_DISABLED: "1",
     ...(rustExe !== null ? { SSOT_RUST_EVALUATOR: rustExe } : {}),
     ...(launchedBrowser !== null ? { SSOT_BROWSER_WS: launchedBrowser.wsEndpoint() } : {}),
@@ -361,7 +351,12 @@ if (selected.length > 0) {
 
   const workerRuns: Promise<void>[] = [];
   for (let i = 0; i < workerCount; i++) workerRuns.push(spawnWorker(i));
-  await Promise.all(workerRuns);
+  try {
+    await Promise.all(workerRuns);
+  } catch (error) {
+    for (const problem of await releaseArtideck()) console.error(`artideck teardown: ${problem}`);
+    throw error;
+  }
 }
 if (interrupted !== null) await interrupted;
 for (const problem of await releaseArtideck()) {

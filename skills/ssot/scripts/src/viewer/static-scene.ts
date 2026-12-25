@@ -1,8 +1,7 @@
-import type { Page } from "playwright-core";
 import type { Locale } from "../locale";
 import { type C4NodeKind, type ExternalPartKind, externalPartKind } from "../render/c4";
 import { type LayerTier, TIER_ORDER } from "../render/layers";
-import type { Point } from "../render/route";
+import type { Point, Rect } from "../render/route";
 import {
   ICON_ACTOR_AVATAR,
   ICON_ALERT,
@@ -13,16 +12,13 @@ import {
   c4LevelIcon,
   kindIcon,
 } from "./icons";
-import { WORKBENCH_CSS } from "./styles";
 import { uiTerms } from "./ui-terms";
 import type {
   C4LevelTag,
   SceneEdge,
   SceneFrame,
-  SceneGroup,
   SceneNode,
   ScenePatch,
-  SceneTierBand,
   SpatialScene,
   VerificationBadge,
 } from "./types";
@@ -38,10 +34,98 @@ export interface StaticSceneInput {
   readonly scene: SpatialScene;
 }
 
-export interface StaticScenePage {
+export interface Badge {
+  readonly icon: string | null;
+  readonly text: string;
+}
+
+export type StatusTone = "violation" | "warning" | "verified" | "theory" | "contract" | "pending";
+
+export interface DrawnStatus {
+  readonly tone: StatusTone;
+  readonly badge: Badge;
+}
+
+export type Swatch =
+  | { readonly kind: "svg"; readonly svg: string }
+  | { readonly kind: "glyph"; readonly svg: string }
+  | { readonly kind: "card" | "frame"; readonly external: boolean }
+  | { readonly kind: "group" }
+  | { readonly kind: "drill"; readonly badge: Badge }
+  | { readonly kind: "status"; readonly status: DrawnStatus };
+
+export interface DrawnTier extends Rect {
+  readonly label: string;
+}
+
+export interface DrawnFrame extends Rect {
+  readonly look: "plain" | "external" | "untrusted" | "tint0" | "tint1" | "tint2" | "tint3";
+  readonly patch: ScenePatch | null;
+  readonly headTop: number;
+  readonly title: string;
+  readonly meta: string | null;
+  readonly untrusted: Badge | null;
+  readonly tags: readonly string[];
+  readonly drill: Badge | null;
+  readonly patchTag: string | null;
+  readonly note: string | null;
+}
+
+export interface DrawnGroup extends Rect {
+  readonly name: string;
+}
+
+export interface DrawnEdge {
+  readonly path: string;
+  readonly dashed: boolean;
+  readonly patch: ScenePatch | null;
+}
+
+export interface DrawnCard extends Rect {
+  readonly look: "card" | "person" | "store";
+  readonly external: boolean;
+  readonly patch: ScenePatch | null;
+  readonly patchTag: string | null;
+  readonly icon: string;
+  readonly drill: Badge | null;
+  readonly status: DrawnStatus | null;
+  readonly title: string;
+  readonly description: string | null;
+  readonly kind: string;
+}
+
+export interface DrawnPill {
+  readonly edge: number;
+  readonly x: number;
+  readonly y: number;
+  readonly shareX: number;
+  readonly shareY: number;
+  readonly maxWidth: number | null;
+  readonly text: string;
+  readonly lower: string | null;
+  readonly patch: ScenePatch | null;
+}
+
+export interface DrawnLegendItem {
+  readonly swatch: Swatch;
+  readonly label: string;
+}
+
+export interface SceneDrawing {
+  readonly lang: "zh-CN" | "en";
   readonly width: number;
-  readonly minHeight: number;
-  readonly html: string;
+  readonly stageX: number;
+  readonly height: number;
+  readonly icon: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly tiers: readonly DrawnTier[];
+  readonly frames: readonly DrawnFrame[];
+  readonly groups: readonly DrawnGroup[];
+  readonly edges: readonly DrawnEdge[];
+  readonly cards: readonly DrawnCard[];
+  readonly pills: readonly DrawnPill[];
+  readonly legend: readonly DrawnLegendItem[];
 }
 
 export interface SvgSceneInput {
@@ -53,7 +137,6 @@ export interface SvgSceneInput {
 }
 
 interface StaticText {
-  readonly langAttr: string;
   readonly statusViolation: string;
   readonly statusPartial: string;
   readonly statusFixNeeded: string;
@@ -85,7 +168,6 @@ interface StaticText {
 
 const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
   zh: {
-    langAttr: "zh-CN",
     statusViolation: "冲突",
     statusPartial: "部分试过",
     statusFixNeeded: "待修复",
@@ -128,7 +210,6 @@ const STATIC_TEXT: { readonly [L in Locale]: StaticText } = {
     drillTheoryLegend: "打开该模块的共享业务规则",
   },
   en: {
-    langAttr: "en",
     statusViolation: "Conflict",
     statusPartial: "Partly searched",
     statusFixNeeded: "Fix needed",
@@ -181,226 +262,6 @@ const FRAME_TINTS: readonly { readonly bg: string; readonly stroke: string }[] =
   { bg: "#eff6ff", stroke: "#1d5bbf" },
 ];
 
-const STATIC_EXPORT_CSS = `
-:root {
-  color-scheme: light;
-  --wb-canvas: #f7f7f8;
-  --wb-surface: #ffffff;
-  --wb-subtle: #f1f2f4;
-  --wb-inset: #f6f6f8;
-  --wb-external: #eaecef;
-  --wb-frame: rgba(239, 241, 244, 0.78);
-  --wb-untrusted-bg: #fdf2ef;
-  --wb-untrusted-border: #b5523b;
-  --wb-untrusted-pill-bg: rgba(181, 82, 59, 0.12);
-  --wb-ink: #171717;
-  --wb-secondary: #4a4a52;
-  --wb-muted: #5c5c66;
-  --wb-line: rgba(23, 23, 23, 0.10);
-  --wb-line-card: rgba(23, 23, 23, 0.14);
-  --wb-line-strong: rgba(23, 23, 23, 0.20);
-  --wb-accent: #1d5bbf;
-  --wb-accent-ink: #1e40af;
-  --wb-accent-soft: #eff6ff;
-  --wb-contract: #c2410c;
-  --wb-contract-ink: #9a3412;
-  --wb-contract-soft: #fff7ed;
-  --wb-theory: #6d28d9;
-  --wb-theory-ink: #5b21b6;
-  --wb-theory-soft: #f5f3ff;
-  --wb-ok: #15803d;
-  --wb-ok-ink: #166534;
-  --wb-ok-soft: #f0fdf4;
-  --wb-warn: #b45309;
-  --wb-warn-ink: #92400e;
-  --wb-warn-soft: #fffbeb;
-  --wb-danger: #b91c1c;
-  --wb-danger-ink: #991b1b;
-  --wb-danger-soft: #fef2f2;
-  --wb-pending: #52525b;
-  --wb-pending-soft: #f4f4f5;
-  --wb-before: #a21caf;
-  --wb-before-soft: #fdf4ff;
-  --wb-before-border: rgba(162, 28, 175, 0.42);
-  --wb-after: #0e7490;
-  --wb-after-soft: #ecfeff;
-  --wb-after-border: rgba(14, 116, 144, 0.42);
-  --wb-dot-grid: rgba(23, 23, 23, 0.11);
-  --wb-tier-bg: rgba(239, 241, 244, 0.56);
-  --wb-tier-border: rgba(23, 23, 23, 0.12);
-  --wb-frame-border: rgba(23, 23, 23, 0.12);
-  --wb-group-bg: rgba(23, 23, 23, 0.024);
-  --wb-group-border: rgba(23, 23, 23, 0.14);
-  --wb-group-label-bg: rgba(255, 255, 255, 0.88);
-  --wb-edge-default: #64748b;
-  --wb-edge-pill-bg: rgba(255, 255, 255, 0.96);
-  --wb-store-body: #ffffff;
-  --wb-store-top: #f4f5f7;
-  --wb-store-stroke: rgba(23, 23, 23, 0.18);
-  --wb-badge-ink: #ffffff;
-}
-html, body {
-  margin: 0;
-  padding: 0;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  background: var(--wb-canvas);
-  color: var(--wb-ink);
-}
-#export-root {
-  display: flex;
-  flex-direction: column;
-  background: var(--wb-canvas);
-  color: var(--wb-ink);
-}
-.static-header {
-  padding: 18px 28px 14px;
-  background: var(--wb-surface);
-  border-bottom: 1px solid var(--wb-line);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.static-title-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.static-level-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--wb-accent-soft);
-  color: var(--wb-accent);
-  flex: 0 0 24px;
-}
-.static-title {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--wb-ink);
-}
-.static-desc {
-  margin: 0;
-  padding-left: 33px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--wb-secondary);
-}
-#static-canvas {
-  position: relative;
-  overflow: visible;
-  background-color: var(--wb-canvas);
-  background-image: radial-gradient(var(--wb-dot-grid) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-#static-canvas #stage {
-  position: absolute;
-  transform: none;
-}
-.static-legend {
-  padding: 13px 28px 15px;
-  background: var(--wb-surface);
-  border-top: 1px solid var(--wb-line);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px 20px;
-}
-.static-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--wb-secondary);
-}
-.static-legend-swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  color: var(--wb-secondary);
-}
-.static-legend-swatch svg {
-  display: block;
-}
-.static-swatch-card {
-  width: 20px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--wb-surface);
-  border: 1.5px solid var(--wb-line-strong);
-}
-.static-swatch-card.is-external {
-  background: var(--wb-external);
-}
-.static-swatch-frame {
-  width: 20px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--wb-frame);
-  border: 1.5px solid var(--wb-line-strong);
-}
-.static-swatch-frame.is-external {
-  background: var(--wb-external);
-}
-.static-swatch-group {
-  width: 20px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--wb-group-bg);
-  border: 1.2px dashed var(--wb-line-strong);
-}
-`;
-
-const esc = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-function polylinePathD(points: readonly Point[]): string {
-  if (points.length === 0) return "";
-  return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
-}
-
-function buildCylinderSvg(w: number, h: number): string {
-  const ry = 10;
-  const pad = 1.5;
-  const x0 = pad;
-  const x1 = w - pad;
-  const rx = (x1 - x0) / 2;
-  const cx = w / 2;
-  const topY = ry + pad;
-  const botY = h - ry - pad;
-  const bodyD =
-    `M ${x0} ${topY} L ${x0} ${botY} A ${rx} ${ry} 0 0 0 ${x1} ${botY} L ${x1} ${topY} A ${rx} ${ry} 0 0 0 ${x0} ${topY} Z`;
-  return (
-    `<svg class="wb-cylinder-bg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">` +
-    `<path d="${bodyD}" fill="var(--cyl-fill, var(--wb-store-body))" stroke="var(--cyl-stroke, var(--wb-store-stroke))" stroke-width="var(--cyl-sw)"/>` +
-    `<ellipse cx="${cx}" cy="${topY}" rx="${rx}" ry="${ry}" fill="var(--cyl-cap, var(--wb-store-top))" stroke="var(--cyl-stroke, var(--wb-store-stroke))" stroke-width="var(--cyl-sw)"/>` +
-    `</svg>`
-  );
-}
-
-function patchAttr(patch: ScenePatch | null): string {
-  return patch !== null ? ` data-patch="${esc(patch)}"` : "";
-}
-
-function patchTagHtml(t: StaticText, patch: ScenePatch | null): string {
-  if (patch === "removed") return `<span class="wb-patch-tag is-removed">${esc(t.patchRemoved)}</span>`;
-  if (patch === "added") return `<span class="wb-patch-tag is-added">${esc(t.patchAdded)}</span>`;
-  return "";
-}
-
 function hasContractLink(node: SceneNode): boolean {
   return (
     node.verification.hasOwnContract ||
@@ -413,387 +274,212 @@ function hasTheoryLink(node: SceneNode): boolean {
   return node.kind === "theory" || (node.primaryOpenId !== null && node.primaryOpenId.startsWith("theory:"));
 }
 
-function statusBadgeHtml(t: StaticText, node: SceneNode): string {
+const drillBadge = (t: StaticText): Badge => ({ icon: ICON_DRILL_DOWN, text: t.drillButton });
+
+const contractStatus = (t: StaticText): DrawnStatus => ({ tone: "contract", badge: { icon: null, text: t.statusContract } });
+
+const theoryStatus = (t: StaticText): DrawnStatus => ({ tone: "theory", badge: { icon: null, text: t.statusTheory } });
+
+function drawnStatus(t: StaticText, node: SceneNode): DrawnStatus | null {
   const v: VerificationBadge = node.verification;
+  const warning = (text: string): DrawnStatus => ({ tone: "warning", badge: { icon: ICON_ALERT, text } });
+  const verified = (text: string): DrawnStatus => ({ tone: "verified", badge: { icon: ICON_CHECK, text } });
   const hasRealViolation = v.poFailed > 0 || v.wiringViolationCount > 0 || (v.status === "violation" && v.diagnosticErrorCount === 0);
-  if (hasRealViolation) return `<span class="wb-node-status is-violation">${ICON_ALERT}<span>${esc(t.statusViolation)}</span></span>`;
-  if ((v.poPartial ?? 0) > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusPartial)}</span></span>`;
-  if (v.diagnosticErrorCount > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusFixNeeded)}</span></span>`;
-  if (v.status === "warning" || v.diagnosticWarningCount > 0) return `<span class="wb-node-status is-warning">${ICON_ALERT}<span>${esc(t.statusReview)}</span></span>`;
-  if (hasTheoryLink(node) && v.status === "verified") return `<span class="wb-node-status is-verified">${ICON_CHECK}<span>${esc(t.statusTheory)}</span></span>`;
-  if (hasTheoryLink(node)) return `<span class="wb-node-status is-theory"><span>${esc(t.statusTheory)}</span></span>`;
-  if (hasContractLink(node) && v.status === "verified") return `<span class="wb-node-status is-verified">${ICON_CHECK}<span>${esc(t.statusContract)}</span></span>`;
-  if (hasContractLink(node)) return `<span class="wb-node-status is-contract"><span>${esc(t.statusContract)}</span></span>`;
-  if (v.status === "verified" && v.wiringPassCount > 0) return `<span class="wb-node-status is-verified">${ICON_CHECK}<span>${esc(t.statusVerified)}</span></span>`;
-  if (v.status === "pending" && v.wiringModules.length > 0) return `<span class="wb-node-status is-pending">${ICON_CLOCK}<span>${esc(t.statusPending)}</span></span>`;
-  return "";
+  if (hasRealViolation) return { tone: "violation", badge: { icon: ICON_ALERT, text: t.statusViolation } };
+  if ((v.poPartial ?? 0) > 0) return warning(t.statusPartial);
+  if (v.diagnosticErrorCount > 0) return warning(t.statusFixNeeded);
+  if (v.status === "warning" || v.diagnosticWarningCount > 0) return warning(t.statusReview);
+  if (hasTheoryLink(node)) return v.status === "verified" ? verified(t.statusTheory) : theoryStatus(t);
+  if (hasContractLink(node)) return v.status === "verified" ? verified(t.statusContract) : contractStatus(t);
+  if (v.status === "verified" && v.wiringPassCount > 0) return verified(t.statusVerified);
+  if (v.status === "pending" && v.wiringModules.length > 0) return { tone: "pending", badge: { icon: ICON_CLOCK, text: t.statusPending } };
+  return null;
 }
 
-function renderTierBandHtml(band: SceneTierBand): string {
-  return (
-    `<div class="wb-tier" data-tier="${esc(band.tier)}" style="left:${band.x}px;top:${band.y}px;width:${band.width}px;height:${band.height}px">` +
-    `<div class="wb-tier-label">${esc(band.label)}</div>` +
-    `</div>`
-  );
+function patchTagText(t: StaticText, patch: ScenePatch | null): string | null {
+  if (patch === "removed") return t.patchRemoved;
+  if (patch === "added") return t.patchAdded;
+  return null;
 }
 
-function renderFrameHtml(t: StaticText, frame: SceneFrame): string {
-  const tintAttr =
-    frame.tintIndex !== null && !frame.untrusted && frame.patch !== "removed" && frame.patch !== "added"
-      ? ` data-tint="${frame.tintIndex % 4}"`
-      : "";
-  const idAttr = frame.hitId ? ` id="${esc(frame.hitId)}"` : "";
-  const elAttr = frame.elementFqn !== null ? ` data-element="${esc(frame.elementFqn)}"` : "";
-  const metaText = frame.technology ? `${frame.kindLabel} · ${frame.technology}` : frame.kindLabel;
-  const untrustedHtml = frame.untrusted
-    ? `<span class="wb-untrusted-pill">${ICON_ALERT}<span>${esc(t.untrusted)}</span></span>`
-    : "";
-  const extraTagsHtml = frame.tags
-    .filter((tag) => tag !== "untrusted")
-    .map((tag) => `<span class="wb-frame-tag">#${esc(tag)}</span>`)
-    .join("");
-  const drillHtml = frame.drillViewId !== null
-    ? `<span class="wb-node-drill" data-drill-view="${esc(frame.drillViewId)}">${ICON_DRILL_DOWN}<span>${esc(t.drillButton)}</span></span>`
-    : "";
-  const descHtml = frame.kind === "deploymentNode" && frame.description
-    ? `<div class="wb-frame-desc">${esc(frame.description)}</div>`
-    : "";
-  const headTop = frame.patch !== null ? ` style="top:${frame.headerRect.y - frame.y - 2}px"` : "";
-  return (
-    `<div class="wb-frame${frame.untrusted ? " is-untrusted" : ""}"${idAttr}${patchAttr(frame.patch)}${tintAttr}${frame.external ? " data-external" : ""} data-frame-id="${esc(frame.id)}" data-node="${esc(frame.id)}"${elAttr} style="left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px">` +
-    `<div class="wb-frame-head"${headTop}>` +
-    `<span class="wb-frame-title-btn">${esc(frame.title)}</span>` +
-    (metaText ? `<span class="wb-frame-meta">${esc(metaText)}</span>` : "") +
-    untrustedHtml +
-    extraTagsHtml +
-    drillHtml +
-    patchTagHtml(t, frame.patch) +
-    descHtml +
-    `</div>` +
-    `</div>`
-  );
+const boxOf = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+
+const FRAME_TINT_LOOKS = ["tint0", "tint1", "tint2", "tint3"] as const;
+
+function frameLook(frame: SceneFrame): DrawnFrame["look"] {
+  if (frame.untrusted) return "untrusted";
+  if (frame.tintIndex !== null) return FRAME_TINT_LOOKS[frame.tintIndex % FRAME_TINT_LOOKS.length]!;
+  return frame.external ? "external" : "plain";
 }
 
-function renderGroupHtml(group: SceneGroup): string {
-  return (
-    `<div class="wb-group"${patchAttr(group.patch)} data-group="${esc(group.id)}" style="left:${group.x}px;top:${group.y}px;width:${group.width}px;height:${group.height}px">` +
-    `<span class="wb-group-label">${esc(group.name)}</span>` +
-    `</div>`
-  );
-}
-
-function arrowMarkerSvg(id: string, fill: string): string {
-  return (
-    `<marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">` +
-    `<path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2 z" fill="${fill}"/>` +
-    `</marker>`
-  );
-}
-
-function renderEdgesSvgHtml(width: number, height: number, edges: readonly SceneEdge[]): string {
-  const defs =
-    `<defs>` +
-    arrowMarkerSvg("wb-arr-default", "var(--wb-edge-default)") +
-    arrowMarkerSvg("wb-arr-removed", "var(--wb-before)") +
-    arrowMarkerSvg("wb-arr-added", "var(--wb-after)") +
-    `</defs>`;
-  const items = edges
-    .map((edge) => {
-      const d = edge.pathD || polylinePathD(edge.points);
-      const marker =
-        edge.patch === "removed"
-          ? "url(#wb-arr-removed)"
-          : edge.patch === "added"
-            ? "url(#wb-arr-added)"
-            : "url(#wb-arr-default)";
-      return (
-        `<g class="wb-edge${edge.dashed ? " is-dashed" : ""}"${patchAttr(edge.patch)} data-edge="${edge.index}" data-source="${esc(edge.source)}" data-target="${esc(edge.target)}">` +
-        `<path class="wb-edge-vis" d="${esc(d)}" marker-end="${marker}"/>` +
-        `</g>`
-      );
-    })
-    .join("");
-  return `<svg class="wb-edges" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${defs}${items}</svg>`;
-}
-
-function renderNodeHtml(t: StaticText, node: SceneNode): string {
-  const idAttr = node.hitId ? ` id="${esc(node.hitId)}"` : "";
-  const elAttr = node.elementFqn !== null ? ` data-element="${esc(node.elementFqn)}"` : "";
-  const drillAttr = node.drillViewId !== null ? ` data-drill-view="${esc(node.drillViewId)}"` : "";
-  const openAttr = node.primaryOpenId !== null ? ` data-primary-open="${esc(node.primaryOpenId)}"` : "";
-  const hasDrill = node.drillViewId !== null;
-  const badgeHtml = statusBadgeHtml(t, node);
-  const topRowHtml =
-    hasDrill || badgeHtml !== ""
-      ? `<div class="wb-node-top">` +
-        (hasDrill
-          ? `<span class="wb-node-drill" data-drill-view="${esc(node.drillViewId!)}">${ICON_DRILL_DOWN}<span>${esc(t.drillButton)}</span></span>`
-          : `<span></span>`) +
-        badgeHtml +
-        `</div>`
-      : "";
-  const iconHtml = node.iconSvg ?? kindIcon(node.kind);
-  const kindMeta = node.technology ? `${node.kindLabel} · ${node.technology}` : node.kindLabel;
-  const actorCapHtml = node.kind === "person" ? `<div class="wb-actor-cap" aria-hidden="true">${ICON_ACTOR_AVATAR}</div>` : "";
-  const cylHtml = node.kind === "store" ? buildCylinderSvg(node.width, node.height) : "";
-  return (
-    `<div class="wb-node"${idAttr}${patchAttr(node.patch)} data-node="${esc(node.id)}" data-kind="${esc(node.kind)}"${node.external ? " data-external" : ""}${elAttr}${drillAttr}${openAttr} style="left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${node.height}px">` +
-    patchTagHtml(t, node.patch) +
-    actorCapHtml +
-    cylHtml +
-    `<div class="wb-node-inner">` +
-    topRowHtml +
-    `<div class="wb-node-head">` +
-    (node.kind === "person" ? "" : `<span class="wb-node-icon" aria-hidden="true">${iconHtml}</span>`) +
-    `<span class="wb-node-title">${esc(node.title)}</span>` +
-    `</div>` +
-    (node.description ? `<div class="wb-node-desc">${esc(node.description)}</div>` : "") +
-    `<div class="wb-node-kind">${esc(kindMeta)}</div>` +
-    `</div>` +
-    `</div>`
-  );
-}
-
-function renderEdgePillHtml(
-  t: StaticText,
-  edge: SceneEdge,
-  titleById: ReadonlyMap<string, string>,
-): string {
-  const pin = edge.labelPin;
-  const srcTitle = titleById.get(edge.source) ?? edge.source;
-  const tgtTitle = titleById.get(edge.target) ?? edge.target;
-  const baseText = edge.label ?? "";
-  const idAttr = edge.hitId ? ` id="${esc(edge.hitId)}"` : "";
-  const maxWidthStyle = edge.labelRect ? `;max-width:${edge.labelRect.width}px` : "";
-  return (
-    `<div class="wb-edge-pill${baseText === "" ? " is-empty" : ""}"${idAttr}${patchAttr(edge.patch)} data-edge="${edge.index}" style="left:${pin.x}px;top:${pin.y}px;transform:translate(${-100 * pin.shareX}%,${-100 * pin.shareY}%)${maxWidthStyle}">` +
-    `<span class="wb-edge-pill-text">${esc(baseText || `${srcTitle} → ${tgtTitle}`)}</span>` +
-    (edge.isLowerRefinement ? `<span class="wb-edge-lower">${esc(t.edgeLower)}</span>` : "") +
-    `</div>`
-  );
-}
-
-function legendItemHtml(swatchHtml: string, label: string): string {
-  return (
-    `<span class="static-legend-item">` +
-    `<span class="static-legend-swatch" aria-hidden="true">${swatchHtml}</span>` +
-    `<span class="static-legend-label">${esc(label)}</span>` +
-    `</span>`
-  );
-}
-
-function edgeArrowSwatch(dashed: boolean): string {
-  const dash = dashed ? ` stroke-dasharray="4 3"` : "";
-  return (
-    `<svg width="26" height="12" viewBox="0 0 26 12" fill="none" aria-hidden="true">` +
-    `<line x1="1" y1="6" x2="20" y2="6" stroke="#64748b" stroke-width="1.6"${dash}/>` +
-    `<path d="M18.5 2.6L24.5 6L18.5 9.4Z" fill="#64748b"/>` +
-    `</svg>`
-  );
-}
-
-function storeSwatchSvg(external: boolean): string {
-  return (
-    `<svg width="20" height="16" viewBox="0 0 20 16" fill="none" aria-hidden="true">` +
-    `<path d="M2 4v8c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V4" fill="${external ? "#eaecef" : "#ffffff"}" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
-    `<ellipse cx="10" cy="4" rx="8" ry="2.5" fill="#f4f5f7" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
-    `</svg>`
-  );
-}
-
-function frameTintSwatchSvg(bg: string, stroke: string): string {
-  return (
-    `<svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">` +
-    `<rect x="1" y="1" width="18" height="12" rx="3.5" fill="${bg}" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="4 2.5"/>` +
-    `</svg>`
-  );
-}
-
-function renderLegendHtml(t: StaticText, diagram: StaticSceneInput): string {
-  const scene = diagram.scene;
-  const items: string[] = [];
-
-  if (diagram.kind === "layers" || scene.tierBands.length > 0) {
-    const tierSwatches: Readonly<Record<LayerTier, { readonly bg: string; readonly stroke: string }>> = {
-      business: { bg: "#fff7ed", stroke: "#c2410c" },
-      architecture: { bg: "#eff6ff", stroke: "#1d5bbf" },
-      store: { bg: "#f0fdf4", stroke: "#15803d" },
-      theory: { bg: "#f5f3ff", stroke: "#6d28d9" },
-    };
-    for (const tier of TIER_ORDER) {
-      if (!scene.nodes.some((n) => n.kind === tier)) continue;
-      const sw = tierSwatches[tier];
-      items.push(legendItemHtml(frameTintSwatchSvg(sw.bg, sw.stroke), t.tiers[tier]));
-    }
-    items.push(legendItemHtml(edgeArrowSwatch(false), t.layerDepLegend));
-    if (scene.nodes.some((n) => !hasTheoryLink(n) && hasContractLink(n))) {
-      items.push(legendItemHtml(`<span class="wb-node-status is-contract"><span>${esc(t.statusContract)}</span></span>`, t.drillContractLegend));
-    }
-    if (scene.nodes.some((n) => hasTheoryLink(n))) {
-      items.push(legendItemHtml(`<span class="wb-node-status is-theory"><span>${esc(t.statusTheory)}</span></span>`, t.drillTheoryLegend));
-    }
-    return items.join("");
-  }
-
-  const leafOrder: readonly C4NodeKind[] = [
-    "person",
-    "system",
-    "external",
-    "container",
-    "store",
-    "component",
-    "deploymentNode",
-  ];
-  for (const kind of leafOrder) {
-    for (const external of kind === "external" ? [true] : [false, true]) {
-      if (!scene.nodes.some((n) => n.kind === kind && n.external === external)) continue;
-      const part = externalPartKind(kind, external);
-      const swatch =
-        kind === "store"
-          ? storeSwatchSvg(external)
-          : kind === "person"
-            ? kindIcon("person")
-            : `<span class="static-swatch-card${external ? " is-external" : ""}"></span>`;
-      items.push(legendItemHtml(swatch, part === null ? t.leafKinds[kind] : t.externalParts[part]));
-    }
-  }
-
-  if (scene.frames.some((f) => f.kind !== "deploymentNode" && !f.external)) {
-    items.push(legendItemHtml(`<span class="static-swatch-frame"></span>`, t.boundaryLegend));
-  }
-  if (scene.frames.some((f) => f.external)) {
-    items.push(legendItemHtml(`<span class="static-swatch-frame is-external"></span>`, t.externalBoundaryLegend));
-  }
-
-  const deployTechs = new Map<string, string | null>();
-  for (const frame of scene.frames) {
-    if (frame.kind !== "deploymentNode") continue;
-    if (frame.technology !== null && frame.technology !== "" && !deployTechs.has(frame.technology)) {
-      deployTechs.set(frame.technology, frame.iconSvg);
-    }
-  }
-  for (const [tech, iconSvg] of deployTechs) {
-    const glyph = iconSvg ?? kindIcon("deploymentNode");
-    items.push(legendItemHtml(`<span style="width:16px;height:16px;display:inline-flex">${glyph}</span>`, `${t.deploymentPrefix}: ${tech}`));
-  }
-  if (scene.frames.some((f) => f.kind === "deploymentNode" && (f.technology === null || f.technology === "") && f.tags.length === 0)) {
-    items.push(legendItemHtml(`<span class="static-swatch-frame"></span>`, t.deploymentPrefix));
-  }
-
-  const taggedFrames = new Map<string, { readonly untrusted: boolean; readonly tintIndex: number | null }>();
-  for (const frame of scene.frames) {
-    if (frame.tags.length === 0) continue;
-    const key = `${frame.kind === "deploymentNode" ? t.deploymentPrefix : t.boundaryPrefix} ${frame.tags.map((tag) => `#${tag}`).join(" ")}`;
-    if (!taggedFrames.has(key)) {
-      taggedFrames.set(key, { untrusted: frame.untrusted, tintIndex: frame.tintIndex });
-    }
-  }
-  for (const [label, meta] of taggedFrames) {
-    const tint = meta.untrusted
-      ? { bg: "#fdf2ef", stroke: "#b5523b" }
-      : FRAME_TINTS[(meta.tintIndex ?? 0) % FRAME_TINTS.length]!;
-    items.push(legendItemHtml(frameTintSwatchSvg(tint.bg, tint.stroke), label));
-  }
-
-  if (scene.groups.length > 0) {
-    items.push(legendItemHtml(`<span class="static-swatch-group"></span>`, t.groupLegend));
-  }
-
-  if (scene.edges.length === 0 || scene.edges.some((e) => !e.dashed)) {
-    items.push(legendItemHtml(edgeArrowSwatch(false), t.callLegend));
-  }
-  if (scene.edges.some((e) => e.dashed)) {
-    items.push(legendItemHtml(edgeArrowSwatch(true), t.asyncCallLegend));
-  }
-
-  if (scene.nodes.some((n) => n.drillViewId !== null) || scene.frames.some((f) => f.drillViewId !== null)) {
-    items.push(
-      legendItemHtml(
-        `<span class="wb-node-drill">${ICON_DRILL_DOWN}<span>${esc(t.drillButton)}</span></span>`,
-        t.drillViewLegend,
-      ),
-    );
-  }
-  if (scene.nodes.some((n) => hasContractLink(n))) {
-    items.push(
-      legendItemHtml(
-        `<span class="wb-node-status is-contract"><span>${esc(t.statusContract)}</span></span>`,
-        t.drillContractLegend,
-      ),
-    );
-  }
-
-  return items.join("");
-}
-
-export function renderStaticScenePage(diagram: StaticSceneInput, locale: Locale = "zh"): StaticScenePage {
-  const t = STATIC_TEXT[locale];
-  const scene = diagram.scene;
-  const stageWidth = Math.max(scene.width, 640);
-  const pageWidth = Math.max(stageWidth, 880);
-  const stageOffsetX = Math.max(0, Math.floor((pageWidth - stageWidth) / 2));
-
-  const titleById = new Map<string, string>([
-    ...scene.frames.map((f): [string, string] => [f.id, f.title]),
-    ...scene.nodes.map((n): [string, string] => [n.id, n.title]),
-  ]);
-
-  const tiersHtml = scene.tierBands.map(renderTierBandHtml).join("");
-  const framesHtml = scene.frames.map((f) => renderFrameHtml(t, f)).join("");
-  const groupsHtml = scene.groups.map(renderGroupHtml).join("");
-  const edgesSvgHtml = renderEdgesSvgHtml(stageWidth, scene.height, scene.edges);
-  const nodesHtml = scene.nodes.map((n) => renderNodeHtml(t, n)).join("");
-  const edgePillsHtml = scene.edges.map((e) => renderEdgePillHtml(t, e, titleById)).join("");
-  const legendHtml = renderLegendHtml(t, diagram);
-
-  const html =
-    `<!DOCTYPE html><html lang="${t.langAttr}"><head><meta charset="utf-8">` +
-    `<style>${WORKBENCH_CSS}\n${STATIC_EXPORT_CSS}</style></head><body>` +
-    `<div id="export-root" style="width:${pageWidth}px">` +
-    `<header class="static-header">` +
-    `<div class="static-title-row">` +
-    `<span class="static-level-icon" aria-hidden="true">${c4LevelIcon(diagram.c4Level)}</span>` +
-    `<h1 class="static-title">${esc(diagram.title)}</h1>` +
-    `</div>` +
-    (diagram.description ? `<p class="static-desc">${esc(diagram.description)}</p>` : "") +
-    `</header>` +
-    `<div id="static-canvas" style="width:${pageWidth}px;height:${scene.height}px">` +
-    `<div id="stage" style="left:${stageOffsetX}px;top:0;width:${stageWidth}px;height:${scene.height}px">` +
-    `<div id="layer-tiers">${tiersHtml}</div>` +
-    `<div id="layer-frames">${framesHtml}${groupsHtml}</div>` +
-    `<div id="layer-edges">${edgesSvgHtml}</div>` +
-    `<div id="layer-nodes">${nodesHtml}</div>` +
-    `<div id="layer-labels">${edgePillsHtml}</div>` +
-    `</div>` +
-    `</div>` +
-    `<footer class="static-legend">${legendHtml}</footer>` +
-    `</div></body></html>`;
-
+function drawnFrame(t: StaticText, frame: SceneFrame): DrawnFrame {
   return {
-    width: pageWidth,
-    minHeight: scene.height + 180,
-    html,
+    ...boxOf(frame),
+    look: frameLook(frame),
+    patch: frame.patch,
+    headTop: frame.patch === null ? 8 : frame.headerRect.y - frame.y - 2,
+    title: frame.title,
+    meta: (frame.technology ? `${frame.kindLabel} · ${frame.technology}` : frame.kindLabel) || null,
+    untrusted: frame.untrusted ? { icon: ICON_ALERT, text: t.untrusted } : null,
+    tags: frame.tags.filter((tag) => tag !== "untrusted").map((tag) => `#${tag}`),
+    drill: frame.drillViewId === null ? null : drillBadge(t),
+    patchTag: patchTagText(t, frame.patch),
+    note: frame.kind === "deploymentNode" ? frame.description || null : null,
   };
 }
 
-export async function screenshotSceneOnPage(page: Page, rendered: StaticScenePage, path: string): Promise<void> {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.setViewportSize({ width: rendered.width, height: rendered.minHeight });
-  await page.setContent(rendered.html, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => document.fonts.ready);
-  const root = page.locator("#export-root");
-  const box = await root.boundingBox();
-  if (box !== null) {
-    const w = Math.ceil(box.width);
-    const h = Math.ceil(box.height);
-    if (w > rendered.width || h > rendered.minHeight) {
-      await page.setViewportSize({
-        width: Math.max(rendered.width, w),
-        height: Math.max(rendered.minHeight, h),
-      });
+function drawnCard(t: StaticText, node: SceneNode): DrawnCard {
+  return {
+    ...boxOf(node),
+    look: node.kind === "person" || node.kind === "store" ? node.kind : "card",
+    external: node.external,
+    patch: node.patch,
+    patchTag: patchTagText(t, node.patch),
+    icon: node.kind === "person" ? ICON_ACTOR_AVATAR : node.iconSvg ?? kindIcon(node.kind),
+    drill: node.drillViewId === null ? null : drillBadge(t),
+    status: drawnStatus(t, node),
+    title: node.title,
+    description: node.description || null,
+    kind: node.technology ? `${node.kindLabel} · ${node.technology}` : node.kindLabel,
+  };
+}
+
+function drawnPill(t: StaticText, edge: SceneEdge): DrawnPill | null {
+  if (!edge.label) return null;
+  return {
+    edge: edge.index,
+    ...edge.labelPin,
+    maxWidth: edge.labelRect?.width ?? null,
+    text: edge.label,
+    lower: edge.isLowerRefinement ? t.edgeLower : null,
+    patch: edge.patch,
+  };
+}
+
+function polylinePathD(points: readonly Point[]): string {
+  return points.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
+}
+
+function edgeArrowSwatch(dashed: boolean): Swatch {
+  const dash = dashed ? ` stroke-dasharray="4 3"` : "";
+  return {
+    kind: "svg",
+    svg:
+      `<svg width="26" height="12" viewBox="0 0 26 12" fill="none">` +
+      `<line x1="1" y1="6" x2="20" y2="6" stroke="#64748b" stroke-width="1.6"${dash}/>` +
+      `<path d="M18.5 2.6L24.5 6L18.5 9.4Z" fill="#64748b"/>` +
+      `</svg>`,
+  };
+}
+
+function storeSwatch(external: boolean): Swatch {
+  return {
+    kind: "svg",
+    svg:
+      `<svg width="20" height="16" viewBox="0 0 20 16" fill="none">` +
+      `<path d="M2 4v8c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V4" fill="${external ? "#eaecef" : "#ffffff"}" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
+      `<ellipse cx="10" cy="4" rx="8" ry="2.5" fill="#f4f5f7" stroke="rgba(23,23,23,0.28)" stroke-width="1.3"/>` +
+      `</svg>`,
+  };
+}
+
+function frameTintSwatch(tint: { readonly bg: string; readonly stroke: string }): Swatch {
+  return {
+    kind: "svg",
+    svg:
+      `<svg width="20" height="14" viewBox="0 0 20 14" fill="none">` +
+      `<rect x="1" y="1" width="18" height="12" rx="3.5" fill="${tint.bg}" stroke="${tint.stroke}" stroke-width="1.4" stroke-dasharray="4 2.5"/>` +
+      `</svg>`,
+  };
+}
+
+const UNTRUSTED_TINT = { bg: "#fdf2ef", stroke: "#b5523b" };
+
+const TIER_TINTS: Readonly<Record<LayerTier, { readonly bg: string; readonly stroke: string }>> = {
+  business: { bg: "#fff7ed", stroke: "#c2410c" },
+  architecture: { bg: "#eff6ff", stroke: "#1d5bbf" },
+  store: { bg: "#f0fdf4", stroke: "#15803d" },
+  theory: { bg: "#f5f3ff", stroke: "#6d28d9" },
+};
+
+const LEAF_ORDER: readonly C4NodeKind[] = ["person", "system", "external", "container", "store", "component", "deploymentNode"];
+
+function layersLegend(t: StaticText, scene: SpatialScene): readonly DrawnLegendItem[] {
+  const items: DrawnLegendItem[] = TIER_ORDER
+    .filter((tier) => scene.nodes.some((n) => n.kind === tier))
+    .map((tier) => ({ swatch: frameTintSwatch(TIER_TINTS[tier]), label: t.tiers[tier] }));
+  items.push({ swatch: edgeArrowSwatch(false), label: t.layerDepLegend });
+  if (scene.nodes.some((n) => !hasTheoryLink(n) && hasContractLink(n))) items.push({ swatch: { kind: "status", status: contractStatus(t) }, label: t.drillContractLegend });
+  if (scene.nodes.some(hasTheoryLink)) items.push({ swatch: { kind: "status", status: theoryStatus(t) }, label: t.drillTheoryLegend });
+  return items;
+}
+
+function c4Legend(t: StaticText, scene: SpatialScene): readonly DrawnLegendItem[] {
+  const items: DrawnLegendItem[] = [];
+  for (const kind of LEAF_ORDER) {
+    for (const external of kind === "external" ? [true] : [false, true]) {
+      if (!scene.nodes.some((n) => n.kind === kind && n.external === external)) continue;
+      const part = externalPartKind(kind, external);
+      const swatch: Swatch = kind === "store" ? storeSwatch(external) : kind === "person" ? { kind: "svg", svg: kindIcon("person") } : { kind: "card", external };
+      items.push({ swatch, label: part === null ? t.leafKinds[kind] : t.externalParts[part] });
     }
   }
-  await root.screenshot({ path });
+
+  if (scene.frames.some((f) => f.kind !== "deploymentNode" && !f.external)) items.push({ swatch: { kind: "frame", external: false }, label: t.boundaryLegend });
+  if (scene.frames.some((f) => f.external)) items.push({ swatch: { kind: "frame", external: true }, label: t.externalBoundaryLegend });
+
+  const deployTechs = new Map<string, string | null>();
+  for (const frame of scene.frames) {
+    if (frame.kind === "deploymentNode" && frame.technology && !deployTechs.has(frame.technology)) deployTechs.set(frame.technology, frame.iconSvg);
+  }
+  for (const [tech, iconSvg] of deployTechs) {
+    items.push({ swatch: { kind: "glyph", svg: iconSvg ?? kindIcon("deploymentNode") }, label: `${t.deploymentPrefix}: ${tech}` });
+  }
+  if (scene.frames.some((f) => f.kind === "deploymentNode" && !f.technology && f.tags.length === 0)) {
+    items.push({ swatch: { kind: "frame", external: false }, label: t.deploymentPrefix });
+  }
+
+  const taggedFrames = new Map<string, SceneFrame>();
+  for (const frame of scene.frames) {
+    if (frame.tags.length === 0) continue;
+    const key = `${frame.kind === "deploymentNode" ? t.deploymentPrefix : t.boundaryPrefix} ${frame.tags.map((tag) => `#${tag}`).join(" ")}`;
+    if (!taggedFrames.has(key)) taggedFrames.set(key, frame);
+  }
+  for (const [label, frame] of taggedFrames) {
+    items.push({ swatch: frameTintSwatch(frame.untrusted ? UNTRUSTED_TINT : FRAME_TINTS[(frame.tintIndex ?? 0) % FRAME_TINTS.length]!), label });
+  }
+
+  if (scene.groups.length > 0) items.push({ swatch: { kind: "group" }, label: t.groupLegend });
+  if (scene.edges.length === 0 || scene.edges.some((e) => !e.dashed)) items.push({ swatch: edgeArrowSwatch(false), label: t.callLegend });
+  if (scene.edges.some((e) => e.dashed)) items.push({ swatch: edgeArrowSwatch(true), label: t.asyncCallLegend });
+  if (scene.nodes.some((n) => n.drillViewId !== null) || scene.frames.some((f) => f.drillViewId !== null)) {
+    items.push({ swatch: { kind: "drill", badge: drillBadge(t) }, label: t.drillViewLegend });
+  }
+  if (scene.nodes.some(hasContractLink)) items.push({ swatch: { kind: "status", status: contractStatus(t) }, label: t.drillContractLegend });
+  return items;
+}
+
+export function sceneDrawing(diagram: StaticSceneInput, locale: Locale = "zh"): SceneDrawing {
+  const t = STATIC_TEXT[locale];
+  const scene = diagram.scene;
+  const stageWidth = Math.max(scene.width, 640);
+  const width = Math.max(stageWidth, 880);
+  return {
+    lang: locale === "zh" ? "zh-CN" : "en",
+    width,
+    stageX: Math.floor((width - stageWidth) / 2),
+    height: scene.height,
+    icon: c4LevelIcon(diagram.c4Level),
+    title: diagram.title,
+    description: diagram.description || null,
+    tiers: scene.tierBands.map((band) => ({ ...boxOf(band), label: band.label })),
+    frames: scene.frames.map((frame) => drawnFrame(t, frame)),
+    groups: scene.groups.map((group) => ({ ...boxOf(group), name: group.name })),
+    edges: scene.edges.map((edge) => ({ path: edge.pathD || polylinePathD(edge.points), dashed: edge.dashed, patch: edge.patch })),
+    cards: scene.nodes.map((node) => drawnCard(t, node)),
+    pills: scene.edges.map((edge) => drawnPill(t, edge)).filter((pill) => pill !== null),
+    legend: diagram.kind === "layers" || scene.tierBands.length > 0 ? layersLegend(t, scene) : c4Legend(t, scene),
+  };
 }
 
 interface SvgExporterConfig {

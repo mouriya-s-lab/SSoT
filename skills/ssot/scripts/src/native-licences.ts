@@ -1,0 +1,40 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { CRATE } from "./native";
+
+interface Package {
+  readonly name: string;
+  readonly version: string;
+  readonly license: string | null;
+  readonly repository: string | null;
+  readonly source: string | null;
+  readonly manifest_path: string;
+}
+
+const LICENCE_FILE = /^(un)?licen[cs]e|^copying|^copyright|^notice/i;
+
+const listed = Bun.spawnSync(["cargo", "+stable", "metadata", "--format-version", "1", "--locked", "--manifest-path", join(CRATE, "Cargo.toml")], { stderr: "inherit" });
+if (listed.exitCode !== 0) process.exit(listed.exitCode ?? 1);
+const metadata: { readonly packages: readonly Package[] } = JSON.parse(listed.stdout.toString());
+const packages = metadata.packages.filter((p) => p.source !== null);
+
+const texts = new Map<string, Set<string>>();
+const collect = (path: string, owner: string): void => {
+  const text = readFileSync(path, "utf8").trim();
+  texts.set(text, (texts.get(text) ?? new Set()).add(owner));
+};
+for (const p of packages) {
+  for (const file of readdirSync(dirname(p.manifest_path), { withFileTypes: true, recursive: true })) {
+    if (file.isFile() && LICENCE_FILE.test(file.name)) collect(join(file.parentPath, file.name), `${p.name} ${p.version}`);
+  }
+}
+const stored = join(CRATE, "licences");
+for (const file of readdirSync(stored)) collect(join(stored, file), basename(file, ".txt"));
+
+const overview = packages.map((p) => `${p.name} ${p.version}\n  License: ${p.license ?? "see below"}\n  Source code: https://crates.io/crates/${p.name}/${p.version}${p.repository === null ? "" : ` and ${p.repository}`}`);
+console.log([
+  "The SSoT rendering library contains the packages listed here.",
+  "Packages offered under \"EPL-2.0 OR GPL-3.0-or-later\" are distributed here under the Eclipse Public License 2.0. Their source code is available under that license at the addresses given with each package.",
+  overview.join("\n"),
+  ...[...texts].map(([text, names]) => `${"=".repeat(78)}\nLicense text for: ${[...names].join(", ")}\n${"=".repeat(78)}\n\n${text}`),
+].join("\n\n"));

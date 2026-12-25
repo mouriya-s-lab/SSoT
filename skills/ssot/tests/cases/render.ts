@@ -15,11 +15,11 @@ import { compileLikeC4 } from "../../scripts/src/compile/likec4";
 import { elementOfModule } from "../../scripts/src/model";
 import { projectC4View, projectDeploymentView } from "../../scripts/src/render/c4";
 import { type LayersDiagram, TIER_ORDER, projectLayers } from "../../scripts/src/render/layers";
-import { type Point, type Rect, routeEdges } from "../../scripts/src/render/route";
+import { LABEL_CLEAR, type Point, type Rect } from "../../scripts/src/render/route";
 import { projectC4Scene, projectLayersScene } from "../../scripts/src/render/scene";
 import type { Drill } from "../../scripts/src/render/drill";
 import { nodeIcon } from "../../scripts/src/render/icon";
-import type { C4DiagramNode } from "../../scripts/src/render/c4";
+import type { C4Diagram, C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, type ObligationAnswer, type ProofObligation, contractExamples } from "../../scripts/src/explore/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { itfText, projectTrace } from "../../scripts/src/render/trace";
@@ -27,7 +27,7 @@ import { extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/rend
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
-import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import type { WorkbenchTrace } from "../../scripts/src/viewer/types";
 import type { ItfState, ItfValue } from "../../scripts/src/itf";
 import { NOT_EXPLORED, admitted } from "../admission";
@@ -212,7 +212,7 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
       }],
     ]),
   });
-  const staticDeployed = renderStaticScenePage({
+  const drawnDeployed = sceneDrawing({
     id: deployed.view,
     kind: "deployment",
     c4Level: "deployment",
@@ -220,9 +220,8 @@ async function verifyC4AndLayerProjections(stage: string, fixture: string): Prom
     description: deployed.description,
     scene: deployedScene,
   }, "en");
-  const stageOnly = staticDeployed.html.split('<footer class="static-legend">')[0]!;
-  assert.match(stageOnly, /data-node="core\.api"[^>]*data-primary-open="contract:shop_api"/);
-  assert.equal(stageOnly.match(/class="wb-node-status is-contract"/g)?.length, 1);
+  assert.equal(deployedScene.nodes.find((n) => n.id === "core.api")?.primaryOpenId, "contract:shop_api");
+  assert.deepEqual(deployedScene.nodes.filter((_, k) => drawnDeployed.cards[k]!.status?.tone === "contract").map((n) => n.id), ["core.api"]);
   const drawn = (id: string): Rect => {
     const found = deployedScene.nodes.find((n) => n.id === id) ?? deployedScene.frames.find((f) => f.id === id);
     assert.ok(found, `图上没有画出 ${id}`);
@@ -290,7 +289,7 @@ export async function verifyLayersTierBands(): Promise<number> {
   for (const diagram of cases) {
     const drills = new Map<string, Drill>(diagram.modules.map((m) => [m.module, m.tier === "theory" ? { kind: "theory", diagram: `theory:${m.module}`, node: null } : { kind: "box", diagram: `contract:${m.module}`, node: null }]));
     const scene = await projectLayersScene("zh", diagram, new Map(), drills, {}, [], new Map());
-    const staticLayers = renderStaticScenePage({
+    const drawnLayers = sceneDrawing({
       id: "layers",
       kind: "layers",
       c4Level: "layers",
@@ -317,8 +316,9 @@ export async function verifyLayersTierBands(): Promise<number> {
       assert.equal(node?.primaryOpenId, `${m.tier === "theory" ? "theory" : "contract"}:${m.module}`, `${m.module} 的跳转目标`);
       checks++;
     }
-    assert.equal(staticLayers.html.includes("打开该模块的共享业务规则"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明共享规则按钮");
-    assert.equal(staticLayers.html.includes("打开该元素的业务规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明业务规则按钮");
+    const legend = drawnLayers.legend.map((item) => item.label);
+    assert.equal(legend.includes("打开该模块的共享业务规则"), diagram.modules.some((m) => m.tier === "theory"), "有理论模块时图例说明共享规则按钮");
+    assert.equal(legend.includes("打开该元素的业务规则"), diagram.modules.some((m) => m.tier !== "theory"), "有契约模块时图例才说明业务规则按钮");
     checks += 2;
     verifyBands(
       "serve 页面",
@@ -350,33 +350,59 @@ function verifyIcons(): void {
   assert.equal(url(node("container", "Go daemon", "none")), "technology tech:go");
 }
 
-function verifyRouting(): void {
-  const A: Rect = { x: 0, y: 0, width: 248, height: 150 }, B: Rect = { x: 0, y: 400, width: 248, height: 150 };
-  const C: Rect = { x: 600, y: 760, width: 248, height: 150 }, O: Rect = { x: 320, y: 300, width: 248, height: 150 };
-  const F: Rect = { x: -40, y: -60, width: 328, height: 650 };
-  const boxes = [A, B, C, O].map((rect, k) => ({ kind: "node" as const, id: `n${k}`, rect }));
-  const edges = [{ source: 0, target: 1 }, { source: 0, target: 2 }, { source: 1, target: 2 }];
-  const routing = routeEdges({ boxes: [...boxes, { kind: "frame", id: "F", rect: F }], headers: [], pills: [], edges }, "full");
-  assert.equal(routing.kind, "routed", "连线路由应当走通");
-  const routes = routing.kind === "routed" ? routing.routes : [];
-  const rects = [A, B, C, O];
+const LEAST_BETWEEN_ENDS = 16;
+
+async function verifyRouting(): Promise<void> {
+  const node = (id: string, parent: string | null, boundary = false): C4DiagramNode =>
+    ({ id, element: null, title: id, kind: boundary ? "system" : "container", external: false, technology: null, icon: null, tags: [], description: "", parent, group: null, boundary });
+  const placed = (nodes: readonly C4DiagramNode[], ends: readonly (readonly [string, string])[]) => {
+    const diagram: C4Diagram = { view: "routing", title: "routing", description: "", nodes, groups: [], edges: ends.map(([source, target]) => ({ source, target, label: "calls", relations: [] })) };
+    return projectC4Scene("en", diagram, { elements: new Map(), deployments: new Map(), relations: [], views: [], viewBlockRules: [], codeRefEntries: [], spec: { elementKinds: [], relationKinds: [], tags: [] } }, new Map(), {}, [], {
+      level: "L2", contractFqns: new Map(), wiringCountByFqn: new Map(), diagSeverityByFqn: new Map(),
+    });
+  };
+  const pair = await placed([node("a", null), node("b", null)], [["a", "b"]]);
+  const [upper, lower] = ["a", "b"].map((id) => pair.nodes.find((n) => n.id === id)!);
+  const middle = upper!.x + upper!.width / 2;
+  assert.deepEqual(pair.edges[0]!.points, [{ x: middle, y: upper!.y + upper!.height }, { x: middle, y: lower!.y }], "上下对齐的两个框应连成正中一条直线");
+
+  const ends = [["a", "b"], ["a", "c"], ["b", "c"], ["a", "o"]] as const;
+  const scene = await placed([node("f", null, true), node("a", "f"), node("b", "f"), node("c", null), node("o", "f")], ends);
+  const ids = ["a", "b", "c", "o"], rects = ids.map((id): Rect => scene.nodes.find((n) => n.id === id)!), F: Rect = scene.frames[0]!;
+  const edges = scene.edges.map((e) => ({ source: ids.indexOf(e.source), target: ids.indexOf(e.target) }));
+  const routes = scene.edges.map((e) => e.points);
+  assert.equal(routes.length, ends.length, "每条连线都有路径");
   const inside = (r: Rect, p: Point): boolean => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
   const segments = (points: readonly Point[]): [Point, Point][] => points.slice(1).map((b, i) => [points[i]!, b]);
-  assert.deepEqual(routes[0], [{ x: 124, y: 150 }, { x: 124, y: 400 }], "上下对齐的两个框应连成正中一条直线");
+  const crosses = (r: Rect, a: Point, b: Point): boolean =>
+    Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.width && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.height;
+  const apart = (r: Rect, a: Point, b: Point): number =>
+    Math.hypot(Math.max(0, r.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - r.x - r.width), Math.max(0, r.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - r.y - r.height));
+  const sides = new Map<string, number[]>();
   for (const [k, route] of routes.entries()) {
     const { source, target } = edges[k]!, s = rects[source]!, t = rects[target]!;
     assert.equal(route[0]!.y, s.y + s.height, `第 ${k} 条线应从源框下边出发`);
     assert.equal(route.at(-1)!.y, t.y, `第 ${k} 条线应进入目标框上边`);
+    for (const [side, end] of [[`${ids[source]} 下边`, route[0]!], [`${ids[target]} 上边`, route.at(-1)!]] as const) sides.set(side, [...(sides.get(side) ?? []), end.x]);
     for (const [a, b] of segments(route)) {
       assert.ok(a.x === b.x || a.y === b.y, `第 ${k} 条线有斜段`);
-      const steps = Math.max(1, Math.ceil((Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) / 4));
-      for (let n = 0; n <= steps; n++) {
-        const p = { x: a.x + (b.x - a.x) * n / steps, y: a.y + (b.y - a.y) * n / steps };
-        rects.forEach((r, m) => assert.ok(m === source || m === target || !inside(r, p), `第 ${k} 条线穿过了节点 ${m}`));
-      }
+      rects.forEach((r, m) => assert.ok(!crosses(r, a, b), `第 ${k} 条线 ${JSON.stringify([a, b])} 穿过了节点 ${ids[m]} ${JSON.stringify(r)}`));
+    }
+    const label = scene.edges[k]!.labelRect!;
+    rects.forEach((r, m) => assert.ok(apart(label, { x: r.x, y: r.y }, { x: r.x + r.width, y: r.y + r.height }) > 0, `第 ${k} 条线的标签 ${JSON.stringify(label)} 压住节点 ${ids[m]} ${JSON.stringify(r)}`));
+    for (const [m, other] of routes.entries()) {
+      const near = m === k ? Infinity : Math.min(...segments(other).map(([a, b]) => apart(label, a, b)));
+      assert.ok(near >= LABEL_CLEAR, `第 ${k} 条线的标签 ${JSON.stringify(label)} 离第 ${m} 条线 ${near}，不足 ${LABEL_CLEAR}`);
     }
   }
-  const flips = segments(routes[1]!).filter(([a, b]) => inside(F, a) !== inside(F, b)).length;
+  assert.equal(sides.get("a 下边")?.length, 3, "a 的下边有三个线头");
+  for (const [side, along] of sides) {
+    const sorted = along.toSorted((p, q) => p - q);
+    const least = Math.min(...sorted.slice(1).map((v, i) => v - sorted[i]!));
+    assert.ok(least >= LEAST_BETWEEN_ENDS, `${side} 的线头最小间距 ${least}，不足 ${LEAST_BETWEEN_ENDS}：${sorted.join(", ")}`);
+  }
+  const outward = scene.edges.findIndex((e) => e.source === "a" && e.target === "c");
+  const flips = segments(routes[outward]!).filter(([a, b]) => inside(F, a) !== inside(F, b)).length;
   assert.equal(flips, 1, "从框里连到框外的线应只穿一次框边");
   const all = routes.flatMap((route, k) => segments(route).map(([a, b]) => ({ k, a, b })));
   for (const p of all) for (const q of all) {
@@ -1090,7 +1116,7 @@ export async function verifyRenderProjections(): Promise<number> {
     assert.equal(peekCompiled.kind, "ok", peekCompiled.diagnostics.map(format).join("\n"));
     if (peekCompiled.kind !== "ok") throw new Error("peek.qnt compilation failed");
     const peekIr: unknown = await Bun.file(peekCompiled.module.typecheckOut).json();
-    verifyRouting();
+    await verifyRouting();
     verifyIcons();
     verifyVdmViews();
     verifyTrace();

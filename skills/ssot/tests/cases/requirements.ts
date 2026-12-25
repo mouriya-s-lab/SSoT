@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { Baseline, FixtureMutation } from "../run";
 import type { Edit } from "../mutations";
 import type { StatusCase } from "../status";
-import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { testBrowser } from "../browser";
 import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
 import { startSsotServe } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
@@ -392,29 +392,23 @@ export async function verifyRequirementRefsRender(): Promise<number> {
     assert.deepEqual(surfaced, [], `PREREQ-40、XREQ-41、xreq-42、PREREQ-43、XREQ-44 不是编号，workbench 元素的 reqIds 不应带 ${surfaced.join(", ")}：${ledger.join(", ")}`);
     checks++;
 
-    const shared = process.env.SSOT_SHARE_BROWSER === "1";
-    const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
+    const page = await (await testBrowser()).newPage({ viewport: { width: 1280, height: 820 } });
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-      try {
-        await page.goto(`${pathToFileURL(indexPath).href}#/checkoutView`, { waitUntil: "domcontentloaded" });
-        await page.waitForSelector("#node-checkout-ledger", { timeout: 30_000 });
-        await page.click("#node-checkout-ledger");
-        await page.waitForSelector("#inspector.open");
-        const cells = await page.locator("#inspector-body .insp-meta-cell").evaluateAll((els) => els.map((el) => ({ key: el.querySelector(".insp-meta-k")?.textContent ?? "", chips: [...el.querySelectorAll(".insp-chip")].map((chip) => chip.textContent ?? "") })));
-        const chips = cells.find((cell) => cell.key === "关联需求")?.chips ?? [];
-        for (const id of ["REQ-8", COMMENT_REAL, DESCRIPTION_REAL]) {
-          assert.ok(chips.includes(id), `检视器的关联需求应带 ${id}：${chips.join(", ")}`);
-          checks++;
-        }
-        const shown = BOGUS_REQ_IDS.filter((id) => chips.includes(id));
-        assert.deepEqual(shown, [], `检视器的关联需求不应带 ${shown.join(", ")}：${chips.join(", ")}`);
+      await page.goto(`${pathToFileURL(indexPath).href}#/checkoutView`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#node-checkout-ledger", { timeout: 30_000 });
+      await page.click("#node-checkout-ledger");
+      await page.waitForSelector("#inspector.open");
+      const cells = await page.locator("#inspector-body .insp-meta-cell").evaluateAll((els) => els.map((el) => ({ key: el.querySelector(".insp-meta-k")?.textContent ?? "", chips: [...el.querySelectorAll(".insp-chip")].map((chip) => chip.textContent ?? "") })));
+      const chips = cells.find((cell) => cell.key === "关联需求")?.chips ?? [];
+      for (const id of ["REQ-8", COMMENT_REAL, DESCRIPTION_REAL]) {
+        assert.ok(chips.includes(id), `检视器的关联需求应带 ${id}：${chips.join(", ")}`);
         checks++;
-      } finally {
-        await page.close();
       }
+      const shown = BOGUS_REQ_IDS.filter((id) => chips.includes(id));
+      assert.deepEqual(shown, [], `检视器的关联需求不应带 ${shown.join(", ")}：${chips.join(", ")}`);
+      checks++;
     } finally {
-      if (!shared) await browser.close();
+      await page.close();
     }
     return checks;
   } finally {

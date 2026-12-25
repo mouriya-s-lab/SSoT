@@ -8,7 +8,7 @@ import { buildSite } from "../../scripts/src/site";
 import {
   type PatchViewMode,
   type SvgSceneInput,
-  renderStaticScenePage,
+  sceneDrawing,
   sceneSvgExporterJs,
   serializeSceneSvg,
 } from "../../scripts/src/viewer/static-scene";
@@ -298,12 +298,14 @@ async function verifyDiffCommand(): Promise<Verdict> {
       if (ghost?.scene != null) {
         const ghostFrame = ghost.scene.frames.find((f) => f.id === "shop.batch");
         ok(ghostFrame?.tintIndex === 0 && ghostFrame.patch === "removed", "带标签的边界框在删除补丁中保留 tintIndex 与 removed 标记");
-        const staticGhost = renderStaticScenePage(
+        const exportedGhost = sceneDrawing(
           { id: ghost.id, kind: "view", c4Level: ghost.c4Level ?? null, title: ghost.title, description: ghost.description, scene: ghost.scene },
           "zh",
         );
-        const stageHtml = staticGhost.html.split('<div id="stage"')[1] ?? "";
-        ok(stageHtml.includes('data-frame-id="shop.batch"') && stageHtml.includes('data-patch="removed"') && !stageHtml.includes("data-tint="), "带标签框体处于 removed/added 补丁时不挂载覆盖补丁配色的 data-tint");
+        ok(
+          exportedGhost.frames.some((f) => f.patch === "removed" && f.patchTag === "修改前") && exportedGhost.cards.every((c) => c.patch === "removed" && c.patchTag === "修改前"),
+          `导出图把 batchView 的边界框与卡片都标为修改前：${JSON.stringify([...exportedGhost.frames, ...exportedGhost.cards].map((f) => [f.title, f.patch, f.patchTag]))}`,
+        );
         const browserExport = new Function(`${sceneSvgExporterJs("zh")}\nreturn exportSceneSvg;`)() as (
           d: SvgSceneInput,
           mode: PatchViewMode | null,

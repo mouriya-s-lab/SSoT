@@ -3,7 +3,7 @@ import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, realpathSy
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
-import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
@@ -97,7 +97,7 @@ export async function verifyEnglishPage(): Promise<number> {
       ...en.diagrams.map((d) => {
         const rendered =
           d.scene && (d.kind === "view" || d.kind === "deployment" || d.kind === "layers")
-            ? `${renderStaticScenePage({ id: d.id, kind: d.kind, c4Level: d.c4Level ?? null, title: d.title, description: d.description, scene: d.scene }, "en").html}\n${serializeSceneSvg({ title: d.title, description: d.description, scene: d.scene }, "en")}`
+            ? `${JSON.stringify(sceneDrawing({ id: d.id, kind: d.kind, c4Level: d.c4Level ?? null, title: d.title, description: d.description, scene: d.scene }, "en"))}\n${serializeSceneSvg({ title: d.title, description: d.description, scene: d.scene }, "en")}`
             : "";
         return { id: d.id, text: `${d.title}\n${d.description ?? ""}\n${rendered}` };
       }),

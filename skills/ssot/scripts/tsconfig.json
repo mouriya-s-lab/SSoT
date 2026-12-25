@@ -7,6 +7,7 @@
     "module": "ESNext",
     "target": "ESNext",
     "moduleResolution": "bundler",
+    "paths": { "playwright-core": ["./node_modules/playwright-core"] },
     "types": ["bun"]
   },
   "include": ["ssot.ts", "src/**/*.ts", "../tests/**/*.ts"]

@@ -6,6 +6,7 @@
 
 - **Bun**（必选，`bun` 在 PATH 上）：用于运行 `ssot` 并驱动 Quint。未安装时按 <https://bun.sh> 说明安装，`bun --version` 能正常输出版本号即可。
 - **Java 21 或更高版本的 JDK**（必选，`java` 与 `javac` 均在 PATH 上）：`javac` 用于编译本 skill 的 `scripts/java/*.java`，`java` 用于运行 VDMJ。未安装时可用系统包管理器安装（如 `brew install openjdk` 或 `mise use -g java`）并加入 PATH，确认 `java -version` 为 21 或更高且 `javac -version` 可运行后，重新执行 `setup`。
+- **Linux 的系统库与中文字体**（Linux 必选）：渲染库用到 `libfontconfig` 与 `libfreetype`，缺少时 `ssot` 不能打开它；导出图的中文需要 Noto Sans CJK 一类的字体。Debian 与 Ubuntu 运行 `apt install libfontconfig1 libfreetype6 fonts-noto-cjk`。macOS 自带所需字体，无需安装。
 - **Artideck**（`ssot serve` 必需，`adeck` 在 PATH 上）：`ssot serve` 的交互工作台依赖 Artideck，主会话执行 SSoT 任务期间独占常驻运行（ORCH-4、SERVE-1）。`setup` 不自动安装它，仅在缺失时提示，其余命令不受影响；按 <https://artideck.dev> 说明安装即可，运行时与本机共用服务由 Artideck 自行管理。
   - 若需要页面评论唤醒主会话，须在安装 Artideck 时一并装上对应 agent 集成，`ssot serve` 会使用 `~/.artideck/hook/` 下的钩子程序为会话登记。
 
@@ -16,14 +17,13 @@
 | 内容 | 安装位置 |
 |---|---|
 | VDMJ 与 QuickCheck jar（Maven Central） | `${XDG_DATA_HOME:-~/.local/share}/ssot/` |
-| LikeC4、Quint、TypeScript、elkjs（图排版）、@likec4/icons 与 React（节点图标）（npm） | 同目录 `node_modules/` |
+| LikeC4、Quint、TypeScript、@likec4/icons 与 React（节点图标）（npm） | 同目录 `node_modules/` |
 | Quint 模拟用 rust 求值器（版本随所装 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`（设 `QUINT_HOME` 时在其下） |
-| `ssot render` 导出 C4 视图 PNG 用 Playwright 无头浏览器（版本随 LikeC4 决定） | Playwright 浏览器缓存目录（macOS 为 `~/Library/Caches/ms-playwright/`） |
 | `scripts/java/*.java` 编译产物（不由 `setup` 装，`check` 首次需要时编译；源码或 jar 变动时编译到新子目录） | 同目录 `vdm-classes/<内容哈希>/` |
 | `ssot render` 渲染库（从本仓库的 GitHub Releases 下载预编译文件，支持 macOS 与 Linux 的 arm64、x64；更新本 skill 后重新运行 `setup`） | 同目录 `native/native-<内容哈希>/` |
 | `ssot` 可执行启动命令 | `~/.local/bin/ssot`（调用本 skill 的 `scripts/ssot.ts`） |
 
-需要升级到新版本，或工具新增了依赖（如排版用的 elkjs）时，直接重新运行 `ssot setup`。
+需要升级到新版本，或工具新增了依赖时，直接重新运行 `ssot setup`。
 
 ## SETUP-3 安装验收检查单
 

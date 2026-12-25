@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
 import { jsSingle } from "../../scripts/src/viewer/js-literal";
-import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
@@ -221,7 +221,7 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
       assert.deepEqual(wbWorker?.codeRefs, []);
       const workerDiagram = builtZh.diagrams.find((d) => d.id === "workerView");
       assert.ok(workerDiagram?.scene != null, "workerView 应携带 SpatialScene");
-      const staticWorker = renderStaticScenePage({
+      const drawnWorker = sceneDrawing({
         id: workerDiagram.id,
         kind: "view",
         c4Level: workerDiagram.c4Level ?? null,
@@ -229,7 +229,7 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
         description: workerDiagram.description,
         scene: workerDiagram.scene,
       }, "zh");
-      assert.ok(!staticWorker.html.includes("src/core/check.lisp") && !serializeSceneSvg({ title: workerDiagram.title, description: workerDiagram.description, scene: workerDiagram.scene }, "zh").includes("src/core/check.lisp"), "C4 逻辑图框体不应平铺 codeRef");
+      assert.ok(!JSON.stringify(drawnWorker).includes("src/core/check.lisp") && !serializeSceneSvg({ title: workerDiagram.title, description: workerDiagram.description, scene: workerDiagram.scene }, "zh").includes("src/core/check.lisp"), "C4 逻辑图框体不应平铺 codeRef");
       const viewerZh = projectViewer("harness", builtZh.diagrams, { kind: "ok", diagnostics: 0 }, builtZh.workbench, null, (t) => t, "zh");
       assert.ok(viewerZh.html.includes(jsSingle("代码锚点")), "中文交互页检查器应包含代码锚点标签");
       assert.ok(viewerZh.html.includes("src/core/check.lisp"), "中文交互页数据应包含 codeRefs");

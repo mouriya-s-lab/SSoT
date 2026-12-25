@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ARTIDECK_GUIDE, BIN, DATA, JARS, SETUP_GUIDE, compareVersions, quintCommand } from "./install";
-import { installNative } from "./native";
+import { installNative, openFonts } from "./native";
 
 const MAVEN = "https://repo1.maven.org/maven2/dk/au/ece/vdmj";
 const JAVA_MAJOR = 21;
@@ -48,12 +48,6 @@ async function installPackages(): Promise<void> {
   if (run.exitCode !== 0) throw new Error(`bun add 以 ${run.exitCode} 退出`);
 }
 
-function installExportBrowser(): void {
-  const cli = join(DATA, "node_modules", "playwright-core", "cli.js");
-  const run = Bun.spawnSync([process.execPath, cli, "install", "chromium-headless-shell"], { stdout: "inherit", stderr: "inherit" });
-  if (run.exitCode !== 0) throw new Error(`LikeC4 导出浏览器安装失败（${run.exitCode}）`);
-}
-
 function installRustEvaluator(): void {
   const dir = mkdtempSync("/tmp/ssot-setup-");
   try {
@@ -98,9 +92,9 @@ export async function setup(): Promise<number> {
   console.log(java.note);
   mkdirSync(DATA, { recursive: true });
   console.log(`渲染库 -> ${await installNative()}`);
+  openFonts();
   await installJars();
   await installPackages();
-  installExportBrowser();
   installRustEvaluator();
   const artideck = artideckStep();
   if (artideck.kind === "missing") console.error(artideck.note);

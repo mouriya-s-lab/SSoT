@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/explore/vdm";
 import { format } from "../../scripts/src/diag";
-import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { testBrowser } from "../browser";
 import { projectExamples } from "../../scripts/src/render/examples";
 import { buildSite } from "../../scripts/src/site";
 import { projectViewer } from "../../scripts/src/viewer";
@@ -129,33 +129,27 @@ async function theoryBoardChecks(): Promise<number> {
       assert.equal(operationOf(servedSite, "fn_theory", "law_double").examples, null);
       checks += 10;
 
-      const shared = process.env.SSOT_SHARE_BROWSER === "1";
-      const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
+      const page = await (await testBrowser()).newPage({ viewport: { width: 1280, height: 820 } });
       try {
-        const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-        try {
-          const errors: string[] = [];
-          page.on("pageerror", (err) => errors.push(err.message));
-          await page.goto(`${pathToFileURL(indexPath).href}#/theory%3Afn_theory`, { waitUntil: "domcontentloaded" });
-          const drill = page.locator('#sheet-host .drill-card[data-open="examples:fn_theory"]');
-          await drill.first().waitFor();
-          await drill.first().click();
-          await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
-          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
-          const sheet = await page.locator("#sheet-host").innerText();
-          assert.ok(sheet.includes("计算示例") && sheet.includes("固定计算规则：结果由输入唯一确定") && sheet.includes("未生成示例：具体计算过程尚未约定"), sheet);
-          assert.ok(!sheet.includes("law_double"), "交互页的计算示例不含 law_*");
-          await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
-          await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
-          await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`, { waitUntil: "domcontentloaded" });
-          await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
-          assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-          checks += 4;
-        } finally {
-          await page.close();
-        }
+        const errors: string[] = [];
+        page.on("pageerror", (err) => errors.push(err.message));
+        await page.goto(`${pathToFileURL(indexPath).href}#/theory%3Afn_theory`, { waitUntil: "domcontentloaded" });
+        const drill = page.locator('#sheet-host .drill-card[data-open="examples:fn_theory"]');
+        await drill.first().waitFor();
+        await drill.first().click();
+        await page.waitForFunction(() => location.hash === "#/examples%3Afn_theory");
+        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
+        const sheet = await page.locator("#sheet-host").innerText();
+        assert.ok(sheet.includes("计算示例") && sheet.includes("固定计算规则：结果由输入唯一确定") && sheet.includes("未生成示例：具体计算过程尚未约定"), sheet);
+        assert.ok(!sheet.includes("law_double"), "交互页的计算示例不含 law_*");
+        await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
+        await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
+        await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
+        assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+        checks += 4;
       } finally {
-        if (!shared) await browser.close();
+        await page.close();
       }
     } finally {
       await server.stop();
@@ -216,30 +210,24 @@ interface Viewed {
 }
 
 async function viewExamples(indexPath: string, module: string, ready: string, ports: readonly string[]): Promise<Viewed> {
-  const shared = process.env.SSOT_SHARE_BROWSER === "1";
-  const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
+  const page = await (await testBrowser()).newPage({ viewport: { width: 1280, height: 820 } });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.goto(`${pathToFileURL(indexPath).href}#/examples%3A${module}`, { waitUntil: "domcontentloaded" });
     try {
-      const errors: string[] = [];
-      page.on("pageerror", (err) => errors.push(err.message));
-      await page.goto(`${pathToFileURL(indexPath).href}#/examples%3A${module}`, { waitUntil: "domcontentloaded" });
-      try {
-        await page.waitForFunction((needle) => (document.getElementById("sheet-host")?.textContent ?? "").includes(needle), ready, { timeout: 30_000 });
-      } catch {
-        assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
-      }
-      const sheet = await page.locator("#sheet-host").innerText();
-      const cells = await page.locator("#sheet-host td").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
-      const cards: Record<string, string> = {};
-      for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
-      assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-      return { sheet, cells, cards };
-    } finally {
-      await page.close();
+      await page.waitForFunction((needle) => (document.getElementById("sheet-host")?.textContent ?? "").includes(needle), ready, { timeout: 30_000 });
+    } catch {
+      assert.fail(`交互页 #/examples:${module} 30 秒内没有出现「${ready}」；页面文字：${JSON.stringify(await page.locator("#sheet-host").innerText())}`);
     }
+    const sheet = await page.locator("#sheet-host").innerText();
+    const cells = await page.locator("#sheet-host td").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+    const cards: Record<string, string> = {};
+    for (const port of ports) cards[port] = await page.locator(`#sheet-host [data-node="port:${port}"]`).first().innerText();
+    assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+    return { sheet, cells, cards };
   } finally {
-    if (!shared) await browser.close();
+    await page.close();
   }
 }
 

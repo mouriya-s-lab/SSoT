@@ -7,7 +7,24 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[dependencies]
+crc32fast = "*"
+elk-layout = "*"
+harfrust = "*"
+icu_segmenter = { version = "*", default-features = false, features = ["compiled_data", "lstm"] }
+mimalloc = { version = "*", default-features = false }
+rayon = "*"
+serde = { version = "*", features = ["derive"] }
+serde_json = { version = "*", features = ["float_roundtrip"] }
+skia-safe = "*"
+ttf-parser = "*"
+unicode-bidi = "*"
+unicode-linebreak = "*"
+unicode-properties = { version = "*", default-features = false, features = ["emoji"] }
+usvg = { version = "*", default-features = false }
+
 [profile.release]
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+strip = false

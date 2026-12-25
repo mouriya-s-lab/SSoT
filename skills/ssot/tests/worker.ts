@@ -1,7 +1,7 @@
 import { type ProfileStat, type SlowEvent, closeCacheClient, snapshotProfile, snapshotSlow } from "../scripts/src/cache";
 import { disposeLikeC4 } from "../scripts/src/compile/likec4";
 import { shutdownVdmPool } from "../scripts/src/compile/vdm-host";
-import { closeSharedBrowser } from "../scripts/src/install";
+import { closeTestBrowser } from "./browser";
 import { type Outcome, buildTasks } from "./registry";
 import { type StopSignal, shutdownChildren } from "./shutdown";
 
@@ -35,7 +35,7 @@ async function shutdown(): Promise<void> {
       cpuMs: { user: Math.round(cpu.user / 1000), system: Math.round(cpu.system / 1000) },
     });
   }
-  await closeSharedBrowser();
+  await closeTestBrowser();
   await disposeLikeC4();
   shutdownVdmPool();
   closeCacheClient();

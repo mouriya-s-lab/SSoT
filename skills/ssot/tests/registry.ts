@@ -486,7 +486,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "check-interrupt",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCheckInterrupt();
-        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDMJ Java 进程组，render 回收浏览器进程与暂存目录` };
+        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDMJ Java 进程组，render 画到一半时回收暂存目录并留下已列出的 PNG` };
       },
     },
     {

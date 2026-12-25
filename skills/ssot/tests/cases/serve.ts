@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { acquireSharedBrowser, loadDiagramTools } from "../../scripts/src/install";
+import { testBrowser } from "../browser";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { startSsotServe } from "../cli-exec";
 import { scratchRoot } from "../git-scratch";
@@ -87,9 +87,8 @@ async function serveViewerIn(root: string): Promise<number> {
     assert.ok(indexDiagram?.scene !== null && (indexDiagram?.scene?.nodes.length ?? 0) > 0, "C4 视图应携带 SpatialScene");
     assert.ok(first.diagrams.every((d) => !("content" in d)), "ssot-data 全部视图条目均不应再携带旧轨 content 字段");
 
-    const shared = process.env.SSOT_SHARE_BROWSER === "1";
-    const browser = shared ? await acquireSharedBrowser() : await (await loadDiagramTools()).chromium.launch();
-    try {
+    {
+      const browser = await testBrowser();
       const errors: string[] = [];
       const runDesktopA = async (): Promise<void> => {
         const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
@@ -742,12 +741,14 @@ async function serveViewerIn(root: string): Promise<number> {
 
       await mobilePage.tap("#node-shop");
       await mobilePage.waitForSelector("#inspector.open");
-      await mobilePage.waitForFunction(() => {
-        const insp = document.getElementById("inspector");
-        const node = document.getElementById("node-shop");
-        if (!insp || !node) return false;
-        return Math.round(node.getBoundingClientRect().bottom) <= Math.round(insp.getBoundingClientRect().top) + 2;
-      }, undefined, { timeout: 3000 }).catch(() => {});
+      await mobilePage.evaluate(async () => {
+        await Promise.allSettled(document.getElementById("inspector")!.getAnimations().map((motion) => motion.finished));
+        const card = document.getElementById("node-shop")!;
+        for (let before = NaN, now = card.getBoundingClientRect().top; now !== before; now = card.getBoundingClientRect().top) {
+          before = now;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
+      });
       const safariSheetProbe = await mobilePage.evaluate(() => {
         const insp = document.getElementById("inspector")!.getBoundingClientRect();
         const head = document.getElementById("inspector-head")!.getBoundingClientRect();
@@ -816,8 +817,6 @@ async function serveViewerIn(root: string): Promise<number> {
 
       await Promise.all([runDesktopA(), runDesktopB(), runDesktopC(), runMobileA(), runMobileB()]);
       assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
-    } finally {
-      if (!shared) await browser.close();
     }
 
     const model = join(design, "structure", "model.c4");

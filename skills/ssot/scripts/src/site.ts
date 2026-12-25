@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type C4View, type Structure, compileLikeC4 } from "./compile/likec4";
+import { type C4Result, type C4View, type Structure, c4Files, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
 import { type VdmModule, type VdmProject, compileVdm, proofQuestions } from "./compile/vdm";
 import { type BlockedModule, admit, blockedRules } from "./explore/gate";
@@ -23,12 +23,13 @@ import { type CompositionDiagram, projectComposition, propertyColumns } from "./
 import { type LayersDiagram, projectLayers } from "./render/layers";
 import type { Drill } from "./render/drill";
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/labels";
-import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
+import { type C4Plan, type PoSummaryStatus, placeC4, planC4Scene, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
 import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
 import { type WorkbenchWiringInput, buildWorkbenchModel } from "./render/workbench-model";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
+import { readC4 } from "./native";
 import { withLazyTempDir } from "./tempdir";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { pageTitles, uiTerms } from "./viewer/ui-terms";
@@ -268,8 +269,17 @@ export type C4RenderBuild =
   | { readonly kind: "ok"; readonly diagrams: AsyncIterable<RenderedC4Diagram>; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
+async function readStructure(dir: string): Promise<C4Result> {
+  const reading = readC4(c4Files(dir));
+  switch (reading.kind) {
+    case "read": return { kind: "ok", structure: reading.structure, diagnostics: [] };
+    case "beyond": return compileLikeC4(dir);
+    default: return assertNever(reading);
+  }
+}
+
 export async function buildC4Diagrams(structure: string, locale: Locale = "zh"): Promise<C4RenderBuild> {
-  const compiled = await compileLikeC4(structure);
+  const compiled = await readStructure(structure);
   if (compiled.kind === "failed") return compiled;
   const s = compiled.structure;
   const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s)];
@@ -305,7 +315,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
   const emptyCounts = new Map<string, number>();
   const emptySeverities = new Map<string, Severity>();
   const links = new Links(s, owner);
-  async function draw(view: C4View): Promise<RenderedC4Diagram> {
+  async function planned(view: C4View): Promise<Omit<RenderedC4Diagram, "scene"> & { readonly plan: C4Plan }> {
     switch (view.type) {
       case "element":
       case "deployment": {
@@ -316,7 +326,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
         const viewNodes = diagram.nodes.map((n) => n.id);
         const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
         const hits = computeHitIds(viewNodes, viewEdges);
-        const scene = await projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
+        const plan = await planC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
           level,
           parentViewId: pView,
           contractFqns,
@@ -331,7 +341,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
           c4Level: level,
           title: diagram.title,
           description: diagram.description,
-          scene,
+          plan,
         };
       }
       case "dynamic":
@@ -341,7 +351,8 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
     }
   }
   async function* drawn(): AsyncGenerator<RenderedC4Diagram> {
-    for (const view of renderOrder(s.views)) yield await draw(view);
+    const plans = await Promise.all(renderOrder(s.views).map(planned));
+    yield* await Promise.all(plans.map(async ({ plan, ...about }) => ({ ...about, scene: await placeC4(locale, plan) })));
   }
   return { kind: "ok", diagrams: drawn(), diagnostics: c4Diagnostics };
 }

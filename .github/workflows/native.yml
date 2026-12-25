@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: rustup target add ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libfreetype-dev
       - run: bun scripts/src/build-native.ts ${{ matrix.target }}
         env:
           XDG_DATA_HOME: ${{ runner.temp }}/data
@@ -39,13 +41,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
       - uses: actions/download-artifact@v4
         with:
           path: native
           merge-multiple: true
       - run: |
           tag=$(ls native)
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染库。"
+          bun skills/ssot/scripts/src/native-licences.ts > "native/$tag/THIRD-PARTY-LICENSES.txt"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染库。其中包含的 elk-layout 按 Eclipse Public License 2.0 分发，源代码见 https://github.com/openedges/elk-rs；全部第三方许可证见 THIRD-PARTY-LICENSES.txt。"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -49,7 +49,7 @@ import { SIMULATION, coverWitnesses, runBehavior } from "./src/behavior";
 import { type ContractGen, generateContract } from "./src/gen/contract";
 import { contractErrorDiagnostics, generateSettled } from "./src/gen/settle";
 import { generateStructure } from "./src/gen/structure";
-import { NotInstalled, closeSharedBrowser } from "./src/install";
+import { NotInstalled } from "./src/install";
 import { withRestoredIo } from "./src/io";
 import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./src/locale";
 import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
@@ -1208,7 +1208,6 @@ export async function runMain(argv: readonly string[], installSignalHandlers = f
 
 if (import.meta.main) {
   const code = await runMain(Bun.argv.slice(2), true);
-  await closeSharedBrowser();
   shutdownVdmPool();
   process.exit(code);
 }

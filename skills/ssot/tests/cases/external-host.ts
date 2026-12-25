@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSite } from "../../scripts/src/site";
-import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import type { SpatialScene } from "../../scripts/src/viewer/types";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
@@ -107,7 +107,8 @@ interface Drawn {
   readonly nodes: Readonly<Record<string, { readonly external: boolean; readonly kindLabel: string }>>;
   readonly edges: readonly (readonly [string, string])[];
   readonly legend: Readonly<Record<string, readonly string[]>>;
-  readonly html: string;
+  readonly exportedExternal: Readonly<Record<string, boolean>>;
+  readonly exportedLegend: readonly string[];
   readonly svg: string;
 }
 
@@ -136,11 +137,16 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
         assert.ok(d?.scene != null, `${id} 应有图`);
         const scene: SpatialScene = d.scene;
         const page = { title: d.title, description: d.description, scene };
+        const drawing = sceneDrawing({ id: d.id, kind: "view", c4Level: d.c4Level ?? null, ...page }, locale);
         return {
           nodes: Object.fromEntries([...scene.nodes, ...scene.frames].map((n) => [n.id, { external: n.external, kindLabel: n.kindLabel }])),
           edges: scene.edges.map((e) => [e.source, e.target] as const),
           legend: Object.fromEntries(scene.legend.filter((l) => l.category === "kind").map((l) => [l.label, l.nodeIds])),
-          html: renderStaticScenePage({ id: d.id, kind: "view", c4Level: d.c4Level ?? null, ...page }, locale).html,
+          exportedExternal: Object.fromEntries([
+            ...scene.nodes.map((n, k) => [n.id, drawing.cards[k]!.external] as const),
+            ...scene.frames.map((f, k) => [f.id, drawing.frames[k]!.look === "external"] as const),
+          ]),
+          exportedLegend: drawing.legend.map((item) => item.label),
           svg: serializeSceneSvg(page, locale),
         };
       };
@@ -160,8 +166,7 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
         ok(lifted.length === 0, `${id} 的箭头不应落在 omp 或 omomp 顶层框上：${JSON.stringify(lifted)}`);
         for (const [n, node] of Object.entries(d.nodes)) {
           ok(node.external === HOST_PARTS.includes(n), `${id} 中 ${n} 的外部身份应为 ${HOST_PARTS.includes(n)}`);
-          const tag = new RegExp(`<div class="wb-(?:node|frame)[^>]* data-node="${n.replaceAll(".", "\\.")}"[^>]*>`).exec(d.html)?.[0];
-          ok(tag !== undefined && tag.includes(" data-external") === node.external, `${id} 导出页里 ${n} 应${node.external ? "" : "不"}带外部记法：${tag}`);
+          ok(d.exportedExternal[n] === node.external, `${id} 导出图里 ${n} 应${node.external ? "" : "不"}带外部记法`);
         }
       }
       const omomp = zh("omompView");
@@ -171,7 +176,7 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
       );
       ok(omomp.nodes["omomp.extensions"]?.kindLabel === "容器" && omomp.nodes["omomp.records"]?.kindLabel === "数据存储", `本设计元素应保持原记法：${JSON.stringify(omomp.nodes)}`);
       ok(omomp.legend["外部容器"]?.join() === "omp.main" && omomp.legend["外部数据存储"]?.join() === "omp.configDir" && omomp.legend["数据存储"]?.join() === "omomp.records", `图例应分列外部部件与本设计部件：${JSON.stringify(omomp.legend)}`);
-      ok(omomp.html.includes("边界 · 外部系统及其部件") && omomp.html.includes("边界 · 本视图展开的元素"), "图例应区分外部边界与本设计边界");
+      ok(omomp.exportedLegend.includes("边界 · 外部系统及其部件") && omomp.exportedLegend.includes("边界 · 本视图展开的元素"), "图例应区分外部边界与本设计边界");
       const cylinder = (svg: string, id: string): string | undefined => new RegExp(`<g[^>]*data-node="${id.replaceAll(".", "\\.")}"[^>]*><path[^>]*fill="([^"]+)"`).exec(svg)?.[1];
       const [outer, own] = [cylinder(omomp.svg, "omp.configDir"), cylinder(omomp.svg, "omomp.records")];
       ok(outer !== undefined && own !== undefined && outer !== own, `SVG 中外部存储与本设计存储的填充应不同：${outer} / ${own}`);

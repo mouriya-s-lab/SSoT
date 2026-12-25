@@ -17,7 +17,7 @@ import { elementOfModule } from "../../scripts/src/model";
 import { projectLayers } from "../../scripts/src/render/layers";
 import { projectLayersScene } from "../../scripts/src/render/scene";
 import { buildSite } from "../../scripts/src/site";
-import { renderStaticScenePage, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
 import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 import { projectViewer } from "../../scripts/src/viewer";
@@ -1769,11 +1769,12 @@ export async function verifyTheoryRender(): Promise<number> {
     assert.ok(theoryLayerMod !== undefined && theoryLayerMod.tier === "theory" && theoryLayerMod.element === null);
     assert.ok(layersT.imports.some((i) => i.from === "shop_ledger" && i.to === "calc_alg"));
     const directSceneT = await projectLayersScene("zh", layersT, new Map(), new Map([["calc_alg", { kind: "theory", diagram: "theory:calc_alg", node: null }]]), {}, [], new Map());
-    const staticLayersT = renderStaticScenePage({ id: "layers", kind: "layers", c4Level: "layers", title: "规则依赖全景", description: "谁引用了谁的定义", scene: directSceneT }, "zh");
+    const drawnLayersT = sceneDrawing({ id: "layers", kind: "layers", c4Level: "layers", title: "规则依赖全景", description: "谁引用了谁的定义", scene: directSceneT }, "zh");
     const exportedLayersSvgT = serializeSceneSvg({ title: "规则依赖全景", description: "谁引用了谁的定义", scene: directSceneT }, "zh");
-    assert.ok(staticLayersT.html.includes("共享业务规则") && exportedLayersSvgT.includes("共享业务规则"), "layers scene static page and SVG with theory must include 共享业务规则");
-    assert.ok(staticLayersT.html.includes("打开该模块的共享业务规则"), "layers static legend with theory must explain theory pill");
-    assert.ok(staticLayersT.html.includes('data-node="calc_alg"') && exportedLayersSvgT.includes('data-node="calc_alg"'), "layers scene must render calc_alg node");
+    const theoryCard = drawnLayersT.cards[directSceneT.nodes.findIndex((n) => n.id === "calc_alg")];
+    assert.ok(drawnLayersT.tiers.some((t) => t.label === "共享业务规则") && exportedLayersSvgT.includes("共享业务规则"), "layers drawing and SVG with theory must include the 共享业务规则 tier");
+    assert.ok(drawnLayersT.legend.some((item) => item.label === "打开该模块的共享业务规则"), "layers legend with theory must explain theory pill");
+    assert.ok(theoryCard?.status?.tone === "theory" && exportedLayersSvgT.includes('data-node="calc_alg"'), "layers scene must render calc_alg node with the theory status");
     checks += 5;
 
     const siteT = await buildSite(join(withTheory, "structure"), "zh");
@@ -1865,11 +1866,10 @@ export async function verifyTheoryRender(): Promise<number> {
     const layersPlain = projectLayers(c4Plain.structure, vdmPlain.project, elementOfModule(c4Plain.structure));
     assert.ok(layersPlain.modules.every((m) => m.tier !== "theory"), "non-theory projectLayers must have no theory tier");
     const directScenePlain = await projectLayersScene("zh", layersPlain, new Map(), new Map(), {}, [], new Map());
-    const staticLayersPlain = renderStaticScenePage({ id: "layers", kind: "layers", c4Level: "layers", title: "规则依赖全景", description: "谁引用了谁的定义", scene: directScenePlain }, "zh");
+    const drawnLayersPlain = sceneDrawing({ id: "layers", kind: "layers", c4Level: "layers", title: "规则依赖全景", description: "谁引用了谁的定义", scene: directScenePlain }, "zh");
     const exportedLayersSvgPlain = serializeSceneSvg({ title: "规则依赖全景", description: "谁引用了谁的定义", scene: directScenePlain }, "zh");
-    assert.ok(!staticLayersPlain.html.includes("共享业务规则") && !exportedLayersSvgPlain.includes("共享业务规则"), "non-theory layers static page and SVG must omit 共享业务规则");
-    assert.ok(!staticLayersPlain.html.includes("打开该模块的共享业务规则"), "non-theory layers static legend must omit theory pill");
-    checks += 3;
+    assert.ok(!JSON.stringify(drawnLayersPlain).includes("共享业务规则") && !exportedLayersSvgPlain.includes("共享业务规则"), "non-theory layers drawing and SVG must omit 共享业务规则");
+    checks += 2;
 
     const sitePlain = await buildSite(join(noTheory, "structure"), "zh");
     assert.equal(sitePlain.kind, "ok");

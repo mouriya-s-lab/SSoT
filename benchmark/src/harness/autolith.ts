@@ -280,22 +280,59 @@ interface AcpSessionOutcome {
   readonly protocolError: string | null;
 }
 
-export function isAutolithWorldBusy(statusStdout: string): boolean {
-  const lower = statusStdout.toLowerCase();
-  if (lower.includes("no channels are hosted")) {
+const STATUS_COLUMNS = 200;
+const BUSY_CHANNEL_STATES: Record<string, true> = {
+  working: true,
+  active: true,
+  cancelling: true,
+  detaching: true,
+};
+
+export function isAutolithWorldBusy(statusText: string): boolean {
+  if (statusText.toLowerCase().includes("no channels are hosted")) {
     return false;
   }
-  for (const rawLine of lower.split("\n")) {
-    if (
-      /\b(working|active|cancelling|detaching)\b/.test(rawLine) ||
-      /\bq:[1-9]\d*\b/.test(rawLine) ||
-      /\bs:[1-9]\d*\b/.test(rawLine) ||
-      /\bjobs:[1-9]\d*\b/.test(rawLine)
-    ) {
+  const openChannels = /(\d+) open channels?/.exec(statusText)?.[1];
+  let channels = 0;
+  for (const line of statusText.split("\n")) {
+    const cells = line.split("│").map((cell) => cell.trim());
+    const state = cells[2] ?? "";
+    const activity = cells.find((cell) => /^q:\S+ s:\S+ jobs:\S+$/.test(cell));
+    if (activity === undefined) {
+      continue;
+    }
+    channels += 1;
+    if (BUSY_CHANNEL_STATES[state] || /:[1-9]/.test(activity)) {
       return true;
     }
   }
-  return false;
+  return channels !== Number(openChannels);
+}
+
+async function readAutolithWorldStatus(opts: {
+  readonly cmd: readonly string[];
+  readonly cwd: string;
+  readonly env: Record<string, string>;
+  readonly timeoutMs: number;
+}): Promise<string> {
+  const decoder = new TextDecoder();
+  let output = "";
+  const proc = Bun.spawn([...opts.cmd], {
+    cwd: opts.cwd,
+    env: { ...opts.env, TERM: "xterm-256color" },
+    timeout: opts.timeoutMs,
+    killSignal: "SIGKILL",
+    terminal: {
+      cols: STATUS_COLUMNS,
+      rows: 50,
+      data: (_terminal, chunk) => {
+        output += decoder.decode(chunk, { stream: true });
+      },
+    },
+  });
+  await proc.exited;
+  proc.terminal?.close();
+  return Bun.stripANSI(output);
 }
 
 async function waitForAutolithWorldIdle(opts: {
@@ -307,22 +344,15 @@ async function waitForAutolithWorldIdle(opts: {
   readonly isReaderClosed: () => boolean;
 }): Promise<void> {
   let consecutiveIdle = 0;
-  const statusEnv: Record<string, string> = {
-    ...opts.env,
-    COLUMNS: "160",
-  };
   while (!opts.isTimedOut() && !opts.isReaderClosed() && performance.now() < opts.deadlineMs) {
     const remainingMs = Math.max(1000, Math.min(10_000, Math.round(opts.deadlineMs - performance.now())));
-    const statusRes = await runSubprocess({
+    const statusText = await readAutolithWorldStatus({
       cmd: opts.statusCmd,
       cwd: opts.cwd,
-      env: statusEnv,
+      env: opts.env,
       timeoutMs: remainingMs,
     });
-    if (statusRes.exitCode !== 0) {
-      return;
-    }
-    if (isAutolithWorldBusy(statusRes.stdout)) {
+    if (isAutolithWorldBusy(statusText)) {
       consecutiveIdle = 0;
     } else {
       consecutiveIdle += 1;

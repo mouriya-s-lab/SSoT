@@ -1035,9 +1035,22 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
     expect(parsedAl.stopReason).toBe("end_turn");
     expect(parsedAl.toolCallsCount).toBe(1);
     expect(parsedAl.subagentInvocations).toBe(1);
-    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | working | q:0 s:0 jobs:0\nB | idle | q:0 s:0 jobs:0")).toBe(true);
-    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | idle | q:0 s:0 jobs:1")).toBe(true);
-    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | idle | q:0 s:0 jobs:0\nB | idle | q:0 s:0 jobs:0")).toBe(false);
+    const worldStatus = (rows: readonly (readonly [state: string, activity: string])[]): string =>
+      [
+        `· world server PID 1126043, Autolith 0.79.2, ${rows.length} open channel${rows.length === 1 ? "" : "s"}`,
+        "Hosted channels",
+        "CHANNEL │PID  │STATE   │STARTED          │TITLE        │ACTIVITY      │WORKSPACE",
+        ...rows.map(
+          ([state, activity]) =>
+            `9-7R4xgv│-    │${state}    │2026-12-25T16:27Z│Fix active job│${activity}│/home/w`,
+        ),
+      ].join("\n");
+    expect(isAutolithWorldBusy(worldStatus([["active", "q:0 s:0 jobs:0"], ["idle", "q:0 s:0 jobs:0"]]))).toBe(true);
+    expect(isAutolithWorldBusy(worldStatus([["idle", "q:0 s:0 jobs:1"]]))).toBe(true);
+    expect(isAutolithWorldBusy(worldStatus([["idle", "q:0 s:0 jobs:0"], ["idle", "q:0 s:0 jobs:0"]]))).toBe(false);
+    const settled = worldStatus([["idle", "q:0 s:0 jobs:0"], ["idle", "q:0 s:0 jobs:0"]]);
+    expect(isAutolithWorldBusy(settled.slice(0, settled.lastIndexOf("\n")))).toBe(true);
+    expect(isAutolithWorldBusy("")).toBe(true);
   });
 
   test("proxy injects adaptive thinking and effort on /v1/messages and prices claude-sonnet-5-6", async () => {

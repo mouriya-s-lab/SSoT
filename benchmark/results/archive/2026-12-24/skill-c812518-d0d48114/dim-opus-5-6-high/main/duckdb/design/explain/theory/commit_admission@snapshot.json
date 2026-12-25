@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "commit_admission",
+  "items": {
+    "fn:allowed": {
+      "version": "sha256:61c1afb5e5dfedd1",
+      "title": "这组事务能否都提交",
+      "description": "在快照隔离方案下，只要没有丢失更新，这组事务就允许都提交（REQ-18）。"
+    },
+    "fn:law_disjointWritersAllowed": {
+      "version": "sha256:52955359c6a40053",
+      "title": "写入互不相同的事务都可提交",
+      "description": "只要各事务写入的数据项互不重叠，它们就都可以提交，即使彼此读取了对方写入的数据项；这种交叉读写的情况在本方案下被接受，在另一候选方案（`serializable`）下，若两个事务并发则会被拒绝（REQ-18）。"
+    },
+    "fn:law_serialRunAllowed": {
+      "version": "sha256:306e2a5b595321c5",
+      "title": "依次执行的事务总能提交",
+      "description": "如果没有任何两个事务并发，这组事务一定允许共存。"
+    },
+    "fn:law_withdrawKeepsAllowed": {
+      "version": "sha256:d4b9fe96a439d33a",
+      "title": "撤去一个事务后其余仍可共存",
+      "description": "一组事务若允许共存，从中撤去任意一个，剩下的事务仍允许共存。"
+    },
+    "fn:noLostUpdate": {
+      "version": "sha256:651fd03fdbe313ab",
+      "title": "没有丢失更新",
+      "description": "任何两个并发事务都没有写入同一个数据项，因此不会有已提交的写入被悄悄覆盖（REQ-8）。"
+    },
+    "fn:overlaps": {
+      "version": "sha256:e17202649b82d5cb",
+      "title": "两个事务是否并发",
+      "description": "先提交的事务不在后提交事务的快照内时，两个事务视为并发。"
+    },
+    "module": {
+      "version": "sha256:14570df898ee9da2",
+      "title": "提交准入规则（候选方案：快照隔离）",
+      "summary": "规定哪些事务可以在同一数据库中都提交成功。这是两个候选设计方案之一（`snapshot`），尚待决策：本方案承诺快照隔离，并发事务只要没有写入同一数据项就都可以提交；另一候选方案（`serializable`）还要求全部事务等价于某种逐个执行的顺序（REQ-8、REQ-18）。"
+    },
+    "type:Footprint": {
+      "version": "sha256:4c3e297eb526b9d5",
+      "title": "事务读写记录",
+      "description": "一个事务的快照上界，以及它读取过和写入过的数据项。快照上界之前的提交才在它的快照内。"
+    },
+    "type:History": {
+      "version": "sha256:e6bf8635d8e6f3a5",
+      "title": "已提交事务记录",
+      "description": "按提交次序记录每个已提交事务的读写情况；事务的快照上界不得晚于它自己的提交次序。"
+    },
+    "type:Item": {
+      "version": "sha256:3422a9bc57872f92",
+      "title": "数据项",
+      "description": "事务读取或写入的一项数据，粒度与格式不作规定。"
+    }
+  }
+}

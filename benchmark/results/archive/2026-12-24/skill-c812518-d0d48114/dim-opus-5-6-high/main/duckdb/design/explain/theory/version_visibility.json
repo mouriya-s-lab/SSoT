@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "version_visibility",
+  "items": {
+    "fn:inSnapshot": {
+      "version": "sha256:b1eef4abf893a8c5",
+      "title": "提交是否在快照内",
+      "description": "提交次序早于快照上界时，该提交属于快照；等于或晚于上界时不属于。"
+    },
+    "fn:law_foreignPendingHidden": {
+      "version": "sha256:4529f86892a82f77",
+      "title": "他人未提交的写入不影响读取",
+      "description": "其他事务追加尚未提交的版本后，读取方读到的版本保持不变（REQ-9）。"
+    },
+    "fn:law_ownWriteWins": {
+      "version": "sha256:8e98e775be46be6c",
+      "title": "事务总能读到自己的最新写入",
+      "description": "读取方自己最后写入、尚未提交的版本，就是它读到的版本（REQ-2）。"
+    },
+    "fn:law_reclaimKeepsReads": {
+      "version": "sha256:dfbcd31d6769bda2",
+      "title": "回收旧版本不改变读取结果",
+      "description": "回收符合条件的旧版本后，快照上界不低于回收界限的所有读取方仍读到同一个版本（REQ-11）。"
+    },
+    "fn:law_snapshotIsPrefix": {
+      "version": "sha256:c7d0a7c5248aa3b1",
+      "title": "快照不会跳过更早的提交",
+      "description": "只要读取方看到了某次提交，就一定能看到比它更早的所有提交；行数据与表结构都是如此（REQ-2、REQ-4）。"
+    },
+    "fn:pick": {
+      "version": "sha256:8b760203df0a4c1f",
+      "title": "选出应读取的版本",
+      "description": "在按从旧到新排列的版本中，选出读取方能看到的最新一个，结果是它的序号；一个都看不到时结果为 0。"
+    },
+    "fn:reclaimable": {
+      "version": "sha256:e8f16188ae4969e8",
+      "title": "旧版本是否可回收",
+      "description": "当某个版本的提交早于回收界限时，排在它前面的旧版本都可以回收；若指定的是第一个版本，则没有任何版本会被回收（REQ-11）。"
+    },
+    "fn:sees": {
+      "version": "sha256:7698ff2e85af7741",
+      "title": "版本是否可见",
+      "description": "读取方能看到自己尚未提交的写入，以及快照上界之前的全部提交；其他事务尚未提交的写入一律看不到（REQ-2、REQ-4、REQ-9）。"
+    },
+    "fn:wellOrdered": {
+      "version": "sha256:336df57d435f5b1a",
+      "title": "版本排列是否合规",
+      "description": "已提交版本须按提交次序从早到晚排列，未提交版本只能排在最后，并且全部属于同一个写入事务。"
+    },
+    "module": {
+      "version": "sha256:f101fa42f3264e6c",
+      "title": "快照可见性规则",
+      "summary": "规定一个读取方在自己的快照下能看到哪些行版本或表结构版本，以及哪些旧版本可以安全回收。同一数据库的全部提交按提交次序依次排列；版本如何存放不作规定（REQ-2、REQ-4、REQ-9、REQ-11）。"
+    },
+    "type:CommitPos": {
+      "version": "sha256:bbc5d38187c78aa9",
+      "title": "提交次序",
+      "description": "一次提交在同一数据库全部提交中的先后位置，从 1 开始，数值越小提交越早。"
+    },
+    "type:Committed": {
+      "version": "sha256:0f99f6061f2086d8",
+      "title": "已提交版本",
+      "description": "已经提交的版本，记录了它的提交次序。"
+    },
+    "type:Pending": {
+      "version": "sha256:fd871501813697d9",
+      "title": "未提交版本",
+      "description": "由某个事务写入、尚未提交的版本，记录了写入它的事务。"
+    },
+    "type:Reader": {
+      "version": "sha256:386b6540ca8905f4",
+      "title": "读取方",
+      "description": "一个正在读取的事务：包含它自己的写入事务标识和快照上界。快照只包含排在上界之前的提交，不含上界本身。"
+    },
+    "type:Stamp": {
+      "version": "sha256:2bf982fba50a2e6d",
+      "title": "版本状态",
+      "description": "一个版本要么尚未提交并属于某个写入事务，要么已经提交并带有提交次序。"
+    },
+    "type:Writer": {
+      "version": "sha256:1c8d2b6720439ad3",
+      "title": "写入事务标识",
+      "description": "区分不同写入事务的标识，具体格式不作规定。"
+    }
+  }
+}

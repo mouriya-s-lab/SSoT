@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_wal",
+  "items": {
+    "field:kept": {
+      "version": "sha256:2b41801c5cd8fbbf",
+      "title": "已落盘日志",
+      "description": "任何崩溃重启都不会丢失的日志内容。"
+    },
+    "field:unforced": {
+      "version": "sha256:8c8d0ec0504300bd",
+      "title": "未落盘提交",
+      "description": "已写入日志但尚未确认落盘的提交。崩溃时只有排在前面的一部分可能保留下来，具体多少不确定，也可能全部丢失。"
+    },
+    "fn:extended": {
+      "version": "sha256:e28701cc607a300c",
+      "title": "把提交接入已落盘日志",
+      "description": "检查点已声明时，新提交接入后续日志段，不会进入正在写入检查点的主日志段；未声明时接入主日志段。新提交必须晚于所有已落盘的提交（REQ-14）。"
+    },
+    "fn:settled": {
+      "version": "sha256:0ca837102c88d8ff",
+      "title": "已落盘的提交",
+      "description": "以日志所接续的数据库文件重新打开时，会从已落盘日志中重放的提交。"
+    },
+    "inv:state": {
+      "version": "sha256:7ff2200ce55e1ddd",
+      "title": "落盘先后一致性规则",
+      "description": "已落盘的提交在提交次序上全部早于尚未落盘的提交。"
+    },
+    "module": {
+      "version": "sha256:f148e9007b9fd98b",
+      "title": "预写日志规则",
+      "summary": "保存数据库重新打开时需在数据库文件之上重放的提交，涵盖检查点正在进行和中途被打断的情形。只规定哪些提交在崩溃重启后仍然保留；日志记录格式、文件名和残缺记录的识别方式不作规定（REQ-5、REQ-6、REQ-10、REQ-14）。"
+    },
+    "op:announceCheckpoint": {
+      "version": "sha256:aab47baf902cf944",
+      "title": "声明检查点开始",
+      "description": "标记检查点开始，此后的新提交进入后续日志段。只有在没有进行中的检查点、没有以往检查点的残留日志段，并且全部提交都已落盘时才能声明（REQ-14）。"
+    },
+    "op:appendCommit": {
+      "version": "sha256:1e5d83abebfef38b",
+      "title": "写入一次提交",
+      "description": "把提交写在所有更早的提交之后。若返回写入失败，该提交可能已在日志中，也可能不在（REQ-6）。"
+    },
+    "op:clearSecond": {
+      "version": "sha256:29d1b9ca2980f691",
+      "title": "清除残留日志段",
+      "description": "在没有进行中的检查点时，清除残留的后续日志段。"
+    },
+    "op:crashLog": {
+      "version": "sha256:34b97367aa6f424f",
+      "title": "进程崩溃对日志的影响",
+      "description": "已落盘的内容全部保留；未落盘的提交只保留排在前面的一部分，数量不确定，其余丢失。"
+    },
+    "op:forceLog": {
+      "version": "sha256:a822389d4efec798",
+      "title": "强制日志落盘",
+      "description": "返回已全部落盘时，所有写入的提交都能经受崩溃重启。返回落盘情况不确定时，未落盘的提交中只有排在前面的一部分已落盘，具体多少不确定，其余仍未落盘（REQ-5、REQ-6）。"
+    },
+    "op:mergeSegments": {
+      "version": "sha256:5372538839b23847",
+      "title": "合并两段日志",
+      "description": "已声明的检查点始终没有发布时，把两段日志合为一段；合并后，原后续日志段仍留在磁盘上等待清除。要求没有未落盘的提交。"
+    },
+    "op:retireLog": {
+      "version": "sha256:3c5e51a689185d84",
+      "title": "切换到新日志",
+      "description": "检查点发布后，把期间到达的提交转为接续新数据库文件的主日志段，原主日志段不再保留。"
+    },
+    "op:retractCommit": {
+      "version": "sha256:bc2e77608ada458d",
+      "title": "撤回失败的提交",
+      "description": "撤回一次失败的提交，不影响其他提交；如果撤回也失败，日志保持不变。已落盘的提交不能撤回；若该提交在未落盘部分，只有它排在最后时才能撤回（REQ-10）。"
+    },
+    "state:Log": {
+      "version": "sha256:7640c1c2799c4fd6",
+      "title": "预写日志内容",
+      "description": "由已落盘部分和未落盘部分组成的日志。初始为空，接续第 0 代数据库文件。"
+    },
+    "type:AppendOutcome": {
+      "version": "sha256:9cff5d9a96363f18",
+      "title": "写入提交的结果",
+      "description": "把一次提交写入日志后的结果。",
+      "quotes": {
+        "Appended": "已写入日志",
+        "AppendFailed": "写入失败"
+      }
+    },
+    "type:ForceOutcome": {
+      "version": "sha256:58e3340b154d33ff",
+      "title": "强制落盘的结果",
+      "description": "要求日志落盘后的结果。",
+      "quotes": {
+        "Forced": "已全部落盘",
+        "InDoubt": "落盘情况不确定"
+      }
+    },
+    "type:RetractOutcome": {
+      "version": "sha256:55390917c0cc9a2d",
+      "title": "撤回提交的结果",
+      "description": "从日志中撤回一次失败提交后的结果。",
+      "quotes": {
+        "Retracted": "已撤回",
+        "RetractFailed": "撤回失败"
+      }
+    }
+  }
+}

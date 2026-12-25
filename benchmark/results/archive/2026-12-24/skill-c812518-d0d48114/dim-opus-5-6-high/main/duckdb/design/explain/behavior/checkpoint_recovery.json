@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpoint_recovery",
+  "items": {
+    "action:confirmCommits": {
+      "version": "sha256:232b25effd94f0a1",
+      "title": "落盘并确认提交",
+      "description": "强制日志落盘，成功后一次性确认所有已写入的提交。",
+      "section": "提交写入与确认"
+    },
+    "action:crash": {
+      "version": "sha256:5a582db424839710",
+      "title": "进程崩溃",
+      "description": "进程可能在服务中、检查点进行中或上一次恢复途中崩溃：内存中的进度全部清空，未落盘的提交只保留排在前面的一部分，也可能全部丢失（REQ-14）。",
+      "section": "崩溃环境"
+    },
+    "action:finishCheckpoint": {
+      "version": "sha256:6e967175ace7e87c",
+      "title": "切换日志并结束检查点",
+      "description": "检查点发布后切换到新日志，只留下检查点期间到达的提交。",
+      "section": "检查点"
+    },
+    "action:inspectRoot": {
+      "version": "sha256:3c457b59750ac07b",
+      "title": "读取数据库文件",
+      "description": "崩溃重启后先读出数据库文件的检查点代次和内容，据此判断如何处理日志。",
+      "section": "崩溃后重新打开"
+    },
+    "action:publishCheckpoint": {
+      "version": "sha256:e0aa34d0b89caaab",
+      "title": "发布检查点",
+      "description": "把确定好的提交范围一次性写入数据库文件，检查点代次加 1。",
+      "section": "检查点"
+    },
+    "action:recoverPublished": {
+      "version": "sha256:1bffe4d2ed84e4a6",
+      "title": "收尾已发布的检查点",
+      "description": "发现检查点在崩溃前已经发布、日志尚未切换时，补做日志切换。",
+      "section": "崩溃后重新打开"
+    },
+    "action:recoverUnpublished": {
+      "version": "sha256:6f8e142bc0fddd29",
+      "title": "合并未发布检查点的日志",
+      "description": "发现检查点在崩溃前没有发布时，把两段日志合为一段。",
+      "section": "崩溃后重新打开"
+    },
+    "action:removeLeftover": {
+      "version": "sha256:e85d03229e3219f1",
+      "title": "清除残留日志段",
+      "description": "没有进行中的检查点却仍留有后续日志段时，将其清除。",
+      "section": "崩溃后重新打开"
+    },
+    "action:serveAgain": {
+      "version": "sha256:1a76b039347f418f",
+      "title": "恢复服务",
+      "description": "只有被打断的检查点没有留下任何痕迹时，数据库才重新对外服务（REQ-14）。",
+      "section": "崩溃后重新打开"
+    },
+    "action:startCheckpoint": {
+      "version": "sha256:4887664e9f340df1",
+      "title": "开始检查点",
+      "description": "在全部提交已落盘、没有进行中的检查点和残留日志段时，声明检查点并确定它包含哪些提交；之后到达的提交只留在日志中（REQ-14）。",
+      "section": "检查点"
+    },
+    "action:writeCommit": {
+      "version": "sha256:b869043abacbc0d1",
+      "title": "写入提交",
+      "description": "服务中的进程按提交次序把下一个提交写入预写日志，此时尚未向客户端确认。",
+      "section": "提交写入与确认"
+    },
+    "module": {
+      "version": "sha256:5fe2840bf9bb62ea",
+      "title": "检查点与崩溃恢复",
+      "concern": [
+        "检查点进行期间已向客户端确认的提交，如果在检查点发布、日志切换或日志合并的任一时刻遇到崩溃，可能丢失或被重复重放（REQ-14）。"
+      ]
+    },
+    "participant:checkpointer": {
+      "version": "sha256:85d773b36fa87502",
+      "title": "检查点处理",
+      "description": "把预写日志中的提交写入数据库文件，再切换到新日志。"
+    },
+    "participant:committer": {
+      "version": "sha256:f18ce6bd388fe81d",
+      "title": "提交处理",
+      "description": "把事务的提交写入预写日志，落盘后向客户端确认。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程崩溃环境",
+      "description": "让数据库进程在任意时刻崩溃，包括服务中、检查点进行中和恢复过程中。"
+    },
+    "participant:recovery": {
+      "version": "sha256:0281f53016ce20ee",
+      "title": "崩溃恢复处理",
+      "description": "进程崩溃重启后，检查数据库文件与预写日志，收拾被打断的检查点，然后恢复服务。"
+    },
+    "property:alwaysReopenable": {
+      "version": "sha256:7b2a1fca3fc41f3e",
+      "title": "数据库始终可以重新打开",
+      "description": "无论崩溃打断了什么，磁盘上的数据库文件与预写日志总能衔接，不会被拒绝打开（REQ-14）。"
+    },
+    "property:appliedOnce": {
+      "version": "sha256:77e39a6e444f258d",
+      "title": "提交不会重复生效",
+      "description": "没有任何提交既在数据库文件中，又会从日志中再次重放（REQ-14）。"
+    },
+    "property:confirmedSurvive": {
+      "version": "sha256:b59d7380c1f88b08",
+      "title": "已确认的提交不丢失",
+      "description": "数据库文件与需要重放的日志合起来，包含每一个已确认的提交（REQ-14）。"
+    },
+    "property:safety": {
+      "version": "sha256:7f4cc1f6f46286e6",
+      "title": "检查点与恢复业务红线",
+      "description": "任何时刻都同时满足：磁盘上的文件可以重新打开，已确认的提交不丢失，提交不会重复生效（REQ-14）。"
+    },
+    "target:witnessCheckpointAfterRecovery": {
+      "version": "sha256:3b36980212f28637",
+      "title": "多次崩溃恢复后完成新检查点",
+      "description": "进程至少崩溃两次并恢复服务后，仍能自行完整地完成一次检查点（REQ-14）。"
+    },
+    "target:witnessCrashAfterPublication": {
+      "version": "sha256:1dba0575ef9af762",
+      "title": "检查点发布后、日志切换前崩溃",
+      "description": "检查点已经发布、旧日志尚未切换时进程崩溃，期间还有已确认的提交；此时只应重放后续日志段（REQ-14）。"
+    },
+    "target:witnessCrashBeforePublication": {
+      "version": "sha256:18ed56efaa582754",
+      "title": "检查点发布前崩溃",
+      "description": "数据库已完成过检查点，新的检查点已开始但尚未发布时进程崩溃；检查点开始前和进行期间都有已确认的提交，需要依次重放两段日志（REQ-14）。"
+    },
+    "target:witnessLeftoverAfterSecondCrash": {
+      "version": "sha256:beb0979110b9516e",
+      "title": "恢复途中再次崩溃并留下残留日志段",
+      "description": "恢复过程合并完日志后、清除残留之前又一次崩溃，磁盘上留下已经合并过的后续日志段（REQ-14）。"
+    },
+    "var:confirmed": {
+      "version": "sha256:e835f43b9cc8d031",
+      "title": "已确认的提交",
+      "description": "已向客户端报告成功的提交。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "进程运行轮次",
+      "description": "数据库进程的运行轮次，每次崩溃重启加 1。"
+    },
+    "var:file": {
+      "version": "sha256:902740a7614c5077",
+      "title": "数据库文件",
+      "description": "当前生效的数据库文件内容，崩溃后保留。"
+    },
+    "var:issued": {
+      "version": "sha256:235130c1764725a3",
+      "title": "已分配的提交次序",
+      "description": "到目前为止分配出去的提交次序，不会重复使用。"
+    },
+    "var:log": {
+      "version": "sha256:b834530b6667e751",
+      "title": "预写日志",
+      "description": "已落盘与未落盘的日志内容。崩溃时，已落盘部分保留，未落盘部分只保留排在前面的一段，也可能全部丢失。"
+    },
+    "var:rootFound": {
+      "version": "sha256:b1cc72545fd829c9",
+      "title": "恢复时读到的数据库文件内容",
+      "description": "崩溃恢复过程中从数据库文件读到的代次与提交；恢复服务或再次崩溃时清空。"
+    },
+    "var:serving": {
+      "version": "sha256:461d664062104075",
+      "title": "正在服务的进程",
+      "description": "当前对外服务的数据库进程的运行轮次；为空表示崩溃后尚未恢复服务。"
+    },
+    "var:toPublish": {
+      "version": "sha256:5946ea6d09d9963c",
+      "title": "待发布的检查点内容",
+      "description": "检查点开始时确定、等待写入数据库文件的提交范围，崩溃时清空。"
+    },
+    "var:toRetire": {
+      "version": "sha256:d4a8b1ec5e608151",
+      "title": "待切换日志的检查点代次",
+      "description": "检查点已发布、日志尚未切换时记录的新代次，崩溃时清空。"
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_tables",
+  "items": {
+    "field:chains": {
+      "version": "sha256:657be3b3456fec32",
+      "title": "行的多个版本",
+      "description": "每个行编号对应的全部版本，从旧到新排列。"
+    },
+    "fn:keysUnique": {
+      "version": "sha256:80e6dcc33ef99de2",
+      "title": "检查唯一键是否重复",
+      "description": "逐个检查每次提交之后的快照，任意两行都不能有相同的唯一键；没有设置唯一键的行不受限制（REQ-20）。"
+    },
+    "fn:placed": {
+      "version": "sha256:380c92b7fb3c7fcd",
+      "title": "将待提交的行变更排入提交次序",
+      "description": "把某个事务尚未提交的行版本改为位于指定提交次序的已提交版本，其他版本不变。"
+    },
+    "fn:rowAt": {
+      "version": "sha256:bb84641d9708d527",
+      "title": "查询某一快照中的行",
+      "description": "取出快照界限之前最新的已提交行数据；该行当时已删除或尚未提交时，结果为空（未设置）。"
+    },
+    "fn:stamps": {
+      "version": "sha256:debf7a32b801932c",
+      "title": "列出行版本的提交标记",
+      "description": "依次取出每个行版本的标记，标明它尚未提交还是位于哪个提交次序。"
+    },
+    "fn:without": {
+      "version": "sha256:b074cd2c07516d5b",
+      "title": "去除指定事务的行版本",
+      "description": "从一行的各个版本中去掉带有指定提交标记的版本，其余版本保持原有顺序。"
+    },
+    "inv:state": {
+      "version": "sha256:b611aee98201f708",
+      "title": "表数据一致性规则",
+      "description": "每行的已提交版本按提交次序排列，未提交版本排在最后且只属于一个事务；每次提交之后，任意两行都不能有相同的唯一键（REQ-20）。"
+    },
+    "module": {
+      "version": "sha256:0845bb264f5c5337",
+      "title": "表数据存储规则",
+      "summary": "保存每一行的多个版本，约定谁可以覆盖、每个事务读到什么，以及提交失败后保留什么。规则以整行为单位，每行至多一个唯一键；列的存放方式和索引结构不作规定（REQ-2、REQ-7、REQ-8、REQ-9、REQ-10、REQ-11、REQ-20）。"
+    },
+    "op:publishRows": {
+      "version": "sha256:d9af07d29f29ba84",
+      "title": "提交行变更",
+      "description": "为事务的行变更排定提交次序。若提交后会出现重复的唯一键，则只有本次提交失败，所有行保持原样（REQ-20）。"
+    },
+    "op:readRow": {
+      "version": "sha256:06a3d7d043c9d59e",
+      "title": "读取行",
+      "description": "返回事务能看到的最新行数据；可见的最新版本是删除，或没有可见版本时，结果为空（未设置）。其他事务尚未提交的写入始终不可见（REQ-2、REQ-9）。"
+    },
+    "op:reclaimRows": {
+      "version": "sha256:d8a6a797a6fc57a8",
+      "title": "回收旧的行版本",
+      "description": "按回收界限清理旧版本，只清理界限不低于它的快照都不会再读到的内容；最新版本是界限之前已提交的删除时，可以清掉整行。何时清理、清理多少由实现决定（REQ-11）。"
+    },
+    "op:revertRows": {
+      "version": "sha256:7b6678d394246582",
+      "title": "撤销行变更",
+      "description": "只移除失败事务写入的行版本，不影响其他事务。已经排入提交次序的变更，只有在其后没有别的提交时才能撤销（REQ-10）。"
+    },
+    "op:writeRow": {
+      "version": "sha256:a8906141e3ec28be",
+      "title": "写入或删除行",
+      "description": "新增、更新或删除一行。只要该行的最新版本对本事务不可见，就判为冲突且数据不变，不论那个版本是更新还是删除；否则写入本事务的未提交版本，并取代它自己先前对该行的写入（REQ-7、REQ-8）。"
+    },
+    "state:Rows": {
+      "version": "sha256:4af9f22902d31642",
+      "title": "表数据",
+      "description": "保存全部行及其各个版本。"
+    },
+    "type:Key": {
+      "version": "sha256:3195bff97c9093a5",
+      "title": "唯一键",
+      "description": "受唯一约束限制的键值，已包含所属的表和约束；不同表中的相同数值属于不同的键。"
+    },
+    "type:PublishOutcome": {
+      "version": "sha256:9ea0ba56c28628ff",
+      "title": "行变更提交结果",
+      "description": "事务提交其行变更时得到的结果。",
+      "quotes": {
+        "Published": "已提交生效",
+        "DuplicateKey": "唯一键重复"
+      }
+    },
+    "type:Row": {
+      "version": "sha256:3d06b7bb2133ed73",
+      "title": "行数据",
+      "description": "一行的完整内容，以及可以不设置的唯一键。"
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "行编号",
+      "description": "一行数据的唯一编号，该行的所有版本共用此编号。"
+    },
+    "type:RowVersion": {
+      "version": "sha256:80447cc571556317",
+      "title": "行版本",
+      "description": "行的一个版本：记录它由哪个未提交事务写入或位于哪个提交次序，以及当时的行数据；没有行数据表示该行已被删除。"
+    },
+    "type:WriteOutcome": {
+      "version": "sha256:3d9b7b1d8886cda9",
+      "title": "写入结果",
+      "description": "事务新增、更新或删除一行后得到的结果。",
+      "quotes": {
+        "Written": "已写入",
+        "Conflict": "写入冲突"
+      }
+    }
+  }
+}

@@ -1,0 +1,350 @@
+-- @title: Room Authority
+-- Event authorisation and state resolution that every homeserver in a room must compute identically.
+-- Scope: rooms whose identity fixes the creator (room version 12). Signatures, redaction, knocking, restricted joins
+-- and per-room thresholds are outside this algebra.
+module room_authority
+exports
+  types
+    struct EventId; UserId; struct Standing; struct Membership; struct Rule; struct Admission; struct PowerTable; struct Content; struct Event;
+    struct Room; struct MemberSlot; struct Slot; struct RoomState
+  functions
+    wellFounded : UserId * map EventId to Event +> bool;
+    allowed : Room * Event * RoomState +> bool;
+    justified : Room * Event +> bool;
+    applied : Event * RoomState +> RoomState;
+    refused : Room +> set of EventId;
+    resolve : Room * set of RoomState +> RoomState;
+    law_refusalFollowsCitations : Room * EventId +> bool;
+    law_refusalNeedsOnlyOwnHistory : Room * EventId +> bool;
+    law_singleStateKept : Room * RoomState +> bool;
+    law_agreementSurvives : Room * set of RoomState +> bool
+definitions
+values
+  -- One above the largest level that a power table can carry, so a creator outranks everybody.
+  CREATOR_LEVEL : nat = 2 ** 53;
+  -- Default level needed to change room state, remove or ban a member.
+  MODERATOR_LEVEL : nat = 50;
+
+types
+  -- Identifiers are totally ordered; the order is consulted only to break ties.
+  EventId = nat;
+  UserId = token;
+
+  Standing = <Joined> | <Invited> | <Left> | <Banned>;
+  Membership ::
+    subject : UserId
+    change : Standing;
+  Rule = <Public> | <InviteOnly>;
+  Admission ::
+    rule : Rule;
+  PowerTable ::
+    levels : map UserId to nat
+  inv mk_PowerTable(lv) == forall l in set rng lv & l < CREATOR_LEVEL;
+  Content = Membership | Admission | PowerTable | <Message>;
+
+  Event ::
+    id : EventId
+    sender : UserId
+    content : Content
+    cites : set of EventId
+    follows : set of EventId
+    stamp : nat;
+
+  -- Known events of one room; every citation is known and no event is its own ancestor.
+  Room ::
+    creator : UserId
+    events : map EventId to Event
+  inv mk_Room(-, es) == orderly(es);
+
+  MemberSlot ::
+    user : UserId;
+  Slot = <PowerSlot> | <AdmissionSlot> | MemberSlot;
+  RoomState = map Slot to EventId;
+
+functions
+  -- ---------- citation graph ----------
+
+  reach : nat * map EventId to Event * set of EventId +> set of EventId
+  reach(n, es, seed) ==
+    if n = 0 then seed
+    else let prior = reach(n - 1, es, seed) in prior union dunion {es(i).cites | i in set prior}
+  pre seed subset dom es and forall i in set dom es & es(i).cites subset dom es
+  post RESULT subset dom es
+  measure n;
+
+  -- The seed events and everything they cite, directly or indirectly.
+  ancestry : map EventId to Event * set of EventId +> set of EventId
+  ancestry(es, seed) == reach(card dom es, es, seed)
+  pre seed subset dom es and forall i in set dom es & es(i).cites subset dom es;
+
+  orderly : map EventId to Event +> bool
+  orderly(es) ==
+    (forall i in set dom es & es(i).id = i and es(i).cites subset dom es) and
+    (forall i in set dom es & i not in set ancestry(es, es(i).cites));
+
+  -- ---------- reading a room state ----------
+
+  slotsOf : Content +> set of Slot
+  slotsOf(c) ==
+    cases c:
+      mk_Membership(s, -) -> {mk_MemberSlot(s)},
+      mk_Admission(-) -> {<AdmissionSlot>},
+      mk_PowerTable(-) -> {<PowerSlot>},
+      others -> {}
+    end;
+
+  -- The room state right after an effective event.
+  applied : Event * RoomState +> RoomState
+  applied(e, rs) == rs ++ {s |-> e.id | s in set slotsOf(e.content)};
+
+  citedState : Room * Event +> RoomState
+  citedState(room, e) ==
+    merge {{s |-> i | s in set slotsOf(room.events(i).content)} | i in set e.cites}
+  pre e.cites subset dom room.events and wellCited(room, e);
+
+  standing : Room * RoomState * UserId +> Standing
+  standing(room, rs, u) ==
+    if mk_MemberSlot(u) in set dom rs
+    then cases room.events(rs(mk_MemberSlot(u))).content:
+           mk_Membership(-, ch) -> ch,
+           others -> <Left>
+         end
+    else <Left>
+  pre rng rs subset dom room.events;
+
+  tableOf : Room * RoomState +> map UserId to nat
+  tableOf(room, rs) ==
+    if <PowerSlot> in set dom rs
+    then cases room.events(rs(<PowerSlot>)).content:
+           mk_PowerTable(lv) -> lv,
+           others -> {|->}
+         end
+    else {|->}
+  pre rng rs subset dom room.events;
+
+  levelIn : map UserId to nat * UserId +> nat
+  levelIn(lv, u) == if u in set dom lv then lv(u) else 0;
+
+  level : Room * RoomState * UserId +> nat
+  level(room, rs, u) == if u = room.creator then CREATOR_LEVEL else levelIn(tableOf(room, rs), u)
+  pre rng rs subset dom room.events;
+
+  isOpen : Room * RoomState +> bool
+  isOpen(room, rs) ==
+    <AdmissionSlot> in set dom rs and
+    room.events(rs(<AdmissionSlot>)).content = mk_Admission(<Public>)
+  pre rng rs subset dom room.events;
+
+  -- ---------- authorisation ----------
+
+  relevantSlots : Event +> set of Slot
+  relevantSlots(e) ==
+    {<PowerSlot>, mk_MemberSlot(e.sender)} union
+    cases e.content:
+      mk_Membership(s, -) -> {mk_MemberSlot(s), <AdmissionSlot>},
+      others -> {}
+    end;
+
+  -- An event may cite only state that bears on it, and at most one event per slot.
+  wellCited : Room * Event +> bool
+  wellCited(room, e) ==
+    (forall i in set e.cites &
+       slotsOf(room.events(i).content) <> {} and slotsOf(room.events(i).content) subset relevantSlots(e)) and
+    (forall i, j in set e.cites & i <> j => slotsOf(room.events(i).content) <> slotsOf(room.events(j).content))
+  pre e.cites subset dom room.events;
+
+  -- Nobody grants more than their own level, and nobody touches the entry of a peer or superior.
+  mayRewriteTable : nat * UserId * map UserId to nat * map UserId to nat +> bool
+  mayRewriteTable(own, sender, old, new) ==
+    forall u in set dom old union dom new & levelIn(old, u) <> levelIn(new, u) =>
+      levelIn(new, u) <= own and (u = sender or levelIn(old, u) < own);
+
+  mayMove : Room * RoomState * UserId * Membership +> bool
+  mayMove(room, rs, sender, m) ==
+    let sent = standing(room, rs, sender), had = standing(room, rs, m.subject),
+        own = level(room, rs, sender), outranks = own >= MODERATOR_LEVEL and own > level(room, rs, m.subject)
+    in cases m.change:
+         <Joined> -> sender = m.subject and had <> <Banned> and
+                     (had = <Joined> or had = <Invited> or isOpen(room, rs) or (sender = room.creator and rs = {|->})),
+         <Invited> -> sent = <Joined> and had <> <Joined> and had <> <Banned>,
+         <Left> -> if sender = m.subject then had = <Joined> or had = <Invited> else sent = <Joined> and outranks,
+         others -> sent = <Joined> and sender <> m.subject and outranks
+       end
+  pre rng rs subset dom room.events;
+
+  -- Whether the event is authorised by the given room state.
+  allowed : Room * Event * RoomState +> bool
+  allowed(room, e, rs) ==
+    cases e.content:
+      mk_Membership(s, ch) -> mayMove(room, rs, e.sender, mk_Membership(s, ch)),
+      mk_PowerTable(lv) -> standing(room, rs, e.sender) = <Joined> and
+                           level(room, rs, e.sender) >= MODERATOR_LEVEL and room.creator not in set dom lv and
+                           mayRewriteTable(level(room, rs, e.sender), e.sender, tableOf(room, rs), lv),
+      mk_Admission(-) -> standing(room, rs, e.sender) = <Joined> and
+                         level(room, rs, e.sender) >= MODERATOR_LEVEL,
+      others -> standing(room, rs, e.sender) = <Joined>
+    end
+  pre rng rs subset dom room.events;
+
+  -- REQ-4: the event's own citations are admissible and authorise it.
+  justified : Room * Event +> bool
+  justified(room, e) == wellCited(room, e) and allowed(room, e, citedState(room, e))
+  pre e.cites subset dom room.events;
+
+  refusedWithin : nat * Room +> set of EventId
+  refusedWithin(n, room) ==
+    if n = 0 then {}
+    else let prior = refusedWithin(n - 1, room) in
+         {i | i in set dom room.events &
+              room.events(i).cites inter prior <> {} or not justified(room, room.events(i))}
+  measure n;
+
+  -- REQ-4: every event that is unjustified, or that cites a refused event at any distance.
+  refused : Room +> set of EventId
+  refused(room) == refusedWithin(card dom room.events, room);
+
+  -- Events that may stand together: each is justified and none rests on a refused one.
+  wellFounded : UserId * map EventId to Event +> bool
+  wellFounded(creator, es) == orderly(es) and refused(mk_Room(creator, es)) = {};
+
+  -- ---------- state resolution ----------
+
+  contestedSlots : set of RoomState +> set of Slot
+  contestedSlots(states) ==
+    {k | k in set dunion {dom s | s in set states} &
+         exists s, t in set states & k not in set dom s or (k in set dom t and s(k) <> t(k))};
+
+  agreedState : set of RoomState +> RoomState
+  agreedState(states) == merge {contestedSlots(states) <-: s | s in set states};
+
+  -- Contested events, citations not shared by every branch, and events lying between two contested events.
+  candidates : Room * set of RoomState +> set of EventId
+  candidates(room, states) ==
+    let contested = dunion {{s(k) | k in set dom s & k in set contestedSlots(states)} | s in set states},
+        chains = {ancestry(room.events, rng s) | s in set states}
+    in contested union
+       (dunion chains \ dinter chains) union
+       {x | x in set ancestry(room.events, contested) & ancestry(room.events, {x}) inter contested <> {}}
+  pre states <> {} and forall s in set states & rng s subset dom room.events;
+
+  -- Events that can take authority away from somebody other than their sender.
+  isPower : Event +> bool
+  isPower(e) ==
+    cases e.content:
+      mk_PowerTable(-) -> true,
+      mk_Admission(-) -> true,
+      mk_Membership(s, ch) -> (ch = <Left> or ch = <Banned>) and s <> e.sender,
+      others -> false
+    end;
+
+  -- Tie-break between power events that do not cite each other: stronger sender, then earlier, then smaller id.
+  senior : Room * EventId * EventId +> bool
+  senior(room, a, b) ==
+    let ea = room.events(a), eb = room.events(b),
+        la = level(room, citedState(room, ea), ea.sender), lb = level(room, citedState(room, eb), eb.sender)
+    in la > lb or (la = lb and (ea.stamp < eb.stamp or (ea.stamp = eb.stamp and a < b)))
+  pre {a, b} subset dom room.events and
+      wellCited(room, room.events(a)) and wellCited(room, room.events(b));
+
+  powerOrder : nat * Room * set of EventId +> seq of EventId
+  powerOrder(n, room, ids) ==
+    if n = 0 then []
+    else let done = powerOrder(n - 1, room, ids),
+             rest = ids \ elems done,
+             ready = {i | i in set rest & ancestry(room.events, room.events(i).cites) inter rest = {}}
+         in done ^ [i | i in set ready & forall j in set ready & not senior(room, j, i)]
+  pre ids subset dom room.events and forall i in set ids & wellCited(room, room.events(i))
+  measure n;
+
+  tablesAmong : Room * set of EventId +> set of EventId
+  tablesAmong(room, ids) == {i | i in set ids & slotsOf(room.events(i).content) = {<PowerSlot>}}
+  pre ids subset dom room.events;
+
+  -- The succession of power tables behind the given tables.
+  tableLine : nat * Room * set of EventId +> set of EventId
+  tableLine(n, room, seed) ==
+    if n = 0 then seed
+    else let prior = tableLine(n - 1, room, seed) in
+         prior union tablesAmong(room, dunion {room.events(i).cites | i in set prior})
+  pre seed subset dom room.events
+  measure n;
+
+  -- How far along the resolved succession of power tables the event was issued; 0 when it cites none of it.
+  generation : Room * RoomState * EventId +> nat
+  generation(room, rs, i) ==
+    let size = card dom room.events,
+        current = tableLine(size, room, if <PowerSlot> in set dom rs then {rs(<PowerSlot>)} else {})
+    in card (current inter tableLine(size, room, tablesAmong(room, room.events(i).cites)))
+  pre i in set dom room.events and rng rs subset dom room.events;
+
+  earlier : Room * RoomState * EventId * EventId +> bool
+  earlier(room, rs, a, b) ==
+    let ga = generation(room, rs, a), gb = generation(room, rs, b),
+        sa = room.events(a).stamp, sb = room.events(b).stamp
+    in ga < gb or (ga = gb and (sa < sb or (sa = sb and a < b)))
+  pre {a, b} subset dom room.events and rng rs subset dom room.events;
+
+  ordinaryOrder : Room * RoomState * set of EventId +> seq of EventId
+  ordinaryOrder(room, rs, ids) ==
+    let ranked = {card {j | j in set ids & earlier(room, rs, j, i)} |-> i | i in set ids}
+    in [ranked(r) | r in set dom ranked]
+  pre ids subset dom room.events and rng rs subset dom room.events;
+
+  -- Re-authorise candidates one by one against the state built so far; an unauthorised candidate is skipped.
+  applyInOrder : nat * Room * seq of EventId * RoomState +> RoomState
+  applyInOrder(n, room, order, start) ==
+    if n = 0 then start
+    else let rs = applyInOrder(n - 1, room, order, start), e = room.events(order(n)) in
+         if allowed(room, e, citedState(room, e) ++ rs)
+         then applied(e, rs)
+         else rs
+  pre n <= len order and elems order subset dom room.events and rng start subset dom room.events and
+      forall i in set elems order & wellCited(room, room.events(i))
+  measure n;
+
+  -- REQ-1, REQ-7: the single state that follows from the states of diverged branches.
+  -- Authority-bearing events settle first, starting from nothing, so a stale branch cannot revive superseded authority.
+  -- Refused events must have been left out of the room beforehand.
+  resolve : Room * set of RoomState +> RoomState
+  resolve(room, states) ==
+    if states = {} then {|->}
+    else let pool = candidates(room, states),
+             first = pool inter ancestry(room.events, {i | i in set pool & isPower(room.events(i))}),
+             ordinary = pool \ first,
+             ruled = applyInOrder(card first, room, powerOrder(card first, room, first), {|->}),
+             full = applyInOrder(card ordinary, room, ordinaryOrder(room, ruled, ordinary), ruled)
+         in full ++ agreedState(states)
+  pre (forall s in set states & rng s subset dom room.events) and
+      refused(room) = {};
+
+  -- ---------- laws ----------
+
+  -- Refusal is inherited by every event that cites a refused one.
+  law_refusalFollowsCitations : Room * EventId +> bool
+  law_refusalFollowsCitations(room, i) ==
+    room.events(i).cites inter refused(room) <> {} => i in set refused(room)
+  pre i in set dom room.events
+  post RESULT;
+
+  -- A homeserver that knows only an event's own history reaches the same conclusion as one that knows the whole room.
+  law_refusalNeedsOnlyOwnHistory : Room * EventId +> bool
+  law_refusalNeedsOnlyOwnHistory(room, i) ==
+    i in set refused(room) <=>
+    i in set refused(mk_Room(room.creator, ancestry(room.events, {i}) <: room.events))
+  pre i in set dom room.events
+  post RESULT;
+
+  -- Nothing to resolve means nothing changes.
+  law_singleStateKept : Room * RoomState +> bool
+  law_singleStateKept(room, rs) == resolve(room, {rs}) = rs
+  pre pre_resolve(room, {rs})
+  post RESULT;
+
+  -- What every branch agrees on is never overturned.
+  law_agreementSurvives : Room * set of RoomState +> bool
+  law_agreementSurvives(room, states) ==
+    forall k in set dom agreedState(states) & resolve(room, states)(k) = agreedState(states)(k)
+  pre states <> {} and pre_resolve(room, states)
+  post RESULT;
+
+end room_authority

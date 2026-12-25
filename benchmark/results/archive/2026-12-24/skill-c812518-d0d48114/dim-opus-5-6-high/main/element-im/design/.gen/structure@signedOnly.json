@@ -1,0 +1,1245 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "admin",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "appServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "authProvider",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "callServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "elementIM.cryptoStore",
+        "elementIM.mediaStore",
+        "elementIM.mediaWorker",
+        "elementIM.replication",
+        "elementIM.serverDb",
+        "elementIM.sessionStore",
+        "elementIM.synapse",
+        "elementIM.webApp",
+        "elementIM.webHost",
+        "elementIM.workers"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.cryptoStore",
+      "kind": "store",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.mediaStore",
+      "kind": "store",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.mediaWorker",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.replication",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.serverDb",
+      "kind": "store",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.sessionStore",
+      "kind": "store",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [
+        "elementIM.synapse.access",
+        "elementIM.synapse.accountKeys",
+        "elementIM.synapse.changeStream",
+        "elementIM.synapse.clientSync",
+        "elementIM.synapse.deviceKeys",
+        "elementIM.synapse.deviceMailbox",
+        "elementIM.synapse.eventAuthority",
+        "elementIM.synapse.federationInbound",
+        "elementIM.synapse.federationOutbound",
+        "elementIM.synapse.media",
+        "elementIM.synapse.notifications",
+        "elementIM.synapse.roomHistory",
+        "elementIM.synapse.roomOps"
+      ],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse.access",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [],
+      "group": "Accounts and media",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse.accountKeys",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption material",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_accountKeys"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.changeStream",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Client delivery",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_changeStream"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.clientSync",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [],
+      "group": "Client delivery",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse.deviceKeys",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption material",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_deviceKeys"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.deviceMailbox",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Client delivery",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_deviceMailbox"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.eventAuthority",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Room lifecycle",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_eventAuthority"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.federationInbound",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Room lifecycle",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_federationInbound"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.federationOutbound",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Room lifecycle",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_federationOutbound"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.media",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [],
+      "group": "Accounts and media",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse.notifications",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.synapse.roomHistory",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Room lifecycle",
+      "business": false,
+      "contract": {
+        "module": "elementIM_synapse_roomHistory"
+      }
+    },
+    {
+      "fqn": "elementIM.synapse.roomOps",
+      "kind": "component",
+      "parent": "elementIM.synapse",
+      "children": [],
+      "tags": [],
+      "group": "Room lifecycle",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [
+        "elementIM.webApp.calling",
+        "elementIM.webApp.clientCore",
+        "elementIM.webApp.configuration",
+        "elementIM.webApp.conversation",
+        "elementIM.webApp.cryptoEngine",
+        "elementIM.webApp.identityTrust",
+        "elementIM.webApp.keyRecovery",
+        "elementIM.webApp.lifecycle",
+        "elementIM.webApp.widgetHost"
+      ],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.calling",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "User experience",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.clientCore",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Session",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.configuration",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.conversation",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "User experience",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.cryptoEngine",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption trust",
+      "business": false,
+      "contract": {
+        "module": "elementIM_webApp_cryptoEngine"
+      }
+    },
+    {
+      "fqn": "elementIM.webApp.identityTrust",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Encryption trust",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.keyRecovery",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Encryption trust",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.lifecycle",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Session",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webApp.widgetHost",
+      "kind": "component",
+      "parent": "elementIM.webApp",
+      "children": [],
+      "tags": [],
+      "group": "User experience",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.webHost",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIM.workers",
+      "kind": "container",
+      "parent": "elementIM",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "identityServer",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "keyServers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "pushGateway",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteServers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "admin",
+      "target": "elementIM",
+      "title": "管理 homeserver"
+    },
+    {
+      "source": "admin",
+      "target": "elementIM.synapse",
+      "title": "管理账号与房间"
+    },
+    {
+      "source": "admin",
+      "target": "elementIM.synapse.access",
+      "title": "管理账号"
+    },
+    {
+      "source": "admin",
+      "target": "elementIM.synapse.roomOps",
+      "title": "管理房间与历史"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIM",
+      "title": "以所辖用户身份操作"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIM.synapse",
+      "title": "以所辖用户身份操作"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIM.synapse.roomOps",
+      "title": "以所辖用户身份操作"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIM.workers",
+      "title": "以所辖用户身份操作"
+    },
+    {
+      "source": "elementIM",
+      "target": "appServices",
+      "title": "投递所辖用户的事件"
+    },
+    {
+      "source": "elementIM",
+      "target": "authProvider",
+      "title": "核验登录与续期凭据"
+    },
+    {
+      "source": "elementIM",
+      "target": "callServices",
+      "title": "加入通话并嵌入小组件"
+    },
+    {
+      "source": "elementIM",
+      "target": "identityServer",
+      "title": "按邮箱或电话找人并核验号码"
+    },
+    {
+      "source": "elementIM",
+      "target": "keyServers",
+      "title": "查询其他服务器的签名公钥"
+    },
+    {
+      "source": "elementIM",
+      "target": "pushGateway",
+      "title": "发送消息提醒"
+    },
+    {
+      "source": "elementIM",
+      "target": "remoteServers",
+      "title": "发送并取回房间事件、设备消息与媒体"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.sessionStore",
+      "title": "读取登录凭据"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.synapse",
+      "title": "下载媒体"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.synapse.media",
+      "title": "下载媒体"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.webApp",
+      "title": "询问当前登录身份"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.webApp.lifecycle",
+      "title": "询问当前登录身份"
+    },
+    {
+      "source": "elementIM.mediaWorker",
+      "target": "elementIM.workers",
+      "title": "下载媒体"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "appServices",
+      "title": "投递所辖用户的事件"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "authProvider",
+      "title": "核验登录凭据"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "elementIM.mediaStore",
+      "title": "存取媒体"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "elementIM.replication",
+      "title": "发布并订阅数据变更"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "elementIM.serverDb",
+      "title": "读写服务器数据"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "elementIM.workers",
+      "title": "委托需立即答复的操作"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "identityServer",
+      "title": "委托核验电话号码"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "keyServers",
+      "title": "查询其他服务器的签名公钥"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "pushGateway",
+      "title": "发送消息提醒"
+    },
+    {
+      "source": "elementIM.synapse",
+      "target": "remoteServers",
+      "title": "发送并取回房间事件、设备消息与媒体"
+    },
+    {
+      "source": "elementIM.synapse.access",
+      "target": "authProvider",
+      "title": "核验登录凭据"
+    },
+    {
+      "source": "elementIM.synapse.access",
+      "target": "elementIM.serverDb",
+      "title": "读写账号"
+    },
+    {
+      "source": "elementIM.synapse.access",
+      "target": "identityServer",
+      "title": "委托核验电话号码"
+    },
+    {
+      "source": "elementIM.synapse.accountKeys",
+      "target": "elementIM.serverDb",
+      "title": "保存密文与公开身份"
+    },
+    {
+      "source": "elementIM.synapse.changeStream",
+      "target": "elementIM.replication",
+      "title": "发布并订阅数据变更"
+    },
+    {
+      "source": "elementIM.synapse.changeStream",
+      "target": "elementIM.serverDb",
+      "title": "登记变更编号"
+    },
+    {
+      "source": "elementIM.synapse.clientSync",
+      "target": "elementIM.synapse.changeStream",
+      "title": "查询可安全读到的位置"
+    },
+    {
+      "source": "elementIM.synapse.clientSync",
+      "target": "elementIM.synapse.roomHistory",
+      "title": "读取房间变化"
+    },
+    {
+      "source": "elementIM.synapse.deviceKeys",
+      "target": "elementIM.serverDb",
+      "title": "保存设备公钥"
+    },
+    {
+      "source": "elementIM.synapse.deviceKeys",
+      "target": "elementIM.synapse.changeStream",
+      "title": "登记设备变化"
+    },
+    {
+      "source": "elementIM.synapse.deviceMailbox",
+      "target": "elementIM.serverDb",
+      "title": "保存待领取消息"
+    },
+    {
+      "source": "elementIM.synapse.deviceMailbox",
+      "target": "elementIM.synapse.changeStream",
+      "title": "登记新设备消息"
+    },
+    {
+      "source": "elementIM.synapse.deviceMailbox",
+      "target": "elementIM.synapse.federationOutbound",
+      "title": "转交发往远端设备的消息"
+    },
+    {
+      "source": "elementIM.synapse.eventAuthority",
+      "target": "elementIM.synapse.federationOutbound",
+      "title": "补取缺失的授权依据"
+    },
+    {
+      "source": "elementIM.synapse.eventAuthority",
+      "target": "elementIM.synapse.roomHistory",
+      "title": "写入结论与房间状态"
+    },
+    {
+      "source": "elementIM.synapse.federationInbound",
+      "target": "elementIM.serverDb",
+      "title": "暂存尚未裁定的内容"
+    },
+    {
+      "source": "elementIM.synapse.federationInbound",
+      "target": "elementIM.synapse.deviceMailbox",
+      "title": "转交设备消息"
+    },
+    {
+      "source": "elementIM.synapse.federationInbound",
+      "target": "elementIM.synapse.eventAuthority",
+      "title": "交出已核验的远端事件"
+    },
+    {
+      "source": "elementIM.synapse.federationInbound",
+      "target": "keyServers",
+      "title": "查询其他服务器的签名公钥"
+    },
+    {
+      "source": "elementIM.synapse.federationOutbound",
+      "target": "elementIM.synapse.changeStream",
+      "title": "查询有哪些变更待发往远端"
+    },
+    {
+      "source": "elementIM.synapse.federationOutbound",
+      "target": "remoteServers",
+      "title": "发送并取回房间事件、设备消息与媒体"
+    },
+    {
+      "source": "elementIM.synapse.media",
+      "target": "elementIM.mediaStore",
+      "title": "存取媒体"
+    },
+    {
+      "source": "elementIM.synapse.media",
+      "target": "elementIM.synapse.federationOutbound",
+      "title": "取回远端媒体"
+    },
+    {
+      "source": "elementIM.synapse.notifications",
+      "target": "appServices",
+      "title": "投递所辖用户的事件"
+    },
+    {
+      "source": "elementIM.synapse.notifications",
+      "target": "elementIM.synapse.changeStream",
+      "title": "查询有哪些事件待通知"
+    },
+    {
+      "source": "elementIM.synapse.notifications",
+      "target": "pushGateway",
+      "title": "发送消息提醒"
+    },
+    {
+      "source": "elementIM.synapse.roomHistory",
+      "target": "elementIM.serverDb",
+      "title": "保存事件与状态快照"
+    },
+    {
+      "source": "elementIM.synapse.roomHistory",
+      "target": "elementIM.synapse.changeStream",
+      "title": "登记新事件"
+    },
+    {
+      "source": "elementIM.synapse.roomHistory",
+      "target": "elementIM.workers",
+      "title": "委托写入事件"
+    },
+    {
+      "source": "elementIM.synapse.roomOps",
+      "target": "elementIM.synapse.eventAuthority",
+      "title": "提交本地事件供裁定"
+    },
+    {
+      "source": "elementIM.synapse.roomOps",
+      "target": "elementIM.synapse.federationInbound",
+      "title": "登记需接收事件的房间"
+    },
+    {
+      "source": "elementIM.synapse.roomOps",
+      "target": "elementIM.synapse.federationOutbound",
+      "title": "请求代用户加入或离开远端房间"
+    },
+    {
+      "source": "elementIM.synapse.roomOps",
+      "target": "elementIM.synapse.roomHistory",
+      "title": "清理房间历史"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "authProvider",
+      "title": "登录并续期凭据"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "callServices",
+      "title": "加入通话并嵌入小组件"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.cryptoStore",
+      "title": "读写加密身份与消息密钥"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.sessionStore",
+      "title": "保存并恢复会话"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse",
+      "title": "同步房间、收发消息并交换设备密钥"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.access",
+      "title": "登录并证明身份"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.accountKeys",
+      "title": "存取加密身份与密钥备份"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.clientSync",
+      "title": "拉取房间变化"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.deviceKeys",
+      "title": "上传与查询设备公钥"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.deviceMailbox",
+      "title": "发送、领取并确认设备消息"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.media",
+      "title": "上传媒体"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.synapse.roomOps",
+      "title": "发言并管理房间"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.webHost",
+      "title": "加载程序与部署配置"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "elementIM.workers",
+      "title": "同步房间、收发消息并交换设备密钥"
+    },
+    {
+      "source": "elementIM.webApp",
+      "target": "identityServer",
+      "title": "按邮箱或电话找人"
+    },
+    {
+      "source": "elementIM.webApp.calling",
+      "target": "callServices",
+      "title": "加入通话"
+    },
+    {
+      "source": "elementIM.webApp.calling",
+      "target": "elementIM.webApp.widgetHost",
+      "title": "以小组件承载群组通话"
+    },
+    {
+      "source": "elementIM.webApp.clientCore",
+      "target": "elementIM.sessionStore",
+      "title": "保存房间副本与待发消息"
+    },
+    {
+      "source": "elementIM.webApp.clientCore",
+      "target": "elementIM.synapse",
+      "title": "同步房间、收发消息并交换设备密钥"
+    },
+    {
+      "source": "elementIM.webApp.clientCore",
+      "target": "elementIM.webApp.cryptoEngine",
+      "title": "加密与解密消息"
+    },
+    {
+      "source": "elementIM.webApp.clientCore",
+      "target": "elementIM.workers",
+      "title": "同步房间、收发消息并交换设备密钥"
+    },
+    {
+      "source": "elementIM.webApp.configuration",
+      "target": "elementIM.sessionStore",
+      "title": "保存本机设置"
+    },
+    {
+      "source": "elementIM.webApp.configuration",
+      "target": "elementIM.webHost",
+      "title": "读取部署配置与扩展程序"
+    },
+    {
+      "source": "elementIM.webApp.conversation",
+      "target": "elementIM.webApp.calling",
+      "title": "发起通话"
+    },
+    {
+      "source": "elementIM.webApp.conversation",
+      "target": "elementIM.webApp.clientCore",
+      "title": "收发消息与邀请"
+    },
+    {
+      "source": "elementIM.webApp.conversation",
+      "target": "elementIM.webApp.identityTrust",
+      "title": "取得需展示的身份变更提示"
+    },
+    {
+      "source": "elementIM.webApp.conversation",
+      "target": "elementIM.webApp.widgetHost",
+      "title": "打开小组件"
+    },
+    {
+      "source": "elementIM.webApp.conversation",
+      "target": "identityServer",
+      "title": "按邮箱或电话找人"
+    },
+    {
+      "source": "elementIM.webApp.cryptoEngine",
+      "target": "elementIM.cryptoStore",
+      "title": "读写加密身份与消息密钥"
+    },
+    {
+      "source": "elementIM.webApp.cryptoEngine",
+      "target": "elementIM.webApp.clientCore",
+      "title": "代发密钥请求"
+    },
+    {
+      "source": "elementIM.webApp.identityTrust",
+      "target": "elementIM.webApp.cryptoEngine",
+      "title": "查询信任并提交用户认可"
+    },
+    {
+      "source": "elementIM.webApp.keyRecovery",
+      "target": "elementIM.webApp.clientCore",
+      "title": "读写账号上的恢复资料"
+    },
+    {
+      "source": "elementIM.webApp.keyRecovery",
+      "target": "elementIM.webApp.cryptoEngine",
+      "title": "重建备份与加密身份"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "authProvider",
+      "title": "登录并续期凭据"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "elementIM.sessionStore",
+      "title": "保存并恢复登录凭据"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "elementIM.webApp.clientCore",
+      "title": "启动与停止客户端"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "elementIM.webApp.configuration",
+      "title": "读取验证要求"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "elementIM.webApp.identityTrust",
+      "title": "要求新登录完成验证"
+    },
+    {
+      "source": "elementIM.webApp.lifecycle",
+      "target": "elementIM.webApp.keyRecovery",
+      "title": "为新账号建立加密身份"
+    },
+    {
+      "source": "elementIM.webApp.widgetHost",
+      "target": "callServices",
+      "title": "嵌入小组件"
+    },
+    {
+      "source": "elementIM.webApp.widgetHost",
+      "target": "elementIM.sessionStore",
+      "title": "记录用户批准"
+    },
+    {
+      "source": "elementIM.webApp.widgetHost",
+      "target": "elementIM.webApp.clientCore",
+      "title": "代小组件执行获准动作"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "appServices",
+      "title": "分担投递所辖用户的事件"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "authProvider",
+      "title": "核验登录凭据"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "elementIM.mediaStore",
+      "title": "存取媒体"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "elementIM.replication",
+      "title": "发布并订阅数据变更"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "elementIM.serverDb",
+      "title": "读写服务器数据"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "elementIM.synapse",
+      "title": "委托需立即答复的操作"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "elementIM.synapse.federationOutbound",
+      "title": "委托代用户加入远端房间"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "keyServers",
+      "title": "查询其他服务器的签名公钥"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "pushGateway",
+      "title": "分担发送消息提醒"
+    },
+    {
+      "source": "elementIM.workers",
+      "target": "remoteServers",
+      "title": "分担发送并取回房间事件、设备消息与媒体"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIM",
+      "title": "送来房间事件与设备消息"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIM.synapse",
+      "title": "送来房间事件与设备消息"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIM.synapse.federationInbound",
+      "title": "送来房间事件与设备消息"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIM.workers",
+      "title": "送来房间事件与设备消息"
+    },
+    {
+      "source": "user",
+      "target": "elementIM",
+      "title": "收发消息并管理设备"
+    },
+    {
+      "source": "user",
+      "target": "elementIM.webApp",
+      "title": "登录、收发消息并验证设备"
+    },
+    {
+      "source": "user",
+      "target": "elementIM.webApp.conversation",
+      "title": "收发消息并管理房间"
+    },
+    {
+      "source": "user",
+      "target": "elementIM.webApp.identityTrust",
+      "title": "验证设备与他人"
+    },
+    {
+      "source": "user",
+      "target": "elementIM.webApp.keyRecovery",
+      "title": "设置恢复或重置加密身份"
+    },
+    {
+      "source": "user",
+      "target": "elementIM.webApp.lifecycle",
+      "title": "登录与登出"
+    }
+  ],
+  "views": [
+    {
+      "id": "elementIMView",
+      "of": "elementIM",
+      "nodes": [
+        "admin",
+        "appServices",
+        "authProvider",
+        "callServices",
+        "elementIM",
+        "elementIM.cryptoStore",
+        "elementIM.mediaStore",
+        "elementIM.mediaWorker",
+        "elementIM.replication",
+        "elementIM.serverDb",
+        "elementIM.sessionStore",
+        "elementIM.synapse",
+        "elementIM.webApp",
+        "elementIM.webHost",
+        "elementIM.workers",
+        "identityServer",
+        "keyServers",
+        "pushGateway",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "admin",
+        "appServices",
+        "authProvider",
+        "callServices",
+        "elementIM",
+        "identityServer",
+        "keyServers",
+        "pushGateway",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "synapseView",
+      "of": "elementIM.synapse",
+      "nodes": [
+        "admin",
+        "appServices",
+        "authProvider",
+        "elementIM.mediaStore",
+        "elementIM.mediaWorker",
+        "elementIM.replication",
+        "elementIM.serverDb",
+        "elementIM.synapse",
+        "elementIM.synapse.access",
+        "elementIM.synapse.accountKeys",
+        "elementIM.synapse.changeStream",
+        "elementIM.synapse.clientSync",
+        "elementIM.synapse.deviceKeys",
+        "elementIM.synapse.deviceMailbox",
+        "elementIM.synapse.eventAuthority",
+        "elementIM.synapse.federationInbound",
+        "elementIM.synapse.federationOutbound",
+        "elementIM.synapse.media",
+        "elementIM.synapse.notifications",
+        "elementIM.synapse.roomHistory",
+        "elementIM.synapse.roomOps",
+        "elementIM.webApp",
+        "elementIM.workers",
+        "identityServer",
+        "keyServers",
+        "pushGateway",
+        "remoteServers"
+      ]
+    },
+    {
+      "id": "webAppView",
+      "of": "elementIM.webApp",
+      "nodes": [
+        "authProvider",
+        "callServices",
+        "elementIM.cryptoStore",
+        "elementIM.mediaWorker",
+        "elementIM.sessionStore",
+        "elementIM.synapse",
+        "elementIM.webApp",
+        "elementIM.webApp.calling",
+        "elementIM.webApp.clientCore",
+        "elementIM.webApp.configuration",
+        "elementIM.webApp.conversation",
+        "elementIM.webApp.cryptoEngine",
+        "elementIM.webApp.identityTrust",
+        "elementIM.webApp.keyRecovery",
+        "elementIM.webApp.lifecycle",
+        "elementIM.webApp.widgetHost",
+        "elementIM.webHost",
+        "elementIM.workers",
+        "identityServer",
+        "user"
+      ]
+    }
+  ]
+}

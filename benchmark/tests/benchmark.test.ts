@@ -13,6 +13,13 @@ import {
 } from "../src/prompts/reviewer-bench";
 import { startGatewayMeterProxy } from "../src/proxy";
 import {
+  archiveBatchResults,
+  compareArchiveEntries,
+  formatComparisonMarkdown,
+  rebuildArchiveIndex,
+} from "../src/records/archive";
+import { saveBatchArtifact } from "../src/records/store";
+import {
   computeArtifactScoreCard,
   computeCandidateSummary,
   parseJudgeJson,
@@ -22,10 +29,12 @@ import type {
   HarnessTelemetry,
   JudgeReport,
   MainRunRecord,
+  SkillVersionSnapshot,
   SSoTGateReport,
   TargetSpec,
   TargetsConfig,
 } from "../src/types";
+import { captureSkillVersion, diffSkillVersions } from "../src/versioning/skill-version";
 import { scoreReviewerResponse } from "../src/workflows/reviewer-bench";
 
 const BENCHMARK_ROOT = resolve(import.meta.dir, "..");
@@ -449,6 +458,7 @@ describe("startGatewayMeterProxy", () => {
       expect(summary.observedModels).toContain("anthropic/claude-opus-5-6");
       expect(summary.observedEfforts).toContain("high");
       expect(summary.costUsd).not.toBeNull();
+      await proxy.stop();
 
       const wireLines = readFileSync(wireLogPath, "utf8")
         .trim()
@@ -561,4 +571,177 @@ describe("standalone reviewer fixtures compile cleanly", () => {
       rmSync(r4Copy.root, { recursive: true, force: true });
     }
   }, 60000);
+});
+
+describe("skill versioning, archiving, and comparison", () => {
+  test("captureSkillVersion hashes managed SSoT skill markdowns and diffs versions", () => {
+    const snap = captureSkillVersion({
+      repoRoot: REPO_ROOT,
+      installedSkillsDir: join(REPO_ROOT, "skills"),
+    });
+    expect(snap.skillVersionId).toMatch(/^skill-[0-9a-f]{7}-[0-9a-f]{8}$/);
+    expect(snap.installedMarkdownCount).toBeGreaterThanOrEqual(25);
+    expect(snap.repoMatchesInstalled).toBe(true);
+    expect(snap.driftedFiles.length).toBe(0);
+
+    const modified: SkillVersionSnapshot = {
+      ...snap,
+      skillVersionId: "skill-deadbee-11223344",
+      fileHashes: {
+        ...snap.fileHashes,
+        "ssot/SKILL.md": "0000000000000000",
+        "ssot-extra/SKILL.md": "1111111111111111",
+      },
+    };
+    const diff = diffSkillVersions(snap, modified);
+    expect(diff.modifiedFiles).toEqual(["ssot/SKILL.md"]);
+    expect(diff.addedFiles).toEqual(["ssot-extra/SKILL.md"]);
+    expect(diff.removedFiles).toEqual([]);
+  });
+
+  test("archiveBatchResults indexes by date/skillVersion/model and compareArchiveEntries computes skill-evolution deltas", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "ssot-archive-test-"));
+    try {
+      const resultsDir = join(tmp, "results");
+      const runsDir = join(tmp, "runs");
+      const batchA = "batch-a";
+      const batchB = "batch-b";
+
+      const skillA: SkillVersionSnapshot = {
+        skillVersionId: "skill-aaaaaaa-11111111",
+        capturedAt: "2026-12-24T00:00:00.000Z",
+        repoCommit: "aaaaaaa000000000000000000000000000000000",
+        skillsLastCommit: "aaaaaaa000000000000000000000000000000000",
+        repoSkillsTreeSha: "1111111000000000000000000000000000000000",
+        installedSkillsDir: "/tmp/skills",
+        installedMarkdownHash: "1111111100000000",
+        installedMarkdownCount: 2,
+        repoMatchesInstalled: true,
+        driftedFiles: [],
+        fileHashes: { "ssot/SKILL.md": "aaa1", "ssot-c4/SKILL.md": "bbb1" },
+      };
+      const skillB: SkillVersionSnapshot = {
+        ...skillA,
+        skillVersionId: "skill-bbbbbbb-22222222",
+        skillsLastCommit: "bbbbbbb000000000000000000000000000000000",
+        installedMarkdownHash: "2222222200000000",
+        fileHashes: { "ssot/SKILL.md": "aaa2", "ssot-c4/SKILL.md": "bbb1" },
+      };
+
+      const designSrc = join(tmp, "design-src");
+      cpSync(join(REVIEWER_FIXTURES_DIR, "r4-clean-underspecified"), designSrc, { recursive: true });
+
+      const makeRun = (
+        batchId: string,
+        runDate: string,
+        skill: SkillVersionSnapshot,
+        d1: number,
+        judgeScore: number,
+      ): void => {
+        const runId = `${batchId}__duckdb__dim-opus-5-6-high`;
+        const run: MainRunRecord = {
+          schemaVersion: 1,
+          track: "main",
+          runId,
+          batchId,
+          runDate,
+          skillVersion: skill,
+          startedAt: `${runDate}T01:00:00.000Z`,
+          finishedAt: `${runDate}T01:10:00.000Z`,
+          targetId: "duckdb",
+          targetCommits: { duckdb: "0a7e8df597" },
+          candidateId: "dim-opus-5-6-high",
+          candidateLabel: "Claude Opus 5.6 (High) @ dim",
+          harness: "dim",
+          modelId: "anthropic/claude-opus-5-6",
+          effort: "high",
+          status: "completed",
+          error: null,
+          workspaceDir: tmp,
+          designDir: designSrc,
+          artifactDir: tmp,
+          telemetry: sampleTelemetry(),
+          gate: sampleGate(d1),
+        };
+        const judge: JudgeReport = {
+          schemaVersion: 1,
+          evalId: `${runId}__judge`,
+          artifactAnonId: "artifact-01",
+          targetId: "duckdb",
+          producerRunId: runId,
+          producerCandidateId: "dim-opus-5-6-high",
+          judgeCandidateId: "agy-gemini-neon-high",
+          evaluatedAt: `${runDate}T02:00:00.000Z`,
+          runDate,
+          skillVersion: skill,
+          status: "completed",
+          error: null,
+          dimensions: {
+            d2ArchitectureSignal: { score: 15, maxScore: 20, rationale: "ok", evidence: [] },
+            d3HazardAndRestraint: { score: 15, maxScore: 20, rationale: "ok", evidence: [] },
+            d4AmbiguityHonesty: { score: 10, maxScore: 15, rationale: "ok", evidence: [] },
+            d5StakeholderClarity: { score: 10, maxScore: 15, rationale: "ok", evidence: [] },
+            d6ProcessDiscipline: { score: 5, maxScore: 5, rationale: "ok", evidence: [] },
+          },
+          totalJudgeScore: judgeScore,
+          maxJudgeScore: 75,
+          majorStrengths: [],
+          criticalUserFlaws: [],
+          executiveVerdict: "ok",
+          telemetry: sampleTelemetry(),
+        };
+        saveBatchArtifact(join(resultsDir, batchId), `main-runs/${runId}.json`, run);
+        saveBatchArtifact(join(resultsDir, batchId), `cross-evals/${judge.evalId}.json`, judge);
+      };
+
+      makeRun(batchA, "2026-12-24", skillA, 20, 55);
+      makeRun(batchB, "2026-12-25", skillB, 25, 65);
+
+      const archA = archiveBatchResults({
+        batchId: batchA,
+        resultsDir,
+        runsDir,
+        fallbackSkillVersion: skillA,
+      });
+      const archB = archiveBatchResults({
+        batchId: batchB,
+        resultsDir,
+        runsDir,
+        fallbackSkillVersion: skillB,
+      });
+      expect(archA.length).toBe(1);
+      expect(archB.length).toBe(1);
+      expect(
+        existsSync(
+          join(
+            resultsDir,
+            "archive",
+            "2026-12-25",
+            skillB.skillVersionId,
+            "dim-opus-5-6-high",
+            "main",
+            "duckdb",
+            "design",
+            "requirements.md",
+          ),
+        ),
+      ).toBe(true);
+
+      const index = rebuildArchiveIndex(resultsDir);
+      expect(index.entries.length).toBe(2);
+      expect(existsSync(join(resultsDir, "HISTORY.md"))).toBe(true);
+      const historyMd = readFileSync(join(resultsDir, "HISTORY.md"), "utf8");
+      expect(historyMd).toContain("Skill Evolution Tracking");
+      expect(historyMd).toContain("+15.00");
+
+      const comp = compareArchiveEntries(archA[0]!, archB[0]!);
+      expect(comp.mode).toBe("skill-evolution");
+      expect(comp.skillDiff.modifiedFiles).toEqual(["ssot/SKILL.md"]);
+      const compMd = formatComparisonMarkdown(comp);
+      expect(compMd).toContain("skill-evolution");
+      expect(compMd).toContain("+15.00");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

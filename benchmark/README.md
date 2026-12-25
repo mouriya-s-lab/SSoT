@@ -78,8 +78,10 @@
 | `cross-eval` | `--batch <id>`、`--judges ...`、`--concurrency <N>` | 为指定批次的全部主基准产物构建脱敏匿名盲评包，驱动所有指定裁判执行 D2–D6 交叉打分并记录偏差指标 |
 | `run-reviewer` | `--batch <id>`、`--candidates ...` | 在冻结 SSoT 夹具上以只读模式执行独立 `ssot:reviewer` 评测（含 `diagram-only` 与形式切片），校验零写入违例 |
 | `run-reader` | `--batch <id>`、`--candidates ...`、`--targets ...` | 在冻结真实目标快照上以只读模式执行独立 `ssot:reader`（+ `ssot:hotspot`）评测，校验防火墙纯度与零写入违例 |
-| `report` | `--batch <id>` | 聚合指定批次全部运行与盲评记录，生成完整 Markdown 评测报告（排行榜、目标对比、N × N 矩阵、门禁明细、裁判摘录、独立角色结果与复现元数据） |
-| `run-all` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>` | 按序一键执行 `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report` 全流程 |
+| `report` | `--batch <id>` | 聚合指定批次全部运行与盲评记录，生成汇总 Markdown 报告，并同步按 `日期 / skill 版本 / 模型` 归档与重建全局索引 |
+| `archive` | `--batch <id>` | 将指定批次结果（含不含 `.git` 的纯文本 `design/` 产物、盲评与独立角色结果）按 `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` 入库，并重建 `index.json` 与 `HISTORY.md` |
+| `compare` | `--baseline <选择器> --candidate <选择器> [--json]` | 横向对比两条归档记录：支持同 skill 版本比模型（`model-comparison`）与同模型比 skill 版本演进（`skill-evolution`，附变更的 skill 文件清单与各维度分差） |
+| `run-all` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>`、`--refresh` | 按序一键执行 `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report`（含自动归档）全流程 |
 
 ### 4.3 套件自检命令
 
@@ -88,19 +90,24 @@
 
 ---
 
-## 5. 输出记录布局（`benchmark/results/`）
+## 5. 入库记录布局（按日期 × Skill 版本 × 模型）
 
-所有持久化评测记录统一落在 `benchmark/results/` 下，区分**跨批次追加总账本**与**单批次归档目录**：
+测试方法（`RUBRIC.md`、`README.md`）、测试集（`config/targets.json`、`config/targets.lock.json`、`config/matrix.*.json`、`fixtures/reviewer/`）与全部评测结果均随 git 入库，既支持同 skill 版本下比较不同模型，也支持固定模型下验证修改 `skills/ssot*` 后的行为演进。
+
+每次运行自动采集并记录 `SkillVersionSnapshot`（`skillVersionId = skill-<skillsLastCommit前7位>-<实装markdown内容哈希前8位>`、受管 skill 逐文件哈希与仓库/本机实装漂移检查）。持久化记录统一落在 `benchmark/results/` 下：
 
 | 路径模式 | 内容说明 |
 |---|---|
-| `benchmark/results/ledger/main-runs.jsonl` | 全局追加写入的主基准运行账本（每行一条完整运行与门禁记录） |
-| `benchmark/results/ledger/cross-evals.jsonl` | 全局追加写入的盲评交叉裁判账本（每行一条裁判评分记录） |
-| `benchmark/results/ledger/reviewer-runs.jsonl` | 全局追加写入的独立 `ssot:reviewer` 用例账本 |
-| `benchmark/results/ledger/reader-runs.jsonl` | 全局追加写入的独立 `ssot:reader` 用例账本 |
-| `benchmark/results/<batchId>/` | 单批次完整结构化归档目录：按赛道保存主基准运行与 D1 门禁记录、盲评交叉裁判记录、独立 `ssot:reviewer` / `ssot:reader` 用例结果，以及该批次面向人类审阅的汇总 Markdown 报告 |
+| `benchmark/results/index.json` | 全局结构化归档索引，按 `日期 × skillVersionId × candidateId` 登记所有入库评测 |
+| `benchmark/results/HISTORY.md` | 自动生成的纵向总榜与同模型跨 skill 版本演进对比表（`Skill Evolution Tracking`） |
+| `benchmark/results/archive/<YYYY-MM-DD>/<skillVersionId>/skill-manifest.json` | 该 skill 版本的完整受管文档哈希清单，供后续回归定位改动文件 |
+| `benchmark/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/summary.json` | 该 `(日期, skill版本, 模型)` 组合在主基准与独立角色基准上的总览评分卡 |
+| `benchmark/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/main/<target>/{record.json,cross-evals.json,design/}` | 主基准单目标完整记录、盲评报告与纯文本 SSoT 设计产物快照（不含 `.git` 与大体积临时文件，可直接 `git diff` 追踪 skill 改动对产出模型的影响） |
+| `benchmark/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/{reviewer,reader}/` | 独立 `ssot:reviewer` 与 `ssot:reader` 评测结果与原始报告文本 |
+| `benchmark/results/ledger/{main-runs,cross-evals,reviewer-runs,reader-runs}.jsonl` | 全局追加写入账本（每条记录均带 `runDate` 与 `skillVersion`） |
+| `benchmark/results/<batchId>/` | 单批次汇总目录（`report.md`、`scorecards.json`、`blind-map.json` 与分赛道原始记录） |
 
-此外，单次运行的工作区、归档设计快照（含完整 `design/`、导出 PNG `renders/` 与派生 `gherkin/`）、匿名盲评包以及原始日志（`stdout.jsonl`、`stderr.log` 与 `dim` 线路计量日志 `wire.jsonl`）按批次与运行 ID 独立隔离存放，确保同一批次内不同候选与不同赛道互不干扰，且事后可完整审计每一条得分证据。
+大体积目标仓库缓存（`benchmark/.cache/`）与运行期原始日志/临时工作区（`benchmark/runs/`）不入库；最终可复现验证所需的锁文件、评分方法、冻结夹具、归档设计与评分记录全部入库。
 
 ---
 

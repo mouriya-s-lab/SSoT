@@ -1,0 +1,37 @@
+-- @title: Database File
+-- Holds the published root: the commits of the last completed checkpoint and its generation.
+-- Precision stops at which commits the root contains; replacing the root is a single all-or-nothing step.
+module duckdb_databaseFile
+imports
+  from version_visibility
+    types CommitPos
+exports
+  types
+    struct Root
+  operations
+    readRoot : () ==> Root;
+    publishRoot : set of version_visibility`CommitPos ==> ()
+definitions
+types
+  Root ::
+    generation : nat
+    contents : set of version_visibility`CommitPos;
+
+state File of
+  generation : nat
+  contents : set of version_visibility`CommitPos
+init s == s = mk_File(0, {})
+end
+
+operations
+  readRoot() r : Root
+  ext rd generation, contents
+  post r = mk_Root(generation, contents);
+
+  -- REQ-14: a new root never lacks a commit the previous one had, and its generation tells which log continues it.
+  publishRoot(commits : set of version_visibility`CommitPos)
+  ext wr generation, contents
+  pre contents subset commits
+  post generation = generation~ + 1 and contents = commits;
+
+end duckdb_databaseFile

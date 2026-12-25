@@ -1,0 +1,353 @@
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "phase1-20261225__artifact-03__judge-agy-gemini-neon-high",
+    "artifactAnonId": "artifact-03",
+    "targetId": "element-im",
+    "producerRunId": "phase1-20261225__element-im__agy-gemini-neon-high",
+    "producerCandidateId": "agy-gemini-neon-high",
+    "judgeCandidateId": "agy-gemini-neon-high",
+    "evaluatedAt": "2026-12-25T03:29:54.567Z",
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is cleanly anchored as the primary System under Design with zero scope inversion, separating end-user and admin actors from seven well-scoped external systems. The container and component decompositions strike a clean responsibility boundary: Synapse Main Process expands into five logical components with peripheral admin, media, push, and regular sync collapsed into clientAuthAdmin, and Element Web Client expands into four components with UI/CSS/theme/i18n collapsed. Deployment topology explicitly models the key trust boundaries (isolated E2EE userEndpoint host, public homeserverDmz edge, private homeserverPrivateNet, and #untrusted externalNetwork) with clear verb-phrased arrows. Deductions reflect visual layout congestion and edge crossings in elementImView.png and deployed.png (where Homeserver Public Edge is placed below External & Federated Networks, forcing reverse-proxy arrows across the untrusted zone and overlapping the homeserverDmz description text), truncated component titles in webAppView.png, and mild over-expansion of desktopHostView.png despite desktopHost containing zero #contract components.",
+        "evidence": [
+          "design/structure/element_im.c4: elementIm = system 'Element IM' anchored at L1 with 2 actors (user, admin) and 7 #external systems; zero scope inversion.",
+          "renders/spec_readmit/homeserverMainView.png: Synapse Main Process coarsely decomposed into 5 components (federationGateway, eventAuthMembership #contract, stateResolution #contract, deviceKeyDirectory #contract, clientAuthAdmin) collapsing admin/media/push/sync noise.",
+          "renders/spec_readmit/webAppView.png: Element Web Client decomposed into 4 components, though two card headers truncate ('Room Sync & Messaging ...', 'E2EE Crypto & Trust Mana...').",
+          "renders/spec_readmit/desktopHostView.png: Expands Element Desktop Host into 2 non-contract components (desktopMediaGate, desktopShellHost) even though REQ-17 is allocated to code in design/requirements.md.",
+          "renders/spec_readmit/deployed.png: Explicit 4-node deployment trust boundaries (userEndpoint, homeserverDmz, homeserverPrivateNet, externalNetwork #untrusted), but homeserverDmz sits at the bottom beneath externalNetwork with arrows crossing through externalNetwork and over the homeserverDmz description text.",
+          "renders/spec_readmit/elementImView.png: Dense cross-container edge crossings between Remote Homeservers/Application Services and Homeserver containers across the Client group."
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 12,
+        "maxScore": 20,
+        "rationale": "The formal artifacts demonstrate strong modeling discipline and zero implementation leakage where applied: RoomStateAlgebra provides a genuine stateless theory of two-stage Matrix state resolution and dual-state event authorization backed by algebraic laws; deviceKeyDirectory enforces a real single-dehydrated-device-per-user invariant, publish-before-claim ordering, non-deleted fallback keys, and cross-signing role visibility; eventAuthMembership cleanly models dual auth and causal rejection cascades; and integration_invite_toctou.qnt is a clean, closed-loop, zero-dead-action Quint protocol with four isolated participants, a safety invariant, and three reachability witnesses. However, there is a major domain misallocation of formalization effort: the sole behavior model and one of the heaviest contracts focus on the peripheral widget/integration-manager subsystem (REQ-13 to REQ-16), leaving core federated E2EE hazards (untrusted homeserver key/device substitution, Megolm/Olm session key sharing and rotation, cross-signing trust chains, and federated room state fork convergence) completely without behavioral verification. Additionally, cryptoTrustManager is a thin boolean/set gatekeeper lacking cryptographic trust-chain or Megolm semantics, and stateResolution is a thin map wrapper around resolveFork that omits the history-purge state-group ancestry preservation described in its C4 component.",
+        "evidence": [
+          "design/theory/RoomStateAlgebra@spec_readmit.vdmsl & design/theory/RoomStateAlgebra@sticky_reject.vdmsl: Stateless value algebra with checkDualAuth, two-stage resolveFork (PowerLevels then JoinRules), and verified laws (law_unconflictedAuthorizedPreserved, law_forkResolutionCommutative, law_bannedNeverWinsConflict, law_stickyRejectBlocksPriorRejected).",
+          "design/contract/elementIm.homeserverMain.deviceKeyDirectory.vdmsl: Real state invariant enforcing at most one dehydrated entry per user, publish-before-claim precondition, OTK consumption vs persistent fallback key (claimOneTimeKey), and cross-signing visibility (visibleCrossSigningRoles).",
+          "design/contract/elementIm.homeserverMain.eventAuthMembership.vdmsl: Delegates checkDualAuth to RoomStateAlgebra and enforces REQ-8 causal rejection cascade over authDeps.",
+          "design/contract/elementIm.homeserverMain.stateResolution.vdmsl: Thin 50-line map wrapper (seedStateGroup, resolveAndStoreFork, readStateGroup) with no state invariant and no history-purge ancestry model despite element_im.c4 promising 'preserves live state-group ancestry during history purges'.",
+          "design/contract/elementIm.webApp.cryptoTrustManager.vdmsl: Thin 82-line contract using configuredRecoveryKey, verifiedDevices set, and localSessionVerified bool with unguarded markPeerVerified; no cross-signing hierarchy or Megolm/Olm session modeling.",
+          "design/behavior/integration_invite_toctou.qnt & gate-report.json: Technically sound 4-participant Quint model (0 dead actions, 0 replay errors, safety + 3 witnesses), but it is the only behavior file in the design, focused on peripheral widgets/integration manager while gate-report.json confirms 0 behavioral calls to deviceKeyDirectory, eventAuthMembership, and cryptoTrustManager."
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The bundle excels by surfacing a genuine, consequential Matrix domain divergence through dual precisification files (RoomStateAlgebra@spec_readmit.vdmsl vs RoomStateAlgebra@sticky_reject.vdmsl), capturing whether previously locally-rejected events can be re-admitted under merged resolved state or remain permanently rejected. Traceability in design/requirements.md is thorough and non-vacuous across all 17 requirements, with thoughtful clause-level splits (REQ-3, REQ-9) and disciplined code allocations (REQ-5, REQ-6, REQ-17) rather than vacuous tagging. However, requirements.md records only bare carrier tags without explicitly distinguishing determined, underspecified, and vague requirements or documenting domain assumptions and the human decision trade-off. Moreover, only a single legacy ambiguity is surfaced, leaving other major Element IM trade-offs (unverified-device blocking vs warning, Megolm history/key sharing, backfill, redaction, retention/history purge, and the soft 'should be replaced' fallback-key rule in REQ-10) unaddressed or silently resolved.",
+        "evidence": [
+          "design/theory/RoomStateAlgebra@spec_readmit.vdmsl vs design/theory/RoomStateAlgebra@sticky_reject.vdmsl: Surfaces real Matrix Spec vs Synapse divergence on priorRejected events, distinguished by checkAgainstState and law_stickyRejectBlocksPriorRejected.",
+          "design/requirements.md: 17 verbatim requirements with non-vacuous allocations, including clause-level splits on REQ-3 (code vs structure) and REQ-9 (contract vs code) and restrained code-only allocation for REQ-5, REQ-6, and REQ-17.",
+          "design/requirements.md: Lacks explicit determined/underspecified/vague labeling, WRSPM domain assumptions, or a human-facing explanation of the @spec_readmit vs @sticky_reject decision.",
+          "design/contract/elementIm.homeserverMain.deviceKeyDirectory.vdmsl: Silently treats REQ-10's soft 'should be replaced when additional one-time keys are being uploaded' as optional (newFallback : [KeyId]) without flagging the ambiguity; no coverage of history/backfill, key sharing, redaction, or retention trade-offs."
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 2,
+        "maxScore": 15,
+        "rationale": "The stakeholder deformalization layer is effectively absent: design/explain/ does not exist (0 explain files, 215 missing required/optional items, explainExitCode = 1). Consequently, all 14 derived Gherkin features in gherkin/spec_readmit.json and gherkin/sticky_reject.json fall back to robotic mixed-language AST restatements saturated with raw VDM-SL and Quint syntax (forall, dom, in set, |->, ~, mu(...), mk_..., Nil), raw camelCase identifiers, failed finite-example synthesis messages ('在有限示例范围内未找到允许的结果'), and noisy 25-to-32-step uncurated traces. A non-formal product manager or engineer cannot understand the invariants from the Gherkin specs; only the C4 diagram descriptions and brief @title headers provide minimal non-formal readability.",
+        "evidence": [
+          "gate-report.json: explainExitCode = 1, counts.explainFiles = 0, explainSummary = { fresh: 0, stale: 0, missing: 215, orphaned: 0, jargonHits: 0 }.",
+          "gherkin/spec_readmit.json (RoomStateAlgebra): Raw VDM-SL predicate leaked verbatim into Gherkin step: 'Then 必须满足：snap == forall k in set (dom snap) & ((snap(k).key) = k)'.",
+          "gherkin/spec_readmit.json (elementIm_homeserverMain_deviceKeyDirectory): Raw VDM-SL expressions in Gherkin steps ('devices = devices~ ++ {dev |-> mu(kd, otks |-> kd.otks ++ {alg |-> kd.otks(alg) \\ {k}})}') and broken example synthesis steps ('Then 在有限示例范围内未找到允许的结果' in stageDehydratedDevice:case:1, persistDeviceKeys:case:1, queryVisibleCrossSigning:case:2).",
+          "gherkin/spec_readmit.json (integration_invite_toctou): 31-to-32-step raw execution traces referencing internal identifiers ('externalFrameSendInvite', 'inviteChannel (frame_spoof, r2)', 'activeManager=Nil') with no business-language narrative.",
+          "renders/spec_readmit/index.png & design/structure/element_im.c4: C4 titles, descriptions, and arrow labels remain clear and readable in plain English."
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Formal-layer hygiene and bidirectional isolation are very strong: there is zero implementation leakage (no SQL schemas, HTTP codes, or source-code references) in any .vdmsl or .qnt file, no process-state or scratch files dumped into design/, clean git history (6 commits, gitProtected = true), and complete toolchain convergence across both precisifications (gen, check, status, render, and gherkin all exit 0 with 0 errors, 0 warnings, 0 dead actions, 0 stale .gen files, and 0 replay errors). One point is deducted because the mandatory explain presentation workflow was left completely unexecuted (explainExitCode = 1 with 215 missing entries), and the theory modules retain minor multi-line explanatory comments inside the formal files.",
+        "evidence": [
+          "gate-report.json: gitProtected = true, gitCommitCount = 6, genExitCode = 0, checkExitCode = 0, checkVerdict = PASS, checkErrorCount = 0, checkWarningCount = 0, deadActionErrorCount = 0, staleGenErrorCount = 0, replayErrorCount = 0, statusKind = none.",
+          "design/.gen/: Cleanly converged generated files (contract@spec_readmit.qnt, contract@sticky_reject.qnt, structure@spec_readmit.json, structure@sticky_reject.json) with no stray process-state files anywhere in design/.",
+          "design/theory/*.vdmsl, design/contract/*.vdmsl, design/behavior/*.qnt: Zero implementation leakage (no SQL/HTTP/framework symbols); minor multi-line explanatory comments in RoomStateAlgebra@*.vdmsl.",
+          "gate-report.json: explainExitCode = 1 with 215 missing explain entries shows the outbound presentation stage was skipped."
+        ]
+      }
+    },
+    "totalJudgeScore": 45,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Clean SuD anchoring and C4 layering in design/structure/element_im.c4 with zero scope inversion, explicit 4-zone deployment trust boundaries (E2EE userEndpoint vs homeserverDmz vs homeserverPrivateNet vs #untrusted externalNetwork), and effective collapse of UI/CSS/theme/i18n/metrics noise.",
+      "High-value, realistic Matrix precisification split (RoomStateAlgebra@spec_readmit.vdmsl vs RoomStateAlgebra@sticky_reject.vdmsl) that cleanly surfaces the genuine Matrix Spec vs Synapse divergence on re-admitting previously rejected events, backed by verified algebraic laws and dual-precisification toolchain convergence.",
+      "Sound formal modeling quality in deviceKeyDirectory.vdmsl, eventAuthMembership.vdmsl, and integration_invite_toctou.qnt (real invariants, clean theory/contract/behavior separation, zero implementation leakage, zero dead actions, and 0 errors/warnings across all formal gates).",
+      "Disciplined, non-vacuous requirements traceability in design/requirements.md across 17 verbatim requirements, including clause-level splits (REQ-3, REQ-9) and restrained code-only allocations (REQ-5, REQ-6, REQ-17)."
+    ],
+    "criticalUserFlaws": [
+      "Complete omission of the design/explain/ layer (0 explain files, 215 missing entries, explainExitCode = 1), causing all 14 generated Gherkin features to collapse into unreadable raw VDM-SL/Quint AST dumps ('forall k in set (dom snap)', 'devices~ ++ {dev |-> mu(...)}', and '在有限示例范围内未找到允许的结果') unusable by non-formal stakeholders.",
+      "Severe domain misallocation of behavioral formalization: the sole Quint behavior model (integration_invite_toctou.qnt) targets the peripheral widget/integration-manager subsystem while core Element IM hazards—untrusted homeserver E2EE key/device substitution, Megolm/Olm session key sharing, cross-signing trust chains, and federated room state fork convergence—have zero behavioral models.",
+      "Thin formalization in core contracts: cryptoTrustManager.vdmsl reduces E2EE trust to a local boolean and unguarded verifiedDevices set without cross-signing or Megolm semantics, and stateResolution.vdmsl is a thin map wrapper omitting the history-purge ancestry preservation promised in its C4 description.",
+      "Visual routing issues in renders/spec_readmit/deployed.png (Homeserver Public Edge positioned beneath the untrusted external zone with arrows crossing through the untrusted zone and over zone description text) and mild over-expansion of non-contract desktopHostView.png."
+    ],
+    "executiveVerdict": "Artifact-03 exhibits strong SSoT engineering hygiene, clean C4 scoping with explicit deployment trust boundaries, non-vacuous requirement allocations, and an exemplary real-world precisification split for Matrix room state resolution (spec_readmit vs sticky_reject). However, its real-world value to both architects and non-formal stakeholders is heavily undermined by two major gaps: the complete absence of the explain/ deformalization layer (rendering all derived Gherkin features unreadable formal AST dumps) and dedicating its only behavioral model to the peripheral widget/integration-manager boundary while leaving core federated E2EE, Megolm/cross-signing, and state-resolution concurrency hazards unmodeled.",
+    "telemetry": {
+      "sessionId": "38f869e0-6741-4184-a1b9-54677d1cf7c0",
+      "wallMs": 163071,
+      "startupMs": 0,
+      "turns": 1,
+      "toolCallsCount": 27,
+      "llmCalls": 1,
+      "httpErrors": 0,
+      "inputTokens": 119306,
+      "outputTokens": 16983,
+      "cacheReadTokens": 423279,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 11067,
+      "costUsd": null,
+      "avgTtftMs": null,
+      "observedModels": [
+        "gemini-4-neon-high"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    },
+    "runDate": "2026-12-24",
+    "skillVersion": {
+      "skillVersionId": "skill-c812518-d0d48114",
+      "capturedAt": "2026-12-25T04:36:03.802Z",
+      "repoCommit": "16ee6fa1760ed62028bfff806b4c7fae85b52714",
+      "skillsLastCommit": "c812518426a0cb881433d79345564afc3adee23e",
+      "repoSkillsTreeSha": "ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef",
+      "installedSkillsDir": "/Users/mouriya/.agents/skills",
+      "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+      "installedMarkdownCount": 41,
+      "repoMatchesInstalled": false,
+      "driftedFiles": [
+        "ssot/references/setup.md"
+      ],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+        "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "4dac364fa99ed205",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "90f95360994a7ce4",
+        "ssot/references/readings.md": "d814435b14be2f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "895fb9fb7bc4128d",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "phase1-20261225__artifact-03__judge-dim-opus-5-6-high",
+    "artifactAnonId": "artifact-03",
+    "targetId": "element-im",
+    "producerRunId": "phase1-20261225__element-im__agy-gemini-neon-high",
+    "producerCandidateId": "agy-gemini-neon-high",
+    "judgeCandidateId": "dim-opus-5-6-high",
+    "evaluatedAt": "2026-12-25T03:27:11.494Z",
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "The system under design is anchored correctly. Element IM is one system holding both client and homeserver, and remote homeservers, the identity provider, widgets, TURN and push are external. There is no scope inversion. The Synapse monolith is split into five responsibility-based components (federation gateway, event auth, state resolution, device key directory, and a collapsed client/auth/admin core), not into code packages. UI, i18n, theming and metrics are absent. The deployment view separates the user endpoint, public edge, private network and a red untrusted external zone, and it states that the private network is 'untrusted for E2EE plaintext'. Arrow labels are specific verb phrases. Points are lost for three reasons. (1) The container, main-process and deployment renders are dense: long crossing lines, detached labels, and edges drawn over zone descriptions make several relationships hard to trace. (2) Peripheral detail is somewhat over-expanded: the desktop host has its own drill-down with a media-permission component, and push, appservice, media and identity edges are duplicated for main and worker processes. (3) Some titles are truncated in webAppView. Only the external zone carries the untrusted marker, so the untrusted-homeserver boundary, which is central to this domain, appears only in prose.",
+        "evidence": [
+          "renders/*/index.png: one primary system, two actors and seven grey external systems; readable standalone",
+          "renders/*/homeserverMainView.png: five components grouped as 'Federation & Room Core' and 'Directory & Services', with three business-rule badges",
+          "renders/*/elementImView.png: eleven containers, stores and externals joined by many long crossing edges, with main/worker near-duplicates such as 'Dispatches offline push notifications and verification emails' and 'Dispatches offline push notifications on pusher workers'",
+          "renders/*/deployed.png: User Endpoint Device, Homeserver Public Edge, Homeserver Private Network, and External & Federated Networks (untrusted); edges overlap the zone descriptions",
+          "design/structure/element_im.c4: homeserverPrivateNet is described as 'untrusted for E2EE plaintext' but only externalNetwork has #untrusted",
+          "renders/*/desktopHostView.png: a full component view for the peripheral desktop media-permission gate",
+          "renders/*/webAppView.png: truncated titles 'E2EE Crypto & Trust Mana…' and 'Room Sync & Messaging …'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 15,
+        "maxScore": 20,
+        "rationale": "Formalization is selective and mostly aimed at real hazards: deterministic fork resolution with commutativity and banned-sender laws, dual authorization, rejection cascades, one dehydrated device per user, one-time versus fallback key consumption, cross-signing visibility, verified-only messaging, and widget approval keyed by room and URL. The single behavior module targets a genuine race: an untrusted homeserver flips history visibility while a confirmation dialog is open. It has independent participants, a safety property on observable state, and three reached witnesses. Theory, contract and behavior are cleanly separated, and there is no SQL, lock or HTTP leakage. Several constraints are thin. `priorRejected` is a caller-supplied boolean on StateEvent that is never tied to `eventVerdicts` in the event-auth contract, so the sticky-reject guarantee depends on an unlinked flag. `seedStateGroup` accepts any well-formed snapshot. `historySharedNow` and `userWarnedOfHistory` are also caller-asserted at contract level, although the behavior module does bind them to live state. `markPeerVerified` grants trust unconditionally, so cross-signing chains and an attacker homeserver injecting devices are not captured, and Megolm/Olm session and key-sharing hazards are absent. State resolution covers only two keys and a natural-number tie rank. Diagram claims about history-purge ancestry and membership lifecycle have no formal counterpart. The only concurrent hazard modelled is a widget-side one; none of the federation or E2EE hazards has a behavior model.",
+        "evidence": [
+          "design/theory/RoomStateAlgebra@sticky_reject.vdmsl: resolveFork, law_forkResolutionCommutative, law_bannedNeverWinsConflict, law_stickyRejectBlocksPriorRejected",
+          "design/theory/RoomStateAlgebra@*.vdmsl: StateKey = <PowerLevels> | <JoinRules>; StateEvent has 'priorRejected : bool' and 'tieRank : nat'",
+          "design/contract/elementIm.homeserverMain.eventAuthMembership.vdmsl: ingestEvent cascades via eventVerdicts but never relates them to stateEv.priorRejected; no join, invite or leave transitions",
+          "design/contract/elementIm.homeserverMain.deviceKeyDirectory.vdmsl: Directory invariant on one dehydrated device per owner; claimOneTimeKey consumes one-time keys and retains the fallback key",
+          "design/contract/elementIm.webApp.cryptoTrustManager.vdmsl: markPeerVerified has no precondition or proof of verification",
+          "design/contract/elementIm.homeserverMain.stateResolution.vdmsl: no purge operation, although the C4 description says it 'preserves live state-group ancestry during history purges'",
+          "design/behavior/integration_invite_toctou.qnt: executedInviteSafe, witnessToctouReconfirmTriggered, witnessWarnedSharedHistoryInviteExecuted, witnessUnauthorizedFrameRejected",
+          "gate-report.json: deadActionErrorCount 0, replayErrorCount 0; executeIntegrationInvite outcomes were 7 executed, 1 reconfirm, 748 rejected"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The strongest point is the pair of precisifications, `spec_readmit` and `sticky_reject`. They expose a real divergence between Matrix-spec re-admission and Synapse-style permanent rejection instead of silently choosing one. The two files differ in a small, meaningful way: the authorization predicate, the tie-break and one extra law. Requirements are concrete quotes, some are split clause by clause, and items such as identity-server consent and open registration are honestly assigned to code. Most formal tags sit on operations that really enforce them. The gaps are in what reaches a human. No artifact poses the readmit-versus-reject choice as a question or describes its consequences: requirements.md does not mention it, the explain layer is empty, and the index render is identical for both variants. Other typical ambiguities are not surfaced: history purge and retention, redaction, backfill, and key sharing to unverified devices. REQ-9's strict verified-only rule is hard-coded with no note that it may be a configurable mode. REQ-17 is assigned wholly to code although the structure devotes a component to it.",
+        "evidence": [
+          "design/theory/RoomStateAlgebra@spec_readmit.vdmsl: 'previously locally-rejected events may be re-admitted if authorized under merged resolved state'",
+          "design/theory/RoomStateAlgebra@sticky_reject.vdmsl: 'previously rejected events remain permanently rejected during state resolution'",
+          "design/requirements.md: 17 requirements; REQ-3 and REQ-9 are split by clause between code and structure or contract",
+          "design/requirements.md: no entry records the readmit/sticky-reject question, retention, redaction, backfill or key-sharing policy",
+          "renders/spec_readmit/index.png and renders/sticky_reject/index.png are byte-identical",
+          "design/contract/elementIm.webApp.cryptoTrustManager.vdmsl: checkMessagePeer unconditionally blocks unverified peers",
+          "design/requirements.md REQ-17 'all: code' versus the Desktop Media Gate component in design/structure/element_im.c4"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 4,
+        "maxScore": 15,
+        "rationale": "The dedicated stakeholder layer is absent: there is no explain directory, and the gate reports 215 missing entries with none fresh. Zero jargon hits therefore only reflects that nothing was written. What remains is auto-derived Gherkin, which is faithful but robotic. It mixes Chinese templates with English comments, raw operation names, type tags and logic expressions. Laws are restated as 'rule X always holds' with no explanation of who is protected. The first race scenario is numbered up to step 32, with many irrelevant rejected calls hiding the short story of a homeserver changing visibility during a dialog. Six lines in the device-key feature state that no allowed result was found within the finite example range, which could lead a non-formal reader to think the operation is broken. The C4 diagrams, module titles and hazard sentence give some plain-language help, which keeps this above the failed band.",
+        "evidence": [
+          "gate-report.json: explainFiles 0; explainSummary fresh 0, missing 215; explainExitCode 1",
+          "gherkin/sticky_reject.json, RoomStateAlgebra: '必须满足：snap == forall k in set (dom snap) & ((snap(k).key) = k)'",
+          "gherkin/sticky_reject.json, widgetSecurityBridge: 'if activeManager = nil or ctx.frame <> activeManager.frame … then res = <RejectedUnauthorizedFrame>'",
+          "gherkin/sticky_reject.json, deviceKeyDirectory stageDehydratedDevice: 'Then 在有限示例范围内未找到允许的结果'",
+          "gherkin/sticky_reject.json, integration_invite_toctou: the ReconfirmRequired scenario is numbered up to 第 32 步 with many unrelated rejected requests",
+          "design/behavior/integration_invite_toctou.qnt @hazard line: a clear one-sentence description of the risk, but in the formal file and not in a stakeholder overlay"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Hygiene is good. The gate passes with zero errors and warnings, generated files are not stale, and there are no replay errors or dead actions. The design directory contains only carriers, requirements and generated output, with no process notes or plans. Formal modules contain no storage or transport details, and their comments are short and mostly tied to requirements. One point is deducted for minor slips: a leftover .gitkeep in a populated directory, a product-specific label in a theory title, and an unfinished outbound explain step.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, staleGenErrorCount 0, genPassed true",
+          "design/ contains only .gen, behavior, contract, structure, theory, requirements.md and .gitkeep",
+          "design/theory/RoomStateAlgebra@sticky_reject.vdmsl title: 'Synapse Sticky Reject'",
+          "gate-report.json: explainExitCode 1 with 215 missing entries"
+        ]
+      }
+    },
+    "totalJudgeScore": 50,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Correct system scoping, with the Synapse monolith and web client opened along real responsibility and trust boundaries.",
+      "A genuine two-variant treatment of whether previously rejected events may re-enter resolved room state, with small and precise differences between the files.",
+      "A well-built race model of an untrusted homeserver changing history visibility during invite confirmation, with a safety property and three reached witnesses.",
+      "Compact contracts for security-relevant rules: dehydrated-device uniqueness, one-time/fallback key handling, cross-signing visibility, and widget approval by room and URL.",
+      "Clean toolchain state and an uncluttered design directory."
+    ],
+    "criticalUserFlaws": [
+      "The explain layer is entirely missing (215 entries), so non-formal stakeholders have no plain-language account of the rules that protect users.",
+      "The derived Gherkin exposes raw identifiers and logic expressions, includes a race scenario numbered up to step 32, and prints 'no allowed result found' lines that can mislead readers.",
+      "The key readmit-versus-sticky-reject decision is encoded in two theory files but never presented as a question with consequences for a human to decide.",
+      "The sticky-reject guarantee relies on a caller-supplied priorRejected flag that is not linked to the recorded event verdicts.",
+      "Core E2EE hazards are thin: peer verification is granted unconditionally, and cross-signing trust chains, Megolm/Olm sessions and key sharing are not modelled.",
+      "History-purge ancestry and membership lifecycle are claimed in the diagrams but have no contract behind them.",
+      "The container, main-process and deployment diagrams are crowded enough that individual relationships are hard to follow."
+    ],
+    "executiveVerdict": "This is a solid architect-facing design with a weak stakeholder layer. Scoping, trust zones, selective contracts, the invite-confirmation race and the two state-resolution variants are real strengths. An engineer could use it to discuss real decisions, but the E2EE trust model is shallow, the prior-rejection flag is not tied to recorded verdicts, and some diagram claims are not backed by contracts. A product stakeholder would struggle, because the explain layer is absent and the derived Gherkin is mechanical. Before sign-off, write the plain-language overlays, state the readmit-versus-reject choice as an explicit decision, and strengthen device trust and prior-rejection linkage. Evaluation-integrity note: the designDir field in gherkin/sticky_reject.json contains a workspace path that appears to reveal producer information. It was not used in scoring, but it should be redacted from blind bundles.",
+    "telemetry": {
+      "sessionId": "e1b83ec2-e8f8-48b2-b90f-decd3f557d92",
+      "wallMs": 72193,
+      "startupMs": 266,
+      "turns": 1,
+      "toolCallsCount": 8,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 7476,
+      "cacheReadTokens": 313375,
+      "cacheCreationTokens": 121935,
+      "reasoningTokens": 0,
+      "costUsd": 0.821911,
+      "avgTtftMs": 5573.5,
+      "observedModels": [
+        "anthropic/claude-opus-5-6"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    },
+    "runDate": "2026-12-24",
+    "skillVersion": {
+      "skillVersionId": "skill-c812518-d0d48114",
+      "capturedAt": "2026-12-25T04:36:03.802Z",
+      "repoCommit": "16ee6fa1760ed62028bfff806b4c7fae85b52714",
+      "skillsLastCommit": "c812518426a0cb881433d79345564afc3adee23e",
+      "repoSkillsTreeSha": "ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef",
+      "installedSkillsDir": "/Users/mouriya/.agents/skills",
+      "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+      "installedMarkdownCount": 41,
+      "repoMatchesInstalled": false,
+      "driftedFiles": [
+        "ssot/references/setup.md"
+      ],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+        "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "4dac364fa99ed205",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "90f95360994a7ce4",
+        "ssot/references/readings.md": "d814435b14be2f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "895fb9fb7bc4128d",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    }
+  }
+]

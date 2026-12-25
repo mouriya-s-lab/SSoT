@@ -4,6 +4,12 @@ import { join, resolve } from "node:path";
 import { evaluateSSoTDesign } from "./gates/ssot-gate";
 import { runWithHarness } from "./harness/adapter";
 import {
+  archiveBatchResults,
+  compareArchiveEntries,
+  formatComparisonMarkdown,
+  rebuildArchiveIndex,
+} from "./records/archive";
+import {
   generateBatchMarkdownReport,
   loadBatchRecords,
   saveBatchArtifact,
@@ -11,11 +17,14 @@ import {
 import { computeArtifactScoreCard, computeCandidateSummary } from "./scoring/score";
 import { prepareTargets } from "./targets/snapshot";
 import type {
+  ArchiveEntrySummary,
   MatrixConfig,
+  SkillVersionSnapshot,
   TargetId,
   TargetsConfig,
   TargetsLockFile,
 } from "./types";
+import { captureSkillVersion } from "./versioning/skill-version";
 import { runCrossEvaluation } from "./workflows/cross-eval";
 import { runMainBenchmark } from "./workflows/main-bench";
 import { runReaderBenchmark } from "./workflows/reader-bench";
@@ -27,6 +36,7 @@ interface ParsedArgs {
 }
 
 const BENCHMARK_ROOT = resolve(import.meta.dir, "..");
+const REPO_ROOT = resolve(BENCHMARK_ROOT, "..");
 
 function parseArgv(argv: readonly string[]): ParsedArgs {
   const command = argv[0] && !argv[0].startsWith("-") ? argv[0] : null;
@@ -151,7 +161,12 @@ function printUsage(): void {
     "  run-reviewer  [--batch <id>] [--candidates id1,id2]",
     "  run-reader    [--batch <id>] [--candidates id1,id2] [--targets duckdb,element-im]",
     "  report        --batch <id>",
+    "  archive       --batch <id>",
+    "  compare       --baseline <selector> --candidate <selector> [--json]",
     "  run-all       [--batch <id>] [--candidates id1,id2] [--targets duckdb,element-im] [--concurrency N] [--refresh]",
+    "",
+    "Compare selector formats:",
+    "  <date>/<skillVersionId>/<candidateId>  or  <batchId>:<candidateId>  or  <skillVersionId>:<candidateId>",
     "",
     "Common options:",
     "  --matrix <path>          Matrix config JSON (default: config/matrix.phase1.json)",
@@ -245,6 +260,8 @@ function generateAndSaveReport(opts: {
   readonly matrix: MatrixConfig;
   readonly lockPath: string;
   readonly resultsDir: string;
+  readonly runsDir: string;
+  readonly skillVersion: SkillVersionSnapshot;
 }): string {
   const batchDir = join(opts.resultsDir, opts.batchId);
   const loaded = loadBatchRecords(batchDir);
@@ -257,6 +274,7 @@ function generateAndSaveReport(opts: {
     schemaVersion: 1,
     batchId: opts.batchId,
     generatedAt: new Date().toISOString(),
+    skillVersion: opts.skillVersion,
     scoreCards,
     candidateSummary,
   });
@@ -264,6 +282,7 @@ function generateAndSaveReport(opts: {
   const markdown = generateBatchMarkdownReport({
     batchId: opts.batchId,
     matrixName: opts.matrix.name,
+    skillVersion: opts.skillVersion,
     lock: loadLockFile(opts.lockPath),
     mainRuns: loaded.mainRuns,
     judgeReports: loaded.judgeReports,
@@ -274,7 +293,35 @@ function generateAndSaveReport(opts: {
 
   const reportPath = join(batchDir, "report.md");
   writeFileSync(reportPath, markdown, "utf8");
+  archiveBatchResults({
+    batchId: opts.batchId,
+    resultsDir: opts.resultsDir,
+    runsDir: opts.runsDir,
+    fallbackSkillVersion: opts.skillVersion,
+  });
   return reportPath;
+}
+
+function resolveArchiveSelector(
+  entries: readonly ArchiveEntrySummary[],
+  selector: string,
+): ArchiveEntrySummary {
+  const exact = entries.find(
+    (e) =>
+      `${e.runDate}/${e.skillVersionId}/${e.candidateId}` === selector ||
+      `${e.batchId}:${e.candidateId}` === selector ||
+      `${e.skillVersionId}:${e.candidateId}` === selector ||
+      e.archiveRelPath === selector,
+  );
+  if (exact) {
+    return exact;
+  }
+  const available = entries
+    .map((e) => `${e.runDate}/${e.skillVersionId}/${e.candidateId} (batch=${e.batchId})`)
+    .join("\n  - ");
+  throw new Error(
+    `Could not resolve archive selector '${selector}'. Available entries:\n  - ${available || "(none)"}`,
+  );
 }
 
 export async function main(argv: readonly string[]): Promise<void> {
@@ -300,6 +347,7 @@ export async function main(argv: readonly string[]): Promise<void> {
 
   const matrix = readJsonFile<MatrixConfig>(matrixPath);
   const targets = readJsonFile<TargetsConfig>(targetsConfigPath);
+  const skillVersion = captureSkillVersion({ repoRoot: REPO_ROOT });
 
   if (command === "prepare") {
     const targetIds = getTargetCsvFlag(flags, "targets");
@@ -335,6 +383,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       cacheDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter: getCsvFlag(flags, "candidates"),
       targetFilter: getTargetCsvFlag(flags, "targets"),
       concurrency: getIntFlag(flags, "concurrency", 2),
@@ -360,6 +409,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       batchId,
       runsDir,
       resultsDir,
+      skillVersion,
       judgeFilter: getCsvFlag(flags, "judges"),
       concurrency: getIntFlag(flags, "concurrency", 2),
     });
@@ -375,6 +425,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       fixturesDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter: getCsvFlag(flags, "candidates"),
     });
     console.log(`Completed run-reviewer batch=${batchId}: ${results.length} case result(s).`);
@@ -392,6 +443,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       cacheDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter: getCsvFlag(flags, "candidates"),
       targetFilter: getTargetCsvFlag(flags, "targets"),
     });
@@ -404,8 +456,51 @@ export async function main(argv: readonly string[]): Promise<void> {
     if (!batchId) {
       throw new Error("report requires --batch <id>");
     }
-    const reportPath = generateAndSaveReport({ batchId, matrix, lockPath, resultsDir });
-    console.log(`Generated report: ${reportPath}`);
+    const reportPath = generateAndSaveReport({
+      batchId,
+      matrix,
+      lockPath,
+      resultsDir,
+      runsDir,
+      skillVersion,
+    });
+    console.log(`Generated report and updated archive: ${reportPath}`);
+    return;
+  }
+
+  if (command === "archive") {
+    const batchId = getStringFlag(flags, "batch");
+    if (!batchId) {
+      throw new Error("archive requires --batch <id>");
+    }
+    const archived = archiveBatchResults({
+      batchId,
+      resultsDir,
+      runsDir,
+      fallbackSkillVersion: skillVersion,
+    });
+    console.log(`Archived batch=${batchId} (${archived.length} candidate entries):`);
+    for (const entry of archived) {
+      console.log(`  - ${entry.runDate}/${entry.skillVersionId}/${entry.candidateId}`);
+    }
+    return;
+  }
+
+  if (command === "compare") {
+    const baselineSel = getStringFlag(flags, "baseline");
+    const candidateSel = getStringFlag(flags, "candidate");
+    if (!baselineSel || !candidateSel) {
+      throw new Error("compare requires --baseline <selector> and --candidate <selector>");
+    }
+    const index = rebuildArchiveIndex(resultsDir);
+    const baseline = resolveArchiveSelector(index.entries, baselineSel);
+    const candidate = resolveArchiveSelector(index.entries, candidateSel);
+    const comparison = compareArchiveEntries(baseline, candidate);
+    if (getBoolFlag(flags, "json")) {
+      console.log(JSON.stringify(comparison, null, 2));
+    } else {
+      console.log(formatComparisonMarkdown(comparison));
+    }
     return;
   }
 
@@ -431,6 +526,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       cacheDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter,
       targetFilter,
       concurrency,
@@ -442,6 +538,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       batchId,
       runsDir,
       resultsDir,
+      skillVersion,
       judgeFilter: candidateFilter,
       concurrency,
     });
@@ -451,6 +548,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       fixturesDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter,
     });
     await runReaderBenchmark({
@@ -461,10 +559,18 @@ export async function main(argv: readonly string[]): Promise<void> {
       cacheDir,
       runsDir,
       resultsDir,
+      skillVersion,
       candidateFilter,
       targetFilter,
     });
-    const reportPath = generateAndSaveReport({ batchId, matrix, lockPath, resultsDir });
+    const reportPath = generateAndSaveReport({
+      batchId,
+      matrix,
+      lockPath,
+      resultsDir,
+      runsDir,
+      skillVersion,
+    });
     console.log(`Completed run-all batch=${batchId}. Report: ${reportPath}`);
     return;
   }

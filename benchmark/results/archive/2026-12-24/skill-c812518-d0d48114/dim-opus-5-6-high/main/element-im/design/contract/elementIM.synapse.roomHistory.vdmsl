@@ -1,0 +1,107 @@
+-- @title: Room History
+-- Keeps the state snapshots of one room readable while its expired history is being purged.
+-- Snapshot contents, layering depth and grace periods stay unspecified; deleting a whole room is outside this module.
+-- Hazard (synapse #18107, #20148): a purge removes a snapshot that a write in progress, a stored event or another
+-- snapshot still needs, or a failed write blocks the room for good.
+module elementIM_synapse_roomHistory
+imports
+  from room_authority
+    types EventId,
+  from stream_position
+    types Writer; Change
+exports
+  types
+    SnapshotId; struct Claim; struct Removal
+  operations
+    derive : stream_position`Change * SnapshotId * [SnapshotId] ==> ();
+    claim : stream_position`Change * SnapshotId ==> Claim;
+    attach : stream_position`Change * room_authority`EventId * SnapshotId ==> ();
+    anchorTo : set of room_authority`EventId ==> ();
+    release : stream_position`Change ==> ();
+    releaseAll : stream_position`Writer ==> ();
+    forget : room_authority`EventId ==> ();
+    remove : SnapshotId ==> Removal
+definitions
+types
+  SnapshotId = token;
+  Claim = <Claimed> | <Gone>;
+  Removal = <Removed> | <StillNeeded>;
+
+state Snapshots of
+  -- Each snapshot may be stored as a difference from another one.
+  bases : map SnapshotId to [SnapshotId]
+  behind : map room_authority`EventId to SnapshotId
+  -- Events whose snapshots make up the current state of the room.
+  anchors : set of room_authority`EventId
+  claims : map stream_position`Change to set of SnapshotId
+inv mk_Snapshots(bs, bh, an, cl) ==
+  rng bs subset dom bs union {nil} and
+  rng bh subset dom bs and
+  an subset dom bh and
+  dunion rng cl subset dom bs
+init s == s = mk_Snapshots({|->}, {|->}, {}, {|->})
+end
+
+functions
+  needed : map SnapshotId to [SnapshotId] * map room_authority`EventId to SnapshotId *
+           map stream_position`Change to set of SnapshotId * SnapshotId +> bool
+  needed(bs, bh, cl, s) == s in set rng bs or s in set rng bh or s in set dunion rng cl;
+
+  claimed : map stream_position`Change to set of SnapshotId * stream_position`Change +> set of SnapshotId
+  claimed(cl, c) == if c in set dom cl then cl(c) else {};
+
+operations
+  -- A new snapshot is held by the write that computed it until an event refers to it.
+  derive(c : stream_position`Change, s : SnapshotId, base : [SnapshotId])
+  ext wr bases, claims
+  pre s not in set dom bases and (base <> nil => base in set dom bases)
+  post bases = bases~ munion {s |-> base} and
+       claims = claims~ ++ {c |-> claimed(claims~, c) union {s}};
+
+  -- A write declares the snapshot it is about to build on, unless the purge got there first.
+  claim(c : stream_position`Change, s : SnapshotId) res : Claim
+  ext rd bases
+      wr claims
+  post if s in set dom bases
+       then res = <Claimed> and claims = claims~ ++ {c |-> claimed(claims~, c) union {s}}
+       else res = <Gone> and claims = claims~;
+
+  attach(c : stream_position`Change, e : room_authority`EventId, s : SnapshotId)
+  ext rd claims
+      wr behind
+  pre e not in set dom behind and s in set claimed(claims, c)
+  post behind = behind~ munion {e |-> s};
+
+  -- REQ-16: the events that the current state of the room rests on from now on.
+  anchorTo(es : set of room_authority`EventId)
+  ext rd behind
+      wr anchors
+  pre es <> {} and es subset dom behind
+  post anchors = es;
+
+  -- One write succeeded or was given up; other writes of the same writer keep their claims.
+  release(c : stream_position`Change)
+  ext wr claims
+  post claims = {c} <-: claims~;
+
+  -- A writer restarted: nothing it had in progress continues, and its claims must not outlive it.
+  releaseAll(w : stream_position`Writer)
+  ext wr claims
+  post claims = {c |-> claims~(c) | c in set dom claims~ & c.writer <> w};
+
+  -- REQ-16: purging takes old events, never one that the current state rests on.
+  forget(e : room_authority`EventId)
+  ext rd anchors
+      wr behind
+  pre e in set dom behind and anchors <> {} and e not in set anchors
+  post behind = {e} <-: behind~;
+
+  -- REQ-16: a snapshot goes only when no event, write or other snapshot needs it at that very moment.
+  remove(s : SnapshotId) res : Removal
+  ext rd behind, claims
+      wr bases
+  pre s in set dom bases
+  post (res = <Removed> and not needed(bases~, behind, claims, s) and bases = {s} <-: bases~) or
+       (res = <StillNeeded> and bases = bases~);
+
+end elementIM_synapse_roomHistory

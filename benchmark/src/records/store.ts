@@ -7,6 +7,7 @@ import type {
   MainRunRecord,
   ReaderCaseResult,
   ReviewerCaseResult,
+  SkillVersionSnapshot,
   TargetsLockFile,
 } from "../types";
 
@@ -22,6 +23,7 @@ export interface BatchRecords {
 export interface GenerateBatchReportOptions {
   readonly batchId: string;
   readonly matrixName: string;
+  readonly skillVersion?: SkillVersionSnapshot | null;
   readonly lock: TargetsLockFile | null;
   readonly mainRuns: readonly MainRunRecord[];
   readonly judgeReports: readonly JudgeReport[];
@@ -572,6 +574,35 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
 
   lines.push("## 8. Reproducibility Metadata");
   lines.push("");
+  const effectiveSkill =
+    opts.skillVersion ??
+    opts.mainRuns.find((r) => r.skillVersion !== undefined)?.skillVersion ??
+    opts.reviewerResults.find((r) => r.skillVersion !== undefined)?.skillVersion ??
+    opts.readerResults.find((r) => r.skillVersion !== undefined)?.skillVersion ??
+    null;
+  if (effectiveSkill !== null) {
+    lines.push("### SSoT Skill Version");
+    lines.push("");
+    lines.push(
+      renderTable(
+        ["Field", "Value"],
+        [
+          ["Skill Version ID", `\`${effectiveSkill.skillVersionId}\``],
+          ["Skills Last Commit", `\`${effectiveSkill.skillsLastCommit}\``],
+          ["Repo Skills Tree SHA", `\`${effectiveSkill.repoSkillsTreeSha}\``],
+          ["Installed Markdown Hash", `\`${effectiveSkill.installedMarkdownHash.slice(0, 16)}\``],
+          ["Managed Skill Docs", String(effectiveSkill.installedMarkdownCount)],
+          [
+            "Repo == Installed",
+            effectiveSkill.repoMatchesInstalled
+              ? "yes"
+              : `no (${effectiveSkill.driftedFiles.join(", ")})`,
+          ],
+        ],
+      ),
+    );
+    lines.push("");
+  }
   lines.push("### Pinned Target Snapshots");
   lines.push("");
   if (opts.lock !== null) {

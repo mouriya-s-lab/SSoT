@@ -1,0 +1,36 @@
+- REQ-1 a Matrix homeserver should not be hosted on a domain hosting other web applications. This especially applies to sharing the domain with Matrix web clients and other sensitive applications like webmail.
+  - all: structure
+- REQ-2 Under **no circumstances** should the replication listener be exposed to the public internet; replication traffic is: * always unencrypted * unauthenticated, unless …… is configured
+  - all: structure
+- REQ-3 Endpoints for administering your Synapse instance …… require authentication through an access token of an admin user. However as access to these endpoints grants the caller a lot of power, we do not recommend exposing them to the public internet without good reason.
+  - "require authentication through an access token of an admin user": code
+  - "we do not recommend exposing them to the public internet without good reason": structure
+- REQ-4 …… users must verify new logins (eg. with another device / their recovery key).
+  - all: contract
+- REQ-5 all identity server functions are optional and you are prompted to agree to terms before data is sent to the identity server.
+  - all: code
+- REQ-6 You have enabled open registration without any verification. This is a known vector for spam and abuse. If you would like to allow public registration, please consider adding email, captcha, or token-based verification.
+  - all: code
+- REQ-7 Passes authorization rules based on the event's auth events, otherwise it is rejected. Passes authorization rules based on the state before the event, otherwise it is rejected.
+  - all: theory, contract
+- REQ-8 If there are entries which were themselves rejected under the checks performed on receipt of a PDU, reject.
+  - all: contract
+- REQ-9 Do not send or receive messages to/from devices that are not properly verified. Users with unverified devices will not receive your messages at all on those devices, and if they send messages, you will not be able to read them, but you will be aware that a message exists.
+  - "Do not send or receive messages to/from devices that are not properly verified.": contract
+  - "Users with unverified devices will not receive your messages at all on those devices, and if they send messages, you will not be able to read them, but you will be aware that a message exists.": code
+- REQ-10 The fallback key is not deleted once used, but should be replaced when additional one-time keys are being uploaded. There can only be at most one key per algorithm uploaded, and the server will only persist one key per algorithm.
+  - all: contract
+- REQ-11 users can see other users' master and self-signing keys, but can only see their own user-signing keys
+  - all: contract
+- REQ-12 Store a dehydrated device for a user, optionally storing the keys associated with it as well. If the user had a previous dehydrated device, it is removed.
+  - all: contract
+- REQ-13 Approvals are only ever remembered on this device. Anything the homeserver could write, such as account data or who a widget claims to have been added by, is not trusted. Approvals are remembered for where the widget is used and the URL it loads, never for its ID, as widget IDs are picked by whoever adds the widget.
+  - all: contract
+- REQ-14 The edited widget must not inherit the permission given to its previous version, so permission is checked again before anything is loaded.
+  - all: contract
+- REQ-15 Only the integration manager's own …… may make requests. Checking its origin alone is not enough: any other frame from the same origin, such as a widget or a frame nested in one, would also pass. The integration manager may only act on the room it was opened for
+  - all: contract, behavior
+- REQ-16 The homeserver can change the room's history visibility while the dialog is open, …… So check, …… that the user was warned if history will be shared, and otherwise ask again, now with the warning.
+  - all: contract, behavior
+- REQ-17 Element itself, and anything bundled with it such as Element Call, is trusted. The configured Jitsi server is trusted when it is embedded by our Jitsi wrapper. Any other origin is asked about the camera and microphone ……, and refused everything else.
+  - all: code

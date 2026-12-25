@@ -9,7 +9,13 @@ import {
   type ReviewerMaterialPaths,
 } from "../prompts/reviewer-bench";
 import { appendLedger, saveBatchArtifact } from "../records/store";
-import type { MatrixConfig, ReviewerCaseResult, ReviewerCaseSpec } from "../types";
+import type {
+  MatrixConfig,
+  ReviewerCaseResult,
+  ReviewerCaseSpec,
+  SkillVersionSnapshot,
+} from "../types";
+import { isoDateOf } from "../versioning/skill-version";
 
 export interface ReviewerBenchmarkOptions {
   readonly matrix: MatrixConfig;
@@ -17,6 +23,7 @@ export interface ReviewerBenchmarkOptions {
   readonly fixturesDir: string;
   readonly runsDir: string;
   readonly resultsDir: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly candidateFilter?: readonly string[];
 }
 
@@ -390,6 +397,8 @@ export async function runReviewerBenchmark(
       const result: ReviewerCaseResult = {
         caseId: caseSpec.id,
         candidateId: candidate.id,
+        runDate: isoDateOf(),
+        skillVersion: opts.skillVersion,
         status: harnessRes.status,
         error: harnessRes.error,
         writeViolation,

@@ -9,12 +9,14 @@ import type {
   CandidateSpec,
   MainRunRecord,
   MatrixConfig,
+  SkillVersionSnapshot,
   SSoTGateReport,
   TargetId,
   TargetSpec,
   TargetsConfig,
   TargetsLockFile,
 } from "../types";
+import { isoDateOf } from "../versioning/skill-version";
 
 export interface MainBenchmarkOptions {
   readonly matrix: MatrixConfig;
@@ -24,6 +26,7 @@ export interface MainBenchmarkOptions {
   readonly cacheDir: string;
   readonly runsDir: string;
   readonly resultsDir: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly candidateFilter?: readonly string[];
   readonly targetFilter?: readonly TargetId[];
   readonly concurrency?: number;
@@ -240,6 +243,8 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       track: "main",
       runId,
       batchId: opts.batchId,
+      runDate: isoDateOf(startedAt),
+      skillVersion: opts.skillVersion,
       startedAt,
       finishedAt: new Date().toISOString(),
       targetId: target.id,

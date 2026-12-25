@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalogAndDeps",
+  "items": {
+    "field:deps": {
+      "version": "sha256:ef7c60d7e404fa96",
+      "title": "对象依赖关系集合",
+      "description": "记录全部已生效的同目录对象依赖边。"
+    },
+    "field:entries": {
+      "version": "sha256:0e392207e8065a76",
+      "title": "已登记对象目录表",
+      "description": "记录每个已创建对象标识对应的所属目录标识。"
+    },
+    "field:owners": {
+      "version": "sha256:03dca0c5fb760a51",
+      "title": "对象归属关系表",
+      "description": "记录被归属对象到其所属主对象之间的单层归属映射。"
+    },
+    "inv:state": {
+      "version": "sha256:c752e281df6f5750",
+      "title": "同目录依赖与单层无环归属数据一致性规则",
+      "description": "所有归属关系的双方和所有依赖关系的双方都必须是已登记对象且位于同一目录；一个对象不能既充当被归属对象又拥有其他对象，从而杜绝跨目录依赖与多层传递归属（REQ-15、REQ-16）。"
+    },
+    "module": {
+      "version": "sha256:a84cbaee5a147770",
+      "title": "多版本目录与对象依赖模块业务规则",
+      "summary": "管理数据库目录中的对象登记、同目录依赖边界与单层无环归属关系（REQ-15、REQ-16）。"
+    },
+    "op:assignOwner": {
+      "version": "sha256:151103f99f64c79b",
+      "title": "指定对象归属关系",
+      "description": "调用前提：被归属对象与所属对象均已登记。结果承诺：若两对象分属不同目录，返回跨目录被拒绝并保持原状；若两对象相同、所属对象本身已被其他对象拥有、被归属对象已经拥有其他对象，或被归属对象已归属于另一不同对象，则返回归属冲突被拒绝并保持原状；其余情况建立归属关系并返回已生效（REQ-16）。"
+    },
+    "op:createEntry": {
+      "version": "sha256:c6a8ab450e168fb8",
+      "title": "登记目录对象",
+      "description": "调用前提：目标对象尚未在目录中登记。结果承诺：将该对象登记到指定目录下。"
+    },
+    "op:registerDependency": {
+      "version": "sha256:0be3c41776619371",
+      "title": "登记对象依赖关系",
+      "description": "调用前提：依赖方与目标对象均已登记且不是同一对象。结果承诺：若两对象分属不同目录，则拒绝登记并保持现有依赖不变；若同属一个目录，则新增该依赖边并返回已生效（REQ-15）。"
+    },
+    "state:CatalogState": {
+      "version": "sha256:e5518a47e74bd74d",
+      "title": "目录与依赖状态",
+      "description": "保存全部已登记对象及其所属目录、对象归属映射以及对象间依赖关系集合的模块数据。"
+    },
+    "type:CatalogId": {
+      "version": "sha256:d7097465bd8cca68",
+      "title": "目录标识",
+      "description": "区分不同数据库目录的未限定格式的值。"
+    },
+    "type:DepEdge": {
+      "version": "sha256:b036e7a81a0932ee",
+      "title": "对象依赖边",
+      "description": "表示依赖方对象指向被依赖目标对象的有向关系；对象不能依赖自身。"
+    },
+    "type:DepResult": {
+      "version": "sha256:83f7568e56cfd8e8",
+      "title": "依赖登记结果",
+      "description": "登记对象依赖关系后的执行结果，包括已生效与跨目录被拒绝两种固定枚举项（REQ-15）。",
+      "quotes": {
+        "Applied": "已生效",
+        "CrossCatalogRejected": "跨目录被拒绝"
+      }
+    },
+    "type:ObjId": {
+      "version": "sha256:7ed0fa33eae401dd",
+      "title": "目录对象标识",
+      "description": "标识目录中表、视图、索引等对象的未限定格式的值。"
+    },
+    "type:OwnerResult": {
+      "version": "sha256:807a0a9be67eb628",
+      "title": "归属指定结果",
+      "description": "为对象指定所属对象后的执行结果，包括已生效、跨目录被拒绝与归属冲突被拒绝三种固定枚举项（REQ-16）。",
+      "quotes": {
+        "Applied": "已生效",
+        "CrossCatalogRejected": "跨目录被拒绝",
+        "OwnershipRejected": "归属冲突被拒绝"
+      }
+    }
+  }
+}

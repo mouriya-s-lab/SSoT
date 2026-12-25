@@ -1,0 +1,53 @@
+-- @title: Federation Inbound
+-- Keeps what other homeservers deliver until it has been judged, including while a join is still in progress.
+-- Sender signatures and content hashes are checked by trusted primitives before anything reaches this module.
+-- An event identifier fixes the content and the room of the event.
+module elementIM_synapse_federationInbound
+imports
+  from elementIM_synapse_eventAuthority
+    types RoomId,
+  from room_authority
+    types EventId; Event
+exports
+  types
+    struct Receipt; struct Staged
+  operations
+    expectRoom : elementIM_synapse_eventAuthority`RoomId ==> ();
+    receive : elementIM_synapse_eventAuthority`RoomId * room_authority`Event ==> Receipt;
+    settle : room_authority`EventId ==> ()
+definitions
+types
+  -- Either reply tells the sending homeserver that it need not deliver the event again.
+  Receipt = <Kept> | <NotOurRoom>;
+  Staged ::
+    room : elementIM_synapse_eventAuthority`RoomId
+    event : room_authority`Event;
+
+state Intake of
+  expected : set of elementIM_synapse_eventAuthority`RoomId
+  inbox : map room_authority`EventId to Staged
+inv mk_Intake(rs, ib) == forall i in set dom ib & ib(i).room in set rs and ib(i).event.id = i
+init s == s = mk_Intake({}, {|->})
+end
+
+operations
+  -- From here on events of the room are kept, whether or not the join has completed.
+  expectRoom(r : elementIM_synapse_eventAuthority`RoomId)
+  ext wr expected
+  post expected = expected~ union {r};
+
+  -- Hazard (synapse #20383, #17127): the sender is told that an event arrived, yet a join in progress or a failure
+  -- between processes makes it vanish until a later event happens to refer to it.
+  receive(r : elementIM_synapse_eventAuthority`RoomId, e : room_authority`Event) res : Receipt
+  ext rd expected
+      wr inbox
+  post if r in set expected
+       then res = <Kept> and inbox = {e.id |-> mk_Staged(r, e)} ++ inbox~
+       else res = <NotOurRoom> and inbox = inbox~;
+
+  settle(i : room_authority`EventId)
+  ext wr inbox
+  pre i in set dom inbox
+  post inbox = {i} <-: inbox~;
+
+end elementIM_synapse_federationInbound

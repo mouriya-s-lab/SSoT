@@ -4,6 +4,29 @@ export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 
 export type TrackKind = "main" | "reviewer" | "reader";
 
+export interface SkillVersionSnapshot {
+  readonly skillVersionId: string;
+  readonly capturedAt: string;
+  readonly repoCommit: string;
+  readonly skillsLastCommit: string;
+  readonly repoSkillsTreeSha: string;
+  readonly installedSkillsDir: string;
+  readonly installedMarkdownHash: string;
+  readonly installedMarkdownCount: number;
+  readonly repoMatchesInstalled: boolean;
+  readonly driftedFiles: readonly string[];
+  readonly fileHashes: Record<string, string>;
+}
+
+export interface SkillVersionDiff {
+  readonly baselineId: string;
+  readonly candidateId: string;
+  readonly addedFiles: readonly string[];
+  readonly removedFiles: readonly string[];
+  readonly modifiedFiles: readonly string[];
+  readonly unchangedCount: number;
+}
+
 export type TargetId = "duckdb" | "element-im";
 
 export type GatewayApiFormat = "anthropic" | "openai-chat" | "openai-responses" | "gemini";
@@ -239,6 +262,8 @@ export interface JudgeReport {
   readonly producerCandidateId: string;
   readonly judgeCandidateId: string;
   readonly evaluatedAt: string;
+  readonly runDate?: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly status: ExecutionStatus;
   readonly error: string | null;
   readonly dimensions: {
@@ -261,6 +286,8 @@ export interface MainRunRecord {
   readonly track: "main";
   readonly runId: string;
   readonly batchId: string;
+  readonly runDate?: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly startedAt: string;
   readonly finishedAt: string;
   readonly targetId: TargetId;
@@ -324,6 +351,8 @@ export interface ReviewerCaseSpec {
 export interface ReviewerCaseResult {
   readonly caseId: string;
   readonly candidateId: string;
+  readonly runDate?: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly status: ExecutionStatus;
   readonly error: string | null;
   readonly writeViolation: boolean;
@@ -341,9 +370,76 @@ export interface ReviewerCaseResult {
   readonly telemetry: HarnessTelemetry;
 }
 
+export interface ArchiveEntrySummary {
+  readonly schemaVersion: 1;
+  readonly runDate: string;
+  readonly batchId: string;
+  readonly skillVersionId: string;
+  readonly skillVersion: SkillVersionSnapshot;
+  readonly candidateId: string;
+  readonly candidateLabel: string;
+  readonly harness: HarnessKind;
+  readonly modelId: string;
+  readonly effort: EffortLevel;
+  readonly archiveRelPath: string;
+  readonly archivedAt: string;
+  readonly mainTargets: Record<
+    string,
+    {
+      readonly runId: string;
+      readonly status: ExecutionStatus;
+      readonly d1Score: number;
+      readonly allJudgeMean: number | null;
+      readonly peerJudgeMean: number | null;
+      readonly finalScore: number;
+      readonly peerFinalScore: number | null;
+      readonly selfPreferenceDelta: number | null;
+      readonly checkVerdict: string;
+      readonly explainFresh: number;
+      readonly explainMissing: number;
+      readonly jargonHits: number;
+      readonly carrierCounts: CarrierCounts | null;
+      readonly wallMs: number;
+      readonly costUsd: number | null;
+      readonly designRelPath: string | null;
+    }
+  >;
+  readonly mainMeanFinalScore: number | null;
+  readonly mainMeanPeerFinalScore: number | null;
+  readonly reviewerMeanScore: number | null;
+  readonly reviewerCaseCount: number;
+  readonly readerMeanScore: number | null;
+  readonly readerCaseCount: number;
+}
+
+export interface ArchiveIndex {
+  readonly schemaVersion: 1;
+  readonly generatedAt: string;
+  readonly entries: readonly ArchiveEntrySummary[];
+}
+
+export interface ComparisonDeltaRow {
+  readonly label: string;
+  readonly baseline: number | null;
+  readonly candidate: number | null;
+  readonly delta: number | null;
+}
+
+export interface EvaluationComparison {
+  readonly schemaVersion: 1;
+  readonly mode: "skill-evolution" | "model-comparison" | "cross-matrix";
+  readonly baseline: ArchiveEntrySummary;
+  readonly candidate: ArchiveEntrySummary;
+  readonly skillDiff: SkillVersionDiff;
+  readonly metrics: readonly ComparisonDeltaRow[];
+  readonly perTargetMetrics: Record<string, readonly ComparisonDeltaRow[]>;
+}
+
 export interface ReaderCaseResult {
   readonly targetId: TargetId;
   readonly candidateId: string;
+  readonly runDate?: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly status: ExecutionStatus;
   readonly error: string | null;
   readonly writeViolation: boolean;
@@ -356,4 +452,69 @@ export interface ReaderCaseResult {
   readonly totalScore: number;
   readonly rawOutputPath: string;
   readonly telemetry: HarnessTelemetry;
+}
+
+export interface ArchiveEntrySummary {
+  readonly schemaVersion: 1;
+  readonly runDate: string;
+  readonly batchId: string;
+  readonly skillVersionId: string;
+  readonly skillVersion: SkillVersionSnapshot;
+  readonly candidateId: string;
+  readonly candidateLabel: string;
+  readonly harness: HarnessKind;
+  readonly modelId: string;
+  readonly effort: EffortLevel;
+  readonly archiveRelPath: string;
+  readonly archivedAt: string;
+  readonly mainTargets: Record<
+    string,
+    {
+      readonly runId: string;
+      readonly status: ExecutionStatus;
+      readonly d1Score: number;
+      readonly allJudgeMean: number | null;
+      readonly peerJudgeMean: number | null;
+      readonly finalScore: number;
+      readonly peerFinalScore: number | null;
+      readonly selfPreferenceDelta: number | null;
+      readonly checkVerdict: string;
+      readonly explainFresh: number;
+      readonly explainMissing: number;
+      readonly jargonHits: number;
+      readonly carrierCounts: CarrierCounts | null;
+      readonly wallMs: number;
+      readonly costUsd: number | null;
+      readonly designRelPath: string | null;
+    }
+  >;
+  readonly mainMeanFinalScore: number | null;
+  readonly mainMeanPeerFinalScore: number | null;
+  readonly reviewerMeanScore: number | null;
+  readonly reviewerCaseCount: number;
+  readonly readerMeanScore: number | null;
+  readonly readerCaseCount: number;
+}
+
+export interface ArchiveIndex {
+  readonly schemaVersion: 1;
+  readonly generatedAt: string;
+  readonly entries: readonly ArchiveEntrySummary[];
+}
+
+export interface ComparisonDeltaRow {
+  readonly label: string;
+  readonly baseline: number | null;
+  readonly candidate: number | null;
+  readonly delta: number | null;
+}
+
+export interface EvaluationComparison {
+  readonly schemaVersion: 1;
+  readonly mode: "skill-evolution" | "model-comparison" | "cross-matrix";
+  readonly baseline: ArchiveEntrySummary;
+  readonly candidate: ArchiveEntrySummary;
+  readonly skillDiff: SkillVersionDiff;
+  readonly metrics: readonly ComparisonDeltaRow[];
+  readonly perTargetMetrics: Record<string, readonly ComparisonDeltaRow[]>;
 }

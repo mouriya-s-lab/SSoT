@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_mvccCoordinator",
+  "items": {
+    "field:durableCeiling": {
+      "version": "sha256:07d324ae474d14dc",
+      "title": "已持久化提交上限",
+      "description": "已确认落盘且对新快照可见的最大提交时间戳（REQ-14）。"
+    },
+    "field:nextCommitTs": {
+      "version": "sha256:4ae915ace3c3a5c5",
+      "title": "最新提交时间戳",
+      "description": "协调器当前已分配的最大提交时间戳，包含尚未推进至已持久化上限的提交。"
+    },
+    "field:txs": {
+      "version": "sha256:284a5f372e919fb9",
+      "title": "事务总表",
+      "description": "按事务标识索引的全部活跃、已提交与已中止事务记录。"
+    },
+    "inv:state": {
+      "version": "sha256:34b267b84ba48398",
+      "title": "快照持久化边界数据一致性规则",
+      "description": "已持久化提交上限不得超过最新提交时间戳；每个活跃事务的快照起始时间与快照记录的已持久化上限均不得超过全局已持久化提交上限；每个已提交事务的提交时间戳均不得超过最新提交时间戳（REQ-14）。"
+    },
+    "module": {
+      "version": "sha256:ce3ca053e8dbc542",
+      "title": "多版本事务协调器模块业务规则",
+      "summary": "维护已持久化提交上限、事务快照起点、单事务内数据库别名绑定稳定性以及多连接共享与继承事务的离开表决规则（REQ-12、REQ-13、REQ-14）。"
+    },
+    "op:advanceDurableCeiling": {
+      "version": "sha256:a4ee6ecbef451a57",
+      "title": "推进已持久化提交上限",
+      "description": "调用前提：目标时间戳不低于当前已持久化提交上限且不超过最新提交时间戳。结果承诺：将全局已持久化提交上限推进至目标时间戳，使后续新开启的事务快照能够看到这些已落盘提交（REQ-14）。"
+    },
+    "op:beginTx": {
+      "version": "sha256:1a89577139f80bf5",
+      "title": "开启新事务",
+      "description": "调用前提：该事务标识尚未被使用。结果承诺：以当前已持久化提交上限作为快照起始时间与持久化上限创建活跃事务，并将发起连接登记为唯一的直接参与连接（REQ-14）。"
+    },
+    "op:bindDbAlias": {
+      "version": "sha256:21cc4ed1e08d10c7",
+      "title": "事务内绑定数据库别名",
+      "description": "调用前提：目标事务处于活跃状态。结果承诺：若该别名在本事务中已绑定到另一不同的数据库句柄，则返回别名句柄冲突且不改变状态；否则将该别名绑定到目标句柄并返回绑定成功（REQ-12）。"
+    },
+    "op:inheritTx": {
+      "version": "sha256:e79a7198d819df96",
+      "title": "继承活跃事务",
+      "description": "调用前提：目标事务处于活跃状态且该连接尚未参与其中。结果承诺：将该连接以继承参与连接身份绑定到事务，其关闭前会阻止事务提交（REQ-13）。"
+    },
+    "op:joinTx": {
+      "version": "sha256:6186c601658d5b6a",
+      "title": "加入共享事务",
+      "description": "调用前提：目标事务处于活跃状态且该连接尚未参与其中。结果承诺：将该连接以直接参与连接身份加入事务，具备提交或回滚表决权（REQ-13）。"
+    },
+    "op:leaveTx": {
+      "version": "sha256:dd9752474b4847e9",
+      "title": "连接离开事务并结算表决",
+      "description": "调用前提：目标事务处于活跃状态且该连接正参与其中。结果承诺：若离开的是继承参与连接，仅将其移出参与者列表，事务保持活跃；若离开的是直接参与连接，将其回滚意愿并入记录——若仍有其他直接参与连接留守，则事务保持活跃；若它是最后一个直接参与连接，且仍有继承参与连接未关闭或累计存在回滚表决，则强制将事务置为已回滚中止；唯有在全部参与者清空且无人投票回滚时，递增提交时间戳并将事务置为已提交（REQ-13）。"
+    },
+    "state:TxCoordinatorState": {
+      "version": "sha256:146c5a295acbe88e",
+      "title": "事务协调器状态",
+      "description": "维护已持久化提交上限、最新已分配提交时间戳以及全部事务记录的模块数据。"
+    },
+    "type:AbortedTx": {
+      "version": "sha256:1a0332d3f06a832f",
+      "title": "已中止事务记录",
+      "description": "标识事务已回滚中止的固定枚举项。",
+      "quotes": {
+        "Aborted": "已回滚中止"
+      }
+    },
+    "type:ActiveTx": {
+      "version": "sha256:b94dbddf5cab8c9b",
+      "title": "活跃事务记录",
+      "description": "保存活跃事务的快照边界、所有参与连接及其角色、是否已有回滚表决，以及本事务内已绑定的数据库别名对照表；取值规则要求活跃事务中至少存在一个直接参与连接。"
+    },
+    "type:BindOutcome": {
+      "version": "sha256:ef1c67832fedbe1a",
+      "title": "事务内别名绑定结果",
+      "description": "事务内将数据库别名绑定到具体数据库句柄的结果，包括绑定成功与别名句柄冲突（REQ-12）。",
+      "quotes": {
+        "Bound": "绑定成功",
+        "AliasHandleConflict": "别名句柄冲突"
+      }
+    },
+    "type:CommittedTx": {
+      "version": "sha256:c3340eed9c787bee",
+      "title": "已提交事务记录",
+      "description": "记录成功提交的事务分配到的提交时间戳。"
+    },
+    "type:ConnId": {
+      "version": "sha256:2d56e5dcfdca12b4",
+      "title": "连接标识",
+      "description": "区分参与同一事务的不同数据库连接的未限定格式的值。"
+    },
+    "type:LeaveOutcome": {
+      "version": "sha256:89da3c2139dac888",
+      "title": "离开事务结算结果",
+      "description": "参与连接离开后事务的当前去向，包括保持活跃、已提交或已回滚（REQ-13）。",
+      "quotes": {
+        "StillActive": "保持活跃",
+        "Committed": "已提交",
+        "RolledBack": "已回滚"
+      }
+    },
+    "type:LeaveVote": {
+      "version": "sha256:fa00880ed0cd837e",
+      "title": "离开事务表决意见",
+      "description": "参与连接离开事务时提交的意愿，包括赞成提交与要求回滚（REQ-13）。",
+      "quotes": {
+        "VoteCommit": "赞成提交",
+        "VoteRollback": "要求回滚"
+      }
+    },
+    "type:PeerRole": {
+      "version": "sha256:edce696185a7bd39",
+      "title": "事务参与角色",
+      "description": "区分直接参与事务并具表决权的连接与继承该事务的连接（REQ-13）。",
+      "quotes": {
+        "Direct": "直接参与连接",
+        "Inherited": "继承参与连接"
+      }
+    },
+    "type:TxId": {
+      "version": "sha256:8c6241634126cd8b",
+      "title": "事务标识",
+      "description": "区分不同事务的未限定格式的值。"
+    },
+    "type:TxRecord": {
+      "version": "sha256:204e9080a953ef2b",
+      "title": "事务状态记录",
+      "description": "多选一类型，表示事务处于活跃、已提交或已中止三种生命周期阶段之一。"
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transactions",
+  "items": {
+    "field:availability": {
+      "version": "sha256:31064210ab1ad2c1",
+      "title": "可用状态",
+      "description": "数据库当前处于运行中还是已停止；停止后不再开始新事务，也不再接纳或确认提交（REQ-10）。"
+    },
+    "field:durableBefore": {
+      "version": "sha256:29fb7b9675453f68",
+      "title": "落盘界限",
+      "description": "次序排在该界限之前的已接纳提交，在崩溃后都会保留；界限本身的位置不包含在内，且界限只会前进（REQ-3）。"
+    },
+    "field:history": {
+      "version": "sha256:f6c76ee57afaa29a",
+      "title": "已接纳的提交",
+      "description": "按提交次序号记录每个已接纳提交的快照界限、读取过的数据项和写入过的数据项。"
+    },
+    "field:running": {
+      "version": "sha256:1953187596c34119",
+      "title": "进行中的事务",
+      "description": "每个进行中的事务及其快照界限，事务只能看到次序排在该界限之前的提交和自己的写入。"
+    },
+    "inv:state": {
+      "version": "sha256:cfdd82536c8cbd6e",
+      "title": "事务台账一致性规则",
+      "description": "任何进行中事务的快照界限都不超过落盘界限；全部已接纳的提交必须符合提交准入规则，可以在同一个数据库中并存。"
+    },
+    "module": {
+      "version": "sha256:b0ce3d7033ba6729",
+      "title": "事务管理规则",
+      "summary": "为事务发放快照、排定提交次序，并给出旧版本可以回收到哪里。规则只约定提交次序、先落盘后可见以及能否接纳提交；拒绝提交的具体原因和调度方式不作规定（REQ-3、REQ-4、REQ-5、REQ-8、REQ-10、REQ-11、REQ-18）。"
+    },
+    "op:acknowledge": {
+      "version": "sha256:fb7d070e1030d9f3",
+      "title": "确认提交已落盘",
+      "description": "提交落盘后，把落盘界限推进到覆盖该提交；界限已经覆盖时保持不变，绝不后退。若更早的提交尚无定论，则不能越过它先行确认（REQ-3、REQ-5）。"
+    },
+    "op:admit": {
+      "version": "sha256:7c6098b9a7257b96",
+      "title": "接纳或拒绝提交",
+      "description": "根据事务读写过的数据项决定是否接纳提交。只有它能与先前所有已接纳的提交并存时，才获得一个更靠后的提交次序号；被拒绝的事务直接结束，不留下任何提交记录（REQ-8、REQ-18）。"
+    },
+    "op:begin": {
+      "version": "sha256:98f27b425e27d3eb",
+      "title": "开始事务",
+      "description": "数据库运行中且该事务尚未开始时，为它发放快照。快照止于当前落盘界限，因此看不到尚未落盘的提交（REQ-3、REQ-4）。数据库停止后能否继续读取，此处不作承诺。"
+    },
+    "op:finish": {
+      "version": "sha256:88a21ca7fbc2cd4e",
+      "title": "结束事务",
+      "description": "把事务从进行中的事务里移除，它的快照不再影响旧版本回收。"
+    },
+    "op:horizon": {
+      "version": "sha256:c51db62162984555",
+      "title": "查询旧版本回收界限",
+      "description": "返回一个不高于落盘界限、也不高于任何进行中事务快照界限的位置；现有和将来的快照界限都不会低于它。允许返回更保守的位置，由实现选择（REQ-11）。"
+    },
+    "op:reopen": {
+      "version": "sha256:990b37dbb08c243c",
+      "title": "重新打开数据库",
+      "description": "只保留本次恢复出的提交，清空进行中的事务并恢复运行。落盘界限之前的提交必须全部恢复；打开后落盘界限不后退，且覆盖全部恢复出的提交，使新快照都能看到它们（REQ-3）。"
+    },
+    "op:stop": {
+      "version": "sha256:c41049b6e87fa9f2",
+      "title": "停止数据库",
+      "description": "失败无法撤销时停止数据库；重新打开之前，不再接纳或确认任何提交（REQ-10）。"
+    },
+    "op:withdraw": {
+      "version": "sha256:73b8526f8018d531",
+      "title": "撤下失败的提交",
+      "description": "把失败的提交从提交次序中移除。只有尚未被落盘界限覆盖的提交才能撤下，因此从未有快照包含过它（REQ-10）。"
+    },
+    "state:Ledger": {
+      "version": "sha256:bd07c9f9f4e84765",
+      "title": "事务台账",
+      "description": "记录数据库可用状态、落盘界限、进行中的事务以及已接纳的提交。"
+    },
+    "type:Availability": {
+      "version": "sha256:1955400437ac90c5",
+      "title": "数据库可用状态",
+      "description": "数据库当前是正常运行，还是因无法挽回的失败而停止服务。",
+      "quotes": {
+        "Running": "运行中",
+        "Stopped": "已停止"
+      }
+    },
+    "type:Refused": {
+      "version": "sha256:61d1b37534a5ef0e",
+      "title": "提交被拒绝",
+      "description": "事务申请提交但未被接纳时得到的答复。",
+      "quotes": {
+        "Refused": "已拒绝"
+      }
+    }
+  }
+}

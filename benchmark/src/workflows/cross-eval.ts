@@ -11,11 +11,13 @@ import type {
   JudgeReport,
   MainRunRecord,
   MatrixConfig,
+  SkillVersionSnapshot,
   SSoTGateReport,
   TargetId,
   TargetSpec,
   TargetsConfig,
 } from "../types";
+import { isoDateOf } from "../versioning/skill-version";
 
 export interface CrossEvalOptions {
   readonly matrix: MatrixConfig;
@@ -24,6 +26,7 @@ export interface CrossEvalOptions {
   readonly batchId: string;
   readonly runsDir: string;
   readonly resultsDir: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly judgeFilter?: readonly string[];
   readonly concurrency?: number;
 }
@@ -416,6 +419,8 @@ export async function runCrossEvaluation(opts: CrossEvalOptions): Promise<JudgeR
       parsed = parseJudgeJson(retryResult.assistantText);
     }
 
+    const evaluatedAt = new Date().toISOString();
+    const effectiveSkillVersion = bundle.run.skillVersion ?? opts.skillVersion;
     const report: JudgeReport = parsed.ok
       ? {
           schemaVersion: 1,
@@ -425,7 +430,9 @@ export async function runCrossEvaluation(opts: CrossEvalOptions): Promise<JudgeR
           producerRunId: bundle.run.runId,
           producerCandidateId: bundle.run.candidateId,
           judgeCandidateId: judge.id,
-          evaluatedAt: new Date().toISOString(),
+          evaluatedAt,
+          runDate: bundle.run.runDate ?? isoDateOf(evaluatedAt),
+          skillVersion: effectiveSkillVersion,
           status: finalStatus,
           error: finalError,
           dimensions: parsed.data.dimensions,
@@ -444,7 +451,9 @@ export async function runCrossEvaluation(opts: CrossEvalOptions): Promise<JudgeR
           producerRunId: bundle.run.runId,
           producerCandidateId: bundle.run.candidateId,
           judgeCandidateId: judge.id,
-          evaluatedAt: new Date().toISOString(),
+          evaluatedAt,
+          runDate: bundle.run.runDate ?? isoDateOf(evaluatedAt),
+          skillVersion: effectiveSkillVersion,
           status: finalStatus === "timeout" ? "timeout" : "failed",
           error: finalError
             ? `${finalError}; JSON parse error: ${parsed.error}`

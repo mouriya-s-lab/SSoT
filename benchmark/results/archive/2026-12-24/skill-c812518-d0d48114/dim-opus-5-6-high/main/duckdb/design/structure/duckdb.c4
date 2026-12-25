@@ -1,0 +1,253 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  analyst = actor 'Data Analyst' {
+    description '在命令行中交互执行分析型 SQL 的数据分析人员'
+  }
+
+  hostApp = system 'Host Application' {
+    #external
+    description '把 DuckDB 嵌入自身进程并决定执行哪些 SQL 的应用程序'
+  }
+
+  duckdb = system 'DuckDB' {
+    description '以进程内库的形式执行分析型 SQL，并保证本地数据库事务与持久化的关系数据库，可选挂载湖仓'
+
+    shell = container 'Command-Line Shell' {
+      technology 'Command-line program'
+      description '把引擎载入自身进程，供人逐条输入 SQL 并查看结果'
+    }
+
+    engine = container 'Database Engine' {
+      technology 'In-process library'
+      description '载入调用方进程后执行 SQL，管理事务、检查点与崩溃恢复，并可读写湖仓'
+
+      session = component 'Database Session' {
+        description '打开、挂载与关闭数据库，并接收调用方提交的 SQL'
+        metadata {
+          group 'SQL execution'
+        }
+      }
+      query = component 'Query Processing' {
+        description '把 SQL 解析、优化并执行为对表、目录与外部数据的读写'
+        metadata {
+          group 'SQL execution'
+        }
+      }
+      memory = component 'Memory Manager' {
+        description '控制查询内存用量，并把放不下的中间数据溢写到磁盘'
+        metadata {
+          group 'SQL execution'
+        }
+      }
+      connectors = component 'Data Connectors' {
+        description '读写外部格式文件，并接入其他数据库的数据'
+        metadata {
+          group 'SQL execution'
+        }
+      }
+      transactions = component 'Transaction Manager' {
+        #contract
+        description '决定每个事务看得到哪些数据、能否提交，以及何时可以回收旧版本'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      catalog = component 'Catalog' {
+        #contract
+        description '维护表、视图等模式对象的多个版本及其相互依赖'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      tables = component 'Table Storage' {
+        #contract
+        description '维护表中行数据的多个版本以及与之对应的索引'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      durability = component 'Checkpoint & Recovery' {
+        description '记录每次提交，把已提交状态归并进数据库文件，并在重新打开时还原它'
+        metadata {
+          group 'Durable storage'
+        }
+      }
+      blocks = component 'Block Manager' {
+        #contract
+        description '分配与回收数据库文件中的存储块，并切换当前生效的检查点'
+        metadata {
+          group 'Durable storage'
+        }
+      }
+      lakehouse = component 'DuckLake Extension' {
+        description '可选载入的湖仓扩展，把湖仓表的变更提交到湖仓目录并维护其数据文件'
+        metadata {
+          group 'Optional lakehouse'
+        }
+      }
+    }
+
+    databaseFile = store 'Database File' {
+      #contract
+      technology 'Single-file database'
+      description '最近一次检查点所含数据库状态的权威存放处'
+      metadata {
+        group 'Local persistence'
+      }
+    }
+    wal = store 'Write-Ahead Log' {
+      #contract
+      technology 'Append-only log file'
+      description '已提交但尚未并入数据库文件的改动的权威存放处'
+      metadata {
+        group 'Local persistence'
+      }
+    }
+    tempFiles = store 'Temporary Files' {
+      technology 'Local spill files'
+      description '超出内存的查询中间数据，重启后不再需要'
+    }
+    lakeCatalog = store 'DuckLake Catalog' {
+      #contract
+      technology 'SQL database'
+      description '可选湖仓的快照历史与数据文件归属的唯一权威'
+      metadata {
+        group 'Optional lakehouse storage'
+      }
+    }
+    lakeFiles = store 'DuckLake Data Files' {
+      technology 'Parquet files'
+      description '可选湖仓的表数据，以及标明哪些行已被删去的文件'
+      metadata {
+        group 'Optional lakehouse storage'
+      }
+    }
+  }
+
+  remoteFiles = system 'Remote File Endpoints' {
+    #external
+    description '由他方拥有、经网络读写的数据文件所在的对象存储或网站'
+  }
+  otherDatabases = system 'Other Databases' {
+    #external
+    description '被挂载后原地查询的 PostgreSQL、MySQL 等他方数据库'
+  }
+
+  analyst -> duckdb '交互执行 SQL'
+  hostApp -> duckdb '打开数据库并执行 SQL'
+  duckdb -> remoteFiles '读写外部数据文件'
+  duckdb -> otherDatabases '查询并搬运数据'
+
+  analyst -> duckdb.shell '交互执行 SQL'
+  duckdb.shell -> duckdb.engine '打开数据库并执行 SQL'
+  hostApp -> duckdb.engine '打开数据库并执行 SQL'
+  duckdb.engine -> duckdb.databaseFile '读取并发布检查点'
+  duckdb.engine -> duckdb.wal '写入并重放提交'
+  duckdb.engine -> duckdb.tempFiles '溢写中间数据'
+  duckdb.engine -> duckdb.lakeCatalog '提交与查询湖仓快照'
+  duckdb.engine -> duckdb.lakeFiles '写入、读取与清理湖仓文件'
+  duckdb.engine -> remoteFiles '读写外部数据文件'
+  duckdb.engine -> otherDatabases '查询并搬运数据'
+
+  duckdb.shell -> duckdb.engine.session '打开数据库并执行 SQL'
+  hostApp -> duckdb.engine.session '打开数据库并执行 SQL'
+  duckdb.engine.session -> duckdb.engine.query '交出待执行 SQL'
+  duckdb.engine.session -> duckdb.engine.durability '还原数据库'
+  duckdb.engine.query -> duckdb.engine.transactions '开始与结束事务'
+  duckdb.engine.query -> duckdb.engine.catalog '查找与变更模式对象'
+  duckdb.engine.query -> duckdb.engine.tables '读取与修改行'
+  duckdb.engine.query -> duckdb.engine.memory '申请内存'
+  duckdb.engine.query -> duckdb.engine.connectors '读写外部数据'
+  duckdb.engine.query -> duckdb.engine.lakehouse '读写湖仓表'
+  duckdb.engine.memory -> duckdb.tempFiles '溢写中间数据'
+  duckdb.engine.connectors -> remoteFiles '读写外部数据文件'
+  duckdb.engine.connectors -> otherDatabases '查询并搬运数据'
+  duckdb.engine.transactions -> duckdb.engine.catalog '生效或撤销模式变更'
+  duckdb.engine.transactions -> duckdb.engine.tables '生效或撤销行变更'
+  duckdb.engine.transactions -> duckdb.engine.durability '持久化提交并触发检查点'
+  duckdb.engine.durability -> duckdb.wal '写入并重放提交'
+  duckdb.engine.durability -> duckdb.engine.catalog '归并与重建模式对象'
+  duckdb.engine.durability -> duckdb.engine.tables '归并与重建行数据'
+  duckdb.engine.durability -> duckdb.engine.blocks '写入并发布检查点'
+  duckdb.engine.catalog -> duckdb.engine.tables '变更表结构'
+  duckdb.engine.tables -> duckdb.engine.blocks '读取与登记数据块'
+  duckdb.engine.blocks -> duckdb.databaseFile '读写存储块并切换检查点'
+  duckdb.engine.lakehouse -> duckdb.lakeCatalog '提交与查询湖仓快照'
+  duckdb.engine.lakehouse -> duckdb.lakeFiles '写入、读取与清理湖仓文件'
+}
+
+deployment {
+  host applicationHost 'Application Host' {
+    description '运行宿主应用或命令行的主机，引擎以所在进程的权限运行，本地数据库文件与其同机'
+    instanceOf hostApp
+    instanceOf duckdb.shell
+    instanceOf duckdb.engine
+    instanceOf duckdb.databaseFile
+    instanceOf duckdb.wal
+    instanceOf duckdb.tempFiles
+  }
+  host catalogHost 'Catalog Database Host' {
+    #untrusted
+    description '可选的独立主机，托管湖仓目录，可被多个引擎同时连接，与应用主机分属不同信任域'
+    instanceOf duckdb.lakeCatalog
+  }
+  host objectStorage 'Object Storage' {
+    #untrusted
+    description '可选湖仓的数据文件所在的对象存储，跨网络凭访问凭据使用'
+    instanceOf duckdb.lakeFiles
+  }
+  host fileHost 'Third-Party File Host' {
+    #untrusted
+    description '他方运行的对象存储或网站，引擎只按对方授予的权限访问'
+    instanceOf remoteFiles
+  }
+  host partnerHost 'Partner Database Host' {
+    #untrusted
+    description '他方运行并管理的数据库主机'
+    instanceOf otherDatabases
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB 系统上下文'
+    description '谁在使用 DuckDB，DuckDB 又调用哪些外部系统'
+    include *
+  }
+
+  view duckdbView of duckdb {
+    title 'DuckDB 容器图'
+    description 'DuckDB 由哪些运行单元与存储组成，可选湖仓接在哪里'
+    include *
+  }
+
+  view engineView of duckdb.engine {
+    title 'Database Engine 组件图'
+    description '引擎内部由哪些功能块组成，事务与持久化核心在哪里，可选湖仓扩展接在哪里'
+    include *
+  }
+
+  deployment view deployed {
+    title 'DuckDB 部署图'
+    description 'DuckDB 的引擎与各存储运行在哪些主机上，信任边界在哪里'
+    include applicationHost.**
+    include catalogHost.**
+    include objectStorage.**
+    include fileHost.**
+    include partnerHost.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

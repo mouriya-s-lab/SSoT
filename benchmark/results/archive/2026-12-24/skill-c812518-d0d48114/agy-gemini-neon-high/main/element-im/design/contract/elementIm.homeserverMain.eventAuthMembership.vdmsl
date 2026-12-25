@@ -1,0 +1,68 @@
+-- @title: Event Auth & Membership Coordinator
+-- Enforces two-stage room event authorization against auth_events and pre-event state (REQ-7) and causal rejection cascades (REQ-8).
+module elementIm_homeserverMain_eventAuthMembership
+
+imports
+  from RoomStateAlgebra
+    types
+      StateEvent;
+      ResolvedState
+    functions
+      checkDualAuth
+
+exports
+  types
+    EventId;
+    struct EventVerdict;
+    struct BatchEvent;
+    struct IngestOutcome
+  operations
+    ingestEvent : BatchEvent * RoomStateAlgebra`ResolvedState ==> IngestOutcome;
+    queryEventVerdict : EventId ==> [EventVerdict]
+
+definitions
+
+types
+  EventId = token;
+
+  EventVerdict = <Accepted> | <Rejected>;
+
+  BatchEvent ::
+    evId : EventId
+    authDeps : set of EventId
+    stateEv : RoomStateAlgebra`StateEvent
+    authEvState : RoomStateAlgebra`ResolvedState;
+
+  IngestOutcome = <EventAccepted> | <EventRejected>;
+
+state AuthState of
+  eventVerdicts : map EventId to EventVerdict
+init s == s = mk_AuthState({|->})
+end
+
+operations
+  -- REQ-7
+  -- REQ-8
+  ingestEvent(ev : BatchEvent, preState : RoomStateAlgebra`ResolvedState) res : IngestOutcome
+  ext wr eventVerdicts
+  pre ev.evId not in set dom eventVerdicts and
+      ev.authDeps subset dom eventVerdicts
+  post let depRejected = exists d in set ev.authDeps &
+                           eventVerdicts~(d) = <Rejected>,
+           authOk = RoomStateAlgebra`checkDualAuth(ev.stateEv, ev.authEvState, preState) = <Authorized>
+       in
+         if not depRejected and authOk then
+           res = <EventAccepted> and
+           eventVerdicts = eventVerdicts~ munion {ev.evId |-> <Accepted>}
+         else
+           res = <EventRejected> and
+           eventVerdicts = eventVerdicts~ munion {ev.evId |-> <Rejected>};
+
+  queryEventVerdict(eid : EventId) res : [EventVerdict]
+  ext rd eventVerdicts
+  post if eid in set dom eventVerdicts then
+         res = eventVerdicts(eid)
+       else
+         res = nil
+
+end elementIm_homeserverMain_eventAuthMembership

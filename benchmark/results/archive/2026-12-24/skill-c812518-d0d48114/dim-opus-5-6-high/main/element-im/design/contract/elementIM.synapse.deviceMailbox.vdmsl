@@ -1,0 +1,92 @@
+-- @title: Device Mailbox
+-- Holds messages for a single device until the device itself proves that it received them.
+-- Message contents are ciphertext and stay opaque; deduplication of repeated submissions is outside this module.
+module elementIM_synapse_deviceMailbox
+imports
+  from elementIM_synapse_deviceKeys
+    types DeviceId,
+  from stream_position
+    types Writer; Change; Position
+    functions notAfter; within; covers
+exports
+  types
+    Ciphertext; struct Letter; struct Parcel; struct Confirmation; struct Unknown
+  functions
+    wasHandedOut : map elementIM_synapse_deviceKeys`DeviceId to set of stream_position`Position *
+      elementIM_synapse_deviceKeys`DeviceId * stream_position`Position +> bool
+  operations
+    deposit : stream_position`Change * elementIM_synapse_deviceKeys`DeviceId * Ciphertext ==> ();
+    collect : elementIM_synapse_deviceKeys`DeviceId * stream_position`Position * stream_position`Position ==> Parcel | Unknown;
+    confirm : elementIM_synapse_deviceKeys`DeviceId * stream_position`Position ==> Confirmation
+definitions
+types
+  Ciphertext = token;
+  Letter ::
+    writer : stream_position`Writer
+    recipient : elementIM_synapse_deviceKeys`DeviceId
+    body : Ciphertext;
+  -- The position the device has reached once it has processed the letters.
+  Parcel ::
+    letters : map nat1 to Letter
+    upto : stream_position`Position;
+  Confirmation = <Cleared> | <UnknownPosition>;
+  Unknown = <UnknownPosition>;
+
+state Mailbox of
+  waiting : map nat1 to Letter
+  handedOut : map elementIM_synapse_deviceKeys`DeviceId to set of stream_position`Position
+init s == s = mk_Mailbox({|->}, {|->})
+end
+
+functions
+  lettersWithin : map nat1 to Letter * elementIM_synapse_deviceKeys`DeviceId *
+                  stream_position`Position * stream_position`Position +> map nat1 to Letter
+  lettersWithin(ws, d, start, upto) ==
+    {n |-> ws(n) | n in set dom ws &
+       ws(n).recipient = d and stream_position`within(start, upto, mk_stream_position`Change(ws(n).writer, n))};
+
+  positionsOf : map elementIM_synapse_deviceKeys`DeviceId to set of stream_position`Position *
+                elementIM_synapse_deviceKeys`DeviceId +> set of stream_position`Position
+  positionsOf(hs, d) == if d in set dom hs then hs(d) else {};
+
+  -- A position proves something only if the device got it from here; every device starts out at the origin.
+  wasHandedOut : map elementIM_synapse_deviceKeys`DeviceId to set of stream_position`Position *
+            elementIM_synapse_deviceKeys`DeviceId * stream_position`Position +> bool
+  wasHandedOut(hs, d, p) == p in set positionsOf(hs, d) or p = mk_stream_position`Position(0, {|->});
+
+operations
+  -- A letter never appears behind a position that was already handed out.
+  deposit(c : stream_position`Change, d : elementIM_synapse_deviceKeys`DeviceId, body : Ciphertext)
+  ext rd handedOut
+      wr waiting
+  pre c.number not in set dom waiting and
+      forall p in set dunion rng handedOut & not stream_position`covers(p, c)
+  post waiting = waiting~ munion {c.number |-> mk_Letter(c.writer, d, body)};
+
+  -- REQ-12: the reply may stop early, but it never moves the device past a letter it does not contain,
+  -- and it does not stand still while a letter is due.
+  collect(d : elementIM_synapse_deviceKeys`DeviceId, start : stream_position`Position, upto : stream_position`Position)
+    res : Parcel | Unknown
+  ext rd waiting
+      wr handedOut
+  pre stream_position`notAfter(start, upto)
+  post if wasHandedOut(handedOut~, d, start)
+       then is_Parcel(res) and
+            stream_position`notAfter(start, res.upto) and stream_position`notAfter(res.upto, upto) and
+            res.letters = lettersWithin(waiting, d, start, res.upto) and
+            (res.letters = {|->} => lettersWithin(waiting, d, start, upto) = {|->}) and
+            handedOut = handedOut~ ++ {d |-> positionsOf(handedOut~, d) union {res.upto}}
+       else res = <UnknownPosition> and handedOut = handedOut~;
+
+  -- Hazard (synapse #20305): a position from before a database was restored must not count as proof of receipt.
+  confirm(d : elementIM_synapse_deviceKeys`DeviceId, p : stream_position`Position) res : Confirmation
+  ext rd handedOut
+      wr waiting
+  post if wasHandedOut(handedOut, d, p)
+       then res = <Cleared> and
+            waiting = {n |-> waiting~(n) | n in set dom waiting~ &
+                         waiting~(n).recipient <> d or
+                         not stream_position`covers(p, mk_stream_position`Change(waiting~(n).writer, n))}
+       else res = <UnknownPosition> and waiting = waiting~;
+
+end elementIM_synapse_deviceMailbox

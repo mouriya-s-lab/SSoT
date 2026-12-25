@@ -1,7 +1,7 @@
 # SSoT Benchmark Report — ssot-bench-phase1
 
 - **Batch ID**: `phase1-20261225`
-- **Generated**: 2026-12-25T03:31:37.462Z
+- **Generated**: 2026-12-25T04:36:03.817Z
 - **Scope**: 4 main run(s), 8 cross-eval judge report(s), 8 reviewer case(s), 4 reader case(s)
 
 ## 1. Executive Leaderboard
@@ -121,6 +121,17 @@ _Asterisk (`*`) indicates self-evaluation (`judge === producer`). Scores are out
 | element-im | dim-opus-5-6-high | completed | no | 6 | 6 | 4 | 0 | 74.57 | — | 74.57 | 3m 43s |
 
 ## 8. Reproducibility Metadata
+
+### SSoT Skill Version
+
+| Field | Value |
+| --- | --- |
+| Skill Version ID | `skill-c812518-d0d48114` |
+| Skills Last Commit | `c812518426a0cb881433d79345564afc3adee23e` |
+| Repo Skills Tree SHA | `ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef` |
+| Installed Markdown Hash | `d0d481140e72d8b6` |
+| Managed Skill Docs | 41 |
+| Repo == Installed | no (ssot/references/setup.md) |
 
 ### Pinned Target Snapshots
 

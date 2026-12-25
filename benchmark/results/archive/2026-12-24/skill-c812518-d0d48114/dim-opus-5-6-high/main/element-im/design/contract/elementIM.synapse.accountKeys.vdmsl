@@ -1,0 +1,85 @@
+-- @title: Account Key Vault
+-- What the homeserver keeps for one account: the published encryption identity, the encrypted message-key backup,
+-- and the recovery material that lets a new login regain both. The secrets inside the latter two are encrypted for the
+-- homeserver; what is modelled here are only their visible labels.
+module elementIM_synapse_accountKeys
+imports
+  from device_trust
+    types Identity
+exports
+  types
+    Consent; BackupId; struct Backup; struct Recovery; struct Publication; struct Storage; struct Contents
+  operations
+    consent : Consent * device_trust`Identity ==> ();
+    publishIdentity : device_trust`Identity * [Consent] ==> Publication;
+    storeBackup : Backup ==> Storage;
+    removeBackup : BackupId ==> ();
+    storeRecovery : Recovery ==> ();
+    removeRecovery : () ==> ();
+    inspect : () ==> Contents
+definitions
+types
+  -- Proof that the account owner re-authenticated in order to publish one particular identity.
+  Consent = token;
+  BackupId = token;
+  Backup ::
+    id : BackupId
+    signer : device_trust`Identity;
+  -- The identity the recovery material restores, and the backup it opens, if any.
+  Recovery ::
+    identity : device_trust`Identity
+    opens : [BackupId];
+  Publication = <Published> | <ConsentRequired>;
+  Storage = <Stored> | <AlreadyPresent>;
+  Contents ::
+    identity : [device_trust`Identity]
+    backup : [Backup]
+    recovery : [Recovery];
+
+state Vault of
+  identity : [device_trust`Identity]
+  backup : [Backup]
+  recovery : [Recovery]
+  consents : map Consent to device_trust`Identity
+init s == s = mk_Vault(nil, nil, nil, {|->})
+end
+
+operations
+  consent(c : Consent, i : device_trust`Identity)
+  ext wr consents
+  pre c not in set dom consents
+  post consents = consents~ munion {c |-> i};
+
+  -- REQ-14: an existing identity is replaced only against unused consent of the account owner to this very identity.
+  publishIdentity(i : device_trust`Identity, c : [Consent]) res : Publication
+  ext wr identity, consents
+  post if identity~ = nil or (c in set dom consents~ and consents~(c) = i)
+       then res = <Published> and identity = i and consents = {c} <-: consents~
+       else res = <ConsentRequired> and identity = identity~ and consents = consents~;
+
+  -- REQ-14: a backup never silently takes the place of another one.
+  storeBackup(b : Backup) res : Storage
+  ext wr backup
+  post if backup~ = nil
+       then res = <Stored> and backup = b
+       else res = <AlreadyPresent> and backup = backup~;
+
+  removeBackup(id : BackupId)
+  ext wr backup
+  pre backup <> nil and backup.id = id
+  post backup = nil;
+
+  storeRecovery(r : Recovery)
+  ext wr recovery
+  post recovery = r;
+
+  removeRecovery()
+  ext wr recovery
+  post recovery = nil;
+
+  -- REQ-14: what any login of the account can find out before it decides how to proceed.
+  inspect() res : Contents
+  ext rd identity, backup, recovery
+  post res = mk_Contents(identity, backup, recovery);
+
+end elementIM_synapse_accountKeys

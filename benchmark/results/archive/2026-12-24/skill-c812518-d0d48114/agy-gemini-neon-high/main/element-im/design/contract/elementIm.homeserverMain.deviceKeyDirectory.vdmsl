@@ -1,0 +1,172 @@
+-- @title: Device & E2EE Key Directory
+-- Authoritative homeserver custody for devices, single dehydrated device replacement (REQ-12), publish-after-key ordering, per-algorithm OTK/fallback keys (REQ-10), and cross-signing visibility (REQ-11).
+module elementIm_homeserverMain_deviceKeyDirectory
+
+exports
+  types
+    UserId;
+    DeviceId;
+    AlgorithmId;
+    KeyId;
+    struct KeyUpload;
+    struct CrossSigningRole;
+    struct RegisterOutcome;
+    struct ClaimedOtk;
+    struct ClaimedFallback;
+    struct ClaimOutcome
+  operations
+    stageDehydratedDevice : UserId * DeviceId ==> ();
+    persistDeviceKeys : UserId * DeviceId * KeyUpload ==> RegisterOutcome;
+    publishDevice : DeviceId ==> ();
+    revokeDevice : DeviceId ==> ();
+    claimOneTimeKey : DeviceId * AlgorithmId ==> ClaimOutcome;
+    registerCrossSigning : UserId ==> ();
+    queryVisibleCrossSigning : UserId * UserId ==> set of CrossSigningRole
+
+definitions
+
+types
+  UserId = token;
+
+  DeviceId = token;
+
+  AlgorithmId = token;
+
+  KeyId = token;
+
+  CrossSigningRole = <Master> | <SelfSigning> | <UserSigning>;
+
+  KeyUpload ::
+    alg : AlgorithmId
+    newOtks : set of KeyId
+    newFallback : [KeyId];
+
+  StagedDehydrated ::
+    owner : UserId;
+
+  KeyedDevice ::
+    owner : UserId
+    isDehydrated : bool
+    published : bool
+    otks : map AlgorithmId to set of KeyId
+    fallbackKeys : map AlgorithmId to KeyId;
+
+  DeviceEntry = StagedDehydrated | KeyedDevice | <Revoked>;
+
+  RegisterOutcome = <KeysPersisted> | <RejectedRevoked>;
+
+  ClaimedOtk ::
+    keyId : KeyId;
+
+  ClaimedFallback ::
+    keyId : KeyId;
+
+  ClaimOutcome = ClaimedOtk | ClaimedFallback | <NoKeysAvailable>;
+
+functions
+  isDehydratedEntry : DeviceEntry +> bool
+  isDehydratedEntry(entry) ==
+    is_StagedDehydrated(entry) or (is_KeyedDevice(entry) and entry.isDehydrated);
+
+  entryOwner : DeviceEntry -> UserId
+  entryOwner(entry) ==
+    if is_StagedDehydrated(entry) then entry.owner
+    else entry.owner
+  pre is_StagedDehydrated(entry) or is_KeyedDevice(entry);
+
+  -- REQ-11
+  -- Other users may see Master and SelfSigning keys, never another user's UserSigning key.
+  visibleCrossSigningRoles : bool +> set of CrossSigningRole
+  visibleCrossSigningRoles(isSelfQuery) ==
+    if isSelfQuery
+    then {<Master>, <SelfSigning>, <UserSigning>}
+    else {<Master>, <SelfSigning>};
+
+state Directory of
+  devices : map DeviceId to DeviceEntry
+  crossSigningOwners : set of UserId
+inv mk_Directory(devs, -) ==
+  forall d1, d2 in set dom devs &
+    (isDehydratedEntry(devs(d1)) and isDehydratedEntry(devs(d2)) and
+     entryOwner(devs(d1)) = entryOwner(devs(d2))) => d1 = d2
+init s == s = mk_Directory({|->}, {})
+end
+
+operations
+  -- REQ-12
+  stageDehydratedDevice(usr : UserId, dev : DeviceId)
+  ext wr devices
+  pre dev not in set dom devices
+  post let prevDehyd = { d | d in set dom devices~
+                           & isDehydratedEntry(devices~(d)) and entryOwner(devices~(d)) = usr }
+       in
+         devices = devices~ ++ { d |-> <Revoked> | d in set prevDehyd } ++ {dev |-> mk_StagedDehydrated(usr)};
+
+  -- REQ-10
+  -- REQ-12
+  persistDeviceKeys(usr : UserId, dev : DeviceId, upload : KeyUpload) res : RegisterOutcome
+  ext wr devices
+  pre dev in set dom devices =>
+        (devices(dev) = <Revoked> or
+         (is_StagedDehydrated(devices(dev)) and devices(dev).owner = usr) or
+         (is_KeyedDevice(devices(dev)) and devices(dev).owner = usr))
+  post if dev in set dom devices~ and devices~(dev) = <Revoked> then
+         res = <RejectedRevoked> and
+         devices = devices~
+       else
+         let wasKeyed = dev in set dom devices~ and is_KeyedDevice(devices~(dev)),
+             isDehyd = dev in set dom devices~ and isDehydratedEntry(devices~(dev)),
+             prevPub = if wasKeyed then devices~(dev).published else false,
+             prevOtks = if wasKeyed then devices~(dev).otks else {|->},
+             prevFbs = if wasKeyed then devices~(dev).fallbackKeys else {|->},
+             curAlgOtks = if upload.alg in set dom prevOtks then prevOtks(upload.alg) else {},
+             nextOtks = prevOtks ++ {upload.alg |-> curAlgOtks union upload.newOtks},
+             nextFbs = if upload.newFallback <> nil
+                       then prevFbs ++ {upload.alg |-> upload.newFallback}
+                       else prevFbs
+         in
+           res = <KeysPersisted> and
+           devices = devices~ ++
+             {dev |-> mk_KeyedDevice(usr, isDehyd, prevPub, nextOtks, nextFbs)};
+
+  publishDevice(dev : DeviceId)
+  ext wr devices
+  pre dev in set dom devices and is_KeyedDevice(devices(dev))
+  post devices = devices~ ++ {dev |-> mu(devices~(dev), published |-> true)};
+
+  revokeDevice(dev : DeviceId)
+  ext wr devices
+  pre dev in set dom devices and devices(dev) <> <Revoked>
+  post devices = devices~ ++ {dev |-> <Revoked>};
+
+  -- REQ-10
+  claimOneTimeKey(dev : DeviceId, alg : AlgorithmId) res : ClaimOutcome
+  ext wr devices
+  pre dev in set dom devices and is_KeyedDevice(devices(dev)) and devices(dev).published
+  post let kd = devices~(dev)
+       in
+         if alg in set dom kd.otks and kd.otks(alg) <> {} then
+           exists k in set kd.otks(alg) &
+             res = mk_ClaimedOtk(k) and
+             devices = devices~ ++
+               {dev |-> mu(kd, otks |-> kd.otks ++ {alg |-> kd.otks(alg) \ {k}})}
+         elseif alg in set dom kd.fallbackKeys then
+           res = mk_ClaimedFallback(kd.fallbackKeys(alg)) and
+           devices = devices~
+         else
+           res = <NoKeysAvailable> and
+           devices = devices~;
+
+  registerCrossSigning(usr : UserId)
+  ext wr crossSigningOwners
+  post crossSigningOwners = crossSigningOwners~ union {usr};
+
+  -- REQ-11
+  queryVisibleCrossSigning(requester : UserId, target : UserId) res : set of CrossSigningRole
+  ext rd crossSigningOwners
+  post if target in set crossSigningOwners then
+         res = visibleCrossSigningRoles(requester = target)
+       else
+         res = {}
+
+end elementIm_homeserverMain_deviceKeyDirectory

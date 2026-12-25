@@ -8,11 +8,13 @@ import { materializeWorkspace } from "../targets/snapshot";
 import type {
   MatrixConfig,
   ReaderCaseResult,
+  SkillVersionSnapshot,
   TargetId,
   TargetSpec,
   TargetsConfig,
   TargetsLockFile,
 } from "../types";
+import { isoDateOf } from "../versioning/skill-version";
 
 export interface ReaderBenchmarkOptions {
   readonly matrix: MatrixConfig;
@@ -22,6 +24,7 @@ export interface ReaderBenchmarkOptions {
   readonly cacheDir: string;
   readonly runsDir: string;
   readonly resultsDir: string;
+  readonly skillVersion?: SkillVersionSnapshot;
   readonly candidateFilter?: readonly string[];
   readonly targetFilter?: readonly TargetId[];
 }
@@ -141,6 +144,8 @@ export async function runReaderBenchmark(
       const result: ReaderCaseResult = {
         targetId: target.id,
         candidateId: candidate.id,
+        runDate: isoDateOf(),
+        skillVersion: opts.skillVersion,
         status: harnessRes.status,
         error: harnessRes.error,
         writeViolation,

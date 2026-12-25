@@ -1,0 +1,118 @@
+-- @title: MVCC Transaction Coordinator
+-- Authoritative coordinator for durable MVCC snapshots, per-transaction database alias binding stability, and shared/inherited multi-connection transaction voting.
+module duckdb_engine_mvccCoordinator
+imports
+  from mvcc_visibility
+    types Timestamp; SnapshotBounds,
+  from duckdb_engine_sessionAndAttach
+    types DbAlias; DbHandle
+exports
+  types
+    TxId; ConnId;
+    struct LeaveVote; struct LeaveOutcome; struct BindOutcome
+  operations
+    beginTx : TxId * ConnId ==> ();
+    joinTx : TxId * ConnId ==> ();
+    inheritTx : TxId * ConnId ==> ();
+    bindDbAlias : TxId * duckdb_engine_sessionAndAttach`DbAlias * duckdb_engine_sessionAndAttach`DbHandle ==> BindOutcome;
+    leaveTx : TxId * ConnId * LeaveVote ==> LeaveOutcome;
+    advanceDurableCeiling : mvcc_visibility`Timestamp ==> ()
+definitions
+types
+  TxId = token;
+  ConnId = token;
+
+  PeerRole = <Direct> | <Inherited>;
+  LeaveVote = <VoteCommit> | <VoteRollback>;
+  LeaveOutcome = <StillActive> | <Committed> | <RolledBack>;
+  BindOutcome = <Bound> | <AliasHandleConflict>;
+
+  ActiveTx ::
+    snapshot : mvcc_visibility`SnapshotBounds
+    peers : map ConnId to PeerRole
+    rollbackVoted : bool
+    boundHandles : map duckdb_engine_sessionAndAttach`DbAlias to duckdb_engine_sessionAndAttach`DbHandle
+  inv mk_ActiveTx(-, ps, -, -) ==
+    <Direct> in set rng ps;
+
+  CommittedTx ::
+    commitTs : mvcc_visibility`Timestamp;
+
+  AbortedTx = <Aborted>;
+
+  TxRecord = ActiveTx | CommittedTx | AbortedTx;
+
+state TxCoordinatorState of
+  durableCeiling : mvcc_visibility`Timestamp
+  nextCommitTs : mvcc_visibility`Timestamp
+  txs : map TxId to TxRecord
+-- REQ-14: Every active snapshot start time is bounded by durableCeiling, which never exceeds nextCommitTs.
+inv mk_TxCoordinatorState(dc, nxt, ts) ==
+  dc <= nxt and
+  forall r in set rng ts &
+    (is_ActiveTx(r) => r.snapshot.startTime <= dc and r.snapshot.durableCeiling <= dc) and
+    (is_CommittedTx(r) => r.commitTs <= nxt)
+init s == s = mk_TxCoordinatorState(0, 0, {|->})
+end
+
+operations
+  -- REQ-14: Starts a transaction whose snapshot is anchored at the current durable commit ceiling.
+  beginTx(tx : TxId, c : ConnId)
+  ext rd durableCeiling
+      wr txs
+  pre tx not in set dom txs
+  post txs = txs~ munion {tx |-> mk_ActiveTx(mk_mvcc_visibility`SnapshotBounds(durableCeiling, durableCeiling), {c |-> <Direct>}, false, {|->})};
+
+  -- REQ-13: Allows another connection to join an active shared transaction as a direct voting participant.
+  joinTx(tx : TxId, c : ConnId)
+  ext wr txs
+  pre tx in set dom txs and is_ActiveTx(txs(tx)) and c not in set dom txs(tx).peers
+  post let mk_ActiveTx(sn, ps, rv, bh) = txs~(tx) in
+         txs = txs~ ++ {tx |-> mk_ActiveTx(sn, ps munion {c |-> <Direct>}, rv, bh)};
+
+  -- REQ-13: Attaches an inheriting connection that remains bound until closed and blocks commit while open.
+  inheritTx(tx : TxId, c : ConnId)
+  ext wr txs
+  pre tx in set dom txs and is_ActiveTx(txs(tx)) and c not in set dom txs(tx).peers
+  post let mk_ActiveTx(sn, ps, rv, bh) = txs~(tx) in
+         txs = txs~ ++ {tx |-> mk_ActiveTx(sn, ps munion {c |-> <Inherited>}, rv, bh)};
+
+  -- REQ-12: Rejects re-binding an alias already associated with a different physical database handle in the same transaction.
+  bindDbAlias(tx : TxId, alias : duckdb_engine_sessionAndAttach`DbAlias, h : duckdb_engine_sessionAndAttach`DbHandle) res : BindOutcome
+  ext wr txs
+  pre tx in set dom txs and is_ActiveTx(txs(tx))
+  post let mk_ActiveTx(sn, ps, rv, bh) = txs~(tx) in
+         (alias in set dom bh and bh(alias) <> h and res = <AliasHandleConflict> and txs = txs~) or
+         ((alias not in set dom bh or bh(alias) = h) and res = <Bound> and
+          txs = txs~ ++ {tx |-> mk_ActiveTx(sn, ps, rv, bh ++ {alias |-> h})});
+
+  -- REQ-13: Resolves participant departure; last direct peer leaving with inheriting peers still open forces rollback, and commit succeeds only when all direct peers leave with zero rollback votes and no inheriting peers remain.
+  leaveTx(tx : TxId, c : ConnId, vote : LeaveVote) res : LeaveOutcome
+  ext wr nextCommitTs, txs
+  pre tx in set dom txs and is_ActiveTx(txs(tx)) and c in set dom txs(tx).peers
+  post let mk_ActiveTx(sn, ps, rv, bh) = txs~(tx),
+           remPs = {c} <-: ps in
+         (ps(c) = <Inherited> and res = <StillActive> and
+          nextCommitTs = nextCommitTs~ and
+          txs = txs~ ++ {tx |-> mk_ActiveTx(sn, remPs, rv, bh)}) or
+         (ps(c) = <Direct> and
+          let nextRv = (rv or vote = <VoteRollback>) in
+            (<Direct> in set rng remPs and res = <StillActive> and
+             nextCommitTs = nextCommitTs~ and
+             txs = txs~ ++ {tx |-> mk_ActiveTx(sn, remPs, nextRv, bh)}) or
+            (<Direct> not in set rng remPs and (<Inherited> in set rng remPs or nextRv) and
+             res = <RolledBack> and
+             nextCommitTs = nextCommitTs~ and
+             txs = txs~ ++ {tx |-> <Aborted>}) or
+            (remPs = {|->} and not nextRv and res = <Committed> and
+             nextCommitTs = nextCommitTs~ + 1 and
+             txs = txs~ ++ {tx |-> mk_CommittedTx(nextCommitTs~ + 1)}));
+
+  -- REQ-14: Advances the durable commit ceiling once committed writes are persisted to storage.
+  advanceDurableCeiling(ts : mvcc_visibility`Timestamp)
+  ext rd nextCommitTs
+      wr durableCeiling
+  pre durableCeiling <= ts and ts <= nextCommitTs
+  post durableCeiling = ts;
+
+end duckdb_engine_mvccCoordinator

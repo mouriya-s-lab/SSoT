@@ -1,0 +1,109 @@
+-- @title: Write-Ahead Log
+-- Holds the commits a reopening replays on top of the published root, across running and interrupted checkpoints.
+-- Precision stops at which commits survive a crash; record format, file names and torn-record detection stay unspecified.
+module duckdb_wal
+imports
+  from version_visibility
+    types CommitPos,
+  from log_lineage
+    types Run; LogImage
+    functions replayRun; merged; retired
+exports
+  types
+    struct AppendOutcome; struct ForceOutcome; struct RetractOutcome
+  operations
+    appendCommit : version_visibility`CommitPos ==> AppendOutcome;
+    retractCommit : version_visibility`CommitPos ==> RetractOutcome;
+    forceLog : () ==> ForceOutcome;
+    crashLog : () ==> ();
+    announceCheckpoint : () ==> ();
+    retireLog : () ==> ();
+    mergeSegments : () ==> ();
+    clearSecond : () ==> ()
+definitions
+types
+  AppendOutcome = <Appended> | <AppendFailed>;
+  ForceOutcome = <Forced> | <InDoubt>;
+  RetractOutcome = <Retracted> | <RetractFailed>;
+
+-- kept survives any crash; of the commits in unforced a crash keeps an arbitrary leading part.
+state Log of
+  kept : log_lineage`LogImage
+  unforced : log_lineage`Run
+inv mk_Log(k, u) ==
+  forall p in seq settled(k), q in seq u & p < q
+init s == s = mk_Log(mk_log_lineage`LogImage(0, [], false, []), [])
+end
+
+functions
+  -- Kept commits, as a reopening on the root this log continues would replay them.
+  settled : log_lineage`LogImage -> log_lineage`Run
+  settled(img) == log_lineage`replayRun(img.base, img);
+
+  -- REQ-14: while a checkpoint is announced, new commits go to second, never to the segment being absorbed.
+  extended : log_lineage`LogImage * log_lineage`Run -> log_lineage`LogImage
+  extended(img, r) ==
+    if img.announced then mu(img, second |-> img.second ^ r)
+    else mu(img, current |-> img.current ^ r)
+  pre forall p in seq settled(img), q in seq r & p < q;
+
+operations
+  -- REQ-6: a commit is written behind all earlier ones. After a failed write it may or may not be in the log.
+  appendCommit(p : version_visibility`CommitPos) r : AppendOutcome
+  ext rd kept
+      wr unforced
+  pre forall q in seq settled(kept) ^ unforced & q < p
+  post (r = <Appended> and unforced = unforced~ ^ [p]) or
+       (r = <AppendFailed> and (unforced = unforced~ or unforced = unforced~ ^ [p]));
+
+  -- REQ-10: taking back a failed commit touches no other commit; when that fails too, the log is unchanged.
+  -- A commit that a crash can no longer lose cannot be taken back.
+  retractCommit(p : version_visibility`CommitPos) r : RetractOutcome
+  ext rd kept
+      wr unforced
+  pre p not in set elems settled(kept) and
+      (p in set elems unforced => p = unforced(len unforced))
+  post (r = <Retracted> and unforced = [unforced~(i) | i in set inds unforced~ & unforced~(i) <> p]) or
+       (r = <RetractFailed> and unforced = unforced~);
+
+  -- REQ-5, REQ-6: <Forced> means every written commit survives a crash; after <InDoubt> any leading part may.
+  forceLog() r : ForceOutcome
+  ext wr kept, unforced
+  post (r = <Forced> and kept = extended(kept~, unforced~) and unforced = []) or
+       (r = <InDoubt> and
+        exists n in set {0, ..., len unforced~} &
+          kept = extended(kept~, unforced~(1, ..., n)) and
+          unforced = unforced~(n + 1, ..., len unforced~));
+
+  -- A crash keeps everything in kept.
+  crashLog()
+  ext wr kept, unforced
+  post unforced = [] and
+       exists n in set {0, ..., len unforced~} & kept = extended(kept~, unforced~(1, ..., n));
+
+  -- REQ-14: a checkpoint is announced only when no leftover of an earlier one could be mistaken for its own.
+  announceCheckpoint()
+  ext wr kept
+      rd unforced
+  pre not kept.announced and kept.second = [] and unforced = []
+  post kept = mu(kept~, announced |-> true);
+
+  -- After publication the commits that arrived meanwhile become the log of the new root.
+  retireLog()
+  ext wr kept
+  pre kept.announced
+  post kept = log_lineage`retired(kept~);
+
+  -- When the announced checkpoint was never published, both segments become one; second is still there afterwards.
+  mergeSegments()
+  ext wr kept
+      rd unforced
+  pre kept.announced and unforced = []
+  post kept = log_lineage`merged(kept~);
+
+  clearSecond()
+  ext wr kept
+  pre not kept.announced
+  post kept = mu(kept~, second |-> []);
+
+end duckdb_wal

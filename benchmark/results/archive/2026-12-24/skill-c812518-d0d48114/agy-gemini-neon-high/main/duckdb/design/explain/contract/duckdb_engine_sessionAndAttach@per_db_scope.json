@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_sessionAndAttach",
+  "items": {
+    "field:attached": {
+      "version": "sha256:ffb980ae1e35539c",
+      "title": "已挂载别名映射表",
+      "description": "记录当前处于挂载状态的每个数据库别名到其数据库句柄的一对一对照表。"
+    },
+    "field:defaultAlias": {
+      "version": "sha256:5b2e47cd596d6979",
+      "title": "默认数据库别名",
+      "description": "当前连接的默认数据库别名，首次挂载前为空（未设置），设置后禁止卸载（REQ-10）。"
+    },
+    "field:handles": {
+      "version": "sha256:7ca9960c546521ee",
+      "title": "数据库句柄状态表",
+      "description": "按数据库句柄记录所有已打开及已关闭数据库的完整生命周期状态。"
+    },
+    "field:instanceInvalidated": {
+      "version": "sha256:0e2079a87c27ae84",
+      "title": "实例失效标记",
+      "description": "标记整个数据库实例是否已因不可隔离的致命错误而全面失效（是/否）（REQ-9）。"
+    },
+    "fn:escalatesToInstance": {
+      "version": "sha256:7a3c198dba4deeb1",
+      "title": "判断致命错误是否升级至整个实例失效",
+      "description": "在候选设计方案（per_db_scope）下，无论是提交期致命错误还是执行期致命错误，只有发生在不可卸载数据库上时才升级为整个数据库实例失效；可卸载数据库的致命错误始终隔离在单库范围内（REQ-9）。"
+    },
+    "fn:isAttachedState": {
+      "version": "sha256:f4430d4f1fd94390",
+      "title": "判断句柄是否处于挂载状态",
+      "description": "当句柄为已挂载正常或已挂载失效状态时返回是，否则返回否。"
+    },
+    "fn:isDrainingState": {
+      "version": "sha256:d1fa03ee6dd1ac81",
+      "title": "判断句柄是否处于卸载排空状态",
+      "description": "当句柄为卸载排空中或失效后卸载排空中状态时返回是，否则返回否。"
+    },
+    "fn:kindOf": {
+      "version": "sha256:a3b17dbc6db73507",
+      "title": "获取句柄的可卸载类别",
+      "description": "对于仍处于挂载状态的句柄返回其可卸载类别；已进入卸载排空或已关闭状态时返回空（未设置）。"
+    },
+    "fn:openFileOf": {
+      "version": "sha256:30e01bad7126e468",
+      "title": "获取句柄当前占用的文件路径",
+      "description": "对于尚未关闭的任意句柄状态返回其打开的文件路径；已关闭句柄返回空（未设置）。"
+    },
+    "fn:refsOf": {
+      "version": "sha256:799f74e1e739b985",
+      "title": "获取句柄当前的活跃引用集合",
+      "description": "返回未关闭句柄当前关联的全部事务或扫描引用集合；已关闭句柄返回空集合。"
+    },
+    "inv:state": {
+      "version": "sha256:186b6e02a320f00a",
+      "title": "别名唯一映射、默认库不可卸载与文件路径互斥数据一致性规则",
+      "description": "每个已挂载别名唯一对应一个处于挂载状态的句柄，反之亦然；已设置的默认别名必须存在且对应的数据库不可卸载；任意两个尚未关闭的句柄绝不能打开同一文件路径（REQ-10、REQ-11）。"
+    },
+    "module": {
+      "version": "sha256:43bef6a69c9961a4",
+      "title": "会话与挂载数据库管理模块业务规则（候选设计方案：per_db_scope）",
+      "summary": "管理挂载数据库别名、单程序文件唯一打开、卸载引用排空关闭，以及按数据库隔离致命失效的模块业务规则；在候选设计方案（per_db_scope）下，可卸载数据库的提交期与执行期致命错误均只使该数据库失效，不扩散至整个实例（REQ-9、REQ-10、REQ-11）。"
+    },
+    "op:acquireRef": {
+      "version": "sha256:39074a458389a9c6",
+      "title": "为数据库句柄登记活跃引用",
+      "description": "调用前提：实例未失效，目标句柄处于已挂载正常运行状态，且该引用标识尚未登记。结果承诺：将该引用加入目标句柄的活跃引用集合（REQ-9）。"
+    },
+    "op:attachDb": {
+      "version": "sha256:607161a0caea0699",
+      "title": "挂载数据库",
+      "description": "调用前提：新句柄尚未使用，且在默认数据库尚未设置时首次挂载的数据库必须为不可卸载类别。结果承诺：若实例已失效则返回实例已失效；若别名已占用则返回别名已占用；若任一未关闭句柄已打开相同文件路径则返回文件路径已打开；以上均满足时登记为已挂载正常句柄、按需确立默认别名并返回挂载成功（REQ-11）。"
+    },
+    "op:closeDrained": {
+      "version": "sha256:f7f011f0e5d626b2",
+      "title": "关闭已排空引用的卸载句柄",
+      "description": "调用前提：目标句柄处于卸载排空状态且其活跃引用集合已清空。结果承诺：将句柄状态转为已关闭，释放其占用的文件路径。"
+    },
+    "op:detachDb": {
+      "version": "sha256:1998690a2f5016df",
+      "title": "卸载数据库",
+      "description": "结果承诺：若别名不存在则返回未知别名；若该别名为默认数据库或对应句柄属于不可卸载数据库，则拒绝卸载并返回禁止卸载默认或不可卸载库；若为可卸载数据库，则移除其别名并将句柄转入卸载排空状态（若此前已失效则保留失效标记），返回卸载成功（REQ-9、REQ-10）。"
+    },
+    "op:releaseRef": {
+      "version": "sha256:05b04839ce51fcb2",
+      "title": "释放数据库句柄的活跃引用",
+      "description": "调用前提：目标句柄存在且持有该引用标识。结果承诺：在保持句柄当前所处挂载或排空及失效状态不变的前提下，从活跃引用集合中移除该引用。"
+    },
+    "op:reportFatalError": {
+      "version": "sha256:b5b02e388833f9aa",
+      "title": "上报数据库致命错误",
+      "description": "调用前提：目标句柄处于挂载状态。结果承诺：若句柄原本正常运行，则转为已挂载失效状态并记录本次错误码；若句柄此前已失效，则保留其首次原始错误码不变；同时依据本方案的升级判断规则决定是否将实例失效标记置为是（REQ-9）。"
+    },
+    "state:AttachRegistry": {
+      "version": "sha256:f42c20edc5a08548",
+      "title": "数据库挂载登记表状态",
+      "description": "维护实例全局失效标记、默认数据库别名、当前挂载别名映射与全部句柄生命周期状态的模块数据。"
+    },
+    "type:AttachResult": {
+      "version": "sha256:4632ce0c31b81e75",
+      "title": "挂载数据库结果",
+      "description": "执行数据库挂载的返回结果，包括挂载成功、文件路径重复、别名已占用与实例已失效四种固定枚举项（REQ-11）。",
+      "quotes": {
+        "Attached": "挂载成功",
+        "DuplicateFile": "文件路径已打开",
+        "AliasInUse": "别名已占用",
+        "InstanceInvalid": "实例已失效"
+      }
+    },
+    "type:AttachedInvalidated": {
+      "version": "sha256:1eb32730dddc3c2f",
+      "title": "已挂载但已失效状态",
+      "description": "记录已遭遇不可恢复错误的挂载数据库，保留其首次原始错误码与尚未释放的活跃引用集合，在卸载前拒绝新使用（REQ-9）。"
+    },
+    "type:AttachedLive": {
+      "version": "sha256:c52d425a8aa30953",
+      "title": "已挂载正常运行状态",
+      "description": "记录正常挂载中数据库的类别、打开文件路径以及当前持有的活跃引用集合。"
+    },
+    "type:DbAlias": {
+      "version": "sha256:5c9538878a43ff5a",
+      "title": "数据库别名",
+      "description": "会话中用来指代挂载数据库的未限定格式的值。"
+    },
+    "type:DbHandle": {
+      "version": "sha256:320c297da13ac37f",
+      "title": "数据库句柄",
+      "description": "标识单个已打开数据库物理实例的未限定格式的值。"
+    },
+    "type:DbKind": {
+      "version": "sha256:2b571f35082eadc8",
+      "title": "数据库可卸载类别",
+      "description": "区分允许卸载的外部挂载数据库与禁止卸载的默认或内置数据库（REQ-10）。",
+      "quotes": {
+        "Detachable": "可卸载数据库",
+        "NonDetachable": "不可卸载数据库"
+      }
+    },
+    "type:DetachResult": {
+      "version": "sha256:c11a657bbec9318e",
+      "title": "卸载数据库结果",
+      "description": "执行数据库卸载的返回结果，包括卸载成功、拒绝卸载不可卸载数据库与未知别名三种固定枚举项（REQ-10）。",
+      "quotes": {
+        "Detached": "卸载成功",
+        "RefusedNonDetachable": "禁止卸载默认或不可卸载库",
+        "UnknownAlias": "未知别名"
+      }
+    },
+    "type:DetachingDraining": {
+      "version": "sha256:0b6d984cf3f5ae62",
+      "title": "卸载排空中状态",
+      "description": "记录已解除别名但仍有事务或扫描引用尚未排空的正常数据库句柄，其文件路径在彻底关闭前仍被占用（REQ-11）。"
+    },
+    "type:DetachingInvalidated": {
+      "version": "sha256:c5d005fc5d5d4bbe",
+      "title": "失效后卸载排空中状态",
+      "description": "记录已失效且已解除别名、正在等待剩余活跃引用排空的数据库句柄（REQ-9）。"
+    },
+    "type:ErrorCode": {
+      "version": "sha256:30d405c4ad241de3",
+      "title": "原始错误码",
+      "description": "记录导致数据库失效的首次不可恢复错误的未限定格式的值（REQ-9）。"
+    },
+    "type:FatalKind": {
+      "version": "sha256:ace71933676dafb1",
+      "title": "致命错误类别",
+      "description": "区分发生在提交落盘阶段的致命错误与发生在查询执行阶段的致命错误（REQ-9）。",
+      "quotes": {
+        "CommitFatal": "提交期致命错误",
+        "ExecFatal": "执行期致命错误"
+      }
+    },
+    "type:FilePath": {
+      "version": "sha256:5ab362db4d04edd2",
+      "title": "数据库文件路径",
+      "description": "标识本地数据库文件位置的未限定格式的值（REQ-11）。"
+    },
+    "type:HandleClosed": {
+      "version": "sha256:9e542df929071214",
+      "title": "已关闭句柄状态",
+      "description": "表示所有引用均已排空且底层文件已彻底关闭释放的固定枚举项。",
+      "quotes": {
+        "Closed": "已关闭"
+      }
+    },
+    "type:HandleState": {
+      "version": "sha256:e1b2c984a480e3ba",
+      "title": "数据库句柄生命周期状态",
+      "description": "多选一类型，涵盖已挂载正常、已挂载失效、卸载排空中、失效卸载排空中与已关闭五种状态。"
+    },
+    "type:RefId": {
+      "version": "sha256:f7c6e4655d67fad1",
+      "title": "活跃引用标识",
+      "description": "标识正在使用该数据库句柄的事务或扫描引用的未限定格式的值。"
+    }
+  }
+}

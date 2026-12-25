@@ -4,6 +4,10 @@
 
 ## 1. 评测视角与赛道总览
 
+本基准同时服务两类核心评估目标：
+- **模型横向对比（Model Comparison）**：固定冻结测试集与同一 `skillVersionId`，比较不同模型与 Harness 在主基准及独立角色赛道上的交付质量。
+- **Skill 演进回归验证（Skill Evolution Verification）**：固定冻结测试集与同一模型，按 `日期 × skillVersionId × 模型` 纵向对比修改 `skills/ssot*` 前后的得分变化、载体收敛度、误报克制与设计产物差异。
+
 本基准严格站在 **SSoT 真实最终用户**（对齐 `PRODUCT.md`）的立场评判设计产出，而非仅按形式化行数或工具链退出码打分：
 
 1. **软件架构师与开发者**：需要从宏观 C4 拓扑逐层下钻至共享/模块业务规则与多方协作回放，快速核对 `SuD scoping`、架构信任边界、核心 `falsifiable hazard` 的形式守卫，以及 `candidate legacy invariant` 与待拍板设计分歧。

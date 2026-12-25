@@ -12,7 +12,7 @@ import { ISOLATED_GIT_ENV, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
-import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
 import {
@@ -370,6 +370,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
         const checks = verifyStructureProjections();
         return { id: "structure-projections", expect: "-", ok: true, line: `${checks} 项结构投影与渲染次序断言通过` };
       },
+    },
+    {
+      id: "struct-export",
+      run: async (): Promise<Outcome> =>
+        settled("struct-export", await verifyStructureExport(), (checks) => `${checks} 项连线超限时 render 不导出图片、#owned 两种读法一致断言通过`),
     },
     {
       id: "explain",

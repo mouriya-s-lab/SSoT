@@ -1,3 +1,4 @@
+import { splitShop } from "./cases/structure";
 import type { Edit } from "./mutations";
 
 export interface StatusCase {
@@ -28,4 +29,14 @@ export const statusCases: readonly StatusCase[] = [
     ], expect: { skill: "ssot-write-level", target: "index" },
   },
   { id: "status-contract", description: "leaf #contract missing module routes to ssot-write-contract", edits: [missing], regen: true, expect: { skill: "ssot-write-contract", target: "audit" } },
+  {
+    id: "status-several-views-view", description: "error about one of several views names that view, not the first one", regen: true,
+    edits: [splitShop, { file: C4, find: "  view shopOrders of shop {", replace: "  view shopOrders of shop {\n    autoLayout TopBottom" }],
+    expect: { skill: "ssot-write-level", target: "shopOrders" },
+  },
+  {
+    id: "status-several-views-element", description: "element error routes to the view that shows the element", regen: true,
+    edits: [splitShop, { file: C4, find: "      #business #contract", replace: "      #business #contract #external" }],
+    expect: { skill: "ssot-write-level", target: "shopOrders" },
+  },
 ];

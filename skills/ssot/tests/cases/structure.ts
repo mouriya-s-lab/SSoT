@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import type { C4DeploymentPlacement, C4Element, C4View, Structure } from "../../scripts/src/compile/likec4";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type C4DeploymentPlacement, type C4Element, type C4View, type Structure, c4Files, compileLikeC4 } from "../../scripts/src/compile/likec4";
+import { readC4 } from "../../scripts/src/native";
 import { classifyIcon } from "../../scripts/src/render/icon";
 import { renderOrder } from "../../scripts/src/site";
 import { structureRules } from "../../scripts/src/rules/structure";
-import type { Mutation } from "../mutations";
+import { runSsot } from "../cli-exec";
+import { scratchDir } from "../git-scratch";
+import type { Edit, Mutation } from "../mutations";
+import { type Verdict, guarded } from "../verdict";
 
 const C4 = "structure/model.c4";
 const API = "contract/shop.api.vdmsl";
@@ -11,6 +17,38 @@ const LEDGER = "contract/shop.ledger.vdmsl";
 const top = "  user = actor 'User'";
 const view = "  view shopLayer of shop {";
 const deployed = "  deployment view deployed {\n    include coreNet.**";
+const layer = "  view shopLayer of shop {\n    include *\n  }";
+const lines = (count: number, line: (n: number) => string): string => Array.from({ length: count }, (_, n) => line(n + 1)).join("\n");
+
+const fanOut = (count: number): readonly Edit[] => [
+  { file: C4, find: "    api -> ledger '记下订单金额'", replace: `    api -> ledger '记下订单金额'\n${lines(count, (n) => `    n${n} = container 'N${n}'\n    reports -> n${n} '汇总'`)}` },
+];
+const manyActors = (count: number): readonly Edit[] => [
+  { file: C4, find: top, replace: `${top}\n${lines(count, (n) => `  a${n} = actor 'A${n}'`)}` },
+  { file: C4, find: "  user -> shop.api '下单'", replace: `  user -> shop.api '下单'\n${lines(count, (n) => `  a${n} -> shop '下单'`)}` },
+];
+const manyHosts = (count: number): readonly Edit[] => [
+  { file: C4, find: "deployment {", replace: `deployment {\n${lines(count, (n) => `  host h${n} {\n    instanceOf shop.api\n    instanceOf shop.ledger\n  }`)}` },
+  { file: C4, find: deployed, replace: `${deployed}\n${lines(count, (n) => `    include h${n}.**`)}` },
+];
+
+const twoLayers = (orders: string, reports: string): Edit => ({
+  file: C4, find: layer, replace: `  view shopAudit of shop {\n    ${reports}\n  }\n  view shopOrders of shop {\n    ${orders}\n  }`,
+});
+const ORDERS = "include *\n    exclude shop.reports";
+const REPORTS = "include *\n    exclude shop.api, shop.ledger";
+export const splitShop: Edit = twoLayers(ORDERS, REPORTS);
+const mailed: Edit = { file: C4, find: "  user -> shop.api '下单'", replace: "  mail = system 'Mail' { #external }\n  user -> shop.api '下单'\n  shop.reports -> mail '寄出报表'" };
+
+const PLUGIN = "contract/tern.plugin.vdmsl";
+const hosted = (plugin: string, main = "", relations = "  shop.reports -> tern.plugin '送出报表'\n  tern.main -> tern.plugin '载入'"): Edit => ({
+  file: C4, find: "  user -> shop.api '下单'",
+  replace: `  tern = system 'Tern' {\n    #external\n    main = container 'Main' {\n      ${main}\n    }\n    plugin = container 'Plugin' {\n      ${plugin}\n    }\n  }\n  user -> shop.api '下单'\n${relations}`,
+});
+const ownedTag: Edit = { file: C4, find: "  tag external\n", replace: "  tag external\n  tag owned\n" };
+const hostedViews = (shop: string): Edit => ({ file: C4, find: layer, replace: `  view shopLayer of shop {\n    ${shop}\n  }\n  view ternLayer of tern {\n    include *, shop.reports\n  }` });
+const pluginModule: Edit = { file: PLUGIN, find: null, replace: "-- 插件。\nmodule tern_plugin\nexports\n  types struct Mark\ndefinitions\ntypes\n  Mark = <Done>;\nend tern_plugin\n" };
+
 
 export const mutations: readonly Mutation[] = [
   {
@@ -212,6 +250,75 @@ export const mutations: readonly Mutation[] = [
       { file: "contract/user.vdmsl", find: null, replace: "module user\nimports from shop_api types Reply\nexports all\ndefinitions\ntypes\n  Identity = token;\nend user\n" },
     ]],
   ] as const).map(([id, edits]): Mutation => ({ id: `contract-layering-${id}`, expect: "contract.layering", description: `${id} imports 合法`, edits, regen: true, expectPass: true, outputExcludes: ["/contract.layering]"] })),
+  ...([
+    ["element", fanOut(28), fanOut(29), ["view shopLayer", "draws 31 relations", "limit of 30", "2 groups", "{shop.api, shop.ledger}", "{shop.reports, shop.n1,"]],
+    ["index", manyActors(29), manyActors(30), ["view index", "draws 31 relations", "top-level parts"]],
+    ["deployment", manyHosts(29), manyHosts(30), ["view deployed", "draws 31 relations", "several deployment views"]],
+  ] as const).flatMap(([id, within, beyond, texts]): Mutation[] => [
+    { id: `struct-view-size-${id}-30`, expect: "struct.view-size", description: `${id} 视图恰好画 30 条连线通过`, regen: true, edits: within, expectPass: true, outputExcludes: ["/struct.view-size]"] },
+    { id: `struct-view-size-${id}-31`, expect: "struct.view-size", description: `${id} 视图画 31 条连线报错`, regen: true, edits: beyond, outputIncludes: texts },
+  ]),
+  {
+    id: "struct-view-size-excluded", expect: "struct.view-size", description: "被 exclude 去掉的连线没有画出来，不计入上限", regen: true, expectPass: true,
+    edits: [...fanOut(29), { file: C4, find: layer, replace: "  view shopLayer of shop {\n    include *\n    exclude shop.reports -> shop.n1\n  }" }],
+    outputExcludes: ["/struct.view-size]"],
+  },
+  {
+    id: "struct-views-several", expect: "struct.views", description: "同一元素画成两张视图，合起来画出全部直接子元素与关系时通过", regen: true, expectPass: true,
+    edits: [splitShop, mailed], outputExcludes: ["/struct.views]"],
+  },
+  {
+    id: "struct-views-several-missing-child", expect: "struct.views", description: "几张视图合起来仍漏掉直接子元素", regen: true,
+    edits: [twoLayers(ORDERS, ORDERS)], outputIncludes: ["error [likec4/struct.views] element shop", "together miss direct child shop.reports"], outputExcludes: ["missing direct child"],
+  },
+  {
+    id: "struct-views-several-missing-sibling-relation", expect: "struct.views", description: "两张视图都没有画出兄弟之间的关系", regen: true,
+    edits: [splitShop, { file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额'\n    api -> reports '通知汇总'" }],
+    outputIncludes: ["together do not draw relation shop.api -> shop.reports"], outputExcludes: ["relation shop.api -> shop.ledger", "relation user -> shop.api"],
+  },
+  {
+    id: "struct-views-several-missing-outside-relation", expect: "struct.views", description: "两张视图都没有画出子元素与外部元素的关系", regen: true,
+    edits: [twoLayers(`${ORDERS}, user`, REPORTS)], outputIncludes: ["together do not draw relation user -> shop.api"],
+  },
+  {
+    id: "struct-views-several-unrelated", expect: "struct.views", description: "外部元素只与这张视图没有显示的子元素有关系", regen: true,
+    edits: [twoLayers(ORDERS.replace("include *", "include *, mail"), REPORTS), mailed], outputIncludes: ["view shopOrders", "unrelated external element mail"],
+  },
+  {
+    id: "struct-views-outside-relation", expect: "struct.views", description: "范围视图不画两个外部元素之间的关系", regen: true,
+    edits: [mailed, { file: C4, find: "  shop.reports -> mail '寄出报表'", replace: "  shop.reports -> mail '寄出报表'\n  mail -> user '送达'" }, { file: C4, find: layer, replace: "  view shopLayer of shop {\n    include *, user, mail\n  }" }],
+    outputIncludes: ["view shopLayer", "draws relations between elements outside shop: mail -> user;"],
+  },
+  {
+    id: "struct-views-outside-relation-excluded", expect: "struct.views", description: "只保留子元素关系的写法去掉外部元素之间的关系后通过", regen: true, expectPass: true,
+    edits: [mailed, { file: C4, find: "  shop.reports -> mail '寄出报表'", replace: "  shop.reports -> mail '寄出报表'\n  mail -> user '送达'" }, { file: C4, find: layer, replace: "  view shopLayer of shop {\n    include *, user, mail\n    exclude * -> *\n    include -> shop.* ->\n  }" }],
+    outputExcludes: ["/struct.views]"],
+  },
+  {
+    id: "struct-owned-contract", expect: "struct.external", description: "外部系统里由本设计拥有的部件可带 #contract，本系统元素可直接与它有关系", regen: true, expectPass: true,
+    edits: [ownedTag, hosted("#owned #contract"), hostedViews("include *, tern.plugin"), pluginModule], outputExcludes: ["/struct."],
+  },
+  {
+    id: "struct-owned-collapsed", expect: "struct.views", description: "跨系统关系落在 #owned 部件时，不得上提成外部系统的顶层框", regen: true,
+    edits: [ownedTag, hosted("#owned"), hostedViews("include *")], outputIncludes: ["view shopLayer", "collapses tern.plugin"],
+  },
+  {
+    id: "struct-owned-unmarked-contract", expect: "struct.external", description: "同一外部系统里没有标 #owned 的部件仍不能带 #contract", regen: true,
+    edits: [ownedTag, hosted("#owned", "#contract"), hostedViews("include *, tern.plugin")], outputIncludes: ["element tern.main", "must not carry #contract"],
+  },
+  {
+    id: "struct-owned-unrelated-part", expect: "struct.external", description: "#owned 旁边与本设计元素没有关系的部件不得画出", regen: true,
+    edits: [ownedTag, hosted("#owned", "", "  shop.reports -> tern.plugin '送出报表'"), hostedViews("include *, tern.plugin")], outputIncludes: ["element tern ", "must not have children that this design does not own"],
+  },
+  {
+    id: "struct-owned-own-system", expect: "struct.external", description: "本系统内的元素不标 #owned", regen: true,
+    edits: [ownedTag, { file: C4, find: "    reports = container 'Reports' {", replace: "    reports = container 'Reports' {\n      #owned" }], outputIncludes: ["element shop.reports", "#owned is only allowed on"],
+  },
+  {
+    id: "struct-owned-repeated", expect: "struct.external", description: "#owned 由后代继承，不重复标", regen: true,
+    edits: [ownedTag, hosted("#owned\n      part = component 'Part' { #owned }"), hostedViews("include *, tern.plugin"), { file: C4, find: view, replace: `  view pluginLayer of tern.plugin { include * }\n${view}` }],
+    outputIncludes: ["element tern.plugin.part", "redundant #owned"],
+  },
 ];
 
 export function verifyStructureProjections(): number {
@@ -237,4 +344,35 @@ export function verifyStructureProjections(): number {
   assert.ok(missing.length === 2 && missing.every((m) => m.includes("tech:no-such-icon") && m.includes("no-such-icon")), `missing name: ${missing.join(" | ")}`);
   assert.deepEqual(["tech:go", "md:home", "tech:no-such-icon", "https://example.com/go.png"].map((text) => classifyIcon(text).kind), ["icon", "unsupported", "missing", "icon"]);
   return 9;
+}
+
+export function verifyStructureExport(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const root = scratchDir("ssot-structure-export-");
+    const design = (name: string, edits: readonly Edit[]): string => {
+      const dir = join(root, name);
+      cpSync(join(import.meta.dir, "..", "base"), dir, { recursive: true });
+      const model = join(dir, C4);
+      writeFileSync(model, edits.filter((e) => e.file === C4).reduce((text, e) => {
+        assert.ok(e.find !== null && text.includes(e.find), `夹具里找不到 ${e.find}`);
+        return text.replace(e.find, () => e.replace);
+      }, readFileSync(model, "utf8")));
+      return dir;
+    };
+    try {
+      for (const [count, code] of [[28, 0], [29, 1]] as const) {
+        const out = join(root, `png-${count}`);
+        const r = await runSsot(["render", design(`size-${count}`, fanOut(count)), "--out", out]);
+        const pictures = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith(".png")) : [];
+        ok(r.code === code && r.out.includes("struct.view-size") === (code === 1), `画 ${count + 2} 条连线时 render 应以 ${code} 退出：\n${r.out}`);
+        ok(code === 0 ? pictures.length === 3 : pictures.length === 0, `画 ${count + 2} 条连线时导出 ${pictures.join(", ") || "无"}`);
+      }
+      const dir = join(design("owned", [ownedTag, hosted("#owned"), hostedViews("include *, tern.plugin")]), "structure");
+      const [compiled, reading] = [await compileLikeC4(dir), readC4(c4Files(dir))];
+      const tags = (s: Structure): string => JSON.stringify([...s.elements.values()].map((e) => [e.fqn, e.tags]).sort());
+      ok(compiled.kind === "ok" && reading.kind === "read" && tags(compiled.structure) === tags(reading.structure) && tags(reading.structure).includes("owned"), "两种读法读出的 #owned 应一致");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 }

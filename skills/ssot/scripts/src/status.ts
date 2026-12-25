@@ -3,7 +3,7 @@ import type { C4Element, Structure } from "./compile/likec4";
 import { type Diagnostic, assertNever, carrierOf } from "./diag";
 import { contractElements, contractFileOf } from "./model";
 import { reqIdsIn } from "./reqrefs";
-import { type Slice, behaviorSlice, contractSlice, elementSlice, levelTarget, relationSlice, requirementSlice, theorySlice, viewSlice } from "./slices";
+import { type Slice, behaviorSlice, contractSlice, elementSlice, ownLevelSlice, relationSlice, requirementSlice, theorySlice, viewSlice } from "./slices";
 
 export interface StatusInput {
   readonly root: string;
@@ -43,10 +43,7 @@ function errorSlice(i: StatusInput, d: Diagnostic): { readonly tier: number; rea
       if (s === null) return { tier: 0, slice: { skill: "ssot-write-level", target: "index" } };
       switch (subject.kind) {
         case "element":
-          return {
-            tier: 0,
-            slice: d.rule === "struct.views" ? { skill: "ssot-write-level", target: levelTarget(s, subject.fqn) } : elementSlice(s, subject.fqn),
-          };
+          return { tier: 0, slice: d.rule === "struct.views" ? ownLevelSlice(s, subject.fqn) : elementSlice(s, subject.fqn) };
         case "elements":
           return { tier: 0, slice: elementSlice(s, subject.fqns[0]!) };
         case "behavior":

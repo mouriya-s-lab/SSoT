@@ -1,4 +1,6 @@
 import type { C4View, Structure } from "./compile/likec4";
+import { within } from "./model";
+import { viewShowing, viewsOf } from "./views";
 
 export type Leaf = "ssot-requirement" | "ssot-write-level" | "ssot-write-deploy" | "ssot-write-theory" | "ssot-write-contract" | "ssot-write-behavior";
 
@@ -7,13 +9,15 @@ export interface Slice {
   readonly target: string;
 }
 
-export function levelTarget(s: Structure, parent: string | null): string {
-  if (parent === null) return "index";
-  return s.views.find((v) => v.type === "element" && v.viewOf === parent)?.id ?? parent;
+const levelSlice = (target: string): Slice => ({ skill: "ssot-write-level", target });
+
+export function ownLevelSlice(s: Structure, fqn: string): Slice {
+  return levelSlice(viewsOf(s, fqn)[0]?.id ?? fqn);
 }
 
 export function elementSlice(s: Structure, fqn: string): Slice {
-  return { skill: "ssot-write-level", target: levelTarget(s, s.elements.get(fqn)?.parent ?? null) };
+  const parent = s.elements.get(fqn)?.parent ?? null;
+  return levelSlice(viewShowing(s, parent, fqn)?.id ?? parent ?? "index");
 }
 
 export function commonParent(a: string, b: string): string | null {
@@ -25,13 +29,17 @@ export function commonParent(a: string, b: string): string | null {
 }
 
 export function relationSlice(s: Structure, source: string, target: string): Slice {
-  return { skill: "ssot-write-level", target: levelTarget(s, commonParent(source, target)) };
+  const parent = commonParent(source, target);
+  if (parent === null) return levelSlice("index");
+  const ids = new Set(s.relations.filter((r) => r.source === source && r.target === target).map((r) => r.id));
+  const draws = (v: C4View): boolean => v.edges.some((e) => e.relations.some((id) => ids.has(id)));
+  const shows = (v: C4View): boolean => [source, target].every((end) => v.nodes.some((n) => n !== parent && within(n, parent) && within(end, n)));
+  const views = viewsOf(s, parent);
+  return levelSlice((views.find(draws) ?? views.find(shows) ?? views[0])?.id ?? parent);
 }
 
 export function viewSlice(s: Structure, id: string): Slice {
-  const v = s.views.find((x) => x.id === id);
-  if (v?.type === "deployment") return { skill: "ssot-write-deploy", target: id };
-  return { skill: "ssot-write-level", target: v?.viewOf ? levelTarget(s, v.viewOf) : id };
+  return s.views.find((v) => v.id === id)?.type === "deployment" ? { skill: "ssot-write-deploy", target: id } : levelSlice(id);
 }
 
 export function deploymentSlice(s: Structure, id: string): Slice {

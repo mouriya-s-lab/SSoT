@@ -113,3 +113,38 @@
    - 若整份设计仅剩 1 个 `precisification`，将其全部 `@<precisification>` 文件重命名为无 `@` 后缀的共用文件（覆盖原共用文件），彻底移除该分支名。
 3. **清理派生文件**：运行 `ssot gen <design>`，重写共用 `.gen/structure.json`、`.gen/contract.qnt` 并自动清除陈旧 `.gen/*@*`。
 4. **回归验证与呈现同步**：运行 `ssot check <design>` 确认零错误（`ssot changes --base <rev>` 将被删分支定类为 `precisification-resolved`，新增分支定类为 `precisification-added`，见 CLI-3），随后派 `ssot:presenter` 按 SERVE-4 同步 `explain/` 并刷新主会话 `ssot serve`。
+
+## READ-6 超限图的拆分候选
+
+任何一张图报 `struct.view-size` 时执行本程序，选定之前不送评审。怎样拆由用户定，写作者只出候选；两种拆法及适用条件见 `C4-4`。
+
+### READ-6.1 写候选
+
+由一个 `ssot-write-level` 切片（`target` 为 `index`）为整份结构写候选。本程序内，它的 `Write` 范围是全部 `structure/<文件名>@<precisification>.c4`，含部署视图；共用文件不动。
+
+1. **先清旧分歧**：设计已有未选定的 `precisification` 时，先请用户 `resolve`（`READ-5`），再写拆分候选。
+2. **写 2 到 3 个候选**：每个候选是整份结构的一个 `precisification`，一次解决全部超限图。所有超限图同属「怎样拆」这一个分歧点，严禁按图相乘（`READ-1.3`）。
+3. **逐图选拆法并写理由**：候选内每张超限图各自选择重新划分组成部分，或把同一部分画成多张主题视图。候选之间须在划分或主题上真有差别，不凑数。
+4. **不得作假**：严禁靠再声明一个指代同一对象的元素（`C4-0`）、排除子元素的关系或删掉真实关系来降低条数。
+5. **逐个检查并出图**：先 `ssot gen <design>`，再对每个候选运行 `ssot check <design> --prec <name>` 与 `ssot render <design> --prec <name>`。每个候选都不得有 `struct.*` 与 `compile.c4` error，并按 `C4-7` 看图自查。
+
+> [!NOTE]
+> 候选改了带 `#contract` 元素的 FQN 时，`check` 报 `contract.module`，接入该契约的行为模块随之报 `compile.quint`。这些 error 是该候选的代价，照实列出；选定之前不改 `theory/`、`contract/`、`behavior/`。它们不影响 `ssot render` 与 `ssot serve` 画出结构图。
+
+### READ-6.2 交付候选
+
+每个候选返回一份，理由与代价只写在交付里，不写进设计目录：
+
+```markdown
+- 候选：`<precisification>`；图片：<路径，按 ssot render 顺序>
+- 超限图的拆法：<原视图 id → 重新划分 / 多张主题视图；理由>
+- 视图：<视图 id｜画了什么｜关系条数（ssot render 输出第 3 列）>
+- 代价：<新增、删除、改名或移动的元素；FQN 改变的 contract module 与接入它的 behavior module；无则写「无」>
+```
+
+### READ-6.3 用户选定与收口
+
+1. 主会话为每个候选启动 `ssot serve <design> --prec <name>`（`SERVE-1.1`），把各候选的链接与上面四项一起交给用户，请用户看图选定。主会话可说明取舍，不代为决定。
+2. 用户都不接受时，按意见重写候选；用户选定后按 `READ-5` 删除落选候选，把选中的改名为共用文件。
+3. 重跑 `ssot gen` 与 `ssot check`。FQN 改变的契约模块按 `WLVL-3` 移交。
+4. 不再有 `struct.view-size` 后，才把结构切片送评审。

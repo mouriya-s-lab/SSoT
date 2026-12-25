@@ -41,13 +41,14 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-4 全量诊断归属（68 项）
+## CLI-4 全量诊断归属（69 项）
 
 触发条件与位置以报错原文为准。需要判断方法的诊断另见 `SSOT-5`、`VDM-7`、`QNT-6` 与 `READ-1.3`。
 
 | 归属 | 诊断 |
 |---|---|
 | `ssot-write-level`（部署视图与节点归 `ssot-write-deploy`） | `compile.c4`、`struct.kinds`、`struct.nesting`、`struct.external`、`struct.group`、`struct.code-ref`、`struct.layering`、`struct.views`、`struct.ids`、`struct.vocab-leak` |
+| 用户选定拆分（`READ-6`） | `struct.view-size` |
 | 拥有该模块的 `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`spec.split-record`、`po.failed`、`gen.unmappable`、`gen.names`、`requirement.anchor` |
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module`（`#contract` 标在非叶子上归 `ssot-write-level`） |

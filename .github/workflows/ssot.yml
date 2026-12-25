@@ -45,7 +45,7 @@ jobs:
         run: |
           for kind in native vdm; do
             tag=$(jq -r ".${kind}Tag" generated/assets.json)
-            until gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "ssot-$kind-${{ matrix.platform }}"; do
+            until [ "$(gh release view "$tag" --json assets -q "any(.assets[]; .name == \"ssot-$kind-${{ matrix.platform }}\")" 2>/dev/null)" = true ]; do
               echo "waiting for $tag"
               sleep 30
             done

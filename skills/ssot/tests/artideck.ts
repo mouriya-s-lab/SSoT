@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdirSync, realpathSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -21,6 +23,8 @@ export interface ArtideckIsolation {
   readonly RYUGI_SERVER_HOME: string;
   readonly RYUGI_RUNTIME_DIR: string;
   readonly XDG_CONFIG_HOME: string;
+  readonly RYUGI_ARTIFACTS_PORTS: string;
+  readonly RYUGI_ARTIFACTS_BOARD_PORTS: string;
 }
 
 export interface ArtideckLedger {
@@ -32,14 +36,28 @@ export interface ArtideckLedger {
 
 const LIST_LIMIT = 100;
 
-export function artideckIsolation(root: string): ArtideckIsolation {
-  const isolation = {
+async function freePorts(count: number): Promise<readonly number[]> {
+  const servers = await Promise.all(
+    Array.from({ length: count }, async () => {
+      const server = createServer().listen(0, "127.0.0.1");
+      await once(server, "listening");
+      return server;
+    }),
+  );
+  const ports = servers.map((server) => (server.address() as AddressInfo).port);
+  await Promise.all(servers.map((server) => once(server.close(), "close")));
+  return ports;
+}
+
+export async function artideckIsolation(root: string): Promise<ArtideckIsolation> {
+  const dirs = {
     RYUGI_SERVER_HOME: join(root, "server"),
     RYUGI_RUNTIME_DIR: join(root, "run"),
     XDG_CONFIG_HOME: join(root, "config"),
   };
-  for (const dir of Object.values(isolation)) mkdirSync(dir, { recursive: true });
-  return isolation;
+  for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  const [hub, board] = await freePorts(2);
+  return { ...dirs, RYUGI_ARTIFACTS_PORTS: String(hub), RYUGI_ARTIFACTS_BOARD_PORTS: String(board) };
 }
 
 export function isolationFromEnv(): ArtideckIsolation {
@@ -50,7 +68,13 @@ export function isolationFromEnv(): ArtideckIsolation {
     }
     return value;
   };
-  const isolation = { RYUGI_SERVER_HOME: read("RYUGI_SERVER_HOME"), RYUGI_RUNTIME_DIR: read("RYUGI_RUNTIME_DIR"), XDG_CONFIG_HOME: read("XDG_CONFIG_HOME") };
+  const isolation = {
+    RYUGI_SERVER_HOME: read("RYUGI_SERVER_HOME"),
+    RYUGI_RUNTIME_DIR: read("RYUGI_RUNTIME_DIR"),
+    XDG_CONFIG_HOME: read("XDG_CONFIG_HOME"),
+    RYUGI_ARTIFACTS_PORTS: read("RYUGI_ARTIFACTS_PORTS"),
+    RYUGI_ARTIFACTS_BOARD_PORTS: read("RYUGI_ARTIFACTS_BOARD_PORTS"),
+  };
   if (resolve(isolation.RYUGI_SERVER_HOME) === join(homedir(), ".artideck", "server")) {
     throw new Error(`RYUGI_SERVER_HOME 指向本机真实的 Artideck hub（${isolation.RYUGI_SERVER_HOME}），测试不得向它登记项目`);
   }

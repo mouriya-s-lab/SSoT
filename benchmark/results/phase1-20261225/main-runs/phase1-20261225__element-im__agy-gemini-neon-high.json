@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "phase1-20261225__element-im__agy-gemini-neon-high",
+  "batchId": "phase1-20261225",
+  "startedAt": "2026-12-25T01:19:26.807Z",
+  "finishedAt": "2026-12-25T02:39:39.880Z",
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "agy-gemini-neon-high",
+  "candidateLabel": "Gemini Neon (High) @ agy (default)",
+  "harness": "agy",
+  "modelId": "gemini-4-neon-high",
+  "effort": "high",
+  "status": "failed",
+  "error": "agy exited with code 137",
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high",
+  "telemetry": {
+    "sessionId": "739c7566-2ade-4200-987f-2401408e1112",
+    "wallMs": 4246866,
+    "startupMs": 0,
+    "turns": 0,
+    "toolCallsCount": 203,
+    "llmCalls": 0,
+    "httpErrors": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 22
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design",
+    "evaluatedAt": "2026-12-25T02:30:17.079Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 216,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "spec_readmit:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/index.png",
+        "bytes": 633704
+      },
+      {
+        "id": "spec_readmit:elementImView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/elementImView.png",
+        "bytes": 1817106
+      },
+      {
+        "id": "spec_readmit:desktopHostView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/desktopHostView.png",
+        "bytes": 474155
+      },
+      {
+        "id": "spec_readmit:homeserverMainView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/homeserverMainView.png",
+        "bytes": 1547939
+      },
+      {
+        "id": "spec_readmit:webAppView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/webAppView.png",
+        "bytes": 1124482
+      },
+      {
+        "id": "spec_readmit:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/spec_readmit/deployed.png",
+        "bytes": 1724757
+      },
+      {
+        "id": "sticky_reject:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/index.png",
+        "bytes": 633704
+      },
+      {
+        "id": "sticky_reject:elementImView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/elementImView.png",
+        "bytes": 1817106
+      },
+      {
+        "id": "sticky_reject:desktopHostView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/desktopHostView.png",
+        "bytes": 474155
+      },
+      {
+        "id": "sticky_reject:homeserverMainView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/homeserverMainView.png",
+        "bytes": 1547939
+      },
+      {
+        "id": "sticky_reject:webAppView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/webAppView.png",
+        "bytes": 1124482
+      },
+      {
+        "id": "sticky_reject:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__agy-gemini-neon-high/renders/sticky_reject/deployed.png",
+        "bytes": 1724757
+      }
+    ],
+    "explainExitCode": 1,
+    "explainSummary": {
+      "fresh": 0,
+      "stale": 0,
+      "missing": 215,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 2,
+      "contractFiles": 5,
+      "behaviorFiles": 1,
+      "precisificationFiles": 2,
+      "explainFiles": 0,
+      "requirementsCount": 17,
+      "renderedPngCount": 12,
+      "gherkinFeatureCount": 14,
+      "gitCommitCount": 6
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] theory RoomStateAlgebra @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design/theory/RoomStateAlgebra@spec_readmit.vdmsl:36:7 [precisifications: spec_readmit]\n    PO #1 RoomStateAlgebra`ResolvedState (TOTAL_FUNCTION): exhausted: 21 of 21 candidate inputs tried, 21 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory RoomStateAlgebra @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design/theory/RoomStateAlgebra@spec_readmit.vdmsl:52:3 [precisifications: spec_readmit]\n    PO #6 RoomStateAlgebra`requiredRank (TOTAL_FUNCTION): exhausted: 36 of 36 candidate inputs tried, 36 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory RoomStateAlgebra @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design/theory/RoomStateAlgebra@spec_readmit.vdmsl:103:3, /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design/theory/RoomStateAlgebra@sticky_reject.vdmsl:103:3 [all precisifications]\n    PO #13 RoomStateAlgebra`resolveKey (TOTAL_FUNCTION): exhausted: 11664 of 11664 candidate inputs tried, 11664 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory RoomStateAlgebra @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1\n... [truncated] ...\n]\ninfo behavior integration_invite_toctou: outcomes elementIm_homeserverMain_deviceKeyDirectory`persistDeviceKeys: RegisterOutcome_KeysPersistedx0, RegisterOutcome_RejectedRevokedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_homeserverMain_deviceKeyDirectory`claimOneTimeKey: ClaimOutcome_NoKeysAvailablex0, ClaimOutcome_ClaimedFallbackx0, ClaimOutcome_ClaimedOtkx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_homeserverMain_eventAuthMembership`ingestEvent: IngestOutcome_EventAcceptedx0, IngestOutcome_EventRejectedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_cryptoTrustManager`verifyNewLoginByDevice: VerifyOutcome_VerifiedOkx0, VerifyOutcome_VerifyRejectedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_cryptoTrustManager`verifyNewLoginByRecoveryKey: VerifyOutcome_VerifiedOkx0, VerifyOutcome_VerifyRejectedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_cryptoTrustManager`checkMessagePeer: MessageGateOutcome_Allowedx0, MessageGateOutcome_BlockedUnverifiedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_widgetSecurityBridge`loadWidget: LoadOutcome_ApprovalRequiredx0, LoadOutcome_WidgetLoadedx0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_widgetSecurityBridge`requestWidgetAction: WidgetActionOutcome_ActionPermittedx0, WidgetActionOutcome_WidgetNotActivex0 [all precisifications]\ninfo behavior integration_invite_toctou: outcomes elementIm_webApp_widgetSecurityBridge`executeIntegrationInvite: InviteExecOutcome_InviteExecutedx7, InviteExecOutcome_ReconfirmRequiredx1, InviteExecOutcome_RejectedUnauthorizedFramex748 [all precisifications]\ninfo QuickCheck: 146 POs; exhausted=81, notRun=2, partial=2, proved=61 [precisifications: sticky_reject]\n\nprecisification spec_readmit: PASS all: 0 error(s), 0 warning(s)\nprecisification sticky_reject: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: spec_readmit, sticky_reject): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification spec_readmit]\n{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__agy-gemini-neon-high/design\",\n  \"ok\": false,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 0,\n    \"stale\": 0,\n    \"missing\": 107,\n    \"orphaned\": 0,\n    \"optionalMissing\": 26,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"elementIm_homeserverMain_deviceKeyDirectory\",\n      \"key\": \"module\",\n      \"status\": \"missing\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:e958f5cdcf79eadd\",\n      \"storedVersion\": null,\n      \"location\": \"contract/elementIm.homeserverMain.deviceKeyDirectory.vdmsl:3\",\n      \"formalSnippet\": \"module elementIm_homeserverMain_deviceKeyDirectory (field:crossSigningOwners, field:devices, fn:entryOwner, fn:isDehydratedEntry, fn:visibleCrossSigningRoles, inv:state, op:claimOneTimeKey, op:persistDeviceKeys, op:publishDevice, op:queryVisibleCrossSigning, op:registerCrossSigning, op:revokeDevice, op:stageDehydratedDevice, state:Directory, type:AlgorithmId, type:ClaimOutcome, type:ClaimedFallback, type:ClaimedOtk, type:CrossSigningRole, type:DeviceEntry, type:DeviceId, type:KeyId, type:KeyUpload, type:KeyedDevice, type:RegisterOutcome, type:StagedDehydrated, type:User\n... [truncated] ...\nmissing\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:831332ba80b44bdc\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/integration_invite_toctou.qnt:250\",\n      \"formalSnippet\": \"val witnessUnauthorizedFrameRejected = match lastCall { | elementIm_webApp_widgetSecurityBridge(op) => match op { | executeIntegrationInvite(p) => p.result == Bridge::InviteExecOutcome_RejectedUnauthorizedFrame and (p.ctx.frame == FRAME_SP… (maxSteps=30)\",\n      \"diagramId\": \"wiring:integration_invite_toctou\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"integration_invite_toctou\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:d8bf91131f269963\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/integration_invite_toctou.qnt:1\",\n      \"formalSnippet\": \"gherkin integration_invite_toctou (module, participant:externalFrames, participant:untrustedHomeserver, participant:user, participant:webClient, var:bridge, var:roomHistoryShared, var:inviteChannel, var:pendingDialogs, var:confirmedDialogs, action:clientCloseManager, action:clientExecuteConfirmedInvite, action:clientOpenManager, action:clientPresentConfirmDialog, action:clientRejectUnboundRequest, action:externalFrameSendInvite, action:homeserverFlipHistoryShared, action:userConfirmDialog, property:safety, property:executedInviteSafe, target:witnessToctouReconfirmTriggered, target:witnessWarnedSharedHistoryInviteExecuted, target:witnessUnauthorizedFrameRejected)\",\n      \"diagramId\": \"wiring:integration_invite_toctou\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 20,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 0,
+      "gherkinAndGit": 3
+    }
+  }
+}

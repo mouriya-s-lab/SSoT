@@ -4,9 +4,14 @@
     "@informalsystems/quint": "latest",
     "likec4": "latest",
     "@likec4/icons": "latest",
+    "json-bigint": "latest",
+    "playwright-core": "latest",
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "@types/json-bigint": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest"
   }
 }

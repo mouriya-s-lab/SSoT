@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CRATE, crateTag } from "../embed/assets";
-import { placeNative } from "./native";
 import { runShown } from "./proc";
+import { placeProgram, programPath } from "./programs";
 
 const target = process.argv[2] ?? null;
 const out = join(CRATE, "target");
@@ -14,4 +14,4 @@ if (crateTag() !== tag) {
   process.exit(1);
 }
 const arch = target === null ? process.arch : target.startsWith("aarch64-") ? "arm64" : "x64";
-console.log(placeNative(readFileSync(join(out, ...(target === null ? [] : [target]), "release", "ssot-native")), tag, arch));
+console.log(placeProgram(programPath("native", tag, `${process.platform}-${arch}`), readFileSync(join(out, ...(target === null ? [] : [target]), "release", "ssot-native"))));

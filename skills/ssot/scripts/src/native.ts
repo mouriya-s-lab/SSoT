@@ -1,17 +1,15 @@
 import assets from "../generated/assets.json" with { type: "json" };
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import type { C4DeploymentPlacement, C4Element, Structure } from "./compile/likec4";
-import { DATA, NotInstalled, SETUP_GUIDE } from "./install";
+import { NotInstalled, SETUP_GUIDE } from "./install";
 import { onLines } from "./lines";
+import { downloadProgram, programPath } from "./programs";
 import type { Face, Rect } from "./render/route";
 import type { SceneDrawing } from "./viewer/static-scene";
 
 export const NATIVE_TAG = assets.nativeTag;
-const RELEASES = "https://github.com/mouriya-s-lab/SSoT/releases/download";
-const programName = (arch: string): string => `ssot-native-${process.platform}-${arch}`;
 
 export type C4Reading =
   | { readonly kind: "read"; readonly structure: Structure }
@@ -79,22 +77,7 @@ type DrawAnswer =
   | ({ readonly kind: "drawn" } & DrawnPicture)
   | { readonly kind: "failed"; readonly reason: string };
 
-export function placeNative(program: Uint8Array, tag: string, arch: string): string {
-  const dir = join(DATA, "native", tag);
-  const placed = join(dir, programName(arch));
-  const partial = `${placed}.${process.pid}`;
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(partial, program, { mode: 0o755 });
-  renameSync(partial, placed);
-  return placed;
-}
-
-export async function installNative(): Promise<string> {
-  const url = `${RELEASES}/${NATIVE_TAG}/${programName(process.arch)}`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`下载渲染程序 ${url} 失败：HTTP ${response.status}`);
-  return placeNative(new Uint8Array(await response.arrayBuffer()), NATIVE_TAG, process.arch);
-}
+export const installNative = (): Promise<string> => downloadProgram("native", NATIVE_TAG);
 
 interface Asked {
   readonly answered: (answer: string) => void;
@@ -107,7 +90,7 @@ class NativeProgram {
   private nextId = 1;
 
   constructor() {
-    const program = join(DATA, "native", NATIVE_TAG, programName(process.arch));
+    const program = programPath("native", NATIVE_TAG);
     if (!existsSync(program)) throw new NotInstalled(`渲染程序 ${program} 尚未安装：先运行 ssot setup，见 ${SETUP_GUIDE}`);
     this.child = spawn(program, [], { stdio: ["pipe", "pipe", "inherit"] });
     this.child.stdin.on("error", () => undefined);

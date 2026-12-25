@@ -6,7 +6,7 @@ import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
 import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/src/gen/quint-names";
-import { DATA } from "../../scripts/src/install";
+import { QUINT_DIST } from "../packages";
 import { projectComposition } from "../../scripts/src/render/composition";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { admitted } from "../admission";
@@ -1294,8 +1294,6 @@ const checkShapes = (shapes: readonly GenShape[]): Promise<Verdict> =>
 export const verifyModelEligibility = (): Promise<Verdict> => checkShapes(GEN_SHAPES);
 
 export const verifyModelDiamond = (): Promise<Verdict> => checkShapes(DIAMOND_SHAPES);
-
-const QUINT_DIST = join(DATA, "node_modules", "@informalsystems", "quint", "dist", "src");
 
 const bracketBody = (text: string, opener: string): string => {
   const start = text.indexOf(opener);

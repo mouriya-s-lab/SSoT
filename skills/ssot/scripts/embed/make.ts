@@ -46,4 +46,4 @@ async function icons(): Promise<number> {
 writeAssets();
 await bundle("quint");
 await bundle("likec4");
-console.log(`已生成 ${GENERATED}：Quint、LikeC4、${await icons()} 个图标、Java 辅助源码`);
+console.log(`已生成 ${GENERATED}：Quint、LikeC4、${await icons()} 个图标、渲染程序与 VDM 程序的标识`);

@@ -27,16 +27,16 @@ export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "rend
 const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   setup: {
     usage: ["setup"],
-    summary: "Install VDMJ, QuickCheck, LikeC4, Quint, the Quint Rust evaluator, and the prebuilt rendering library, and write ~/.local/bin/ssot",
+    summary: "Install the prebuilt VDM program (VDMJ and QuickCheck), the prebuilt rendering program, and the Quint Rust evaluator",
     details: [
-      "Fetches the latest release of each tool; requires bun and Java 21+ JDK (see skills/ssot/references/setup.md).",
+      "Downloads the programs built for this version of ssot; requires a supported platform (see skills/ssot/references/setup.md).",
       "If adeck is missing from PATH, prints a hint pointing to https://artideck.dev without failing.",
     ],
     options: [],
     exits: [
       ["0", "Installation succeeded and PATH resolves ssot to this install"],
-      ["1", "Java 21+ is missing or another ssot binary shadows PATH"],
-      ["2", "Usage error (accepts no arguments, including --precisification / --prec), or the downloaded rendering library cannot be opened"],
+      ["1", "A download failed, the platform is not supported, or another ssot binary shadows PATH"],
+      ["2", "Usage error (accepts no arguments, including --precisification / --prec), or the downloaded rendering program or VDM program cannot be opened"],
       SIGNAL_EXITS,
     ],
   },
@@ -88,7 +88,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     usage: ["render <design> [--out <dir>] [--precisification <name> | --prec <name>]"],
     summary: "Export PNG diagrams for all C4 logical and deployment views and print <path>\\t<view-id>\\t<relation-count> lines",
     details: [
-      "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require Java.",
+      "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require the VDM program.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
       "A view that draws more than 30 relations is a structure error (struct.view-size), so nothing is exported; <relation-count> is the number of relations drawn in that view.",
       "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
@@ -196,7 +196,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     details: [
       "Used to construct counterexamples, check explicit function outputs, and test law_* algebraic laws.",
       "JSON error kinds use kebab-case: usage-error, refused, compile-error, unknown-module, invalid-expression, runtime-error (and VDM evaluation error kind: error).",
-      "Missing java or javac emits runtime-error JSON and exits 1.",
+      "A missing VDM program emits runtime-error JSON and exits 1.",
     ],
     options: [
       ["--bind name=<module>:<expr>:<typeModule>:<typeName>", "Evaluate <expr> with the given type and bind it to name (repeatable; names must be unique)"],
@@ -297,7 +297,7 @@ const GLOBAL_HELP = [
   "  General commands print 'usage error: <reason>' followed by the usage line; eval and hotspots emit JSON with kind 'usage-error'.",
   "  Each command accepts only its documented options; unknown options and extra positional arguments exit 2.",
   "  When a design has @<precisification> variants, render, serve, eval, gherkin, explain, and diff require --precisification <name> (or --prec <name>); passing both exits 2.",
-  "  If java (or javac when compiling the VDM helper) is missing from PATH, gen, check, status, and serve print a hint pointing to skills/ssot/references/setup.md and exit 2 (render does not require Java).",
+  "  If the VDM program is not installed, gen, check, status, and serve print a hint pointing to skills/ssot/references/setup.md and exit 2 (render does not require it).",
   "",
   "Git protection:",
   "  All commands except setup and hotspots require <design> to be inside a git worktree and not git-ignored; otherwise they exit 2 (printing 'refused: <reason>', or JSON kind 'refused' for eval).",
@@ -316,7 +316,7 @@ const GLOBAL_HELP = [
   "  Diagnostics, locations, and pages map temporary paths back to source files in <design>.",
   "",
   "Signals:",
-  "  SIGINT exits 130 and SIGTERM exits 143 after terminating child Quint and VDMJ Java processes and removing temporary directories.",
+  "  SIGINT exits 130 and SIGTERM exits 143 after terminating child Quint and VDM processes and removing temporary directories.",
   "  serve cleans up and exits 0 on SIGINT or SIGTERM.",
 ].join("\n");
 

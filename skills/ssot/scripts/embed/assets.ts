@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { vdmTag } from "../src/vdm-program";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 export const CRATE = join(ROOT, "native");
 export const GENERATED = join(ROOT, "scripts", "generated");
-const JAVA = join(ROOT, "scripts", "java");
 
 export function crateTag(): string {
   const hasher = createHash("sha256");
@@ -15,8 +15,7 @@ export function crateTag(): string {
 }
 
 export function currentAssets(): string {
-  const helpers = readdirSync(JAVA).filter((name) => name.endsWith(".java")).sort().map((name) => ({ name, source: readFileSync(join(JAVA, name), "utf8") }));
-  return JSON.stringify({ nativeTag: crateTag(), helpers });
+  return JSON.stringify({ nativeTag: crateTag(), vdmTag: vdmTag() });
 }
 
 export function writeAssets(): void {

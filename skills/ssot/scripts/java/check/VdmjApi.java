@@ -33,8 +33,6 @@ import com.fujitsu.vdmj.values.RecordValue;
 import com.fujitsu.vdmj.values.SeqValue;
 import com.fujitsu.vdmj.values.TokenValue;
 import com.fujitsu.vdmj.values.Value;
-import java.io.PrintStream;
-import java.util.ArrayList;
 import java.util.List;
 
 public class VdmjApi {
@@ -259,28 +257,7 @@ public class VdmjApi {
     catch (Throwable error) { return new Result(id, false, error.getClass().getName() + ": " + error.getMessage()); }
   }
 
-  private static String json(String text) {
-    StringBuilder out = new StringBuilder("\"");
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      switch (c) {
-        case '"' -> out.append("\\\"");
-        case '\\' -> out.append("\\\\");
-        case '\n' -> out.append("\\n");
-        case '\r' -> out.append("\\r");
-        case '\t' -> out.append("\\t");
-        default -> {
-          if (c < 0x20) out.append(String.format("\\u%04x", (int)c));
-          else out.append(c);
-        }
-      }
-    }
-    return out.append('"').toString();
-  }
-
   public static void main(String[] args) {
-    PrintStream stdout = System.out;
-    System.setOut(System.err);
     List<Result> results = List.of(
       check("ModuleInterpreter", VdmjApi::moduleInterpreter),
       check("FlatEnvironment", VdmjApi::flatEnvironment),
@@ -288,9 +265,11 @@ public class VdmjApi {
       check("Value.convertTo", VdmjApi::convertTo),
       check("TokenValue.value", VdmjApi::tokenValue),
       check("FunctionValue.measure", VdmjApi::functionMeasure));
-    List<String> rows = new ArrayList<>();
-    for (Result result : results) rows.add("{\"id\":" + json(result.id()) + ",\"ok\":" + result.ok()
-      + ",\"detail\":" + json(result.detail()) + "}");
-    stdout.println("[" + String.join(",", rows) + "]");
+    boolean ok = true;
+    for (Result result : results) {
+      System.out.println((result.ok() ? "ok   " : "FAIL ") + result.id() + ": " + result.detail());
+      ok &= result.ok();
+    }
+    System.exit(ok ? 0 : 1);
   }
 }

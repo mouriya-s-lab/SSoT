@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { quintTypecheckText } from "../../scripts/src/compile/quint";
 import { QUINT_BUILTIN_OPERATOR_NAMES, QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS, isQuintValueNameTaken } from "../../scripts/src/gen/quint-names";
-import { DATA, loadQuintRuntime, quintCommand } from "../../scripts/src/install";
+import { loadQuintRuntime } from "../../scripts/src/install";
+import { QUINT_COMMAND, QUINT_DIST } from "../packages";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import type { Edit } from "../mutations";
@@ -728,7 +729,7 @@ async function differential(dir: string): Promise<number> {
   const replInput = compared.length > 0
     ? `results\n${compared.map(({ call }) => quintCall(call)).join("\n")}\n`
     : "results\n";
-  const repl = await run([...quintCommand(), "-q", "-r", `${join(dir, "diff.qnt")}::diff`], replInput);
+  const repl = await run([...QUINT_COMMAND, "-q", "-r", `${join(dir, "diff.qnt")}::diff`], replInput);
   assert.equal(repl.code, 0, `${repl.out}${repl.err}`);
   const head = new QuintValue(repl.out).parseHead();
   assert.ok(head.canon.startsWith("(") && head.canon.endsWith(")"), repl.out);
@@ -1213,7 +1214,7 @@ async function checkForms(): Promise<number> {
       const payload: { readonly value: VdmJson } = JSON.parse(out.out);
       return (payload.value.items ?? []).map(canonVdm);
     })),
-    run([...quintCommand(), "-q", "-r", `${join(dir, "diff.qnt")}::diff`], "results\n"),
+    run([...QUINT_COMMAND, "-q", "-r", `${join(dir, "diff.qnt")}::diff`], "results\n"),
   ]);
   assert.equal(repl.code, 0, `${repl.out}${repl.err}`);
   const perModule = splitTuple(new QuintValue(repl.out.trim()).parse());
@@ -1316,8 +1317,6 @@ export const verifyGenNames = (): Promise<Verdict> =>
     return 1;
   });
 
-const QUINT_DIST = join(DATA, "node_modules", "@informalsystems", "quint", "dist", "src");
-
 async function quintAccepts(file: string, source: string): Promise<boolean> {
   return (await quintTypecheckText(file, source)).length === 0;
 }
@@ -1414,7 +1413,7 @@ async function checkStateOrderDesign(element: "api" | "zapi"): Promise<{ readonl
     const gen = await run(["bun", SSOT, "gen", dir]);
     assert.equal(gen.code, 0, `${label}：ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
     const file = join(dir, ".gen", "contract.qnt");
-    const typecheck = await run([...quintCommand(), "typecheck", file]);
+    const typecheck = await run([...QUINT_COMMAND, "typecheck", file]);
     assert.equal(typecheck.code, 0, `${label}：.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
     const check = await run(["bun", SSOT, "check", dir]);
     assert.equal(check.code, 0, `${label}: ssot check exited ${check.code}:\n${failures(check.out)}`);
@@ -1453,7 +1452,7 @@ async function checkCrossModuleAlias(): Promise<number> {
     }
     const gen = await run(["bun", SSOT, "gen", dir]);
     assert.equal(gen.code, 0, `ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
-    const typecheck = await run([...quintCommand(), "typecheck", join(dir, ".gen", "contract.qnt")]);
+    const typecheck = await run([...QUINT_COMMAND, "typecheck", join(dir, ".gen", "contract.qnt")]);
     assert.equal(typecheck.code, 0, `.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
     const check = await run(["bun", SSOT, "check", dir]);
     assert.doesNotMatch(check.out, /compile\.quint/, `ssot check reported compile.quint:\n${failures(check.out)}`);

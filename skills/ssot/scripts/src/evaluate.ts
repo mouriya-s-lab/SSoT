@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { cacheEnabled, cacheGet, cacheGetAsync, cachePut, recordProfile } from "./cache";
 import type { VdmLocation, VdmMessage, VdmValue } from "./compile/vdm";
-import { fileSetDigest, healthyFileSets, helper, moduleClosures, normalizeVdmLineComments, vdmClassesDir } from "./compile/vdm-host";
+import { fileSetDigest, healthyFileSets, helper, moduleClosures, normalizeVdmLineComments } from "./compile/vdm-host";
+import { vdmIdentity } from "./vdm-installed";
 
 export type InitialStates = ReadonlyMap<string, VdmValue>;
 
@@ -61,13 +62,13 @@ export async function evaluate(files: readonly string[], items: readonly EvalIte
     if (digest !== null && healthyFileSets.has(digest)) {
       const closures = moduleClosures(files);
       if (closures !== null) {
-        const classesTag = basename(await vdmClassesDir());
+        const programTag = vdmIdentity();
         const fileNorm = new Map<string, string>();
         for (const f of files) fileNorm.set(f, normalizeVdmLineComments(readFileSync(f, "utf8")).canonical);
         const modClosureDigest = new Map<string, string>();
         for (const c of closures) {
           const h = createHash("sha256");
-          h.update(`evc-v1\0${classesTag}\0`);
+          h.update(`evc-v1\0${programTag}\0`);
           for (const f of c.files) h.update(`${basename(dirname(f))}/${basename(f)}\0${fileNorm.get(f) ?? ""}\0`);
           modClosureDigest.set(c.module, h.digest("hex"));
         }

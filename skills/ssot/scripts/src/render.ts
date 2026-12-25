@@ -51,14 +51,14 @@ export async function render(structure: string, output: string | null): Promise<
       () => null,
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
-    return { id: diagram.id, target, failure };
+    return { id: diagram.id, relations: diagram.relations, target, failure };
   });
   try {
-    for (const { id, target, failure } of outcomes) {
+    for (const { id, relations, target, failure } of outcomes) {
       const reason = await failure;
       if (reason === null) {
         exported++;
-        console.log(`${target}\t${id}`);
+        console.log(`${target}\t${id}\t${relations}`);
       } else {
         failed++;
         console.error(`没有导出 ${id} 的 PNG：${reason}`);

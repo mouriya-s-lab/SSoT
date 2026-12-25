@@ -20,6 +20,9 @@ interface CanvasText {
   readonly drillSuffix: string;
   readonly drillButton: string;
   readonly drillCue: string;
+  readonly homePrefix: string;
+  readonly homeButton: string;
+  readonly tipHome: string;
   readonly edgeLabelSep: string;
   readonly edgeLower: string;
   readonly stepPrefix: string;
@@ -48,6 +51,9 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     drillSuffix: " 子视图",
     drillButton: "子视图",
     drillCue: "下层",
+    homePrefix: "打开所在视图：",
+    homeButton: "所在视图",
+    tipHome: "打开所在视图 · ",
     edgeLabelSep: "：",
     edgeLower: uiTerms("zh").common.edgeLower,
     stepPrefix: "步骤 ",
@@ -74,6 +80,9 @@ const TEXT: { readonly [L in Locale]: CanvasText } = {
     drillSuffix: "",
     drillButton: "Subview",
     drillCue: "Inside",
+    homePrefix: "Open home view of ",
+    homeButton: "Home view",
+    tipHome: "Open home view · ",
     edgeLabelSep: ": ",
     edgeLower: uiTerms("en").common.edgeLower,
     stepPrefix: "Step ",
@@ -857,6 +866,7 @@ function createCanvasController(ctx) {
 
     for (const node of activeScene.nodes || []) {
       nodeById.set(node.id, node);
+      const homeId = homeViewFor(node);
       const card = document.createElement("div");
       card.className = "wb-node";
       markPatch(card, node.patch);
@@ -877,11 +887,13 @@ function createCanvasController(ctx) {
 
       const hasDrill = Boolean(node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId));
       const badgeHtml = statusBadgeHtml(node.verification, node.kind);
-      const topRowHtml = (hasDrill || badgeHtml)
+      const topRowHtml = (hasDrill || homeId || badgeHtml)
         ? '<div class="wb-node-top">' +
             (hasDrill
               ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(node.drillViewId) + '" aria-label="${sq(t.drillPrefix)}' + esc(node.title) + '${sq(t.drillSuffix)}">' + ic.drillDown + '<span>${sq(t.drillButton)}</span></button><span class="wb-node-drill-cue" aria-hidden="true">' + ic.drillDown + "<span>${dq(t.drillCue)}</span></span>"
-              : "<span></span>") +
+              : homeId
+                ? '<button type="button" class="wb-node-drill" data-drill-view="' + esc(homeId) + '" data-drill-node="' + esc(node.elementFqn) + '" aria-label="${sq(t.homePrefix)}' + esc(node.title) + '">' + ic.stepUp + '<span>${sq(t.homeButton)}</span></button><span class="wb-node-drill-cue" aria-hidden="true">' + ic.stepUp + "<span>${dq(t.homeButton)}</span></span>"
+                : "<span></span>") +
             badgeHtml +
           "</div>"
         : "";
@@ -944,6 +956,20 @@ function createCanvasController(ctx) {
       fitScene(false);
     }
     syncHighlights();
+  }
+
+  function homeViewFor(node) {
+    if (node.drillViewId || !node.elementFqn || !node.primaryOpenId || !ctx.byId) return null;
+    const dest = ctx.byId.get(node.primaryOpenId);
+    return dest && dest.kind === "view" ? dest.id : null;
+  }
+
+  function openNode(node) {
+    const home = homeViewFor(node);
+    const dest = [node.drillViewId, node.primaryOpenId].find((id) => id && ctx.byId && ctx.byId.has(id));
+    if (!dest) return false;
+    ctx.go(dest, home ? node.elementFqn : null, "push");
+    return true;
   }
 
   function resolveVisibleNodeIds(fqn, contractName) {
@@ -1707,7 +1733,7 @@ function createCanvasController(ctx) {
     if (drillBtn) {
       const targetId = drillBtn.dataset.drillView;
       const dest = ctx.byId && ctx.byId.get(targetId);
-      showTip("${dq(t.tipDrill)}" + (dest ? dest.title : targetId), drillBtn);
+      showTip((drillBtn.dataset.drillNode ? "${dq(t.tipHome)}" : "${dq(t.tipDrill)}") + (dest ? dest.title : targetId), drillBtn);
       return;
     }
     const upBtn = e.target.closest(".wb-frame-up[data-step-up]");
@@ -1784,7 +1810,7 @@ function createCanvasController(ctx) {
       e.stopPropagation();
       const targetId = drillBtn.dataset.drillView;
       if (targetId && ctx.byId && ctx.byId.has(targetId)) {
-        ctx.go(targetId, null, "push");
+        ctx.go(targetId, drillBtn.dataset.drillNode || null, "push");
       }
       return;
     }
@@ -1829,13 +1855,7 @@ function createCanvasController(ctx) {
     if (!nodeEl || !activeDiagram) return;
     e.stopPropagation();
     const node = nodeById.get(nodeEl.dataset.node);
-    if (!node) return;
-    const dest = (node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId))
-      ? node.drillViewId
-      : (node.primaryOpenId && ctx.byId && ctx.byId.has(node.primaryOpenId) ? node.primaryOpenId : null);
-    if (dest) {
-      ctx.go(dest, null, "push");
-    }
+    if (node) openNode(node);
   });
 
   stageEl.addEventListener("keydown", (e) => {
@@ -1845,14 +1865,7 @@ function createCanvasController(ctx) {
     if (!node) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      const dest = (node.drillViewId && ctx.byId && ctx.byId.has(node.drillViewId))
-        ? node.drillViewId
-        : (node.primaryOpenId && ctx.byId && ctx.byId.has(node.primaryOpenId) ? node.primaryOpenId : null);
-      if (dest) {
-        ctx.go(dest, null, "push");
-      } else {
-        ctx.selectNode(node.id, true, false);
-      }
+      if (!openNode(node)) ctx.selectNode(node.id, true, false);
     } else if (e.key === " ") {
       e.preventDefault();
       ctx.selectNode(node.id, true, false);

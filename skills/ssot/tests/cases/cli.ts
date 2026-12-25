@@ -171,7 +171,7 @@ async function verifyMissingJava(): Promise<number> {
     }
     const rendered = await invokeWithJdkPath(["render", design, "--out", outNoJava], env);
     assert.equal(rendered.code, 0, `${rendered.name}: render without java expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
-    assert.ok(rendered.stdout.includes("\tindex\n") && rendered.stdout.includes("\tdeployed\n"), `${rendered.name}: expected C4 outputs:\n${rendered.stdout}`);
+    assert.ok(/\tindex\t\d+\n/.test(rendered.stdout) && /\tdeployed\t\d+\n/.test(rendered.stdout), `${rendered.name}: expected C4 outputs:\n${rendered.stdout}`);
     checks += 5;
     return checks;
   } finally {
@@ -199,7 +199,7 @@ async function verifyColdCacheNoJavac(): Promise<number> {
       }
       const rendered = await invokeWithJdkPath(["render", BASE, "--out", outNoJavac], env);
       assert.equal(rendered.code, 0, `${rendered.name}: render without javac expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
-      assert.ok(rendered.stdout.includes("\tindex\n"), `${rendered.name}: expected index output:\n${rendered.stdout}`);
+      assert.ok(/\tindex\t\d+\n/.test(rendered.stdout), `${rendered.name}: expected index output:\n${rendered.stdout}`);
       checks += 5;
     } finally {
       rmSync(outNoJavac, { recursive: true, force: true });

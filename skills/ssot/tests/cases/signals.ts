@@ -283,7 +283,7 @@ export async function verifyCheckInterrupt(): Promise<number> {
     assert.equal(fifo.exitCode, 0, fifo.stderr.toString());
     const render = start("render", design, ["--precisification", "marked", "--out", out], { SSOT_NO_CACHE: "1" });
     const stages = new Set<string>();
-    const listed = (): readonly string[] => [...render.output().matchAll(/^(.+\.png)\t\S+$/gm)].map((m) => m[1]!);
+    const listed = (): readonly string[] => [...render.output().matchAll(/^(.+\.png)\t\S+\t\d+$/gm)].map((m) => m[1]!);
     try {
       await until(() => {
         assert.ok(render.running(), `ssot render exited before readiness:\n${render.output()}`);

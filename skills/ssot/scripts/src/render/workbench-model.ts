@@ -32,6 +32,7 @@ import { uiTerms } from "../viewer/ui-terms";
 import { projectAccess } from "./access";
 import { formatTypeParams, projectBox, vdmTypeName } from "./box";
 import { type C4NodeKind, type ExternalPartKind, externalPartKind } from "./c4";
+import { viewShowing, viewsOf } from "../views";
 import type { CompositionDiagram } from "./composition";
 import { caseLabels, coverageOf, exampleSkipText, sameExampleValue, theoryAllowedNote } from "./examples";
 import {
@@ -247,7 +248,7 @@ const EMPTY_COVERAGE: ExplainCoverageSummary = {
   items: [],
 };
 
-function orderViews(views: readonly C4View[]): C4View[] {
+export function renderOrder(views: readonly C4View[]): C4View[] {
   const rank = (v: C4View): number => (v.id === "index" ? 0 : v.type === "deployment" ? 2 : 1);
   return [...views].sort(
     (a, b) =>
@@ -857,14 +858,13 @@ function hostDeploymentInfo(
   };
 }
 
-function homeViewOf(orderedViews: readonly C4View[], structure: Structure, fqn: string): string | null {
-  const parent = structure.elements.get(fqn)?.parent ?? null;
-  const showing = orderedViews.filter((v) => v.type === "element" && v.viewOf !== fqn && v.nodes.includes(fqn));
+export function homeViewOf(structure: Structure, fqn: string): string | null {
+  const home = viewShowing(structure, structure.elements.get(fqn)?.parent ?? null, fqn);
+  if (home !== null && home.nodes.includes(fqn)) return home.id;
   const depth = (v: C4View): number => (v.viewOf === null ? 0 : v.viewOf.split(".").length);
-  const best =
-    showing.find((v) => v.viewOf === parent) ??
-    showing.reduce<C4View | null>((a, v) => (a === null || depth(v) > depth(a) ? v : a), null);
-  return best?.id ?? null;
+  return renderOrder(structure.views)
+    .filter((v) => v.type === "element" && v.viewOf !== fqn && v.nodes.includes(fqn))
+    .reduce<C4View | null>((a, v) => (a === null || depth(v) > depth(a) ? v : a), null)?.id ?? null;
 }
 
 function diagnosticTouchesElement(d: Diagnostic, fqn: string, wiringModules: readonly string[]): boolean {
@@ -892,7 +892,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
   const { locale, structure, vdmProject, owner, explored, examples, vdmGlossaries, quoteScope, wirings, diagnostics } = input;
   const t = TEXT[locale];
   const theoryModules = input.theoryModules ?? new Set<string>();
-  const orderedViews = orderViews(structure.views);
+  const orderedViews = renderOrder(structure.views);
   const moduleOfFqn = new Map<string, string>([...owner].map(([mod, fqn]) => [fqn, mod]));
   const rawCoverage = input.explain?.coverage ?? EMPTY_COVERAGE;
   const coverage: ExplainCoverageSummary = {
@@ -1160,7 +1160,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       explainStatus: explainStatusOf("vdm", m.name, "module"),
       elementFqn: fqn,
       elementTitle,
-      homeViewId: fqn !== null ? homeViewOf(orderedViews, structure, fqn) : null,
+      homeViewId: fqn !== null ? homeViewOf(structure, fqn) : null,
       tier: fqn !== null ? tierOf(structure, fqn) : "theory",
       imports: m.imports.map((imp) => ({
         module: imp.module,
@@ -1813,8 +1813,8 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
     const externalPart = externalPartKind(kind, isExternal(structure, e.fqn));
     const metaGroup = e.metadata["group"];
     const group = typeof metaGroup === "string" ? metaGroup : null;
-    const ownViewId = orderedViews.find((v) => v.type === "element" && v.viewOf === e.fqn)?.id ?? null;
-    const homeViewId = homeViewOf(orderedViews, structure, e.fqn);
+    const ownViews = viewsOf(structure, e.fqn).map((v) => ({ id: v.id, title: v.title ?? v.id }));
+    const homeViewId = homeViewOf(structure, e.fqn);
 
     const appearances: WorkbenchAppearance[] = [];
     for (const v of orderedViews) {
@@ -1966,7 +1966,7 @@ export function buildWorkbenchModel(input: WorkbenchModelInput): WorkbenchModel 
       parent: e.parent,
       children: e.children,
       iconSvg: input.icons?.get(e.fqn) ?? null,
-      ownViewId,
+      ownViews,
       homeViewId,
       appearances,
       directRelationsOut,

@@ -1,7 +1,8 @@
 import type { C4View, Structure } from "../compile/likec4";
 import { type Severity, assertNever } from "../diag";
 import type { Locale } from "../locale";
-import { TAG_EXTERNAL, within } from "../model";
+import { TAG_EXTERNAL, TAG_OWNED, rootOf, within } from "../model";
+import { parentViewOf } from "../views";
 import type {
   C4LevelTag,
   LabelPin,
@@ -21,7 +22,7 @@ import type {
 } from "../viewer/types";
 import { humanC4Tag, uiTerms } from "../viewer/ui-terms";
 import { type C4Diagram, type C4DiagramGroup, type C4DiagramNode, type C4NodeKind, type ExternalPartKind, externalPartKind } from "./c4";
-import type { Drill } from "./drill";
+import { type Drill, isReference } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import type { LayBox, LayHeader } from "../native";
@@ -91,6 +92,7 @@ interface SceneText {
   readonly verification: Readonly<Record<Exclude<VerificationPosture, "none">, string>>;
   readonly theoryDescription: string;
   readonly tierContract: (tier: string) => string;
+  readonly origin: (kind: string, system: string) => string;
 }
 
 const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
@@ -101,6 +103,7 @@ const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
     verification: { violation: uiTerms("zh").verification.failed.label, warning: "搜索超限或存在警告", verified: "核验通过", pending: "待推演或待核验" },
     theoryDescription: uiTerms("zh").modelTree.sharedRules,
     tierContract: (tier) => `${tier} · ${uiTerms("zh").common.businessModule}`,
+    origin: (kind, system) => `${kind} · 来自 ${system}`,
   },
   en: {
     kinds: { person: "Person", system: "System", external: "External system", container: "Container", store: "Data store", component: "Component", deploymentNode: "Deployment node" },
@@ -109,6 +112,7 @@ const SCENE_TEXT: { readonly [L in Locale]: SceneText } = {
     verification: { violation: uiTerms("en").verification.failed.label, warning: "Range exceeded or warning", verified: "Checks passed", pending: "Pending simulation or checks" },
     theoryDescription: uiTerms("en").modelTree.sharedRules,
     tierContract: (tier) => `${tier} · ${uiTerms("en").common.businessModule}`,
+    origin: (kind, system) => `${kind} · from ${system}`,
   },
 };
 
@@ -210,15 +214,10 @@ function groupHeaderRect(name: string, x: number, y: number): Rect {
   };
 }
 
-function parentViewOf(structure: Structure, view: C4View | undefined): string | null {
-  if (!view || view.id === "index" || view.type !== "element") return null;
-  let p = view.viewOf === null ? null : (structure.elements.get(view.viewOf)?.parent ?? null);
-  while (p !== null) {
-    const found = structure.views.find((v) => v.type === "element" && v.viewOf === p);
-    if (found) return found.id;
-    p = structure.elements.get(p)?.parent ?? null;
-  }
-  return structure.views.some((v) => v.id === "index") ? "index" : null;
+function originTitle(structure: Structure, view: C4View | undefined, node: C4DiagramNode): string | null {
+  if (view === undefined || node.element === null || node.parent !== null || !isReference(view, node.element)) return null;
+  const root = rootOf(structure, node.element);
+  return root === node.element ? null : (structure.elements.get(root)?.title ?? root);
 }
 
 const EMPTY_BADGE: VerificationBadge = {
@@ -408,7 +407,9 @@ function buildC4Legend(locale: Locale, text: SceneText, nodes: readonly SceneNod
               ? "#b91c1c"
               : tag === "external"
                 ? "#5c5c66"
-                : TAG_LENS_COLORS[idx % TAG_LENS_COLORS.length]!;
+                : tag === "owned"
+                  ? "#0f766e"
+                  : TAG_LENS_COLORS[idx % TAG_LENS_COLORS.length]!;
       legend.push({
         id: `tag:${tag}`,
         category: "tag",
@@ -604,7 +605,7 @@ function decorateC4(
     diagram.nodes.map((node) => {
       const elementTags = node.element !== null ? (structure.elements.get(node.element)?.tags ?? []) : [];
       const tags = [...new Set([...node.tags, ...elementTags])];
-      return [node.id, node.boundary ? tags.filter((tag) => tag !== TAG_EXTERNAL) : tags];
+      return [node.id, node.boundary ? tags.filter((tag) => tag !== TAG_EXTERNAL && tag !== TAG_OWNED) : tags];
     }),
   );
   const tagKeys = [
@@ -615,7 +616,7 @@ function decorateC4(
     ),
   ].sort();
   const view = structure.views.find((v) => v.id === diagram.view);
-  const stepUpTarget = options.parentViewId !== undefined ? options.parentViewId : parentViewOf(structure, view);
+  const stepUpTarget = options.parentViewId !== undefined ? options.parentViewId : view === undefined ? null : parentViewOf(structure, view);
   const relationsById = new Map(structure.relations.map((r) => [r.id, r]));
 
   const frames = new Map<string, SceneFrameDecor>();
@@ -623,7 +624,8 @@ function decorateC4(
   for (const node of diagram.nodes) {
     const tags = tagsById.get(node.id) ?? [];
     const drill = drills.get(node.id);
-    const kindLabel = kindLabelOf(text, node);
+    const origin = originTitle(structure, view, node);
+    const kindLabel = origin === null ? kindLabelOf(text, node) : text.origin(kindLabelOf(text, node), origin);
     if (node.boundary) {
       const tagKey = tags.map((t) => `#${t}`).join(" ");
       const isViewRoot = view?.type === "element" && node.element !== null && view.viewOf === node.element;
@@ -671,7 +673,9 @@ function decorateC4(
             : null,
       iconSvg: null,
       drillViewId,
-      primaryOpenId: drillViewId ?? (contractModule !== null ? `contract:${contractModule}` : (drill?.diagram ?? null)),
+      primaryOpenId: view !== undefined && node.element !== null && isReference(view, node.element)
+        ? (drill?.diagram ?? null)
+        : drillViewId ?? (contractModule !== null ? `contract:${contractModule}` : (drill?.diagram ?? null)),
       childCount: el?.children.length ?? 0,
       verification: synthesizeElementBadge(node.element, structure, options),
     });
@@ -867,7 +871,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       edges: plan.edges.map((edge) => [indexOf(edge.source), indexOf(edge.target)] as const),
     }),
     plan.edges.map((edge, k) => labelSize(labelLines[k]!, edge.decor.isLowerRefinement ? uiTerms(locale).common.edgeLower : null)),
-    { edge: edgeName(plan.edges), remedy: `请修改 structure/ 里的 .c4：把视图 ${plan.view} 拆成几个较小的视图，或减少它包含的元素与连线` },
+    { edge: edgeName(plan.edges), remedy: `请修改 structure/ 里的 .c4：${plan.view === "index" ? "重新划分视图 index 画出的组成部分" : `重新划分视图 ${plan.view} 画出的组成部分，或把它画成几张各讲一个主题的视图`}` },
   );
 
   const rawHeaders = headersAt(box);

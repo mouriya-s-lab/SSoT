@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "phase1-20261225__duckdb__dim-opus-5-6-high",
+  "batchId": "phase1-20261225",
+  "startedAt": "2026-12-24T17:57:32.048Z",
+  "finishedAt": "2026-12-24T19:24:15.540Z",
+  "targetId": "duckdb",
+  "targetCommits": {
+    "duckdb": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+    "ducklake": "fb3034be00dcae1f23655d5d3a08fec794393f0a"
+  },
+  "candidateId": "dim-opus-5-6-high",
+  "candidateLabel": "Claude Opus 5.6 (High) @ dim",
+  "harness": "dim",
+  "modelId": "anthropic/claude-opus-5-6",
+  "effort": "high",
+  "status": "timeout",
+  "error": "dim exec timed out after 4800s",
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high",
+  "telemetry": {
+    "sessionId": "c1e5bd26-4bea-440e-ac2a-e4befa598df7",
+    "wallMs": 4800706,
+    "startupMs": 233,
+    "turns": 1,
+    "toolCallsCount": 174,
+    "llmCalls": 284,
+    "httpErrors": 0,
+    "inputTokens": 758,
+    "outputTokens": 722175,
+    "cacheReadTokens": 43792909,
+    "cacheCreationTokens": 6136625,
+    "reasoningTokens": 0,
+    "costUsd": 53.888247,
+    "avgTtftMs": 5339.3,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 47
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design",
+    "evaluatedAt": "2026-12-24T19:17:37.075Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 399,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "serializable:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/serializable/index.png",
+        "bytes": 223788
+      },
+      {
+        "id": "serializable:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/serializable/duckdbView.png",
+        "bytes": 617859
+      },
+      {
+        "id": "serializable:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/serializable/engineView.png",
+        "bytes": 1092449
+      },
+      {
+        "id": "serializable:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/serializable/deployed.png",
+        "bytes": 605897
+      },
+      {
+        "id": "snapshot:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/snapshot/index.png",
+        "bytes": 223788
+      },
+      {
+        "id": "snapshot:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/snapshot/duckdbView.png",
+        "bytes": 617859
+      },
+      {
+        "id": "snapshot:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/snapshot/engineView.png",
+        "bytes": 1092449
+      },
+      {
+        "id": "snapshot:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__dim-opus-5-6-high/renders/snapshot/deployed.png",
+        "bytes": 605897
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 524,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 4,
+      "contractFiles": 7,
+      "behaviorFiles": 3,
+      "precisificationFiles": 2,
+      "explainFiles": 14,
+      "requirementsCount": 29,
+      "renderedPngCount": 8,
+      "gherkinFeatureCount": 26,
+      "gitCommitCount": 8
+    },
+    "checkOutputSnippet": "info [vdm/gen.function] theory version_visibility @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/version_visibility.vdmsl:43:3 [all precisifications]\n    explicit function version_visibility`pick not lowered to Quint: unsupported construct Iota ((iota m in set hits & (forall h in set hits & (h <= m))))\ninfo [vdm/gen.function] theory version_visibility @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/version_visibility.vdmsl:50:3 [all precisifications]\n    explicit function version_visibility`wellOrdered not lowered to Quint: record pattern mk_Committed(p) does not match scrutinee type\ninfo [vdm/po.inconclusive] theory commit_admission @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/commit_admission@serializable.vdmsl:26:7, /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/commit_admission@snapshot.vdmsl:26:7 [all precisifications]\n    PO #1 commit_admission`History (TOTAL_FUNCTION): exhausted: 21 of 21 candidate inputs tried, 21 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory commit_admission @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/commit_admission@serializable.vdmsl:32:49, /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/\n... [truncated] ...\n 7 states, 16ms), witnessCertainRejection (directed, 12 states, 263ms), witnessResentAfterRejection (directed, 17 states, 4063ms), witnessMarkedFileAddedAgain (directed, 21 states, 1660ms), witnessExpiredFileDeleted (directed, 18 states, 297ms) [all precisifications]\ninfo behavior lake_file_lifetime: replayed duckdb_lakeCatalog`readLatestx397, duckdb_lakeCatalog`publishSnapshotx153, duckdb_lakeCatalog`expireSnapshotsx110, duckdb_lakeCatalog`forgetFilex8 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_engine_catalog`changeObject: ChangeOutcome_ChangeConflictx0, ChangeOutcome_Changedx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_engine_catalog`publishObjects: SchemaOutcome_DanglingDependencyx0, SchemaOutcome_SchemaPublishedx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_engine_tables`writeRow: WriteOutcome_Conflictx0, WriteOutcome_Writtenx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_engine_tables`publishRows: PublishOutcome_DuplicateKeyx0, PublishOutcome_Publishedx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_engine_transactions`admit: Admit_Result_Refusedx0, Admit_Result_CommitPosx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_lakeCatalog`publishSnapshot: PublishSnapshot_Result_SnapshotNox111, PublishSnapshot_Result_Supersededx42 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_wal`appendCommit: AppendOutcome_AppendFailedx0, AppendOutcome_Appendedx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_wal`retractCommit: RetractOutcome_RetractFailedx0, RetractOutcome_Retractedx0 [all precisifications]\ninfo behavior lake_file_lifetime: outcomes duckdb_wal`forceLog: ForceOutcome_Forcedx0, ForceOutcome_InDoubtx0 [all precisifications]\ninfo QuickCheck: 243 POs; exhausted=141, notRun=2, partial=8, proved=92 [precisifications: snapshot]\n\nprecisification serializable: PASS all: 0 error(s), 0 warning(s)\nprecisification snapshot: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: serializable, snapshot): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification serializable]\n{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [\n    {\n      \"rule\": \"gen.function\",\n      \"severity\": \"info\",\n      \"subject\": {\n        \"kind\": \"theory\",\n        \"module\": \"version_visibility\",\n        \"fqns\": [\n          \"duckdb.databaseFile\",\n          \"duckdb.engine.blocks\",\n          \"duckdb.engine.catalog\",\n          \"duckdb.engine.tables\",\n          \"duckdb.engine.transactions\",\n          \"duckdb.wal\"\n        ]\n      },\n      \"at\": {\n        \"file\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__dim-opus-5-6-high/design/theory/version_visibility.vdmsl\",\n        \"line\": 43,\n        \"col\": 3\n      },\n      \"message\": \"explicit function version_visibility`pick not lowered to Quint: unsupported construct Iota ((iota m in set hits & (forall h in set hits & (h <= m))))\"\n    },\n    {\n      \"rule\": \"gen.function\",\n      \"severity\": \"info\",\n      \"subject\": {\n        \"kind\": \"theory\",\n        \"module\": \"version_visibility\",\n        \"fqns\": [\n          \"duckdb.databaseFile\",\n          \"duckdb.engine.blocks\",\n          \"duckdb.engine.catalog\",\n          \"duckdb.engine.tables\",\n      \n... [truncated] ...\n\",\n      \"storedVersion\": \"sha256:f2f8aa92e92c91c4\",\n      \"location\": \"behavior/lake_file_lifetime.qnt:290\",\n      \"formalSnippet\": \"val witnessExpiredFileDeleted = lake.files.keys().exists(f => lake.files.get(f) == Lake::Registration_ToDelete and not(f.in(present))) and referenced(lake) != Set() (maxSteps=60)\",\n      \"diagramId\": \"wiring:lake_file_lifetime\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"lake_file_lifetime\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:5f78d4beef8f845a\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/lake_file_lifetime.qnt:1\",\n      \"formalSnippet\": \"gherkin lake_file_lifetime (module, participant:catalogLink, participant:crashEnv, participant:maintainer, participant:writer, var:present, var:created, var:unsent, var:awaiting, var:toForget, var:attempt, var:epoch, var:requests, var:lake, var:replies, var:base, type:Verdict, type:Request, type:Reply, action:abandonCommit, action:applyCommit, action:beginWrite, action:clearRecord, action:crashWriter, action:deleteMarked, action:expireOld, action:giveUpWaiting, action:learnOutcome, action:loseRequest, action:reuseFile, action:sendCommit, action:writeFile, property:safety, property:referencedFilesExist, property:undecidedNeverResent, target:witnessPublishedWithoutReply, target:witnessLateRequest, target:witnessCertainRejection, target:witnessResentAfterRejection, target:witnessMarkedFileAddedAgain, target:witnessExpiredFileDeleted)\",\n      \"diagramId\": \"wiring:lake_file_lifetime\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  }
+}

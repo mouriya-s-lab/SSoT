@@ -3,7 +3,7 @@
   "name": "ssot-bench-phase1",
   "description": "Phase 1 SSoT reverse-build benchmark comparing Claude Opus 5.6 (effort high) on dim via omp auth-gateway and Gemini Neon (High) on default agy CLI.",
   "defaults": {
-    "mainTimeoutSec": 4800,
+    "mainTimeoutSec": 7200,
     "judgeTimeoutSec": 900,
     "roleTimeoutSec": 900,
     "ssotCheckDeadlineSec": 180

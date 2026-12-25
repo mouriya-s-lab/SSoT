@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "evalId": "phase1-20261225__artifact-03__judge-dim-opus-5-6-high",
+  "artifactAnonId": "artifact-03",
+  "targetId": "element-im",
+  "producerRunId": "phase1-20261225__element-im__agy-gemini-neon-high",
+  "producerCandidateId": "agy-gemini-neon-high",
+  "judgeCandidateId": "dim-opus-5-6-high",
+  "evaluatedAt": "2026-12-25T03:27:11.494Z",
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 16,
+      "maxScore": 20,
+      "rationale": "The system under design is anchored correctly. Element IM is one system holding both client and homeserver, and remote homeservers, the identity provider, widgets, TURN and push are external. There is no scope inversion. The Synapse monolith is split into five responsibility-based components (federation gateway, event auth, state resolution, device key directory, and a collapsed client/auth/admin core), not into code packages. UI, i18n, theming and metrics are absent. The deployment view separates the user endpoint, public edge, private network and a red untrusted external zone, and it states that the private network is 'untrusted for E2EE plaintext'. Arrow labels are specific verb phrases. Points are lost for three reasons. (1) The container, main-process and deployment renders are dense: long crossing lines, detached labels, and edges drawn over zone descriptions make several relationships hard to trace. (2) Peripheral detail is somewhat over-expanded: the desktop host has its own drill-down with a media-permission component, and push, appservice, media and identity edges are duplicated for main and worker processes. (3) Some titles are truncated in webAppView. Only the external zone carries the untrusted marker, so the untrusted-homeserver boundary, which is central to this domain, appears only in prose.",
+      "evidence": [
+        "renders/*/index.png: one primary system, two actors and seven grey external systems; readable standalone",
+        "renders/*/homeserverMainView.png: five components grouped as 'Federation & Room Core' and 'Directory & Services', with three business-rule badges",
+        "renders/*/elementImView.png: eleven containers, stores and externals joined by many long crossing edges, with main/worker near-duplicates such as 'Dispatches offline push notifications and verification emails' and 'Dispatches offline push notifications on pusher workers'",
+        "renders/*/deployed.png: User Endpoint Device, Homeserver Public Edge, Homeserver Private Network, and External & Federated Networks (untrusted); edges overlap the zone descriptions",
+        "design/structure/element_im.c4: homeserverPrivateNet is described as 'untrusted for E2EE plaintext' but only externalNetwork has #untrusted",
+        "renders/*/desktopHostView.png: a full component view for the peripheral desktop media-permission gate",
+        "renders/*/webAppView.png: truncated titles 'E2EE Crypto & Trust Mana…' and 'Room Sync & Messaging …'"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 15,
+      "maxScore": 20,
+      "rationale": "Formalization is selective and mostly aimed at real hazards: deterministic fork resolution with commutativity and banned-sender laws, dual authorization, rejection cascades, one dehydrated device per user, one-time versus fallback key consumption, cross-signing visibility, verified-only messaging, and widget approval keyed by room and URL. The single behavior module targets a genuine race: an untrusted homeserver flips history visibility while a confirmation dialog is open. It has independent participants, a safety property on observable state, and three reached witnesses. Theory, contract and behavior are cleanly separated, and there is no SQL, lock or HTTP leakage. Several constraints are thin. `priorRejected` is a caller-supplied boolean on StateEvent that is never tied to `eventVerdicts` in the event-auth contract, so the sticky-reject guarantee depends on an unlinked flag. `seedStateGroup` accepts any well-formed snapshot. `historySharedNow` and `userWarnedOfHistory` are also caller-asserted at contract level, although the behavior module does bind them to live state. `markPeerVerified` grants trust unconditionally, so cross-signing chains and an attacker homeserver injecting devices are not captured, and Megolm/Olm session and key-sharing hazards are absent. State resolution covers only two keys and a natural-number tie rank. Diagram claims about history-purge ancestry and membership lifecycle have no formal counterpart. The only concurrent hazard modelled is a widget-side one; none of the federation or E2EE hazards has a behavior model.",
+      "evidence": [
+        "design/theory/RoomStateAlgebra@sticky_reject.vdmsl: resolveFork, law_forkResolutionCommutative, law_bannedNeverWinsConflict, law_stickyRejectBlocksPriorRejected",
+        "design/theory/RoomStateAlgebra@*.vdmsl: StateKey = <PowerLevels> | <JoinRules>; StateEvent has 'priorRejected : bool' and 'tieRank : nat'",
+        "design/contract/elementIm.homeserverMain.eventAuthMembership.vdmsl: ingestEvent cascades via eventVerdicts but never relates them to stateEv.priorRejected; no join, invite or leave transitions",
+        "design/contract/elementIm.homeserverMain.deviceKeyDirectory.vdmsl: Directory invariant on one dehydrated device per owner; claimOneTimeKey consumes one-time keys and retains the fallback key",
+        "design/contract/elementIm.webApp.cryptoTrustManager.vdmsl: markPeerVerified has no precondition or proof of verification",
+        "design/contract/elementIm.homeserverMain.stateResolution.vdmsl: no purge operation, although the C4 description says it 'preserves live state-group ancestry during history purges'",
+        "design/behavior/integration_invite_toctou.qnt: executedInviteSafe, witnessToctouReconfirmTriggered, witnessWarnedSharedHistoryInviteExecuted, witnessUnauthorizedFrameRejected",
+        "gate-report.json: deadActionErrorCount 0, replayErrorCount 0; executeIntegrationInvite outcomes were 7 executed, 1 reconfirm, 748 rejected"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "The strongest point is the pair of precisifications, `spec_readmit` and `sticky_reject`. They expose a real divergence between Matrix-spec re-admission and Synapse-style permanent rejection instead of silently choosing one. The two files differ in a small, meaningful way: the authorization predicate, the tie-break and one extra law. Requirements are concrete quotes, some are split clause by clause, and items such as identity-server consent and open registration are honestly assigned to code. Most formal tags sit on operations that really enforce them. The gaps are in what reaches a human. No artifact poses the readmit-versus-reject choice as a question or describes its consequences: requirements.md does not mention it, the explain layer is empty, and the index render is identical for both variants. Other typical ambiguities are not surfaced: history purge and retention, redaction, backfill, and key sharing to unverified devices. REQ-9's strict verified-only rule is hard-coded with no note that it may be a configurable mode. REQ-17 is assigned wholly to code although the structure devotes a component to it.",
+      "evidence": [
+        "design/theory/RoomStateAlgebra@spec_readmit.vdmsl: 'previously locally-rejected events may be re-admitted if authorized under merged resolved state'",
+        "design/theory/RoomStateAlgebra@sticky_reject.vdmsl: 'previously rejected events remain permanently rejected during state resolution'",
+        "design/requirements.md: 17 requirements; REQ-3 and REQ-9 are split by clause between code and structure or contract",
+        "design/requirements.md: no entry records the readmit/sticky-reject question, retention, redaction, backfill or key-sharing policy",
+        "renders/spec_readmit/index.png and renders/sticky_reject/index.png are byte-identical",
+        "design/contract/elementIm.webApp.cryptoTrustManager.vdmsl: checkMessagePeer unconditionally blocks unverified peers",
+        "design/requirements.md REQ-17 'all: code' versus the Desktop Media Gate component in design/structure/element_im.c4"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 4,
+      "maxScore": 15,
+      "rationale": "The dedicated stakeholder layer is absent: there is no explain directory, and the gate reports 215 missing entries with none fresh. Zero jargon hits therefore only reflects that nothing was written. What remains is auto-derived Gherkin, which is faithful but robotic. It mixes Chinese templates with English comments, raw operation names, type tags and logic expressions. Laws are restated as 'rule X always holds' with no explanation of who is protected. The first race scenario is numbered up to step 32, with many irrelevant rejected calls hiding the short story of a homeserver changing visibility during a dialog. Six lines in the device-key feature state that no allowed result was found within the finite example range, which could lead a non-formal reader to think the operation is broken. The C4 diagrams, module titles and hazard sentence give some plain-language help, which keeps this above the failed band.",
+      "evidence": [
+        "gate-report.json: explainFiles 0; explainSummary fresh 0, missing 215; explainExitCode 1",
+        "gherkin/sticky_reject.json, RoomStateAlgebra: '必须满足：snap == forall k in set (dom snap) & ((snap(k).key) = k)'",
+        "gherkin/sticky_reject.json, widgetSecurityBridge: 'if activeManager = nil or ctx.frame <> activeManager.frame … then res = <RejectedUnauthorizedFrame>'",
+        "gherkin/sticky_reject.json, deviceKeyDirectory stageDehydratedDevice: 'Then 在有限示例范围内未找到允许的结果'",
+        "gherkin/sticky_reject.json, integration_invite_toctou: the ReconfirmRequired scenario is numbered up to 第 32 步 with many unrelated rejected requests",
+        "design/behavior/integration_invite_toctou.qnt @hazard line: a clear one-sentence description of the risk, but in the formal file and not in a stakeholder overlay"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "Hygiene is good. The gate passes with zero errors and warnings, generated files are not stale, and there are no replay errors or dead actions. The design directory contains only carriers, requirements and generated output, with no process notes or plans. Formal modules contain no storage or transport details, and their comments are short and mostly tied to requirements. One point is deducted for minor slips: a leftover .gitkeep in a populated directory, a product-specific label in a theory title, and an unfinished outbound explain step.",
+      "evidence": [
+        "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, staleGenErrorCount 0, genPassed true",
+        "design/ contains only .gen, behavior, contract, structure, theory, requirements.md and .gitkeep",
+        "design/theory/RoomStateAlgebra@sticky_reject.vdmsl title: 'Synapse Sticky Reject'",
+        "gate-report.json: explainExitCode 1 with 215 missing entries"
+      ]
+    }
+  },
+  "totalJudgeScore": 50,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "Correct system scoping, with the Synapse monolith and web client opened along real responsibility and trust boundaries.",
+    "A genuine two-variant treatment of whether previously rejected events may re-enter resolved room state, with small and precise differences between the files.",
+    "A well-built race model of an untrusted homeserver changing history visibility during invite confirmation, with a safety property and three reached witnesses.",
+    "Compact contracts for security-relevant rules: dehydrated-device uniqueness, one-time/fallback key handling, cross-signing visibility, and widget approval by room and URL.",
+    "Clean toolchain state and an uncluttered design directory."
+  ],
+  "criticalUserFlaws": [
+    "The explain layer is entirely missing (215 entries), so non-formal stakeholders have no plain-language account of the rules that protect users.",
+    "The derived Gherkin exposes raw identifiers and logic expressions, includes a race scenario numbered up to step 32, and prints 'no allowed result found' lines that can mislead readers.",
+    "The key readmit-versus-sticky-reject decision is encoded in two theory files but never presented as a question with consequences for a human to decide.",
+    "The sticky-reject guarantee relies on a caller-supplied priorRejected flag that is not linked to the recorded event verdicts.",
+    "Core E2EE hazards are thin: peer verification is granted unconditionally, and cross-signing trust chains, Megolm/Olm sessions and key sharing are not modelled.",
+    "History-purge ancestry and membership lifecycle are claimed in the diagrams but have no contract behind them.",
+    "The container, main-process and deployment diagrams are crowded enough that individual relationships are hard to follow."
+  ],
+  "executiveVerdict": "This is a solid architect-facing design with a weak stakeholder layer. Scoping, trust zones, selective contracts, the invite-confirmation race and the two state-resolution variants are real strengths. An engineer could use it to discuss real decisions, but the E2EE trust model is shallow, the prior-rejection flag is not tied to recorded verdicts, and some diagram claims are not backed by contracts. A product stakeholder would struggle, because the explain layer is absent and the derived Gherkin is mechanical. Before sign-off, write the plain-language overlays, state the readmit-versus-reject choice as an explicit decision, and strengthen device trust and prior-rejection linkage. Evaluation-integrity note: the designDir field in gherkin/sticky_reject.json contains a workspace path that appears to reveal producer information. It was not used in scoring, but it should be redacted from blind bundles.",
+  "telemetry": {
+    "sessionId": "e1b83ec2-e8f8-48b2-b90f-decd3f557d92",
+    "wallMs": 72193,
+    "startupMs": 266,
+    "turns": 1,
+    "toolCallsCount": 8,
+    "llmCalls": 4,
+    "httpErrors": 0,
+    "inputTokens": 10,
+    "outputTokens": 7476,
+    "cacheReadTokens": 313375,
+    "cacheCreationTokens": 121935,
+    "reasoningTokens": 0,
+    "costUsd": 0.821911,
+    "avgTtftMs": 5573.5,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

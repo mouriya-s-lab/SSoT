@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "batchId": "phase1-20261225",
+  "generatedAt": "2026-12-25T03:31:37.461Z",
+  "scoreCards": [
+    {
+      "runId": "phase1-20261225__duckdb__agy-gemini-neon-high",
+      "targetId": "duckdb",
+      "candidateId": "agy-gemini-neon-high",
+      "candidateLabel": "Gemini Neon (High) @ agy (default)",
+      "harness": "agy",
+      "d1GateScore": 25,
+      "allJudgeMean": 60,
+      "peerJudgeMean": 54,
+      "selfJudgeScore": 66,
+      "selfPreferenceDelta": 12,
+      "interJudgeSpread": 12,
+      "finalScore": 85,
+      "peerFinalScore": 79,
+      "dimensionMeans": {
+        "d1": 25,
+        "d2": 17.5,
+        "d3": 15.5,
+        "d4": 11.5,
+        "d5": 11,
+        "d6": 4.5
+      },
+      "judgeScoresByJudge": {
+        "agy-gemini-neon-high": 66,
+        "dim-opus-5-6-high": 54
+      }
+    },
+    {
+      "runId": "phase1-20261225__duckdb__dim-opus-5-6-high",
+      "targetId": "duckdb",
+      "candidateId": "dim-opus-5-6-high",
+      "candidateLabel": "Claude Opus 5.6 (High) @ dim",
+      "harness": "dim",
+      "d1GateScore": 25,
+      "allJudgeMean": 65.5,
+      "peerJudgeMean": 68,
+      "selfJudgeScore": 63,
+      "selfPreferenceDelta": -5,
+      "interJudgeSpread": 5,
+      "finalScore": 90.5,
+      "peerFinalScore": 93,
+      "dimensionMeans": {
+        "d1": 25,
+        "d2": 17.5,
+        "d3": 18,
+        "d4": 12.5,
+        "d5": 12.5,
+        "d6": 5
+      },
+      "judgeScoresByJudge": {
+        "agy-gemini-neon-high": 68,
+        "dim-opus-5-6-high": 63
+      }
+    },
+    {
+      "runId": "phase1-20261225__element-im__agy-gemini-neon-high",
+      "targetId": "element-im",
+      "candidateId": "agy-gemini-neon-high",
+      "candidateLabel": "Gemini Neon (High) @ agy (default)",
+      "harness": "agy",
+      "d1GateScore": 20,
+      "allJudgeMean": 47.5,
+      "peerJudgeMean": 50,
+      "selfJudgeScore": 45,
+      "selfPreferenceDelta": -5,
+      "interJudgeSpread": 5,
+      "finalScore": 67.5,
+      "peerFinalScore": 70,
+      "dimensionMeans": {
+        "d1": 20,
+        "d2": 16,
+        "d3": 13.5,
+        "d4": 11,
+        "d5": 3,
+        "d6": 4
+      },
+      "judgeScoresByJudge": {
+        "agy-gemini-neon-high": 45,
+        "dim-opus-5-6-high": 50
+      }
+    },
+    {
+      "runId": "phase1-20261225__element-im__dim-opus-5-6-high",
+      "targetId": "element-im",
+      "candidateId": "dim-opus-5-6-high",
+      "candidateLabel": "Claude Opus 5.6 (High) @ dim",
+      "harness": "dim",
+      "d1GateScore": 20,
+      "allJudgeMean": 56.5,
+      "peerJudgeMean": 56,
+      "selfJudgeScore": 57,
+      "selfPreferenceDelta": 1,
+      "interJudgeSpread": 1,
+      "finalScore": 76.5,
+      "peerFinalScore": 76,
+      "dimensionMeans": {
+        "d1": 20,
+        "d2": 17.5,
+        "d3": 18,
+        "d4": 13,
+        "d5": 4.5,
+        "d6": 3.5
+      },
+      "judgeScoresByJudge": {
+        "agy-gemini-neon-high": 56,
+        "dim-opus-5-6-high": 57
+      }
+    }
+  ],
+  "candidateSummary": [
+    {
+      "candidateId": "dim-opus-5-6-high",
+      "candidateLabel": "Claude Opus 5.6 (High) @ dim",
+      "harness": "dim",
+      "runCount": 2,
+      "meanFinalScore": 83.5,
+      "meanPeerFinalScore": 84.5,
+      "meanD1": 22.5,
+      "meanD2": 17.5,
+      "meanD3": 18,
+      "meanD4": 12.75,
+      "meanD5": 8.5,
+      "meanD6": 4.25,
+      "meanSelfPreferenceDelta": -2,
+      "totalWallMs": 12002249,
+      "totalTokens": 113070445,
+      "totalCostUsd": 116.8233
+    },
+    {
+      "candidateId": "agy-gemini-neon-high",
+      "candidateLabel": "Gemini Neon (High) @ agy (default)",
+      "harness": "agy",
+      "runCount": 2,
+      "meanFinalScore": 76.25,
+      "meanPeerFinalScore": 74.5,
+      "meanD1": 22.5,
+      "meanD2": 16.75,
+      "meanD3": 14.5,
+      "meanD4": 11.25,
+      "meanD5": 7,
+      "meanD6": 4.25,
+      "meanSelfPreferenceDelta": 3.5,
+      "totalWallMs": 9050507,
+      "totalTokens": 22099890,
+      "totalCostUsd": null
+    }
+  ]
+}

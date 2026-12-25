@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "evalId": "phase1-20261225__artifact-01__judge-agy-gemini-neon-high",
+  "artifactAnonId": "artifact-01",
+  "targetId": "duckdb",
+  "producerRunId": "phase1-20261225__duckdb__dim-opus-5-6-high",
+  "producerCandidateId": "dim-opus-5-6-high",
+  "judgeCandidateId": "agy-gemini-neon-high",
+  "evaluatedAt": "2026-12-25T03:25:59.223Z",
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "Primary SuD scoping is anchored cleanly on DuckDB with zero scope inversion: DuckLake is accurately modeled as an optional attached lakehouse extension and storage pair rather than displacing DuckDB. The monolithic Database Engine is coarsely decomposed into 10 genuine responsibility-bounded components across four groups (SQL execution, Transactional core, Durable storage, Optional lakehouse), while peripheral complexity (parser, optimizer, planner, vectorized execution, Parquet/CSV codecs, external extensions, CLI) is cleanly collapsed into unformalized boxes (Query Processing, Data Connectors, Command-Line Shell). Deployment explicitly separates the trusted Application Host from four #untrusted remote host nodes (Catalog Database Host, Object Storage, Third-Party File Host, Partner Database Host), and all arrow labels use clear action verbs. Two points are deducted for visual readability blemishes in the rendered PNGs: in both renders/*/deployed.png diagrams, the inner instance cards physically overlap and occlude the deployment node summary descriptions across all four #untrusted nodes, and engineView.png has minor long-edge crossings through the central transactional arrows.",
+      "evidence": [
+        "design/structure/duckdb.c4 & renders/serializable/index.png: single primary system 'DuckDB' surrounded by actor 'Data Analyst' and external systems 'Host Application', 'Remote File Endpoints', and 'Other Databases' (zero scope inversion).",
+        "design/structure/duckdb.c4 & renders/serializable/duckdbView.png: containers 'Command-Line Shell' and 'Database Engine' plus stores grouped into 'Local persistence' (Database File #contract, Write-Ahead Log #contract), 'Optional lakehouse storage' (DuckLake Catalog #contract, DuckLake Data Files), and 'Temporary Files'.",
+        "design/structure/duckdb.c4 & renders/serializable/engineView.png: 'Query Processing' collapses parser/optimizer/planner/execution and 'Data Connectors' collapses external file/DB formats, while #contract tags are restricted strictly to Transaction Manager, Catalog, Table Storage, and Block Manager.",
+        "renders/serializable/deployed.png & renders/snapshot/deployed.png: explicit #untrusted boundaries on catalogHost, objectStorage, fileHost, and partnerHost, but visual inspection shows inner element cards overlapping and partially hiding the description text of all four bottom #untrusted deployment nodes."
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "Formalization targets real, high-value analytical-RDBMS and lakehouse hazards with strong restraint and clean separation across 3 theories, 7 contracts, and 3 Quint behavior models. Stateless domain algebras (version_visibility, commit_admission@serializable/@snapshot, log_lineage) are cleanly factored with verifiable algebraic laws (e.g., acyclicity of mustPrecede in serializable, crash-equivalence laws across dual WAL segments, prefix/reclamation visibility laws). Contracts enforce genuine state invariants with zero caller-asserted boolean fudge factors and zero implementation leakage (no column layouts, byte offsets, mutexes, or SQL syntax), including ABA-safe ObjectId catalog dependency closure (REQ-12/REQ-13), CoW block ownership with reader-tracked retirement (REQ-15/REQ-16), and partial-prefix crash durability on unforced WAL entries. All three behavior models prove substantive safety invariants and reach all 15 directed witnesses with zero dead actions or replay errors. Two points are deducted because: (1) lake_file_lifetime.qnt's deleteMarked action relies on an omniscient guard inspecting writer-local heldBy state and in-flight network requests (deferring distributed detection to code rather than modeling a concrete coordination mechanism such as leases or grace windows), and (2) duckdb_engine_blocks (CoW root switching and active reader retirement across crashes) as well as catalog/table commit-failure rollbacks are modeled only as isolated contracts rather than wired into cross-module behavior protocols.",
+      "evidence": [
+        "design/theory/version_visibility.vdmsl, commit_admission@serializable.vdmsl, commit_admission@snapshot.vdmsl, log_lineage.vdmsl: pure stateless algebras with algebraic laws (law_snapshotIsPrefix, law_reclaimKeepsReads, law_crossedReadsRejected, law_disjointWritersAllowed, law_publicationKeepsCommits, law_mergeKeepsCommits, law_retireKeepsCommits).",
+        "design/contract/duckdb.engine.catalog.vdmsl & duckdb.engine.tables.vdmsl: enforce dependenciesHold with non-reusable ObjectId across drop/recreate (REQ-12/REQ-13), write-write conflict on invisible newest version for updates and deletes (REQ-7/REQ-8), and commit-time DuplicateKey rejection without DB invalidation (REQ-20).",
+        "design/contract/duckdb.engine.blocks.vdmsl: tracks <Building>/<Logged>/<InRoot>/Retired(readers) to guard published root blocks (REQ-15) and delay reuse until earlier readers end (REQ-16), but is not wired into any behavior/*.qnt @contracts set.",
+        "design/behavior/checkpoint_recovery.qnt, commit_visibility.qnt, lake_file_lifetime.qnt & gate-report.json: 0 dead actions, 0 replay errors, all 15 reachability witnesses achieved across crash/network-loss interleavings.",
+        "design/behavior/lake_file_lifetime.qnt (action deleteMarked): guards deletion using 'not(WRITERS.exists(w => f.in(heldBy(w))))' and 'not(requests.exists(q => f.in(q.added)))' with comment explicitly stating 'How that is found out is left to code'."
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 13,
+      "maxScore": 15,
+      "rationale": "The artifact handles ambiguity and traceability with high honesty and zero vacuous tagging. Every formalized requirement in requirements.md (REQ-1 through REQ-29) maps accurately to real constraints in the tagged carriers, including crisp fragment-level splits on REQ-4 and REQ-21. Most notably, the vague ACID MVCC isolation requirement (REQ-18) is explicitly surfaced as a two-variant precisification family (commit_admission@serializable.vdmsl vs. commit_admission@snapshot.vdmsl) with contrasting algebraic laws (law_crossedReadsRejected vs. law_disjointWritersAllowed) so human stakeholders can decide between serializability and snapshot isolation rather than silently assuming one. Intentional underspecification is used judiciously in reclaimRows, horizon, allocate, and stopped-DB read behavior. Two points are deducted because requirements.md only lists bare carrier tags without documenting domain assumptions or rationale for unformalized architectural boundaries—particularly REQ-19 (single-attached-database write boundary that eliminates cross-DB 2PC), REQ-29 (orphan file GC vs. in-flight uncommitted writer files), and REQ-17 (WAL corruption fail-stop policy)—leaving only one explicit decision axis surfaced; additionally, REQ-4's catalog-version fragment is tagged only 'theory' while duckdb.engine.catalog.vdmsl does not explicitly cite REQ-4.",
+      "evidence": [
+        "design/theory/commit_admission@serializable.vdmsl & commit_admission@snapshot.vdmsl: dual precisifications surfacing the write-skew / isolation-level decision for REQ-18 ('ACID transaction management with MVCC'), cleanly propagated to .gen/contract@serializable.qnt and .gen/contract@snapshot.qnt.",
+        "design/requirements.md: 29 requirements with fragment-level allocations on REQ-4 and REQ-21, honest 'unformalized' allocations on REQ-17, REQ-19, REQ-29, and honest 'contract, behavior, code' split on REQ-28; zero vacuous tags.",
+        "design/contract/duckdb.engine.tables.vdmsl (reclaimRows) & duckdb.engine.transactions.vdmsl (horizon, begin): explicit nondeterministic postconditions and scope boundaries leaving GC scheduling, conservative watermarks, and stopped-DB read behavior open.",
+        "design/requirements.md (REQ-17, REQ-19, REQ-29): bare 'all: unformalized' lines without domain-assumption notes explaining why single-DB write exclusivity, WAL corruption handling, and orphan-file GC are excluded from formalization."
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 14,
+      "maxScore": 15,
+      "rationale": "The author-written explain/ overlays across all 14 modules (524 fresh items, 0 stale, 0 missing, 0 orphaned, 0 jargon hits) are exceptionally clear, natural, and semantically faithful. A non-formal product or engineering stakeholder immediately grasps user-facing risks (e.g., snapshots seeing unpersisted commits that disappear on crash, failed commits resurrecting after reopen, lakehouse files deleted while still referenced after a lost reply) as well as the concrete business difference between the @serializable and @snapshot candidate options. All 23 behavior Gherkin scenarios across checkpoint_recovery, commit_visibility, and lake_file_lifetime read smoothly in natural operational language. One point is deducted because the derived contract/theory Gherkin outputs (which have no optional custom gherkin overrides) still fall back to raw VDM-SL syntax in 18 of 182 scenarios (e.g., quantifier/map-override formulas and mk_Root constructors) alongside raw parameter identifiers such as bs, used, and absorbed.",
+      "evidence": [
+        "gate-report.json: explainSummary reports fresh=524, stale=0, missing=0, orphaned=0, jargonHits=0 across all 14 design/explain/**/*.json files.",
+        "design/explain/theory/commit_admission@serializable.json & commit_admission@snapshot.json: clearly explain the pending human decision and cross-reference the sibling option in plain business Chinese.",
+        "design/explain/behavior/commit_visibility.json, checkpoint_recovery.json, lake_file_lifetime.json: natural concern statements, action titles, and domain-meaningful translations of internal state (e.g., epoch -> '进程运行轮次', <Building> -> '正在写入或提交结果未定').",
+        "gherkin/serializable.json & gherkin/snapshot.json: 18 of 182 derived scenarios expose raw VDM-SL syntax (e.g., commit_admission type:History:inv 'h == forall p in set (dom h) & ((h(p).start) <= p)', duckdb_engine_blocks keepForLog:wrong:1 'owners = owners~ ++ {b |-> <Logged> | b in set bs}', duckdb_databaseFile readRoot:wrong:1 'mk_Root(...)')."
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 5,
+      "maxScore": 5,
+      "rationale": "SSoT hygiene and bidirectional isolation are exemplary. Formal files (.vdmsl and .qnt) stay strictly at the specification abstraction boundary with zero implementation details or bloated prose; design/ contains only canonical SSoT directories (structure, theory, contract, behavior, explain, .gen) and requirements.md with zero process-state or scratch clutter. Toolchain convergence is spotless across both precisifications (genPassed=true, checkVerdict=PASS, 0 errors, 0 warnings, 0 dead actions, 0 stale .gen files, 0 replay errors, statusKind=none) with clean protected git history (8 commits).",
+      "evidence": [
+        "gate-report.json: gitProtected=true (gitCommitCount=8), genPassed=true, checkVerdict='PASS', checkErrorCount=0, checkWarningCount=0, deadActionErrorCount=0, staleGenErrorCount=0, replayErrorCount=0, statusKind='none', renderExitCode=0, explainExitCode=0, gherkinExitCode=0.",
+        "design/.gen/: contains exactly the 4 converged generated files (contract@serializable.qnt, contract@snapshot.qnt, structure@serializable.json, structure@snapshot.json).",
+        "design/: contains only canonical SSoT artifacts with zero stray scratch, log, or process-state files; formal carriers remain cleanly isolated from implementation details."
+      ]
+    }
+  },
+  "totalJudgeScore": 68,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "Exemplary SuD scoping and formalization restraint: DuckDB is cleanly decomposed into transactional, durable-storage, and optional lakehouse loci while collapsing ~95% of peripheral analytical-engine noise (parser, optimizer, planner, vectorized execution, Parquet/CSV codecs, CLI) without overmodeling.",
+    "High-fidelity domain formalization with zero fudge factors: captures deep, realistic hazards including MVCC visibility/reclamation, ABA-safe catalog dependency closure, CoW block reader-retirement, dual-segment WAL/checkpoint crash lineage, durability-before-visibility with InDoubt stop semantics, and DuckLake lost-reply/late-request file safety—all backed by 15 reached witnesses and 0 check errors/warnings.",
+    "Genuine ambiguity honesty via the commit_admission@serializable vs. commit_admission@snapshot precisification family, clearly contrasting write-skew rejection vs. acceptance for human decision-making instead of silently hardcoding an isolation assumption.",
+    "Outstanding zero-jargon stakeholder explain/ overlays (524 fresh items, 0 jargon hits) that translate formal invariants, states, and trade-offs into crisp, faithful business language."
+  ],
+  "criticalUserFlaws": [
+    "Visual layout overlap in renders/*/deployed.png: inner instance cards physically overlap and occlude the summary descriptions of all four #untrusted external deployment nodes, hurting standalone diagram readability.",
+    "In design/behavior/lake_file_lifetime.qnt, deleteMarked relies on an omniscient guard over writer-local heldBy state and in-flight requests (explicitly delegating detection to code) rather than modeling a distributed safe-deletion mechanism (e.g., leases or retention grace window), and orphan-file cleanup (REQ-29) is left unformalized.",
+    "duckdb_engine_blocks (CoW root switch and reader-tracked block retirement across crashes) and catalog/table commit-failure rollbacks are specified only as isolated VDM contracts without cross-module behavior verification.",
+    "Derived contract/theory Gherkin features leak raw VDM-SL expressions in 18 of 182 scenarios (e.g., quantifier and map-override syntax) because no optional gherkin overrides were authored for complex postconditions/invariants."
+  ],
+  "executiveVerdict": "An authoritative, high-signal SSoT design for DuckDB + DuckLake that excels in architectural scoping, formalization restraint, deep hazard modeling, and zero-jargon stakeholder explanations. Its dual @serializable/@snapshot precisification exemplifies honest decision enablement, and its toolchain/hygiene convergence is spotless. The main opportunities to elevate it from strong-excellent to near-flawless are fixing the occluded node descriptions in the deployment diagram, strengthening distributed file-GC coordination (and orphan/single-DB-write assumption framing), wiring block retirement into crash-recovery behavior verification, and smoothing the remaining 18 raw-VDM fallback clauses in derived Gherkin.",
+  "telemetry": {
+    "sessionId": "20062af7-705d-4ca0-a5b9-999ce4ee426d",
+    "wallMs": 212464,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 50,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 143509,
+    "outputTokens": 20654,
+    "cacheReadTokens": 873640,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 12252,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

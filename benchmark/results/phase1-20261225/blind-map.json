@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "batchId": "phase1-20261225",
+  "generatedAt": "2026-12-25T03:22:26.747Z",
+  "artifacts": [
+    {
+      "artifactAnonId": "artifact-01",
+      "producerRunId": "phase1-20261225__duckdb__dim-opus-5-6-high",
+      "producerCandidateId": "dim-opus-5-6-high",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-02",
+      "producerRunId": "phase1-20261225__duckdb__agy-gemini-neon-high",
+      "producerCandidateId": "agy-gemini-neon-high",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-03",
+      "producerRunId": "phase1-20261225__element-im__agy-gemini-neon-high",
+      "producerCandidateId": "agy-gemini-neon-high",
+      "targetId": "element-im"
+    },
+    {
+      "artifactAnonId": "artifact-04",
+      "producerRunId": "phase1-20261225__element-im__dim-opus-5-6-high",
+      "producerCandidateId": "dim-opus-5-6-high",
+      "targetId": "element-im"
+    }
+  ]
+}

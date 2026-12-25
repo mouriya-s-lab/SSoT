@@ -150,6 +150,7 @@ async function openBrokerClient(socketPath: string): Promise<BrokerClient> {
   let nextId = 1;
   const pending = new Map<number, { readonly resolve: (run: BrokerRun) => void; readonly reject: (err: Error) => void }>();
   const socket = await connectLines(socketPath, {
+    waiting: () => pending.size > 0,
     line(text) {
       const msg = JSON.parse(text) as
         | { readonly id: number; readonly kind: "done"; readonly value: string; readonly cached?: boolean }

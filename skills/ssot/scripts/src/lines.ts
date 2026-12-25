@@ -8,6 +8,10 @@ export interface LinePeer {
   readonly closed: (error: Error | null) => void;
 }
 
+export interface AskingPeer extends LinePeer {
+  readonly waiting: () => boolean;
+}
+
 export interface LineSocket {
   readonly send: (text: string) => void;
   readonly end: () => void;
@@ -65,10 +69,24 @@ export async function serveLines(path: string, accept: (socket: LineSocket) => L
   };
 }
 
-export async function connectLines(path: string, peer: LinePeer): Promise<LineSocket> {
+export async function connectLines(path: string, peer: AskingPeer): Promise<LineSocket> {
   const socket = connect(path);
   await once(socket, "connect");
-  attach(socket, peer);
-  socket.unref();
-  return lineSocket(socket);
+  const holdWhileWaiting = (): void => void (peer.waiting() ? socket.ref() : socket.unref());
+  attach(socket, {
+    line(text) {
+      peer.line(text);
+      holdWhileWaiting();
+    },
+    closed: peer.closed,
+  });
+  holdWhileWaiting();
+  const { send, end } = lineSocket(socket);
+  return {
+    send(text) {
+      send(text);
+      holdWhileWaiting();
+    },
+    end,
+  };
 }

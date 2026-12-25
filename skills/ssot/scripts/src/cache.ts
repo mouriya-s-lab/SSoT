@@ -247,6 +247,7 @@ async function openGateClient(socketPath: string): Promise<CacheGateClient> {
   const pendingClaims = new Map<number, (reply: ClaimReply) => void>();
   const pendingGets = new Map<number, (value: string | null) => void>();
   const socket = await connectLines(socketPath, {
+    waiting: () => pendingClaims.size > 0 || pendingGets.size > 0,
     line(text) {
       const msg = JSON.parse(text) as
         | { readonly id: number; readonly role: "owner" | "waited" }

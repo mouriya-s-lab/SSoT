@@ -14,7 +14,7 @@ const WORKER = join(HERE, "worker.ts");
 const RESULTS = mkdtempSync("/tmp/ssot-fixtures-");
 const CACHE_DIR = process.env.SSOT_NO_CACHE === "1" ? null : mkdtempSync("/tmp/ssot-cache-");
 const RUNTIME_DIR = mkdtempSync("/tmp/ssot-runtime-");
-const ARTIDECK = artideckIsolation(join(RUNTIME_DIR, "adeck"));
+const ARTIDECK = await artideckIsolation(join(RUNTIME_DIR, "adeck"));
 
 export type { Baseline, FixtureMutation } from "./registry";
 
@@ -270,7 +270,6 @@ if (selected.length > 0) {
     SSOT_IN_PROCESS: "1",
     SSOT_RUNTIME_DIR: RUNTIME_DIR,
     SSOT_VDM_SOCKET: vdmSocket,
-    SSOT_QUINT_THREADS: "1",
     SSOT_QUINT_SLOTS: process.env.SSOT_QUINT_SLOTS ?? "3",
     SSOT_GH_DISABLED: "1",
     ...(rustExe !== null ? { SSOT_RUST_EVALUATOR: rustExe } : {}),

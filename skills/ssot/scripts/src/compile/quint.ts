@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, wr
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { cacheEnabled, cacheGet, cachePut, recordProfile, recordSlow, singleFlight } from "../cache";
-import { type Diagnostic, type Position, type Subject, diag, global } from "../diag";
+import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type Origin } from "../gen/contract";
 import { loadQuintRuntime, quintCommand } from "../install";
 import { type ItfTrace, traceFromRaw } from "../itf";
@@ -781,12 +781,58 @@ function decodeFastTraces(entry: CachedSimParsed, outItfDir: string): RustSimRes
   return { kind: entry.status, traces, ms: entry.ms };
 }
 
+export const SIMULATION_SHARDS = 4;
+
+function shardSeed(seed: string, shard: number): string {
+  const digest = new Bun.CryptoHasher("sha256").update(`${seed}/${shard}`).digest("hex");
+  return BigInt(`0x${digest.slice(0, 16)}`).toString();
+}
+
+function mergeShards(shards: readonly RustSimResult[], opts: RustSimOptions): RustSimResult {
+  const ms = Math.max(...shards.map((shard) => shard.ms));
+  const traces: ItfTrace[] = [];
+  let timedOut = false;
+  for (const shard of shards) {
+    switch (shard.kind) {
+      case "failed": return { ...shard, ms };
+      case "timeout":
+        timedOut = true;
+        break;
+      case "ok":
+      case "observed":
+      case "violation":
+        traces.push(...shard.traces);
+        break;
+      default: assertNever(shard);
+    }
+  }
+  const violated = shards.some((shard) => shard.kind === "violation");
+  if (timedOut && !violated) return { kind: "timeout", ms };
+  const violations = traces.filter((t) => t.status === "violation").sort((a, b) => a.states.length - b.states.length);
+  const ordered = [...violations, ...traces.filter((t) => t.status !== "violation")].slice(0, opts.nTraces);
+  return {
+    kind: violated ? "violation" : "ok",
+    traces: ordered.map((t, i) => ({ ...t, file: join(opts.outItfDir, `t_${i}.itf.json`) })),
+    ms,
+  };
+}
+
 export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimResult> {
+  const count = opts.stopWhen === undefined ? Math.min(SIMULATION_SHARDS, opts.maxSamples) : 1;
+  if (count <= 1) return simulateOnce(opts);
+  const share = (total: number, shard: number): number => Math.floor(total / count) + (shard < total % count ? 1 : 0);
+  const shards = await Promise.all(Array.from({ length: count }, (_, shard) => simulateOnce({
+    ...opts,
+    seed: shardSeed(opts.seed, shard),
+    maxSamples: share(opts.maxSamples, shard),
+    nTraces: Math.max(1, share(opts.nTraces, shard)),
+  })));
+  return mergeShards(shards, opts);
+}
+
+async function simulateOnce(opts: RustSimOptions): Promise<RustSimResult> {
   const t0 = performance.now();
   const exe = await rustEvaluatorExe();
-  const envThreads = Number(process.env.SSOT_QUINT_THREADS);
-  const maxThreads = Number.isFinite(envThreads) && envThreads >= 1 ? Math.floor(envThreads) : Math.min(4, availableParallelism());
-  const nthreads = Math.max(1, Math.min(opts.maxSamples, maxThreads));
   let fastKey: string | null = null;
   const tryFastHit = (): RustSimResult | null => {
     if (fastKey === null) return null;
@@ -821,7 +867,7 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
         const st = statSync(exe);
         const hasher = new Bun.CryptoHasher("sha256");
         hasher.update(
-          `qsimf-v3\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen ?? ""}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}\0${nthreads}`,
+          `qsimf-v4\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen ?? ""}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}`,
         );
         fastKey = `qsimf-${hasher.digest("hex")}`;
       } catch {
@@ -884,7 +930,7 @@ export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimRe
       nruns: opts.maxSamples,
       nsteps: opts.maxSteps,
       ntraces: opts.nTraces,
-      nthreads,
+      nthreads: 1,
       stopping_observations: stopRes.map((_, i) => i),
       seed,
       mbt: opts.mbt,

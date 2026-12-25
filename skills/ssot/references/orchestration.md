@@ -59,8 +59,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编
 
 1. 后台常驻运行 `ssot serve`（多 `precisification` 各起一个），回复附链接，提图写路由与标题；缺 `adeck` 见 `SERVE-1`。
 2. 评论用 `adeck comment list/reply` 处理，仅用户确认后 `resolve`（`SERVE-2`）。
-3. 拆分候选用各自的 `ssot serve` 页面给用户看图选定（`READ-6.3`）。
-4. 形式切片通过 `context-isolated review` 并 `git commit` 后，派发 `ssot:presenter` 同步 `explain/`；需要对照版本时附 `--base <rev>` 让它生成 `visual semantic diff`。`ssot serve` 自动热更新。
+3. 形式切片通过 `context-isolated review` 并 `git commit` 后，派发 `ssot:presenter` 同步 `explain/`；需要对照版本时附 `--base <rev>` 让它生成 `visual semantic diff`。`ssot serve` 自动热更新。
 
 ## ORCH-5 子代理派发
 

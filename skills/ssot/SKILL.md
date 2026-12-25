@@ -77,7 +77,7 @@ VDM theory (theory/<M>.vdmsl，无 state/operations) ─无环 import▶ VDM con
 
 ## SSOT-4 切片检查与交付标准程序
 
-视图集 V 由 `.gen/structure*.json`（元素的 `parent`、`contract` 与视图的 `of`）与 `import` 求出，写作与评审用同一 V。父视图指父元素的视图中画出该元素的那张，顶层元素为 `index`：
+视图集 V 由 `.gen/structure*.json`（元素的 `parent`、`contract` 与视图的 `of`）与 `import` 求出，写作与评审用同一 V。父视图指父元素的视图中画出该元素的那张（多张时取 `id` 排序最前的），顶层元素为 `index`：
 
 | 切片 | 视图集 V |
 |---|---|

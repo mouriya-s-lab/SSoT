@@ -18,7 +18,7 @@ hide: true
 > 5. **一个对象只声明一次**：真实对象只在它运行或归属的 `system` 内声明一次，其他视图以 FQN 引用同一元素；严禁另建副本、替身、改名孪生或占位元素。`ssot check` 查不出重复，写作与评审须核对。
 
 - 需求或其片段在结构图上可见时，仅在 `requirements.md` 将 `allocation target` 标为 `structure`。
-- LikeC4 只画每层自足的 C4 图：读者只看本层图即可知道本层组成、职责与连接；下层组成与做法通过 `information hiding` 藏在下一层，不泄露到本层。
+- LikeC4 只画每层自足的 C4 图：只看本层图即可知道本层组成、职责与连接，下层组成与做法不泄露到本层（`information hiding`）。
 
 ## C4-1 五种元素与严格 C4 层级
 
@@ -34,9 +34,9 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 
 - **顶层、`SuD scoping` 与默认深度**：顶层是系统上下文（锚定主体 `system`、使用它的 `actor` 与直接交互的外部系统；带可选插件或外挂存储扩展时严禁 `scope inversion` 以外挂扩展反代主体 `system`）。上下文与容器两层为默认导航图；`component` 层仅在确实需要看清容器内部划分，或单进程单体主 `container` 内含多个核心 `architectural locus`/挂载可选扩展而必须分清主体核心与外围主次（防 `unexpanded monolith black-box`）时才画：此时将非风险外围合并为少数粗粒度 `component` 停在 C4，不按目录树 1:1 切框。
 - **外部系统与托管存储**：只有服务调用关系的外部系统及他方负责部分（如外部支付通道、合作方系统）在本设计中不展开，是一个框；本系统拥有、仅托管在别处的数据库或存储属本系统 `store`，不是外部系统。
-- **被插入的外部宿主**：己方部件载入他方进程内运行（如插件、扩展、内核模块）时，宿主仍是带 `#external` 的顶层 `system`，己方部件声明在宿主内它所运行的位置并标 `#owned`。宿主只展开到己方部件与它们实际接入的部件；既无 `#owned` 部件、也无己方元素直接连到其部件的外部系统只能是一个框。
+- **被插入的外部宿主**：己方部件载入他方进程内运行（如插件、扩展、内核模块）时，宿主仍是带 `#external` 的顶层 `system`，己方部件声明在宿主内它所运行的位置并标 `#owned`。宿主只展开到己方部件与它们实际接入的部件；既无 `#owned` 部件、也无己方 `system` 的元素直接连到其部件（`actor` 不算）的外部系统只能是一个框。
 - **只拥有插件的设计**：SuD 就是宿主内的全部 `#owned` 部件，不属 `scope inversion`，不另建一个收纳插件的 `system`；严禁为展开宿主而去掉 `#external`。
-- **兄弟分组**：子系统、分层、角色、团队等划分不是元素层级；需要在图上表达时，才给同一父元素下的兄弟元素写同一 `metadata group`。分组是模型事实，每张逻辑图按该处声明绘制，不新建元素，不在视图里分组。
+- **兄弟分组**：子系统、分层、角色、团队等划分不是元素层级；需要在图上表达时，才给同一父元素下的兄弟元素写同一 `metadata group`。分组不新建元素，也不写在视图里。
 - **边界判定**：能否单独运行区分 `container` 与 `component`；实现是否在本设计边界内区分 `system` 与 `container`；是否为 `source-of-truth store` 区分 `store` 与 `container`（仅转递消息的 topic 为 `container`，保留期内作事件日志重放的 topic 为 `store`）。
 - **`store` 不展开**：表、集合、键空间等存储内部划分属于数据内容，不画进 C4。
 
@@ -45,8 +45,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 - **标题与职责**：标题是名字；`description` 用一句话写它负责什么，供 `diagram-only review` 独立读懂，不写存在理由、做法、依据或源码路径清单；源码锚点只在 `C4-8` 模式下写入 `metadata codeRef`。
 - **`technology`**：`container` 与 `store` 须写 `technology`（运行单元类型如 `'Service process'`、`'Transactional database'`，或已定技术）；`component` 仅在技术已定下时写，可替换选型属实现不写。
 - **`#external` 与 `#owned`**：`#external` 只标在顶层 `system` 上，其部件自动按外部元素绘制，不标 `#contract` 与 `metadata codeRef`。外部系统内归本设计所有的 `container`、`store`、`component` 标 `#owned`：按己方元素绘制，可标 `#contract` 与 `codeRef`；后代自动继承，不重复标。
-- **图标**：记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式，仅在显式指定图标时写 `icon`（如 `icon tech:go`）。
-- **`icon` 合法性**：`icon` 只写支持图标集 `tech`、`bootstrap`、`aws`、`azure`、`gcp` 内的 `<集>:<名>` 或 http(s) 图片地址；图标集不受支持且非 http(s) 地址，或图标不存在时，`ssot check` 报 `compile.c4` error。
+- **图标**：记法、形状、颜色与图例由 `ssot render` 按元素种类绘制，图标取可识别的 `technology` 否则取元素种类；元素、种类与视图均不写样式。仅在显式指定图标时写 `icon`（如 `icon tech:go`），取自图标集 `tech`、`bootstrap`、`aws`、`azure`、`gcp` 或 http(s) 图片地址。
 - **`#contract`**：仅标记通过 `formalization admission criteria` 并决定写 `contract module` 的无子元素底层元素。结构是否展开、怎样划分只按 C4 理由决定；带 `#contract` 的元素被展开时，原 `contract module` 走 `deletion path` 并重新判断，不为保住契约迁就结构。
 - **`#business`**：仅服务一项业务的元素标 `#business`，其后代自动继承，不重复标。
 - **信任边界**：在部署节点上用标签（如 `#untrusted`）表达，不在逻辑元素上另造边界框。
@@ -60,7 +59,7 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
 - **短动词短语**：关系标题写短动词短语，顺箭头读成一句完整的话（如「提交下单与取消请求」「查询订单状态」）；不写操作清单与理由。
 - **不画回复**：请求的回复不画成箭头；被调用方另行发起、回到对方的反向调用画成独立箭头。
 - **本层抽象**：写元素 `E` 的一层时，用本层措辞在 `E` 的直接子元素之间、以及子元素与 `E` 在上一层有关系的外部元素之间声明关系。
-- **连到外部宿主的部件**：跨宿主边界的关系，在容器层连到对方的 `container`/`store`，在组件层连到对方实际接入的 `component`（对方未展开到组件时连 `container`）；每层各用本层措辞声明，不只连宿主的顶层框。
+- **连到外部宿主的部件**：跨宿主边界的关系，在容器层连到对方的 `container`/`store`，在组件层连到对方实际接入的 `component`（对方未展开到组件时连 `container`），不只连宿主的顶层框。
 - **写法位置与 FQN**：关系可写在 `model` 末尾，也可写在元素块内（如 `-> checkout.ledger '查询订单状态'`，源为所在元素）；跨文件引用元素须写全 FQN。
 
 ## C4-4 逻辑视图写法
@@ -71,22 +70,22 @@ LikeC4 严格只用五种元素，每种有固定层级与子元素约束：
   - 职责混杂或层级不清：重新划分系统的组成部分。`index` 唯一，只能用这种。
   - 划分正确，但子元素分成彼此少有关系的几组：同一元素画多张主题视图；部署视图同样可拆成多张。
 - **主题视图**：`include *` 后 `exclude` 本图不讲的直接子元素，只与它们有关系的外部元素随之消失。同一元素的全部视图合起来须画出每个直接子元素及其每条关系，相互有关系的两个子元素至少同在一张图里。
-- **范围外元素只作引用**：因对象只声明一次（`C4-0`），`view … of E` 不展开 `E` 之外的元素，只显示其所属 `system`，点开即到它自己的视图；图中每条关系至少一端是 `E` 的子元素。`index` 与部署视图不受此限。
-- **列出对方部件**：子元素连到外部宿主的部件时，在 `include *` 后逐个列出这些部件，使箭头落在部件上：`system` 的容器图只列 `container`/`store`，`container` 的组件图可列 `component` 或 `container`。列出后须先去掉全部关系，再取回子元素的关系；末行只用于主题视图：
+- **范围外元素只作引用**：因对象只声明一次（`C4-0`），`view … of E` 中 `E` 之外的元素只是一个框，点开即到它父元素画出它的视图（顶层元素为 `index`）；图中每条关系必有一端是 `E` 的直接子元素。`index` 与部署视图不受此限。
+- **跨宿主边界**：关系一端在外部宿主内、一端在宿主外时，不论方向与 `E` 在哪一侧，都在 `include *` 后逐个列出对侧实际相关的部件，它们画在所属 `system` 的边界框内，对侧其余内容不画；多张视图时只在画出该关系的视图里列。`system` 的容器图只列 `container`/`store`，`container` 的组件图可列 `component` 或 `container`。
+- **去掉范围外连线**：仅当逐个列出的元素彼此有关系时，它们之间的连线才会画出，此时加下面中间两行，先去掉全部关系再取回子元素的关系；末行只用于主题视图：
   ```text
   include *, omp.main, omp.configDir
   exclude * -> *
   include -> console.* ->
   exclude console.sync
   ```
-- **标题与描述**：每个视图须写 `title`（说明图种与对象，如「checkout 容器图」）与一句话 `description`（说明本图回答什么问题）。渲染图顶部标题栏仅在视图含 `description` 时显示。
+- **标题与描述**：每个视图须写 `title`（说明图种与对象，如「checkout 容器图」）与一句话 `description`（说明本图回答什么问题）。
 - **仅写声明内容**：元素视图只写 `title`、`description` 与上述形式的 `include`/`exclude`。
 
 ## C4-5 部署模型与部署视图
 
 - **节点与实例**：用 `deploymentNode` 声明运行位置，用一句话 `description` 说明该运行位置，用节点标签表达信任边界。节点内用 `instanceOf` 放入 `container`、`store`（含 `#owned` 部件）以及顶层 `#external` `system`；部署视图单独绘制，不改变逻辑元素树。
 - **拆分粒度**：仅在运行位置确实不同（不同主机、不同信任域）时拆分子节点；`container` 与 `store` 本身即运行单元，不为单个实例套一层进程节点。
-- **渲染样式**：`ssot render` 将部署节点画为虚线边界框，带标签节点按图例着色；实例按元素种类画，箭头由模型关系算出。
 - **视图规则**：部署视图只写 `title`、`description` 与 `include`/`exclude` 选择 predicates（含 `where` 过滤）。
 - **排除组件关系**：部署视图只画容器级连线，须写 `exclude * -> * where source.kind is component or target.kind is component`，避免同对实例间叠加组件层箭头。
 - **切片检查**：部署视图 `id` 即部署切片 `target`；部署模型不在任何逻辑视图内，诊断按全局报告。
@@ -168,9 +167,6 @@ service = container 'Order Service' {
 
   fulfillment = component 'Fulfillment' {
     description '推进订单项完成锁库、扣款与成交结算'
-    metadata {
-      group 'Order lifecycle'
-    }
   }
 }
 

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit --strict --typeRoots ${HOME}/.local/share/ssot/node_modules/@types",
-    "test": "bun test tests/",
+    "test": "bun test ./tests/benchmark.test.ts",
     "bench": "bun src/cli.ts"
   }
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { runWithHarness } from "../harness/adapter";
 import { buildCrossJudgePrompt } from "../prompts/cross-judge";
@@ -194,7 +194,28 @@ function prepareBlindBundle(
   const destGherkin = join(bundleDir, "gherkin");
   mkdirSync(destGherkin, { recursive: true });
   if (existsSync(srcGherkin)) {
-    cpSync(srcGherkin, destGherkin, { recursive: true });
+    const replacements = [
+      run.designDir,
+      run.workspaceDir,
+      run.artifactDir,
+      run.runId,
+      run.candidateId,
+      run.candidateLabel,
+      run.modelId,
+    ].filter((val) => val.length > 0);
+    for (const entry of readdirSync(srcGherkin)) {
+      const srcPath = join(srcGherkin, entry);
+      const destPath = join(destGherkin, entry);
+      if (entry.endsWith(".json")) {
+        let text = Bun.file(srcPath).size > 0 ? readFileSync(srcPath, "utf8") : "";
+        for (const token of replacements) {
+          text = text.split(token).join(artifactAnonId);
+        }
+        writeFileSync(destPath, text, "utf8");
+      } else {
+        cpSync(srcPath, destPath, { recursive: true });
+      }
+    }
   }
 
   const sanitizedGate = sanitizeGateReport(run.gate, artifactAnonId, run);

@@ -1,25 +1,17 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Browser, BrowserServer, chromium } from "playwright-core";
-import { DATA, NotInstalled, SETUP_GUIDE } from "../scripts/src/install";
-
-function playwrightEntry(): string {
-  try {
-    return Bun.resolveSync("playwright-core", DATA);
-  } catch {
-    throw new NotInstalled(`测试要用的 playwright-core 尚未安装到 ${DATA}：先运行 ssot setup，见 ${SETUP_GUIDE}`);
-  }
-}
+import { runShown } from "../scripts/src/proc";
+import { PACKAGES } from "./packages";
 
 async function withChromium<T>(open: (tool: typeof chromium) => Promise<T>): Promise<T> {
-  const entry = playwrightEntry();
-  const { chromium: tool }: { readonly chromium: typeof chromium } = await import(entry);
+  const { chromium: tool }: { readonly chromium: typeof chromium } = await import(join(PACKAGES, "playwright-core", "index.mjs"));
   try {
     return await open(tool);
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes("Executable doesn't exist")) throw error;
   }
-  const install = Bun.spawnSync([process.execPath, join(dirname(entry), "cli.js"), "install", "chromium-headless-shell"], { stdout: "inherit", stderr: "inherit" });
-  if (install.exitCode !== 0) throw new Error(`测试浏览器 chromium-headless-shell 安装失败（${install.exitCode}）`);
+  const code = runShown([process.execPath, join(PACKAGES, "playwright-core", "cli.js"), "install", "chromium-headless-shell"]);
+  if (code !== 0) throw new Error(`测试浏览器 chromium-headless-shell 安装失败（${code}）`);
   return open(tool);
 }
 

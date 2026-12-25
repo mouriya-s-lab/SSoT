@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { HotspotReport } from "../../scripts/src/hotspots";
-import { runSsot, SSOT } from "../cli-exec";
+import { runSync, which } from "../../scripts/src/proc";
+import { runSsot, ssotCommand } from "../cli-exec";
+import { ISOLATED_GIT_ENV } from "../git-scratch";
+import { launch, run, text } from "../process";
 
 async function gitExec(cwd: string, args: readonly string[], date?: string): Promise<string> {
-  const proc = Bun.spawn(["git", "-C", cwd, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
+  const { code, stdout, stderr } = await run(["git", "-C", cwd, ...args], {
     env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
+      ...ISOLATED_GIT_ENV,
       GIT_AUTHOR_NAME: "Test",
       GIT_AUTHOR_EMAIL: "test@example.com",
       GIT_COMMITTER_NAME: "Test",
@@ -19,11 +19,6 @@ async function gitExec(cwd: string, args: readonly string[], date?: string): Pro
       ...(date === undefined ? {} : { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }),
     },
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   assert.equal(code, 0, `git ${args.join(" ")} failed: ${stderr}`);
   return stdout.trim();
 }
@@ -59,7 +54,7 @@ function assertNeverReport(value: never): never {
 }
 
 function stallingGitDir(root: string): string {
-  const realGit = Bun.which("git");
+  const realGit = which("git");
   assert.ok(realGit, "git is not on PATH");
   const bin = join(root, "bin");
   mkdirSync(bin);
@@ -80,7 +75,7 @@ function stallingGitDir(root: string): string {
 }
 
 function findGitLog(repo: string): number | null {
-  const ps = Bun.spawnSync(["ps", "-Ao", "pid=,command="], { stdout: "pipe", stderr: "pipe" });
+  const ps = runSync(["ps", "-Ao", "pid=,command="]);
   for (const line of ps.stdout.toString().split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (m && m[2]!.includes(repo) && m[2]!.includes(" log ") && m[2]!.includes("perl")) return Number(m[1]);
@@ -103,23 +98,21 @@ async function until<T>(deadlineMs: number, probe: () => T | null): Promise<T | 
   while (performance.now() < end) {
     const found = probe();
     if (found !== null) return found;
-    await Bun.sleep(50);
+    await sleep(50);
   }
   return probe();
 }
 
 async function interruptDuringLog(repo: string, bin: string, signal: "SIGINT" | "SIGTERM", expected: number): Promise<void> {
-  const proc = Bun.spawn(["bun", SSOT, "hotspots", repo], {
-    stdout: "pipe",
-    stderr: "pipe",
+  const proc = launch(ssotCommand(["hotspots", repo]), {
     env: { ...process.env, SSOT_GH_DISABLED: "1", PATH: `${bin}:${process.env.PATH ?? ""}` },
   });
-  const stdout = new Response(proc.stdout).text();
+  const stdout = text(proc.stdout);
   const gitPid = await until(15_000, () => findGitLog(repo));
   try {
     assert.ok(gitPid !== null, `git log never started before ${signal}`);
     process.kill(proc.pid, signal);
-    const exited = await Promise.race([proc.exited.then((code) => ({ kind: "exited" as const, code })), Bun.sleep(5_000).then(() => ({ kind: "hung" as const }))]);
+    const exited = await Promise.race([proc.exited.then((code) => ({ kind: "exited" as const, code })), sleep(5_000).then(() => ({ kind: "hung" as const }))]);
     assert.equal(exited.kind, "exited", `hotspots kept running 5 s after ${signal} while git log was running`);
     if (exited.kind === "exited") assert.equal(exited.code, expected, `${signal} during git log must exit with ${expected}`);
     assert.equal((await stdout).trim(), "", `${signal} during git log must not print a report`);

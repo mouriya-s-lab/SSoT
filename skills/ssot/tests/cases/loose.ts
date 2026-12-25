@@ -1,26 +1,14 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
-import { vdmClassesDir } from "../../scripts/src/compile/vdm-host";
-import { vdmClasspath } from "../../scripts/src/install";
+import { join } from "node:path";
+import { vdmProgram } from "../../scripts/src/vdm-installed";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
+import { run } from "../process";
 import type { Mutation } from "../mutations";
 import { counted, type Verdict } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
-
-interface Ran {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-async function spawn(cmd: readonly string[]): Promise<Ran> {
-  const proc = Bun.spawn([...cmd], { stdout: "pipe", stderr: "pipe", stdin: "ignore", timeout: 300_000, killSignal: "SIGKILL" });
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  return { code, stdout, stderr };
-}
+const BASE = join(import.meta.dirname, "..", "base");
 
 async function ssot(args: readonly string[], options?: { readonly forceSubprocess?: boolean; readonly noCache?: boolean }): Promise<{ readonly code: number; readonly out: string }> {
   const r = await runSsot(args, {
@@ -401,17 +389,9 @@ export function verifyLoosePairing(): Promise<Verdict> {
     try {
       const file = join(dir, "big_state.vdmsl");
       writeFileSync(file, BIG_STATE);
-      const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
       const commands = ["loose", "examples"] as const;
       const stdin = `${commands.map((command) => JSON.stringify(["", command, file])).join("\n")}\n`;
-      const proc = Bun.spawn(["java", "-Xmx256m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=1", "-cp", cp, "Vdm", "server"], {
-        stdin: new TextEncoder().encode(stdin),
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 300_000,
-        killSignal: "SIGKILL",
-      });
-      const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      const { code, stdout, stderr } = await run([vdmProgram(), "-Xmx256m", "-Dvdmj.evalcache=true", "server"], { input: stdin, timeoutMs: 300_000 });
       assert.equal(code, 0, `Vdm server 在 256m 堆里以 ${code} 退出：5 个状态字段（16807 个状态）× 4 个参数（2401 行）约 4 千万个配对必须惰性产出，不能先全部放进内存\n${tail(stderr)}`);
       const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
       assert.equal(lines.length, commands.length, `Vdm server 输出行数 ${lines.length}：\n${stdout.slice(0, 300)}`);
@@ -475,7 +455,7 @@ export function verifyLooseDeadline(): Promise<Verdict> {
       assert.equal(r.code, 3, `check exceeding --deadline should exit 3, got ${r.code}:\n${tail(r.out)}`);
       assert.ok(r.out.includes("warning [runtime/resource.deadline] global @ -") && r.out.includes("0.05s") && /deadline/i.test(r.out), `expected runtime/resource.deadline:\n${tail(r.out)}`);
       assert.ok(/^INCOMPLETE\b/m.test(r.out), `expected INCOMPLETE:\n${tail(r.out)}`);
-      assert.ok(!r.out.includes("Vdm.java"), `helper termination should not crash:\n${tail(r.out)}`);
+      assert.ok(!r.out.includes("VDM program"), `helper termination should not crash:\n${tail(r.out)}`);
       assert.ok(!/^error /m.test(r.out), `expected no error diagnostic:\n${tail(r.out)}`);
       return 5;
     } finally {

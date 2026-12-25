@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-After installing the skills, run `ssot setup` once (before `ssot` is on `PATH`, run `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`; requires `bun` and a Java 21+ JDK). `setup` installs VDMJ, QuickCheck, LikeC4, Quint, and a prebuilt rendering library, and links `ssot` into `~/.local/bin/ssot`. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+After installing the skills, run `sh ~/.agents/skills/ssot/scripts/install.sh` once on macOS arm64, Linux x64, or Linux arm64. It downloads the prebuilt `ssot` program, which contains LikeC4 and Quint, to `~/.local/bin/ssot` and runs `ssot setup`, which downloads the VDM program with VDMJ and QuickCheck, the rendering program, and the Quint evaluator. Bun, Node, and Java are not required. Run `install.sh` again after updating the skills. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
 
 The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
 
@@ -51,7 +51,7 @@ Second, mechanical text-review rules actively induce bad architecture. Layer-by-
 
 Third, source inspection hides rendering defects. Switching to pure `diagram-only review` over `ssot render` PNGs immediately exposed 7 defects invisible in source: missing title bars, collapsed `[...]` deployment arrows, silently ignored `global style` rules, and static arrows smuggling temporal sequencing into structure.
 
-SSoT therefore splits structural verification cleanly in two. The deterministic compiler (`ssot check`) enforces formal structure rules: restricting elements to five C4 kinds (`actor`, `system`, `container`, `store`, `component`; never drilling to code or expanding `store`), allowing `#external` only on top-level `system` elements, which may be expanded only when this design's own elements attach directly to their parts (`struct.external`), enforcing unique `view of` drill-downs (`struct.views`), and blocking VDM/Quint identifier leaks in structural metadata (`struct.vocab-leak`). Meanwhile, `ssot-verify-structure` runs pure `diagram-only review` via `ssot:reviewer`: LikeC4's `view of` scoping turns `information hiding` and cross-layer coupling conservation into visible geometric constraints, and any illegible element or `visual occlusion` fails as a structural defect.
+SSoT therefore splits structural verification cleanly in two. The deterministic compiler (`ssot check`) enforces formal structure rules: restricting elements to five C4 kinds (`actor`, `system`, `container`, `store`, `component`; never drilling to code or expanding `store`), allowing `#external` only on top-level `system` elements, which may be expanded only when they contain parts this design owns (tagged `#owned`) or when this design's own elements attach directly to their parts (`struct.external`), requiring at least one `view of` for every non-leaf element, whose views together show all its children and their relations (`struct.views`), rejecting any diagram that draws more than 30 relations (`struct.view-size`), and blocking VDM/Quint identifier leaks in structural metadata (`struct.vocab-leak`). Meanwhile, `ssot-verify-structure` runs pure `diagram-only review` via `ssot:reviewer`: LikeC4's `view of` scoping turns `information hiding` and cross-layer coupling conservation into visible geometric constraints, and any illegible element or `visual occlusion` fails as a structural defect.
 
 ---
 
@@ -160,7 +160,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 - `ssot render`, `ssot serve`, `ssot eval`, `ssot gherkin`, `ssot explain`, and `ssot diff` require `--precisification <name>` (`--prec <name>`).
 - When the user chooses, `resolve` deletes losing variants and renames the sole survivor back to plain filenames; `ssot changes` classifies these as `precisification-resolved` / `precisification-added`.
 
-### 68 Diagnostics
+### 69 Diagnostics
 
 `ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.{name,cartesian-product}`, `struct.*` (including `struct.vocab-leak`), `vdm.import-cycle`, `po.failed`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity,illegal-states}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing and includes `po.blocked` (a module left unexplored because of a model error), `spec.split-record` (parallel maps that always share the same keys), `behavior.nonlocal-read` (a `participant` reading the `state` of a contract it never calls) and `precisification.{duplicate-variant,partial-coverage,cartesian-product}` (duplicated variants, a missing shared file, a small product of independent choices), with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
 
@@ -182,7 +182,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 
 | Command | Purpose |
 |---|---|
-| `ssot setup` | Installs the verification and rendering toolchain and links `ssot` into `PATH` |
+| `ssot setup` | Downloads the VDM, rendering, and Quint evaluator programs and checks that `PATH` resolves to this `ssot` |
 | `ssot gen` | Regenerates `.gen/structure*.json` and `.gen/contract*.qnt` from structure, theory, and contract sources |
 | `ssot check` | Full or `--view <V>` slice verification (with `--guard-base <rev>` write-scope guard and `--prec <name>`) |
 | `ssot render` | Compiles LikeC4 only and exports C4 logical and deployment view PNGs for `diagram-only review` |

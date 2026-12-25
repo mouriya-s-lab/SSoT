@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { HELP_TOPICS } from "../../scripts/src/help";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
-import { ISOLATED_GIT_ENV, scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const bind = "a=shop_ledger:1:shop_ledger:Amount";
 const FAST = ["--samples", "5", "--steps", "12"] as const;
 
@@ -69,33 +68,23 @@ const unknownHelpCases: readonly [readonly string[], string][] = [
   [["help", "check", "extra"], "extra"],
 ];
 
-interface JdkEnv {
-  readonly PATH: string;
-  readonly XDG_DATA_HOME?: string;
-}
-
 async function invoke(args: readonly string[], forceSubprocess = false) {
   const r = await runSsot(args, forceSubprocess ? { forceSubprocess: true } : undefined);
   const name = ["ssot", ...args].join(" ");
   return { name, stdout: r.stdout, stderr: r.stderr, code: r.code };
 }
 
-async function invokeWithJdkPath(args: readonly string[], env: JdkEnv) {
-  const r = await runSsot(args, { env: { ...env, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" }, timeout: 120_000 });
+async function invokeWithDataHome(args: readonly string[], dataHome: string) {
+  const r = await runSsot(args, { env: { XDG_DATA_HOME: dataHome, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" }, timeout: 120_000 });
   const name = ["ssot", ...args].join(" ");
   return { name, stdout: r.stdout, stderr: r.stderr, code: r.code };
 }
 
-function realJava(): string {
-  const home = execFileSync("/usr/libexec/java_home", [], { encoding: "utf8" }).trim();
-  return join(home, "bin", "java");
-}
-
-function coldDataHome(): string {
+function dataHomeWithoutVdm(): string {
   const home = scratchDir("ssot-cli-xdg-");
   mkdirSync(join(home, "ssot"));
   for (const entry of readdirSync(DATA)) {
-    if (entry === "vdm-classes") continue;
+    if (entry === "vdm") continue;
     symlinkSync(join(DATA, entry), join(home, "ssot", entry));
   }
   return home;
@@ -149,67 +138,26 @@ async function verifyDesignValidation(): Promise<number> {
   }
 }
 
-async function verifyMissingJava(): Promise<number> {
-  const bin = scratchDir("ssot-cli-bin-");
-  const home = scratchDir("ssot-cli-nojava-");
+async function verifyMissingVdm(): Promise<number> {
+  const dataHome = dataHomeWithoutVdm();
+  const home = scratchDir("ssot-cli-novdm-");
   try {
-    symlinkSync(process.execPath, join(bin, "bun"));
-    for (const tool of ["adeck", "git", "node"]) {
-      const found = Bun.which(tool);
-      if (found !== null) symlinkSync(found, join(bin, tool));
-    }
     const design = join(home, "design");
     cpSync(BASE, design, { recursive: true });
-    const env = { PATH: [bin, delimiter].join("") };
-    const outNoJava = join(home, "render-nojava");
     let checks = 0;
     for (const cmd of ["gen", "check", "status", "serve"] as const) {
-      const run = await invokeWithJdkPath([cmd, design], env);
+      const run = await invokeWithDataHome([cmd, design], dataHome);
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assertOneUsageStderrLine(run, "PATH 上没有 java：");
+      assertOneUsageStderrLine(run, "VDM 检查程序");
       checks += 5;
     }
-    const rendered = await invokeWithJdkPath(["render", design, "--out", outNoJava], env);
-    assert.equal(rendered.code, 0, `${rendered.name}: render without java expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
-    assert.ok(rendered.stdout.includes("\tindex\n") && rendered.stdout.includes("\tdeployed\n"), `${rendered.name}: expected C4 outputs:\n${rendered.stdout}`);
-    checks += 5;
-    return checks;
-  } finally {
-    rmSync(bin, { recursive: true, force: true });
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-
-async function verifyColdCacheNoJavac(): Promise<number> {
-  const dataHome = coldDataHome();
-  const bin = scratchDir("ssot-cli-jdk-");
-  try {
-    symlinkSync(process.execPath, join(bin, "bun"));
-    symlinkSync(realJava(), join(bin, "java"));
-    symlinkSync(Bun.which("git")!, join(bin, "git"));
-    const env = { PATH: [bin, delimiter].join(""), XDG_DATA_HOME: dataHome };
-    const outNoJavac = scratchDir("ssot-cli-render-nojavac-");
-    let checks = 0;
-    try {
-      for (const cmd of ["check"] as const) {
-        const run = await invokeWithJdkPath([cmd, BASE], env);
-        assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-        assertOneUsageStderrLine(run, "PATH 上没有 javac：");
-        checks += 5;
-      }
-      const rendered = await invokeWithJdkPath(["render", BASE, "--out", outNoJavac], env);
-      assert.equal(rendered.code, 0, `${rendered.name}: render without javac expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
-      assert.ok(rendered.stdout.includes("\tindex\n"), `${rendered.name}: expected index output:\n${rendered.stdout}`);
-      checks += 5;
-    } finally {
-      rmSync(outNoJavac, { recursive: true, force: true });
-    }
-    assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false, "cold cache must not create vdm-classes");
-    checks += 1;
-    return checks;
+    const rendered = await invokeWithDataHome(["render", design, "--out", join(home, "render")], dataHome);
+    assert.equal(rendered.code, 0, `${rendered.name}: render without the VDM program expected exit 0, got ${rendered.code}\nstdout: ${rendered.stdout}\nstderr: ${rendered.stderr}`);
+    assert.ok(/\tindex\t\d+\n/.test(rendered.stdout) && /\tdeployed\t\d+\n/.test(rendered.stdout), `${rendered.name}: expected C4 outputs:\n${rendered.stdout}`);
+    return checks + 3;
   } finally {
     rmSync(dataHome, { recursive: true, force: true });
-    rmSync(bin, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 }
 
@@ -341,8 +289,8 @@ async function verifyGitRefusal(): Promise<number> {
 
     const repo = scratchDir("ssot-cli-ignored-");
     try {
-      const init = Bun.spawnSync(["git", "-C", repo, "init", "-q"], { env: ISOLATED_GIT_ENV });
-      assert.equal(init.exitCode, 0, `git init ${repo} failed`);
+      const init = fixtureGitNow(repo, ["init", "-q"]);
+      assert.equal(init.code, 0, `git init ${repo} failed`);
       writeFileSync(join(repo, ".gitignore"), "design/\n");
       cpSync(BASE, join(repo, "design"), { recursive: true });
       const ignored = await invoke(["check", join(repo, "design")]);
@@ -362,14 +310,13 @@ async function verifyGitRefusal(): Promise<number> {
 }
 
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations, viewNone, design, java, cold, preserved, help, gitRefusal] = await Promise.all([
+  const [usage, bare, evaluations, viewNone, design, missingVdm, preserved, help, gitRefusal] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
     verifyViewNone(),
     verifyDesignValidation(),
-    verifyMissingJava(),
-    verifyColdCacheNoJavac(),
+    verifyMissingVdm(),
     verifyPreservedChecks(),
     verifyHelp(),
     verifyGitRefusal(),
@@ -398,5 +345,5 @@ export async function verifyCliUsage(): Promise<number> {
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
     assert.equal(payload.kind, "usage-error", `${name}: expected JSON kind usage-error`);
   }
-  return usage.length + 1 + evaluations.length + viewNone + design + java + cold + preserved + help + gitRefusal;
+  return usage.length + 1 + evaluations.length + viewNone + design + missingVdm + preserved + help + gitRefusal;
 }

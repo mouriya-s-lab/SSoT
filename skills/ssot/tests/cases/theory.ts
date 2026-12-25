@@ -26,9 +26,8 @@ import type { Baseline, FixtureMutation } from "../run";
 import type { StatusCase } from "../status";
 import { runSsot } from "../cli-exec";
 
-const HERE = import.meta.dir;
+const HERE = import.meta.dirname;
 const BASE_DIR = join(HERE, "..", "base");
-const SSOT = join(HERE, "..", "..", "scripts", "ssot.ts");
 
 const C4 = "structure/model.c4";
 const LEDGER = "contract/shop.ledger.vdmsl";

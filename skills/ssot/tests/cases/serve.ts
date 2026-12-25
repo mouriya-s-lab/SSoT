@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { testBrowser } from "../browser";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { startSsotServe } from "../cli-exec";
-import { scratchRoot } from "../git-scratch";
+import { fixtureGitNow, scratchRoot } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(20);
+    await sleep(20);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
 }
@@ -49,7 +50,7 @@ export function verifyServeViewer(): Promise<number> {
 async function serveViewerIn(root: string): Promise<number> {
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  fixtureGitNow(project, ["init", "-q"]);
   cpSync(BASE, design, { recursive: true });
   const server = startSsotServe([design]);
   const text = (): string => server.output();

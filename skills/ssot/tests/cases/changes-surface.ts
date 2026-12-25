@@ -281,7 +281,7 @@ exports all
 definitions
 functions
   slow : nat -> nat
-  slow(n) == if n < 2 then n else slow(n - 1) + slow(n - 2);
+  slow(n) == card {a mod 2 | a, b in set {1, ..., n} & (a * a + b * b) mod 7 = 0};
   heavy : nat -> nat
   heavy(n) == ${heavy};
   quick : nat -> nat
@@ -292,8 +292,8 @@ end calc
 `;
 
 export async function verifyChangesLawTimeout(): Promise<Verdict> {
-  return counted(async () => { const before = { "theory/calc.vdmsl": SLOW("slow(45) + n", "n + 1", "n + 1") };
-  const after = { "theory/calc.vdmsl": SLOW("n + slow(45)", "1 + n", "n + 2") };
+  return counted(async () => { const before = { "theory/calc.vdmsl": SLOW("slow(20000) + n", "n + 1", "n + 1") };
+  const after = { "theory/calc.vdmsl": SLOW("n + slow(20000)", "1 + n", "n + 2") };
   const { entries, text } = await compare(before, after);
   const checks = expectKinds(entries, { heavy: "inconclusive", quick: "sampled-equivalent", broken: "incomparable" }, text);
   const heavy = entries.find((e) => e.subject.name === "heavy")!;
@@ -308,7 +308,7 @@ export async function verifyChangesLawTimeout(): Promise<Verdict> {
   return checks + 4; });
 }
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 const baseFiles = (): Record<string, string> =>
   Object.fromEntries(

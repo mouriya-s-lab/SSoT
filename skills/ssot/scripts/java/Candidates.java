@@ -139,7 +139,7 @@ final class Candidates {
       }
       default -> throw new Explore.Unenumerable("unenumerableType",String.valueOf(t),"type "+t+" cannot be enumerated");
     }
-    out.sort(Comparator.comparingInt(Explore::size));
+    Explore.sortBySize(out,Explore::size);
     return spread(out,DEEP);
   }
   List<Value[]> rows(List<TCType> types,int width) throws Exception {

@@ -4,7 +4,7 @@
 
 ## CLI-1 调用约束
 
-- **命令入口**：`ssot` 由 `ssot setup` 装入 PATH，入口脚本为 `skills/ssot/scripts/ssot.ts`（`SETUP-1`..`SETUP-3`）。
+- **命令入口**：`ssot` 是预编译程序，由 `skills/ssot/scripts/install.sh` 装到 `~/.local/bin/ssot`（`SETUP-1`..`SETUP-3`）。
 - **先查帮助**：首次使用某命令或选项前，先运行 `ssot <cmd> --help`。
 - **被拒即改命令**：参数被拒时以 `2` 退出且不输出诊断；按 `usage error:` 行或 JSON `usage-error` 改命令重跑，不改设计。
 - **git 保护被拒**：打印 `refused:`（`eval` 输出 JSON `kind: "refused"`）并以 `2` 退出时，设计不在 git 工作树内或被 git 忽略；按 `SSOT-0` 取得授权，不改命令重试。
@@ -15,7 +15,7 @@
 |---|---|
 | `check` 或 `status` 退 `3` | 如实报告，可调大 `--deadline` 重跑 |
 | `check` 退 `2` | `usage-error` 或 `--view` 视图 id 不存在；改命令 |
-| `render` 退 `1` | LikeC4 编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy` |
+| `render` 退 `1` | LikeC4 编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy`；`struct.view-size` 走 `READ-6` |
 | `eval` 退 `2` 或 `1` | `2` 改表达式或参数；`1` 先查规格编译或 VDMJ 求值报错 |
 | `explain check` 退 `1` | 有 `missing`/`stale`/`orphaned` 或 `explain.jargon` 违例，派 `ssot:presenter` |
 | `diff` 退 `2` 且列出未提交文件 | 主会话先 `git commit`，再重派 `ssot:presenter`；其余情形由它按 `PRES-4` 处理 |
@@ -41,13 +41,14 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-4 全量诊断归属（68 项）
+## CLI-4 全量诊断归属（69 项）
 
 触发条件与位置以报错原文为准。需要判断方法的诊断另见 `SSOT-5`、`VDM-7`、`QNT-6` 与 `READ-1.3`。
 
 | 归属 | 诊断 |
 |---|---|
 | `ssot-write-level`（部署视图与节点归 `ssot-write-deploy`） | `compile.c4`、`struct.kinds`、`struct.nesting`、`struct.external`、`struct.group`、`struct.code-ref`、`struct.layering`、`struct.views`、`struct.ids`、`struct.vocab-leak` |
+| 用户选定拆分（`READ-6`） | `struct.view-size` |
 | 拥有该模块的 `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`spec.split-record`、`po.failed`、`gen.unmappable`、`gen.names`、`requirement.anchor` |
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module`（`#contract` 标在非叶子上归 `ssot-write-level`） |

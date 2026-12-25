@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { type ExampleOperation, type ExampleValue, contractExamples } from "../../scripts/src/explore/vdm";
 import { format } from "../../scripts/src/diag";
@@ -11,12 +12,10 @@ import { projectViewer } from "../../scripts/src/viewer";
 import type { WorkbenchContract, WorkbenchContractOp, WorkbenchExamplePreview } from "../../scripts/src/viewer/types";
 import { runSsot, startSsotServe } from "../cli-exec";
 import { admitted } from "../admission";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import { type Verdict, type VerifyCase, counted, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const BASE = join(import.meta.dirname, "..", "base");
 
 const FN_THEORY = `module fn_theory
 exports
@@ -64,14 +63,9 @@ async function until(ready: () => boolean, ms: number, what: string): Promise<vo
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(30);
+    await sleep(30);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
-}
-
-async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
 }
 
 export const verifyTheoryExamples = (): Promise<Verdict> => counted(theoryBoardChecks);
@@ -81,7 +75,7 @@ async function theoryBoardChecks(): Promise<number> {
   const root = scratchDir("ssot-theory-examples-");
   const project = join(root, "project"), design = join(project, "design"), out = join(root, "render");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project], { env: GIT_ENV });
+  fixtureGitNow(project, ["init", "-q"]);
   cpSync(BASE, design, { recursive: true });
   mkdirSync(join(design, "theory"));
   writeFileSync(join(design, "theory", "fn_theory.vdmsl"), FN_THEORY);

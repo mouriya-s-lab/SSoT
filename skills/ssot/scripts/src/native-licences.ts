@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { CRATE } from "./native";
+import { CRATE } from "../embed/assets";
+import { runSync } from "./proc";
 
 interface Package {
   readonly name: string;
@@ -13,8 +14,11 @@ interface Package {
 
 const LICENCE_FILE = /^(un)?licen[cs]e|^copying|^copyright|^notice/i;
 
-const listed = Bun.spawnSync(["cargo", "+stable", "metadata", "--format-version", "1", "--locked", "--manifest-path", join(CRATE, "Cargo.toml")], { stderr: "inherit" });
-if (listed.exitCode !== 0) process.exit(listed.exitCode ?? 1);
+const listed = runSync(["cargo", "+stable", "metadata", "--format-version", "1", "--locked", "--manifest-path", join(CRATE, "Cargo.toml")]);
+if (listed.code !== 0) {
+  console.error(listed.stderr.toString());
+  process.exit(listed.code);
+}
 const metadata: { readonly packages: readonly Package[] } = JSON.parse(listed.stdout.toString());
 const packages = metadata.packages.filter((p) => p.source !== null);
 
@@ -33,7 +37,7 @@ for (const file of readdirSync(stored)) collect(join(stored, file), basename(fil
 
 const overview = packages.map((p) => `${p.name} ${p.version}\n  License: ${p.license ?? "see below"}\n  Source code: https://crates.io/crates/${p.name}/${p.version}${p.repository === null ? "" : ` and ${p.repository}`}`);
 console.log([
-  "The SSoT rendering library contains the packages listed here.",
+  "The SSoT rendering program contains the packages listed here.",
   "Packages offered under \"EPL-2.0 OR GPL-3.0-or-later\" are distributed here under the Eclipse Public License 2.0. Their source code is available under that license at the addresses given with each package.",
   overview.join("\n"),
   ...[...texts].map(([text, names]) => `${"=".repeat(78)}\nLicense text for: ${[...names].join(", ")}\n${"=".repeat(78)}\n\n${text}`),

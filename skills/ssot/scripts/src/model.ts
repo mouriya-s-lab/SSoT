@@ -7,6 +7,7 @@ export type ElementKind = (typeof ELEMENT_KINDS)[number];
 export const TAG_CONTRACT = "contract";
 export const TAG_BUSINESS = "business";
 export const TAG_EXTERNAL = "external";
+export const TAG_OWNED = "owned";
 export const GROUP_METADATA = "group";
 export const CODE_REF_METADATA = "codeRef";
 
@@ -61,7 +62,7 @@ export function rootOf(s: Structure, fqn: string): string {
 
 export function isExternal(s: Structure, fqn: string): boolean {
   const root = s.elements.get(rootOf(s, fqn));
-  return root !== undefined && hasTag(root, TAG_EXTERNAL);
+  return root !== undefined && hasTag(root, TAG_EXTERNAL) && ![fqn, ...ancestors(s, fqn)].some((x) => s.elements.get(x)?.tags.includes(TAG_OWNED));
 }
 
 export function within(a: string, b: string): boolean {

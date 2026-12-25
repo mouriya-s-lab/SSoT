@@ -21,7 +21,7 @@
 | `on-demand lowering` | 按需降级 | （纯内层机制，不外露） | 仅对从 `contract` 导出签名可达的 `theory` 定义做 Quint `lowering` |
 | `quote literal` / `union type` / `variant` | 引号值、并类型、Call 变体、结局变体、构造变体 | 固定枚举项 / 多选一类型 / 结果情况 | `<Tag>` 字面量、VDM 联合类型与 Quint `tagged union` 的 `variant` |
 | `specification determinacy`（`determined` / `underspecified`［`implementation-defined` \| `nondeterministic`］/ `vague`） | 三种问题状态、四种问题状态 | 允许结果 1 / 2（`underspecified` 多解） | 区分已定、构建期自由、每步运行期自由与待裁决模糊 |
-| `precisification` / `precisification family` / `supervaluation` / `resolve` / `materialize` | 解释变体、解释族 | 候选设计方案 / Design option | `@<precisification>` 并列文件方案与拍板收敛流程（READ-1..READ-5） |
+| `precisification` / `precisification family` / `supervaluation` / `resolve` / `materialize` | 解释变体、解释族 | 候选设计方案 / Design option | `@<precisification>` 并列文件方案与拍板收敛流程（READ-1..READ-6） |
 | `proof obligation (PO)` / `epistemic unknown` | 证明义务、认识上的未知 | 自动规则核验 / Automated rule checks | VDMJ/QuickCheck 核验断言与工具能力边界（`po.inconclusive`） |
 | `participant` / `environment actor` | 行为节点、行为一侧的盒子 | 参与者 / Participant | `behavior` 中用 `participant_<id>` 分区的行为主体 |
 | `orthogonal state decomposition` / `in-flight message channel` | 拆线、凭据线、在途线 | （纯内层机制，不外露） | 区分契约态、崩溃清空的局部态与跨崩溃保留的消息集合 |

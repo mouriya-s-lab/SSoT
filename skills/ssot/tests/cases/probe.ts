@@ -11,7 +11,7 @@ import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 
 export async function verifyProbeModuleName(): Promise<number> {
-  const base = join(import.meta.dir, "..", "base");
+  const base = join(import.meta.dirname, "..", "base");
   const stage = scratchDir("ssot-probe-");
   try {
     const files = ["shop.api.vdmsl", "shop.ledger.vdmsl"].map((name) => join(base, "contract", name));

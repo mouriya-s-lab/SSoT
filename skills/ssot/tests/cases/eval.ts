@@ -1,21 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, delimiter, join } from "node:path";
+import { join } from "node:path";
 import { DATA } from "../../scripts/src/install";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 interface EvalProbe {
   readonly code: number;
   readonly payload: Readonly<Record<string, unknown>>;
-}
-
-interface EvalEnv {
-  readonly tools: readonly string[];
-  readonly dataHome?: string;
 }
 
 function probeOf(r: { readonly code: number; readonly stdout: string; readonly stderr: string }): EvalProbe {
@@ -23,35 +17,22 @@ function probeOf(r: { readonly code: number; readonly stdout: string; readonly s
   return { code: r.code, payload: JSON.parse(r.stdout) as Readonly<Record<string, unknown>> };
 }
 
-async function runEvalIn(design: string, args: readonly string[], env?: EvalEnv): Promise<EvalProbe> {
-  if (env === undefined) return probeOf(await runSsot(["eval", design, ...args]));
-  const bin = scratchDir("ssot-eval-bin-");
-  try {
-    symlinkSync(process.execPath, join(bin, "bun"));
-    for (const tool of env.tools) symlinkSync(tool, join(bin, basename(tool)));
-    return probeOf(await runSsot(["eval", design, ...args], {
-      env: { PATH: [bin, delimiter].join(""), SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1", ...(env.dataHome === undefined ? {} : { XDG_DATA_HOME: env.dataHome }) },
-      timeout: 120_000,
-    }));
-  } finally {
-    rmSync(bin, { recursive: true, force: true });
-  }
+async function runEvalIn(design: string, args: readonly string[], dataHome?: string): Promise<EvalProbe> {
+  return probeOf(await runSsot(["eval", design, ...args], dataHome === undefined ? undefined : {
+    env: { XDG_DATA_HOME: dataHome, SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" },
+    timeout: 120_000,
+  }));
 }
 
 function runEval(args: readonly string[]): Promise<EvalProbe> {
   return runEvalIn(BASE, args);
 }
 
-function realJava(): string {
-  const home = execFileSync("/usr/libexec/java_home", [], { encoding: "utf8" }).trim();
-  return join(home, "bin", "java");
-}
-
-function coldDataHome(): string {
+function dataHomeWithoutVdm(): string {
   const home = scratchDir("ssot-eval-xdg-");
   mkdirSync(join(home, "ssot"));
   for (const entry of readdirSync(DATA)) {
-    if (entry === "vdm-classes") continue;
+    if (entry === "vdm") continue;
     symlinkSync(join(DATA, entry), join(home, "ssot", entry));
   }
   return home;
@@ -119,21 +100,13 @@ export async function verifyEvalCommand(): Promise<number> {
     rmSync(fileHome, { recursive: true, force: true });
   }
 
-  const noJava = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [Bun.which("git")!] });
-  assert.equal(noJava.code, 1);
-  assert.equal(noJava.payload.kind, "runtime-error");
-  assert.ok(messageOf(noJava).includes("java"), messageOf(noJava));
-  assert.ok(!messageOf(noJava).includes("javac"), messageOf(noJava));
-  assert.ok(messageOf(noJava).includes(join("references", "setup.md")), messageOf(noJava));
-
-  const dataHome = coldDataHome();
+  const dataHome = dataHomeWithoutVdm();
   try {
-    const noJavac = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], { tools: [realJava(), Bun.which("git")!], dataHome });
-    assert.equal(noJavac.code, 1);
-    assert.equal(noJavac.payload.kind, "runtime-error");
-    assert.ok(messageOf(noJavac).includes("javac"), messageOf(noJavac));
-    assert.ok(messageOf(noJavac).includes(join("references", "setup.md")), messageOf(noJavac));
-    assert.equal(existsSync(join(dataHome, "ssot", "vdm-classes")), false);
+    const noProgram = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], dataHome);
+    assert.equal(noProgram.code, 1);
+    assert.equal(noProgram.payload.kind, "runtime-error");
+    assert.ok(messageOf(noProgram).includes("VDM 检查程序"), messageOf(noProgram));
+    assert.ok(messageOf(noProgram).includes(join("references", "setup.md")), messageOf(noProgram));
   } finally {
     rmSync(dataHome, { recursive: true, force: true });
   }

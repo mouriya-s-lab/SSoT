@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import type { Baseline, FixtureMutation } from "../run";
 import type { Edit } from "../mutations";
@@ -8,9 +9,9 @@ import type { StatusCase } from "../status";
 import { testBrowser } from "../browser";
 import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
 import { startSsotServe } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 
-const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
 const REQS = "requirements.md";
 const UNALLOCATED = readFileSync(join(EXAMPLE, REQS), "utf8").replace(/^(- REQ-[234] .*)\n(?:\s+- .*\n)+/gm, "$1\n");
 const example: Baseline = { design: "example", committed: [{ file: REQS, find: null, replace: UNALLOCATED }], removed: [] };
@@ -323,13 +324,11 @@ export const statusCases: readonly StatusCase[] = [
   },
 ];
 
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (ready()) return;
-    await Bun.sleep(30);
+    await sleep(30);
   }
   assert.fail(`${ms} ms 内没有等到：${what}`);
 }
@@ -359,7 +358,7 @@ export async function verifyRequirementRefsRender(): Promise<number> {
   const root = scratchDir("ssot-req-render-");
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);
-  Bun.spawnSync(["git", "init", "-q", project], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  fixtureGitNow(project, ["init", "-q"]);
   cpSync(EXAMPLE, design, { recursive: true });
   rmSync(join(design, "explain"), { recursive: true, force: true });
   plantReferences(design);

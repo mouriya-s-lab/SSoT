@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { replaceFile } from "./files";
 import { dirname } from "node:path";
 
 export type ItfValue =
@@ -98,10 +99,10 @@ export function traceFromRaw(file: string, raw: { "#meta"?: Record<string, unkno
 export function materializeTrace(trace: ItfTrace): void {
   if (trace.raw === undefined) return;
   mkdirSync(dirname(trace.file), { recursive: true });
-  writeFileSync(trace.file, JSON.stringify(trace.raw));
+  replaceFile(trace.file, JSON.stringify(trace.raw));
 }
 
 export async function readTrace(file: string): Promise<ItfTrace> {
-  const raw = (await Bun.file(file).json()) as { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] };
+  const raw = JSON.parse(readFileSync(file, "utf8")) as { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] };
   return traceFromRaw(file, raw);
 }

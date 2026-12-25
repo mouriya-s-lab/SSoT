@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-安装后运行一次 `ssot setup`（首次尚未将 `ssot` 加入 `PATH` 时，执行 `bun ~/.agents/skills/ssot/scripts/ssot.ts setup`；需预装 `bun` 与 Java 21+ JDK），自动配置 VDMJ、QuickCheck、LikeC4、Quint 与预编译的渲染库，并将 `ssot` 链入 `~/.local/bin/ssot`；环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+安装后在 macOS arm64、Linux x64 或 Linux arm64 上运行一次 `sh ~/.agents/skills/ssot/scripts/install.sh`。它把预编译的 `ssot` 程序（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，再运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；不需要 Bun、Node 或 Java。更新 skill 后重新运行 `install.sh`。环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
 
 `ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 
@@ -49,7 +49,7 @@ SSoT 早期曾尝试用类似代码审查的方式审核 LikeC4：让评审者�
 
 第三，源码完全掩盖渲染层的真实信息缺失。切换为仅向评审者提供 `ssot render` 导出的 PNG 图片且严禁看 `.c4` 源码的 `diagram-only review` 后，第一轮看图即当场抓出 7 项源码审查看不见的缺陷：顶部标题栏缺失、部署图组件关系被折叠成 `[...]` 箭头、`global style` 在部署视图静默失效，以及静态箭头文案直接暴露跨连接时序混入结构。
 
-因此，SSoT 将结构验证彻底切开：确定性编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、`store`、`component`，不向代码层下钻，`store` 不展开）、外部系统只能是顶层 `system`，且仅当本设计元素直接接入其部件时才可展开（`struct.external`）、非叶子元素须具唯一 `view of`（`struct.views`），并禁止在结构槽位中泄漏 VDM/Quint 标识符（`struct.vocab-leak`）；而结构评审（`ssot-verify-structure`）严格执行 `diagram-only review`。LikeC4 的层级信息隐藏（`view of`）将 `information hiding` 与跨层耦合守恒转化为直接可见的几何约束：每层视图隐去下层细节，父框的每条进出箭头在下钻后均须可见承担者，独立评审代理（`ssot:reviewer`）在无源码、无诊断条件下按序审图，图上读不懂或出现 `visual occlusion` 一律判为结构缺陷。
+因此，SSoT 将结构验证彻底切开：确定性编译器（`ssot check`）守住形式底线——强制仅使用五种 C4 元素（`actor`、`system`、`container`、`store`、`component`，不向代码层下钻，`store` 不展开）、外部系统只能是顶层 `system`，且仅当其中有本设计拥有的部件（标 `#owned`）或本设计元素直接接入其部件时才可展开（`struct.external`）、非叶子元素须至少有一个 `view of` 且全部视图合起来画出每个子元素及其关系（`struct.views`）、一张图画出的关系不得超过 30 条（`struct.view-size`），并禁止在结构槽位中泄漏 VDM/Quint 标识符（`struct.vocab-leak`）；而结构评审（`ssot-verify-structure`）严格执行 `diagram-only review`。LikeC4 的层级信息隐藏（`view of`）将 `information hiding` 与跨层耦合守恒转化为直接可见的几何约束：每层视图隐去下层细节，父框的每条进出箭头在下钻后均须可见承担者，独立评审代理（`ssot:reviewer`）在无源码、无诊断条件下按序审图，图上读不懂或出现 `visual occlusion` 一律判为结构缺陷。
 
 ---
 
@@ -160,7 +160,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 - `ssot render`、`ssot serve`、`ssot eval`、`ssot gherkin`、`ssot explain` 与 `ssot diff` 必传 `--precisification <name>`（或 `--prec <name>`）。
 - 用户选定后执行 `resolve`：删掉落选变体，仅剩一个时重命名为共用文件并重跑 `ssot gen`；`ssot changes` 分别定类为 `precisification-resolved` / `precisification-added`。
 
-### 68 项诊断
+### 69 项诊断
 
 `ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.{name,cartesian-product}`、`struct.*`（含 `struct.vocab-leak`）、`vdm.import-cycle`、`po.failed`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity,illegal-states}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，含 `po.blocked`（模块因模型 error 未做推演）、`spec.split-record`（键恒相同的并列映射）、`behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`（变体重复、缺共用文件、少量独立分歧点相乘），仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、`po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
 
@@ -182,7 +182,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 安装验证与渲染工具链，将 `ssot` 链入 `PATH` |
+| `ssot setup` | 下载 VDM 检查、渲染与 Quint 求值程序，并核对 `PATH` 指向本 `ssot` |
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 全量或 `--view <V>` 切片检查（支持 `--guard-base <rev>` 越界核对与 `--prec <name>`） |
 | `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，供 `diagram-only review` |

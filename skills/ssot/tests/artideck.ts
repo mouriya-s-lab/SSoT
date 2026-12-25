@@ -1,6 +1,10 @@
+import { once } from "node:events";
 import { mkdirSync, realpathSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { which } from "../scripts/src/proc";
+import { run } from "./process";
 
 interface Envelope {
   readonly outcome: string;
@@ -21,6 +25,8 @@ export interface ArtideckIsolation {
   readonly RYUGI_SERVER_HOME: string;
   readonly RYUGI_RUNTIME_DIR: string;
   readonly XDG_CONFIG_HOME: string;
+  readonly RYUGI_ARTIFACTS_PORTS: string;
+  readonly RYUGI_ARTIFACTS_BOARD_PORTS: string;
 }
 
 export interface ArtideckLedger {
@@ -32,14 +38,28 @@ export interface ArtideckLedger {
 
 const LIST_LIMIT = 100;
 
-export function artideckIsolation(root: string): ArtideckIsolation {
-  const isolation = {
+async function freePorts(count: number): Promise<readonly number[]> {
+  const servers = await Promise.all(
+    Array.from({ length: count }, async () => {
+      const server = createServer().listen(0, "127.0.0.1");
+      await once(server, "listening");
+      return server;
+    }),
+  );
+  const ports = servers.map((server) => (server.address() as AddressInfo).port);
+  await Promise.all(servers.map((server) => once(server.close(), "close")));
+  return ports;
+}
+
+export async function artideckIsolation(root: string): Promise<ArtideckIsolation> {
+  const dirs = {
     RYUGI_SERVER_HOME: join(root, "server"),
     RYUGI_RUNTIME_DIR: join(root, "run"),
     XDG_CONFIG_HOME: join(root, "config"),
   };
-  for (const dir of Object.values(isolation)) mkdirSync(dir, { recursive: true });
-  return isolation;
+  for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  const [hub, board] = await freePorts(2);
+  return { ...dirs, RYUGI_ARTIFACTS_PORTS: String(hub), RYUGI_ARTIFACTS_BOARD_PORTS: String(board) };
 }
 
 export function isolationFromEnv(): ArtideckIsolation {
@@ -50,7 +70,13 @@ export function isolationFromEnv(): ArtideckIsolation {
     }
     return value;
   };
-  const isolation = { RYUGI_SERVER_HOME: read("RYUGI_SERVER_HOME"), RYUGI_RUNTIME_DIR: read("RYUGI_RUNTIME_DIR"), XDG_CONFIG_HOME: read("XDG_CONFIG_HOME") };
+  const isolation = {
+    RYUGI_SERVER_HOME: read("RYUGI_SERVER_HOME"),
+    RYUGI_RUNTIME_DIR: read("RYUGI_RUNTIME_DIR"),
+    XDG_CONFIG_HOME: read("XDG_CONFIG_HOME"),
+    RYUGI_ARTIFACTS_PORTS: read("RYUGI_ARTIFACTS_PORTS"),
+    RYUGI_ARTIFACTS_BOARD_PORTS: read("RYUGI_ARTIFACTS_BOARD_PORTS"),
+  };
   if (resolve(isolation.RYUGI_SERVER_HOME) === join(homedir(), ".artideck", "server")) {
     throw new Error(`RYUGI_SERVER_HOME 指向本机真实的 Artideck hub（${isolation.RYUGI_SERVER_HOME}），测试不得向它登记项目`);
   }
@@ -73,13 +99,9 @@ function text(value: unknown, what: string): string {
 }
 
 async function adeck(args: readonly string[], isolation: ArtideckIsolation | null): Promise<Envelope> {
-  const proc = Bun.spawn(["adeck", ...args, "--json"], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+  const { stdout: out, stderr: err, code } = await run(["adeck", ...args, "--json"], {
     env: isolation === null ? process.env : { ...process.env, ...isolation },
   });
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   const last = out.trim().split("\n").at(-1) ?? "";
   let parsed: unknown;
   try {
@@ -138,7 +160,7 @@ async function currentHub(isolation: ArtideckIsolation, anchor: string): Promise
 }
 
 export async function openArtideckLedger(isolation: ArtideckIsolation, anchorDir: string): Promise<ArtideckLedger | null> {
-  if (Bun.which("adeck") === null) return null;
+  if (which("adeck") === null) return null;
   mkdirSync(anchorDir, { recursive: true });
   const anchor = realpathSync(anchorDir);
   const hub = await currentHub(isolation, anchor);

@@ -10,7 +10,7 @@ import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const C4 = "structure/model.c4";
 
 const MECHANISM_C4 = `specification {

@@ -208,6 +208,11 @@ export interface WorkbenchRelation {
   readonly location: string | null;
 }
 
+export interface WorkbenchOwnView {
+  readonly id: string;
+  readonly title: string;
+}
+
 export interface WorkbenchElement {
   readonly fqn: string;
   readonly title: string;
@@ -221,7 +226,7 @@ export interface WorkbenchElement {
   readonly parent: string | null;
   readonly children: readonly string[];
   readonly iconSvg: string | null;
-  readonly ownViewId: string | null;
+  readonly ownViews: readonly WorkbenchOwnView[];
   readonly homeViewId: string | null;
   readonly appearances: readonly WorkbenchAppearance[];
   readonly directRelationsOut: readonly string[];

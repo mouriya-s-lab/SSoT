@@ -1,5 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
+import { runGroup } from "./proc";
 
 export interface FileHotspot {
   readonly file: string;
@@ -155,49 +156,8 @@ function moduleOf(file: string, scopeRel: string): string {
   return `${prefix}${parts[0]!}/${parts[1]!}`;
 }
 
-const live = new Set<number>();
-
-function killGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch (e) {
-    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
-  }
-}
-
-process.on("exit", () => {
-  for (const pid of live) killGroup(pid);
-});
-
-interface SpawnRequest {
-  readonly cmd: readonly string[];
-  readonly cwd: string;
-  readonly input: string;
-  readonly deadlineMs: number | null;
-}
-
-interface SpawnResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-async function spawnCollect({ cmd, cwd, input, deadlineMs }: SpawnRequest): Promise<SpawnResult> {
-  const proc = Bun.spawn([...cmd], { cwd, stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe", detached: true });
-  live.add(proc.pid);
-  const timer = deadlineMs === null ? undefined : setTimeout(() => killGroup(proc.pid), deadlineMs);
-  try {
-    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    return { code, stdout, stderr };
-  } finally {
-    clearTimeout(timer);
-    killGroup(proc.pid);
-    live.delete(proc.pid);
-  }
-}
-
 async function git(cwd: string, args: readonly string[], input = ""): Promise<{ readonly ok: boolean; readonly out: string }> {
-  const r = await spawnCollect({ cmd: ["git", "-C", cwd, ...args], cwd, input, deadlineMs: null });
+  const r = await runGroup({ command: ["git", "-C", cwd, ...args], cwd, input, deadlineMs: null });
   return { ok: r.code === 0, out: r.code === 0 ? r.stdout : r.stderr };
 }
 
@@ -453,7 +413,7 @@ function parseIssueDetail(stdout: string): IssueDetail | null {
 
 async function fetchIssueDetail(toplevel: string, issueNumber: number): Promise<IssueDetail | null> {
   for (const kind of ["issue", "pr"] as const) {
-    const r = await spawnCollect({ cmd: ["gh", kind, "view", String(issueNumber), "--json", "title,state,url,body"], cwd: toplevel, input: "", deadlineMs: 3000 });
+    const r = await runGroup({ command: ["gh", kind, "view", String(issueNumber), "--json", "title,state,url,body"], cwd: toplevel, input: "", deadlineMs: 3000 });
     if (r.code === 0) return parseIssueDetail(r.stdout);
   }
   return null;

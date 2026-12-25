@@ -69,7 +69,7 @@ VDM theory (theory/<M>.vdmsl，无 state/operations) ─无环 import▶ VDM con
 | `blocker` | 硬规范违规、过度建模、需求或既定 hazard 下的漏约束、性质空洞、逻辑/状态/边界缺陷、图读不懂或层级与箭头有错、本切片 error | 接回写作修正/删减复检（上游问题则 `escalate`） | 是 |
 | `non-blocking` | 命名/可读性建议、轻微改进 | 记入交付摘要，不打回 | 否 |
 | `tooling-bug` | 文件无错，但结构图画错（不符/`visual occlusion`/违图例），或检查器、`ssot eval`、replay 的结果与规格不符 | 附图 id 或命令输出及设计位置交用户，不改设计迁就工具 | 否 |
-| `human-decision` | `vague` 选型、无来源或冲突来源的注释/定义矛盾、`candidate legacy invariant`、需用户澄清 | 附 `minimal distinguishing trace` 与方案交用户，不替用户拍板 | 挂起 |
+| `human-decision` | `vague` 选型、超限图的拆分（`READ-6`）、无来源或冲突来源的注释/定义矛盾、`candidate legacy invariant`、需用户澄清 | 附 `minimal distinguishing trace` 与方案交用户，不替用户拍板 | 挂起 |
 
 - **`minimal-admission` 先行**：写作自查与评审都先问出处。无 `REQ-*`、无通过准入的 `falsifiable hazard`、无观察者/消费者的定义判 `blocker`：删模块、删定义、取消导出，或退回 `token`/`is not yet specified`。严禁凭模块头自写的承诺或下游自造的引用自证。
 - **`anti-overmodeling & anti-scope-creep`**：严禁脱离需求与既定 `falsifiable hazard` 臆造边缘场景或故障，要求展开无关处的 `token`/`is not yet specified`、补画未声明的通用设施，或把 `intentional underspecification` 判为漏约束或模糊；不为消诊断捏造元素、导出、守卫或约束。
@@ -77,7 +77,7 @@ VDM theory (theory/<M>.vdmsl，无 state/operations) ─无环 import▶ VDM con
 
 ## SSOT-4 切片检查与交付标准程序
 
-视图集 V 由 `.gen/structure*.json`（元素的 `parent`、`contract` 与视图的 `of`）与 `import` 求出，写作与评审用同一 V；顶层父视图为 `index`：
+视图集 V 由 `.gen/structure*.json`（元素的 `parent`、`contract` 与视图的 `of`）与 `import` 求出，写作与评审用同一 V。父视图指父元素的视图中画出该元素的那张（多张时取 `id` 排序最前的），顶层元素为 `index`：
 
 | 切片 | 视图集 V |
 |---|---|

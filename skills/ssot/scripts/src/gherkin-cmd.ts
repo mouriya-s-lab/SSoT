@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+import { replaceFile } from "./files";
 import { join, resolve } from "node:path";
 import { format } from "./diag";
 import { buildSite } from "./site";
@@ -123,7 +124,7 @@ export async function runGherkinCommand(options: GherkinCliOptions, precisificat
     const dir = join(options.out, entry.kind);
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `${entry.module}.feature`);
-    writeFileSync(file, entry.gherkin.text, "utf8");
+    replaceFile(file, entry.gherkin.text);
     return { ...entry, file };
   });
 

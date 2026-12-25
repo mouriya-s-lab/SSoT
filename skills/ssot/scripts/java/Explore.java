@@ -344,7 +344,7 @@ final class Explore extends Vdm {
   }
   static final Set<Token> OPENERS=EnumSet.of(Token.BRA,Token.SEQ_OPEN,Token.SET_OPEN), CLOSERS=EnumSet.of(Token.KET,Token.SEQ_CLOSE,Token.SET_CLOSE);
   static final Set<Token> ENDS=EnumSet.of(Token.SEMICOLON,Token.PRE,Token.POST,Token.ERRS,Token.INIT,Token.END,Token.EOF,Token.OPERATIONS,Token.FUNCTIONS,Token.TYPES,Token.VALUES,Token.STATE,Token.DEFINITIONS,Token.EXTERNAL,Token.MEASURE);
-  record Conjunct(INExpression expression,String text) {}
+  record Conjunct(INExpression expression,String text,EvalCache cache) {}
   static List<Conjunct> conjuncts(INExpression whole,Token keyword) throws Exception {
     if(whole==null) return List.of();
     Lexed src=lexed(whole.location.file); List<LexToken> ts=src.tokens();
@@ -366,7 +366,7 @@ final class Explore extends Vdm {
     for(int p=0;p<parts.size();p++) {
       int to=end;
       if(p<ops.size()) { to=from; String op=at(ops.get(p).location); while(to<end && !at(ts.get(to).location).equals(op)) to++; }
-      out.add(new Conjunct(parts.get(p),to>from?slice(src,ts.get(from).location,ts.get(to).location):parts.get(p).toString()));
+      out.add(new Conjunct(parts.get(p),to>from?slice(src,ts.get(from).location,ts.get(to).location):parts.get(p).toString(),new EvalCache()));
       from=to+1;
     }
     return out;
@@ -414,13 +414,21 @@ final class Explore extends Vdm {
   static int size(Value original) {
     Value v=original.deref();
     return switch(v) {
-      case SetValue z -> z.values.size()+z.values.stream().mapToInt(Explore::size).sum();
-      case SeqValue z -> z.values.size()+z.values.stream().mapToInt(Explore::size).sum();
-      case MapValue z -> z.values.size()+z.values.entrySet().stream().mapToInt(e->size(e.getKey())+size(e.getValue())).sum();
-      case TupleValue z -> z.values.stream().mapToInt(Explore::size).sum();
-      case RecordValue z -> z.fieldmap.stream().mapToInt(f->size(f.value)).sum();
+      case SetValue z -> z.values.size()+total(z.values);
+      case SeqValue z -> z.values.size()+total(z.values);
+      case MapValue z -> { int n=z.values.size(); for(var e:z.values.entrySet()) n+=size(e.getKey())+size(e.getValue()); yield n; }
+      case TupleValue z -> total(z.values);
+      case RecordValue z -> { int n=0; for(int i=0;i<z.fieldmap.size();i++) n+=size(z.fieldmap.get(i).value); yield n; }
       default -> 0;
     };
+  }
+  static int total(List<Value> values) { int n=0; for(int i=0;i<values.size();i++) n+=size(values.get(i)); return n; }
+  static <T> void sortBySize(List<T> list,java.util.function.ToIntFunction<T> size) {
+    long[] order=new long[list.size()];
+    for(int i=0;i<order.length;i++) order[i]=(long)size.applyAsInt(list.get(i))<<32|i;
+    Arrays.sort(order);
+    List<T> before=new ArrayList<>(list);
+    for(int i=0;i<order.length;i++) list.set(i,before.get((int)order[i]));
   }
   static int size(Value[] row) { int n=0; for(Value v:row) n+=size(v); return n; }
   static int diff(Value x,Value y) {
@@ -466,8 +474,21 @@ final class Explore extends Vdm {
       row[i]=pools.get(i).get(k); rows(pools,sizes,least,most,i+1,rest,row,out,cap);
     }
   }
-  static Boolean truth(INExpression e,Context c) {
-    try { return e.eval(c).boolValue(c); } catch(Exception x) { return null; }
+  static Boolean truth(Conjunct q,Context c) {
+    EvalCache.Frame frame=q.cache().open(c);
+    Value result=null;
+    try {
+      if(frame!=null) {
+        Value known=frame.find();
+        if(known!=null) { frame.hit(); frame=null; return known.boolValue(c); }
+        frame.push();
+      }
+      Value v=q.expression().eval(c);
+      boolean truth=v.boolValue(c);
+      result=v;
+      return truth;
+    } catch(Exception x) { return null; }
+    finally { if(frame!=null) frame.pop(result,false); }
   }
   static int untrue(Boolean[] truths,int except) { int n=0; for(int i=0;i<truths.length;i++) if(i!=except && !Boolean.TRUE.equals(truths[i])) n++; return n; }
   static boolean allTrue(Boolean[] truths) { return untrue(truths,-1)==0; }
@@ -560,7 +581,7 @@ final class Explore extends Vdm {
           for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { }
         }
         else throw new Unenumerable("unenumerableType",String.valueOf(type),"类型 "+type+" 不能枚举例子");
-        out.sort(Comparator.comparingInt(Explore::size));
+        sortBySize(out,Explore::size);
         List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
         universes.put(key,kept); return kept;
       } finally {
@@ -576,7 +597,7 @@ final class Explore extends Vdm {
       try {
         Context c=new Context(LexLocation.ANY,"ssot example invariant",base);
         c.putList(invPattern.getNamedValues(new RecordValue(record,new ValueList(state),base),c));
-        for(int i=0;i<out.length;i++) out[i]=truth(inv.get(i).expression(),c);
+        for(int i=0;i<out.length;i++) out[i]=truth(inv.get(i),c);
       } catch(Exception e) { }
       finally { Settings.invchecks=checks; }
       return out;
@@ -768,7 +789,7 @@ final class Explore extends Vdm {
     List<Value[]> rows=product(pools,LIMIT*LIMIT);
     EnumSet<Limit> limits=EnumSet.noneOf(Limit.class);
     if(rows.size()>=LIMIT*LIMIT || rows.size()>FN_INPUTS) limits.add(Limit.inputs);
-    rows.sort(Comparator.comparingInt(Explore::size));
+    sortBySize(rows,Explore::size);
     if(rows.size()>FN_INPUTS) rows=new ArrayList<>(rows.subList(0,FN_INPUTS));
     List<Value> results=new ArrayList<>();
     if(fn.implicit()) {
@@ -787,7 +808,7 @@ final class Explore extends Vdm {
       Boolean[] truths=new Boolean[pre.size()];
       try {
         for(int i=0;i<params.size();i++) c.putList(params.get(i).pattern().getNamedValues(args[i],c));
-        for(int k=0;k<pre.size();k++) truths[k]=truth(pre.get(k).expression(),c);
+        for(int k=0;k<pre.size();k++) truths[k]=truth(pre.get(k),c);
       } catch(Exception e) { errored++; if(erroredArgs==null) erroredArgs=args; continue; }
       refusals.note(truths,sc);
       if(!allTrue(truths)) {
@@ -804,7 +825,7 @@ final class Explore extends Vdm {
           try {
             Context rc=new Context(LexLocation.ANY,"ssot function example post",c);
             rc.putList(fn.resultPattern().getNamedValues(r,rc));
-            for(int k=0;k<post.size();k++) pt[k]=truth(post.get(k).expression(),rc);
+            for(int k=0;k<post.size();k++) pt[k]=truth(post.get(k),rc);
           } catch(Exception e) { undecided++; continue; }
           if(undefined(pt)) undecided++;
           candidates.add(new Candidate(r,noState,pt,allTrue(pt)));
@@ -997,7 +1018,7 @@ final class Explore extends Vdm {
       Boolean[] truths=new Boolean[pre.size()];
       try {
         Context c=new Context(LexLocation.ANY,"ssot example pre",ex.base); bind(c,params,args,null,null,fields,state,null);
-        for(int k=0;k<pre.size();k++) truths[k]=truth(pre.get(k).expression(),c);
+        for(int k=0;k<pre.size();k++) truths[k]=truth(pre.get(k),c);
       } catch(Exception e) { continue; }
       refusals.note(truths,sc);
       if(!allTrue(truths)) continue;
@@ -1070,7 +1091,7 @@ final class Explore extends Vdm {
         Boolean[] truths=new Boolean[post.size()];
         try {
           Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),resultPattern,result,fields,sc.state(),neu);
-          for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
+          for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k),c);
         } catch(Exception e) { continue; }
         if(allTrue(truths) && allTrue(ex.invariant(neu)) && writesTyped(ex,fields,wr,neu)) out.add(new Candidate(result,neu,truths,true));
       }
@@ -1147,7 +1168,7 @@ final class Explore extends Vdm {
           Boolean[] truths=new Boolean[post.size()];
           try {
             Context c=new Context(LexLocation.ANY,"ssot example post",ex.base); bind(c,params,sc.args(),op.result==null?null:op.result.pattern,result,fields,sc.state(),neu);
-            for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k).expression(),c);
+            for(int k=0;k<post.size();k++) truths[k]=truth(post.get(k),c);
           } catch(Exception e) { continue; }
           boolean ok=allTrue(truths) && allTrue(ex.invariant(neu)) && writesTyped(ex,fields,wr,neu);
           allowed|=ok; out.add(new Candidate(result,neu,truths,ok));
@@ -1167,8 +1188,19 @@ final class Explore extends Vdm {
     }
     return out;
   }
+  static final Map<Integer,String> NORMS=new HashMap<>();
   static String norm(Value original,Set<String> known) {
     Value v=original.deref();
+    int id=known==null && EvalCache.isEnabled()?v.contentId():ContentIds.NONE;
+    if(id==ContentIds.NONE) return spelled(v,known);
+    String done=NORMS.get(id);
+    if(done==null) {
+      if(NORMS.size()>=1<<18) NORMS.clear();
+      NORMS.put(id,done=spelled(v,null));
+    }
+    return done;
+  }
+  static String spelled(Value v,Set<String> known) {
     return switch(v) {
       case TokenValue z -> known==null || known.contains(z.toString())?z.toString():"*";
       case SetValue z -> "{"+z.values.stream().map(x->norm(x,known)).sorted().collect(java.util.stream.Collectors.joining(","))+"}";
@@ -1361,17 +1393,80 @@ final class Explore extends Vdm {
     public <R,S> R apply(INExpressionVisitor<R,S> visitor,S arg) { return body.apply(visitor,arg); }
   }
   static final class Input extends Probe {
+    final EvalCache cache=new EvalCache();
     Input(INExpression body,Tally tally) { super(body,tally); }
     public Value eval(Context ctxt) {
       tally.tried++; tally.reached=false;
-      try { return body.eval(ctxt); }
+      EvalCache.Frame frame=cache.open(ctxt);
+      if(frame!=null) {
+        Value known=frame.find();
+        if(known!=null) {
+          tally.reached=frame.flag();
+          if(tally.reached) tally.effective++;
+          frame.hit();
+          breakpoint.check(location,ctxt);
+          return known;
+        }
+        frame.push();
+      }
+      Value result=null;
+      try { return result=body.eval(ctxt); }
       catch(ContextException e) { if(UNEVALUABLE.contains(e.number) && tally.abort==null) tally.abort=e.rawMessage; throw e; }
-      finally { if(tally.reached) tally.effective++; }
+      finally {
+        if(tally.reached) tally.effective++;
+        if(frame!=null) frame.pop(result instanceof BooleanValue z && !z.value?null:result,tally.reached);
+      }
     }
   }
   static final class Claim extends Probe {
     Claim(INExpression body,Tally tally) { super(body,tally); }
     public Value eval(Context ctxt) { tally.reached=true; return body.eval(ctxt); }
+  }
+  static final class Refuted extends RuntimeException {
+    Refuted() { super(null,null,false,false); }
+  }
+  static final class Covered extends INExpression {
+    final INForAllExpression source; final Input input; final Tally tally;
+    Covered(INForAllExpression source,Input input,Tally tally) { super(source.location); this.source=source; this.input=input; this.tally=tally; }
+    public String toString() { return source.toString(); }
+    public <R,S> R apply(INExpressionVisitor<R,S> visitor,S arg) { return visitor.caseForAllExpression(source,arg); }
+    public Value eval(Context ctxt) {
+      INBindingGlobals globals=INBindingGlobals.getInstance();
+      Context counterexample=globals.getCounterexample(), witness=globals.getWitness();
+      long tried=tally.tried, effective=tally.effective; String abort=tally.abort;
+      EvalCache.Coverage all=EvalCache.isEnabled() && source.bindsUsed?cover(ctxt):null;
+      tally.tried=tried; tally.effective=effective; tally.abort=abort;
+      if(all!=null && globals.getCounterexample()==counterexample) {
+        tally.tried+=all.count; tally.effective+=all.flagged;
+        return all.undefined || source.globals!=null && !source.bindList.hasAllValues()?new UndefinedValue():new BooleanValue(true);
+      }
+      globals.setCounterexample(null); globals.setCounterexample(counterexample);
+      globals.setWitness(null); globals.setWitness(witness);
+      return source.eval(ctxt);
+    }
+    EvalCache.Coverage cover(Context ctxt) {
+      try {
+        List<List<NameValuePairList>> choices=new ArrayList<>();
+        for(INMultipleBind bind:source.bindList) {
+          ValueList values=bind.getBindValues(ctxt,false);
+          for(INPattern p:bind.plist) {
+            Quantifier q=new Quantifier(p,values);
+            int size=q.size(ctxt,false);
+            if(size==0) return null;
+            List<NameValuePairList> pairs=new ArrayList<>(size);
+            for(int i=0;i<size;i++) pairs.add(q.get(i));
+            choices.add(pairs);
+          }
+        }
+        return input.cache.cover(ctxt,choices,choice->{
+          Context inner=new Context(location,"forall",ctxt);
+          for(int q=0;q<choice.length;q++) for(NameValuePair pair:choices.get(q).get(choice[q])) inner.put(pair.name,pair.value);
+          if(input.eval(inner) instanceof BooleanValue z && !z.value) throw new Refuted();
+        });
+      }
+      catch(Refuted | ValueException | PatternMatchException e) { return null; }
+      catch(ContextException e) { if(e.isUserCancel()) throw e; return null; }
+    }
   }
   record Frame(String before,String after,Set<String> writes) {
     boolean mentioned(INExpression e) {
@@ -1416,8 +1511,14 @@ final class Explore extends Vdm {
       FieldMap kept=new FieldMap();
       for(FieldValue f:to.fieldmap) kept.add(f.name,writes.contains(f.name)?f.value:from.fieldmap.get(f.name),f.comparable);
       RecordValue state;
+      RecordValue[] sources=new RecordValue[kept.size()];
+      for(int i=0;i<sources.length;i++) sources[i]=writes.contains(to.fieldmap.get(i).name)?to:from;
+      EvalCache.compose(kept,sources);
       try { state=new RecordValue(to.type,kept,ctxt); }
-      catch(ValueException | ContextException e) { return new BooleanValue(outside); }
+      catch(ValueException | ContextException e) {
+        if(!(e instanceof ValueException v && v.number==4079)) { EvalCache.whole(from); EvalCache.whole(to); }
+        return new BooleanValue(outside);
+      }
       ctxt.put(after,state);
       return body.eval(ctxt);
     }
@@ -1561,7 +1662,7 @@ final class Explore extends Vdm {
       if(space.signum()==0 || space.multiply(inner).compareTo(allowance)<=0) {
         INForAllExpression copy=new INForAllExpression(f.location,f.bindList,within.apply(f.predicate,space.signum()==0?allowance:allowance.divide(space)),f.bindsUsed);
         copy.globals=f.globals;
-        return copy;
+        return copy.predicate instanceof Input input?new Covered(copy,input,tally):copy;
       }
       tally.truncated=true;
       BigInteger floor=space.min(BigInteger.valueOf(OUTER_FLOOR)).min(allowance);

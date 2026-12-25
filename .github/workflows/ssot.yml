@@ -1,0 +1,71 @@
+name: ssot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - skills/ssot/scripts/**
+      - skills/ssot/native/**
+      - .github/workflows/ssot.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ssot
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, platform: darwin-arm64 }
+          # tsn itself needs glibc 2.39; the programs it builds need 2.34.
+          - { os: ubuntu-24.04, platform: linux-x64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: skills/ssot/scripts
+    env:
+      TSN_NO_TELEMETRY: '1'
+      # Without it the program only runs on the runner's own macOS version or newer.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: curl -fsSL https://tsn.build/install.sh | sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: bun install --no-save
+      - run: bun embed/make.ts
+      - run: tsn build --strip ssot.ts -o ssot-${{ matrix.platform }}
+      # The program downloads these two by content hash, so it must not be published before they are.
+      - name: Wait for the renderer and the VDM program of this version
+        run: |
+          for kind in native vdm; do
+            tag=$(jq -r ".${kind}Tag" generated/assets.json)
+            until [ "$(gh release view "$tag" --json assets -q "any(.assets[]; .name == \"ssot-$kind-${{ matrix.platform }}\")" 2>/dev/null)" = true ]; do
+              echo "waiting for $tag"
+              sleep 60
+            done
+          done
+        timeout-minutes: 60
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: skills/ssot/scripts/ssot-${{ matrix.platform }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ssot
+          merge-multiple: true
+      - run: gh release create "ssot-${GITHUB_SHA::12}" ssot/* --target "$GITHUB_SHA" --latest --title "ssot-${GITHUB_SHA::12}" --notes "由 skills/ssot/scripts/install.sh 安装的 ssot 程序，支持 macOS arm64、Linux x64 与 Linux arm64。"

@@ -1,18 +1,18 @@
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Edit, type Mutation, mutations as core } from "./mutations";
 import { type StatusCase, statusCases } from "./status";
-import { vdmjApiChecks } from "./vdmj-api";
 import { cases as contractBody } from "./cases/contract-body";
 import { mutations as replay, verifyCoverSafetyRender } from "./cases/replay";
 import { mutations as initial } from "./cases/initial";
 import { mutations as attribution } from "./cases/attribution";
-import { ISOLATED_GIT_ENV, scratchRoot } from "./git-scratch";
+import { fixtureGitNow, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as hints } from "./cases/hints";
-import { mutations as structure, verifyStructureProjections } from "./cases/structure";
+import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
 import {
@@ -23,6 +23,7 @@ import {
   verifyTheoryRuntime,
 } from "./cases/theory";
 import { verifyLayersTierBands, verifyRenderLayers, verifyRenderProjections } from "./cases/render";
+import { verifySeveralViews } from "./cases/views-several";
 import { verifyExplainLayer } from "./cases/explain";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
@@ -60,7 +61,7 @@ import { verifyTraceStory } from "./cases/trace-story";
 import { runSsot } from "./cli-exec";
 import { assertNever } from "../scripts/src/diag";
 
-const HERE = import.meta.dir;
+const HERE = import.meta.dirname;
 
 export interface Baseline {
   readonly design: "base" | "example";
@@ -110,7 +111,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   if (existing !== undefined) return { dir: existing };
   const runtimeDir = process.env.SSOT_RUNTIME_DIR?.trim();
   if (runtimeDir) {
-    const hash = new Bun.CryptoHasher("sha256").update(key).digest("hex").slice(0, 16);
+    const hash = createHash("sha256").update(key).digest("hex").slice(0, 16);
     const sharedDir = join(runtimeDir, `tpl-${hash}`);
     if (existsSync(sharedDir)) {
       baselineTemplates.set(key, sharedDir);
@@ -124,11 +125,11 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
       rmSync(tmpDir, { recursive: true, force: true });
       return { failure };
     }
-    for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
-      const r = Bun.spawnSync(["git", "-C", tmpDir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", ...args], { env: ISOLATED_GIT_ENV });
-      if (r.exitCode !== 0) {
+    for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
+      const r = fixtureGitNow(tmpDir, args);
+      if (r.code !== 0) {
         rmSync(tmpDir, { recursive: true, force: true });
-        return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+        return { failure: `git ${args.join(" ")}：${r.stderr}` };
       }
     }
     try {
@@ -144,9 +145,9 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   cpSync(baseline.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
   const failure = applyEdits(dir, baseline.committed);
   if (failure !== null) return { failure };
-  for (const args of [["init", "-q"], ["add", "-f", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"]]) {
-    const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "gc.autoDetach=false", "-c", "maintenance.auto=false", ...args], { env: ISOLATED_GIT_ENV });
-    if (r.exitCode !== 0) return { failure: `git ${args.join(" ")}：${r.stderr.toString()}` };
+  for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
+    const r = fixtureGitNow(dir, args);
+    if (r.code !== 0) return { failure: `git ${args.join(" ")}：${r.stderr}` };
   }
   baselineTemplates.set(key, dir);
   return { dir };
@@ -372,6 +373,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       },
     },
     {
+      id: "struct-export",
+      run: async (): Promise<Outcome> =>
+        settled("struct-export", await verifyStructureExport(), (checks) => `${checks} 项连线超限时 render 不导出图片、#owned 两种读法一致断言通过`),
+    },
+    {
       id: "explain",
       run: async (): Promise<Outcome> => {
         const checks = await verifyExplainLayer();
@@ -405,6 +411,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
         const checks = await verifyRenderProjections();
         return { id: "render-projections", expect: "-", ok: true, line: `${checks} 项 C4、契约分层与 String Diagram 投影断言通过` };
       },
+    },
+    {
+      id: "views-several",
+      run: async (): Promise<Outcome> =>
+        settled("views-several", await verifySeveralViews(), (checks) => `${checks} 项同一元素多张视图的进入、父视图与面包屑、检查器与手机卡片入口、图外元素打开所在视图并注明来源、宿主内自有部件的画法、render 关系数断言通过`),
     },
     {
       id: "layers-tiers",
@@ -486,7 +497,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "check-interrupt",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCheckInterrupt();
-        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDMJ Java 进程组，render 画到一半时回收暂存目录并留下已列出的 PNG` };
+        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDM 检查程序进程组，render 画到一半时回收暂存目录并留下已列出的 PNG` };
       },
     },
     {
@@ -725,15 +736,6 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "manuals",
       run: async (): Promise<Outcome> =>
         settled("manuals", await verifyManuals(), (checks) => `${checks} 项 SSoT 手册结构、术语、排版与源码规则对齐断言通过`),
-    },
-    {
-      id: "vdmj-api",
-      run: async (): Promise<Outcome> => {
-        const checks = await vdmjApiChecks();
-        writeFileSync(join(resultsDir, "vdmj-api.txt"), checks.map((c) => `${c.ok ? "ok  " : "FAIL"} ${c.id} ${c.line}`).join("\n"));
-        const bad = checks.filter((c) => !c.ok);
-        return { id: "vdmj-api", expect: "-", ok: checks.length > 0 && bad.length === 0, line: bad.length > 0 ? bad.map((c) => `${c.id}: ${c.line}`).join("；") : `${checks.length} 项 VDMJ 内部接口可用` };
-      },
     },
     ...surfaceCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
     ...patchCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),

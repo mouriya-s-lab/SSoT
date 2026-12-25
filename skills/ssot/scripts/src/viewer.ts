@@ -123,7 +123,8 @@ function resolveDiagnosticTarget(
       return { diagramId: null, nodeId: null, elementFqn: s.fqns[0] ?? null };
     }
     case "relation": {
-      const host = diagrams.find((x) => (x.kind === "view" || x.kind === "deployment") && x.nodes.includes(s.source) && x.nodes.includes(s.target));
+      const spatial = diagrams.filter((x) => x.kind === "view" || x.kind === "deployment");
+      const host = spatial.find((x) => x.edges.some((e) => e.source === s.source && e.target === s.target)) ?? spatial.find((x) => x.nodes.includes(s.source) && x.nodes.includes(s.target));
       return { diagramId: host ? host.id : null, nodeId: host ? s.source : null, elementFqn: s.source };
     }
     case "global":
@@ -263,6 +264,7 @@ interface CoordinatorText {
   readonly inbound: string;
   readonly outbound: string;
   readonly drillDown: string;
+  readonly homeView: string;
   readonly readTheory: string;
   readonly readContract: string;
   readonly details: string;
@@ -400,6 +402,7 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     inbound: "入",
     outbound: "出",
     drillDown: "进入下层",
+    homeView: "所在视图",
     readTheory: "查看共享规则",
     readContract: "查看业务规则",
     details: "详情",
@@ -535,6 +538,7 @@ const COORDINATOR_TEXT: { readonly [L in Locale]: CoordinatorText } = {
     inbound: "In",
     outbound: "Out",
     drillDown: "Drill down",
+    homeView: "Home view",
     readTheory: "Shared rules",
     readContract: "Business rules",
     details: "Details",
@@ -1589,7 +1593,13 @@ function coordinatorJs(locale: Locale): string {
       }
       return null;
     };
-    const hasDrillFor = (node) => Boolean(node.drillViewId && byId.has(node.drillViewId));
+    const drillViewsFor = (node) => {
+      const elMeta = wb && wb.elements ? wb.elements[node.elementFqn] : null;
+      const ownViews = ((elMeta && elMeta.ownViews) || []).filter((v) => byId.has(v.id));
+      if (ownViews.length > 0 || !node.drillViewId || !byId.has(node.drillViewId)) return ownViews;
+      return [{ id: node.drillViewId, title: byId.get(node.drillViewId).title }];
+    };
+    const hasDrillFor = (node) => drillViewsFor(node).length > 0;
     const hasIssueFor = (node) => {
       const v = node.verification;
       return Boolean(v && (v.poFailed > 0 || (v.poPartial || 0) > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
@@ -1659,11 +1669,16 @@ function coordinatorJs(locale: Locale): string {
             const inC = inCounts.get(n.id) || 0;
             const outC = outCounts.get(n.id) || 0;
             const connText = "${jsDouble(t.inbound)} " + inC + " / ${jsDouble(t.outbound)} " + outC;
-            const drillId = hasDrillFor(n) ? n.drillViewId : null;
+            const homeDiagram = !n.drillViewId && n.elementFqn && n.primaryOpenId ? byId.get(n.primaryOpenId) : null;
+            const drillViews = drillViewsFor(n);
             const contractId = contractDiagramFor(n);
             const actions = [];
-            if (drillId) {
-              actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(drillId) + '">${jsSingle(t.drillDown)} →</button>');
+            if (homeDiagram && homeDiagram.kind === "view") {
+              actions.push('<button type="button" class="m-card-btn primary" data-mcard-drill="' + esc(homeDiagram.id) + '" data-mcard-drill-node="' + esc(n.elementFqn) + '">${jsSingle(t.homeView)} →</button>');
+            }
+            for (const v of drillViews) {
+              const label = drillViews.length > 1 ? esc(v.title) : "${jsDouble(t.drillDown)}";
+              actions.push('<button type="button" class="m-card-btn' + (actions.length === 0 ? " primary" : "") + '" data-mcard-drill="' + esc(v.id) + '">' + label + " →</button>");
             }
             if (contractId) {
               const openLabel = contractId.startsWith("theory:") ? "${jsDouble(t.readTheory)} →" : "${jsDouble(t.readContract)} →";
@@ -2186,7 +2201,7 @@ function coordinatorJs(locale: Locale): string {
     if (el) {
       const targetView = (el.homeViewId && byId.has(el.homeViewId))
         ? el.homeViewId
-        : ((el.appearances || []).find((a) => byId.has(a.viewId))?.viewId || (el.ownViewId && byId.has(el.ownViewId) ? el.ownViewId : null));
+        : ((el.appearances || []).find((a) => byId.has(a.viewId))?.viewId || (el.ownViews || []).find((v) => byId.has(v.id))?.id || null);
       if (targetView) {
         const appEntry = (el.appearances || []).find((a) => a.viewId === targetView);
         const nodeId = appEntry ? (appEntry.nodeId || fqn) : fqn;
@@ -2392,7 +2407,7 @@ function coordinatorJs(locale: Locale): string {
       const drillEl = e.target.closest("[data-mcard-drill]");
       if (drillEl) {
         const dest = drillEl.dataset.mcardDrill;
-        if (dest && byId.has(dest)) go(dest, null, "push", false);
+        if (dest && byId.has(dest)) go(dest, drillEl.dataset.mcardDrillNode || null, "push", Boolean(drillEl.dataset.mcardDrillNode));
         return;
       }
       const openEl = e.target.closest("[data-mcard-open]");

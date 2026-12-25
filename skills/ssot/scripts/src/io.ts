@@ -88,5 +88,7 @@ export function bindCurrentIo<A extends readonly unknown[], R>(fn: (...args: A) 
 export async function readStdinText(): Promise<string> {
   const store = storage.getStore();
   if (store !== undefined && store.stdin !== null) return store.stdin;
-  return new Response(Bun.stdin.stream()).text();
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }

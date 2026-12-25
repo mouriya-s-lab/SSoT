@@ -4,7 +4,7 @@ import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 const CHECK_FAST = ["--samples", "10", "--steps", "12"] as const;
 
 const SINGLE_STEP_FLOW = `module flow {

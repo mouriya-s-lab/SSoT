@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { replaceFile } from "../files";
 import { dirname, join, resolve } from "node:path";
 import { assertNever, format } from "../diag";
 import { type JsonLike, isJsonObject } from "../json";
@@ -418,7 +419,7 @@ async function writeDiff(
     }
     const target = diffFilePath(options.design, options.locale, precisification);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, encodePatchFile({ base: baseSha, head: headSha, fingerprint: siteFingerprint(after.side.units), diagrams }));
+    replaceFile(target, encodePatchFile({ base: baseSha, head: headSha, fingerprint: siteFingerprint(after.side.units), diagrams }));
     const removed = [...diagrams.values()].reduce((n, d) => n + d.removed.length, 0);
     const added = [...diagrams.values()].reduce((n, d) => n + d.added.length, 0);
     const changed = [...diagrams.values()].reduce((n, d) => n + d.changed.length, 0);

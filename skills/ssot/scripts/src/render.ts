@@ -1,23 +1,24 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cacheCopyOut, cacheEnabled, cachePutFile, recordProfile, singleFlight } from "./cache";
 import { format } from "./diag";
-import { drawPng, nativeTag, openFonts } from "./native";
+import { NATIVE_TAG, drawPng, openFonts } from "./native";
 import { buildC4Diagrams } from "./site";
 import { type SceneDrawing, sceneDrawing } from "./viewer/static-scene";
 
-function pngCacheKey(tag: string, drawing: SceneDrawing): string {
-  return `png-${new Bun.CryptoHasher("sha256").update(`${tag}\0${JSON.stringify(drawing)}`).digest("hex")}`;
+function pngCacheKey(drawing: SceneDrawing): string {
+  return `png-${createHash("sha256").update(`${NATIVE_TAG}\0${JSON.stringify(drawing)}`).digest("hex")}`;
 }
 
-async function exportPng(tag: string, drawing: SceneDrawing, target: string): Promise<void> {
+async function exportPng(drawing: SceneDrawing, target: string): Promise<void> {
   const draw = async (): Promise<void> => {
     const t0 = performance.now();
     await drawPng(drawing, target);
     recordProfile("render:png", false, performance.now() - t0);
   };
   if (!cacheEnabled()) return draw();
-  const key = pngCacheKey(tag, drawing);
+  const key = pngCacheKey(drawing);
   const copied = (): boolean | null => {
     const t0 = performance.now();
     if (!cacheCopyOut(key, "png", target)) return null;
@@ -44,21 +45,20 @@ export async function render(structure: string, output: string | null): Promise<
   };
   process.once("exit", cleanupEmptyTemp);
   mkdirSync(dir, { recursive: true });
-  const tag = nativeTag();
   const outcomes = built.diagrams.map((diagram) => {
     const target = join(dir, diagram.file);
-    const failure = diagram.scene.then((scene) => exportPng(tag, sceneDrawing({ ...diagram, scene }, "zh"), target)).then(
+    const failure = diagram.scene.then((scene) => exportPng(sceneDrawing({ ...diagram, scene }, "zh"), target)).then(
       () => null,
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
-    return { id: diagram.id, target, failure };
+    return { id: diagram.id, relations: diagram.relations, target, failure };
   });
   try {
-    for (const { id, target, failure } of outcomes) {
+    for (const { id, relations, target, failure } of outcomes) {
       const reason = await failure;
       if (reason === null) {
         exported++;
-        console.log(`${target}\t${id}`);
+        console.log(`${target}\t${id}\t${relations}`);
       } else {
         failed++;
         console.error(`没有导出 ${id} 的 PNG：${reason}`);

@@ -1,24 +1,23 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { compileBehavior, quintTypecheckText } from "../../scripts/src/compile/quint";
 import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
 import { QUINT_BUILTIN_TYPE_NAMES, QUINT_RESERVED_WORDS } from "../../scripts/src/gen/quint-names";
-import { DATA } from "../../scripts/src/install";
+import { QUINT_DIST } from "../packages";
 import { projectComposition } from "../../scripts/src/render/composition";
 import { withTempDir } from "../../scripts/src/tempdir";
 import { admitted } from "../admission";
-import { scratchRoot } from "../git-scratch";
+import { fixtureGitNow, scratchRoot } from "../git-scratch";
 import { runSsot, startSsotServe } from "../cli-exec";
 import type { Edit } from "../mutations";
 import type { FixtureMutation } from "../run";
 import { guarded, type Verdict } from "../verdict";
 
-const BASE = join(import.meta.dir, "..", "base");
-const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const BASE = join(import.meta.dirname, "..", "base");
 const FLOW = "behavior/flow.qnt";
 const CALC = "theory/calc.vdmsl";
 const API = "contract/shop.api.vdmsl";
@@ -1151,11 +1150,11 @@ const SERVE_LIMIT_MS = 120_000;
 function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
   return withTempDir(join(scratchRoot(), "ssot-fixture-implicit-serve-"), async (project) => {
     cpSync(design, join(project, "design"), { recursive: true });
-    const git = Bun.spawnSync(["git", "-C", project, "init", "-q"], { env: GIT_ENV });
-    if (git.exitCode !== 0) throw new Error(`git init：${git.stderr.toString()}`);
+    const git = fixtureGitNow(project, ["init", "-q"]);
+    if (git.code !== 0) throw new Error(`git init：${git.stderr}`);
     const server = startSsotServe([join(project, "design")]);
     const end = Date.now() + SERVE_LIMIT_MS;
-    while (!server.output().includes("所在的层没有画图") && server.exitCode() === null && Date.now() < end) await Bun.sleep(20);
+    while (!server.output().includes("所在的层没有画图") && server.exitCode() === null && Date.now() < end) await sleep(20);
     const code = await server.stop("SIGINT");
     return { kind: "discard", value: { code, out: server.output() } };
   });
@@ -1295,8 +1294,6 @@ export const verifyModelEligibility = (): Promise<Verdict> => checkShapes(GEN_SH
 
 export const verifyModelDiamond = (): Promise<Verdict> => checkShapes(DIAMOND_SHAPES);
 
-const QUINT_DIST = join(DATA, "node_modules", "@informalsystems", "quint", "dist", "src");
-
 const bracketBody = (text: string, opener: string): string => {
   const start = text.indexOf(opener);
   if (start < 0) throw new Error(`Quint 安装里找不到 ${opener}`);
@@ -1350,7 +1347,7 @@ export const verifyModelComposition = (): Promise<Verdict> =>
       mkdirSync(work);
       const quint = await compileBehavior(join(dir, FLOW), "flow", new Set(["contract", ...modules]), work, (path) => path, { origins: generated.origins, subjectOf: () => global });
       if (quint.kind !== "ok") throw new Error(quint.diagnostics.map(format).join("\n"));
-      const composition = projectComposition(await Bun.file(quint.module.typecheckOut).json(), quint.module, vdm.project);
+      const composition = projectComposition(JSON.parse(readFileSync(quint.module.typecheckOut, "utf8")), quint.module, vdm.project);
       const text = JSON.stringify(composition);
       ok(composition.nodes.some((n) => n.kind === "wire" && n.id === "feeModel"), `模型变量 feeModel 应是组合图里的一条线：${text}`);
       ok(composition.edges.some((e) => e.kind === "take" && e.wire === "feeModel" && e.step === "doPlace"), `doPlace 读 feeModel 应是 take 它的线：${text}`);

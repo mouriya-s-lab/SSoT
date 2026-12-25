@@ -6,7 +6,7 @@ import type { Locale } from "../../scripts/src/locale";
 import { drawPng } from "../../scripts/src/native";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
-import { bestLayout } from "../../scripts/src/render/layout";
+import { LINE_APART, SEEN_RUN, bestLayout } from "../../scripts/src/render/layout";
 import { type Point, type Rect, portRoom } from "../../scripts/src/render/route";
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { type SiteDiagram, buildSite } from "../../scripts/src/site";
@@ -14,8 +14,10 @@ import { projectViewer } from "../../scripts/src/viewer";
 import { type SceneDrawing, sceneDrawing } from "../../scripts/src/viewer/static-scene";
 import type { SceneEdge, SceneFrame, SceneNode, ScenePatch, SpatialScene } from "../../scripts/src/viewer/types";
 import { testBrowser } from "../browser";
+import { ssotCommand } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { readPng } from "../png";
+import { launch, text as textOf } from "../process";
 import { type Check, type VerifyCase, guarded } from "../verdict";
 
 export const intersects = (a: Rect, b: Rect): boolean =>
@@ -84,7 +86,7 @@ const EMPTY_STRUCTURE: Structure = {
   spec: { elementKinds: [], relationKinds: [], tags: [] },
 };
 
-const FIXTURES = join(import.meta.dir, "..", "fixtures", "figures");
+const FIXTURES = join(import.meta.dirname, "..", "fixtures", "figures");
 
 interface C4Fixture {
   readonly diagram: C4Diagram;
@@ -225,6 +227,18 @@ function portSpacing(ok: Check, where: string, scene: SpatialScene): void {
   }
 }
 
+function linesApart(ok: Check, where: string, scene: SpatialScene): void {
+  const segments = scene.edges.flatMap((edge) => edge.points.slice(1).map((b, k) => {
+    const a = edge.points[k]!, upright = Math.abs(a.x - b.x) < 0.5;
+    const [at, from, to] = upright ? [a.x, a.y, b.y] : [a.y, a.x, b.x];
+    return { edge: edge.index, upright, at, lo: Math.min(from, to), hi: Math.max(from, to) };
+  }));
+  const touching = segments.flatMap((p, k) => segments.slice(k + 1)
+    .filter((q) => q.edge !== p.edge && q.upright === p.upright && Math.abs(q.at - p.at) < LINE_APART && Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) >= SEEN_RUN)
+    .map((q) => `${p.edge} 与 ${q.edge} 相距 ${Math.abs(q.at - p.at)}、并行 ${Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo)}`));
+  ok(touching.length === 0, `${where}：${touching.length} 处连线粘在一起：${touching.join("；")}`);
+}
+
 const crowdedSide = (ok: Check, where: string, scene: SpatialScene): void =>
   ok([...lineEnds(scene).values()].some((ends) => ends.length >= CROWDED), `${where}：图上有线头不少于 ${CROWDED} 个的框边`);
 
@@ -316,6 +330,14 @@ export const verifications: readonly VerifyCase[] = [
           crowdedSide(ok, file, scene);
           portSpacing(ok, file, scene);
         }
+      }),
+  },
+  {
+    id: "figures-c4-line-spacing",
+    passed: (checks) => `${checks} 项 C4 视图（含 51 条连线的扩展视图与连线密集的运行时视图）并行的连线相距不小于 ${LINE_APART} 断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        for (const file of ["omomp-extensions.json", "dense-runtime.json", "omomp-containers.json"]) linesApart(ok, file, (await renderFixtureScene(file, "zh")).scene);
       }),
   },
   {
@@ -498,11 +520,12 @@ export const verifications: readonly VerifyCase[] = [
       guarded(async (ok) => {
         const out = scratchDir("ssot-render-stream-");
         try {
-          const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "scripts", "ssot.ts"), "render", join(import.meta.dir, "..", "base"), "--out", out], { stdout: "pipe", stderr: "pipe", env: { ...process.env, SSOT_NO_CACHE: "1" } });
-          const stderr = new Response(proc.stderr).text(), decoder = new TextDecoder();
+          const proc = launch(ssotCommand(["render", join(import.meta.dirname, "..", "base"), "--out", out]), { env: { ...process.env, SSOT_NO_CACHE: "1" } });
+          const stderr = textOf(proc.stderr);
           let text = "", listed = 0;
+          proc.stdout.setEncoding("utf8");
           for await (const chunk of proc.stdout) {
-            text += decoder.decode(chunk, { stream: true });
+            text += chunk;
             const lines = text.split("\n").slice(0, -1);
             for (const line of lines.slice(listed)) {
               const png = readFileSync(line.split("\t")[0]!);
@@ -543,7 +566,7 @@ export const verifications: readonly VerifyCase[] = [
     passed: (checks) => `${checks} 项接线总览里契约外跳图标与前一字以不换行空格相连断言通过`,
     run: () =>
       guarded(async (ok) => {
-        const site = await buildSite(join(import.meta.dir, "..", "base", "structure"), "zh");
+        const site = await buildSite(join(import.meta.dirname, "..", "base", "structure"), "zh");
         ok(site.kind === "ok", site.kind === "ok" ? "" : site.diagnostics.map(format).join("\n"));
         if (site.kind !== "ok") return;
         const viewer = projectViewer("base", site.diagrams, { kind: "ok", diagnostics: 0 }, site.workbench, null, (t) => t, "zh");

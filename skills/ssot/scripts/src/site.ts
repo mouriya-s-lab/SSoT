@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4Result, type C4View, type Structure, c4Files, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
@@ -21,18 +22,19 @@ import { type BoxDiagram, projectBox } from "./render/box";
 import { type C4Diagram, projectC4View, projectDeploymentView } from "./render/c4";
 import { type CompositionDiagram, projectComposition, propertyColumns } from "./render/composition";
 import { type LayersDiagram, projectLayers } from "./render/layers";
-import type { Drill } from "./render/drill";
+import { type Drill, isReference } from "./render/drill";
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/labels";
 import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
 import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
-import { type WorkbenchWiringInput, buildWorkbenchModel } from "./render/workbench-model";
+import { type WorkbenchWiringInput, buildWorkbenchModel, homeViewOf, renderOrder } from "./render/workbench-model";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
 import { readC4 } from "./native";
 import { withLazyTempDir } from "./tempdir";
 import { type PropertiesDiagram, projectProperties } from "./render/wiring";
 import { pageTitles, uiTerms } from "./viewer/ui-terms";
+import { parentViewOf, viewsOf } from "./views";
 import type { C4LevelTag, HitMap, SpatialScene, VerificationBadge, WorkbenchModel } from "./viewer/types";
 
 export type DiagramKind =
@@ -200,8 +202,8 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
       mkdirSync(behavior, { recursive: true });
       mkdirSync(work, { recursive: true });
       mkdirSync(join(stage, ".gen"), { recursive: true });
-      writeFileSync(stagedContract, contract.text);
-      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+      replaceFile(stagedContract, contract.text);
+      for (const item of stagedBehaviors) replaceFile(item.dst, item.content);
     };
     virtual = { files: virtualFiles, materialize };
     const generated = new Set(["contract", ...contract.generatedModules, ...owner.keys(), ...contract.callModules]);
@@ -247,13 +249,7 @@ export function computeHitIds(nodes: readonly string[], edges: readonly SiteEdge
   return { nodes: nodeMap, edges: edgeList };
 }
 
-export function renderOrder(views: readonly C4View[]): C4View[] {
-  const rank = (v: C4View): number => v.id === "index" ? 0 : v.type === "deployment" ? 2 : 1;
-  return [...views].sort((a, b) => rank(a) - rank(b)
-    || (a.viewOf?.split(".").length ?? 0) - (b.viewOf?.split(".").length ?? 0)
-    || (a.viewOf ?? a.id).localeCompare(b.viewOf ?? b.id)
-    || a.id.localeCompare(b.id));
-}
+export { renderOrder };
 
 export interface RenderedC4Diagram {
   readonly id: string;
@@ -262,6 +258,7 @@ export interface RenderedC4Diagram {
   readonly c4Level: C4LevelTag;
   readonly title: string;
   readonly description: string;
+  readonly relations: number;
   readonly scene: Promise<SpatialScene>;
 }
 
@@ -270,7 +267,7 @@ export type C4RenderBuild =
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
 async function readStructure(dir: string): Promise<C4Result> {
-  const reading = readC4(c4Files(dir));
+  const reading = await readC4(c4Files(dir));
   switch (reading.kind) {
     case "read": return { kind: "ok", structure: reading.structure, diagnostics: [] };
     case "beyond": return compileLikeC4(dir);
@@ -320,9 +317,9 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
       case "element":
       case "deployment": {
         const diagram = view.type === "element" ? projectC4View(s, view) : projectDeploymentView(s, view);
-        const viewDrills = links.drills(diagram, view.id);
+        const viewDrills = links.drills(diagram, view);
         const level = c4LevelOf(s, view);
-        const pView = parentView(s, view);
+        const pView = parentViewOf(s, view);
         const viewNodes = diagram.nodes.map((n) => n.id);
         const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
         const hits = computeHitIds(viewNodes, viewEdges);
@@ -333,6 +330,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
           c4Level: level,
           title: diagram.title,
           description: diagram.description,
+          relations: diagram.edges.length,
           scene: projectC4Scene(locale, diagram, s, viewDrills, hits.nodes, hits.edges, {
             level,
             parentViewId: pView,
@@ -530,9 +528,9 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
         case "element":
         case "deployment": {
           const diagram = view.type === "element" ? projectC4View(s, view) : projectDeploymentView(s, view);
-          const viewDrills = links.drills(diagram, view.id);
+          const viewDrills = links.drills(diagram, view);
           const level = c4LevelOf(s, view);
-          const pView = parentView(s, view);
+          const pView = parentViewOf(s, view);
           const viewNodes = diagram.nodes.map((n) => n.id);
           const viewEdges = diagram.edges.map((e) => ({ source: e.source, target: e.target, label: e.label }));
           const hits = computeHitIds(viewNodes, viewEdges);
@@ -665,27 +663,20 @@ class Links {
     this.moduleOf = new Map([...owner].map(([module, fqn]) => [fqn, module]));
   }
 
-  drill(fqn: string, here: string): Drill | null {
-    const own = this.s.views.find((v) => v.type === "element" && v.viewOf === fqn && v.id !== here);
+  drill(fqn: string, here: C4View): Drill | null {
+    if (isReference(here, fqn)) {
+      const home = homeViewOf(this.s, fqn);
+      return home === null || home === here.id ? null : { kind: "home", diagram: home, node: fqn };
+    }
+    const own = here.viewOf === fqn ? undefined : viewsOf(this.s, fqn)[0];
     if (own) return { kind: "view", diagram: own.id, node: null };
     const module = this.moduleOf.get(fqn);
     return module !== undefined ? { kind: "box", diagram: `contract:${module}`, node: null } : null;
   }
 
-  drills(diagram: C4Diagram, here: string): Map<string, Drill> {
+  drills(diagram: C4Diagram, here: C4View): Map<string, Drill> {
     return new Map(diagram.nodes.flatMap((n) => { const d = n.element === null ? null : this.drill(n.element, here); return d === null ? [] : [[n.id, d] as const]; }));
   }
-}
-
-function parentView(s: Structure, view: C4View): string | null {
-  if (view.id === "index" || view.type !== "element") return null;
-  let p = view.viewOf === null ? null : s.elements.get(view.viewOf)?.parent ?? null;
-  while (p !== null) {
-    const of = s.views.find((v) => v.type === "element" && v.viewOf === p);
-    if (of) return of.id;
-    p = s.elements.get(p)?.parent ?? null;
-  }
-  return s.views.some((v) => v.id === "index") ? "index" : null;
 }
 
 function c4LevelOf(s: Structure, view: C4View): C4LevelTag {
@@ -714,7 +705,7 @@ function c4Entry(
   c4Level: C4LevelTag,
 ): SiteDiagram {
   return {
-    id: view.id, file: `${view.id}.png`, kind, c4Level, viewOfFqn: view.viewOf, title: diagram.title, description: diagram.description, parent: parentView(s, view),
+    id: view.id, file: `${view.id}.png`, kind, c4Level, viewOfFqn: view.viewOf, title: diagram.title, description: diagram.description, parent: parentViewOf(s, view),
     scene,
     projection: { kind: "c4", diagram },
     nodes: diagram.nodes.map((n) => n.id),

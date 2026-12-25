@@ -7,7 +7,7 @@ import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
-const BASE = join(import.meta.dir, "..", "base");
+const BASE = join(import.meta.dirname, "..", "base");
 
 interface ExplainReport {
   readonly items: readonly { readonly module: string; readonly key: string; readonly status: string }[];

@@ -1,139 +1,59 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
-import { basename, delimiter, dirname, join } from "node:path";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, dirname } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { cacheEnabled, cacheGet, cacheMemPut, cachePut, recordProfile, runInflight, waitInflight } from "../cache";
 import { assertNever } from "../diag";
-import { DATA, jdkTool, vdmClasspath } from "../install";
+import { type LineSocket, connectLines, onLines, serveLines } from "../lines";
+import { killGroup, trackGroup, untrackGroup } from "../proc";
+import { vdmIdentity, vdmProgram } from "../vdm-installed";
 import { stripVdmComments } from "../vdm-lex";
-
-const HELPERS = ["Vdm.java", "Explore.java", "Candidates.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
 
 export const DEADLINE_MS = 300_000;
 
-let classes: Promise<string> | null = null;
-
-async function compileHelper(): Promise<string> {
-  const classpath = vdmClasspath();
-  const hasher = new Bun.CryptoHasher("sha256");
-  for (const file of [...HELPERS, ...classpath.split(delimiter)]) hasher.update(await Bun.file(file).arrayBuffer());
-  const root = join(DATA, "vdm-classes");
-  const dir = join(root, hasher.digest("hex"));
-  if (existsSync(dir)) return dir;
-  const javac = jdkTool("javac");
-  mkdirSync(root, { recursive: true });
-  const build = mkdtempSync(join(root, ".build-"));
-  try {
-    const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, ...HELPERS], { stdout: "pipe", stderr: "pipe" });
-    if (built.exitCode !== 0) throw new Error(`javac failed to compile the VDM helper (exit ${built.exitCode}): ${built.stderr.toString().trim()}`);
-    try {
-      renameSync(build, dir);
-    } catch (e) {
-      if (!existsSync(dir)) throw e;
-    }
-    return dir;
-  } finally {
-    rmSync(build, { recursive: true, force: true });
-  }
-}
-
-const HELPER_HEAP = "-Xmx2g";
-
-export async function vdmClassesDir(): Promise<string> {
-  classes ??= compileHelper();
-  return classes;
-}
-
-const liveVdmPids = new Set<number>();
-
-function killVdmGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch (e) {
-    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
-  }
-}
-
-process.on("exit", () => {
-  for (const pid of liveVdmPids) killVdmGroup(pid);
-});
-
 class VdmWorker {
-  readonly proc: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">>;
+  readonly proc: ChildProcessByStdio<Writable, Readable, null>;
   readonly pid: number;
-  readonly c2: boolean;
   alive = true;
-  private chunks: string[] = [];
   private pending: { readonly resolve: (line: string) => void; readonly reject: (err: Error) => void } | null = null;
 
-  constructor(cp: string, processorCount?: number, extraEnv?: Record<string, string>, c2 = true) {
-    this.c2 = c2;
-    const procs = processorCount ?? (process.env.SSOT_VDM_LOW_THREADS === "1" ? 2 : null);
-    const tierArgs = c2 ? [] : ["-XX:TieredStopAtLevel=1"];
-    const jvmArgs = procs !== null
-      ? [HELPER_HEAP, "-Xms256m", "-XX:+UseSerialGC", ...tierArgs, `-XX:ActiveProcessorCount=${procs}`]
-      : [HELPER_HEAP, "-XX:+UseSerialGC", ...tierArgs];
-    this.proc = Bun.spawn([jdkTool("java"), ...jvmArgs, "-cp", cp, "Vdm", "server"], {
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "ignore",
+  constructor(program: string, extraEnv?: Record<string, string>) {
+    this.proc = spawn(program, ["-Dvdmj.evalcache=true", "server"], {
+      stdio: ["pipe", "pipe", "ignore"],
       detached: true,
-      env: extraEnv ? { ...process.env, ...extraEnv } : undefined,
+      env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
     });
-    this.pid = this.proc.pid;
-    liveVdmPids.add(this.pid);
+    const { pid } = this.proc;
+    if (pid === undefined) throw new Error(`could not start ${program}`);
+    this.pid = pid;
+    trackGroup(pid);
     this.proc.unref();
-    void this.pump();
-  }
-
-  private async pump(): Promise<void> {
-    const reader = this.proc.stdout.getReader();
-    const decoder = new TextDecoder();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const text = decoder.decode(value, { stream: true });
-        if (text.indexOf("\n") < 0) {
-          this.chunks.push(text);
-          continue;
-        }
-        const combined = this.chunks.length === 0 ? text : `${this.chunks.join("")}${text}`;
-        this.chunks.length = 0;
-        let start = 0;
-        for (;;) {
-          const nl = combined.indexOf("\n", start);
-          if (nl < 0) {
-            if (start < combined.length) this.chunks.push(combined.slice(start));
-            break;
-          }
-          const line = combined.slice(start, nl).replace(/\r$/, "");
-          start = nl + 1;
-          const p = this.pending;
-          this.pending = null;
-          if (p !== null) p.resolve(line);
-        }
-      }
-    } catch {
-    } finally {
-      this.alive = false;
-      liveVdmPids.delete(this.pid);
-      const code = await this.proc.exited.catch(() => -1);
+    this.proc.stdin.on("error", () => undefined);
+    onLines(this.proc.stdout, (line) => {
       const p = this.pending;
       this.pending = null;
-      if (p !== null) p.reject(new Error(`Vdm.java exited with code ${code}`));
-    }
+      p?.resolve(line.replace(/\r$/, ""));
+    });
+    this.proc.once("close", (code) => {
+      this.alive = false;
+      untrackGroup(pid);
+      const p = this.pending;
+      this.pending = null;
+      p?.reject(new Error(`VDM program exited with code ${code}`));
+    });
   }
 
   kill(): void {
     this.alive = false;
-    liveVdmPids.delete(this.pid);
-    killVdmGroup(this.pid);
+    killGroup(this.pid);
     const p = this.pending;
     this.pending = null;
-    if (p !== null) p.reject(new Error("Vdm.java terminated"));
+    if (p !== null) p.reject(new Error("VDM program terminated"));
   }
 
   request(args: readonly string[], stdin: string | undefined, deadlineMs: number): Promise<HelperRun<string>> {
-    if (!this.alive) return Promise.reject(new Error("Vdm.java worker unavailable"));
+    if (!this.alive) return Promise.reject(new Error("VDM program worker unavailable"));
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -159,19 +79,7 @@ class VdmWorker {
           reject(err);
         },
       };
-      try {
-        const payload = `${JSON.stringify([stdin ?? "", ...args])}\n`;
-        this.proc.stdin.write(payload);
-        this.proc.stdin.flush();
-      } catch (err) {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          this.pending = null;
-          this.kill();
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
+      this.proc.stdin.write(`${JSON.stringify([stdin ?? "", ...args])}\n`);
     });
   }
 }
@@ -179,7 +87,6 @@ class VdmWorker {
 const idleWorkers: VdmWorker[] = [];
 const allWorkers = new Set<VdmWorker>();
 const workerWaiters: (() => void)[] = [];
-let creatingWorkers = 0;
 
 function maxVdmWorkers(): number {
   const env = Number(process.env.SSOT_VDM_WORKERS);
@@ -193,16 +100,10 @@ async function acquireWorker(): Promise<VdmWorker> {
       if (w.alive) return w;
       allWorkers.delete(w);
     }
-    if (allWorkers.size + creatingWorkers < maxVdmWorkers()) {
-      creatingWorkers++;
-      try {
-        const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
-        const w = new VdmWorker(cp);
-        allWorkers.add(w);
-        return w;
-      } finally {
-        creatingWorkers--;
-      }
+    if (allWorkers.size < maxVdmWorkers()) {
+      const w = new VdmWorker(vdmProgram());
+      allWorkers.add(w);
+      return w;
     }
     const { promise, resolve } = Promise.withResolvers<void>();
     workerWaiters.push(resolve);
@@ -245,125 +146,60 @@ function closeBrokerClient(): void {
   brokerClientPromise = null;
 }
 
-interface QueuedWriter {
-  readonly write: (text: string) => void;
-  readonly onDrain: () => void;
-}
-
-function makeQueuedWriter(socket: { write(data: Uint8Array): number }): QueuedWriter {
-  const queue: Uint8Array[] = [];
-  let offset = 0;
-  const flush = (): void => {
-    while (queue.length > 0) {
-      const head = queue[0]!;
-      const slice = offset === 0 ? head : head.subarray(offset);
-      const written = socket.write(slice);
-      if (written < slice.length) {
-        offset += written;
-        return;
+async function openBrokerClient(socketPath: string): Promise<BrokerClient> {
+  let nextId = 1;
+  const pending = new Map<number, { readonly resolve: (run: BrokerRun) => void; readonly reject: (err: Error) => void }>();
+  const socket = await connectLines(socketPath, {
+    waiting: () => pending.size > 0,
+    line(text) {
+      const msg = JSON.parse(text) as
+        | { readonly id: number; readonly kind: "done"; readonly value: string; readonly cached?: boolean }
+        | { readonly id: number; readonly kind: "encoded"; readonly value: string; readonly fresh?: boolean }
+        | { readonly id: number; readonly kind: "deadline" }
+        | { readonly id: number; readonly kind: "error"; readonly message: string };
+      const waiter = pending.get(msg.id);
+      if (waiter === undefined) return;
+      pending.delete(msg.id);
+      switch (msg.kind) {
+        case "done":
+          waiter.resolve({ kind: "done", value: msg.value, cached: msg.cached });
+          break;
+        case "encoded":
+          waiter.resolve({ kind: "encoded", value: msg.value, fresh: msg.fresh });
+          break;
+        case "deadline":
+          waiter.resolve({ kind: "deadline" });
+          break;
+        case "error":
+          waiter.reject(new Error(msg.message));
+          break;
+        default: assertNever(msg);
       }
-      queue.shift();
-      offset = 0;
-    }
-  };
-  return {
-    write(text: string) {
-      const bytes = new TextEncoder().encode(text);
-      queue.push(bytes);
-      if (queue.length === 1) flush();
     },
-    onDrain: flush,
+    closed(error) {
+      brokerClientPromise = null;
+      brokerClientActive = null;
+      for (const p of pending.values()) p.reject(error ?? new Error("VDM broker connection closed"));
+      pending.clear();
+    },
+  });
+  return {
+    send(args, stdin, deadlineMs, cacheKey) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        pending.set(id, { resolve, reject });
+        socket.send(JSON.stringify({ id, args, stdin, deadlineMs, cacheKey }));
+      });
+    },
+    close: socket.end,
   };
 }
 
 async function getBrokerClient(socketPath: string): Promise<BrokerClient> {
-  if (brokerClientPromise !== null) return brokerClientPromise;
-  brokerClientPromise = (async () => {
-    let nextId = 1;
-    const chunks: string[] = [];
-    const decoder = new TextDecoder();
-    const pending = new Map<number, { readonly resolve: (run: BrokerRun) => void; readonly reject: (err: Error) => void }>();
-    const failAll = (err: Error): void => {
-      for (const p of pending.values()) p.reject(err);
-      pending.clear();
-      brokerClientPromise = null;
-      brokerClientActive = null;
-    };
-    let writer!: QueuedWriter;
-    const sock = await Bun.connect({
-      unix: socketPath,
-      socket: {
-        data(_s, chunk) {
-          const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-          if (text.indexOf("\n") < 0) {
-            chunks.push(text);
-            return;
-          }
-          const combined = chunks.length === 0 ? text : `${chunks.join("")}${text}`;
-          chunks.length = 0;
-          let start = 0;
-          for (;;) {
-            const nl = combined.indexOf("\n", start);
-            if (nl < 0) {
-              if (start < combined.length) chunks.push(combined.slice(start));
-              break;
-            }
-            const line = combined.slice(start, nl);
-            start = nl + 1;
-            if (line.length === 0) continue;
-            const msg = JSON.parse(line) as
-              | { readonly id: number; readonly kind: "done"; readonly value: string; readonly cached?: boolean }
-              | { readonly id: number; readonly kind: "encoded"; readonly value: string; readonly fresh?: boolean }
-              | { readonly id: number; readonly kind: "deadline" }
-              | { readonly id: number; readonly kind: "error"; readonly message: string };
-            const waiter = pending.get(msg.id);
-            if (waiter === undefined) continue;
-            pending.delete(msg.id);
-            if (msg.kind === "done") waiter.resolve({ kind: "done", value: msg.value, cached: msg.cached });
-            else if (msg.kind === "encoded") waiter.resolve({ kind: "encoded", value: msg.value, fresh: msg.fresh });
-            else if (msg.kind === "deadline") waiter.resolve({ kind: "deadline" });
-            else waiter.reject(new Error(msg.message));
-          }
-        },
-        drain() {
-          writer.onDrain();
-        },
-        close() {
-          failAll(new Error("VDM broker connection closed"));
-        },
-        error(_s, err) {
-          failAll(err instanceof Error ? err : new Error(String(err)));
-        },
-      },
-    });
-    writer = makeQueuedWriter(sock);
-    sock.unref();
-    const client: BrokerClient = {
-      send(args, stdin, deadlineMs, cacheKey) {
-        return new Promise((resolve, reject) => {
-          const id = nextId++;
-          pending.set(id, { resolve, reject });
-          const payload = `${JSON.stringify(cacheKey === undefined ? { id, args, stdin, deadlineMs } : { id, args, stdin, deadlineMs, cacheKey })}\n`;
-          try {
-            writer.write(payload);
-          } catch (err) {
-            pending.delete(id);
-            reject(err instanceof Error ? err : new Error(String(err)));
-          }
-        });
-      },
-      close() {
-        try {
-          sock.end();
-        } catch {
-        }
-      },
-    };
-    brokerClientActive = client;
-    return client;
-  })();
+  brokerClientPromise ??= openBrokerClient(socketPath);
   try {
-    return await brokerClientPromise;
+    brokerClientActive = await brokerClientPromise;
+    return brokerClientActive;
   } catch (err) {
     brokerClientPromise = null;
     throw err;
@@ -387,6 +223,14 @@ async function requestVdm(args: readonly string[], stdin: string | undefined, de
 export interface BrokerProfile {
   readonly commands: Readonly<Record<string, { readonly count: number; readonly ms: number; readonly dedupHits: number }>>;
   readonly slowest: readonly { readonly cmd: string; readonly ms: number; readonly label: string }[];
+}
+
+interface BrokerRequest {
+  readonly id: number;
+  readonly args: readonly string[];
+  readonly stdin?: string;
+  readonly deadlineMs: number;
+  readonly cacheKey?: string;
 }
 
 export interface VdmBroker {
@@ -414,7 +258,7 @@ function encodeBrokerResult(raw: string, args: readonly string[]): string | null
 }
 
 export async function startVdmBroker(socketPath: string, workerCount: number, cacheDir?: string | null): Promise<VdmBroker> {
-  const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
+  const program = vdmProgram();
   const extraEnv = cacheDir ? { SSOT_CACHE_DIR: cacheDir } : undefined;
   const idle: VdmWorker[] = [];
   const all = new Set<VdmWorker>();
@@ -425,7 +269,6 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
   const cmdStats = new Map<string, { count: number; ms: number; dedupHits: number }>();
   const slowCalls: { readonly cmd: string; readonly ms: number; readonly label: string }[] = [];
   const profileOn = process.env.SSOT_PROFILE === "1";
-  let creating = 0;
   let closed = false;
 
   const statOf = (cmd: string) => {
@@ -437,14 +280,14 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
     return s;
   };
 
-  const spawnOne = (c2: boolean): VdmWorker => {
-    const w = new VdmWorker(cp, c2 ? 2 : 1, extraEnv, c2);
+  const spawnOne = (): VdmWorker => {
+    const w = new VdmWorker(program, extraEnv);
     all.add(w);
     return w;
   };
 
   const eagerCount = Math.min(3, workerCount);
-  for (let i = 0; i < eagerCount; i++) idle.push(spawnOne(false));
+  for (let i = 0; i < eagerCount; i++) idle.push(spawnOne());
   const maxSlow = Math.max(1, workerCount - 1);
   let slowActive = 0;
   const workerAffinity = new Map<VdmWorker, string>();
@@ -471,15 +314,10 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
           if (!fast) slowActive++;
           return w;
         }
-        if (all.size + creating < workerCount) {
-          creating++;
-          try {
-            const w = spawnOne(false);
-            if (!fast) slowActive++;
-            return w;
-          } finally {
-            creating--;
-          }
+        if (all.size < workerCount) {
+          const w = spawnOne();
+          if (!fast) slowActive++;
+          return w;
         }
       }
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -503,123 +341,80 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
     if (next !== undefined) next();
   };
 
-  const server = Bun.listen<{ chunks: string[]; decoder: TextDecoder; writer: QueuedWriter }>({
-    unix: socketPath,
-    socket: {
-      open(socket) {
-        socket.data = { chunks: [], decoder: new TextDecoder(), writer: makeQueuedWriter(socket) };
-      },
-      drain(socket) {
-        socket.data.writer.onDrain();
-      },
-      data(socket, chunk) {
-        const text = typeof chunk === "string" ? chunk : socket.data.decoder.decode(chunk, { stream: true });
-        if (text.indexOf("\n") < 0) {
-          socket.data.chunks.push(text);
-          return;
-        }
-        const combined = socket.data.chunks.length === 0 ? text : `${socket.data.chunks.join("")}${text}`;
-        socket.data.chunks.length = 0;
-        let start = 0;
-        for (;;) {
-          const nl = combined.indexOf("\n", start);
-          if (nl < 0) {
-            if (start < combined.length) socket.data.chunks.push(combined.slice(start));
-            break;
+  const answer = async (req: BrokerRequest): Promise<object> => {
+    const cmd = req.args[0] ?? "?";
+    const fast = cmd !== "obligations";
+    const affinity = req.args.slice(1).filter((a) => !a.startsWith("--")).join("\0");
+    const ck = req.cacheKey;
+    const shared = (value: string): object => {
+      if (profileOn) statOf(cmd).dedupHits++;
+      return { id: req.id, kind: "encoded", value };
+    };
+    const runOnJvm = async (): Promise<{ readonly raw: HelperRun<string>; readonly encoded: string | null }> => {
+      const worker = await acquire(fast, affinity);
+      try {
+        const t0 = performance.now();
+        const run = await worker.request(req.args, req.stdin, req.deadlineMs);
+        const ms = performance.now() - t0;
+        if (profileOn) {
+          const st = statOf(cmd);
+          st.count++;
+          st.ms += ms;
+          if (ms >= 80) {
+            const flags = req.args.slice(1).filter((a) => a.startsWith("--")).join(" ");
+            const fnames = req.args.slice(1).filter((a) => !a.startsWith("--")).map((f) => basename(f)).join(",");
+            slowCalls.push({ cmd, ms: Math.round(ms), label: `${flags ? `${flags} ` : ""}${fnames}` });
           }
-          const line = combined.slice(start, nl);
-          start = nl + 1;
-          if (line.length === 0) continue;
-          const req = JSON.parse(line) as { readonly id: number; readonly args: readonly string[]; readonly stdin?: string; readonly deadlineMs: number; readonly cacheKey?: string };
-          const cmd = req.args[0] ?? "?";
-          const fast = cmd !== "obligations";
-          const affinity = req.args.slice(1).filter((a) => !a.startsWith("--")).join("\0");
-          void (async () => {
-            let reply: string;
-            try {
-              const ck = req.cacheKey;
-              if (ck !== undefined) {
-                const mem = brokerEncoded.get(ck);
-                if (mem !== undefined) {
-                  if (profileOn) statOf(cmd).dedupHits++;
-                  reply = JSON.stringify({ id: req.id, kind: "encoded", value: mem });
-                  try { socket.data.writer.write(`${reply}\n`); } catch {}
-                  return;
-                }
-                const pending = brokerInflight.get(ck);
-                if (pending !== undefined) {
-                  const shared = await pending;
-                  if (shared.kind === "encoded") {
-                    if (profileOn) statOf(cmd).dedupHits++;
-                    reply = JSON.stringify({ id: req.id, kind: "encoded", value: shared.value });
-                    try { socket.data.writer.write(`${reply}\n`); } catch {}
-                    return;
-                  }
-                }
-              }
-              const runOnJvm = async (): Promise<{ readonly raw: HelperRun<string>; readonly encoded: string | null }> => {
-                const worker = await acquire(fast, affinity);
-                try {
-                  const t0 = performance.now();
-                  const run = await worker.request(req.args, req.stdin, req.deadlineMs);
-                  const ms = performance.now() - t0;
-                  if (profileOn) {
-                    const st = statOf(cmd);
-                    st.count++;
-                    st.ms += ms;
-                    if (ms >= 80) {
-                      const flags = req.args.slice(1).filter((a) => a.startsWith("--")).join(" ");
-                      const fnames = req.args.slice(1).filter((a) => !a.startsWith("--")).map((f) => basename(f)).join(",");
-                      slowCalls.push({ cmd, ms: Math.round(ms), label: `${flags ? `${flags} ` : ""}${fnames}` });
-                    }
-                  }
-                  const encoded = run.kind === "done" && ck !== undefined ? encodeBrokerResult(run.value, req.args) : null;
-                  if (encoded !== null && ck !== undefined) {
-                    if (brokerEncoded.size >= 4096) brokerEncoded.clear();
-                    brokerEncoded.set(ck, encoded);
-                  }
-                  return { raw: run, encoded };
-                } finally {
-                  release(worker, fast, affinity);
-                }
-              };
-              let res: { readonly raw: HelperRun<string>; readonly encoded: string | null };
-              if (ck !== undefined) {
-                const slot = Promise.withResolvers<BrokerRun>();
-                brokerInflight.set(ck, slot.promise);
-                try {
-                  res = await runOnJvm();
-                  if (res.encoded !== null) slot.resolve({ kind: "encoded", value: res.encoded });
-                  else if (res.raw.kind === "deadline") slot.resolve({ kind: "deadline" });
-                  else slot.resolve({ kind: "done", value: res.raw.value });
-                } catch (err) {
-                  slot.resolve({ kind: "deadline" });
-                  throw err;
-                } finally {
-                  if (brokerInflight.get(ck) === slot.promise) brokerInflight.delete(ck);
-                }
-              } else {
-                res = await runOnJvm();
-              }
-              reply = res.encoded !== null
-                ? JSON.stringify({ id: req.id, kind: "encoded", value: res.encoded, fresh: true })
-                : res.raw.kind === "done"
-                  ? JSON.stringify({ id: req.id, kind: "done", value: res.raw.value })
-                  : JSON.stringify({ id: req.id, kind: "deadline" });
-            } catch (err) {
-              reply = JSON.stringify({ id: req.id, kind: "error", message: err instanceof Error ? err.message : String(err) });
-            }
-            try {
-              socket.data.writer.write(`${reply}\n`);
-            } catch {
-            }
-          })();
         }
-      },
-      close() {},
-      error() {},
-    },
-  });
+        const encoded = run.kind === "done" && ck !== undefined ? encodeBrokerResult(run.value, req.args) : null;
+        if (encoded !== null && ck !== undefined) {
+          if (brokerEncoded.size >= 4096) brokerEncoded.clear();
+          brokerEncoded.set(ck, encoded);
+        }
+        return { raw: run, encoded };
+      } finally {
+        release(worker, fast, affinity);
+      }
+    };
+    try {
+      if (ck !== undefined) {
+        const mem = brokerEncoded.get(ck);
+        if (mem !== undefined) return shared(mem);
+        const pending = brokerInflight.get(ck);
+        if (pending !== undefined) {
+          const run = await pending;
+          if (run.kind === "encoded") return shared(run.value);
+        }
+      }
+      let res: { readonly raw: HelperRun<string>; readonly encoded: string | null };
+      if (ck !== undefined) {
+        const slot = Promise.withResolvers<BrokerRun>();
+        brokerInflight.set(ck, slot.promise);
+        try {
+          res = await runOnJvm();
+          if (res.encoded !== null) slot.resolve({ kind: "encoded", value: res.encoded });
+          else if (res.raw.kind === "deadline") slot.resolve({ kind: "deadline" });
+          else slot.resolve({ kind: "done", value: res.raw.value });
+        } catch (err) {
+          slot.resolve({ kind: "deadline" });
+          throw err;
+        } finally {
+          if (brokerInflight.get(ck) === slot.promise) brokerInflight.delete(ck);
+        }
+      } else {
+        res = await runOnJvm();
+      }
+      if (res.encoded !== null) return { id: req.id, kind: "encoded", value: res.encoded, fresh: true };
+      return res.raw.kind === "done" ? { id: req.id, kind: "done", value: res.raw.value } : { id: req.id, kind: "deadline" };
+    } catch (err) {
+      return { id: req.id, kind: "error", message: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const server = await serveLines(socketPath, (socket: LineSocket) => ({
+    line: (text) => void answer(JSON.parse(text) as BrokerRequest).then((reply) => socket.send(JSON.stringify(reply))),
+    closed: () => undefined,
+  }));
 
   return {
     pids() {
@@ -633,14 +428,10 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
     },
     close() {
       closed = true;
-      try {
-        server.stop(true);
-      } catch {
-      }
+      server.close();
       for (const w of all) w.kill();
       all.clear();
       idle.length = 0;
-      rmSync(socketPath, { force: true });
     },
   };
 }
@@ -709,7 +500,7 @@ interface VdmCacheSpec {
   readonly normalized: readonly NormalizedVdmFile[] | null;
 }
 
-async function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: string | undefined): Promise<VdmCacheSpec | null> {
+function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: string | undefined): VdmCacheSpec | null {
   if (!cacheEnabled() || deadlineMs < DEADLINE_MS) return null;
   const cmd = args[0];
   if (cmd === undefined || !CACHEABLE_VDM_COMMANDS.has(cmd)) return null;
@@ -723,9 +514,9 @@ async function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: 
   if (files.length === 0) return null;
   const commentInvariant = COMMENT_INVARIANT_COMMANDS.has(cmd);
   try {
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     hasher.update(commentInvariant ? "vdm-ci-v1\0" : "vdm-v1\0");
-    hasher.update(basename(await vdmClassesDir()));
+    hasher.update(vdmIdentity());
     hasher.update("\0");
     hasher.update(cmd);
     hasher.update("\0");
@@ -892,7 +683,7 @@ function decodeVdmCache<T>(raw: string, spec: VdmCacheSpec): T | null {
 export async function runHelper<T>(args: readonly string[], deadlineMs: number, stdin?: string): Promise<HelperRun<T>> {
   const t0 = performance.now();
   const cmdName = `vdm:${args[0] ?? "?"}`;
-  const spec = await vdmCacheSpec(args, deadlineMs, stdin);
+  const spec = vdmCacheSpec(args, deadlineMs, stdin);
   if (spec !== null) {
     const tryHit = (): HelperRun<T> | null => {
       const hit = cacheGet(spec.key);
@@ -958,7 +749,7 @@ export async function helper<T>(args: readonly string[], stdin?: string): Promis
     case "done":
       return run.value;
     case "deadline":
-      throw new Error(`Vdm.java exceeded deadline ${DEADLINE_MS / 1000}s and was terminated`);
+      throw new Error(`VDM program exceeded deadline ${DEADLINE_MS / 1000}s and was terminated`);
     default:
       return assertNever(run);
   }
@@ -968,7 +759,7 @@ export const healthyFileSets = new Set<string>();
 
 export function fileSetDigest(files: readonly string[]): string | null {
   try {
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     for (const file of files) {
       hasher.update(`${basename(dirname(file))}/${basename(file)}\0`);
       hasher.update(readFileSync(file));

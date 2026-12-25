@@ -2,6 +2,7 @@
 node_modules
 bun.lock
 target/
+skills/ssot/scripts/generated/
 .design-build/
 .github/agents/
 .github/skills/

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { replaceFile } from "./files";
 import { basename, join, resolve } from "node:path";
 import { compileLikeC4 } from "./compile/likec4";
 import { type VirtualStage, compileBehavior } from "./compile/quint";
@@ -51,8 +52,8 @@ async function resolveBehavior(root: string, project: VdmProject, initials: Init
       mkdirSync(behavior, { recursive: true });
       mkdirSync(work, { recursive: true });
       mkdirSync(join(stage, ".gen"), { recursive: true });
-      writeFileSync(stagedContract, contract.text);
-      for (const item of stagedBehaviors) writeFileSync(item.dst, item.content);
+      replaceFile(stagedContract, contract.text);
+      for (const item of stagedBehaviors) replaceFile(item.dst, item.content);
     };
     const virtual: VirtualStage = { files: virtualFiles, materialize };
     const compiled = await Promise.all(

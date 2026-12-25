@@ -11,6 +11,10 @@ const children = new Set<TrackedChild>();
 const runs = new Set<Promise<unknown>>();
 let stopping = false;
 
+export function isShuttingDown(): boolean {
+  return stopping;
+}
+
 function terminate(child: TrackedChild): void {
   child.kill("SIGTERM");
   const killTimer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);

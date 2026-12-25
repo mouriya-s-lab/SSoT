@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +11,7 @@ import type {
   HarnessTelemetry,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
-import { trackChild } from "./lifecycle";
+import { isShuttingDown, trackChild } from "./lifecycle";
 
 interface ParsedDimEvents {
   readonly sessionId: string | null;
@@ -155,6 +156,65 @@ async function runSubprocess(opts: {
     stderr,
     timedOut,
   };
+}
+
+function hasOpenDimTurn(homeDir: string): boolean {
+  const db = new Database(join(homeDir, "rust", "dimcode.sqlite"), { readonly: true });
+  try {
+    db.run("PRAGMA busy_timeout = 5000");
+    const row = db
+      .query<{ open: number }, []>(
+        `SELECT count(*) AS open FROM (
+           SELECT kind, row_number() OVER (PARTITION BY session_id, branch_id ORDER BY sequence DESC) AS latest
+           FROM timeline_events WHERE kind IN ('turn/start', 'turn/end')
+         ) WHERE latest = 1 AND kind = 'turn/start'`,
+      )
+      .get();
+    return row === null || row.open > 0;
+  } finally {
+    db.close();
+  }
+}
+
+export function hasDimBackgroundCommand(psOutput: string, homeDir: string): boolean {
+  const processes = psOutput.split("\n").flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    return match ? [{ pid: match[1], ppid: match[2], args: match[3] ?? "" }] : [];
+  });
+  const daemon = processes.find((p) => p.args.includes(`${homeDir}/rust/dimcode-server app-server`));
+  return (
+    daemon !== undefined &&
+    processes.some((p) => p.ppid === daemon.pid && !p.args.includes("/dim-sharing "))
+  );
+}
+
+async function waitForDimIdle(homeDir: string, deadlineMs: number): Promise<boolean> {
+  let consecutiveIdle = 0;
+  while (consecutiveIdle < 3) {
+    if (isShuttingDown() || performance.now() >= deadlineMs) {
+      return false;
+    }
+    const ps = Bun.spawnSync(["ps", "-axo", "pid=,ppid=,args="]).stdout.toString();
+    const busy = hasOpenDimTurn(homeDir) || hasDimBackgroundCommand(ps, homeDir);
+    consecutiveIdle = busy ? 0 : consecutiveIdle + 1;
+    await Bun.sleep(2000);
+  }
+  return true;
+}
+
+function appendLaterDimEvents(execStdout: string, exported: string): string {
+  let lastSequence = 0;
+  for (const match of execStdout.matchAll(/"event":\{"id":"[^"]+","sequence":(\d+)/g)) {
+    lastSequence = Math.max(lastSequence, Number(match[1]));
+  }
+  const later = exported.split("\n").flatMap((line) => {
+    const event = line.startsWith("{") ? asRecord(asRecord(JSON.parse(line))?.["event"]) : null;
+    const sequence = readNumber(event, ["sequence"]);
+    return event && sequence !== null && sequence > lastSequence
+      ? [JSON.stringify({ jsonrpc: "2.0", method: "session.event", params: { event } })]
+      : [];
+  });
+  return later.length > 0 ? `${execStdout.trimEnd()}\n${later.join("\n")}\n` : execStdout;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -521,6 +581,7 @@ export const dimHarnessAdapter: HarnessAdapter = {
         }
       }
 
+      const deadlineMs = performance.now() + Math.max(1, req.timeoutSec) * 1000;
       const execRes = await runSubprocess({
         cmd: execCmd,
         cwd: req.cwd,
@@ -534,15 +595,28 @@ export const dimHarnessAdapter: HarnessAdapter = {
         stderrParts.push(execRes.stderr);
       }
 
-      await writeFile(stdoutPath, execRes.stdout, "utf8");
+      const settled =
+        execRes.timedOut || execRes.exitCode !== 0 || (await waitForDimIdle(homeDir, deadlineMs));
+      const sessionId = parseDimJsonl(execRes.stdout).sessionId;
+      const exportRes = sessionId
+        ? await runSubprocess({
+            cmd: [cfg.dimBin, "--home", homeDir, "export", sessionId],
+            cwd: req.cwd,
+            env,
+            timeoutMs: 60_000,
+          })
+        : null;
+      const stdout = appendLaterDimEvents(execRes.stdout, exportRes?.stdout ?? "");
+
+      await writeFile(stdoutPath, stdout, "utf8");
       await writeFile(stderrPath, stderrParts.join("\n"), "utf8");
 
       await proxy.stop();
       const proxySummary = proxy.summary();
-      const parsed = parseDimJsonl(execRes.stdout);
+      const parsed = parseDimJsonl(stdout);
       const wallMs = Math.round(performance.now() - wallStart);
 
-      const status: ExecutionStatus = execRes.timedOut
+      const status: ExecutionStatus = execRes.timedOut || !settled
         ? "timeout"
         : execRes.exitCode === 0 && parsed.turnError === null
           ? "completed"

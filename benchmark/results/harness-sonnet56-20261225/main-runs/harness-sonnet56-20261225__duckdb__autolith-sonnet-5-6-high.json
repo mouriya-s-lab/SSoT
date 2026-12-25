@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high",
+  "batchId": "harness-sonnet56-20261225",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-0f7b7e1-d0d48114",
+    "capturedAt": "2026-12-25T05:40:04.177Z",
+    "repoCommit": "b25047e549bc075f29f90b31ccd32a4c10099175",
+    "skillsLastCommit": "0f7b7e1662209c80ef669b72689c39906bcf319b",
+    "repoSkillsTreeSha": "5f0330bda5d81ba94c49e154cd3ec8e3ec749d84",
+    "installedSkillsDir": "/Users/mouriya/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-25T06:36:19.386Z",
+  "finishedAt": "2026-12-25T06:48:03.636Z",
+  "targetId": "duckdb",
+  "targetCommits": {
+    "duckdb": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+    "ducklake": "fb3034be00dcae1f23655d5d3a08fec794393f0a"
+  },
+  "candidateId": "autolith-sonnet-5-6-high",
+  "candidateLabel": "Claude Sonnet 5.6 (High) @ autolith",
+  "harness": "autolith",
+  "modelId": "anthropic/claude-sonnet-5-6",
+  "effort": "high",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high",
+  "telemetry": {
+    "sessionId": "91gpPyT",
+    "wallMs": 676580,
+    "startupMs": 5176,
+    "turns": 65,
+    "toolCallsCount": 71,
+    "llmCalls": 65,
+    "httpErrors": 0,
+    "inputTokens": 256,
+    "outputTokens": 41672,
+    "cacheReadTokens": 4900663,
+    "cacheCreationTokens": 625927,
+    "reasoningTokens": 0,
+    "costUsd": 2.472123,
+    "avgTtftMs": 3854.4,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 2
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high/design",
+    "evaluatedAt": "2026-12-25T06:47:53.134Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 1,
+    "checkVerdict": "FAIL",
+    "checkErrorCount": 1,
+    "checkWarningCount": 1,
+    "checkInfoCount": 0,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "frontier",
+    "renderExitCode": 1,
+    "renderedViews": [],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 0,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 1,
+    "counts": {
+      "structureFiles": 0,
+      "theoryFiles": 0,
+      "contractFiles": 0,
+      "behaviorFiles": 0,
+      "precisificationFiles": 0,
+      "explainFiles": 0,
+      "requirementsCount": 0,
+      "renderedPngCount": 0,
+      "gherkinFeatureCount": 0,
+      "gitCommitCount": 1
+    },
+    "checkOutputSnippet": "warning [vdm/gen.unmappable] global @ -\n    no contract VDM modules to lower\nerror [likec4/struct.views] global @ -\n    expected exactly 1 top-level 'index' view; found 0\ninfo QuickCheck: 0 POs; (none)\n\nFAIL all: 1 error(s), 1 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"frontier\",\"skill\":\"ssot-write-level\",\"target\":\"index\",\"reason\":\"struct.views: expected exactly 1 top-level 'index' view; found 0\"}",
+    "explainOutputSnippet": "{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__autolith-sonnet-5-6-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [\n    {\n      \"rule\": \"gen.unmappable\",\n      \"severity\": \"warning\",\n      \"subject\": {\n        \"kind\": \"global\"\n      },\n      \"at\": null,\n      \"message\": \"no contract VDM modules to lower\"\n    }\n  ],\n  \"summary\": {\n    \"fresh\": 0,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 0,\n    \"jargon\": 0\n  },\n  \"items\": [],\n  \"jargonViolations\": []\n}",
+    "d1Score": 5.5,
+    "d1Breakdown": {
+      "checkTruth": 5,
+      "statusConvergence": 0,
+      "renderIntegrity": 0,
+      "explainDeformalization": 0,
+      "gherkinAndGit": 0.5
+    }
+  },
+  "machine": {
+    "hostname": "MouriyadeMac-mini.local",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "earlyFinishes": [
+    {
+      "startedAt": "2026-12-25T06:36:19.386Z",
+      "finishedAt": "2026-12-25T06:48:03.636Z",
+      "machine": {
+        "hostname": "MouriyadeMac-mini.local",
+        "platform": "darwin",
+        "arch": "arm64"
+      },
+      "wallMs": 676580,
+      "attempt": 1,
+      "d1Score": 5.5,
+      "missing": [
+        "structure",
+        "requirements",
+        "contract",
+        "explain"
+      ],
+      "cause": "Benchmark adapter defect: it stopped the autolith server at the first end_turn while the main session was still waiting for its hotspot subagents. Fixed in 8cc301a and 733b51f."
+    }
+  ]
+}

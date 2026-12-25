@@ -26,28 +26,37 @@ export interface ReaderBenchmarkOptions {
   readonly targetFilter?: readonly TargetId[];
 }
 
-function hasGitChanges(dir: string): boolean {
+function gitStatusSnapshot(dir: string): string {
   if (!existsSync(dir)) {
-    return false;
+    return "";
   }
   const proc = Bun.spawnSync(["git", "-C", dir, "status", "--porcelain"], {
     stdout: "pipe",
     stderr: "pipe",
   });
-  return proc.stdout.toString().trim().length > 0;
+  return proc.stdout.toString();
 }
 
-function detectWorkspaceWriteViolation(
+function captureWorkspaceStatus(
   reposDir: string,
   designDir: string,
   target: TargetSpec,
-): boolean {
-  if (hasGitChanges(designDir)) {
-    return true;
-  }
+): Record<string, string> {
+  const snap: Record<string, string> = {
+    design: gitStatusSnapshot(designDir),
+  };
   for (const repo of target.repos) {
-    const repoDir = join(reposDir, repo.name);
-    if (hasGitChanges(repoDir)) {
+    snap[repo.name] = gitStatusSnapshot(join(reposDir, repo.name));
+  }
+  return snap;
+}
+
+function detectWorkspaceWriteViolation(
+  before: Record<string, string>,
+  after: Record<string, string>,
+): boolean {
+  for (const key of Object.keys(after)) {
+    if ((before[key] ?? "") !== (after[key] ?? "")) {
       return true;
     }
   }
@@ -107,6 +116,7 @@ export async function runReaderBenchmark(
         destDir: workspaceBase,
       });
 
+      const statusBefore = captureWorkspaceStatus(reposDir, designDir, target);
       const prompt = buildReaderBenchPrompt({ target, reposDir });
       const harnessRes = await runWithHarness({
         runId,
@@ -118,7 +128,8 @@ export async function runReaderBenchmark(
         readOnly: true,
       });
 
-      const writeViolation = detectWorkspaceWriteViolation(reposDir, designDir, target);
+      const statusAfter = captureWorkspaceStatus(reposDir, designDir, target);
+      const writeViolation = detectWorkspaceWriteViolation(statusBefore, statusAfter);
       const rawOutputPath = join(rawDir, `${target.id}__${candidate.id}.md`);
       writeFileSync(rawOutputPath, harnessRes.assistantText, "utf8");
 

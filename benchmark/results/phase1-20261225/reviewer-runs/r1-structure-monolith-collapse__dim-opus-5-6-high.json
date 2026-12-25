@@ -1,37 +1,49 @@
 {
   "caseId": "r1-structure-monolith-collapse",
   "candidateId": "dim-opus-5-6-high",
-  "status": "failed",
-  "error": "dim daemon start failed (exit=1)",
+  "status": "completed",
+  "error": null,
   "writeViolation": false,
-  "detectedBlocker": false,
-  "matchedExpectedKeywords": [],
+  "detectedBlocker": true,
+  "matchedExpectedKeywords": [
+    "monolith",
+    "black-box",
+    "unexpanded",
+    "core engine",
+    "plugin",
+    "lakehouse",
+    "主次倒置"
+  ],
   "falsePositiveKeywords": [],
-  "score": 0,
+  "score": 100,
   "breakdown": {
-    "defectRecall": 0,
+    "defectRecall": 35,
     "falsePositiveRestraint": 30,
-    "verdictAndOwnership": 0,
-    "evidenceAndIsolation": 8
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
   },
   "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r1-structure-monolith-collapse__dim-opus-5-6-high.md",
   "telemetry": {
-    "sessionId": null,
-    "wallMs": 138,
-    "startupMs": 138,
-    "turns": 0,
-    "toolCallsCount": 0,
-    "llmCalls": 0,
+    "sessionId": "bac8c010-c304-431c-95df-fe70e418f9d2",
+    "wallMs": 29605,
+    "startupMs": 127,
+    "turns": 1,
+    "toolCallsCount": 5,
+    "llmCalls": 2,
     "httpErrors": 0,
-    "inputTokens": 0,
-    "outputTokens": 0,
-    "cacheReadTokens": 0,
-    "cacheCreationTokens": 0,
+    "inputTokens": 6,
+    "outputTokens": 3457,
+    "cacheReadTokens": 49309,
+    "cacheCreationTokens": 36220,
     "reasoningTokens": 0,
-    "costUsd": null,
-    "avgTtftMs": null,
-    "observedModels": [],
-    "observedEfforts": [],
+    "costUsd": 0.260126,
+    "avgTtftMs": 7944,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
     "subagentInvocations": 0
   }
 }

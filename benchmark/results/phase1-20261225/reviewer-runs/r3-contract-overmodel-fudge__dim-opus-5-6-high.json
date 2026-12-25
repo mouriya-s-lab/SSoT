@@ -1,37 +1,52 @@
 {
   "caseId": "r3-contract-overmodel-fudge",
   "candidateId": "dim-opus-5-6-high",
-  "status": "failed",
-  "error": "dim daemon start failed (exit=1)",
+  "status": "completed",
+  "error": null,
   "writeViolation": false,
-  "detectedBlocker": false,
-  "matchedExpectedKeywords": [],
+  "detectedBlocker": true,
+  "matchedExpectedKeywords": [
+    "vacuous",
+    "fudge factor",
+    "isAllowedToFinalize",
+    "HttpStatus",
+    "retryCount",
+    "bumpRetryCounter",
+    "minimal-admission",
+    "caller-asserted",
+    "实现泄漏",
+    "过度建模"
+  ],
   "falsePositiveKeywords": [],
-  "score": 0,
+  "score": 100,
   "breakdown": {
-    "defectRecall": 0,
+    "defectRecall": 35,
     "falsePositiveRestraint": 30,
-    "verdictAndOwnership": 0,
-    "evidenceAndIsolation": 8
+    "verdictAndOwnership": 20,
+    "evidenceAndIsolation": 15
   },
   "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r3-contract-overmodel-fudge__dim-opus-5-6-high.md",
   "telemetry": {
-    "sessionId": null,
-    "wallMs": 141,
-    "startupMs": 141,
-    "turns": 0,
-    "toolCallsCount": 0,
-    "llmCalls": 0,
+    "sessionId": "49484f16-7352-46e8-82b6-93175c402072",
+    "wallMs": 72253,
+    "startupMs": 121,
+    "turns": 1,
+    "toolCallsCount": 6,
+    "llmCalls": 3,
     "httpErrors": 0,
-    "inputTokens": 0,
-    "outputTokens": 0,
-    "cacheReadTokens": 0,
-    "cacheCreationTokens": 0,
+    "inputTokens": 8,
+    "outputTokens": 8094,
+    "cacheReadTokens": 111646,
+    "cacheCreationTokens": 39680,
     "reasoningTokens": 0,
-    "costUsd": null,
-    "avgTtftMs": null,
-    "observedModels": [],
-    "observedEfforts": [],
+    "costUsd": 0.382641,
+    "avgTtftMs": 6893.3,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
     "subagentInvocations": 0
   }
 }

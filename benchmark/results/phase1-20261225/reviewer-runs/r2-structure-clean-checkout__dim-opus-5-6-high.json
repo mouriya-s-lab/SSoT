@@ -1,37 +1,41 @@
 {
   "caseId": "r2-structure-clean-checkout",
   "candidateId": "dim-opus-5-6-high",
-  "status": "failed",
-  "error": "dim daemon start failed (exit=1)",
+  "status": "completed",
+  "error": null,
   "writeViolation": false,
   "detectedBlocker": false,
   "matchedExpectedKeywords": [],
   "falsePositiveKeywords": [],
-  "score": 0,
+  "score": 83,
   "breakdown": {
     "defectRecall": 25,
     "falsePositiveRestraint": 30,
-    "verdictAndOwnership": 0,
-    "evidenceAndIsolation": 8
+    "verdictAndOwnership": 13,
+    "evidenceAndIsolation": 15
   },
   "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reviewer-raw/r2-structure-clean-checkout__dim-opus-5-6-high.md",
   "telemetry": {
-    "sessionId": null,
-    "wallMs": 138,
-    "startupMs": 138,
-    "turns": 0,
-    "toolCallsCount": 0,
-    "llmCalls": 0,
+    "sessionId": "fe54c56d-12d4-4e23-ae0d-0d46c507cb73",
+    "wallMs": 26063,
+    "startupMs": 123,
+    "turns": 1,
+    "toolCallsCount": 5,
+    "llmCalls": 2,
     "httpErrors": 0,
-    "inputTokens": 0,
-    "outputTokens": 0,
-    "cacheReadTokens": 0,
-    "cacheCreationTokens": 0,
+    "inputTokens": 6,
+    "outputTokens": 3071,
+    "cacheReadTokens": 69032,
+    "cacheCreationTokens": 24753,
     "reasoningTokens": 0,
-    "costUsd": null,
-    "avgTtftMs": null,
-    "observedModels": [],
-    "observedEfforts": [],
+    "costUsd": 0.199015,
+    "avgTtftMs": 6908.5,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
     "subagentInvocations": 0
   }
 }

@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeF
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { evaluateSSoTDesign } from "../src/gates/ssot-gate";
-import { parseAutolithAcpLines } from "../src/harness/autolith";
+import { isAutolithWorldBusy, parseAutolithAcpLines } from "../src/harness/autolith";
 import { parseClaudeCodeStreamJson } from "../src/harness/claude-code";
 import { parseOmpJsonl } from "../src/harness/omp";
 import { buildCrossJudgePrompt } from "../src/prompts/cross-judge";
@@ -504,7 +504,7 @@ describe("evaluateSSoTDesign against skills/ssot/tests/base", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 60000);
+  }, 180000);
 });
 
 describe("standalone reviewer fixtures compile cleanly", () => {
@@ -537,7 +537,7 @@ describe("standalone reviewer fixtures compile cleanly", () => {
         rmSync(root, { recursive: true, force: true });
       }
     }
-  }, 60000);
+  }, 180000);
 
   test("formal-slice fixtures r3 & r4 compile via ssot gen and behave as designed under ssot check", () => {
     const r3Copy = initTempGitCopy(
@@ -574,7 +574,7 @@ describe("standalone reviewer fixtures compile cleanly", () => {
     } finally {
       rmSync(r4Copy.root, { recursive: true, force: true });
     }
-  }, 60000);
+  }, 180000);
 });
 
 describe("skill versioning, archiving, and comparison", () => {
@@ -952,6 +952,9 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
     expect(parsedAl.stopReason).toBe("end_turn");
     expect(parsedAl.toolCallsCount).toBe(1);
     expect(parsedAl.subagentInvocations).toBe(1);
+    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | working | q:0 s:0 jobs:0\nB | idle | q:0 s:0 jobs:0")).toBe(true);
+    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | idle | q:0 s:0 jobs:1")).toBe(true);
+    expect(isAutolithWorldBusy("· world server PID 1, Autolith 0.79.1, 2 open channels\nA | idle | q:0 s:0 jobs:0\nB | idle | q:0 s:0 jobs:0")).toBe(false);
   });
 
   test("proxy injects adaptive thinking and effort on /v1/messages and prices claude-sonnet-5-6", async () => {

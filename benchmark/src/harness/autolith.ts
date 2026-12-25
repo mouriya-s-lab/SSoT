@@ -279,8 +279,67 @@ interface AcpSessionOutcome {
   readonly protocolError: string | null;
 }
 
+export function isAutolithWorldBusy(statusStdout: string): boolean {
+  const lower = statusStdout.toLowerCase();
+  if (lower.includes("no channels are hosted")) {
+    return false;
+  }
+  for (const rawLine of lower.split("\n")) {
+    if (
+      /\b(working|active|cancelling|detaching)\b/.test(rawLine) ||
+      /\bq:[1-9]\d*\b/.test(rawLine) ||
+      /\bs:[1-9]\d*\b/.test(rawLine) ||
+      /\bjobs:[1-9]\d*\b/.test(rawLine)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function waitForAutolithWorldIdle(opts: {
+  readonly statusCmd: readonly string[];
+  readonly cwd: string;
+  readonly env: Record<string, string>;
+  readonly deadlineMs: number;
+  readonly isTimedOut: () => boolean;
+  readonly isReaderClosed: () => boolean;
+}): Promise<void> {
+  let consecutiveIdle = 0;
+  const statusEnv: Record<string, string> = {
+    ...opts.env,
+    COLUMNS: "160",
+  };
+  while (!opts.isTimedOut() && !opts.isReaderClosed() && performance.now() < opts.deadlineMs) {
+    const remainingMs = Math.max(1000, Math.min(10_000, Math.round(opts.deadlineMs - performance.now())));
+    const statusRes = await runSubprocess({
+      cmd: opts.statusCmd,
+      cwd: opts.cwd,
+      env: statusEnv,
+      timeoutMs: remainingMs,
+    });
+    if (statusRes.exitCode !== 0) {
+      return;
+    }
+    if (isAutolithWorldBusy(statusRes.stdout)) {
+      consecutiveIdle = 0;
+    } else {
+      consecutiveIdle += 1;
+      if (consecutiveIdle >= 3) {
+        return;
+      }
+    }
+    const sleepMs = Math.min(2000, Math.max(0, Math.round(opts.deadlineMs - performance.now())));
+    if (sleepMs <= 0) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, sleepMs));
+  }
+}
+
 async function runAutolithAcpTurn(opts: {
   readonly cmd: readonly string[];
+  readonly statusCmd: readonly string[];
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly promptText: string;
@@ -299,6 +358,8 @@ async function runAutolithAcpTurn(opts: {
   let timedOut = false;
   let protocolError: string | null = null;
   let killTimer: ReturnType<typeof setTimeout> | null = null;
+  let readerClosed = false;
+  const deadlineMs = performance.now() + opts.timeoutMs;
 
   const terminateProc = (): void => {
     try {
@@ -332,7 +393,11 @@ async function runAutolithAcpTurn(opts: {
   const reader = proc.stdout.getReader();
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
-  let phase: "init" | "new" | "prompt" | "done" = "init";
+  const state: { phase: "init" | "new" | "prompt" | "draining" | "done" } = { phase: "init" };
+  let resolvePromptTurn: () => void = () => undefined;
+  const promptTurnDone = new Promise<void>((resolve) => {
+    resolvePromptTurn = resolve;
+  });
 
   sendRpc({
     jsonrpc: "2.0",
@@ -345,77 +410,105 @@ async function runAutolithAcpTurn(opts: {
     },
   });
 
-  try {
-    while (phase !== "done") {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      buffer += decoder.decode(value, { stream: true });
-      const parts = buffer.split("\n");
-      buffer = parts.pop() ?? "";
-      for (const rawLine of parts) {
-        const line = rawLine.trim();
-        if (line.length === 0) {
-          continue;
-        }
-        stdoutLines.push(line);
-        let msg: Record<string, unknown> | null = null;
-        try {
-          msg = asRecord(JSON.parse(line));
-        } catch {
-          continue;
-        }
-        if (!msg) {
-          continue;
-        }
-        const idVal = msg["id"];
-        const errObj = asRecord(msg["error"]);
-        if (phase === "init" && idVal === 1) {
-          if (errObj) {
-            protocolError = readString(errObj, ["message"]) ?? "autolith ACP initialize failed";
-            phase = "done";
-            break;
-          }
-          phase = "new";
-          sendRpc({
-            jsonrpc: "2.0",
-            id: 2,
-            method: "session/new",
-            params: { cwd: opts.cwd, mcpServers: [] },
-          });
-        } else if (phase === "new" && idVal === 2) {
-          if (errObj) {
-            protocolError = readString(errObj, ["message"]) ?? "autolith ACP session/new failed";
-            phase = "done";
-            break;
-          }
-          const resultObj = asRecord(msg["result"]);
-          const sid = readString(resultObj, ["sessionId", "session_id"]);
-          if (!sid) {
-            protocolError = "autolith ACP session/new returned no sessionId";
-            phase = "done";
-            break;
-          }
-          phase = "prompt";
-          sendRpc({
-            jsonrpc: "2.0",
-            id: 3,
-            method: "session/prompt",
-            params: {
-              sessionId: sid,
-              prompt: [{ type: "text", text: opts.promptText }],
-            },
-          });
-        } else if (phase === "prompt" && idVal === 3) {
-          if (errObj) {
-            protocolError = readString(errObj, ["message"]) ?? "autolith ACP session/prompt failed";
-          }
-          phase = "done";
+  const readerLoop = (async (): Promise<void> => {
+    try {
+      while (state.phase !== "done") {
+        const { done, value } = await reader.read();
+        if (done) {
+          readerClosed = true;
           break;
         }
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n");
+        buffer = parts.pop() ?? "";
+        for (const rawLine of parts) {
+          const line = rawLine.trim();
+          if (line.length === 0) {
+            continue;
+          }
+          stdoutLines.push(line);
+          let msg: Record<string, unknown> | null = null;
+          try {
+            msg = asRecord(JSON.parse(line));
+          } catch {
+            continue;
+          }
+          if (!msg) {
+            continue;
+          }
+          const idVal = msg["id"];
+          const errObj = asRecord(msg["error"]);
+          if (state.phase === "init" && idVal === 1) {
+            if (errObj) {
+              protocolError = readString(errObj, ["message"]) ?? "autolith ACP initialize failed";
+              state.phase = "done";
+              resolvePromptTurn();
+              break;
+            }
+            state.phase = "new";
+            sendRpc({
+              jsonrpc: "2.0",
+              id: 2,
+              method: "session/new",
+              params: { cwd: opts.cwd, mcpServers: [] },
+            });
+          } else if (state.phase === "new" && idVal === 2) {
+            if (errObj) {
+              protocolError = readString(errObj, ["message"]) ?? "autolith ACP session/new failed";
+              state.phase = "done";
+              resolvePromptTurn();
+              break;
+            }
+            const resultObj = asRecord(msg["result"]);
+            const sid = readString(resultObj, ["sessionId", "session_id"]);
+            if (!sid) {
+              protocolError = "autolith ACP session/new returned no sessionId";
+              state.phase = "done";
+              resolvePromptTurn();
+              break;
+            }
+            state.phase = "prompt";
+            sendRpc({
+              jsonrpc: "2.0",
+              id: 3,
+              method: "session/prompt",
+              params: {
+                sessionId: sid,
+                prompt: [{ type: "text", text: opts.promptText }],
+              },
+            });
+          } else if (state.phase === "prompt" && idVal === 3) {
+            if (errObj) {
+              protocolError = readString(errObj, ["message"]) ?? "autolith ACP session/prompt failed";
+              state.phase = "done";
+            } else {
+              state.phase = "draining";
+            }
+            resolvePromptTurn();
+          }
+        }
       }
+    } catch {
+      readerClosed = true;
+    } finally {
+      readerClosed = true;
+      resolvePromptTurn();
     }
+  })();
+
+  try {
+    await promptTurnDone;
+    if (state.phase === "draining" && !timedOut && protocolError === null) {
+      await waitForAutolithWorldIdle({
+        statusCmd: opts.statusCmd,
+        cwd: opts.cwd,
+        env: opts.env,
+        deadlineMs,
+        isTimedOut: () => timedOut,
+        isReaderClosed: () => readerClosed,
+      });
+    }
+    state.phase = "done";
   } finally {
     try {
       await reader.cancel();
@@ -425,7 +518,8 @@ async function runAutolithAcpTurn(opts: {
       proc.stdin.end();
     } catch {
     }
-    if (phase === "done" && !timedOut) {
+    await readerLoop;
+    if (!timedOut) {
       const gracefulKill = setTimeout(() => {
         try {
           proc.kill("SIGTERM");
@@ -553,6 +647,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
 
       const acpRes = await runAutolithAcpTurn({
         cmd: [...baseArgs, "acp"],
+        statusCmd: [...baseArgs, "status"],
         cwd: req.cwd,
         env,
         promptText: buildAutolithPrompt(req.prompt, req.images),

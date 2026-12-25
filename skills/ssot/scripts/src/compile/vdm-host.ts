@@ -1,6 +1,7 @@
+import assets from "../../generated/assets.json" with { type: "json" };
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { cacheEnabled, cacheGet, cacheMemPut, cachePut, recordProfile, runInflight, waitInflight } from "../cache";
@@ -10,8 +11,6 @@ import { type LineSocket, connectLines, onLines, serveLines } from "../lines";
 import { killGroup, runSync, trackGroup, untrackGroup } from "../proc";
 import { stripVdmComments } from "../vdm-lex";
 
-const HELPERS = ["Vdm.java", "Explore.java", "Candidates.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
-
 export const DEADLINE_MS = 300_000;
 
 let classes: Promise<string> | null = null;
@@ -19,15 +18,22 @@ let classes: Promise<string> | null = null;
 async function compileHelper(): Promise<string> {
   const classpath = vdmClasspath();
   const hasher = createHash("sha256");
-  for (const file of [...HELPERS, ...classpath.split(delimiter)]) hasher.update(readFileSync(file));
+  for (const { name, source } of assets.helpers) hasher.update(`${name}\0${source}\0`);
+  for (const jar of classpath.split(delimiter)) hasher.update(readFileSync(jar));
   const root = join(DATA, "vdm-classes");
   const dir = join(root, hasher.digest("hex"));
   if (existsSync(dir)) return dir;
   const javac = jdkTool("javac");
   mkdirSync(root, { recursive: true });
   const build = mkdtempSync(join(root, ".build-"));
+  const sources = mkdtempSync(join(root, ".source-"));
   try {
-    const built = runSync([javac, "-cp", classpath, "-d", build, ...HELPERS]);
+    const files = assets.helpers.map(({ name, source }) => {
+      const file = join(sources, name);
+      writeFileSync(file, source);
+      return file;
+    });
+    const built = runSync([javac, "-cp", classpath, "-d", build, ...files]);
     if (built.code !== 0) throw new Error(`javac failed to compile the VDM helper (exit ${built.code}): ${built.stderr.toString().trim()}`);
     try {
       renameSync(build, dir);
@@ -37,6 +43,7 @@ async function compileHelper(): Promise<string> {
     return dir;
   } finally {
     rmSync(build, { recursive: true, force: true });
+    rmSync(sources, { recursive: true, force: true });
   }
 }
 

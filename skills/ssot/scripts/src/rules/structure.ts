@@ -1,6 +1,7 @@
 import type { C4Element, C4Relation, C4View, C4ViewEdge, Structure, ViewRuleKind } from "../compile/likec4";
 import { type Diagnostic, assertNever, diag, element, global, relation, view } from "../diag";
-import { ICON_SETS, classifyIcon } from "../render/icon";
+import { classifyIcon } from "../render/icon";
+import { ICON_SETS } from "../render/icon-sets";
 import {
   CODE_REF_METADATA,
   ELEMENT_KINDS,

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { CRATE } from "./native";
+import { CRATE } from "../embed/assets";
 import { runSync } from "./proc";
 
 interface Package {

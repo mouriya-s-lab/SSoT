@@ -1,13 +1,13 @@
-import { DATA, NotInstalled, SETUP_GUIDE } from "../install";
+import iconTable from "../../generated/icons.json" with { type: "json" };
 import { assertNever } from "../diag";
 import type { C4DiagramNode, C4NodeKind } from "./c4";
+import { ICON_SETS, ICON_SIZE, type IconSet } from "./icon-sets";
 
-export const ICON_SETS = ["tech", "bootstrap", "aws", "azure", "gcp"] as const;
-export type IconSet = (typeof ICON_SETS)[number];
+const LIBRARY: Readonly<Record<string, string>> = iconTable;
 
 export type Icon =
   | { readonly kind: "remote"; readonly url: string }
-  | { readonly kind: "library"; readonly url: string; readonly module: string };
+  | { readonly kind: "library"; readonly url: string; readonly markup: string };
 
 export type IconClass =
   | { readonly kind: "icon"; readonly icon: Icon }
@@ -16,28 +16,13 @@ export type IconClass =
 
 const LIBRARY_ICON = /^([a-z]+):([a-z0-9-]+)$/;
 
-function resolveOptional(specifier: string): string | null {
-  try {
-    return Bun.resolveSync(specifier, DATA);
-  } catch {
-    return null;
-  }
-}
-
-function resolveInstalled(specifier: string): string {
-  const found = resolveOptional(specifier);
-  if (found === null) throw new NotInstalled(`${specifier} 尚未安装到 ${DATA}：先运行 ssot setup，见 ${SETUP_GUIDE}`);
-  return found;
-}
-
 export function classifyIcon(text: string): IconClass {
   if (/^https?:\/\//.test(text)) return { kind: "icon", icon: { kind: "remote", url: text } };
   const set = ICON_SETS.find((s) => s === LIBRARY_ICON.exec(text)?.[1]);
   if (set === undefined) return { kind: "unsupported" };
   const name = text.slice(set.length + 1);
-  resolveInstalled("@likec4/icons");
-  const module = resolveOptional(`@likec4/icons/${set}/${name}`);
-  return module === null ? { kind: "missing", set, name } : { kind: "icon", icon: { kind: "library", url: text, module } };
+  const markup = Object.hasOwn(LIBRARY, text) ? LIBRARY[text] : undefined;
+  return markup === undefined ? { kind: "missing", set, name } : { kind: "icon", icon: { kind: "library", url: text, markup } };
 }
 
 export type NodeIcon = Icon & {
@@ -116,23 +101,15 @@ export function nodeIcon(node: C4DiagramNode, notation: string): NodeIcon {
   }
 }
 
-interface ReactRuntime { createElement(type: unknown, props: Readonly<Record<string, unknown>>): unknown }
-interface ReactServer { renderToStaticMarkup(element: unknown): string }
-
-export async function loadIcons(icons: readonly Icon[], size: number): Promise<ReadonlyMap<string, string>> {
+export function loadIcons(icons: readonly Icon[]): ReadonlyMap<string, string> {
   const unique = [...new Map(icons.map((icon) => [icon.url, icon])).values()];
-  if (unique.length === 0) return new Map();
-  const react = (await import(resolveInstalled("react"))) as ReactRuntime;
-  const server = (await import(resolveInstalled("react-dom/server"))) as ReactServer;
   const out = new Map<string, string>();
   for (const [n, icon] of unique.entries()) {
     if (icon.kind === "remote") {
-      out.set(icon.url, `<image href="${icon.url.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/>`);
+      out.set(icon.url, `<image href="${icon.url.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}" width="${ICON_SIZE}" height="${ICON_SIZE}" preserveAspectRatio="xMidYMid meet"/>`);
       continue;
     }
-    const module = (await import(icon.module)) as { readonly default: unknown };
-    const markup = server.renderToStaticMarkup(react.createElement(module.default, { width: size, height: size }));
-    out.set(icon.url, markup.replace(/id="([^"]+)"/g, `id="i${n}-$1"`).replace(/url\(#([^)]+)\)/g, `url(#i${n}-$1)`).replace(/href="#([^"]+)"/g, `href="#i${n}-$1"`));
+    out.set(icon.url, icon.markup.replace(/id="([^"]+)"/g, `id="i${n}-$1"`).replace(/url\(#([^)]+)\)/g, `url(#i${n}-$1)`).replace(/href="#([^"]+)"/g, `href="#i${n}-$1"`));
   }
   return out;
 }

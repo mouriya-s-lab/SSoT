@@ -24,6 +24,7 @@ import { humanC4Tag, uiTerms } from "../viewer/ui-terms";
 import { type C4Diagram, type C4DiagramGroup, type C4DiagramNode, type C4NodeKind, type ExternalPartKind, externalPartKind } from "./c4";
 import { type Drill, isReference } from "./drill";
 import { loadIcons, nodeIcon } from "./icon";
+import { ICON_SIZE } from "./icon-sets";
 import { type LayerTier, type LayersDiagram, TIER_ORDER } from "./layers";
 import type { LayBox, LayHeader } from "../native";
 import { type C4Geometry, type Grown, bestLayout, c4Graph, hierarchiesOf, layersGraph } from "./layout";
@@ -51,7 +52,6 @@ const LAYER_CARD_WIDTH = 264;
 const LAYER_CARD_HEIGHT = 124;
 const LAYER_STORE_HEIGHT = 150;
 const LAYER_GUTTER = 136;
-const ICON_SIZE = 20;
 const FRAME_DRILL_WIDTH = 80;
 const SCENE_PAD_X = 32;
 const SCENE_PAD_Y = 36;
@@ -577,7 +577,7 @@ const layoutUnderWay = (): Promise<void> => new Promise((resolve) => { setImmedi
 
 async function c4Icons(diagram: C4Diagram): Promise<ReadonlyMap<string, string>> {
   const chosen = diagram.nodes.map((n) => ({ id: n.id, icon: nodeIcon(n, KIND_META[n.kind].notation) }));
-  const loaded = await loadIcons(chosen.map((item) => item.icon), ICON_SIZE);
+  const loaded = loadIcons(chosen.map((item) => item.icon));
   return new Map(chosen.flatMap(({ id, icon }) => {
     const svg = loaded.get(icon.url);
     return svg === undefined ? [] : [[id, svg] as const];

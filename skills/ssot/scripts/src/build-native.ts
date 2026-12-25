@@ -1,16 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CRATE, nativeTag, placeNative } from "./native";
+import { CRATE, crateTag } from "../embed/assets";
+import { placeNative } from "./native";
 import { runShown } from "./proc";
 
 const target = process.argv[2] ?? null;
 const out = join(CRATE, "target");
-const tag = nativeTag();
+const tag = crateTag();
 const code = runShown(["cargo", "+stable", "build", "--release", "--manifest-path", join(CRATE, "Cargo.toml"), "--target-dir", out, ...(target === null ? [] : ["--target", target])]);
 if (code !== 0) process.exit(code);
-if (nativeTag() !== tag) {
+if (crateTag() !== tag) {
   console.error("编译期间 native 源码有变动，编出的程序与源码不一致：重新编译");
   process.exit(1);
 }
 const arch = target === null ? process.arch : target.startsWith("aarch64-") ? "arm64" : "x64";
-console.log(placeNative(readFileSync(join(out, ...(target === null ? [] : [target]), "release", "ssot-native")), arch));
+console.log(placeNative(readFileSync(join(out, ...(target === null ? [] : [target]), "release", "ssot-native")), tag, arch));

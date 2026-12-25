@@ -270,16 +270,20 @@ function crossesHost(s: Structure, a: string, b: string): boolean {
 function scopedViewContents(s: Structure, of: C4Element, { id, nodes, edges, at }: C4View): Diagnostic[] {
   const out: Diagnostic[] = [];
   const present = new Set(nodes);
-  const children = viewsOf(s, of.fqn).length > 1 ? of.children.filter((c) => present.has(c)) : of.children;
+  const inChild = (x: string): boolean => of.children.some((c) => within(x, c));
+  const drawn = new Set(edges.flatMap((e) => e.relations));
+  const [children, relations] = viewsOf(s, of.fqn).length > 1
+    ? [of.children.filter((c) => present.has(c)), s.relations.filter((r) => drawn.has(r.id))]
+    : [of.children, s.relations];
   for (const c of children)
     if (!present.has(c)) out.push(diag("struct.views", view(id), at, `view '${id}' missing direct child ${c}`));
-  const foreign = edges.filter((e) => !within(e.source, of.fqn) && !within(e.target, of.fqn));
+  const foreign = edges.filter((e) => !inChild(e.source) && !inChild(e.target));
   if (foreign.length > 0)
-    out.push(diag("struct.views", view(id), at, `view '${id}' draws relations between elements outside ${of.fqn}: ${foreign.map((e) => `${e.source} -> ${e.target}`).join(", ")}; after 'include', write 'exclude * -> *' and 'include -> ${of.fqn}.* ->' to keep only relations of its children`));
-  const outward = s.relations.flatMap(bothWays).filter(([inside, outside]) => children.some((c) => within(inside, c)) && !within(outside, of.fqn));
+    out.push(diag("struct.views", view(id), at, `view '${id}' draws relations with no end in a child of ${of.fqn}: ${foreign.map((e) => `${e.source} -> ${e.target}`).join(", ")}; after 'include', write 'exclude * -> *' and 'include -> ${of.fqn}.* ->' to keep only relations of its children`));
+  const outward = relations.flatMap(bothWays).filter(([inside, outside]) => inChild(inside) && !within(outside, of.fqn));
   const crossing = outward.filter(([inside, outside]) => crossesHost(s, inside, outside)).map(([, outside]) => outside);
   const related = (n: string): boolean =>
-    edges.some((e) => (e.source === n && within(e.target, of.fqn)) || (e.target === n && within(e.source, of.fqn)));
+    edges.some((e) => (e.source === n && inChild(e.target)) || (e.target === n && inChild(e.source)));
   const atViewLevel = (x: string): string => {
     const e = s.elements.get(x);
     return of.parent === null && e !== undefined && e.parent !== null && parseElementKind(e.kind) === "component" ? e.parent : x;

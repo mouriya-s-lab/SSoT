@@ -6,7 +6,7 @@ import { deploymentSlice } from "../../scripts/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
 import { scratchDir } from "../git-scratch";
-import { splitShop } from "./structure";
+import { repeatedChild, splitShop } from "./structure";
 
 const BASE_DESIGN = join(import.meta.dir, "..", "base");
 const FAST = ["--samples", "5", "--steps", "12"] as const;
@@ -395,6 +395,11 @@ export const mutations: readonly FixtureMutation[] = [
     edits: [model("technology 'Database'", "technology 'Modified DB'"), model("api -> ledger '记下订单金额'", "api -> ledger '记下金额'"), model("technology 'Job process'", "technology 'Modified Job'")],
     outputIncludes: ["element shop.ledger modified", "relation shop.api -> shop.ledger added or modified", "-> delegate to ssot-write-level (target: shopOrders)"],
     outputExcludes: ["(target: shopAudit)", "element shop.reports modified"],
+  },
+  {
+    ...index, args: ["--view", "shopAudit", "--guard-base", "HEAD"], baseline: { design: "base", committed: [repeatedChild], removed: [] }, id: "base-several-views-drawn", description: "relation whose ends both views show belongs to the sibling view that draws it", regen: true,
+    edits: [model("api -> ledger '记下订单金额'", "api -> ledger '记下金额'")],
+    outputIncludes: ["relation shop.api -> shop.ledger added or modified", "-> delegate to ssot-write-level (target: shopOrders)"],
   },
   {
     ...index, baseline: base, id: "base-element", description: "out-of-view element technology and icon edits route to container level",

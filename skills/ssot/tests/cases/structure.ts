@@ -38,6 +38,7 @@ const twoLayers = (orders: string, reports: string): Edit => ({
 const ORDERS = "include *\n    exclude shop.reports";
 const REPORTS = "include *\n    exclude shop.api, shop.ledger";
 export const splitShop: Edit = twoLayers(ORDERS, REPORTS);
+export const repeatedChild: Edit = twoLayers(ORDERS, "include *\n    exclude shop.api -> shop.ledger");
 const mailed: Edit = { file: C4, find: "  user -> shop.api '下单'", replace: "  mail = system 'Mail' { #external }\n  user -> shop.api '下单'\n  shop.reports -> mail '寄出报表'" };
 
 const PLUGIN = "contract/tern.plugin.vdmsl";
@@ -46,7 +47,13 @@ const hosted = (plugin: string, main = "", relations = "  shop.reports -> tern.p
   replace: `  tern = system 'Tern' {\n    #external\n    main = container 'Main' {\n      ${main}\n    }\n    plugin = container 'Plugin' {\n      ${plugin}\n    }\n  }\n  user -> shop.api '下单'\n${relations}`,
 });
 const ownedTag: Edit = { file: C4, find: "  tag external\n", replace: "  tag external\n  tag owned\n" };
-const hostedViews = (shop: string): Edit => ({ file: C4, find: layer, replace: `  view shopLayer of shop {\n    ${shop}\n  }\n  view ternLayer of tern {\n    include *, shop.reports\n  }` });
+const hostView: Edit = { file: C4, find: "  deployment view deployed {", replace: "  view ternLayer of tern {\n    include *, shop.reports\n  }\n  deployment view deployed {" };
+const hostedViews = (shop: string): readonly Edit[] => [{ file: C4, find: layer, replace: `  view shopLayer of shop {\n    ${shop}\n  }` }, hostView];
+const hostedSplit = (orders: string): readonly Edit[] => [
+  ownedTag, hosted("#owned"), hostView,
+  { file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额'\n    api -> reports '通知汇总'" },
+  twoLayers(orders, "include *, tern.plugin\n    exclude shop.api, shop.ledger"),
+];
 const pluginModule: Edit = { file: PLUGIN, find: null, replace: "-- 插件。\nmodule tern_plugin\nexports\n  types struct Mark\ndefinitions\ntypes\n  Mark = <Done>;\nend tern_plugin\n" };
 
 
@@ -285,9 +292,25 @@ export const mutations: readonly Mutation[] = [
     edits: [twoLayers(ORDERS.replace("include *", "include *, mail"), REPORTS), mailed], outputIncludes: ["view shopOrders", "unrelated external element mail"],
   },
   {
+    id: "struct-views-several-host-part", expect: "struct.views", description: "同一子元素画在两张视图里，宿主部件只在画出那条关系的一张里显示", regen: true, expectPass: true,
+    edits: hostedSplit("include *\n    exclude shop.reports -> tern.plugin"), outputExcludes: ["/struct."],
+  },
+  {
+    id: "struct-views-several-collapsed", expect: "struct.views", description: "两张视图都画出连到宿主部件的关系时，没有列出部件的一张仍报上提", regen: true,
+    edits: hostedSplit("include *"), outputIncludes: ["view shopOrders", "collapses tern.plugin"], outputExcludes: ["view 'shopAudit' collapses"],
+  },
+  {
+    id: "struct-views-own-box-relation", expect: "struct.views", description: "范围视图不画连到所展开元素自身方框的关系", regen: true,
+    edits: [
+      { file: C4, find: "  user -> shop.api '下单'", replace: "  mail = system 'Mail' { #external }\n  user -> shop.api '下单'\n  mail -> shop '寄达'" },
+      { file: C4, find: layer, replace: "  view shopLayer of shop {\n    include *, mail\n  }" },
+    ],
+    outputIncludes: ["view shopLayer", "draws relations with no end in a child of shop: mail -> shop;", "unrelated external element mail"],
+  },
+  {
     id: "struct-views-outside-relation", expect: "struct.views", description: "范围视图不画两个外部元素之间的关系", regen: true,
     edits: [mailed, { file: C4, find: "  shop.reports -> mail '寄出报表'", replace: "  shop.reports -> mail '寄出报表'\n  mail -> user '送达'" }, { file: C4, find: layer, replace: "  view shopLayer of shop {\n    include *, user, mail\n  }" }],
-    outputIncludes: ["view shopLayer", "draws relations between elements outside shop: mail -> user;"],
+    outputIncludes: ["view shopLayer", "draws relations with no end in a child of shop: mail -> user;"],
   },
   {
     id: "struct-views-outside-relation-excluded", expect: "struct.views", description: "只保留子元素关系的写法去掉外部元素之间的关系后通过", regen: true, expectPass: true,
@@ -296,19 +319,24 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "struct-owned-contract", expect: "struct.external", description: "外部系统里由本设计拥有的部件可带 #contract，本系统元素可直接与它有关系", regen: true, expectPass: true,
-    edits: [ownedTag, hosted("#owned #contract"), hostedViews("include *, tern.plugin"), pluginModule], outputExcludes: ["/struct."],
+    edits: [ownedTag, hosted("#owned #contract"), ...hostedViews("include *, tern.plugin"), pluginModule], outputExcludes: ["/struct."],
+  },
+  {
+    id: "struct-owned-deployed", expect: "struct.external", description: "#owned 部件可用 instanceOf 放进部署视图", regen: true, expectPass: true,
+    edits: [ownedTag, hosted("#owned"), ...hostedViews("include *, tern.plugin"), { file: C4, find: "    instanceOf shop.ledger\n", replace: "    instanceOf shop.ledger\n    instanceOf tern.plugin\n" }],
+    outputExcludes: ["/struct."],
   },
   {
     id: "struct-owned-collapsed", expect: "struct.views", description: "跨系统关系落在 #owned 部件时，不得上提成外部系统的顶层框", regen: true,
-    edits: [ownedTag, hosted("#owned"), hostedViews("include *")], outputIncludes: ["view shopLayer", "collapses tern.plugin"],
+    edits: [ownedTag, hosted("#owned"), ...hostedViews("include *")], outputIncludes: ["view shopLayer", "collapses tern.plugin"],
   },
   {
     id: "struct-owned-unmarked-contract", expect: "struct.external", description: "同一外部系统里没有标 #owned 的部件仍不能带 #contract", regen: true,
-    edits: [ownedTag, hosted("#owned", "#contract"), hostedViews("include *, tern.plugin")], outputIncludes: ["element tern.main", "must not carry #contract"],
+    edits: [ownedTag, hosted("#owned", "#contract"), ...hostedViews("include *, tern.plugin")], outputIncludes: ["element tern.main", "must not carry #contract"],
   },
   {
     id: "struct-owned-unrelated-part", expect: "struct.external", description: "#owned 旁边与本设计元素没有关系的部件不得画出", regen: true,
-    edits: [ownedTag, hosted("#owned", "", "  shop.reports -> tern.plugin '送出报表'"), hostedViews("include *, tern.plugin")], outputIncludes: ["element tern ", "must not have children that this design does not own"],
+    edits: [ownedTag, hosted("#owned", "", "  shop.reports -> tern.plugin '送出报表'"), ...hostedViews("include *, tern.plugin")], outputIncludes: ["element tern ", "must not have children that this design does not own"],
   },
   {
     id: "struct-owned-own-system", expect: "struct.external", description: "本系统内的元素不标 #owned", regen: true,
@@ -316,7 +344,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "struct-owned-repeated", expect: "struct.external", description: "#owned 由后代继承，不重复标", regen: true,
-    edits: [ownedTag, hosted("#owned\n      part = component 'Part' { #owned }"), hostedViews("include *, tern.plugin"), { file: C4, find: view, replace: `  view pluginLayer of tern.plugin { include * }\n${view}` }],
+    edits: [ownedTag, hosted("#owned\n      part = component 'Part' { #owned }"), ...hostedViews("include *, tern.plugin"), { file: C4, find: view, replace: `  view pluginLayer of tern.plugin { include * }\n${view}` }],
     outputIncludes: ["element tern.plugin.part", "redundant #owned"],
   },
 ];
@@ -367,7 +395,7 @@ export function verifyStructureExport(): Promise<Verdict> {
         ok(r.code === code && r.out.includes("struct.view-size") === (code === 1), `画 ${count + 2} 条连线时 render 应以 ${code} 退出：\n${r.out}`);
         ok(code === 0 ? pictures.length === 3 : pictures.length === 0, `画 ${count + 2} 条连线时导出 ${pictures.join(", ") || "无"}`);
       }
-      const dir = join(design("owned", [ownedTag, hosted("#owned"), hostedViews("include *, tern.plugin")]), "structure");
+      const dir = join(design("owned", [ownedTag, hosted("#owned"), ...hostedViews("include *, tern.plugin")]), "structure");
       const [compiled, reading] = [await compileLikeC4(dir), readC4(c4Files(dir))];
       const tags = (s: Structure): string => JSON.stringify([...s.elements.values()].map((e) => [e.fqn, e.tags]).sort());
       ok(compiled.kind === "ok" && reading.kind === "read" && tags(compiled.structure) === tags(reading.structure) && tags(reading.structure).includes("owned"), "两种读法读出的 #owned 应一致");

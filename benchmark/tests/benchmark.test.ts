@@ -172,6 +172,7 @@ describe("prepareBlindBundle", () => {
       gate: {
         ...sampleGate(25),
         explainOutputSnippet: `${join(workspaceDir, "design")} ${join(root, "workspaces")}/b1\n...`,
+        checkOutputSnippet: `at ${join(root, "workspaces")}/b1__duckdb__dim-op\n... [truncated] ...\nus-5-6-high/design/x.vdmsl:3 PASS`,
       },
     };
   }
@@ -192,7 +193,9 @@ describe("prepareBlindBundle", () => {
       expect(JSON.parse(readFileSync(join(bundleDir, "gherkin", "default.json"), "utf8"))).toEqual({
         designDir: "artifact-01",
       });
-      expect(readFileSync(join(bundleDir, "gate-report.json"), "utf8")).not.toContain(root);
+      const gateReport = readFileSync(join(bundleDir, "gate-report.json"), "utf8");
+      expect(gateReport).not.toContain(root);
+      expect(JSON.parse(gateReport).checkOutputSnippet).toBe("at \n... [truncated] ...\n PASS");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

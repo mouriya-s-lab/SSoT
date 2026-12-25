@@ -126,7 +126,11 @@ function sanitizeGateReport(
       note: "SSoT gate report unavailable for this artifact.",
     };
   }
-  const redact = (text: string): string => redactProducer(text, run, artifactAnonId);
+  const redact = (text: string): string =>
+    redactProducer(text, run, artifactAnonId).replace(
+      /\S*(\n\.\.\. \[truncated\] \.\.\.\n)\S*/g,
+      "$1",
+    );
 
   return {
     artifactAnonId,

@@ -79,7 +79,7 @@
 | `prepare` | `--refresh`、`--targets duckdb,element-im` | 拉取或复用目标仓库缓存，生成或刷新 `targets.lock.json` 冻结快照 |
 | `smoke` | `--candidates <id1,id2>` | 快速端到端冒烟验证：检查各启用候选的 Harness 连通性、模型与推理档位观测值以及 `ssot` 门禁链路 |
 | `run-main` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>` | 在隔离工作区运行主基准逆向建模、执行确定性 `ssot` 工具链门禁（D1）、归档设计产物并写入批次记录与总账本 |
-| `record-cause` | `--batch <id>`、`--run <runId>`、`--cause <文本>` | 写明一次提前收工的原因。提前收工指工具在时限内自行退出、而设计缺了整块必需产物；它记为缺陷并列入报告，查明原因后才能重跑，且最多重跑一次 |
+| `record-cause` | `--batch <id>`、`--run <runId>`、`--cause <文本>` | 写明一次提前收工的原因。提前收工指工具在时限内自行退出、而设计缺了整块必需产物，或整块产物没有提交；它记为缺陷并列入报告，查明原因后才能重跑，且最多重跑一次 |
 | `cross-eval` | `--batch <id>`、`--judges ...`、`--concurrency <N>` | 为指定批次的全部主基准产物构建脱敏匿名盲评包，驱动所有指定裁判执行 D2–D6 交叉打分并记录偏差指标 |
 | `run-reviewer` | `--batch <id>`、`--candidates ...` | 在冻结 SSoT 夹具上以只读模式执行独立 `ssot:reviewer` 评测（含 `diagram-only` 与形式切片），校验零写入违例 |
 | `run-reader` | `--batch <id>`、`--candidates ...`、`--targets ...` | 在冻结真实目标快照上以只读模式执行独立 `ssot:reader`（+ `ssot:hotspot`）评测，校验防火墙纯度与零写入违例 |

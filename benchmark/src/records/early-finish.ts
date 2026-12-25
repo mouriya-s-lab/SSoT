@@ -4,6 +4,7 @@ import type { EarlyFinish, ExecutionStatus, MainRunRecord, SSoTGateReport } from
 import { saveBatchArtifact } from "./store";
 
 const MAX_ATTEMPTS = 2;
+const REQUIRED_PATHS = ["structure", "requirements.md", "contract", "explain"];
 
 export function missingRequiredParts(gate: SSoTGateReport): readonly string[] {
   const { counts, explainSummary } = gate;
@@ -23,16 +24,29 @@ export function missingRequiredParts(gate: SSoTGateReport): readonly string[] {
   return parts;
 }
 
+export function uncommittedRequiredParts(designDir: string): readonly string[] {
+  const { stdout } = Bun.spawnSync(["git", "-C", designDir, "status", "--porcelain"]);
+  const untracked = new Set(
+    stdout
+      .toString()
+      .split("\n")
+      .filter((line) => line.startsWith("?? "))
+      .map((line) => line.slice(3).replace(/\/$/, "")),
+  );
+  return REQUIRED_PATHS.filter((path) => untracked.has(path)).map((path) => `uncommitted ${path}`);
+}
+
 export function detectEarlyFinish(opts: {
   readonly status: ExecutionStatus;
   readonly gate: SSoTGateReport | null;
+  readonly uncommitted: readonly string[];
   readonly run: Pick<EarlyFinish, "startedAt" | "finishedAt" | "machine" | "wallMs">;
   readonly earlier: readonly EarlyFinish[];
 }): readonly EarlyFinish[] {
   if (opts.status !== "completed" || opts.gate === null) {
     return opts.earlier;
   }
-  const missing = missingRequiredParts(opts.gate);
+  const missing = [...missingRequiredParts(opts.gate), ...opts.uncommitted];
   if (missing.length === 0) {
     return opts.earlier;
   }

@@ -96,6 +96,7 @@ function buildClaudeCodeEnv(modelId: string, proxyUrl: string): Record<string, s
   env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = modelId;
   env["ANTHROPIC_DEFAULT_SONNET_MODEL"] = modelId;
   env["ANTHROPIC_DEFAULT_OPUS_MODEL"] = modelId;
+  env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0";
   return env;
 }
 

@@ -24,7 +24,12 @@ import {
   buildReviewerPrompt,
 } from "../src/prompts/reviewer-bench";
 import { startGatewayMeterProxy } from "../src/proxy";
-import { admitRerun, detectEarlyFinish, recordEarlyFinishCause } from "../src/records/early-finish";
+import {
+  admitRerun,
+  detectEarlyFinish,
+  recordEarlyFinishCause,
+  uncommittedRequiredParts,
+} from "../src/records/early-finish";
 import {
   archiveBatchResults,
   compareArchiveEntries,
@@ -235,15 +240,40 @@ describe("early finishes", () => {
   };
 
   test("flags only voluntary exits that lack a whole required part", () => {
-    expect(detectEarlyFinish({ status: "completed", gate: full, run, earlier: [] })).toEqual([]);
-    expect(detectEarlyFinish({ status: "timeout", gate: empty, run, earlier: [] })).toEqual([]);
-    expect(detectEarlyFinish({ status: "failed", gate: empty, run, earlier: [] })).toEqual([]);
-    const [finish] = detectEarlyFinish({ status: "completed", gate: empty, run, earlier: [] });
+    const base = { run, earlier: [], uncommitted: [] };
+    expect(detectEarlyFinish({ ...base, status: "completed", gate: full })).toEqual([]);
+    expect(detectEarlyFinish({ ...base, status: "timeout", gate: empty })).toEqual([]);
+    expect(detectEarlyFinish({ ...base, status: "failed", gate: empty })).toEqual([]);
+    const [finish] = detectEarlyFinish({ ...base, status: "completed", gate: empty });
     expect(finish).toMatchObject({
       attempt: 1,
       missing: ["structure", "requirements", "contract", "explain"],
       cause: null,
     });
+  });
+
+  test("flags a required part that was written but never committed", () => {
+    const root = mkdtempSync(join(tmpdir(), "ssot-uncommitted-"));
+    try {
+      const git = (...args: string[]) =>
+        Bun.spawnSync(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+      git("init", "-q");
+      mkdirSync(join(root, "contract"));
+      writeFileSync(join(root, "contract", "a.vdmsl"), "a\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "a");
+      writeFileSync(join(root, "contract", "a.vdmsl"), "b\n");
+      writeFileSync(join(root, "contract", "b.vdmsl"), "b\n");
+      expect(uncommittedRequiredParts(root)).toEqual([]);
+      mkdirSync(join(root, "explain"));
+      writeFileSync(join(root, "explain", "a.json"), "{}\n");
+      const uncommitted = uncommittedRequiredParts(root);
+      expect(uncommitted).toEqual(["uncommitted explain"]);
+      const [finish] = detectEarlyFinish({ status: "completed", gate: full, uncommitted, run, earlier: [] });
+      expect(finish?.missing).toEqual(["uncommitted explain"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("allows one rerun, only after the cause is recorded, and keeps the first attempt's files", () => {
@@ -257,7 +287,7 @@ describe("early finishes", () => {
         saveBatchArtifact(root, "main-runs/r1.json", { runId: "r1", earlyFinishes });
 
       expect(admit()).toEqual([]);
-      const first = detectEarlyFinish({ status: "completed", gate: empty, run, earlier: [] });
+      const first = detectEarlyFinish({ status: "completed", gate: empty, uncommitted: [], run, earlier: [] });
       save(first);
       expect(admit).toThrow("record-cause");
       expect(existsSync(logDir)).toBe(true);
@@ -267,7 +297,7 @@ describe("early finishes", () => {
       expect(earlier[0]?.cause).toBe("adapter stopped the world");
       expect(readFileSync(join(`${logDir}__attempt-1`, "stdout.jsonl"), "utf8")).toBe("first\n");
 
-      save(detectEarlyFinish({ status: "completed", gate: empty, run, earlier }));
+      save(detectEarlyFinish({ status: "completed", gate: empty, uncommitted: [], run, earlier }));
       recordEarlyFinishCause(root, "r1", "model stopped");
       expect(admit).toThrow("at most once");
     } finally {

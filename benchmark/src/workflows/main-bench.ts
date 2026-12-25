@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { evaluateSSoTDesign } from "../gates/ssot-gate";
 import { runWithHarness } from "../harness/adapter";
 import { buildMainReversePrompt } from "../prompts/main-reverse";
-import { admitRerun, detectEarlyFinish } from "../records/early-finish";
+import { admitRerun, detectEarlyFinish, uncommittedRequiredParts } from "../records/early-finish";
 import { appendLedger, saveBatchArtifact } from "../records/store";
 import { materializeWorkspace } from "../targets/snapshot";
 import type {
@@ -229,6 +229,7 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       readOnly: false,
     });
 
+    const uncommitted = uncommittedRequiredParts(designDir);
     let gate: SSoTGateReport | null = null;
     let gateError: string | null = null;
     try {
@@ -283,6 +284,7 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       earlyFinishes: detectEarlyFinish({
         status: harnessResult.status,
         gate,
+        uncommitted,
         run: { startedAt, finishedAt, machine, wallMs: harnessResult.telemetry.wallMs },
         earlier,
       }),

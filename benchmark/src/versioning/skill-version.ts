@@ -96,7 +96,19 @@ function hashFileMap(map: Map<string, string>): string {
   return h.digest("hex");
 }
 
+function hashProgram(programPath: string | null): string {
+  if (programPath === null) {
+    throw new Error("ssot is not on PATH; install it with skills/ssot/scripts/install.sh.");
+  }
+  const program = readFileSync(programPath);
+  if (program.subarray(0, 2).toString("latin1") === "#!") {
+    throw new Error(`${programPath} is a script, not the prebuilt ssot program; run skills/ssot/scripts/install.sh.`);
+  }
+  return createHash("sha256").update(program).digest("hex");
+}
+
 export function captureSkillVersion(opts: CaptureSkillVersionOptions): SkillVersionSnapshot {
+  const programSha256 = hashProgram(Bun.which("ssot"));
   const repoCommit = runGit(opts.repoRoot, ["rev-parse", "HEAD"]);
   const skillsLastCommit = runGit(opts.repoRoot, ["log", "-n", "1", "--format=%H", "--", "skills"]);
   const repoSkillsTreeSha = runGit(opts.repoRoot, ["rev-parse", "HEAD:skills"]);
@@ -130,7 +142,7 @@ export function captureSkillVersion(opts: CaptureSkillVersionOptions): SkillVers
       ? skillsLastCommit.slice(0, 7)
       : "nogit";
   const shortHash = installedMarkdownHash.slice(0, 8);
-  const skillVersionId = `skill-${shortCommit}-${shortHash}`;
+  const skillVersionId = `skill-${shortCommit}-${shortHash}-${programSha256.slice(0, 8)}`;
 
   return {
     skillVersionId,
@@ -141,6 +153,7 @@ export function captureSkillVersion(opts: CaptureSkillVersionOptions): SkillVers
     installedSkillsDir,
     installedMarkdownHash,
     installedMarkdownCount: activeFiles.size,
+    programSha256,
     repoMatchesInstalled: driftedFiles.length === 0,
     driftedFiles,
     fileHashes,

@@ -13,6 +13,7 @@ export interface SkillVersionSnapshot {
   readonly installedSkillsDir: string;
   readonly installedMarkdownHash: string;
   readonly installedMarkdownCount: number;
+  readonly programSha256?: string;
   readonly repoMatchesInstalled: boolean;
   readonly driftedFiles: readonly string[];
   readonly fileHashes: Record<string, string>;

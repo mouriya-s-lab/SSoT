@@ -757,7 +757,7 @@ describe("skill versioning, archiving, and comparison", () => {
       repoRoot: REPO_ROOT,
       installedSkillsDir: join(REPO_ROOT, "skills"),
     });
-    expect(snap.skillVersionId).toMatch(/^skill-[0-9a-f]{7}-[0-9a-f]{8}$/);
+    expect(snap.skillVersionId).toMatch(/^skill-[0-9a-f]{7}-[0-9a-f]{8}-[0-9a-f]{8}$/);
     expect(snap.installedMarkdownCount).toBeGreaterThanOrEqual(25);
     expect(snap.repoMatchesInstalled).toBe(true);
     expect(snap.driftedFiles.length).toBe(0);

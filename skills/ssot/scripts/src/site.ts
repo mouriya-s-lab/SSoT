@@ -266,7 +266,7 @@ export type C4RenderBuild =
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
 async function readStructure(dir: string): Promise<C4Result> {
-  const reading = readC4(c4Files(dir));
+  const reading = await readC4(c4Files(dir));
   switch (reading.kind) {
     case "read": return { kind: "ok", structure: reading.structure, diagnostics: [] };
     case "beyond": return compileLikeC4(dir);

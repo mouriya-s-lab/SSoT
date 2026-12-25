@@ -1,5 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertNever } from "./diag";
+import { type LineSocket, connectLines, serveLines } from "./lines";
 
 const inflight = new Map<string, Promise<void>>();
 const memCache = new Map<string, string>();
@@ -145,152 +147,75 @@ export interface CacheGate {
   readonly close: () => void;
 }
 
-interface QueuedWriter {
-  readonly write: (text: string) => void;
-  readonly onDrain: () => void;
+type GateRequest =
+  | { readonly op: "claim"; readonly id: number; readonly key: string }
+  | { readonly op: "release"; readonly key: string }
+  | { readonly op: "put"; readonly key: string; readonly value: string }
+  | { readonly op: "get"; readonly id: number; readonly key: string };
+
+interface GatePeer {
+  readonly owned: Set<string>;
 }
 
-function makeQueuedWriter(socket: { write(data: Uint8Array): number }): QueuedWriter {
-  const queue: Uint8Array[] = [];
-  let offset = 0;
-  const flush = (): void => {
-    while (queue.length > 0) {
-      const head = queue[0]!;
-      const slice = offset === 0 ? head : head.subarray(offset);
-      const written = socket.write(slice);
-      if (written < slice.length) {
-        offset += written;
-        return;
-      }
-      queue.shift();
-      offset = 0;
-    }
-  };
-  return {
-    write(text: string) {
-      const bytes = new TextEncoder().encode(text);
-      queue.push(bytes);
-      if (queue.length === 1) flush();
-    },
-    onDrain: flush,
-  };
-}
+const STORE_LIMIT = 8192;
 
-export function startCacheGate(socketPath: string): CacheGate {
-  interface GateSockData {
-    chunks: string[];
-    decoder: TextDecoder;
-    owned: Set<string>;
-    writer: QueuedWriter;
-  }
-  type GateSock = { data: GateSockData };
-  const owners = new Map<string, { readonly owner: GateSock; readonly waiters: { readonly socket: GateSock; readonly id: number }[] }>();
+export async function startCacheGate(socketPath: string): Promise<CacheGate> {
+  const owners = new Map<string, { readonly owner: GatePeer; readonly waiters: { readonly socket: LineSocket; readonly id: number }[] }>();
   const store = new Map<string, string>();
-  const STORE_LIMIT = 8192;
 
-  const releaseKey = (key: string, sock?: GateSock): void => {
+  const releaseKey = (key: string, peer: GatePeer): void => {
     const entry = owners.get(key);
-    if (entry === undefined) return;
-    if (sock !== undefined && entry.owner !== sock) return;
+    if (entry === undefined || entry.owner !== peer) return;
     owners.delete(key);
-    entry.owner.data.owned.delete(key);
+    peer.owned.delete(key);
     const cached = store.get(key);
-    for (const w of entry.waiters) {
-      try {
-        const msg = cached !== undefined
-          ? JSON.stringify({ id: w.id, role: "hit", value: cached })
-          : JSON.stringify({ id: w.id, role: "waited" });
-        w.socket.data.writer.write(`${msg}\n`);
-      } catch {
-      }
-    }
+    const reply = cached === undefined ? { role: "waited" } : { role: "hit", value: cached };
+    for (const w of entry.waiters) w.socket.send(JSON.stringify({ id: w.id, ...reply }));
   };
 
-  const server = Bun.listen<GateSockData>({
-    unix: socketPath,
-    socket: {
-      open(socket) {
-        socket.data = { chunks: [], decoder: new TextDecoder(), owned: new Set(), writer: makeQueuedWriter(socket) };
-      },
-      drain(socket) {
-        socket.data.writer.onDrain();
-      },
-      data(socket, chunk) {
-        const text = typeof chunk === "string" ? chunk : socket.data.decoder.decode(chunk, { stream: true });
-        if (text.indexOf("\n") < 0) {
-          socket.data.chunks.push(text);
-          return;
-        }
-        const combined = socket.data.chunks.length === 0 ? text : `${socket.data.chunks.join("")}${text}`;
-        socket.data.chunks.length = 0;
-        let start = 0;
-        for (;;) {
-          const nl = combined.indexOf("\n", start);
-          if (nl < 0) {
-            if (start < combined.length) socket.data.chunks.push(combined.slice(start));
-            break;
-          }
-          const line = combined.slice(start, nl);
-          start = nl + 1;
-          if (line.length === 0) continue;
-          const msg = JSON.parse(line) as
-            | { readonly op: "claim"; readonly id: number; readonly key: string }
-            | { readonly op: "release"; readonly key: string }
-            | { readonly op: "put"; readonly key: string; readonly value: string }
-            | { readonly op: "get"; readonly id: number; readonly key: string };
-          if (msg.op === "put") {
+  const claim = (key: string, id: number, peer: GatePeer, socket: LineSocket): void => {
+    const cached = store.get(key);
+    if (cached !== undefined) {
+      socket.send(JSON.stringify({ id, role: "hit", value: cached }));
+      return;
+    }
+    const existing = owners.get(key);
+    if (existing !== undefined) {
+      existing.waiters.push({ socket, id });
+      return;
+    }
+    owners.set(key, { owner: peer, waiters: [] });
+    peer.owned.add(key);
+    socket.send(JSON.stringify({ id, role: "owner" }));
+  };
+
+  return serveLines(socketPath, (socket) => {
+    const peer: GatePeer = { owned: new Set() };
+    return {
+      line(text) {
+        const msg = JSON.parse(text) as GateRequest;
+        switch (msg.op) {
+          case "put":
             if (store.size >= STORE_LIMIT) store.clear();
             store.set(msg.key, msg.value);
-          } else if (msg.op === "get") {
-            const val = store.get(msg.key) ?? null;
-            try {
-              socket.data.writer.write(`${JSON.stringify({ id: msg.id, value: val })}\n`);
-            } catch {
-            }
-          } else if (msg.op === "claim") {
-            const cached = store.get(msg.key);
-            if (cached !== undefined) {
-              try {
-                socket.data.writer.write(`${JSON.stringify({ id: msg.id, role: "hit", value: cached })}\n`);
-              } catch {
-              }
-              continue;
-            }
-            const existing = owners.get(msg.key);
-            if (existing === undefined) {
-              owners.set(msg.key, { owner: socket as unknown as GateSock, waiters: [] });
-              socket.data.owned.add(msg.key);
-              try {
-                socket.data.writer.write(`${JSON.stringify({ id: msg.id, role: "owner" })}\n`);
-              } catch {
-                releaseKey(msg.key, socket as unknown as GateSock);
-              }
-            } else {
-              existing.waiters.push({ socket: socket as unknown as GateSock, id: msg.id });
-            }
-          } else if (msg.op === "release") {
-            releaseKey(msg.key, socket as unknown as GateSock);
-          }
+            break;
+          case "get":
+            socket.send(JSON.stringify({ id: msg.id, value: store.get(msg.key) ?? null }));
+            break;
+          case "claim":
+            claim(msg.key, msg.id, peer, socket);
+            break;
+          case "release":
+            releaseKey(msg.key, peer);
+            break;
+          default: assertNever(msg);
         }
       },
-      close(socket) {
-        for (const key of [...socket.data.owned]) releaseKey(key, socket as unknown as GateSock);
+      closed() {
+        for (const key of [...peer.owned]) releaseKey(key, peer);
       },
-      error(socket) {
-        for (const key of [...socket.data.owned]) releaseKey(key, socket as unknown as GateSock);
-      },
-    },
+    };
   });
-
-  return {
-    close() {
-      try {
-        server.stop(true);
-      } catch {
-      }
-      rmSync(socketPath, { force: true });
-    },
-  };
 }
 
 type ClaimReply =
@@ -317,121 +242,61 @@ export function closeCacheClient(): void {
   gateClientPromise = null;
 }
 
-async function getGateClient(socketPath: string): Promise<CacheGateClient> {
-  if (gateClientPromise !== null) return gateClientPromise;
-  gateClientPromise = (async () => {
-    let nextId = 1;
-    const chunks: string[] = [];
-    const decoder = new TextDecoder();
-    const pendingClaims = new Map<number, (reply: ClaimReply) => void>();
-    const pendingGets = new Map<number, (value: string | null) => void>();
-    const failAll = (): void => {
+async function openGateClient(socketPath: string): Promise<CacheGateClient> {
+  let nextId = 1;
+  const pendingClaims = new Map<number, (reply: ClaimReply) => void>();
+  const pendingGets = new Map<number, (value: string | null) => void>();
+  const socket = await connectLines(socketPath, {
+    line(text) {
+      const msg = JSON.parse(text) as
+        | { readonly id: number; readonly role: "owner" | "waited" }
+        | { readonly id: number; readonly role: "hit"; readonly value: string }
+        | { readonly id: number; readonly value: string | null };
+      if ("role" in msg) {
+        const resolve = pendingClaims.get(msg.id);
+        pendingClaims.delete(msg.id);
+        resolve?.(msg.role === "hit" ? { role: "hit", value: msg.value } : { role: msg.role });
+      } else {
+        const resolve = pendingGets.get(msg.id);
+        pendingGets.delete(msg.id);
+        resolve?.(msg.value);
+      }
+    },
+    closed() {
+      gateClientPromise = null;
+      gateClientActive = null;
       for (const resolve of pendingClaims.values()) resolve({ role: "owner" });
       pendingClaims.clear();
       for (const resolve of pendingGets.values()) resolve(null);
       pendingGets.clear();
-      gateClientPromise = null;
-      gateClientActive = null;
-    };
-    let writer!: QueuedWriter;
-    const sock = await Bun.connect({
-      unix: socketPath,
-      socket: {
-        data(_s, chunk) {
-          const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-          if (text.indexOf("\n") < 0) {
-            chunks.push(text);
-            return;
-          }
-          const combined = chunks.length === 0 ? text : `${chunks.join("")}${text}`;
-          chunks.length = 0;
-          let start = 0;
-          for (;;) {
-            const nl = combined.indexOf("\n", start);
-            if (nl < 0) {
-              if (start < combined.length) chunks.push(combined.slice(start));
-              break;
-            }
-            const line = combined.slice(start, nl);
-            start = nl + 1;
-            if (line.length === 0) continue;
-            const msg = JSON.parse(line) as
-              | { readonly id: number; readonly role: "owner" | "waited" }
-              | { readonly id: number; readonly role: "hit"; readonly value: string }
-              | { readonly id: number; readonly value: string | null };
-            if ("role" in msg) {
-              const resolve = pendingClaims.get(msg.id);
-              if (resolve !== undefined) {
-                pendingClaims.delete(msg.id);
-                resolve(msg.role === "hit" ? { role: "hit", value: msg.value } : { role: msg.role });
-              }
-            } else {
-              const resolve = pendingGets.get(msg.id);
-              if (resolve !== undefined) {
-                pendingGets.delete(msg.id);
-                resolve(msg.value);
-              }
-            }
-          }
-        },
-        drain() {
-          writer.onDrain();
-        },
-        close: failAll,
-        error: failAll,
-      },
-    });
-    writer = makeQueuedWriter(sock);
-    sock.unref();
-    const client: CacheGateClient = {
-      claim(key) {
-        return new Promise((resolve) => {
-          const id = nextId++;
-          pendingClaims.set(id, resolve);
-          try {
-            writer.write(`${JSON.stringify({ op: "claim", id, key })}\n`);
-          } catch {
-            pendingClaims.delete(id);
-            resolve({ role: "owner" });
-          }
-        });
-      },
-      release(key) {
-        try {
-          writer.write(`${JSON.stringify({ op: "release", key })}\n`);
-        } catch {
-        }
-      },
-      put(key, value) {
-        try {
-          writer.write(`${JSON.stringify({ op: "put", key, value })}\n`);
-        } catch {
-        }
-      },
-      get(key) {
-        return new Promise((resolve) => {
-          const id = nextId++;
-          pendingGets.set(id, resolve);
-          try {
-            writer.write(`${JSON.stringify({ op: "get", id, key })}\n`);
-          } catch {
-            pendingGets.delete(id);
-            resolve(null);
-          }
-        });
-      },
-      close() {
-        try {
-          sock.end();
-        } catch {
-        }
-      },
-    };
-    gateClientActive = client;
-    return client;
-  })();
+    },
+  });
+  return {
+    claim(key) {
+      return new Promise((resolve) => {
+        const id = nextId++;
+        pendingClaims.set(id, resolve);
+        socket.send(JSON.stringify({ op: "claim", id, key }));
+      });
+    },
+    release: (key) => socket.send(JSON.stringify({ op: "release", key })),
+    put: (key, value) => socket.send(JSON.stringify({ op: "put", key, value })),
+    get(key) {
+      return new Promise((resolve) => {
+        const id = nextId++;
+        pendingGets.set(id, resolve);
+        socket.send(JSON.stringify({ op: "get", id, key }));
+      });
+    },
+    close: socket.end,
+  };
+}
+
+async function getGateClient(socketPath: string): Promise<CacheGateClient> {
+  gateClientPromise ??= openGateClient(socketPath);
   try {
-    return await gateClientPromise;
+    gateClientActive = await gateClientPromise;
+    return gateClientActive;
   } catch {
     gateClientPromise = null;
     throw new Error("cache gate unavailable");

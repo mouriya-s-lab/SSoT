@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -322,7 +323,7 @@ type SerializedC4 = SerializedC4Ok | { readonly kind: "failed"; readonly diagnos
 function c4CacheKey(root: string, files: readonly string[]): string | null {
   if (!cacheEnabled()) return null;
   try {
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     hasher.update("likec4-v2\0");
     for (const file of files) {
       hasher.update(`${relative(root, file)}\0`);

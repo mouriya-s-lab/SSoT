@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Structure } from "./compile/likec4";
 import type { QuintModule } from "./compile/quint";
 import { type VdmDefinition, type VdmLocation, type VdmProject, type VdmType, type VdmValue, vdmPosition } from "./compile/vdm";
@@ -38,7 +39,7 @@ function renderer(project: VdmProject) {
   const namedType = (module: string, name: string) => bindType(mod.get(module), name);
   const opaqueBind = (module: string, typeModule: string, typeName: string, inner: string, binds: EvalBind[]): string => {
     if (typeModule === module) return inner;
-    const name = `ssot_${Bun.hash(`${typeModule}\u0000${inner}`).toString(16)}`;
+    const name = `ssot_${createHash("sha256").update(`${typeModule}\u0000${inner}`).digest("hex").slice(0, 16)}`;
     if (!binds.some((b) => b.name === name)) binds.push({ name, module: typeModule, expr: inner, typeModule, typeName });
     return name;
   };

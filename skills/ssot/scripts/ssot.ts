@@ -1207,7 +1207,7 @@ export async function runMain(argv: readonly string[], installSignalHandlers = f
 }
 
 if (import.meta.main) {
-  const code = await runMain(Bun.argv.slice(2), true);
+  const code = await runMain(process.argv.slice(2), true);
   shutdownVdmPool();
   process.exit(code);
 }

@@ -6,6 +6,7 @@ import type { QuintModule } from "./compile/quint";
 import { assertNever, element, relation, view } from "./diag";
 import { type Scope, inScope } from "./scope";
 import { moduleNameOf, theoryImporters } from "./model";
+import { runSync } from "./proc";
 import { type DesignFiles, groupPathOf, scanDesign, sourceIn } from "./readings";
 import { type Slice, behaviorSlice, contractSlice, deploymentSlice, elementSlice, relationSlice, theorySlice, viewSlice } from "./slices";
 
@@ -18,8 +19,8 @@ export interface Change {
 export type BaseResult = { readonly kind: "ok"; readonly changes: readonly Change[] } | { readonly kind: "failed"; readonly message: string };
 
 function git(cwd: string, args: readonly string[]): { readonly ok: boolean; readonly out: string } {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
-  return { ok: r.exitCode === 0, out: r.exitCode === 0 ? r.stdout.toString() : r.stderr.toString() };
+  const r = runSync(["git", "-C", cwd, ...args]);
+  return { ok: r.code === 0, out: (r.code === 0 ? r.stdout : r.stderr).toString() };
 }
 
 const nulList = (text: string): string[] => text.split("\0").filter((p) => p.length > 0);

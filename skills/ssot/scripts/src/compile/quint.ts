@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { cacheEnabled, cacheGet, cachePut, recordProfile, recordSlow, singleFlight } from "../cache";
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type Origin } from "../gen/contract";
-import { loadQuintRuntime, quintCommand } from "../install";
+import { loadQuintRuntime } from "../install";
 import { type ItfTrace, traceFromRaw } from "../itf";
+import { runGroup } from "../proc";
 import { withTempDir } from "../tempdir";
 
 export interface QuintLoc {
@@ -92,20 +94,6 @@ export type QuintCompile =
   | { readonly kind: "ok"; readonly module: QuintModule; readonly diagnostics: readonly Diagnostic[] }
   | { readonly kind: "failed"; readonly diagnostics: readonly Diagnostic[] };
 
-const live = new Set<number>();
-
-function killGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch (e) {
-    if (!(e instanceof Error && "code" in e && (e.code === "ESRCH" || e.code === "EPERM"))) throw e;
-  }
-}
-
-process.on("exit", () => {
-  for (const pid of live) killGroup(pid);
-});
-
 function slotLimit(): number {
   const env = Number(process.env.SSOT_QUINT_SLOTS);
   return Number.isFinite(env) && env >= 1 ? Math.floor(env) : Math.max(1, availableParallelism() - 1);
@@ -129,36 +117,6 @@ function release(): void {
   else running--;
 }
 
-export interface QuintExit {
-  readonly kind: "exited" | "timeout";
-  readonly ms: number;
-}
-
-export async function quint(args: readonly string[], deadlineMs = 300_000): Promise<QuintExit> {
-  await acquire();
-  try {
-    const proc = Bun.spawn([...quintCommand(), ...args], { stdout: "pipe", stderr: "pipe", detached: true });
-    const started = performance.now();
-    live.add(proc.pid);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killGroup(proc.pid);
-    }, deadlineMs);
-    try {
-      await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-      await proc.exited;
-      return { kind: timedOut ? "timeout" : "exited", ms: Math.round(performance.now() - started) };
-    } finally {
-      clearTimeout(timer);
-      killGroup(proc.pid);
-      live.delete(proc.pid);
-    }
-  } finally {
-    release();
-  }
-}
-
 export function quintPosition(l: QuintLoc, mapFile: (f: string) => string): Position {
   return { file: mapFile(l.source), line: l.start.line + 1, col: l.start.col + 1 };
 }
@@ -179,10 +137,6 @@ export function errorDiagnostics(
     out.push(diag(rule, subjectOf(e), at, e.explanation.trim()));
   }
   return out;
-}
-
-export async function readJson<T>(path: string): Promise<T> {
-  return JSON.parse(await Bun.file(path).text()) as T;
 }
 
 const irMemCache = new Map<string, unknown>();
@@ -250,7 +204,7 @@ function quintBundleDigest(file: string, virtual?: VirtualStage): string | null 
     const main = resolve(file);
     const rootDir = dirname(main);
     const seen = new Set<string>();
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     const visit = (current: string): boolean => {
       const abs = resolve(current);
       if (seen.has(abs)) return true;
@@ -489,7 +443,7 @@ function quintSimDigest(file: string, stripComments = true, mainOverride?: strin
     };
     const seenWhole = new Set<string>();
     const seenMods = new Set<string>();
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     const chunks: string[] = [];
     const norm = (s: string): string => (stripComments ? stripQuintComments(s) : s);
     const visitImports = (abs: string, body: string): boolean => {
@@ -553,7 +507,7 @@ export async function typecheckFile(file: string, _outDir: string, _tag: string)
   if (cacheEnabled()) {
     bundleDigest = quintBundleDigest(file);
     if (bundleDigest !== null) {
-      cacheKey = `qtc-${new Bun.CryptoHasher("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
+      cacheKey = `qtc-${createHash("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
     }
   }
   const tryRead = (): readonly QuintError[] | null => {
@@ -633,10 +587,10 @@ export async function typecheckSource(source: string, filename: string): Promise
   let cacheKey: string | null = null;
   let bundleDigest: string | null = null;
   if (cacheEnabled() && !hasRelativeImport) {
-    const hasher = new Bun.CryptoHasher("sha256");
+    const hasher = createHash("sha256");
     hasher.update(`\0${source}\0`);
     bundleDigest = hasher.digest("hex");
-    cacheKey = `qtc-${new Bun.CryptoHasher("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
+    cacheKey = `qtc-${createHash("sha256").update(`qtc-v1\0${bundleDigest}`).digest("hex")}`;
   }
   const tryRead = (): readonly QuintError[] | null => {
     if (cacheKey === null) return null;
@@ -784,7 +738,7 @@ function decodeFastTraces(entry: CachedSimParsed, outItfDir: string): RustSimRes
 export const SIMULATION_SHARDS = 4;
 
 function shardSeed(seed: string, shard: number): string {
-  const digest = new Bun.CryptoHasher("sha256").update(`${seed}/${shard}`).digest("hex");
+  const digest = createHash("sha256").update(`${seed}/${shard}`).digest("hex");
   return BigInt(`0x${digest.slice(0, 16)}`).toString();
 }
 
@@ -865,7 +819,7 @@ async function simulateOnce(opts: RustSimOptions): Promise<RustSimResult> {
     if (bundle !== null) {
       try {
         const st = statSync(exe);
-        const hasher = new Bun.CryptoHasher("sha256");
+        const hasher = createHash("sha256");
         hasher.update(
           `qsimf-v4\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen ?? ""}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}`,
         );
@@ -962,7 +916,7 @@ async function simulateOnce(opts: RustSimOptions): Promise<RustSimResult> {
       cachedPayloadBase = stringifyRustPayload(rt, payloadBase);
       try {
         const st = statSync(exe);
-        const hasher = new Bun.CryptoHasher("sha256");
+        const hasher = createHash("sha256");
         hasher.update(`quint-sim-v1\0${exe}\0${st.size}\0${st.mtimeMs}\0`);
         hasher.update(cachedPayloadBase);
         cacheKey = `qsim-${hasher.digest("hex")}`;
@@ -983,49 +937,16 @@ async function simulateOnce(opts: RustSimOptions): Promise<RustSimResult> {
       : stringifyRustPayload(rt, { ...payloadBase, source: stage.path ?? opts.file });
 
     await acquire();
-    let payloadFile: string | null = null;
     try {
-      let stdinInput: ReturnType<typeof Bun.file> | Uint8Array;
-      if (payload.length > 32768) {
-        mkdirSync(opts.workDir, { recursive: true });
-        payloadFile = join(opts.workDir, `.qsim-${process.pid}-${Math.random().toString(36).slice(2)}.json`);
-        writeFileSync(payloadFile, payload);
-        stdinInput = Bun.file(payloadFile);
-      } else {
-        stdinInput = new TextEncoder().encode(payload);
-      }
-      const proc = Bun.spawn([exe, "simulate-from-stdin"], {
-        stdin: stdinInput,
-        stdout: "pipe",
-        stderr: "pipe",
-        detached: true,
-        cwd: opts.workDir,
-      });
       const started = performance.now();
-      live.add(proc.pid);
-      let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        killGroup(proc.pid);
-      }, opts.deadlineMs);
-      let stdout = "";
-      let stderr = "";
-      let exitCode = 0;
-      try {
-        [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-      } finally {
-        clearTimeout(timer);
-        killGroup(proc.pid);
-        live.delete(proc.pid);
-        if (payloadFile !== null) rmSync(payloadFile, { force: true });
-      }
+      const { code, stdout, stderr, timedOut } = await runGroup({ command: [exe, "simulate-from-stdin"], cwd: opts.workDir, input: payload, deadlineMs: opts.deadlineMs });
       const elapsed = performance.now() - started;
       recordProfile("quint:rust-proc", false, elapsed);
       recordSlow("quint:rust-proc", elapsed, `${opts.main}:${opts.invariant ?? "none"} (${opts.maxSamples}x${opts.maxSteps},n=${opts.nTraces})`);
       const ms = Math.round(elapsed);
       if (timedOut || elapsed > opts.deadlineMs) return { kind: "timeout", ms };
-      if (exitCode !== 0) {
-        return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator exited with code ${exitCode}${stderr.trim() ? `\n${stderr.trim()}` : ""}`, locs: [] }], ms };
+      if (code !== 0) {
+        return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator exited with code ${code}${stderr.trim() ? `\n${stderr.trim()}` : ""}`, locs: [] }], ms };
       }
       const jsonLine = stdout.split("\n").find((l) => l.trimStart().startsWith("{"));
       if (jsonLine === undefined) {
@@ -1157,7 +1078,7 @@ export async function compileBehavior(
       const relevantGen = scoped !== null
         ? [...generated].filter((g) => scoped.text.includes(g)).sort().join(",")
         : [...generated].sort().join(",");
-      const hasher = new Bun.CryptoHasher("sha256");
+      const hasher = createHash("sha256");
       hasher.update(`${ciMode ? "qcb-ci-v2" : scoped !== null ? "qcb-s3" : "qcb-v3"}\0${moduleName}\0${relevantGen}\0${digest}`);
       cacheKey = `qcb-${hasher.digest("hex")}`;
     }
@@ -1316,7 +1237,7 @@ export async function compileBehavior(
     walk(node);
     return { modules: [...modules].sort(), references: [...references].sort() };
   };
-  const sourceText = mainSourceText ?? await Bun.file(file).text(), sourceLines = mainNorm?.sourceLines ?? sourceText.split("\n");
+  const sourceText = mainSourceText ?? readFileSync(file, "utf8"), sourceLines = mainNorm?.sourceLines ?? sourceText.split("\n");
   const declSpans: (DeclSpanCode | null)[] = [];
   const sourceOf = (d: Declaration): DeclSource | null => {
     const expr = d.expr;

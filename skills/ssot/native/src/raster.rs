@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::num::NonZero;
 use std::panic::catch_unwind;
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -20,18 +20,16 @@ enum Answer {
     Failed { reason: String },
 }
 
-struct Job { request: Vec<u8>, answer: Sender<Answer> }
+struct Job { request: String, answer: Sender<Answer> }
 
 struct Queue { waiting: VecDeque<Job>, painters: usize }
-
-pub struct Work { answer: Receiver<Answer>, found: Option<Answer> }
 
 fn failed(reason: &str) -> Answer { Answer::Failed { reason: reason.to_string() } }
 
 fn broken() -> Answer { failed("画图时程序出错") }
 
-fn draw(request: &[u8]) -> Result<Answer, String> {
-    let Request { target, drawing } = serde_json::from_slice(request).map_err(|error| format!("图面数据读不出来：{error}"))?;
+fn draw(request: &str) -> Result<Answer, String> {
+    let Request { target, drawing } = serde_json::from_str(request).map_err(|error| format!("图面数据读不出来：{error}"))?;
     let (page, pills) = Page::lay(&drawing, &mut FONTS.clone()?)?;
     std::fs::write(&target, encode::png(&page)).map_err(|error| format!("写不了 {target}：{error}"))?;
     Ok(Answer::Drawn { width: page.width, height: page.height, pills })
@@ -64,36 +62,10 @@ fn enqueue(job: Job) {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn ssot_open_fonts() {
-    let _ = thread::Builder::new().spawn(|| LazyLock::force(&FONTS));
-}
+pub fn open_fonts() { LazyLock::force(&FONTS); }
 
-#[no_mangle]
-pub unsafe extern "C" fn ssot_draw_start(request: *const u8, length: usize) -> *mut Work {
+pub fn picture(request: &str) -> String {
     let (sender, answer) = channel();
-    enqueue(Job { request: std::slice::from_raw_parts(request, length).to_vec(), answer: sender });
-    Box::into_raw(Box::new(Work { answer, found: None }))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ssot_draw_ready(work: *mut Work) -> bool {
-    let work = &mut *work;
-    if work.found.is_none() {
-        work.found = match work.answer.try_recv() {
-            Ok(answer) => Some(answer),
-            Err(TryRecvError::Disconnected) => Some(broken()),
-            Err(TryRecvError::Empty) => None,
-        };
-    }
-    work.found.is_some()
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ssot_draw_finish(work: *mut Work, written: *mut usize) -> *mut u8 {
-    let Work { answer, found } = *Box::from_raw(work);
-    let answer = found.or_else(|| answer.recv().ok()).unwrap_or_else(broken);
-    let answer = serde_json::to_vec(&answer).unwrap_or_default().into_boxed_slice();
-    *written = answer.len();
-    Box::into_raw(answer) as *mut u8
+    enqueue(Job { request: request.to_string(), answer: sender });
+    serde_json::to_string(&answer.recv().unwrap_or_else(|_| broken())).expect("画图结果写不成 JSON")
 }

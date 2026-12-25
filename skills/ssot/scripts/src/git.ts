@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { runSync } from "./proc";
 
 export interface GitRun {
   readonly ok: boolean;
@@ -8,8 +9,8 @@ export interface GitRun {
 }
 
 export function git(cwd: string, args: readonly string[], input?: Uint8Array): GitRun {
-  const r = Bun.spawnSync(["git", "-C", cwd, ...args], { stdin: input ?? "ignore", stdout: "pipe", stderr: "pipe" });
-  return { ok: r.exitCode === 0, out: r.stdout, err: r.stderr.toString().trim() };
+  const r = runSync(["git", "-C", cwd, ...args], { input });
+  return { ok: r.code === 0, out: r.stdout, err: r.stderr.toString().trim() };
 }
 
 export const gitText = (run: GitRun): string => new TextDecoder().decode(run.out);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cacheCopyOut, cacheEnabled, cachePutFile, recordProfile, singleFlight } from "./cache";
@@ -7,7 +8,7 @@ import { buildC4Diagrams } from "./site";
 import { type SceneDrawing, sceneDrawing } from "./viewer/static-scene";
 
 function pngCacheKey(tag: string, drawing: SceneDrawing): string {
-  return `png-${new Bun.CryptoHasher("sha256").update(`${tag}\0${JSON.stringify(drawing)}`).digest("hex")}`;
+  return `png-${createHash("sha256").update(`${tag}\0${JSON.stringify(drawing)}`).digest("hex")}`;
 }
 
 async function exportPng(tag: string, drawing: SceneDrawing, target: string): Promise<void> {

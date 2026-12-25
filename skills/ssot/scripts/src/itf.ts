@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type ItfValue =
@@ -102,6 +102,6 @@ export function materializeTrace(trace: ItfTrace): void {
 }
 
 export async function readTrace(file: string): Promise<ItfTrace> {
-  const raw = (await Bun.file(file).json()) as { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] };
+  const raw = JSON.parse(readFileSync(file, "utf8")) as { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] };
   return traceFromRaw(file, raw);
 }

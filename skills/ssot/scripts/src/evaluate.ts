@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { cacheEnabled, cacheGet, cacheGetAsync, cachePut, recordProfile } from "./cache";
@@ -65,7 +66,7 @@ export async function evaluate(files: readonly string[], items: readonly EvalIte
         for (const f of files) fileNorm.set(f, normalizeVdmLineComments(readFileSync(f, "utf8")).canonical);
         const modClosureDigest = new Map<string, string>();
         for (const c of closures) {
-          const h = new Bun.CryptoHasher("sha256");
+          const h = createHash("sha256");
           h.update(`evc-v1\0${classesTag}\0`);
           for (const f of c.files) h.update(`${basename(dirname(f))}/${basename(f)}\0${fileNorm.get(f) ?? ""}\0`);
           modClosureDigest.set(c.module, h.digest("hex"));
@@ -88,7 +89,7 @@ export async function evaluate(files: readonly string[], items: readonly EvalIte
             parts.push(`${m}:${d}`);
           }
           if (!valid) continue;
-          const kh = new Bun.CryptoHasher("sha256");
+          const kh = createHash("sha256");
           kh.update(`vev-v1\0${parts.join(",")}\0${item.module}\0${item.expr}\0${JSON.stringify(item.binds)}`);
           const key = `vev-${kh.digest("hex")}`;
           itemKeys[i] = key;

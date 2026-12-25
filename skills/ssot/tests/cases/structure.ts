@@ -396,7 +396,7 @@ export function verifyStructureExport(): Promise<Verdict> {
         ok(code === 0 ? pictures.length === 3 : pictures.length === 0, `画 ${count + 2} 条连线时导出 ${pictures.join(", ") || "无"}`);
       }
       const dir = join(design("owned", [ownedTag, hosted("#owned"), ...hostedViews("include *, tern.plugin")]), "structure");
-      const [compiled, reading] = [await compileLikeC4(dir), readC4(c4Files(dir))];
+      const [compiled, reading] = [await compileLikeC4(dir), await readC4(c4Files(dir))];
       const tags = (s: Structure): string => JSON.stringify([...s.elements.values()].map((e) => [e.fqn, e.tags]).sort());
       ok(compiled.kind === "ok" && reading.kind === "read" && tags(compiled.structure) === tags(reading.structure) && tags(reading.structure).includes("owned"), "两种读法读出的 #owned 应一致");
     } finally {

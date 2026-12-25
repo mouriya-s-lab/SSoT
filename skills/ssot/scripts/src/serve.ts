@@ -1,4 +1,4 @@
-import { type FSWatcher, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
@@ -12,24 +12,15 @@ import { type BuildState, projectViewer } from "./viewer";
 import type { PatchState, WorkbenchModel } from "./viewer/types";
 import { applyPatch } from "./patch/apply";
 import { readDiffFile } from "./patch/file";
+import { type Collected, collect } from "./proc";
+import { watchTree } from "./watch";
 
-interface Run { readonly code: number; readonly out: string; readonly err: string }
-
-async function run(command: readonly string[], input: string | null, cleanups?: (() => void)[]): Promise<Run> {
-  const p = Bun.spawn([...command], { stdin: input === null ? "ignore" : new Blob([input]), stdout: "pipe", stderr: "pipe" });
-  const kill = (): void => {
-    try {
-      p.kill();
-    } catch {
-    }
-  };
-  cleanups?.push(kill);
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  if (cleanups !== undefined) {
-    const idx = cleanups.indexOf(kill);
-    if (idx >= 0) cleanups.splice(idx, 1);
-  }
-  return { code, out, err };
+async function run(command: readonly string[], input: string, cleanups: (() => void)[]): Promise<Collected> {
+  const { done, kill } = collect(command, input);
+  cleanups.push(kill);
+  const finished = await done;
+  cleanups.splice(cleanups.indexOf(kill), 1);
+  return finished;
 }
 
 interface Started { readonly url: string; readonly localUrl: string; readonly write: string }
@@ -140,12 +131,11 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}${target.locale === "zh" ? "" : ` (${target.locale})`}`;
   const startArgs = ["start", "--background", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
-  let timer: Timer | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let earlyChange = false;
   let triggerRebuild: (() => void) | null = null;
-  const onWatch = bindCurrentIo((_event: string, file: string | Buffer | null) => {
-    if (isStopped() || file === null) return;
-    const changed = String(file);
+  const onWatch = bindCurrentIo((changed: string) => {
+    if (isStopped()) return;
     if (changed.split(sep).some((part) => part.startsWith(".")) || changed.endsWith("~")) return;
     if (triggerRebuild === null) {
       earlyChange = true;
@@ -156,7 +146,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
       if (!isStopped()) triggerRebuild?.();
     }), 150);
   });
-  const watcher: FSWatcher = watch(design, { recursive: true }, onWatch);
+  const watcher = watchTree(design, onWatch);
   cleanups.push(() => {
     clearTimeout(timer);
     watcher.close();
@@ -173,21 +163,21 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
       return { kind: "error" as const, error };
     }
   })();
-  const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], null, cleanups);
+  const prepared = hook === null ? null : await run([hook, "launch-prepare", "--", ...startArgs], "", cleanups);
   if (isStopped()) return 0;
-  const start = await run([adeck, ...startArgs], null, cleanups);
+  const start = await run([adeck, ...startArgs], "", cleanups);
   if (isStopped()) return 0;
-  const started = start.code === 0 ? parseStarted(start.out) : null;
+  const started = start.code === 0 ? parseStarted(start.stdout) : null;
   if (started === null) {
-    console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.out}${start.err}`);
+    console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.stdout}${start.stderr}`);
     return 1;
   }
-  const subscription = prepared === null ? null : parseSubscription(prepared.out);
+  const subscription = prepared === null ? null : parseSubscription(prepared.stdout);
   const feedback: Feedback =
     hook === null
       ? { kind: "unregistered", reason: "本机没有 Artideck 的 agent 集成（~/.artideck/hook 下没有钩子程序），请到 Artideck 官网 https://artideck.dev 为所用的 agent 安装集成" }
       : subscription === null
-        ? { kind: "unregistered", reason: hookError(prepared?.err ?? "") ?? "没有检测到启动 ssot serve 的 agent 会话" }
+        ? { kind: "unregistered", reason: hookError(prepared?.stderr ?? "") ?? "没有检测到启动 ssot serve 的 agent 会话" }
         : (await run([hook, "subscribe"], subscription.line, cleanups)).code === 0
           ? { kind: "registered", agent: subscription.agent, session: subscription.session }
           : { kind: "unregistered", reason: "Artideck 钩子程序登记失败" };

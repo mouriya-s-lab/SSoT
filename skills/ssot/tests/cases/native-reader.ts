@@ -145,7 +145,7 @@ function facts(structure: Structure): ReadonlyMap<string, readonly string[]> {
 }
 
 async function difference(dir: string): Promise<string | null> {
-  const reading = readC4(c4Files(dir));
+  const reading = await readC4(c4Files(dir));
   if (reading.kind === "beyond") return `读不了：${reading.reason}`;
   const compiled = await compileLikeC4(dir);
   if (compiled.kind === "failed") return `LikeC4 报错而读取程序接受：${compiled.diagnostics[0]?.message}`;
@@ -176,7 +176,7 @@ export const nativeReaderCases: readonly VerifyCase[] = [
         const wrong = await difference(dir);
         ok(wrong === null, `${name}：${wrong}`);
       }
-      for (const [name, source] of Object.entries(BEYOND)) ok(readC4(c4Files(place(name, source))).kind === "beyond", `${name}：应交给 LikeC4`);
+      for (const [name, source] of Object.entries(BEYOND)) ok((await readC4(c4Files(place(name, source)))).kind === "beyond", `${name}：应交给 LikeC4`);
     }),
   },
 ];

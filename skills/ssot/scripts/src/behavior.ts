@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type QuintModule, type VirtualStage } from "./compile/quint";
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
@@ -188,7 +189,7 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
   const vars = [...state.vars.keys()];
   const probe = `__ssot_probe_${module.name}`;
   const file = join(behaviorDir, `${probe}.qnt`);
-  await Bun.write(file, [
+  writeFileSync(file, [
     `module ${probe} {`,
     `  import ${module.name}.* from "./${module.name}"`,
     ...imports.map(([proto, from]) => `  import ${proto} as Q_${proto} from "${from}"`),

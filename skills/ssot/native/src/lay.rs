@@ -4,7 +4,6 @@ use crate::route::{draw, plan, route_cost, Drawing, Plan, Request, Setting, Team
 use serde_json::{json, Map, Value};
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Mutex;
 
 const FACES: [&str; 4] = ["top", "right", "bottom", "left"];
@@ -22,25 +21,6 @@ struct Candidate { placement: Placement, request: Request, plan: Plan, fit: f64 
 enum Job { Ladder(usize), Trial(usize, usize, Setting) }
 
 type Trials = Vec<(usize, Result<(f64, Drawing), Trouble>)>;
-
-pub struct Laying { answers: Receiver<String>, held: Option<String> }
-
-impl Laying {
-    pub fn start(asked: Vec<u8>) -> Laying {
-        let (sender, answers) = channel();
-        std::thread::spawn(move || lay(&asked, &|view, answer| { let _ = sender.send(json!({ "view": view, "answer": answer }).to_string()); }));
-        Laying { answers, held: None }
-    }
-    pub fn ready(&mut self) -> bool {
-        if self.held.is_some() { return true; }
-        match self.answers.try_recv() {
-            Ok(answer) => { self.held = Some(answer); true }
-            Err(TryRecvError::Disconnected) => true,
-            Err(TryRecvError::Empty) => false,
-        }
-    }
-    pub fn next(&mut self) -> Option<String> { self.held.take() }
-}
 
 fn number(value: &Value) -> Result<f64, String> {
     value.as_f64().ok_or_else(|| format!("不是数字：{value}"))
@@ -111,8 +91,8 @@ fn chosen(candidates: &[Candidate], asked: &Value, mut trials: Trials) -> Value 
     trials.iter().find_map(|(n, result)| result.as_ref().err().map(|found| troubled(of(*n), asked, found))).unwrap_or_else(|| failed("没有可用的排版"))
 }
 
-fn lay(asked: &[u8], answer: &(impl Fn(usize, Value) + Sync)) {
-    let asked: Vec<Value> = serde_json::from_slice(asked).expect("排版请求读不出来");
+pub fn lay(asked: &str, answer: &(impl Fn(usize, Value) + Sync)) {
+    let asked: Vec<Value> = serde_json::from_str(asked).expect("排版请求读不出来");
     let search = Search::default();
     let graphs: Vec<&[Value]> = asked.iter().map(|a| items(&a["graphs"])).collect();
     let views: Vec<Result<Vec<Candidate>, String>> = ranked_many(&graphs, &search).into_iter().zip(&asked).map(|(ranked, asked)| {

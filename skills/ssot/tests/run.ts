@@ -248,7 +248,7 @@ function nextCpuFor(workerIdx: number): (typeof cpuQueue)[number] | null {
 if (selected.length > 0) {
   const vdmSocket = join(RUNTIME_DIR, "vdm.sock");
   const cacheSocket = join(RUNTIME_DIR, "cache.sock");
-  if (CACHE_DIR !== null) cacheGate = startCacheGate(cacheSocket);
+  if (CACHE_DIR !== null) cacheGate = await startCacheGate(cacheSocket);
   const envJvms = Number(process.env.SSOT_JVM_COUNT);
   const jvmCount = Number.isFinite(envJvms) && envJvms >= 1
     ? Math.floor(envJvms)

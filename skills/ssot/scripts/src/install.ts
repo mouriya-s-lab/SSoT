@@ -1,8 +1,9 @@
-import { accessSync, constants, existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { LikeC4 } from "likec4";
+import { executable, which } from "./proc";
 
 export const DATA = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "ssot");
 export const BIN = join(homedir(), ".local", "bin");
@@ -12,7 +13,7 @@ export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artidec
 
 export class NotInstalled extends Error {}
 export function jdkTool(name: "java" | "javac"): string {
-  const found = Bun.which(name);
+  const found = which(name);
   if (found === null) throw new NotInstalled(`PATH 上没有 ${name}：VDM 辅助进程需要 JDK，先按 ${SETUP_GUIDE} 安装`);
   return found;
 }
@@ -20,7 +21,7 @@ export function jdkTool(name: "java" | "javac"): string {
 const missing = (what: string): NotInstalled => new NotInstalled(`${what} 尚未安装到 ${DATA}：先运行 ssot setup，见 ${SETUP_GUIDE}`);
 
 export function adeckCommand(): string {
-  const found = Bun.which("adeck");
+  const found = which("adeck");
   if (found === null) throw new NotInstalled(`PATH 上没有 adeck（Artideck）。${ARTIDECK_GUIDE}`);
   return found;
 }
@@ -36,15 +37,6 @@ export function compareVersions(a: string, b: string): number {
 }
 
 const HOOK_HOME = join(homedir(), ".artideck", "hook");
-
-function executable(file: string): boolean {
-  try {
-    accessSync(file, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function adeckHook(): string | null {
   const versions = existsSync(HOOK_HOME) ? readdirSync(HOOK_HOME).filter((v) => /^\d+\.\d+\.\d+$/.test(v)) : [];

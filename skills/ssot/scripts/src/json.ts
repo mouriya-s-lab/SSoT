@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export type JsonPrimitive = null | boolean | number | string;
 export type JsonLike = JsonPrimitive | readonly JsonLike[] | { readonly [key: string]: JsonLike | undefined };
 export type JsonObject = { readonly [key: string]: JsonLike | undefined };
@@ -17,7 +19,7 @@ export function canonicalizeJson(value: JsonLike): string {
 }
 
 export function sha256Version(payload: JsonLike): string {
-  const hasher = new Bun.CryptoHasher("sha256");
+  const hasher = createHash("sha256");
   hasher.update(canonicalizeJson(payload));
   return `sha256:${hasher.digest("hex").slice(0, 16)}`;
 }

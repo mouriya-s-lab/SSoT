@@ -57,7 +57,6 @@
       ],
       "subagentInvocations": 0
     },
-    "runDate": "2026-12-24",
     "skillVersion": {
       "skillVersionId": "skill-c812518-d0d48114",
       "capturedAt": "2026-12-25T04:36:03.802Z",
@@ -114,7 +113,8 @@
         "ssot/references/sources.md": "ea19395a85657622",
         "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
       }
-    }
+    },
+    "runDate": "2026-12-24"
   },
   {
     "targetId": "element-im",
@@ -175,7 +175,6 @@
       ],
       "subagentInvocations": 0
     },
-    "runDate": "2026-12-24",
     "skillVersion": {
       "skillVersionId": "skill-c812518-d0d48114",
       "capturedAt": "2026-12-25T04:36:03.802Z",
@@ -232,6 +231,7 @@
         "ssot/references/sources.md": "ea19395a85657622",
         "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
       }
-    }
+    },
+    "runDate": "2026-12-24"
   }
 ]

@@ -6,98 +6,157 @@
   "producerRunId": "phase1-20261225__element-im__dim-opus-5-6-high",
   "producerCandidateId": "dim-opus-5-6-high",
   "judgeCandidateId": "agy-gemini-neon-high",
-  "evaluatedAt": "2026-12-25T03:31:27.850Z",
+  "evaluatedAt": "2026-12-25T16:23:33.743Z",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-c812518-d0d48114",
+    "capturedAt": "2026-12-25T04:36:03.802Z",
+    "repoCommit": "16ee6fa1760ed62028bfff806b4c7fae85b52714",
+    "skillsLastCommit": "c812518426a0cb881433d79345564afc3adee23e",
+    "repoSkillsTreeSha": "ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef",
+    "installedSkillsDir": "/Users/mouriya/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
   "status": "completed",
   "error": null,
   "dimensions": {
     "d2ArchitectureSignal": {
       "score": 18,
       "maxScore": 20,
-      "rationale": "Element IM is cleanly anchored as the single primary System under Design with zero scope inversion across all five views, separating the Client and Homeserver container groups and coarsely expanding both Element Web App (9 components) and Synapse Main Process (13 components) along authentic responsibility boundaries. The deployment view explicitly models five network trust zones (#e2eTrusted, #codeTrusted, #ciphertextOnly, and two #untrusted zones) that directly encode E2EE plaintext isolation and separate client hosting. Peripheral concerns (UI styling, i18n, metrics, admin details) stay collapsed and unformalized, and all C4 renders use readable Chinese verb arrows; minor deductions are for moderate arrow crossing density in synapseView and elementIMView and keeping a few peripheral containers/components (Media Service Worker, Calling, Widget Host) visible.",
+      "rationale": "SuD scoping is clean with zero scope inversion: Element IM is anchored as the primary system in index.png, cleanly separated into Client and Homeserver container groups in elementIMView.png, and expanded along genuine responsibility boundaries in synapseView.png (13 components across 4 groups, 8 marked #contract) and webAppView.png (9 components across 3 groups, only Crypto Engine marked #contract). Peripheral concerns (CSS, themes, i18n, notifications, media internals, admin UI) remain collapsed and unformalized. Deployment trust boundaries in deployed.png are unusually explicit and domain-faithful (#e2eTrusted User Browser, #codeTrusted Client Site, #ciphertextOnly Homeserver Network with internal Replication Channel, and #untrusted Federated Networks / Third-party Services). Minor deductions stem from visual edge density and crossings in synapseView.png and mirrored parallel arrows from both Synapse Main Process and Synapse Workers in elementIMView.png, plus slightly granular non-core client elements (Calling, Widget Host, Media Service Worker) that add minor visual clutter.",
       "evidence": [
-        "renders/everyDevice/index.png and design/structure/element.c4 (view index): anchors single system elementIM with 2 actors (User, Homeserver Administrator) and 7 external systems (Remote Matrix Homeservers, Trusted Key Servers, Authentication Provider, Application Services, Push Gateway, Identity Server, Call & Widget Services).",
-        "renders/everyDevice/elementIMView.png: cleanly separates Client containers/stores (Element Web Host, Element Web App, Media Service Worker, Client Crypto Store [IndexedDB], Client Session Store) from Homeserver containers/stores (Synapse Main Process, Synapse Workers, Replication Channel [Redis pub/sub], Homeserver Database [PostgreSQL], Media Store), with some dense parallel arrows between Synapse Main Process, Synapse Workers, and external systems.",
-        "renders/everyDevice/synapseView.png and design/structure/element.c4: expands Synapse Main Process into 13 coarse components grouped by responsibility (Accounts and media, Room lifecycle, Client delivery, Encryption material) and marks exactly 8 core components with #contract (eventAuthority, federationInbound, federationOutbound, roomHistory, changeStream, deviceMailbox, deviceKeys, accountKeys); diagram layout is readable though moderately busy (~27 nodes with crossing orthogonal edges).",
-        "renders/everyDevice/webAppView.png: expands Element Web App into 9 coarse components and marks only cryptoEngine with #contract, keeping conversation, calling, widgetHost, and configuration unformalized.",
-        "renders/everyDevice/deployed.png and design/structure/deployment.c4 (view deployed): defines five explicit trust-tagged deployment nodes — userBrowser (#e2eTrusted: '消息明文与设备私钥只留在这里'), clientHosting (#codeTrusted), homeserverNet (#ciphertextOnly: '对消息内容只接触密文与公钥'), federation (#untrusted), and thirdParty (#untrusted)."
+        "renders/everyDevice/index.png & design/structure/element.c4 (view index): Element IM anchored as primary system with 2 actors (User, Homeserver Administrator) and 7 external systems, clean Chinese verb arrows.",
+        "renders/everyDevice/deployed.png & design/structure/deployment.c4 (view deployed): 5 explicit trust-boundary hosts (#e2eTrusted userBrowser, #codeTrusted clientHosting, #ciphertextOnly homeserverNet, #untrusted federation and thirdParty) with component edges excluded.",
+        "renders/everyDevice/synapseView.png & design/structure/element.c4: 8 #contract components (eventAuthority, federationInbound, federationOutbound, roomHistory, changeStream, deviceMailbox, deviceKeys, accountKeys) cleanly separated from unformalized access, roomOps, clientSync, notifications, and media.",
+        "renders/everyDevice/webAppView.png: only elementIM.webApp.cryptoEngine carries #contract; Calling and Widget Host remain unformalized UI/integration blocks.",
+        "renders/everyDevice/elementIMView.png & synapseView.png: readable standalone with clean verb labels, though dense parallel arrows between Synapse Main Process, Synapse Workers, stores, and external systems create moderate crossing clutter."
       ]
     },
     "d3HazardAndRestraint": {
-      "score": 18,
+      "score": 19,
       "maxScore": 20,
-      "rationale": "The formal layers capture genuinely hard, domain-defining Element/Matrix hazards with strict restraint and zero CRUD/UI overmodeling or caller-asserted boolean fudge factors. Theory, contract, and behavior layers are cleanly separated: pure stateless algebras and algebraic laws live in theory/ (room_authority with Matrix v12 state resolution and 4 laws, device_trust with 1-3 laws, stream_position with 2 laws), stateful single-owner contracts live in contract/ (9 modules), and multi-participant crash/adversary closed-loop models live in behavior/ (cursor_delivery, federation_intake, identity_reset, room_key_sharing), passing all checks with 0 errors, 0 warnings, 0 dead actions, and 0 replay errors. Deductions are modest: three of nine contracts (roomHistory, deviceKeys, federationOutbound) have no behavior-level Quint model despite stating concurrency hazards (e.g., purge vs in-flight writes in roomHistory), and QuickCheck reports 3 vacuous proof obligations plus an unstated-relation hint on deviceKeys.",
+      "rationale": "Formalization depth and restraint are exceptional. The three theory modules capture genuine core mathematical structures of the Matrix/Element domain without implementation leakage: room_authority models Matrix State Resolution v2 / Room Version 12 (creator level 2**53, auth-chain refusal closure, Kahn topological power-event ordering, mainline power-table succession, and unconflicted state preservation with 4 algebraic laws); stream_position models Synapse multi-writer stream watermarks (base + ahead partial order with 2 laws); device_trust models E2EE key-distribution eligibility with algebraic laws. All 9 contract modules align 1-to-1 with #contract C4 elements, enforce real domain invariants with zero fudge factors (e.g., monotonic turn counter in cryptoEngine.accept defeating stale UI prompt races, single-use identity-bound UIA Consent tokens in accountKeys.publishIdentity, issued-position proof via wasHandedOut in deviceMailbox.confirm, irreversible <Spent> one-time keys in deviceKeys.offer/claimKey, snapshot reference-counting in roomHistory.remove), and keep cryptographic/network/storage primitives strictly opaque. Four Quint behavior modules (5 files across precisifications) close the loop on multi-participant interleavings, crashes, network loss, and adversarial homeserver attacks with strong safety invariants, 0 dead actions, 0 replay errors, and rich reachability witnesses. Minor deduction (-1) because two concurrency-sensitive contracts (roomHistory purge-vs-writer crash and deviceKeys OTK/announcement races) are verified only at contract level without behavior-level interleaving models, and QuickCheck reports 3 vacuous POs.",
       "evidence": [
-        "design/theory/room_authority.vdmsl: formalizes Matrix v12 creator level, citation checks (wellCited, allowed, transitive refused), contested-slot state resolution (powerOrder with senior tie-break, tableLine/generation + ordinaryOrder, applyInOrder, resolve), and 4 laws (law_refusalFollowsCitations, law_refusalNeedsOnlyOwnHistory, law_singleStateKept, law_agreementSurvives).",
-        "design/contract/elementIM.synapse.eventAuthority.vdmsl and design/behavior/federation_intake.qnt: models 3-stage event authorization (auth events, stateBefore, currentState soft-fail) plus Deferred handling, mid-join staging, judge crashes, forgery rejection (GRAB/LOCKOUT), and post-ban soft-failing (LATE after BAN) with 5 directed witnesses.",
-        "design/contract/elementIM.webApp.cryptoEngine.vdmsl and design/behavior/room_key_sharing@{everyDevice,signedOnly}.qnt: models untrusted homeserver identity swaps and slipped-in devices, monotonic turn-based user prompt acceptance (Acceptance_Superseded), key outdatedness on policy/regard change (Seal_Outdated), and 5 directed witnesses per precisification.",
-        "design/theory/stream_position.vdmsl, design/contract/elementIM.synapse.changeStream.vdmsl, design/contract/elementIM.synapse.deviceMailbox.vdmsl, and design/behavior/cursor_delivery.qnt: models concurrent multi-writer stream positions, writer crashes/restarts, rollback completion (giveUp), lost replies, and client reload to older cursors, proving noLetterLost and cursorIsHonest.",
-        "design/contract/elementIM.synapse.accountKeys.vdmsl and design/behavior/identity_reset.qnt: models single-use identity-bound consent, backup/recovery preservation across declined resets and tab-close crashes, and orphaned-identity recovery with 6 witnesses.",
-        "gate-report.json: checkVerdict='PASS', checkErrorCount=0, checkWarningCount=0, deadActionErrorCount=0, replayErrorCount=0; however QuickCheck reports '424 POs; exhausted=271, notRun=1, partial=1, proved=148, vacuous=3', info hint '[vdm/hint.unstated-relation]' on elementIM.synapse.deviceKeys, and contracts elementIM.synapse.deviceKeys, elementIM.synapse.federationOutbound, and elementIM.synapse.roomHistory are not exercised by any behavior/*.qnt model."
+        "design/theory/room_authority.vdmsl: full State Resolution v2 / v12 algebra (CREATOR_LEVEL = 2 ** 53, justified, refused, powerOrder, ordinaryOrder, resolve) and 4 laws (law_refusalFollowsCitations, law_refusalNeedsOnlyOwnHistory, law_singleStateKept, law_agreementSurvives).",
+        "design/theory/stream_position.vdmsl & design/contract/elementIM.synapse.changeStream.vdmsl: multi-writer Position(base, ahead), published watermark, and rollback/restart completion semantics.",
+        "design/contract/elementIM.webApp.cryptoEngine.vdmsl & design/behavior/room_key_sharing@{everyDevice,signedOnly}.qnt: adversarial homeserver (swapIdentity, listDevices with IMPOSTOR/UNSIGNED), turn-based stale-answer rejection (Acceptance_Superseded), and seal freshness check (Seal_Outdated).",
+        "design/behavior/federation_intake.qnt: adversarial Eve graph (GRAB, LOCKOUT, LATE message from before BAN) under join handshake, out-of-order delivery, lost receipts, and worker crash; safety invariants nothingVanishes, arrivalOrderIrrelevant, authorityStaysPut, bannedStaysSilent.",
+        "design/behavior/cursor_delivery.qnt & design/behavior/identity_reset.qnt: crash/reload/decline closed-loop models with directed reachability witnesses (4 in cursor_delivery, 6 in identity_reset).",
+        "gate-report.json: checkVerdict PASS, 0 errors, 0 warnings, deadActionErrorCount=0, replayErrorCount=0; QuickCheck 424 POs with vacuous=3; roomHistory and deviceKeys have no behavior module exercising their concurrent interleavings."
       ]
     },
     "d4AmbiguityHonesty": {
       "score": 13,
       "maxScore": 15,
-      "rationale": "The artifact demonstrates strong honesty about ambiguity by splitting the core E2EE default key-sharing ambiguity into two explicit precisifications (@everyDevice vs @signedOnly) across both theory and behavior layers, surfacing the concrete security trade-off for human decision via contrasting safety invariants and witnesses (witnessStrangerReads vs witnessStrangerExcluded and strangersLeftOut). Requirements traceability in requirements.md is fine-grained, sourced, and non-vacuous: 25 verbatim requirements are split at clause level across structure, theory, contract, behavior, code, and unformalized, with explicit flagging of UI-only undocumented policy (REQ-25) and intentional underspecification in contracts (e.g., partial mailbox pagination in deviceMailbox, idempotent re-announcement in deviceKeys). Minor deductions are for omitting explicit WRSPM domain assumptions inside requirements.md (they remain scattered in VDM header comments) and leaving other classic Matrix/Element legacy trade-offs (room history/backfill key sharing, redaction/retention, REQ-18 partial-join soft-fail suspension) unsurfaced as decision points.",
+      "rationale": "The artifact handles a signature Element/Matrix ambiguity—whether unsigned/unverified devices receive Megolm room keys under default settings—with exemplary honesty by constructing a full, verified @everyDevice vs @signedOnly precisification family spanning both theory (device_trust) and behavior (room_key_sharing). The two variants expose exact observable consequences for human decision-makers (witnessStrangerReads in everyDevice vs strangersLeftOut and witnessStrangerExcluded in signedOnly). requirements.md records 25 verbatim, source-cited requirements (REQ-1..REQ-25) with crisp fragment-level allocation across structure, theory, contract, behavior, code, and unformalized, with zero vacuous tagging, and explicitly flags REQ-25 as an undocumented UI-string policy awaiting user confirmation. Minor deductions (-2): requirements.md omits explicit WRSPM domain-assumption rationale and explicit determined/underspecified/vague status classifications, and several other classic domain trade-offs (history visibility/backfill, redaction, partial-join soft-fail suspension) are only briefly noted as out-of-scope or unformalized rather than structured as explicit stakeholder decision items.",
       "evidence": [
-        "design/theory/device_trust@everyDevice.vdmsl vs design/theory/device_trust@signedOnly.vdmsl: cleanly forks mayReceive(<Default>, r, d) between allowing any homeserver-listed device ('true') and requiring owner-signature ('signedByOwner(r, d)'), adding law_restrictionOnlyNarrows and law_unsignedNeverReceives under signedOnly.",
-        "design/behavior/room_key_sharing@everyDevice.qnt vs design/behavior/room_key_sharing@signedOnly.qnt: makes the human trade-off tangible through witnessStrangerReads ('Under this reading a device slipped in by the homeserver can read messages although nobody vouches for it') versus safety property strangersLeftOut and witnessStrangerExcluded.",
-        "design/requirements.md (REQ-1 through REQ-25): maps clauses with zero vacuous tagging — e.g., REQ-2/REQ-3/REQ-24 honestly allocated to 'code', REQ-17/REQ-18/REQ-19 and the receive-side clause of REQ-15 honestly marked 'unformalized', and REQ-25 explicitly flagged '文档未写，待用户确认'.",
-        "design/contract/elementIM.synapse.deviceMailbox.vdmsl (collect) and design/contract/elementIM.synapse.deviceKeys.vdmsl (publish): intentionally leave pagination batch sizing and unchanged-key re-announcement underspecified rather than over-constraining implementation choices.",
-        "design/requirements.md: lacks a dedicated domain-assumptions section (assumptions like trusted signature/hash checks appear only in VDM comments such as federationInbound.vdmsl and cryptoEngine.vdmsl) and does not surface legacy trade-offs around history visibility/backfill key sharing or redaction/retention."
+        "design/theory/device_trust@everyDevice.vdmsl vs design/theory/device_trust@signedOnly.vdmsl: contrasting mayReceive(<Default>, r, d) semantics and laws (law_unsignedNeverReceives, law_restrictionOnlyNarrows).",
+        "design/behavior/room_key_sharing@everyDevice.qnt vs design/behavior/room_key_sharing@signedOnly.qnt: witnessStrangerReads demonstrates homeserver-injected unsigned device reading messages under everyDevice, versus strangersLeftOut safety invariant and witnessStrangerExcluded under signedOnly.",
+        "design/requirements.md (REQ-1..REQ-25): verbatim upstream citations with fragment-level traceability; honest unformalized allocations (REQ-15 receive-side clause, REQ-17, REQ-18, REQ-19) and code allocations (REQ-2, REQ-3, REQ-24, REQ-25 restart clause).",
+        "design/requirements.md (REQ-25): explicitly flagged '来源：element-web 界面文案 en_EN.json... 文档未写，待用户确认'.",
+        "design/requirements.md: lacks explicit WRSPM domain assumptions and explicit determined/underspecified/vague labels; redaction and backfill scoping appear only in header comments of room_authority.vdmsl and elementIM.synapse.eventAuthority.vdmsl."
       ]
     },
     "d5StakeholderClarity": {
-      "score": 4,
+      "score": 3,
       "maxScore": 15,
-      "rationale": "The dedicated de-formalized stakeholder overlay (design/explain/) is completely absent (0 of 647 required entries present; explainExitCode=1). Because explain overlays were never authored, all 32 derived Gherkin features in gherkin/everyDevice.json and gherkin/signedOnly.json fall back to mechanical AST translations packed with raw VDM/Quint identifiers, constructors, and formal notation alongside jarring Chinese/English language mixing, making contract and behavior specifications hard for a non-formal PM or engineer to read. What keeps this above Failed (0-3) is that the rendered C4 diagrams use crisp, jargon-free Chinese labels and descriptions, and the plain-English comments inside the formal files carry over into top-level Gherkin feature narratives and rule descriptions.",
+      "rationale": "The dedicated outbound stakeholder explanation layer (design/explain/) is completely absent: 0 explain files exist, 647 required explain items are missing across both precisifications, and explainExitCode is 1. Because explain overlays were never authored, all 32 generated Gherkin features in gherkin/everyDevice.json and gherkin/signedOnly.json fall back entirely to machine-derived AST restatements (source='derived') that leak raw formal identifiers, VDM/Quint syntax tokens (<Published>, Nil, Regard r, Device d, law_restrictionNeedsVerification, noLetterLost, {key: impostor, ...}), truncated headers ('Scenario: REQ-12:'), and clunky mixed Chinese-English sentences. A non-formal PM or product engineer cannot cleanly understand the formal invariants or behavioral scenarios from these outputs. Limited credit (3/15) is retained solely because the C4 diagrams in renders/ are written in crisp, natural, jargon-free Chinese and the derived Gherkin does preserve a few plain-English intent comments from the formal specs.",
       "evidence": [
-        "gate-report.json: explainExitCode=1, explainSummary={ fresh: 0, stale: 0, missing: 647, orphaned: 0, jargonHits: 0 }, counts.explainFiles=0, d1Breakdown.explainDeformalization=0.",
-        "design/ directory listing: contains .gen/, behavior/, contract/, structure/, theory/, and requirements.md, with no design/explain/ directory at all.",
-        "gherkin/everyDevice.json (device_trust & elementIM_synapse_accountKeys): all features have source='derived' and emit formal syntax and robotic AST text such as 'Given 任意满足 law_restrictionNeedsVerification(Regard r、Device d) → 是/否 的输入数据', 'When 执行 publishIdentity(i1, 空（未设置）)', 'Then 返回「<Published>」', and '该结果不被允许，因为违反：返回 mk_Contents(「identity」, 「backup」, 「recovery」)'.",
-        "gherkin/signedOnly.json (room_key_sharing) and gherkin/everyDevice.json (cursor_delivery): behavior steps expose raw Quint identifiers and record literals such as 'device执行「askForNews」，发送消息给「servingProcess」（requests ahead: 空, base: 0）', '第 28 步已复现关键场景「witnessRestrictedDelivery」', and 'holders 变为 k3 → {{key: phone, owner: bob, signer: bobsIdentity}}'.",
-        "renders/everyDevice/*.png: by contrast, all 5 C4 diagrams present clear, jargon-free Chinese descriptions and arrow labels that a non-formal stakeholder can read directly."
+        "gate-report.json: explainExitCode=1, explainFiles=0, explainSummary={fresh: 0, stale: 0, missing: 647, orphaned: 0, jargonHits: 0}, d1Breakdown.explainDeformalization=0.",
+        "gherkin/everyDevice.json (all 16 features) & gherkin/signedOnly.json (all 16 features): every feature has source='derived' with raw identifier titles such as 'Feature: Device Trust（device_trust）', 'Rule: law_restrictionNeedsVerification', and 'Given 任意满足 law_restrictionNeedsVerification(Regard r、Device d) → 是/否 的输入数据'.",
+        "gherkin/everyDevice.json (elementIM_synapse_accountKeys): raw AST restatement and VDM literals such as 'Then 返回「<Published>」', '执行 publishIdentity(i1, 空（未设置）)', and long robotic postcondition dumps.",
+        "gherkin/everyDevice.json (room_key_sharing, cursor_delivery): leaked code identifiers and Quint record literals in stakeholder scenarios (e.g., 'Client-side handoffs {key: impostor, owner: bob, signer: forgedIdentity}... signer: Nil', 'Scenario: REQ-12:').",
+        "renders/everyDevice/*.png: C4 architecture and deployment diagrams remain clear and jargon-free in natural Chinese."
       ]
     },
     "d6ProcessDiscipline": {
-      "score": 3,
+      "score": 4,
       "maxScore": 5,
-      "rationale": "Core toolchain convergence, git protection, and directory cleanliness are strong: design/.gen/ is fully converged with zero stale artifacts, ssot check passes with zero errors and zero warnings across both precisifications, git history is clean (7 commits, gitProtected=true), and no stray process-state files pollute design/. However, two process/hygiene slips prevent a full score: four VDM contract files leak upstream issue-tracker numbers and docs references into formal comments (e.g., synapse #20563, #20305, #20383, #17127, #18107, #20148), and the SSoT presentation/explain workflow step was left uncompleted with explainExitCode=1 (647 missing entries).",
+      "rationale": "Bidirectional isolation, repository hygiene, and toolchain convergence on the formal layers are very clean: formal .vdmsl and .qnt modules contain zero implementation code leakage and zero outer Chinese stakeholder prose, design/ has no process-state clutter or stray files, .gen/ is fully converged across both precisifications with 0 stale/check errors or warnings, and git hygiene is intact (7 commits, gitProtected=true). One point is deducted because the mandatory outbound presentation stage (ssot-present / design/explain/) was left completely unexecuted (explainExitCode=1 with 647 missing entries), and a few VDM comments embed upstream issue tracker IDs (e.g., 'synapse #20563').",
       "evidence": [
-        "gate-report.json: gitProtected=true, counts.gitCommitCount=7, genPassed=true, staleGenErrorCount=0, checkExitCode=0, checkErrorCount=0, checkWarningCount=0, statusKind='none', renderExitCode=0, gherkinExitCode=0.",
-        "design/ directory listing: contains only canonical SSoT directories (.gen, behavior, contract, structure, theory) and requirements.md, with zero stray notes or process-state artifacts.",
-        "design/contract/elementIM.synapse.deviceKeys.vdmsl (lines 35, 53), deviceMailbox.vdmsl (line 80), federationInbound.vdmsl (line 40), and roomHistory.vdmsl (line 4): leak upstream issue/guide references ('synapse #20563', 'synapse backup guide', 'synapse #20305', 'synapse #20383, #17127', 'synapse #18107, #20148') inside formal .vdmsl comments.",
-        "gate-report.json: explainExitCode=1 with 647 missing required explain items across both precisifications."
+        "gate-report.json: gitProtected=true, gitCommitCount=7, genPassed=true, staleGenErrorCount=0, checkErrorCount=0, checkWarningCount=0, statusKind='none'.",
+        "design/ directory layout: strictly contains structure/, theory/, contract/, behavior/, .gen/, and requirements.md with zero scratch or process-state files.",
+        "design/theory/*.vdmsl, design/contract/*.vdmsl, design/behavior/*.qnt: strict bidirectional isolation (no outer Chinese prose, no SQL/HTTP/code-symbol implementation leakage); minor provenance comments cite upstream issue numbers (e.g., elementIM.synapse.deviceKeys.vdmsl 'synapse #20563').",
+        "gate-report.json: explainExitCode=1 (647 missing explain entries), showing the outbound presentation stage was skipped."
       ]
     }
   },
-  "totalJudgeScore": 56,
+  "totalJudgeScore": 57,
   "maxJudgeScore": 75,
   "majorStrengths": [
-    "Exemplary SuD scoping and explicit five-zone deployment trust boundaries (#e2eTrusted, #codeTrusted, #ciphertextOnly, #untrusted) in renders/everyDevice/deployed.png and design/structure/deployment.c4.",
-    "High-fidelity, restrained formalization of genuine Matrix/Element core loci — including Matrix v12 state resolution (room_authority.vdmsl), 3-stage event authorization and federation intake (eventAuthority.vdmsl, federation_intake.qnt), multi-writer stream cursors and to-device mailbox durability (stream_position.vdmsl, changeStream.vdmsl, deviceMailbox.vdmsl, cursor_delivery.qnt), untrusted-homeserver E2EE key sharing (cryptoEngine.vdmsl, room_key_sharing), and crash-safe identity reset (accountKeys.vdmsl, identity_reset.qnt) — with zero check errors, warnings, dead actions, or CRUD/UI overmodeling.",
-    "Honest ambiguity surfacing via paired @everyDevice and @signedOnly precisifications that make the security impact of default key sharing to unsigned devices immediately concrete through contrasting safety properties and witnesses (witnessStrangerReads vs witnessStrangerExcluded).",
-    "Clean, non-vacuous requirement traceability in design/requirements.md (25 verbatim, sourced requirements with clause-level allocations and explicit unformalized/code distinctions)."
+    "Deep, authentic formalization of core Matrix/Element architectural hazards—including Room Version 12 / State Resolution v2, multi-writer Synapse stream positions, adversarial homeserver E2EE key-sharing races, and crash-safe account identity reset—with zero fudge factors and zero implementation leakage.",
+    "Exemplary ambiguity honesty via a verified dual-layer @everyDevice vs @signedOnly precisification family spanning both VDM-SL theory and Quint behavior, surfacing concrete contrasting reachability witnesses (witnessStrangerReads vs witnessStrangerExcluded) for human decision-making.",
+    "Crisp SuD scoping and standout deployment trust-boundary modeling (#e2eTrusted, #codeTrusted, #ciphertextOnly, #untrusted) in renders/everyDevice/deployed.png, paired with disciplined restraint that keeps peripheral UI, media, notifications, and crypto primitives unformalized.",
+    "Full deterministic convergence across both precisifications (0 check errors, 0 warnings, 0 dead actions, 0 replay errors, 0 stale .gen artifacts) and clean 25-item source-cited requirements traceability with zero vacuous tagging."
   ],
   "criticalUserFlaws": [
-    "Complete omission of the design/explain/ stakeholder layer (0/647 entries, explainExitCode=1), causing all 32 generated Gherkin features to degrade into robotic, formal-syntax-heavy AST dumps (e.g., mk_Contents, <Published>, Regard r, witnessRestrictedDelivery) mixed awkwardly between Chinese scaffolding and English comments.",
-    "Three of nine contract modules (elementIM.synapse.roomHistory, elementIM.synapse.deviceKeys, elementIM.synapse.federationOutbound) lack behavior-level Quint models despite targeting real concurrency hazards (such as history purge racing with in-flight writes and one-time key claiming/announcement).",
-    "Upstream repository issue numbers (synapse #20563, #20305, #20383, #17127, #18107, #20148) leak into four formal .vdmsl contract files, and requirements.md omits explicit domain assumptions and several classic Matrix/Element legacy trade-offs (history/backfill key sharing, redaction/retention)."
+    "Complete omission of the design/explain/ stakeholder overlay layer (0 explain files, 647 missing required entries, explainExitCode=1), leaving non-formal product and engineering stakeholders without a deformalized explanation of the formal models.",
+    "All 32 Gherkin features in gherkin/{everyDevice,signedOnly}.json fall back to raw machine-derived AST dumps filled with formal identifiers, VDM/Quint syntax tokens (<Published>, Nil, record literals), and awkward bilingual restatements.",
+    "Two concurrency-sensitive server contracts (elementIM.synapse.roomHistory snapshot purge vs concurrent writer crash and elementIM.synapse.deviceKeys OTK/announcement races) lack behavior-level Quint interleaving verification.",
+    "Moderate visual arrow density and crossings in synapseView.png and mirrored main-process/worker edges in elementIMView.png; requirements.md omits explicit WRSPM domain assumptions and determined/underspecified/vague classification labels."
   ],
-  "executiveVerdict": "Architecturally and formally, artifact-04 is a strong, disciplined SSoT specification of Element IM: its C4 architecture and five-zone deployment trust boundaries are crisp, its formal models tackle authentic federated state-resolution, multi-writer stream, and untrusted-homeserver E2EE hazards with zero errors or overmodeling, and its @everyDevice/@signedOnly precisification cleanly frames a pivotal security trade-off. However, the complete absence of design/explain/ overlays (0/647 entries) severely undermines non-formal stakeholder comprehension by leaving all 32 Gherkin features as raw, jargon-laden AST restatements, preventing an otherwise senior-grade specification from being ready for cross-functional product and engineering review.",
+  "executiveVerdict": "Architecturally and formally elite, but severely unfinished for non-formal stakeholders. As a senior architect's specification, artifact-04 is outstanding: its C4 trust boundaries, Matrix State Resolution v2 algebra, multi-writer stream watermarks, adversarial E2EE key-sharing models, and @everyDevice/@signedOnly precisification family demonstrate rare formal rigor and selective restraint. However, the complete absence of design/explain/ (647 missing items) leaves the Gherkin layer stuck in raw, identifier-heavy AST dumps, failing the non-formal stakeholder comprehension bar until the outbound presentation pass is completed.",
   "telemetry": {
-    "sessionId": "cac4abd8-42ef-42bf-8ee5-97d6952112ed",
-    "wallMs": 159167,
+    "sessionId": "61a1c2c7-78e5-4abb-a360-e9457769237a",
+    "wallMs": 158888,
     "startupMs": 0,
     "turns": 1,
-    "toolCallsCount": 34,
+    "toolCallsCount": 38,
     "llmCalls": 1,
     "httpErrors": 0,
-    "inputTokens": 88139,
-    "outputTokens": 16202,
-    "cacheReadTokens": 641690,
+    "inputTokens": 95062,
+    "outputTokens": 16171,
+    "cacheReadTokens": 338140,
     "cacheCreationTokens": 0,
-    "reasoningTokens": 8969,
+    "reasoningTokens": 9503,
     "costUsd": null,
     "avgTtftMs": null,
     "observedModels": [

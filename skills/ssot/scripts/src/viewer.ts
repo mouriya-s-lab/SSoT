@@ -1593,7 +1593,13 @@ function coordinatorJs(locale: Locale): string {
       }
       return null;
     };
-    const hasDrillFor = (node) => Boolean(node.drillViewId && byId.has(node.drillViewId));
+    const drillViewsFor = (node) => {
+      const elMeta = wb && wb.elements ? wb.elements[node.elementFqn] : null;
+      const ownViews = ((elMeta && elMeta.ownViews) || []).filter((v) => byId.has(v.id));
+      if (ownViews.length > 0 || !node.drillViewId || !byId.has(node.drillViewId)) return ownViews;
+      return [{ id: node.drillViewId, title: byId.get(node.drillViewId).title }];
+    };
+    const hasDrillFor = (node) => drillViewsFor(node).length > 0;
     const hasIssueFor = (node) => {
       const v = node.verification;
       return Boolean(v && (v.poFailed > 0 || (v.poPartial || 0) > 0 || v.wiringViolationCount > 0 || v.diagnosticErrorCount > 0 || v.diagnosticWarningCount > 0 || v.status === "violation" || v.status === "warning"));
@@ -1664,9 +1670,7 @@ function coordinatorJs(locale: Locale): string {
             const outC = outCounts.get(n.id) || 0;
             const connText = "${jsDouble(t.inbound)} " + inC + " / ${jsDouble(t.outbound)} " + outC;
             const homeDiagram = !n.drillViewId && n.elementFqn && n.primaryOpenId ? byId.get(n.primaryOpenId) : null;
-            const elMeta = wb && wb.elements ? wb.elements[n.elementFqn] : null;
-            const ownViews = ((elMeta && elMeta.ownViews) || []).filter((v) => byId.has(v.id));
-            const drillViews = ownViews.length > 0 || !hasDrillFor(n) ? ownViews : [{ id: n.drillViewId, title: byId.get(n.drillViewId).title }];
+            const drillViews = drillViewsFor(n);
             const contractId = contractDiagramFor(n);
             const actions = [];
             if (homeDiagram && homeDiagram.kind === "view") {

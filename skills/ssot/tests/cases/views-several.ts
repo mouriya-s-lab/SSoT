@@ -161,6 +161,10 @@ async function browse(ok: Check, html: string): Promise<void> {
     ok(cards.join() === "cAlpha,cBeta", `手机卡片应列出元素的每张视图：${cards.join()}`);
     const home = await phone.locator('#mobile-card-list [data-mcard-node="host.cfg"] [data-mcard-drill]').evaluateAll((els) => els.map((el) => el.getAttribute("data-mcard-drill")));
     ok(home.join() === "hostView", `手机卡片里的图外元素应打开所在视图：${home.join()}`);
+    await phone.click('[data-mcard-filter="drill"]');
+    const drillListed = await phone.locator('#mobile-card-list [data-mcard-node="shop.c"]').count();
+    ok(drillListed === 1, `筛选“有下钻”后，只有视图按钮的参照卡片仍应列出：${drillListed}`);
+    await phone.click('[data-mcard-filter="all"]');
   } finally {
     await phone.close();
   }

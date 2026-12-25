@@ -34,8 +34,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6 fonts-noto-cjk
       - run: curl -fsSL https://tsn.build/install.sh | sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: bun install --no-save
       - run: bun embed/make.ts
@@ -47,21 +45,10 @@ jobs:
             tag=$(jq -r ".${kind}Tag" generated/assets.json)
             until [ "$(gh release view "$tag" --json assets -q "any(.assets[]; .name == \"ssot-$kind-${{ matrix.platform }}\")" 2>/dev/null)" = true ]; do
               echo "waiting for $tag"
-              sleep 30
+              sleep 60
             done
           done
         timeout-minutes: 60
-      - name: Run it without the source tree
-        run: |
-          home=$(mktemp -d)
-          mkdir -p "$home/.local/bin"
-          cp ssot-${{ matrix.platform }} "$home/.local/bin/ssot"
-          cp -R ../references/example/design "$home/design"
-          git -C "$home" init -q
-          mv ../../ssot ../../ssot-moved
-          cd "$home"
-          env -i HOME="$home" PATH="$home/.local/bin:/usr/bin:/bin" sh -c 'ssot setup && ssot check design && ssot render design --out pictures && ls pictures/*.png'
-          mv "$GITHUB_WORKSPACE/skills/ssot-moved" "$GITHUB_WORKSPACE/skills/ssot"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}

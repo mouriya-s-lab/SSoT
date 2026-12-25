@@ -163,6 +163,7 @@ const IO_TASKS: ReadonlySet<string> = new Set([
 ]);
 const BROWSER_TASKS: ReadonlySet<string> = new Set([
   "serve-viewer",
+  "views-several",
   "req-render-refs",
   "thex-board",
   "gherkin",

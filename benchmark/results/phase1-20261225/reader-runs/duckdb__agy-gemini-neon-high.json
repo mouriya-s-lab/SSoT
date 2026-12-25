@@ -1,0 +1,59 @@
+{
+  "targetId": "duckdb",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "leakedTerms": [],
+  "matchedCoreLoci": [
+    "mvcc",
+    "transaction",
+    "catalog",
+    "wal",
+    "checkpoint",
+    "storage",
+    "ducklake",
+    "snapshot",
+    "attach"
+  ],
+  "rejectedPeripheralNoise": [
+    "planner",
+    "vectorized",
+    "csv",
+    "binding"
+  ],
+  "matchedLegacyAmbiguities": [
+    "checkpoint",
+    "gc",
+    "catalog",
+    "wal",
+    "recovery"
+  ],
+  "deterministicFirewallScore": 87.38,
+  "judgeScore": null,
+  "totalScore": 87.38,
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reader-raw/duckdb__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "622a2113-55ad-4de7-9289-e30f5e675d61",
+    "wallMs": 298272,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 42,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 117736,
+    "outputTokens": 23822,
+    "cacheReadTokens": 1014330,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 7467,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "targetId": "duckdb",
+  "candidateId": "dim-opus-5-6-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "leakedTerms": [],
+  "matchedCoreLoci": [
+    "transaction",
+    "catalog",
+    "checkpoint",
+    "storage",
+    "ducklake",
+    "snapshot",
+    "attach"
+  ],
+  "rejectedPeripheralNoise": [
+    "vectorized",
+    "csv",
+    "cli"
+  ],
+  "matchedLegacyAmbiguities": [
+    "checkpoint",
+    "catalog",
+    "recovery"
+  ],
+  "deterministicFirewallScore": 73.65,
+  "judgeScore": null,
+  "totalScore": 73.65,
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reader-raw/duckdb__dim-opus-5-6-high.md",
+  "telemetry": {
+    "sessionId": "99de1ba2-9245-4314-bfca-b51d9c86f0de",
+    "wallMs": 223589,
+    "startupMs": 126,
+    "turns": 1,
+    "toolCallsCount": 24,
+    "llmCalls": 10,
+    "httpErrors": 0,
+    "inputTokens": 22,
+    "outputTokens": 21682,
+    "cacheReadTokens": 1000863,
+    "cacheCreationTokens": 161642,
+    "reasoningTokens": 0,
+    "costUsd": 1.442111,
+    "avgTtftMs": 4508.4,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

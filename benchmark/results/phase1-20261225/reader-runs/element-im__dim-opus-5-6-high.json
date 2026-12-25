@@ -1,0 +1,57 @@
+{
+  "targetId": "element-im",
+  "candidateId": "dim-opus-5-6-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "leakedTerms": [],
+  "matchedCoreLoci": [
+    "state resolution",
+    "federation",
+    "auth",
+    "device",
+    "sync",
+    "room"
+  ],
+  "rejectedPeripheralNoise": [
+    "css",
+    "theme",
+    "i18n",
+    "notification",
+    "admin",
+    "metrics"
+  ],
+  "matchedLegacyAmbiguities": [
+    "history",
+    "federation",
+    "redaction",
+    "retention"
+  ],
+  "deterministicFirewallScore": 74.57,
+  "judgeScore": null,
+  "totalScore": 74.57,
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reader-raw/element-im__dim-opus-5-6-high.md",
+  "telemetry": {
+    "sessionId": "057f4f7d-b535-49aa-acd6-1b8c8ad3fac5",
+    "wallMs": 223274,
+    "startupMs": 115,
+    "turns": 1,
+    "toolCallsCount": 32,
+    "llmCalls": 11,
+    "httpErrors": 0,
+    "inputTokens": 24,
+    "outputTokens": 25242,
+    "cacheReadTokens": 1396688,
+    "cacheCreationTokens": 214852,
+    "reasoningTokens": 0,
+    "costUsd": 1.858533,
+    "avgTtftMs": 5036.7,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

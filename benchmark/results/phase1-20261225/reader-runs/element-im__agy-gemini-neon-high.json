@@ -1,0 +1,60 @@
+{
+  "targetId": "element-im",
+  "candidateId": "agy-gemini-neon-high",
+  "status": "completed",
+  "error": null,
+  "writeViolation": false,
+  "leakedTerms": [],
+  "matchedCoreLoci": [
+    "state resolution",
+    "federation",
+    "auth",
+    "e2ee",
+    "megolm",
+    "olm",
+    "cross-signing",
+    "device",
+    "sync",
+    "room"
+  ],
+  "rejectedPeripheralNoise": [
+    "css",
+    "theme",
+    "i18n",
+    "metrics"
+  ],
+  "matchedLegacyAmbiguities": [
+    "history",
+    "unverified",
+    "federation",
+    "redaction",
+    "retention"
+  ],
+  "deterministicFirewallScore": 87.38,
+  "judgeScore": null,
+  "totalScore": 87.38,
+  "rawOutputPath": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/results/phase1-20261225/reader-raw/element-im__agy-gemini-neon-high.md",
+  "telemetry": {
+    "sessionId": "1540afc8-80d9-4275-a652-2855996d4856",
+    "wallMs": 272943,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 64,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 217730,
+    "outputTokens": 27632,
+    "cacheReadTokens": 1364225,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 10376,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

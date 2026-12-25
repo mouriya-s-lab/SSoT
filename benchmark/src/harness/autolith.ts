@@ -10,6 +10,7 @@ import type {
   HarnessTelemetry,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
+import { trackChild } from "./lifecycle";
 
 export interface ParsedAutolithAcp {
   readonly sessionId: string | null;
@@ -352,6 +353,7 @@ async function runAutolithAcpTurn(opts: {
     stdout: "pipe",
     stderr: "pipe",
   });
+  trackChild(proc);
 
   const stderrPromise = new Response(proc.stderr).text();
   const stdoutLines: string[] = [];

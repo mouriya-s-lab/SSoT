@@ -10,6 +10,7 @@ import type {
   HarnessTelemetry,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
+import { trackChild } from "./lifecycle";
 
 interface ParsedDimEvents {
   readonly sessionId: string | null;
@@ -106,6 +107,7 @@ async function runSubprocess(opts: {
   readonly env: Record<string, string>;
   readonly stdinText?: string;
   readonly timeoutMs: number;
+  readonly stopOnShutdown?: true;
 }): Promise<SubprocessOutcome> {
   const proc = Bun.spawn([...opts.cmd], {
     cwd: opts.cwd,
@@ -114,6 +116,9 @@ async function runSubprocess(opts: {
     stdout: "pipe",
     stderr: "pipe",
   });
+  if (opts.stopOnShutdown) {
+    trackChild(proc);
+  }
 
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | null = null;
@@ -522,6 +527,7 @@ export const dimHarnessAdapter: HarnessAdapter = {
         env,
         stdinText: req.prompt,
         timeoutMs: Math.max(1, req.timeoutSec) * 1000,
+        stopOnShutdown: true,
       });
 
       if (execRes.stderr.trim().length > 0) {

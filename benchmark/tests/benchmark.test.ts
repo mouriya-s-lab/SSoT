@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { evaluateSSoTDesign } from "../src/gates/ssot-gate";
@@ -39,6 +48,7 @@ import type {
   TargetsConfig,
 } from "../src/types";
 import { captureSkillVersion, diffSkillVersions } from "../src/versioning/skill-version";
+import { prepareBlindBundle } from "../src/workflows/cross-eval";
 import { scoreReviewerResponse } from "../src/workflows/reviewer-bench";
 
 const BENCHMARK_ROOT = resolve(import.meta.dir, "..");
@@ -131,6 +141,79 @@ function initTempGitCopy(srcDir: string, prefix: string): { readonly root: strin
   Bun.spawnSync(["git", "-C", designDir, "commit", "-q", "-m", "initial"]);
   return { root, designDir };
 }
+
+describe("prepareBlindBundle", () => {
+  const target = TARGETS_CONFIG.targets[0]!;
+
+  function sampleRun(root: string): MainRunRecord {
+    const runId = "b1__duckdb__dim-opus-5-6-high";
+    const workspaceDir = join(root, "workspaces", runId);
+    return {
+      schemaVersion: 1,
+      track: "main",
+      runId,
+      batchId: "b1",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      finishedAt: "2026-01-01T01:00:00.000Z",
+      targetId: target.id,
+      targetCommits: {},
+      candidateId: "dim-opus-5-6-high",
+      candidateLabel: "Claude Opus 5.6 (High) @ dim",
+      harness: "dim",
+      modelId: "anthropic/claude-opus-5-6",
+      effort: "high",
+      status: "completed",
+      error: null,
+      workspaceDir,
+      designDir: join(workspaceDir, "design"),
+      artifactDir: join(root, "artifacts", runId),
+      telemetry: sampleTelemetry(),
+      gate: {
+        ...sampleGate(25),
+        explainOutputSnippet: `${join(workspaceDir, "design")} ${join(root, "workspaces")}/b1\n...`,
+      },
+    };
+  }
+
+  test("strips producer paths from gherkin and truncated gate output", () => {
+    const root = mkdtempSync(join(tmpdir(), "ssot-blind-"));
+    try {
+      const run = sampleRun(root);
+      mkdirSync(join(run.artifactDir, "design"), { recursive: true });
+      mkdirSync(join(run.artifactDir, "gherkin"), { recursive: true });
+      writeFileSync(join(run.artifactDir, "design", "requirements.md"), "- REQ-1 keep data\n");
+      writeFileSync(
+        join(run.artifactDir, "gherkin", "default.json"),
+        JSON.stringify({ designDir: run.designDir }),
+      );
+      const bundleDir = join(root, "bundle");
+      expect(prepareBlindBundle(run, target, "artifact-01", bundleDir, run.artifactDir)).not.toBeNull();
+      expect(JSON.parse(readFileSync(join(bundleDir, "gherkin", "default.json"), "utf8"))).toEqual({
+        designDir: "artifact-01",
+      });
+      expect(readFileSync(join(bundleDir, "gate-report.json"), "utf8")).not.toContain(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses a design that names its producer", () => {
+    const root = mkdtempSync(join(tmpdir(), "ssot-blind-"));
+    try {
+      const run = sampleRun(root);
+      mkdirSync(join(run.artifactDir, "design"), { recursive: true });
+      writeFileSync(
+        join(run.artifactDir, "design", "requirements.md"),
+        "written by claude-opus-5-6\n",
+      );
+      expect(() =>
+        prepareBlindBundle(run, target, "artifact-01", join(root, "bundle"), run.artifactDir),
+      ).toThrow("design/requirements.md");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("parseJudgeJson", () => {
   test("parses fenced JSON and computes totalJudgeScore", () => {
@@ -1031,12 +1114,10 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
     for (const c of matrix.candidates) {
       expect(c.modelFamily).toBe("claude-sonnet-5-6");
       expect(["low", "high"]).toContain(c.effort);
-      if (c.harness.kind === "claude-code") {
-        expect(c.harness.useLoggedInAuth).toBe(true);
-        expect(c.harness.strictDefaultCli).toBe(true);
-      } else if (c.harness.kind === "dim" || c.harness.kind === "omp" || c.harness.kind === "autolith") {
-        expect(c.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
+      if (c.harness.kind === "agy") {
+        throw new Error(`${c.id} bypasses the gateway`);
       }
+      expect(c.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
     }
   });
 });

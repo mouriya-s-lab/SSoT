@@ -55,10 +55,17 @@ export interface AgyHarnessConfig {
 export interface ClaudeCodeHarnessConfig {
   readonly kind: "claude-code";
   readonly claudeBin: string;
+  readonly gatewayUrl: string;
+  readonly gatewayTokenFile: string;
   readonly modelId: string;
   readonly effort: EffortLevel;
   readonly strictDefaultCli: true;
-  readonly useLoggedInAuth: true;
+}
+
+export interface MachineInfo {
+  readonly hostname: string;
+  readonly platform: string;
+  readonly arch: string;
 }
 
 export interface OmpHarnessConfig {
@@ -323,6 +330,7 @@ export interface MainRunRecord {
   readonly skillVersion?: SkillVersionSnapshot;
   readonly startedAt: string;
   readonly finishedAt: string;
+  readonly machine?: MachineInfo;
   readonly targetId: TargetId;
   readonly targetCommits: Record<string, string>;
   readonly candidateId: string;

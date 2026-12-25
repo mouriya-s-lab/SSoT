@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { evaluateSSoTDesign } from "./gates/ssot-gate";
 import { runWithHarness } from "./harness/adapter";
+import { installShutdownHandlers } from "./harness/lifecycle";
 import {
   archiveBatchResults,
   compareArchiveEntries,
@@ -579,6 +580,7 @@ export async function main(argv: readonly string[]): Promise<void> {
 }
 
 if (import.meta.main) {
+  installShutdownHandlers();
   main(process.argv.slice(2)).catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: ${msg}`);

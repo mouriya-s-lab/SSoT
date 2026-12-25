@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { evaluateSSoTDesign } from "../gates/ssot-gate";
 import { runWithHarness } from "../harness/adapter";
@@ -259,6 +260,7 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       skillVersion: opts.skillVersion,
       startedAt,
       finishedAt: new Date().toISOString(),
+      machine: { hostname: hostname(), platform: process.platform, arch: process.arch },
       targetId: target.id,
       targetCommits,
       candidateId: candidate.id,

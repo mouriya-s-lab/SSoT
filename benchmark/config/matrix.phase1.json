@@ -18,7 +18,7 @@
       "notes": "Routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with adaptive thinking and effort=high.",
       "harness": {
         "kind": "dim",
-        "dimBin": "/opt/homebrew/bin/dim",
+        "dimBin": "dim",
         "gatewayUrl": "http://127.0.0.1:4000",
         "gatewayTokenFile": "~/.omp/auth-gateway.token",
         "apiFormat": "anthropic",
@@ -38,7 +38,7 @@
       "notes": "Default agy CLI invocation with zero prompt, skill, or settings overrides.",
       "harness": {
         "kind": "agy",
-        "agyBin": "/Users/mouriya/.local/bin/agy",
+        "agyBin": "agy",
         "modelId": "gemini-4-neon-high",
         "effort": "high",
         "strictDefaultCli": true

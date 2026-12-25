@@ -3,6 +3,7 @@ import { agyHarnessAdapter } from "./agy";
 import { autolithHarnessAdapter } from "./autolith";
 import { claudeCodeHarnessAdapter } from "./claude-code";
 import { dimHarnessAdapter } from "./dim";
+import { trackRun } from "./lifecycle";
 import { ompHarnessAdapter } from "./omp";
 
 export interface HarnessAdapter {
@@ -32,5 +33,5 @@ export function getHarnessAdapter(kind: HarnessKind): HarnessAdapter {
 }
 
 export function runWithHarness(req: HarnessRunRequest): Promise<HarnessRunResult> {
-  return getHarnessAdapter(req.candidate.harness.kind).run(req);
+  return trackRun(getHarnessAdapter(req.candidate.harness.kind).run(req));
 }

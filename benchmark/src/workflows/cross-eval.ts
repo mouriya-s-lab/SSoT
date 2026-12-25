@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { runWithHarness } from "../harness/adapter";
 import { buildCrossJudgePrompt } from "../prompts/cross-judge";
 import { appendLedger, saveBatchArtifact } from "../records/store";
@@ -75,6 +75,45 @@ function deterministicBlindOrderKey(run: MainRunRecord, batchId: string): string
   return `${run.targetId}:${digest}`;
 }
 
+function producerTokens(run: MainRunRecord): readonly string[] {
+  return [
+    run.designDir,
+    run.workspaceDir,
+    run.artifactDir,
+    dirname(run.workspaceDir),
+    dirname(run.artifactDir),
+    run.runId,
+    run.candidateId,
+    run.candidateLabel,
+    run.modelId,
+    basename(run.modelId),
+  ];
+}
+
+function redactProducer(text: string, run: MainRunRecord, artifactAnonId: string): string {
+  let cleaned = text;
+  for (const token of producerTokens(run)) {
+    cleaned = cleaned.split(token).join(artifactAnonId);
+  }
+  return cleaned;
+}
+
+function assertBundleIsBlind(bundleDir: string, run: MainRunRecord): void {
+  const tokens = producerTokens(run);
+  const leaks: string[] = [];
+  for (const entry of readdirSync(bundleDir, { recursive: true, withFileTypes: true })) {
+    const fullPath = join(entry.parentPath, entry.name);
+    const relPath = relative(bundleDir, fullPath);
+    const content = entry.isFile() ? readFileSync(fullPath, "latin1") : "";
+    if (tokens.some((token) => relPath.includes(token) || content.includes(token))) {
+      leaks.push(relPath);
+    }
+  }
+  if (leaks.length > 0) {
+    throw new Error(`Blind bundle for ${run.runId} reveals its producer in: ${leaks.join(", ")}`);
+  }
+}
+
 function sanitizeGateReport(
   gate: SSoTGateReport | null,
   artifactAnonId: string,
@@ -87,22 +126,7 @@ function sanitizeGateReport(
       note: "SSoT gate report unavailable for this artifact.",
     };
   }
-  const redact = (text: string): string => {
-    const replacements = [
-      run.designDir,
-      run.workspaceDir,
-      run.artifactDir,
-      run.runId,
-      run.candidateId,
-      run.candidateLabel,
-      run.modelId,
-    ].filter((val) => val.length > 0);
-    let cleaned = text;
-    for (const token of replacements) {
-      cleaned = cleaned.split(token).join(artifactAnonId);
-    }
-    return cleaned;
-  };
+  const redact = (text: string): string => redactProducer(text, run, artifactAnonId);
 
   return {
     artifactAnonId,
@@ -167,13 +191,14 @@ function collectPngFiles(rendersDir: string): string[] {
   return pngs.sort();
 }
 
-function prepareBlindBundle(
+export function prepareBlindBundle(
   run: MainRunRecord,
   target: TargetSpec,
   artifactAnonId: string,
   bundleDir: string,
+  artifactDir: string,
 ): AnonymizedBundle | null {
-  const archivedDesign = join(run.artifactDir, "design");
+  const archivedDesign = join(artifactDir, "design");
   const sourceDesign = existsSync(archivedDesign) ? archivedDesign : run.designDir;
   if (!existsSync(sourceDesign)) {
     return null;
@@ -186,38 +211,23 @@ function prepareBlindBundle(
 
   copyDesignWithoutGit(sourceDesign, join(bundleDir, "design"));
 
-  const srcRenders = join(run.artifactDir, "renders");
+  const srcRenders = join(artifactDir, "renders");
   const destRenders = join(bundleDir, "renders");
   mkdirSync(destRenders, { recursive: true });
   if (existsSync(srcRenders)) {
     cpSync(srcRenders, destRenders, { recursive: true });
   }
 
-  const srcGherkin = join(run.artifactDir, "gherkin");
+  const srcGherkin = join(artifactDir, "gherkin");
   const destGherkin = join(bundleDir, "gherkin");
   mkdirSync(destGherkin, { recursive: true });
   if (existsSync(srcGherkin)) {
-    const replacements = [
-      run.designDir,
-      run.workspaceDir,
-      run.artifactDir,
-      run.runId,
-      run.candidateId,
-      run.candidateLabel,
-      run.modelId,
-    ].filter((val) => val.length > 0);
     for (const entry of readdirSync(srcGherkin)) {
-      const srcPath = join(srcGherkin, entry);
-      const destPath = join(destGherkin, entry);
-      if (entry.endsWith(".json")) {
-        let text = Bun.file(srcPath).size > 0 ? readFileSync(srcPath, "utf8") : "";
-        for (const token of replacements) {
-          text = text.split(token).join(artifactAnonId);
-        }
-        writeFileSync(destPath, text, "utf8");
-      } else {
-        cpSync(srcPath, destPath, { recursive: true });
-      }
+      writeFileSync(
+        join(destGherkin, entry),
+        redactProducer(readFileSync(join(srcGherkin, entry), "utf8"), run, artifactAnonId),
+        "utf8",
+      );
     }
   }
 
@@ -227,6 +237,8 @@ function prepareBlindBundle(
     JSON.stringify(sanitizedGate, null, 2) + "\n",
     "utf8",
   );
+
+  assertBundleIsBlind(bundleDir, run);
 
   const renderedPngPaths = collectPngFiles(destRenders);
 
@@ -330,7 +342,14 @@ export async function runCrossEvaluation(opts: CrossEvalOptions): Promise<JudgeR
     const indexLabel = String(bundles.length + 1).padStart(2, "0");
     const artifactAnonId = `artifact-${indexLabel}`;
     const bundleDir = join(blindRoot, artifactAnonId);
-    const prepared = prepareBlindBundle(run, target, artifactAnonId, bundleDir);
+    const localArtifactDir = join(opts.runsDir, opts.batchId, "artifacts", run.runId);
+    const prepared = prepareBlindBundle(
+      run,
+      target,
+      artifactAnonId,
+      bundleDir,
+      existsSync(localArtifactDir) ? localArtifactDir : run.artifactDir,
+    );
     if (!prepared) {
       continue;
     }

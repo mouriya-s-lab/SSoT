@@ -315,6 +315,7 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
           [
             "Candidate",
             "Status",
+            "Machine",
             "Final /100",
             "Peer /100",
             "D1 /25",
@@ -331,6 +332,7 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
             return [
               card.candidateLabel,
               run?.status ?? "unknown",
+              run?.machine?.hostname ?? "—",
               fmtNum(card.finalScore),
               fmtNum(card.peerFinalScore),
               fmtNum(card.d1GateScore),

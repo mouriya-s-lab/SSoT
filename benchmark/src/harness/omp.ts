@@ -11,6 +11,7 @@ import type {
   OmpHarnessConfig,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
+import { trackChild } from "./lifecycle";
 
 export interface ParsedOmpEvents {
   readonly sessionId: string | null;
@@ -369,6 +370,7 @@ export const ompHarnessAdapter: HarnessAdapter = {
         stdout: "pipe",
         stderr: "pipe",
       });
+      trackChild(proc);
 
       let timedOut = false;
       let killTimer: ReturnType<typeof setTimeout> | null = null;

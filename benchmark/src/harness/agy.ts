@@ -7,6 +7,7 @@ import type {
   HarnessTelemetry,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
+import { trackChild } from "./lifecycle";
 
 interface ParsedAgyStream {
   readonly sessionId: string | null;
@@ -305,6 +306,7 @@ export const agyHarnessAdapter: HarnessAdapter = {
       stdout: "pipe",
       stderr: "pipe",
     });
+    trackChild(proc);
 
     let timedOut = false;
     let killTimer: ReturnType<typeof setTimeout> | null = null;

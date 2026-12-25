@@ -2,12 +2,11 @@ import { FFIType, type Pointer, dlopen, ptr, suffix, toArrayBuffer } from "bun:f
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { C4DeploymentPlacement, C4Element, Structure } from "./compile/likec4";
-import { DATA, NotInstalled, SETUP_GUIDE } from "./install";
+import { DATA, NotInstalled, RELEASES, SETUP_GUIDE } from "./install";
 import type { Face, Rect } from "./render/route";
 import type { SceneDrawing } from "./viewer/static-scene";
 
 export const CRATE = join(import.meta.dir, "..", "..", "native");
-const RELEASES = "https://github.com/mouriya-s-lab/SSoT/releases/download";
 const libraryName = (arch: string): string => `ssot-native-${process.platform}-${arch}.${suffix}`;
 
 export type C4Reading =

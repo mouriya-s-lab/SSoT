@@ -1,46 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
-import { basename, delimiter, dirname, join } from "node:path";
+import { readFileSync, realpathSync, rmSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { cacheEnabled, cacheGet, cacheMemPut, cachePut, recordProfile, runInflight, waitInflight } from "../cache";
 import { assertNever } from "../diag";
-import { DATA, jdkTool, vdmClasspath } from "../install";
 import { stripVdmComments } from "../vdm-lex";
-
-const HELPERS = ["Vdm.java", "Explore.java", "Candidates.java"].map((name) => join(import.meta.dir, "..", "..", "java", name));
+import { vdmIdentity, vdmProgram } from "../vdm-program";
 
 export const DEADLINE_MS = 300_000;
-
-let classes: Promise<string> | null = null;
-
-async function compileHelper(): Promise<string> {
-  const classpath = vdmClasspath();
-  const hasher = new Bun.CryptoHasher("sha256");
-  for (const file of [...HELPERS, ...classpath.split(delimiter)]) hasher.update(await Bun.file(file).arrayBuffer());
-  const root = join(DATA, "vdm-classes");
-  const dir = join(root, hasher.digest("hex"));
-  if (existsSync(dir)) return dir;
-  const javac = jdkTool("javac");
-  mkdirSync(root, { recursive: true });
-  const build = mkdtempSync(join(root, ".build-"));
-  try {
-    const built = Bun.spawnSync([javac, "-cp", classpath, "-d", build, ...HELPERS], { stdout: "pipe", stderr: "pipe" });
-    if (built.exitCode !== 0) throw new Error(`javac failed to compile the VDM helper (exit ${built.exitCode}): ${built.stderr.toString().trim()}`);
-    try {
-      renameSync(build, dir);
-    } catch (e) {
-      if (!existsSync(dir)) throw e;
-    }
-    return dir;
-  } finally {
-    rmSync(build, { recursive: true, force: true });
-  }
-}
-
-const HELPER_HEAP = "-Xmx2g";
-
-export async function vdmClassesDir(): Promise<string> {
-  classes ??= compileHelper();
-  return classes;
-}
 
 const liveVdmPids = new Set<number>();
 
@@ -59,19 +24,12 @@ process.on("exit", () => {
 class VdmWorker {
   readonly proc: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">>;
   readonly pid: number;
-  readonly c2: boolean;
   alive = true;
   private chunks: string[] = [];
   private pending: { readonly resolve: (line: string) => void; readonly reject: (err: Error) => void } | null = null;
 
-  constructor(cp: string, processorCount?: number, extraEnv?: Record<string, string>, c2 = true) {
-    this.c2 = c2;
-    const procs = processorCount ?? (process.env.SSOT_VDM_LOW_THREADS === "1" ? 2 : null);
-    const tierArgs = c2 ? [] : ["-XX:TieredStopAtLevel=1"];
-    const jvmArgs = procs !== null
-      ? [HELPER_HEAP, "-Xms256m", "-XX:+UseSerialGC", ...tierArgs, `-XX:ActiveProcessorCount=${procs}`]
-      : [HELPER_HEAP, "-XX:+UseSerialGC", ...tierArgs];
-    this.proc = Bun.spawn([jdkTool("java"), ...jvmArgs, "-cp", cp, "Vdm", "server"], {
+  constructor(program: string, extraEnv?: Record<string, string>) {
+    this.proc = Bun.spawn([program, "-Dvdmj.evalcache=true", "server"], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "ignore",
@@ -119,7 +77,7 @@ class VdmWorker {
       const code = await this.proc.exited.catch(() => -1);
       const p = this.pending;
       this.pending = null;
-      if (p !== null) p.reject(new Error(`Vdm.java exited with code ${code}`));
+      if (p !== null) p.reject(new Error(`VDM program exited with code ${code}`));
     }
   }
 
@@ -129,11 +87,11 @@ class VdmWorker {
     killVdmGroup(this.pid);
     const p = this.pending;
     this.pending = null;
-    if (p !== null) p.reject(new Error("Vdm.java terminated"));
+    if (p !== null) p.reject(new Error("VDM program terminated"));
   }
 
   request(args: readonly string[], stdin: string | undefined, deadlineMs: number): Promise<HelperRun<string>> {
-    if (!this.alive) return Promise.reject(new Error("Vdm.java worker unavailable"));
+    if (!this.alive) return Promise.reject(new Error("VDM program worker unavailable"));
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -179,7 +137,6 @@ class VdmWorker {
 const idleWorkers: VdmWorker[] = [];
 const allWorkers = new Set<VdmWorker>();
 const workerWaiters: (() => void)[] = [];
-let creatingWorkers = 0;
 
 function maxVdmWorkers(): number {
   const env = Number(process.env.SSOT_VDM_WORKERS);
@@ -193,16 +150,10 @@ async function acquireWorker(): Promise<VdmWorker> {
       if (w.alive) return w;
       allWorkers.delete(w);
     }
-    if (allWorkers.size + creatingWorkers < maxVdmWorkers()) {
-      creatingWorkers++;
-      try {
-        const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
-        const w = new VdmWorker(cp);
-        allWorkers.add(w);
-        return w;
-      } finally {
-        creatingWorkers--;
-      }
+    if (allWorkers.size < maxVdmWorkers()) {
+      const w = new VdmWorker(vdmProgram());
+      allWorkers.add(w);
+      return w;
     }
     const { promise, resolve } = Promise.withResolvers<void>();
     workerWaiters.push(resolve);
@@ -414,7 +365,7 @@ function encodeBrokerResult(raw: string, args: readonly string[]): string | null
 }
 
 export async function startVdmBroker(socketPath: string, workerCount: number, cacheDir?: string | null): Promise<VdmBroker> {
-  const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
+  const program = vdmProgram();
   const extraEnv = cacheDir ? { SSOT_CACHE_DIR: cacheDir } : undefined;
   const idle: VdmWorker[] = [];
   const all = new Set<VdmWorker>();
@@ -425,7 +376,6 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
   const cmdStats = new Map<string, { count: number; ms: number; dedupHits: number }>();
   const slowCalls: { readonly cmd: string; readonly ms: number; readonly label: string }[] = [];
   const profileOn = process.env.SSOT_PROFILE === "1";
-  let creating = 0;
   let closed = false;
 
   const statOf = (cmd: string) => {
@@ -437,14 +387,14 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
     return s;
   };
 
-  const spawnOne = (c2: boolean): VdmWorker => {
-    const w = new VdmWorker(cp, c2 ? 2 : 1, extraEnv, c2);
+  const spawnOne = (): VdmWorker => {
+    const w = new VdmWorker(program, extraEnv);
     all.add(w);
     return w;
   };
 
   const eagerCount = Math.min(3, workerCount);
-  for (let i = 0; i < eagerCount; i++) idle.push(spawnOne(false));
+  for (let i = 0; i < eagerCount; i++) idle.push(spawnOne());
   const maxSlow = Math.max(1, workerCount - 1);
   let slowActive = 0;
   const workerAffinity = new Map<VdmWorker, string>();
@@ -471,15 +421,10 @@ export async function startVdmBroker(socketPath: string, workerCount: number, ca
           if (!fast) slowActive++;
           return w;
         }
-        if (all.size + creating < workerCount) {
-          creating++;
-          try {
-            const w = spawnOne(false);
-            if (!fast) slowActive++;
-            return w;
-          } finally {
-            creating--;
-          }
+        if (all.size < workerCount) {
+          const w = spawnOne();
+          if (!fast) slowActive++;
+          return w;
         }
       }
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -709,7 +654,7 @@ interface VdmCacheSpec {
   readonly normalized: readonly NormalizedVdmFile[] | null;
 }
 
-async function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: string | undefined): Promise<VdmCacheSpec | null> {
+function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: string | undefined): VdmCacheSpec | null {
   if (!cacheEnabled() || deadlineMs < DEADLINE_MS) return null;
   const cmd = args[0];
   if (cmd === undefined || !CACHEABLE_VDM_COMMANDS.has(cmd)) return null;
@@ -725,7 +670,7 @@ async function vdmCacheSpec(args: readonly string[], deadlineMs: number, stdin: 
   try {
     const hasher = new Bun.CryptoHasher("sha256");
     hasher.update(commentInvariant ? "vdm-ci-v1\0" : "vdm-v1\0");
-    hasher.update(basename(await vdmClassesDir()));
+    hasher.update(vdmIdentity());
     hasher.update("\0");
     hasher.update(cmd);
     hasher.update("\0");
@@ -892,7 +837,7 @@ function decodeVdmCache<T>(raw: string, spec: VdmCacheSpec): T | null {
 export async function runHelper<T>(args: readonly string[], deadlineMs: number, stdin?: string): Promise<HelperRun<T>> {
   const t0 = performance.now();
   const cmdName = `vdm:${args[0] ?? "?"}`;
-  const spec = await vdmCacheSpec(args, deadlineMs, stdin);
+  const spec = vdmCacheSpec(args, deadlineMs, stdin);
   if (spec !== null) {
     const tryHit = (): HelperRun<T> | null => {
       const hit = cacheGet(spec.key);
@@ -958,7 +903,7 @@ export async function helper<T>(args: readonly string[], stdin?: string): Promis
     case "done":
       return run.value;
     case "deadline":
-      throw new Error(`Vdm.java exceeded deadline ${DEADLINE_MS / 1000}s and was terminated`);
+      throw new Error(`VDM program exceeded deadline ${DEADLINE_MS / 1000}s and was terminated`);
     default:
       return assertNever(run);
   }

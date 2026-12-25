@@ -54,7 +54,7 @@ interface ProbeResult {
 }
 
 async function probe(script: string, design: string, locale: string): Promise<ProbeResult> {
-  const { LANG: _lang, LANGUAGE: _language, JAVA_TOOL_OPTIONS: _javaToolOptions, _JAVA_OPTIONS: _javaOptions, SSOT_VDM_SOCKET: _vdmSocket, ...rest } = process.env;
+  const { LANG: _lang, LANGUAGE: _language, SSOT_VDM_SOCKET: _vdmSocket, ...rest } = process.env;
   const env = { ...rest, SSOT_NO_CACHE: "1", LC_ALL: locale, PROBE_FILE: HOLDS, PROBE_DESIGN: design, PROBE_VDM: VDM, PROBE_SITE: SITE, PROBE_ADMISSION: ADMISSION };
   const proc = Bun.spawn(["bun", script], { stdout: "pipe", stderr: "pipe", env });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

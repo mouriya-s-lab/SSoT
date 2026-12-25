@@ -11,9 +11,9 @@ const BASE = join(import.meta.dir, "..", "base");
 const SSOT = join(import.meta.dir, "..", "..", "scripts", "ssot.ts");
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const EXAMPLE = join(import.meta.dir, "..", "..", "references", "example", "design");
-const VDM_HELPER = / Vdm /;
+const VDM_HELPER = /\/ssot-vdm-\S+ .*\bserver$/;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143]] as const;
-const OWN_JVM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
+const OWN_VDM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
 
 type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly args: string };
 
@@ -169,6 +169,12 @@ function addSlowWitness(design: string, work: number, tag: string, inner = 0): v
   writeFileSync(flow, `${text.slice(0, idx)}\n  val witnessSlow${tag} = ${expr} < placed.size() - 1000000\n}\n`);
 }
 
+function addManyFunctions(design: string, count: number): void {
+  const ledger = join(design, "contract", "checkout.ledger.vdmsl");
+  const functions = Array.from({ length: count }, (_, i) => `  pad${i} : nat -> nat\n  pad${i}(n) == n + ${i};\n`).join("");
+  writeFileSync(ledger, readFileSync(ledger, "utf8").replace("\nend checkout_ledger", `\nfunctions\n${functions}\nend checkout_ledger`));
+}
+
 async function allClean<T>(promises: readonly Promise<T>[]): Promise<void> {
   const settled = await Promise.allSettled(promises);
   for (const s of settled) {
@@ -249,10 +255,11 @@ export async function verifyCheckInterrupt(): Promise<number> {
     }
     return { kind: "discard", value: undefined };
   })));
-  await allClean((["gen", "check", "status", "eval"] as const).flatMap((command) => SIGNALS.map(([signal, expected]) => withTempDir(join(scratchRoot(), "ssot-java-reap-"), async (root) => {
+  await allClean((["gen", "check", "status", "eval"] as const).flatMap((command) => SIGNALS.map(([signal, expected]) => withTempDir(join(scratchRoot(), "ssot-vdm-reap-"), async (root) => {
     const design = join(root, "design");
     cpSync(EXAMPLE, design, { recursive: true });
-    const run = start(command, design, command === "eval" ? ["checkout_ledger", "1"] : [], OWN_JVM);
+    addManyFunctions(design, 2000);
+    const run = start(command, design, command === "eval" ? ["checkout_ledger", "1"] : [], OWN_VDM);
     let helper: ProcRow | undefined;
     try {
       await until(async () => {

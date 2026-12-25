@@ -1,0 +1,89 @@
+name: vdm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - skills/ssot/scripts/java/**
+      - skills/ssot/scripts/src/build-vdm.ts
+      - .github/workflows/vdm.yml
+  workflow_dispatch:
+
+concurrency:
+  group: vdm
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+      - run: bun skills/ssot/scripts/src/build-vdm.ts
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdm-${{ matrix.os }}
+          path: ${{ runner.temp }}/data/ssot/vdm
+
+  publish-linux:
+    needs: linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vdm-ubuntu-*
+          path: vdm
+          merge-multiple: true
+      - run: |
+          tag=$(ls vdm)
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的 VDM 检查程序，由 VDMJ（https://github.com/mouriya-s-lab/vdmj）与本仓库 skills/ssot/scripts/java 的源码编译而成，按 GNU General Public License 3.0 分发。运行 ssot-vdm 程序的 version 子命令可查看所含 VDMJ 版本，对应源码见该仓库的同名 tag。"
+          gh release upload "$tag" vdm/"$tag"/* --clobber
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+      - run: bun skills/ssot/scripts/src/build-vdm.ts
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdm-macos
+          path: ${{ runner.temp }}/data/ssot/vdm
+
+  # Hosted macOS machines are often unavailable, so they must not hold back the Linux programs.
+  publish-macos:
+    needs: [publish-linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdm-macos
+          path: vdm
+      - run: |
+          tag=$(ls vdm)
+          gh release upload "$tag" vdm/"$tag"/* --clobber

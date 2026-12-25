@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
-import { vdmClassesDir } from "../../scripts/src/compile/vdm-host";
-import { vdmClasspath } from "../../scripts/src/install";
+import { join } from "node:path";
+import { vdmProgram } from "../../scripts/src/vdm-program";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
@@ -401,10 +400,9 @@ export function verifyLoosePairing(): Promise<Verdict> {
     try {
       const file = join(dir, "big_state.vdmsl");
       writeFileSync(file, BIG_STATE);
-      const cp = `${await vdmClassesDir()}${delimiter}${vdmClasspath()}`;
       const commands = ["loose", "examples"] as const;
       const stdin = `${commands.map((command) => JSON.stringify(["", command, file])).join("\n")}\n`;
-      const proc = Bun.spawn(["java", "-Xmx256m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=1", "-cp", cp, "Vdm", "server"], {
+      const proc = Bun.spawn([vdmProgram(), "-Xmx256m", "-Dvdmj.evalcache=true", "server"], {
         stdin: new TextEncoder().encode(stdin),
         stdout: "pipe",
         stderr: "pipe",
@@ -475,7 +473,7 @@ export function verifyLooseDeadline(): Promise<Verdict> {
       assert.equal(r.code, 3, `check exceeding --deadline should exit 3, got ${r.code}:\n${tail(r.out)}`);
       assert.ok(r.out.includes("warning [runtime/resource.deadline] global @ -") && r.out.includes("0.05s") && /deadline/i.test(r.out), `expected runtime/resource.deadline:\n${tail(r.out)}`);
       assert.ok(/^INCOMPLETE\b/m.test(r.out), `expected INCOMPLETE:\n${tail(r.out)}`);
-      assert.ok(!r.out.includes("Vdm.java"), `helper termination should not crash:\n${tail(r.out)}`);
+      assert.ok(!r.out.includes("VDM program"), `helper termination should not crash:\n${tail(r.out)}`);
       assert.ok(!/^error /m.test(r.out), `expected no error diagnostic:\n${tail(r.out)}`);
       return 5;
     } finally {

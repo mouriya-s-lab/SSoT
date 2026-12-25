@@ -1393,6 +1393,7 @@ public class Vdm {
       }
       return;
     }
+    if(args.length==1 && args[0].equals("version")) { stdout.println(com.fujitsu.vdmj.util.Utils.getVersion()); return; }
     J result; try { result=run(args); } catch(Exception e) { result=error(e); }
     StringBuilder out=new StringBuilder(); json(out,result); stdout.println(out);
   }

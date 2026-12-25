@@ -1,44 +1,13 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ARTIDECK_GUIDE, BIN, DATA, JARS, SETUP_GUIDE, compareVersions, quintCommand } from "./install";
+import { ARTIDECK_GUIDE, BIN, DATA, SETUP_GUIDE, quintCommand } from "./install";
 import { installNative, openFonts } from "./native";
+import { installVdm, vdmVersion } from "./vdm-program";
 
-const MAVEN = "https://repo1.maven.org/maven2/dk/au/ece/vdmj";
-const JAVA_MAJOR = 21;
 const ENTRY = join(import.meta.dir, "..", "ssot.ts");
 const MANIFEST = join(import.meta.dir, "..", "package.json");
 
 type Step = { readonly kind: "ok"; readonly note: string } | { readonly kind: "missing"; readonly note: string };
-
-function javaStep(): Step {
-  const found = Bun.which("java");
-  if (!found) return { kind: "missing", note: `PATH 上没有 java：需要 Java ${JAVA_MAJOR} 或更高版本的 JDK，安装方法见 ${SETUP_GUIDE}` };
-  const run = Bun.spawnSync([found, "-version"]);
-  const version = /version "(\d+)(?:\.(\d+))?/.exec(`${run.stderr.toString()}${run.stdout.toString()}`);
-  const major = version ? Number(version[1] === "1" ? version[2] : version[1]) : 0;
-  if (run.exitCode !== 0 || major < JAVA_MAJOR)
-    return { kind: "missing", note: `PATH 上的 java（${found}）${version ? `是 Java ${major}` : "报不出版本"}：需要 Java ${JAVA_MAJOR} 或更高版本的 JDK，安装方法见 ${SETUP_GUIDE}` };
-  const javac = Bun.which("javac");
-  if (!javac) return { kind: "missing", note: `PATH 上有 java ${major}，但没有 javac：需要 JDK 而不只是 JRE，安装方法见 ${SETUP_GUIDE}` };
-  return { kind: "ok", note: `java ${major}（${found}），javac（${javac}）` };
-}
-
-async function fetchOk(url: string): Promise<Response> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`读取 ${url} 失败：HTTP ${response.status}`);
-  return response;
-}
-
-async function installJars(): Promise<void> {
-  for (const artifact of JARS) {
-    const metadata = await (await fetchOk(`${MAVEN}/${artifact}/maven-metadata.xml`)).text();
-    const latest = [...metadata.matchAll(/<version>([0-9.]+)<\/version>/g)].map((m) => m[1]!).sort(compareVersions).at(-1);
-    if (!latest) throw new Error(`Maven Central 上没有 ${artifact} 的正式版本`);
-    const jar = await fetchOk(`${MAVEN}/${artifact}/${latest}/${artifact}-${latest}.jar`);
-    writeFileSync(join(DATA, `${artifact}.jar`), new Uint8Array(await jar.arrayBuffer()));
-    console.log(`${artifact} ${latest} -> ${join(DATA, `${artifact}.jar`)}`);
-  }
-}
 
 async function installPackages(): Promise<void> {
   const manifest = (await Bun.file(MANIFEST).json()) as { readonly dependencies: Readonly<Record<string, string>> };
@@ -84,16 +53,11 @@ function installLauncher(): void {
 }
 
 export async function setup(): Promise<number> {
-  const java = javaStep();
-  if (java.kind === "missing") {
-    console.error(java.note);
-    return 1;
-  }
-  console.log(java.note);
   mkdirSync(DATA, { recursive: true });
   console.log(`渲染库 -> ${await installNative()}`);
   openFonts();
-  await installJars();
+  const vdm = await installVdm();
+  console.log(`VDM 检查程序（VDMJ ${vdmVersion(vdm)}）-> ${vdm}`);
   await installPackages();
   installRustEvaluator();
   const artideck = artideckStep();

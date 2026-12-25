@@ -135,7 +135,6 @@ const PRIORITY: readonly string[] = [
   "purefn-quint-names",
   "model-quint-names",
   "purefn-fallback",
-  "vdmj-api",
   "theory-runtime",
   "theory-explain",
   "reading-check",
@@ -249,12 +248,12 @@ if (selected.length > 0) {
   const vdmSocket = join(RUNTIME_DIR, "vdm.sock");
   const cacheSocket = join(RUNTIME_DIR, "cache.sock");
   if (CACHE_DIR !== null) cacheGate = startCacheGate(cacheSocket);
-  const envJvms = Number(process.env.SSOT_JVM_COUNT);
-  const jvmCount = Number.isFinite(envJvms) && envJvms >= 1
-    ? Math.floor(envJvms)
+  const envPrograms = Number(process.env.SSOT_VDM_COUNT);
+  const vdmCount = Number.isFinite(envPrograms) && envPrograms >= 1
+    ? Math.floor(envPrograms)
     : Math.min(4, Math.max(3, Math.floor(availableParallelism() / 2)));
   const [broker, launchedBrowser, rustExe, ledger] = await Promise.all([
-    startVdmBroker(vdmSocket, jvmCount, CACHE_DIR),
+    startVdmBroker(vdmSocket, vdmCount, CACHE_DIR),
     selected.some((t) => BROWSER_TASKS.has(t.id)) ? launchBrowserServer() : Promise.resolve(null),
     rustEvaluatorExe().catch(() => null),
     openArtideckLedger(ARTIDECK, join(RUNTIME_DIR, "adeck-anchor")),
@@ -430,9 +429,9 @@ if (process.env.SSOT_PROFILE === "1") {
   console.log(`--- coordinator CPU: user=${(ownCpu.user / 1000000).toFixed(2)}s sys=${(ownCpu.system / 1000000).toFixed(2)}s ---`);
   if (vdmBroker !== null) {
     const bp = vdmBroker.profile();
-    console.log("\n--- vdm broker actual JVM work ---");
+    console.log("\n--- vdm broker actual work ---");
     for (const [cmd, s] of Object.entries(bp.commands).sort((a, b) => b[1].ms - a[1].ms)) {
-      console.log(`${String(s.ms).padStart(7)}ms (${String(s.count).padStart(4)} jvm calls, ${String(s.dedupHits).padStart(4)} broker dedup hits)  ${cmd}`);
+      console.log(`${String(s.ms).padStart(7)}ms (${String(s.count).padStart(4)} calls, ${String(s.dedupHits).padStart(4)} broker dedup hits)  ${cmd}`);
     }
     if (bp.slowest.length > 0) {
       console.log("--- vdm broker slowest 20 calls ---");
@@ -441,7 +440,7 @@ if (process.env.SSOT_PROFILE === "1") {
     const pids = vdmBroker.pids();
     if (pids.length > 0) {
       const ps = Bun.spawnSync(["ps", "-o", "pid=,time=,rss=,comm=", "-p", pids.join(",")], { stdout: "pipe" });
-      console.log("\n--- vdm broker JVMs ---\n" + ps.stdout.toString().trim());
+      console.log("\n--- vdm broker processes ---\n" + ps.stdout.toString().trim());
     }
   }
   const chromePs = Bun.spawnSync(["ps", "-Aww", "-o", "pid=,ppid=,time=,comm="], { stdout: "pipe" }).stdout.toString().split("\n").filter((l) => l.includes("chrome-headless-shell"));

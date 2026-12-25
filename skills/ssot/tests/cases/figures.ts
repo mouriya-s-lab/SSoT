@@ -6,6 +6,7 @@ import type { Locale } from "../../scripts/src/locale";
 import { drawPng } from "../../scripts/src/native";
 import type { C4Diagram } from "../../scripts/src/render/c4";
 import type { Drill } from "../../scripts/src/render/drill";
+import { bestLayout } from "../../scripts/src/render/layout";
 import { type Point, type Rect, portRoom } from "../../scripts/src/render/route";
 import { projectC4Scene } from "../../scripts/src/render/scene";
 import { type SiteDiagram, buildSite } from "../../scripts/src/site";
@@ -469,6 +470,25 @@ export const verifications: readonly VerifyCase[] = [
         } finally {
           rmSync(out, { recursive: true, force: true });
         }
+      }),
+  },
+  {
+    id: "figures-too-large",
+    passed: (checks) => `${checks} 项标签怎么加宽都放不下时报「图太大」、点名放不下的连线并给出修改办法断言通过`,
+    run: () =>
+      guarded(async (ok) => {
+        const boxes = ["shop", "bank"].map((id) => ({ kind: "node", id, layout: id, shift: [0, 0], size: [200, 100] }) as const);
+        const root = {
+          id: "root",
+          layoutOptions: { "elk.algorithm": "layered", "elk.direction": "DOWN" },
+          children: boxes.map(({ id }) => ({ id, width: 200, height: 100, layoutOptions: {} })),
+          edges: [{ id: "edge0", sources: ["shop"], targets: ["bank"] }],
+        };
+        const failure = await bestLayout(() => [root], () => ({ boxes, headers: [], edges: [[0, 1]] }), [{ width: 100_000, height: 26 }], { edge: () => "shop -> bank", remedy: "请修改 .c4" }).then(
+          () => null,
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+        ok(failure === "图太大：连线 shop -> bank 的标签放不下。请修改 .c4", `报错为 ${failure}`);
       }),
   },
   {

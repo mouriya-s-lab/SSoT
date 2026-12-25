@@ -23,7 +23,12 @@ export interface Laid {
   readonly grown: Grown;
 }
 
-export async function bestLayout(graphs: (room: number, grown: Grown) => readonly LayGraph[], outline: (grown: Grown) => Outline, sizes: readonly (Size | null)[]): Promise<Laid> {
+export interface Subject {
+  readonly edge: (index: number) => string;
+  readonly remedy: string;
+}
+
+export async function bestLayout(graphs: (room: number, grown: Grown) => readonly LayGraph[], outline: (grown: Grown) => Outline, sizes: readonly (Size | null)[], subject: Subject): Promise<Laid> {
   const step = (Math.max(0, ...sizes.map((size) => size?.height ?? 0)) + LABEL_CLEAR) / 2;
   const grown = new Map<string, Size>(), grows = new Map<string, number>();
   const labelSizes = sizes.map((size) => size === null ? null : [size.width, size.height] as const);
@@ -41,14 +46,14 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
         return { box, routes: answer.routes.map((route) => route.map(([x, y]) => ({ x, y }))), labels: answer.labels.map((rect) => rect === null ? null : rectOf(rect)), grown };
       }
       case "cramped":
-        if (attempt === ROOM_STEPS) throw new Error(`连线 ${answer.edge} 的标签在自身连线旁找不到位置，间距已加宽 ${attempt * step}`);
+        if (attempt === ROOM_STEPS) throw new Error(`图太大：连线 ${subject.edge(answer.edge)} 的标签放不下。${subject.remedy}`);
         attempt++;
         break;
       case "crowded": {
         const wide = answer.face === "top" || answer.face === "bottom", was = grown.get(answer.node) ?? { width: 0, height: 0 };
         const length = Math.max(answer.length + PORT_PITCH, portRoom(answer.ends), wide ? was.width : was.height);
         const count = (grows.get(answer.node) ?? 0) + 1;
-        if (count > GROW_STEPS) throw new Error(`节点 ${answer.node} 的${FACE_NAMES[answer.face]}边放不下 ${answer.ends} 个彼此分开的线头，已加长到 ${answer.length}`);
+        if (count > GROW_STEPS) throw new Error(`图太大：${answer.node} 的${FACE_NAMES[answer.face]}边放不下 ${answer.ends} 条连线。${subject.remedy}`);
         grows.set(answer.node, count);
         grown.set(answer.node, wide ? { width: length, height: was.height } : { width: was.width, height: length });
         break;

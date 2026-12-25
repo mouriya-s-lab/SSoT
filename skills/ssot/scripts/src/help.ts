@@ -90,11 +90,12 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require Java.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
       "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
+      "A view too large to lay out is reported on stderr with the relation or element that does not fit; split it or shrink it in structure/*.c4. The other views are still exported and the command exits 1.",
     ],
     options: [["--out <dir>", "Output directory (default: temporary directory)"], PRECISIFICATION_REQUIRED],
     exits: [
       ["0", "All C4 diagrams exported non-empty"],
-      ["1", "Structure compilation or rule error, or empty diagram"],
+      ["1", "Structure compilation or rule error, a view too large to lay out, or empty diagram"],
       ["2", "Usage error, <design> is not an existing directory, design is not git-protected, or toolchain not installed"],
       SIGNAL_EXITS,
     ],

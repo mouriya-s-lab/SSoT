@@ -780,6 +780,7 @@ function slotSizes(cards: readonly PlanCard[]): Map<string, Size> {
   return sizes;
 }
 
+const edgeName = (edges: readonly PlanEdge[]) => (index: number): string => `${edges[index]!.source} -> ${edges[index]!.target}`;
 const cardOutline = (card: PlanCard): LayBox => ({ kind: "node", id: card.decor.id, layout: card.layoutId, shift: [card.offsetX, 0], size: [card.size.width, card.size.height] });
 const headerOutline = (layout: string, rect: Rect): LayHeader => ({ layout, shift: [rect.x, rect.y], size: [rect.width, rect.height] });
 
@@ -866,6 +867,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       edges: plan.edges.map((edge) => [indexOf(edge.source), indexOf(edge.target)] as const),
     }),
     plan.edges.map((edge, k) => labelSize(labelLines[k]!, edge.decor.isLowerRefinement ? uiTerms(locale).common.edgeLower : null)),
+    { edge: edgeName(plan.edges), remedy: `请修改 structure/ 里的 .c4：把视图 ${plan.view} 拆成几个较小的视图，或减少它包含的元素与连线` },
   );
 
   const rawHeaders = headersAt(box);
@@ -1045,6 +1047,7 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
       edges: plan.edges.map((e) => [cardIds.indexOf(e.source), cardIds.indexOf(e.target)] as const),
     }),
     labelLines.map((lines) => labelSize(lines)),
+    { edge: edgeName(plan.edges), remedy: "请减少契约模块之间的 import" },
   );
   const shiftedCard = (card: PlanCard): Rect => {
     const r = cardRect(box, card);

@@ -57,8 +57,8 @@ function hookError(err: string): string | null {
 
 function feedbackLine(feedback: Feedback): string {
   return feedback.kind === "registered"
-    ? `评论送达：已向 Artideck 登记 ${feedback.agent} 会话 ${feedback.session}，装有 Artideck 对该 agent 的集成时，页面评论会唤醒这个会话`
-    : `评论送达：${feedback.reason}，页面评论不会唤醒 agent 会话`;
+    ? `comment delivery: registered ${feedback.agent} session ${feedback.session} with Artideck; page comments will wake this session when the Artideck integration is installed`
+    : `comment delivery: ${feedback.reason}; page comments will not wake an agent session`;
 }
 
 function parseStarted(out: string): Started | null {
@@ -170,20 +170,20 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   if (isStopped()) return 0;
   const started = start.code === 0 ? parseStarted(start.stdout) : null;
   if (started === null) {
-    console.error(`adeck start 没有给出页面（退出码 ${start.code}）：\n${start.stdout}${start.stderr}`);
+    console.error(`adeck start did not return a page (exit ${start.code}):\n${start.stdout}${start.stderr}`);
     return 1;
   }
   const subscription = prepared === null ? null : parseSubscription(prepared.stdout);
   const feedback: Feedback =
     hook === null
-      ? { kind: "unregistered", reason: "本机没有 Artideck 的 agent 集成（~/.artideck/hook 下没有钩子程序），请到 Artideck 官网 https://artideck.dev 为所用的 agent 安装集成" }
+      ? { kind: "unregistered", reason: "no Artideck agent integration found (~/.artideck/hook has no hook binary); install it from https://artideck.dev" }
       : subscription === null
-        ? { kind: "unregistered", reason: hookError(prepared?.stderr ?? "") ?? "没有检测到启动 ssot serve 的 agent 会话" }
+        ? { kind: "unregistered", reason: hookError(prepared?.stderr ?? "") ?? "no agent session detected for ssot serve" }
         : (await run([hook, "subscribe"], subscription.line, cleanups)).code === 0
           ? { kind: "registered", agent: subscription.agent, session: subscription.session }
-          : { kind: "unregistered", reason: "Artideck 钩子程序登记失败" };
+          : { kind: "unregistered", reason: "Artideck hook subscription failed" };
   if (isStopped()) return 0;
-  console.log(`ssot serve：${started.url}  （本机 ${started.localUrl}；页面 ${artifact}，项目 ${project}；监视 ${design}，Ctrl-C 结束）`);
+  console.log(`ssot serve: ${started.url}  (local ${started.localUrl}; page ${artifact}, project ${project}; watching ${design}, Ctrl-C to stop)`);
   console.log(feedbackLine(feedback));
 
   let diagrams: readonly SiteDiagram[] = [];
@@ -202,7 +202,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
     const list = bundle.entries.map((e) => `${e.section}\t${e.diagram}\t${e.route}\t${e.title}`).join("\n");
     if (list !== listed) {
       listed = list;
-      console.log(`页面里的图（分区\t图 id\t路由\t标题）：\n${list}`);
+      console.log(`diagrams on page (section\tdiagram\troute\ttitle):\n${list}`);
     }
     return changed;
   };
@@ -239,11 +239,11 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
           patch = patched.patch;
           workbench = site.workbench;
           const changed = publish({ kind: "ok", diagnostics: site.diagnostics.length, items: site.diagnostics });
-          console.log(`已重画：${diagrams.length} 张图（${changed ? "页面已更新" : "无变化"}），${site.diagnostics.length} 条诊断，${Math.round(performance.now() - began)} ms`);
+          console.log(`redrawn: ${diagrams.length} diagram(s) (${changed ? "page updated" : "unchanged"}), ${site.diagnostics.length} diagnostic(s), ${Math.round(performance.now() - began)} ms`);
           console.log(formatExplainSummaryLine(site.explainCoverage));
-          if (site.skipReasons.length > 0) console.log(`以下 error 所在的层没有画图：\n${site.skipReasons.map(format).join("\n")}`);
+          if (site.skipReasons.length > 0) console.log(`layers skipped due to errors:\n${site.skipReasons.map(format).join("\n")}`);
         } else {
-          console.log(`构建失败，页面保留上一版 ${diagrams.length} 张图：\n${site.diagnostics.map(format).join("\n")}`);
+          console.log(`build failed; keeping previous ${diagrams.length} diagram(s):\n${site.diagnostics.map(format).join("\n")}`);
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });
         }
       } catch (error) {

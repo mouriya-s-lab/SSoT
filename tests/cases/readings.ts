@@ -224,17 +224,17 @@ async function readingCommands(ok: Check): Promise<void> {
 
     const patch = join(dir, "..", `${dir.split("/").at(-1)}-patch.json`);
     writeFileSync(patch, JSON.stringify({ module: { title: "严格下单", summary: "严格方案下的下单" } }));
-    const writeVariant = await ssot(["explain", "write", dir, "--precisification", "strict", "contract", "shop_api", "--file", patch]);
+    const writeVariant = await ssot(["explain", "write", dir, "--lang", "zh", "--precisification", "strict", "contract", "shop_api", "--file", patch]);
     ok(writeVariant.code === 0 && writeVariant.out.includes(`${dir}/explain/contract/shop_api@strict.json`), `variant carrier writes <module>@R.json:\n${writeVariant.out}`);
-    const writeShared = await ssot(["explain", "write", dir, "contract", "shop_ledger", "--file", patch, "--prec", "strict"]);
+    const writeShared = await ssot(["explain", "write", dir, "--lang", "zh", "contract", "shop_ledger", "--file", patch, "--prec", "strict"]);
     ok(writeShared.code === 0 && existsSync(join(dir, "explain/contract/shop_ledger.json")) && !existsSync(join(dir, "explain/contract/shop_ledger@strict.json")), `shared carrier writes <module>.json:\n${writeShared.out}`);
     rmSync(patch);
-    const looseCheck = await ssot(["explain", "check", dir, "--precisification", "loose", "--json"]);
+    const looseCheck = await ssot(["explain", "check", dir, "--lang", "zh", "--precisification", "loose", "--json"]);
     const report = JSON.parse(looseCheck.stdout) as { items: { module: string; key: string; status: string }[] };
     ok(report.items.some((i) => i.module === "shop_ledger" && i.key === "module" && i.status === "fresh"), "shared annotation is visible in loose");
     ok(report.items.some((i) => i.module === "shop_api" && i.key === "module" && i.status === "missing"), "strict variant annotation does not appear in loose");
     writeFileSync(join(dir, "explain/contract/ghost.json"), readFileSync(join(dir, "explain/contract/shop_ledger.json"), "utf8").replace(/shop_ledger/g, "ghost"));
-    const prune = await ssot(["explain", "prune", dir, "--precisification", "strict"]);
+    const prune = await ssot(["explain", "prune", dir, "--lang", "zh", "--precisification", "strict"]);
     ok(prune.code === 0 && !existsSync(join(dir, "explain/contract/ghost.json")) && existsSync(join(dir, "explain/contract/shop_api@strict.json")), `prune writes back to source design:\n${prune.out}`);
     const explainUsage = await ssot(["explain", "check", dir]);
     ok(explainUsage.code === 2 && explainUsage.out.includes("loose") && explainUsage.out.includes("strict"), `explain requires --precisification when precisifications exist:\n${explainUsage.out}`);
@@ -583,12 +583,12 @@ async function readingServe(ok: Check): Promise<void> {
   mkdirSync(design, { recursive: true });
   git(project, ["init", "-q"]);
   seedReadings(design);
-  const server = startSsotServe([design, "--precisification", "strict"]);
+  const server = startSsotServe([design, "--lang", "zh", "--precisification", "strict"]);
   const text = (): string => server.output();
   const redraws = (): number => {
     const exit = server.exitCode();
     if (exit !== null) assert.fail(`ssot serve exited with ${exit}:\n${text()}`);
-    return text().split("已重画：").length - 1;
+    return text().split("redrawn:").length - 1;
   };
   let code: number | null = null;
   try {

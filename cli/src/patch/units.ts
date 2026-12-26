@@ -274,7 +274,7 @@ export function composeModel(page: PageModel, placed: readonly Placed[]): JsonOb
   let header: JsonObject | null = null;
   for (const p of placed) {
     const section = sectionOf(catalog, p.id);
-    if (section === null) throw new Error(`补丁单元 ${p.id} 不属于这类页面`);
+    if (section === null) throw new Error(`patch unit ${p.id} does not belong to this page kind`);
     if (section === "header") {
       if (!isJsonObject(p.value)) continue;
       if (header !== null && p.mark === "added") previous[HEADER] = header;

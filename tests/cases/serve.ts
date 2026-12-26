@@ -52,20 +52,20 @@ async function serveViewerIn(root: string): Promise<number> {
   mkdirSync(project);
   fixtureGitNow(project, ["init", "-q"]);
   cpSync(BASE, design, { recursive: true });
-  const server = startSsotServe([design]);
+  const server = startSsotServe([design, "--lang", "zh"]);
   const text = (): string => server.output();
   const redraws = (): number => {
     const code = server.exitCode();
-    if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
-    return text().split("已重画：").length - 1;
+    if (code !== null) assert.fail(`ssot serve exited with ${code}:\n${text()}`);
+    return text().split("redrawn:").length - 1;
   };
   const pageDir = join(project, ".artideck", "artifacts", "html", "ssot-design");
   const indexPath = join(pageDir, "index.html");
   try {
-    await until(() => redraws() >= 1, 180_000, `ssot serve 第一次重画：\n${text()}`);
-    assert.match(text(), /ssot serve：https?:\/\/\S+/, text());
-    assert.ok(text().includes("讲解检查："), `stdout 应输出独立讲解状态摘要：\n${text()}`);
-    assert.ok(existsSync(indexPath), `应当生成 ${indexPath}`);
+    await until(() => redraws() >= 1, 180_000, `ssot serve initial redraw:\n${text()}`);
+    assert.match(text(), /ssot serve: https?:\/\/\S+/, text());
+    assert.ok(text().includes("explain check:"), `stdout should print explain check summary:\n${text()}`);
+    assert.ok(existsSync(indexPath), `expected ${indexPath}`);
     const firstHtml = readFileSync(indexPath, "utf8");
     assert.ok(firstHtml.trimEnd().endsWith("</html>"));
 
@@ -826,11 +826,11 @@ async function serveViewerIn(root: string): Promise<number> {
     assert.ok(readFileSync(indexPath, "utf8").includes("下单、退款与记账"), "改过的描述进了更新后的页面");
 
     writeFileSync(model, `${readFileSync(model, "utf8")}\nthis is not likec4\n`);
-    await until(() => text().includes("构建失败"), 180_000, `坏掉的设计文件：\n${text()}`);
-    await until(() => readEmbeddedSite(indexPath).state.kind === "failed", 30_000, "页面状态栏写明构建失败");
+    await until(() => text().includes("build failed;"), 180_000, `broken design file:\n${text()}`);
+    await until(() => readEmbeddedSite(indexPath).state.kind === "failed", 30_000, "page status bar indicates build failed");
     const failedSite = readEmbeddedSite(indexPath);
-    assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "构建失败时保留上一版的图");
-    assert.ok(failedSite.workbench !== null, "构建失败时保留上一版的 workbench 模型");
+    assert.ok(failedSite.diagrams.some((d) => d.id === "index"), "keeps previous diagrams on build failure");
+    assert.ok(failedSite.workbench !== null, "keeps previous workbench model on build failure");
     return 75;
   } finally {
     await server.stop();

@@ -66,7 +66,7 @@ export function isolationFromEnv(): ArtideckIsolation {
   const read = (key: keyof ArtideckIsolation): string => {
     const value = process.env[key];
     if (value === undefined || value === "") {
-      throw new Error(`${key} 未设置：启动 ssot serve 的测试只能经 tests/run.ts 运行，它为本次运行准备隔离的 Artideck hub 并在收尾注销登记的项目`);
+      throw new Error(`${key} is not set: tests launching ssot serve must be run via tests/run.ts, which sets up an isolated Artideck hub and unregisters projects on teardown`);
     }
     return value;
   };
@@ -78,7 +78,7 @@ export function isolationFromEnv(): ArtideckIsolation {
     RYUGI_ARTIFACTS_BOARD_PORTS: read("RYUGI_ARTIFACTS_BOARD_PORTS"),
   };
   if (resolve(isolation.RYUGI_SERVER_HOME) === join(homedir(), ".artideck", "server")) {
-    throw new Error(`RYUGI_SERVER_HOME 指向本机真实的 Artideck hub（${isolation.RYUGI_SERVER_HOME}），测试不得向它登记项目`);
+    throw new Error(`RYUGI_SERVER_HOME points to the real local Artideck hub (${isolation.RYUGI_SERVER_HOME}); tests must not register projects against it`);
   }
   return isolation;
 }

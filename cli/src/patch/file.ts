@@ -72,7 +72,7 @@ function decodeDiagram(value: JsonLike | undefined, at: string): PatchDiagram {
   const tri = decodeTriState(o, at, false);
   const before = object(o["before"], `${at}.before`);
   for (const id of [...tri.removed, ...tri.changed]) {
-    if (before[id] === undefined) throw new PatchDecodeError(`${at}.before 缺少 ${id} 的修改前内容`);
+    if (before[id] === undefined) throw new PatchDecodeError(`${at}.before is missing prior content for ${id}`);
   }
   const entries: [string, JsonLike][] = [];
   for (const [id, v] of Object.entries(before)) if (v !== undefined) entries.push([id, v]);
@@ -91,17 +91,17 @@ export function parsePatchFile(raw: string): PatchRead {
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    return { kind: "invalid", message: `差异快照不是合法 JSON：${e instanceof Error ? e.message : String(e)}` };
+    return { kind: "invalid", message: `diff snapshot is not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
   }
   try {
     const o = object(parsed, "$");
-    if (o["version"] !== DIFF_VERSION) return { kind: "invalid", message: `差异快照版本不是 ${DIFF_VERSION}` };
+    if (o["version"] !== DIFF_VERSION) return { kind: "invalid", message: `diff snapshot version is not ${DIFF_VERSION}` };
     const diagrams = object(o["diagrams"], "$.diagrams");
     const out = new Map<string, PatchDiagram>();
     for (const [id, value] of Object.entries(diagrams)) out.set(id, decodeDiagram(value, `$.diagrams.${id}`));
     return { kind: "ok", file: { base: text(o, "base", "$"), head: text(o, "head", "$"), fingerprint: text(o, "fingerprint", "$"), diagrams: out } };
   } catch (e) {
-    if (e instanceof PatchDecodeError) return { kind: "invalid", message: `差异快照格式错误：${e.message}` };
+    if (e instanceof PatchDecodeError) return { kind: "invalid", message: `invalid diff snapshot format: ${e.message}` };
     throw e;
   }
 }

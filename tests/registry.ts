@@ -97,7 +97,7 @@ function applyEdits(dir: string, edits: readonly Edit[]): string | null {
   for (const e of edits) {
     const path = join(dir, e.file);
     const text = e.find === null ? "" : readFileSync(path, "utf8");
-    if (e.find !== null && !text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
+    if (e.find !== null && !text.includes(e.find)) return `failed to apply edit: ${JSON.stringify(e.find)} not found in ${e.file}`;
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
   }
@@ -131,7 +131,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
       const r = fixtureGitNow(tmpDir, args);
       if (r.code !== 0) {
         rmSync(tmpDir, { recursive: true, force: true });
-        return { failure: `git ${args.join(" ")}：${r.stderr}` };
+        return { failure: `git ${args.join(" ")}: ${r.stderr}` };
       }
     }
     try {
@@ -149,7 +149,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   if (failure !== null) return { failure };
   for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
     const r = fixtureGitNow(dir, args);
-    if (r.code !== 0) return { failure: `git ${args.join(" ")}：${r.stderr}` };
+    if (r.code !== 0) return { failure: `git ${args.join(" ")}: ${r.stderr}` };
   }
   baselineTemplates.set(key, dir);
   return { dir };
@@ -182,7 +182,7 @@ function applyEditsInMemory(files: Map<string, Buffer | string>, edits: readonly
     }
     const existing = files.get(e.file);
     const text = existing === undefined ? "" : typeof existing === "string" ? existing : existing.toString("utf8");
-    if (!text.includes(e.find)) return `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`;
+    if (!text.includes(e.find)) return `failed to apply edit: ${JSON.stringify(e.find)} not found in ${e.file}`;
     files.set(e.file, text.replace(e.find, e.replace));
   }
   return null;
@@ -242,8 +242,8 @@ async function unprepared(copy: Exclude<Prepared, { readonly kind: "ready" }>, i
     case "unapplied":
       return { id, expect, ok: false, line: copy.reason };
     case "regenFailed":
-      await writeFile(join(resultsDir, `${id}.txt`), `# ${id}：${title}\n# 期望 ${expect}\n$ ssot gen <copy>（退出 ${copy.code}，没有以结论行结束）\n${copy.out}`);
-      return { id, expect, ok: false, line: `regen 的 ssot gen 以 ${copy.code} 退出且没有以结论行结束` };
+      await writeFile(join(resultsDir, `${id}.txt`), `# ${id}: ${title}\n# expect ${expect}\n$ ssot gen <copy> (exit ${copy.code}, missing conclusion line)\n${copy.out}`);
+      return { id, expect, ok: false, line: `regen ssot gen exited ${copy.code} without a conclusion line` };
     default:
       return assertNever(copy);
   }
@@ -254,14 +254,14 @@ async function mutation(m: FixtureMutation, resultsDir: string): Promise<Outcome
   try {
     if (copy.kind !== "ready") return await unprepared(copy, m.id, m.expect, m.description, resultsDir);
     const r = await runSsot(["check", copy.dir, ...(m.args ?? [])]);
-    await writeFile(join(resultsDir, `${m.id}.txt`), `# ${m.id}：${m.description}\n# 期望规则 ${m.expect}\n$ ssot check <copy> ${(m.args ?? []).join(" ")}\n${r.out}`);
+    await writeFile(join(resultsDir, `${m.id}.txt`), `# ${m.id}: ${m.description}\n# expect rule ${m.expect}\n$ ssot check <copy> ${(m.args ?? []).join(" ")}\n${r.out}`);
     const hit = m.expect === "-" ? undefined : hitLine(r.out, m.expect);
     const errorHit = hit?.startsWith("error") === true;
     const missing = (m.outputIncludes ?? []).filter((text) => !r.out.includes(text));
     const unexpected = (m.outputExcludes ?? []).filter((text) => r.out.includes(text));
     const verdict = m.expectPass ? r.code === 0 && !errorHit : r.code !== 0 && hit !== undefined;
     const ok = verdict && missing.length === 0 && unexpected.length === 0;
-    const detail = missing.length > 0 || unexpected.length > 0 ? `输出断言失败：缺少 ${JSON.stringify(missing)}；不应出现 ${JSON.stringify(unexpected)}` : null;
+    const detail = missing.length > 0 || unexpected.length > 0 ? `output assertion failed: missing ${JSON.stringify(missing)}; unexpected ${JSON.stringify(unexpected)}` : null;
     return { id: m.id, expect: m.expect, ok, line: detail ?? hit ?? r.out.trim().split("\n").at(-1) ?? "" };
   } finally {
     discardDir(copy.dir);
@@ -274,7 +274,7 @@ async function status(c: StatusCase, resultsDir: string): Promise<Outcome> {
   try {
     if (copy.kind !== "ready") return await unprepared(copy, c.id, expect, c.description, resultsDir);
     const r = await runSsot(["status", copy.dir]);
-    writeFileSync(join(resultsDir, `${c.id}.txt`), `# ${c.id}：${c.description}\n# 期望 ${expect}\n$ ssot status <copy>\n${r.out}`);
+    writeFileSync(join(resultsDir, `${c.id}.txt`), `# ${c.id}: ${c.description}\n# expect ${expect}\n$ ssot status <copy>\n${r.out}`);
     const lines = r.out.trim().split("\n");
     const json = lines.find((l) => l.startsWith("{"));
     const found = json ? (JSON.parse(json) as { skill: string; target: string }) : null;
@@ -303,7 +303,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         try {
           const checks = await verifyRequirementRefsRender();
-          return { id: "req-render-refs", expect: "-", ok: true, line: `${checks} 项共用编号识别后 workbench 元素与检视器的需求编号断言通过（PREREQ、XREQ、xreq 不是编号）` };
+          return { id: "req-render-refs", expect: "-", ok: true, line: `${checks} workbench element and inspector requirement ID assertions passed (excluding PREREQ/XREQ/xreq)` };
         } catch (error) {
           return { id: "req-render-refs", expect: "-", ok: false, line: error instanceof Error ? error.message.split("\n")[0]! : String(error) };
         }
@@ -314,7 +314,7 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         try {
           const checks = verifyRequirementRecognizer();
-          return { id: "req-recognizer", expect: "-", ok: true, line: `${checks} 项共用的需求编号识别与前缀剥离断言通过` };
+          return { id: "req-recognizer", expect: "-", ok: true, line: `${checks} shared requirement ID recognition and prefix stripping assertions passed` };
         } catch (error) {
           return { id: "req-recognizer", expect: "-", ok: false, line: error instanceof Error ? error.message.split("\n")[0]! : String(error) };
         }
@@ -324,233 +324,233 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "theory-runtime",
       run: async (): Promise<Outcome> => {
         const checks = await verifyTheoryRuntime();
-        return { id: "theory-runtime", expect: "-", ok: true, line: `${checks} 项理论层 Vdm.java 投影/递归例子跳过、coerceStructRead、FuncInstantiation、按需生成与 eval 断言通过` };
+        return { id: "theory-runtime", expect: "-", ok: true, line: `${checks} theory-layer Vdm.java projection, recursive skip, struct-read coercion, FuncInstantiation, on-demand lowering, and eval assertions passed` };
       },
     },
     {
       id: "theory-explain",
       run: async (): Promise<Outcome> => {
         const checks = await verifyTheoryExplain();
-        return { id: "theory-explain", expect: "-", ok: true, line: `${checks} 项理论层 explain check/write/prune、typeParams 哈希失效与孤立清理断言通过` };
+        return { id: "theory-explain", expect: "-", ok: true, line: `${checks} theory-layer explain check/write/prune, typeParams hash invalidation, and orphan cleanup assertions passed` };
       },
     },
     {
       id: "theory-render",
       run: async (): Promise<Outcome> => {
         const checks = await verifyTheoryRender();
-        return { id: "theory-render", expect: "-", ok: true, line: `${checks} 项理论层 render/site/workbench-model/viewer 与非理论 A/B 对照断言通过` };
+        return { id: "theory-render", expect: "-", ok: true, line: `${checks} theory-layer render/site/workbench-model/viewer and non-theory A/B assertions passed` };
       },
     },
     {
       id: "thex-board",
-      run: async (): Promise<Outcome> => settled("thex-board", await verifyTheoryExamples(), (checks) => `${checks} 项理论函数举例的 render 次序、显式结果、隐式多结果、pre 拒绝例、post 排除例、不可枚举原因与 serve 下钻断言通过`),
+      run: async (): Promise<Outcome> => settled("thex-board", await verifyTheoryExamples(), (checks) => `${checks} theory function examples render order, explicit/implicit outcomes, pre refusals, post wrongs, unenumerable reasons, and serve drill-down assertions passed`),
     },
     ...theoryExamples.map((v) => ({ id: v.id, run: async (): Promise<Outcome> => settled(v.id, await v.run(), v.passed) })),
     ...figures.map((v) => ({ id: v.id, run: async (): Promise<Outcome> => settled(v.id, await v.run(), v.passed) })),
     {
       id: "purefn-differential",
       run: async (): Promise<Outcome> =>
-        settled("purefn-differential", await verifyPureFunctionDifferential(), (checks) => `${checks} 次显式函数调用在 VDMJ 与生成的 Quint pure def 上求值相同，VDMJ 求值出错的输入只跳过不比较`),
+        settled("purefn-differential", await verifyPureFunctionDifferential(), (checks) => `${checks} explicit function calls evaluated identically in VDMJ and generated Quint pure def`),
     },
     {
       id: "purefn-forms",
       run: async (): Promise<Outcome> =>
-        settled("purefn-forms", await verifyPureFunctionForms(), (checks) => `${checks} 次显式函数调用在 VDMJ 与生成的 Quint pure def 上求值相同，生成物通过 ssot check`),
+        settled("purefn-forms", await verifyPureFunctionForms(), (checks) => `${checks} explicit function calls evaluated identically in VDMJ and generated Quint pure def and passed ssot check`),
     },
     {
       id: "purefn-fallback",
       run: async (): Promise<Outcome> =>
-        settled("purefn-fallback", await verifyPureFunctionFallback(), () => "Quint 不接受的 pure def 及其依赖者带着 Quint 报错文本被丢弃为 gen.function，.gen 通过 quint typecheck 与 ssot check，重复 gen 字节相同"),
+        settled("purefn-fallback", await verifyPureFunctionFallback(), () => "unlowered pure defs and dependents dropped as gen.function with Quint error text; .gen passes quint typecheck and ssot check deterministically"),
     },
     {
       id: "purefn-gen-names",
       run: async (): Promise<Outcome> =>
-        settled("purefn-gen-names", await verifyGenNames(), () => "生成物里的名字冲突各报一次 gen.names，不随行为文件个数重复，也不再以 compile.quint 重复"),
+        settled("purefn-gen-names", await verifyGenNames(), () => "generated name collisions each report gen.names once without multiplying across behavior files or duplicating as compile.quint"),
     },
     {
       id: "structure-projections",
       run: async (): Promise<Outcome> => {
         const checks = verifyStructureProjections();
-        return { id: "structure-projections", expect: "-", ok: true, line: `${checks} 项结构投影与渲染次序断言通过` };
+        return { id: "structure-projections", expect: "-", ok: true, line: `${checks} structure projection and render-order assertions passed` };
       },
     },
     {
       id: "struct-export",
       run: async (): Promise<Outcome> =>
-        settled("struct-export", await verifyStructureExport(), (checks) => `${checks} 项连线超限时 render 不导出图片、#owned 两种读法一致断言通过`),
+        settled("struct-export", await verifyStructureExport(), (checks) => `${checks} relation-limit export refusal and #owned equivalence assertions passed`),
     },
     {
       id: "explain",
       run: async (): Promise<Outcome> => {
         const checks = await verifyExplainLayer();
-        return { id: "explain", expect: "-", ok: true, line: `${checks} 项独立讲解层版本检查、写入、清理与叠加断言通过` };
+        return { id: "explain", expect: "-", ok: true, line: `${checks} explain overlay check, write, prune, jargon firewall, and glossary overlay assertions passed` };
       },
     },
     {
       id: "gherkin",
       run: async (): Promise<Outcome> => {
         const checks = await verifyGherkinLayer();
-        return { id: "gherkin", expect: "-", ok: true, line: `${checks} 项 Gherkin 派生/定制、哈希失效、plain 解析、CLI 导出与交互视图断言通过` };
+        return { id: "gherkin", expect: "-", ok: true, line: `${checks} Gherkin derivation/authoring, hash invalidation, plain parser, CLI export, and interactive view assertions passed` };
       },
     },
     {
       id: "locale-utf8",
       run: async (): Promise<Outcome> => {
         const checks = await verifyLocaleUtf8();
-        return { id: "locale-utf8", expect: "-", ok: true, line: `${checks} 项例子 JSON 与 examples 页面在 LC_ALL=C 与 en_US.UTF-8 下逐字节相同、保留 ∉/∈ 与中文且无 ? 替换断言通过` };
+        return { id: "locale-utf8", expect: "-", ok: true, line: `${checks} examples JSON and page byte-identity under LC_ALL=C vs en_US.UTF-8 with UTF-8 preservation assertions passed` };
       },
     },
     {
       id: "english-page",
       run: async (): Promise<Outcome> => {
         const checks = await verifyEnglishPage();
-        return { id: "english-page", expect: "-", ok: true, line: `${checks} 项 --lang en 英文讲解落位与隔离、英文页面叠加、页面中文只来自设计原文与变体英文讲解断言通过` };
+        return { id: "english-page", expect: "-", ok: true, line: `${checks} --lang en overlay isolation, default locale detection, English page rendering, and variant overlay assertions passed` };
       },
     },
     {
       id: "render-projections",
       run: async (): Promise<Outcome> => {
         const checks = await verifyRenderProjections();
-        return { id: "render-projections", expect: "-", ok: true, line: `${checks} 项 C4、契约分层与 String Diagram 投影断言通过` };
+        return { id: "render-projections", expect: "-", ok: true, line: `${checks} C4, contract layers, and composition diagram projection assertions passed` };
       },
     },
     {
       id: "views-several",
       run: async (): Promise<Outcome> =>
-        settled("views-several", await verifySeveralViews(), (checks) => `${checks} 项同一元素多张视图的进入、父视图与面包屑、检查器与手机卡片入口、图外元素打开所在视图并注明来源、宿主内自有部件的画法、render 关系数断言通过`),
+        settled("views-several", await verifySeveralViews(), (checks) => `${checks} multi-view element entry, parent/breadcrumb navigation, inspector/mobile cards, external-host parts, and render edge-count assertions passed`),
     },
     {
       id: "layers-tiers",
       run: async (): Promise<Outcome> => {
         const checks = await verifyLayersTierBands();
-        return { id: "layers-tiers", expect: "-", ok: true, line: `${checks} 项契约分层图各层自上而下排列、互不重叠、没有 import 边的模块也落在自己那一层断言通过` };
+        return { id: "layers-tiers", expect: "-", ok: true, line: `${checks} contract layers tier ordering, non-overlap, and isolated-module placement assertions passed` };
       },
     },
     {
       id: "render-layers",
       run: async (): Promise<Outcome> =>
-        settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} 项接线或契约编译失败时 buildSite 只跳过出错层且不产评审专用图、render 仅编译 LikeC4 并以 0 导出 C4 图断言通过`),
+        settled("render-layers", await verifyRenderLayers(), (checks) => `${checks} partial-failure buildSite layer skipping and LikeC4-only render export assertions passed`),
     },
     {
       id: "trace-story",
       run: async (): Promise<Outcome> =>
-        settled("trace-story", await verifyTraceStory(), (checks) => `${checks} 项轨迹图只把一方放入、另一方取出的线画成消息且保留其发送步、一方自有他方只读的状态不算消息、崩溃带按崩溃动作列出清空与保留的线、无关背景步仍折叠、调用参数保留集合与记录的 {}、状态列按所属契约词表译出（静态页、workbench 与 Gherkin）断言通过`),
+        settled("trace-story", await verifyTraceStory(), (checks) => `${checks} trace message-routing, crash-band, folding, parameter formatting, and glossary translation assertions passed`),
     },
     {
       id: "cover-safety-render",
       run: async (): Promise<Outcome> =>
-        settled("cover-safety-render", await verifyCoverSafetyRender(), (checks) => `${checks} 项定向模拟违反 safety 时 buildSite 画出 trace:flow:violation、接线页与接线总览标为违例且不算到达覆盖目标，全程满足 safety 时照常画覆盖故事板断言通过`),
+        settled("cover-safety-render", await verifyCoverSafetyRender(), (checks) => `${checks} directed safety-violation trace rendering and witness coverage status assertions passed`),
     },
     {
       id: "eval-classification",
       run: async (): Promise<Outcome> => {
         const checks = await verifyEvalCommand();
-        return { id: "eval-classification", expect: "-", ok: true, line: `${checks} 项 eval 表达式错误与契约拒绝区分断言通过` };
+        return { id: "eval-classification", expect: "-", ok: true, line: `${checks} eval expression error vs contract refusal classification assertions passed` };
       },
     },
     {
       id: "loose-pairing",
-      run: async (): Promise<Outcome> => settled("loose-pairing", await verifyLoosePairing(), (checks) => `${checks} 项状态 × 参数配对惰性产出：16807 个状态 × 2401 行参数在 256m 堆里 Vdm loose 与 Vdm examples 照常完成并报出结果`),
+      run: async (): Promise<Outcome> => settled("loose-pairing", await verifyLoosePairing(), (checks) => `${checks} lazy state x arg pairing assertions passed within 256m heap`),
     },
     {
       id: "loose-bounds",
-      run: async (): Promise<Outcome> => settled("loose-bounds", await verifyLooseBounds(), (checks) => `${checks} 项 spec.loose 每个定义至多一条、枚举超过上限时只报上限内找到的结果且两次 check 输出一致`),
+      run: async (): Promise<Outcome> => settled("loose-bounds", await verifyLooseBounds(), (checks) => `${checks} spec.loose per-definition cap, bounded enumeration, and determinism assertions passed`),
     },
     {
       id: "loose-deadline",
-      run: async (): Promise<Outcome> => settled("loose-deadline", await verifyLooseDeadline(), (checks) => `${checks} 项 check --deadline 截止语义未定枚举：报 resource.deadline、以 3 退出、不崩溃`),
+      run: async (): Promise<Outcome> => settled("loose-deadline", await verifyLooseDeadline(), (checks) => `${checks} check --deadline loose-enumeration timeout (resource.deadline, exit 3) assertions passed`),
     },
     {
       id: "hotspots-analysis",
       run: async (): Promise<Outcome> => {
         const checks = await verifyHotspotsCommand();
-        return { id: "hotspots-analysis", expect: "-", ok: true, line: `${checks} 项热点文件、协同改动、commit 与 issue 反推断言通过` };
+        return { id: "hotspots-analysis", expect: "-", ok: true, line: `${checks} hotspot files, co-change pairs, commit, and issue lookup assertions passed` };
       },
     },
     {
       id: "serve-viewer",
       run: async (): Promise<Outcome> => {
         const checks = await verifyServeViewer();
-        return { id: "serve-viewer", expect: "-", ok: true, line: `${checks} 项 ssot serve 交互式下钻（C4/契约/举例/分层/接线/故事板）、返回与面包屑、重载恢复、热更新与构建失败断言通过` };
+        return { id: "serve-viewer", expect: "-", ok: true, line: `${checks} ssot serve interactive drill-down, back/breadcrumbs, reload, hot-reload, and build-failure assertions passed` };
       },
     },
     {
       id: "cli-usage",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCliUsage();
-        return { id: "cli-usage", expect: "-", ok: true, line: `${checks} 项参数校验与退出码 2 断言通过` };
+        return { id: "cli-usage", expect: "-", ok: true, line: `${checks} CLI argument validation and exit code 2 assertions passed` };
       },
     },
     {
       id: "probe-module-name",
       run: async (): Promise<Outcome> => {
         const checks = await verifyProbeModuleName();
-        return { id: "probe-module-name", expect: "-", ok: true, line: `${checks} 项性质求值报错写出模块名断言通过` };
+        return { id: "probe-module-name", expect: "-", ok: true, line: `${checks} property evaluation error module-name assertions passed` };
       },
     },
     {
       id: "serve-signals",
       run: async (): Promise<Outcome> => {
         const checks = await verifyServeSignals();
-        return { id: "serve-signals", expect: "-", ok: true, line: `${checks} 项 serve 首次构建与重建中收到 SIGINT/SIGTERM 以 0 退出并回收 quint 进程组与暂存目录断言通过` };
+        return { id: "serve-signals", expect: "-", ok: true, line: `${checks} ssot serve SIGINT/SIGTERM clean exit 0, quint process-group cleanup, and staging cleanup assertions passed` };
       },
     },
     {
       id: "check-interrupt",
       run: async (): Promise<Outcome> => {
         const checks = await verifyCheckInterrupt();
-        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} 项被 SIGINT/SIGTERM 中断时以 130/143 退出的回收断言通过：check 回收 quint 进程组与临时目录，gen/check/status/eval 回收 VDM 检查程序进程组，render 画到一半时回收暂存目录并留下已列出的 PNG` };
+        return { id: "check-interrupt", expect: "-", ok: true, line: `${checks} SIGINT/SIGTERM 130/143 exit and process-group/staging cleanup assertions passed across check, gen, status, eval, and render` };
       },
     },
     {
       id: "interrupt-zombie-group",
       run: async (): Promise<Outcome> => {
         const checks = await verifyZombieGroupInterrupt();
-        return { id: "interrupt-zombie-group", expect: "-", ok: true, line: `${checks} 项 quint 进程组只剩僵尸进程时 check 收到 SIGINT 仍以 130 退出并回收其余进程组与临时目录断言通过` };
+        return { id: "interrupt-zombie-group", expect: "-", ok: true, line: `${checks} zombie quint process-group SIGINT exit 130 and cleanup assertions passed` };
       },
     },
     {
       id: "stage-cleanup",
       run: async (): Promise<Outcome> => {
         const checks = await verifyStageCleanup();
-        return { id: "stage-cleanup", expect: "-", ok: true, line: `${checks} 项 check/status/base 临时目录清理与失败轨迹保留断言通过` };
+        return { id: "stage-cleanup", expect: "-", ok: true, line: `${checks} check/status/base temp directory cleanup and failure trace retention assertions passed` };
       },
     },
     {
       id: "reading-check",
-      run: async (): Promise<Outcome> => settled("reading-check", await verifyReadingCheck(), (checks) => `${checks} 项解释的逐解释检查、诊断合并标注、--reading、reading.name、status 解释名与 --base 变体归属断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-check", await verifyReadingCheck(), (checks) => `${checks} per-precisification check, diagnostic merging, --precisification, status, and --guard-base attribution assertions passed`),
     },
     {
       id: "reading-requirements",
-      run: async (): Promise<Outcome> => settled("reading-requirements", await verifyReadingRequirements(), (checks) => `${checks} 项需求编号注释按每个解释检查、requirements.md 共享与路径还原、status 解释名断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-requirements", await verifyReadingRequirements(), (checks) => `${checks} per-precisification requirement annotation, shared requirements.md path restoration, and status assertions passed`),
     },
     {
       id: "reading-commands",
-      run: async (): Promise<Outcome> => settled("reading-commands", await verifyReadingCommands(), (checks) => `${checks} 项解释的 gen 变体与清理、eval/gherkin/explain/render --reading 与讲解写回断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-commands", await verifyReadingCommands(), (checks) => `${checks} precisification gen/prune and eval/gherkin/explain/render --precisification write-back assertions passed`),
     },
     {
       id: "reading-merge",
-      run: async (): Promise<Outcome> => settled("reading-merge", await verifyReadingMerge(), (checks) => `${checks} 项两个变体里同一位置的相同诊断合并为（全部解释）并列出各自源文件、只在一个变体里的仍分开、汇总计数不重复断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-merge", await verifyReadingMerge(), (checks) => `${checks} cross-precisification diagnostic merging, source listing, and deduplicated totals assertions passed`),
     },
     {
       id: "reading-durations",
-      run: async (): Promise<Outcome> => settled("reading-durations", await verifyReadingDurations(), (checks) => `${checks} 项只差耗时的 info 行跨解释合并（全部解释）、合并行取各解释最慢的耗时断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-durations", await verifyReadingDurations(), (checks) => `${checks} cross-precisification info line duration-stripping merge and max-duration assertions passed`),
     },
     {
       id: "reading-status",
-      run: async (): Promise<Outcome> => settled("reading-status", await verifyReadingStatus(), (checks) => `${checks} 项 status 把各解释里相同的前沿、没有前沿合并为一条并标注解释，frontier 的 reading 是「全部」或解释名列表断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-status", await verifyReadingStatus(), (checks) => `${checks} cross-precisification status frontier merging and precisification annotation assertions passed`),
     },
     {
       id: "reading-deadline",
-      run: async (): Promise<Outcome> => settled("reading-deadline", await verifyReadingDeadline(), (checks) => `${checks} 项 解释之一超过 --deadline 时 check 以 3 退出并分行报 INCOMPLETE 断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-deadline", await verifyReadingDeadline(), (checks) => `${checks} single-precisification --deadline exit 3 and INCOMPLETE reporting assertions passed`),
     },
     {
       id: "reading-equals",
-      run: async (): Promise<Outcome> => settled("reading-equals", await verifyReadingEquals(), (checks) => `${checks} 项 --reading=R 与 --reading R 对 check、status、render、serve、eval、gherkin、explain、changes 等价断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-equals", await verifyReadingEquals(), (checks) => `${checks} --precisification=R vs --precisification R equivalence assertions passed across all commands`),
     },
     {
       id: "reading-paths",
-      run: async (): Promise<Outcome> => settled("reading-paths", await verifyReadingPaths(), (checks) => `${checks} 项消息、explain check 位置（文本与 --json）里的物化路径与相对路径还原为设计里的变体源文件断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-paths", await verifyReadingPaths(), (checks) => `${checks} materialized path restoration to variant source files across diagnostics and explain check assertions passed`),
     },
     {
       id: "reading-links",
@@ -575,11 +575,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     },
     {
       id: "design-links",
-      run: async (): Promise<Outcome> => settled("design-links", await verifyDesignLinks(), (checks) => `${checks} 项悬空锁文件链接与目录链接不进入契约、理论、行为、讲解的文件清单：gen、check、status、explain check、render、eval、changes 与没有链接的设计一致`),
+      run: async (): Promise<Outcome> => settled("design-links", await verifyDesignLinks(), (checks) => `${checks} dangling and directory symlink exclusion assertions passed across gen, check, status, explain, render, eval, and changes`),
     },
     {
       id: "structure-links",
-      run: async (): Promise<Outcome> => settled("structure-links", await verifyStructureLinks(), (checks) => `${checks} 项 structure/ 里指向目录的链接（回环、设计外目录）不被 LikeC4 读取，指向文件的链接照常读取：gen、check、status、render 与没有链接的设计一致`),
+      run: async (): Promise<Outcome> => settled("structure-links", await verifyStructureLinks(), (checks) => `${checks} structure/ directory-symlink exclusion and file-symlink inclusion assertions passed`),
     },
     {
       id: "reading-gen-prune",
@@ -604,150 +604,150 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
     },
     {
       id: "reading-serve",
-      run: async (): Promise<Outcome> => settled("reading-serve", await verifyReadingServe(), (checks) => `${checks} 项 serve --reading 的页面名、源目录监视与重新物化断言通过`),
+      run: async (): Promise<Outcome> => settled("reading-serve", await verifyReadingServe(), (checks) => `${checks} serve --precisification page slug, source watching, and rematerialization assertions passed`),
     },
     {
       id: "model-gen",
-      run: async (): Promise<Outcome> => settled("model-gen", await verifyModelGeneration(), (checks) => `${checks} 项导出函数生成 Model_ 类型、签名可达的理论类型降级与不生成条件断言通过`),
+      run: async (): Promise<Outcome> => settled("model-gen", await verifyModelGeneration(), (checks) => `${checks} exported function FnGraph_ generation, reachable theory lowering, and exclusion assertions passed`),
     },
     {
       id: "model-composition",
       run: async (): Promise<Outcome> =>
-        settled("model-composition", await verifyModelComposition(), (checks) => `${checks} 项模型变量与契约状态变量、Call 变量并存时组合图里模型变量是普通线、不是契约盒子的反馈线断言通过`),
+        settled("model-composition", await verifyModelComposition(), (checks) => `${checks} function-graph variable vs contract state variable and Call variable composition assertions passed`),
     },
     {
       id: "model-eligibility",
       run: async (): Promise<Outcome> =>
-        settled("model-eligibility", await verifyModelEligibility(), (checks) => `${checks} 项模型表类型的生成条件断言通过：小写类型名、内建名、保留字字段、optional 并类型、映射键与同名冲突`),
+        settled("model-eligibility", await verifyModelEligibility(), (checks) => `${checks} FnGraph_ eligibility assertions passed (lowercase types, builtins, reserved fields, optional unions, map keys, collisions)`),
     },
     {
       id: "model-diamond",
       run: async (): Promise<Outcome> =>
-        settled("model-diamond", await verifyModelDiamond(), (checks) => `${checks} 项菱形类型图的生成在时限内完成且模型表类型正确的断言通过`),
+        settled("model-diamond", await verifyModelDiamond(), (checks) => `${checks} diamond type-graph lowering latency and FnGraph_ correctness assertions passed`),
     },
     {
       id: "model-quint-names",
       run: async (): Promise<Outcome> =>
-        settled("model-quint-names", await verifyQuintNames(), (checks) => `${checks} 项保留字、内建类型名表与安装的 Quint 逐项一致断言通过`),
+        settled("model-quint-names", await verifyQuintNames(), (checks) => `${checks} Quint reserved-word and built-in type-name parity assertions passed`),
     },
     {
       id: "implicit-init-status",
       run: async (): Promise<Outcome> =>
-        settled("implicit-init-status", await verifyImplicitInitStatus(), (checks) => `${checks} 项 values 与状态 init 应用隐式函数时 status 前沿是带 post_ 改法的 spec.implicit 断言通过`),
+        settled("implicit-init-status", await verifyImplicitInitStatus(), (checks) => `${checks} spec.implicit frontier with post_ rewrite guidance assertions passed for values and state init`),
     },
     {
       id: "implicit-init-views",
       run: async (): Promise<Outcome> =>
-        settled("implicit-init-views", await verifyImplicitInitViews(), (checks) => `${checks} 项 values 与状态 init 应用隐式函数时 render、explain check、gherkin、eval、serve 首次构建报带 post_ 改法的 spec.implicit、不出现 VDMJ 4051 及连带诊断断言通过`),
+        settled("implicit-init-views", await verifyImplicitInitViews(), (checks) => `${checks} spec.implicit reporting without VDMJ 4051 cascade assertions passed across render, explain, gherkin, eval, and serve`),
     },
     {
       id: "changes-classify",
       run: async (): Promise<Outcome> => {
         const checks = await verifyChangesCommand();
-        return { id: "changes-classify", expect: "-", ok: true, line: `${checks} 项 ssot changes 定义层改动分类（新增/删除/重划/精化/放宽/等价、QuickCheck 反例、受影响者、--json、编译失败与用法错误）断言通过` };
+        return { id: "changes-classify", expect: "-", ok: true, line: `${checks} ssot changes refinement classification, QuickCheck counterexamples, downstream impact, --json, and error assertions passed` };
       },
     },
     {
       id: "changes-unified-rule",
       run: async (): Promise<Outcome> =>
-        settled("changes-unified-rule", await verifyChangesUnifiedRule(), (checks) => `${checks} 项§5 统一规则（显式函数视为 post RESULT = 体的隐式函数，四种组合同一条蕴含式）断言通过`),
+        settled("changes-unified-rule", await verifyChangesUnifiedRule(), (checks) => `${checks} unified explicit/implicit refinement implication rule assertions passed`),
     },
     {
       id: "changes-invariant-premises",
       run: async (): Promise<Outcome> =>
-        settled("changes-invariant-premises", await verifyChangesInvariantPremises(), (checks) => `${checks} 项§5 蕴含式只在新旧类型 inv 都成立的值上判定断言通过`),
+        settled("changes-invariant-premises", await verifyChangesInvariantPremises(), (checks) => `${checks} invariant-premise filtering assertions passed`),
     },
     {
       id: "changes-unsampled",
       run: async (): Promise<Outcome> =>
-        settled("changes-unsampled", await verifyChangesUnsampled(), (checks) => `${checks} 项§5 抽样取不到任何绑定的条目判重划并写明无法抽样断言通过`),
+        settled("changes-unsampled", await verifyChangesUnsampled(), (checks) => `${checks} unsampled binding breaking-classification assertions passed`),
     },
     {
       id: "changes-boundary-samples",
       run: async (): Promise<Outcome> =>
-        settled("changes-boundary-samples", await verifyChangesBoundarySamples(), (checks) => `${checks} 项§5 多字段记录与大阈值的抽样取到法则字面量 ±1 断言通过`),
+        settled("changes-boundary-samples", await verifyChangesBoundarySamples(), (checks) => `${checks} multi-field record and threshold +-1 boundary sampling assertions passed`),
     },
     {
       id: "changes-token-expansion",
       run: async (): Promise<Outcome> =>
-        settled("changes-token-expansion", await verifyChangesTokenExpansion(), (checks) => `${checks} 项§5 类型从 token 展开出结构时，签名文本未变的函数与类型不判重划断言通过`),
+        settled("changes-token-expansion", await verifyChangesTokenExpansion(), (checks) => `${checks} token-to-structure expansion non-breaking classification assertions passed`),
     },
     {
       id: "changes-state-init-call",
       run: async (): Promise<Outcome> =>
-        settled("changes-state-init-call", await verifyChangesStateInitCall(), (checks) => `${checks} 项§5 状态初值经被调函数改变时判重划断言通过`),
+        settled("changes-state-init-call", await verifyChangesStateInitCall(), (checks) => `${checks} callee-induced state-init change breaking classification assertions passed`),
     },
     {
       id: "changes-sampling-marker",
       run: async (): Promise<Outcome> =>
-        settled("changes-sampling-marker", await verifyChangesSamplingMarker(), (checks) => `${checks} 项§5 （抽样）只标在没找到反例的那一项断言通过`),
+        settled("changes-sampling-marker", await verifyChangesSamplingMarker(), (checks) => `${checks} sampled-equivalent marker placement assertions passed`),
     },
     {
       id: "changes-state-invariant",
       run: async (): Promise<Outcome> =>
-        settled("changes-state-invariant", await verifyChangesStateInvariant(), (checks) => `${checks} 项§5 状态 inv 的改动按抽样值上的蕴含式定类断言通过`),
+        settled("changes-state-invariant", await verifyChangesStateInvariant(), (checks) => `${checks} state invariant refinement classification assertions passed`),
     },
     {
       id: "changes-readings",
       run: async (): Promise<Outcome> => {
         const checks = await verifyChangesReadings();
-        return { id: "changes-readings", expect: "-", ok: true, line: `${checks} 项 ssot changes 解释层（消解/放宽解释名、逐解释定义层条目、--reading、--json 解释名、未知解释用法错误）断言通过` };
+        return { id: "changes-readings", expect: "-", ok: true, line: `${checks} ssot changes precisification resolution, per-precisification diff, --precisification, --json, and usage error assertions passed` };
       },
     },
     {
       id: "code-ref-e2e",
       run: async (): Promise<Outcome> =>
-        settled("code-ref-e2e", await verifyCodeRefE2E(), (checks) => `${checks} 项 metadata codeRef 的校验、vocab 豁免、structure.json、SVG 纯净性与中英文检查器端到端断言通过`),
+        settled("code-ref-e2e", await verifyCodeRefE2E(), (checks) => `${checks} metadata codeRef validation, vocab exemption, structure.json, SVG purity, and bilingual inspector E2E assertions passed`),
     },
     {
       id: "state-space",
       run: async (): Promise<Outcome> =>
-        settled("state-space", await verifyStateSpace(), (checks) => `${checks} 项状态组合分析：互斥、嵌套、标签与载荷、可选字段联动、同键拆表、写入隔离、未写关系、读不懂的 inv 与合法积类型零误报断言通过`),
+        settled("state-space", await verifyStateSpace(), (checks) => `${checks} state-space product analysis and zero false-positive assertions passed`),
     },
     {
       id: "exploration-answers",
       run: async (): Promise<Outcome> =>
-        settled("exploration-answers", await verifyExplorationAnswers(), (checks) => `${checks} 项取值推演回答：全部试完、无一满足前提、到时间只试一部分、到时间未试完一个与反例的计数，以及候选满足前提、只读字段前后不变、结果可复现断言通过`),
+        settled("exploration-answers", await verifyExplorationAnswers(), (checks) => `${checks} bounded exploration outcomes, counts, read-only frame checks, and reproducibility assertions passed`),
     },
     {
       id: "spec-limits-e2e",
       run: async (): Promise<Outcome> =>
-        settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} 项 spec.arity、模型错误阻止推演、超预算义务只试一部分的 gen/check/status/缓存与页面呈现端到端断言通过`),
+        settled("spec-limits-e2e", await verifySpecLimitsE2E(), (checks) => `${checks} spec.arity, model-error gating, partial obligation exploration, cache, and workbench E2E assertions passed`),
     },
     {
       id: "dead-action-e2e",
       run: async (): Promise<Outcome> =>
-        settled("dead-action-e2e", await verifyDeadActionE2E(), (checks) => `${checks} 项 behavior.dead-action 死动作拦截、status 路由、可达修复、单动作别名与局部/上游不叠报端到端断言通过`),
+        settled("dead-action-e2e", await verifyDeadActionE2E(), (checks) => `${checks} behavior.dead-action detection, status routing, reachability fix, alias, and non-cascading E2E assertions passed`),
     },
     {
       id: "nonlocal-read-e2e",
       run: async (): Promise<Outcome> =>
-        settled("nonlocal-read-e2e", await verifyNonlocalReadE2E(), (checks) => `${checks} 项 behavior.nonlocal-read 越界读取警告、已调用契约跨步读取与恒等传递不误报、precisification 标注端到端断言通过`),
+        settled("nonlocal-read-e2e", await verifyNonlocalReadE2E(), (checks) => `${checks} behavior.nonlocal-read warning, false-positive guard, and precisification annotation E2E assertions passed`),
     },
     {
       id: "precisification-family",
       run: async (): Promise<Outcome> =>
-        settled("precisification-family", await verifyPrecisificationFamily(), (checks) => `${checks} 项 precisification 重复变体、缺共用文件与笛卡尔积警告及合法多候选零警告端到端断言通过`),
+        settled("precisification-family", await verifyPrecisificationFamily(), (checks) => `${checks} precisification duplicate variant, missing shared file, Cartesian-product warning, and valid multi-choice E2E assertions passed`),
     },
     {
       id: "simulation-traces",
       run: async (): Promise<Outcome> =>
-        settled("simulation-traces", await verifySimulationTraces(), (checks) => `${checks} 项单个求值器进程的输出不随采样数增长、内容相同的行为模型只模拟一次、分批与一次采样相同、违例轨迹可读端到端断言通过`),
+        settled("simulation-traces", await verifySimulationTraces(), (checks) => `${checks} bounded evaluator output, trace deduplication, sharded determinism, and violation readability E2E assertions passed`),
     },
     {
       id: "external-host-e2e",
       run: async (): Promise<Outcome> =>
-        settled("external-host-e2e", await verifyExternalHostE2E(), (checks) => `${checks} 项外部宿主展开、跨宿主视图落到部件、外部记法与图例、只有服务调用关系时仍拒绝展开端到端断言通过`),
+        settled("external-host-e2e", await verifyExternalHostE2E(), (checks) => `${checks} external host expansion, cross-host part views, external notation/legend, and call-only rejection E2E assertions passed`),
     },
     {
       id: "manuals",
       run: async (): Promise<Outcome> =>
-        settled("manuals", await verifyManuals(), (checks) => `${checks} 项 SSoT 手册结构、术语、排版与源码规则对齐断言通过`),
+        settled("manuals", await verifyManuals(), (checks) => `${checks} SSoT skill manual structure, terminology, width budget, and source-rule alignment assertions passed`),
     },
     {
       id: "installer",
       run: async (): Promise<Outcome> =>
-        settled("installer", await verifyInstaller(), (checks) => `${checks} 项零参数安装器（package.json 契约、无参 npx、管道 install.sh、独立 ssot setup、残留清理、多 Agent 链接、参数拒绝与 PATH shadowing）断言通过`),
+        settled("installer", await verifyInstaller(), (checks) => `${checks} zero-arg installer (package.json contract, locale auto-detection, npx, piped install.sh, standalone ssot setup, legacy cleanup, agent links, arg rejection, PATH shadowing) assertions passed`),
     },
     ...surfaceCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
     ...patchCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),

@@ -52,7 +52,7 @@ import { contractErrorDiagnostics, generateSettled } from "./src/gen/settle";
 import { generateStructure } from "./src/gen/structure";
 import { NotInstalled } from "./src/install";
 import { withRestoredIo } from "./src/io";
-import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./src/locale";
+import { type Locale, defaultLocale, localeUsage, parseLocale } from "./src/locale";
 import { contractElements, contractFileOf, elementOfModule, moduleNameOf, subjectOfModule, theoryImporters } from "./src/model";
 import { replay } from "./src/replay";
 import { behaviorNameRules, behaviorSubject, callRules, contractLayeringRules, importCycleRules, isRunnable, moduleRules, theoryModuleRules, vocabRules } from "./src/rules/cross";
@@ -886,7 +886,7 @@ function parseWithPrecisification(argv: readonly string[], precisification: stri
   }
   let view: string | null = null, guardBase: string | null = null, out: string | null = null;
   let json = false;
-  let locale: Locale = DEFAULT_LOCALE;
+  let locale: Locale = defaultLocale();
   let samples: number = SIMULATION.samples, steps: number = SIMULATION.steps;
   let seed: string = SIMULATION.seed, deadlineMs: number = SIMULATION.deadlineMs;
   for (let i = 0; i < rest.length; i++) {

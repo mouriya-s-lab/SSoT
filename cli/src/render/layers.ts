@@ -27,7 +27,7 @@ export const TIER_ORDER: readonly LayerTier[] = ["business", "architecture", "st
 
 function tierOf(s: Structure, fqn: string): LayerTier {
   const e = s.elements.get(fqn);
-  if (!e) throw new Error(`契约模块的元素 ${fqn} 不在结构里`);
+  if (!e) throw new Error(`contract module element ${fqn} is not in structure`);
   if (isBusiness(s, fqn)) return "business";
   return e.kind === "store" ? "store" : "architecture";
 }

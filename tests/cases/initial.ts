@@ -22,7 +22,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-unmappable-named-param",
     expect: "gen.unmappable",
-    description: "导出记录的字段无法映射时，引用它的操作也应报签名错误而不生成 Call 变体",
+    description: "exported record with unmappable field causes referencing operation to report signature error without generating Call variant",
     edits: [
       { file: api, find: "types struct Reply", replace: "types struct Reply; struct Bad" },
       { file: api, find: "  Reply =", replace: "  Bad :: x : real;\n  Reply =" },
@@ -36,7 +36,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-named-synth-clash",
     expect: "gen.names",
-    description: "reserve 的匿名返回类型不能复用已声明的 Reserve_Result",
+    description: "anonymous return type of reserve must not reuse declared Reserve_Result",
     edits: [
       { file: api, find: "types struct Reply", replace: "types struct Reply; struct Reserve_Result" },
       { file: api, find: "  Reply =", replace: "  Reserve_Result = int;\n  Reply =" },
@@ -49,7 +49,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-synth-synth-clash",
     expect: "gen.names",
-    description: "两个操作的匿名参数类型不能因下划线拼接产生同一个 Quint 类型",
+    description: "anonymous parameter types of two operations must not collide via underscore concatenation",
     edits: [
       { file: api, find: "    place :", replace: "    a_b : <X> | <Y> ==> ();\n    a : <P> | <Q> ==> ();\n    place :" },
       { file: api, find: "  place(o", replace: "  a_b(c : <X> | <Y>) post true;\n  a(b_c : <P> | <Q>) post true;\n  place(o" },
@@ -60,7 +60,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-reference",
     expect: "-",
-    description: "生成的初态经 import 别名直接赋值，行为通过",
+    description: "generated initial assigned directly via import alias passes",
     edits: [{ file: "behavior/flow.qnt", find: null, replace: flow("L::initial") }],
     regen: true,
     expectPass: true,
@@ -68,28 +68,28 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-literal",
     expect: "behavior.init",
-    description: "手写相同的初态值仍不符合直接引用 initial 的要求",
+    description: "hand-written identical initial literal violates direct initial reference rule",
     edits: [{ file: "behavior/flow.qnt", find: null, replace: flow("{ entries: Map(), closed: Set() }") }],
     regen: true,
   },
   {
     id: "initial-local-alias",
     expect: "behavior.init",
-    description: "init 仅间接引用 initial 仍被拒绝",
+    description: "indirect local alias to initial is rejected",
     edits: [{ file: "behavior/flow.qnt", find: null, replace: flow("copied", "pure val copied = L::initial") }],
     regen: true,
   },
   {
     id: "initial-transform",
     expect: "behavior.init",
-    description: "表达式中提到 initial 不等于直接使用生成值",
+    description: "transforming initial expression does not satisfy direct initial use",
     edits: [{ file: "behavior/flow.qnt", find: null, replace: flow("{ ...L::initial, closed: Set() }") }],
     regen: true,
   },
   {
     id: "initial-opaque-structure",
     expect: "-",
-    description: "非空不透明值采用结构编码生成初态",
+    description: "non-empty opaque value lowers underlying structure for initial",
     edits: [
       { file: "behavior/flow.qnt", find: null, replace: flow("L::initial") },
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId", replace: "types OrderId" },
@@ -103,7 +103,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-string-backslash",
     expect: "gen.unmappable",
-    description: "初态字符串含反斜杠，Quint 字符串字面量不支持转义",
+    description: "initial string containing backslash rejected because Quint string literals lack escapes",
     edits: [
       { file: "behavior/flow.qnt", find: null, replace: flow("L::initial") },
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId", replace: "types OrderId" },
@@ -116,7 +116,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-string-newline",
     expect: "gen.unmappable",
-    description: "初态字符串含换行，Quint 字符串字面量不支持转义",
+    description: "initial string containing newline rejected because Quint string literals lack escapes",
     edits: [
       { file: "behavior/flow.qnt", find: null, replace: flow("L::initial") },
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId", replace: "types OrderId" },
@@ -129,7 +129,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-string-return",
     expect: "gen.unmappable",
-    description: "初态字符串含回车，Quint 字符串字面量不支持转义",
+    description: "initial string containing carriage return rejected because Quint string literals lack escapes",
     edits: [
       { file: "behavior/flow.qnt", find: null, replace: flow("L::initial") },
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId", replace: "types OrderId" },
@@ -142,7 +142,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-state-self-reference",
     expect: "gen.unmappable",
-    description: "状态字段引用状态自身的类型是递归类型，生成阶段拒绝而不写出 Quint 不接受的契约",
+    description: "recursive state field referencing state itself rejected at gen time",
     edits: [
       { file: "contract/shop.ledger.vdmsl", find: "state Ledger of\n", replace: "state Ledger of\n  probe : [Ledger]\n" },
       { file: "contract/shop.ledger.vdmsl", find: "inv mk_Ledger(es, cs)", replace: "inv mk_Ledger(-, es, cs)" },
@@ -155,7 +155,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-state-type-clash",
     expect: "gen.names",
-    description: "同一模块里导出的命名类型与状态同名，生成阶段报撞名而不是丢掉状态",
+    description: "exported type colliding with state name reports gen.names instead of dropping state",
     edits: [
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct Ledger; struct OrderId; struct Closed" },
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n" },
@@ -166,7 +166,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-state-type-clash-real",
     expect: "gen.names",
-    description: "私有类型与状态同名且右侧为 real 时也报撞名，而不是把 set of Ledger 误报成 real 不可映射",
+    description: "private real type colliding with state name reports gen.names instead of gen.unmappable",
     edits: [
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = real;\n  Wrap = set of Ledger;\n" },
@@ -178,7 +178,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-state-type-clash-nat",
     expect: "gen.names",
-    description: "私有类型与状态同名且右侧为 nat 时报撞名",
+    description: "private nat type colliding with state name reports gen.names",
     edits: [
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = nat;\n  Wrap = set of Ledger;\n" },
@@ -190,7 +190,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-state-type-clash-bool",
     expect: "gen.names",
-    description: "私有类型与状态同名且右侧为 bool 时报撞名",
+    description: "private bool type colliding with state name reports gen.names",
     edits: [
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId; struct Closed", replace: "types struct OrderId; struct Closed; struct Wrap" },
       { file: "contract/shop.ledger.vdmsl", find: "init s == s = mk_Ledger({|->}, {})\nend\n", replace: "init s == s = mk_Ledger({|->}, {})\nend\ntypes\n  Ledger = bool;\n  Wrap = set of Ledger;\n" },
@@ -202,7 +202,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "initial-opaque-constructor",
     expect: "gen.unmappable",
-    description: "构造入口编码的非空初态不能反推构造入参",
+    description: "non-empty constructor-encoded opaque initial cannot invert constructor arguments",
     edits: [
       { file: "behavior/flow.qnt", find: null, replace: flow("L::initial") },
       { file: "contract/shop.ledger.vdmsl", find: "types struct OrderId", replace: "types OrderId" },

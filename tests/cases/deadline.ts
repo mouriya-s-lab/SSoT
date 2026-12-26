@@ -10,7 +10,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "resource-deadline",
     expect: "resource.deadline",
-    description: "1ms 保险丝终止覆盖搜索，报告 runtime/resource.deadline，不声称样本预算已耗尽",
+    description: "1ms deadline terminates witness search and reports runtime/resource.deadline without claiming sample budget exhaustion",
     edits: initial,
     regen: true,
     args: ["--samples", "10", "--steps", "12", "--seed", "20261103", "--deadline", "0.001"],
@@ -20,7 +20,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "resource-deadline-normal",
     expect: "-",
-    description: "相同样本数、步数与种子使用正常保险丝，覆盖目标照常到达",
+    description: "same samples, steps, and seed reach witness under normal deadline",
     edits: initial,
     regen: true,
     args: ["--samples", "10", "--steps", "12", "--seed", "20261103", "--deadline", "60"],
@@ -31,7 +31,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "resource-sample-budget",
     expect: "behavior.witness",
-    description: "正常保险丝下三步不可能完成两张订单，仍按完整样本预算报告 behavior.witness 未到达",
+    description: "3-step bound cannot finish two orders under normal deadline and reports behavior.witness",
     edits: initial,
     regen: true,
     args: ["--samples", "10", "--steps", "3", "--seed", "20261103", "--deadline", "60"],

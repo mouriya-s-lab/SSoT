@@ -14,11 +14,11 @@ export interface TriStateUnits {
 export function uniqueTexts(value: JsonLike | undefined, at: string, optional = false): readonly string[] {
   if (value === undefined && optional) return [];
   if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
-    throw new PatchDecodeError(`${at} 必须是单元 id 的字符串数组`);
+    throw new PatchDecodeError(`${at} must be an array of unit ID strings`);
   }
   const seen = new Set<string>();
   for (const id of value) {
-    if (seen.has(id)) throw new PatchDecodeError(`${at} 重复列出 ${id}`);
+    if (seen.has(id)) throw new PatchDecodeError(`${at} lists duplicate unit ${id}`);
     seen.add(id);
   }
   return value;
@@ -29,15 +29,15 @@ export function assertDisjointTriState(tri: TriStateUnits, at: string): void {
   const added = new Set(tri.added);
   for (const id of tri.added) {
     if (removed.has(id)) {
-      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 removed 与 added；改动单元必须只列入 changed`);
+      throw new PatchDecodeError(`${at}: unit ${id} appears in both removed and added; modified units must be listed only under changed`);
     }
   }
   for (const id of tri.changed) {
     if (removed.has(id)) {
-      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 removed 与 changed；三态必须互斥`);
+      throw new PatchDecodeError(`${at}: unit ${id} appears in both removed and changed; tri-state lists must be disjoint`);
     }
     if (added.has(id)) {
-      throw new PatchDecodeError(`${at}：单元 ${id} 同时出现在 added 与 changed；三态必须互斥`);
+      throw new PatchDecodeError(`${at}: unit ${id} appears in both added and changed; tri-state lists must be disjoint`);
     }
   }
 }
@@ -57,46 +57,46 @@ const TIERS: readonly LayerTier[] = ["business", "architecture", "store", "theor
 const POSTURES: readonly VerificationPosture[] = ["verified", "violation", "warning", "pending", "none"];
 
 export function object(value: JsonLike | undefined, at: string): JsonObject {
-  if (!isJsonObject(value)) throw new PatchDecodeError(`${at} 必须是 JSON 对象`);
+  if (!isJsonObject(value)) throw new PatchDecodeError(`${at} must be a JSON object`);
   return value;
 }
 
 export function text(o: JsonObject, key: string, at: string): string {
   const v = o[key];
-  if (typeof v !== "string") throw new PatchDecodeError(`${at}.${key} 必须是字符串`);
+  if (typeof v !== "string") throw new PatchDecodeError(`${at}.${key} must be a string`);
   return v;
 }
 
 export function textOrNull(o: JsonObject, key: string, at: string): string | null {
   const v = o[key];
   if (v === null) return null;
-  if (typeof v !== "string") throw new PatchDecodeError(`${at}.${key} 必须是字符串或 null`);
+  if (typeof v !== "string") throw new PatchDecodeError(`${at}.${key} must be a string or null`);
   return v;
 }
 
 function count(o: JsonObject, key: string, at: string): number {
   const v = o[key];
-  if (typeof v !== "number") throw new PatchDecodeError(`${at}.${key} 必须是数`);
+  if (typeof v !== "number") throw new PatchDecodeError(`${at}.${key} must be a number`);
   return v;
 }
 
 function countOrNull(o: JsonObject, key: string, at: string): number | null {
   const v = o[key];
   if (v === null) return null;
-  if (typeof v !== "number") throw new PatchDecodeError(`${at}.${key} 必须是数或 null`);
+  if (typeof v !== "number") throw new PatchDecodeError(`${at}.${key} must be a number or null`);
   return v;
 }
 
 function flag(o: JsonObject, key: string, at: string): boolean {
   const v = o[key];
-  if (typeof v !== "boolean") throw new PatchDecodeError(`${at}.${key} 必须是布尔值`);
+  if (typeof v !== "boolean") throw new PatchDecodeError(`${at}.${key} must be a boolean`);
   return v;
 }
 
 export function texts(o: JsonObject, key: string, at: string): readonly string[] {
   const v = o[key];
   if (!Array.isArray(v) || !v.every((item): item is string => typeof item === "string")) {
-    throw new PatchDecodeError(`${at}.${key} 必须是字符串数组`);
+    throw new PatchDecodeError(`${at}.${key} must be an array of strings`);
   }
   return v;
 }
@@ -104,7 +104,7 @@ export function texts(o: JsonObject, key: string, at: string): readonly string[]
 export function member<T extends string>(o: JsonObject, key: string, at: string, values: readonly T[]): T {
   const v = text(o, key, at);
   const found = values.find((x) => x === v);
-  if (found === undefined) throw new PatchDecodeError(`${at}.${key} 不认识 ${v}`);
+  if (found === undefined) throw new PatchDecodeError(`${at}.${key} has unknown value ${v}`);
   return found;
 }
 

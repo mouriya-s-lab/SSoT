@@ -55,7 +55,7 @@ let interrupted = false;
 
 function groupMembers(): readonly number[] {
   const ps = runNow(["ps", "-A", "-o", "pid=,pgid=,stat="]);
-  if (ps.code !== 0) throw new Error(`ps：${ps.stderr}`);
+  if (ps.code !== 0) throw new Error(`ps: ${ps.stderr}`);
   return ps.stdout.split("\n").flatMap((line) => {
     const [pid, pgid, stat] = line.trim().split(/\s+/);
     return Number(pgid) === process.pid && Number(pid) !== process.pid && Number(pid) !== ps.pid && stat !== undefined && !stat.startsWith("Z") ? [Number(pid)] : [];
@@ -110,7 +110,7 @@ process.on("message", (raw: unknown) => {
     if (interrupted) return;
     const task = byId.get(msg.id);
     if (task === undefined) {
-      send({ kind: "done", outcome: { id: msg.id, expect: "-", ok: false, line: `未知夹具 ${msg.id}` }, ms: 0 });
+      send({ kind: "done", outcome: { id: msg.id, expect: "-", ok: false, line: `unknown fixture ${msg.id}` }, ms: 0 });
       return;
     }
     const started = performance.now();

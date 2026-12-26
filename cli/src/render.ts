@@ -61,7 +61,7 @@ export async function render(structure: string, output: string | null): Promise<
         console.log(`${target}\t${id}\t${relations}`);
       } else {
         failed++;
-        console.error(`没有导出 ${id} 的 PNG：${reason}`);
+        console.error(`failed to export PNG for ${id}: ${reason}`);
       }
     }
   } finally {

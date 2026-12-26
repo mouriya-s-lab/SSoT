@@ -108,7 +108,7 @@ export function projectTypes(
   const named = new Map<string, { readonly module: string; readonly definition: Named }>();
   for (const m of project.modules) for (const d of m.definitions) if (d.category === "type" || d.category === "state") named.set(typeId(m.name, d.name), { module: m.name, definition: d });
   const module = project.modules.find((m) => m.name === moduleName);
-  if (!module) throw new Error(`没有契约模块 ${moduleName}`);
+  if (!module) throw new Error(`contract module ${moduleName} not found`);
   const own = module.definitions.filter((d): d is Named => d.category === "type" || d.category === "state");
   const nodes = own.map((d) => node(module.name, d, explored));
   const edges = own.flatMap((d) => edgesOf(typeId(module.name, d.name), d));
@@ -118,7 +118,7 @@ export function projectTypes(
   ]);
   for (const id of foreign) {
     const found = named.get(id);
-    if (!found) throw new Error(`${module.name} 引用的类型 ${id} 在契约里没有定义`);
+    if (!found) throw new Error(`type ${id} referenced by ${module.name} is not defined in contracts`);
     nodes.push(node(found.module, found.definition, explored));
   }
   return { module: module.name, element, nodes, edges };

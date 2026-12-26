@@ -34,7 +34,7 @@ function nodeIconOf(source: NodeIcon["source"], text: string, label: string): No
   const classified = classifyIcon(text);
   switch (classified.kind) {
     case "icon": return { ...classified.icon, source, label };
-    case "unsupported": case "missing": throw new Error(`图标 ${text} 没有经过 ssot check 的结构规则检查`);
+    case "unsupported": case "missing": throw new Error(`icon ${text} was not validated by 'ssot check' structure rules`);
     default: return assertNever(classified);
   }
 }

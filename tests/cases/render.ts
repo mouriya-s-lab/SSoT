@@ -538,20 +538,20 @@ async function verifyPlainAndHtml(stage: string, fixture: string): Promise<void>
   assert.ok(plainExampleFact("zh", "it ∉ released", glossary).includes("不在「已关闭锁库窗口」中"));
   assert.equal(plainVdmType("zh", { kind: "set", element: { kind: "ref", module: "checkout_ledger", name: "ItemId" } }, glossary), "「ItemId」集合");
 
-  const exampleSite = await buildSite(join(fixture, "..", "..", "skills", "ssot", "references", "example", "design", "structure"), "zh");
+  const exampleSite = await buildSite(join(fixture, "..", "..", "skills-zh", "ssot", "references", "example", "design", "structure"), "zh");
   assert.equal(exampleSite.kind, "ok", exampleSite.kind === "ok" ? "" : exampleSite.diagnostics.map(format).join("\n"));
   if (exampleSite.kind !== "ok") throw new Error("example site build failed");
   const wbInv = exampleSite.workbench.contracts["checkout_inventory"];
-  assert.ok(wbInv !== undefined && wbInv.title === "仓储库存规则", "workbench 应构建仓储库存规则契约");
+  assert.ok(wbInv !== undefined && wbInv.title === "仓储库存规则", "workbench should build checkout_inventory contract with Chinese overlay");
   const reserveOp = wbInv.operations.find((o) => o.name === "reserve");
   assert.ok(reserveOp !== undefined && reserveOp.examples !== null && reserveOp.examples.skipped === null);
   assert.ok(
     reserveOp.examples.allowedCases.some((c) => c.outcomes.some((o) => o.resultPlain === "已拒绝锁库")),
-    "场景举例应包含译名已拒绝锁库",
+    "examples should include translated quote 已拒绝锁库",
   );
   assert.ok(
     reserveOp.examples.allowedCases.every((c) => !c.whenPlain.includes("∉")),
-    "场景举例主视图条件不应裸露集合符号 ∉",
+    "examples main view condition should not expose raw set symbol ∉",
   );
   const viewerBundle = projectViewer("checkout", exampleSite.diagrams, { kind: "ok", diagnostics: 0 }, exampleSite.workbench, null, (t) => t, "zh");
   assert.ok(viewerBundle.html.trimEnd().endsWith("</html>"));

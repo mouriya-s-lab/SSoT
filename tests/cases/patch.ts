@@ -125,13 +125,13 @@ const touches = (box: Box, p: { readonly x: number; readonly y: number }): boole
 
 function checkGeometry(ok: Check, scene: SpatialScene, label: string): void {
   for (const [i, a] of scene.nodes.entries()) {
-    for (const b of scene.nodes.slice(i + 1)) ok(!overlaps(a, b), `${label}：卡片 ${a.id} 与 ${b.id} 重叠`);
+    for (const b of scene.nodes.slice(i + 1)) ok(!overlaps(a, b), `${label}: cards ${a.id} and ${b.id} overlap`);
   }
   const boxes = new Map<string, Box>([...scene.frames, ...scene.nodes].map((b) => [b.id, b]));
   for (const e of scene.edges) {
     const source = boxes.get(e.source), target = boxes.get(e.target);
-    ok(source !== undefined && target !== undefined, `${label}：边 ${e.source}->${e.target} 的端点卡片存在`);
-    ok(e.points.length >= 2 && touches(source!, e.points[0]!) && touches(target!, e.points.at(-1)!), `${label}：边 ${e.source}->${e.target} 起止于对应卡片 ${JSON.stringify(e.points)}`);
+    ok(source !== undefined && target !== undefined, `${label}: endpoints exist for edge ${e.source}->${e.target}`);
+    ok(e.points.length >= 2 && touches(source!, e.points[0]!) && touches(target!, e.points.at(-1)!), `${label}: edge ${e.source}->${e.target} starts/ends at cards ${JSON.stringify(e.points)}`);
   }
 }
 
@@ -155,8 +155,8 @@ async function verifyDiffCommand(): Promise<Verdict> {
     });
     const beforeTrackIds = wiringBefore.filter((u) => u.id.startsWith("track:")).map((u) => u.id);
     const renamedTrackIds = wiringRenamed.filter((u) => u.id.startsWith("track:")).map((u) => u.id);
-    ok(beforeTrackIds.join(",") === "track:1,track:2", `行为路径单元使用稳定序号 ID：${beforeTrackIds.join(",")}`);
-    ok(renamedTrackIds.join(",") === "track:1,track:2", `修改人类标题不改变路径单元 ID：${renamedTrackIds.join(",")}`);
+    ok(beforeTrackIds.join(",") === "track:1,track:2", `wiring tracks use stable ordinal IDs: ${beforeTrackIds.join(",")}`);
+    ok(renamedTrackIds.join(",") === "track:1,track:2", `renaming human titles keeps track IDs stable: ${renamedTrackIds.join(",")}`);
     const contractUnits = modelUnits("contract", {
       module: "money",
       values: [{ name: "LIMIT", value: "10" }],
@@ -165,7 +165,7 @@ async function verifyDiffCommand(): Promise<Verdict> {
     const contractUnitIds = contractUnits.map((u) => u.id);
     ok(
       contractUnitIds.includes("value:LIMIT") && !contractUnitIds.some((id) => id.startsWith("val:")),
-      `VDM 常量单元 ID 统一为 value:<name>：${contractUnitIds.join(",")}`,
+      `VDM value unit IDs use value:<name>: ${contractUnitIds.join(",")}`,
     );
 
     const repo = scratchDir("ssot-diff-");
@@ -181,37 +181,37 @@ async function verifyDiffCommand(): Promise<Verdict> {
       git(repo, ["commit", "-qm", "change"]);
       const headSha = fixtureGitNow(repo, ["rev-parse", "HEAD"]).stdout.trim();
 
-      const planRes = await runSsot(["diff", design, "--base", baseSha, "--plan", "--json"]);
-      ok(planRes.code === 0, `diff --plan --json 以 0 退出：${planRes.out}`);
+      const planRes = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--plan", "--json"]);
+      ok(planRes.code === 0, `diff --plan --json exits 0: ${planRes.out}`);
       const plan = JSON.parse(planRes.stdout) as DiffPlan;
-      ok(plan.base === baseSha && plan.head === headSha, `plan 输出 base/head：${plan.base} -> ${plan.head}`);
-      ok(Object.keys(plan.diagrams).sort().join(",") === "apiView,batchView,examples:money,shopLayer,theory:money", `plan 列出全部变动图：${Object.keys(plan.diagrams).join(",")}`);
-      ok(plan.diagrams["apiView"]?.changed.includes("node:shop.api.pricing"), `apiView changed 含 pricing：${JSON.stringify(plan.diagrams["apiView"])}`);
-      ok(plan.diagrams["apiView"]?.removed.includes("node:shop.api.notifier") && plan.diagrams["apiView"]?.added.includes("node:shop.api.audit"), "apiView removed/added 精确区分删除与新增");
-      ok(plan.diagrams["theory:money"]?.added.includes("op:half") && plan.diagrams["theory:money"]?.added.includes("value:EXTRA_LIMIT") && plan.diagrams["theory:money"]?.changed.includes("op:triple"), `theory:money 含 op:half、value:EXTRA_LIMIT 与 op:triple：${JSON.stringify(plan.diagrams["theory:money"])}`);
+      ok(plan.base === baseSha && plan.head === headSha, `plan outputs base/head: ${plan.base} -> ${plan.head}`);
+      ok(Object.keys(plan.diagrams).sort().join(",") === "apiView,batchView,examples:money,shopLayer,theory:money", `plan lists all changed diagrams: ${Object.keys(plan.diagrams).join(",")}`);
+      ok(plan.diagrams["apiView"]?.changed.includes("node:shop.api.pricing"), `apiView changed includes pricing: ${JSON.stringify(plan.diagrams["apiView"])}`);
+      ok(plan.diagrams["apiView"]?.removed.includes("node:shop.api.notifier") && plan.diagrams["apiView"]?.added.includes("node:shop.api.audit"), "apiView removed/added distinguishes removed vs added");
+      ok(plan.diagrams["theory:money"]?.added.includes("op:half") && plan.diagrams["theory:money"]?.added.includes("value:EXTRA_LIMIT") && plan.diagrams["theory:money"]?.changed.includes("op:triple"), `theory:money includes op:half, value:EXTRA_LIMIT, and op:triple: ${JSON.stringify(plan.diagrams["theory:money"])}`);
 
-      const planHuman = await runSsot(["diff", design, "--base", baseSha, "--plan"]);
-      ok(planHuman.code === 0 && planHuman.out.includes("apiView"), `diff --plan 文本模式以 0 退出：${planHuman.out}`);
+      const planHuman = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--plan"]);
+      ok(planHuman.code === 0 && planHuman.out.includes("apiView"), `diff --plan text mode exits 0: ${planHuman.out}`);
 
-      const empty = await runSsot(["diff", design, "--base", baseSha, "--stdin"], { stdin: "{}" });
-      ok(empty.code === 1, `空输入以 1 退出：${empty.out}`);
+      const empty = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], { stdin: "{}" });
+      ok(empty.code === 1, `empty manifest exits 1: ${empty.out}`);
       for (const line of [
-        "图 apiView：单元 node:shop.api.pricing 已改动，未列入 changed",
-        "图 apiView：单元 node:shop.api.notifier 已删除，未列入 removed",
-        "图 apiView：单元 edge:shop.api.router->shop.api.audit 是新增的，未列入 added",
-        "图 batchView：单元 node:shop.batch.job 已删除，未列入 removed",
-        "图 theory:money：单元 op:triple 已改动，未列入 changed",
-        "图 theory:money：单元 op:half 是新增的，未列入 added",
-      ]) ok(empty.out.includes(line), `空输入列出「${line}」：${empty.out}`);
-      ok(!empty.out.includes("node:shop.api.router "), `未改动的 router 不被列出：${empty.out}`);
-      ok(!existsSync(diffFilePath(design, "zh")), "不一致时不写 diff.json");
+        "diagram apiView: unit node:shop.api.pricing was changed but is missing from changed",
+        "diagram apiView: unit node:shop.api.notifier was removed but is missing from removed",
+        "diagram apiView: unit edge:shop.api.router->shop.api.audit was added but is missing from added",
+        "diagram batchView: unit node:shop.batch.job was removed but is missing from removed",
+        "diagram theory:money: unit op:triple was changed but is missing from changed",
+        "diagram theory:money: unit op:half was added but is missing from added",
+      ]) ok(empty.out.includes(line), `empty manifest lists '${line}': ${empty.out}`);
+      ok(!empty.out.includes("node:shop.api.router "), `unchanged router is not listed: ${empty.out}`);
+      ok(!existsSync(diffFilePath(design, "zh")), "mismatched manifest does not write diff.json");
 
-      const legacyKeys = await runSsot(["diff", design, "--base", baseSha, "--stdin"], {
+      const legacyKeys = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], {
         stdin: JSON.stringify({ apiView: { remove: ["node:shop.api.notifier"], add: ["node:shop.api.audit"] } }),
       });
-      ok(legacyKeys.code === 2, `旧 remove/add 键被拒绝：${legacyKeys.out}`);
+      ok(legacyKeys.code === 2, `legacy remove/add keys are rejected: ${legacyKeys.out}`);
 
-      const overlap = await runSsot(["diff", design, "--base", baseSha, "--stdin"], {
+      const overlap = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], {
         stdin: JSON.stringify({
           ...plan.diagrams,
           apiView: {
@@ -221,9 +221,9 @@ async function verifyDiffCommand(): Promise<Verdict> {
           },
         }),
       });
-      ok(overlap.code === 2 && overlap.out.includes("changed"), `三态重叠被互斥校验拒绝：${overlap.out}`);
+      ok(overlap.code === 2 && overlap.out.includes("changed"), `overlapping tri-state lists are rejected: ${overlap.out}`);
 
-      const wrong = await runSsot(["diff", design, "--base", baseSha, "--stdin"], {
+      const wrong = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], {
         stdin: JSON.stringify({
           ...plan.diagrams,
           apiView: {
@@ -233,78 +233,87 @@ async function verifyDiffCommand(): Promise<Verdict> {
           },
         }),
       });
-      ok(wrong.code === 1, `多列单元以 1 退出：${wrong.out}`);
-      ok(wrong.out.includes("added 的单元 node:shop.api.ghost 在修改后不存在"), `指出修改后不存在的单元：${wrong.out}`);
-      ok(wrong.out.includes("node:shop.api.router"), `指出未改动却列入 removed 的单元：${wrong.out}`);
+      ok(wrong.code === 1, `extra units exit 1: ${wrong.out}`);
+      ok(wrong.out.includes("added unit node:shop.api.ghost does not exist after"), `reports nonexistent after unit: ${wrong.out}`);
+      ok(wrong.out.includes("node:shop.api.router"), `reports unchanged unit listed in removed: ${wrong.out}`);
 
       writeFileSync(join(design, "theory", "money.vdmsl"), THEORY(true).replace("n div 2", "n div 4"));
-      const planWhileDirty = await runSsot(["diff", design, "--base", baseSha, "--plan", "--json"]);
-      ok(planWhileDirty.code === 0, `工作区未提交时 --plan 仍直接对比 base 与 HEAD：${planWhileDirty.out}`);
-      const dirty = await runSsot(["diff", design, "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
-      ok(dirty.code === 2 && dirty.out.includes("未提交") && dirty.out.includes("theory/money.vdmsl"), `有未提交改动时拒绝写入：${dirty.out}`);
+      const planWhileDirty = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--plan", "--json"]);
+      ok(planWhileDirty.code === 0, `--plan still compares base vs HEAD on dirty worktree: ${planWhileDirty.out}`);
+      const dirty = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
+      ok(dirty.code === 2 && dirty.out.includes("uncommitted") && dirty.out.includes("theory/money.vdmsl"), `refuses write on dirty worktree: ${dirty.out}`);
       git(repo, ["checkout", "--", "."]);
 
-      const badBase = await runSsot(["diff", design, "--base", "no-such-rev", "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
-      ok(badBase.code === 2 && badBase.out.includes("不是这个仓库里的提交"), `--base 无效时以 2 退出：${badBase.out}`);
+      const badBase = await runSsot(["diff", design, "--lang", "zh", "--base", "no-such-rev", "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
+      ok(badBase.code === 2 && badBase.out.includes("not a commit in this repository"), `invalid --base exits 2: ${badBase.out}`);
 
-      const written = await runSsot(["diff", design, "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
-      ok(written.code === 0, `一致时写入差异快照：${written.out}`);
+      const written = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
+      ok(written.code === 0, `matching manifest writes diff snapshot: ${written.out}`);
       const path = diffFilePath(design, "zh");
-      ok(existsSync(path) && !existsSync(join(design, "explain", "patch.json")), "产物写入 design/diff/diff.json 而非 explain/patch.json");
+      ok(existsSync(path) && !existsSync(join(design, "explain", "patch.json")), "output writes to design/diff/diff.json rather than explain/patch.json");
       const raw = JSON.parse(readFileSync(path, "utf8")) as {
         version: number;
         base: string;
         head: string;
         diagrams: Record<string, { removed: string[]; added: string[]; changed: string[]; before: Record<string, { projection: { description: string } }> }>;
       };
-      ok(raw.version === 4 && raw.base === baseSha && raw.head === headSha, `差异快照记录版本与 base/head：${raw.version} ${raw.base}`);
-      ok(Object.keys(raw.diagrams).sort().join(",") === "apiView,batchView,examples:money,shopLayer,theory:money", `差异快照只含列出的图：${Object.keys(raw.diagrams)}`);
-      ok(raw.diagrams["apiView"]!.before["node:shop.api.pricing"]!.projection.description === "计算价格", "changed 单元在 before 保存改动前的完整内容");
+      ok(raw.version === 4 && raw.base === baseSha && raw.head === headSha, `diff snapshot records version and base/head: ${raw.version} ${raw.base}`);
+      ok(Object.keys(raw.diagrams).sort().join(",") === "apiView,batchView,examples:money,shopLayer,theory:money", `diff snapshot contains only listed diagrams: ${Object.keys(raw.diagrams)}`);
+      ok(raw.diagrams["apiView"]!.before["node:shop.api.pricing"]!.projection.description === "计算价格", "changed unit stores prior content in before");
 
-      const again = await runSsot(["diff", design, "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
-      ok(again.code === 0, `diff.json 本身不算未提交改动：${again.out}`);
+      const again = await runSsot(["diff", design, "--lang", "zh", "--base", baseSha, "--stdin"], { stdin: JSON.stringify(plan.diagrams) });
+      ok(again.code === 0, `diff.json itself does not count as uncommitted: ${again.out}`);
+
+      const enLocaleEnv = { SSOT_LANG: "", LC_ALL: "en_US.UTF-8", LC_MESSAGES: "", LANG: "", LANGUAGE: "" };
+      const enPlanRes = await runSsot(["diff", design, "--base", baseSha, "--plan", "--json"], { env: enLocaleEnv });
+      ok(enPlanRes.code === 0, `default-locale en diff --plan exits 0: ${enPlanRes.out}`);
+      const enPlan = JSON.parse(enPlanRes.stdout) as DiffPlan;
+      const enWritten = await runSsot(["diff", design, "--base", baseSha, "--stdin"], { stdin: JSON.stringify(enPlan.diagrams), env: enLocaleEnv });
+      ok(enWritten.code === 0 && existsSync(diffFilePath(design, "en")), `LC_ALL=en_US.UTF-8 writes diff snapshot under diff/en/: ${enWritten.out}`);
+      const enCleared = await runSsot(["diff", design, "--clear"], { env: enLocaleEnv });
+      ok(enCleared.code === 0 && !existsSync(diffFilePath(design, "en")), `LC_ALL=en_US.UTF-8 --clear removes diff/en/diff.json: ${enCleared.out}`);
 
       const site = await buildSite(join(design, "structure"), "zh");
-      if (site.kind !== "ok") throw new Error(`buildSite 失败：${JSON.stringify(site.diagnostics)}`);
+      if (site.kind !== "ok") throw new Error(`buildSite failed: ${JSON.stringify(site.diagnostics)}`);
       const applied = await applyPatch(site.diagrams, site.workbench, readDiffFile(design, "zh"), "zh");
       const state = applied.patch;
-      ok(state !== null && state.kind === "ok", `差异快照可用：${JSON.stringify(state)}`);
+      ok(state !== null && state.kind === "ok", `diff snapshot is valid: ${JSON.stringify(state)}`);
       if (state === null || state.kind !== "ok") return;
 
       const api = applied.diagrams.find((d) => d.id === "apiView")?.scene;
-      ok(api != null, "apiView 有合并场景");
+      ok(api != null, "apiView has merged scene");
       if (api == null) return;
       const before = api.nodes.find((n) => n.id === "shop.api.pricing~before");
       const after = api.nodes.find((n) => n.id === "shop.api.pricing");
-      ok(before?.patch === "removed" && after?.patch === "added", `changed 单元 pricing 映射为修改前与修改后两张卡：${JSON.stringify(api.nodes.map((n) => [n.id, n.patch]))}`);
-      ok(before !== undefined && after !== undefined && before.y === after.y && before.x + before.width < after.x, "两张卡同一行并排，修改前在左");
-      ok(api.nodes.find((n) => n.id === "shop.api.notifier")?.patch === "removed", "删除的 notifier 标修改前");
-      ok(api.nodes.find((n) => n.id === "shop.api.audit")?.patch === "added", "新增的 audit 标修改后");
-      ok(api.nodes.find((n) => n.id === "shop.api.router")?.patch === null, "未改动的 router 不标注");
-      ok(edgeOf(api, "shop.api.router", "shop.api.notifier")?.patch === "removed", "删除的边标修改前");
-      ok(edgeOf(api, "shop.api.router", "shop.api.audit")?.patch === "added", "新增的边标修改后");
-      ok(edgeOf(api, "shop.api.router", "shop.api.pricing~before")?.patch === "before" && edgeOf(api, "shop.api.router", "shop.api.pricing")?.patch === "after", "连到被替换卡片的未改动边在两侧各有一份");
-      ok(api.groups.find((g) => g.name === "Entry")?.patch === null, "两侧都有的分组不标注");
+      ok(before?.patch === "removed" && after?.patch === "added", `changed unit pricing splits into before and after cards: ${JSON.stringify(api.nodes.map((n) => [n.id, n.patch]))}`);
+      ok(before !== undefined && after !== undefined && before.y === after.y && before.x + before.width < after.x, "before and after cards sit side-by-side with before on left");
+      ok(api.nodes.find((n) => n.id === "shop.api.notifier")?.patch === "removed", "removed notifier is marked removed");
+      ok(api.nodes.find((n) => n.id === "shop.api.audit")?.patch === "added", "added audit is marked added");
+      ok(api.nodes.find((n) => n.id === "shop.api.router")?.patch === null, "unchanged router has null patch");
+      ok(edgeOf(api, "shop.api.router", "shop.api.notifier")?.patch === "removed", "removed edge is marked removed");
+      ok(edgeOf(api, "shop.api.router", "shop.api.audit")?.patch === "added", "added edge is marked added");
+      ok(edgeOf(api, "shop.api.router", "shop.api.pricing~before")?.patch === "before" && edgeOf(api, "shop.api.router", "shop.api.pricing")?.patch === "after", "unchanged edge to changed card duplicates for before and after");
+      ok(api.groups.find((g) => g.name === "Entry")?.patch === null, "group present on both sides has null patch");
       checkGeometry(ok, api, "apiView");
 
       const layer = applied.diagrams.find((d) => d.id === "shopLayer")?.scene;
-      ok(layer?.nodes.find((n) => n.id === "shop.batch")?.patch === "removed", "shopLayer 删除的 batch 标修改前");
+      ok(layer?.nodes.find((n) => n.id === "shop.batch")?.patch === "removed", "removed batch in shopLayer is marked removed");
       if (layer != null) checkGeometry(ok, layer, "shopLayer");
 
       const ghost = applied.diagrams.find((d) => d.id === "batchView");
-      ok(ghost !== undefined && state.diagrams["batchView"]?.missing === "after", "整张删除的 batchView 仍在页面上，标明修改后没有");
-      ok(state.diagrams["apiView"]?.missing === null, "两侧都有的 apiView 不标缺失");
-      ok(ghost?.scene != null && ghost.scene.nodes.length > 0 && ghost.scene.nodes.every((n) => n.patch === "removed"), "batchView 的单元都标修改前");
+      ok(ghost !== undefined && state.diagrams["batchView"]?.missing === "after", "removed batchView stays on page marked missing after");
+      ok(state.diagrams["apiView"]?.missing === null, "apiView present on both sides has null missing");
+      ok(ghost?.scene != null && ghost.scene.nodes.length > 0 && ghost.scene.nodes.every((n) => n.patch === "removed"), "all batchView nodes are marked removed");
       if (ghost?.scene != null) {
         const ghostFrame = ghost.scene.frames.find((f) => f.id === "shop.batch");
-        ok(ghostFrame?.tintIndex === 0 && ghostFrame.patch === "removed", "带标签的边界框在删除补丁中保留 tintIndex 与 removed 标记");
+        ok(ghostFrame?.tintIndex === 0 && ghostFrame.patch === "removed", "tagged boundary frame keeps tintIndex and removed mark");
         const exportedGhost = sceneDrawing(
           { id: ghost.id, kind: "view", c4Level: ghost.c4Level ?? null, title: ghost.title, description: ghost.description, scene: ghost.scene },
           "zh",
         );
         ok(
           exportedGhost.frames.some((f) => f.patch === "removed" && f.patchTag === "修改前") && exportedGhost.cards.every((c) => c.patch === "removed" && c.patchTag === "修改前"),
-          `导出图把 batchView 的边界框与卡片都标为修改前：${JSON.stringify([...exportedGhost.frames, ...exportedGhost.cards].map((f) => [f.title, f.patch, f.patchTag]))}`,
+          `exported batchView marks frames and cards as 修改前: ${JSON.stringify([...exportedGhost.frames, ...exportedGhost.cards].map((f) => [f.title, f.patch, f.patchTag]))}`,
         );
         const browserExport = new Function(`${sceneSvgExporterJs("zh")}\nreturn exportSceneSvg;`)() as (
           d: SvgSceneInput,
@@ -318,34 +327,34 @@ async function verifyDiffCommand(): Promise<Verdict> {
             bothSvg.includes('fill="#fdf4ff" stroke="#a21caf"') &&
             !bothSvg.includes('fill="#f4f0fb"') &&
             bothSvg === serializeSceneSvg(svgInput, "zh", "both"),
-          "batchView 通过真实浏览器 exportSceneSvg 导出修改前框体与配色，且与 serializeSceneSvg 完全一致",
+          "batchView browser exportSceneSvg matches serializeSceneSvg with before-side frame palette",
         );
-        ok(!browserExport(svgInput, "after").includes("Job"), "after 模式下浏览器 exportSceneSvg 过滤已删除单元");
+        ok(!browserExport(svgInput, "after").includes("Job"), "after mode exportSceneSvg filters out removed units");
       }
 
       const models = state.diagrams["theory:money"]?.models;
-      ok(models != null, "theory:money 有三种模式的页面模型");
+      ok(models != null, "theory:money has before/after/both page models");
       if (models != null) {
         const text = (m: unknown): string => JSON.stringify(m);
-        ok(!text(models.before).includes('"name":"half"') && text(models.after).includes('"name":"half"'), "修改前没有 half，修改后有");
-        ok(text(models.both).includes('"patch":"removed"') && text(models.both).includes('"patch":"added"'), "对照模型给单元标修改前与修改后");
+        ok(!text(models.before).includes('"name":"half"') && text(models.after).includes('"name":"half"'), "before lacks half and after includes half");
+        ok(text(models.both).includes('"patch":"removed"') && text(models.both).includes('"patch":"added"'), "both model marks removed and added units");
       }
 
       writeFileSync(join(design, "structure", "model.c4"), MODEL(true).replace("分发请求", "分发全部请求"));
       const moved = await buildSite(join(design, "structure"), "zh");
-      if (moved.kind !== "ok") throw new Error(`buildSite 失败：${JSON.stringify(moved.diagnostics)}`);
+      if (moved.kind !== "ok") throw new Error(`buildSite failed: ${JSON.stringify(moved.diagnostics)}`);
       const stale = await applyPatch(moved.diagrams, moved.workbench, readDiffFile(design, "zh"), "zh");
-      ok(stale.patch?.kind === "stale" && stale.diagrams === moved.diagrams, `设计再改后差异快照过期，只显示当前设计：${JSON.stringify(stale.patch)}`);
+      ok(stale.patch?.kind === "stale" && stale.diagrams === moved.diagrams, `further design edit marks diff snapshot stale and shows current design: ${JSON.stringify(stale.patch)}`);
       git(repo, ["checkout", "--", "."]);
 
       writeFileSync(path, "{\"version\": 2}");
       const broken = await applyPatch(site.diagrams, site.workbench, readDiffFile(design, "zh"), "zh");
-      ok(broken.patch?.kind === "invalid", `差异快照损坏时标无效：${JSON.stringify(broken.patch)}`);
+      ok(broken.patch?.kind === "invalid", `corrupted diff snapshot is marked invalid: ${JSON.stringify(broken.patch)}`);
 
-      const misuse = await runSsot(["diff", design, "--clear", "--base", baseSha]);
-      ok(misuse.code === 2 && misuse.out.includes("usage error:"), `--clear 与 --base 同给是用法错误：${misuse.out}`);
-      const cleared = await runSsot(["diff", design, "--clear"]);
-      ok(cleared.code === 0 && !existsSync(path), `--clear 删除差异快照：${cleared.out}`);
+      const misuse = await runSsot(["diff", design, "--lang", "zh", "--clear", "--base", baseSha]);
+      ok(misuse.code === 2 && misuse.out.includes("usage error:"), `--clear with --base is a usage error: ${misuse.out}`);
+      const cleared = await runSsot(["diff", design, "--lang", "zh", "--clear"]);
+      ok(cleared.code === 0 && !existsSync(path), `--clear removes diff snapshot: ${cleared.out}`);
 
       rmSync(join(design, "theory", "money.vdmsl"));
       put(design, {
@@ -362,20 +371,20 @@ async function verifyDiffCommand(): Promise<Verdict> {
       git(repo, ["add", "-A"]);
       git(repo, ["commit", "-qm", "prec-change"]);
 
-      const precPlanRes = await runSsot(["diff", design, "--base", precBase, "--precisification", "strict", "--plan", "--json"]);
-      ok(precPlanRes.code === 0, `diff --precisification --plan --json 以 0 退出：${precPlanRes.out}`);
+      const precPlanRes = await runSsot(["diff", design, "--lang", "zh", "--base", precBase, "--precisification", "strict", "--plan", "--json"]);
+      ok(precPlanRes.code === 0, `diff --precisification --plan --json exits 0: ${precPlanRes.out}`);
       const precPlan = JSON.parse(precPlanRes.stdout) as DiffPlan;
-      ok(precPlan.diagrams["theory:money"]?.added.includes("op:half"), `strict 方案 plan 含 op:half：${JSON.stringify(precPlan.diagrams)}`);
+      ok(precPlan.diagrams["theory:money"]?.added.includes("op:half"), `strict precisification plan includes op:half: ${JSON.stringify(precPlan.diagrams)}`);
 
-      const precWritten = await runSsot(["diff", design, "--base", precBase, "--precisification", "strict", "--stdin"], {
+      const precWritten = await runSsot(["diff", design, "--lang", "zh", "--base", precBase, "--precisification", "strict", "--stdin"], {
         stdin: JSON.stringify(precPlan.diagrams),
       });
       const precPath = diffFilePath(design, "zh", "strict");
-      ok(precWritten.code === 0 && existsSync(precPath), `diff --precisification strict 落盘 diff@strict.json：${precWritten.out}`);
-      ok(readDiffFile(design, "zh", "strict").kind === "ok", "readDiffFile 读取 diff@strict.json 成功");
+      ok(precWritten.code === 0 && existsSync(precPath), `diff --precisification strict writes diff@strict.json: ${precWritten.out}`);
+      ok(readDiffFile(design, "zh", "strict").kind === "ok", "readDiffFile reads diff@strict.json");
 
-      const precCleared = await runSsot(["diff", design, "--clear", "--precisification", "strict"]);
-      ok(precCleared.code === 0 && !existsSync(precPath), `diff --clear --precisification strict 删除 diff@strict.json：${precCleared.out}`);
+      const precCleared = await runSsot(["diff", design, "--lang", "zh", "--clear", "--precisification", "strict"]);
+      ok(precCleared.code === 0 && !existsSync(precPath), `diff --clear --precisification strict removes diff@strict.json: ${precCleared.out}`);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -385,7 +394,7 @@ async function verifyDiffCommand(): Promise<Verdict> {
 export const patchCases: readonly VerifyCase[] = [
   {
     id: "explain-patch",
-    passed: (checks) => `${checks} 项 ssot diff --plan、三态互斥校验、diff/ 落盘、--precisification、稳定路径单元、合并场景几何、页面三模式模型、过期与损坏断言通过`,
+    passed: (checks) => `${checks} ssot diff --plan, tri-state validation, diff/ persistence, locale default, --precisification, stable tracks, merged geometry, and stale/invalid assertions passed`,
     run: verifyDiffCommand,
   },
 ];

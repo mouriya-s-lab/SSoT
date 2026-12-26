@@ -529,7 +529,7 @@ final class Explore extends Vdm {
     List<Value> universe(TCType type,int width) throws Exception {
       String key=typeKey(type)+"#"+width;
       List<Value> known=universes.get(key); if(known!=null) return known;
-      if(!visiting.add(key)) throw new Unenumerable("recursiveType",null,"递归类型不能枚举例子");
+      if(!visiting.add(key)) throw new Unenumerable("recursiveType",null,"recursive types cannot be enumerated for examples");
       try {
         List<Value> out=new ArrayList<>();
         TCType t=type; while(t instanceof TCBracketType b) t=b.type;
@@ -580,7 +580,7 @@ final class Explore extends Vdm {
           List<List<Value>> pools=new ArrayList<>(); for(TCField f:r.fields) pools.add(universe(f.type,width));
           for(Value[] row:product(pools,LIMIT)) try { out.add(new RecordValue(r,new ValueList(row),base)); } catch(Exception e) { }
         }
-        else throw new Unenumerable("unenumerableType",String.valueOf(type),"类型 "+type+" 不能枚举例子");
+        else throw new Unenumerable("unenumerableType",String.valueOf(type),"type "+type+" cannot be enumerated for examples");
         sortBySize(out,Explore::size);
         List<Value> kept=out.size()>LIMIT?new ArrayList<>(out.subList(0,LIMIT)):out;
         universes.put(key,kept); return kept;
@@ -740,16 +740,16 @@ final class Explore extends Vdm {
     var def=im.defs.stream().filter(x->x.name!=null && x.name.getName().equals(fn) && (x instanceof INExplicitFunctionDefinition || x instanceof com.fujitsu.vdmj.in.definitions.INImplicitFunctionDefinition)).findFirst().orElseThrow();
     List<Param> params=new ArrayList<>();
     if(def instanceof INExplicitFunctionDefinition z) {
-      if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"多态函数不能枚举例子");
-      if(z.paramPatternList.size()>1) throw new Unenumerable("curried",null,"柯里化函数不能枚举例子");
-      if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"函数体尚未规定（is not yet specified），没有可计算的结果");
+      if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"polymorphic functions cannot be enumerated for examples");
+      if(z.paramPatternList.size()>1) throw new Unenumerable("curried",null,"curried functions cannot be enumerated for examples");
+      if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"function body is not yet specified; no computable result");
       var ps=z.paramPatternList.isEmpty()?new com.fujitsu.vdmj.in.patterns.INPatternList():z.paramPatternList.get(0);
       for(int i=0;i<ps.size();i++) params.add(new Param(ps.get(i).toString(),ps.get(i),z.type.parameters.get(i)));
       return new FnSpec(fn,d,params,null,z.type.result,z.precondition,null,z.body,false);
     }
     var z=(com.fujitsu.vdmj.in.definitions.INImplicitFunctionDefinition)def;
-    if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"多态函数不能枚举例子");
-    if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"函数体尚未规定（is not yet specified），没有可计算的结果");
+    if(z.typeParams!=null && !z.typeParams.isEmpty()) throw new Unenumerable("polymorphic",null,"polymorphic functions cannot be enumerated for examples");
+    if(z.body instanceof com.fujitsu.vdmj.in.expressions.INNotYetSpecifiedExpression) throw new Unenumerable("notYetSpecified",null,"function body is not yet specified; no computable result");
     for(var group:z.parameterPatterns) for(var p:group.patterns) params.add(new Param(p.toString(),p,group.type));
     return new FnSpec(fn,d,params,z.result.pattern,z.result.type,z.precondition,z.body==null?z.postcondition:null,z.body,z.body==null);
   }

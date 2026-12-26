@@ -32,7 +32,7 @@ import { importCycleRules, isRunnable, moduleSubject } from "./rules/cross";
 import type { InitialStates } from "./evaluate";
 import { admit } from "./explore/gate";
 import { implicitRules } from "./rules/implicit";
-import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "./locale";
+import { type Locale, defaultLocale, localeUsage, parseLocale } from "./locale";
 import { withLazyTempDir } from "./tempdir";
 
 export type ExplainStatus = "fresh" | "stale" | "missing" | "orphaned";
@@ -156,7 +156,7 @@ export class ExplainJargonError extends ExplainError {
   readonly violations: readonly JargonViolation[];
 
   constructor(violations: readonly JargonViolation[]) {
-    super(`检测到 ${violations.length} 处形式化术语或禁用词违例，已拒绝写入`);
+    super(`detected ${violations.length} formal jargon or banned-term violation(s); write refused`);
     this.name = "ExplainJargonError";
     this.violations = violations;
   }
@@ -230,13 +230,13 @@ export function formatExplainSummaryLine(summary: {
   readonly jargon?: number;
 }): string {
   const parts = [
-    `${summary.fresh} 最新`,
-    `${summary.stale} 待更新`,
-    `${summary.missing} 未讲解`,
+    `${summary.fresh} fresh`,
+    `${summary.stale} stale`,
+    `${summary.missing} missing`,
   ];
-  if (summary.orphaned > 0) parts.push(`${summary.orphaned} 孤立`);
-  if ((summary.jargon ?? 0) > 0) parts.push(`${summary.jargon} 黑话违例`);
-  return `讲解检查：${parts.join(" · ")}`;
+  if (summary.orphaned > 0) parts.push(`${summary.orphaned} orphaned`);
+  if ((summary.jargon ?? 0) > 0) parts.push(`${summary.jargon} jargon`);
+  return `explain check: ${parts.join(" · ")}`;
 }
 
 function isIdentStart(ch: string): boolean {
@@ -859,7 +859,7 @@ function parseRawDecl(value: unknown): RawIrDecl | null {
 function parseQuintIr(ir: unknown): ParsedIr {
   const root = asRecord(ir);
   if (!root || !Array.isArray(root.modules)) {
-    throw new ExplainError("Quint IR 缺少 modules");
+    throw new ExplainError("Quint IR is missing modules");
   }
   const modules: RawIrModule[] = [];
   const ownerOf = new Map<number, string>();
@@ -1122,7 +1122,7 @@ function enumerateQuintItems(input: ExplainQuintInput): readonly FormalItem[] {
   const { module, ir, composition, properties, participants } = input;
   const parsed = parseQuintIr(ir);
   const self = parsed.modules.find((m) => m.name === module.name);
-  if (!self) throw new ExplainError(`Quint IR 缺少模块 ${module.name}`);
+  if (!self) throw new ExplainError(`Quint IR is missing module ${module.name}`);
 
   const declByName = new Map<string, QuintDecl>(module.decls.map((d) => [d.name, d]));
   const rawDeclByName = new Map<string, RawIrDecl>();
@@ -1436,12 +1436,12 @@ const GHERKIN_SCENARIO_KINDS = new Set<GherkinScenarioKind>([
 
 function parseGherkinStep(raw: unknown, ctx: string): GherkinStep {
   const rec = asRecord(raw);
-  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (!rec) throw new ExplainError(`${ctx} must be an object`);
   if (typeof rec.keyword !== "string" || !GHERKIN_KEYWORDS.has(rec.keyword as GherkinStepKeyword)) {
-    throw new ExplainError(`${ctx}.keyword 必须是 Given | When | Then | And | But`);
+    throw new ExplainError(`${ctx}.keyword must be Given | When | Then | And | But`);
   }
   if (typeof rec.text !== "string" || rec.text.trim() === "") {
-    throw new ExplainError(`${ctx}.text 必须是非空字符串`);
+    throw new ExplainError(`${ctx}.text must be a non-empty string`);
   }
   return { keyword: rec.keyword as GherkinStepKeyword, text: rec.text.trim() };
 }
@@ -1449,29 +1449,29 @@ function parseGherkinStep(raw: unknown, ctx: string): GherkinStep {
 function parseOptionalStringList(raw: unknown, ctx: string): readonly string[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || !raw.every((x): x is string => typeof x === "string" && x.trim() !== "")) {
-    throw new ExplainError(`${ctx} 必须是非空字符串数组`);
+    throw new ExplainError(`${ctx} must be an array of non-empty strings`);
   }
   return raw.map((x) => x.trim());
 }
 
 function parseGherkinScenario(raw: unknown, ctx: string): AuthoredGherkinScenario {
   const rec = asRecord(raw);
-  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (!rec) throw new ExplainError(`${ctx} must be an object`);
   if (typeof rec.title !== "string" || rec.title.trim() === "") {
-    throw new ExplainError(`${ctx}.title 必须是非空字符串`);
+    throw new ExplainError(`${ctx}.title must be a non-empty string`);
   }
   if (typeof rec.kind !== "string" || !GHERKIN_SCENARIO_KINDS.has(rec.kind as GherkinScenarioKind)) {
-    throw new ExplainError(`${ctx}.kind 必须是 behavior | refusal | forbidden | invariant | law | witness | violation`);
+    throw new ExplainError(`${ctx}.kind must be behavior | refusal | forbidden | invariant | law | witness | violation`);
   }
   if (!Array.isArray(rec.steps) || rec.steps.length === 0) {
-    throw new ExplainError(`${ctx}.steps 必须是非空数组`);
+    throw new ExplainError(`${ctx}.steps must be a non-empty array`);
   }
   const steps = rec.steps.map((s, idx) => parseGherkinStep(s, `${ctx}.steps[${idx}]`));
-  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id 必须是非空字符串`); })()) : undefined;
+  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id must be a non-empty string`); })()) : undefined;
   const tags = parseOptionalStringList(rec.tags, `${ctx}.tags`);
   const sourceKeys = parseOptionalStringList(rec.sourceKeys, `${ctx}.sourceKeys`);
   const traceTarget = rec.traceTarget !== undefined
-    ? (typeof rec.traceTarget === "string" && rec.traceTarget.trim() !== "" ? rec.traceTarget.trim() : (() => { throw new ExplainError(`${ctx}.traceTarget 必须是非空字符串`); })())
+    ? (typeof rec.traceTarget === "string" && rec.traceTarget.trim() !== "" ? rec.traceTarget.trim() : (() => { throw new ExplainError(`${ctx}.traceTarget must be a non-empty string`); })())
     : undefined;
   return {
     ...(id !== undefined ? { id } : {}),
@@ -1486,17 +1486,17 @@ function parseGherkinScenario(raw: unknown, ctx: string): AuthoredGherkinScenari
 
 function parseGherkinRule(raw: unknown, ctx: string): AuthoredGherkinRule {
   const rec = asRecord(raw);
-  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (!rec) throw new ExplainError(`${ctx} must be an object`);
   if (typeof rec.title !== "string" || rec.title.trim() === "") {
-    throw new ExplainError(`${ctx}.title 必须是非空字符串`);
+    throw new ExplainError(`${ctx}.title must be a non-empty string`);
   }
   if (rec.description !== undefined && typeof rec.description !== "string") {
-    throw new ExplainError(`${ctx}.description 必须是字符串`);
+    throw new ExplainError(`${ctx}.description must be a string`);
   }
   if (!Array.isArray(rec.scenarios) || rec.scenarios.length === 0) {
-    throw new ExplainError(`${ctx}.scenarios 必须是非空数组`);
+    throw new ExplainError(`${ctx}.scenarios must be a non-empty array`);
   }
-  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id 必须是非空字符串`); })()) : undefined;
+  const id = rec.id !== undefined ? (typeof rec.id === "string" && rec.id.trim() !== "" ? rec.id.trim() : (() => { throw new ExplainError(`${ctx}.id must be a non-empty string`); })()) : undefined;
   const sourceKeys = parseOptionalStringList(rec.sourceKeys, `${ctx}.sourceKeys`);
   const scenarios = rec.scenarios.map((s, idx) => parseGherkinScenario(s, `${ctx}.scenarios[${idx}]`));
   return {
@@ -1510,20 +1510,20 @@ function parseGherkinRule(raw: unknown, ctx: string): AuthoredGherkinRule {
 
 function parseGherkinFeature(raw: unknown, ctx: string): AuthoredGherkinFeature {
   const rec = asRecord(raw);
-  if (!rec) throw new ExplainError(`${ctx} 必须是对象`);
+  if (!rec) throw new ExplainError(`${ctx} must be an object`);
   if (typeof rec.feature !== "string" || rec.feature.trim() === "") {
-    throw new ExplainError(`${ctx}.feature 必须是非空字符串`);
+    throw new ExplainError(`${ctx}.feature must be a non-empty string`);
   }
   if (rec.narrative !== undefined && typeof rec.narrative !== "string") {
-    throw new ExplainError(`${ctx}.narrative 必须是字符串`);
+    throw new ExplainError(`${ctx}.narrative must be a string`);
   }
   let background: readonly GherkinStep[] | undefined;
   if (rec.background !== undefined) {
-    if (!Array.isArray(rec.background)) throw new ExplainError(`${ctx}.background 必须是数组`);
+    if (!Array.isArray(rec.background)) throw new ExplainError(`${ctx}.background must be an array`);
     background = rec.background.map((s, idx) => parseGherkinStep(s, `${ctx}.background[${idx}]`));
   }
   if (!Array.isArray(rec.rules) || rec.rules.length === 0) {
-    throw new ExplainError(`${ctx}.rules 必须是非空数组`);
+    throw new ExplainError(`${ctx}.rules must be a non-empty array`);
   }
   const rules = rec.rules.map((r, idx) => parseGherkinRule(r, `${ctx}.rules[${idx}]`));
   return {
@@ -1571,18 +1571,18 @@ function parseSidecarFile(rawText: string, expectedCarrier: ExplainCarrier, expe
   try {
     parsed = JSON.parse(rawText);
   } catch (e) {
-    throw new ExplainError(`讲解文件不是合法 JSON（${expectedCarrier}/${expectedModule}）：${e instanceof Error ? e.message : String(e)}`);
+    throw new ExplainError(`overlay file is not valid JSON (${expectedCarrier}/${expectedModule}): ${e instanceof Error ? e.message : String(e)}`);
   }
   const rec = asRecord(parsed);
   if (!rec || rec.schema !== 1 || rec.carrier !== expectedCarrier || typeof rec.module !== "string" || !asRecord(rec.items)) {
-    throw new ExplainError(`讲解文件格式不符合 schema 1（${expectedCarrier}/${expectedModule}）`);
+    throw new ExplainError(`overlay file does not match schema 1 (${expectedCarrier}/${expectedModule})`);
   }
   const rawItems = asRecord(rec.items)!;
   const items: Record<string, ExplainSidecarItem> = {};
   for (const [key, val] of Object.entries(rawItems)) {
     const item = parseSidecarItem(val);
     if (item === null) {
-      throw new ExplainError(`讲解条目 ${expectedCarrier}/${expectedModule}#${key} 缺少合法 version`);
+      throw new ExplainError(`overlay item ${expectedCarrier}/${expectedModule}#${key} is missing a valid version`);
     }
     items[key] = item;
   }
@@ -1973,7 +1973,7 @@ export async function checkExplain(
     return {
       designDir: root,
       ok: false,
-      error: "设计编译失败，无法执行讲解版本检查",
+      error: "design compilation failed; cannot run explain check",
       diagnostics: compiled.diagnostics,
       summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
       items: [],
@@ -2000,7 +2000,7 @@ export async function checkExplain(
     return {
       designDir: root,
       ok: false,
-      error: `未找到名为 ${moduleFilter} 的理论、契约或行为模块`,
+      error: `no theory, contract, or behavior module named ${moduleFilter}`,
       diagnostics: compiled.diagnostics,
       summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
       items: [],
@@ -2041,7 +2041,7 @@ function validateGherkinReferences(
     if (!keys) return;
     for (const k of keys) {
       if (k === "gherkin" || !validKeys.has(k)) {
-        throw new ExplainError(`${carrier}/${moduleName} ${ctx} 引用了不存在的形式条目 ${k}`);
+        throw new ExplainError(`${carrier}/${moduleName} ${ctx} references unknown formal item ${k}`);
       }
     }
   };
@@ -2053,10 +2053,10 @@ function validateGherkinReferences(
       checkKeys(sc.sourceKeys, `gherkin.rules[${ri}].scenarios[${si}].sourceKeys`);
       if (sc.traceTarget !== undefined) {
         if (carrier !== "quint") {
-          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget 仅适用于 quint 模块`);
+          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget is only valid for quint modules`);
         }
         if (sc.traceTarget !== "violation" && !validKeys.has(`target:${sc.traceTarget}`)) {
-          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget 引用了不存在的覆盖目标 ${sc.traceTarget}`);
+          throw new ExplainError(`${carrier}/${moduleName} gherkin.rules[${ri}].scenarios[${si}].traceTarget references unknown target ${sc.traceTarget}`);
         }
       }
     }
@@ -2085,30 +2085,30 @@ function sanitizePatchItem(
     };
   }
   if (rec.gherkin !== undefined) {
-    throw new ExplainError(`gherkin 只能写在条目 "gherkin" 下，不能写在 ${key} 中`);
+    throw new ExplainError(`gherkin may only be written under item "gherkin", not under ${key}`);
   }
   let concern: readonly string[] | undefined;
   if (rec.concern !== undefined) {
     if (!Array.isArray(rec.concern) || !rec.concern.every((x): x is string => typeof x === "string")) {
-      throw new ExplainError("concern 必须是字符串数组");
+      throw new ExplainError("concern must be an array of strings");
     }
     concern = rec.concern;
   }
   let quotes: Readonly<Record<string, string>> | undefined;
   if (rec.quotes !== undefined) {
     const qRec = asRecord(rec.quotes);
-    if (!qRec) throw new ExplainError("quotes 必须是键值对对象");
+    if (!qRec) throw new ExplainError("quotes must be a key-value object");
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(qRec)) {
-      if (typeof v !== "string") throw new ExplainError(`quotes.${k} 必须是字符串`);
+      if (typeof v !== "string") throw new ExplainError(`quotes.${k} must be a string`);
       out[k] = v;
     }
     quotes = out;
   }
-  if (rec.title !== undefined && typeof rec.title !== "string") throw new ExplainError("title 必须是字符串");
-  if (rec.summary !== undefined && typeof rec.summary !== "string") throw new ExplainError("summary 必须是字符串");
-  if (rec.description !== undefined && typeof rec.description !== "string") throw new ExplainError("description 必须是字符串");
-  if (rec.section !== undefined && typeof rec.section !== "string") throw new ExplainError("section 必须是字符串");
+  if (rec.title !== undefined && typeof rec.title !== "string") throw new ExplainError("title must be a string");
+  if (rec.summary !== undefined && typeof rec.summary !== "string") throw new ExplainError("summary must be a string");
+  if (rec.description !== undefined && typeof rec.description !== "string") throw new ExplainError("description must be a string");
+  if (rec.section !== undefined && typeof rec.section !== "string") throw new ExplainError("section must be a string");
   return {
     version,
     ...(typeof rec.title === "string" ? { title: rec.title } : {}),
@@ -2156,7 +2156,7 @@ export async function writeExplain(
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
   if (compiled.failed) {
-    throw new ExplainError("设计编译失败，无法写入讲解版本");
+    throw new ExplainError("design compilation failed; cannot write explain overlay");
   }
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const carrier = carrierOfLayer(layer);
@@ -2169,14 +2169,14 @@ export async function writeExplain(
           : "contract"
         : null;
     if (actualLayer !== null) {
-      throw new ExplainError(`模块 ${moduleName} 属于 ${actualLayer} 层，不属于 ${layer} 层`);
+      throw new ExplainError(`module ${moduleName} belongs to layer ${actualLayer}, not ${layer}`);
     }
-    throw new ExplainError(`设计中不存在 ${layer} 模块 ${moduleName}`);
+    throw new ExplainError(`${layer} module ${moduleName} does not exist in design`);
   }
   const isTheory = carrier === "vdm" && compiled.theoryModules.has(moduleName);
   const actualLayer: ExplainLayer = carrier === "quint" ? "behavior" : isTheory ? "theory" : "contract";
   if (actualLayer !== layer) {
-    throw new ExplainError(`模块 ${moduleName} 属于 ${actualLayer} 层，不属于 ${layer} 层`);
+    throw new ExplainError(`module ${moduleName} belongs to layer ${actualLayer}, not ${layer}`);
   }
   const versions = new Map<string, string>(
     formalItems
@@ -2186,7 +2186,7 @@ export async function writeExplain(
   const patchKeys = Object.keys(patch).sort();
   for (const key of patchKeys) {
     if (!versions.has(key)) {
-      throw new ExplainError(`${layer} 模块 ${moduleName} 中不存在形式条目 ${key}`);
+      throw new ExplainError(`${layer} module ${moduleName} has no formal item ${key}`);
     }
   }
   const existing = readExplainSidecar(root, locale, carrier, moduleName, isTheory);
@@ -2212,7 +2212,7 @@ export async function pruneExplain(
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
   if (compiled.failed) {
-    throw new ExplainError("设计编译失败，无法清理孤立讲解");
+    throw new ExplainError("design compilation failed; cannot prune orphaned overlays");
   }
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const formalKeysByMod = new Map<string, Set<string>>();
@@ -2537,7 +2537,7 @@ type LangFlag =
 
 function takeLang(args: readonly string[]): LangFlag {
   const at = args.indexOf("--lang");
-  if (at < 0) return { kind: "ok", locale: DEFAULT_LOCALE, args };
+  if (at < 0) return { kind: "ok", locale: defaultLocale(), args };
   const value = args[at + 1];
   if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--lang requires a locale (zh or en)" };
   const locale = parseLocale(value);
@@ -2641,7 +2641,7 @@ export function parseExplainArgs(input: readonly string[]): ExplainCliParse {
 function formatCheckHuman(report: ExplainReport): string {
   const lines: string[] = [];
   if (report.error !== null) {
-    lines.push(`错误：${report.error}`);
+    lines.push(`error: ${report.error}`);
     for (const d of report.diagnostics) lines.push(`- ${d.rule}: ${d.message}`);
     return lines.join("\n");
   }
@@ -2661,7 +2661,7 @@ function formatCheckHuman(report: ExplainReport): string {
     if (item.formalSnippet) lines.push(`    ${item.formalSnippet}`);
   }
   for (const v of report.jargonViolations) {
-    lines.push(`[jargon:${v.category}] ${v.module} ${v.key}.${v.field}: 命中 ${JSON.stringify(v.match)}（${v.hint}）`);
+    lines.push(`[jargon:${v.category}] ${v.module} ${v.key}.${v.field}: matched ${JSON.stringify(v.match)} (${v.hint})`);
   }
   lines.push(formatExplainSummaryLine(report.summary));
   return lines.join("\n");
@@ -2672,14 +2672,14 @@ function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSi
   try {
     parsed = JSON.parse(rawText);
   } catch (e) {
-    throw new ExplainError(`注解 JSON 格式非法：${e instanceof Error ? e.message : String(e)}`);
+    throw new ExplainError(`invalid overlay JSON: ${e instanceof Error ? e.message : String(e)}`);
   }
   const rec = asRecord(parsed);
-  if (!rec) throw new ExplainError("注解 JSON 顶层必须是 JSON 对象");
+  if (!rec) throw new ExplainError("overlay JSON top level must be a JSON object");
   const out: Record<string, Omit<ExplainSidecarItem, "version">> = {};
   for (const [key, val] of Object.entries(rec)) {
     const itemRec = asRecord(val);
-    if (!itemRec) throw new ExplainError(`注解条目 ${key} 必须是 JSON 对象`);
+    if (!itemRec) throw new ExplainError(`overlay item ${key} must be a JSON object`);
     out[key] = itemRec as Omit<ExplainSidecarItem, "version">;
   }
   return out;
@@ -2705,23 +2705,23 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
         const patch = parsePatchJson(rawText);
         const result = await writeExplain(command.design, command.locale, command.layer, command.module, patch);
         if (command.json) console.log(JSON.stringify(result, null, 2));
-        else console.log(`已写入 ${result.written} 条讲解 → ${result.file}`);
+        else console.log(`wrote ${result.written} overlay item(s) -> ${result.file}`);
         return 0;
       } catch (e) {
         if (e instanceof ExplainJargonError) {
           if (command.json) {
             console.log(JSON.stringify({ ok: false, kind: "jargon-violation", violations: e.violations }, null, 2));
           } else {
-            console.log(`错误：${e.message}`);
+            console.log(`error: ${e.message}`);
             for (const v of e.violations) {
-              console.log(`- [${v.category}] ${v.module} ${v.key}.${v.field}: 命中 ${JSON.stringify(v.match)}（${v.hint}）`);
+              console.log(`- [${v.category}] ${v.module} ${v.key}.${v.field}: matched ${JSON.stringify(v.match)} (${v.hint})`);
             }
           }
           return 2;
         }
         const message = e instanceof Error ? e.message : String(e);
         if (command.json) console.log(JSON.stringify({ ok: false, error: message }, null, 2));
-        else console.log(`错误：${message}`);
+        else console.log(`error: ${message}`);
         return 2;
       }
     }
@@ -2729,12 +2729,12 @@ export async function runExplainCommand(command: ExplainCliCommand): Promise<num
       try {
         const result = await pruneExplain(command.design, command.locale);
         if (command.json) console.log(JSON.stringify(result, null, 2));
-        else console.log(`已清理 ${result.prunedItems} 条孤立讲解，移除 ${result.removedFiles} 个空/孤立文件`);
+        else console.log(`pruned ${result.prunedItems} orphaned item(s), removed ${result.removedFiles} empty/orphaned file(s)`);
         return 0;
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         if (command.json) console.log(JSON.stringify({ ok: false, error: message }, null, 2));
-        else console.log(`错误：${message}`);
+        else console.log(`error: ${message}`);
         return 2;
       }
     }

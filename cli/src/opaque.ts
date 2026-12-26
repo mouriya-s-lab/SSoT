@@ -79,6 +79,6 @@ export function opaqueEncoding(project: VdmProject, module: string, type: string
   );
   if (ctor) return { kind: "constructor", module, type, fn: ctor.name, params: ctor.params };
   const bound = bindType(m, type);
-  if (!bound) throw new Error(`找不到类型定义 ${target}`);
+  if (!bound) throw new Error(`type definition not found: ${target}`);
   return { kind: "structure", module, type, underlying: bound.type };
 }

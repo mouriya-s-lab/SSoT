@@ -14,7 +14,7 @@ import { exitStatus, runNow } from "./process";
 import { type Outcome, buildTasks } from "./registry";
 
 if (readFileSync(join(GENERATED, "assets.json"), "utf8") !== currentAssets()) {
-  console.error("cli/generated 与源码不一致：先运行 bun cli/embed/make.ts");
+  console.error("cli/generated is out of sync with source: run 'bun cli/embed/make.ts' first");
   process.exit(2);
 }
 
@@ -107,7 +107,7 @@ const tasks = buildTasks(RESULTS);
 const selected = tasks.filter((t) => only.size === 0 || only.has(t.id));
 const dup = selected.map((t) => t.id).filter((id, i, a) => a.indexOf(id) !== i);
 if (dup.length > 0) {
-  console.log(`夹具 id 重复：${[...new Set(dup)].join(", ")}`);
+  console.log(`duplicate fixture id(s): ${[...new Set(dup)].join(", ")}`);
   process.exit(2);
 }
 
@@ -364,12 +364,12 @@ if (selected.length > 0) {
       void worker.exited.then((code) => {
         activeWorkers.delete(worker);
         for (const id of [...ioInFlight, ...cpuInFlight]) {
-          results.push({ id, expect: "-", ok: false, line: `测试 worker 异常退出（${code}）` });
+          results.push({ id, expect: "-", ok: false, line: `test worker exited unexpectedly (${code})` });
         }
         ioInFlight.clear();
         cpuInFlight.clear();
         if (code !== 0 && !shuttingDown && interrupted === null) {
-          reject(new Error(`测试 worker 异常退出（${code}）`));
+          reject(new Error(`test worker exited unexpectedly (${code})`));
           return;
         }
         resolve();
@@ -387,7 +387,7 @@ if (selected.length > 0) {
 }
 if (interrupted !== null) await interrupted;
 for (const problem of await releaseArtideck()) {
-  results.push({ id: "artideck-teardown", expect: "无残留登记", ok: false, line: problem });
+  results.push({ id: "artideck-teardown", expect: "no lingering registrations", ok: false, line: problem });
 }
 
 const order = new Map(selected.map((t, i) => [t.id, i]));
@@ -475,5 +475,5 @@ if (process.env.SSOT_PROFILE === "1") {
 }
 const written = readdirSync(RESULTS).length > 0;
 cleanupAll();
-console.log(`\n${selected.length - failed}/${selected.length} 个夹具符合期望${written ? `；完整输出在 ${RESULTS}` : ""}`);
+console.log(`\n${selected.length - failed}/${selected.length} fixtures passed${written ? `; full output at ${RESULTS}` : ""}`);
 process.exit(failed === 0 ? 0 : 1);

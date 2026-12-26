@@ -368,15 +368,15 @@ export async function verifyChangesAffectedBehavior(): Promise<Verdict> {
 }
 
 export const surfaceCases: readonly VerifyCase[] = [
-  { id: "changes-non-ascii", passed: (checks) => `${checks} 项ssot changes 设计里含非 ASCII 文件名时仍能取到 base 的文件并比较断言通过`, run: verifyChangesNonAscii },
-  { id: "changes-file-design", passed: (checks) => `${checks} 项ssot changes 的设计路径是文件时拒绝运行并说明不是目录断言通过`, run: verifyChangesFileDesign },
-  { id: "changes-json-failure", passed: (checks) => `${checks} 项ssot changes --json 在一侧编译失败时仍输出含诊断的 JSON 并以 1 退出断言通过`, run: verifyChangesJsonFailure },
-  { id: "changes-json-failure-reading", passed: (checks) => `${checks} 项ssot changes --json 在某个解释下编译失败时 JSON 带解释名断言通过`, run: verifyChangesJsonFailureReading },
-  { id: "changes-git-ignore", passed: (checks) => `${checks} 项ssot changes 的工作区一侧不含被 git 忽略的文件，仍含未跟踪但未忽略的新文件，且已删除的跟踪文件算删除断言通过`, run: verifyChangesGitIgnore },
-  { id: "changes-lexical-strings", passed: (checks) => `${checks} 项ssot changes 合成比较模块时字符串与字符字面量里的 -- 和 /* */ 不被当作注释断言通过`, run: verifyChangesLexicalStrings },
-  { id: "changes-lexical-rename", passed: (checks) => `${checks} 项ssot changes 改名旧模块时只改真正的模块名与限定引用，字符串里的 module a、see a\`f 保持原样断言通过`, run: verifyChangesLexicalRename },
-  { id: "changes-multi-module-file", passed: (checks) => `${checks} 项ssot changes 一个文件含多个模块时对每个模块替换 exports，缺省 exports 的模块也能比较私有定义断言通过`, run: verifyChangesMultiModuleFile },
-  { id: "changes-laws-cleanup", passed: (checks) => `${checks} 项ssot changes 合成比较模块编译失败退出时清掉 /tmp/ssot-changes-laws-* 并把诊断位置还原为设计里的文件断言通过`, run: verifyChangesLawsCleanup },
-  { id: "changes-law-timeout", passed: (checks) => `${checks} 项ssot changes 一条慢法则按单项时限判重划并写明超时，其余条目照常给出结论断言通过`, run: verifyChangesLawTimeout },
-  { id: "changes-affected-behavior", passed: (checks) => `${checks} 项ssot changes 的「受影响：行为模块」取 Quint 编译器解析出的引用，注释、字符串和同名变量不算断言通过`, run: verifyChangesAffectedBehavior },
+  { id: "changes-non-ascii", passed: (checks) => `${checks} assertions passed: ssot changes reads base files with non-ASCII filenames and compares them`, run: verifyChangesNonAscii },
+  { id: "changes-file-design", passed: (checks) => `${checks} assertions passed: ssot changes refuses a file path as design directory and explains it is not a directory`, run: verifyChangesFileDesign },
+  { id: "changes-json-failure", passed: (checks) => `${checks} assertions passed: ssot changes --json outputs diagnostics JSON and exits 1 when one side fails to compile`, run: verifyChangesJsonFailure },
+  { id: "changes-json-failure-reading", passed: (checks) => `${checks} assertions passed: ssot changes --json includes precisification name when compilation fails under a precisification`, run: verifyChangesJsonFailureReading },
+  { id: "changes-git-ignore", passed: (checks) => `${checks} assertions passed: ssot changes ignores gitignored files, includes untracked unignored files, and marks deleted tracked files as removed`, run: verifyChangesGitIgnore },
+  { id: "changes-lexical-strings", passed: (checks) => `${checks} assertions passed: ssot changes does not treat -- or /* */ inside string/char literals as comments when synthesizing comparison modules`, run: verifyChangesLexicalStrings },
+  { id: "changes-lexical-rename", passed: (checks) => `${checks} assertions passed: ssot changes renames only real module names and qualified references, leaving string literals intact`, run: verifyChangesLexicalRename },
+  { id: "changes-multi-module-file", passed: (checks) => `${checks} assertions passed: ssot changes handles multi-module files and compares private definitions in modules without exports`, run: verifyChangesMultiModuleFile },
+  { id: "changes-laws-cleanup", passed: (checks) => `${checks} assertions passed: ssot changes cleans up /tmp/ssot-changes-laws-* on synthesis compile failure and maps diagnostics back to design files`, run: verifyChangesLawsCleanup },
+  { id: "changes-law-timeout", passed: (checks) => `${checks} assertions passed: ssot changes marks a timed-out slow law as inconclusive while reporting verdicts for other entries`, run: verifyChangesLawTimeout },
+  { id: "changes-affected-behavior", passed: (checks) => `${checks} assertions passed: ssot changes affected behaviors use Quint compiler references, ignoring comments, strings, and same-named vars`, run: verifyChangesAffectedBehavior },
 ];

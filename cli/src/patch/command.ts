@@ -3,7 +3,7 @@ import { replaceFile } from "../files";
 import { dirname, join, resolve } from "node:path";
 import { assertNever, format } from "../diag";
 import { type JsonLike, isJsonObject } from "../json";
-import { DEFAULT_LOCALE, type Locale, localeUsage, parseLocale } from "../locale";
+import { type Locale, defaultLocale, localeUsage, parseLocale } from "../locale";
 import { readStdinText } from "../io";
 import { type Repository, extractRevision, locateDesign, resolveCommit, uncommittedFiles } from "../git";
 import { chooseOne, materialize, scanDesign } from "../readings";
@@ -108,7 +108,7 @@ export function parseDiffArgs(args: readonly string[]): DiffCliParse {
         return { kind: "usage", message: `diff does not accept option ${flag}` };
     }
   }
-  const common = { design: resolve(design), locale: locale ?? DEFAULT_LOCALE, precisification };
+  const common = { design: resolve(design), locale: locale ?? defaultLocale(), precisification };
   if (clear) {
     if (base !== null || source !== null || plan || json) {
       return { kind: "usage", message: "--clear cannot be combined with --base, --stdin, --file, --plan, or --json" };
@@ -137,19 +137,19 @@ function parseSpec(raw: string): Spec {
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    return { kind: "invalid", message: `差异清单不是合法 JSON：${e instanceof Error ? e.message : String(e)}` };
+    return { kind: "invalid", message: `diff manifest is not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
   }
   if (!isJsonObject(parsed)) {
-    return { kind: "invalid", message: '差异清单顶层必须是 { "<图 id>": { "removed": [...], "added": [...], "changed": [...] } }' };
+    return { kind: "invalid", message: 'diff manifest top level must be { "<diagram-id>": { "removed": [...], "added": [...], "changed": [...] } }' };
   }
   const out = new Map<string, TriStateUnits>();
   for (const [id, entry] of Object.entries(parsed)) {
     if (!isJsonObject(entry)) {
-      return { kind: "invalid", message: `图 ${id} 的条目必须是 { "removed": [...], "added": [...], "changed": [...] }` };
+      return { kind: "invalid", message: `entry for diagram ${id} must be { "removed": [...], "added": [...], "changed": [...] }` };
     }
     const extra = Object.keys(entry).filter((k) => !ALLOWED_SPEC_KEYS.has(k));
     if (extra.length > 0) {
-      return { kind: "invalid", message: `图 ${id} 的条目只接受 removed、added 与 changed，多出 ${extra.join("、")}` };
+      return { kind: "invalid", message: `entry for diagram ${id} accepts only removed, added, and changed; unexpected keys: ${extra.join(", ")}` };
     }
     try {
       out.set(id, decodeTriState(entry, id, true));
@@ -171,7 +171,7 @@ type Built = { readonly kind: "ok"; readonly side: Side } | { readonly kind: "fa
 async function buildSide(root: string | null, locale: Locale, label: string): Promise<Built> {
   if (root === null) return { kind: "ok", side: { diagrams: new Map(), units: new Map() } };
   const site = await buildSite(join(root, "structure"), locale);
-  if (site.kind === "failed") return { kind: "failed", message: `${label}的设计编译失败：\n${site.diagnostics.map(format).join("\n")}` };
+  if (site.kind === "failed") return { kind: "failed", message: `${label} design compilation failed:\n${site.diagnostics.map(format).join("\n")}` };
   return { kind: "ok", side: { diagrams: new Map(site.diagrams.map((d) => [d.id, d])), units: siteUnits(site.diagrams, site.workbench) } };
 }
 
@@ -182,7 +182,7 @@ function problemsOf(
   listed: TriStateUnits,
 ): string[] {
   const problems: string[] = [];
-  if (before === undefined && after === undefined) return [`图 ${id} 在修改前与修改后都不存在`];
+  if (before === undefined && after === undefined) return [`diagram ${id} does not exist before or after`];
   const old = new Map((before ?? []).map((u) => [u.id, u.fingerprint]));
   const now = new Map((after ?? []).map((u) => [u.id, u.fingerprint]));
   const actual = diffDiagramUnits(before, after);
@@ -192,34 +192,34 @@ function problemsOf(
   const listedChanged = new Set(listed.changed);
 
   for (const u of listed.removed) {
-    if (!old.has(u)) problems.push(`图 ${id}：removed 的单元 ${u} 在修改前不存在`);
+    if (!old.has(u)) problems.push(`diagram ${id}: removed unit ${u} did not exist before`);
     else if (now.has(u)) {
-      if (actualChanged.has(u)) problems.push(`图 ${id}：单元 ${u} 已改动而非删除，应列入 changed 而不是 removed`);
-      else problems.push(`图 ${id}：单元 ${u} 未改动，不应列入 removed`);
+      if (actualChanged.has(u)) problems.push(`diagram ${id}: unit ${u} was changed rather than removed; list it under changed instead of removed`);
+      else problems.push(`diagram ${id}: unit ${u} is unchanged and should not be listed under removed`);
     }
   }
   for (const u of listed.added) {
-    if (!now.has(u)) problems.push(`图 ${id}：added 的单元 ${u} 在修改后不存在`);
+    if (!now.has(u)) problems.push(`diagram ${id}: added unit ${u} does not exist after`);
     else if (old.has(u)) {
-      if (actualChanged.has(u)) problems.push(`图 ${id}：单元 ${u} 已改动而非新增，应列入 changed 而不是 added`);
-      else problems.push(`图 ${id}：单元 ${u} 未改动，不应列入 added`);
+      if (actualChanged.has(u)) problems.push(`diagram ${id}: unit ${u} was changed rather than added; list it under changed instead of added`);
+      else problems.push(`diagram ${id}: unit ${u} is unchanged and should not be listed under added`);
     }
   }
   for (const u of listed.changed) {
-    if (!old.has(u) && !now.has(u)) problems.push(`图 ${id}：changed 的单元 ${u} 在修改前与修改后都不存在`);
-    else if (!old.has(u)) problems.push(`图 ${id}：单元 ${u} 是新增的，应列入 added 而不是 changed`);
-    else if (!now.has(u)) problems.push(`图 ${id}：单元 ${u} 已删除，应列入 removed 而不是 changed`);
-    else if (!actualChanged.has(u)) problems.push(`图 ${id}：单元 ${u} 未改动，不应列入 changed`);
+    if (!old.has(u) && !now.has(u)) problems.push(`diagram ${id}: changed unit ${u} does not exist before or after`);
+    else if (!old.has(u)) problems.push(`diagram ${id}: unit ${u} was added; list it under added instead of changed`);
+    else if (!now.has(u)) problems.push(`diagram ${id}: unit ${u} was removed; list it under removed instead of changed`);
+    else if (!actualChanged.has(u)) problems.push(`diagram ${id}: unit ${u} is unchanged and should not be listed under changed`);
   }
 
   for (const u of actual.removed) {
-    if (!listedRemoved.has(u) && !listedChanged.has(u)) problems.push(`图 ${id}：单元 ${u} 已删除，未列入 removed`);
+    if (!listedRemoved.has(u) && !listedChanged.has(u)) problems.push(`diagram ${id}: unit ${u} was removed but is missing from removed`);
   }
   for (const u of actual.added) {
-    if (!listedAdded.has(u) && !listedChanged.has(u)) problems.push(`图 ${id}：单元 ${u} 是新增的，未列入 added`);
+    if (!listedAdded.has(u) && !listedChanged.has(u)) problems.push(`diagram ${id}: unit ${u} was added but is missing from added`);
   }
   for (const u of actual.changed) {
-    if (!listedChanged.has(u) && !listedRemoved.has(u) && !listedAdded.has(u)) problems.push(`图 ${id}：单元 ${u} 已改动，未列入 changed`);
+    if (!listedChanged.has(u) && !listedRemoved.has(u) && !listedAdded.has(u)) problems.push(`diagram ${id}: unit ${u} was changed but is missing from changed`);
   }
   return problems;
 }
@@ -231,7 +231,7 @@ function readingRoot(root: string, reading: string | null, dest: string, label: 
   const choice = chooseOne(files, reading);
   switch (choice.kind) {
     case "usage":
-      return { error: `${label}：${choice.message}` };
+      return { error: `${label}: ${choice.message}` };
     case "plain":
       return root;
     case "one":
@@ -256,9 +256,9 @@ function buildPlanDiagrams(before: Side, after: Side): Record<string, TriStateUn
 function formatPlanHuman(plan: DiffPlan): string {
   const entries = Object.entries(plan.diagrams);
   if (entries.length === 0) {
-    return `差异探测（${plan.base.slice(0, 12)} -> ${plan.head.slice(0, 12)}）：没有可见的单元改动`;
+    return `diff plan (${plan.base.slice(0, 12)} -> ${plan.head.slice(0, 12)}): no visible unit changes`;
   }
-  const lines = [`差异探测（${plan.base.slice(0, 12)} -> ${plan.head.slice(0, 12)}，${entries.length} 张图有改动）：`];
+  const lines = [`diff plan (${plan.base.slice(0, 12)} -> ${plan.head.slice(0, 12)}, ${entries.length} diagram(s) changed):`];
   for (const [id, d] of entries) {
     const parts: string[] = [];
     if (d.removed.length > 0) parts.push(`removed=[${d.removed.join(", ")}]`);
@@ -278,12 +278,12 @@ async function planDiff(
 ): Promise<number> {
   const baseSha = resolveCommit(repository, base);
   if (baseSha === null) {
-    console.log(`拒绝探测差异：--base ${base} 不是这个仓库里的提交`);
+    console.log(`refused diff plan: --base ${base} is not a commit in this repository`);
     return 2;
   }
   const headSha = resolveCommit(repository, "HEAD");
   if (headSha === null) {
-    console.log("拒绝探测差异：仓库还没有任何提交");
+    console.log("refused diff plan: repository has no commits yet");
     return 2;
   }
   return withTempDir("/tmp/ssot-diff-plan-", async (dir) => {
@@ -291,7 +291,7 @@ async function planDiff(
     mkdirSync(oldDir, { recursive: true });
     const extractedBase = extractRevision(repository, baseSha, oldDir);
     if (extractedBase !== null) {
-      console.log(`错误：取出 ${base} 的设计失败：${extractedBase}`);
+      console.log(`error: failed to extract design at ${base}: ${extractedBase}`);
       return { kind: "discard", value: 2 };
     }
     const dirty = uncommittedFiles(repository, ignoredForDiff);
@@ -301,24 +301,24 @@ async function planDiff(
       mkdirSync(headDir, { recursive: true });
       const extractedHead = extractRevision(repository, headSha, headDir);
       if (extractedHead !== null) {
-        console.log(`错误：取出 HEAD 的设计失败：${extractedHead}`);
+        console.log(`error: failed to extract design at HEAD: ${extractedHead}`);
         return { kind: "discard", value: 2 };
       }
       headSourceDir = headDir;
     }
     const hadBase = existsSync(join(oldDir, "structure"));
     const hadHead = existsSync(join(headSourceDir, "structure"));
-    const oldRoot = hadBase ? readingRoot(oldDir, precisification, join(dir, "base-reading"), `修改前（${base}）`) : null;
-    const newRoot = hadHead ? readingRoot(headSourceDir, precisification, join(dir, "head-reading"), "修改后（HEAD）") : null;
+    const oldRoot = hadBase ? readingRoot(oldDir, precisification, join(dir, "base-reading"), `before (${base})`) : null;
+    const newRoot = hadHead ? readingRoot(headSourceDir, precisification, join(dir, "head-reading"), "after (HEAD)") : null;
     for (const root of [oldRoot, newRoot]) {
       if (root !== null && typeof root !== "string") {
-        console.log(`错误：${root.error}`);
+        console.log(`error: ${root.error}`);
         return { kind: "discard", value: 2 };
       }
     }
     const [before, after] = await Promise.all([
-      buildSide(typeof oldRoot === "string" ? oldRoot : null, options.locale, `修改前（${base}）`),
-      buildSide(typeof newRoot === "string" ? newRoot : null, options.locale, "修改后（HEAD）"),
+      buildSide(typeof oldRoot === "string" ? oldRoot : null, options.locale, `before (${base})`),
+      buildSide(typeof newRoot === "string" ? newRoot : null, options.locale, "after (HEAD)"),
     ]);
     if (before.kind === "failed" || after.kind === "failed") {
       for (const built of [before, after]) if (built.kind === "failed") console.log(built.message);
@@ -344,23 +344,23 @@ async function writeDiff(
 ): Promise<number> {
   const dirty = uncommittedFiles(repository, ignoredForDiff);
   if (dirty.length > 0) {
-    console.log(`拒绝写入差异快照：设计里有未提交的改动，先提交再写入：\n${dirty.map((f) => `  ${f}`).join("\n")}`);
+    console.log(`refused writing diff snapshot: design has uncommitted changes; commit them first:\n${dirty.map((f) => `  ${f}`).join("\n")}`);
     return 2;
   }
   const baseSha = resolveCommit(repository, base);
   if (baseSha === null) {
-    console.log(`拒绝写入差异快照：--base ${base} 不是这个仓库里的提交`);
+    console.log(`refused writing diff snapshot: --base ${base} is not a commit in this repository`);
     return 2;
   }
   const headSha = resolveCommit(repository, "HEAD");
   if (headSha === null) {
-    console.log("拒绝写入差异快照：仓库还没有任何提交");
+    console.log("refused writing diff snapshot: repository has no commits yet");
     return 2;
   }
   const raw = source.source.kind === "file" ? readFileSync(source.source.path, "utf8") : await readStdinText();
   const spec = parseSpec(raw);
   if (spec.kind === "invalid") {
-    console.log(`错误：${spec.message}`);
+    console.log(`error: ${spec.message}`);
     return 2;
   }
   return withTempDir("/tmp/ssot-diff-", async (dir) => {
@@ -368,21 +368,21 @@ async function writeDiff(
     mkdirSync(oldDir, { recursive: true });
     const extracted = extractRevision(repository, baseSha, oldDir);
     if (extracted !== null) {
-      console.log(`错误：取出 ${base} 的设计失败：${extracted}`);
+      console.log(`error: failed to extract design at ${base}: ${extracted}`);
       return { kind: "discard", value: 2 };
     }
     const hadDesign = existsSync(join(oldDir, "structure"));
-    const oldRoot = hadDesign ? readingRoot(oldDir, precisification, join(dir, "base-reading"), `修改前（${base}）`) : null;
-    const newRoot = readingRoot(options.design, precisification, join(dir, "head-reading"), "修改后");
+    const oldRoot = hadDesign ? readingRoot(oldDir, precisification, join(dir, "base-reading"), `before (${base})`) : null;
+    const newRoot = readingRoot(options.design, precisification, join(dir, "head-reading"), "after");
     for (const root of [oldRoot, newRoot]) {
       if (root !== null && typeof root !== "string") {
-        console.log(`错误：${root.error}`);
+        console.log(`error: ${root.error}`);
         return { kind: "discard", value: 2 };
       }
     }
     const [before, after] = await Promise.all([
-      buildSide(typeof oldRoot === "string" ? oldRoot : null, options.locale, `修改前（${base}）`),
-      buildSide(typeof newRoot === "string" ? newRoot : null, options.locale, "修改后"),
+      buildSide(typeof oldRoot === "string" ? oldRoot : null, options.locale, `before (${base})`),
+      buildSide(typeof newRoot === "string" ? newRoot : null, options.locale, "after"),
     ]);
     if (before.kind === "failed" || after.kind === "failed") {
       for (const built of [before, after]) if (built.kind === "failed") console.log(built.message);
@@ -394,7 +394,7 @@ async function writeDiff(
       problemsOf(id, before.side.units.get(id), after.side.units.get(id), spec.diagrams.get(id) ?? emptyTri),
     );
     if (problems.length > 0) {
-      console.log(`差异清单与修改前后的设计不一致，没有写入：\n${problems.map((p) => `- ${p}`).join("\n")}`);
+      console.log(`diff manifest does not match actual before/after design changes; nothing written:\n${problems.map((p) => `- ${p}`).join("\n")}`);
       return { kind: "discard", value: 1 };
     }
     const diagrams = new Map<string, PatchDiagram>();
@@ -414,7 +414,7 @@ async function writeDiff(
       });
     }
     if (diagrams.size === 0) {
-      console.log(`修改前（${base}）与当前设计之间没有可见的单元改动，没有写入差异快照`);
+      console.log(`no visible unit changes between before (${base}) and current design; diff snapshot not written`);
       return { kind: "discard", value: 1 };
     }
     const target = diffFilePath(options.design, options.locale, precisification);
@@ -423,7 +423,7 @@ async function writeDiff(
     const removed = [...diagrams.values()].reduce((n, d) => n + d.removed.length, 0);
     const added = [...diagrams.values()].reduce((n, d) => n + d.added.length, 0);
     const changed = [...diagrams.values()].reduce((n, d) => n + d.changed.length, 0);
-    console.log(`已写入差异快照 → ${target}（${diagrams.size} 张图，删除 ${removed}、新增 ${added}、改动 ${changed} 个单元；修改前取自 ${baseSha.slice(0, 12)}）`);
+    console.log(`wrote diff snapshot -> ${target} (${diagrams.size} diagram(s), ${removed} removed, ${added} added, ${changed} changed; base ${baseSha.slice(0, 12)})`);
     return { kind: "discard", value: 0 };
   });
 }
@@ -449,11 +449,11 @@ export async function runDiffCommand(options: DiffCliOptions, precisification: s
       const selected = choice.kind === "one" ? choice.reading : null;
       const target = diffFilePath(options.design, options.locale, selected);
       if (!existsSync(target)) {
-        console.log(`没有差异快照：${target}`);
+        console.log(`no diff snapshot: ${target}`);
         return 0;
       }
       rmSync(target);
-      console.log(`已移除差异快照 ${target}`);
+      console.log(`removed diff snapshot ${target}`);
       return 0;
     }
     case "plan":

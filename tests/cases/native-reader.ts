@@ -146,15 +146,15 @@ function facts(structure: Structure): ReadonlyMap<string, readonly string[]> {
 
 async function difference(dir: string): Promise<string | null> {
   const reading = await readC4(c4Files(dir));
-  if (reading.kind === "beyond") return `读不了：${reading.reason}`;
+  if (reading.kind === "beyond") return `could not read: ${reading.reason}`;
   const compiled = await compileLikeC4(dir);
-  if (compiled.kind === "failed") return `LikeC4 报错而读取程序接受：${compiled.diagnostics[0]?.message}`;
+  if (compiled.kind === "failed") return `LikeC4 failed while native reader accepted: ${compiled.diagnostics[0]?.message}`;
   const [want, got] = [facts(compiled.structure), facts(reading.structure)];
-  if (text([...want.keys()]) !== text([...got.keys()])) return `条目不同：LikeC4 ${[...want.keys()].join("、")}；读取程序 ${[...got.keys()].join("、")}`;
+  if (text([...want.keys()]) !== text([...got.keys()])) return `keys differ: LikeC4 ${[...want.keys()].join(", ")}; native reader ${[...got.keys()].join(", ")}`;
   for (const [key, values] of want) {
     const mine = got.get(key) ?? [];
     const at = values.findIndex((v, i) => v !== mine[i]);
-    if (at >= 0 || mine.length !== values.length) return `${key} 不同：LikeC4 ${values[at] ?? `${values.length} 条`}；读取程序 ${mine[at] ?? `${mine.length} 条`}`;
+    if (at >= 0 || mine.length !== values.length) return `${key} differs: LikeC4 ${values[at] ?? `${values.length} item(s)`}; native reader ${mine[at] ?? `${mine.length} item(s)`}`;
   }
   return null;
 }
@@ -162,7 +162,7 @@ async function difference(dir: string): Promise<string | null> {
 export const nativeReaderCases: readonly VerifyCase[] = [
   {
     id: "native-reader",
-    passed: (checks) => `${checks} 项画图用的 .c4 读取结果与 LikeC4 逐项一致、范围外写法交给 LikeC4 断言通过`,
+    passed: (checks) => `${checks} native .c4 reader parity with LikeC4 and out-of-scope fallback assertions passed`,
     run: () => guarded(async (ok) => {
       const root = scratchDir("native-reader-");
       const place = (name: string, source: string): string => {
@@ -174,9 +174,9 @@ export const nativeReaderCases: readonly VerifyCase[] = [
       const designs = { example: join(import.meta.dirname, "../../skills/ssot/references/example/design/structure"), base: join(import.meta.dirname, "../base/structure") };
       for (const [name, dir] of [...Object.entries(designs), ...Object.entries(SAME).map(([n, s]) => [n, place(n, s)] as const)]) {
         const wrong = await difference(dir);
-        ok(wrong === null, `${name}：${wrong}`);
+        ok(wrong === null, `${name}: ${wrong}`);
       }
-      for (const [name, source] of Object.entries(BEYOND)) ok((await readC4(c4Files(place(name, source)))).kind === "beyond", `${name}：应交给 LikeC4`);
+      for (const [name, source] of Object.entries(BEYOND)) ok((await readC4(c4Files(place(name, source)))).kind === "beyond", `${name}: should fall back to LikeC4`);
     }),
   },
 ];

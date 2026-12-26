@@ -15,7 +15,21 @@ const INSTALL_MJS = join(REPO_ROOT, "install.mjs");
 const INSTALL_SH = join(REPO_ROOT, "install.sh");
 const SSOT_TS = join(REPO_ROOT, "cli", "ssot.ts");
 const SKILLS_DIR = join(REPO_ROOT, "skills");
+const SKILLS_ZH_DIR = join(REPO_ROOT, "skills-zh");
 const FORBIDDEN_SKILL_SUBDIRS = ["scripts", "native", "tests", "node_modules"] as const;
+const EN_SKILL_MD = readFileSync(join(SKILLS_DIR, "ssot", "SKILL.md"), "utf8");
+const ZH_SKILL_MD = readFileSync(join(SKILLS_ZH_DIR, "ssot", "SKILL.md"), "utf8");
+
+function cleanLocaleEnv(overrides: Readonly<Record<string, string>>): Record<string, string> {
+  return {
+    SSOT_LANG: "",
+    LC_ALL: "",
+    LC_MESSAGES: "",
+    LANG: "",
+    LANGUAGE: "",
+    ...overrides,
+  };
+}
 
 function repoSkillNames(): readonly string[] {
   return readdirSync(SKILLS_DIR)
@@ -76,6 +90,7 @@ function buildLocalFixtures(root: string): LocalFixtures {
   const archiveStage = join(root, "archive-stage", "SSoT-main");
   mkdirSync(archiveStage, { recursive: true });
   cpSync(SKILLS_DIR, join(archiveStage, "skills"), { recursive: true });
+  cpSync(SKILLS_ZH_DIR, join(archiveStage, "skills-zh"), { recursive: true });
   const archivePath = join(root, "ssot-main.tar.gz");
   const packed = runSync(["tar", "-czf", archivePath, "-C", join(root, "archive-stage"), "SSoT-main"]);
   assert.equal(packed.code, 0, `failed to pack local archive: ${packed.stderr.toString()}`);
@@ -125,13 +140,22 @@ function verifyPackageJsonContract(): number {
   assert.equal(pkg.type, "module", "root package.json type must be module");
   const bin = pkg.bin as Record<string, string>;
   assert.deepEqual(Object.entries(bin), [["ssot-install", "./install.mjs"]], "root package.json must expose single bin ./install.mjs");
+  const files = pkg.files as readonly string[];
+  assert.ok(Array.isArray(files) && files.includes("skills") && files.includes("skills-zh"), `root package.json files must include both skills and skills-zh, got ${JSON.stringify(files)}`);
   assert.deepEqual((pkg.omp as { readonly skills: readonly string[] }).skills, ["./skills"], "omp.skills must point to ./skills");
   assert.deepEqual((pkg.pi as { readonly skills: readonly string[] }).skills, ["./skills"], "pi.skills must point to ./skills");
-  return 7;
+  return 8;
 }
 
 function verifyDocsUpdated(): number {
-  const files = ["README.md", "README.zh-CN.md", "skills/ssot/references/setup.md", "skills/ssot/references/cli-reference.md"];
+  const files = [
+    "README.md",
+    "README.zh-CN.md",
+    "skills/ssot/references/setup.md",
+    "skills/ssot/references/cli-reference.md",
+    "skills-zh/ssot/references/setup.md",
+    "skills-zh/ssot/references/cli-reference.md",
+  ];
   let checks = 0;
   for (const rel of files) {
     const text = readFileSync(join(REPO_ROOT, rel), "utf8");
@@ -148,6 +172,7 @@ async function verifyNpxZeroArgInstall(root: string, fixtures: LocalFixtures, ex
   mkdirSync(pkgRepo, { recursive: true });
   for (const file of ["package.json", "install.mjs", "install.sh"]) cpSync(join(REPO_ROOT, file), join(pkgRepo, file));
   cpSync(SKILLS_DIR, join(pkgRepo, "skills"), { recursive: true });
+  cpSync(SKILLS_ZH_DIR, join(pkgRepo, "skills-zh"), { recursive: true });
   for (const args of [["init", "-q"], ["add", "."], ["commit", "-qm", "pkg"]]) {
     const r = fixtureGitNow(pkgRepo, args);
     assert.equal(r.code, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
@@ -166,6 +191,7 @@ async function verifyNpxZeroArgInstall(root: string, fixtures: LocalFixtures, ex
   const res = await run(["npx", "--yes", `git+file://${pkgRepo}`], {
     cwd: root,
     env: {
+      ...cleanLocaleEnv({ LC_ALL: "en_US.UTF-8" }),
       HOME: home,
       XDG_DATA_HOME: xdgData,
       QUINT_HOME: fixtures.quintHome,
@@ -181,13 +207,51 @@ async function verifyNpxZeroArgInstall(root: string, fixtures: LocalFixtures, ex
 
   let checks = 1;
   checks += assertCanonicalAndLinks(home, expectedSkills, [join(claudeDir, "skills"), antigravitySkills]);
+  assert.equal(readFileSync(join(home, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), EN_SKILL_MD, "en_US.UTF-8 npx install must install English skills/");
   assert.ok(executable(join(localBin, "ssot")), "installed ~/.local/bin/ssot must be executable");
   assert.ok(executable(join(xdgData, "ssot", "native", assets.nativeTag, `ssot-native-${PLATFORM}`)), "native program must be installed");
   assert.ok(executable(join(xdgData, "ssot", "vdm", assets.vdmTag, `ssot-vdm-${PLATFORM}`)), "vdm program must be installed");
-  assert.ok(res.stdout.includes("VDM 检查程序（VDMJ"), `setup stdout should report VDMJ version:\n${res.stdout}`);
-  assert.ok(res.stdout.includes("Quint 求值器 ->"), `setup stdout should report Quint evaluator:\n${res.stdout}`);
+  assert.ok(res.stdout.includes("VDM checker (VDMJ"), `setup stdout should report VDMJ version:\n${res.stdout}`);
+  assert.ok(res.stdout.includes("Quint evaluator ->"), `setup stdout should report Quint evaluator:\n${res.stdout}`);
   assert.ok(res.stderr.includes("https://artideck.dev"), `setup stderr should print non-blocking adeck hint:\n${res.stderr}`);
-  return checks + 6;
+
+  const homeZh = join(root, "home-local-zh");
+  mkdirSync(homeZh, { recursive: true });
+  const localBinZh = join(homeZh, ".local", "bin");
+  const xdgDataZh = join(homeZh, ".local", "share");
+  const zhRes = await run(["sh", join(pkgRepo, "install.sh")], {
+    cwd: root,
+    env: {
+      ...cleanLocaleEnv({ LC_ALL: "zh_CN.UTF-8" }),
+      HOME: homeZh,
+      XDG_DATA_HOME: xdgDataZh,
+      QUINT_HOME: fixtures.quintHome,
+      PATH: controlledPath([localBinZh], true),
+      SSOT_RELEASE_BASE_URL: fixtures.latestUrl,
+      SSOT_RELEASES_URL: fixtures.releasesUrl,
+    },
+    timeoutMs: 120_000,
+  });
+  assert.equal(zhRes.code, 0, `local zh_CN.UTF-8 install.sh failed (${zhRes.code}):\nstdout:\n${zhRes.stdout}\nstderr:\n${zhRes.stderr}`);
+  assert.equal(readFileSync(join(homeZh, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), ZH_SKILL_MD, "zh_CN.UTF-8 local install.sh must install Chinese skills-zh/");
+
+  const overrideEnRes = await run(["sh", join(pkgRepo, "install.sh")], {
+    cwd: root,
+    env: {
+      ...cleanLocaleEnv({ LC_ALL: "zh_CN.UTF-8", SSOT_LANG: "en" }),
+      HOME: homeZh,
+      XDG_DATA_HOME: xdgDataZh,
+      QUINT_HOME: fixtures.quintHome,
+      PATH: controlledPath([localBinZh], true),
+      SSOT_RELEASE_BASE_URL: fixtures.latestUrl,
+      SSOT_RELEASES_URL: fixtures.releasesUrl,
+    },
+    timeoutMs: 120_000,
+  });
+  assert.equal(overrideEnRes.code, 0, `SSOT_LANG=en override failed (${overrideEnRes.code}):\nstdout:\n${overrideEnRes.stdout}\nstderr:\n${overrideEnRes.stderr}`);
+  assert.equal(readFileSync(join(homeZh, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), EN_SKILL_MD, "SSOT_LANG=en must override LC_ALL=zh_CN.UTF-8");
+
+  return checks + 11;
 }
 
 async function verifyPipedAndStandaloneSetup(root: string, fixtures: LocalFixtures, expectedSkills: readonly string[]): Promise<number> {
@@ -209,6 +273,7 @@ async function verifyPipedAndStandaloneSetup(root: string, fixtures: LocalFixtur
   const localBin = join(home, ".local", "bin");
   const xdgData = join(home, ".local", "share");
   const baseEnv = {
+    ...cleanLocaleEnv({ LC_ALL: "en_US.UTF-8" }),
     HOME: home,
     XDG_DATA_HOME: xdgData,
     QUINT_HOME: fixtures.quintHome,
@@ -228,6 +293,8 @@ async function verifyPipedAndStandaloneSetup(root: string, fixtures: LocalFixtur
 
   let checks = 1;
   checks += assertCanonicalAndLinks(home, expectedSkills, [join(home, ".gemini", "config", "skills")]);
+  assert.equal(readFileSync(join(home, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), EN_SKILL_MD, "piped install.sh under en_US.UTF-8 must install English skills/");
+  checks++;
 
   mkdirSync(join(legacyRoot, "scripts"), { recursive: true });
   mkdirSync(join(legacyRoot, "native"), { recursive: true });
@@ -242,13 +309,23 @@ async function verifyPipedAndStandaloneSetup(root: string, fixtures: LocalFixtur
   mkdirSync(join(home, ".snowflake", "cortex"), { recursive: true });
   mkdirSync(join(home, ".astrbot"), { recursive: true });
 
-  const standalone = await run([join(localBin, "ssot"), "setup"], {
+  const standaloneZh = await run([join(localBin, "ssot"), "setup"], {
     cwd: emptyCwd,
-    env: baseEnv,
+    env: { ...baseEnv, ...cleanLocaleEnv({ LC_ALL: "zh_CN.UTF-8" }) },
     timeoutMs: 120_000,
   });
-  assert.equal(standalone.code, 0, `standalone ssot setup failed (${standalone.code}):\nstdout:\n${standalone.stdout}\nstderr:\n${standalone.stderr}`);
-  checks++;
+  assert.equal(standaloneZh.code, 0, `standalone ssot setup (zh) failed (${standaloneZh.code}):\nstdout:\n${standaloneZh.stdout}\nstderr:\n${standaloneZh.stderr}`);
+  assert.equal(readFileSync(join(home, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), ZH_SKILL_MD, "standalone ssot setup under zh_CN.UTF-8 must install Chinese skills-zh/");
+  checks += 2;
+
+  const standaloneOverride = await run([join(localBin, "ssot"), "setup"], {
+    cwd: emptyCwd,
+    env: { ...baseEnv, ...cleanLocaleEnv({ LC_ALL: "en_US.UTF-8", SSOT_LANG: "zh" }) },
+    timeoutMs: 120_000,
+  });
+  assert.equal(standaloneOverride.code, 0, `standalone ssot setup (SSOT_LANG=zh) failed (${standaloneOverride.code}):\nstdout:\n${standaloneOverride.stdout}\nstderr:\n${standaloneOverride.stderr}`);
+  assert.equal(readFileSync(join(home, ".agents", "skills", "ssot", "SKILL.md"), "utf8"), ZH_SKILL_MD, "SSOT_LANG=zh must override LC_ALL=en_US.UTF-8 in ssot setup");
+  checks += 2;
 
   checks += assertCanonicalAndLinks(home, expectedSkills, [
     join(home, ".gemini", "config", "skills"),

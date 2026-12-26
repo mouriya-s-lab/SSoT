@@ -19,8 +19,8 @@ const allocated: Baseline = { design: "example", committed: [], removed: [] };
 const LEDGER = "contract/checkout.ledger.vdmsl";
 const INVENTORY = "contract/checkout.inventory.vdmsl";
 const FLOW = "behavior/cancellation.qnt";
-const REQ3 = "- REQ-3 支付扣款统一经外部 `Payment Gateway` 发起，核心内网不保存买家的支付卡密凭据。";
-const REQ8 = "- REQ-8 `writeOutcome(it, out)` 为订单项写下不可变的最终结算结局（`Fulfilled` 或 `Cancelled`），每个 `ItemId` 至多成功写下一次。";
+const REQ3 = "- REQ-3 Payment captures are initiated exclusively through the external `Payment Gateway`, and the core private network never stores buyers' payment card credentials.";
+const REQ8 = "- REQ-8 `writeOutcome(it, out)` writes an immutable terminal settlement outcome (`Fulfilled` or `Cancelled`) for an order item, succeeding at most once per `ItemId`.";
 const after = (line: string, attributions: string): Edit => ({ file: REQS, find: line, replace: `${line}\n${attributions}` });
 
 export const mutations: readonly FixtureMutation[] = [
@@ -70,10 +70,10 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "-",
     description: "unformalized excerpt reports hint.requirement-unformalized and suppresses hint.requirement-unallocated",
     baseline: example,
-    edits: [after(REQ3, '  - "核心内网不保存买家的支付卡密凭据": unformalized\n  - all: structure, code')],
+    edits: [after(REQ3, '  - "the core private network never stores buyers\' payment card credentials": unformalized\n  - all: structure, code')],
     regen: false,
     expectPass: true,
-    outputIncludes: ["info [requirement/hint.requirement-unformalized]", "REQ-3", "核心内网不保存买家的支付卡密凭据"],
+    outputIncludes: ["info [requirement/hint.requirement-unformalized]", "REQ-3", "the core private network never stores buyers' payment card credentials"],
     outputExcludes: ["REQ-3 has no allocation lines", "error [requirement/"],
   },
   {
@@ -83,7 +83,7 @@ export const mutations: readonly FixtureMutation[] = [
     baseline: example,
     edits: [
       { file: LEDGER, find: "\nmodule checkout_ledger", replace: "\n-- REQ-2\nmodule checkout_ledger" },
-      after("- REQ-2 买家直接从 `Ledger` 查询订单、订单项及其结算结局，读取路径不触发任何库存变更或支付调用。", "  - all: contract"),
+      after("- REQ-2 Buyers query orders, order items, and settlement outcomes directly from `Ledger`, and the read path never triggers inventory mutations or payment calls.", "  - all: contract"),
     ],
     regen: false,
     expectPass: true,
@@ -94,7 +94,7 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.format",
     description: "malformed REQ line without hyphenated number fails requirement.format",
     baseline: example,
-    edits: [{ file: REQS, find: "- REQ-2 买家", replace: "- REQ2 买家" }],
+    edits: [{ file: REQS, find: "- REQ-2 Buyers", replace: "- REQ2 Buyers" }],
     regen: false,
     outputIncludes: ["REQ-"],
   },
@@ -103,25 +103,25 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "requirement.format",
     description: "top-level '*' REQ bullet is rejected by requirement.format",
     baseline: example,
-    edits: [{ file: REQS, find: "- REQ-9 ", replace: "* REQ-20 星号列表项的需求\n- REQ-9 " }],
+    edits: [{ file: REQS, find: "- REQ-9 ", replace: "* REQ-20 starred requirement bullet\n- REQ-9 " }],
     regen: false,
-    outputIncludes: ["* REQ-20 星号列表项的需求"],
+    outputIncludes: ["* REQ-20 starred requirement bullet"],
   },
   {
     id: "req-format-plus",
     expect: "requirement.format",
     description: "top-level '+' REQ bullet is rejected by requirement.format",
     baseline: example,
-    edits: [{ file: REQS, find: "- REQ-9 ", replace: "+ REQ-21 加号列表项的需求\n- REQ-9 " }],
+    edits: [{ file: REQS, find: "- REQ-9 ", replace: "+ REQ-21 plus requirement bullet\n- REQ-9 " }],
     regen: false,
-    outputIncludes: ["+ REQ-21 加号列表项的需求"],
+    outputIncludes: ["+ REQ-21 plus requirement bullet"],
   },
   {
     id: "req-format-prose-bullet",
     expect: "-",
     description: "ordinary prose bullets starting with Req words do not trigger requirement.format",
     baseline: example,
-    edits: [{ file: REQS, find: "- REQ-9 ", replace: "* Requirements 的背景说明\n+ REQUIRED 字段见契约\n- REQUEST 另议\n- REQ-9 " }],
+    edits: [{ file: REQS, find: "- REQ-9 ", replace: "* Requirements background note\n+ REQUIRED fields see contract\n- REQUEST deferred\n- REQ-9 " }],
     regen: false,
     expectPass: true,
     outputExcludes: ["requirement.format"],
@@ -212,10 +212,10 @@ export const mutations: readonly FixtureMutation[] = [
     expect: "-",
     description: "multiline REQ continuation joins with single space for verbatim excerpt matching",
     baseline: example,
-    edits: [after(REQ3, '  第二行补充：卡密只经网关保管，不落核心库。\n  - "卡密只经网关保管": unformalized\n  - "凭据。 第二行补充": structure\n  - all: structure, code')],
+    edits: [after(REQ3, '  Continuation line: card secrets stay solely in the gateway.\n  - "card secrets stay solely in the gateway": unformalized\n  - "credentials. Continuation line": structure\n  - all: structure, code')],
     regen: false,
     expectPass: true,
-    outputIncludes: ["info [requirement/hint.requirement-unformalized]", "REQ-3", "卡密只经网关保管"],
+    outputIncludes: ["info [requirement/hint.requirement-unformalized]", "REQ-3", "card secrets stay solely in the gateway"],
     outputExcludes: ["requirement.format", "REQ-3 has no allocation lines"],
   },
   {
@@ -345,13 +345,13 @@ function plantReferences(design: string): void {
   const ledger = join(design, "contract", "checkout.ledger.vdmsl");
   const comment = "  -- REQ-8: each ItemId records its terminal Outcome at most once.";
   const ledgerText = readFileSync(ledger, "utf8");
-  assert.ok(ledgerText.includes(comment), "示例设计的账本契约里应有 writeOutcome 的编号注释");
-  writeFileSync(ledger, ledgerText.replace(comment, `${comment}PREREQ-40、XREQ-41 与 xreq-42 不是编号，${COMMENT_REAL} 才是。`));
+  assert.ok(ledgerText.includes(comment), "example ledger contract should have writeOutcome REQ-8 comment");
+  writeFileSync(ledger, ledgerText.replace(comment, `${comment} PREREQ-40, XREQ-41, and xreq-42 are not REQ IDs, while ${COMMENT_REAL} is.`));
   const structure = join(design, "structure", "checkout.c4");
-  const description = "description '订单、订单项与结算结局的唯一权威源头'";
+  const description = "description 'Single authoritative store for orders, order items, and settlement outcomes'";
   const structureText = readFileSync(structure, "utf8");
-  assert.ok(structureText.includes(description), "示例设计的结构里应有账本元素的 description");
-  writeFileSync(structure, structureText.replace(description, `description '订单、订单项与结算结局的唯一权威源头；PREREQ-43、XREQ-44 不是需求编号，${DESCRIPTION_REAL} 是'`));
+  assert.ok(structureText.includes(description), "example structure should have Ledger element description");
+  writeFileSync(structure, structureText.replace(description, `description 'Single authoritative store for orders, order items, and settlement outcomes; PREREQ-43 and XREQ-44 are not REQ IDs, ${DESCRIPTION_REAL} is'`));
 }
 
 export async function verifyRequirementRefsRender(): Promise<number> {
@@ -362,14 +362,14 @@ export async function verifyRequirementRefsRender(): Promise<number> {
   cpSync(EXAMPLE, design, { recursive: true });
   rmSync(join(design, "explain"), { recursive: true, force: true });
   plantReferences(design);
-  const server = startSsotServe([design]);
+  const server = startSsotServe([design, "--lang", "zh"]);
   const text = (): string => server.output();
   try {
     await until(() => {
       const code = server.exitCode();
-      if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
-      return text().includes("已重画：");
-    }, 180_000, `ssot serve 第一次重画：\n${text()}`);
+      if (code !== null) assert.fail(`ssot serve exited with ${code}:\n${text()}`);
+      return text().includes("redrawn:");
+    }, 180_000, `ssot serve initial redraw:\n${text()}`);
     const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
     const html = readFileSync(indexPath, "utf8");
     const match = /<script type="application\/json" id="ssot-data">([\s\S]*?)<\/script>/.exec(html);

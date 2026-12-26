@@ -36,7 +36,7 @@ const SINGLE_STEP_FLOW = `module flow {
 
 function replaceExact(source: string, find: string, replace: string): string {
   if (!source.includes(find)) {
-    throw new Error(`目标片段不存在：${find}`);
+    throw new Error(`target snippet not found: ${find}`);
   }
   return source.replace(find, replace);
 }
@@ -156,9 +156,9 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       writeFileSync(join(deadDir, "behavior", "flow.qnt"), deadFlow);
 
       const deadCheck = await runSsot(["check", deadDir, ...CHECK_FAST]);
-      ok(deadCheck.code === 1, `死动作检查应以 1 退出，实际 ${deadCheck.code}：\n${deadCheck.out}`);
-      ok(deadCheck.out.includes("error [quint/behavior.dead-action] behavior flow"), `缺少 behavior.dead-action 错误：\n${deadCheck.out}`);
-      ok(deadCheck.out.includes("doDeadCleanup"), `缺少死动作名 doDeadCleanup：\n${deadCheck.out}`);
+      ok(deadCheck.code === 1, `dead action check should exit 1, got ${deadCheck.code}:\n${deadCheck.out}`);
+      ok(deadCheck.out.includes("error [quint/behavior.dead-action] behavior flow"), `missing behavior.dead-action error:\n${deadCheck.out}`);
+      ok(deadCheck.out.includes("doDeadCleanup"), `missing dead action name doDeadCleanup:\n${deadCheck.out}`);
 
       const deadStatus = await runSsot(["status", deadDir]);
       ok(deadStatus.code === 0, `dead-action status should exit 0, got ${deadStatus.code}:\n${deadStatus.out}`);
@@ -175,16 +175,16 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       writeFileSync(join(reachableDir, "behavior", "flow.qnt"), withReachableCleanup(baseFlow));
 
       const reachableCheck = await runSsot(["check", reachableDir, ...CHECK_FAST]);
-      ok(reachableCheck.code === 0, `可达闭环修复后应以 0 退出，实际 ${reachableCheck.code}：\n${reachableCheck.out}`);
-      ok(!reachableCheck.out.includes("behavior.dead-action"), `可达闭环修复后不应再报 behavior.dead-action：\n${reachableCheck.out}`);
+      ok(reachableCheck.code === 0, `reachable closure fix should exit 0, got ${reachableCheck.code}:\n${reachableCheck.out}`);
+      ok(!reachableCheck.out.includes("behavior.dead-action"), `reachable closure fix must not report behavior.dead-action:\n${reachableCheck.out}`);
 
       const singleDir = join(root, "single-step-case");
       cpSync(BASE, singleDir, { recursive: true });
       writeFileSync(join(singleDir, "behavior", "flow.qnt"), SINGLE_STEP_FLOW);
 
       const singleCheck = await runSsot(["check", singleDir, ...CHECK_FAST]);
-      ok(singleCheck.code === 0, `单动作直接别名 action step = tick 应以 0 退出，实际 ${singleCheck.code}：\n${singleCheck.out}`);
-      ok(!singleCheck.out.includes("behavior.dead-action"), `单动作直接别名 action step = tick 不应误报 behavior.dead-action：\n${singleCheck.out}`);
+      ok(singleCheck.code === 0, `single-action alias 'action step = tick' should exit 0, got ${singleCheck.code}:\n${singleCheck.out}`);
+      ok(!singleCheck.out.includes("behavior.dead-action"), `single-action alias 'action step = tick' must not report behavior.dead-action:\n${singleCheck.out}`);
 
       const scopedCheck = await runSsot(["check", deadDir, "--view", "shopLayer", ...CHECK_FAST]);
       ok(scopedCheck.code === 0, `--view shopLayer check should exit 0, got ${scopedCheck.code}:\n${scopedCheck.out}`);
@@ -210,9 +210,9 @@ export function verifyDeadActionE2E(): Promise<Verdict> {
       );
 
       const violationCheck = await runSsot(["check", violationDir, ...CHECK_FAST]);
-      ok(violationCheck.code === 1, `违反 safety 应以 1 退出，实际 ${violationCheck.code}：\n${violationCheck.out}`);
-      ok(violationCheck.out.includes("error [quint/behavior.run]"), `缺少上游 behavior.run 错误：\n${violationCheck.out}`);
-      ok(!violationCheck.out.includes("behavior.dead-action"), `上游 behavior.run 时不应叠报 behavior.dead-action：\n${violationCheck.out}`);
+      ok(violationCheck.code === 1, `safety violation should exit 1, got ${violationCheck.code}:\n${violationCheck.out}`);
+      ok(violationCheck.out.includes("error [quint/behavior.run]"), `missing upstream behavior.run error:\n${violationCheck.out}`);
+      ok(!violationCheck.out.includes("behavior.dead-action"), `upstream behavior.run must suppress behavior.dead-action:\n${violationCheck.out}`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

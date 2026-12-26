@@ -21,19 +21,19 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const TYPE_NAME = /^[A-Z][A-Za-z0-9_]*$/;
 
 export function typeNameProblem(name: string): string | null {
-  if (!TYPE_NAME.test(name)) return `类型名 ${name} 不是以大写字母开头的 Quint 标识符，Quint 不接受`;
-  if (QUINT_BUILTIN_TYPE_NAMES.has(name)) return `类型名 ${name} 是 Quint 的内建名，Quint 不接受`;
+  if (!TYPE_NAME.test(name)) return `type name ${name} is not an uppercase Quint identifier and is rejected by Quint`;
+  if (QUINT_BUILTIN_TYPE_NAMES.has(name)) return `type name ${name} is a Quint built-in name and is rejected by Quint`;
   return null;
 }
 
 export function fieldNameProblem(name: string): string | null {
-  if (!IDENTIFIER.test(name)) return `字段名 ${name} 不是 Quint 标识符，Quint 不接受`;
-  if (QUINT_RESERVED_WORDS.has(name)) return `字段名 ${name} 是 Quint 的保留字，Quint 不接受`;
+  if (!IDENTIFIER.test(name)) return `field name ${name} is not a valid Quint identifier and is rejected by Quint`;
+  if (QUINT_RESERVED_WORDS.has(name)) return `field name ${name} is a Quint reserved word and is rejected by Quint`;
   return null;
 }
 
 export function moduleNameProblem(name: string): string | null {
-  if (!IDENTIFIER.test(name)) return `模块名 ${name} 不是 Quint 标识符，Quint 不接受`;
-  if (QUINT_RESERVED_WORDS.has(name)) return `模块名 ${name} 是 Quint 的保留字，Quint 不接受`;
+  if (!IDENTIFIER.test(name)) return `module name ${name} is not a valid Quint identifier and is rejected by Quint`;
+  if (QUINT_RESERVED_WORDS.has(name)) return `module name ${name} is a Quint reserved word and is rejected by Quint`;
   return null;
 }

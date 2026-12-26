@@ -135,14 +135,14 @@ export function verifyStateSpace(): Promise<Verdict> {
       const started = performance.now();
       const found = new Map<string, readonly string[]>(project.modules.flatMap((m) => stateSpaces(project, m).map((s) => [`${m.name}\`${s.owner.name}`, s.findings.map(shown)] as const)));
       const elapsed = performance.now() - started;
-      assert.deepEqual([...found.keys()].sort(), Object.keys(EXPECTED).sort(), "Flags、Unary 与 Foreign 是合法的积类型，不应有任何发现");
+      assert.deepEqual([...found.keys()].sort(), Object.keys(EXPECTED).sort(), "Flags, Unary, and Foreign are valid product types and should have zero findings");
       const diagnostics = stateSpaceRules(project, () => global);
       for (const [owner, { found: findings, reported }] of Object.entries(EXPECTED)) {
         assert.deepEqual(found.get(owner), findings, owner);
         const mine = diagnostics.filter((d) => new RegExp(`(^|in )${owner}:`).test(d.message));
-        assert.deepEqual(mine.map((d) => `${d.severity} ${d.rule}`), reported, `${owner}：${mine.map(format).join("\n")}`);
+        assert.deepEqual(mine.map((d) => `${d.severity} ${d.rule}`), reported, `${owner}: ${mine.map(format).join("\n")}`);
       }
-      assert.ok(elapsed < 2_000, `状态组合分析用了 ${Math.round(elapsed)}ms`);
+      assert.ok(elapsed < 2_000, `state-space analysis took ${Math.round(elapsed)}ms`);
       const three = diagnostics.find((d) => d.message.includes("shapes`Three"))!.message;
       assert.ok(three.includes("only 3 of their 7 combinations") && three.includes("a and c without b"), three);
       const isolated = diagnostics.find((d) => d.message.includes("isolated`Box: name, size"))!.message;
@@ -174,7 +174,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "illegal-states-error",
     expect: "spec.illegal-states",
-    description: "三张表两两互斥时非法组合多于合法组合，报 error 并阻止该模块推演",
+    description: "three mutually exclusive maps have more illegal than legal combinations: reports error and blocks module exploration",
     regen: false,
     edits: [{ file: "theory/lanes.vdmsl", find: null, replace: lanes("dom w inter dom r = {} and dom w inter dom d = {} and dom r inter dom d = {}") }],
     outputIncludes: ["error [vdm/spec.illegal-states] theory lanes", "inv allows only 3 of their 7 combinations", "write one union type with a variant per legal combination", "warning [vdm/po.blocked] theory lanes"],
@@ -182,7 +182,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "illegal-states-warning",
     expect: "spec.illegal-states",
-    description: "两张表互斥只报 warning，不阻止推演，check 仍通过",
+    description: "two mutually exclusive maps report warning only without blocking exploration",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/lanes.vdmsl", find: null, replace: lanes("dom w inter dom r = {}") }],

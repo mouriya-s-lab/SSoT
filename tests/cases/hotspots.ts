@@ -400,7 +400,7 @@ export async function verifyHotspotsCommand(): Promise<number> {
         assert.equal(missing.code, 2, `${flag} without a value must exit with code 2`);
         assert.equal(missing.report.kind, "usage-error", `${flag} without a value must return a usage-error JSON report`);
         const message = failureMessage(missing.report);
-        assert.ok(message.includes(flag) && !message.includes("unknown") && !message.includes("未知"), `${flag} without a value must say the option needs a value: ${message}`);
+        assert.ok(message.includes(flag) && !message.includes("unknown"), `${flag} without a value must say the option needs a value: ${message}`);
       }
 
       assert.equal(absent.code, 2, "a nonexistent path must exit with code 2");

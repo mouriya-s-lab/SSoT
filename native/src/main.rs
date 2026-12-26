@@ -24,7 +24,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn read(asked: &str) -> String {
-    let files: Vec<String> = serde_json::from_str(asked).expect("文件列表读不出来");
+    let files: Vec<String> = serde_json::from_str(asked).expect("failed to parse file list");
     let files: Vec<&str> = files.iter().map(String::as_str).collect();
     match parse::parse(&files).and_then(|draft| model::structure(&draft, &files)) {
         Ok(structure) => format!("{{\"kind\":\"read\",\"structure\":{structure}}}"),
@@ -42,7 +42,7 @@ fn serve(op: &str, id: &str, asked: &str) {
         "read" => send(&format!("{id} {}", read(asked))),
         "draw" => send(&format!("{id} {}", raster::picture(asked))),
         "lay" => lay::lay(asked, &|view, answer| send(&format!("{id} {}", serde_json::json!({ "view": view, "answer": answer })))),
-        _ => panic!("不认识的请求：{op}"),
+        _ => panic!("unknown request: {op}"),
     }
 }
 

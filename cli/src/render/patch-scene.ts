@@ -105,11 +105,11 @@ export function mergedC4Plan(view: string, before: C4Side, after: C4Side, change
 
   const present = (side: Side, id: string): C4SideNode => {
     const found = nodesOf[side].get(id);
-    if (found === undefined) throw new Error(`视图 ${view} 的${side === "before" ? "修改前" : "修改后"}没有 ${id}`);
+    if (found === undefined) throw new Error(`view ${view} (${side}) is missing ${id}`);
     return found;
   };
   const groupName = (node: C4DiagramNode): string => {
-    if (node.group === null) throw new Error(`视图 ${view} 的 ${node.id} 不在分组里`);
+    if (node.group === null) throw new Error(`view ${view} node ${node.id} is not in a group`);
     return node.group.slice(`group:${node.parent ?? ""}:`.length);
   };
   const layoutParent = (side: Side, node: C4DiagramNode): string | null =>

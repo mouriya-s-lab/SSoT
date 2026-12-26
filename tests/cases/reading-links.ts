@@ -108,14 +108,14 @@ export function verifyDesignLinks(): Promise<Verdict> {
       addLinks(linked);
       const want = await observe(clean);
       const got = await observe(linked);
-      ok(want.gen.code === 0 && want.check.code === 0, `没有链接的设计 gen、check 通过：\n${want.gen.out}\n${want.check.out}`);
-      ok(got.gen.code === 0, `悬空锁文件链接与目录链接不让 gen 失败：\n${got.gen.out}`);
-      ok(got.check.code === 0 && lastLine(got.check.out) === lastLine(want.check.out), `它们不影响 check 的结论（${lastLine(want.check.out)}）：\n${got.check.out}`);
-      ok(!got.check.out.includes("contract.module") && !got.check.out.includes("theory.module") && !got.check.out.includes("Cannot read file"), `锁文件链接不被当作契约、理论或行为文件：\n${got.check.out}`);
-      ok(got.status.code === 0 && got.status.out === want.status.out, `它们不影响 status：\n${got.status.out}`);
-      ok(got.explain.code === want.explain.code && lastLine(got.explain.out) === lastLine(want.explain.out), `它们不影响 explain check（${lastLine(want.explain.out)}）：\n${got.explain.out}`);
-      ok(got.render.code === 0 && renderIds(got.render.out).join(",") === renderIds(want.render.out).join(","), `它们不影响 render 产出的页面：\n${got.render.out}`);
-      ok(got.eval.code === 0 && got.eval.out.includes('"text": "2"'), `它们不影响 eval：\n${got.eval.out}`);
+      ok(want.gen.code === 0 && want.check.code === 0, `clean design passes gen and check:\n${want.gen.out}\n${want.check.out}`);
+      ok(got.gen.code === 0, `dangling lockfile and directory symlinks do not break gen:\n${got.gen.out}`);
+      ok(got.check.code === 0 && lastLine(got.check.out) === lastLine(want.check.out), `symlinks do not affect check verdict (${lastLine(want.check.out)}):\n${got.check.out}`);
+      ok(!got.check.out.includes("contract.module") && !got.check.out.includes("theory.module") && !got.check.out.includes("Cannot read file"), `lockfile symlinks are not treated as contract, theory, or behavior files:\n${got.check.out}`);
+      ok(got.status.code === 0 && got.status.out === want.status.out, `symlinks do not affect status:\n${got.status.out}`);
+      ok(got.explain.code === want.explain.code && lastLine(got.explain.out) === lastLine(want.explain.out), `symlinks do not affect explain check (${lastLine(want.explain.out)}):\n${got.explain.out}`);
+      ok(got.render.code === 0 && renderIds(got.render.out).join(",") === renderIds(want.render.out).join(","), `symlinks do not affect render outputs:\n${got.render.out}`);
+      ok(got.eval.code === 0 && got.eval.out.includes('"text": "2"'), `symlinks do not affect eval:\n${got.eval.out}`);
 
       await ssot(["gen", tracked]);
       for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) git(tracked, args);
@@ -150,7 +150,7 @@ function structureDesign(prefix: string): string {
 
 function excerpt(out: string): string {
   const lines = out.trim().split("\n");
-  return lines.length <= 12 ? out : [...lines.slice(0, 10), `…（共 ${lines.length} 行）`, lines.at(-1)].join("\n");
+  return lines.length <= 12 ? out : [...lines.slice(0, 10), `... (${lines.length} lines total)`, lines.at(-1)].join("\n");
 }
 
 function neutral(out: string, dir: string): string {
@@ -191,13 +191,13 @@ export function verifyStructureLinks(): Promise<Verdict> {
       symlinkSync(join(outside, "missing.c4"), join(linked, "structure", "gone.c4"));
       const want = await observeStructure(clean);
       const got = await observeStructure(linked);
-      ok(want.gen.code === 0 && want.check.code === 0 && want.structureJson.includes("shop.cache"), `没有链接的设计 gen、check 通过，且读到 structure/extra.c4：\n${excerpt(want.gen.out)}\n${excerpt(want.check.out)}`);
-      ok(got.gen.code === 0, `指向目录的链接（structure/loop -> .、structure/ext -> 设计外目录）不让 gen 失败：\n${excerpt(got.gen.out)}`);
-      ok(got.structureJson === want.structureJson, `生成的 structure.json 与没有链接的设计相同（指向文件的链接 structure/extra.c4 照常读取，目录链接里的 .c4 不读取）`);
-      ok(!got.check.out.includes("compile.c4") && got.check.code === 0 && lastLine(got.check.out) === lastLine(want.check.out), `check 的结论是 ${lastLine(want.check.out)}，没有 compile.c4 错误：\n${excerpt(got.check.out)}`);
-      ok(neutral(got.check.out, linked) === neutral(want.check.out, clean), `check 的输出与没有链接的设计逐字相同（路径与耗时除外）：\n${excerpt(got.check.out)}\n---\n${excerpt(want.check.out)}`);
-      ok(got.status.code === 0 && neutral(got.status.out, linked) === neutral(want.status.out, clean), `status 与没有链接的设计相同：\n${excerpt(got.status.out)}`);
-      ok(got.render.code === 0 && renderIds(got.render.out).join(",") === renderIds(want.render.out).join(","), `render 产出的页面与没有链接的设计相同：\n${excerpt(got.render.out)}`);
+      ok(want.gen.code === 0 && want.check.code === 0 && want.structureJson.includes("shop.cache"), `clean design passes gen and check and reads structure/extra.c4:\n${excerpt(want.gen.out)}\n${excerpt(want.check.out)}`);
+      ok(got.gen.code === 0, `directory symlinks (structure/loop -> ., structure/ext -> outside) do not break gen:\n${excerpt(got.gen.out)}`);
+      ok(got.structureJson === want.structureJson, "generated structure.json matches clean design (file symlink structure/extra.c4 is read, .c4 inside directory symlinks are ignored)");
+      ok(!got.check.out.includes("compile.c4") && got.check.code === 0 && lastLine(got.check.out) === lastLine(want.check.out), `check verdict is ${lastLine(want.check.out)} with no compile.c4 error:\n${excerpt(got.check.out)}`);
+      ok(neutral(got.check.out, linked) === neutral(want.check.out, clean), `check output matches clean design verbatim (ignoring paths and timings):\n${excerpt(got.check.out)}\n---\n${excerpt(want.check.out)}`);
+      ok(got.status.code === 0 && neutral(got.status.out, linked) === neutral(want.status.out, clean), `status matches clean design:\n${excerpt(got.status.out)}`);
+      ok(got.render.code === 0 && renderIds(got.render.out).join(",") === renderIds(want.render.out).join(","), `render outputs match clean design:\n${excerpt(got.render.out)}`);
     } finally {
       for (const dir of [clean, linked, outside]) rmSync(dir, { recursive: true, force: true });
     }

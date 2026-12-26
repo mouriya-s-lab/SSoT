@@ -90,13 +90,13 @@ export function extractRevision(repository: Repository, rev: string, dest: strin
   for (const file of files) {
     let nl = offset;
     while (nl < buf.length && buf[nl] !== 10) nl++;
-    if (nl >= buf.length) return `git cat-file 输出截断：${file}`;
+    if (nl >= buf.length) return `git cat-file output truncated: ${file}`;
     const header = decoder.decode(buf.subarray(offset, nl));
     offset = nl + 1;
     const parts = header.split(" ");
-    if (parts[1] === "missing" || parts.length < 3) return `git cat-file 找不到对象：${rev}:${file}`;
+    if (parts[1] === "missing" || parts.length < 3) return `git cat-file missing object: ${rev}:${file}`;
     const size = Number(parts[2]);
-    if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) return `git cat-file 长度无效：${file}`;
+    if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) return `git cat-file invalid size: ${file}`;
     const target = join(dest, relative(rel, file));
     ensureDir(dirname(target));
     replaceFile(target, buf.subarray(offset, offset + size));

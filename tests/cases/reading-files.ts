@@ -23,9 +23,9 @@ async function judged(passed: string, body: (check: Check) => Promise<void>): Pr
   try {
     await body(check);
   } catch (error) {
-    failures.push(`未捕获的异常：${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    failures.push(`uncaught exception: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
   }
-  return failures.length === 0 ? { ok: true, line: `${checks} 项${passed}` } : { ok: false, line: failures.join("；") };
+  return failures.length === 0 ? { ok: true, line: `${checks} assertions passed: ${passed}` } : { ok: false, line: failures.join("; ") };
 }
 
 interface Ran {
@@ -49,14 +49,14 @@ function verdictLine(out: string): string {
 }
 
 export async function verifyReadingLinks(): Promise<Verdict> {
-  return judged("符号链接：悬空链接与目录链接不跟随不崩溃、链接环不重复、指向普通文件的链接按文件读取断言通过", async (check) => {
+  return judged("symlinks: dangling and directory symlinks are not followed and do not crash, loops do not duplicate, and file symlinks are read as regular files", async (check) => {
     const clean = design("links-clean");
     const linked = design("links");
     const outside = realpathSync(scratchDir("ssot-reading-links-outside-"));
     const strict = realpathSync(scratchDir("ssot-reading-links-strict-"));
     try {
       const cleanCheck = await ssot(["check", clean]);
-      check(cleanCheck.code === 0, `没有链接的设计 check 通过：\n${cleanCheck.out}`);
+      check(cleanCheck.code === 0, `check passes on clean design without symlinks:\n${cleanCheck.out}`);
 
       symlinkSync("user@host.1234", join(linked, ".#shop.api.vdmsl"));
       symlinkSync(".", join(linked, "self"));
@@ -67,7 +67,7 @@ export async function verifyReadingLinks(): Promise<Verdict> {
       symlinkSync(outside, join(linked, "contract/linked"));
 
       const gen = await ssot(["gen", linked]);
-      check(gen.code === 0, `悬空链接、链接环与目录链接不让 gen 崩溃：\n${gen.out}`);
+      check(gen.code === 0, `dangling, loop, and directory symlinks do not crash gen:\n${gen.out}`);
       const result = await ssot(["check", linked]);
       check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `dangling/loop/dir symlinks do not affect check verdict (${verdictLine(cleanCheck.out)}):\n${result.out}`);
       check(!result.out.includes("ghost") && !result.out.includes("phantom"), `variants inside symlinked directory do not define precisifications:\n${result.out}`);
@@ -103,15 +103,15 @@ export async function verifyReadingAssets(): Promise<Verdict> {
     try {
       const cleanCheck = await ssot(["check", clean]);
       const cleanStatus = await ssot(["status", clean]);
-      check(cleanCheck.code === 0, `没有 @ 文件的设计 check 通过：\n${cleanCheck.out}`);
+      check(cleanCheck.code === 0, `check passes on design without @ files:\n${cleanCheck.out}`);
 
       for (const asset of ASSETS) {
         mkdirSync(join(assets, asset, ".."), { recursive: true });
         writeFileSync(join(assets, asset), "asset");
       }
       const gen = await ssot(["gen", assets]);
-      check(gen.code === 0, `@ 资源文件不让 gen 失败：\n${gen.out}`);
-      check(readFileSync(join(assets, ".gen/notes@v1.txt"), "utf8") === "asset", ".gen 下名字含 @ 的其他文件原样保留");
+      check(gen.code === 0, `@ asset files do not break gen:\n${gen.out}`);
+      check(readFileSync(join(assets, ".gen/notes@v1.txt"), "utf8") === "asset", "other @ files under .gen are preserved verbatim");
       const result = await ssot(["check", assets]);
       check(result.code === 0 && verdictLine(result.out) === verdictLine(cleanCheck.out), `@ asset files do not affect check (${verdictLine(cleanCheck.out)}):\n${result.out}`);
       check(!result.out.includes("precisification.name") && !result.out.includes("2x") && !result.out.includes("draft"), `@ asset files do not report precisification.name or define precisifications:\n${result.out}`);
@@ -181,16 +181,16 @@ function seedReadings(dir: string): void {
 }
 
 export async function verifyReadingGenPrune(): Promise<Verdict> {
-  return judged("没有解释的 gen 删除陈旧的 .gen 解释变体、保留无关文件、输出与无陈旧文件时逐字相同断言通过", async (check) => {
+  return judged("gen without precisifications prunes stale .gen precisification variants, preserves unrelated files, and matches clean gen output verbatim", async (check) => {
     const clean = design("gen-prune-clean");
     const dir = design("gen-prune");
     try {
       const cleanGen = await ssot(["gen", clean]);
-      check(cleanGen.code === 0, `没有变体的设计 gen 成功：\n${cleanGen.out}`);
+      check(cleanGen.code === 0, `gen succeeds on design without variants:\n${cleanGen.out}`);
 
       seedReadings(dir);
       const both = await ssot(["gen", dir]);
-      check(both.code === 0 && readdirSync(join(dir, ".gen")).sort().join(",") === "contract@loose.qnt,contract@strict.qnt,structure@loose.json,structure@strict.json", `两个解释各写 .gen 变体：${readdirSync(join(dir, ".gen")).join(",")}`);
+      check(both.code === 0 && readdirSync(join(dir, ".gen")).sort().join(",") === "contract@loose.qnt,contract@strict.qnt,structure@loose.json,structure@strict.json", `both precisifications write .gen variants: ${readdirSync(join(dir, ".gen")).join(",")}`);
       writeFileSync(join(dir, ".gen/notes@v1.txt"), "keep");
       writeFileSync(join(dir, ".gen/contract@1a.qnt"), "keep");
       rmSync(join(dir, STRICT));
@@ -198,8 +198,8 @@ export async function verifyReadingGenPrune(): Promise<Verdict> {
 
       const regen = await ssot(["gen", dir]);
       const left = readdirSync(join(dir, ".gen")).sort().join(",");
-      check(regen.code === 0 && left === "contract.qnt,contract@1a.qnt,notes@v1.txt,structure.json", `解释消失后 gen 删除陈旧的 .gen/contract@*.qnt 与 .gen/structure@*.json，保留其他文件：${left}\n${regen.out}`);
-      check(regen.out.replaceAll(dir, "D") === cleanGen.out.replaceAll(clean, "D"), `gen 的输出与没有陈旧文件时逐字相同：\n${regen.out}\n---\n${cleanGen.out}`);
+      check(regen.code === 0 && left === "contract.qnt,contract@1a.qnt,notes@v1.txt,structure.json", `gen deletes stale .gen/contract@*.qnt and .gen/structure@*.json while keeping other files: ${left}\n${regen.out}`);
+      check(regen.out.replaceAll(dir, "D") === cleanGen.out.replaceAll(clean, "D"), `gen output matches clean run verbatim:\n${regen.out}\n---\n${cleanGen.out}`);
       const result = await ssot(["check", dir]);
       check(result.code === 0 && !result.out.includes("gen.stale"), `check passes after gen prunes stale precisification files:\n${result.out}`);
     } finally {
@@ -243,7 +243,7 @@ async function writeExplain(dir: string, reading: string, module: string, patch:
   const file = join(dir, "..", `${dir.split("/").at(-1)}-${module}-patch.json`);
   writeFileSync(file, JSON.stringify(patch));
   try {
-    return await ssot(["explain", "write", dir, "--precisification", reading, "theory", module, "--file", file]);
+    return await ssot(["explain", "write", dir, "--lang", "zh", "--precisification", reading, "theory", module, "--file", file]);
   } finally {
     rmSync(file);
   }
@@ -265,17 +265,17 @@ export async function verifyReadingExplainPrune(): Promise<Verdict> {
       renameSync(join(dir, "theory/extra.vdmsl"), join(dir, "theory/extra@loose.vdmsl"));
       writeFileSync(join(dir, "theory/helper@strict.vdmsl"), helper("inc2"));
 
-      const prune = await ssot(["explain", "prune", dir, "--precisification", "strict"]);
+      const prune = await ssot(["explain", "prune", dir, "--lang", "zh", "--precisification", "strict"]);
       check(prune.code === 0, `prune --precisification strict succeeds:\n${prune.out}`);
       check(existsSync(join(dir, "explain/theory/extra.json")), `strict prune preserves shared extra.json used by loose:\n${prune.out}`);
       check(existsSync(join(dir, "explain/theory/helper.json")), `strict prune preserves shared helper.json used by loose:\n${prune.out}`);
-      const loose = await ssot(["explain", "check", dir, "--precisification", "loose", "--json"]);
+      const loose = await ssot(["explain", "check", dir, "--lang", "zh", "--precisification", "loose", "--json"]);
       const report = JSON.parse(loose.out) as ExplainReport;
       check(report.items.some((i) => i.module === "extra" && i.key === "module" && i.status === "fresh"), `extra stays fresh under loose:\n${loose.out.slice(0, 600)}`);
       check(report.items.some((i) => i.module === "helper" && i.key === "fn:inc" && i.status === "fresh"), `helper fn:inc stays fresh under loose:\n${loose.out.slice(0, 600)}`);
 
       writeFileSync(join(dir, "explain/theory/ghost.json"), readFileSync(join(dir, "explain/theory/extra.json"), "utf8").replace(/extra/g, "ghost"));
-      const ghost = await ssot(["explain", "prune", dir, "--precisification", "strict"]);
+      const ghost = await ssot(["explain", "prune", dir, "--lang", "zh", "--precisification", "strict"]);
       check(ghost.code === 0 && !existsSync(join(dir, "explain/theory/ghost.json")) && existsSync(join(dir, "explain/theory/extra.json")), `prune deletes shared explain file with no carrier in any precisification:\n${ghost.out}`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -292,21 +292,21 @@ export async function verifyReadingExplainWrite(): Promise<Verdict> {
       writeFileSync(join(dir, "theory/helper.vdmsl"), helper("inc"));
       writeFileSync(join(dir, "theory/helper@loose.vdmsl"), helper("inc"));
       const looseOnly = await writeExplain(dir, "loose", "helper", { module: { title: "LOOSE-ONLY", summary: "只在 loose" } });
-      check(looseOnly.code === 0 && existsSync(join(dir, "explain/theory/helper@loose.json")), `载体来自变体时写 helper@loose.json：\n${looseOnly.out}`);
+      check(looseOnly.code === 0 && existsSync(join(dir, "explain/theory/helper@loose.json")), `variant carrier writes helper@loose.json:\n${looseOnly.out}`);
       rmSync(join(dir, "theory/helper@loose.vdmsl"));
 
       const shared = await writeExplain(dir, "strict", "helper", { module: { title: "SHARED", summary: "共享" } });
-      check(shared.code === 0 && existsSync(join(dir, "explain/theory/helper.json")), `载体共享、没有 @strict.json 时写共享的 helper.json：\n${shared.out}`);
+      check(shared.code === 0 && existsSync(join(dir, "explain/theory/helper.json")), `shared carrier without @strict.json writes shared helper.json:\n${shared.out}`);
       const sharedText = readFileSync(join(dir, "explain/theory/helper.json"), "utf8");
       const looseText = readFileSync(join(dir, "explain/theory/helper@loose.json"), "utf8");
 
       const again = await writeExplain(dir, "loose", "helper", { "fn:dec": { title: "减", description: "减说明" } });
-      check(again.code === 0 && again.out.includes(`${dir}/explain/theory/helper@loose.json`), `@loose.json 已存在（loose 读到的就是它）时写回它：\n${again.out}`);
-      check(existsSync(join(dir, "explain/theory/helper@loose.json")), "写入不删除 helper@loose.json");
+      check(again.code === 0 && again.out.includes(`${dir}/explain/theory/helper@loose.json`), `existing @loose.json is updated in place:\n${again.out}`);
+      check(existsSync(join(dir, "explain/theory/helper@loose.json")), "write does not delete helper@loose.json");
       const mergedLoose = readFileSync(join(dir, "explain/theory/helper@loose.json"), "utf8");
-      check(mergedLoose.includes("LOOSE-ONLY") && mergedLoose.includes("fn:dec") && mergedLoose !== looseText, `@loose.json 保留原有的 LOOSE-ONLY 并加入新讲解：\n${mergedLoose}`);
-      check(readFileSync(join(dir, "explain/theory/helper.json"), "utf8") === sharedText, "loose 的写入不改动共享的 helper.json");
-      check(!sharedText.includes("LOOSE-ONLY"), "共享的 helper.json 里没有 loose 专属内容");
+      check(mergedLoose.includes("LOOSE-ONLY") && mergedLoose.includes("fn:dec") && mergedLoose !== looseText, `@loose.json preserves LOOSE-ONLY and merges new entry:\n${mergedLoose}`);
+      check(readFileSync(join(dir, "explain/theory/helper.json"), "utf8") === sharedText, "loose write does not modify shared helper.json");
+      check(!sharedText.includes("LOOSE-ONLY"), "shared helper.json does not contain loose-only content");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -8,13 +8,13 @@ const API_CHECK = join(import.meta.dir, "..", "java", "check", "VdmjApi.java");
 async function latestFork(): Promise<string> {
   const response = await fetch(`${FORK}/releases/latest`, { redirect: "manual" });
   const target = response.headers.get("location");
-  if (target === null || !target.includes("/releases/tag/")) throw new Error(`${FORK} 上没有可用的 Release：HTTP ${response.status}`);
+  if (target === null || !target.includes("/releases/tag/")) throw new Error(`no available release on ${FORK}: HTTP ${response.status}`);
   return basename(target);
 }
 
 function run(command: readonly string[]): void {
   const { exitCode } = Bun.spawnSync([...command], { stdout: "inherit", stderr: "inherit" });
-  if (exitCode !== 0) throw new Error(`${command[0]} 以 ${exitCode} 退出`);
+  if (exitCode !== 0) throw new Error(`${command[0]} exited with ${exitCode}`);
 }
 
 const version = Bun.argv[2] ?? await latestFork();
@@ -43,7 +43,7 @@ try {
   run(["python3", join(fork, "fork-features", "release", "reachability.py"), join(config, "reachability-metadata.json"), extra, ...roots]);
   const portable = process.platform === "darwin" ? "-H:NativeLinkerOption=-mmacosx-version-min=11.0" : "-march=compatibility";
   run(["native-image", "--no-fallback", "-O3", "--gc=serial", "--parallelism=4", "-J-Xmx4g", "-R:MaxHeapSize=2g", "-H:+UnlockExperimentalVMOptions", portable, "-cp", [extra, ...roots].join(delimiter), "-o", out, "Vdm"]);
-  if (vdmTag() !== tag) throw new Error("编译期间源码有变动，编出的程序与源码不一致：重新编译");
+  if (vdmTag() !== tag) throw new Error("source changed during build; binary does not match source — rebuild");
   console.log(`VDMJ ${version} -> ${placeVdm(readFileSync(out))}`);
 } finally {
   rmSync(work, { recursive: true, force: true });

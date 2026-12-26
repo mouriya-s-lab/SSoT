@@ -200,7 +200,7 @@ export async function verifyServeSignals(): Promise<number> {
       if (window === "rebuild") {
         await until(() => {
           assert.ok(server.running(), server.output());
-          return server.output().includes("已重画：");
+          return server.output().includes("redrawn:");
         }, 180_000, () => `No initial redraw:\n${server.output()}`, 10);
         addSlowWitness(design, 80_000, tag, 5000);
         appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
@@ -214,7 +214,7 @@ export async function verifyServeSignals(): Promise<number> {
         return left.length === 0;
       }, 3_000, () => `ssot serve ${signal} during ${window} build: quint groups still live: ${JSON.stringify(left)}`);
       assert.deepEqual([...stages].filter(stage => existsSync(stage)), [], `ssot serve ${signal} during ${window} build left site stage directories`);
-      if (window === "initial") assert.ok(!server.output().includes("已重画："), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
+      if (window === "initial") assert.ok(!server.output().includes("redrawn:"), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
     } finally {
       await server.stop();
       for (const stage of stages) await rm(stage, { recursive: true, force: true });

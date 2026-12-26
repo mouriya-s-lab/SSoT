@@ -8,7 +8,7 @@ type Size = { readonly width: number; readonly height: number };
 export type Grown = ReadonlyMap<string, Size>;
 
 const ROOM_STEPS = 8, GROW_STEPS = 8;
-const FACE_NAMES: { readonly [F in Face]: string } = { top: "上", right: "右", bottom: "下", left: "左" };
+const FACE_NAMES: { readonly [F in Face]: string } = { top: "top", right: "right", bottom: "bottom", left: "left" };
 
 export interface Outline {
   readonly boxes: readonly LayBox[];
@@ -54,7 +54,7 @@ function laidOut({ rects, routes, labels }: Seated, grown: Grown): Laid {
   const at = new Map(Object.entries(rects).map(([id, rect]) => [id, rectOf(rect)]));
   const box = (id: string): Rect => {
     const rect = at.get(id);
-    if (rect === undefined) throw new Error(`排版没有布置 ${id}`);
+    if (rect === undefined) throw new Error(`layout did not place ${id}`);
     return rect;
   };
   return { box, routes: routes.map((route) => route.map(([x, y]) => ({ x, y }))), labels: labels.map((rect) => rect === null ? null : rectOf(rect)), grown };
@@ -78,7 +78,7 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
       case "cramped":
         if (attempt === ROOM_STEPS) {
           if (clearest !== null) return laidOut(clearest.seated, clearest.grown);
-          throw new Error(`图太大：连线 ${subject.edge(answer.edge)} 的标签放不下。${subject.remedy}`);
+          throw new Error(`diagram too large: label for edge ${subject.edge(answer.edge)} does not fit. ${subject.remedy}`);
         }
         attempt++;
         break;
@@ -88,13 +88,13 @@ export async function bestLayout(graphs: (room: number, grown: Grown) => readonl
         const count = (grows.get(answer.node) ?? 0) + 1;
         if (count > GROW_STEPS) {
           if (clearest !== null) return laidOut(clearest.seated, clearest.grown);
-          throw new Error(`图太大：${answer.node} 的${FACE_NAMES[answer.face]}边放不下 ${answer.ends} 条连线。${subject.remedy}`);
+          throw new Error(`diagram too large: ${FACE_NAMES[answer.face]} side of ${answer.node} cannot fit ${answer.ends} edges. ${subject.remedy}`);
         }
         grows.set(answer.node, count);
         grown.set(answer.node, wide ? { width: length, height: was.height } : { width: was.width, height: length });
         break;
       }
-      case "failed": throw new Error(`排版失败：${answer.reason}`);
+      case "failed": throw new Error(`layout failed: ${answer.reason}`);
       default: return assertNever(answer);
     }
   }

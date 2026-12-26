@@ -6,6 +6,7 @@ import { runWithHarness } from "../harness/adapter";
 import { buildMainReversePrompt } from "../prompts/main-reverse";
 import { admitRerun, detectEarlyFinish, uncommittedRequiredParts } from "../records/early-finish";
 import { appendLedger, saveBatchArtifact } from "../records/store";
+import { agentDir } from "../targets/agent-dir";
 import { materializeWorkspace } from "../targets/snapshot";
 import type {
   CandidateSpec,
@@ -200,7 +201,7 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       throw new Error(`Locked target snapshot missing for '${target.id}'`);
     }
 
-    const workspaceBase = join(opts.runsDir, opts.batchId, "workspaces", runId);
+    const workspaceBase = agentDir(opts.batchId, "workspaces", runId);
     const logDir = join(opts.runsDir, opts.batchId, "logs", runId);
     const artifactDir = join(opts.runsDir, opts.batchId, "artifacts", runId);
     const renderOutDir = join(artifactDir, "renders");

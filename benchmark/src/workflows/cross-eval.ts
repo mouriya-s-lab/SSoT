@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { agentDir } from "../targets/agent-dir";
 import { runWithHarness } from "../harness/adapter";
 import { buildCrossJudgePrompt } from "../prompts/cross-judge";
 import { appendLedger, saveBatchArtifact } from "../records/store";
@@ -327,7 +328,7 @@ export async function runCrossEvaluation(opts: CrossEvalOptions): Promise<JudgeR
     ),
   );
 
-  const blindRoot = join(opts.runsDir, opts.batchId, "blind-bundles");
+  const blindRoot = agentDir(opts.batchId, "blind-bundles");
   mkdirSync(blindRoot, { recursive: true });
 
   const bundles: AnonymizedBundle[] = [];

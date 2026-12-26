@@ -4,6 +4,7 @@ import { runWithHarness } from "../harness/adapter";
 import { buildReaderBenchPrompt } from "../prompts/reader-bench";
 import { appendLedger, saveBatchArtifact } from "../records/store";
 import { scoreReaderFirewall } from "../scoring/score";
+import { agentDir } from "../targets/agent-dir";
 import { materializeWorkspace } from "../targets/snapshot";
 import type {
   MatrixConfig,
@@ -108,7 +109,7 @@ export async function runReaderBenchmark(
 
     for (const candidate of candidates) {
       const runId = `${opts.batchId}__reader__${target.id}__${candidate.id}`;
-      const workspaceBase = join(opts.runsDir, opts.batchId, "reader-workspaces", runId);
+      const workspaceBase = agentDir(opts.batchId, "reader-workspaces", runId);
       const logDir = join(opts.runsDir, opts.batchId, "logs", runId);
       mkdirSync(logDir, { recursive: true });
 

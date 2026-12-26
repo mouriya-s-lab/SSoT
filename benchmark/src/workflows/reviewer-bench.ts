@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { agentDir } from "../targets/agent-dir";
 import { runWithHarness } from "../harness/adapter";
 import {
   REVIEWER_CASES,
@@ -294,12 +295,7 @@ export async function runReviewerBenchmark(
         throw new Error(`Reviewer fixture directory not found: ${srcFixtureDir}`);
       }
 
-      const workRoot = join(
-        opts.runsDir,
-        opts.batchId,
-        "reviewer-work",
-        `${caseSpec.id}__${candidate.id}`,
-      );
+      const workRoot = agentDir(opts.batchId, "reviewer-work", `${caseSpec.id}__${candidate.id}`);
       if (existsSync(workRoot)) {
         rmSync(workRoot, { recursive: true, force: true });
       }

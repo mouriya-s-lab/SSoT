@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { startGatewayMeterProxy } from "../proxy";
 import type {
@@ -70,8 +72,21 @@ function buildAutolithInitLisp(cfg: AutolithHarnessConfig, proxyUrl: string): st
   ].join("\n");
 }
 
+const INSTALLED_DATA = ["installation", "active", "recovery", "release-images"] as const;
+
+async function linkInstalledData(dataDir: string): Promise<void> {
+  const installed = join(process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share"), "autolith");
+  await mkdir(dataDir, { recursive: true });
+  for (const name of INSTALLED_DATA) {
+    if (existsSync(join(installed, name))) {
+      await symlink(join(installed, name), join(dataDir, name));
+    }
+  }
+}
+
 function buildAutolithEnv(opts: {
   readonly xdgConfig: string;
+  readonly xdgData: string;
   readonly xdgState: string;
   readonly xdgCache: string;
   readonly modelId: string;
@@ -92,6 +107,7 @@ function buildAutolithEnv(opts: {
   env["AUTOLITH_MODEL"] = opts.modelId;
   env["AUTOLITH_REASONING_EFFORT"] = opts.effort;
   env["XDG_CONFIG_HOME"] = opts.xdgConfig;
+  env["XDG_DATA_HOME"] = opts.xdgData;
   env["XDG_STATE_HOME"] = opts.xdgState;
   env["XDG_CACHE_HOME"] = opts.xdgCache;
   return env;
@@ -539,6 +555,9 @@ async function runAutolithAcpTurn(opts: {
         isTimedOut: () => timedOut,
         isReaderClosed: () => readerClosed,
       });
+      if (readerClosed && !timedOut) {
+        protocolError = "autolith ACP exited before its detached work finished";
+      }
     }
     state.phase = "done";
   } finally {
@@ -602,11 +621,14 @@ export const autolithHarnessAdapter: HarnessAdapter = {
     const tempRoot = join("/tmp", `sba_${shortHash}`);
     const siteDir = join(tempRoot, "site");
     const xdgConfig = join(tempRoot, "c");
+    const xdgData = join(tempRoot, "d");
+    const autolithDataDir = join(xdgData, "autolith");
     const xdgState = join(tempRoot, "s");
     const xdgCache = join(tempRoot, "k");
     const autolithCfgDir = join(xdgConfig, "autolith");
     const env = buildAutolithEnv({
       xdgConfig,
+      xdgData,
       xdgState,
       xdgCache,
       modelId: cfg.gatewayModelId,
@@ -642,6 +664,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       await rm(tempRoot, { recursive: true, force: true });
       await mkdir(siteDir, { recursive: true });
       await mkdir(autolithCfgDir, { recursive: true });
+      await linkInstalledData(autolithDataDir);
       await mkdir(xdgState, { recursive: true });
       await mkdir(xdgCache, { recursive: true });
       const initLisp = buildAutolithInitLisp(cfg, proxy.url);
@@ -772,6 +795,10 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       }
       try {
         await proxy.stop();
+      } catch {
+      }
+      try {
+        await cp(join(autolithDataDir, "conversations"), join(req.logDir, "conversations"), { recursive: true });
       } catch {
       }
       try {

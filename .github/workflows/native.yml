@@ -49,7 +49,7 @@ jobs:
       - run: |
           tag=$(ls native)
           bun skills/ssot/scripts/src/native-licences.ts > "native/$tag/THIRD-PARTY-LICENSES.txt"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染程序。其中包含的 elk-layout 按 Eclipse Public License 2.0 分发，源代码见 https://github.com/openedges/elk-rs；全部第三方许可证见 THIRD-PARTY-LICENSES.txt。"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染程序，按 GNU Affero General Public License v3.0 or later 分发。其中包含的 elk-layout 按其双许可中的 GPL-3.0-or-later 分支依 GPLv3 / AGPLv3 第 13 条组合分发，源代码见 https://github.com/openedges/elk-rs；全部第三方许可证见 THIRD-PARTY-LICENSES.txt。"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

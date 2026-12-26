@@ -34,11 +34,12 @@ for (const p of packages) {
 }
 const stored = join(CRATE, "licences");
 for (const file of readdirSync(stored)) collect(join(stored, file), basename(file, ".txt"));
+collect(join(CRATE, "..", "..", "..", "LICENSE"), "ssot-native (AGPL-3.0-or-later)");
 
 const overview = packages.map((p) => `${p.name} ${p.version}\n  License: ${p.license ?? "see below"}\n  Source code: https://crates.io/crates/${p.name}/${p.version}${p.repository === null ? "" : ` and ${p.repository}`}`);
 console.log([
-  "The SSoT rendering program contains the packages listed here.",
-  "Packages offered under \"EPL-2.0 OR GPL-3.0-or-later\" are distributed here under the Eclipse Public License 2.0. Their source code is available under that license at the addresses given with each package.",
+  "The SSoT rendering program is distributed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) and contains the packages listed here.",
+  "Packages offered under \"EPL-2.0 OR GPL-3.0-or-later\" are distributed here under the GNU General Public License v3.0 or later (combined with this AGPL-3.0-or-later program under Section 13 of GPL-3.0 and AGPL-3.0). Their source code is available under that license at the addresses given with each package.",
   overview.join("\n"),
   ...[...texts].map(([text, names]) => `${"=".repeat(78)}\nLicense text for: ${[...names].join(", ")}\n${"=".repeat(78)}\n\n${text}`),
 ].join("\n\n"));

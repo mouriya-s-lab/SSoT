@@ -228,3 +228,13 @@ SSoT 持有的是带 `intentional underspecification` 的局部设计规格（`t
 | `vague`（`precisification family`） | 区分输入与待定验收边界——在用户 `resolve` 前显式标出依赖决策的测试分支 |
 
 沿这条边界，SSoT 下游将直接从形式载体导出三类高信号测试规格：源自操作示例的契约边界与负向测试矩阵、源自 `theory module` 类型 `inv` 与 `law_*` 的属性测试（PBT）约束与定律断言，以及源自 Quint 最短因果切片 ITF trace（含 `epoch_<id>` 崩溃断层与旧代次在途消息）的确定性并发与故障注入测试剧本。
+
+---
+
+## 八、开源协议
+
+SSoT（包括 CLI、原生渲染程序、VDM 桥接程序、Skill 手册与基准测试套件）采用 **GNU Affero General Public License v3.0 or later（`AGPL-3.0-or-later`）** 开源协议，完整条款见 [`LICENSE`](LICENSE)。
+
+- **用户设计产物不受传染：** 用户使用 SSoT 编写的设计规格文件（`.c4`、`.vdmsl`、`.qnt`、`requirements.md`、`explain/`、`diff/`）以及由 `ssot gen`、`ssot render`、`ssot gherkin`、`ssot diff` 生成的产物，其版权与许可归属各自作者，不受 AGPLv3 约束。
+- **第三方组件组合说明：** `ssot-vdm` 依 GPLv3 / AGPLv3 第 13 条将 [`mouriya-s-lab/vdmj`](https://github.com/mouriya-s-lab/vdmj)（`GPL-3.0-or-later`）与本仓库 Java 源码组合分发；`ssot-native` 中的 `elk-layout` 与 `ssot` 中的 `elkjs` 均选用其 `EPL-2.0 OR GPL-3.0-or-later` 双许可中的 `GPL-3.0-or-later` 分支并依第 13 条组合分发。`.github/skills/impeccable/` 保留其上游 `Apache-2.0` 协议。
+- **文献精读笔记说明：** `literature/` 中引述与整理的学术论文原文版权仍归原作者及出版方所有，`AGPL-3.0-or-later` 仅适用于本仓库编写的笔记文本。

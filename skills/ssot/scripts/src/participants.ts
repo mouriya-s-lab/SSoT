@@ -2,7 +2,7 @@ import type { Structure } from "./compile/likec4";
 import { type QuintModule, compiledIrOf } from "./compile/quint";
 import type { VdmProject } from "./compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag } from "./diag";
-import type { ItfState, ItfTrace } from "./itf";
+import type { StoredTrace } from "./itf";
 import { type CompositionDiagram, type UnsupportedStep, projectComposition } from "./render/composition";
 import { isRunnable, moduleSubject } from "./rules/cross";
 
@@ -133,7 +133,7 @@ export function deadActionRules(
   s: Structure,
   module: QuintModule,
   project: VdmProject,
-  traces: readonly ItfTrace[],
+  traces: readonly StoredTrace[],
   importers: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Diagnostic[] {
   const subject = moduleSubject(s, module, importers);
@@ -141,13 +141,10 @@ export function deadActionRules(
   const projection = projectParticipants(module, composition, subject);
   if (projection.kind !== "ok") return [];
   const stepNodes = composition.nodes.filter((node) => node.kind === "step");
-  const resolveAction = (state: ItfState): string | null =>
-    state.action === "step" && stepNodes.length === 1 ? stepNodes[0]!.id : state.action;
   const taken = new Set<string>();
   for (const trace of traces) {
-    for (let k = 1; k < trace.states.length; k++) {
-      const hit = resolveAction(trace.states[k]!);
-      if (hit !== null) taken.add(hit);
+    for (const action of trace.actions.slice(1)) {
+      if (action !== null) taken.add(action === "step" && stepNodes.length === 1 ? stepNodes[0]!.id : action);
     }
   }
   const bySource = (a: string, b: string): number => {

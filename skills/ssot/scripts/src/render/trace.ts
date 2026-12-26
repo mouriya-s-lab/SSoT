@@ -8,19 +8,22 @@ export type TraceTarget =
   | { readonly kind: "violation"; readonly falsified: readonly { readonly name: string; readonly comment: readonly string[] }[] }
   | { readonly kind: "witness"; readonly name: string; readonly comment: readonly string[] };
 
-export interface TraceInput {
+export interface TraceContext {
   readonly locale: Locale;
   readonly module: string;
-  readonly target: TraceTarget;
   readonly participants: readonly Participant[];
   readonly composition: CompositionDiagram;
-  readonly columns: readonly string[];
   readonly params: ReadonlyMap<string, readonly string[]>;
   readonly variants: VariantNames;
   readonly callVar: string | null;
-  readonly trace: ItfTrace;
-  readonly corpus: readonly ItfTrace[];
   readonly seed: string;
+}
+
+export interface TraceInput extends TraceContext {
+  readonly target: TraceTarget;
+  readonly columns: readonly string[];
+  readonly trace: ItfTrace;
+  readonly flow: TraceFlow;
 }
 
 export interface TraceLane {
@@ -245,20 +248,37 @@ interface Delivery {
   readonly receiver: string;
 }
 
-export function projectTrace(input: TraceInput): TraceDiagram {
-  const { trace, participants, composition, variants } = input;
-  const t = TEXT[input.locale];
+type Routes = Map<string, Set<string>>;
+
+function addRoutes(routes: Routes, delivered: readonly Delivery[]): void {
+  for (const d of delivered) {
+    if (d.via === "read") continue;
+    const key = `${d.put.channel}\u0000${d.put.lane}`;
+    (routes.get(key) ?? routes.set(key, new Set()).get(key)!).add(d.receiver);
+  }
+}
+
+export interface TraceFlow {
+  readonly namesOf: (variable: string) => VariantNames;
+  readonly resolveAction: (state: ItfState) => string | null;
+  readonly actor: ReadonlyMap<string, Participant>;
+  readonly runVars: ReadonlyMap<string, string>;
+  readonly restartActions: ReadonlySet<string>;
+  readonly callAtomsIn: (states: readonly ItfState[], k: number) => Set<string>;
+  readonly restartsIn: (states: readonly ItfState[], k: number) => TraceRestart[];
+  readonly follow: (states: readonly ItfState[]) => { readonly delivered: readonly Delivery[]; readonly open: readonly Pending[] };
+  readonly routes: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export function traceFlow(input: TraceContext, corpus: Iterable<ItfTrace>): TraceFlow {
+  const { participants, composition, variants } = input;
   const contractTyped = new Set(composition.contractTypedVars);
   const namesOf = (variable: string): VariantNames => contractTyped.has(variable) ? variants : LOCAL_NAMES;
   const stepNodes = composition.nodes.filter((node) => node.kind === "step");
   const resolveAction = (state: ItfState) =>
     state.action === "step" && stepNodes.length === 1 ? stepNodes[0]!.id : state.action;
-  const states = trace.states;
-  const last = states.length - 1;
-  if (last < 1) throw new Error(`${input.module} 的轨迹没有经过任何 step`);
   const actor = new Map(participants.flatMap((p) => p.actions.map((a) => [a, p] as const)));
   const runVars = new Map(participants.flatMap((p) => p.run === null ? [] : [[p.id, p.run] as const]));
-  const runOf = (p: Participant, k: number): string | null => p.run === null ? null : itfText(states[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run));
   const restartActions = new Set(composition.edges.flatMap((e) => (e.kind === "put" || e.kind === "update") && [...runVars.values()].includes(e.wire) ? [e.step] : []));
   const touch = new Map<string, Set<string>>();
   for (const e of composition.edges) {
@@ -294,7 +314,6 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     const from = itfText(s[k - 1]!.vars.get(p.run) ?? { t: "str", v: "?" }, names), to = itfText(s[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, names);
     return from === to ? [] : [{ lane: p.id, from, to }];
   });
-  const restarts = (k: number): TraceRestart[] => restartsIn(states, k);
 
   const follow = (s: readonly ItfState[]): { readonly delivered: readonly Delivery[]; readonly open: readonly Pending[] } => {
     const pending = new Map<string, Map<string, Pending>>();
@@ -332,20 +351,28 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     }
     return { delivered, open: [...pending.values()].flatMap((m) => [...m.values()]) };
   };
-  const routes = new Map<string, Set<string>>();
-  for (const t of [...input.corpus, trace]) {
-    for (const d of follow(t.states).delivered) {
-      if (d.via === "read") continue;
-      const key = `${d.put.channel}\u0000${d.put.lane}`;
-      (routes.get(key) ?? routes.set(key, new Set()).get(key)!).add(d.receiver);
-    }
-  }
+  const routes: Routes = new Map();
+  for (const t of corpus) addRoutes(routes, follow(t.states).delivered);
+  return { namesOf, resolveAction, actor, runVars, restartActions, callAtomsIn, restartsIn, follow, routes };
+}
+
+export function projectTrace(input: TraceInput): TraceDiagram {
+  const { trace, participants, composition, variants } = input;
+  const { namesOf, resolveAction, actor, runVars, restartActions, callAtomsIn, restartsIn, follow } = input.flow;
+  const t = TEXT[input.locale];
+  const states = trace.states;
+  const last = states.length - 1;
+  if (last < 1) throw new Error(`${input.module} 的轨迹没有经过任何 step`);
+  const runOf = (p: Participant, k: number): string | null => p.run === null ? null : itfText(states[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run));
+  const restarts = (k: number): TraceRestart[] => restartsIn(states, k);
   const staleAt = (put: Pending, k: number): string | null => {
     const sender = participants.find((x) => x.id === put.lane)!;
     const now = runOf(sender, k);
     return put.run !== null && now !== put.run ? t.staleRun(put.run, now) : null;
   };
   const followed = follow(states);
+  const routes: Routes = new Map([...input.flow.routes].map(([key, receivers]) => [key, new Set(receivers)]));
+  addRoutes(routes, followed.delivered);
   const found: (TraceMessage & { readonly via: Delivery["via"]; readonly keys: ReadonlySet<string> })[] = [
     ...followed.delivered.map((d) => ({
       via: d.via,

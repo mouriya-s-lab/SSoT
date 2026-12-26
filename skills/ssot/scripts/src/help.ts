@@ -72,7 +72,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       ["--guard-base <rev>", "With --view, list out-of-view changes since git revision <rev>; invalid without --view"],
       ["--samples N", `Simulation trace count, positive integer, default ${SIMULATION.samples}; directed witness search uses N * 10`],
       ["--steps K", `Maximum steps per trace, positive integer, default ${SIMULATION.steps}`],
-      ["--seed S", `Simulation RNG seed, unsigned 64-bit decimal integer, default ${SIMULATION.seed}; simulation traces are split across ${SIMULATION_SHARDS} processes whose seeds derive from S, so the same S gives the same traces on any machine`],
+      ["--seed S", `Simulation RNG seed, unsigned 64-bit decimal integer, default ${SIMULATION.seed}; simulation traces are split across ${SIMULATION_SHARDS} random sequences whose seeds derive from S, so the same S gives the same traces on any machine`],
       ["--deadline <sec>", `Total verification deadline in seconds, positive number, default ${SIMULATION.deadlineMs / 1000}; emits resource.deadline on timeout`],
       PRECISIFICATION_OPTION,
     ],

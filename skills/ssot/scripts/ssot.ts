@@ -37,7 +37,7 @@ import { locateDesign } from "./src/git";
 import { hotspotsCommand } from "./src/hotspots";
 import { type HelpTopic, USAGE, helpText, isHelpTopic } from "./src/help";
 import { compileLikeC4, type Structure } from "./src/compile/likec4";
-import { compileBehavior, type QuintError, type QuintModule, type VirtualStage } from "./src/compile/quint";
+import { compileBehavior, type QuintError, type QuintModule, type TraceSpool, type VirtualStage, withTraceSpool } from "./src/compile/quint";
 import { compileVdm, type VdmProject } from "./src/compile/vdm";
 import { shutdownVdmPool } from "./src/compile/vdm-host";
 import type { EvalItem } from "./src/evaluate";
@@ -320,6 +320,7 @@ interface BehaviorInput {
   readonly callModules: ReadonlySet<string> | null;
   readonly importers: ReadonlyMap<string, readonly string[]>;
   readonly virtual?: VirtualStage;
+  readonly spool: TraceSpool;
 }
 
 function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]> {
@@ -330,8 +331,8 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
     const callVar = q.decls.find((d) => d.isCallVar)?.name ?? null;
     const file = join(x.stage, "behavior", `${q.name}.qnt`);
     const [run, cover] = await Promise.all([
-      runBehavior(file, q.name, callVar, x.work, o, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers), q.stage, x.virtual),
-      coverWitnesses(file, q, x.work, { samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules, virtual: x.virtual }),
+      runBehavior(file, q.name, callVar, x.work, { ...o, spool: x.spool }, x.mapFile, (mods) => behaviorSubject(s, mods, x.importers), q.stage, x.virtual),
+      coverWitnesses(file, q, x.work, { spool: x.spool, samples: o.samples * 10, steps: o.steps, seed: o.seed, deadlineMs: o.deadlineMs, callModules, virtual: x.virtual }),
     ]);
     const traces = [...run.traces, ...cover.traces];
     const r = await replay({ structure: s, project: x.project, initials: x.admission.initials, vdmFiles: x.vdmFiles, module: q, callVar, traces, callModules });
@@ -352,7 +353,7 @@ function verifyBehavior(x: BehaviorInput): Promise<readonly ModuleVerification[]
   }));
 }
 
-async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
+async function runCheck(l: Layout, o: CheckOptions, stage: string, spool: TraceSpool, ensureStage?: () => void): Promise<CheckRun | { readonly kind: "unknown"; readonly id: string }> {
   const f = await front(l, o.view);
   const scope = f.scope;
   if (scope.kind === "unknown") return { kind: "unknown", id: scope.id };
@@ -453,7 +454,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, ensureStage?:
   } else if (callModules !== null && callModules.size === 0) {
     info.push("view has no generated Call modules: skipping simulation, witnesses, and replay");
   } else if (s && f.project && f.admission && f.contract && !ds.some((d) => d.severity === "error")) {
-    verification = settle(verifyBehavior({ structure: s, project: f.project, admission: f.admission, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual }));
+    verification = settle(verifyBehavior({ structure: s, project: f.project, admission: f.admission, vdmFiles: f.vdmFiles, behavior, stage, work, mapFile, options: o, callModules, importers: f.importers, virtual, spool }));
   }
   if (obligations && s) {
     const po = unwrap(await obligations);
@@ -531,7 +532,7 @@ const whereOf = (scope: Scope): string => (scope.kind === "view" ? `view ${scope
 async function check(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, guardBase: string | null): Promise<number> {
   return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
     const stage = lazy.path;
-    const run = await runCheck(l, o, stage, lazy.ensure);
+    const run = await withTraceSpool((spool) => runCheck(l, o, stage, spool, lazy.ensure));
     if (run.kind === "unknown") {
       console.log(`no element view with id '${run.id}'`);
       return { kind: "discard", value: 2 };
@@ -568,13 +569,13 @@ interface MissingView {
 type PrecisificationRuns<T> = { readonly kind: "ran"; readonly runs: readonly T[]; readonly missing: readonly MissingView[] } | ({ readonly kind: "unknown" } & MissingView);
 
 async function runPrecisifications<T>(design: DesignFiles, precisifications: readonly string[], o: CheckOptions, stage: string, use: (view: ReadingView, run: CheckRun) => Promise<T>): Promise<PrecisificationRuns<T>> {
-  const runs = await Promise.all(precisifications.map(async (precisification) => {
+  const runs = await withTraceSpool((spool) => Promise.all(precisifications.map(async (precisification) => {
     const view = materialize(design, precisification, join(stage, precisification, "design"));
     const runStage = join(stage, precisification, "run");
     mkdirSync(runStage, { recursive: true });
-    const run = await runCheck(layout(view.root), o, runStage);
+    const run = await runCheck(layout(view.root), o, runStage, spool);
     return run.kind === "unknown" ? ({ kind: "unknown", id: run.id, precisification } as const) : ({ kind: "ran", value: await use(view, run) } as const);
-  }));
+  })));
   const ran = runs.flatMap((r) => (r.kind === "ran" ? [r.value] : []));
   const missing = runs.flatMap((r): MissingView[] => (r.kind === "unknown" ? [{ precisification: r.precisification, id: r.id }] : []));
   if (ran.length === 0 && missing.length > 0) return { kind: "unknown", ...missing[0]! };
@@ -655,7 +656,7 @@ function statusOf(l: Layout, run: CheckRun, diagnostics: readonly Diagnostic[], 
 async function status(l: Layout, extra: readonly Diagnostic[], o: CheckOptions, json: boolean): Promise<number> {
   return withLazyTempDir("/tmp/ssot-check-", async (lazy) => {
     const stage = lazy.path;
-    const run = await runCheck(l, o, stage, lazy.ensure);
+    const run = await withTraceSpool((spool) => runCheck(l, o, stage, spool, lazy.ensure));
     if (run.kind === "unknown") throw new Error("full check should not resolve an unknown view");
     const result = statusOf(l, run, [...extra, ...run.diagnostics], (file) => relativeToDesign(l.root, file));
     const line = statusLine(result, json);

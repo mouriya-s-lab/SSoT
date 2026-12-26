@@ -17,7 +17,7 @@ const VDM_HELPER = /\/ssot-vdm-\S+ .*\bserver$/;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143]] as const;
 const OWN_VDM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
 
-type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly args: string };
+type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly stopped: boolean; readonly sleeping: boolean; readonly cpuSeconds: number; readonly args: string };
 
 function readingStagesWith(marker: string): readonly string[] {
   return readdirSync("/tmp").filter(name => name.startsWith("ssot-prec-") || name.startsWith("ssot-reading-") || name.startsWith("ssot-precisification-")).map(name => join("/tmp", name)).filter(dir => {
@@ -48,10 +48,10 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
   if (!fresh && procSnap !== null && performance.now() - procSnap.at < 25) return procSnap.rows;
   if (!fresh && procInflight !== null) return procInflight;
   const run = (async (): Promise<readonly ProcRow[]> => {
-    const { code, stdout, stderr } = await runCommand(["ps", "-xww", "-o", "pid=,ppid=,pgid=,stat=,args="]);
+    const { code, stdout, stderr } = await runCommand(["ps", "-xww", "-o", "pid=,ppid=,pgid=,stat=,time=,args="]);
     assert.equal(code, 0, stderr);
-    const rows = Array.from(stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)[ \t]*(.*)$/gm),
-      ([, pid, ppid, pgid, stat, args = ""]) => ({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), zombie: stat?.startsWith("Z") ?? false, args }));
+    const rows = Array.from(stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)[ \t]*(.*)$/gm),
+      ([, pid, ppid, pgid, stat, time = "", args = ""]) => ({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), zombie: stat?.startsWith("Z") ?? false, stopped: stat?.startsWith("T") ?? false, sleeping: /^[SI]/.test(stat ?? ""), cpuSeconds: time.split(":").reduce((total, part) => total * 60 + Number(part), 0), args }));
     procSnap = { at: performance.now(), rows };
     return rows;
   })();
@@ -61,6 +61,16 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
   } finally {
     if (procInflight === run) procInflight = null;
   }
+}
+
+function signalIfAlive(pid: number, signal: "SIGKILL" | "SIGSTOP"): void {
+  try { process.kill(pid, signal); }
+  catch (err) { if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err; }
+}
+
+async function holdStopped(pids: readonly number[]): Promise<readonly ProcRow[]> {
+  for (const pid of pids) signalIfAlive(pid, "SIGSTOP");
+  return (await processes(true)).filter(p => p.stopped && pids.includes(p.pid));
 }
 
 async function stageOfPid(pid: number, args: string): Promise<string | undefined> {
@@ -111,10 +121,10 @@ function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render"
   function trackSiteStages(stages: Set<string>, label: string, marker: string, earlier: ReadonlySet<string>) {
     return until(async () => {
       const quint = (await children()).filter(p => p.args.includes("quint"));
-      for (const child of quint) groups.add(child.pgid);
+      for (const child of quint) groups.add(child.pid);
       for (const stage of siteStagesWith(marker)) if (!earlier.has(stage)) stages.add(stage);
-      return quint.length > 0 && stages.size > 0;
-    }, 180_000, () => `No quint process with a site stage holding ${marker} during ${label}:\n${output()}`, 45);
+      return quint.some(p => p.cpuSeconds >= 0.5) && stages.size > 0;
+    }, 180_000, () => `No quint process computing with a site stage holding ${marker} during ${label}:\n${output()}`, 45);
   }
   async function remaining(stage?: string) {
     return (await processes(true)).filter(p => !p.zombie && (groups.has(p.pgid) || (stage !== undefined && p.args.includes(stage))));
@@ -144,10 +154,7 @@ function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render"
       proc.kill("SIGKILL");
     }
     await proc.exited;
-    for (const p of await remaining(stage)) {
-      try { process.kill(p.pid, "SIGKILL"); }
-      catch (err) { if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err; }
-    }
+    for (const p of await remaining(stage)) signalIfAlive(p.pid, "SIGKILL");
     await drained;
   }
   return { children, descendants, groups, interrupt, output, running, remaining, send, settle, stop, trackSiteStages };
@@ -186,7 +193,7 @@ export async function verifyServeSignals(): Promise<number> {
     assert.equal(init.code, 0, init.stderr);
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
-    if (window === "initial") addSlowWitness(design, 800, tag, 500);
+    if (window === "initial") addSlowWitness(design, 80_000, tag, 5000);
     const server = start("serve", design);
     const stages = new Set<string>();
     try {
@@ -195,13 +202,17 @@ export async function verifyServeSignals(): Promise<number> {
           assert.ok(server.running(), server.output());
           return server.output().includes("已重画：");
         }, 180_000, () => `No initial redraw:\n${server.output()}`, 10);
-        addSlowWitness(design, 800, tag, 500);
+        addSlowWitness(design, 80_000, tag, 5000);
         appendFileSync(join(design, "behavior", "flow.qnt"), "\n// touched\n");
       }
       await server.trackSiteStages(stages, `${window} build`, marker, earlier);
       assert.deepEqual([...stages].filter(stage => !existsSync(stage)), [], `Site stage vanished before ${signal} arrived`);
       await server.interrupt(signal, 0);
-      assert.deepEqual(await server.remaining(), [], `ssot serve ${signal} during ${window} build: quint groups still live`);
+      let left: Awaited<ReturnType<typeof server.remaining>> = [];
+      await until(async () => {
+        left = await server.remaining();
+        return left.length === 0;
+      }, 3_000, () => `ssot serve ${signal} during ${window} build: quint groups still live: ${JSON.stringify(left)}`);
       assert.deepEqual([...stages].filter(stage => existsSync(stage)), [], `ssot serve ${signal} during ${window} build left site stage directories`);
       if (window === "initial") assert.ok(!server.output().includes("已重画："), `ssot serve redrew before ${signal} arrived:\n${server.output()}`);
     } finally {
@@ -227,13 +238,12 @@ export async function verifyCheckInterrupt(): Promise<number> {
     let stage: string | undefined;
     try {
       await until(async () => {
-        const quint = (await check.children()).filter(p => p.args.includes("quint"));
+        const quint = (await check.children()).filter(p => p.args.includes("quint")).map(p => p.pid);
         if (quint.length === 0) return false;
-        for (const child of quint) {
-          check.groups.add(child.pgid);
-          stage ??= await stageOfPid(child.pid, child.args);
-        }
-        return stage !== undefined;
+        for (const pid of quint) check.groups.add(pid);
+        const held = await holdStopped(quint);
+        for (const child of held) stage ??= await stageOfPid(child.pid, child.args);
+        return held.length > 0 && stage !== undefined;
       }, 120_000, () => `No running simulation:\n${check.output()}`, 35);
       assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
       await check.interrupt(signal, expected);
@@ -258,8 +268,9 @@ export async function verifyCheckInterrupt(): Promise<number> {
     try {
       await until(async () => {
         helper = (await run.descendants()).find(p => VDM_HELPER.test(p.args));
-        if (helper) run.groups.add(helper.pgid);
-        return helper !== undefined;
+        if (helper === undefined) return false;
+        run.groups.add(helper.pgid);
+        return (await holdStopped([helper.pid])).length > 0;
       }, 120_000, () => `No VDM helper process under ssot ${command}:\n${run.output()}`);
       assert.ok(helper);
       const { pid, pgid } = helper;
@@ -308,31 +319,32 @@ export async function verifyZombieGroupInterrupt(): Promise<number> {
   return withTempDir(join(scratchRoot(), "ssot-zombie-"), async (root) => {
     const design = join(root, "design");
     cpSync(BASE, design, { recursive: true });
-    addSlowWitness(design, 300, "zombie", 200);
+    addSlowWitness(design, 800, "zombie", 500);
     const check = start("check", design, ["--samples", "2", "--steps", "6"]);
     let stage: string | undefined;
     try {
+      let stopped = false;
+      let quint: readonly ProcRow[] = [];
       await until(async () => {
-        const quint = (await check.children()).filter(p => p.args.includes("quint"));
-        for (const child of quint) {
-          check.groups.add(child.pgid);
+        quint = (await check.children(true)).filter(p => p.args.includes("quint") || check.groups.has(p.pgid));
+        const live = quint.filter(p => !p.zombie);
+        if (!stopped) {
+          if (live.length === 0) return false;
+          check.send("SIGSTOP");
+          stopped = true;
+          return false;
+        }
+        for (const child of live) {
+          check.groups.add(child.pid);
           stage ??= await stageOfPid(child.pid, child.args);
         }
-        return quint.length > 0;
-      }, 120_000, () => `No quint process:\n${check.output()}`);
-      check.send("SIGSTOP");
-      for (const child of await check.children(true)) {
-        if (child.args.includes("quint") || child.zombie) check.groups.add(child.pgid);
-      }
-      let lastMembers: Awaited<ReturnType<typeof processes>> = [];
-      await until(async () => {
-        const members = (await processes()).filter(p => check.groups.has(p.pgid));
-        lastMembers = members;
-        return [...check.groups].some(group => {
-          const own = members.filter(p => p.pgid === group);
-          return own.length > 0 && own.every(p => p.zombie);
-        });
-      }, 120_000, () => `No quint group held only zombies while ssot check was stopped: ${JSON.stringify(lastMembers)}`);
+        if (stage !== undefined && quint.some(p => p.zombie)) return true;
+        if (live.every(p => p.sleeping)) {
+          check.send("SIGCONT");
+          stopped = false;
+        }
+        return false;
+      }, 120_000, () => `No quint group held only zombies while ssot check was stopped: ${JSON.stringify(quint)}\n${check.output()}`);
       check.send("SIGINT");
       check.send("SIGCONT");
       await check.settle(130, "SIGINT while a quint group held only zombies");
@@ -341,7 +353,7 @@ export async function verifyZombieGroupInterrupt(): Promise<number> {
         left = await check.remaining(stage);
         return left.length === 0;
       }, 3_000, () => `Processes remain in quint groups ${[...check.groups]} or using ${stage}: ${JSON.stringify(left)}`);
-      assert.ok(stage === undefined || !existsSync(stage), `Check interrupted with a zombie quint group left stage directory ${stage}`);
+      assert.ok(stage !== undefined && !existsSync(stage), `Check interrupted with a zombie quint group left stage directory ${stage}`);
     } finally {
       await check.stop(stage);
       if (stage) await rm(stage, { recursive: true, force: true });

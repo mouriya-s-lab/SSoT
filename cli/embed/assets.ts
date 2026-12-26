@@ -5,7 +5,7 @@ import { vdmTag } from "../src/vdm-program";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 export const CRATE = join(ROOT, "native");
-export const GENERATED = join(ROOT, "scripts", "generated");
+export const GENERATED = join(ROOT, "cli", "generated");
 
 export function crateTag(): string {
   const hasher = createHash("sha256");

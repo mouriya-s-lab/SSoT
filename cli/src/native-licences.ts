@@ -34,7 +34,7 @@ for (const p of packages) {
 }
 const stored = join(CRATE, "licences");
 for (const file of readdirSync(stored)) collect(join(stored, file), basename(file, ".txt"));
-collect(join(CRATE, "..", "..", "..", "LICENSE"), "ssot-native (AGPL-3.0-or-later)");
+collect(join(CRATE, "..", "LICENSE"), "ssot-native (AGPL-3.0-or-later)");
 
 const overview = packages.map((p) => `${p.name} ${p.version}\n  License: ${p.license ?? "see below"}\n  Source code: https://crates.io/crates/${p.name}/${p.version}${p.repository === null ? "" : ` and ${p.repository}`}`);
 console.log([

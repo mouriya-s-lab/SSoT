@@ -1,6 +1,7 @@
 {
   "name": "ssot-program-benchmark",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "typecheck": "../../skills/ssot/scripts/node_modules/.bin/tsc --noEmit --strict --typeRoots ../../skills/ssot/scripts/node_modules/@types",

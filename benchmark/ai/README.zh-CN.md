@@ -1,6 +1,10 @@
 # SSoT Benchmark 操作与扩展指南
 
-`benchmark/ai/` 是用于评估不同大模型与 CLI Harness 在真实复杂代码库上执行 SSoT（Single Source of Truth）逆向形式化建模、独立切片评审与入站热点勘探能力的自动化基准套件。完整的用户视角评分标准、档位锚点与偏差审计口径见 [RUBRIC.md](./RUBRIC.md)。
+[English](README.md) · **简体中文**
+
+`benchmark/ai/` 是用于评估不同大模型与 CLI Harness 在真实复杂代码库上执行 SSoT（Single Source of Truth）逆向形式化建模、独立切片评审与入站热点勘探能力的自动化基准套件。完整的用户视角评分标准、档位锚点与偏差审计口径见 [RUBRIC.zh-CN.md](./RUBRIC.zh-CN.md)。
+
+> **双语 Skill 树说明：** SSoT 现维护两套结构一致的一等 Skill 树——英文版 [`skills/`](../../skills/) 与中文版 [`skills-zh/`](../../skills-zh/)。**英语版 skill（`skills/`）生成英语设计产物更好，中文版 skill（`skills-zh/`）生成中文设计产物也同样更好。** 运行基准时请保持所装 skill 树语言与评测提示词及目标产物语言一致。
 
 ---
 
@@ -34,7 +38,7 @@
 
 - **主基准（Main Benchmark）——强制全程同模型锁定**：
   - 主会话以及本次运行中派发的全部 SSoT 子代理（`ssot:hotspot`、`ssot:reader`、`ssot:reviewer`、`ssot:presenter`）必须全部锁定在同一个待测模型与推理档位上。
-  - 严禁沿用 `skills/ssot/agents/*.md` 中面向生产环境预设的异构模型名，也不得在运行中静默降级或跨模型兜底。
+  - 严禁沿用 `skills/ssot/agents/*.md`（或 `skills-zh/ssot/agents/*.md`）中面向生产环境预设的异构模型名，也不得在运行中静默降级或跨模型兜底。
   - 遥测系统会记录整次运行中实际观测到的模型列表（`observedModels`）与推理档位（`observedEfforts`），供 D6 维度与报告复核。
 - **独立角色基准（Standalone `ssot:reviewer` / `ssot:reader`）——单角色隔离评测**：
   - 将待测模型直接固定为单一孤立角色执行，不启动主会话编排，也不触发其他下游子代理。
@@ -97,9 +101,9 @@
 
 ## 5. 入库记录布局（按日期 × Skill 版本 × 模型）
 
-测试方法（`RUBRIC.md`、`README.md`）、测试集（`config/targets.json`、`config/targets.lock.json`、`config/matrix.*.json`、`fixtures/reviewer/`）与全部评测结果均随 git 入库，既支持同 skill 版本下比较不同模型，也支持固定模型下验证修改 `skills/ssot*` 后的行为演进。
+测试方法（`RUBRIC.md` / `RUBRIC.zh-CN.md`、`README.md` / `README.zh-CN.md`）、测试集（`config/targets.json`、`config/targets.lock.json`、`config/matrix.*.json`、`fixtures/reviewer/`）与全部评测结果均随 git 入库，既支持同 skill 版本下比较不同模型，也支持固定模型下验证修改 `skills/ssot*` 或 `skills-zh/ssot*` 后的行为演进。
 
-每次运行自动采集并记录 `SkillVersionSnapshot`（`skillVersionId = skill-<skillsLastCommit前7位>-<实装markdown内容哈希前8位>`、受管 skill 逐文件哈希与仓库/本机实装漂移检查）。持久化记录统一落在 `benchmark/ai/results/` 下：
+每次运行自动采集并记录 `SkillVersionSnapshot`（`skillVersionId = skill-<skillsLastCommit前7位>-<实装markdown内容哈希前8位>-<programSha256前8位>`、受管 skill 逐文件哈希与仓库/本机实装漂移检查）。持久化记录统一落在 `benchmark/ai/results/` 下：
 
 | 路径模式 | 内容说明 |
 |---|---|

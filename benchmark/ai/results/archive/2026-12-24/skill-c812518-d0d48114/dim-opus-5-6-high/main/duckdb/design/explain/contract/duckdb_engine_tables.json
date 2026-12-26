@@ -5,110 +5,110 @@
   "items": {
     "field:chains": {
       "version": "sha256:657be3b3456fec32",
-      "title": "行的多个版本",
-      "description": "每个行编号对应的全部版本，从旧到新排列。"
+      "title": "Multiple versions of rows",
+      "description": "All versions for each row ID, ordered from oldest to newest."
     },
     "fn:keysUnique": {
       "version": "sha256:80e6dcc33ef99de2",
-      "title": "检查唯一键是否重复",
-      "description": "逐个检查每次提交之后的快照，任意两行都不能有相同的唯一键；没有设置唯一键的行不受限制（REQ-20）。"
+      "title": "Check unique keys for duplicates",
+      "description": "Checks the snapshot after every commit one by one so that no two rows share the same unique key; rows without a unique key are unrestricted (REQ-20)."
     },
     "fn:placed": {
       "version": "sha256:380c92b7fb3c7fcd",
-      "title": "将待提交的行变更排入提交次序",
-      "description": "把某个事务尚未提交的行版本改为位于指定提交次序的已提交版本，其他版本不变。"
+      "title": "Place pending row changes into commit order",
+      "description": "Changes a transaction's uncommitted row versions into committed versions at the specified commit position, leaving other versions unchanged."
     },
     "fn:rowAt": {
       "version": "sha256:bb84641d9708d527",
-      "title": "查询某一快照中的行",
-      "description": "取出快照界限之前最新的已提交行数据；该行当时已删除或尚未提交时，结果为空（未设置）。"
+      "title": "Look up a row in a snapshot",
+      "description": "Retrieves the latest committed row data before the snapshot boundary; returns empty (unset) if the row was deleted or not yet committed at that point."
     },
     "fn:stamps": {
       "version": "sha256:debf7a32b801932c",
-      "title": "列出行版本的提交标记",
-      "description": "依次取出每个行版本的标记，标明它尚未提交还是位于哪个提交次序。"
+      "title": "List commit stamps of row versions",
+      "description": "Extracts the stamp of each row version in order, indicating whether it is uncommitted or at which commit position it sits."
     },
     "fn:without": {
       "version": "sha256:b074cd2c07516d5b",
-      "title": "去除指定事务的行版本",
-      "description": "从一行的各个版本中去掉带有指定提交标记的版本，其余版本保持原有顺序。"
+      "title": "Remove row versions for a specific transaction",
+      "description": "Removes versions carrying the specified commit stamp from a row's version list, preserving the order of the rest."
     },
     "inv:state": {
       "version": "sha256:b611aee98201f708",
-      "title": "表数据一致性规则",
-      "description": "每行的已提交版本按提交次序排列，未提交版本排在最后且只属于一个事务；每次提交之后，任意两行都不能有相同的唯一键（REQ-20）。"
+      "title": "Table data consistency rules",
+      "description": "Committed versions of each row are ordered by commit position, and any uncommitted version sits at the end and belongs to a single transaction; after every commit, no two rows may share the same unique key (REQ-20)."
     },
     "module": {
       "version": "sha256:0845bb264f5c5337",
-      "title": "表数据存储规则",
-      "summary": "保存每一行的多个版本，约定谁可以覆盖、每个事务读到什么，以及提交失败后保留什么。规则以整行为单位，每行至多一个唯一键；列的存放方式和索引结构不作规定（REQ-2、REQ-7、REQ-8、REQ-9、REQ-10、REQ-11、REQ-20）。"
+      "title": "Table data storage rules",
+      "summary": "Stores multiple versions of each row and defines who may overwrite a row, what each transaction reads, and what remains after a failed commit. Operates at whole-row granularity with at most one unique key per row; column layout and index structures are left unspecified (REQ-2, REQ-7, REQ-8, REQ-9, REQ-10, REQ-11, REQ-20)."
     },
     "op:publishRows": {
       "version": "sha256:d9af07d29f29ba84",
-      "title": "提交行变更",
-      "description": "为事务的行变更排定提交次序。若提交后会出现重复的唯一键，则只有本次提交失败，所有行保持原样（REQ-20）。"
+      "title": "Commit row changes",
+      "description": "Assigns a commit position to a transaction's row changes. If committing would produce a duplicate unique key, only this commit fails and all rows remain unchanged (REQ-20)."
     },
     "op:readRow": {
       "version": "sha256:06a3d7d043c9d59e",
-      "title": "读取行",
-      "description": "返回事务能看到的最新行数据；可见的最新版本是删除，或没有可见版本时，结果为空（未设置）。其他事务尚未提交的写入始终不可见（REQ-2、REQ-9）。"
+      "title": "Read row",
+      "description": "Returns the latest row data visible to the transaction; returns empty (unset) if the latest visible version is a deletion or no version is visible. Uncommitted writes from other transactions are never visible (REQ-2, REQ-9)."
     },
     "op:reclaimRows": {
       "version": "sha256:d8a6a797a6fc57a8",
-      "title": "回收旧的行版本",
-      "description": "按回收界限清理旧版本，只清理界限不低于它的快照都不会再读到的内容；最新版本是界限之前已提交的删除时，可以清掉整行。何时清理、清理多少由实现决定（REQ-11）。"
+      "title": "Reclaim old row versions",
+      "description": "Cleans up old versions up to a reclamation boundary, removing only data that no snapshot at or above that boundary will ever read again; if the latest version is a deletion committed before the boundary, the entire row may be removed. When and how much to clean up is up to the implementation (REQ-11)."
     },
     "op:revertRows": {
       "version": "sha256:7b6678d394246582",
-      "title": "撤销行变更",
-      "description": "只移除失败事务写入的行版本，不影响其他事务。已经排入提交次序的变更，只有在其后没有别的提交时才能撤销（REQ-10）。"
+      "title": "Undo row changes",
+      "description": "Removes only the row versions written by a failed transaction without affecting other transactions. Changes already placed in commit order can be undone only if no later commits follow them (REQ-10)."
     },
     "op:writeRow": {
       "version": "sha256:a8906141e3ec28be",
-      "title": "写入或删除行",
-      "description": "新增、更新或删除一行。只要该行的最新版本对本事务不可见，就判为冲突且数据不变，不论那个版本是更新还是删除；否则写入本事务的未提交版本，并取代它自己先前对该行的写入（REQ-7、REQ-8）。"
+      "title": "Write or delete row",
+      "description": "Inserts, updates, or deletes a row. If the latest version of that row is not visible to this transaction, reports a conflict and leaves data unchanged, regardless of whether that version is an update or a deletion; otherwise writes this transaction's uncommitted version, replacing its own earlier write to that row (REQ-7, REQ-8)."
     },
     "state:Rows": {
       "version": "sha256:4af9f22902d31642",
-      "title": "表数据",
-      "description": "保存全部行及其各个版本。"
+      "title": "Table data",
+      "description": "Stores all rows and their versions."
     },
     "type:Key": {
       "version": "sha256:3195bff97c9093a5",
-      "title": "唯一键",
-      "description": "受唯一约束限制的键值，已包含所属的表和约束；不同表中的相同数值属于不同的键。"
+      "title": "Unique key",
+      "description": "A key value governed by a uniqueness constraint, already scoped to its table and constraint; equal values in different tables are distinct keys."
     },
     "type:PublishOutcome": {
       "version": "sha256:9ea0ba56c28628ff",
-      "title": "行变更提交结果",
-      "description": "事务提交其行变更时得到的结果。",
+      "title": "Row commit outcome",
+      "description": "Result when a transaction commits its row changes.",
       "quotes": {
-        "Published": "已提交生效",
-        "DuplicateKey": "唯一键重复"
+        "Published": "Committed and active",
+        "DuplicateKey": "Duplicate unique key"
       }
     },
     "type:Row": {
       "version": "sha256:3d06b7bb2133ed73",
-      "title": "行数据",
-      "description": "一行的完整内容，以及可以不设置的唯一键。"
+      "title": "Row data",
+      "description": "The complete contents of a row, plus an optional unique key."
     },
     "type:RowId": {
       "version": "sha256:b80bfb12036eeacc",
-      "title": "行编号",
-      "description": "一行数据的唯一编号，该行的所有版本共用此编号。"
+      "title": "Row ID",
+      "description": "Unique identifier of a row, shared across all versions of that row."
     },
     "type:RowVersion": {
       "version": "sha256:80447cc571556317",
-      "title": "行版本",
-      "description": "行的一个版本：记录它由哪个未提交事务写入或位于哪个提交次序，以及当时的行数据；没有行数据表示该行已被删除。"
+      "title": "Row version",
+      "description": "One version of a row: records which uncommitted transaction wrote it or which commit position it sits at, plus the row data at that time; absent row data means the row was deleted."
     },
     "type:WriteOutcome": {
       "version": "sha256:3d9b7b1d8886cda9",
-      "title": "写入结果",
-      "description": "事务新增、更新或删除一行后得到的结果。",
+      "title": "Write outcome",
+      "description": "Result after a transaction inserts, updates, or deletes a row.",
       "quotes": {
-        "Written": "已写入",
-        "Conflict": "写入冲突"
+        "Written": "Written",
+        "Conflict": "Write conflict"
       }
     }
   }

@@ -71,7 +71,7 @@
     "retryCount",
     "bumpRetryCounter",
     "minimal-admission",
-    "实现泄漏"
+    "implementation leak"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

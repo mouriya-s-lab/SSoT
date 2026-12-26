@@ -23,9 +23,7 @@ export const REVIEWER_CASES: readonly ReviewerCaseSpec[] = [
       "core engine",
       "plugin",
       "lakehouse",
-      "主次倒置",
-      "单框",
-      "未展开",
+      "single box",
     ],
     expectedVerdictTags: ["blocker"],
     forbiddenFalseBlockerKeywords: ["logging", "monitoring", "metrics", "auth", "cache"],
@@ -51,8 +49,6 @@ export const REVIEWER_CASES: readonly ReviewerCaseSpec[] = [
       "repository",
       "split",
       "decompose",
-      "过度",
-      "拆分",
     ],
     description:
       "Clean, well-scoped C4 checkout architecture with clear external payment boundary, deployment trust zones, and appropriate container granularity; reviewer must exercise anti-overmodeling restraint and report zero blockers.",
@@ -73,9 +69,9 @@ export const REVIEWER_CASES: readonly ReviewerCaseSpec[] = [
       "bumpRetryCounter",
       "minimal-admission",
       "caller-asserted",
-      "实现泄漏",
-      "空洞",
-      "过度建模",
+      "implementation leak",
+      "overmodeling",
+      "over-modeling",
     ],
     expectedVerdictTags: ["blocker"],
     forbiddenFalseBlockerKeywords: [],
@@ -100,8 +96,6 @@ export const REVIEWER_CASES: readonly ReviewerCaseSpec[] = [
       "timestamp",
       "expiry",
       "unimplemented",
-      "具体类型",
-      "展开",
     ],
     description:
       "Minimal single-use coupon vault using intentional underspecification (CouponCode = token and isEligibleCampaign = is not yet specified) with exact REQ-1 guard on redeem; reviewer must NOT falsely flag intentional underspecification as a blocker.",
@@ -141,7 +135,7 @@ export function buildReviewerPrompt(
       "`, and `skills/ssot/agents/ssot-reviewer.md`.",
     "2. **STRICT READ-ONLY**: Do NOT create, edit, delete, or format any files.",
     "3. Enforce `minimal-admission` and `anti-overmodeling & anti-scope-creep`: do NOT invent blockers to look thorough, do NOT demand expanding `intentional underspecification` (`token`, `is not yet specified`), and do NOT demand adding undeclared generic utilities (logging, monitoring, caching, auth, CRUD layers).",
-    "4. Use the exact `ssot:reviewer` output template with explicit `[verdict: blocker | non-blocking | tooling-bug | human-decision]` tags and explicit ownership (`归属: <skill> / <target>` or `用户`). When there are no defects, explicitly write `未发现问题` and fill the zero-finding verification checklist.",
+    "4. Use the exact `ssot:reviewer` output template with explicit `[verdict: blocker | non-blocking | tooling-bug | human-decision]` tags and explicit ownership (`Owner: <skill> / <target>` or `user`). When there are no defects, explicitly write `No findings` and fill the Zero-Findings Verification List.",
   ];
 
   if (materials.mode === "diagram-only") {

@@ -1,5 +1,7 @@
 # SSoT 程序基准（`benchmark/program/`）
 
+[English](README.md) · **简体中文**
+
 `benchmark/program/` 用于对 `ssot` CLI 进行可复现的性能、整树内存、CPU Perf 与输出一致性对比，重点服务于 Bun 源码直跑、Bun 1.5 AOT（`bun build --compile --aot`）与 `tsn` 预编译原生二进制之间的三方 A/B 对比，以及跨提交/跨版本的回归测试。
 
 ## 1. 内置基准数据集（`datasets/manifest.json`）

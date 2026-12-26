@@ -5,64 +5,64 @@
   "items": {
     "fn:law_mergeKeepsCommits": {
       "version": "sha256:f618f2e3eac8545d",
-      "title": "合并日志不改变重放结果",
-      "description": "在检查点未发布时合并两段日志，即使后续日志段仍有残留，每个提交也恰好重放一次（REQ-14）。"
+      "title": "Merging logs does not change replay results",
+      "description": "Merging the two log segments when a checkpoint was not published still replays every commit exactly once, even if a leftover secondary log segment remains (REQ-14)."
     },
     "fn:law_publicationKeepsCommits": {
       "version": "sha256:d7d83909310c5e93",
-      "title": "检查点发布前后恢复的提交一致",
-      "description": "无论崩溃恰好发生在检查点发布之前还是之后，恢复出的提交都相同，因为新的数据库文件恰好多出主日志段中的提交（REQ-14）。"
+      "title": "Recovered commits match before and after checkpoint publication",
+      "description": "Whether a crash occurs right before or right after a checkpoint is published, the same commits are recovered because the new database file contains exactly the additional commits from the primary log segment (REQ-14)."
     },
     "fn:law_retireKeepsCommits": {
       "version": "sha256:7b64a40541a2ad2e",
-      "title": "切换日志不改变重放结果",
-      "description": "检查点发布后切换到新日志，需要重放的提交与切换前相同（REQ-14）。"
+      "title": "Switching logs does not change replay results",
+      "description": "Switching to the new log after a checkpoint is published leaves the commits to be replayed unchanged (REQ-14)."
     },
     "fn:merged": {
       "version": "sha256:1f4573438ccaff28",
-      "title": "合并两段日志",
-      "description": "检查点已声明但未发布时，把后续日志段接到主日志段之后，并撤销检查点声明；后续日志段在专门清除之前仍留在磁盘上。"
+      "title": "Merge two log segments",
+      "description": "When a checkpoint was announced but not published, appends the secondary log segment after the primary log segment and cancels the checkpoint announcement; the secondary log segment stays on disk until explicitly cleared."
     },
     "fn:replayPlan": {
       "version": "sha256:4e11da32497cdb0c",
-      "title": "判定重放方案",
-      "description": "已声明的检查点若已发布，主日志段的内容已在数据库文件中，只重放后续日志段；若尚未发布，依次重放两段；没有声明检查点时只重放主日志段。日志与数据库文件的检查点代次衔接不上时，拒绝打开（REQ-14）。"
+      "title": "Determine replay plan",
+      "description": "If an announced checkpoint was published, the primary log segment is already in the database file so only the secondary log segment is replayed; if not yet published, both segments are replayed in order; if no checkpoint was announced, only the primary log segment is replayed. Reopening is refused when the log's checkpoint generation does not line up with the database file (REQ-14)."
     },
     "fn:replayRun": {
       "version": "sha256:c48b2e4a67f50276",
-      "title": "得出需重放的提交",
-      "description": "按重放方案，依次列出要在数据库文件内容之上重放的提交；仅在没有被拒绝打开时适用。"
+      "title": "Compute commits to replay",
+      "description": "Following the replay plan, lists in order the commits to replay on top of the database file contents; applies only when reopening is not refused."
     },
     "fn:retired": {
       "version": "sha256:e10b617d16a16f80",
-      "title": "切换到新日志",
-      "description": "已声明的检查点发布之后，后续日志段成为接续新检查点代次的主日志段，原主日志段不再保留。"
+      "title": "Switch to the new log",
+      "description": "After an announced checkpoint is published, the secondary log segment becomes the primary log segment continuing from the new checkpoint generation, and the old primary log segment is discarded."
     },
     "module": {
       "version": "sha256:7508d825d00f20de",
-      "title": "日志与检查点衔接规则",
-      "summary": "数据库重新打开时，根据数据库文件当前的检查点代次和磁盘上留下的预写日志，判定需要重放哪些提交。日志只通过它所接续的检查点代次来识别；日志记录格式与文件名不作规定（REQ-14）。"
+      "title": "Log and checkpoint alignment rules",
+      "summary": "When reopening the database, determines which commits need to be replayed based on the database file's current checkpoint generation and the write-ahead log remaining on disk. The log is identified solely by the checkpoint generation it continues from; log record formats and file names are left unspecified (REQ-14)."
     },
     "type:LogImage": {
       "version": "sha256:d1b8c43c2721bc4b",
-      "title": "磁盘上的预写日志",
-      "description": "崩溃重启后仍留在磁盘上的日志，包含四项内容：它所接续的检查点代次、主日志段、是否已声明检查点，以及后续日志段。已声明检查点期间，新提交进入后续日志段，且都排在主日志段的提交之后；未声明检查点时，后续日志段只可能是残留，其中的提交都已包含在主日志段里。"
+      "title": "Write-ahead log on disk",
+      "description": "The log remaining on disk after a crash and restart, consisting of four parts: the checkpoint generation it continues from, the primary log segment, whether a checkpoint was announced, and the secondary log segment. While a checkpoint is announced, new commits go into the secondary log segment and all come after commits in the primary log segment; when no checkpoint is announced, any secondary log segment can only be a leftover whose commits are already included in the primary log segment."
     },
     "type:ReplayPlan": {
       "version": "sha256:a0f08f999f5d6b43",
-      "title": "重放方案",
-      "description": "数据库重新打开时对日志的处理方式。",
+      "title": "Replay plan",
+      "description": "How the log is handled when reopening the database.",
       "quotes": {
-        "CurrentOnly": "只重放主日志段",
-        "SecondOnly": "只重放后续日志段",
-        "CurrentThenSecond": "先重放主日志段，再重放后续日志段",
-        "Refuse": "拒绝打开"
+        "CurrentOnly": "Replay primary log segment only",
+        "SecondOnly": "Replay secondary log segment only",
+        "CurrentThenSecond": "Replay primary log segment, then secondary log segment",
+        "Refuse": "Refuse to open"
       }
     },
     "type:Run": {
       "version": "sha256:0606698f293f7407",
-      "title": "提交序列",
-      "description": "按提交次序从早到晚排列的一串提交，每次提交至多出现一次。"
+      "title": "Commit sequence",
+      "description": "A sequence of commits ordered from earliest to latest in commit order, with each commit appearing at most once."
     }
   }
 }

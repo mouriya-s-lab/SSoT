@@ -1,55 +1,55 @@
-**结论：`promo.couponVault` 有 1 个 blocker（`campaignLabel` 没有出处）和 1 个 non-blocking。** 与 REQ-1 相关的状态和操作未发现缺陷。全程只读，未修改任何文件。诊断沿用任务给出的 `ssot check` 输出，另跑了 15 次 `ssot eval`。
+**Conclusion: `promo.couponVault` has 1 blocker (`campaignLabel` has no source) and 1 non-blocking finding.** No defects were found in the state and operations related to REQ-1. Strictly read-only, with no files modified. Diagnostics reused the `ssot check` output supplied in the task, plus 15 `ssot eval` runs.
 
-### 发现列表
+### Findings
 
-- **[verdict: blocker]** `minimal-admission`（SSOT-3；VCTR-1「操作与状态最小」）
-  - **位置**：`contract/promo.couponVault.vdmsl:6`（导出）与 `:14-15`（`campaignLabel`）
-  - **事实与理由**：
-    - REQ-1 只要求“每个已发放的券码最多兑换一次”，没有提到 campaign 或标签。
-    - 元素描述、`shopper -> promo.couponVault 'Redeems coupon'` 关系和模块头也没有提到。
-    - 设计内没有行为模块或其他契约消费它，也指不出系统外的调用方。
-    - 诊断没有报 `hint.export`，但这不能证明它有消费者。
-    - 问题在于这个导出定义为什么存在，不在于 `is not yet specified`。处理办法是删除定义及其导出，不需要补任何约束。
-    - SSOT-1 允许无关处只留签名。我的判断是，这只允许内容留白，不能代替存在的出处。如果确有外部调用方读取它，应写明来源，此项即可撤销。
-  - **归属**：`ssot-write-contract` / `promo.couponVault`
+- **[verdict: blocker]** `minimal-admission` (SSOT-3; VCTR-1 "Minimal ops & state")
+  - **Location**: `contract/promo.couponVault.vdmsl:6` (export) and `:14-15` (`campaignLabel`)
+  - **Facts & Rationale**:
+    - REQ-1 only requires "Each issued coupon code can be redeemed at most once" and does not mention campaigns or labels.
+    - The element description, the `shopper -> promo.couponVault 'Redeems coupon'` relation, and the module header do not mention it either.
+    - No behavior module or other contract in the design consumes it, nor can any external caller outside the system be identified.
+    - The diagnostics did not emit `hint.export`, but that does not prove it has a consumer.
+    - The issue is why this exported definition exists, not `is not yet specified`. The fix is to delete the definition and its export, without adding any constraints.
+    - SSOT-1 permits keeping only a signature where details are irrelevant. In my judgment, that permits leaving the body unspecified, not substituting for provenance of existence. If a genuine external caller reads it, document its source and this finding can be withdrawn.
+  - **Owner**: `ssot-write-contract` / `promo.couponVault`
 
-- **[verdict: non-blocking]** 模块头约定（VDM-2）
-  - **位置**：`contract/promo.couponVault.vdmsl:1`
-  - **事实与理由**：模块头有说明性注释，但缺少 `-- @title: <short technical title>`。
-  - **归属**：`ssot-write-contract` / `promo.couponVault`
+- **[verdict: non-blocking]** Module header convention (VDM-2)
+  - **Location**: `contract/promo.couponVault.vdmsl:1`
+  - **Facts & Rationale**: The module header has an explanatory comment, but lacks `-- @title: <short technical title>`.
+  - **Owner**: `ssot-write-contract` / `promo.couponVault`
 
-### `warning` 与 `info` 逐条判断
+### `warning` & `info` Judgment
 
-没有 warning。
+There are no warnings.
 
-- `po.inconclusive` PO #1 @ `:14`（`campaignLabel`，SUB_TYPE，not run） — 不构成独立问题 — 求值遇到 `is not yet specified` 就停了，结果类型是无 `inv` 的 `token`。删除该函数后此项随之消失。
-- `po.inconclusive` PO #7 @ `:23`（`issue`，exhausted） — 不构成问题 — 68 个输入满足前提，不是 vacuous，未见反例。从定义看，向 `issued` 加入 `c` 总能得到后态，且保持 `redeemed subset issued`。
-- `po.inconclusive` PO #10 @ `:29`（`redeem`，exhausted） — 不构成问题 — 12 个输入满足前提，未见反例。`pre` 保证 `c in set issued`，所以加入 `redeemed` 后 `inv` 仍成立。
-- `QuickCheck` 汇总（10 POs：proved 7，exhausted 2，notRun 1） — 不构成问题 — 仅为统计，未证明的 3 项见上。
+- `po.inconclusive` PO #1 @ `:14` (`campaignLabel`, SUB_TYPE, not run) — Not a standalone issue — Evaluation stops upon hitting `is not yet specified`, and the result type is `token` with no `inv`. Deleting this function removes the diagnostic.
+- `po.inconclusive` PO #7 @ `:23` (`issue`, exhausted) — Non-issue — 68 inputs met the premises (not vacuous), no counterexample. From the definition, adding `c` to `issued` always yields a post-state preserving `redeemed subset issued`.
+- `po.inconclusive` PO #10 @ `:29` (`redeem`, exhausted) — Non-issue — 12 inputs met the premises, no counterexample. `pre` guarantees `c in set issued`, so adding to `redeemed` preserves `inv`.
+- `QuickCheck` summary (10 POs: proved 7, exhausted 2, notRun 1) — Non-issue — Summary statistics only; the 3 unproved items are judged above.
 
-### 准入核对
+### Admission Audit
 
-下文 `a`、`b` 表示 `mk_token("a")`、`mk_token("b")`，`V(i, r)` 表示 `mk_Vault(i, r)`。
+Below, `a` and `b` denote `mk_token("a")` and `mk_token("b")`, and `V(i, r)` denotes `mk_Vault(i, r)`.
 
-- `campaignLabel` — **无 REQ、无 hazard、无消费者**，见发现 1。
-- `CouponCode`（opaque `token`） — REQ-1 “Each issued coupon code”。
-- `issue` — REQ-1 “issued coupon code”。
-- `redeem` — REQ-1 “can be redeemed at most once”。`REQ-1` 锚点与 `contract` allocation 对应。
-- `state issued` — REQ-1 “Each issued coupon code”。
-- `state redeemed` — REQ-1 “redeemed at most once”。
-- `init`（两个空集） — 上述两个字段的初态；`V({}, {})` 被接受。
-- `inv red subset iss` — REQ-1 中被兑换的是 “issued coupon code”。
-  - `V({}, {a})` 被拒绝，错误号 4079。
-- `issue` 的 `pre c not in set issued` — REQ-1 与元素描述 “single-use”。它阻止把同一券码重复发给调用方。
-  - `pre_issue(a, V({}, {}))` 为 `true`。
-  - 券码已发放时为 `false`，已兑换时也为 `false`。
-- `issue` 的 `post` — REQ-1 “issued”。
-  - `post_issue(a, V({}, {}), V({a}, {}))` 为 `true`。
-  - 后态什么都没加，或多加了 `b`，均为 `false`。
-- `redeem` 的 `pre` — REQ-1 “issued … at most once”。
-  - 已发放且未兑换为 `true`。
-  - 未发放为 `false`。
-  - 二次兑换 `pre_redeem(a, V({a}, {a}))` 为 `false`。
-- `redeem` 的 `post` — REQ-1 “redeemed at most once”。
-  - `post_redeem(a, V({a}, {}), V({a}, {a}))` 为 `true`。
-  - 未记录兑换、多记了 `b`、或丢掉此前的兑换记录，均为 `false`。
+- `campaignLabel` — **No REQ, no hazard, no consumer**, see Finding 1.
+- `CouponCode` (opaque `token`) — REQ-1 "Each issued coupon code".
+- `issue` — REQ-1 "issued coupon code".
+- `redeem` — REQ-1 "can be redeemed at most once". The `REQ-1` anchor corresponds to the `contract` allocation.
+- `state issued` — REQ-1 "Each issued coupon code".
+- `state redeemed` — REQ-1 "redeemed at most once".
+- `init` (two empty sets) — Initial state for the two fields above; `V({}, {})` is accepted.
+- `inv red subset iss` — In REQ-1, what is redeemed is an "issued coupon code".
+  - `V({}, {a})` is rejected with error code 4079.
+- `pre c not in set issued` of `issue` — REQ-1 and element description "single-use". It prevents issuing the same coupon code to callers twice.
+  - `pre_issue(a, V({}, {}))` is `true`.
+  - Returns `false` when the coupon code is already issued, and `false` when already redeemed.
+- `post` of `issue` — REQ-1 "issued".
+  - `post_issue(a, V({}, {}), V({a}, {}))` is `true`.
+  - Adding nothing, or also adding `b`, both return `false`.
+- `pre` of `redeem` — REQ-1 "issued ... at most once".
+  - Issued and unredeemed returns `true`.
+  - Unissued returns `false`.
+  - Second redemption `pre_redeem(a, V({a}, {a}))` returns `false`.
+- `post` of `redeem` — REQ-1 "redeemed at most once".
+  - `post_redeem(a, V({a}, {}), V({a}, {a}))` is `true`.
+  - Failing to record the redemption, recording `b` as well, or dropping a prior redemption record all return `false`.

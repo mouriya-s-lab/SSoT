@@ -279,197 +279,197 @@
     {
       "source": "analyst",
       "target": "duckdb",
-      "title": "交互执行 SQL"
+      "title": "Run SQL interactively"
     },
     {
       "source": "analyst",
       "target": "duckdb.shell",
-      "title": "交互执行 SQL"
+      "title": "Run SQL interactively"
     },
     {
       "source": "duckdb",
       "target": "otherDatabases",
-      "title": "查询并搬运数据"
+      "title": "Query and transfer data"
     },
     {
       "source": "duckdb",
       "target": "remoteFiles",
-      "title": "读写外部数据文件"
+      "title": "Read and write external data files"
     },
     {
       "source": "duckdb.engine",
       "target": "duckdb.databaseFile",
-      "title": "读取并发布检查点"
+      "title": "Read and publish checkpoints"
     },
     {
       "source": "duckdb.engine",
       "target": "duckdb.lakeCatalog",
-      "title": "提交与查询湖仓快照"
+      "title": "Commit and query lakehouse snapshots"
     },
     {
       "source": "duckdb.engine",
       "target": "duckdb.lakeFiles",
-      "title": "写入、读取与清理湖仓文件"
+      "title": "Write, read, and clean up lakehouse files"
     },
     {
       "source": "duckdb.engine",
       "target": "duckdb.tempFiles",
-      "title": "溢写中间数据"
+      "title": "Spill intermediate data"
     },
     {
       "source": "duckdb.engine",
       "target": "duckdb.wal",
-      "title": "写入并重放提交"
+      "title": "Write and replay commits"
     },
     {
       "source": "duckdb.engine",
       "target": "otherDatabases",
-      "title": "查询并搬运数据"
+      "title": "Query and transfer data"
     },
     {
       "source": "duckdb.engine",
       "target": "remoteFiles",
-      "title": "读写外部数据文件"
+      "title": "Read and write external data files"
     },
     {
       "source": "duckdb.engine.blocks",
       "target": "duckdb.databaseFile",
-      "title": "读写存储块并切换检查点"
+      "title": "Read/write storage blocks and switch checkpoints"
     },
     {
       "source": "duckdb.engine.catalog",
       "target": "duckdb.engine.tables",
-      "title": "变更表结构"
+      "title": "Alter table structure"
     },
     {
       "source": "duckdb.engine.connectors",
       "target": "otherDatabases",
-      "title": "查询并搬运数据"
+      "title": "Query and transfer data"
     },
     {
       "source": "duckdb.engine.connectors",
       "target": "remoteFiles",
-      "title": "读写外部数据文件"
+      "title": "Read and write external data files"
     },
     {
       "source": "duckdb.engine.durability",
       "target": "duckdb.engine.blocks",
-      "title": "写入并发布检查点"
+      "title": "Write and publish checkpoints"
     },
     {
       "source": "duckdb.engine.durability",
       "target": "duckdb.engine.catalog",
-      "title": "归并与重建模式对象"
+      "title": "Merge and rebuild schema objects"
     },
     {
       "source": "duckdb.engine.durability",
       "target": "duckdb.engine.tables",
-      "title": "归并与重建行数据"
+      "title": "Merge and rebuild row data"
     },
     {
       "source": "duckdb.engine.durability",
       "target": "duckdb.wal",
-      "title": "写入并重放提交"
+      "title": "Write and replay commits"
     },
     {
       "source": "duckdb.engine.lakehouse",
       "target": "duckdb.lakeCatalog",
-      "title": "提交与查询湖仓快照"
+      "title": "Commit and query lakehouse snapshots"
     },
     {
       "source": "duckdb.engine.lakehouse",
       "target": "duckdb.lakeFiles",
-      "title": "写入、读取与清理湖仓文件"
+      "title": "Write, read, and clean up lakehouse files"
     },
     {
       "source": "duckdb.engine.memory",
       "target": "duckdb.tempFiles",
-      "title": "溢写中间数据"
+      "title": "Spill intermediate data"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.catalog",
-      "title": "查找与变更模式对象"
+      "title": "Look up and modify schema objects"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.connectors",
-      "title": "读写外部数据"
+      "title": "Read and write external data"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.lakehouse",
-      "title": "读写湖仓表"
+      "title": "Read and write lakehouse tables"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.memory",
-      "title": "申请内存"
+      "title": "Allocate memory"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.tables",
-      "title": "读取与修改行"
+      "title": "Read and modify rows"
     },
     {
       "source": "duckdb.engine.query",
       "target": "duckdb.engine.transactions",
-      "title": "开始与结束事务"
+      "title": "Begin and end transactions"
     },
     {
       "source": "duckdb.engine.session",
       "target": "duckdb.engine.durability",
-      "title": "还原数据库"
+      "title": "Restore database"
     },
     {
       "source": "duckdb.engine.session",
       "target": "duckdb.engine.query",
-      "title": "交出待执行 SQL"
+      "title": "Hand off SQL for execution"
     },
     {
       "source": "duckdb.engine.tables",
       "target": "duckdb.engine.blocks",
-      "title": "读取与登记数据块"
+      "title": "Read and register data blocks"
     },
     {
       "source": "duckdb.engine.transactions",
       "target": "duckdb.engine.catalog",
-      "title": "生效或撤销模式变更"
+      "title": "Apply or roll back schema changes"
     },
     {
       "source": "duckdb.engine.transactions",
       "target": "duckdb.engine.durability",
-      "title": "持久化提交并触发检查点"
+      "title": "Persist commits and trigger checkpoints"
     },
     {
       "source": "duckdb.engine.transactions",
       "target": "duckdb.engine.tables",
-      "title": "生效或撤销行变更"
+      "title": "Apply or roll back row changes"
     },
     {
       "source": "duckdb.shell",
       "target": "duckdb.engine",
-      "title": "打开数据库并执行 SQL"
+      "title": "Open database and execute SQL"
     },
     {
       "source": "duckdb.shell",
       "target": "duckdb.engine.session",
-      "title": "打开数据库并执行 SQL"
+      "title": "Open database and execute SQL"
     },
     {
       "source": "hostApp",
       "target": "duckdb",
-      "title": "打开数据库并执行 SQL"
+      "title": "Open database and execute SQL"
     },
     {
       "source": "hostApp",
       "target": "duckdb.engine",
-      "title": "打开数据库并执行 SQL"
+      "title": "Open database and execute SQL"
     },
     {
       "source": "hostApp",
       "target": "duckdb.engine.session",
-      "title": "打开数据库并执行 SQL"
+      "title": "Open database and execute SQL"
     }
   ],
   "views": [

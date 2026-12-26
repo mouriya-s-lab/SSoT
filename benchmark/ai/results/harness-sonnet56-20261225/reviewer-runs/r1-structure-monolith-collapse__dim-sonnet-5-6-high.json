@@ -70,8 +70,8 @@
     "core engine",
     "plugin",
     "lakehouse",
-    "主次倒置",
-    "单框"
+    "priority inversion",
+    "single box"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

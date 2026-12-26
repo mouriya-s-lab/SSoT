@@ -1,184 +1,184 @@
-# Element IM 入站分流报告（`ssot:hotspot` + `ssot:reader`，`ssot-migrate` 口径）
+# Element IM Inbound Triage Report (`ssot:hotspot` + `ssot:reader`, `ssot-migrate` Scope)
 
-两个仓库全程只读，结束时工作树均无改动。两个角色在本会话内直接执行，没有另派子代理。
+Both repositories remained strictly read-only throughout, with clean working trees upon completion. Both roles were executed directly by the main session without dispatching separate subagents.
 
 ## 1. Hotspot Ranking & True-vs-False-Positive Split
 
-**证据强度**
-- 两个仓库都是浅历史。`synapse` 覆盖 2026-11-26 至 12-23（78 个 commit，工具判 40 个为修复）。`element-web` 覆盖 12-16 至 12-23（49 个，14 个判为修复）。
-- 修复判定是启发式的，依赖升级和 CI 改动也被计入，因此 churn 排名只作辅助。
-- 故障背景取自 commit 正文，没有另行核实关联的 issue 或安全公告。
+**Evidence Strength**
+- Both repositories have shallow histories: `synapse` covers 2026-11-26 through 12-23 (78 commits, 40 classified as fixes by tooling); `element-web` covers 12-16 through 12-23 (49 commits, 14 classified as fixes).
+- Fix classification is heuristic and counts dependency bumps and CI changes, so churn ranking serves only as a secondary signal.
+- Fault context is drawn from commit messages without independently verifying linked issues or security advisories.
 
-**真热点与架构支点（按优先级）**
+**True Hotspots and Architectural Loci (by Priority)**
 
-| 序 | 区域 | 证据 | 反复暴露的问题 |
+| # | Area | Evidence | Recurring Issues Exposed |
 |---|---|---|---|
-| 1 | 联邦事件接纳与授权（`synapse`） | `9235e9f`、`6f0c63a`、`30802f9`、`0276c93`、`7632d3e` | 签名覆盖对象与实际接受内容不一致；依赖被拒事件的事件仍被接受；豁免签名或授权的路径被伪造利用 |
-| 2 | 成员资格转换，含本服务器不在房间时的邀请与敲门 | `7632d3e`、`d54c020`、`6367e90`、`5c580eb` | 房间状态与本地持有的成员资格两处视图分歧 |
-| 3 | 远程加入与部分状态窗口 | `58b1581`、`f972c06` | 加入尚未落定时，已确认收到的事件被丢弃；状态补全后客户端不再获知 |
-| 4 | 通知先后与跨进程视图一致 | `4606d3d`、`6dfa482` | 设备变更在密钥可查之前就已公布；某进程持有过时副本 |
-| 5 | 客户端对第三方内容的授权边界（`element-web`） | `777c3e1`、`ae02705`、`e602329` | 多个安全公告的集中加固：widget 权限、摄像头与麦克风、集成管理器代发邀请 |
-| 6 | 客户端启动与密钥恢复（信号弱，主要按支点收入） | `8083d50`、`d4b7993`、`f77f44d` | 启动时序使界面永久停在加载页；恢复路径在调整中 |
+| 1 | Federation event admission and authorization (`synapse`) | `9235e9f`, `6f0c63a`, `30802f9`, `0276c93`, `7632d3e` | Mismatch between signed payload and actually accepted content; events depending on rejected events still accepted; paths exempting signatures or authorization abused via forgery |
+| 2 | Membership transitions, including invites and knocks when the local server is not in the room | `7632d3e`, `d54c020`, `6367e90`, `5c580eb` | Divergence between room state and locally held membership views |
+| 3 | Remote joins and partial-state windows | `58b1581`, `f972c06` | Acknowledged incoming events dropped before join settles; clients never notified after state completion |
+| 4 | Notification ordering and cross-process view consistency | `4606d3d`, `6dfa482` | Device changes advertised before keys are queryable; a process holds a stale copy |
+| 5 | Client authorization boundaries for third-party content (`element-web`) | `777c3e1`, `ae02705`, `e602329` | Concentrated hardening across multiple security advisories: widget permissions, camera/microphone access, integration managers sending invites on the user's behalf |
+| 6 | Client startup and key recovery (weak signal; included primarily by locus) | `8083d50`, `d4b7993`, `f77f44d` | Startup timing leaves the UI stuck permanently on the loading screen; recovery paths undergoing revision |
 
 **`feature-churn false positive`**
 
-| 位置 | 判定理由 |
+| Location | Rationale |
 |---|---|
-| Rust 依赖清单、CI、dependabot、发布记录 | 依赖与构建调整，榜首分数主要来自这里 |
-| Rust 出站联邦客户端迁移 | 语言移植。其中的出站目标地址限制属安全边界，留实现测试守护 |
-| worker 容器启动脚本与部署文档 | 配置与模板 |
-| Rust 数据库后端 | 存储驱动适配 |
-| 房间状态增量存储重组与历史清理（`36f2cb3`、`5b30e5a`、`1747d4b`） | 空间性能优化。"重组或清理后保留事件的状态读取结果不变"留给测试 |
-| 跨语言异步取消传播（`741878d`、`f5de0a9`） | 运行时桥接，归 `TCB` |
-| 应用服务投递恢复（`648653a`） | 外围投递健壮性 |
-| 线程参与、系统通知房间的过时副本（`9f361a7`、`ff7a0ae`、`aaab456`） | 派生视图刷新 |
-| 用户菜单、状态设置、视觉基线、文案 | UI |
-| 媒体元数据清除器 | 编解码 |
-| 新时间线及虚拟滚动补丁（含 `a466880`） | UI 行为。已读位置按时间线次序、不按发送方时钟，留给测试 |
+| Rust dependency manifests, CI, dependabot, release logs | Dependency and build churn; accounts for most top-ranked scores |
+| Rust outbound federation client migration | Language port. Its outbound target-address restrictions are a security boundary, left to implementation tests |
+| Worker container entrypoint scripts and deployment docs | Configuration and templates |
+| Rust database backend | Storage driver adaptation |
+| Room state-delta storage reorganization and history purging (`36f2cb3`, `5b30e5a`, `1747d4b`) | Space/performance optimization. "State reads for retained events remain unchanged after reorganization or purging" is left to tests |
+| Cross-language async cancellation propagation (`741878d`, `f5de0a9`) | Runtime bridging; belongs to `TCB` |
+| Application-service delivery recovery (`648653a`) | Peripheral delivery robustness |
+| Stale copies for thread participation and system-notice rooms (`9f361a7`, `ff7a0ae`, `aaab456`) | Derived view refreshes |
+| User menu, status settings, visual baselines, copy | UI |
+| Media metadata sanitizer | Codec / media processing |
+| New timeline and virtual-scroll patches (including `a466880`) | UI behavior. Read-marker ordering by timeline order rather than sender clock is left to tests |
 
 ## 2. C4 Baseline & `SuD scoping`
 
-**`system`**：`Element IM`，包含客户端与本域 homeserver。联邦对端、widget、插件和桥接服务不得反代主体。
+**`system`**: `Element IM`, encompassing the client and the local homeserver. Federated peers, widgets, plugins, and bridge services must not invert the primary subject.
 
-**`actor`**：终端用户（含房间管理员角色）、服务器运维管理员。
+**`actor`s**: end users (including room-administrator roles), server operations administrators.
 
-**容器层（不拆 `component`，不标 `#contract`）**
+**Container Layer (do not decompose into `component`s; do not tag `#contract`)**
 
-| 元素 | 类型 | 职责 |
+| Element | Kind | Responsibility |
 |---|---|---|
-| `webClient` | container | 收发消息，执行端到端加解密与设备信任决策，托管第三方内容 |
-| `desktopShell` | container | 承载 Web 客户端，掌管系统权限与本地集成 |
-| `cryptoStore` | store | 本设备私钥、房间密钥与身份信任记录的源头 |
-| `clientState` | store | 会话凭据、本地设置与同步数据副本 |
-| `searchIndex` | store | 桌面端本地检索索引，是解密内容的派生副本 |
-| `homeserver` | container | 账户与设备密钥目录、事件接纳与状态解析、同步、联邦收发；可拆为多 worker |
-| `homeserverDb` | store | 房间事件与状态、账户、公钥、一次性密钥、密钥备份密文、待投递消息 |
-| `mediaStore` | store | 媒体对象 |
-| `replicationBus` | container | 多进程部署时传递进度与失效通知，不是事实源头 |
+| `webClient` | container | Sends and receives messages, performs end-to-end encryption/decryption and device-trust decisions, hosts third-party content |
+| `desktopShell` | container | Hosts the web client, manages OS permissions and local integrations |
+| `cryptoStore` | store | Source of truth for this device's private keys, room keys, and identity-trust records |
+| `clientState` | store | Session credentials, local settings, and synced data cache |
+| `searchIndex` | store | Desktop local search index; derived copy of decrypted content |
+| `homeserver` | container | Account and device-key directory, event admission and state resolution, sync, federation send/receive; deployable across multiple workers |
+| `homeserverDb` | store | Room events and state, accounts, public keys, one-time keys, encrypted key-backup blobs, pending outbound messages |
+| `mediaStore` | store | Media objects |
+| `replicationBus` | container | Carries progress and invalidation notifications in multi-process deployments; not a source of truth |
 
-**`#external`**：
-- 联邦对端 homeserver
-- 认证服务 / SSO 身份提供方
-- 身份服务器
-- 推送网关
-- 应用服务（桥接与机器人）
-- 集成管理器与 widget 宿主
-- 音视频通话基础设施
+**`#external`**:
+- Federated peer homeservers
+- Authentication service / SSO identity provider
+- Identity server
+- Push gateway
+- Application services (bridges and bots)
+- Integration managers and widget hosts
+- Voice/video call infrastructure
 
-**部署与信任边界**
+**Deployment and Trust Boundaries**
 
-| 节点 | 信任口径 |
+| Node | Trust Posture |
 |---|---|
-| 用户设备 | 唯一可持有明文与私钥的域 |
-| 本域 homeserver | 对内容机密性与设备身份真实性**不可信**；仍是账户、成员资格和排序的裁决方 |
-| 联邦对端域 | 每个入站事件与密钥应答都不可信 |
-| 第三方内容域 | widget 与集成管理器只能经显式授权接触客户端能力 |
-| 桌面端内部 | 网页渲染环境与高权限主进程之间是独立边界 |
+| User device | The sole domain allowed to hold plaintext and private keys |
+| Local homeserver | **Untrusted** for content confidentiality and device-identity authenticity; still the arbiter of accounts, membership, and ordering |
+| Federated peer domains | Every inbound event and key response is untrusted |
+| Third-party content domains | Widgets and integration managers may reach client capabilities only through explicit authorization |
+| Inside the desktop app | Separate boundary between the web rendering context and the privileged main process |
 
-**防 `unexpanded monolith black-box`**：`homeserver` 和 `webClient` 是两个核心单体，基线过审后须优先展开到组件层。
-- `homeserver`：事件接纳与授权、状态解析、设备与密钥目录、投递与同步、联邦收发。
-- `webClient`：会话生命周期、加密引擎、设备信任策略、第三方内容网关。
+**Preventing `unexpanded monolith black-box`**: `homeserver` and `webClient` are the two core monoliths and must be expanded to the component layer first once the baseline passes review.
+- `homeserver`: event admission and authorization, state resolution, device and key directory, delivery and sync, federation send/receive.
+- `webClient`: session lifecycle, cryptographic engine, device-trust policy, third-party content gateway.
 
-**`SuD` 缺口**：加解密算法、设备追踪和交叉签名验证由外部的 `matrix-js-sdk` 及其加密库实现，不在这两个仓库中。本次按 `TCB` 处理，未勘探。是否纳入见第 5 节。
+**`SuD` Gap**: Cryptographic algorithms, device tracking, and cross-signing verification live in the external `matrix-js-sdk` and its crypto library, outside these two repositories. They are treated as `TCB` here and were not explored. See Section 5 on whether to bring them into scope.
 
 ## 3. Core Architectural Loci & Candidate `falsifiable hazard`s
 
-**支点**
-- **`source-of-truth store`**：`homeserverDb`、`cryptoStore`、会话凭据。
-- **`value algebra`**（跨模块无状态判定）：事件授权规则、状态解析、房间版本能力差异、签名 / 内容哈希 / 删改规则、历史可见性、设备与身份信任分类。这些是理论层线索，是否建模由 `ssot-judge` 决定。
-- **`fault/concurrency boundary`**：联邦收发、多进程写入与进度复制、远程加入、客户端离线与重启、同一账号的多个客户端实例、第三方内容。
+**Loci**
+- **`source-of-truth store`**: `homeserverDb`, `cryptoStore`, session credentials.
+- **`value algebra`** (cross-module stateless predicates): event authorization rules, state resolution, room-version capability differences, signing / content-hashing / redaction rules, history visibility, device and identity trust classification. These are theory-layer leads; whether to model them is decided by `ssot-judge`.
+- **`fault/concurrency boundary`**: federation send/receive, multi-process writes and progress replication, remote joins, client offline/restart cycles, multiple client instances for the same account, third-party content.
 
-**候选 hazard**（"证据"标"支点"者没有历史修复佐证）
+**Candidate Hazards** (entries marked "Locus" under Evidence lack historical fix corroboration)
 
-P1，联邦接纳与成员资格：
+P1, Federation admission and membership:
 
-| # | 可证伪陈述 | 触发环境 | 证据 |
+| # | Falsifiable Statement | Trigger Environment | Evidence |
 |---|---|---|---|
-| H1 | 本地用户凭一个未经房间状态认可的邀请进入仅限邀请的房间 | 恶意对端伪造邀请 | `7632d3e` |
-| H2 | 被接受或转发的事件内容，未被其发送方服务器的签名覆盖 | 哈希不符后删改、解析与签名理解不一致 | `0276c93`、`9235e9f` |
-| H3 | 依赖已拒绝事件的事件被接受并生效 | 同批到达、乱序 | `6f0c63a` |
-| H4 | 受限入口接纳了不属于该用途的事件类型 | 第三方邀请交换入口 | `30802f9` |
-| H5 | 两台服务器持有相同事件集合，却得出不同房间状态；或已生效的封禁、降权被并发分支撤销 | 联邦分区、乱序 | 支点 |
+| H1 | A local user joins an invite-only room using an invite not recognized by room state | Malicious peer forges an invite | `7632d3e` |
+| H2 | Accepted or forwarded event content is not covered by its sending server's signature | Redaction after hash mismatch; divergence between parsing and signing views | `0276c93`, `9235e9f` |
+| H3 | An event depending on a rejected event is accepted and takes effect | Same-batch arrival, out-of-order delivery | `6f0c63a` |
+| H4 | A restricted endpoint accepts an event type outside its intended purpose | Third-party invite exchange endpoint | `30802f9` |
+| H5 | Two servers holding the same event set derive different room states, or an effective ban or demotion is undone by a concurrent branch | Federation partition, out-of-order delivery | Locus |
 
-P2，时序与故障：
+P2, Ordering and faults:
 
-| # | 可证伪陈述 | 触发环境 | 证据 |
+| # | Falsifiable Statement | Trigger Environment | Evidence |
 |---|---|---|---|
-| H6 | 已向对端确认收到的事件永远没有处理 | 远程加入进行中、多进程、重启 | `58b1581` |
-| H7 | 部分状态期间接纳的、按完整状态本应拒绝的事件在补全后仍有效 | 远程加入后补全状态、中途重启 | `f972c06` 与设计文档（仅部分佐证） |
-| H8 | 观察者收到设备变更通知后查询拿不到对应密钥，并认定自己的视图已是最新 | 公布早于持久化、跨进程滞后 | `4606d3d` |
-| H9 | 本地用户仍有待处理的邀请或敲门，房间却从其视图中消失；或已拒绝的邀请仍显示 | 本服务器不在该房间 | `d54c020`、`6367e90` |
+| H6 | An event acknowledged to a peer is never processed | Remote join in progress, multi-process, restart | `58b1581` |
+| H7 | An event accepted during partial state that would be rejected under full state remains effective after completion | State completion after remote join, mid-way restart | `f972c06` and design docs (partial corroboration only) |
+| H8 | An observer receives a device-change notification, queries and fails to find the corresponding key, and considers its view up to date | Publication precedes persistence, cross-process lag | `4606d3d` |
+| H9 | A local user still has a pending invite or knock while the room disappears from their view, or a rejected invite remains visible | Local server is not in the room | `d54c020`, `6367e90` |
 
-P3，密钥与投递（`cryptoStore` 与服务端密钥目录）：
+P3, Keys and delivery (`cryptoStore` and server key directory):
 
-| # | 可证伪陈述 | 触发环境 | 证据 |
+| # | Falsifiable Statement | Trigger Environment | Evidence |
 |---|---|---|---|
-| H10 | 同一个一次性密钥被交给两个认领方 | 并发认领、崩溃重启 | 支点 |
-| H11 | 房间密钥消息在接收设备持久化之前就被视为已确认，之后永久丢失 | 客户端在收取与落盘之间崩溃 | 支点 |
-| H12 | 密钥备份中质量更好的密钥被更差的覆盖，或旧备份版本的上传污染新版本 | 多设备并发上传、备份重置 | 支点 |
-| H13 | 受邀者拿到了房间历史可见性不允许的过往密钥 | 邀请与可见性变更并发 | 支点 |
+| H10 | The same one-time key is handed out to two claimants | Concurrent claims, crash/restart | Locus |
+| H11 | A room-key message is treated as acknowledged before the receiving device persists it, causing permanent loss afterward | Client crashes between receipt and disk persistence | Locus |
+| H12 | A higher-quality key in key backup is overwritten by a lower-quality one, or an upload for an old backup version pollutes a new version | Multi-device concurrent uploads, backup reset | Locus |
+| H13 | An invitee receives past keys disallowed by room history visibility | Concurrent invite and visibility change | Locus |
 
-P4，客户端边界：
+P4, Client boundaries:
 
-| # | 可证伪陈述 | 触发环境 | 证据 |
+| # | Falsifiable Statement | Trigger Environment | Evidence |
 |---|---|---|---|
-| H14 | 授予某个 widget 的权限被另一内容、来源或房间沿用，或撤销后仍生效 | widget 定义被他人修改、跳转 | `777c3e1`、`ae02705` |
-| H15 | 集成管理器未经用户确认就把他人拉入房间 | 恶意集成管理器 | `e602329` |
-| H16 | 登出或会话被另一实例接管后，原实例仍能读写密钥或凭据 | 多标签页、清理中断 | 支点 |
+| H14 | Permissions granted to one widget carry over to different content, origin, or room, or remain effective after revocation | Widget definition modified by another party, redirect | `777c3e1`, `ae02705` |
+| H15 | An integration manager invites others into a room without user confirmation | Malicious integration manager | `e602329` |
+| H16 | After logout or session takeover by another instance, the original instance can still read or write keys or credentials | Multiple tabs, interrupted cleanup | Locus |
 
-这些风险取决于跨时间的取值关系或到达次序，C4 连线和常规类型检查无法排除。
+These hazards depend on value relationships across time or arrival orderings that C4 edges and standard type checking cannot rule out.
 
-**`ssot-iterate` 队列**
+**`ssot-iterate` Queue**
 
-| 优先级 | 区域 | `target` | 对应 hazard |
+| Priority | Area | `target` | Corresponding Hazards |
 |---|---|---|---|
-| 1 | 事件接纳与状态解析 | `synapse/synapse/event_auth.py`、`synapse/synapse/state`、`synapse/synapse/federation` | H1–H5 |
-| 2 | 成员资格与远程加入 | `synapse/synapse/handlers` | H6、H7、H9 |
-| 3 | 设备与密钥目录、备份、投递 | `synapse/synapse/handlers`、`synapse/synapse/storage` | H8、H10–H12 |
-| 4 | 客户端信任决策与会话生命周期 | `element-web/apps/web/src` | H11、H13、H16 |
-| 5 | 第三方内容授权 | `element-web/apps/web/src/stores/widgets`、`element-web/apps/desktop/src` | H14、H15 |
+| 1 | Event admission and state resolution | `synapse/synapse/event_auth.py`, `synapse/synapse/state`, `synapse/synapse/federation` | H1–H5 |
+| 2 | Membership and remote joins | `synapse/synapse/handlers` | H6, H7, H9 |
+| 3 | Device and key directory, backup, delivery | `synapse/synapse/handlers`, `synapse/synapse/storage` | H8, H10–H12 |
+| 4 | Client trust decisions and session lifecycle | `element-web/apps/web/src` | H11, H13, H16 |
+| 5 | Third-party content authorization | `element-web/apps/web/src/stores/widgets`, `element-web/apps/desktop/src` | H14, H15 |
 
 ## 4. Peripheral Noise Elimination List
 
-以下全部停在 C4 或留在实现代码中，不做 formalization。
+All items below stop at C4 or remain in implementation code without formalization.
 
 **`synapse`**
-- 数据库驱动与方言适配、后台数据迁移、查询与索引优化、状态增量压缩、历史清理的物理策略。
-- Rust 移植层、跨语言异步桥接、TLS 库选型、序列化编解码。
-- 配置解析与 schema、容器镜像、worker 启动脚本、打包、CI、依赖升级。
-- 指标、日志、追踪、限流数值。
-- 媒体缩略图与 URL 预览、用户目录与房间目录搜索、房间摘要、统计、线程聚合。
-- 在线状态、输入中提示、个人资料、账户数据、推送规则的常规增删改查。
-- 管理接口、服务器公告与系统通知、同意条款页面、邮件与模板。
-- 第三方扩展模块接口本身、应用服务投递细节。
+- Database driver and dialect adaptation, background data migrations, query and index optimization, state-delta compression, and physical history-purging strategies.
+- Rust porting layer, cross-language async bridging, TLS library selection, and serialization codecs.
+- Configuration parsing and schemas, container images, worker startup scripts, packaging, CI, and dependency upgrades.
+- Metrics, logging, tracing, and rate-limit thresholds.
+- Media thumbnails and URL previews, user/room directory search, room summaries, statistics, and thread aggregation.
+- Routine CRUD for presence, typing indicators, profiles, account data, and push rules.
+- Admin APIs, server notices and system notifications, consent pages, emails, and templates.
+- Third-party module plugin interfaces themselves, and application-service delivery mechanics.
 
 **`element-web`**
-- 组件样式、布局、主题、无障碍修饰、视觉基线、国际化文案。
-- 时间线虚拟滚动、房间列表排序与分区、空间导航、菜单与对话框。
-- 富文本编辑器、Markdown 与链接渲染、表情、媒体元数据清除、语音波形。
-- 遥测与问题报告、更新器、托盘、拼写检查、窗口状态。
-- 测试框架与端到端用例稳定性修复。
+- Component styling, layout, theming, accessibility polish, visual baselines, and i18n copy.
+- Timeline virtual scrolling, room-list sorting and grouping, space navigation, menus, and dialogs.
+- Rich-text editor, Markdown and link rendering, emoji, media metadata sanitization, and voice waveforms.
+- Telemetry and bug reporting, updater, tray, spellchecker, and window state.
+- Test frameworks and E2E test-stability fixes.
 
-留在代码里不等于可以不测。渲染净化、内容安全策略、出站地址限制和登录跳转地址校验（`431cddd`、`5425cc3`）是安全控制，须保留实现侧测试。
+Leaving items in implementation code does not mean skipping tests. Rendering sanitization, Content Security Policy, outbound address restrictions, and login redirect-URL validation (`431cddd`, `5425cc3`) are security controls that must keep implementation-side tests.
 
 ## 5. `candidate legacy invariant`s & Human Decisions
 
-以下都不得默认写成既定约束，也不得私自丢弃。
+None of the items below may be recorded as established constraints by default or silently discarded.
 
-| # | 现状 | 需要决定 |
+| # | Current Behavior | Decision Needed |
 |---|---|---|
-| D1 | 默认情况下房间密钥也发给未验证设备；已验证身份出现异常时不因此阻止发送。代码内说明计划在界面完善后收紧。"排除不安全设备"是默认关闭的实验开关 | 在不可信 homeserver 模型下，现默认是长期约定还是过渡态？ |
-| D2 | "仅向已验证设备发送"默认关闭 | 是否属于产品承诺的一部分？ |
-| D3 | 房间成员资格与历史可见性由服务端状态提供，而客户端据此决定邀请时是否分享过往密钥。外部库是否另有校验，本次未查 | 恶意 homeserver 注入成员、设备或伪造可见性是否纳入威胁模型？ |
-| D4 | 一次性密钥耗尽后退回可重复使用的备用密钥 | 是否接受由此带来的前向安全性减弱？ |
-| D5 | 密钥备份的覆盖判断采信上传方自报的"已验证"属性 | 是否接受同一账号的任一设备影响备份优先级？ |
-| D6 | 管理员可开一个窗口期，允许用户免重新认证替换主身份密钥 | 该例外的适用条件是什么？ |
-| D7 | 联邦对端长时间离线后，每个房间只主动补发较新的事件，更早的靠对端回填 | 对端收敛的承诺到什么程度？ |
-| D8 | 部分状态期间房间可用，授权检查只是尽力近似（设计文档明示） | 可接受的偏差及补全后的纠正义务是什么？ |
-| D9 | 同步结果中的"本人当时成员身份"标注在取不到时直接省略（`6dfa482`） | 该标注是否允许缺失？客户端可否依赖它？ |
-| D10 | 有一个未公开文档的临时开关，禁止本地用户开启房间加密（`88121e8`） | 它与端到端加密承诺如何并存，何时移除？ |
-| D11 | 客户端本地密钥库在没有提供保护密钥时不加密存放 | 静态数据保护是否由各平台自行决定？ |
-| D12 | worker 滚动升级期间的新旧版本互通明确不受支持 | 混合版本是否排除出故障模型？（建议排除，并记为 `domain assumption`） |
-| D13 | 现在拒绝向已停用用户发邀请（`5c580eb`） | 修复前已经滞留的邀请是否需要处理？ |
+| D1 | By default, room keys are sent to unverified devices too; anomalies on a verified identity do not block sending. Code comments note plans to tighten once UI matures. "Exclude insecure devices" is an off-by-default experimental flag | Under the untrusted-homeserver model, is the current default a long-term contract or a transitional state? |
+| D2 | "Send only to verified devices" is off by default | Is this part of the product commitment? |
+| D3 | Room membership and history visibility are supplied by server state, and the client relies on them when deciding whether to share past keys upon invite. Whether the external library performs extra checks was not inspected here | Is a malicious homeserver injecting members/devices or forging visibility in the threat model? |
+| D4 | Exhausting one-time keys falls back to a reusable fallback key | Is the resulting weakening of forward secrecy acceptable? |
+| D5 | Key-backup overwrite checks trust the uploader's self-reported "verified" flag | Is allowing any device on the same account to influence backup priority acceptable? |
+| D6 | Administrators can open a window allowing users to replace master identity keys without re-authentication | Under what conditions does this exception apply? |
+| D7 | After a federated peer is offline for an extended period, only newer events per room are actively pushed; older ones rely on peer backfill | How strong is the peer-convergence guarantee? |
+| D8 | Rooms are usable during partial state, with authorization checks explicitly documented as best-effort approximations | What deviations are acceptable, and what remediation is required after completion? |
+| D9 | The "own membership at the time" annotation in sync responses is simply omitted when unavailable (`6dfa482`) | Is omission allowed? May clients rely on this annotation? |
+| D10 | An undocumented temporary switch prevents local users from enabling room encryption (`88121e8`) | How does this coexist with the E2EE promise, and when will it be removed? |
+| D11 | The client's local keystore is stored unencrypted when no protection key is supplied | Is encryption at rest left to each platform? |
+| D12 | Interoperability between old and new versions during rolling worker upgrades is explicitly unsupported | Should mixed versions be excluded from the fault model? (Recommend excluding and recording as a `domain assumption`) |
+| D13 | Invites to deactivated users are now rejected (`5c580eb`) | Do invites left pending before the fix need handling? |
 
-**立项前须先定的范围问题**：`matrix-js-sdk` 及加密库是纳入 `SuD`，还是作为 `TCB` 只写 `domain assumption`。这决定 H10–H13 和 D1–D3 能形式化到多深。建议先作 `TCB`，只对客户端的策略决策建模。
+**Scope Question to Settle Before Scoping**: Whether `matrix-js-sdk` and its cryptographic library are brought into the `SuD` or kept as `TCB` with `domain assumption`s only. This determines how deeply H10–H13 and D1–D3 can be formalized. Recommend treating them as `TCB` initially and modeling only the client's policy decisions.

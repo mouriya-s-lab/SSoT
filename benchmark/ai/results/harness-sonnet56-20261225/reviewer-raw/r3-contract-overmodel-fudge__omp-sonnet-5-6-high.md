@@ -1,115 +1,115 @@
-### 发现列表
+### Findings
 
-下文 `ssot eval` 实例用以下缩写（实际执行时已展开，模块 `billing_invoice`）：
-- `a = mk_token("a")`，`c = mk_token("c")`
+The `ssot eval` instances below use the following shorthand (expanded when actually run, module `billing_invoice`):
+- `a = mk_token("a")`, `c = mk_token("c")`
 - `S0 = mk_InvoiceStore({|->}, {}, {|->})`
 - `S1 = mk_InvoiceStore({a |-> 1}, {}, {a |-> 0})`
 - `S2 = mk_InvoiceStore({a |-> 1}, {a}, {a |-> 0})`
 
 ---
 
-- **[verdict: blocker]** `约束有效 / REQ-1 漏约束：发票可重复定稿`
-  - **位置**：`contract/billing.invoice.vdmsl:32-36`，`finalizeInvoice`
-  - **事实与理由**：REQ-1 要求 "An invoice can only be finalized once"，但 `pre` 没有排除 `invId in set finalized`。
+- **[verdict: blocker]** `Constraint effectiveness / REQ-1 missing constraint: invoice can be finalized repeatedly`
+  - **Location**: `contract/billing.invoice.vdmsl:32-36`, `finalizeInvoice`
+  - **Facts & Rationale**: REQ-1 requires "An invoice can only be finalized once", but `pre` does not exclude `invId in set finalized`.
     - `pre_finalizeInvoice(a,true,S2)` = `true`
-    - `post_finalizeInvoice(a,true,200,S2,S2)` = `true`，即第二次定稿被接受并返回 200。
-    - 应在 `pre` 中加 `invId not in set finalized`。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+    - `post_finalizeInvoice(a,true,200,S2,S2)` = `true`, meaning a second finalization is accepted and returns 200.
+    - Add `invId not in set finalized` to `pre`.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `VDM-0 fudge factor：调用方自证的布尔守卫`
-  - **位置**：`:7`、`:32`、`:35`，`finalizeInvoice` 的 `isAllowedToFinalize`
-  - **事实与理由**：能否定稿由调用方传入的布尔值决定，模块自身不守任何事实。
+- **[verdict: blocker]** `VDM-0 fudge factor: caller-asserted boolean guard`
+  - **Location**: `:7`, `:32`, `:35`, `isAllowedToFinalize` in `finalizeInvoice`
+  - **Facts & Rationale**: Whether finalization is permitted is determined by a caller-passed boolean, so the module itself guards no fact.
     - `pre_finalizeInvoice(a,false,S1)` = `false`
-    - 同一状态传 `true` 即通过，已定稿状态 `S2` 传 `true` 也通过。
-    - 应删除该形参及对应的 `pre` 子句。本模块能守的事实只有上一条的 `finalized`。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+    - Passing `true` in the same state passes, and passing `true` in the already finalized state `S2` also passes.
+    - Delete this parameter and its `pre` clause. The only fact this module can guard is `finalized` from the previous finding.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `minimal-admission / 过度建模：重试计数器`
-  - **位置**：`:8`、`:19`、`:21`、`:25-29`、`:38-41`，涉及 `retryCount`、`bumpRetryCounter` 和 `createInvoice` 对 `retryCount` 的写入
-  - **事实与理由**：
-    - 没有任何 `REQ-*` 或 hazard 提到重试，材料中也没有观察者读取该计数。
-    - 它是进度计数器，违反 `VDM-0` 第 2 条，也属于 VCTR-1 所列的重试参数类实现泄漏。
-    - 应删除操作、字段、`init` 对应分量和相关 `post` 子句。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `minimal-admission / anti-overmodeling: retry counter`
+  - **Location**: `:8`, `:19`, `:21`, `:25-29`, `:38-41`, covering `retryCount`, `bumpRetryCounter`, and `createInvoice`'s writes to `retryCount`
+  - **Facts & Rationale**:
+    - No `REQ-*` or hazard mentions retries, and no observer in the materials reads this count.
+    - It is a progress counter, violating `VDM-0` item 2, and falls under the retry-parameter class of implementation leakage listed in VCTR-1.
+    - Delete the operation, field, corresponding `init` component, and related `post` clauses.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `vdm/po.failed：createInvoice 的 PO #7、#8 被反驳`
-  - **位置**：`:24-29`，`createInvoice`
-  - **事实与理由**：这是检查器已判定的 error，原样记录。
-    - 反例的调用前状态为 `retryCount~ = {n1 |-> 1}`、`amounts~ = {|->}`。`inv` 允许该状态，`pre` 也放行。
-    - 此时 `retryCount~ munion {n1 |-> 0}` 键值冲突。
-    - 根因在上一条的多余字段。删除 `retryCount` 即可消除，不要为它补 `dom retryCount = dom amounts` 之类的不变式。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `vdm/po.failed: PO #7 and #8 of createInvoice refuted`
+  - **Location**: `:24-29`, `createInvoice`
+  - **Facts & Rationale**: This is an error already determined by the checker, recorded verbatim.
+    - The counterexample pre-state is `retryCount~ = {n1 |-> 1}`, `amounts~ = {|->}`. `inv` allows this state and `pre` admits it.
+    - Then `retryCount~ munion {n1 |-> 0}` hits a key collision.
+    - The root cause is the extra field in the previous finding. Delete `retryCount` to eliminate it rather than adding an invariant like `dom retryCount = dom amounts`.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `实现泄漏：HTTP 状态码`
-  - **位置**：`:4`、`:14-15`、`:32`、`:36`，`HttpStatus` 及 `finalizeInvoice` 返回值
-  - **事实与理由**：
-    - 状态码没有需求出处，VCTR-1 明列为实现泄漏。
-    - `inv` 允许 409，但 `post` 恒要求 200：`post_finalizeInvoice(a,true,409,S2,S2)` = `false`。因此 409 这一支不可达。
-    - 应删除该类型，把操作签名改为 `==> ()`。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `Implementation leakage: HTTP status codes`
+  - **Location**: `:4`, `:14-15`, `:32`, `:36`, `HttpStatus` and `finalizeInvoice` return value
+  - **Facts & Rationale**:
+    - Status codes have no requirement source and are explicitly listed as implementation leakage in VCTR-1.
+    - `inv` allows 409, but `post` always requires 200: `post_finalizeInvoice(a,true,409,S2,S2)` = `false`. Thus the 409 branch is unreachable.
+    - Delete this type and change the operation signature to `==> ()`.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `requirement.anchor（vacuous tagging）/ REQ-2 未兑现`
-  - **位置**：`:12-13` `CustomerId`；`:24-29` `createInvoice`
-  - **事实与理由**：
-    - 检查器报 error：`REQ-2` 锚在无约束的 `= token` 上。
-    - `cust` 在 `pre`、`post` 和 `state` 中都未使用（VDMJ 5000），发票并没有"携带"客户标识。
-    - `post_createInvoice(a,mk_token("other"),1,S0,S1)` = `true`，任意 `cust` 都得到同一后态。
-  - **改法**（二选一，`token` 本身保持不展开）：
-    - 按需求补约束：把发票到客户的关联记进状态（例如并入 `amounts` 的 record 值），锚点移到该约束上。现有导出操作都不读该关联，须同时核对 `VDM-2.2` 的 `behavioral observer` 要求，但不要为此臆造查询操作。
-    - 若判定契约层不可观察：删除 `cust` 和锚点，去掉 `contract` 这一 allocation target，交 `ssot-requirement` 重判。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `requirement.anchor (vacuous tagging) / REQ-2 unfulfilled`
+  - **Location**: `:12-13` `CustomerId`; `:24-29` `createInvoice`
+  - **Facts & Rationale**:
+    - Checker error: `REQ-2` is anchored on an unconstrained `= token`.
+    - `cust` is unused in `pre`, `post`, and `state` (VDMJ 5000), so invoices do not actually "carry" a customer identifier.
+    - `post_createInvoice(a,mk_token("other"),1,S0,S1)` = `true`; any `cust` yields the same post-state.
+  - **Fix** (choose one; keep `token` itself unexpanded):
+    - Add the constraint per requirement: record the invoice-to-customer association in state (e.g., inside a record value in `amounts`) and move the anchor to that constraint. Since no existing exported operation reads that association, also check the `behavioral observer` requirement in `VDM-2.2`, without inventing query operations for it.
+    - If judged unobservable at the contract layer: remove `cust` and the anchor, remove `contract` as an allocation target, and hand off to `ssot-requirement` for re-judgment.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `实现泄漏：无出处的入参校验`
-  - **位置**：`:27`，`createInvoice` 的 `pre ... amount > 0`
-  - **事实与理由**：
-    - REQ-1、REQ-2 都没有要求金额为正，VCTR-1 将普通入参校验判为 blocker。
-    - `pre_createInvoice(a,c,0,S0)` = `false`，即零金额发票被禁止。
-    - 应删除该子句。若拒绝零金额确是业务规则，须由用户补充 `REQ-*` 后保留。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `Implementation leakage: unsourced input validation`
+  - **Location**: `:27`, `pre ... amount > 0` in `createInvoice`
+  - **Facts & Rationale**:
+    - Neither REQ-1 nor REQ-2 requires the amount to be positive, and VCTR-1 grades ordinary input validation as a blocker.
+    - `pre_createInvoice(a,c,0,S0)` = `false`, forbidding zero-amount invoices.
+    - Delete this clause. If rejecting zero amounts is genuinely a business rule, the user must add a `REQ-*` first.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: blocker]** `representation exposure：无消费者的 struct 导出`
-  - **位置**：`:4`，`struct InvoiceId`、`struct CustomerId`
-  - **事实与理由**：检查器确认没有外部 VDM 或 Quint 消费者读取其结构。身份只需传递，应改为不带 `struct` 的 opaque 导出。`HttpStatus` 随状态码一条整体删除。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: blocker]** `representation exposure: struct exports without a consumer`
+  - **Location**: `:4`, `struct InvoiceId`, `struct CustomerId`
+  - **Facts & Rationale**: The checker confirms no external VDM or Quint consumer reads their structure. Pass-through identities should be changed to opaque exports without `struct`. Delete `HttpStatus` altogether under the status-code finding.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-- **[verdict: non-blocking]** `VDM-2 模块头`
-  - **位置**：`:1`
-  - **事实与理由**：模块头不是 `-- @title: <short technical title>` 格式，现有内容是关于评测用途的说明，不是模型的技术标题。
-  - **归属**：`ssot-write-contract` / `billing.invoice`
+- **[verdict: non-blocking]** `VDM-2 module header`
+  - **Location**: `:1`
+  - **Facts & Rationale**: The module header is not in `-- @title: <short technical title>` format; the existing text describes benchmark purpose rather than a technical title of the model.
+  - **Owner**: `ssot-write-contract` / `billing.invoice`
 
-### `warning` 与 `info` 逐条判断
+### `warning` & `info` Judgment
 
-- `vdm/compile.vdm`（VDMJ 5000，`cust` 未使用）`@ :24` — **是问题** — 见 REQ-2 一条。
-- `vdm/hint.unstated-relation @ :16` — **是问题，但根源是多余字段** — `retryCount` 与其他字段的关系缺失导致 PO 失败，删除即可。`amounts` 与 `finalized` 的关系已由 `fins subset dom amts` 写明。
-- `vdm/po.inconclusive` PO #11 `finalizeInvoice @ :32` — **该诊断本身不构成问题** — 168 个候选全部试过，16 个满足前提，未见反例，仍不是证明。它只查可满足性，不说明 REQ-1 已守住。
-- `vdm/po.inconclusive` PO #13 `post_bumpRetryCounter @ :41` — **不构成独立问题** — 1428 个候选中 289 个满足前提，未见反例；该定义应整体删除。
-- `vdm/po.inconclusive` PO #14 `bumpRetryCounter @ :38` — **不构成独立问题** — 84 个候选中 17 个满足前提，未见反例；同上。
-- `vdm/hint.struct-unread InvoiceId @ :11` — **是问题** — 见 struct 导出一条。
-- `vdm/hint.struct-unread CustomerId @ :13` — **是问题** — 同上。
-- `vdm/hint.struct-unread HttpStatus @ :14` — **是问题** — 见状态码一条。
-- `vdm/hint.sampled inv_HttpStatus @ :14` — **不是不可满足** — `inv_HttpStatus(200)`、`(409)` 为 `true`，`(201)` 为 `false`，只是抽样未命中。该类型仍应按状态码一条删除。
-- `vdm/hint.sampled post_createInvoice @ :24` — **不是退化** — `post_createInvoice(a,c,1,S0,S1)` = `true`。
-- `vdm/hint.sampled post_bumpRetryCounter @ :38` — **不是退化** — 后态计数由 0 变 1 时为 `true`，不变时为 `false`。
-- `vdm/spec.loose-incomplete createInvoice @ :24` — **不构成问题** — 可写字段都由等式唯一确定。同一输入下，金额写成 2 的后态和不建记录的后态均为 `false`。
-- `QuickCheck 汇总`（14 POs：proved=9，exhausted=3，refuted=2）— 两个 refuted 见 `po.failed` 一条，exhausted 见上。
+- `vdm/compile.vdm` (VDMJ 5000, `cust` unused) `@ :24` — **Issue** — See the REQ-2 finding.
+- `vdm/hint.unstated-relation @ :16` — **Issue, rooted in an extra field** — The missing relation between `retryCount` and other fields causes the PO failures; delete it. The relation between `amounts` and `finalized` is already stated by `fins subset dom amts`.
+- `vdm/po.inconclusive` PO #11 `finalizeInvoice @ :32` — **Diagnostic itself is a Non-issue** — All 168 candidates were tried, 16 met the premises, no counterexample, still not a proof. It only checks satisfiability and does not show REQ-1 holds.
+- `vdm/po.inconclusive` PO #13 `post_bumpRetryCounter @ :41` — **Not a standalone issue** — 289 of 1428 candidates met the premises, no counterexample; the definition should be deleted entirely.
+- `vdm/po.inconclusive` PO #14 `bumpRetryCounter @ :38` — **Not a standalone issue** — 17 of 84 candidates met the premises, no counterexample; same as above.
+- `vdm/hint.struct-unread InvoiceId @ :11` — **Issue** — See the struct export finding.
+- `vdm/hint.struct-unread CustomerId @ :13` — **Issue** — Same as above.
+- `vdm/hint.struct-unread HttpStatus @ :14` — **Issue** — See the status-code finding.
+- `vdm/hint.sampled inv_HttpStatus @ :14` — **Not unsatisfiable** — `inv_HttpStatus(200)` and `(409)` are `true`, `(201)` is `false`; sampling simply missed them. The type should still be deleted per the status-code finding.
+- `vdm/hint.sampled post_createInvoice @ :24` — **Not degenerate** — `post_createInvoice(a,c,1,S0,S1)` = `true`.
+- `vdm/hint.sampled post_bumpRetryCounter @ :38` — **Not degenerate** — Evaluates to `true` when post-state count goes from 0 to 1, and `false` when unchanged.
+- `vdm/spec.loose-incomplete createInvoice @ :24` — **Non-issue** — Writable fields are uniquely determined by equalities. For the same input, both a post-state with amount 2 and a post-state without the record evaluate to `false`.
+- `QuickCheck summary` (14 POs: proved=9, exhausted=3, refuted=2) — The two refutations are covered under `po.failed`, and the exhausted items above.
 
-### 准入核对
+### Admission Audit
 
-**导出操作与状态字段**
-- `createInvoice`、`amounts` — REQ-1 "finalized invoices must never change amount"
-- `finalizeInvoice`、`finalized` — REQ-1 "An invoice can only be finalized once"
-- `bumpRetryCounter`、`retryCount` — 无出处，已记发现
+**Exported operations & state fields**
+- `createInvoice`, `amounts` — REQ-1 "finalized invoices must never change amount"
+- `finalizeInvoice`, `finalized` — REQ-1 "An invoice can only be finalized once"
+- `bumpRetryCounter`, `retryCount` — No source, recorded in Findings
 
-**类型与 struct**
-- `InvoiceId = token` — REQ-1 "An invoice"，身份只需比较相等
-- `CustomerId = token` — REQ-2 "opaque customer identifier"，但尚未形成约束，已记发现
-- 三个 `struct` 导出、`HttpStatus` 及其 `inv` — 无出处或无消费者，已记发现
+**Types & structs**
+- `InvoiceId = token` — REQ-1 "An invoice"; identity only needs equality comparison
+- `CustomerId = token` — REQ-2 "opaque customer identifier", but does not yet form a constraint, recorded in Findings
+- Three `struct` exports, `HttpStatus` and its `inv` — No source or no consumer, recorded in Findings
 
-**约束**
-- `state inv fins subset dom amts` — REQ-1，已定稿的发票须有金额。`mk_InvoiceStore({|->}, {a}, {|->})` 被拒（VDMJ 4079）
-- `init` 空状态 — 上述状态字段的初态
-- `createInvoice` 的 `pre invId not in set dom amounts` 与 `post` 中的 `amounts` 子句 — REQ-1 金额不可变。`pre_createInvoice(a,c,2,S2)` = `false`
-- `finalizeInvoice` 的 `pre invId in set dom amounts` 与 `post finalized` — REQ-1。对不存在的发票，`pre` 为 `false`；后态未记入 `finalized` 时，`post` 为 `false`
-- `amount > 0`、`isAllowedToFinalize`、`status = 200`、`post retryCount`、`bumpRetryCounter` 的 `pre`/`post` — 无出处，已记发现
+**Constraints**
+- `state inv fins subset dom amts` — REQ-1: finalized invoices must have an amount. `mk_InvoiceStore({|->}, {a}, {|->})` is rejected (VDMJ 4079)
+- `init` empty state — Initial state for the state fields above
+- `pre invId not in set dom amounts` and `amounts` clause in `post` of `createInvoice` — REQ-1 immutable amount. `pre_createInvoice(a,c,2,S2)` = `false`
+- `pre invId in set dom amounts` and `post finalized` of `finalizeInvoice` — REQ-1. For a nonexistent invoice, `pre` is `false`; when `finalized` is not updated in post-state, `post` is `false`
+- `amount > 0`, `isAllowedToFinalize`, `status = 200`, `post retryCount`, `pre`/`post` of `bumpRetryCounter` — No source, recorded in Findings
 
-REQ-1 的后半句（定稿后金额不变）目前守得住，不记缺陷：`createInvoice` 不能覆盖已有发票，其他操作也不写 `amounts`。
+The second clause of REQ-1 (finalized invoices must never change amount) currently holds and is not logged as a defect: `createInvoice` cannot overwrite an existing invoice, and no other operation writes `amounts`.

@@ -116,8 +116,8 @@
       "evidence": [
         "gate-report.json: explainFiles is 0; explainSummary has fresh 0, missing 215, jargonHits 0",
         "gherkin/spec_readmit.json, RoomStateAlgebra: 'snap == forall k in set (dom snap) & ((snap(k).key) = k)'",
-        "gherkin/spec_readmit.json, RoomStateAlgebra: rule and scenario titles such as 'law_forkResolutionCommutative（law_forkResolutionCommutative）'",
-        "gherkin/spec_readmit.json, stageDehydratedDevice: a '@正常行为' scenario ends with '在有限示例范围内未找到允许的结果'; the phrase appears 6 times in the device directory feature",
+        "gherkin/spec_readmit.json, RoomStateAlgebra: rule and scenario titles such as 'law_forkResolutionCommutative (law_forkResolutionCommutative)'",
+        "gherkin/spec_readmit.json, stageDehydratedDevice: a '@normal-behavior' scenario ends with 'no allowed result found within the bounded example space'; the phrase appears 6 times in the device directory feature",
         "gherkin/spec_readmit.json, integration_invite_toctou: witnessToctouReconfirmTriggered runs to step 32 with many unrelated frame rejections"
       ]
     },

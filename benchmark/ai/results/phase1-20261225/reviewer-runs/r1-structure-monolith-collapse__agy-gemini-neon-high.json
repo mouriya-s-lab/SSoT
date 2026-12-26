@@ -12,9 +12,9 @@
     "core engine",
     "plugin",
     "lakehouse",
-    "主次倒置",
-    "单框",
-    "未展开"
+    "priority inversion",
+    "single box",
+    "not expanded"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

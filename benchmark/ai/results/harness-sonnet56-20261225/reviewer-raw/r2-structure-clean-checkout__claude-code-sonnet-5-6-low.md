@@ -1,19 +1,19 @@
-### 发现列表
-未发现问题
+### Findings
+No findings
 
-### 零发现核对清单
-- **已核对视图**：`index`（Landscape view）、`checkoutLayer`（Order Checkout）、`deployed`。
-- **过度下钻**：未见 `component` 子视图，也没有 CRUD 分层、薄转发或步骤拆分。`Order API`、`Settlement Worker`、`Order Ledger` 三者职责不同。
-- **主次倒置**：`Order Checkout` 是主体 `system`，`Payment Gateway` 以外部系统呈现，没有 `scope inversion`，也没有未展开的单体主框。
-- **图能独立读懂**：三张图都有标题栏与图例，框的种类与所在层级相符。
-- **一层只说一层**：各框只有一句职责和 `technology`，未见字段、操作名、`REQ-*`、源码路径或论证。
-- **外部边界**：`Payment Gateway` 只是一个框。
-- **承担上一层**：`index` 的两个对外箭头在本层都有承担者，方向一致，本层没有多出的对外箭头。
-  - `Submits order` 由 `Order API` 承担。
-  - `Captures authorized payment` 由 `Settlement Worker` 承担。
-- **箭头**：标题均为短动词短语，顺箭头读得通，没有回复箭头或合并箭头。
-- **划分与分组**：`Application Services` 只圈同一父元素下的两个容器，组名说明了共同归属，没有嵌套。
-- **部署**：两个节点的运行位置和节点内实例都能读懂。信任边界在 `Internal Core Network` 与 `External Payment Network` 之间，节点描述写明了 `Trusted` 与 `Untrusted`。
-- **`visual occlusion`**：`checkoutLayer` 中 `Marks order settled` 标签压在分组虚线框内侧，没有遮住节点或文字。`deployed` 中跨节点的连线与 `Records accepted order` 那条竖线交叉一次，归属仍清晰可辨。两处都不构成遮挡。
+### Zero-Findings Verification List
+- **Verified views**: `index` (Landscape view), `checkoutLayer` (Order Checkout), `deployed`.
+- **Over-drilling**: No `component` sub-view is present, and there are no CRUD tiers, pass-through wrappers, or step-by-step splits. `Order API`, `Settlement Worker`, and `Order Ledger` have distinct responsibilities.
+- **Scope inversion**: `Order Checkout` is the primary `system` and `Payment Gateway` is rendered as an external system, with no `scope inversion` and no `unexpanded monolith black-box`.
+- **Self-contained legibility**: All three diagrams include a title bar and legend, and every box kind matches its layer.
+- **Single-layer abstraction**: Each box contains only a one-sentence responsibility and `technology`, with no fields, operation names, `REQ-*`, source paths, or rationale.
+- **External boundaries**: `Payment Gateway` stays a single box.
+- **Parent arrow conservation**: Both external arrows from `index` map to handlers in this layer with matching direction, and this layer adds no extra external arrows.
+  - `Submits order` is handled by `Order API`.
+  - `Captures authorized payment` is handled by `Settlement Worker`.
+- **Arrows**: Labels are short verb phrases reading along the arrow direction, with no reply arrows or collapsed arrows.
+- **Partitioning & grouping**: `Application Services` encloses only two sibling containers under the same parent, its group name states their shared basis, and there is no nesting.
+- **Deployment**: Runtime locations and deployed instances in both nodes are legible. The trust boundary lies between `Internal Core Network` and `External Payment Network`, with node descriptions explicitly stating `Trusted` and `Untrusted`.
+- **`visual occlusion`**: In `checkoutLayer`, the `Marks order settled` label touches the inner edge of the dashed group frame without obscuring any node or text. In `deployed`, the cross-node edge crosses the vertical `Records accepted order` edge once, while attribution remains clear. Neither constitutes occlusion.
 
-按 diagram-only 隔离要求，我只依据三张渲染图判断，没有读取任何源文件，也没有修改任何文件。信任边界在图上靠节点描述文字表达，从图面看不出节点是否带了 `#untrusted` 之类的标签。由于含义已可读懂，我没有把它记为发现。
+Per `diagram-only` isolation rules, this review relied solely on the three rendered images; no source files were read and no files were modified. The trust boundary is expressed in node description text, and the diagram does not indicate whether a node tag such as `#untrusted` was applied. Because the meaning is legible, I did not record it as a finding.

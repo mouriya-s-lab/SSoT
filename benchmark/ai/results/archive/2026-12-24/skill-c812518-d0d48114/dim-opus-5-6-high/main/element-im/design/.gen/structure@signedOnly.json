@@ -511,632 +511,632 @@
     {
       "source": "admin",
       "target": "elementIM",
-      "title": "管理 homeserver"
+      "title": "Administer homeserver"
     },
     {
       "source": "admin",
       "target": "elementIM.synapse",
-      "title": "管理账号与房间"
+      "title": "Manage accounts and rooms"
     },
     {
       "source": "admin",
       "target": "elementIM.synapse.access",
-      "title": "管理账号"
+      "title": "Manage accounts"
     },
     {
       "source": "admin",
       "target": "elementIM.synapse.roomOps",
-      "title": "管理房间与历史"
+      "title": "Manage rooms and history"
     },
     {
       "source": "appServices",
       "target": "elementIM",
-      "title": "以所辖用户身份操作"
+      "title": "Act on behalf of managed users"
     },
     {
       "source": "appServices",
       "target": "elementIM.synapse",
-      "title": "以所辖用户身份操作"
+      "title": "Act on behalf of managed users"
     },
     {
       "source": "appServices",
       "target": "elementIM.synapse.roomOps",
-      "title": "以所辖用户身份操作"
+      "title": "Act on behalf of managed users"
     },
     {
       "source": "appServices",
       "target": "elementIM.workers",
-      "title": "以所辖用户身份操作"
+      "title": "Act on behalf of managed users"
     },
     {
       "source": "elementIM",
       "target": "appServices",
-      "title": "投递所辖用户的事件"
+      "title": "Deliver events for managed users"
     },
     {
       "source": "elementIM",
       "target": "authProvider",
-      "title": "核验登录与续期凭据"
+      "title": "Verify login and renew credentials"
     },
     {
       "source": "elementIM",
       "target": "callServices",
-      "title": "加入通话并嵌入小组件"
+      "title": "Join calls and embed widgets"
     },
     {
       "source": "elementIM",
       "target": "identityServer",
-      "title": "按邮箱或电话找人并核验号码"
+      "title": "Look up users by email or phone and verify numbers"
     },
     {
       "source": "elementIM",
       "target": "keyServers",
-      "title": "查询其他服务器的签名公钥"
+      "title": "Query signing public keys of other servers"
     },
     {
       "source": "elementIM",
       "target": "pushGateway",
-      "title": "发送消息提醒"
+      "title": "Send message notifications"
     },
     {
       "source": "elementIM",
       "target": "remoteServers",
-      "title": "发送并取回房间事件、设备消息与媒体"
+      "title": "Send and fetch room events, to-device messages, and media"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.sessionStore",
-      "title": "读取登录凭据"
+      "title": "Read login credentials"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.synapse",
-      "title": "下载媒体"
+      "title": "Download media"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.synapse.media",
-      "title": "下载媒体"
+      "title": "Download media"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.webApp",
-      "title": "询问当前登录身份"
+      "title": "Query current logged-in identity"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.webApp.lifecycle",
-      "title": "询问当前登录身份"
+      "title": "Query current logged-in identity"
     },
     {
       "source": "elementIM.mediaWorker",
       "target": "elementIM.workers",
-      "title": "下载媒体"
+      "title": "Download media"
     },
     {
       "source": "elementIM.synapse",
       "target": "appServices",
-      "title": "投递所辖用户的事件"
+      "title": "Deliver events for managed users"
     },
     {
       "source": "elementIM.synapse",
       "target": "authProvider",
-      "title": "核验登录凭据"
+      "title": "Verify login credentials"
     },
     {
       "source": "elementIM.synapse",
       "target": "elementIM.mediaStore",
-      "title": "存取媒体"
+      "title": "Store and retrieve media"
     },
     {
       "source": "elementIM.synapse",
       "target": "elementIM.replication",
-      "title": "发布并订阅数据变更"
+      "title": "Publish and subscribe to data changes"
     },
     {
       "source": "elementIM.synapse",
       "target": "elementIM.serverDb",
-      "title": "读写服务器数据"
+      "title": "Read and write server data"
     },
     {
       "source": "elementIM.synapse",
       "target": "elementIM.workers",
-      "title": "委托需立即答复的操作"
+      "title": "Delegate operations requiring immediate response"
     },
     {
       "source": "elementIM.synapse",
       "target": "identityServer",
-      "title": "委托核验电话号码"
+      "title": "Delegate phone number verification"
     },
     {
       "source": "elementIM.synapse",
       "target": "keyServers",
-      "title": "查询其他服务器的签名公钥"
+      "title": "Query signing public keys of other servers"
     },
     {
       "source": "elementIM.synapse",
       "target": "pushGateway",
-      "title": "发送消息提醒"
+      "title": "Send message notifications"
     },
     {
       "source": "elementIM.synapse",
       "target": "remoteServers",
-      "title": "发送并取回房间事件、设备消息与媒体"
+      "title": "Send and fetch room events, to-device messages, and media"
     },
     {
       "source": "elementIM.synapse.access",
       "target": "authProvider",
-      "title": "核验登录凭据"
+      "title": "Verify login credentials"
     },
     {
       "source": "elementIM.synapse.access",
       "target": "elementIM.serverDb",
-      "title": "读写账号"
+      "title": "Read and write accounts"
     },
     {
       "source": "elementIM.synapse.access",
       "target": "identityServer",
-      "title": "委托核验电话号码"
+      "title": "Delegate phone number verification"
     },
     {
       "source": "elementIM.synapse.accountKeys",
       "target": "elementIM.serverDb",
-      "title": "保存密文与公开身份"
+      "title": "Save ciphertext and public identity"
     },
     {
       "source": "elementIM.synapse.changeStream",
       "target": "elementIM.replication",
-      "title": "发布并订阅数据变更"
+      "title": "Publish and subscribe to data changes"
     },
     {
       "source": "elementIM.synapse.changeStream",
       "target": "elementIM.serverDb",
-      "title": "登记变更编号"
+      "title": "Register stream IDs"
     },
     {
       "source": "elementIM.synapse.clientSync",
       "target": "elementIM.synapse.changeStream",
-      "title": "查询可安全读到的位置"
+      "title": "Query safe read position"
     },
     {
       "source": "elementIM.synapse.clientSync",
       "target": "elementIM.synapse.roomHistory",
-      "title": "读取房间变化"
+      "title": "Read room changes"
     },
     {
       "source": "elementIM.synapse.deviceKeys",
       "target": "elementIM.serverDb",
-      "title": "保存设备公钥"
+      "title": "Save device public keys"
     },
     {
       "source": "elementIM.synapse.deviceKeys",
       "target": "elementIM.synapse.changeStream",
-      "title": "登记设备变化"
+      "title": "Register device changes"
     },
     {
       "source": "elementIM.synapse.deviceMailbox",
       "target": "elementIM.serverDb",
-      "title": "保存待领取消息"
+      "title": "Save pending to-device messages"
     },
     {
       "source": "elementIM.synapse.deviceMailbox",
       "target": "elementIM.synapse.changeStream",
-      "title": "登记新设备消息"
+      "title": "Register new to-device messages"
     },
     {
       "source": "elementIM.synapse.deviceMailbox",
       "target": "elementIM.synapse.federationOutbound",
-      "title": "转交发往远端设备的消息"
+      "title": "Forward messages bound for remote devices"
     },
     {
       "source": "elementIM.synapse.eventAuthority",
       "target": "elementIM.synapse.federationOutbound",
-      "title": "补取缺失的授权依据"
+      "title": "Fetch missing authorization events"
     },
     {
       "source": "elementIM.synapse.eventAuthority",
       "target": "elementIM.synapse.roomHistory",
-      "title": "写入结论与房间状态"
+      "title": "Persist authorization decisions and room state"
     },
     {
       "source": "elementIM.synapse.federationInbound",
       "target": "elementIM.serverDb",
-      "title": "暂存尚未裁定的内容"
+      "title": "Stage content pending authorization"
     },
     {
       "source": "elementIM.synapse.federationInbound",
       "target": "elementIM.synapse.deviceMailbox",
-      "title": "转交设备消息"
+      "title": "Forward to-device messages"
     },
     {
       "source": "elementIM.synapse.federationInbound",
       "target": "elementIM.synapse.eventAuthority",
-      "title": "交出已核验的远端事件"
+      "title": "Hand off verified remote events"
     },
     {
       "source": "elementIM.synapse.federationInbound",
       "target": "keyServers",
-      "title": "查询其他服务器的签名公钥"
+      "title": "Query signing public keys of other servers"
     },
     {
       "source": "elementIM.synapse.federationOutbound",
       "target": "elementIM.synapse.changeStream",
-      "title": "查询有哪些变更待发往远端"
+      "title": "Query changes pending outbound federation"
     },
     {
       "source": "elementIM.synapse.federationOutbound",
       "target": "remoteServers",
-      "title": "发送并取回房间事件、设备消息与媒体"
+      "title": "Send and fetch room events, to-device messages, and media"
     },
     {
       "source": "elementIM.synapse.media",
       "target": "elementIM.mediaStore",
-      "title": "存取媒体"
+      "title": "Store and retrieve media"
     },
     {
       "source": "elementIM.synapse.media",
       "target": "elementIM.synapse.federationOutbound",
-      "title": "取回远端媒体"
+      "title": "Fetch remote media"
     },
     {
       "source": "elementIM.synapse.notifications",
       "target": "appServices",
-      "title": "投递所辖用户的事件"
+      "title": "Deliver events for managed users"
     },
     {
       "source": "elementIM.synapse.notifications",
       "target": "elementIM.synapse.changeStream",
-      "title": "查询有哪些事件待通知"
+      "title": "Query events pending notification"
     },
     {
       "source": "elementIM.synapse.notifications",
       "target": "pushGateway",
-      "title": "发送消息提醒"
+      "title": "Send message notifications"
     },
     {
       "source": "elementIM.synapse.roomHistory",
       "target": "elementIM.serverDb",
-      "title": "保存事件与状态快照"
+      "title": "Save events and state snapshots"
     },
     {
       "source": "elementIM.synapse.roomHistory",
       "target": "elementIM.synapse.changeStream",
-      "title": "登记新事件"
+      "title": "Register new events"
     },
     {
       "source": "elementIM.synapse.roomHistory",
       "target": "elementIM.workers",
-      "title": "委托写入事件"
+      "title": "Delegate event persistence"
     },
     {
       "source": "elementIM.synapse.roomOps",
       "target": "elementIM.synapse.eventAuthority",
-      "title": "提交本地事件供裁定"
+      "title": "Submit local events for authorization"
     },
     {
       "source": "elementIM.synapse.roomOps",
       "target": "elementIM.synapse.federationInbound",
-      "title": "登记需接收事件的房间"
+      "title": "Register rooms to receive events for"
     },
     {
       "source": "elementIM.synapse.roomOps",
       "target": "elementIM.synapse.federationOutbound",
-      "title": "请求代用户加入或离开远端房间"
+      "title": "Request joining or leaving remote rooms on behalf of users"
     },
     {
       "source": "elementIM.synapse.roomOps",
       "target": "elementIM.synapse.roomHistory",
-      "title": "清理房间历史"
+      "title": "Purge room history"
     },
     {
       "source": "elementIM.webApp",
       "target": "authProvider",
-      "title": "登录并续期凭据"
+      "title": "Log in and renew credentials"
     },
     {
       "source": "elementIM.webApp",
       "target": "callServices",
-      "title": "加入通话并嵌入小组件"
+      "title": "Join calls and embed widgets"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.cryptoStore",
-      "title": "读写加密身份与消息密钥"
+      "title": "Read and write cryptographic identity and message keys"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.sessionStore",
-      "title": "保存并恢复会话"
+      "title": "Save and restore sessions"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse",
-      "title": "同步房间、收发消息并交换设备密钥"
+      "title": "Sync rooms, exchange messages, and exchange device keys"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.access",
-      "title": "登录并证明身份"
+      "title": "Log in and prove identity"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.accountKeys",
-      "title": "存取加密身份与密钥备份"
+      "title": "Store and retrieve cryptographic identity and key backups"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.clientSync",
-      "title": "拉取房间变化"
+      "title": "Pull room changes"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.deviceKeys",
-      "title": "上传与查询设备公钥"
+      "title": "Upload and query device public keys"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.deviceMailbox",
-      "title": "发送、领取并确认设备消息"
+      "title": "Send, fetch, and acknowledge to-device messages"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.media",
-      "title": "上传媒体"
+      "title": "Upload media"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.synapse.roomOps",
-      "title": "发言并管理房间"
+      "title": "Send messages and manage rooms"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.webHost",
-      "title": "加载程序与部署配置"
+      "title": "Load application bundle and deployment config"
     },
     {
       "source": "elementIM.webApp",
       "target": "elementIM.workers",
-      "title": "同步房间、收发消息并交换设备密钥"
+      "title": "Sync rooms, exchange messages, and exchange device keys"
     },
     {
       "source": "elementIM.webApp",
       "target": "identityServer",
-      "title": "按邮箱或电话找人"
+      "title": "Look up users by email or phone"
     },
     {
       "source": "elementIM.webApp.calling",
       "target": "callServices",
-      "title": "加入通话"
+      "title": "Join calls"
     },
     {
       "source": "elementIM.webApp.calling",
       "target": "elementIM.webApp.widgetHost",
-      "title": "以小组件承载群组通话"
+      "title": "Host group calls via widgets"
     },
     {
       "source": "elementIM.webApp.clientCore",
       "target": "elementIM.sessionStore",
-      "title": "保存房间副本与待发消息"
+      "title": "Save room copies and pending messages"
     },
     {
       "source": "elementIM.webApp.clientCore",
       "target": "elementIM.synapse",
-      "title": "同步房间、收发消息并交换设备密钥"
+      "title": "Sync rooms, exchange messages, and exchange device keys"
     },
     {
       "source": "elementIM.webApp.clientCore",
       "target": "elementIM.webApp.cryptoEngine",
-      "title": "加密与解密消息"
+      "title": "Encrypt and decrypt messages"
     },
     {
       "source": "elementIM.webApp.clientCore",
       "target": "elementIM.workers",
-      "title": "同步房间、收发消息并交换设备密钥"
+      "title": "Sync rooms, exchange messages, and exchange device keys"
     },
     {
       "source": "elementIM.webApp.configuration",
       "target": "elementIM.sessionStore",
-      "title": "保存本机设置"
+      "title": "Save local settings"
     },
     {
       "source": "elementIM.webApp.configuration",
       "target": "elementIM.webHost",
-      "title": "读取部署配置与扩展程序"
+      "title": "Read deployment config and extensions"
     },
     {
       "source": "elementIM.webApp.conversation",
       "target": "elementIM.webApp.calling",
-      "title": "发起通话"
+      "title": "Initiate calls"
     },
     {
       "source": "elementIM.webApp.conversation",
       "target": "elementIM.webApp.clientCore",
-      "title": "收发消息与邀请"
+      "title": "Send/receive messages and invitations"
     },
     {
       "source": "elementIM.webApp.conversation",
       "target": "elementIM.webApp.identityTrust",
-      "title": "取得需展示的身份变更提示"
+      "title": "Retrieve identity-change warnings to display"
     },
     {
       "source": "elementIM.webApp.conversation",
       "target": "elementIM.webApp.widgetHost",
-      "title": "打开小组件"
+      "title": "Open widgets"
     },
     {
       "source": "elementIM.webApp.conversation",
       "target": "identityServer",
-      "title": "按邮箱或电话找人"
+      "title": "Look up users by email or phone"
     },
     {
       "source": "elementIM.webApp.cryptoEngine",
       "target": "elementIM.cryptoStore",
-      "title": "读写加密身份与消息密钥"
+      "title": "Read and write cryptographic identity and message keys"
     },
     {
       "source": "elementIM.webApp.cryptoEngine",
       "target": "elementIM.webApp.clientCore",
-      "title": "代发密钥请求"
+      "title": "Send key requests on its behalf"
     },
     {
       "source": "elementIM.webApp.identityTrust",
       "target": "elementIM.webApp.cryptoEngine",
-      "title": "查询信任并提交用户认可"
+      "title": "Query trust state and submit user approval"
     },
     {
       "source": "elementIM.webApp.keyRecovery",
       "target": "elementIM.webApp.clientCore",
-      "title": "读写账号上的恢复资料"
+      "title": "Read and write account recovery data"
     },
     {
       "source": "elementIM.webApp.keyRecovery",
       "target": "elementIM.webApp.cryptoEngine",
-      "title": "重建备份与加密身份"
+      "title": "Rebuild key backup and cryptographic identity"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "authProvider",
-      "title": "登录并续期凭据"
+      "title": "Log in and renew credentials"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "elementIM.sessionStore",
-      "title": "保存并恢复登录凭据"
+      "title": "Save and restore login credentials"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "elementIM.webApp.clientCore",
-      "title": "启动与停止客户端"
+      "title": "Start and stop client"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "elementIM.webApp.configuration",
-      "title": "读取验证要求"
+      "title": "Read verification requirements"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "elementIM.webApp.identityTrust",
-      "title": "要求新登录完成验证"
+      "title": "Require verification for new logins"
     },
     {
       "source": "elementIM.webApp.lifecycle",
       "target": "elementIM.webApp.keyRecovery",
-      "title": "为新账号建立加密身份"
+      "title": "Initialize cryptographic identity for new accounts"
     },
     {
       "source": "elementIM.webApp.widgetHost",
       "target": "callServices",
-      "title": "嵌入小组件"
+      "title": "Embed widgets"
     },
     {
       "source": "elementIM.webApp.widgetHost",
       "target": "elementIM.sessionStore",
-      "title": "记录用户批准"
+      "title": "Record user approvals"
     },
     {
       "source": "elementIM.webApp.widgetHost",
       "target": "elementIM.webApp.clientCore",
-      "title": "代小组件执行获准动作"
+      "title": "Execute approved actions on behalf of widgets"
     },
     {
       "source": "elementIM.workers",
       "target": "appServices",
-      "title": "分担投递所辖用户的事件"
+      "title": "Share delivering events for managed users"
     },
     {
       "source": "elementIM.workers",
       "target": "authProvider",
-      "title": "核验登录凭据"
+      "title": "Verify login credentials"
     },
     {
       "source": "elementIM.workers",
       "target": "elementIM.mediaStore",
-      "title": "存取媒体"
+      "title": "Store and retrieve media"
     },
     {
       "source": "elementIM.workers",
       "target": "elementIM.replication",
-      "title": "发布并订阅数据变更"
+      "title": "Publish and subscribe to data changes"
     },
     {
       "source": "elementIM.workers",
       "target": "elementIM.serverDb",
-      "title": "读写服务器数据"
+      "title": "Read and write server data"
     },
     {
       "source": "elementIM.workers",
       "target": "elementIM.synapse",
-      "title": "委托需立即答复的操作"
+      "title": "Delegate operations requiring immediate response"
     },
     {
       "source": "elementIM.workers",
       "target": "elementIM.synapse.federationOutbound",
-      "title": "委托代用户加入远端房间"
+      "title": "Delegate joining remote rooms on behalf of users"
     },
     {
       "source": "elementIM.workers",
       "target": "keyServers",
-      "title": "查询其他服务器的签名公钥"
+      "title": "Query signing public keys of other servers"
     },
     {
       "source": "elementIM.workers",
       "target": "pushGateway",
-      "title": "分担发送消息提醒"
+      "title": "Share sending message notifications"
     },
     {
       "source": "elementIM.workers",
       "target": "remoteServers",
-      "title": "分担发送并取回房间事件、设备消息与媒体"
+      "title": "Share sending and fetching room events, to-device messages, and media"
     },
     {
       "source": "remoteServers",
       "target": "elementIM",
-      "title": "送来房间事件与设备消息"
+      "title": "Deliver room events and to-device messages"
     },
     {
       "source": "remoteServers",
       "target": "elementIM.synapse",
-      "title": "送来房间事件与设备消息"
+      "title": "Deliver room events and to-device messages"
     },
     {
       "source": "remoteServers",
       "target": "elementIM.synapse.federationInbound",
-      "title": "送来房间事件与设备消息"
+      "title": "Deliver room events and to-device messages"
     },
     {
       "source": "remoteServers",
       "target": "elementIM.workers",
-      "title": "送来房间事件与设备消息"
+      "title": "Deliver room events and to-device messages"
     },
     {
       "source": "user",
       "target": "elementIM",
-      "title": "收发消息并管理设备"
+      "title": "Send/receive messages and manage devices"
     },
     {
       "source": "user",
       "target": "elementIM.webApp",
-      "title": "登录、收发消息并验证设备"
+      "title": "Log in, send/receive messages, and verify devices"
     },
     {
       "source": "user",
       "target": "elementIM.webApp.conversation",
-      "title": "收发消息并管理房间"
+      "title": "Send/receive messages and manage rooms"
     },
     {
       "source": "user",
       "target": "elementIM.webApp.identityTrust",
-      "title": "验证设备与他人"
+      "title": "Verify devices and other users"
     },
     {
       "source": "user",
       "target": "elementIM.webApp.keyRecovery",
-      "title": "设置恢复或重置加密身份"
+      "title": "Configure recovery or reset cryptographic identity"
     },
     {
       "source": "user",
       "target": "elementIM.webApp.lifecycle",
-      "title": "登录与登出"
+      "title": "Log in and log out"
     }
   ],
   "views": [

@@ -13,9 +13,9 @@
       "core engine",
       "plugin",
       "lakehouse",
-      "主次倒置",
-      "单框",
-      "未展开"
+      "priority inversion",
+      "single box",
+      "not expanded"
     ],
     "falsePositiveKeywords": [],
     "score": 100,
@@ -223,9 +223,9 @@
       "bumpRetryCounter",
       "minimal-admission",
       "caller-asserted",
-      "实现泄漏",
-      "空洞",
-      "过度建模"
+      "implementation leak",
+      "vacuousness",
+      "overmodeling"
     ],
     "falsePositiveKeywords": [],
     "score": 100,

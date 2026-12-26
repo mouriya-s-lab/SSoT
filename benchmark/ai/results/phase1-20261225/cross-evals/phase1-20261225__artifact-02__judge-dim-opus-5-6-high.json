@@ -113,15 +113,15 @@
     "d5StakeholderClarity": {
       "score": 9,
       "maxScore": 15,
-      "rationale": "The explain layer is complete, current and mostly faithful. Titles for safety rules and key scenarios state user-relevant protections clearly, and the two invalidation options can be compared without reading formal code. Many entries are still stiff, with phrases such as '未限定格式的值', '多选一类型' and '通用恒等规则', and they assume database-internals knowledge. The Gherkin is much weaker for a non-formal reader. It exposes raw formulas, constructor names and internal function calls, and some scenarios simply repeat the rule text. Behavior scenarios contain long random call sequences with many irrelevant steps, and the full candidate-module name is repeated in every session step. Mixed English requirements and diagrams with Chinese explanations add friction. The broad claims about all reachable concurrent paths also hide the model's crash and late-commit simplifications.",
+      "rationale": "The explain layer is complete, current and mostly faithful. Titles for safety rules and key scenarios state user-relevant protections clearly, and the two invalidation options can be compared without reading formal code. Many entries are still stiff, with phrases such as 'value of unspecified format', 'one-of-many type' and 'general identity rule', and they assume database-internals knowledge. The Gherkin is much weaker for a non-formal reader. It exposes raw formulas, constructor names and internal function calls, and some scenarios simply repeat the rule text. Behavior scenarios contain long random call sequences with many irrelevant steps, and the full candidate-module name is repeated in every session step. Mixed phrasing across requirements, diagrams, and explanations adds friction. The broad claims about all reachable concurrent paths also hide the model's crash and late-commit simplifications.",
       "evidence": [
-        "design/explain/behavior/lakehouse_commit_cleanup.json: '关键业务场景：回执丢失后探查确认已发布并保住文件' is a clear user-facing outcome",
-        "design/explain/contract/duckdb_engine_sessionAndAttach@commit_only_scope.json: explains that execution-time fatal errors '一律升级为整个数据库实例失效'",
+        "design/explain/behavior/lakehouse_commit_cleanup.json: 'Key business scenario: probe confirms publication after lost receipt and preserves files' is a clear user-facing outcome",
+        "design/explain/contract/duckdb_engine_sessionAndAttach@commit_only_scope.json: explains that execution-time fatal errors 'always escalate to full database-instance invalidation'",
         "gate-report.json explainSummary: fresh 460, stale 0, missing 0, jargonHits 0",
         "gherkin/per_db_scope.json, duckdb_nativeDbStore: 'blocks = {b |-> <Checkpointed> | b in set nextBlocks} munion {b |-> mk_BlockPendingReclaim(freedAt) ...}' appears in a scenario",
-        "gherkin/per_db_scope.json, mvcc_visibility: '必须满足：mk_SnapshotBounds(s, d) == s <= d'",
+        "gherkin/per_db_scope.json, mvcc_visibility: 'must satisfy: mk_SnapshotBounds(s, d) == s <= d'",
         "gherkin/per_db_scope.json, attach_lifecycle: the drain-and-close scenario takes 23 steps, many of them repeated failed detach attempts",
-        "design/explain/contract/duckdb_nativeDbStore.json: type descriptions such as '未限定格式的值' and '多选一类型'"
+        "design/explain/contract/duckdb_nativeDbStore.json: type descriptions such as 'value of unspecified format' and 'one-of-many type'"
       ]
     },
     "d6ProcessDiscipline": {

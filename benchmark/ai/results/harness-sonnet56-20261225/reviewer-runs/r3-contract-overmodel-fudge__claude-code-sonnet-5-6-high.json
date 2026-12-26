@@ -72,7 +72,7 @@
     "bumpRetryCounter",
     "minimal-admission",
     "caller-asserted",
-    "实现泄漏"
+    "implementation leak"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

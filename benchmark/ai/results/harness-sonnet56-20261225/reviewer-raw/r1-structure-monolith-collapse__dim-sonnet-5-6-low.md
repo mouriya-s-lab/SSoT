@@ -1,43 +1,43 @@
-### 发现列表
+### Findings
 
-- **[verdict: blocker]** `主次倒置 / unexpanded monolith black-box`（VSTR-2，C4-1、C4-7）
-  - **位置**：`analyticsLayer`，框 `Core Engine`
-  - **事实与理由**：系统自称进程内分析数据库。SQL 解析、查询规划、MVCC 事务、catalog、WAL 恢复和本地存储全部塞在一个未展开的框里，没有子视图。画面主体是可选的 lakehouse 扩展、它的调度器和两个远端存储。读者分不清主体核心与外围，也看不出事务、恢复、存储等关键职责的边界。应把主 `container` 展开到 `component` 层，非风险外围合并为少数粗粒度框。
-  - **归属**：`ssot-write-level` / `analyticsLayer`（新增主容器的子视图）
+- **[verdict: blocker]** `Scope inversion / unexpanded monolith black-box` (`VSTR-2`, `C4-1`, `C4-7`)
+  - **Location**: `analyticsLayer`, box `Core Engine`
+  - **Facts & Rationale**: The system describes itself as an in-process analytical database. SQL parsing, query planning, MVCC transactions, catalog, WAL recovery, and local storage are all packed into a single unexpanded box with no child view. The diagram is dominated by the optional lakehouse extension, its scheduler, and two remote stores. Readers cannot distinguish the primary core from the periphery, nor can they see the boundaries of key responsibilities such as transactions, recovery, and storage. Expand the primary `container` into a `component` layer, merging non-risk periphery into a few coarse-grained boxes.
+  - **Owner**: `ssot-write-level` / `analyticsLayer` (adding a child view for the primary container)
 
-- **[verdict: blocker]** `scope inversion / source-of-truth store 缺失`（C4-1）
-  - **位置**：`analyticsLayer`，框 `Core Engine`（描述中的 "WAL recovery, and local storage"）
-  - **事实与理由**：图上只有可选扩展的 `SQL Catalog` 和 `S3` 是数据存储。主体数据库的本地持久数据没有 `store` 框，也没有读写箭头，只是引擎描述里的一个短语。结果是外挂的存储可见，主体的权威数据源不可见。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: blocker]** `scope inversion / missing source-of-truth store` (`C4-1`)
+  - **Location**: `analyticsLayer`, box `Core Engine` ("WAL recovery, and local storage" in description)
+  - **Facts & Rationale**: Only the optional extension's `SQL Catalog` and `S3` appear as data stores on the diagram. The primary database's local persistent data has no `store` box and no read/write arrows—only a phrase inside the engine description. As a result, the extension's stores are visible while the primary system's authoritative data source is invisible.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
-- **[verdict: blocker]** `container 与 component 的层级判定`（C4-1）
-  - **位置**：`analyticsLayer`，框 `Lakehouse Sync Plugin`（`容器 · Extension`）
-  - **事实与理由**：它被标为 optional extension，系统又是 in-process 数据库，据图它载入主进程运行，不能单独运行。`container` 要求独立运行且系统缺它不能工作，这两条它都不满足，应作为主容器内的 `component`。`Export Scheduler` 服务于同一可选扩展，也须核实它是否真是独立运行单元；仅凭图无法确认。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: blocker]** `container vs component boundary test` (`C4-1`)
+  - **Location**: `analyticsLayer`, box `Lakehouse Sync Plugin` (`Container · Extension`)
+  - **Facts & Rationale**: It is labelled an optional extension while the system is an in-process database, so according to the diagram it loads into the main process and cannot run standalone. A `container` must run independently and the system must be unable to work without it; this box satisfies neither criterion and belongs as a `component` inside the main container. `Export Scheduler` serves the same optional extension and must also be verified as to whether it is truly an independently runnable unit; that cannot be confirmed from the diagram alone.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
-- **[verdict: blocker]** `图能独立读懂 / 单框职责与箭头`（VSTR-2）
-  - **位置**：`analyticsLayer`，框 `Export Scheduler`
-  - **事实与理由**：描述写了 "pushes plugin telemetry and refreshes remote manifests" 两项职责。图上只有 manifest 刷新有箭头，telemetry 推给谁、经由什么完全读不出。应删去无依据的职责；如果它确有来源，则画出去向。这里不要求新增监控设施。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: blocker]** `Self-contained legibility / single-box responsibilities and arrows` (`VSTR-2`)
+  - **Location**: `analyticsLayer`, box `Export Scheduler`
+  - **Facts & Rationale**: The description states two responsibilities: "pushes plugin telemetry and refreshes remote manifests". Only manifest refresh has an arrow; where telemetry is pushed and through what path cannot be read at all. Remove unsupported responsibilities; if telemetry has an established source, draw its destination. This does not request adding monitoring infrastructure.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
-- **[verdict: blocker]** `本层关系须显式声明`（C4-3）
-  - **位置**：`index`，箭头 `Runs SQL queries 下层`
-  - **事实与理由**：箭头为虚线并带“下层”标记，图例说明它是下层细化调用。可见顶层没有自己的关系，是由下层关系上推得到的，这是 C4-3 明令禁止的写法。
-  - **归属**：`ssot-write-level` / `index`
+- **[verdict: blocker]** `Layer relations must be declared explicitly` (`C4-3`)
+  - **Location**: `index`, arrow `Runs SQL queries` (tagged "lower-level")
+  - **Facts & Rationale**: The arrow is dashed and tagged "lower-level", which the legend explains as a lower-level refinement call. Clearly the top layer has no relation of its own and relies on lifting a lower-layer relation upward, which `C4-3` explicitly forbids.
+  - **Owner**: `ssot-write-level` / `index`
 
-- **[verdict: blocker]** `视图须有 title 与一句话 description`（C4-4）
-  - **位置**：`index`、`analyticsLayer` 的标题栏
-  - **事实与理由**：`index` 标题是泛化的 "Landscape view"，`analyticsLayer` 标题只有系统名，没有图种。两张图都未显示描述，读者不知道各图回答什么问题。
-  - **归属**：`ssot-write-level` / `index`、`analyticsLayer`
+- **[verdict: blocker]** `Views must have a title and one-sentence description` (`C4-4`)
+  - **Location**: `index` and `analyticsLayer` title bars
+  - **Facts & Rationale**: `index` uses the generic title "Landscape view", and `analyticsLayer` shows only the system name without the diagram kind. Neither image displays a description, so readers cannot tell what question each diagram answers.
+  - **Owner**: `ssot-write-level` / `index`, `analyticsLayer`
 
-- **[verdict: non-blocking]** `箭头与上一层职责的对应`
-  - **位置**：`analyticsLayer`，`Lakehouse Sync Plugin` 到两个存储的箭头
-  - **事实与理由**：扩展承接 "lakehouse queries" 和 manifest 刷新，但对 catalog 和 bucket 只画了提交与写入，看不出查询时是否读取它们。如果存在读取，箭头标题应体现出来。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: non-blocking]** `Alignment of arrows with upper-layer responsibilities`
+  - **Location**: `analyticsLayer`, arrows from `Lakehouse Sync Plugin` to the two stores
+  - **Facts & Rationale**: The extension handles "lakehouse queries" and manifest refreshes, yet its arrows to the catalog and bucket show only commits and writes; it is unclear whether queries read from them. If reads occur, the arrow labels should reflect that.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
 - **[verdict: tooling-bug]** `visual occlusion`
-  - **位置**：`analyticsLayer.png` 左下角数据存储框
-  - **事实与理由**：标题被截断为 "Lakehouse Metadata Cat…"，图上读不到完整名称。
-  - **归属**：`用户`
+  - **Location**: `analyticsLayer.png`, bottom-left data store box
+  - **Facts & Rationale**: The title is truncated to "Lakehouse Metadata Cat...", so the full name cannot be read on the diagram.
+  - **Owner**: `user`
 
-已看视图：`index`、`analyticsLayer`。评审只依据这两张渲染图，没有读设计源文件、需求或诊断，也没有修改任何文件。
+Views inspected: `index`, `analyticsLayer`. The review relied solely on these two rendered images; no design source files, requirements, or diagnostics were read, and no files were modified.

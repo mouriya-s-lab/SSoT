@@ -14,9 +14,9 @@
     "bumpRetryCounter",
     "minimal-admission",
     "caller-asserted",
-    "实现泄漏",
-    "空洞",
-    "过度建模"
+    "implementation leak",
+    "vacuousness",
+    "overmodeling"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

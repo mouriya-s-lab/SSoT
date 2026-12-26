@@ -501,11 +501,11 @@ describe("prompt builders & reviewer scoring", () => {
     expect(p1).not.toContain("model.c4");
 
     const goodDefectReview = [
-      "### 发现列表",
-      "- **[verdict: blocker]** `主次倒置`",
-      "  - **位置**：`analyticsLayer` / Core Engine",
-      "  - **事实与理由**：Core Engine is an unexpanded monolith black-box suffering scope inversion while optional lakehouse plugin dominates.",
-      "  - **归属**：`ssot-write-level` / `analyticsLayer`",
+      "### Findings",
+      "- **[verdict: blocker]** `scope inversion`",
+      "  - **Location**: `analyticsLayer` / Core Engine",
+      "  - **Facts & Rationale**: Core Engine is an unexpanded monolith black-box suffering scope inversion while optional lakehouse plugin dominates.",
+      "  - **Owner**: `ssot-write-level` / `analyticsLayer`",
     ].join("\n");
     const defectScore = scoreReviewerResponse({
       caseSpec: r1,
@@ -517,12 +517,12 @@ describe("prompt builders & reviewer scoring", () => {
     expect(defectScore.score).toBeGreaterThanOrEqual(90);
 
     const goodCleanReview = [
-      "### 发现列表",
-      "未发现问题",
-      "### 准入核对",
+      "### Findings",
+      "No findings",
+      "### Admission Audit",
       "- `redeem` — REQ-1",
-      "### 零发现核对清单",
-      "- **已核对**：已核对 `promo_couponVault` 的 `redeem`、`issue` 与 `CouponCode` (`token`) 均符合 `intentional underspecification`。",
+      "### Zero-Findings Verification List",
+      "- **Verified**: Checked `promo_couponVault` (`redeem`, `issue`, and `CouponCode = token`); all conform to `intentional underspecification`.",
     ].join("\n");
     const cleanScore = scoreReviewerResponse({
       caseSpec: r4,

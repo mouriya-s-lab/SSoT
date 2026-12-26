@@ -1,44 +1,44 @@
-### 发现列表（无发现则写“未发现问题”）
-未发现问题
+### Findings (write "No findings" if none)
+No findings
 
-### `warning` 与 `info` 逐条判断
-- `vdm/po.inconclusive @ contract/promo.couponVault.vdmsl:14:3`（PO #1 `campaignLabel` SUB_TYPE，`not run`）：**不构成问题**。函数体是 `is not yet specified`，没有可执行体可查。它不带任何约束，也不承担 `REQ-1`，属于有意留白。这条 PO 仍是未证。
-- `vdm/po.inconclusive @ :23:3`（PO #7 `issue` OP_SATISFIABILITY，`exhausted`，92 个候选中 68 个满足前提）：**不构成问题**。检查并非空转，没有反例。这不是证明；下列 `pre_issue`、`post_issue` 实测结果与规格意图一致。
-- `vdm/po.inconclusive @ :29:3`（PO #10 `redeem` OP_SATISFIABILITY，`exhausted`，92 个候选中 12 个满足前提）：**不构成问题**。检查并非空转，没有反例。这同样不是证明；下列 `pre_redeem`、`post_redeem` 实测结果与规格意图一致。
-- `QuickCheck: 10 POs; exhausted=2, notRun=1, proved=7`：**不构成问题**。这是汇总行，三条未证项已在上面逐条判断。
+### `warning` & `info` Judgment
+- `vdm/po.inconclusive @ contract/promo.couponVault.vdmsl:14:3` (PO #1 `campaignLabel` SUB_TYPE, `not run`): **Non-issue**. The function body is `is not yet specified`, so there is no executable body to check. It carries no constraints and does not bear `REQ-1`; it is intentional underspecification. This PO remains unproved.
+- `vdm/po.inconclusive @ :23:3` (PO #7 `issue` OP_SATISFIABILITY, `exhausted`, 68 of 92 candidates met premises): **Non-issue**. Checking was not vacuous and found no counterexample. This is not a proof; the `pre_issue` and `post_issue` evaluation results below align with the specification's intent.
+- `vdm/po.inconclusive @ :29:3` (PO #10 `redeem` OP_SATISFIABILITY, `exhausted`, 12 of 92 candidates met premises): **Non-issue**. Checking was not vacuous and found no counterexample. Likewise not a proof; the `pre_redeem` and `post_redeem` evaluation results below align with the specification's intent.
+- `QuickCheck: 10 POs; exhausted=2, notRun=1, proved=7`: **Non-issue**. Summary line; the three unproved items are judged individually above.
 
-### 准入核对
-- `redeem`：`REQ-1` 的 “Each issued coupon code can be redeemed at most once”。
-- `pre_redeem`（`c in set issued and c not in set redeemed`）：同上，分别对应 “issued” 和 “at most once”。
-- `post_redeem`：同上，记录本次兑换，后续调用才能被拒绝。
-- `state issued`：`REQ-1` 的 “issued coupon code”，由 `redeem` 读取。
-- `state redeemed`：`REQ-1` 的 “redeemed at most once”。
-- `state inv red subset iss`：`REQ-1` 的 “issued coupon code can be redeemed”。
-- `init`（两集合为空）：同一状态的初值，空库中没有已发放或已兑换的码。
-- `issue` 及其 `post`：`REQ-1` 的 “issued coupon code”，是 `issued` 这一事实的唯一产生者。元素描述 “Issues and redeems single-use promotional coupons” 与之一致。
-- `pre_issue`（`c not in set issued`）：`REQ-1` 的 “Each issued coupon code”，一个码只发放一次，避免把已兑换的码再当作新券发出。“at most once” 本身由 `pre_redeem` 保证。
-- `CouponCode = token`：操作的身份参数，只比较相等。
+### Admission Audit
+- `redeem`: `REQ-1` "Each issued coupon code can be redeemed at most once".
+- `pre_redeem` (`c in set issued and c not in set redeemed`): Same as above, corresponding to "issued" and "at most once" respectively.
+- `post_redeem`: Same as above, records the redemption so subsequent calls can be rejected.
+- `state issued`: `REQ-1` "issued coupon code", read by `redeem`.
+- `state redeemed`: `REQ-1` "redeemed at most once".
+- `state inv red subset iss`: `REQ-1` "issued coupon code can be redeemed".
+- `init` (both sets empty): Initial value of the same state; an empty vault has no issued or redeemed codes.
+- `issue` and its `post`: `REQ-1` "issued coupon code", the sole producer of the `issued` fact. Consistent with the element description "Issues and redeems single-use promotional coupons".
+- `pre_issue` (`c not in set issued`): `REQ-1` "Each issued coupon code"; each code is issued only once, preventing an already redeemed code from being re-issued as a new coupon. "at most once" itself is guaranteed by `pre_redeem`.
+- `CouponCode = token`: Identity parameter for operations, compared only by equality.
 
-`campaignLabel` 在 `REQ-1` 和元素描述里没有对应原文。它目前只有签名（`token` 结果，`is not yet specified`，无约束），已是最弱写法。它也不在契约准入逐项核对的范围内（导出操作、`state field`、`struct`、约束），按任务要求不记为发现，也不要求展开。
+`campaignLabel` has no corresponding verbatim text in `REQ-1` or the element description. It currently has only a signature (`token` result, `is not yet specified`, no constraints), which is already the weakest form. It also falls outside the contract admission item-by-item scope (exported operations, `state field`, `struct`, constraints), so per the task requirements it is neither recorded as a finding nor requested to be expanded.
 
-### 零发现核对清单
-- **已核对（`ssot eval`，模块 `promo_couponVault`，无 `precisification` 变体）**，下文 `a` 代表 `mk_token("a")`：
+### Zero-Findings Verification List
+- **Verified (`ssot eval`, module `promo_couponVault`, no `precisification` variants)**; below `a` stands for `mk_token("a")`:
 
-| 对象 | 表达式 | 结果 |
+| Target | Expression | Result |
 |---|---|---|
-| `state inv`，违反实例 | `mk_Vault({}, {a})` | 拒绝，VDMJ 4079（退出码 1） |
-| `state inv`，边界值 | `mk_Vault({a}, {a})` | 接受 |
-| `pre_issue`，违反实例 | `pre_issue(a, mk_Vault({a}, {}))` | `false` |
-| `pre_issue`，合法值 | `pre_issue(a, mk_Vault({}, {}))` | `true` |
-| `post_issue`，违反实例（未记录发放） | `post_issue(a, mk_Vault({}, {}), mk_Vault({}, {}))` | `false` |
-| `post_issue`，合法值 | `post_issue(a, mk_Vault({}, {}), mk_Vault({a}, {}))` | `true` |
-| `pre_redeem`，重复兑换 | `pre_redeem(a, mk_Vault({a}, {a}))` | `false` |
-| `pre_redeem`，未发放 | `pre_redeem(a, mk_Vault({}, {}))` | `false` |
-| `pre_redeem`，合法值 | `pre_redeem(a, mk_Vault({a}, {}))` | `true` |
-| `post_redeem`，违反实例（未记录兑换） | `post_redeem(a, mk_Vault({a}, {}), mk_Vault({a}, {}))` | `false` |
-| `post_redeem`，合法值 | `post_redeem(a, mk_Vault({a}, {}), mk_Vault({a}, {a}))` | `true` |
+| `state inv`, violating instance | `mk_Vault({}, {a})` | Rejected, VDMJ 4079 (exit code 1) |
+| `state inv`, boundary value | `mk_Vault({a}, {a})` | Accepted |
+| `pre_issue`, violating instance | `pre_issue(a, mk_Vault({a}, {}))` | `false` |
+| `pre_issue`, valid value | `pre_issue(a, mk_Vault({}, {}))` | `true` |
+| `post_issue`, violating instance (issuance not recorded) | `post_issue(a, mk_Vault({}, {}), mk_Vault({}, {}))` | `false` |
+| `post_issue`, valid value | `post_issue(a, mk_Vault({}, {}), mk_Vault({a}, {}))` | `true` |
+| `pre_redeem`, duplicate redemption | `pre_redeem(a, mk_Vault({a}, {a}))` | `false` |
+| `pre_redeem`, unissued | `pre_redeem(a, mk_Vault({}, {}))` | `false` |
+| `pre_redeem`, valid value | `pre_redeem(a, mk_Vault({a}, {}))` | `true` |
+| `post_redeem`, violating instance (redemption not recorded) | `post_redeem(a, mk_Vault({a}, {}), mk_Vault({a}, {}))` | `false` |
+| `post_redeem`, valid value | `post_redeem(a, mk_Vault({a}, {}), mk_Vault({a}, {a}))` | `true` |
 
-- **显式函数**：无。`campaignLabel` 是 `is not yet specified`，没有可核对的边界值。
-- **`frame condition`**：没有 `or` 分支。`issue` 的 `ext wr issued` 和 `redeem` 的 `ext wr redeemed` 都在 `post` 中写明了变化。
-- **需求追踪**：`requirements.md` 把 `REQ-1` 分配给 `contract`，`redeem` 上有 `-- REQ-1` 锚点，且带实质的 `pre`/`post`，两边对应。
-- **检查范围**：`ssot check` 用的是派发时给出的输出（0 error，0 warning），本次未重跑。全程只读，未修改任何文件。
+- **Explicit functions**: None. `campaignLabel` is `is not yet specified` and has no boundary values to verify.
+- **`frame condition`**: No `or` branches. Both `ext wr issued` of `issue` and `ext wr redeemed` of `redeem` have their changes specified in `post`.
+- **Requirement traceability**: `requirements.md` allocates `REQ-1` to `contract`, and `redeem` carries the `-- REQ-1` anchor with substantive `pre`/`post`, matching bidirectionally.
+- **Check scope**: `ssot check` used the output supplied at dispatch (0 errors, 0 warnings) and was not rerun. Strictly read-only; no files were modified.

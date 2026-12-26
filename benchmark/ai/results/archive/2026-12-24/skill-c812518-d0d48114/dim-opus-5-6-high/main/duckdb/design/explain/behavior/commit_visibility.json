@@ -5,207 +5,207 @@
   "items": {
     "action:acceptCommit": {
       "version": "sha256:bfcbd028ceee0bbf",
-      "title": "接纳提交",
-      "description": "为申请提交的事务分配下一个提交次序号，并等待写入预写日志。",
-      "section": "事务与提交"
+      "title": "Accept commit",
+      "description": "Assigns the next commit position to a transaction requesting commit and queues it to be written to the write-ahead log.",
+      "section": "Transactions and commits"
     },
     "action:confirmCommit": {
       "version": "sha256:9a48b18facd4ed47",
-      "title": "答复提交成功",
-      "description": "提交落盘后，按提交次序推进落盘界限并向客户端答复成功（REQ-5）。",
-      "section": "事务与提交"
+      "title": "Reply commit succeeded",
+      "description": "After the commit is flushed to disk, advances the durability boundary in commit order and replies success to the client (REQ-5).",
+      "section": "Transactions and commits"
     },
     "action:crash": {
       "version": "sha256:15eb580d54df3e8a",
-      "title": "数据库进程崩溃",
-      "description": "数据库进程中断并进入下一次运行，进程内的处理进度全部丢失。已落盘的提交保留，尚未落盘的提交只会保留靠前的若干个，也可能全部丢失。",
-      "section": "崩溃重启"
+      "title": "Database process crash",
+      "description": "The database process terminates and enters its next run, losing all in-process progress. Flushed commits survive, while only some leading unflushed commits survive, or all of them are lost.",
+      "section": "Crash and restart"
     },
     "action:forceCommits": {
       "version": "sha256:76c0beb2b5ee21b3",
-      "title": "将日志落盘",
-      "description": "一次落盘使此前写入的所有提交都能在崩溃后保留。落盘失败时无法判定哪些提交已保留，数据库随后停止（REQ-5）。",
-      "section": "事务与提交"
+      "title": "Flush log to disk",
+      "description": "A single flush ensures all previously written commits survive a crash. If the flush fails, it is impossible to tell which commits survived, and the database stops afterward (REQ-5).",
+      "section": "Transactions and commits"
     },
     "action:openSnapshot": {
       "version": "sha256:6e6f1deeb5802d23",
-      "title": "开始事务并取得快照",
-      "description": "客户端开始一个新事务。快照止于落盘界限，而不是最新的提交，因此不包含尚未落盘的提交（REQ-3、REQ-4）。",
-      "section": "事务与提交"
+      "title": "Start transaction and take snapshot",
+      "description": "A client starts a new transaction. The snapshot stops at the durability boundary rather than the latest commit, so it excludes commits not yet flushed to disk (REQ-3, REQ-4).",
+      "section": "Transactions and commits"
     },
     "action:refuseCommit": {
       "version": "sha256:9a2ef0786c5f8455",
-      "title": "拒绝提交",
-      "description": "不接纳事务的提交申请，事务随即结束，不占用提交次序。",
-      "section": "事务与提交"
+      "title": "Refuse commit",
+      "description": "Declines the transaction's commit request; the transaction ends immediately without taking a commit position.",
+      "section": "Transactions and commits"
     },
     "action:reopenDatabase": {
       "version": "sha256:e9fedd6b9fbece29",
-      "title": "重新打开数据库",
-      "description": "崩溃重启后，恰好恢复预写日志中仍保留的提交，然后继续提供服务（REQ-6）。",
-      "section": "崩溃重启"
+      "title": "Reopen database",
+      "description": "After a crash and restart, recovers exactly the commits still present in the write-ahead log and then resumes service (REQ-6).",
+      "section": "Crash and restart"
     },
     "action:reportFailure": {
       "version": "sha256:ebd40b0033d87310",
-      "title": "答复提交失败",
-      "description": "提交已从预写日志撤回后，将其移出提交次序并向客户端答复失败（REQ-10）。",
-      "section": "失败提交处理"
+      "title": "Reply commit failed",
+      "description": "After a commit has been retracted from the write-ahead log, removes it from the commit order and replies failure to the client (REQ-10).",
+      "section": "Failed commit handling"
     },
     "action:stopDatabase": {
       "version": "sha256:8a54296c7a933a0f",
-      "title": "答复结果未知并停止数据库",
-      "description": "提交结果无法判定时，如实告知客户端结果未知，并停止数据库，不再接纳新的提交（REQ-5）。",
-      "section": "失败提交处理"
+      "title": "Reply outcome unknown and stop database",
+      "description": "When a commit's outcome cannot be determined, honestly informs the client that the outcome is unknown and stops the database from accepting new commits (REQ-5).",
+      "section": "Failed commit handling"
     },
     "action:undoCommit": {
       "version": "sha256:6065e6349c8a0076",
-      "title": "从日志撤回失败的提交",
-      "description": "清除写入失败的提交在预写日志中的残留。撤回成功才能算作失败；撤回也失败时，结果无法判定，数据库随后停止（REQ-10）。",
-      "section": "失败提交处理"
+      "title": "Retract failed commit from log",
+      "description": "Clears any leftover data of a failed write from the write-ahead log. Only if retraction succeeds can the commit be treated as failed; if retraction also fails, the outcome cannot be determined and the database stops afterward (REQ-10).",
+      "section": "Failed commit handling"
     },
     "action:writeCommit": {
       "version": "sha256:57eb5844fb82d953",
-      "title": "写入预写日志",
-      "description": "按提交次序把提交写入预写日志。先前失败的提交尚未撤回并移出提交次序时，后面的提交必须等待。写入失败时日志中可能留有残留，须先撤回（REQ-6、REQ-10）。",
-      "section": "事务与提交"
+      "title": "Write to write-ahead log",
+      "description": "Writes commits to the write-ahead log in commit order. Later commits must wait if an earlier failed commit has not yet been retracted and removed from the commit order. A failed write may leave remnants in the log that must be retracted first (REQ-6, REQ-10).",
+      "section": "Transactions and commits"
     },
     "module": {
       "version": "sha256:55dc4ba6867a3633",
-      "title": "提交落盘与可见性",
+      "title": "Commit durability and visibility",
       "concern": [
-        "快照看到了某个提交，但该提交随后因崩溃而丢失（REQ-4）。",
-        "已答复为失败的提交，在数据库重新打开后又生效（REQ-10）。"
+        "A snapshot observes a commit, yet that commit is later lost in a crash (REQ-4).",
+        "A commit already reported as failed takes effect again after the database reopens (REQ-10)."
       ]
     },
     "participant:client": {
       "version": "sha256:38da5e8f16237500",
-      "title": "客户端",
-      "description": "开始事务并取得快照。"
+      "title": "Client",
+      "description": "Starts transactions and takes snapshots."
     },
     "participant:committer": {
       "version": "sha256:7d236145f9cb8adf",
-      "title": "数据库提交处理",
-      "description": "接纳或拒绝提交，写入预写日志并落盘，向客户端答复结果，处理失败的提交，并在崩溃重启后重新打开数据库。"
+      "title": "Database commit handler",
+      "description": "Accepts or refuses commits, writes to and flushes the write-ahead log, replies with outcomes to clients, handles failed commits, and reopens the database after a crash and restart."
     },
     "participant:crashEnv": {
       "version": "sha256:9ef8a328bbe89323",
-      "title": "进程故障环境",
-      "description": "使数据库进程随时可能崩溃；进程内的处理进度丢失，已落盘的提交保留。"
+      "title": "Process failure environment",
+      "description": "Allows the database process to crash at any time; in-process progress is lost while flushed commits survive."
     },
     "property:failureIsFinal": {
       "version": "sha256:ef643a2e120787c8",
-      "title": "答复失败的提交不会再生效",
-      "description": "凡是向客户端答复失败的提交，在预写日志中都没有任何残留，重新打开数据库也不会使它生效（REQ-10）。"
+      "title": "Commits reported as failed never take effect again",
+      "description": "Every commit reported as failed to a client leaves no trace in the write-ahead log and will not take effect when the database reopens (REQ-10)."
     },
     "property:safety": {
       "version": "sha256:4304d10739d9a168",
-      "title": "提交答复与崩溃恢复一致",
-      "description": "同时守住三条业务红线规则：快照只包含已落盘的提交、答复成功的提交不会丢失、答复失败的提交不会再生效（REQ-4、REQ-5、REQ-10）。"
+      "title": "Commit replies match crash recovery",
+      "description": "Holds three core guardrails together: snapshots contain only flushed commits, commits reported as succeeded are never lost, and commits reported as failed never take effect again (REQ-4, REQ-5, REQ-10)."
     },
     "property:snapshotsAreDurable": {
       "version": "sha256:6b36f70d295f14e9",
-      "title": "快照只包含已落盘的提交",
-      "description": "进行中的事务能看到的任何提交都已经落盘，不会再因崩溃丢失（REQ-4）。"
+      "title": "Snapshots contain only flushed commits",
+      "description": "Any commit visible to an active transaction is already flushed to disk and can no longer be lost in a crash (REQ-4)."
     },
     "property:successSurvives": {
       "version": "sha256:d976735033779e81",
-      "title": "答复成功的提交不会丢失",
-      "description": "凡是向客户端答复成功的提交，无论何时崩溃都会保留（REQ-5）。"
+      "title": "Commits reported as succeeded are never lost",
+      "description": "Every commit reported as succeeded to a client survives no matter when a crash occurs (REQ-5)."
     },
     "target:witnessCommitWaitsForWithdrawal": {
       "version": "sha256:a4a0d22cd661a6a4",
-      "title": "后续提交等待失败提交移出",
-      "description": "先前失败的提交已从预写日志撤回，但仍占着提交次序，后面的提交须等它移出后才能写入日志（REQ-10）。"
+      "title": "Later commit waits for failed commit removal",
+      "description": "An earlier failed commit has been retracted from the write-ahead log but still occupies its commit position; the following commit must wait until it is removed before writing to the log (REQ-10)."
     },
     "target:witnessFailureStaysGone": {
       "version": "sha256:d7d30fdd542b0d58",
-      "title": "重新打开后失败的提交仍未生效",
-      "description": "崩溃重启并重新打开后，已答复失败的提交没有恢复，而次序在它之后、已答复成功的提交仍然存在（REQ-10）。"
+      "title": "Failed commit stays absent after reopen",
+      "description": "After a crash, restart, and reopen, a commit reported as failed is not recovered, while a later commit reported as succeeded is still present (REQ-10)."
     },
     "target:witnessGroupCommit": {
       "version": "sha256:f8426b6f265c710f",
-      "title": "一次落盘完成多个提交",
-      "description": "至少两个提交通过同一次落盘得以保留，并等待答复成功（REQ-5）。"
+      "title": "Multiple commits flushed together",
+      "description": "At least two commits are made durable by the same flush and await success replies (REQ-5)."
     },
     "target:witnessSnapshotDuringForce": {
       "version": "sha256:c4543f952044e52f",
-      "title": "提交等待落盘时开始新事务",
-      "description": "较早的提交已写入预写日志但尚未落盘，此时有事务取得快照，快照不包含该提交（REQ-4）。"
+      "title": "New transaction starts while a commit awaits flush",
+      "description": "An earlier commit has been written to the write-ahead log but not yet flushed; a transaction taking a snapshot at that point does not include that commit (REQ-4)."
     },
     "target:witnessUnknownSurvives": {
       "version": "sha256:6703ba032a0436fe",
-      "title": "结果未知的提交在重新打开后存在",
-      "description": "曾答复结果未知的提交实际已保留下来，崩溃重启并重新打开后可以看到它（REQ-5）。"
+      "title": "Commit with unknown outcome exists after reopen",
+      "description": "A commit previously reported with an unknown outcome actually survived and is visible after a crash, restart, and reopen (REQ-5)."
     },
     "type:Answer": {
       "version": "sha256:3369382a272c6e65",
-      "title": "提交答复",
-      "description": "客户端得到的提交结果。",
+      "title": "Commit reply",
+      "description": "The commit outcome returned to the client.",
       "quotes": {
-        "Succeeded": "提交成功",
-        "Failed": "提交失败",
-        "Unknown": "结果未知"
+        "Succeeded": "Commit succeeded",
+        "Failed": "Commit failed",
+        "Unknown": "Outcome unknown"
       }
     },
     "var:answers": {
       "version": "sha256:69b6d3ae27b73e6b",
-      "title": "已给出的提交答复",
-      "description": "每个提交次序号对应的客户端答复；崩溃后仍保留，用于核对答复是否兑现。"
+      "title": "Commit replies issued",
+      "description": "The client reply given for each commit position; preserved across crashes to verify that replies are honored."
     },
     "var:epoch": {
       "version": "sha256:e874c475d8b837e0",
-      "title": "数据库运行次数",
-      "description": "数据库进程的运行编号，每次崩溃重启加一。"
+      "title": "Database run count",
+      "description": "Run number of the database process, incremented by 1 on each crash and restart."
     },
     "var:ledger": {
       "version": "sha256:b70fb95f633658e8",
-      "title": "事务台账",
-      "description": "数据库可用状态、落盘界限、进行中的事务和已接纳的提交。"
+      "title": "Transaction ledger",
+      "description": "Database availability, durability boundary, active transactions, and accepted commits."
     },
     "var:log": {
       "version": "sha256:b834530b6667e751",
-      "title": "预写日志",
-      "description": "已经落盘的提交，以及已写入但尚未落盘的提交；崩溃时，后者只会保留靠前的若干个。"
+      "title": "Write-ahead log",
+      "description": "Commits already flushed to disk and commits written but not yet flushed; on a crash, only some leading portion of the latter survives."
     },
     "var:reopening": {
       "version": "sha256:7525a91184a950e9",
-      "title": "等待重新打开",
-      "description": "崩溃重启后尚未完成重新打开的那次运行；没有记录表示无需重新打开。"
+      "title": "Awaiting reopen",
+      "description": "The run after a crash and restart that has not yet finished reopening; empty when no reopen is needed."
     },
     "var:toConfirm": {
       "version": "sha256:ca7c20f456d329b1",
-      "title": "待答复成功的提交",
-      "description": "已经落盘、等待向客户端答复成功的提交；崩溃时清空。"
+      "title": "Commits awaiting success reply",
+      "description": "Commits already flushed to disk and waiting to be reported as succeeded to clients; cleared on a crash."
     },
     "var:toForce": {
       "version": "sha256:c6cc2a5603260bb2",
-      "title": "待落盘的提交",
-      "description": "已写入预写日志、但尚未确保落盘的提交；崩溃时清空。"
+      "title": "Commits awaiting flush",
+      "description": "Commits written to the write-ahead log whose durability on disk is not yet guaranteed; cleared on a crash."
     },
     "var:toStop": {
       "version": "sha256:dc2493b7f8436b97",
-      "title": "结果无法判定的提交",
-      "description": "落盘失败或撤回失败、无法判定能否保留的提交，数据库须因此停止；崩溃时清空。"
+      "title": "Commits with indeterminate outcome",
+      "description": "Commits whose flush or retraction failed so survival cannot be determined, requiring the database to stop; cleared on a crash."
     },
     "var:toUndo": {
       "version": "sha256:eb8ef8d16ca53144",
-      "title": "待从日志撤回的提交",
-      "description": "写入预写日志失败、需要清除其残留内容的提交；崩溃时清空。"
+      "title": "Commits awaiting log retraction",
+      "description": "Commits whose write to the write-ahead log failed and whose remnants need to be cleared; cleared on a crash."
     },
     "var:toWithdraw": {
       "version": "sha256:5c1f7c220b6a66a4",
-      "title": "待答复失败的提交",
-      "description": "已从预写日志撤回、等待移出提交次序并答复失败的提交；崩溃时清空。"
+      "title": "Commits awaiting failure reply",
+      "description": "Commits retracted from the write-ahead log and waiting to be removed from the commit order and reported as failed; cleared on a crash."
     },
     "var:toWrite": {
       "version": "sha256:1768047c537fe9c1",
-      "title": "待写入日志的提交",
-      "description": "已获得提交次序号、等待写入预写日志的提交；崩溃时清空。"
+      "title": "Commits awaiting log write",
+      "description": "Commits that have been assigned a commit position and are waiting to be written to the write-ahead log; cleared on a crash."
     },
     "var:used": {
       "version": "sha256:5075392a997aea1a",
-      "title": "已开始过的事务",
-      "description": "曾经取得快照的事务，每个事务只开始一次；崩溃后仍保留此记录。"
+      "title": "Previously started transactions",
+      "description": "Transactions that have taken a snapshot, ensuring each transaction starts at most once; preserved across crashes."
     }
   }
 }

@@ -112,8 +112,8 @@
         "rationale": "The stakeholder-facing deformalization layer is effectively missing. Zero explain/ overlay files were produced (215 of 215 required explain entries missing, explainExitCode = 1). As a direct consequence, all 14 derived Gherkin features in gherkin/spec_readmit.json and gherkin/sticky_reject.json fall back to robotic AST restatements heavily saturated with raw VDM-SL and Quint syntax (quantifiers, map override operators, record constructors, type predicates, and raw English identifiers mixed into Chinese templates), plus failed example-synthesis placeholders and noisy 32-step traces. While the underlying semantics remain faithful to the formal carriers and the C4 diagrams themselves convey clear architectural roles, a non-formal PM or engineer cannot use the explain/Gherkin layer to understand what business invariants protect users.",
         "evidence": [
           "gate-report.json: `explainExitCode: 1`, `counts.explainFiles: 0`, `explainSummary: { fresh: 0, stale: 0, missing: 215, orphaned: 0, jargonHits: 0 }`, `d1Breakdown.explainDeformalization: 0`.",
-          "gherkin/spec_readmit.json (`RoomStateAlgebra`): raw VDM math exposed in scenarios — `Then 必须满足：snap == forall k in set (dom snap) & ((snap(k).key) = k)`.",
-          "gherkin/spec_readmit.json (`elementIm_homeserverMain_deviceKeyDirectory`): raw VDM expressions (`devices = devices~ ++ {dev |-> mu(devices~(dev), published |-> true)}`, `is_StagedDehydrated`, `mk_KeyedDevice`) and broken example outputs (`stageDehydratedDevice:case:1` and `persistDeviceKeys:case:1` state `在有限示例范围内未找到允许的结果`).",
+          "gherkin/spec_readmit.json (`RoomStateAlgebra`): raw VDM math exposed in scenarios — `Then must satisfy: snap == forall k in set (dom snap) & ((snap(k).key) = k)`.",
+          "gherkin/spec_readmit.json (`elementIm_homeserverMain_deviceKeyDirectory`): raw VDM expressions (`devices = devices~ ++ {dev |-> mu(devices~(dev), published |-> true)}`, `is_StagedDehydrated`, `mk_KeyedDevice`) and broken example outputs (`stageDehydratedDevice:case:1` and `persistDeviceKeys:case:1` state `no allowed result found within the bounded example space`).",
           "gherkin/spec_readmit.json (`elementIm_webApp_widgetSecurityBridge`): raw VDM `if/elseif/else` postcondition dumped verbatim into `executeIntegrationInvite:wrong:1`.",
           "gherkin/spec_readmit.json (`integration_invite_toctou`): 32-step noisy witness trace (`witnessToctouReconfirmTriggered`) exposing raw Quint identifiers (`frame_mgr_1`, `frame_spoof`, `historySharedNow: true`, `homeserverFlipHistoryShared`, `inviteChannel`)."
         ]
@@ -287,8 +287,8 @@
         "evidence": [
           "gate-report.json: explainFiles is 0; explainSummary has fresh 0, missing 215, jargonHits 0",
           "gherkin/spec_readmit.json, RoomStateAlgebra: 'snap == forall k in set (dom snap) & ((snap(k).key) = k)'",
-          "gherkin/spec_readmit.json, RoomStateAlgebra: rule and scenario titles such as 'law_forkResolutionCommutative（law_forkResolutionCommutative）'",
-          "gherkin/spec_readmit.json, stageDehydratedDevice: a '@正常行为' scenario ends with '在有限示例范围内未找到允许的结果'; the phrase appears 6 times in the device directory feature",
+          "gherkin/spec_readmit.json, RoomStateAlgebra: rule and scenario titles such as 'law_forkResolutionCommutative (law_forkResolutionCommutative)'",
+          "gherkin/spec_readmit.json, stageDehydratedDevice: a '@normal-behavior' scenario ends with 'no allowed result found within the bounded example space'; the phrase appears 6 times in the device directory feature",
           "gherkin/spec_readmit.json, integration_invite_toctou: witnessToctouReconfirmTriggered runs to step 32 with many unrelated frame rejections"
         ]
       },

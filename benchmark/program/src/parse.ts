@@ -9,9 +9,13 @@ import {
   type CliAction,
   type CommandMeasurement,
   type ConsistencyVerdict,
+  type CpuHotspot,
+  type CpuPerf,
   type DatasetEntry,
   type DatasetManifest,
   type DatasetSelection,
+  type MemoryPoint,
+  type MemoryStats,
   type PeakProcessEntry,
   type ProcessSample,
   type Spread,
@@ -22,7 +26,7 @@ import {
 
 export class UsageError extends Error {}
 
-export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二进制、Bun 运行源码与历史提交的耗时、整树内存与一致性）
+export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二进制、Bun 运行源码与历史提交的耗时、内存曲线、CPU perf 与一致性）
 
 用法：bun benchmark/program/ssot-bench.ts [选项]
 
@@ -41,6 +45,7 @@ export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二�
   --warmup <次数>               每个目标的热身轮次（缺省：rounds > 1 时为 1，否则 0）
   --cache                       启用 SSoT 缓存（缺省设 SSOT_NO_CACHE=1 关闭缓存）
   --use-local-tools             复用本机 ~/.local/share/ssot 里的配套程序（VDM/渲染器/Quint），跳过重复下载
+  --profile                     附加 CPU 热点采样（macOS 使用 /usr/bin/sample，在每组末轮挂载主进程）
   --work <目录>                 工作目录（缺省自动创建临时目录并在结束时清理）
   --sample-ms <毫秒>            进程树内存采样间隔（缺省 25）
   --list-datasets               列出全部内置基准数据集并退出
@@ -52,8 +57,7 @@ export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二�
 
 示例：
   bun benchmark/program/ssot-bench.ts --dataset duckdb-10g-trace --commands check --rounds 3 --use-local-tools
-  bun benchmark/program/ssot-bench.ts --target bun=bun:. --target tsn=program:~/.local/bin/ssot --dataset duckdb-10g-trace
-  bun benchmark/program/ssot-bench.ts --target old=release:ssot-6f98cb4f4a78 --target new=release:ssot-8a681aa47c59 --commands check --rounds 2`;
+  bun benchmark/program/ssot-bench.ts --target bun=bun:. --target tsn=release:latest --dataset duckdb-10g-trace --profile --rounds 1`;
 
 export function assertNever(value: never): never {
   throw new Error(`Unexpected variant: ${String(value)}`);
@@ -264,6 +268,7 @@ export function parseCli(
       warmup: { type: "string" },
       cache: { type: "boolean" },
       "use-local-tools": { type: "boolean" },
+      profile: { type: "boolean" },
       work: { type: "string" },
       "sample-ms": { type: "string" },
       "list-datasets": { type: "boolean" },
@@ -333,26 +338,249 @@ export function parseCli(
       workDir: values.work !== undefined ? resolve(opts.cwd, expandHome(values.work)) : null,
       keepCache: values.cache === true,
       useLocalTools: values["use-local-tools"] === true,
+      profile: values.profile === true,
       json: values.json === true,
       sampleIntervalMs,
     },
   };
 }
 
+function matchOptionalCounter(report: string, pattern: RegExp): number | null {
+  const m = pattern.exec(report);
+  return m?.[1] !== undefined ? Number(m[1]) : null;
+}
+
 export function parseTimeReport(report: string, platform: NodeJS.Platform): TimeUsage {
-  const found =
-    platform === "darwin"
-      ? /([\d.,]+) user\s+([\d.,]+) sys[\s\S]*?(\d+)\s+maximum resident set size/.exec(report)
-      : /^([\d.,]+) ([\d.,]+) (\d+)$/m.exec(report);
-  if (found === null) {
+  const toSeconds = (text: string): number => Number(text.replace(",", "."));
+  if (platform === "darwin") {
+    const found = /([\d.,]+) user\s+([\d.,]+) sys[\s\S]*?(\d+)\s+maximum resident set size/.exec(report);
+    if (found === null) {
+      throw new Error(`无法解析 /usr/bin/time 输出：${report.trim()}`);
+    }
+    const userMs = toSeconds(found[1]!) * 1000;
+    const sysMs = toSeconds(found[2]!) * 1000;
+    return {
+      userMs,
+      sysMs,
+      cpuMs: userMs + sysMs,
+      mainPeakBytes: Number(found[3]!),
+      peakFootprintBytes: matchOptionalCounter(report, /(\d+)\s+peak memory footprint/),
+      pageReclaims: matchOptionalCounter(report, /(\d+)\s+page reclaims/),
+      pageFaults: matchOptionalCounter(report, /(\d+)\s+page faults/),
+      voluntaryCtxSwitches: matchOptionalCounter(report, /(\d+)\s+voluntary context switches/),
+      involuntaryCtxSwitches: matchOptionalCounter(report, /(\d+)\s+involuntary context switches/),
+      instructionsRetired: matchOptionalCounter(report, /(\d+)\s+instructions retired/),
+      cyclesElapsed: matchOptionalCounter(report, /(\d+)\s+cycles elapsed/),
+    };
+  }
+
+  const extended = /^([\d.,]+) ([\d.,]+) (\d+) (\d+) (\d+) (\d+) (\d+)$/m.exec(report);
+  if (extended !== null) {
+    const userMs = toSeconds(extended[1]!) * 1000;
+    const sysMs = toSeconds(extended[2]!) * 1000;
+    return {
+      userMs,
+      sysMs,
+      cpuMs: userMs + sysMs,
+      mainPeakBytes: Number(extended[3]!) * 1024,
+      peakFootprintBytes: null,
+      pageFaults: Number(extended[4]!),
+      pageReclaims: Number(extended[5]!),
+      voluntaryCtxSwitches: Number(extended[6]!),
+      involuntaryCtxSwitches: Number(extended[7]!),
+      instructionsRetired: null,
+      cyclesElapsed: null,
+    };
+  }
+
+  const basic = /^([\d.,]+) ([\d.,]+) (\d+)$/m.exec(report);
+  if (basic === null) {
     throw new Error(`无法解析 /usr/bin/time 输出：${report.trim()}`);
   }
-  const toSeconds = (text: string): number => Number(text.replace(",", "."));
-  const [, user = "0", sys = "0", resident = "0"] = found;
+  const userMs = toSeconds(basic[1]!) * 1000;
+  const sysMs = toSeconds(basic[2]!) * 1000;
   return {
-    cpuMs: (toSeconds(user) + toSeconds(sys)) * 1000,
-    mainPeakBytes: Number(resident) * (platform === "darwin" ? 1 : 1024),
+    userMs,
+    sysMs,
+    cpuMs: userMs + sysMs,
+    mainPeakBytes: Number(basic[3]!) * 1024,
+    peakFootprintBytes: null,
+    pageReclaims: null,
+    pageFaults: null,
+    voluntaryCtxSwitches: null,
+    involuntaryCtxSwitches: null,
+    instructionsRetired: null,
+    cyclesElapsed: null,
   };
+}
+
+export function buildCpuPerf(usage: TimeUsage, wallMs: number): CpuPerf {
+  const totalMs = usage.userMs + usage.sysMs;
+  const cpuUtilPct = wallMs > 0 ? Number(((totalMs / wallMs) * 100).toFixed(1)) : 0;
+  const sysPct = totalMs > 0 ? Number(((usage.sysMs / totalMs) * 100).toFixed(1)) : 0;
+  const ipc =
+    usage.instructionsRetired !== null && usage.cyclesElapsed !== null && usage.cyclesElapsed > 0
+      ? Number((usage.instructionsRetired / usage.cyclesElapsed).toFixed(2))
+      : null;
+  return {
+    userMs: Math.round(usage.userMs),
+    sysMs: Math.round(usage.sysMs),
+    totalMs: Math.round(totalMs),
+    cpuUtilPct,
+    sysPct,
+    instructionsRetired: usage.instructionsRetired,
+    cyclesElapsed: usage.cyclesElapsed,
+    ipc,
+    pageReclaims: usage.pageReclaims,
+    pageFaults: usage.pageFaults,
+    voluntaryCtxSwitches: usage.voluntaryCtxSwitches,
+    involuntaryCtxSwitches: usage.involuntaryCtxSwitches,
+  };
+}
+
+export function computeMemoryStats(
+  points: readonly MemoryPoint[],
+  fallbackPeakBytes: number,
+): MemoryStats {
+  const fallbackMB = Number((fallbackPeakBytes / 2 ** 20).toFixed(1));
+  if (points.length <= 1) {
+    return {
+      avgMB: fallbackMB,
+      peakMB: points.length === 1 ? Math.max(Number((points[0]!.rssKB / 1024).toFixed(1)), fallbackMB) : fallbackMB,
+      endMB: points.length === 1 ? Number((points[0]!.rssKB / 1024).toFixed(1)) : fallbackMB,
+      releasedMB: 0,
+      releaseRatioPct: 0,
+      releaseDurationMs: 0,
+      releaseRateMBs: null,
+      maxDropRateMBs: null,
+      sampleCount: points.length,
+    };
+  }
+
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  const totalSpan = last.tMs - first.tMs;
+  let avgKB = 0;
+  if (totalSpan > 0) {
+    let area = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i]!;
+      const b = points[i + 1]!;
+      area += ((a.rssKB + b.rssKB) / 2) * (b.tMs - a.tMs);
+    }
+    avgKB = area / totalSpan;
+  } else {
+    let sum = 0;
+    for (const p of points) sum += p.rssKB;
+    avgKB = sum / points.length;
+  }
+
+  let peakIdx = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i]!.rssKB > points[peakIdx]!.rssKB) peakIdx = i;
+  }
+  const peakPoint = points[peakIdx]!;
+
+  let minAfterIdx = peakIdx;
+  for (let i = peakIdx + 1; i < points.length; i++) {
+    if (points[i]!.rssKB < points[minAfterIdx]!.rssKB) minAfterIdx = i;
+  }
+  const minAfterPoint = points[minAfterIdx]!;
+
+  const releasedMB = Number(((peakPoint.rssKB - minAfterPoint.rssKB) / 1024).toFixed(1));
+  const sampledPeakMB = Number((peakPoint.rssKB / 1024).toFixed(1));
+  const peakMB = Math.max(sampledPeakMB, fallbackMB);
+  const releaseRatioPct =
+    peakPoint.rssKB > 0 ? Number((((peakPoint.rssKB - minAfterPoint.rssKB) / peakPoint.rssKB) * 100).toFixed(1)) : 0;
+  const releaseDurationMs = Math.round(minAfterPoint.tMs - peakPoint.tMs);
+  const releaseRateMBs =
+    releasedMB > 0 && releaseDurationMs > 0
+      ? Number((releasedMB / (releaseDurationMs / 1000)).toFixed(1))
+      : null;
+
+  let maxDropRate: number | null = null;
+  let dropStartIdx: number | null = null;
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1]!;
+    const cur = points[i]!;
+    if (cur.rssKB < prev.rssKB) {
+      if (dropStartIdx === null) dropStartIdx = i - 1;
+    } else if (dropStartIdx !== null) {
+      const startPt = points[dropStartIdx]!;
+      const endPt = prev;
+      const dropMB = (startPt.rssKB - endPt.rssKB) / 1024;
+      const dtMs = endPt.tMs - startPt.tMs;
+      if (dropMB >= 1 && dtMs >= 10) {
+        const rate = dropMB / (dtMs / 1000);
+        if (maxDropRate === null || rate > maxDropRate) maxDropRate = rate;
+      }
+      dropStartIdx = null;
+    }
+  }
+  if (dropStartIdx !== null) {
+    const startPt = points[dropStartIdx]!;
+    const dropMB = (startPt.rssKB - last.rssKB) / 1024;
+    const dtMs = last.tMs - startPt.tMs;
+    if (dropMB >= 1 && dtMs >= 10) {
+      const rate = dropMB / (dtMs / 1000);
+      if (maxDropRate === null || rate > maxDropRate) maxDropRate = rate;
+    }
+  }
+
+  return {
+    avgMB: Number((avgKB / 1024).toFixed(1)),
+    peakMB,
+    endMB: Number((last.rssKB / 1024).toFixed(1)),
+    releasedMB,
+    releaseRatioPct,
+    releaseDurationMs,
+    releaseRateMBs,
+    maxDropRateMBs: maxDropRate !== null ? Number(maxDropRate.toFixed(1)) : null,
+    sampleCount: points.length,
+  };
+}
+
+const IDLE_WAIT_SYMBOLS = new Set([
+  "__psynch_cvwait",
+  "__ulock_wait",
+  "__ulock_wait2",
+  "kevent",
+  "kevent64",
+  "mach_msg2_trap",
+  "mach_msg_trap",
+  "semaphore_wait_trap",
+  "__workq_kernreturn",
+  "__select",
+  "poll",
+  "__semwait_signal",
+  "swtch_pri",
+]);
+
+export function parseMacSampleHotspots(report: string, limit: number = 10): readonly CpuHotspot[] {
+  const marker = "Sort by top of stack, same collapsed";
+  const idx = report.indexOf(marker);
+  if (idx === -1) return [];
+  const after = report.slice(idx);
+  const lines = after.split(/\r?\n/).slice(1);
+  const entries: { readonly symbol: string; readonly library: string; readonly samples: number }[] = [];
+  for (const rawLine of lines) {
+    if (rawLine.trim() === "" || rawLine.startsWith("Binary Images:")) break;
+    const match = /^\s+(.+?)\s+\(in ([^)]+)\)\s+(\d+)\s*$/.exec(rawLine);
+    if (!match) continue;
+    const symbol = match[1]!.trim();
+    if (IDLE_WAIT_SYMBOLS.has(symbol)) continue;
+    entries.push({
+      symbol,
+      library: match[2]!.trim(),
+      samples: Number(match[3]!),
+    });
+  }
+  const total = entries.reduce((sum, e) => sum + e.samples, 0);
+  if (total <= 0) return [];
+  return entries.slice(0, limit).map((e) => ({
+    ...e,
+    pct: Number(((e.samples / total) * 100).toFixed(1)),
+  }));
 }
 
 export function parsePsTable(output: string): readonly ProcessSample[] {
@@ -443,6 +671,18 @@ export function computeSpread(values: readonly number[]): Spread {
     return Math.round(sorted[idx] ?? 0);
   };
   return { best: pick(0), median: pick(0.5), p90: pick(0.9) };
+}
+
+export function computeMedianNumber(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+export function computeMedianNullable(values: readonly (number | null)[]): number | null {
+  const present = values.filter((v): v is number => v !== null);
+  if (present.length === 0) return null;
+  return computeMedianNumber(present);
 }
 
 export function normalizeOutput(text: string, designDir: string): string {

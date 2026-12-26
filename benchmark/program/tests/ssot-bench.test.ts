@@ -4,12 +4,15 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   UsageError,
+  buildCpuPerf,
   compareConsistency,
+  computeMemoryStats,
   computeSpread,
   loadDatasetManifest,
   normalizeOutput,
   parseCli,
   parseCommands,
+  parseMacSampleHotspots,
   parsePsTable,
   parseTargetSpec,
   parseTimeReport,
@@ -17,25 +20,123 @@ import {
   summarizeTreeSnapshot,
 } from "../src/parse";
 import { detectPrecisifications } from "../src/runner";
-import type { CommandMeasurement } from "../src/types";
+import type { CommandMeasurement, CpuPerf, MemoryStats } from "../src/types";
 
 const PROGRAM_ROOT = resolve(import.meta.dir, "..");
 const REPO_ROOT = resolve(PROGRAM_ROOT, "..", "..");
 
+function dummyMemory(avgMB: number, peakMB: number): MemoryStats {
+  return {
+    avgMB,
+    peakMB,
+    endMB: avgMB,
+    releasedMB: 0,
+    releaseRatioPct: 0,
+    releaseDurationMs: 0,
+    releaseRateMBs: null,
+    maxDropRateMBs: null,
+    sampleCount: 1,
+  };
+}
+
+function dummyCpuPerf(): CpuPerf {
+  return {
+    userMs: 8,
+    sysMs: 3,
+    totalMs: 11,
+    cpuUtilPct: 91.7,
+    sysPct: 27.3,
+    instructionsRetired: 10_000_000,
+    cyclesElapsed: 5_000_000,
+    ipc: 2,
+    pageReclaims: 100,
+    pageFaults: 0,
+    voluntaryCtxSwitches: 5,
+    involuntaryCtxSwitches: 2,
+  };
+}
+
 describe("program benchmark parsers", () => {
-  test("parses macOS and Linux /usr/bin/time reports", () => {
+  test("parses macOS and Linux /usr/bin/time reports with CPU perf counters", () => {
     const macReport = `
         1.25 real         0.42 user         0.18 sys
           104857600  maximum resident set size
+               1234  page reclaims
+                  2  page faults
+                 45  voluntary context switches
+                 12  involuntary context switches
+         1000000000  instructions retired
+          400000000  cycles elapsed
+          110100480  peak memory footprint
     `;
     const mac = parseTimeReport(macReport, "darwin");
+    expect(Math.round(mac.userMs)).toBe(420);
+    expect(Math.round(mac.sysMs)).toBe(180);
     expect(Math.round(mac.cpuMs)).toBe(600);
     expect(mac.mainPeakBytes).toBe(104857600);
+    expect(mac.peakFootprintBytes).toBe(110100480);
+    expect(mac.pageReclaims).toBe(1234);
+    expect(mac.pageFaults).toBe(2);
+    expect(mac.voluntaryCtxSwitches).toBe(45);
+    expect(mac.involuntaryCtxSwitches).toBe(12);
+    expect(mac.instructionsRetired).toBe(1_000_000_000);
+    expect(mac.cyclesElapsed).toBe(400_000_000);
 
-    const linuxReport = "1.50 0.25 204800\n";
-    const linux = parseTimeReport(linuxReport, "linux");
+    const perf = buildCpuPerf(mac, 500);
+    expect(perf.cpuUtilPct).toBe(120);
+    expect(perf.sysPct).toBe(30);
+    expect(perf.ipc).toBe(2.5);
+
+    const linuxExtended = "1.50 0.25 204800 3 987 64 11\n";
+    const linux = parseTimeReport(linuxExtended, "linux");
     expect(Math.round(linux.cpuMs)).toBe(1750);
     expect(linux.mainPeakBytes).toBe(204800 * 1024);
+    expect(linux.pageFaults).toBe(3);
+    expect(linux.pageReclaims).toBe(987);
+    expect(linux.voluntaryCtxSwitches).toBe(64);
+    expect(linux.involuntaryCtxSwitches).toBe(11);
+
+    const linuxBasic = "1.50 0.25 204800\n";
+    expect(Math.round(parseTimeReport(linuxBasic, "linux").cpuMs)).toBe(1750);
+  });
+
+  test("computes time-weighted average memory and release speeds", () => {
+    const points = [
+      { tMs: 0, rssKB: 100 * 1024 },
+      { tMs: 500, rssKB: 500 * 1024 },
+      { tMs: 1000, rssKB: 500 * 1024 },
+      { tMs: 1500, rssKB: 200 * 1024 },
+      { tMs: 2000, rssKB: 200 * 1024 },
+    ];
+    const stats = computeMemoryStats(points, 500 * 1024 * 1024);
+    expect(stats.peakMB).toBe(500);
+    expect(stats.endMB).toBe(200);
+    expect(stats.avgMB).toBe(337.5);
+    expect(stats.releasedMB).toBe(300);
+    expect(stats.releaseRatioPct).toBe(60);
+    expect(stats.releaseDurationMs).toBe(1000);
+    expect(stats.releaseRateMBs).toBe(300);
+    expect(stats.maxDropRateMBs).toBe(600);
+    expect(stats.sampleCount).toBe(5);
+  });
+
+  test("parses macOS sample top-of-stack active CPU hotspots and filters idle waits", () => {
+    const sampleReport = `
+Call graph:
+    100 Thread_1
+Sort by top of stack, same collapsed (when >= 5):
+        __psynch_cvwait  (in libsystem_kernel.dylib)        5000
+        kevent  (in libsystem_kernel.dylib)        3000
+        mach_absolute_time  (in libsystem_kernel.dylib)        150
+        gc_mark_loop  (in ssot)        50
+
+Binary Images:
+    `;
+    const hotspots = parseMacSampleHotspots(sampleReport);
+    expect(hotspots).toEqual([
+      { symbol: "mach_absolute_time", library: "libsystem_kernel.dylib", samples: 150, pct: 75 },
+      { symbol: "gc_mark_loop", library: "ssot", samples: 50, pct: 25 },
+    ]);
   });
 
   test("parses ps table and captures detached child process groups in process tree", () => {
@@ -74,8 +175,15 @@ describe("program benchmark parsers", () => {
       rounds: 3,
       wallMs: { best: 10, median: 12, p90: 15 },
       cpuMs: 11,
+      mainAvgMB: 45,
       mainPeakMB: 50,
+      treeAvgMB: 100,
       treePeakMB: 120,
+      peakFootprintMB: 52,
+      mainMemory: dummyMemory(45, 50),
+      treeMemory: dummyMemory(100, 120),
+      cpuPerf: dummyCpuPerf(),
+      cpuHotspots: [],
       peakProcesses: [],
       maxLeakedProcesses: 0,
       artifact: { kind: "text", exitCode: 0, normalizedSha256: "aaa", bytes: 100 },
@@ -110,7 +218,7 @@ describe("program benchmark parsers", () => {
     expect(computeSpread([30, 10, 20, 40, 50])).toEqual({ best: 10, median: 30, p90: 50 });
   });
 
-  test("validates CLI option conflicts and SSOT_PROGRAM mode", () => {
+  test("validates CLI option conflicts, profile flag, and SSOT_PROGRAM mode", () => {
     expect(() =>
       parseCli(["--dataset", "base", "--design", REPO_ROOT], {
         programRoot: PROGRAM_ROOT,
@@ -138,7 +246,7 @@ describe("program benchmark parsers", () => {
       }),
     ).toThrow(UsageError);
 
-    const progAction = parseCli(["--dataset", "base", "--commands", "help"], {
+    const progAction = parseCli(["--dataset", "base", "--commands", "help", "--profile"], {
       programRoot: PROGRAM_ROOT,
       repoRoot: REPO_ROOT,
       cwd: REPO_ROOT,
@@ -146,6 +254,7 @@ describe("program benchmark parsers", () => {
     });
     expect(progAction.kind).toBe("run");
     if (progAction.kind === "run") {
+      expect(progAction.config.profile).toBe(true);
       expect(progAction.config.targets).toHaveLength(1);
       expect(progAction.config.targets[0]?.source).toEqual({ kind: "program", path: "/bin/sh" });
     }
@@ -169,7 +278,7 @@ describe("built-in benchmark datasets", () => {
 });
 
 describe("end-to-end program benchmark CLI", () => {
-  test("runs help, gen, render on base dataset with bun target", () => {
+  test("runs help, gen, render on base dataset with average memory and CPU perf metrics", () => {
     const entry = join(PROGRAM_ROOT, "ssot-bench.ts");
     const res = spawnSync(
       process.execPath,
@@ -198,18 +307,31 @@ describe("end-to-end program benchmark CLI", () => {
         readonly command: string;
         readonly results: readonly {
           readonly kind: string;
+          readonly mainAvgMB?: number;
+          readonly treeAvgMB?: number;
           readonly treePeakMB?: number;
           readonly maxLeakedProcesses?: number;
+          readonly mainMemory?: MemoryStats;
+          readonly treeMemory?: MemoryStats;
+          readonly cpuPerf?: CpuPerf;
         }[];
       }[];
     };
     expect(report.schemaVersion).toBe(1);
     expect(report.groups).toHaveLength(3);
     for (const group of report.groups) {
+      const row = group.results[0]!;
       expect(group.dataset).toBe("base");
-      expect(group.results[0]?.kind).toBe("measured");
-      expect(group.results[0]?.maxLeakedProcesses).toBe(0);
-      expect((group.results[0]?.treePeakMB ?? 0) > 0).toBe(true);
+      expect(row.kind).toBe("measured");
+      expect(row.maxLeakedProcesses).toBe(0);
+      expect((row.treePeakMB ?? 0) > 0).toBe(true);
+      expect((row.treeAvgMB ?? 0) > 0).toBe(true);
+      expect((row.mainAvgMB ?? 0) > 0).toBe(true);
+      expect(row.cpuPerf?.totalMs ?? -1).toBeGreaterThanOrEqual(0);
+      if (process.platform === "darwin") {
+        expect(row.cpuPerf?.instructionsRetired ?? 0).toBeGreaterThan(0);
+        expect(row.cpuPerf?.ipc ?? 0).toBeGreaterThan(0);
+      }
     }
   }, 30_000);
 });

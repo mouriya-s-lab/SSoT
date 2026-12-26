@@ -14,7 +14,8 @@
 ## 2. 测量口径
 
 - **交替轮转**：每个统计轮次在各待测目标之间交替顺序执行（偶数轮正序、奇数轮逆序），降低机器负载波动造成的顺序偏差。
-- **整树峰值内存**：通过独立进程组与定时 `ps` 轮询统计 `ssot` 主进程及全部派生子进程（含独立进程组的 `quint_evaluator`、`ssot-vdm`、`ssot-native`）的同时刻 RSS 总和峰值，并记录 `/usr/bin/time` 的主进程最大 RSS 与处理器时间。
+- **整树与主进程内存曲线（平均 / 峰值 / 释放速度）**：通过独立进程组与定时 `ps` 轮询分别记录主进程与整棵进程树（含独立进程组的 `quint_evaluator`、`ssot-vdm`、`ssot-native`）的时间加权平均 RSS（`avgMB`）、峰值 RSS（`peakMB`）、峰值后释放量与占比（`releasedMB` / `releaseRatioPct`）、峰到谷持续释放速率（`releaseRateMBs`）与最大连续回落速率（`maxDropRateMBs`），并在 macOS 记录 `/usr/bin/time -l` 的 `peak memory footprint`。
+- **CPU Perf 与热点剖析**：记录 `user` / `sys` 耗时、CPU 利用率（`cpuUtilPct`）、内核态占比（`sysPct`）、页回收/缺页次数、自愿/非自愿上下文切换次数，以及 macOS Apple Silicon 硬件 PMU 计数器（`instructionsRetired`、`cyclesElapsed` 与 `IPC`）；传入 `--profile` 时在 macOS 额外用 `/usr/bin/sample` 采集主进程 Top 热点符号。
 - **残余子进程检查**：每轮命令结束后核查目标进程组内无残留进程；若发现残留则记录数量并标记失败。
 - **输出与产物一致性**：对比各目标的退出码、归一化耗时与路径后的标准输出哈希，`gen` 逐文件比对 `.gen/*` SHA-256，`render` 逐张比对 PNG 尺寸与 SHA-256。
 
@@ -38,6 +39,21 @@ bun run bench \
   --dataset duckdb-10g-trace \
   --commands help,gen,check,render \
   --rounds 3 \
+  --use-local-tools
+```
+
+开启主进程 CPU 热点剖析（macOS `/usr/bin/sample`）：
+
+```sh
+cd benchmark/program
+bun run bench \
+  --target bun=bun:../.. \
+  --target tsn=release:latest \
+  --dataset duckdb-10g-trace \
+  --commands check \
+  --rounds 1 \
+  --warmup 0 \
+  --profile \
   --use-local-tools
 ```
 

@@ -49,6 +49,7 @@ export interface CliConfig {
   readonly workDir: string | null;
   readonly keepCache: boolean;
   readonly useLocalTools: boolean;
+  readonly profile: boolean;
   readonly json: boolean;
   readonly sampleIntervalMs: number;
 }
@@ -72,9 +73,57 @@ export interface PeakProcessEntry {
   readonly rssMB: number;
 }
 
+export interface MemoryPoint {
+  readonly tMs: number;
+  readonly rssKB: number;
+}
+
+export interface MemoryStats {
+  readonly avgMB: number;
+  readonly peakMB: number;
+  readonly endMB: number;
+  readonly releasedMB: number;
+  readonly releaseRatioPct: number;
+  readonly releaseDurationMs: number;
+  readonly releaseRateMBs: number | null;
+  readonly maxDropRateMBs: number | null;
+  readonly sampleCount: number;
+}
+
 export interface TimeUsage {
+  readonly userMs: number;
+  readonly sysMs: number;
   readonly cpuMs: number;
   readonly mainPeakBytes: number;
+  readonly peakFootprintBytes: number | null;
+  readonly pageReclaims: number | null;
+  readonly pageFaults: number | null;
+  readonly voluntaryCtxSwitches: number | null;
+  readonly involuntaryCtxSwitches: number | null;
+  readonly instructionsRetired: number | null;
+  readonly cyclesElapsed: number | null;
+}
+
+export interface CpuPerf {
+  readonly userMs: number;
+  readonly sysMs: number;
+  readonly totalMs: number;
+  readonly cpuUtilPct: number;
+  readonly sysPct: number;
+  readonly instructionsRetired: number | null;
+  readonly cyclesElapsed: number | null;
+  readonly ipc: number | null;
+  readonly pageReclaims: number | null;
+  readonly pageFaults: number | null;
+  readonly voluntaryCtxSwitches: number | null;
+  readonly involuntaryCtxSwitches: number | null;
+}
+
+export interface CpuHotspot {
+  readonly symbol: string;
+  readonly library: string;
+  readonly samples: number;
+  readonly pct: number;
 }
 
 export interface RunSample {
@@ -82,6 +131,11 @@ export interface RunSample {
   readonly cpuMs: number;
   readonly mainPeakBytes: number;
   readonly treePeakBytes: number;
+  readonly peakFootprintBytes: number | null;
+  readonly mainMemory: MemoryStats;
+  readonly treeMemory: MemoryStats;
+  readonly cpuPerf: CpuPerf;
+  readonly cpuHotspots: readonly CpuHotspot[];
   readonly peakProcesses: readonly PeakProcessEntry[];
   readonly leakedProcesses: number;
 }
@@ -119,8 +173,15 @@ export type CommandMeasurement =
       readonly rounds: number;
       readonly wallMs: Spread;
       readonly cpuMs: number;
+      readonly mainAvgMB: number;
       readonly mainPeakMB: number;
+      readonly treeAvgMB: number;
       readonly treePeakMB: number;
+      readonly peakFootprintMB: number | null;
+      readonly mainMemory: MemoryStats;
+      readonly treeMemory: MemoryStats;
+      readonly cpuPerf: CpuPerf;
+      readonly cpuHotspots: readonly CpuHotspot[];
       readonly peakProcesses: readonly PeakProcessEntry[];
       readonly maxLeakedProcesses: number;
       readonly artifact: ArtifactSummary;

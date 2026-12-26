@@ -15,12 +15,17 @@ import { availableParallelism, cpus, homedir, loadavg, tmpdir, totalmem } from "
 import { basename, join, resolve } from "node:path";
 import {
   assertNever,
+  buildCpuPerf,
   compareConsistency,
+  computeMedianNullable,
+  computeMedianNumber,
+  computeMemoryStats,
   computeSpread,
   findExecutableOnPath,
   isExecutableFile,
   loadDatasetManifest,
   normalizeOutput,
+  parseMacSampleHotspots,
   parsePsTable,
   parseTimeReport,
   selectProcessTree,
@@ -33,18 +38,24 @@ import type {
   CliConfig,
   CommandGroupReport,
   CommandMeasurement,
+  CpuHotspot,
+  CpuPerf,
   FileDigest,
   MachineInfo,
+  MemoryPoint,
+  MemoryStats,
   PeakProcessEntry,
   Picture,
   RunSample,
   TargetSource,
   TargetSpec,
+  TimeUsage,
 } from "./types";
 
 const SSOT_REPO_URL = "https://github.com/mouriya-s-lab/SSoT.git";
 const OMP_CONFIG_URL = "https://github.com/oh-my-omp/omp-config.git";
 const TIME_BIN = "/usr/bin/time";
+const MAC_SAMPLE_BIN = "/usr/bin/sample";
 const OUTPUT_LIMIT = 2 ** 30;
 
 interface MaterializedDataset {
@@ -349,13 +360,100 @@ async function pollPsOnce(): Promise<string> {
   });
 }
 
+function emptyTimeUsage(): TimeUsage {
+  return {
+    userMs: 0,
+    sysMs: 0,
+    cpuMs: 0,
+    mainPeakBytes: 0,
+    peakFootprintBytes: null,
+    pageReclaims: null,
+    pageFaults: null,
+    voluntaryCtxSwitches: null,
+    involuntaryCtxSwitches: null,
+    instructionsRetired: null,
+    cyclesElapsed: null,
+  };
+}
+
+function addNullable(a: number | null, b: number | null): number | null {
+  if (a === null && b === null) return null;
+  return (a ?? 0) + (b ?? 0);
+}
+
+function maxNullable(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.max(a, b);
+}
+
+function combineCpuPerf(list: readonly CpuPerf[], totalWallMs: number): CpuPerf {
+  const userMs = list.reduce((s, c) => s + c.userMs, 0);
+  const sysMs = list.reduce((s, c) => s + c.sysMs, 0);
+  const totalMs = userMs + sysMs;
+  const instructionsRetired = list.reduce<number | null>((acc, c) => addNullable(acc, c.instructionsRetired), null);
+  const cyclesElapsed = list.reduce<number | null>((acc, c) => addNullable(acc, c.cyclesElapsed), null);
+  return {
+    userMs,
+    sysMs,
+    totalMs,
+    cpuUtilPct: totalWallMs > 0 ? Number(((totalMs / totalWallMs) * 100).toFixed(1)) : 0,
+    sysPct: totalMs > 0 ? Number(((sysMs / totalMs) * 100).toFixed(1)) : 0,
+    instructionsRetired,
+    cyclesElapsed,
+    ipc:
+      instructionsRetired !== null && cyclesElapsed !== null && cyclesElapsed > 0
+        ? Number((instructionsRetired / cyclesElapsed).toFixed(2))
+        : null,
+    pageReclaims: list.reduce<number | null>((acc, c) => addNullable(acc, c.pageReclaims), null),
+    pageFaults: list.reduce<number | null>((acc, c) => addNullable(acc, c.pageFaults), null),
+    voluntaryCtxSwitches: list.reduce<number | null>((acc, c) => addNullable(acc, c.voluntaryCtxSwitches), null),
+    involuntaryCtxSwitches: list.reduce<number | null>((acc, c) => addNullable(acc, c.involuntaryCtxSwitches), null),
+  };
+}
+
+function aggregateMemoryStats(list: readonly MemoryStats[]): MemoryStats {
+  return {
+    avgMB: Number(computeMedianNumber(list.map((m) => m.avgMB)).toFixed(1)),
+    peakMB: Number(computeMedianNumber(list.map((m) => m.peakMB)).toFixed(1)),
+    endMB: Number(computeMedianNumber(list.map((m) => m.endMB)).toFixed(1)),
+    releasedMB: Number(computeMedianNumber(list.map((m) => m.releasedMB)).toFixed(1)),
+    releaseRatioPct: Number(computeMedianNumber(list.map((m) => m.releaseRatioPct)).toFixed(1)),
+    releaseDurationMs: Math.round(computeMedianNumber(list.map((m) => m.releaseDurationMs))),
+    releaseRateMBs: computeMedianNullable(list.map((m) => m.releaseRateMBs)),
+    maxDropRateMBs: computeMedianNullable(list.map((m) => m.maxDropRateMBs)),
+    sampleCount: Math.round(computeMedianNumber(list.map((m) => m.sampleCount))),
+  };
+}
+
+function aggregateCpuPerf(list: readonly CpuPerf[]): CpuPerf {
+  return {
+    userMs: Math.round(computeMedianNumber(list.map((c) => c.userMs))),
+    sysMs: Math.round(computeMedianNumber(list.map((c) => c.sysMs))),
+    totalMs: Math.round(computeMedianNumber(list.map((c) => c.totalMs))),
+    cpuUtilPct: Number(computeMedianNumber(list.map((c) => c.cpuUtilPct)).toFixed(1)),
+    sysPct: Number(computeMedianNumber(list.map((c) => c.sysPct)).toFixed(1)),
+    instructionsRetired: computeMedianNullable(list.map((c) => c.instructionsRetired)),
+    cyclesElapsed: computeMedianNullable(list.map((c) => c.cyclesElapsed)),
+    ipc: computeMedianNullable(list.map((c) => c.ipc)),
+    pageReclaims: computeMedianNullable(list.map((c) => c.pageReclaims)),
+    pageFaults: computeMedianNullable(list.map((c) => c.pageFaults)),
+    voluntaryCtxSwitches: computeMedianNullable(list.map((c) => c.voluntaryCtxSwitches)),
+    involuntaryCtxSwitches: computeMedianNullable(list.map((c) => c.involuntaryCtxSwitches)),
+  };
+}
+
 async function runTimedCommand(
   command: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
   timeReportPath: string,
   sampleIntervalMs: number,
+  profileFilePath: string | null,
 ): Promise<ExecResult> {
-  const timeArgs = process.platform === "darwin" ? ["-l", "-o", timeReportPath] : ["-f", "%U %S %M", "-o", timeReportPath];
+  const timeArgs =
+    process.platform === "darwin"
+      ? ["-l", "-o", timeReportPath]
+      : ["-f", "%U %S %M %F %R %w %c", "-o", timeReportPath];
   const began = performance.now();
 
   const child = spawn(TIME_BIN, [...timeArgs, ...command], {
@@ -373,17 +471,48 @@ async function runTimedCommand(
   let running = true;
   let treePeakBytes = 0;
   let peakProcesses: readonly PeakProcessEntry[] = [];
+  const mainPoints: MemoryPoint[] = [];
+  const treePoints: MemoryPoint[] = [];
+
+  let profilerDone: Promise<void> | null = null;
+  const canMacSample =
+    profileFilePath !== null && process.platform === "darwin" && isExecutableFile(MAC_SAMPLE_BIN);
 
   const sampler = (async () => {
     while (running && rootPid > 0) {
+      const tMs = performance.now() - began;
       const table = await pollPsOnce();
       if (table) {
         const parsed = parsePsTable(table);
         const tree = selectProcessTree(parsed, rootPid, rootPid, rootPid);
-        const snap = summarizeTreeSnapshot(tree);
-        if (snap.totalBytes > treePeakBytes) {
-          treePeakBytes = snap.totalBytes;
-          peakProcesses = snap.topProcesses;
+        if (tree.length > 0) {
+          const snap = summarizeTreeSnapshot(tree);
+          const treeKB = Math.round(snap.totalBytes / 1024);
+          if (treeKB > 0) {
+            treePoints.push({ tMs, rssKB: treeKB });
+          }
+          if (snap.totalBytes > treePeakBytes) {
+            treePeakBytes = snap.totalBytes;
+            peakProcesses = snap.topProcesses;
+          }
+
+          const directChildren = tree.filter((p) => p.ppid === rootPid);
+          if (directChildren.length > 0) {
+            const mainKB = directChildren.reduce((sum, p) => sum + p.rssKB, 0);
+            if (mainKB > 0) {
+              mainPoints.push({ tMs, rssKB: mainKB });
+            }
+            if (canMacSample && profilerDone === null) {
+              const mainPid = directChildren[0]!.pid;
+              profilerDone = new Promise<void>((resolveProf) => {
+                const prof = spawn(MAC_SAMPLE_BIN, [String(mainPid), "60", "1", "-mayDie", "-file", profileFilePath!], {
+                  stdio: "ignore",
+                });
+                prof.on("error", () => resolveProf());
+                prof.on("close", () => resolveProf());
+              });
+            }
+          }
         }
       }
       if (!running) break;
@@ -401,6 +530,7 @@ async function runTimedCommand(
 
   const wallMs = performance.now() - began;
   await sampler;
+  if (profilerDone !== null) await profilerDone;
 
   let leakedProcesses = 0;
   if (rootPid > 0) {
@@ -425,22 +555,26 @@ async function runTimedCommand(
     }
   }
 
-  let cpuMs = 0;
-  let mainPeakBytes = 0;
+  let timeUsage = emptyTimeUsage();
   if (existsSync(timeReportPath)) {
     try {
-      const parsedTime = parseTimeReport(readFileSync(timeReportPath, "utf8"), process.platform);
-      cpuMs = parsedTime.cpuMs;
-      mainPeakBytes = parsedTime.mainPeakBytes;
+      timeUsage = parseTimeReport(readFileSync(timeReportPath, "utf8"), process.platform);
     } catch {
-      cpuMs = 0;
-      mainPeakBytes = 0;
+      timeUsage = emptyTimeUsage();
     }
   }
 
-  if (treePeakBytes < mainPeakBytes) {
-    treePeakBytes = mainPeakBytes;
+  if (treePeakBytes < timeUsage.mainPeakBytes) {
+    treePeakBytes = timeUsage.mainPeakBytes;
   }
+
+  const mainMemory = computeMemoryStats(mainPoints, timeUsage.mainPeakBytes);
+  const treeMemory = computeMemoryStats(treePoints, treePeakBytes);
+  const cpuPerf = buildCpuPerf(timeUsage, wallMs);
+  const cpuHotspots =
+    profileFilePath !== null && existsSync(profileFilePath)
+      ? parseMacSampleHotspots(readFileSync(profileFilePath, "utf8"))
+      : [];
 
   return {
     code: exitCode,
@@ -448,9 +582,14 @@ async function runTimedCommand(
     stderr: Buffer.concat(stderrChunks).toString("utf8"),
     sample: {
       wallMs,
-      cpuMs,
-      mainPeakBytes,
+      cpuMs: timeUsage.cpuMs,
+      mainPeakBytes: timeUsage.mainPeakBytes,
       treePeakBytes,
+      peakFootprintBytes: timeUsage.peakFootprintBytes,
+      mainMemory,
+      treeMemory,
+      cpuPerf,
+      cpuHotspots,
       peakProcesses,
       leakedProcesses,
     },
@@ -497,6 +636,7 @@ async function executeOneCommand(
   config: CliConfig,
   workDir: string,
   roundIndex: number,
+  captureProfile: boolean,
 ): Promise<
   | { readonly kind: "ok"; readonly sample: RunSample; readonly artifact: ArtifactSummary }
   | { readonly kind: "failed"; readonly reason: string }
@@ -505,6 +645,7 @@ async function executeOneCommand(
   const runDir = join(workDir, "run", dataset.id, command, target.spec.name);
   const designWorkDir = join(runDir, "design");
   const timePath = join(runDir, `time-${roundIndex}.txt`);
+  const profilePath = captureProfile ? join(runDir, `profile-${roundIndex}.txt`) : null;
   mkdirSync(runDir, { recursive: true });
 
   if (command === "gen" || !existsSync(designWorkDir)) {
@@ -520,7 +661,7 @@ async function executeOneCommand(
 
   switch (command) {
     case "help": {
-      const res = await runTimedCommand([...target.launcher, "--help"], env, timePath, config.sampleIntervalMs);
+      const res = await runTimedCommand([...target.launcher, "--help"], env, timePath, config.sampleIntervalMs, profilePath);
       if (res.code !== 0) return { kind: "failed", reason: formatFailure(res, "--help") };
       const normalized = normalizeOutput(res.stdout, designWorkDir);
       return {
@@ -535,13 +676,13 @@ async function executeOneCommand(
       };
     }
     case "gen": {
-      const res = await runTimedCommand([...target.launcher, "gen", designWorkDir], env, timePath, config.sampleIntervalMs);
+      const res = await runTimedCommand([...target.launcher, "gen", designWorkDir], env, timePath, config.sampleIntervalMs, profilePath);
       if (res.code !== 0) return { kind: "failed", reason: formatFailure(res, "gen") };
       const files = await collectGenFiles(designWorkDir);
       return { kind: "ok", sample: res.sample, artifact: { kind: "gen", files } };
     }
     case "check": {
-      const res = await runTimedCommand([...target.launcher, "check", designWorkDir], env, timePath, config.sampleIntervalMs);
+      const res = await runTimedCommand([...target.launcher, "check", designWorkDir], env, timePath, config.sampleIntervalMs, profilePath);
       if (res.code !== 0) return { kind: "failed", reason: formatFailure(res, "check") };
       const normalized = normalizeOutput(res.stdout, designWorkDir);
       return {
@@ -556,7 +697,7 @@ async function executeOneCommand(
       };
     }
     case "status": {
-      const res = await runTimedCommand([...target.launcher, "status", designWorkDir], env, timePath, config.sampleIntervalMs);
+      const res = await runTimedCommand([...target.launcher, "status", designWorkDir], env, timePath, config.sampleIntervalMs, profilePath);
       if (res.code !== 0) return { kind: "failed", reason: formatFailure(res, "status") };
       const normalized = normalizeOutput(res.stdout, designWorkDir);
       return {
@@ -578,34 +719,57 @@ async function executeOneCommand(
       let cpuMs = 0;
       let mainPeakBytes = 0;
       let treePeakBytes = 0;
+      let peakFootprintBytes: number | null = null;
       let peakProcesses: readonly PeakProcessEntry[] = [];
       let leakedProcesses = 0;
+      let cpuHotspots: readonly CpuHotspot[] = [];
+      const mainMems: MemoryStats[] = [];
+      const treeMems: MemoryStats[] = [];
+      const cpuPerfs: CpuPerf[] = [];
       const pictures: Picture[] = [];
 
-      for (const prec of precs) {
+      for (let i = 0; i < precs.length; i++) {
+        const prec = precs[i]!;
         const outDir = prec === null ? outRoot : join(outRoot, prec);
         const args =
           prec === null
             ? [...target.launcher, "render", designWorkDir, "--out", outDir]
             : [...target.launcher, "render", designWorkDir, "--prec", prec, "--out", outDir];
-        const res = await runTimedCommand(args, env, timePath, config.sampleIntervalMs);
+        const res = await runTimedCommand(args, env, timePath, config.sampleIntervalMs, i === 0 ? profilePath : null);
         if (res.code !== 0) {
           return { kind: "failed", reason: formatFailure(res, prec ? `render(${prec})` : "render") };
         }
         wallMs += res.sample.wallMs;
         cpuMs += res.sample.cpuMs;
         mainPeakBytes = Math.max(mainPeakBytes, res.sample.mainPeakBytes);
+        peakFootprintBytes = maxNullable(peakFootprintBytes, res.sample.peakFootprintBytes);
         if (res.sample.treePeakBytes >= treePeakBytes) {
           treePeakBytes = res.sample.treePeakBytes;
           peakProcesses = res.sample.peakProcesses;
         }
         leakedProcesses += res.sample.leakedProcesses;
+        mainMems.push(res.sample.mainMemory);
+        treeMems.push(res.sample.treeMemory);
+        cpuPerfs.push(res.sample.cpuPerf);
+        if (res.sample.cpuHotspots.length > 0) cpuHotspots = res.sample.cpuHotspots;
         pictures.push(...(await collectPictures(outDir, prec ?? "")));
       }
 
       return {
         kind: "ok",
-        sample: { wallMs, cpuMs, mainPeakBytes, treePeakBytes, peakProcesses, leakedProcesses },
+        sample: {
+          wallMs,
+          cpuMs,
+          mainPeakBytes,
+          treePeakBytes,
+          peakFootprintBytes,
+          mainMemory: aggregateMemoryStats(mainMems),
+          treeMemory: aggregateMemoryStats(treeMems),
+          cpuPerf: combineCpuPerf(cpuPerfs, wallMs),
+          cpuHotspots,
+          peakProcesses,
+          leakedProcesses,
+        },
         artifact: { kind: "render", pictures },
       };
     }
@@ -615,34 +779,57 @@ async function executeOneCommand(
       let cpuMs = 0;
       let mainPeakBytes = 0;
       let treePeakBytes = 0;
+      let peakFootprintBytes: number | null = null;
       let peakProcesses: readonly PeakProcessEntry[] = [];
       let leakedProcesses = 0;
+      let cpuHotspots: readonly CpuHotspot[] = [];
+      const mainMems: MemoryStats[] = [];
+      const treeMems: MemoryStats[] = [];
+      const cpuPerfs: CpuPerf[] = [];
       const outputs: string[] = [];
 
-      for (const prec of precs) {
+      for (let i = 0; i < precs.length; i++) {
+        const prec = precs[i]!;
         const args =
           prec === null
             ? [...target.launcher, "gherkin", designWorkDir, "--json"]
             : [...target.launcher, "gherkin", designWorkDir, "--prec", prec, "--json"];
-        const res = await runTimedCommand(args, env, timePath, config.sampleIntervalMs);
+        const res = await runTimedCommand(args, env, timePath, config.sampleIntervalMs, i === 0 ? profilePath : null);
         if (res.code !== 0) {
           return { kind: "failed", reason: formatFailure(res, prec ? `gherkin(${prec})` : "gherkin") };
         }
         wallMs += res.sample.wallMs;
         cpuMs += res.sample.cpuMs;
         mainPeakBytes = Math.max(mainPeakBytes, res.sample.mainPeakBytes);
+        peakFootprintBytes = maxNullable(peakFootprintBytes, res.sample.peakFootprintBytes);
         if (res.sample.treePeakBytes >= treePeakBytes) {
           treePeakBytes = res.sample.treePeakBytes;
           peakProcesses = res.sample.peakProcesses;
         }
         leakedProcesses += res.sample.leakedProcesses;
+        mainMems.push(res.sample.mainMemory);
+        treeMems.push(res.sample.treeMemory);
+        cpuPerfs.push(res.sample.cpuPerf);
+        if (res.sample.cpuHotspots.length > 0) cpuHotspots = res.sample.cpuHotspots;
         outputs.push(normalizeOutput(res.stdout, designWorkDir));
       }
 
       const combined = outputs.join("\n---\n");
       return {
         kind: "ok",
-        sample: { wallMs, cpuMs, mainPeakBytes, treePeakBytes, peakProcesses, leakedProcesses },
+        sample: {
+          wallMs,
+          cpuMs,
+          mainPeakBytes,
+          treePeakBytes,
+          peakFootprintBytes,
+          mainMemory: aggregateMemoryStats(mainMems),
+          treeMemory: aggregateMemoryStats(treeMems),
+          cpuPerf: combineCpuPerf(cpuPerfs, wallMs),
+          cpuHotspots,
+          peakProcesses,
+          leakedProcesses,
+        },
         artifact: {
           kind: "text",
           exitCode: 0,
@@ -676,16 +863,27 @@ async function measureGroup(
     for (const target of order) {
       const { name, rounds, warmup } = target.spec;
       if (round >= rounds + warmup || failures.has(name)) continue;
-      const attempt = await executeOneCommand(target, dataset, command, config, workDir, round);
+      const isLastMeasuredRound = round === rounds + warmup - 1;
+      const attempt = await executeOneCommand(
+        target,
+        dataset,
+        command,
+        config,
+        workDir,
+        round,
+        config.profile && isLastMeasuredRound,
+      );
       if (attempt.kind === "failed") {
         failures.set(name, attempt.reason);
         say(`[${dataset.id}] ${command} / ${name}：失败`);
         continue;
       }
       const tag = round < warmup ? "（热身）" : "";
-      const treeMB = (attempt.sample.treePeakBytes / 2 ** 20).toFixed(0);
+      const treeAvg = attempt.sample.treeMemory.avgMB.toFixed(0);
+      const treePeak = (attempt.sample.treePeakBytes / 2 ** 20).toFixed(0);
+      const ipcStr = attempt.sample.cpuPerf.ipc !== null ? `，IPC ${attempt.sample.cpuPerf.ipc}` : "";
       say(
-        `[${dataset.id}] ${command} / ${name}：第 ${round + 1}/${rounds + warmup} 次${tag} ${attempt.sample.wallMs.toFixed(0)} ms，整树峰值 ${treeMB} MB`,
+        `[${dataset.id}] ${command} / ${name}：第 ${round + 1}/${rounds + warmup} 次${tag} ${attempt.sample.wallMs.toFixed(0)} ms，整树平均 ${treeAvg} MB / 峰值 ${treePeak} MB${ipcStr}`,
       );
       artifacts.set(name, attempt.artifact);
       if (round >= warmup) {
@@ -702,6 +900,11 @@ async function measureGroup(
     }
     const list = samples.get(name)!;
     const peakSample = list.reduce((best, cur) => (cur.treePeakBytes > best.treePeakBytes ? cur : best), list[0]!);
+    const mainMemory = aggregateMemoryStats(list.map((s) => s.mainMemory));
+    const treeMemory = aggregateMemoryStats(list.map((s) => s.treeMemory));
+    const cpuPerf = aggregateCpuPerf(list.map((s) => s.cpuPerf));
+    const medianFootprintBytes = computeMedianNullable(list.map((s) => s.peakFootprintBytes));
+    const hotspots = list.find((s) => s.cpuHotspots.length > 0)?.cpuHotspots ?? [];
     return {
       kind: "measured",
       target: name,
@@ -709,8 +912,15 @@ async function measureGroup(
       rounds: list.length,
       wallMs: computeSpread(list.map((s) => s.wallMs)),
       cpuMs: computeSpread(list.map((s) => s.cpuMs)).median,
+      mainAvgMB: Number(mainMemory.avgMB.toFixed(1)),
       mainPeakMB: Math.round(computeSpread(list.map((s) => s.mainPeakBytes)).median / 2 ** 20),
+      treeAvgMB: Number(treeMemory.avgMB.toFixed(1)),
       treePeakMB: Math.round(computeSpread(list.map((s) => s.treePeakBytes)).median / 2 ** 20),
+      peakFootprintMB: medianFootprintBytes !== null ? Math.round(medianFootprintBytes / 2 ** 20) : null,
+      mainMemory,
+      treeMemory,
+      cpuPerf,
+      cpuHotspots: hotspots,
       peakProcesses: peakSample.peakProcesses,
       maxLeakedProcesses: Math.max(...list.map((s) => s.leakedProcesses)),
       artifact: artifacts.get(name)!,
@@ -741,24 +951,33 @@ function isRosetta(): boolean {
 
 const currentLoad = (): readonly number[] => loadavg().map((v) => Number(v.toFixed(2)));
 
+function formatRelease(mem: MemoryStats): string {
+  if (mem.releasedMB <= 0) {
+    return mem.maxDropRateMBs !== null ? `0 MB（过程瞬时 ${mem.maxDropRateMBs} MB/s）` : "0 MB";
+  }
+  const sustained = mem.releaseRateMBs !== null ? `${mem.releaseRateMBs} MB/s` : "—";
+  const burst = mem.maxDropRateMBs !== null ? ` / 瞬时 ${mem.maxDropRateMBs} MB/s` : "";
+  return `${mem.releasedMB} MB (${mem.releaseRatioPct}%, ${sustained}${burst})`;
+}
+
+function formatBillions(value: number | null): string {
+  if (value === null) return "—";
+  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
+  return String(value);
+}
+
 export function renderMarkdownReport(report: BenchmarkReport): string {
   const m = report.machine;
   const lines: string[] = [
     `${m.platform} ${m.arch}${m.translated ? "（转译）" : ""}，${m.processor}，${m.threads} 线程，${m.memoryGB} GB 内存，测前负载 ${m.loadBefore[0]}，测后负载 ${m.loadAfter[0]}`,
     `缓存：${report.cacheEnabled ? "开启" : "关闭（SSOT_NO_CACHE=1）"}`,
     "",
+    "### 耗时与内存（平均 / 峰值 / 释放速度）",
+    "",
+    "| 数据集 | 命令 | 目标 | 次数 | 墙钟中位 | 主进程平均/峰值 | 整树平均/峰值 | 主进程释放（量/比例/速率） | 整树释放（量/比例/速率） | 残留 | 一致性 |",
+    "|---|---|---|---:|---:|---:|---:|---|---|---:|---|",
   ];
-
-  const isTwoTarget = report.targets.length === 2;
-  const firstTargetName = report.targets[0]?.name ?? "";
-  const secondTargetName = report.targets[1]?.name ?? "";
-
-  lines.push(
-    isTwoTarget
-      ? `| 数据集 | 命令 | 目标 | 次数 | 最快 | 中位 | P90 | CPU 中位 | 主进程内存 | 整树峰值内存 | 残留进程 | 一致性 |`
-      : `| 数据集 | 命令 | 目标 | 次数 | 最快 | 中位 | P90 | CPU 中位 | 主进程内存 | 整树峰值内存 | 残留进程 | 一致性 |`,
-  );
-  lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|");
 
   for (const group of report.groups) {
     const consLabel =
@@ -769,31 +988,83 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
           : `不一致（${group.consistency.diffs.join("；")}）`;
     for (const row of group.results) {
       if (row.kind === "failed") {
-        lines.push(`| ${group.dataset} | \`${group.command}\` | ${row.target} | 失败 | | | | | | | | ${consLabel} |`);
+        lines.push(`| ${group.dataset} | \`${group.command}\` | ${row.target} | 失败 | | | | | | | ${consLabel} |`);
       } else {
         lines.push(
-          `| ${group.dataset} | \`${group.command}\` | ${row.target} | ${row.rounds} | ${row.wallMs.best} ms | ${row.wallMs.median} ms | ${row.wallMs.p90} ms | ${row.cpuMs} ms | ${row.mainPeakMB} MB | ${row.treePeakMB} MB | ${row.maxLeakedProcesses} | ${consLabel} |`,
+          `| ${group.dataset} | \`${group.command}\` | ${row.target} | ${row.rounds} | ${row.wallMs.median} ms | ${row.mainAvgMB} / ${row.mainPeakMB} MB | ${row.treeAvgMB} / ${row.treePeakMB} MB | ${formatRelease(row.mainMemory)} | ${formatRelease(row.treeMemory)} | ${row.maxLeakedProcesses} | ${consLabel} |`,
         );
       }
     }
   }
 
-  if (isTwoTarget) {
+  lines.push("");
+  lines.push("### CPU Perf 指标");
+  lines.push("");
+  lines.push(
+    "| 数据集 | 命令 | 目标 | User / Sys | CPU 利用率 | Sys 占比 | IPC | Instructions / Cycles | 页回收 | 上下文切换 (自愿/非自愿) | Footprint |",
+  );
+  lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+
+  for (const group of report.groups) {
+    for (const row of group.results) {
+      if (row.kind === "failed") continue;
+      const cp = row.cpuPerf;
+      const ipcText = cp.ipc !== null ? cp.ipc.toFixed(2) : "—";
+      const icText =
+        cp.instructionsRetired !== null || cp.cyclesElapsed !== null
+          ? `${formatBillions(cp.instructionsRetired)} / ${formatBillions(cp.cyclesElapsed)}`
+          : "—";
+      const reclaims = cp.pageReclaims !== null ? String(cp.pageReclaims) : "—";
+      const ctx =
+        cp.voluntaryCtxSwitches !== null || cp.involuntaryCtxSwitches !== null
+          ? `${cp.voluntaryCtxSwitches ?? "—"} / ${cp.involuntaryCtxSwitches ?? "—"}`
+          : "—";
+      const footprint = row.peakFootprintMB !== null ? `${row.peakFootprintMB} MB` : "—";
+      lines.push(
+        `| ${group.dataset} | \`${group.command}\` | ${row.target} | ${cp.userMs} / ${cp.sysMs} ms | ${cp.cpuUtilPct}% | ${cp.sysPct}% | ${ipcText} | ${icText} | ${reclaims} | ${ctx} | ${footprint} |`,
+      );
+    }
+  }
+
+  if (report.targets.length === 2) {
+    const firstTargetName = report.targets[0]!.name;
+    const secondTargetName = report.targets[1]!.name;
     lines.push("");
-    lines.push(`### 比值对比（\`${secondTargetName}\` / \`${firstTargetName}\`，小于 1 表示 \`${secondTargetName}\` 更快或更省内存）`);
+    lines.push(`### 比值对比（\`${secondTargetName}\` / \`${firstTargetName}\`，耗时与内存小于 1 更优，IPC 大于 1 更高）`);
     lines.push("");
-    lines.push("| 数据集 | 命令 | 墙钟中位比 | CPU 中位比 | 整树峰值内存比 | 一致性 |");
-    lines.push("|---|---|---:|---:|---:|---|");
+    lines.push("| 数据集 | 命令 | 墙钟中位比 | CPU 中位比 | 主进程平均内存比 | 整树平均内存比 | 整树峰值内存比 | IPC 比 | 一致性 |");
+    lines.push("|---|---|---:|---:|---:|---:|---:|---:|---|");
     for (const group of report.groups) {
       const a = group.results.find((r) => r.target === firstTargetName);
       const b = group.results.find((r) => r.target === secondTargetName);
       if (a?.kind !== "measured" || b?.kind !== "measured") continue;
-      const ratio = (x: number, y: number): string => (y > 0 ? `${(x / y).toFixed(2)}x` : "—");
+      const ratio = (x: number | null, y: number | null): string =>
+        x !== null && y !== null && y > 0 ? `${(x / y).toFixed(2)}x` : "—";
       const cons = group.consistency.kind === "consistent" ? "一致" : "不一致";
       lines.push(
-        `| ${group.dataset} | \`${group.command}\` | ${ratio(b.wallMs.median, a.wallMs.median)} | ${ratio(b.cpuMs, a.cpuMs)} | ${ratio(b.treePeakMB, a.treePeakMB)} | ${cons} |`,
+        `| ${group.dataset} | \`${group.command}\` | ${ratio(b.wallMs.median, a.wallMs.median)} | ${ratio(b.cpuMs, a.cpuMs)} | ${ratio(b.mainAvgMB, a.mainAvgMB)} | ${ratio(b.treeAvgMB, a.treeAvgMB)} | ${ratio(b.treePeakMB, a.treePeakMB)} | ${ratio(b.cpuPerf.ipc, a.cpuPerf.ipc)} | ${cons} |`,
       );
     }
+  }
+
+  const hotspotSections: string[] = [];
+  for (const group of report.groups) {
+    for (const row of group.results) {
+      if (row.kind !== "measured" || row.cpuHotspots.length === 0) continue;
+      hotspotSections.push(`#### \`${group.dataset}\` / \`${group.command}\` / \`${row.target}\``);
+      hotspotSections.push("| 符号 | 模块 | 样本数 | 占比 |");
+      hotspotSections.push("|---|---|---:|---:|");
+      for (const h of row.cpuHotspots) {
+        hotspotSections.push(`| \`${h.symbol}\` | \`${h.library}\` | ${h.samples} | ${h.pct}% |`);
+      }
+      hotspotSections.push("");
+    }
+  }
+  if (hotspotSections.length > 0) {
+    lines.push("");
+    lines.push("### 主进程 CPU 热点（`--profile`）");
+    lines.push("");
+    lines.push(...hotspotSections);
   }
 
   return lines.join("\n");

@@ -1,0 +1,50 @@
+-- @title: Room State Resolution Engine
+-- Resolves conflicted federated room state forks deterministically via RoomStateAlgebra and serves stored state snapshots.
+module elementIm_homeserverMain_stateResolution
+
+imports
+  from RoomStateAlgebra
+    types
+      ResolvedState
+    functions
+      resolveFork
+
+exports
+  types
+    StateGroupId
+  operations
+    seedStateGroup : StateGroupId * RoomStateAlgebra`ResolvedState ==> ();
+    resolveAndStoreFork : StateGroupId * StateGroupId * StateGroupId ==> RoomStateAlgebra`ResolvedState;
+    readStateGroup : StateGroupId ==> RoomStateAlgebra`ResolvedState
+
+definitions
+
+types
+  StateGroupId = token;
+
+state StateStore of
+  groups : map StateGroupId to RoomStateAlgebra`ResolvedState
+init s == s = mk_StateStore({|->})
+end
+
+operations
+  seedStateGroup(gid : StateGroupId, snap : RoomStateAlgebra`ResolvedState)
+  ext wr groups
+  pre gid not in set dom groups
+  post groups = groups~ munion {gid |-> snap};
+
+  -- REQ-7
+  resolveAndStoreFork(gid : StateGroupId, branchA : StateGroupId, branchB : StateGroupId) res : RoomStateAlgebra`ResolvedState
+  ext wr groups
+  pre gid not in set dom groups and
+      branchA in set dom groups and
+      branchB in set dom groups
+  post res = RoomStateAlgebra`resolveFork(groups~(branchA), groups~(branchB)) and
+       groups = groups~ munion {gid |-> res};
+
+  readStateGroup(gid : StateGroupId) res : RoomStateAlgebra`ResolvedState
+  ext rd groups
+  pre gid in set dom groups
+  post res = groups(gid)
+
+end elementIm_homeserverMain_stateResolution

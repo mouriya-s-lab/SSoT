@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-24T17:57:16.049Z",
+  "snapshots": {
+    "duckdb": {
+      "targetId": "duckdb",
+      "lockedAt": "2026-12-24T17:57:02.102Z",
+      "repos": [
+        {
+          "name": "duckdb",
+          "url": "https://github.com/duckdb/duckdb.git",
+          "commit": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+          "branch": "main",
+          "clonedAt": "2026-12-24T17:56:59.255Z"
+        },
+        {
+          "name": "ducklake",
+          "url": "https://github.com/duckdb/ducklake.git",
+          "commit": "fb3034be00dcae1f23655d5d3a08fec794393f0a",
+          "branch": "main",
+          "clonedAt": "2026-12-24T17:57:02.102Z"
+        }
+      ]
+    },
+    "element-im": {
+      "targetId": "element-im",
+      "lockedAt": "2026-12-24T17:57:16.049Z",
+      "repos": [
+        {
+          "name": "element-web",
+          "url": "https://github.com/element-hq/element-web.git",
+          "commit": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+          "branch": "develop",
+          "clonedAt": "2026-12-24T17:57:10.954Z"
+        },
+        {
+          "name": "synapse",
+          "url": "https://github.com/element-hq/synapse.git",
+          "commit": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1",
+          "branch": "develop",
+          "clonedAt": "2026-12-24T17:57:16.049Z"
+        }
+      ]
+    }
+  }
+}

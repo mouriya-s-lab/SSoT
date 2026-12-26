@@ -1,0 +1,94 @@
+-- @title: Log And Checkpoint Lineage
+-- Decides, from the published root generation and the log files left on disk, which commits a reopening replays.
+-- A log is identified only by the root generation it continues; record layout and file names stay unspecified.
+module log_lineage
+imports
+  from version_visibility
+    types CommitPos
+exports
+  types
+    struct Run; struct LogImage; struct ReplayPlan
+  functions
+    replayPlan : nat * LogImage -> ReplayPlan;
+    replayRun : nat * LogImage -> Run;
+    merged : LogImage -> LogImage;
+    retired : LogImage -> LogImage;
+    law_publicationKeepsCommits : LogImage +> bool;
+    law_mergeKeepsCommits : LogImage +> bool;
+    law_retireKeepsCommits : LogImage +> bool
+definitions
+types
+  -- Commits in log order, each at most once.
+  Run = seq of version_visibility`CommitPos
+  inv r == forall i in set inds r & i > 1 => r(i - 1) < r(i);
+
+  -- current continues root generation base. While a checkpoint that will publish generation base + 1 is announced,
+  -- second takes the commits that arrive meanwhile; otherwise second is a leftover whose commits are all in current.
+  LogImage ::
+    base : nat
+    current : Run
+    announced : bool
+    second : Run
+  inv img ==
+    if img.announced
+    then forall p in seq img.current, q in seq img.second & p < q
+    else elems img.second subset elems img.current;
+
+  ReplayPlan = <CurrentOnly> | <SecondOnly> | <CurrentThenSecond> | <Refuse>;
+
+functions
+  -- REQ-14: a published checkpoint supersedes current; second counts only while its checkpoint is announced.
+  -- A log that continues neither the published root nor the one just before it by an announced checkpoint is refused.
+  replayPlan : nat * LogImage -> ReplayPlan
+  replayPlan(root, img) ==
+    if img.announced and img.base + 1 = root then <SecondOnly>
+    elseif img.base <> root then <Refuse>
+    elseif img.announced then <CurrentThenSecond>
+    else <CurrentOnly>;
+
+  -- Commits replayed on top of the published root, in order.
+  replayRun : nat * LogImage -> Run
+  replayRun(root, img) ==
+    cases replayPlan(root, img):
+      <CurrentOnly> -> img.current,
+      <SecondOnly> -> img.second,
+      <CurrentThenSecond> -> img.current ^ img.second,
+      <Refuse> -> []
+    end
+  pre replayPlan(root, img) <> <Refuse>;
+
+  -- Log after folding the segments of an unpublished checkpoint into one; second is still there until cleared.
+  merged : LogImage -> LogImage
+  merged(img) ==
+    mk_LogImage(img.base, img.current ^ img.second, false, img.second)
+  pre img.announced;
+
+  -- Log after the announced checkpoint was published: second becomes the log of the new root.
+  retired : LogImage -> LogImage
+  retired(img) ==
+    mk_LogImage(img.base + 1, img.second, false, [])
+  pre img.announced;
+
+  -- REQ-14: a crash just before or just after publication recovers the same commits,
+  -- because the new root adds exactly the commits of current.
+  law_publicationKeepsCommits : LogImage +> bool
+  law_publicationKeepsCommits(img) ==
+    img.announced =>
+      replayRun(img.base, img) = img.current ^ replayRun(img.base + 1, img)
+  post RESULT;
+
+  -- REQ-14: merging before publication, with second left behind, replays every commit exactly once.
+  law_mergeKeepsCommits : LogImage +> bool
+  law_mergeKeepsCommits(img) ==
+    img.announced =>
+      replayRun(img.base, merged(img)) = replayRun(img.base, img)
+  post RESULT;
+
+  -- REQ-14: retiring the superseded log after publication replays the same commits.
+  law_retireKeepsCommits : LogImage +> bool
+  law_retireKeepsCommits(img) ==
+    img.announced =>
+      replayRun(img.base + 1, retired(img)) = replayRun(img.base + 1, img)
+  post RESULT;
+
+end log_lineage

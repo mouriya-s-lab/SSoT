@@ -1,0 +1,127 @@
+-- @title: Catalog
+-- Keeps the versions of schema objects by name and refuses commits that would leave a dependency dangling.
+-- Precision stops at object identity and dependency closure; object kinds and definitions stay opaque.
+module duckdb_engine_catalog
+imports
+  from version_visibility
+    types Writer; CommitPos; Pending; Committed; Stamp; Reader
+    functions inSnapshot; sees; pick; wellOrdered
+exports
+  types
+    ObjectName; ObjectId; struct Definition; struct ChangeOutcome; struct SchemaOutcome
+  operations
+    changeObject : version_visibility`Reader * ObjectName * [Definition] ==> ChangeOutcome;
+    lookupObject : version_visibility`Reader * ObjectName ==> [Definition];
+    publishObjects : version_visibility`Writer * version_visibility`CommitPos ==> SchemaOutcome;
+    revertObjects : version_visibility`Stamp ==> ()
+definitions
+types
+  -- Whatever others can depend on separately, such as one signature of a function, counts as an object with its own name.
+  ObjectName = token;
+  -- A dropped and recreated object keeps its name but gets another ObjectId.
+  ObjectId = token;
+  Definition ::
+    id : ObjectId
+    needs : set of ObjectId
+    content : token;
+  -- definition = nil marks a drop.
+  ObjectVersion ::
+    stamp : version_visibility`Stamp
+    definition : [Definition];
+  ChangeOutcome = <Changed> | <ChangeConflict>;
+  SchemaOutcome = <SchemaPublished> | <DanglingDependency>;
+
+-- Versions of an object name, oldest first.
+state Entries of
+  entries : map ObjectName to seq1 of ObjectVersion
+inv mk_Entries(es) ==
+  (forall vs in set rng es & version_visibility`wellOrdered(entryStamps(vs))) and
+  dependenciesHold(es)
+init s == s = mk_Entries({|->})
+end
+
+functions
+  entryStamps : seq of ObjectVersion -> seq of version_visibility`Stamp
+  entryStamps(vs) == [vs(i).stamp | i in set inds vs];
+
+  withoutStamp : seq of ObjectVersion * version_visibility`Stamp -> seq of ObjectVersion
+  withoutStamp(vs, s) == [vs(i) | i in set inds vs & vs(i).stamp <> s];
+
+  -- Definitions a snapshot with the given exclusive bound holds.
+  definitionsAt : map ObjectName to seq1 of ObjectVersion * nat1 -> set of Definition
+  definitionsAt(es, bound) ==
+    dunion {let done = [vs(i) | i in set inds vs & is_version_visibility`Committed(vs(i).stamp) and
+                                                   version_visibility`inSnapshot(bound, vs(i).stamp.pos)] in
+              if done = [] or done(len done).definition = nil then {}
+              else {done(len done).definition} | vs in set rng es};
+
+  -- Newest definition of a name, committed or not; nil when it is dropped or was never created.
+  currentDefinition : map ObjectName to seq1 of ObjectVersion * ObjectName -> [Definition]
+  currentDefinition(es, name) ==
+    if name in set dom es then es(name)(len es(name)).definition else nil;
+
+  usedIds : map ObjectName to seq1 of ObjectVersion -> set of ObjectId
+  usedIds(es) ==
+    dunion {{v.definition.id | v in seq vs & v.definition <> nil} | vs in set rng es};
+
+  -- REQ-12, REQ-13: in the snapshot after each commit, every object's subjects are present, as the same objects.
+  dependenciesHold : map ObjectName to seq1 of ObjectVersion -> bool
+  dependenciesHold(es) ==
+    forall vs in set rng es & forall v in seq vs &
+      is_version_visibility`Committed(v.stamp) =>
+        let ds = definitionsAt(es, v.stamp.pos + 1) in
+          dunion {d.needs | d in set ds} subset {d.id | d in set ds};
+
+  -- Versions pending under w take their place in commit order.
+  placedEntries : map ObjectName to seq1 of ObjectVersion * version_visibility`Writer * version_visibility`CommitPos
+                    -> map ObjectName to seq1 of ObjectVersion
+  placedEntries(es, w, p) ==
+    {n |-> [if es(n)(i).stamp = mk_version_visibility`Pending(w)
+            then mk_ObjectVersion(mk_version_visibility`Committed(p), es(n)(i).definition)
+            else es(n)(i) | i in set inds es(n)] | n in set dom es};
+
+operations
+  -- REQ-12, REQ-18: creating, altering or dropping a name conflicts exactly when its newest version is not visible to the writer.
+  -- Altering keeps the object's identity; creating, also after a drop, takes one no kept version holds.
+  changeObject(r : version_visibility`Reader, name : ObjectName, wanted : [Definition]) res : ChangeOutcome
+  ext wr entries
+  pre wanted <> nil and
+      (name in set dom entries => version_visibility`sees(r, entries(name)(len entries(name)).stamp)) =>
+        let v = currentDefinition(entries, name) in
+          if v <> nil then wanted.id = v.id else wanted.id not in set usedIds(entries)
+  post if name in set dom entries~ and
+          not version_visibility`sees(r, entries~(name)(len entries~(name)).stamp)
+       then res = <ChangeConflict> and entries = entries~
+       else res = <Changed> and
+            entries = entries~ ++
+              {name |-> (if name in set dom entries~
+                         then withoutStamp(entries~(name), mk_version_visibility`Pending(r.own)) else []) ^
+                        [mk_ObjectVersion(mk_version_visibility`Pending(r.own), wanted)]};
+
+  -- REQ-2: schema objects follow the same snapshot rule as rows; nil when dropped or not seen.
+  lookupObject(r : version_visibility`Reader, name : ObjectName) res : [Definition]
+  ext rd entries
+  post res = (if name not in set dom entries then nil
+              else let k = version_visibility`pick(r, entryStamps(entries(name))) in
+                     if k = 0 then nil else entries(name)(k).definition);
+
+  -- REQ-12, REQ-13: of a new dependency and a concurrent drop of its subject, the later commit fails, in either order.
+  publishObjects(w : version_visibility`Writer, p : version_visibility`CommitPos) res : SchemaOutcome
+  ext wr entries
+  pre forall vs in set rng entries & forall v in seq vs &
+        is_version_visibility`Committed(v.stamp) => v.stamp.pos < p
+  post if dependenciesHold(placedEntries(entries~, w, p))
+       then res = <SchemaPublished> and entries = placedEntries(entries~, w, p)
+       else res = <DanglingDependency> and entries = entries~;
+
+  -- REQ-18: reverting removes the versions of the failed transaction and nothing else, whether they are still pending
+  -- or already placed; a placed transaction can be reverted only while no other one is placed after it.
+  revertObjects(s : version_visibility`Stamp)
+  ext wr entries
+  pre is_version_visibility`Committed(s) =>
+        forall vs in set rng entries & forall v in seq vs &
+          is_version_visibility`Committed(v.stamp) => v.stamp.pos <= s.pos
+  post entries = {n |-> withoutStamp(entries~(n), s)
+                   | n in set dom entries~ & withoutStamp(entries~(n), s) <> []};
+
+end duckdb_engine_catalog

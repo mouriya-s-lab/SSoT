@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_nativeDbStore",
+  "items": {
+    "field:blocks": {
+      "version": "sha256:68920998091f5b0e",
+      "title": "数据块状态表",
+      "description": "按存储块标识记录各数据块当前是已暂存、已纳入检查点还是待回收。"
+    },
+    "field:checkpointWal": {
+      "version": "sha256:65bffd29eb3c389b",
+      "title": "检查点期间辅助预写日志序列",
+      "description": "在检查点执行过程中承接并发事务提交或故障条目的第二份预写日志。"
+    },
+    "field:checkpointedCommits": {
+      "version": "sha256:43b6fcf1916433a9",
+      "title": "已纳入检查点的提交集合",
+      "description": "记录已持久化合并至主数据库检查点文件中的全部事务提交标识。"
+    },
+    "field:primaryWal": {
+      "version": "sha256:7841c892f4fdf614",
+      "title": "主预写日志序列",
+      "description": "按写入顺序保存常规事务提交记录或故障条目的主预写日志。"
+    },
+    "fn:validCommitsInWal": {
+      "version": "sha256:97a4f4797d5bdcaf",
+      "title": "提取预写日志中的有效提交前缀",
+      "description": "仅提取预写日志开头连续完整提交记录所对应的提交标识集合，遇到首个尾部截断或损坏记录即停止（REQ-17）。"
+    },
+    "fn:walHasCorruption": {
+      "version": "sha256:821ebdd661c2102b",
+      "title": "检测预写日志是否存在损坏记录",
+      "description": "只要预写日志中在任何尾部截断记录之前出现了损坏记录，即判定该日志存在不可容忍的损坏，必须拒绝恢复（REQ-17）。"
+    },
+    "module": {
+      "version": "sha256:d357393acbe043a2",
+      "title": "原生单文件数据库与预写日志存储模块业务规则",
+      "summary": "管理本地单文件数据库的数据块暂存、检查点发布、基于安全水位的延迟块回收，以及读写与只读模式一致的双预写日志崩溃恢复与损坏拒收规则（REQ-17）。"
+    },
+    "op:appendCheckpointWal": {
+      "version": "sha256:6005372422ae7786",
+      "title": "向检查点辅助预写日志追加条目",
+      "description": "结果承诺：在检查点进行期间将并发提交记录或故障条目追加至辅助预写日志末尾。"
+    },
+    "op:appendPrimaryWal": {
+      "version": "sha256:64eb6aa022b38e77",
+      "title": "向主预写日志追加条目",
+      "description": "结果承诺：将单条提交记录或故障条目追加至主预写日志末尾（REQ-17）。"
+    },
+    "op:publishCheckpoint": {
+      "version": "sha256:9f435ab5e06e6182",
+      "title": "发布检查点并轮换预写日志",
+      "description": "调用前提：主预写日志无损坏记录，且目标新块集合中的所有块均处于已暂存或已纳入检查点状态。结果承诺：将目标新块集合全部标记为已纳入检查点，将此前已纳入检查点但不再属于新集合的旧块转为待回收并记录释放时间，把主预写日志中的有效提交合并进已检查点提交集合，并将辅助预写日志提升为新的主预写日志、清空辅助预写日志（REQ-17）。"
+    },
+    "op:reclaimBlocks": {
+      "version": "sha256:90172bd518dfae03",
+      "title": "按安全水位回收待回收数据块",
+      "description": "调用前提：传入的回收水位相对于所有活跃快照起始时间与已持久化提交上限均满足安全水位条件。结果承诺：从数据块状态表中物理移除所有释放时间严格早于该水位的待回收数据块，保留其余数据块。"
+    },
+    "op:recoverDatabase": {
+      "version": "sha256:23f7d48916760181",
+      "title": "执行双预写日志崩溃恢复",
+      "description": "结果承诺：无论以读写模式还是只读模式打开，只要主预写日志或辅助预写日志存在损坏记录，一律返回损坏拒收且不改动存储状态；若两份日志均无损坏，则返回恢复成功——读写模式下会将两份日志中的有效提交前缀全部并入已检查点提交集合并清空两份日志，只读模式下则在校验通过后原样保留两份日志与检查点状态（REQ-17）。"
+    },
+    "op:stageBlock": {
+      "version": "sha256:b354a618db4859e7",
+      "title": "暂存新数据块",
+      "description": "调用前提：目标存储块标识尚未在块表中登记。结果承诺：将该数据块登记为已暂存状态。"
+    },
+    "state:NativeStoreState": {
+      "version": "sha256:1c160254f2a3cb09",
+      "title": "原生单文件存储状态",
+      "description": "维护全部数据块生命周期状态、已并入检查点的提交集合，以及主预写日志与检查点并发预写日志的模块数据。"
+    },
+    "type:BlockId": {
+      "version": "sha256:028e4cbf2f6dcea0",
+      "title": "存储块标识",
+      "description": "区分单文件数据库中单个物理数据块的未限定格式的值。"
+    },
+    "type:BlockLive": {
+      "version": "sha256:c4fe11485d2b2570",
+      "title": "活跃数据块状态",
+      "description": "区分已暂存待发布与已被最新检查点引用的两种活跃数据块状态。",
+      "quotes": {
+        "Staged": "已暂存",
+        "Checkpointed": "已纳入检查点"
+      }
+    },
+    "type:BlockPendingReclaim": {
+      "version": "sha256:9ffef568050bf84c",
+      "title": "待回收数据块状态",
+      "description": "记录已被新检查点替换的旧数据块及其释放时间戳，需等待回收水位超过该时间后才能物理回收。"
+    },
+    "type:BlockState": {
+      "version": "sha256:f63c796f74aa1f7c",
+      "title": "数据块生命周期状态",
+      "description": "多选一类型，表示数据块处于活跃状态（已暂存或已纳入检查点）或待回收状态。"
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "提交记录标识",
+      "description": "区分写入预写日志或检查点的单次事务提交的未限定格式的值。"
+    },
+    "type:RecoveryMode": {
+      "version": "sha256:ef44eb2d6c10cde7",
+      "title": "数据库恢复打开模式",
+      "description": "区分读写恢复模式与只读恢复模式两种固定枚举项（REQ-17）。",
+      "quotes": {
+        "ReadWrite": "读写恢复模式",
+        "ReadOnly": "只读恢复模式"
+      }
+    },
+    "type:RecoveryOutcome": {
+      "version": "sha256:e15daf348685f21f",
+      "title": "崩溃恢复结果",
+      "description": "崩溃恢复检查的执行结果，包括恢复成功与因日志损坏拒绝打开两种固定枚举项（REQ-17）。",
+      "quotes": {
+        "Recovered": "恢复成功",
+        "CorruptReject": "损坏拒收"
+      }
+    },
+    "type:WalEntry": {
+      "version": "sha256:e5ed950ccff8c16c",
+      "title": "预写日志条目",
+      "description": "包含提交记录标识与条目类型的单条预写日志记录。"
+    },
+    "type:WalKind": {
+      "version": "sha256:a74f4df9b1863182",
+      "title": "预写日志条目类型",
+      "description": "区分完整提交记录、崩溃导致的尾部截断半写记录以及数据损坏记录三种固定枚举项（REQ-17）。",
+      "quotes": {
+        "CommitRecord": "完整提交记录",
+        "TornTail": "尾部截断记录",
+        "CorruptRecord": "损坏记录"
+      }
+    }
+  }
+}

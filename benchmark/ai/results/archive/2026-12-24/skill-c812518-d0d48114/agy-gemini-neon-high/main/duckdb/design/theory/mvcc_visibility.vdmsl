@@ -1,0 +1,60 @@
+-- @title: MVCC Snapshot Visibility & Reclaim Watermark Algebra
+-- Shared stateless value algebra governing durable snapshot visibility and safe block/version reclamation across MVCC coordination, catalog, and native storage.
+module mvcc_visibility
+exports
+  types
+    struct Timestamp; struct SnapshotBounds
+  functions
+    isVisible : SnapshotBounds * Timestamp * bool +> bool;
+    isSafeWatermark : set of Timestamp * Timestamp * Timestamp +> bool;
+    canReclaim : Timestamp * Timestamp +> bool;
+    law_visibleNeverExceedsDurable : SnapshotBounds * Timestamp +> bool;
+    law_reclaimPreservesActiveSnapshots : set of Timestamp * Timestamp * Timestamp * Timestamp +> bool;
+    law_reclaimNeverExceedsDurable : set of Timestamp * Timestamp * Timestamp * Timestamp +> bool
+definitions
+types
+  Timestamp = nat;
+
+  -- REQ-14: A transaction snapshot start time never exceeds the durable commit ceiling.
+  SnapshotBounds ::
+    startTime : Timestamp
+    durableCeiling : Timestamp
+  inv mk_SnapshotBounds(s, d) == s <= d;
+
+functions
+  -- REQ-14: A transaction observes its own writes and every durable commit at or before its snapshot start time.
+  isVisible : SnapshotBounds * Timestamp * bool +> bool
+  isVisible(snap, commitTs, ownTx) ==
+    ownTx or commitTs <= snap.startTime;
+
+  -- Safe reclamation watermark never exceeds the durable ceiling or any active snapshot start time.
+  isSafeWatermark : set of Timestamp * Timestamp * Timestamp +> bool
+  isSafeWatermark(activeStarts, durableCeiling, wm) ==
+    wm <= durableCeiling and forall s in set activeStarts & wm <= s;
+
+  -- A superseded version or freed block may be reclaimed only when its end timestamp strictly precedes the watermark.
+  canReclaim : Timestamp * Timestamp +> bool
+  canReclaim(endTs, wm) ==
+    endTs < wm;
+
+  -- REQ-14: Any commit visible to a non-owner snapshot must be within the durable ceiling.
+  law_visibleNeverExceedsDurable : SnapshotBounds * Timestamp +> bool
+  law_visibleNeverExceedsDurable(snap, commitTs) ==
+    isVisible(snap, commitTs, false) => commitTs <= snap.durableCeiling
+  post RESULT;
+
+  -- Any version or block eligible for reclamation strictly precedes every active snapshot start time.
+  law_reclaimPreservesActiveSnapshots : set of Timestamp * Timestamp * Timestamp * Timestamp +> bool
+  law_reclaimPreservesActiveSnapshots(activeStarts, durableCeiling, wm, endTs) ==
+    (isSafeWatermark(activeStarts, durableCeiling, wm) and canReclaim(endTs, wm)) =>
+      forall s in set activeStarts & endTs < s
+  post RESULT;
+
+  -- Any reclaimed version or block strictly precedes the durable commit ceiling.
+  law_reclaimNeverExceedsDurable : set of Timestamp * Timestamp * Timestamp * Timestamp +> bool
+  law_reclaimNeverExceedsDurable(activeStarts, durableCeiling, wm, endTs) ==
+    (isSafeWatermark(activeStarts, durableCeiling, wm) and canReclaim(endTs, wm)) =>
+      endTs < durableCeiling
+  post RESULT;
+
+end mvcc_visibility

@@ -1,0 +1,231 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  analyst = actor 'Analyst & Developer' {
+    description 'Runs interactive or scripted SQL analytics and database administration through the command-line shell'
+  }
+
+  hostApp = system 'Host Application' {
+    #external
+    description 'Embedding application that loads DuckDB in-process to run analytical queries, transactions, and optional lakehouse workloads'
+  }
+
+  duckdb = system 'DuckDB' {
+    description 'In-process analytical RDBMS monolith with local MVCC transactions, multi-version catalog, single-file checkpoint and WAL recovery, external federation, and optional lakehouse extension'
+
+    cliShell = container 'CLI Shell' {
+      technology 'Standalone CLI executable'
+      description 'Standalone command-line executable accepting interactive and scripted SQL commands and rendering results'
+      metadata {
+        group 'Runtime'
+      }
+    }
+
+    engine = container 'DuckDB Engine' {
+      technology 'In-process C++ RDBMS engine'
+      description 'Monolithic in-process analytical database engine hosting sessions, multi-database attach, query execution, MVCC transactions, catalog, storage recovery, and optional extensions'
+      metadata {
+        group 'Runtime'
+      }
+
+      sessionAndAttach = component 'Session & Attach Manager' {
+        #contract
+        description 'Manages client sessions, database attach and detach lifecycle, reference drain before close, and fatal invalidation isolation'
+        metadata {
+          group 'Core Engine'
+        }
+      }
+
+      mvccCoordinator = component 'MVCC Coordinator' {
+        #contract
+        description 'Coordinates cross-database meta-transactions, shared and inherited transaction voting, durable snapshot visibility, and commit or rollback'
+        metadata {
+          group 'Core Engine'
+        }
+      }
+
+      catalogAndDeps = component 'Multi-Version Catalog' {
+        #contract
+        description 'Maintains multi-version catalog entries, bidirectional dependency and ownership graphs, and commit-time schema conflict validation'
+        metadata {
+          group 'Core Engine'
+        }
+      }
+
+      storageAndRecovery = component 'Storage & Recovery Engine' {
+        description 'Manages native table storage, single-file block allocation and deferred reclaim, checkpoint publication, and dual-WAL crash recovery'
+        metadata {
+          group 'Core Engine'
+        }
+      }
+
+      indexSubsystem = component 'Index Subsystem' {
+        description 'Manages online index builds, incremental catch-up, constraint enforcement, deferred post-recovery binding, and index persistence'
+        metadata {
+          group 'Core Engine'
+        }
+      }
+
+      queryPipeline = component 'Query Pipeline & Executor' {
+        description 'Parses, binds, optimizes, and executes SQL queries, built-in functions, and direct file format I/O'
+        metadata {
+          group 'Query & Extensions'
+        }
+      }
+
+      extensionRuntime = component 'Extension Runtime' {
+        description 'Installs, verifies signatures, and loads built-in and third-party extensions and external database connectors'
+        metadata {
+          group 'Query & Extensions'
+        }
+      }
+
+      lakehouseExtension = component 'DuckLake Extension' {
+        description 'Optional attached lakehouse extension coordinating SQL metadata commits, branch and snapshot lifecycle, conservative pruning, and file cleanup'
+        metadata {
+          group 'Query & Extensions'
+        }
+      }
+    }
+
+    nativeDbStore = store 'Native Database & WAL' {
+      #contract
+      technology 'Single-file DB & WAL'
+      description 'Authoritative local persistence for native database blocks, persisted indexes, and crash-recovery write-ahead logs'
+      metadata {
+        group 'Authoritative Storage'
+      }
+    }
+
+    lakehouseStore = store 'Optional Lakehouse Store' {
+      #contract
+      technology 'DuckLake catalog & files'
+      description 'Optional DuckLake authoritative store owning lakehouse SQL metadata snapshots and managed columnar data and delete files'
+      metadata {
+        group 'Authoritative Storage'
+      }
+    }
+  }
+
+  externalDatabases = system 'External Databases' {
+    #external
+    description 'External relational databases and third-party remote catalog services attached for federated queries or thin-client catalog access'
+  }
+
+  remoteStorage = system 'Remote Object Storage' {
+    #external
+    description 'Remote object and file storage hosting external data files queried directly by SQL'
+  }
+
+  extensionRegistry = system 'Extension Registry' {
+    #external
+    description 'Remote repository distributing version- and platform-matched loadable extension binaries'
+  }
+
+  analyst -> duckdb 'Submit interactive and scripted SQL queries'
+  hostApp -> duckdb 'Execute embedded queries and transactions'
+  duckdb -> externalDatabases 'Federate queries and connect to remote catalogs'
+  duckdb -> remoteStorage 'Read and write external remote files'
+  duckdb -> extensionRegistry 'Download signed extension binaries'
+
+  analyst -> duckdb.cliShell 'Enter interactive or scripted SQL commands'
+  duckdb.cliShell -> duckdb.engine 'Run SQL sessions in-process'
+  hostApp -> duckdb.engine 'Invoke embedded query and transaction APIs'
+  duckdb.engine -> duckdb.nativeDbStore 'Read and write database blocks, indexes, and WAL'
+  duckdb.engine -> duckdb.lakehouseStore 'Commit lakehouse snapshots and manage lakehouse files'
+  duckdb.engine -> externalDatabases 'Federate queries and connect to remote catalogs'
+  duckdb.engine -> remoteStorage 'Read and write external remote files'
+  duckdb.engine -> extensionRegistry 'Fetch signed extensions'
+
+  duckdb.cliShell -> duckdb.engine.sessionAndAttach 'Start in-process SQL sessions'
+  hostApp -> duckdb.engine.sessionAndAttach 'Invoke embedded session and transaction APIs'
+  duckdb.engine.sessionAndAttach -> duckdb.engine.queryPipeline 'Dispatch SQL statements for execution'
+  duckdb.engine.sessionAndAttach -> duckdb.engine.mvccCoordinator 'Begin, join, commit, and roll back transactions'
+  duckdb.engine.sessionAndAttach -> duckdb.engine.storageAndRecovery 'Close and checkpoint detached native databases'
+  duckdb.engine.sessionAndAttach -> duckdb.engine.extensionRuntime 'Resolve storage extensions on attach'
+  duckdb.engine.sessionAndAttach -> duckdb.engine.lakehouseExtension 'Attach and detach optional lakehouse catalogs'
+  duckdb.engine.queryPipeline -> duckdb.engine.catalogAndDeps 'Resolve catalog objects and run DDL'
+  duckdb.engine.queryPipeline -> duckdb.engine.storageAndRecovery 'Scan and modify native table data'
+  duckdb.engine.queryPipeline -> duckdb.engine.indexSubsystem 'Run index lookups, constraints, and online builds'
+  duckdb.engine.queryPipeline -> duckdb.engine.lakehouseExtension 'Scan and modify optional lakehouse tables'
+  duckdb.engine.queryPipeline -> externalDatabases 'Run federated queries on external tables'
+  duckdb.engine.queryPipeline -> remoteStorage 'Read and write external remote files'
+  duckdb.engine.mvccCoordinator -> duckdb.engine.catalogAndDeps 'Validate and commit catalog and dependency changes'
+  duckdb.engine.mvccCoordinator -> duckdb.engine.storageAndRecovery 'Flush WAL, coordinate checkpoints, and advance reclaim watermark'
+  duckdb.engine.mvccCoordinator -> duckdb.engine.indexSubsystem 'Advance index cleanup and rollback'
+  duckdb.engine.mvccCoordinator -> duckdb.engine.lakehouseExtension 'Coordinate optional lakehouse transaction commit and rollback'
+  duckdb.engine.catalogAndDeps -> duckdb.engine.storageAndRecovery 'Create, alter, and drop physical table storage'
+  duckdb.engine.catalogAndDeps -> duckdb.engine.indexSubsystem 'Register, drop, and roll back table index entries'
+  duckdb.engine.indexSubsystem -> duckdb.engine.storageAndRecovery 'Persist index blocks and replay buffered index updates'
+  duckdb.engine.storageAndRecovery -> duckdb.nativeDbStore 'Read and write single-file blocks, indexes, and WAL'
+  duckdb.engine.extensionRuntime -> duckdb.engine.lakehouseExtension 'Load and register optional DuckLake extension'
+  duckdb.engine.extensionRuntime -> externalDatabases 'Connect external database catalog drivers'
+  duckdb.engine.extensionRuntime -> extensionRegistry 'Download and verify signed extensions'
+  duckdb.engine.lakehouseExtension -> duckdb.lakehouseStore 'Commit lakehouse snapshots and manage lakehouse files'
+  duckdb.engine.lakehouseExtension -> externalDatabases 'Connect to third-party remote catalog servers'
+}
+
+deployment {
+  host hostNode 'Host Compute Node' {
+    description 'Local OS host running the app or CLI with DuckDB in-process'
+    instanceOf hostApp
+    instanceOf duckdb.cliShell
+    instanceOf duckdb.engine
+    instanceOf duckdb.nativeDbStore
+  }
+
+  host remoteDataNet 'Remote Data & Catalog Network' {
+    #untrusted
+    description 'Networked external databases, object storage, and shared optional lakehouse backends across trust boundaries'
+    instanceOf duckdb.lakehouseStore
+    instanceOf externalDatabases
+    instanceOf remoteStorage
+  }
+
+  host extensionDistNet 'Public Extension Distribution' {
+    #untrusted
+    description 'Public extension registry across signature verification boundary'
+    instanceOf extensionRegistry
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB System Context'
+    description 'Who interacts with DuckDB and which external systems it connects to'
+    include *
+  }
+
+  view duckdbView of duckdb {
+    title 'DuckDB Container Diagram'
+    description 'Runtime units and authoritative stores inside DuckDB and how they interact'
+    include *
+  }
+
+  view engineView of duckdb.engine {
+    title 'DuckDB Engine Component Diagram'
+    description 'Core analytical RDBMS components, query execution pipeline, and optional DuckLake extension inside DuckDB Engine'
+    include *
+  }
+
+  deployment view deployed {
+    title 'DuckDB Deployment Diagram'
+    description 'Where DuckDB containers and authoritative stores run and where trust boundaries lie'
+    include hostNode.**
+    include remoteDataNet.**
+    include extensionDistNet.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

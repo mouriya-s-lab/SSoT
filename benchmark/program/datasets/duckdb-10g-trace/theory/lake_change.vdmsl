@@ -1,0 +1,103 @@
+-- @title: Lake Change Algebra
+-- What one pending or published lake change touches, and which changes exclude
+-- each other. Shared by the lake record and the commit decision.
+-- Row values, statistics and table definitions stay abstract.
+module lake_change
+exports
+  types
+    TableId; FileId; NameId;
+    struct Change; struct AddRows; struct DeleteRows; struct Rewrite; struct ChangeSchema;
+    struct CreateName
+  functions
+    conflicts : set of Change * set of Change -> bool;
+    safeToRetry : set of Change * set of Change -> bool;
+    law_conflictSymmetric : set of Change * set of Change +> bool;
+    law_insertsAreSafe : TableId * TableId +> bool
+
+definitions
+types
+  TableId = token;
+  FileId = token;
+  NameId = token;
+
+  AddRows :: table : TableId;
+  -- Removal of rows that live in one data file.
+  DeleteRows :: table : TableId
+                file : FileId;
+  -- Compaction, rewrite or flush that replaces files.
+  Rewrite :: table : TableId
+             files : set of FileId;
+  -- A change of table definition, including dropping the table.
+  ChangeSchema :: table : TableId;
+  -- Claims a name, as creating or renaming an object does.
+  CreateName :: name : NameId;
+  Change = AddRows | DeleteRows | Rewrite | ChangeSchema | CreateName;
+
+functions
+  tableOf : Change -> set of TableId
+  tableOf(c) ==
+    cases c:
+      mk_AddRows(t) -> {t},
+      mk_DeleteRows(t, -) -> {t},
+      mk_Rewrite(t, -) -> {t},
+      mk_ChangeSchema(t) -> {t},
+      mk_CreateName(-) -> {}
+    end;
+
+  nameOf : Change -> set of NameId
+  nameOf(c) ==
+    cases c:
+      mk_CreateName(n) -> {n},
+      others -> {}
+    end;
+
+  -- Definition changes exclude every other change of the same table.
+  exclusive : Change -> bool
+  exclusive(c) ==
+    cases c:
+      mk_ChangeSchema(-) -> true,
+      others -> false
+    end;
+
+  addsOnly : Change -> bool
+  addsOnly(c) ==
+    cases c:
+      mk_AddRows(-) -> true,
+      others -> false
+    end;
+
+  replacedFiles : Change -> set of FileId
+  replacedFiles(c) ==
+    cases c:
+      mk_DeleteRows(-, f) -> {f},
+      mk_Rewrite(-, fs) -> fs,
+      others -> {}
+    end;
+
+  clash : Change * Change -> bool
+  clash(a, b) ==
+    nameOf(a) inter nameOf(b) <> {} or
+    (tableOf(a) inter tableOf(b) <> {} and
+     (exclusive(a) or exclusive(b) or replacedFiles(a) inter replacedFiles(b) <> {}));
+
+  -- REQ-5, REQ-6: change sets that may never both be published.
+  conflicts : set of Change * set of Change -> bool
+  conflicts(mine, theirs) == exists a in set mine, b in set theirs & clash(a, b);
+
+  -- REQ-5: change sets that are always safe to publish one after the other:
+  -- no conflict, and on every shared table both sides only add rows.
+  safeToRetry : set of Change * set of Change -> bool
+  safeToRetry(mine, theirs) ==
+    not conflicts(mine, theirs) and
+    (forall a in set mine, b in set theirs &
+       tableOf(a) inter tableOf(b) <> {} => addsOnly(a) and addsOnly(b));
+
+  law_conflictSymmetric : set of Change * set of Change +> bool
+  law_conflictSymmetric(a, b) == conflicts(a, b) = conflicts(b, a)
+  post RESULT;
+
+  law_insertsAreSafe : TableId * TableId +> bool
+  law_insertsAreSafe(s, t) == safeToRetry({mk_AddRows(s)}, {mk_AddRows(t)})
+  post RESULT;
+
+end lake_change

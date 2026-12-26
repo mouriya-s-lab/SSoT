@@ -1,0 +1,80 @@
+specification {
+  element actor { notation 'Person' style { shape person } }
+  element system { notation 'Software System' }
+  element container { notation 'Container' }
+  element store { notation 'Container: Data Store' style { shape storage } }
+  element component { notation 'Component' }
+  deploymentNode host
+  tag contract
+  tag business
+  tag external
+}
+
+model {
+  buyer = actor 'Buyer'
+
+  paymentGateway = system 'Payment Gateway' {
+    #external
+    description 'Authorizes and settles external card payments'
+  }
+
+  checkout = system 'Order Checkout' {
+    description 'Accepts buyer orders and guarantees idempotent payment settlement'
+
+    orderApi = container 'Order API' {
+      #business #contract
+      description 'Validates and accepts buyer order submissions'
+      technology 'HTTP Service'
+      metadata {
+        group 'Application Services'
+      }
+    }
+
+    settlementWorker = container 'Settlement Worker' {
+      description 'Reconciles pending orders with external payment capture'
+      technology 'Worker Process'
+      metadata {
+        group 'Application Services'
+      }
+    }
+
+    orderLedger = store 'Order Ledger' {
+      #contract
+      description 'Stores authoritative order and payment settlement facts'
+      technology 'Transactional Store'
+      style { shape storage }
+    }
+
+    orderApi -> orderLedger 'Records accepted order'
+    settlementWorker -> orderLedger 'Marks order settled'
+  }
+
+  buyer -> checkout.orderApi 'Submits order'
+  checkout.settlementWorker -> paymentGateway 'Captures authorized payment'
+}
+
+deployment {
+  host coreNet 'Internal Core Network' {
+    description 'Trusted internal execution zone for checkout services and ledger'
+    instanceOf checkout.orderApi
+    instanceOf checkout.settlementWorker
+    instanceOf checkout.orderLedger
+  }
+  host externalZone 'External Payment Network' {
+    #external
+    description 'Untrusted third-party payment processor boundary'
+    instanceOf paymentGateway
+  }
+}
+
+views {
+  view index {
+    include *
+  }
+  view checkoutLayer of checkout {
+    include *
+  }
+  deployment view deployed {
+    include coreNet.**, externalZone.**
+  }
+}

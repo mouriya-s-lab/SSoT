@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "phase1-20261225__element-im__dim-opus-5-6-high",
+  "batchId": "phase1-20261225",
+  "startedAt": "2026-12-25T01:19:26.807Z",
+  "finishedAt": "2026-12-25T03:22:16.384Z",
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "dim-opus-5-6-high",
+  "candidateLabel": "Claude Opus 5.6 (High) @ dim",
+  "harness": "dim",
+  "modelId": "anthropic/claude-opus-5-6",
+  "effort": "high",
+  "status": "timeout",
+  "error": "dim exec timed out after 7200s",
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high",
+  "telemetry": {
+    "sessionId": "fab3553c-902e-4e55-af14-2ea9a9e733a3",
+    "wallMs": 7201543,
+    "startupMs": 385,
+    "turns": 1,
+    "toolCallsCount": 171,
+    "llmCalls": 279,
+    "httpErrors": 0,
+    "inputTokens": 680,
+    "outputTokens": 843626,
+    "cacheReadTokens": 54543452,
+    "cacheCreationTokens": 7030220,
+    "reasoningTokens": 0,
+    "costUsd": 62.935023,
+    "avgTtftMs": 5141.7,
+    "observedModels": [
+      "anthropic/claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 43
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design",
+    "evaluatedAt": "2026-12-25T03:19:32.206Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 688,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "everyDevice:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/everyDevice/index.png",
+        "bytes": 373816
+      },
+      {
+        "id": "everyDevice:elementIMView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/everyDevice/elementIMView.png",
+        "bytes": 1142497
+      },
+      {
+        "id": "everyDevice:synapseView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/everyDevice/synapseView.png",
+        "bytes": 1540049
+      },
+      {
+        "id": "everyDevice:webAppView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/everyDevice/webAppView.png",
+        "bytes": 1074165
+      },
+      {
+        "id": "everyDevice:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/everyDevice/deployed.png",
+        "bytes": 1158213
+      },
+      {
+        "id": "signedOnly:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/signedOnly/index.png",
+        "bytes": 373816
+      },
+      {
+        "id": "signedOnly:elementIMView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/signedOnly/elementIMView.png",
+        "bytes": 1142497
+      },
+      {
+        "id": "signedOnly:synapseView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/signedOnly/synapseView.png",
+        "bytes": 1540049
+      },
+      {
+        "id": "signedOnly:webAppView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/signedOnly/webAppView.png",
+        "bytes": 1074165
+      },
+      {
+        "id": "signedOnly:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__element-im__dim-opus-5-6-high/renders/signedOnly/deployed.png",
+        "bytes": 1158213
+      }
+    ],
+    "explainExitCode": 1,
+    "explainSummary": {
+      "fresh": 0,
+      "stale": 0,
+      "missing": 647,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 2,
+      "theoryFiles": 4,
+      "contractFiles": 9,
+      "behaviorFiles": 5,
+      "precisificationFiles": 4,
+      "explainFiles": 0,
+      "requirementsCount": 25,
+      "renderedPngCount": 10,
+      "gherkinFeatureCount": 32,
+      "gitCommitCount": 7
+    },
+    "checkOutputSnippet": "info [vdm/hint.unstated-relation] element elementIM.synapse.deviceKeys @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design/contract/elementIM.synapse.deviceKeys.vdmsl:26:7 [all precisifications]\n    elementIM_synapse_deviceKeys`Directory: published + unannounced and fallback are keyed by DeviceId, but inv states no relation between them; confirm that they are independent\ninfo [vdm/po.inconclusive] theory device_trust @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design/theory/device_trust@everyDevice.vdmsl:61:3 [precisifications: everyDevice]\n    PO #4 device_trust`law_restrictionNeedsVerification (TOTAL_FUNCTION): exhausted: 360 of 360 candidate inputs tried, 360 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory device_trust @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design/theory/device_trust@everyDevice.vdmsl:61:3 [precisifications: everyDevice]\n    PO #5 device_trust`law_restrictionNeedsVerification; post_law_restrictionNeedsVerification (FUNC_POST_CONDITION): exhausted: 360 of 360 candidate inputs tried, 360 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory device_trust @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design/theory/device_trust@everyDevice.vdmsl:63:54 [precisifications: everyDevice]\n    PO #7 device_trust`law_restrictionNee\n... [truncated] ...\n [all precisifications]\ninfo behavior room_key_sharing: outcomes elementIM_synapse_federationInbound`receive: Receipt_Keptx0, Receipt_NotOurRoomx0 [all precisifications]\ninfo behavior room_key_sharing: outcomes elementIM_synapse_federationOutbound`sign: Sign_Result_Refusedx0, Sign_Result_Signedx0 [all precisifications]\ninfo behavior room_key_sharing: outcomes elementIM_synapse_roomHistory`claim: Claim_Claimedx0, Claim_Gonex0 [all precisifications]\ninfo behavior room_key_sharing: outcomes elementIM_synapse_roomHistory`remove: Removal_Removedx0, Removal_StillNeededx0 [all precisifications]\ninfo behavior room_key_sharing: outcomes elementIM_webApp_cryptoEngine`accept: Acceptance_Appliedx112, Acceptance_Supersededx63 [precisifications: everyDevice]\ninfo behavior room_key_sharing: outcomes elementIM_webApp_cryptoEngine`seal: Seal_Outdatedx27, Seal_Sealedx299 [precisifications: everyDevice]\ninfo QuickCheck: 424 POs; exhausted=271, notRun=1, partial=1, proved=148, vacuous=3 [precisifications: signedOnly]\ninfo behavior room_key_sharing: witnesses witnessStaleAnswer (directed, 11 states, 26ms), witnessKeyOutdated (directed, 56 states, 23ms), witnessRestrictedDelivery (directed, 29 states, 37ms), witnessStrangerExcluded (directed, 12 states, 32ms), witnessLateAnswerTurnedDown (directed, 28 states, 31ms) [precisifications: signedOnly]\ninfo behavior room_key_sharing: replayed elementIM_webApp_cryptoEngine`choosePolicyx145, elementIM_webApp_cryptoEngine`meetx94, elementIM_webApp_cryptoEngine`sharex347, elementIM_webApp_cryptoEngine`sealx361, elementIM_webApp_cryptoEngine`acceptx179, elementIM_webApp_cryptoEngine`verifyx439 [precisifications: signedOnly]\ninfo behavior room_key_sharing: outcomes elementIM_webApp_cryptoEngine`accept: Acceptance_Appliedx121, Acceptance_Supersededx58 [precisifications: signedOnly]\ninfo behavior room_key_sharing: outcomes elementIM_webApp_cryptoEngine`seal: Seal_Outdatedx18, Seal_Sealedx343 [precisifications: signedOnly]\n\nprecisification everyDevice: PASS all: 0 error(s), 0 warning(s)\nprecisification signedOnly: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: everyDevice, signedOnly): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification everyDevice]\n{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__element-im__dim-opus-5-6-high/design\",\n  \"ok\": false,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 0,\n    \"stale\": 0,\n    \"missing\": 322,\n    \"orphaned\": 0,\n    \"optionalMissing\": 64,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"device_trust\",\n      \"key\": \"module\",\n      \"status\": \"missing\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:7f4dbd6ba2ed2d59\",\n      \"storedVersion\": null,\n      \"location\": \"theory/device_trust@everyDevice.vdmsl:4\",\n      \"formalSnippet\": \"module device_trust (fn:law_restrictionNeedsVerification, fn:mayReceive, fn:signedByOwner, fn:verifiedInPerson, type:Basis, type:Device, type:Identity, type:Known, type:Policy, type:Regard)\",\n      \"diagramId\": \"theory:device_trust\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"device_trust\",\n      \"key\": \"type:Identity\",\n      \"status\": \"missing\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:9783145b67513693\",\n      \"storedVersion\": null,\n      \"location\": \"theory/device_trust@everyDevice.vdmsl:17\",\n      \"formalSnippet\": \"Identity = token\",\n      \"diagramId\": \"theory:device_trust\"\n\n... [truncated] ...\n\",\n      \"layer\": \"behavior\",\n      \"module\": \"room_key_sharing\",\n      \"key\": \"target:witnessStrangerExcluded\",\n      \"status\": \"missing\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:198d8145a8128196\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/room_key_sharing@signedOnly.qnt:221\",\n      \"formalSnippet\": \"val witnessStrangerExcluded = KEYS.exists(k => lastCall == elementIM_webApp_cryptoEngine(Engine::share({ k: k, listed: DEVICES })) and engine.holders.get(k) == Set(PHONE)) (maxSteps=60)\",\n      \"diagramId\": \"wiring:room_key_sharing\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"room_key_sharing\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:32a400af1d9f4c40\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/room_key_sharing@signedOnly.qnt:1\",\n      \"formalSnippet\": \"gherkin room_key_sharing (module, participant:client, participant:homeserver, participant:user, var:ready, var:engine, var:claimed, var:prompts, var:answers, var:settled, var:toShare, var:sent, action:agree, action:applyAnswer, action:changePolicy, action:compareInPerson, action:listDevices, action:meetBob, action:sendMessage, action:shareKey, action:swapIdentity, action:warnUser, property:safety, property:userDecides, property:restrictionHolds, property:strangersLeftOut, target:witnessStaleAnswer, target:witnessLateAnswerTurnedDown, target:witnessKeyOutdated, target:witnessRestrictedDelivery, target:witnessStrangerExcluded)\",\n      \"diagramId\": \"wiring:room_key_sharing\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 20,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 0,
+      "gherkinAndGit": 3
+    }
+  },
+  "skillVersion": {
+    "skillVersionId": "skill-c812518-d0d48114",
+    "capturedAt": "2026-12-25T04:36:03.802Z",
+    "repoCommit": "16ee6fa1760ed62028bfff806b4c7fae85b52714",
+    "skillsLastCommit": "c812518426a0cb881433d79345564afc3adee23e",
+    "repoSkillsTreeSha": "ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef",
+    "installedSkillsDir": "/Users/mouriya/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  }
+}

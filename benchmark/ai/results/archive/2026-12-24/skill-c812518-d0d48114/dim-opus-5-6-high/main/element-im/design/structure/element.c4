@@ -1,0 +1,417 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+}
+
+model {
+  user = actor 'User' {
+    description '收发消息、管理房间，并验证自己与他人设备的终端用户'
+  }
+  admin = actor 'Homeserver Administrator' {
+    description '部署并管理 homeserver 的运维人员'
+  }
+
+  elementIM = system 'Element IM' {
+    description '去中心化的即时通信系统：不同组织的用户在同一房间交流，消息在用户设备之间端到端加密'
+
+    webHost = container 'Element Web Host' {
+      technology 'Static web server'
+      description '向浏览器提供客户端程序文件与部署配置'
+      metadata {
+        group 'Client'
+      }
+    }
+    webApp = container 'Element Web App' {
+      technology 'Browser single-page application'
+      description '在用户浏览器中运行会话与房间界面，并完成全部端到端加密与设备信任判断'
+      metadata {
+        group 'Client'
+      }
+
+      lifecycle = component 'Session Lifecycle' {
+        description '建立、恢复与结束登录会话，并把守新登录的验证要求'
+        metadata {
+          group 'Session'
+        }
+      }
+      clientCore = component 'Matrix Client Core' {
+        description '与 homeserver 同步并收发房间事件，维护房间副本与待发消息'
+        metadata {
+          group 'Session'
+        }
+      }
+      cryptoEngine = component 'Crypto Engine' {
+        #contract
+        description '保管加密身份，加解密消息，并决定哪些设备能得到房间密钥'
+        metadata {
+          group 'Encryption trust'
+        }
+      }
+      identityTrust = component 'Identity & Trust' {
+        description '引导用户验证设备与他人，提示身份变更，并收集用户的认可'
+        metadata {
+          group 'Encryption trust'
+        }
+      }
+      keyRecovery = component 'Key Backup & Recovery' {
+        description '引导用户备份消息密钥、恢复历史与重置加密身份'
+        metadata {
+          group 'Encryption trust'
+        }
+      }
+      conversation = component 'Conversation Experience' {
+        description '提供房间、时间线、撰写、邀请与搜索界面'
+        metadata {
+          group 'User experience'
+        }
+      }
+      widgetHost = component 'Widget Host' {
+        description '嵌入第三方小组件，并只放行用户在本机批准的能力'
+        metadata {
+          group 'User experience'
+        }
+      }
+      calling = component 'Calling' {
+        description '发起并管理一对一与群组通话'
+        metadata {
+          group 'User experience'
+        }
+      }
+      configuration = component 'Configuration & Extensions' {
+        description '提供部署配置、用户设置与扩展模块'
+      }
+    }
+    mediaWorker = container 'Media Service Worker' {
+      technology 'Browser service worker'
+      description '代页面下载媒体，并为下载请求附上用户身份'
+      metadata {
+        group 'Client'
+      }
+    }
+    cryptoStore = store 'Client Crypto Store' {
+      technology 'IndexedDB'
+      description '本设备加密身份与消息密钥的唯一存放处'
+      metadata {
+        group 'Client'
+      }
+    }
+    sessionStore = store 'Client Session Store' {
+      technology 'Browser storage'
+      description '保存登录凭据、房间副本、待发消息与本机设置'
+      metadata {
+        group 'Client'
+      }
+    }
+
+    synapse = container 'Synapse Main Process' {
+      technology 'Python process'
+      description '裁定房间事件、与其他服务器联邦、向客户端同步，并中转设备密钥'
+      metadata {
+        group 'Homeserver'
+      }
+
+      access = component 'Accounts & Access' {
+        description '登记账号，签发登录凭据并管理账号权限'
+        metadata {
+          group 'Accounts and media'
+        }
+      }
+      roomOps = component 'Room Operations' {
+        description '受理本地用户的建房、发言与成员变更，并组装成房间事件'
+        metadata {
+          group 'Room lifecycle'
+        }
+      }
+      eventAuthority = component 'Event Authority' {
+        #contract
+        description '依授权规则裁定每个房间事件，并把分叉的房间状态合并为一个'
+        metadata {
+          group 'Room lifecycle'
+        }
+      }
+      federationInbound = component 'Federation Inbound' {
+        #contract
+        description '核验、保存并确认其他服务器送来的内容'
+        metadata {
+          group 'Room lifecycle'
+        }
+      }
+      federationOutbound = component 'Federation Outbound' {
+        #contract
+        description '代表本地用户与其他服务器往来，只为本地用户确有意图的动作签名'
+        metadata {
+          group 'Room lifecycle'
+        }
+      }
+      roomHistory = component 'Room History' {
+        #contract
+        description '保存事件与各时点的房间状态快照，并清理过期历史'
+        metadata {
+          group 'Room lifecycle'
+        }
+      }
+      changeStream = component 'Change Stream' {
+        #contract
+        description '为多个写入进程的变更编号，并告诉读取者哪些变更已可安全读取'
+        metadata {
+          group 'Client delivery'
+        }
+      }
+      clientSync = component 'Client Sync' {
+        description '为每个客户端拼出自上次以来的房间变化'
+        metadata {
+          group 'Client delivery'
+        }
+      }
+      deviceMailbox = component 'Device Mailbox' {
+        #contract
+        description '暂存发给单个设备的加密消息，直到设备确认收到'
+        metadata {
+          group 'Client delivery'
+        }
+      }
+      deviceKeys = component 'Device Key Directory' {
+        #contract
+        description '公布设备公钥，发放一次性密钥，并告知他人设备有变化'
+        metadata {
+          group 'Encryption material'
+        }
+      }
+      accountKeys = component 'Account Key Vault' {
+        #contract
+        description '保管账号公布的加密身份、加密的消息密钥备份与恢复资料'
+        metadata {
+          group 'Encryption material'
+        }
+      }
+      notifications = component 'Outbound Notifications' {
+        description '把新事件通知给桥接、机器人与推送网关'
+      }
+      media = component 'Media Repository' {
+        description '保存本地媒体并取回远端媒体'
+        metadata {
+          group 'Accounts and media'
+        }
+      }
+    }
+    workers = container 'Synapse Workers' {
+      technology 'Python processes (optional)'
+      description '按部署配置从主进程分走一部分请求处理、事件写入与对外投递'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+    replication = container 'Replication Channel' {
+      technology 'Redis pub/sub'
+      description '在多个 Synapse 进程之间转递数据变更通知'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+    serverDb = store 'Homeserver Database' {
+      technology 'PostgreSQL'
+      description '账号、房间事件与状态、设备公钥、待领取设备消息及加密密钥备份的唯一权威源头'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+    mediaStore = store 'Media Store' {
+      technology 'File storage'
+      description '保存本地上传的媒体与远端媒体副本'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+  }
+
+  remoteServers = system 'Remote Matrix Homeservers' {
+    #external
+    description '由其他组织运行、与本服务器共同参与房间的 homeserver'
+  }
+  keyServers = system 'Trusted Key Servers' {
+    #external
+    description '代为提供其他 homeserver 签名公钥的公证服务器'
+  }
+  authProvider = system 'Authentication Provider' {
+    #external
+    description '核验用户身份并签发登录凭据的认证服务'
+  }
+  appServices = system 'Application Services' {
+    #external
+    description '以所辖用户身份参与房间的桥接与机器人'
+  }
+  pushGateway = system 'Push Gateway' {
+    #external
+    description '把新消息提醒送到用户移动设备的推送网关'
+  }
+  identityServer = system 'Identity Server' {
+    #external
+    description '把邮箱或电话号码对应到用户并核验号码归属的目录服务'
+  }
+  callServices = system 'Call & Widget Services' {
+    #external
+    description '提供通话中继、会议与可嵌入房间的小组件'
+  }
+
+  user -> elementIM '收发消息并管理设备'
+  admin -> elementIM '管理 homeserver'
+  elementIM -> remoteServers '发送并取回房间事件、设备消息与媒体'
+  remoteServers -> elementIM '送来房间事件与设备消息'
+  elementIM -> keyServers '查询其他服务器的签名公钥'
+  elementIM -> authProvider '核验登录与续期凭据'
+  elementIM -> appServices '投递所辖用户的事件'
+  appServices -> elementIM '以所辖用户身份操作'
+  elementIM -> pushGateway '发送消息提醒'
+  elementIM -> identityServer '按邮箱或电话找人并核验号码'
+  elementIM -> callServices '加入通话并嵌入小组件'
+
+  user -> elementIM.webApp '登录、收发消息并验证设备'
+  admin -> elementIM.synapse '管理账号与房间'
+  elementIM.webApp -> elementIM.webHost '加载程序与部署配置'
+  elementIM.webApp -> elementIM.cryptoStore '读写加密身份与消息密钥'
+  elementIM.webApp -> elementIM.sessionStore '保存并恢复会话'
+  elementIM.webApp -> elementIM.synapse '同步房间、收发消息并交换设备密钥'
+  elementIM.webApp -> elementIM.workers '同步房间、收发消息并交换设备密钥'
+  elementIM.webApp -> authProvider '登录并续期凭据'
+  elementIM.webApp -> identityServer '按邮箱或电话找人'
+  elementIM.webApp -> callServices '加入通话并嵌入小组件'
+  elementIM.mediaWorker -> elementIM.webApp '询问当前登录身份'
+  elementIM.mediaWorker -> elementIM.sessionStore '读取登录凭据'
+  elementIM.mediaWorker -> elementIM.synapse '下载媒体'
+  elementIM.mediaWorker -> elementIM.workers '下载媒体'
+
+  elementIM.synapse -> elementIM.serverDb '读写服务器数据'
+  elementIM.synapse -> elementIM.mediaStore '存取媒体'
+  elementIM.synapse -> elementIM.replication '发布并订阅数据变更'
+  elementIM.synapse -> elementIM.workers '委托需立即答复的操作'
+  elementIM.synapse -> remoteServers '发送并取回房间事件、设备消息与媒体'
+  elementIM.synapse -> keyServers '查询其他服务器的签名公钥'
+  elementIM.synapse -> authProvider '核验登录凭据'
+  elementIM.synapse -> appServices '投递所辖用户的事件'
+  elementIM.synapse -> pushGateway '发送消息提醒'
+  elementIM.synapse -> identityServer '委托核验电话号码'
+  elementIM.workers -> elementIM.serverDb '读写服务器数据'
+  elementIM.workers -> elementIM.mediaStore '存取媒体'
+  elementIM.workers -> elementIM.replication '发布并订阅数据变更'
+  elementIM.workers -> elementIM.synapse '委托需立即答复的操作'
+  elementIM.workers -> remoteServers '分担发送并取回房间事件、设备消息与媒体'
+  elementIM.workers -> keyServers '查询其他服务器的签名公钥'
+  elementIM.workers -> authProvider '核验登录凭据'
+  elementIM.workers -> appServices '分担投递所辖用户的事件'
+  elementIM.workers -> pushGateway '分担发送消息提醒'
+  remoteServers -> elementIM.synapse '送来房间事件与设备消息'
+  remoteServers -> elementIM.workers '送来房间事件与设备消息'
+  appServices -> elementIM.synapse '以所辖用户身份操作'
+  appServices -> elementIM.workers '以所辖用户身份操作'
+
+  user -> elementIM.webApp.conversation '收发消息并管理房间'
+  user -> elementIM.webApp.lifecycle '登录与登出'
+  user -> elementIM.webApp.identityTrust '验证设备与他人'
+  user -> elementIM.webApp.keyRecovery '设置恢复或重置加密身份'
+  elementIM.mediaWorker -> elementIM.webApp.lifecycle '询问当前登录身份'
+  elementIM.webApp.lifecycle -> elementIM.sessionStore '保存并恢复登录凭据'
+  elementIM.webApp.lifecycle -> authProvider '登录并续期凭据'
+  elementIM.webApp.lifecycle -> elementIM.webApp.clientCore '启动与停止客户端'
+  elementIM.webApp.lifecycle -> elementIM.webApp.identityTrust '要求新登录完成验证'
+  elementIM.webApp.lifecycle -> elementIM.webApp.keyRecovery '为新账号建立加密身份'
+  elementIM.webApp.lifecycle -> elementIM.webApp.configuration '读取验证要求'
+  elementIM.webApp.clientCore -> elementIM.synapse '同步房间、收发消息并交换设备密钥'
+  elementIM.webApp.clientCore -> elementIM.workers '同步房间、收发消息并交换设备密钥'
+  elementIM.webApp.clientCore -> elementIM.sessionStore '保存房间副本与待发消息'
+  elementIM.webApp.clientCore -> elementIM.webApp.cryptoEngine '加密与解密消息'
+  elementIM.webApp.cryptoEngine -> elementIM.cryptoStore '读写加密身份与消息密钥'
+  elementIM.webApp.cryptoEngine -> elementIM.webApp.clientCore '代发密钥请求'
+  elementIM.webApp.identityTrust -> elementIM.webApp.cryptoEngine '查询信任并提交用户认可'
+  elementIM.webApp.keyRecovery -> elementIM.webApp.cryptoEngine '重建备份与加密身份'
+  elementIM.webApp.keyRecovery -> elementIM.webApp.clientCore '读写账号上的恢复资料'
+  elementIM.webApp.conversation -> elementIM.webApp.clientCore '收发消息与邀请'
+  elementIM.webApp.conversation -> elementIM.webApp.identityTrust '取得需展示的身份变更提示'
+  elementIM.webApp.conversation -> elementIM.webApp.widgetHost '打开小组件'
+  elementIM.webApp.conversation -> elementIM.webApp.calling '发起通话'
+  elementIM.webApp.conversation -> identityServer '按邮箱或电话找人'
+  elementIM.webApp.widgetHost -> callServices '嵌入小组件'
+  elementIM.webApp.widgetHost -> elementIM.webApp.clientCore '代小组件执行获准动作'
+  elementIM.webApp.widgetHost -> elementIM.sessionStore '记录用户批准'
+  elementIM.webApp.calling -> callServices '加入通话'
+  elementIM.webApp.calling -> elementIM.webApp.widgetHost '以小组件承载群组通话'
+  elementIM.webApp.configuration -> elementIM.webHost '读取部署配置与扩展程序'
+  elementIM.webApp.configuration -> elementIM.sessionStore '保存本机设置'
+
+  elementIM.webApp -> elementIM.synapse.access '登录并证明身份'
+  elementIM.webApp -> elementIM.synapse.roomOps '发言并管理房间'
+  elementIM.webApp -> elementIM.synapse.clientSync '拉取房间变化'
+  elementIM.webApp -> elementIM.synapse.deviceMailbox '发送、领取并确认设备消息'
+  elementIM.webApp -> elementIM.synapse.deviceKeys '上传与查询设备公钥'
+  elementIM.webApp -> elementIM.synapse.accountKeys '存取加密身份与密钥备份'
+  elementIM.webApp -> elementIM.synapse.media '上传媒体'
+  elementIM.mediaWorker -> elementIM.synapse.media '下载媒体'
+  admin -> elementIM.synapse.access '管理账号'
+  admin -> elementIM.synapse.roomOps '管理房间与历史'
+  appServices -> elementIM.synapse.roomOps '以所辖用户身份操作'
+  remoteServers -> elementIM.synapse.federationInbound '送来房间事件与设备消息'
+  elementIM.workers -> elementIM.synapse.federationOutbound '委托代用户加入远端房间'
+  elementIM.synapse.access -> authProvider '核验登录凭据'
+  elementIM.synapse.access -> identityServer '委托核验电话号码'
+  elementIM.synapse.access -> elementIM.serverDb '读写账号'
+  elementIM.synapse.roomOps -> elementIM.synapse.eventAuthority '提交本地事件供裁定'
+  elementIM.synapse.roomOps -> elementIM.synapse.federationOutbound '请求代用户加入或离开远端房间'
+  elementIM.synapse.roomOps -> elementIM.synapse.federationInbound '登记需接收事件的房间'
+  elementIM.synapse.roomOps -> elementIM.synapse.roomHistory '清理房间历史'
+  elementIM.synapse.federationInbound -> elementIM.synapse.eventAuthority '交出已核验的远端事件'
+  elementIM.synapse.federationInbound -> elementIM.synapse.deviceMailbox '转交设备消息'
+  elementIM.synapse.federationInbound -> keyServers '查询其他服务器的签名公钥'
+  elementIM.synapse.federationInbound -> elementIM.serverDb '暂存尚未裁定的内容'
+  elementIM.synapse.federationOutbound -> remoteServers '发送并取回房间事件、设备消息与媒体'
+  elementIM.synapse.eventAuthority -> elementIM.synapse.federationOutbound '补取缺失的授权依据'
+  elementIM.synapse.eventAuthority -> elementIM.synapse.roomHistory '写入结论与房间状态'
+  elementIM.synapse.roomHistory -> elementIM.serverDb '保存事件与状态快照'
+  elementIM.synapse.roomHistory -> elementIM.workers '委托写入事件'
+  elementIM.synapse.roomHistory -> elementIM.synapse.changeStream '登记新事件'
+  elementIM.synapse.deviceMailbox -> elementIM.synapse.changeStream '登记新设备消息'
+  elementIM.synapse.deviceMailbox -> elementIM.serverDb '保存待领取消息'
+  elementIM.synapse.deviceMailbox -> elementIM.synapse.federationOutbound '转交发往远端设备的消息'
+  elementIM.synapse.deviceKeys -> elementIM.synapse.changeStream '登记设备变化'
+  elementIM.synapse.deviceKeys -> elementIM.serverDb '保存设备公钥'
+  elementIM.synapse.accountKeys -> elementIM.serverDb '保存密文与公开身份'
+  elementIM.synapse.changeStream -> elementIM.replication '发布并订阅数据变更'
+  elementIM.synapse.changeStream -> elementIM.serverDb '登记变更编号'
+  elementIM.synapse.clientSync -> elementIM.synapse.changeStream '查询可安全读到的位置'
+  elementIM.synapse.clientSync -> elementIM.synapse.roomHistory '读取房间变化'
+  elementIM.synapse.federationOutbound -> elementIM.synapse.changeStream '查询有哪些变更待发往远端'
+  elementIM.synapse.notifications -> elementIM.synapse.changeStream '查询有哪些事件待通知'
+  elementIM.synapse.notifications -> appServices '投递所辖用户的事件'
+  elementIM.synapse.notifications -> pushGateway '发送消息提醒'
+  elementIM.synapse.media -> elementIM.mediaStore '存取媒体'
+  elementIM.synapse.media -> elementIM.synapse.federationOutbound '取回远端媒体'
+}
+
+views {
+  view index {
+    title 'Element IM 系统上下文'
+    description 'Element IM 为谁服务，又与哪些外部系统直接往来'
+    include *
+  }
+
+  view elementIMView of elementIM {
+    title 'Element IM 容器图'
+    description '浏览器客户端与 homeserver 各由哪些运行单元和存储组成，它们之间以及与外部怎样调用'
+    include *
+  }
+  view webAppView of elementIM.webApp {
+    title 'Element Web App 组件图'
+    description '浏览器客户端内部由哪些功能块组成，端到端加密的信任判断归谁负责'
+    include *
+  }
+
+  view synapseView of elementIM.synapse {
+    title 'Synapse Main Process 组件图'
+    description 'homeserver 内部由哪些功能块组成，房间事件与设备密钥各经过谁'
+    include *
+  }
+}

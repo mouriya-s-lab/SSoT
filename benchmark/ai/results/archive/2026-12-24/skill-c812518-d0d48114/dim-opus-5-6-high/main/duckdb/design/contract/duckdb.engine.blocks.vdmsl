@@ -1,0 +1,75 @@
+-- @title: Block Manager
+-- Tracks who still refers to each block of the database file, so that no referenced block is handed out for writing.
+-- A block without an owner is free; block choice, file size and block content stay unspecified.
+module duckdb_engine_blocks
+imports
+  from version_visibility
+    types Writer
+exports
+  types
+    BlockId
+  operations
+    allocate : () ==> BlockId;
+    keepForLog : set of BlockId ==> ();
+    discard : set of BlockId ==> ();
+    switchRoot : set of BlockId * set of BlockId * set of version_visibility`Writer ==> ();
+    endReader : version_visibility`Writer ==> ();
+    reopenBlocks : set of BlockId ==> ()
+definitions
+types
+  BlockId = token;
+  -- Left out of the published root, but transactions that started before may still read it.
+  Retired :: readers : set1 of version_visibility`Writer;
+  -- <Building>: being filled, or named by a commit whose outcome is still open; <Logged>: named by a commit that only the log holds; <InRoot>: named by the published root.
+  Owner = <Building> | <Logged> | <InRoot> | Retired;
+
+state Blocks of
+  owners : map BlockId to Owner
+init s == s = mk_Blocks({|->})
+end
+
+operations
+  -- REQ-15: only a block nobody refers to is handed out, so blocks of the published root are never overwritten.
+  allocate() b : BlockId
+  ext wr owners
+  post b not in set dom owners~ and owners = owners~ munion {b |-> <Building>};
+
+  -- REQ-6: a confirmed commit names blocks that no root contains yet.
+  keepForLog(bs : set of BlockId)
+  ext wr owners
+  pre bs subset dom (owners :> {<Building>})
+  post owners = owners~ ++ {b |-> <Logged> | b in set bs};
+
+  -- REQ-10: blocks of a commit that failed or was rolled back become free at once, provided the log no longer names them.
+  discard(bs : set of BlockId)
+  ext wr owners
+  pre bs subset dom (owners :> {<Building>})
+  post owners = bs <-: owners~;
+
+  -- REQ-15, REQ-16: publishing a root moves its blocks in. Blocks it leaves out, both those of the previous root and
+  -- absorbed ones named only by commits the root now contains, become free only when no earlier reader is left.
+  switchRoot(used : set of BlockId, absorbed : set of BlockId, readers : set of version_visibility`Writer)
+  ext wr owners
+  pre used subset dom (owners :> {<Building>, <Logged>, <InRoot>}) and
+      absorbed subset dom (owners :> {<Logged>})
+  post let left = (dom (owners~ :> {<InRoot>}) union absorbed) \ used in
+         owners = (left <-: owners~) ++ {b |-> <InRoot> | b in set used} ++
+                  (if readers = {} then {|->} else {b |-> mk_Retired(readers) | b in set left});
+
+  -- REQ-16: the last earlier reader to end frees the block.
+  endReader(w : version_visibility`Writer)
+  ext wr owners
+  post owners =
+    {b |-> (if is_Retired(owners~(b)) then mk_Retired(owners~(b).readers \ {w}) else owners~(b))
+      | b in set dom owners~ &
+        is_Retired(owners~(b)) => owners~(b).readers <> {w}};
+
+  -- REQ-6, REQ-15: after a crash the published root and the commits still in the log are the only ones referring to blocks.
+  -- The log may also hold commits that were never confirmed, so it says which blocks it names.
+  reopenBlocks(logged : set of BlockId)
+  ext wr owners
+  pre dom (owners :> {<Logged>}) subset logged and
+      logged subset dom (owners :> {<Building>, <Logged>})
+  post owners = (owners~ :> {<InRoot>}) ++ {b |-> <Logged> | b in set logged};
+
+end duckdb_engine_blocks

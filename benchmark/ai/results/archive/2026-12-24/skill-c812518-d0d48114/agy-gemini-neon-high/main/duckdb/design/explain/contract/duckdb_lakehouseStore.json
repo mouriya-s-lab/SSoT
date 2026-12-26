@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakehouseStore",
+  "items": {
+    "field:branches": {
+      "version": "sha256:260bf038ef1ad450",
+      "title": "分支状态表",
+      "description": "按分支标识记录各分支当前处于活跃还是已终止状态。"
+    },
+    "field:publishedCommits": {
+      "version": "sha256:f49619ecd330977b",
+      "title": "已发布提交集合",
+      "description": "记录所有已经在元数据目录中成功发布的客户端提交标识，用于防止重复执行与支持断连后探查（REQ-18、REQ-19）。"
+    },
+    "field:snapshots": {
+      "version": "sha256:1809b80e46432bcf",
+      "title": "现存快照表",
+      "description": "按快照序号记录当前未过期的全部快照元数据及其文件清单。"
+    },
+    "field:storedFiles": {
+      "version": "sha256:b49c3bb01916eb41",
+      "title": "对象存储现存文件集合",
+      "description": "记录当前物理保存在对象存储中的全部数据文件标识。"
+    },
+    "field:tags": {
+      "version": "sha256:55ab39c2372b3cb0",
+      "title": "快照标签表",
+      "description": "按标签标识记录固定快照的标签条目及过期标记。"
+    },
+    "fn:branchReaches": {
+      "version": "sha256:c661f972208bbd64",
+      "title": "判断分支是否可到达指定快照",
+      "description": "活跃分支按其谱系映射判断快照是否可达；已终止分支不再到达任何快照。"
+    },
+    "fn:isProtectedSnap": {
+      "version": "sha256:1f5ea58c8cae7e76",
+      "title": "判断快照是否受保护不可过期",
+      "description": "只要快照仍能从任意活跃分支的谱系到达，或被任意未过期标签固定引用，就判定为受保护快照，禁止过期删除（REQ-5）。"
+    },
+    "fn:isSnapReachable": {
+      "version": "sha256:e259152ec602c2c1",
+      "title": "判断快照是否沿分支谱系可达",
+      "description": "当且仅当指定分支包含在谱系映射中，且目标快照序号不大于该分支在谱系中的最大可达快照序号时，判定该快照可达（REQ-5）。"
+    },
+    "inv:state": {
+      "version": "sha256:4a30d2000c840adc",
+      "title": "快照文件完整性与分支谱系一致的数据一致性规则",
+      "description": "每一个现存快照引用的全部物理文件必须依然存在于对象存储中；每一个活跃分支指向的最新快照都必须存在于现存快照表中，并且沿该分支自身谱系可达（REQ-5、REQ-19）。"
+    },
+    "module": {
+      "version": "sha256:3245812bff389744",
+      "title": "湖仓元数据与对象存储模块业务规则",
+      "summary": "管理 DuckLake 的物理数据文件写入、幂等远程元数据提交、断连结果探查、分支终止失效保护、受谱系与标签保护的快照过期，以及安全的孤儿文件清理（REQ-5、REQ-18、REQ-19、REQ-20）。"
+    },
+    "op:cleanupOrphanFile": {
+      "version": "sha256:1bb60e1b548316b3",
+      "title": "清理孤儿物理文件",
+      "description": "调用前提：目标文件存在于对象存储中。结果承诺：若该文件仍被任一现存快照引用，或处于调用方申报的在途与状态未明写入集合中，则返回受保护未清理并保留文件；否则从对象存储中删除该文件并返回已清理（REQ-5、REQ-19）。"
+    },
+    "op:commitMetadata": {
+      "version": "sha256:2500b8b7e370d43a",
+      "title": "提交湖仓元数据快照",
+      "description": "调用前提：该客户端提交此前已发布，或者本次引用的全部物理文件均已写入对象存储且新快照序号未被占用。结果承诺：若该提交标识已发布，直接返回此前已发布而不重复执行（REQ-18）；若目标分支不存在或已终止，返回分支已终止并拒绝修改（REQ-20）；若目标分支活跃，存在两种允许结果（由并发冲突与版本检查决定）：允许结果 1 为并发冲突被拒绝且状态不变，允许结果 2 为新快照号高于当前分支头时推进分支头、登记新快照并将该提交标识记为已发布（REQ-5）。"
+    },
+    "op:createBranch": {
+      "version": "sha256:c2c88a0bc6537d08",
+      "title": "创建新分支",
+      "description": "调用前提：分支标识尚未使用，谱系包含该分支且其初始最大可达快照等于初始快照号；若初始快照已存在，则必须沿该谱系可达。结果承诺：登记该活跃分支，并在初始快照尚未登记时为其创建空的初始快照记录。"
+    },
+    "op:createTag": {
+      "version": "sha256:966ef8ca8203a6c0",
+      "title": "创建快照标签",
+      "description": "调用前提：标签标识尚未使用，目标分支处于活跃状态，且目标快照存在并归属该分支。结果承诺：登记一条未过期的快照固定标签（REQ-5、REQ-20）。"
+    },
+    "op:endBranch": {
+      "version": "sha256:ababb3a08d7e13f5",
+      "title": "终止分支",
+      "description": "调用前提：目标分支存在且处于活跃状态。结果承诺：将该分支标记为已终止，使其后续不再接受任何提交或建标签请求（REQ-20）。"
+    },
+    "op:expireSnapshot": {
+      "version": "sha256:1625350828de09d2",
+      "title": "过期清理快照",
+      "description": "调用前提：目标快照存在于现存快照表中。结果承诺：若该快照仍受任意活跃分支谱系或未过期标签保护，则返回受保护未清理并保留快照；否则从现存快照表中移除该快照并返回已清理（REQ-5）。"
+    },
+    "op:expireTag": {
+      "version": "sha256:fcc87755c6b4d2db",
+      "title": "使快照标签过期",
+      "description": "调用前提：目标标签存在且尚未过期。结果承诺：将该标签标记为已过期，解除其对对应快照的保护。"
+    },
+    "op:probeCommitPublished": {
+      "version": "sha256:4ac590e1d91fbeec",
+      "title": "探查提交是否已发布",
+      "description": "结果承诺：检查已发布提交集合；若包含目标提交标识则返回已确认发布，否则返回未发布，帮助写入端在遭遇不明通信错误后判断是否可清理数据文件（REQ-19）。"
+    },
+    "op:writePhysicalFile": {
+      "version": "sha256:d0aa95ee03181cf2",
+      "title": "写入物理数据文件",
+      "description": "结果承诺：将新生成的物理数据文件写入对象存储的现存文件集合中。"
+    },
+    "state:LakehouseState": {
+      "version": "sha256:7449aa12eb460da4",
+      "title": "湖仓存储与元数据状态",
+      "description": "维护全部分支、快照元数据、标签、已发布客户端提交集合以及对象存储中现存物理文件的模块数据。"
+    },
+    "type:ActiveBranch": {
+      "version": "sha256:b62b8757ac61b5fe",
+      "title": "活跃分支状态",
+      "description": "记录活跃分支当前指向的最新快照序号以及该分支的祖先谱系映射。"
+    },
+    "type:BranchEnded": {
+      "version": "sha256:b151d3d00c60cc0f",
+      "title": "已终止分支状态",
+      "description": "表示分支已被删除、合并或重置，不再接受任何写请求的固定枚举项（REQ-20）。",
+      "quotes": {
+        "Ended": "已终止"
+      }
+    },
+    "type:BranchId": {
+      "version": "sha256:091fa4fd9362da78",
+      "title": "分支标识",
+      "description": "区分不同分支的未限定格式的值；重置或重建的分支必须使用新的分支标识（REQ-20）。"
+    },
+    "type:BranchStatus": {
+      "version": "sha256:aee25c7b4f162531",
+      "title": "分支生命周期状态",
+      "description": "多选一类型，表示分支处于活跃状态或已终止状态。"
+    },
+    "type:ClientCommitId": {
+      "version": "sha256:c51a7ddd1abe7cd6",
+      "title": "客户端提交标识",
+      "description": "用于标识单次客户端提交意图并保证重复提交不会再次执行的未限定格式的值（REQ-18）。"
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "物理文件标识",
+      "description": "区分对象存储中单个物理数据文件的未限定格式的值。"
+    },
+    "type:LakeCommitResult": {
+      "version": "sha256:2168308ae99d9713",
+      "title": "湖仓提交结果",
+      "description": "远程元数据提交的返回结果，包括已提交、已发布拒绝重跑、分支已终止和冲突拒绝四种固定枚举项（REQ-18、REQ-20）。",
+      "quotes": {
+        "Committed": "提交成功",
+        "AlreadyPublished": "此前已发布",
+        "BranchEnded": "分支已终止",
+        "ConflictRejected": "并发冲突被拒绝"
+      }
+    },
+    "type:Lineage": {
+      "version": "sha256:4d226238bdd5b660",
+      "title": "分支谱系映射",
+      "description": "记录当前分支及各祖先分支可到达的最大快照序号；取值规则要求谱系映射不能为空（REQ-5）。"
+    },
+    "type:MaintenanceResult": {
+      "version": "sha256:1fc815024fd10078",
+      "title": "维护清理结果",
+      "description": "快照过期或孤儿文件清理的执行结果，包括已清理与受保护跳过两种固定枚举项（REQ-5、REQ-19）。",
+      "quotes": {
+        "Cleaned": "已清理",
+        "Protected": "受保护未清理"
+      }
+    },
+    "type:ProbeResult": {
+      "version": "sha256:e11ff313fa801d5f",
+      "title": "提交发布状态探查结果",
+      "description": "断连后探查元数据目录确认提交是否已发布的结果，包括已发现发布和未发布两种固定枚举项（REQ-19）。",
+      "quotes": {
+        "FoundPublished": "已确认发布",
+        "NotPublished": "未发布"
+      }
+    },
+    "type:SnapId": {
+      "version": "sha256:085eafae89aa01f5",
+      "title": "快照序号",
+      "description": "标识湖仓元数据快照版本的非负整数编号。"
+    },
+    "type:SnapshotMeta": {
+      "version": "sha256:4a97a4c69689f6e9",
+      "title": "快照元数据",
+      "description": "记录快照所属分支标识以及该快照引用的全部物理数据文件集合。"
+    },
+    "type:TagEntry": {
+      "version": "sha256:a0c9d45fb03a54a8",
+      "title": "标签登记项",
+      "description": "记录标签固定的分支标识、快照序号以及该标签是否已过期。"
+    },
+    "type:TagId": {
+      "version": "sha256:f731b0546a41d56a",
+      "title": "快照标签标识",
+      "description": "标识固定某个快照的命名标签的未限定格式的值。"
+    }
+  }
+}

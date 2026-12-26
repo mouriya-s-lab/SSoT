@@ -1,0 +1,43 @@
+-- @title: Lake Maintenance
+-- Decides which stored files may be deleted as orphans. Files that the lake
+-- record schedules for deletion are handled through the record itself.
+module duckdb_engine_lakeMaint
+imports
+  from lake_change
+    types
+      FileId
+exports
+  types
+    struct Sweep
+  operations
+    protect : lake_change`FileId ==> ();
+    orphans : Sweep ==> set of lake_change`FileId
+
+definitions
+types
+  -- One look at storage (each file with its age), the files the lake record
+  -- knew afterwards, and the youngest age that may be swept.
+  Sweep :: listing : map lake_change`FileId to nat
+           known   : set of lake_change`FileId
+           minAge  : nat1;
+
+state Maint of
+  protected : set of lake_change`FileId
+init m == m = mk_Maint({})
+end
+
+operations
+  -- A writer of this instance announces a file before storing it. An announced
+  -- file stays protected from this instance's sweeps, even if never published.
+  protect(f : lake_change`FileId)
+  ext wr protected
+  post protected = protected~ union {f};
+
+  -- Never sweeps a file that is known, announced by this instance, or younger
+  -- than the age limit. It may leave eligible files for a later sweep.
+  orphans(s : Sweep) r : set of lake_change`FileId
+  ext rd protected
+  post r subset {f | f in set dom s.listing &
+                    s.listing(f) >= s.minAge and f not in set s.known and f not in set protected};
+
+end duckdb_engine_lakeMaint

@@ -1,0 +1,75 @@
+-- @title: Device Key Directory
+-- Public device keys, the duty to tell others about them, and one-time keys that start encrypted sessions.
+-- The directory is not trusted by clients: who really owns a key is decided by device_trust, not here.
+module elementIM_synapse_deviceKeys
+exports
+  types
+    DeviceId; DeviceKey; OneTimeKey; FallbackKey; struct NoKey
+  operations
+    publish : DeviceId * DeviceKey ==> ();
+    announce : DeviceId ==> ();
+    lookup : DeviceId ==> DeviceKey | NoKey;
+    offer : DeviceId * set of OneTimeKey ==> ();
+    offerFallback : DeviceId * FallbackKey ==> ();
+    claimKey : DeviceId ==> OneTimeKey | FallbackKey | NoKey
+definitions
+types
+  DeviceId = token;
+  DeviceKey = token;
+  OneTimeKey :: value : token;
+  FallbackKey :: value : token;
+  NoKey = <NoKey>;
+  Available ::
+    device : DeviceId;
+  Stock = Available | <Spent>;
+
+state Directory of
+  published : map DeviceId to DeviceKey
+  -- Devices whose latest key others have not been told about.
+  unannounced : set of DeviceId
+  oneTime : map OneTimeKey to Stock
+  fallback : map DeviceId to FallbackKey
+inv mk_Directory(pb, ua, -, -) == ua subset dom pb
+init s == s = mk_Directory({|->}, {}, {|->}, {|->})
+end
+
+operations
+  -- Hazard (synapse #20563): others hear of a device whose key is not stored yet, or never hear of a stored key because
+  -- the announcement was lost and the repeated upload changes nothing. So key and duty to announce arise together.
+  publish(d : DeviceId, k : DeviceKey)
+  ext wr published, unannounced
+  post published = published~ ++ {d |-> k} and
+       (unannounced = unannounced~ union {d} or
+        (unannounced = unannounced~ and d in set dom published~ and published~(d) = k));
+
+  -- Others may look the key up as soon as they hear of the device.
+  announce(d : DeviceId)
+  ext wr unannounced
+  pre d in set unannounced
+  post unannounced = unannounced~ \ {d};
+
+  lookup(d : DeviceId) res : DeviceKey | NoKey
+  ext rd published
+  post res = if d in set dom published then published(d) else <NoKey>;
+
+  -- Hazard (synapse backup guide): a one-time key issued twice leaves one of the two sessions undecryptable.
+  -- So uploading a key again never brings a spent one back.
+  offer(d : DeviceId, ks : set of OneTimeKey)
+  ext wr oneTime
+  post oneTime = {k |-> mk_Available(d) | k in set ks} ++ oneTime~;
+
+  offerFallback(d : DeviceId, k : FallbackKey)
+  ext wr fallback
+  post fallback = fallback~ ++ {d |-> k};
+
+  -- A one-time key goes to one claimant; the reusable fallback key is given only when none is left.
+  claimKey(d : DeviceId) res : OneTimeKey | FallbackKey | NoKey
+  ext rd fallback
+      wr oneTime
+  post let left = {k | k in set dom oneTime~ & oneTime~(k) = mk_Available(d)} in
+       if left <> {}
+       then res in set left and oneTime = oneTime~ ++ {res |-> <Spent>}
+       else oneTime = oneTime~ and
+            res = if d in set dom fallback then fallback(d) else <NoKey>;
+
+end elementIM_synapse_deviceKeys

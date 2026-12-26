@@ -1,0 +1,206 @@
+-- @title: Session & Attached Database Manager (per_db_scope)
+-- Authoritative lifecycle contract for attached database aliases, unique open file paths, reference-drained detach/close, and per-database fatal invalidation isolation.
+-- Precisification per_db_scope: detachable database fatal errors remain scoped to that database even on execution-time faults.
+module duckdb_engine_sessionAndAttach
+exports
+  types
+    DbAlias; DbHandle; FilePath; RefId; ErrorCode;
+    struct DbKind; struct FatalKind;
+    struct AttachResult; struct DetachResult
+  functions
+    escalatesToInstance : DbKind * FatalKind +> bool
+  operations
+    attachDb : DbAlias * DbHandle * DbKind * FilePath ==> AttachResult;
+    acquireRef : DbHandle * RefId ==> ();
+    releaseRef : DbHandle * RefId ==> ();
+    reportFatalError : DbHandle * FatalKind * ErrorCode ==> ();
+    detachDb : DbAlias ==> DetachResult;
+    closeDrained : DbHandle ==> ()
+definitions
+types
+  DbAlias = token;
+  DbHandle = token;
+  FilePath = token;
+  RefId = token;
+  ErrorCode = token;
+
+  DbKind = <Detachable> | <NonDetachable>;
+  FatalKind = <CommitFatal> | <ExecFatal>;
+
+  AttachedLive ::
+    kind : DbKind
+    filePath : FilePath
+    refs : set of RefId;
+
+  AttachedInvalidated ::
+    kind : DbKind
+    filePath : FilePath
+    origError : ErrorCode
+    refs : set of RefId;
+
+  DetachingDraining ::
+    filePath : FilePath
+    refs : set of RefId;
+
+  DetachingInvalidated ::
+    filePath : FilePath
+    refs : set of RefId;
+
+  HandleClosed = <Closed>;
+
+  HandleState = AttachedLive | AttachedInvalidated | DetachingDraining | DetachingInvalidated | HandleClosed;
+
+  AttachResult = <Attached> | <DuplicateFile> | <AliasInUse> | <InstanceInvalid>;
+  DetachResult = <Detached> | <RefusedNonDetachable> | <UnknownAlias>;
+
+functions
+  openFileOf : HandleState +> [FilePath]
+  openFileOf(hs) ==
+    cases hs:
+      mk_AttachedLive(-, fp, -) -> fp,
+      mk_AttachedInvalidated(-, fp, -, -) -> fp,
+      mk_DetachingDraining(fp, -) -> fp,
+      mk_DetachingInvalidated(fp, -) -> fp,
+      <Closed> -> nil
+    end;
+
+  refsOf : HandleState +> set of RefId
+  refsOf(hs) ==
+    cases hs:
+      mk_AttachedLive(-, -, rs) -> rs,
+      mk_AttachedInvalidated(-, -, -, rs) -> rs,
+      mk_DetachingDraining(-, rs) -> rs,
+      mk_DetachingInvalidated(-, rs) -> rs,
+      <Closed> -> {}
+    end;
+
+  kindOf : HandleState +> [DbKind]
+  kindOf(hs) ==
+    cases hs:
+      mk_AttachedLive(k, -, -) -> k,
+      mk_AttachedInvalidated(k, -, -, -) -> k,
+      mk_DetachingDraining(-, -) -> nil,
+      mk_DetachingInvalidated(-, -) -> nil,
+      <Closed> -> nil
+    end;
+
+  isAttachedState : HandleState +> bool
+  isAttachedState(hs) ==
+    is_AttachedLive(hs) or is_AttachedInvalidated(hs);
+
+  isDrainingState : HandleState +> bool
+  isDrainingState(hs) ==
+    is_DetachingDraining(hs) or is_DetachingInvalidated(hs);
+
+  -- REQ-9: Under per_db_scope, only non-detachable databases escalate fatal errors to the entire instance; detachable databases stay isolated for both commit-time and execution-time faults.
+  escalatesToInstance : DbKind * FatalKind +> bool
+  escalatesToInstance(kind, err) ==
+    cases err:
+      <CommitFatal> -> kind = <NonDetachable>,
+      <ExecFatal> -> kind = <NonDetachable>
+    end;
+
+state AttachRegistry of
+  instanceInvalidated : bool
+  defaultAlias : [DbAlias]
+  attached : map DbAlias to DbHandle
+  handles : map DbHandle to HandleState
+-- REQ-10, REQ-11: Aliases map injectively to attached handles, defaultAlias is non-detachable, and no two open handles share a file path.
+inv mk_AttachRegistry(-, defA, att, hnds) ==
+  rng att subset dom hnds and
+  (forall a1, a2 in set dom att & a1 <> a2 => att(a1) <> att(a2)) and
+  (defA <> nil => defA in set dom att and kindOf(hnds(att(defA))) = <NonDetachable>) and
+  (forall h in set rng att & isAttachedState(hnds(h))) and
+  (forall h in set dom hnds & isAttachedState(hnds(h)) => h in set rng att) and
+  (forall h1, h2 in set dom hnds &
+    h1 <> h2 and openFileOf(hnds(h1)) <> nil and openFileOf(hnds(h2)) <> nil =>
+      openFileOf(hnds(h1)) <> openFileOf(hnds(h2)))
+init s == s = mk_AttachRegistry(false, nil, {|->}, {|->})
+end
+
+operations
+  -- REQ-11: Attaches a fresh database handle under a free alias only if the instance is valid and no open handle already holds the same file path; the initial default database must be non-detachable.
+  attachDb(alias : DbAlias, h : DbHandle, kind : DbKind, path : FilePath) res : AttachResult
+  ext rd instanceInvalidated
+      wr defaultAlias, attached, handles
+  pre h not in set dom handles and (defaultAlias = nil => kind = <NonDetachable>)
+  post (instanceInvalidated and res = <InstanceInvalid> and
+        defaultAlias = defaultAlias~ and attached = attached~ and handles = handles~) or
+       (not instanceInvalidated and alias in set dom attached~ and res = <AliasInUse> and
+        defaultAlias = defaultAlias~ and attached = attached~ and handles = handles~) or
+       (not instanceInvalidated and alias not in set dom attached~ and
+        (exists eh in set dom handles~ & openFileOf(handles~(eh)) = path) and
+        res = <DuplicateFile> and
+        defaultAlias = defaultAlias~ and attached = attached~ and handles = handles~) or
+       (not instanceInvalidated and alias not in set dom attached~ and
+        not (exists eh in set dom handles~ & openFileOf(handles~(eh)) = path) and
+        res = <Attached> and
+        defaultAlias = (if defaultAlias~ = nil then alias else defaultAlias~) and
+        attached = attached~ munion {alias |-> h} and
+        handles = handles~ munion {h |-> mk_AttachedLive(kind, path, {})});
+
+  -- REQ-9: Only a live attached handle in a valid instance may accept new transaction or scan references.
+  acquireRef(h : DbHandle, r : RefId)
+  ext rd instanceInvalidated
+      wr handles
+  pre not instanceInvalidated and h in set dom handles and is_AttachedLive(handles(h)) and
+      r not in set refsOf(handles(h))
+  post let mk_AttachedLive(k, fp, rs) = handles~(h) in
+         handles = handles~ ++ {h |-> mk_AttachedLive(k, fp, rs union {r})};
+
+  releaseRef(h : DbHandle, r : RefId)
+  ext wr handles
+  pre h in set dom handles and r in set refsOf(handles(h))
+  post (is_AttachedLive(handles~(h)) and
+        let mk_AttachedLive(k, fp, rs) = handles~(h) in
+          handles = handles~ ++ {h |-> mk_AttachedLive(k, fp, rs \ {r})}) or
+       (is_AttachedInvalidated(handles~(h)) and
+        let mk_AttachedInvalidated(k, fp, ec, rs) = handles~(h) in
+          handles = handles~ ++ {h |-> mk_AttachedInvalidated(k, fp, ec, rs \ {r})}) or
+       (is_DetachingDraining(handles~(h)) and
+        let mk_DetachingDraining(fp, rs) = handles~(h) in
+          handles = handles~ ++ {h |-> mk_DetachingDraining(fp, rs \ {r})}) or
+       (is_DetachingInvalidated(handles~(h)) and
+        let mk_DetachingInvalidated(fp, rs) = handles~(h) in
+          handles = handles~ ++ {h |-> mk_DetachingInvalidated(fp, rs \ {r})});
+
+  -- REQ-9: Invalidates the target database while preserving the original error if already invalidated, escalating to the instance according to escalatesToInstance.
+  reportFatalError(h : DbHandle, err : FatalKind, code : ErrorCode)
+  ext wr instanceInvalidated, handles
+  pre h in set dom handles and isAttachedState(handles(h))
+  post (is_AttachedLive(handles~(h)) and
+        let mk_AttachedLive(k, fp, rs) = handles~(h) in
+          handles = handles~ ++ {h |-> mk_AttachedInvalidated(k, fp, code, rs)} and
+          instanceInvalidated = (instanceInvalidated~ or escalatesToInstance(k, err))) or
+       (is_AttachedInvalidated(handles~(h)) and
+        let mk_AttachedInvalidated(k, -, -, -) = handles~(h) in
+          handles = handles~ and
+          instanceInvalidated = (instanceInvalidated~ or escalatesToInstance(k, err)));
+
+  -- REQ-9, REQ-10: Refuses detaching the default or any non-detachable database; otherwise removes the alias and transitions the handle to draining while preserving invalidated status.
+  detachDb(alias : DbAlias) res : DetachResult
+  ext rd defaultAlias
+      wr attached, handles
+  post (alias not in set dom attached~ and res = <UnknownAlias> and
+        attached = attached~ and handles = handles~) or
+       (alias in set dom attached~ and
+        (alias = defaultAlias or kindOf(handles~(attached~(alias))) = <NonDetachable>) and
+        res = <RefusedNonDetachable> and
+        attached = attached~ and handles = handles~) or
+       (alias in set dom attached~ and alias <> defaultAlias and
+        kindOf(handles~(attached~(alias))) = <Detachable> and
+        res = <Detached> and
+        let h = attached~(alias), hs = handles~(h),
+            nextHs = (if is_AttachedInvalidated(hs)
+                      then mk_DetachingInvalidated(openFileOf(hs), refsOf(hs))
+                      else mk_DetachingDraining(openFileOf(hs), refsOf(hs))) in
+          attached = {alias} <-: attached~ and
+          handles = handles~ ++ {h |-> nextHs});
+
+  -- A detached handle closes only after all active transaction and scan references have drained.
+  closeDrained(h : DbHandle)
+  ext wr handles
+  pre h in set dom handles and isDrainingState(handles(h)) and refsOf(handles(h)) = {}
+  post handles = handles~ ++ {h |-> <Closed>};
+
+end duckdb_engine_sessionAndAttach

@@ -1,0 +1,107 @@
+-- @title: Transaction Manager
+-- Hands out snapshots, orders commits and bounds what may be reclaimed.
+-- Precision stops at commit order, durability before visibility, and admission; conflict causes and scheduling stay unspecified.
+module duckdb_engine_transactions
+imports
+  from version_visibility
+    types Writer; CommitPos; Reader
+    functions inSnapshot,
+  from commit_admission
+    types Item; Footprint; History
+    functions allowed
+exports
+  types
+    struct Refused; struct Availability
+  operations
+    begin : version_visibility`Writer ==> version_visibility`Reader;
+    admit : version_visibility`Writer * set of commit_admission`Item * set of commit_admission`Item
+              ==> version_visibility`CommitPos | Refused;
+    acknowledge : version_visibility`CommitPos ==> ();
+    withdraw : version_visibility`CommitPos ==> ();
+    finish : version_visibility`Writer ==> ();
+    stop : () ==> ();
+    reopen : set of version_visibility`CommitPos ==> ();
+    horizon : () ==> nat1
+definitions
+types
+  Refused = <Refused>;
+  Availability = <Running> | <Stopped>;
+
+-- durableBefore is exclusive: every admitted commit placed before it survives a crash.
+state Ledger of
+  availability : Availability
+  durableBefore : nat1
+  running : map version_visibility`Writer to nat1
+  history : commit_admission`History
+inv mk_Ledger(-, d, run, h) ==
+  (forall w in set dom run & run(w) <= d) and
+  commit_admission`allowed(h)
+init s == s = mk_Ledger(<Running>, 1, {|->}, {|->})
+end
+
+operations
+  -- REQ-3, REQ-4: a new snapshot stops where durability stops. What a stopped database still answers is not promised here.
+  begin(w : version_visibility`Writer) r : version_visibility`Reader
+  ext rd availability, durableBefore
+      wr running
+  pre availability = <Running> and w not in set dom running
+  post r = mk_version_visibility`Reader(w, durableBefore) and
+       running = running~ munion {w |-> durableBefore};
+
+  -- REQ-8, REQ-18: a transaction gets a place in commit order only if the database may contain it next to all earlier ones;
+  -- a refused transaction ends without a trace.
+  admit(w : version_visibility`Writer,
+        readItems : set of commit_admission`Item,
+        writtenItems : set of commit_admission`Item) r : version_visibility`CommitPos | Refused
+  ext rd availability, durableBefore
+      wr running, history
+  pre availability = <Running> and w in set dom running
+  post running = {w} <-: running~ and
+       ((r = <Refused> and history = history~) or
+        (r <> <Refused> and r >= durableBefore and
+         (forall p in set dom history~ & p < r) and
+         history = history~ munion
+           {r |-> mk_commit_admission`Footprint(running~(w), readItems, writtenItems)}));
+
+  -- REQ-3, REQ-5: the durable bound covers the acknowledged commit and never moves back.
+  -- It may not pass an earlier commit whose own outcome is still open.
+  acknowledge(p : version_visibility`CommitPos)
+  ext rd availability, history
+      wr durableBefore
+  pre availability = <Running> and p in set dom history and
+      forall q in set dom history & q < p => version_visibility`inSnapshot(durableBefore, q)
+  post durableBefore = (if version_visibility`inSnapshot(durableBefore~, p) then durableBefore~ else p + 1);
+
+  -- REQ-10: a commit that failed leaves commit order; no snapshot has ever included it.
+  withdraw(p : version_visibility`CommitPos)
+  ext rd durableBefore
+      wr history
+  pre p in set dom history and not version_visibility`inSnapshot(durableBefore, p)
+  post history = {p} <-: history~;
+
+  finish(w : version_visibility`Writer)
+  ext wr running
+  pre w in set dom running
+  post running = {w} <-: running~;
+
+  -- REQ-10: once a failure cannot be undone, nothing more is admitted or acknowledged until reopening.
+  stop()
+  ext wr availability
+  post availability = <Stopped>;
+
+  -- REQ-3: after reopening, exactly the recovered commits are visible to new snapshots.
+  reopen(recovered : set of version_visibility`CommitPos)
+  ext wr availability, durableBefore, running, history
+  pre recovered subset dom history and
+      forall p in set dom history & version_visibility`inSnapshot(durableBefore, p) => p in set recovered
+  post availability = <Running> and running = {|->} and
+       history = recovered <: history~ and
+       durableBefore >= durableBefore~ and
+       forall p in set recovered & version_visibility`inSnapshot(durableBefore, p);
+
+  -- REQ-11: no running or future snapshot has a bound below the returned one.
+  horizon() b : nat1
+  ext rd durableBefore, running
+  post b <= durableBefore and forall w in set dom running & b <= running(w);
+
+end duckdb_engine_transactions

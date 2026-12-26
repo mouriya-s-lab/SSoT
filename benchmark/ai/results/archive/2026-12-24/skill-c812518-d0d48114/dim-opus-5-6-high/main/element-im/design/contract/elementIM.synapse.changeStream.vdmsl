@@ -1,0 +1,61 @@
+-- @title: Change Stream
+-- Numbers the changes of concurrent writers and tells readers how far they may rely on having seen everything.
+-- What a change contains and how readers are woken up are outside this module.
+module elementIM_synapse_changeStream
+imports
+  from stream_position
+    types Writer; Position
+exports
+  functions
+    published : set of stream_position`Writer * map nat1 to stream_position`Writer * nat +> stream_position`Position
+  operations
+    begin : stream_position`Writer ==> nat1;
+    finish : nat1 ==> ();
+    restart : stream_position`Writer ==> ();
+    position : () ==> stream_position`Position
+definitions
+state Numbers of
+  writers : set of stream_position`Writer
+  unfinished : map nat1 to stream_position`Writer
+  issued : nat
+inv mk_Numbers(ws, uf, top) == rng uf subset ws and forall n in set dom uf & n <= top
+init s == s = mk_Numbers({}, {|->}, 0)
+end
+
+functions
+  -- REQ-9: everything the writer numbered up to here has completed; its later numbers will be larger than any issued.
+  settledFor : map nat1 to stream_position`Writer * nat * stream_position`Writer +> nat
+  settledFor(uf, top, w) ==
+    let open = [n | n in set dom uf & uf(n) = w] in
+    if open = [] then top else hd open - 1;
+
+  -- REQ-9, REQ-12: the slowest writer sets the shared base, and every writer that is further along is listed by name.
+  published : set of stream_position`Writer * map nat1 to stream_position`Writer * nat +> stream_position`Position
+  published(ws, uf, top) ==
+    let reach = {w |-> settledFor(uf, top, w) | w in set ws},
+        low = hd [r | r in set rng reach union {top}]
+    in mk_stream_position`Position(low, {w |-> reach(w) | w in set ws & reach(w) > low});
+
+operations
+  -- REQ-11: numbers are never reused; skipping some is harmless.
+  begin(w : stream_position`Writer) n : nat1
+  ext wr writers, unfinished, issued
+  post n > issued~ and issued = n and writers = writers~ union {w} and unfinished = unfinished~ munion {n |-> w};
+
+  -- REQ-10: a write that succeeded and a write that was given up are equally finished.
+  finish(n : nat1)
+  ext wr unfinished
+  pre n in set dom unfinished
+  post unfinished = {n} <-: unfinished~;
+
+  -- REQ-10: a writer that comes back has nothing in progress. It says so before it begins anything new.
+  restart(w : stream_position`Writer)
+  ext wr unfinished
+  post unfinished = unfinished~ :-> {w};
+
+  -- REQ-9: the furthest position that passes no write which may still appear.
+  position() p : stream_position`Position
+  ext rd writers, unfinished, issued
+  post p = published(writers, unfinished, issued);
+
+end elementIM_synapse_changeStream

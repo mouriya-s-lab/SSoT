@@ -1,0 +1,532 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "analyst",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.shell",
+        "duckdb.tempFiles",
+        "duckdb.wal"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.databaseFile",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Local persistence",
+      "business": false,
+      "contract": {
+        "module": "duckdb_databaseFile"
+      }
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.blocks",
+        "duckdb.engine.catalog",
+        "duckdb.engine.connectors",
+        "duckdb.engine.durability",
+        "duckdb.engine.lakehouse",
+        "duckdb.engine.memory",
+        "duckdb.engine.query",
+        "duckdb.engine.session",
+        "duckdb.engine.tables",
+        "duckdb.engine.transactions"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.blocks",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Durable storage",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_blocks"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.catalog",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Transactional core",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_catalog"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.connectors",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "SQL execution",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.durability",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Durable storage",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.lakehouse",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Optional lakehouse",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.memory",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "SQL execution",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.query",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "SQL execution",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.session",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "SQL execution",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.tables",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Transactional core",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_tables"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.transactions",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Transactional core",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_transactions"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeCatalog",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Optional lakehouse storage",
+      "business": false,
+      "contract": {
+        "module": "duckdb_lakeCatalog"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeFiles",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": "Optional lakehouse storage",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.shell",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.tempFiles",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.wal",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Local persistence",
+      "business": false,
+      "contract": {
+        "module": "duckdb_wal"
+      }
+    },
+    {
+      "fqn": "hostApp",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "otherDatabases",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteFiles",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "analyst",
+      "target": "duckdb",
+      "title": "交互执行 SQL"
+    },
+    {
+      "source": "analyst",
+      "target": "duckdb.shell",
+      "title": "交互执行 SQL"
+    },
+    {
+      "source": "duckdb",
+      "target": "otherDatabases",
+      "title": "查询并搬运数据"
+    },
+    {
+      "source": "duckdb",
+      "target": "remoteFiles",
+      "title": "读写外部数据文件"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.databaseFile",
+      "title": "读取并发布检查点"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeCatalog",
+      "title": "提交与查询湖仓快照"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeFiles",
+      "title": "写入、读取与清理湖仓文件"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.tempFiles",
+      "title": "溢写中间数据"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.wal",
+      "title": "写入并重放提交"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "otherDatabases",
+      "title": "查询并搬运数据"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "remoteFiles",
+      "title": "读写外部数据文件"
+    },
+    {
+      "source": "duckdb.engine.blocks",
+      "target": "duckdb.databaseFile",
+      "title": "读写存储块并切换检查点"
+    },
+    {
+      "source": "duckdb.engine.catalog",
+      "target": "duckdb.engine.tables",
+      "title": "变更表结构"
+    },
+    {
+      "source": "duckdb.engine.connectors",
+      "target": "otherDatabases",
+      "title": "查询并搬运数据"
+    },
+    {
+      "source": "duckdb.engine.connectors",
+      "target": "remoteFiles",
+      "title": "读写外部数据文件"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.engine.blocks",
+      "title": "写入并发布检查点"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.engine.catalog",
+      "title": "归并与重建模式对象"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.engine.tables",
+      "title": "归并与重建行数据"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.wal",
+      "title": "写入并重放提交"
+    },
+    {
+      "source": "duckdb.engine.lakehouse",
+      "target": "duckdb.lakeCatalog",
+      "title": "提交与查询湖仓快照"
+    },
+    {
+      "source": "duckdb.engine.lakehouse",
+      "target": "duckdb.lakeFiles",
+      "title": "写入、读取与清理湖仓文件"
+    },
+    {
+      "source": "duckdb.engine.memory",
+      "target": "duckdb.tempFiles",
+      "title": "溢写中间数据"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.catalog",
+      "title": "查找与变更模式对象"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.connectors",
+      "title": "读写外部数据"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.lakehouse",
+      "title": "读写湖仓表"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.memory",
+      "title": "申请内存"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.tables",
+      "title": "读取与修改行"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.transactions",
+      "title": "开始与结束事务"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.durability",
+      "title": "还原数据库"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.query",
+      "title": "交出待执行 SQL"
+    },
+    {
+      "source": "duckdb.engine.tables",
+      "target": "duckdb.engine.blocks",
+      "title": "读取与登记数据块"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.catalog",
+      "title": "生效或撤销模式变更"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.durability",
+      "title": "持久化提交并触发检查点"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.tables",
+      "title": "生效或撤销行变更"
+    },
+    {
+      "source": "duckdb.shell",
+      "target": "duckdb.engine",
+      "title": "打开数据库并执行 SQL"
+    },
+    {
+      "source": "duckdb.shell",
+      "target": "duckdb.engine.session",
+      "title": "打开数据库并执行 SQL"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb",
+      "title": "打开数据库并执行 SQL"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb.engine",
+      "title": "打开数据库并执行 SQL"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb.engine.session",
+      "title": "打开数据库并执行 SQL"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "analyst",
+        "duckdb",
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.shell",
+        "duckdb.tempFiles",
+        "duckdb.wal",
+        "hostApp",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.engine.blocks",
+        "duckdb.engine.catalog",
+        "duckdb.engine.connectors",
+        "duckdb.engine.durability",
+        "duckdb.engine.lakehouse",
+        "duckdb.engine.memory",
+        "duckdb.engine.query",
+        "duckdb.engine.session",
+        "duckdb.engine.tables",
+        "duckdb.engine.transactions",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.shell",
+        "duckdb.tempFiles",
+        "duckdb.wal",
+        "hostApp",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "analyst",
+        "duckdb",
+        "hostApp",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    }
+  ]
+}

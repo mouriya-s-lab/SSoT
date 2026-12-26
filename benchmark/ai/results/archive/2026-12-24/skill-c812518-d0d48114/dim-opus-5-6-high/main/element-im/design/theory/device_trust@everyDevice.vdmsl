@@ -1,0 +1,66 @@
+-- @title: Device Trust
+-- Which devices may be given the keys to a user's messages, given what the user has accepted about their owners.
+-- Reading everyDevice: unless the sender restricts it, every device the homeserver lists for a member receives keys.
+module device_trust
+imports
+  from room_authority
+    types UserId
+exports
+  types
+    Identity; struct Policy; struct Basis; struct Known; struct Regard; struct Device
+  functions
+    mayReceive : Policy * Regard * Device +> bool;
+    law_restrictionNeedsVerification : Regard * Device +> bool
+definitions
+types
+  -- Public cryptographic identity of a user account.
+  Identity = token;
+
+  -- <VerifiedOnly> is the sender's explicit choice; <Default> is everything else.
+  Policy = <Default> | <VerifiedOnly>;
+
+  -- The identity the sender currently accepts for a user, and whether it was accepted on first sight or verified in person.
+  Basis = <FirstSeen> | <Verified>;
+  Known ::
+    identity : Identity
+    basis : Basis;
+  -- <Unknown> stands for a user whose identity the sender has never seen.
+  Regard = Known | <Unknown>;
+
+  -- A device as the homeserver presents it; the signature itself is checked by trusted primitives.
+  Device ::
+    key : token
+    owner : room_authority`UserId
+    signer : [Identity];
+
+functions
+  signedByOwner : Regard * Device +> bool
+  signedByOwner(r, d) ==
+    cases r:
+      mk_Known(i, -) -> d.signer = i,
+      others -> false
+    end;
+
+  verifiedInPerson : Regard +> bool
+  verifiedInPerson(r) ==
+    cases r:
+      mk_Known(-, b) -> b = <Verified>,
+      others -> false
+    end;
+
+  -- REQ-1, REQ-25: whether a device may be given keys to messages sent from now on.
+  -- REQ-15 is an optional extra in its source; under this reading it is not honoured by default, only by choice.
+  mayReceive : Policy * Regard * Device +> bool
+  mayReceive(p, r, d) ==
+    cases p:
+      <Default> -> true,
+      others -> verifiedInPerson(r) and signedByOwner(r, d)
+    end;
+
+  -- REQ-25: the restricted policy reaches only owners the sender verified, and only devices those owners signed.
+  law_restrictionNeedsVerification : Regard * Device +> bool
+  law_restrictionNeedsVerification(r, d) ==
+    mayReceive(<VerifiedOnly>, r, d) => r = mk_Known(d.signer, <Verified>)
+  post RESULT;
+
+end device_trust

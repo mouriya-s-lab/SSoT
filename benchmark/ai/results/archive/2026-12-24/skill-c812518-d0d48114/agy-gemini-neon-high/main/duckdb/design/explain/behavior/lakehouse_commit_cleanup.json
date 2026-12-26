@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lakehouse_commit_cleanup",
+  "items": {
+    "action:deliverRemoteCommit": {
+      "version": "sha256:b1b1daf51a087187",
+      "title": "远程目录处理提交并投递或丢失回执",
+      "description": "远程目录校验是否已发布、分支是否终止以及是否存在并发冲突并执行提交；网络可能正常送达结果，也可能丢失回执使写入端将该提交转入状态未明集合（REQ-18、REQ-19、REQ-20）。"
+    },
+    "action:expirePinTag": {
+      "version": "sha256:bf2ee70b2c7a6341",
+      "title": "使快照固定标签过期",
+      "description": "分支管理员将已有标签标记为已过期，解除其对对应快照的保护。"
+    },
+    "action:forkFeatureBranch": {
+      "version": "sha256:f437ed74ed4b11d4",
+      "title": "从主分支派生特性分支",
+      "description": "分支管理员基于主分支当前最新快照创建活跃特性分支，继承主分支当前谱系。"
+    },
+    "action:initMainBranch": {
+      "version": "sha256:2dbc9916c40616a4",
+      "title": "初始化主分支",
+      "description": "分支管理员创建初始快照号为 0 的主分支及其初始谱系。"
+    },
+    "action:pinTag": {
+      "version": "sha256:22b2ac8c72a58c3e",
+      "title": "创建快照固定标签",
+      "description": "分支管理员为活跃分支上的某个现存快照创建未过期标签，防止该快照被维护任务过期清理（REQ-5）。"
+    },
+    "action:probeAmbiguous": {
+      "version": "sha256:7facaf30c7d68634",
+      "title": "探查状态未明提交是否已发布",
+      "description": "写入客户端遭遇通信错误后向元数据目录探查提交是否已发布；仅当探查返回未发布时才将对应文件移入已确认未发布集合，否则保留文件并解除在途申报（REQ-19）。"
+    },
+    "action:retryPublishedCommit": {
+      "version": "sha256:e4625096ff6a0d6b",
+      "title": "重试已发布的状态未明提交",
+      "description": "写入客户端对回执丢失但实际已发布的提交发起重试，元数据目录识别出该提交已发布并直接返回此前已发布，绝不重复执行（REQ-18）。"
+    },
+    "action:runExpireSnapshot": {
+      "version": "sha256:374ed654111e2e25",
+      "title": "维护任务过期清理快照",
+      "description": "服务端维护任务尝试清理指定快照；凡仍被任意活跃分支谱系或未过期标签保护的快照一律保留，不再受保护的快照被移除（REQ-5）。"
+    },
+    "action:runOrphanCleanup": {
+      "version": "sha256:bb323c4765b30d61",
+      "title": "维护任务清理孤儿物理文件",
+      "description": "服务端维护任务尝试清理对象存储中的物理文件；凡被现存快照引用或位于已申报在途保护集合中的文件一律保留，其余孤儿文件被物理删除（REQ-5、REQ-19）。"
+    },
+    "action:sendRemoteCommit": {
+      "version": "sha256:66bb722d92f33a69",
+      "title": "发送远程元数据提交请求",
+      "description": "写入客户端将本地暂存文件打包为远程提交请求发往网络在途队列，等待元数据目录处理。"
+    },
+    "action:terminateFeatureBranch": {
+      "version": "sha256:0dc94e3b121c7325",
+      "title": "终止特性分支",
+      "description": "分支管理员终止特性分支（模拟删除、合并或重置），使其后续拒绝一切提交请求（REQ-20）。"
+    },
+    "action:writeDataFile": {
+      "version": "sha256:3e00f471fcae8e70",
+      "title": "写入物理数据文件并申报保护",
+      "description": "写入客户端将新物理数据文件写入对象存储、登记到本地暂存集合，并同时加入已申报在途写入保护集合。"
+    },
+    "action:writerCleanupFailedFile": {
+      "version": "sha256:b6b982cc1cbf7ec0",
+      "title": "写入端清理已确认未发布的数据文件",
+      "description": "写入客户端仅针对已明确被拒或探查确认未发布的文件执行孤儿文件清理，删除物理文件并清空清理队列（REQ-19）。"
+    },
+    "module": {
+      "version": "sha256:731f49d2292a5d9f",
+      "title": "湖仓远程提交断连恢复、分支终止与安全文件清理多方协作流程",
+      "summary": "刻画分支管理员、湖仓写入端、远程目录网络与后台维护者并发协作时，防止已发布提交重复执行、防止状态未明或受保护数据文件被误删，以及确保已终止分支拒收写入的多方协作流程（REQ-5、REQ-18、REQ-19、REQ-20）。"
+    },
+    "participant:branchAdmin": {
+      "version": "sha256:5e6b4e35c57a1f1a",
+      "title": "分支与标签管理员",
+      "description": "负责初始化主分支、派生特性分支、创建或过期快照固定标签以及终止特性分支的参与方。"
+    },
+    "participant:lakeWriter": {
+      "version": "sha256:5bb0c5dfeae65786",
+      "title": "湖仓写入客户端",
+      "description": "负责写入物理数据文件、发送远程提交、在通信丢失后探查提交发布状态、重试已发布提交以及清理确认未发布文件的参与方。"
+    },
+    "participant:maintainer": {
+      "version": "sha256:16d85cb1d4739d2a",
+      "title": "湖仓维护任务执行方",
+      "description": "负责仅依据元数据目录和已申报在途租约集合执行快照过期与孤儿文件清理的服务端维护参与方。"
+    },
+    "participant:remoteNet": {
+      "version": "sha256:0e1fc9e111ab3f9e",
+      "title": "远程元数据目录与网络传输",
+      "description": "负责将客户端在途提交投递给远程元数据目录执行提交判断，并模拟正常回执、并发冲突或回执丢失的网络参与方。"
+    },
+    "property:ambiguousAndStagedFilesPreserved": {
+      "version": "sha256:a0a3efc62b935300",
+      "title": "暂存、在途及状态未明文件始终完好保留",
+      "description": "业务红线规则：客户端所有本地暂存、网络在途以及回执丢失后状态未明的物理数据文件，都必须完好保留在对象存储中不被提前删除（REQ-19）。"
+    },
+    "property:confirmedUnpublishedNeverLive": {
+      "version": "sha256:cee5f5ab651136ee",
+      "title": "已确认未发布的文件绝不被现存快照引用",
+      "description": "业务红线规则：凡被标记为已确认未发布的文件，绝不可能出现在任何现存已发布快照的文件清单中，避免误删已发布数据（REQ-19）。"
+    },
+    "property:endedBranchNeverCommits": {
+      "version": "sha256:607156615de71d30",
+      "title": "已终止分支绝不会成功提交",
+      "description": "业务红线规则：只要远程元数据提交返回提交成功，目标分支必然仍处于活跃状态，已终止分支绝不接受提交（REQ-20）。"
+    },
+    "property:safety": {
+      "version": "sha256:50245e4f477647fc",
+      "title": "湖仓提交幂等、文件防误删与分支终止防写总规则",
+      "description": "业务红线规则：同时保证暂存/在途/状态未明文件不被误删、确认未发布文件绝不被现存快照引用，以及已终止分支永不接受提交。"
+    },
+    "target:witnessAlreadyPublishedRejected": {
+      "version": "sha256:d4243d406792c486",
+      "title": "关键业务场景：重试已发布提交被幂等拦截不重跑",
+      "description": "验证客户端重试已发布但回执丢失的提交时，元数据目录返回此前已发布而不重复执行提交（REQ-18）。"
+    },
+    "target:witnessConfirmedUnpublishedCleaned": {
+      "version": "sha256:f4393e40cafda9e7",
+      "title": "关键业务场景：仅在确认未发布后清理失败文件",
+      "description": "验证写入客户端在确认提交未发布后，可以安全清理该失败提交遗留的孤儿物理文件（REQ-19）。"
+    },
+    "target:witnessEndedBranchRejected": {
+      "version": "sha256:4e881459f6431c01",
+      "title": "关键业务场景：向已终止分支提交被直接拒绝",
+      "description": "验证特性分支终止后，向该分支发起的元数据提交请求返回分支已终止而被拒绝（REQ-20）。"
+    },
+    "target:witnessLostReplyProbedPublished": {
+      "version": "sha256:1d68877af8344eea",
+      "title": "关键业务场景：回执丢失后探查确认已发布并保住文件",
+      "description": "验证提交实际发布但回执丢失后，客户端经探查获知提交已确认发布，且对应数据文件保持完好（REQ-19）。"
+    },
+    "target:witnessSnapshotExpiredAfterBranchEnd": {
+      "version": "sha256:8cda58c80d2ab8a5",
+      "title": "关键业务场景：分支终止且解除保护后快照被成功过期",
+      "description": "验证特性分支终止且不再有活跃分支谱系或未过期标签保护其独占快照后，维护任务能够成功过期清理该快照（REQ-5）。"
+    },
+    "var:ambiguousWrites": {
+      "version": "sha256:e50141338d92c6a4",
+      "title": "回执丢失的状态未明提交集合",
+      "description": "记录因通信中断未收到回执、客户端尚不知其是否已发布的提交集合；在探查确认未发布前必须保留对应物理文件（REQ-19）。"
+    },
+    "var:announcedInflight": {
+      "version": "sha256:13ce5c293540a488",
+      "title": "已申报的在途写入保护集合",
+      "description": "写入端向共享租约登记的活跃或状态未明写入文件集合，使远程维护任务无需读取客户端私有状态即可避开正在使用的文件。"
+    },
+    "var:confirmedUnpublished": {
+      "version": "sha256:d446fa46fefb9b8c",
+      "title": "已确认未发布的待清理文件集合",
+      "description": "记录被目录明确拒绝或经探查证实未发布的提交所对应的数据文件，可由写入端安全清理（REQ-19）。"
+    },
+    "var:inflightCommits": {
+      "version": "sha256:96004288f936025c",
+      "title": "网络在途远程提交集合",
+      "description": "记录客户端已发出但尚未收到目录处理回执的远程元数据提交请求。"
+    },
+    "var:lake": {
+      "version": "sha256:f8d73291cb84e967",
+      "title": "湖仓存储与元数据状态",
+      "description": "保存当前分支状态、现存快照、固定标签、已发布提交记录以及对象存储中现存物理文件的模块数据。"
+    },
+    "var:stagedFiles": {
+      "version": "sha256:fcb3f4348f4a3b83",
+      "title": "写入端本地已暂存文件集合",
+      "description": "记录客户端已写入对象存储但尚未向远程元数据目录发出提交请求的数据文件。"
+    }
+  }
+}

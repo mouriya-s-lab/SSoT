@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "defaultDataset": "duckdb-10g-trace",
+  "datasets": [
+    {
+      "id": "duckdb-10g-trace",
+      "description": "AI（Claude Sonnet 5.6）编写的 DuckDB 完整设计（含 384 行 decideGraph 函数图、3 个行为模型与 2 个 precisification），在修复前触发约 10 GB 运行时峰值内存，用于对比 tsn 与 Bun 在重负载模拟/回放/渲染下的耗时与整树内存",
+      "path": "datasets/duckdb-10g-trace",
+      "origin": {
+        "issue": "mouriya-s-lab/SSoT#151",
+        "session": "omp 01a2ac56-0f94-71e8-9396-44b5fdf123ed",
+        "authorCandidate": "dim-sonnet-5-6-high",
+        "designCommit": "be84c0c",
+        "note": "已应用 view-size.patch 使 engineView 满足 30 条连线上限，从而完整执行 ssot gen / check / render / status / gherkin"
+      }
+    },
+    {
+      "id": "base",
+      "description": "仓库最小单 precisification 参考设计，用于快速启动开销与烟雾对照",
+      "path": "../../skills/ssot/tests/base"
+    }
+  ]
+}

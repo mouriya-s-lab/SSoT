@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:files": {
+      "version": "sha256:286ad60828d8b693",
+      "title": "文件登记表",
+      "description": "每个已登记数据文件的状态：被哪些快照引用，或待删除。"
+    },
+    "field:latest": {
+      "version": "sha256:2117fa1471febcda",
+      "title": "最新快照编号",
+      "description": "最近一次成功发布的快照编号。"
+    },
+    "field:retained": {
+      "version": "sha256:31f7f579a1251c19",
+      "title": "保留的快照",
+      "description": "尚未过期、仍可读取的全部快照编号。"
+    },
+    "fn:filesOf": {
+      "version": "sha256:913fc8c314ece95c",
+      "title": "某快照引用的文件",
+      "description": "列出指定快照引用的全部数据文件，不包含待删除的文件。"
+    },
+    "inv:state": {
+      "version": "sha256:6d31c4bd56b56c92",
+      "title": "快照与文件登记一致性规则",
+      "description": "最新快照必须在保留的快照之中，且是编号最大的一个；被引用文件所记录的快照必须全部仍在保留之列。"
+    },
+    "module": {
+      "version": "sha256:4447ad3f291ed1a9",
+      "title": "湖仓目录规则",
+      "summary": "唯一记录湖仓保留了哪些快照，以及各快照引用哪些数据文件。只规定到文件引用为止；表结构、统计信息和按数据含义判断冲突的规则不作规定（REQ-21、REQ-23、REQ-26、REQ-27、REQ-28）。"
+    },
+    "op:expireSnapshots": {
+      "version": "sha256:74c643059f9bf43e",
+      "title": "使旧快照过期",
+      "description": "将指定的旧快照移出保留范围，最新快照不能过期。本操作不删除任何文件，只把不再被任何保留快照引用的文件标记为待删除（REQ-26、REQ-27）。"
+    },
+    "op:forgetFile": {
+      "version": "sha256:b971314060256118",
+      "title": "清除文件登记",
+      "description": "从目录中移除一个文件的登记，只适用于待删除的文件；仍被引用的文件始终保留登记（REQ-28）。"
+    },
+    "op:publishSnapshot": {
+      "version": "sha256:3a233a4293ac51e5",
+      "title": "发布新快照",
+      "description": "仅当提交所依据的快照仍是最新时才会发布，否则返回已被其他提交抢先，目录不变，因此每个快照之后只会接上一次提交。新快照沿用原快照的文件，去掉本次移除的，加上本次新增的（REQ-21、REQ-23）。新增一个待删除的文件会取消其待删除标记（REQ-28）。"
+    },
+    "op:readLatest": {
+      "version": "sha256:f1b95bf08d0fa9e6",
+      "title": "读取最新快照",
+      "description": "返回读取当时的最新快照编号及其引用的文件，事务以此为依据开展工作（REQ-21）。"
+    },
+    "op:readSnapshot": {
+      "version": "sha256:effd983ef6114c14",
+      "title": "读取历史快照",
+      "description": "只要某个快照仍被保留，就能读取它引用的文件（REQ-21）。"
+    },
+    "state:Lake": {
+      "version": "sha256:4003fc36b6bda5f8",
+      "title": "湖仓目录内容",
+      "description": "最新快照编号、保留的快照和文件登记。初始只有第 0 号快照，没有任何文件。"
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "数据文件标识",
+      "description": "区分不同数据文件的标识，具体格式不作规定。"
+    },
+    "type:Referenced": {
+      "version": "sha256:1974582b191956e7",
+      "title": "被引用的文件登记",
+      "description": "至少有一个快照引用该文件，并记录是哪些快照。"
+    },
+    "type:Registration": {
+      "version": "sha256:ed8917478bbfd7b7",
+      "title": "文件登记状态",
+      "description": "数据文件要么仍被某些快照引用，要么已标记为待删除。标记为待删除表示没有任何保留的快照再引用它，此时存储中可能还有该文件，也可能已经没有。",
+      "quotes": {
+        "ToDelete": "待删除"
+      }
+    },
+    "type:SnapshotNo": {
+      "version": "sha256:ef320781ee41a1ec",
+      "title": "快照编号",
+      "description": "湖仓快照的编号，按提交先后递增。"
+    },
+    "type:SnapshotView": {
+      "version": "sha256:e63d35d7b5b0eca0",
+      "title": "快照内容",
+      "description": "一个湖仓快照的编号，以及它引用的全部数据文件。"
+    },
+    "type:Superseded": {
+      "version": "sha256:60be0bcc920d3873",
+      "title": "提交落后结果",
+      "description": "提交所依据的快照已不是最新，因此本次提交没有发布任何内容。",
+      "quotes": {
+        "Superseded": "已被其他提交抢先"
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "commit_admission",
+  "items": {
+    "fn:allowed": {
+      "version": "sha256:f7901eb48b1f0733",
+      "title": "这组事务能否都提交",
+      "description": "在可串行化方案下，这组事务既不能丢失更新，又必须存在逐个执行的等价顺序，才允许都提交（REQ-18）。"
+    },
+    "fn:hasSerialOrder": {
+      "version": "sha256:ebb7a7ef837e6c79",
+      "title": "是否存在逐个执行的等价顺序",
+      "description": "任取其中一组事务，总能找到一个不必排在组内其他事务之后的事务，也就是先后要求不会形成循环。"
+    },
+    "fn:law_crossedReadsRejected": {
+      "version": "sha256:d913d903fd5d88a8",
+      "title": "交叉读写的并发事务不能都提交",
+      "description": "两个并发事务各自读取了对方写入的数据项时，不能都提交；同样的情况在另一候选方案（`snapshot`）下，只要两者写入的数据项不重叠就可以都提交（REQ-18）。"
+    },
+    "fn:law_serialRunAllowed": {
+      "version": "sha256:7ac82640e1ee98da",
+      "title": "依次执行的事务总能提交",
+      "description": "如果没有任何两个事务并发，这组事务一定允许共存。"
+    },
+    "fn:law_withdrawKeepsAllowed": {
+      "version": "sha256:cb754507ef345296",
+      "title": "撤去一个事务后其余仍可共存",
+      "description": "一组事务若允许共存，从中撤去任意一个，剩下的事务仍允许共存。"
+    },
+    "fn:mustPrecede": {
+      "version": "sha256:2df53e156ca02a8d",
+      "title": "一个事务是否必须排在另一个之前",
+      "description": "出现以下任一情况时，前一个事务在逐个执行的顺序中必须先于后一个：后一个事务的快照已包含前一个的提交，并读取或改写了它写入的数据项；或者前一个事务读取某数据项时，后一个事务对该数据项的写入还不在它的快照内。"
+    },
+    "fn:noLostUpdate": {
+      "version": "sha256:651fd03fdbe313ab",
+      "title": "没有丢失更新",
+      "description": "任何两个并发事务都没有写入同一个数据项，因此不会有已提交的写入被悄悄覆盖（REQ-8）。"
+    },
+    "fn:overlaps": {
+      "version": "sha256:e17202649b82d5cb",
+      "title": "两个事务是否并发",
+      "description": "先提交的事务不在后提交事务的快照内时，两个事务视为并发。"
+    },
+    "module": {
+      "version": "sha256:f10ae26483c693fa",
+      "title": "提交准入规则（候选方案：可串行化）",
+      "summary": "规定哪些事务可以在同一数据库中都提交成功。这是两个候选设计方案之一（`serializable`），尚待决策：本方案承诺可串行化，除了不得丢失更新，全部已提交事务还必须等价于某种逐个执行的顺序；另一候选方案（`snapshot`）只要求并发事务不写入同一数据项（REQ-8、REQ-18）。"
+    },
+    "type:Footprint": {
+      "version": "sha256:4c3e297eb526b9d5",
+      "title": "事务读写记录",
+      "description": "一个事务的快照上界，以及它读取过和写入过的数据项。快照上界之前的提交才在它的快照内。"
+    },
+    "type:History": {
+      "version": "sha256:e6bf8635d8e6f3a5",
+      "title": "已提交事务记录",
+      "description": "按提交次序记录每个已提交事务的读写情况；事务的快照上界不得晚于它自己的提交次序。"
+    },
+    "type:Item": {
+      "version": "sha256:3422a9bc57872f92",
+      "title": "数据项",
+      "description": "事务读取或写入的一项数据，粒度与格式不作规定。"
+    }
+  }
+}

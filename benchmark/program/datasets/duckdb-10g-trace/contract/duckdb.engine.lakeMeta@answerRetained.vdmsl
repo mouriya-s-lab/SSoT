@@ -1,0 +1,155 @@
+-- @title: Lake Metadata
+-- Authoritative record of lake snapshots, the files each one uses and the files
+-- awaiting deletion. Table definitions, statistics and catalog layout stay abstract.
+-- Precisification: a time whose snapshot is still retained is always answered.
+module duckdb_engine_lakeMeta
+imports
+  from lake_change
+    types
+      FileId; Change
+exports
+  types
+    CommitId; struct Publication; struct Published; struct Changes; struct HistoryExpired;
+    struct Files; struct Version; struct NoSuchSnapshot
+  operations
+    currentVersion : () ==> nat;
+    changesSince : nat ==> Changes | HistoryExpired;
+    publish : nat * Publication ==> Published;
+    filesAt : nat ==> Files | NoSuchSnapshot;
+    resolveAsOf : nat ==> Version | NoSuchSnapshot;
+    expire : set of nat1 ==> ();
+    scheduledFiles : () ==> set of lake_change`FileId;
+    knownFiles : () ==> set of lake_change`FileId;
+    markDeleted : set of lake_change`FileId ==> ()
+
+definitions
+types
+  CommitId = token;
+
+  -- `at` is the commit time the publishing writer read from its clock.
+  Publication :: at      : nat
+                 commit  : CommitId
+                 changes : set of lake_change`Change
+                 added   : set of lake_change`FileId
+                 removed : set of lake_change`FileId;
+  Snapshot :: at      : nat
+              commit  : CommitId
+              changes : set of lake_change`Change
+              files   : set of lake_change`FileId;
+  Reclaim = <Scheduled> | <Deleted>;
+
+  Published = <Published> | <HeadMoved> | <FileGone>;
+  -- The changes after a base version, up to and including version `upto`.
+  Changes :: changes : set of lake_change`Change
+             upto    : nat;
+  HistoryExpired = <HistoryExpired>;
+  Files :: files : set of lake_change`FileId;
+  Version :: version : nat;
+  NoSuchSnapshot = <NoSuchSnapshot>;
+
+functions
+  headFiles : seq of Snapshot -> set of lake_change`FileId
+  headFiles(s) == if s = [] then {} else s(len s).files;
+
+  usedBy : seq of Snapshot * set of nat1 -> set of lake_change`FileId
+  usedBy(s, versions) == dunion {s(i).files | i in set versions}
+  pre versions subset inds s;
+
+  -- The newest version whose commit time is at or before a time, expired or
+  -- not; 0 if none. Commit times come from writers' clocks and may repeat.
+  newestAt : seq of Snapshot * nat -> nat
+  newestAt(s, at) ==
+    let earlier = {i | i in set inds s & s(i).at <= at}
+    in if earlier = {} then 0
+       else iota v in set earlier & forall i in set earlier & i <= v;
+
+state Lake of
+  snapshots : seq of Snapshot
+  expired   : set of nat1
+  reclaim   : map lake_change`FileId to Reclaim
+inv mk_Lake(snapshots, expired, reclaim) ==
+  expired subset (inds snapshots \ {len snapshots}) and
+  usedBy(snapshots, inds snapshots \ expired) inter dom reclaim = {} and
+  (forall i, j in set inds snapshots &
+     i < j => snapshots(i).commit <> snapshots(j).commit)
+init l == l = mk_Lake([], {}, {|->})
+end
+
+operations
+  currentVersion() r : nat
+  ext rd snapshots
+  post r = len snapshots;
+
+  -- REQ-6: every change committed after a base version is reported, or the
+  -- answer says that part of that history can no longer be read.
+  changesSince(base : nat) r : Changes | HistoryExpired
+  ext rd snapshots, expired
+  pre base <= len snapshots
+  post if exists i in set expired & i > base
+       then r = <HistoryExpired>
+       else r = mk_Changes(dunion {snapshots(i).changes | i in set inds snapshots & i > base},
+                           len snapshots);
+
+  -- REQ-4, REQ-8: one indivisible step that either adds the whole commit on top
+  -- of the expected version or changes nothing.
+  -- REQ-7: a commit that was published cannot be published again.
+  -- REQ-10: earlier versions keep exactly the files they had.
+  publish(expected : nat, p : Publication) r : Published
+  ext rd reclaim
+      wr snapshots
+  pre forall i in set inds snapshots & snapshots(i).commit <> p.commit
+  post if expected <> len snapshots~
+       then (r = <HeadMoved> or (r = <FileGone> and p.added inter dom reclaim <> {})) and
+            snapshots = snapshots~
+       else if p.added inter dom reclaim <> {}
+       then r = <FileGone> and snapshots = snapshots~
+       else r = <Published> and
+            snapshots = snapshots~ ^ [mk_Snapshot(p.at, p.commit, p.changes,
+                                                  (headFiles(snapshots~) \ p.removed) union p.added)];
+
+  -- REQ-11: an expired or unknown version is refused.
+  filesAt(version : nat) r : Files | NoSuchSnapshot
+  ext rd snapshots, expired
+  post if version = 0
+       then r = mk_Files({})
+       else if version <= len snapshots and version not in set expired
+       then r = mk_Files(snapshots(version).files)
+       else r = <NoSuchSnapshot>;
+
+  -- REQ-3, REQ-11: time travel answers with the snapshot that was current at that time,
+  -- and only while that snapshot is retained.
+  resolveAsOf(at : nat) r : Version | NoSuchSnapshot
+  ext rd snapshots, expired
+  post let v = newestAt(snapshots, at)
+       in if v = 0 or v in set expired
+          then r = <NoSuchSnapshot>
+          else r = mk_Version(v);
+
+  -- Forgets old versions. Files that no retained version uses become scheduled
+  -- for deletion in the same step; the newest version is never expired.
+  expire(versions : set of nat1)
+  ext rd snapshots
+      wr expired, reclaim
+  pre versions subset (inds snapshots \ ({len snapshots} union expired))
+  post expired = expired~ union versions and
+       reclaim = reclaim~ munion
+         {f |-> <Scheduled>
+          | f in set (usedBy(snapshots, versions) \
+                      (usedBy(snapshots, inds snapshots \ expired) union dom reclaim~))};
+
+  scheduledFiles() r : set of lake_change`FileId
+  ext rd reclaim
+  post r = dom (reclaim :> {<Scheduled>});
+
+  -- Every file the record still knows about: used by a retained version or
+  -- scheduled for deletion.
+  knownFiles() r : set of lake_change`FileId
+  ext rd snapshots, expired, reclaim
+  post r = usedBy(snapshots, inds snapshots \ expired) union dom (reclaim :> {<Scheduled>});
+
+  markDeleted(files : set of lake_change`FileId)
+  ext wr reclaim
+  pre files subset dom (reclaim :> {<Scheduled>})
+  post reclaim = reclaim~ ++ {f |-> <Deleted> | f in set files};
+
+end duckdb_engine_lakeMeta

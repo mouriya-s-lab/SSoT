@@ -1,0 +1,1009 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "admin",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "applicationServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "elementIm.desktopHost",
+        "elementIm.desktopLocalStore",
+        "elementIm.homeserverDb",
+        "elementIm.homeserverMain",
+        "elementIm.homeserverWorker",
+        "elementIm.mediaStore",
+        "elementIm.replicationBus",
+        "elementIm.reverseProxy",
+        "elementIm.webApp",
+        "elementIm.webClientStore"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.desktopHost",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.desktopHost.desktopMediaGate",
+        "elementIm.desktopHost.desktopShellHost"
+      ],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.desktopHost.desktopMediaGate",
+      "kind": "component",
+      "parent": "elementIm.desktopHost",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.desktopHost.desktopShellHost",
+      "kind": "component",
+      "parent": "elementIm.desktopHost",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.desktopLocalStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverDb",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Storage",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverMain",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.homeserverMain.clientAuthAdmin",
+        "elementIm.homeserverMain.deviceKeyDirectory",
+        "elementIm.homeserverMain.eventAuthMembership",
+        "elementIm.homeserverMain.federationGateway",
+        "elementIm.homeserverMain.stateResolution"
+      ],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverMain.clientAuthAdmin",
+      "kind": "component",
+      "parent": "elementIm.homeserverMain",
+      "children": [],
+      "tags": [],
+      "group": "Directory & Services",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverMain.deviceKeyDirectory",
+      "kind": "component",
+      "parent": "elementIm.homeserverMain",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Directory & Services",
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserverMain_deviceKeyDirectory"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserverMain.eventAuthMembership",
+      "kind": "component",
+      "parent": "elementIm.homeserverMain",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Federation & Room Core",
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserverMain_eventAuthMembership"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserverMain.federationGateway",
+      "kind": "component",
+      "parent": "elementIm.homeserverMain",
+      "children": [],
+      "tags": [],
+      "group": "Federation & Room Core",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverMain.stateResolution",
+      "kind": "component",
+      "parent": "elementIm.homeserverMain",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Federation & Room Core",
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserverMain_stateResolution"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserverWorker",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.mediaStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Storage",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.replicationBus",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.reverseProxy",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Homeserver",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.webApp.cryptoTrustManager",
+        "elementIm.webApp.roomMessagingShell",
+        "elementIm.webApp.sessionLifecycle",
+        "elementIm.webApp.widgetSecurityBridge"
+      ],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp.cryptoTrustManager",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Security & Trust",
+      "business": false,
+      "contract": {
+        "module": "elementIm_webApp_cryptoTrustManager"
+      }
+    },
+    {
+      "fqn": "elementIm.webApp.roomMessagingShell",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Client Core",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp.sessionLifecycle",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [],
+      "group": "Client Core",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp.widgetSecurityBridge",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Security & Trust",
+      "business": false,
+      "contract": {
+        "module": "elementIm_webApp_widgetSecurityBridge"
+      }
+    },
+    {
+      "fqn": "elementIm.webClientStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Client",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "identityProvider",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "identityServer",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "integrationAndWidgets",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "pushGateway",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteHomeservers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "voipAndMediaInfra",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "admin",
+      "target": "elementIm",
+      "title": "Administers local homeserver accounts, rooms, and retention"
+    },
+    {
+      "source": "admin",
+      "target": "elementIm.homeserverMain",
+      "title": "Manages accounts, rooms, background tasks, and history purges"
+    },
+    {
+      "source": "admin",
+      "target": "elementIm.homeserverMain.clientAuthAdmin",
+      "title": "Administers accounts, rooms, and maintenance operations"
+    },
+    {
+      "source": "admin",
+      "target": "elementIm.homeserverMain.stateResolution",
+      "title": "Triggers room history purge and retention maintenance"
+    },
+    {
+      "source": "applicationServices",
+      "target": "elementIm",
+      "title": "Submits virtual-user room events and queries room state"
+    },
+    {
+      "source": "applicationServices",
+      "target": "elementIm.reverseProxy",
+      "title": "Submits virtual-user events and reads room state"
+    },
+    {
+      "source": "elementIm",
+      "target": "applicationServices",
+      "title": "Pushes namespace room event transactions"
+    },
+    {
+      "source": "elementIm",
+      "target": "identityProvider",
+      "title": "Authenticates users via SSO and OIDC"
+    },
+    {
+      "source": "elementIm",
+      "target": "identityServer",
+      "title": "Queries third-party identifier bindings and third-party invites"
+    },
+    {
+      "source": "elementIm",
+      "target": "integrationAndWidgets",
+      "title": "Loads embedded integration managers and widgets with scoped context"
+    },
+    {
+      "source": "elementIm",
+      "target": "pushGateway",
+      "title": "Delivers offline push notifications and verification emails"
+    },
+    {
+      "source": "elementIm",
+      "target": "remoteHomeservers",
+      "title": "Sends federated events, queries room state, verifies keys, and fetches remote media"
+    },
+    {
+      "source": "elementIm",
+      "target": "voipAndMediaInfra",
+      "title": "Relays real-time call media and joins external conferences"
+    },
+    {
+      "source": "elementIm.desktopHost",
+      "target": "elementIm.desktopLocalStore",
+      "title": "Reads and writes desktop settings, media permissions, and encrypted search index"
+    },
+    {
+      "source": "elementIm.desktopHost",
+      "target": "elementIm.webApp",
+      "title": "Hosts renderer session and sends media permission prompts"
+    },
+    {
+      "source": "elementIm.desktopHost",
+      "target": "elementIm.webApp.roomMessagingShell",
+      "title": "Delivers media permission prompts to the top-level frame"
+    },
+    {
+      "source": "elementIm.desktopHost",
+      "target": "elementIm.webApp.sessionLifecycle",
+      "title": "Hosts desktop renderer lifecycle"
+    },
+    {
+      "source": "elementIm.desktopHost.desktopMediaGate",
+      "target": "elementIm.desktopLocalStore",
+      "title": "Reads and writes per-origin media permission approvals"
+    },
+    {
+      "source": "elementIm.desktopHost.desktopMediaGate",
+      "target": "elementIm.webApp",
+      "title": "Prompts top-level frame for per-origin camera and microphone approval"
+    },
+    {
+      "source": "elementIm.desktopHost.desktopShellHost",
+      "target": "elementIm.desktopHost.desktopMediaGate",
+      "title": "Attaches session permission hooks and signals renderer resets"
+    },
+    {
+      "source": "elementIm.desktopHost.desktopShellHost",
+      "target": "elementIm.desktopLocalStore",
+      "title": "Persists desktop settings and encrypted local search index"
+    },
+    {
+      "source": "elementIm.desktopHost.desktopShellHost",
+      "target": "elementIm.webApp",
+      "title": "Hosts sandboxed renderer windows with anti-embedding headers"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "applicationServices",
+      "title": "Delivers namespace room event transactions"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "elementIm.homeserverDb",
+      "title": "Reads and writes room DAGs, state groups, memberships, and device keys"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "elementIm.homeserverWorker",
+      "title": "Synchronizes state over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "elementIm.mediaStore",
+      "title": "Reads and stores local media, remote copies, and thumbnails"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "elementIm.replicationBus",
+      "title": "Publishes replication streams and receives worker notifications"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "identityProvider",
+      "title": "Verifies SSO callbacks and external authentication tokens"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "identityServer",
+      "title": "Queries third-party invite bindings and verifies signing key revocation"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "pushGateway",
+      "title": "Dispatches offline push notifications and verification emails"
+    },
+    {
+      "source": "elementIm.homeserverMain",
+      "target": "remoteHomeservers",
+      "title": "Sends outbound federation transactions, fetches state and keys, and downloads remote media"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "applicationServices",
+      "title": "Delivers namespace room event transactions"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.homeserverDb",
+      "title": "Reads and writes accounts, sync streams, and room metadata"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.homeserverMain.eventAuthMembership",
+      "title": "Submits local room membership changes for authorization"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.homeserverMain.federationGateway",
+      "title": "Requests remote media downloads over federation"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.homeserverWorker",
+      "title": "Synchronizes stream updates over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.mediaStore",
+      "title": "Reads and stores local media, remote copies, and thumbnails"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "elementIm.replicationBus",
+      "title": "Publishes general replication streams and subscribes to worker notifications"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "identityProvider",
+      "title": "Verifies SSO callbacks and external authentication tokens"
+    },
+    {
+      "source": "elementIm.homeserverMain.clientAuthAdmin",
+      "target": "pushGateway",
+      "title": "Dispatches offline push notifications and verification emails"
+    },
+    {
+      "source": "elementIm.homeserverMain.deviceKeyDirectory",
+      "target": "elementIm.homeserverDb",
+      "title": "Persists devices, dehydrated keys, one-time keys, fallback keys, and cross-signing"
+    },
+    {
+      "source": "elementIm.homeserverMain.deviceKeyDirectory",
+      "target": "elementIm.homeserverMain.clientAuthAdmin",
+      "title": "Verifies interactive or delegated user authentication for key resets"
+    },
+    {
+      "source": "elementIm.homeserverMain.deviceKeyDirectory",
+      "target": "elementIm.homeserverWorker",
+      "title": "Synchronizes device list updates over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverMain.deviceKeyDirectory",
+      "target": "elementIm.replicationBus",
+      "title": "Publishes device list updates and subscribes to worker device notifications"
+    },
+    {
+      "source": "elementIm.homeserverMain.deviceKeyDirectory",
+      "target": "remoteHomeservers",
+      "title": "Queries remote device lists and cross-signing keys over federation"
+    },
+    {
+      "source": "elementIm.homeserverMain.eventAuthMembership",
+      "target": "elementIm.homeserverDb",
+      "title": "Persists authorized room events, memberships, and out-of-band invites"
+    },
+    {
+      "source": "elementIm.homeserverMain.eventAuthMembership",
+      "target": "elementIm.homeserverMain.federationGateway",
+      "title": "Dispatches signed membership events and remote join requests"
+    },
+    {
+      "source": "elementIm.homeserverMain.eventAuthMembership",
+      "target": "elementIm.homeserverMain.stateResolution",
+      "title": "Resolves conflicted room state sets for incoming or forked events"
+    },
+    {
+      "source": "elementIm.homeserverMain.eventAuthMembership",
+      "target": "identityServer",
+      "title": "Queries third-party invite bindings and checks signing key revocation"
+    },
+    {
+      "source": "elementIm.homeserverMain.federationGateway",
+      "target": "elementIm.homeserverMain.eventAuthMembership",
+      "title": "Submits verified inbound events and remote invites for room authorization"
+    },
+    {
+      "source": "elementIm.homeserverMain.federationGateway",
+      "target": "remoteHomeservers",
+      "title": "Sends outbound federation transactions and fetches remote state, keys, and media"
+    },
+    {
+      "source": "elementIm.homeserverMain.stateResolution",
+      "target": "elementIm.homeserverDb",
+      "title": "Persists resolved state groups and purges unreferenced historical groups"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "applicationServices",
+      "title": "Delivers event transactions on appservice workers"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverDb",
+      "title": "Reads durable state and persists assigned event, device, and membership streams"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverMain",
+      "title": "Delegates main-process writes and coordination over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverMain.clientAuthAdmin",
+      "title": "Delegates main-process client writes over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverMain.deviceKeyDirectory",
+      "title": "Coordinates device list and key updates over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverMain.eventAuthMembership",
+      "title": "Delegates remote membership writes over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.homeserverMain.federationGateway",
+      "title": "Coordinates inbound federation handoffs over internal replication HTTP"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.mediaStore",
+      "title": "Reads and stores media files and thumbnails"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "elementIm.replicationBus",
+      "title": "Subscribes to and publishes cross-process replication updates"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "identityProvider",
+      "title": "Verifies delegated authentication tokens on auth workers"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "pushGateway",
+      "title": "Dispatches offline push notifications on pusher workers"
+    },
+    {
+      "source": "elementIm.homeserverWorker",
+      "target": "remoteHomeservers",
+      "title": "Sends sharded outbound federation transactions and fetches remote media"
+    },
+    {
+      "source": "elementIm.reverseProxy",
+      "target": "elementIm.homeserverMain",
+      "title": "Routes main-process client and federation API requests"
+    },
+    {
+      "source": "elementIm.reverseProxy",
+      "target": "elementIm.homeserverMain.clientAuthAdmin",
+      "title": "Routes client sync, messaging, auth, and media requests"
+    },
+    {
+      "source": "elementIm.reverseProxy",
+      "target": "elementIm.homeserverMain.deviceKeyDirectory",
+      "title": "Routes client device, E2EE key, cross-signing, and dehydrated device APIs"
+    },
+    {
+      "source": "elementIm.reverseProxy",
+      "target": "elementIm.homeserverMain.federationGateway",
+      "title": "Routes inbound federation transactions and remote join handshakes"
+    },
+    {
+      "source": "elementIm.reverseProxy",
+      "target": "elementIm.homeserverWorker",
+      "title": "Dispatches sharded sync, federation, event, and media requests"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.desktopHost",
+      "title": "Submits media permission decisions, updates origin permissions, and queries encrypted local search"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.desktopHost.desktopMediaGate",
+      "title": "Submits top-level media permission decisions and updates saved origin permissions"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.desktopHost.desktopShellHost",
+      "title": "Queries desktop settings and encrypted local search"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.reverseProxy",
+      "title": "Calls Matrix client APIs for auth, sync, room events, device keys, and media"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.webClientStore",
+      "title": "Persists E2EE keys, device trust, sync snapshots, and widget approvals"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "identityProvider",
+      "title": "Completes browser SSO and delegated OIDC authentication"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "identityServer",
+      "title": "Queries third-party identifier bindings and third-party invites"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "integrationAndWidgets",
+      "title": "Embeds integration managers and widgets with authorized capabilities"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "voipAndMediaInfra",
+      "title": "Relays real-time call media and joins external conferences"
+    },
+    {
+      "source": "elementIm.webApp.cryptoTrustManager",
+      "target": "elementIm.reverseProxy",
+      "title": "Uploads and queries device keys, cross-signing keys, backups, and dehydrated devices"
+    },
+    {
+      "source": "elementIm.webApp.cryptoTrustManager",
+      "target": "elementIm.webClientStore",
+      "title": "Persists private E2EE keys, cross-signing trust, and recovery metadata"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "elementIm.desktopHost",
+      "title": "Submits media permission decisions, updates origin permissions, and queries encrypted local search"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "elementIm.reverseProxy",
+      "title": "Syncs rooms and sends or retrieves room events and media"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "elementIm.webApp.cryptoTrustManager",
+      "title": "Encrypts and decrypts room messages subject to device trust isolation"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "elementIm.webClientStore",
+      "title": "Persists local sync snapshots and timeline state"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "identityServer",
+      "title": "Queries third-party identifier bindings and third-party invites"
+    },
+    {
+      "source": "elementIm.webApp.roomMessagingShell",
+      "target": "voipAndMediaInfra",
+      "title": "Relays real-time call media and joins external conferences"
+    },
+    {
+      "source": "elementIm.webApp.sessionLifecycle",
+      "target": "elementIm.reverseProxy",
+      "title": "Authenticates sessions and registers or deletes devices"
+    },
+    {
+      "source": "elementIm.webApp.sessionLifecycle",
+      "target": "elementIm.webApp.cryptoTrustManager",
+      "title": "Coordinates new-login verification and crypto store readiness"
+    },
+    {
+      "source": "elementIm.webApp.sessionLifecycle",
+      "target": "elementIm.webClientStore",
+      "title": "Validates session consistency and clears local stores on logout"
+    },
+    {
+      "source": "elementIm.webApp.sessionLifecycle",
+      "target": "identityProvider",
+      "title": "Completes browser SSO and delegated OIDC authentication"
+    },
+    {
+      "source": "elementIm.webApp.widgetSecurityBridge",
+      "target": "elementIm.reverseProxy",
+      "title": "Executes confirmed invitations and requests OpenID tokens"
+    },
+    {
+      "source": "elementIm.webApp.widgetSecurityBridge",
+      "target": "elementIm.webApp.cryptoTrustManager",
+      "title": "Queries authoritative local room encryption state"
+    },
+    {
+      "source": "elementIm.webApp.widgetSecurityBridge",
+      "target": "elementIm.webClientStore",
+      "title": "Persists per-device widget load, capability, and OpenID approvals"
+    },
+    {
+      "source": "elementIm.webApp.widgetSecurityBridge",
+      "target": "integrationAndWidgets",
+      "title": "Loads approved widgets and integration managers with scoped context"
+    },
+    {
+      "source": "integrationAndWidgets",
+      "target": "elementIm",
+      "title": "Requests room actions, invitations, and OpenID tokens over cross-frame messaging"
+    },
+    {
+      "source": "integrationAndWidgets",
+      "target": "elementIm.webApp",
+      "title": "Sends cross-frame requests for room state, invites, and OpenID tokens"
+    },
+    {
+      "source": "integrationAndWidgets",
+      "target": "elementIm.webApp.widgetSecurityBridge",
+      "title": "Sends cross-frame requests for room actions, invites, and OpenID tokens"
+    },
+    {
+      "source": "remoteHomeservers",
+      "target": "elementIm",
+      "title": "Pushes federation transactions, requests remote joins, and fetches keys or media"
+    },
+    {
+      "source": "remoteHomeservers",
+      "target": "elementIm.reverseProxy",
+      "title": "Pushes federation transactions, remote joins, and key or media queries"
+    },
+    {
+      "source": "user",
+      "target": "elementIm",
+      "title": "Authenticates, manages E2EE keys, exchanges messages, and interacts with widgets"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.desktopHost",
+      "title": "Launches desktop app and manages desktop window session"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.desktopHost.desktopShellHost",
+      "title": "Launches desktop app and manages desktop window session"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp",
+      "title": "Reads timelines, sends encrypted messages, manages recovery keys, and approves widgets"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp.cryptoTrustManager",
+      "title": "Verifies devices, manages recovery keys, and activates offline dehydrated devices"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp.roomMessagingShell",
+      "title": "Reads room timelines, sends messages, and places calls"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp.sessionLifecycle",
+      "title": "Signs in, verifies new logins, and logs out cleanly"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp.widgetSecurityBridge",
+      "title": "Approves widget permissions and confirms integration manager invitations"
+    }
+  ],
+  "views": [
+    {
+      "id": "desktopHostView",
+      "of": "elementIm.desktopHost",
+      "nodes": [
+        "elementIm.desktopHost",
+        "elementIm.desktopHost.desktopMediaGate",
+        "elementIm.desktopHost.desktopShellHost",
+        "elementIm.desktopLocalStore",
+        "elementIm.webApp",
+        "user"
+      ]
+    },
+    {
+      "id": "elementImView",
+      "of": "elementIm",
+      "nodes": [
+        "admin",
+        "applicationServices",
+        "elementIm",
+        "elementIm.desktopHost",
+        "elementIm.desktopLocalStore",
+        "elementIm.homeserverDb",
+        "elementIm.homeserverMain",
+        "elementIm.homeserverWorker",
+        "elementIm.mediaStore",
+        "elementIm.replicationBus",
+        "elementIm.reverseProxy",
+        "elementIm.webApp",
+        "elementIm.webClientStore",
+        "identityProvider",
+        "identityServer",
+        "integrationAndWidgets",
+        "pushGateway",
+        "remoteHomeservers",
+        "user",
+        "voipAndMediaInfra"
+      ]
+    },
+    {
+      "id": "homeserverMainView",
+      "of": "elementIm.homeserverMain",
+      "nodes": [
+        "admin",
+        "applicationServices",
+        "elementIm.homeserverDb",
+        "elementIm.homeserverMain",
+        "elementIm.homeserverMain.clientAuthAdmin",
+        "elementIm.homeserverMain.deviceKeyDirectory",
+        "elementIm.homeserverMain.eventAuthMembership",
+        "elementIm.homeserverMain.federationGateway",
+        "elementIm.homeserverMain.stateResolution",
+        "elementIm.homeserverWorker",
+        "elementIm.mediaStore",
+        "elementIm.replicationBus",
+        "elementIm.reverseProxy",
+        "identityProvider",
+        "identityServer",
+        "pushGateway",
+        "remoteHomeservers"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "admin",
+        "applicationServices",
+        "elementIm",
+        "identityProvider",
+        "identityServer",
+        "integrationAndWidgets",
+        "pushGateway",
+        "remoteHomeservers",
+        "user",
+        "voipAndMediaInfra"
+      ]
+    },
+    {
+      "id": "webAppView",
+      "of": "elementIm.webApp",
+      "nodes": [
+        "elementIm.desktopHost",
+        "elementIm.reverseProxy",
+        "elementIm.webApp",
+        "elementIm.webApp.cryptoTrustManager",
+        "elementIm.webApp.roomMessagingShell",
+        "elementIm.webApp.sessionLifecycle",
+        "elementIm.webApp.widgetSecurityBridge",
+        "elementIm.webClientStore",
+        "identityProvider",
+        "identityServer",
+        "integrationAndWidgets",
+        "user",
+        "voipAndMediaInfra"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+-- @title: Table Storage
+-- Keeps the versions of every row: who may overwrite, what each reader gets, and what survives a failed commit.
+-- Precision stops at whole-row versions and one unique key per row; column layout and index structure stay unspecified.
+module duckdb_engine_tables
+imports
+  from version_visibility
+    types Writer; CommitPos; Pending; Committed; Stamp; Reader
+    functions sees; pick; wellOrdered; reclaimable; inSnapshot
+exports
+  types
+    RowId; Key; struct Row; struct WriteOutcome; struct PublishOutcome
+  operations
+    writeRow : version_visibility`Reader * RowId * [Row] ==> WriteOutcome;
+    readRow : version_visibility`Reader * RowId ==> [Row];
+    publishRows : version_visibility`Writer * version_visibility`CommitPos ==> PublishOutcome;
+    revertRows : version_visibility`Stamp ==> ();
+    reclaimRows : nat1 ==> ()
+definitions
+types
+  RowId = token;
+  -- Names the table and constraint it belongs to, so equal values in different tables are different keys.
+  Key = token;
+  Row ::
+    key : [Key]
+    content : token;
+  -- row = nil marks a deletion.
+  RowVersion ::
+    stamp : version_visibility`Stamp
+    row : [Row];
+  WriteOutcome = <Written> | <Conflict>;
+  PublishOutcome = <Published> | <DuplicateKey>;
+
+-- Versions of a row, oldest first.
+state Rows of
+  chains : map RowId to seq1 of RowVersion
+inv mk_Rows(cs) ==
+  (forall vs in set rng cs & version_visibility`wellOrdered(stamps(vs))) and
+  keysUnique(cs)
+init s == s = mk_Rows({|->})
+end
+
+functions
+  stamps : seq of RowVersion -> seq of version_visibility`Stamp
+  stamps(vs) == [vs(i).stamp | i in set inds vs];
+
+  without : seq of RowVersion * version_visibility`Stamp -> seq of RowVersion
+  without(vs, s) == [vs(i) | i in set inds vs & vs(i).stamp <> s];
+
+  -- Row in a snapshot with the given exclusive bound; nil when it is deleted or not yet committed there.
+  rowAt : seq of RowVersion * nat1 -> [Row]
+  rowAt(vs, bound) ==
+    let done = [vs(i) | i in set inds vs & is_version_visibility`Committed(vs(i).stamp) and
+                                           version_visibility`inSnapshot(bound, vs(i).stamp.pos)] in
+      if done = [] then nil else done(len done).row;
+
+  -- REQ-20: in the snapshot after each commit, no two rows share a key.
+  keysUnique : map RowId to seq1 of RowVersion -> bool
+  keysUnique(cs) ==
+    forall vs in set rng cs & forall v in seq vs &
+      is_version_visibility`Committed(v.stamp) =>
+        forall a, b in set dom cs & a <> b =>
+          let x = rowAt(cs(a), v.stamp.pos + 1), y = rowAt(cs(b), v.stamp.pos + 1) in
+            x = nil or y = nil or x.key = nil or x.key <> y.key;
+
+  -- Versions pending under w take their place in commit order.
+  placed : map RowId to seq1 of RowVersion * version_visibility`Writer * version_visibility`CommitPos
+             -> map RowId to seq1 of RowVersion
+  placed(cs, w, p) ==
+    {id |-> [if cs(id)(i).stamp = mk_version_visibility`Pending(w)
+             then mk_RowVersion(mk_version_visibility`Committed(p), cs(id)(i).row)
+             else cs(id)(i) | i in set inds cs(id)] | id in set dom cs};
+
+operations
+  -- REQ-7, REQ-8: a write conflicts exactly when the row's newest version is not visible to the writer,
+  -- whether that version changed or deleted the row. A writer's later write replaces its own earlier one.
+  writeRow(r : version_visibility`Reader, id : RowId, row : [Row]) res : WriteOutcome
+  ext wr chains
+  post if id in set dom chains~ and
+          not version_visibility`sees(r, chains~(id)(len chains~(id)).stamp)
+       then res = <Conflict> and chains = chains~
+       else res = <Written> and
+            chains = chains~ ++
+              {id |-> (if id in set dom chains~
+                       then without(chains~(id), mk_version_visibility`Pending(r.own)) else []) ^
+                      [mk_RowVersion(mk_version_visibility`Pending(r.own), row)]};
+
+  -- REQ-2, REQ-9: the reader gets the newest version it sees; nil when that is a deletion or it sees none.
+  readRow(r : version_visibility`Reader, id : RowId) res : [Row]
+  ext rd chains
+  post res = (if id not in set dom chains then nil
+              else let k = version_visibility`pick(r, stamps(chains(id))) in
+                     if k = 0 then nil else chains(id)(k).row);
+
+  -- REQ-20: a duplicate key found at commit fails this commit and leaves every row as it was.
+  publishRows(w : version_visibility`Writer, p : version_visibility`CommitPos) res : PublishOutcome
+  ext wr chains
+  pre forall vs in set rng chains & forall v in seq vs &
+        is_version_visibility`Committed(v.stamp) => v.stamp.pos < p
+  post if keysUnique(placed(chains~, w, p))
+       then res = <Published> and chains = placed(chains~, w, p)
+       else res = <DuplicateKey> and chains = chains~;
+
+  -- REQ-10: reverting removes the versions of the failed transaction and nothing else, whether they are still pending
+  -- or already placed; a placed transaction can be reverted only while no other one is placed after it.
+  revertRows(s : version_visibility`Stamp)
+  ext wr chains
+  pre is_version_visibility`Committed(s) =>
+        forall vs in set rng chains & forall v in seq vs &
+          is_version_visibility`Committed(v.stamp) => v.stamp.pos <= s.pos
+  post chains = {id |-> without(chains~(id), s)
+                  | id in set dom chains~ & without(chains~(id), s) <> []};
+
+  -- REQ-11: only versions no reader at or above the horizon can pick are dropped; when that happens is left open.
+  reclaimRows(bound : nat1)
+  ext wr chains
+  post dom chains subset dom chains~ and
+       (forall id in set dom chains &
+          exists k in set inds chains~(id) &
+            version_visibility`reclaimable(stamps(chains~(id)), bound, k) and
+            chains(id) = chains~(id)(k, ..., len chains~(id))) and
+       (forall id in set dom chains~ \ dom chains &
+          let v = chains~(id)(len chains~(id)) in
+            v.row = nil and
+            cases v.stamp:
+              mk_version_visibility`Committed(p) -> version_visibility`inSnapshot(bound, p),
+              mk_version_visibility`Pending(-) -> false
+            end);
+
+end duckdb_engine_tables

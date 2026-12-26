@@ -1,0 +1,115 @@
+-- @title: Event Authority
+-- Judges every room event three times and derives the one current state of a room from its diverged branches.
+-- Covers rooms whose identity fixes the creator (room version 12). Fetching missing history, the provisional verdicts
+-- of a partially joined room, and extra filters that withhold authorised events are outside this module.
+module elementIM_synapse_eventAuthority
+imports
+  from room_authority
+    types EventId; UserId; Event; Room; RoomState
+    functions allowed; applied; justified; resolve; wellFounded
+exports
+  types
+    RoomId; struct Verdict; struct Outcome; struct Entry; struct Timeline
+  functions
+    currentState : Timeline +> room_authority`RoomState;
+    verdictOn : Timeline * room_authority`Event +> Outcome;
+    recorded : Timeline * room_authority`Event * Verdict +> Timeline
+  operations
+    openRoom : RoomId * room_authority`UserId ==> ();
+    admit : RoomId * room_authority`Event ==> Outcome
+definitions
+types
+  RoomId = token;
+  -- <Accepted> events reach clients and current state; <SoftFailed> events count only on their own branch;
+  -- <Rejected> events never affect any state. <Deferred> means that something the event builds on is not known yet:
+  -- absence of evidence is not a refusal, and nothing is recorded.
+  Outcome = <Accepted> | <SoftFailed> | <Rejected> | <Deferred>;
+  Verdict = Outcome
+  inv v == v <> <Deferred>;
+
+  Entry ::
+    event : room_authority`Event
+    verdict : Verdict
+    after : room_authority`RoomState;
+
+  -- REQ-4: everything that stands is justified and rests only on what stands.
+  Timeline ::
+    creator : room_authority`UserId
+    entries : map room_authority`EventId to Entry
+  inv mk_Timeline(c, es) ==
+    let standing = {i | i in set dom es & es(i).verdict <> <Rejected>} in
+    (forall i in set dom es &
+      es(i).event.id = i and es(i).event.cites union es(i).event.follows subset dom es and
+      rng es(i).after subset standing) and
+    room_authority`wellFounded(c, {i |-> es(i).event | i in set standing});
+
+state Rooms of
+  timelines : map RoomId to Timeline
+init s == s = mk_Rooms({|->})
+end
+
+functions
+  standingRoom : Timeline +> room_authority`Room
+  standingRoom(t) ==
+    mk_room_authority`Room(t.creator,
+      {i |-> t.entries(i).event | i in set dom t.entries & t.entries(i).verdict <> <Rejected>});
+
+  -- The given events and whatever lies behind those of them that were not accepted.
+  passedOver : nat * map room_authority`EventId to Entry * set of room_authority`EventId
+    +> set of room_authority`EventId
+  passedOver(n, es, seed) ==
+    if n = 0 then seed
+    else let prior = passedOver(n - 1, es, seed) in
+         prior union dunion {es(i).event.follows | i in set prior & es(i).verdict <> <Accepted>}
+  pre seed subset dom es and forall i in set dom es & es(i).event.follows subset dom es
+  post RESULT subset dom es
+  measure n;
+
+  -- REQ-8: a rejected or soft-failed event is no branch end. An accepted event built on one still moves the branch on,
+  -- otherwise the events behind it would remain branch ends for good.
+  branchEnds : Timeline +> set of room_authority`EventId
+  branchEnds(t) ==
+    let accepted = {i | i in set dom t.entries & t.entries(i).verdict = <Accepted>} in
+    accepted \ passedOver(card dom t.entries, t.entries, dunion {t.entries(i).event.follows | i in set accepted});
+
+  -- REQ-7: the resolution of the states at every branch end.
+  currentState : Timeline +> room_authority`RoomState
+  currentState(t) == room_authority`resolve(standingRoom(t), {t.entries(i).after | i in set branchEnds(t)});
+
+  stateBefore : Timeline * room_authority`Event +> room_authority`RoomState
+  stateBefore(t, e) == room_authority`resolve(standingRoom(t), {t.entries(i).after | i in set e.follows})
+  pre e.follows subset dom t.entries;
+
+  -- REQ-4, REQ-5, REQ-6: judged by its own citations, then by the state it follows, then by the current state.
+  verdictOn : Timeline * room_authority`Event +> Outcome
+  verdictOn(t, e) ==
+    if not (e.cites union e.follows subset dom t.entries) then <Deferred>
+    elseif exists c in set e.cites & t.entries(c).verdict = <Rejected> then <Rejected>
+    elseif not room_authority`justified(standingRoom(t), e) then <Rejected>
+    elseif not room_authority`allowed(standingRoom(t), e, stateBefore(t, e)) then <Rejected>
+    elseif not room_authority`allowed(standingRoom(t), e, currentState(t)) then <SoftFailed>
+    else <Accepted>
+  pre e.id not in set dom t.entries;
+
+  recorded : Timeline * room_authority`Event * Verdict +> Timeline
+  recorded(t, e, v) ==
+    let before = stateBefore(t, e),
+        after = if v = <Rejected> then before else room_authority`applied(e, before)
+    in mk_Timeline(t.creator, t.entries munion {e.id |-> mk_Entry(e, v, after)})
+  pre e.id not in set dom t.entries and v = verdictOn(t, e);
+
+operations
+  openRoom(r : RoomId, creator : room_authority`UserId)
+  ext wr timelines
+  pre r not in set dom timelines
+  post timelines = timelines~ munion {r |-> mk_Timeline(creator, {|->})};
+
+  -- REQ-1, REQ-4, REQ-5, REQ-6: homeservers that have recorded the same history reach the same verdict.
+  admit(r : RoomId, e : room_authority`Event) v : Outcome
+  ext wr timelines
+  pre r in set dom timelines and e.id not in set dom timelines(r).entries
+  post v = verdictOn(timelines~(r), e) and
+       timelines = if v = <Deferred> then timelines~
+                   else timelines~ ++ {r |-> recorded(timelines~(r), e, v)};
+
+end elementIM_synapse_eventAuthority

@@ -1,0 +1,82 @@
+-- @title: Commit Admission
+-- Defines which sets of committed transactions one database may contain together.
+-- Precisification serializable: ACID promises serializability; committed transactions must be equivalent to some serial order.
+module commit_admission
+imports
+  from version_visibility
+    types CommitPos
+    functions inSnapshot
+exports
+  types
+    Item; struct Footprint; struct History
+  functions
+    allowed : History -> bool;
+    law_withdrawKeepsAllowed : History * version_visibility`CommitPos +> bool;
+    law_serialRunAllowed : History +> bool;
+    law_crossedReadsRejected : History * version_visibility`CommitPos * version_visibility`CommitPos +> bool
+definitions
+types
+  Item = token;
+  -- start is the exclusive snapshot bound the transaction worked from.
+  Footprint ::
+    start : nat1
+    reads : set of Item
+    writes : set of Item;
+  History = map version_visibility`CommitPos to Footprint
+  inv h == forall p in set dom h & h(p).start <= p;
+
+functions
+  -- p committed first and is missing from q's snapshot.
+  overlaps : History * version_visibility`CommitPos * version_visibility`CommitPos -> bool
+  overlaps(h, p, q) ==
+    p < q and not version_visibility`inSnapshot(h(q).start, p)
+  pre {p, q} subset dom h;
+
+  -- REQ-8: no two overlapping transactions wrote the same item.
+  noLostUpdate : History -> bool
+  noLostUpdate(h) ==
+    forall p, q in set dom h &
+      overlaps(h, p, q) => h(p).writes inter h(q).writes = {};
+
+  -- p must come before q in any equivalent serial order:
+  -- q worked on top of p's writes, or p read an item in a state that q's write is not part of.
+  mustPrecede : History * version_visibility`CommitPos * version_visibility`CommitPos -> bool
+  mustPrecede(h, p, q) ==
+    p <> q and
+    ((version_visibility`inSnapshot(h(q).start, p) and
+      h(p).writes inter (h(q).reads union h(q).writes) <> {}) or
+     (not version_visibility`inSnapshot(h(p).start, q) and
+      h(p).reads inter h(q).writes <> {}))
+  pre {p, q} subset dom h;
+
+  -- Every non-empty group has a member that no other member of the group must precede.
+  hasSerialOrder : History -> bool
+  hasSerialOrder(h) ==
+    forall g in set power dom h & g <> {} =>
+      exists p in set g & forall q in set g & not mustPrecede(h, q, p);
+
+  -- REQ-18: under serializability a history also needs an equivalent serial order.
+  allowed : History -> bool
+  allowed(h) == noLostUpdate(h) and hasSerialOrder(h);
+
+  -- Removing a committed transaction never makes the rest inadmissible.
+  law_withdrawKeepsAllowed : History * version_visibility`CommitPos +> bool
+  law_withdrawKeepsAllowed(h, p) ==
+    allowed(h) => allowed({p} <-: h)
+  post RESULT;
+
+  -- Transactions that ran one after another are always admissible.
+  law_serialRunAllowed : History +> bool
+  law_serialRunAllowed(h) ==
+    (not exists p, q in set dom h & overlaps(h, p, q)) => allowed(h)
+  post RESULT;
+
+  -- REQ-18: two overlapping transactions that each read an item the other wrote cannot both commit (write skew).
+  law_crossedReadsRejected : History * version_visibility`CommitPos * version_visibility`CommitPos +> bool
+  law_crossedReadsRejected(h, p, q) ==
+    {p, q} subset dom h and overlaps(h, p, q) and
+    h(p).reads inter h(q).writes <> {} and h(q).reads inter h(p).writes <> {} =>
+      not allowed(h)
+  post RESULT;
+
+end commit_admission

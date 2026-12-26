@@ -1,0 +1,263 @@
+-- @title: Transaction Manager
+-- Commit decision for concurrent local transactions: lost writes, duplicate keys
+-- and dangling object dependencies. Values, row contents and statement syntax
+-- stay abstract. Conflict granularity coarser than the minimum is allowed.
+module duckdb_engine_txn
+exports
+  types
+    TxnId; ObjectId; RowId; KeyId;
+    struct Change; struct WriteRow; struct ClaimKey; struct ReleaseKey;
+    struct AlterTable; struct AddDependency; struct DropObject;
+    struct Recording; struct Prepared; struct Commit; struct Active; struct Reserved; struct Open
+  functions
+    mustRefuse : seq of Commit * map TxnId to Open * TxnId -> bool;
+    mustAdmit : seq of Commit * map TxnId to Open * TxnId -> bool
+  operations
+    begin : TxnId ==> ();
+    change : TxnId * Change ==> Recording;
+    prepare : TxnId ==> Prepared;
+    publish : TxnId ==> ();
+    discard : TxnId ==> ()
+
+definitions
+types
+  TxnId = token;
+  ObjectId = token;
+  RowId = token;
+  KeyId = token;
+
+  -- Update or delete of an existing row.
+  WriteRow :: table : ObjectId
+              row : RowId;
+  -- Insert of a unique key value.
+  ClaimKey :: table : ObjectId
+              key : KeyId;
+  -- Delete of the row that holds a unique key value.
+  ReleaseKey :: table : ObjectId
+                key : KeyId;
+  -- A change of table definition that rewrites the stored rows.
+  AlterTable :: table : ObjectId;
+  -- Creation of an object that depends on an existing one.
+  AddDependency :: target : ObjectId
+                   dependent : ObjectId;
+  DropObject :: target : ObjectId;
+  Change = WriteRow | ClaimKey | ReleaseKey | AlterTable | AddDependency | DropObject;
+
+  Commit :: start : nat
+            changes : set of Change;
+  -- A transaction that may still record changes.
+  Active :: start : nat
+            changes : set of Change;
+  -- A transaction admitted to commit, not yet visible to others.
+  Reserved :: start : nat
+              changes : set of Change;
+  Open = Active | Reserved;
+  Recording = <Recorded> | <Duplicate>;
+  Prepared = <Prepared> | <Aborted>;
+
+functions
+  objectsOf : Change -> set of ObjectId
+  objectsOf(c) ==
+    cases c:
+      mk_WriteRow(t, -) -> {t},
+      mk_ClaimKey(t, -) -> {t},
+      mk_ReleaseKey(t, -) -> {t},
+      mk_AlterTable(t) -> {t},
+      mk_AddDependency(t, d) -> {t, d},
+      mk_DropObject(t) -> {t}
+    end;
+
+  -- Definition changes and drops exclude every other change of the object.
+  exclusive : Change -> bool
+  exclusive(c) ==
+    cases c:
+      mk_AlterTable(-) -> true,
+      mk_DropObject(-) -> true,
+      others -> false
+    end;
+
+  rowsOf : Change -> set of RowId
+  rowsOf(c) ==
+    cases c:
+      mk_WriteRow(-, r) -> {r},
+      others -> {}
+    end;
+
+  keysOf : Change -> set of KeyId
+  keysOf(c) ==
+    cases c:
+      mk_ClaimKey(-, k) -> {k},
+      mk_ReleaseKey(-, k) -> {k},
+      others -> {}
+    end;
+
+  -- Two concurrent changes that cannot both take effect.
+  clash : Change * Change -> bool
+  clash(a, b) ==
+    objectsOf(a) inter objectsOf(b) <> {} and
+    (exclusive(a) or exclusive(b) or rowsOf(a) inter rowsOf(b) <> {} or
+     keysOf(a) inter keysOf(b) <> {});
+
+  clashes : set of Change * set of Change -> bool
+  clashes(xs, ys) == exists a in set xs, b in set ys & clash(a, b);
+
+  overlaps : set of Change * set of Change -> bool
+  overlaps(xs, ys) == exists a in set xs, b in set ys & objectsOf(a) inter objectsOf(b) <> {};
+
+  heldKey : seq of Commit * ObjectId * KeyId -> bool
+  heldKey(h, t, k) ==
+    exists i in set inds h &
+      mk_ClaimKey(t, k) in set h(i).changes and
+      not exists j in set inds h & j > i and mk_ReleaseKey(t, k) in set h(j).changes;
+
+  dropped : seq of Commit * ObjectId -> bool
+  dropped(h, o) == exists i in set inds h & mk_DropObject(o) in set h(i).changes;
+
+  -- A claimed key must be free, or released by the same change set.
+  claimFits : seq of Commit * set of Change * Change -> bool
+  claimFits(h, cs, c) ==
+    cases c:
+      mk_ClaimKey(t, k) -> not heldKey(h, t, k) or mk_ReleaseKey(t, k) in set cs,
+      others -> true
+    end;
+
+  -- A dependency on `x` must be gone before `x` is dropped.
+  releasedBy : seq of Commit * set of Change * ObjectId * Change -> bool
+  releasedBy(h, cs, x, d) ==
+    cases d:
+      mk_AddDependency(t, v) -> t <> x or dropped(h, v) or mk_DropObject(v) in set cs,
+      others -> true
+    end;
+
+  dropFits : seq of Commit * set of Change * Change -> bool
+  dropFits(h, cs, c) ==
+    cases c:
+      mk_DropObject(x) ->
+        forall d in set cs union dunion {h(i).changes | i in set inds h} & releasedBy(h, cs, x, d),
+      others -> true
+    end;
+
+  -- Whether the change set may follow the committed history: no duplicate key,
+  -- nothing done to a dropped object, and no object dropped while something
+  -- that is not dropped with it depends on it.
+  fits : seq of Commit * set of Change -> bool
+  fits(h, cs) ==
+    forall c in set cs &
+      (forall o in set objectsOf(c) & not dropped(h, o)) and
+      claimFits(h, cs, c) and
+      dropFits(h, cs, c);
+
+  concurrentClash : seq of Commit * nat * set of Change -> bool
+  concurrentClash(h, start, cs) ==
+    exists i in set inds h & i > start and clashes(cs, h(i).changes);
+
+  openStart : Open -> nat
+  openStart(o) ==
+    cases o:
+      mk_Active(s, -) -> s,
+      mk_Reserved(s, -) -> s
+    end;
+
+  openChanges : Open -> set of Change
+  openChanges(o) ==
+    cases o:
+      mk_Active(-, cs) -> cs,
+      mk_Reserved(-, cs) -> cs
+    end;
+
+  -- The changes that an admitted transaction holds; none before admission.
+  heldBy : Open -> set of Change
+  heldBy(o) ==
+    cases o:
+      mk_Reserved(-, cs) -> cs,
+      others -> {}
+    end;
+
+  reservedClash : map TxnId to Open * TxnId * set of Change -> bool
+  reservedClash(m, t, cs) ==
+    exists u in set dom m \ {t} & clashes(cs, heldBy(m(u)));
+
+  -- The changes of a transaction after it also does `c`. Releasing a key it
+  -- claimed itself leaves no trace of the claim.
+  recorded : set of Change * Change -> set of Change
+  recorded(cs, c) ==
+    if is_ReleaseKey(c)
+    then let own = mk_ClaimKey(c.table, c.key)
+         in if own in set cs and c not in set cs then cs \ {own} else (cs \ {own}) union {c}
+    else cs union {c};
+
+  -- A transaction that may not be admitted: its changes clash with a commit
+  -- made after it started or with another admitted transaction, or no longer
+  -- fit the history.
+  mustRefuse : seq of Commit * map TxnId to Open * TxnId -> bool
+  mustRefuse(h, m, t) ==
+    not fits(h, openChanges(m(t))) or
+    concurrentClash(h, openStart(m(t)), openChanges(m(t))) or
+    reservedClash(m, t, openChanges(m(t)))
+  pre t in set dom m;
+
+  -- A transaction that has to be admitted: it may be, and nothing concurrent
+  -- touched the same objects.
+  mustAdmit : seq of Commit * map TxnId to Open * TxnId -> bool
+  mustAdmit(h, m, t) ==
+    not mustRefuse(h, m, t) and
+    (forall i in set inds h & i > openStart(m(t)) => not overlaps(openChanges(m(t)), h(i).changes)) and
+    (forall u in set dom m \ {t} & not overlaps(openChanges(m(t)), heldBy(m(u))))
+  pre t in set dom m;
+
+state Txns of
+  history : seq of Commit
+  open    : map TxnId to Open
+inv mk_Txns(history, open) ==
+  (forall t in set dom open & open(t).start <= len history) and
+  (forall i in set inds history &
+     history(i).start < i and
+     fits(history(1, ..., i - 1), history(i).changes) and
+     not concurrentClash(history(1, ..., i - 1), history(i).start, history(i).changes)) and
+  (forall t in set dom open & is_Reserved(open(t)) =>
+     fits(history, open(t).changes) and
+     not concurrentClash(history, open(t).start, open(t).changes) and
+     not reservedClash(open, t, open(t).changes))
+init s == s = mk_Txns([], {|->})
+end
+
+operations
+  begin(t : TxnId)
+  ext rd history
+      wr open
+  pre t not in set dom open
+  post open = open~ munion {t |-> mk_Active(len history, {})};
+
+  -- Inserting the same key twice in one transaction is reported at once.
+  change(t : TxnId, c : Change) r : Recording
+  ext wr open
+  pre t in set dom open and is_Active(open(t))
+  post if is_ClaimKey(c) and c in set open~(t).changes
+       then r = <Duplicate> and open = open~
+       else r = <Recorded> and
+            open = open~ ++ {t |-> mk_Active(open~(t).start, recorded(open~(t).changes, c))};
+
+  -- Decides whether a transaction may commit. Where neither admission nor
+  -- refusal is forced, either is allowed. Admission is not yet visible.
+  prepare(t : TxnId) r : Prepared
+  ext rd history
+      wr open
+  pre t in set dom open and is_Active(open(t))
+  post (r = <Prepared> and not mustRefuse(history, open~, t) and
+        open = open~ ++ {t |-> mk_Reserved(open~(t).start, open~(t).changes)}) or
+       (r = <Aborted> and not mustAdmit(history, open~, t) and open = {t} <-: open~);
+
+  -- Makes an admitted transaction visible to later ones.
+  publish(t : TxnId)
+  ext wr history, open
+  pre t in set dom open and is_Reserved(open(t))
+  post history = history~ ^ [mk_Commit(open~(t).start, open~(t).changes)] and
+       open = {t} <-: open~;
+
+  -- Rolls a transaction back without a trace.
+  discard(t : TxnId)
+  ext wr open
+  pre t in set dom open
+  post open = {t} <-: open~;
+
+end duckdb_engine_txn

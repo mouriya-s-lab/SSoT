@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "mvcc_visibility",
+  "items": {
+    "fn:canReclaim": {
+      "version": "sha256:0b6ab789e554e2d4",
+      "title": "判断旧版本或数据块是否可回收",
+      "description": "已被替代的数据版本或已释放的存储块，只有在其结束时间戳严格早于回收水位时才允许回收。"
+    },
+    "fn:isSafeWatermark": {
+      "version": "sha256:69dfeceddf8437ec",
+      "title": "判断回收水位是否安全",
+      "description": "安全回收水位必须不大于已持久化提交上限，且不大于任何一个当前活跃事务的快照起始时间。"
+    },
+    "fn:isVisible": {
+      "version": "sha256:8a6062d365cbb292",
+      "title": "判断提交对快照是否可见",
+      "description": "事务自身产生的写入始终对自己可见；其他事务的提交仅在其提交时间戳不晚于当前快照起始时间时才可见（REQ-14）。"
+    },
+    "fn:law_reclaimNeverExceedsDurable": {
+      "version": "sha256:81955013545c6699",
+      "title": "回收操作永不超过已持久化上限",
+      "description": "通用恒等规则：在安全回收水位下被判定为可回收的旧版本或存储块，其结束时间严格早于已持久化提交上限。"
+    },
+    "fn:law_reclaimPreservesActiveSnapshots": {
+      "version": "sha256:7da19cd59f392548",
+      "title": "回收操作永不破坏活跃快照",
+      "description": "通用恒等规则：在安全回收水位下被判定为可回收的旧版本或存储块，其结束时间严格早于全部活跃快照的起始时间。"
+    },
+    "fn:law_visibleNeverExceedsDurable": {
+      "version": "sha256:0e39b11f9bcb1c44",
+      "title": "外部可见提交永不超过已持久化上限",
+      "description": "通用恒等规则：凡对其他事务快照可见的提交，其提交时间戳绝不会超过快照记录的已持久化提交上限（REQ-14）。"
+    },
+    "module": {
+      "version": "sha256:d23f00566abe8721",
+      "title": "多版本快照可见性与回收水位共享业务规则",
+      "summary": "定义事务快照可见范围与旧版本及存储块安全回收水位的共享业务规则（REQ-14）。"
+    },
+    "type:SnapshotBounds": {
+      "version": "sha256:b211948098a39888",
+      "title": "快照边界",
+      "description": "记录事务快照起始时间与当前已持久化提交上限的组合结构；快照起始时间不得超过已持久化提交上限（REQ-14）。"
+    },
+    "type:Timestamp": {
+      "version": "sha256:1040641d718ed0ba",
+      "title": "提交时间戳",
+      "description": "用于标识事务提交顺序与快照起始位置的非负整数序号。"
+    }
+  }
+}

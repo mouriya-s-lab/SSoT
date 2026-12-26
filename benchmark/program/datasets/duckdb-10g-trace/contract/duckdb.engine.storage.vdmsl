@@ -1,0 +1,68 @@
+-- @title: Storage and Recovery
+-- Which commits survive a crash. A commit is one indivisible record; its
+-- contents, ordering and on-disk layout stay abstract. How checkpoints rewrite
+-- the database file is an implementation means: it must never change what
+-- reopening returns.
+module duckdb_engine_storage
+exports
+  types
+    CommitId; struct Place; struct Appended; struct Synced; struct Recovered; struct Corrupt
+  operations
+    appendCommit : CommitId ==> Appended;
+    sync : () ==> Synced;
+    recover : set of CommitId ==> Recovered | Corrupt
+
+definitions
+types
+  CommitId = token;
+  -- <Unsynced> is written but may not survive a crash; <Durable> does.
+  Place = <Unsynced> | <Durable>;
+  Appended = <Appended> | <Refused>;
+  Synced = <Durable> | <Failed> | <Refused>;
+  -- The commits a reopened database contains.
+  Recovered :: commits : set of CommitId;
+  -- A durable record cannot be read; nothing is silently dropped.
+  Corrupt = <Corrupt>;
+
+functions
+  durableIn : map CommitId to Place -> set of CommitId
+  durableIn(m) == {c | c in set dom m & m(c) = <Durable>};
+
+state Disk of
+  records : map CommitId to Place
+  halted  : bool
+init d == d = mk_Disk({|->}, false)
+end
+
+operations
+  -- A new commit record is written but not yet guaranteed to survive a crash.
+  appendCommit(c : CommitId) r : Appended
+  ext rd halted
+      wr records
+  pre c not in set dom records
+  post if halted
+       then r = <Refused> and records = records~
+       else r = <Appended> and records = records~ munion {c |-> <Unsynced>};
+
+  -- REQ-2: a commit is durable only when this returns <Durable>. When forcing
+  -- the log to disk fails, the database refuses further writes until reopened.
+  sync() r : Synced
+  ext wr records, halted
+  post (halted~ and r = <Refused> and records = records~ and halted = halted~) or
+       (not halted~ and r = <Durable> and halted = halted~ and
+        records = {c |-> <Durable> | c in set dom records~}) or
+       (not halted~ and r = <Failed> and records = records~ and halted);
+
+  -- REQ-2: reopening after a crash keeps every durable commit. Only records that
+  -- were never confirmed durable may be missing. Records that cannot be read are
+  -- given by the media; an unreadable durable record stops the reopening.
+  recover(unreadable : set of CommitId) r : Recovered | Corrupt
+  ext wr records, halted
+  post if unreadable inter durableIn(records~) <> {}
+       then r = <Corrupt> and records = records~ and halted = halted~
+       else (exists kept in set power (dom records~ \ (durableIn(records~) union unreadable)) &
+               records = {c |-> <Durable> | c in set durableIn(records~) union kept} and
+               not halted and
+               r = mk_Recovered(dom records));
+
+end duckdb_engine_storage

@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lake_file_lifetime",
+  "items": {
+    "action:abandonCommit": {
+      "version": "sha256:bd1722fe24157d9e",
+      "title": "放弃尚未发出的文件",
+      "description": "写入方放弃提交时，只删除自己写入的文件，并且只在不可能有已发布提交引用这些文件时才删除（REQ-24）。",
+      "section": "写入与提交"
+    },
+    "action:applyCommit": {
+      "version": "sha256:dec795e469ba08fc",
+      "title": "目录处理提交请求",
+      "description": "所依据的快照仍是最新时发布新快照，否则拒绝。请求可能在写入方停止等待很久以后才生效，回复也可能丢失。",
+      "section": "目录处理与网络"
+    },
+    "action:beginWrite": {
+      "version": "sha256:9c2a38c266751370",
+      "title": "开始写入事务",
+      "description": "写入方读取最新快照，作为本次事务的依据。",
+      "section": "写入与提交"
+    },
+    "action:clearRecord": {
+      "version": "sha256:7701a733dae2aaab",
+      "title": "清除已删文件的登记",
+      "description": "文件从存储中删除后，把它的登记从目录中移除。",
+      "section": "快照过期与文件清理"
+    },
+    "action:crashWriter": {
+      "version": "sha256:d41f614c9afd4023",
+      "title": "写入方崩溃",
+      "description": "持有文件的写入方崩溃，它在内存中的进度清空；已发出的请求仍可能生效，已写入的文件仍留在存储中。",
+      "section": "写入方崩溃"
+    },
+    "action:deleteMarked": {
+      "version": "sha256:cc50b6d3be14c382",
+      "title": "删除待删除的文件",
+      "description": "待删除标记随快照过期写入目录之后，才能从存储中删除文件；只要有未完成的提交正要重新加入它，就不删除，即使那次提交的写入方已经崩溃（REQ-26、REQ-28）。",
+      "section": "快照过期与文件清理"
+    },
+    "action:expireOld": {
+      "version": "sha256:67ea13c3c034cb29",
+      "title": "使旧快照过期",
+      "description": "只保留最新快照，使其余快照过期；这一步只改动目录，不删除任何文件（REQ-26）。",
+      "section": "快照过期与文件清理"
+    },
+    "action:giveUpWaiting": {
+      "version": "sha256:9f3467aaf446ae6b",
+      "title": "停止等待回复",
+      "description": "一直没有收到回复时，写入方停止等待，既不删除自己的文件，也不再次发出这次提交，因为它可能已经发布（REQ-24、REQ-25）。",
+      "section": "写入与提交"
+    },
+    "action:learnOutcome": {
+      "version": "sha256:f4771217cefa91bd",
+      "title": "获知提交结果",
+      "description": "得知已发布时，本次提交就此结束，绝不再次发出（REQ-23）。得知确定未发布时，写入方自己写入的文件可以随下一次提交、基于更新的快照重新发出。",
+      "section": "写入与提交"
+    },
+    "action:loseRequest": {
+      "version": "sha256:135ad4f78d62442d",
+      "title": "提交请求丢失",
+      "description": "请求在到达目录之前丢失，目录不会有任何变化，写入方也收不到回复。",
+      "section": "目录处理与网络"
+    },
+    "action:reuseFile": {
+      "version": "sha256:e69c44292c28db9e",
+      "title": "重新加入待删除的文件",
+      "description": "待删除但仍在存储中的文件，可以被写入方重新加入本次提交（REQ-28）。",
+      "section": "写入与提交"
+    },
+    "action:sendCommit": {
+      "version": "sha256:f29970c8b13e8bd7",
+      "title": "发出提交",
+      "description": "写入方把要新增的文件发给目录，也可同时移除所依据快照引用的文件，然后等待结果。",
+      "section": "写入与提交"
+    },
+    "action:writeFile": {
+      "version": "sha256:f33b9828e728bea8",
+      "title": "写入新数据文件",
+      "description": "写入方把一个从未用过名称的新文件写入存储，尚未提交到目录。",
+      "section": "写入与提交"
+    },
+    "module": {
+      "version": "sha256:8f5cb6251348869b",
+      "title": "湖仓数据文件生命周期",
+      "concern": [
+        "数据文件仍被保留的快照引用，却被误删：可能发生在提交的回复丢失之后（REQ-24、REQ-25）、快照过期之后（REQ-26），或未完成的提交正要重新加入该文件时（REQ-28）。"
+      ]
+    },
+    "participant:catalogLink": {
+      "version": "sha256:e53446e8b9a6bce1",
+      "title": "湖仓目录与网络",
+      "description": "在写入方与湖仓目录之间传递请求和回复，并让目录处理提交；请求可能延迟或丢失，回复可能丢失。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:3752a53bd8044cac",
+      "title": "写入方崩溃环境",
+      "description": "让持有文件的写入方在任意时刻崩溃；已发出的消息、目录内容和已写入的文件不受影响。"
+    },
+    "participant:maintainer": {
+      "version": "sha256:ac9d740a4bc7c6d2",
+      "title": "维护任务",
+      "description": "使旧快照过期，删除待删除的数据文件，并清除其登记。"
+    },
+    "participant:writer": {
+      "version": "sha256:7d82164d043d835c",
+      "title": "写入方",
+      "description": "写入数据文件，向湖仓目录发出提交，并根据回复决定后续处理。"
+    },
+    "property:referencedFilesExist": {
+      "version": "sha256:898143897aefb85e",
+      "title": "被引用的文件始终存在",
+      "description": "保留的快照所引用的每个数据文件，都实际存在于存储中（REQ-25、REQ-26）。"
+    },
+    "property:safety": {
+      "version": "sha256:599b9233f4c61de1",
+      "title": "数据文件业务红线",
+      "description": "任何时刻都同时满足：被引用的文件始终存在，结果未定的提交不会重复发出（REQ-23、REQ-25、REQ-26）。"
+    },
+    "property:undecidedNeverResent": {
+      "version": "sha256:a8de29b20da526a2",
+      "title": "结果未定的提交不会重复发出",
+      "description": "一次提交尚未处理时，它带来的全新文件不会同时出现在另一个提交请求中（REQ-23）。"
+    },
+    "target:witnessCertainRejection": {
+      "version": "sha256:ff4b9ad092ee60d9",
+      "title": "写入方即将得知提交确定未发布",
+      "description": "目录已拒绝提交，写入方仍在等待，拒绝回复即将送达（REQ-24）。"
+    },
+    "target:witnessExpiredFileDeleted": {
+      "version": "sha256:f2f8aa92e92c91c4",
+      "title": "快照过期后删除旧文件",
+      "description": "旧快照过期后，一个待删除的文件已从存储中删除，而最新快照引用的文件仍然齐全（REQ-26）。"
+    },
+    "target:witnessLateRequest": {
+      "version": "sha256:bb50c8f53c2c7387",
+      "title": "写入方离开后请求仍可能生效",
+      "description": "写入方已停止等待或已崩溃，它发出的提交请求仍未处理，而且仍有机会发布成功（REQ-24）。"
+    },
+    "target:witnessMarkedFileAddedAgain": {
+      "version": "sha256:e40e8f0390dd3ae3",
+      "title": "重新加入待删除的文件",
+      "description": "一个有机会发布成功的提交请求，正要重新加入待删除的文件（REQ-28）。"
+    },
+    "target:witnessPublishedWithoutReply": {
+      "version": "sha256:cdcc3b405226d16a",
+      "title": "提交已生效但没有回复",
+      "description": "目录已发布这次提交，写入方仍在等待，却没有任何回复正在送达（REQ-24、REQ-25）。"
+    },
+    "target:witnessResentAfterRejection": {
+      "version": "sha256:4916880c12aab513",
+      "title": "确定未发布后重新提交相同文件",
+      "description": "提交被明确拒绝后，写入方用同一批文件再次发出提交（REQ-23、REQ-24）。"
+    },
+    "type:Reply": {
+      "version": "sha256:870df105c2e25279",
+      "title": "提交回复",
+      "description": "目录对一次提交的答复，包含写入方、提交轮次和处理结果。"
+    },
+    "type:Request": {
+      "version": "sha256:3266ba5091c3fbfa",
+      "title": "提交请求",
+      "description": "写入方发给湖仓目录的请求，包含写入方、所依据的快照、新增文件、移除文件和提交轮次。"
+    },
+    "type:Verdict": {
+      "version": "sha256:6225cb844bd0d523",
+      "title": "提交处理结果",
+      "description": "目录对提交的裁定：已发布，或确定未发布。",
+      "quotes": {
+        "Published": "已发布",
+        "Rejected": "确定未发布"
+      }
+    },
+    "var:attempt": {
+      "version": "sha256:c2cec58d6adca46e",
+      "title": "写入方提交轮次",
+      "description": "写入方当前是第几轮提交，用来区分本轮回复和迟到的旧回复。"
+    },
+    "var:awaiting": {
+      "version": "sha256:7bbd9d42fcba25e4",
+      "title": "等待结果的文件",
+      "description": "已随提交发出、写入方仍在等待结果的文件；写入方崩溃时清空。"
+    },
+    "var:base": {
+      "version": "sha256:81cdb03820aeb1d2",
+      "title": "写入方依据的快照",
+      "description": "写入方当前事务开始时读到的最新快照；提交发出后或写入方崩溃时清空。"
+    },
+    "var:created": {
+      "version": "sha256:82df67f0cebb4be5",
+      "title": "文件写入来历",
+      "description": "曾经写入过的每个文件由哪个写入方在第几轮提交中写成；文件名不会重复使用。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "写入方崩溃次数",
+      "description": "写入方累计崩溃重启的次数。"
+    },
+    "var:lake": {
+      "version": "sha256:95d1e059af3da3e3",
+      "title": "湖仓目录",
+      "description": "目录中保留的快照和数据文件登记。"
+    },
+    "var:present": {
+      "version": "sha256:6bf1d87351f58dc7",
+      "title": "存储中现有的文件",
+      "description": "对象存储中实际存在的数据文件。"
+    },
+    "var:replies": {
+      "version": "sha256:4f54611faa9fc1c6",
+      "title": "未接收的回复",
+      "description": "目录已发出、写入方尚未接收的提交结果。"
+    },
+    "var:requests": {
+      "version": "sha256:eebfdce63a8f7ba5",
+      "title": "未处理的提交请求",
+      "description": "已发出、目录尚未处理的提交请求；即使写入方已停止等待或崩溃，请求仍然存在。"
+    },
+    "var:toForget": {
+      "version": "sha256:4624b3eda6c3103e",
+      "title": "待清除登记的文件",
+      "description": "维护任务已从存储中删除、目录登记尚未清除的文件。"
+    },
+    "var:unsent": {
+      "version": "sha256:1084f64dea1a43b8",
+      "title": "尚未发出提交的文件",
+      "description": "写入方准备加入、但还没有随提交发出的文件；写入方崩溃时清空。"
+    }
+  }
+}

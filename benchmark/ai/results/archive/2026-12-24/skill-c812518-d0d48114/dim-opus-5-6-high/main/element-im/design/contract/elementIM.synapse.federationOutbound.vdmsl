@@ -1,0 +1,52 @@
+-- @title: Federation Outbound
+-- Signs room membership actions in the name of local users, on templates that remote homeservers fill in.
+-- That an intent comes from an authenticated local user is assumed; transport and the signature scheme are outside.
+module elementIM_synapse_federationOutbound
+imports
+  from elementIM_synapse_eventAuthority
+    types RoomId,
+  from room_authority
+    types UserId
+exports
+  types
+    Kind; struct Action; struct Signed; struct Refused
+  operations
+    intend : Action ==> ();
+    sign : Action ==> Signed | Refused;
+    withdraw : Action ==> ()
+definitions
+types
+  -- Joining, knocking and the like; only compared for equality.
+  Kind = token;
+  Action ::
+    room : elementIM_synapse_eventAuthority`RoomId
+    sender : room_authority`UserId
+    subject : room_authority`UserId
+    kind : Kind;
+  -- The very action that was compared with the intent is the one that carries the signature.
+  Signed ::
+    content : Action;
+  Refused = <Refused>;
+
+state Intents of
+  pending : set of Action
+init s == s = mk_Intents({})
+end
+
+operations
+  -- A local user asked for this action.
+  intend(a : Action)
+  ext wr pending
+  post pending = pending~ union {a};
+
+  -- REQ-13: a signature exists only for exactly what a local user wants at that moment.
+  sign(a : Action) res : Signed | Refused
+  ext rd pending
+  post res = if a in set pending then mk_Signed(a) else <Refused>;
+
+  -- The action succeeded or was abandoned; several remote homeservers may have been tried before.
+  withdraw(a : Action)
+  ext wr pending
+  post pending = pending~ \ {a};
+
+end elementIM_synapse_federationOutbound

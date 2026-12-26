@@ -1,0 +1,64 @@
+specification {
+  element actor { notation 'Person' style { shape person } }
+  element system { notation 'Software System' }
+  element container { notation 'Container' }
+  element store { notation 'Container: Data Store' style { shape storage } }
+  element component { notation 'Component' }
+  deploymentNode host
+  tag contract
+  tag business
+  tag external
+}
+
+model {
+  analyst = actor 'Data Analyst'
+
+  analytics = system 'Analytics Platform' {
+    description 'In-process analytical database with optional lakehouse export plugin'
+
+    core = container 'Core Engine' {
+      description 'Handles SQL parsing, query planning, MVCC transactions, catalog, WAL recovery, and local storage'
+      technology 'C++ Monolith'
+    }
+
+    lakehouseSync = container 'Lakehouse Sync Plugin' {
+      #business #contract
+      description 'Optional extension orchestrating remote table snapshots'
+      technology 'Extension'
+    }
+
+    lakehouseCatalog = store 'Lakehouse Metadata Catalog' {
+      #contract
+      description 'External table snapshot metadata for optional lakehouse attachment'
+      technology 'SQL Catalog'
+      style { shape storage }
+    }
+
+    objectStore = store 'Remote Object Bucket' {
+      description 'Stores exported Parquet files for the optional lakehouse plugin'
+      technology 'S3'
+      style { shape storage }
+    }
+
+    exportScheduler = container 'Export Scheduler' {
+      description 'Periodically pushes plugin telemetry and refreshes remote manifests'
+      technology 'Background Worker'
+    }
+
+    core -> lakehouseSync 'Delegates optional lakehouse queries'
+    lakehouseSync -> lakehouseCatalog 'Commits snapshot metadata'
+    lakehouseSync -> objectStore 'Writes Parquet data files'
+    exportScheduler -> lakehouseSync 'Triggers periodic manifest refresh'
+  }
+
+  analyst -> analytics.core 'Runs SQL queries'
+}
+
+views {
+  view index {
+    include *
+  }
+  view analyticsLayer of analytics {
+    include *
+  }
+}

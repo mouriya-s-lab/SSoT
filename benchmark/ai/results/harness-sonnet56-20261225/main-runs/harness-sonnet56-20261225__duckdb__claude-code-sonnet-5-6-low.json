@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low",
+  "batchId": "harness-sonnet56-20261225",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-0f7b7e1-d0d48114",
+    "capturedAt": "2026-12-25T05:40:04.177Z",
+    "repoCommit": "b25047e549bc075f29f90b31ccd32a4c10099175",
+    "skillsLastCommit": "0f7b7e1662209c80ef669b72689c39906bcf319b",
+    "repoSkillsTreeSha": "5f0330bda5d81ba94c49e154cd3ec8e3ec749d84",
+    "installedSkillsDir": "/Users/mouriya/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-25T05:40:04.178Z",
+  "finishedAt": "2026-12-25T06:15:15.042Z",
+  "machine": {
+    "hostname": "MouriyadeMac-mini.local",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "targetId": "duckdb",
+  "targetCommits": {
+    "duckdb": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+    "ducklake": "fb3034be00dcae1f23655d5d3a08fec794393f0a"
+  },
+  "candidateId": "claude-code-sonnet-5-6-low",
+  "candidateLabel": "Claude Sonnet 5.6 (Low) @ claude-code (default)",
+  "harness": "claude-code",
+  "modelId": "claude-sonnet-5-6",
+  "effort": "low",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low",
+  "telemetry": {
+    "sessionId": "bb156287-4f6e-475c-ad07-e40d28fd4075",
+    "wallMs": 1811855,
+    "startupMs": 0,
+    "turns": 62,
+    "toolCallsCount": 153,
+    "llmCalls": 62,
+    "httpErrors": 0,
+    "inputTokens": 76,
+    "outputTokens": 62196,
+    "cacheReadTokens": 5599177,
+    "cacheCreationTokens": 232998,
+    "reasoningTokens": 23099,
+    "costUsd": 6.126979899999996,
+    "avgTtftMs": 1547,
+    "observedModels": [
+      "claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 9
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design",
+    "evaluatedAt": "2026-12-25T06:10:21.940Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 95,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "failureLeavesNothing:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureLeavesNothing/index.png",
+        "bytes": 180476
+      },
+      {
+        "id": "failureLeavesNothing:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureLeavesNothing/duckdbView.png",
+        "bytes": 359057
+      },
+      {
+        "id": "failureLeavesNothing:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureLeavesNothing/engineView.png",
+        "bytes": 661897
+      },
+      {
+        "id": "failureLeavesNothing:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureLeavesNothing/deployed.png",
+        "bytes": 457073
+      },
+      {
+        "id": "failureMayPersist:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureMayPersist/index.png",
+        "bytes": 180476
+      },
+      {
+        "id": "failureMayPersist:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureMayPersist/duckdbView.png",
+        "bytes": 359057
+      },
+      {
+        "id": "failureMayPersist:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureMayPersist/engineView.png",
+        "bytes": 661897
+      },
+      {
+        "id": "failureMayPersist:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/renders/failureMayPersist/deployed.png",
+        "bytes": 457073
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 188,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 0,
+      "contractFiles": 6,
+      "behaviorFiles": 1,
+      "precisificationFiles": 2,
+      "explainFiles": 7,
+      "requirementsCount": 6,
+      "renderedPngCount": 8,
+      "gherkinFeatureCount": 12,
+      "gitCommitCount": 7
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] element duckdb.engine.durability @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureLeavesNothing.vdmsl:33:23, /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureMayPersist.vdmsl:33:23 [all precisifications]\n    PO #2 duckdb_engine_durability`recoverable (MAP_APPLY): partial: 4347 of 48668 candidate inputs tried, 1772 satisfied the premises, no counterexample; the candidate space exceeds the search budget\ninfo [vdm/po.inconclusive] element duckdb.engine.durability @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureLeavesNothing.vdmsl:34:17, /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureMayPersist.vdmsl:34:17 [all precisifications]\n    PO #3 duckdb_engine_durability`recoverable (MAP_APPLY): partial: 4347 of 48668 candidate inputs tried, 1580 satisfied the premises, no counterexample; the candidate space exceeds the search budget\ninfo [vdm/po.inconclusive] element duckdb.engine.durability @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureLeavesNothing.vdmsl:43:5, /Users/mou\n... [truncated] ...\ned] element duckdb.engine.durability @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design/contract/duckdb.engine.durability@failureMayPersist.vdmsl:89:3 [precisifications: failureMayPersist]\n    post_retireLog evaluated to constant true across all QuickCheck samples (true=1, false=0); sampling is not a proof\ninfo QuickCheck: 53 POs; exhausted=25, notRun=2, partial=2, proved=24 [all precisifications]\ninfo behavior lakeFileSafety: simulated 100 trace(s) (440ms) [all precisifications]\ninfo behavior lakeFileSafety: witnesses witnessPublishedAfterLostReply (directed, 30 states, 96ms), witnessRejectedFilesRemoved (directed, 20 states, 89ms), witnessPendingFileAged (directed, 35 states, 90ms), witnessPublishedBetweenReads (directed, 29 states, 72ms), witnessExpiredFilesReclaimed (directed, 33 states, 85ms) [all precisifications]\ninfo behavior lakeFileSafety: replayed duckdb_lakeMeta`publishx189, duckdb_engine_lakeCommit`reportx152, duckdb_engine_lakeCommit`discardx93, duckdb_lakeMeta`expirex47, duckdb_lakeMeta`referencedx186, duckdb_engine_lakeUpkeep`reclaimx124 [all precisifications]\ninfo behavior lakeFileSafety: outcomes duckdb_engine_durability`commit: CommitResult_Committedx0, CommitResult_Failedx0 [all precisifications]\ninfo behavior lakeFileSafety: outcomes duckdb_engine_lakeCommit`report: Outcome_Publishedx31, Outcome_Rejectedx26, Outcome_Unknownx95 [all precisifications]\ninfo behavior lakeFileSafety: outcomes duckdb_engine_txn`commitRows: CommitResult_Committedx0, CommitResult_Conflictx0 [all precisifications]\ninfo behavior lakeFileSafety: outcomes duckdb_engine_txn`publishDerived: CommitResult_Committedx0, CommitResult_Conflictx0 [all precisifications]\ninfo behavior lakeFileSafety: outcomes duckdb_lakeMeta`publish: PublishResult_Publishedx91, PublishResult_Rejectedx98 [all precisifications]\n\nprecisification failureLeavesNothing: PASS all: 0 error(s), 0 warning(s)\nprecisification failureMayPersist: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: failureLeavesNothing, failureMayPersist): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification failureLeavesNothing]\n{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__duckdb__claude-code-sonnet-5-6-low/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 94,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 1,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"duckdb_engine_durability\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:fee11be45dce267e\",\n      \"storedVersion\": \"sha256:fee11be45dce267e\",\n      \"location\": \"contract/duckdb.engine.durability@failureLeavesNothing.vdmsl:4\",\n      \"formalSnippet\": \"module duckdb_engine_durability (field:header, field:images, field:logs, field:marker, fn:recoverable, inv:state, op:beginCheckpoint, op:commit, op:recover, op:recoverReadOnly, op:retireLog, op:switchHeader, op:writeImage, state:Disk, type:CommitId, type:CommitResult, type:Logs, type:Marked, type:Marker, type:RootId)\",\n      \"diagramId\": \"contract:duckdb_engine_durability\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"duckdb_engine_durability\",\n      \"key\": \"type:CommitId\",\n      \"status\": \"fresh\",\n      \"r\n... [truncated] ...\nd\": true,\n      \"currentVersion\": \"sha256:90dbf54c81f40266\",\n      \"storedVersion\": \"sha256:90dbf54c81f40266\",\n      \"location\": \"behavior/lakeFileSafety.qnt:261\",\n      \"formalSnippet\": \"val witnessExpiredFilesReclaimed = meta.published.exists(c => not(c.in(meta.snapshots.keys())) and not(fileOf(c).in(storage))) (maxSteps=40)\",\n      \"diagramId\": \"wiring:lakeFileSafety\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"lakeFileSafety\",\n      \"key\": \"gherkin\",\n      \"status\": \"fresh\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:a01c921d5db1de53\",\n      \"storedVersion\": \"sha256:a01c921d5db1de53\",\n      \"location\": \"behavior/lakeFileSafety.qnt:1\",\n      \"formalSnippet\": \"gherkin lakeFileSafety (module, participant:clock, participant:maintenance, participant:metaServer, participant:writer, var:storage, var:used, var:writing, var:requests, var:awaiting, var:aged, var:listed, var:view, var:doomed, var:openWrites, var:publishedBetweenReads, var:lostAndPublished, var:abortRemoved, var:meta, var:replies, var:discarding, action:applyCommit, action:deleteDoomed, action:expireSnapshot, action:graceElapses, action:listExpiredAge, action:loseReply, action:observeOpenWrites, action:observeReferences, action:receiveReply, action:selectDoomed, action:sendCommit, action:settleFiles, action:writeFile, property:safety, target:witnessPublishedAfterLostReply, target:witnessRejectedFilesRemoved, target:witnessPendingFileAged, target:witnessPublishedBetweenReads, target:witnessExpiredFilesReclaimed)\",\n      \"diagramId\": \"wiring:lakeFileSafety\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  }
+}

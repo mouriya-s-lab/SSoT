@@ -1,0 +1,29 @@
+-- @title: Lake Commit
+-- Decides whether pending lake changes can still be published on top of changes
+-- that other writers committed after the pending transaction started.
+module duckdb_engine_lakeCommit
+imports
+  from lake_change
+    types
+      Change
+    functions
+      conflicts;
+      safeToRetry
+exports
+  types
+    struct Decision
+  functions
+    decide : set of lake_change`Change * set of lake_change`Change +> Decision
+
+definitions
+types
+  Decision = <Proceed> | <Abort>;
+
+functions
+  -- REQ-5: conflicting changes are refused and changes that are safe to retry
+  -- proceed. Other overlaps may be refused; an implementation fixes its choice.
+  decide(mine : set of lake_change`Change, theirs : set of lake_change`Change) r : Decision
+  post (lake_change`conflicts(mine, theirs) => r = <Abort>) and
+       (lake_change`safeToRetry(mine, theirs) => r = <Proceed>);
+
+end duckdb_engine_lakeCommit

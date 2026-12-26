@@ -5,8 +5,20 @@ import type { Readable, Writable } from "node:stream";
 import type { LikeC4 } from "likec4";
 import { executable, which } from "./proc";
 
-export const DATA = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "ssot");
-export const BIN = join(homedir(), ".local", "bin");
+export function homeDir(): string {
+  return process.env.HOME || homedir();
+}
+
+export function dataDir(): string {
+  return join(process.env.XDG_DATA_HOME || join(homeDir(), ".local", "share"), "ssot");
+}
+
+export function binDir(): string {
+  return join(homeDir(), ".local", "bin");
+}
+
+export const DATA = dataDir();
+export const BIN = binDir();
 export const SETUP_GUIDE = "https://github.com/mouriya-s-lab/SSoT/blob/main/skills/ssot/references/setup.md";
 export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artideck；ssot 不负责安装 Artideck，请到 Artideck 官网 https://artideck.dev 按说明安装，让 adeck 命令出现在 PATH 上";
 

@@ -53,8 +53,8 @@ Unlike prose wikis or standalone diagramming tools, every diagram, business rule
 
 - Reference example design: `skills/ssot/references/example/design` (`checkout` — 3 C4 levels, deployment, 2 module business rules with operation examples, 1 collaboration flow with 5 scenario replays).
 - Live production test design: `/Users/mouriya/Ext/code/omomp/omp-dispatch/design` (3 C4 levels including a 15-node component view, multi-boundary deployment, 2 module business rules, 2 collaboration flows).
-- Existing viewer and renderers: `skills/ssot/scripts/src/viewer.ts`, `skills/ssot/scripts/src/viewer/ui-terms.ts`, `skills/ssot/scripts/src/render/scene.ts`, `skills/ssot/scripts/src/render/workbench-model.ts`, `skills/ssot/scripts/src/viewer/static-scene.ts`.
-- Automated verification suite: `skills/ssot/tests/run.ts` (`serve-viewer`, `render-projections`, `serve-signals`, `cli-usage`).
+- Existing viewer and renderers: `cli/src/viewer.ts`, `cli/src/viewer/ui-terms.ts`, `cli/src/render/scene.ts`, `cli/src/render/workbench-model.ts`, `cli/src/viewer/static-scene.ts`.
+- Automated verification suite: `tests/run.ts` (`serve-viewer`, `render-projections`, `serve-signals`, `cli-usage`).
 - Absent (do not fabricate): External marketing claims, customer logos, user testimonials, pricing, or third-party benchmarks.
 
 ## Product Principles

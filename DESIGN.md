@@ -7,7 +7,7 @@ SSoT renders a **precision engineering instrument** embedded seamlessly inside A
 - **Mode:** Operate & Read (clarity, trust, and scanability outrank ornament).
 - **Character:** Architectural, exact, calm, unhurried.
 - **Habitat:** Coexists with Artideck's outer header bar and bottom-center floating comment bar without duplicating chrome or occluding content.
-- **Zero Formal Jargon on Default Surfaces:** The outer human workbench (`ssot serve` + `ssot:presenter` overlays) must never expose raw formal-methods carrier names, verification engine names, raw proof-obligation enum codes, or legacy internal metaphors on default visible views. All 4 navigation sections, 11 page titles, built-in C4 tag filters, four-level verification badges, and Gherkin step badges (`前提 / 当 / 结果 / 且` in ZH; `Given / When / Then / And` in EN) are sourced from the shared bilingual dictionary `skills/ssot/scripts/src/viewer/ui-terms.ts`. Raw formal source and proof-obligation numbers stay collapsed inside the bottom `查看形式源码与核验明细` / `View formal source and check details` drawer.
+- **Zero Formal Jargon on Default Surfaces:** The outer human workbench (`ssot serve` + `ssot:presenter` overlays) must never expose raw formal-methods carrier names, verification engine names, raw proof-obligation enum codes, or legacy internal metaphors on default visible views. All 4 navigation sections, 11 page titles, built-in C4 tag filters, four-level verification badges, and Gherkin step badges (`前提 / 当 / 结果 / 且` in ZH; `Given / When / Then / And` in EN) are sourced from the shared bilingual dictionary `cli/src/viewer/ui-terms.ts`. Raw formal source and proof-obligation numbers stay collapsed inside the bottom `查看形式源码与核验明细` / `View formal source and check details` drawer.
 
 ## Typography
 

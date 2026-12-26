@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, closeSync, constants, openSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 export interface Finished {
@@ -19,6 +19,7 @@ export interface GroupRequest {
   readonly cwd?: string;
   readonly input: string;
   readonly deadlineMs: number | null;
+  readonly stdoutFile?: string;
 }
 
 const KILLED = 128;
@@ -94,8 +95,10 @@ export function collect(command: readonly string[], input: string): { readonly d
   return { done: collected(child, input), kill: () => void child.kill() };
 }
 
-export async function runGroup({ command, cwd, input, deadlineMs }: GroupRequest): Promise<Collected & { readonly timedOut: boolean }> {
-  const child = spawn(command[0]!, command.slice(1), { cwd, detached: true, stdio: "pipe" });
+export async function runGroup({ command, cwd, input, deadlineMs, stdoutFile }: GroupRequest): Promise<Collected & { readonly timedOut: boolean }> {
+  const stdout = stdoutFile === undefined ? "pipe" : openSync(stdoutFile, "w");
+  const child = spawn(command[0]!, command.slice(1), { cwd, detached: true, stdio: ["pipe", stdout, "pipe"] });
+  if (typeof stdout === "number") closeSync(stdout);
   const done = collected(child, input);
   const { pid } = child;
   if (pid === undefined) return { ...(await done), timedOut: false };

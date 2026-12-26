@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { cacheCopyOut, cacheEnabled, cacheGet, cachePut, cachePutFile, recordProfile, recordSlow, singleFlight } from "../cache";
@@ -919,10 +919,11 @@ async function evaluatorFor(opts: RustSimOptions, digest: string | null): Promis
     const ready = await payload;
     if (ready.kind === "failed") return { kind: "failed", status: "error", errors: ready.errors, ms: 0 };
     const input = `{"parsed":${ready.parsed},"source":${ready.source},"nruns":${batch.samples},"nsteps":${opts.maxSteps},"ntraces":${batch.keep},"nthreads":1,"stopping_observations":${opts.stopWhen === undefined ? "[]" : "[0]"},"seed":${BigInt(batch.seed)},"mbt":${opts.mbt},"verbosity":0}`;
+    const output = opts.spool.path();
     await acquire();
     try {
       const started = performance.now();
-      const { code, stdout, stderr, timedOut } = await runGroup({ command: [exe, "simulate-from-stdin"], cwd: opts.workDir, input, deadlineMs: batch.deadlineMs });
+      const { code, stderr, timedOut } = await runGroup({ command: [exe, "simulate-from-stdin"], cwd: opts.workDir, input, deadlineMs: batch.deadlineMs, stdoutFile: output });
       const elapsed = performance.now() - started;
       recordProfile("quint:rust-proc", false, elapsed);
       recordSlow("quint:rust-proc", elapsed, `${opts.main}:${opts.invariant ?? "none"} (${batch.samples}x${opts.maxSteps},n=${batch.keep})`);
@@ -931,7 +932,7 @@ async function evaluatorFor(opts: RustSimOptions, digest: string | null): Promis
       if (code !== 0) {
         return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator exited with code ${code}${stderr.trim() ? `\n${stderr.trim()}` : ""}`, locs: [] }], ms };
       }
-      const jsonLine = stdout.split("\n").find((l) => l.trimStart().startsWith("{"));
+      const jsonLine = readFileSync(output, "utf8").split("\n").find((l) => l.trimStart().startsWith("{"));
       if (jsonLine === undefined) {
         return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator produced no JSON output`, locs: [] }], ms };
       }
@@ -940,14 +941,13 @@ async function evaluatorFor(opts: RustSimOptions, digest: string | null): Promis
         return { kind: "failed", status: out.status ?? "missing-status", errors: (out.errors ?? []).map(ready.errorOf), ms };
       }
       if (key !== null) {
-        const copy = opts.spool.path();
-        writeFileSync(copy, `${ms}\n${jsonLine}`);
-        cachePutFile(key, "json", copy);
-        rmSync(copy);
+        appendFileSync(output, `\n${ms}`);
+        cachePutFile(key, "json", output);
       }
       return { kind: out.status, traces: decodeTraces(jsonLine, out.bestTraces), bytes: jsonLine.length, ms };
     } finally {
       release();
+      rmSync(output, { force: true });
     }
   };
 
@@ -957,11 +957,11 @@ async function evaluatorFor(opts: RustSimOptions, digest: string | null): Promis
     if (!cacheCopyOut(key, "json", copy)) return null;
     const text = readFileSync(copy, "utf8");
     rmSync(copy);
-    const split = text.indexOf("\n");
-    const jsonLine = text.slice(split + 1);
+    const split = text.lastIndexOf("\n");
+    const jsonLine = text.slice(0, split);
     const out = JSON.parse(jsonLine) as SimOutput & { readonly status: "ok" | "violation" | "observed" };
     recordProfile("quint:sim", true, performance.now() - started);
-    return { kind: out.status, traces: decodeTraces(jsonLine, out.bestTraces), bytes: jsonLine.length, ms: Number(text.slice(0, split)) };
+    return { kind: out.status, traces: decodeTraces(jsonLine, out.bestTraces), bytes: jsonLine.length, ms: Number(text.slice(split + 1)) };
   };
 
   return (batch) => {

@@ -1,6 +1,6 @@
 # SSoT 安装与环境配置
 
-当 `ssot` 不在 PATH 上时，运行一次仓库根 `install.sh`（或 `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`）：它下载预编译的 `ssot`，再运行 `ssot setup` 下载配套程序。命令报告某个配套程序尚未安装时，运行 `ssot setup`。若安装提示平台不受支持，或 `ssot` 未出现在 PATH 上，请按本文档排查。
+运行零参数 `npx github:mouriya-s-lab/SSoT`（无 Node 时运行 `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`）即可一次性将全部 19 份纯 Markdown skill 装入 `~/.agents/skills/` 并为已装 Agent 建立全局链接，同时下载 `~/.local/bin/ssot` 并运行 `ssot setup` 就位配套程序。后续重跑同一命令或运行 `ssot setup` 即可同步刷新全局 skill 与配套程序。若安装提示平台不受支持，或 `ssot` 未出现在 PATH 上，请按本文档排查。
 
 ## SETUP-1 前置依赖
 
@@ -11,16 +11,17 @@
 
 ## SETUP-2 安装位置与更新
 
-全部程序都从本仓库的 GitHub Releases 下载，Quint 求值器除外。它们写入以下位置：
+全局 skill 从本仓库同步，预编译程序从本仓库的 GitHub Releases 下载，Quint 求值器从 Quint 发布页下载。它们写入以下位置：
 
 | 内容 | 安装位置 |
 |---|---|
+| 全部 19 份纯 Markdown skill（覆盖刷新并清除旧子目录，同时链接至已探测到的全局 Agent 技能目录） | `~/.agents/skills/ssot*` |
 | `ssot` 程序，内含 LikeC4、Quint 与节点图标（由 `install.sh` 下载最新发布版本） | `~/.local/bin/ssot` |
 | VDM 检查程序，内含 VDMJ 与 QuickCheck（由 `ssot setup` 下载与 `ssot` 匹配的版本） | `${XDG_DATA_HOME:-~/.local/share}/ssot/vdm/vdm-<内容哈希>/` |
 | `ssot render` 渲染程序（由 `ssot setup` 下载与 `ssot` 匹配的版本） | `${XDG_DATA_HOME:-~/.local/share}/ssot/native/native-<内容哈希>/` |
 | Quint 模拟用 rust 求值器（由 `ssot setup` 从 Quint 的发布页下载，版本随内含的 Quint 决定） | `~/.quint/rust-evaluator-<版本>/`（设 `QUINT_HOME` 时在其下） |
 
-更新本 skill 后，重新运行 `install.sh`，让 `ssot` 与手册保持同一版本。
+需要更新 `ssot` 程序与全局 skill 时，重新运行零参数 `npx github:mouriya-s-lab/SSoT` 或 `install.sh`；仅需刷新全局 skill 与配套程序时，运行 `ssot setup`。
 
 ## SETUP-3 安装验收检查单
 

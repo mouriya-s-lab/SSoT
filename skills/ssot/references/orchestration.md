@@ -42,7 +42,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 下载 VDM 检查、渲染与 Quint 求值程序并核对 PATH（`SETUP-1`..`SETUP-3`） |
+| `ssot setup` | 同步全局 skill，下载 VDM 检查、渲染与 Quint 求值程序并核对 PATH（`SETUP-1`..`SETUP-3`） |
 | `ssot gen` | 生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 查需求/编译/`gen.stale`/模拟/replay/PO/`spec.loose`；`--view`/`--guard-base` 切片越界 |
 | `ssot render` | 仅编译 LikeC4 并导全部 C4 视图 PNG，列 `<路径>\t<id>\t<关系条数>` |

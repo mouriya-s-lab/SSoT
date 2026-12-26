@@ -72,14 +72,20 @@ function buildAutolithInitLisp(cfg: AutolithHarnessConfig, proxyUrl: string): st
   ].join("\n");
 }
 
-const INSTALLED_DATA = ["installation", "active", "recovery", "release-images"] as const;
+const INSTALLED_DATA = [
+  "ssot",
+  "autolith/installation",
+  "autolith/active",
+  "autolith/recovery",
+  "autolith/release-images",
+] as const;
 
-async function linkInstalledData(dataDir: string): Promise<void> {
-  const installed = join(process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share"), "autolith");
-  await mkdir(dataDir, { recursive: true });
+async function linkInstalledData(xdgData: string): Promise<void> {
+  const installed = process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share");
+  await mkdir(join(xdgData, "autolith"), { recursive: true });
   for (const name of INSTALLED_DATA) {
     if (existsSync(join(installed, name))) {
-      await symlink(join(installed, name), join(dataDir, name));
+      await symlink(join(installed, name), join(xdgData, name));
     }
   }
 }
@@ -622,7 +628,6 @@ export const autolithHarnessAdapter: HarnessAdapter = {
     const siteDir = join(tempRoot, "site");
     const xdgConfig = join(tempRoot, "c");
     const xdgData = join(tempRoot, "d");
-    const autolithDataDir = join(xdgData, "autolith");
     const xdgState = join(tempRoot, "s");
     const xdgCache = join(tempRoot, "k");
     const autolithCfgDir = join(xdgConfig, "autolith");
@@ -664,7 +669,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       await rm(tempRoot, { recursive: true, force: true });
       await mkdir(siteDir, { recursive: true });
       await mkdir(autolithCfgDir, { recursive: true });
-      await linkInstalledData(autolithDataDir);
+      await linkInstalledData(xdgData);
       await mkdir(xdgState, { recursive: true });
       await mkdir(xdgCache, { recursive: true });
       const initLisp = buildAutolithInitLisp(cfg, proxy.url);
@@ -798,7 +803,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       } catch {
       }
       try {
-        await cp(join(autolithDataDir, "conversations"), join(req.logDir, "conversations"), { recursive: true });
+        await cp(join(xdgData, "autolith", "conversations"), join(req.logDir, "conversations"), { recursive: true });
       } catch {
       }
       try {

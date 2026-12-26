@@ -26,16 +26,18 @@ import {
 
 export class UsageError extends Error {}
 
-export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二进制、Bun 运行源码与历史提交的耗时、内存曲线、CPU perf 与一致性）
+export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 Bun 源码、Bun 1.5 AOT、tsn 原生二进制与历史提交的耗时、内存曲线、CPU perf 与一致性）
 
 用法：bun benchmark/program/ssot-bench.ts [选项]
 
-  --target <名称=规格[:次数]>   待测目标，可重复指定（缺省对比本地 bun 与 PATH 上的 tsn）
+  --target <名称=规格[:次数]>   待测目标，可重复指定（缺省对比本地 bun、bun-aot 与 PATH/Release 的 tsn）
                                 规格支持：
-                                  bun:<仓库目录或ssot.ts>   使用 Bun 运行指定源码
-                                  program:<可执行路径>      直接运行原生二进制（别名 tsn:<路径>）
-                                  release:<标签|latest>     从 GitHub Releases 下载预编译 tsn 二进制
-                                  commit:<git引用>          检出指定提交并用 Bun 运行
+                                  bun:<仓库目录或ssot.ts>          使用 Bun 运行指定源码
+                                  bun-aot:<仓库目录或ssot.ts>      使用 Bun 1.5 AOT（bun build --compile --aot）编译后运行
+                                  bun-aot-trim:<仓库目录或ssot.ts> 同上并附加 --trim 裁剪未调用 API
+                                  program:<可执行路径>             直接运行原生二进制（别名 tsn:<路径>）
+                                  release:<标签|latest>            从 GitHub Releases 下载预编译 tsn 二进制
+                                  commit:<git引用>                 检出指定提交并用 Bun 运行
   --version <名称=提交[:次数]>  等价于 --target <名称>=commit:<提交>[:次数]（兼容旧参数）
   --dataset <名称列表|all>      内置基准数据集，逗号分隔（缺省 duckdb-10g-trace；可用 --list-datasets 查看）
   --design <目录>               使用指定本地设计目录替代内置数据集
@@ -57,7 +59,7 @@ export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 tsn 原生二�
 
 示例：
   bun benchmark/program/ssot-bench.ts --dataset duckdb-10g-trace --commands check --rounds 3 --use-local-tools
-  bun benchmark/program/ssot-bench.ts --target bun=bun:. --target tsn=release:latest --dataset duckdb-10g-trace --profile --rounds 1`;
+  bun benchmark/program/ssot-bench.ts --target bun=bun:. --target bun-aot=bun-aot:. --target tsn=release:latest --dataset duckdb-10g-trace --use-local-tools`;
 
 export function assertNever(value: never): never {
   throw new Error(`Unexpected variant: ${String(value)}`);
@@ -107,7 +109,15 @@ function splitTrailingRounds(rawSpec: string): { readonly spec: string; readonly
   const suffix = rawSpec.slice(idx + 1);
   if (!/^[1-9]\d*$/.test(suffix)) return { spec: rawSpec, rounds: null };
   const before = rawSpec.slice(0, idx);
-  if (before === "bun" || before === "program" || before === "tsn" || before === "commit" || before === "release") {
+  if (
+    before === "bun" ||
+    before === "bun-aot" ||
+    before === "bun-aot-trim" ||
+    before === "program" ||
+    before === "tsn" ||
+    before === "commit" ||
+    before === "release"
+  ) {
     return { spec: rawSpec, rounds: null };
   }
   return { spec: before, rounds: Number(suffix) };
@@ -122,7 +132,9 @@ function expandHome(input: string): string {
 export function resolveBunEntry(rawPath: string, baseDir: string): string {
   const expanded = resolve(baseDir, expandHome(rawPath));
   if (existsSync(expanded) && statSync(expanded).isDirectory()) {
-    const nested = join(expanded, "cli", "ssot.ts");
+    const topLevel = join(expanded, "cli", "ssot.ts");
+    if (existsSync(topLevel)) return topLevel;
+    const nested = join(expanded, "skills", "ssot", "scripts", "ssot.ts");
     if (existsSync(nested)) return nested;
     throw new UsageError(`在目录中找不到 cli/ssot.ts：${expanded}`);
   }
@@ -151,6 +163,10 @@ export function parseTargetSpec(
   let source: TargetSource;
   if (forceCommit) {
     source = { kind: "commit", ref: spec };
+  } else if (spec.startsWith("bun-aot-trim:")) {
+    source = { kind: "bun-aot", entry: resolveBunEntry(spec.slice(13), baseDir), trim: true };
+  } else if (spec.startsWith("bun-aot:")) {
+    source = { kind: "bun-aot", entry: resolveBunEntry(spec.slice(8), baseDir), trim: false };
   } else if (spec.startsWith("bun:")) {
     source = { kind: "bun-local", entry: resolveBunEntry(spec.slice(4), baseDir) };
   } else if (spec.startsWith("program:") || spec.startsWith("tsn:")) {
@@ -311,7 +327,8 @@ export function parseCli(
     ];
   } else {
     const localEntry = join(opts.repoRoot, "cli", "ssot.ts");
-    const bunSource: TargetSource = existsSync(localEntry)
+    const hasLocalEntry = existsSync(localEntry);
+    const bunSource: TargetSource = hasLocalEntry
       ? { kind: "bun-local", entry: localEntry }
       : { kind: "commit", ref: "main" };
     const pathSsot = findExecutableOnPath("ssot", opts.env.PATH);
@@ -319,10 +336,16 @@ export function parseCli(
       pathSsot !== null && isNativeBinary(pathSsot)
         ? { kind: "program", path: pathSsot }
         : { kind: "release", tag: "latest" };
-    targets = [
-      { name: "bun", source: bunSource, rounds, warmup },
-      { name: "tsn", source: tsnSource, rounds, warmup },
-    ];
+    targets = hasLocalEntry
+      ? [
+          { name: "bun", source: bunSource, rounds, warmup },
+          { name: "bun-aot", source: { kind: "bun-aot", entry: localEntry, trim: false }, rounds, warmup },
+          { name: "tsn", source: tsnSource, rounds, warmup },
+        ]
+      : [
+          { name: "bun", source: bunSource, rounds, warmup },
+          { name: "tsn", source: tsnSource, rounds, warmup },
+        ];
   }
 
   if (new Set(targets.map((t) => t.name)).size !== targets.length) {

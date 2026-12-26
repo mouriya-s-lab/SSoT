@@ -5,6 +5,7 @@ export const DEFAULT_COMMANDS: readonly BenchCommand[] = ["help", "gen", "check"
 
 export type TargetSource =
   | { readonly kind: "bun-local"; readonly entry: string }
+  | { readonly kind: "bun-aot"; readonly entry: string; readonly trim: boolean }
   | { readonly kind: "program"; readonly path: string }
   | { readonly kind: "commit"; readonly ref: string }
   | { readonly kind: "release"; readonly tag: string };
@@ -223,6 +224,11 @@ export interface BenchmarkReport {
   readonly machine: MachineInfo;
   readonly cacheEnabled: boolean;
   readonly datasets: readonly { readonly id: string; readonly source: string; readonly precisifications: readonly string[] }[];
-  readonly targets: readonly { readonly name: string; readonly resolved: string }[];
+  readonly targets: readonly {
+    readonly name: string;
+    readonly resolved: string;
+    readonly buildMs?: number;
+    readonly binaryMB?: number;
+  }[];
   readonly groups: readonly CommandGroupReport[];
 }

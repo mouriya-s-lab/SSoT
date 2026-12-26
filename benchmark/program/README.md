@@ -1,6 +1,6 @@
 # SSoT 程序基准（`benchmark/program/`）
 
-`benchmark/program/` 用于对 `ssot` CLI 进行可复现的性能、整树内存与输出一致性对比，重点服务于 `tsn` 预编译原生二进制与 Bun 运行源码之间的 A/B 对比，以及跨提交/跨版本的回归测试。
+`benchmark/program/` 用于对 `ssot` CLI 进行可复现的性能、整树内存、CPU Perf 与输出一致性对比，重点服务于 Bun 源码直跑、Bun 1.5 AOT（`bun build --compile --aot`）与 `tsn` 预编译原生二进制之间的三方 A/B 对比，以及跨提交/跨版本的回归测试。
 
 ## 1. 内置基准数据集（`datasets/manifest.json`）
 
@@ -29,18 +29,21 @@ bun run bench --help
 bun run bench --list-datasets
 ```
 
-在默认 `duckdb-10g-trace` 上对比本地 Bun 源码与最新预编译 `tsn` Release（复用本机配套工具以跳过重复下载）：
+在默认 `duckdb-10g-trace` 上三方对比本地 Bun 源码、Bun 1.5 AOT 与最新预编译 `tsn` Release（复用本机配套工具以跳过重复下载）：
 
 ```sh
 cd benchmark/program
 bun run bench \
   --target bun=bun:../.. \
+  --target bun-aot=bun-aot:../.. \
   --target tsn=release:latest \
   --dataset duckdb-10g-trace \
-  --commands help,gen,check,render \
+  --commands gen,check,render \
   --rounds 3 \
   --use-local-tools
 ```
+
+如需测试裁剪未调用运行时 API 的 Bun AOT 产物，可将目标规格写为 `bun-aot-trim:../..`。
 
 开启主进程 CPU 热点剖析（macOS `/usr/bin/sample`）：
 

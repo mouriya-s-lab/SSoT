@@ -210,6 +210,24 @@ Binary Images:
     expect(bunTarget.rounds).toBe(3);
     expect(bunTarget.warmup).toBe(0);
 
+    const aotTarget = parseTargetSpec("bun-aot=bun-aot:.:2", 5, 1, REPO_ROOT, false);
+    expect(aotTarget.source).toEqual({
+      kind: "bun-aot",
+      entry: join(REPO_ROOT, "cli", "ssot.ts"),
+      trim: false,
+    });
+    expect(aotTarget.rounds).toBe(2);
+    expect(aotTarget.warmup).toBe(0);
+
+    const aotTrimTarget = parseTargetSpec("bun-aot-trim=bun-aot-trim:.", 5, 1, REPO_ROOT, false);
+    expect(aotTrimTarget.source).toEqual({
+      kind: "bun-aot",
+      entry: join(REPO_ROOT, "cli", "ssot.ts"),
+      trim: true,
+    });
+    expect(aotTrimTarget.rounds).toBe(5);
+    expect(aotTrimTarget.warmup).toBe(1);
+
     const relTarget = parseTargetSpec("tsn=release:ssot-8a681aa47c59", 5, 1, REPO_ROOT, false);
     expect(relTarget.source).toEqual({ kind: "release", tag: "ssot-8a681aa47c59" });
     expect(relTarget.rounds).toBe(5);
@@ -246,6 +264,18 @@ Binary Images:
       }),
     ).toThrow(UsageError);
 
+    const defaultAction = parseCli(["--dataset", "base", "--commands", "help"], {
+      programRoot: PROGRAM_ROOT,
+      repoRoot: REPO_ROOT,
+      cwd: REPO_ROOT,
+      env: {},
+    });
+    expect(defaultAction.kind).toBe("run");
+    if (defaultAction.kind === "run") {
+      expect(defaultAction.config.targets.map((t) => t.name)).toEqual(["bun", "bun-aot", "tsn"]);
+      expect(defaultAction.config.targets[1]?.source.kind).toBe("bun-aot");
+    }
+
     const progAction = parseCli(["--dataset", "base", "--commands", "help", "--profile"], {
       programRoot: PROGRAM_ROOT,
       repoRoot: REPO_ROOT,
@@ -278,7 +308,7 @@ describe("built-in benchmark datasets", () => {
 });
 
 describe("end-to-end program benchmark CLI", () => {
-  test("runs help, gen, render on base dataset with average memory and CPU perf metrics", () => {
+  test("runs help, gen, render on base dataset comparing bun and bun-aot", () => {
     const entry = join(PROGRAM_ROOT, "ssot-bench.ts");
     const res = spawnSync(
       process.execPath,
@@ -286,6 +316,8 @@ describe("end-to-end program benchmark CLI", () => {
         entry,
         "--target",
         `bun=bun:${REPO_ROOT}`,
+        "--target",
+        `bun-aot=bun-aot:${REPO_ROOT}`,
         "--dataset",
         "base",
         "--commands",
@@ -302,11 +334,18 @@ describe("end-to-end program benchmark CLI", () => {
     expect(res.status).toBe(0);
     const report = JSON.parse(res.stdout) as {
       readonly schemaVersion: number;
+      readonly targets: readonly {
+        readonly name: string;
+        readonly buildMs?: number;
+        readonly binaryMB?: number;
+      }[];
       readonly groups: readonly {
         readonly dataset: string;
         readonly command: string;
+        readonly consistency: { readonly kind: string };
         readonly results: readonly {
           readonly kind: string;
+          readonly target: string;
           readonly mainAvgMB?: number;
           readonly treeAvgMB?: number;
           readonly treePeakMB?: number;
@@ -318,20 +357,26 @@ describe("end-to-end program benchmark CLI", () => {
       }[];
     };
     expect(report.schemaVersion).toBe(1);
+    const aotMeta = report.targets.find((t) => t.name === "bun-aot");
+    expect((aotMeta?.buildMs ?? 0) > 0).toBe(true);
+    expect((aotMeta?.binaryMB ?? 0) > 0).toBe(true);
     expect(report.groups).toHaveLength(3);
     for (const group of report.groups) {
-      const row = group.results[0]!;
       expect(group.dataset).toBe("base");
-      expect(row.kind).toBe("measured");
-      expect(row.maxLeakedProcesses).toBe(0);
-      expect((row.treePeakMB ?? 0) > 0).toBe(true);
-      expect((row.treeAvgMB ?? 0) > 0).toBe(true);
-      expect((row.mainAvgMB ?? 0) > 0).toBe(true);
-      expect(row.cpuPerf?.totalMs ?? -1).toBeGreaterThanOrEqual(0);
-      if (process.platform === "darwin") {
-        expect(row.cpuPerf?.instructionsRetired ?? 0).toBeGreaterThan(0);
-        expect(row.cpuPerf?.ipc ?? 0).toBeGreaterThan(0);
+      expect(group.consistency.kind).toBe("consistent");
+      expect(group.results).toHaveLength(2);
+      for (const row of group.results) {
+        expect(row.kind).toBe("measured");
+        expect(row.maxLeakedProcesses).toBe(0);
+        expect((row.treePeakMB ?? 0) > 0).toBe(true);
+        expect((row.treeAvgMB ?? 0) > 0).toBe(true);
+        expect((row.mainAvgMB ?? 0) > 0).toBe(true);
+        expect(row.cpuPerf?.totalMs ?? -1).toBeGreaterThanOrEqual(0);
+        if (process.platform === "darwin") {
+          expect(row.cpuPerf?.instructionsRetired ?? 0).toBeGreaterThan(0);
+          expect(row.cpuPerf?.ipc ?? 0).toBeGreaterThan(0);
+        }
       }
     }
-  }, 30_000);
+  }, 60_000);
 });

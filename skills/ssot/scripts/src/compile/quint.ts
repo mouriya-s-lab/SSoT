@@ -7,7 +7,7 @@ import { type Diagnostic, type Position, type Subject, assertNever, diag, global
 import { type Origin } from "../gen/contract";
 import { replaceFile } from "../files";
 import { loadQuintRuntime } from "../install";
-import { type RawTrace, type SpooledTrace, type StoredTrace, actionOf } from "../itf";
+import { type RawTrace, type SpooledTrace, type StoredTrace, spoolTrace } from "../itf";
 import { runGroup } from "../proc";
 import { withTempDir } from "../tempdir";
 
@@ -764,13 +764,6 @@ function shardSeed(seed: string, shard: number): string {
   return BigInt(`0x${digest.slice(0, 16)}`).toString();
 }
 
-function store(spool: TraceSpool, { result, states }: SampledTrace): SpooledTrace {
-  const status = result ? "ok" : "violation";
-  const stored = spool.path();
-  writeFileSync(stored, JSON.stringify({ ...states, "#meta": { ...states["#meta"], status } }));
-  return { stored, status, actions: states.states.map(actionOf) };
-}
-
 function compareQuality(a: SpooledTrace, b: SpooledTrace): number {
   if (a.status !== b.status) return a.status === "violation" ? -1 : 1;
   return a.status === "violation" ? a.actions.length - b.actions.length : b.actions.length - a.actions.length;
@@ -802,7 +795,7 @@ async function sampleShard(evaluate: (batch: Batch) => Promise<Evaluated>, opts:
     const sampled = batch.traces.toSorted((a, b) => (BigInt(a.seed) < BigInt(b.seed) ? -1 : BigInt(a.seed) > BigInt(b.seed) ? 1 : 0));
     const next = asked < left && sampled.length === asked ? sampled.pop()! : null;
     violated ||= sampled.some((t) => !t.result) || (next === null && batch.kind === "violation");
-    for (const t of sampled) insertByQuality(traces, store(opts.spool, t));
+    for (const t of sampled) insertByQuality(traces, spoolTrace(opts.spool.path(), t.result ? "ok" : "violation", t.states));
     if (next === null) return { kind: violated ? "violation" : "ok", traces, ms };
     from = next.seed;
     left -= sampled.length;
@@ -858,7 +851,7 @@ async function simulate(opts: RustSimOptions, digest: string | null): Promise<Si
   if (opts.stopWhen !== undefined) {
     const out = await evaluate({ seed: opts.seed, samples: opts.maxSamples, keep: opts.stopWhen.traces, deadlineMs: opts.deadlineMs });
     if (out.kind === "timeout" || out.kind === "failed") return out;
-    return { kind: out.kind, traces: out.traces.map((t) => store(opts.spool, t)), ms: out.ms };
+    return { kind: out.kind, traces: out.traces.map((t) => spoolTrace(opts.spool.path(), t.result ? "ok" : "violation", t.states)), ms: out.ms };
   }
   const count = Math.min(SIMULATION_SHARDS, opts.maxSamples);
   if (count === 1) return sampleShard(evaluate, opts, opts.seed, 1);

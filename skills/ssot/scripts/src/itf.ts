@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type ItfValue =
@@ -27,6 +27,8 @@ export interface RawTrace {
   readonly "#meta"?: Readonly<Record<string, unknown>>;
   readonly states: readonly Readonly<Record<string, unknown>>[];
 }
+
+type RawState = RawTrace["states"][number];
 
 export interface SpooledTrace {
   readonly stored: string;
@@ -84,33 +86,51 @@ export function parseItf(raw: unknown): ItfValue {
   return { t: "rec", fields };
 }
 
-export function actionOf(state: Readonly<Record<string, unknown>>): string | null {
-  const action = state["mbt::actionTaken"];
-  return typeof action === "string" ? action : null;
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]));
+  const x = a as RawState, y = b as RawState;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && sameJson(x[k], y[k]));
 }
 
-function traceFromRaw(file: string, raw: RawTrace): ItfTrace {
-  const rawStates = raw.states;
-  const states = new Array<ItfState>(rawStates.length);
-  for (let i = 0; i < rawStates.length; i++) {
-    const s = rawStates[i]!;
-    const vars = new Map<string, ItfValue>();
-    for (const k in s) {
-      if (k === "#meta" || k === "mbt::nondetPicks" || k === "mbt::actionTaken") continue;
-      vars.set(k, parseItf(s[k]));
-    }
-    states[i] = { vars, action: actionOf(s) };
-  }
-  return { file, status: typeof raw["#meta"]?.status === "string" ? raw["#meta"].status : null, states };
+export function spoolTrace(stored: string, status: SpooledTrace["status"], raw: RawTrace): SpooledTrace {
+  const states = raw.states.map((s, i): RawState => {
+    const previous = raw.states[i - 1];
+    return previous === undefined ? s : Object.fromEntries(Object.entries(s).filter(([k, v]) => !sameJson(v, previous[k])));
+  });
+  writeFileSync(stored, JSON.stringify({ ...raw, states }));
+  return {
+    stored,
+    status,
+    actions: raw.states.map((s) => {
+      const action = s["mbt::actionTaken"];
+      return typeof action === "string" ? action : null;
+    }),
+  };
 }
 
 export function materializeTrace(trace: StoredTrace): void {
+  const raw = JSON.parse(readFileSync(trace.stored, "utf8")) as RawTrace;
+  let state: RawState = {};
+  const states = raw.states.map((changed) => (state = { ...state, ...changed }));
   mkdirSync(dirname(trace.file), { recursive: true });
-  copyFileSync(trace.stored, trace.file);
+  writeFileSync(trace.file, JSON.stringify({ ...raw, states }));
 }
 
 export function loadTrace(trace: StoredTrace): ItfTrace {
-  return traceFromRaw(trace.file, JSON.parse(readFileSync(trace.stored, "utf8")) as RawTrace);
+  const raw = JSON.parse(readFileSync(trace.stored, "utf8")) as RawTrace;
+  let vars: ReadonlyMap<string, ItfValue> = new Map();
+  const states = raw.states.map((changed, i): ItfState => {
+    const next = new Map(vars);
+    for (const k in changed) {
+      if (k !== "#meta" && k !== "mbt::nondetPicks" && k !== "mbt::actionTaken") next.set(k, parseItf(changed[k]));
+    }
+    vars = next;
+    return { vars, action: trace.actions[i]! };
+  });
+  return { file: trace.file, status: trace.status, states };
 }
 
 export function* loadTraces(traces: Iterable<StoredTrace>): Generator<ItfTrace> {

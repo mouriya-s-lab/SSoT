@@ -321,6 +321,8 @@ function canon(v: ItfValue): string {
   }
 }
 
+const sameValue = (a: ItfValue, b: ItfValue): boolean => a === b || canon(a) === canon(b);
+
 function expectMap(v: ItfValue, what: string): readonly (readonly [ItfValue, ItfValue])[] {
   if (v.t !== "map") throw new Unrenderable(`${what}: expected Quint map, got ${v.t}`);
   return v.entries;
@@ -478,7 +480,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       const callTag = call?.t === "variant" ? call.tag : "?";
       const where = `${trace.file}#${i} (${st.action ?? "?"})`;
       for (const [m, sv] of stateVar) {
-        if (!inScope(m) || callTag === m || canon(prev.vars.get(sv)!) === canon(st.vars.get(sv)!)) continue;
+        if (!inScope(m) || callTag === m || sameValue(prev.vars.get(sv)!, st.vars.get(sv)!)) continue;
         const key = JSON.stringify([m, st.action, callTag]);
         const b = bypass.get(key);
         if (b) b.count++;
@@ -552,7 +554,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
     for (const mv of fnGraphVars) {
       const v0 = s0.vars.get(mv.name);
       if (v0 === undefined) continue;
-      const changedAt = trace.states.findIndex((st) => canon(st.vars.get(mv.name) ?? v0) !== canon(v0));
+      const changedAt = trace.states.findIndex((st) => !sameValue(st.vars.get(mv.name) ?? v0, v0));
       if (changedAt > 0) {
         const d = drift.get(mv.name);
         if (d) d.count++;

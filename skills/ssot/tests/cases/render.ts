@@ -22,7 +22,7 @@ import { nodeIcon } from "../../scripts/src/render/icon";
 import type { C4Diagram, C4DiagramNode } from "../../scripts/src/render/c4";
 import { type ExampleValue, type ObligationAnswer, type ProofObligation, contractExamples } from "../../scripts/src/explore/vdm";
 import { projectExamples } from "../../scripts/src/render/examples";
-import { itfText, projectTrace } from "../../scripts/src/render/trace";
+import { type TraceContext, itfText, projectTrace, traceFlow } from "../../scripts/src/render/trace";
 import { extractVdmGlossary, resolveVdmGlossaries } from "../../scripts/src/render/labels";
 import { extractStateBinderAliases, plainExampleFact, plainVdmClauses, plainVdmType } from "../../scripts/src/render/plain";
 import { buildSite } from "../../scripts/src/site";
@@ -73,9 +73,9 @@ function verifyTrace(): void {
     state("idle", set("m1"), set("x"), 1),
     state("accept", set(), set("x", "m1"), 1),
   ];
-  const d = projectTrace({
+  const context: TraceContext = {
     locale: "zh",
-    module: "toy", target: { kind: "witness", name: "witnessLate", comment: [] },
+    module: "toy",
     participants: [
       { id: "sender", name: "发送方", actions: ["send", "idle"], run: "epoch" },
       { id: "receiver", name: "接收方", actions: ["peek", "accept"], run: null },
@@ -85,7 +85,13 @@ function verifyTrace(): void {
       { kind: "put", step: "send", wire: "box" }, { kind: "take", wire: "box", step: "accept" },
       { kind: "update", wire: "got", step: "accept" }, { kind: "update", wire: "got", step: "peek" }, { kind: "update", wire: "epoch", step: "crash" },
     ] },
-    columns: ["got"], params: new Map(), variants: new Map(), callVar: null, corpus: [], seed: "1",
+    params: new Map(), variants: new Map(), callVar: null, seed: "1",
+  };
+  const d = projectTrace({
+    ...context,
+    flow: traceFlow(context, []),
+    target: { kind: "witness", name: "witnessLate", comment: [] },
+    columns: ["got"],
     trace: { file: "t.itf.json", status: null, states },
   });
   assert.deepEqual(d.rows.map((r) => r.kind === "folded" ? `folded:${r.steps.join(",")}` : r.kind === "initial" ? "initial" : `${r.kind}:${r.step}`),

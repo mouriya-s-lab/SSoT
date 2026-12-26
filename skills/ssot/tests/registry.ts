@@ -44,6 +44,7 @@ import { mutations as illegalStates, verifyStateSpace } from "./cases/state-spac
 import { verifyDeadActionE2E } from "./cases/dead-action";
 import { verifyNonlocalReadE2E } from "./cases/nonlocal-read";
 import { verifyPrecisificationFamily } from "./cases/precisification-family";
+import { verifySimulationTraces } from "./cases/simulation-traces";
 import { verifyExternalHostE2E } from "./cases/external-host";
 import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
@@ -726,6 +727,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "precisification-family",
       run: async (): Promise<Outcome> =>
         settled("precisification-family", await verifyPrecisificationFamily(), (checks) => `${checks} 项 precisification 重复变体、缺共用文件与笛卡尔积警告及合法多候选零警告端到端断言通过`),
+    },
+    {
+      id: "simulation-traces",
+      run: async (): Promise<Outcome> =>
+        settled("simulation-traces", await verifySimulationTraces(), (checks) => `${checks} 项单个求值器进程的输出不随采样数增长、内容相同的行为模型只模拟一次、分批与一次采样相同、违例轨迹可读端到端断言通过`),
     },
     {
       id: "external-host-e2e",

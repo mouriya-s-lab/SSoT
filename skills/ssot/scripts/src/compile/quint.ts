@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { cacheEnabled, cacheGet, cachePut, recordProfile, recordSlow, singleFlight } from "../cache";
+import { cacheCopyOut, cacheEnabled, cacheGet, cachePut, cachePutFile, recordProfile, recordSlow, singleFlight } from "../cache";
 import { type Diagnostic, type Position, type Subject, assertNever, diag, global } from "../diag";
 import { type Origin } from "../gen/contract";
 import { replaceFile } from "../files";
 import { loadQuintRuntime } from "../install";
-import { type ItfTrace, traceFromRaw } from "../itf";
+import { type RawTrace, type SpooledTrace, type StoredTrace, spoolTrace } from "../itf";
 import { runGroup } from "../proc";
 import { withTempDir } from "../tempdir";
 
@@ -657,7 +657,20 @@ export async function quintTypecheckText(file: string, source: string): Promise<
   }
 }
 
+export interface TraceSpool {
+  readonly path: () => string;
+  readonly runs: Map<string, Promise<SimRun<SpooledTrace>>>;
+}
+
+export function withTraceSpool<T>(body: (spool: TraceSpool) => Promise<T>): Promise<T> {
+  return withTempDir("/tmp/ssot-traces-", async (dir) => {
+    let next = 0;
+    return { kind: "discard", value: await body({ path: () => join(dir, `${next++}.json`), runs: new Map() }) };
+  });
+}
+
 export interface RustSimOptions {
+  readonly spool: TraceSpool;
   readonly file: string;
   readonly stage?: unknown;
   readonly virtual?: VirtualStage;
@@ -665,9 +678,8 @@ export interface RustSimOptions {
   readonly init?: string;
   readonly step?: string;
   readonly invariant: string | null;
-  readonly stopWhen?: string;
+  readonly stopWhen?: { readonly observation: string; readonly traces: number };
   readonly maxSamples: number;
-  readonly nTraces: number;
   readonly maxSteps: number;
   readonly seed: string;
   readonly mbt: boolean;
@@ -676,10 +688,13 @@ export interface RustSimOptions {
   readonly deadlineMs: number;
 }
 
-export type RustSimResult =
+type SimStop =
   | { readonly kind: "timeout"; readonly ms: number }
-  | { readonly kind: "ok" | "violation" | "observed"; readonly traces: readonly ItfTrace[]; readonly ms: number }
   | { readonly kind: "failed"; readonly status: string; readonly errors: readonly QuintError[]; readonly ms: number };
+
+type SimRun<T> = SimStop | { readonly kind: "ok" | "violation" | "observed"; readonly traces: readonly T[]; readonly ms: number };
+
+export type RustSimResult = SimRun<StoredTrace>;
 
 let cachedRustExe: Promise<string> | null = null;
 
@@ -719,33 +734,78 @@ function stringifyRustPayload(
   return JSON.stringify(payload, fastRustReplacer);
 }
 
-interface CachedSimParsed {
-  readonly status: "ok" | "violation" | "observed";
-  readonly ms: number;
-  readonly traces: readonly ItfTrace[];
+interface Batch {
+  readonly seed: string;
+  readonly samples: number;
+  readonly keep: number;
+  readonly deadlineMs: number;
 }
 
-const simMemCache = new Map<string, CachedSimParsed>();
+interface SampledTrace {
+  readonly seed: string;
+  readonly result: boolean;
+  readonly states: RawTrace;
+}
 
-function decodeFastTraces(entry: CachedSimParsed, outItfDir: string): RustSimResult {
-  const traces = new Array<ItfTrace>(entry.traces.length);
-  for (let i = 0; i < entry.traces.length; i++) {
-    const t = entry.traces[i]!;
-    traces[i] = { ...t, file: join(outItfDir, `t_${i}.itf.json`) };
-  }
-  return { kind: entry.status, traces, ms: entry.ms };
+type Evaluated = SimStop | { readonly kind: "ok" | "violation" | "observed"; readonly traces: readonly SampledTrace[]; readonly bytes: number; readonly ms: number };
+
+interface SimOutput {
+  readonly status: string;
+  readonly errors?: readonly unknown[];
+  readonly bestTraces?: readonly Omit<SampledTrace, "seed">[];
 }
 
 export const SIMULATION_SHARDS = 4;
+const FIRST_BATCH = 2;
+const BATCH_BYTES = 2 ** 22;
 
 function shardSeed(seed: string, shard: number): string {
   const digest = createHash("sha256").update(`${seed}/${shard}`).digest("hex");
   return BigInt(`0x${digest.slice(0, 16)}`).toString();
 }
 
-function mergeShards(shards: readonly RustSimResult[], opts: RustSimOptions): RustSimResult {
+function compareQuality(a: SpooledTrace, b: SpooledTrace): number {
+  if (a.status !== b.status) return a.status === "violation" ? -1 : 1;
+  return a.status === "violation" ? a.actions.length - b.actions.length : b.actions.length - a.actions.length;
+}
+
+function insertByQuality(traces: SpooledTrace[], trace: SpooledTrace): void {
+  let base = 0;
+  for (let size = traces.length; size > 1; ) {
+    const half = size >> 1;
+    if (compareQuality(traces[base + half]!, trace) <= 0) base += half;
+    size -= half;
+  }
+  const at = traces.length > 0 && compareQuality(traces[base]!, trace) < 0 ? base + 1 : base;
+  traces.splice(at, 0, trace);
+}
+
+async function sampleShard(evaluate: (batch: Batch) => Promise<Evaluated>, opts: RustSimOptions, seed: string, samples: number): Promise<SimRun<SpooledTrace>> {
+  const traces: SpooledTrace[] = [];
+  let from = seed;
+  let left = samples;
+  let size = FIRST_BATCH;
+  let ms = 0;
+  let violated = false;
+  while (true) {
+    const asked = Math.min(left, size + 1);
+    const batch = await evaluate({ seed: from, samples: asked, keep: asked, deadlineMs: opts.deadlineMs - ms });
+    ms += batch.ms;
+    if (batch.kind === "timeout" || batch.kind === "failed") return { ...batch, ms };
+    const sampled = batch.traces.toSorted((a, b) => (BigInt(a.seed) < BigInt(b.seed) ? -1 : BigInt(a.seed) > BigInt(b.seed) ? 1 : 0));
+    const next = asked < left && sampled.length === asked ? sampled.pop()! : null;
+    violated ||= sampled.some((t) => !t.result) || (next === null && batch.kind === "violation");
+    for (const t of sampled) insertByQuality(traces, spoolTrace(opts.spool.path(), t.result ? "ok" : "violation", t.states));
+    if (next === null) return { kind: violated ? "violation" : "ok", traces, ms };
+    from = next.seed;
+    left -= sampled.length;
+    size = Math.max(1, Math.floor((BATCH_BYTES * asked) / batch.bytes));
+  }
+}
+
+function mergeShards(shards: readonly SimRun<SpooledTrace>[]): SimRun<SpooledTrace> {
   const ms = Math.max(...shards.map((shard) => shard.ms));
-  const traces: ItfTrace[] = [];
+  const traces: SpooledTrace[] = [];
   let timedOut = false;
   for (const shard of shards) {
     switch (shard.kind) {
@@ -763,206 +823,152 @@ function mergeShards(shards: readonly RustSimResult[], opts: RustSimOptions): Ru
   }
   const violated = shards.some((shard) => shard.kind === "violation");
   if (timedOut && !violated) return { kind: "timeout", ms };
-  const violations = traces.filter((t) => t.status === "violation").sort((a, b) => a.states.length - b.states.length);
-  const ordered = [...violations, ...traces.filter((t) => t.status !== "violation")].slice(0, opts.nTraces);
-  return {
-    kind: violated ? "violation" : "ok",
-    traces: ordered.map((t, i) => ({ ...t, file: join(opts.outItfDir, `t_${i}.itf.json`) })),
-    ms,
-  };
+  const violations = traces.filter((t) => t.status === "violation").sort((a, b) => a.actions.length - b.actions.length);
+  return { kind: violated ? "violation" : "ok", traces: [...violations, ...traces.filter((t) => t.status !== "violation")], ms };
 }
 
 export async function runRustSimulation(opts: RustSimOptions): Promise<RustSimResult> {
-  const count = opts.stopWhen === undefined ? Math.min(SIMULATION_SHARDS, opts.maxSamples) : 1;
-  if (count <= 1) return simulateOnce(opts);
-  const share = (total: number, shard: number): number => Math.floor(total / count) + (shard < total % count ? 1 : 0);
-  const shards = await Promise.all(Array.from({ length: count }, (_, shard) => simulateOnce({
-    ...opts,
-    seed: shardSeed(opts.seed, shard),
-    maxSamples: share(opts.maxSamples, shard),
-    nTraces: Math.max(1, share(opts.nTraces, shard)),
-  })));
-  return mergeShards(shards, opts);
+  const { runs } = opts.spool;
+  const digest = quintSimDigest(opts.file, true, undefined, opts.virtual)?.digest ?? null;
+  const key = JSON.stringify([digest, opts.main, opts.init, opts.step, opts.invariant, opts.stopWhen, opts.maxSamples, opts.maxSteps, opts.seed, opts.mbt, opts.deadlineMs]);
+  const shared = digest === null ? undefined : runs.get(key);
+  if (shared !== undefined) {
+    const run = await shared;
+    if (run.kind !== "failed") return named(run, opts.outItfDir);
+  }
+  const own = simulate(opts, digest);
+  if (shared === undefined && digest !== null) runs.set(key, own);
+  return named(await own, opts.outItfDir);
 }
 
-async function simulateOnce(opts: RustSimOptions): Promise<RustSimResult> {
-  const t0 = performance.now();
-  const exe = await rustEvaluatorExe();
-  let fastKey: string | null = null;
-  const tryFastHit = (): RustSimResult | null => {
-    if (fastKey === null) return null;
-    const inMem = simMemCache.get(fastKey);
-    if (inMem !== undefined) return decodeFastTraces(inMem, opts.outItfDir);
-    const hit = cacheGet(fastKey);
-    if (hit === null) return null;
-    try {
-      const stored = JSON.parse(hit) as { readonly jsonLine: string; readonly ms: number; readonly hasErrors: boolean };
-      if (stored.hasErrors) return null;
-      const parsed = JSON.parse(stored.jsonLine) as {
-        readonly status: string;
-        readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
-      };
-      if (parsed.status === "ok" || parsed.status === "violation" || parsed.status === "observed") {
-        const traces = (parsed.bestTraces ?? []).map((t, index) =>
-          traceFromRaw(join(opts.outItfDir, `t_${index}.itf.json`), t.states, t.result ? "ok" : "violation"),
-        );
-        const entry: CachedSimParsed = { status: parsed.status, ms: stored.ms, traces };
-        if (simMemCache.size >= 512) simMemCache.clear();
-        simMemCache.set(fastKey, entry);
-        return { kind: entry.status, traces, ms: entry.ms };
-      }
-    } catch {
-    }
-    return null;
-  };
-  if (cacheEnabled() && opts.deadlineMs >= 600_000) {
-    const bundle = quintSimDigest(opts.file, true, undefined, opts.virtual);
-    if (bundle !== null) {
-      try {
-        const st = statSync(exe);
-        const hasher = createHash("sha256");
-        hasher.update(
-          `qsimf-v4\0${exe}\0${st.size}\0${st.mtimeMs}\0${bundle.digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen ?? ""}\0${opts.maxSamples}\0${opts.nTraces}\0${opts.maxSteps}\0${opts.seed}\0${opts.mbt}`,
-        );
-        fastKey = `qsimf-${hasher.digest("hex")}`;
-      } catch {
-        fastKey = null;
-      }
-    }
+function named(run: SimRun<SpooledTrace>, outItfDir: string): RustSimResult {
+  if (run.kind === "timeout" || run.kind === "failed") return run;
+  return { ...run, traces: run.traces.map((t, i) => ({ ...t, file: join(outItfDir, `t_${i}.itf.json`) })) };
+}
+
+async function simulate(opts: RustSimOptions, digest: string | null): Promise<SimRun<SpooledTrace>> {
+  const evaluate = await evaluatorFor(opts, digest);
+  if (opts.stopWhen !== undefined) {
+    const out = await evaluate({ seed: opts.seed, samples: opts.maxSamples, keep: opts.stopWhen.traces, deadlineMs: opts.deadlineMs });
+    if (out.kind === "timeout" || out.kind === "failed") return out;
+    return { kind: out.kind, traces: out.traces.map((t) => spoolTrace(opts.spool.path(), t.result ? "ok" : "violation", t.states)), ms: out.ms };
   }
-  const tryReadSim = (): RustSimResult | null => {
-    const hit = tryFastHit();
-    if (hit !== null) recordProfile("quint:sim", true, performance.now() - t0);
-    return hit;
+  const count = Math.min(SIMULATION_SHARDS, opts.maxSamples);
+  if (count === 1) return sampleShard(evaluate, opts, opts.seed, 1);
+  const shards = await Promise.all(Array.from({ length: count }, (_, shard) =>
+    sampleShard(evaluate, opts, shardSeed(opts.seed, shard), Math.floor(opts.maxSamples / count) + (shard < opts.maxSamples % count ? 1 : 0))));
+  return mergeShards(shards);
+}
+
+type Payload =
+  | { readonly kind: "failed"; readonly errors: readonly QuintError[] }
+  | { readonly kind: "ready"; readonly parsed: string; readonly source: string; readonly errorOf: (raw: unknown) => QuintError };
+
+async function payloadOf(opts: RustSimOptions): Promise<Payload> {
+  opts.virtual?.materialize();
+  const rt = await loadQuintRuntime();
+  let stage: InProcessStage;
+  if (opts.stage !== undefined) {
+    stage = opts.stage as InProcessStage;
+  } else {
+    const analyzed = await analyzeInProcess(opts.file);
+    if (!analyzed.ok) return { kind: "failed", errors: analyzed.stage.errors ?? [] };
+    stage = analyzed.stage;
+  }
+  const initRes = rt.toExpr(stage, opts.init ?? "init", { kind: "action", flag: "init" });
+  const stepRes = rt.toExpr(stage, opts.step ?? "step", { kind: "action", flag: "step" });
+  const invRes = rt.toExpr(stage, opts.invariant ?? "true");
+  const stopRes = opts.stopWhen === undefined ? [] : [rt.toExpr(stage, opts.stopWhen.observation)];
+  const errors = [initRes, stepRes, invRes, ...stopRes].flatMap((r) => {
+    if (!r.isLeft()) return [];
+    const found: readonly unknown[] = Array.isArray(r.value) ? r.value : [r.value];
+    return found.map((e) => rt.mkErrorMessage(stage.sourceMap)(e));
+  });
+  if (errors.length > 0) return { kind: "failed", errors };
+  return {
+    kind: "ready",
+    parsed: stringifyRustPayload(rt, {
+      modules: [],
+      table: stage.resolver!.table,
+      main: opts.main,
+      init: initRes.value,
+      step: stepRes.value,
+      invariants: [invRes.value],
+      observations: stopRes.map((r) => r.value),
+    }),
+    source: JSON.stringify(stage.path ?? opts.file),
+    errorOf: (raw) => rt.mkErrorMessage(stage.sourceMap)(rt.reviveQuintError(raw)),
   };
-  const runBody = async (): Promise<RustSimResult> => {
-    opts.virtual?.materialize();
-    const rt = await loadQuintRuntime();
-    let stage: InProcessStage;
-    if (opts.stage !== undefined) {
-      stage = opts.stage as InProcessStage;
-    } else {
-      const analyzed = await analyzeInProcess(opts.file);
-      if (!analyzed.ok) {
-        return { kind: "failed", status: "error", errors: analyzed.stage.errors ?? [], ms: 0 };
-      }
-      stage = analyzed.stage;
-    }
-    const initRes = rt.toExpr(stage, opts.init ?? "init", { kind: "action", flag: "init" });
-    const stepRes = rt.toExpr(stage, opts.step ?? "step", { kind: "action", flag: "step" });
-    const invRes = rt.toExpr(stage, opts.invariant ?? "true");
-    const stopRes = opts.stopWhen === undefined ? [] : [rt.toExpr(stage, opts.stopWhen)];
-    const argErrs: QuintError[] = [];
-    for (const r of [initRes, stepRes, invRes, ...stopRes]) {
-      if (r.isLeft()) {
-        const errs = Array.isArray(r.value) ? r.value : [r.value];
-        for (const e of errs) argErrs.push(rt.mkErrorMessage(stage.sourceMap)(e));
-      }
-    }
-    if (argErrs.length > 0) return { kind: "failed", status: "error", errors: argErrs, ms: 0 };
+}
 
-    let seed: bigint;
-    try {
-      seed = BigInt(opts.seed);
-    } catch {
-      return { kind: "failed", status: "error", errors: [{ explanation: `Invalid seed: ${opts.seed}`, locs: [] }], ms: 0 };
-    }
-    if (seed < 0n) {
-      return { kind: "failed", status: "error", errors: [{ explanation: `Negative seed: ${opts.seed}`, locs: [] }], ms: 0 };
-    }
+function decodeTraces(jsonLine: string, traces: SimOutput["bestTraces"] = []): SampledTrace[] {
+  const seeds = [...jsonLine.matchAll(/"seed":(\d+)/g)];
+  if (seeds.length !== traces.length) throw new Error(`Rust evaluator returned ${traces.length} trace(s) with ${seeds.length} seed(s)`);
+  return traces.map((t, i) => ({ seed: seeds[i]![1]!, result: t.result, states: t.states }));
+}
 
-    const payloadBase = {
-      parsed: {
-        modules: [],
-        table: stage.resolver!.table,
-        main: opts.main,
-        init: initRes.value,
-        step: stepRes.value,
-        invariants: [invRes.value],
-        observations: stopRes.map((r) => r.value),
-      },
-      source: "",
-      nruns: opts.maxSamples,
-      nsteps: opts.maxSteps,
-      ntraces: opts.nTraces,
-      nthreads: 1,
-      stopping_observations: stopRes.map((_, i) => i),
-      seed,
-      mbt: opts.mbt,
-      verbosity: 0,
-    };
-    let cacheKey: string | null = null;
-    let cachedPayloadBase: string | null = null;
-    const decodeJsonLine = (jsonLine: string, ms: number): RustSimResult => {
-      const parsed = JSON.parse(jsonLine) as {
-        readonly status: string;
-        readonly errors: readonly unknown[];
-        readonly bestTraces: readonly { readonly result: boolean; readonly states: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] } }[];
-      };
-      const errors: QuintError[] = (parsed.errors ?? []).map((e) => rt.mkErrorMessage(stage.sourceMap)(rt.reviveQuintError(e)));
-      if (parsed.status === "ok" || parsed.status === "violation" || parsed.status === "observed") {
-        const traces = (parsed.bestTraces ?? []).map((t, index) =>
-          traceFromRaw(join(opts.outItfDir, `t_${index}.itf.json`), t.states, t.result ? "ok" : "violation"),
-        );
-        const entry: CachedSimParsed = { status: parsed.status, ms, traces };
-        if (fastKey !== null) {
-          if (simMemCache.size >= 512) simMemCache.clear();
-          simMemCache.set(fastKey, entry);
-        }
-        return { kind: entry.status, traces, ms: entry.ms };
-      }
-      return { kind: "failed", status: parsed.status ?? "missing-status", errors, ms };
-    };
-    if (fastKey === null && cacheEnabled() && opts.deadlineMs >= 600_000) {
-      cachedPayloadBase = stringifyRustPayload(rt, payloadBase);
-      try {
-        const st = statSync(exe);
-        const hasher = createHash("sha256");
-        hasher.update(`quint-sim-v1\0${exe}\0${st.size}\0${st.mtimeMs}\0`);
-        hasher.update(cachedPayloadBase);
-        cacheKey = `qsim-${hasher.digest("hex")}`;
-        const hit = cacheGet(cacheKey);
-        if (hit !== null) {
-          const stored = JSON.parse(hit) as { readonly jsonLine: string; readonly ms: number };
-          const result = decodeJsonLine(stored.jsonLine, stored.ms);
-          if (fastKey !== null) cachePut(fastKey, JSON.stringify({ jsonLine: stored.jsonLine, ms: stored.ms, hasErrors: result.kind === "failed" }));
-          recordProfile("quint:sim", true, performance.now() - t0);
-          return result;
-        }
-      } catch {
-        cacheKey = null;
-      }
-    }
-    const payload = cachedPayloadBase !== null
-      ? cachedPayloadBase.replace('"source":""', `"source":${JSON.stringify(stage.path ?? opts.file)}`)
-      : stringifyRustPayload(rt, { ...payloadBase, source: stage.path ?? opts.file });
+async function evaluatorFor(opts: RustSimOptions, digest: string | null): Promise<(batch: Batch) => Promise<Evaluated>> {
+  const exe = await rustEvaluatorExe();
+  const st = cacheEnabled() && opts.deadlineMs >= 600_000 && digest !== null ? statSync(exe, { throwIfNoEntry: false }) : undefined;
+  const cacheBase = st === undefined ? null
+    : `qsimb-v1\0${exe}\0${st.size}\0${st.mtimeMs}\0${digest}\0${opts.main}\0${opts.init ?? "init"}\0${opts.step ?? "step"}\0${opts.invariant ?? "true"}\0${opts.stopWhen?.observation ?? ""}\0${opts.maxSteps}\0${opts.mbt}`;
+  let payload: Promise<Payload> | null = null;
 
+  const compute = async (batch: Batch, key: string | null): Promise<Evaluated> => {
+    payload ??= payloadOf(opts);
+    const ready = await payload;
+    if (ready.kind === "failed") return { kind: "failed", status: "error", errors: ready.errors, ms: 0 };
+    const input = `{"parsed":${ready.parsed},"source":${ready.source},"nruns":${batch.samples},"nsteps":${opts.maxSteps},"ntraces":${batch.keep},"nthreads":1,"stopping_observations":${opts.stopWhen === undefined ? "[]" : "[0]"},"seed":${BigInt(batch.seed)},"mbt":${opts.mbt},"verbosity":0}`;
+    const output = opts.spool.path();
     await acquire();
     try {
       const started = performance.now();
-      const { code, stdout, stderr, timedOut } = await runGroup({ command: [exe, "simulate-from-stdin"], cwd: opts.workDir, input: payload, deadlineMs: opts.deadlineMs });
+      const { code, stderr, timedOut } = await runGroup({ command: [exe, "simulate-from-stdin"], cwd: opts.workDir, input, deadlineMs: batch.deadlineMs, stdoutFile: output });
       const elapsed = performance.now() - started;
       recordProfile("quint:rust-proc", false, elapsed);
-      recordSlow("quint:rust-proc", elapsed, `${opts.main}:${opts.invariant ?? "none"} (${opts.maxSamples}x${opts.maxSteps},n=${opts.nTraces})`);
+      recordSlow("quint:rust-proc", elapsed, `${opts.main}:${opts.invariant ?? "none"} (${batch.samples}x${opts.maxSteps},n=${batch.keep})`);
       const ms = Math.round(elapsed);
-      if (timedOut || elapsed > opts.deadlineMs) return { kind: "timeout", ms };
+      if (timedOut || elapsed > batch.deadlineMs) return { kind: "timeout", ms };
       if (code !== 0) {
         return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator exited with code ${code}${stderr.trim() ? `\n${stderr.trim()}` : ""}`, locs: [] }], ms };
       }
-      const jsonLine = stdout.split("\n").find((l) => l.trimStart().startsWith("{"));
+      const jsonLine = readFileSync(output, "utf8").split("\n").find((l) => l.trimStart().startsWith("{"));
       if (jsonLine === undefined) {
         return { kind: "failed", status: "error", errors: [{ explanation: `[QNT516] Rust evaluator produced no JSON output`, locs: [] }], ms };
       }
-      const result = decodeJsonLine(jsonLine, ms);
-      recordProfile("quint:sim", false, performance.now() - t0);
-      if (cacheKey !== null) cachePut(cacheKey, JSON.stringify({ jsonLine, ms }), true);
-      if (fastKey !== null) cachePut(fastKey, JSON.stringify({ jsonLine, ms, hasErrors: result.kind === "failed" }), true);
-      return result;
+      const out = JSON.parse(jsonLine) as SimOutput;
+      if (out.status !== "ok" && out.status !== "violation" && out.status !== "observed") {
+        return { kind: "failed", status: out.status ?? "missing-status", errors: (out.errors ?? []).map(ready.errorOf), ms };
+      }
+      if (key !== null) {
+        appendFileSync(output, `\n${ms}`);
+        cachePutFile(key, "json", output);
+      }
+      return { kind: out.status, traces: decodeTraces(jsonLine, out.bestTraces), bytes: jsonLine.length, ms };
     } finally {
       release();
+      rmSync(output, { force: true });
     }
   };
-  return fastKey !== null ? singleFlight(fastKey, tryReadSim, runBody) : runBody();
+
+  const cached = (key: string): Evaluated | null => {
+    const started = performance.now();
+    const copy = opts.spool.path();
+    if (!cacheCopyOut(key, "json", copy)) return null;
+    const text = readFileSync(copy, "utf8");
+    rmSync(copy);
+    const split = text.lastIndexOf("\n");
+    const jsonLine = text.slice(0, split);
+    const out = JSON.parse(jsonLine) as SimOutput & { readonly status: "ok" | "violation" | "observed" };
+    recordProfile("quint:sim", true, performance.now() - started);
+    return { kind: out.status, traces: decodeTraces(jsonLine, out.bestTraces), bytes: jsonLine.length, ms: Number(text.slice(split + 1)) };
+  };
+
+  return (batch) => {
+    if (cacheBase === null) return compute(batch, null);
+    const key = `qsimb-${createHash("sha256").update(`${cacheBase}\0${batch.samples}\0${batch.keep}\0${batch.seed}`).digest("hex")}`;
+    return singleFlight(key, () => cached(key), () => compute(batch, key));
+  };
 }
 
 function declKind(d: Declaration): DeclKind | null {

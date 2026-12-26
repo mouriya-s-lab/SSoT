@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { probeConjuncts } from "../../scripts/src/behavior";
-import { compileBehavior } from "../../scripts/src/compile/quint";
+import { compileBehavior, withTraceSpool } from "../../scripts/src/compile/quint";
 import { compileVdm } from "../../scripts/src/compile/vdm";
 import { format, global } from "../../scripts/src/diag";
 import { generateContract } from "../../scripts/src/gen/contract";
@@ -36,7 +36,7 @@ export async function verifyProbeModuleName(): Promise<number> {
       vars: new Map<string, ItfValue>([["lastCall", { t: "variant", tag: "NoSuchCtor", value: { t: "tup", items: [] } }]]),
       action: null,
     };
-    await assert.rejects(probeConjuncts(behavior, module, state, ["true"]), (err: unknown) =>
+    await assert.rejects(withTraceSpool((spool) => probeConjuncts(spool, behavior, module, state, ["true"])), (err: unknown) =>
       err instanceof Error && err.message.includes(module.name) && err.message.includes("NoSuchCtor") && !err.message.includes("[object Object]"));
     return 2;
   } finally {

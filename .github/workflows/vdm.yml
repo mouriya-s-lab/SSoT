@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - skills/ssot/scripts/java/**
-      - skills/ssot/scripts/src/build-vdm.ts
+      - cli/java/**
+      - cli/src/build-vdm.ts
       - .github/workflows/vdm.yml
   workflow_dispatch:
 
@@ -26,7 +26,7 @@ jobs:
         with:
           java-version: '25'
           distribution: graalvm
-      - run: bun skills/ssot/scripts/src/build-vdm.ts
+      - run: bun cli/src/build-vdm.ts
         env:
           XDG_DATA_HOME: ${{ runner.temp }}/data
       - uses: actions/upload-artifact@v4
@@ -50,7 +50,7 @@ jobs:
           merge-multiple: true
       - run: |
           tag=$(ls vdm)
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的 VDM 检查程序，由 VDMJ（https://github.com/mouriya-s-lab/vdmj，GPL-3.0-or-later）与本仓库 skills/ssot/scripts/java（AGPL-3.0-or-later）的源码依 GPLv3 / AGPLv3 第 13 条组合编译而成，整体按 GNU Affero General Public License v3.0 or later 分发。运行 ssot-vdm 程序的 version 子命令可查看所含 VDMJ 版本，对应源码见该仓库的同名 tag。"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的 VDM 检查程序，由 VDMJ（https://github.com/mouriya-s-lab/vdmj，GPL-3.0-or-later）与本仓库 cli/java（AGPL-3.0-or-later）的源码依 GPLv3 / AGPLv3 第 13 条组合编译而成，整体按 GNU Affero General Public License v3.0 or later 分发。运行 ssot-vdm 程序的 version 子命令可查看所含 VDMJ 版本，对应源码见该仓库的同名 tag。"
           gh release upload "$tag" vdm/"$tag"/* --clobber
 
   macos:
@@ -62,7 +62,7 @@ jobs:
         with:
           java-version: '25'
           distribution: graalvm
-      - run: bun skills/ssot/scripts/src/build-vdm.ts
+      - run: bun cli/src/build-vdm.ts
         env:
           XDG_DATA_HOME: ${{ runner.temp }}/data
       - uses: actions/upload-artifact@v4

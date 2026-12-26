@@ -236,18 +236,18 @@ function buildTargetEnv(
   };
 }
 
-function ensureScriptsPrepared(bunBin: string, scriptsDir: string, label: string): void {
-  if (existsSync(join(scriptsDir, "package.json")) && !existsSync(join(scriptsDir, "node_modules"))) {
-    const installRes = runSync([bunBin, "install", "--no-save"], process.env, scriptsDir);
+function ensureCliPrepared(bunBin: string, cliDir: string, label: string): void {
+  if (existsSync(join(cliDir, "package.json")) && !existsSync(join(cliDir, "node_modules"))) {
+    const installRes = runSync([bunBin, "install", "--no-save"], process.env, cliDir);
     if (installRes.code !== 0) {
       throw new Error(`为 ${label} 安装依赖失败：${installRes.stderr.trim().slice(-400)}`);
     }
   }
-  const embedMake = join(scriptsDir, "embed", "make.ts");
+  const embedMake = join(cliDir, "embed", "make.ts");
   const requiredGenerated = ["assets.json", "icons.json", "likec4.mjs", "quint.mjs"];
-  const generatedReady = requiredGenerated.every((file) => existsSync(join(scriptsDir, "generated", file)));
+  const generatedReady = requiredGenerated.every((file) => existsSync(join(cliDir, "generated", file)));
   if (existsSync(embedMake) && !generatedReady) {
-    const embedRes = runSync([bunBin, "embed/make.ts"], process.env, scriptsDir);
+    const embedRes = runSync([bunBin, "embed/make.ts"], process.env, cliDir);
     if (embedRes.code !== 0) {
       throw new Error(`为 ${label} 生成内嵌资产失败：${embedRes.stderr.trim().slice(-400)}`);
     }
@@ -265,7 +265,7 @@ function resolveLauncher(
     case "bun-local": {
       const sha = runSync(["git", "-C", repoRoot, "rev-parse", "--short", "HEAD"]);
       const tag = sha.code === 0 ? sha.stdout.trim() : "local";
-      ensureScriptsPrepared(bunBin, resolve(source.entry, ".."), `bun:${tag}`);
+      ensureCliPrepared(bunBin, resolve(source.entry, ".."), `bun:${tag}`);
       return {
         resolved: `bun:${tag} (${source.entry})`,
         launcher: [bunBin, source.entry],
@@ -282,11 +282,11 @@ function resolveLauncher(
         existsSync(join(repoRoot, ".git")) &&
         runSync(["git", "-C", repoRoot, "rev-parse", "--verify", "--quiet", `${source.ref}^{commit}`]).code === 0;
       const sha = checkoutRepo(localHasRef ? repoRoot : SSOT_REPO_URL, source.ref, dest);
-      const scriptsDir = join(dest, "skills", "ssot", "scripts");
-      ensureScriptsPrepared(bunBin, scriptsDir, sha.slice(0, 7));
+      const cliDir = join(dest, "cli");
+      ensureCliPrepared(bunBin, cliDir, sha.slice(0, 7));
       return {
         resolved: `commit:${sha.slice(0, 7)}`,
-        launcher: [bunBin, join(scriptsDir, "ssot.ts")],
+        launcher: [bunBin, join(cliDir, "ssot.ts")],
       };
     }
     case "release": {

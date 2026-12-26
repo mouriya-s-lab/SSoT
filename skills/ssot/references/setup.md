@@ -1,6 +1,6 @@
 # SSoT 安装与环境配置
 
-当 `ssot` 不在 PATH 上时，运行一次 `sh ~/.agents/skills/ssot/scripts/install.sh`（路径换成本 skill 实际所在位置）：它下载预编译的 `ssot`，再运行 `ssot setup` 下载配套程序。命令报告某个配套程序尚未安装时，运行 `ssot setup`。若安装提示平台不受支持，或 `ssot` 未出现在 PATH 上，请按本文档排查。
+当 `ssot` 不在 PATH 上时，运行一次仓库根 `install.sh`（或 `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`）：它下载预编译的 `ssot`，再运行 `ssot setup` 下载配套程序。命令报告某个配套程序尚未安装时，运行 `ssot setup`。若安装提示平台不受支持，或 `ssot` 未出现在 PATH 上，请按本文档排查。
 
 ## SETUP-1 前置依赖
 

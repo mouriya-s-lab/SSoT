@@ -1,13 +1,13 @@
 # CLAUDE.md — SSoT Skill 文本与手册规范
 
-本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 19 份 `SKILL.md`、8 份参考与补充手册及 4 份隔离子代理定义（共 31 份受管手册）均受静态手册编译器 [manuals.ts](skills/ssot/tests/cases/manuals.ts) 强制校验。
+本仓库的 `skills/` 采用美国航司地勤操作手册（GOM / ATA / ASD-STE100）标准维护。全量 19 份 `SKILL.md`、8 份参考与补充手册及 4 份隔离子代理定义（共 31 份受管手册）均受静态手册编译器 [manuals.ts](tests/cases/manuals.ts) 强制校验。
 
 > [!WARNING]
 > **编辑 `skills/` 前必须遵守的四条硬红线：**
 > 1. 严禁把 `SKILL.md` 写成方法论散文、设计讨论或 CLI 全量 man-page；必须按第 1 节分册落位。
-> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `skills/ssot/scripts/src/help.ts`（`ssot --help` 输出）；69 项诊断 ID、11 类视图/页面 ID、`explain.jargon` 防火墙及注释解析以 `skills/ssot/scripts/src/` 为准。
+> 2. 严禁脱离源码写手册：CLI 用法、选项、退出码与信号行为只写在 `cli/src/help.ts`（`ssot --help` 输出）；69 项诊断 ID、11 类视图/页面 ID、`explain.jargon` 防火墙及注释解析以 `cli/src/` 为准。
 > 3. 严禁在手册中暴露工具源码内部标识符（如 `opaqueEncoding`、`structReads`、`projectAccess`、`separateConnectedComponents`），严禁自封唯一入口声明，严禁留新旧对照或变更记录。
-> 4. 严禁在 `bun skills/ssot/tests/run.ts --only manuals` 失败的情况下提交或推送对 `skills/` 的改动。
+> 4. 严禁在 `bun tests/run.ts --only manuals` 失败的情况下提交或推送对 `skills/` 的改动。
 
 ---
 
@@ -118,8 +118,8 @@
 ## 5. 代码同步与大型修订流程
 
 1. **工具代码改动必须同步手册**：
-   - 增删改 `skills/ssot/scripts/src/diag.ts` 中的 `RULES`（69 项）时，必须同步更新 `cli-reference.md`（`CLI-4`，`manuals.ts` 自动拦截漏项）；报错原文没讲清判断方法时才另写入对应载体或工卡。
-   - 增删改 CLI 选项、退出码或信号行为时，只改 `skills/ssot/scripts/src/help.ts` 的帮助文本，手册不复写。
+   - 增删改 `cli/src/diag.ts` 中的 `RULES`（69 项）时，必须同步更新 `cli-reference.md`（`CLI-4`，`manuals.ts` 自动拦截漏项）；报错原文没讲清判断方法时才另写入对应载体或工卡。
+   - 增删改 CLI 选项、退出码或信号行为时，只改 `cli/src/help.ts` 的帮助文本，手册不复写。
    - 增删 CLI 子命令（含 `ssot diff`）或 11 类视图/页面 ID 时，同步更新 `help.ts`、`ORCH-3`、`glossary.md`（`GLOS-2`）与受影响工卡（`manuals.ts` 按 `help.ts` 命令清单拦截漏项）。
    - 增删 `skills/ssot*` 目录、`references/*.md` 或 `agents/*.md` 时，同步更新 `manuals.ts` 的 `REGISTRY`、`READING_PATHS` 与 `ORCH-1`/`ORCH-5`。
 2. **出站防火墙与两层洁净边界对齐**：
@@ -135,15 +135,15 @@
 
 ```sh
 # 1. 全量或局部运行静态手册编译器（支持 --wave 1|2|3 或 --files <路径1,路径2>）
-bun skills/ssot/tests/cases/manuals.ts
+bun tests/cases/manuals.ts
 
 # 2. 通过正式测试入口跑通手册夹具（涉及 CLI/规则改动时一并跑相关夹具）
-bun skills/ssot/tests/run.ts --only manuals
+bun tests/run.ts --only manuals
 ```
 
 ### 提交前检查单
 
-- [ ] `bun skills/ssot/tests/run.ts --only manuals` 全部通过且退出码为 `0`
+- [ ] `bun tests/run.ts --only manuals` 全部通过且退出码为 `0`
 - [ ] 新增/修改的每条规则仅落在一个分册，无跨册复制与语义矛盾
 - [ ] 手册未复写 `ssot --help` 的用法、选项、退出码与信号细则；69 项诊断与 11 类视图/页面 ID 与源码一致
 - [ ] 无源码内部符号泄漏、无中文伪译/水电工隐喻、无旧式 `第X节` 锚点、无自封唯一入口声明，且 `explain.outbound-isolation` 全部通过

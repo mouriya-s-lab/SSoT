@@ -8,7 +8,7 @@
 npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
 ```
 
-安装后在 macOS arm64、Linux x64 或 Linux arm64 上运行一次 `sh ~/.agents/skills/ssot/scripts/install.sh`。它把预编译的 `ssot` 程序（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，再运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；不需要 Bun、Node 或 Java。更新 skill 后重新运行 `install.sh`。环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+安装后在 macOS arm64、Linux x64 或 Linux arm64 上运行一次仓库根 `install.sh`（或 `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`）。它把预编译的 `ssot` 程序（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，再运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；不需要 Bun、Node 或 Java。更新 skill 后重新运行 `install.sh`。环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
 
 `ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 

@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
-import { replaceFile } from "./files";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type ItfValue =
@@ -22,7 +21,21 @@ export interface ItfTrace {
   readonly file: string;
   readonly status: string | null;
   readonly states: readonly ItfState[];
-  readonly raw?: Record<string, unknown>;
+}
+
+export interface RawTrace {
+  readonly "#meta"?: Readonly<Record<string, unknown>>;
+  readonly states: readonly Readonly<Record<string, unknown>>[];
+}
+
+export interface SpooledTrace {
+  readonly stored: string;
+  readonly status: "ok" | "violation";
+  readonly actions: readonly (string | null)[];
+}
+
+export interface StoredTrace extends SpooledTrace {
+  readonly file: string;
 }
 
 export function parseItf(raw: unknown): ItfValue {
@@ -71,38 +84,35 @@ export function parseItf(raw: unknown): ItfValue {
   return { t: "rec", fields };
 }
 
-export function traceFromRaw(file: string, raw: { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] }, statusOverride?: string | null): ItfTrace {
-  const status = statusOverride !== undefined ? statusOverride : (typeof raw["#meta"]?.status === "string" ? raw["#meta"].status : null);
-  const annotated = status !== null ? { ...raw, "#meta": { ...(raw["#meta"] ?? {}), status } } : raw;
+export function actionOf(state: Readonly<Record<string, unknown>>): string | null {
+  const action = state["mbt::actionTaken"];
+  return typeof action === "string" ? action : null;
+}
+
+function traceFromRaw(file: string, raw: RawTrace): ItfTrace {
   const rawStates = raw.states;
   const states = new Array<ItfState>(rawStates.length);
   for (let i = 0; i < rawStates.length; i++) {
     const s = rawStates[i]!;
     const vars = new Map<string, ItfValue>();
-    let action: string | null = null;
     for (const k in s) {
-      if (k === "#meta" || k === "mbt::nondetPicks") continue;
-      const v = s[k];
-      if (k === "mbt::actionTaken") action = typeof v === "string" ? v : null;
-      else vars.set(k, parseItf(v));
+      if (k === "#meta" || k === "mbt::nondetPicks" || k === "mbt::actionTaken") continue;
+      vars.set(k, parseItf(s[k]));
     }
-    states[i] = { vars, action };
+    states[i] = { vars, action: actionOf(s) };
   }
-  return {
-    file,
-    status,
-    raw: annotated,
-    states,
-  };
+  return { file, status: typeof raw["#meta"]?.status === "string" ? raw["#meta"].status : null, states };
 }
 
-export function materializeTrace(trace: ItfTrace): void {
-  if (trace.raw === undefined) return;
+export function materializeTrace(trace: StoredTrace): void {
   mkdirSync(dirname(trace.file), { recursive: true });
-  replaceFile(trace.file, JSON.stringify(trace.raw));
+  copyFileSync(trace.stored, trace.file);
 }
 
-export async function readTrace(file: string): Promise<ItfTrace> {
-  const raw = JSON.parse(readFileSync(file, "utf8")) as { "#meta"?: Record<string, unknown>; states: Record<string, unknown>[] };
-  return traceFromRaw(file, raw);
+export function loadTrace(trace: StoredTrace): ItfTrace {
+  return traceFromRaw(trace.file, JSON.parse(readFileSync(trace.stored, "utf8")) as RawTrace);
+}
+
+export function* loadTraces(traces: Iterable<StoredTrace>): Generator<ItfTrace> {
+  for (const trace of traces) yield loadTrace(trace);
 }

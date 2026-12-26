@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { replaceFile } from "./files";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4Result, type C4View, type Structure, c4Files, compileLikeC4 } from "./compile/likec4";
-import { type QuintCompile, type QuintModule, type VirtualStage, compileBehavior, compiledIrOf } from "./compile/quint";
+import { type QuintCompile, type QuintModule, type TraceSpool, type VirtualStage, compileBehavior, compiledIrOf, withTraceSpool } from "./compile/quint";
+import { loadTrace, loadTraces } from "./itf";
 import { type VdmModule, type VdmProject, compileVdm, proofQuestions } from "./compile/vdm";
 import { type BlockedModule, admit, blockedRules } from "./explore/gate";
 import { type ExampleModule, type Explored, type ProofObligation, blockedObligation, checkObligations, contractExamples, obligationStatus, samplePredicates } from "./explore/vdm";
@@ -26,7 +27,7 @@ import { type Drill, isReference } from "./render/drill";
 import { type QuintGlossary, type VdmGlossary, extractQuintGlossary, extractVdmGlossary, traceQuoteScope } from "./render/labels";
 import { type PoSummaryStatus, projectC4Scene, projectLayersScene } from "./render/scene";
 import { type ExamplesDiagram, projectExamples } from "./render/examples";
-import { type TraceDiagram, type VariantNames, projectTrace } from "./render/trace";
+import { type TraceDiagram, type VariantNames, projectTrace, traceFlow } from "./render/trace";
 import { type WorkbenchWiringInput, buildWorkbenchModel, homeViewOf, renderOrder } from "./render/workbench-model";
 import { SIMULATION, coverWitnesses, probeConjuncts, runBehavior } from "./behavior";
 import { type Participant, projectParticipants } from "./participants";
@@ -358,7 +359,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
   const owner = elementOfModule(s);
-  return withLazyTempDir("/tmp/ssot-site-", async (lazy) => {
+  return withTraceSpool((spool) => withLazyTempDir("/tmp/ssot-site-", async (lazy) => {
     const stage = lazy.path;
     const behavior = join(stage, "behavior"), work = join(stage, "work");
     const layered = await compileLayers(root, s, owner, stage);
@@ -387,7 +388,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       if (participants.kind === "invalid") {
         return { module, ir, diagram, properties, participants: [], traces: [], simulated: false, falsifiedSafety: [], reachedTargets: new Set(), diagnostics: participants.diagnostics };
       }
-      const traces = await simulate(locale, join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants, layered.virtual);
+      const traces = await simulate(spool, locale, join(behavior, `${module.name}.qnt`), work, module, ir, diagram, properties, participants.participants, params, variants, layered.virtual);
       return { module, ir, diagram, properties, participants: participants.participants, simulated: true, ...traces };
     }));
     for (const item of simulated) {
@@ -606,10 +607,11 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       }
     }
     return { kind: "discard", value: { kind: "ok", diagrams, diagnostics, skipReasons: layered.skipReasons, workbench, explainCoverage: guide.coverage } };
-  });
+  }));
 }
 
 async function simulate(
+  spool: TraceSpool,
   locale: Locale,
   file: string,
   work: string,
@@ -631,30 +633,34 @@ async function simulate(
   const runVars = new Set(participants.flatMap((p) => p.run === null ? [] : [p.run]));
   const columnsOf = (names: readonly string[]): string[] => propertyColumns(ir, module.name, names).filter((c) => !runVars.has(c) && c !== callVar && !c.startsWith(`${callVar}.`));
   const [run, cover] = await Promise.all([
-    runBehavior(file, module.name, callVar, work, SIMULATION, (path) => path, () => global, module.stage, virtual),
-    coverWitnesses(file, module, work, { samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5, virtual }),
+    runBehavior(file, module.name, callVar, work, { ...SIMULATION, spool }, (path) => path, () => global, module.stage, virtual),
+    coverWitnesses(file, module, work, { spool, samples: SIMULATION.samples * 10, steps: SIMULATION.steps, seed: SIMULATION.seed, deadlineMs: SIMULATION.deadlineMs, callModules: null, nTraces: 5, virtual }),
   ]);
-  const base = { locale, module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed, corpus: [...run.traces, ...cover.traces] };
   const traces: TraceDiagram[] = [];
   const falsifiedSafety: string[] = [];
-  const violation = run.violation ?? cover.violation;
-  if (violation !== null) {
+  const reachedTargets = new Set<string>();
+  const diagnostics = [...run.diagnostics, ...cover.diagnostics];
+  const violated = run.violation ?? cover.violation;
+  if (violated === null && cover.reached.size === 0) return { traces, falsifiedSafety, reachedTargets, diagnostics };
+  const context = { locale, module: module.name, participants, composition, params, variants, callVar, seed: SIMULATION.seed };
+  const base = { ...context, flow: traceFlow(context, loadTraces([...run.traces, ...cover.traces])) };
+  if (violated !== null) {
+    const violation = loadTrace(violated);
     const conjuncts = properties.conjuncts;
-    const held = conjuncts.length === 0 ? [] : await probeConjuncts(dirname(file), module, violation.states.at(-1)!, conjuncts.map((c) => c.name), virtual?.materialize);
+    const held = conjuncts.length === 0 ? [] : await probeConjuncts(spool, dirname(file), module, violation.states.at(-1)!, conjuncts.map((c) => c.name), virtual?.materialize);
     const falsified = conjuncts.filter((_, i) => held[i] === false);
     const shown = falsified.length > 0 ? falsified : properties.safety === null ? [] : [{ name: "safety", comment: properties.safety.comment }];
     for (const s of shown) falsifiedSafety.push(s.name);
     traces.push(projectTrace({ ...base, target: { kind: "violation", falsified: shown.map((c) => ({ name: c.name, comment: c.comment })) }, columns: columnsOf(shown.map((c) => c.name)), trace: violation }));
   }
-  const reachedTargets = new Set<string>();
   for (const target of properties.targets) {
     const reached = cover.reached.get(target.name);
     if (reached !== undefined) {
       reachedTargets.add(target.name);
-      traces.push(projectTrace({ ...base, target: { kind: "witness", name: target.name, comment: target.comment }, columns: columnsOf([target.name]), trace: reached.trace }));
+      traces.push(projectTrace({ ...base, target: { kind: "witness", name: target.name, comment: target.comment }, columns: columnsOf([target.name]), trace: loadTrace(reached.trace) }));
     }
   }
-  return { traces, falsifiedSafety, reachedTargets, diagnostics: [...run.diagnostics, ...cover.diagnostics] };
+  return { traces, falsifiedSafety, reachedTargets, diagnostics };
 }
 
 class Links {

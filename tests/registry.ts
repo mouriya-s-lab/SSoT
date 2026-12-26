@@ -56,6 +56,7 @@ import { surfaceCases } from "./cases/changes-surface";
 import { patchCases } from "./cases/patch";
 import { nativeReaderCases } from "./cases/native-reader";
 import { verifyManuals } from "./cases/manuals";
+import { verifyInstaller } from "./cases/installer";
 import { verifyLocaleUtf8 } from "./cases/locale";
 import { verifyEnglishPage } from "./cases/english";
 import { verifyTraceStory } from "./cases/trace-story";
@@ -742,6 +743,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "manuals",
       run: async (): Promise<Outcome> =>
         settled("manuals", await verifyManuals(), (checks) => `${checks} 项 SSoT 手册结构、术语、排版与源码规则对齐断言通过`),
+    },
+    {
+      id: "installer",
+      run: async (): Promise<Outcome> =>
+        settled("installer", await verifyInstaller(), (checks) => `${checks} 项零参数安装器（package.json 契约、无参 npx、管道 install.sh、独立 ssot setup、残留清理、多 Agent 链接、参数拒绝与 PATH shadowing）断言通过`),
     },
     ...surfaceCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
     ...patchCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),

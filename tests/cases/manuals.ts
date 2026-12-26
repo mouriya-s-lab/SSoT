@@ -121,7 +121,7 @@ const ENGLISH_CJK_EXEMPT_RELS = new Set<string>([
 ]);
 const CLI_COMMANDS: readonly string[] = Array.from(new Set<string>([...HELP_TOPICS, "diff"]));
 
-const BASE_REGISTRY_RAW: readonly Omit<BaseManualSpec, "relPath"> & { readonly path: string }[] = [
+const BASE_REGISTRY_RAW: readonly (Omit<BaseManualSpec, "relPath"> & { readonly path: string })[] = [
   {
     path: "skills/ssot/SKILL.md",
     wave: 1,

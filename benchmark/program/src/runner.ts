@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { availableParallelism, cpus, homedir, loadavg, tmpdir, totalmem } from "node:os";
@@ -70,6 +71,8 @@ interface PreparedTarget {
   readonly resolved: string;
   readonly launcher: readonly string[];
   readonly homeDir: string;
+  readonly buildMs?: number;
+  readonly binaryMB?: number;
   readonly setupError: string | null;
 }
 
@@ -259,7 +262,12 @@ function resolveLauncher(
   source: TargetSource,
   workDir: string,
   repoRoot: string,
-): { readonly resolved: string; readonly launcher: readonly string[] } {
+): {
+  readonly resolved: string;
+  readonly launcher: readonly string[];
+  readonly buildMs?: number;
+  readonly binaryMB?: number;
+} {
   const bunBin = findExecutableOnPath("bun") ?? process.execPath;
   switch (source.kind) {
     case "bun-local": {
@@ -271,18 +279,56 @@ function resolveLauncher(
         launcher: [bunBin, source.entry],
       };
     }
-    case "program":
+    case "bun-aot": {
+      const sha = runSync(["git", "-C", repoRoot, "rev-parse", "--short", "HEAD"]);
+      const tag = sha.code === 0 ? sha.stdout.trim() : "local";
+      const cliDir = resolve(source.entry, "..");
+      const modeLabel = source.trim ? "bun-aot-trim" : "bun-aot";
+      ensureCliPrepared(bunBin, cliDir, `${modeLabel}:${tag}`);
+      const outBin = join(workDir, "bin", name);
+      mkdirSync(resolve(outBin, ".."), { recursive: true });
+      const compileArgs = [
+        bunBin,
+        "build",
+        "--compile",
+        "--aot",
+        ...(source.trim ? ["--trim"] : []),
+        `--outfile=${outBin}`,
+        source.entry,
+      ];
+      const began = performance.now();
+      const buildRes = runSync(compileArgs, process.env, cliDir);
+      const buildMs = Math.round(performance.now() - began);
+      if (buildRes.code !== 0) {
+        throw new Error(
+          `${modeLabel} 编译失败（exit ${buildRes.code}）：${`${buildRes.stdout}\n${buildRes.stderr}`.trim().slice(-600)}`,
+        );
+      }
+      const binaryMB = Number((statSync(outBin).size / 2 ** 20).toFixed(1));
       return {
-        resolved: `program:${source.path}`,
-        launcher: [source.path],
+        resolved: `${modeLabel}:${tag} (build ${(buildMs / 1000).toFixed(2)}s, ${binaryMB} MB)`,
+        launcher: [outBin],
+        buildMs,
+        binaryMB,
       };
+    }
+    case "program": {
+      const binaryMB = Number((statSync(source.path).size / 2 ** 20).toFixed(1));
+      return {
+        resolved: `program:${source.path} (${binaryMB} MB)`,
+        launcher: [source.path],
+        binaryMB,
+      };
+    }
     case "commit": {
       const dest = join(workDir, "src", name);
       const localHasRef =
         existsSync(join(repoRoot, ".git")) &&
         runSync(["git", "-C", repoRoot, "rev-parse", "--verify", "--quiet", `${source.ref}^{commit}`]).code === 0;
       const sha = checkoutRepo(localHasRef ? repoRoot : SSOT_REPO_URL, source.ref, dest);
-      const cliDir = join(dest, "cli");
+      const cliDir = existsSync(join(dest, "cli", "ssot.ts"))
+        ? join(dest, "cli")
+        : join(dest, "skills", "ssot", "scripts");
       ensureCliPrepared(bunBin, cliDir, sha.slice(0, 7));
       return {
         resolved: `commit:${sha.slice(0, 7)}`,
@@ -292,9 +338,11 @@ function resolveLauncher(
     case "release": {
       const binPath = join(workDir, "bin", name);
       const label = downloadReleaseBinary(source.tag, binPath);
+      const binaryMB = Number((statSync(binPath).size / 2 ** 20).toFixed(1));
       return {
-        resolved: `release:${label}`,
+        resolved: `release:${label} (${binaryMB} MB)`,
         launcher: [binPath],
+        binaryMB,
       };
     }
     default:
@@ -312,10 +360,14 @@ function prepareTargets(
     mkdirSync(homeDir, { recursive: true });
     let resolved = "";
     let launcher: readonly string[] = [];
+    let buildMs: number | undefined;
+    let binaryMB: number | undefined;
     try {
       const res = resolveLauncher(spec.name, spec.source, workDir, repoRoot);
       resolved = res.resolved;
       launcher = res.launcher;
+      buildMs = res.buildMs;
+      binaryMB = res.binaryMB;
     } catch (error) {
       return {
         spec,
@@ -330,7 +382,7 @@ function prepareTargets(
     const ssotDataDir = join(env.XDG_DATA_HOME!, "ssot");
     if (config.useLocalTools && existsSync(ssotDataDir)) {
       say(`${spec.name}：${resolved}（复用本机配套工具 ${ssotDataDir}）`);
-      return { spec, resolved, launcher, homeDir, setupError: null };
+      return { spec, resolved, launcher, homeDir, buildMs, binaryMB, setupError: null };
     }
 
     const setupRes = runSync([...launcher, "setup"], env);
@@ -340,11 +392,13 @@ function prepareTargets(
         resolved,
         launcher,
         homeDir,
+        buildMs,
+        binaryMB,
         setupError: `setup 以 ${setupRes.code} 退出：${`${setupRes.stdout}${setupRes.stderr}`.trim().slice(-600)}`,
       };
     }
     say(`${spec.name}：${resolved} 已就绪`);
-    return { spec, resolved, launcher, homeDir, setupError: null };
+    return { spec, resolved, launcher, homeDir, buildMs, binaryMB, setupError: null };
   });
 }
 
@@ -972,6 +1026,7 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
   const lines: string[] = [
     `${m.platform} ${m.arch}${m.translated ? "（转译）" : ""}，${m.processor}，${m.threads} 线程，${m.memoryGB} GB 内存，测前负载 ${m.loadBefore[0]}，测后负载 ${m.loadAfter[0]}`,
     `缓存：${report.cacheEnabled ? "开启" : "关闭（SSOT_NO_CACHE=1）"}`,
+    `目标：${report.targets.map((t) => `${t.name}=${t.resolved}`).join(" | ")}`,
     "",
     "### 耗时与内存（平均 / 峰值 / 释放速度）",
     "",
@@ -1026,24 +1081,27 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
     }
   }
 
-  if (report.targets.length === 2) {
-    const firstTargetName = report.targets[0]!.name;
-    const secondTargetName = report.targets[1]!.name;
+  if (report.targets.length >= 2) {
+    const baselineName = report.targets[0]!.name;
+    const challengers = report.targets.slice(1).map((t) => t.name);
     lines.push("");
-    lines.push(`### 比值对比（\`${secondTargetName}\` / \`${firstTargetName}\`，耗时与内存小于 1 更优，IPC 大于 1 更高）`);
+    lines.push(`### 比值对比（各目标相对基线 \`${baselineName}\`，耗时与内存小于 1 更优，IPC 大于 1 更高）`);
     lines.push("");
-    lines.push("| 数据集 | 命令 | 墙钟中位比 | CPU 中位比 | 主进程平均内存比 | 整树平均内存比 | 整树峰值内存比 | IPC 比 | 一致性 |");
-    lines.push("|---|---|---:|---:|---:|---:|---:|---:|---|");
+    lines.push("| 数据集 | 命令 | 对比 | 墙钟中位比 | CPU 中位比 | 主进程平均内存比 | 整树平均内存比 | 整树峰值内存比 | IPC 比 | 一致性 |");
+    lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---|");
     for (const group of report.groups) {
-      const a = group.results.find((r) => r.target === firstTargetName);
-      const b = group.results.find((r) => r.target === secondTargetName);
-      if (a?.kind !== "measured" || b?.kind !== "measured") continue;
+      const base = group.results.find((r) => r.target === baselineName);
+      if (base?.kind !== "measured") continue;
       const ratio = (x: number | null, y: number | null): string =>
         x !== null && y !== null && y > 0 ? `${(x / y).toFixed(2)}x` : "—";
       const cons = group.consistency.kind === "consistent" ? "一致" : "不一致";
-      lines.push(
-        `| ${group.dataset} | \`${group.command}\` | ${ratio(b.wallMs.median, a.wallMs.median)} | ${ratio(b.cpuMs, a.cpuMs)} | ${ratio(b.mainAvgMB, a.mainAvgMB)} | ${ratio(b.treeAvgMB, a.treeAvgMB)} | ${ratio(b.treePeakMB, a.treePeakMB)} | ${ratio(b.cpuPerf.ipc, a.cpuPerf.ipc)} | ${cons} |`,
-      );
+      for (const otherName of challengers) {
+        const other = group.results.find((r) => r.target === otherName);
+        if (other?.kind !== "measured") continue;
+        lines.push(
+          `| ${group.dataset} | \`${group.command}\` | \`${otherName}\` / \`${baselineName}\` | ${ratio(other.wallMs.median, base.wallMs.median)} | ${ratio(other.cpuMs, base.cpuMs)} | ${ratio(other.mainAvgMB, base.mainAvgMB)} | ${ratio(other.treeAvgMB, base.treeAvgMB)} | ${ratio(other.treePeakMB, base.treePeakMB)} | ${ratio(other.cpuPerf.ipc, base.cpuPerf.ipc)} | ${cons} |`,
+        );
+      }
     }
   }
 
@@ -1116,7 +1174,12 @@ export async function runBenchmark(
         source: d.source,
         precisifications: d.precisifications,
       })),
-      targets: targets.map((t) => ({ name: t.spec.name, resolved: t.resolved })),
+      targets: targets.map((t) => ({
+        name: t.spec.name,
+        resolved: t.resolved,
+        ...(t.buildMs !== undefined ? { buildMs: t.buildMs } : {}),
+        ...(t.binaryMB !== undefined ? { binaryMB: t.binaryMB } : {}),
+      })),
       groups,
     };
 

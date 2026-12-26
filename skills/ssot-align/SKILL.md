@@ -1,83 +1,83 @@
 ---
 name: ssot-align
-description: "已有 SSoT 设计目录按现行规范与工具对齐升级时使用：只看设计产物本身、不查 SSoT 历史也不读业务代码，先判 upstream compile gating 与 blocking error diagnostics，再做 6-dimension conformance audit，输出 top-down DAG 切片任务单、全量 context-isolated review 闭环与待拍板项；只报告不改文件。与三大载体手册同读，先读 ssot。"
+description: "Align an existing SSoT design to current manuals and CLI using current design files only (no SSoT history or code): assess upstream compile gating, run 6-dimension conformance audit, emit DAG wave orders; read-only. Read ssot and all three carrier manuals first."
 hide: true
 ---
 
-# ssot-align：已有 SSoT 产物的现行规范对齐
+# ssot-align: Current-Standard Alignment for SSoT Designs
 
 > [!WARNING]
-> 唯一依据是 `<design>` 现存产物对照当前手册与 `ssot` 工具。严禁读取或参考 SSoT 自身 git 历史、版本日志或旧版假设，严禁读业务代码与旧非 SSoT 文档。
+> Evaluate `<design>` solely from current artifacts against current manuals and `ssot`. Never read SSoT's git history, changelogs, or old assumptions, and never read production code or non-SSoT docs.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `<design>`；可选局部范围（默认全设计） |
-| Read | `<design>/` 全部产物；三载体手册与参考手册 |
-| Write | 无 |
-| Run | `ssot check <design>`、`ssot explain check <design> --json`（只读）、`ssot render <design>`；对齐前后 `git rev-parse HEAD` 与 `ssot changes --base` |
-| Output | 见 `ALN-5` |
-| Escalate | `vagueness` 被写死或压平、需求与载体矛盾且无出处：交用户；需重判落点：交 `ssot-judge` |
+| Input | `<design>`; optional local scope (default: full design) |
+| Read | All files under `<design>/`; all 3 carrier manuals & reference manuals |
+| Write | None |
+| Run | `ssot check <design>`, `ssot explain check <design> --json` (read-only), `ssot render <design>`; `git rev-parse HEAD` & `ssot changes --base` before/after |
+| Output | See `ALN-5` |
+| Escalate | Flattened/hard-coded `vagueness` or ungrounded requirement-carrier conflict: user; placement re-check: `ssot-judge` |
 
-## ALN-1 盘点与 `upstream compile gating`
+## ALN-1 Inventory & `upstream compile gating`
 
-1. `git rev-parse HEAD` 记下对齐起点。
-2. 列出全部 `@<precisification>` 文件，以及不属于现行布局（`requirements.md`、`structure/`、`theory/`、`contract/`、`behavior/`、`.gen/`、`explain/`、`diff/`）的遗留文件。
-3. 设充足的 `--deadline` 运行 `ssot check`，并运行只读 `ssot explain check`。退 `3` 时调大 `--deadline` 重跑，不视作零错误。
-4. 存在阻断下游的 error（`precisification.*`、上层 `compile.*`、`struct.*`、`theory.module`、`contract.module`、`gen.stale`）时，跳过 `ssot render`（它不检验 `.gen/`，不能代替 `check`），只输出波次 1，波次 2 仅列预检发现；波次 1 清零后重跑本卡。只对齐局部范围时，受查层均已完整编译、模拟与回放即可继续。
-5. 没有阻断时可运行 `ssot render` 核对 C4 视图是否导出完整，预留足够超时并清理临时输出。
+1. Record baseline commit via `git rev-parse HEAD`.
+2. List all `@<precisification>` files and any stray files outside current layout (`requirements.md`, `structure/`, `theory/`, `contract/`, `behavior/`, `.gen/`, `explain/`, `diff/`).
+3. Run `ssot check` with generous `--deadline` and read-only `ssot explain check`. IF exit `3`, raise `--deadline` and rerun; never treat exit `3` as clean.
+4. IF upstream errors block downstream (`precisification.*`, upper `compile.*`, `struct.*`, `theory.module`, `contract.module`, `gen.stale`), skip `ssot render` (ignores `.gen/`, cannot replace `check`), output Wave 1 only with preliminary Wave 2 notes, and re-enter after Wave 1 clears. For local scope, proceed if audited layers compile, simulate, and replay cleanly.
+5. When unblocked, run `ssot render` with sufficient timeout to verify C4 export completeness, then clean temp output.
 
-波次 1 按以下次序派发，归属查 `CLI-4`：`precisification.*` → `compile.c4` 与 `struct.*` → `.gen/structure*` 的 `gen.stale` → 理论层 error → 契约层 error → `.gen/contract*` 的 `gen.stale` → 行为层 error → 需求 error。
+Wave 1 dispatch order (ownership in `CLI-4`): `precisification.*` → `compile.c4` & `struct.*` → `.gen/structure*` `gen.stale` → theory errors → contract errors → `.gen/contract*` `gen.stale` → behavior errors → requirement errors.
 
 ## ALN-2 `6-dimension conformance audit`
 
-无阻断后，逐维检查工具未必报 `error` 的规范漂移：
+Once unblocked, audit norm drift the CLI may not flag as `error`:
 
-| 维度 | 检查要点 | 归属 |
+| Dimension | Audit Focus | Owner |
 |---|---|---|
-| 1. 需求归属 | `requirement.allocation`、`hint.requirement-unallocated`；`.c4` 是否偷写 `REQ-*`；锚点是否滥贴 | `ssot-requirement` + 对应写作 skill |
-| 2. 跨层去重 | 比对 `.gen/contract*.qnt` 已生成的 `pure def`/`pure val`/`FnGraph_<fn>` 与行为模块手写定义，找出手写副本；`gen.function` 逐条定为改 VDM 使其可 lower、改用 `FnGraph_<fn>` 或保留 | `ssot-write-behavior`；必要时理论/契约写作 skill |
-| 3. 层级与过度建模 | 假 C4 元素或 `#theory`；过度拆分的 `component`；未过准入的模块；理论层混入单业务定义；操作收 `fudge factor`；`state` 或行为 `var` 藏进度字段 | `ssot-judge` 或对应写作 skill |
-| 4. `specification determinacy` | `spec.loose`、隐式定义、`token`、`is not yet specified`、无出处显式体与每步 `nondet` 是否写对；变体是否完整且仅在模糊点不同 | 对应写作 skill；疑似压平或判不出是否已选定的交用户 |
-| 5. 工具查不出的红线 | `ext wr` 在各 `or` 分支漏约束；`safety` 合取项缺 `val witness*`；显式函数缺期望规格注释或与体矛盾 | 对应写作 skill |
-| 6. 头指令与呈现 | `@title`/`@hazard`/`@contracts` 头指令、`epoch_<id>`；源码混入外行导读；`explain/` 新鲜度、`explain.jargon` 与 `REQ-*` 链接缺口 | 头指令交写作 skill；`explain/` 留到 `ALN-4` |
+| 1. Requirements | `requirement.allocation`, `hint.requirement-unallocated`; `REQ-*` leaked in `.c4`; abused anchors | `ssot-requirement` + write skill |
+| 2. Cross-layer dedup | Diff `.gen/contract*.qnt` `pure def`/`pure val`/`FnGraph_<fn>` vs handwritten behavior copies; triage each `gen.function` (make lowerable, use `FnGraph_<fn>`, or keep) | `ssot-write-behavior`; theory/contract write skill if needed |
+| 3. Layering & overmodeling | Fake C4 elements/`#theory`; over-split `component`s; unadmitted modules; single-business items in theory; `fudge factor` ops; progress fields in `state`/behavior `var`s | `ssot-judge` or write skill |
+| 4. `specification determinacy` | Proper `spec.loose`, implicit defs, `token`, `is not yet specified`, ungrounded explicit bodies, per-step `nondet`; complete variants differing only at ambiguity | Write skill; user if flattened or choice unclear |
+| 5. Unchecked rules | `ext wr` unconstrained in an `or` branch; `safety` conjuncts missing `val witness*`; explicit functions missing or contradicting expected-spec comments | Write skill |
+| 6. Directives & presentation | `@title`/`@hazard`/`@contracts`, `epoch_<id>`; lay prose in formal sources; `explain/` freshness, `explain.jargon`, missing `REQ-*` links | Directives: write skill; `explain/`: `ALN-4` |
 
-## ALN-3 波次 2 排序
+## ALN-3 Wave 2 Ordering
 
-- 次序：结构与部署 → 需求片段 → 理论 → 契约 → `ssot gen` → 行为。拆合元素、去 `#contract` 或改变归属的项，先交 `ssot-judge`。
-- 上游零 `error` 后再启动依赖它的下游。
-- `reason` 只写精确位置、违背的规则与来源依据。
-- 陈旧 `.gen/*@*` 由 `ssot gen` 清理；混入的非 SSoT 旧文档单列清单交用户确认移出。
+- Order: structure & deploy → requirement excerpts → theory → contract → `ssot gen` → behavior. Route splits/merges, `#contract` removals, and ownership shifts via `ssot-judge` first.
+- Require zero upstream `error`s before launching dependent slices.
+- In `reason`, cite only exact location, violated rule, and factual source.
+- Let `ssot gen` prune stale `.gen/*@*`; list stray non-SSoT docs for user confirmation before removal.
 
-## ALN-4 收口
+## ALN-4 Closure
 
-1. 运行 `ssot changes <design> --base <对齐起点>`。对齐改动应以 `equivalent`、`sampled-equivalent` 或预期 `refinement` 为主；出现非预期 `weakening`、`incomparable`、`breaking`、`inconclusive` 或 `removed` 时先核查是否误改规格。
-2. 无论本次是否修改，对全部视图与模块逐切片派发 `ssot:reviewer`；`blocker` 接回对应写作 skill 或 `ssot-judge` 后复检，直至零 `blocker`。
-3. 提交后按 `ORCH-4` 同步呈现。
+1. Run `ssot changes <design> --base <start-rev>`. Deltas should be `equivalent`, `sampled-equivalent`, or intended `refinement`; audit unexpected `weakening`, `incomparable`, `breaking`, `inconclusive`, or `removed`.
+2. Dispatch `ssot:reviewer` across every view and module (changed or not); route `blocker`s to write skills or `ssot-judge` and re-verify until zero `blocker`s remain.
+3. Commit, then sync presentation per `ORCH-4`.
 
-## ALN-5 交付模板
+## ALN-5 Delivery Template
 
-待用户裁决项用业务白话写：讲清真实场景、当前设计的做法与各方案的行为差别，不堆砌标识符、枚举名或行号。
+Write user-decision items in plain business prose: state scenario, current behavior, and option differences without identifiers, enum names, or line numbers.
 
 ```markdown
-### 1. 盘点与阻断状态
-- 起点：`<hash>`；产物：structure=<n> / theory=<n> / contract=<n> / behavior=<n> / 变体=<列表> / 遗留=<列表>
-- `ssot check` 退出码=<…>；被阻断层=<无 / 层与原因>；`explain check`=<fresh/stale/missing/orphaned/jargon>
-- 需先清波次 1 再重入：<是 / 否>
+### 1. Inventory & Gating
+- Start: `<hash>`; Artifacts: structure=<n> / theory=<n> / contract=<n> / behavior=<n> / variants=<list> / legacy=<list>
+- `ssot check` exit=<code>; Blocked=<none / layer & reason>; `explain check`=<fresh/stale/missing/orphaned/jargon>
+- Clear Wave 1 before re-entry: <yes / no>
 
-### 2. 波次 1
-- <无 / 按次序 {skill, target, reason}>
+### 2. Wave 1
+- <none / ordered {skill, target, reason}>
 
-### 3. 波次 2（六维任务单）
-- 执行序：<…>
-- 维度 1..6：<各自 无 / {skill, target, reason}>
-- 转交评审的 info：<按切片归组>
+### 3. Wave 2 (6-Dimension Work Order)
+- Order: <...>
+- Dimensions 1..6: <each: none / {skill, target, reason}>
+- Info routed to review: <by slice>
 
-### 4. 全量评审切片
-- 结构：<视图 id>；理论：<模块>；契约：<fqn>；行为：<模块>
+### 4. Full Review Slices
+- Structure: <view IDs>; Theory: <modules>; Contract: <FQNs>; Behavior: <modules>
 
-### 5. 待同步呈现
-- <missing/stale/orphaned/jargon 数量；需补 REQ-* 链接或重写的模块>
+### 5. Pending Presentation Sync
+- <missing/stale/orphaned/jargon counts; modules needing REQ-* links or rewrites>
 
-### 6. 待用户裁决
-- <无 / 编号 + 业务问题 + 当前行为 + A/B/C 的后果差别>
+### 6. User Decisions
+- <none / ID + business question + current behavior + A/B/C outcome differences>
 ```

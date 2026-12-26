@@ -84,7 +84,7 @@ function readCall(dir: string): EvaluatorCall {
   const input = readFileSync(join(dir, "in"), "utf8");
   const fields = JSON.parse(input) as { readonly parsed: ParsedModel; readonly nruns: number; readonly nsteps: number; readonly stopping_observations: readonly number[] };
   const seeds = [...input.matchAll(/"seed":(\d+)/g)];
-  assert.equal(seeds.length, 1, `求值器输入应只有 1 个 seed，实际 ${seeds.length} 个：${dir}`);
+  assert.equal(seeds.length, 1, `evaluator input should contain exactly 1 seed, got ${seeds.length}: ${dir}`);
   return {
     input,
     outputFile: join(dir, "out"),
@@ -99,7 +99,7 @@ function readCall(dir: string): EvaluatorCall {
 function readTraces(output: string): readonly SampledTrace[] {
   const { bestTraces } = JSON.parse(output) as { readonly bestTraces: readonly { readonly result: boolean; readonly states: FlowTrace }[] };
   const seeds = [...output.matchAll(/"seed":(\d+)/g)];
-  assert.equal(seeds.length, bestTraces.length, `求值器返回 ${bestTraces.length} 条轨迹，却有 ${seeds.length} 个 seed`);
+  assert.equal(seeds.length, bestTraces.length, `evaluator returned ${bestTraces.length} traces, but ${seeds.length} seeds`);
   return bestTraces.map((t, i) => ({ seed: seeds[i]![1]!, violates: !t.result, trace: t.states }));
 }
 
@@ -113,21 +113,21 @@ async function sameSamples(ok: Check, name: string, evaluator: string, checked: 
     return { first: first.call, batches, samples: batches.reduce((sum, b) => sum + b.call.samples, 1 - batches.length) };
   });
   const sizes = chains.map((c) => c.batches.map((b) => b.call.samples).join("+")).join(", ");
-  ok(chains.length === SIMULATION_SHARDS, `${name}：无定向模拟应分成 ${SIMULATION_SHARDS} 条批次链，实际 ${chains.length} 条：${sizes}`);
+  ok(chains.length === SIMULATION_SHARDS, `${name}: undirected simulation should split into ${SIMULATION_SHARDS} batch chains, got ${chains.length}: ${sizes}`);
   const sampled = chains.reduce((sum, c) => sum + c.samples, 0);
   const reported = /^info behavior flow: simulated (\d+) trace\(s\)/m.exec(checked.stdout)?.[1];
-  ok(sampled === SAMPLES && reported === String(SAMPLES), `${name}：各批合计应为 ${SAMPLES} 个采样，实际 ${sampled} 个，check 报告 ${reported} 条：\n${checked.out}`);
+  ok(sampled === SAMPLES && reported === String(SAMPLES), `${name}: batches should total ${SAMPLES} samples, got ${sampled}, check reported ${reported}:\n${checked.out}`);
   for (const chain of chains) {
     const input = chain.first.input.replace(/"nruns":\d+/, `"nruns":${chain.samples}`).replace(/"ntraces":\d+/, `"ntraces":${chain.samples}`);
     const whole = await run([evaluator, "simulate-from-stdin"], { input });
-    assert.equal(whole.code, 0, `${name}：一次采完 ${chain.samples} 个时求值器应以 0 退出：\n${whole.stderr}`);
+    assert.equal(whole.code, 0, `${name}: evaluator should exit 0 when sampling ${chain.samples} at once:\n${whole.stderr}`);
     const [batched, atOnce] = [chain.batches.flatMap((b) => b.traces), readTraces(whole.stdout)].map((traces) => new Set(traces.map((t) => `${t.seed} ${JSON.stringify(t.trace.states)}`)));
     ok(
       batched!.size === chain.samples && batched!.symmetricDifference(atOnce!).size === 0,
-      `${name}：从 seed ${chain.first.seed} 分批采到的轨迹应与一次采完 ${chain.samples} 个相同，实际分批 ${batched!.size} 条、一次 ${atOnce!.size} 条，不同的有 ${batched!.symmetricDifference(atOnce!).size} 条`,
+      `${name}: batched traces from seed ${chain.first.seed} should match single-run ${chain.samples} traces (batched ${batched!.size}, at once ${atOnce!.size}, diff ${batched!.symmetricDifference(atOnce!).size})`,
     );
   }
-  ok(chains.some((c) => c.batches.length > 1), `${name}：${SAMPLES} 个采样应分批模拟，实际每条链的采样数：${sizes}`);
+  ok(chains.some((c) => c.batches.length > 1), `${name}: ${SAMPLES} samples should run in multiple batches, got per-chain batch sizes: ${sizes}`);
 }
 
 export function verifySimulationTraces(): Promise<Verdict> {
@@ -177,15 +177,15 @@ exit $code
     table' = table,
   }
 
-  // 时间
+  // Clock
   pure val participant_clock = Set("doWait")
-  // 下单客户
+  // Customer
 `)
           .replace("doClose(o) }", "doClose(o), doWait }"),
       });
       const load = async (samples: number): Promise<{ readonly largest: number; readonly perSample: number }> => {
         const checked = await check(large, samples);
-        ok(checked.code === 0 && checked.stdout.includes(`info behavior flow: simulated ${samples} trace(s)`), `大状态设计采样 ${samples} 次应通过并报告同样多的轨迹，实际退出 ${checked.code}：\n${checked.out}`);
+        ok(checked.code === 0 && checked.stdout.includes(`info behavior flow: simulated ${samples} trace(s)`), `large-state design sampling ${samples} traces should pass and report the same count, exited ${checked.code}:\n${checked.out}`);
         const undirected = checked.calls.filter((c) => c.stoppingObservations.length === 0);
         const bytes = undirected.map((c) => statSync(c.outputFile).size);
         return { largest: Math.max(...bytes), perSample: bytes.reduce((a, b) => a + b, 0) / undirected.reduce((sum, c) => sum + c.samples, 0) };
@@ -193,54 +193,54 @@ exit $code
       const few = await load(SAMPLES);
       const many = await load(MORE_SAMPLES);
       const bound = few.largest * GROWTH;
-      ok((many.perSample * MORE_SAMPLES) / SIMULATION_SHARDS > bound, `夹具的轨迹应大到一个进程留下 1/${SIMULATION_SHARDS} 的采样就越界：每条 ${Math.round(many.perSample)} 字节，上限 ${Math.round(bound)} 字节`);
-      ok(many.largest <= bound, `采样数从 ${SAMPLES} 提高到 ${MORE_SAMPLES}，单个求值器进程的最大输出不应随之增长：${few.largest} 字节变成 ${many.largest} 字节`);
+      ok((many.perSample * MORE_SAMPLES) / SIMULATION_SHARDS > bound, `fixture trace should be large enough that keeping 1/${SIMULATION_SHARDS} of samples in one process exceeds bound: ${Math.round(many.perSample)} bytes/trace, bound ${Math.round(bound)} bytes`);
+      ok(many.largest <= bound, `raising samples from ${SAMPLES} to ${MORE_SAMPLES} should not grow max single-evaluator output: ${few.largest} bytes became ${many.largest} bytes`);
 
       const family = design("family", { "theory/pricing@ceil.vdmsl": pricing("n + 1"), "theory/pricing@floor.vdmsl": pricing("n") });
       const generated = await runSsot(["gen", family]);
-      ok(generated.code === 0, `ssot gen 应以 0 退出：\n${generated.out}`);
+      ok(generated.code === 0, `ssot gen should exit 0:\n${generated.out}`);
       const both = await check(family, SAMPLES);
       const one = await check(family, SAMPLES, ["--prec", "ceil"]);
-      ok(both.code === 0 && one.code === 0, `两个 precisification 都应通过，实际退出 ${both.code} 与 ${one.code}：\n${both.out}\n${one.out}`);
+      ok(both.code === 0 && one.code === 0, `both precisifications should pass, exited ${both.code} and ${one.code}:\n${both.out}\n${one.out}`);
       const models = new Set(both.calls.filter((c) => c.stoppingObservations.length === 0).map((c) => c.model));
-      ok(models.size === 1, `两个 precisification 的行为模型内容应相同，实际 ${models.size} 种`);
+      ok(models.size === 1, `both precisifications should share identical behavior model content, got ${models.size}`);
       const repeated = [...Map.groupBy(both.calls, (c) => JSON.stringify([c.model, c.seed, c.samples, c.steps, c.stoppingObservations])).values()]
         .filter((calls) => calls.length > 1)
-        .map((calls) => `seed ${calls[0]!.seed}、${calls[0]!.samples} 个采样、停止观察 ${JSON.stringify(calls[0]!.stoppingObservations)} 跑了 ${calls.length} 次`);
-      ok(repeated.length === 0, `内容相同的行为模型只应模拟一次：\n${repeated.join("\n")}`);
+        .map((calls) => `seed ${calls[0]!.seed}, ${calls[0]!.samples} samples, stoppingObservations ${JSON.stringify(calls[0]!.stoppingObservations)} ran ${calls.length} times`);
+      ok(repeated.length === 0, `identical behavior models should only be simulated once:\n${repeated.join("\n")}`);
       const [merged, single] = [both, one].map((c) => c.stdout.split("\n").filter((l) => /^info behavior flow: (?:replayed|outcomes) /.test(l)));
       ok(
         single!.length > 1 && JSON.stringify(merged) === JSON.stringify(single!.map((l) => `${l} [all precisifications]`)),
-        `两个 precisification 的 replay 与结局计数都应等于单独检查 1 个时的计数：\n${merged!.join("\n")}\n${single!.join("\n")}`,
+        `replay and outcome counts across both precisifications should match single-precisification check:\n${merged!.join("\n")}\n${single!.join("\n")}`,
       );
 
-      await sameSamples(ok, "通过的模型", evaluator, one);
+      await sameSamples(ok, "passing model", evaluator, one);
 
       const broken = await check(design("broken", { [FLOW]: flow.replace("val safety = ledger.closed.subseteq(ledger.entries.keys())", "val safety = ledger.closed.size() < 2") }), SAMPLES);
       const stage = broken.retained;
-      ok(broken.code === 1 && stage !== null, `违反 safety 时应以 1 退出并保留轨迹目录，实际退出 ${broken.code}：\n${broken.out}`);
+      ok(broken.code === 1 && stage !== null, `safety violation should exit 1 and retain trace directory, exited ${broken.code}:\n${broken.out}`);
       const cited = [...new Set([...broken.stdout.matchAll(/trace: (\S+\.itf\.json)/g)].map((m) => m[1]!))];
       const simulated = cited.filter((path) => path.includes("/flow.itf/"));
-      ok(simulated.length === 1, `无定向模拟应引用 1 条违例轨迹，实际 ${simulated.length} 条：\n${broken.out}`);
+      ok(simulated.length === 1, `undirected simulation should cite 1 violating trace, got ${simulated.length}:\n${broken.out}`);
       const violating = broken.calls.flatMap((call) => readTraces(readFileSync(call.outputFile, "utf8")).filter((t) => t.violates).map((t) => ({ directed: call.stoppingObservations.length > 0, trace: t.trace })));
       const shortest = Math.min(...violating.filter((v) => !v.directed).map((v) => v.trace.states.length));
       for (const path of cited) {
-        ok(existsSync(path), `引用的违例轨迹在命令结束后应存在：${path}`);
+        ok(existsSync(path), `cited violating trace should exist after command exits: ${path}`);
         const trace = JSON.parse(readFileSync(path, "utf8")) as FlowTrace;
-        const incomplete = trace.states.flatMap((s, i) => VARIABLES.filter((v) => !(v in s)).map((v) => `状态 ${i} 缺 ${v}`));
-        ok(trace.states.length > 1 && incomplete.length === 0, `违例轨迹的每个状态都应有全部变量：${path}：${incomplete.join("、")}`);
+        const incomplete = trace.states.flatMap((s, i) => VARIABLES.filter((v) => !(v in s)).map((v) => `state ${i} missing ${v}`));
+        ok(trace.states.length > 1 && incomplete.length === 0, `every state in violating trace should contain all variables: ${path}: ${incomplete.join(", ")}`);
         const closed = trace.states.map((s) => s.ledger.closed["#set"].length);
-        ok(closed.at(-1) === 2 && closed.slice(0, -1).every((n) => n < 2), `违例轨迹应只在最后一个状态违反 safety，各状态已关账的订单数：${closed.join(", ")}`);
+        ok(closed.at(-1) === 2 && closed.slice(0, -1).every((n) => n < 2), `violating trace should only violate safety in the final state; closed order counts per state: ${closed.join(", ")}`);
         const directed = !simulated.includes(path);
         ok(
           violating.some((v) => v.directed === directed && JSON.stringify(v.trace) === JSON.stringify(trace)) && (directed || trace.states.length === shortest),
-          `引用的轨迹应是求值器返回的违例轨迹，无定向模拟取最短的 ${shortest} 个状态，实际 ${trace.states.length} 个：${path}`,
+          `cited trace should be an evaluator-returned violating trace; undirected simulation picks shortest ${shortest} states, got ${trace.states.length}: ${path}`,
         );
       }
       const files = readdirSync(stage!, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".json")).map((path) => join(stage!, path));
-      ok(files.length === cited.length && files.every((path) => cited.includes(path)), `保留的目录只应有被引用的轨迹：\n${files.join("\n")}\n引用：\n${cited.join("\n")}`);
+      ok(files.length === cited.length && files.every((path) => cited.includes(path)), `retained directory should contain only cited traces:\n${files.join("\n")}\ncited:\n${cited.join("\n")}`);
 
-      await sameSamples(ok, "违反 safety 的模型", evaluator, broken);
+      await sameSamples(ok, "safety-violating model", evaluator, broken);
     } finally {
       for (const dir of [root, ...kept]) rmSync(dir, { recursive: true, force: true });
     }

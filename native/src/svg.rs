@@ -33,7 +33,7 @@ impl Icon {
         let Some(start) = source.find("<svg") else { return Ok(Icon::Blank) };
         let options = usvg::Options { style_sheet: Some(format!("svg{{color:rgb({r},{g},{b})}}")), ..usvg::Options::default() };
         let resolvers = usvg::Resolvers { image_href: usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() } };
-        usvg::Tree::from_str(&named(&source[start..]), &options, &resolvers).map(|tree| Icon::Drawn(Box::new(tree))).map_err(|error| format!("图标读不出来：{error}"))
+        usvg::Tree::from_str(&named(&source[start..]), &options, &resolvers).map(|tree| Icon::Drawn(Box::new(tree))).map_err(|error| format!("failed to parse icon SVG: {error}"))
     }
 
     pub fn size(&self) -> (f64, f64) {

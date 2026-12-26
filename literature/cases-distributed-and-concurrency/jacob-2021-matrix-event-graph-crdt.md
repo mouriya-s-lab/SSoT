@@ -1,93 +1,93 @@
-# Matrix 事件图复制数据类型（MEG）的形式化分析：CRDT 收敛、拜占庭容错与图宽度演化
+# Formal Analysis of the Matrix Event Graph Replicated Data Type (MEG): CRDT Convergence, Byzantine Tolerance, and Graph Width Dynamics
 
-> 作者：Florian Jacob, Carolin Beer, Norbert Henze, Hannes Hartenstein（Karlsruhe Institute of Technology, Institute of Telematics & Institute of Stochastics）
-> 出处：*IEEE Access*，Vol. 9，pp. 28317–28333，2021，DOI: https://doi.org/10.1109/ACCESS.2021.3058576（arXiv 预印本：`arXiv:2011.06488`，2020 年 11 月）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Florian Jacob, Carolin Beer, Norbert Henze, Hannes Hartenstein (Karlsruhe Institute of Technology, Institute of Telematics & Institute of Stochastics)
+> Venue: *IEEE Access*, Vol. 9, pp. 28317–28333, 2021, DOI: https://doi.org/10.1109/ACCESS.2021.3058576 (arXiv preprint: `arXiv:2011.06488`, November 2020)
+> Type: English reading notes (original copyright remains with the respective authors/publishers)
 
-这篇整理自 Florian Jacob、Carolin Beer、Norbert Henze 与 Hannes Hartenstein 发表于 *IEEE Access* 2021（预印本 `arXiv:2011.06488`）的论文《Analysis of the Matrix Event Graph Replicated Data Type》。在 SACMAT 2020 解析了 Matrix 上层访问控制与状态消解后，同一研究团队在本篇做了更彻底的抽象剥离：把上层房间权限规则、状态消解、服务器发现与客户端同步全部剔除，单独将 Matrix 底层记录事件因果历史的只追加有向无环图抽离为一个通用的复制数据类型——**Matrix 事件图（Matrix Event Graph, MEG）**。围绕分布式账本的“一致性—去中心化—可扩展性”三难权衡，本文回答了三个基础理论与工程问题：（1）MEG 是否构成一个严格意义上的无冲突复制数据类型（CRDT），从而在网络分区下仍满足强最终一致性（SEC）？（2）当把系统模型从崩溃静音（fail-silent）放宽到存在拜占庭恶意节点的对抗环境（fail-silent-arbitrary）并对照真实 Matrix 广播协议时，哪些理想假设可以卸载、哪些现实缺口会破坏 SEC？（3）在恶意分叉与高并发迫使系统限制每个新事件的父节点数量上限 $d$ 时，MEG 的“宽度”（前向端点数量 $u$）随时间演化是否会失控退化？
+These notes synthesize the *IEEE Access* 2021 paper (preprint `arXiv:2011.06488`) *"Analysis of the Matrix Event Graph Replicated Data Type"* by Florian Jacob, Carolin Beer, Norbert Henze, and Hannes Hartenstein. Following their SACMAT 2020 dissection of Matrix's upper-layer access control and state resolution, the same research group performs an even sharper abstraction cut here: stripping away room permission rules, state resolution, server discovery, and client sync entirely, they isolate Matrix's underlying append-only causal event DAG as a standalone replicated data type—the **Matrix Event Graph (MEG)**. Framing the work around the distributed-ledger "Consistency–Decentralization–Scalability" trilemma, the paper answers three foundational theoretical and engineering questions: (1) does MEG strictly constitute a Conflict-free Replicated Data Type (CRDT) guaranteeing Strong Eventual Consistency (SEC) across network partitions? (2) when relaxing the failure model from fail-silent to adversarial Byzantine behavior (fail-silent-arbitrary) and comparing against Matrix's real broadcast protocol, which ideal assumptions can be dropped and which real-world gaps break SEC? (3) when malicious forking and high concurrency force implementations to cap the maximum number of parent pointers per event at a constant $d$, does MEG's "width" (number of forward extremities $u$) diverge over time or self-stabilize rapidly?
 
-## 一、彻底解耦：将 MEG 形式化为基于操作的 CRDT
+## 1. Clean Decoupling: Formalizing MEG as an Operation-Based CRDT
 
-### 1.1 抽象对象与操作定义
+### 1.1 Abstract Object and Operations
 
-MEG 是一个只支持追加写入、带单一根节点的弱连通有向无环图（**rooted DAG**）：每个顶点 $(e, w)$ 代表一条带唯一标识符 $w$ 的事件 $e$，每条有向边 $((e, w), (e_p, w_p))$ 指向其因果前驱（反向编码 Lamport happened-before，以便旧顶点不可变）。图中所有没有入边的顶点——即当前最新的因果前沿——称为**前向端点（forward extremities）**。并发写入导致图分叉（增加前向端点），而随后感知到多条分叉的新事件以多个前向端点为父节点完成图汇合（减少前向端点）。
+MEG is an append-only, weakly connected directed acyclic graph with a unique root (**rooted DAG**): each vertex $(e, w)$ pairs an event $e$ with a unique identifier $w$, and each directed edge $((e, w), (e_p, w_p))$ points to a causal predecessor (encoding Lamport's happened-before relation in reverse so historical vertices remain immutable). Vertices with no incoming edges—the active causal frontier—are called **forward extremities**. Concurrent writes fork the graph (increasing forward extremities), while subsequent events observing multiple branches merge them by referencing multiple forward extremities as parents (reducing forward extremities).
 
-采用 Shapiro 等人与 Preguiça 的基于操作的 CRDT（operation-based CRDT）形式化框架 $(S, s_0, q, t, u, P)$，论文在 Listing 1 中仅用二十余行伪代码便完整定义了 MEG：
+Using the operation-based CRDT formalism $(S, s_0, q, t, u, P)$ of Shapiro et al. and Preguiça, Listing 1 specifies MEG completely in roughly twenty lines of pseudocode:
 
-- **状态与初态**：$S = (V, E)$，其中 $E \subseteq V \times V$；初始状态 $s_0 = (\{(e_0, w_0)\}, \emptyset)$ 仅含唯一根节点；
-- **查询函数 $q$**：`lookup(w)`（检查顶点是否存在）、`hasChild((e, w))`（检查是否有子节点）、`getExtremities()`（返回所有无子节点的顶点集合 $L$）、`getState()`；
-- **唯一更新函数 `add`**：拆分为两步——
-  1. **生成器（generator, $t$）**：在源副本无副作用执行，读取本地当前前向端点集合 $L = \mathrm{getExtremities}()$ 并生成唯一标识 $w = \mathrm{unique}()$，广播操作三元组 $(e, L, w)$；
-  2. **效应器（effector, $u$）**：在包括源副本在内的全部副本执行，带有**投递前置条件（delivery precondition）** $P : \forall (e_p, w_p) \in L : \mathrm{lookup}(w_p)$（$P$ 仅延迟执行，绝不中止）。一旦 $P$ 满足，便执行集合并操作：$V \leftarrow V \cup \{(e, w)\}$，$E \leftarrow E \cup \{((e, w), (e_p, w_p)) \mid (e_p, w_p) \in L\}$。
+- **State and initial state**: $S = (V, E)$ with $E \subseteq V \times V$; initial state $s_0 = (\{(e_0, w_0)\}, \emptyset)$ containing only the unique root.
+- **Query operations $q$**: `lookup(w)` (vertex membership), `hasChild((e, w))`, `getExtremities()` (all vertices without children, $L$), and `getState()`.
+- **Single update operation `add`**, split into two phases:
+  1. **Generator ($t$)**: Executes side-effect-free at the source replica, reads local forward extremities $L = \mathrm{getExtremities}()$, generates unique ID $w = \mathrm{unique}()$, and broadcasts the operation triple $(e, L, w)$.
+  2. **Effector ($u$)**: Executes at every replica (including the source) guarded by **delivery precondition** $P : \forall (e_p, w_p) \in L : \mathrm{lookup}(w_p)$ ($P$ only defers execution; it never aborts). Once $P$ holds, it applies pure set union: $V \leftarrow V \cup \{(e, w)\}$ and $E \leftarrow E \cup \{((e, w), (e_p, w_p)) \mid (e_p, w_p) \in L\}$.
 
-### 1.2 拓扑保持与强最终一致性（SEC）证明
+### 1.2 Topology Preservation and Proof of Strong Eventual Consistency (SEC)
 
-普通 CRDT 往往难以在并发更新下维持严格的图拓扑不变量，但论文首先通过两条归纳引理证明 MEG 天然保持有根 DAG 结构（§5.2）：
-- **Lemma 1**：初始化后的任意时刻，MEG 至少存在一个前向端点（$|L| > 0$）；
-- **Lemma 2**：MEG 在任意并发操作序列下始终保持**有根 DAG** 的全部三条性质——（i）唯一根节点、（ii）无环性、（iii）弱连通性（因为每次 `add` 仅从新顶点引出指向既有顶点的出边，既不可能成环，也不会产生孤立点或新根）。
+General graph CRDTs often struggle to preserve strict topological invariants under concurrent updates, yet two inductive lemmas prove MEG inherently preserves its rooted-DAG structure (§5.2):
+- **Lemma 1**: At every instant after initialization, MEG has at least one forward extremity ($|L| > 0$).
+- **Lemma 2**: Under arbitrary concurrent operation sequences, MEG always preserves all three properties of a **rooted DAG**—(i) unique root, (ii) acyclicity, and (iii) weak connectivity (since each `add` introduces only outgoing edges from a fresh vertex to existing vertices, it can never form cycles, isolated vertices, or a second root).
 
-随后在标准 CRDT 假设（fail-silent 故障模型 + 因果序可靠广播 Causal Order Reliable Broadcast）下，论文通过三条引理完成 SEC 证明（§5.3）：
-- **Lemma 3（前置条件单调性）**：因为 MEG 只增不删，一旦某操作在状态 $s$ 满足 $P$，在任意后续状态 $s'$ 中必然继续满足 $P$；
-- **Lemma 4（全域可交换性）**：任意两个满足 $P$ 的 `add` 效应器仅执行顶点集与边集的并集运算，由集合并的交换律直接得出 $s \bullet u_i \bullet u_j \equiv s \bullet u_j \bullet u_i$，从而无条件满足**强收敛（Strong Convergence）**；
-- **Lemma 5（即时满足与终止性）**：在因果序广播下，新事件到达时其全部父节点必然已到达，故 $P$ 即刻满足，配合无循环无递归的代码体即得**最终投递（Eventual Delivery）**与**终止性（Termination）**。
+Under standard CRDT assumptions (fail-silent faults + Causal Order Reliable Broadcast), three lemmas establish SEC (§5.3):
+- **Lemma 3 (Monotonicity of $P$)**: Because MEG is grow-only, once an operation satisfies $P$ in state $s$, it remains satisfied in every subsequent state $s'$.
+- **Lemma 4 (Universal commutativity)**: Any two `add` effectors satisfying $P$ perform pure set unions over vertices and edges; by commutativity of set union, $s \bullet u_i \bullet u_j \equiv s \bullet u_j \bullet u_i$, unconditionally guaranteeing **Strong Convergence**.
+- **Lemma 5 (Immediate satisfaction and termination)**: Under causal-order broadcast, all parent vertices have already arrived when a new event is delivered, so $P$ holds immediately; paired with loop-free, recursion-free code, this yields **Eventual Delivery** and **Termination**.
 
-## 二、现实检验：放宽通信假设与拜占庭 $n > f$ 容错边界
+## 2. Reality Check: Relaxing Communication Assumptions and the $n > f$ Byzantine Boundary
 
-标准 CRDT 证明依赖的“fail-silent + 因果序可靠广播”远强于真实互联网联邦。论文在 §6 逐条卸载理想假设，既揭示了 MEG 罕见的抗拜占庭优势，也精准定位了现实 Matrix 协议尚未真正满足 SEC 的缺口。
+The standard CRDT assumptions ("fail-silent + Causal Order Reliable Broadcast") are far stronger than real internet federation. Section 6 strips away ideal assumptions one by one, uncovering both MEG's rare Byzantine resilience and the exact gap keeping real-world Matrix from unconditionally achieving SEC.
 
-### 2.1 卸载因果序与去重假设（§6.1）
+### 2.1 Dropping Causal Order and Deduplication Assumptions (§6.1)
 
-由于 Lemma 4 证明了**任意两个 MEG 操作都相互可交换**，强收敛根本不需要底层通信提供任何消息排序保证。即使去掉“因果投递（Causal Delivery）”，副本只需将尚未满足 $P$ 的乱序事件暂存缓冲，只要底层广播满足**有效性（Validity）**与**一致性（Agreement）**（所有缺失父事件终将送达），$P$ 仍必然最终满足，SEC 完整保留。此外，由于每个顶点带唯一标识 $w$ 且出边不可后补，只需在效应器中检查顶点是否已存在即可实现幂等，从而一并卸掉“无重复（No Duplication）”假设。
+Because Lemma 4 shows that **all MEG operations commute pairwise**, Strong Convergence does not require any message ordering from the network layer. Dropping Causal Delivery merely requires replicas to buffer out-of-order events whose precondition $P$ is not yet satisfied; as long as the underlying broadcast provides **Validity** and **Agreement** (all missing parent events eventually arrive), $P$ eventually becomes true and SEC still holds. Furthermore, since every vertex carries a unique ID $w$ and outgoing edges are fixed at creation, checking vertex existence in the effector makes updates idempotent, dropping the "No Duplication" requirement as well.
 
-### 2.2 拜占庭环境（$n > f$）与对模棱两可攻击的天然免疫（§6.2）
+### 2.2 Byzantine Environments ($n > f$) and Natural Immunity to Equivocation (§6.2)
 
-将故障模型放宽到 **fail-silent-arbitrary**（允许 $n$ 个参与者中多达 $f < n$ 个展现任意恶意拜占庭行为，即即便诚实节点只剩自己也能独立工作，只要任意两个诚实节点间的通信不被永久阻断），论文沿用 Zhao 等人的三元威胁模型逐一分析：
+Relaxing the failure model to **fail-silent-arbitrary**—allowing up to $f < n$ arbitrarily malicious Byzantine participants among $n$ replicas (so even a single honest node works standalone, and any honest pair remains eventually mutually reachable)—the authors evaluate Zhao et al.'s three-part threat model:
 
-1. **成员服务攻击**：本文固定已知副本集，将动态成员组攻击标记为独立外部议题；
-2. **恶意更新注入**：副本入口的引用监视器借助两项密码学约束即可清洗非法操作——用**抗碰撞哈希**对事件内容生成唯一标识 $w$（杜绝重复/冲突 ID 攻击），用**非对称签名与 PKI** 认证来源与完整性（由此可再卸掉广播的“无伪造 No Creation”属性）。至于恶意节点故意引用不存在或极古老的非端点节点作为父节点，论文指出这会**造成性能与校验负载开销，但不会破坏 MEG 的数据结构正确性**；
-3. **对广播“模棱两可（Equivocation）”攻击的容忍**：在传统拜占庭可靠广播中，防止恶意发送者向不同诚实节点广播两份矛盾消息（equivocation）代价极高。但在 MEG 中，只要无法制造哈希碰撞，恶意副本发出的两份不同更新必然拥有不同事件 ID；凭借 CRDT 的无冲突与可交换性，所有诚实副本可以**同时接受这两条更新**——一次拜占庭模棱两可攻击在语义上直接退化为“两个普通节点分别发送独立更新后崩溃”。因此 MEG 不需要求解拜占庭共识，在 $n > f$ 下即可维持强收敛。
+1. **Membership service attacks**: Fixed known replica sets are assumed here; dynamic membership attacks are scoped as an orthogonal external concern.
+2. **Malicious update injection**: A replica-boundary Reference Monitor filters malformed operations with two cryptographic primitives—a **collision-resistant hash** over event contents to derive unique ID $w$ (eliminating duplicate/colliding ID attacks) and **asymmetric signatures with PKI** for origin and integrity authentication (dropping the broadcast's "No Creation" property). Malicious nodes referencing non-existent or ancient non-extremity vertices create **performance and verification overhead, but cannot violate MEG's data-structure correctness**.
+3. **Tolerance to broadcast equivocation**: In classical Byzantine reliable broadcast, preventing a malicious sender from sending conflicting messages to different honest peers (**equivocation**) is expensive. In MEG, absent hash collisions, two conflicting updates emitted by a Byzantine replica necessarily receive distinct event IDs; by CRDT conflict-freedom and commutativity, every honest replica simply **accepts both updates**—semantically reducing a Byzantine equivocation attack to two ordinary nodes each emitting an independent update and crashing. Hence MEG maintains Strong Convergence for all $n > f$ without solving Byzantine consensus.
 
-### 2.3 真实 Matrix 的关键缺口：“持续活跃假设”与广播缺陷
+### 2.3 Real-World Matrix's Missing Link: The "Constant Progress" Assumption and Broadcast Gap
 
-然而，对照现实 Matrix 协议时，论文得出了一个尖锐结论：**现实中的 Matrix 并不无条件满足 SEC**。原因是 Matrix 副本间采用基于单播的**尽力而为广播（best-effort broadcast）**，甚至在无恶意节点的 fail-silent 环境下也不满足可靠广播的 Agreement 性质。Matrix 依赖**回拉（backfilling）**机制补救——当收到某新事件但本地缺失其父节点时，再向其他服务器拉取。
+Measuring real Matrix against this model produces a sharp verdict: **real-world Matrix does not unconditionally satisfy SEC.** Matrix federates via unicast **best-effort broadcast**, which fails to satisfy Reliable Broadcast Agreement even under benign fail-silent faults. Matrix attempts to compensate via **backfilling**—fetching missing parent events on demand when a newly arriving event references unknown parents.
 
-这种被动补救暗藏一条脆弱前提：**必须存在“持续进展（constant progress）”**，即源源不断地有新事件到达去触发父节点缺失检测。一旦房间陷入静默，此前丢失或由故障节点部分播发的事件就会无限期滞留未同步，直接违背 Agreement 与最终投递（如 Synapse 曾曝出的断联恢复停滞 issue #2528）。为此，作者建议用可扩展的 **gossip 协议**替代单播，让副本周期性广播自己当前的前向端点集合以主动触发回拉，从而在不依赖持续流量的前提下获得概率意义上的 Agreement 与 SEC。
+This reactive repair hides a brittle assumption: **constant progress** (a continuous stream of new events arriving to trigger missing-parent detection). If a room falls silent, previously dropped or partially delivered events remain permanently unsynchronized, directly violating Agreement and Eventual Delivery (as seen in Synapse's real-world split-recovery stall, issue #2528). The authors recommend replacing unicast with a scalable **gossip protocol** that periodically advertises each replica's current forward extremities to trigger backfilling proactively, attaining probabilistic Agreement and SEC even in quiet rooms.
 
-## 三、可扩展性与恶意/并发分叉下的图宽度演化（马尔可夫链分析）
+## 3. Scalability and Graph-Width Dynamics Under Concurrent/Malicious Forking (Markov Chain Analysis)
 
-### 3.1 为什么不能引用全部前向端点：父节点上限 $d$ 的引入
+### 3.1 Why Replicas Cannot Reference All Forward Extremities: Introducing the Parent Cap $d$
 
-在理想模型中，每次 `add` 都连接所有已知前向端点，图宽度会立刻收缩为 1。但在真实系统中，网络分区或恶意节点蓄意制造的分叉会让前向端点数量 $u$ 暴涨，恶意副本甚至可伪造携带海量父节点或指向极早历史的恶意事件；而引用监视器（尤其是上层状态消解）必须对每个父节点执行昂贵校验，父节点过多会导致严重的性能退化与资源放大（如 Synapse 著名的前向端点堆积问题 issue #1760）。
+In the idealized model, every `add` references all locally known forward extremities, immediately collapsing graph width to 1. In practice, network partitions or adversarial forking can inflate forward extremities $u$ arbitrarily, and malicious replicas can craft events carrying huge parent lists or pointing deep into history; because upper-layer Reference Monitors (notably State Resolution) incur heavy validation cost per parent, unbounded parent fan-in causes severe performance degradation and resource amplification (as in Synapse's infamous forward-extremity pile-up, issue #1760).
 
-因此，工程实践必须把单次事件允许携带的父节点数限制为有限常数 $d$（当 $u > d$ 时随机抽取 $d$ 个前向端点作为父节点）。这立刻引出一个非平凡的随机动力学问题：**当 $k$ 个副本持续并发、各自独立随机挑选 $d$ 个父节点时，图宽度 $u$ 会不会发散退化，还是能快速收敛？**
+Implementations therefore cap each new event at at most $d$ parents (selecting $d$ forward extremities uniformly at random when $u > d$). This poses a non-trivial stochastic question: **when $k$ replicas concurrently and independently pick $d$ random parents per round, does graph width $u$ diverge or converge rapidly?**
 
-### 3.2 瓮模型、非齐次随机游走与 Theorem 1 精确解析解
+### 3.2 Urn Model, Space-Inhomogeneous Random Walk, and Exact Analytical Solution (Theorem 1)
 
-论文在 §7 构造了最坏并发同步轮次模型（设 $k > d > 1$）：每轮分两步——第一步 $k$ 个副本并发各自发出 1 个新事件，各随机选出并“消除” $d$ 个前向端点（不同副本所选集合可能重叠）；第二步全部副本完成同步，图宽度新增 $k$ 个新端点。该过程精确对应经典的**红黑球瓮模型**：
+Section 7 models a worst-case synchronous concurrent round model ($k > d > 1$): each round has two phases—first, $k$ replicas concurrently emit 1 event each, independently sampling and "eliminating" $d$ forward extremities (with possible overlap across replicas); second, all replicas synchronize, adding $k$ fresh forward extremities. This maps exactly onto a classical **red-and-black-ball urn model**:
 
-- 初始瓮中有 $u$ 个红球（现有前向端点）；$k$ 次独立抽样每次不放回抽 $d$ 个球，抽到的红球涂黑后放回；
-- 令随机变量 $R_{d,k}(u)$ 表示 $k$ 次抽样后被涂黑的红球总数（本轮实际消除的端点总数），则第 $n$ 轮结束时的图宽度满足递推：
+- An urn starts with $u$ red balls (existing forward extremities); in $k$ independent draws, each draw samples $d$ balls without replacement, paints drawn red balls black, and returns them to the urn.
+- Letting $R_{d,k}(u)$ denote the total number of red balls painted black after $k$ draws (total extremities eliminated in the round), the graph width $U_n$ after round $n$ satisfies the recurrence:
 
 $$U_0 = u_0,\qquad U_{n+1} = U_n + k - R_{d,k}(U_n)$$
 
-$(U_n)_{n \in \mathbb{N}_0}$ 构成状态空间为 $\mathbb{N}^+$ 的**时间齐次马尔可夫链**（同时是**空间非齐次随机游走**）。去掉瞬态区间 $[0, k-1]$ 后，剩余状态空间不可约且非周期（严格证明其正常返性留作开放问题）。在 Theorem 1（及附录 A 基于超几何分布 $\mathrm{Hyp}(d, u-r, r)$ 的归纳证明）中，作者给出了 $R_{d,k}(u)$ 的精确解析表达：
+$(U_n)_{n \in \mathbb{N}_0}$ forms a **time-homogeneous Markov chain** on $\mathbb{N}^+$ (equivalently a **space-inhomogeneous random walk**). After removing the transient interval $[0, k-1]$, the remaining state space is irreducible and aperiodic (proving positive recurrence formally is left as an open problem). In Theorem 1 (proved inductively via the hypergeometric distribution $\mathrm{Hyp}(d, u-r, r)$ in Appendix A), the authors derive exact closed-form expressions for $R_{d,k}(u)$:
 
-- **期望消除数（Theorem 1a）**：令单次抽样后某红球未被抽中的保留概率为 $p = \frac{u - d}{u}$，则
+- **Expected eliminated extremities (Theorem 1a)**: Letting $p = \frac{u - d}{u}$ be the survival probability of a red ball in a single draw,
 
 $$E(R_{d,k}(u)) = d \cdot \frac{1 - p^k}{1 - p},\qquad k \ge 1$$
 
-- **方差与分布递推（Theorem 1b, 1c）**：论文同时推导出闭式方差公式 $V(R_{d,k}(u))$（由参数 $v = \frac{d(u-d)}{u^2(u-1)}$ 与 $w = \frac{(u-d)(u-d-1)}{u(u-1)}$ 给出）以及基于超几何卷积的精确概率递推式。
+- **Variance and exact distribution recurrence (Theorem 1b, 1c)**: The paper also derives the exact closed-form variance $V(R_{d,k}(u))$ (in terms of $v = \frac{d(u-d)}{u^2(u-1)}$ and $w = \frac{(u-d)(u-d-1)}{u(u-1)}$) and a hypergeometric convolution recurrence for the full distribution.
 
-### 3.3 近最优收敛、边际收益递减与自稳定猜想
+### 3.3 Near-Optimal Convergence, Diminishing Returns, and the Self-Stabilization Conjecture
 
-将 Theorem 1 的解析期望与方差代入多组 $(k, d)$ 参数计算（Figures 4–5），论文得到三项极具工程指导价值的结论（§7.3）：
+Evaluating Theorem 1 across representative $(k, d)$ regimes (Figures 4–5) yields three directly actionable engineering findings (§7.3):
 
-1. **极低方差与近最优收敛**：无论起始宽度 $u_0$ 多大（如 $u_0 = 100k$），当 $u$ 较大时副本抽样几乎无重叠，$E(U_{n+1})$ 以近线性斜率 $k(1 - d)$ 迅速下降；当 $u$ 逼近 $k$ 时重叠率上升、曲线平滑过渡到**非常接近 $k$ 的稳定不动点**，且标准差极小，意味着图宽度几乎达到理论最优（$k$ 个并发写入方每轮至少产生 $k$ 个新端点）；
-2. **父节点上限 $d$ 的显著边际收益递减**：收敛所需轮数在 $u \gg kd$ 区间近似正比于 $\frac{1}{d - 1}$。从 $d = 2$ 提升到 $d = 3$ 带来最大的收敛提速，而超过 $d = 6$ 到 $d = 10$ 收益已微乎其微。这从数学上验证了 Synapse 选取 $d = 5$（针对 $k/10^3$ 规模，实际实现为 5 个最新 + 5 个随机共 10 个父节点，并在端点数超 10 时发空 dummy 事件主动消解端点）的合理性；
-3. **自稳定猜想（Self-Stabilization Conjecture）**：作者猜想，对任意 $k, d$ 与任意极端初值 $u_0$，该马尔可夫过程均能在有限轮内快速收敛回 $k$ 附近的稳态——一旦网络分区或瞬时故障导致极端分叉堆积，正常系统恢复同步后即可自行平复宽度，如同故障从未发生。
+1. **Tight variance and near-optimal convergence**: Regardless of starting width $u_0$ (even $u_0 = 100k$), whenever $u$ is large, replica draws barely overlap and $E(U_{n+1})$ plunges almost linearly with slope $k(1 - d)$; as $u$ approaches $k$, overlap rises and the trajectory settles smoothly into a **stable fixed point very close to $k$** with very low standard deviation—virtually matching the theoretical lower bound ($k$ concurrent writers must create at least $k$ new extremities per round).
+2. **Sharp diminishing returns on parent cap $d$**: For $u \gg kd$, rounds to convergence scale roughly as $\frac{1}{d - 1}$. Increasing $d$ from $2$ to $3$ yields the largest speedup, whereas increasing beyond $d = 6$ to $10$ provides negligible gains. This mathematically validates Synapse's heuristic choice of $d = 5$ (scaling up to $k/10^3$; implemented as 5 latest + 5 random = 10 parents, plus emitting dummy events when extremities exceed 10).
+3. **Self-Stabilization Conjecture**: The authors conjecture that for all $k, d$ and arbitrary extreme initial widths $u_0$, the Markov chain converges rapidly to a steady state near $k$—meaning that after partitions or transient faults pile up massive forks, normal synchronous operation automatically heals graph width back to steady state as if the fault never occurred.
 
-## 四、对形式化建模边界的启示
+## 4. Takeaways for Formal Modeling Boundaries
 
-1. **把“底层因果图代数”与“上层通信/状态消解”彻底切分成两层**：通过将 MEG 从 Matrix 整体规范中干净抽离，作者仅用 20 余行操作式 CRDT 规范就证明了拓扑保持、强收敛与拜占庭模棱两可容忍性。这示范了分布式协议建模的黄金切分：底层因果 DAG 属于无状态/纯集合并的理论代数层，而上层的广播重传、回拉补洞、父节点限流与访问控制裁决则属于必须分开建模的行为与契约层。
-2. **“数据结构满足 CRDT 性质”绝不自动等于“真实系统满足 SEC”**：论文最清醒的警示出现在 §6.2——即便 MEG 在代数层 100% 满足强收敛且容忍 $n > f$ 拜占庭模棱两可，只要底层的真实广播协议（单播 + 被动回拉）违背 Agreement 且缺少“持续进展”，整个系统在实际运行中依然会陷入永久分歧。形式化验证必须把**环境假设的现实核对**当作一等公民，而非停留在理想通信原语之上。
-3. **正确性不变量与性能/抗放大活性之间存在天然断裂**：恶意节点发送合法但指向陈旧节点的事件或人为拉宽 DAG，并不会破坏 MEG 的有根 DAG 与强收敛安全性，却会直接拖垮上层引用监视器校验成本。因此，仅验证安全性不变量是不够的，还必须像本文 §7 那样，针对父节点上限 $d$、宽度收缩动力学与恶意资源放大风险建立专门的定量或有界边界分析。
+1. **Separate underlying causal-graph algebra cleanly from broadcast and state-resolution layers**: Lifting MEG out of Matrix's sprawling protocol enabled a ~20-line operation-based CRDT spec to prove rooted-DAG preservation, Strong Convergence, and Byzantine equivocation tolerance. This exemplifies the gold-standard split in distributed protocol modeling: pure set-union causal DAGs belong in a stateless/algebraic theory layer, while broadcast reliability, backfilling, parent caps, and access control belong in separate behavioral and contract layers.
+2. **A CRDT data structure never automatically implies system-level SEC**: The paper's sharpest warning sits in §6.2—even when MEG is algebraically 100% strongly convergent and tolerates $n > f$ Byzantine equivocation, a real-world best-effort unicast + passive backfill layer that violates Agreement and relies on "constant progress" still leaves the live system permanently diverged. Verifying **environmental assumptions against reality** is a first-class obligation, never an afterthought.
+3. **Safety invariants do not guard against resource-amplification liveness hazards**: A Byzantine replica emitting valid events pointing at ancient vertices or artificially widening the DAG violates neither MEG's rooted-DAG topology nor Strong Convergence, yet cripples upper-layer Reference Monitor performance. Safety verification alone is insufficient; quantitative or bounded analyses of fan-in caps $d$, width contraction dynamics, and amplification budgets (as in §7) are essential companions.

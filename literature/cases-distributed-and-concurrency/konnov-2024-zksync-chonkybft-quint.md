@@ -1,88 +1,88 @@
-# ZKsync ChonkyBFT 共识协议的 Quint 形式化规约与 Apalache 模型检验实战
+# Formal Specification and Apalache Model Checking of ZKsync's ChonkyBFT Consensus Protocol in Quint
 
-> 作者：Igor Konnov, Bruno França, Denis Firsov, Denis Kolegov, Grzegorz Prusak
-> 出处：*Protocols Made Fun* 工程博客 *Specification and model checking of BFT consensus by Matter Labs*（2024 年 7 月 29 日），https://protocols-made-fun.com/chonkybft.html
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Igor Konnov, Bruno França, Denis Firsov, Denis Kolegov, Grzegorz Prusak
+> Source: *Protocols Made Fun* engineering blog post *"Specification and model checking of BFT consensus by Matter Labs"* (July 29, 2024), https://protocols-made-fun.com/chonkybft.html
+> Type: English reading notes (original copyright remains with the respective authors/publishers)
 
-这篇整理自 Igor Konnov 与 Matter Labs 团队（Bruno França、Denis Firsov、Denis Kolegov、Grzegorz Prusak）合著的工程实践报告《Specification and model checking of BFT consensus by Matter Labs》（发表于 *Protocols Made Fun*，2024 年 7 月 29 日，副标题“如何模型检验状态数超过宇宙原子总数的容错算法”）。Matter Labs 共识团队在已有 Era Consensus 实现经验的基础上，正在设计面向 ZKsync 的全新拜占庭容错（BFT）共识协议 **ChonkyBFT**——当时它仅以类 Rust 伪代码形式存在。安全团队请来 Quint 与 Apalache 的核心设计者 Igor Konnov，在投入完整工程实现之前，用 Quint 编写可执行强类型形式化规约，并结合模拟器、单元测试与 Apalache 符号模型检查器进行系统验证。这篇文章能回答几个具体问题：在 TLA+ 与 Quint 之间如何平衡“工具成熟度”与“工程师可读性”；面对复杂的密码学、网络收发与拜占庭任意行为，应怎样建立一套清晰、无歧义的抽象表；当 100 万次随机模拟都找不到正常出块路径、拜占庭可能消息数膨胀至 $10^{410}$ 时，如何通过假不变式、白板测试剧本、引导式模型检验（guided model checking）与协议数据结构瘦身实现突围；以及形式化建模怎样反哺协议本身的设计优化。
+These notes synthesize the July 29, 2024 engineering experience report *"Specification and model checking of BFT consensus by Matter Labs"* (subtitled *"How to model check a fault-tolerant algorithm with more states than atoms in the universe"*) by Igor Konnov and the Matter Labs team (Bruno França, Denis Firsov, Denis Kolegov, and Grzegorz Prusak) on *Protocols Made Fun*. Building on their prior Era Consensus experience, Matter Labs' consensus team was designing **ChonkyBFT**, a new Byzantine Fault-Tolerant (BFT) consensus protocol for ZKsync—at the time specified only in Rust-like pseudocode. Before committing to full production implementation, the security team brought in Igor Konnov (co-creator of Quint and Apalache) to author an executable, strongly typed formal specification in Quint and verify it using unit tests, random simulation, and the Apalache symbolic model checker. This report answers four concrete questions: how to balance tool maturity against engineer ergonomics when choosing between TLA+ and Quint; how to construct a crisp, unambiguous abstraction table for cryptography, networking, and arbitrary Byzantine behavior; how to break through when 1,000,000 random simulations fail to commit a single block and Byzantine message combinations explode to $10^{410}$—via falsy invariants, whiteboard test scripts, guided model checking, and protocol data-structure slimming; and how formal modeling feeds concrete design improvements back into the protocol itself.
 
-## 一、协议背景与工具选型：从类 Rust 伪代码到 Quint
+## 1. Protocol Background and Tool Choice: From Rust-Like Pseudocode to Quint
 
-**ChonkyBFT** 融合了近年分布式共识领域的多种机制，例如源自 HotStuff 的法定人数证书（quorum certificates, QC）与类似 FaB 的容错弹性条件 $n > 5f$（在加权版本中，总权重超过拜占庭副本权重之和的 5 倍），同时包含共识团队自己的创新：
+**ChonkyBFT** blends several modern BFT consensus mechanisms—such as HotStuff-style quorum certificates (QCs) and a FaB-like resilience condition $n > 5f$ (in the weighted variant, total weight strictly exceeds 5x the combined weight of Byzantine replicas)—together with novel optimizations by the Matter Labs consensus team:
 
-- **基本推进机制**：$n$ 个副本中至多 $f$ 个可能为拜占庭节点（可能宕机、只向部分节点发消息或向不同节点发送矛盾消息，但无法伪造诚实节点的签名）。诚实副本从视图（view）0 起逐步推进，在每个视图中接收已知提议者的区块提议、投票提交、触发超时或凭超时 QC（timeout QC）切入下一视图。
-- **双阈值优化**：当副本集齐 $n - f$ 个签名提交投票即提交区块并广播提交 QC 帮助落后节点追赶；当收到来自 $n - 3f$ 个副本的子法定人数（sub-quorum）提交信息时，协议针对重提议同一区块做了专门优化，每个副本需维护从消息中学到的其他副本摘要状态（如 `high_vote`、`high_commit_qc` 等）。
-- **最小有意义配置**：
-  - $n = 6, f = 0$（6 个诚实副本）：协议应正常工作；
-  - $n = 6, f = 1$（5 诚实 + 1 拜占庭）：应容忍 1 个拜占庭副本并守住安全；
-  - $n = 6, f = 2$（4 诚实 + 2 拜占庭，后文记为 $n=6, f=1, b=2$）：超过安全阈值，拜占庭副本应当能够破坏一致性。
+- **Core progression**: Among $n$ replicas, up to $f$ may be Byzantine (crashing, omitting messages to subsets of peers, or equivocating, without forging honest signatures). Honest replicas advance from view 0, receiving proposals from known proposers, voting to commit, timing out, or advancing views via timeout QCs.
+- **Dual-threshold optimization**: Replicas commit a block upon collecting $n - f$ signed commit votes and broadcast a commit QC to help lagging peers catch up; when receiving a sub-quorum of $n - 3f$ commit messages, the protocol applies a specialized optimization for re-proposing the same block, requiring each replica to maintain summary state learned from peers (such as `high_vote` and `high_commit_qc`).
+- **Minimal meaningful configurations**:
+  - $n = 6, f = 0$ (6 honest replicas): protocol must operate normally;
+  - $n = 6, f = 1$ (5 honest + 1 Byzantine): must tolerate 1 Byzantine replica and preserve safety;
+  - $n = 6, f = 2$ (4 honest + 2 Byzantine, denoted $n=6, f=1, b=2$ below): exceeds the safety threshold, so Byzantine replicas *should* be able to break agreement.
 
-### TLA+ vs Quint：一场务实的团队折中
+### TLA+ vs. Quint: A Pragmatic Team Compromise
 
-Matter Labs 团队此前用过 Alloy 和 Event-B，选型时出现了两种同样合理的声音：
+The Matter Labs team had prior experience with Alloy and Event-B, and two equally valid perspectives emerged during tool selection:
 
-- **研究员视角**：新验证工具容易在意想不到的地方崩坏，怕用 Quint 写到一半卡死，而 TLA+ 工具链成熟得多。
-- **软件工程师视角**：Quint 语法比 TLA+ 亲切得多，而且自带贴近日常开发的随机模拟器和测试框架。
+- **Researcher perspective**: Newer verification tools can break unexpectedly; starting in Quint risked hitting a dead end halfway through, whereas the TLA+ toolchain is far more mature.
+- **Software engineer perspective**: Quint's syntax is much friendlier than TLA+'s, and it ships with developer-familiar random simulation and unit-testing workflows.
 
-双方最终达成务实折中：**先用 Quint，若工具链彻底崩掉，再由作者转写回 TLA+**——毕竟共识规约通常不超过 2 KLOC，且二者共享同一套 TLA+ 底层逻辑。事实证明项目全程未曾回退到 TLA+，而是组合动用了工具光谱中的多层武器：**Quint 单元测试/性质测试 + Quint 随机模拟器 + Apalache 随机符号执行 + Apalache 有界模型检验**（作者亦坦言 TLC 显式枚举在此类协议上算力需求过高，而完全无界证明需动用 TLAPS/Lean/Coq 或归纳不变式，远超常规安全审计预算，团队当时正推进归纳不变式研究）。
+The team reached a pragmatic compromise: **start in Quint, and if the toolchain hits a fatal blocker, Konnov would port the spec back to TLA+**—since consensus specifications rarely exceed 2 KLOC and both languages share the same underlying TLA+ logic. In practice, the project never had to fall back to TLA+, instead combining a layered stack of tools: **Quint unit/property tests + Quint random simulator + Apalache randomized symbolic execution + Apalache bounded model checking**. (Konnov notes that explicit-state TLC would demand excessive compute on this protocol, while full unbounded proofs via TLAPS/Lean/Coq or inductive invariants exceeded typical audit budgets—though inductive-invariant work was underway.)
 
-## 二、大刀阔斧的抽象表：密码学、网络与认证拜占庭
+## 2. Aggressive Abstraction Table: Cryptography, Networking, and Authenticated Byzantine Faults
 
-要让自动推理工具跑得动，第一步是把与分布式协议本质正交的底层实现统统抽干。团队在 `types.qnt` 和协议模块中建立了一套极简抽象表：
+Making automated verification tractable begins by stripping away every implementation layer orthogonal to consensus logic. In `types.qnt` and the protocol modules, the team established a crisp abstraction table:
 
-| 真实系统要素 | Quint 规约中的抽象替换 | 背后的假设与理由 |
+| Real-World System Component | Quint Specification Abstraction | Rationale & Assumption |
 | :--- | :--- | :--- |
-| 区块完整负载 | 不可分字符串 `type Block = str`（如 `"val_0"`, `"val_1"`, `"inv_2"`） | 共识只关心区块唯一性，不关心交易内容 |
-| 密码学哈希 | 恒等函数 `pure def hash(b: str): BlockHash = b` | 假设哈希完全无碰撞，当作不透明值处理 |
-| 公私钥签名 | 节点身份 ID（`sig_of_id(id)`） | 假设密码学原语正确、签名不可伪造 |
-| 底层点对点网络与收发队列 | 按消息类型划分的全局已发送消息单调集合：`msgs_signed_timeout`、`msgs_signed_commit`、`msgs_new_view`、`msgs_proposal` | 继承 Paxos/Raft/Tendermint 规约的经典模式，跳过收件箱与链路实现；接收动作只需用 `oneOf(msgs_signed_commit)` 非确定抽取 |
-| 拜占庭“任意行为” | Dwork–Lynch–Stockmeyer (1988) **认证拜占庭模型**，浓缩为约 160 行 `faulty_step` 动作 | 强迫规约把“任意行为”精确化：任意子集拜占庭节点（`FAULTY.powerset().oneOf()`）可对任意视图、区块哈希、区块高度注入带自身签名的合法格式消息，但绝不能伪造诚实节点签名 |
+| Full block payload | Atomic strings `type Block = str` (e.g., `"val_0"`, `"val_1"`, `"inv_2"`) | Consensus cares only about block identity, not transaction contents |
+| Cryptographic hash | Identity function `pure def hash(b: str): BlockHash = b` | Assumes collision-free hashing; treated as opaque identity |
+| Public-key signatures | Node identity ID (`sig_of_id(id)`) | Assumes sound cryptography and unforgeable honest signatures |
+| Point-to-point network & queues | Monotonic global sets of sent messages partitioned by message type: `msgs_signed_timeout`, `msgs_signed_commit`, `msgs_new_view`, `msgs_proposal` | Classic Paxos/Raft/Tendermint spec pattern; skips inboxes and links, letting receive actions draw nondeterministically via `oneOf(msgs_signed_commit)` |
+| Arbitrary Byzantine behavior | Dwork–Lynch–Stockmeyer (1988) **authenticated Byzantine model**, distilled into a ~160-line `faulty_step` action | Forces "arbitrary behavior" to be precise: any subset of faulty replicas (`FAULTY.powerset().oneOf()`) may inject well-formed messages signed by themselves for arbitrary views, block hashes, and heights, but may never forge honest signatures |
 
-此外，团队在讨论核心共识与周边协议的假设边界时，重新审视了共识层、区块拉取器（block fetcher）与 gossip 层的耦合关系，最终**直接把区块拉取器的部分职责整合进了核心共识协议**。
+Additionally, examining assumption boundaries between core consensus and peripheral subsystems prompted the team to reconsider coupling among consensus, the block fetcher, and gossip—ultimately **folding parts of the block fetcher directly into the core consensus protocol**.
 
-## 三、渐进式闭环工作流：白板剧本、假不变式与模拟器天花板
+## 3. Incremental Closed-Loop Workflow: Whiteboard Tests, Falsy Invariants, and Simulator Limits
 
-作者强调，哪怕手里已经有非形式化伪代码，也不应试图一口气写完整个规约，而应遵循 **8 步渐进法**：先写只发提议、无故障的极小状态机 → 跑 `quint run` 看示例是否合理 → 补 `quint test` 基础测试 → 逐步加入接收动作 → 写“假不变式”验证规约未过约束 → 靠测试和随机模拟再难发现新东西时切入 `quint verify`（Apalache）检验真状态不变式 → 密集写大量不变式抓出伪代码小错和不变式自身笔误 → 最后开启拜占庭故障再轰炸一遍。作者特别提醒：形式化专家常常轻视前 5 步，但恰恰是这 5 步让一线工程师不再把规约当“天书”，而是当成换了抽象层的可运行代码。
+Konnov emphasizes that even with informal pseudocode already written, one should never attempt to write the entire specification in one shot. Instead, he recommends an **8-step incremental workflow**: write a minimal proposal-only, fault-free state machine → run `quint run` to inspect example traces → add basic `quint test` scenarios → incrementally add receive actions → write "falsy invariants" to confirm the spec is not overconstrained → switch to `quint verify` (Apalache) for real invariants once tests and random simulation stop finding bugs → write dense auxiliary invariants to catch pseudocode bugs and invariant typos → finally enable Byzantine faults and hammer everything again. Formal-methods experts often dismiss Steps 1–5, yet those exact steps turn a specification from an intimidating math document into runnable code engineers eagerly engage with.
 
-### 1. 无样板的“白板测试剧本”与 REPL
+### 3.1 Boilerplate-Free "Whiteboard Test Scripts" and REPL
 
-团队在 GitHub CI 中集成了若干基础测试场景，例如正常路径提交 3 个区块的 `replicas_normal_case_Test`。因为处在高抽象层，无需起停任何微服务或配置虚拟网卡，测试写起来就像研究者在白板上推演协议步骤一样干净，还可以在 `quint -r` REPL 中单步回放、随时检查各节点当前的 `phase` 与 `view`。
+The team integrated core scenario tests into GitHub CI—such as `replicas_normal_case_Test`, which walks through committing 3 blocks on the happy path. At this abstraction level, tests require no microservices or virtual networks: they read as cleanly as researchers stepping through a protocol on a whiteboard, and can be replayed step-by-step in the `quint -r` REPL to inspect every replica's `phase` and `view`.
 
-### 2. 用“假不变式（falsy invariants）”防过约束与探测极限
+### 3.2 "Falsy Invariants" to Catch Overconstraint and Probe Reachability
 
-为了确保规约没有写死卡住，作者专门编写**预期必须被违背**的“假不变式”，借反例生成正常行为见证：
+To guard against accidentally overconstraining the specification into deadlocks or unreachable states, the team authored **falsy invariants**—properties *expected to be violated*, whose counterexamples serve as positive reachability witnesses:
 
 ```quint
-// 预期违背：证明系统能进入 PhaseCommit
+// Expected violation: proves the system can reach PhaseCommit
 val phase_commit_example = {
   CORRECT.forall(id => replica_state.get(id).phase != PhaseCommit)
 }
-// 预期违背：证明至少有一个诚实副本能最终提交一个区块
+// Expected violation: proves at least one honest replica can commit a block
 val one_block_example = CORRECT.forall(id => {
   not(replica_state.get(id).committed_blocks.length() > 0)
 })
 ```
 
-这里出现了极具对比意义的实测数据：
+Empirical measurements revealed a dramatic contrast between random simulation and symbolic execution:
 
-- 对简单的 `phase_commit_example`，`quint run` 随机模拟器仅用 **1.67 秒**（1,669 ms）就找到见证；
-- 但对需要多轮协作的 `one_block_example`，单实例跑 1 万次样本耗时近 10 分钟未找到；即便用 GNU `parallel` 并行拉起 **32 个进程、合计跑约 100 万次随机模拟耗时 2 小时**，随机模拟器依然一次也没撞出提交区块的路径；
-- 换上 Apalache 有界模型检验（`quint verify`）后，约 **30 分钟**（1,766,648 ms）精准吐出最短 7 步提交见证（即文中图 2：提议者 $n_1$ 提议 `"val_b1"`，$n_0, n_1, n_2, n_3$ 投提交票，拜占庭节点 $n_5$ 拼齐含自身的 5 个签名发出 `NewView`，$n_4$ 验证后提交）；
-- 若不苛求最短路径，开启 Apalache 随机符号执行（`--random-transitions=true --max-steps=30`），耗时直接缩至 **约 3.8 分钟**（229,946 ms）。
+- For simple `phase_commit_example`, `quint run` random simulation found a witness in **1.67 seconds** (1,669 ms).
+- For multi-round `one_block_example`, a single instance running 10,000 samples took nearly 10 minutes without success; even launching **32 parallel processes via GNU `parallel` for ~1,000,000 random simulations over 2 hours** failed to stumble upon a single committed block.
+- Switching to Apalache bounded model checking (`quint verify`) produced a shortest 7-step commit witness in ~**30 minutes** (1,766,648 ms; Figure 2: proposer $n_1$ proposes `"val_b1"`, $n_0, n_1, n_2, n_3$ vote commit, Byzantine replica $n_5$ assembles 5 signatures including its own into a `NewView`, and $n_4$ verifies and commits).
+- Relaxing shortest-path optimality with Apalache randomized symbolic execution (`--random-transitions=true --max-steps=30`) cut runtime sharply to ~**3.8 minutes** (229,946 ms).
 
-## 四、击穿 $10^{410}$ 状态空间：Twins、引导式检验与协议瘦身
+## 4. Breaking Through a $10^{410}$ State Space: Twins, Guided Model Checking, and Protocol Slimming
 
-随着规约不断完善，Apalache 翻译给 Z3 的 SMT 约束膨胀到数百 MB。一度出现连已知必挂的 $n=6, f=1, b=2$（2 个拜占庭节点破坏一致性）都在 20 核跑数小时仍无法自动产出反例的困境（团队只好先手写单元测试 `disagreement_Test` 确认协议确实会分叉）。团队先后动用了三项手段破局：
+As the specification grew, SMT constraints emitted by Apalache to Z3 ballooned to hundreds of megabytes. At one point, even the intentionally unsafe $n=6, f=1, b=2$ configuration (where 2 Byzantine replicas break agreement) ran for hours on 20 cores without producing an automated counterexample (forcing the team to hand-write unit test `disagreement_Test` to confirm forking remained possible). Three techniques were brought to bear:
 
-### 1. 尝试移植 Twins 技术（结果：未能解决瓶颈）
+### 4.1 Porting Twins (Result: Did Not Resolve the Bottleneck)
 
-团队首次将原本用于测试共识实现的 **Twins** 技术搬进了 Quint 规约（`twins_n6f1b1.qnt`、`twins_n6f1b2.qnt`）：给两个按诚实代码运行的副本 `"n5_1"` 和 `"n5_2"` 分配同一把私钥 `"n5"`，以此模拟单节点双花/ equivocation，试图大幅收窄拜占庭行为空间。虽然实现很轻巧，但实测在四诚实节点配两对 twins 时，仍未能靠模拟器揪出 `agreement_inv` 反例。
+The team pioneered porting the **Twins** technique (originally designed for testing BFT implementations) directly into Quint (`twins_n6f1b1.qnt`, `twins_n6f1b2.qnt`): assigning two honestly executing replicas `"n5_1"` and `"n5_2"` the same signing key `"n5"` to model single-node equivocation while narrowing the Byzantine action space. Although clean to encode, running four honest replicas plus two pairs of twins still did not enable simulation to surface an `agreement_inv` violation.
 
-### 2. 引导式模型检验（Guided Model Checking）：用 Quint 自己写调度器
+### 4.2 Guided Model Checking: Writing a Scheduler Directly in Quint
 
-Apalache 慢的两大根因之一是**高调度非确定性**：每步有 4–5 个动作并发使能，仅 4 步就会产生数百条交错路径（原文记为 $4 \cdot 5^3$，组合出 19 个候选动作约束）。虽然 Apalache 默认通过随机符号执行抽取 100 条交错缓解问题（因缺少偏序约简），但完全无偏的探索很难连续走过长前置阶段。
+One of the two primary bottlenecks in Apalache was **high scheduling nondeterminism**: with 4–5 actions concurrently enabled per step, just 4 steps explode into hundreds of interleavings (the post notes $4 \cdot 5^3$ combinations yielding 19 candidate action constraints). While Apalache mitigates the lack of partial-order reduction by sampling 100 interleavings via randomized symbolic execution, unbiased search rarely traverses long multi-round prefixes.
 
-团队没有魔改 Apalache，而是**直接利用 Quint / TLA+ 的表达力，在 `guided_replica.qnt` 里手写了一个重放调度器**：引入常量步序列表 `G_INPUT_TRACE: List[StepKind]` 和变量 `to_replay`，每步先按队头限定“哪个节点执行哪类动作”（而不必手写繁琐的消息内容，留给 Z3 求解器自动填补）；一旦引导前缀消费完毕，便放手让模型检查器自由探索。例如，引导所有诚实副本先提交第 1 个区块的前缀只需如下 12 步声明：
+Rather than modifying Apalache internals, the team **leveraged Quint/TLA+'s expressiveness to author a replay scheduler in `guided_replica.qnt`**: declaring a constant schedule prefix `G_INPUT_TRACE: List[StepKind]` and state variable `to_replay`, each guided step constrains *which replica executes which action kind* while leaving Z3 to synthesize all concrete message payloads automatically; once `to_replay` empties, the model checker resumes unconstrained exploration. Guiding all honest replicas through committing block 1 took just 12 schedule entries:
 
 ```quint
 G_INPUT_TRACE = [
@@ -96,31 +96,31 @@ G_INPUT_TRACE = [
 ]
 ```
 
-借此引导系统先提交第 1 个区块再搜索第 2 个连锁区块（`two_chained_blocks_example`），有界检验在近 **1.7 小时**（5,984,680 ms）内完成，而随机符号执行仅耗时 **约 6.3 分钟**（378,368 ms，16–32 核并行更快）。
+Using this prefix to guide the search toward a second chained block (`two_chained_blocks_example`), bounded model checking finished in ~**1.7 hours** (5,984,680 ms), while randomized symbolic execution dropped to ~**6.3 minutes** (378,368 ms, faster still across 16–32 parallel cores).
 
-### 3. 釜底抽薪：揪出 $10^{410}$ 消息怪兽并反哺协议瘦身
+### 4.3 Root-Cause Fix: Exposing the $10^{410}$-Message Monster and Slimming the Protocol
 
-根治慢速问题的王牌来自状态空间估算。团队算了一笔账：哪怕在最小配置（6 副本含 1 拜占庭、最多 4 个视图、2 个有效区块 + 1 个无效区块）下，拜占庭副本能够构造出的不同消息数量竟然高达 **$10^{410}$ 条**——远超宇宙原子总数！
+The decisive breakthrough came from back-of-the-envelope state-space accounting. Even on the minimal configuration (6 replicas with 1 Byzantine, at most 4 views, 2 valid blocks + 1 invalid block), the number of distinct valid messages a Byzantine replica could fabricate reached **$10^{410}$**—far exceeding the number of atoms in the observable universe.
 
-追查根源发现，罪魁祸首是一种臃肿的消息结构：**超时 QC（timeout QC）携带了各个副本的独立投票，而每一张投票里又可以再嵌套一张完整的提交 QC**。在随后碰头会上，共识团队立刻想出了大幅压缩超时 QC 的结构优化方案。将新结构写回 Quint 后，不仅模型检验速度肉眼可见地大幅提升，**真实协议在线上的网络消息体积也随之显著缩小**——形式化建模直接倒逼出更干净的协议设计。
+Tracing the blowup pinpointed a bloated protocol message structure: **each timeout QC embedded individual votes from every replica, and each individual vote could in turn embed an entire commit QC**. In a follow-up meeting, the consensus team immediately devised a much leaner representation for timeout QCs. Updating the Quint spec not only sped up model checking visibly, it **directly reduced real-world wire message sizes in the production protocol**—formal modeling actively improved the protocol design itself.
 
-## 五、18 条状态不变式、真实缺陷捕获与 Quint 工具坦诚复盘
+## 5. Eighteen Invariants, Real Bugs Caught, and Candid Quint Assessment
 
-最新版 ChonkyBFT 规约沉淀了 **18 条状态不变式**——既有直观的 `no_proposal_equivocation_inv`（诚实提议者在同一视图绝不发矛盾提议），也有直指协议深层机理的 `one_high_vote_in_timeout_qc_inv`（不能从同一超时 QC 中提取出两个高投票）。作者点出一条实战心得：**即便顶层 `agreement_inv` 最终也能兜住部分 bug，写一大批辅助状态不变式往往能让模型检查器快得多地定位同一缺陷**。
+The resulting ChonkyBFT specification amassed **18 state invariants**—ranging from intuitive rules like `no_proposal_equivocation_inv` (an honest proposer never emits conflicting proposals in the same view) to deep structural invariants like `one_high_vote_in_timeout_qc_inv` (no timeout QC can yield two distinct high votes). Konnov shares a vital lesson: **even when top-level `agreement_inv` would eventually catch a bug, writing a rich suite of auxiliary invariants lets the model checker pinpoint the exact defect orders of magnitude faster.**
 
-这些检验在 4 组配置（$n=6, f=1, b=0$；$n=6, f=1, b=1$；$n=6, f=1, b=2$ 故意越界违背；$n=7, f=1, b=1$）上以多轮 100 实例、长达 25 步的随机符号执行反复运行，取得了扎实战果：
+Repeatedly running 100-instance batches of randomized symbolic execution up to 25 steps across four configurations ($n=6, f=1, b=0$; $n=6, f=1, b=1$; deliberately over-threshold $n=6, f=1, b=2$; and $n=7, f=1, b=1$) delivered concrete results:
 
-- 揪出非形式化伪代码中的多处小不一致，以及**若干缺失的消息合法性校验与提交 QC 验证缺口**——这些缺口一旦带入实现，将允许拜占庭节点直接制造链分叉；
-- 在协议频繁重构期间充当高速安全网：模型检查器只需数小时就能抓出破坏性修改，反馈闭环远快于人工走查；
-- 通过在越界配置（$b=2$）下稳定产出反例，反向证实规约没有被过度约束成“空转绿灯”。
+- Uncovered multiple subtle inconsistencies in the informal pseudocode along with **missing message-validity and commit-QC verification checks** that would have allowed a Byzantine node to fork the chain if implemented verbatim.
+- Served as a fast regression safety net during heavy protocol refactoring: Apalache caught breaking changes within hours, dramatically faster than manual review.
+- Reliably produced disagreement counterexamples under the over-threshold $b=2$ setup, confirming the specification was not vacuously passing due to overconstraint.
 
-文末作者也毫不避讳地评价了 Quint 的长短板：
+Konnov concludes with an honest appraisal of Quint's strengths and rough edges:
 
-- **亮眼之处**：强类型检查在协议重构时价值巨大（一改核心数据结构就全仓报错，比无类型 TLA+ 省心太多）；类型定义本身就能激发工程师对协议细节的讨论；内置单测/性质测试框架在模型检查器过慢时提供了极佳兜底。
-- **粗糙之处**：模块实例化支持尚不完善（写 `guided_replica.qnt` 被迫塞了不少语法样板）；类型报错信息不够友好；新特性偶有边界 bug（如自定义 Option 类型踩坑 `#1451`）；时序算子文档匮乏；缺少测试中自动校验每步状态不变式、以及保存/复用引导搜索中间上下文的能力。
+- **Strengths**: Static type checking paid massive dividends during protocol refactoring (editing a core data structure immediately surfaced every stale site, unlike untyped TLA+); defining crisp types itself sparked productive protocol discussions among engineers; built-in unit/property testing provided an essential fallback whenever symbolic checking ran slow.
+- **Rough edges**: Immature module instantiation forced syntactic boilerplate in `guided_replica.qnt`; type error messages were often unhelpful; edge-case tooling bugs appeared (e.g., custom `Option` type issue `#1451`); temporal-operator documentation was sparse; and Quint lacked built-in invariant checking during tests as well as checkpointing/resuming intermediate guided-search states.
 
-## 六、对存量系统逆向建模的工程启示
+## 6. Engineering Takeaways for Reverse-Modeling Legacy Systems
 
-1. **三板斧把非核心底层压缩成极简代数**：密码学哈希写成恒等函数、签名坍缩为节点 ID、点对点网络坍缩为全局已发送消息单调集合——这是分布式协议从百万行实现剥离出千行级可执行规约的通用配方。
-2. **形式化工具卡顿本身就是“协议数据结构过胖”的报警器**：当一个最小 6 节点配置都能撑出 $10^{410}$ 种拜占庭消息时，问题往往不只是求解器不够快，而是协议消息体本身存在过度嵌套的耦合。用模型复杂度反查设计复杂度，常常能同时优化验证速度与线上带宽。
-3. **建立“白板测试 + 假不变式 + 符号检验 + 越界反例”的组合闭环**：不要把希望押在单一工具上。白板剧本保证人能看懂、假不变式防规约写死、辅助不变式加速定位、越界反例验证非空转，而当自由搜索走不到深水区时，可以在规约语言内部直接写 `G_INPUT_TRACE` 引导前缀把探索送到关键状态再放手。
+1. **Three standard abstractions shrink distributed substrates to tractable algebra**: Identity-function hashes, node-ID signatures, and per-type monotonic global message sets form a battle-tested recipe for distilling million-line consensus codebases into thousand-line executable specs.
+2. **Model-checker blowup is often a symptom of bloated protocol structures**: When a minimal 6-replica configuration spawns $10^{410}$ valid Byzantine messages, the culprit is rarely just solver speed—it is deeply nested message coupling. Using model complexity as a diagnostic lens improves both verification speed and production wire efficiency.
+3. **Combine whiteboard tests, falsy invariants, symbolic checking, and over-threshold counterexamples**: Never bet on a single verification mode. Whiteboard tests keep specs human-legible, falsy invariants catch overconstraint, auxiliary invariants accelerate root-cause localization, over-threshold tests rule out vacuous passes, and in-language `G_INPUT_TRACE` guidance pushes symbolic search past deep prefixes into subtle states.

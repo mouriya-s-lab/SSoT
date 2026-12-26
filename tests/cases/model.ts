@@ -26,7 +26,7 @@ const FAST = ["--samples", "5", "--steps", "12"] as const;
 
 const create = (file: string, replace: string): Edit => ({ file, find: null, replace });
 
-const MODEL_CALC = `-- 模型表夹具的纯理论。
+const MODEL_CALC = `-- Pure theory for function graph fixtures.
 module calc
 exports
   types
@@ -81,7 +81,7 @@ const PASSING: Tables = {
 const MODELS = ["pick", "double", "guess", "pair", "shift"] as const;
 const KEEP = MODELS.map((m) => `    ${m}Model' = ${m}Model,`).join("\n");
 
-const flow = (t: Tables): string => `// 下单、记账、关账的次序；下单金额由 calc 的模型表 pick 决定。
+const flow = (t: Tables): string => `// Ordering, recording, and closing sequence; order amount is determined by calc's pick function graph.
 module flow {
   import contract.* from "../.gen/contract"
   import shop_ledger as L from "../.gen/contract"
@@ -129,9 +129,9 @@ ${KEEP.split("\n").filter((l) => !l.includes("guessModel'")).join("\n")}
 ${KEEP}
   }
 
-  // 下单客户
+  // Customer
   pure val participant_customer = Set("doPlace")
-  // 账务
+  // Accounting
   pure val participant_accounting = Set("doRecord", "doClose")
 
   action step = {
@@ -142,14 +142,14 @@ ${KEEP}
 
   val safety = ledger.closed.subseteq(ledger.entries.keys())
 
-  // 覆盖目标：两张订单都关账。
+  // Coverage target: both orders are closed.
   val witnessBothClosed = ledger.closed.size() == 2
 }
 `;
 
 const modelDesign = (t: Partial<Tables>): readonly Edit[] => [create(CALC, MODEL_CALC), create(FLOW, flow({ ...PASSING, ...t }))];
 
-const NO_CALL_LEDGER = `-- 账本只有类型，没有操作。
+const NO_CALL_LEDGER = `-- Ledger with types only and no operations.
 module shop_ledger
 exports
   types struct OrderId
@@ -159,7 +159,7 @@ types
 end shop_ledger
 `;
 
-const NO_CALL_API = `-- 回复只有类型，没有操作。
+const NO_CALL_API = `-- Reply with types only and no operations.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId
@@ -171,7 +171,7 @@ types
 end shop_api
 `;
 
-const noCallFlow = (table: string): string => `// 契约没有任何操作，行为里没有 Call 变量，只有计数器和 calc 的模型表。
+const noCallFlow = (table: string): string => `// Contracts have no operations, so behavior has no Call var—only a counter and calc's function graph.
 module flow {
   import contract.* from "../.gen/contract"
   import calc as C from "../.gen/contract"
@@ -200,7 +200,7 @@ module flow {
 
 const noCallDesign = (table: string): readonly Edit[] => [create(API, NO_CALL_API), create(LEDGER, NO_CALL_LEDGER), create(CALC, MODEL_CALC), create(FLOW, noCallFlow(table))];
 
-const IMPLICIT_CALC = `-- 隐式函数被直接应用的纯理论。
+const IMPLICIT_CALC = `-- Pure theory where an implicit function is directly applied.
 module calc
 exports
   types
@@ -234,7 +234,7 @@ functions
 end calc
 `;
 
-const IMPLICIT_OK_CALC = `-- 只经 pre_/post_ 谈论隐式函数、直接应用未定函数的纯理论。
+const IMPLICIT_OK_CALC = `-- Pure theory referencing an implicit function only via pre_/post_ and directly applying an unspecified function.
 module calc
 exports
   functions
@@ -257,7 +257,7 @@ functions
 end calc
 `;
 
-const IMPLICIT_API = `-- 下单的请求与回复；金额下限经隐式函数 pick 给出。
+const IMPLICIT_API = `-- Order request and reply; lower bound on amount is given via implicit function pick.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId,
@@ -276,7 +276,7 @@ operations
 end shop_api
 `;
 
-const PICK_CALC = `-- 隐式函数 pick 的纯理论。
+const PICK_CALC = `-- Pure theory defining implicit function pick.
 module calc
 exports
   functions
@@ -289,7 +289,7 @@ functions
 end calc
 `;
 
-const apiWithOperation = (operation: string): string => `-- 下单的请求与回复；契约操作的写法由用例给出。
+const apiWithOperation = (operation: string): string => `-- Order request and reply; contract operation body is supplied by each test case.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId,
@@ -332,7 +332,7 @@ const RENAMED_API = apiWithOperation(`  place(o : OrderId, amount : nat) r : Rep
   pre amount > pick2(0)
   post true;`).replace("pick renamed pick\n", "pick renamed pick2\n");
 
-const SAME_MODULE_CALC = `-- 隐式函数在本模块里被直接应用的纯理论。
+const SAME_MODULE_CALC = `-- Pure theory where an implicit function is directly applied within the same module.
 module calc
 exports
   functions
@@ -355,7 +355,7 @@ const ADVICE_API = apiWithOperation(`  place(o : OrderId, amount : nat) r : Repl
   pre amount > 0 and post_pick(0, 1)
   post true;`).replace("pick renamed pick\n", "post_pick renamed post_pick\n");
 
-const VALUE_INIT_CALC = `-- 理论的值定义在初始化时应用了隐式函数 pick。
+const VALUE_INIT_CALC = `-- Theory whose value definition applies implicit function pick during initialization.
 module calc
 exports
   functions
@@ -374,7 +374,7 @@ end calc
 
 const ledgerImportingPick = (find: string, replace: string): string => {
   const text = readFileSync(join(BASE, LEDGER), "utf8");
-  assert.ok(text.includes(find) && text.includes("module shop_ledger\nexports"), `账本夹具里找不到 ${find}`);
+  assert.ok(text.includes(find) && text.includes("module shop_ledger\nexports"), `ledger fixture missing ${find}`);
   return text
     .replace("module shop_ledger\nexports", "module shop_ledger\nimports\n  from calc functions pick renamed pick\nexports")
     .replace(find, replace);
@@ -396,7 +396,7 @@ const INIT_CASCADE: readonly string[] = [
 ];
 const KEYWORD_FIELDS = ["const", "var", "assume", "val", "type", "action", "run", "temporal", "nondet", "str", "any", "iff", "implies", "leadsTo", "match", "import", "export"] as const;
 
-const LOWERCASE_TYPE = `-- 小写类型名：Quint 不接受，签名里碰到它的函数不生成模型表类型，类型也不降级。
+const LOWERCASE_TYPE = `-- Lowercase type name: rejected by Quint, so functions referencing it skip FnGraph lowering and the type is not lowered.
 module lowtype
 exports
   types
@@ -418,7 +418,7 @@ end lowtype
 
 const builtinType = (): string => {
   const names = [...QUINT_BUILTIN_TYPE_NAMES];
-  return `-- 与 Quint 内建名同名的类型：Quint 不接受，签名里碰到它们的函数不生成模型表类型，类型也不降级。
+  return `-- Types colliding with Quint built-in names: rejected by Quint, so functions referencing them skip FnGraph lowering and the types are not lowered.
 module builtin
 exports
   types
@@ -436,7 +436,7 @@ end builtin
 `;
 };
 
-const KEYWORD_RECORD = `-- 字段名是 Quint 保留字的记录：Quint 不接受，签名里碰到它的函数不生成模型表类型，类型也不降级。
+const KEYWORD_RECORD = `-- Record with Quint reserved-word field names: rejected by Quint, so functions referencing it skip FnGraph lowering and the type is not lowered.
 module kwfield
 exports
   types
@@ -456,7 +456,7 @@ functions
 end kwfield
 `;
 
-const OPTIONAL_UNION = `-- 命名类型是 optional 套匿名并类型：模型表类型照常生成。
+const OPTIONAL_UNION = `-- Named type wrapping an anonymous union in optional: FnGraph type is generated as usual.
 module optm
 exports
   types
@@ -472,7 +472,7 @@ functions
 end optm
 `;
 
-const MAP_KEYS = `-- 单个形参是映射类型：模型表类型的键要加括号。
+const MAP_KEYS = `-- Single map-typed parameter: FnGraph map key must be parenthesized.
 module mapk
 exports
   types
@@ -528,7 +528,7 @@ end colltype
 
 const DIAMOND_DEPTH = 32;
 
-const diamond = (): string => `-- 菱形类型图：每层两个字段指向同一个下层类型，深度 ${DIAMOND_DEPTH}。
+const diamond = (): string => `-- Diamond type graph: two fields per level pointing to the next lower type, depth ${DIAMOND_DEPTH}.
 module dia
 exports all
 definitions
@@ -549,7 +549,7 @@ interface ModelVar {
 
 const modelFlow = (imports: readonly string[], vars: readonly ModelVar[], placeGuard: string | null = null): string => {
   const keep = vars.map((v) => `    ${v.name}' = ${v.name},`).join("\n");
-  return `// 下单、记账、关账的次序；另带若干模型变量，初态选定后不再改变。
+  return `// Ordering, recording, and closing sequence with additional function graph variables fixed at init.
 module flow {
   import contract.* from "../.gen/contract"
   import shop_ledger as L from "../.gen/contract"
@@ -596,9 +596,9 @@ ${keep}
 ${keep}
   }
 
-  // 下单客户
+  // Customer
   pure val participant_customer = Set("doPlace")
-  // 账务
+  // Accounting
   pure val participant_accounting = Set("doRecord", "doClose")
 
   action step = {
@@ -609,7 +609,7 @@ ${keep}
 
   val safety = ledger.closed.subseteq(ledger.entries.keys())
 
-  // 覆盖目标：两张订单都关账。
+  // Coverage target: both orders are closed.
   val witnessBothClosed = ledger.closed.size() == 2
 }
 `;
@@ -632,7 +632,7 @@ const SILENT: readonly string[] = ["gen.names", "gen.unmappable", "compile.quint
 
 const at = (text: string, file: string, needle: string): string => {
   const line = text.split("\n").findIndex((l) => l.includes(needle));
-  if (line < 0) throw new Error(`夹具里找不到 ${needle}`);
+  if (line < 0) throw new Error(`fixture missing ${needle}`);
   return `${file}:${line + 1}:`;
 };
 
@@ -643,7 +643,7 @@ const collisionTypeFlow = (): string =>
     { name: "owned", type: "C::FnGraph_h", table: "Set({ x: 0 })" },
   ]);
 
-const EVAL_CALC = `-- 参数类型 nat 与 nat1 的显式函数；模型表在两种类型外的输入上求值出错。
+const EVAL_CALC = `-- Explicit function with nat and nat1 parameters; function graph triggers evaluation errors on out-of-type inputs.
 module calc
 exports
   functions
@@ -682,7 +682,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-pass",
     expect: "-",
-    description: "行为用 calc 的模型表（隐式、显式、未定、元组键、记录键）在初态选定并读取，表都符合规格：通过",
+    description: "behavior selects and reads valid calc function graphs (implicit, explicit, unspecified, tuple key, record key) at init and passes",
     edits: modelDesign({}),
     regen: true,
     args: FAST,
@@ -692,7 +692,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-pre",
     expect: "replay.fn-graph",
-    description: "隐式函数 pick 的模型表在 pre 不成立的输入 5 上给了结果",
+    description: "implicit function pick graph includes out-of-pre input 5",
     edits: modelDesign({ pick: "Set(Map(0 -> 2, 1 -> 2, 2 -> 3, 5 -> 9))" }),
     regen: true,
     args: FAST,
@@ -701,7 +701,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-post",
     expect: "replay.fn-graph",
-    description: "隐式函数 pick 的模型表在 1 上给出 0，post_pick 不成立",
+    description: "implicit function pick graph maps 1 -> 0 violating post_pick",
     edits: modelDesign({ pick: "Set(Map(0 -> 2, 1 -> 0, 2 -> 3))" }),
     regen: true,
     args: FAST,
@@ -710,7 +710,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-explicit",
     expect: "replay.fn-graph",
-    description: "显式函数 double 的模型表在 1 上给出 3，不等于 double(1)",
+    description: "explicit function double graph maps 1 -> 3 != double(1)",
     edits: modelDesign({ double: "Set(Map(0 -> 0, 1 -> 3, 2 -> 4))" }),
     regen: true,
     args: FAST,
@@ -719,7 +719,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-tuple",
     expect: "replay.fn-graph",
-    description: "多参数显式函数 pair 的模型表以元组为键，(2, 2) 上给出 5",
+    description: "multi-param explicit function pair graph maps tuple (2, 2) -> 5",
     edits: modelDesign({ pair: "Set(Map((0, 1) -> 1, (2, 2) -> 5))" }),
     regen: true,
     args: FAST,
@@ -728,7 +728,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-record",
     expect: "replay.fn-graph",
-    description: "记录参数的显式函数 shift 的模型表给出没有交换字段的结果",
+    description: "record-param explicit function shift graph fails to swap fields",
     edits: modelDesign({ shift: "Set(Map({ x: 1, y: 2 } -> { x: 1, y: 2 }))" }),
     regen: true,
     args: FAST,
@@ -737,7 +737,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-unspecified-pre",
     expect: "replay.fn-graph",
-    description: "未定函数 guess 的模型表任意结果都允许，但在 pre 不成立的输入 4 上给了结果",
+    description: "unspecified function guess graph allows any output but maps out-of-pre input 4",
     edits: modelDesign({ guess: "Set(Map(0 -> 7, 4 -> 7))" }),
     regen: true,
     args: FAST,
@@ -747,7 +747,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-no-call",
     expect: "replay.fn-graph",
-    description: "契约没有操作、行为没有 Call 变量时模型表照样检查：pick 的表在 pre 不成立的输入 5 与 post 不成立的输入 1 上给了结果",
+    description: "function graphs are checked even when contracts have no operations and behavior has no Call var",
     edits: noCallDesign("Set(Map(0 -> 2, 1 -> 0, 5 -> 9))"),
     regen: true,
     args: FAST,
@@ -757,7 +757,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-eval-dedup",
     expect: "replay.eval",
-    description: "模型表里有两个输入不是 nat、三个输入不是 nat1：同一原因的求值错误（具体值不同）在一张表里只报一条并给出项数，不同原因各报一条",
+    description: "duplicate eval error reasons in one function graph deduplicate with entry count while distinct reasons stay separate",
     edits: evalDesign("Set(Map((0, 1) -> 1, (-1, 1) -> 0, (-2, 3) -> 1, (1, 0) -> 1, (2, 0) -> 2, (3, 0) -> 3))"),
     regen: true,
     args: FAST,
@@ -767,7 +767,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-table-once",
     expect: "replay.fn-graph",
-    description: "两个变量持有同一个表值、每条轨迹又重复读到它：同一模块、同一函数、同一个表值只检查一次，错项只数一次",
+    description: "identical function graph held by two variables across traces is checked once",
     edits: onceDesign,
     regen: true,
     args: FAST,
@@ -777,7 +777,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-coexist",
     expect: "replay.fn-graph",
-    description: "与契约状态变量 ledger 同属 shop_ledger 的模型变量 feeModel、lastCall 并存：模型表照样检查，调用、结局与覆盖目标照常回放，状态变量与 Call 变量没有被认错",
+    description: "contract state var ledger, same-module function graph feeModel, and lastCall coexist and replay cleanly",
     edits: coexistDesign(COEXIST_TABLE),
     regen: true,
     args: FAST,
@@ -797,7 +797,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-drift",
     expect: "replay.fn-graph",
-    description: "模型变量 guessModel 在 doRecord 一步里被改写",
+    description: "function graph var guessModel mutated mid-trace in doRecord is rejected",
     edits: modelDesign({ recordStep: "guessModel' = guessModel.put(0, 9)," }),
     regen: true,
     args: FAST,
@@ -806,7 +806,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-apply",
     expect: "spec.implicit",
-    description: "隐式函数 pick 在类型 inv、显式体、pre、post、law_ 与契约 pre 里被直接应用",
+    description: "implicit function pick directly applied in type inv, explicit body, pre, post, law_, and contract pre",
     edits: [create(CALC, IMPLICIT_CALC), create(API, IMPLICIT_API)],
     regen: true,
     args: FAST,
@@ -825,7 +825,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-pre-post-ok",
     expect: "-",
-    description: "只应用 pre_pick/post_pick 与未定函数 guess：不报 spec.implicit",
+    description: "applying only pre_pick/post_pick and unspecified guess does not trigger spec.implicit",
     edits: [create(CALC, IMPLICIT_OK_CALC)],
     regen: true,
     args: FAST,
@@ -835,7 +835,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-cases-both",
     expect: "spec.implicit",
-    description: "显式操作的语句 cases 的普通分支与 others 分支各应用了隐式函数 pick：两处都报",
+    description: "explicit operation cases normal and others branches both applying implicit pick report both",
     edits: [create(CALC, PICK_CALC), create(API, CASES_BOTH_API)],
     regen: true,
     outputIncludes: [at(CASES_BOTH_API, API, "0 -> if pick(0)"), at(CASES_BOTH_API, API, "others -> if pick(amount)")],
@@ -843,7 +843,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-cases-others",
     expect: "spec.implicit",
-    description: "语句 cases 只有 others 分支应用了隐式函数 pick：也要报",
+    description: "statement cases applying implicit pick only in others branch still reports",
     edits: [create(CALC, PICK_CALC), create(API, CASES_OTHERS_API)],
     regen: true,
     outputIncludes: [at(CASES_OTHERS_API, API, "others -> if pick(amount)")],
@@ -851,7 +851,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-errs-clause",
     expect: "spec.implicit",
-    description: "隐式操作 errs 子句的条件（left）与结果（right）里应用隐式函数 pick：两处都报",
+    description: "implicit operation errs clause condition and result both applying implicit pick report both",
     edits: [create(CALC, PICK_CALC), create(API, ERRS_API)],
     regen: true,
     outputIncludes: [at(ERRS_API, API, "errs TooSmall"), at(ERRS_API, API, "Busy :")],
@@ -859,7 +859,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-hint-cross-module",
     expect: "spec.implicit",
-    description: "隐式函数在别的模块、经改名 import（pick renamed pick2）被应用：消息还说明 post_pick 要先导出再导入",
+    description: "cross-module renamed import of implicit function tells user to export and import post_pick",
     edits: [create(CALC, PICK_CALC), create(API, RENAMED_API)],
     regen: true,
     outputIncludes: [at(RENAMED_API, API, "pre amount > pick2(0)"), "shop_api", "calc`pick", "exports functions post_pick", "from calc functions post_pick"],
@@ -867,7 +867,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-hint-same-module",
     expect: "spec.implicit",
-    description: "隐式函数在本模块里被应用：消息保持只给 post_pick 的改法，不提导出与导入",
+    description: "same-module application of implicit function suggests post_pick without export/import advice",
     edits: [create(CALC, SAME_MODULE_CALC)],
     regen: true,
     outputIncludes: ["calc`pick", "post_pick"],
@@ -876,7 +876,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-hint-advice",
     expect: "-",
-    description: "消息建议的做法可行：calc 导出 post_pick、shop_api 导入并应用它，不报 spec.implicit",
+    description: "following advice (exporting/importing post_pick) passes without spec.implicit",
     edits: [create(CALC, ADVICE_CALC), create(API, ADVICE_API)],
     regen: true,
     expectPass: true,
@@ -885,7 +885,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-values-init",
     expect: "spec.implicit",
-    description: "values 定义在初始化时应用隐式函数 pick：只报 spec.implicit，不再并报同位置的 VDMJ 4051 及生成、编译连带诊断",
+    description: "values init applying implicit pick reports only spec.implicit without VDMJ 4051 cascade",
     edits: VALUE_INIT_EDITS,
     regen: true,
     outputIncludes: [at(VALUE_INIT_CALC, CALC, "V : nat = pick(2)"), "post_pick"],
@@ -894,7 +894,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-state-init",
     expect: "spec.implicit",
-    description: "状态 init 应用隐式函数 pick：只报 spec.implicit，不再并报 VDMJ 4051、gen.unmappable、gen.stale 与 compile.quint",
+    description: "state init applying implicit pick reports only spec.implicit without VDMJ 4051 cascade",
     edits: STATE_INIT_EDITS,
     regen: true,
     outputIncludes: [at(STATE_INIT_LEDGER, LEDGER, "init s == s = mk_Ledger(if pick(1)")],
@@ -903,7 +903,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "implicit-state-inv",
     expect: "spec.implicit",
-    description: "状态 inv 应用隐式函数 pick（初始化时求值）：只报 spec.implicit，不再并报 VDMJ 4051 及连带诊断",
+    description: "state inv applying implicit pick reports only spec.implicit without VDMJ 4051 cascade",
     edits: STATE_INV_EDITS,
     regen: true,
     outputIncludes: [at(STATE_INV_LEDGER, LEDGER, "inv mk_Ledger(es, cs)")],
@@ -912,7 +912,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-elig-lowercase",
     expect: "-",
-    description: "签名里有小写类型名的函数不生成模型表类型、类型不降级，设计照常通过，没有 gen.names 与 compile.quint",
+    description: "function with lowercase type name skips FnGraph lowering cleanly without gen.names or compile.quint",
     edits: [create("theory/lowtype.vdmsl", LOWERCASE_TYPE)],
     regen: true,
     args: FAST,
@@ -922,7 +922,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-elig-builtin",
     expect: "-",
-    description: "签名里有与 Quint 内建名（Rec、Set、List、Map、Nat、Int、Bool、Tup）同名类型的函数不生成模型表类型，设计照常通过",
+    description: "function using Quint builtin type names skips FnGraph lowering cleanly",
     edits: [create("theory/builtin.vdmsl", builtinType())],
     regen: true,
     args: FAST,
@@ -932,7 +932,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-elig-keyword",
     expect: "-",
-    description: "签名里的记录有 Quint 保留字字段的函数不生成模型表类型，设计照常通过",
+    description: "function using record with Quint reserved-word fields skips FnGraph lowering cleanly",
     edits: [create("theory/kwfield.vdmsl", KEYWORD_RECORD)],
     regen: true,
     args: FAST,
@@ -942,7 +942,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-collision-function",
     expect: "-",
-    description: "模块里有用户函数 FnGraph_g 时，函数 g 不生成函数图类型，设计照常通过",
+    description: "module defining user function FnGraph_g skips FnGraph type for g cleanly",
     edits: [create("theory/collfn.vdmsl", COLLISION_FUNCTION)],
     regen: true,
     args: FAST,
@@ -952,7 +952,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-collision-type",
     expect: "-",
-    description: "模块里有用户类型 FnGraph_h 时，函数 h 不生成函数图类型，k 的函数图照常生成并可用于行为，设计照常通过",
+    description: "module defining user type FnGraph_h skips FnGraph type for h while still generating FnGraph_k",
     edits: [create("theory/colltype.vdmsl", COLLISION_TYPE), create(FLOW, collisionTypeFlow())],
     regen: true,
     args: FAST,
@@ -962,7 +962,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-optional-union",
     expect: "-",
-    description: "命名类型 Mb = [<A>|<B>] 生成合法 Quint，函数 pickMb 生成函数图类型，行为里的函数图符合规格：通过",
+    description: "named optional union Mb = [<A>|<B>] lowers valid Quint and FnGraph_pickMb passes",
     edits: [create("theory/optm.vdmsl", OPTIONAL_UNION), create(FLOW, optionalFlow(OPTIONAL_TABLE))],
     regen: true,
     args: FAST,
@@ -972,7 +972,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-optional-union-wrong",
     expect: "replay.fn-graph",
-    description: "optional 套并类型的键 Some(A) 上，函数图给出 0，post_pickMb 不成立",
+    description: "optional union key Some(A) mapped to 0 violates post_pickMb",
     edits: [create("theory/optm.vdmsl", OPTIONAL_UNION), create(FLOW, optionalFlow("Set(Map(Vdm::Nil -> 0, Vdm::Some(O::Mb_A) -> 0, Vdm::Some(O::Mb_B) -> 2))"))],
     regen: true,
     args: FAST,
@@ -982,7 +982,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-map-key",
     expect: "-",
-    description: "形参是映射类型（直接写出，或经别名类型）的函数，函数图类型的键加括号，合法写出的函数图通过类型检查与回放",
+    description: "map-parameter function graphs parenthesize map keys and pass typecheck and replay",
     edits: [create("theory/mapk.vdmsl", MAP_KEYS), create(FLOW, mapFlow(MAP_F_TABLE, MAP_G_TABLE))],
     regen: true,
     args: FAST,
@@ -992,7 +992,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "model-map-key-wrong",
     expect: "replay.fn-graph",
-    description: "映射键 {0 |-> 5} 上，函数图给出 2，post_f 要求 card dom m = 1",
+    description: "map key {0 |-> 5} mapped to 2 violates post_f requiring card dom m = 1",
     edits: [create("theory/mapk.vdmsl", MAP_KEYS), create(FLOW, mapFlow("Set(Map(Map(0 -> 5) -> 2, Map(0 -> 5, 1 -> 6) -> 2))", MAP_G_TABLE))],
     regen: true,
     args: FAST,
@@ -1051,7 +1051,7 @@ functions
 end calc
 `;
 
-const GEN_SEED = `-- 只有不生成模型类型的函数的纯理论。
+const GEN_SEED = `-- Pure theory containing only functions that do not generate FnGraph types.
 module seed
 exports
   functions
@@ -1151,10 +1151,10 @@ function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
   return withTempDir(join(scratchRoot(), "ssot-fixture-implicit-serve-"), async (project) => {
     cpSync(design, join(project, "design"), { recursive: true });
     const git = fixtureGitNow(project, ["init", "-q"]);
-    if (git.code !== 0) throw new Error(`git init：${git.stderr}`);
+    if (git.code !== 0) throw new Error(`git init: ${git.stderr}`);
     const server = startSsotServe([join(project, "design")]);
     const end = Date.now() + SERVE_LIMIT_MS;
-    while (!server.output().includes("所在的层没有画图") && server.exitCode() === null && Date.now() < end) await sleep(20);
+    while (!server.output().includes("layers skipped due to errors:") && server.exitCode() === null && Date.now() < end) await sleep(20);
     const code = await server.stop("SIGINT");
     return { kind: "discard", value: { code, out: server.output() } };
   });
@@ -1167,11 +1167,11 @@ export const verifyImplicitInitViews = (): Promise<Verdict> =>
       await inDesign(`implicit-views-${frontier.name}`, files, async (dir) => {
         const [serve, ...views] = await Promise.all([serveFirstBuild(dir), ...INIT_VIEWS.map((view) => ssot(view.args(dir, frontier), GEN_LIMIT_MS))]);
         const seen: readonly (readonly [string, string])[] = [["serve", serve.out], ...INIT_VIEWS.map((view, i): readonly [string, string] => [view.name, views[i]!.out])];
-        ok(serve.code === 0, `${frontier.name} serve：首次构建跳过契约层后收到 SIGINT 以 0 退出（实为 ${serve.code}）：\n${serve.out}`);
-        ok(views.every((r) => !r.killed), `${frontier.name}：入口超时`);
+        ok(serve.code === 0, `${frontier.name} serve: exited 0 on SIGINT after skipping contract layer (got ${serve.code}):\n${serve.out}`);
+        ok(views.every((r) => !r.killed), `${frontier.name}: command timed out`);
         for (const [view, out] of seen) {
           ok(out.includes("spec.implicit") && out.includes("post_pick"), `${frontier.name} ${view}: expected spec.implicit with post_pick rewrite:\n${out}`);
-          for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}：不应出现 ${JSON.stringify(leak)}：\n${out}`);
+          for (const leak of INIT_VIEW_LEAKS) ok(!out.includes(leak), `${frontier.name} ${view}: unexpected ${JSON.stringify(leak)}:\n${out}`);
         }
       });
     }));
@@ -1281,12 +1281,12 @@ const checkShapes = (shapes: readonly GenShape[]): Promise<Verdict> =>
     for (const shape of shapes)
       await inDesign(`model-gen-${shape.id}`, shape.files, async (dir) => {
         const gen = await ssot(["gen", dir], GEN_LIMIT_MS);
-        ok(!gen.killed, `${shape.id}：gen 没有在 ${GEN_LIMIT_MS / 1000} 秒内完成`);
-        ok(gen.code === 0 && !/^error \[/m.test(gen.out), `${shape.id}：gen 不应报错：\n${gen.out}`);
+        ok(!gen.killed, `${shape.id}: gen did not finish within ${GEN_LIMIT_MS / 1000}s`);
+        ok(gen.code === 0 && !/^error \[/m.test(gen.out), `${shape.id}: gen should not fail:\n${gen.out}`);
         const lines = moduleLines(readFileSync(join(dir, ".gen", "contract.qnt"), "utf8"), shape.module);
-        ok(lines.length > 0, `${shape.id}：生成里没有模块 ${shape.module}`);
-        for (const line of shape.present) ok(lines.includes(line), `${shape.id}：缺少 ${line}：\n${lines.join("\n")}`);
-        for (const prefix of shape.absent) ok(!lines.some((l) => l.startsWith(prefix)), `${shape.id}：不应出现 ${prefix}：\n${lines.join("\n")}`);
+        ok(lines.length > 0, `${shape.id}: generated contract missing module ${shape.module}`);
+        for (const line of shape.present) ok(lines.includes(line), `${shape.id}: missing ${line}:\n${lines.join("\n")}`);
+        for (const prefix of shape.absent) ok(!lines.some((l) => l.startsWith(prefix)), `${shape.id}: unexpected ${prefix}:\n${lines.join("\n")}`);
       });
   });
 
@@ -1296,7 +1296,7 @@ export const verifyModelDiamond = (): Promise<Verdict> => checkShapes(DIAMOND_SH
 
 const bracketBody = (text: string, opener: string): string => {
   const start = text.indexOf(opener);
-  if (start < 0) throw new Error(`Quint 安装里找不到 ${opener}`);
+  if (start < 0) throw new Error(`missing ${opener} in installed Quint`);
   return text.slice(start + opener.length, text.indexOf("];", start));
 };
 
@@ -1314,16 +1314,16 @@ export const verifyQuintNames = (): Promise<Verdict> =>
   guarded((ok) => withTempDir(join(scratchRoot(), "ssot-fixture-quint-names-"), async (dir) => {
     const lexer = readFileSync(join(QUINT_DIST, "generated", "QuintLexer.js"), "utf8");
     const words = [...new Set([...bracketBody(lexer, "QuintLexer._LITERAL_NAMES = [").matchAll(/"'([A-Za-z]+)'"/g)].map((m) => m[1]!).concat(["true", "false"]))];
-    ok(words.includes("type") && words.includes("match"), `读不到 Quint 词法表：${words.join(" ")}`);
+    ok(words.includes("type") && words.includes("match"), `cannot read Quint lexer literals: ${words.join(" ")}`);
     const fields = await inBatches([...[...words, "_"].entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `field_${i}.qnt`), `module m {\n  type T = { ${w}: int }\n}\n`)] as const);
-    for (const [w, accepted] of fields) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `字段名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
+    for (const [w, accepted] of fields) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `field ${w}: Quint ${accepted ? "accepted" : "rejected"}, QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "contains" : "omits"} it`);
     const modules = await inBatches([...words.entries()], 8, async ([i, w]) => [w, await quintAccepts(join(dir, `module_${i}.qnt`), `module ${w} {\n  type T = int\n}\n`)] as const);
-    for (const [w, accepted] of modules) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `模块名 ${w}：Quint ${accepted ? "接受" : "拒绝"}，QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "含" : "不含"}它`);
+    for (const [w, accepted] of modules) ok(accepted === !QUINT_RESERVED_WORDS.has(w), `module ${w}: Quint ${accepted ? "accepted" : "rejected"}, QUINT_RESERVED_WORDS ${QUINT_RESERVED_WORDS.has(w) ? "contains" : "omits"} it`);
     const builtins = [...bracketBody(readFileSync(join(QUINT_DIST, "names", "base.js"), "utf8"), "exports.builtinNames = [").matchAll(/'([^']+)'/g)].map((m) => m[1]!).filter((n) => /^[A-Z]/.test(n));
-    ok(builtins.length > 0, "读不到 Quint 的内建名表");
-    ok([...QUINT_BUILTIN_TYPE_NAMES].toSorted().join(" ") === builtins.toSorted().join(" "), `QUINT_BUILTIN_TYPE_NAMES 与 Quint 内建名里大写开头的不一致：${builtins.join(" ")}`);
+    ok(builtins.length > 0, "cannot read Quint builtinNames");
+    ok([...QUINT_BUILTIN_TYPE_NAMES].toSorted().join(" ") === builtins.toSorted().join(" "), `QUINT_BUILTIN_TYPE_NAMES disagrees with uppercase Quint builtins: ${builtins.join(" ")}`);
     const types = await inBatches([...[...builtins, "Foo", "Foo_bar", "foo"].entries()], 8, async ([i, n]) => [n, await quintAccepts(join(dir, `type_${i}.qnt`), `module m {\n  type ${n} = int\n}\n`)] as const);
-    for (const [n, accepted] of types) ok(accepted === (n === "Foo" || n === "Foo_bar"), `类型名 ${n}：Quint ${accepted ? "接受" : "拒绝"}`);
+    for (const [n, accepted] of types) ok(accepted === (n === "Foo" || n === "Foo_bar"), `type ${n}: Quint ${accepted ? "accepted" : "rejected"}`);
     return { kind: "discard", value: undefined };
   }));
 
@@ -1349,10 +1349,10 @@ export const verifyModelComposition = (): Promise<Verdict> =>
       if (quint.kind !== "ok") throw new Error(quint.diagnostics.map(format).join("\n"));
       const composition = projectComposition(JSON.parse(readFileSync(quint.module.typecheckOut, "utf8")), quint.module, vdm.project);
       const text = JSON.stringify(composition);
-      ok(composition.nodes.some((n) => n.kind === "wire" && n.id === "feeModel"), `模型变量 feeModel 应是组合图里的一条线：${text}`);
-      ok(composition.edges.some((e) => e.kind === "take" && e.wire === "feeModel" && e.step === "doPlace"), `doPlace 读 feeModel 应是 take 它的线：${text}`);
-      ok(!composition.edges.some((e) => e.kind === "read"), `模型变量不是契约盒子的反馈线，没有 step 经它读契约盒子：${text}`);
-      ok(!composition.nodes.some((n) => n.kind === "wire" && n.id === "ledger"), `契约状态变量 ledger 是反馈线，不是一条普通线：${text}`);
-      ok(composition.edges.some((e) => e.kind === "call" && e.step === "doRecord" && e.contract === "shop_ledger"), `doRecord 调用 shop_ledger：${text}`);
+      ok(composition.nodes.some((n) => n.kind === "wire" && n.id === "feeModel"), `function graph var feeModel should be a wire in composition: ${text}`);
+      ok(composition.edges.some((e) => e.kind === "take" && e.wire === "feeModel" && e.step === "doPlace"), `doPlace reading feeModel should be a take edge: ${text}`);
+      ok(!composition.edges.some((e) => e.kind === "read"), `function graph var is not a feedback wire so no step reads a contract through it: ${text}`);
+      ok(!composition.nodes.some((n) => n.kind === "wire" && n.id === "ledger"), `contract state var ledger is a feedback wire, not a plain wire: ${text}`);
+      ok(composition.edges.some((e) => e.kind === "call" && e.step === "doRecord" && e.contract === "shop_ledger"), `doRecord calls shop_ledger: ${text}`);
     });
   });

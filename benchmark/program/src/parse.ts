@@ -26,38 +26,38 @@ import {
 
 export class UsageError extends Error {}
 
-export const HELP_TEXT = `ssot-bench：SSoT 程序基准（对比 Bun 源码、Bun 1.5 AOT、tsn 原生二进制与历史提交的耗时、内存曲线、CPU perf 与一致性）
+export const HELP_TEXT = `ssot-bench: SSoT program benchmark (compare Bun source, Bun 1.5 AOT, tsn native binaries, and historical commits on latency, memory curves, CPU perf, and output consistency)
 
-用法：bun benchmark/program/ssot-bench.ts [选项]
+Usage: bun benchmark/program/ssot-bench.ts [options]
 
-  --target <名称=规格[:次数]>   待测目标，可重复指定（缺省对比本地 bun、bun-aot 与 PATH/Release 的 tsn）
-                                规格支持：
-                                  bun:<仓库目录或ssot.ts>          使用 Bun 运行指定源码
-                                  bun-aot:<仓库目录或ssot.ts>      使用 Bun 1.5 AOT（bun build --compile --aot）编译后运行
-                                  bun-aot-trim:<仓库目录或ssot.ts> 同上并附加 --trim 裁剪未调用 API
-                                  program:<可执行路径>             直接运行原生二进制（别名 tsn:<路径>）
-                                  release:<标签|latest>            从 GitHub Releases 下载预编译 tsn 二进制
-                                  commit:<git引用>                 检出指定提交并用 Bun 运行
-  --version <名称=提交[:次数]>  等价于 --target <名称>=commit:<提交>[:次数]（兼容旧参数）
-  --dataset <名称列表|all>      内置基准数据集，逗号分隔（缺省 duckdb-10g-trace；可用 --list-datasets 查看）
-  --design <目录>               使用指定本地设计目录替代内置数据集
-  --design-ref <提交>           拉取 omp-config 指定提交的 design/ 作为基准设计
-  --commands <命令列表|all>     要测量的子命令，逗号分隔（缺省 help,gen,check,render；可选 status,gherkin）
-  --rounds <次数>               每个目标计入统计的轮次（缺省 5）
-  --warmup <次数>               每个目标的热身轮次（缺省：rounds > 1 时为 1，否则 0）
-  --cache                       启用 SSoT 缓存（缺省设 SSOT_NO_CACHE=1 关闭缓存）
-  --use-local-tools             复用本机 ~/.local/share/ssot 里的配套程序（VDM/渲染器/Quint），跳过重复下载
-  --profile                     附加 CPU 热点采样（macOS 使用 /usr/bin/sample，在每组末轮挂载主进程）
-  --work <目录>                 工作目录（缺省自动创建临时目录并在结束时清理）
-  --sample-ms <毫秒>            进程树内存采样间隔（缺省 25）
-  --list-datasets               列出全部内置基准数据集并退出
-  --json                        输出完整 JSON 报告
-  --help                        显示本说明
+  --target <name=spec[:rounds]>  Target to measure; repeatable (defaults to local bun, bun-aot, and tsn from PATH/Release)
+                                 Supported specs:
+                                   bun:<repo-dir-or-ssot.ts>           Run source directly with Bun
+                                   bun-aot:<repo-dir-or-ssot.ts>       Compile with Bun 1.5 AOT (bun build --compile --aot) and run
+                                   bun-aot-trim:<repo-dir-or-ssot.ts>  Same as bun-aot with --trim to strip unused runtime APIs
+                                   program:<executable-path>           Run a native binary directly (alias: tsn:<path>)
+                                   release:<tag|latest>                Download a prebuilt tsn binary from GitHub Releases
+                                   commit:<git-ref>                    Check out the given commit and run with Bun
+  --version <name=ref[:rounds]>  Alias for --target <name>=commit:<ref>[:rounds] (legacy compatibility)
+  --dataset <names|all>          Built-in benchmark datasets, comma-separated (default: duckdb-10g-trace; see --list-datasets)
+  --design <dir>                 Use a local design directory instead of a built-in dataset
+  --design-ref <ref>             Fetch design/ at the given commit from omp-config
+  --commands <list|all>          Subcommands to measure, comma-separated (default: help,gen,check,render; also status,gherkin)
+  --rounds <n>                   Measured rounds per target (default: 5)
+  --warmup <n>                   Warmup rounds per target (default: 1 when rounds > 1, otherwise 0)
+  --cache                        Enable SSoT cache (default sets SSOT_NO_CACHE=1)
+  --use-local-tools              Reuse companion programs (VDM/renderer/Quint) in ~/.local/share/ssot without re-downloading
+  --profile                      Attach CPU hotspot profiling (macOS /usr/bin/sample on the main process in the final round)
+  --work <dir>                   Working directory (default creates a temporary directory and cleans it up on exit)
+  --sample-ms <ms>               Process-tree memory sampling interval in milliseconds (default: 25)
+  --list-datasets                List all built-in benchmark datasets and exit
+  --json                         Emit the full JSON report
+  --help                         Show this help message
 
-环境变量 SSOT_PROGRAM：
-  设置后仅测该可执行文件（不能同时传 --target / --version），结果以文件名命名。
+Environment variable SSOT_PROGRAM:
+  When set, benchmark only this executable (cannot be combined with --target or --version); results are named after its basename.
 
-示例：
+Examples:
   bun benchmark/program/ssot-bench.ts --dataset duckdb-10g-trace --commands check --rounds 3 --use-local-tools
   bun benchmark/program/ssot-bench.ts --target bun=bun:. --target bun-aot=bun-aot:. --target tsn=release:latest --dataset duckdb-10g-trace --use-local-tools`;
 
@@ -94,12 +94,12 @@ export function findExecutableOnPath(name: string, pathEnv: string = process.env
 }
 
 export function parsePositiveInt(text: string, option: string): number {
-  if (!/^[1-9]\d*$/.test(text)) throw new UsageError(`${option} 需要正整数，收到：${text}`);
+  if (!/^[1-9]\d*$/.test(text)) throw new UsageError(`${option} requires a positive integer, got: ${text}`);
   return Number(text);
 }
 
 export function parseNonNegativeInt(text: string, option: string): number {
-  if (!/^\d+$/.test(text)) throw new UsageError(`${option} 需要非负整数，收到：${text}`);
+  if (!/^\d+$/.test(text)) throw new UsageError(`${option} requires a non-negative integer, got: ${text}`);
   return Number(text);
 }
 
@@ -136,9 +136,9 @@ export function resolveBunEntry(rawPath: string, baseDir: string): string {
     if (existsSync(topLevel)) return topLevel;
     const nested = join(expanded, "skills", "ssot", "scripts", "ssot.ts");
     if (existsSync(nested)) return nested;
-    throw new UsageError(`在目录中找不到 cli/ssot.ts：${expanded}`);
+    throw new UsageError(`Could not find cli/ssot.ts in directory: ${expanded}`);
   }
-  if (!existsSync(expanded)) throw new UsageError(`找不到 Bun 入口文件：${expanded}`);
+  if (!existsSync(expanded)) throw new UsageError(`Bun entry file not found: ${expanded}`);
   return expanded;
 }
 
@@ -150,11 +150,11 @@ export function parseTargetSpec(
   forceCommit: boolean,
 ): TargetSpec {
   const eq = raw.indexOf("=");
-  if (eq <= 0) throw new UsageError(`目标参数需写成 名称=规格[:次数]，收到：${raw}`);
+  if (eq <= 0) throw new UsageError(`Target must be formatted as name=spec[:rounds], got: ${raw}`);
   const name = raw.slice(0, eq);
-  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new UsageError(`目标名称不合法：${name}`);
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new UsageError(`Invalid target name: ${name}`);
   const rest = raw.slice(eq + 1);
-  if (!rest) throw new UsageError(`目标规格不能为空：${raw}`);
+  if (!rest) throw new UsageError(`Target spec cannot be empty: ${raw}`);
 
   const { spec, rounds: explicitRounds } = splitTrailingRounds(rest);
   const rounds = explicitRounds ?? defaultRounds;
@@ -176,16 +176,16 @@ export function parseTargetSpec(
         ? (findExecutableOnPath("ssot") ?? "")
         : resolve(baseDir, expandHome(rawTarget));
     if (!resolvedPath || !isExecutableFile(resolvedPath)) {
-      throw new UsageError(`目标不是可执行文件：${rawTarget}`);
+      throw new UsageError(`Target is not an executable file: ${rawTarget}`);
     }
     source = { kind: "program", path: resolvedPath };
   } else if (spec.startsWith("release:")) {
     const tag = spec.slice(8).trim();
-    if (!tag) throw new UsageError(`release 规格缺少标签名：${raw}`);
+    if (!tag) throw new UsageError(`Release spec is missing a tag: ${raw}`);
     source = { kind: "release", tag };
   } else if (spec.startsWith("commit:")) {
     const ref = spec.slice(7).trim();
-    if (!ref) throw new UsageError(`commit 规格缺少提交引用：${raw}`);
+    if (!ref) throw new UsageError(`Commit spec is missing a git ref: ${raw}`);
     source = { kind: "commit", ref };
   } else {
     source = { kind: "commit", ref: spec };
@@ -201,12 +201,12 @@ export function parseCommands(raw: string | undefined): readonly BenchCommand[] 
     .split(",")
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
-  if (items.length === 0) throw new UsageError("--commands 不能为空");
+  if (items.length === 0) throw new UsageError("--commands cannot be empty");
   const valid = new Set<string>(ALL_COMMANDS);
   const result: BenchCommand[] = [];
   for (const item of items) {
     if (!valid.has(item)) {
-      throw new UsageError(`不支持的命令 ${item}；可选：${ALL_COMMANDS.join(", ")}, all`);
+      throw new UsageError(`Unsupported command '${item}'; allowed: ${ALL_COMMANDS.join(", ")}, all`);
     }
     const typed = item as BenchCommand;
     if (!result.includes(typed)) result.push(typed);
@@ -218,7 +218,7 @@ export function loadDatasetManifest(programRoot: string): DatasetManifest {
   const manifestPath = join(programRoot, "datasets", "manifest.json");
   const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as DatasetManifest;
   if (raw.schemaVersion !== 1 || !Array.isArray(raw.datasets) || raw.datasets.length === 0) {
-    throw new Error(`数据集清单格式无效：${manifestPath}`);
+    throw new Error(`Invalid dataset manifest format: ${manifestPath}`);
   }
   return raw;
 }
@@ -233,11 +233,11 @@ export function resolveDatasetSelection(
     (values.design !== undefined ? 1 : 0) +
     (values["design-ref"] !== undefined ? 1 : 0);
   if (count > 1) {
-    throw new UsageError("--dataset、--design、--design-ref 三者只能选一个");
+    throw new UsageError("Options --dataset, --design, and --design-ref are mutually exclusive");
   }
   if (values.design !== undefined) {
     const dir = resolve(cwd, expandHome(values.design));
-    if (!existsSync(dir)) throw new UsageError(`--design 指定的目录不存在：${dir}`);
+    if (!existsSync(dir)) throw new UsageError(`--design directory does not exist: ${dir}`);
     return { kind: "dir", path: dir };
   }
   if (values["design-ref"] !== undefined) {
@@ -252,10 +252,10 @@ export function resolveDatasetSelection(
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-  if (ids.length === 0) throw new UsageError("--dataset 不能为空");
+  if (ids.length === 0) throw new UsageError("--dataset cannot be empty");
   for (const id of ids) {
     if (!known.has(id)) {
-      throw new UsageError(`未知数据集 ${id}；可用数据集：${manifest.datasets.map((d) => d.id).join(", ")}`);
+      throw new UsageError(`Unknown dataset '${id}'; available datasets: ${manifest.datasets.map((d) => d.id).join(", ")}`);
     }
   }
   return { kind: "builtin", ids };
@@ -313,11 +313,11 @@ export function parseCli(
 
   if (envProgram !== "") {
     if (values.target !== undefined || values.version !== undefined) {
-      throw new UsageError("设置了 SSOT_PROGRAM 时不能再传 --target 或 --version");
+      throw new UsageError("Cannot pass --target or --version when SSOT_PROGRAM is set");
     }
     const programPath = resolve(opts.cwd, expandHome(envProgram));
     if (!isExecutableFile(programPath)) {
-      throw new UsageError(`SSOT_PROGRAM 指的不是可执行文件：${programPath}`);
+      throw new UsageError(`SSOT_PROGRAM does not point to an executable file: ${programPath}`);
     }
     targets = [{ name: basename(programPath), source: { kind: "program", path: programPath }, rounds, warmup }];
   } else if (values.target !== undefined || values.version !== undefined) {
@@ -349,7 +349,7 @@ export function parseCli(
   }
 
   if (new Set(targets.map((t) => t.name)).size !== targets.length) {
-    throw new UsageError("目标名称不能重复");
+    throw new UsageError("Target names must be unique");
   }
 
   return {
@@ -378,7 +378,7 @@ export function parseTimeReport(report: string, platform: NodeJS.Platform): Time
   if (platform === "darwin") {
     const found = /([\d.,]+) user\s+([\d.,]+) sys[\s\S]*?(\d+)\s+maximum resident set size/.exec(report);
     if (found === null) {
-      throw new Error(`无法解析 /usr/bin/time 输出：${report.trim()}`);
+      throw new Error(`Failed to parse /usr/bin/time output: ${report.trim()}`);
     }
     const userMs = toSeconds(found[1]!) * 1000;
     const sysMs = toSeconds(found[2]!) * 1000;
@@ -418,7 +418,7 @@ export function parseTimeReport(report: string, platform: NodeJS.Platform): Time
 
   const basic = /^([\d.,]+) ([\d.,]+) (\d+)$/m.exec(report);
   if (basic === null) {
-    throw new Error(`无法解析 /usr/bin/time 输出：${report.trim()}`);
+    throw new Error(`Failed to parse /usr/bin/time output: ${report.trim()}`);
   }
   const userMs = toSeconds(basic[1]!) * 1000;
   const sysMs = toSeconds(basic[2]!) * 1000;
@@ -754,7 +754,7 @@ export function compareConsistency(results: readonly CommandMeasurement[]): Cons
   for (const other of measured.slice(1)) {
     const otherSig = describeArtifact(other.artifact);
     if (otherSig !== baseSig) {
-      diffs.push(`${other.target} 与 ${baseline.target} 的产出不一致`);
+      diffs.push(`${other.target} output differs from ${baseline.target}`);
     }
   }
   return diffs.length === 0 ? { kind: "consistent" } : { kind: "mismatch", diffs };

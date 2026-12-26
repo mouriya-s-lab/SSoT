@@ -317,7 +317,7 @@ export const mutations: readonly FixtureMutation[] = [
     id: "theory-module-valid",
     expect: "-",
     expectPass: true,
-    description: "合法纯理论模块（仅有 types/values/functions，无 state/operations）通过 check",
+    description: "valid pure theory module (types/values/functions only, no state/operations) passes check",
     regen: true,
     args: FAST,
     edits: [
@@ -342,7 +342,7 @@ end arith
   {
     id: "theory-module-dot-filename",
     expect: "theory.module",
-    description: "theory/ 下含点号的文件名被 theory.module 拒绝",
+    description: "dotted filename under theory/ is rejected by theory.module",
     regen: false,
     edits: [create("theory/bad.name.vdmsl", "module bad_name\ndefinitions\nvalues\n  X : nat = 1;\nend bad_name\n")],
     outputIncludes: ["bad.name.vdmsl"],
@@ -350,7 +350,7 @@ end arith
   {
     id: "theory-module-reserved-contract",
     expect: "theory.module",
-    description: "theory/contract.vdmsl 命中保留模块名被拒绝",
+    description: "theory/contract.vdmsl hits reserved module name and is rejected",
     regen: false,
     edits: [create("theory/contract.vdmsl", "module contract\ndefinitions\nvalues\n  X : nat = 1;\nend contract\n")],
     outputIncludes: ["contract", "reserved"],
@@ -358,7 +358,7 @@ end arith
   {
     id: "theory-module-reserved-vdm",
     expect: "theory.module",
-    description: "theory/Vdm.vdmsl 命中保留模块名被拒绝",
+    description: "theory/Vdm.vdmsl hits reserved module name and is rejected",
     regen: false,
     edits: [create("theory/Vdm.vdmsl", "module Vdm\ndefinitions\nvalues\n  X : nat = 1;\nend Vdm\n")],
     outputIncludes: ["Vdm", "reserved"],
@@ -366,7 +366,7 @@ end arith
   {
     id: "theory-module-collide-contract",
     expect: "theory.module",
-    description: "理论模块名与 #contract 元素的契约模块名冲突被拒绝",
+    description: "theory module name colliding with #contract element contract module is rejected",
     regen: false,
     edits: [create("theory/shop_ledger.vdmsl", "module shop_ledger\ndefinitions\nvalues\n  X : nat = 1;\nend shop_ledger\n")],
     outputIncludes: ["shop.ledger", "shop_ledger"],
@@ -374,7 +374,7 @@ end arith
   {
     id: "theory-module-name-mismatch",
     expect: "theory.module",
-    description: "理论文件内的模块名与文件名不一致被拒绝",
+    description: "theory module name mismatching filename is rejected",
     regen: false,
     edits: [create("theory/arith.vdmsl", "module wrong_name\ndefinitions\nvalues\n  X : nat = 1;\nend wrong_name\n")],
     outputIncludes: ["arith", "wrong_name"],
@@ -382,7 +382,7 @@ end arith
   {
     id: "theory-module-state",
     expect: "theory.module",
-    description: "理论模块不得声明 state",
+    description: "theory module must not declare state",
     regen: false,
     edits: [
       create(
@@ -402,7 +402,7 @@ end stateful
   {
     id: "theory-module-operations",
     expect: "theory.module",
-    description: "理论模块不得声明 operations",
+    description: "theory module must not declare operations",
     regen: false,
     edits: [
       create(
@@ -424,7 +424,7 @@ end ops
     id: "theory-layering-ok",
     expect: "-",
     expectPass: true,
-    description: "Theory -> Theory 无环且 Contract -> Theory 通过分层与循环检查",
+    description: "acyclic Theory -> Theory and Contract -> Theory pass layering and cycle checks",
     regen: true,
     args: FAST,
     edits: [
@@ -479,7 +479,7 @@ end pricing
   {
     id: "theory-layering-import-box",
     expect: "contract.layering",
-    description: "理论模块 import 契约模块被 contract.layering 拒绝",
+    description: "theory module importing contract module is rejected by contract.layering",
     regen: false,
     edits: [
       create(
@@ -502,7 +502,7 @@ end bad_theory
   {
     id: "theory-imports-cycle",
     expect: "vdm.import-cycle",
-    description: "理论模块之间互相 import 成环被 vdm.import-cycle 拒绝",
+    description: "cyclic imports between theory modules are rejected by vdm.import-cycle",
     regen: false,
     edits: [
       create(
@@ -538,7 +538,7 @@ end cyc_b
     id: "theory-ondemand-replay-ok",
     expect: "-",
     expectPass: true,
-    description: "理论模块同时含有限 DAG 与 VDM-only 递归 AST + 高阶/多态函数：仅可达 DAG 降级进 contract.qnt 并通过模拟与回放",
+    description: "theory module with finite DAG plus VDM-only recursive AST and higher-order/polymorphic functions lowers only reachable DAG to contract.qnt and passes simulation and replay",
     regen: true,
     args: FAST,
     edits: [
@@ -551,7 +551,7 @@ end cyc_b
   {
     id: "theory-ondemand-replay-post-fail",
     expect: "replay.post",
-    description: "Quint 步违反理论模块折叠函数 evalGraph 的 post 时被 replay.post 捕获",
+    description: "Quint step violating theory fold function evalGraph postcondition is caught by replay.post",
     regen: true,
     args: FAST,
     edits: [
@@ -564,7 +564,7 @@ end cyc_b
   {
     id: "theory-unmappable-recursive",
     expect: "gen.unmappable",
-    description: "契约模块直接把无不透明构造入口的递归理论类型暴露在操作签名里，被 gen.unmappable 拒绝",
+    description: "contract module exposing recursive theory type without opaque constructor in operation signature is rejected by gen.unmappable",
     regen: false,
     edits: [
       create(
@@ -602,7 +602,7 @@ end ast
     id: "theory-opaque-ctor-replay",
     expect: "-",
     expectPass: true,
-    description: "带非递归显式构造入口的不透明递归理论类型经 opaqueEncoding 进入 Quint 并通过回放，且构造入口豁免 hint.export",
+    description: "opaque recursive theory type with non-recursive explicit constructor lowers via opaqueEncoding and passes replay; constructor exempt from hint.export",
     regen: true,
     args: FAST,
     edits: [
@@ -663,7 +663,7 @@ end opaque_expr
     id: "theory-poly-pre-post",
     expect: "-",
     expectPass: true,
-    description: "带 pre/post 的多态函数 [@A] 不触发 Vdm.java 采样崩溃并正常通过 check",
+    description: "polymorphic function [@A] with pre/post does not crash Vdm.java sampling and passes check",
     regen: true,
     args: FAST,
     edits: [
@@ -694,7 +694,7 @@ end poly
     id: "theory-direct-self-rec-record",
     expect: "-",
     expectPass: true,
-    description: "无中间命名并类型的直接自递归记录不导致 Vdm.java Facts 栈溢出",
+    description: "direct self-recursive record without intermediate named union does not overflow Vdm.java Facts stack",
     regen: true,
     args: FAST,
     edits: [
@@ -719,7 +719,7 @@ end selfrec
     id: "theory-law-pass",
     expect: "-",
     expectPass: true,
-    description: "导出的纯理论定律 law_*（post RESULT）通过 QuickCheck 且不报 hint.export 或 hint.sampled",
+    description: "exported pure theory law law_* (post RESULT) passes QuickCheck without hint.export or hint.sampled",
     regen: true,
     args: FAST,
     edits: [
@@ -743,7 +743,7 @@ end laws
   {
     id: "theory-law-fail",
     expect: "po.failed",
-    description: "故意写错的理论定律 law_* 被 QuickCheck 以 error [vdm/po.failed] 与反例拦下",
+    description: "broken theory law law_* is caught by QuickCheck with error [vdm/po.failed] and counterexample",
     regen: false,
     edits: [
       create(
@@ -767,7 +767,7 @@ end broken_law
     id: "theory-struct-reads-suppressed",
     expect: "-",
     expectPass: true,
-    description: "跨模块 mk_T / cases / 字段读均计入 structReads，消除对导入理论 struct 类型的误报 hint.struct-unread",
+    description: "cross-module mk_T, cases, and field reads count toward structReads, suppressing false hint.struct-unread on imported theory struct types",
     regen: true,
     args: FAST,
     edits: [
@@ -810,7 +810,7 @@ end shapes
     id: "theory-coerce-struct-reads-suppressed",
     expect: "-",
     expectPass: true,
-    description: "结构别名 struct Graph = map ... 以 {|->} 传给 mk_S / 函数调用 / value / 函数返回体时经 coerceStructRead 消除误报 hint.struct-unread",
+    description: "struct alias map passed as {|->} to mk_S, call, value, or function return suppresses false hint.struct-unread via coerceStructRead",
     regen: true,
     args: FAST,
     edits: [
@@ -839,7 +839,7 @@ end shapes
     id: "theory-func-instantiation-single-business",
     expect: "hint.single-business",
     expectPass: true,
-    description: "仅作为多态函数类型实参（emptySet[Item]()）出现的理论类型经 caseFuncInstantiationExpression 记入 references 并触发 hint.single-business",
+    description: "theory type used only as polymorphic type argument (emptySet[Item]()) records reference via caseFuncInstantiationExpression and triggers hint.single-business",
     regen: true,
     args: FAST,
     edits: [
@@ -866,7 +866,7 @@ end shapes
     id: "theory-single-business-hint",
     expect: "hint.single-business",
     expectPass: true,
-    description: "仅被单一 #business 元素引用的理论定义触发 info hint.single-business",
+    description: "theory definition referenced by a single #business element triggers info hint.single-business",
     regen: true,
     args: FAST,
     edits: [
@@ -898,7 +898,7 @@ end biz_only
     id: "theory-private-names-no-clash",
     expect: "-",
     expectPass: true,
-    description: "理论模块的私有定义名（如 step、visit、container）不触发误报 behavior.names 或 struct.vocab-leak",
+    description: "private theory definitions (step, visit, container) do not trigger false behavior.names or struct.vocab-leak",
     regen: true,
     args: FAST,
     edits: [
@@ -938,7 +938,7 @@ end priv_helpers
   {
     id: "theory-scope-transitive-po",
     expect: "po.failed",
-    description: "--view 包含切片内契约经理论依赖链传递引用到的理论 PO",
+    description: "--view includes theory POs transitively imported by in-view contracts",
     regen: false,
     args: ["--view", "shopLayer"],
     edits: [
@@ -987,7 +987,7 @@ end t_mid
   {
     id: "theory-scope-unattached-theory-module-err",
     expect: "theory.module",
-    description: "未被任何契约导入的坏理论（theory.module 错误）在 --view 下依然暴露",
+    description: "unattached broken theory (theory.module error) remains visible under --view",
     regen: false,
     args: ["--view", "index"],
     edits: [
@@ -1008,7 +1008,7 @@ end orphan_bad
   {
     id: "theory-scope-unattached-compile-err",
     expect: "compile.vdm",
-    description: "未被任何契约导入的坏理论（compile.vdm 语法/类型错误）在 --view 下依然暴露",
+    description: "unattached broken theory (compile.vdm error) remains visible under --view",
     regen: false,
     args: ["--view", "index"],
     edits: [
@@ -1027,7 +1027,7 @@ end orphan_syntax
   {
     id: "theory-scope-unattached-imports-cycle",
     expect: "vdm.import-cycle",
-    description: "未被任何契约导入的理论互相 import 成环（vdm.import-cycle error）在 --view index 下依然暴露并退出 1",
+    description: "unattached cyclic theory imports (vdm.import-cycle error) remain visible under --view index and exit 1",
     regen: false,
     args: ["--view", "index"],
     edits: [
@@ -1063,7 +1063,7 @@ end cyc_b
   {
     id: "theory-scope-unattached-layering-err",
     expect: "contract.layering",
-    description: "未被任何契约导入的理论违规 import 契约模块（contract.layering error）在 --view index 下依然暴露并退出 1",
+    description: "unattached theory violating layering (contract.layering error) remains visible under --view index and exits 1",
     regen: false,
     args: ["--view", "index"],
     edits: [
@@ -1092,7 +1092,7 @@ end bad_theory
     id: "theory-scope-unattached-hint-hidden",
     expect: "-",
     expectPass: true,
-    description: "未被任何契约导入的理论产生的 info 级 hint.* 在 --view index 下保持隐藏",
+    description: "info hint.* from unattached theory stays hidden under --view index",
     regen: false,
     args: ["--view", "index"],
     edits: [
@@ -1117,7 +1117,7 @@ end orphan_hint
   {
     id: "theory-helper-qnt-scope-assume",
     expect: "behavior.assume",
-    description: "仅 import 降级理论模块的 Quint 辅助模块在 --view shopLayer 下归属到理论导入方并暴露 behavior.assume",
+    description: "Quint helper importing only a lowered theory module maps to theory importers under --view shopLayer and surfaces behavior.assume",
     regen: true,
     args: ["--view", "shopLayer"],
     edits: [
@@ -1143,7 +1143,7 @@ end orphan_hint
   {
     id: "theory-helper-qnt-scope-names",
     expect: "behavior.names",
-    description: "仅 import 降级理论模块的 Quint 辅助模块与理论导出同名时在 --view shopLayer 下归属到 elements shop.ledger 并暴露 behavior.names",
+    description: "Quint helper importing only a lowered theory module with colliding export name maps to elements shop.ledger under --view shopLayer and surfaces behavior.names",
     regen: true,
     args: ["--view", "shopLayer"],
     edits: [
@@ -1170,7 +1170,7 @@ end orphan_hint
     id: "theory-helper-qnt-scope-names-hidden",
     expect: "-",
     expectPass: true,
-    description: "仅 import 降级理论模块的 Quint 辅助模块的 behavior.names 归属到 elements shop.ledger（非 global），在 --view index 下隐藏",
+    description: "behavior.names on Quint helper importing only a lowered theory module belongs to elements shop.ledger (not global) and hides under --view index",
     regen: true,
     args: ["--view", "index"],
     edits: [
@@ -1198,7 +1198,7 @@ end orphan_hint
     id: "theory-helper-qnt-base-modified-inside",
     expect: "-",
     expectPass: true,
-    description: "--view shopLayer --guard-base HEAD 下修改仅 import 降级理论模块的 Quint 辅助模块属于当前切片，不报越界",
+    description: "modifying Quint helper importing only lowered theory under --view shopLayer --guard-base HEAD is in-view",
     regen: true,
     args: ["--view", "shopLayer", "--guard-base", "HEAD", ...FAST],
     baseline: baselineWithCalcHelper,
@@ -1210,7 +1210,7 @@ end orphan_hint
     id: "theory-helper-qnt-base-modified-outside",
     expect: "-",
     expectPass: true,
-    description: "--view index --guard-base HEAD 下修改仅 import 降级理论模块的 Quint 辅助模块报越界并归属给 ssot-write-behavior",
+    description: "modifying Quint helper importing only lowered theory under --view index --guard-base HEAD reports out-of-view assigned to ssot-write-behavior",
     regen: true,
     args: ["--view", "index", "--guard-base", "HEAD"],
     baseline: baselineWithCalcHelper,
@@ -1221,7 +1221,7 @@ end orphan_hint
     id: "theory-helper-qnt-base-deleted-inside",
     expect: "-",
     expectPass: true,
-    description: "--view shopLayer --guard-base HEAD 下删除仅 import 降级理论模块的 Quint 辅助（连同移除理论本身）经 importersAtRev 归属当前切片，不报越界",
+    description: "deleting Quint helper importing only lowered theory (with theory removed) under --view shopLayer --guard-base HEAD stays in-view via importersAtRev",
     regen: true,
     args: ["--view", "shopLayer", "--guard-base", "HEAD", ...FAST],
     baseline: baselineWithDeletedCalcHelper,
@@ -1233,7 +1233,7 @@ end orphan_hint
     id: "theory-helper-qnt-base-deleted-outside",
     expect: "-",
     expectPass: true,
-    description: "--view index --guard-base HEAD 下删除仅 import 降级理论模块的 Quint 辅助（连同移除理论本身）经 importersAtRev 报越界并归属给 ssot-write-behavior",
+    description: "deleting Quint helper importing only lowered theory (with theory removed) under --view index --guard-base HEAD reports out-of-view assigned to ssot-write-behavior",
     regen: true,
     args: ["--view", "index", "--guard-base", "HEAD"],
     baseline: baselineWithDeletedCalcHelper,
@@ -1244,7 +1244,7 @@ end orphan_hint
     id: "theory-base-modified-outside",
     expect: "-",
     expectPass: true,
-    description: "--view index --guard-base HEAD 把越界修改的 theory/*.vdmsl 归属给 ssot-write-theory",
+    description: "--view index --guard-base HEAD assigns out-of-view modified theory/*.vdmsl to ssot-write-theory",
     regen: false,
     args: ["--view", "index", "--guard-base", "HEAD"],
     baseline: baselineWithTShop,
@@ -1255,7 +1255,7 @@ end orphan_hint
     id: "theory-base-deleted-outside",
     expect: "-",
     expectPass: true,
-    description: "--view index --guard-base HEAD 把越界删除的 theory/*.vdmsl（按 HEAD 时导入方归属）归属给 ssot-write-theory",
+    description: "--view index --guard-base HEAD assigns out-of-view deleted theory/*.vdmsl (by HEAD importers) to ssot-write-theory",
     regen: false,
     args: ["--view", "index", "--guard-base", "HEAD"],
     baseline: baselineWithDeletedTShop,
@@ -1266,7 +1266,7 @@ end orphan_hint
     id: "theory-base-deleted-inside",
     expect: "-",
     expectPass: true,
-    description: "--view shopLayer --guard-base HEAD 下删除原被 shop.ledger 导入的 theory/*.vdmsl 属于当前切片，不报越界",
+    description: "deleting theory/*.vdmsl previously imported by shop.ledger under --view shopLayer --guard-base HEAD stays in-view",
     regen: false,
     args: ["--view", "shopLayer", "--guard-base", "HEAD"],
     baseline: baselineWithDeletedTShop,
@@ -1278,7 +1278,7 @@ end orphan_hint
     id: "theory-base-added-unattached",
     expect: "-",
     expectPass: true,
-    description: "--view index --guard-base HEAD 新增未被切片内契约导入的 theory/*.vdmsl 归属给 ssot-write-theory",
+    description: "--view index --guard-base HEAD assigns newly added unattached theory/*.vdmsl to ssot-write-theory",
     regen: false,
     args: ["--view", "index", "--guard-base", "HEAD"],
     baseline: baseBaseline,
@@ -1290,7 +1290,7 @@ end orphan_hint
 export const statusCases: readonly StatusCase[] = [
   {
     id: "status-theory-before-contract-and-quint",
-    description: "理论 VDM 编译 error（tier 1）先于契约 VDM 编译 error（tier 2）和 Quint error（tier 3）",
+    description: "theory VDM compile error (tier 1) precedes contract VDM compile error (tier 2) and Quint error (tier 3)",
     regen: false,
     edits: [
       create(
@@ -1309,7 +1309,7 @@ end bad_theory
   },
   {
     id: "status-theory-module-before-contract-po",
-    description: "理论 theory.module error（tier 1）先于契约 po.failed error（tier 2）和 Quint error（tier 3）",
+    description: "theory.module error (tier 1) precedes contract po.failed error (tier 2) and Quint error (tier 3)",
     regen: false,
     edits: [
       create(
@@ -1335,7 +1335,7 @@ end bad_state
   },
   {
     id: "status-likec4-before-theory",
-    description: "LikeC4 error（tier 0）先于理论 VDM error（tier 1）和契约 VDM error（tier 2）",
+    description: "LikeC4 error (tier 0) precedes theory VDM error (tier 1) and contract VDM error (tier 2)",
     regen: false,
     edits: [
       { file: C4, find: "  tag contract\n", replace: "  element database\n  tag contract\n" },
@@ -1354,7 +1354,7 @@ end bad_theory
   },
   {
     id: "status-theory-po-before-quint",
-    description: "理论定律 law_* 的 PO 失败（tier 1）先于 Quint error（tier 3）",
+    description: "theory law_* PO failure (tier 1) precedes Quint error (tier 3)",
     regen: false,
     edits: [
       create(
@@ -1691,7 +1691,7 @@ export async function verifyTheoryExplain(): Promise<number> {
       }, null, 2)}\n`,
     );
 
-    const cliCheck = await runCli(["explain", "check", dir, "--json"]);
+    const cliCheck = await runCli(["explain", "check", dir, "--lang", "zh", "--json"]);
     assert.equal(cliCheck.code, 1, `expected explain check exit 1 with orphans, got ${cliCheck.code}`);
     const checkReport = JSON.parse(cliCheck.stdout) as ExplainReport;
     assert.ok(
@@ -1708,7 +1708,7 @@ export async function verifyTheoryExplain(): Promise<number> {
     );
     checks += 4;
 
-    const cliPrune = await runCli(["explain", "prune", dir, "--json"]);
+    const cliPrune = await runCli(["explain", "prune", dir, "--lang", "zh", "--json"]);
     assert.equal(cliPrune.code, 0, `expected explain prune exit 0, got ${cliPrune.code}: ${cliPrune.stderr}`);
     const pruned = JSON.parse(cliPrune.stdout) as { prunedItems: number; removedFiles: number };
     assert.equal(pruned.prunedItems, 3, `expected 3 pruned items, got ${JSON.stringify(pruned)}`);

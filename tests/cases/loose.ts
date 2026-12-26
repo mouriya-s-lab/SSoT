@@ -35,7 +35,7 @@ interface HelperOutput {
 
 function operationsOf(stdout: string): readonly OperationProbe[] {
   const parsed = JSON.parse(stdout) as HelperOutput;
-  if (!("modules" in parsed)) throw new Error(`Vdm.java 的输出里没有 modules：${stdout.slice(0, 300)}`);
+  if (!("modules" in parsed)) throw new Error(`Vdm.java output is missing modules: ${stdout.slice(0, 300)}`);
   return parsed.modules.flatMap((m) => m.operations.map((o) => ({ name: o.name, found: o.loose !== null, limits: o.limits })));
 }
 
@@ -215,7 +215,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "po-unknown",
     expect: "po.inconclusive",
-    description: "QuickCheck 既没证明也没找到反例的证明义务报 po.inconclusive（info），不再报 po.failed",
+    description: "QuickCheck inconclusive PO reports po.inconclusive (info) rather than po.failed",
     edits: [],
     regen: false,
     expectPass: true,
@@ -225,7 +225,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "po-unchecked",
     expect: "po.inconclusive",
-    description: "证明义务自身有类型错误而没有运行时，po.inconclusive 说明这是工具限制，并带出该义务的错误位置与原文",
+    description: "PO with internal type error reports po.inconclusive as tool limitation with source location",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  keep = system 'Keep' {\n    #contract\n  }" },
       { file: "theory/ids.vdmsl", find: null, replace: "module ids\nexports\n  types Ref\ndefinitions\ntypes\n  Ref = token;\nend ids\n" },
@@ -272,7 +272,7 @@ end keep
   {
     id: "loose-contract-op",
     expect: "spec.loose",
-    description: "隐式操作在同一输入与调用前状态上允许两个不同结果时报 spec.loose（info）",
+    description: "implicit operation allowing two outcomes for same input/state reports spec.loose (info)",
     edits: [],
     regen: false,
     expectPass: true,
@@ -281,7 +281,7 @@ end keep
   {
     id: "loose-contract-determined",
     expect: "-",
-    description: "结果被 post 唯一确定的隐式操作不报 spec.loose",
+    description: "determined implicit operation does not report spec.loose",
     edits: [{ file: "contract/shop.api.vdmsl", find: "post true;", replace: "post r = <Accepted>;" }],
     regen: false,
     expectPass: true,
@@ -290,7 +290,7 @@ end keep
   {
     id: "loose-theory-function",
     expect: "spec.loose",
-    description: "理论模块的隐式函数在同一输入上允许两个结果时报 spec.loose；结果唯一的隐式函数、显式函数与 is not yet specified 的函数不报",
+    description: "theory implicit function allowing two outcomes reports spec.loose while determined, explicit, and unspecified functions do not",
     edits: [{ file: THEORY, find: null, replace: LOOSE_ALG }],
     regen: true,
     expectPass: true,
@@ -305,7 +305,7 @@ end keep
   {
     id: "loose-invariants",
     expect: "spec.loose",
-    description: "类型、记录、字段与状态字段上的 inv 限制输入、调用前状态与结果：只在违反 inv 的值上才允许两个结果的函数与操作不报 spec.loose，真正未定的函数照报",
+    description: "invariants restrict inputs, pre-state, and outputs so only truly underspecified definitions report spec.loose",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  gauge = system 'Gauge' {\n    #contract\n  }" },
       { file: "contract/gauge.vdmsl", find: null, replace: GAUGE },
@@ -325,7 +325,7 @@ end keep
   {
     id: "loose-scope-inside",
     expect: "spec.loose",
-    description: "--view 闭包内的契约模块照报 spec.loose",
+    description: "contract module inside --view closure reports spec.loose",
     edits: [],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -335,7 +335,7 @@ end keep
   {
     id: "loose-scope-outside",
     expect: "-",
-    description: "--view 闭包外的契约模块不报 spec.loose",
+    description: "contract module outside --view closure omits spec.loose",
     edits: [],
     regen: false,
     args: ["--view", "index"],
@@ -345,7 +345,7 @@ end keep
   {
     id: "loose-post-equation",
     expect: "spec.loose",
-    description: "post 用等式给出写入字段的新值、而这个值不在逐项改动的取值池里时，照样找到两个结果并报 spec.loose；同形的两个操作都报",
+    description: "post equation constructing a new write value outside edit pool still detects both outcomes and reports spec.loose",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  kernel = system 'Kernel' {\n    #contract\n  }" },
       { file: "contract/kernel.vdmsl", find: null, replace: KERNEL },
@@ -367,7 +367,7 @@ end keep
   {
     id: "loose-incomplete",
     expect: "spec.loose-incomplete",
-    description: "未定搜索被上限截断且上限之内没有两个结果时报 spec.loose-incomplete（info），写明哪个上限；搜索完整或已找到两个结果的操作不报它",
+    description: "capped looseness search without two outcomes reports spec.loose-incomplete naming the cap",
     edits: [
       { file: "structure/model.c4", find: "  user = actor 'User'", replace: "  user = actor 'User'\n  capped = system 'Capped' {\n    #contract\n  }" },
       { file: "contract/capped.vdmsl", find: null, replace: CAPPED },
@@ -392,13 +392,13 @@ export function verifyLoosePairing(): Promise<Verdict> {
       const commands = ["loose", "examples"] as const;
       const stdin = `${commands.map((command) => JSON.stringify(["", command, file])).join("\n")}\n`;
       const { code, stdout, stderr } = await run([vdmProgram(), "-Xmx256m", "-Dvdmj.evalcache=true", "server"], { input: stdin, timeoutMs: 300_000 });
-      assert.equal(code, 0, `Vdm server 在 256m 堆里以 ${code} 退出：5 个状态字段（16807 个状态）× 4 个参数（2401 行）约 4 千万个配对必须惰性产出，不能先全部放进内存\n${tail(stderr)}`);
+      assert.equal(code, 0, `Vdm server exited ${code} in 256m heap: 16807 states x 2401 args must stream lazily\n${tail(stderr)}`);
       const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
-      assert.equal(lines.length, commands.length, `Vdm server 输出行数 ${lines.length}：\n${stdout.slice(0, 300)}`);
+      assert.equal(lines.length, commands.length, `Vdm server line count ${lines.length}:\n${stdout.slice(0, 300)}`);
       let checks = 0;
       for (let i = 0; i < commands.length; i++) {
         const command = commands[i]!;
-        assert.deepEqual(operationsOf(lines[i]!), [{ name: "pick", found: true, limits: ["inputs"] }], `Vdm ${command} 的输出：${lines[i]!.slice(0, 300)}`);
+        assert.deepEqual(operationsOf(lines[i]!), [{ name: "pick", found: true, limits: ["inputs"] }], `Vdm ${command} output: ${lines[i]!.slice(0, 300)}`);
         checks += 2;
       }
       return checks;

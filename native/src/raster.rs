@@ -26,12 +26,12 @@ struct Queue { waiting: VecDeque<Job>, painters: usize }
 
 fn failed(reason: &str) -> Answer { Answer::Failed { reason: reason.to_string() } }
 
-fn broken() -> Answer { failed("画图时程序出错") }
+fn broken() -> Answer { failed("renderer panicked while drawing") }
 
 fn draw(request: &str) -> Result<Answer, String> {
-    let Request { target, drawing } = serde_json::from_str(request).map_err(|error| format!("图面数据读不出来：{error}"))?;
+    let Request { target, drawing } = serde_json::from_str(request).map_err(|error| format!("failed to parse drawing data: {error}"))?;
     let (page, pills) = Page::lay(&drawing, &mut FONTS.clone()?)?;
-    std::fs::write(&target, encode::png(&page)).map_err(|error| format!("写不了 {target}：{error}"))?;
+    std::fs::write(&target, encode::png(&page)).map_err(|error| format!("failed to write {target}: {error}"))?;
     Ok(Answer::Drawn { width: page.width, height: page.height, pills })
 }
 
@@ -58,7 +58,7 @@ fn enqueue(job: Job) {
     if thread::Builder::new().spawn(paint_waiting).is_ok() {
         queue.painters += 1;
     } else if queue.painters == 0 {
-        for job in queue.waiting.drain(..) { let _ = job.answer.send(failed("系统开不了画图用的线程")); }
+        for job in queue.waiting.drain(..) { let _ = job.answer.send(failed("failed to spawn drawing thread")); }
     }
 }
 
@@ -67,5 +67,5 @@ pub fn open_fonts() { LazyLock::force(&FONTS); }
 pub fn picture(request: &str) -> String {
     let (sender, answer) = channel();
     enqueue(Job { request: request.to_string(), answer: sender });
-    serde_json::to_string(&answer.recv().unwrap_or_else(|_| broken())).expect("画图结果写不成 JSON")
+    serde_json::to_string(&answer.recv().unwrap_or_else(|_| broken())).expect("failed to serialize draw result as JSON")
 }

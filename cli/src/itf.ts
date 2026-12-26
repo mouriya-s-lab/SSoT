@@ -48,7 +48,7 @@ export function parseItf(raw: unknown): ItfValue {
     for (let i = 0; i < raw.length; i++) items[i] = parseItf(raw[i]);
     return { t: "list", items };
   }
-  if (raw === null || typeof raw !== "object") throw new Error(`ITF 中出现了不支持的值 ${JSON.stringify(raw)}`);
+  if (raw === null || typeof raw !== "object") throw new Error(`unsupported value in ITF: ${JSON.stringify(raw)}`);
   const o = raw as Record<string, unknown>;
   const bi = o["#bigint"];
   if (bi !== undefined) return { t: "int", v: BigInt(bi as string) };

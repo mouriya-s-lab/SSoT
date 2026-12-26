@@ -209,7 +209,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "purefn-behavior-call",
     expect: "gen.function",
-    description: "理论模块的显式函数生成为 Quint pure def，行为模块经 import 别名调用它们并通过检查；翻译不了的函数各报 gen.function（info）",
+    description: "explicit theory functions lower to Quint pure defs called by behavior via alias; untranslatable ones emit info gen.function",
     edits: BEHAVIOR_EDITS,
     regen: true,
     expectPass: true,
@@ -222,7 +222,7 @@ export const mutations: readonly FixtureMutation[] = [
   {
     id: "purefn-names",
     expect: "gen.function",
-    description: "函数名、值名与 Quint 保留字或内建名重名时该函数不生成并报 gen.function 点名冲突的名字，依赖它的函数同样不生成；不在 Quint 保留字表里的名字（as）照常生成",
+    description: "functions/values colliding with Quint reserved words or builtins are skipped with gen.function along with dependents; non-reserved names like 'as' lower normally",
     edits: [{ file: "theory/names.vdmsl", find: null, replace: NAMES }],
     regen: true,
     expectPass: true,
@@ -354,7 +354,7 @@ function canonVdm(v: VdmJson): Canon {
     return `[${items.join(",")}]`;
   }
   if (typeof v.value === "string") return `<${v.value}>`;
-  throw new Error(`无法比较的 VDM 值 ${JSON.stringify(v)}`);
+  throw new Error(`uncomparable VDM value ${JSON.stringify(v)}`);
 }
 
 class QuintValue {
@@ -370,7 +370,7 @@ class QuintValue {
     return true;
   }
   private expect(token: string): void {
-    if (!this.eat(token)) throw new Error(`Quint 值在 ${this.at} 处缺少 ${token}：${this.text}`);
+    if (!this.eat(token)) throw new Error(`Quint value missing ${token} at ${this.at}: ${this.text}`);
   }
   private list(close: string, item: () => Canon): Canon[] {
     const out: Canon[] = [];
@@ -383,7 +383,7 @@ class QuintValue {
   parse(): Canon {
     const v = this.value();
     this.ws();
-    if (this.at !== this.text.length) throw new Error(`Quint 值多出内容：${this.text.slice(this.at)}`);
+    if (this.at !== this.text.length) throw new Error(`trailing Quint value content: ${this.text.slice(this.at)}`);
     return v;
   }
   parseHead(): { readonly canon: Canon; readonly rest: string } {
@@ -411,7 +411,7 @@ class QuintValue {
     if (this.eat("[")) return `[${this.list("]", () => this.value()).join(",")}]`;
     if (rest.startsWith('"')) {
       const text = /^"(?:[^"\\]|\\.)*"/.exec(rest);
-      if (!text) throw new Error(`无法解析的 Quint 字符串：${rest}`);
+      if (!text) throw new Error(`unparseable Quint string: ${rest}`);
       this.at += text[0].length;
       return text[0] === '""' ? "[]" : text[0];
     }
@@ -427,7 +427,7 @@ class QuintValue {
       return `{${fields.sort().join(",")}}`;
     }
     const ident = /^[A-Za-z_][A-Za-z0-9_:]*/.exec(rest);
-    if (!ident) throw new Error(`无法解析的 Quint 值：${rest}`);
+    if (!ident) throw new Error(`unparseable Quint value: ${rest}`);
     this.at += ident[0].length;
     if (ident[0] === "true" || ident[0] === "false") return ident[0];
     if (this.text[this.at] === "(") {
@@ -655,7 +655,7 @@ async function vdmOutcome(dir: string, module: string, expression: string): Prom
   const payload: { readonly kind: string; readonly value?: VdmJson; readonly number?: number } = JSON.parse(out.out);
   if (payload.kind === "value" && payload.value !== undefined) return { kind: "value", canon: canonVdm(payload.value) };
   if (payload.kind === "error" && typeof payload.number === "number") return { kind: "error", number: payload.number };
-  throw new Error(`${module} 的 ${expression} 得不到 VDMJ 的值或错误：${out.out}${out.err}`);
+  throw new Error(`${module} ${expression} produced neither VDMJ value nor error: ${out.out}${out.err}`);
 }
 
 function quintOutcomes(out: string): readonly QuintOutcome[] {
@@ -691,15 +691,15 @@ async function differential(dir: string): Promise<number> {
   assert.equal(gen.code, 0, gen.out);
   const contract = readFileSync(join(dir, ".gen", "contract.qnt"), "utf8");
   for (const name of ["sumTo", "sumFrom", "fib", "arith", "logic", "shade", "warm", "classify", "tally", "bump", "older", "squares", "mapOps", "seqOps", "setOps", "quant", "shapes", "wrapIf", "isNone", "area", "shift", "unit"])
-    assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt 缺少 pure def ${name}`);
+    assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt missing pure def ${name}`);
   assert.match(contract, /^ {2}pure val LIMIT: int = 3$/m);
-  assert.match(contract, /^ {2}pure def sumTo\(n: int\): int = range\(0, n \+ 1\)\.foldl\(/m, "sumTo 应按 measure 形参制表");
-  for (const [name] of UNSUPPORTED) assert.doesNotMatch(contract, new RegExp(`pure def ${name}\\(`), `不应生成 ${name}`);
+  assert.match(contract, /^ {2}pure def sumTo\(n: int\): int = range\(0, n \+ 1\)\.foldl\(/m, "sumTo should tabulate along measure parameter");
+  for (const [name] of UNSUPPORTED) assert.doesNotMatch(contract, new RegExp(`pure def ${name}\\(`), `should not lower ${name}`);
   assert.doesNotMatch(contract, /pure def pending\(/);
-  for (const m of DIFF_MODULES) for (const name of m.generated) assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt 缺少 ${m.name} 的 pure def ${name}`);
+  for (const m of DIFF_MODULES) for (const name of m.generated) assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt missing ${m.name} pure def ${name}`);
 
   const withCalls = DIFF_MODULES.filter((m) => m.calls.length > 0);
-  for (const m of withCalls) assert.ok(m.calls.length >= 2, `${m.name} 的整批求值至少要 2 个调用（单元素元组不是 VDM 语法）`);
+  for (const m of withCalls) assert.ok(m.calls.length >= 2, `${m.name} batch evaluation requires at least 2 calls`);
   const calcVdmCall = (c: Call): string => `${c.module === "calc" ? "" : `${c.module}\``}${c.fn}(${c.args.map((a) => vdmArg(a)).join(", ")})`;
   const modVdmCall = (c: Call): string => `${c.fn}(${c.args.map((a) => vdmArg(a, c.module)).join(", ")})`;
   const quintCall = (c: Call): string => `${alias(c.module)}::${c.fn}(${c.args.map(quintArg).join(", ")})`;
@@ -715,7 +715,7 @@ async function differential(dir: string): Promise<number> {
     ssot(["eval", dir, "calc", `mk_(${CALLS.map(calcVdmCall).join(", ")})`]),
     Promise.all(withCalls.map(async (m) => {
       const out = await ssot(["eval", dir, m.name, `mk_(${m.calls.map(modVdmCall).join(", ")})`]);
-      assert.equal(out.code, 0, `${m.name} 的整批输入应全部求值成功：${out.out}`);
+      assert.equal(out.code, 0, `${m.name} batch inputs should all evaluate: ${out.out}`);
       const payload: { readonly value: VdmJson } = JSON.parse(out.out);
       return [m.name, (payload.value.items ?? []).map(canonVdm)] as const;
     })),
@@ -724,7 +724,7 @@ async function differential(dir: string): Promise<number> {
   assert.equal(calcEvaluated.code, 0, calcEvaluated.out);
   const calcVdm = ((JSON.parse(calcEvaluated.out) as { readonly value: VdmJson }).value.items ?? []).map(canonVdm);
   const evaluated = new Map<string, readonly Canon[]>(evaluatedPairs);
-  for (const { call, outcome } of vdm) assert.equal(outcome.kind, call.vdm, `${call.module}\`${modVdmCall(call)}：预期 VDMJ ${call.vdm === "value" ? "求值成功" : "求值出错"}，实际 ${outcome.kind === "value" ? `得 ${outcome.canon}` : `报错 ${outcome.number}`}`);
+  for (const { call, outcome } of vdm) assert.equal(outcome.kind, call.vdm, `${call.module}\`${modVdmCall(call)}: expected VDMJ ${call.vdm}, got ${outcome.kind === "value" ? outcome.canon : `error ${outcome.number}`}`);
   const compared = vdm.flatMap(({ call, outcome }) => (outcome.kind === "value" ? [{ call, canon: outcome.canon }] : []));
   const replInput = compared.length > 0
     ? `results\n${compared.map(({ call }) => quintCall(call)).join("\n")}\n`
@@ -734,24 +734,24 @@ async function differential(dir: string): Promise<number> {
   const head = new QuintValue(repl.out).parseHead();
   assert.ok(head.canon.startsWith("(") && head.canon.endsWith(")"), repl.out);
   const allGroups = splitTuple(head.canon);
-  assert.equal(allGroups.length, 1 + withCalls.length, `Quint 结果组数 ${allGroups.length}：${repl.out}`);
+  assert.equal(allGroups.length, 1 + withCalls.length, `Quint result group count ${allGroups.length}: ${repl.out}`);
   const calcItems = splitTuple(allGroups[0]!);
-  assert.equal(calcItems.length, CALLS.length, `Quint 结果个数 ${calcItems.length} 与调用个数 ${CALLS.length} 不同`);
-  CALLS.forEach((c, i) => assert.equal(calcItems[i], calcVdm[i], `${calcVdmCall(c)}：VDMJ 得 ${calcVdm[i]}，Quint 得 ${calcItems[i]}`));
+  assert.equal(calcItems.length, CALLS.length, `Quint result count ${calcItems.length} != call count ${CALLS.length}`);
+  CALLS.forEach((c, i) => assert.equal(calcItems[i], calcVdm[i], `${calcVdmCall(c)}: VDMJ got ${calcVdm[i]}, Quint got ${calcItems[i]}`));
   let checks = CALLS.length;
   withCalls.forEach((m, mi) => {
     const items = splitTuple(allGroups[mi + 1]!);
-    assert.equal(items.length, m.calls.length, `${m.name}：Quint 结果个数 ${items.length} 与调用个数 ${m.calls.length} 不同`);
+    assert.equal(items.length, m.calls.length, `${m.name}: Quint result count ${items.length} != call count ${m.calls.length}`);
     m.calls.forEach((c, i) => {
-      assert.equal(items[i], evaluated.get(m.name)![i], `${m.name}\`${modVdmCall(c)}：VDMJ 得 ${evaluated.get(m.name)![i]}，Quint 得 ${items[i]}`);
+      assert.equal(items[i], evaluated.get(m.name)![i], `${m.name}\`${modVdmCall(c)}: VDMJ got ${evaluated.get(m.name)![i]}, Quint got ${items[i]}`);
       checks++;
     });
   });
   const outcomes = quintOutcomes(head.rest);
-  assert.equal(outcomes.length, compared.length, `Quint 结果个数 ${outcomes.length} 与 VDMJ 求值成功的 ${compared.length} 个输入不同：${repl.out}`);
+  assert.equal(outcomes.length, compared.length, `Quint outcome count ${outcomes.length} != VDMJ value count ${compared.length}: ${repl.out}`);
   compared.forEach(({ call, canon }, i) => {
     const got = outcomes[i]!;
-    assert.ok(got.kind === "error" || got.canon === canon, `${call.module}\`${modVdmCall(call)}：VDMJ 得 ${canon}，Quint 得 ${got.kind === "value" ? got.canon : "运行时错误"}`);
+    assert.ok(got.kind === "error" || got.canon === canon, `${call.module}\`${modVdmCall(call)}: VDMJ got ${canon}, Quint got ${got.kind === "value" ? got.canon : "runtime error"}`);
     checks++;
   });
   return checks;
@@ -1171,7 +1171,7 @@ function failures(out: string): string {
   const kept: string[] = [];
   lines.forEach((l, i) => {
     if (l.startsWith("error ")) kept.push(l, lines[i + 1] ?? "");
-    else if (/^(PASS|FAIL) /.test(l) || l.startsWith("未生成")) kept.push(l);
+    else if (/^(PASS|FAIL) /.test(l)) kept.push(l);
   });
   return kept.length > 0 ? kept.join("\n") : out;
 }
@@ -1185,7 +1185,7 @@ async function checkForms(): Promise<number> {
   assert.equal(gen.code, 0, failures(gen.out));
   const contract = readFileSync(join(dir, ".gen", "contract.qnt"), "utf8");
   for (const m of FORM_MODULES) {
-    for (const name of m.generated) assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt 缺少 ${m.name} 的 pure def ${name}`);
+    for (const name of m.generated) assert.match(contract, new RegExp(`^  pure def ${name}\\(`, "m"), `.gen/contract.qnt missing ${m.name} pure def ${name}`);
     for (const [name, reason] of m.refused) {
       assert.doesNotMatch(contract, new RegExp(`pure def ${name}\\(`), `${m.name}: ${name} should not be lowered`);
       assert.ok(gen.out.includes(name) && gen.out.includes(reason), `gen output missing gen.function for ${name} (${reason})\n${gen.out}`);
@@ -1218,14 +1218,14 @@ async function checkForms(): Promise<number> {
   ]);
   assert.equal(repl.code, 0, `${repl.out}${repl.err}`);
   const perModule = splitTuple(new QuintValue(repl.out.trim()).parse());
-  assert.equal(perModule.length, FORM_MODULES.length, `Quint 结果组数 ${perModule.length}：${repl.out}`);
+  assert.equal(perModule.length, FORM_MODULES.length, `Quint result group count ${perModule.length}: ${repl.out}`);
   let checks = 0;
   FORM_MODULES.forEach((m, mi) => {
     const calls = FORM_CALLS.filter((c) => c.module === m.name);
     const items = splitTuple(perModule[mi]!);
-    assert.equal(items.length, calls.length, `${m.name}：Quint 结果个数 ${items.length} 与调用个数 ${calls.length} 不同`);
+    assert.equal(items.length, calls.length, `${m.name}: Quint result count ${items.length} != call count ${calls.length}`);
     calls.forEach((c, i) => {
-      assert.equal(items[i], evaluated[mi]![i], `${m.name}\`${vdmCall(c)}：VDMJ 得 ${evaluated[mi]![i]}，Quint 得 ${items[i]}`);
+      assert.equal(items[i], evaluated[mi]![i], `${m.name}\`${vdmCall(c)}: VDMJ got ${evaluated[mi]![i]}, Quint got ${items[i]}`);
       checks++;
     });
   });
@@ -1265,8 +1265,8 @@ async function checkFallback(): Promise<void> {
   assert.equal(gen.code, 0, failures(gen.out));
   const file = join(dir, ".gen", "contract.qnt");
   const contract = readFileSync(file, "utf8");
-  for (const kept of ["bump", "bumpTwice"]) assert.match(contract, new RegExp(`^  pure def ${kept}\\(`, "m"), `.gen/contract.qnt 缺少 pure def ${kept}`);
-  for (const dropped of ["keepSome", "countKept", "twiceCount"]) assert.doesNotMatch(contract, new RegExp(`pure def ${dropped}\\(`), `${dropped} 通不过 Quint 类型检查，不应写进 .gen`);
+  for (const kept of ["bump", "bumpTwice"]) assert.match(contract, new RegExp(`^  pure def ${kept}\\(`, "m"), `.gen/contract.qnt missing pure def ${kept}`);
+  for (const dropped of ["keepSome", "countKept", "twiceCount"]) assert.doesNotMatch(contract, new RegExp(`pure def ${dropped}\\(`), `${dropped} fails Quint typecheck and should not be lowered`);
   assert.match(gen.out, /keepSome[^\n]*\[QNT000\] Couldn't unify/, gen.out);
   assert.match(gen.out, /countKept[^\n]*keepSome[^\n]*\[QNT000\]/, gen.out);
   assert.match(gen.out, /twiceCount[^\n]*countKept[^\n]*keepSome/, gen.out);
@@ -1279,7 +1279,7 @@ async function checkFallback(): Promise<void> {
   assert.match(check.out, /^PASS\b/m, failures(check.out));
   const again = await ssot(["gen", dir]);
   assert.equal(again.code, 0, failures(again.out));
-  assert.equal(readFileSync(file, "utf8"), contract, "重新 gen 得到的 .gen/contract.qnt 与第一次不同");
+  assert.equal(readFileSync(file, "utf8"), contract, "re-running gen produced a different .gen/contract.qnt");
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -1295,7 +1295,7 @@ async function checkGenNames(): Promise<void> {
   const api = join(dir, "contract", "shop.api.vdmsl");
   const text = readFileSync(api, "utf8");
   const edited = text.replace("  types struct Reply", "  types struct Reply; struct Reply_Accepted").replace("  Reply = <Accepted> | <Rejected>;", "  Reply = <Accepted> | <Rejected>;\n  Reply_Accepted :: n : nat;");
-  assert.notEqual(edited, text, "夹具改动没有生效");
+  assert.notEqual(edited, text, "fixture edit did not match");
   writeFileSync(api, edited);
   const flow = readFileSync(join(dir, "behavior", "flow.qnt"), "utf8");
   for (const name of ["flow2", "flow3"]) writeFileSync(join(dir, "behavior", `${name}.qnt`), flow.replace("module flow {", `module ${name} {`));
@@ -1304,10 +1304,10 @@ async function checkGenNames(): Promise<void> {
   const check = await ssot(["check", dir]);
   assert.notEqual(check.code, 0, check.out);
   const names = check.out.split("\n").filter((l) => l.startsWith("error [vdm/gen.names]"));
-  assert.equal(names.length, 2, `冲突的两处定义各报一次 gen.names，三个行为文件下不应重复，实际 ${names.length}：\n${failures(check.out)}`);
-  assert.equal(new Set(names).size, 2, `两条 gen.names 的位置应不同：\n${names.join("\n")}`);
+  assert.equal(names.length, 2, `both conflicting definitions emit gen.names once across three behaviors, got ${names.length}:\n${failures(check.out)}`);
+  assert.equal(new Set(names).size, 2, `two gen.names diagnostics should have distinct locations:\n${names.join("\n")}`);
   assert.match(check.out, /\[QNT101\] Conflicting definitions found for name 'Reply_Accepted'/, failures(check.out));
-  assert.doesNotMatch(check.out, /compile\.quint/, `同一个生成物错误不应再以 compile.quint 重复出现：\n${failures(check.out)}`);
+  assert.doesNotMatch(check.out, /compile\.quint/, `generated artifact error must not repeat as compile.quint:\n${failures(check.out)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -1333,19 +1333,19 @@ export const verifyQuintValueNames = (): Promise<Verdict> =>
     try {
       const table = readFileSync(join(QUINT_DIST, "names", "base.js"), "utf8");
       const start = table.indexOf("exports.builtinNames = [");
-      ok(start >= 0, "读不到 Quint 的内建名表");
+      ok(start >= 0, "cannot read Quint builtinNames table");
       const builtins = [...table.slice(start, table.indexOf("];", start)).matchAll(/'([^']+)'/g)].map((m) => m[1]!).filter((n) => /^[A-Za-z][A-Za-z0-9_]*$/.test(n));
-      ok(builtins.length > 0, "Quint 的内建名表为空");
-      for (const n of builtins) ok(isQuintValueNameTaken(n), `Quint 内建名 ${n} 不在共用的名字表里`);
+      ok(builtins.length > 0, "Quint builtinNames table is empty");
+      for (const n of builtins) ok(isQuintValueNameTaken(n), `Quint builtin ${n} missing from shared name table`);
       const operators = builtins.filter((n) => !QUINT_RESERVED_WORDS.has(n) && !QUINT_BUILTIN_TYPE_NAMES.has(n)).toSorted();
-      ok([...QUINT_BUILTIN_OPERATOR_NAMES].toSorted().join(" ") === operators.join(" "), `QUINT_BUILTIN_OPERATOR_NAMES 与 Quint 内建名里的运算符不一致：${operators.join(" ")}`);
+      ok([...QUINT_BUILTIN_OPERATOR_NAMES].toSorted().join(" ") === operators.join(" "), `QUINT_BUILTIN_OPERATOR_NAMES disagrees with Quint builtin operators: ${operators.join(" ")}`);
       const names = [...new Set([...QUINT_RESERVED_WORDS, ...QUINT_BUILTIN_TYPE_NAMES, ...QUINT_BUILTIN_OPERATOR_NAMES])].filter((n) => /^[A-Za-z]/.test(n));
       const probes = [...names, "as", "from", "foo", "size_1"];
       const params = await inBatches([...probes.entries()], 8, async ([i, n]) => [n, await quintAccepts(join(dir, `param_${i}.qnt`), `module m {\n  pure def f(${n}: int): int = ${n}\n}\n`)] as const);
-      for (const [n, accepted] of params) ok(accepted === !isQuintValueNameTaken(n), `形参名 ${n}：Quint ${accepted ? "接受" : "拒绝"}，共用名字表${isQuintValueNameTaken(n) ? "含" : "不含"}它`);
+      for (const [n, accepted] of params) ok(accepted === !isQuintValueNameTaken(n), `param ${n}: Quint ${accepted ? "accepted" : "rejected"}, table ${isQuintValueNameTaken(n) ? "contains" : "omits"} it`);
       const reserved = [...QUINT_RESERVED_WORDS].filter((n) => /^[A-Za-z]/.test(n));
       const defs = await inBatches([...reserved.entries()], 8, async ([i, n]) => [n, await quintAccepts(join(dir, `def_${i}.qnt`), `module m {\n  pure def ${n}(a: int): int = a\n}\n`), await quintAccepts(join(dir, `val_${i}.qnt`), `module m {\n  pure val ${n}: int = 1\n}\n`)] as const);
-      for (const [n, asDef, asVal] of defs) ok(!asDef && !asVal, `保留字 ${n} 不能做函数名或值名：Quint 对函数名${asDef ? "接受" : "拒绝"}，对值名${asVal ? "接受" : "拒绝"}`);
+      for (const [n, asDef, asVal] of defs) ok(!asDef && !asVal, `reserved word ${n} cannot name def/val: Quint def=${asDef}, val=${asVal}`);
       const builtinNames = [...QUINT_BUILTIN_TYPE_NAMES, ...QUINT_BUILTIN_OPERATOR_NAMES];
       const clashes = async (kind: "def" | "val"): Promise<readonly string[]> => {
         const file = join(dir, `${kind}_all.qnt`);
@@ -1356,7 +1356,7 @@ export const verifyQuintValueNames = (): Promise<Verdict> =>
       };
       for (const kind of ["def", "val"] as const) {
         const rejected = new Set(await clashes(kind));
-        for (const n of builtinNames) ok(rejected.has(n), `内建名 ${n} 作${kind === "def" ? "函数名" : "值名"}时 Quint 没有拒绝`);
+        for (const n of builtinNames) ok(rejected.has(n), `Quint did not reject builtin ${n} as ${kind}`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1411,20 +1411,20 @@ async function checkStateOrderDesign(element: "api" | "zapi"): Promise<{ readonl
     writeFileSync(join(dir, "contract", "shop.ledger.vdmsl"), STATE_ORDER_LEDGER);
     writeFileSync(join(dir, "contract", `shop.${element}.vdmsl`), stateOrderApi(element));
     const gen = await ssot(["gen", dir]);
-    assert.equal(gen.code, 0, `${label}：ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
+    assert.equal(gen.code, 0, `${label}: ssot gen exited ${gen.code}:\n${failures(gen.out)}`);
     const file = join(dir, ".gen", "contract.qnt");
     const typecheck = await run([...QUINT_COMMAND, "typecheck", file]);
-    assert.equal(typecheck.code, 0, `${label}：.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
+    assert.equal(typecheck.code, 0, `${label}: .gen/contract.qnt failed quint typecheck: ${typecheck.out}${typecheck.err}`);
     const check = await ssot(["check", dir]);
     assert.equal(check.code, 0, `${label}: ssot check exited ${check.code}:\n${failures(check.out)}`);
     assert.match(check.out, /^PASS\b/m, `${label}: ${failures(check.out)}`);
     const modules = stateOrderModules(readFileSync(file, "utf8"));
     const api = modules.get(`shop_${element}`);
     const ledger = modules.get("shop_ledger");
-    assert.ok(api !== undefined && ledger !== undefined, `${label}：.gen/contract.qnt 缺少契约模块 shop_${element} 或 shop_ledger：${[...modules.keys()].join(" ")}`);
-    assert.match(ledger, /^\s*type Ledger\s*=\s*\{\s*amount:\s*int\s*\}/m, `${label}：shop_ledger 没有状态类型 Ledger：\n${ledger}`);
-    assert.match(api, /\|\s*inspect\(\{\s*x:\s*(?:\w+::)*Ledger\s*\}\)/, `${label}：inspect 的 Call 没有引用 shop_ledger 的状态类型 Ledger：\n${api}`);
-    assert.match(ledger, /\|\s*peek\(\{\s*x:\s*(?:\w+::)*(?:Alias|Ledger)\s*\}\)/, `${label}：peek 的 Call 没有引用状态类型 Ledger 或它的同模块别名 Alias：\n${ledger}`);
+    assert.ok(api !== undefined && ledger !== undefined, `${label}: .gen/contract.qnt missing shop_${element} or shop_ledger: ${[...modules.keys()].join(" ")}`);
+    assert.match(ledger, /^\s*type Ledger\s*=\s*\{\s*amount:\s*int\s*\}/m, `${label}: shop_ledger missing state type Ledger:\n${ledger}`);
+    assert.match(api, /\|\s*inspect\(\{\s*x:\s*(?:\w+::)*Ledger\s*\}\)/, `${label}: inspect Call missing shop_ledger state type Ledger:\n${api}`);
+    assert.match(ledger, /\|\s*peek\(\{\s*x:\s*(?:\w+::)*(?:Alias|Ledger)\s*\}\)/, `${label}: peek Call missing state type Ledger or Alias:\n${ledger}`);
     return { api: api.replaceAll(`shop_${element}`, "shop_api"), ledger };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1435,8 +1435,8 @@ export const verifyStateOrder = (): Promise<Verdict> =>
   counted(async () => {
     const first = await checkStateOrderDesign("api");
     const last = await checkStateOrderDesign("zapi");
-    assert.equal(first.ledger, last.ledger, "shop_ledger 的生成文本随 API 元素排在它之前或之后而不同");
-    assert.equal(first.api, last.api, "API 模块的生成文本随它排在 shop_ledger 之前或之后而不同");
+    assert.equal(first.ledger, last.ledger, "shop_ledger generated text varies with API element order");
+    assert.equal(first.api, last.api, "API generated text varies with ordering relative to shop_ledger");
     return 2;
   });
 
@@ -1447,13 +1447,13 @@ async function checkCrossModuleAlias(): Promise<number> {
     for (const e of aliasDesign) {
       const path = join(dir, e.file);
       const text = e.find === null ? "" : readFileSync(path, "utf8");
-      assert.ok(e.find === null || text.includes(e.find), `改动无法施加：${e.file} 中找不到 ${JSON.stringify(e.find)}`);
+      assert.ok(e.find === null || text.includes(e.find), `edit could not be applied: ${JSON.stringify(e.find)} not found in ${e.file}`);
       writeFileSync(path, e.find === null ? e.replace : text.replace(e.find, e.replace));
     }
     const gen = await ssot(["gen", dir]);
-    assert.equal(gen.code, 0, `ssot gen 退出 ${gen.code}：\n${failures(gen.out)}`);
+    assert.equal(gen.code, 0, `ssot gen exited ${gen.code}:\n${failures(gen.out)}`);
     const typecheck = await run([...QUINT_COMMAND, "typecheck", join(dir, ".gen", "contract.qnt")]);
-    assert.equal(typecheck.code, 0, `.gen/contract.qnt 不通过 quint typecheck：${typecheck.out}${typecheck.err}`);
+    assert.equal(typecheck.code, 0, `.gen/contract.qnt failed quint typecheck: ${typecheck.out}${typecheck.err}`);
     const check = await ssot(["check", dir]);
     assert.doesNotMatch(check.out, /compile\.quint/, `ssot check reported compile.quint:\n${failures(check.out)}`);
     assert.equal(check.code, 0, `ssot check exited ${check.code}:\n${failures(check.out)}`);
@@ -1467,7 +1467,7 @@ async function checkCrossModuleAlias(): Promise<number> {
 export const verifyCrossModuleAlias = (): Promise<Verdict> => counted(checkCrossModuleAlias);
 
 export const verifications: readonly VerifyCase[] = [
-  { id: "purefn-quint-names", passed: (checks) => `${checks} 项函数名、值名、形参名的保留字与内建名表与安装的 Quint 逐项一致断言通过`, run: verifyQuintValueNames },
-  { id: "purefn-cross-module-alias", passed: (checks) => `${checks} 项：shop_api 经别名引用 shop_ledger 的 struct、不带 struct 导出的 token 与并类型，gen 退出 0，生成的 .gen/contract.qnt 通过 quint typecheck，ssot check 通过且输出没有 compile.quint`, run: verifyCrossModuleAlias },
-  { id: "purefn-state-order", passed: (checks) => `${checks} 份仅契约文件次序相反的设计（shop.api 排在 shop.ledger 之前，shop.zapi 之后）里跨模块与同模块的状态类型引用，gen、quint typecheck 与 ssot check 全部通过，两份设计的生成模块文本一致`, run: verifyStateOrder },
+  { id: "purefn-quint-names", passed: (checks) => `${checks} assertions passed: Quint reserved and builtin name table matches installed Quint`, run: verifyQuintValueNames },
+  { id: "purefn-cross-module-alias", passed: (checks) => `${checks} assertions passed: cross-module struct, token, and union aliases pass gen, quint typecheck, and ssot check without compile.quint`, run: verifyCrossModuleAlias },
+  { id: "purefn-state-order", passed: (checks) => `${checks} designs passed: reversed contract file orderings produce identical generated modules and pass gen, quint typecheck, and ssot check`, run: verifyStateOrder },
 ];

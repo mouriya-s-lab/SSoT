@@ -14,7 +14,9 @@ npx github:mouriya-s-lab/SSoT
 curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh
 ```
 
-一次运行会自动将全部 19 份纯 Markdown skill 装入 `~/.agents/skills/` 并为本机已装 Agent 建立全局技能链接（同时清理历史残留的程序子目录），再将预编译的 `ssot`（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，并自动运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；运行时不需要 Bun、Node 或 Java。后续重跑同一零参数命令或运行 `ssot setup` 即可同步刷新全局 skill 与配套程序。环境要求与目录说明见 [`setup.md`](skills/ssot/references/setup.md)。
+一次运行会自动按系统语言环境将全部 19 份纯 Markdown skill 装入 `~/.agents/skills/`（中文环境安装中文版 [`skills-zh/`](skills-zh/)，非中文环境安装英文版 [`skills/`](skills/)；可用 `SSOT_LANG=zh` 或 `SSOT_LANG=en` 显式覆盖），并为本机已装 Agent 建立全局技能链接（同时清理历史残留的程序子目录），再将预编译的 `ssot`（内含 LikeC4 与 Quint）下载到 `~/.local/bin/ssot`，并自动运行 `ssot setup` 下载 VDM 检查程序（内含 VDMJ 与 QuickCheck）、渲染程序与 Quint 求值器；运行时不需要 Bun、Node 或 Java。后续重跑同一零参数命令或运行 `ssot setup` 即可同步刷新全局 skill 与配套程序。环境要求与目录说明见 [`setup.md`](skills-zh/ssot/references/setup.md)。
+
+> **双语支持说明：** 本项目原生支持中英双语用户。**英语版 skill（`skills/`）生成英语设计内容更好，中文版 skill（`skills-zh/`）生成中文设计内容也同样更好。** 安装器（`install.sh` / `ssot setup`）与 `ssot serve`、`ssot explain`、`ssot diff` 的默认 `--lang` 均按系统 locale 自动检测（中文环境默认 `skills-zh/` 与 `--lang zh`，其他环境默认 `skills/` 与 `--lang en`）。
 
 `ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 
@@ -154,7 +156,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
   - "通知买家": unformalized
 ```
 
-需求编号仅紧贴附着在真正施加约束的 VDM/Quint 声明上方，严禁 `vacuous tagging`（`requirement.anchor`）；`traceability allocation` 与载体锚点双向校验（`requirement.allocation`）。完整示例见 [`skills/ssot/references/example/`](skills/ssot/references/example/README.md)，文献出处见 [`sources.md`](skills/ssot/references/sources.md)。
+需求编号仅紧贴附着在真正施加约束的 VDM/Quint 声明上方，严禁 `vacuous tagging`（`requirement.anchor`）；`traceability allocation` 与载体锚点双向校验（`requirement.allocation`）。完整示例见 [`skills-zh/ssot/references/example/`](skills-zh/ssot/references/example/README.md)，文献出处见 [`sources.md`](skills-zh/ssot/references/sources.md)。
 
 ### `precisification family`（`supervaluation`）
 
@@ -172,15 +174,17 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 ### Skill 树与 4 个隔离子代理
 
+（下表链接指向中文版 `skills-zh/`；英语版结构完全对称，位于 [`skills/`](skills/)。）
+
 | 层 | Skill / Agent | 职责 |
 |---|---|---|
-| 核心 | [`ssot`](skills/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、切片程序与诊断处置；主会话另读 [`orchestration.md`](skills/ssot/references/orchestration.md)（路由、派发与预览） |
-| 判断与准入 | [`ssot-judge`](skills/ssot-judge/SKILL.md)、[`ssot-requirement`](skills/ssot-requirement/SKILL.md)、[`ssot-iterate`](skills/ssot-iterate/SKILL.md)、[`ssot-migrate`](skills/ssot-migrate/SKILL.md)、[`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria` 与 `abstraction & de-biasing checks`、需求 `traceability allocation`、日常迭代与存量迁移 `dual-signal triage`、已有 SSoT 六维对齐审计 |
-| 载体 | [`ssot-c4`](skills/ssot-c4/SKILL.md)、[`ssot-vdm`](skills/ssot-vdm/SKILL.md)、[`ssot-quint`](skills/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering` 与诊断判断 |
-| 写入 | [`ssot-write-level`](skills/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片 |
-| 评审 | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | 由 [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) 执行 `context-isolated review`（结构为 `diagram-only review`，其余审源码与 `ssot eval`），守住 `minimal-admission` 与 4 级英文 `verdict` |
-| 出站呈现 | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | 出站隔离子代理：只读形式载体，经 `ssot explain`/`ssot diff`/`ssot gherkin` 生成去专业化人类呈现层并确保 `explain.jargon = 0` |
-| 入站勘探 | [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md)、[`ssot:reader`](skills/ssot/agents/ssot-reader.md) | 入站隔离子代理：反推 git 热点并滤除业务代码实现细节 |
+| 核心 | [`ssot`](skills-zh/ssot/SKILL.md) | 核心操作手册：`specification determinacy`、`top-down DAG`、双向隔离边界、`selective formalization`、切片程序与诊断处置；主会话另读 [`orchestration.md`](skills-zh/ssot/references/orchestration.md)（路由、派发与预览） |
+| 判断与准入 | [`ssot-judge`](skills-zh/ssot-judge/SKILL.md)、[`ssot-requirement`](skills-zh/ssot-requirement/SKILL.md)、[`ssot-iterate`](skills-zh/ssot-iterate/SKILL.md)、[`ssot-migrate`](skills-zh/ssot-migrate/SKILL.md)、[`ssot-align`](skills-zh/ssot-align/SKILL.md) | `formalization admission criteria` 与 `abstraction & de-biasing checks`、需求 `traceability allocation`、日常迭代与存量迁移 `dual-signal triage`、已有 SSoT 六维对齐审计 |
+| 载体 | [`ssot-c4`](skills-zh/ssot-c4/SKILL.md)、[`ssot-vdm`](skills-zh/ssot-vdm/SKILL.md)、[`ssot-quint`](skills-zh/ssot-quint/SKILL.md) | 三大形式载体的写法、`on-demand lowering` 与诊断判断 |
+| 写入 | [`ssot-write-level`](skills-zh/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills-zh/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills-zh/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills-zh/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills-zh/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片 |
+| 评审 | [`ssot-verify-structure`](skills-zh/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills-zh/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills-zh/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills-zh/ssot-verify-behavior/SKILL.md) | 由 [`ssot:reviewer`](skills-zh/ssot/agents/ssot-reviewer.md) 执行 `context-isolated review`（结构为 `diagram-only review`，其余审源码与 `ssot eval`），守住 `minimal-admission` 与 4 级英文 `verdict` |
+| 出站呈现 | [`ssot-present`](skills-zh/ssot-present/SKILL.md) + [`ssot:presenter`](skills-zh/ssot/agents/ssot-presenter.md) | 出站隔离子代理：只读形式载体，经 `ssot explain`/`ssot diff`/`ssot gherkin` 生成去专业化人类呈现层并确保 `explain.jargon = 0` |
+| 入站勘探 | [`ssot:hotspot`](skills-zh/ssot/agents/ssot-hotspot.md)、[`ssot:reader`](skills-zh/ssot/agents/ssot-reader.md) | 入站隔离子代理：反推 git 热点并滤除业务代码实现细节 |
 
 ### CLI 命令
 
@@ -192,7 +196,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 | `ssot gen` | 从结构、理论与契约源文件重新生成 `.gen/structure*.json` 与 `.gen/contract*.qnt` |
 | `ssot check` | 全量或 `--view <V>` 切片检查（支持 `--guard-base <rev>` 越界核对与 `--prec <name>`） |
 | `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，供 `diagram-only review` |
-| `ssot serve` | 主会话独占：启动去专业化 Artideck 人类工作台并热更新（支持 `--lang en` 与 `--prec <name>`） |
+| `ssot serve` | 主会话独占：启动去专业化 Artideck 人类工作台并热更新（`--lang zh\|en`，按系统 locale 自动检测；`--prec <name>`） |
 | `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
 | `ssot explain` | `ssot:presenter` 专用：`check --pending`、`write <theory\|contract\|behavior>`、`prune` 与 `explain.jargon` 门禁 |
 | `ssot diff` | `ssot:presenter` 专用：`--base <rev> --plan --json` 探测差异并以三态 `{removed, added, changed}` 落盘 `design/diff/` |
@@ -205,7 +209,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 ## 六、开放的领域问题
 
-SSoT 当前验证链闭合了从宏观拓扑、单模块 `safety constraint` 到单 hazard 并发组合的单向闭环，但以下问题仍属开放研究域（背景文献见 [`sources.md`](skills/ssot/references/sources.md)）：
+SSoT 当前验证链闭合了从宏观拓扑、单模块 `safety constraint` 到单 hazard 并发组合的单向闭环，但以下问题仍属开放研究域（背景文献见 [`sources.md`](skills-zh/ssot/references/sources.md)）：
 
 - **跨层 replay 是有界安全性精化，而非全状态空间精化证明：** 在行为层，`contract state variable` 通过 `behavior.call` 在非本模块 `Call` 步骤保持 `stuttering invariance`，再由 `replay.*` 对采样 trace 逐调用核验 VDM `pre`/`post`/`inv` 与 `frame condition`。这构成采样轨迹上的有界安全性精化检验，而非全可达状态空间完备证明；隐式操作的 `post` 仍需在 Quint 侧手写可执行状态推进并靠 replay 兜底。
 - **活性、公平性与最终收束的盲区：** 许多跨边界 hazard 本质上是活性（liveness）性质——崩溃重启、取消或撤回后在所有合理调度下*最终*收束。当前 `safety` + `reachability witness` 无法排除无限重试、饥饿或活锁；活性组合依赖显式公平性假设与 machine-closure。
@@ -243,4 +247,4 @@ SSoT（包括 CLI、原生渲染程序、VDM 桥接程序、Skill 手册与基�
 
 - **用户设计产物不受传染：** 用户使用 SSoT 编写的设计规格文件（`.c4`、`.vdmsl`、`.qnt`、`requirements.md`、`explain/`、`diff/`）以及由 `ssot gen`、`ssot render`、`ssot gherkin`、`ssot diff` 生成的产物，其版权与许可归属各自作者，不受 AGPLv3 约束。
 - **第三方组件组合说明：** `ssot-vdm` 依 GPLv3 / AGPLv3 第 13 条将 [`mouriya-s-lab/vdmj`](https://github.com/mouriya-s-lab/vdmj)（`GPL-3.0-or-later`）与本仓库 Java 源码组合分发；`ssot-native` 中的 `elk-layout` 与 `ssot` 中的 `elkjs` 均选用其 `EPL-2.0 OR GPL-3.0-or-later` 双许可中的 `GPL-3.0-or-later` 分支并依第 13 条组合分发。`.github/skills/impeccable/` 保留其上游 `Apache-2.0` 协议。
-- **文献精读笔记说明：** `literature/` 中引述与整理的学术论文原文版权仍归原作者及出版方所有，`AGPL-3.0-or-later` 仅适用于本仓库编写的笔记文本。
+- **文献精读笔记说明：** `literature/` 与 `literature-zh/` 中引述与整理的学术论文原文版权仍归原作者及出版方所有，`AGPL-3.0-or-later` 仅适用于本仓库编写的笔记文本。

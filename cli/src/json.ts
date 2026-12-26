@@ -27,7 +27,7 @@ export function sha256Version(payload: JsonLike): string {
 export function toJson(value: unknown, at = "$"): JsonLike {
   if (value === null || typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error(`${at} 不是有限数`);
+    if (!Number.isFinite(value)) throw new Error(`${at} is not a finite number`);
     return value;
   }
   if (Array.isArray(value)) return value.map((item, i) => toJson(item, `${at}[${i}]`));
@@ -39,7 +39,7 @@ export function toJson(value: unknown, at = "$"): JsonLike {
     }
     return out;
   }
-  throw new Error(`${at} 不能写成 JSON`);
+  throw new Error(`${at} cannot be serialized as JSON`);
 }
 
 export const isJsonObject = (value: JsonLike | undefined): value is JsonObject => value !== null && typeof value === "object" && !Array.isArray(value);

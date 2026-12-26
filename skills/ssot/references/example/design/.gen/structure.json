@@ -136,97 +136,97 @@
     {
       "source": "buyer",
       "target": "checkout",
-      "title": "下单、取消并查询订单"
+      "title": "Places, cancels, and queries orders"
     },
     {
       "source": "buyer",
       "target": "checkout.ledger",
-      "title": "查询订单状态"
+      "title": "Queries order status"
     },
     {
       "source": "buyer",
       "target": "checkout.service",
-      "title": "提交下单与取消请求"
+      "title": "Submits order and cancellation requests"
     },
     {
       "source": "buyer",
       "target": "checkout.service.api",
-      "title": "提交下单与取消请求"
+      "title": "Submits order and cancellation requests"
     },
     {
       "source": "checkout",
       "target": "gateway",
-      "title": "发起支付扣款"
+      "title": "Captures payment"
     },
     {
       "source": "checkout.service",
       "target": "checkout.inventory",
-      "title": "锁定、扣减与释放库存"
+      "title": "Reserves, commits, and releases stock"
     },
     {
       "source": "checkout.service",
       "target": "checkout.ledger",
-      "title": "读写订单与结算事实"
+      "title": "Reads and writes order and settlement facts"
     },
     {
       "source": "checkout.service",
       "target": "gateway",
-      "title": "发起支付扣款"
+      "title": "Captures payment"
     },
     {
       "source": "checkout.service.api",
       "target": "checkout.ledger",
-      "title": "登记新订单"
+      "title": "Registers new order"
     },
     {
       "source": "checkout.service.api",
       "target": "checkout.service.cancellation",
-      "title": "转交取消请求"
+      "title": "Forwards cancellation request"
     },
     {
       "source": "checkout.service.api",
       "target": "checkout.service.fulfillment",
-      "title": "交出待履约订单"
+      "title": "Dispatches order for fulfillment"
     },
     {
       "source": "checkout.service.api",
       "target": "checkout.service.pricing",
-      "title": "计算订单金额"
+      "title": "Calculates order totals"
     },
     {
       "source": "checkout.service.cancellation",
       "target": "checkout.inventory",
-      "title": "释放订单项库存"
+      "title": "Releases item stock"
     },
     {
       "source": "checkout.service.cancellation",
       "target": "checkout.ledger",
-      "title": "写入取消结果"
+      "title": "Records cancellation outcome"
     },
     {
       "source": "checkout.service.cancellation",
       "target": "checkout.service.notifier",
-      "title": "通知订单取消"
+      "title": "Notifies order cancellation"
     },
     {
       "source": "checkout.service.fulfillment",
       "target": "checkout.inventory",
-      "title": "锁定并扣减库存"
+      "title": "Reserves and commits stock"
     },
     {
       "source": "checkout.service.fulfillment",
       "target": "checkout.ledger",
-      "title": "登记订单项并写入成交"
+      "title": "Registers items and records fulfillment"
     },
     {
       "source": "checkout.service.fulfillment",
       "target": "checkout.service.notifier",
-      "title": "通知订单成交"
+      "title": "Notifies order fulfillment"
     },
     {
       "source": "checkout.service.fulfillment",
       "target": "gateway",
-      "title": "发起支付扣款"
+      "title": "Captures payment"
     }
   ],
   "views": [

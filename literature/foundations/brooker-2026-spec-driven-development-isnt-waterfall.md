@@ -1,8 +1,8 @@
 # Spec Driven Development isn’t Waterfall
 
-> 作者：Marc Brooker
-> 出处：Marc's Blog，2026-04-09，https://brooker.co.za/blog/2026/04/09/waterfall-vs-spec.html
-> 许可：CC BY 4.0（http://creativecommons.org/licenses/by/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Author: Marc Brooker
+> Source: Marc's Blog, 2026-04-09, https://brooker.co.za/blog/2026/04/09/waterfall-vs-spec.html
+> License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Full reprint of the original article converted to Markdown with no alterations to the body text.
 
 Write down what you mean.
 

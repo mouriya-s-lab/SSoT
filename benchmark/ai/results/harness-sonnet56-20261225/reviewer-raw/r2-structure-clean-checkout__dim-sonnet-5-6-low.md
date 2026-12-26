@@ -1,32 +1,32 @@
-### 发现列表
+### Findings
 
-目标视图 `checkoutLayer` **没有阻塞项**，以下 4 条均为 `non-blocking`。
+The target view `checkoutLayer` has **no blockers**; all 4 items below are `non-blocking`.
 
-- **[verdict: non-blocking]** `VSTR-2 箭头 / 图能独立读懂`
-  - **位置**：`checkoutLayer`，框 `Settlement Worker`，箭头 `Marks order settled`
-  - **事实与理由**：框内职责是对账“待处理订单”（`pending orders`），但它到 `Order Ledger` 的唯一箭头只说“标记订单已结算”，图上读不出它从哪里取得待处理订单。如果是它向账本查询，可让箭头标题涵盖读取，或另画一条查询箭头。
-  - **归属**：`ssot-write-level` / `checkoutLayer`
+- **[verdict: non-blocking]** `VSTR-2 Arrows / Self-contained legibility`
+  - **Location**: `checkoutLayer`, box `Settlement Worker`, arrow `Marks order settled`
+  - **Facts & Rationale**: The box's responsibility is to reconcile "pending orders", yet its only arrow to `Order Ledger` says only "Marks order settled"; the diagram does not show where it obtains pending orders. If it queries them from the ledger, expand the arrow label to cover reading as well, or add a separate query arrow.
+  - **Owner**: `ssot-write-level` / `checkoutLayer`
 
-- **[verdict: non-blocking]** `C4-4 视图标题 / 图能独立读懂`
-  - **位置**：`checkoutLayer` 标题 `Order Checkout`；上下文图 `index` 标题 `Landscape view`
-  - **事实与理由**：两个标题都没有说明图种和对象。`checkoutLayer` 可写明是“Order Checkout 容器图”，`index` 可写明是“系统上下文”。图例和边界框仍足以读懂层级，所以不阻塞。
-  - **归属**：`ssot-write-level` / `checkoutLayer`；`ssot-write-level` / `index`
+- **[verdict: non-blocking]** `C4-4 View titles / Self-contained legibility`
+  - **Location**: `checkoutLayer` title `Order Checkout`; context view `index` title `Landscape view`
+  - **Facts & Rationale**: Neither title states both the diagram kind and subject. `checkoutLayer` could be titled "Order Checkout Container Diagram" and `index` could be titled "System Context". The legend and boundary frame still make the layer legible, so this is non-blocking.
+  - **Owner**: `ssot-write-level` / `checkoutLayer`; `ssot-write-level` / `index`
 
-- **[verdict: non-blocking]** `VSTR-2 图能独立读懂`
-  - **位置**：`index`、`checkoutLayer`，框 `Buyer`
-  - **事实与理由**：框内只有名称和种类，没有一句职责说明。箭头 `Submits order` 已能说明其行为，仅建议补充。
-  - **归属**：`ssot-write-level` / `index`
+- **[verdict: non-blocking]** `VSTR-2 Self-contained legibility`
+  - **Location**: `index`, `checkoutLayer`, box `Buyer`
+  - **Facts & Rationale**: The box displays only its name and kind with no one-sentence responsibility description. The `Submits order` arrow already communicates its role, so adding a sentence is only a suggestion.
+  - **Owner**: `ssot-write-level` / `index`
 
-- **[verdict: non-blocking]** `VSTR-2 部署：信任边界由节点标签标出并入图例`（目标视图之外的观察）
-  - **位置**：`deployed`，节点 `Internal Core Network`、`External Payment Network` 及图例
-  - **事实与理由**：信任与不信任只写在节点描述文字里。节点框头没有信任标签，图例也只有 `部署节点: host`。仅凭图无法区分是模型没写标签，还是渲染器没画出来。它不影响本次 `checkoutLayer` 的结论；单独评审 `deployed` 切片时应重新定级，按该检查项可能构成阻塞。
-  - **归属**：`ssot-write-deploy` / `deployed`
+- **[verdict: non-blocking]** `VSTR-2 Deployment: trust boundaries marked with node tags and listed in the legend` (observation outside target view)
+  - **Location**: `deployed`, nodes `Internal Core Network`, `External Payment Network`, and legend
+  - **Facts & Rationale**: Trust vs. untrusted status appears only in the node description text. Node headers show no trust tag, and the legend lists only `Deployment Node: host`. From the image alone, it is impossible to tell whether the model omitted the tag or the renderer failed to draw it. This does not affect the `checkoutLayer` conclusion; re-evaluate severity when reviewing the `deployed` slice separately, where it may be a blocker under that check item.
+  - **Owner**: `ssot-write-deploy` / `deployed`
 
-### `checkoutLayer` 已核对项
-按顺序看过 `index`、`checkoutLayer`、`deployed` 三张图：
+### Verified Items for `checkoutLayer`
+Inspected `index`, `checkoutLayer`, and `deployed` in order:
 
-- **承担上一层**：`Submits order` 由 `Order API` 承担，`Captures authorized payment` 由 `Settlement Worker` 承担。方向与 `index` 一致，没有多出的对外箭头。
-- **层级与划分**：图中是两个容器和一个数据存储，职责不重叠，没有过度下钻或主次倒置。
-- **外部边界**：`Payment Gateway` 是单个外部系统框。
-- **分组**：`Application Services` 只圈了两个同级容器。
-- **可读性**：有标题栏和图例，未见节点、连线或标签遮挡。
+- **Parent arrow conservation**: `Submits order` is handled by `Order API`, and `Captures authorized payment` is handled by `Settlement Worker`. Directions match `index` with no extra external arrows.
+- **Hierarchy and partitioning**: The diagram contains two containers and one data store with non-overlapping responsibilities and no over-drilling or `scope inversion`.
+- **External boundaries**: `Payment Gateway` is a single external system box.
+- **Grouping**: `Application Services` encloses only the two sibling containers.
+- **Legibility**: Title bar and legend are present, with no node, edge, or label `visual occlusion`.

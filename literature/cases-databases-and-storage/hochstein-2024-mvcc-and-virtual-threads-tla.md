@@ -1,71 +1,71 @@
-# 用 TLA+ 事后建模数据库 MVCC 与 JVM 虚拟线程死锁：如何用百行状态机裁剪既有系统、区分故意取舍与真实缺陷
+# Post-Hoc TLA+ Modeling of Database MVCC and JVM Virtual Thread Deadlocks: Pruning Legacy Systems into Hundred-Line State Machines and Separating Design Trade-Offs from Real Bugs
 
-这篇综合整理自 Lorin Hochstein 2024 年发表在 *Surfing Complexity* 的三篇 TLA+ 实战博文：《Multi-version concurrency control in TLA+》（2024 年 10 月 31 日，原文 URL：https://surfingcomplexity.blog/2024/10/31/multi-version-concurrency-control-in-tla/ ）、《Extending MVCC to be serializable, in TLA+》（2024 年 11 月 3 日，原文 URL：https://surfingcomplexity.blog/2024/11/03/extending-mvcc-to-be-serializable-in-tla/ ，配套公开仓 `lorin/snapshot-isolation-tla`）以及《Reproducing a Java 21 virtual threads deadlock scenario with TLA+》（2024 年 8 月 1 日，原文 URL：https://surfingcomplexity.blog/2024/08/01/reproducing-a-java-21-virtual-threads-deadlock-scenario-with-tla/ ）。Lorin Hochstein 长期研究复杂系统的可靠性与事后事故分析。这组文章分别面向两类体量庞大、底层高度工程化的存量系统——多版本并发控制（MVCC）数据库内核与 Java 21 虚拟线程运行时，回答了四个具体问题：面对百万行级别的数据库引擎或 JVM 运行时，应该砍掉哪 95% 的实现细节、只留哪 5% 的核心状态机；为什么“快照隔离（SI）不满足可串行化”本身是产品与工程的故意取舍而非一律要消灭的缺陷，以及如何用可串行化快照隔离（SSI）的最小记账变量刻画这条契约边界；如何用仅 5 个状态变量在纯模型内重现 Netflix 线上 Java 21 虚拟线程与 `synchronized`/`ReentrantLock` 交互死锁；事后手写模型如何校准工程师对既有系统的错误心智模型，并仅靠极小常量集与默认断言实现纯模型内闭环检验。
+These notes synthesize three 2024 TLA+ case-study posts by Lorin Hochstein on *Surfing Complexity*: *"Multi-version concurrency control in TLA+"* (October 31, 2024, https://surfingcomplexity.blog/2024/10/31/multi-version-concurrency-control-in-tla/), *"Extending MVCC to be serializable, in TLA+"* (November 3, 2024, https://surfingcomplexity.blog/2024/11/03/extending-mvcc-to-be-serializable-in-tla/, companion repository `lorin/snapshot-isolation-tla`), and *"Reproducing a Java 21 virtual threads deadlock scenario with TLA+"* (August 1, 2024, https://surfingcomplexity.blog/2024/08/01/reproducing-a-java-21-virtual-threads-deadlock-scenario-with-tla/). Lorin Hochstein works extensively on complex-systems reliability and incident postmortems. Across two massive, heavily engineered production systems—multi-version concurrency control (MVCC) database kernels and the Java 21 virtual threads runtime—these three posts answer four concrete questions: when facing a million-line database engine or JVM runtime, which 95% of implementation detail should be discarded and which 5% core state machine kept; why "Snapshot Isolation (SI) violates serializability" is a deliberate product/engineering trade-off rather than a bug to eradicate blindly, and how Serializable Snapshot Isolation (SSI) captures that contract boundary with minimal bookkeeping variables; how just 5 state variables suffice to reproduce Netflix's production Java 21 virtual-thread `synchronized`/`ReentrantLock` deadlock purely inside a model; and how post-hoc hand-authored models calibrate engineers' flawed mental models of existing systems using tiny constant sets and default assertions alone.
 
-## 一、数据库并发内核的极简裁剪：MVCC 与快照隔离（SI）
+## 1. Minimal Pruning of a Database Concurrency Kernel: MVCC and Snapshot Isolation (SI)
 
-### 1.1 砍掉 95% 引擎细节，只留 ~100 行核心状态机
+### 1.1 Stripping 95% of Engine Internals Down to a ~100-Line State Machine
 
-在讨论 MVCC 之前，Hochstein 先在同系列前文中用 TLA+ 给出了最高隔离级别**可串行化（Serializability）**的抽象规格。紧接着，为了研究 PostgreSQL、MySQL 等数据库广泛采用的乐观并发控制策略——多版本并发控制（MVCC）——他没有去碰任何数据库源码中的 SQL 解析器、查询优化器、向量化执行算子、索引结构（如 B+ 树或 ART）、版本链指针、垃圾回收或磁盘 WAL/I/O，而是把整个数据库并发内核裁剪成极其克制的几个核心抽象：
+Before modeling MVCC, Hochstein had written an abstract TLA+ specification of the strongest isolation level, **Serializability**, in an earlier post in the series. Turning next to **Multi-Version Concurrency Control (MVCC)**—the optimistic concurrency strategy widely adopted by PostgreSQL, MySQL, and others—he avoided touching any SQL parser, query optimizer, vectorized execution operator, index structure (B+-tree or ART), version-chain pointer layout, garbage collector, or disk WAL/I/O. Instead, he pared the database concurrency kernel down to three disciplined abstractions:
 
-- **极小常量集**：仅声明对象集合 `Obj`、值集合 `Val` 与事务集合 `Tr`；
-- **多版本数据库状态（`db`）**：与单版本存储不同，`db` 将每个对象映射到一组版本集合，每个版本只记录写入的值以及创建该版本的事务标识（及提交先后信息），完全省略页布局、压缩格式与内存指针；
-- **事务生命周期动作**：仅保留开启事务（捕获当前数据库快照起点）、读对象（按快照读取可见版本）、写对象、提交（校验写写冲突）与中止等原子状态转移。
+- **Tiny constant sets**: Only an object set `Obj`, a value set `Val`, and a transaction set `Tr`.
+- **Multi-version database state (`db`)**: Unlike single-version storage, `db` maps each object to a set of versions, each recording only the written value and the creating transaction identity (along with commit ordering), omitting page layouts, compression formats, and memory pointers altogether.
+- **Transaction lifecycle actions**: Only starting a transaction (capturing the current database snapshot point), reading an object (resolving the visible version under that snapshot), writing an object, committing (checking write-write conflicts), and aborting.
 
-这种裁剪体现了一个明确的建模边界：不把“数据库如何高效地把多版本存进内存与磁盘”写进规格，只保留“不同事务在并发读写与提交交错下，彼此能观察到哪些值”的外部可见契约。
+This cut establishes a crisp modeling boundary: exclude *how* the database stores multiple versions efficiently in memory and on disk, and retain solely the externally observable contract governing *which values* concurrent transactions can observe across interleaved reads, writes, and commits.
 
-### 1.2 核心不变量、精化检验与写偏斜反例
+### 1.2 Core Invariant, Refinement Checking, and the Write Skew Counterexample
 
-有了可串行化抽象规格之后，Hochstein 直接在 TLA+ 中让 TLC 模型检查器核验：标准 MVCC 模型是否精化（满足）可串行化规格。
+With the abstract Serializability specification already in hand, Hochstein had the TLC model checker verify whether the standard MVCC specification refines (implements) Serializability.
 
-结果非常干脆：标准 MVCC **无法满足可串行化**。TLC 很快在极小的对象数与事务数下自动构造出反例轨迹，重现了快照隔离（Snapshot Isolation, SI）最经典的异常——**写偏斜（Write Skew）**。两个并发事务各自基于同一快照读取不相交对象的旧值，并分别修改彼此未写的对象，由于二者写集无交集，标准 MVCC 的写写冲突检查（First-Committer-Wins）全部放行，但最终落盘的状态在任何串行执行顺序下都不可能出现。
+The verdict was immediate: standard MVCC **does not satisfy Serializability**. Even with tiny object and transaction sets, TLC automatically synthesized a counterexample trace reproducing the signature anomaly of Snapshot Isolation (SI)—**Write Skew**. Two concurrent transactions read disjoint objects from the same snapshot and each update the object the other read. Because their write sets are disjoint, MVCC's First-Committer-Wins write-write conflict check admits both commits, yet the resulting persisted state is unreachable under any serial execution order.
 
-### 1.3 契约分叉与暧昧点：SI vs SSI 是产品取舍，不是默认缺陷
+### 1.3 Contract Branching and Ambiguity: SI vs. SSI Is a Product Trade-Off, Not a Default Defect
 
-在 11 月 3 日的续篇《Extending MVCC to be serializable, in TLA+》中，Hochstein 进一步依照 Michael Cahill、Uwe Röhm 与 Alan Fekete 关于**可串行化快照隔离（Serializable Snapshot Isolation, SSI）**的论文成果，展示了把 MVCC 升级为真正可串行化到底需要付出什么状态代价。
+In his November 3 follow-up (*"Extending MVCC to be serializable, in TLA+"*), Hochstein built on the **Serializable Snapshot Isolation (SSI)** theory of Michael Cahill, Uwe Röhm, and Alan Fekete to illustrate the exact state cost of upgrading MVCC to true serializability.
 
-Fekete 等人的理论结论是：在快照隔离下，任何不可串行化的执行历史在序列化图中都必然包含环，且每个环中至少包含两条连续的**反依赖（anti-dependency / rw-dependency）**边，即存在一个处于两条反依赖边交汇处的“枢轴事务（pivot transaction）”。
+Fekete et al.'s key theoretical result is that under Snapshot Isolation, any non-serializable execution history must contain a cycle in its serialization graph with at least two consecutive **anti-dependency (rw-dependency)** edges—that is, a "pivot transaction" sitting at the junction of an incoming and an outgoing anti-dependency.
 
-为了在模型中捕捉这种危险结构，Hochstein 在配套仓库 `snapshot-isolation-tla` 的 `SSI` 模块里对原 MVCC 模型做了最小增量扩展：
+To capture this dangerous structure, Hochstein made a minimal incremental extension in the `SSI` module of `snapshot-isolation-tla`:
 
-1. **补齐读集与反依赖记账**：标准 MVCC 只需追踪事务写了哪些对象，而 SSI 必须额外追踪事务**读了哪些对象**；作者引入三个新状态变量来维护读-写反依赖冲突模式，核心即记录事务是否参与了入向反依赖（`inConflict`）与出向反依赖（`outConflict`）。
-2. **新增动态中止分支**：在基础 MVCC 模型中，读操作本身通常不会因冲突失败，提交也只在写写冲突时中止；在 `SSI` 模块中，一旦读或提交操作检测到某事务同时积累了入向与出向反依赖（构成危险的枢轴结构），模型就允许甚至强制触发中止动作（如 `AbortRdS`），以此剪除不可串行化历史。
+1. **Add read-set and anti-dependency bookkeeping**: Whereas standard MVCC tracks only each transaction's write set, SSI must additionally track **read sets**. Hochstein added three state variables to track read-write anti-dependency patterns, centered on recording whether a transaction participates in an incoming anti-dependency (`inConflict`) and an outgoing anti-dependency (`outConflict`).
+2. **Add dynamic abort transitions**: In baseline MVCC, reads never fail on conflict and commits abort only on write-write collisions. In `SSI`, whenever a read or commit detects that a transaction has accumulated both incoming and outgoing anti-dependencies (forming a pivot structure), the model enables—or forces—an abort action (such as `AbortRdS`), pruning away non-serializable histories.
 
-对存量数据库系统逆向建模而言，这两篇文章合在一起揭示了一类极其典型的**“产品/性能取舍型暧昧点”**：许多现代数据库（例如 PostgreSQL 默认的 `REPEATABLE READ` 或 DuckDB 的事务引擎）刻意选择快照隔离加写写冲突，明知存在写偏斜而容忍它，以换取读者无锁、无需维护读集反依赖跟踪与低误杀中止率的工程收益。如果面对此类存量代码逆向写规格时，建模者或 AI 把“事务必然满足可串行化”当成理所当然的不变量硬塞进模型，就会把存量系统刻意选择的设计边界误判为漏洞；反之，隔离级别究竟选 SI 还是 SSI，必须作为显式的契约决策或命名解释族交由架构与产品侧拍板。
+For reverse-specifying legacy database systems, these two posts jointly expose a classic **product/performance trade-off ambiguity**: many modern databases (e.g., PostgreSQL's default `REPEATABLE READ` or DuckDB's transaction engine) deliberately choose Snapshot Isolation with write-write conflict checking, knowingly tolerating write skew to gain lock-free reads, zero read-set anti-dependency tracking, and low false-positive abort rates. If an engineer or AI reverse-modeling such a codebase hardcodes "all transactions must be serializable" as an unquestioned invariant, it will misclassify an intentional design choice as a bug. Instead, choosing between SI and SSI must be surfaced explicitly as a contract decision—or a named precisification family—for architecture and product owners to resolve.
 
-## 二、JVM 虚拟线程死锁的事后重现：5 个状态变量击穿生产事故
+## 2. Post-Hoc Reproduction of a JVM Virtual Thread Deadlock: Piercing a Production Incident with 5 State Variables
 
-### 2.1 背景：Netflix 线上 Java 21 虚拟线程固定（Pinning）引发的饥饿死锁
+### 2.1 Background: Netflix's Production Java 21 Virtual Thread Pinning Starvation Deadlock
 
-在 2024 年 8 月 1 日的文章《Reproducing a Java 21 virtual threads deadlock scenario with TLA+》中，Hochstein 复盘了前同事在 Netflix Tech Blog 上披露的一起 Java 21 生产事故：应用启用了虚拟线程（JEP 444，采用 M:N 调度将大量虚拟线程挂载到有限的平台载体线程上运行），但在高并发下业务代码混用了传统的 `synchronized` 代码块与 `ReentrantLock`，最终引发服务彻底卡死的死锁。
+In his August 1, 2024 post (*"Reproducing a Java 21 virtual threads deadlock scenario with TLA+"*), Hochstein analyzed a Java 21 production incident published by former colleagues on the Netflix Tech Blog: a service enabled virtual threads (JEP 444, using M:N scheduling to mount many virtual threads onto a bounded pool of platform carrier threads), and business code mixed legacy `synchronized` blocks with `ReentrantLock`, ultimately deadlocking the entire service.
 
-问题根源在于三项机制的隐蔽交互：
-- **虚拟线程固定（Pinning）**：在 Java 21 中，一旦虚拟线程进入 `synchronized` 块，它会被“固定”在当前挂载的载体线程（Carrier Thread）上，JVM 调度器禁止在此期间将其卸载（unmount）以腾出载体线程；
-- **`ReentrantLock` 的 FIFO 排队机制**：`ReentrantLock` 底层依托 `AbstractQueuedSynchronizer`（AQS，CLH 队列变体），对争用锁的线程按严格先进先出（FIFO）排队，持锁线程释放锁时唤醒队首等待者；
-- **资源池耗尽死锁**：当部分虚拟线程在 `synchronized` 块内争用 `ReentrantLock`、而另一些未固定的虚拟线程也在争用同一把锁时，如果有限池内的全部载体线程都被处于 `synchronized` 块内且正在队列中苦等 `ReentrantLock` 的虚拟线程占满并固定，而此时真正被唤醒、即将取得锁或持有锁的虚拟线程却处于未挂载状态，它就永远抢不到空闲载体线程来继续执行与释放锁，整个系统陷入永久饥饿死锁。
+The root cause lay in a subtle three-way interaction:
+- **Virtual thread pinning**: In Java 21, when a virtual thread enters a `synchronized` block, it becomes *pinned* to its current platform carrier thread, prohibiting the JVM scheduler from unmounting it to free the carrier.
+- **`ReentrantLock` FIFO queueing**: Backed by `AbstractQueuedSynchronizer` (AQS, a CLH queue variant), `ReentrantLock` queues contending threads in strict first-in, first-out (FIFO) order and wakes the queue head upon release.
+- **Carrier-pool exhaustion deadlock**: When some virtual threads contend for a `ReentrantLock` from inside `synchronized` blocks while other unpinned virtual threads contend for the same lock, every carrier thread in the bounded pool can become occupied and pinned by virtual threads waiting inside `synchronized` blocks on the AQS queue. If the virtual thread that holds the lock—or has just been woken at the queue head to acquire it—is currently unmounted, it can never obtain a free carrier thread to resume and release the lock. The system stalls in permanent starvation deadlock.
 
-### 2.2 极端裁剪：扔掉整个 JVM，只留 5 个核心变量
+### 2.2 Extreme Pruning: Dropping the Entire JVM Down to 5 Core Variables
 
-面对数百万行 OpenJDK 与 ForkJoinPool、GC、内存模型和字节码解释器代码，Hochstein 的裁剪极其冷酷：他直接丢弃了整个 JVM 调度器实现细节、工作窃取队列、对象监控器（Monitor）内部数据结构、GC 以及业务载荷，只提取出争夺两类稀缺资源（`CarrierThreads` 与 `ReentrantLock`）的最小状态机。
+Faced with millions of lines of OpenJDK, `ForkJoinPool`, garbage collection, memory-model machinery, and bytecode execution, Hochstein pruned ruthlessly: he discarded the entire JVM scheduler implementation, work-stealing queues, object monitor internals, GC, and business payloads, keeping only a minimal state machine competing for two scarce resources (`CarrierThreads` and `ReentrantLock`).
 
-模型仅用 **5 个核心状态变量（`VARIABLES`）** 刻画全部并发交错：
+Just **5 state variables (`VARIABLES`)** capture the entire concurrency interleaving:
 
-1. `pc`：每个工作虚拟线程（`WorkThreads`）的程序计数器，取值涵盖 `"ready"`、`"to-enter-sync"`、`"requested"`、`"locked"`、`"in-critical-section"`、`"to-exit-sync"`、`"done"` 等离散控制点；
-2. `schedule`：将每个虚拟线程映射到它当前挂载的载体线程（`CarrierThreads`），或未挂载时的 `NULL`；
-3. `inSyncBlock`：当前正处于 `synchronized` 块内的虚拟线程集合；
-4. `pinned`：当前因承载了进入 `synchronized` 块的虚拟线程而被固定、不可卸载的载体线程子集；
-5. `lockQueue`：类型为 `Seq(WorkThreads)` 的 FIFO 序列，忠实模拟 `ReentrantLock`（AQS）的等待队列。
+1. `pc`: Program counter per worker virtual thread (`WorkThreads`), ranging over discrete control points such as `"ready"`, `"to-enter-sync"`, `"requested"`, `"locked"`, `"in-critical-section"`, `"to-exit-sync"`, and `"done"`.
+2. `schedule`: Maps each virtual thread to its currently mounted carrier thread (`CarrierThreads`), or `NULL` when unmounted.
+3. `inSyncBlock`: Set of virtual threads currently inside a `synchronized` block.
+4. `pinned`: Subset of carrier threads currently pinned (un-unmountable) because they host a virtual thread inside a `synchronized` block.
+5. `lockQueue`: A FIFO sequence of type `Seq(WorkThreads)` faithfully modeling `ReentrantLock`'s (AQS) wait queue.
 
-在常量配置上，模型只需极小规模——例如少量虚拟线程（3 个）与更少的载体线程（2 个），区分在 `synchronized` 内申请锁与在外部申请锁的并发组合——便完整覆盖了挂载、进入同步块固定载体、卸载让出、AQS 队列入队/出队与释放锁唤醒等约 7 个核心动作。
+Tiny constant parameters—for example, 3 virtual threads and 2 carrier threads, combining callers acquiring the lock inside and outside `synchronized`—suffice to cover mounting, entering a synchronized block and pinning the carrier, unmounting, AQS queueing/dequeueing, and lock release/wakeup in roughly 7 core actions.
 
-### 2.3 模型内闭环与校准心智模型
+### 2.3 Self-Contained Model Verification and Mental-Model Calibration
 
-在这个高度抽象的模型上，Hochstein 不需要写任何复杂的业务领域断言，也不需要把模型连接到真实 JVM 代码做轨迹比对，只需直接依靠 TLC 默认的**死锁检测（Deadlock Checking）**——在纯模型内部穷举极小常量集下的所有可达交错，TLC 就自动吐出了最短死锁反例轨迹：全部载体线程被固定在等待队列中，而队首待推进的虚拟线程因为没有空闲载体而无法挂载执行，所有动作的守卫同时为假，系统彻底停摆。
+On this compact model, Hochstein needed neither custom domain invariants nor trace-checking against live JVM executions. Relying solely on TLC's default **deadlock checking** over the tiny constant configuration, TLC immediately produced a minimal deadlock counterexample: all carrier threads become pinned while queued for the lock, and the virtual thread at the front of the queue cannot mount onto any carrier to make progress—every action guard evaluates to false and the system freezes.
 
-更重要的是，作者在复盘中点出了事后形式化建模对存量系统的核心价值：**它不是为了替代测试去证明代码无误，而是为了在脱离庞大实现噪声后，校准工程师对复杂运行时交互的错误心智模型**。工程师日常脑补并发逻辑时，往往分别孤立地理解“`synchronized` 会固定线程”与“`ReentrantLock` 按 FIFO 排队”，却很难在脑中穷举两者在有限载体池耗尽时的跨机制交错；而把 95% 的 JVM 细节砍掉、只剩 5 个变量与明确资源边界的封闭状态机，能让人一眼看穿事故的最小充要条件。
+Crucially, Hochstein articulates the core value of post-hoc formal modeling for legacy systems: **its primary goal is not to replace testing or prove code bug-free, but to strip away massive implementation noise and calibrate engineers' flawed mental models of complex runtime interactions.** Engineers naturally reason about "`synchronized` pins its carrier" and "`ReentrantLock` uses FIFO queueing" in isolation, yet struggle to mentally exhaust cross-mechanism interleavings under carrier-pool exhaustion. Cutting away 95% of the JVM to leave a 5-variable closed state machine exposes the exact minimal necessary and sufficient conditions of the incident at a glance.
 
-## 三、对存量系统逆向建模的几点启示
+## 3. Takeaways for Reverse-Modeling Legacy Systems
 
-1. **按“稀缺资源争用 / 外部可见契约”纵切，绝不按代码模块平铺**：无论是数据库 MVCC 还是 JVM 虚拟线程，Hochstein 都没有复刻原项目的目录或类层次。MVCC 切片只围绕“事务快照可见性与写写/读写冲突”，虚拟线程切片只围绕“载体池固定 + AQS FIFO 队列”，所有不参与该担心的底层机制（存储引擎、GC、ForkJoinPool 窃取算法）一律直接剥离。
-2. **区分野生缺陷与刻意契约分叉**：MVCC 违反可串行化并不是“代码写错了”，而是 SI 与 SSI 两条可选契约分支的分水岭；而在虚拟线程事故中，载体池耗尽导致全系统永久停摆则是违背基本活性/无死锁底线的真实缺陷。逆向建模时，必须严格区分“需要修的 bug”与“需要显式记录或交由人裁决的隔离/语义取舍”。
-3. **极小常量集即可在模型内完成 100% 闭环检验**：写偏斜只需要极小的对象与事务集合，虚拟线程死锁只需要 3 个虚拟线程与 2 个载体线程就能自然触发。只要把环境争用与资源池约束闭合在最小状态机里，无需连接业务代码或引入庞大状态空间，模型检查器就能快速给出最短反例轨迹与可复现闭环。
+1. **Slice vertically by scarce resource contention or externally observable contracts—never mirror code directories**: Neither the MVCC slice nor the virtual-thread slice imitates the original project's package or class hierarchy. The MVCC slice isolates snapshot visibility and read/write conflicts; the virtual-thread slice isolates carrier-pool pinning and AQS FIFO queueing. Every mechanism orthogonal to the hazard (storage engine, GC, `ForkJoinPool` work stealing) is stripped outright.
+2. **Distinguish true defects from intentional contract forks**: MVCC violating Serializability is not "broken code" but the fork between SI and SSI; carrier-pool exhaustion halting the JVM is a genuine violation of deadlock freedom. Reverse modeling must rigorously separate bugs to fix from intentional isolation/semantic trade-offs to record explicitly or escalate for human decision.
+3. **Tiny constant sets deliver 100% self-contained closed-world verification**: Write skew appears with tiny object and transaction sets, and virtual-thread deadlock triggers with 3 virtual threads and 2 carrier threads. Once resource bounds and contention are closed inside a minimal state machine, the model checker finds shortest counterexamples completely standalone without wiring into production codebases.

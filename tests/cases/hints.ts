@@ -207,21 +207,21 @@ const TYPES_EDITS: readonly Edit[] = [
 
 export const mutations: readonly Mutation[] = [
   {
-    id: "hints-export", expect: "hint.export", description: "无 importer 的导出仅提示", regen: true, expectPass: true,
+    id: "hints-export", expect: "hint.export", description: "unused export emits hint only", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Spare" }, { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Spare = nat;" }],
     outputIncludes: ["unused export shop_ledger`Spare", "shop_ledger`Spare is exported 'struct'"],
   },
   {
-    id: "hints-single-business", expect: "hint.single-business", description: "架构定义仅被单一业务模块引用", regen: true, expectPass: true,
+    id: "hints-single-business", expect: "hint.single-business", description: "architecture definition referenced by only one business module emits hint", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "operations\n    record", replace: "values limit : nat\n  operations\n    record" }, { file: LEDGER, find: "definitions\ntypes", replace: "definitions\nvalues\n  limit : nat = 100;\ntypes" }, { file: "contract/shop.api.vdmsl", find: "from shop_ledger types OrderId renamed OrderId", replace: "from shop_ledger types OrderId renamed OrderId values limit : nat renamed limit" }, { file: "contract/shop.api.vdmsl", find: "pre amount > 0", replace: "pre amount > 0 and amount <= limit" }],
     outputIncludes: ["/hint.single-business]"],
   },
   {
-    id: "hints-struct-unread", expect: "hint.struct-unread", description: "struct 导出没有读字段者", regen: true, expectPass: true,
+    id: "hints-struct-unread", expect: "hint.struct-unread", description: "struct export with no field reader emits hint", regen: true, expectPass: true,
     edits: [], outputIncludes: ["shop_ledger`OrderId is exported 'struct'"],
   },
   {
-    id: "hints-quint-annotation", expect: "hint.struct-unread", description: "行为只在类型标注引用导出，不算读取结构", regen: true, expectPass: true,
+    id: "hints-quint-annotation", expect: "hint.struct-unread", description: "behavior referencing export only in type annotation does not count as struct read", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Ticket; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Ticket = token;\n  OrderId = token;" },
@@ -231,7 +231,7 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["unused export shop_ledger`Ticket", "unused export shop_ledger`record"],
   },
   {
-    id: "hints-quint-structure", expect: "hint.struct-unread", description: "行为按变体和字段读取导出结构", regen: true, expectPass: true,
+    id: "hints-quint-structure", expect: "hint.struct-unread", description: "behavior reading exported variants and fields counts as struct read", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Choice; struct R; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Choice = <Left> | <Right>;\n  R :: a : nat b : nat;\n  OrderId = token;" },
@@ -241,7 +241,7 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["shop_ledger`Choice is exported 'struct'", "shop_ledger`R is exported 'struct'", "unused export shop_ledger`Choice"],
   },
   {
-    id: "hints-quint-match", expect: "hint.struct-unread", description: "行为只通过 match 读取导出类型的变体", regen: true, expectPass: true,
+    id: "hints-quint-match", expect: "hint.struct-unread", description: "behavior matching exported union variants counts as struct read", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Mood; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Mood = <Calm> | <Busy>;\n  OrderId = token;" },
@@ -251,7 +251,7 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["shop_ledger`Mood is exported 'struct'"],
   },
   {
-    id: "hints-quint-unrelated-shape", expect: "hint.export", description: "行为里与导出同字段名或同标签的本地类型和字面量不算消费导出", regen: true, expectPass: true,
+    id: "hints-quint-unrelated-shape", expect: "hint.export", description: "local behavior types/literals sharing field names or tags do not consume exports", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct AuditPair; struct R; struct Choice; struct Toggle; struct Glued; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "AuditPair :: auditLeft : nat auditRight : nat;\n  R :: a : nat;\n  Choice = <Left> | <Right>;\n  Toggle = <On> | <Off>;\n  Glued :: a : nat b : nat;\n  OrderId = token;" },
@@ -269,7 +269,7 @@ export const mutations: readonly Mutation[] = [
     ],
   },
   {
-    id: "hints-quint-inferred-record", expect: "hint.struct-unread", description: "行为在 forall、fold 累计值、val 绑定的函数结果与记录更新上读字段，推断出的匿名记录与导出同构时算读取结构", regen: true, expectPass: true,
+    id: "hints-quint-inferred-record", expect: "hint.struct-unread", description: "inferred record field reads in forall/fold/let/update count as struct reads", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Fa; struct Fb; struct Fc; struct Fd; struct Fe; struct Wrap; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Fa :: fa : nat;\n  Fb :: fb : nat;\n  Fc :: fc : nat;\n  Fd :: fd : nat;\n  Fe :: fe : nat;\n  Wrap :: inner : Fe;\n  OrderId = token;" },
@@ -279,7 +279,7 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["shop_ledger`Fa is exported 'struct'", "shop_ledger`Fb is exported 'struct'", "shop_ledger`Fc is exported 'struct'", "shop_ledger`Fd is exported 'struct'", "shop_ledger`Fe is exported 'struct'", "unused export shop_ledger`Fe"],
   },
   {
-    id: "hints-quint-alias", expect: "hint.struct-unread", description: "行为经导出别名读取字段，别名与被引用的记录都算读取结构", regen: true, expectPass: true,
+    id: "hints-quint-alias", expect: "hint.struct-unread", description: "field reads through exported alias count for both alias and underlying record", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct R; struct Indirect; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "R :: a : nat;\n  Indirect = R;\n  OrderId = token;" },
@@ -289,7 +289,7 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["shop_ledger`Indirect is exported 'struct'", "unused export shop_ledger`Indirect", "shop_ledger`R is exported 'struct'", "unused export shop_ledger`R"],
   },
   {
-    id: "hints-quint-unit-payload", expect: "hint.struct-unread", description: "行为在匿名接收者上 match 无载荷变体组成的导出并类型，或读带可选字段的导出记录（含嵌套），都算读取结构", regen: true, expectPass: true,
+    id: "hints-quint-unit-payload", expect: "hint.struct-unread", description: "matching unit-payload unions or reading optional-field records counts as struct reads", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Pick; Picks; struct Opt; struct Holder; struct Deep; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Pick = <Left> | <Right>;\n  Picks = set of Pick;\n  Opt :: f : [nat];\n  Deep :: g : [nat];\n  Holder :: inner : Deep;\n  OrderId = token;" },
@@ -302,7 +302,7 @@ export const mutations: readonly Mutation[] = [
     ],
   },
   {
-    id: "hints-quint-shape-normalize", expect: "hint.struct-unread", description: "结构比对忽略字段顺序、展开具名类型、比对集合/列表/映射的元素，开放行读取不算读取导出", regen: true, expectPass: true,
+    id: "hints-quint-shape-normalize", expect: "hint.struct-unread", description: "structural comparison ignores field order and expands aliases while open-row reads do not consume exports", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct Sorted; Inner; struct Named; struct Partial; struct Sets; struct Lists; struct Maps; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "Sorted :: aa : nat bb : bool;\n  Inner = nat;\n  Named :: numbered : Inner;\n  Partial :: partialField : nat;\n  Sets :: members : set of nat;\n  Lists :: membersList : seq of nat;\n  Maps :: membersMap : map nat to nat;\n  OrderId = token;" },
@@ -318,11 +318,11 @@ export const mutations: readonly Mutation[] = [
     ],
   },
   {
-    id: "hints-string", expect: "hint.string", description: "导出类型含字符串结构", regen: true, expectPass: true,
+    id: "hints-string", expect: "hint.string", description: "exported type containing string emits hint.string", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "OrderId = token;", replace: "OrderId = seq of char;" }], outputIncludes: ["/hint.string]"],
   },
   {
-    id: "hints-string-seq1", expect: "hint.string", description: "非空字符序列及其所在记录均提示字符串结构", regen: true, expectPass: true,
+    id: "hints-string-seq1", expect: "hint.string", description: "seq1 of char and enclosing record emit hint.string", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct OrderId; struct Label; struct Labelled" },
       { file: LEDGER, find: "OrderId = token;", replace: "OrderId = token;\n  Label = seq1 of char;\n  Labelled :: labels : map nat to Label;" },
@@ -331,13 +331,13 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["seq of char", "warning [vdm/hint.string]"],
   },
   {
-    id: "hints-string-seq-only", expect: "hint.string", description: "仅含字符序列时消息写 seq of char", regen: true, expectPass: true,
+    id: "hints-string-seq-only", expect: "hint.string", description: "seq of char only reports seq of char", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "OrderId = token;", replace: "OrderId = seq of char;" }],
     outputIncludes: ["info [vdm/hint.string]", "shop_ledger`OrderId", "seq of char"],
     outputExcludes: ["seq1 of char", "warning [vdm/hint.string]"],
   },
   {
-    id: "hints-string-both", expect: "hint.string", description: "同时含两种字符序列时消息同时标明", regen: true, expectPass: true,
+    id: "hints-string-both", expect: "hint.string", description: "type containing both seq and seq1 of char reports both", regen: true, expectPass: true,
     edits: [
       { file: LEDGER, find: "types struct OrderId", replace: "types struct LabelBox; struct OrderId" },
       { file: LEDGER, find: "OrderId = token;", replace: "LabelBox :: label : seq of char caption : seq1 of char;\n  OrderId = token;" },
@@ -346,39 +346,39 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["warning [vdm/hint.string]"],
   },
   {
-    id: "hints-sampled", expect: "hint.sampled", description: "恒真 pre 的采样作为提示", regen: true, expectPass: true,
+    id: "hints-sampled", expect: "hint.sampled", description: "constant-true pre emits hint.sampled", regen: true, expectPass: true,
     edits: [{ file: "contract/shop.api.vdmsl", find: "pre amount > 0", replace: "pre amount >= 0" }], outputIncludes: ["pre_place", "constant true"],
   },
   {
-    id: "hints-sampled-post", expect: "hint.sampled", description: "恒真 post 的采样作为提示", regen: true, expectPass: true,
+    id: "hints-sampled-post", expect: "hint.sampled", description: "constant-true post emits hint.sampled", regen: true, expectPass: true,
     edits: [{ file: "contract/shop.ledger.vdmsl", find: "  post entries = entries~ munion {o |-> amount};", replace: "  post true;" }], outputIncludes: ["post_record", "constant true"],
   },
   {
-    id: "hints-sampled-state-inv", expect: "hint.sampled", description: "恒真状态 inv 的采样作为提示", regen: true, expectPass: true,
+    id: "hints-sampled-state-inv", expect: "hint.sampled", description: "constant-true state inv emits hint.sampled", regen: true, expectPass: true,
     edits: [{ file: "contract/shop.ledger.vdmsl", find: "inv mk_Ledger(es, cs) == cs subset dom es", replace: "inv mk_Ledger(-, -) == true" }], outputIncludes: ["inv_Ledger", "constant true"],
   },
   {
-    id: "hints-state-unused", expect: "hint.state-unused", description: "没有操作写入也没有读取的状态字段仅提示", regen: true, expectPass: true,
+    id: "hints-state-unused", expect: "hint.state-unused", description: "unread and unwritten state field emits hint.state-unused", regen: true, expectPass: true,
     edits: [{ file: LEDGER, find: "  closed  : set of OrderId\n", replace: "  closed  : set of OrderId\n  note    : nat\n" }, { file: LEDGER, find: "inv mk_Ledger(es, cs)", replace: "inv mk_Ledger(es, cs, -)" }, { file: LEDGER, find: "mk_Ledger({|->}, {})", replace: "mk_Ledger({|->}, {}, 0)" }], outputIncludes: ["/hint.state-unused]"],
   },
   {
-    id: "hints-no-ext", expect: "hint.no-ext", description: "隐式操作无 ext 仅提示", regen: true, expectPass: true,
+    id: "hints-no-ext", expect: "hint.no-ext", description: "implicit operation without ext emits hint.no-ext", regen: true, expectPass: true,
     edits: [], outputIncludes: ["/hint.no-ext]"],
   },
   {
-    id: "hints-quint-pure-uses", expect: "hint.export", description: "行为经 import 别名使用生成的 pure def、pure val 与 FnGraph_ 类型算消费导出，只有没被用到的函数仍提示", regen: true, expectPass: true,
+    id: "hints-quint-pure-uses", expect: "hint.export", description: "behavior using lowered pure def/val and FnGraph_ via alias consumes exports", regen: true, expectPass: true,
     edits: USES_EDITS,
     outputIncludes: ["unused export calc`unused"],
     outputExcludes: ["unused export calc`inc", "unused export calc`zero", "unused export calc`LIMIT", "unused export calc`pick", "unused export shop_ledger`fee"],
   },
   {
-    id: "hints-quint-model-types", expect: "hint.export", description: "行为用到的 FnGraph_ 类型与 pure def 的签名里的导出类型算被行为引用；没被用到的函数签名里的导出类型仍提示", regen: true, expectPass: true,
+    id: "hints-quint-model-types", expect: "hint.export", description: "exported types in used FnGraph_/pure def signatures count as referenced", regen: true, expectPass: true,
     edits: TYPES_EDITS,
     outputIncludes: ["unused export shapes`shiftQt", "unused export shapes`Qt"],
     outputExcludes: ["unused export shapes`shiftPt", "unused export shapes`flipRt", "unused export shapes`Pt", "unused export shapes`Rt"],
   },
   {
-    id: "hints-contract-body", expect: "contract.body", description: "显式操作中的局部可变变量与赋值被拒绝", regen: true,
+    id: "hints-contract-body", expect: "contract.body", description: "imperative local var and assignment in explicit operation rejected", regen: true,
     edits: [FLOW, { file: "contract/shop.api.vdmsl", find: "end shop_api", replace: "  mutate : () ==> ()\n  mutate() == (dcl local : nat := 0; local := 1; return);\nend shop_api" }], outputIncludes: ["/contract.body]"],
   },
 ];

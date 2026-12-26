@@ -91,14 +91,14 @@ class NativeProgram {
 
   constructor() {
     const program = programPath("native", NATIVE_TAG);
-    if (!existsSync(program)) throw new NotInstalled(`渲染程序 ${program} 尚未安装：先运行 ssot setup，见 ${SETUP_GUIDE}`);
+    if (!existsSync(program)) throw new NotInstalled(`native renderer ${program} is not installed: run 'ssot setup' first; see ${SETUP_GUIDE}`);
     this.child = spawn(program, [], { stdio: ["pipe", "pipe", "inherit"] });
     this.child.stdin.on("error", () => undefined);
     onLines(this.child.stdout, (line) => this.take(line));
     this.child.once("error", (error) => this.stopped(error));
     this.child.once("close", (code) => {
-      const needs = process.platform === "linux" ? "它需要系统库 libfontconfig 与 libfreetype，" : "";
-      this.stopped(code === 127 ? new NotInstalled(`渲染程序 ${program} 打不开。${needs}见 ${SETUP_GUIDE}`) : new Error(`渲染程序以 ${code} 退出`));
+      const needs = process.platform === "linux" ? "It requires system libraries libfontconfig and libfreetype. " : "";
+      this.stopped(code === 127 ? new NotInstalled(`native renderer ${program} cannot be opened. ${needs}See ${SETUP_GUIDE}`) : new Error(`native renderer exited with ${code}`));
     });
   }
 
@@ -135,7 +135,7 @@ class NativeProgram {
       return;
     }
     this.asked.delete(id);
-    asked.failed(new Error("渲染程序处理请求时出错"));
+    asked.failed(new Error("native renderer failed while handling request"));
   }
 
   private stopped(error: Error): void {

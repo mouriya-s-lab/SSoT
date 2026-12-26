@@ -137,7 +137,7 @@ function onCanvas(ok: Check, where: string, scene: SpatialScene, rects: readonly
   for (const r of rects) {
     ok(
       r.x >= 0 && r.y >= 0 && r.x + r.width <= scene.width && r.y + r.height <= scene.height,
-      `${where}：${JSON.stringify(r)} 越出画布 ${scene.width}×${scene.height}`,
+      `${where}: ${JSON.stringify(r)} exceeds canvas ${scene.width}x${scene.height}`,
     );
   }
 }
@@ -158,18 +158,18 @@ const CLEAR = 10;
 
 function labelOwnership(ok: Check, where: string, scene: SpatialScene): void {
   const labeled = scene.edges.filter((e) => e.labelRect !== null);
-  ok(labeled.length === scene.edges.length, `${where}：每条连线一个标签（${labeled.length} / ${scene.edges.length}）`);
+  ok(labeled.length === scene.edges.length, `${where}: one label per edge (${labeled.length} / ${scene.edges.length})`);
   for (const edge of labeled) {
     const rect = edge.labelRect!;
     const own = gap(rect, edge.points);
-    ok(own <= HUG + 1e-6, `${where}：连线 ${edge.index} 的标签 ${JSON.stringify(rect)} 离自身连线 ${own.toFixed(1)}，没有贴着自身连线`);
+    ok(own <= HUG + 1e-6, `${where}: edge ${edge.index} label ${JSON.stringify(rect)} is ${own.toFixed(1)} away from its own edge`);
     const close = scene.edges
       .filter((other) => other.index !== edge.index)
       .map((other) => [other.index, gap(rect, other.points)] as const)
       .filter(([, d]) => d < CLEAR);
     ok(
       close.length === 0,
-      `${where}：连线 ${edge.index} 的标签 ${JSON.stringify(rect)} 离其他连线不足 ${CLEAR}：${close.map(([id, d]) => `${id}（${d.toFixed(1)}）`).join("、")}`,
+      `${where}: edge ${edge.index} label ${JSON.stringify(rect)} is within ${CLEAR} of other edges: ${close.map(([id, d]) => `${id} (${d.toFixed(1)})`).join(", ")}`,
     );
   }
 }
@@ -182,10 +182,10 @@ const cutsRect = (a: Point, b: Point, r: Rect): boolean => {
 
 function labelsOffFrames(ok: Check, where: string, scene: SpatialScene): void {
   const frames: readonly [string, Rect][] = [
-    ...scene.frames.map((f): [string, Rect] => [`边界 ${f.id}`, { x: f.x, y: f.y, width: f.width, height: f.height }]),
-    ...scene.groups.map((g): [string, Rect] => [`分组 ${g.id}`, { x: g.x, y: g.y, width: g.width, height: g.height }]),
+    ...scene.frames.map((f): [string, Rect] => [`frame ${f.id}`, { x: f.x, y: f.y, width: f.width, height: f.height }]),
+    ...scene.groups.map((g): [string, Rect] => [`group ${g.id}`, { x: g.x, y: g.y, width: g.width, height: g.height }]),
   ];
-  ok(frames.length > 0, `${where}：图上有边界框或分组框`);
+  ok(frames.length > 0, `${where}: diagram has boundary or group frames`);
   for (const edge of scene.edges) {
     if (edge.labelRect === null) continue;
     const rect = edge.labelRect;
@@ -195,7 +195,7 @@ function labelsOffFrames(ok: Check, where: string, scene: SpatialScene): void {
       const br = { x: f.x + f.width, y: f.y + f.height };
       const bl = { x: f.x, y: f.y + f.height };
       const cut = [[tl, tr], [tr, br], [br, bl], [bl, tl]].some(([a, b]) => cutsRect(a!, b!, rect));
-      ok(!cut, `${where}：连线 ${edge.index} 的标签 ${JSON.stringify(rect)} 压在${name} ${JSON.stringify(f)} 的框线上`);
+      ok(!cut, `${where}: edge ${edge.index} label ${JSON.stringify(rect)} crosses ${name} border ${JSON.stringify(f)}`);
     }
   }
 }
@@ -223,7 +223,7 @@ function portSpacing(ok: Check, where: string, scene: SpatialScene): void {
   for (const [key, along] of lineEnds(scene)) {
     const sortedAlong = [...along].sort((a, b) => a - b);
     const least = Math.min(Infinity, ...sortedAlong.slice(1).map((v, i) => v - sortedAlong[i]!));
-    ok(least >= ARROW_WIDTH, `${where}：${key} 的 ${along.length} 个线头最小间距 ${least.toFixed(1)}，小于箭头宽度 ${ARROW_WIDTH}`);
+    ok(least >= ARROW_WIDTH, `${where}: ${key} minimum spacing across ${along.length} ports is ${least.toFixed(1)} (< arrow width ${ARROW_WIDTH})`);
   }
 }
 
@@ -235,12 +235,12 @@ function linesApart(ok: Check, where: string, scene: SpatialScene): void {
   }));
   const touching = segments.flatMap((p, k) => segments.slice(k + 1)
     .filter((q) => q.edge !== p.edge && q.upright === p.upright && Math.abs(q.at - p.at) < LINE_APART && Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) >= SEEN_RUN)
-    .map((q) => `${p.edge} 与 ${q.edge} 相距 ${Math.abs(q.at - p.at)}、并行 ${Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo)}`));
-  ok(touching.length === 0, `${where}：${touching.length} 处连线粘在一起：${touching.join("；")}`);
+    .map((q) => `${p.edge} and ${q.edge} apart by ${Math.abs(q.at - p.at)} along ${Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo)}`));
+  ok(touching.length === 0, `${where}: ${touching.length} parallel edge pairs too close: ${touching.join("; ")}`);
 }
 
 const crowdedSide = (ok: Check, where: string, scene: SpatialScene): void =>
-  ok([...lineEnds(scene).values()].some((ends) => ends.length >= CROWDED), `${where}：图上有线头不少于 ${CROWDED} 个的框边`);
+  ok([...lineEnds(scene).values()].some((ends) => ends.length >= CROWDED), `${where}: diagram has a side with at least ${CROWDED} ports`);
 
 function noDefects(ok: Check, where: string, scene: SpatialScene, drawing: SceneDrawing, edges: number, pills: number): void {
   const d = figureDefects(scene);
@@ -248,11 +248,11 @@ function noDefects(ok: Check, where: string, scene: SpatialScene, drawing: Scene
   const drawnDrills =
     [...drawing.cards, ...drawing.frames].filter((box) => box.drill !== null).length +
     drawing.cards.filter((card) => card.status?.tone === "contract").length;
-  ok(labels.length === edges, `${where}：每条连线一个标签（${labels.length} / ${edges}）`);
-  ok(pillRectsOf(scene).length === pills && drawnDrills === pills, `${where}：画出全部 ${pills} 个下钻标注（实得 ${drawnDrills}）`);
-  ok(d.labelPairs.length === 0, `${where}：边标签互相重叠 ${JSON.stringify(d.labelPairs)}`);
-  ok(d.labelNodes.length === 0, `${where}：边标签压住节点 ${JSON.stringify(d.labelNodes)}`);
-  ok(d.endsInPills.length === 0, `${where}：线头落进下钻标注 ${JSON.stringify(d.endsInPills)}`);
+  ok(labels.length === edges, `${where}: one label per edge (${labels.length} / ${edges})`);
+  ok(pillRectsOf(scene).length === pills && drawnDrills === pills, `${where}: draws all ${pills} drill badges (got ${drawnDrills})`);
+  ok(d.labelPairs.length === 0, `${where}: overlapping edge labels ${JSON.stringify(d.labelPairs)}`);
+  ok(d.labelNodes.length === 0, `${where}: edge labels overlapping nodes ${JSON.stringify(d.labelNodes)}`);
+  ok(d.endsInPills.length === 0, `${where}: edge endpoints landing inside drill badges ${JSON.stringify(d.endsInPills)}`);
   onCanvas(ok, where, scene, [...labels, ...scene.nodes.map(nodeVisualRect)]);
 }
 
@@ -288,7 +288,7 @@ function patchedScene(part: (typeof PATCHED_PARTS)[number], patch: ScenePatch | 
 export const verifications: readonly VerifyCase[] = [
   {
     id: "figures-c4-geometry",
-    passed: (checks) => `${checks} 项 C4 逻辑与部署视图（index、utaView、deployed）边标签两两不重叠、不压节点、线头避开下钻标注且不越出画布断言通过`,
+    passed: (checks) => `${checks} assertions passed: C4 logical and deployment views have non-overlapping labels, no node overlaps, ports clear of badges, all on canvas`,
     run: () =>
       guarded(async (ok) => {
         for (const file of ["uta-index.json", "uta-view.json", "uta-deployed.json"]) {
@@ -299,7 +299,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-label-ownership",
-    passed: (checks) => `${checks} 项 C4 视图（含连线密集的运行时视图）每个边标签贴着自身连线、与其他连线保持间距断言通过`,
+    passed: (checks) => `${checks} assertions passed: C4 edge labels hug their own edge and stay clear of other edges`,
     run: () =>
       guarded(async (ok) => {
         for (const file of ["dense-runtime.json", "uta-index.json", "uta-view.json", "uta-deployed.json"]) {
@@ -310,7 +310,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-label-frames",
-    passed: (checks) => `${checks} 项 C4 逻辑与部署视图（含 51 条连线的扩展视图）边标签不压边界框与分组框的框线、贴着自身连线且与其他连线保持间距断言通过`,
+    passed: (checks) => `${checks} assertions passed: C4 edge labels stay clear of boundary and group frame borders while hugging their own edge`,
     run: () =>
       guarded(async (ok) => {
         for (const file of ["omomp-extensions.json", "uta-deployed.json"]) {
@@ -322,7 +322,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-port-spacing",
-    passed: (checks) => `${checks} 项 C4 视图（含 51 条连线的扩展视图与连线密集的运行时视图）同一框边上的线头互不重合、相邻线头间距不小于箭头宽度断言通过`,
+    passed: (checks) => `${checks} assertions passed: dense C4 views keep ports on the same side spaced by at least arrow width`,
     run: () =>
       guarded(async (ok) => {
         for (const file of ["omomp-extensions.json", "dense-runtime.json"]) {
@@ -334,7 +334,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-line-spacing",
-    passed: (checks) => `${checks} 项 C4 视图（含 51 条连线的扩展视图与连线密集的运行时视图）并行的连线相距不小于 ${LINE_APART} 断言通过`,
+    passed: (checks) => `${checks} assertions passed: dense C4 views keep parallel edge segments at least ${LINE_APART}px apart`,
     run: () =>
       guarded(async (ok) => {
         for (const file of ["omomp-extensions.json", "dense-runtime.json", "omomp-containers.json"]) linesApart(ok, file, (await renderFixtureScene(file, "zh")).scene);
@@ -342,7 +342,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-port-spacing-grown",
-    passed: (checks) => `${checks} 项 C4 视图（一个调度中枢与并排边界里的 28 个接入器相连，同一框边上的线头多到按原框边放不下）同一框边上的线头互不重合、相邻线头间距不小于箭头宽度断言通过`,
+    passed: (checks) => `${checks} assertions passed: C4 hub with 28 ports grows side so ports remain separated by at least arrow width`,
     run: () =>
       guarded(async (ok) => {
         const { scene } = await renderFixtureScene("port-hub.json", "zh");
@@ -352,7 +352,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-c4-placement-unroutable",
-    passed: (checks) => `${checks} 项 C4 视图（有的摆法走不通连线）改用走得通的摆法画出全部连线、边标签两两不重叠且不压节点断言通过`,
+    passed: (checks) => `${checks} assertions passed: C4 layout picks routable placement with non-overlapping labels and nodes`,
     run: () =>
       guarded(async (ok) => {
         const { diagram, drills, scene, drawing } = await renderFixtureScene("omomp-containers.json", "zh");
@@ -361,33 +361,33 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-boundary-legend",
-    passed: (checks) => `${checks} 项逻辑视图里带标签的边界框在图例中写作边界而非部署节点断言通过`,
+    passed: (checks) => `${checks} assertions passed: tagged boundary frames in logical views appear as Boundary (not Deployment Node) in legend`,
     run: () =>
       guarded(async (ok) => {
         const { diagram, drills } = c4Fixture("uta-view.json");
         const tagged: C4Diagram = { ...diagram, nodes: diagram.nodes.map((n) => (n.boundary ? { ...n, tags: ["business"] } : n)) };
         for (const [locale, wanted, wrong] of [["zh", "边界 #business", "部署节点"], ["en", "Boundary #business", "Deployment Node"]] as const) {
           const legend = legendTexts((await renderDiagram(tagged, drills, locale, false)).drawing);
-          ok(legend.includes(wanted), `图例缺「${wanted}」：${legend.join(" | ")}`);
-          ok(!legend.some((text) => text.includes(wrong)), `逻辑视图图例出现「${wrong}」：${legend.join(" | ")}`);
+          ok(legend.includes(wanted), `legend missing '${wanted}': ${legend.join(" | ")}`);
+          ok(!legend.some((text) => text.includes(wrong)), `logical view legend must not contain '${wrong}': ${legend.join(" | ")}`);
         }
       }),
   },
   {
     id: "figures-c4-hub-width",
-    passed: (checks) => `${checks} 项 C4 视图（一个系统连 11 个宿主）标签挡住线头时框不加宽、标签仍贴着自身连线且与其他连线保持间距断言通过`,
+    passed: (checks) => `${checks} assertions passed: 11-port hub keeps exact portRoom width while preserving label ownership and port spacing`,
     run: () =>
       guarded(async (ok) => {
         const { scene } = await renderFixtureScene("context-hub.json", "zh");
         const hub = scene.nodes.find((n) => n.id === "omomp");
-        ok(hub?.width === portRoom(11), `omomp 框宽 ${hub?.width}，应等于 11 个线头所需的 ${portRoom(11)}`);
+        ok(hub?.width === portRoom(11), `omomp width ${hub?.width}, expected ${portRoom(11)} for 11 ports`);
         labelOwnership(ok, "context-hub.json", scene);
         portSpacing(ok, "context-hub.json", scene);
       }),
   },
   {
     id: "figures-label-drawn-size",
-    passed: (checks) => `${checks} 项导出图与交互页画出的边标签不超出布局给它的位置、贴着自身连线且与其他连线保持间距（含画布右缘与带「下层」角标的标签，中英文）断言通过`,
+    passed: (checks) => `${checks} assertions passed: exported PNG and interactive page draw edge labels within layout rects and maintain edge clearance (zh and en)`,
     run: () =>
       guarded(async (ok) => {
         const { diagram, drills } = c4Fixture("context-hub.json");
@@ -403,26 +403,26 @@ export const verifications: readonly VerifyCase[] = [
         try {
           for (const [k, { diagram, locale, lower }] of drawings.entries()) {
             const { scene, drawing } = await renderDiagram(diagram, drills, locale, false, lower);
-            labelOwnership(ok, `context-hub.json 第 ${k + 1} 张`, scene);
+            labelOwnership(ok, `context-hub.json #${k + 1}`, scene);
             const fits = (surface: string, drawn: readonly (Rect & { readonly edge: number })[]): void => {
-              ok(drawn.length === scene.edges.length, `${surface}画出全部 ${scene.edges.length} 个标签（实得 ${drawn.length}）`);
+              ok(drawn.length === scene.edges.length, `${surface} drew all ${scene.edges.length} labels (got ${drawn.length})`);
               for (const pill of drawn) {
                 const edge = scene.edges[pill.edge]!, rect = edge.labelRect!;
-                ok(pill.width <= rect.width + 0.5 && pill.height <= rect.height + 2, `${surface}的标签「${edge.label}」画成 ${pill.width}×${pill.height}，布局给的是 ${rect.width}×${rect.height}`);
+                ok(pill.width <= rect.width + 0.5 && pill.height <= rect.height + 2, `${surface} label '${edge.label}' drawn as ${pill.width}x${pill.height}, layout gave ${rect.width}x${rect.height}`);
                 const own = gap(pill, edge.points);
                 const other = Math.min(...scene.edges.filter((e) => e.index !== pill.edge).map((e) => gap(pill, e.points)));
-                ok(own <= HUG + 0.5, `${surface}的标签「${edge.label}」离自身连线 ${own.toFixed(1)}，没有贴着自身连线`);
-                ok(other >= CLEAR - 0.5, `${surface}的标签「${edge.label}」离其他连线 ${other.toFixed(1)}，不足 ${CLEAR}`);
+                ok(own <= HUG + 0.5, `${surface} label '${edge.label}' is ${own.toFixed(1)} away from own edge`);
+                ok(other >= CLEAR - 0.5, `${surface} label '${edge.label}' is ${other.toFixed(1)} from another edge (< ${CLEAR})`);
               }
             };
-            fits("导出图", (await drawPng(drawing, join(out, `${k}.png`))).pills);
+            fits("PNG", (await drawPng(drawing, join(out, `${k}.png`))).pills);
             const shown: SiteDiagram = { id: diagram.view, file: "", kind: "view", c4Level: "L2", title: diagram.title, description: diagram.description, parent: null, scene, projection: { kind: "c4", diagram }, nodes: [], edges: [] };
             const viewer = projectViewer(diagram.title, [shown], { kind: "ok", diagnostics: 0 }, null, null, (t) => t, locale);
             const page = await browser.newPage({ viewport: { width: scene.width, height: scene.height } });
             try {
               await page.setContent(viewer.html, { waitUntil: "load" });
               await page.locator(".wb-edge-pill").first().waitFor({ state: "attached" });
-              fits("交互页", await page.locator(".wb-edge-pill").evaluateAll((els) => {
+              fits("interactive", await page.locator(".wb-edge-pill").evaluateAll((els) => {
                 const stage = document.querySelector("#stage")!, origin = stage.getBoundingClientRect(), scale = new DOMMatrix(getComputedStyle(stage).transform).a;
                 return els.map((el) => {
                   const box = el.getBoundingClientRect();
@@ -440,7 +440,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-large-export",
-    passed: (checks) => `${checks} 项 13568×12000 像素的大图导出后底部图例仍有内容断言通过`,
+    passed: (checks) => `${checks} assertions passed: 13568x12000 large PNG export renders bottom legend pixels`,
     run: () =>
       guarded(async (ok) => {
         const { diagram, scene } = await renderFixtureScene("context-hub.json", "zh");
@@ -457,9 +457,9 @@ export const verifications: readonly VerifyCase[] = [
           const size = await readPng(target, (y, row, channels) => {
             if (y >= drawn.height - 100) for (let at = 0; at < row.length; at += channels) if (row[at]! < 120) dark++;
           });
-          ok(size.width === 2 * width && size.height >= 2 * height, `导出尺寸 ${size.width}×${size.height}`);
-          ok(size.width === drawn.width && size.height === drawn.height, `文件尺寸 ${size.width}×${size.height} 与报出的 ${drawn.width}×${drawn.height} 相同`);
-          ok(dark > 0, `最底部 100 行没有任何文字像素，图例没有画出`);
+          ok(size.width === 2 * width && size.height >= 2 * height, `exported dimensions ${size.width}x${size.height}`);
+          ok(size.width === drawn.width && size.height === drawn.height, `file size ${size.width}x${size.height} matches reported ${drawn.width}x${drawn.height}`);
+          ok(dark > 0, "bottom 100 rows have no dark text pixels; legend was not drawn");
         } finally {
           rmSync(out, { recursive: true, force: true });
         }
@@ -467,7 +467,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-patch-colours",
-    passed: (checks) => `${checks} 项导出的 PNG 里边界框、卡片、数据存储、连线与边标签标为修改前或修改后时各自画出对应颜色、未标注时两种颜色都不出现断言通过`,
+    passed: (checks) => `${checks} assertions passed: exported PNG renders removed/added patch colors on frames, cards, stores, edges, and labels and omits them when unpatched`,
     run: () =>
       guarded(async (ok) => {
         const out = scratchDir("ssot-patch-colours-");
@@ -485,8 +485,8 @@ export const verifications: readonly VerifyCase[] = [
               }
             });
             for (const side of PATCH_SIDES) {
-              ok(strong[side] > 0 === (patch === side), `${part} 标为 ${patch}：${side} 的线条或文字颜色有 ${strong[side]} 个像素`);
-              if (part === "frame" || part === "card") ok(soft[side] > 0 === (patch === side), `${part} 标为 ${patch}：${side} 的底色有 ${soft[side]} 个像素`);
+              ok(strong[side] > 0 === (patch === side), `${part} marked ${patch}: ${side} stroke/text pixel count is ${strong[side]}`);
+              if (part === "frame" || part === "card") ok(soft[side] > 0 === (patch === side), `${part} marked ${patch}: ${side} fill pixel count is ${soft[side]}`);
             }
           })));
         } finally {
@@ -496,7 +496,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-too-large",
-    passed: (checks) => `${checks} 项标签怎么加宽都放不下时报「图太大」、点名放不下的连线并给出修改办法断言通过`,
+    passed: (checks) => `${checks} assertions passed: unplaceable edge label reports diagram too large, names the edge, and includes remedy`,
     run: () =>
       guarded(async (ok) => {
         const boxes = ["shop", "bank"].map((id) => ({ kind: "node", id, layout: id, shift: [0, 0], size: [200, 100] }) as const);
@@ -506,16 +506,16 @@ export const verifications: readonly VerifyCase[] = [
           children: boxes.map(({ id }) => ({ id, width: 200, height: 100, layoutOptions: {} })),
           edges: [{ id: "edge0", sources: ["shop"], targets: ["bank"] }],
         };
-        const failure = await bestLayout(() => [root], () => ({ boxes, headers: [], edges: [[0, 1]] }), [{ width: 100_000, height: 26 }], { edge: () => "shop -> bank", remedy: "请修改 .c4" }).then(
+        const failure = await bestLayout(() => [root], () => ({ boxes, headers: [], edges: [[0, 1]] }), [{ width: 100_000, height: 26 }], { edge: () => "shop -> bank", remedy: "Edit .c4" }).then(
           () => null,
           (error: unknown) => (error instanceof Error ? error.message : String(error)),
         );
-        ok(failure === "图太大：连线 shop -> bank 的标签放不下。请修改 .c4", `报错为 ${failure}`);
+        ok(failure === "diagram too large: label for edge shop -> bank does not fit. Edit .c4", `got error: ${failure}`);
       }),
   },
   {
     id: "figures-render-stream",
-    passed: (checks) => `${checks} 项 ssot render 列出每张图时该图已写成完整的 PNG、按视图顺序列出断言通过`,
+    passed: (checks) => `${checks} assertions passed: ssot render streams each view line only after PNG IEND is flushed, in view order`,
     run: () =>
       guarded(async (ok) => {
         const out = scratchDir("ssot-render-stream-");
@@ -529,12 +529,12 @@ export const verifications: readonly VerifyCase[] = [
             const lines = text.split("\n").slice(0, -1);
             for (const line of lines.slice(listed)) {
               const png = readFileSync(line.split("\t")[0]!);
-              ok(png.toString("latin1", png.length - 8, png.length - 4) === "IEND", `列出「${line}」时文件还没有写完`);
+              ok(png.toString("latin1", png.length - 8, png.length - 4) === "IEND", `file incomplete when '${line}' was printed`);
             }
             listed = lines.length;
           }
-          ok((await proc.exited) === 0, `render 以 0 退出：${await stderr}`);
-          ok(text.trim().split("\n").map((line) => line.split("\t")[1]).join(" ") === "index shopLayer deployed", `按视图顺序列出：${text}`);
+          ok((await proc.exited) === 0, `render exits 0: ${await stderr}`);
+          ok(text.trim().split("\n").map((line) => line.split("\t")[1]).join(" ") === "index shopLayer deployed", `listed in view order: ${text}`);
         } finally {
           rmSync(out, { recursive: true, force: true });
         }
@@ -542,7 +542,7 @@ export const verifications: readonly VerifyCase[] = [
   },
   {
     id: "figures-deploy-legend",
-    passed: (checks) => `${checks} 项部署视图图例按种类列出 machine、trustZone 与 externalParty、带标签的部署节点仍写作部署节点，框头展示部署节点说明，中文图例不混英文、英文图例保持英文断言通过`,
+    passed: (checks) => `${checks} assertions passed: deployment legend lists machine, trustZone, externalParty, and tagged nodes cleanly in zh and en without language mixing`,
     run: () =>
       guarded(async (ok) => {
         const zhPage = await renderFixtureScene("uta-deployed.json", "zh");
@@ -550,20 +550,20 @@ export const verifications: readonly VerifyCase[] = [
         const zh = legendTexts(zhPage.drawing);
         const en = legendTexts(enPage.drawing);
         for (const kind of ["machine", "trustZone", "externalParty"]) {
-          ok(zh.includes(`部署节点: ${kind}`), `中文图例缺部署节点 ${kind}：${zh.join(" | ")}`);
-          ok(en.includes(`Deployment Node: ${kind}`), `英文图例缺部署节点 ${kind}：${en.join(" | ")}`);
+          ok(zh.includes(`部署节点: ${kind}`), `zh legend missing deployment node ${kind}: ${zh.join(" | ")}`);
+          ok(en.includes(`Deployment Node: ${kind}`), `en legend missing deployment node ${kind}: ${en.join(" | ")}`);
         }
-        ok(zh.includes("部署节点 #untrusted"), `中文图例缺带标签的部署节点：${zh.join(" | ")}`);
-        ok(en.includes("Deployment Node #untrusted"), `英文图例缺带标签的部署节点：${en.join(" | ")}`);
-        ok(!zh.some((t) => /Deployment Node|Container|External/.test(t)), `中文图例混入英文记法：${zh.join(" | ")}`);
-        ok(!en.some((t) => /[\u4e00-\u9fff]/.test(t)), `英文图例混入中文：${en.join(" | ")}`);
-        ok(en.includes("Container") && en.includes("External Software System"), `英文图例的元素记法：${en.join(" | ")}`);
-        ok(zhPage.drawing.frames.some((f) => f.note?.includes("运行 UTA 全部本地容器与数据存储的单台主机") === true), "部署节点框头应展示部署位置说明");
+        ok(zh.includes("部署节点 #untrusted"), `zh legend missing tagged deployment node: ${zh.join(" | ")}`);
+        ok(en.includes("Deployment Node #untrusted"), `en legend missing tagged deployment node: ${en.join(" | ")}`);
+        ok(!zh.some((t) => /Deployment Node|Container|External/.test(t)), `zh legend mixes English notation: ${zh.join(" | ")}`);
+        ok(!en.some((t) => /[\u4e00-\u9fff]/.test(t)), `en legend mixes Chinese: ${en.join(" | ")}`);
+        ok(en.includes("Container") && en.includes("External Software System"), `en legend element notation: ${en.join(" | ")}`);
+        ok(zhPage.drawing.frames.some((f) => f.note?.includes("运行 UTA 全部本地容器与数据存储的单台主机") === true), "deployment frame header should display node description");
       }),
   },
   {
     id: "figures-wiring-arrow",
-    passed: (checks) => `${checks} 项接线总览里契约外跳图标与前一字以不换行空格相连断言通过`,
+    passed: (checks) => `${checks} assertions passed: wiring contract jump icons bind to the preceding character with a non-breaking space`,
     run: () =>
       guarded(async (ok) => {
         const site = await buildSite(join(import.meta.dirname, "..", "base", "structure"), "zh");
@@ -580,10 +580,10 @@ export const verifications: readonly VerifyCase[] = [
           const links = await page.locator("#sheet-host .step-call.drill-link, #sheet-host .step-read.drill-link").evaluateAll((els) =>
             els.map((el) => el.innerHTML),
           );
-          ok(links.length > 0, "页面里有契约调用外跳链接");
+          ok(links.length > 0, "page contains contract jump links");
           ok(
             links.every((inner) => /(&nbsp;|\u00a0)<svg\b/.test(inner)),
-            `共 ${links.length} 个契约外跳链接，每个图标均以不换行空格紧贴前一字：${JSON.stringify(links)}`,
+            `all ${links.length} contract jump links bind icon with nbsp: ${JSON.stringify(links)}`,
           );
         } finally {
           await page.close();

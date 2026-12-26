@@ -35,7 +35,7 @@ const OUTPUT_LIMIT = 2 ** 30;
 export function exitStatus(code: number | null, signal: NodeJS.Signals | null): number {
   if (code !== null) return code;
   if (signal !== null) return 128 + constants.signals[signal];
-  throw new Error("进程既没有退出码也没有终止信号");
+  throw new Error("process exited with neither exit code nor signal");
 }
 
 export function launch(command: readonly string[], options: LaunchOptions = {}): Launched {
@@ -50,7 +50,7 @@ export function launch(command: readonly string[], options: LaunchOptions = {}):
   const { pid, stdin, stdout, stderr } = child;
   if (pid === undefined || stdout === null || stderr === null) {
     child.on("error", () => undefined);
-    throw new Error(`无法启动 ${command.join(" ")}`);
+    throw new Error(`failed to spawn ${command.join(" ")}`);
   }
   const { promise: exited, resolve, reject } = Promise.withResolvers<number>();
   child.once("error", reject);

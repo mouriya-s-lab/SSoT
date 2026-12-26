@@ -11,7 +11,7 @@ async function withChromium<T>(open: (tool: typeof chromium) => Promise<T>): Pro
     if (!(error instanceof Error) || !error.message.includes("Executable doesn't exist")) throw error;
   }
   const code = runShown([process.execPath, join(PACKAGES, "playwright-core", "cli.js"), "install", "chromium-headless-shell"]);
-  if (code !== 0) throw new Error(`测试浏览器 chromium-headless-shell 安装失败（${code}）`);
+  if (code !== 0) throw new Error(`failed to install test browser chromium-headless-shell (exit ${code})`);
   return open(tool);
 }
 

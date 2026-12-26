@@ -160,8 +160,8 @@ async function verifyBaseLifecycle(): Promise<number> {
 
     const [initialReport, cliMissing, cliPending] = await Promise.all([
       checkExplain(baseCopy, "zh"),
-      runCli(["explain", "check", baseCopy, "--json"]),
-      runCli(["explain", "check", baseCopy, "--pending", "--json"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--json"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--pending", "--json"]),
     ]);
     check(initialReport.error === null, "initial checkExplain has no compile error");
     check(initialReport.ok === false, "initial checkExplain is not ok when sidecars are missing");
@@ -190,12 +190,12 @@ async function verifyBaseLifecycle(): Promise<number> {
     const patchFile = join(baseCopy, "tmp-ledger-patch.json");
     writeFileSync(patchFile, JSON.stringify(ledgerPatch, null, 2));
     const [cliWriteFile, cliWriteStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject] = await Promise.all([
-      runCli(["explain", "write", baseCopy, "contract", "shop_ledger", "--file", patchFile]),
-      runCli(["explain", "write", baseCopy, "behavior", "flow", "--stdin"], JSON.stringify(flowPatch)),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--file", patchFile]),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "behavior", "flow", "--stdin"], JSON.stringify(flowPatch)),
       writeExplain(baseCopy, "zh", "contract", "shop_api", apiPatch),
-      runCli(["explain", "write", baseCopy, "vdm", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
-      runCli(["explain", "write", baseCopy, "quint", "flow", "--stdin"], JSON.stringify({ module: { title: "流程" } })),
-      runCli(["explain", "write", baseCopy, "theory", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "vdm", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "quint", "flow", "--stdin"], JSON.stringify({ module: { title: "流程" } })),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "theory", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
     ]);
     rmSync(patchFile);
     check(cliWriteFile.code === 0, `expected exit 0 on explain write --file, got ${cliWriteFile.code}: ${cliWriteFile.stdout}`);
@@ -212,11 +212,11 @@ async function verifyBaseLifecycle(): Promise<number> {
     check(ledgerSidecar.items["op:record"]?.version === expectedRecordVer, "writeExplain stamps exact computed currentVersion");
 
     const [cliFresh, cliFreshPending] = await Promise.all([
-      runCli(["explain", "check", baseCopy]),
-      runCli(["explain", "check", baseCopy, "--pending", "--json"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--pending", "--json"]),
     ]);
     check(cliFresh.code === 0, `expected exit 0 when all required items fresh, got ${cliFresh.code}: ${cliFresh.stdout}`);
-    check(cliFresh.stdout.includes("讲解检查："), "human output prints summary line");
+    check(cliFresh.stdout.includes("explain check:"), "human output prints summary line");
     check(cliFreshPending.code === 0, `expected exit 0 on --pending when all fresh, got ${cliFreshPending.code}`);
     const parsedFreshPending = JSON.parse(cliFreshPending.stdout) as ExplainReport;
     check(parsedFreshPending.items.length === 0 && parsedFreshPending.summary.fresh > 0, "--pending returns empty items when all fresh");
@@ -328,7 +328,7 @@ async function verifyBaseLifecycle(): Promise<number> {
     check(withOrphans.items.some((i) => i.module === "shop_ledger" && i.key === "op:deletedOp" && i.status === "orphaned"), "flags deleted op as orphaned");
     check(withOrphans.items.some((i) => i.module === "deleted_mod" && i.status === "orphaned"), "flags deleted module file as orphaned");
 
-    const cliPrune = await runCli(["explain", "prune", baseCopy, "--json"]);
+    const cliPrune = await runCli(["explain", "prune", baseCopy, "--lang", "zh", "--json"]);
     check(cliPrune.code === 0, `expected exit 0 on explain prune, got ${cliPrune.code}`);
     const pruned = JSON.parse(cliPrune.stdout) as { prunedItems: number; removedFiles: number };
     check(pruned.prunedItems === 2 && pruned.removedFiles === 1, `expected prunedItems=2 removedFiles=1, got ${JSON.stringify(pruned)}`);
@@ -338,8 +338,8 @@ async function verifyBaseLifecycle(): Promise<number> {
 
     const [badUsage, badModule, badKeyWrite] = await Promise.all([
       runCli(["explain", "badcmd", baseCopy]),
-      runCli(["explain", "check", baseCopy, "--module", "no_such_module"]),
-      runCli(["explain", "write", baseCopy, "contract", "shop_ledger", "--stdin"], JSON.stringify({ "op:doesNotExist": { title: "不存在的操作" } })),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--module", "no_such_module"]),
+      runCli(["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--stdin"], JSON.stringify({ "op:doesNotExist": { title: "不存在的操作" } })),
     ]);
     check(badUsage.code === 2, `expected exit 2 on invalid subcommand, got ${badUsage.code}`);
     check(badModule.code === 2, `expected exit 2 on unknown module, got ${badModule.code}`);
@@ -389,7 +389,7 @@ async function verifyTheoryAndValueOverlay(): Promise<number> {
     check(!report.items.some((i) => i.key.startsWith("val:")), "legacy val:<name> key does not appear");
 
     const wrongLayer = await runCli(
-      ["explain", "write", copy, "contract", "rates", "--stdin"],
+      ["explain", "write", copy, "--lang", "zh", "contract", "rates", "--stdin"],
       JSON.stringify({ module: { title: "折扣上限规则" } }),
     );
     check(wrongLayer.code === 2, `rejects contract layer for theory module, got ${wrongLayer.code}`);
@@ -523,7 +523,7 @@ async function verifyJargonFirewall(): Promise<number> {
   try {
     cpSync(BASE, baseCopy, { recursive: true });
     const blocked = await runCli(
-      ["explain", "write", baseCopy, "contract", "shop_ledger", "--stdin", "--json"],
+      ["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--stdin", "--json"],
       JSON.stringify({
         module: { title: "VDM-SL 契约盒子", summary: "校验 invariant 与 post RESULT" },
       }),
@@ -551,8 +551,8 @@ async function verifyJargonFirewall(): Promise<number> {
     writeFileSync(ledgerFile, `${JSON.stringify(rawSidecar, null, 2)}\n`);
 
     const [cliCheck, cliCheckPending] = await Promise.all([
-      runCli(["explain", "check", baseCopy, "--module", "shop_ledger", "--json"]),
-      runCli(["explain", "check", baseCopy, "--module", "shop_ledger", "--pending", "--json"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--module", "shop_ledger", "--json"]),
+      runCli(["explain", "check", baseCopy, "--lang", "zh", "--module", "shop_ledger", "--pending", "--json"]),
     ]);
     check(cliCheck.code === 1, `explain check exits 1 when jargon > 0, got ${cliCheck.code}`);
     const parsedCheck = JSON.parse(cliCheck.stdout) as ExplainReport;

@@ -415,7 +415,7 @@ const LEAKAGE_PATTERNS: readonly RegExp[] = [
 ];
 
 const EXCLUSION_CUE_RE =
-  /(?:peripheral|noise|exclud(?:e|ed|ing)|out[- ]of[- ]scope|non[- ]core|skip(?:ped|ping)?|defer(?:red|ring)?|ignor(?:e|ed|ing)|omit(?:ted)?|irrelevant|low[- ]priority|not\s+(?:in\s+)?scope|leave\s+in\s+code|外围|排除|忽略|非核心|跳过|噪声|不建入|留作代码|留在代码|不做形式化|降噪)/i;
+  /(?:peripheral|noise|exclud(?:e|ed|ing)|out[- ]of[- ]scope|non[- ]core|skip(?:ped|ping)?|defer(?:red|ring)?|ignor(?:e|ed|ing)|omit(?:ted)?|irrelevant|low[- ]priority|not\s+(?:in\s+)?scope|leave\s+in\s+code|unformalized|do\s+not\s+formalize)/i;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

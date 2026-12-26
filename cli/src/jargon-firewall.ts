@@ -20,11 +20,11 @@ interface JargonRule {
   readonly hint: string;
 }
 
-const TOOL_ENGINE_HINT = "不要提及底层建模工具、验证引擎或中间表示名称，请改用业务规则或流程语言表达";
-const FORMAL_VERIFICATION_HINT = "不要使用形式化验证术语，请改用调用前提、结果承诺、数据一致性规则或业务红线等日常表达";
-const TYPE_OPERATOR_HINT = "不要暴露类型论术语或形式运算符，请改用固定枚举项、是/否、空（未设置）或自然语言描述";
-const BANNED_METAPHOR_HINT = "不要使用内部架构隐喻或旧黑话，请改用业务规则模块、协作流程、流程回放、数据一致性规则或业务红线";
-const INTERNAL_KEY_HINT = "不要直接暴露内部键名或原始标签，请替换为对应的业务名称";
+const TOOL_ENGINE_HINT = "Do not mention modeling tools, verification engines, or IR names; use plain business rules or workflow language";
+const FORMAL_VERIFICATION_HINT = "Do not use formal-verification jargon; use everyday terms such as call requirements, outcome guarantees, data consistency rules, or business guardrails";
+const TYPE_OPERATOR_HINT = "Do not expose type-theory jargon or formal operators; use fixed options, yes/no, empty (unset), or plain prose";
+const BANNED_METAPHOR_HINT = "Do not use internal architecture metaphors or legacy jargon; use business rule module, collaboration flow, flow replay, data consistency rules, or business guardrails";
+const INTERNAL_KEY_HINT = "Do not expose internal keys or raw tags; replace them with business names";
 
 const JARGON_RULES: readonly JargonRule[] = [
   {

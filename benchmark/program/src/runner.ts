@@ -105,7 +105,7 @@ function runSync(
 
 function gitRun(args: readonly string[]): string {
   const res = runSync(["git", ...args]);
-  if (res.code !== 0) throw new Error(`git ${args.join(" ")} 失败：${res.stderr.trim()}`);
+  if (res.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${res.stderr.trim()}`);
   return res.stdout.trim();
 }
 
@@ -120,7 +120,7 @@ function platformAssetSuffix(): string {
   if (process.platform === "darwin" && process.arch === "arm64") return "darwin-arm64";
   if (process.platform === "linux" && process.arch === "x64") return "linux-x64";
   if (process.platform === "linux" && process.arch === "arm64") return "linux-arm64";
-  throw new Error(`当前平台没有预编译 tsn 发布包：${process.platform}-${process.arch}`);
+  throw new Error(`No prebuilt tsn release binary for platform: ${process.platform}-${process.arch}`);
 }
 
 function downloadReleaseBinary(tag: string, dest: string): string {
@@ -130,11 +130,11 @@ function downloadReleaseBinary(tag: string, dest: string): string {
       ? `https://github.com/mouriya-s-lab/SSoT/releases/latest/download/ssot-${suffix}`
       : `https://github.com/mouriya-s-lab/SSoT/releases/download/${tag}/ssot-${suffix}`;
   const curl = findExecutableOnPath("curl");
-  if (!curl) throw new Error("下载预编译 tsn 发布包需要 curl");
+  if (!curl) throw new Error("curl is required to download prebuilt tsn release binaries");
   mkdirSync(resolve(dest, ".."), { recursive: true });
   const res = runSync([curl, "-fsSL", "--retry", "3", "-o", dest, url]);
   if (res.code !== 0) {
-    throw new Error(`下载 ${url} 失败：${res.stderr.trim()}`);
+    throw new Error(`Failed to download ${url}: ${res.stderr.trim()}`);
   }
   chmodSync(dest, 0o755);
   return `${tag} (${suffix})`;
@@ -179,7 +179,7 @@ function materializeDatasets(
         const entry = byId.get(id)!;
         const absSource = resolve(programRoot, entry.path);
         if (!existsSync(absSource)) {
-          throw new Error(`内置数据集目录不存在：${absSource}`);
+          throw new Error(`Built-in dataset directory does not exist: ${absSource}`);
         }
         const templateDir = join(workDir, "datasets", id);
         initGitDesignCopy(absSource, templateDir);
@@ -243,7 +243,7 @@ function ensureCliPrepared(bunBin: string, cliDir: string, label: string): void 
   if (existsSync(join(cliDir, "package.json")) && !existsSync(join(cliDir, "node_modules"))) {
     const installRes = runSync([bunBin, "install", "--no-save"], process.env, cliDir);
     if (installRes.code !== 0) {
-      throw new Error(`为 ${label} 安装依赖失败：${installRes.stderr.trim().slice(-400)}`);
+      throw new Error(`Failed to install dependencies for ${label}: ${installRes.stderr.trim().slice(-400)}`);
     }
   }
   const embedMake = join(cliDir, "embed", "make.ts");
@@ -252,7 +252,7 @@ function ensureCliPrepared(bunBin: string, cliDir: string, label: string): void 
   if (existsSync(embedMake) && !generatedReady) {
     const embedRes = runSync([bunBin, "embed/make.ts"], process.env, cliDir);
     if (embedRes.code !== 0) {
-      throw new Error(`为 ${label} 生成内嵌资产失败：${embedRes.stderr.trim().slice(-400)}`);
+      throw new Error(`Failed to generate embedded assets for ${label}: ${embedRes.stderr.trim().slice(-400)}`);
     }
   }
 }
@@ -301,7 +301,7 @@ function resolveLauncher(
       const buildMs = Math.round(performance.now() - began);
       if (buildRes.code !== 0) {
         throw new Error(
-          `${modeLabel} 编译失败（exit ${buildRes.code}）：${`${buildRes.stdout}\n${buildRes.stderr}`.trim().slice(-600)}`,
+          `${modeLabel} build failed (exit ${buildRes.code}): ${`${buildRes.stdout}\n${buildRes.stderr}`.trim().slice(-600)}`,
         );
       }
       const binaryMB = Number((statSync(outBin).size / 2 ** 20).toFixed(1));
@@ -381,7 +381,7 @@ function prepareTargets(
     const env = buildTargetEnv(homeDir, config);
     const ssotDataDir = join(env.XDG_DATA_HOME!, "ssot");
     if (config.useLocalTools && existsSync(ssotDataDir)) {
-      say(`${spec.name}：${resolved}（复用本机配套工具 ${ssotDataDir}）`);
+      say(`${spec.name}: ${resolved} (reusing local companion tools in ${ssotDataDir})`);
       return { spec, resolved, launcher, homeDir, buildMs, binaryMB, setupError: null };
     }
 
@@ -394,10 +394,10 @@ function prepareTargets(
         homeDir,
         buildMs,
         binaryMB,
-        setupError: `setup 以 ${setupRes.code} 退出：${`${setupRes.stdout}${setupRes.stderr}`.trim().slice(-600)}`,
+        setupError: `setup exited with ${setupRes.code}: ${`${setupRes.stdout}${setupRes.stderr}`.trim().slice(-600)}`,
       };
     }
-    say(`${spec.name}：${resolved} 已就绪`);
+    say(`${spec.name}: ${resolved} ready`);
     return { spec, resolved, launcher, homeDir, buildMs, binaryMB, setupError: null };
   });
 }
@@ -708,9 +708,9 @@ async function executeOneCommand(
 
   const formatFailure = (res: ExecResult, label: string): string => {
     const cleanErr = res.stderr.replace(/^time: .*\n?/gm, "");
-    const statusText = cleanErr === res.stderr ? `以 ${res.code} 退出` : "被信号终止";
+    const statusText = cleanErr === res.stderr ? `exited with ${res.code}` : "terminated by signal";
     const snippet = `${res.stdout}\n${cleanErr}`.trim().slice(-600);
-    return `${label} ${statusText}：${snippet}`;
+    return `${label} ${statusText}: ${snippet}`;
   };
 
   switch (command) {
@@ -929,15 +929,15 @@ async function measureGroup(
       );
       if (attempt.kind === "failed") {
         failures.set(name, attempt.reason);
-        say(`[${dataset.id}] ${command} / ${name}：失败`);
+        say(`[${dataset.id}] ${command} / ${name}: failed`);
         continue;
       }
-      const tag = round < warmup ? "（热身）" : "";
+      const tag = round < warmup ? " (warmup)" : "";
       const treeAvg = attempt.sample.treeMemory.avgMB.toFixed(0);
       const treePeak = (attempt.sample.treePeakBytes / 2 ** 20).toFixed(0);
-      const ipcStr = attempt.sample.cpuPerf.ipc !== null ? `，IPC ${attempt.sample.cpuPerf.ipc}` : "";
+      const ipcStr = attempt.sample.cpuPerf.ipc !== null ? `, IPC ${attempt.sample.cpuPerf.ipc}` : "";
       say(
-        `[${dataset.id}] ${command} / ${name}：第 ${round + 1}/${rounds + warmup} 次${tag} ${attempt.sample.wallMs.toFixed(0)} ms，整树平均 ${treeAvg} MB / 峰值 ${treePeak} MB${ipcStr}`,
+        `[${dataset.id}] ${command} / ${name}: run ${round + 1}/${rounds + warmup}${tag} ${attempt.sample.wallMs.toFixed(0)} ms, tree avg ${treeAvg} MB / peak ${treePeak} MB${ipcStr}`,
       );
       artifacts.set(name, attempt.artifact);
       if (round >= warmup) {
@@ -993,9 +993,9 @@ function detectProcessor(): string {
   const model = cpus()[0]?.model;
   if (model !== undefined && model !== "unknown") return model;
   const lscpu = findExecutableOnPath("lscpu");
-  if (!lscpu) return "未知";
+  if (!lscpu) return "unknown";
   const out = runSync([lscpu], { ...process.env, LC_ALL: "C" }).stdout;
-  return /^\s*Model name:\s*(.+)$/m.exec(out)?.[1] ?? "未知";
+  return /^\s*Model name:\s*(.+)$/m.exec(out)?.[1] ?? "unknown";
 }
 
 function isRosetta(): boolean {
@@ -1007,10 +1007,10 @@ const currentLoad = (): readonly number[] => loadavg().map((v) => Number(v.toFix
 
 function formatRelease(mem: MemoryStats): string {
   if (mem.releasedMB <= 0) {
-    return mem.maxDropRateMBs !== null ? `0 MB（过程瞬时 ${mem.maxDropRateMBs} MB/s）` : "0 MB";
+    return mem.maxDropRateMBs !== null ? `0 MB (burst ${mem.maxDropRateMBs} MB/s)` : "0 MB";
   }
   const sustained = mem.releaseRateMBs !== null ? `${mem.releaseRateMBs} MB/s` : "—";
-  const burst = mem.maxDropRateMBs !== null ? ` / 瞬时 ${mem.maxDropRateMBs} MB/s` : "";
+  const burst = mem.maxDropRateMBs !== null ? ` / burst ${mem.maxDropRateMBs} MB/s` : "";
   return `${mem.releasedMB} MB (${mem.releaseRatioPct}%, ${sustained}${burst})`;
 }
 
@@ -1024,26 +1024,26 @@ function formatBillions(value: number | null): string {
 export function renderMarkdownReport(report: BenchmarkReport): string {
   const m = report.machine;
   const lines: string[] = [
-    `${m.platform} ${m.arch}${m.translated ? "（转译）" : ""}，${m.processor}，${m.threads} 线程，${m.memoryGB} GB 内存，测前负载 ${m.loadBefore[0]}，测后负载 ${m.loadAfter[0]}`,
-    `缓存：${report.cacheEnabled ? "开启" : "关闭（SSOT_NO_CACHE=1）"}`,
-    `目标：${report.targets.map((t) => `${t.name}=${t.resolved}`).join(" | ")}`,
+    `${m.platform} ${m.arch}${m.translated ? " (translated)" : ""}, ${m.processor}, ${m.threads} threads, ${m.memoryGB} GB RAM, load before ${m.loadBefore[0]}, load after ${m.loadAfter[0]}`,
+    `Cache: ${report.cacheEnabled ? "enabled" : "disabled (SSOT_NO_CACHE=1)"}`,
+    `Targets: ${report.targets.map((t) => `${t.name}=${t.resolved}`).join(" | ")}`,
     "",
-    "### 耗时与内存（平均 / 峰值 / 释放速度）",
+    "### Latency & Memory (Avg / Peak / Release Rate)",
     "",
-    "| 数据集 | 命令 | 目标 | 次数 | 墙钟中位 | 主进程平均/峰值 | 整树平均/峰值 | 主进程释放（量/比例/速率） | 整树释放（量/比例/速率） | 残留 | 一致性 |",
+    "| Dataset | Command | Target | Rounds | Wall Median | Main Avg/Peak | Tree Avg/Peak | Main Release (MB / % / Rate) | Tree Release (MB / % / Rate) | Leaked | Consistency |",
     "|---|---|---|---:|---:|---:|---:|---|---|---:|---|",
   ];
 
   for (const group of report.groups) {
     const consLabel =
       group.consistency.kind === "consistent"
-        ? "一致"
+        ? "consistent"
         : group.consistency.kind === "single-target"
-          ? "单目标"
-          : `不一致（${group.consistency.diffs.join("；")}）`;
+          ? "single-target"
+          : `mismatch (${group.consistency.diffs.join("; ")})`;
     for (const row of group.results) {
       if (row.kind === "failed") {
-        lines.push(`| ${group.dataset} | \`${group.command}\` | ${row.target} | 失败 | | | | | | | ${consLabel} |`);
+        lines.push(`| ${group.dataset} | \`${group.command}\` | ${row.target} | failed | | | | | | | ${consLabel} |`);
       } else {
         lines.push(
           `| ${group.dataset} | \`${group.command}\` | ${row.target} | ${row.rounds} | ${row.wallMs.median} ms | ${row.mainAvgMB} / ${row.mainPeakMB} MB | ${row.treeAvgMB} / ${row.treePeakMB} MB | ${formatRelease(row.mainMemory)} | ${formatRelease(row.treeMemory)} | ${row.maxLeakedProcesses} | ${consLabel} |`,
@@ -1053,10 +1053,10 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
   }
 
   lines.push("");
-  lines.push("### CPU Perf 指标");
+  lines.push("### CPU Perf Metrics");
   lines.push("");
   lines.push(
-    "| 数据集 | 命令 | 目标 | User / Sys | CPU 利用率 | Sys 占比 | IPC | Instructions / Cycles | 页回收 | 上下文切换 (自愿/非自愿) | Footprint |",
+    "| Dataset | Command | Target | User / Sys | CPU Util | Sys Share | IPC | Instructions / Cycles | Page Reclaims | Context Switches (Vol/Invol) | Footprint |",
   );
   lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|");
 
@@ -1085,16 +1085,16 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
     const baselineName = report.targets[0]!.name;
     const challengers = report.targets.slice(1).map((t) => t.name);
     lines.push("");
-    lines.push(`### 比值对比（各目标相对基线 \`${baselineName}\`，耗时与内存小于 1 更优，IPC 大于 1 更高）`);
+    lines.push(`### Relative Ratios (vs. baseline \`${baselineName}\`; < 1.00x is better for time/memory, > 1.00x is better for IPC)`);
     lines.push("");
-    lines.push("| 数据集 | 命令 | 对比 | 墙钟中位比 | CPU 中位比 | 主进程平均内存比 | 整树平均内存比 | 整树峰值内存比 | IPC 比 | 一致性 |");
+    lines.push("| Dataset | Command | Comparison | Wall Median | CPU Median | Main Avg Mem | Tree Avg Mem | Tree Peak Mem | IPC | Consistency |");
     lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---|");
     for (const group of report.groups) {
       const base = group.results.find((r) => r.target === baselineName);
       if (base?.kind !== "measured") continue;
       const ratio = (x: number | null, y: number | null): string =>
         x !== null && y !== null && y > 0 ? `${(x / y).toFixed(2)}x` : "—";
-      const cons = group.consistency.kind === "consistent" ? "一致" : "不一致";
+      const cons = group.consistency.kind === "consistent" ? "consistent" : "mismatch";
       for (const otherName of challengers) {
         const other = group.results.find((r) => r.target === otherName);
         if (other?.kind !== "measured") continue;
@@ -1110,7 +1110,7 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
     for (const row of group.results) {
       if (row.kind !== "measured" || row.cpuHotspots.length === 0) continue;
       hotspotSections.push(`#### \`${group.dataset}\` / \`${group.command}\` / \`${row.target}\``);
-      hotspotSections.push("| 符号 | 模块 | 样本数 | 占比 |");
+      hotspotSections.push("| Symbol | Library | Samples | Share |");
       hotspotSections.push("|---|---|---:|---:|");
       for (const h of row.cpuHotspots) {
         hotspotSections.push(`| \`${h.symbol}\` | \`${h.library}\` | ${h.samples} | ${h.pct}% |`);
@@ -1120,7 +1120,7 @@ export function renderMarkdownReport(report: BenchmarkReport): string {
   }
   if (hotspotSections.length > 0) {
     lines.push("");
-    lines.push("### 主进程 CPU 热点（`--profile`）");
+    lines.push("### Main-Process CPU Hotspots (`--profile`)");
     lines.push("");
     lines.push(...hotspotSections);
   }
@@ -1133,7 +1133,7 @@ export async function runBenchmark(
   opts: { readonly programRoot: string; readonly repoRoot: string },
 ): Promise<{ readonly report: BenchmarkReport; readonly exitCode: number }> {
   if (!isExecutableFile(TIME_BIN)) {
-    throw new Error(`找不到 ${TIME_BIN}，无法测量处理器时间与内存`);
+    throw new Error(`${TIME_BIN} not found; cannot measure CPU time and memory`);
   }
 
   const ownedWork = config.workDir === null;

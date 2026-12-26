@@ -1,35 +1,35 @@
-# SSoT Harness 与隔离子代理配置
+# SSoT Harness and Isolated Subagent Configuration
 
-本文档说明 `skills/ssot/agents/` 下四个隔离子代理（入站 `ssot:reader`、`ssot:hotspot`，评审 `ssot:reviewer`，出站 `ssot:presenter`）在 omp 与其他 harness 中的部署、模型回退与最小工具权限。派发时机与材料清单见 ORCH-5。
+This reference specifies deployment, model fallback, and least-privilege tool permissions for the four isolated subagents under `skills/ssot/agents/` (inbound `ssot:reader` and `ssot:hotspot`, verification `ssot:reviewer`, outbound `ssot:presenter`) in omp and other harnesses. See `ORCH-5` for dispatch timing and input packages.
 
-## HARN-1 omp 代理拷贝与派发
+## HARN-1 Copying and Dispatching Agents in omp
 
 > [!WARNING]
-> 派发隔离子代理必须使用 `task`，**严禁使用 `fork_task`**。`fork_task` 会携带主会话上下文，破坏入站勘探、`context-isolated review` 与出站人类呈现隔离。
+> Always dispatch isolated subagents with `task`—**never use `fork_task`**. `fork_task` inherits main-session history and breaks inbound scouting, `context-isolated review`, and outbound presentation isolation.
 
-1. 将 `skills/ssot/agents/` 下所需的预置定义文件（`ssot-reader.md`、`ssot-hotspot.md`、`ssot-reviewer.md`、`ssot-presenter.md`）原样拷贝到当前会话所在项目向上最近查找目录的 `.omp/agents/` 中。
-2. 通过 `task` 派发对应代理，在任务说明中传入 ORCH-5 要求的全部上下文与材料路径。
-3. 代理返回结果后，立即删除拷入 `.omp/agents/` 的临时文件，不在工作区残留代理副本。
+1. Copy the required preset definition files from `skills/ssot/agents/` (`ssot-reader.md`, `ssot-hotspot.md`, `ssot-reviewer.md`, `ssot-presenter.md`) verbatim into `.omp/agents/` at the nearest enclosing project lookup directory of the current session.
+2. Dispatch the agent via `task`, passing all required context and input paths listed in `ORCH-5`.
+3. Immediately delete the temporary copies from `.omp/agents/` once the agent returns; leave no residual agent files in the workspace.
 
-## HARN-2 模型候选列表与工具权限
+## HARN-2 Model Fallback Lists and Tool Permissions
 
-- **模型有序回退**：代理定义中的 `model` 字段是 omp 有序候选列表（格式 `provider/模型:思考档`），运行时选用第一个本机可用的模型。
-- **缺省回退与覆盖**：若列表中模型均不可用，不报错，自动改用主会话模型；可通过 omp 的 `task.agentModelOverrides` 为单个代理指定本机模型。
-- **工具权限与派生限制**：四个代理均固定设 `spawns: false`（禁止自行再派发子代理），工具权限按职责最小化授予，且全部不授予直接文件编辑/写入工具：
+- **Ordered model fallback**: The `model` field in each agent definition is an ordered omp candidate list (`provider/model:thinking-tier`); at runtime omp selects the first locally available model.
+- **Default fallback and overrides**: IF none of the listed models are available, THEN omp falls back silently to the main session's model; override per agent locally via omp's `task.agentModelOverrides`.
+- **Tool permissions and spawn lock**: All four agents set `spawns: false` (no recursive subagent spawning), receive minimal role-scoped tools, and never receive raw file edit or write tools:
 
-| 代理名称 | 定义文件与工卡 | 职责 | 授予工具（omp） | `spawns` |
+| Agent name | Definition file and card | Role | Granted tools (omp) | `spawns` |
 |---|---|---|---|---|
-| `ssot:reader` | `ssot-reader.md`（`ssot-iterate` / `ssot-migrate`） | 入站勘探代码、配置、旧文档与结构材料（只读） | `read`、`grep`、`glob`、`find` | `false` |
-| `ssot:hotspot` | `ssot-hotspot.md` | 入站运行 `ssot hotspots`、`git` 与 `gh` 溯源改动热点与历史折衷 | `read`、`grep`、`glob`、`find`、`bash` | `false` |
-| `ssot:reviewer` | `ssot-reviewer.md`（4 张 `ssot-verify-*`） | 执行 `context-isolated review`（结构仅做 `diagram-only review`） | `read`、`grep`、`glob`、`find`、`bash` | `false` |
-| `ssot:presenter` | `ssot-presenter.md`（`ssot-present`） | 出站制作人类呈现层 | `read`、`grep`、`find`、`bash` | `false` |
+| `ssot:reader` | `ssot-reader.md` (`ssot-iterate` / `ssot-migrate`) | Inbound scouting of code, configs, legacy docs, and structure material (read-only) | `read`, `grep`, `glob`, `find` | `false` |
+| `ssot:hotspot` | `ssot-hotspot.md` | Inbound tracing of churn hotspots and historical trade-offs via `ssot hotspots`, `git`, and `gh` | `read`, `grep`, `glob`, `find`, `bash` | `false` |
+| `ssot:reviewer` | `ssot-reviewer.md` (4 `ssot-verify-*` cards) | Executes `context-isolated review` (`diagram-only review` for structure) | `read`, `grep`, `glob`, `find`, `bash` | `false` |
+| `ssot:presenter` | `ssot-presenter.md` (`ssot-present`) | Outbound authoring of the human presentation layer | `read`, `grep`, `find`, `bash` | `false` |
 
-## HARN-3 其他 Harness 等效配置
+## HARN-3 Equivalent Setup in Other Harnesses
 
-非 omp 的 harness 不读取 `.omp/agents/` 目录，按以下规则做等效隔离承载：
+Harnesses other than omp do not load `.omp/agents/`; configure equivalent isolation as follows:
 
-1. 使用该 harness 提供的**独立上下文子代理**（不继承主会话历史）。
-2. 将对应 `skills/ssot/agents/*.md` 的定义正文作为子代理的系统说明或任务说明。
-3. 仅授予与 HARN-2 等效的最小工具集合，绝不授予原始文件写入或编辑工具（物理杜绝 `ssot:presenter` 误改形式载体）：
-   - **Claude Code 等效映射**：`ssot:reader` 仅授 `Read`、`Grep`、`Glob`；`ssot:hotspot` 与 `ssot:reviewer` 仅授 `Read`、`Grep`、`Glob`、`Bash`；`ssot:presenter` 仅授 `Read`、`Grep`、`Bash`。
-4. 子代理完成任务后按对应勘探、评审或 `ssot-present` 工卡的交付格式返回结果，由主会话统一编排与维护常驻 `ssot serve`。
+1. Launch a **fresh-context subagent** supported by the harness (never inheriting main-session history).
+2. Pass the body of the corresponding `skills/ssot/agents/*.md` file as the subagent's system or task instructions.
+3. Grant only the least-privilege tool set equivalent to `HARN-2` and never grant raw file write or edit tools (physically preventing `ssot:presenter` from editing formal carriers):
+   - **Claude Code mapping**: grant `Read`, `Grep`, `Glob` to `ssot:reader`; `Read`, `Grep`, `Glob`, `Bash` to `ssot:hotspot` and `ssot:reviewer`; `Read`, `Grep`, `Bash` to `ssot:presenter`.
+4. Have the subagent return the exact delivery format of its scouting, review, or `ssot-present` card; the main session retains all orchestration and persistent `ssot serve` ownership.

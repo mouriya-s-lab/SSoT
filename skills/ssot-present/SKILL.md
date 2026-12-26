@@ -1,78 +1,82 @@
 ---
 name: ssot-present
-description: "SSoT 出站可视化呈现工卡：由 ssot:presenter 执行，按 explain check --pending、explain write/prune、5 类禁词防火墙与 ssot diff --plan 生成去专业化人类层并确保 explain.jargon=0。先读 ssot。"
+description: "SSoT outbound presentation card for ssot:presenter: run explain check --pending, explain write/prune, 5-category explain.jargon gate, and ssot diff --plan. Read ssot first."
 hide: true
 ---
 
-# ssot-present：出站可视化呈现与视觉变更对照
+# ssot-present: Outbound Presentation and Visual Semantic Diff
 
-由 `ssot:presenter` 执行。存在 `@<precisification>` 变体时命令必传 `--prec <name>`；制作英文呈现层时追加 `--lang en`。
+Run by `ssot:presenter`. Pass `--prec <name>` when `@<precisification>` variants exist; pass `--lang en` or `--lang zh` to match user language.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `<design>`；`target`（模块名、`all` 或 `diff`）；语言（`zh` \| `en`）；可选 `precisification` 名；可选 `--base <rev>` |
-| Read | `<design>/` 的形式载体、`requirements.md`、`explain/**`、`diff/**` |
-| Write | 仅限 `<design>/explain/**` 与 `<design>/diff/**`，且只经 CLI 写入 |
-| Run | `ssot explain check`、`ssot explain write`、`ssot explain prune`、`ssot diff`、`ssot gherkin` |
-| Output | 见 `PRES-5` |
-| Escalate | 形式定义与 `REQ-<n>` 矛盾、缺业务背景无法准确转译、形式载体编译失败（命令退 `2`），或工作区未提交、`<rev>` 非法导致 `ssot diff` 退 `2`：停工交回主会话 |
+| Input | `<design>`; `target` (module, `all`, or `diff`); language (`en` \| `zh`); optional `precisification`; optional `--base <rev>` |
+| Read | `<design>/` formal carriers, `requirements.md`, `explain/**`, `diff/**` |
+| Write | `<design>/explain/**` and `<design>/diff/**` only, via CLI |
+| Run | `ssot explain check`, `ssot explain write`, `ssot explain prune`, `ssot diff`, `ssot gherkin` |
+| Output | see `PRES-5` |
+| Escalate | Formal definitions contradict `REQ-<n>`, missing business context, formal compile error (exit `2`), or dirty worktree / invalid `<rev>` on `ssot diff` (exit `2`): stop and return to main session |
 
-## PRES-1 探测待办
+## PRES-1 Probe Pending Items
 
-运行 `ssot explain check <design> --pending --json`，只取 `missing`、`stale`、`orphaned` 与 `jargonViolations`；单模块追加 `--module <module>`，`all` 按 `theory` / `contract` / `behavior` 逐模块处理。只读待同步模块、其导入的签名与关联 `REQ-<n>` 原文。
+Run `ssot explain check <design> --pending --json`; inspect only `missing`, `stale`, `orphaned`, and `jargonViolations`. Add `--module <module>` for one module; for `all`, process module by module across `theory`, `contract`, and `behavior`. Read only pending modules, imported signatures, and attached verbatim `REQ-<n>` entries.
 
-## PRES-2 写入与复验
+## PRES-2 Write and Re-Verify Overlays
 
-1. 对每个待办模块组装 `annotation JSON` 并写入：
+`--lang` defaults to system locale (`en` on non-Chinese locales, `zh` on Chinese locales). Match user language: `--lang en` writes English overlays under `explain/en/`, `--lang zh` writes Chinese overlays under `explain/`.
+
+1. Assemble annotation JSON for each pending module and write it:
    ```sh
    ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>)
    ```
-   - 覆盖全部人类可见标签：标题与摘要、类型/字段/操作/函数/常量（`value:<name>`）、枚举 `quotes`、参与者（`participant:<id>`）、规则与场景标题，按需定制 `gherkin`（未定制时自动派生）。
-   - 描述中保留 `REQ-<n>`，页面靠它生成需求链接；不改动 `version`、`sourceKeys`、`traceTarget` 等机器键。
-   - 多 `precisification` 时每条命令带 `--prec <name>`，写到变体文件还是共用文件见 `READ-3.1`。
-2. 因黑话退 `2` 时按报错改写后重写；需核对派生场景时运行 `ssot gherkin <design> --module <module>`。
-3. `ssot explain prune <design> --json` 清除已删除定义或模块的残留。
-4. 重跑 `ssot explain check <design> --json`，确认 `missing`、`stale`、`orphaned`、`summary.jargon` 均为 `0`。
+   - Cover all human-visible labels: module title/summary, types, fields, operations, functions, constants (`value:<name>`), enum `quotes`, participants (`participant:<id>`), rules, and scenario titles; customize `gherkin` only when needed (auto-derived otherwise).
+   - Keep `REQ-<n>` in descriptions for requirement links; never alter machine keys (`version`, `sourceKeys`, `traceTarget`).
+   - Pass `--prec <name>` on every command for multi-`precisification` designs; see `READ-3.1` for variant vs. shared placement.
+2. IF `explain write` exits `2` on jargon, THEN rewrite flagged fields and re-run. Run `ssot gherkin <design> --module <module>` to verify derived scenarios.
+3. Run `ssot explain prune <design> --json` to remove stale entries for deleted definitions or modules.
+4. Re-run `ssot explain check <design> --json`; confirm `missing`, `stale`, `orphaned`, and `summary.jargon` all equal `0`.
 
-## PRES-3 出站 5 类禁词防火墙与去专业化写作白名单
+## PRES-3 Five-Category explain.jargon Firewall and Plain-Language Whitelist
 
 > [!CAUTION]
-> `explain.jargon` 在 `ssot explain write`（退出码 `2` 硬拒绝）与 `ssot explain check`（退出码 `1`）中扫描 `title`、`summary`、`description`、`concern[]`、`section`、`quotes` 值与 `gherkin` 全部人类文本字段；任何命中均不放行。
+> `explain.jargon` scans `title`, `summary`, `description`, `concern[]`, `section`, `quotes` values, and `gherkin` on `ssot explain write` (exit `2`) and `ssot explain check` (exit `1`). Zero hits are required.
 
-| 防火墙类别 | 严禁出现在人类可读字段中的泄漏词（命中即拒） | 替代业务白名单表达（ZH / EN） |
+Author overlay text in target user language (`explain/en/` for `--lang en`, `explain/` for `--lang zh`) using plain business terms:
+
+| Category | Forbidden Terms in Human-Readable Fields (Rejected) | Plain-Language Whitelist |
 |---|---|---|
-| 1. 载体与验证引擎名 | `VDM`、`VDM-SL`、`VDMJ`、`QuickCheck`、`Quint`、`LikeC4`、`ITF`、`AST`、`IR`、`Span(Set)`、`Span(Graph)`、`String Diagram` | 省略载体名；统称「自动规则核验」「自动推演」/ `Automated rule checks` |
-| 2a. 形式规约与契约原词 | `PO`、`Proof Obligation`、`证明义务`、`invariant`、`不变量`、`不变式`、`precondition`、`postcondition`、`前置条件`、`后置条件`、`ext rd`、`ext wr`、`post RESULT`、`frame condition`、`(pre\|post\|inv)_*`、反引号 `` `pre` ``/`` `post` ``/`` `inv` ``/`` `safety` `` | 「调用前提」「结果承诺」「数据一致性规则」「取值规则」「通用恒等规则」「数据读写权限」「业务红线规则」/ `Call prerequisites`, `Guaranteed outcome`, `Data consistency rules`, `Value rules`, `Always-true rules`, `Business red-line rule` |
-| 2b. 语义学与验证原词 | `stuttering`、`precisification`、`supervaluation`、`underspecification`、`refinement`、`vacuity`、`uninterpreted function`、`function graph`、`dead action`、`causal slice`、`因果切片`、`predicate`、`谓词`、`conjunct`、`合取项` | 「候选设计方案」「进程崩溃重启」「最短复现路径」「按规则约束的计算」/ `Design option`, `Process crash & restart`, `Rule-constrained calculation` |
-| 3. 类型论与形式运算符 | `token`、`不透明标识`、`quote`、`union variant`、`tagged union`、`inmap`、`munion`、`bool`、`布尔值`、`nil`、`witness`、`<-:`、`:->`、`++`、`↦`、`∅` | 「未限定格式的值」「固定枚举项」「多选一类型」「一对一对照表」「是/否」「空（未设置）」「关键业务场景」/ `Unspecified-format value`, `Fixed option`, `One of`, `yes/no`, `none`, `Key business scenario` |
-| 4. 旧隐喻与口号黑话 | `契约盒子`、`盒子`、`接线`、`反馈线`、`故事板`、`去噪`、`状态铁律`、`铁律底线`、`安全底线`、`安全违例`、`理论代数`、`归约`、`纯值`、`组合空间超限`、`担心` | 「共享业务规则」「模块业务规则」「业务操作」「模块数据」「多方协作流程」「协作流程」「违规回放」「场景回放」「触发业务红线冲突」「搜索范围超限（未发现冲突）」/ `Shared business rules`, `Module business rules`, `Stored data`, `Collaboration flow`, `Violation replay`, `Scenario replay` |
-| 5. 内部键与原始标签 | `(op\|fn\|val\|value\|inv\|property\|target\|participant):<id>`、`#contract`、`#business`、`#untrusted`、`#external` | 写业务自然名；C4 标签表述为「含业务规则」「核心业务」「外部非受信区」/ `Has rules`, `Business domain`, `Untrusted zone` |
+| 1. Carriers & engines | `VDM`, `VDM-SL`, `VDMJ`, `QuickCheck`, `Quint`, `LikeC4`, `ITF`, `AST`, `IR`, `Span(Set)`, `Span(Graph)`, `String Diagram` | Omit carrier names; use `Automated rule checks`, `Automated exploration` |
+| 2a. Spec & contract terms | `PO`, `Proof Obligation`, `invariant`, `precondition`, `postcondition`, `ext rd`, `ext wr`, `post RESULT`, `frame condition`, `(pre\|post\|inv)_*`, `` `pre` ``/`` `post` ``/`` `inv` ``/`` `safety` `` | `Call prerequisites`, `Guaranteed outcome`, `Data consistency rules`, `Value rules`, `Always-true rules`, `Data read/write permissions`, `Business red-line rule` |
+| 2b. Semantics & verification | `stuttering`, `precisification`, `supervaluation`, `underspecification`, `refinement`, `vacuity`, `uninterpreted function`, `function graph`, `dead action`, `causal slice`, `predicate`, `conjunct` | `Design option`, `Process crash & restart`, `Shortest reproduction path`, `Rule-constrained calculation` |
+| 3. Types & formal operators | `token`, `quote literal`, `quote type`, `union variant`, `tagged union`, `inmap`, `munion`, `bool`, `nil`, `witness`, `<-:`, `:->`, `++`, `↦`, `∅` | `Unspecified-format value`, `Fixed option`, `One of`, `One-to-one mapping`, `yes/no`, `none`, `Key business scenario` |
+| 4. Legacy metaphors & slogans | Box/wiring/feedback-line metaphors, film/lane metaphors, engineering slogans (state law, safety violation, theory algebra, reduction, pure value, state-space overflow) | `Shared business rules`, `Module business rules`, `Business operation`, `Stored data`, `Collaboration flow`, `Violation replay`, `Scenario replay`, `Business red-line conflict`, `Search limit reached (no conflict found)` |
+| 5. Internal keys & raw tags | `(op\|fn\|val\|value\|inv\|property\|target\|participant):<id>`, `#contract`, `#business`, `#untrusted`, `#external` | Natural business names; C4 tags as `Has rules`, `Business domain`, `Untrusted zone`, `External system` |
 
-- **不用比喻**：不以物理器物、连线、影视术语或工程口号代替业务规则与协作流程，词表之外的同类说法也不用。
-- **模块称呼**：`theory` 称「共享业务规则」，`contract` 称「模块业务规则」，`behavior` 称「多方协作流程」。
-- **去专业化写作准则**：
-  1. 以业务主语和动作直述规则（如「订单项一旦关闭锁库窗口，拒绝后续锁库请求」），禁止把形式公式逐字直译成「若 X 属于 dom Y 则…」。
-  2. 多解结果写「允许结果 1 / 2（由实现任选其一）」，多 `precisification` 写「候选设计方案（`<名称>`）」，进程重启写「进程崩溃重启（第 N 次运行）」。
-  3. 仅在机器键字段（`version`、`sourceKeys`、`traceTarget`）和需求锚点 `REQ-<n>` 中保留技术标识。
+- **No metaphors**: Never use physical objects, wiring, film terms, or engineering slogans for business rules or flows, including unlisted equivalents.
+- **Module names**: `theory` = `Shared business rules`, `contract` = `Module business rules`, `behavior` = `Collaboration flow`.
+- **Plain-language rules**:
+  1. State rules with business subjects and actions (e.g., "Once an order item closes its lock window, reject later reservation requests"); never translate formulas literally ("if X is in dom Y...").
+  2. Write multi-outcome results as `Allowed outcome 1 / 2 (implementation chooses one)`, `precisification`s as `Design option (<name>)`, restarts as `Process crash & restart (run N)`.
+  3. Keep technical IDs only in machine keys (`version`, `sourceKeys`, `traceTarget`) and `REQ-<n>`.
 
-## PRES-4 跨版本视觉对照（`ssot diff`）
+## PRES-4 Visual Semantic Diff (`ssot diff`)
 
 > [!CAUTION]
-> 单元是整块的：C4/部署图为节点或关系，规则依赖全景为模块或依赖，HTML 页为条目或整段。纯删除入 `removed`，纯新增入 `added`，内容有变的单元只列一次入 `changed`，三个数组严格互斥。
+> Diff units are atomic: nodes/relations in C4/deployment, modules/dependencies in `layers`, items/sections in HTML pages. Pure removals go to `removed`, pure additions to `added`, modified units once to `changed`; all three arrays are strictly disjoint.
 
-主会话要求对照已提交的改动时执行：
+Run when the main session requests comparison of committed changes:
 
-1. `ssot diff <design> --base <rev> --plan --json`，取受影响图 ID 与每图待分类单元。
-2. 按计划组装 `{ "<diagram-id>": { "removed": [...], "added": [...], "changed": [...] } }`。
-3. `ssot diff <design> --base <rev> (--stdin | --file <json>)` 落盘；退 `1` 时按逐条提示修正后重跑。
-4. 主会话指示结束对照时运行 `ssot diff <design> --clear`。
+1. Run `ssot diff <design> --base <rev> --plan --json` for affected diagram IDs and units to classify.
+2. Build `{ "<diagram-id>": { "removed": [...], "added": [...], "changed": [...] } }` matching the plan.
+3. Write via `ssot diff <design> --base <rev> (--stdin | --file <json>)`; IF exit `1`, THEN fix reported mismatches and re-run.
+4. Run `ssot diff <design> --clear` when the main session ends comparison.
 
-## PRES-5 交付模板
+## PRES-5 Delivery Template
 
 ```markdown
-- 切片：`ssot-present` / target=`<module | all | diff>` / lang=`<zh | en>` / precisification=`<name | none>`
-- `explain`：write=<模块列表或无>；prune=<条数>；`explain check --json` 退出码与 summary=<…>
-- `diff`：base=<rev | none>；受影响图=<图 ID 或无>；产物=<路径或无>
-- `gherkin`：<已核验模块或未变更>
-- 上抛事项：<无 / REQ 矛盾、缺失上下文、未提交阻塞项>
+- Slice: `ssot-present` / target=`<module | all | diff>` / lang=`<en | zh>` / precisification=`<name | none>`
+- `explain`: write=`<modules or none>`; prune=`<count>`; `explain check --json` exit & summary=`<...>`
+- `diff`: base=`<rev | none>`; diagrams=`<IDs or none>`; artifact=`<path or none>`
+- `gherkin`: `<verified modules or unchanged>`
+- Escalations: `<none / REQ contradiction, missing context, dirty worktree>`
 ```

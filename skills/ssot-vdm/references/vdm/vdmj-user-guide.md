@@ -2312,23 +2312,15 @@ Here the environment cannot be displayed because the name of the function involv
 ```text
 $ java -jar vdmj-4.n.n.jar -vdmpp -i -c SJIS -t UTF8 bankaccount.vpp
 Parsed 1 class in 0.235 secs. No syntax errors
-```
-
-Warning 5001: Instance variable is not initialized: 銀行口座`所有者 in '銀行口
-
-```text
-座' (bankaccount.vpp) at line 10:5
+Warning 5001: Instance variable is not initialized: <BankAccount>`<Owner> in '<BankAccount>' (bankaccount.vpp) at line 10:5
 Type checked in 0.047 secs. No type errors and 1 warning
 Initialized 1 class in 0.0 secs.
 Interpreter started
 > env
-```
-
-銀行口座`inv_数字(銀行口座`数字) = (銀行口座`数字 +\> bool)
-
-```text
+<BankAccount>`inv_<Number>(<BankAccount>`<Number>) = (<BankAccount>`<Number> +> bool)
 >
 ```
+*(In the actual UTF-8 console output, `<BankAccount>`, `<Owner>`, and `<Number>` display as the original Japanese Unicode identifiers from `bankaccount.vpp`.)*
 
 Appendix B lists the character set names that may be used with -c or -t.
 

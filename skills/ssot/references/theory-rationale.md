@@ -1,54 +1,54 @@
-# SSoT 设计理念与形式化依据
+# SSoT Design Rationale and Formal Foundations
 
-本文档集中说明 SSoT 的概念基础、`specification determinacy` 分层、变更精化规律与形式化背景，供需要理解规则由来时查阅；日常写作与评审请直接按主手册与各载体手册操作。延伸文献见 `references/sources.md`。
+This appendix collects SSoT's conceptual foundations, `specification determinacy` hierarchy, refinement laws, and formal-methods background for reference when understanding why rules exist; for daily authoring and review, follow the core manual and carrier manuals directly. See `references/sources.md` for literature references.
 
-## RAT-1 `specification determinacy` 与两层模型
+## RAT-1 `specification determinacy` and the Two-Level Model
 
-四种状态的定义、消除方与写法见 `SSOT-1`，这里说明为什么这样分。
+See `SSOT-1` for definitions, resolution owners, and notation of the four states; this section explains why the split is necessary.
 
-- **两层不可压平**：`vagueness` 是“各候选 `precisification` 允许值集合的集合”，按 `supervaluation` 高于单语义的 `underspecification`。严禁通过以下三种方式压平 `vagueness`：
-  - **取并集**：把“由用户拍板”偷换为“由实现者任选”（`implementation-defined`）。
-  - **取交集**：不同候选方案的公共部分可能为空，导致规格不可满足。
-  - **做成运行时开关**：等于强迫系统把每种候选方案全部实现。
-- **为何必须立为 `precisification family`**：上述三种压平都丢失了决策归属。因此 `vagueness` 不能写成 `token`，也不能擅自写死为 `determined`，必须以 `@<precisification>` 文件并列保存。
-- **依赖传播**：依赖某 `vague` 决策的下游承诺自身对该问题同样 `vague`；`underspecification` 则以“对全部允许值成立”的形式向下传播。在全部 `precisification` 下成立的结论，在用户 `resolve` 后依然有效。
+- **Two levels cannot be flattened**: Under `supervaluation`, `vagueness` is a set of sets of allowed values—one per candidate `precisification`—strictly above single-interpretation `underspecification`. Never flatten `vagueness` in any of three ways:
+  - **Union**: Silently turns a user design decision into an implementer build-time choice (`implementation-defined`).
+  - **Intersection**: The common core across candidate options can be empty, making the specification unsatisfiable.
+  - **Runtime feature flag**: Forces the system to implement every competing option at once.
+- **Why a `precisification family` is mandatory**: All three flattenings erase decision ownership. Therefore `vagueness` must never be written as a `token` or guessed as `determined`; it must live in parallel `@<precisification>` files.
+- **Dependency propagation**: Any downstream promise depending on a `vague` choice is itself `vague` on that question, whereas `underspecification` propagates as "holds for every allowed value." Conclusions valid across every `precisification` remain valid after the user runs `resolve`.
 
-## RAT-2 规格演进规律与 `selective formalization`
+## RAT-2 Specification Evolution Laws and `selective formalization`
 
-规格随认知推进发生三类变化，各自保住不同范围的既有结论（由 `ssot changes` 自动定类为 10 类 11 枚举，见 CLI-3）：
+As understanding matures, specifications undergo evolution moves that preserve different classes of prior conclusions (automatically classified by `ssot changes` into 10 categories / 11 enum values; see `CLI-3`):
 
-| 演进方向 | 含义 | 触发角色 | 保住哪些结论 | 重查要求 |
+| Evolution move | Meaning | Triggered by | Preserved conclusions | Recheck requirement |
 |---|---|---|---|---|
-| **`refinement`** | 缩小单一语义允许的值集合 | 设计者或实现者 | 对全部允许值成立的结论 | 需重查 `spec.loose` 的 `non-uniqueness witness pair` |
-| **`precisification-resolved`** | 删掉落选的 `precisification` 分支 | 用户 | 在全部 `precisification` 下成立的结论 | 无需重查 |
-| **`weakening`** | 承诺弱化（`pre` 变严或 `post`/`inv` 变松） | 新需求 | 不保住下游结论 | 需重查 `affected` 列出的全部下游结论 |
-| **`precisification-added`** | 新增开放分支 | 新需求 | 已有分支的结论；新分支尚无结论 | 不列 `affected`；在新 `precisification` 下重审所属切片及其下游（`ITER-1`） |
+| **`refinement`** | Narrows the allowed value set of one interpretation | Designer or implementer | Conclusions holding for all allowed values | Recheck `non-uniqueness witness pair`s of `spec.loose` |
+| **`precisification-resolved`** | Deletes eliminated `precisification` branches | User | Conclusions holding across all `precisification`s | None |
+| **`weakening`** | Weakens a promise (tightens `pre` or relaxes `post`/`inv`) | New requirement | Preserves no downstream conclusions | Recheck every downstream module listed in `affected` |
+| **`precisification-added`** | Opens a new candidate branch | New requirement | Existing branches' conclusions; new branch has none yet | Not listed in `affected`; review the owning slice and downstream under the new `precisification` (`ITER-1`) |
 
-- **`selective formalization` 与 `intentional underspecification`**：SSoT 不证明设计完美无缺，也不是必须填满的模板。当业务边界仍在变动、既无具体 `falsifiable hazard` 又无修复热点时，规格本身可能错误；无关位置默认停在 C4，非关注细节保持 `token` 或 `is not yet specified`。
-- **只呈现当前状态**：形式载体只呈现当前 `precisification family` 与当前承诺，不保留历史决策日志或被否决方案。
+- **`selective formalization` and `intentional underspecification`**: SSoT neither proves perfection nor acts as a form to fill out completely. Where boundaries are still shifting and neither a concrete `falsifiable hazard` nor a fix hotspot exists, over-specifying locks in wrong guesses; off-hazard locations stay at C4, and unrelated details stay `token` or `is not yet specified`.
+- **Current state only**: Formal carriers represent only the active `precisification family` and current promises—never historical decision logs or rejected options.
 
-## RAT-3 `top-down DAG` 单向可验证与范畴直觉
+## RAT-3 One-Way Verifiable `top-down DAG` and Categorical Intuition
 
-SSoT 由三层载体组成 `top-down DAG`（`structure → theory → contract → behavior`）：下层只在写下时才存在，存在时只对照上层检查；上游清晰时往下填充局部才可靠。
+SSoT chains three carriers in a `top-down DAG` (`structure -> theory -> contract -> behavior`): a lower layer exists only when written and is verified solely against upper layers; local formalization is reliable only when upstream boundaries are clear.
 
-1. **结构层（LikeC4）**：回答系统由什么组成、谁调用谁、部署在哪里以及信任边界在哪里。
-2. **理论与契约层（VDM-SL）**：承担两种严格分离的模块角色：
-   - **`theory module`（`design/theory/<M>.vdmsl`，`Span(Set)`）**：位于引入状态反馈之前的基础范畴，承载跨模块共用的无状态值代数、`type invariant`、`explicit function` 与可证伪 `law_*`；零 `state` 与 `operations`，不假装运行期进程，也不在 C4 中捏造假元素。
-   - **`contract module`（`design/contract/<fqn>.vdmsl`，`Span(Graph)`）**：与 `#contract` 叶子元素严格 1:1 对应。`exported operation` 与 `exported function` 构成模块接口边界，`module state` 是该模块自持的反馈状态（无状态模块无 `state`），`ext rd`/`ext wr` 声明 `frame condition`，`pre`/`post`/`inv` 构成边界承诺。
-3. **行为层（Quint，`String Diagram`）**：围绕单个 `falsifiable hazard` 组织多 `contract` 与 `participant` 的交互与状态流转，经 `orthogonal state decomposition` 区分 `contract state variable`、崩溃清空的局部状态与跨崩溃保留的 `in-flight message channel`。
-   - 理论依据来自 Di Lavore 等人的 *Span(Graph): a Canonical Feedback Algebra of Open Transition Systems*（arXiv 2010.10069）——“Theory of Processes + Feedback = Theory of Stateful Processes”。每个开放单元由边界谓词刻画，状态来自反馈组合；系统由开放单元沿共享边界组合，而非预先写死全局状态空间。
+1. **Structure layer (LikeC4)**: Establishes what units compose the system, who calls whom, where units deploy, and where trust boundaries lie.
+2. **Theory and contract layer (VDM-SL)**: Separates two strict module roles:
+   - **`theory module` (`design/theory/<M>.vdmsl`, `Span(Set)`)**: Lives in the base category before introducing stateful feedback, carrying stateless multi-module value algebras, `type invariant`s, `explicit function`s, and falsifiable `law_*`; zero `state` and zero `operations`, never pretending to be a runtime process or inventing fake C4 elements.
+   - **`contract module` (`design/contract/<fqn>.vdmsl`, `Span(Graph)`)**: Maps strictly 1:1 to leaf `#contract` elements. `exported operation`s and `exported function`s define the module boundary, `module state` is the module's owned feedback state (stateless modules omit `state`), `ext rd`/`ext wr` declare `frame condition`s, and `pre`/`post`/`inv` express boundary promises.
+3. **Behavior layer (Quint, `String Diagram`)**: Organizes cross-module interactions and state transitions around one `falsifiable hazard`, using `orthogonal state decomposition` to separate `contract state variable`s, crash-wiped local state, and crash-surviving `in-flight message channel`s.
+   - Theoretical basis: Di Lavore et al., *Span(Graph): a Canonical Feedback Algebra of Open Transition Systems* (arXiv:2010.10069)—"Theory of Processes + Feedback = Theory of Stateful Processes." Each open unit is defined by boundary predicates, state arises through feedback, and systems compose along shared boundaries instead of hard-coding a global state space upfront.
 
-## RAT-4 `information hiding` 与防 `fudge factor`
+## RAT-4 `information hiding` and Eliminating `fudge factor`s
 
-- **`information hiding`**：只把“接口与边界承诺不变时依然成立的事实”写进设计；纯内部实现细节、临时数据结构与不改变外部承诺的重构留在代码里，不进入规格。
-- **防 `fudge factor`**：借鉴 Michael Jackson 关于 `Fudge Factor` 的警示，严禁在操作或函数参数中引入 `caller-asserted boolean predicate`（如 `isValid: bool`、`alreadyPaid: bool`）来绕过真实值约束；合法性必须由真实域数据、`type invariant` 或目标模块自身状态推导得出。
+- **`information hiding`**: Record only facts that continue to hold whenever interfaces and boundary promises remain unchanged; keep pure internal mechanics, scratch data structures, and promise-preserving refactors in code.
+- **Eliminating `fudge factor`s**: Following Michael Jackson's warning on `Fudge Factor`s, never accept `caller-asserted boolean predicate`s (such as `isValid: bool` or `alreadyPaid: bool`) in operation or function parameters to bypass real value constraints; validity must follow from real domain data, `type invariant`s, or the target module's own state.
 
-## RAT-5 存量逆向提纯、`abstraction & de-biasing checks` 与闭环验证
+## RAT-5 Legacy Distillation, `abstraction & de-biasing checks`, and Closed-World Verification
 
-从运行中的存量代码库逆向构建形式化规格时，SSoT 的准入与提纯门槛高于从零设计，并严格守住“手写概念规格”边界：
+When building specifications backwards from a running legacy codebase, SSoT enforces stricter admission and distillation gates while preserving the handwritten conceptual-specification boundary:
 
-- **手写概念提纯，而非源码转译或代码回验**：存量代码、配置与提交历史仅作定位边界与故障热点的线索，严禁引入源码自动转译、AST 规格提取、动态不变量挖掘或模型—代码 Conformance Checking，以免把历史缺陷、存储布局与并发补丁反向固化为规格。
-- **`dual-signal triage` 与外围淘汰**：存量系统改动少不等于无风险。准入筛同时采信两类信号——既靠 `churn-hotspot` 反推反复失步的脆弱边界，也靠三类 `architectural locus` 识别早已稳定但属 `source-of-truth store`、跨模块 `value algebra` 或 `fault/concurrency boundary` 的核心支点；常规 CRUD、适配胶水与外围路径一律停在 C4 或留代码。
-- **为什么要在 `bias-free` 之上再过 5 项检查（`JUDGE-2`）**：存量代码经多轮演进已丢失意图层级，许多历史折衷、缓存容量与序列化次序本身已外部可观察，仅凭“能观察到”不足以证明它是需求。
-- **`closed-world reachability`**：准入行为层须满足 `zero dead-action closure`（`behavior.dead-action` 拦截 `dead action`），严禁阻断环境制造 `vacuous pass`（`vacuity`）。
-- **`environment abstraction`**：裁剪的外围子系统须建模为每步 `nondeterministic environment` 或单调 `message soup`，禁写 `operational clone`；若出现 `environment complexity inversion`，须重划 `misplaced abstraction boundary` 或退回上层。
+- **Handwritten conceptual distillation, never source transpilation or code conformance**: Legacy code, configs, and git history serve only as clues to boundaries and fault hotspots. Never introduce automated source transpilation, AST extraction, dynamic invariant mining, or model-to-code conformance checking—doing so freezes historical bugs, storage layouts, and concurrency patches into specifications.
+- **`dual-signal triage` and peripheral pruning**: Low churn does not imply low risk. Admission combines two signals: `churn-hotspot` traces brittle boundaries that repeatedly drift out of sync, while the three `architectural locus` classes catch stable core pivots (`source-of-truth store`, shared `value algebra`, `fault/concurrency boundary`); routine CRUD, adapter glue, and peripheral paths stop at C4 or stay in code.
+- **Why 5 extra checks sit above `bias-free` (`JUDGE-2`)**: Legacy code loses intent over iterations; many historical compromises, cache caps, and serialization orders become externally observable, so observability alone never proves a behavior is an intended requirement.
+- **`closed-world reachability`**: Admitted behavior modules must satisfy `zero dead-action closure` (`behavior.dead-action` blocks `dead action`s); never gag the environment to manufacture a `vacuous pass` (`vacuity`).
+- **`environment abstraction`**: Model pruned peripheral subsystems as a per-step `nondeterministic environment` or monotonic `message soup`, never an `operational clone`; IF `environment complexity inversion` occurs, THEN redraw the `misplaced abstraction boundary` or pull back to the upper layer.

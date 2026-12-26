@@ -1,48 +1,48 @@
 ---
 name: ssot-verify-structure
-description: "SSoT 结构 diagram-only review 任务卡：仅看 ssot render 导出的 C4 渲染图，从 index 逐层下钻核对可读性、层级、职责边界、SuD scoping、部署与过度下钻，只报告不改文件。先读 ssot 与 ssot-c4。"
+description: "SSoT C4 diagram-only review card: inspect ssot render PNGs top-down from index for legibility, layering, boundaries, SuD scoping, deployment, and over-drilling. Read ssot and ssot-c4 first."
 hide: true
 ---
 
-# ssot-verify-structure：`diagram-only review` 一层结构
+# ssot-verify-structure: Diagram-Only Review of a Structure Level
 
-`target` 是逻辑视图 ID（元素 `E` 的一层，`index` 为顶层）或部署视图 ID。
+`target` is a logical view ID (one level of element `E`, `index` at top) or a deployment view ID.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `target`；`ssot render` 列出的 C4 图片路径与顺序（多 `precisification` 时按名称分组标注） |
-| Read | 交给你的 C4 渲染图与 skill 树；**禁读**设计目录、需求、诊断、源文件 |
-| Write | 无 |
-| Run | 无 |
-| Output | `ssot:reviewer` 交付模板，见 `VSTR-3` |
-| Escalate | 父图把 `E` 或它的箭头画错，或本层 `component` 子视图整体不该展开：归属 `ssot-write-level` 与上一层/本层视图 ID |
+| Input | `target`; C4 PNG paths and order from `ssot render` (grouped and labeled by name for multiple `precisification`s) |
+| Read | assigned C4 PNGs and skill tree only; **never** read design directory, requirements, diagnostics, or source files |
+| Write | none |
+| Run | none |
+| Output | `ssot:reviewer` delivery template; see `VSTR-3` |
+| Escalate | Parent view misdraws `E` or its arrows, or `component` sub-view should not exist: `ssot-write-level` with parent or current view ID |
 
-## VSTR-1 看图顺序
+## VSTR-1 Diagram Inspection Order
 
-- **只凭图判断**：图上读不出的内容视为不存在；要读源文件、需求或他人说明才能明白之处一律记为发现。
-- **逐层下钻**：按给定顺序看 `index` → 下钻视图 → 部署视图。先看上一层弄清被展开框的职责与对外箭头，再看本层；同一元素有多张视图时一并看完再判断。每进入一张 `component` 图，先判断它是否真有独立职责边界，没有的即过度下钻。
-- **多 `precisification`**：每套图单独按清单核对，最后横向对比差异，不拼读。
+- **Diagrams only**: Anything unreadable on-diagram does not exist; flag anything needing source, requirements, or prose.
+- **Top-down**: Inspect `index` → drill-downs → deployment. Check parent view first for expanded box role/arrows, then child views; read all views of an element before judging. On `component` views, verify independent responsibility boundary first; else flag over-drilling.
+- **Multiple `precisification`s**: Audit each variant set independently, then compare deltas; never conflate sets.
 
-## VSTR-2 结构评审检查单
+## VSTR-2 Structure Review Checklist
 
-判断标准见 `C4-1`..`C4-7`，下表是看图时的核对方法：
+Criteria in `C4-1`..`C4-7`; apply while inspecting diagrams:
 
-| 检查项 | 核对要点 |
+| Check Item | Criteria |
 |---|---|
-| 过度下钻 | 子视图没有独立职责边界，或属 CRUD 分层、薄转发、步骤拆分时判 `blocker`，合并或删子视图；严禁要求继续拆分职责清晰的容器，或补画日志、监控、缓存、鉴权等未声明通用设施 |
-| 主次倒置 | `scope inversion`，或主体核心塞进未展开单框、反由外挂或从属存储占据画面（`unexpanded monolith black-box`），判 `blocker`；以插件为主体、宿主画成外部的不算 |
-| 图能独立读懂 | 有标题栏与图例；不看其他材料即知每个框做什么、每个箭头说什么；框的种类按图例读取，与所在层级相符 |
-| 一层只说一层 | 框内是一句职责，无下层元素名、操作名、字段、取值、先后次序、源码路径、`REQ-*` 或论证 |
-| 外部边界 | 仅有服务调用关系的外部系统是一个框；外部宿主只画己方部件与被接入的部件，跨边界箭头落在部件上而非宿主顶层框 |
-| 对象唯一 | 逐图比对框名与职责：同一件东西用了两个名字，或在两个 `system` 里各画一个框，判 `blocker`；同名同归属的框在多张图重复出现是引用，不算 |
-| 承担上一层 | 上一层被展开框的每个对外箭头，在该元素的某张视图里能看出由哪个子元素承担且方向一致；没有多出的对外箭头 |
-| 箭头 | 标题是短动词短语，顺箭头读得通；不画回复，无 `[...]` 合并箭头 |
-| 划分与分组 | 同层兄弟职责不重叠，单框不塞无关职责；分组框只圈同一父元素下兄弟，组名说明共同归属，跨图同组圈同一批元素，不嵌套 |
-| 部署 | 每个节点的运行位置可读懂，节点内实例可见，信任边界画在不同执行方之间，由节点标签标出并入图例 |
-| `precisification` 之间 | 各套只有少数框、箭头或分组不同，且每处不同都能从图上读出区别什么 |
+| Over-drilling | Sub-view lacks independent boundary, or splits CRUD, pass-throughs, or steps → `blocker` (merge/delete); never demand splitting clear `container`s or adding undeclared infra (logging, monitoring, cache, auth) |
+| Scope inversion | `scope inversion`, or core collapsed into `unexpanded monolith black-box` while plugins/stores dominate → `blocker`; plugin SuD with `#external` host is valid |
+| Self-contained legibility | Title/legend present; every box role and arrow readable standalone; kinds match legend and layer |
+| Single-layer abstraction | One-sentence role only; no child names, ops, fields, values, sequence order, source paths, `REQ-*`, or rationale |
+| External boundaries | Call-only external = one box; external host shows only owned + attached host parts, arrows landing on parts, not top box |
+| Object uniqueness | Cross-check views: same entity named twice or under two `system`s → `blocker`; same name/owner across views = reference |
+| Parent arrow conservation | Every external arrow on expanded parent maps to a child in >= 1 child view with matching direction; no extra unattributed arrows |
+| Arrows | Short verb phrases along arrow direction; no reply arrows; no collapsed `[...]` arrows |
+| Partitioning & grouping | No overlapping siblings or mixed roles; group frames enclose same-parent siblings, state basis, match members across views, never nest |
+| Deployment | Node runtime locations legible, instances visible, trust boundaries between distinct actors via legend-listed node tags |
+| Across `precisification`s | Sets differ in few boxes/arrows/groups; each visual delta clearly expresses the distinction |
 
-## VSTR-3 判级与归属补充
+## VSTR-3 Verdict and Ownership Supplements
 
-- 节点、连线、分组框或标签 `visual occlusion`，或画法违背图自身副标题与图例，判 `tooling-bug`，附图片文件名与位置。
-- 逻辑视图问题交 `ssot-write-level`，部署视图问题交 `ssot-write-deploy`。
-- 发现的位置写 `<视图 id>` 与图上显示的框名或箭头标题。未发现问题时列出看过的视图 id。
+- `visual occlusion` of nodes, edges, frames, or labels, or rendering contradicting subtitle/legend → `tooling-bug` with PNG filename and location.
+- Route logical views to `ssot-write-level`, deployment views to `ssot-write-deploy`.
+- Cite `<view-id>` plus visible box name or arrow label. On zero findings, list all inspected view IDs.

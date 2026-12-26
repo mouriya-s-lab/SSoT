@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { detectLocale } from "../../cli/src/locale";
 import { buildSite } from "../../cli/src/site";
 import { projectViewer } from "../../cli/src/viewer";
 import { sceneDrawing, serializeSceneSvg } from "../../cli/src/viewer/static-scene";
@@ -44,7 +45,7 @@ function designText(dir: string): string {
 function withoutDiagnosticMessages(html: string): string {
   const re = /(<script type="application\/json" id="ssot-data">)([\s\S]*?)(<\/script>)/;
   const m = re.exec(html);
-  assert.ok(m !== null, "页面应当包含 ssot-data 数据块");
+  assert.ok(m !== null, "page must contain ssot-data JSON block");
   const site = JSON.parse(m[2]!) as { diagnostics: { message: string }[] };
   for (const d of site.diagnostics) d.message = "";
   return html.replace(re, () => `${m[1]}${JSON.stringify(site)}${m[3]}`);
@@ -60,36 +61,55 @@ export async function verifyEnglishPage(): Promise<number> {
   const design = realpathSync(scratchDir("ssot-english-"));
   cpSync(BASE, design, { recursive: true });
   try {
-    await explainWrite(design, ["contract", "shop_ledger"], { module: { title: "账本中文标题", summary: "账本中文摘要" } });
+    assert.equal(detectLocale({ LC_ALL: "en_US.UTF-8" }), "en", "LC_ALL=en_US.UTF-8 detects en");
+    assert.equal(detectLocale({ LC_ALL: "zh_CN.UTF-8" }), "zh", "LC_ALL=zh_CN.UTF-8 detects zh");
+    assert.equal(detectLocale({ LANG: "zh-Hans" }), "zh", "LANG=zh-Hans detects zh");
+    assert.equal(detectLocale({ LC_ALL: "en_US.UTF-8", SSOT_LANG: "zh" }), "zh", "SSOT_LANG overrides LC_ALL");
+    assert.equal(detectLocale({ LC_ALL: "zh_CN.UTF-8", SSOT_LANG: "en" }), "en", "SSOT_LANG=en overrides LC_ALL=zh_CN.UTF-8");
+    assert.equal(detectLocale({}), "en", "empty env defaults to en");
+    checks += 6;
+
+    await explainWrite(design, ["--lang", "zh", "contract", "shop_ledger"], { module: { title: "账本中文标题", summary: "账本中文摘要" } });
     await explainWrite(design, ["--lang", "en", "contract", "shop_ledger"], { module: { title: "Ledger English title", summary: "Ledger English summary" } });
     await explainWrite(design, ["--lang", "en", "contract", "shop_api"], { module: { title: "Shop API English title", summary: "Shop API English summary" } });
     const zhFile = join(design, "explain/contract/shop_ledger.json"), enFile = join(design, "explain/en/contract/shop_ledger.json");
-    assert.ok(readFileSync(zhFile, "utf8").includes("账本中文标题") && !readFileSync(zhFile, "utf8").includes("Ledger English title"), "中文讲解写在 explain/contract/");
-    assert.ok(readFileSync(enFile, "utf8").includes("Ledger English title") && !readFileSync(enFile, "utf8").includes("账本中文标题"), "英文讲解写在 explain/en/contract/");
-    assert.ok(!existsSync(join(design, "explain/contract/shop_api.json")) && existsSync(join(design, "explain/en/contract/shop_api.json")), "只写英文讲解时不产生中文讲解文件");
+    assert.ok(readFileSync(zhFile, "utf8").includes("账本中文标题") && !readFileSync(zhFile, "utf8").includes("Ledger English title"), "Chinese overlay writes under explain/contract/");
+    assert.ok(readFileSync(enFile, "utf8").includes("Ledger English title") && !readFileSync(enFile, "utf8").includes("账本中文标题"), "English overlay writes under explain/en/contract/");
+    assert.ok(!existsSync(join(design, "explain/contract/shop_api.json")) && existsSync(join(design, "explain/en/contract/shop_api.json")), "writing English overlay does not create Chinese overlay file");
     checks += 3;
 
-    assert.equal(await moduleStatus(design, ["--lang", "en"], "shop_api"), "fresh", "英文核查读 explain/en/");
-    assert.equal(await moduleStatus(design, [], "shop_api"), "missing", "中文核查不读 explain/en/");
+    assert.equal(await moduleStatus(design, ["--lang", "en"], "shop_api"), "fresh", "English check reads explain/en/");
+    assert.equal(await moduleStatus(design, ["--lang", "zh"], "shop_api"), "missing", "Chinese check does not read explain/en/");
+    checks += 2;
+
+    const cleanLocale = { SSOT_LANG: "", LC_ALL: "", LC_MESSAGES: "", LANG: "", LANGUAGE: "" };
+    const [defaultEnCheck, defaultZhCheck] = await Promise.all([
+      runSsot(["explain", "check", design, "--json"], { env: { ...cleanLocale, LC_ALL: "en_US.UTF-8" } }),
+      runSsot(["explain", "check", design, "--json"], { env: { ...cleanLocale, LC_ALL: "zh_CN.UTF-8" } }),
+    ]);
+    const enDefaultReport = JSON.parse(defaultEnCheck.stdout) as ExplainReport;
+    const zhDefaultReport = JSON.parse(defaultZhCheck.stdout) as ExplainReport;
+    assert.equal(enDefaultReport.items.find((i) => i.module === "shop_api" && i.key === "module")?.status, "fresh", "LC_ALL=en_US.UTF-8 defaults explain --lang to en");
+    assert.equal(zhDefaultReport.items.find((i) => i.module === "shop_api" && i.key === "module")?.status, "missing", "LC_ALL=zh_CN.UTF-8 defaults explain --lang to zh");
     checks += 2;
 
     const en = await buildSite(join(design, "structure"), "en");
     const zh = await buildSite(join(design, "structure"), "zh");
-    assert.ok(en.kind === "ok" && zh.kind === "ok", "两种语言的站点都构建成功");
+    assert.ok(en.kind === "ok" && zh.kind === "ok", "both locale sites build successfully");
     const ledgerText = (site: typeof en): string => {
-      assert.ok(site.kind === "ok" && site.diagrams.some((x) => x.id === "contract:shop_ledger"), "缺少 contract:shop_ledger 页面");
+      assert.ok(site.kind === "ok" && site.diagrams.some((x) => x.id === "contract:shop_ledger"), "missing contract:shop_ledger page");
       const wbLedger = site.workbench.contracts["shop_ledger"];
-      assert.ok(wbLedger !== undefined, "缺少 shop_ledger workbench 契约");
+      assert.ok(wbLedger !== undefined, "missing shop_ledger workbench contract");
       return JSON.stringify(wbLedger);
     };
-    assert.ok(ledgerText(en).includes("Ledger English title") && !ledgerText(en).includes("账本中文标题"), "英文页面叠加英文讲解，不借用中文讲解");
-    assert.ok(ledgerText(zh).includes("账本中文标题") && !ledgerText(zh).includes("Ledger English title"), "中文页面只叠加中文讲解");
+    assert.ok(ledgerText(en).includes("Ledger English title") && !ledgerText(en).includes("账本中文标题"), "English page overlays English annotations without borrowing Chinese");
+    assert.ok(ledgerText(zh).includes("账本中文标题") && !ledgerText(zh).includes("Ledger English title"), "Chinese page overlays only Chinese annotations");
     checks += 3;
 
     const enViewer = projectViewer("SSoT · design", en.diagrams, { kind: "ok", diagnostics: en.diagnostics.length, items: en.diagnostics }, en.workbench, null, (text) => text, "en");
     const zhViewer = projectViewer("SSoT · design", zh.diagrams, { kind: "ok", diagnostics: zh.diagnostics.length, items: zh.diagnostics }, zh.workbench, null, (text) => text, "zh");
-    assert.ok(enViewer.html.includes('<html lang="en">') && zhViewer.html.includes('<html lang="zh-CN">'), "页面语言标记随 locale");
-    assert.deepEqual(enViewer.entries.map((e) => e.diagram), zhViewer.entries.map((e) => e.diagram), "两种语言的页面包含同一组图");
+    assert.ok(enViewer.html.includes('<html lang="en">') && zhViewer.html.includes('<html lang="zh-CN">'), "HTML lang attribute follows locale");
+    assert.deepEqual(enViewer.entries.map((e) => e.diagram), zhViewer.entries.map((e) => e.diagram), "both locales include the same diagram list");
     checks += 2;
 
     const source = designText(design);
@@ -105,15 +125,15 @@ export async function verifyEnglishPage(): Promise<number> {
     ];
     for (const page of pages) {
       const runs = foreignRuns(page.text, source);
-      assert.deepEqual(runs, [], `英文页面 ${page.id} 里的中文应当都来自设计原文：${runs.slice(0, 20).join(" | ")}`);
+      assert.deepEqual(runs, [], `Chinese text in English page ${page.id} must come only from design source: ${runs.slice(0, 20).join(" | ")}`);
       checks++;
     }
 
     copyFileSync(join(design, "contract/shop.ledger.vdmsl"), join(design, "contract/shop.ledger@alt.vdmsl"));
     await explainWrite(design, ["--lang", "en", "--precisification", "alt", "contract", "shop_ledger"], { module: { title: "Ledger alt English", summary: "Alt reading summary" } });
-    assert.ok(existsSync(join(design, "explain/en/contract/shop_ledger@alt.json")), "载体来自变体时英文讲解写成 explain/en/contract/shop_ledger@alt.json");
-    assert.ok(!readFileSync(enFile, "utf8").includes("Ledger alt English"), "变体英文讲解不改共用英文讲解");
-    assert.equal(await moduleStatus(design, ["--lang", "en", "--precisification", "alt"], "shop_ledger"), "fresh", "带解释名的英文核查读到变体英文讲解");
+    assert.ok(existsSync(join(design, "explain/en/contract/shop_ledger@alt.json")), "variant carrier writes English overlay to explain/en/contract/shop_ledger@alt.json");
+    assert.ok(!readFileSync(enFile, "utf8").includes("Ledger alt English"), "variant English overlay does not overwrite shared English overlay");
+    assert.equal(await moduleStatus(design, ["--lang", "en", "--precisification", "alt"], "shop_ledger"), "fresh", "English check with --precisification reads variant overlay");
     checks += 3;
     return checks;
   } finally {

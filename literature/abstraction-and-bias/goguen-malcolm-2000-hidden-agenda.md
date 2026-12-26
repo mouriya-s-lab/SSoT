@@ -1,71 +1,71 @@
-# 隐藏的议程：隐藏代数、行为满足与共归纳
+# A Hidden Agenda: Hidden Algebra, Behavioral Satisfaction, and Coinduction
 
-> 作者：Joseph A. Goguen, Grant Malcolm（配套奠基：Donald Sannella, Andrzej Tarlecki）
-> 出处：*Theoretical Computer Science*, Vol. 245, No. 1, August 2000, pp. 55–101, DOI: `10.1016/S0304-3975(99)00275-3`（预印本 UCSD Tech Report CS97-538, 1997；在线预印本 `https://cseweb.ucsd.edu/~goguen/pps/ha.ps`）；配套观察等价奠基：D. Sannella & A. Tarlecki (1987), *On Observational Equivalence and Algebraic Specification*, *Journal of Computer and System Sciences*, Vol. 34, No. 2–3, pp. 150–178, DOI: `10.1016/0022-0000(87)90023-7`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Joseph A. Goguen, Grant Malcolm (companion foundation: Donald Sannella, Andrzej Tarlecki)
+> Source: *Theoretical Computer Science*, Vol. 245, No. 1, August 2000, pp. 55–101, DOI: `10.1016/S0304-3975(99)00275-3` (preprint: UCSD Tech Report CS97-538, 1997; online preprint: `https://cseweb.ucsd.edu/~goguen/pps/ha.ps`); companion observational equivalence foundation: D. Sannella & A. Tarlecki (1987), *On Observational Equivalence and Algebraic Specification*, *Journal of Computer and System Sciences*, Vol. 34, No. 2–3, pp. 150–178, DOI: `10.1016/0022-0000(87)90023-7`
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-传统多类代数规格（Initial Algebra Semantics）擅长刻画不可变的纯数值与抽象数据类型（如自然数、布尔值、纯数学集合），但在面对现代软件的**封装可变状态、对象、并发、非确定性与实现精化**时却屡屡碰壁：如果要求所有等式公理在实现代数中“字面严格相等”，就无法容纳那些在内存表示上不同、但外部行为完全一致的高效实现（例如用保留完整操作历史的链表来实现一个单值存储单元，或用带重复元素的列表来实现集合）。Joseph Goguen 与 Grant Malcolm 的长文《*A Hidden Agenda*》（2000）系统总结并推进了**隐藏代数（Hidden Algebra）**理论，以“可见类 vs. 隐藏类”与“行为满足（Behavioral Satisfaction）”为核心，将代数规格、信息隐藏、对象范式、并发与共归纳（Coinduction）证明统一于同一框架之下；而 Donald Sannella 与 Andrzej Tarlecki（1987）的经典论文则更早在机构理论（Institutions）框架下奠定了观察等价与抽象器实现（Abstractor Implementation）的语义基础。阅读本文可以清楚回答四个问题：纯数值的“可见类”与封装状态的“隐藏类”为何在语义上必须分治；“行为满足”如何放宽字面等式约束并释放表示自由；隐藏共归纳如何免去穷举无穷实验上下文即可证明行为等价与精化正确性；以及 Sannella–Tarlecki 的观察抽象器与隐藏代数如何共同刻画“外部可穿透性”。
+Classical many-sorted algebraic specification (initial algebra semantics) excels at immutable pure data values and abstract data types (such as natural numbers, Booleans, and mathematical sets), yet repeatedly runs into trouble with **encapsulated mutable state, objects, concurrency, nondeterminism, and implementation refinement**. Demanding that every equational axiom hold *strictly* (literally) in an implementing algebra excludes efficient implementations whose internal memory representations differ even when their external behavior is identical—for example, implementing a single-value storage cell using a list that retains its full write history, or implementing a set using a list with duplicates. Joseph Goguen and Grant Malcolm's comprehensive paper *A Hidden Agenda* (2000) unifies algebraic specification, information hiding, object orientation, concurrency, and **coinduction** around the dual pillars of *visible vs. hidden sorts* and **behavioral satisfaction**. Earlier, Donald Sannella and Andrzej Tarlecki (1987) established the institution-theoretic semantics of observational equivalence and *abstractor implementations*. These notes answer four questions: why pure value *visible sorts* and encapsulated stateful *hidden sorts* require distinct semantics; how behavioral satisfaction relaxes literal equality to restore representational freedom; how hidden coinduction proves behavioral equivalence and refinement without enumerating infinitely many experimental contexts; and how Sannella–Tarlecki's observational abstractors and hidden algebra jointly characterize external observability.
 
-## 一、柏拉图式的数值与亚里士多德式的状态：可见类与隐藏类
+## 1. Platonic Values and Aristotelian States: Visible vs. Hidden Sorts
 
-Goguen 与 Malcolm 在论文第 2 节开宗明义地提出了一项哲学与工程并重的区分：
+In Section 2, Goguen and Malcolm draw a distinction that is simultaneously philosophical and practical:
 
-- **可见类（Visible Sorts，$V$）**：用于表示纯数据值（如自然数、布尔值、字符串、属性值），具有不可变的“柏拉图式（Platonic）”特征。为了使系统各组件能够共享数据，隐藏代数固定一个**可见数据宇宙（fixed data universe）** $(V, \Psi, D)$，其中 $D$ 是固定的数据代数（各组件共享相同数据值解释，常采用初始代数语义以便支持结构归纳证明和不等式推理）。
-- **隐藏类（Hidden Sorts，$H$）**：用于表示对象或抽象机器的内部状态空间，具有可变的“亚里士多德式（Aristotelian）”特征。隐藏类的元素不能被外部直接检查，只能通过操作间接地观察。
+- **Visible sorts ($V$)**: represent pure data values (natural numbers, Booleans, strings, attribute values) with an immutable, "Platonic" character. So that system components can share data, hidden algebra fixes a **data universe** $(V, \Psi, D)$, where $D$ is a fixed data algebra (commonly with initial algebra semantics to support structural induction and inequality reasoning).
+- **Hidden sorts ($H$)**: represent the internal state spaces of objects or abstract machines with a mutable, "Aristotelian" character. Elements of hidden sorts cannot be inspected directly from outside; they can only be observed indirectly through operations.
 
-在此基础上，**隐藏签名（Hidden Signature）** $(H, \Sigma)$ 扩展了可见数据签名 $\Psi \subseteq \Sigma$，并满足两条关键约束：
+A **hidden signature** $(H, \Sigma)$ extends the visible data signature $\Psi \subseteq \Sigma$ subject to two structural constraints:
 
-- **(S1) 数据封装**：任何输入和输出全是可见类的操作都必须原本就属于 $\Psi$——隐藏规格不得向既定数据宇宙私自添加新运算，也不得在隐藏理论 $E$ 中写改变数据宇宙的 $\Psi$-等式（保护 $D$ 不被破坏）。
-- **(S2) 单对象作用（广义一元性）**：每个操作的参数中至多包含一个隐藏类（注：论文第 3.8 节援引 Roşu 与 Goguen 的结果放宽了该限制以支持多隐藏参数操作）。
+- **(S1) Data encapsulation**: every operation whose arguments and result are all of visible sorts must already belong to $\Psi$—a hidden specification may neither add new pure-data operations to the fixed data universe nor include $\Psi$-equations in its hidden theory $E$ that disturb $D$.
+- **(S2) Single-object focus (monadicity in hidden sorts)**: each operation takes at most one argument of a hidden sort (note: Section 3.8 cites Roşu and Goguen's extension relaxing this restriction to multi-hidden-argument operations).
 
-据此，隐藏签名中除数据运算 $\Psi$ 外的全部操作分为三类：
-1. **属性（Attributes）**：接收一个隐藏状态（及可选可见参数），返回**可见类**结果（负责对外观察）；
-2. **方法（Methods）**：接收一个隐藏状态（及可选可见参数），返回**隐藏类**结果（负责状态变迁）；
-3. **广义隐藏常量（Generalized Hidden Constants）**：仅接收可见参数（或无参数），返回隐藏状态（负责选定初始状态）。
+Every operation in $\Sigma \setminus \Psi$ therefore falls into one of three roles:
+1. **Attributes**: take one hidden state (plus optional visible arguments) and return a **visible** value (external observation);
+2. **Methods**: take one hidden state (plus optional visible arguments) and return a **hidden** state (state transition);
+3. **Generalized hidden constants**: take only visible arguments (or none) and return a hidden state (initial state selection).
 
-## 二、实验上下文与行为满足（Behavioral Satisfaction）
+## 2. Experimental Contexts and Behavioral Satisfaction
 
-如何只凭外部可观察现象判定两个隐藏状态“相同”？论文用**上下文（Context，即实验）**加以形式化：
+How do we decide whether two hidden states are "the same" using only externally observable phenomena? The paper formalizes this through **contexts** (experiments):
 
-- **$\Sigma$-上下文（Context）**：一个返回**可见类**的 $\Sigma$-项 $c[z]$，其中只出现一次隐藏类自由变量 $z$。直观上，$c[z]$ 就是对对象执行若干方法调用、最后再读取一个可见属性的完整外部实验。例如在单值存储单元 `X`（含 `init`、方法 `putx(N, S)`、属性 `getx S`）中，$c_1[z] = \text{getx}(z)$、$c_2[z] = \text{getx}(\text{putx}(1, z))$ 都是合法上下文。
-- **行为等价（Behavioral Equivalence，$\equiv_\Sigma$）**：对可见类元素，行为等价即字面相等；对隐藏类元素 $a, a' \in A_h$，$a \equiv_\Sigma a'$ 当且仅当在**所有合适可见上下文 $c \in C_\Sigma[z]$ 下，两者产生完全相同的可见数据值**：$A_c(a) = A_c(a')$。
-- **行为满足（Behavioral Satisfaction，$\models\!\!\!\equiv$）**：隐藏 $\Sigma$-代数 $A$ 行为满足等式 $(\forall X)\, t = t'$，当且仅当对所有合适可见上下文 $c$，$A$ 严格满足可见等式 $(\forall X)\, c[t] = c[t']$。
+- **$\Sigma$-context**: a $\Sigma$-term $c[z]$ of **visible** sort containing a single occurrence of a free hidden-sorted variable $z$. Intuitively, $c[z]$ applies a finite sequence of methods to an object and finishes by reading a visible attribute. For a single-cell store `X` (with constant `init`, method `putx(N, S)`, and attribute `getx S`), both $c_1[z] = \text{getx}(z)$ and $c_2[z] = \text{getx}(\text{putx}(1, z))$ are valid contexts.
+- **Behavioral equivalence ($\equiv_\Sigma$)**: on visible sorts, behavioral equivalence is literal equality; on a hidden sort $h$, $a \equiv_\Sigma a'$ for $a, a' \in A_h$ holds if and only if **every appropriate visible context $c \in C_\Sigma[z]$ yields the exact same visible data value**: $A_c(a) = A_c(a')$.
+- **Behavioral satisfaction ($\models\!\!\!\equiv$)**: a hidden $\Sigma$-algebra $A$ behaviorally satisfies an equation $(\forall X)\, t = t'$ if and only if for every appropriate visible context $c$, $A$ strictly satisfies the visible equation $(\forall X)\, c[t] = c[t']$.
 
-### 经典示例：单元存储 `X` 的两个非同构模型
-论文 Example 3 与 Example 7 极其生动地展示了字面满足与行为满足的差别。对单元理论 `X`（公理为 `getx(putx(N, S)) = N`）：
+### Classic Example: Two Non-Isomorphic Models of Cell `X`
+Examples 3 and 7 vividly separate strict satisfaction from behavioral satisfaction for the cell theory `X` (axiomatized by `getx(putx(N, S)) = N`):
 
-- **极简模型 $C$**：直接用一个自然数作为状态，$C_{\text{State}} = \omega$，`putx(N, M) = N`。它**字面严格满足**覆写幂等律 `putx(N, putx(M, S)) = putx(N, S)`。
-- **完整历史模型 $H$**：把所有写入历史存在列表里，$H_{\text{State}} = \omega^*$，`putx(N, S) = N :: S`，`getx` 取表头。显然列表 `[N, M, ...]` 与 `[N, ...]` 在内存表示上**根本不相等**，因此 $H$ **字面违背**覆写等式，也与 $C$ 不同构；但它**完全行为满足**该等式，因为任何外部上下文都只能通过 `getx` 读取表头，永远无法穿透看到被覆盖的历史后缀！
+- **Minimal model $C$**: stores just a single natural number, $C_{\text{State}} = \omega$, with `putx(N, M) = N`. It **strictly satisfies** the overwrite idempotence law `putx(N, putx(M, S)) = putx(N, S)`.
+- **History model $H$**: stores the entire write history in a list, $H_{\text{State}} = \omega^*$, with `putx(N, S) = N :: S` and `getx` returning the head. Obviously `[N, M, ...]` and `[N, ...]` are **not equal** in memory, so $H$ **violates** the overwrite equation strictly and is not isomorphic to $C$. Yet $H$ **behaviorally satisfies** the equation completely, because every external context can only inspect the head via `getx` and can never observe overwritten history suffixes.
 
-隐藏代数因此采用**固定可见数据之上的松散行为语义（loose behavioral semantics）**：任何只要在全部可见实验下表现一致的实现都是合法模型，而无需强迫所有实现同构于唯一的初始代数或终结代数。
+Hidden algebra therefore adopts **loose behavioral semantics over fixed visible data**: any implementation that agrees on all visible experiments is a valid model, without forcing all implementations to be isomorphic to a unique initial or final algebra.
 
-## 三、非确定性、隐藏共归纳与精化验证
+## 3. Nondeterminism, Hidden Coinduction, and Behavioral Refinement
 
-### 1. 以“未定义项”自然表达非确定性
-论文第 2.4 节指出，隐藏代数无需引入复杂的幂域（powerdomain）就能自然刻画非确定性与实现自由。只要某个可见基项（如 `NDSTACK` 中的 `top(empty)` 或无参 `push` 后的 `top(push(S))`）未被公理唯一确定，该项就称为**未定义（undefined / 非词典式 non-lexic）**。在行为语义下，每一个具体模型仍可以是确定性的“可能世界”，而整个规格允许所有与约束兼容的可能世界集合；系统精化就是逐步收缩这组实现自由。第 3.8 节进一步展示，当只用子签名 $\Gamma \subseteq \Sigma$（如仅用 `top` 与 `pop` 而不含 `push`）定义行为等价 $\equiv_\Gamma$ 时，连“两次非确定 `push` 返回不同值”的运行时内部非确定性也可被容纳。
+### 1. Modeling Nondeterminism via Undefined Terms
+Section 2.4 shows that hidden algebra captures nondeterminism and implementation freedom without heavy powerdomain machinery. Whenever a visible ground term (such as `top(empty)` in `NDSTACK` or `top(push(S))` after a parameterless `push`) is not uniquely pinned down by the axioms, it is termed **undefined** (non-lexic). Under loose behavioral semantics, each concrete model remains a deterministic "possible world", while the specification admits the entire family of consistent worlds; refinement simply narrows this freedom. Section 3.8 further demonstrates that defining behavioral equivalence $\equiv_\Gamma$ with respect to a subsignature $\Gamma \subseteq \Sigma$ (e.g., observing only `top` and `pop`, omitting `push`) even accommodates runtime internal nondeterminism where two invocations of `push` yield different values.
 
-### 2. 隐藏同余与隐藏共归纳（Hidden Coinduction）
-由于上下文 $c[z]$ 有无穷多个，逐一验证全部上下文并不现实。论文第 3 节证明了核心定理（Theorem 26）：
+### 2. Hidden Congruences and Hidden Coinduction
+Because there are infinitely many contexts $c[z]$, checking them individually is infeasible. Section 3 establishes the paper's cornerstone theorem (Theorem 26):
 
-> **在任意隐藏 $\Sigma$-代数 $A$ 上，行为等价 $\equiv_\Sigma$ 是最大的隐藏同余（hidden congruence，即在可见类上为恒等关系且被所有操作保持的等价关系）。**
+> **On any hidden $\Sigma$-algebra $A$, behavioral equivalence $\equiv_\Sigma$ is the largest hidden congruence (an equivalence relation that is the identity on visible sorts and is preserved by all operations).**
 
-由此立刻推导出威力强大的**隐藏共归纳证明法**：要证明两个隐藏项行为等价，只需构造一个候选关系 $R$，验证 $R$ 在可见类上是恒等关系且被所有方法和属性保持（即 $R$ 是一个隐藏同余），再证这两个项落入 $R$ 中即可！例如对于并行组合的两个独立存储单元 `XY`，只需定义 $S_1 \,R\, S_2 \iff \text{getx}(S_1) = \text{getx}(S_2) \land \text{gety}(S_1) = \text{gety}(S_2)$，验证 `putx` 与 `puty` 保持 $R$，即可轻松用 OBJ3 机械证明非干扰交换律 `putx(M, puty(N, S)) ≡ puty(N, putx(M, S))`——即使底层历史模型字面上并不满足交换律。论文第 3.3 节还给出了终结隐藏代数 $F_\Sigma$（把每个抽象状态映射为“上下文 $\to$ 可见值”的函数），从范畴论对偶角度解释了为何结构归纳对应初始代数、而共归纳对应终结代数。
+This yields **hidden coinduction**: to prove two hidden terms behaviorally equivalent, exhibit a candidate relation $R$, verify that $R$ is the identity on visible sorts and is preserved by all methods and attributes (hence a hidden congruence), and check that the two terms lie in $R$. For the parallel composition of two independent cells `XY`, defining $S_1 \,R\, S_2 \iff \text{getx}(S_1) = \text{getx}(S_2) \land \text{gety}(S_1) = \text{gety}(S_2)$ and verifying preservation under `putx` and `puty` immediately lets OBJ3 mechanically prove the non-interference commutativity law `putx(M, puty(N, S)) ≡ puty(N, putx(M, S))`—even when the underlying history model violates commutativity literally. Section 3.3 also constructs the final hidden algebra $F_\Sigma$ (mapping each abstract state to its function from contexts to visible values), explaining categorically why structural induction corresponds to initial algebras while coinduction corresponds to final algebras.
 
-### 3. 理论间的行为精化
-论文第 3.5–3.6 节将精化定义为从抽象隐藏理论 $(\Sigma, E)$ 到具体隐藏理论 $(\Sigma', E')$ 的隐藏签名映射 $\phi$，要求每个具体模型经 $\phi$ 归约后都**行为满足**抽象公理 $E$。例如用数组理论 `ARR` 的第 1、2 号槽位实现双单元 `XY`（`XYA`），不仅完成了数据结构具体化，还同时消除了初始值的不确定性。
+### 3. Behavioral Refinement Between Theories
+Sections 3.5–3.6 define refinement as a hidden signature morphism $\phi$ from an abstract hidden theory $(\Sigma, E)$ to a concrete hidden theory $(\Sigma', E')$ such that the $\phi$-reduct of every concrete model **behaviorally satisfies** the abstract axioms $E$. Implementing the two-cell specification `XY` using slots 1 and 2 of an array theory `ARR` (yielding `XYA`) both reifies the data structure and resolves initial-value underspecification.
 
-## 四、配套奠基：Sannella & Tarlecki（1987）观察等价与抽象器
+## 4. Companion Foundation: Sannella & Tarlecki (1987) Observational Equivalence and Abstractors
 
-在隐藏代数成型之前，Sannella 与 Tarlecki 在 1987 年《*On Observational Equivalence and Algebraic Specification*》中就在更一般的**机构（Institutions）**层面系统奠定了观察抽象的理论框架：
+Prior to hidden algebra, Sannella and Tarlecki's *On Observational Equivalence and Algebraic Specification* (1987) established observational abstraction at the level of general **institutions**:
 
-- **指定可观察类集合 $\text{OBS}$**：将签名中的类型划分为外部直接可观测的 $\text{OBS}$ 与内部隐藏类。两个 $\Sigma$-代数 $A, B$ 关于 $\text{OBS}$ **行为等价**（$A \equiv_{\text{OBS}} B$），当且仅当所有结果和变量均属于 $\text{OBS}$ 的可观察计算（项）在两者中得出一致结果。
-- **一般观察等价**：进一步推广为相对任意一组预设观察公式集 $\Phi$，两模型对 $\Phi$ 中每个公式给出相同的真值回答。
-- **抽象器规格与抽象器实现（Abstractor Implementation）**：引入观察抽象算子，把原本只接纳严格满足规格 $SP$ 的模型类，扩张为接纳**所有与 $SP$ 某模型观察等价的模型**（例如用“无序、可重复列表”去实现“数学集合”规格）。这一思想直接破解了“以范例写规格”时必然夹带表示细节的难题。
+- **Designated observable sorts $\text{OBS}$**: partitions sorts into externally observable sorts $\text{OBS}$ and internal hidden sorts. Two $\Sigma$-algebras $A$ and $B$ are **behaviorally equivalent** with respect to $\text{OBS}$ ($A \equiv_{\text{OBS}} B$) if and only if all observable computations (terms whose variables and result belong to $\text{OBS}$) produce identical results in $A$ and $B$.
+- **General observational equivalence**: generalizes further to any prescribed set of observation sentences $\Phi$, identifying models that assign identical truth values to every sentence in $\Phi$.
+- **Abstractor specifications and abstractor implementations**: introduces an observational abstraction operator that widens the model class of a specification $SP$ from strict models to **all algebras observationally equivalent to some model of $SP$** (for instance, allowing an unordered list with duplicates to implement a mathematical set specification). This directly resolves the problem of writing model-oriented specifications without baking representation details into the contract.
 
-## 五、对软件设计规格与存量逆向建模的方法论启示
+## 5. Methodological Implications for Specification Design and Legacy Reverse Modeling
 
-Goguen–Malcolm（2000）与 Sannella–Tarlecki（1987）的理论框架，与分层规格设计（纯值理论层 vs. 有状态契约层）形成了极精准的同构，也为存量逆向提供了锋利的剥离工具：
+Goguen–Malcolm (2000) and Sannella–Tarlecki (1987) map directly onto a layered specification architecture (stateless pure-value theory modules vs. stateful contract modules) and sharpen reverse-engineering triage:
 
-1. **可见值理论与隐藏状态契约分治**：纯值域类型（如货币算术、权限偏序、区间运算）属于 **Visible Sorts**，可以写严格的字面代数定律（如结合律、幂等律）；而封装了可变状态的软件模块属于 **Hidden Sorts**，其契约只能写能穿透到可见端口属性的行为约束，不得强加对不可见内部表示的字面等式。
-2. **可见实验穿透检验（Visible Context Test）**：从存量代码中提取出一条字面 100% 成立的数据结构不变量（如“内部数组按 key 严格有序”“哈希表无墓碑残留”“B+ 树高平衡”“历史日志无冗余记录”）时，立刻追问：**是否存在一个字面上违背该不变量、但在所有可见端口实验上下文下输出完全一致的替代实现？** 如果存在，该不变量就只是特定表示的内部维护条件，而非外部行为契约——除非接口本身暴露了能观测到该差异的属性（如暴露有序范围扫描）。
-3. **警惕“非同构即违规”的审查偏见**：如同单值存储的极简模型 $C$ 与历史模型 $H$，优秀重构往往会改变状态表示甚至保留不同的历史冗余；评判新实现或抽象模型是否忠实于契约，标准永远是**行为满足**而非内部状态结构同构。
+1. **Separate Visible Value Theories from Hidden State Contracts**: pure value domains (currency arithmetic, permission partial orders, interval algebra) correspond to **visible sorts**, where strict literal algebraic laws (associativity, idempotence) belong. Stateful encapsulated modules correspond to **hidden sorts**, whose contract modules should state only behavioral constraints observable through visible port attributes—never literal equalities over invisible internal representations.
+2. **Visible Context Penetration Test**: whenever reverse analysis extracts an internal data-structure invariant that holds 100% literally in legacy code (e.g., "internal array is strictly sorted by key", "hash table contains no tombstones", "B+ tree is height-balanced", "history log has no redundant entries"), ask immediately: **does there exist an alternative implementation that literally violates this invariant yet produces identical outputs under every visible port context?** If yes, the invariant is merely an internal representation maintenance condition, not an external behavioral contract—unless the interface itself exports an attribute that exposes the difference (such as an ordered range scan).
+3. **Guard Against "Non-Isomorphic Means Wrong" Review Bias**: just as the minimal cell model $C$ and history model $H$ are non-isomorphic yet behaviorally identical, sound refactorings routinely change internal representation or retain different historical metadata. Fidelity to a contract is judged by **behavioral satisfaction**, never by internal structural isomorphism.

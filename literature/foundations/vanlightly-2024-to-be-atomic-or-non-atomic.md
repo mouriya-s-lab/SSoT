@@ -1,56 +1,47 @@
-# 动作该不该是原子的：用 Fizzbee 乒乓例子比较原子动作与非原子动作的建模
+# To Be Atomic or Non-Atomic: Comparing Action Granularity in FizzBee with a Ping-Pong Model
 
-这篇整理自 Jack Vanlightly 发表于 2024 年 12 月 6 日的文章《To be atomic or non-atomic, that is the question (Fizzbee)》，分类为 Formal verification。原文 URL：https://jack-vanlightly.com/blog/2024/12/6/to-be-atomic-or-non-atomic-that-is-the-question-fizzbee 。文章的起因是 Fizzbee 的维护者 JP 把作者此前的 Kafka 事务 Fizzbee 规约改写成了非原子动作版本。作者借一个乒乓（Ping-Pong）小例子，比较两种建模方式的状态空间、并发上限、原子块的用法，以及非原子模型反例轨迹的可读性。这篇能回答的具体问题有：非原子动作与隐式通道是什么意思；把三个原子动作合并为一个非原子动作后，状态数如何变化；Fizzbee 默认的动作并发上限为什么会让穷举不完整；什么时候该用 atomic 块；非原子模型的反例为什么难读。
+These reading notes are distilled from Jack Vanlightly's blog post *"To be atomic or non-atomic, that is the question (Fizzbee)"* (published December 6, 2024, category: Formal verification, https://jack-vanlightly.com/blog/2024/12/6/to-be-atomic-or-non-atomic-that-is-the-question-fizzbee). Prompted when FizzBee maintainer JP rewrote Vanlightly's Kafka transactions specification using non-atomic actions, Vanlightly builds a minimal Ping-Pong example to compare atomic and non-atomic modeling across state-space size, action concurrency bounds, `atomic` blocks, and counterexample readability. The post answers five concrete questions: what non-atomic actions and implicit channels mean; how collapsing three atomic actions into one non-atomic action affects state counts; why FizzBee's default concurrency cap makes exploration non-exhaustive; when to use `atomic` blocks; and why non-atomic error traces are harder to debug.
 
-## 引言：从 Kafka 事务规约到非原子动作
+## Background: From Kafka Transactions to Non-Atomic Actions
 
-作者在发表上一篇 Kafka 事务的“日记”条目（原文链接：https://jack-vanlightly.com/analyses/2024/12/5/verifying-kafka-transactions-diary-entry-4-writing-an-initial-fizzbee-spec）之后，JP 写了一个改写版本（原文链接：https://gist.github.com/jayaprabhakar/88509cf32d1bc5affc8a1d9d9483d8bc），使用了非原子动作，并且换了一种表示网络的方式。作者认为这是一个很有意思的变体，并且很想切换过去。
+After Vanlightly published Diary Entry 4 of his Kafka transactions verification series (https://jack-vanlightly.com/analyses/2024/12/5/verifying-kafka-transactions-diary-entry-4-writing-an-initial-fizzbee-spec), JP produced an alternative version (https://gist.github.com/jayaprabhakar/88509cf32d1bc5affc8a1d9d9483d8bc) using non-atomic actions and a different network representation.
 
-动作如果不是原子的，它的执行可以在任意时刻让出（yield），切换到另一个角色实例上的动作，甚至切换到同一个角色实例上的另一个动作。借助这种让出，显式的消息传递就可以被替换成直接调用另一个节点上的函数。函数的调用和返回本身也都可以让出给系统中同时发生的其他事件。
+When an action is **non-atomic**, execution can yield at any step to an action on another role instance—or even another action on the same role instance. Because calls and returns can themselves yield to concurrent events elsewhere in the system, explicit message passing over a network variable can be replaced by direct function calls onto another role. Vanlightly illustrates the trade-offs with a minimal Ping-Pong model (Figure 1 in the original post).
 
-作者用一个最简单的乒乓例子来演示这一点。原文配有一张示意图（图 1），说明这个乒乓规约的基本思路。
+## Atomic Actions with Explicit Message Passing
 
-## 原子动作与显式消息传递的乒乓模型
+The atomic specification splits the exchange into three separate atomic actions:
+- Sending a ping;
+- Receiving a ping and sending a pong;
+- Receiving a pong.
 
-作者先写了一个使用原子动作和显式消息传递的规约。它把以下三件事各自建模为一个原子动作：
+The network is modeled explicitly as a map, decoupling the three steps into asynchronous atomic transitions. With 2 pingers and 1 ponger, this model has **16 unique states**.
 
-- 发送 ping；
-- 接收 ping 并发送 pong；
-- 接收 pong。
+## Non-Atomic Actions with Implicit Channels
 
-网络被建模为一个映射（map），正是它让这种工作划分成了可以异步执行的原子单元。
+In the non-atomic variant, every action may yield at any line to start or resume another action. Explicit network messages disappear: a pinger's single non-atomic action `DoPing` directly invokes `ProcessPing` (a `func`, rather than an atomic action) on the `Pong` role, and concurrent calls from multiple pingers interleave automatically. JP calls this pattern **implicit channels** (contrasted in Figure 2 of the original post: three atomic actions `SendPing`, `ReceivePing`, `ReceivePong` over `network` versus a single non-atomic `DoPing` calling `pong.ProcessPing`).
 
-当有 2 个 pinger 和 1 个 ponger 时，这个模型一共有 16 个唯一状态。
+With 2 pingers, the non-atomic model produces **34 unique states** (versus 16 for the atomic model), reflecting the finer-grained interleavings.
 
-## 非原子动作与隐式通道的乒乓模型
+However, the true state count depends critically on **max action concurrency**. By default, FizzBee explores histories with at most **2 concurrent actions** in flight. With 3 pingers, FizzBee never explores states where all 3 pingers execute `DoPing` simultaneously. Consequently, non-atomic FizzBee does not always perform exhaustive model checking—a pragmatic necessity because unrestricted non-atomic interleavings cause rapid state-space explosion.
 
-接下来作者看了这个乒乓规约的非原子变体。在这个版本里，每个动作都是非原子的，这意味着模型检查器可以在任意时刻暂停（yield）一个动作，转而开始或恢复另一个动作。
+### Impact of Action Concurrency Bounds
 
-这样一来，显式的消息传递就可以被替换成在 Pong 角色中直接调用 `ProcessPing`。多个 pinger 对 `ProcessPing` 的调用可以彼此交错，而不需要网络参与。JP 把这种做法称为“隐式通道”（implicit channels）。原来的三个原子动作被替换为一个非原子动作；Pong 角色中原来的原子动作则被替换成了一个函数（func）。原文配有一张对比图（图 2），上方是三个原子动作加显式网络（SendPing、ReceivePing、ReceivePong 经 network 连接），下方是一个非原子动作加隐式通道（DoPing 中直接调用 pong 的 processPing 并返回）。
+Scaling up to 8 pingers and 1 ponger reveals the interaction sharply:
+- **Atomic model**: exhaustive check finishes in **3 min 51 s**, exploring **65,536 unique states**.
+- **Non-atomic model**:
+  - Max concurrency 2: **25 s**, **35,508 states** (fewer states than the atomic model solely because concurrency is capped);
+  - Max concurrency 3: **3 min 4 s**, **180,736 states**;
+  - Max concurrency 4: **12 min 52 s**, **545,616 states**;
+  - Concurrency 5–8: abandoned due to explosive growth.
 
-当有 2 个 pinger 时，非原子版本一共有 34 个唯一状态，原子版本是 16 个。状态数增加是自然的，因为可能的交错多了很多。
+Inside the model checker, max concurrency corresponds to threads executing actions, yielding, and resuming—and thread references appear directly in counterexample traces.
 
-但事情并没有那么简单。实际的状态数取决于 Fizzbee 被允许探索多大的并发。Fizzbee 默认只探索最多 2 个不同动作同时执行的历史。因此如果有 3 个 pinger，Fizzbee 实际探索的历史里，同一时刻也只会有两个 pinger 在执行 `DoPing` 动作。作者由此得出结论：非原子的 Fizzbee 并不总是在做穷举的模型检查。这是一个必要的权衡，因为不使用原子动作时状态空间增长得非常快。
+### Protecting Shared State with `atomic` Blocks
 
-### 动作并发度
+Vanlightly introduces a deliberate bug in `Pong` by storing the reply in a shared field before returning it:
 
-作者接着考察并发度的影响。假设有 8 个 pinger 和 1 个 ponger，Fizzbee 耗时 3 分 51 秒找到 65536 个唯一状态。而非原子版本在最大动作并发度为 2 时，只用 25 秒就找到了 35508 个唯一状态。也就是说，尽管非原子版本有更多的可能交错，它的状态数反而更少，原因正是并发度受到了限制。
-
-作者逐步提高并发度，记录了以下结果：
-
-- 并发度 2：耗时 25 秒，状态数 35508；
-- 并发度 3：耗时 3 分 4 秒，状态数 180736；
-- 并发度 4：耗时 12 分 52 秒，状态数 545616。
-
-并发度 5 到 8 作者没有等待，因为状态空间已经迅速变得非常大。
-
-作者解释说，在模型检查器中，并发度对应的是线程。最大并发度为 2 时，就有两个线程在执行动作、让出、选择另一个动作开始或恢复，如此循环。反例轨迹中会出现对线程的引用。
-
-### 用 atomic 块保护共享状态
-
-作者把 Pong 做了一个“愚蠢的小改动”，以演示问题。在回应 pinger 之前，它先把回应存入一个字段，然后再返回这个字段的值。原文中的版本大致如下：
-
-```
+```python
 role Pong:
     action Init:
         self.response = None
@@ -60,41 +51,35 @@ role Pong:
        return self.response
 ```
 
-只有一个 pinger 时，这没有问题。但有两个 pinger 时，第一次调用 `ProcessPing` 可能在设置 `self.response` 之后让出，随后第二次调用覆盖了 `self.response`。结果是其中一个 pinger 收到了错误的回应。作者说，不变式（invariant）很快就发现了这个问题，关于它的细节后面再谈。
+With 1 pinger this passes; with 2 pingers, the first `ProcessPing` call can yield after writing `self.response`, allowing the second call to overwrite it so the first pinger receives the wrong reply. An invariant catches the bug immediately.
 
-修复方法是把这两行放进一个 atomic 块：
+Wrapping the two statements in an `atomic` block fixes the race cleanly (modeling a lock in the implementation):
 
-```
+```python
 func ProcessPing(name):
     atomic:
         self.response = "hello " + name
         return self.response
 ```
 
-这样问题就解决了，而且代码的可读性很好。作者认为，Fizzbee 因此提供了一种很好的方式，可以对任意一段需要原子执行的代码建模。在实现中，可能会用某种锁来保护这段代码。
+`atomic` blocks also shrink the state space by pruning benign interleavings: wrapping the lines of the already-correct version in `atomic` cuts the 8-pinger (concurrency 2) state space from **35,508** down to **16,640** states.
 
-atomic 块还能减小状态空间，因为可能的交错变少了。作者把原来没有问题的版本的代码行包进 atomic 块，在 8 个 pinger、最大并发度为 2 的条件下，状态数从 35508 降到了 16640。
+### Counterexample Readability
 
-### 反例轨迹的可读性
+The major drawback of non-atomic modeling is **counterexample debugging**, which Vanlightly finds painful and slow.
 
-作者接下来谈坏消息：分析非原子动作的反例（counterexample）极其痛苦，而且很慢。作者希望 JP 能想出一个好的办法来解决这一点。
+Running the buggy 2-pinger non-atomic model (without the `atomic` block) yields an error trace (Figure 3 in the original post) where every row represents a yield point tied to a source line. Even in this tiny spec, Vanlightly had to squint and guess that row 5 showed a second thread overwriting `self.response`; scaling to a several-hundred-row trace in a real protocol would be unmanageable.
 
-作者回到前面那个“愚蠢的小改动”的版本，但去掉保护返回值的 atomic 块。在 2 个 pinger 的情况下，模型检查的输出给出了一组命令，运行后可以打开图表，显示反例的错误轨迹。原文中配有两张反例轨迹的截图（图 3 与图 4）。
+By contrast, injecting a comparable bug into the atomic model (caching the first reply and returning it to every subsequent pinger) produces a crystal-clear counterexample trace (Figure 4) readable at a glance without expanding per-step JSON diffs.
 
-在图 3 中，错误轨迹的每一行都是一个让出点（yield point），对应代码中的一行。作者不太能看清，但他猜第 5 行是第二个线程（很可能正在执行第二个 pinger 的 `DoPing`）覆盖了 ponger 的 `self.response` 的地方，从而导致回送了错误的回应。作者说，对于这么简单的规约他还能应付，但如果轨迹有几百行，那他就无能为力了。
+Having spent years doing formal verification, Vanlightly observes that roughly half of his time goes into reading error traces and diagnosing failures. Poor trace readability therefore directly undermines modeling productivity.
 
-作者再看同类错误在原子版本中的轨迹。他在原子版本中引入了另一个“愚蠢的错误”：ponger 缓存它发出的第一个回应，此后无论谁来 ping，它都总是发送这个缓存的回应。这个版本的错误轨迹（图 4）非常清楚，作者甚至不需要打开各步的 JSON 差异就能看懂。
+## Conclusion: Trade-Offs and Open Questions
 
-作者说，做了几年形式化验证之后，他承认一半的时间都花在分析错误轨迹、弄清楚到底哪里出了问题上。就目前而言，非原子动作的错误轨迹太难读了，因此他的生产力会很低。
+Vanlightly appreciates several strengths of JP's non-atomic + implicit-channel style: explicit `atomic` blocks to place atomicity boundaries precisely (similar to PlusCal), and tunable concurrency caps that let an engineer iterate quickly at low concurrency (where most bugs surface) before dialing concurrency up for stronger confidence.
 
-## 结尾：好处与顾虑
+Two concerns hold him back:
+1. **Unclear coverage gap**: Collapsing three uncapped atomic actions into one concurrency-capped non-atomic action drops different slices of the reachable state space, making it harder to know what went unchecked.
+2. **Trace readability**: Until non-atomic error traces display the corresponding source lines inline (or equivalent context), debugging real models is too costly.
 
-作者很喜欢 JP 对自己最初规约的改写，即用非原子动作加隐式通道来做通信。他喜欢能够通过 atomic 块来控制原子性应该放在哪里，这一点 PlusCal 也能做到。他也喜欢能够通过限制动作并发度来控制非原子交错带来的状态空间爆炸。作者可以先从低并发度开始，因为他预计大多数问题在低并发场景下就能暴露；等规约足够稳固后，再调高并发度，以获得更高的置信度，代价是更大的状态空间。
-
-作者仍有一点不确定：有多少状态空间被留下没有检查。在隐式通道的做法中，三个不带并发限制的原子动作被折叠成了一个带并发限制的非原子动作。两种做法都会放弃一部分可达状态，只是方式不同。
-
-作者现在最大的障碍是错误轨迹的可读性。解决办法可能很简单，例如在 HTML 表格的每一行中放上相关的代码行，或者用其他类似的技巧。一旦这个问题解决，作者说他会认真考虑使用非原子动作。作者认为 JP 通常很快就能填上这类缺口。
-
-但即便如此，作者仍然喜欢原子动作。原子动作的好处是容易推理。构建形式化模型本身就已经很难了，其中有许多微妙的挑战会绊倒人。作者觉得，有一些“地雷”只有亲自踩上才会知道。他说，他还没有准备好去踩这些雷。
-
-文末，作者邀请读者在社交媒体上交流自己的看法。
+Even after trace tooling improves, Vanlightly retains a strong preference for atomic actions because they are simpler to reason about—and formal modeling already has enough subtle traps without taking on extra ones unnecessarily.

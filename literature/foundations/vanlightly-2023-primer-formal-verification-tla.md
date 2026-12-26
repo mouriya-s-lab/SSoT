@@ -1,213 +1,134 @@
-# 用 TLA+ 做形式化验证入门：为什么要建模，状态与时间怎样表示，安全性与活性各是什么
+# A Primer on Formal Verification and TLA+: Why Model, How States and Time Work, and Safety vs. Liveness
 
-这篇整理自 Jack Vanlightly 于 2023 年 10 月 9 日发表在个人博客上的文章 "A primer on formal verification and TLA+"（原文 URL：https://jack-vanlightly.com/blog/2023/10/10/a-primer-on-formal-verification-and-tla）。原文的目的有两个：说明形式化方法为什么存在、为什么在分布式系统里尤其重要；介绍 TLA+，包括它如何表示数据与时间的概念模型。读完原文，读者应能对 TLA+ 有基本认识，再去读更深入的 TLA+ 材料。这篇整理能回答的具体问题包括：设计复杂并发与分布式系统时，为什么需要形式化模型；系统的原则与性质有什么区别；TLA+ 用变量、常量、动作、初始状态和 Next 公式描述系统的哪一部分；TLC 模型检查器如何穷举状态空间；安全性（不变式）与活性分别指什么；以及在 TLA+ Toolbox 和 VS Code 中如何运行一个时钟规范并看到违反不变式时的错误轨迹。
+These reading notes are distilled from Jack Vanlightly's blog post *"A primer on formal verification and TLA+"* (published October 9, 2023, https://jack-vanlightly.com/blog/2023/10/10/a-primer-on-formal-verification-and-tla). The original essay serves two goals: explaining why formal methods matter—especially for distributed systems—and introducing TLA+'s conceptual model of data, discrete time, and properties as a launchpad for deeper study. These notes cover why concurrent and distributed designs need formal models; the distinction between principles and properties; how variables, constants, actions, `Init`, and `Next` define a TLA+ specification; how the TLC model checker exhaustively searches state graphs; safety (invariants) versus liveness; running a clock specification in TLA+ Toolbox and VS Code; and how property-driven modeling transforms system documentation.
 
-## 为什么要用 TLA+ 或其他形式化验证技术
+## Why Use TLA+ or Other Formal Verification Techniques
 
-设计并发系统和分布式系统很难。系统需要在性能、可伸缩性、容错性、安全性和资源成本等相互竞争的需求之间取得平衡，设计者必须在脑中维持一张由依赖、交互和潜在故障点交织而成的复杂网络。这件事没有轻松的做法。
+Designing concurrent and distributed systems is hard: engineers must balance competing demands—performance, scalability, fault tolerance, security, and resource cost—while tracking an intricate web of dependencies, interactions, and failure modes.
 
-形式化建模是系统设计者工具箱中的一件有力工具。它用精确、无歧义的方式描述系统的行为和结构，让工程师有一门精确的语言去描述那些细节和交互。这些细节和交互很容易被非形式化的描述遗漏，也容易被工程师对系统的内在理解遗漏。有了模型，人们能更实在地感受设计，几乎可以"拿在手上"。
+Formal modeling equips designers with a precise, unambiguous language to describe system behavior and structure, surfacing interactions that informal prose and mental models routinely miss. Rather than remaining abstract, a model makes a design concrete enough to probe and manipulate. Vanlightly views a formal model simultaneously as a **communication medium**, an **executable and verifiable diagramming tool**, and a **simulator** for probing behavior across scenarios.
 
-原文作者认为，形式化模型也是一种沟通工具。他把它看作一种可执行、可验证的画图工具，同时也是一个模拟器，可以在各种条件下分析系统的行为。
+### Properties vs. Principles
 
-### 性质与原则
+System designers rely on both **principles** and **properties**, which play complementary roles:
 
-系统设计者非常重视原则和性质，并以它们为指导来设计和构建复杂系统。
+- **Principles** are qualitative architectural north stars that guide trade-offs but cannot be mechanically verified—for example, *"keep as many components decentralized and stateless as possible for resilience,"* or *"the system should self-heal rather than rely on manual intervention."*
+- **Properties** are concrete, machine-checkable statements that a system either satisfies or violates—for example, *"the system remains available as long as at least one server is running,"* *"clients always read their own writes,"* or *"distributed deadlocks are eventually detected."*
 
-原则的例子是："系统中尽可能多的组件应当去中心化且无状态，以利于弹性"，或"系统应当能够自愈和恢复，而不是依赖人工干预"。原则无法由机器验证，但设计者可以判断某个原则是否被遵守、遵守到什么程度。原则是项目的指路星，帮助团队做出更好的架构决策。
+Formal verification splits the work into two parts: a **formal model** of the system and the **properties** it must uphold. Bugs are uncovered by discovering behaviors that violate those properties.
 
-性质则更具体，并且真的可以由机器验证：系统要么被证明满足某个性质，要么不满足。性质的例子包括："只要有一台服务器仍在运行，系统就应当保持可用"，"客户端必须能读到自己写入的数据"，或"分布式死锁最终会被检测到"。设计者非常关心这些性质，因此会先定义关键性质，再设计一个能被证明满足它们的系统。
+### Proof vs. Model Checking
 
-用形式化方法时，我们把系统拆成两部分：系统的形式化模型，以及该模型应当遵守的性质。缺陷通过找出违反性质的行为而被发现。
+Properties can be verified in two main ways:
+- **Mathematical proof** (rigorous and general, but labor-intensive);
+- **Bounded model checking** (brute-force exploration of reachable interactions to flag violations).
 
-### 证明与模型检查
+Vanlightly primarily uses model checking because its effort-to-value ratio fits naturally into busy day-to-day engineering work.
 
-验证性质主要有两种方法：
+## A Concise Guide to TLA+
 
-- 构造数学证明。
-- 使用模型检查器，对所有可能的交互做暴力搜索，并标出任何导致性质被违反的情况。这称为有界模型检查。
+A TLA+ specification models a system's **design**—what the system should do—rather than its implementation. Because clarity and shared understanding are primary goals, engineers pick an appropriate level of abstraction and omit optimizations and low-level plumbing.
 
-构造证明很费力，比有界模型检查要多花得多的精力。作者本人使用模型检查，因为它足够简单实用，能把编写规范塞进繁忙的日常工作中。
+Three core building blocks define behavior in TLA+:
+- **Constants**: fixed parameters such as the set of participants or numeric thresholds;
+- **Variables**: mutable system state such as stored data or whether each server is online or offline;
+- **Actions**: state transitions that update variable values, such as sending/receiving a message or writing/deleting data.
 
-## TLA+ 简明指南
+### States, Steps, and Discrete Time
 
-用 TLA+ 建模时，建的是系统的设计，而不是它的实现。我们描述系统应当做什么，而不是它如何做。建模的一部分意义在于弄清楚所提出的系统，并与他人分享设计，因此清晰和简单很重要。我们不建模系统的每一个细节，而是选择一个合适的抽象层级。系统中很多方面可以被视为优化或实现细节，可以不放进规范里。
+In TLA+, a **state** is an assignment of values to variables. For a 24-hour clock with variables `hour`, `minute`, and `second`, state `s1` might be `hour=10, minute=23, second=38` and state `s2` might be `hour=10, minute=23, second=39` (*Figure 1 in the original post*). Across a day, this clock has 86,400 unique states.
 
-在 TLA+ 规范中，"系统应当做什么"由三类元素表示：变量、常量和动作。
-
-- **常量**描述不会变化的方面，例如系统中的参与者，或某个阈值。
-- **变量**描述系统可变的状态，例如数据，或各个参与者的当前状态（服务器是在线还是离线）。
-- **动作**修改系统，即改变变量的取值，例如发送或接收一条消息，写入或删除一份数据。
-
-### 状态、步骤与时间
-
-在 TLA+ 中，一个**状态**是变量到值的一个映射。
-
-作者用一个 24 小时时钟来举例，它由 hour、minute 和 second 三个变量描述。状态 s1 可以是 hour=10、minute=23、second=38；状态 s2 可以是 hour=10、minute=23、second=39。时钟滴答一次，就使系统从 s1 转移到 s2。
-
-*图 1：时钟规范的两个不同状态（原文 Fig 1）。*
-
-这个时钟规范共有 86400 个可能的唯一状态，因为一天有这么多秒。
-
-**步骤**是从一个状态到另一个状态的转移。如果时钟走过 1 秒，就从 s1 转移到 s2，而 s2 比 s1 快一秒。
-
-在 TLA+ 中，时间不是连续的，而是离散的单位，即状态；每一步都是从一个状态到另一个状态的转移：
+A **step** is a transition from one state to the next (`s1 -> s2`). Time in TLA+ is discrete—measured in states rather than continuous real time:
 
 ```
 s1 -> s2 -> s3 -> s4 ... sN
 ```
 
-我们描述初始状态，或者系统可能开始于的多个初始状态。描述"系统应当做什么"的动作，会把系统推进到后续的状态。
+The specification defines one or more initial states (`Init`) and actions (`Next`) that advance the system from each state to its successors.
 
-### 性质：安全性与活性
+### Properties: Safety and Liveness
 
-原文把性质分为两类：安全性与活性。
+Properties divide into two fundamental categories:
 
-**安全性**关注坏事不会发生。最常用的安全性性质是**不变式**。不变式是在每一个可达状态中都必须为真的性质，一旦它在某个状态中为假，就说明安全性被违反。例如数据丢失：不变式可以声明，每一件被放入袋子的物品都必须永远能在袋子里找到。如果袋子上有一个洞，物品可能掉出来，不变式就会立刻被违反。
+- **Safety** ("nothing bad ever happens"): Most commonly expressed as an **invariant**—a predicate that must hold in every reachable state (e.g., every item placed in a bag remains in the bag; a hole in the bag breaks the invariant immediately). Safety can also constrain transitions across consecutive states, such as *"a bag cannot transition directly from `FULL` to `RECYCLED` without first being `EMPTY`,"* or *"the clock in state `s+1` must be exactly one second ahead of state `s`."*
+- **Liveness** ("something good eventually happens"): For instance, *"if Bob mails a postcard to Alice, Alice eventually receives it,"* or *"if items are continuously added to a bag, the bag eventually fills."* Dropping the postcard in transit—or items falling out through a hole as fast as they are added—violates liveness.
 
-不变式只针对单个状态。但我们也可能需要描述非法状态转移的安全性性质，例如：
+### Model Checking with TLC
 
-- 一个塑料袋绝不能从 FULL 直接变成 RECYCLED，它必须先处于 EMPTY 状态。
-- 状态 s+1 中的时钟必须比状态 s 快一秒。
+TLA+ ships with two verification tools: the bounded model checker **TLC** and the proof assistant **TLAPS**. Vanlightly focuses on TLC for its practical ROI.
 
-**活性**描述某件好事最终必须发生。例如，如果 Bob 给 Alice 寄了一张明信片，Alice 最终必须收到它。或者，如果我不断往袋子里放物品，袋子最终必须装满。如果明信片在邮递员清空邮箱时被丢弃，那么活性性质就被违反了，因为 Alice 永远收不到它。如果袋子有洞，物品可能以与放入相同的速度掉出，袋子永远装不满，同样违反了这一性质。
+TLC performs a brute-force breadth-first search (BFS) over all reachable states. Because many specs have enormous or infinite state spaces, bounding the model's parameters is essential to make checking tractable.
 
-### 模型检查
+### Example 1: Two Counters
 
-TLA+ 配有两个工具：有界模型检查器 TLC，以及证明助手 TLAPS。作者的职业生涯主要集中在模型检查上，因为它的投入产出比最好：他不可能把全部时间都花在建模上，他还得去实际把东西做出来。
+Consider two counters where each step increments one counter by 1. Unbounded, the state space is infinite; capping each counter at 2 produces **9 unique states** (*Figure 2 in the original post*) and **6 distinct paths** through the state graph (*Figure 3*). In TLA+, each path is called a **behavior**.
 
-模型检查的局限在于能做的事情有限。TLC 对所有可达状态执行暴力的广度优先搜索（BFS）。有些规范的状态空间非常庞大，甚至是无限的，这会使暴力模型检查不可行。因此，限制状态空间的规模往往是必要的。
+The specification defines two constants—`C = {c1, c2}` and `Limit = 2`—and a single variable `counters` (a TLA+ **function**, equivalent to a dictionary/map whose key set is its `DOMAIN`). Initially both counters are `0`. Each step uses existential quantification (`\E`) to nondeterministically pick a counter below `Limit` and increment it.
 
-### 示例一：两个计数器
+Three TLA+ idioms tend to surprise programmers at first:
+- `/\` denotes logical AND (like `&&`).
+- A prime (`'`) denotes a variable's value in the *next* state; states are immutable, and next-state assignments are written as equalities (`=`).
+- `EXCEPT` is shorthand for constructing an updated function identical to the previous one at every key except the specified one. Without `EXCEPT`, one writes the function explicitly:
 
-系统中有两个计数器，每一步其中一个把自己的值加 1。如果不对计数器的值设上限，状态空间就是无限的。但如果把计数器限制为不超过 2，就得到如下可能的状态与状态转移：
-
-*图 2：两个计数器在值不超过 2 时的状态转移，共 9 个唯一状态（原文 Fig 2）。*
-
-每个状态都是同一时刻所有变量取值的唯一组合。在这个两个计数器的例子中，只有 9 个可能的唯一状态。
-
-这些唯一状态构成的树上还有若干条不同的路径：
-
-*图 3：状态空间中的六条不同路径（原文 Fig 3）。*
-
-这个系统共有 6 条可能的路径。在 TLA+ 中，这样的路径称为**行为**（behaviour）。
-
-规范如下。它由两个常量构成（在 TLA+ Toolbox 中设置，或在使用 VS Code 时通过配置文件设置）：
-
-- C 是集合 {c1, c2}；
-- Limit 为 2。
-
-它只有一个变量 counters。程序员可以把它理解为一个映射或字典，键是计数器的编号（c1 或 c2），值是计数器的数值。在 TLA+ 中，映射称为 FUNCTION，键的集合称为 DOMAIN。
-
-初始状态中两个计数器都为 0。在下一状态中，规范用存在量词（`\E`）非确定性地选择一个计数器，并检查它的值是否低于上限。如果低于，就把下一状态的 counters 设为与当前状态相同，只是被选中的那个计数器加 1。
-
-原文指出，对大多数程序员来说，这种写法会很陌生，其中有几处特别奇怪：
-
-- `/\` 符号表示与（AND），相当于许多语言里的 `&&`。
-- 撇号 `'`（prime）表示下一状态中的变量。每个状态都是不可变的，变量的值不能被修改；只能在下一状态中为带撇号的变量赋新值，赋值用 `=` 运算符完成。
-- `EXCEPT` 是一种简写，用来避免显式重建整个函数（映射）来给带撇号的变量赋值。可以把它理解为：这个函数与原函数相同，只是某一个键的值不同。
-
-如果不用 `EXCEPT`，就需要显式定义一个新函数，它的定义域（键的集合）与原函数相同，值则除被选中的计数器 c 外都保持不变，c 的值加 1：
-
-```
-counters’ = [ctr \in C |-> 
-                 IF ctr = c 
+```tla
+counters' = [ctr \in C |->
+                 IF ctr = c
                  THEN counters[c] + 1
                  ELSE counters[c]]
 ```
 
-`Init` 公式给出初始状态。模型检查器通过反复执行 `Next` 公式来探索状态空间，直到穷尽全部 9 个状态。
+TLC evaluates `Init` and repeatedly applies `Next` until all 9 states are explored.
 
-### 示例二：时钟
+### Example 2: The 24-Hour Clock
 
-时钟规范有三个变量：hour、minute 和 second。
+The clock spec has three variables (`hour`, `minute`, `second`), starts at `00:00:00`, and has a `Next` formula with a single action `Tick` advancing the time by one second (*Figure 4 in the original post*).
 
-*图 4：时钟规范中的一次状态转移（原文 Fig 4）。*
+### Bounding the State Space
 
-初始状态是起点，在这里给变量赋初值。时钟的初始状态被设为 00:00:00。
+The `hh:mm:ss` clock is naturally finite (86,400 states). Adding an unbounded date variable would make the state space infinite unless TLC is constrained to stop after a fixed number of days.
 
-`Next` 公式描述在任意状态下可能发生的动作。动作是把当前状态带到某个后续状态的一步。大多数规范的 `Next` 公式会包含多个动作，但这个时钟只做一件事：滴答。因此它的 `Next` 公式只有一个动作，名为 `Tick`。`Tick` 动作取由 hour、minute 和 second 组成的时间，并把它增加一秒。
+### States Form a Graph
 
-把这个规范交给模型检查器后，它会按 `Init` 公式中描述的方式赋值，然后探索状态空间。
+A specification's state space is a directed graph whose vertices are states and whose edges are steps:
 
-### 限制状态空间
+- **Standard Clock**: Each state has exactly one successor, forming a linear chain of **86,400 vertices** and **86,399 edges** (*Figure 5*). Single-threaded TLC explores it in **4 seconds** (mostly startup and parsing overhead).
+- **JumpyClock**: Allowing the clock to skip forward to any later time of day (e.g., `10:37:00` to `10:37:02`, or `00:00:00` to `23:59:59`) leaves the vertex count unchanged at **86,400**, but explodes the edge count from **86,399** to **3,732,436,800** (*Figure 6*). Even with 8 worker threads, TLC takes **40 minutes** to finish.
 
-时钟天然有有限的状态空间，而两个计数器的例子在没有上限时状态空间是无限的。如果给时钟加上日期变量并且不设上限，它也会变成无限状态空间，模型检查器会永远运行下去。与此相对，只有 hh:mm:ss 部分时，一天的秒数是有限的，因此只有 86400 个可能的唯一状态，每一秒对应一个。如果加上日期，只需告诉 TLC 在探索了一定天数后停止即可。
+`JumpyClock` replaces the deterministic `IF` logic with existential quantification (`\E`) over valid future `(hour, minute, second)` triples, and TLC exhaustively branches on every satisfying choice. Real distributed-system specs routinely span billions or trillions of states and can run for days.
 
-### 状态构成图
+### Writing Properties
 
-两个计数器的例子中，状态空间构成一张图：顶点是状态，边是步骤。
+For the two-counters example, we can state one safety invariant (all counters remain non-negative) and one liveness property (all counters eventually reach `Limit` and stay there):
 
-简单的时钟规范的初始状态是 hour=0、minute=0、second=0。该状态只有一个后继状态：hour=0、minute=0、second=1，其余每个状态也都只有一个后继。这样形成的图是一条简单的链，顶点数为 86400，边数为 86399。
-
-*图 5：时钟的状态图是一条链，因为每个状态只有一个后继（原文 Fig 5）。*
-
-在单个工作线程下，TLC 用 4 秒找出全部 86400 个唯一状态；作者说，这其中大部分时间是 TLC 启动、解析等开销。
-
-作者随后构造了时钟的一个变体 JumpyClock：它允许时钟显示在任意长的时间内停顿，于是时钟看起来会"跳"。在 JumpyClock 中，合法的一步可以是从 10:37:00 跳到 10:37:02，甚至从 00:00:00 跳到 23:59:59。
-
-这样的图看起来是这样的：
-
-*图 6：JumpyClock 的状态图，状态数相同，但可能的转移多得多（原文 Fig 6）。*
-
-这个简单的改动把边（步骤）数从 86399 增加到了 3,732,436,800，而顶点（状态）数仍是 86400，因为一天的秒数没有变。JumpyClock 在 8 个工作线程下用了 40 分钟才探索完状态空间。作者强调，状态数没有变，但步骤数高出了好几个数量级。
-
-JumpyClock 规范用非确定性的方式选出 hour、minute 和 second 的下一个值，与两个计数器的规范类似。原来的 if 语句被替换为存在量词（`\E`），由它在指定范围内非确定性地选取一个值。TLC 在暴力广度优先搜索中会穷举每一个存在量词的取值。
-
-存在量词的含义可以这样读：存在一个 0 到 23 之间的小时，存在一个 0 到 59 之间的分钟，存在一个 0 到 59 之间的秒，它们组成的时间点在当前状态的时间之后，使得下一状态的 hour、minute 和 second 被设为这些值。
-
-作者指出，大多数分布式系统的规范，其状态空间会达到数十亿甚至数万亿个状态，执行可能要花上好几天。
-
-### 创建性质
-
-对于两个计数器的例子，可以定义如下性质：
-
-- 所有计数器的值都是非负的：安全性（不变式）；
-- 所有计数器的值最终都会到达上限：活性。
-
-原文把它们写成如下形式：
-
-```
+```tla
 AlwaysNonNegative == \A c \in C : counter[c] > -1
 AllAtLimit == \A c \in C : counter[c] = Limit
 EventuallyAllAtLimit == <>[]AllAtLimit
 ```
 
-`AlwaysNonNegative` 声明：对于所有计数器，它们的值都大于 -1。把它告诉 TLC 作为不变式后，TLC 会检查它在每一个可达状态中是否都为真。
+Here `<>` means "eventually" and `[]` means "always." While an invariant is evaluated on each individual state, liveness is evaluated over complete state sequences (**behaviors**, also called **histories** outside TLA+): a single state alone cannot falsify liveness because future transitions might still fulfill it. Whenever TLC finds a state violating an invariant or a behavior violating a temporal property, it halts and prints the **error trace** leading to the failure.
 
-`EventuallyAllAtLimit` 使用"最终"符号 `<>` 和"永远"符号 `[]`，声明：最终，所有计数器都会到达上限，并永远停留在那里。把它告诉 TLC 作为时序算子后，TLC 会确保每一条行为都满足它。
+### Running the Clock Spec in TLA+ Toolbox
 
-活性关系到完整的状态序列，在 TLA+ 中称为**行为**；在 TLA+ 之外，人们也用**历史**（history）来指一条具体的状态序列。不变式则关系到单个状态。我们不能检查某一个状态，然后说它不符合活性约束，因为之后总可能有某个状态序列使它最终满足约束。
+1. Download `Clock.tla` (from the linked GitHub Gist).
+2. In TLA+ Toolbox, open **File -> Open Spec -> Add New Spec** and select `Clock.tla`.
+3. Choose **TLC Model Checker -> New Model** and name the model.
+4. Click the green Run button; TLC explores all 86,400 distinct states.
 
-TLC 在每一步都会检查所有已启用的不变式，一旦某个不变式被违反，就停止执行，并打印出导致该违反的步骤序列，即错误轨迹（error trace）。同样，当 TLC 走到一条行为的末尾，而该行为不满足某个活性约束时，它也会停止并打印错误轨迹。
+To observe an invariant violation, add:
 
-### 在 TLA+ Toolbox 中运行时钟规范
-
-TLA+ Toolbox 是最初的 TLA+ 集成开发环境，可从官网下载安装。运行步骤如下：
-
-1. 下载 Clock.tla（原文给出的是一个 GitHub Gist 文件），保存为 Clock.tla。
-2. 在 Toolbox 中依次选择 File -> Open Spec -> Add New Spec，并选中该文件。
-3. 依次点击 TLC Model Checker -> New Model，为模型起一个名字。
-4. 按下绿色的运行按钮。你会看到它找到全部 86400 个唯一状态。
-
-如果想看不变式被违反时是什么样子，在 Clock.tla 中加入如下定义：
-
-```
+```tla
 SillyInvariant == second /= 30
 ```
 
-在 Model Overview 中展开 Invariants 部分，按名字（SillyInvariant）加入这个不变式，再次点击运行按钮。这次会看到错误：Invariant SillyInvariant is violated。Toolbox 会给出一条包含 31 个状态的错误轨迹，它导向 second 的值到达 30 的情形。
+Register `SillyInvariant` under **Invariants** in Model Overview and re-run. TLC reports `Invariant SillyInvariant is violated` and prints a 31-state error trace reaching `second = 30`. Although many developers find Toolbox clunky, Vanlightly still prefers its error-trace viewer.
 
-作者承认有人讨厌 Toolbox，觉得它很笨重。但它仍是他的主力工具，因为他更喜欢它检查错误轨迹的界面。他接着介绍的是 VS Code 扩展。
+### Running the Clock Spec in VS Code
 
-### 在 VS Code 中运行时钟规范
+Install the VS Code TLA+ extension (`alygin.vscode-tlaplus`) and create a `Clock.cfg` configuration file:
 
-安装 TLA+ 扩展（原文给出的是 VS Code 市场中 alygin.vscode-tlaplus 的链接）。
-
-扩展需要一个 Clock.cfg 文件，内容如下：
-
-```
-\* CONSTANTS 
+```tla
+\* CONSTANTS
 
 INIT Init
 NEXT Next
@@ -219,45 +140,24 @@ NEXT Next
 \* Uncomment the previous line and add invariant names
 ```
 
-然后在 Clock.tla 文件中右键，选择 *Check Model with TLC*，它同样会找到全部 86400 个唯一状态。
+Right-click inside `Clock.tla` and select *Check Model with TLC*. Adding `SillyInvariant` under `INVARIANT` in `Clock.cfg` reproduces the exact same violation, with a smoother editing experience and a built-in debugger.
 
-要测试一个不变式，同样加入前面的 SillyInvariant，并在配置文件中把它加为不变式：
+### When to Use TLA+
 
-```
-INVARIANT
-SillyInvariant
-```
+Vanlightly uses TLA+ when designing distributed systems, designing changes to existing distributed systems, or reverse-engineering poorly documented distributed systems. He notes it also extends well beyond low-level protocols—to microservice coordination, business workflows, or security models (e.g., checking whether a malicious user can interleave order and cancellation actions to obtain free goods or duplicate refunds).
 
-再次运行 TLC，会看到与 Toolbox 中相同的不变式违反。
+Conversely, he would skip TLA+ for a straightforward CRUD application backed by a database. The sweet spot is high-risk systems whose complexity stems from concurrency among multiple participants—a point captured well by Markus Kuppe's talk *"Weeks of debugging can save you hours of TLA+."*
 
-作者认为 VS Code 的优点是它的使用体验比 Toolbox 更好，而且还提供一个调试器。
+### Further Reading
 
-### 何时使用 TLA+
+Vanlightly started with Leslie Lamport's YouTube TLA+ video course, then practiced while reading (and re-reading) *Specifying Systems*—spending roughly two weeks of evenings on his first non-trivial spec. He recommends Hillel Wayne's LearnTLA site as an approachable engineer-friendly starting point, Wayne's blog for fairness and liveness, and the welcoming TLA+ Google Group.
 
-作者在以下场景使用 TLA+：设计分布式系统；设计对现有分布式系统的修改；以及试图理解一个缺乏良好设计文档的分布式系统。
+## Changing How You Think, Write, and Talk About Systems
 
-他还设想可以用它来设计和验证微服务之间的协调，或设计安全模型。例如，网络上的黑客或其他恶意参与者，是否能通过执行一连串下单、取消等操作，来钻电商系统的空子，从而白拿商品或获得虚假退款。作者说这个例子是他临时编的，但要点是：TLA+ 可以表示几乎任何抽象，并不局限于应用或协议的逻辑，也可以用来建模业务流程。
+As part of designing Apache Kafka's KIP-966, Vanlightly reverse-engineered Kafka's replication protocol into TLA+. Without a complete prose specification, he worked primarily from source code plus scattered KIPs, then layered on the proposed changes. Because the protocol had evolved organically over a decade, the resulting spec was the largest and most complex he had ever written.
 
-不过，它不是适用于所有项目的工具。如果他要实现的是一个构建在数据库之上的普通应用，他大概不会去用 TLA+。如果一个项目的复杂性来自多个参与者之间的某种并发，而且风险很高，那么作者认为 TLA+ 既能显著提高生产力，也能在日后省下大量痛苦。Markus Kuppe 的视频《Weeks of debugging can save you hours of TLA+》是关于这一点的好材料。
+Yet the most valuable artifact from the exercise turned out to be the prose protocol specification he wished had existed at the start. Because the TLA+ model was organized around explicit properties (such as *Leader Candidate Completeness* and *Replication Quorum Superset*), the English design document anchored every rule and mechanism directly to the safety properties it supports (*Figure 7 in the original post maps the dependency graph of Kafka's replication safety properties*).
 
-### 延伸阅读
+Every property exists for a concrete reason: violating it breaks a promise the system makes to its users. Just as design patterns gave software engineering a shared vocabulary for code structure, explicit **properties** give teams a shared vocabulary to justify design decisions and guard against regressions over time—especially vital in open-source projects or high-turnover teams where tribal knowledge erodes.
 
-不同的人学习方式不同。作者最初从 YouTube 上的 TLA+ 视频课程开始，然后一边练习一边逐步阅读（并反复重读）《Specifying Systems》一书。他的第一个非平凡规范用了大约两周的晚上才写成。之后，他发现 Hillel Wayne 的博客对理解公平性（fairness）和活性等进阶话题非常有用。最后，TLA+ 的 Google 群组非常活跃、欢迎新人，提问总能得到帮助。
-
-作者认为一个很好的起点是 Hillel Wayne 的 LearnTLA 网站，内容面向工程师，非常易懂。
-
-## 改变你思考、写作与讨论系统的方式
-
-作者最近把 Apache Kafka 的复制协议逆向工程成了一份 TLA+ 规范，作为 KIP-966 设计过程的一部分。困难在于：没有任何一份完整的散文式描述可以依循。他主要依据代码本身，辅以若干分散的设计文档（KIP），再在此基础上加入他们提议的改动。由于这个协议十多年来有机地演化，很难把它抽象成一个整洁的模型。最终的成果是他写过的最大、最复杂的规范，作者坦言这是他无法把它简化到自己满意程度的结果。
-
-这次练习最有价值的产出，是一份他希望自己在一开始就拥有的散文式协议说明。因为规范高度围绕性质展开，他能用同样的性质来描述协议的设计。这份英文说明反复回指这些性质，例如"Leader Candidate Completeness"性质，或"Replication Quorum Superset"性质。说明中还有一节深入讨论每条重要规则和行为背后的动机，并把它们与这些安全性性质联系起来。
-
-同样的性质也体现在 TLA+ 规范里。原文还给出了上述 Leader Candidate Completeness 性质在 TLA+ 规范中的写法，以及 Kafka 复制协议安全性性质的关系图（原文 Fig 7）。
-
-作者的看法是：每一条性质都有其存在的具体理由，一旦违反，就会破坏系统对外作出的承诺。他定义了一组性质，其中一些属于子协议，但它们各自支撑着更高层次的重要性质。能够用这些性质解释每条局部规则和行为存在的理由，在他看来极大地提高了清晰度。
-
-作者用一个类比来说明：正如设计模式为业界提供了描述常用代码结构和交互方式的术语，性质则给了我们为设计决策辩护、并在长期中指导架构的术语。
-
-作者相信，写形式化规范的经验能带来更好的设计文档、更易懂的代码，以及对"为什么设计的每一部分应当如此工作"这一动机更清晰、更连贯的讨论。以性质和原则为中心，还能为系统提供护栏，使有害的改动不会因意外或草率而逐步引入。在开源项目里，贡献可能来自任何地方，或者在人员流动频繁、基础知识容易流失的项目里，这一点尤为重要。
-
-写形式化规范养成的好习惯，可以迁移到我们思考和讨论整个系统的方式上。除了 TLA+，工程师还有其他工具可用，例如 Alloy 和 P，它们足够简单实用，不需要专门的形式化方法团队，也能用于工程项目中。作者鼓励读者试一试，尝试用性质和原则来思考，看看会把自己带到哪里。
+These mental habits carry far beyond TLA+ itself, and accessible tools like Alloy and P allow practicing engineers to apply property- and principle-driven thinking without needing a dedicated formal-methods group.

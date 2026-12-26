@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "cancellation",
+  "items": {
+    "action:answerReserve": {
+      "version": "sha256:3058a104caa11722",
+      "title": "Warehouse Replies to Hold Request",
+      "description": "Warehouse processes an in-flight hold request: always rejects if the item's reservation window is already closed (REQ-6), otherwise approves the hold or rejects for lack of stock; delivers the reply to the order service only if it matches the current run generation.",
+      "section": "Asynchronous Warehouse Reply"
+    },
+    "action:beginCancel": {
+      "version": "sha256:751561da610405c7",
+      "title": "Accept Buyer Cancellation",
+      "description": "Order service accepts a pending buyer cancellation request and starts cancellation convergence; orders awaiting post-crash takeover bypass this step and enter recovery instead (REQ-12).",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:cancelAnchor": {
+      "version": "sha256:24010829805fccee",
+      "title": "Record Order Cancellation Marker",
+      "description": "Once every item of a cancelling order has a final settlement outcome, writes the order-level cancellation completion marker to the ledger (REQ-11).",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:cancelOutOfStock": {
+      "version": "sha256:751a44fbaa705a7d",
+      "title": "Start Out-of-Stock Cancellation",
+      "description": "After receiving a warehouse out-of-stock rejection, the order service marks the order as cancelling due to lack of stock and begins convergence.",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:cancelRelease": {
+      "version": "sha256:08daa4c660573e9c",
+      "title": "Release Stock and Close Window",
+      "description": "Without waiting for in-flight hold requests to return, directs the warehouse to release stock and close the item's reservation window while clearing local fulfillment state (REQ-6, REQ-10).",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:cancelSettle": {
+      "version": "sha256:97fa6afb31323264",
+      "title": "Record Item as Cancelled",
+      "description": "After confirming that the item's warehouse reservation window is closed, records the item as Cancelled in the ledger (REQ-8, REQ-10).",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:crash": {
+      "version": "sha256:c41d6ad2de698a44",
+      "title": "Order Service Crash and Restart",
+      "description": "Order service exits unexpectedly and restarts: advances the run generation, wipes in-memory fulfillment and cancellation progress, and keeps ledger, warehouse, and in-flight network requests intact (REQ-12).",
+      "section": "Process Crash Environment"
+    },
+    "action:fulfillCommit": {
+      "version": "sha256:6ccf471f7cb3f104",
+      "title": "Confirm Held Stock Deduction",
+      "description": "Confirms stock deduction for an approved active item hold, closing its reservation window and queueing it to record fulfillment (REQ-7).",
+      "section": "Normal Fulfillment"
+    },
+    "action:fulfillSettle": {
+      "version": "sha256:fa00f08c156d557d",
+      "title": "Record Item as Fulfilled",
+      "description": "Records the order item as Fulfilled in the ledger after stock deduction has completed and its reservation window is closed (REQ-8, REQ-10).",
+      "section": "Normal Fulfillment"
+    },
+    "action:placeOrder": {
+      "version": "sha256:1d45b4dd4d154ca4",
+      "title": "Buyer Places Order",
+      "description": "Buyer submits a new order and registers it in the order ledger (REQ-1).",
+      "section": "Buyer Actions"
+    },
+    "action:requestCancel": {
+      "version": "sha256:ecee6bf690557313",
+      "title": "Buyer Requests Cancellation",
+      "description": "Buyer submits a cancellation request for an already registered order.",
+      "section": "Buyer Actions"
+    },
+    "action:sendReserve": {
+      "version": "sha256:a1e50830da3bb933",
+      "title": "Send Stock Hold Request",
+      "description": "Assigns a hold ID for an active order item and dispatches an asynchronous hold request tagged with the current service run generation.",
+      "section": "Normal Fulfillment"
+    },
+    "action:serviceLost": {
+      "version": "sha256:bf273aadd7692c55",
+      "title": "Take Over Order After Restart",
+      "description": "After a process restart, when an order without a cancellation marker has an abandoned unsettled item or an item already marked Cancelled, starts cancellation convergence under ServiceLost (REQ-12).",
+      "section": "Cancellation and Crash Recovery"
+    },
+    "action:startItem": {
+      "version": "sha256:328c64cc438e4ec3",
+      "title": "Register Item for Fulfillment",
+      "description": "Records a new order item in the ledger and queues it for stock reservation; refuses new items once the order is cancelling or awaiting crash-recovery takeover (REQ-9, REQ-13).",
+      "section": "Normal Fulfillment"
+    },
+    "module": {
+      "version": "sha256:3b39ca350cf87329",
+      "title": "Order Cancellation and Crash Recovery Flow",
+      "concern": [
+        "After cancellation or an order-service crash and restart, an item's final outcome could be recorded in the ledger before its stock is released (REQ-10), or a delayed hold request from an exited service instance could still be accepted after stock release and permanently lock inventory (REQ-6)."
+      ]
+    },
+    "participant:buyer": {
+      "version": "sha256:fcb826b3cb9f961d",
+      "title": "Buyer",
+      "description": "Places new orders and submits cancellation requests for existing orders."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Process Crash Environment",
+      "description": "Simulates an unexpected order-service exit and restart that wipes in-memory progress while preserving ledger records, warehouse state, and in-flight network requests."
+    },
+    "participant:network": {
+      "version": "sha256:8468f641c1e9b11b",
+      "title": "Warehouse Message Channel",
+      "description": "Asynchronously delivers warehouse accept or reject replies for in-flight stock hold requests, including late replies from requests sent before a service crash."
+    },
+    "participant:orderService": {
+      "version": "sha256:8abb7a8284ff3bd5",
+      "title": "Order Service",
+      "description": "Drives item registration, stock holds, deductions, and fulfillment settlement, handles buyer and out-of-stock cancellations, and takes over unfinished orders after a crash restart."
+    },
+    "property:noHoldAfterOutcome": {
+      "version": "sha256:7a501762302979bf",
+      "title": "No Active Hold After Settlement",
+      "description": "No order item with a recorded final settlement outcome may still hold active unreleased stock in the warehouse (REQ-10)."
+    },
+    "property:outcomeAfterRelease": {
+      "version": "sha256:1e51ffc4fc1b248c",
+      "title": "Window Closed Before Settlement",
+      "description": "Every order item with a recorded final settlement outcome must already have a closed reservation window in the warehouse, preventing delayed hold requests from re-locking stock (REQ-6, REQ-10)."
+    },
+    "property:safety": {
+      "version": "sha256:b63a9c4e5d399fec",
+      "title": "Inventory Release and Settlement Safety Line",
+      "description": "Simultaneously enforces that settled items retain no active stock holds and always have closed reservation windows (REQ-6, REQ-10)."
+    },
+    "target:witnessBuyerCancel": {
+      "version": "sha256:5082df5dc61ad9e6",
+      "title": "Buyer Cancellation Converged",
+      "description": "After a buyer requests cancellation, stock is released, the item is recorded as Cancelled, and the buyer-initiated cancellation marker is written to the ledger."
+    },
+    "target:witnessCrashBeforeAnchor": {
+      "version": "sha256:69286f27f0269184",
+      "title": "Crash Between Item Cancellation and Order Marker",
+      "description": "Cancellation finishes marking every item as Cancelled, then the order service crashes before writing the order-level cancellation marker, leaving recovery for the next startup (REQ-12)."
+    },
+    "target:witnessFulfilled": {
+      "version": "sha256:37e933ba2c380032",
+      "title": "Normal Item Fulfillment Completed",
+      "description": "An order item completes stock reservation, confirmed deduction, and is recorded as Fulfilled in the ledger."
+    },
+    "target:witnessLateReserveAfterRelease": {
+      "version": "sha256:4f12ef4126e5bb00",
+      "title": "Stale Hold Request Arrives After Release",
+      "description": "A stock hold request emitted by an exited prior service process remains in flight after the item's reservation window has already been closed by release (REQ-6)."
+    },
+    "target:witnessServiceLostCancel": {
+      "version": "sha256:daaa6e014e60c91d",
+      "title": "Post-Crash Takeover Cancellation Completed",
+      "description": "After a crash restart, the order service detects an unfinished order, releases its stock, and drives cancellation to completion (REQ-12)."
+    },
+    "var:awaiting": {
+      "version": "sha256:72e9e5025d8f60c5",
+      "title": "Items Awaiting Warehouse Reply",
+      "description": "Order item and hold ID pairs for which the current service process has sent a hold request and is awaiting a reply."
+    },
+    "var:cancelRequests": {
+      "version": "sha256:aa2943f97fc58857",
+      "title": "Pending Cancellation Requests",
+      "description": "Orders for which buyers have requested cancellation that the order service has not yet accepted (preserved across service crashes)."
+    },
+    "var:cancelling": {
+      "version": "sha256:f52cf43038b36099",
+      "title": "Orders in Active Cancellation",
+      "description": "Orders currently being driven through cancellation by the order service along with their cancellation reason (cleared on process crash)."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Service Run Generation",
+      "description": "Startup generation counter for the order-service process, incremented by 1 on every crash restart."
+    },
+    "var:inflight": {
+      "version": "sha256:7722e36d7c98ff8d",
+      "title": "In-Flight Hold Requests",
+      "description": "Stock reservation requests sent over the network awaiting a warehouse reply, carrying item ID, hold ID, and sender run generation (preserved across service crashes)."
+    },
+    "var:toCommit": {
+      "version": "sha256:4dd54bec9b3fb805",
+      "title": "Holds Ready for Deduction",
+      "description": "Approved item and hold ID pairs waiting inside the current service process for confirmed stock deduction."
+    },
+    "var:toReject": {
+      "version": "sha256:c8c4864eea1c9750",
+      "title": "Out-of-Stock Items Pending Cancel",
+      "description": "Order items rejected by the warehouse for lack of stock, waiting for the order service to start order cancellation (cleared on process crash)."
+    },
+    "var:toReserve": {
+      "version": "sha256:73342ba2703f06d5",
+      "title": "Items Queued for Stock Hold",
+      "description": "Registered order items waiting inside the current service process to send a stock hold request."
+    },
+    "var:toSettle": {
+      "version": "sha256:6f8b19310c374d8c",
+      "title": "Items Ready to Mark Fulfilled",
+      "description": "Order items whose stock deduction has completed and that are waiting to be marked Fulfilled in the ledger."
+    }
+  }
+}

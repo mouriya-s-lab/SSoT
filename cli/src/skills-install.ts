@@ -2,10 +2,15 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeDir } from "./install";
+import { type Locale, defaultLocale } from "./locale";
 import { runSync } from "./proc";
 import { withTempDir } from "./tempdir";
 
 const DEFAULT_ARCHIVE_URL = "https://codeload.github.com/mouriya-s-lab/SSoT/tar.gz/refs/heads/main";
+
+export function skillsDirName(locale: Locale = defaultLocale()): "skills" | "skills-zh" {
+  return locale === "zh" ? "skills-zh" : "skills";
+}
 
 const DOT_HOME_AGENTS: readonly string[] = [
   ".continue",
@@ -95,12 +100,12 @@ function detectAgentSkillDirs(home: string): readonly string[] {
 
 function listSkills(skillsSource: string): readonly string[] {
   if (!existsSync(join(skillsSource, "ssot", "SKILL.md"))) {
-    throw new Error(`ssot 技能源 ${skillsSource} 缺少 ssot/SKILL.md`);
+    throw new Error(`ssot skills source ${skillsSource} is missing ssot/SKILL.md`);
   }
   const names = readdirSync(skillsSource)
     .filter((name) => name.startsWith("ssot") && isDirectory(join(skillsSource, name)) && existsSync(join(skillsSource, name, "SKILL.md")))
     .sort();
-  if (names.length === 0) throw new Error(`ssot 技能源 ${skillsSource} 中未找到任何 ssot* 技能目录`);
+  if (names.length === 0) throw new Error(`no ssot* skill directories found in ${skillsSource}`);
   return names;
 }
 
@@ -140,23 +145,24 @@ function syncFromSource(skillsSource: string): SkillsInstallResult {
 async function readArchive(url: string): Promise<Uint8Array> {
   if (url.startsWith("file://")) return new Uint8Array(readFileSync(fileURLToPath(url)));
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`下载 ${url} 失败：HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`failed to download ${url}: HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
 
-function locateSkillsDir(extractDir: string): string {
-  const direct = join(extractDir, "skills");
+function locateSkillsDir(extractDir: string, dirName: "skills" | "skills-zh"): string {
+  const direct = join(extractDir, dirName);
   if (existsSync(join(direct, "ssot", "SKILL.md"))) return direct;
   for (const entry of readdirSync(extractDir)) {
-    const nested = join(extractDir, entry, "skills");
+    const nested = join(extractDir, entry, dirName);
     if (existsSync(join(nested, "ssot", "SKILL.md"))) return nested;
   }
-  throw new Error("ssot 归档包中未找到 skills/ssot/SKILL.md");
+  throw new Error(`ssot archive is missing ${dirName}/ssot/SKILL.md`);
 }
 
 export async function installGlobalSkills(): Promise<SkillsInstallResult> {
   const localSource = process.env.SSOT_SKILLS_SOURCE?.trim() || "";
   if (localSource !== "") return syncFromSource(localSource);
+  const dirName = skillsDirName(defaultLocale());
   const archiveUrl = process.env.SSOT_ARCHIVE_URL?.trim() || DEFAULT_ARCHIVE_URL;
   return withTempDir("/tmp/ssot-skills-", async (dir) => {
     const archive = join(dir, "archive.tar.gz");
@@ -164,7 +170,7 @@ export async function installGlobalSkills(): Promise<SkillsInstallResult> {
     mkdirSync(extract, { recursive: true });
     writeFileSync(archive, await readArchive(archiveUrl));
     const unpacked = runSync(["tar", "-xzf", archive, "-C", extract]);
-    if (unpacked.code !== 0) throw new Error(`解压 ${archiveUrl} 失败：${unpacked.stderr.toString().trim()}`);
-    return { kind: "discard", value: syncFromSource(locateSkillsDir(extract)) };
+    if (unpacked.code !== 0) throw new Error(`failed to extract ${archiveUrl}: ${unpacked.stderr.toString().trim()}`);
+    return { kind: "discard", value: syncFromSource(locateSkillsDir(extract, dirName)) };
   });
 }

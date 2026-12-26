@@ -1,64 +1,64 @@
-# SSoT CLI 调用约束与诊断归属
+# SSoT CLI Invocation Constraints and Diagnostic Ownership
 
-用法、选项、退出码、临时目录与信号以 `ssot --help` 与 `ssot <cmd> --help` 为准，命令清单见 `ORCH-3`，诊断处置见 `SSOT-5`。
+Authoritative usage, options, exit codes, temporary directories, and signal handling live in `ssot --help` and `ssot <cmd> --help`. See `ORCH-3` for the command summary and `SSOT-5` for diagnostic triage.
 
-## CLI-1 调用约束
+## CLI-1 Invocation Constraints
 
-- **命令入口**：`ssot` 是预编译程序，由零参数 `npx github:mouriya-s-lab/SSoT` 或 `install.sh` 装到 `~/.local/bin/ssot` 并同步全部 19 份全局 skill（`SETUP-1`..`SETUP-3`）。
-- **先查帮助**：首次使用某命令或选项前，先运行 `ssot <cmd> --help`。
-- **被拒即改命令**：参数被拒时以 `2` 退出且不输出诊断；按 `usage error:` 行或 JSON `usage-error` 改命令重跑，不改设计。
-- **git 保护被拒**：打印 `refused:`（`eval` 输出 JSON `kind: "refused"`）并以 `2` 退出时，设计不在 git 工作树内或被 git 忽略；按 `SSOT-0` 取得授权，不改命令重试。
+- **Entry point**: `ssot` is a prebuilt binary installed to `~/.local/bin/ssot` alongside all 19 global skills by the zero-argument `npx github:mouriya-s-lab/SSoT` or `install.sh` installer (`SETUP-1`..`SETUP-3`).
+- **Check help first**: Run `ssot <cmd> --help` before using any command or flag for the first time.
+- **Fix rejected arguments**: Invalid arguments exit `2` with no diagnostics; fix the command per the `usage error:` line or JSON `usage-error` and rerun—never modify the design.
+- **Git-protection refusal**: IF a command prints `refused:` (`eval` emits JSON `kind: "refused"`) and exits `2`, THEN `<design>` is outside a git worktree or is git-ignored; obtain authorization per `SSOT-0` instead of retrying.
 
-## CLI-2 退出码的编排处置
+## CLI-2 Orchestration Handling of Exit Codes
 
-| 情形 | 处置 |
+| Condition | Action |
 |---|---|
-| `check` 或 `status` 退 `3` | 如实报告，可调大 `--deadline` 重跑 |
-| `check` 退 `2` | `usage-error` 或 `--view` 视图 id 不存在；改命令 |
-| `render` 退 `1` | LikeC4 编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy`；`struct.view-size` 走 `READ-6` |
-| `eval` 退 `2` 或 `1` | `2` 改表达式或参数；`1` 先查规格编译或 VDMJ 求值报错 |
-| `explain check` 退 `1` | 有 `missing`/`stale`/`orphaned` 或 `explain.jargon` 违例，派 `ssot:presenter` |
-| `diff` 退 `2` 且列出未提交文件 | 主会话先 `git commit`，再重派 `ssot:presenter`；其余情形由它按 `PRES-4` 处理 |
-| 多 `precisification` 的 `check` | 退出码取各 `precisification` 中最重者，逐个核对结论行与跨分支标注（`READ-4`） |
+| `check` or `status` exits `3` | Report verbatim; optionally rerun with a larger `--deadline` |
+| `check` exits `2` | `usage-error` or unknown `--view` ID; correct the command |
+| `render` exits `1` | LikeC4 compilation or structure rule failure (or empty export); route to `ssot-write-level` / `ssot-write-deploy`; route `struct.view-size` to `READ-6` |
+| `eval` exits `2` or `1` | On `2`, fix expression or flags; on `1`, inspect spec compilation or VDMJ evaluation error |
+| `explain check` exits `1` | `missing`, `stale`, `orphaned`, or `explain.jargon` entries exist; dispatch `ssot:presenter` |
+| `diff` exits `2` listing dirty files | Main session runs `git commit` first, then redispatches `ssot:presenter`; all other cases follow `PRES-4` |
+| Multi-`precisification` `check` | Exit code is the severest across branches; inspect each verdict line and branch tag (`READ-4`) |
 
-## CLI-3 `ssot changes` 精化格定类与影响传播
+## CLI-3 `ssot changes` Refinement Classification and Impact Propagation
 
-`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` 对比 `<rev>` 与当前工作区，将全部变化归入 10 类（11 个英文 `ChangeKind` 枚举）：
+`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` compares `<rev>` against the working tree and classifies every delta into 10 categories (11 English `ChangeKind` values):
 
-| `ChangeKind` | 判定条件 | `affected` 下游影响 |
+| `ChangeKind` | Classification criteria | `affected` downstream impact |
 |---|---|---|
-| `refinement` | `pre_old => pre_new` 且 `pre_old /\ post_new => post_old`；`inv_new => inv_old`；`token` 具体化；新增 `struct` 导出（仅正向成立） | `null`（向后兼容） |
-| `weakening` | 反向精化成立且正向被证伪（`pre` 变严或 `post`/`inv` 变松，契约承诺弱化） | 列出下游 VDM 与 `behavior` |
-| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等 | `null` |
-| `sampled-equivalent` | 双向在 QuickCheck 有限抽样（非空绑定）下均无反例，非完备证明 | `null` |
-| `incomparable` | 双向均找到反例（精化格不可比），或 `value` 求值不等 | 列出下游 VDM 与 `behavior` |
-| `breaking` | 定义类别、参数/返回签名、`state` 结构或 `init` 变化，或移除 `struct` 导出 | 列出下游 VDM 与 `behavior` |
-| `inconclusive` | 不可抽样类型、多态/柯里化函数、显式操作体、只试了一部分候选输入、没有运行或空绑定 | 保守列出下游 VDM 与 `behavior` |
-| `precisification-resolved` | 移除某 `precisification`（设计空间收敛） | `null` |
-| `precisification-added` | 新增某 `precisification`（新增开放候选分支） | `null` |
-| `added` / `removed` | 新增或删除模块及导出定义 | `added`: `null`；`removed`: 列出下游 |
+| `refinement` | `pre_old => pre_new` and `pre_old /\ post_new => post_old`; `inv_new => inv_old`; `token` concretized; `struct` export added (forward only) | `null` (backward-compatible) |
+| `weakening` | Reverse refinement holds while forward is refuted (`pre` tightened or `post`/`inv` relaxed) | Lists downstream VDM and `behavior` modules |
+| `equivalent` | Both directions proved, or 0-arg `value` evaluates identically | `null` |
+| `sampled-equivalent` | Both directions pass QuickCheck finite sampling (non-empty bindings) with no counterexample; not a full proof | `null` |
+| `incomparable` | Counterexamples found in both directions, or `value` evaluations differ | Lists downstream VDM and `behavior` modules |
+| `breaking` | Definition kind, parameter/return signature, `state` shape, or `init` changed, or `struct` export removed | Lists downstream VDM and `behavior` modules |
+| `inconclusive` | Unsamplable type, polymorphic/curried function, explicit operation body, partial sampling, not run, or empty bindings | Conservatively lists downstream VDM and `behavior` modules |
+| `precisification-resolved` | A `precisification` branch was removed (design space converged) | `null` |
+| `precisification-added` | A new `precisification` branch was added (new open candidate) | `null` |
+| `added` / `removed` | Module or exported definition added or deleted | `added`: `null`; `removed`: lists downstream |
 
-- **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
-- **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
+- **Evaluation rule & sampling boundary**: `explicit function`s are classified as `post RESULT = <body>`; counterexample search runs only over inputs (`state_before`/`state_after`/`result`/`value`) satisfying both old and new type `inv` predicates.
+- **Scope**: `ssot changes` compares VDM definitions and the `precisification` set only (not LikeC4 or Quint source text); omitting `--precisification`/`--prec` compares every `precisification` present on either side.
 
-## CLI-4 全量诊断归属（69 项）
+## CLI-4 Full Diagnostic Ownership (69 Rules)
 
-触发条件与位置以报错原文为准。需要判断方法的诊断另见 `SSOT-5`、`VDM-7`、`QNT-6` 与 `READ-1.3`。
+Exact triggers and locations are printed in the raw diagnostic message. For judgment criteria, see `SSOT-5`, `VDM-7`, `QNT-6`, and `READ-1.3`.
 
-| 归属 | 诊断 |
+| Owner | Diagnostics |
 |---|---|
-| `ssot-write-level`（部署视图与节点归 `ssot-write-deploy`） | `compile.c4`、`struct.kinds`、`struct.nesting`、`struct.external`、`struct.group`、`struct.code-ref`、`struct.layering`、`struct.views`、`struct.ids`、`struct.vocab-leak` |
-| 用户选定拆分（`READ-6`） | `struct.view-size` |
-| 拥有该模块的 `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`spec.split-record`、`po.failed`、`gen.unmappable`、`gen.names`、`requirement.anchor` |
+| `ssot-write-level` (`ssot-write-deploy` for deployment views/nodes) | `compile.c4`, `struct.kinds`, `struct.nesting`, `struct.external`, `struct.group`, `struct.code-ref`, `struct.layering`, `struct.views`, `struct.ids`, `struct.vocab-leak` |
+| User selects split (`READ-6`) | `struct.view-size` |
+| Owning `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`, `vdm.import-cycle`, `contract.layering`, `contract.body`, `spec.implicit`, `spec.arity`, `spec.illegal-states`, `spec.split-record`, `po.failed`, `gen.unmappable`, `gen.names`, `requirement.anchor` |
 | `ssot-write-theory` | `theory.module` |
-| `ssot-write-contract` | `contract.module`（`#contract` 标在非叶子上归 `ssot-write-level`） |
-| `.gen/structure*` 归 `ssot-write-level`（`index`）；`.gen/contract*` 归 `ssot-write-contract`（`global`） | `gen.stale` |
-| `ssot-write-behavior` | `compile.quint`、`behavior.names`、`behavior.spec`、`behavior.witness`、`behavior.call`、`behavior.assume`、`behavior.init`、`behavior.participant`、`behavior.dead-action`、`behavior.run` |
-| `ssot-write-behavior` | `replay.initial`、`replay.pre`、`replay.post`、`replay.inv`、`replay.frame`、`replay.fn-graph`、`replay.eval`、`replay.incomplete` |
-| `ssot-requirement` | `requirement.format`、`hint.requirement-unallocated`、`hint.requirement-unformalized`；`requirement.allocation`（锚点错归对应写作 skill） |
-| 对应载体的写作 skill（`requirements@*` 归 `ssot-requirement`） | `precisification.name`、`precisification.duplicate-variant`、`precisification.partial-coverage` |
-| 用户 `resolve`，或 `ssot-judge` 重判 | `precisification.cartesian-product` |
-| 先修所列根因 error | `po.blocked` |
-| 调大 `--deadline` 或降采样重跑 | `resource.deadline` |
-| 评审逐条判断，确有问题交对应写作 skill | `behavior.nonlocal-read`、`replay.outcome`、`po.inconclusive`、`gen.function`、`spec.loose`、`spec.loose-incomplete` |
-| 评审逐条判断，确有问题交对应写作 skill | `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`、`hint.unstated-relation`、`hint.unjudged-inv` |
+| `ssot-write-contract` | `contract.module` (`ssot-write-level` when `#contract` tags a non-leaf element) |
+| `.gen/structure*` -> `ssot-write-level` (`index`); `.gen/contract*` -> `ssot-write-contract` (`global`) | `gen.stale` |
+| `ssot-write-behavior` | `compile.quint`, `behavior.names`, `behavior.spec`, `behavior.witness`, `behavior.call`, `behavior.assume`, `behavior.init`, `behavior.participant`, `behavior.dead-action`, `behavior.run` |
+| `ssot-write-behavior` | `replay.initial`, `replay.pre`, `replay.post`, `replay.inv`, `replay.frame`, `replay.fn-graph`, `replay.eval`, `replay.incomplete` |
+| `ssot-requirement` | `requirement.format`, `hint.requirement-unallocated`, `hint.requirement-unformalized`; `requirement.allocation` (bad anchor goes to owning write skill) |
+| Owning carrier write skill (`ssot-requirement` for `requirements@*`) | `precisification.name`, `precisification.duplicate-variant`, `precisification.partial-coverage` |
+| User `resolve`, or `ssot-judge` re-triage | `precisification.cartesian-product` |
+| Fix listed root-cause error first | `po.blocked` |
+| Increase `--deadline` or reduce sampling and rerun | `resource.deadline` |
+| Reviewer evaluates per item; route confirmed defects to owning write skill | `behavior.nonlocal-read`, `replay.outcome`, `po.inconclusive`, `gen.function`, `spec.loose`, `spec.loose-incomplete` |
+| Reviewer evaluates per item; route confirmed defects to owning write skill | `hint.export`, `hint.single-business`, `hint.struct-unread`, `hint.string`, `hint.sampled`, `hint.state-unused`, `hint.no-ext`, `hint.unstated-relation`, `hint.unjudged-inv` |

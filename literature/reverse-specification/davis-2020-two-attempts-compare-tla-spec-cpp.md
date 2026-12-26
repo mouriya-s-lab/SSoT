@@ -1,27 +1,27 @@
-# 用两次案例检验 TLA+ 规范与 C++ 实现是否一致：一次失败，一次成功
+# Two Attempts to Compare a TLA+ Specification with a C++ Implementation: One Failure, One Success
 
-这篇整理自 MongoDB 工程师 A. Jesse Jiryu Davis 于 2020 年 8 月 30 日发表在个人博客上的文章《Two attempts to compare a TLA+ spec with a C++ implementation》（两次尝试比较 TLA+ 规范与 C++ 实现），原文 URL：https://emptysqua.re/blog/extreme-modelling-in-practice/ 。文章摘要写道：MongoDB 团队试了两种方法来检验规范是否与代码相符，一种有效，一种无效；详细结果见 VLDB 2020 的论文。这篇整理能回答几个具体问题：MongoDB 为什么担心 TLA+ 规范与 C++ 实现会分叉；团队为此从哪里找到了测试方法；两个案例各用了什么方法，哪个失败、哪个成功；失败与成功的原因在哪里。
+This note summarizes the blog post *"Two attempts to compare a TLA+ spec with a C++ implementation"* published on August 30, 2020 by MongoDB engineer A. Jesse Jiryu Davis (<https://emptysqua.re/blog/extreme-modelling-in-practice/>). As the post's abstract explains, the MongoDB team tested two approaches for verifying whether code conforms to its specification—one worked, and one did not—with detailed findings published at VLDB 2020. The summary addresses four concrete questions: why MongoDB worried that its TLA+ specifications and C++ implementations would diverge; where the team found candidate conformance-testing methods; which technique each of the two case studies used, and which succeeded or failed; and what explains the contrasting outcomes.
 
-## 背景：规范与实现可能会分叉
+## Background: Specifications and Implementations Can Diverge
 
-MongoDB 用 TLA+ 为服务器（MongoDB Server）和 MongoDB Realm Sync 中使用的一些协议编写形式化规范。规范让作者对这些协议的正确性更有信心，但也带来一个新的不确定性：C++ 实现是否真的符合规范。作者指出，规范和实现都会随时间修改，所以即使两者一开始是一致的，之后仍可能逐渐分叉。
+MongoDB uses TLA+ to write formal specifications for protocols in MongoDB Server and MongoDB Realm Sync. While formal specifications increased the team's confidence in protocol correctness, they introduced a new uncertainty: whether the C++ implementation genuinely conforms to the specification. Because both the specification and the implementation evolve over time, even an initially conforming pair can gradually drift apart.
 
-## 方法来源：eXtreme Modelling
+## Source of the Methods: eXtreme Modelling
 
-作者与同事 Max Hirschhorn、Judah Schvimer 想找一种能持续检验一致性的办法。他们找到 2011 年的论文 *Concurrent Development of Model and Implementation*（arXiv:1111.2826）。该文提出了若干测试方法，作为一种名为 "eXtreme Modelling" 的软件开发过程的组成部分。团队从中选取两种方法，各做了一个案例研究。结果写成论文 *eXtreme Modelling in Practice*，发表于 Very Large Databases 会议（VLDB）。
+Davis and his colleagues Max Hirschhorn and Judah Schvimer sought a way to check specification–implementation conformance continuously. They turned to the 2011 paper *Concurrent Development of Model and Implementation* (arXiv:1111.2826), which proposed several testing techniques as part of a software development methodology called "eXtreme Modelling." The team selected two of these techniques and ran one industrial case study on each, reporting the results in their VLDB 2020 paper *eXtreme Modelling in Practice*.
 
-## 案例一：模型追踪检查（失败）
+## Case Study 1: Model-Based Trace-Checking (Failure)
 
-第一个案例尝试检验 MongoDB Server 是否符合其规范，所用方法是 "model-based trace-checking"（基于模型的轨迹检查）。做法是：在对服务器进行模糊测试（fuzz testing）的同时采集服务器的执行轨迹，然后检查这些轨迹是否为规范所允许的行为。
+The first case study attempted to verify that MongoDB Server conforms to its TLA+ specification using **model-based trace-checking**. The workflow collected execution traces from the server while running fuzz tests against it, then checked whether each recorded trace was permitted by the specification.
 
-这个案例以失败告终。项目投入的工作量超过了它的价值，于是团队取消了它。论文描述了导致失败的三个因素，以及如果重新来过会怎样做。
+This effort ended in failure: the engineering effort required outweighed its value, and the team canceled the project. The VLDB paper documents three factors that caused the failure and outlines what the team would do differently if they tried again.
 
-## 案例二：模型测试用例生成（成功）
+## Case Study 2: Model-Based Test-Case Generation (Success)
 
-第二个案例检验 MongoDB Realm Sync 是否符合其规范，所用方法是 "model-based test-case generation"（基于模型的测试用例生成）。团队枚举规范的全部行为，再为每一个行为生成一个 C++ 单元测试，用来检验实现是否符合该行为。
+The second case study verified that MongoDB Realm Sync conforms to its TLA+ specification using **model-based test-case generation**. The team enumerated all behaviors of the specification and generated a C++ unit test for each behavior to check whether the implementation matched it.
 
-这个项目成功了，对被规范的算法达到了 100% 的分支覆盖率。论文把这一案例与模型追踪检查案例做了比较，并解释了它为什么成功。
+This project succeeded, achieving 100% branch coverage of the specified algorithm. The VLDB paper compares this case study directly against the model-based trace-checking attempt and explains why test-case generation succeeded where trace-checking failed.
 
-## 原文的号召与读者对象
+## Intended Audience and Takeaway
 
-作者邀请读者参加 VLDB 2020 上关于这篇论文的报告与讨论。作者认为，这篇文章对所有为工业软件系统编写规范的工程师都有用：读者可以了解两种实用的测试技术，并能通过作者的经历重复成功的做法、避开失败的做法。
+Davis invited readers to attend the VLDB 2020 presentation and discussion, noting that the paper is aimed at engineers who write formal specifications for industrial software systems: it introduces two practical conformance-testing techniques and uses MongoDB's firsthand experience to help practitioners replicate what worked and avoid what did not.

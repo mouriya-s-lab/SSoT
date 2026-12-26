@@ -20,13 +20,13 @@ export function binDir(): string {
 export const DATA = dataDir();
 export const BIN = binDir();
 export const SETUP_GUIDE = "https://github.com/mouriya-s-lab/SSoT/blob/main/skills/ssot/references/setup.md";
-export const ARTIDECK_GUIDE = "ssot serve 的可视化体验目前依赖 Artideck；ssot 不负责安装 Artideck，请到 Artideck 官网 https://artideck.dev 按说明安装，让 adeck 命令出现在 PATH 上";
+export const ARTIDECK_GUIDE = "ssot serve relies on Artideck for the interactive visual workbench; ssot does not install Artideck — install it from https://artideck.dev so that 'adeck' is on PATH";
 
 export class NotInstalled extends Error {}
 
 export function adeckCommand(): string {
   const found = which("adeck");
-  if (found === null) throw new NotInstalled(`PATH 上没有 adeck（Artideck）。${ARTIDECK_GUIDE}`);
+  if (found === null) throw new NotInstalled(`adeck (Artideck) not found on PATH. ${ARTIDECK_GUIDE}`);
   return found;
 }
 

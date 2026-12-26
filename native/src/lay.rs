@@ -23,7 +23,7 @@ enum Job { Ladder(usize), Trial(usize, usize, Setting) }
 type Trials = Vec<(usize, Result<(f64, Drawing), Trouble>)>;
 
 fn number(value: &Value) -> Result<f64, String> {
-    value.as_f64().ok_or_else(|| format!("不是数字：{value}"))
+    value.as_f64().ok_or_else(|| format!("not a number: {value}"))
 }
 
 fn items(value: &Value) -> &[Value] {
@@ -34,13 +34,13 @@ fn request(asked: &Value, placement: &Placement) -> Result<Request, String> {
     let at: HashMap<&str, R> = placement.boxes.iter().map(|b| (b.id.as_str(), R { x: b.rect.x, y: b.rect.y, w: b.rect.width, h: b.rect.height })).collect();
     let rect = |b: &Value| -> Result<R, String> {
         let id = b["layout"].as_str().unwrap_or("");
-        let r = at.get(id).ok_or_else(|| format!("排版没有布置 {id}"))?;
+        let r = at.get(id).ok_or_else(|| format!("layout did not place {id}"))?;
         if b["size"].is_null() { return Ok(*r); }
         Ok(R { x: r.x + number(&b["shift"][0])?, y: r.y + number(&b["shift"][1])?, w: number(&b["size"][0])?, h: number(&b["size"][1])? })
     };
     let boxes = items(&asked["boxes"]).iter().map(|b| Ok((b["kind"] == "frame", rect(b)?))).collect::<Result<Vec<(bool, R)>, String>>()?;
     let count = boxes.len();
-    let end = |v: &Value| v.as_u64().map(|n| n as usize).filter(|n| *n < count).ok_or_else(|| format!("连线端点无效：{v}"));
+    let end = |v: &Value| v.as_u64().map(|n| n as usize).filter(|n| *n < count).ok_or_else(|| format!("invalid edge endpoint: {v}"));
     Ok(Request {
         headers: items(&asked["headers"]).iter().map(rect).collect::<Result<_, String>>()?,
         pills: vec![],
@@ -80,7 +80,7 @@ fn climbed(candidates: &[Candidate], asked: &Value) -> Value {
             Err(found) => { trouble.get_or_insert_with(|| troubled(candidate, asked, &found)); }
         }
     }
-    trouble.unwrap_or_else(|| failed("没有可用的排版"))
+    trouble.unwrap_or_else(|| failed("no usable layout"))
 }
 
 fn chosen(candidates: &[Candidate], asked: &Value, mut trials: Trials) -> Value {
@@ -88,11 +88,11 @@ fn chosen(candidates: &[Candidate], asked: &Value, mut trials: Trials) -> Value 
     let of = |n: usize| &candidates[n % candidates.len()];
     let best = trials.iter().filter_map(|(n, result)| result.as_ref().ok().map(|(cost, drawing)| (cost, *n, drawing))).min_by(|a, b| a.0.total_cmp(b.0));
     if let Some((_, n, drawing)) = best { return seated(of(n), drawing); }
-    trials.iter().find_map(|(n, result)| result.as_ref().err().map(|found| troubled(of(*n), asked, found))).unwrap_or_else(|| failed("没有可用的排版"))
+    trials.iter().find_map(|(n, result)| result.as_ref().err().map(|found| troubled(of(*n), asked, found))).unwrap_or_else(|| failed("no usable layout"))
 }
 
 pub fn lay(asked: &str, answer: &(impl Fn(usize, Value) + Sync)) {
-    let asked: Vec<Value> = serde_json::from_str(asked).expect("排版请求读不出来");
+    let asked: Vec<Value> = serde_json::from_str(asked).expect("failed to parse layout request");
     let search = Search::default();
     let graphs: Vec<&[Value]> = asked.iter().map(|a| items(&a["graphs"])).collect();
     let views: Vec<Result<Vec<Candidate>, String>> = ranked_many(&graphs, &search).into_iter().zip(&asked).map(|(ranked, asked)| {

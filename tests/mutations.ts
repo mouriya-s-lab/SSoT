@@ -33,7 +33,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "baseline",
     expect: "-",
-    description: "未改动的夹具设计通过",
+    description: "unmodified fixture design passes",
     edits: [],
     regen: false,
     expectPass: true,
@@ -41,42 +41,42 @@ export const mutations: readonly Mutation[] = [
   {
     id: "compile-c4",
     expect: "compile.c4",
-    description: "LikeC4 语法错误：关系目标不存在",
+    description: "LikeC4 syntax error: relation target does not exist",
     edits: [{ file: C4, find: "api -> ledger '记下订单金额'", replace: "api -> nowhere '记下订单金额'" }],
     regen: false,
   },
   {
     id: "compile-vdm",
     expect: "compile.vdm",
-    description: "VDM 类型错误：post 引用了未定义的名字",
+    description: "VDM type error: post references undefined identifier",
     edits: [{ file: LEDGER, find: "post entries = entries~ munion {o |-> amount};", replace: "post entries = entries~ munion {o |-> amountX};" }],
     regen: true,
   },
   {
     id: "compile-quint",
     expect: "compile.quint",
-    description: "Quint 类型错误：Call 载荷少了字段",
+    description: "Quint type error: Call payload missing field",
     edits: [{ file: FLOW, find: "L::record({ o: o, amount: amt })", replace: "L::record({ o: o })" }],
     regen: false,
   },
   {
     id: "struct-kinds",
     expect: "struct.kinds",
-    description: "specification 声明了约定外的元素种类 database",
+    description: "specification declares unsupported element kind database",
     edits: [{ file: C4, find: "  tag contract\n", replace: "  element database\n  tag contract\n" }],
     regen: true,
   },
   {
     id: "struct-kinds-relation",
     expect: "struct.kinds",
-    description: "关系带种类",
+    description: "relation specifies a relationship kind",
     edits: [{ file: C4, find: "  tag contract\n", replace: "  relationship invokes\n  tag contract\n" }, { file: C4, find: "user -> shop.api '下单'", replace: "user -[invokes]-> shop.api '下单'" }],
     regen: true,
   },
   {
     id: "struct-nesting",
     expect: "struct.nesting",
-    description: "container 嵌在 container 里",
+    description: "container nested inside container",
     edits: [
       {
         file: C4,
@@ -90,28 +90,28 @@ export const mutations: readonly Mutation[] = [
   {
     id: "compile-c4-parent-dep",
     expect: "compile.c4",
-    description: "父元素依赖自己的子元素：LikeC4 原生拒绝（父不依赖子由编译器保证，不另写规则）",
+    description: "parent depends on its own child: rejected natively by LikeC4",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额'\n    this -> ledger '读取账本'" }],
     regen: true,
   },
   {
     id: "struct-layering",
     expect: "struct.layering",
-    description: "actor 不得带业务标签",
+    description: "actor must not carry #business tag",
     edits: [{ file: C4, find: "  user = actor 'User'", replace: "  user = actor 'User' { #business }" }],
     regen: true,
   },
   {
     id: "struct-views-missing",
     expect: "struct.views",
-    description: "有子元素的 shop 没有 view of",
+    description: "element shop with children has no view of",
     edits: [{ file: C4, find: "  view shopLayer of shop {\n    include *\n  }", replace: "" }],
     regen: true,
   },
   {
     id: "struct-views-grandchild",
     expect: "struct.views",
-    description: "逐层视图展开到孙辈元素",
+    description: "level view expands grandchild elements",
     edits: [
       { file: C4, find: "      style { shape storage }\n", replace: "      style { shape storage }\n      journal = component 'Journal'\n" },
       { file: C4, find: "  view shopLayer of shop {\n    include *\n  }", replace: "  view shopLayer of shop {\n    include *\n    include shop.ledger.*\n  }\n  view ledgerLayer of shop.ledger {\n    include *\n  }" },
@@ -121,14 +121,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-views-dynamic",
     expect: "struct.views",
-    description: "动态视图（时序）不允许出现在 LikeC4",
+    description: "dynamic view is disallowed in LikeC4",
     edits: [{ file: C4, find: "  view index {", replace: "  dynamic view ordering {\n    user -> shop.api '下单'\n  }\n  view index {" }],
     regen: true,
   },
   {
     id: "struct-ids",
     expect: "struct.ids",
-    description: "承载契约的元素 id 含下划线",
+    description: "#contract element id contains underscore",
     edits: [
       { file: C4, find: "ledger = container 'Ledger'", replace: "led_ger = container 'Ledger'" },
       { file: C4, find: "api -> ledger '记下订单金额'", replace: "api -> led_ger '记下订单金额'" },
@@ -139,14 +139,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "vocab-slots",
     expect: "struct.vocab-leak",
-    description: "metadata 里写了 VDM 操作名",
+    description: "metadata leaks VDM operation names",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        ops 'record, close'\n      }\n    }" }],
     regen: true,
   },
   {
     id: "vocab-group-label",
     expect: "-",
-    description: "元素与关系的分组名称可以包含 VDM 状态名与字段名",
+    description: "element and relation group metadata may contain VDM state/field names",
     edits: [
       { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
       { file: C4, find: "group 'Applications'", replace: "group 'Ledger entries'" },
@@ -159,7 +159,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "vocab-slots-tag",
     expect: "struct.vocab-leak",
-    description: "标签名是 VDM 类型名",
+    description: "tag name collides with VDM type name",
     edits: [
       { file: C4, find: "  tag business\n", replace: "  tag business\n  tag Reply\n" },
       { file: C4, find: "      #business #contract", replace: "      #business #contract #Reply" },
@@ -169,14 +169,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "contract-module-missing",
     expect: "contract.module",
-    description: "#contract 元素没有契约文件",
+    description: "#contract element missing contract file",
     edits: [{ file: C4, find: "  user = actor 'User'", replace: "  user = actor 'User'\n  audit = system 'Audit' {\n    #contract\n  }" }],
     regen: false,
   },
   {
     id: "contract-module-name",
     expect: "contract.module",
-    description: "模块名与元素路径映射不一致",
+    description: "contract module name mismatches element FQN mapping",
     edits: [
       { file: API, find: "module shop_api", replace: "module ShopApi" },
       { file: API, find: "end shop_api", replace: "end ShopApi" },
@@ -186,14 +186,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "contract-module-orphan",
     expect: "contract.module",
-    description: "契约文件没有对应的 #contract 元素",
+    description: "contract file has no matching #contract element",
     edits: [{ file: "contract/shop.audit.vdmsl", find: null, replace: "module shop_audit\nexports all\ndefinitions\ntypes\n  Entry = token;\nend shop_audit\n" }],
     regen: false,
   },
   {
     id: "gen-unmappable",
     expect: "gen.unmappable",
-    description: "导出操作的参数类型是 real，Quint 不能表示",
+    description: "exported operation parameter uses real, unmappable to Quint",
     edits: [
       { file: API, find: "    place : OrderId * nat ==> Reply", replace: "    place : OrderId * real ==> Reply" },
       { file: API, find: "  place(o : OrderId, amount : nat) r : Reply", replace: "  place(o : OrderId, amount : real) r : Reply" },
@@ -203,7 +203,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-names-pattern",
     expect: "gen.names",
-    description: "导出操作的形参不是标识符",
+    description: "exported operation parameter is not an identifier",
     edits: [
       { file: API, find: "    place : OrderId * nat ==> Reply", replace: "    place : OrderId * nat ==> Reply;\n    cancel : OrderId ==> Reply" },
       { file: API, find: "  post true;\n", replace: "  post true;\n\n  cancel : OrderId ==> Reply\n  cancel(-) == return <Rejected>;\n" },
@@ -213,7 +213,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-names-quint",
     expect: "gen.names",
-    description: "导出类型名与生成的 Quint 变体构造器重名（生成的 Quint 被 Quint 拒绝）",
+    description: "exported type collides with generated Quint variant constructor",
     edits: [
       { file: API, find: "  types struct Reply", replace: "  types struct Reply; struct Reply_Accepted" },
       { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  Reply = <Accepted> | <Rejected>;\n  Reply_Accepted :: n : nat;" },
@@ -223,28 +223,28 @@ export const mutations: readonly Mutation[] = [
   {
     id: "gen-fresh",
     expect: "gen.stale",
-    description: ".gen/contract.qnt 被手改",
+    description: ".gen/contract.qnt was hand-edited",
     edits: [{ file: ".gen/contract.qnt", find: "module contract {", replace: "// 手改\nmodule contract {" }],
     regen: false,
   },
   {
     id: "gen-fresh-upstream",
     expect: "gen.stale",
-    description: "VDM 改名后没有重新生成：.gen 落后",
+    description: "VDM edited without regenerating .gen",
     edits: [{ file: LEDGER, find: "  Closed = <Closed>;", replace: "  Closed = <Closed> | <AlreadyClosed>;" }],
     regen: false,
   },
   {
     id: "behavior-names",
     expect: "behavior.names",
-    description: "Quint 自定义了与 VDM 操作同名的 action",
+    description: "Quint defines action colliding with VDM operation name",
     edits: [{ file: FLOW, find: "  action doClose(o: str): bool = all {", replace: "  action close(o: str): bool = doClose(o)\n\n  action doClose(o: str): bool = all {" }],
     regen: false,
   },
   {
     id: "behavior-names-state",
     expect: "behavior.names",
-    description: "Quint 自定义了与 VDM 状态同名的类型",
+    description: "Quint defines type colliding with VDM state name",
     edits: [{ file: FLOW, find: "  var lastCall: Call", replace: "  type Ledger = int\n\n  var lastCall: Call" }],
     regen: false,
     outputIncludes: ["'Ledger'", "shop_ledger"],
@@ -252,7 +252,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call",
     expect: "behavior.call",
-    description: "可运行模块没有 Call 类型的状态变量",
+    description: "runnable module missing Call state variable",
     edits: [
       { file: FLOW, find: "  var lastCall: Call\n", replace: "  var lastCall: str\n" },
       { file: FLOW, find: "    lastCall' = NoCall,", replace: "    lastCall' = \"none\"," },
@@ -267,7 +267,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call-no-safety",
     expect: "behavior.spec",
-    description: "可运行模块没有 val safety",
+    description: "runnable module missing val safety",
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())\n", replace: "" }],
     regen: false,
     outputIncludes: ["safety", SPEC_AT_FLOW],
@@ -276,7 +276,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call-safety-pure",
     expect: "behavior.spec",
-    description: "safety 写成不依赖状态的 pure val",
+    description: "safety written as stateless pure val",
     edits: [{ file: FLOW, find: "  val safety = ledger.closed.subseteq(ledger.entries.keys())", replace: "  pure val safety = true" }],
     regen: false,
     outputIncludes: ["safety", SPEC_AT_FLOW],
@@ -285,7 +285,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call-no-witness",
     expect: "behavior.witness",
-    description: "可运行模块没有覆盖目标：空转的模型也满足 safety，check 失败",
+    description: "runnable module missing reachability witness",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "" }],
     regen: false,
     outputIncludes: ["witness", WITNESS_AT_FLOW],
@@ -294,7 +294,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call-witness-init",
     expect: "behavior.witness",
-    description: "覆盖目标在 init 初态已成立，未经过任何 step：空转的模型不能以此过关",
+    description: "reachability witness already holds at init before any step",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 0" }],
     regen: false,
     outputIncludes: ["witnessBothClosed", "init"],
@@ -302,7 +302,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-call-witness-pure",
     expect: "behavior.witness",
-    description: "覆盖目标写成不依赖状态的 pure val，直接按 behavior.witness 拒绝",
+    description: "reachability witness written as stateless pure val",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  pure val witnessBothClosed = true" }],
     regen: false,
     outputIncludes: ["witnessBothClosed", WITNESS_AT_FLOW],
@@ -311,21 +311,21 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-assume",
     expect: "behavior.assume",
-    description: "行为模块用 assume 写环境假设",
+    description: "behavior module uses assume for environment assumptions",
     edits: [{ file: FLOW, find: "  pure val ORDERS = Set(\"o1\", \"o2\")", replace: "  pure val ORDERS = Set(\"o1\", \"o2\")\n  assume TwoOrders = ORDERS.size() == 2" }],
     regen: false,
   },
   {
     id: "behavior-run",
     expect: "behavior.run",
-    description: "关账不再要求已记账，safety 被违反",
+    description: "closing without recording violates safety",
     edits: [{ file: FLOW, find: "    o.in(ledger.entries.keys()),\n    not(o.in(ledger.closed)),", replace: "    not(o.in(ledger.closed))," }],
     regen: false,
   },
   {
     id: "behavior-participant-missing",
     expect: "behavior.participant",
-    description: "step 里的 doClose 没有写进任何参与者",
+    description: "step action doClose missing from all participant_ sets",
     edits: [{ file: FLOW, find: "Set(\"doRecord\", \"doClose\")", replace: "Set(\"doRecord\")" }],
     regen: false,
     outputIncludes: ["doClose", PARTICIPANT_AT_FLOW],
@@ -334,7 +334,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-participant-shape",
     expect: "behavior.participant",
-    description: "participant_ 声明写成 val 而不是 pure val",
+    description: "participant_ declared as val instead of pure val",
     edits: [{ file: FLOW, find: "  pure val participant_customer = Set(\"doPlace\")", replace: "  pure val participant_customer = Set(\"doPlace\")\n  val participant_audit = Set(\"doPlace\")" }],
     regen: false,
     outputIncludes: ["participant_audit", "pure val", PARTICIPANT_AT_FLOW],
@@ -343,7 +343,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-participant-unknown",
     expect: "behavior.participant",
-    description: "participant_ 里写了 step 没有的动作",
+    description: "participant_ lists action not dispatched by step",
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRefund\")" }],
     regen: false,
     outputIncludes: ["participant_customer", "doRefund", PARTICIPANT_AT_FLOW],
@@ -352,7 +352,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-participant-duplicate",
     expect: "behavior.participant",
-    description: "同一动作写进两个参与者",
+    description: "same action listed in two participant_ sets",
     edits: [{ file: FLOW, find: "Set(\"doPlace\")", replace: "Set(\"doPlace\", \"doRecord\")" }],
     regen: false,
     outputIncludes: ["doRecord", "participant_customer", "participant_accounting", PARTICIPANT_AT_FLOW],
@@ -361,7 +361,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-participant-run-orphan",
     expect: "behavior.participant",
-    description: "epoch_ 没有同名的 participant_",
+    description: "epoch_ has no matching participant_",
     edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val epoch_auditor = placed" }],
     regen: false,
     outputIncludes: ["epoch_auditor", "participant_auditor", PARTICIPANT_AT_FLOW],
@@ -370,7 +370,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "behavior-participant-run",
     expect: "behavior.participant",
-    description: "epoch_ 指向的不是 int 类型的 var",
+    description: "epoch_ does not reference an int var",
     edits: [{ file: FLOW, find: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")", replace: "  pure val participant_accounting = Set(\"doRecord\", \"doClose\")\n  val epoch_accounting = placed" }],
     regen: false,
     outputIncludes: ["epoch_accounting", PARTICIPANT_AT_FLOW],
@@ -379,7 +379,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "compile-quint-rename",
     expect: "compile.quint",
-    description: "VDM 把 close 改名为 seal；Quint 未跟上，按新生成的 contract 编译失败",
+    description: "VDM renames close to seal; Quint fails to compile against regenerated contract",
     edits: [
       { file: LEDGER, find: "    close : OrderId ==> Closed", replace: "    seal : OrderId ==> Closed" },
       { file: LEDGER, find: "  close(o : OrderId) r : Closed", replace: "  seal(o : OrderId) r : Closed" },
@@ -389,21 +389,21 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-pre",
     expect: "replay.pre",
-    description: "Quint 允许同一订单记账两次；违反 VDM record 的 pre（Quint 自己的 safety 不管这件事）",
+    description: "Quint records same order twice, violating VDM record pre",
     edits: [{ file: FLOW, find: "    o.in(placed),\n    not(o.in(ledger.entries.keys())),", replace: "    o.in(placed)," }],
     regen: false,
   },
   {
     id: "replay-post",
     expect: "replay.post",
-    description: "Quint 的关账不更新账本状态；违反 VDM close 的 post",
+    description: "Quint close fails to update ledger state, violating VDM close post",
     edits: [{ file: FLOW, find: "    ledger' = { ...ledger, closed: ledger.closed.union(Set(o)) },", replace: "    ledger' = ledger," }],
     regen: false,
   },
   {
     id: "replay-inv",
     expect: "replay.inv",
-    description: "VDM 给金额加了类型不变式（≤ 2），Quint 仍下 3 元的单",
+    description: "VDM type invariant amount <= 2 violated by Quint placing 3",
     edits: [
       { file: API, find: "  Reply = <Accepted> | <Rejected>;", replace: "  Reply = <Accepted> | <Rejected>;\n  Amount = nat\n  inv a == a <= 2;" },
       { file: API, find: "    place : OrderId * nat ==> Reply", replace: "    place : OrderId * Amount ==> Reply" },
@@ -414,7 +414,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-eval",
     expect: "replay.eval",
-    description: "VDM post 调用了未给出定义的函数，回放求值失败",
+    description: "VDM post calls unspecified function causing replay.eval",
     edits: [
       { file: API, find: "operations\n  place", replace: "functions\n  audited : nat -> bool\n  audited(-) == is not yet specified;\n\noperations\n  place" },
       { file: API, find: "  post true;", replace: "  post audited(amount);" },
@@ -424,14 +424,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-incomplete-witness",
     expect: "behavior.witness",
-    description: "覆盖目标不可达（只有两张订单，却要求三张都关账）：验证不完整，check 失败",
+    description: "unreachable witness (3 closed orders with only 2 orders) fails check",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessThreeClosed = ledger.closed.size() == 3" }],
     regen: false,
   },
   {
     id: "opaque-structure",
     expect: "-",
-    description: "OrderId 改为不透明导出且没有构造入口：在持有者 ledger 里构造再绑定，回放照常通过",
+    description: "opaque OrderId without constructor lowers underlying structure and replays cleanly",
     edits: [{ file: LEDGER, find: "  types struct OrderId", replace: "  types OrderId" }],
     regen: true,
     expectPass: true,
@@ -439,7 +439,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "opaque-constructor",
     expect: "-",
-    description: "OrderId 不透明，ledger 导出构造入口 order(s)：Quint 存入参 {s}，回放在 ledger 里求 order(s)",
+    description: "opaque OrderId with constructor order(s) lowers constructor arguments and replays cleanly",
     edits: [
       { file: LEDGER, find: "  types struct OrderId", replace: "  types OrderId" },
       { file: LEDGER, find: "  operations\n", replace: "  functions order : seq1 of char -> OrderId\n  operations\n" },
@@ -456,7 +456,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "opaque-constructor-pre",
     expect: "replay.pre",
-    description: "构造入口有 pre（id 只能以 o 开头），Quint 给了不合法的代表值 x9：在构造入口处被拒绝",
+    description: "opaque constructor pre rejects invalid argument x9 during replay",
     edits: [
       { file: LEDGER, find: "  types struct OrderId", replace: "  types OrderId" },
       { file: LEDGER, find: "  operations\n", replace: "  functions order : seq1 of char -> OrderId\n  operations\n" },
@@ -472,7 +472,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-outside",
     expect: "struct.vocab-leak",
-    description: "违反在 shop.api→shop.ledger 关系上（shop 内部一层）；顶层视图 index 只含 user 与 shop，不报告",
+    description: "violation inside shopLayer omitted when checking --view index",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        op 'record'\n      }\n    }" }],
     regen: true,
     args: ["--view", "index"],
@@ -481,7 +481,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-inside",
     expect: "struct.vocab-leak",
-    description: "同一违反在 shop 的逐层视图 shopLayer 的视图内，报告",
+    description: "same violation reported when checking --view shopLayer",
     edits: [{ file: C4, find: "    api -> ledger '记下订单金额'", replace: "    api -> ledger '记下订单金额' {\n      metadata {\n        op 'record'\n      }\n    }" }],
     regen: true,
     args: ["--view", "shopLayer"],
@@ -489,14 +489,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "contract-po-failed",
     expect: "po.failed",
-    description: "total function 返回 int 入参而声称 nat：QuickCheck 以负数反驳结果类型 PO",
+    description: "total function returning int as nat refuted by QuickCheck PO",
     edits: [{ file: LEDGER, find: "end shop_ledger", replace: "functions\n  nonnegative : int -> nat\n  nonnegative(x) == x;\nend shop_ledger" }],
     regen: true,
   },
   {
     id: "witness-step-bound-missing",
     expect: "behavior.witness",
-    description: "两张订单各需 place/record/close，三步界限无法到达覆盖目标",
+    description: "3-step bound cannot reach 6-step witness",
     edits: [],
     regen: false,
     args: ["--steps", "3"],
@@ -505,7 +505,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "witness-step-bound",
     expect: "-",
-    description: "同一六步目标以 compiler JSON 中的 pure val maxSteps 字面量覆盖，覆盖界限不再取 --steps 3",
+    description: "pure val maxSteps literal overrides --steps 3 for 6-step witness",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  pure val maxSteps_witnessBothClosed = 12" }],
     regen: false,
     args: ["--steps", "3"],
@@ -515,14 +515,14 @@ export const mutations: readonly Mutation[] = [
   {
     id: "witness-step-bound-expression",
     expect: "behavior.witness",
-    description: "maxSteps 不能是待求值表达式，必须直接是正整数字面量",
+    description: "maxSteps must be a positive integer literal, not an expression",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  pure val maxSteps_witnessBothClosed = 6 + 6" }],
     regen: false,
   },
   {
     id: "scope-no-call-runtime",
     expect: "-",
-    description: "index 中没有生成 Call 的模块，即使目标不可达也完全跳过行为运行",
+    description: "view index with no Call modules skips behavior execution even with unreachable witness",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 3" }],
     regen: false,
     args: ["--view", "index"],
@@ -532,7 +532,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-witness-transitive",
     expect: "behavior.witness",
-    description: "同模块两层 val 引用最终到达 ledger 状态变量，不可达目标在 shopLayer 仍必须搜索",
+    description: "transitively referenced ledger state keeps unreachable witness active in shopLayer",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val observedClosed = ledger.closed\n  val observedCount = observedClosed.size()\n  val witnessBothClosed = observedCount == 3" }],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -541,7 +541,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-witness-match-variant",
     expect: "behavior.witness",
-    description: "只经 match lastCall 的 Call 变体引用 ledger 的不可达目标，在 shopLayer 仍必须搜索",
+    description: "match lastCall Call variant referencing ledger keeps unreachable witness active in shopLayer",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessLedgerCallNever = match lastCall { | shop_ledger(_) => false | _ => false }" }],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -550,7 +550,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-witness-unrelated",
     expect: "-",
-    description: "非空 S 保留 safety 模拟与相关目标，但跳过没有状态或 Call 依赖的不可达目标",
+    description: "non-empty view slice skips unreachable witness with no state or Call dependency",
     edits: [{ file: FLOW, find: "  val witnessBothClosed = ledger.closed.size() == 2", replace: "  val witnessBothClosed = ledger.closed.size() == 2\n  val witnessUnrelated = false" }],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -561,7 +561,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "scope-replay-module",
     expect: "-",
-    description: "index 的 Call 闭包只含独立的 audit，完整模拟后仅回放 audit",
+    description: "view index Call closure containing only audit replays only audit",
     edits: [
       { file: C4, find: "  user = actor 'User'", replace: "  user = actor 'User'\n  audit = system 'Audit' { #contract }" },
       { file: "contract/audit.vdmsl", find: null, replace: "module audit\nexports operations probe : () ==> ()\ndefinitions\noperations\n  probe : () ==> ()\n  probe() == skip;\nend audit\n" },
@@ -580,7 +580,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-nested-record",
     expect: "-",
-    description: "回放值里嵌着一个求值模块没有 import 的记录类型（只 import 了外层类型），仍能求 pre/post",
+    description: "nested unimported record type inside replay value still evaluates pre/post",
     edits: [
       { file: LEDGER, find: "  types struct OrderId", replace: "  types struct OrderId; struct Money; struct Price" },
       { file: LEDGER, find: "  OrderId = token;", replace: "  OrderId = token;\n  Money :: cents : nat;\n  Price :: money : Money;" },
@@ -597,7 +597,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "po-after-sampling",
     expect: "-",
-    description: "inv 采样在递归 measure 函数里中途出错后，后续 QuickCheck 不把它当成反例",
+    description: "sampling runtime error inside recursive measure function does not cause false po.failed",
     edits: [
       { file: LEDGER, find: "  types struct OrderId; struct Closed", replace: "  types struct OrderId; struct Closed; struct Name; struct Item; struct Names\n  functions less : Name * Name -> bool" },
       {

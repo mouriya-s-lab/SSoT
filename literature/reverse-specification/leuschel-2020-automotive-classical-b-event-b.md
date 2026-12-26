@@ -1,69 +1,69 @@
-# 用 Classical B 与 Event-B 建模并验证汽车控制系统：探索动画、VisB 可视化与参考迹回放
+# Modelling and Validating an Automotive System in Classical B and Event-B: Exploratory Animation, VisB Visualization, and Reference Trace Replay
 
-> 作者：Michael Leuschel, Mareike Mutz & Michelle Werth（兼及起落架姊妹篇：Dominik Hansen, Lukas Ladenberger, Harald Wiegard, Jens Bendisposto & Michael Leuschel）
-> 出处：*Rigorous State-Based Methods (ABZ 2020)*, LNCS 12071, pp. 335–350, Springer, 2020, DOI: 10.1007/978-3-030-48077-6_27（PMC Open Access 全文 `PMC7242061`；兼及起落架案例 ABZ 2014 LNCS 8477, pp. 66–79 及 STTT 扩展期刊版 Vol. 19, No. 2, pp. 187–203, 2017, DOI: 10.1007/s10009-015-0395-9）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Michael Leuschel, Mareike Mutz & Michelle Werth (with companion Landing Gear case study: Dominik Hansen, Lukas Ladenberger, Harald Wiegard, Jens Bendisposto & Michael Leuschel)
+> Source: *Rigorous State-Based Methods (ABZ 2020)*, LNCS 12071, pp. 335–350, Springer, 2020, DOI: 10.1007/978-3-030-48077-6_27 (PMC Open Access full text `PMC7242061`; companion Landing Gear study: ABZ 2014, LNCS 8477, pp. 66–79, and extended journal version in *STTT*, Vol. 19, No. 2, pp. 187–203, 2017, DOI: 10.1007/s10009-015-0395-9)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-本文精读整理自德国杜塞尔多夫大学 Michael Leuschel 团队发表于 ABZ 2020 的汽车控制系统形式化案例论文（依据 PMC 公开全文核对），并结合同团队早先完成的飞机起落架（Landing Gear System, ABZ 2014 / STTT 2017）验证实践。面对梅赛德斯-奔驰（Frank Houdek）与乌尔姆大学（Alexander Raschke）发布的真实工业级汽车规格——自适应车外照明系统（ELS）与车速/自适应巡航控制系统（SCS），论文系统回答了存量工程规格后置形式化的五个实操问题：为何不一开始就写 Event-B 精化证明，而应分“探索 → 综合 → 穷尽证明”三阶段先用 Classical B 组装再用 Rodin 证明；如何针对同一套时间模型做“迹回放版本 vs 有限状态模型检验版本”的可插拔替换；如何仅花约 1 小时复用原规格里的 SVG 图构建 **VisB** 交互式可视化参考原型并靠肉眼抓出真实缺陷；动画、模型检验与参考迹回放如何联手在奔驰官方多版存量规格中揪出 6 类实质漏洞；以及配套起落架案例发展出的相对死锁检验、控制器确定性检验与约束模型检验如何补足证明之前的验证缺口。
+This reading note synthesizes the ABZ 2020 automotive formalization case study by Michael Leuschel's group at Heinrich-Heine-Universität Düsseldorf (verified against the PMC open-access full text), paired with the same group's earlier aerospace Landing Gear System validation study (ABZ 2014 / STTT 2017). Working from real industrial automotive specifications published by Mercedes-Benz (Frank Houdek) and Ulm University (Alexander Raschke)—the Adaptive Exterior Light System (ELS) and the Speed Control / Adaptive Cruise Control System (SCS)—the paper answers five operational questions in post-hoc formalization of existing engineering specifications: why not start directly with Event-B refinement proofs, but instead progress through three phases ("Exploration → Synthesis → Exhaustive Verification") using Classical B first and Rodin proofs last; how to swap two pluggable time-model implementations ("trace-replay version vs. finite-state model-checking version") behind one interface; how to build an interactive **VisB** visual prototype in ~1 hour by reusing original spec SVG artwork and catch real bugs by eye; how animation, model checking, and reference trace replay jointly uncovered six substantive defect classes across multiple official Mercedes-Benz specification revisions; and how relative deadlock checking, controller determinism checking, and constraint-based model checking from the companion Landing Gear study close validation gaps prior to proof.
 
-## 一、存量工业规格背景与建模范围裁剪
+## 1. Existing Industrial Specification Context and Scope Slicing
 
-ABZ 2020 案例研究来源于梅赛德斯-奔驰研发部门提供的真实汽车电子工程规格，包含**自适应车外照明系统（Adaptive Exterior Light System, ELS）**与**车速控制/自适应巡航系统（Speed Control System, SCS）**两大部分，并附带了规格图示与多条参考行为验证轨迹（validation traces）。
+The ABZ 2020 case study originates from real automotive electronics engineering specifications supplied by Mercedes-Benz R&D, comprising the **Adaptive Exterior Light System (ELS)** and the **Speed Control System (SCS)**, complete with diagrams and reference validation traces.
 
-受限于时间，Leuschel 团队并未试图一口气把整车全部规格建模完，而是采取务实切片策略：
+Under tight schedule constraints, Leuschel's team did not attempt to model the entire vehicle specification in one pass, adopting pragmatic slicing instead:
 
-- 先建模了 **SCS 巡航控制**的一个核心子集（这一步直接揪出了奔驰原规格多个版本中的实质缺陷并回流促成上游修订）；
-- 随后以 **ELS 转向灯与危险警告灯管理**为主线，系统演示了三阶段方法论与 VisB 可视化工具链——聚焦左右转向执行器（`blinkLeft`、`blinkRight`）如何受拨杆垂直位置（`PitmanArmUpDown`）、危险警告开关（`hazardWarningSwitchOn`）、点火钥匙与发动机状态（`keyState`、`engineOn`）以及闪烁周期/轻拨三闪（tip blinking）实时截止期限的综合驱动。
+- First modeled a core subset of **SCS cruise control**—immediately uncovering substantive flaws across multiple versions of Mercedes-Benz's official specification and feeding them back for upstream fixes;
+- Then used **ELS direction indicators and hazard warning lights** as the main vehicle to demonstrate the three-phase methodology and VisB toolchain—focusing on how left/right blink actuators (`blinkLeft`, `blinkRight`) respond to pitman arm vertical position (`PitmanArmUpDown`), the hazard warning switch (`hazardWarningSwitchOn`), ignition key and engine states (`keyState`, `engineOn`), and real-time deadlines for blink cycles and tip blinking (three-blink brief tap).
 
-在建模抽象度上，底盘电控硬件、传感器采样滤波与物理电路被统一抽象为离散信号变量与毫秒级离散定时事件，把建模火力全部集中在多输入并发交织下的状态一致性与安全不变量上。
+At the chosen abstraction level, chassis electronics, sensor filtering, and physical circuits are uniformly abstracted as discrete signal variables and millisecond-granularity discrete timed events, focusing modeling firepower squarely on state consistency and safety invariants under concurrent multi-input interleavings.
 
-## 二、三阶段混合建模方法：先用 Classical B 探索组装，再转 Event-B 证明
+## 2. Three-Phase Hybrid Modeling: Explore and Compose in Classical B First, Prove in Event-B Last
 
-借鉴团队此前在铁路联锁与 ETCS 信号系统上的工业经验，论文提出了一套反“一步到位写证明”直觉的三阶段方法（图 1）：
+Drawing on prior industrial deployments in railway interlocking and ETCS signaling, the paper proposes a three-phase workflow (Figure 1) that counters the instinct to "write refinement proofs from day one":
 
-1. **阶段一：探索期（Exploratory Phase，Classical B + Git + ProB 动画 + VisB）**
-   - 核心诉求是理解存量规格与领域语义、快速试错并切分功能组件。团队刻意选用表达力更强（支持 `IF-THEN-ELSE` 替换、纯文本易于 Git 协同）的 **Classical B**，配合 **ProB** 单步动画与 **VisB** 可视化探索预期行为与异常现象。作者专门引用 Bryan Cantrill 的名言：“视觉皮层在模式识别上无可匹敌；可视化的价值不仅在于给出答案，更在于激发新问题。”
-   - 本阶段稳定产出五个模块化组件：`Sensors`（传感器状态）、`BlinkLamps`（逻辑闪烁态 `active_blinkers`、`onCycle`、`remaining_blinks` 与执行器）、`PitmanController`（组合传感器与灯控的逻辑控制器）、`GenericTimers`（通用定时截止期管理器）以及 `PitmanController_TIME`（集成实时的完整系统）。
-2. **阶段二：综合期（Synthesis Phase，Classical B 机器包含 + 安全不变量 + ProB 模型检验 + 迹回放）**
-   - 如果一开始就在 Event-B / Rodin 里开发，必须过早拍板一条僵硬的线性精化顺序，一旦想调整组件拼装方式就会极其痛苦。Classical B 的机器包含（machine inclusion）与操作调用机制允许建模者自由尝试不同组合，并逐步补入安全不变量（例如保证逻辑变量 `active_blinkers`/`remaining_blinks` 与物理灯执行器严格一致），用 ProB 模型检验与参考迹回放排查逻辑错漏。
-   - **巧妙的“双计时器插拔”设计**：在 `GenericTimers` 上，团队准备了接口完全一致的两个替换实现——一个保留无界单调递增的绝对时间 `curTime`，专用于**交互仿真与回放奔驰规格自带的带时间戳参考迹（如 Trace 7）**；另一个去掉 `curTime`、始终把剩余截止期重标度到以当前时刻为 `0` 的相对值，从而将状态空间压成有限状态供 **ProB 模型检验**。后者在约 **2.3 秒**内即可穷举完整系统（2,095–2,096 状态、16,472–16,742 迁移）。
-3. **阶段三：穷尽验证期（Exhaustive Verification Phase，转译为 Event-B / Rodin 证明 + LTL 检验）**
-   - 待组件划分完全定型后，再将 Classical B 组合树线性化为 Event-B 的**叠加精化（superposition refinement）**链（以 `BlinkLamps` 为顶层抽象机，逐层叠加 `PitmanController` 与时间管理），把含 `IF-THEN-ELSE` 的操作拆分为多个 `extends` 事件。
-   - 作者诚实记录了转译代价：Event-B 不支持操作调用与多组件同时精化，导致事件数量增多、定时器守卫与动作在多个事件间被迫重复复制（这也正是为何必须把转译推迟到架构稳定的阶段三）。
-   - **等价性与证明收益**：团队先用 ProB 验证三层模型在 Classical B 与 Event-B 下生成的状态数与迁移数**完全一致**（`BlinkLamps`: 31 状态/417 迁移；`PitmanController`: 74/514；`PitmanController_TIME_MC`: 2,096/16,742）。随后在 Rodin 中共产生 **228 条证明义务（PO）**，其中 **204 条自动完成、24 条手动完成、0 条未证**。更重要的是，形式证明发现了两类模型检验未覆盖的隐患：一是子组件在不同调用上下文下可能触发的隐藏不变式缺陷，二是 ProB 模型检验未穷尽覆盖的**良定义性（well-definedness）**保障。最后还补跑了相对死锁与控制器单事件确定性 LTL 检验（捕获了早期转译漏掉事件分支的错误）。
+1. **Phase 1: Exploratory Phase (Classical B + Git + ProB Animation + VisB)**
+   - Focuses on comprehending the existing specification and domain semantics, rapid prototyping, and decomposing functional components. The team deliberately selects **Classical B** for its richer expressiveness (e.g., `IF-THEN-ELSE` substitutions and plain-text Git collaboration), paired with **ProB** single-step animation and **VisB** visualization. The authors cite Bryan Cantrill: *"The visual cortex is unmatched at pattern recognition; visualization does not just give answers, it prompts new questions."*
+   - Produces five stable modular components: `Sensors` (sensor state), `BlinkLamps` (logical blink state `active_blinkers`, `onCycle`, `remaining_blinks`, and actuators), `PitmanController` (logical controller combining sensors and lamps), `GenericTimers` (reusable deadline manager), and `PitmanController_TIME` (full real-time integrated system).
+2. **Phase 2: Synthesis Phase (Classical B Machine Inclusion + Safety Invariants + ProB Model Checking + Trace Replay)**
+   - Starting in Event-B / Rodin forces an early, rigid commitment to a linear refinement order, making later structural reorganization painful. Classical B's machine inclusion and operation calls let modelers freely experiment with compositions, incrementally add safety invariants (e.g., keeping logical variables `active_blinkers`/`remaining_blinks` strictly consistent with physical lamp actuators), and debug logic via ProB model checking and reference trace replay.
+   - **Pluggable dual-timer architecture**: Behind one identical `GenericTimers` interface, the team builds two swappable implementations—one preserving an unbounded monotonically increasing absolute clock `curTime` for **interactive simulation and replaying Mercedes-Benz's timestamped reference traces (e.g., Trace 7)**, and another dropping `curTime` and continuously rescaling remaining deadlines relative to `0`, shrinking the state space into a finite automaton for **ProB model checking**. The finite-state variant exhaustively checks the full system (2,095–2,096 states, 16,472–16,742 transitions) in roughly **2.3 seconds**.
+3. **Phase 3: Exhaustive Verification Phase (Translation to Event-B / Rodin Proof + LTL Checking)**
+   - Once component boundaries stabilize, the Classical B composition tree is linearized into an Event-B **superposition refinement** chain (`BlinkLamps` as the abstract machine, superposing `PitmanController` and timer management), splitting `IF-THEN-ELSE` operations into multiple `extends` events.
+   - The authors candidly document the translation cost: because Event-B lacks operation calls and multi-component refinement, event counts grow and timer guards/actions must be duplicated across events—precisely why translation should wait until Phase 3 when architecture is stable.
+   - **Equivalence and proof payoff**: Using ProB, the team first verifies that all three layers produce **identical state and transition counts** in Classical B and Event-B (`BlinkLamps`: 31 states / 417 transitions; `PitmanController`: 74 / 514; `PitmanController_TIME_MC`: 2,096 / 16,742). Rodin then generates **228 Proof Obligations (POs)**—**204 discharged automatically, 24 interactively, 0 undischarged**. Crucially, formal proof caught two hazard classes missed by model checking: hidden invariant weaknesses in subcomponents invoked under alternative calling contexts, and **well-definedness** guarantees not exhaustively covered by ProB model checking. Finally, relative deadlock and single-event controller determinism LTL checks caught missing event branches introduced during early translation.
 
-## 三、VisB 轻量可视化与参考迹回放：把形式模型变成领域专家可读的参考规格
+## 3. VisB Lightweight Visualization and Reference Trace Replay: Turning Formal Models into Readable Reference Specifications
 
-为了打破形式模型“只有建模者自己看得懂”的壁垒，论文重点评估了 ProB 新插件 **VisB**——它只需要两份极轻量文件：**现成的 SVG 矢量图** + **一份 JSON 胶水文件**（用 B 表达式把模型变量绑定到 SVG 元素的颜色、透明度等属性，并把点击事件绑定到 B 操作）。
+To break the barrier where only formalists can read formal models, the paper evaluates ProB's **VisB** plugin, which requires just two tiny files: **an existing SVG graphic** plus **a JSON glue file** binding SVG attributes (fill color, opacity, etc.) to B expressions and click handlers to B operations.
 
-- **极低构建与复用成本**：团队直接向奔驰案例协调人要来原需求文档里已有的 SVG 配图，稍作拼接并赋予元素助记 ID，仅耗时约 **1 小时** 就跑通了首个可交互车灯可视化原型；由于 VisB 通用于 ProB 支持的全部状态机语言（B、Event-B、Z、TLA+、Alloy），同一份可视化文件无需重写便同时驱动了 Classical B 与 Event-B 两个版本的模型。
-- **靠可视化现场抓虫（图 5）**：在交互演示中，VisB 同步展示执行器亮灭、拨杆/开关传感器以及控制器内部状态 `active_blinkers`。评审者一眼就揪出一个真实建模 bug：危险警告开关已开、控制器内部也正确判定左右转向灯均应激活，但图形上只有右侧转向灯亮起，左侧执行器 `blinkLeft` 却未被置为 100。
-- **官方参考迹（Trace 7）模型内回放**：团队将奔驰原规格中的标准测试场景轨迹直接喂给 ProB + VisB 逐步回放，既验证了形式模型未遗漏关键行为，又把抽象集合论模型转化为可供非形式背景汽车工程师交互审阅的**可执行参考规格**。
+- **Minimal setup and cross-formalism reuse**: The team requested the existing SVG illustrations from the Mercedes-Benz case-study coordinators, combined them with mnemonic element IDs, and had an interactive automotive lighting prototype running in roughly **1 hour**. Because VisB works across every state-based formalism supported by ProB (B, Event-B, Z, TLA+, Alloy), the exact same visualization drove both the Classical B and Event-B models without rewriting.
+- **Spotting a real bug by eye (Figure 5)**: During interactive demonstration, VisB simultaneously rendered lamp actuators, pitman/hazard switches, and internal controller state `active_blinkers`. Reviewers immediately spotted a genuine modeling defect: with the hazard switch active, the controller correctly marked both indicators active, yet only the right lamp illuminated visually—`blinkLeft` had never been set to `100`.
+- **In-model replay of official reference traces (Trace 7)**: Feeding Mercedes-Benz's official test traces into ProB + VisB for step-by-step replay simultaneously confirmed that the model omitted no key behaviors and turned an abstract set-theoretic specification into an **executable reference specification** accessible to automotive engineers without formal-methods training.
 
-## 四、实证成果：在存量官方汽车规格中揪出的六类缺陷
+## 4. Empirical Payoff: Six Defect Classes Found in Official Automotive Specifications
 
-借助模型检验与交互分析，Leuschel 团队在奔驰官方多版存量规格中系统暴露出 **6 类实质性缺陷与歧义**，且严守“不私自脑补修复”的纪律，将具体反例轨迹回传给奔驰原规格作者确认并推动上游修订：
+Through model checking and interactive analysis, Leuschel's group systematically exposed **six substantive defect and ambiguity classes** across multiple official Mercedes-Benz specification revisions—strictly refusing to "silently patch" around them, and instead returning minimal counterexample traces to the specification authors to drive upstream corrections:
 
-1. **并发信号非交换性（`ELS-13`）**：规格规定危险警告激活时忽略或中止轻拨三闪；但当“关闭危险警告”与“触发轻拨三闪”同时到达时，按处理顺序不同会产生“闪烁 3 个周期”或“完全不闪”两种截然不同的结果（发动机启动与轻拨三闪并发亦然）。
-2. **旧版巡航规格（v1.14）目标车速越界**：巡航激活时，规格未限制目标车速下限与上限，模型检验直接从目标车速 0 向下拨杆将其减成非法负值（向上拨杆同理突破上限），击穿类型不变式。
-3. **新版巡航规格（v1.17 `scs-2`）残留激活越界**：即便 v1.17 补了上下界与 20 km/h 最低激活速度，仍规定“无先前设定车速时只要当前车速 ≥ 20 km/h 就按当前车速激活”——模型检验指出当车速超过 200 km/h 时该规则仍允许激活，直接违背目标车速 `1..2000`（0.1 km/h 单位）的安全不变式。
-4. **倒挡高速激活巡航的危险漏洞**：规格包含倒挡状态，但车速变量仅记录非负绝对值 `0..5000`；这意味着倒车超过 20 km/h 时按字面规格竟然允许激活巡航控制并沿历史高目标车速继续倒车加速，极易损毁动力总成。
-5. **自适应巡航车距量程溢出**：若允许跟车时距设为 3 秒且车速达 240 km/h，所需测距超出传感器量程（后续版本通过把最高目标车速封顶在 200 km/h 修复）。
-6. **需求与硬件传感器能力脱节（`els-19` 迎宾/伴我回家照明）**：规格要求每次任意车门打开或关闭都重置近光灯 30 秒倒计时，但硬件接口只提供了一个汇总信号“是否存在任意车门处于打开状态”，根本无法感知多门各自开闭边沿——迫使需求方明确改写为“只要有门开着就持续重置”或“仅在首门开/末门关时重置”。
+1. **Non-commutativity of concurrent signals (`ELS-13`)**: The spec states that active hazard warning ignores or aborts tip blinking; yet when "turn off hazard warning" and "trigger tip blinking" arrive simultaneously, processing order yields two contradictory outcomes ("blink 3 cycles" vs. "no blink at all"), and similarly for simultaneous engine start and tip blinking.
+2. **Out-of-bounds target speed in earlier cruise spec (v1.14)**: While cruise control was active, the spec failed to bound target speed; model checking stepped down from target speed `0` to an illegal negative speed (and similarly exceeded the upper bound when stepping up), violating type invariants.
+3. **Residual activation out-of-bounds in revised spec (v1.17 `scs-2`)**: Even after v1.17 added bounds and a 20 km/h minimum activation speed, it specified that "with no prior set speed, activate at current speed whenever current speed ≥ 20 km/h"—model checking showed activation above 200 km/h violated the `1..2000` (0.1 km/h unit) target-speed safety invariant.
+4. **Hazardous high-speed cruise activation in reverse gear**: The spec modeled reverse gear while storing vehicle speed as an unsigned magnitude `0..5000`; literally interpreted, reversing faster than 20 km/h allowed activating cruise control and accelerating backward toward a stored forward target speed, risking powertrain damage.
+5. **Adaptive cruise following-distance sensor range overflow**: Allowing a 3-second headway at 240 km/h demanded a following distance beyond sensor range (fixed in a later revision by capping maximum target speed at 200 km/h).
+6. **Requirement–sensor capability mismatch (`els-19` ambient/coming-home lighting)**: The spec required resetting a 30-second low-beam timer whenever *any* door opened or closed, yet the hardware interface exposed only an aggregated boolean "is any door currently open," unable to detect individual door edges when another door was already open—forcing stakeholders to rewrite the rule explicitly as "continuously reset while any door is open" or "reset only on first-door-open / last-door-close."
 
-## 五、姊妹篇补强：飞机起落架（Landing Gear）的 ProB 验证工具箱（Hansen / Ladenberger 等 2014/2017）
+## 5. Companion Reinforcement: The ProB Verification Toolbox on the Landing Gear Case Study (Hansen / Ladenberger et al. 2014/2017)
 
-同团队早先对 Safran 飞机起落架工业基准（Event-B + Rodin 7 层叠加精化：舱门/起落架 → 液压电磁阀 → 数字输出互斥 R4 → 传感器互锁 R3 → 含中途手柄反转打断的控制器 R2 → 模拟开关与总电磁阀 R5 → 座舱指示灯与 `anomaly`）的验证实践，进一步补全了这套验证工具链的关键拼图：
+The group's earlier validation of the Safran Aerospace Landing Gear System benchmark (7 Event-B + Rodin superposition refinement layers: doors/gears → hydraulic electro-valves → digital output mutual exclusion R4 → sensor interlocking R3 → controller with mid-sequence handle reversal R2 → analog switch & general electro-valve R5 → cockpit lights & `anomaly`) completes key pieces of this verification toolbox:
 
-- **先检验再证明 + 约束模型检验**：在启动 Rodin 证明前，先用 ProB 常规模型检验与**约束模型检验（constraint-based model checking）**排查单步不变式违背——哪怕反例起点不可达，只要存在满足不变式的状态能一步跳出不变式，就说明 Event-B 归纳证明必然失败，提前省去大量徒劳交互证明。
-- **回放轨迹作为回归测试套件**：利用 ProB 动画把完整收放序列以及“在每一中间位置用反向手柄指令打断序列”的全部关键轨迹保存下来，作为后续每层精化修改的自动化回归测试。
-- **针对嵌入式反应系统的两项专有检验器**：团队专门为起落架案例在 ProB 中开发了**相对死锁检验（relative deadlock checking）**（解决环境事件永远使能导致传统死锁检验失效的问题，专门核验控制器事件集合不被饿死）与**控制器确定性检验（determinism checking）**（核验每个可达状态下恰好只有唯一一个控制器事件使能），同时用带释放算子 `R` 的 LTL 公式（$\Box(t \Rightarrow ((g\ \mathbf{R}\ s) \Rightarrow \Diamond g))$）在每层精化上复验活性需求，并借助 BMotion Studio 将 SVG 图形与 B 观察者分层绑定，按精化层逐级可视化回放反例与正常序列。
+- **Model check before proving + constraint-based model checking**: Prior to launching Rodin proofs, run both standard ProB model checking and **constraint-based model checking** to detect single-step invariant violations—even if the counterexample's starting state is unreachable, any invariant-satisfying state that steps outside the invariant guarantees an Event-B inductive proof will fail, saving substantial wasted interactive proof effort.
+- **Saved traces as regression test suites**: Recording full retraction/extension sequences plus "mid-sequence handle reversal at every intermediate state" via ProB animation creates an automated regression suite run after every refinement edit.
+- **Two dedicated checkers for embedded reactive systems**: Built specifically in ProB for the Landing Gear study—**relative deadlock checking** (solving the problem that always-enabled environment events mask controller deadlocks by verifying that controller events are never starved) and **controller determinism checking** (verifying that exactly one controller event is enabled in every reachable state)—alongside re-checking liveness properties across refinement layers with LTL formulas using the release operator `R` ($\Box(t \Rightarrow ((g\ \mathbf{R}\ s) \Rightarrow \Diamond g))$) and binding SVG graphics to B observers layer by layer in BMotion Studio to replay both nominal sequences and counterexamples visually.
 
-## 六、对事后逆向规范的方法论启示
+## 6. Methodological Takeaways for Post-Hoc Reverse Specification
 
-Leuschel 团队跨越航空起落架与奔驰汽车电控的两代工业实践，为存量系统事后建模与模型内闭环验证示范了极具操作性的范本：
+Across two generations of industrial systems—aerospace landing gear and Mercedes-Benz automotive electronics—Leuschel's group demonstrates an actionable template for post-hoc modeling and in-model validation:
 
-1. **遵循“先动画/检验稳定语义，再做重型证明”的节奏**：事后逆向早期最昂贵的成本是反复推翻结构；先用表达力强、易模块化拼装与文本版本化的建模方式跑通动画、模型检验与参考迹回放，待领域边界与需求争议全部落地后再收紧证明，能避开过早陷入精化顺序与代码复制的泥潭。
-2. **用“参考业务迹回放”把存量运行事实转化为纯模型内验收**：不必依赖脆弱的模型-代码自动 Trace 同步工具，而是把存量工程文档里的关键运行场景、线上故障或中断序列抽象成**模型内可执行参考迹**（配合带时间戳/相对时间双模式切换），作为模型不遗漏关键转移且不发生演进回归的硬回归套件。
-3. **复用既有领域图示做零代码轻量可视化（VisB 范式）**：花极少成本把领域工程师本来就熟悉的架构/面板 SVG 图直接绑定到形式模型变量，不仅能靠人类视觉皮层迅速抓出变量与执行器不一致的隐蔽模型 bug，还能让完全不懂形式逻辑的业务专家直接点击体验并拍板消歧。
-4. **发现存量规格漏洞必须带最小反例回传源头，严禁私自脑补**：面对类似“倒挡激活巡航”“200 km/h 以上激活越界”“传感器能力与需求不匹配”这类存量规格自相矛盾，建模者的职责不是偷偷加条守卫糊弄过去，而是携最小反例轨迹回传原规格拥有者确认修订。
+1. **Follow the "animate/model-check to stabilize semantics first, prove heavily last" cadence**: The highest cost early in reverse specification is repeatedly tearing down structure. Stabilizing domain boundaries and requirements ambiguities using expressive, modular, text-versioned models with animation, model checking, and trace replay avoids premature lock-in to rigid refinement orderings and event duplication.
+2. **Turn legacy runtime facts into in-model acceptance via reference trace replay**: Rather than depending on brittle automated model–code trace synchronization, encode critical operational scenarios, field incidents, and interruption sequences as **executable in-model reference traces** (paired with swappable timestamped vs. relative-time clocks) to serve as a hard regression suite ensuring no key transitions are dropped.
+3. **Reuse existing domain diagrams for zero-code lightweight visualization (the VisB paradigm)**: Binding domain engineers' familiar SVG architecture/panel diagrams to formal model variables at tiny cost both recruits the human visual cortex to catch actuator/state mismatches and lets non-formalists click through scenarios to adjudicate ambiguities directly.
+4. **Return minimal counterexamples upstream when legacy specs contradict themselves—never silently patch**: Confronted with self-contradictions like cruise activation in reverse gear, activation above 200 km/h, or requirement–sensor mismatches, the specifier's duty is to deliver the minimal counterexample trace to the specification owner for authoritative revision, never to paper over it with an undocumented guard.

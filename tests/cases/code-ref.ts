@@ -22,39 +22,39 @@ const MECHANISM_C4 = `specification {
   tag contract
 }
 model {
-  operator = actor 'Operator' { description '触发会话并审核结果的操作者' }
+  operator = actor 'Operator' { description 'Operator who triggers sessions and reviews results' }
   harness = system 'Agent Harness' {
-    description '承载主循环与静态类型门禁的运行时'
+    description 'Runtime hosting the main loop and static type gate'
     worker = container 'Lisp Worker' {
       technology 'SBCL process'
-      description '执行工具脚本并做编译期静态门禁检查'
+      description 'Executes tool scripts and performs compile-time static gate checks'
       gate = component 'Static Type Gate' {
         #contract
-        description '在工具进入主内核前完成静态类型校验'
+        description 'Completes static type checking before tools enter the main kernel'
         metadata {
           codeRef ['src/core/check.lisp', ' src/core/types.lisp ', 'src/core/check.lisp']
         }
       }
     }
   }
-  operator -> harness '提交执行请求'
-  operator -> harness.worker '提交脚本'
-  operator -> harness.worker.gate '校验脚本类型'
+  operator -> harness 'Submits execution request'
+  operator -> harness.worker 'Submits script'
+  operator -> harness.worker.gate 'Checks script types'
 }
 views {
   view index {
-    title 'Harness 上下文'
-    description '机制边界内的参与者与系统'
+    title 'Harness Context'
+    description 'Actors and systems within the mechanism boundary'
     include *
   }
   view harnessView of harness {
-    title 'Harness 容器图'
-    description '运行时内进程边界'
+    title 'Harness Containers'
+    description 'Process boundaries inside the runtime'
     include *
   }
   view workerView of harness.worker {
-    title 'Lisp Worker 组件图'
-    description '工作进程内静态类型门禁'
+    title 'Lisp Worker Components'
+    description 'Static type gate inside the worker process'
     include *
   }
 }
@@ -76,7 +76,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-valid-single",
     expect: "-",
-    description: "container 上声明与 VDM 操作同名的单路径 codeRef 通过且不触发 struct.vocab-leak",
+    description: "single-path codeRef matching a VDM operation name on a container passes without struct.vocab-leak",
     regen: true,
     expectPass: true,
     edits: [
@@ -91,7 +91,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-valid-list",
     expect: "-",
-    description: "container 上声明包含 VDM 类型名与操作名的多路径 codeRef 列表通过",
+    description: "multi-path codeRef list containing VDM type and operation names on a container passes",
     regen: true,
     expectPass: true,
     edits: [
@@ -106,7 +106,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-actor",
     expect: "struct.code-ref",
-    description: "actor 不得声明 metadata codeRef",
+    description: "actor must not declare metadata codeRef",
     regen: true,
     edits: [
       {
@@ -120,7 +120,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-external",
     expect: "struct.code-ref",
-    description: "#external 顶层 system 不得声明 metadata codeRef",
+    description: "#external top-level system must not declare metadata codeRef",
     regen: true,
     edits: [
       {
@@ -134,7 +134,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-empty",
     expect: "struct.code-ref",
-    description: "空字符串或纯空白的 metadata codeRef 报 struct.code-ref error",
+    description: "empty or whitespace-only metadata codeRef reports struct.code-ref error",
     regen: true,
     edits: [
       {
@@ -148,7 +148,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-empty-list-item",
     expect: "struct.code-ref",
-    description: "包含空白项的 metadata codeRef 列表报 struct.code-ref error",
+    description: "metadata codeRef list containing blank item reports struct.code-ref error",
     regen: true,
     edits: [
       {
@@ -162,7 +162,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "struct-code-ref-other-meta-blocked",
     expect: "struct.vocab-leak",
-    description: "非 group 且非 codeRef 的普通元数据出现 VDM 操作名时仍报 struct.vocab-leak",
+    description: "ordinary metadata other than group/codeRef mentioning a VDM operation name still reports struct.vocab-leak",
     regen: true,
     edits: [
       {
@@ -187,7 +187,7 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
       const baseStructure = JSON.parse(readFileSync(join(baseDir, ".gen", "structure.json"), "utf8")) as {
         readonly elements: readonly Record<string, unknown>[];
       };
-      assert.ok(baseStructure.elements.every((el) => !("codeRefs" in el)), "未声明 codeRef 的设计不应输出 codeRefs 字段");
+      assert.ok(baseStructure.elements.every((el) => !("codeRefs" in el)), "design without codeRef must not emit codeRefs field");
       checks += 2;
 
       const mechDir = join(root, "mech-design");
@@ -214,13 +214,13 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
       checks += 3;
 
       const builtZh = await buildSite(join(mechDir, "structure"), "zh");
-      assert.equal(builtZh.kind, "ok", "buildSite(zh) 应成功");
+      assert.equal(builtZh.kind, "ok", "buildSite(zh) should succeed");
       const wbGate = builtZh.workbench.elements["harness.worker.gate"];
       const wbWorker = builtZh.workbench.elements["harness.worker"];
       assert.deepEqual(wbGate?.codeRefs, ["src/core/check.lisp", "src/core/types.lisp"]);
       assert.deepEqual(wbWorker?.codeRefs, []);
       const workerDiagram = builtZh.diagrams.find((d) => d.id === "workerView");
-      assert.ok(workerDiagram?.scene != null, "workerView 应携带 SpatialScene");
+      assert.ok(workerDiagram?.scene != null, "workerView should carry SpatialScene");
       const drawnWorker = sceneDrawing({
         id: workerDiagram.id,
         kind: "view",
@@ -229,17 +229,17 @@ export function verifyCodeRefE2E(): Promise<Verdict> {
         description: workerDiagram.description,
         scene: workerDiagram.scene,
       }, "zh");
-      assert.ok(!JSON.stringify(drawnWorker).includes("src/core/check.lisp") && !serializeSceneSvg({ title: workerDiagram.title, description: workerDiagram.description, scene: workerDiagram.scene }, "zh").includes("src/core/check.lisp"), "C4 逻辑图框体不应平铺 codeRef");
+      assert.ok(!JSON.stringify(drawnWorker).includes("src/core/check.lisp") && !serializeSceneSvg({ title: workerDiagram.title, description: workerDiagram.description, scene: workerDiagram.scene }, "zh").includes("src/core/check.lisp"), "C4 logical diagram boxes must not inline codeRef paths");
       const viewerZh = projectViewer("harness", builtZh.diagrams, { kind: "ok", diagnostics: 0 }, builtZh.workbench, null, (t) => t, "zh");
-      assert.ok(viewerZh.html.includes(jsSingle("代码锚点")), "中文交互页检查器应包含代码锚点标签");
-      assert.ok(viewerZh.html.includes("src/core/check.lisp"), "中文交互页数据应包含 codeRefs");
+      assert.ok(viewerZh.html.includes(jsSingle("代码锚点")), "zh viewer inspector should include 代码锚点 label");
+      assert.ok(viewerZh.html.includes("src/core/check.lisp"), "zh viewer data should include codeRefs");
       checks += 7;
 
       const builtEn = await buildSite(join(mechDir, "structure"), "en");
-      assert.equal(builtEn.kind, "ok", "buildSite(en) 应成功");
+      assert.equal(builtEn.kind, "ok", "buildSite(en) should succeed");
       const viewerEn = projectViewer("harness", builtEn.diagrams, { kind: "ok", diagnostics: 0 }, builtEn.workbench, null, (t) => t, "en");
-      assert.ok(viewerEn.html.includes("Code anchors"), "英文交互页检查器应包含 Code anchors 标签");
-      assert.ok(!viewerEn.html.includes(jsSingle("代码锚点")), "英文交互页不应出现中文标签代码锚点");
+      assert.ok(viewerEn.html.includes("Code anchors"), "en viewer inspector should include Code anchors label");
+      assert.ok(!viewerEn.html.includes(jsSingle("代码锚点")), "en viewer must not include zh 代码锚点 label");
       checks += 3;
 
       const badDir = join(root, "bad-design");

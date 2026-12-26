@@ -77,8 +77,8 @@
         "design/structure/deployment.c4: zones #e2eTrusted, #codeTrusted, #ciphertextOnly and #untrusted (twice)",
         "renders/signedOnly/index.png: clean context view, readable standalone",
         "renders/signedOnly/synapseView.png: clear grouping (Room lifecycle, Client delivery, Encryption material) and business-rule badges, but many long crossing edges",
-        "renders/signedOnly/elementIMView.png and deployed.png: Workers and Main Process repeat labels such as '查询其他服务器的签名公钥', '核验登录凭据' and '存取媒体'",
-        "deployment.c4 homeserverNet '对消息内容只接触密文与公钥' versus REQ-19 'all rooms will be created with encryption disabled'"
+        "renders/signedOnly/elementIMView.png and deployed.png: Workers and Main Process repeat labels such as 'Query signing public keys of other servers', 'Verify login credentials' and 'Store and retrieve media'",
+        "deployment.c4 homeserverNet 'handles only ciphertext and public keys for message content' versus REQ-19 'all rooms will be created with encryption disabled'"
       ]
     },
     "d3HazardAndRestraint": {
@@ -102,7 +102,7 @@
       "evidence": [
         "design/theory/device_trust@everyDevice.vdmsl: '<Default> -> true' versus @signedOnly: '<Default> -> signedByOwner(r, d)'",
         "design/behavior/room_key_sharing@everyDevice.qnt: witnessStrangerReads; @signedOnly: strangersLeftOut and witnessStrangerExcluded",
-        "design/requirements.md REQ-25: '文档未写，待用户确认'; REQ-15: '可选的实验功能，原文注明 Labs features are not finalised'",
+        "design/requirements.md REQ-25: 'undocumented, pending user confirmation'; REQ-15: 'optional experimental feature; original doc notes Labs features are not finalised'",
         "design/requirements.md REQ-17, REQ-18, REQ-19: 'unformalized' with no rationale or open question",
         "design/contract/elementIM.synapse.roomHistory.vdmsl: 'Snapshot contents, layering depth and grace periods stay unspecified'"
       ]
@@ -113,9 +113,9 @@
       "rationale": "The dedicated plain-language layer is absent. There is no design/explain directory, and the gate reports 647 missing entries across the two readings. The zero jargon count therefore only reflects that nothing was written. All 32 Gherkin features are machine-derived. They are faithful, and many embedded rule sentences are good plain English, for example 'recovery material never points at a backup that is gone'. However, they mix Chinese templates with English rules and expose symbol names, type signatures, constructor syntax, raw state dumps and witness identifiers as scenario titles. A product manager could follow the C4 diagrams and the headline comments, but would struggle to use the features or to find the key device-trust decision stated in business terms.",
       "evidence": [
         "gate-report.json explainSummary: fresh 0, missing 647, jargonHits 0; counts.explainFiles 0",
-        "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: '「regards」从 空 更新为 u1 → known=identity=i1，basis=<FirstSeen>，turn=0'",
-        "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: 'mk_Held(mk_device_trust`Known(i, 「FirstSeen」), 0)' appears in a Then step",
-        "gherkin/signedOnly.json, device_trust: scenario titled 'law_restrictionNeedsVerification（law_restrictionNeedsVerification）'",
+        "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: '\"regards\" updates from empty to u1 -> known=identity=i1, basis=<FirstSeen>, turn=0'",
+        "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: 'mk_Held(mk_device_trust`Known(i, \"FirstSeen\"), 0)' appears in a Then step",
+        "gherkin/signedOnly.json, device_trust: scenario titled 'law_restrictionNeedsVerification (law_restrictionNeedsVerification)'",
         "gherkin/signedOnly.json, identity_reset: scenario titled 'witnessResetCompleted' with a Given listing raw variables",
         "Positive: renders/signedOnly/index.png and webAppView.png use short business descriptions and verb labels"
       ]

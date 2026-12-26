@@ -79,24 +79,24 @@ export const verifyCoverSafetyRender = (): Promise<Verdict> =>
     const stage = mkdtempSync("/tmp/ssot-cover-safety-");
     try {
       const broken = await siteOf(stage, "violated", pastLimitDesign(35));
-      ok(broken.kind === "ok", `定向模拟违反 safety 时站点照常构建：${broken.diagnostics.map(format).join("\n")}`);
+      ok(broken.kind === "ok", `site still builds when targeted witness violates safety: ${broken.diagnostics.map(format).join("\n")}`);
       if (broken.kind !== "ok") return;
       const ids = broken.diagrams.map((d) => d.id);
-      ok(ids.includes("trace:flow:violation"), `定向模拟的违例画成 trace:flow:violation：${ids.join(", ")}`);
-      ok(!ids.includes("trace:flow:witnessPastLimit"), `违反 safety 的定向轨迹不算到达覆盖目标：${ids.join(", ")}`);
-      ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `站点诊断含定向模拟的 behavior.run：\n${broken.diagnostics.map(format).join("\n")}`);
+      ok(ids.includes("trace:flow:violation"), `targeted safety violation renders as trace:flow:violation: ${ids.join(", ")}`);
+      ok(!ids.includes("trace:flow:witnessPastLimit"), `unsafe targeted trace does not count as reaching witness: ${ids.join(", ")}`);
+      ok(broken.diagnostics.some((d) => d.severity === "error" && d.rule === "behavior.run" && d.message.includes("witnessPastLimit")), `site diagnostics include targeted behavior.run:\n${broken.diagnostics.map(format).join("\n")}`);
       const wiring = broken.workbench.wirings["flow"];
-      ok(wiring !== undefined && wiring.hasViolation === true && wiring.traces["violation"]?.diagramId === "trace:flow:violation", "协作流程模型把 flow 标为触发红线冲突并关联违规回放");
-      ok(wiring?.safety.some((s) => s.id === "boundDepth" && s.status === "failed" && s.violationDiagramId === "trace:flow:violation") === true, "协作流程页列出被打破的 safety 合取项 boundDepth");
-      ok(ids.includes("wirings") && wiring?.simulated === true, "多方协作流程总览包含已推演且触发红线冲突的 flow");
+      ok(wiring !== undefined && wiring.hasViolation === true && wiring.traces["violation"]?.diagramId === "trace:flow:violation", "wiring marks flow as violated and links violation trace");
+      ok(wiring?.safety.some((s) => s.id === "boundDepth" && s.status === "failed" && s.violationDiagramId === "trace:flow:violation") === true, "wiring lists failed safety conjunct boundDepth");
+      ok(ids.includes("wirings") && wiring?.simulated === true, "wirings overview includes simulated violated flow");
 
       const safe = await siteOf(stage, "safe", pastLimitDesign(50));
-      ok(safe.kind === "ok", `全程满足 safety 时站点照常构建：${safe.diagnostics.map(format).join("\n")}`);
+      ok(safe.kind === "ok", `site builds when safety holds throughout: ${safe.diagnostics.map(format).join("\n")}`);
       if (safe.kind !== "ok") return;
       const safeIds = safe.diagrams.map((d) => d.id);
-      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `全程满足 safety 的定向轨迹画成场景回放：${safeIds.join(", ")}`);
+      ok(safeIds.includes("trace:flow:witnessPastLimit") && !safeIds.includes("trace:flow:violation"), `safe targeted trace renders as witness replay: ${safeIds.join(", ")}`);
       const safeWiring = safe.workbench.wirings["flow"];
-      ok(safeWiring !== undefined && safeWiring.hasViolation === false && safeWiring.safety.every((s) => s.status === "passed"), "全程满足 safety 时协作流程模型标记全部红线规则通过推演");
+      ok(safeWiring !== undefined && safeWiring.hasViolation === false && safeWiring.safety.every((s) => s.status === "passed"), "wiring marks all safety rules passed when safety holds");
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }
@@ -175,7 +175,7 @@ function opaqueItemId(id: string, signature: string, definition: string): Mutati
   return {
     id,
     expect: "-",
-    description: "mkId 没有可执行的显式体：record 的 ItemId 按 nat 生成并回放",
+    description: "mkId has no executable body: record's ItemId lowers as nat and replays",
     regen: true,
     expectPass: true,
     args: ["--samples", "5", "--steps", "3"],
@@ -219,7 +219,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "cover-safety-past-limit",
     expect: "behavior.run",
-    description: "覆盖目标 depth == 40 需要 45 步，途中 depth 36 已违反 safety：定向模拟报 behavior.run，不算到达",
+    description: "witness depth == 40 needs 45 steps while safety breaks at depth 36: targeted simulation reports behavior.run instead of witness reached",
     edits: pastLimitDesign(35),
     regen: true,
     outputIncludes: ["witnessPastLimit", "safety violated", "trace:flow:violation"],
@@ -228,7 +228,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "cover-safety-rare-branch",
     expect: "behavior.run",
-    description: "30 步内的低概率分支违反 safety：随机模拟没采到，定向模拟到达时报 behavior.run，不算到达",
+    description: "low-probability unsafe branch within 30 steps missed by random simulation is caught as behavior.run by targeted simulation",
     edits: rareBranchDesign,
     regen: true,
     outputIncludes: ["witnessRare", "safety violated", "trace:flow:violation"],
@@ -237,7 +237,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "cover-safety-held",
     expect: "-",
-    description: "同一 45 步覆盖目标在全程满足 safety 时照常到达并回放",
+    description: "same 45-step witness reaches and replays when safety holds throughout",
     edits: pastLimitDesign(50),
     regen: true,
     expectPass: true,
@@ -249,7 +249,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-quote-tag-overlap",
     expect: "replay.pre",
-    description: "Tag_B_A 还原为 <B_A>，不能通过 onlyA 的前置条件",
+    description: "Tag_B_A decodes to <B_A> and fails onlyA precondition",
     edits: tagCall("Tag = <A> | <B_A>;", "onlyA", "t = <A>", "A::Tag_B_A"),
     regen: true,
     args: ["--samples", "5", "--steps", "3"],
@@ -257,7 +257,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-ref-tag-overlap",
     expect: "replay.pre",
-    description: "同形记录按成员标签还原为 Foo_Bar 而非 Bar，不能通过 onlyBar 的前置条件",
+    description: "isomorphic records decode by member tag to Foo_Bar rather than Bar and fail onlyBar precondition",
     edits: tagCall("Bar :: n : nat;\n  Foo_Bar :: n : nat;\n  Tag = Bar | Foo_Bar;", "onlyBar", "is_Bar(t)", "A::Tag_Foo_Bar({ n: 1 })"),
     regen: true,
     args: ["--samples", "5", "--steps", "3"],
@@ -265,7 +265,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-frame-readonly",
     expect: "replay.frame",
-    description: "只读操作 isRecorded（ext rd entries）的那一步把 o 记进了 entries；结果取改后的值，post 成立，只有 frame 能拦",
+    description: "read-only isRecorded (ext rd entries) mutates entries with valid postcondition: caught only by replay.frame",
     edits: [
       initial,
       ...isRecordedVdm,
@@ -285,7 +285,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-frame-rd",
     expect: "replay.frame",
-    description: "record 的 ext rd closed 在 Quint 里被改（不变式与 post 仍成立）",
+    description: "record mutates ext rd closed in Quint while inv and post still hold: caught by replay.frame",
     edits: [initial, { file: FLOW, find: "ledger' = { ...ledger, entries: ledger.entries.put(o, amt) },", replace: "ledger' = { entries: ledger.entries.put(o, amt), closed: ledger.closed.union(Set(o)) }," }],
     regen: true,
     outputIncludes: ["shop_ledger`record", "frame condition violated", "closed"],
@@ -294,7 +294,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-behavior-call",
     expect: "behavior.call",
-    description: "自造 action 绕开 Call 改了账本状态（lastCall 为 NoCall）",
+    description: "custom action mutates ledger state with lastCall = NoCall: caught by behavior.call",
     edits: [
       initial,
       {
@@ -312,7 +312,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-alias-pass",
     expect: "-",
-    description: "shop_api 经别名引用 shop_ledger 的 struct、不带 struct 导出的 token 与并类型：Call 载荷、前置条件、后置条件与结局计数都按被别名的类型回放",
+    description: "shop_api references shop_ledger struct, opaque token, and union via aliases: Call payload, pre, post, and outcomes replay",
     edits: aliasDesign,
     regen: true,
     expectPass: true,
@@ -322,7 +322,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-alias-post",
     expect: "replay.post",
-    description: "echo 的结果是并类型别名的另一个变体 Outcome_Err，违反 post r = <Ok>",
+    description: "echo returning union alias variant Outcome_Err violates post r = <Ok>",
     edits: [...aliasDesign, { file: FLOW, find: "result: L::Outcome_Ok", replace: "result: L::Outcome_Err" }],
     regen: true,
     outputIncludes: ["post_echo"],
@@ -331,7 +331,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-alias-pre",
     expect: "replay.pre",
-    description: "echo 的参数是 token 别名的值 \"bad\"，违反 pre t <> mk_token(\"bad\")",
+    description: "echo called with token alias value \"bad\" violates pre t <> mk_token(\"bad\")",
     edits: [...aliasDesign, { file: FLOW, find: "A::echo({ t: t,", replace: "A::echo({ t: \"bad\"," }],
     regen: true,
     outputIncludes: ["pre_echo"],
@@ -340,7 +340,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-alias-indirect-pre",
     expect: "replay.pre",
-    description: "touch 的参数是 struct 别名 Indirect 的记录 { a: 0 }，违反 pre i.a > 0",
+    description: "touch called with struct alias Indirect { a: 0 } violates pre i.a > 0",
     edits: [...aliasDesign, { file: FLOW, find: "i: { a: n }", replace: "i: { a: 0 }" }],
     regen: true,
     outputIncludes: ["pre_touch"],
@@ -349,7 +349,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "replay-outcome",
     expect: "-",
-    description: "place 的结果并类型 Reply 有两个变体，行为只产生 Accepted：Rejected 计 0 并列为未覆盖（info，不令 check 失败）",
+    description: "place union result Reply has two variants and behavior produces only Accepted: Rejected reported as uncovered info",
     edits: [initial],
     regen: true,
     expectPass: true,

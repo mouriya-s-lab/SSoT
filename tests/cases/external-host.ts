@@ -18,84 +18,84 @@ const HOST_C4 = `specification {
   tag contract
 }
 model {
-  operator = actor '操作员' { description '驱动会话的人' }
+  operator = actor 'Operator' { description 'Person driving the session' }
   omomp = system 'omomp' {
-    description '扩展宿主能力的插件集合'
-    extensions = container '插件扩展包' {
-      technology '扩展包'
-      description '把各插件接入每个会话'
-      guards = component '操作守卫' { description '拦截不合规的工具调用' }
+    description 'Plugin collection extending host capabilities'
+    extensions = container 'Plugin Extensions' {
+      technology 'Extension bundle'
+      description 'Wires plugins into each session'
+      guards = component 'Operation Guard' { description 'Blocks non-compliant tool calls' }
     }
-    evalLib = container 'eval 编排库' {
-      technology 'Python 库'
-      description '在 eval 内核里组合子代理调用'
+    evalLib = container 'Eval Orchestration Library' {
+      technology 'Python library'
+      description 'Composes subagent calls inside the eval kernel'
     }
-    records = store '分叉记录' {
-      technology '本机文件'
-      description '每次对话分叉的出发点'
+    records = store 'Fork Records' {
+      technology 'Local file'
+      description 'Starting point for each conversation fork'
     }
-    omomp.extensions -> omomp.records '写入分叉记录'
+    omomp.extensions -> omomp.records 'Writes fork records'
   }
-  omp = system 'omp 宿主' {
+  omp = system 'omp Host' {
     #external
-    description '把插件载入自身进程的代理宿主'
-    main = container 'omp 主进程' {
-      technology 'Bun 进程'
-      description '运行会话并在进程内驱动插件'
-      session = component '会话' { description '推进会话回合' }
-      toolGate = component '工具执行' { description '执行工具调用' }
+    description 'Agent host loading plugins into its own process'
+    main = container 'omp Main Process' {
+      technology 'Bun process'
+      description 'Runs sessions and drives plugins in-process'
+      session = component 'Session' { description 'Advances conversation turns' }
+      toolGate = component 'Tool Execution' { description 'Executes tool calls' }
     }
-    configDir = store '配置目录' {
-      technology '本机文件目录'
-      description '宿主配置与扩展定义'
+    configDir = store 'Config Directory' {
+      technology 'Local file directory'
+      description 'Host configuration and extension definitions'
     }
   }
-  llm = system '模型提供方' {
+  llm = system 'Model Provider' {
     #external
-    description '回应模型请求'
+    description 'Responds to model requests'
   }
 
-  operator -> omp '驱动会话'
-  omp -> omomp '调用插件'
-  omomp -> omp '接入宿主部件'
-  omomp -> llm '请求模型判断'
+  operator -> omp 'Drives session'
+  omp -> omomp 'Invokes plugins'
+  omomp -> omp 'Plugs into host parts'
+  omomp -> llm 'Requests model judgment'
 
-  operator -> omp.main '驱动会话'
-  omp.main -> omomp.extensions '派发会话事件'
-  omomp.evalLib -> omp.main '调用工具'
-  omomp.extensions -> omp.configDir '读取插件设置'
-  omomp.extensions -> llm '请求模型判断'
+  operator -> omp.main 'Drives session'
+  omp.main -> omomp.extensions 'Dispatches session events'
+  omomp.evalLib -> omp.main 'Calls tools'
+  omomp.extensions -> omp.configDir 'Reads plugin settings'
+  omomp.extensions -> llm 'Requests model judgment'
 
-  operator -> omp.main.session '提交输入'
-  omomp.evalLib -> omp.main.toolGate '经宿主调用插件工具'
-  omp.main.session -> omomp.extensions '派发会话事件'
-  omp.main.session -> omp.main.toolGate '转交工具调用'
-  omp.main.toolGate -> omomp.extensions.guards '交出待执行的调用'
+  operator -> omp.main.session 'Submits input'
+  omomp.evalLib -> omp.main.toolGate 'Calls plugin tools via host'
+  omp.main.session -> omomp.extensions 'Dispatches session events'
+  omp.main.session -> omp.main.toolGate 'Forwards tool calls'
+  omp.main.toolGate -> omomp.extensions.guards 'Hands off pending tool calls'
 }
 views {
   view index {
-    title 'omomp 系统上下文'
-    description 'omomp 插入哪个宿主，又调用哪些外部系统'
+    title 'omomp System Context'
+    description 'Which host omomp plugs into and which external systems it calls'
     include *
   }
   view omompView of omomp {
-    title 'omomp 容器图'
-    description 'omomp 的运行单元接入宿主的哪些部件'
+    title 'omomp Containers'
+    description 'Which host parts omomp runtime units plug into'
     include *, omp.main, omp.configDir
   }
   view extensionsView of omomp.extensions {
-    title '插件扩展包组件图'
-    description '各插件接入宿主主进程的哪个组件'
+    title 'Plugin Extensions Components'
+    description 'Which host main-process component each plugin connects to'
     include *, omp.main.toolGate
   }
   view ompView of omp {
-    title 'omp 宿主容器图'
-    description '宿主被插件接入的运行单元与存储'
+    title 'omp Host Containers'
+    description 'Host runtime units and stores extended by plugins'
     include *, omomp.extensions, omomp.evalLib
   }
   view mainView of omp.main {
-    title 'omp 主进程组件图'
-    description '主进程里被插件接入的组件'
+    title 'omp Main Process Components'
+    description 'Main-process components extended by plugins'
     include *, omomp.extensions, omomp.evalLib
   }
 }
@@ -122,7 +122,7 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
       return dir;
     };
     const edited = (find: string, replace: string): string => {
-      assert.equal(HOST_C4.split(find).length, 2, `夹具里应恰有一处 ${find}`);
+      assert.equal(HOST_C4.split(find).length, 2, `fixture should contain exactly one occurrence of ${find}`);
       return HOST_C4.replace(find, () => replace);
     };
     const checked = async (dir: string): Promise<{ readonly code: number; readonly out: string }> => {
@@ -131,10 +131,10 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
     };
     const drawn = async (dir: string, locale: "zh" | "en"): Promise<(id: string) => Drawn> => {
       const site = await buildSite(join(dir, "structure"), locale);
-      assert.equal(site.kind, "ok", `buildSite(${locale}) 应成功`);
+      assert.equal(site.kind, "ok", `buildSite(${locale}) should succeed`);
       return (id) => {
         const d = site.diagrams.find((x) => x.id === id);
-        assert.ok(d?.scene != null, `${id} 应有图`);
+        assert.ok(d?.scene != null, `${id} should have a scene`);
         const scene: SpatialScene = d.scene;
         const page = { title: d.title, description: d.description, scene };
         const drawing = sceneDrawing({ id: d.id, kind: "view", c4Level: d.c4Level ?? null, ...page }, locale);
@@ -154,42 +154,42 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
     try {
       const host = design("host", HOST_C4);
       const pass = await checked(host);
-      ok(pass.code === 0 && !pass.out.includes("/struct."), `带 #external 的宿主展开到容器、存储与组件应通过 check：\n${pass.out}`);
+      ok(pass.code === 0 && !pass.out.includes("/struct."), `#external host expanded to containers, stores, and components should pass check:\n${pass.out}`);
 
       const zh = await drawn(host, "zh");
       const nodesOf = (id: string): readonly string[] => Object.keys(zh(id).nodes);
-      ok(["omomp.extensions", "omomp.evalLib"].every((n) => nodesOf("mainView").includes(n)), `mainView 应显示插件一侧的元素本身：${nodesOf("mainView").join(", ")}`);
-      ok(["omp.main", "omp.configDir"].every((n) => nodesOf("omompView").includes(n)), `omompView 应显示宿主的容器与存储本身：${nodesOf("omompView").join(", ")}`);
+      ok(["omomp.extensions", "omomp.evalLib"].every((n) => nodesOf("mainView").includes(n)), `mainView should show plugin-side elements directly: ${nodesOf("mainView").join(", ")}`);
+      ok(["omp.main", "omp.configDir"].every((n) => nodesOf("omompView").includes(n)), `omompView should show host container and store directly: ${nodesOf("omompView").join(", ")}`);
       for (const id of ["omompView", "extensionsView", "ompView", "mainView"]) {
         const d = zh(id);
         const lifted = d.edges.filter(([a, b]) => [a, b].some((n) => n === "omp" || n === "omomp"));
-        ok(lifted.length === 0, `${id} 的箭头不应落在 omp 或 omomp 顶层框上：${JSON.stringify(lifted)}`);
+        ok(lifted.length === 0, `edges in ${id} must not lift onto top-level omp or omomp boxes: ${JSON.stringify(lifted)}`);
         for (const [n, node] of Object.entries(d.nodes)) {
-          ok(node.external === HOST_PARTS.includes(n), `${id} 中 ${n} 的外部身份应为 ${HOST_PARTS.includes(n)}`);
-          ok(d.exportedExternal[n] === node.external, `${id} 导出图里 ${n} 应${node.external ? "" : "不"}带外部记法`);
+          ok(node.external === HOST_PARTS.includes(n), `external flag of ${n} in ${id} should be ${HOST_PARTS.includes(n)}`);
+          ok(d.exportedExternal[n] === node.external, `exported ${n} in ${id} should ${node.external ? "" : "not "}use external styling`);
         }
       }
       const omomp = zh("omompView");
       ok(
         JSON.stringify([omomp.nodes["omp"], omomp.nodes["omp.main"], omomp.nodes["omp.configDir"]].map((n) => n?.kindLabel)) === JSON.stringify(["外部系统", "外部容器", "外部数据存储"]),
-        `宿主及其部件应标明外部种类：${JSON.stringify(omomp.nodes)}`,
+        `host and its parts should carry zh external kind labels: ${JSON.stringify(omomp.nodes)}`,
       );
-      ok(omomp.nodes["omomp.extensions"]?.kindLabel === "容器" && omomp.nodes["omomp.records"]?.kindLabel === "数据存储", `本设计元素应保持原记法：${JSON.stringify(omomp.nodes)}`);
-      ok(omomp.legend["外部容器"]?.join() === "omp.main" && omomp.legend["外部数据存储"]?.join() === "omp.configDir" && omomp.legend["数据存储"]?.join() === "omomp.records", `图例应分列外部部件与本设计部件：${JSON.stringify(omomp.legend)}`);
-      ok(omomp.exportedLegend.includes("边界 · 外部系统及其部件") && omomp.exportedLegend.includes("边界 · 本视图展开的元素"), "图例应区分外部边界与本设计边界");
+      ok(omomp.nodes["omomp.extensions"]?.kindLabel === "容器" && omomp.nodes["omomp.records"]?.kindLabel === "数据存储", `own design elements should keep native zh kind labels: ${JSON.stringify(omomp.nodes)}`);
+      ok(omomp.legend["外部容器"]?.join() === "omp.main" && omomp.legend["外部数据存储"]?.join() === "omp.configDir" && omomp.legend["数据存储"]?.join() === "omomp.records", `legend should separate external parts from own design parts: ${JSON.stringify(omomp.legend)}`);
+      ok(omomp.exportedLegend.includes("边界 · 外部系统及其部件") && omomp.exportedLegend.includes("边界 · 本视图展开的元素"), "legend should distinguish external boundaries from own design boundaries");
       const cylinder = (svg: string, id: string): string | undefined => new RegExp(`<g[^>]*data-node="${id.replaceAll(".", "\\.")}"[^>]*><path[^>]*fill="([^"]+)"`).exec(svg)?.[1];
       const [outer, own] = [cylinder(omomp.svg, "omp.configDir"), cylinder(omomp.svg, "omomp.records")];
-      ok(outer !== undefined && own !== undefined && outer !== own, `SVG 中外部存储与本设计存储的填充应不同：${outer} / ${own}`);
-      ok(zh("mainView").nodes["omp.main.toolGate"]?.kindLabel === "外部组件", "宿主组件应标为外部组件");
+      ok(outer !== undefined && own !== undefined && outer !== own, `external store and own store should use distinct fills in SVG: ${outer} / ${own}`);
+      ok(zh("mainView").nodes["omp.main.toolGate"]?.kindLabel === "外部组件", "host component should be labeled as external component in zh");
       const en = (await drawn(host, "en"))("omompView");
-      ok(en.nodes["omp.main"]?.kindLabel === "External container" && en.nodes["omp.configDir"]?.kindLabel === "External data store", `英文记法：${JSON.stringify(en.nodes)}`);
+      ok(en.nodes["omp.main"]?.kindLabel === "External container" && en.nodes["omp.configDir"]?.kindLabel === "External data store", `English kind labels: ${JSON.stringify(en.nodes)}`);
 
       for (const [name, find, replace, part] of [
         ["own-lifted", "include *, omp.main, omp.configDir\n", "include *\n", "omp.main"],
-        ["host-lifted", "description '主进程里被插件接入的组件'\n    include *, omomp.extensions, omomp.evalLib", "description '主进程里被插件接入的组件'\n    include *", "omomp.extensions"],
+        ["host-lifted", "description 'Main-process components extended by plugins'\n    include *, omomp.extensions, omomp.evalLib", "description 'Main-process components extended by plugins'\n    include *", "omomp.extensions"],
       ] as const) {
         const lifted = await checked(design(name, edited(find, replace)));
-        ok(lifted.code === 1 && lifted.out.split("\n").some((l) => l.includes("collapses") && l.includes(part)), `只写 include * 使对方部件上提时应报 struct.views 并指明 ${part}：\n${lifted.out}`);
+        ok(lifted.code === 1 && lifted.out.split("\n").some((l) => l.includes("collapses") && l.includes(part)), `include * collapsing cross-boundary parts should report struct.views naming ${part}:\n${lifted.out}`);
       }
 
       for (const [name, find, replace, part, container] of [
@@ -197,17 +197,17 @@ export function verifyExternalHostE2E(): Promise<Verdict> {
         ["own-component", "include *, omomp.extensions, omomp.evalLib\n  }\n  view mainView", "include *, omomp.extensions.guards, omomp.extensions, omomp.evalLib\n  }\n  view mainView", "omomp.extensions.guards", "omomp.extensions"],
       ] as const) {
         const leaked = await checked(design(name, edited(find, replace)));
-        ok(leaked.code === 1 && leaked.out.includes(`shows component ${part} across the host boundary; include its container ${container} `), `容器图列出对方组件时应报 struct.views 并指明容器 ${container}：\n${leaked.out}`);
+        ok(leaked.code === 1 && leaked.out.includes(`shows component ${part} across the host boundary; include its container ${container} `), `container view exposing cross-boundary component should report struct.views naming container ${container}:\n${leaked.out}`);
       }
 
-      const part = "description '运行会话并在进程内驱动插件'";
+      const part = "description 'Runs sessions and drives plugins in-process'";
       const coded = await checked(design("code-ref", edited(part, `${part}\n      metadata { codeRef 'src/main.ts' }`)));
-      ok(coded.code === 1 && coded.out.includes("error [likec4/struct.code-ref] element omp.main "), `宿主部件不能标 codeRef：\n${coded.out}`);
-      const leaf = "description '宿主配置与扩展定义'";
-      const contracted = await checked(design("contract", edited(leaf, `#contract\n      ${leaf}`).replace(`technology '本机文件目录'\n      #contract\n      ${leaf}`, `#contract\n      technology '本机文件目录'\n      ${leaf}`)));
-      ok(contracted.code === 1 && contracted.out.includes("error [likec4/struct.external] element omp.configDir "), `宿主部件不能标 #contract：\n${contracted.out}`);
-      const nested = await checked(design("nested", edited("main = container 'omp 主进程' {", "main = container 'omp 主进程' {\n      #external")));
-      ok(nested.code === 1 && nested.out.includes("error [likec4/struct.external] element omp.main "), `#external 只能标在顶层 system 上：\n${nested.out}`);
+      ok(coded.code === 1 && coded.out.includes("error [likec4/struct.code-ref] element omp.main "), `host parts must not declare codeRef:\n${coded.out}`);
+      const leaf = "description 'Host configuration and extension definitions'";
+      const contracted = await checked(design("contract", edited(leaf, `#contract\n      ${leaf}`).replace(`technology 'Local file directory'\n      #contract\n      ${leaf}`, `#contract\n      technology 'Local file directory'\n      ${leaf}`)));
+      ok(contracted.code === 1 && contracted.out.includes("error [likec4/struct.external] element omp.configDir "), `host parts must not be tagged #contract:\n${contracted.out}`);
+      const nested = await checked(design("nested", edited("main = container 'omp Main Process' {", "main = container 'omp Main Process' {\n      #external")));
+      ok(nested.code === 1 && nested.out.includes("error [likec4/struct.external] element omp.main "), `#external may only be placed on a top-level system:\n${nested.out}`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

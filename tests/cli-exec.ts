@@ -11,7 +11,7 @@ function programFromEnv(): string | null {
   const named = process.env.SSOT_PROGRAM;
   if (named === undefined || named === "") return null;
   const file = resolve(named);
-  if (!executable(file)) throw new Error(`SSOT_PROGRAM 指向的 ${file} 不是可执行文件`);
+  if (!executable(file)) throw new Error(`SSOT_PROGRAM path ${file} is not executable`);
   return file;
 }
 
@@ -48,7 +48,7 @@ export async function runSsot(args: readonly string[], options?: RunSsotOptions)
       ? await running
       : await Promise.race([
           running,
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`ssot ${args[0] ?? ""} 超过 ${options.timeout}ms`)), options.timeout)),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`ssot ${args[0] ?? ""} timed out after ${options.timeout}ms`)), options.timeout)),
         ]);
     return {
       code: captured.value,

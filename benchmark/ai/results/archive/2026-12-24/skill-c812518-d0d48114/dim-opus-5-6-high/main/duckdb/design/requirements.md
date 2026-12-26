@@ -1,4 +1,4 @@
-# DuckDB + DuckLake 需求
+# DuckDB + DuckLake Requirements
 
 - REQ-1 In-process analytical RDBMS monolith with local MVCC transactions, multi-version catalog, single-file checkpoint/WAL recovery, and optional attached lakehouse catalog/object storage.
   - all: structure

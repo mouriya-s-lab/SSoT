@@ -1,31 +1,31 @@
 ---
 name: ssot-verify-theory
-description: "SSoT theory module context-isolated review 任务卡：先审 formalization admission criteria 与 anti-overmodeling，再按清单审源码与诊断并用 ssot eval 实测违反实例与边界值，交付 verdict 发现与逐条 info 判断。先读 ssot 与 ssot-vdm。"
+description: "SSoT theory module context-isolated review card: check admission and anti-overmodeling, audit source/diagnostics, test counterexamples via ssot eval, and report verdicts. Read ssot and ssot-vdm first."
 hide: true
 ---
 
-# ssot-verify-theory：`context-isolated review` 一个 `theory module`
+# ssot-verify-theory: Context-Isolated Review of a Theory Module
 
-`target` 是 `theory module` 名 `T`，评审对象为 `theory/<T>.vdmsl` 及其 `@<precisification>` 文件。
+`target` is `theory module` `T`; review `theory/<T>.vdmsl` and its `@<precisification>` files.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `T`；设计目录路径；`ssot check` 诊断 |
-| Read | 本模块及变体；所 `import` 理论的导出签名；直接 `import T` 的契约中引用 `T` 处（不评那些模块）；附着 `REQ-*` 原文与 `traceability allocation`；诊断 |
-| Write | 无 |
-| Run | `ssot eval <design> <T> '<expr>'`；未给诊断时 `ssot check` |
-| Output | `ssot:reviewer` 交付模板；零发现时另列用 `ssot eval` 核对过的谓词、`law_*` 与显式函数 |
-| Escalate | 整模块不该建：`ssot-judge`，或直接交 `ssot-write-theory` 走 `deletion path`；定义该移回契约或导入方仍留 `fudge factor`：该契约的 `ssot-write-contract`，尚无 `#contract` 时交 `ssot-judge` |
+| Input | `T`; design directory path; `ssot check` diagnostics |
+| Read | `T` and variants; imported theories' exported signatures; call sites in contracts directly importing `T` (do not review them); attached verbatim `REQ-*` and `traceability allocation`; diagnostics |
+| Write | none |
+| Run | `ssot eval <design> <T> '<expr>'`; `ssot check` if diagnostics omitted |
+| Output | `ssot:reviewer` delivery template; on zero findings, list predicates, `law_*`, and explicit functions tested via `ssot eval` |
+| Escalate | Module unneeded: `ssot-judge` or `ssot-write-theory` (`deletion path`); definition belongs in contract or importer keeps `fudge factor`: that contract's `ssot-write-contract` (or `ssot-judge` if no `#contract`) |
 
-## VTHY-1 理论评审检查单
+## VTHY-1 Theory Review Checklist
 
-先按 `VDM-0`..`VDM-5` 通读源码，再核对下表：
+Read source per `VDM-0`..`VDM-5`, then audit against this table:
 
-| 检查项 | 核对要点 |
+| Check Item | Criteria |
 |---|---|
-| 该不该是理论 | 确属跨多模块共用的无状态 `value algebra` 或非平凡可证伪 `law_*`；常规排序、遍历或工具算法判 `blocker`；`single-owner` 身份、状态枚举与单业务定义移回契约（核查 `hint.single-business`） |
-| 约束拆分 | 混在一起的通用保证与业务附加条件已拆开 |
-| 消费者 | 每个展开区分与导出都有真实消费者（其他模块、行为层、系统外调用方，或 `law_*` 与活跃构造）；核查 `hint.export`、`hint.struct-unread` |
-| 约束有效 | 无空洞子句，也无过严封死（核查 `hint.sampled`）；`law_*` 检验有意义的代数关系，前置守卫既不过宽也不过窄 |
-| 违反实例与边界值 | 按 `VDM-6` 对每条 `inv`、`pre`、隐式 `post`、`law_*` 与显式函数实测；`law_*` 另代入边界合法值确认求得 `true` |
-| 变体 | 每个变体是完整文件且只在模糊点不同；只在部分 `precisification` 成立的 `law_*` 只写进对应变体 |
+| Theory admission | Cross-module stateless `value algebra` or nontrivial falsifiable `law_*`; routine sorting, traversal, or utilities → `blocker`; move `single-owner` IDs, status enums, and single-domain definitions to contracts (check `hint.single-business`) |
+| Constraint separation | Universal guarantees and business-specific conditions are separated |
+| Consumers | Every expanded distinction and export has a real consumer (other modules, behavior, external caller, or active `law_*`/constructor); check `hint.export`, `hint.struct-unread` |
+| Constraint effectiveness | No vacuous clauses or over-tight guards blocking valid inputs (check `hint.sampled`); `law_*` tests meaningful algebraic relations with balanced guards |
+| Counterexamples & boundaries | Test every `inv`, `pre`, implicit `post`, `law_*`, and explicit function via `ssot eval` per `VDM-6`; confirm `law_*` evaluates `true` on legal boundaries |
+| Variants | Each `@<precisification>` file is complete and differs only at the vague point; partial-promise `law_*` appear only in matching variants |

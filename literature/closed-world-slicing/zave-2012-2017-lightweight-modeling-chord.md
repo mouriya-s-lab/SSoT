@@ -1,25 +1,25 @@
-# 轻量级建模解剖 Chord：七条原不变量的击穿与标识空间中的正确性重构
+# Lightweight Modeling of Chord: Refuting Seven Original Invariants and Reconstructing Correctness in Identifier Spaces
 
-> 作者：Pamela Zave
-> 出处：*ACM SIGCOMM Computer Communication Review* 42(2), pp. 49–57 (2012), DOI: `10.1145/2185376.2185383`；续作 *Reasoning about Identifier Spaces: How to Make Chord Correct*, *IEEE Transactions on Software Engineering* 43(12), pp. 1144–1156 (2017), DOI: `10.1109/TSE.2017.2655056`（附先导预印本 `arXiv:1502.06461v2` 与公开版本 `arXiv:1610.01140v2`）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Author: Pamela Zave
+> Source: *ACM SIGCOMM Computer Communication Review* 42(2), pp. 49–57 (2012), DOI: `10.1145/2185376.2185383`; sequel: *Reasoning about Identifier Spaces: How to Make Chord Correct*, *IEEE Transactions on Software Engineering* 43(12), pp. 1144–1156 (2017), DOI: `10.1109/TSE.2017.2655056` (with earlier preprint `arXiv:1502.06461v2` and public version `arXiv:1610.01140v2`)
+> Type: Technical reading notes (original copyright belongs to the author/publisher)
 
-本文合并精读 Pamela Zave 围绕经典分布式哈希表（DHT）协议 Chord 的两篇代表作：2012 年发表于 SIGCOMM CCR 的《Using Lightweight Modeling to Understand Chord》，以及 2017 年发表于 IEEE TSE 的《Reasoning about Identifier Spaces: How to Make Chord Correct》（并对照 2015 年预印本 `arXiv:1502.06461v2` 中从 `StableBase` 到 `SufficientPrincipals` 的归纳不变量演化）。
+These notes synthesize Pamela Zave's two landmark papers on the classic Chord distributed hash table (DHT) protocol: *Using Lightweight Modeling to Understand Chord* (SIGCOMM CCR 2012) and *Reasoning about Identifier Spaces: How to Make Chord Correct* (IEEE TSE 2017), tracking the inductive-invariant evolution from `StableBase` in the 2015 preprint (`arXiv:1502.06461v2`) to `SufficientPrincipals` in the final 2017 proof.
 
-Chord 曾凭借“简洁性、可证明的正确性与可证明的性能”成为计算机科学史上引用最高的论文之一，但 Zave 用轻量级关系建模工具 Alloy 对其核心环维护协议（ring-maintenance protocol）进行切片分析后，证明原论文宣称的 7 条不变量无一成立，且所有已发表版本在原始运行假设下均不满足“最终可达性（eventual reachability）”。
+Celebrated as one of the most cited papers in computer science for its "simplicity, provable correctness, and provable performance", Chord had never been formally verified. Using the lightweight relational model finder Alloy on a vertical slice of Chord's ring-maintenance protocol, Zave proved that **not one of the seven invariants claimed in the original Chord papers holds**, and that no published version of Chord satisfies *eventual reachability* under its original operating assumptions.
 
-这两篇论文具体回答了以下几个问题：
-- 面对庞大的 DHT 协议栈，如何只切出环维护核心并在共享态抽象下封闭建模；
-- 为什么原版 Chord 的 7 条不变量会逐一被反例击穿；
-- 为何单节点初始化和直觉拓扑属性无法支撑归纳证明；
-- 如何用仅含两条合取项的极简归纳不变量（`OneLiveSuccessor` 与 `SufficientPrincipals`）重新封闭协议，并完成无界规模手工证明与有限域 Alloy 自动检验的双重闭环。
+Together, the two papers answer four concrete questions:
+- How to slice a full DHT stack down to its ring-maintenance core and close it under a shared-state abstraction;
+- Why every one of original Chord's seven claimed invariants breaks under concrete counterexamples;
+- Why single-node initialization and intuitive topological predicates fail to close an inductive proof;
+- How a two-conjunct minimal inductive invariant (`OneLiveSuccessor` and `SufficientPrincipals`) closes the corrected protocol, uniting bounded automated Alloy verification with an unbounded manual progress proof.
 
-## 一、大刀阔斧的协议切片：剥离 95% 外围，只留环维护核心
+## 1. Aggressive Vertical Slicing: Stripping 95% of the Stack to Keep Ring Maintenance
 
-Chord 协议在完整文献中涵盖键值存储、数据迁移、路由查找（lookup）、用于加速路由的指针表（finger tables）、并发节点加入/离开/失效以及底层 RPC 通信。Zave 的第一步是极其克制的**垂直切片**：
+The full Chord literature covers key-value storage, data migration, lookup routing, finger tables for $O(\log N)$ routing acceleration, concurrent join/leave/fail, and underlying RPC layers. Zave begins with disciplined **vertical slicing**:
 
-- **明确砍掉的外围**：键值存储与数据一致性、查找协议本身以及 finger table 全部剥离出模型。Zave 指出，finger table 只是基于后继列表（successor lists）构建的路由加速优化，其正确性完全依赖于后继列表的正确性；查找逻辑也同理，环维护正确是上层机制成立的唯一前提。
-- **保留的 5% 核心状态**：在 $m$-bit 标识空间（$2^m - 1$ 回绕到 $0$）中，每个存活成员（member / live node）仅维护三个变量：`myIdent`（IP 哈希得到的唯一标识）、`prdc`（前驱指针）以及固定长度为 $r$ 的后继列表 `succList`（表头 `head(succList)` 即第一后继）。由于环形空间没有二元偏序，所有顺序判断都归结为三元谓词 `between(n1, nb, n2)`：
+- **Explicitly cut out**: key-value storage and consistency, the lookup protocol itself, and finger tables. As Zave notes, finger tables are purely a routing optimization built atop successor lists whose correctness depends entirely on successor-list correctness; lookup similarly depends on ring maintenance as its sole prerequisite.
+- **The retained 5% core state**: on an $m$-bit circular identifier space (wrapping $2^m - 1$ back to $0$), each live member maintains just three variables: `myIdent` (unique hashed IP identifier), `prdc` (predecessor pointer), and a fixed-length-$r$ successor list `succList` (whose head `head(succList)` is the first successor). Because a ring has no binary partial order, all ordering reduces to the ternary predicate `between(n1, nb, n2)`:
 
 ```text
 between(n1, nb, n2) ==
@@ -27,85 +27,85 @@ between(n1, nb, n2) ==
   else              (n1 < nb || nb < n2)
 ```
 
-- **以共享态抽象替代底层消息栈**：为避免消息队列交错导致推理失控，Zave 在 2012 与 2017 论文中都将节点间查询抽象为**原子交错的共享全局状态操作**——每个原子步骤由单个节点执行，最多读取另一个节点的状态，且只修改自身状态。在 2017 论文第 III-B 节，她明确给出真实分布式实现维持该抽象的三条守则：
-  1. 查询发出到本地更新完成之间，查询方自身状态视为未定义，不得响应他人对其状态的读取；
-  2. 延迟响应期间须回复临时“response pending”消息，避免被对端超时误判死亡；
-  3. 仅探活（不读状态）的查询可立即回复。
-- **以非确定环境事件与收敛窗封口**：外部环境坍缩为两个非确定扰动——任意节点随时 `join` 或静默 `fail`（停止响应，靠超时实现完美故障检测），辅以核心运行假设：后继列表长度 $r$ 与稳定化频率足够大，使每个成员的 `succList` 中始终至少存在一个存活节点。
+- **Shared-state abstraction in place of an RPC message stack**: to avoid intractable message-queue interleavings, both the 2012 and 2017 models abstract inter-node queries into **atomic interleaved operations over shared global state**—each atomic step is executed by one node, reads at most one other node's state, and mutates only its own state. Section III-B of the 2017 paper specifies three exact implementation rules preserving this abstraction in real distributed deployments:
+  1. Between issuing a query and completing the local update, the querying node's state is undefined and it must not answer state-reading queries from peers;
+  2. During delayed replies, send provisional "response pending" messages so peers do not falsely time out and declare the node dead;
+  3. Pure liveness probes (not reading state) may be answered immediately.
+- **Closure via nondeterministic churn and quiescent convergence**: the environment collapses to two nondeterministic events—any node may `join` or fail-stop (`fail`, detected via timeouts yielding perfect failure detection)—paired with the core operating assumption that successor-list length $r$ and stabilization rate keep at least one live node in every member's `succList`.
 
-正确性性质则表述为**静默后的收敛观察**：从任意可达状态出发，若此后不再发生 `join` 或 `fail`，网络必将最终进入并保持 `Ideal` 状态——所有指针均指向存活节点、每个后继与前驱均全局精确，且每个节点的后继列表尾部恰好是其第一后继的后继列表去掉末项。
+Correctness is stated as **quiescent convergence**: from any reachable state, if `join` and `fail` cease, the network must eventually enter and remain in `Ideal`—all pointers reference live nodes, every successor and predecessor is globally exact, and each node's successor-list tail equals its first successor's successor list minus the last entry.
 
-## 二、2012 年的震撼发现：原版 Chord 的七条不变量全军覆没
+## 2. The 2012 Bombshell: All Seven Original Chord Invariants Refuted
 
-原版 Chord 论文（SIGCOMM 2001、ToN 2003 及补充容错细节的 PODC 2002）将环维护拆为 `join`、`stabilize`、`notified` 以及故障恢复事件 `reconcile`、`update`、`flush`（连同 `fail` 共七类异步事件），并在 PODC 2002 中列出了七条宣称成立的不变量。
+The original Chord papers (SIGCOMM 2001, ToN 2003, and PODC 2002 adding fault-tolerance details) split ring maintenance into `join`, `stabilize`, `notified`, and failure-recovery actions `reconcile`, `update`, and `flush` (seven async events including `fail`), asserting seven invariants in PODC 2002.
 
-Zave 将这些零散的自然语言描述形式化进 Alloy。她定义成员的**最佳后继（best successor）**为其 `succList` 中第一个指向存活节点的表项；沿最佳后继链能回到自身的节点为**环成员（ring member）**，其余为**附肢成员（appendage member）**。原版七条不变量据此分为两类：
+Formalizing those scattered prose claims in Alloy, Zave defines a member's **best successor** as the first live node in its `succList`; nodes able to reach themselves along best-successor chains are **ring members**, and all others are **appendage members**. The seven claimed invariants fall into two groups:
 
-| 类别 | 不变量名称 | 语义与破坏后果 |
+| Group | Invariant Name | Meaning and Consequence of Violation |
 |---|---|---|
-| 有用不变量（支撑键值一致性） | `OrderedMerges` | 附肢并入主环时落在正确标识顺序位置；破坏可自愈但影响查找 |
-| 有用不变量（支撑键值一致性） | `OrderedAppendages` | 附肢内部的后继指针保持标识有序；破坏可自愈但影响查找 |
-| 有用不变量（支撑键值一致性） | `ValidSuccessorList` | 后继列表满足有效性与不乱跳过成员约束；破坏影响数据一致性 |
-| 正确性不变量（决定拓扑可达） | `AtLeastOneRing` | 至少存在一个环成员；破坏则环崩塌，永不可自愈 |
-| 正确性不变量（决定拓扑可达） | `AtMostOneRing` | 环成员间彼此可达；破坏则网络分裂成多个孤立环 |
-| 正确性不变量（决定拓扑可达） | `OrderedRing` | 唯一主环节点严格按标识有序；破坏则查找受阻且协议无法自愈 |
-| 正确性不变量（决定拓扑可达） | `ConnectedAppendages` | 每个附肢沿最佳后继链可达主环；破坏则形成永久孤立碎片 |
+| Useful invariants (support key-value consistency) | `OrderedMerges` | Appendages merge into the ring in identifier order; violations self-heal but disrupt lookups |
+| Useful invariants (support key-value consistency) | `OrderedAppendages` | Successor pointers along appendages stay identifier-ordered; violations self-heal but disrupt lookups |
+| Useful invariants (support key-value consistency) | `ValidSuccessorList` | Successor lists stay valid without improperly skipping members; violations hurt data consistency |
+| Correctness invariants (govern reachability) | `AtLeastOneRing` | At least one ring member exists; violation collapses the ring irrecoverably |
+| Correctness invariants (govern reachability) | `AtMostOneRing` | All ring members can reach one another; violation splits the network into multiple disconnected rings |
+| Correctness invariants (govern reachability) | `OrderedRing` | The unique ring is strictly identifier-ordered; violation breaks lookups and never self-heals |
+| Correctness invariants (govern reachability) | `ConnectedAppendages` | Every appendage reaches the ring via best-successor chains; violation creates permanent isolated fragments |
 
-Alloy 的有限域穷举给出了颠覆性结果：**七条性质无一为真不变量**。反例揭示了原版设计的三大系统性缺陷：
+Bounded exhaustive checking in Alloy delivered a stunning verdict: **none of the seven properties is actually an invariant**. Counterexamples traced the failures to three systemic design flaws:
 
-1. **操作过度切碎导致后继列表半空**：原版把 `join` 与 `reconcile`、`stabilize` 与 `reconcile`/`update` 拆成独立异步步骤，节点在列表尚未填满 $r$ 项时便可能遭遇失效，丢掉最后一个存活后继，击穿 `ConnectedAppendages`。
-2. **未经探活即盲目覆盖指针**：原版在写入新指针前不确认对方存活，可能用死节点覆盖活节点，在并发失效下造成环断裂（击穿 `AtLeastOneRing`）、环无序（击穿 `OrderedRing`）甚至分裂为两个等大孤环（击穿 `AtMostOneRing`）。
-3. **单节点初始化天生缺乏冗余**：2015/2017 年论文补充揭示了另一处隐蔽漏洞——原版从单节点自环启动，当 $r=2$ 时，新加入的两个附肢节点（如 `62` 与 `37`）后继列表两个槽位全被重复填入唯一老节点 `48`；一旦 `48` 失效，列表毫无冗余，存活节点 `62` 与 `37` 彻底失联。
+1. **Over-fragmented actions leaving half-populated successor lists**: splitting `join` from `reconcile`, and `stabilize` from `reconcile`/`update`, lets failures hit before a node fills all $r$ slots, losing its last live successor and breaking `ConnectedAppendages`.
+2. **Blind pointer overwrites without liveness checks**: overwriting pointers without confirming the new target is alive lets dead nodes overwrite live ones under concurrent failures, causing ring collapse (`AtLeastOneRing`), loopy/unordered rings (`OrderedRing`), or twin disconnected rings (`AtMostOneRing`).
+3. **Zero redundancy in single-node initialization**: the 2015/2017 papers expose another subtle bug—starting from a single-node ring with $r=2$, two joining appendages (e.g., `62` and `37`) fill *both* slots of their successor lists with duplicates of the sole initial node `48`; when `48` fails, zero redundancy exists and live nodes `62` and `37` are stranded.
 
-## 三、从 `StableBase` 到 `SufficientPrincipals`：重构极简归纳不变量
+## 3. From `StableBase` to `SufficientPrincipals`: Reconstructing a Two-Conjunct Inductive Invariant
 
-为修复协议，Zave 首先将零散事件重组为始终保持 $r$ 项完整列表、写入前必检存活的原子步骤序列：
+To repair the protocol, Zave first restructures the fragmented handlers into atomic steps that always maintain full $r$-element lists and probe liveness before overwriting:
 
-| 原版 Chord 异步事件 | 新版正确 Chord 操作 | 核心改进 |
+| Original Async Chord Events | Corrected Chord Operations | Key Fix |
 |---|---|---|
-| `join` + `reconcile` | `join` | 单原子步查询 `newPrdc` 并直接获取完整 $r$ 项后继列表 |
-| `stabilize` + `reconcile` + `update` | `stabilize`（两原子步） | 拆为 `StabilizeFromSuccessor` 与 `StabilizeFromPredecessor`；移除死首项时末位以 `last+1` 临时填充防跳过关键节点 |
-| `notified` + `flush` | `rectify` | 收到通知时先探活旧前驱，确认新前驱更优或旧前驱已死才更新 |
+| `join` + `reconcile` | `join` | Single atomic step queries `newPrdc` and immediately obtains a full $r$-entry successor list |
+| `stabilize` + `reconcile` + `update` | `stabilize` (two atomic steps) | Split into `StabilizeFromSuccessor` and `StabilizeFromPredecessor`; dropping a dead head pads the tail with `last+1` to avoid skipping critical nodes |
+| `notified` + `flush` | `rectify` | Probes the old predecessor first; updates only if the newcomer is strictly better or the old predecessor is dead |
 
-然而“修好操作”仍不足以闭合归纳证明。当 Zave 把四条正确性不变量与直观的 `NoDuplicates`（扩展后继列表 ESL = `[n] ++ n.succList` 互异）和 `OrderedSuccessorLists` 拼在一起时，Alloy 立即给出反例（$r=2$）：初始态满足全部六条性质，节点 `3` 失效后 `52` 执行一次 `stabilize`，主环瞬间无序。
+Fixing the operations alone still did not close an inductive proof. When Zave conjoined the four correctness invariants with intuitive `NoDuplicates` (extended successor list ESL = `[n] ++ n.succList` has distinct entries) and `OrderedSuccessorLists`, Alloy immediately returned a counterexample ($r=2$): starting from a state satisfying all six properties, node `3` fails and `52` runs one `stabilize`, instantly creating an unordered ring.
 
-深层原因在于：“环成员 vs. 附肢成员”是高度流动的上下文属性，一次失效就能令附肢变主环、主环变附肢。Zave 在 2015 预印本附录 A 中尝试追加 `NoConflictingDates` 与 `NoEjects`，却陷入“每加一条约束，虽排除了旧前置反例，却在后置态制造新反例”的发散泥潭。
+The root obstacle is that "ring member vs. appendage member" is a fragile, context-dependent classification—one failure flips appendages into rings and vice versa. Attempts in Appendix A of the 2015 preprint (`NoConflictingDates`, `NoEjects`) fell into a diverging loop where each patch eliminated old pre-state counterexamples while creating new post-state counterexamples.
 
-最终的破局来自将隐含的“小环边界前提”提炼为拓扑不变量，经历了两次关键演进：
+The breakthrough came from capturing the hidden small-ring boundary assumption directly as a topological invariant, evolving across two stages:
 
-### 1. 2015 预印本（`arXiv:1502.06461v2`）：`StableBase` 与 `BaseNotSkipped`
+### 1. 2015 Preprint (`arXiv:1502.06461v2`): `StableBase` and `BaseNotSkipped`
 
-引入显式运行假设：网络初始化并维持一个至少包含 $r+1$ 个永不失效的永久环成员组成的**稳定基（`StableBase`）**。定义“跳过（skips）”：若某节点 ESL 的相邻对 `(n1, n3)` 满足 `between(n1, n2, n3)`，则称该列表跳过了 `n2`。将 `BaseNotSkipped`（任何成员的 ESL 不得跳过稳定基中的节点）与四条核心性质合取，即构成封闭的归纳不变量。
+Zave first introduced an explicit operating assumption: the network initializes and maintains a **`StableBase`** of at least $r+1$ permanent ring members that never fail. Defining "skips"—a node's ESL skips `n2` iff some adjacent pair `(n1, n3)` in its ESL satisfies `between(n1, n2, n3)`—adding `BaseNotSkipped` (no member's ESL skips any member of `StableBase`) to the four core invariants closes the induction.
 
-Zave 敏锐点出：典型 $r$ 为 2–5，稳定基只需 3–6 个节点却能护航百万级网络——这证明阻碍可证明正确性的全部反例本质上都是**小环回绕异常**；网络长大后，现实实现无需永久维护固定稳定基。
+Crucially, for typical $r \in [2, 5]$, `StableBase` requires only 3–6 nodes even in a million-node DHT—proving that every counterexample blocking correctness is a **small-ring wraparound anomaly**, and large deployments need no permanent fixed base.
 
-### 2. 2017 IEEE TSE 正式版：`OneLiveSuccessor` 与 `SufficientPrincipals`
+### 2. 2017 IEEE TSE Final Paper: `OneLiveSuccessor` and `SufficientPrincipals`
 
-在 2017 正式论文中，Zave 进一步撤掉了“永久不失效成员”这一较难落地的额外假设，改用纯状态定义**主干节点（principal node）**：不被任何成员的 ESL 跳过的存活成员。归纳不变量由此极致坍缩为仅仅**两条合取项**：
+In the 2017 paper, Zave eliminates the impractical "immortal nodes" assumption entirely, defining a **principal node** purely from state: any live member skipped by *no* member's ESL. The entire inductive invariant collapses to just **two conjuncts**:
 
-- `OneLiveSuccessor`：每个成员的后继列表至少含一个存活节点（即原运行假设本身）；
-- `SufficientPrincipals`：当前网络中主干节点数量 $\ge r + 1$。
+- `OneLiveSuccessor`: every member's successor list contains at least one live node (the original operating assumption itself);
+- `SufficientPrincipals`: the network currently contains $\ge r + 1$ principal nodes.
 
-Zave 仅凭标识空间三元序定理（`AnyBetweenAny`、`IncludedReversesBetween`）与 `splitBestSucc` 拆分图（把每个主干节点 $p$ 拆成纯出度点 $p_s$ 与纯入度点 $p_d$，证明该图必为以 $p_d$ 为根的倒置森林且 $p_s \to p_d$ 为双射），就从这两条公理直接推导出全部六条结构性质：`NoDuplicates`、`OrderedSuccessorLists`、`AtLeastOneRing`、`AtMostOneRing`、`OrderedRing` 与 `ConnectedAppendages`。
+Using only ternary identifier-space theorems (`AnyBetweenAny`, `IncludedReversesBetween`) and the `splitBestSucc` graph construction (splitting each principal $p$ into pure-outdegree $p_s$ and pure-indegree $p_d$, proving the graph is an inverted forest rooted at $p_d$ with a bijection $p_s \to p_d$), Zave deduces all six structural properties directly from those two axioms: `NoDuplicates`, `OrderedSuccessorLists`, `AtLeastOneRing`, `AtMostOneRing`, `OrderedRing`, and `ConnectedAppendages`.
 
-更关键的是，所有常规协议步骤（`join`、两步 `stabilize`、`rectify` 与非主干节点 `fail`）永远不会把主干节点降级为非主干节点；主干节点只会因自身失效而减少，并随新节点存活满 $r$ 轮稳定化而自然增长。该证明还带来两项工程红利：
-- 节点失效后立即重启重连完全安全，无需像旧实现那样漫长等待陈旧指针过期；
-- 运行时安全监控无需检查全局不变量，只需在单节点本地监控 `NoDuplicates` 与 `OrderedSuccessorLists`。
+Even better, no normal protocol action (`join`, either `stabilize` step, `rectify`, or non-principal `fail`) can ever demote a principal node; principals decrease only when a principal itself fails, and replenish automatically once a new node survives $r$ stabilization rounds. Two engineering bonuses follow immediately:
+- Crashed nodes can reboot and rejoin safely without waiting out stale pointers;
+- Runtime health checks require no global invariant monitoring—each node merely checks `NoDuplicates` and `OrderedSuccessorLists` locally.
 
-## 四、有限域 Alloy 穷举与无界三阶段收敛证明的互补
+## 4. Complementarity of Bounded Alloy Checking and Unbounded Three-Phase Progress Proof
 
-2017 论文展示了自动模型检验与手工定理证明的严密分工：
+The 2017 paper exemplifies a clean division of labor between automated model finding and manual proof:
 
-- **Alloy 有限域自动检验（`r <= 3, n <= 9`）**：自动检验全部操作保持归纳不变量，并检验两条活性前提引理——`Valid && !Ideal => NetworkIsImprovable`（非理想态必有能改变状态的有效修复步使能）与 `Valid && Ideal => !NetworkIsImprovable`（理想态不动点稳定）。Zave 记录道：在 $r=2$ 时，将节点数从 5 增至 6 抓出大量新反例，从 6 增至 7 或 $r$ 从 2 增至 3 后再无新反例，说明拓扑异常在小规模处已充分暴露。
-- **无界规模的三阶段误差度量证明（Progress）**：弥补 Alloy 难以直接表达全局单调收敛的局限，定义非负整数误差度量并在无扰动假设下分三阶段证明必达 `Ideal`：
-  1. **清除表头死节点**：`StabilizeFromSuccessor` 不断弹出死表头，使所有第一后继成为最佳后继；
-  2. **消除所有附肢汇合**：以各节点第一后继和前驱偏离全局正确位置的步数定义误差，按 `bestSucc` 图中任意汇合点 `n3` 的三种前驱相对位置分类讨论，证明总有使能操作严格降低总误差且绝不增大误差，直至全部节点并入唯一有序主环；
-  3. **逆向修正列表尾部**：第一后继全部归位后，后继列表尾部的误差 $e$ 每经一次逆向 `stabilize` 变为 $\max(e-1, 0)$，至多 $r-1$ 轮传播即全域达到 `Ideal`。
+- **Bounded automated Alloy checking (`r <= 3, n <= 9`)**: automatically verifies inductive preservation across all operations plus two liveness preconditions—`Valid && !Ideal => NetworkIsImprovable` (every non-ideal state enables a state-changing repair step) and `Valid && Ideal => !NetworkIsImprovable` (`Ideal` is a fixed point). Zave reports that for $r=2$, increasing $n$ from 5 to 6 uncovered many new counterexamples, whereas raising $n$ from 6 to 7 or $r$ from 2 to 3 produced none—confirming that small-scope checking catches the topological corner cases.
+- **Unbounded three-phase progress proof**: compensating for Alloy's inability to prove unbounded global convergence directly, Zave defines a non-negative integer error measure and proves quiescent convergence to `Ideal` in three phases:
+  1. **Evict dead heads**: `StabilizeFromSuccessor` pops dead list heads until every first successor is the best successor;
+  2. **Eliminate all appendage merges**: measuring total distance of first successors and predecessors from ideal positions, case analysis over the three relative predecessor orderings at any merge node `n3` in the `bestSucc` graph shows an enabled step always strictly decreases error without ever increasing it, converging to a single ordered ring;
+  3. **Propagate list-tail repairs backward**: once first successors are exact, tail error $e$ drops to $\max(e-1, 0)$ per backward `stabilize`, reaching `Ideal` globally within at most $r - 1$ propagation rounds.
 
-## 五、对局部切片与封闭建模的方法论启示
+## 5. Methodological Implications for Local Slicing and Closed-World Modeling
 
-Zave 的 Chord 研究为存量分布式系统的局部切片与封闭验证立下三条硬准则：
+Zave's Chord investigation sets three strict rules for local slicing and closed verification of legacy distributed systems:
 
-1. **按核心自愈闭环纵切**：果断剥离上层键值数据、finger table 优化与底层 RPC 队列，用原子共享态加清晰实现边界守则换取可穷举、可推理的模型。
-2. **反例分流“协议真缺陷”与“隐含环境边界”**：极简非确定环境（`join`/`fail`）击穿宣称不变量时，既不把外围代码拖回模型凑绿灯，也不堆砌发散的补丁式约束，而是精准区分协议动作漏洞（半空列表、未检活覆盖）与隐藏的最小环境前置假设（如 `StableBase` / `SufficientPrincipals` 所刻画的最小冗余规模）。
-3. **警惕表象状态分类的脆弱性**：像“环节点/附肢节点”这类随扰动随时翻转的直觉分类难以闭合归纳，真正支撑闭环的往往是底层守恒量（如不被任何后继列表跳过的 `principal` 节点）。
+1. **Slice vertically around the core self-healing loop**: strip upper-layer storage, finger-table optimizations, and RPC queues, trading implementation messaging for an atomic shared-state model backed by explicit realization rules.
+2. **Triage counterexamples into real protocol defects vs. hidden environment bounds**: when a minimal nondeterministic environment (`join`/`fail`) breaks claimed invariants, neither drag peripheral code back in nor pile up diverging ad-hoc constraints—separate action-level protocol bugs (half-empty lists, unprobed overwrites) from minimal hidden environment prerequisites (such as minimum redundancy captured by `StableBase` / `SufficientPrincipals`).
+3. **Distrust fragile surface classifications**: intuitive state labels that flip under churn ("ring member" vs. "appendage") rarely close an induction; look instead for conserved underlying quantities (such as unskipped `principal` nodes).

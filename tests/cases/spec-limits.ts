@@ -171,7 +171,7 @@ export function verifyExplorationAnswers(): Promise<Verdict> {
       assert.ok(result.kind === "ok", JSON.stringify(result));
       const answerOf = (fn: string): ObligationAnswer => {
         const found = result.obligations.filter((o) => o.kind === "FUNC_POST_CONDITION" && o.name.startsWith(`${fn};`));
-        assert.equal(found.length, 1, `${fn} 应有 1 条后置条件义务：${JSON.stringify(found)}`);
+        assert.equal(found.length, 1, `${fn} should have 1 postcondition obligation: ${JSON.stringify(found)}`);
         return found[0]!.answer;
       };
       assert.deepEqual(answerOf("whole"), { kind: "exhausted", coverage: { total: "400", tried: 400, effective: 400 } });
@@ -180,7 +180,7 @@ export function verifyExplorationAnswers(): Promise<Verdict> {
       assert.equal(obligationStatus(answerOf("some")), "exhausted");
       assert.equal(obligationStatus(answerOf("never")), "vacuous");
       const slow = answerOf("slow");
-      assert.ok(slow.kind === "partial" && slow.cause.kind === "time" && slow.coverage.tried === 2, `到时间时应只计已试完的输入：${JSON.stringify(slow)}`);
+      assert.ok(slow.kind === "partial" && slow.cause.kind === "time" && slow.coverage.tried === 2, `on timeout, count only completed inputs: ${JSON.stringify(slow)}`);
       assert.deepEqual(answerOf("stuck"), { kind: "notRun", reason: { kind: "time" } });
       assert.equal(answerOf("wrong").kind, "refuted");
 
@@ -196,11 +196,11 @@ export function verifyExplorationAnswers(): Promise<Verdict> {
       const ofOperation = (name: string): readonly ProofObligation[] => desk.filter((o) => (o.kind === "TOTAL_FUNCTION" && o.name === `${name}; post_${name}`) || (o.kind === "OP_SATISFIABILITY" && o.name === name));
       for (const name of ["read", "shut"]) {
         const found = ofOperation(name);
-        assert.equal(found.length, 2, `${name} 应有 2 条义务：${JSON.stringify(desk.map((o) => [o.kind, o.name]))}`);
-        for (const o of found) assert.ok((o.answer.kind === "exhausted" || o.answer.kind === "partial") && o.answer.coverage.effective > 0, `${name} 的前提须有候选满足，且只读字段前后相同，不得报反例：${o.kind} ${JSON.stringify(o.answer)}`);
+        assert.equal(found.length, 2, `${name} should have 2 obligations: ${JSON.stringify(desk.map((o) => [o.kind, o.name]))}`);
+        for (const o of found) assert.ok((o.answer.kind === "exhausted" || o.answer.kind === "partial") && o.answer.coverage.effective > 0, `${name} pre must have satisfying candidates and rd fields stay equal without refutation: ${o.kind} ${JSON.stringify(o.answer)}`);
       }
-      assert.ok(ofOperation("lose").some((o) => o.answer.kind === "refuted"), `可写字段在操作后可能不含该键，后置条件无定义：${JSON.stringify(ofOperation("lose"))}`);
-      assert.deepEqual(await explore(), desk, "同一份规格两次推演的回答必须相同");
+      assert.ok(ofOperation("lose").some((o) => o.answer.kind === "refuted"), `wr field may omit key after op so post is undefined: ${JSON.stringify(ofOperation("lose"))}`);
+      assert.deepEqual(await explore(), desk, "two exploration runs on the same spec must agree");
       return 14;
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -212,7 +212,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-contract-op",
     expect: "spec.arity",
-    description: "契约操作平铺声明超过 4 个参数时报 spec.arity error",
+    description: "contract operation declaring >4 flat parameters reports spec.arity error",
     regen: false,
     edits: [
       {
@@ -231,7 +231,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-theory-fn",
     expect: "spec.arity",
-    description: "理论函数平铺声明超过 4 个参数时报 spec.arity error",
+    description: "theory function declaring >4 flat parameters reports spec.arity error",
     regen: false,
     edits: [{ file: "theory/wide_alg.vdmsl", find: null, replace: WIDE_THEORY }],
     outputIncludes: ["error [vdm/spec.arity] theory wide_alg", "wide_alg`combine", "5"],
@@ -239,7 +239,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-curried-fn",
     expect: "spec.arity",
-    description: "柯里化函数累计参数超过 4 个时报 spec.arity error",
+    description: "curried function with >4 cumulative parameters reports spec.arity error",
     regen: false,
     edits: [{ file: "theory/curried_alg.vdmsl", find: null, replace: CURRIED_THEORY }],
     outputIncludes: ["error [vdm/spec.arity] theory curried_alg", "curried_alg`sum5", "5"],
@@ -247,7 +247,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-arity-four-allowed",
     expect: "-",
-    description: "参数个数正好为 4 个时放行",
+    description: "exactly 4 parameters is allowed",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/four_alg.vdmsl", find: null, replace: FOUR_PARAM_THEORY }],
@@ -256,7 +256,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-po-space-contract",
     expect: "po.inconclusive",
-    description: "候选输入超过预算时只试一部分，报告总数与已试数，不判为设计错误",
+    description: "candidate space exceeding budget runs partial search, reports total and tried counts, and does not fail",
     regen: true,
     expectPass: true,
     edits: [
@@ -277,7 +277,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-po-space-empty-binding-allowed",
     expect: "-",
-    description: "存在空候选集绑定的多参数 PO 没有候选输入，说明没有运行，不判为设计错误",
+    description: "multi-param PO with empty candidate binding reports notRun without failing",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/empty_alg.vdmsl", find: null, replace: EMPTY_BINDING_THEORY }],
@@ -287,7 +287,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "spec-po-vacuous",
     expect: "po.inconclusive",
-    description: "全部候选输入都不满足前提时说明等于没查",
+    description: "all candidates failing precondition reports vacuous check",
     regen: true,
     expectPass: true,
     edits: [{ file: "theory/vacuous_alg.vdmsl", find: null, replace: VACUOUS_THEORY }],
@@ -307,7 +307,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       writeFileSync(join(theoryDir, "theory", "wide_alg.vdmsl"), WIDE_THEORY);
 
       const genWide = await runSsot(["gen", theoryDir]);
-      assert.equal(genWide.code, 1, `gen 应因 spec.arity 失败：\n${genWide.out}`);
+      assert.equal(genWide.code, 1, `gen should fail with spec.arity:\n${genWide.out}`);
       assert.ok(genWide.out.includes("error [vdm/spec.arity] theory wide_alg"), genWide.out);
       checks += 2;
 
@@ -334,17 +334,17 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       assert.ok(blockedCheck.out.includes("error [vdm/spec.arity] element shop.ledger"), blockedCheck.out);
       assert.ok(blockedCheck.out.includes("warning [vdm/po.blocked] element shop.ledger") && blockedCheck.out.includes("because of its own model error: spec.arity"), blockedCheck.out);
       assert.ok(blockedCheck.out.includes("warning [vdm/po.blocked] element shop.api") && blockedCheck.out.includes("a model error in shop_ledger (shop_api -> shop_ledger): spec.arity"), blockedCheck.out);
-      assert.ok(!/^info \[vdm\/(po\.inconclusive|spec\.loose|hint\.sampled)\] element shop\./m.test(blockedCheck.out), `被阻止的模块不应有推演结论：\n${blockedCheck.out}`);
+      assert.ok(!/^info \[vdm\/(po\.inconclusive|spec\.loose|hint\.sampled)\] element shop\./m.test(blockedCheck.out), `blocked module must not emit exploration conclusions:\n${blockedCheck.out}`);
       assert.ok(!blockedCheck.out.includes("po.blocked] theory four_alg"), blockedCheck.out);
       const blockedSite = await buildSite(join(blockedDir, "structure"), "zh");
-      assert.equal(blockedSite.kind, "ok", "有模型错误时仍应构建站点");
+      assert.equal(blockedSite.kind, "ok", "site should still build with model errors");
       const { shop_ledger: ledgerPage, shop_api: apiPage, four_alg: freePage } = blockedSite.workbench.contracts;
-      assert.ok(ledgerPage !== undefined && apiPage !== undefined, "被阻止的模块仍应有页面");
-      assert.ok(ledgerPage.blocked?.includes("本模块的模型检查没有通过") && ledgerPage.blocked.includes("spec.arity"), `页面应写明根因：${ledgerPage.blocked}`);
-      assert.ok(apiPage.blocked?.includes("shop_api → shop_ledger"), `页面应写明导入链：${apiPage.blocked}`);
+      assert.ok(ledgerPage !== undefined && apiPage !== undefined, "blocked modules should still have pages");
+      assert.ok(ledgerPage.blocked?.includes("本模块的模型检查没有通过") && ledgerPage.blocked.includes("spec.arity"), `page should state root cause: ${ledgerPage.blocked}`);
+      assert.ok(apiPage.blocked?.includes("shop_api → shop_ledger"), `page should state import chain: ${apiPage.blocked}`);
       assert.ok(ledgerPage.obligations.length > 0 && ledgerPage.obligations.every((o) => o.status === "notRun"), JSON.stringify(ledgerPage.obligations));
-      assert.ok(ledgerPage.operations.length > 0 && ledgerPage.operations.every((o) => o.examples === null), "被阻止的模块不应有操作示例");
-      assert.ok(freePage !== undefined && freePage.blocked === null && freePage.obligations.every((o) => o.status !== "notRun"), "没有关系的模块应照常推演");
+      assert.ok(ledgerPage.operations.length > 0 && ledgerPage.operations.every((o) => o.examples === null), "blocked module must not have operation examples");
+      assert.ok(freePage !== undefined && freePage.blocked === null && freePage.obligations.every((o) => o.status !== "notRun"), "unrelated module should explore normally");
       checks += 13;
 
       const poDir = join(root, "po-case");
@@ -367,7 +367,7 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
       const firstCheck = await runSsot(["check", poDir]);
       const elapsedMs = performance.now() - started;
       assert.equal(firstCheck.code, 0, firstCheck.out);
-      assert.ok(elapsedMs < 30_000, `超预算的义务应按预算停止，实际用了 ${Math.round(elapsedMs)}ms`);
+      assert.ok(elapsedMs < 30_000, `over-budget obligation should stop at budget, took ${Math.round(elapsedMs)}ms`);
       assert.ok(firstCheck.out.includes("info [vdm/po.inconclusive] element wide.box"), firstCheck.out);
       assert.ok(firstCheck.out.includes("the candidate space exceeds the search budget"), firstCheck.out);
       assert.ok(!firstCheck.out.includes("spec.arity"), firstCheck.out);
@@ -380,22 +380,22 @@ export function verifySpecLimitsE2E(): Promise<Verdict> {
 
       const statusPo = await runSsot(["status", poDir]);
       assert.equal(statusPo.code, 0, statusPo.out);
-      assert.ok(statusPo.stdout.startsWith("frontier: none"), `只试了一部分不应成为待修项：${statusPo.stdout}`);
+      assert.ok(statusPo.stdout.startsWith("frontier: none"), `partial obligation should not create frontier: ${statusPo.stdout}`);
       checks += 2;
 
       const built = await buildSite(join(poDir, "structure"), "zh");
-      assert.equal(built.kind, "ok", "buildSite 应能构建包含超预算义务的站点");
+      assert.equal(built.kind, "ok", "buildSite should build site with over-budget obligation");
       const wbContract = built.workbench.contracts.wide_box;
-      assert.ok(wbContract !== undefined, "workbench 应包含 wide_box 契约");
-      assert.ok(wbContract.obligations.some((po) => po.status === "partial"), "workbench 应标出只试了一部分的义务");
+      assert.ok(wbContract !== undefined, "workbench should contain wide_box contract");
+      assert.ok(wbContract.obligations.some((po) => po.status === "partial"), "workbench should mark partial obligation");
       const wbEl = built.workbench.elements["wide.box"];
-      assert.ok(wbEl !== undefined, "workbench 应包含 wide.box 元素");
+      assert.ok(wbEl !== undefined, "workbench should contain wide.box element");
       assert.equal(wbEl.verification.status, "warning");
-      assert.equal(wbEl.verification.poFailed, 0, "只试了一部分不应计入 poFailed");
-      assert.ok((wbEl.verification.poPartial ?? 0) > 0, "只试了一部分应单独计入 poPartial");
+      assert.equal(wbEl.verification.poFailed, 0, "partial obligation must not count toward poFailed");
+      assert.ok((wbEl.verification.poPartial ?? 0) > 0, "partial obligation must count toward poPartial");
       assert.equal(built.diagrams.some((d) => d.id.startsWith("box:")), false);
       const contractDiag = built.diagrams.find((d) => d.id === "contract:wide_box");
-      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条只试了一部分"), "契约模型应显示 1 条只试了一部分");
+      assert.ok(contractDiag !== undefined && !("content" in contractDiag) && wbContract.rawSummary.includes("1 条只试了一部分"), "contract model should display 1 partial obligation");
       checks += 9;
 
       return checks;

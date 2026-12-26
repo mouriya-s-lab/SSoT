@@ -1,31 +1,31 @@
-# checkout 需求
+# checkout Requirements
 
-- REQ-1 买家提交的订单经 `API` 入口校验后，由 `Pricing` 计算商品金额、优惠与税费，再在 `Ledger` 中以 `writeOrder` 登记唯一 `OrderId`；未完成登记前，`OrderId` 不出现在查询结果中。
-  - "买家提交的订单经 `API` 入口校验后，由 `Pricing` 计算商品金额、优惠与税费": structure, code
-  - "在 `Ledger` 中以 `writeOrder` 登记唯一 `OrderId`；未完成登记前，`OrderId` 不出现在查询结果中": contract
-- REQ-2 买家直接从 `Ledger` 查询订单、订单项及其结算结局，读取路径不触发任何库存变更或支付调用。
+- REQ-1 Buyer-submitted orders are validated through `API`, priced for item amounts, discounts, and taxes by `Pricing`, and then registered in `Ledger` with a unique `OrderId` via `writeOrder`; before registration completes, that `OrderId` does not appear in query results.
+  - "Buyer-submitted orders are validated through `API`, priced for item amounts, discounts, and taxes by `Pricing`": structure, code
+  - "registered in `Ledger` with a unique `OrderId` via `writeOrder`; before registration completes, that `OrderId` does not appear in query results": contract
+- REQ-2 Buyers query orders, order items, and settlement outcomes directly from `Ledger`, and the read path never triggers inventory mutations or payment calls.
   - all: structure, code
-- REQ-3 支付扣款统一经外部 `Payment Gateway` 发起，核心内网不保存买家的支付卡密凭据。
+- REQ-3 Payment captures are initiated exclusively through the external `Payment Gateway`, and the core private network never stores buyers' payment card credentials.
   - all: structure, code
-- REQ-4 订单项成交或整单取消完成后，由 `Notifier` 汇总结果并生成买家通知；通知失败不回滚已写下的 `Ledger` 事实。
+- REQ-4 Once an item is fulfilled or an order cancellation completes, `Notifier` summarizes the result and produces a buyer notification; notification failure never rolls back facts already written to `Ledger`.
   - all: structure, code
-- REQ-5 `Inventory` 是订单项库存预占与扣减的唯一契约边界：接纳 `reserve` 锁库请求、执行 `commitHold` 扣减，并在 `release` 时关闭该订单项的锁库窗口并清空未扣减的锁库。
-  - "`Inventory` 是订单项库存预占与扣减的唯一契约边界": structure
-  - "接纳 `reserve` 锁库请求、执行 `commitHold` 扣减，并在 `release` 时关闭该订单项的锁库窗口并清空未扣减的锁库": contract
-- REQ-6 订单项的释放（`release`）与锁库（`reserve`）互斥：一旦 `release(it)` 记下该订单项已释放，`Inventory` 拒绝该 `ItemId` 后续到达的一切 `reserve`（包括已崩溃退出的旧 `Order Service` 进程发出的在途 `reserve`）；`release(it)` 返回即该 `ItemId` 下未扣减的锁库全部清空，再次调用 `release` 照样成功。
+- REQ-5 `Inventory` is the sole contract boundary for per-item stock reservation and deduction: it accepts `reserve` hold requests, commits deductions via `commitHold`, and on `release` closes that item's reservation window and clears all uncommitted holds.
+  - "`Inventory` is the sole contract boundary for per-item stock reservation and deduction": structure
+  - "accepts `reserve` hold requests, commits deductions via `commitHold`, and on `release` closes that item's reservation window and clears all uncommitted holds": contract
+- REQ-6 Item `release` and `reserve` are mutually exclusive: once `release(it)` marks an item as released, `Inventory` rejects every subsequent `reserve` for that `ItemId` (including stale in-flight `reserve` requests emitted by an exited prior `Order Service` process); when `release(it)` returns, all uncommitted holds for that `ItemId` are cleared, and repeating `release` succeeds identically.
   - all: contract, behavior
-- REQ-7 `commitHold(it, h)` 确认扣减该订单项已锁定的库存 `h`，同时将该 `ItemId` 记入已关闭锁库窗口，防止重复锁库。
+- REQ-7 `commitHold(it, h)` confirms deduction of the held inventory `h` for that item while closing that `ItemId`'s reservation window to prevent duplicate holds.
   - all: contract, behavior
-- REQ-8 `writeOutcome(it, out)` 为订单项写下不可变的最终结算结局（`Fulfilled` 或 `Cancelled`），每个 `ItemId` 至多成功写下一次。
+- REQ-8 `writeOutcome(it, out)` writes an immutable terminal settlement outcome (`Fulfilled` or `Cancelled`) for an order item, succeeding at most once per `ItemId`.
   - all: contract
-- REQ-9 订单进入取消过程后不再为该订单登记新的订单项；`writeItem` 返回的 `ItemId` 进入履约过程的第一条输入线。
-  - "订单进入取消过程后不再为该订单登记新的订单项": contract, behavior
-  - "`writeItem` 返回的 `ItemId` 进入履约过程的第一条输入线": behavior
-- REQ-10 结束任一订单项时，先在 `Inventory` 中完成扣减或释放以关闭其锁库窗口，最后写下它在 `Ledger` 中的结算结局：自然履约在 `commitHold` 确认扣减之后写 `Fulfilled`；取消过程不等待在途锁库自行完成，直接调用 `release` 关闭锁库窗口并清空锁库后再写 `Cancelled`。结算结局写下时，该订单项在 `Inventory` 中不得残留任何未释放的锁库，且其锁库窗口必须已关闭。
+- REQ-9 Once an order enters cancellation, no new items may be registered for that order; each `ItemId` returned by `writeItem` enters the first stage of fulfillment.
+  - "Once an order enters cancellation, no new items may be registered for that order": contract, behavior
+  - "each `ItemId` returned by `writeItem` enters the first stage of fulfillment": behavior
+- REQ-10 When terminating any order item, `Inventory` must first finish committing or releasing stock to close its reservation window before its settlement outcome is written to `Ledger`: normal fulfillment writes `Fulfilled` only after `commitHold` confirms deduction; cancellation does not wait for in-flight reservations to finish, calling `release` directly to close the window and clear holds before writing `Cancelled`. Once an item's settlement outcome is written, no unreleased hold may remain in `Inventory` for that item, and its reservation window must already be closed.
   - all: behavior
-- REQ-11 整单取消锚点 `writeCancel(order, trigger)` 只在属于该订单的全部已登记订单项都已写下结算结局之后写下，且每个订单至多写下一次。
+- REQ-11 The order-level cancel anchor `writeCancel(order, trigger)` is written only after every registered item belonging to that order has a recorded settlement outcome, and at most once per order.
   - all: contract, behavior
-- REQ-12 `Order Service` 崩溃重启后不恢复半途的内存状态：下一次启动时，对每个尚未写下 `writeCancel` 锚点的订单，若存在尚未写下结局且无进程内履约步骤持有的订单项，或已存在记为 `Cancelled` 的订单项，以 `ServiceLost` 启动取消过程收束到底。
+- REQ-12 After an `Order Service` crash and restart, no partial in-memory state is recovered: on the next startup, for every order lacking a `writeCancel` anchor that still has an unsettled item not held by any in-process fulfillment step, or already has an item recorded as `Cancelled`, cancellation must be initiated with `ServiceLost` and driven to completion.
   - all: behavior
-- REQ-13 订单已有记为 `Cancelled` 的订单项、但尚未写下 `writeCancel` 锚点时，`Order Service` 崩溃重启后也不能再为该订单登记新的订单项。
+- REQ-13 When an order already has an item recorded as `Cancelled` but does not yet have a `writeCancel` anchor, `Order Service` must still refuse to register new items for that order even after crashing and restarting.
   - all: contract, behavior

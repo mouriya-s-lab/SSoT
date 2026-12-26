@@ -14,7 +14,9 @@ Run the zero-argument command above on macOS arm64, Linux x64, or Linux arm64; w
 curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh
 ```
 
-A single run installs all 19 pure-Markdown skills into `~/.agents/skills/`, symlinks them into detected global agent skill directories (clearing any legacy program subdirectories), downloads the prebuilt `ssot` binary (with LikeC4 and Quint) to `~/.local/bin/ssot`, and runs `ssot setup` to install the VDM program (VDMJ and QuickCheck), the rendering program, and the Quint evaluator. Bun, Node, and Java are not required at runtime. Re-run the same zero-argument command or run `ssot setup` to refresh global skills and companion programs. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+A single run installs all 19 pure-Markdown skills into `~/.agents/skills/` (selecting English [`skills/`](skills/) on non-Chinese locales and Chinese [`skills-zh/`](skills-zh/) on Chinese locales automatically; set `SSOT_LANG=en` or `SSOT_LANG=zh` to override), symlinks them into detected global agent skill directories (clearing any legacy program subdirectories), downloads the prebuilt `ssot` binary (with LikeC4 and Quint) to `~/.local/bin/ssot`, and runs `ssot setup` to install the VDM program (VDMJ and QuickCheck), the rendering program, and the Quint evaluator. Bun, Node, and Java are not required at runtime. Re-run the same zero-argument command or run `ssot setup` to refresh global skills and companion programs. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+
+> **Bilingual support:** SSoT supports both English and Chinese users. **English skills (`skills/`) produce better English specifications and design artifacts, and Chinese skills (`skills-zh/`) produce better Chinese specifications and design artifacts.** Both `install.sh` / `ssot setup` and the default `--lang` of `ssot serve`, `ssot explain`, and `ssot diff` detect your system locale automatically (`zh*` -> Chinese; all other locales -> English).
 
 The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
 
@@ -192,7 +194,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 | `ssot gen` | Regenerates `.gen/structure*.json` and `.gen/contract*.qnt` from structure, theory, and contract sources |
 | `ssot check` | Full or `--view <V>` slice verification (with `--guard-base <rev>` write-scope guard and `--prec <name>`) |
 | `ssot render` | Compiles LikeC4 only and exports C4 logical and deployment view PNGs for `diagram-only review` |
-| `ssot serve` | Main-session exclusive: serves the de-formalized Artideck human workbench with hot reload (`--lang en`, `--prec <name>`) |
+| `ssot serve` | Main-session exclusive: serves the de-formalized Artideck human workbench with hot reload (`--lang en\|zh`, auto-detected from locale; `--prec <name>`) |
 | `ssot gherkin` | Derives Gherkin specifications from compiled modules and `explain/` overlays |
 | `ssot explain` | `ssot:presenter` only: `check --pending`, `write <theory\|contract\|behavior>`, `prune`, and `explain.jargon` gate |
 | `ssot diff` | `ssot:presenter` only: `--base <rev> --plan --json` diff planning and 3-state `{removed, added, changed}` snapshots in `design/diff/` |

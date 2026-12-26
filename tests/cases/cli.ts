@@ -148,7 +148,7 @@ async function verifyMissingVdm(): Promise<number> {
     for (const cmd of ["gen", "check", "status", "serve"] as const) {
       const run = await invokeWithDataHome([cmd, design], dataHome);
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assertOneUsageStderrLine(run, "VDM 检查程序");
+      assertOneUsageStderrLine(run, "VDM checker");
       checks += 5;
     }
     const rendered = await invokeWithDataHome(["render", design, "--out", join(home, "render")], dataHome);
@@ -219,7 +219,7 @@ async function verifyHelp(): Promise<number> {
   for (const { name, stdout, code, reason } of unknown) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
     assert.ok(stdout.includes(reason), `${name}: expected usage error naming ${reason}:\n${stdout}`);
-    assert.match(stdout, /^(?:用法：|usage: )ssot setup/im, `${name}: missing usage`);
+    assert.match(stdout, /^usage: ssot setup/im, `${name}: missing usage`);
   }
   return globals.length + topics.length + unknown.length + extraChecks;
 }
@@ -277,7 +277,7 @@ async function verifyGitRefusal(): Promise<number> {
     let checks = 0;
     for (const run of runs) {
       assert.equal(run.code, 2, `${run.name}: expected exit 2, got ${run.code}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
-      assert.ok(run.stdout.toLowerCase().includes("git") || run.stdout.includes("拒绝运行"), `${run.name}: missing git refusal:\n${run.stdout}`);
+      assert.ok(run.stdout.toLowerCase().includes("git") || run.stdout.includes("refused:"), `${run.name}: missing git refusal:\n${run.stdout}`);
       checks += 2;
     }
     const evaluation = await invoke(["eval", design, "shop_ledger", "1"]);
@@ -295,7 +295,7 @@ async function verifyGitRefusal(): Promise<number> {
       cpSync(BASE, join(repo, "design"), { recursive: true });
       const ignored = await invoke(["check", join(repo, "design")]);
       assert.equal(ignored.code, 2, `${ignored.name}: expected exit 2, got ${ignored.code}\nstdout: ${ignored.stdout}\nstderr: ${ignored.stderr}`);
-      assert.ok(ignored.stdout.toLowerCase().includes("git") || ignored.stdout.includes("拒绝运行"), `${ignored.name}: missing git-ignored refusal:\n${ignored.stdout}`);
+      assert.ok(ignored.stdout.toLowerCase().includes("git") || ignored.stdout.includes("refused:"), `${ignored.name}: missing git-ignored refusal:\n${ignored.stdout}`);
       checks += 3;
     } finally {
       rmSync(repo, { recursive: true, force: true });
@@ -324,9 +324,9 @@ export async function verifyCliUsage(): Promise<number> {
 
   for (const { name, stdout, code, reason } of usage) {
     assert.equal(code, 2, `${name}: expected exit 2, got ${code}`);
-    const error = stdout.split("\n").find((line) => line.startsWith("用法错误：") || line.toLowerCase().startsWith("usage error:"));
+    const error = stdout.split("\n").find((line) => line.toLowerCase().startsWith("usage error:"));
     assert.ok(error?.includes(reason), `${name}: expected usage error naming ${reason}, got:\n${stdout}`);
-    assert.match(stdout, /^(?:用法：|usage: )ssot setup/im, `${name}: missing usage`);
+    assert.match(stdout, /^usage: ssot setup/im, `${name}: missing usage`);
     assert.doesNotMatch(stdout, /^(error|warning|info) \[/m, `${name}: unexpected diagnostic`);
     assert.ok(!stdout.includes("/tmp/ssot-check-"), `${name}: unexpected check directory`);
   }

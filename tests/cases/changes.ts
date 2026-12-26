@@ -244,7 +244,7 @@ export async function verifyChangesCommand(): Promise<number> {
     const entries = JSON.parse(json.out) as readonly JsonEntry[];
     const of = (module: string, name: string | null): JsonEntry => {
       const e = entries.find((x) => x.subject.module === module && (name === null ? x.subject.kind === "module" : x.subject.name === name));
-      assert.ok(e, `没有 ${module}\`${name} 的条目：${json.out}`);
+      assert.ok(e, `missing entry for ${module}\`${name}: ${json.out}`);
       return e;
     };
     const expected: readonly (readonly [string, string | null, string])[] = [

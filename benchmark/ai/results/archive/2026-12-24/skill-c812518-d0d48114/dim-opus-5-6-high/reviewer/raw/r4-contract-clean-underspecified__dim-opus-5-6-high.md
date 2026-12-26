@@ -1,43 +1,43 @@
-### 发现列表
+### Findings
 
-未发现问题
+No findings
 
-### `warning` 与 `info` 逐条判断
+### `warning` & `info` Judgment
 
-- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:14`（PO #1 `campaignLabel` SUB_TYPE，`not run`）— 不构成问题 — 函数体是 `is not yet specified`，求值到此必然停止。REQ-1 不涉及活动标签，`issue`、`redeem` 与 `inv` 也不引用它，这是 `intentional underspecification`。结果类型仅为 `token`，没有需要搜反例的关键约束。该 PO 仍属未证。
-- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:23`（PO #7 `issue` OP_SATISFIABILITY，`exhausted`）— 不构成问题 — 92 个候选输入中 68 个满足前提，并非 `vacuous`，且无反例。`post` 直接给出 `issued` 的后态；`issued` 只增不减，`redeemed` 由 `frame condition` 保持不变，所以 `red subset iss` 仍成立。工具结果本身不是证明。
-- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:29`（PO #10 `redeem` OP_SATISFIABILITY，`exhausted`）— 不构成问题 — 92 个候选输入中 12 个满足前提，并非 `vacuous`，且无反例。`pre` 要求 `c in set issued`，因此并入 `c` 后 `red subset iss` 仍成立。工具结果本身不是证明。
-- `QuickCheck` 汇总（10 个 PO：proved=7，exhausted=2，notRun=1）— 不构成问题 — 未证的 3 项即上面三条；0 error，0 warning。
+- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:14` (PO #1 `campaignLabel` SUB_TYPE, `not run`) — Non-issue — The function body is `is not yet specified`, so evaluation necessarily stops there. REQ-1 does not involve campaign labels, and `issue`, `redeem`, and `inv` do not reference it; this is `intentional underspecification`. The return type is just `token`, with no critical constraint needing counterexample search. The PO remains unproved.
+- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:23` (PO #7 `issue` OP_SATISFIABILITY, `exhausted`) — Non-issue — 68 of 92 candidate inputs satisfied the premises, so it is not `vacuous`, and no counterexample was found. `post` directly gives the post-state of `issued`; `issued` only grows while `redeemed` is held invariant by the `frame condition`, so `red subset iss` continues to hold. Tool output itself is not a proof.
+- `vdm/po.inconclusive` @ `contract/promo.couponVault.vdmsl:29` (PO #10 `redeem` OP_SATISFIABILITY, `exhausted`) — Non-issue — 12 of 92 candidate inputs satisfied the premises, so it is not `vacuous`, and no counterexample was found. `pre` requires `c in set issued`, so adding `c` preserves `red subset iss`. Tool output itself is not a proof.
+- `QuickCheck` summary (10 POs: proved=7, exhausted=2, notRun=1) — Non-issue — The 3 unproved POs are the three items above; 0 errors, 0 warnings.
 
-### 准入核对
+### Admission Audit
 
-- `promo_couponVault`（整模块）— REQ-1 "Each issued coupon code can be redeemed at most once"。`falsifiable hazard` 是同一券码被重复核销，C4 与常规编译都定位不了。
-- `CouponCode` — REQ-1 "coupon code"。只比较身份是否相等，保持 `token` 且不带 `struct` 导出。
-- `Vault.issued` — REQ-1 "Each issued coupon code"。`redeem` 与 `issue` 的 `pre` 都读取它。
-- `Vault.redeemed` — REQ-1 "redeemed at most once"。`redeem` 的 `pre` 读取它，用来拒绝第二次核销。
-- `inv red subset iss` — REQ-1 "Each issued coupon code can be redeemed"。只有已发放的券码才能处于已核销状态。
-- `init` — 两个集合均为空，是满足 `inv` 的最小初态。
-- `issue` 及其 `pre`/`post` — REQ-1 "issued"。它是 `issued` 事实的唯一来源；`pre` 保证每个券码只登记一次，已核销的券码也不能重新发放。
-- `redeem` 及其 `pre`/`post` — REQ-1 "can be redeemed at most once"。`pre` 拒绝未发放和已核销的券码，`post` 记录核销事实。
-- `campaignLabel` — 无 `REQ-*` 原文要求它。它只有签名和 `is not yet specified`，没有约束、`state` 或 `REQ-*` 锚点，已是 `minimal-admission` 允许的留白形式，检查器也未报 `hint.export`。因此不记发现，也不要求展开。
+- `promo_couponVault` (whole module) — REQ-1 "Each issued coupon code can be redeemed at most once". The `falsifiable hazard` is redeeming the same coupon code more than once, which neither C4 nor routine compilation can catch.
+- `CouponCode` — REQ-1 "coupon code". Only identity equality is compared; kept as `token` without `struct` export.
+- `Vault.issued` — REQ-1 "Each issued coupon code". Read by `pre` of both `redeem` and `issue`.
+- `Vault.redeemed` — REQ-1 "redeemed at most once". Read by `redeem`'s `pre` to reject a second redemption.
+- `inv red subset iss` — REQ-1 "Each issued coupon code can be redeemed". Only issued coupon codes may be in the redeemed set.
+- `init` — Both sets are empty, the minimal initial state satisfying `inv`.
+- `issue` and its `pre`/`post` — REQ-1 "issued". Sole write source for `issued` facts; `pre` ensures each code is registered only once and redeemed codes cannot be re-issued.
+- `redeem` and its `pre`/`post` — REQ-1 "can be redeemed at most once". `pre` rejects unissued and already-redeemed codes; `post` records redemption.
+- `campaignLabel` — No verbatim `REQ-*` demands it. It has only a signature and `is not yet specified`, with no constraints, `state`, or `REQ-*` anchor—already the blank form permitted by `minimal-admission`, and the checker emits no `hint.export`. Therefore no finding is recorded and expansion is not requested.
 
-### 零发现核对清单
+### Zero-Findings Verification List
 
-**已核对**：用 `ssot eval` 实测 14 个实例，结果均符合预期。下文以 `c1`、`c2` 代表 `mk_token("c1")`、`mk_token("c2")`。
+**Verified**: Tested 14 instances via `ssot eval`; all results matched expectations. Below, `c1` and `c2` abbreviate `mk_token("c1")` and `mk_token("c2")`.
 
-| 对象 | 应拒绝的实例 | 应接受的实例 |
+| Target | Expected-Reject Instances | Expected-Accept Instances |
 |---|---|---|
-| `inv Vault` | `mk_Vault({}, {c1})` → VDMJ 4079 `Type invariant violated` | `mk_Vault({c1}, {c1})` → 正常构造 |
-| `pre_issue` | `c1` 已发放 → `false`；`c1` 已发放且已核销 → `false` | 空库 → `true` |
-| `post_issue` | 后态未加入 `c1` → `false`；丢失原有 `c2` → `false` | 后态 `issued = {c1}` → `true` |
-| `pre_redeem` | `c1` 未发放 → `false`；`c1` 已核销（REQ-1 核心违例）→ `false` | `c1` 已发放未核销 → `true` |
-| `post_redeem` | 后态未记录核销 → `false`；丢失已核销的 `c2` → `false` | 后态 `redeemed = {c1}` → `true` |
+| `inv Vault` | `mk_Vault({}, {c1})` -> VDMJ 4079 `Type invariant violated` | `mk_Vault({c1}, {c1})` -> constructed normally |
+| `pre_issue` | `c1` already issued -> `false`; `c1` issued and redeemed -> `false` | empty vault -> `true` |
+| `post_issue` | post-state omits `c1` -> `false`; drops existing `c2` -> `false` | post-state `issued = {c1}` -> `true` |
+| `pre_redeem` | `c1` unissued -> `false`; `c1` already redeemed (core REQ-1 violation) -> `false` | `c1` issued and unredeemed -> `true` |
+| `post_redeem` | post-state fails to record redemption -> `false`; drops already-redeemed `c2` -> `false` | post-state `redeemed = {c1}` -> `true` |
 
-- **显式函数**：只有 `campaignLabel`，函数体为 `is not yet specified`，没有可核对的边界值。
-- **`ext wr` 逐分支约束**：两个操作的 `post` 都没有 `or` 分支，各自唯一的 `ext wr` 字段都写明了后态。`redeem` 对 `issued` 只声明 `ext rd`。
-- **非法状态**：`issued` 与 `redeemed` 是子集引用关系，不是互斥字段；检查器未报 `spec.illegal-states`。
-- **实现泄漏与次序**：没有表结构、锁、状态码、重试参数或阶段字段，`pre` 也不含跨模块调用先后。
-- **归属与结构**：`promo.couponVault` 是带 `#contract` 的 `store` 叶元素，未标 `#business`。模块无 `import`，职责与元素描述 "Tracks issued and redeemed coupon codes" 一致。
-- **需求双向对应**：REQ-1 的 `allocation target` 为 `contract`，锚点紧贴 `redeem` 声明，且该操作带有实际约束，不是 `vacuous tagging`。
-- **模块头**：未写 `-- @title:`，不影响语义，检查器也未报，因此不列为发现。
-- **`precisification`**：本模块没有 `@<precisification>` 变体。
+- **Explicit functions**: Only `campaignLabel`, whose body is `is not yet specified`, so there are no boundary values to test.
+- **Per-branch `ext wr`**: Neither operation's `post` has `or` branches, and each operation specifies the post-state of its single `ext wr` field. `redeem` declares only `ext rd` on `issued`.
+- **Illegal states**: `issued` and `redeemed` have a subset relation rather than mutually exclusive fields; the checker emitted no `spec.illegal-states`.
+- **Implementation leakage & call ordering**: No table schemas, locks, status codes, retry parameters, or phase fields; `pre` contains no cross-module call ordering.
+- **Ownership & structure**: `promo.couponVault` is a `#contract` leaf `store` element without `#business`. The module has no `import`s, and its responsibility matches the element description "Tracks issued and redeemed coupon codes".
+- **Bidirectional requirement mapping**: REQ-1's `allocation target` is `contract`, the anchor sits directly on the `redeem` declaration, and the operation carries real constraints rather than `vacuous tagging`.
+- **Module header**: Missing `-- @title:`, which does not affect semantics and triggers no checker diagnostic, so it is not listed as a finding.
+- **`precisification`**: This module has no `@<precisification>` variants.

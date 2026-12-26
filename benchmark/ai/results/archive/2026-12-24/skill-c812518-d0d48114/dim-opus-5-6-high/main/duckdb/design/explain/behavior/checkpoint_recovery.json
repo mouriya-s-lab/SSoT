@@ -5,181 +5,181 @@
   "items": {
     "action:confirmCommits": {
       "version": "sha256:232b25effd94f0a1",
-      "title": "落盘并确认提交",
-      "description": "强制日志落盘，成功后一次性确认所有已写入的提交。",
-      "section": "提交写入与确认"
+      "title": "Flush to disk and confirm commits",
+      "description": "Flushes the log to disk and, on success, confirms all written commits at once.",
+      "section": "Commit writing and confirmation"
     },
     "action:crash": {
       "version": "sha256:5a582db424839710",
-      "title": "进程崩溃",
-      "description": "进程可能在服务中、检查点进行中或上一次恢复途中崩溃：内存中的进度全部清空，未落盘的提交只保留排在前面的一部分，也可能全部丢失（REQ-14）。",
-      "section": "崩溃环境"
+      "title": "Process crash",
+      "description": "The process may crash while serving, during a checkpoint, or in the middle of a previous recovery: all in-memory progress is lost, and only a leading portion of unflushed commits survives, or all of them are lost (REQ-14).",
+      "section": "Crash environment"
     },
     "action:finishCheckpoint": {
       "version": "sha256:6e967175ace7e87c",
-      "title": "切换日志并结束检查点",
-      "description": "检查点发布后切换到新日志，只留下检查点期间到达的提交。",
-      "section": "检查点"
+      "title": "Switch log and finish checkpoint",
+      "description": "After the checkpoint is published, switches to the new log, keeping only commits that arrived during the checkpoint.",
+      "section": "Checkpoint"
     },
     "action:inspectRoot": {
       "version": "sha256:3c457b59750ac07b",
-      "title": "读取数据库文件",
-      "description": "崩溃重启后先读出数据库文件的检查点代次和内容，据此判断如何处理日志。",
-      "section": "崩溃后重新打开"
+      "title": "Read database file",
+      "description": "After restarting from a crash, reads the checkpoint generation and contents of the database file first to decide how to handle the log.",
+      "section": "Reopening after a crash"
     },
     "action:publishCheckpoint": {
       "version": "sha256:e0aa34d0b89caaab",
-      "title": "发布检查点",
-      "description": "把确定好的提交范围一次性写入数据库文件，检查点代次加 1。",
-      "section": "检查点"
+      "title": "Publish checkpoint",
+      "description": "Writes the chosen range of commits to the database file in one step and increments the checkpoint generation by 1.",
+      "section": "Checkpoint"
     },
     "action:recoverPublished": {
       "version": "sha256:1bffe4d2ed84e4a6",
-      "title": "收尾已发布的检查点",
-      "description": "发现检查点在崩溃前已经发布、日志尚未切换时，补做日志切换。",
-      "section": "崩溃后重新打开"
+      "title": "Finish a published checkpoint",
+      "description": "When recovery finds that a checkpoint was published before the crash but the log had not yet switched, completes the log switch.",
+      "section": "Reopening after a crash"
     },
     "action:recoverUnpublished": {
       "version": "sha256:6f8e142bc0fddd29",
-      "title": "合并未发布检查点的日志",
-      "description": "发现检查点在崩溃前没有发布时，把两段日志合为一段。",
-      "section": "崩溃后重新打开"
+      "title": "Merge logs for an unpublished checkpoint",
+      "description": "When recovery finds that a checkpoint had not been published before the crash, merges the two log segments into one.",
+      "section": "Reopening after a crash"
     },
     "action:removeLeftover": {
       "version": "sha256:e85d03229e3219f1",
-      "title": "清除残留日志段",
-      "description": "没有进行中的检查点却仍留有后续日志段时，将其清除。",
-      "section": "崩溃后重新打开"
+      "title": "Remove leftover log segment",
+      "description": "Removes a remaining secondary log segment when no checkpoint is in progress.",
+      "section": "Reopening after a crash"
     },
     "action:serveAgain": {
       "version": "sha256:1a76b039347f418f",
-      "title": "恢复服务",
-      "description": "只有被打断的检查点没有留下任何痕迹时，数据库才重新对外服务（REQ-14）。",
-      "section": "崩溃后重新打开"
+      "title": "Resume service",
+      "description": "The database resumes serving requests only when no trace of an interrupted checkpoint remains (REQ-14).",
+      "section": "Reopening after a crash"
     },
     "action:startCheckpoint": {
       "version": "sha256:4887664e9f340df1",
-      "title": "开始检查点",
-      "description": "在全部提交已落盘、没有进行中的检查点和残留日志段时，声明检查点并确定它包含哪些提交；之后到达的提交只留在日志中（REQ-14）。",
-      "section": "检查点"
+      "title": "Start checkpoint",
+      "description": "When all commits are flushed to disk and there is no checkpoint in progress or leftover log segment, announces a checkpoint and fixes which commits it includes; commits arriving afterward stay only in the log (REQ-14).",
+      "section": "Checkpoint"
     },
     "action:writeCommit": {
       "version": "sha256:b869043abacbc0d1",
-      "title": "写入提交",
-      "description": "服务中的进程按提交次序把下一个提交写入预写日志，此时尚未向客户端确认。",
-      "section": "提交写入与确认"
+      "title": "Write commit",
+      "description": "While serving, writes the next commit to the write-ahead log in commit order; it has not yet been confirmed to the client.",
+      "section": "Commit writing and confirmation"
     },
     "module": {
       "version": "sha256:5fe2840bf9bb62ea",
-      "title": "检查点与崩溃恢复",
+      "title": "Checkpoint and crash recovery",
       "concern": [
-        "检查点进行期间已向客户端确认的提交，如果在检查点发布、日志切换或日志合并的任一时刻遇到崩溃，可能丢失或被重复重放（REQ-14）。"
+        "Commits already confirmed to clients during a checkpoint could be lost or replayed more than once if a crash occurs at any point during checkpoint publication, log switching, or log merging (REQ-14)."
       ]
     },
     "participant:checkpointer": {
       "version": "sha256:85d773b36fa87502",
-      "title": "检查点处理",
-      "description": "把预写日志中的提交写入数据库文件，再切换到新日志。"
+      "title": "Checkpoint handler",
+      "description": "Writes commits from the write-ahead log into the database file, then switches to a new log."
     },
     "participant:committer": {
       "version": "sha256:f18ce6bd388fe81d",
-      "title": "提交处理",
-      "description": "把事务的提交写入预写日志，落盘后向客户端确认。"
+      "title": "Commit handler",
+      "description": "Writes transaction commits to the write-ahead log and confirms them to clients once flushed to disk."
     },
     "participant:crashEnv": {
       "version": "sha256:9ef8a328bbe89323",
-      "title": "进程崩溃环境",
-      "description": "让数据库进程在任意时刻崩溃，包括服务中、检查点进行中和恢复过程中。"
+      "title": "Process crash environment",
+      "description": "Allows the database process to crash at any time, including while serving, during a checkpoint, or during recovery."
     },
     "participant:recovery": {
       "version": "sha256:0281f53016ce20ee",
-      "title": "崩溃恢复处理",
-      "description": "进程崩溃重启后，检查数据库文件与预写日志，收拾被打断的检查点，然后恢复服务。"
+      "title": "Crash recovery handler",
+      "description": "After a crash and restart, inspects the database file and write-ahead log, cleans up any interrupted checkpoint, and resumes service."
     },
     "property:alwaysReopenable": {
       "version": "sha256:7b2a1fca3fc41f3e",
-      "title": "数据库始终可以重新打开",
-      "description": "无论崩溃打断了什么，磁盘上的数据库文件与预写日志总能衔接，不会被拒绝打开（REQ-14）。"
+      "title": "Database can always be reopened",
+      "description": "No matter what a crash interrupts, the database file and write-ahead log on disk always line up and are never rejected on reopen (REQ-14)."
     },
     "property:appliedOnce": {
       "version": "sha256:77e39a6e444f258d",
-      "title": "提交不会重复生效",
-      "description": "没有任何提交既在数据库文件中，又会从日志中再次重放（REQ-14）。"
+      "title": "Commits take effect only once",
+      "description": "No commit is both already in the database file and replayed again from the log (REQ-14)."
     },
     "property:confirmedSurvive": {
       "version": "sha256:b59d7380c1f88b08",
-      "title": "已确认的提交不丢失",
-      "description": "数据库文件与需要重放的日志合起来，包含每一个已确认的提交（REQ-14）。"
+      "title": "Confirmed commits are never lost",
+      "description": "Together, the database file and the log entries to be replayed contain every confirmed commit (REQ-14)."
     },
     "property:safety": {
       "version": "sha256:7f4cc1f6f46286e6",
-      "title": "检查点与恢复业务红线",
-      "description": "任何时刻都同时满足：磁盘上的文件可以重新打开，已确认的提交不丢失，提交不会重复生效（REQ-14）。"
+      "title": "Checkpoint and recovery guardrails",
+      "description": "At all times, all three rules hold together: the files on disk can be reopened, confirmed commits are not lost, and commits do not take effect twice (REQ-14)."
     },
     "target:witnessCheckpointAfterRecovery": {
       "version": "sha256:3b36980212f28637",
-      "title": "多次崩溃恢复后完成新检查点",
-      "description": "进程至少崩溃两次并恢复服务后，仍能自行完整地完成一次检查点（REQ-14）。"
+      "title": "Complete a new checkpoint after multiple crash recoveries",
+      "description": "After the process crashes and resumes service at least twice, it can still complete a full checkpoint on its own (REQ-14)."
     },
     "target:witnessCrashAfterPublication": {
       "version": "sha256:1dba0575ef9af762",
-      "title": "检查点发布后、日志切换前崩溃",
-      "description": "检查点已经发布、旧日志尚未切换时进程崩溃，期间还有已确认的提交；此时只应重放后续日志段（REQ-14）。"
+      "title": "Crash after checkpoint publication, before log switch",
+      "description": "The process crashes after a checkpoint is published and before the old log is switched, with confirmed commits arriving during that time; recovery should replay only the secondary log segment (REQ-14)."
     },
     "target:witnessCrashBeforePublication": {
       "version": "sha256:18ed56efaa582754",
-      "title": "检查点发布前崩溃",
-      "description": "数据库已完成过检查点，新的检查点已开始但尚未发布时进程崩溃；检查点开始前和进行期间都有已确认的提交，需要依次重放两段日志（REQ-14）。"
+      "title": "Crash before checkpoint publication",
+      "description": "After an earlier checkpoint has completed, a new checkpoint starts and the process crashes before it is published; confirmed commits exist both before and during the checkpoint, so both log segments must be replayed in order (REQ-14)."
     },
     "target:witnessLeftoverAfterSecondCrash": {
       "version": "sha256:beb0979110b9516e",
-      "title": "恢复途中再次崩溃并留下残留日志段",
-      "description": "恢复过程合并完日志后、清除残留之前又一次崩溃，磁盘上留下已经合并过的后续日志段（REQ-14）。"
+      "title": "Second crash during recovery leaves a leftover log segment",
+      "description": "The process crashes again during recovery after merging the logs but before removing the leftover, leaving an already-merged secondary log segment on disk (REQ-14)."
     },
     "var:confirmed": {
       "version": "sha256:e835f43b9cc8d031",
-      "title": "已确认的提交",
-      "description": "已向客户端报告成功的提交。"
+      "title": "Confirmed commits",
+      "description": "Commits reported as succeeded to clients."
     },
     "var:epoch": {
       "version": "sha256:e874c475d8b837e0",
-      "title": "进程运行轮次",
-      "description": "数据库进程的运行轮次，每次崩溃重启加 1。"
+      "title": "Process run round",
+      "description": "Run counter of the database process, incremented by 1 on each crash and restart."
     },
     "var:file": {
       "version": "sha256:902740a7614c5077",
-      "title": "数据库文件",
-      "description": "当前生效的数据库文件内容，崩溃后保留。"
+      "title": "Database file",
+      "description": "Current active contents of the database file, preserved across crashes."
     },
     "var:issued": {
       "version": "sha256:235130c1764725a3",
-      "title": "已分配的提交次序",
-      "description": "到目前为止分配出去的提交次序，不会重复使用。"
+      "title": "Assigned commit positions",
+      "description": "Commit positions assigned so far, never reused."
     },
     "var:log": {
       "version": "sha256:b834530b6667e751",
-      "title": "预写日志",
-      "description": "已落盘与未落盘的日志内容。崩溃时，已落盘部分保留，未落盘部分只保留排在前面的一段，也可能全部丢失。"
+      "title": "Write-ahead log",
+      "description": "Flushed and unflushed log contents. On a crash, the flushed portion survives, while only a leading portion of the unflushed entries survives, or all of them are lost."
     },
     "var:rootFound": {
       "version": "sha256:b1cc72545fd829c9",
-      "title": "恢复时读到的数据库文件内容",
-      "description": "崩溃恢复过程中从数据库文件读到的代次与提交；恢复服务或再次崩溃时清空。"
+      "title": "Database file contents read during recovery",
+      "description": "The generation and commits read from the database file during crash recovery; cleared when service resumes or on another crash."
     },
     "var:serving": {
       "version": "sha256:461d664062104075",
-      "title": "正在服务的进程",
-      "description": "当前对外服务的数据库进程的运行轮次；为空表示崩溃后尚未恢复服务。"
+      "title": "Serving process",
+      "description": "Run round of the database process currently serving requests; empty if service has not resumed after a crash."
     },
     "var:toPublish": {
       "version": "sha256:5946ea6d09d9963c",
-      "title": "待发布的检查点内容",
-      "description": "检查点开始时确定、等待写入数据库文件的提交范围，崩溃时清空。"
+      "title": "Pending checkpoint contents",
+      "description": "The range of commits fixed when a checkpoint starts and waiting to be written to the database file; cleared on a crash."
     },
     "var:toRetire": {
       "version": "sha256:d4a8b1ec5e608151",
-      "title": "待切换日志的检查点代次",
-      "description": "检查点已发布、日志尚未切换时记录的新代次，崩溃时清空。"
+      "title": "Checkpoint generation awaiting log switch",
+      "description": "The new generation recorded after a checkpoint is published and before the log switches; cleared on a crash."
     }
   }
 }

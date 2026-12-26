@@ -1,8 +1,8 @@
 # Specular: Push-Button Model Checking of Real-World Systems
 
-> 作者：Qian Cheng, Saad Mohammad Rafid Pial, Ruize Tang, Mahdiya Rahman Sukanya, Munim Thahmid, Bingzhuo Li, Xudong Sun, Todd Lipcon, Murat Demirbas, Markus Kuppe, Yu Huang, Tianyin Xu
-> 出处：arXiv:2607.25333v3 [cs.SE]，2026-07-28 提交（v1），2026-12-12 修订（v3），https://arxiv.org/abs/2607.25333v3 （HTML 版：https://arxiv.org/html/2607.25333v3）
-> 许可：CC BY 4.0（http://creativecommons.org/licenses/by/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Authors: Qian Cheng, Saad Mohammad Rafid Pial, Ruize Tang, Mahdiya Rahman Sukanya, Munim Thahmid, Bingzhuo Li, Xudong Sun, Todd Lipcon, Murat Demirbas, Markus Kuppe, Yu Huang, Tianyin Xu
+> Source: arXiv:2607.25333v3 [cs.SE], submitted 2026-07-28 (v1), revised 2026-12-12 (v3), https://arxiv.org/abs/2607.25333v3 (HTML edition: https://arxiv.org/html/2607.25333v3)
+> License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Full-text reprint of the original paper converted to Markdown; the body text is unaltered.
 
 - Qian Cheng: Nanjing University
 - Saad Mohammad Rafid Pial: University of Illinois Urbana-Champaign

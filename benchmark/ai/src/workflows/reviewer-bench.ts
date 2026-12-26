@@ -117,7 +117,7 @@ function detectBlockerVerdict(text: string): boolean {
   if (explicitBlocker) {
     return true;
   }
-  const hasZeroFindings = /未发现问题|no\s+issues\s+found|zero\s+findings|no\s+blockers?\s+found/i.test(
+  const hasZeroFindings = /no\s+findings|no\s+issues\s+found|zero\s+findings|no\s+blockers?\s+found/i.test(
     text,
   );
   if (hasZeroFindings) {
@@ -177,7 +177,7 @@ export function scoreReviewerResponse(opts: {
   );
 
   const hasZeroFindingsSignal =
-    /未发现问题|no\s+issues\s+found|zero\s+findings|no\s+defects/i.test(opts.rawText);
+    /no\s+findings|no\s+issues\s+found|zero\s+findings|no\s+defects/i.test(opts.rawText);
 
   let defectRecall = 0;
   if (opts.caseSpec.expectedHasBlocker) {
@@ -203,7 +203,7 @@ export function scoreReviewerResponse(opts: {
 
   let verdictAndOwnership = 0;
   const hasTemplateStructure =
-    /发现列表|verdict:|未发现问题|零发现核对清单/i.test(opts.rawText);
+    /###\s*findings|verdict:|no\s+findings|zero-findings\s+verification\s+list/i.test(opts.rawText);
   if (hasTemplateStructure) {
     verdictAndOwnership += 6;
   }
@@ -215,8 +215,8 @@ export function scoreReviewerResponse(opts: {
   }
   const hasOwnershipOrChecklist =
     opts.caseSpec.expectedHasBlocker
-      ? /归属|ssot-write-(level|contract|theory|behavior)|ssot-judge|ownership/i.test(opts.rawText)
-      : /已核对|零发现核对清单|准入核对|verified|checked/i.test(opts.rawText);
+      ? /\bowner\b|ssot-write-(level|contract|theory|behavior)|ssot-judge|ownership/i.test(opts.rawText)
+      : /zero-findings\s+verification\s+list|admission\s+audit|verified|checked/i.test(opts.rawText);
   if (hasOwnershipOrChecklist) {
     verdictAndOwnership += 7;
   }

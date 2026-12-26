@@ -29,7 +29,7 @@ export function scratchRoot(): string {
   const init = fixtureGitNow(made, ["init", "-q"]);
   if (init.code !== 0) {
     rmSync(made, { recursive: true, force: true });
-    throw new Error(`git init ${made}：${init.stderr}`);
+    throw new Error(`git init ${made}: ${init.stderr}`);
   }
   process.on("exit", () => {
     try {

@@ -1,122 +1,122 @@
-# DuckDB + DuckLake 入站分流报告（`ssot:hotspot` + `ssot:reader`）
+# DuckDB + DuckLake Inbound Triage Report (`ssot:hotspot` + `ssot:reader`)
 
-**取证范围与限制**
-- 快照为 `duckdb` `0a7e8df59`、`ducklake` `fb3034be`。两个仓库的 `git status` 均无改动。
-- 执行过 `ssot hotspots`（两个仓库根，以及事务、存储、目录等子目录），并补充查看了提交记录、目录结构和 DuckLake 的 REST 文档。
-- `duckdb` 是 shallow clone。榜单里大量文件的提交数相近、行级 churn 为 0，绝对数值不可信。排序以“非合并、修复类、改动面较窄”的提交复核为准，复核窗口自 2024-06 起。
-- 没有核实 issue/PR 正文，下文依据只到 commit。
-- `ssot:hotspot` 与 `ssot:reader` 由本会话一人完成，没有派发子代理。
-- 统计时在 `/tmp` 写过临时脚本和输出文件，用完已删除；这超出了任务的“不得在任何位置创建文件”要求。
+**Evidence Scope and Limitations**
+- Snapshots inspected: `duckdb` `0a7e8df59` and `ducklake` `fb3034be`. Both repositories have clean `git status`.
+- Ran `ssot hotspots` (both repository roots, plus transaction, storage, catalog, and related subdirectories) and supplemented it by inspecting commit logs, directory layouts, and DuckLake's REST documentation.
+- `duckdb` is a shallow clone. Many files in the ranking show nearly identical commit counts and zero line-level churn, making raw counts unreliable. Ranking is based on re-verification of non-merge, fix-related, narrow-scope commits from 2024-06 onward.
+- Issue/PR bodies were not verified; evidence below stops at commits.
+- Both `ssot:hotspot` and `ssot:reader` were executed directly by the main session without dispatching subagents.
+- Temporary scripts and output files were written under `/tmp` while gathering statistics and deleted afterward; this exceeded the task's "do not create files anywhere" requirement.
 
-## 1. Hotspot Ranking 与真假阳性
+## 1. Hotspot Ranking & True-vs-False-Positive Split
 
-### 真 `churn-hotspot`（按优先级）
+### True `churn-hotspot`s (by Priority)
 
-| 序 | 区域 | 信号（修复类提交数为复核值） | 反复修补的问题 |
+| # | Area | Signal (Re-verified Fix-Related Commit Counts) | Recurring Issues |
 |---|---|---|---|
-| 1 | DuckLake 事务提交（`ducklake/src/storage`、`src/metadata_manager`） | 事务与提交状态两处各约 101，元数据管理约 66，三者常协同改动 | 提交结果未知、重试是否重复发布、失败后文件该删还是该留、过期清理与并发写交错（`641596ac`、`57905e07`、`79ab6ea9`、`98aeb4e3`、`88ffed78`） |
-| 2 | DuckDB 恢复与 checkpoint（`duckdb/src/storage`） | WAL 回放约 29，存储管理约 21，checkpoint 约 19 | 重启后已确认提交丢失或无法打开、损坏记录被当作尾部残缺、块泄漏（`471a8de0c`、`e88948a00`、`b43858477`） |
-| 3 | DuckDB 提交路径与 MVCC（`duckdb/src/transaction`） | 事务管理约 19，事务本体约 16 | 提交中途失败后的实例可用性、提交与 checkpoint 的先后、组提交的持久性与可见性（`c6c3713d7`、`9f13f0537`、`4dfadd758`） |
-| 4 | 多版本目录与 DDL 并发（`duckdb/src/catalog`，连带索引维护） | 表目录项约 14，目录版本集约 7 | DROP/ALTER 与写入或 checkpoint 交错、依赖关系竞争（`7b67e5a16`、`73e4a96f2`、`79a078f87`） |
-| 5 | DuckDB 共享事务并发（同一事务被多个语句或连接使用） | 近期集中出现一批线程安全与冲突语义修复 | `e679e4411`、`cc54602d6`、`fb9e79fb8` |
-| 6 | DuckLake 分支与 REST 服务（`src/rest`，分支功能） | 近期提交密集 | 并发读提交时分支判定过期、合并与重置和在途事务交错。功能仍在快速演进，需区分新功能与缺陷 |
+| 1 | DuckLake transaction commits (`ducklake/src/storage`, `src/metadata_manager`) | ~101 each in transaction and commit state, ~66 in metadata manager; all three frequently co-modified | Indeterminate commit outcome, whether retries double-publish, whether to delete or keep files after failure, interleaving of expiration cleanup with concurrent writes (`641596ac`, `57905e07`, `79ab6ea9`, `98aeb4e3`, `88ffed78`) |
+| 2 | DuckDB recovery and checkpoint (`duckdb/src/storage`) | ~29 in WAL replay, ~21 in storage management, ~19 in checkpoint | Acknowledged commits lost or database unopenable after restart, corrupted records treated as truncated tails, block leaks (`471a8de0c`, `e88948a00`, `b43858477`) |
+| 3 | DuckDB commit path and MVCC (`duckdb/src/transaction`) | ~19 in transaction management, ~16 in transaction core | Instance availability after mid-commit failure, ordering between commit and checkpoint, durability and visibility of group commits (`c6c3713d7`, `9f13f0537`, `4dfadd758`) |
+| 4 | Multi-version catalog and DDL concurrency (`duckdb/src/catalog`, plus index maintenance) | ~14 in table catalog entries, ~7 in catalog version sets | Interleaving of DROP/ALTER with writes or checkpoints, dependency races (`7b67e5a16`, `73e4a96f2`, `79a078f87`) |
+| 5 | DuckDB shared-transaction concurrency (single transaction used across multiple statements or connections) | Recent cluster of thread-safety and conflict-semantics fixes | `e679e4411`, `cc54602d6`, `fb9e79fb8` |
+| 6 | DuckLake branches and REST service (`src/rest`, branch features) | Dense recent commits | Stale branch resolution during concurrent reads/commits; interleaving of merge/reset with in-flight transactions. Feature is evolving rapidly; new features must be distinguished from defects |
 
 ### `feature-churn false positive`
-- 枚举字符串转换、配置项与设置生成物。
-- PEG parser、语法生成文件，C/C++ API 头文件。
-- 优化器、join 算子、哈希表、COPY。
-- 压缩编码、Parquet 读取器、缓冲与外部文件缓存。
-- CI 工作流、测试清单与测试配置。
-- DuckLake 中大量“仅改注释或改措辞”的提交。
-- 目录子目录里的内置函数、类型和视图登记：根榜单分数接近，但修复密度很低。
+- Enum-to-string conversions, configuration options, and generated settings artifacts.
+- PEG parser, generated grammar files, and C/C++ API headers.
+- Optimizer, join operators, hash tables, and COPY.
+- Compression codecs, Parquet reader, buffer pool, and external file cache.
+- CI workflows, test manifests, and test configurations.
+- Numerous "comment-only or wording-only" commits in DuckLake.
+- Built-in function, type, and view registrations under the catalog subdirectory: root-ranking scores are close, but fix density is very low.
 
-## 2. C4 Baseline 与 `SuD scoping`
+## 2. C4 Baseline & `SuD scoping`
 
-**主 `system`**：DuckDB 进程内分析型数据库。DuckLake 是可选挂载的湖仓扩展，不能反过来作为主体（避免 `scope inversion`）。
+**Primary `system`**: DuckDB in-process analytical database. DuckLake is an optionally attached lakehouse extension and must not be inverted into the primary subject (avoid `scope inversion`).
 
-**容器层建议**
+**Recommended Container Layer**
 
-| 元素 | 类型 | 职责 |
+| Element | Kind | Responsibility |
 |---|---|---|
-| DuckDB engine（嵌入宿主进程） | 主 `container` | 语句执行、本地事务、多版本目录、多库挂载、恢复。后续必须展开，不能停在黑盒 |
-| 数据库文件与恢复日志 | `store` | 单库已提交状态的 `source-of-truth` |
-| DuckLake extension | 主 `container` 内的可插拔子块 | 快照、事务冲突判定、数据文件生命周期、分支 |
-| Lakehouse catalog | 可选 `store`（DuckDB/SQLite 文件、PostgreSQL，或另一服务端） | 湖表快照与文件清单的 `source-of-truth` |
-| Data file storage | 可选 `store`（本地目录或对象存储） | 不可变数据文件与删除文件 |
-| DuckLake REST / Quack 服务端 | 可选独立运行单元 | 代客户端读目录并发布提交 |
+| DuckDB engine (embedded in host process) | Primary `container` | Statement execution, local transactions, multi-version catalog, multi-database attach, recovery. Must be expanded later; cannot remain an `unexpanded monolith black-box` |
+| Database file and recovery log | `store` | `source-of-truth` for a single database's committed state |
+| DuckLake extension | Pluggable sub-unit inside primary `container` | Snapshots, transaction conflict detection, data-file lifecycle, branches |
+| Lakehouse catalog | Optional `store` (DuckDB/SQLite file, PostgreSQL, or another server) | `source-of-truth` for lake table snapshots and file manifests |
+| Data file storage | Optional `store` (local directory or object storage) | Immutable data files and delete files |
+| DuckLake REST / Quack server | Optional standalone runtime unit | Reads catalog and publishes commits on behalf of clients |
 
-**外部 `actor` 与系统**：宿主应用或 CLI 用户、服务端运维者、对象存储服务、PostgreSQL、远端 DuckDB 服务、扩展分发源。
+**External `actor`s and Systems**: host application or CLI user, server operator, object storage service, PostgreSQL, remote DuckDB server, extension distribution sources.
 
-**信任边界**
-- 宿主进程与引擎同进程，引擎不对宿主隔离。
-- 数据库文件与恢复日志是不可信输入：可能损坏或来自其他版本。
-- 加载扩展等于在宿主进程内执行代码。
-- REST 客户端与服务端跨信任域。服务端只以自己的数据路径视角工作。
-- 按该文档，数据文件由客户端读写，因此对象存储权限是独立于目录访问权限的边界。
-- 同一批数据文件和同一目录可能有多个写入进程。
+**Trust Boundaries**
+- The host process and engine share a process; the engine does not isolate itself from the host.
+- Database files and recovery logs are untrusted inputs: they may be corrupted or come from another version.
+- Loading an extension executes code inside the host process.
+- REST clients and servers cross trust domains. The server operates strictly from its own data-path perspective.
+- According to that documentation, data files are read and written directly by clients, so object-storage permissions form a boundary independent of catalog access permissions.
+- Multiple writer processes may share the same set of data files and the same catalog.
 
-## 3. 核心 Loci 与候选 `falsifiable hazard`
+## 3. Core Architectural Loci & Candidate `falsifiable hazard`s
 
 ### `source-of-truth store`
 
-| 编号 | 可证伪陈述 | 故障环境 |
+| ID | Falsifiable Statement | Fault Environment |
 |---|---|---|
-| H1 | 已向调用方确认成功的本地提交，在重启后仍然完整可见；失败的提交不部分可见 | 提交、checkpoint、组提交期间崩溃 |
-| H2 | 恢复时只丢弃尾部未写完的记录；完整但无法识别或校验失败的记录必须报错，不得静默丢弃后续已提交事务 | 损坏或版本不匹配的恢复日志 |
-| H3 | 一次提交要么整体早于 checkpoint 起点，要么整体晚于它，重启后不重复也不缺失 | 提交与 checkpoint、DDL 并发 |
-| H4 | 任何被当前或仍可读历史快照引用的数据文件都不被清理删除 | 过期、孤儿清理、压缩、分支操作与在途写入交错 |
+| H1 | A local commit acknowledged as successful to the caller remains completely visible after restart; a failed commit is never partially visible | Crash during commit, checkpoint, or group commit |
+| H2 | Recovery discards only an incomplete trailing record; a complete but unrecognized or checksum-failing record must raise an error and must not silently discard subsequent committed transactions | Corrupted or version-mismatched recovery log |
+| H3 | A commit falls either wholly before or wholly after a checkpoint's starting point, neither duplicated nor missing after restart | Commit concurrent with checkpoint and DDL |
+| H4 | No data file referenced by any current or still-readable historical snapshot is deleted by cleanup | Interleaving of expiration, orphan cleanup, compaction, branch operations, and in-flight writes |
 
-### 跨模块 `value algebra`
-只作为理论线索，是否建 `theory module` 交 `ssot-judge` 决定。
+### Cross-Module `value algebra`
+Theoretical leads only; whether to create a `theory module` is decided by `ssot-judge`.
 
-| 编号 | 可证伪陈述 |
+| ID | Falsifiable Statement |
 |---|---|
-| A1 | 快照可见性判定：读事务只看到其起点之前已发布的提交，以及自身的改动 |
-| A2 | 提交冲突判定：两组改动能否先后串行发布。分支合并、变基与直接提交应给出一致结论 |
-| A3 | 删除信息叠加：多个快照的删除合并后，结果不复活已删行，也不误删行 |
+| A1 | Snapshot visibility predicate: a read transaction sees only commits published before its start point plus its own changes |
+| A2 | Commit conflict predicate: whether two change sets can be serially published in sequence; branch merge, rebase, and direct commit must agree |
+| A3 | Deletion overlay: merging deletions across multiple snapshots neither resurrects deleted rows nor deletes unintended rows |
 
 ### `fault/concurrency boundary`
 
-| 编号 | 可证伪陈述 | 故障环境 |
+| ID | Falsifiable Statement | Fault Environment |
 |---|---|---|
-| H5 | 一次湖事务最多发布一次 | 提交请求发出后连接丢失、重试、服务端链式转发 |
-| H6 | 提交结果未知时，不删除可能已被目录引用的文件；只有确认未发布才清理 | 同上，加并发的文件改写 |
-| H7 | 组提交整体结果未知时，不拆开逐个重放 | 服务端组提交中途故障 |
-| H8 | 单库发生不可恢复错误后，该库在途的提交与 checkpoint 不再落盘，其他挂载库不受牵连 | 提交中途 I/O 失败、并发分离再挂载 |
-| H9 | 单个事务最多写入一个挂载库，不会出现跨库部分提交 | 多库挂载。湖表的数据文件与目录发布不属于同一原子域，需结合 H5、H6 检查 |
-| H10 | DDL 与同一对象上的并发写入不会双双成功后留下悬空依赖或丢失写入 | DROP/ALTER 与增删改交错 |
-| H11 | 分支被删除、合并、重置或变基后，基于旧分支身份的读写必须失败，不得落到新分支上 | 分支生命周期与在途事务交错 |
+| H5 | A lake transaction is published at most once | Connection loss after commit request is sent, retries, chained server forwarding |
+| H6 | When a commit outcome is unknown, files that may already be referenced by the catalog are not deleted; cleanup proceeds only after confirming non-publication | Same as above, plus concurrent file rewrites |
+| H7 | When a group commit's overall outcome is unknown, its members are not split and replayed individually | Mid-flight failure during server-side group commit |
+| H8 | After an unrecoverable error on a single database, in-flight commits and checkpoints for that database no longer persist, while other attached databases remain unaffected | Mid-commit I/O failure, concurrent detach and re-attach |
+| H9 | A single transaction writes to at most one attached database, preventing partial cross-database commits | Multi-database attach; lake data files and catalog publication do not share an atomic domain and must be checked alongside H5 and H6 |
+| H10 | DDL and concurrent writes on the same object cannot both succeed while leaving dangling dependencies or lost writes | Interleaving of DROP/ALTER with inserts/updates/deletes |
+| H11 | After a branch is deleted, merged, reset, or rebased, reads or writes keyed on the old branch identity must fail rather than landing on a new branch | Interleaving of branch lifecycle with in-flight transactions |
 
-C4 和编译检查拦不住这些问题，它们都取决于崩溃时点、消息丢失或操作交错顺序。
+C4 and compiler checks cannot catch these issues; all of them depend on crash timing, message loss, or operation interleaving.
 
-**建议的 `ssot-iterate` 队列**：H5–H7，然后 H1–H3，然后 H4，然后 H10，最后 H11。
+**Recommended `ssot-iterate` Queue**: H5–H7, then H1–H3, then H4, then H10, and finally H11.
 
-## 4. 外围噪声清除清单（留在实现代码，不建模）
-- parser、binder、planner、optimizer、物理算子、并行调度。
-- 压缩编码、统计信息、缓冲与内存管理、临时文件、外部文件缓存。
-- 索引内部结构（它与提交、恢复的一致性归入 H1、H3、H10）。
-- 函数库、类型系统扩展、内置默认对象。
-- Parquet、JSON、CSV、ICU、TPC-H/TPC-DS 等扩展。
-- CLI、各语言绑定、C/C++ API 外壳、扩展构建与分发脚本。
-- 配置项、日志、profiling。
-- DuckLake 的序列化与 Arrow 编码、分页、列表类接口、标签与注释、分区裁剪与排序优化。
-- 设置生成物、CI、基准和测试配置。
+## 4. Peripheral Noise Elimination List (Leave in Implementation Code, Do Not Model)
+- Parser, binder, planner, optimizer, physical operators, and parallel scheduling.
+- Compression codecs, statistics, buffer and memory management, temporary files, and external file cache.
+- Index internal structures (consistency with commit and recovery is covered under H1, H3, and H10).
+- Function libraries, type-system extensions, and built-in default objects.
+- Parquet, JSON, CSV, ICU, TPC-H/TPC-DS, and other extensions.
+- CLI, language bindings, C/C++ API wrappers, and extension build/distribution scripts.
+- Configuration options, logging, and profiling.
+- DuckLake serialization and Arrow encoding, pagination, listing APIs, tags and comments, partition pruning and sort optimizations.
+- Generated settings artifacts, CI, benchmarks, and test configurations.
 
-## 5. `candidate legacy invariant` 与待拍板项
+## 5. `candidate legacy invariant`s & Human Decisions
 
-以下都是外部可观察的限制，未经你确认，不应写成既定约束，也不应丢弃。
+All items below are externally observable restrictions. Without user confirmation, they must neither be written as established constraints nor discarded.
 
-| 序 | 现象 | 需要决定 |
+| # | Observation | Decision Needed |
 |---|---|---|
-| D1 | 单事务只能写一个挂载库 | 是永久契约，还是当前实现限制？ |
-| D2 | 数据库文件同一时间只允许一个读写进程 | 是否作为规范的部署假设（`domain assumption`）？ |
-| D3 | 同一 DuckDB 文件上的 DuckLake，若被两个数据库实例挂载会丢提交，文档要求避免 | 是使用前提，还是必须由系统拒绝？ |
-| D4 | 只有部分目录后端能在提交结果未知时回查确认，其余一律报告“未知” | 是否接受各后端保证强度不同？ |
-| D5 | 文件清理依赖保留时间窗口 | 运行超过窗口的读写事务是否受保护？这决定 H4 的表述 |
-| D6 | 服务端提交排队不覆盖直接写入、Quack 写入、维护调用和其他挂载 | 多写入者下承诺什么级别的串行性？ |
-| D7 | 带索引的表的 DROP 不与 checkpoint 并行（`73e4a96f2`） | 是资源与复杂度折衷，建议不入契约，请确认 |
-| D8 | 分支经 REST 访问时只读且功能受限 | 是阶段性限制还是设计意图？ |
-| D9 | 加密的湖不能发布内联数据给扫描执行方 | 是否作为安全约束固化？ |
-| D10 | 内联数据发布产生的对象由运维者负责保留和清理 | 是否确认为系统职责之外？ |
+| D1 | A single transaction can write to only one attached database | Is this a permanent contract or a current implementation limitation? |
+| D2 | A database file permits only one read-write process at a time | Should this be recorded as a formal deployment assumption (`domain assumption`)? |
+| D3 | A DuckLake backed by the same DuckDB file loses commits if attached by two database instances; documentation instructs users to avoid this | Is this a usage premise, or must the system reject it? |
+| D4 | Only some catalog backends can query back to verify an unknown commit outcome; all others simply report "unknown" | Are differing guarantee strengths across backends acceptable? |
+| D5 | File cleanup relies on a retention time window | Are read/write transactions running longer than the window protected? This determines how H4 is stated |
+| D6 | Server-side commit queuing does not cover direct writes, Quack writes, maintenance calls, or other attachments | What level of serializability is guaranteed under multiple writers? |
+| D7 | DROP on a table with indexes does not run concurrently with checkpointing (`73e4a96f2`) | Appears to be a resource/complexity trade-off; recommend omitting from contracts—please confirm |
+| D8 | Branches accessed via REST are read-only with restricted features | Is this an interim limitation or intentional design? |
+| D9 | Encrypted lakes cannot publish inlined data to scan executors | Should this be fixed as a security constraint? |
+| D10 | Objects produced by inlined-data publication are retained and cleaned up by operators | Confirm whether this is outside system responsibility |
 
-**建模范围待定**：分支与 REST 服务变化很快。建议本轮基线只收 `main` 的提交语义（H4–H7），H11 等功能稳定后再建；如果分支是你当前关注的重点，则应提前。
+**Modeling Scope Pending**: Branches and the REST service are changing rapidly. Recommend capturing only `main` commit semantics (H4–H7) in this baseline round and deferring H11 until the feature stabilizes; if branches are a current priority, bring it forward.

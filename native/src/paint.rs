@@ -801,7 +801,7 @@ impl Page {
             height: (below + tall).ceil() as usize * SCALE,
             canvas_top: snap(header) as usize * SCALE,
             canvas_bottom: snap(below) as usize * SCALE,
-            picture: recorder.finish_recording_as_picture(None).ok_or("图面没有录成")?,
+            picture: recorder.finish_recording_as_picture(None).ok_or("failed to record picture")?,
             plates,
         };
         Ok((page, seats))

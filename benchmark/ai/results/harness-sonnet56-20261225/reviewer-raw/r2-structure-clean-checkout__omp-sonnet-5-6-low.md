@@ -1,25 +1,25 @@
-**结论：`checkoutLayer` 没有 blocker，可放行。** 有 1 条本切片的命名建议，另有 1 条 `deployed` 部署图的切片外观察。本次是 `diagram-only review`，只看了三张渲染图，没有读设计源文件或诊断，也没有改任何文件。
+**Conclusion: `checkoutLayer` has no blockers and can pass.** There is 1 naming suggestion for this slice and 1 out-of-slice observation on the `deployed` deployment diagram. This was a `diagram-only review` based solely on the three rendered images; no design source files or diagnostics were read, and no files were modified.
 
-### 发现列表
+### Findings
 
-- **[verdict: non-blocking]** `C4-4 标题须说明图种与对象`
-  - **位置**：`checkoutLayer`，标题栏「Order Checkout」
-  - **事实与理由**：标题只写了对象，没写图种。从边界框和图例仍能看出这是容器层，不影响读图。建议改为类似「Order Checkout 容器图」。
-  - **归属**：`ssot-write-level` / `checkoutLayer`
+- **[verdict: non-blocking]** `C4-4 Titles must state diagram kind and subject`
+  - **Location**: `checkoutLayer`, title bar "Order Checkout"
+  - **Facts & Rationale**: The title names only the subject and omits the diagram kind. The boundary frame and legend still show that this is the container layer, so readability is unaffected. Rename it to something like "Order Checkout Container Diagram".
+  - **Owner**: `ssot-write-level` / `checkoutLayer`
 
-### 切片外观察（不影响本切片结论）
+### Out-of-Slice Observation (does not affect this slice's conclusion)
 
-- **[verdict: non-blocking]** `VSTR-2 部署：信任边界由节点标签标出并入图例`
-  - **位置**：`deployed`，节点「External Payment Network」
-  - **事实与理由**：节点描述写了「Untrusted third-party payment processor boundary」，但节点上看不到信任标签，图例里也没有对应项。边界靠描述和节点分隔仍读得出来。另外，该图标题只显示 `deployed`，没说明图种与对象。
-  - **归属**：`ssot-write-deploy` / `deployed`
+- **[verdict: non-blocking]** `VSTR-2 Deployment: trust boundaries marked with node tags and listed in the legend`
+  - **Location**: `deployed`, node "External Payment Network"
+  - **Facts & Rationale**: The node description states "Untrusted third-party payment processor boundary", yet no trust tag appears on the node and no corresponding entry appears in the legend. The boundary remains readable from the description and node separation. Additionally, the diagram title displays only `deployed` without stating the diagram kind and subject.
+  - **Owner**: `ssot-write-deploy` / `deployed`
 
-### 本切片核对结果
+### Verification Results for This Slice
 
-看过的视图，按顺序为 `index`、`checkoutLayer`、`deployed`。
+Views inspected, in order: `index`, `checkoutLayer`, `deployed`.
 
-- **承担上一层**：`index` 中的「Submits order」由 Order API 承担，「Captures authorized payment」由 Settlement Worker 承担。两条箭头方向一致，本层没有多出的对外箭头。
-- **职责与划分**：Order API 受理订单，Settlement Worker 对账并扣款，Order Ledger 保存权威事实，三者职责不重叠。「Application Services」分组只圈了两个兄弟容器。
-- **层级与主次**：容器和数据存储的画法与图例一致，没有过度下钻、`scope inversion` 或未展开的单体黑盒。支付网关保持为一个外部系统框。
-- **可读性**：箭头标题都是能顺着读通的动词短语，未见回复箭头或合并箭头，也未见节点、连线或标签遮挡。框内没有操作名、字段、`REQ-*` 或论证。
-- **`index` 虚线箭头**：两条箭头标有「下层」。仅凭图无法判断顶层是否另行声明了这两条关系；措辞没有泄露下层细节，所以没有记为缺陷。
+- **Parent arrow conservation**: "Submits order" in `index` is handled by Order API, and "Captures authorized payment" is handled by Settlement Worker. Both arrow directions match, and this layer has no extra external arrows.
+- **Responsibilities and partitioning**: Order API accepts orders, Settlement Worker reconciles and captures payments, and Order Ledger holds authoritative facts, with non-overlapping responsibilities. The "Application Services" group encloses only the two sibling containers.
+- **Hierarchy and scope**: Container and data store notations match the legend, with no over-drilling, `scope inversion`, or `unexpanded monolith black-box`. Payment Gateway stays a single external system box.
+- **Legibility**: Arrow labels are verb phrases reading along the arrow direction, with no reply arrows, collapsed arrows, or node/edge/label `visual occlusion`. No operation names, fields, `REQ-*`, or rationale appear inside boxes.
+- **Dashed arrows on `index`**: Both arrows carry the "lower-level" tag. From the diagrams alone, it cannot be confirmed whether the top layer separately declared these two relations; the wording does not leak lower-layer details, so it was not logged as a defect.

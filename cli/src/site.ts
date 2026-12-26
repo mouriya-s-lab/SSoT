@@ -343,7 +343,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
         };
       }
       case "dynamic":
-        throw new Error(`动态视图 ${view.id} 不应通过检查`);
+        throw new Error(`dynamic view ${view.id} should not pass validation`);
       default:
         return assertNever(view.type);
     }
@@ -547,7 +547,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
           break;
         }
         case "dynamic":
-          throw new Error(`动态视图 ${view.id} 不应通过检查`);
+          throw new Error(`dynamic view ${view.id} should not pass validation`);
         default:
           assertNever(view.type);
       }

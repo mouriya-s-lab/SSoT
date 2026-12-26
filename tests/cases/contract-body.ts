@@ -4,7 +4,7 @@ export const cases: readonly Mutation[] = [
   {
     id: "contract-body-explicit-while",
     expect: "contract.body",
-    description: "显式操作的 dcl、赋值和 while 由 VDMJ 节点位置拒绝",
+    description: "explicit operation dcl, assignment, and while rejected by VDMJ AST position",
     regen: true,
     edits: [
       {

@@ -41,7 +41,7 @@ export interface C4Diagram {
 
 function nodeKind(e: C4Element): C4NodeKind {
   const kind = parseElementKind(e.kind);
-  if (kind === null) throw new Error(`元素 ${e.fqn} 的种类 '${e.kind}' 不在约定内；先运行 ssot check`);
+  if (kind === null) throw new Error(`element ${e.fqn} has unsupported kind '${e.kind}'; run 'ssot check' first`);
   switch (kind) {
     case "actor": return "person";
     case "system": return hasTag(e, TAG_EXTERNAL) ? "external" : "system";
@@ -55,16 +55,16 @@ function nodeKind(e: C4Element): C4NodeKind {
 function groupName(e: C4Element): string | null {
   const value = e.metadata["group"];
   if (value === undefined) return null;
-  if (typeof value !== "string") throw new Error(`元素 ${e.fqn} 的 metadata group 只能写一个组名；先运行 ssot check`);
+  if (typeof value !== "string") throw new Error(`element ${e.fqn} metadata group must be a single group name; run 'ssot check' first`);
   return value;
 }
 
 export function projectC4View(s: Structure, view: C4View): C4Diagram {
-  if (view.type !== "element") throw new Error(`视图 ${view.id} 不是逻辑视图`);
+  if (view.type !== "element") throw new Error(`view ${view.id} is not an element view`);
   const visible = new Set(view.nodes);
   const element = (fqn: string): C4Element => {
     const e = s.elements.get(fqn);
-    if (!e) throw new Error(`视图 ${view.id} 引用了不存在的元素 ${fqn}`);
+    if (!e) throw new Error(`view ${view.id} references nonexistent element ${fqn}`);
     return e;
   };
   const visibleParent = (fqn: string): string | null => {
@@ -95,7 +95,7 @@ export function projectC4View(s: Structure, view: C4View): C4Diagram {
 }
 
 export function projectDeploymentView(s: Structure, view: C4View): C4Diagram {
-  if (view.deployment === null) throw new Error(`视图 ${view.id} 不是部署视图`);
+  if (view.deployment === null) throw new Error(`view ${view.id} is not a deployment view`);
   const placements = view.deployment.placements;
   const visible = new Set(placements.map((p) => p.id));
   const withChildren = new Set(placements.flatMap((p) => p.parent !== null && visible.has(p.parent) ? [p.parent] : []));
@@ -106,7 +106,7 @@ export function projectDeploymentView(s: Structure, view: C4View): C4Diagram {
         return { id: p.id, element: null, title: p.title, kind: "deploymentNode", external: false, technology: p.nodeKind, icon: p.icon, tags: p.tags, description: p.description, parent, group: null, boundary: withChildren.has(p.id) };
       case "instance": {
         const e = s.elements.get(p.element);
-        if (!e) throw new Error(`部署实例 ${p.id} 引用了不存在的元素 ${p.element}`);
+        if (!e) throw new Error(`deployment instance ${p.id} references nonexistent element ${p.element}`);
         return { id: p.id, element: p.element, title: p.title, kind: nodeKind(e), external: isExternal(s, p.element), technology: p.technology, icon: e.icon, tags: [], description: p.description, parent, group: null, boundary: false };
       }
       default: return assertNever(p);

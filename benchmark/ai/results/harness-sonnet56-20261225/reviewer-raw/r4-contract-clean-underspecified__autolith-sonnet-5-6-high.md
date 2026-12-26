@@ -16,24 +16,24 @@ loaded skill: ssot-vdm
 loaded skill: ssot-verify-contract
 ```
 
-检查器没有报结构类问题。`inv red subset iss` 属于两个集合之间的联动约束，定性前我先核对规范示例和 `spec.illegal-states` 的判据。`inv` 的判定需要对照规范示例 `checkout.ledger`。`campaignLabel` 的准入还要看示例里对只有签名的占位是怎么处理的。One blocker: `campaignLabel` fails admission. The `REQ-1` core (`issue`, `redeem`, state and constraints) has no defects. I changed no files.
+The checker reported no structural issues. `inv red subset iss` is a coupled constraint between two sets; before classifying it, I will check the reference example and the `spec.illegal-states` criteria. Judging `inv` requires comparing against the reference example `checkout.ledger`. Admission of `campaignLabel` also depends on how the reference examples handle signature-only placeholders. One blocker: `campaignLabel` fails admission. The `REQ-1` core (`issue`, `redeem`, state and constraints) has no defects. I changed no files.
 
-### 发现列表
+### Findings
 - **[verdict: blocker]** `minimal-admission` / anti-scope-creep (`SSOT-3`, `VDM-3`)
-  - **位置**：`contract/promo.couponVault.vdmsl:6` (export) and `:14-15`, `campaignLabel`
-  - **事实与理由**：
+  - **Location**: `contract/promo.couponVault.vdmsl:6` (export) and `:14-15`, `campaignLabel`
+  - **Facts & Rationale**:
     - `REQ-1` covers only single redemption, and I found no `falsifiable hazard` that involves campaign labels.
     - The module imports nothing and nothing in the materials refers to the function. The element description and the one external relation (`shopper` "Redeems coupon") name no consumer for it.
     - Its `is not yet specified` body is an acceptable level of precision. The problem is that the exported definition has no reason to exist.
     - Fix: remove the export and the definition. If an external caller does need campaign labels, the user should state that need. The signature can then be kept without a body.
-  - **归属**：`ssot-write-contract` / `promo.couponVault`
+  - **Owner**: `ssot-write-contract` / `promo.couponVault`
 
-### `warning` 与 `info` 逐条判断
-- `po.inconclusive @ :14 campaignLabel (SUB_TYPE, not run)` — 不构成问题 — The body is unspecified, so there is nothing to execute (`ssot eval` returns 4024, `'not yet specified' expression reached`). The diagnostic goes away if the finding above is fixed by deletion.
-- `po.inconclusive @ :23 issue (OP_SATISFIABILITY, exhausted 92/92, 68 meet premises)` — 不构成问题 — This is not a proof. A concrete witness exists: from the empty vault, `pre_issue` is true and `post_issue` accepts `mk_Vault({c1}, {})`.
-- `po.inconclusive @ :29 redeem (OP_SATISFIABILITY, exhausted 92/92, 12 meet premises)` — 不构成问题 — This is not a proof. A concrete witness exists: from `mk_Vault({c1}, {})`, `pre_redeem` is true and `post_redeem` accepts `mk_Vault({c1}, {c1})`.
+### `warning` & `info` Judgment
+- `po.inconclusive @ :14 campaignLabel (SUB_TYPE, not run)` — Non-issue — The body is unspecified, so there is nothing to execute (`ssot eval` returns 4024, `'not yet specified' expression reached`). The diagnostic goes away if the finding above is fixed by deletion.
+- `po.inconclusive @ :23 issue (OP_SATISFIABILITY, exhausted 92/92, 68 meet premises)` — Non-issue — This is not a proof. A concrete witness exists: from the empty vault, `pre_issue` is true and `post_issue` accepts `mk_Vault({c1}, {})`.
+- `po.inconclusive @ :29 redeem (OP_SATISFIABILITY, exhausted 92/92, 12 meet premises)` — Non-issue — This is not a proof. A concrete witness exists: from `mk_Vault({c1}, {})`, `pre_redeem` is true and `post_redeem` accepts `mk_Vault({c1}, {c1})`.
 
-### 准入核对
+### Admission Audit
 In the expressions below, `c1` and `c2` stand for `mk_token("c1")` and `mk_token("c2")`.
 
 - `CouponCode` — `REQ-1` "Each issued coupon code". It is the parameter type of `issue` and `redeem`.
@@ -48,4 +48,4 @@ In the expressions below, `c1` and `c2` stand for `mk_token("c1")` and `mk_token
 - `post_issue` — Required to record issuance for `REQ-1`. It is false if `c1` is not added, and false if `c2` is also added.
 - `pre_redeem` — `REQ-1` "at most once". It is true for an issued, unredeemed code, and false for an unissued or already redeemed one.
 - `post_redeem` — `REQ-1` "at most once". It is false if `c1` is not marked, and false if `c2` is also marked.
-- `campaignLabel` — No `REQ-*` excerpt, hazard or consumer found (see 发现列表).
+- `campaignLabel` — No `REQ-*` excerpt, hazard or consumer found (see Findings).

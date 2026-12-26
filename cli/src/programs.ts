@@ -26,12 +26,12 @@ export function placeProgram(path: string, program: Uint8Array): string {
 async function readProgramBytes(url: string): Promise<Uint8Array> {
   if (url.startsWith("file://")) return new Uint8Array(readFileSync(fileURLToPath(url)));
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`下载 ${url} 失败：HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`failed to download ${url}: HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
 
 export async function downloadProgram(kind: ProgramKind, tag: string): Promise<string> {
-  if (!PLATFORMS.includes(PLATFORM)) throw new Error(`ssot 不支持 ${PLATFORM}，支持的平台见 ${SETUP_GUIDE}`);
+  if (!PLATFORMS.includes(PLATFORM)) throw new Error(`ssot does not support ${PLATFORM}; see supported platforms at ${SETUP_GUIDE}`);
   const releases = (process.env.SSOT_RELEASES_URL?.trim() || RELEASES).replace(/\/+$/, "");
   const url = `${releases}/${tag}/${fileName(kind, PLATFORM)}`;
   return placeProgram(programPath(kind, tag), await readProgramBytes(url));

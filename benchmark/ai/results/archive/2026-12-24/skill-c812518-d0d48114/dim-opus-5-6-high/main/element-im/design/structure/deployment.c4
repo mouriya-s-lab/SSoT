@@ -10,7 +10,7 @@ specification {
 deployment {
   host userBrowser 'User Browser' {
     #e2eTrusted
-    description '用户设备上的浏览器，消息明文与设备私钥只留在这里'
+    description 'Browser on the user device; message plaintext and device private keys remain here exclusively'
     instanceOf elementIM.webApp
     instanceOf elementIM.mediaWorker
     instanceOf elementIM.cryptoStore
@@ -18,12 +18,12 @@ deployment {
   }
   host clientHosting 'Client Site' {
     #codeTrusted
-    description '托管客户端程序的独立站点'
+    description 'Standalone site hosting the client application bundle'
     instanceOf elementIM.webHost
   }
   host homeserverNet 'Homeserver Network' {
     #ciphertextOnly
-    description '运营方内网，对消息内容只接触密文与公钥'
+    description 'Operator internal network that only handles ciphertext and public keys for message content'
     instanceOf elementIM.synapse
     instanceOf elementIM.workers
     instanceOf elementIM.replication
@@ -32,13 +32,13 @@ deployment {
   }
   host federation 'Federated Networks' {
     #untrusted
-    description '由其他组织运行，送来的内容须核验'
+    description 'Operated by other organizations; all incoming content must be verified'
     instanceOf remoteServers
     instanceOf keyServers
   }
   host thirdParty 'Third-party Services' {
     #untrusted
-    description '由第三方运行的配套服务'
+    description 'Supporting services operated by third parties'
     instanceOf authProvider
     instanceOf appServices
     instanceOf pushGateway
@@ -49,8 +49,8 @@ deployment {
 
 views {
   deployment view deployed {
-    title 'Element IM 部署图'
-    description '各运行单元位于哪些网络位置，以及端到端加密与联邦的信任边界在哪里'
+    title 'Element IM Deployment View'
+    description 'Network locations of each runtime unit and where end-to-end encryption and federation trust boundaries lie'
     include userBrowser.**
     include clientHosting.**
     include homeserverNet.**

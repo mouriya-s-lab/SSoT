@@ -495,7 +495,7 @@ impl Family {
     fn open(weight: i32) -> Result<Family, String> {
         let mut family = Family { weight, language: None, sources: vec![], named: vec![], waiting: &FAMILIES, glyphs: HashMap::new(), joined: HashMap::new(), substitutes: HashMap::new(), ascent: 0.0, descent: 0.0 };
         if !family.next() {
-            let any = MANAGER.0.legacy_make_typeface(None, upright(weight)).ok_or("系统里没有可用的字体")?;
+            let any = MANAGER.0.legacy_make_typeface(None, upright(weight)).ok_or("no usable fonts found on this system")?;
             let first = family.keep(any);
             family.named.push(first);
         }

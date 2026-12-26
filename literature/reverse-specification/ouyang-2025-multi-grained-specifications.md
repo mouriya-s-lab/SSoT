@@ -1,8 +1,8 @@
 # Multi-Grained Specifications for Distributed System Model Checking and Verification
 
-> 作者：Lingzhi Ouyang, Xudong Sun, Ruize Tang, Yu Huang, Madhav Jivrajani, Xiaoxing Ma, Tianyin Xu
-> 出处：EuroSys '25（Twentieth European Conference on Computer Systems，2025-03-30 至 2025-04-03，Rotterdam），arXiv:2409.14301v3（2024-09-27），https://arxiv.org/abs/2409.14301v3
-> 许可：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Authors: Lingzhi Ouyang, Xudong Sun, Ruize Tang, Yu Huang, Madhav Jivrajani, Xiaoxing Ma, Tianyin Xu
+> Source: EuroSys '25 (Twentieth European Conference on Computer Systems, March 30–April 3, 2025, Rotterdam), arXiv:2409.14301v3 (2024-09-27), https://arxiv.org/abs/2409.14301v3
+> License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Full-text reprint of the original paper converted to Markdown; the body text is unaltered.
 
 Lingzhi Ouyang, SKL for Novel Soft. Tech., Nanjing University, China, <lingzhi.ouyang@smail.nju.edu.cn>
 

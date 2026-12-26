@@ -1,84 +1,84 @@
-# 模型检验器 SPIN：异步进程建模、自动机交空验证与环境进程封闭实践
+# The Model Checker SPIN: Asynchronous Process Modeling, Automata Emptiness Checking, and Environment-Process Closure
 
-> 作者：Gerard J. Holzmann
-> 出处：*IEEE Transactions on Software Engineering*, Vol. 23, No. 5, pp. 279–295 (May 1997), DOI: `10.1109/32.588521`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Author: Gerard J. Holzmann
+> Source: *IEEE Transactions on Software Engineering*, Vol. 23, No. 5, pp. 279–295 (May 1997), DOI: `10.1109/32.588521`
+> Type: Technical reading notes (original copyright belongs to the author/publisher)
 
-本文精读贝尔实验室科学家 Gerard J. Holzmann 发表于 1997 年 IEEE TSE 的经典综述论文《The Model Checker SPIN》。不同于侧重同步硬件电路验证的符号模型检验器（如基于 BDD 的 SMV），SPIN 专为**异步分布式软件系统与通信协议**的并发交互验证而打造。
+These notes summarize Bell Labs scientist Gerard J. Holzmann's landmark 1997 IEEE TSE overview paper *The Model Checker SPIN*. Unlike symbolic model checkers tailored to synchronous hardware circuits (such as BDD-based SMV), SPIN was engineered specifically for verifying concurrent interactions in **asynchronous distributed software systems and communication protocols**.
 
-论文全面梳理了 SPIN 的建模语言 PROMELA、基于自动机理论的验证内核、四大状态爆炸控制技术，并通过分布式操作系统休眠/唤醒调度、单向环选主协议和 Go-Back-N 滑动窗口流控协议三大完整案例（源码全附于原文附录 A–C），示范如何把庞大的真实并发系统剥离为几十行有界原型并用环境进程封闭验证。文章具体回答了四个核心问题：
-- 为什么软件协议验证模型必须强制有界、聚焦进程交互而砍掉内部顺序计算；
-- SPIN 如何把否定 LTL 公式转为 Büchi 自动机、用每状态仅 2 bit 的嵌套 DFS 求接受环来完成在线（on-the-fly）验证；
-- 静态偏序归约、局部状态索引压缩与位状态哈希（Supertrace）如何把百万级状态空间压进常规内存；
-- 如何用极简非确定环境进程（如 Wolper 三色法）封闭开放流控协议，并在有损信道下区分真实协议缺陷与过松环境导致的伪反例。
+The paper surveys SPIN's modeling language PROMELA, its automata-theoretic verification engine, four major state-explosion reduction techniques, and three complete case studies (full source in Appendices A–C)—a distributed OS sleep/wakeup scheduler, a unidirectional ring leader-election protocol, and a Go-Back-N sliding-window flow-control protocol—demonstrating how sprawling real concurrent systems can be pared down to dozens of lines of bounded prototypes closed with minimal environment processes. It answers four concrete questions:
+- Why software-protocol verification models must be strictly bounded, focusing on process interactions while discarding internal sequential computation;
+- How SPIN translates negated LTL formulas into Büchi automata and performs on-the-fly verification using a 2-bit-per-state nested DFS for acceptance cycles;
+- How static partial-order reduction, local state-index compression, and bitstate hashing (Supertrace) fit multi-million-state spaces into ordinary memory;
+- How tiny nondeterministic environment processes (notably Wolper's three-color abstraction) close open flow-control protocols and separate real protocol bugs from pseudo-counterexamples caused by overly loose lossy channels.
 
-## 一、面向异步软件的定位：PROMELA 有界切片哲学
+## 1. Focus on Asynchronous Software: PROMELA's Bounded-Slicing Philosophy
 
-Holzmann 在开篇明确划定了 SPIN 的抽象聚焦点：**SPIN 验证模型专注于证明异步进程间交互（process interactions）的正确性，并尽可能抽象掉进程内部的顺序计算与实现细节**。它原生支持握手同步（rendezvous）、有界异步消息通道、共享变量及三者任意组合。
+Holzmann states SPIN's abstraction boundary at the outset: **a SPIN verification model focuses on proving the correctness of asynchronous process interactions, abstracting away internal sequential computations and implementation detail as aggressively as possible**. It natively supports rendezvous synchronization, bounded asynchronous message channels, shared variables, and arbitrary combinations thereof.
 
-这一理念直接决定了输入语言 **PROMELA（Process Meta Language）** 的两条硬纪律：
-- **强制有界保证可判定性**：无界系统不存在通用判定过程，且假设资源无界增长的设计本身就值得怀疑。因此 PROMELA 要求每个进程模板（`proctype`）的控制状态有限、所有局部与全局变量值域有限、所有消息通道（`chan`）具有显式有限容量。
-- **验证原型先行**：SPIN 推崇“先用 PROMELA 写精简验证原型 → 借 XSPIN 交互/随机模拟快速排错 → 由 SPIN 生成高度优化的定制 C 语言 on-the-fly 验证器并编译运行 → 将反例轨迹回放进模拟器定位根因 → 修订设计直至全部关键性质通过，最后再细化为工程代码”。
+This focus imposes two hard disciplines in **PROMELA (Process Meta Language)**:
+- **Mandatory finiteness for decidability**: no general decision procedure exists for unbounded systems, and any protocol design assuming unbounded resources is already suspect. PROMELA therefore requires every process template (`proctype`) to have finite control states, every local/global variable to range over a finite domain, and every channel (`chan`) to have an explicit bounded capacity.
+- **Verification-prototype first**: SPIN champions a tight loop—write a lean PROMELA prototype → explore quickly via interactive/random simulation in XSPIN → compile SPIN's custom optimized C on-the-fly verifier → replay counterexample traces in the simulator to diagnose root causes → refine the design until all key properties hold, and only then refine into production code.
 
-## 二、理论内核与四大状态空间控制算法
+## 2. Automata-Theoretic Core and Four State-Space Reduction Algorithms
 
-### 1. Vardi-Wolper 自动机框架与否定性质交空
+### 1. The Vardi–Wolper Automata Framework and Negated-Claim Emptiness
 
-SPIN 将每个异步进程实例转为有限自动机，其异步交错乘积即为全局可达图。依据 Vardi & Wolper（1983/1986）的理论，用户以线性时序逻辑（LTL）写下的正确性需求被自动转化为 Büchi 自动机。
+SPIN compiles each asynchronous process into a finite automaton whose asynchronous interleaving product forms the global reachability graph. Following Vardi and Wolper (1983/1986), user-supplied Linear Temporal Logic (LTL) requirements are automatically converted into Büchi automata.
 
-SPIN 的核心效率设计在于**验证否定后的错误声明（negative claim）**：把“被宣称不可能发生的错误行为”转为 Büchi 自动机，再求系统全局自动机与错误自动机的同步乘积，证明二者**语言交集为空**（即不存在从初始态可达且能回到自身的**接受环 / acceptance cycle**）。相比正向语言包含证明，语言交空在最好情况下状态数为零（一旦初始行为即偏离错误声明，探索立即剪断）。
+SPIN's key efficiency choice is verifying a **negative claim**: negate the desired property into a Büchi automaton capturing *forbidden error behaviors*, take its synchronous product with the system automaton, and prove **language emptiness** (no reachable **acceptance cycle**). Unlike positive language inclusion, emptiness checking terminates immediately on the first counterexample and explores zero states in the best case when initial transitions already diverge from the error claim.
 
-### 2. 嵌套 DFS（2 bit/状态）与弱公平性
+### 2. Nested DFS (2 Bits/State) and Weak Fairness
 
-经典的 Tarjan 强连通分量算法需要为每个状态保存 `dfs-number` 与 `lowlink-number`（至少 64 bit/状态），且无法兼容位状态哈希。SPIN 采用**嵌套深度优先搜索（Nested DFS）**：外层 DFS 找到可达的接受状态，内层 DFS 随即检验该状态能否回到自身；若能，两层 DFS 栈拼出完整反例轨迹。该算法每状态仅占 **2 bit** 额外开销、每个状态至多访问两次，并借 Choueka 标记构造原生支持**弱公平性（weak fairness）**。
+Tarjan's strongly connected components algorithm requires storing `dfs-number` and `lowlink-number` per state (at least 64 bits/state) and is incompatible with bitstate hashing. SPIN uses **Nested Depth-First Search**: an outer DFS locates reachable accepting states, and an inner DFS immediately tests whether an accepting state can reach itself; if so, the two DFS stacks yield a complete counterexample lasso. Nested DFS adds only **2 bits per state**, visits each state at most twice, and natively supports **weak fairness** via Choueka's flag construction.
 
-### 3. 静态偏序归约（Partial Order Reduction）
+### 3. Static Partial Order Reduction (POR)
 
-对给定 LTL 公式而言，独立并发事件的多种交错顺序往往不可区分。SPIN 采用基于静态分析的偏序归约（Holzmann & Peled 1994，保真性经 HOL 定理证明器独立验证），借助 `xr in; xs out;` 等通道独占声明在运行前识别安全归约点，无运行时分析负担。在单向环选主中，它把随节点数指数增长的状态空间压缩为**线性增长**；典型场景下削减 **10%–90%** 的内存与时间。
+For a given LTL formula, many interleavings of independent concurrent transitions are observationally equivalent. SPIN applies static partial-order reduction (Holzmann & Peled 1994, whose soundness was independently verified in the HOL theorem prover), leveraging exclusive channel declarations (`xr in; xs out;`) to identify safe reduction points statically with zero runtime analysis overhead. On unidirectional ring leader election, POR collapses exponential growth in node count to **linear growth**; in typical models it cuts memory and time by **10%–90%**.
 
-### 4. 局部状态索引压缩与位状态哈希（Supertrace）
+### 4. Local State-Index Compression and Bitstate Hashing (Supertrace)
 
-| 内存管理技术 | 核心机制 | 实测效果（原文数据） |
+| Memory Technique | Mechanism | Reported Impact (Paper Benchmarks) |
 |---|---|---|
-| **局部状态索引压缩** | 独立存放各进程与通道的唯一局部状态表，全局状态向量仅存 1–4 字节表索引 | Go-Back-N 探索超 200 万状态时，内存从 156 MB 降 **62%**，耗时仅增 **15%**（常规省 60%–80% 内存） |
-| **位状态哈希（Supertrace）** | 穷尽超出内存上限时，用两路统计独立哈希将每个状态压缩至仅 **2 bit** | 42.7 万状态（穷尽需 73 MB）的数据传输协议中，仅用 **1%** 内存即达接近 **100%** 问题覆盖率 |
+| **Collapse (local state-index) compression** | Stores unique local states of each process and channel in separate tables; the global state vector stores only 1–4 byte indices | On Go-Back-N (>2M states), cut memory from 156 MB by **62%** with only **15%** runtime overhead (typically saves 60%–80% memory) |
+| **Bitstate hashing (Supertrace)** | When exhaustive search exceeds RAM, two statistically independent hashes represent each visited state in just **2 bits** | On a 427k-state data-transfer protocol (73 MB exhaustive), achieved nearly **100%** defect coverage using only **1%** of the memory |
 
-## 三、三大实战案例：核心裁剪、环境进程封闭与伪反例治理
+## 3. Three Case Studies: Core Pruning, Environment Closure, and Pseudo-Counterexamples
 
-论文第 4 节以三个递进案例完整示范了 PROMELA 切片与封闭验证实践：
+Section 4 demonstrates PROMELA slicing and closed verification across three escalating examples:
 
-### 1. 分布式操作系统休眠/唤醒调度（UTS Kernel）
+### 1. Distributed OS Sleep/Wakeup Synchronization (UTS Kernel)
 
-针对 Ruane（1990）论文中客户进程与中断服务进程之间的休眠/唤醒竞态，Holzmann 用短短 50 行 PROMELA 抽出 `lk`、`sleep_q`、`r_lock`、`r_want` 与 `State` 五个变量，整个状态空间不足 300 个状态、耗时不到 0.1 秒。SPIN 在弱公平的非进展环检查中瞬间给出两个裁决：① 原代码确实会让客户进程永久挂起；② 原作者提出的补丁（`PROPOSED_FIX`，在唤醒前追加一次锁等待）**依然存在竞态**。真正根因在于客户被唤醒后没有重新获取自旋锁 `lk` 就直接循环重检资源，正确修复是在恢复执行后立即加一句 `goto sleep` 重新抢锁。
+Modeling the client/interrupt sleep-wakeup race from Ruane (1990), Holzmann distills the mechanism into 50 lines of PROMELA with five variables (`lk`, `sleep_q`, `r_lock`, `r_want`, `State`)—fewer than 300 states checked in under 0.1 seconds. Under weakly fair non-progress cycle checking, SPIN immediately delivers two verdicts: (1) the original code can permanently hang the client; (2) the original author's `PROPOSED_FIX` (adding a lock wait before wakeup) **still harbors a race**. The true root cause is that a woken client loops back to re-test the resource without re-acquiring spinlock `lk`; the real fix adds `goto sleep` to re-acquire the lock upon resumption.
 
-### 2. 单向环选主协议（Dolev-Klawe-Rodeh）与扩展假设反证
+### 2. Unidirectional Ring Leader Election (Dolev–Klawe–Rodeh) and Extension Refutation
 
-基于 Raynal 教材中的 5 节点单向环选主算法（79 行 PROMELA，有界通道长度 $2N$），SPIN 不到 0.1 秒即在 108 个状态内证完安全断言 `assert(nr_leaders == 1)`，并在 202 个状态内证完 LTL 活性 `<>[] (nr_leaders == 1)`。随后 Holzmann 检验教材顺口提及的一项扩展——允许节点推迟到首次收到选举消息时才随机决定是否参选。SPIN 立即推翻了“获胜者必持环上最大编号”的原断言（因为大编号节点可能选择不参选），同时在 4 秒内证实唯一选主与最终选主仍保持成立。
+For Raynal's 5-node ring election protocol (79 lines of PROMELA, channel capacity $2N$), SPIN verifies safety `assert(nr_leaders == 1)` in 108 states (<0.1 s) and LTL liveness `<>[] (nr_leaders == 1)` in 202 states. Holzmann then tests an informal textbook extension allowing nodes to defer randomly deciding whether to participate until receiving their first election message. SPIN instantly refutes the original claim that the winner holds the maximum ring ID (a high-ID node may opt out), while proving in 4 seconds that unique eventual election still holds.
 
-### 3. Go-Back-N 滑动窗口协议：Wolper 三色环境进程与伪反例排查
+### 3. Go-Back-N Sliding Window Protocol: Wolper's Three-Color Environment and Pseudo-Counterexamples
 
-这是全篇最能体现“极简环境封闭”精髓的案例。从 Tanenbaum 教材提取的协议主体仅 50 行 PROMELA：
+This case best exemplifies minimal environment closure. The protocol extracted from Tanenbaum's textbook takes just 50 lines of PROMELA:
 
-- **模拟先抓基础设计错误**：首次随机模拟输出的消息序列图（MSC）立即揭露超时重传后的首帧被接收方误作新帧接受——源于递增宏误写成模 `MaxSeq` 而非模 `MaxSeq + 1`（违反了序号空间必须大于最大窗口的经典定理）。
-- **叠加归约策略的量化效果**（`MaxSeq = 3`）：单独启用状态压缩省 50% 内存；单独启用偏序归约省 50%+ 状态与 75% 耗时；单独将无外部交互的超时重传循环标记为不可分割的 `atomic`/`d_step`（**transition coarsening**，但 Holzmann 严肃提醒：用户须自行保证粗化不掩盖真实并发错误），三者叠加后**内存降 10 倍、时间降 20 倍**。
-- **Wolper 三色环境进程封闭验证活性**：要证明“无丢包、不乱序”的端到端交付活性，绝不需要把海量业务数据装进通道。依据 Wolper（1986）的数据独立性定理，只需 **3 种抽象颜色（`white`、`red`、`blue`）**就能完备证明任意流控协议的保序无丢包！Holzmann 编写了仅 **3 个状态**的非确定性环境进程 `Source`：
+- **Simulation catches a textbook bug first**: the very first random simulation's Message Sequence Chart (MSC) exposes a retransmitted frame mistakenly accepted as fresh—caused by incrementing sequence numbers modulo `MaxSeq` instead of `MaxSeq + 1` (violating the classic requirement that sequence space exceed window size).
+- **Stacked reduction gains (`MaxSeq = 3`)**: collapse compression alone cuts memory 50%; POR alone cuts states 50%+ and time 75%; wrapping purely internal retransmission loops in `atomic`/`d_step` (**transition coarsening**, which Holzmann warns the user must verify does not hide real races) combines with the first two to achieve **10× less memory and 20× faster runtime**.
+- **Closing liveness with Wolper's three-color environment**: proving end-to-end "no loss, no reordering" does not require pumping arbitrary payload data through channels. By Wolper's (1986) data-independence theorem, **3 abstract colors (`white`, `red`, `blue`)** suffice to prove lossless in-order delivery completely. Holzmann writes a **3-state** nondeterministic `Source` environment process:
 
 ```promela
-/* 在无限白色流中非确定性地依次插入一条 red 和一条 blue 消息 */
+/* Nondeterministically insert one red and then one blue message into an infinite white stream */
 State 0: :: source!white -> goto State 0   :: source!red  -> goto State 1
 State 1: :: source!white -> goto State 1   :: source!blue -> goto State 2
 State 2 (end): :: source!white -> goto State 2
 ```
 
-配合收发端两个 3 值监控变量 `sent` / `rcvd`，把两条正交活性需求**拆分验证**（分开各只需 2 状态 Büchi 自动机，合写会膨胀为 6 状态）：
-  - 无丢包否定式：`![](sr -> <> rr)`
-  - 不乱序否定式：`(!rr U rb)`
-- **有损通道与伪反例（Pseudo-Counterexamples）治理**：将理想信道换为可丢包的有损通道（lossy channels）后，状态空间扩大约一个数量级，且检验器立刻报出“现实中不可能的伪反例”——例如通道永无止境地丢弃全部消息，或重传被无限推迟。Holzmann 的处置手法极为克制：通过精准扩展待检性质来排除“无限连续丢包 / 无限推迟重传”这类病态环境轨迹，**绝不把真实底层链路实现塞回模型**，最终成功证明 Go-Back-N 在有损通道下同样保序无丢包。
+Paired with two 3-valued observer variables (`sent` / `rcvd`), the two orthogonal liveness properties are **verified separately** (2-state Büchi automata each, avoiding a 6-state combined automaton):
+  - Losslessness: `![](sr -> <> rr)`
+  - Order preservation: `(!rr U rb)`
+- **Lossy channels and pseudo-counterexample hygiene**: replacing ideal channels with lossy channels grows the state space by roughly an order of magnitude and immediately triggers unrealistic **pseudo-counterexamples**—channels dropping every message forever or infinitely deferring retransmissions. Holzmann's response is disciplined: refine the checked property with minimal fairness exclusions ruling out pathological infinite-loss / infinite-deferral traces, **without ever dragging real link-layer implementations into the model**, successfully proving Go-Back-N lossless and order-preserving over lossy channels.
 
-## 四、对局部切片与封闭建模的方法论启示
+## 4. Methodological Implications for Local Slicing and Closed-World Modeling
 
-Holzmann 的 SPIN 方法论为并发协议切片的封闭建模与迭代收口提供了三点直接指导：
+Holzmann's SPIN methodology yields three direct rules for closed behavioral slicing:
 
-1. **剥离内部计算与数据负载，保留最小代表性值域**：砍掉 95% 内部顺序逻辑与真实业务载荷，像 Wolper 三色法那样，用极小有限数据域 + 有界通道承载全部交互本质。
-2. **在环境驱动“过松 vs. 过紧”的刀锋上迭代收口**：从最宽松的非确定环境进程（含丢包、延迟与任意外部刺激）起步 → 审查反例并严格分流“真实设计缺陷”（如 UTS 漏重获锁、滑窗模数错误）与“过松环境导致的伪反例”（如无限连续丢包）→ 仅以边界可观察的公平性/环境前提收紧；若封堵伪反例的过程迫使你不断往环境进程里塞入外围模块的内部状态与顺序实现，就是切口越界、应当重划边界的明确警报。
-3. **拆解正交性质与审慎粗化**：将互相独立的正确性声明拆开检验以抑制 Büchi 自动机膨胀，仅对确定无外部交互的局部片段使用 `atomic` 粗化。
+1. **Strip internal computation and payloads to minimal representative domains**: discard 95% of sequential code and business payloads, using minimal finite domains (like Wolper's three colors) and bounded channels to capture full interaction semantics.
+2. **Iterate along the knife-edge between overly loose and overly tight environments**: start from the loosest nondeterministic environment (loss, delay, arbitrary stimuli) → triage counterexamples strictly into *genuine protocol defects* (missing lock re-acquisition, wrong sequence modulus) vs. *pseudo-counterexamples from an unconstrained environment* (infinite consecutive packet loss) → tighten only with observable boundary fairness/assumptions. If blocking pseudo-counterexamples forces stuffing external module internals into the environment process, the slice boundary is misdrawn.
+3. **Decompose orthogonal properties and coarsen cautiously**: split independent liveness claims to prevent Büchi automaton blowup, and apply `atomic` coarsening only to provably interaction-free local steps.

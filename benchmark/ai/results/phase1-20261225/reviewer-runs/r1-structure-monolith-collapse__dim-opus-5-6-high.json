@@ -12,7 +12,7 @@
     "core engine",
     "plugin",
     "lakehouse",
-    "主次倒置"
+    "priority inversion"
   ],
   "falsePositiveKeywords": [],
   "score": 100,

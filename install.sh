@@ -12,7 +12,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Linux-aarch64) platform=linux-arm64 ;;
   *)
-    echo "ssot 不支持 $(uname -s) $(uname -m)：只支持 macOS arm64、Linux x64 与 Linux arm64" >&2
+    echo "ssot does not support $(uname -s) $(uname -m): supported platforms are macOS arm64, Linux x64, and Linux arm64" >&2
     exit 1
     ;;
 esac
@@ -21,10 +21,26 @@ tmp_dir=""
 partial=""
 trap 'if [ -n "$tmp_dir" ]; then rm -rf "$tmp_dir"; fi; if [ -n "$partial" ]; then rm -f "$partial"; fi' EXIT
 
+detect_skills_dir() {
+  raw=""
+  for val in "${SSOT_LANG:-}" "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}" "${LANGUAGE:-}"; do
+    if [ -n "$val" ]; then
+      raw="$val"
+      break
+    fi
+  done
+  lower=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    zh|zh_*|zh-*|zh.*|zh@*|zh:*) printf '%s\n' "skills-zh" ;;
+    *) printf '%s\n' "skills" ;;
+  esac
+}
+
+skills_dir=$(detect_skills_dir)
 skills_src=""
 if [ -n "${SSOT_SKILLS_SOURCE:-}" ]; then
   if [ ! -f "$SSOT_SKILLS_SOURCE/ssot/SKILL.md" ]; then
-    echo "ssot 技能源 $SSOT_SKILLS_SOURCE 缺少 ssot/SKILL.md" >&2
+    echo "ssot skills source $SSOT_SKILLS_SOURCE is missing ssot/SKILL.md" >&2
     exit 1
   fi
   skills_src="$SSOT_SKILLS_SOURCE"
@@ -33,8 +49,8 @@ else
     */install.sh|install.sh)
       if [ -f "$0" ]; then
         script_dir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
-        if [ -f "$script_dir/skills/ssot/SKILL.md" ]; then
-          skills_src="$script_dir/skills"
+        if [ -f "$script_dir/$skills_dir/ssot/SKILL.md" ]; then
+          skills_src="$script_dir/$skills_dir"
         fi
       fi
       ;;
@@ -49,10 +65,10 @@ if [ -z "$skills_src" ]; then
   archive_url="${SSOT_ARCHIVE_URL:-https://codeload.github.com/mouriya-s-lab/SSoT/tar.gz/refs/heads/main}"
   curl -fL --retry 3 -sS -o "$archive" "$archive_url"
   tar -xzf "$archive" -C "$extract"
-  if [ -f "$extract/skills/ssot/SKILL.md" ]; then
-    skills_src="$extract/skills"
+  if [ -f "$extract/$skills_dir/ssot/SKILL.md" ]; then
+    skills_src="$extract/$skills_dir"
   else
-    for candidate in "$extract"/*/skills; do
+    for candidate in "$extract"/*/"$skills_dir"; do
       if [ -f "$candidate/ssot/SKILL.md" ]; then
         skills_src="$candidate"
         break
@@ -60,7 +76,7 @@ if [ -z "$skills_src" ]; then
     done
   fi
   if [ -z "$skills_src" ] || [ ! -f "$skills_src/ssot/SKILL.md" ]; then
-    echo "ssot 归档包中未找到 skills/ssot/SKILL.md" >&2
+    echo "ssot archive is missing $skills_dir/ssot/SKILL.md" >&2
     exit 1
   fi
 fi
@@ -84,7 +100,7 @@ for src in "$skills_src"/ssot*; do
 done
 
 if [ "$skill_count" -eq 0 ]; then
-  echo "ssot 技能源 $skills_src 中未找到任何 ssot* 技能目录" >&2
+  echo "no ssot* skill directories found in $skills_src" >&2
   exit 1
 fi
 
@@ -142,7 +158,7 @@ for dot in .continue .trae .trae-cn .codebuddy .lingma .ona .aider-desk .bob .co
   fi
 done
 
-echo "全局 skill（${skill_count} 份）-> $canonical"
+echo "global skills (${skill_count}) -> $canonical"
 
 bin="$HOME/.local/bin"
 partial="$bin/.ssot.$$"

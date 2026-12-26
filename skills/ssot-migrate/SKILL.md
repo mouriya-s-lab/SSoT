@@ -1,68 +1,68 @@
 ---
 name: ssot-migrate
-description: "面对尚无 SSoT 的存量项目、旧设计文档或未建入子系统时使用：派 ssot:hotspot 与 ssot:reader 勘探骨架，以 dual-signal triage 筛出 C4 基线、全局需求与区域分流表；只报告不改文件。与 ssot-c4 同读，先读 ssot。"
+description: "Onboard a legacy repo, old design docs, or unmodeled subsystem: dispatch ssot:hotspot and ssot:reader via dual-signal triage for C4 baseline, global requirements, and area queue; read-only. Read ssot and ssot-c4 first."
 hide: true
 ---
 
-# ssot-migrate：存量项目的全局准入分流
+# ssot-migrate: Global Admission Triage for Legacy Systems
 
-面对尚无 C4 基线的存量项目、整批旧设计文档或未建入 SSoT 的大型子系统：立全系统 C4 基线，外围停在 C4，按 `dual-signal triage` 排出后续 `ssot-iterate` 队列。
+For legacy projects without a C4 baseline, batches of old design docs, or large unmodeled subsystems: build a global C4 baseline, stop peripherals at C4, and rank the `ssot-iterate` queue via `dual-signal triage`.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `target`（仓库根、旧设计文档目录或大型子系统）；材料路径；设计目录路径（若已存在）；全仓热点报告 |
-| Read | 顶层目录、模块/包清单、构建与编排配置、进程入口、存储与通道配置、文档总览；已有 `structure/*.c4` 与 `requirements.md`。严禁读局部业务代码、单章旧文档细节及 `theory/`、`contract/`、`behavior/`、`.gen/` |
-| Write | 无 |
-| Run | 主会话运行 `git rev-parse HEAD` 与 `ssot check --view index --guard-base`；`ssot:hotspot` 运行 `ssot hotspots` |
-| Output | 见 `MIG-4` |
-| Escalate | 现有顶层划分与真实运行边界不符：交 `ssot-write-level`（`target` 为 `index`） |
+| Input | `target` (repo root, legacy doc dir, or large subsystem); material path; design dir (if any); repo-wide hotspot report |
+| Read | Top-level dirs, manifests, build/orchestration configs, process entrypoints, storage/channel configs, overview docs; existing `structure/*.c4`, `requirements.md`. Never read local business code, detailed chapters, `theory/`, `contract/`, `behavior/`, `.gen/` |
+| Write | None |
+| Run | Main session: `git rev-parse HEAD`, `ssot check --view index --guard-base`; `ssot:hotspot`: `ssot hotspots` |
+| Output | See `MIG-4` |
+| Escalate | Top-level partition diverges from runtime boundaries: `ssot-write-level` (`target: index`) |
 
-## MIG-1 主会话流程
+## MIG-1 Main Session Procedure
 
-1. `git rev-parse HEAD` 记下起始提交，先派 `ssot:hotspot`（整个仓库），再带报告派 `ssot:reader`。没有热点也照派。
-2. 依次接 `ssot-write-level`/`ssot-write-deploy`（立 `index`、容器层与部署视图并过审）与 `ssot-requirement`。
-3. 运行 `ssot check <design> --view index --guard-base <起始提交>` 核对越界（`ssot changes` 不比较 LikeC4）。
-4. 基线过审后，按分流表优先级逐个接 `ssot-iterate`。
+1. Record start commit via `git rev-parse HEAD`. Dispatch `ssot:hotspot` (whole repo), then `ssot:reader` with report (even with zero hotspots).
+2. Hand off to `ssot-write-level`/`ssot-write-deploy` (land & pass review on `index`, container, and deployment views) and `ssot-requirement`.
+3. Run `ssot check <design> --view index --guard-base <start-rev>` to check scope (`ssot changes` skips LikeC4).
+4. After baseline review passes, dispatch `ssot-iterate` in triage-queue priority order.
 
-## MIG-2 勘探准则（`ssot:reader` 执行）
+## MIG-2 Scouting Rules (`ssot:reader`)
 
-- **只立到容器层**：按独立运行单元、持久化源头、外部依赖与信任域归束，不按目录树 1:1 切框；不拆 `component`、不标 `#contract`。单张数据库表归入所属 `store`，非独立运行的代码包归入所属 `container`。
-- **`mechanism-boundary mode`**（仅用户显式选用 `C4-8`）：可按机制与信任边界定有界 `index`，并附关键元素的源码路径映射。
-- **主体优先**：外挂扩展归为宿主容器内的可插拔子块及配套可选 `store`。主体核心集中于单体主 `container` 时，基线仍停在容器层，但在分流表把它排在首位。
-- **裁剪外围**：执行与性能手段（查询优化、物理算子、索引与缓存淘汰）、语法与协议编解码外壳、多端 UI 与平台适配、标准 CRUD 与其他标准范式、管理后台、单步转发、普通 DTO/工具库，直接停在 C4 或留代码。
-- **共用 `value algebra`**：不画成 C4 元素；属共用判定底座或带热点时，在分流表标为理论线索，是否建 `theory module` 由 `ssot-judge` 定。
+- **Stop at container level**: Group by independent runtime units, persistent sources of truth, external dependencies, and trust domains—not 1:1 directory trees; never split `component`s or add `#contract`. Fold tables into owning `store` and libraries into owning `container`.
+- **`mechanism-boundary mode`** (only when user selects `C4-8`): Define a bounded `index` along mechanism/trust boundaries with key source-path mappings.
+- **Subject-first**: Fold plugins into pluggable host sub-blocks with optional `store`s. IF core logic sits in a monolithic main `container`, stay at container level and rank it first in the triage queue.
+- **Prune peripherals**: Stop execution/perf machinery (planners, operators, index/cache eviction), codecs, multi-platform UI, standard CRUD/patterns, admin UIs, single-hop forwarders, and DTO/utility libraries at C4 or code.
+- **Shared `value algebra`**: Never draw a C4 element; IF shared decision kernel or hotspot, flag as a theory lead for `ssot-judge`.
 
 ## MIG-3 `3-way triage`
 
-1. **全局 C4 基线事实**：
-   - 系统上下文：`actor`、本 `system`、直接交互的 `#external` 系统及调用方向。
-   - 容器层：全部 `container` 与 `store`，各自 `technology`、一句话职责、`metadata group`、`#business`，以及相互调用。
-   - 部署：不同主机或信任域的节点、其中运行的实例与信任边界标签。
-2. **全局需求与 `domain assumption`**：只收总览文档明确写出、横跨全系统的对外可观察要求与配套 `domain assumption`，一条一项原文摘录附出处；删去表字段、格式与做法并标 `……`。局部需求留给 `ssot-iterate`。
-3. **区域分流表**：停在 C4 或留代码的区域各写一句职责与理由；排入 `ssot-iterate` 的区域写名称、局部路径、命中信号与不变量线索，按优先级排序。
+1. **Global C4 baseline facts**:
+   - System context: `actor`s, subject `system`, direct `#external` systems, call directions.
+   - Container level: all `container`s & `store`s with `technology`, 1-sentence role, `metadata group`, `#business`, calls.
+   - Deployment: host/trust-domain nodes, hosted instances, trust-boundary tags.
+2. **Global requirements & `domain assumption`s**: System-wide observable requirements and companion `domain assumption`s stated in overview docs only; verbatim excerpt + citation per item, eliding columns/formats/mechanisms with `...`. Defer local requirements to `ssot-iterate`.
+3. **Area triage table**: 1-sentence role & rationale for C4/code areas; ranked list (name, local path, signal, invariant leads) for `ssot-iterate` areas.
 
-同一处边界有多种未选定拆分时，逐个列出候选与差异，由用户选定，或交 `ssot-write-level` 写成 `@<precisification>.c4`。
+IF one boundary has undecided partitions, list candidates & differences for user choice, or hand off to `ssot-write-level` for `@<precisification>.c4`.
 
-## MIG-4 交付模板
+## MIG-4 Delivery Template
 
-表名、字段名、DTO/Schema、进度枚举、锁、缓存、重试参数、状态码与调用栈一律不写进报告。
+Omit tables, columns, DTOs/schemas, progress enums, locks, caches, retry params, status codes, stack traces.
 
 ```markdown
-### 1. 范围与未决问题
-- 实看目录、配置与文档：<…>
-- architectural locus 与热点概览：<…>
-- 待用户裁决（边界问题与未选定拆分）：<无 / 候选与差异>
+### 1. Scope & Open Questions
+- Dirs, configs, docs inspected: <...>
+- Architectural loci & hotspot summary: <...>
+- User decisions (boundaries & undecided partitions): <none / candidates & differences>
 
-### 2. 全局 C4 基线事实
-- `index`（`ssot-write-level`，`target: index`）：<…>
-- 容器视图（`ssot-write-level`，`target: <系统 fqn 或视图 id>`）：<…>
-- 部署视图（`ssot-write-deploy`，`target: <部署视图 id>`）：<无 / …>
+### 2. Global C4 Baseline Facts
+- `index` (`ssot-write-level`, `target: index`): <...>
+- Container view (`ssot-write-level`, `target: <system FQN or view ID>`): <...>
+- Deployment view (`ssot-write-deploy`, `target: <deployment view ID>`): <none / ...>
 
-### 3. 全局待收需求与 Domain Assumption
-- <无 / 原文摘录 + 出处，交 ssot-requirement>
+### 3. Global Requirements & Domain Assumptions
+- <none / verbatim excerpt + citation -> ssot-requirement>
 
-### 4. 区域分流表
-- 停在 C4 或留代码：<区域 + 职责 + 理由>
-- 排入 `ssot-iterate`（按优先级）：
-  1. <区域>｜`target`: `<路径>`｜信号：<locus 类别 / 文件 → commit → issue>｜线索：<…>
+### 4. Area Triage Table
+- Stop at C4 / code: <area + role + rationale>
+- Queued for `ssot-iterate` (priority order):
+  1. <area> | `target`: `<path>` | Signal: <locus / file -> commit -> issue> | Leads: <...>
 ```

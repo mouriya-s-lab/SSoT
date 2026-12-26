@@ -1,8 +1,8 @@
 # Implementation-First Approach of Developing Formal Semantics of a Simulation Language in VDM-SL
 
-> 作者：Tomohiro Oda, Gaël Dur, Stéphane Ducasse, Hugo Daniel Macedo
-> 出处：arXiv:2303.14944v1 [cs.SE]（预印本，2023-03-27），https://arxiv.org/abs/2303.14944
-> 许可：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Authors: Tomohiro Oda, Gaël Dur, Stéphane Ducasse, Hugo Daniel Macedo
+> Source: arXiv:2303.14944v1 [cs.SE] (preprint, 2023-03-27), https://arxiv.org/abs/2303.14944
+> License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Full-text reprint of the original paper converted to Markdown; the body text is unaltered.
 
 Tomohiro Oda, Software Research Associates, Inc. (tomohiro@sra.co.jp)
 

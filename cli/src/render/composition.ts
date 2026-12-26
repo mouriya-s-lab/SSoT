@@ -45,19 +45,19 @@ interface Bound { readonly expr: Expr; readonly bindings: Bindings }
 type Bindings = ReadonlyMap<number, Bound>;
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("Quint 图投影需要 IR 对象");
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("Quint composition projection requires an IR object");
   return value as Readonly<Record<string, unknown>>;
 }
 function array(value: unknown): readonly unknown[] {
-  if (!Array.isArray(value)) throw new Error("Quint 图投影需要 IR 数组");
+  if (!Array.isArray(value)) throw new Error("Quint composition projection requires an IR array");
   return value;
 }
 function text(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Quint 图投影需要 IR 字符串");
+  if (typeof value !== "string") throw new Error("Quint composition projection requires an IR string");
   return value;
 }
 function number(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error("Quint 图投影需要 IR 整数 id");
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error("Quint composition projection requires an IR integer id");
   return value;
 }
 function rowName(value: unknown, positional = false): string {
@@ -66,7 +66,7 @@ function rowName(value: unknown, positional = false): string {
     case "empty": return "";
     case "var": return `...${text(row.name)}`;
     case "row": return [...array(row.fields).map((value) => { const field = record(value); return positional ? typeName(field.fieldType) : `${text(field.fieldName)}: ${typeName(field.fieldType)}`; }), rowName(row.other, positional)].filter(Boolean).join(", ");
-    default: throw new Error(`不支持的 Quint row: ${String(row.kind)}`);
+    default: throw new Error(`unsupported Quint row: ${String(row.kind)}`);
   }
 }
 function typeName(value: unknown): string {
@@ -82,7 +82,7 @@ function typeName(value: unknown): string {
     case "tup": return `(${rowName(type.fields, true)})`;
     case "sum": return rowName(type.fields);
     case "app": return `${typeName(type.ctor)}[${array(type.args).map(typeName).join(", ")}]`;
-    default: throw new Error(`不支持的 Quint type: ${String(type.kind)}`);
+    default: throw new Error(`unsupported Quint type: ${String(type.kind)}`);
   }
 }
 function typeRefs(value: unknown, out: number[] = []): number[] {
@@ -102,12 +102,12 @@ function expression(value: unknown): Expr {
     case "lambda": return { kind: "lambda", id, params: array(expr.params).map((param) => number(record(param).id)), expr: expression(expr.expr) };
     case "let": {
       const def = definition(expr.opdef);
-      if (!def || def.kind !== "def") throw new Error("Quint let 缺少定义");
+      if (!def || def.kind !== "def") throw new Error("Quint let is missing a definition");
       return { kind: "let", id, definition: def, expr: expression(expr.expr) };
     }
     case "str": return { kind: "str", id, value: text(expr.value) };
     case "int": case "bool": return { kind: expr.kind, id };
-    default: throw new Error(`不支持的 Quint expression: ${String(expr.kind)}`);
+    default: throw new Error(`unsupported Quint expression: ${String(expr.kind)}`);
   }
 }
 function definition(value: unknown): Definition | null {
@@ -118,7 +118,7 @@ function definition(value: unknown): Definition | null {
     case "typedef": return { kind: "typedef", id: number(def.id), name: text(def.name), refs: typeRefs(def.type) };
     case "param": case "const": return { kind: def.kind, id: number(def.id), name: text(def.name) };
     case "import": case "export": case "instance": case "assume": return null;
-    default: throw new Error(`不支持的 Quint declaration: ${String(def.kind)}`);
+    default: throw new Error(`unsupported Quint declaration: ${String(def.kind)}`);
   }
 }
 const parsedIrCache = new WeakMap<object, Ir>();
@@ -144,7 +144,7 @@ function parseIr(value: unknown): Ir {
 export function propertyColumns(input: unknown, module: string, names: readonly string[]): string[] {
   const ir = parseIr(input);
   const self = ir.modules.find((entry) => entry.name === module);
-  if (!self) throw new Error(`Quint 图投影缺少模块 ${module}`);
+  if (!self) throw new Error(`Quint composition projection is missing module ${module}`);
   const own = new Set(self.declarations.map((def) => def.id));
   const columns: string[] = [];
   const entered = new Set<number>();
@@ -186,7 +186,7 @@ export function propertyColumns(input: unknown, module: string, names: readonly 
   };
   for (const name of names) {
     const def = self.declarations.find((entry) => entry.kind === "def" && entry.name === name);
-    if (!def) throw new Error(`${module} 没有声明 ${name}`);
+    if (!def) throw new Error(`${module} does not declare ${name}`);
     enter(def);
   }
   return columns;
@@ -207,7 +207,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
   }
   const ir = parseIr(input);
   const self = ir.modules.find((entry) => entry.name === module.name);
-  if (!self) throw new Error(`Quint 图投影缺少模块 ${module.name}`);
+  if (!self) throw new Error(`Quint composition projection is missing module ${module.name}`);
   const contractVars = new Map(self.declarations.flatMap((def) => def.kind === "var" && stateModules.has(def.name) ? [[def.id, stateModules.get(def.name)!] as const] : []));
   const callVars = new Map(self.declarations.flatMap((def) => def.kind === "var" && callVarNames.has(def.name) ? [[def.id, def] as const] : []));
   const vars = new Map(self.declarations.flatMap((def) => def.kind === "var" && !stateModules.has(def.name) && !callVarNames.has(def.name) ? [[def.id, def] as const] : []));
@@ -238,7 +238,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
   const contractTypedVars = self.declarations.flatMap((def) => def.kind === "var" && mentionsContractType(def.refs) ? [def.name] : []);
   const constructors = new Map(ir.modules.filter((entry) => entry.name === "contract").flatMap((entry) => entry.declarations.flatMap((def) => def.kind === "def" && contractNames.has(def.name) ? [[def.id, def.name] as const] : [])));
   const step = self.declarations.find((def) => def.kind === "def" && def.name === "step");
-  if (!step || step.kind !== "def") throw new Error(`Quint 图投影缺少 ${module.name}.step`);
+  if (!step || step.kind !== "def") throw new Error(`Quint composition projection is missing ${module.name}.step`);
   const resolve = (expr: Expr): Definition | undefined => ir.table.get(expr.id);
   const dereference = (bound: Bound, active = new Set<number>()): Bound => {
     if (bound.expr.kind !== "name") return bound;
@@ -373,7 +373,7 @@ export function projectComposition(input: unknown, module: QuintModule, project:
     const visit: Visit = (expr, bindings, active) => {
       if (expr.kind === "app" && expr.opcode === "assign") {
         const [lhs, rhs] = expr.args;
-        if (!lhs || !rhs) throw new Error("Quint assign 缺少参数");
+        if (!lhs || !rhs) throw new Error("Quint assign is missing operands");
         const target = resolve(dereference({ expr: lhs, bindings }).expr);
         const value = dereference({ expr: rhs, bindings });
         if (target?.kind === "var" && value.expr.kind === "name" && resolve(value.expr)?.id === target.id) return "stop";
@@ -393,10 +393,10 @@ export function projectComposition(input: unknown, module: QuintModule, project:
       const contract = def ? constructors.get(def.id) : undefined;
       if (contract && expr.kind === "app") {
         const arg = expr.args[0];
-        if (!arg) throw new Error(`Quint Call ${contract} 缺少操作`);
+        if (!arg) throw new Error(`Quint Call ${contract} is missing operation argument`);
         const operation = dereference({ expr: arg, bindings }).expr;
         const operationDef = resolve(operation);
-        if (!operationDef || declaredIn.get(operationDef.id) !== contract) throw new Error(`Quint Call ${contract} 无法解析操作身份`);
+        if (!operationDef || declaredIn.get(operationDef.id) !== contract) throw new Error(`Quint Call ${contract} cannot resolve operation identity`);
         contracts.add(contract);
         const names = calls.get(contract) ?? new Set<string>();
         names.add(operationDef.name);

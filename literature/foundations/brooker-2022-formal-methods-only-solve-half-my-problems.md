@@ -1,8 +1,8 @@
 # Formal Methods Only Solve Half My Problems
 
-> 作者：Marc Brooker
-> 出处：Marc's Blog，2022-06-02，https://brooker.co.za/blog/2022/06/02/formal.html
-> 许可：CC BY 4.0（http://creativecommons.org/licenses/by/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Author: Marc Brooker
+> Source: Marc's Blog, 2022-06-02, https://brooker.co.za/blog/2022/06/02/formal.html
+> License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Full reprint of the original article converted to Markdown with no alterations to the body text.
 
 At most half my problems. I have a lot of problems.
 

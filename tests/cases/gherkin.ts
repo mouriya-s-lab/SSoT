@@ -135,7 +135,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(initReport.items.some((i) => i.carrier === "quint" && i.module === "flow" && i.key === "gherkin" && i.required === false), "explain enumerates optional gherkin item for Quint");
 
     const badRef = await runCli(
-      ["explain", "write", copy, "contract", "shop_ledger", "--stdin"],
+      ["explain", "write", copy, "--lang", "zh", "contract", "shop_ledger", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "账本",
@@ -146,7 +146,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     check(badRef.code === 2 && badRef.stdout.includes("op:doesNotExist"), `rejects nonexistent sourceKey: ${badRef.stdout}`);
 
     const badTrace = await runCli(
-      ["explain", "write", copy, "behavior", "flow", "--stdin"],
+      ["explain", "write", copy, "--lang", "zh", "behavior", "flow", "--stdin"],
       JSON.stringify({
         gherkin: {
           feature: "流程",

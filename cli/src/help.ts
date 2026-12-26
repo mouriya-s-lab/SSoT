@@ -30,6 +30,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     summary: "Sync all 19 global SSoT skills and install the prebuilt VDM program (VDMJ and QuickCheck), rendering program, and Quint Rust evaluator",
     details: [
       "Syncs the 19 pure-Markdown SSoT skills into ~/.agents/skills/ and symlinks them into detected global agent skill directories.",
+      "Auto-detects skill language from locale (SSOT_LANG > LC_ALL > LC_MESSAGES > LANG > LANGUAGE: zh* installs skills-zh/, other locales install skills/; override via SSOT_LANG=en|zh or SSOT_SKILLS_SOURCE).",
       "Downloads the programs built for this version of ssot; requires a supported platform (see skills/ssot/references/setup.md).",
       "If adeck is missing from PATH, prints a hint pointing to https://artideck.dev without failing.",
     ],
@@ -108,12 +109,12 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     summary: "Render interactive Artideck workbench pages and watch design files until SIGINT or SIGTERM",
     details: [
       "Writes pages under <repo>/html/ssot-<design> (appending --<slug> for precisifications and --en for --lang en) and prints the URL, project directory, and diagram index.",
-      "--lang en switches UI labels and derived descriptions to English and overlays explain/en/.",
+      "Auto-detects default --lang from locale (SSOT_LANG > LC_ALL > LC_MESSAGES > LANG > LANGUAGE: zh* -> zh, other locales -> en; override via SSOT_LANG or --lang); --lang en switches UI labels and derived descriptions to English and overlays explain/en/.",
       "Routes use #/<diagram-id>, node anchors #node-<id>, and edge anchors #edge-<src>--<dst>[--n]; comments are managed via adeck comment.",
       "Requires adeck on PATH. On partial compilation failure, skips only the failing layer and downstream layers; on structure failure, retains the previous render.",
       "On SIGINT or SIGTERM, stops watching, terminates child Quint/VDMJ processes, removes temp directories, and exits 0.",
     ],
-    options: [["--lang zh|en", "Page language, default zh"], PRECISIFICATION_REQUIRED],
+    options: [["--lang zh|en", "Page language; auto-detected from locale (zh* -> zh, otherwise en; override via SSOT_LANG or --lang)"], PRECISIFICATION_REQUIRED],
     exits: [
       ["0", "Clean exit on SIGINT / SIGTERM"],
       ["1", "adeck start failed"],
@@ -154,7 +155,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       ["--json", "Emit JSON for check, write, or prune"],
       ["--module <name>", "Restrict explain check to one module"],
       ["--stdin | --file <json>", "Input source for explain write (mutually exclusive, one required)"],
-      ["--lang zh|en", "Overlay language, default zh"],
+      ["--lang zh|en", "Overlay language; auto-detected from locale (zh* -> zh, otherwise en; override via SSOT_LANG or --lang)"],
       PRECISIFICATION_REQUIRED,
     ],
     exits: [
@@ -181,7 +182,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       ["--json", "Emit structured JSON (valid with --plan only)"],
       ["--stdin | --file <json>", "Tri-state diff manifest input for writing (mutually exclusive)"],
       ["--clear", "Delete the diff snapshot file (mutually exclusive with --base, --stdin, --file, --plan, --json)"],
-      ["--lang zh|en", "Snapshot language, default zh"],
+      ["--lang zh|en", "Snapshot language; auto-detected from locale (zh* -> zh, otherwise en; override via SSOT_LANG or --lang)"],
       PRECISIFICATION_REQUIRED,
     ],
     exits: [

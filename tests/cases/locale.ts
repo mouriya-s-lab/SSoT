@@ -44,7 +44,7 @@ const site = await buildSite(join(process.env.PROBE_DESIGN!, "structure"), "zh")
 if (site.kind !== "ok") throw new Error(JSON.stringify(site.diagnostics));
 const diagram = site.diagrams.find((d) => d.id === "examples:shop_holds");
 const wbHolds = site.workbench.contracts["shop_holds"];
-if (!diagram || !wbHolds) throw new Error(\`缺少 examples:shop_holds 或 workbench.contracts.shop_holds：\${site.diagrams.map((d) => d.id).join(", ")}\`);
+if (!diagram || !wbHolds) throw new Error(\`missing examples:shop_holds or workbench.contracts.shop_holds: \${site.diagrams.map((d) => d.id).join(", ")}\`);
 process.stdout.write(\`\${JSON.stringify(modules)}\n\${JSON.stringify(wbHolds)}\n\`);
 process.exit(0);
 `;
@@ -58,9 +58,9 @@ async function probe(script: string, design: string, locale: string): Promise<Pr
   const { LANG: _lang, LANGUAGE: _language, SSOT_VDM_SOCKET: _vdmSocket, ...rest } = process.env;
   const env = { ...rest, SSOT_NO_CACHE: "1", LC_ALL: locale, PROBE_FILE: HOLDS, PROBE_DESIGN: design, PROBE_VDM: VDM, PROBE_SITE: SITE, PROBE_ADMISSION: ADMISSION };
   const { code, stdout, stderr } = await run([process.execPath, script], { env });
-  assert.equal(code, 0, `子进程以 ${code} 退出（LC_ALL=${locale}）：${stderr.trim()}`);
+  assert.equal(code, 0, `child exited with ${code} (LC_ALL=${locale}): ${stderr.trim()}`);
   const [json, html] = stdout.trimEnd().split("\n");
-  assert.ok(json !== undefined && html !== undefined, `子进程应输出例子 JSON 与页面 HTML 两行（LC_ALL=${locale}）：${stdout.slice(0, 200)}`);
+  assert.ok(json !== undefined && html !== undefined, `child should output examples JSON and page HTML lines (LC_ALL=${locale}): ${stdout.slice(0, 200)}`);
   return { json, html };
 }
 
@@ -75,12 +75,12 @@ export async function verifyLocaleUtf8(): Promise<number> {
     const script = join(stage, "probe.ts");
     writeFileSync(script, PROBE);
     const [c, u] = await Promise.all([probe(script, design, "C"), probe(script, design, "en_US.UTF-8")]);
-    assert.ok(c.json === u.json && c.html === u.html, "例子 JSON 与 examples 页面 HTML 在 LC_ALL=C 与 en_US.UTF-8 下应逐字节相同");
-    assert.ok(u.json.includes("∉") && u.json.includes("∈"), `例子 JSON 应保留集合符号 ∉/∈：${u.json.slice(0, 200)}`);
-    assert.ok(u.json.includes("已关闭锁库窗口"), "例子 JSON 应保留中文注释原文");
-    assert.ok(!u.json.includes("?"), `例子 JSON 不应出现 ? 替换字符：${u.json.slice(0, 200)}`);
-    assert.ok(u.html.includes("已释放") && u.html.includes("不在") && u.html.includes("→"), "examples 页面 HTML 应保留中文与 →");
-    assert.ok(!u.html.includes("?"), `examples 页面 HTML 不应出现 ? 替换字符：${u.html.slice(0, 200)}`);
+    assert.ok(c.json === u.json && c.html === u.html, "examples JSON and page HTML must be byte-identical under LC_ALL=C and en_US.UTF-8");
+    assert.ok(u.json.includes("∉") && u.json.includes("∈"), `examples JSON should preserve set symbols ∉/∈: ${u.json.slice(0, 200)}`);
+    assert.ok(u.json.includes("已关闭锁库窗口"), "examples JSON should preserve Chinese source comment text");
+    assert.ok(!u.json.includes("?"), `examples JSON must not contain '?' replacement chars: ${u.json.slice(0, 200)}`);
+    assert.ok(u.html.includes("已释放") && u.html.includes("不在") && u.html.includes("→"), "examples page HTML should preserve Chinese text and →");
+    assert.ok(!u.html.includes("?"), `examples page HTML must not contain '?' replacement chars: ${u.html.slice(0, 200)}`);
     return 10;
   } finally {
     rmSync(stage, { recursive: true, force: true });

@@ -42,7 +42,7 @@ const stepBody = (body: string, actions = ""): Mutation["edits"] => [
 export const mutations: readonly Mutation[] = [
   {
     id: "scope-behavior-outside",
-    description: "未接进契约的行为模块不属于 index",
+    description: "unconnected behavior module is outside index view",
     edits: [unrelatedModule],
     regen: false,
     args: ["--view", "index"],
@@ -52,7 +52,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "scope-behavior-full",
-    description: "全量检查报告未接进契约的模块的所有行为错误",
+    description: "full check reports all behavior errors for unconnected module",
     edits: [unrelatedModule],
     regen: false,
     expect: "behavior.assume",
@@ -60,7 +60,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "scope-behavior-inside",
-    description: "接进 shop.api 和 shop.ledger 的 flow 在 shopLayer 下仍报告 assume",
+    description: "flow connected to shop.api and shop.ledger still reports assume under shopLayer",
     edits: [{ file: FLOW, find: "  var lastCall: Call", replace: "  assume badAssume = true\n  var lastCall: Call" }],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -69,7 +69,7 @@ export const mutations: readonly Mutation[] = [
   },
   {
     id: "scope-behavior-typed-inside",
-    description: "只在 def 的类型标注里引用 shop_ledger 的辅助模块属于 shopLayer，仍报告 assume",
+    description: "helper referencing shop_ledger only in def type annotation belongs to shopLayer and reports assume",
     edits: [typedHelper],
     regen: false,
     args: ["--view", "shopLayer"],
@@ -79,7 +79,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "attribution-call-payload-outside",
     expect: "compile.quint",
-    description: "Call 载荷类型错误归 shop.api，顶层 index 不显示",
+    description: "Call payload type error attributes to shop.api and is hidden in top-level index",
     edits: [payloadError],
     regen: true,
     args: ["--view", "index"],
@@ -89,7 +89,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "attribution-call-payload-inside",
     expect: "compile.quint",
-    description: "同一 Call 载荷类型错误在 shopLayer 显示所属元素",
+    description: "same Call payload type error shows owning element in shopLayer",
     edits: [payloadError],
     regen: true,
     args: ["--view", "shopLayer"],
@@ -99,7 +99,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "attribution-syntax-global",
     expect: "compile.quint",
-    description: "真实语法错误即使位于 Call 表达式内也保持 global",
+    description: "true syntax error stays global even inside a Call expression",
     edits: [{
       file: FLOW,
       find: "A::place({ o: o, amount: amt, result: A::Reply_Accepted })",
@@ -112,7 +112,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "attribution-unrelated-type-global",
     expect: "compile.quint",
-    description: "与 Call 无关的类型错误不因同一行为文件引用了契约而被归属",
+    description: "type error unrelated to Call is not attributed to contract even when file imports contract",
     edits: [{ file: FLOW, find: "pure val ORDERS = Set(\"o1\", \"o2\")", replace: "pure val ORDERS: int = Set(\"o1\", \"o2\")" }],
     regen: true,
     args: ["--view", "index"],
@@ -121,7 +121,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-guarded-branch",
     expect: "behavior.participant",
-    description: "顶层 any 的分支写成 all { 守卫, 具名动作(...) } 时通过",
+    description: "top-level any branch written as all { guard, namedAction(...) } passes",
     edits: stepBody("any { doPlace(o, amt), all { o.in(placed), doRecord(o, amt) }, doClose(o) }"),
     regen: false,
     expectPass: true,
@@ -129,7 +129,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-all",
     expect: "behavior.participant",
-    description: "step 写成 all { a, b } 时 check 拒绝，不再放过到 render 才崩溃",
+    description: "step written as all { a, b } is rejected by check before render",
     edits: stepBody("all { markPlaced(o), keepBooks }", "  action markPlaced(o: str): bool = placed' = placed.union(Set(o))\n  action keepBooks = all { lastCall' = NoCall, ledger' = ledger }\n"),
     regen: false,
     outputIncludes: ["behavior.participant] behavior flow", "flow.step"],
@@ -138,7 +138,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-if",
     expect: "behavior.participant",
-    description: "step 写成 if (...) a else b 时 check 拒绝",
+    description: "step written as if (...) a else b is rejected by check",
     edits: stepBody("if (o.in(placed)) doRecord(o, amt) else doPlace(o, amt)"),
     regen: false,
     outputIncludes: ["behavior.participant] behavior flow", "flow.step"],
@@ -147,7 +147,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-inline",
     expect: "behavior.participant",
-    description: "step 写成内联 all { 赋值... } 时 check 拒绝",
+    description: "step written as inline all { assign... } is rejected by check",
     edits: stepBody("all { lastCall' = NoCall, ledger' = ledger, placed' = placed }"),
     regen: false,
     outputIncludes: ["behavior.participant] behavior flow", "flow.step"],
@@ -156,7 +156,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-wrapper",
     expect: "behavior.participant",
-    description: "step 直接调用的动作里又是 any 分发时 check 拒绝：模拟轨迹记下的是里层分支名",
+    description: "step calling wrapper action with nested any dispatch is rejected by check",
     edits: stepBody("wrapper(o, amt)", "  action wrapper(o: str, amt: int): bool = any { doPlace(o, amt), doRecord(o, amt), doClose(o) }\n"),
     regen: false,
     outputIncludes: ["behavior.participant] behavior flow", "flow.step", "wrapper"],
@@ -165,7 +165,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "step-dispatch-inline-branch",
     expect: "behavior.participant",
-    description: "顶层 any 的分支是内联赋值而不是具名动作时 check 拒绝",
+    description: "top-level any branch with inline assignment instead of named action is rejected by check",
     edits: stepBody("any { doPlace(o, amt), all { lastCall' = NoCall, ledger' = ledger, placed' = placed } }"),
     regen: false,
     outputIncludes: ["behavior.participant] behavior flow", "flow.step"],

@@ -3619,7 +3619,7 @@ VDMJ Error and Warning Messages
 
 `"Function equality cannot be reliably computed"`
 
-# VDMJ 源码中有、目录中没有的消息（非穷尽）
+# Source Supplement: Messages in VDMJ Source Missing from the Catalog (Non-Exhaustive)
 
 ## 3430
 

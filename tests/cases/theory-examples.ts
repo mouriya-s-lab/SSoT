@@ -65,7 +65,7 @@ async function until(ready: () => boolean, ms: number, what: string): Promise<vo
     if (ready()) return;
     await sleep(30);
   }
-  assert.fail(`${ms} ms 内没有等到：${what}`);
+  assert.fail(`timed out after ${ms} ms waiting for: ${what}`);
 }
 
 export const verifyTheoryExamples = (): Promise<Verdict> => counted(theoryBoardChecks);
@@ -82,7 +82,7 @@ async function theoryBoardChecks(): Promise<number> {
   try {
     const gen = await runSsot(["gen", design]);
     assert.equal(gen.code, 0, gen.out);
-    const server = startSsotServe([design]);
+    const server = startSsotServe([design, "--lang", "zh"]);
     const text = (): string => server.output();
     const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design", "index.html");
     try {
@@ -90,33 +90,33 @@ async function theoryBoardChecks(): Promise<number> {
         runSsot(["render", design, "--out", out]),
         until(() => {
           const code = server.exitCode();
-          if (code !== null) assert.fail(`ssot serve 以 ${code} 退出：\n${text()}`);
-          return text().includes("已重画：");
-        }, 180_000, `ssot serve 第一次重画：\n${text()}`),
+          if (code !== null) assert.fail(`ssot serve exited with ${code}:\n${text()}`);
+          return text().includes("redrawn:");
+        }, 180_000, `ssot serve initial redraw:\n${text()}`),
       ]);
       const listing = render.stdout;
       assert.equal(render.code, 0, render.out);
       const ids = listing.trim().split("\n").map((line) => line.split("\t")[1]);
-      assert.deepEqual(ids, ["index", "shopLayer", "deployed"], `render 只导出 C4 视图：${ids.join(", ")}`);
+      assert.deepEqual(ids, ["index", "shopLayer", "deployed"], `render exports only C4 views: ${ids.join(", ")}`);
       const png = join(out, "index.png");
-      assert.ok(existsSync(png) && statSync(png).size > 0, "导出 index.png");
-      assert.equal(existsSync(join(out, "examples-fn_theory.png")), false, "render 不导出下层 examples PNG");
+      assert.ok(existsSync(png) && statSync(png).size > 0, "exports index.png");
+      assert.equal(existsSync(join(out, "examples-fn_theory.png")), false, "render does not export lower examples PNG");
       checks += 3;
       const servedSite = embeddedSite(indexPath);
       const board = servedSite.diagrams.find((d) => d.id === "examples:fn_theory");
-      assert.ok(board !== undefined && board.parent === "theory:fn_theory", "函数举例页挂在理论代数页之下");
-      assert.ok(servedSite.diagrams.some((d) => d.id === "theory:fn_theory"), "包含通用规则页入口");
+      assert.ok(board !== undefined && board.parent === "theory:fn_theory", "examples page is nested under theory:fn_theory");
+      assert.ok(servedSite.diagrams.some((d) => d.id === "theory:fn_theory"), "contains theory:fn_theory entry");
       const doubleEx = previewOf(servedSite, "fn_theory", "double");
-      assert.ok(doubleEx.mode === "explicit" && callsOf(doubleEx).includes("double(1)") && resultsOf(doubleEx, "double(1)").includes("2"), "固定计算规则给出计算结果");
+      assert.ok(doubleEx.mode === "explicit" && callsOf(doubleEx).includes("double(1)") && resultsOf(doubleEx, "double(1)").includes("2"), "explicit function produces computed result");
       const pickEx = previewOf(servedSite, "fn_theory", "pick");
       assert.ok(
         callsOf(pickEx).some((call) => call.includes("i1") && call.includes("i2")) &&
           pickEx.allowedCases.some((c) => (c.note ?? "").includes("规则允许以上 2 种结果任选其一，不规定具体选哪个")),
-        "隐式计算规则列出全部允许结果并注明不规定具体选哪个",
+        "implicit function lists all allowed outcomes with nondeterminism note",
       );
       const halveEx = previewOf(servedSite, "fn_theory", "halve");
-      assert.ok(halveEx.refusals.some((r) => (r.counterexample ?? "").includes("执行 halve(1)")), "pre 配它拒绝的最小输入");
-      assert.ok(halveEx.wrongs.some((w) => (w.counterexample ?? "").includes("执行 halve(0)")), "隐式计算规则 post 配它排除的最近错误结果");
+      assert.ok(halveEx.refusals.some((r) => (r.counterexample ?? "").includes("执行 halve(1)")), "pre pairs with smallest rejected input");
+      assert.ok(halveEx.wrongs.some((w) => (w.counterexample ?? "").includes("执行 halve(0)")), "implicit post pairs with nearest wrong outcome");
       assert.equal(operationOf(servedSite, "fn_theory", "pending").examples?.skipped, "具体计算过程尚未约定，暂无可计算的示例结果");
       assert.match(operationOf(servedSite, "fn_theory", "applyTwice").examples?.skipped ?? "", /数据类型 .*暂不支持自动生成示例/);
       assert.equal(operationOf(servedSite, "fn_theory", "law_double").isLaw, true);
@@ -135,12 +135,12 @@ async function theoryBoardChecks(): Promise<number> {
         await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
         const sheet = await page.locator("#sheet-host").innerText();
         assert.ok(sheet.includes("计算示例") && sheet.includes("固定计算规则：结果由输入唯一确定") && sheet.includes("未生成示例：具体计算过程尚未约定"), sheet);
-        assert.ok(!sheet.includes("law_double"), "交互页的计算示例不含 law_*");
+        assert.ok(!sheet.includes("law_double"), "interactive examples page excludes law_*");
         await page.locator('#sheet-host [data-open="theory:fn_theory"]').first().click();
         await page.waitForFunction(() => location.hash === "#/theory%3Afn_theory");
         await page.goto(`${pathToFileURL(indexPath).href}#/examples%3Afn_theory`, { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => (document.getElementById("sheet-host")?.textContent ?? "").includes("不规定具体选哪个"));
-        assert.deepEqual(errors, [], `浏览页面不应产生运行时脚本错误：${errors.join("; ")}`);
+        assert.deepEqual(errors, [], `page should not emit runtime script errors: ${errors.join("; ")}`);
         checks += 4;
       } finally {
         await page.close();
@@ -784,13 +784,13 @@ export function verifyContractExampleSkips(): Promise<Verdict> {
 }
 
 export const verifications: readonly VerifyCase[] = [
-  { id: "examples-skip-reason", passed: (checks) => `${checks} 项契约操作示例页：操作或整个模块无法枚举时写出原因，契约内函数不列空卡片`, run: verifyContractExampleSkips },
-  { id: "thex-wording", passed: (checks) => `${checks} 项理论函数举例板的措辞：规格允许的结果、结果个数与列出的一致、n mod 2 = 0 的中文规则、nil 与空集合分开显示`, run: verifyTheoryWording },
-  { id: "thex-no-functions", passed: (checks) => `${checks} 项没有导出非定律函数的理论模块：静态页与交互页的函数举例页给出同样的说明文字`, run: verifyTheoryNoFunctions },
-  { id: "thex-incomplete", passed: (checks) => `${checks} 项枚举达到输入或结果上限时卡片注明「例子不完整」：workbench、静态页与交互页；枚举完整的函数不加说明`, run: verifyTheoryIncomplete },
-  { id: "thex-errored", passed: (checks) => `${checks} 项求值出错的输入不被悄悄跳过：workbench、静态页与交互页的卡片注明个数与一个例子，不再声称任何输入均可调用`, run: verifyTheoryErrored },
-  { id: "thex-invariants", passed: (checks) => `${checks} 项理论函数举例的输入、结果与 post 对照都满足类型、记录与字段的 inv：evx、posd、mkr、evr`, run: verifyTheoryInvariants },
-  { id: "thex-case-labels", passed: (checks) => `${checks} 项函数举例的情况一栏：没有只属于一组的条件时写这一组结果的形状，条件相同的几组加上各自的形状，形状相同的几种结果注明种数；导出图、workbench、静态页与交互页一致`, run: verifyTheoryCaseLabels },
-  { id: "examples-quote-token", passed: (checks) => `${checks} 项契约举例板按结构判等：无译名 quote 显示为 <Name>、token 显示为裸文本、换序高亮为变化、错误做法写完整、有译名 quote 仍显示译名；导出图、静态页、workbench 与交互页一致`, run: verifyExampleQuoteTokens },
-  { id: "examples-quote-union", passed: (checks) => `${checks} 项契约举例枚举保留超过 3 个引号的有限引号并集：映射值域、集合与序列元素写入第 4、5 个引号的操作有允许结果与 post 错误做法，状态超出上限时仍保留最小状态`, run: verifyExampleQuoteUnions },
+  { id: "examples-skip-reason", passed: (checks) => `${checks} assertions passed: contract example page states skip reasons and omits internal functions`, run: verifyContractExampleSkips },
+  { id: "thex-wording", passed: (checks) => `${checks} assertions passed: theory example board wording covers allowed outcomes, counts, mod rule, nil vs empty set`, run: verifyTheoryWording },
+  { id: "thex-no-functions", passed: (checks) => `${checks} assertions passed: theory modules without non-law functions show empty-state message`, run: verifyTheoryNoFunctions },
+  { id: "thex-incomplete", passed: (checks) => `${checks} assertions passed: capped enumeration marks incomplete examples while complete ones stay unmarked`, run: verifyTheoryIncomplete },
+  { id: "thex-errored", passed: (checks) => `${checks} assertions passed: errored inputs are surfaced with count and witness instead of claiming unrestricted`, run: verifyTheoryErrored },
+  { id: "thex-invariants", passed: (checks) => `${checks} assertions passed: theory examples respect type, record, and field invariants`, run: verifyTheoryInvariants },
+  { id: "thex-case-labels", passed: (checks) => `${checks} assertions passed: function example case labels match across export, workbench, and interactive page`, run: verifyTheoryCaseLabels },
+  { id: "examples-quote-token", passed: (checks) => `${checks} assertions passed: contract examples compare structurally across quotes, tokens, swaps, and translations`, run: verifyExampleQuoteTokens },
+  { id: "examples-quote-union", passed: (checks) => `${checks} assertions passed: finite quote unions with >3 quotes keep allowed outcomes and post counterexamples`, run: verifyExampleQuoteUnions },
 ];

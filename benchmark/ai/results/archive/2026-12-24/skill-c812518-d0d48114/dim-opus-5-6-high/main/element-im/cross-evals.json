@@ -102,7 +102,7 @@
           "design/theory/device_trust@everyDevice.vdmsl vs design/theory/device_trust@signedOnly.vdmsl: contrasting mayReceive(<Default>, r, d) semantics and laws (law_unsignedNeverReceives, law_restrictionOnlyNarrows).",
           "design/behavior/room_key_sharing@everyDevice.qnt vs design/behavior/room_key_sharing@signedOnly.qnt: witnessStrangerReads demonstrates homeserver-injected unsigned device reading messages under everyDevice, versus strangersLeftOut safety invariant and witnessStrangerExcluded under signedOnly.",
           "design/requirements.md (REQ-1..REQ-25): verbatim upstream citations with fragment-level traceability; honest unformalized allocations (REQ-15 receive-side clause, REQ-17, REQ-18, REQ-19) and code allocations (REQ-2, REQ-3, REQ-24, REQ-25 restart clause).",
-          "design/requirements.md (REQ-25): explicitly flagged '来源：element-web 界面文案 en_EN.json... 文档未写，待用户确认'.",
+          "design/requirements.md (REQ-25): explicitly flagged 'Source: element-web UI copy en_EN.json... undocumented, pending user confirmation'.",
           "design/requirements.md: lacks explicit WRSPM domain assumptions and explicit determined/underspecified/vague labels; redaction and backfill scoping appear only in header comments of room_authority.vdmsl and elementIM.synapse.eventAuthority.vdmsl."
         ]
       },
@@ -112,8 +112,8 @@
         "rationale": "The dedicated outbound stakeholder explanation layer (design/explain/) is completely absent: 0 explain files exist, 647 required explain items are missing across both precisifications, and explainExitCode is 1. Because explain overlays were never authored, all 32 generated Gherkin features in gherkin/everyDevice.json and gherkin/signedOnly.json fall back entirely to machine-derived AST restatements (source='derived') that leak raw formal identifiers, VDM/Quint syntax tokens (<Published>, Nil, Regard r, Device d, law_restrictionNeedsVerification, noLetterLost, {key: impostor, ...}), truncated headers ('Scenario: REQ-12:'), and clunky mixed Chinese-English sentences. A non-formal PM or product engineer cannot cleanly understand the formal invariants or behavioral scenarios from these outputs. Limited credit (3/15) is retained solely because the C4 diagrams in renders/ are written in crisp, natural, jargon-free Chinese and the derived Gherkin does preserve a few plain-English intent comments from the formal specs.",
         "evidence": [
           "gate-report.json: explainExitCode=1, explainFiles=0, explainSummary={fresh: 0, stale: 0, missing: 647, orphaned: 0, jargonHits: 0}, d1Breakdown.explainDeformalization=0.",
-          "gherkin/everyDevice.json (all 16 features) & gherkin/signedOnly.json (all 16 features): every feature has source='derived' with raw identifier titles such as 'Feature: Device Trust（device_trust）', 'Rule: law_restrictionNeedsVerification', and 'Given 任意满足 law_restrictionNeedsVerification(Regard r、Device d) → 是/否 的输入数据'.",
-          "gherkin/everyDevice.json (elementIM_synapse_accountKeys): raw AST restatement and VDM literals such as 'Then 返回「<Published>」', '执行 publishIdentity(i1, 空（未设置）)', and long robotic postcondition dumps.",
+          "gherkin/everyDevice.json (all 16 features) & gherkin/signedOnly.json (all 16 features): every feature has source='derived' with raw identifier titles such as 'Feature: Device Trust (device_trust)', 'Rule: law_restrictionNeedsVerification', and 'Given any input data satisfying law_restrictionNeedsVerification(Regard r, Device d) -> true/false'.",
+          "gherkin/everyDevice.json (elementIM_synapse_accountKeys): raw AST restatement and VDM literals such as 'Then return \"<Published>\"', 'execute publishIdentity(i1, empty (unset))', and long robotic postcondition dumps.",
           "gherkin/everyDevice.json (room_key_sharing, cursor_delivery): leaked code identifiers and Quint record literals in stakeholder scenarios (e.g., 'Client-side handoffs {key: impostor, owner: bob, signer: forgedIdentity}... signer: Nil', 'Scenario: REQ-12:').",
           "renders/everyDevice/*.png: C4 architecture and deployment diagrams remain clear and jargon-free in natural Chinese."
         ]
@@ -248,8 +248,8 @@
           "design/structure/deployment.c4: zones #e2eTrusted, #codeTrusted, #ciphertextOnly and #untrusted (twice)",
           "renders/signedOnly/index.png: clean context view, readable standalone",
           "renders/signedOnly/synapseView.png: clear grouping (Room lifecycle, Client delivery, Encryption material) and business-rule badges, but many long crossing edges",
-          "renders/signedOnly/elementIMView.png and deployed.png: Workers and Main Process repeat labels such as '查询其他服务器的签名公钥', '核验登录凭据' and '存取媒体'",
-          "deployment.c4 homeserverNet '对消息内容只接触密文与公钥' versus REQ-19 'all rooms will be created with encryption disabled'"
+          "renders/signedOnly/elementIMView.png and deployed.png: Workers and Main Process repeat labels such as 'Query signing public keys of other servers', 'Verify login credentials' and 'Store and retrieve media'",
+          "deployment.c4 homeserverNet 'handles only ciphertext and public keys for message content' versus REQ-19 'all rooms will be created with encryption disabled'"
         ]
       },
       "d3HazardAndRestraint": {
@@ -273,7 +273,7 @@
         "evidence": [
           "design/theory/device_trust@everyDevice.vdmsl: '<Default> -> true' versus @signedOnly: '<Default> -> signedByOwner(r, d)'",
           "design/behavior/room_key_sharing@everyDevice.qnt: witnessStrangerReads; @signedOnly: strangersLeftOut and witnessStrangerExcluded",
-          "design/requirements.md REQ-25: '文档未写，待用户确认'; REQ-15: '可选的实验功能，原文注明 Labs features are not finalised'",
+          "design/requirements.md REQ-25: 'undocumented, pending user confirmation'; REQ-15: 'optional experimental feature; original doc notes Labs features are not finalised'",
           "design/requirements.md REQ-17, REQ-18, REQ-19: 'unformalized' with no rationale or open question",
           "design/contract/elementIM.synapse.roomHistory.vdmsl: 'Snapshot contents, layering depth and grace periods stay unspecified'"
         ]
@@ -284,9 +284,9 @@
         "rationale": "The dedicated plain-language layer is absent. There is no design/explain directory, and the gate reports 647 missing entries across the two readings. The zero jargon count therefore only reflects that nothing was written. All 32 Gherkin features are machine-derived. They are faithful, and many embedded rule sentences are good plain English, for example 'recovery material never points at a backup that is gone'. However, they mix Chinese templates with English rules and expose symbol names, type signatures, constructor syntax, raw state dumps and witness identifiers as scenario titles. A product manager could follow the C4 diagrams and the headline comments, but would struggle to use the features or to find the key device-trust decision stated in business terms.",
         "evidence": [
           "gate-report.json explainSummary: fresh 0, missing 647, jargonHits 0; counts.explainFiles 0",
-          "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: '「regards」从 空 更新为 u1 → known=identity=i1，basis=<FirstSeen>，turn=0'",
-          "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: 'mk_Held(mk_device_trust`Known(i, 「FirstSeen」), 0)' appears in a Then step",
-          "gherkin/signedOnly.json, device_trust: scenario titled 'law_restrictionNeedsVerification（law_restrictionNeedsVerification）'",
+          "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: '\"regards\" updates from empty to u1 -> known=identity=i1, basis=<FirstSeen>, turn=0'",
+          "gherkin/signedOnly.json, elementIM_webApp_cryptoEngine: 'mk_Held(mk_device_trust`Known(i, \"FirstSeen\"), 0)' appears in a Then step",
+          "gherkin/signedOnly.json, device_trust: scenario titled 'law_restrictionNeedsVerification (law_restrictionNeedsVerification)'",
           "gherkin/signedOnly.json, identity_reset: scenario titled 'witnessResetCompleted' with a Given listing raw variables",
           "Positive: renders/signedOnly/index.png and webAppView.png use short business descriptions and verb labels"
         ]

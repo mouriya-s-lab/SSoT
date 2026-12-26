@@ -1,39 +1,39 @@
 ---
 name: ssot-write-contract
-description: "SSoT contract module 写作任务卡：编写或删除 #contract 元素的 design/contract/<fqn>.vdmsl 及 @<precisification>（exported operation、module state、pre/post/inv、frame condition），同步 .gen/contract*.qnt 并交付评审。与 ssot、ssot-vdm 同读。"
+description: "Author or delete design/contract/<fqn>.vdmsl and @<precisification> for a #contract leaf (exported operations, module state, pre/post/inv, frame conditions), sync .gen/contract*.qnt, and deliver. Read ssot and ssot-vdm first."
 hide: true
 ---
 
-# ssot-write-contract：写一个元素的 `contract module`
+# ssot-write-contract: Author a `contract module`
 
-`target` 为带 `#contract` 的叶元素 `E` 的 `fqn`，或刚去掉 `#contract`、需走 `deletion path` 的 `E`；同步 `.gen/contract*.qnt` 时为 `global`。切片范围是 `contract/<fqn>.vdmsl`（模块名 `M` 把 `.` 换成 `_`）及其全部 `@<precisification>.vdmsl`。
+`target` is `#contract` leaf `E`'s FQN, or untagged `E` for `deletion path`; use `global` to sync `.gen/contract*.qnt`. Scope is `contract/<fqn>.vdmsl` (module `M` replaces `.` with `_`) and all `@<precisification>.vdmsl` variants.
 
-| 项 | 内容 |
+| Field | Value |
 |---|---|
-| Input | `target`；`reason`（`falsifiable hazard`、`REQ-*` 与精度、候选 `precisification`，或评审发现/`gen.stale`） |
-| Read | `E` 在 `structure/*.c4` 的标题/描述/标签/关系；`requirements.md`；其他 VDM 模块的导出签名；行为模块引用 `M` 处；本模块及变体；`check`/`eval` 输出 |
-| Write | `contract/<fqn>.vdmsl` 及全部 `@<precisification>.vdmsl`；`requirements.md` 中本切片的 `allocation target` `contract` |
-| Run | `ssot gen`；`ssot check --view <V>`；`ssot eval <design> <M> '<expr>'` |
-| Output | `SSOT-4` 交付模板 |
-| Escalate | 见 `WCTR-3` |
+| Input | `target`; `reason` (`falsifiable hazard`, `REQ-*` & precision, candidate `precisification`, review findings, or `gen.stale`) |
+| Read | `E`'s title/description/tags/relations in `structure/*.c4`; `requirements.md`; other VDM exports; behavior refs to `M`; this module & variants; `check`/`eval` output |
+| Write | `contract/<fqn>.vdmsl` & all `@<precisification>.vdmsl`; this slice's `allocation target` `contract` in `requirements.md` |
+| Run | `ssot gen`; `ssot check --view <V>`; `ssot eval <design> <M> '<expr>'` |
+| Output | `SSOT-4` template |
+| Escalate | See `WCTR-3` |
 
-## WCTR-1 写作步骤
+## WCTR-1 Authoring Procedure
 
-`target = global` 时只跑 `ssot gen <design>`，重跑检查后交付，不改任何源文件。其余情形：
+IF `target = global`, run `ssot gen <design>` only, re-check, and deliver without editing sources. Otherwise:
 
-1. 读 `E` 的描述、关系与 `reason`，定出 `E` 的操作必须承诺的结果；实体进度与跨模块先后不写进契约。`E` 已不带 `#contract` 时走 `SSOT-4` 的 `deletion path`。
-2. 逐项判定 `specification determinacy`，按 `VDM-5` 写操作、`module state`、`pre`/`post`/`inv` 与函数；面向 Quint 的导出遵守 `VDM-4`。
-3. 按 `VDM-6` 当场实测每条 `pre`/`post`/`inv` 与每个显式函数，问题当场改。
+1. Read `E`'s description, relations, and `reason` to set operation guarantees; omit entity progress and cross-module ordering. IF `E` lost `#contract`, run `deletion path` (`SSOT-4`).
+2. Classify `specification determinacy` per item and write ops, `module state`, `pre`/`post`/`inv`, and functions per `VDM-5`; follow `VDM-4` for Quint exports.
+3. Test every `pre`/`post`/`inv` and explicit function live per `VDM-6`; fix issues immediately.
 
-## WCTR-2 诊断归属
+## WCTR-2 Diagnostic Ownership
 
-- **本切片修**：本模块的 `compile.vdm`、`contract.*`、`vdm.import-cycle`、`po.failed`、`spec.*` 的 error、`requirement.anchor`、`precisification.name`、`gen.*`；`requirement.allocation` 中本模块锚点与 `contract` 目标对不上的部分。
-- **移交**：改签名、类型或 `module state` 后，下游行为模块的编译与回放错误交 `ssot-write-behavior`。`replay.*` 也先由它处置，只有它 `escalate` 证实本模块 `post` 或签名有误才改。
+- **Fix here**: This module's `compile.vdm`, `contract.*`, `vdm.import-cycle`, `po.failed`, `spec.*` errors, `requirement.anchor`, `precisification.name`, `gen.*`, and `requirement.allocation` mismatches for this module's anchors/`contract` targets.
+- **Hand off**: Downstream behavior compile/replay errors from signature, type, or `module state` edits go to `ssot-write-behavior`. Route `replay.*` there first; edit here only after it escalates a faulty `post` or signature.
 
-## WCTR-3 `Escalation` 停工条件
+## WCTR-3 `Escalation` Stop Conditions
 
-- **职责或结构错位**：定义持有者是别的元素、本模块混杂两个职责，或基础/存储模块里需要只为单一 `#business` 存在的定义：交 `ssot-write-level` 与 `E` 的父视图 id。
-- **另一契约缺定义**：交持有该定义的元素的 `ssot-write-contract`。
-- **理论抽象缺失**：缺类型或纯函数，或需要跨模块共用的 `value algebra`：已有模块交 `ssot-write-theory`，尚未建立交 `ssot-judge`。
-- **操作无法承诺**：`reason` 要求的内容 `E` 的操作承诺不了：交 `ssot-judge` 重定落点。
-- **跨模块联动 `vagueness`**：其他模块须按同一 `precisification` 分开写：把事实与名称交对应写作 skill。
+- **Responsibility/structure mismatch**: Another element owns a definition, two roles mix here, or a foundation/store module needs a `#business`-only item: `ssot-write-level` with `E`'s parent view ID.
+- **Missing peer contract item**: Owning element's `ssot-write-contract`.
+- **Missing theory abstraction**: Missing shared type, pure function, or `value algebra`: `ssot-write-theory` (if exists) or `ssot-judge`.
+- **Unpromisable requirement**: `E`'s ops cannot uphold `reason`: `ssot-judge` to re-place.
+- **Coupled cross-module `vagueness`**: Peer modules must share a `precisification`: hand off facts & name to each owning write skill.

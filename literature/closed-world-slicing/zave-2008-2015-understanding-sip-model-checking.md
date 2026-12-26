@@ -1,83 +1,83 @@
-# 用模型检验解剖 SIP 与对比 Alloy/Spin：巨型协议的单生命周期纵切
+# Understanding SIP Through Model Checking and Comparing Alloy vs. SPIN: Vertical Single-Lifecycle Slicing of a Giant Protocol
 
-> 作者：Pamela Zave
-> 出处：*Understanding SIP through Model-Checking*, *Principles, Systems and Applications of IP Telecommunications (IPTComm 2008)*, LNCS 5310, pp. 256–279 (2008), DOI: `10.1007/978-3-540-89054-6_13`；配套反思 *A Practical Comparison of Alloy and Spin*, *Formal Aspects of Computing* 27(2), pp. 239–253 (2015), DOI: `10.1007/s00165-014-0302-2`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Author: Pamela Zave
+> Source: *Understanding SIP through Model-Checking*, *Principles, Systems and Applications of IP Telecommunications (IPTComm 2008)*, LNCS 5310, pp. 256–279 (2008), DOI: `10.1007/978-3-540-89054-6_13`; companion reflection: *A Practical Comparison of Alloy and Spin*, *Formal Aspects of Computing* 27(2), pp. 239–253 (2015), DOI: `10.1007/s00165-014-0302-2`
+> Type: Technical reading notes (original copyright belongs to the author/publisher)
 
-本文合并精读 Pamela Zave 关于工业电信协议建模与轻量级形式化工具对比的两篇代表作：2008 年发表于 IPTComm 的《Understanding SIP through Model-Checking》，以及 2015 年发表于 *Formal Aspects of Computing* 的《A Practical Comparison of Alloy and Spin》。
+These notes combine two representative works by Pamela Zave on industrial telecom protocol modeling and lightweight formal-methods tooling: *Understanding SIP through Model-Checking* (IPTComm 2008) and *A Practical Comparison of Alloy and Spin* (*Formal Aspects of Computing*, 2015).
 
-前者面对由数十份 IETF RFC 拼成的庞大 SIP（Session Initiation Protocol）标准，示范如何仅纵切出单一完整生命周期——INVITE 对话（invite dialog）及其媒体协商（offer/answer）——并在 Promela/Spin 中以显式环境与有界通道封闭检验，揪出五个标准级竞态与欠规约缺陷；后者则结合她在 SIP 与 Chord 等真实协议上的建模实战，系统对照声明式关系建模工具 Alloy 与操作式显式状态模型检验器 Spin 在抽象范式、状态表达、安全性/活性验证及工程效率上的深层分野。
+Confronted with the sprawling Session Initiation Protocol (SIP) standard scattered across dozens of IETF RFCs, the first paper demonstrates slicing vertically along a **single complete lifecycle**—the INVITE dialog and its offer/answer media negotiation—closed in Promela/SPIN with explicit environment drivers and bounded channels, uncovering five standards-level race and underspecification bugs. Drawing on her real-world modeling experience across both SIP and Chord, the second paper systematically contrasts declarative relational modeling (Alloy) with operational explicit-state model checking (SPIN) across abstraction style, state representation, safety/liveness checking, and engineering leverage.
 
-两篇文献合在一起具体回答了以下问题：
-- 面对数百页自然语言写就、高度分散的工业协议文档，该如何选定切片边界；
-- 非保序传输（UDP）与保序传输（TCP）这两类环境通道假设，对协议复杂度与竞态漏洞有何决定性影响；
-- 在分析拓扑不变量与并发消息交错时，何时该选 Alloy、何时该选 Spin，二者如何互补。
+Together, the two papers answer three concrete questions:
+- How to choose a clean slice boundary inside hundreds of pages of fragmented natural-language industrial protocol standards;
+- How non-FIFO (UDP) versus FIFO (TCP) transport-channel environment assumptions decisively govern protocol complexity and race vulnerabilities;
+- When to choose Alloy versus SPIN—and how they complement each other—when analyzing topological invariants versus concurrent message interleavings.
 
-## 一、面对数百页 RFC：按“单一完整生命周期”纵切 SIP
+## 1. Confronting Hundreds of RFC Pages: Vertical Slicing Along a Single Complete Lifecycle
 
-SIP 是互联网语音与多媒体通信（VoIP/VoLTE）的核心信令协议，其规范以 RFC 3261 为主干，叠加上百页分散扩展——包括 SDP 媒体协商的 offer/answer 模型（RFC 3264）、可靠临时响应 `PRACK`（RFC 3262）、早期对话参数更新 `UPDATE`（RFC 3311）以及大量鉴权、路由代理、分叉（forking）、头部编码与底层重传机制。
+SIP is the core signaling protocol for internet voice and multimedia (VoIP/VoLTE), anchored by RFC 3261 and layered with hundreds of pages of incremental extensions—SDP offer/answer media negotiation (RFC 3264), reliable provisional responses `PRACK` (RFC 3262), early-dialog updates `UPDATE` (RFC 3311), plus authentication, proxy routing, forking, header syntax, and low-level retransmission timers.
 
-Zave 指出，SIP 文档虽然卷帙浩繁，但关于状态迁移的行为规范却**高度分散、非正式且布满盲区（dark corners）**。若按 RFC 章节或代码模块横切，模型会迅速被语法解析、路由转发和头部字段淹没。因此，她采取了极具示范性的**单生命周期纵切**：
+Zave notes that despite SIP's massive documentation, its behavioral state-transition rules are **fragmented, informal, and riddled with dark corners**. Slicing horizontally by RFC document or code module would drown the model in header parsing, routing, and fields. Instead, she performs a textbook **single-lifecycle vertical slice**:
 
-- **切片范围**：严格聚焦于两个用户代理（UAC 与 UAS）之间**单个 INVITE 对话的完整生命周期**：
-  1. 初始 `INVITE` 发起与临时响应触发早期对话（early dialog）；
-  2. 经 `200 OK` 与 `ACK` 进入已确认对话；
-  3. 对话中通过 `re-INVITE`、`PRACK` 与 `UPDATE` 执行媒体参数重协商；
-  4. 经 `BYE` 或失败响应完成对话拆除。
-- **果断剥离的外围**：所有不影响对话与 offer/answer 状态机跃迁的头部字段、鉴权流程、具体 SDP 媒体负载编码、中间代理路由逻辑与底层重传计时器实现全部剥离，只保留抽象消息类型和少量控制状态标志（如追踪重邀请与可靠临时响应缓冲状态的 `reInvited`、`reInviteBuffered`、`relProvBuffered`）。
-- **用显式通道与非确定外部触发封口**：两个用户代理进程在 Promela 中不依赖真实上层应用，由非确定性分支驱动外部通话刺激（随时发起媒体修改、应答或挂断）；两者间的网络环境则被显式建模为**有界消息通道**，构成自足、可穷举的封闭并发模型。
+- **Slice scope**: strictly one **INVITE dialog lifecycle** between two user agents (UAC and UAS):
+  1. Initial `INVITE` and provisional responses establishing an early dialog;
+  2. Confirmation via `200 OK` and `ACK`;
+  3. Mid-dialog media renegotiation via `re-INVITE`, `PRACK`, and `UPDATE`;
+  4. Dialog teardown via `BYE` or failure responses.
+- **Aggressively excluded periphery**: all header fields, authentication flows, concrete SDP media payloads, proxy routing chains, and low-level retransmission timers that do not affect dialog or offer/answer transitions are stripped out, retaining only abstract message types and minimal control flags (such as `reInvited`, `reInviteBuffered`, and `relProvBuffered` tracking pending re-invites and buffered reliable provisional responses).
+- **Closure via explicit channels and nondeterministic stimuli**: rather than modeling real upper-layer applications, each user agent is driven nondeterministically by Promela branches (freely triggering media updates, answers, or hangups), while the network between them is modeled explicitly as **bounded message channels**, forming a self-contained, exhaustively checkable closed concurrency model.
 
-## 二、两类通道环境对照：非 FIFO 乱序暴露的五个标准缺陷
+## 2. Controlled Channel-Environment Experiment: Five Standards Bugs Under Non-FIFO Reordering
 
-由于 SIP 标准允许运行在无序传输层（如 UDP 或多条并发连接）和保序传输层（如单条 TCP 连接）之上，Zave 在 Promela 中建立了两套形成鲜明对照的环境通道模型：
+Because SIP allows deployment over both unordered transports (UDP or multiple concurrent connections) and ordered transports (a single TCP connection), Zave builds two contrasting channel environment models in Promela:
 
-| 通道模型 | 物理传输对应 | Promela 通道建模方式 | 验证表现 |
+| Channel Model | Physical Transport Analog | Promela Channel Encoding | Verification Outcome |
 |---|---|---|---|
-| 基础非 FIFO 模型 | UDP / 多条独立连接 | 每个方向按不同消息类型分设独立有界队列，允许同向消息彼此超越重排 | 暴露全部 5 个标准缺陷；被迫加入脆弱的消息缓冲补丁 |
-| 严格 FIFO 模型 | 单条 TCP 连接承载整个对话 | 每个方向仅使用单一 FIFO 通道，同向消息严格按序抵达 | 问题 1–4 全部自动消失；状态空间大幅缩减 |
+| Base non-FIFO model | UDP / multiple independent connections | Separate bounded queues per message type in each direction, permitting same-direction overtaking/reordering | Exposes all 5 standards-level flaws; forces fragile message-buffering workarounds |
+| Strict FIFO model | Single TCP connection carrying the dialog | One FIFO channel per direction; same-direction messages arrive strictly in order | Problems 1–4 vanish automatically; state space shrinks substantially |
 
-在 Spin 对基础非 FIFO 封闭模型做穷举状态空间探索时，分散于多份 RFC 中的**五个标准级协议问题**无所遁形：
+Exhaustive SPIN exploration of the closed non-FIFO model immediately exposed **five standards-level protocol flaws** buried across the interacting RFCs:
 
-### 1. 问题 1 至问题 3：同向消息乱序破坏 offer/answer 状态同步
+### 1. Problems 1–3: Same-Direction Reordering Desynchronizes Offer/Answer State
 
-在非 FIFO 通道下，同一端点先后发出的控制消息、早期对话临时响应（`relProv`）、`PRACK` 确认或后续请求可能相互超越、乱序到达对端。接收方据此落入 RFC 未定义处置规则的意外状态组合，导致两端对当前媒体协商（offer/answer）所处阶段失去同步，出现“迟到确认（late acknowledgment）”等状态失配困境。
+Under non-FIFO channels, control messages, early reliable provisional responses (`relProv`), `PRACK` acknowledgments, or subsequent requests sent by the same endpoint can overtake one another. The receiver lands in unexpected state combinations for which the RFCs define no handling, desynchronizing the two sides' offer/answer phase and creating anomalies such as late acknowledgments.
 
-### 2. 问题 4：跨方向并发竞态（`UPDATE` / `re-INVITE` / `ACK` / `relProv` 相撞）
+### 2. Problem 4: Cross-Direction Glare (`UPDATE` / `re-INVITE` / `ACK` / `relProv` Collisions)
 
-表象上是双向消息在传输途中迎面相撞（glare / 竞态），例如一端发出的 `UPDATE` 与对端的 `ACK`、`re-INVITE` 或可靠临时响应 `relProv` 在网络中交错。
+Messages traveling in opposite directions collide in flight (glare)—for example, an `UPDATE` crossing an incoming `ACK`, `re-INVITE`, or reliable provisional response `relProv`.
 
-虽然 SIP 为两个 `re-INVITE` 或 `UPDATE` 正面相撞准备了 `491 Request Pending` 的退避重传机制，但面对 **`relProv` 与 `UPDATE` 相撞**时该机制完全失效——因为 `relProv` 是响应而非独立请求，协议中根本不存在针对响应的拒绝码！为了防止死锁或媒体状态损坏，模型和实现被迫塞入丑陋的临时绕行补丁（例如硬性规定 `relProv` 胜出，并让对端额外维护缓冲状态暂存消息）。Zave 进一步指出，问题 4 的深层根源同样与非 FIFO 乱序密不可分。
+While SIP provides a `491 Request Pending` backoff mechanism when two `re-INVITE` or `UPDATE` requests collide, **`relProv` colliding with `UPDATE` breaks that mechanism completely**: because `relProv` is a *response* rather than a request, SIP has no rejection code for it! To prevent deadlock or corrupted media state, both model and implementations are forced into awkward ad-hoc patches (such as decreeing `relProv` wins while buffering the colliding message in extra state). Zave further traces Problem 4's deeper cause back to non-FIFO reordering.
 
-### 3. 问题 5：多扩展叠合处的语义缺口
+### 3. Problem 5: Semantic Gaps at Extension Intersections
 
-当基础对话方法（`INVITE`、`re-INVITE`、`200 OK`、`ACK`、`BYE`）与后加扩展（`PRACK`、`UPDATE`）在早期对话与已确认对话的衔接处重叠交错时，多份 RFC 各自为政的散文描述留下逻辑缝隙，没有清晰规定在消息延迟或重叠事务并发时的合法迁移。
+Where core dialog methods (`INVITE`, `re-INVITE`, `200 OK`, `ACK`, `BYE`) overlap with later extensions (`PRACK`, `UPDATE`) across the transition from early to confirmed dialogs, independent prose RFCs leave logical seams specifying no valid transition under delayed or overlapping concurrent transactions.
 
-### 关键工程结论
+### Key Engineering Takeaway
 
-两套环境的对比实验带来极具穿透力的启示：**只需将传输环境假设收紧为单 TCP 连接的 FIFO 通道，问题 1 至问题 4 便全部自动消解**，无需在协议上层堆砌脆弱的消息缓冲补丁，模型状态空间也显著缩小。Zave 据此建议：工业协议标准不应只靠零散的增量式自然语言文本维护，而应建立集中式、面向状态的形式化状态机规约，并将清晰的 FIFO 模型作为核心参考定义。
+Comparing the two channel assumptions delivers a crisp architectural insight: **tightening the transport assumption to a single-TCP FIFO channel eliminates Problems 1–4 automatically**, removing fragile upper-layer buffering hacks and drastically shrinking the state space. Zave urges protocol standards bodies to abandon purely incremental prose patches in favor of centralized, state-oriented formal specifications anchored on a clean FIFO reference model.
 
-## 三、Alloy 与 Spin 的实战对照（2015）：声明式关系约束 vs. 操作式进程执行
+## 3. Practical Comparison of Alloy and SPIN (2015): Declarative Relational Constraints vs. Operational Execution
 
-在分别用 Spin 剖析 SIP、用 Alloy 与 Spin 同时检验 Chord 环维护协议后，Zave 在 2015 年的《A Practical Comparison of Alloy and Spin》中，以 Chord 这一兼具复杂动态拓扑与并发交互的真实协议作为共同基准，系统对比了两种主流轻量级形式化方法：
+Having verified SIP in SPIN and Chord in both Alloy and SPIN, Zave's 2015 *FAC* paper uses Chord—which combines intricate dynamic pointer topology with concurrency—as a shared benchmark to compare the two leading lightweight formal tools:
 
-| 对比维度 | Alloy（关系逻辑 + SAT 有限域求解） | Spin / Promela（进程自动机 + LTL 显式搜索） |
+| Dimension | Alloy (Relational Logic + Bounded SAT Solving) | SPIN / Promela (Process Automata + LTL Explicit Search) |
 |---|---|---|
-| 核心建模范式 | **声明式**：用集合、关系、传递闭包与谓词约束定义状态和前后态转换 | **操作式**：用并发进程、显式控制流、有界通道和变量赋值步进执行 |
-| 最擅长的系统形态 | 复杂动态数据结构、指针图、网络拓扑与全局关系不变量（如 Chord） | 多进程异步消息交错、信道重排、协议握手与状态机死锁（如 SIP） |
-| 安全性与反例发现 | 极强；在限定作用域内直接搜索反常初始构型与单步不变量反例，无需构造可达路径 | 强，但受可达路径组合爆炸制约；在 Chord 上 $n=5$ 且受限并发下仍难穷尽 |
-| 活性与无限轨迹 | 较弱；原生面向有限快照与单步归纳，需拆分“使能引理 + 手工收敛度量” | 极强；原生支持 LTL 转 Büchi 自动机检验无限执行轨迹与公平调度活性 |
-| 建模心智成本 | 免去编排调度和消息队列管道的繁琐代码，聚焦核心不变量 | 需把操作一步步写成过程化代码，拓扑类协议的算法管道负担较重 |
+| Core modeling paradigm | **Declarative**: sets, relations, transitive closure, and predicates constraining states and pre/post transitions | **Operational**: concurrent processes, explicit control flow, bounded channels, and imperative assignments |
+| Sweet spot | Complex dynamic data structures, pointer graphs, network topologies, and global relational invariants (e.g., Chord) | Multi-process async message interleavings, channel reordering, handshakes, and state-machine deadlocks (e.g., SIP) |
+| Safety & counterexample finding | Exceptionally strong; directly finds pathological configurations and single-step invariant counterexamples within a scope without needing reachable paths | Strong, but vulnerable to path-combinatorial explosion; on Chord even $n=5$ with restricted concurrency resists exhaustion |
+| Liveness & infinite traces | Weaker; natively snapshot/induction-oriented, requiring decomposition into enabling lemmas + manual progress measures | Exceptionally strong; natively compiles LTL to Büchi automata over infinite traces with fairness |
+| Modeling effort | Avoids scheduling boilerplate and channel plumbing; stays focused on structural invariants | Requires encoding operations procedurally; heavy algorithmic plumbing for topology-centric protocols |
 
-Zave 由此打破了一个行业刻板印象——“验证网络协议就必须用模型检验器（Spin）”。实战表明：
+Zave overturns the common reflex that "verifying a network protocol always means reaching for SPIN":
 
-- 当协议的核心风险藏在**复杂指针拓扑与全局结构不变量**中时（例如 Chord），声明式的 Alloy 往往比 Spin 远更高效，能在设计早期迅速暴露致命结构缺陷；
-- 当协议的核心风险藏在**多端异步消息交错、乱序信道与时序活性**中时（例如 SIP），操作式的 Spin 则具有不可替代的优势；
-- 二者并非互相替代的竞争品，而是协议工程中**深度互补的搭档**：前期用声明式关系模型把拓扑不变量拍实，随后用操作式并发模型把异步交错与活性查清。
+- When core risk lies in **complex pointer topologies and global structural invariants** (like Chord), declarative Alloy vastly outperforms SPIN for rapid early bug discovery;
+- When core risk lies in **multi-party async message interleavings, channel reordering, and temporal liveness** (like SIP), operational SPIN is irreplaceable;
+- The two tools are **deep complements rather than rivals**: nail down topological invariants declaratively first, then verify asynchronous interleavings and liveness operationally.
 
-## 四、对局部切片与封闭建模的方法论启示
+## 4. Methodological Implications for Local Slicing and Closed-World Modeling
 
-这两篇论文为复杂存量系统的局部切片与封闭验证提供了三条直接经验：
+These two papers contribute three direct rules for slicing complex legacy systems:
 
-1. **按“单一完整生命周期”纵切，不按代码目录或文档章节横切**：如 SIP 的 INVITE 对话那样，让切片完整覆盖创建、变更与终结闭环，既能把 95% 的头部、鉴权与代理细节挡在门外，又避免硬劈紧耦合状态机导致单边无法终结。
-2. **显式建模环境传输假设并做对照实验**：把外部网络抽象为有界通道（非 FIFO vs. FIFO）后，反例不仅能暴露标准/代码缺陷，还能精确区分哪些协议复杂性纯属“为过松环境假设买单”的脆弱补丁。
-3. **让工具与抽象范式匹配待检核心**：拓扑与关系不变量密集的核心先用声明式约束抓反例，消息交错与时序活性密集的核心再放入有界通道做轨迹回放，避免在错误的抽象层上被状态爆炸拖垮。
+1. **Slice vertically along one complete lifecycle, not horizontally by code directory or spec chapter**: like SIP's INVITE dialog, cover creation, mid-lifecycle transitions, and termination end-to-end—excluding 95% of headers, auth, and proxies while never bisecting a cohesive state machine mid-lifecycle.
+2. **Model transport/environment assumptions explicitly and run controlled comparisons**: abstracting the network into bounded channels (non-FIFO vs. FIFO) both uncovers genuine protocol flaws and exposes which protocol complexities exist solely as brittle workarounds for overly loose environment assumptions.
+3. **Match the abstraction paradigm to the core hazard**: inspect topology/relational invariants declaratively first, and place message-interleaving / liveness hazards inside bounded-channel trace checkers—avoiding state-space collapse caused by using the wrong abstraction layer.

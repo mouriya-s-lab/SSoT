@@ -27,7 +27,7 @@ function numbered(ids: readonly string[]): string[] {
 }
 
 function sceneOf(d: SiteDiagram): SpatialScene {
-  if (d.scene === undefined || d.scene === null) throw new Error(`图 ${d.id} 没有场景`);
+  if (d.scene === undefined || d.scene === null) throw new Error(`diagram ${d.id} has no scene`);
   return d.scene;
 }
 
@@ -42,13 +42,13 @@ export function diagramUnits(d: SiteDiagram, wb: WorkbenchModel): readonly Unit[
         const leaf = leaves.get(node.id);
         const frame = frames.get(node.id);
         const item = node.boundary ? (frame === undefined ? undefined : frameDecorOf(frame)) : (leaf === undefined ? undefined : nodeDecorOf(leaf));
-        if (item === undefined) throw new Error(`图 ${d.id} 的场景里没有 ${node.id}`);
+        if (item === undefined) throw new Error(`diagram ${d.id} scene is missing ${node.id}`);
         return unit(`node:${node.id}`, { projection: node, item }, { node, tags: item.tags });
       });
       const ids = numbered(projection.diagram.edges.map((e) => `edge:${e.source}->${e.target}`));
       const edges = projection.diagram.edges.map((edge, index) => {
         const placed = scene.edges[index];
-        if (placed === undefined) throw new Error(`图 ${d.id} 的场景少了第 ${index + 1} 条连线`);
+        if (placed === undefined) throw new Error(`diagram ${d.id} scene is missing edge #${index + 1}`);
         const item = edgeDecorOf(placed);
         const shape = { source: edge.source, target: edge.target, label: edge.label };
         return unit(ids[index]!, { projection: shape, item }, { ...shape, dashed: item.dashed, isLowerRefinement: item.isLowerRefinement });
@@ -60,21 +60,21 @@ export function diagramUnits(d: SiteDiagram, wb: WorkbenchModel): readonly Unit[
       const placed = new Map(scene.nodes.map((n) => [n.id, n]));
       const modules = projection.diagram.modules.map((module) => {
         const node = placed.get(module.module);
-        if (node === undefined) throw new Error(`分层图的场景里没有 ${module.module}`);
+        if (node === undefined) throw new Error(`layers scene is missing ${module.module}`);
         const item = nodeDecorOf(node);
         return unit(`module:${module.module}`, { projection: module, item }, { module, title: item.title, description: item.description });
       });
       const ids = numbered(projection.diagram.imports.map((i) => `import:${i.from}->${i.to}`));
       const imports = projection.diagram.imports.map((imp, index) => {
         const edge = scene.edges[index];
-        if (edge === undefined) throw new Error(`分层图的场景少了第 ${index + 1} 条依赖`);
+        if (edge === undefined) throw new Error(`layers scene is missing dependency #${index + 1}`);
         return unit(ids[index]!, { projection: imp, item: edgeDecorOf(edge) }, { import: imp });
       });
       return [...modules, ...imports];
     }
     case "page": {
       const page = pageModelOf(d.kind);
-      if (page === null) throw new Error(`图 ${d.id} 不是页面`);
+      if (page === null) throw new Error(`diagram ${d.id} is not a page`);
       const model = pageObject(page, d.id, wb);
       return model === null ? [] : modelUnits(page, model);
     }

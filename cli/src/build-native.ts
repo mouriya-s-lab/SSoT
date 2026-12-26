@@ -10,7 +10,7 @@ const tag = crateTag();
 const code = runShown(["cargo", "+stable", "build", "--release", "--manifest-path", join(CRATE, "Cargo.toml"), "--target-dir", out, ...(target === null ? [] : ["--target", target])]);
 if (code !== 0) process.exit(code);
 if (crateTag() !== tag) {
-  console.error("编译期间 native 源码有变动，编出的程序与源码不一致：重新编译");
+  console.error("native source changed during build; binary does not match source — rebuild");
   process.exit(1);
 }
 const arch = target === null ? process.arch : target.startsWith("aarch64-") ? "arm64" : "x64";

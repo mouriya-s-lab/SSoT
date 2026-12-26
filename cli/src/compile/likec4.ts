@@ -114,7 +114,7 @@ function viewType(t: string): ViewType {
     case "deployment":
       return t;
     default:
-      throw new Error(`LikeC4 返回了未知的视图类型 ${t}`);
+      throw new Error(`LikeC4 returned unknown view type ${t}`);
   }
 }
 
@@ -144,10 +144,10 @@ function rulePosition(node: UnknownRecord, file: string): Position | null {
 function viewRule(rule: unknown, file: string): C4ViewRule | null {
   const node = asRecord(rule);
   const type = node?.$type;
-  if (node === null || typeof type !== "string") throw new Error("LikeC4 的视图规则没有 $type");
+  if (node === null || typeof type !== "string") throw new Error("LikeC4 view rule is missing $type");
   if (HARMLESS_RULE_TYPES[type] === true) return null;
   const kind = RULE_KINDS[type];
-  if (kind === undefined) throw new Error(`LikeC4 返回了未知的视图规则 ${type}；无法判定作者写了什么`);
+  if (kind === undefined) throw new Error(`LikeC4 returned unknown view rule ${type}; cannot determine authored rule`);
   return { kind, at: rulePosition(node, file) };
 }
 
@@ -156,7 +156,7 @@ function documentsOf(compiler: unknown): readonly unknown[] {
   const documents = asRecord(asRecord(asRecord(services?.shared)?.workspace)?.LangiumDocuments);
   const all = documents?.all;
   if (all === null || typeof all !== "object" || !(Symbol.iterator in all))
-    throw new Error("LikeC4 没有暴露工作区文档，无法检查视图里写下的规则");
+    throw new Error("LikeC4 did not expose workspace documents; cannot inspect authored view rules");
   return [...(all as Iterable<unknown>)];
 }
 
@@ -258,7 +258,7 @@ function isDocumentBuilder(value: unknown): value is DocumentBuilder {
 function documentBuilderOf(compiler: unknown): DocumentBuilder {
   const services = asRecord(asRecord(asRecord(compiler)?.languageServices)?.services);
   const builder = asRecord(asRecord(services?.shared)?.workspace)?.DocumentBuilder;
-  if (!isDocumentBuilder(builder)) throw new Error("LikeC4 没有暴露文档构建器，无法按文件清单加载结构文件");
+  if (!isDocumentBuilder(builder)) throw new Error("LikeC4 did not expose DocumentBuilder; cannot load structure files by manifest");
   return builder;
 }
 
@@ -534,7 +534,7 @@ async function compileFiles(files: readonly string[]): Promise<C4Result> {
     });
     const viewIds = new Set(views.map((v) => v.id));
     for (const id of written.views.keys())
-      if (!viewIds.has(id)) throw new Error(`LikeC4 的视图声明 ${id} 没有对应的视图`);
+      if (!viewIds.has(id)) throw new Error(`LikeC4 view declaration ${id} has no matching view`);
     const spec = model.specification;
     return {
       kind: "ok",

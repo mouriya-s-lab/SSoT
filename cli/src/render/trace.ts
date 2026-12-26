@@ -221,7 +221,7 @@ function columnValue(state: ItfState, column: string): ItfValue | undefined {
   const name = columnVariable(column);
   const value = state.vars.get(name);
   if (name === column || value === undefined) return value;
-  if (value.t !== "rec") throw new Error(`轨迹里的 ${name} 不是记录，读不出 ${column}`);
+  if (value.t !== "rec") throw new Error(`${name} in trace is not a record; cannot read ${column}`);
   return value.fields.get(column.slice(name.length + 1));
 }
 
@@ -362,7 +362,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
   const t = TEXT[input.locale];
   const states = trace.states;
   const last = states.length - 1;
-  if (last < 1) throw new Error(`${input.module} 的轨迹没有经过任何 step`);
+  if (last < 1) throw new Error(`trace for ${input.module} has no steps`);
   const runOf = (p: Participant, k: number): string | null => p.run === null ? null : itfText(states[k]!.vars.get(p.run) ?? { t: "str", v: "?" }, namesOf(p.run));
   const restarts = (k: number): TraceRestart[] => restartsIn(states, k);
   const staleAt = (put: Pending, k: number): string | null => {
@@ -509,7 +509,7 @@ export function projectTrace(input: TraceInput): TraceDiagram {
     if (restart.length > 0 || restartActions.has(action)) rows.push({ kind: "restart", step: k, action, restarts: restart, crash: crashAt(k, action), cells: cellsAt(k), final: k === last });
     else {
       const p = actor.get(action);
-      if (p === undefined) throw new Error(`${input.module} 的动作 ${action} 没有参与者`);
+      if (p === undefined) throw new Error(`action ${action} in ${input.module} has no participant`);
       rows.push({ kind: "step", step: k, lane: p.id, run: runOf(p, k), action, call: callOf(k), cells: cellsAt(k), final: k === last });
     }
   }

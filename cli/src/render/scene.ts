@@ -716,7 +716,7 @@ function decorateC4(
 
 function present<T>(map: ReadonlyMap<string, T>, id: string): T {
   const found = map.get(id);
-  if (found === undefined) throw new Error(`场景里没有 ${id} 的装饰`);
+  if (found === undefined) throw new Error(`scene is missing decoration for ${id}`);
   return found;
 }
 
@@ -809,12 +809,12 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
   ]);
   const indexOf = (id: string): number => {
     const k = boxKeys.indexOf(id);
-    if (k < 0) throw new Error(`视图 ${plan.view} 的连线引用了图上没有的 ${id}`);
+    if (k < 0) throw new Error(`edge in view ${plan.view} references unknown node ${id}`);
     return k;
   };
   const layoutOf = (id: string): string => {
     const found = layoutOfKey.get(id);
-    if (found === undefined) throw new Error(`视图 ${plan.view} 的连线引用了图上没有的 ${id}`);
+    if (found === undefined) throw new Error(`edge in view ${plan.view} references unknown node ${id}`);
     return found;
   };
   const layout: C4Diagram = {
@@ -844,7 +844,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
     return {
       leaf: (node) => {
         const size = leafSize.get(node.id);
-        if (size === undefined) throw new Error(`视图 ${plan.view} 的 ${node.id} 没有卡片`);
+        if (size === undefined) throw new Error(`node ${node.id} in view ${plan.view} has no card`);
         return size;
       },
       boundaryMinWidth: (node) => Math.max(...headersOf(node.id, 0, 0).map((h) => h.x + h.width + 20)),
@@ -871,7 +871,7 @@ export async function placeC4(locale: Locale, plan: C4Plan): Promise<SpatialScen
       edges: plan.edges.map((edge) => [indexOf(edge.source), indexOf(edge.target)] as const),
     }),
     plan.edges.map((edge, k) => labelSize(labelLines[k]!, edge.decor.isLowerRefinement ? uiTerms(locale).common.edgeLower : null)),
-    { edge: edgeName(plan.edges), remedy: `请修改 structure/ 里的 .c4：${plan.view === "index" ? "重新划分视图 index 画出的组成部分" : `重新划分视图 ${plan.view} 画出的组成部分，或把它画成几张各讲一个主题的视图`}` },
+    { edge: edgeName(plan.edges), remedy: `Edit .c4 in structure/: ${plan.view === "index" ? "re-partition the elements shown in view index" : `re-partition the elements shown in view ${plan.view}, or split it into multiple focused views`}` },
   );
 
   const rawHeaders = headersAt(box);
@@ -1051,7 +1051,7 @@ export async function placeLayers(locale: Locale, plan: LayersPlan): Promise<Spa
       edges: plan.edges.map((e) => [cardIds.indexOf(e.source), cardIds.indexOf(e.target)] as const),
     }),
     labelLines.map((lines) => labelSize(lines)),
-    { edge: edgeName(plan.edges), remedy: "请减少契约模块之间的 import" },
+    { edge: edgeName(plan.edges), remedy: "Reduce imports between contract modules" },
   );
   const shiftedCard = (card: PlanCard): Rect => {
     const r = cardRect(box, card);

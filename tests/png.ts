@@ -19,7 +19,7 @@ async function chunksOf(file: FileHandle): Promise<PngLayout> {
   const read = async (at: number, length: number): Promise<Buffer> => (await file.read(Buffer.alloc(length), 0, length, at)).buffer;
   const head = await read(8, 25);
   const channels = CHANNELS[head[17]!];
-  if (head.toString("latin1", 4, 8) !== "IHDR" || head[16] !== 8 || channels === undefined || head[20] !== 0) throw new Error("只读 8 位、不隔行的 RGB 或 RGBA PNG");
+  if (head.toString("latin1", 4, 8) !== "IHDR" || head[16] !== 8 || channels === undefined || head[20] !== 0) throw new Error("only 8-bit non-interlaced RGB or RGBA PNG is supported");
   const data: { from: number; length: number }[] = [];
   for (let at = 33; ; ) {
     const chunk = await read(at, 8);
@@ -51,7 +51,7 @@ function unfilter(kind: number, row: Uint8Array, above: Uint8Array, step: number
       }
       return;
     default:
-      throw new Error(`PNG 行过滤方式 ${kind} 不存在`);
+      throw new Error(`unknown PNG row filter type ${kind}`);
   }
 }
 
@@ -82,6 +82,6 @@ export async function readPng(path: string, visit: (y: number, row: Uint8Array, 
     }
   }
   await fed;
-  if (y !== height) throw new Error(`${path} 写明 ${height} 行，实有 ${y} 行`);
+  if (y !== height) throw new Error(`${path} declared ${height} rows, got ${y}`);
   return { width, height };
 }

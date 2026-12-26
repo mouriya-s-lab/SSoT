@@ -1,8 +1,8 @@
 # Using Lightweight Formal Methods to Validate a Key-Value Storage Node in Amazon S3
 
-> 作者：James Bornholt, Rajeev Joshi, Vytautas Astrauskas, Brendan Cully, Bernhard Kragl, Seth Markle, Kyle Sauri, Drew Schleit, Grant Slatton, Serdar Tasiran, Jacob Van Geffen, Andrew Warfield
-> 出处：ACM SIGOPS 28th Symposium on Operating Systems Principles（SOSP ’21），October 26–28, 2021, Virtual Event, Germany。ACM, New York, NY, USA, 15 pages。https://doi.org/10.1145/3477132.3483540
-> 许可：CC BY-NC-ND 4.0（https://creativecommons.org/licenses/by-nc-nd/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Authors: James Bornholt, Rajeev Joshi, Vytautas Astrauskas, Brendan Cully, Bernhard Kragl, Seth Markle, Kyle Sauri, Drew Schleit, Grant Slatton, Serdar Tasiran, Jacob Van Geffen, Andrew Warfield
+> Venue: *ACM SIGOPS 28th Symposium on Operating Systems Principles (SOSP ’21)*, October 26–28, 2021, Virtual Event, Germany. ACM, New York, NY, USA, 15 pages. https://doi.org/10.1145/3477132.3483540
+> License: CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/). Full reprint of the original paper converted to Markdown with no alterations to the body text.
 
 - James Bornholt: Amazon Web Services
 - Rajeev Joshi: Amazon Web Services

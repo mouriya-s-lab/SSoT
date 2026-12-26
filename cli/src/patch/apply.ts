@@ -27,7 +27,7 @@ function sides(p: PatchDiagram, current: readonly Unit[]): { readonly before: re
   const now = new Map(current.map((u) => [u.id, u.value]));
   const before = p.order.map((id): SideUnit => {
     const value = p.before.get(id) ?? now.get(id);
-    if (value === undefined) throw new PatchDecodeError(`差异快照的单元 ${id} 在修改前与当前设计里都找不到`);
+    if (value === undefined) throw new PatchDecodeError(`diff snapshot unit ${id} is missing in both before and current design`);
     return { id, value };
   });
   return { before, after: current.map((u) => ({ id: u.id, value: u.value })) };
@@ -56,7 +56,7 @@ function c4SideOf(units: readonly SideUnit[]): C4Side {
         decor: edgeDecor(itemOf(u.value, u.id), `${u.id}.item`),
       });
     } else {
-      throw new PatchDecodeError(`视图不认识单元 ${u.id}`);
+      throw new PatchDecodeError(`view does not recognize unit ${u.id}`);
     }
   }
   return { nodes, edges };
@@ -74,7 +74,7 @@ function layersSideOf(units: readonly SideUnit[]): LayersSide & { readonly diagr
       imports.push(imp);
       edges.push({ unit: u.id, source: imp.from, target: imp.to, decor: edgeDecor(itemOf(u.value, u.id), `${u.id}.item`) });
     } else {
-      throw new PatchDecodeError(`分层图不认识单元 ${u.id}`);
+      throw new PatchDecodeError(`layers diagram does not recognize unit ${u.id}`);
     }
   }
   return { modules, edges, diagram: { modules: modules.map((m) => m.module), imports } };
@@ -117,14 +117,14 @@ export function bothOrder(p: PatchDiagram, current: readonly Unit[]): readonly {
 
 function pageModels(d: { readonly id: string; readonly kind: SiteDiagram["kind"] }, p: PatchDiagram, current: readonly Unit[]): PatchedPage["models"] {
   const page = pageModelOf(d.kind);
-  if (page === null) throw new PatchDecodeError(`图 ${d.id} 不是页面`);
+  if (page === null) throw new PatchDecodeError(`diagram ${d.id} is not a page`);
   const beforeMarked = new Set([...p.removed, ...p.changed]);
   const afterMarked = new Set([...p.added, ...p.changed]);
   const now = new Map(current.map((u) => [u.id, u.value]));
   const before = sides(p, current).before;
   const valueOf = (id: string, side: "before" | "after"): JsonLike => {
     const v = side === "before" ? (p.before.get(id) ?? now.get(id)) : now.get(id);
-    if (v === undefined) throw new PatchDecodeError(`差异快照的单元 ${id} 找不到`);
+    if (v === undefined) throw new PatchDecodeError(`diff snapshot unit ${id} not found`);
     return v;
   };
   const beforePlaced: Placed[] = before.map((u) => ({ id: u.id, value: u.value, mark: beforeMarked.has(u.id) ? "removed" : null }));
@@ -228,7 +228,7 @@ export async function applyPatch(diagrams: readonly SiteDiagram[], wb: Workbench
       patch: { kind: "ok", base: file.base, head: file.head, diagrams: pages },
     };
   } catch (e) {
-    if (e instanceof PatchDecodeError) return { diagrams, patch: { kind: "invalid", message: `差异快照内容错误：${e.message}` } };
+    if (e instanceof PatchDecodeError) return { diagrams, patch: { kind: "invalid", message: `invalid diff snapshot content: ${e.message}` } };
     throw e;
   }
 }

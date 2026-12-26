@@ -105,7 +105,7 @@ export async function verifyEvalCommand(): Promise<number> {
     const noProgram = await runEvalIn(BASE, ["shop_ledger", "1 + 1"], dataHome);
     assert.equal(noProgram.code, 1);
     assert.equal(noProgram.payload.kind, "runtime-error");
-    assert.ok(messageOf(noProgram).includes("VDM 检查程序"), messageOf(noProgram));
+    assert.ok(messageOf(noProgram).includes("VDM checker"), messageOf(noProgram));
     assert.ok(messageOf(noProgram).includes(join("references", "setup.md")), messageOf(noProgram));
   } finally {
     rmSync(dataHome, { recursive: true, force: true });

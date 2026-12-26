@@ -1,0 +1,271 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "buyer",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.inventory",
+      "kind": "container",
+      "parent": "checkout",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "checkout_inventory"
+      }
+    },
+    {
+      "fqn": "checkout.ledger",
+      "kind": "store",
+      "parent": "checkout",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "checkout_ledger"
+      }
+    },
+    {
+      "fqn": "checkout.service",
+      "kind": "container",
+      "parent": "checkout",
+      "children": [
+        "checkout.service.api",
+        "checkout.service.cancellation",
+        "checkout.service.fulfillment",
+        "checkout.service.notifier",
+        "checkout.service.pricing"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.api",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.cancellation",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Order lifecycle",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.fulfillment",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Order lifecycle",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.notifier",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.pricing",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "gateway",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "buyer",
+      "target": "checkout",
+      "title": "下单、取消并查询订单"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.ledger",
+      "title": "查询订单状态"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.service",
+      "title": "提交下单与取消请求"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.service.api",
+      "title": "提交下单与取消请求"
+    },
+    {
+      "source": "checkout",
+      "target": "gateway",
+      "title": "发起支付扣款"
+    },
+    {
+      "source": "checkout.service",
+      "target": "checkout.inventory",
+      "title": "锁定、扣减与释放库存"
+    },
+    {
+      "source": "checkout.service",
+      "target": "checkout.ledger",
+      "title": "读写订单与结算事实"
+    },
+    {
+      "source": "checkout.service",
+      "target": "gateway",
+      "title": "发起支付扣款"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.ledger",
+      "title": "登记新订单"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.cancellation",
+      "title": "转交取消请求"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.fulfillment",
+      "title": "交出待履约订单"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.pricing",
+      "title": "计算订单金额"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.inventory",
+      "title": "释放订单项库存"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.ledger",
+      "title": "写入取消结果"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.service.notifier",
+      "title": "通知订单取消"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.inventory",
+      "title": "锁定并扣减库存"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.ledger",
+      "title": "登记订单项并写入成交"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.service.notifier",
+      "title": "通知订单成交"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "gateway",
+      "title": "发起支付扣款"
+    }
+  ],
+  "views": [
+    {
+      "id": "checkoutView",
+      "of": "checkout",
+      "nodes": [
+        "buyer",
+        "checkout",
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service",
+        "gateway"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "buyer",
+        "checkout",
+        "gateway"
+      ]
+    },
+    {
+      "id": "serviceView",
+      "of": "checkout.service",
+      "nodes": [
+        "buyer",
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service",
+        "checkout.service.api",
+        "checkout.service.cancellation",
+        "checkout.service.fulfillment",
+        "checkout.service.notifier",
+        "checkout.service.pricing",
+        "gateway"
+      ]
+    }
+  ]
+}

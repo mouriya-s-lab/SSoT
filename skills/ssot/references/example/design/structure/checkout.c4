@@ -14,95 +14,95 @@ specification {
 
 model {
   buyer = actor 'Buyer' {
-    description '提交订单、发起取消并查询订单状态的买家'
+    description 'Submits orders, requests cancellations, and queries order status'
   }
 
   checkout = system 'checkout' {
-    description '协调订单履约、库存预占、支付扣款与订单取消的交易系统'
+    description 'Order-processing system coordinating fulfillment, inventory holds, payment capture, and cancellation'
 
     service = container 'Order Service' {
       technology 'Service process'
-      description '受理买家请求，推进订单履约与订单取消'
+      description 'Accepts buyer requests and drives order fulfillment and cancellation'
 
       api = component 'API' {
-        description '受理买家下单与取消请求的唯一入口'
+        description 'Single entry point validating buyer order and cancellation requests'
         metadata {
           group 'Request entry'
         }
       }
       pricing = component 'Pricing' {
-        description '计算商品金额、优惠与税费'
+        description 'Computes item totals, discounts, and taxes'
         metadata {
           group 'Request entry'
         }
       }
       fulfillment = component 'Fulfillment' {
-        description '推进订单项完成锁库、扣款与成交结算'
+        description 'Drives each order item through stock reservation, payment capture, and settlement'
         metadata {
           group 'Order lifecycle'
         }
       }
       cancellation = component 'Cancellation' {
-        description '撤销未完成订单，释放库存并记录取消结果'
+        description 'Cancels unfinished orders, releases held inventory, and records cancellation outcomes'
         metadata {
           group 'Order lifecycle'
         }
       }
       notifier = component 'Notifier' {
-        description '汇总订单结算结果并生成买家通知'
+        description 'Summarizes settlement results and sends buyer notifications'
       }
     }
 
     ledger = store 'Ledger' {
       #contract
       technology 'Transactional database'
-      description '订单、订单项与结算结局的唯一权威源头'
+      description 'Single authoritative store for orders, order items, and settlement outcomes'
     }
 
     inventory = container 'Inventory' {
       #contract
       technology 'Warehouse stock service'
-      description '维护商品库存，处理库存锁定、扣减与释放'
+      description 'Manages warehouse stock holds, deductions, and releases'
     }
   }
 
   gateway = system 'Payment Gateway' {
     #external
-    description '执行支付扣款的外部支付通道'
+    description 'External payment processor executing payment captures'
   }
 
-  buyer -> checkout '下单、取消并查询订单'
-  checkout -> gateway '发起支付扣款'
+  buyer -> checkout 'Places, cancels, and queries orders'
+  checkout -> gateway 'Captures payment'
 
-  buyer -> checkout.service '提交下单与取消请求'
-  buyer -> checkout.ledger '查询订单状态'
-  checkout.service -> checkout.ledger '读写订单与结算事实'
-  checkout.service -> checkout.inventory '锁定、扣减与释放库存'
-  checkout.service -> gateway '发起支付扣款'
+  buyer -> checkout.service 'Submits order and cancellation requests'
+  buyer -> checkout.ledger 'Queries order status'
+  checkout.service -> checkout.ledger 'Reads and writes order and settlement facts'
+  checkout.service -> checkout.inventory 'Reserves, commits, and releases stock'
+  checkout.service -> gateway 'Captures payment'
 
-  buyer -> checkout.service.api '提交下单与取消请求'
-  checkout.service.api -> checkout.service.pricing '计算订单金额'
-  checkout.service.api -> checkout.service.fulfillment '交出待履约订单'
-  checkout.service.api -> checkout.service.cancellation '转交取消请求'
-  checkout.service.api -> checkout.ledger '登记新订单'
-  checkout.service.fulfillment -> checkout.ledger '登记订单项并写入成交'
-  checkout.service.fulfillment -> checkout.inventory '锁定并扣减库存'
-  checkout.service.fulfillment -> gateway '发起支付扣款'
-  checkout.service.fulfillment -> checkout.service.notifier '通知订单成交'
-  checkout.service.cancellation -> checkout.inventory '释放订单项库存'
-  checkout.service.cancellation -> checkout.ledger '写入取消结果'
-  checkout.service.cancellation -> checkout.service.notifier '通知订单取消'
+  buyer -> checkout.service.api 'Submits order and cancellation requests'
+  checkout.service.api -> checkout.service.pricing 'Calculates order totals'
+  checkout.service.api -> checkout.service.fulfillment 'Dispatches order for fulfillment'
+  checkout.service.api -> checkout.service.cancellation 'Forwards cancellation request'
+  checkout.service.api -> checkout.ledger 'Registers new order'
+  checkout.service.fulfillment -> checkout.ledger 'Registers items and records fulfillment'
+  checkout.service.fulfillment -> checkout.inventory 'Reserves and commits stock'
+  checkout.service.fulfillment -> gateway 'Captures payment'
+  checkout.service.fulfillment -> checkout.service.notifier 'Notifies order fulfillment'
+  checkout.service.cancellation -> checkout.inventory 'Releases item stock'
+  checkout.service.cancellation -> checkout.ledger 'Records cancellation outcome'
+  checkout.service.cancellation -> checkout.service.notifier 'Notifies order cancellation'
 }
 
 deployment {
   host coreNet 'Core VPC' {
-    description '运行订单服务与账本数据库的核心内网'
+    description 'Core private network hosting Order Service and the Ledger database'
     instanceOf checkout.service
     instanceOf checkout.ledger
   }
   host partnerNet 'Partner & warehouse network' {
     #untrusted
-    description '运行仓储库存服务与外部支付网关的合作方网络，与核心内网分属不同信任边界'
+    description 'Partner network hosting Inventory and Payment Gateway across a separate trust boundary'
     instanceOf checkout.inventory
     instanceOf gateway
   }
@@ -110,26 +110,26 @@ deployment {
 
 views {
   view index {
-    title 'checkout 系统上下文'
-    description 'checkout 为谁服务，又调用哪些外部系统'
+    title 'checkout System Context'
+    description 'Who checkout serves and which external systems it calls'
     include *
   }
 
   view checkoutView of checkout {
-    title 'checkout 容器图'
-    description 'checkout 由哪些运行单元组成，它们之间以及与外部怎样调用'
+    title 'checkout Containers'
+    description 'Runtime units composing checkout and how they call one another and external systems'
     include *
   }
 
   view serviceView of checkout.service {
-    title 'Order Service 组件图'
-    description 'Order Service 内部由哪些功能块组成，它们之间以及与外部怎样调用'
+    title 'Order Service Components'
+    description 'Internal components of Order Service and how they interact with containers and external systems'
     include *
   }
 
   deployment view deployed {
-    title 'checkout 部署图'
-    description 'checkout 的容器运行在哪些网络节点上，信任边界在哪里'
+    title 'checkout Deployment'
+    description 'Which network hosts run checkout containers and where trust boundaries fall'
     include coreNet.**
     include partnerNet.**
     exclude * -> * where source.kind is component or target.kind is component

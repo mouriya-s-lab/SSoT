@@ -1,80 +1,80 @@
-# IBM CICS 存量大型机 Z 规格实践：巨型遗留系统的局部重构与既有 API 逆向规约
+# CICS Project Report: Experiences and Results from the Use of Z in IBM
 
-> 作者：Iain S. C. Houston & Steve King（兼及 B. P. Collins, J. E. Nicholls & I. H. Sørensen；以及 Steve King 在 *Specification Case Studies* 第二版中的配套报告）
-> 出处：*VDM '91: Formal Software Development Methods*, LNCS 551, pp. 588–596, Springer, 1991, DOI: 10.1007/3-540-54834-3_34（配套报告：IBM Hursley TR 12.260, 1987 / *Mathematical Structures for Software Engineering*, Clarendon Press, pp. 153–164, 1991；以及 Steve King 在 Ian Hayes 编 *Specification Case Studies*, 2nd ed., Prentice Hall, 1992, Ch. 14–15, pp. 183–202 的全文自述）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Iain S. C. Houston & Steve King (incorporating B. P. Collins, J. E. Nicholls & I. H. Sørensen; and Steve King's companion reports in *Specification Case Studies*, 2nd ed.)
+> Source: *VDM '91: Formal Software Development Methods*, LNCS 551, pp. 588–596, Springer, 1991, DOI: 10.1007/3-540-54834-3_34 (companion reports: IBM Hursley TR 12.260, 1987 / *Mathematical Structures for Software Engineering*, Clarendon Press, pp. 153–164, 1991; and Steve King's first-person accounts in Ian Hayes, ed., *Specification Case Studies*, 2nd ed., Prentice Hall, 1992, Ch. 14–15, pp. 183–202)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-本文精读整理自 IBM 英国赫斯利（Hursley）实验室与牛津大学程序设计研究组（PRG）长达十余年合作的里程碑式工业报告，重点依据 Houston & King（1991）在 VDM '91 发表的 CICS 项目总结、Collins / Nicholls / Sørensen 的先导报告，以及共同作者 Steve King 在 Ian Hayes 主编的 *Specification Case Studies* 第二版中亲自撰写的第 14 章（CICS 内部重构）与第 15 章（既有 CICS API 事后形式化规约）原文。这一组工业案例共同回答了巨型存量商业系统引入形式化规格的核心问题：面对运行十余年、超过 80 万行代码的遗留大型机事务处理系统，如何做“掐尖式”范围裁剪而非全量形式化；如何在不依赖昂贵机械定理证明的前提下，把 Z 规格嵌入成熟的工业评审流程并获得可衡量的质量与成本收益；以及在**纯事后逆向规约既有公开 API（不生成新代码）**时，如何从模糊手册、旧代码与一线维护者头脑中区分“契约承诺行为”与“历史偶然行为”，并处理跨模块耦合与非原子并发难题。
+This reading note synthesizes the landmark industrial reports from the decade-long collaboration between IBM UK's Hursley Laboratory and the Oxford University Programming Research Group (PRG), drawing primarily on Houston & King's (1991) VDM '91 CICS project summary, the preliminary report by Collins, Nicholls & Sørensen, and co-author Steve King's firsthand chapters in Ian Hayes's *Specification Case Studies* (2nd ed.): Chapter 14 (CICS internal restructuring) and Chapter 15 (post-hoc formal specification of the existing CICS API). Together, these industrial accounts answer the central questions of introducing formal specification into a massive legacy commercial codebase: how to selectively scope formalization—rather than modeling everything—on a decade-old mainframe transaction-processing system exceeding 800,000 lines of code; how to embed Z specifications into a mature industrial review process without expensive mechanical theorem proving and still achieve measurable quality and cost gains; and, in **pure post-hoc reverse specification of an existing public API (generating no new code)**, how to distinguish **promised contractual behavior** from **accidental historical behavior** across ambiguous manuals, legacy source code, and veteran maintainers' mental models while coping with cross-module coupling and non-atomic concurrency.
 
-## 一、存量背景：超 80 万行代码的老牌交易中间件
+## 1. Legacy Context: An 800k+ LOC Veteran Transaction Monitor
 
-IBM 的 CICS（Customer Information Control System）是 System/370 大型机上的核心联机事务处理系统，广泛支撑银行、航空订票与保险等关键业务，在全球拥有超过 30,000 份商用许可。CICS 始建于 1968 年，到 1980 年代初已膨胀至 **80 万行以上代码**（部分用 System/370 汇编编写，大部分用 IBM 内部系统语言 PLAS 编写），大约每两年推出一个新版本，且必须严守向后兼容。
+IBM's CICS (Customer Information Control System) is a flagship online transaction processing (OLTP) system for System/370 mainframes, underpinning mission-critical banking, airline reservation, and insurance workloads across more than 30,000 commercial licenses worldwide. Originating in 1968, CICS had grown by the early 1980s to **over 800,000 lines of code** (partly System/370 assembly, mostly IBM's internal systems language PLAS), shipping major releases roughly every two years under strict backward-compatibility obligations.
 
-十余年持续叠加功能的后果是内部架构严重缠结、模块边界模糊。1982 年，CICS 技术办公室达成共识：必须在后续大版本（CICS/ESA Version 3 Release 1）中对部分核心内部结构实施重构与重写，同时保持与未动旧模块的无缝衔接。恰在此时，牛津大学 PRG 的 C. A. R. Hoare 提出应把数学化规格技术放到工业级难题上检验。1981 年起，IBM Hursley 与牛津 PRG 启动联合研究项目——先由牛津学者用 Z 与 IBM 内部设计语言 CDL 对若干 CICS 小模块和 API 片段做对比试点。团队最终选定 **Z 记法**，理由非常务实：Z 写出的规格比 CDL 更简洁优雅，能够更准确地抓住核心需求，而且“数学 Schema 与解释性英文散文交织”的文档形态更容易被大量非形式化背景的工程师、测试员和文档作者接受。
+More than a decade of incremental feature additions left internal architecture deeply tangled and module boundaries blurred. In 1982, the CICS technical office concluded that an upcoming major release (CICS/ESA Version 3 Release 1) would have to restructure and rewrite selected core internal components while interoperating seamlessly with untouched legacy modules. At the same time, C. A. R. Hoare of Oxford PRG advocated testing mathematical specification methods on industrial-scale problems. Starting in 1981, IBM Hursley and Oxford PRG launched a joint research project, first piloting Z against IBM's internal design language CDL on small CICS modules and API fragments. The team chose **Z** on pragmatic grounds: Z specifications were cleaner and more concise than CDL, captured core requirements more faithfully, and paired mathematical schemas with explanatory English prose—a document format far more approachable for engineers, testers, and technical writers without formal-methods backgrounds.
 
-## 二、阶段一（CICS/ESA V3R1 重构）：掐尖分流、轻工具与流程嵌入
+## 2. Phase 1 (CICS/ESA V3R1 Restructuring): Selective Scoping, Lightweight Tooling, and Process Embedding
 
-### 2.1 坚决不做全量建模：聚焦重构咽喉
+### 2.1 Rejecting Full Formalization: Targeting Restructuring Choke Points
 
-CICS/ESA V3R1 是 IBM 当时规模最大的 CICS 发行版，包含约 **26.8 万行新增与修改代码**（外加超过 50 万行未改动存量代码）。IBM 并没有天真地要求对全部存量或全部新代码写 Z 规格，而是仅对其中选定的重构核心与关键接口模块启用 Z：最终约 **3.7 万行代码（占新增/修改量的 14%）** 完全由 Z 规格与设计产出，另有约 **1.1 万行（4%）** 部分采用 Z 规约，共计形成约 **2,000 页**形式化规格与设计文档。
+CICS/ESA V3R1 was IBM's largest CICS release to date, encompassing roughly **268,000 lines of new and modified code** (alongside over 500,000 lines of untouched legacy code). IBM did not naively attempt to write Z specifications for the entire legacy base or even all new code. Instead, Z was applied selectively to restructured core components and critical interfaces: roughly **37,000 lines of code (14% of new/modified code)** were produced wholly from Z specifications and designs, and another **~11,000 lines (4%)** were partially specified in Z, totaling roughly **2,000 pages** of formal specification and design documentation.
 
-### 2.2 嵌入既有 13 阶段工业流程与新增早审闸门
+### 2.2 Embedding into a Mature 13-Stage Process and Adding an Early Review Gate
 
-IBM Hursley 原本已有一套成熟的 13 阶段编程过程架构（从 REQ 到 PLD、CLD、MLD、CODE、UT、FVT、PVT、SVT 直至 GA），在 CLD 与 MLD 阶段设有严格的人工审查（I0 与 I1）。引入 Z 后，团队没有另起炉灶，而是做了精准替换与增量挂接：
+IBM Hursley already operated a mature 13-stage programming process (from REQ through PLD, CLD, MLD, CODE, UT, FVT, PVT, SVT to GA) with formal human inspections (`I0` and `I1`) at CLD and MLD. Rather than inventing a parallel workflow, the team made targeted substitutions and hooks:
 
-- **高层规格（PLD）**：以 Z 取代原先的纯英文散文，并在 PLD 末尾新增了专门的 **DR0 审查闸门**——正是因为此时首次产出了足够精确的形式文档，才可能在编码之前就把大量需求分歧拦在门口。
-- **低层设计（CLD / MLD）**：以 **Z + Dijkstra 守卫命令语言（Guarded Command Language）** 取代原先的英文加伪代码（并借助 David Gries 的教材及其亲赴 Hursley 的研讨会落地），为状态式高层规格与过程式底层代码之间架起桥梁。
-- **放弃重型形式精化与机械证明**：虽然也开办了少量精化培训，但团队清醒地意识到当时形式精化缺乏实用工具，直接用在商用交付上成本过高，因此将 Z 坚定定位在**抽象规格与高层设计记录 + 严格人工审查**。不过，Hursley 工程师在实践中遇到的精化障碍反向推动了牛津 PRG 的理论突破——促使学界把过窄的“检索函数（retrieve function）”推广为“检索关系（retrieve relation）”与上下模拟理论。
+- **High-level specification (PLD)**: Replaced pure English prose with Z and added a dedicated **DR0 review gate** at the end of PLD—precisely because, for the first time, specifications were exact enough to catch requirements ambiguities before coding began.
+- **Low-level design (CLD / MLD)**: Replaced English plus informal pseudocode with **Z + Dijkstra's Guarded Command Language** (supported by David Gries's textbook and his on-site workshops at Hursley), bridging state-based abstract specifications and procedural low-level code.
+- **Foregoing heavyweight formal refinement and mechanical proofs**: Although limited refinement training was offered, the team pragmatically recognized that formal refinement lacked production-ready tooling and was too costly for commercial delivery. Z was therefore positioned squarely as **abstract specification and high-level design documentation paired with rigorous human inspection**. Even so, refinement obstacles encountered by Hursley engineers fed back into Oxford PRG research, motivating the generalization of overly narrow "retrieve functions" into "retrieve relations" and upward/downward simulation theory.
 
-### 2.3 培训、轻量工具与现场顾问
+### 2.3 Training, Lightweight Tooling, and Embedded Consultants
 
-开发团队经验跨度极大（从半年到 17 年），且全员此前均无形式化方法经验。IBM 配套开展了为期三天的 Z 写作课（至 1985 年约 130 人参训）、面向测试与文档人员的“Z 阅读者课程”（约 30 人）及精化课程（约 50 人），前期一次性学习启动成本约 3 个月；同时由牛津学者长期驻场提供顾问支持，避免新手在首个非平凡模块受挫后放弃。
+Team experience ranged from six months to 17 years, with zero prior formal-methods background. IBM ran three-day Z authoring courses (~130 engineers trained by 1985), "Z reader" courses for testers and documentation authors (~30 attendees), and refinement courses (~50 attendees), incurring roughly 3 months of one-time ramp-up cost. Oxford researchers remained embedded on site as consultants, preventing novices from abandoning Z when hitting their first non-trivial module.
 
-工具层面极其轻量：早期甚至没有成熟的 Z 类型检查器，仅靠自制 IBM 3800 字体、SCRIPT/GML 排版宏与实习生编写的交叉引用工具辅助阅读大型文档。即便如此，这一务实组合依然带来了显著回报。
+Tooling was strikingly lightweight: early on, there was not even a mature Z typechecker—only custom IBM 3800 fonts, SCRIPT/GML typesetting macros, and an intern-built cross-reference tool to navigate large specifications. Even with such minimal tooling, this pragmatic combination delivered substantial returns.
 
-### 2.4 定性与定量实证结果
+### 2.4 Qualitative and Quantitative Empirical Results
 
-Steve King 在报告中专门提醒：这不是严格设立对照组的科学实验（无法排除模块复杂度或人员能力差异的影响），但 IBM 过程度量给出的趋势十分清晰：
+Steve King explicitly cautions that this was not a controlled scientific experiment (module complexity and staff skill varied across components), yet IBM's process metrics showed clear trends:
 
-- **缺陷前移现象**：在缺陷密度曲线上，Z 规约代码在 **PLD 阶段（DR0 审查）暴露出的问题反而高于非 Z 代码**，但在后续系统测试（SYSTEST）阶段却大幅低于非 Z 代码。原因在于英文散文会掩盖作者与读者对同一段文字的不同理解，直到系统测试才爆发；而 Z 的数学精确性迫使作者在最早期就无法绕开棘手边界，把错误暴露在修复成本最低的阶段。
-- **开发成本与客户缺陷率**：基于开发和测试阶段修 bug 节省的程序员人日，IBM 估算针对这 3.7 万行代码，**总开发成本下降约 9%**。在 CICS/ESA V3R1.1 于 1990 年 6 月正式发布后的头 18 个月里，**Z 规约代码的客户报告缺陷率大约只有非 Z 代码的 1/2.5**，且问题严重度明显更低。
-- **Schema 演算的实用价值**：工程师普遍最赞赏的是用 Z Schema 演算把“正常成功路径”与“各种错误处理/异常分支”彻底分开书写，再用 Schema 析取拼装，极大提升了复杂工业操作的清晰度。
+- **Defect shift-left**: Defect-density curves showed **higher defect counts in Z-specified code during PLD (the DR0 gate)** than in non-Z code, followed by dramatically lower defect counts during system test (SYSTEST). English prose masks divergent interpretations between author and reader until system test; Z's mathematical precision forced edge cases into the open at the cheapest stage to fix them.
+- **Development cost and field defect rate**: Based on programmer-days saved fixing defects during development and testing, IBM estimated a **~9% reduction in total development cost** across the 37,000 lines of Z-specified code. In the first 18 months after CICS/ESA V3R1.1 shipped in June 1990, **customer-reported defect rates in Z-specified code were roughly 2.5× lower** than in non-Z code, with noticeably lower severity.
+- **Practical power of the schema calculus**: Engineers consistently praised Z's schema calculus for cleanly separating the "normal success path" from "error handling / exceptional cases" and combining them via schema disjunction, sharply improving the clarity of complex industrial operations.
 
-凭借这一商业与学术合作的典范，IBM Hursley 与牛津大学计算机实验室于 1992 年 4 月共同荣获英国**女王技术成就奖（Queen's Award for Technological Achievement）**。
+In April 1992, IBM Hursley and the Oxford University Computing Laboratory jointly received the **Queen's Award for Technological Achievement** for this industrial-academic collaboration.
 
-## 三、阶段二（既有 CICS API 事后逆向规约）：区分“承诺”与“偶然”
+## 3. Phase 2 (Post-Hoc Reverse Specification of the Existing CICS API): Separating "Promises" from "Accidents"
 
-1989 年 11 月，在重构完成后，IBM Hursley 启动了一项纯粹的**事后逆向形式化规范项目**（Steve King 第 15 章）：目标既不是生成新代码，也不是学术演练，而是出于明确的商业需求——为已经存在并运行在 5 种操作系统（CICS/ESA、OS/VS、MVS、OS/2、VSE）上的 CICS 公共命令级 API（从全部 91 条命令、312 个选项、60 种错误响应中提炼出约 60 条跨平台公共命令基线）补写权威的 Z 规格。
+In November 1989, following the restructuring release, IBM Hursley launched a purely **post-hoc reverse formal specification project** (Steve King, Chapter 15). Its goal was neither code generation nor academic exercise, but a concrete commercial imperative: authoring an authoritative Z specification for the existing CICS command-level API running across five operating systems (CICS/ESA, OS/VS, MVS, OS/2, VSE), distilling a cross-platform common baseline of ~60 commands out of 91 total commands, 312 options, and 60 error responses.
 
-### 3.1 商业动机：切断客户对“偶然行为”的依赖
+### 3.1 Commercial Motivation: Severing Customer Reliance on "Accidental Behaviour"
 
-客户手册（非形式散文）必然不完整且存在歧义。应用开发者遇到拿不准的边界时，往往靠写实验程序去试探 CICS 到底怎么反应；而在全球 3 万多家客户里，几乎每一个未曾设计过的“**偶然行为（accidental behaviour）**”都会被某个客户的程序依赖上，反过来绑死 IBM 后续版本的兼容性。事后形式化 API 的核心价值，就是划出一条白纸黑字的契约红线：**明确告知客户哪些行为受 CICS 承诺保障，哪些属于未保障的偶然实现副产品**。
+Customer manuals written in informal prose are inevitably incomplete and ambiguous. When application developers hit an undocumented edge case, they write test programs to probe how CICS actually responds. Across 30,000+ customer installations, virtually every undesigned **"accidental behaviour"** ends up depended upon by some customer's application, locking IBM into preserving historical quirks across future releases. The core business value of post-hoc API formalization was drawing a bright contractual line: **explicitly declaring which behaviors CICS promises to preserve, and which are unguaranteed incidental artifacts of a particular implementation**.
 
-### 3.2 逆向挖掘与双轨走查工作流
+### 3.2 Reverse-Engineering Workflow and Dual-Track Inspection
 
-每个 API 领域由一名 Z 专家独立执笔，按四级信息源逆向查证：
+Each API domain was authored by a single Z specialist consulting four tiers of evidence in order:
 
-1. 研读面向客户的旧手册与 1980 年代初的原型规格；
-2. 向 Hursley 一线 CICS 资深专家提交具体问题清单——King 敏锐地观察到，**一线专家的答案往往来自他们对源码细节的熟稔记忆，而非头脑中已有清晰的抽象模型**；
-3. 直接翻阅遗留源码核实边界行为；
-4. 万不得已时，编写小型测试程序实测现网行为。
+1. Studying customer manuals and early-1980s prototype specifications;
+2. Submitting targeted questionnaires to senior Hursley CICS experts—where King made a sharp observation: **front-line experts' answers almost always came from detailed memory of source code rather than an explicit abstract model in their heads**;
+3. Reading legacy source code directly to verify boundary behaviors;
+4. As a last resort, writing small probe programs to test live runtime behavior.
 
-形成初步状态模型与操作大纲后，先召集 **Z 专家与 CICS 领域专家联合评审会** 校准语义，再出全文草稿复核，最后走 Hursley 正式审查并作为技术报告公开发布（最终完成了自动事务启动、基本映射支持、条件处理、间隔控制、程序控制、存储控制、任务控制、临时存储、终端控制、事务与主设施、瞬态数据共 11 个领域的 API 规格）。项目进行到一半时引入了运行在 IBM PS/2 上的 Z 解析与类型检查工具，彻底改变了正式审查的形态：由于类型错误在送审前已被机检清空，审查者得以把全部精力从挑语法毛病转向审视数学语义本身。
+Once an initial state model and operation outline took shape, a **joint review between Z specialists and CICS domain experts** calibrated the semantics, followed by full-draft review and formal Hursley inspection prior to publication as technical reports (ultimately covering 11 API areas: Automatic Transaction Initiation, Basic Mapping Support, Condition Handling, Interval Control, Program Control, Storage Control, Task Control, Temporary Storage, Terminal Control, Transactions & Principal Facilities, and Transient Data). Mid-project, a Z parser and typechecker running on an IBM PS/2 was introduced and transformed formal reviews: with syntax and type noise cleared before inspection, reviewers devoted their entire attention to mathematical semantics.
 
-### 3.3 事后逆向中暴露的四类深层架构难题
+### 3.3 Four Deep Architectural Challenges Exposed by Post-Hoc Reverse Specification
 
-在把既有 CICS API 抽象成模块化 Z 规格时，团队遭遇了四类极具共性的难题：
+Abstracting the existing CICS API into modular Z specifications surfaced four recurring architectural challenges:
 
-1. **抽象层次与意图甄别**：不断需要裁决某个既有行为究竟是原始设计意图还是历史偶然，以便决定是否抽象掉。在资源管理类接口上，团队发现**提升模式（Promotion）**极具威力——先刻画单个匿名资源实例（如一条临时存储队列），再用提升 Schema 推广到命名资源集合。
-2. **模块拼装打破朴素分治**：原本设想各功能域彼此独立，只需把各子状态做合取即可。但写到“间隔控制（Interval Control）”时，发现事务与终端之间的绑定极其错综复杂，被迫停工约 5 个月，补写了一份原计划之外、不对应任何 API 命令的**事务管理（Transaction Management）**基础规格；类似地，条件处理中的挂起交互与跨资源管理器的 `SYNCPOINT` / `SYNCPOINT ROLLBACK` 事务回滚，也迫使团队打破单域边界，把全局命令拆散到各资源管理器再合取拼装。
-3. **底层内存模型与高层抽象冲突**：存储控制命令 `GETMAIN`/`FREEMAIN` 必须把内存建模为“地址到字节的部分函数”；但若强行把这种显式地址模型扩散到其他数据返回命令，就会破坏全篇的抽象度。团队最终务实裁剪：在已有按值返回选项（`INTO`）的场景下，刻意不在规格中重复描述按指针返回（`SET`）的变体。
-4. **并发非原子操作与分布式边界**：针对 Z 默认原子操作无法表达“挂起等待其他事务动作后再唤醒”的问题，团队引入了 `Op = Op_atomic [] Op_front_end -> Op_back_end` 的非原子操作记法（由牛津以动作系统赋予形式语义）；而对于跨多套 CICS 的分布式远程执行，则在立项之初便果断划出范围之外。
+1. **Abstraction level and intent adjudication**: Specifiers constantly had to decide whether an observed behavior reflected genuine design intent or historical accident so they knew what to abstract away. For resource-management APIs, **promotion** proved exceptionally effective—specifying a single anonymous resource instance (e.g., one temporary storage queue) first, then promoting it via a framing schema to a named collection.
+2. **Module composition breaking naive divide-and-conquer**: The team initially assumed functional domains were independent and could simply be conjoined. When specifying **Interval Control**, however, intricate bindings between transactions and terminals forced a ~5-month pause to write an unscheduled foundational **Transaction Management** specification corresponding to no single API command. Similarly, suspension interactions in Condition Handling and cross-resource-manager `SYNCPOINT` / `SYNCPOINT ROLLBACK` forced global commands to be decomposed across resource managers and recombined by conjunction.
+3. **Clash between low-level memory models and high-level abstraction**: Storage Control (`GETMAIN`/`FREEMAIN`) required modeling memory as a partial function from addresses to bytes, yet propagating explicit addresses into other data-returning commands would have ruined abstraction across the entire specification. The team made a pragmatic cut: wherever a value-returning option (`INTO`) already existed, the pointer-returning variant (`SET`) was deliberately omitted from the specification.
+4. **Non-atomic concurrency and distributed boundaries**: Because standard Z operations are atomic and cannot directly express "suspend awaiting another transaction's action, then resume," the team introduced non-atomic operation notation `Op = Op_atomic [] Op_front_end -> Op_back_end` (given formal semantics via action systems at Oxford). Multi-system distributed execution across multiple CICS instances was decisively ruled out of scope from project inception.
 
-## 四、对事后逆向规范的方法论启示
+## 4. Methodological Takeaways for Post-Hoc Reverse Specification
 
-IBM CICS 横跨重构与纯 API 逆向的两段经历，为超大型存量系统的事后形式化提供了四条经过商业实战检验的铁律：
+IBM CICS's dual journey—internal restructuring plus pure post-hoc API specification—yields four battle-tested rules for reverse-formalizing massive legacy systems:
 
-1. **绝不为巨型存量做全量形式化，必须“掐尖立界”**：无论是 CICS/ESA V3R1 只覆盖 14% 的重构咽喉代码，还是 API 逆向项目只抓 60 条跨平台公共命令并主动砍掉 `SET` 指针变体与分布式扩展，成功的先决条件都是把建模火力集中在高变更、高耦合与对外契约边界上。
-2. **明确区分“契约承诺”与“历史偶然行为”**：老系统的一线维护者习惯于复述代码实际行为而非抽象契约；逆向规范必须通过“形式化作者 + 领域专家”双轨质询，显式剥离偶然实现细节，防止把历史补丁误封为永久规格。
-3. **轻量机检 + 早期语义审查性价比远高于重型全证明**：语法/类型检查与交叉引用负责清掉机械噪音，把人类专家的注意力解放出来投入到 DR0 级别的早期语义审查，正是 CICS 取得成本降 9%、缺陷降 2.5 倍的关键所在。
-4. **允许逆向过程反推隐藏的底层公共概念**：就像“间隔控制”被迫停工 5 个月补出“事务管理”底座一样，逆向模块化接口时一旦发现多处跨模块状态纠缠，不应硬塞补丁，而应停下来提炼出缺失的共享核心领域模型。
+1. **Never formalize a massive legacy base wholesale—scope selectively to choke points**: Whether covering 14% of restructured code in CICS/ESA V3R1 or targeting 60 cross-platform API commands while explicitly dropping `SET` pointer variants and distributed extensions, success depends on concentrating modeling effort on high-churn, high-coupling, and external-contract boundaries.
+2. **Explicitly separate contractual promises from accidental historical behavior**: Veteran maintainers naturally recite what the code happens to do rather than an abstract contract. Reverse specification requires dual-track interrogation ("formalizer + domain expert") to strip away incidental implementation artifacts so legacy workarounds are never ossified as permanent contracts.
+3. **Lightweight automated checking plus early semantic inspection outperforms heavyweight full proof**: Syntax/typechecking and cross-referencing clear mechanical noise, freeing human experts for DR0-level early semantic inspection—the exact lever behind CICS's 9% cost drop and 2.5× lower field defect rate.
+4. **Allow reverse specification to surface missing foundational shared concepts**: Just as Interval Control forced a 5-month detour to articulate the underlying Transaction Management model, discovering tangled cross-module state during API reverse engineering is a signal to pause and extract the missing shared core domain model rather than patching around it.

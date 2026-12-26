@@ -38,10 +38,10 @@ async function verified(what: string, body: (ok: Expect) => Promise<void>): Prom
   try {
     await body(ok);
   } catch (error) {
-    failures.push(`异常：${error instanceof Error ? error.message : String(error)}`);
+    failures.push(`exception: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (failures.length === 0) return { ok: true, line: `${checks} 项${what}断言通过` };
-  return { ok: false, line: [...failures, ...[...outputs].map((o) => `--- 输出 ---\n${o}`)].join("\n") };
+  if (failures.length === 0) return { ok: true, line: `${checks} ${what} assertions passed` };
+  return { ok: false, line: [...failures, ...[...outputs].map((o) => `--- output ---\n${o}`)].join("\n") };
 }
 
 async function ssot(args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
@@ -51,7 +51,7 @@ async function ssot(args: readonly string[]): Promise<{ readonly code: number; r
 
 function git(dir: string, args: readonly string[]): void {
   const r = fixtureGitNow(dir, args);
-  if (r.code !== 0) throw new Error(`git ${args.join(" ")}：${r.stderr}`);
+  if (r.code !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
 }
 
 interface Repo {
@@ -75,7 +75,7 @@ function commit(r: Repo): void {
 
 function replaceIn(file: string, find: string, replace: string): void {
   const text = readFileSync(file, "utf8");
-  if (!text.includes(find)) throw new Error(`${file} 里找不到 ${JSON.stringify(find)}`);
+  if (!text.includes(find)) throw new Error(`${JSON.stringify(find)} not found in ${file}`);
   writeFileSync(file, text.replace(find, replace));
 }
 
@@ -408,17 +408,17 @@ export const mutations: readonly FixtureMutation[] = [
   },
   {
     ...index, baseline: example, id: "base-view", description: "logical view title and deployment view description route to respective skills",
-    edits: [checkout("title 'checkout 容器图'", "title '运行单元'"), checkout("description 'checkout 的容器运行在哪些网络节点上，信任边界在哪里'", "description '网络节点与信任边界'")],
+    edits: [checkout("title 'checkout Containers'", "title 'Runtime units'"), checkout("description 'Which network hosts run checkout containers and where trust boundaries fall'", "description 'Hosts and trust boundaries'")],
     outputIncludes: ["checkoutView", "-> delegate to ssot-write-level (target: checkoutView)", "deployed", DEPLOY_TARGET],
   },
   {
     ...index, baseline: example, id: "base-deployment", description: "deployment node description, tag removal and instance edit route to ssot-write-deploy",
-    edits: [checkout("运行订单服务与账本数据库的核心内网", "核心网络"), checkout("    #untrusted\n", ""), checkout("instanceOf checkout.ledger", "instanceOf checkout.ledger { description '账本副本' }")],
+    edits: [checkout("Core private network hosting Order Service and the Ledger database", "Core private network"), checkout("    #untrusted\n", ""), checkout("instanceOf checkout.ledger", "instanceOf checkout.ledger { description 'Ledger replica' }")],
     outputIncludes: ["coreNet", "partnerNet", "coreNet.ledger", DEPLOY_TARGET],
   },
   {
     ...index, baseline: example, id: "base-view-description", description: "editing logical view description routes to ssot-write-level",
-    edits: [checkout("description 'checkout 由哪些运行单元组成，它们之间以及与外部怎样调用'", "description '运行单元及其调用'")],
+    edits: [checkout("description 'Runtime units composing checkout and how they call one another and external systems'", "description 'Runtime units and calls'")],
     outputIncludes: ["checkoutView", "-> delegate to ssot-write-level (target: checkoutView)"],
   },
   {
@@ -458,7 +458,7 @@ export const mutations: readonly FixtureMutation[] = [
   },
   {
     ...index, baseline: example, id: "base-in-scope", description: "in-view title and element technology changes stay inside index without triggering deployment guard",
-    edits: [checkout("    #external", "    #external\n    technology 'Payment service'"), checkout("title 'checkout 系统上下文'", "title '支付上下文'")],
+    edits: [checkout("    #external", "    #external\n    technology 'Payment service'"), checkout("title 'checkout System Context'", "title 'Payment Context'")],
     outputIncludes: ["guard:"],
     outputExcludes: ["guard: out-of-view change since"],
   },

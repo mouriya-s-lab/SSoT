@@ -1,39 +1,39 @@
-### 发现列表
+### Findings
 
-- **[verdict: blocker]** `主次倒置 / unexpanded monolith black-box（VSTR-2、C4-1、C4-7）`
-  - **位置**：`analyticsLayer`，框 `Core Engine`
-  - **事实与理由**：
-    - `Core Engine` 标为 `C++ Monolith`。一个框里塞了 SQL parsing、query planning、MVCC transactions、catalog、WAL recovery 和 local storage，且没有子视图入口。
-    - 图上其余四个框（`Export Scheduler`、`Lakehouse Sync Plugin`、两个 store）都服务于可选的导出插件。
-    - 主体核心被压成一个黑盒，外挂及其存储反而占据了画面。
-    - 本地持久数据（local storage、WAL）是主体的 `source-of-truth store`，图上没有画成 `store`。图上仅有的两个 `store` 都属于可选插件。
-    - 「业务规则」标记也只出现在插件侧的框上。
-  - **归属**：`ssot-write-level` / `analyticsLayer`（含 `Core Engine` 的下一层视图）
+- **[verdict: blocker]** `Scope inversion / unexpanded monolith black-box (VSTR-2, C4-1, C4-7)`
+  - **Location**: `analyticsLayer`, box `Core Engine`
+  - **Facts & Rationale**:
+    - `Core Engine` is labelled `C++ Monolith`. A single box packs SQL parsing, query planning, MVCC transactions, catalog, WAL recovery, and local storage, with no child-view entry.
+    - The remaining four boxes on the diagram (`Export Scheduler`, `Lakehouse Sync Plugin`, and the two stores) all serve the optional export plugin.
+    - The primary core is collapsed into a black box while the extension and its stores dominate the diagram.
+    - Local persistent data (local storage, WAL) is the primary `source-of-truth store`, yet it is not drawn as a `store`. The only two `store`s shown both belong to the optional plugin.
+    - "Business Rules" badges also appear only on the plugin-side boxes.
+  - **Owner**: `ssot-write-level` / `analyticsLayer` (including the next-level child view of `Core Engine`)
 
-- **[verdict: blocker]** `框的种类与层级相符（C4-1 的 container 与 component 判定）`
-  - **位置**：`analyticsLayer`，框 `Lakehouse Sync Plugin`（`容器 · Extension`）
-  - **事实与理由**：
-    - 系统描述为 `In-process analytical database`，该框描述为 `Optional extension`。
-    - 按图上文字，它是载入引擎进程内的扩展，不能单独运行，系统缺它也能工作。这不满足 `container` 的定义。
-    - 它与 `Core Engine` 画成并列的独立运行单元，读者会误以为二者是两个进程。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: blocker]** `Element kind matches hierarchy level (C4-1 container vs component boundary test)`
+  - **Location**: `analyticsLayer`, box `Lakehouse Sync Plugin` (`Container · Extension`)
+  - **Facts & Rationale**:
+    - The system is described as an `In-process analytical database`, and this box is described as an `Optional extension`.
+    - According to the diagram text, it is an extension loaded inside the engine process that cannot run standalone, and the system can work without it. This fails the definition of a `container`.
+    - Drawing it alongside `Core Engine` as a peer independently runnable unit misleads readers into assuming they are two separate processes.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
-- **[verdict: blocker]** `关系须在本层声明，不靠下层上推（C4-3）`
-  - **位置**：`index`，箭头 `Runs SQL queries`（`Data Analyst` → `Analytics Platform`）
-  - **事实与理由**：这条箭头是虚线，并带「下层」字样。图例把它解释为「异步或下层细化调用」。分析师运行 SQL 在本层看不出是异步调用，所以图上表现的是顶层关系由容器层关系上推而来，顶层没有用本层措辞声明。
-  - **归属**：`ssot-write-level` / `index`
+- **[verdict: blocker]** `Relations must be declared at this layer, not lifted from lower layers (C4-3)`
+  - **Location**: `index`, arrow `Runs SQL queries` (`Data Analyst` → `Analytics Platform`)
+  - **Facts & Rationale**: This arrow is dashed and tagged "lower-level". The legend explains it as an "asynchronous or lower-level refinement call". Nothing at this layer indicates that an analyst running SQL is an asynchronous call, so the diagram reflects a top-level relation lifted upward from the container layer rather than declared in top-level wording.
+  - **Owner**: `ssot-write-level` / `index`
 
-- **[verdict: blocker]** `图能独立读懂：职责与箭头对得上`
-  - **位置**：`analyticsLayer`，框 `Export Scheduler`
-  - **事实与理由**：
-    - 描述称它 `pushes plugin telemetry`，但图上没有任何接收 telemetry 的框，也没有对应箭头。它唯一的出边是 `Triggers periodic manifest refresh`。
-    - 读者无法知道 telemetry 推给谁、是否跨出系统边界。
-    - 它是否为独立运行单元也存疑：它标为 `Background Worker`，却只服务于进程内的可选插件。
-  - **归属**：`ssot-write-level` / `analyticsLayer`
+- **[verdict: blocker]** `Self-contained legibility: responsibilities match arrows`
+  - **Location**: `analyticsLayer`, box `Export Scheduler`
+  - **Facts & Rationale**:
+    - The description states that it `pushes plugin telemetry`, yet the diagram contains no box receiving telemetry and no corresponding arrow. Its only outgoing edge is `Triggers periodic manifest refresh`.
+    - Readers cannot tell where telemetry is pushed or whether it crosses the system boundary.
+    - Whether it is an independently runnable unit is also questionable: it is labelled `Background Worker`, yet it serves only an in-process optional plugin.
+  - **Owner**: `ssot-write-level` / `analyticsLayer`
 
-- **[verdict: tooling-bug]** `visual occlusion：框标题被截断`
-  - **位置**：`analyticsLayer`，左下 `store` 框（图片 `renders-only/analyticsLayer.png`）
-  - **事实与理由**：标题显示为 `Lakehouse Metadata Cat…`，全名在图上读不出。本次未运行任何命令，依据仅为渲染图。
-  - **归属**：`用户`
+- **[verdict: tooling-bug]** `visual occlusion: box title is truncated`
+  - **Location**: `analyticsLayer`, bottom-left `store` box (image `renders-only/analyticsLayer.png`)
+  - **Facts & Rationale**: The title renders as `Lakehouse Metadata Cat...`, so the full name cannot be read on the diagram. No commands were run; this judgment is based solely on the rendered image.
+  - **Owner**: `user`
 
-本次只依据 `index.png` 与 `analyticsLayer.png` 两张渲染图判断。除手册和这两张图外，没有读取设计源文件、需求或诊断，也没有改动任何文件。
+This review was based solely on the two rendered images `index.png` and `analyticsLayer.png`. Aside from the manuals and these two images, no design source files, requirements, or diagnostics were read, and no files were modified.

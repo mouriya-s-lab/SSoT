@@ -4,7 +4,7 @@ export const mutations: readonly Mutation[] = [
   {
     id: "witness-runtime-error",
     expect: "behavior.run",
-    description: "覆盖目标求值时遇到 Quint 运行时错误，报 behavior.run 并附原始错误，不误报为未到达",
+    description: "Quint runtime error during witness evaluation reports behavior.run with original error instead of unreachable witness",
     edits: [{
       file: "behavior/flow.qnt",
       find: "val witnessBothClosed = ledger.closed.size() == 2",

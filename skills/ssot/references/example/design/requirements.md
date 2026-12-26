@@ -1,0 +1,31 @@
+# checkout Requirements
+
+- REQ-1 Buyer-submitted orders are validated through `API`, priced for item amounts, discounts, and taxes by `Pricing`, and then registered in `Ledger` with a unique `OrderId` via `writeOrder`; before registration completes, that `OrderId` does not appear in query results.
+  - "Buyer-submitted orders are validated through `API`, priced for item amounts, discounts, and taxes by `Pricing`": structure, code
+  - "registered in `Ledger` with a unique `OrderId` via `writeOrder`; before registration completes, that `OrderId` does not appear in query results": contract
+- REQ-2 Buyers query orders, order items, and settlement outcomes directly from `Ledger`, and the read path never triggers inventory mutations or payment calls.
+  - all: structure, code
+- REQ-3 Payment captures are initiated exclusively through the external `Payment Gateway`, and the core private network never stores buyers' payment card credentials.
+  - all: structure, code
+- REQ-4 Once an item is fulfilled or an order cancellation completes, `Notifier` summarizes the result and produces a buyer notification; notification failure never rolls back facts already written to `Ledger`.
+  - all: structure, code
+- REQ-5 `Inventory` is the sole contract boundary for per-item stock reservation and deduction: it accepts `reserve` hold requests, commits deductions via `commitHold`, and on `release` closes that item's reservation window and clears all uncommitted holds.
+  - "`Inventory` is the sole contract boundary for per-item stock reservation and deduction": structure
+  - "accepts `reserve` hold requests, commits deductions via `commitHold`, and on `release` closes that item's reservation window and clears all uncommitted holds": contract
+- REQ-6 Item `release` and `reserve` are mutually exclusive: once `release(it)` marks an item as released, `Inventory` rejects every subsequent `reserve` for that `ItemId` (including stale in-flight `reserve` requests emitted by an exited prior `Order Service` process); when `release(it)` returns, all uncommitted holds for that `ItemId` are cleared, and repeating `release` succeeds identically.
+  - all: contract, behavior
+- REQ-7 `commitHold(it, h)` confirms deduction of the held inventory `h` for that item while closing that `ItemId`'s reservation window to prevent duplicate holds.
+  - all: contract, behavior
+- REQ-8 `writeOutcome(it, out)` writes an immutable terminal settlement outcome (`Fulfilled` or `Cancelled`) for an order item, succeeding at most once per `ItemId`.
+  - all: contract
+- REQ-9 Once an order enters cancellation, no new items may be registered for that order; each `ItemId` returned by `writeItem` enters the first stage of fulfillment.
+  - "Once an order enters cancellation, no new items may be registered for that order": contract, behavior
+  - "each `ItemId` returned by `writeItem` enters the first stage of fulfillment": behavior
+- REQ-10 When terminating any order item, `Inventory` must first finish committing or releasing stock to close its reservation window before its settlement outcome is written to `Ledger`: normal fulfillment writes `Fulfilled` only after `commitHold` confirms deduction; cancellation does not wait for in-flight reservations to finish, calling `release` directly to close the window and clear holds before writing `Cancelled`. Once an item's settlement outcome is written, no unreleased hold may remain in `Inventory` for that item, and its reservation window must already be closed.
+  - all: behavior
+- REQ-11 The order-level cancel anchor `writeCancel(order, trigger)` is written only after every registered item belonging to that order has a recorded settlement outcome, and at most once per order.
+  - all: contract, behavior
+- REQ-12 After an `Order Service` crash and restart, no partial in-memory state is recovered: on the next startup, for every order lacking a `writeCancel` anchor that still has an unsettled item not held by any in-process fulfillment step, or already has an item recorded as `Cancelled`, cancellation must be initiated with `ServiceLost` and driven to completion.
+  - all: behavior
+- REQ-13 When an order already has an item recorded as `Cancelled` but does not yet have a `writeCancel` anchor, `Order Service` must still refuse to register new items for that order even after crashing and restarting.
+  - all: contract, behavior

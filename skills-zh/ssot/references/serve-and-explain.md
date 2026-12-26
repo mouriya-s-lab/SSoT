@@ -6,7 +6,7 @@
 
 ### SERVE-1.1 主会话常驻生命周期
 
-1. **启动与复用**：主会话执行任何 SSoT 任务期间，保持该设计的 `ssot serve <design>` 在后台终端持续运行；终端已存在则直接复用。存在 `@<precisification>` 文件时，为每个需查看的分支各启一个 `ssot serve <design> --prec <name>`；需英文界面时另启带 `--lang en` 的终端（可与 `--prec` 组合）。
+1. **启动与复用**：主会话执行任何 SSoT 任务期间，保持该设计的 `ssot serve <design>` 在后台终端持续运行；终端已存在则直接复用。存在 `@<precisification>` 文件时，为每个需查看的分支各启一个 `ssot serve <design> --prec <name>`。默认 `--lang` 按系统 locale 自动识别（`zh*` 为 `zh`，其余为 `en`），可显式传 `--lang en` 或 `--lang zh` 覆盖或另启对照终端（可与 `--prec` 组合）。
 2. **依赖缺失处置**：若工具提示 `PATH` 缺少 `adeck`，告知用户按 `https://artideck.dev` 安装，不阻塞纯验证任务。
 3. **每次回复附链接**：主会话每次回复用户均附页面链接；提及具体图表时，同时给出路由（如 `#/checkoutView`）与图索引表中的人类标题。
 4. **停止预览**：任务结束且用户不再查看页面时，停止后台预览终端（退出与信号清理行为见 `ssot serve --help`）。
@@ -53,7 +53,7 @@
 | **2. 人类呈现叠加层** | `<design>/explain/<theory\|contract\|behavior>/<M>.json`（英文 `explain/en/`）与 `<design>/diff/`（100% 归 `ssot:presenter`） | 站点构建期覆盖全部人类可见标题（含 `participant:<id>` 泳道名与 `value:<name>` 常量标签）、摘要、枚举与字段业务名、定制 Gherkin 及跨版本 `visual semantic diff` |
 
 - **读取边界**：`ssot check`、`ssot status` 与 `ssot render` 均不读写 `<design>/explain/`；严禁在未同步前交付或截图下层页面。
-- **语言隔离**：中文页面仅叠加 `explain/<layer>/`，英文页面（`ssot serve --lang en`）仅叠加 `explain/en/<layer>/`；双语独立统计新鲜度与孤立项，缺项不跨语言借用。
+- **语言隔离**：中文页面（`--lang zh`）仅叠加 `explain/<layer>/`，英文页面（`--lang en`）仅叠加 `explain/en/<layer>/`；双语独立统计新鲜度与孤立项，缺项不跨语言借用。
 - **页面需求链接与哈希稳定**：交互页 `reqIds` 扫描词表描述，`explain/` 描述须保留 `REQ-<n>` 以维持需求链接；`ssot explain` 计算 AST/IR 哈希时剥离全部注释，修改注释不触发 `stale`。
 
 ## SERVE-4 出站呈现同步
@@ -97,4 +97,4 @@
 3. **重写或清除**：设计再有改动时页面提示对照过期并仅显示当前设计；需继续对照时以同一 `<rev>` 重派；审阅结束后让它清除。
 
 - **布局与整图删除**：C4、部署拓扑与规则依赖全景将修改前与修改后单元联合排版；整图被删时页面仍保留该图并仅显示修改前。
-- **双语与多分支**：`--lang en` 仅作用于英文页面（`diff/en/`）；`--prec R` 仅作用于分支 `R`（`diff@R.json`）。
+- **双语与多分支**：`--lang en` 仅作用于英文页面（`diff/en/`），`--lang zh` 仅作用于中文页面（`diff/`）；`--prec R` 仅作用于分支 `R`（`diff@R.json`）。

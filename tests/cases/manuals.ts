@@ -16,8 +16,12 @@ type ManualKind =
   | "verify-card"
   | "agent";
 
-interface ManualSpec {
-  readonly path: string;
+type SkillRoot = "skills" | "skills-zh";
+
+const SKILL_ROOTS: readonly SkillRoot[] = ["skills", "skills-zh"];
+
+interface BaseManualSpec {
+  readonly relPath: string;
   readonly wave: 1 | 2 | 3;
   readonly prefix: string;
   readonly kind: ManualKind;
@@ -29,6 +33,11 @@ interface ManualSpec {
   readonly allowCategoryTheoryTerms?: boolean;
   readonly skillName?: string;
   readonly hide?: boolean;
+}
+
+interface ManualSpec extends BaseManualSpec {
+  readonly root: SkillRoot;
+  readonly path: string;
 }
 
 interface ParsedLine {
@@ -76,14 +85,20 @@ interface CliOptions {
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
 const AGENTS_MD_PATH = "AGENTS.md";
-const SKILL_EXAMPLE_DIR = "skills/ssot/references/example";
+const SKILL_EXAMPLE_REL = "ssot/references/example";
 const FORBIDDEN_SKILL_DIRS = new Set<string>(["scripts", "native", "tests", "node_modules"]);
-const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
-const PRESENT_CARD_PATH = "skills/ssot-present/SKILL.md";
-const REVIEWER_AGENT_PATH = "skills/ssot/agents/ssot-reviewer.md";
-const PRESENTER_AGENT_PATH = "skills/ssot/agents/ssot-presenter.md";
-const SERVE_EXPLAIN_PATH = "skills/ssot/references/serve-and-explain.md";
-const ORCHESTRATION_PATH = "skills/ssot/references/orchestration.md";
+const EXAMPLE_README_REL = "ssot/references/example/README.md";
+const EXAMPLE_README_PATHS = SKILL_ROOTS.map((r) => `${r}/${EXAMPLE_README_REL}`);
+const EXAMPLE_README_SET = new Set<string>(EXAMPLE_README_PATHS);
+const PRESENT_CARD_REL = "ssot-present/SKILL.md";
+const REVIEWER_AGENT_REL = "ssot/agents/ssot-reviewer.md";
+const PRESENTER_AGENT_REL = "ssot/agents/ssot-presenter.md";
+const SERVE_EXPLAIN_REL = "ssot/references/serve-and-explain.md";
+const ORCHESTRATION_REL = "ssot/references/orchestration.md";
+const EXAMPLE_README_PATH = `skills/${EXAMPLE_README_REL}`;
+const PRESENT_CARD_PATH = `skills/${PRESENT_CARD_REL}`;
+const PRESENTER_AGENT_PATH = `skills/${PRESENTER_AGENT_REL}`;
+const SERVE_EXPLAIN_PATH = `skills/${SERVE_EXPLAIN_REL}`;
 const FACADE_DOC_PATHS = [
   "CLAUDE.md",
   "PRODUCT.md",
@@ -92,15 +107,21 @@ const FACADE_DOC_PATHS = [
   "README.md",
 ] as const;
 const FACADE_DOC_SET = new Set<string>(FACADE_DOC_PATHS);
-const EXTRA_CHECKED_PATHS = new Set<string>([AGENTS_MD_PATH, EXAMPLE_README_PATH, ...FACADE_DOC_PATHS]);
-const HUMAN_JARGON_EXEMPT_FILES = new Set<string>([
-  PRESENT_CARD_PATH,
-  PRESENTER_AGENT_PATH,
-  SERVE_EXPLAIN_PATH,
+const EXTRA_CHECKED_PATHS = new Set<string>([AGENTS_MD_PATH, ...EXAMPLE_README_PATHS, ...FACADE_DOC_PATHS]);
+const HUMAN_JARGON_EXEMPT_RELS = new Set<string>([
+  PRESENT_CARD_REL,
+  PRESENTER_AGENT_REL,
+  SERVE_EXPLAIN_REL,
+]);
+const ENGLISH_CJK_EXEMPT_RELS = new Set<string>([
+  "ssot/references/glossary.md",
+  SERVE_EXPLAIN_REL,
+  PRESENT_CARD_REL,
+  PRESENTER_AGENT_REL,
 ]);
 const CLI_COMMANDS: readonly string[] = Array.from(new Set<string>([...HELP_TOPICS, "diff"]));
 
-const REGISTRY: readonly ManualSpec[] = [
+const BASE_REGISTRY_RAW: readonly Omit<BaseManualSpec, "relPath"> & { readonly path: string }[] = [
   {
     path: "skills/ssot/SKILL.md",
     wave: 1,
@@ -152,7 +173,7 @@ const REGISTRY: readonly ManualSpec[] = [
     maxParaChars: 280,
   },
   {
-    path: ORCHESTRATION_PATH,
+    path: `skills/${ORCHESTRATION_REL}`,
     wave: 1,
     prefix: "ORCH",
     kind: "supplementary",
@@ -450,12 +471,25 @@ const REGISTRY: readonly ManualSpec[] = [
   },
 ];
 
-const REGISTRY_BY_PATH = new Map<string, ManualSpec>(REGISTRY.map((s) => [s.path, s]));
-const REGISTRY_BY_PREFIX = new Map<string, ManualSpec>(
-  REGISTRY.filter((s) => s.prefix !== "AGENT").map((s) => [s.prefix, s]),
+const BASE_REGISTRY: readonly BaseManualSpec[] = BASE_REGISTRY_RAW.map(({ path, ...rest }) => ({
+  ...rest,
+  relPath: path.replace(/^skills\//, ""),
+}));
+
+const REGISTRY: readonly ManualSpec[] = SKILL_ROOTS.flatMap((root) =>
+  BASE_REGISTRY.map((spec) => ({
+    ...spec,
+    root,
+    path: `${root}/${spec.relPath}`,
+  })),
 );
 
-const ATA_PREFIX_PATTERN = REGISTRY.filter((s) => s.prefix !== "AGENT")
+const REGISTRY_BY_PATH = new Map<string, ManualSpec>(REGISTRY.map((s) => [s.path, s]));
+const REGISTRY_BY_ROOT_PREFIX = new Map<string, ManualSpec>(
+  REGISTRY.filter((s) => s.prefix !== "AGENT").map((s) => [`${s.root}:${s.prefix}`, s]),
+);
+
+const ATA_PREFIX_PATTERN = BASE_REGISTRY.filter((s) => s.prefix !== "AGENT")
   .map((s) => s.prefix)
   .join("|");
 
@@ -544,23 +578,23 @@ const CATEGORY_THEORY_ONLY_IN_RATIONALE_RE = /Span\(Set\)|Span\(Graph\)|String D
 const OUTBOUND_EXPLAIN_WRITE_RE = /\bexplain\s+(?:write|prune|patch)\b|\bssot\s+diff\b/;
 const FORMAL_CARRIER_WRITE_RE = /\.(?:c4|vdmsl|qnt)\b|\brequirements(?:@[^`\s,，、；;)]*)?\.md\b/;
 const FORMAL_CLI_RUN_RE = /\bssot\s+(?:serve|check|gen|render|eval)\b/;
-const HUMAN_JARGON_CONTEXT_RE = /禁词|防火墙|黑话|explain\.jargon|去专业化/i;
+const HUMAN_JARGON_CONTEXT_RE = /禁词|防火墙|黑话|explain\.jargon|去专业化|jargon\s*firewall|forbidden\s*terms|disallowed\s*terms|de-?formaliz/i;
 
 const INTERFACE_ROWS = ["Input", "Read", "Write", "Run", "Output", "Escalate"] as const;
 const SEVERITY_TAGS = ["blocker", "non-blocking", "tooling-bug", "human-decision"] as const;
 
-const UI_QUOTE_ALLOWED_FILES = new Set([
-  "skills/ssot/references/glossary.md",
-  SERVE_EXPLAIN_PATH,
+const UI_QUOTE_ALLOWED_RELS = new Set([
+  "ssot/references/glossary.md",
+  SERVE_EXPLAIN_REL,
 ]);
 
-const LOWER_CARDS = new Set([
-  "skills/ssot-write-theory/SKILL.md",
-  "skills/ssot-write-contract/SKILL.md",
-  "skills/ssot-write-behavior/SKILL.md",
-  "skills/ssot-verify-theory/SKILL.md",
-  "skills/ssot-verify-contract/SKILL.md",
-  "skills/ssot-verify-behavior/SKILL.md",
+const LOWER_CARD_RELS = new Set([
+  "ssot-write-theory/SKILL.md",
+  "ssot-write-contract/SKILL.md",
+  "ssot-write-behavior/SKILL.md",
+  "ssot-verify-theory/SKILL.md",
+  "ssot-verify-contract/SKILL.md",
+  "ssot-verify-behavior/SKILL.md",
 ]);
 
 interface ReadingPath {
@@ -569,27 +603,31 @@ interface ReadingPath {
   readonly maxWidth: number;
 }
 
-const skillPath = (name: string): string => `skills/${name}/SKILL.md`;
-const agentPath = (name: string): string => `skills/ssot/agents/ssot-${name}.md`;
-const REVIEW_BASE = [agentPath("reviewer"), skillPath("ssot")] as const;
+const skillPath = (name: string, root: SkillRoot = "skills"): string => `${root}/${name}/SKILL.md`;
+const agentPath = (name: string, root: SkillRoot = "skills"): string => `${root}/ssot/agents/ssot-${name}.md`;
 
-const READING_PATHS: readonly ReadingPath[] = [
-  { name: "main-session", files: [skillPath("ssot"), ORCHESTRATION_PATH], maxWidth: 8_400 },
-  { name: "write-level", files: ["ssot", "ssot-c4", "ssot-write-level"].map(skillPath), maxWidth: 15_300 },
-  { name: "write-deploy", files: ["ssot", "ssot-c4", "ssot-write-deploy"].map(skillPath), maxWidth: 14_400 },
-  { name: "write-theory", files: ["ssot", "ssot-vdm", "ssot-write-theory"].map(skillPath), maxWidth: 18_300 },
-  { name: "write-contract", files: ["ssot", "ssot-vdm", "ssot-write-contract"].map(skillPath), maxWidth: 18_500 },
-  { name: "write-behavior", files: ["ssot", "ssot-vdm", "ssot-quint", "ssot-write-behavior"].map(skillPath), maxWidth: 25_600 },
-  { name: "verify-structure", files: [...REVIEW_BASE, ...["ssot-c4", "ssot-verify-structure"].map(skillPath)], maxWidth: 16_700 },
-  { name: "verify-theory", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-verify-theory"].map(skillPath)], maxWidth: 19_900 },
-  { name: "verify-contract", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-verify-contract"].map(skillPath)], maxWidth: 20_300 },
-  { name: "verify-behavior", files: [...REVIEW_BASE, ...["ssot-vdm", "ssot-quint", "ssot-verify-behavior"].map(skillPath)], maxWidth: 27_300 },
-  { name: "present", files: [PRESENTER_AGENT_PATH, skillPath("ssot"), PRESENT_CARD_PATH], maxWidth: 9_900 },
-  { name: "read-migrate", files: [agentPath("reader"), ...["ssot", "ssot-c4", "ssot-migrate"].map(skillPath)], maxWidth: 16_000 },
-  { name: "read-iterate", files: [agentPath("reader"), ...["ssot", "ssot-c4", "ssot-iterate"].map(skillPath)], maxWidth: 16_400 },
-  { name: "hotspot", files: [agentPath("hotspot"), skillPath("ssot")], maxWidth: 7_100 },
-  { name: "requirement", files: ["ssot", "ssot-judge", "ssot-requirement"].map(skillPath), maxWidth: 10_600 },
-];
+const READING_PATHS: readonly ReadingPath[] = SKILL_ROOTS.flatMap((root) => {
+  const sp = (name: string) => skillPath(name, root);
+  const ap = (name: string) => agentPath(name, root);
+  const reviewBase = [ap("reviewer"), sp("ssot")] as const;
+  return [
+    { name: `${root}:main-session`, files: [sp("ssot"), `${root}/${ORCHESTRATION_REL}`], maxWidth: 8_400 },
+    { name: `${root}:write-level`, files: ["ssot", "ssot-c4", "ssot-write-level"].map(sp), maxWidth: 15_300 },
+    { name: `${root}:write-deploy`, files: ["ssot", "ssot-c4", "ssot-write-deploy"].map(sp), maxWidth: 14_400 },
+    { name: `${root}:write-theory`, files: ["ssot", "ssot-vdm", "ssot-write-theory"].map(sp), maxWidth: 18_300 },
+    { name: `${root}:write-contract`, files: ["ssot", "ssot-vdm", "ssot-write-contract"].map(sp), maxWidth: 18_500 },
+    { name: `${root}:write-behavior`, files: ["ssot", "ssot-vdm", "ssot-quint", "ssot-write-behavior"].map(sp), maxWidth: 25_600 },
+    { name: `${root}:verify-structure`, files: [...reviewBase, ...["ssot-c4", "ssot-verify-structure"].map(sp)], maxWidth: 16_700 },
+    { name: `${root}:verify-theory`, files: [...reviewBase, ...["ssot-vdm", "ssot-verify-theory"].map(sp)], maxWidth: 19_900 },
+    { name: `${root}:verify-contract`, files: [...reviewBase, ...["ssot-vdm", "ssot-verify-contract"].map(sp)], maxWidth: 20_300 },
+    { name: `${root}:verify-behavior`, files: [...reviewBase, ...["ssot-vdm", "ssot-quint", "ssot-verify-behavior"].map(sp)], maxWidth: 27_300 },
+    { name: `${root}:present`, files: [`${root}/${PRESENTER_AGENT_REL}`, sp("ssot"), `${root}/${PRESENT_CARD_REL}`], maxWidth: 9_900 },
+    { name: `${root}:read-migrate`, files: [ap("reader"), ...["ssot", "ssot-c4", "ssot-migrate"].map(sp)], maxWidth: 16_000 },
+    { name: `${root}:read-iterate`, files: [ap("reader"), ...["ssot", "ssot-c4", "ssot-iterate"].map(sp)], maxWidth: 16_400 },
+    { name: `${root}:hotspot`, files: [ap("hotspot"), sp("ssot")], maxWidth: 7_100 },
+    { name: `${root}:requirement`, files: ["ssot", "ssot-judge", "ssot-requirement"].map(sp), maxWidth: 10_600 },
+  ];
+});
 
 function parseLines(content: string): ParsedLine[] {
   const rawLines = content.split(/\r?\n/);
@@ -795,7 +833,7 @@ function resolveScope(
   maxWave: number;
   unknownFiles: string[];
   checkAgentsMd: boolean;
-  checkExampleReadme: boolean;
+  exampleReadmes: readonly string[];
   facadeFiles: readonly string[];
 } {
   if (options.mode === "all") {
@@ -804,7 +842,7 @@ function resolveScope(
       maxWave: 3,
       unknownFiles: [],
       checkAgentsMd: true,
-      checkExampleReadme: true,
+      exampleReadmes: [...EXAMPLE_README_PATHS],
       facadeFiles: [...FACADE_DOC_PATHS],
     };
   }
@@ -814,24 +852,26 @@ function resolveScope(
       maxWave: options.wave,
       unknownFiles: [],
       checkAgentsMd: options.wave === 1,
-      checkExampleReadme: options.wave >= 2,
+      exampleReadmes: options.wave >= 2 ? [...EXAMPLE_README_PATHS] : [],
       facadeFiles: options.wave === 1 ? [...FACADE_DOC_PATHS] : [],
     };
   }
   const specs: ManualSpec[] = [];
   const unknownFiles: string[] = [];
   const facadeFiles: string[] = [];
+  const exampleReadmes: string[] = [];
   let maxWave = 1;
   let checkAgentsMd = false;
-  let checkExampleReadme = false;
   for (const raw of options.files) {
     const norm = normalizePath(repoRoot, raw);
     if (norm === AGENTS_MD_PATH) {
       checkAgentsMd = true;
       continue;
     }
-    if (norm === EXAMPLE_README_PATH) {
-      checkExampleReadme = true;
+    if (EXAMPLE_README_SET.has(norm)) {
+      if (!exampleReadmes.includes(norm)) {
+        exampleReadmes.push(norm);
+      }
       continue;
     }
     if (FACADE_DOC_SET.has(norm)) {
@@ -850,7 +890,7 @@ function resolveScope(
       }
     }
   }
-  return { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme, facadeFiles };
+  return { specs, maxWave, unknownFiles, checkAgentsMd, exampleReadmes, facadeFiles };
 }
 
 function checkFacadeDocs(repoRoot: string, facadeFiles: readonly string[], issues: Issue[]): number {
@@ -905,7 +945,7 @@ function checkFacadeDocs(repoRoot: string, facadeFiles: readonly string[], issue
           inSec4Table = true;
           for (let c = 0; c < cells.length; c++) {
             const header = (cells[c] ?? "").trim();
-            if (/严禁|禁用|伪译|黑话|旧/.test(header)) {
+            if (/严禁|禁用|伪译|黑话|旧|disallowed|banned|forbidden|deprecated|pseudo-translation/i.test(header)) {
               bannedColIndices.add(c);
             }
           }
@@ -953,7 +993,7 @@ function checkFacadeDocs(repoRoot: string, facadeFiles: readonly string[], issue
 function checkExtraFiles(
   repoRoot: string,
   checkAgentsMd: boolean,
-  checkExampleReadme: boolean,
+  exampleReadmes: readonly string[],
   facadeFiles: readonly string[],
   issues: Issue[],
 ): number {
@@ -1008,12 +1048,12 @@ function checkExtraFiles(
     }
   }
 
-  if (checkExampleReadme) {
+  for (const exReadmePath of exampleReadmes) {
     checks++;
-    const absEx = join(repoRoot, EXAMPLE_README_PATH);
+    const absEx = join(repoRoot, exReadmePath);
     if (!existsSync(absEx)) {
       issues.push({
-        file: EXAMPLE_README_PATH,
+        file: exReadmePath,
         line: 1,
         rule: "file.exists",
         message: "required example README file does not exist",
@@ -1028,7 +1068,7 @@ function checkExtraFiles(
         const stripped = stripInlineCode(line.raw);
         if (/盒子/.test(stripped)) {
           issues.push({
-            file: EXAMPLE_README_PATH,
+            file: exReadmePath,
             line: line.lineNo,
             rule: "term.banned",
             message: "banned term: 盒子 in example/README.md (use contract module / 业务规则模块)",
@@ -1037,7 +1077,7 @@ function checkExtraFiles(
         for (const ban of ALWAYS_BANNED) {
           if (ban.re.test(line.raw)) {
             issues.push({
-              file: EXAMPLE_README_PATH,
+              file: exReadmePath,
               line: line.lineNo,
               rule: "term.banned",
               message: ban.label,
@@ -1047,7 +1087,7 @@ function checkExtraFiles(
         for (const syn of SYNONYM_BANNED) {
           if (syn.re.test(line.raw)) {
             issues.push({
-              file: EXAMPLE_README_PATH,
+              file: exReadmePath,
               line: line.lineNo,
               rule: "term.synonym",
               message: syn.label,
@@ -1057,7 +1097,7 @@ function checkExtraFiles(
         for (const pseudo of PSEUDO_TRANSLATION_BANNED) {
           if (pseudo.re.test(stripped)) {
             issues.push({
-              file: EXAMPLE_README_PATH,
+              file: exReadmePath,
               line: line.lineNo,
               rule: "term.pseudo-translation",
               message: pseudo.label,
@@ -1072,21 +1112,24 @@ function checkExtraFiles(
 }
 
 function isExemptSkillPath(relPath: string): boolean {
-  return relPath === SKILL_EXAMPLE_DIR || relPath.startsWith(`${SKILL_EXAMPLE_DIR}/`);
+  return SKILL_ROOTS.some(
+    (root) => relPath === `${root}/${SKILL_EXAMPLE_REL}` || relPath.startsWith(`${root}/${SKILL_EXAMPLE_REL}/`),
+  );
 }
 
 function checkSkillPureMarkdownPath(relPath: string, issues: Issue[]): boolean {
-  if (!/^skills\/ssot[^/]*\//.test(relPath) || isExemptSkillPath(relPath)) {
+  if (!/^skills(?:-zh)?\/ssot[^/]*\//.test(relPath) || isExemptSkillPath(relPath)) {
     return false;
   }
   const parts = relPath.split("/");
+  const root = parts[0] ?? "skills";
   const forbiddenSeg = parts.slice(2).find((seg) => FORBIDDEN_SKILL_DIRS.has(seg));
   if (forbiddenSeg !== undefined) {
     issues.push({
       file: relPath,
       line: 1,
       rule: "skill.pure-markdown",
-      message: `forbidden directory "${forbiddenSeg}" under skills/ssot*: ${relPath}`,
+      message: `forbidden directory "${forbiddenSeg}" under ${root}/ssot*: ${relPath}`,
     });
     return true;
   }
@@ -1095,14 +1138,19 @@ function checkSkillPureMarkdownPath(relPath: string, issues: Issue[]): boolean {
       file: relPath,
       line: 1,
       rule: "skill.pure-markdown",
-      message: `non-Markdown file under skills/ssot* (only .md files allowed outside ${SKILL_EXAMPLE_DIR}/): ${relPath}`,
+      message: `non-Markdown file under ${root}/ssot* (only .md files allowed outside ${root}/${SKILL_EXAMPLE_REL}/): ${relPath}`,
     });
     return true;
   }
   return false;
 }
 
-function checkSkillPureMarkdownTree(repoRoot: string, diskSkillDirs: readonly string[], issues: Issue[]): number {
+function checkSkillPureMarkdownTree(
+  repoRoot: string,
+  root: SkillRoot,
+  diskSkillDirs: readonly string[],
+  issues: Issue[],
+): number {
   let checks = 0;
   const walk = (absDir: string): void => {
     const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -1119,7 +1167,7 @@ function checkSkillPureMarkdownTree(repoRoot: string, diskSkillDirs: readonly st
             file: relEntry,
             line: 1,
             rule: "skill.pure-markdown",
-            message: `forbidden directory "${entry.name}" under skills/ssot*: ${relEntry}`,
+            message: `forbidden directory "${entry.name}" under ${root}/ssot*: ${relEntry}`,
           });
           if (entry.name === "node_modules") {
             continue;
@@ -1131,13 +1179,13 @@ function checkSkillPureMarkdownTree(repoRoot: string, diskSkillDirs: readonly st
           file: relEntry,
           line: 1,
           rule: "skill.pure-markdown",
-          message: `non-Markdown file under skills/ssot* (only .md files allowed outside ${SKILL_EXAMPLE_DIR}/): ${relEntry}`,
+          message: `non-Markdown file under ${root}/ssot* (only .md files allowed outside ${root}/${SKILL_EXAMPLE_REL}/): ${relEntry}`,
         });
       }
     }
   };
   for (const dirName of diskSkillDirs) {
-    walk(join(repoRoot, "skills", dirName));
+    walk(join(repoRoot, root, dirName));
   }
   return checks;
 }
@@ -1148,7 +1196,7 @@ function checkManuals(
 ): { issues: Issue[]; checkedFiles: number; checksRun: number } {
   const issues: Issue[] = [];
   let checksRun = 0;
-  const { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme, facadeFiles } = resolveScope(options, repoRoot);
+  const { specs, maxWave, unknownFiles, checkAgentsMd, exampleReadmes, facadeFiles } = resolveScope(options, repoRoot);
 
   for (const u of unknownFiles) {
     checksRun++;
@@ -1163,11 +1211,11 @@ function checkManuals(
     });
   }
 
-  checksRun += checkExtraFiles(repoRoot, checkAgentsMd, checkExampleReadme, facadeFiles, issues);
+  checksRun += checkExtraFiles(repoRoot, checkAgentsMd, exampleReadmes, facadeFiles, issues);
 
   const fileContents = new Map<string, string>();
   const fileLines = new Map<string, ParsedLine[]>();
-  const definedHeadingsByPrefix = new Map<string, Set<string>>();
+  const definedHeadingsByRootPrefix = new Map<string, Set<string>>();
   const definedH2ByPath = new Map<string, Set<string>>();
   const scopePaths = new Set(specs.map((s) => s.path));
 
@@ -1190,13 +1238,14 @@ function checkManuals(
     const { h2, all } = extractHeadings(lines);
     definedH2ByPath.set(spec.path, h2);
     if (spec.prefix !== "AGENT") {
-      definedHeadingsByPrefix.set(spec.prefix, all);
+      definedHeadingsByRootPrefix.set(`${spec.root}:${spec.prefix}`, all);
     }
   }
 
   if (options.mode === "files") {
     for (const spec of REGISTRY) {
-      if (spec.prefix === "AGENT" || definedHeadingsByPrefix.has(spec.prefix)) {
+      const key = `${spec.root}:${spec.prefix}`;
+      if (spec.prefix === "AGENT" || definedHeadingsByRootPrefix.has(key)) {
         continue;
       }
       if (spec.wave <= maxWave) {
@@ -1205,33 +1254,36 @@ function checkManuals(
           const content = readFileSync(absPath, "utf8");
           const lines = parseLines(content);
           const { all } = extractHeadings(lines);
-          definedHeadingsByPrefix.set(spec.prefix, all);
+          definedHeadingsByRootPrefix.set(key, all);
         }
       }
     }
   }
 
-  const skillsDir = join(repoRoot, "skills");
-  const diskSkillDirs = existsSync(skillsDir)
-    ? readdirSync(skillsDir)
-        .filter((entry) => entry.startsWith("ssot") && statSync(join(skillsDir, entry)).isDirectory())
-        .sort()
-    : [];
-
-  if (options.mode === "all") {
-    for (const dirName of diskSkillDirs) {
-      checksRun++;
-      const expectedPath = `skills/${dirName}/SKILL.md`;
-      if (!REGISTRY_BY_PATH.has(expectedPath)) {
-        issues.push({
-          file: expectedPath,
-          line: 1,
-          rule: "ffi.skill-registered",
-          message: `skills/${dirName} exists on disk but is not registered in manuals.ts`,
-        });
+  const diskSkillDirsByRoot = new Map<SkillRoot, readonly string[]>();
+  for (const root of SKILL_ROOTS) {
+    const rootDir = join(repoRoot, root);
+    const dirs = existsSync(rootDir)
+      ? readdirSync(rootDir)
+          .filter((entry) => entry.startsWith("ssot") && statSync(join(rootDir, entry)).isDirectory())
+          .sort()
+      : [];
+    diskSkillDirsByRoot.set(root, dirs);
+    if (options.mode === "all") {
+      for (const dirName of dirs) {
+        checksRun++;
+        const expectedPath = `${root}/${dirName}/SKILL.md`;
+        if (!REGISTRY_BY_PATH.has(expectedPath)) {
+          issues.push({
+            file: expectedPath,
+            line: 1,
+            rule: "ffi.skill-registered",
+            message: `${root}/${dirName} exists on disk but is not registered in manuals.ts`,
+          });
+        }
       }
+      checksRun += checkSkillPureMarkdownTree(repoRoot, root, dirs, issues);
     }
-    checksRun += checkSkillPureMarkdownTree(repoRoot, diskSkillDirs, issues);
   }
 
   for (const path of READING_PATHS) {
@@ -1396,9 +1448,9 @@ function checkManuals(
       }
     }
 
-    const isGlossary = spec.path === "skills/ssot/references/glossary.md";
-    const isHumanJargonDoc = HUMAN_JARGON_EXEMPT_FILES.has(spec.path);
-    const allowUiQuoted = UI_QUOTE_ALLOWED_FILES.has(spec.path);
+    const isGlossary = spec.relPath === "ssot/references/glossary.md";
+    const isHumanJargonDoc = HUMAN_JARGON_EXEMPT_RELS.has(spec.relPath);
+    const allowUiQuoted = UI_QUOTE_ALLOWED_RELS.has(spec.relPath);
     const maxCell = spec.maxCellChars ?? 220;
     const maxPara = spec.maxParaChars ?? 280;
     const foundInterfaceRows = new Set<string>();
@@ -1512,12 +1564,21 @@ function checkManuals(
         seenActionInSection = true;
       }
 
-      if (spec.path === "skills/ssot/references/serve-and-explain.md" && /\b(?:SIGINT|SIGTERM)\b/.test(raw)) {
+      if (spec.relPath === SERVE_EXPLAIN_REL && /\b(?:SIGINT|SIGTERM)\b/.test(raw)) {
         issues.push({
           file: spec.path,
           line: line.lineNo,
           rule: "help.duplicate-signals",
           message: "do not duplicate ssot serve --help signal/exit-code details in serve-and-explain.md",
+        });
+      }
+
+      if (spec.root === "skills" && !ENGLISH_CJK_EXEMPT_RELS.has(spec.relPath) && /\p{Script=Han}/u.test(raw)) {
+        issues.push({
+          file: spec.path,
+          line: line.lineNo,
+          rule: "lang.cjk-leak",
+          message: `unexpected CJK text in English skill manual: ${trimmed.slice(0, 80)}`,
         });
       }
 
@@ -1604,7 +1665,7 @@ function checkManuals(
       while ((ataMatch = ATA_TOKEN_RE.exec(raw)) !== null) {
         const fullToken = ataMatch[0];
         const prefix = ataMatch[1] ?? "";
-        const targetSpec = REGISTRY_BY_PREFIX.get(prefix);
+        const targetSpec = REGISTRY_BY_ROOT_PREFIX.get(`${spec.root}:${prefix}`);
         if (!targetSpec) {
           issues.push({
             file: spec.path,
@@ -1617,7 +1678,7 @@ function checkManuals(
         if (targetSpec.wave > maxWave && !scopePaths.has(targetSpec.path)) {
           continue;
         }
-        const targetHeadings = definedHeadingsByPrefix.get(prefix);
+        const targetHeadings = definedHeadingsByRootPrefix.get(`${spec.root}:${prefix}`);
         if (targetHeadings && !targetHeadings.has(fullToken)) {
           issues.push({
             file: spec.path,
@@ -1726,7 +1787,7 @@ function checkManuals(
           });
         }
       }
-      if (spec.path === PRESENT_CARD_PATH) {
+      if (spec.relPath === PRESENT_CARD_REL) {
         checksRun++;
         const writeVal = interfaceRowValues.get("Write") ?? "";
         const writeMatch = writeVal.match(FORMAL_CARRIER_WRITE_RE);
@@ -1787,7 +1848,7 @@ function checkManuals(
       }
     }
 
-    if (spec.path === REVIEWER_AGENT_PATH) {
+    if (spec.relPath === REVIEWER_AGENT_REL) {
       checksRun++;
       for (const tag of SEVERITY_TAGS) {
         if (!foundSeverities.has(tag)) {
@@ -1801,7 +1862,7 @@ function checkManuals(
       }
     }
 
-    if (spec.path === "skills/ssot/references/cli-reference.md") {
+    if (spec.relPath === "ssot/references/cli-reference.md") {
       for (const ruleId of Object.keys(RULES)) {
         checksRun++;
         if (!content.includes(ruleId)) {
@@ -1815,7 +1876,7 @@ function checkManuals(
       }
     }
 
-    if (spec.path === ORCHESTRATION_PATH) {
+    if (spec.relPath === ORCHESTRATION_REL) {
       for (const cmd of CLI_COMMANDS) {
         checksRun++;
         const re = new RegExp(`\\bssot\\s+${cmd}\\b`);
@@ -1824,24 +1885,25 @@ function checkManuals(
             file: spec.path,
             line: 1,
             rule: "ffi.cli-command-core",
-            message: `CLI command "ssot ${cmd}" missing in ${ORCHESTRATION_PATH}`,
+            message: `CLI command "ssot ${cmd}" missing in ${spec.path}`,
           });
         }
       }
-      for (const dirName of diskSkillDirs) {
+      const rootDiskDirs = diskSkillDirsByRoot.get(spec.root) ?? [];
+      for (const dirName of rootDiskDirs) {
         checksRun++;
         if (!content.includes(dirName)) {
           issues.push({
             file: spec.path,
             line: 1,
             rule: "ffi.skill-indexed",
-            message: `skill directory "${dirName}" not mentioned in ${ORCHESTRATION_PATH}`,
+            message: `skill directory "${dirName}" not mentioned in ${spec.path}`,
           });
         }
       }
     }
 
-    if (LOWER_CARDS.has(spec.path)) {
+    if (LOWER_CARD_RELS.has(spec.relPath)) {
       for (const row of ["Input", "Read", "Run", "Output"] as const) {
         checksRun++;
         const cellVal = interfaceRowValues.get(row) ?? "";
@@ -1856,7 +1918,7 @@ function checkManuals(
       }
     }
 
-    if (spec.path === "skills/ssot-write-level/SKILL.md" || spec.path === "skills/ssot-write-deploy/SKILL.md") {
+    if (spec.relPath === "ssot-write-level/SKILL.md" || spec.relPath === "ssot-write-deploy/SKILL.md") {
       checksRun++;
       if (!(interfaceRowValues.get("Run") ?? "").includes("ssot render")) {
         issues.push({
@@ -1868,7 +1930,7 @@ function checkManuals(
       }
     }
 
-    if (spec.path === "skills/ssot-verify-structure/SKILL.md") {
+    if (spec.relPath === "ssot-verify-structure/SKILL.md") {
       checksRun++;
       const runVal = (interfaceRowValues.get("Run") ?? "").trim();
       const isNoRun = runVal === "无" || /^(?:none|无)(?:[（(].*[)）])?$/i.test(runVal);
@@ -1970,7 +2032,9 @@ async function verifyNegativeCliCases(): Promise<number> {
         cpSync(join(REPO_ROOT, facadePath), join(tmpRoot, facadePath));
       }
     }
-    cpSync(join(REPO_ROOT, "skills"), join(tmpRoot, "skills"), { recursive: true });
+    for (const root of SKILL_ROOTS) {
+      cpSync(join(REPO_ROOT, root), join(tmpRoot, root), { recursive: true });
+    }
 
     const restoreFromRepo = (relPath: string) => {
       cpSync(join(REPO_ROOT, relPath), join(tmpRoot, relPath));
@@ -2017,18 +2081,28 @@ async function verifyNegativeCliCases(): Promise<number> {
           const raw = readFileSync(p, "utf8");
           const mutated = /^### VDM-\d+\.\d+\s+/m.test(raw)
             ? raw.replace(/^### VDM-\d+\.\d+\s+/m, "### ")
-            : `${raw}\n### 未编号小节\n`;
+            : `${raw}\n### Unnumbered subsection\n`;
           writeFileSync(p, mutated);
         },
         restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
       },
       {
-        label: "Arabic numeral legacy section ref",
-        args: ["--files", "skills/ssot-align/SKILL.md"],
+        label: "Arabic numeral legacy section ref (skills-zh)",
+        args: ["--files", "skills-zh/ssot-align/SKILL.md"],
         expect: { kind: "fail", rule: "xref.legacy" },
         mutate: (root) => {
-          const p = join(root, "skills/ssot-align/SKILL.md");
+          const p = join(root, "skills-zh/ssot-align/SKILL.md");
           writeFileSync(p, `${readFileSync(p, "utf8")}\n补充见第 3 节与「评审」列。\n`);
+        },
+        restore: () => restoreFromRepo("skills-zh/ssot-align/SKILL.md"),
+      },
+      {
+        label: "unexpected CJK leak in English skill manual",
+        args: ["--files", "skills/ssot-align/SKILL.md"],
+        expect: { kind: "fail", rule: "lang.cjk-leak" },
+        mutate: (root) => {
+          const p = join(root, "skills/ssot-align/SKILL.md");
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n意外残留中文。\n`);
         },
         restore: () => restoreFromRepo("skills/ssot-align/SKILL.md"),
       },
@@ -2038,7 +2112,7 @@ async function verifyNegativeCliCases(): Promise<number> {
         expect: { kind: "fail", rule: "ergo.alert-placement" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-c4/SKILL.md");
-          writeFileSync(p, `${readFileSync(p, "utf8")}\n- 执行补充动作。\n\n> [!CAUTION]\n> 后置警示测试。\n`);
+          writeFileSync(p, `${readFileSync(p, "utf8")}\n- Perform an extra action.\n\n> [!CAUTION]\n> Trailing alert test.\n`);
         },
         restore: () => restoreFromRepo("skills/ssot-c4/SKILL.md"),
       },
@@ -2048,7 +2122,7 @@ async function verifyNegativeCliCases(): Promise<number> {
         expect: { kind: "fail", rule: "ergo.path-budget" },
         mutate: (root) => {
           const p = join(root, skillPath("ssot"));
-          writeFileSync(p, `${readFileSync(p, "utf8")}${"\n- 复述前文已经写过的规则。".repeat(200)}\n`);
+          writeFileSync(p, `${readFileSync(p, "utf8")}${"\n- Repeat a rule already stated earlier in the reading path.".repeat(220)}\n`);
         },
         restore: () => restoreFromRepo(skillPath("ssot")),
       },
@@ -2058,29 +2132,29 @@ async function verifyNegativeCliCases(): Promise<number> {
         expect: { kind: "fail", rule: "term.banned" },
         mutate: (root) => {
           const p = join(root, SERVE_EXPLAIN_PATH);
-          writeFileSync(p, `${readFileSync(p, "utf8")}\n收到 SIGTERM 删除 ssot-site-* 目录。\n`);
+          writeFileSync(p, `${readFileSync(p, "utf8")}\nOn SIGTERM delete ssot-site-* directories.\n`);
         },
         restore: () => restoreFromRepo(SERVE_EXPLAIN_PATH),
       },
       {
-        label: "bare 盒子 in example/README.md",
-        args: ["--files", EXAMPLE_README_PATH],
+        label: "bare 盒子 in skills-zh example/README.md",
+        args: ["--files", `skills-zh/${EXAMPLE_README_REL}`],
         expect: { kind: "fail", rule: "term.banned" },
         mutate: (root) => {
-          const p = join(root, EXAMPLE_README_PATH);
+          const p = join(root, `skills-zh/${EXAMPLE_README_REL}`);
           writeFileSync(p, `${readFileSync(p, "utf8")}\n两个盒子各自独立。\n`);
         },
-        restore: () => restoreFromRepo(EXAMPLE_README_PATH),
+        restore: () => restoreFromRepo(`skills-zh/${EXAMPLE_README_REL}`),
       },
       {
-        label: "pseudo-translation banned (口吃不变 / 反馈线)",
-        args: ["--files", "skills/ssot-vdm/SKILL.md"],
+        label: "pseudo-translation banned (口吃不变 / 反馈线) in skills-zh",
+        args: ["--files", "skills-zh/ssot-vdm/SKILL.md"],
         expect: { kind: "fail", rule: "term.pseudo-translation" },
         mutate: (root) => {
-          const p = join(root, "skills/ssot-vdm/SKILL.md");
+          const p = join(root, "skills-zh/ssot-vdm/SKILL.md");
           writeFileSync(p, `${readFileSync(p, "utf8")}\n保持口吃不变并更新反馈线。\n`);
         },
-        restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
+        restore: () => restoreFromRepo("skills-zh/ssot-vdm/SKILL.md"),
       },
       {
         label: "category-theory symbol outside rationale",
@@ -2088,7 +2162,7 @@ async function verifyNegativeCliCases(): Promise<number> {
         expect: { kind: "fail", rule: "term.category-theory" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-vdm/SKILL.md");
-          writeFileSync(p, `${readFileSync(p, "utf8")}\n基于 Span(Graph) 组织模块。\n`);
+          writeFileSync(p, `${readFileSync(p, "utf8")}\nOrganize modules via Span(Graph).\n`);
         },
         restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
       },
@@ -2145,17 +2219,30 @@ async function verifyNegativeCliCases(): Promise<number> {
         restore: () => restoreFromRepo("README.md"),
       },
       {
-        label: "exact English formal terms pass without false positive",
+        label: "exact English formal terms pass without false positive (skills)",
         args: ["--files", "skills/ssot-vdm/SKILL.md"],
         expect: { kind: "pass" },
         mutate: (root) => {
           const p = join(root, "skills/ssot-vdm/SKILL.md");
           writeFileSync(
             p,
-            `${readFileSync(p, "utf8")}\n按 Fudge Factor、precisification、stuttering invariance、on-demand lowering、Call variant 与 vacuous pass 核对。\n`,
+            `${readFileSync(p, "utf8")}\nCheck Fudge Factor, precisification, stuttering invariance, on-demand lowering, Call variant, and vacuous pass.\n`,
           );
         },
         restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
+      },
+      {
+        label: "exact English formal terms pass without false positive (skills-zh)",
+        args: ["--files", "skills-zh/ssot-vdm/SKILL.md"],
+        expect: { kind: "pass" },
+        mutate: (root) => {
+          const p = join(root, "skills-zh/ssot-vdm/SKILL.md");
+          writeFileSync(
+            p,
+            `${readFileSync(p, "utf8")}\n按 Fudge Factor、precisification、stuttering invariance、on-demand lowering、Call variant 与 vacuous pass 核对。\n`,
+          );
+        },
+        restore: () => restoreFromRepo("skills-zh/ssot-vdm/SKILL.md"),
       },
       {
         label: "clean full check passes without arguments",

@@ -5,13 +5,14 @@
 ## SETUP-1 前置依赖
 
 - **受支持的平台**：macOS arm64（macOS 11 起）、Linux x64 与 Linux arm64。`ssot` 与配套程序都是预编译的，运行时不需要 Bun、Node 或 Java。
+- **双语 skill 与 locale 自动识别**：SSoT 提供英文（`skills/`）与中文（`skills-zh/`）两套 skill——英文 skill 更适合产出英文规格与产物，中文 skill 更适合产出中文规格与产物。安装程序与默认 `--lang` 按系统 locale 自动选择（`zh*` 装 `skills-zh/` 并默认 `--lang zh`，其余装 `skills/` 并默认 `--lang en`）；可用 `SSOT_LANG=zh|en` 显式覆盖，或用 `SSOT_SKILLS_SOURCE` 指定本地 skill 目录。
 - **Linux 的系统库与中文字体**（Linux 必选）：渲染程序用到 `libfontconfig` 与 `libfreetype`，缺少时 `ssot` 不能运行它；导出图的中文需要 Noto Sans CJK 一类的字体。Debian 与 Ubuntu 运行 `apt install libfontconfig1 libfreetype6 fonts-noto-cjk`。macOS 自带所需字体，无需安装。
 - **Artideck**（`ssot serve` 必需，`adeck` 在 PATH 上）：`ssot serve` 的交互工作台依赖 Artideck，主会话执行 SSoT 任务期间独占常驻运行（ORCH-4、SERVE-1）。`setup` 不自动安装它，仅在缺失时提示，其余命令不受影响；按 <https://artideck.dev> 说明安装即可，运行时与本机共用服务由 Artideck 自行管理。
   - 若需要页面评论唤醒主会话，须在安装 Artideck 时一并装上对应 agent 集成，`ssot serve` 会使用 `~/.artideck/hook/` 下的钩子程序为会话登记。
 
 ## SETUP-2 安装位置与更新
 
-全局 skill 从本仓库同步，预编译程序从本仓库的 GitHub Releases 下载，Quint 求值器从 Quint 发布页下载。它们写入以下位置：
+全局 skill 按 locale 从本仓库同步（`skills-zh/` 或 `skills/`），预编译程序从本仓库的 GitHub Releases 下载，Quint 求值器从 Quint 发布页下载。它们写入以下位置：
 
 | 内容 | 安装位置 |
 |---|---|

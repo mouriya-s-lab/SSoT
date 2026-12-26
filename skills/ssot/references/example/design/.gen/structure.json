@@ -1,0 +1,271 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "buyer",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.inventory",
+      "kind": "container",
+      "parent": "checkout",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "checkout_inventory"
+      }
+    },
+    {
+      "fqn": "checkout.ledger",
+      "kind": "store",
+      "parent": "checkout",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "checkout_ledger"
+      }
+    },
+    {
+      "fqn": "checkout.service",
+      "kind": "container",
+      "parent": "checkout",
+      "children": [
+        "checkout.service.api",
+        "checkout.service.cancellation",
+        "checkout.service.fulfillment",
+        "checkout.service.notifier",
+        "checkout.service.pricing"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.api",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.cancellation",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Order lifecycle",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.fulfillment",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Order lifecycle",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.notifier",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "checkout.service.pricing",
+      "kind": "component",
+      "parent": "checkout.service",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "gateway",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "buyer",
+      "target": "checkout",
+      "title": "Places, cancels, and queries orders"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.ledger",
+      "title": "Queries order status"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.service",
+      "title": "Submits order and cancellation requests"
+    },
+    {
+      "source": "buyer",
+      "target": "checkout.service.api",
+      "title": "Submits order and cancellation requests"
+    },
+    {
+      "source": "checkout",
+      "target": "gateway",
+      "title": "Captures payment"
+    },
+    {
+      "source": "checkout.service",
+      "target": "checkout.inventory",
+      "title": "Reserves, commits, and releases stock"
+    },
+    {
+      "source": "checkout.service",
+      "target": "checkout.ledger",
+      "title": "Reads and writes order and settlement facts"
+    },
+    {
+      "source": "checkout.service",
+      "target": "gateway",
+      "title": "Captures payment"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.ledger",
+      "title": "Registers new order"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.cancellation",
+      "title": "Forwards cancellation request"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.fulfillment",
+      "title": "Dispatches order for fulfillment"
+    },
+    {
+      "source": "checkout.service.api",
+      "target": "checkout.service.pricing",
+      "title": "Calculates order totals"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.inventory",
+      "title": "Releases item stock"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.ledger",
+      "title": "Records cancellation outcome"
+    },
+    {
+      "source": "checkout.service.cancellation",
+      "target": "checkout.service.notifier",
+      "title": "Notifies order cancellation"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.inventory",
+      "title": "Reserves and commits stock"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.ledger",
+      "title": "Registers items and records fulfillment"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "checkout.service.notifier",
+      "title": "Notifies order fulfillment"
+    },
+    {
+      "source": "checkout.service.fulfillment",
+      "target": "gateway",
+      "title": "Captures payment"
+    }
+  ],
+  "views": [
+    {
+      "id": "checkoutView",
+      "of": "checkout",
+      "nodes": [
+        "buyer",
+        "checkout",
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service",
+        "gateway"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "buyer",
+        "checkout",
+        "gateway"
+      ]
+    },
+    {
+      "id": "serviceView",
+      "of": "checkout.service",
+      "nodes": [
+        "buyer",
+        "checkout.inventory",
+        "checkout.ledger",
+        "checkout.service",
+        "checkout.service.api",
+        "checkout.service.cancellation",
+        "checkout.service.fulfillment",
+        "checkout.service.notifier",
+        "checkout.service.pricing",
+        "gateway"
+      ]
+    }
+  ]
+}

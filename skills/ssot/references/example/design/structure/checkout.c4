@@ -1,0 +1,137 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  buyer = actor 'Buyer' {
+    description 'Submits orders, requests cancellations, and queries order status'
+  }
+
+  checkout = system 'checkout' {
+    description 'Order-processing system coordinating fulfillment, inventory holds, payment capture, and cancellation'
+
+    service = container 'Order Service' {
+      technology 'Service process'
+      description 'Accepts buyer requests and drives order fulfillment and cancellation'
+
+      api = component 'API' {
+        description 'Single entry point validating buyer order and cancellation requests'
+        metadata {
+          group 'Request entry'
+        }
+      }
+      pricing = component 'Pricing' {
+        description 'Computes item totals, discounts, and taxes'
+        metadata {
+          group 'Request entry'
+        }
+      }
+      fulfillment = component 'Fulfillment' {
+        description 'Drives each order item through stock reservation, payment capture, and settlement'
+        metadata {
+          group 'Order lifecycle'
+        }
+      }
+      cancellation = component 'Cancellation' {
+        description 'Cancels unfinished orders, releases held inventory, and records cancellation outcomes'
+        metadata {
+          group 'Order lifecycle'
+        }
+      }
+      notifier = component 'Notifier' {
+        description 'Summarizes settlement results and sends buyer notifications'
+      }
+    }
+
+    ledger = store 'Ledger' {
+      #contract
+      technology 'Transactional database'
+      description 'Single authoritative store for orders, order items, and settlement outcomes'
+    }
+
+    inventory = container 'Inventory' {
+      #contract
+      technology 'Warehouse stock service'
+      description 'Manages warehouse stock holds, deductions, and releases'
+    }
+  }
+
+  gateway = system 'Payment Gateway' {
+    #external
+    description 'External payment processor executing payment captures'
+  }
+
+  buyer -> checkout 'Places, cancels, and queries orders'
+  checkout -> gateway 'Captures payment'
+
+  buyer -> checkout.service 'Submits order and cancellation requests'
+  buyer -> checkout.ledger 'Queries order status'
+  checkout.service -> checkout.ledger 'Reads and writes order and settlement facts'
+  checkout.service -> checkout.inventory 'Reserves, commits, and releases stock'
+  checkout.service -> gateway 'Captures payment'
+
+  buyer -> checkout.service.api 'Submits order and cancellation requests'
+  checkout.service.api -> checkout.service.pricing 'Calculates order totals'
+  checkout.service.api -> checkout.service.fulfillment 'Dispatches order for fulfillment'
+  checkout.service.api -> checkout.service.cancellation 'Forwards cancellation request'
+  checkout.service.api -> checkout.ledger 'Registers new order'
+  checkout.service.fulfillment -> checkout.ledger 'Registers items and records fulfillment'
+  checkout.service.fulfillment -> checkout.inventory 'Reserves and commits stock'
+  checkout.service.fulfillment -> gateway 'Captures payment'
+  checkout.service.fulfillment -> checkout.service.notifier 'Notifies order fulfillment'
+  checkout.service.cancellation -> checkout.inventory 'Releases item stock'
+  checkout.service.cancellation -> checkout.ledger 'Records cancellation outcome'
+  checkout.service.cancellation -> checkout.service.notifier 'Notifies order cancellation'
+}
+
+deployment {
+  host coreNet 'Core VPC' {
+    description 'Core private network hosting Order Service and the Ledger database'
+    instanceOf checkout.service
+    instanceOf checkout.ledger
+  }
+  host partnerNet 'Partner & warehouse network' {
+    #untrusted
+    description 'Partner network hosting Inventory and Payment Gateway across a separate trust boundary'
+    instanceOf checkout.inventory
+    instanceOf gateway
+  }
+}
+
+views {
+  view index {
+    title 'checkout System Context'
+    description 'Who checkout serves and which external systems it calls'
+    include *
+  }
+
+  view checkoutView of checkout {
+    title 'checkout Containers'
+    description 'Runtime units composing checkout and how they call one another and external systems'
+    include *
+  }
+
+  view serviceView of checkout.service {
+    title 'Order Service Components'
+    description 'Internal components of Order Service and how they interact with containers and external systems'
+    include *
+  }
+
+  deployment view deployed {
+    title 'checkout Deployment'
+    description 'Which network hosts run checkout containers and where trust boundaries fall'
+    include coreNet.**
+    include partnerNet.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

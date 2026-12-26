@@ -5,13 +5,13 @@ description: "SSoT 核心操作手册（必读）：双向隔离红线、top-dow
 
 # SSoT 核心操作手册
 
-本手册的规则对写作、评审、勘探与呈现全部有效，配套手册不再重复。主会话接着读 [orchestration.md](references/orchestration.md)（路由、派发、预览）；子代理与切片执行者接着读任务指定的载体手册与工卡。
+本手册对写作、评审、勘探与呈现全部有效，配套手册不重复。主会话接读 [orchestration.md](references/orchestration.md)；子代理接读载体手册与工卡。双语：`skills/` 产英文更佳，`skills-zh/` 产中文更佳；安装与默认 `--lang` 按 locale 自动选（`SETUP-1`）。
 
 ## SSOT-0 安全红线与双向隔离边界
 
 > [!WARNING]
-> 1. **入站隔离（Inbound Firewall）**：主会话、形式写作与评审只读设计目录、用户原文批注、本 skill 树、`ssot:hotspot` 与 `ssot:reader` 报告；严禁直读业务代码、测试、配置、旧文档、git 提交历史与实现 diff 或 issue 堆栈（代码/旧文档归 `ssot:reader`，热点/issue 归 `ssot:hotspot`）。
-> 2. **出站隔离（Outbound Firewall）**：`<design>/explain/**` 与 `<design>/diff/**` 只由 `ssot:presenter` 经 CLI 写入，其他人严禁手写；形式载体与注释保持精确英文原词，不写面向外行的中文导读。`ssot serve` 由主会话独占，子代理严禁启停。
+> 1. **入站隔离**：主会话、写作与评审只读设计目录、用户原文批注、本 skill 树、`ssot:hotspot` 与 `ssot:reader` 报告；严禁直读代码、测试、配置、旧文档、git 历史、实现 diff 或 issue 堆栈（代码/旧文档归 `ssot:reader`，热点/issue 归 `ssot:hotspot`）。
+> 2. **出站隔离**：`<design>/explain/**` 与 `<design>/diff/**` 仅由 `ssot:presenter` 经 CLI 写，禁手写；形式载体与注释用精确英文原词，不写外行中文导读。`ssot serve` 由主会话独占，子代理禁启停。
 > 3. **无过程状态**：不保存“已确认/已评审/已判断”记录；画板评论不进设计目录。
 > 4. **git 保护**：设计须在 git 工作树内，每改即 `git commit`；否则 `ssot` 拒跑，获用户授权后方可 `git init`。
 > 5. **只动本切片**：只写工卡 `Write` 栏列出的文件；工作树中他人未提交的改动一律保留。

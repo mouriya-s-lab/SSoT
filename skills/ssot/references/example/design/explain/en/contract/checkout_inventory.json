@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "checkout_inventory",
+  "items": {
+    "field:held": {
+      "version": "sha256:1df10f011311a87d",
+      "title": "Active Stock Holds",
+      "description": "Mapping from each currently active, uncommitted hold ID to the order item it reserves stock for (REQ-5)."
+    },
+    "field:released": {
+      "version": "sha256:18b4d9ee1141614d",
+      "title": "Closed-Window Items",
+      "description": "Order items whose stock has been released or deducted and that no longer accept new reservation holds (REQ-6, REQ-7)."
+    },
+    "inv:state": {
+      "version": "sha256:2862ba9eb1e41fa6",
+      "title": "Closed-Window Mutual Exclusion Rule",
+      "description": "No order item whose reservation window is closed may retain any active stock hold (REQ-6, REQ-10)."
+    },
+    "module": {
+      "version": "sha256:b91670293d0b9102",
+      "title": "Warehouse Inventory Rules",
+      "summary": "Manages per-item stock holds, confirmed stock deductions, and stock releases, guaranteeing that any item whose reservation window has closed rejects all subsequent hold requests (REQ-5, REQ-6, REQ-7)."
+    },
+    "op:commitHold": {
+      "version": "sha256:f6e3494546655245",
+      "title": "Confirm Stock Deduction",
+      "description": "Consumes an active stock hold for the order item, finalizing the stock deduction and closing the item's reservation window (REQ-5, REQ-7)."
+    },
+    "op:release": {
+      "version": "sha256:bca7da2f416c104c",
+      "title": "Release Item Stock",
+      "description": "Closes the order item's reservation window and clears all uncommitted stock holds for that item; calling it again for the same item produces the same result (REQ-5, REQ-6)."
+    },
+    "op:reserve": {
+      "version": "sha256:b76132b9c934f7e9",
+      "title": "Request Stock Hold",
+      "description": "Requests a new stock hold for an order item (REQ-5, REQ-6): if the item's reservation window is already closed, the warehouse always returns Hold Rejected; otherwise it may accept and register the hold, or return Hold Rejected if stock is unavailable."
+    },
+    "state:Reservations": {
+      "version": "sha256:f7ffb0950b1ab291",
+      "title": "Inventory Hold Register",
+      "description": "Tracks which order items have closed their reservation window and which active, uncommitted stock holds belong to each item."
+    },
+    "type:HoldId": {
+      "version": "sha256:ccbd763fac1e78ea",
+      "title": "Hold ID",
+      "description": "Unique business identifier for a single stock reservation request."
+    },
+    "type:Rejected": {
+      "version": "sha256:fd49314ec11277ce",
+      "title": "Hold Rejected Result",
+      "description": "Outcome returned when the warehouse declines a stock reservation request.",
+      "quotes": {
+        "Rejected": "Hold Rejected"
+      }
+    }
+  }
+}

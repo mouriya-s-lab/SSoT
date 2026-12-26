@@ -47,7 +47,7 @@ Unlike prose wikis or standalone diagramming tools, every diagram, business rule
   - Must preserve hash routing (`#/<diagramId>`) for Artideck's per-route comment scoping, deterministic `#node-*` / `#edge-*` anchor selectors for element-level comments, and control-based state restoration across Artideck live reloads.
   - Must avoid overlapping Artideck's floating bottom-center comment bar on both spatial canvases and scrollable HTML sheets.
   - Must keep C4 logical and deployment spatial views cleanly renderable to static PNGs via `ssot render` and exportable as vector SVGs from `ssot serve`, and keep all 11 reader-facing views/sheets free of nested iframes inside Artideck.
-- **Language:** Chinese-first UI copy and business translations for default reader surfaces, with full English support via `ssot serve --lang en`.
+- **Language:** Bilingual UI copy and business translations (`en` and `zh`), auto-detected from the system locale and overridable with `ssot serve --lang en|zh`.
 
 ## Evidence on Hand
 

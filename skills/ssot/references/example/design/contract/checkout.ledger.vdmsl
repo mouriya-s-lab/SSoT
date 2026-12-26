@@ -1,0 +1,61 @@
+-- @title: Checkout Ledger
+-- Authoritative store for orders, items, terminal outcomes, and cancel anchors.
+-- Precision stops at write-once settlement facts; product/amount/payment payloads remain opaque tokens.
+module checkout_ledger
+exports
+  types
+    OrderId; ItemId; struct Outcome; Trigger
+  operations
+    writeOrder : OrderId ==> ();
+    writeItem : OrderId ==> ItemId;
+    writeOutcome : ItemId * Outcome ==> ();
+    writeCancel : OrderId * Trigger ==> ()
+definitions
+types
+  OrderId = token;
+  ItemId = token;
+  -- Only settlement polarity is observable across the boundary.
+  Outcome = <Fulfilled> | <Cancelled>;
+  Trigger = token;
+
+state Records of
+  orders   : set of OrderId
+  items    : map ItemId to OrderId
+  outcomes : map ItemId to Outcome
+  cancels  : map OrderId to Trigger
+inv mk_Records(os, its, outs, cns) ==
+  rng its subset os and dom outs subset dom its and dom cns subset os
+init s == s = mk_Records({}, {|->}, {|->}, {|->})
+end
+
+operations
+  -- REQ-1: writeOrder registers each OrderId at most once.
+  writeOrder(o : OrderId)
+  ext wr orders
+  pre o not in set orders
+  post orders = orders~ union {o};
+
+  -- REQ-9, REQ-13: no new item once the order has a cancel anchor or any item recorded as <Cancelled>.
+  writeItem(o : OrderId) res : ItemId
+  ext rd orders, outcomes, cancels
+      wr items
+  pre o in set orders and o not in set dom cancels and
+      forall it in set dom outcomes & items(it) = o => outcomes(it) <> <Cancelled>
+  post res not in set dom items~ and items = items~ munion {res |-> o};
+
+  -- REQ-8: each ItemId records its terminal Outcome at most once.
+  writeOutcome(it : ItemId, out : Outcome)
+  ext rd items
+      wr outcomes
+  pre it in set dom items and it not in set dom outcomes
+  post outcomes = outcomes~ munion {it |-> out};
+
+  -- REQ-11: the cancel anchor is written at most once per OrderId, only after every item of that order has an Outcome.
+  writeCancel(o : OrderId, t : Trigger)
+  ext rd orders, items, outcomes
+      wr cancels
+  pre o in set orders and o not in set dom cancels and
+      forall it in set dom items & items(it) = o => it in set dom outcomes
+  post cancels = cancels~ munion {o |-> t};
+
+end checkout_ledger

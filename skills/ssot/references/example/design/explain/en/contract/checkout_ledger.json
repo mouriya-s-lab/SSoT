@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "checkout_ledger",
+  "items": {
+    "field:cancels": {
+      "version": "sha256:65a29d8b9a00f52b",
+      "title": "Completed Order Cancellations",
+      "description": "Record of orders that have completed full cancellation along with the reason that triggered cancellation (REQ-11)."
+    },
+    "field:items": {
+      "version": "sha256:dcb93399f58a7e1f",
+      "title": "Order Item Ownership Table",
+      "description": "Mapping from each registered order item ID to the order it belongs to (REQ-9)."
+    },
+    "field:orders": {
+      "version": "sha256:bfa253f688659f45",
+      "title": "Registered Orders",
+      "description": "Set of order IDs that have completed order registration (REQ-1)."
+    },
+    "field:outcomes": {
+      "version": "sha256:734715551899d336",
+      "title": "Final Item Outcomes",
+      "description": "Final settlement outcome recorded for each finished order item (Fulfilled or Cancelled, REQ-8)."
+    },
+    "inv:state": {
+      "version": "sha256:5a538584e8d29c23",
+      "title": "Ledger Referential Consistency Rule",
+      "description": "Every registered order item and every completed order cancellation must belong to a registered order, and every recorded item settlement outcome must belong to a registered order item."
+    },
+    "module": {
+      "version": "sha256:5c3b0b3081bf7c7d",
+      "title": "Order Ledger Rules",
+      "summary": "Centrally records submitted orders, order-item ownership, immutable final item settlement outcomes, and order-level cancellation completion markers (REQ-1, REQ-8, REQ-9, REQ-11)."
+    },
+    "op:writeCancel": {
+      "version": "sha256:374996c548bba158",
+      "title": "Record Order Cancellation Marker",
+      "description": "Records the one-time order cancellation completion marker and reason only after every registered item of that order has a recorded final outcome (REQ-11)."
+    },
+    "op:writeItem": {
+      "version": "sha256:bd2eff0280ef6078",
+      "title": "Register Order Item",
+      "description": "Allocates and records a new item ID for a registered order that has not been cancelled and has no item already recorded as Cancelled (REQ-9, REQ-13)."
+    },
+    "op:writeOrder": {
+      "version": "sha256:c85dec9e97c71331",
+      "title": "Register New Order",
+      "description": "Records a previously unregistered order ID in the ledger (REQ-1)."
+    },
+    "op:writeOutcome": {
+      "version": "sha256:05e6776528d3fa2f",
+      "title": "Record Item Settlement Outcome",
+      "description": "Records the final settlement outcome (Fulfilled or Cancelled) for a registered, unsettled item at most once per item (REQ-8)."
+    },
+    "state:Records": {
+      "version": "sha256:3dd46cc93760b48c",
+      "title": "Order Ledger Records",
+      "description": "Durably stores registered orders, item-to-order ownership, final settlement outcomes per item, and order cancellation completion markers."
+    },
+    "type:ItemId": {
+      "version": "sha256:e0e45ed38fdbc736",
+      "title": "Order Item ID",
+      "description": "Unique business identifier for an individual fulfillment item within an order (REQ-9)."
+    },
+    "type:OrderId": {
+      "version": "sha256:c54bfe3972b65112",
+      "title": "Order ID",
+      "description": "Unique business identifier for a buyer's order (REQ-1)."
+    },
+    "type:Outcome": {
+      "version": "sha256:fcb372280a6d2811",
+      "title": "Item Settlement Outcome",
+      "description": "Final, immutable result recorded once an order item finishes fulfillment or cancellation (REQ-8).",
+      "quotes": {
+        "Fulfilled": "Fulfilled",
+        "Cancelled": "Cancelled"
+      }
+    },
+    "type:Trigger": {
+      "version": "sha256:5d40635b8a2e108c",
+      "title": "Cancellation Reason",
+      "description": "Business reason that initiated order cancellation, such as buyer request, out-of-stock rejection, or service restart takeover (REQ-11, REQ-12)."
+    }
+  }
+}

@@ -120,11 +120,13 @@ describe("program benchmark parsers", () => {
     expect(stats.sampleCount).toBe(5);
   });
 
-  test("parses macOS sample top-of-stack hotspots", () => {
+  test("parses macOS sample top-of-stack active CPU hotspots and filters idle waits", () => {
     const sampleReport = `
 Call graph:
     100 Thread_1
 Sort by top of stack, same collapsed (when >= 5):
+        __psynch_cvwait  (in libsystem_kernel.dylib)        5000
+        kevent  (in libsystem_kernel.dylib)        3000
         mach_absolute_time  (in libsystem_kernel.dylib)        150
         gc_mark_loop  (in ssot)        50
 

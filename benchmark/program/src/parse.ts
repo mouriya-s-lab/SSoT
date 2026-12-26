@@ -443,33 +443,17 @@ export function computeMemoryStats(
   fallbackPeakBytes: number,
 ): MemoryStats {
   const fallbackMB = Number((fallbackPeakBytes / 2 ** 20).toFixed(1));
-  if (points.length === 0) {
+  if (points.length <= 1) {
     return {
       avgMB: fallbackMB,
-      peakMB: fallbackMB,
-      endMB: fallbackMB,
+      peakMB: points.length === 1 ? Math.max(Number((points[0]!.rssKB / 1024).toFixed(1)), fallbackMB) : fallbackMB,
+      endMB: points.length === 1 ? Number((points[0]!.rssKB / 1024).toFixed(1)) : fallbackMB,
       releasedMB: 0,
       releaseRatioPct: 0,
       releaseDurationMs: 0,
       releaseRateMBs: null,
       maxDropRateMBs: null,
-      sampleCount: 0,
-    };
-  }
-
-  if (points.length === 1) {
-    const sampleMB = Number((points[0]!.rssKB / 1024).toFixed(1));
-    const peakMB = Math.max(sampleMB, fallbackMB);
-    return {
-      avgMB: sampleMB,
-      peakMB,
-      endMB: sampleMB,
-      releasedMB: 0,
-      releaseRatioPct: 0,
-      releaseDurationMs: 0,
-      releaseRateMBs: null,
-      maxDropRateMBs: null,
-      sampleCount: 1,
+      sampleCount: points.length,
     };
   }
 
@@ -556,6 +540,22 @@ export function computeMemoryStats(
   };
 }
 
+const IDLE_WAIT_SYMBOLS = new Set([
+  "__psynch_cvwait",
+  "__ulock_wait",
+  "__ulock_wait2",
+  "kevent",
+  "kevent64",
+  "mach_msg2_trap",
+  "mach_msg_trap",
+  "semaphore_wait_trap",
+  "__workq_kernreturn",
+  "__select",
+  "poll",
+  "__semwait_signal",
+  "swtch_pri",
+]);
+
 export function parseMacSampleHotspots(report: string, limit: number = 10): readonly CpuHotspot[] {
   const marker = "Sort by top of stack, same collapsed";
   const idx = report.indexOf(marker);
@@ -567,8 +567,10 @@ export function parseMacSampleHotspots(report: string, limit: number = 10): read
     if (rawLine.trim() === "" || rawLine.startsWith("Binary Images:")) break;
     const match = /^\s+(.+?)\s+\(in ([^)]+)\)\s+(\d+)\s*$/.exec(rawLine);
     if (!match) continue;
+    const symbol = match[1]!.trim();
+    if (IDLE_WAIT_SYMBOLS.has(symbol)) continue;
     entries.push({
-      symbol: match[1]!.trim(),
+      symbol,
       library: match[2]!.trim(),
       samples: Number(match[3]!),
     });

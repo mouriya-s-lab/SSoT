@@ -952,7 +952,9 @@ function isRosetta(): boolean {
 const currentLoad = (): readonly number[] => loadavg().map((v) => Number(v.toFixed(2)));
 
 function formatRelease(mem: MemoryStats): string {
-  if (mem.releasedMB <= 0) return "0 MB";
+  if (mem.releasedMB <= 0) {
+    return mem.maxDropRateMBs !== null ? `0 MB（过程瞬时 ${mem.maxDropRateMBs} MB/s）` : "0 MB";
+  }
   const sustained = mem.releaseRateMBs !== null ? `${mem.releaseRateMBs} MB/s` : "—";
   const burst = mem.maxDropRateMBs !== null ? ` / 瞬时 ${mem.maxDropRateMBs} MB/s` : "";
   return `${mem.releasedMB} MB (${mem.releaseRatioPct}%, ${sustained}${burst})`;

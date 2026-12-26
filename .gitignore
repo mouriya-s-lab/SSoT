@@ -8,3 +8,7 @@ skills/ssot/scripts/generated/
 .github/skills/
 .impeccable/
 .artideck/
+benchmark/ai/.cache/
+benchmark/ai/runs/
+benchmark/program/.cache/
+benchmark/program/runs/

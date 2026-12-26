@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - skills/ssot/native/**
+      - native/**
       - .github/workflows/native.yml
   workflow_dispatch:
 
@@ -17,16 +17,13 @@ jobs:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: skills/ssot
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: rustup target add ${{ matrix.target }}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libfreetype-dev
-      - run: bun scripts/src/build-native.ts ${{ matrix.target }}
+      - run: bun cli/src/build-native.ts ${{ matrix.target }}
         env:
           XDG_DATA_HOME: ${{ runner.temp }}/data
       - uses: actions/upload-artifact@v4
@@ -48,7 +45,7 @@ jobs:
           merge-multiple: true
       - run: |
           tag=$(ls native)
-          bun skills/ssot/scripts/src/native-licences.ts > "native/$tag/THIRD-PARTY-LICENSES.txt"
+          bun cli/src/native-licences.ts > "native/$tag/THIRD-PARTY-LICENSES.txt"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" native/"$tag"/* --target "$GITHUB_SHA" --latest=false --title "$tag" --notes "ssot setup 下载的预编译渲染程序，按 GNU Affero General Public License v3.0 or later 分发。其中包含的 elk-layout 按其双许可中的 GPL-3.0-or-later 分支依 GPLv3 / AGPLv3 第 13 条组合分发，源代码见 https://github.com/openedges/elk-rs；全部第三方许可证见 THIRD-PARTY-LICENSES.txt。"
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low",
+  "batchId": "harness-sonnet56-20261225",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-0f7b7e1-d0d48114",
+    "capturedAt": "2026-12-25T18:02:45.445Z",
+    "repoCommit": "3201d5f998db811bb468a886e0b66371bb046bc3",
+    "skillsLastCommit": "0f7b7e1662209c80ef669b72689c39906bcf319b",
+    "repoSkillsTreeSha": "5f0330bda5d81ba94c49e154cd3ec8e3ec749d84",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-25T18:02:45.445Z",
+  "finishedAt": "2026-12-25T18:42:35.879Z",
+  "machine": {
+    "hostname": "cachyos-laptop-8u9i",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "autolith-sonnet-5-6-low",
+  "candidateLabel": "Claude Sonnet 5.6 (Low) @ autolith",
+  "harness": "autolith",
+  "modelId": "anthropic/claude-sonnet-5-6",
+  "effort": "low",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low",
+  "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design",
+  "artifactDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low",
+  "telemetry": {
+    "sessionId": "t3zZZKD",
+    "wallMs": 2204659,
+    "startupMs": 2088,
+    "turns": 174,
+    "toolCallsCount": 129,
+    "llmCalls": 174,
+    "httpErrors": 0,
+    "inputTokens": 696,
+    "outputTokens": 196012,
+    "cacheReadTokens": 17288629,
+    "cacheCreationTokens": 1908166,
+    "reasoningTokens": 0,
+    "costUsd": 8.460798,
+    "avgTtftMs": 3902,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 8
+  },
+  "gate": {
+    "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design",
+    "evaluatedAt": "2026-12-25T18:39:32.968Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 90,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "anyListed:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/anyListed/index.png",
+        "bytes": 213316
+      },
+      {
+        "id": "anyListed:imView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/anyListed/imView.png",
+        "bytes": 417178
+      },
+      {
+        "id": "anyListed:clientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/anyListed/clientView.png",
+        "bytes": 312191
+      },
+      {
+        "id": "anyListed:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/anyListed/homeserverView.png",
+        "bytes": 643470
+      },
+      {
+        "id": "anyListed:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/anyListed/deployed.png",
+        "bytes": 490124
+      },
+      {
+        "id": "ownerSigned:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/ownerSigned/index.png",
+        "bytes": 213316
+      },
+      {
+        "id": "ownerSigned:imView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/ownerSigned/imView.png",
+        "bytes": 417178
+      },
+      {
+        "id": "ownerSigned:clientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/ownerSigned/clientView.png",
+        "bytes": 312191
+      },
+      {
+        "id": "ownerSigned:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/ownerSigned/homeserverView.png",
+        "bytes": 643470
+      },
+      {
+        "id": "ownerSigned:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/ownerSigned/deployed.png",
+        "bytes": 490124
+      },
+      {
+        "id": "verifiedOnly:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/verifiedOnly/index.png",
+        "bytes": 213316
+      },
+      {
+        "id": "verifiedOnly:imView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/verifiedOnly/imView.png",
+        "bytes": 417178
+      },
+      {
+        "id": "verifiedOnly:clientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/verifiedOnly/clientView.png",
+        "bytes": 312191
+      },
+      {
+        "id": "verifiedOnly:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/verifiedOnly/homeserverView.png",
+        "bytes": 643470
+      },
+      {
+        "id": "verifiedOnly:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/renders/verifiedOnly/deployed.png",
+        "bytes": 490124
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 284,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 0,
+      "contractFiles": 7,
+      "behaviorFiles": 1,
+      "precisificationFiles": 3,
+      "explainFiles": 8,
+      "requirementsCount": 8,
+      "renderedPngCount": 15,
+      "gherkinFeatureCount": 18,
+      "gitCommitCount": 5
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] element im.client.crypto @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@anyListed.vdmsl:24:3, /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@ownerSigned.vdmsl:24:3 [precisifications: anyListed, ownerSigned]\n    PO #1 im_client_crypto`signedByOwner (TOTAL_FUNCTION): exhausted: 552 of 552 candidate inputs tried, 552 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] element im.client.crypto @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@anyListed.vdmsl:28:3, /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@ownerSigned.vdmsl:28:3 [precisifications: anyListed, ownerSigned]\n    PO #3 im_client_crypto`verifiedDevice (TOTAL_FUNCTION): exhausted: 12696 of 12696 candidate inputs tried, 12696 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] element im.client.crypto @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@anyListed.vdmsl:30:86, /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/ha\n... [truncated] ...\nnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@verifiedOnly.vdmsl:51:3 [precisifications: verifiedOnly]\n    im_client_crypto`shareRoomKey result union variants: Sharing_Sharedx0, Sharing_Withheldx0; uncovered: Sharing_Shared, Sharing_Withheld\ninfo [quint/replay.outcome] element im.client.crypto @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design/contract/im.client.crypto@verifiedOnly.vdmsl:57:3 [precisifications: verifiedOnly]\n    im_client_crypto`showMessage result union variants: Shown_Errorx0, Shown_Normalx0; uncovered: Shown_Error, Shown_Normal\ninfo QuickCheck: 65 POs; exhausted=28, notRun=4, proved=33 [precisifications: anyListed]\ninfo behavior federation_intake: simulated 100 trace(s) (6178ms) [all precisifications]\ninfo behavior federation_intake: witnesses witnessHandledAfterPostponed (directed, 26 states, 5270ms), witnessHandledAfterCrash (directed, 21 states, 5135ms), witnessHandledAfterRecordCrash (directed, 29 states, 7627ms), witnessDependentHandled (directed, 29 states, 5126ms) [all precisifications]\ninfo behavior federation_intake: replayed im_homeserver_ingest`acknowledgex1663, im_homeserver_roomState`settleJoinx223, im_homeserver_auth`judgex221, im_homeserver_roomState`recordx52, im_homeserver_roomState`isJoinedx50, im_homeserver_ingest`finishx23 [all precisifications]\ninfo behavior federation_intake: outcomes im_client_crypto`shareRoomKey: Sharing_Sharedx0, Sharing_Withheldx0 [all precisifications]\ninfo behavior federation_intake: outcomes im_client_crypto`showMessage: Shown_Errorx0, Shown_Normalx0 [all precisifications]\ninfo QuickCheck: 65 POs; exhausted=29, notRun=4, proved=32 [precisifications: ownerSigned]\ninfo QuickCheck: 63 POs; exhausted=27, notRun=4, proved=32 [precisifications: verifiedOnly]\n\nprecisification anyListed: PASS all: 0 error(s), 0 warning(s)\nprecisification ownerSigned: PASS all: 0 error(s), 0 warning(s)\nprecisification verifiedOnly: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: anyListed, ownerSigned, verifiedOnly): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification anyListed]\n{\n  \"designDir\": \"/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__autolith-sonnet-5-6-low/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 95,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 6,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"im_client_crypto\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:4ef5fc43a9f78858\",\n      \"storedVersion\": \"sha256:4ef5fc43a9f78858\",\n      \"location\": \"contract/im.client.crypto@anyListed.vdmsl:4\",\n      \"formalSnippet\": \"module im_client_crypto (field:identity, field:strict, field:verified, fn:signedByOwner, fn:verifiedDevice, inv:state, op:confirmIdentity, op:observeIdentity, op:setStrict, op:shareRoomKey, op:showMessage, state:Trust, type:Device, type:DeviceId, type:Identity, type:Sharing, type:Shown, type:UserId)\",\n      \"diagramId\": \"contract:im_client_crypto\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"im_client_crypto\",\n      \"key\": \"type:UserId\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:f23acfd0db94ae57\",\n      \"storedVe\n... [truncated] ...\nerRecordCrash = unfinished.exists(i => handled(i)) (maxSteps=30)\",\n      \"diagramId\": \"wiring:federation_intake\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"federation_intake\",\n      \"key\": \"target:witnessDependentHandled\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:f98e52a46b6436f4\",\n      \"storedVersion\": \"sha256:f98e52a46b6436f4\",\n      \"location\": \"behavior/federation_intake.qnt:169\",\n      \"formalSnippet\": \"val witnessDependentHandled = handled(\\\"message\\\") (maxSteps=30)\",\n      \"diagramId\": \"wiring:federation_intake\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"federation_intake\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:a853e2235a9b4349\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/federation_intake.qnt:1\",\n      \"formalSnippet\": \"gherkin federation_intake (module, participant:crashEnv, participant:gateway, participant:remote, participant:worker, var:epoch, var:postponed, var:interrupted, var:unfinished, var:staging, var:auth, var:room, var:taken, var:judged, var:recorded, action:authorize, action:checkJoin, action:completeJoin, action:crash, action:deliver, action:markHandled, action:storeVerdict, action:take, property:safety, property:handledWasJudged, property:handledWasRecorded, target:witnessHandledAfterPostponed, target:witnessHandledAfterCrash, target:witnessHandledAfterRecordCrash, target:witnessDependentHandled)\",\n      \"diagramId\": \"wiring:federation_intake\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "earlyFinishes": []
+}

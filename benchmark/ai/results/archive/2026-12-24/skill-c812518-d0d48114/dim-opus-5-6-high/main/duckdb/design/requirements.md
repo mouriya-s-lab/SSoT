@@ -1,0 +1,62 @@
+# DuckDB + DuckLake 需求
+
+- REQ-1 In-process analytical RDBMS monolith with local MVCC transactions, multi-version catalog, single-file checkpoint/WAL recovery, and optional attached lakehouse catalog/object storage.
+  - all: structure
+- REQ-2 What a transaction sees: everything before its exclusive bound, plus its own writes.
+  - all: theory, contract
+- REQ-3 Every commit before this bound is durable; it only ever advances. …… new snapshots are bounded below commits that are not yet durable
+  - all: contract, behavior
+- REQ-4 snapshots must not observe commits that are not yet durable, nor a newer catalog version
+  - "snapshots must not observe commits that are not yet durable": contract, behavior
+  - "nor a newer catalog version": theory
+- REQ-5 make the commit durable before acknowledging it
+  - all: contract, behavior
+- REQ-6 Prior to committing a transaction it writes the changes the transaction made to the database to the log, which can then be replayed upon startup in case the server crashes or is shut down.
+  - all: contract, behavior
+- REQ-7 Concurrent writes of a row conflict, whether they delete or update it, whichever columns they change
+  - all: contract
+- REQ-8 Concurrent updates and deletes of the same rows never lose a committed write
+  - all: theory, contract
+- REQ-9 Concurrent readers never see the rows of a bulk insert before its transaction commits
+  - all: theory, contract
+- REQ-10 A commit that fails after appending its rows must revert only its own rows
+  - all: contract, behavior
+- REQ-11 A version preceding it is visible to every active transaction, so whatever it supersedes can be cleaned up or compacted
+  - all: theory, contract
+- REQ-12 A dependency cannot be committed when the schema of its subject was dropped by another transaction
+  - all: contract
+- REQ-13 Member drops conflict with concurrent dependency creation in either commit order
+  - all: contract
+- REQ-14 to replay any concurrent commits that have succeeded and ensure these are not lost
+  - all: theory, contract, behavior
+- REQ-15 blocks the current header references must stay untouched until the next header is on disk
+  - all: contract
+- REQ-16 Blocks a checkpoint frees are reused only once the transactions that started before it have ended
+  - all: contract
+- REQ-17 a failure to replay one of them is not a truncated WAL. Ignoring it would silently drop its transaction and every transaction behind it.
+  - all: unformalized
+- REQ-18 ACID transaction management with MVCC
+  - all: theory, contract
+- REQ-19 A transaction writes to at most one attached database, so a commit needs no coordination with the other databases the transaction read from.
+  - all: unformalized
+- REQ-20 A duplicate key that is only detected at COMMIT fails the transaction without invalidating the database
+  - all: contract
+- REQ-21 DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server while still providing ACID transactions, snapshots, and time travel.
+  - "DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server": structure
+  - "while still providing ACID transactions, snapshots, and time travel": contract
+- REQ-22 DuckLake stores metadata in a catalog database, and stores data in Parquet files.
+  - all: structure
+- REQ-23 A commit that was published is never run again.
+  - all: contract, behavior
+- REQ-24 In every other case the commit can be published. Its request then fails with …… that says that it is unknown whether the transaction was committed. A client keeps the files of a commit that fails with ……
+  - all: behavior
+- REQ-25 a commit that may have been published keeps its files, the metadata can name them
+  - all: behavior
+- REQ-26 cannot delete files in a transaction that expired snapshots, since a rollback of the expiry would keep the snapshots without their files. Commit the expiry first
+  - all: contract, behavior
+- REQ-27 we can never delete the most recent snapshot
+  - all: contract
+- REQ-28 The cleanup of old files keeps a scheduled file while a data file, a later schedule or an open transaction names it
+  - all: contract, behavior, code
+- REQ-29 If the file is an orphan e.g., the file was generated but never committed to the catalog
+  - all: unformalized

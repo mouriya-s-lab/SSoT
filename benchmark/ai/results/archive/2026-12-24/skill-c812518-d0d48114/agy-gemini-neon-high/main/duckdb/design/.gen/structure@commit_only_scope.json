@@ -1,0 +1,476 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "analyst",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.cliShell",
+        "duckdb.engine",
+        "duckdb.lakehouseStore",
+        "duckdb.nativeDbStore"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.cliShell",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": "Runtime",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.catalogAndDeps",
+        "duckdb.engine.extensionRuntime",
+        "duckdb.engine.indexSubsystem",
+        "duckdb.engine.lakehouseExtension",
+        "duckdb.engine.mvccCoordinator",
+        "duckdb.engine.queryPipeline",
+        "duckdb.engine.sessionAndAttach",
+        "duckdb.engine.storageAndRecovery"
+      ],
+      "tags": [],
+      "group": "Runtime",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.catalogAndDeps",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core Engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_catalogAndDeps"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.extensionRuntime",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Query & Extensions",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.indexSubsystem",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Core Engine",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.lakehouseExtension",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Query & Extensions",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.mvccCoordinator",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core Engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_mvccCoordinator"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.queryPipeline",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Query & Extensions",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.sessionAndAttach",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core Engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_sessionAndAttach"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.storageAndRecovery",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Core Engine",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.lakehouseStore",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Authoritative Storage",
+      "business": false,
+      "contract": {
+        "module": "duckdb_lakehouseStore"
+      }
+    },
+    {
+      "fqn": "duckdb.nativeDbStore",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Authoritative Storage",
+      "business": false,
+      "contract": {
+        "module": "duckdb_nativeDbStore"
+      }
+    },
+    {
+      "fqn": "extensionRegistry",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "externalDatabases",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "hostApp",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteStorage",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "analyst",
+      "target": "duckdb",
+      "title": "Submit interactive and scripted SQL queries"
+    },
+    {
+      "source": "analyst",
+      "target": "duckdb.cliShell",
+      "title": "Enter interactive or scripted SQL commands"
+    },
+    {
+      "source": "duckdb",
+      "target": "extensionRegistry",
+      "title": "Download signed extension binaries"
+    },
+    {
+      "source": "duckdb",
+      "target": "externalDatabases",
+      "title": "Federate queries and connect to remote catalogs"
+    },
+    {
+      "source": "duckdb",
+      "target": "remoteStorage",
+      "title": "Read and write external remote files"
+    },
+    {
+      "source": "duckdb.cliShell",
+      "target": "duckdb.engine",
+      "title": "Run SQL sessions in-process"
+    },
+    {
+      "source": "duckdb.cliShell",
+      "target": "duckdb.engine.sessionAndAttach",
+      "title": "Start in-process SQL sessions"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakehouseStore",
+      "title": "Commit lakehouse snapshots and manage lakehouse files"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.nativeDbStore",
+      "title": "Read and write database blocks, indexes, and WAL"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "extensionRegistry",
+      "title": "Fetch signed extensions"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "externalDatabases",
+      "title": "Federate queries and connect to remote catalogs"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "remoteStorage",
+      "title": "Read and write external remote files"
+    },
+    {
+      "source": "duckdb.engine.catalogAndDeps",
+      "target": "duckdb.engine.indexSubsystem",
+      "title": "Register, drop, and roll back table index entries"
+    },
+    {
+      "source": "duckdb.engine.catalogAndDeps",
+      "target": "duckdb.engine.storageAndRecovery",
+      "title": "Create, alter, and drop physical table storage"
+    },
+    {
+      "source": "duckdb.engine.extensionRuntime",
+      "target": "duckdb.engine.lakehouseExtension",
+      "title": "Load and register optional DuckLake extension"
+    },
+    {
+      "source": "duckdb.engine.extensionRuntime",
+      "target": "extensionRegistry",
+      "title": "Download and verify signed extensions"
+    },
+    {
+      "source": "duckdb.engine.extensionRuntime",
+      "target": "externalDatabases",
+      "title": "Connect external database catalog drivers"
+    },
+    {
+      "source": "duckdb.engine.indexSubsystem",
+      "target": "duckdb.engine.storageAndRecovery",
+      "title": "Persist index blocks and replay buffered index updates"
+    },
+    {
+      "source": "duckdb.engine.lakehouseExtension",
+      "target": "duckdb.lakehouseStore",
+      "title": "Commit lakehouse snapshots and manage lakehouse files"
+    },
+    {
+      "source": "duckdb.engine.lakehouseExtension",
+      "target": "externalDatabases",
+      "title": "Connect to third-party remote catalog servers"
+    },
+    {
+      "source": "duckdb.engine.mvccCoordinator",
+      "target": "duckdb.engine.catalogAndDeps",
+      "title": "Validate and commit catalog and dependency changes"
+    },
+    {
+      "source": "duckdb.engine.mvccCoordinator",
+      "target": "duckdb.engine.indexSubsystem",
+      "title": "Advance index cleanup and rollback"
+    },
+    {
+      "source": "duckdb.engine.mvccCoordinator",
+      "target": "duckdb.engine.lakehouseExtension",
+      "title": "Coordinate optional lakehouse transaction commit and rollback"
+    },
+    {
+      "source": "duckdb.engine.mvccCoordinator",
+      "target": "duckdb.engine.storageAndRecovery",
+      "title": "Flush WAL, coordinate checkpoints, and advance reclaim watermark"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "duckdb.engine.catalogAndDeps",
+      "title": "Resolve catalog objects and run DDL"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "duckdb.engine.indexSubsystem",
+      "title": "Run index lookups, constraints, and online builds"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "duckdb.engine.lakehouseExtension",
+      "title": "Scan and modify optional lakehouse tables"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "duckdb.engine.storageAndRecovery",
+      "title": "Scan and modify native table data"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "externalDatabases",
+      "title": "Run federated queries on external tables"
+    },
+    {
+      "source": "duckdb.engine.queryPipeline",
+      "target": "remoteStorage",
+      "title": "Read and write external remote files"
+    },
+    {
+      "source": "duckdb.engine.sessionAndAttach",
+      "target": "duckdb.engine.extensionRuntime",
+      "title": "Resolve storage extensions on attach"
+    },
+    {
+      "source": "duckdb.engine.sessionAndAttach",
+      "target": "duckdb.engine.lakehouseExtension",
+      "title": "Attach and detach optional lakehouse catalogs"
+    },
+    {
+      "source": "duckdb.engine.sessionAndAttach",
+      "target": "duckdb.engine.mvccCoordinator",
+      "title": "Begin, join, commit, and roll back transactions"
+    },
+    {
+      "source": "duckdb.engine.sessionAndAttach",
+      "target": "duckdb.engine.queryPipeline",
+      "title": "Dispatch SQL statements for execution"
+    },
+    {
+      "source": "duckdb.engine.sessionAndAttach",
+      "target": "duckdb.engine.storageAndRecovery",
+      "title": "Close and checkpoint detached native databases"
+    },
+    {
+      "source": "duckdb.engine.storageAndRecovery",
+      "target": "duckdb.nativeDbStore",
+      "title": "Read and write single-file blocks, indexes, and WAL"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb",
+      "title": "Execute embedded queries and transactions"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb.engine",
+      "title": "Invoke embedded query and transaction APIs"
+    },
+    {
+      "source": "hostApp",
+      "target": "duckdb.engine.sessionAndAttach",
+      "title": "Invoke embedded session and transaction APIs"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "analyst",
+        "duckdb",
+        "duckdb.cliShell",
+        "duckdb.engine",
+        "duckdb.lakehouseStore",
+        "duckdb.nativeDbStore",
+        "extensionRegistry",
+        "externalDatabases",
+        "hostApp",
+        "remoteStorage"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "duckdb.cliShell",
+        "duckdb.engine",
+        "duckdb.engine.catalogAndDeps",
+        "duckdb.engine.extensionRuntime",
+        "duckdb.engine.indexSubsystem",
+        "duckdb.engine.lakehouseExtension",
+        "duckdb.engine.mvccCoordinator",
+        "duckdb.engine.queryPipeline",
+        "duckdb.engine.sessionAndAttach",
+        "duckdb.engine.storageAndRecovery",
+        "duckdb.lakehouseStore",
+        "duckdb.nativeDbStore",
+        "extensionRegistry",
+        "externalDatabases",
+        "hostApp",
+        "remoteStorage"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "analyst",
+        "duckdb",
+        "extensionRegistry",
+        "externalDatabases",
+        "hostApp",
+        "remoteStorage"
+      ]
+    }
+  ]
+}

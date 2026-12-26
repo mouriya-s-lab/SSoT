@@ -1,0 +1,169 @@
+-- @title: Decentralized Room State Resolution Algebra (Synapse Sticky Reject)
+-- Stateless value algebra shared by room event authorization and decentralized state resolution.
+-- Precisification sticky_reject: previously rejected events remain permanently rejected during state resolution.
+module RoomStateAlgebra
+
+exports
+  types
+    struct StateKey;
+    struct AuthRole;
+    struct StateEvent;
+    struct AuthDecision;
+    struct ResolvedState
+  functions
+    checkDualAuth : StateEvent * ResolvedState * ResolvedState +> AuthDecision;
+    resolveFork : ResolvedState * ResolvedState +> ResolvedState;
+    law_unconflictedAuthorizedPreserved : ResolvedState * ResolvedState * StateKey +> bool;
+    law_forkResolutionCommutative : ResolvedState * ResolvedState +> bool;
+    law_bannedNeverWinsConflict : StateEvent * StateEvent * ResolvedState +> bool;
+    law_stickyRejectBlocksPriorRejected : ResolvedState * ResolvedState +> bool
+
+definitions
+
+types
+  StateKey = <PowerLevels> | <JoinRules>;
+
+  AuthRole = <Creator> | <Moderator> | <Regular> | <Banned>;
+
+  StateEvent ::
+    key : StateKey
+    senderRole : AuthRole
+    priorRejected : bool
+    tieRank : nat;
+
+  AuthDecision = <Authorized> | <Denied>;
+
+  ResolvedState = map StateKey to StateEvent
+  inv snap == forall k in set dom snap & snap(k).key = k;
+
+functions
+  -- Maps room authority roles to ordinal power rank (Banned=0, Regular=1, Moderator=2, Creator=3).
+  roleRank : AuthRole +> nat
+  roleRank(r) ==
+    cases r:
+      <Banned> -> 0,
+      <Regular> -> 1,
+      <Moderator> -> 2,
+      <Creator> -> 3
+    end;
+
+  -- Derives minimum required role rank for a state key from the PowerLevels entry in a state snapshot.
+  -- When PowerLevels was set by Creator, modifying PowerLevels requires Creator (3) and JoinRules requires Moderator (2).
+  -- Otherwise modifying PowerLevels requires Moderator (2) and JoinRules requires Regular (1).
+  requiredRank : StateKey * ResolvedState +> nat
+  requiredRank(k, snap) ==
+    let strictPower = <PowerLevels> in set dom snap and snap(<PowerLevels>).senderRole = <Creator>
+    in
+      cases k:
+        <PowerLevels> -> if strictPower then 3 else 2,
+        <JoinRules> -> if strictPower then 2 else 1
+      end;
+
+  -- Evaluates authorization of an event against a single state snapshot.
+  -- In sticky_reject, any event with priorRejected = true remains permanently Denied.
+  checkAgainstState : StateEvent * ResolvedState +> AuthDecision
+  checkAgainstState(ev, snap) ==
+    if not ev.priorRejected and ev.senderRole <> <Banned> and roleRank(ev.senderRole) >= requiredRank(ev.key, snap)
+    then <Authorized>
+    else <Denied>;
+
+  -- REQ-7
+  -- Passes authorization rules based on BOTH the event's auth_events state and the state before the event.
+  checkDualAuth : StateEvent * ResolvedState * ResolvedState +> AuthDecision
+  checkDualAuth(ev, authEvState, preEvState) ==
+    if checkAgainstState(ev, authEvState) = <Authorized> and
+       checkAgainstState(ev, preEvState) = <Authorized>
+    then <Authorized>
+    else <Denied>;
+
+  -- Total deterministic tie-breaker for two distinct same-key authorized events (both have priorRejected = false in sticky_reject):
+  -- higher senderRole rank wins, then higher tieRank.
+  beats : StateEvent * StateEvent +> bool
+  beats(a, b) ==
+    let ra = roleRank(a.senderRole),
+        rb = roleRank(b.senderRole)
+    in
+      if ra <> rb then ra > rb
+      else a.tieRank > b.tieRank;
+
+  -- Deterministically selects the winning authorized event between two candidates evaluated against baseState.
+  resolvePair : StateEvent * StateEvent * ResolvedState +> [StateEvent]
+  resolvePair(a, b, baseState) ==
+    let authA = checkAgainstState(a, baseState) = <Authorized>,
+        authB = checkAgainstState(b, baseState) = <Authorized>
+    in
+      if authA and authB then
+        if a = b then a
+        elseif beats(a, b) then a
+        else b
+      elseif authA then a
+      elseif authB then b
+      else nil;
+
+  resolveKey : ResolvedState * ResolvedState * StateKey * ResolvedState +> [StateEvent]
+  resolveKey(s1, s2, k, baseState) ==
+    if k in set dom s1 and k in set dom s2 then
+      resolvePair(s1(k), s2(k), baseState)
+    elseif k in set dom s1 then
+      if checkAgainstState(s1(k), baseState) = <Authorized> then s1(k) else nil
+    elseif k in set dom s2 then
+      if checkAgainstState(s2(k), baseState) = <Authorized> then s2(k) else nil
+    else nil;
+
+  selectKey : ResolvedState * ResolvedState * StateKey * ResolvedState -> StateEvent
+  selectKey(s1, s2, k, baseState) ==
+    resolveKey(s1, s2, k, baseState)
+  pre resolveKey(s1, s2, k, baseState) <> nil;
+
+  singletonState : StateKey * StateEvent -> ResolvedState
+  singletonState(k, ev) == {k |-> ev}
+  pre ev.key = k;
+
+  pairState : StateEvent * StateEvent -> ResolvedState
+  pairState(plEv, jrEv) == {<PowerLevels> |-> plEv, <JoinRules> |-> jrEv}
+  pre plEv.key = <PowerLevels> and jrEv.key = <JoinRules>;
+
+  -- REQ-7
+  -- Resolves two forked room state snapshots in two stages (Matrix v2 order):
+  -- Stage 1 resolves PowerLevels against empty base; Stage 2 resolves JoinRules against the resolved PowerLevels state.
+  resolveFork : ResolvedState * ResolvedState +> ResolvedState
+  resolveFork(s1, s2) ==
+    let plWinner = resolveKey(s1, s2, <PowerLevels>, {|->}),
+        plState = if plWinner <> nil then singletonState(<PowerLevels>, selectKey(s1, s2, <PowerLevels>, {|->})) else {|->},
+        jrWinner = resolveKey(s1, s2, <JoinRules>, plState)
+    in
+      if plWinner <> nil and jrWinner <> nil
+      then pairState(selectKey(s1, s2, <PowerLevels>, {|->}), selectKey(s1, s2, <JoinRules>, plState))
+      elseif plWinner <> nil then singletonState(<PowerLevels>, selectKey(s1, s2, <PowerLevels>, {|->}))
+      elseif jrWinner <> nil then singletonState(<JoinRules>, selectKey(s1, s2, <JoinRules>, plState))
+      else {|->};
+
+  law_unconflictedAuthorizedPreserved : ResolvedState * ResolvedState * StateKey +> bool
+  law_unconflictedAuthorizedPreserved(s1, s2, k) ==
+    let plWinner = resolveKey(s1, s2, <PowerLevels>, {|->}),
+        plState = if plWinner <> nil then singletonState(<PowerLevels>, selectKey(s1, s2, <PowerLevels>, {|->})) else {|->},
+        evalBase = if k = <PowerLevels> then {|->} else plState
+    in
+      (k in set dom s1 and k in set dom s2 and s1(k) = s2(k) and
+       checkAgainstState(s1(k), evalBase) = <Authorized>) =>
+        (k in set dom resolveFork(s1, s2) and resolveFork(s1, s2)(k) = s1(k))
+  post RESULT;
+
+  law_forkResolutionCommutative : ResolvedState * ResolvedState +> bool
+  law_forkResolutionCommutative(s1, s2) ==
+    resolveFork(s1, s2) = resolveFork(s2, s1)
+  post RESULT;
+
+  law_bannedNeverWinsConflict : StateEvent * StateEvent * ResolvedState +> bool
+  law_bannedNeverWinsConflict(a, b, snap) ==
+    a.senderRole = <Banned> => resolvePair(a, b, snap) <> a
+  post RESULT;
+
+  law_stickyRejectBlocksPriorRejected : ResolvedState * ResolvedState +> bool
+  law_stickyRejectBlocksPriorRejected(s1, s2) ==
+    let merged = resolveFork(s1, s2)
+    in
+      forall k in set dom merged & not merged(k).priorRejected
+  post RESULT
+
+end RoomStateAlgebra

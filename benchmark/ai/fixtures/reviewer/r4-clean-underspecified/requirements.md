@@ -1,0 +1,2 @@
+- REQ-1 Each issued coupon code can be redeemed at most once.
+  - "Each issued coupon code can be redeemed at most once": contract

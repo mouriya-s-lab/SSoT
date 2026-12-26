@@ -1,0 +1,47 @@
+# DuckDB + DuckLake Requirements
+
+- REQ-1 DuckDB runs in-process inside your application, so there is no separate server to manage and no external dependencies. It can also read remote files, query other databases, and connect to other DuckDB instances when needed.
+  - all: structure, code
+- REQ-2 DuckDB can attach to other database systems and query them in place, so you can read, join, and move data across engines without a separate ETL step.
+  - all: structure, code
+- REQ-3 DuckDB has a modular extension mechanism: core extensions are bundled with DuckDB, while community and third-party extensions can be installed and loaded at runtime.
+  - all: structure, code
+- REQ-4 When performing `INSTALL name`, if the file is not present locally or bundled via static linking, it will be downloaded from the network.……A given duckdb executable or library is tied to a single version identifier.
+  - all: structure, code
+- REQ-5 DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server while still providing ACID transactions, snapshots, and time travel.
+  - "DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server": structure
+  - "while still providing ACID transactions, snapshots, and time travel": contract, behavior
+- REQ-6 Loading an extension that was not requested, or loading unsigned code while signature checking is enabled, is [a vulnerability].
+  - all: code
+- REQ-7 When trusted SQL processes column values or well-formed files from trusted writers, the following issues are in scope: Memory safety issues……Missing or incorrect use of cryptography, e.g. data assumed to be encrypted that is not. Disclosure of data or credentials to a party that should not have access to them, such as sending credentials to an unrelated host.
+  - all: code
+- REQ-8 Memory corruption, code execution, or unexpected file or network access caused by the values in a file rather than by its structure is a vulnerability……
+  - all: code
+- REQ-9 Invalidate this database after an unrecoverable error: it rejects all use until it is detached. Escalates to the database instance if the invalidation cannot be scoped to this database. A database that is already invalidated keeps its original error.
+  - all: contract, behavior
+- REQ-10 SQL DETACH refuses the connection's default database, which would leave it without one……
+  - all: contract, behavior
+- REQ-11 ……ensuring we never open the same database file twice in the same program
+  - all: contract, behavior
+- REQ-12 Database name …… was already used by a different database in this transaction - commit or roll back the transaction before using the name for another database
+  - all: contract, behavior
+- REQ-13 A participant leaves the transaction, voting for a commit or rollback. When the last participant that did not inherit the transaction leaves while inheriting ones remain, the transaction is rolled back. The connection then cannot end the transaction: it stays in it until it is closed, and the transaction cannot commit while it is open.
+  - all: contract, behavior
+- REQ-14 snapshots must not observe commits that are not yet durable, nor a newer catalog version……the transaction sees its own writes, and every durable commit before its start time
+  - all: theory, contract, behavior
+- REQ-15 Cross catalog dependencies are not supported.
+  - all: contract
+- REQ-16 Throws if "owner" cannot own "entry" (the owner is owned, the entry owns, or the entry has another owner)
+  - all: contract
+- REQ-17 ……is the standard ACID crash recovery mode. ……disables the WAL for the attached database, i.e., disabling the D in ACID.
+  - all: contract, behavior
+- REQ-18 A commit that was published is never run again. If the server fails after the publication, ……, the request fails with an IO error that says that the transaction was committed.
+  - all: contract, behavior
+- REQ-19 A commit that fails before it is sent to the metadata catalog published nothing, and neither did one that the catalog rejected, as it does for a conflict. After any other failure of a commit that was sent, such as a lost connection to the catalog, …… looks for the snapshot and the files of the commit. If the catalog has none of them once the commit has ended, the commit published nothing either. In every other case the commit can be published. Its request then fails with an IO error that says that it is unknown whether the transaction was committed. A client keeps the files of a commit that fails with an IO error.
+  - all: contract, behavior
+- REQ-20 A branch that was dropped, merged or reset fails every request ……, and a branch that was reset or created again is another branch.
+  - all: contract, behavior
+- REQ-21 Maintenance (expiring snapshots and deleting files) is not part of the API: it is performed on the server, by running the maintenance functions on the DuckLake that the server serves.
+  - all: code
+- REQ-22 An encrypted DuckLake cannot publish these unencrypted streams. The objects do not belong to the table's file inventory. The operator owns their retention and cleanup, including files from interrupted or abandoned scans.
+  - all: code

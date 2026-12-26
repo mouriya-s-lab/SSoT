@@ -1,0 +1,61 @@
+specification {
+  tag e2eTrusted
+  tag codeTrusted
+  tag ciphertextOnly
+  tag untrusted
+
+  deploymentNode host
+}
+
+deployment {
+  host userBrowser 'User Browser' {
+    #e2eTrusted
+    description '用户设备上的浏览器，消息明文与设备私钥只留在这里'
+    instanceOf elementIM.webApp
+    instanceOf elementIM.mediaWorker
+    instanceOf elementIM.cryptoStore
+    instanceOf elementIM.sessionStore
+  }
+  host clientHosting 'Client Site' {
+    #codeTrusted
+    description '托管客户端程序的独立站点'
+    instanceOf elementIM.webHost
+  }
+  host homeserverNet 'Homeserver Network' {
+    #ciphertextOnly
+    description '运营方内网，对消息内容只接触密文与公钥'
+    instanceOf elementIM.synapse
+    instanceOf elementIM.workers
+    instanceOf elementIM.replication
+    instanceOf elementIM.serverDb
+    instanceOf elementIM.mediaStore
+  }
+  host federation 'Federated Networks' {
+    #untrusted
+    description '由其他组织运行，送来的内容须核验'
+    instanceOf remoteServers
+    instanceOf keyServers
+  }
+  host thirdParty 'Third-party Services' {
+    #untrusted
+    description '由第三方运行的配套服务'
+    instanceOf authProvider
+    instanceOf appServices
+    instanceOf pushGateway
+    instanceOf identityServer
+    instanceOf callServices
+  }
+}
+
+views {
+  deployment view deployed {
+    title 'Element IM 部署图'
+    description '各运行单元位于哪些网络位置，以及端到端加密与联邦的信任边界在哪里'
+    include userBrowser.**
+    include clientHosting.**
+    include homeserverNet.**
+    include federation.**
+    include thirdParty.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

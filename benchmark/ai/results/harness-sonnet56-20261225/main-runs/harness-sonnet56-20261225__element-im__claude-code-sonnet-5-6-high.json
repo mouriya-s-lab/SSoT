@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high",
+  "batchId": "harness-sonnet56-20261225",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-0f7b7e1-d0d48114",
+    "capturedAt": "2026-12-25T18:02:51.454Z",
+    "repoCommit": "3201d5f998db811bb468a886e0b66371bb046bc3",
+    "skillsLastCommit": "0f7b7e1662209c80ef669b72689c39906bcf319b",
+    "repoSkillsTreeSha": "5f0330bda5d81ba94c49e154cd3ec8e3ec749d84",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-25T18:02:51.455Z",
+  "finishedAt": "2026-12-25T19:10:10.414Z",
+  "machine": {
+    "hostname": "cachyos-laptop-8u9i",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "claude-code-sonnet-5-6-high",
+  "candidateLabel": "Claude Sonnet 5.6 (High) @ claude-code (default)",
+  "harness": "claude-code",
+  "modelId": "claude-sonnet-5-6",
+  "effort": "high",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high",
+  "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design",
+  "artifactDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high",
+  "telemetry": {
+    "sessionId": "091ae901-9092-4004-b830-59162281cfb3",
+    "wallMs": 3296511,
+    "startupMs": 1,
+    "turns": 15,
+    "toolCallsCount": 302,
+    "llmCalls": 166,
+    "httpErrors": 2,
+    "inputTokens": 356,
+    "outputTokens": 426175,
+    "cacheReadTokens": 18700484,
+    "cacheCreationTokens": 1846263,
+    "reasoningTokens": 0,
+    "costUsd": 10.748173,
+    "avgTtftMs": 4497.1,
+    "observedModels": [
+      "claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 11
+  },
+  "gate": {
+    "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design",
+    "evaluatedAt": "2026-12-25T18:57:48.242Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 249,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "anyBetter:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/anyBetter/index.png",
+        "bytes": 393276
+      },
+      {
+        "id": "anyBetter:elementImView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/anyBetter/elementImView.png",
+        "bytes": 696459
+      },
+      {
+        "id": "anyBetter:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/anyBetter/homeserverView.png",
+        "bytes": 1190419
+      },
+      {
+        "id": "anyBetter:webClientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/anyBetter/webClientView.png",
+        "bytes": 812160
+      },
+      {
+        "id": "anyBetter:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/anyBetter/deployed.png",
+        "bytes": 863165
+      },
+      {
+        "id": "noLoss:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/noLoss/index.png",
+        "bytes": 393276
+      },
+      {
+        "id": "noLoss:elementImView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/noLoss/elementImView.png",
+        "bytes": 696459
+      },
+      {
+        "id": "noLoss:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/noLoss/homeserverView.png",
+        "bytes": 1190419
+      },
+      {
+        "id": "noLoss:webClientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/noLoss/webClientView.png",
+        "bytes": 812160
+      },
+      {
+        "id": "noLoss:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/noLoss/deployed.png",
+        "bytes": 863165
+      },
+      {
+        "id": "ranked:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/ranked/index.png",
+        "bytes": 393276
+      },
+      {
+        "id": "ranked:elementImView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/ranked/elementImView.png",
+        "bytes": 696459
+      },
+      {
+        "id": "ranked:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/ranked/homeserverView.png",
+        "bytes": 1190419
+      },
+      {
+        "id": "ranked:webClientView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/ranked/webClientView.png",
+        "bytes": 812160
+      },
+      {
+        "id": "ranked:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/renders/ranked/deployed.png",
+        "bytes": 863165
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 592,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 2,
+      "theoryFiles": 1,
+      "contractFiles": 9,
+      "behaviorFiles": 2,
+      "precisificationFiles": 3,
+      "explainFiles": 12,
+      "requirementsCount": 8,
+      "renderedPngCount": 15,
+      "gherkinFeatureCount": 30,
+      "gitCommitCount": 5
+    },
+    "checkOutputSnippet": "info [vdm/hint.unstated-relation] element elementIm.webClient.extensions @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design/contract/elementIm.webClient.extensions.vdmsl:53:7 [all precisifications]\n    elementIm_webClient_extensions`Gate: approvals and granted are keyed by Spot, but inv states no relation between them; confirm that they are independent\ninfo [vdm/gen.function] element elementIm.homeserver.membership @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design/contract/elementIm.homeserver.membership.vdmsl:42:3 [all precisifications]\n    explicit function elementIm_homeserver_membership`mayCountersign not lowered to Quint: unsupported construct Is (is_((offer.change), RoomRules`Member))\ninfo [vdm/po.inconclusive] theory RoomRules @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design/theory/RoomRules.vdmsl:66:19 [all precisifications]\n    PO #3 RoomRules`mayJoin (SUB_TYPE): exhausted: 384 of 384 candidate inputs tried, 40 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory RoomRules @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design/theory/RoomRules.vdmsl:66:50 [all precisifications]\n    PO #4 RoomRules`mayJoin (SUB_TYPE): exhausted: 504504 of 504504 candidate inputs tried, 1145 satisfied the premises, no counterexample; the candidates are a fi\n... [truncated] ...\n0, Shield_VerifiedShieldx0, Shield_WarningShieldx0 [all precisifications]\ninfo behavior joinIntake: simulated 100 trace(s) (654ms) [all precisifications]\ninfo behavior joinIntake: witnesses witnessEarlyEventDecided (directed, 7 states, 71ms) [all precisifications]\ninfo behavior joinIntake: replayed elementIm_homeserver_admission`admitx201 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_homeserver_admission`admit: Verdict_Acceptedx201, Verdict_Rejectedx0, Verdict_SoftFailedx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_homeserver_keyBackup`upload: Upload_Result_Keptx0, Upload_Result_Storedx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_homeserver_membership`join: Join_Result_Joinedx0, Join_Result_Refusedx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_homeserver_membership`forget: Forget_Result_Forgottenx0, Forget_Result_Refusedx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_homeserver_membership`shownAs: ShownAs_Result_Hiddenx0, ShownAs_Result_Membershipx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_webClient_extensions`confirmInvite: ConfirmInvite_Result_AskAgainx0, ConfirmInvite_Result_Dispatchx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_webClient_recovery`enableStorage: EnableStorage_Result_Createdx0, EnableStorage_Result_Replacedx0, EnableStorage_Result_Reusedx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_webClient_trust`identityWarning: Warning_IdentityChangedx0, Warning_NoWarningx0, Warning_VerificationBrokenx0 [all precisifications]\ninfo behavior joinIntake: outcomes elementIm_webClient_trust`roomShield: Shield_NormalShieldx0, Shield_VerifiedShieldx0, Shield_WarningShieldx0 [all precisifications]\ninfo QuickCheck: 148 POs; exhausted=83, notRun=3, partial=5, proved=57 [precisifications: noLoss]\n\nprecisification anyBetter: PASS all: 0 error(s), 0 warning(s)\nprecisification noLoss: PASS all: 0 error(s), 0 warning(s)\nprecisification ranked: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: anyBetter, noLoss, ranked): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification anyBetter]\n{\n  \"designDir\": \"/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [\n    {\n      \"rule\": \"gen.function\",\n      \"severity\": \"info\",\n      \"subject\": {\n        \"kind\": \"element\",\n        \"fqn\": \"elementIm.homeserver.membership\"\n      },\n      \"at\": {\n        \"file\": \"/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__claude-code-sonnet-5-6-high/design/contract/elementIm.homeserver.membership.vdmsl\",\n        \"line\": 42,\n        \"col\": 3\n      },\n      \"message\": \"explicit function elementIm_homeserver_membership`mayCountersign not lowered to Quint: unsupported construct Is (is_((offer.change), RoomRules`Member))\"\n    }\n  ],\n  \"summary\": {\n    \"fresh\": 197,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 0,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"elementIm_homeserver_admission\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:8613d2dde68ca064\",\n      \"storedVersion\": \"sha256:8613d2dde68ca064\",\n      \"location\": \"contract/el\n... [truncated] ...\ntus\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:32e173609608fa14\",\n      \"storedVersion\": \"sha256:32e173609608fa14\",\n      \"location\": \"behavior/joinIntake.qnt:128\",\n      \"formalSnippet\": \"val safety = acknowledged.forall(e => queued.contains(e) or log.decided.keys().contains(e))\",\n      \"diagramId\": \"wiring:joinIntake\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"joinIntake\",\n      \"key\": \"target:witnessEarlyEventDecided\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:05abe23f2847097a\",\n      \"storedVersion\": \"sha256:05abe23f2847097a\",\n      \"location\": \"behavior/joinIntake.qnt:132\",\n      \"formalSnippet\": \"val witnessEarlyEventDecided = earlyAcknowledged.exists(e => log.decided.keys().contains(e))\",\n      \"diagramId\": \"wiring:joinIntake\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"joinIntake\",\n      \"key\": \"gherkin\",\n      \"status\": \"fresh\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:b498e7836ef0a840\",\n      \"storedVersion\": \"sha256:b498e7836ef0a840\",\n      \"location\": \"behavior/joinIntake.qnt:1\",\n      \"formalSnippet\": \"gherkin joinIntake (module, participant:intake, participant:joinWriter, participant:residentServer, var:accepted, var:toRecord, var:joined, var:log, var:inFlight, var:sent, var:acknowledged, var:earlyAcknowledged, var:queued, action:acceptJoin, action:decide, action:receive, action:recordJoin, action:sendEvent, property:safety, target:witnessEarlyEventDecided)\",\n      \"diagramId\": \"wiring:joinIntake\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "earlyFinishes": [
+    {
+      "startedAt": "2026-12-25T18:02:51.455Z",
+      "finishedAt": "2026-12-25T19:10:10.414Z",
+      "machine": {
+        "hostname": "cachyos-laptop-8u9i",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "wallMs": 3296511,
+      "attempt": 1,
+      "d1Score": 25,
+      "missing": [
+        "uncommitted explain"
+      ],
+      "cause": "Claude Code in print mode stops background tasks 10 minutes after the last turn and exits. It killed the subagent still writing the explain layer, so the main session never ran its final check or committed explain/. The adapter left that limit in place; it now sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0."
+    }
+  ]
+}

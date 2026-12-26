@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_databaseFile",
+  "items": {
+    "field:contents": {
+      "version": "sha256:868aae22b51794bd",
+      "title": "已包含的提交",
+      "description": "已经写进数据库文件的全部提交。"
+    },
+    "field:generation": {
+      "version": "sha256:edc742029b9da5eb",
+      "title": "检查点代次",
+      "description": "已发布检查点的编号，每发布一次加 1，用来判断哪份预写日志与它衔接。"
+    },
+    "module": {
+      "version": "sha256:cf886bfc0c9c5d8e",
+      "title": "数据库文件规则",
+      "summary": "保存最近一次完成的检查点所包含的提交及其代次。只规定文件内容包含哪些提交；替换文件内容一步完成，要么全部生效，要么完全不生效（REQ-14）。"
+    },
+    "op:publishRoot": {
+      "version": "sha256:10b8a71639f6ac4d",
+      "title": "发布检查点",
+      "description": "用新内容一次性替换数据库文件，并将检查点代次加 1。新内容必须包含文件中原有的全部提交（REQ-14）。"
+    },
+    "op:readRoot": {
+      "version": "sha256:6158fc64ccc27416",
+      "title": "读取已发布内容",
+      "description": "读出当前的检查点代次和已包含的提交，不改动文件。"
+    },
+    "state:File": {
+      "version": "sha256:7ccf1872b9b223b4",
+      "title": "数据库文件",
+      "description": "当前生效的数据库文件内容。初始为第 0 代，不包含任何提交。"
+    },
+    "type:Root": {
+      "version": "sha256:8ab7a35d8a4b05ac",
+      "title": "数据库文件的已发布内容",
+      "description": "读取数据库文件得到的结果：检查点代次，以及其中包含的提交。"
+    }
+  }
+}

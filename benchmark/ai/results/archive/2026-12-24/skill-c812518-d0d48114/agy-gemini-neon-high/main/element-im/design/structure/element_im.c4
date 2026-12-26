@@ -1,0 +1,412 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+  deploymentNode zone
+}
+
+model {
+  user = actor 'Matrix User' {
+    description 'Authenticates, manages end-to-end encryption keys and devices, exchanges encrypted messages, places calls, and interacts with embedded widgets'
+  }
+
+  admin = actor 'Homeserver Administrator' {
+    description 'Configures, operates, and manages local homeserver accounts, rooms, retention, and media lifecycle'
+  }
+
+  elementIm = system 'Element IM' {
+    description 'Decentralized federated instant messaging system combining an end-to-end encrypted Matrix client with a federated Matrix homeserver'
+
+    webApp = container 'Element Web Client' {
+      technology 'Browser SPA & WASM E2EE'
+      description 'Runs the user interface, end-to-end encryption engine, device verification, room sync, and embedded widget security bridge'
+      metadata {
+        group 'Client'
+      }
+
+      cryptoTrustManager = component 'E2EE Crypto & Trust Manager' {
+        #contract
+        description 'Manages cross-signing trust roots, device verification, recovery keys, secret storage, offline dehydrated device activation, and pre-send device isolation'
+        metadata {
+          group 'Security & Trust'
+        }
+      }
+
+      widgetSecurityBridge = component 'Widget & Integration Bridge' {
+        #contract
+        description 'Enforces per-device widget approvals, edit re-authorization, single-active integration manager frame binding, and invite history-sharing re-checks'
+        metadata {
+          group 'Security & Trust'
+        }
+      }
+
+      sessionLifecycle = component 'Session & Verification Gate' {
+        description 'Orchestrates login, delegated authentication, local crypto store integrity checks, logout cleanup, and mandatory new-login verification gating'
+        metadata {
+          group 'Client Core'
+        }
+      }
+
+      roomMessagingShell = component 'Room Sync & Messaging Shell' {
+        description 'Handles room sync, timelines, message composition, identity lookup, VoIP calling, and desktop media permission prompts'
+        metadata {
+          group 'Client Core'
+        }
+      }
+    }
+
+    desktopHost = container 'Element Desktop Host' {
+      technology 'Electron Desktop Runtime'
+      description 'Hosts the client renderer session, enforces session-level per-origin media permission gating, and manages local encrypted search'
+      metadata {
+        group 'Client'
+      }
+
+      desktopMediaGate = component 'Desktop Media Gate' {
+        description 'Enforces session-level per-origin media permission gating, conference wrapper parent-frame trust, top-level answer checks, and reset denial'
+      }
+
+      desktopShellHost = component 'Desktop Shell & Local Host' {
+        description 'Hosts sandboxed renderer windows, blocks third-party embedding of client pages, dispatches IPC, and manages encrypted local search'
+      }
+    }
+
+    webClientStore = store 'Client Crypto Store' {
+      technology 'IndexedDB & Local Storage'
+      description 'Persists device end-to-end encryption private keys, device trust state, local sync snapshots, and per-device widget approvals'
+      metadata {
+        group 'Client'
+      }
+    }
+
+    desktopLocalStore = store 'Desktop Local Store' {
+      technology 'Electron Store & Seshat'
+      description 'Persists desktop configuration, per-origin media permission approvals, and the encrypted local message search index'
+      metadata {
+        group 'Client'
+      }
+    }
+
+    reverseProxy = container 'Homeserver Reverse Proxy' {
+      technology 'HTTP/TLS Reverse Proxy'
+      description 'Terminates public client and federation TLS traffic and routes requests without URI canonicalisation to the main process or workers'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+
+    homeserverMain = container 'Synapse Main Process' {
+      technology 'Python & Rust Service'
+      description 'Coordinates core homeserver writes, room state resolution, event signing, device key directory, authentication, and admin operations'
+      metadata {
+        group 'Homeserver'
+      }
+
+      federationGateway = component 'Federation Gateway' {
+        description 'Verifies inbound federation signatures, sanitizes remote templates, and dispatches outbound federation transactions and state queries'
+        metadata {
+          group 'Federation & Room Core'
+        }
+      }
+
+      eventAuthMembership = component 'Event Auth & Membership' {
+        #contract
+        description 'Enforces room event authorization, batch rejection cascades, out-of-band invite verification, and room membership lifecycle transitions'
+        metadata {
+          group 'Federation & Room Core'
+        }
+      }
+
+      stateResolution = component 'Room State Resolution' {
+        #contract
+        description 'Resolves conflicted federated room state sets deterministically and preserves live state-group ancestry during history purges'
+        metadata {
+          group 'Federation & Room Core'
+        }
+      }
+
+      deviceKeyDirectory = component 'Device & Key Directory' {
+        #contract
+        description 'Manages device lifecycle, dehydrated device registration and key custody, one-time and fallback keys, and cross-signing visibility'
+        metadata {
+          group 'Directory & Services'
+        }
+      }
+
+      clientAuthAdmin = component 'Client, Auth & Admin Core' {
+        description 'Handles regular client sync, messaging, SSO and OIDC verification, admin operations, media coordination, push, and appservice dispatch'
+        metadata {
+          group 'Directory & Services'
+        }
+      }
+    }
+
+    homeserverWorker = container 'Synapse Worker Processes' {
+      technology 'Python & Rust Workers'
+      description 'Scales client sync, inbound and outbound federation, event persistence, media repository, push, and appservice notification workloads'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+
+    replicationBus = container 'Replication Bus' {
+      technology 'Redis Pub/Sub Channel'
+      description 'Relays real-time replication stream updates and cross-process invalidations between the main process and workers without holding durable authority'
+      metadata {
+        group 'Homeserver'
+      }
+    }
+
+    homeserverDb = store 'Homeserver Database' {
+      technology 'PostgreSQL'
+      description 'Authoritative relational store for accounts, published device keys, room event DAGs, room state groups, memberships, and media metadata'
+      metadata {
+        group 'Storage'
+      }
+    }
+
+    mediaStore = store 'Media Content Store' {
+      technology 'Case-Sensitive Filesystem'
+      description 'Authoritative file store for uploaded local media, cached remote media copies, thumbnails, and link preview binaries'
+      metadata {
+        group 'Storage'
+      }
+    }
+  }
+
+  remoteHomeservers = system 'Remote Homeservers' {
+    #external
+    description 'Federated Matrix homeservers that exchange signed room events, membership transitions, signing keys, and remote media'
+  }
+
+  identityProvider = system 'Identity Provider' {
+    #external
+    description 'External SSO or delegated OIDC, SAML, and CAS provider authenticating users'
+  }
+
+  applicationServices = system 'Application Services' {
+    #external
+    description 'External bridges and bots receiving namespace room event transactions and acting for virtual users'
+  }
+
+  pushGateway = system 'Push & Email Gateway' {
+    #external
+    description 'External push notification gateways and email relays delivering offline alerts and verification messages'
+  }
+
+  identityServer = system 'Matrix Identity Server' {
+    #external
+    description 'Optional external directory resolving third-party identifiers and hosting third-party room invitations'
+  }
+
+  integrationAndWidgets = system 'Widgets & Integrations' {
+    #external
+    description 'Untrusted external integration managers and third-party widgets embedded in the client via cross-frame messaging'
+  }
+
+  voipAndMediaInfra = system 'VoIP & TURN Services' {
+    #external
+    description 'External TURN media relays and conferencing services supporting real-time voice and video calls'
+  }
+
+  user -> elementIm 'Authenticates, manages E2EE keys, exchanges messages, and interacts with widgets'
+  admin -> elementIm 'Administers local homeserver accounts, rooms, and retention'
+  elementIm -> remoteHomeservers 'Sends federated events, queries room state, verifies keys, and fetches remote media'
+  remoteHomeservers -> elementIm 'Pushes federation transactions, requests remote joins, and fetches keys or media'
+  elementIm -> identityProvider 'Authenticates users via SSO and OIDC'
+  elementIm -> applicationServices 'Pushes namespace room event transactions'
+  applicationServices -> elementIm 'Submits virtual-user room events and queries room state'
+  elementIm -> pushGateway 'Delivers offline push notifications and verification emails'
+  elementIm -> identityServer 'Queries third-party identifier bindings and third-party invites'
+  elementIm -> integrationAndWidgets 'Loads embedded integration managers and widgets with scoped context'
+  integrationAndWidgets -> elementIm 'Requests room actions, invitations, and OpenID tokens over cross-frame messaging'
+  elementIm -> voipAndMediaInfra 'Relays real-time call media and joins external conferences'
+
+  user -> elementIm.webApp 'Reads timelines, sends encrypted messages, manages recovery keys, and approves widgets'
+  user -> elementIm.desktopHost 'Launches desktop app and manages desktop window session'
+  admin -> elementIm.homeserverMain 'Manages accounts, rooms, background tasks, and history purges'
+  elementIm.desktopHost -> elementIm.webApp 'Hosts renderer session and sends media permission prompts'
+  elementIm.webApp -> elementIm.desktopHost 'Submits media permission decisions, updates origin permissions, and queries encrypted local search'
+  elementIm.desktopHost -> elementIm.desktopLocalStore 'Reads and writes desktop settings, media permissions, and encrypted search index'
+  elementIm.webApp -> elementIm.webClientStore 'Persists E2EE keys, device trust, sync snapshots, and widget approvals'
+  elementIm.webApp -> elementIm.reverseProxy 'Calls Matrix client APIs for auth, sync, room events, device keys, and media'
+  elementIm.webApp -> identityProvider 'Completes browser SSO and delegated OIDC authentication'
+  elementIm.webApp -> identityServer 'Queries third-party identifier bindings and third-party invites'
+  elementIm.webApp -> integrationAndWidgets 'Embeds integration managers and widgets with authorized capabilities'
+  integrationAndWidgets -> elementIm.webApp 'Sends cross-frame requests for room state, invites, and OpenID tokens'
+  elementIm.webApp -> voipAndMediaInfra 'Relays real-time call media and joins external conferences'
+
+  remoteHomeservers -> elementIm.reverseProxy 'Pushes federation transactions, remote joins, and key or media queries'
+  applicationServices -> elementIm.reverseProxy 'Submits virtual-user events and reads room state'
+  elementIm.reverseProxy -> elementIm.homeserverMain 'Routes main-process client and federation API requests'
+  elementIm.reverseProxy -> elementIm.homeserverWorker 'Dispatches sharded sync, federation, event, and media requests'
+
+  elementIm.homeserverMain -> elementIm.homeserverDb 'Reads and writes room DAGs, state groups, memberships, and device keys'
+  elementIm.homeserverMain -> elementIm.mediaStore 'Reads and stores local media, remote copies, and thumbnails'
+  elementIm.homeserverMain -> elementIm.replicationBus 'Publishes replication streams and receives worker notifications'
+  elementIm.homeserverMain -> elementIm.homeserverWorker 'Synchronizes state over internal replication HTTP'
+  elementIm.homeserverWorker -> elementIm.homeserverDb 'Reads durable state and persists assigned event, device, and membership streams'
+  elementIm.homeserverWorker -> elementIm.mediaStore 'Reads and stores media files and thumbnails'
+  elementIm.homeserverWorker -> elementIm.replicationBus 'Subscribes to and publishes cross-process replication updates'
+  elementIm.homeserverWorker -> elementIm.homeserverMain 'Delegates main-process writes and coordination over internal replication HTTP'
+
+  elementIm.homeserverMain -> remoteHomeservers 'Sends outbound federation transactions, fetches state and keys, and downloads remote media'
+  elementIm.homeserverWorker -> remoteHomeservers 'Sends sharded outbound federation transactions and fetches remote media'
+  elementIm.homeserverMain -> identityProvider 'Verifies SSO callbacks and external authentication tokens'
+  elementIm.homeserverWorker -> identityProvider 'Verifies delegated authentication tokens on auth workers'
+  elementIm.homeserverMain -> identityServer 'Queries third-party invite bindings and verifies signing key revocation'
+  elementIm.homeserverMain -> applicationServices 'Delivers namespace room event transactions'
+  elementIm.homeserverWorker -> applicationServices 'Delivers event transactions on appservice workers'
+  elementIm.homeserverMain -> pushGateway 'Dispatches offline push notifications and verification emails'
+  elementIm.homeserverWorker -> pushGateway 'Dispatches offline push notifications on pusher workers'
+
+  user -> elementIm.webApp.cryptoTrustManager 'Verifies devices, manages recovery keys, and activates offline dehydrated devices'
+  user -> elementIm.webApp.widgetSecurityBridge 'Approves widget permissions and confirms integration manager invitations'
+  user -> elementIm.webApp.sessionLifecycle 'Signs in, verifies new logins, and logs out cleanly'
+  user -> elementIm.webApp.roomMessagingShell 'Reads room timelines, sends messages, and places calls'
+  elementIm.desktopHost -> elementIm.webApp.sessionLifecycle 'Hosts desktop renderer lifecycle'
+  elementIm.desktopHost -> elementIm.webApp.roomMessagingShell 'Delivers media permission prompts to the top-level frame'
+  integrationAndWidgets -> elementIm.webApp.widgetSecurityBridge 'Sends cross-frame requests for room actions, invites, and OpenID tokens'
+  elementIm.webApp.cryptoTrustManager -> elementIm.webClientStore 'Persists private E2EE keys, cross-signing trust, and recovery metadata'
+  elementIm.webApp.cryptoTrustManager -> elementIm.reverseProxy 'Uploads and queries device keys, cross-signing keys, backups, and dehydrated devices'
+  elementIm.webApp.widgetSecurityBridge -> elementIm.webClientStore 'Persists per-device widget load, capability, and OpenID approvals'
+  elementIm.webApp.widgetSecurityBridge -> elementIm.reverseProxy 'Executes confirmed invitations and requests OpenID tokens'
+  elementIm.webApp.widgetSecurityBridge -> elementIm.webApp.cryptoTrustManager 'Queries authoritative local room encryption state'
+  elementIm.webApp.widgetSecurityBridge -> integrationAndWidgets 'Loads approved widgets and integration managers with scoped context'
+  elementIm.webApp.sessionLifecycle -> elementIm.webApp.cryptoTrustManager 'Coordinates new-login verification and crypto store readiness'
+  elementIm.webApp.sessionLifecycle -> elementIm.webClientStore 'Validates session consistency and clears local stores on logout'
+  elementIm.webApp.sessionLifecycle -> elementIm.reverseProxy 'Authenticates sessions and registers or deletes devices'
+  elementIm.webApp.sessionLifecycle -> identityProvider 'Completes browser SSO and delegated OIDC authentication'
+  elementIm.webApp.roomMessagingShell -> elementIm.webApp.cryptoTrustManager 'Encrypts and decrypts room messages subject to device trust isolation'
+  elementIm.webApp.roomMessagingShell -> elementIm.webClientStore 'Persists local sync snapshots and timeline state'
+  elementIm.webApp.roomMessagingShell -> elementIm.reverseProxy 'Syncs rooms and sends or retrieves room events and media'
+  elementIm.webApp.roomMessagingShell -> elementIm.desktopHost 'Submits media permission decisions, updates origin permissions, and queries encrypted local search'
+  elementIm.webApp.roomMessagingShell -> identityServer 'Queries third-party identifier bindings and third-party invites'
+  elementIm.webApp.roomMessagingShell -> voipAndMediaInfra 'Relays real-time call media and joins external conferences'
+
+  user -> elementIm.desktopHost.desktopShellHost 'Launches desktop app and manages desktop window session'
+  elementIm.webApp -> elementIm.desktopHost.desktopMediaGate 'Submits top-level media permission decisions and updates saved origin permissions'
+  elementIm.webApp -> elementIm.desktopHost.desktopShellHost 'Queries desktop settings and encrypted local search'
+  elementIm.desktopHost.desktopShellHost -> elementIm.webApp 'Hosts sandboxed renderer windows with anti-embedding headers'
+  elementIm.desktopHost.desktopShellHost -> elementIm.desktopLocalStore 'Persists desktop settings and encrypted local search index'
+  elementIm.desktopHost.desktopShellHost -> elementIm.desktopHost.desktopMediaGate 'Attaches session permission hooks and signals renderer resets'
+  elementIm.desktopHost.desktopMediaGate -> elementIm.webApp 'Prompts top-level frame for per-origin camera and microphone approval'
+  elementIm.desktopHost.desktopMediaGate -> elementIm.desktopLocalStore 'Reads and writes per-origin media permission approvals'
+
+  admin -> elementIm.homeserverMain.clientAuthAdmin 'Administers accounts, rooms, and maintenance operations'
+  admin -> elementIm.homeserverMain.stateResolution 'Triggers room history purge and retention maintenance'
+  elementIm.reverseProxy -> elementIm.homeserverMain.federationGateway 'Routes inbound federation transactions and remote join handshakes'
+  elementIm.reverseProxy -> elementIm.homeserverMain.deviceKeyDirectory 'Routes client device, E2EE key, cross-signing, and dehydrated device APIs'
+  elementIm.reverseProxy -> elementIm.homeserverMain.clientAuthAdmin 'Routes client sync, messaging, auth, and media requests'
+  elementIm.homeserverWorker -> elementIm.homeserverMain.federationGateway 'Coordinates inbound federation handoffs over internal replication HTTP'
+  elementIm.homeserverWorker -> elementIm.homeserverMain.eventAuthMembership 'Delegates remote membership writes over internal replication HTTP'
+  elementIm.homeserverWorker -> elementIm.homeserverMain.deviceKeyDirectory 'Coordinates device list and key updates over internal replication HTTP'
+  elementIm.homeserverWorker -> elementIm.homeserverMain.clientAuthAdmin 'Delegates main-process client writes over internal replication HTTP'
+  elementIm.homeserverMain.federationGateway -> elementIm.homeserverMain.eventAuthMembership 'Submits verified inbound events and remote invites for room authorization'
+  elementIm.homeserverMain.federationGateway -> remoteHomeservers 'Sends outbound federation transactions and fetches remote state, keys, and media'
+  elementIm.homeserverMain.eventAuthMembership -> elementIm.homeserverMain.stateResolution 'Resolves conflicted room state sets for incoming or forked events'
+  elementIm.homeserverMain.eventAuthMembership -> elementIm.homeserverMain.federationGateway 'Dispatches signed membership events and remote join requests'
+  elementIm.homeserverMain.eventAuthMembership -> elementIm.homeserverDb 'Persists authorized room events, memberships, and out-of-band invites'
+  elementIm.homeserverMain.eventAuthMembership -> identityServer 'Queries third-party invite bindings and checks signing key revocation'
+  elementIm.homeserverMain.stateResolution -> elementIm.homeserverDb 'Persists resolved state groups and purges unreferenced historical groups'
+  elementIm.homeserverMain.deviceKeyDirectory -> elementIm.homeserverMain.clientAuthAdmin 'Verifies interactive or delegated user authentication for key resets'
+  elementIm.homeserverMain.deviceKeyDirectory -> elementIm.homeserverDb 'Persists devices, dehydrated keys, one-time keys, fallback keys, and cross-signing'
+  elementIm.homeserverMain.deviceKeyDirectory -> elementIm.replicationBus 'Publishes device list updates and subscribes to worker device notifications'
+  elementIm.homeserverMain.deviceKeyDirectory -> elementIm.homeserverWorker 'Synchronizes device list updates over internal replication HTTP'
+  elementIm.homeserverMain.deviceKeyDirectory -> remoteHomeservers 'Queries remote device lists and cross-signing keys over federation'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.homeserverMain.eventAuthMembership 'Submits local room membership changes for authorization'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.homeserverMain.federationGateway 'Requests remote media downloads over federation'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.homeserverDb 'Reads and writes accounts, sync streams, and room metadata'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.mediaStore 'Reads and stores local media, remote copies, and thumbnails'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.replicationBus 'Publishes general replication streams and subscribes to worker notifications'
+  elementIm.homeserverMain.clientAuthAdmin -> elementIm.homeserverWorker 'Synchronizes stream updates over internal replication HTTP'
+  elementIm.homeserverMain.clientAuthAdmin -> identityProvider 'Verifies SSO callbacks and external authentication tokens'
+  elementIm.homeserverMain.clientAuthAdmin -> applicationServices 'Delivers namespace room event transactions'
+  elementIm.homeserverMain.clientAuthAdmin -> pushGateway 'Dispatches offline push notifications and verification emails'
+}
+
+deployment {
+  host userEndpoint 'User Endpoint Device' {
+    description 'End-user device holding E2EE private keys and plaintext trust roots, isolated from the homeserver domain'
+    instanceOf elementIm.webApp
+    instanceOf elementIm.desktopHost
+    instanceOf elementIm.webClientStore
+    instanceOf elementIm.desktopLocalStore
+  }
+
+  zone homeserverDmz 'Homeserver Public Edge' {
+    description 'Public reverse proxy on a dedicated homeserver domain exposing only client and federation APIs'
+    instanceOf elementIm.reverseProxy
+  }
+
+  zone homeserverPrivateNet 'Homeserver Private Network' {
+    description 'Protected internal network running Synapse, unencrypted replication, admin APIs, and stores; untrusted for E2EE plaintext'
+    instanceOf elementIm.homeserverMain
+    instanceOf elementIm.homeserverWorker
+    instanceOf elementIm.replicationBus
+    instanceOf elementIm.homeserverDb
+    instanceOf elementIm.mediaStore
+  }
+
+  zone externalNetwork 'External & Federated Networks' {
+    #untrusted
+    description 'External internet networks outside administrative control hosting federated servers, widgets, bridges, and relays'
+    instanceOf remoteHomeservers
+    instanceOf identityProvider
+    instanceOf applicationServices
+    instanceOf pushGateway
+    instanceOf identityServer
+    instanceOf integrationAndWidgets
+    instanceOf voipAndMediaInfra
+  }
+}
+
+views {
+  view index {
+    title 'Element IM System Context'
+    description 'Who uses Element IM and which external federated and supporting systems it interacts with'
+    include *
+  }
+
+  view elementImView of elementIm {
+    title 'Element IM Container Diagram'
+    description 'Which runnable client and homeserver containers and authoritative stores compose Element IM and how they communicate'
+    include *
+  }
+
+  view webAppView of elementIm.webApp {
+    title 'Element Web Client Components'
+    description 'How the web client separates E2EE trust, widget and integration security, session gating, and messaging shell'
+    include *
+  }
+
+  view desktopHostView of elementIm.desktopHost {
+    title 'Element Desktop Host Components'
+    description 'How the desktop host isolates session-level media permission gating from the sandboxed desktop shell'
+    include *
+  }
+
+  view homeserverMainView of elementIm.homeserverMain {
+    title 'Synapse Main Process Components'
+    description 'How the main homeserver process separates federation gateway, event auth and membership, state resolution, device key directory, and core services'
+    include *
+  }
+
+  deployment view deployed {
+    title 'Element IM Deployment Topology'
+    description 'Where client and homeserver containers run and how E2EE endpoint, public edge, private network, and external trust boundaries are separated'
+    include userEndpoint.**
+    include homeserverDmz.**
+    include homeserverPrivateNet.**
+    include externalNetwork.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

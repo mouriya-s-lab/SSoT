@@ -1,0 +1,94 @@
+-- @title: DuckLake Catalog
+-- Sole record of the retained lakehouse snapshots and of which data files they refer to.
+-- Precision stops at file references; table schemas, statistics and semantic conflict rules stay unspecified.
+module duckdb_lakeCatalog
+exports
+  types
+    struct SnapshotNo; FileId; struct SnapshotView; struct Referenced; struct Registration; struct Superseded
+  functions
+    filesOf : map FileId to Registration * SnapshotNo -> set of FileId
+  operations
+    readLatest : () ==> SnapshotView;
+    readSnapshot : SnapshotNo ==> SnapshotView;
+    publishSnapshot : SnapshotNo * set of FileId * set of FileId ==> SnapshotNo | Superseded;
+    expireSnapshots : set of SnapshotNo ==> ();
+    forgetFile : FileId ==> ()
+definitions
+types
+  -- Snapshots are numbered in commit order.
+  SnapshotNo = nat;
+  FileId = token;
+  SnapshotView ::
+    number : SnapshotNo
+    files : set of FileId;
+  Referenced :: snapshots : set1 of SnapshotNo;
+  -- <ToDelete>: no retained snapshot refers to the file any more; storage may or may not still have it.
+  Registration = Referenced | <ToDelete>;
+  Superseded = <Superseded>;
+
+state Lake of
+  latest : SnapshotNo
+  retained : set of SnapshotNo
+  files : map FileId to Registration
+inv mk_Lake(l, rs, fs) ==
+  l in set rs and (forall s in set rs & s <= l) and
+  (forall f in set dom fs & is_Referenced(fs(f)) => fs(f).snapshots subset rs)
+init s == s = mk_Lake(0, {0}, {|->})
+end
+
+functions
+  -- Files the given snapshot refers to.
+  filesOf : map FileId to Registration * SnapshotNo -> set of FileId
+  filesOf(fs, s) ==
+    {f | f in set dom fs &
+      cases fs(f):
+        mk_Referenced(ss) -> s in set ss,
+        <ToDelete> -> false
+      end};
+
+operations
+  -- REQ-21: a transaction works on the latest snapshot as it was when it read it.
+  readLatest() v : SnapshotView
+  ext rd latest, files
+  post v = mk_SnapshotView(latest, filesOf(files, latest));
+
+  -- REQ-21: an earlier snapshot can be read for as long as it is retained.
+  readSnapshot(s : SnapshotNo) v : SnapshotView
+  ext rd retained, files
+  pre s in set retained
+  post v = mk_SnapshotView(s, filesOf(files, s));
+
+  -- REQ-21, REQ-23: only one commit follows a given snapshot; the others are told so and publish nothing.
+  -- A published snapshot refers to the base's files without the dropped ones, plus the added ones.
+  -- REQ-28: adding a file that is marked for deletion takes the mark away.
+  publishSnapshot(base : SnapshotNo, added : set of FileId, dropped : set of FileId) r : SnapshotNo | Superseded
+  ext wr latest, retained, files
+  pre base <= latest and added inter dropped = {} and
+      (base = latest =>
+        dropped subset filesOf(files, base) and
+        forall f in set added & f in set dom files => files(f) = <ToDelete>)
+  post if base <> latest~
+       then r = <Superseded> and latest = latest~ and retained = retained~ and files = files~
+       else r <> <Superseded> and r > latest~ and latest = r and retained = retained~ union {r} and
+            files = files~ ++
+              {f |-> mk_Referenced(files~(f).snapshots union {r}) | f in set filesOf(files~, base) \ dropped} ++
+              {f |-> mk_Referenced({r}) | f in set added};
+
+  -- REQ-26, REQ-27: expiry never touches the latest snapshot and deletes no file;
+  -- it only marks files that no retained snapshot refers to.
+  expireSnapshots(ss : set of SnapshotNo)
+  ext rd latest
+      wr retained, files
+  pre ss subset retained \ {latest}
+  post retained = retained~ \ ss and
+       files = {f |-> (if is_Referenced(files~(f)) and files~(f).snapshots \ ss <> {}
+                       then mk_Referenced(files~(f).snapshots \ ss)
+                       else <ToDelete>) | f in set dom files~};
+
+  -- REQ-28: the record of a file goes only while the file is marked; a referenced file stays recorded.
+  forgetFile(f : FileId)
+  ext wr files
+  pre f in set dom files and files(f) = <ToDelete>
+  post files = {f} <-: files~;
+
+end duckdb_lakeCatalog

@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpoint_wal_recovery",
+  "items": {
+    "action:appendWalCommit": {
+      "version": "sha256:316467baa392fc83",
+      "title": "写入预写日志提交记录",
+      "description": "事务写入方将已提交但尚未落盘的事务写入预写日志；若无检查点在进行则写入主预写日志，否则写入检查点辅助预写日志（REQ-14、REQ-17）。"
+    },
+    "action:commitTx": {
+      "version": "sha256:41e07a52c400fa9f",
+      "title": "提交事务",
+      "description": "事务写入方提交活跃事务并分配新的提交时间戳，同时更新活跃快照水位信息。"
+    },
+    "action:crash": {
+      "version": "sha256:6fb34ba290123d89",
+      "title": "进程崩溃重启",
+      "description": "模拟进程崩溃重启（进入下一运行轮次）：丢弃内存中正在进行的检查点目标块进度并登记待恢复轮次，同时保留磁盘上的两份预写日志。"
+    },
+    "action:finishCheckpoint": {
+      "version": "sha256:38edb61f3e41bad0",
+      "title": "完成并发布检查点",
+      "description": "在主预写日志无损坏的前提下发布新检查点、将旧检查点块转入待回收队列、合并主预写日志提交并轮换辅助预写日志（REQ-17）。"
+    },
+    "action:flushNewBlock": {
+      "version": "sha256:818ad9a85bf6bae9",
+      "title": "暂存新数据块",
+      "description": "检查点执行方将新写入的物理数据块刷入暂存区，准备纳入后续检查点。"
+    },
+    "action:injectWalFault": {
+      "version": "sha256:e2eb03a8d7dc8dfa",
+      "title": "注入预写日志故障条目",
+      "description": "故障环境向主预写日志或辅助预写日志追加一条尾部截断记录或损坏记录，用于检验恢复流程的容错与拒收能力（REQ-17）。"
+    },
+    "action:markDurable": {
+      "version": "sha256:8fa3729ed0546f3a",
+      "title": "推进已持久化提交上限",
+      "description": "在所有已提交事务均已可靠写入检查点或预写日志后，将已持久化提交上限推进至最新提交时间戳（REQ-14）。"
+    },
+    "action:openSnapshot": {
+      "version": "sha256:7fad46af4fb98223",
+      "title": "开启事务快照",
+      "description": "事务写入方以当前已持久化提交上限开启新事务快照，并同步更新活跃快照水位信息（REQ-14）。"
+    },
+    "action:reclaimDeferredBlocks": {
+      "version": "sha256:2ce0720005b97a69",
+      "title": "按安全水位回收待回收数据块",
+      "description": "检查点执行方使用满足所有活跃快照与已持久化上限的安全水位，回收释放时间严格早于该水位的旧数据块。"
+    },
+    "action:recoverReadOnly": {
+      "version": "sha256:694a526f80d5dfa9",
+      "title": "只读模式打开并校验双预写日志",
+      "description": "在崩溃重启后且无检查点进行时，以只读模式检查两份预写日志的完整性：无损坏则只读恢复成功并保留磁盘日志原状，有损坏则拒绝打开（REQ-17）。"
+    },
+    "action:recoverReadWrite": {
+      "version": "sha256:d66cf64b1d7fe025",
+      "title": "读写模式恢复双预写日志",
+      "description": "在崩溃重启后且无检查点进行时，以读写模式恢复两份预写日志：无损坏则将两份日志的有效提交前缀并入检查点、清空日志并消解本轮待恢复标记，有损坏则拒绝打开（REQ-17）。"
+    },
+    "action:startCheckpoint": {
+      "version": "sha256:634c0bb52120f4d5",
+      "title": "开始执行检查点",
+      "description": "检查点执行方选定待纳入新检查点的活跃数据块并进入检查点进行中状态。"
+    },
+    "module": {
+      "version": "sha256:8b0ed1e88c0637ea",
+      "title": "单文件检查点、安全水位块回收与双预写日志崩溃恢复多方协作流程",
+      "summary": "刻画事务写入方、检查点执行方、崩溃故障环境与恢复流程交错运行时，确保已持久化提交可见不丢、延迟块回收不伤活跃快照，以及检查点中途崩溃后的双预写日志读写与只读恢复一致的多方协作流程（REQ-14、REQ-17）。"
+    },
+    "participant:checkpointer": {
+      "version": "sha256:90fe16cd90d28da4",
+      "title": "检查点与块回收执行方",
+      "description": "负责暂存新数据块、发起与完成检查点以及依据安全回收水位清理待回收旧块的参与方；在进程崩溃重启后会丢弃内存中未完成的检查点进度。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:b9aa5dea30423608",
+      "title": "崩溃与日志故障环境",
+      "description": "模拟进程崩溃重启以及向主预写日志或辅助预写日志注入尾部截断或损坏记录的外部故障参与方。"
+    },
+    "participant:recovery": {
+      "version": "sha256:48e9fffa13f623b2",
+      "title": "崩溃恢复执行方",
+      "description": "负责在进程崩溃重启后以只读模式或读写模式校验并恢复双预写日志的参与方。"
+    },
+    "participant:txWriter": {
+      "version": "sha256:8142215ee65f9461",
+      "title": "事务写入方",
+      "description": "负责开启快照、提交事务、向预写日志追加提交记录以及推进已持久化提交上限的参与方。"
+    },
+    "property:durableCommitsPersisted": {
+      "version": "sha256:70d7e504099ad466",
+      "title": "已持久化上限内的提交必已落盘",
+      "description": "业务红线规则：凡提交时间戳不超过已持久化提交上限的已提交事务，必然已存在于检查点提交集合或两份预写日志的有效前缀中（REQ-14）。"
+    },
+    "property:reclamationRespectsActiveSnapshots": {
+      "version": "sha256:f27e6e984c6eb09a",
+      "title": "数据块回收水位必不侵犯活跃快照",
+      "description": "业务红线规则：每次向原生存储层下发数据块回收时，所传入的回收水位必不高于任一当前活跃事务的快照起始时间及已持久化提交上限。"
+    },
+    "property:safety": {
+      "version": "sha256:9b1f22dddf9e536d",
+      "title": "持久化提交不丢与块回收保护活跃快照总规则",
+      "description": "业务红线规则：同时保证已持久化上限内的全部提交均已可靠落盘，且每次数据块回收都严格遵守当前活跃快照的安全水位。"
+    },
+    "target:witnessCorruptWalRejected": {
+      "version": "sha256:4fcbd3b2ea16c13d",
+      "title": "关键业务场景：检测到预写日志损坏时拒绝恢复",
+      "description": "验证当主预写日志或辅助预写日志在尾部截断前出现损坏记录时，恢复操作明确返回损坏拒收（REQ-17）。"
+    },
+    "target:witnessCrashMidCheckpointDualWal": {
+      "version": "sha256:1e39587ee4a6359e",
+      "title": "关键业务场景：检查点中途崩溃并留存双预写日志",
+      "description": "验证检查点执行期间发生进程崩溃重启后，内存检查点进度清空而主预写日志与辅助预写日志均保留了有效提交记录。"
+    },
+    "target:witnessDeferredBlockReclaimed": {
+      "version": "sha256:6bea79805474e27f",
+      "title": "关键业务场景：存在活跃快照时安全回收旧数据块",
+      "description": "验证系统存在活跃快照时，释放时间早于安全水位的待回收旧块可被成功回收，同时不破坏活跃快照。"
+    },
+    "target:witnessReadOnlyRecoversDualWal": {
+      "version": "sha256:da26c7f77f0f4af6",
+      "title": "关键业务场景：只读模式无损恢复双预写日志",
+      "description": "验证检查点中途崩溃留存两份含有效提交的预写日志后，只读模式能够干净通过校验并成功打开数据库（REQ-17）。"
+    },
+    "target:witnessReadWriteRecovers": {
+      "version": "sha256:99f7fa6df0338e31",
+      "title": "关键业务场景：读写模式完成崩溃恢复并合并日志",
+      "description": "验证崩溃重启后通过读写恢复将两份预写日志的有效提交并入检查点，并完成本轮待恢复清理（REQ-17）。"
+    },
+    "var:ckptTarget": {
+      "version": "sha256:ffb065de035f2426",
+      "title": "进行中检查点的目标块集合",
+      "description": "记录当前正在执行的检查点准备发布的数据块集合；空闲时为空，发生进程崩溃重启时清空。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "进程运行轮次",
+      "description": "记录当前处于第几次进程运行；每次发生进程崩溃重启后递增 1。"
+    },
+    "var:mvccWatermark": {
+      "version": "sha256:fbb30e83166b667f",
+      "title": "事务协调器传递的回收水位信息",
+      "description": "保存事务协调器同步给存储层的当前活跃快照起始时间集合与已持久化提交上限。"
+    },
+    "var:nativeDb": {
+      "version": "sha256:13edae5af0f793b0",
+      "title": "原生单文件存储状态",
+      "description": "保存当前数据块状态表、已并入检查点的提交集合以及主预写日志和检查点辅助预写日志的模块数据。"
+    },
+    "var:pendingRecoveryEpochs": {
+      "version": "sha256:6c93ab5702612431",
+      "title": "待恢复的崩溃重启轮次集合",
+      "description": "记录进程崩溃重启后尚未完成读写恢复的运行轮次集合。"
+    },
+    "var:txCoord": {
+      "version": "sha256:581c3f5cdb3ccc03",
+      "title": "事务协调器状态",
+      "description": "保存当前已持久化提交上限、最新提交时间戳以及全部事务记录的模块数据。"
+    }
+  }
+}

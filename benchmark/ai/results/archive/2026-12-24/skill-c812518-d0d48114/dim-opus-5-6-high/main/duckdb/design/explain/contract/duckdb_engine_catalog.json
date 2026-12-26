@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalog",
+  "items": {
+    "field:entries": {
+      "version": "sha256:beaea9c6c19e9d34",
+      "title": "模式对象版本记录",
+      "description": "每个模式对象名称对应的全部版本，从旧到新排列。"
+    },
+    "fn:currentDefinition": {
+      "version": "sha256:5deaf21a307083d1",
+      "title": "查询最新定义",
+      "description": "取出某个名称最新版本的定义，不论是否已提交；对象已删除或从未创建时，结果为空（未设置）。"
+    },
+    "fn:definitionsAt": {
+      "version": "sha256:fb23ca15e439baa2",
+      "title": "查询某一快照中的全部定义",
+      "description": "给出快照界限之前已提交、且未被删除的全部模式对象定义。"
+    },
+    "fn:dependenciesHold": {
+      "version": "sha256:e9e65ab1b831be20",
+      "title": "检查依赖是否完整",
+      "description": "逐个检查每次提交之后的快照：每个模式对象依赖的对象都必须存在，而且必须是原来那个对象，同名重建的不算（REQ-12、REQ-13）。"
+    },
+    "fn:entryStamps": {
+      "version": "sha256:c54b4b8a4227eef5",
+      "title": "列出模式对象版本的提交标记",
+      "description": "依次取出每个版本的标记，标明它尚未提交还是位于哪个提交次序。"
+    },
+    "fn:placedEntries": {
+      "version": "sha256:f4bdf2e8c79df01f",
+      "title": "将待提交的模式变更排入提交次序",
+      "description": "把某个事务尚未提交的模式对象版本改为位于指定提交次序的已提交版本，其他版本不变。"
+    },
+    "fn:usedIds": {
+      "version": "sha256:ed6c5b10954218c3",
+      "title": "列出已占用的对象编号",
+      "description": "汇总仍保留的所有版本用过的模式对象编号，新建对象时不能重复使用。"
+    },
+    "fn:withoutStamp": {
+      "version": "sha256:342190d473edfa74",
+      "title": "去除指定事务的模式对象版本",
+      "description": "从一组版本中去掉带有指定提交标记的版本，其余版本保持原有顺序。"
+    },
+    "inv:state": {
+      "version": "sha256:8358da5877aec69c",
+      "title": "模式目录一致性规则",
+      "description": "每个名称的已提交版本按提交次序排列，未提交版本排在最后且只属于一个事务；每次提交之后，所有模式对象依赖的对象都必须存在（REQ-12、REQ-13）。"
+    },
+    "module": {
+      "version": "sha256:86c1537e71eb269f",
+      "title": "模式目录规则",
+      "summary": "按名称保存模式对象的多个版本，并拒绝会使依赖落空的提交。规则只约定对象身份和依赖是否完整，不规定对象种类与定义内容（REQ-2、REQ-12、REQ-13、REQ-18）。"
+    },
+    "op:changeObject": {
+      "version": "sha256:82b9e6b7995ea38b",
+      "title": "变更模式对象",
+      "description": "新建、修改或删除模式对象。只要该名称的最新版本对本事务不可见，就判为冲突且目录不变；否则写入本事务的未提交版本，并取代它自己先前的未提交版本。修改时沿用原编号；新建（包括删除后重建）必须使用未被占用的编号（REQ-12、REQ-18）。"
+    },
+    "op:lookupObject": {
+      "version": "sha256:d2703e017c884839",
+      "title": "查找模式对象",
+      "description": "按与行数据相同的快照规则，返回事务能看到的最新定义；对象已删除或没有可见版本时，结果为空（未设置）（REQ-2）。"
+    },
+    "op:publishObjects": {
+      "version": "sha256:0848172fa3602eee",
+      "title": "提交模式变更",
+      "description": "为事务的模式变更排定提交次序。若提交后仍有依赖落空，则整体拒绝且目录不变。新增依赖与删除被依赖对象并发时，无论谁先提交，后提交的一方失败（REQ-12、REQ-13）。"
+    },
+    "op:revertObjects": {
+      "version": "sha256:4faa1d92f55421a5",
+      "title": "撤销模式变更",
+      "description": "只移除失败事务写入的模式对象版本，不影响其他事务。已经排入提交次序的变更，只有在其后没有别的提交时才能撤销（REQ-18）。"
+    },
+    "state:Entries": {
+      "version": "sha256:86a5d2104e2ba988",
+      "title": "模式目录",
+      "description": "保存全部模式对象名称及其各个版本。"
+    },
+    "type:ChangeOutcome": {
+      "version": "sha256:774b0bc1d9f0c69b",
+      "title": "模式对象变更结果",
+      "description": "新建、修改或删除模式对象后得到的结果。",
+      "quotes": {
+        "Changed": "已变更",
+        "ChangeConflict": "变更冲突"
+      }
+    },
+    "type:Definition": {
+      "version": "sha256:7a7727d5fbdafa6a",
+      "title": "模式对象定义",
+      "description": "模式对象的一份定义，包括自身编号、所依赖对象的编号以及定义内容。"
+    },
+    "type:ObjectId": {
+      "version": "sha256:567a5b7d057bcc13",
+      "title": "模式对象编号",
+      "description": "模式对象的唯一身份。对象删除后以同名重建，名称不变，但编号不同。"
+    },
+    "type:ObjectName": {
+      "version": "sha256:57cb59edfe072d10",
+      "title": "模式对象名称",
+      "description": "模式对象的名称。凡能被单独依赖的内容，例如函数的某一个签名，都算作一个有自己名称的对象。"
+    },
+    "type:ObjectVersion": {
+      "version": "sha256:eb65dd236c806113",
+      "title": "模式对象版本",
+      "description": "模式对象的一个版本：记录它由哪个未提交事务写入或位于哪个提交次序，以及当时的定义；没有定义表示对象已被删除。"
+    },
+    "type:SchemaOutcome": {
+      "version": "sha256:98b87813b28c08aa",
+      "title": "模式变更提交结果",
+      "description": "事务提交其模式变更时得到的结果。",
+      "quotes": {
+        "SchemaPublished": "已提交生效",
+        "DanglingDependency": "依赖的对象已不存在"
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+-- @title: Commit Admission
+-- Defines which sets of committed transactions one database may contain together.
+-- Precisification snapshot: ACID promises snapshot isolation; overlapping transactions may commit unless they wrote a common item.
+module commit_admission
+imports
+  from version_visibility
+    types CommitPos
+    functions inSnapshot
+exports
+  types
+    Item; struct Footprint; struct History
+  functions
+    allowed : History -> bool;
+    law_withdrawKeepsAllowed : History * version_visibility`CommitPos +> bool;
+    law_serialRunAllowed : History +> bool;
+    law_disjointWritersAllowed : History +> bool
+definitions
+types
+  Item = token;
+  -- start is the exclusive snapshot bound the transaction worked from.
+  Footprint ::
+    start : nat1
+    reads : set of Item
+    writes : set of Item;
+  History = map version_visibility`CommitPos to Footprint
+  inv h == forall p in set dom h & h(p).start <= p;
+
+functions
+  -- p committed first and is missing from q's snapshot.
+  overlaps : History * version_visibility`CommitPos * version_visibility`CommitPos -> bool
+  overlaps(h, p, q) ==
+    p < q and not version_visibility`inSnapshot(h(q).start, p)
+  pre {p, q} subset dom h;
+
+  -- REQ-8: no two overlapping transactions wrote the same item.
+  noLostUpdate : History -> bool
+  noLostUpdate(h) ==
+    forall p, q in set dom h &
+      overlaps(h, p, q) => h(p).writes inter h(q).writes = {};
+
+  -- REQ-18: under snapshot isolation only a lost update makes a history inadmissible.
+  allowed : History -> bool
+  allowed(h) == noLostUpdate(h);
+
+  -- Removing a committed transaction never makes the rest inadmissible.
+  law_withdrawKeepsAllowed : History * version_visibility`CommitPos +> bool
+  law_withdrawKeepsAllowed(h, p) ==
+    allowed(h) => allowed({p} <-: h)
+  post RESULT;
+
+  -- Transactions that ran one after another are always admissible.
+  law_serialRunAllowed : History +> bool
+  law_serialRunAllowed(h) ==
+    (not exists p, q in set dom h & overlaps(h, p, q)) => allowed(h)
+  post RESULT;
+
+  -- REQ-18: transactions with disjoint writes may all commit, even when each read what another wrote (write skew).
+  law_disjointWritersAllowed : History +> bool
+  law_disjointWritersAllowed(h) ==
+    (forall p, q in set dom h & p <> q => h(p).writes inter h(q).writes = {}) => allowed(h)
+  post RESULT;
+
+end commit_admission

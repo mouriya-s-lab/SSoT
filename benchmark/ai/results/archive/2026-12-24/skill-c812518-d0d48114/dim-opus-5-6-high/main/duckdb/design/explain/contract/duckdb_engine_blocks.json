@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_blocks",
+  "items": {
+    "field:owners": {
+      "version": "sha256:a1fb74ea2b837238",
+      "title": "存储块使用记录",
+      "description": "每个使用中的存储块编号及其使用情况；没有记录的存储块为空闲。"
+    },
+    "module": {
+      "version": "sha256:86b0b6c954bdad10",
+      "title": "存储块管理规则",
+      "summary": "记录数据库文件中每个存储块仍被谁使用，确保仍被使用的存储块不会分配出去重新写入。没有使用记录的存储块即为空闲；选用哪个存储块、文件大小和块内内容不作规定（REQ-6、REQ-10、REQ-15、REQ-16）。"
+    },
+    "op:allocate": {
+      "version": "sha256:b5bbd8c65c0d47b3",
+      "title": "分配空闲存储块",
+      "description": "交出一个没有任何使用记录的存储块供写入，因此绝不会覆盖已发布检查点使用的存储块；具体选哪一个由实现决定（REQ-15）。"
+    },
+    "op:discard": {
+      "version": "sha256:dce59a1c930d414e",
+      "title": "丢弃失败提交的存储块",
+      "description": "提交失败或回滚后，立即释放它正在写入的存储块；释放时预写日志必须已不再引用它们（REQ-10）。"
+    },
+    "op:endReader": {
+      "version": "sha256:6c2b649c4ab9129f",
+      "title": "旧事务结束后释放存储块",
+      "description": "事务结束时，将其从所有等待释放的存储块中去除；最后一个更早开始的事务结束后，存储块变为空闲（REQ-16）。"
+    },
+    "op:keepForLog": {
+      "version": "sha256:e6079eac35dabba3",
+      "title": "为已确认提交保留存储块",
+      "description": "提交确认后，把它写好的存储块标记为由预写日志引用；此时还没有检查点包含这些存储块（REQ-6）。"
+    },
+    "op:reopenBlocks": {
+      "version": "sha256:7342fb1f767d2d31",
+      "title": "崩溃重启后重建使用记录",
+      "description": "崩溃重启后，只保留已发布检查点使用的存储块和预写日志仍引用的存储块，其余全部释放。预写日志可能还保留着未曾确认的提交，因此引用哪些存储块以预写日志为准（REQ-6、REQ-15）。"
+    },
+    "op:switchRoot": {
+      "version": "sha256:1ae7303bf5012779",
+      "title": "切换到新检查点的存储块",
+      "description": "发布新检查点时，将其所用存储块标记为由已发布检查点使用。旧检查点独有的存储块，以及仅由已并入检查点的提交引用而新检查点不再使用的存储块，要等更早开始的事务全部结束后才释放；没有这类事务时立即释放（REQ-15、REQ-16）。"
+    },
+    "state:Blocks": {
+      "version": "sha256:e9d41dc8797523e0",
+      "title": "存储块使用台账",
+      "description": "记录数据库文件中所有非空闲存储块的使用情况。"
+    },
+    "type:BlockId": {
+      "version": "sha256:028e4cbf2f6dcea0",
+      "title": "存储块编号",
+      "description": "数据库文件中一个存储块的唯一编号。"
+    },
+    "type:Owner": {
+      "version": "sha256:808cb8e1ccd16065",
+      "title": "存储块使用情况",
+      "description": "存储块当前的用途：正在写入、仅由预写日志引用、由已发布检查点使用，或等待旧事务结束。",
+      "quotes": {
+        "Building": "正在写入或提交结果未定",
+        "Logged": "仅由预写日志中的提交引用",
+        "InRoot": "由已发布检查点使用",
+        "Retired": "等待旧事务结束"
+      }
+    },
+    "type:Retired": {
+      "version": "sha256:b87b6f4af09363a7",
+      "title": "等待旧事务结束的存储块",
+      "description": "最新检查点已不再使用、但更早开始的事务仍可能读取的存储块，并记录这些事务（REQ-16）。"
+    }
+  }
+}

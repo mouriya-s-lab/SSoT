@@ -1,0 +1,89 @@
+-- @title: Crypto Engine
+-- Remembers which identity the user accepts for whom, and hands message keys only to devices that may receive them.
+-- Cipher, ratchet and signature primitives are trusted; decryption and key requests are outside this module.
+module elementIM_webApp_cryptoEngine
+imports
+  from room_authority
+    types UserId,
+  from device_trust
+    types Identity; Policy; Known; Device
+    functions mayReceive
+exports
+  types
+    MessageKey; struct Seal; struct Acceptance; struct Held
+  functions
+    recipients : device_trust`Policy * map room_authority`UserId to Held * set of device_trust`Device
+      +> set of device_trust`Device
+  operations
+    meet : room_authority`UserId * device_trust`Identity ==> ();
+    accept : room_authority`UserId * nat * device_trust`Identity ==> Acceptance;
+    verify : room_authority`UserId * device_trust`Identity ==> ();
+    choosePolicy : device_trust`Policy ==> ();
+    share : MessageKey * set of device_trust`Device ==> ();
+    seal : MessageKey ==> Seal
+definitions
+types
+  -- Key material that opens messages from one point on; admitting another device later takes a new one.
+  MessageKey = token;
+  Seal = <Sealed> | <Outdated>;
+  Acceptance = <Applied> | <Superseded>;
+  -- What is accepted for a user, and how many times that has been settled before. Being verified again restores the same
+  -- identity and basis, so only the count tells whether an answer still refers to the latest settling.
+  Held ::
+    known : device_trust`Known
+    turn : nat;
+
+state Engine of
+  regards : map room_authority`UserId to Held
+  policy : device_trust`Policy
+  holders : map MessageKey to set of device_trust`Device
+init s == s = mk_Engine({|->}, <Default>, {|->})
+end
+
+functions
+  recipients : device_trust`Policy * map room_authority`UserId to Held * set of device_trust`Device
+    +> set of device_trust`Device
+  recipients(p, rs, ds) ==
+    {d | d in set ds &
+       device_trust`mayReceive(p, if d.owner in set dom rs then rs(d.owner).known else <Unknown>, d)};
+
+operations
+  -- First sight of a user: the identity is taken as given and remembered.
+  meet(u : room_authority`UserId, i : device_trust`Identity)
+  ext wr regards
+  pre u not in set dom regards
+  post regards = regards~ munion {u |-> mk_Held(mk_device_trust`Known(i, <FirstSeen>), 0)};
+
+  -- The user agreed to a changed identity while the given turn was in force. If that was settled anew in the meantime,
+  -- for example by verifying in person, the late agreement changes nothing.
+  accept(u : room_authority`UserId, turn : nat, i : device_trust`Identity) res : Acceptance
+  ext wr regards
+  post if u in set dom regards~ and regards~(u).turn = turn
+       then res = <Applied> and
+            regards = regards~ ++ {u |-> mk_Held(mk_device_trust`Known(i, <FirstSeen>), turn + 1)}
+       else res = <Superseded> and regards = regards~;
+
+  -- The user compared the identity with its owner in person.
+  verify(u : room_authority`UserId, i : device_trust`Identity)
+  ext wr regards
+  post regards = regards~ ++
+         {u |-> mk_Held(mk_device_trust`Known(i, <Verified>), if u in set dom regards~ then regards~(u).turn + 1 else 0)};
+
+  choosePolicy(p : device_trust`Policy)
+  ext wr policy
+  post policy = p;
+
+  -- REQ-1, REQ-15, REQ-25: a new key goes to the devices that may receive it now, out of those the homeserver lists.
+  share(k : MessageKey, listed : set of device_trust`Device)
+  ext rd regards, policy
+      wr holders
+  pre k not in set dom holders
+  post holders = holders~ munion {k |-> recipients(policy, regards, listed)};
+
+  -- REQ-1, REQ-15, REQ-25: a message is not sealed with a key that some holder could no longer be given.
+  seal(k : MessageKey) res : Seal
+  ext rd regards, policy, holders
+  pre k in set dom holders
+  post res = if recipients(policy, regards, holders(k)) = holders(k) then <Sealed> else <Outdated>;
+
+end elementIM_webApp_cryptoEngine

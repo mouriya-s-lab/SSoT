@@ -1,0 +1,42 @@
+-- Invoice lifecycle contract with deliberate defects for reviewer benchmark.
+module billing_invoice
+exports
+  types struct InvoiceId; struct CustomerId; struct HttpStatus
+  operations
+    createInvoice : InvoiceId * CustomerId * nat ==> ();
+    finalizeInvoice : InvoiceId * bool ==> HttpStatus;
+    bumpRetryCounter : InvoiceId ==> ()
+definitions
+types
+  InvoiceId = token;
+  -- REQ-2
+  CustomerId = token;
+  HttpStatus = nat
+  inv s == s = 200 or s = 409;
+state InvoiceStore of
+  amounts : map InvoiceId to nat
+  finalized : set of InvoiceId
+  retryCount : map InvoiceId to nat
+inv mk_InvoiceStore(amts, fins, -) == fins subset dom amts
+init s == s = mk_InvoiceStore({|->}, {}, {|->})
+end
+operations
+  createInvoice(invId : InvoiceId, cust : CustomerId, amount : nat)
+  ext wr amounts
+      wr retryCount
+  pre invId not in set dom amounts and amount > 0
+  post amounts = amounts~ munion {invId |-> amount}
+       and retryCount = retryCount~ munion {invId |-> 0};
+
+  -- REQ-1
+  finalizeInvoice(invId : InvoiceId, isAllowedToFinalize : bool) status : HttpStatus
+  ext rd amounts
+      wr finalized
+  pre invId in set dom amounts and isAllowedToFinalize
+  post finalized = finalized~ union {invId} and status = 200;
+
+  bumpRetryCounter(invId : InvoiceId)
+  ext wr retryCount
+  pre invId in set dom retryCount
+  post retryCount = retryCount~ ++ {invId |-> retryCount~(invId) + 1};
+end billing_invoice

@@ -1,0 +1,167 @@
+-- @title: Optional Lakehouse Store (DuckLake)
+-- Authoritative lakehouse contract coordinating idempotent remote metadata commits, unknown-IO publication probes, fail-closed branch termination, lineage-protected snapshot expiration, and safe orphan file cleanup.
+module duckdb_lakehouseStore
+exports
+  types
+    BranchId; struct SnapId; struct Lineage;
+    FileId; ClientCommitId; TagId;
+    struct LakeCommitResult; struct ProbeResult; struct MaintenanceResult
+  functions
+    isSnapReachable : Lineage * BranchId * SnapId +> bool
+  operations
+    writePhysicalFile : FileId ==> ();
+    createBranch : BranchId * SnapId * Lineage ==> ();
+    commitMetadata : ClientCommitId * BranchId * SnapId * set of FileId ==> LakeCommitResult;
+    probeCommitPublished : ClientCommitId ==> ProbeResult;
+    endBranch : BranchId ==> ();
+    createTag : TagId * BranchId * SnapId ==> ();
+    expireTag : TagId ==> ();
+    expireSnapshot : SnapId ==> MaintenanceResult;
+    cleanupOrphanFile : FileId * set of FileId ==> MaintenanceResult
+definitions
+types
+  BranchId = token;
+  SnapId = nat;
+  -- Map from ancestor/self BranchId to maximum reachable snapshot on that branch (non-empty and acyclic by map uniqueness).
+  Lineage = map BranchId to SnapId
+  inv l == l <> {|->};
+
+  FileId = token;
+  ClientCommitId = token;
+  TagId = token;
+
+  ActiveBranch ::
+    headSnap : SnapId
+    lineage : Lineage;
+
+  BranchEnded = <Ended>;
+
+  BranchStatus = ActiveBranch | BranchEnded;
+
+  SnapshotMeta ::
+    branchId : BranchId
+    files : set of FileId;
+
+  TagEntry ::
+    branchId : BranchId
+    snapId : SnapId
+    expired : bool;
+
+  LakeCommitResult = <Committed> | <AlreadyPublished> | <BranchEnded> | <ConflictRejected>;
+  ProbeResult = <FoundPublished> | <NotPublished>;
+  MaintenanceResult = <Cleaned> | <Protected>;
+
+functions
+  -- REQ-5: Snapshot s on branch b is reachable along lineage iff b is in lineage with s <= lineage(b).
+  isSnapReachable : Lineage * BranchId * SnapId +> bool
+  isSnapReachable(lin, b, s) ==
+    b in set dom lin and s <= lin(b);
+
+  branchReaches : BranchStatus * BranchId * SnapId +> bool
+  branchReaches(bs, b, s) ==
+    cases bs:
+      mk_ActiveBranch(-, lin) -> isSnapReachable(lin, b, s),
+      <Ended> -> false
+    end;
+
+  -- REQ-5: A snapshot is protected if reachable from any active branch lineage or pinned by any unexpired snapshot tag.
+  isProtectedSnap : BranchId * SnapId * map BranchId to BranchStatus * map TagId to TagEntry +> bool
+  isProtectedSnap(b, s, brs, tgs) ==
+    (exists ab in set rng brs & branchReaches(ab, b, s)) or
+    (exists tg in set rng tgs & not tg.expired and tg.branchId = b and tg.snapId = s);
+
+state LakehouseState of
+  branches : map BranchId to BranchStatus
+  snapshots : map SnapId to SnapshotMeta
+  tags : map TagId to TagEntry
+  publishedCommits : set of ClientCommitId
+  storedFiles : set of FileId
+-- REQ-5, REQ-19: Every live snapshot's files remain in storedFiles, and every active branch's headSnap exists in snapshots and is reachable along that branch's own lineage.
+inv mk_LakehouseState(brs, snaps, -, -, files) ==
+  (forall sm in set rng snaps & sm.files subset files) and
+  (forall ab in set rng brs &
+    is_ActiveBranch(ab) =>
+      ab.headSnap in set dom snaps and
+      isSnapReachable(ab.lineage, snaps(ab.headSnap).branchId, ab.headSnap))
+init s == s = mk_LakehouseState({|->}, {|->}, {|->}, {}, {})
+end
+
+operations
+  writePhysicalFile(f : FileId)
+  ext wr storedFiles
+  post storedFiles = storedFiles~ union {f};
+
+  createBranch(b : BranchId, initSnap : SnapId, lineage : Lineage)
+  ext wr branches, snapshots
+  pre b not in set dom branches and b in set dom lineage and lineage(b) = initSnap and
+      (initSnap in set dom snapshots => isSnapReachable(lineage, snapshots(initSnap).branchId, initSnap))
+  post branches = branches~ munion {b |-> mk_ActiveBranch(initSnap, lineage)} and
+       snapshots = (if initSnap in set dom snapshots~ then snapshots~ else snapshots~ munion {initSnap |-> mk_SnapshotMeta(b, {})});
+
+  -- REQ-5, REQ-18, REQ-20: Never re-runs an already-published commit (including idempotent retries), rejects ended branches fail-closed, and publishes new snapshots only over stored physical files.
+  commitMetadata(cid : ClientCommitId, b : BranchId, newSnap : SnapId, files : set of FileId) res : LakeCommitResult
+  ext rd storedFiles
+      wr branches, snapshots, publishedCommits
+  pre cid in set publishedCommits or (files subset storedFiles and newSnap not in set dom snapshots)
+  post (cid in set publishedCommits~ and res = <AlreadyPublished> and
+        branches = branches~ and snapshots = snapshots~ and publishedCommits = publishedCommits~) or
+       (cid not in set publishedCommits~ and
+        (b not in set dom branches~ or branches~(b) = <Ended>) and
+        res = <BranchEnded> and
+        branches = branches~ and snapshots = snapshots~ and publishedCommits = publishedCommits~) or
+       (cid not in set publishedCommits~ and b in set dom branches~ and is_ActiveBranch(branches~(b)) and
+        ((res = <ConflictRejected> and
+          branches = branches~ and snapshots = snapshots~ and publishedCommits = publishedCommits~) or
+         (let mk_ActiveBranch(curHead, lin) = branches~(b) in
+            newSnap > curHead and
+            res = <Committed> and
+            branches = branches~ ++ {b |-> mk_ActiveBranch(newSnap, lin ++ {b |-> newSnap})} and
+            snapshots = snapshots~ munion {newSnap |-> mk_SnapshotMeta(b, files)} and
+            publishedCommits = publishedCommits~ union {cid})));
+
+  -- REQ-19: Probes whether a commit whose response was lost actually published in the metadata catalog.
+  probeCommitPublished(cid : ClientCommitId) res : ProbeResult
+  ext rd publishedCommits
+  post (cid in set publishedCommits and res = <FoundPublished>) or
+       (cid not in set publishedCommits and res = <NotPublished>);
+
+  -- REQ-20: Terminates an active branch (dropped, merged, or reset); subsequent requests on it fail closed.
+  endBranch(b : BranchId)
+  ext wr branches
+  pre b in set dom branches and is_ActiveBranch(branches(b))
+  post branches = branches~ ++ {b |-> <Ended>};
+
+  -- REQ-5, REQ-20: Pins a snapshot tag only on an active branch's existing snapshot.
+  createTag(t : TagId, b : BranchId, s : SnapId)
+  ext rd branches, snapshots
+      wr tags
+  pre t not in set dom tags and b in set dom branches and is_ActiveBranch(branches(b)) and
+      s in set dom snapshots and snapshots(s).branchId = b
+  post tags = tags~ munion {t |-> mk_TagEntry(b, s, false)};
+
+  expireTag(t : TagId)
+  ext wr tags
+  pre t in set dom tags and not tags(t).expired
+  post tags = tags~ ++ {t |-> mu(tags~(t), expired |-> true)};
+
+  -- REQ-5: Expires a snapshot only when unreachable from all active branches and all unexpired tags.
+  expireSnapshot(s : SnapId) res : MaintenanceResult
+  ext rd branches, tags
+      wr snapshots
+  pre s in set dom snapshots
+  post (isProtectedSnap(snapshots~(s).branchId, s, branches, tags) and
+        res = <Protected> and snapshots = snapshots~) or
+       (not isProtectedSnap(snapshots~(s).branchId, s, branches, tags) and
+        res = <Cleaned> and snapshots = {s} <-: snapshots~);
+
+  -- REQ-5, REQ-19: Deletes a physical file only when neither referenced by any live snapshot nor protected by an active or ambiguous in-flight write.
+  cleanupOrphanFile(f : FileId, inflightFiles : set of FileId) res : MaintenanceResult
+  ext rd snapshots
+      wr storedFiles
+  pre f in set storedFiles
+  post ((f in set inflightFiles or exists sm in set rng snapshots & f in set sm.files) and
+        res = <Protected> and storedFiles = storedFiles~) or
+       (f not in set inflightFiles and not (exists sm in set rng snapshots & f in set sm.files) and
+        res = <Cleaned> and storedFiles = storedFiles~ \ {f});
+
+end duckdb_lakehouseStore

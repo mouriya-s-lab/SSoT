@@ -1,0 +1,57 @@
+-- @title: Stream Position
+-- How far a reader may rely on a sequence of numbered changes that several writers extend concurrently.
+-- Numbers are unique and increasing across writers; gaps are legitimate.
+module stream_position
+exports
+  types
+    Writer; struct Change; struct Position
+  functions
+    covers : Position * Change +> bool;
+    within : Position * Position * Change +> bool;
+    notAfter : Position * Position +> bool;
+    law_adjacentWindowsMeet : Position * Position * Position * Change +> bool;
+    law_leaderSpeaksForItself : Position * Writer * Change +> bool
+definitions
+types
+  Writer = token;
+
+  Change ::
+    writer : Writer
+    number : nat1;
+
+  -- Every writer is settled up to base; the listed writers are settled further.
+  Position ::
+    base : nat
+    ahead : map Writer to nat
+  inv mk_Position(b, a) == forall w in set dom a & a(w) > b;
+
+functions
+  -- REQ-12: a writer that is not listed is taken to have reached only the shared base.
+  covers : Position * Change +> bool
+  covers(p, c) == c.number <= (if c.writer in set dom p.ahead then p.ahead(c.writer) else p.base);
+
+  -- Changes a reader still has to be given when it moves from one position to a later one.
+  within : Position * Position * Change +> bool
+  within(start, upto, c) == not covers(start, c) and covers(upto, c);
+
+  -- Partial order: two positions may be incomparable.
+  notAfter : Position * Position +> bool
+  notAfter(p, q) ==
+    p.base <= q.base and
+    forall w in set dom p.ahead & covers(q, mk_Change(w, p.ahead(w)));
+
+  -- Reading in steps neither skips a change nor delivers it twice.
+  law_adjacentWindowsMeet : Position * Position * Position * Change +> bool
+  law_adjacentWindowsMeet(p, q, r, c) ==
+    within(p, r, c) <=> (within(p, q, c) <> within(q, r, c))
+  pre notAfter(p, q) and notAfter(q, r)
+  post RESULT;
+
+  -- One writer running ahead says nothing about the unfinished work of another.
+  law_leaderSpeaksForItself : Position * Writer * Change +> bool
+  law_leaderSpeaksForItself(p, leader, c) == not covers(p, c)
+  pre leader in set dom p.ahead and c.writer not in set dom p.ahead and
+      c.number > p.base and c.number <= p.ahead(leader)
+  post RESULT;
+
+end stream_position

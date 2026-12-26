@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_visibility",
+  "items": {
+    "action:acceptCommit": {
+      "version": "sha256:bfcbd028ceee0bbf",
+      "title": "接纳提交",
+      "description": "为申请提交的事务分配下一个提交次序号，并等待写入预写日志。",
+      "section": "事务与提交"
+    },
+    "action:confirmCommit": {
+      "version": "sha256:9a48b18facd4ed47",
+      "title": "答复提交成功",
+      "description": "提交落盘后，按提交次序推进落盘界限并向客户端答复成功（REQ-5）。",
+      "section": "事务与提交"
+    },
+    "action:crash": {
+      "version": "sha256:15eb580d54df3e8a",
+      "title": "数据库进程崩溃",
+      "description": "数据库进程中断并进入下一次运行，进程内的处理进度全部丢失。已落盘的提交保留，尚未落盘的提交只会保留靠前的若干个，也可能全部丢失。",
+      "section": "崩溃重启"
+    },
+    "action:forceCommits": {
+      "version": "sha256:76c0beb2b5ee21b3",
+      "title": "将日志落盘",
+      "description": "一次落盘使此前写入的所有提交都能在崩溃后保留。落盘失败时无法判定哪些提交已保留，数据库随后停止（REQ-5）。",
+      "section": "事务与提交"
+    },
+    "action:openSnapshot": {
+      "version": "sha256:6e6f1deeb5802d23",
+      "title": "开始事务并取得快照",
+      "description": "客户端开始一个新事务。快照止于落盘界限，而不是最新的提交，因此不包含尚未落盘的提交（REQ-3、REQ-4）。",
+      "section": "事务与提交"
+    },
+    "action:refuseCommit": {
+      "version": "sha256:9a2ef0786c5f8455",
+      "title": "拒绝提交",
+      "description": "不接纳事务的提交申请，事务随即结束，不占用提交次序。",
+      "section": "事务与提交"
+    },
+    "action:reopenDatabase": {
+      "version": "sha256:e9fedd6b9fbece29",
+      "title": "重新打开数据库",
+      "description": "崩溃重启后，恰好恢复预写日志中仍保留的提交，然后继续提供服务（REQ-6）。",
+      "section": "崩溃重启"
+    },
+    "action:reportFailure": {
+      "version": "sha256:ebd40b0033d87310",
+      "title": "答复提交失败",
+      "description": "提交已从预写日志撤回后，将其移出提交次序并向客户端答复失败（REQ-10）。",
+      "section": "失败提交处理"
+    },
+    "action:stopDatabase": {
+      "version": "sha256:8a54296c7a933a0f",
+      "title": "答复结果未知并停止数据库",
+      "description": "提交结果无法判定时，如实告知客户端结果未知，并停止数据库，不再接纳新的提交（REQ-5）。",
+      "section": "失败提交处理"
+    },
+    "action:undoCommit": {
+      "version": "sha256:6065e6349c8a0076",
+      "title": "从日志撤回失败的提交",
+      "description": "清除写入失败的提交在预写日志中的残留。撤回成功才能算作失败；撤回也失败时，结果无法判定，数据库随后停止（REQ-10）。",
+      "section": "失败提交处理"
+    },
+    "action:writeCommit": {
+      "version": "sha256:57eb5844fb82d953",
+      "title": "写入预写日志",
+      "description": "按提交次序把提交写入预写日志。先前失败的提交尚未撤回并移出提交次序时，后面的提交必须等待。写入失败时日志中可能留有残留，须先撤回（REQ-6、REQ-10）。",
+      "section": "事务与提交"
+    },
+    "module": {
+      "version": "sha256:55dc4ba6867a3633",
+      "title": "提交落盘与可见性",
+      "concern": [
+        "快照看到了某个提交，但该提交随后因崩溃而丢失（REQ-4）。",
+        "已答复为失败的提交，在数据库重新打开后又生效（REQ-10）。"
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:38da5e8f16237500",
+      "title": "客户端",
+      "description": "开始事务并取得快照。"
+    },
+    "participant:committer": {
+      "version": "sha256:7d236145f9cb8adf",
+      "title": "数据库提交处理",
+      "description": "接纳或拒绝提交，写入预写日志并落盘，向客户端答复结果，处理失败的提交，并在崩溃重启后重新打开数据库。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程故障环境",
+      "description": "使数据库进程随时可能崩溃；进程内的处理进度丢失，已落盘的提交保留。"
+    },
+    "property:failureIsFinal": {
+      "version": "sha256:ef643a2e120787c8",
+      "title": "答复失败的提交不会再生效",
+      "description": "凡是向客户端答复失败的提交，在预写日志中都没有任何残留，重新打开数据库也不会使它生效（REQ-10）。"
+    },
+    "property:safety": {
+      "version": "sha256:4304d10739d9a168",
+      "title": "提交答复与崩溃恢复一致",
+      "description": "同时守住三条业务红线规则：快照只包含已落盘的提交、答复成功的提交不会丢失、答复失败的提交不会再生效（REQ-4、REQ-5、REQ-10）。"
+    },
+    "property:snapshotsAreDurable": {
+      "version": "sha256:6b36f70d295f14e9",
+      "title": "快照只包含已落盘的提交",
+      "description": "进行中的事务能看到的任何提交都已经落盘，不会再因崩溃丢失（REQ-4）。"
+    },
+    "property:successSurvives": {
+      "version": "sha256:d976735033779e81",
+      "title": "答复成功的提交不会丢失",
+      "description": "凡是向客户端答复成功的提交，无论何时崩溃都会保留（REQ-5）。"
+    },
+    "target:witnessCommitWaitsForWithdrawal": {
+      "version": "sha256:a4a0d22cd661a6a4",
+      "title": "后续提交等待失败提交移出",
+      "description": "先前失败的提交已从预写日志撤回，但仍占着提交次序，后面的提交须等它移出后才能写入日志（REQ-10）。"
+    },
+    "target:witnessFailureStaysGone": {
+      "version": "sha256:d7d30fdd542b0d58",
+      "title": "重新打开后失败的提交仍未生效",
+      "description": "崩溃重启并重新打开后，已答复失败的提交没有恢复，而次序在它之后、已答复成功的提交仍然存在（REQ-10）。"
+    },
+    "target:witnessGroupCommit": {
+      "version": "sha256:f8426b6f265c710f",
+      "title": "一次落盘完成多个提交",
+      "description": "至少两个提交通过同一次落盘得以保留，并等待答复成功（REQ-5）。"
+    },
+    "target:witnessSnapshotDuringForce": {
+      "version": "sha256:c4543f952044e52f",
+      "title": "提交等待落盘时开始新事务",
+      "description": "较早的提交已写入预写日志但尚未落盘，此时有事务取得快照，快照不包含该提交（REQ-4）。"
+    },
+    "target:witnessUnknownSurvives": {
+      "version": "sha256:6703ba032a0436fe",
+      "title": "结果未知的提交在重新打开后存在",
+      "description": "曾答复结果未知的提交实际已保留下来，崩溃重启并重新打开后可以看到它（REQ-5）。"
+    },
+    "type:Answer": {
+      "version": "sha256:3369382a272c6e65",
+      "title": "提交答复",
+      "description": "客户端得到的提交结果。",
+      "quotes": {
+        "Succeeded": "提交成功",
+        "Failed": "提交失败",
+        "Unknown": "结果未知"
+      }
+    },
+    "var:answers": {
+      "version": "sha256:69b6d3ae27b73e6b",
+      "title": "已给出的提交答复",
+      "description": "每个提交次序号对应的客户端答复；崩溃后仍保留，用于核对答复是否兑现。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "数据库运行次数",
+      "description": "数据库进程的运行编号，每次崩溃重启加一。"
+    },
+    "var:ledger": {
+      "version": "sha256:b70fb95f633658e8",
+      "title": "事务台账",
+      "description": "数据库可用状态、落盘界限、进行中的事务和已接纳的提交。"
+    },
+    "var:log": {
+      "version": "sha256:b834530b6667e751",
+      "title": "预写日志",
+      "description": "已经落盘的提交，以及已写入但尚未落盘的提交；崩溃时，后者只会保留靠前的若干个。"
+    },
+    "var:reopening": {
+      "version": "sha256:7525a91184a950e9",
+      "title": "等待重新打开",
+      "description": "崩溃重启后尚未完成重新打开的那次运行；没有记录表示无需重新打开。"
+    },
+    "var:toConfirm": {
+      "version": "sha256:ca7c20f456d329b1",
+      "title": "待答复成功的提交",
+      "description": "已经落盘、等待向客户端答复成功的提交；崩溃时清空。"
+    },
+    "var:toForce": {
+      "version": "sha256:c6cc2a5603260bb2",
+      "title": "待落盘的提交",
+      "description": "已写入预写日志、但尚未确保落盘的提交；崩溃时清空。"
+    },
+    "var:toStop": {
+      "version": "sha256:dc2493b7f8436b97",
+      "title": "结果无法判定的提交",
+      "description": "落盘失败或撤回失败、无法判定能否保留的提交，数据库须因此停止；崩溃时清空。"
+    },
+    "var:toUndo": {
+      "version": "sha256:eb8ef8d16ca53144",
+      "title": "待从日志撤回的提交",
+      "description": "写入预写日志失败、需要清除其残留内容的提交；崩溃时清空。"
+    },
+    "var:toWithdraw": {
+      "version": "sha256:5c1f7c220b6a66a4",
+      "title": "待答复失败的提交",
+      "description": "已从预写日志撤回、等待移出提交次序并答复失败的提交；崩溃时清空。"
+    },
+    "var:toWrite": {
+      "version": "sha256:1768047c537fe9c1",
+      "title": "待写入日志的提交",
+      "description": "已获得提交次序号、等待写入预写日志的提交；崩溃时清空。"
+    },
+    "var:used": {
+      "version": "sha256:5075392a997aea1a",
+      "title": "已开始过的事务",
+      "description": "曾经取得快照的事务，每个事务只开始一次；崩溃后仍保留此记录。"
+    }
+  }
+}

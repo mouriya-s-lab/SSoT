@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "log_lineage",
+  "items": {
+    "fn:law_mergeKeepsCommits": {
+      "version": "sha256:f618f2e3eac8545d",
+      "title": "合并日志不改变重放结果",
+      "description": "在检查点未发布时合并两段日志，即使后续日志段仍有残留，每个提交也恰好重放一次（REQ-14）。"
+    },
+    "fn:law_publicationKeepsCommits": {
+      "version": "sha256:d7d83909310c5e93",
+      "title": "检查点发布前后恢复的提交一致",
+      "description": "无论崩溃恰好发生在检查点发布之前还是之后，恢复出的提交都相同，因为新的数据库文件恰好多出主日志段中的提交（REQ-14）。"
+    },
+    "fn:law_retireKeepsCommits": {
+      "version": "sha256:7b64a40541a2ad2e",
+      "title": "切换日志不改变重放结果",
+      "description": "检查点发布后切换到新日志，需要重放的提交与切换前相同（REQ-14）。"
+    },
+    "fn:merged": {
+      "version": "sha256:1f4573438ccaff28",
+      "title": "合并两段日志",
+      "description": "检查点已声明但未发布时，把后续日志段接到主日志段之后，并撤销检查点声明；后续日志段在专门清除之前仍留在磁盘上。"
+    },
+    "fn:replayPlan": {
+      "version": "sha256:4e11da32497cdb0c",
+      "title": "判定重放方案",
+      "description": "已声明的检查点若已发布，主日志段的内容已在数据库文件中，只重放后续日志段；若尚未发布，依次重放两段；没有声明检查点时只重放主日志段。日志与数据库文件的检查点代次衔接不上时，拒绝打开（REQ-14）。"
+    },
+    "fn:replayRun": {
+      "version": "sha256:c48b2e4a67f50276",
+      "title": "得出需重放的提交",
+      "description": "按重放方案，依次列出要在数据库文件内容之上重放的提交；仅在没有被拒绝打开时适用。"
+    },
+    "fn:retired": {
+      "version": "sha256:e10b617d16a16f80",
+      "title": "切换到新日志",
+      "description": "已声明的检查点发布之后，后续日志段成为接续新检查点代次的主日志段，原主日志段不再保留。"
+    },
+    "module": {
+      "version": "sha256:7508d825d00f20de",
+      "title": "日志与检查点衔接规则",
+      "summary": "数据库重新打开时，根据数据库文件当前的检查点代次和磁盘上留下的预写日志，判定需要重放哪些提交。日志只通过它所接续的检查点代次来识别；日志记录格式与文件名不作规定（REQ-14）。"
+    },
+    "type:LogImage": {
+      "version": "sha256:d1b8c43c2721bc4b",
+      "title": "磁盘上的预写日志",
+      "description": "崩溃重启后仍留在磁盘上的日志，包含四项内容：它所接续的检查点代次、主日志段、是否已声明检查点，以及后续日志段。已声明检查点期间，新提交进入后续日志段，且都排在主日志段的提交之后；未声明检查点时，后续日志段只可能是残留，其中的提交都已包含在主日志段里。"
+    },
+    "type:ReplayPlan": {
+      "version": "sha256:a0f08f999f5d6b43",
+      "title": "重放方案",
+      "description": "数据库重新打开时对日志的处理方式。",
+      "quotes": {
+        "CurrentOnly": "只重放主日志段",
+        "SecondOnly": "只重放后续日志段",
+        "CurrentThenSecond": "先重放主日志段，再重放后续日志段",
+        "Refuse": "拒绝打开"
+      }
+    },
+    "type:Run": {
+      "version": "sha256:0606698f293f7407",
+      "title": "提交序列",
+      "description": "按提交次序从早到晚排列的一串提交，每次提交至多出现一次。"
+    }
+  }
+}

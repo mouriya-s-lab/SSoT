@@ -1,0 +1,82 @@
+-- @title: Client E2EE Crypto & Trust Manager
+-- Enforces mandatory new-login verification (REQ-4) and strict verified-only encrypted message gating (REQ-9).
+module elementIm_webApp_cryptoTrustManager
+
+exports
+  types
+    DeviceId;
+    RecoveryKey;
+    struct VerifyOutcome;
+    struct MessageGateOutcome
+  operations
+    configureRecoveryKey : RecoveryKey ==> ();
+    markPeerVerified : DeviceId ==> ();
+    revokePeerVerification : DeviceId ==> ();
+    verifyNewLoginByDevice : DeviceId ==> VerifyOutcome;
+    verifyNewLoginByRecoveryKey : RecoveryKey ==> VerifyOutcome;
+    checkMessagePeer : DeviceId ==> MessageGateOutcome
+
+definitions
+
+types
+  DeviceId = token;
+
+  RecoveryKey = token;
+
+  VerifyOutcome = <VerifiedOk> | <VerifyRejected>;
+
+  MessageGateOutcome = <Allowed> | <BlockedUnverified>;
+
+state CryptoState of
+  configuredRecoveryKey : [RecoveryKey]
+  verifiedDevices : set of DeviceId
+  localSessionVerified : bool
+init s == s = mk_CryptoState(nil, {}, false)
+end
+
+operations
+  configureRecoveryKey(rk : RecoveryKey)
+  ext wr configuredRecoveryKey
+  post configuredRecoveryKey = rk;
+
+  markPeerVerified(dev : DeviceId)
+  ext wr verifiedDevices
+  post verifiedDevices = verifiedDevices~ union {dev};
+
+  revokePeerVerification(dev : DeviceId)
+  ext wr verifiedDevices
+  post verifiedDevices = verifiedDevices~ \ {dev};
+
+  -- REQ-4
+  verifyNewLoginByDevice(peerDev : DeviceId) res : VerifyOutcome
+  ext rd verifiedDevices
+      wr localSessionVerified
+  post if peerDev in set verifiedDevices then
+         res = <VerifiedOk> and
+         localSessionVerified = true
+       else
+         res = <VerifyRejected> and
+         localSessionVerified = localSessionVerified~;
+
+  -- REQ-4
+  verifyNewLoginByRecoveryKey(rk : RecoveryKey) res : VerifyOutcome
+  ext rd configuredRecoveryKey
+      wr localSessionVerified
+  post if configuredRecoveryKey <> nil and rk = configuredRecoveryKey then
+         res = <VerifiedOk> and
+         localSessionVerified = true
+       else
+         res = <VerifyRejected> and
+         localSessionVerified = localSessionVerified~;
+
+  -- REQ-4
+  -- REQ-9
+  checkMessagePeer(peerDev : DeviceId) res : MessageGateOutcome
+  ext rd localSessionVerified
+      rd verifiedDevices
+  post if localSessionVerified and peerDev in set verifiedDevices then
+         res = <Allowed>
+       else
+         res = <BlockedUnverified>
+
+end elementIm_webApp_cryptoTrustManager

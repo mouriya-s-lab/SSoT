@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "phase1-20261225__duckdb__agy-gemini-neon-high",
+  "batchId": "phase1-20261225",
+  "startedAt": "2026-12-24T17:57:32.048Z",
+  "finishedAt": "2026-12-24T19:20:39.508Z",
+  "targetId": "duckdb",
+  "targetCommits": {
+    "duckdb": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+    "ducklake": "fb3034be00dcae1f23655d5d3a08fec794393f0a"
+  },
+  "candidateId": "agy-gemini-neon-high",
+  "candidateLabel": "Gemini Neon (High) @ agy (default)",
+  "harness": "agy",
+  "modelId": "gemini-4-neon-high",
+  "effort": "high",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high",
+  "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design",
+  "artifactDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high",
+  "telemetry": {
+    "sessionId": "56182c62-be6e-426a-83e7-fa4607f243dd",
+    "wallMs": 4803641,
+    "startupMs": 0,
+    "turns": 1,
+    "toolCallsCount": 181,
+    "llmCalls": 1,
+    "httpErrors": 0,
+    "inputTokens": 482583,
+    "outputTokens": 204279,
+    "cacheReadTokens": 21413028,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 51514,
+    "costUsd": null,
+    "avgTtftMs": null,
+    "observedModels": [
+      "gemini-4-neon-high"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 19
+  },
+  "gate": {
+    "designDir": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design",
+    "evaluatedAt": "2026-12-24T19:17:40.278Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 162,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "commit_only_scope:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/commit_only_scope/index.png",
+        "bytes": 311354
+      },
+      {
+        "id": "commit_only_scope:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/commit_only_scope/duckdbView.png",
+        "bytes": 556070
+      },
+      {
+        "id": "commit_only_scope:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/commit_only_scope/engineView.png",
+        "bytes": 1168306
+      },
+      {
+        "id": "commit_only_scope:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/commit_only_scope/deployed.png",
+        "bytes": 579262
+      },
+      {
+        "id": "per_db_scope:index",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/per_db_scope/index.png",
+        "bytes": 311354
+      },
+      {
+        "id": "per_db_scope:duckdbView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/per_db_scope/duckdbView.png",
+        "bytes": 556070
+      },
+      {
+        "id": "per_db_scope:engineView",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/per_db_scope/engineView.png",
+        "bytes": 1168306
+      },
+      {
+        "id": "per_db_scope:deployed",
+        "path": "/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/artifacts/phase1-20261225__duckdb__agy-gemini-neon-high/renders/per_db_scope/deployed.png",
+        "bytes": 579262
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 460,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 1,
+      "contractFiles": 6,
+      "behaviorFiles": 3,
+      "precisificationFiles": 2,
+      "explainFiles": 10,
+      "requirementsCount": 22,
+      "renderedPngCount": 8,
+      "gherkinFeatureCount": 18,
+      "gitCommitCount": 7
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] theory mvcc_visibility @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design/theory/mvcc_visibility.vdmsl:41:3 [all precisifications]\n    PO #7 mvcc_visibility`law_visibleNeverExceedsDurable; post_law_visibleNeverExceedsDurable (FUNC_POST_CONDITION): exhausted: 200 of 200 candidate inputs tried, 200 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory mvcc_visibility @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design/theory/mvcc_visibility.vdmsl:47:3 [all precisifications]\n    PO #10 mvcc_visibility`law_reclaimPreservesActiveSnapshots; post_law_reclaimPreservesActiveSnapshots (FUNC_POST_CONDITION): exhausted: 184000 of 184000 candidate inputs tried, 184000 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory mvcc_visibility @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design/theory/mvcc_visibility.vdmsl:54:3 [all precisifications]\n    PO #13 mvcc_visibility`law_reclaimNeverExceedsDurable; post_law_reclaimNeverExceedsDurable (FUNC_POST_CONDITION): exhausted: 184000 of 184000 candidate inputs tried, 184000 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] element duckdb.engine.catalogAndDeps @ /Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design/contr\n... [truncated] ...\nall precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_engine_sessionAndAttach`detachDb: DetachResult_Detachedx0, DetachResult_RefusedNonDetachablex0, DetachResult_UnknownAliasx0 [all precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_lakehouseStore`commitMetadata: LakeCommitResult_AlreadyPublishedx12, LakeCommitResult_BranchEndedx71, LakeCommitResult_Committedx98, LakeCommitResult_ConflictRejectedx114 [all precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_lakehouseStore`probeCommitPublished: ProbeResult_FoundPublishedx31, ProbeResult_NotPublishedx42 [all precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_lakehouseStore`expireSnapshot: MaintenanceResult_Cleanedx13, MaintenanceResult_Protectedx98 [all precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_lakehouseStore`cleanupOrphanFile: MaintenanceResult_Cleanedx145, MaintenanceResult_Protectedx1363 [all precisifications]\ninfo behavior lakehouse_commit_cleanup: outcomes duckdb_nativeDbStore`recoverDatabase: RecoveryOutcome_CorruptRejectx0, RecoveryOutcome_Recoveredx0 [all precisifications]\ninfo behavior attach_lifecycle: replayed duckdb_engine_mvccCoordinator`beginTxx201, duckdb_engine_mvccCoordinator`inheritTxx151, duckdb_engine_sessionAndAttach`attachDbx593, duckdb_engine_sessionAndAttach`detachDbx1455, duckdb_engine_sessionAndAttach`acquireRefx97, duckdb_engine_mvccCoordinator`leaveTxx306, duckdb_engine_sessionAndAttach`releaseRefx27, duckdb_engine_mvccCoordinator`joinTxx162, duckdb_engine_sessionAndAttach`reportFatalErrorx72, duckdb_engine_mvccCoordinator`bindDbAliasx65, duckdb_engine_sessionAndAttach`closeDrainedx55 [precisifications: per_db_scope]\ninfo behavior attach_lifecycle: outcomes duckdb_engine_sessionAndAttach`detachDb: DetachResult_Detachedx87, DetachResult_RefusedNonDetachablex671, DetachResult_UnknownAliasx697 [precisifications: per_db_scope]\n\nprecisification commit_only_scope: PASS all: 0 error(s), 0 warning(s)\nprecisification per_db_scope: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: commit_only_scope, per_db_scope): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification commit_only_scope]\n{\n  \"designDir\": \"/Users/mouriya/Ext/worktrees/ssot-benchmark/benchmark/runs/phase1-20261225/workspaces/phase1-20261225__duckdb__agy-gemini-neon-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 230,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 9,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"duckdb_engine_catalogAndDeps\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:a84cbaee5a147770\",\n      \"storedVersion\": \"sha256:a84cbaee5a147770\",\n      \"location\": \"contract/duckdb.engine.catalogAndDeps.vdmsl:3\",\n      \"formalSnippet\": \"module duckdb_engine_catalogAndDeps (field:deps, field:entries, field:owners, inv:state, op:assignOwner, op:createEntry, op:registerDependency, state:CatalogState, type:CatalogId, type:DepEdge, type:DepResult, type:ObjId, type:OwnerResult)\",\n      \"diagramId\": \"contract:duckdb_engine_catalogAndDeps\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"duckdb_engine_catalogAndDeps\",\n      \"key\": \"type:CatalogId\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:d7097465bd8cca68\",\n      \"storedVersion\": \"sha256:d7097465bd8cc\n... [truncated] ...\nval witnessSnapshotExpiredAfterBranchEnd = match lastCall { | duckdb_lakehouseStore(op) => match op { | expireSnapshot(a) => a.result == Lake::MaintenanceResult_Cleaned | _ => false } | _ => false } (maxSteps=45)\",\n      \"diagramId\": \"wiring:lakehouse_commit_cleanup\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"lakehouse_commit_cleanup\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:01a95a53c4c9b5dc\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/lakehouse_commit_cleanup.qnt:1\",\n      \"formalSnippet\": \"gherkin lakehouse_commit_cleanup (module, participant:branchAdmin, participant:lakeWriter, participant:maintainer, participant:remoteNet, var:lake, var:stagedFiles, var:inflightCommits, var:ambiguousWrites, var:confirmedUnpublished, var:announcedInflight, action:deliverRemoteCommit, action:expirePinTag, action:forkFeatureBranch, action:initMainBranch, action:pinTag, action:probeAmbiguous, action:retryPublishedCommit, action:runExpireSnapshot, action:runOrphanCleanup, action:sendRemoteCommit, action:terminateFeatureBranch, action:writeDataFile, action:writerCleanupFailedFile, property:safety, property:ambiguousAndStagedFilesPreserved, property:confirmedUnpublishedNeverLive, property:endedBranchNeverCommits, target:witnessLostReplyProbedPublished, target:witnessAlreadyPublishedRejected, target:witnessConfirmedUnpublishedCleaned, target:witnessEndedBranchRejected, target:witnessSnapshotExpiredAfterBranchEnd)\",\n      \"diagramId\": \"wiring:lakehouse_commit_cleanup\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "skillVersion": {
+    "skillVersionId": "skill-c812518-d0d48114",
+    "capturedAt": "2026-12-25T04:36:03.802Z",
+    "repoCommit": "16ee6fa1760ed62028bfff806b4c7fae85b52714",
+    "skillsLastCommit": "c812518426a0cb881433d79345564afc3adee23e",
+    "repoSkillsTreeSha": "ebeafc6a4c88ba0aab5a2ee13e6f4d54aaeefdef",
+    "installedSkillsDir": "/Users/mouriya/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "runDate": "2026-12-24"
+}

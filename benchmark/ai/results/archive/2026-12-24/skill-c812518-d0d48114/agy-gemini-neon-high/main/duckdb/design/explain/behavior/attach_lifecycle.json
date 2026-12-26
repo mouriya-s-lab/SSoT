@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "attach_lifecycle",
+  "items": {
+    "action:addInheritedTx": {
+      "version": "sha256:143c78e4a121a89f",
+      "title": "继承活跃事务",
+      "description": "事务协调器让新连接以继承参与连接身份绑定到活跃事务，在关闭前阻止该事务提交（REQ-13）。"
+    },
+    "action:attachDatabase": {
+      "version": "sha256:65cbd3456ed5447a",
+      "title": "挂载数据库",
+      "description": "会话客户端尝试按指定别名、句柄和文件路径挂载数据库，首次挂载建立不可卸载默认库，后续建立可卸载库并防重复打开文件（REQ-10、REQ-11）。"
+    },
+    "action:bindAliasInTx": {
+      "version": "sha256:2c3d4fee219e411c",
+      "title": "在事务内绑定数据库别名",
+      "description": "活跃事务尝试将当前已挂载别名绑定到其对应的正常运行句柄；若同一事务内该别名曾绑定过不同句柄，则返回别名句柄冲突（REQ-9、REQ-12）。"
+    },
+    "action:closeDetached": {
+      "version": "sha256:fa269a653d3bc3af",
+      "title": "关闭已排空的卸载数据库",
+      "description": "会话客户端在句柄处于卸载排空状态且全部事务引用已释放后，正式关闭该句柄。"
+    },
+    "action:detachDatabase": {
+      "version": "sha256:6cfc4375b954f5e3",
+      "title": "卸载数据库",
+      "description": "会话客户端按别名卸载数据库；默认库与不可卸载库被拒绝，可卸载库解除别名并进入引用排空阶段（REQ-10）。"
+    },
+    "action:injectFatalError": {
+      "version": "sha256:4e6dca43fc4a0d34",
+      "title": "注入不可恢复致命错误",
+      "description": "故障环境向任意已挂载数据库注入提交期或执行期致命错误，使该数据库失效并按当前候选设计方案决定是否升级为实例失效（REQ-9）。"
+    },
+    "action:joinSharedTx": {
+      "version": "sha256:e4904ea5ffd90cc2",
+      "title": "加入共享事务",
+      "description": "事务协调器让新连接以直接参与连接身份加入已有活跃事务。"
+    },
+    "action:participantLeaveTx": {
+      "version": "sha256:d468bee49c78fadc",
+      "title": "参与连接离开事务并结算",
+      "description": "参与连接带着提交或回滚意愿离开事务；若实例已失效或事务锁定的任一句柄已失效（含失效后卸载排空中），则直接参与连接被强制改为回滚；最后一个直接参与连接离开时若仍有继承连接或回滚表决则回滚，否则提交（REQ-9、REQ-13）。"
+    },
+    "action:pinHandleForTx": {
+      "version": "sha256:a38690b0fcb767cd",
+      "title": "为事务锁定数据库句柄引用",
+      "description": "在实例未失效且目标句柄处于正常运行状态时，为活跃事务登记该句柄的活跃引用，防止其被提前关闭（REQ-9）。"
+    },
+    "action:startTx": {
+      "version": "sha256:a1a9ffc968ef5f0b",
+      "title": "开启事务",
+      "description": "在实例未失效的前提下，事务协调器为发起连接开启一个新的活跃事务。"
+    },
+    "action:unpinHandleFromTx": {
+      "version": "sha256:0afc2ed931a58581",
+      "title": "释放已结束事务的句柄引用",
+      "description": "待事务不再处于活跃状态后，释放其对数据库句柄持有的锁定引用。"
+    },
+    "module": {
+      "version": "sha256:b4af0e34e5a331e5",
+      "title": "挂载数据库失效隔离、卸载排空与共享事务多方协作流程",
+      "summary": "刻画会话客户端、事务协调器与故障环境并发交错时，数据库挂载卸载排空、事务内别名绑定冲突、多连接继承事务表决与致命失效阻断提交的多方协作流程（REQ-9、REQ-10、REQ-11、REQ-12、REQ-13）。"
+    },
+    "participant:faultEnv": {
+      "version": "sha256:f0f2c317ee903aa3",
+      "title": "致命故障环境",
+      "description": "模拟在已挂载数据库上触发提交期或执行期不可恢复致命错误的外部故障参与方。"
+    },
+    "participant:sessionClient": {
+      "version": "sha256:2499fc7d4747f35c",
+      "title": "会话客户端",
+      "description": "负责发起数据库挂载、卸载以及在引用排空后关闭数据库句柄的参与方。"
+    },
+    "participant:txCoordinator": {
+      "version": "sha256:af3451faaa6f6791",
+      "title": "事务协调器",
+      "description": "负责开启、加入与继承事务、锁定和释放数据库句柄引用、在事务内绑定数据库别名并结算连接离开表决的参与方。"
+    },
+    "property:bindOnlyLiveHandle": {
+      "version": "sha256:ddf2deef9d6d9bce",
+      "title": "事务内别名绑定只能落到正常运行句柄",
+      "description": "业务红线规则：只要事务内别名绑定成功，当前数据库实例必然未失效且目标句柄处于已挂载正常运行状态（REQ-9）。"
+    },
+    "property:commitRequiresValidHandles": {
+      "version": "sha256:a2e21b126c1f46e4",
+      "title": "事务提交必须满足实例与所锁定句柄均有效",
+      "description": "业务红线规则：只要事务最终提交成功，当前数据库实例必然未失效，且该事务锁定的全部句柄（含卸载排空中的句柄）均未处于失效状态（REQ-9）。"
+    },
+    "property:noClosedHandleHeldOrBound": {
+      "version": "sha256:2f67614571124765",
+      "title": "已关闭句柄绝不被活跃事务持有或绑定",
+      "description": "业务红线规则：事务持有的所有句柄引用以及活跃事务中所有已绑定别名的句柄，绝不会指向已关闭状态的数据库句柄。"
+    },
+    "property:safety": {
+      "version": "sha256:b92f31385ec597b0",
+      "title": "挂载失效与事务引用安全总规则",
+      "description": "业务红线规则：同时保证已关闭句柄不被任何事务持有或绑定、事务内仅绑定有效活跃句柄，以及事务提交时实例和全部锁定句柄均未失效。"
+    },
+    "target:witnessCommitFatalIsolated": {
+      "version": "sha256:9ef1c80c2a6415cb",
+      "title": "关键业务场景：可卸载库提交期致命错误单库隔离",
+      "description": "验证可卸载数据库遭遇提交期致命错误后仅该数据库失效，而整个数据库实例保持有效（REQ-9）。"
+    },
+    "target:witnessDetachDrainClose": {
+      "version": "sha256:3fb53c552ce2bbca",
+      "title": "关键业务场景：卸载排空后安全关闭句柄",
+      "description": "验证可卸载数据库在卸载并排空引用后可以完整走通并关闭句柄。"
+    },
+    "target:witnessDetachDrainingWithActiveRef": {
+      "version": "sha256:6d3c5e37905bf780",
+      "title": "关键业务场景：存在活跃引用时卸载进入排空保持",
+      "description": "验证当活跃事务仍锁定句柄引用时卸载数据库，句柄会保持在卸载排空状态而不提前关闭。"
+    },
+    "target:witnessExecFatalOnDetachable": {
+      "version": "sha256:90a33607c19f28e1",
+      "title": "关键业务场景：可卸载库执行期致命错误分级处理",
+      "description": "验证可卸载数据库遭遇执行期致命错误时的实例失效表现：在候选设计方案（per_db_scope）下仅单库失效，在候选设计方案（commit_only_scope）下升级为实例失效（REQ-9）。"
+    },
+    "target:witnessInheritedPeerJoined": {
+      "version": "sha256:452ac8f26fb1ff54",
+      "title": "关键业务场景：活跃事务接入继承参与连接",
+      "description": "验证活跃事务能够在已有直接参与连接之外接入继承参与连接（REQ-13）。"
+    },
+    "target:witnessInvalidatedHandleForcesRollback": {
+      "version": "sha256:f3fe5cb3291fb80c",
+      "title": "关键业务场景：锁定句柄失效迫使活跃事务回滚",
+      "description": "验证活跃事务锁定的数据库句柄发生致命失效后，该事务在离开结算时被强制回滚（REQ-9）。"
+    },
+    "target:witnessReattachAliasConflict": {
+      "version": "sha256:be9de0941923ec17",
+      "title": "关键业务场景：同事务内重挂同名数据库触发别名冲突",
+      "description": "验证活跃事务中已绑定的别名在外部卸载并重新挂载到不同句柄后，再次绑定该别名会检出别名句柄冲突（REQ-12）。"
+    },
+    "target:witnessVoteCommitForcedRollback": {
+      "version": "sha256:f74d3b18b1affb60",
+      "title": "关键业务场景：赞成提交却因规则被迫回滚",
+      "description": "验证直接参与连接虽投票赞成提交，但因仍有继承连接未离开或此前已有回滚表决而被迫结算为回滚（REQ-13）。"
+    },
+    "var:heldRefs": {
+      "version": "sha256:8cefe5e58c7b849e",
+      "title": "事务持有的句柄引用关系",
+      "description": "记录当前各事务对数据库句柄的锁定引用集合，用于跨模块协调排空与提交失效校验。"
+    },
+    "var:session": {
+      "version": "sha256:30c99419e25d8215",
+      "title": "会话与挂载数据库状态",
+      "description": "保存当前数据库实例失效标记、默认别名、挂载映射以及各句柄生命周期状态的模块数据。"
+    },
+    "var:txCoord": {
+      "version": "sha256:581c3f5cdb3ccc03",
+      "title": "事务协调器状态",
+      "description": "保存当前已持久化提交上限、最新提交时间戳以及全部事务与参与连接记录的模块数据。"
+    }
+  }
+}

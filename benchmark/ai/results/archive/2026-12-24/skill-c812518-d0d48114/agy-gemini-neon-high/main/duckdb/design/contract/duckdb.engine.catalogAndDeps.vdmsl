@@ -1,0 +1,73 @@
+-- @title: Multi-Version Catalog & Dependency Manager
+-- Authoritative catalog contract enforcing same-catalog dependency boundaries and single-level acyclic ownership.
+module duckdb_engine_catalogAndDeps
+exports
+  types
+    CatalogId; ObjId;
+    struct DepResult; struct OwnerResult
+  operations
+    createEntry : ObjId * CatalogId ==> ();
+    registerDependency : ObjId * ObjId ==> DepResult;
+    assignOwner : ObjId * ObjId ==> OwnerResult
+definitions
+types
+  CatalogId = token;
+  ObjId = token;
+
+  DepEdge ::
+    dependent : ObjId
+    target : ObjId
+  inv mk_DepEdge(d, t) == d <> t;
+
+  DepResult = <Applied> | <CrossCatalogRejected>;
+  OwnerResult = <Applied> | <CrossCatalogRejected> | <OwnershipRejected>;
+
+state CatalogState of
+  entries : map ObjId to CatalogId
+  owners : map ObjId to ObjId
+  deps : set of DepEdge
+-- REQ-15, REQ-16: All dependencies stay within a single catalog; ownership is same-catalog, single-owner, irreflexive, and non-transitive.
+inv mk_CatalogState(es, ows, ds) ==
+  dom ows subset dom es and
+  rng ows subset dom es and
+  dom ows inter rng ows = {} and
+  (forall k in set dom ows & es(k) = es(ows(k))) and
+  (forall e in set ds &
+    e.dependent in set dom es and e.target in set dom es and
+    es(e.dependent) = es(e.target))
+init s == s = mk_CatalogState({|->}, {|->}, {})
+end
+
+operations
+  createEntry(obj : ObjId, cat : CatalogId)
+  ext wr entries
+  pre obj not in set dom entries
+  post entries = entries~ munion {obj |-> cat};
+
+  -- REQ-15: Registers a dependency only between two entries belonging to the same catalog.
+  registerDependency(dependent : ObjId, target : ObjId) res : DepResult
+  ext rd entries
+      wr deps
+  pre dependent in set dom entries and target in set dom entries and dependent <> target
+  post (entries(dependent) <> entries(target) and
+        res = <CrossCatalogRejected> and deps = deps~) or
+       (entries(dependent) = entries(target) and
+        res = <Applied> and deps = deps~ union {mk_DepEdge(dependent, target)});
+
+  -- REQ-16: Assigns ownership only within the same catalog when owner is not owned, entry does not own anything, and entry does not have another owner.
+  assignOwner(entry : ObjId, owner : ObjId) res : OwnerResult
+  ext rd entries
+      wr owners
+  pre entry in set dom entries and owner in set dom entries
+  post (entries(entry) <> entries(owner) and
+        res = <CrossCatalogRejected> and owners = owners~) or
+       (entries(entry) = entries(owner) and
+        (entry = owner or owner in set dom owners~ or entry in set rng owners~ or
+         (entry in set dom owners~ and owners~(entry) <> owner)) and
+        res = <OwnershipRejected> and owners = owners~) or
+       (entries(entry) = entries(owner) and
+        entry <> owner and owner not in set dom owners~ and entry not in set rng owners~ and
+        (entry not in set dom owners~ or owners~(entry) = owner) and
+        res = <Applied> and owners = owners~ ++ {entry |-> owner});
+
+end duckdb_engine_catalogAndDeps

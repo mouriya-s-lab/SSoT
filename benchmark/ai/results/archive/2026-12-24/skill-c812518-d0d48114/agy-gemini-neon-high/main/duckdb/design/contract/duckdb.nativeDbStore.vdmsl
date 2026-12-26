@@ -1,0 +1,118 @@
+-- @title: Native Single-File Database & WAL Store
+-- Authoritative local store enforcing flushed checkpoint block liveness, watermark-gated deferred block reclamation, and read-write/read-only equivalent dual-WAL crash recovery with corruption rejection.
+module duckdb_nativeDbStore
+imports
+  from mvcc_visibility
+    types Timestamp
+    functions isSafeWatermark; canReclaim
+exports
+  types
+    BlockId; CommitId;
+    struct WalKind; struct WalEntry; struct RecoveryMode; struct RecoveryOutcome
+  functions
+    walHasCorruption : seq of WalEntry +> bool;
+    validCommitsInWal : seq of WalEntry +> set of CommitId
+  operations
+    stageBlock : BlockId ==> ();
+    publishCheckpoint : set of BlockId * mvcc_visibility`Timestamp ==> ();
+    reclaimBlocks : set of mvcc_visibility`Timestamp * mvcc_visibility`Timestamp * mvcc_visibility`Timestamp ==> ();
+    appendPrimaryWal : WalEntry ==> ();
+    appendCheckpointWal : WalEntry ==> ();
+    recoverDatabase : RecoveryMode ==> RecoveryOutcome
+definitions
+types
+  BlockId = token;
+  CommitId = token;
+
+  BlockLive = <Staged> | <Checkpointed>;
+
+  BlockPendingReclaim ::
+    freedAt : mvcc_visibility`Timestamp;
+
+  BlockState = BlockLive | BlockPendingReclaim;
+
+  WalKind = <CommitRecord> | <TornTail> | <CorruptRecord>;
+
+  WalEntry ::
+    commitId : CommitId
+    kind : WalKind;
+
+  RecoveryMode = <ReadWrite> | <ReadOnly>;
+  RecoveryOutcome = <Recovered> | <CorruptReject>;
+
+functions
+  -- REQ-17: Any corrupt record appearing before a valid trailing torn tail indicates data corruption and must be rejected.
+  walHasCorruption : seq of WalEntry +> bool
+  walHasCorruption(w) ==
+    exists i in set inds w &
+      w(i).kind = <CorruptRecord> and
+      forall j in set {1, ..., i - 1} & w(j).kind <> <TornTail>;
+
+  -- REQ-17: Valid committed records form the contiguous prefix of <CommitRecord> entries before any torn tail or corruption.
+  validCommitsInWal : seq of WalEntry +> set of CommitId
+  validCommitsInWal(w) ==
+    {w(i).commitId | i in set inds w &
+      w(i).kind = <CommitRecord> and
+      forall j in set {1, ..., i - 1} & w(j).kind = <CommitRecord>};
+
+state NativeStoreState of
+  blocks : map BlockId to BlockState
+  checkpointedCommits : set of CommitId
+  primaryWal : seq of WalEntry
+  checkpointWal : seq of WalEntry
+init s == s = mk_NativeStoreState({|->}, {}, [], [])
+end
+
+operations
+  stageBlock(b : BlockId)
+  ext wr blocks
+  pre b not in set dom blocks
+  post blocks = blocks~ munion {b |-> <Staged>};
+
+  -- REQ-17: Publishes a checkpoint header over flushed live blocks only when primaryWal is free of corruption, automatically folding valid primaryWal commits into checkpointedCommits and promoting checkpointWal.
+  publishCheckpoint(nextBlocks : set of BlockId, freedAt : mvcc_visibility`Timestamp)
+  ext wr blocks, checkpointedCommits, primaryWal, checkpointWal
+  pre not walHasCorruption(primaryWal) and
+      nextBlocks subset dom blocks and
+      forall b in set nextBlocks & blocks(b) = <Staged> or blocks(b) = <Checkpointed>
+  post blocks = {b |-> <Checkpointed> | b in set nextBlocks} munion
+                {b |-> mk_BlockPendingReclaim(freedAt) | b in set dom blocks~ & blocks~(b) = <Checkpointed> and b not in set nextBlocks} munion
+                {b |-> blocks~(b) | b in set dom blocks~ & b not in set nextBlocks and blocks~(b) <> <Checkpointed>} and
+       checkpointedCommits = checkpointedCommits~ union validCommitsInWal(primaryWal~) and
+       primaryWal = checkpointWal~ and
+       checkpointWal = [];
+
+  -- Reclaims only queued blocks whose freed timestamp strictly precedes a safe MVCC watermark.
+  reclaimBlocks(activeStarts : set of mvcc_visibility`Timestamp, durableCeiling : mvcc_visibility`Timestamp, wm : mvcc_visibility`Timestamp)
+  ext wr blocks
+  pre mvcc_visibility`isSafeWatermark(activeStarts, durableCeiling, wm)
+  post let eligible = {b | b in set dom blocks~ &
+            is_BlockPendingReclaim(blocks~(b)) and
+            mvcc_visibility`canReclaim(blocks~(b).freedAt, wm)} in
+         blocks = eligible <-: blocks~;
+
+  -- REQ-17: Appends a commit or fault record to the primary write-ahead log.
+  appendPrimaryWal(entry : WalEntry)
+  ext wr primaryWal
+  post primaryWal = primaryWal~ ^ [entry];
+
+  -- Appends a concurrent commit or fault record to the secondary checkpoint WAL while a checkpoint is in progress.
+  appendCheckpointWal(entry : WalEntry)
+  ext wr checkpointWal
+  post checkpointWal = checkpointWal~ ^ [entry];
+
+  -- REQ-17: Both read-write and read-only recovery reject corruption in either WAL; clean recovery folds both WAL prefixes in read-write mode and preserves storage in read-only mode.
+  recoverDatabase(mode : RecoveryMode) res : RecoveryOutcome
+  ext wr checkpointedCommits, primaryWal, checkpointWal
+  post ((walHasCorruption(primaryWal~) or walHasCorruption(checkpointWal~)) and
+        res = <CorruptReject> and
+        checkpointedCommits = checkpointedCommits~ and primaryWal = primaryWal~ and checkpointWal = checkpointWal~) or
+       (not walHasCorruption(primaryWal~) and not walHasCorruption(checkpointWal~) and
+        res = <Recovered> and
+        ((mode = <ReadWrite> and
+          checkpointedCommits = checkpointedCommits~ union validCommitsInWal(primaryWal~) union validCommitsInWal(checkpointWal~) and
+          primaryWal = [] and checkpointWal = []) or
+         (mode = <ReadOnly> and
+          checkpointedCommits = checkpointedCommits~ and primaryWal = primaryWal~ and checkpointWal = checkpointWal~)));
+
+end duckdb_nativeDbStore

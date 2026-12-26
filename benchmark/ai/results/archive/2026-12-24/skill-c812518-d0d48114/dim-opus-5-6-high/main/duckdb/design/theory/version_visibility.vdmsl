@@ -1,0 +1,94 @@
+-- @title: Snapshot Visibility
+-- Shared rule for which row or schema versions a reader sees and which versions can be reclaimed.
+-- Commits of one database are totally ordered by CommitPos; how versions are stored stays unspecified.
+module version_visibility
+exports
+  types
+    Writer; struct CommitPos; struct Pending; struct Committed; struct Stamp; struct Reader
+  functions
+    inSnapshot : nat1 * CommitPos -> bool;
+    sees : Reader * Stamp -> bool;
+    pick : Reader * seq of Stamp -> nat;
+    wellOrdered : seq of Stamp -> bool;
+    reclaimable : seq of Stamp * nat1 * nat1 -> bool;
+    law_snapshotIsPrefix : Reader * CommitPos * CommitPos +> bool;
+    law_ownWriteWins : Reader * seq of Stamp +> bool;
+    law_foreignPendingHidden : Reader * seq of Stamp * Writer +> bool;
+    law_reclaimKeepsReads : Reader * seq of Stamp * nat1 * nat1 +> bool
+definitions
+types
+  Writer = token;
+  CommitPos = nat1;
+  Pending :: writer : Writer;
+  Committed :: pos : CommitPos;
+  Stamp = Pending | Committed;
+  -- bound is exclusive: the snapshot holds exactly the commits placed before it.
+  Reader ::
+    own : Writer
+    bound : nat1;
+
+functions
+  inSnapshot : nat1 * CommitPos -> bool
+  inSnapshot(bound, p) == p < bound;
+
+  -- REQ-2, REQ-4, REQ-9: true for the reader's own pending version and for commits before its bound; false for any other pending version.
+  sees : Reader * Stamp -> bool
+  sees(r, s) ==
+    cases s:
+      mk_Pending(w) -> w = r.own,
+      mk_Committed(p) -> inSnapshot(r.bound, p)
+    end;
+
+  -- Index of the newest version the reader sees, oldest version first; 0 when it sees none.
+  pick : Reader * seq of Stamp -> nat
+  pick(r, ss) ==
+    let hits = {i | i in set inds ss & sees(r, ss(i))} in
+      if hits = {} then 0
+      else iota m in set hits & forall h in set hits & h <= m;
+
+  -- Committed versions follow commit order; pending versions come last and belong to one writer.
+  wellOrdered : seq of Stamp -> bool
+  wellOrdered(ss) ==
+    forall i in set inds ss & i > 1 =>
+      cases mk_(ss(i - 1), ss(i)):
+        mk_(mk_Committed(p), mk_Committed(q)) -> p <= q,
+        mk_(mk_Committed(-), mk_Pending(-)) -> true,
+        mk_(mk_Pending(v), mk_Pending(w)) -> v = w,
+        mk_(mk_Pending(-), mk_Committed(-)) -> false
+      end;
+
+  -- REQ-11: versions older than index k can go once version k is committed before the horizon; k = 1 drops nothing.
+  reclaimable : seq of Stamp * nat1 * nat1 -> bool
+  reclaimable(ss, horizon, k) ==
+    k in set inds ss and
+    (k = 1 or cases ss(k):
+                mk_Committed(p) -> inSnapshot(horizon, p),
+                mk_Pending(-) -> false
+              end);
+
+  -- REQ-2, REQ-4: seeing a commit implies seeing every earlier commit, for rows and schema objects alike.
+  law_snapshotIsPrefix : Reader * CommitPos * CommitPos +> bool
+  law_snapshotIsPrefix(r, p, q) ==
+    p <= q and sees(r, mk_Committed(q)) => sees(r, mk_Committed(p))
+  post RESULT;
+
+  -- REQ-2: a reader's own latest pending version is the one it reads.
+  law_ownWriteWins : Reader * seq of Stamp +> bool
+  law_ownWriteWins(r, ss) ==
+    pick(r, ss ^ [mk_Pending(r.own)]) = len ss + 1
+  post RESULT;
+
+  -- REQ-9: a version pending under another writer never changes what the reader picks.
+  law_foreignPendingHidden : Reader * seq of Stamp * Writer +> bool
+  law_foreignPendingHidden(r, ss, w) ==
+    w <> r.own => pick(r, ss ^ [mk_Pending(w)]) = pick(r, ss)
+  post RESULT;
+
+  -- REQ-11: dropping the versions before a reclaimable index changes no read at or above the horizon.
+  law_reclaimKeepsReads : Reader * seq of Stamp * nat1 * nat1 +> bool
+  law_reclaimKeepsReads(r, ss, horizon, k) ==
+    reclaimable(ss, horizon, k) and horizon <= r.bound =>
+      pick(r, ss(k, ..., len ss)) + k - 1 = pick(r, ss)
+  post RESULT;
+
+end version_visibility

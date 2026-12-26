@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high",
+  "batchId": "harness-sonnet56-20261225",
+  "runDate": "2026-12-25",
+  "skillVersion": {
+    "skillVersionId": "skill-0f7b7e1-d0d48114",
+    "capturedAt": "2026-12-25T18:02:48.446Z",
+    "repoCommit": "3201d5f998db811bb468a886e0b66371bb046bc3",
+    "skillsLastCommit": "0f7b7e1662209c80ef669b72689c39906bcf319b",
+    "repoSkillsTreeSha": "5f0330bda5d81ba94c49e154cd3ec8e3ec749d84",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "d0d481140e72d8b60d491f72da7fa506b30f678f73a1783191ce6be51d0c12e1",
+    "installedMarkdownCount": 41,
+    "repoMatchesInstalled": false,
+    "driftedFiles": [
+      "ssot/references/setup.md"
+    ],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "50eb5b8ff33d08ba",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "fa6e494009f5552e",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "e3b18ed35a3d8d2d",
+      "ssot-write-level/SKILL.md": "9baf54ffd13d1cfb",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "4dac364fa99ed205",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "e5f6d1b4a24dc727",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "0d9dc20c2cbdd84f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "90f95360994a7ce4",
+      "ssot/references/readings.md": "d814435b14be2f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "895fb9fb7bc4128d",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-25T18:02:48.447Z",
+  "finishedAt": "2026-12-25T19:20:37.265Z",
+  "machine": {
+    "hostname": "cachyos-laptop-8u9i",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "dim-sonnet-5-6-high",
+  "candidateLabel": "Claude Sonnet 5.6 (High) @ dim",
+  "harness": "dim",
+  "modelId": "anthropic/claude-sonnet-5-6",
+  "effort": "high",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high",
+  "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design",
+  "artifactDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high",
+  "telemetry": {
+    "sessionId": "59abcf6a-d3b7-4068-804e-133bd9ff2f37",
+    "wallMs": 4581150,
+    "startupMs": 66,
+    "turns": 1,
+    "toolCallsCount": 145,
+    "llmCalls": 349,
+    "httpErrors": 0,
+    "inputTokens": 846,
+    "outputTokens": 727519,
+    "cacheReadTokens": 42944272,
+    "cacheCreationTokens": 4324326,
+    "reasoningTokens": 0,
+    "costUsd": 22.382134,
+    "avgTtftMs": 4923.4,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 40
+  },
+  "gate": {
+    "designDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design",
+    "evaluatedAt": "2026-12-25T19:19:09.890Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 341,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "signedOnly:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/signedOnly/index.png",
+        "bytes": 361949
+      },
+      {
+        "id": "signedOnly:elementImView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/signedOnly/elementImView.png",
+        "bytes": 891360
+      },
+      {
+        "id": "signedOnly:appView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/signedOnly/appView.png",
+        "bytes": 1035369
+      },
+      {
+        "id": "signedOnly:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/signedOnly/homeserverView.png",
+        "bytes": 1132665
+      },
+      {
+        "id": "signedOnly:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/signedOnly/deployed.png",
+        "bytes": 1061627
+      },
+      {
+        "id": "warnOnly:index",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/warnOnly/index.png",
+        "bytes": 361949
+      },
+      {
+        "id": "warnOnly:elementImView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/warnOnly/elementImView.png",
+        "bytes": 891360
+      },
+      {
+        "id": "warnOnly:appView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/warnOnly/appView.png",
+        "bytes": 1035369
+      },
+      {
+        "id": "warnOnly:homeserverView",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/warnOnly/homeserverView.png",
+        "bytes": 1132665
+      },
+      {
+        "id": "warnOnly:deployed",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/artifacts/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/renders/warnOnly/deployed.png",
+        "bytes": 1061627
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 463,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 1,
+      "contractFiles": 8,
+      "behaviorFiles": 2,
+      "precisificationFiles": 2,
+      "explainFiles": 22,
+      "requirementsCount": 23,
+      "renderedPngCount": 10,
+      "gherkinFeatureCount": 20,
+      "gitCommitCount": 11
+    },
+    "checkOutputSnippet": "info [vdm/hint.unjudged-inv] element elementIm.app.recovery @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design/contract/elementIm.app.recovery.vdmsl:28:7 [all precisifications]\n    elementIm_app_recovery`KeyBackup: inv relates held, target through a condition this check cannot read, so further combinations may be illegal; confirm which ones are legal\ninfo [vdm/hint.unstated-relation] element elementIm.homeserver.access @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design/contract/elementIm.homeserver.access.vdmsl:28:7 [all precisifications]\n    elementIm_homeserver_access`Sessions: closing and deactivated are keyed by UserId, but inv states no relation between them; confirm that they are independent\ninfo [vdm/hint.unstated-relation] element elementIm.homeserver.keyDirectory @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design/contract/elementIm.homeserver.keyDirectory.vdmsl:72:7 [all precisifications]\n    elementIm_homeserver_keyDirectory`Directory: identities and backups are keyed by UserId, but inv states no relation between them; confirm that they are independent\ninfo [vdm/po.inconclusive] theory StateResolution @ /home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design/theory/StateResolution.vdmsl:27:13 [all precisifications]\n    PO #4 StateResolution`resolve (FUNC_APPLY): exhausted: 16588 of 16588 candidate inputs tried, 1767 satisfied the premises, no counterexample; \n... [truncated] ...\nession: OpenSession_Result_Refusedx457, OpenSession_Result_TokenPairx169 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_access`refresh: Refresh_Result_Refusedx0, Refresh_Result_TokenPairx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_access`authenticate: Access_Allowedx703, Access_Deniedx479 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_authorization`judge: Judgement_Acceptedx0, Judgement_Deferredx0, Judgement_Rejectedx0, Judgement_SoftFailedx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`publishDeviceKeys: Publication_AnnouncementOwedx75, Publication_Refusedx77, Publication_Settledx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`uploadOneTimeKey: Upload_Acceptedx49, Upload_Refusedx79 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`setFallbackKey: Upload_Acceptedx0, Upload_Refusedx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`claimKey: Claim_Exhaustedx0, Claim_FallbackClaimx0, Claim_OneTimeClaimx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`setIdentityKey: IdentityChange_Refusedx0, IdentityChange_Storedx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_keyDirectory`storeRoomKey: BackupWrite_Keptx0, BackupWrite_StaleVersionx0, BackupWrite_Storedx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_membership`join: JoinResult_Admittedx0, JoinResult_Refusedx0 [all precisifications]\ninfo behavior deviceRemoval: outcomes elementIm_homeserver_membership`forget: ForgetResult_Forgottenx0, ForgetResult_StillPendingx0 [all precisifications]\ninfo QuickCheck: 161 POs; exhausted=98, notRun=6, partial=2, proved=55 [precisifications: warnOnly]\n\nprecisification signedOnly: PASS all: 0 error(s), 0 warning(s)\nprecisification warnOnly: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: signedOnly, warnOnly): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification signedOnly]\n{\n  \"designDir\": \"/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/harness-sonnet56-20261225/workspaces/harness-sonnet56-20261225__element-im__dim-sonnet-5-6-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 232,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 0,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"elementIm_app_recovery\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:7ace570a3ae8979d\",\n      \"storedVersion\": \"sha256:7ace570a3ae8979d\",\n      \"location\": \"contract/elementIm.app.recovery.vdmsl:4\",\n      \"formalSnippet\": \"module elementIm_app_recovery (field:endorsed, field:held, field:target, inv:state, op:adopt, op:endorse, op:healthOf, op:holdKey, op:upload, state:KeyBackup, type:Adoption, type:BackupKey, type:BackupOffer, type:Health, type:UploadResult, type:Version)\",\n      \"diagramId\": \"contract:elementIm_app_recovery\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"contract\",\n      \"module\": \"elementIm_app_recovery\",\n      \"key\": \"type:Version\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:5e69a796daa18ec7\",\n      \"storedVersion\": \"sha256:5e69a796daa18ec7\",\n... [truncated] ...\ncurrentVersion\": \"sha256:a679706b42a853a6\",\n      \"storedVersion\": \"sha256:a679706b42a853a6\",\n      \"location\": \"behavior/deviceRemoval.qnt:300\",\n      \"formalSnippet\": \"val witnessDeactivatedAfterCrash = epoch > 0 and USER.in(sessions.deactivated) and DEVICES.exists(d => ended(d)) (maxSteps=60)\",\n      \"diagramId\": \"wiring:deviceRemoval\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"deviceRemoval\",\n      \"key\": \"gherkin\",\n      \"status\": \"fresh\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:1dff58d23525f300\",\n      \"storedVersion\": \"sha256:1dff58d23525f300\",\n      \"location\": \"behavior/deviceRemoval.qnt:1\",\n      \"formalSnippet\": \"gherkin deviceRemoval (module, participant:client, participant:crashEnv, participant:operator, participant:server, var:deactivationWanted, var:epoch, var:sessions, var:dir, var:held, var:removing, var:acceptedOneTime, var:acceptedIdentity, var:purged, var:interrupted, var:refusedOneTime, var:refusedIdentity, action:acceptIdentity, action:acceptOneTime, action:applyIdentity, action:applyOneTime, action:closeAccount, action:closeSession, action:crash, action:finishDeactivation, action:purgeForDeactivation, action:purgeKeys, action:requestDeactivation, action:requestRemoval, action:startSession, property:safety, property:endedDeviceHasNoKeys, target:witnessInterruptedRemovalCompleted, target:witnessLateOneTimeRefused, target:witnessLateIdentityRefused, target:witnessKeyStored, target:witnessDeactivatedAfterDevice, target:witnessDeactivatedAfterCrash)\",\n      \"diagramId\": \"wiring:deviceRemoval\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "earlyFinishes": []
+}

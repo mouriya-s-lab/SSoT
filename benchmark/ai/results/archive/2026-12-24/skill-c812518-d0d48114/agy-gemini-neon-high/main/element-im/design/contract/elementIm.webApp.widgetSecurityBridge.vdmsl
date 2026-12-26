@@ -1,0 +1,122 @@
+-- @title: Widget & Integration Security Bridge
+-- Enforces per-device room-and-URL widget approvals (REQ-13), per-room edit invalidation (REQ-14), single-active integration manager binding (REQ-15), and invite history-sharing TOCTOU re-checks (REQ-16).
+module elementIm_webApp_widgetSecurityBridge
+
+exports
+  types
+    RoomId;
+    FrameId;
+    WidgetId;
+    TargetUrl;
+    struct InviteContext;
+    struct LoadOutcome;
+    struct WidgetActionOutcome;
+    struct InviteExecOutcome
+  operations
+    approveWidgetUrl : RoomId * TargetUrl ==> ();
+    loadWidget : WidgetId * RoomId * TargetUrl ==> LoadOutcome;
+    mutateWidgetDefinition : WidgetId * RoomId ==> ();
+    requestWidgetAction : WidgetId * RoomId ==> WidgetActionOutcome;
+    openIntegrationManager : FrameId * RoomId ==> ();
+    closeIntegrationManager : () ==> ();
+    executeIntegrationInvite : InviteContext ==> InviteExecOutcome
+
+definitions
+
+types
+  RoomId = token;
+
+  FrameId = token;
+
+  WidgetId = token;
+
+  TargetUrl = token;
+
+  ApprovalKey ::
+    room : RoomId
+    url : TargetUrl;
+
+  WidgetSlot ::
+    room : RoomId
+    wid : WidgetId;
+
+  ActiveManager ::
+    frame : FrameId
+    room : RoomId;
+
+  InviteContext ::
+    frame : FrameId
+    room : RoomId
+    historySharedNow : bool
+    userWarnedOfHistory : bool;
+
+  LoadOutcome = <WidgetLoaded> | <ApprovalRequired>;
+
+  WidgetActionOutcome = <ActionPermitted> | <WidgetNotActive>;
+
+  InviteExecOutcome = <InviteExecuted> | <RejectedUnauthorizedFrame> | <ReconfirmRequired>;
+
+state BridgeState of
+  approvedTargets : set of ApprovalKey
+  activeWidgets : map WidgetSlot to TargetUrl
+  activeManager : [ActiveManager]
+inv mk_BridgeState(approved, active, -) ==
+  forall slot in set dom active & mk_ApprovalKey(slot.room, active(slot)) in set approved
+init s == s = mk_BridgeState({}, {|->}, nil)
+end
+
+operations
+  -- REQ-13
+  approveWidgetUrl(rm : RoomId, target : TargetUrl)
+  ext wr approvedTargets
+  post approvedTargets = approvedTargets~ union {mk_ApprovalKey(rm, target)};
+
+  -- REQ-13
+  -- REQ-14
+  loadWidget(wid : WidgetId, rm : RoomId, target : TargetUrl) res : LoadOutcome
+  ext rd approvedTargets
+      wr activeWidgets
+  post let key = mk_ApprovalKey(rm, target),
+           slot = mk_WidgetSlot(rm, wid)
+       in
+         if key in set approvedTargets then
+           res = <WidgetLoaded> and
+           activeWidgets = activeWidgets~ ++ {slot |-> target}
+         else
+           res = <ApprovalRequired> and
+           activeWidgets = {slot} <-: activeWidgets~;
+
+  -- REQ-14
+  mutateWidgetDefinition(wid : WidgetId, rm : RoomId)
+  ext wr activeWidgets
+  post activeWidgets = {mk_WidgetSlot(rm, wid)} <-: activeWidgets~;
+
+  -- REQ-14
+  requestWidgetAction(wid : WidgetId, rm : RoomId) res : WidgetActionOutcome
+  ext rd activeWidgets
+  post if mk_WidgetSlot(rm, wid) in set dom activeWidgets then
+         res = <ActionPermitted>
+       else
+         res = <WidgetNotActive>;
+
+  -- REQ-15
+  openIntegrationManager(fr : FrameId, rm : RoomId)
+  ext wr activeManager
+  post activeManager = mk_ActiveManager(fr, rm);
+
+  closeIntegrationManager()
+  ext wr activeManager
+  post activeManager = nil;
+
+  -- REQ-15
+  -- REQ-16
+  executeIntegrationInvite(ctx : InviteContext) res : InviteExecOutcome
+  ext rd activeManager
+  post if activeManager = nil or ctx.frame <> activeManager.frame or ctx.room <> activeManager.room then
+         res = <RejectedUnauthorizedFrame>
+       elseif ctx.historySharedNow and not ctx.userWarnedOfHistory then
+         res = <ReconfirmRequired>
+       else
+         res = <InviteExecuted>
+
+end elementIm_webApp_widgetSecurityBridge

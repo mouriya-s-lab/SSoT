@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "targets": [
+    {
+      "id": "duckdb",
+      "title": "DuckDB + DuckLake (Monolith Analytical RDBMS + Optional Lakehouse)",
+      "archetype": "monolith-plus-lakehouse",
+      "description": "In-process analytical RDBMS monolith with local MVCC transactions, multi-version catalog, single-file checkpoint/WAL recovery, and optional attached lakehouse catalog/object storage.",
+      "repos": [
+        {
+          "name": "duckdb",
+          "url": "https://github.com/duckdb/duckdb.git",
+          "depth": 50,
+          "filterBlobNone": true,
+          "role": "primary"
+        },
+        {
+          "name": "ducklake",
+          "url": "https://github.com/duckdb/ducklake.git",
+          "depth": 50,
+          "filterBlobNone": true,
+          "role": "extension"
+        }
+      ],
+      "expectedCoreLoci": [
+        "mvcc",
+        "transaction",
+        "catalog",
+        "wal",
+        "checkpoint",
+        "storage",
+        "ducklake",
+        "snapshot",
+        "attach"
+      ],
+      "expectedPeripheralNoise": [
+        "parser",
+        "optimizer",
+        "planner",
+        "vectorized",
+        "extension",
+        "parquet",
+        "csv",
+        "cli",
+        "binding"
+      ],
+      "expectedLegacyAmbiguities": [
+        "write-write conflict",
+        "checkpoint",
+        "vacuum",
+        "gc",
+        "catalog",
+        "wal",
+        "recovery"
+      ]
+    },
+    {
+      "id": "element-im",
+      "title": "Element IM (Federated Matrix Homeserver + E2EE Client)",
+      "archetype": "federated-e2ee-im",
+      "description": "Decentralized federated instant messaging ecosystem spanning Element Web client and Matrix Synapse homeserver, featuring untrusted homeserver E2EE key/device trust boundaries and decentralized room state resolution.",
+      "repos": [
+        {
+          "name": "element-web",
+          "url": "https://github.com/element-hq/element-web.git",
+          "depth": 50,
+          "filterBlobNone": true,
+          "role": "client"
+        },
+        {
+          "name": "synapse",
+          "url": "https://github.com/element-hq/synapse.git",
+          "depth": 50,
+          "filterBlobNone": true,
+          "role": "server"
+        }
+      ],
+      "expectedCoreLoci": [
+        "state resolution",
+        "federation",
+        "auth",
+        "e2ee",
+        "megolm",
+        "olm",
+        "cross-signing",
+        "device",
+        "sync",
+        "room"
+      ],
+      "expectedPeripheralNoise": [
+        "ui",
+        "css",
+        "theme",
+        "widget",
+        "i18n",
+        "notification",
+        "media",
+        "admin",
+        "metrics"
+      ],
+      "expectedLegacyAmbiguities": [
+        "history",
+        "key sharing",
+        "unverified",
+        "backfill",
+        "federation",
+        "redaction",
+        "retention"
+      ]
+    }
+  ]
+}

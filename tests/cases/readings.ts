@@ -28,7 +28,7 @@ async function ssot(args: readonly string[], cwd?: string, options?: { readonly 
 
 function git(dir: string, args: readonly string[]): void {
   const r = fixtureGitNow(dir, args);
-  assert.equal(r.code, 0, `git ${args.join(" ")}：${r.stderr}`);
+  assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.stderr}`);
 }
 
 function seedReadings(dir: string): string {
@@ -52,7 +52,7 @@ interface EvalOutput {
 
 function line(out: string, needle: string): string {
   const found = out.split("\n").find((l) => l.includes(needle));
-  assert.ok(found !== undefined, `输出里没有含 ${JSON.stringify(needle)} 的行：\n${out}`);
+  assert.ok(found !== undefined, `output has no line containing ${JSON.stringify(needle)}:\n${out}`);
   return found;
 }
 
@@ -118,8 +118,8 @@ async function readingCheck(ok: Check): Promise<void> {
   const bad = realpathSync(scratchDir("ssot-reading-name-"));
   try {
     cpSync(BASE, bad, { recursive: true });
-    writeFileSync(join(bad, "requirements.md"), "- REQ-1 下单\n");
-    writeFileSync(join(bad, "requirements@draft.md"), "- REQ-1 下单草稿\n");
+    writeFileSync(join(bad, "requirements.md"), "- REQ-1 Place order\n");
+    writeFileSync(join(bad, "requirements@draft.md"), "- REQ-1 Place order draft\n");
     writeFileSync(join(bad, "contract/shop.api@1x.vdmsl"), readFileSync(join(bad, API), "utf8"));
     const r = await ssot(["check", bad]);
     ok(r.code === 1, `precisification.name is an error:\n${r.out}`);
@@ -158,7 +158,7 @@ export const verifyReadingRequirements = (): Promise<Verdict> => guarded(reading
 async function readingRequirements(ok: Check): Promise<void> {
   const dir = twoReadings("req");
   try {
-    writeFileSync(join(dir, "requirements.md"), "# 需求\n\n- REQ-1 下单金额必须大于一。\n  - all: contract\n- REQ-2 账本记下每个订单。\n");
+    writeFileSync(join(dir, "requirements.md"), "# Requirements\n\n- REQ-1 Order amount must be greater than 1.\n  - all: contract\n- REQ-2 Ledger records each order.\n");
     const api = readFileSync(join(dir, API), "utf8");
     assert.ok(api.includes("\n  place(o : OrderId"));
     writeFileSync(join(dir, STRICT), api.replace("\n  place(o : OrderId", "\n  -- REQ-1\n  place(o : OrderId"));
@@ -223,7 +223,7 @@ async function readingCommands(ok: Check): Promise<void> {
     ok(gherkinUsage.code === 2 && gherkinUsage.out.includes("loose") && gherkinUsage.out.includes("strict"), `gherkin requires --precisification when precisifications exist:\n${gherkinUsage.out}`);
 
     const patch = join(dir, "..", `${dir.split("/").at(-1)}-patch.json`);
-    writeFileSync(patch, JSON.stringify({ module: { title: "严格下单", summary: "严格方案下的下单" } }));
+    writeFileSync(patch, JSON.stringify({ module: { title: "Strict ordering", summary: "Ordering under the strict option" } }));
     const writeVariant = await ssot(["explain", "write", dir, "--lang", "zh", "--precisification", "strict", "contract", "shop_api", "--file", patch]);
     ok(writeVariant.code === 0 && writeVariant.out.includes(`${dir}/explain/contract/shop_api@strict.json`), `variant carrier writes <module>@R.json:\n${writeVariant.out}`);
     const writeShared = await ssot(["explain", "write", dir, "--lang", "zh", "contract", "shop_ledger", "--file", patch, "--prec", "strict"]);
@@ -268,7 +268,7 @@ async function readingCommands(ok: Check): Promise<void> {
   }
 }
 
-const pricing = (spare: string): string => `-- 价格理论：取整的两种解释。
+const pricing = (spare: string): string => `-- Pricing theory: two rounding interpretations.
 module pricing
 exports
   functions
@@ -308,9 +308,9 @@ async function readingMerge(ok: Check): Promise<void> {
     writeFileSync(join(dir, "theory/pricing@ceil.vdmsl"), pricing("n + 1"));
     writeFileSync(join(dir, "theory/pricing@floor.vdmsl"), pricing("5"));
     const gen = await ssot(["gen", dir]);
-    ok(gen.code === 0, `gen：\n${gen.out}`);
+    ok(gen.code === 0, `gen:\n${gen.out}`);
     const r = await ssot(["check", dir]);
-    ok(r.code === 0, `两个解释都没有 error：\n${r.out}`);
+    ok(r.code === 0, `both precisifications should have no errors:\n${r.out}`);
     const ceil = `${dir}/theory/pricing@ceil.vdmsl`;
     const floor = `${dir}/theory/pricing@floor.vdmsl`;
     const headers = r.out.split("\n").filter((l) => /^(error|warning|info) \[/.test(l));
@@ -410,7 +410,7 @@ async function readingDeadline(ok: Check): Promise<void> {
     for (const file of ["structure/model.c4", "contract/shop.api.vdmsl", "contract/shop.ledger.vdmsl", "behavior/flow.qnt"]) {
       renameSync(join(dir, file), join(dir, file.replace(/(\.[^./]+)$/, "@full$1")));
     }
-    writeFileSync(join(dir, "structure/model@min.c4"), "specification {\n  element actor { notation 'Person' style { shape person } }\n  element system { notation 'Software System' }\n}\n\nmodel {\n  user = actor 'User'\n  shop = system 'Shop'\n  user -> shop '下单'\n}\n\nviews {\n  view index {\n    include *\n  }\n}\n");
+    writeFileSync(join(dir, "structure/model@min.c4"), "specification {\n  element actor { notation 'Person' style { shape person } }\n  element system { notation 'Software System' }\n}\n\nmodel {\n  user = actor 'User'\n  shop = system 'Shop'\n  user -> shop 'Places order'\n}\n\nviews {\n  view index {\n    include *\n  }\n}\n");
     const gen = await ssot(["gen", dir]);
     ok(gen.code === 0, `gen generates .gen for both precisifications:\n${gen.out}`);
 
@@ -522,7 +522,7 @@ async function readingPaths(ok: Check): Promise<void> {
   const dir = twoReadings("paths");
   try {
     writeFileSync(join(dir, "contract/orphan@loose.vdmsl"), "-- orphan contract.\nmodule orphan\nexports all\ndefinitions\nend orphan\n");
-    writeFileSync(join(dir, "requirements.md"), "# 需求\n\n- REQ-1 下单金额必须大于一。\n  - all: structure\n");
+    writeFileSync(join(dir, "requirements.md"), "# Requirements\n\n- REQ-1 Order amount must be greater than 1.\n  - all: structure\n");
     const api = readFileSync(join(dir, STRICT), "utf8");
     assert.ok(api.includes("\n  place(o : OrderId"));
     writeFileSync(join(dir, STRICT), api.replace("\n  place(o : OrderId", "\n  -- REQ-1\n  place(o : OrderId"));

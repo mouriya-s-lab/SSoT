@@ -22,39 +22,39 @@ const MECHANISM_C4 = `specification {
   tag contract
 }
 model {
-  operator = actor 'Operator' { description '触发会话并审核结果的操作者' }
+  operator = actor 'Operator' { description 'Operator who triggers sessions and reviews results' }
   harness = system 'Agent Harness' {
-    description '承载主循环与静态类型门禁的运行时'
+    description 'Runtime hosting the main loop and static type gate'
     worker = container 'Lisp Worker' {
       technology 'SBCL process'
-      description '执行工具脚本并做编译期静态门禁检查'
+      description 'Executes tool scripts and performs compile-time static gate checks'
       gate = component 'Static Type Gate' {
         #contract
-        description '在工具进入主内核前完成静态类型校验'
+        description 'Completes static type checking before tools enter the main kernel'
         metadata {
           codeRef ['src/core/check.lisp', ' src/core/types.lisp ', 'src/core/check.lisp']
         }
       }
     }
   }
-  operator -> harness '提交执行请求'
-  operator -> harness.worker '提交脚本'
-  operator -> harness.worker.gate '校验脚本类型'
+  operator -> harness 'Submits execution request'
+  operator -> harness.worker 'Submits script'
+  operator -> harness.worker.gate 'Checks script types'
 }
 views {
   view index {
-    title 'Harness 上下文'
-    description '机制边界内的参与者与系统'
+    title 'Harness Context'
+    description 'Actors and systems within the mechanism boundary'
     include *
   }
   view harnessView of harness {
-    title 'Harness 容器图'
-    description '运行时内进程边界'
+    title 'Harness Containers'
+    description 'Process boundaries inside the runtime'
     include *
   }
   view workerView of harness.worker {
-    title 'Lisp Worker 组件图'
-    description '工作进程内静态类型门禁'
+    title 'Lisp Worker Components'
+    description 'Static type gate inside the worker process'
     include *
   }
 }

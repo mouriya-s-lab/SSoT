@@ -26,7 +26,7 @@ const FAST = ["--samples", "5", "--steps", "12"] as const;
 
 const create = (file: string, replace: string): Edit => ({ file, find: null, replace });
 
-const MODEL_CALC = `-- 模型表夹具的纯理论。
+const MODEL_CALC = `-- Pure theory for function graph fixtures.
 module calc
 exports
   types
@@ -81,7 +81,7 @@ const PASSING: Tables = {
 const MODELS = ["pick", "double", "guess", "pair", "shift"] as const;
 const KEEP = MODELS.map((m) => `    ${m}Model' = ${m}Model,`).join("\n");
 
-const flow = (t: Tables): string => `// 下单、记账、关账的次序；下单金额由 calc 的模型表 pick 决定。
+const flow = (t: Tables): string => `// Ordering, recording, and closing sequence; order amount is determined by calc's pick function graph.
 module flow {
   import contract.* from "../.gen/contract"
   import shop_ledger as L from "../.gen/contract"
@@ -129,9 +129,9 @@ ${KEEP.split("\n").filter((l) => !l.includes("guessModel'")).join("\n")}
 ${KEEP}
   }
 
-  // 下单客户
+  // Customer
   pure val participant_customer = Set("doPlace")
-  // 账务
+  // Accounting
   pure val participant_accounting = Set("doRecord", "doClose")
 
   action step = {
@@ -142,14 +142,14 @@ ${KEEP}
 
   val safety = ledger.closed.subseteq(ledger.entries.keys())
 
-  // 覆盖目标：两张订单都关账。
+  // Coverage target: both orders are closed.
   val witnessBothClosed = ledger.closed.size() == 2
 }
 `;
 
 const modelDesign = (t: Partial<Tables>): readonly Edit[] => [create(CALC, MODEL_CALC), create(FLOW, flow({ ...PASSING, ...t }))];
 
-const NO_CALL_LEDGER = `-- 账本只有类型，没有操作。
+const NO_CALL_LEDGER = `-- Ledger with types only and no operations.
 module shop_ledger
 exports
   types struct OrderId
@@ -159,7 +159,7 @@ types
 end shop_ledger
 `;
 
-const NO_CALL_API = `-- 回复只有类型，没有操作。
+const NO_CALL_API = `-- Reply with types only and no operations.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId
@@ -171,7 +171,7 @@ types
 end shop_api
 `;
 
-const noCallFlow = (table: string): string => `// 契约没有任何操作，行为里没有 Call 变量，只有计数器和 calc 的模型表。
+const noCallFlow = (table: string): string => `// Contracts have no operations, so behavior has no Call var—only a counter and calc's function graph.
 module flow {
   import contract.* from "../.gen/contract"
   import calc as C from "../.gen/contract"
@@ -200,7 +200,7 @@ module flow {
 
 const noCallDesign = (table: string): readonly Edit[] => [create(API, NO_CALL_API), create(LEDGER, NO_CALL_LEDGER), create(CALC, MODEL_CALC), create(FLOW, noCallFlow(table))];
 
-const IMPLICIT_CALC = `-- 隐式函数被直接应用的纯理论。
+const IMPLICIT_CALC = `-- Pure theory where an implicit function is directly applied.
 module calc
 exports
   types
@@ -234,7 +234,7 @@ functions
 end calc
 `;
 
-const IMPLICIT_OK_CALC = `-- 只经 pre_/post_ 谈论隐式函数、直接应用未定函数的纯理论。
+const IMPLICIT_OK_CALC = `-- Pure theory referencing an implicit function only via pre_/post_ and directly applying an unspecified function.
 module calc
 exports
   functions
@@ -257,7 +257,7 @@ functions
 end calc
 `;
 
-const IMPLICIT_API = `-- 下单的请求与回复；金额下限经隐式函数 pick 给出。
+const IMPLICIT_API = `-- Order request and reply; lower bound on amount is given via implicit function pick.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId,
@@ -276,7 +276,7 @@ operations
 end shop_api
 `;
 
-const PICK_CALC = `-- 隐式函数 pick 的纯理论。
+const PICK_CALC = `-- Pure theory defining implicit function pick.
 module calc
 exports
   functions
@@ -289,7 +289,7 @@ functions
 end calc
 `;
 
-const apiWithOperation = (operation: string): string => `-- 下单的请求与回复；契约操作的写法由用例给出。
+const apiWithOperation = (operation: string): string => `-- Order request and reply; contract operation body is supplied by each test case.
 module shop_api
 imports
   from shop_ledger types OrderId renamed OrderId,
@@ -332,7 +332,7 @@ const RENAMED_API = apiWithOperation(`  place(o : OrderId, amount : nat) r : Rep
   pre amount > pick2(0)
   post true;`).replace("pick renamed pick\n", "pick renamed pick2\n");
 
-const SAME_MODULE_CALC = `-- 隐式函数在本模块里被直接应用的纯理论。
+const SAME_MODULE_CALC = `-- Pure theory where an implicit function is directly applied within the same module.
 module calc
 exports
   functions
@@ -355,7 +355,7 @@ const ADVICE_API = apiWithOperation(`  place(o : OrderId, amount : nat) r : Repl
   pre amount > 0 and post_pick(0, 1)
   post true;`).replace("pick renamed pick\n", "post_pick renamed post_pick\n");
 
-const VALUE_INIT_CALC = `-- 理论的值定义在初始化时应用了隐式函数 pick。
+const VALUE_INIT_CALC = `-- Theory whose value definition applies implicit function pick during initialization.
 module calc
 exports
   functions
@@ -396,7 +396,7 @@ const INIT_CASCADE: readonly string[] = [
 ];
 const KEYWORD_FIELDS = ["const", "var", "assume", "val", "type", "action", "run", "temporal", "nondet", "str", "any", "iff", "implies", "leadsTo", "match", "import", "export"] as const;
 
-const LOWERCASE_TYPE = `-- 小写类型名：Quint 不接受，签名里碰到它的函数不生成模型表类型，类型也不降级。
+const LOWERCASE_TYPE = `-- Lowercase type name: rejected by Quint, so functions referencing it skip FnGraph lowering and the type is not lowered.
 module lowtype
 exports
   types
@@ -418,7 +418,7 @@ end lowtype
 
 const builtinType = (): string => {
   const names = [...QUINT_BUILTIN_TYPE_NAMES];
-  return `-- 与 Quint 内建名同名的类型：Quint 不接受，签名里碰到它们的函数不生成模型表类型，类型也不降级。
+  return `-- Types colliding with Quint built-in names: rejected by Quint, so functions referencing them skip FnGraph lowering and the types are not lowered.
 module builtin
 exports
   types
@@ -436,7 +436,7 @@ end builtin
 `;
 };
 
-const KEYWORD_RECORD = `-- 字段名是 Quint 保留字的记录：Quint 不接受，签名里碰到它的函数不生成模型表类型，类型也不降级。
+const KEYWORD_RECORD = `-- Record with Quint reserved-word field names: rejected by Quint, so functions referencing it skip FnGraph lowering and the type is not lowered.
 module kwfield
 exports
   types
@@ -456,7 +456,7 @@ functions
 end kwfield
 `;
 
-const OPTIONAL_UNION = `-- 命名类型是 optional 套匿名并类型：模型表类型照常生成。
+const OPTIONAL_UNION = `-- Named type wrapping an anonymous union in optional: FnGraph type is generated as usual.
 module optm
 exports
   types
@@ -472,7 +472,7 @@ functions
 end optm
 `;
 
-const MAP_KEYS = `-- 单个形参是映射类型：模型表类型的键要加括号。
+const MAP_KEYS = `-- Single map-typed parameter: FnGraph map key must be parenthesized.
 module mapk
 exports
   types
@@ -528,7 +528,7 @@ end colltype
 
 const DIAMOND_DEPTH = 32;
 
-const diamond = (): string => `-- 菱形类型图：每层两个字段指向同一个下层类型，深度 ${DIAMOND_DEPTH}。
+const diamond = (): string => `-- Diamond type graph: two fields per level pointing to the next lower type, depth ${DIAMOND_DEPTH}.
 module dia
 exports all
 definitions
@@ -549,7 +549,7 @@ interface ModelVar {
 
 const modelFlow = (imports: readonly string[], vars: readonly ModelVar[], placeGuard: string | null = null): string => {
   const keep = vars.map((v) => `    ${v.name}' = ${v.name},`).join("\n");
-  return `// 下单、记账、关账的次序；另带若干模型变量，初态选定后不再改变。
+  return `// Ordering, recording, and closing sequence with additional function graph variables fixed at init.
 module flow {
   import contract.* from "../.gen/contract"
   import shop_ledger as L from "../.gen/contract"
@@ -596,9 +596,9 @@ ${keep}
 ${keep}
   }
 
-  // 下单客户
+  // Customer
   pure val participant_customer = Set("doPlace")
-  // 账务
+  // Accounting
   pure val participant_accounting = Set("doRecord", "doClose")
 
   action step = {
@@ -609,7 +609,7 @@ ${keep}
 
   val safety = ledger.closed.subseteq(ledger.entries.keys())
 
-  // 覆盖目标：两张订单都关账。
+  // Coverage target: both orders are closed.
   val witnessBothClosed = ledger.closed.size() == 2
 }
 `;
@@ -643,7 +643,7 @@ const collisionTypeFlow = (): string =>
     { name: "owned", type: "C::FnGraph_h", table: "Set({ x: 0 })" },
   ]);
 
-const EVAL_CALC = `-- 参数类型 nat 与 nat1 的显式函数；模型表在两种类型外的输入上求值出错。
+const EVAL_CALC = `-- Explicit function with nat and nat1 parameters; function graph triggers evaluation errors on out-of-type inputs.
 module calc
 exports
   functions
@@ -1051,7 +1051,7 @@ functions
 end calc
 `;
 
-const GEN_SEED = `-- 只有不生成模型类型的函数的纯理论。
+const GEN_SEED = `-- Pure theory containing only functions that do not generate FnGraph types.
 module seed
 exports
   functions
@@ -1151,7 +1151,7 @@ function serveFirstBuild(design: string): Promise<Pick<Ran, "code" | "out">> {
   return withTempDir(join(scratchRoot(), "ssot-fixture-implicit-serve-"), async (project) => {
     cpSync(design, join(project, "design"), { recursive: true });
     const git = fixtureGitNow(project, ["init", "-q"]);
-    if (git.code !== 0) throw new Error(`git init：${git.stderr}`);
+    if (git.code !== 0) throw new Error(`git init: ${git.stderr}`);
     const server = startSsotServe([join(project, "design")]);
     const end = Date.now() + SERVE_LIMIT_MS;
     while (!server.output().includes("layers skipped due to errors:") && server.exitCode() === null && Date.now() < end) await sleep(20);

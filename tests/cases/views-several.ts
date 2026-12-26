@@ -22,54 +22,54 @@ const C4 = `specification {
   tag owned
 }
 model {
-  user = actor '用户' { description '下单的人' }
-  shop = system '商店' {
-    description '下单与记账'
-    a = container '受理' { technology '服务进程' description '受理订单' }
-    b = store '订单库' { technology '数据库' description '保存订单' }
-    c = container '结算' {
-      technology '服务进程'
-      description '结算订单'
-      p = component '计价' { description '计算金额' }
-      q = component '对账' { description '核对账目' }
+  user = actor 'User' { description 'Person placing orders' }
+  shop = system 'Shop' {
+    description 'Ordering and accounting'
+    a = container 'Intake' { technology 'Service process' description 'Accepts orders' }
+    b = store 'Orders DB' { technology 'Database' description 'Stores orders' }
+    c = container 'Settlement' {
+      technology 'Service process'
+      description 'Settles orders'
+      p = component 'Pricing' { description 'Computes amounts' }
+      q = component 'Reconciliation' { description 'Reconciles entries' }
     }
-    d = store '账本' { technology '数据库' description '保存账目' }
+    d = store 'Ledger' { technology 'Database' description 'Stores ledger entries' }
   }
-  host = system '宿主' {
+  host = system 'Host' {
     #external
-    description '运行插件的外部进程'
-    main = container '宿主进程' {
-      technology '外部进程'
-      description '驱动插件'
-      core = component '调度' { description '推进回合' }
-      plugin = component '结算插件' {
+    description 'External process running plugins'
+    main = container 'Host Process' {
+      technology 'External process'
+      description 'Drives plugins'
+      core = component 'Scheduler' { description 'Advances turns' }
+      plugin = component 'Settlement Plugin' {
         #owned #contract
-        description '在宿主内触发结算'
+        description 'Triggers settlement inside the host'
       }
     }
-    cfg = store '宿主配置' { technology '本机文件' description '保存配置' }
+    cfg = store 'Host Config' { technology 'Local file' description 'Stores configuration' }
   }
 
-  user -> shop '下单'
-  shop -> host '读取配置'
-  user -> shop.a '提交订单'
-  shop.a -> shop.b '保存订单'
-  shop.c -> shop.d '登记账目'
-  shop.c -> host.cfg '读取费率'
-  host.main -> host.cfg '读取设置'
-  shop.c.p -> shop.d '登记金额'
-  shop.c.q -> host.cfg '读取费率'
-  host.main.core -> host.main.plugin '触发结算'
-  host.main.core -> host.cfg '读取设置'
+  user -> shop 'Places order'
+  shop -> host 'Reads config'
+  user -> shop.a 'Submits order'
+  shop.a -> shop.b 'Saves order'
+  shop.c -> shop.d 'Records entry'
+  shop.c -> host.cfg 'Reads rates'
+  host.main -> host.cfg 'Reads settings'
+  shop.c.p -> shop.d 'Records amount'
+  shop.c.q -> host.cfg 'Reads rates'
+  host.main.core -> host.main.plugin 'Triggers settlement'
+  host.main.core -> host.cfg 'Reads settings'
 }
 views {
-  view index { title '系统上下文' include * }
-  view shopOne of shop { title '受理主题' include * exclude shop.c, shop.d }
-  view shopTwo of shop { title '结算主题' include *, host.cfg exclude shop.a, shop.b }
-  view cAlpha of shop.c { title '计价主题' include * exclude shop.c.q }
-  view cBeta of shop.c { title '对账主题' include *, host.cfg exclude shop.c.p }
-  view hostView of host { title '宿主容器图' include *, shop.c }
-  view mainView of host.main { title '宿主进程组件图' include * }
+  view index { title 'System Context' include * }
+  view shopOne of shop { title 'Intake View' include * exclude shop.c, shop.d }
+  view shopTwo of shop { title 'Settlement View' include *, host.cfg exclude shop.a, shop.b }
+  view cAlpha of shop.c { title 'Pricing View' include * exclude shop.c.q }
+  view cBeta of shop.c { title 'Reconciliation View' include *, host.cfg exclude shop.c.p }
+  view hostView of host { title 'Host Containers' include *, shop.c }
+  view mainView of host.main { title 'Host Process Components' include * }
 }
 `;
 
@@ -81,17 +81,17 @@ const EXPECTED_PARENTS = {
 
 const sceneOf = (diagrams: readonly SiteDiagram[], id: string): SpatialScene => {
   const scene = diagrams.find((d) => d.id === id)?.scene;
-  if (!scene) throw new Error(`${id} 应有图`);
+  if (!scene) throw new Error(`${id} should have a scene`);
   return scene;
 };
 const cardOf = (diagrams: readonly SiteDiagram[], id: string, fqn: string): SceneNode => {
   const node = sceneOf(diagrams, id).nodes.find((n) => n.elementFqn === fqn);
-  if (!node) throw new Error(`${id} 里应有卡片 ${fqn}：${sceneOf(diagrams, id).nodes.map((n) => n.id).join(", ")}`);
+  if (!node) throw new Error(`${id} should contain card ${fqn}: ${sceneOf(diagrams, id).nodes.map((n) => n.id).join(", ")}`);
   return node;
 };
 const frameOf = (diagrams: readonly SiteDiagram[], id: string, fqn: string): SceneFrame => {
   const frame = sceneOf(diagrams, id).frames.find((f) => f.elementFqn === fqn);
-  if (!frame) throw new Error(`${id} 里应有边界框 ${fqn}：${sceneOf(diagrams, id).frames.map((f) => f.id).join(", ")}`);
+  if (!frame) throw new Error(`${id} should contain frame ${fqn}: ${sceneOf(diagrams, id).frames.map((f) => f.id).join(", ")}`);
   return frame;
 };
 
@@ -106,21 +106,21 @@ async function browse(ok: Check, html: string): Promise<void> {
     await page.click("#node-shop");
     await page.waitForSelector("#inspector.open");
     const actions = await page.locator("#inspector-head .insp-cta-row [data-insp-open]").evaluateAll((els) => els.map((el) => [el.getAttribute("data-insp-open"), el.querySelector(".insp-cta-lbl-desktop")?.textContent]));
-    ok(JSON.stringify(actions) === JSON.stringify([["shopOne", "受理主题"], ["shopTwo", "结算主题"]]), `检查器应按标题列出元素的每张视图：${JSON.stringify(actions)}`);
+    ok(JSON.stringify(actions) === JSON.stringify([["shopOne", "Intake View"], ["shopTwo", "Settlement View"]]), `inspector should list each view of an element by title: ${JSON.stringify(actions)}`);
     await page.click('#inspector-head .insp-cta-row [data-insp-open="shopTwo"]');
     await page.waitForSelector("#node-shop-c");
     await page.locator("#node-shop-c .wb-node-drill").click();
     await page.waitForSelector("#node-shop-c-p");
-    ok((await page.locator('#crumbs [data-crumb="shopTwo"]').count()) === 1 && (await page.locator('#crumbs [data-crumb="shopOne"]').count()) === 0, "面包屑应回到画出该元素的那张父视图");
+    ok((await page.locator('#crumbs [data-crumb="shopTwo"]').count()) === 1 && (await page.locator('#crumbs [data-crumb="shopOne"]').count()) === 0, "breadcrumbs should point back to the parent view that draws this element");
 
     await page.click('[data-frame-select="shop.c"]');
     await page.waitForSelector("#inspector.open");
     const siblings = await page.locator("#inspector-head .insp-cta-row [data-insp-open]").evaluateAll((els) => els.map((el) => el.getAttribute("data-insp-open")));
-    ok(siblings.join() === "cBeta", `在元素自己的视图里只列出其余视图：${siblings.join()}`);
+    ok(siblings.join() === "cBeta", `inside an element's own view, list only sibling views: ${siblings.join()}`);
 
     await page.dblclick("#node-shop-d");
     await page.waitForFunction(() => location.hash.startsWith("#/shopTwo"));
-    ok(await page.locator("#node-shop-d").evaluate((el) => el.classList.contains("is-selected")), "打开图外元素应来到它的所在视图并选中它");
+    ok(await page.locator("#node-shop-d").evaluate((el) => el.classList.contains("is-selected")), "opening an external-to-view element should navigate to its home view and select it");
     await page.click('#crumbs [data-crumb="index"]');
     await page.waitForFunction(() => location.hash === "#/index");
 
@@ -129,12 +129,12 @@ async function browse(ok: Check, html: string): Promise<void> {
     await page.click('[data-frame-select="host"]');
     await page.waitForSelector("#inspector.open");
     const hostActions = await page.locator("#inspector-head .insp-cta-row [data-insp-open]").evaluateAll((els) => els.map((el) => [el.getAttribute("data-insp-open"), el.getAttribute("data-insp-open-node"), el.classList.contains("insp-cta-primary")]));
-    ok(JSON.stringify(hostActions) === JSON.stringify([["index", "host", true], ["hostView", null, false]]), `图外系统的边界框先打开所在视图，再列出它自己的视图：${JSON.stringify(hostActions)}`);
+    ok(JSON.stringify(hostActions) === JSON.stringify([["index", "host", true], ["hostView", null, false]]), `frame for an out-of-view system should open its home view first, then list its own views: ${JSON.stringify(hostActions)}`);
 
     await page.click("#navToggle");
     await page.waitForSelector('#tree [data-nav="cBeta"]');
     const tree = await page.locator("#tree [data-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav")));
-    ok([...tree.slice(tree.indexOf("shopTwo"), tree.indexOf("shopTwo") + 3)].join() === "shopTwo,cAlpha,cBeta", `目录应把下层视图列在画出该元素的父视图之下：${tree.join()}`);
+    ok([...tree.slice(tree.indexOf("shopTwo"), tree.indexOf("shopTwo") + 3)].join() === "shopTwo,cAlpha,cBeta", `navigation tree should nest child views under the parent view that draws the element: ${tree.join()}`);
   } finally {
     await page.close();
   }
@@ -153,22 +153,22 @@ async function browse(ok: Check, html: string): Promise<void> {
       const head = document.getElementById("inspector-head")!;
       return head.scrollWidth - head.clientWidth;
     });
-    ok(overflow <= 0, `手机检查器顶栏不应横向溢出：${overflow}px`);
+    ok(overflow <= 0, `mobile inspector header must not overflow horizontally: ${overflow}px`);
     await phone.keyboard.press("Escape");
     await phone.waitForFunction(() => !document.getElementById("inspector")?.classList.contains("open"));
     await phone.click('#mobileModeToggle [data-mobile-mode="cards"]');
     const cards = await phone.locator('#mobile-card-list [data-mcard-node="shop.c"] [data-mcard-drill]').evaluateAll((els) => els.map((el) => el.getAttribute("data-mcard-drill")));
-    ok(cards.join() === "cAlpha,cBeta", `手机卡片应列出元素的每张视图：${cards.join()}`);
+    ok(cards.join() === "cAlpha,cBeta", `mobile card should list each view of an element: ${cards.join()}`);
     const home = await phone.locator('#mobile-card-list [data-mcard-node="host.cfg"] [data-mcard-drill]').evaluateAll((els) => els.map((el) => el.getAttribute("data-mcard-drill")));
-    ok(home.join() === "hostView", `手机卡片里的图外元素应打开所在视图：${home.join()}`);
+    ok(home.join() === "hostView", `out-of-view element in mobile card list should open its home view: ${home.join()}`);
     await phone.click('[data-mcard-filter="drill"]');
     const drillListed = await phone.locator('#mobile-card-list [data-mcard-node="shop.c"]').count();
-    ok(drillListed === 1, `筛选“有下钻”后，只有视图按钮的参照卡片仍应列出：${drillListed}`);
+    ok(drillListed === 1, `filtering by drillable cards should keep reference cards that have view buttons: ${drillListed}`);
     await phone.click('[data-mcard-filter="all"]');
   } finally {
     await phone.close();
   }
-  ok(errors.length === 0, `页面不应报错：${errors.join("; ")}`);
+  ok(errors.length === 0, `page should have no runtime errors: ${errors.join("; ")}`);
 }
 
 export function verifySeveralViews(): Promise<Verdict> {
@@ -189,45 +189,45 @@ export function verifySeveralViews(): Promise<Verdict> {
       const all = site.diagrams;
 
       const parents = Object.fromEntries(all.filter((d) => d.kind === "view").map((d) => [d.id, d.parent]));
-      ok(Object.entries(EXPECTED_PARENTS).every(([id, parent]) => parents[id] === parent), `父视图应是画出该元素的那张：${JSON.stringify(parents)}`);
-      ok(cardOf(all, "index", "shop").drillViewId === "shopOne", "打开元素应到它的第一张视图");
-      ok(cardOf(all, "shopTwo", "shop.c").drillViewId === "cAlpha", "子元素应到自己的第一张视图");
+      ok(Object.entries(EXPECTED_PARENTS).every(([id, parent]) => parents[id] === parent), `parent view should be the view that draws the element: ${JSON.stringify(parents)}`);
+      ok(cardOf(all, "index", "shop").drillViewId === "shopOne", "opening an element should go to its first view");
+      ok(cardOf(all, "shopTwo", "shop.c").drillViewId === "cAlpha", "child element should drill into its first view");
       for (const id of ["cAlpha", "cBeta"]) {
         const frame = frameOf(all, id, "shop.c");
-        ok(frame.drillViewId === null && frame.stepUpViewId === "shopTwo", `${id} 的边界框不通向兄弟视图，上一级是 shopTwo：${frame.drillViewId} / ${frame.stepUpViewId}`);
+        ok(frame.drillViewId === null && frame.stepUpViewId === "shopTwo", `frame in ${id} should not drill into sibling views and should step up to shopTwo: ${frame.drillViewId} / ${frame.stepUpViewId}`);
       }
 
       const elements = site.workbench.elements;
-      ok(elements["shop.c"]?.homeViewId === "shopTwo" && elements["shop.a"]?.homeViewId === "shopOne" && elements["shop"]?.homeViewId === "index", "所在视图应是父元素画出它的那张");
-      ok(JSON.stringify(elements["shop.c"]?.ownViews) === JSON.stringify([{ id: "cAlpha", title: "计价主题" }, { id: "cBeta", title: "对账主题" }]), `元素的视图清单：${JSON.stringify(elements["shop.c"]?.ownViews)}`);
+      ok(elements["shop.c"]?.homeViewId === "shopTwo" && elements["shop.a"]?.homeViewId === "shopOne" && elements["shop"]?.homeViewId === "index", "homeViewId should be the parent view that draws the element");
+      ok(JSON.stringify(elements["shop.c"]?.ownViews) === JSON.stringify([{ id: "cAlpha", title: "Pricing View" }, { id: "cBeta", title: "Reconciliation View" }]), `element ownViews list: ${JSON.stringify(elements["shop.c"]?.ownViews)}`);
 
       for (const [view, fqn, home, origin] of [
-        ["cAlpha", "shop.d", "shopTwo", "商店"],
-        ["mainView", "host.cfg", "hostView", "宿主"],
+        ["cAlpha", "shop.d", "shopTwo", "Shop"],
+        ["mainView", "host.cfg", "hostView", "Host"],
       ] as const) {
         const node = cardOf(all, view, fqn);
-        ok(node.drillViewId === null && node.primaryOpenId === home, `${view} 里的图外元素 ${fqn} 应打开 ${home}：${node.primaryOpenId}`);
-        ok(node.kindLabel.endsWith(` · 来自 ${origin}`), `${view} 里的 ${fqn} 应注明来自哪个系统：${node.kindLabel}`);
+        ok(node.drillViewId === null && node.primaryOpenId === home, `out-of-view element ${fqn} in ${view} should open ${home}: ${node.primaryOpenId}`);
+        ok(node.kindLabel.endsWith(` · 来自 ${origin}`), `${fqn} in ${view} should show zh origin suffix for ${origin}: ${node.kindLabel}`);
       }
       const framed = cardOf(all, "cBeta", "host.cfg");
-      ok(framed.primaryOpenId === "hostView" && framed.kindLabel === "外部数据存储", `已有系统边界框时不再注明来源：${framed.kindLabel}`);
-      ok(frameOf(all, "cBeta", "host").drillViewId === null, "图外系统的边界框不通向它自己的视图");
-      ok(cardOf(all, "shopOne", "user").primaryOpenId === "index" && cardOf(all, "shopOne", "user").kindLabel === "角色", "顶层图外元素打开 index 且不注明来源");
-      ok(cardOf((await built("en")).diagrams, "cAlpha", "shop.d").kindLabel === "Data store · from 商店", "英文页面的来源说明");
+      ok(framed.primaryOpenId === "hostView" && framed.kindLabel === "外部数据存储", `omit origin suffix when already inside a system frame: ${framed.kindLabel}`);
+      ok(frameOf(all, "cBeta", "host").drillViewId === null, "frame for out-of-view system should not drill into its own view");
+      ok(cardOf(all, "shopOne", "user").primaryOpenId === "index" && cardOf(all, "shopOne", "user").kindLabel === "角色", "top-level out-of-view element opens index without origin suffix");
+      ok(cardOf((await built("en")).diagrams, "cAlpha", "shop.d").kindLabel === "Data store · from Shop", "English origin suffix");
 
       const main = sceneOf(all, "mainView");
       const drawing = sceneDrawing({ id: "mainView", kind: "view", c4Level: "L3", title: "", description: "", scene: main }, "zh");
       const looks = Object.fromEntries(main.nodes.map((n, k) => [n.id, drawing.cards[k]!.external]));
       const plugin = cardOf(all, "mainView", "host.main.plugin");
-      ok(!plugin.external && plugin.kindLabel === "组件" && looks["host.main.plugin"] === false && looks["host.main.core"] === true, `宿主内的自有部件按本设计元素绘制：${plugin.kindLabel} ${JSON.stringify(looks)}`);
-      ok(plugin.contractModule === "host_main_plugin" && plugin.primaryOpenId === "contract:host_main_plugin", `自有部件应连到它的契约页：${plugin.primaryOpenId}`);
-      ok(frameOf(all, "mainView", "host.main").external && elements["host.main.plugin"]?.kindLabel === "组件", "宿主边界仍是外部，页面上自有部件不带外部字样");
-      ok(main.legend.some((l) => l.id === "tag:owned" && !l.label.startsWith("#")), `自有部件的标签应有业务用语：${main.legend.map((l) => l.label).join(" | ")}`);
+      ok(!plugin.external && plugin.kindLabel === "组件" && looks["host.main.plugin"] === false && looks["host.main.core"] === true, `owned part inside host should render with native design styling: ${plugin.kindLabel} ${JSON.stringify(looks)}`);
+      ok(plugin.contractModule === "host_main_plugin" && plugin.primaryOpenId === "contract:host_main_plugin", `owned part should link to its contract page: ${plugin.primaryOpenId}`);
+      ok(frameOf(all, "mainView", "host.main").external && elements["host.main.plugin"]?.kindLabel === "组件", "host boundary remains external while owned part keeps native kind label");
+      ok(main.legend.some((l) => l.id === "tag:owned" && !l.label.startsWith("#")), `owned tag legend entry should use human-readable label: ${main.legend.map((l) => l.label).join(" | ")}`);
 
       const out = join(root, "png");
       const rendered = await runSsot(["render", design, "--out", out]);
       const counts = Object.fromEntries(rendered.stdout.trim().split("\n").map((line) => { const [, id, relations] = line.split("\t"); return [id, Number(relations)]; }));
-      ok(rendered.code === 0 && all.filter((d) => d.kind === "view").every((d) => counts[d.id] === d.edges.length), `render 第三列应是每张图画出的关系数：\n${rendered.out}`);
+      ok(rendered.code === 0 && all.filter((d) => d.kind === "view").every((d) => counts[d.id] === d.edges.length), `third column of render output should equal edge count per view:\n${rendered.out}`);
 
       await browse(ok, projectViewer("several", all, { kind: "ok", diagnostics: 0 }, site.workbench, null, (t) => t, "zh").html);
     } finally {

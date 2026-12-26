@@ -17,7 +17,7 @@ const VDM_HELPER = /\/ssot-vdm-\S+ .*\bserver$/;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143]] as const;
 const OWN_VDM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;
 
-type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly sleeping: boolean; readonly cpuSeconds: number; readonly args: string };
+type ProcRow = { readonly pid: number; readonly ppid: number; readonly pgid: number; readonly zombie: boolean; readonly stopped: boolean; readonly sleeping: boolean; readonly cpuSeconds: number; readonly args: string };
 
 function readingStagesWith(marker: string): readonly string[] {
   return readdirSync("/tmp").filter(name => name.startsWith("ssot-prec-") || name.startsWith("ssot-reading-") || name.startsWith("ssot-precisification-")).map(name => join("/tmp", name)).filter(dir => {
@@ -51,7 +51,7 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
     const { code, stdout, stderr } = await runCommand(["ps", "-xww", "-o", "pid=,ppid=,pgid=,stat=,time=,args="]);
     assert.equal(code, 0, stderr);
     const rows = Array.from(stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)[ \t]*(.*)$/gm),
-      ([, pid, ppid, pgid, stat, time = "", args = ""]) => ({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), zombie: stat?.startsWith("Z") ?? false, sleeping: /^[SI]/.test(stat ?? ""), cpuSeconds: time.split(":").reduce((total, part) => total * 60 + Number(part), 0), args }));
+      ([, pid, ppid, pgid, stat, time = "", args = ""]) => ({ pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), zombie: stat?.startsWith("Z") ?? false, stopped: stat?.startsWith("T") ?? false, sleeping: /^[SI]/.test(stat ?? ""), cpuSeconds: time.split(":").reduce((total, part) => total * 60 + Number(part), 0), args }));
     procSnap = { at: performance.now(), rows };
     return rows;
   })();
@@ -61,6 +61,16 @@ async function processes(fresh = false): Promise<readonly ProcRow[]> {
   } finally {
     if (procInflight === run) procInflight = null;
   }
+}
+
+function signalIfAlive(pid: number, signal: "SIGKILL" | "SIGSTOP"): void {
+  try { process.kill(pid, signal); }
+  catch (err) { if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err; }
+}
+
+async function holdStopped(pids: readonly number[]): Promise<readonly ProcRow[]> {
+  for (const pid of pids) signalIfAlive(pid, "SIGSTOP");
+  return (await processes(true)).filter(p => p.stopped && pids.includes(p.pid));
 }
 
 async function stageOfPid(pid: number, args: string): Promise<string | undefined> {
@@ -144,10 +154,7 @@ function start(command: "serve" | "check" | "gen" | "status" | "eval" | "render"
       proc.kill("SIGKILL");
     }
     await proc.exited;
-    for (const p of await remaining(stage)) {
-      try { process.kill(p.pid, "SIGKILL"); }
-      catch (err) { if (!(err instanceof Error && "code" in err && err.code === "ESRCH")) throw err; }
-    }
+    for (const p of await remaining(stage)) signalIfAlive(p.pid, "SIGKILL");
     await drained;
   }
   return { children, descendants, groups, interrupt, output, running, remaining, send, settle, stop, trackSiteStages };
@@ -231,13 +238,12 @@ export async function verifyCheckInterrupt(): Promise<number> {
     let stage: string | undefined;
     try {
       await until(async () => {
-        const quint = (await check.children()).filter(p => p.args.includes("quint"));
+        const quint = (await check.children()).filter(p => p.args.includes("quint")).map(p => p.pid);
         if (quint.length === 0) return false;
-        for (const child of quint) {
-          check.groups.add(child.pid);
-          stage ??= await stageOfPid(child.pid, child.args);
-        }
-        return stage !== undefined;
+        for (const pid of quint) check.groups.add(pid);
+        const held = await holdStopped(quint);
+        for (const child of held) stage ??= await stageOfPid(child.pid, child.args);
+        return held.length > 0 && stage !== undefined;
       }, 120_000, () => `No running simulation:\n${check.output()}`, 35);
       assert.ok(stage && existsSync(stage), `Missing simulation stage: ${stage}`);
       await check.interrupt(signal, expected);
@@ -262,8 +268,9 @@ export async function verifyCheckInterrupt(): Promise<number> {
     try {
       await until(async () => {
         helper = (await run.descendants()).find(p => VDM_HELPER.test(p.args));
-        if (helper) run.groups.add(helper.pgid);
-        return helper !== undefined;
+        if (helper === undefined) return false;
+        run.groups.add(helper.pgid);
+        return (await holdStopped([helper.pid])).length > 0;
       }, 120_000, () => `No VDM helper process under ssot ${command}:\n${run.output()}`);
       assert.ok(helper);
       const { pid, pgid } = helper;

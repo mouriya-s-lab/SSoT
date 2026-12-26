@@ -1,68 +1,68 @@
-# Matrix 联邦状态消解升级（Project Hydra）与不可信服务端 E2EE 形式化分析：裁剪边界、状态重置漏洞与产品契约分叉
+# Matrix Federated State Resolution Upgrade (Project Hydra) and Untrusted-Server E2EE Formal Analysis: Pruning Boundaries, State-Reset Bugs, and Product Contract Forks
 
-这篇综合整理自两脉互为镜像的 Matrix 协议安全与形式化分析文献：一是 Matrix.org 安全与规格团队（Matrix.org Foundation、Element 后端团队与 Spec Core Team）于 2025 年 8 月 14 日发表的《Project Hydra: Improving state resolution in Matrix》（原文 URL：https://matrix.org/blog/2025/08/14/project-hydra-improving-state-resolution-in-matrix ）及配套规格提案 **MSC4297（State Resolution v2.1）**（URL：https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4297-state-resolution-v2_1.md ）；二是 Martin R. Albrecht、Sofía Celi、Benjamin Dowling 与 Daniel Jones 发表在 **IEEE S&P 2023** 的《Practically-Exploitable Cryptographic Vulnerabilities in Matrix》（代号 Nebuchadnezzar，DOI：https://doi.org/10.1109/SP46215.2023.10351027 ），以及 Albrecht、Dowling 与 Jones 发表在 **IEEE S&P 2024** 的《Device-Oriented Group Messaging: A Formal Cryptographic Analysis of Matrix's Core》（简称 DOGM，DOI：https://doi.org/10.1109/SP54263.2024.00075 ）。面对由 Synapse、Dendrite、Conduit、Element 客户端等庞大异构代码库构成的去中心化联邦即时通讯生态，这两脉工作回答了四个具体问题：如何把几十万行联邦服务端与加密客户端裁剪成两层正交的 5% 核心形式化模型（房间事件 DAG 状态消解纯函数代数，以及不可信 Homeserver 对抗下的多设备群组密钥状态机）；为什么 State Resolution v2 仅因两处集合定义疏漏就在真实联邦中引发高危权限重置漏洞（CVE-2025-49090），而 v2.1 升级为何必然伴随“旧房间版本兼容 vs 安全升级”的分叉；为什么 Matrix 端到端加密（E2EE）的实战高危漏洞根源不在底层密码原语，而在设备与主签名键的域分离和成员认证状态边界；以及为什么“新设备历史消息/密钥共享与账号备份恢复”和经典密码学追求的“严格前向保密（FS）/ 受损后安全（PCS）”在逻辑上根本互斥，必须作为显式产品契约分叉交由人裁决。
+These notes synthesize two complementary threads of Matrix protocol security and formal analysis: (1) the Matrix.org Foundation, Element backend, and Spec Core Team post *"Project Hydra: Improving state resolution in Matrix"* (August 14, 2025, https://matrix.org/blog/2025/08/14/project-hydra-improving-state-resolution-in-matrix) and its companion specification proposal **MSC4297 (State Resolution v2.1)** (https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4297-state-resolution-v2_1.md); and (2) *"Practically-Exploitable Cryptographic Vulnerabilities in Matrix"* (codenamed **Nebuchadnezzar**, IEEE S&P 2023, DOI: https://doi.org/10.1109/SP46215.2023.10351027) by Martin R. Albrecht, Sofía Celi, Benjamin Dowling, and Daniel Jones, together with its formal follow-up *"Device-Oriented Group Messaging: A Formal Cryptographic Analysis of Matrix's Core"* (**DOGM**, IEEE S&P 2024, DOI: https://doi.org/10.1109/SP54263.2024.00075) by Albrecht, Dowling, and Jones. Examining a decentralized federated messaging ecosystem spanning hundreds of thousands of lines across Synapse, Dendrite, Conduit, and Element clients, these works answer four concrete questions: how to prune sprawling server and client codebases into two orthogonal 5% formal cores (a pure-function event-DAG state resolution algebra and a multi-device group-key state machine facing a malicious Homeserver); how just two set-definition oversights in State Resolution v2 triggered a high-severity privilege-reset vulnerability (CVE-2025-49090) and why upgrading to v2.1 necessarily introduces an explicit contract fork between legacy room-version compatibility and security; why practical Matrix E2EE breaks stemmed not from broken cryptographic primitives but from missing domain separation and unauthenticated membership boundaries; and why product requirements for new-device history/key sharing and cloud backup are logically incompatible with strict Forward Secrecy (FS) and Post-Compromise Security (PCS), requiring an explicit human-adjudicated contract fork.
 
-## 一、联邦状态消解（Project Hydra / MSC4297）：两处集合定义如何决定权限安全
+## 1. Federated State Resolution (Project Hydra / MSC4297): How Two Set Definitions Govern Authorization Safety
 
-### 1.1 裁剪边界：剥离全部 Homeserver 运行时，只看事件 DAG 与授权子图折叠
+### 1.1 Pruning Boundary: Stripping Homeserver Runtimes Down to Event-DAG Auth-Subgraph Folding
 
-在 Matrix 的去中心化联邦架构中，没有中心化共识节点决定事件全局顺序。一个房间的状态由分布式有向无环图（DAG）构成，每个事件携带指向前驱事件的 `prev_events` 与指向授权依据的 `auth_events`。不同 Homeserver 在网络分区、并发发事件或部分同步（如 `/state_ids`）后，必须依靠确定性的**状态消解算法（State Resolution）**对分叉的状态集合独立计算并收敛到同一套房间状态（成员列表、加入规则、权限级别等）。
+In Matrix's decentralized federation, no central consensus leader establishes a global order of events. A room's state evolves over a distributed directed acyclic graph (DAG) where every event links to causal predecessors (`prev_events`) and authorization basis events (`auth_events`). After network partitions, concurrent state updates, or partial state sync (e.g., `/state_ids`), participating Homeservers independently run a deterministic **State Resolution** algorithm to converge onto identical room state (membership, join rules, power levels, etc.).
 
-Project Hydra 与 MSC4297 审视这一庞大存量生态时，彻底剥离了 Synapse/Dendrite/Conduit 的 HTTP 联邦传输、数据库表结构、重试队列、缓存策略与上层消息内容，将分析焦点极致收敛到 State Resolution 算法的核心纯函数步骤——**迭代授权检查（iterative auth checks）的起始状态集与待重放事件集合定义**。
+Project Hydra and MSC4297 strip away HTTP federation transport, database schemas, retry queues, caches, and message payloads across Synapse, Dendrite, and Conduit, focusing strictly on the pure-function core of State Resolution: **the definition of the initial state map and the replay event set in iterative auth checks**.
 
-### 1.2 CVE-2025-49090 的根因与 State Resolution v2.1 的两处精准修正
+### 1.2 Root Cause of CVE-2025-49090 and the Two Surgical Fixes in State Resolution v2.1
 
-在 Project Hydra 披露的高危协议漏洞 **CVE-2025-49090**（CVSS 7.1，及相关联邦重同步漏洞）中，攻击者可利用去中心化联邦下的并发分叉与部分同步，在 State Resolution v2.0 中制造 `prev_events` 与 `auth_events` 顺序不一致的格局，触发**状态重置（state resets）**——原本合法的成员权限或加入规则在重放授权检查时意外失效，导致房间控制权被篡改或状态被意外清空。
+In the high-severity protocol vulnerability disclosed by Project Hydra—**CVE-2025-49090** (CVSS 7.1, along with related federation resync flaws)—an attacker could exploit concurrent DAG forks and partial sync under State Resolution v2.0 to induce ordering discrepancies between `prev_events` and `auth_events`, triggering **state resets**: legitimate member power levels or join rules unexpectedly failed authorization during replay, allowing room control to be hijacked or room state to be wiped.
 
-MSC4297（随 2025 年 8 月 11 日安全发布落入 **Matrix Specification v1.16** 与 **Room Version 12**，并配套创建者显式特权 MSC4289 与哈希房间 ID MSC4291）对 State Resolution v2.0 第 2 步只做了两处直击要害的集合定义修正，便形成 **State Resolution v2.1**：
+MSC4297—shipped in the August 11, 2025 security release as part of **Matrix Specification v1.16** and **Room Version 12** (alongside explicit creator privileges MSC4289 and hashed room IDs MSC4291)—introduces **State Resolution v2.1** via just two targeted set-definition fixes to Step 2 of State Resolution v2.0:
 
-1. **迭代授权检查改从空集起步（Empty Set vs Unconflicted Set）**：v2.0 原本直接拿“无冲突状态集合（unconflicted state map）”作为重放冲突事件的起点；v2.1 改为从**空状态映射（empty state map）**开始逐步重放校验，避免将尚未在正确因果序下完成检验的状态前置污染基线。
-2. **引入完整的“冲突状态子图（Conflicted State Subgraph）”**：v2.0 仅重放直接冲突事件及其授权差集（auth difference），漏掉了夹在两个冲突事件之间、沿 `auth_events` 路径承上启下的中间状态事件；v2.1 将连接冲突事件与授权差集的全部中间授权路径事件一并纳入冲突状态子图重放，大幅封堵了因漏验中间授权链引发的状态重置窗口。
+1. **Start iterative auth checks from the empty state map (Empty Set vs. Unconflicted Set)**: State Resolution v2.0 initialized conflict replay with the unconflicted state map; v2.1 starts from an **empty state map**, preventing states that have not yet been validated in causal order from prematurely contaminating the authorization baseline.
+2. **Replay the full Conflicted State Subgraph**: State Resolution v2.0 replayed only directly conflicted events and their auth difference, omitting intermediate state events sitting *between* conflicted events along `auth_events` paths; v2.1 expands replay to the full **conflicted state subgraph** connecting conflicted events and the auth difference, closing the state-reset window opened by skipped intermediate authorization chains.
 
-### 1.3 存量协议的解释分叉：旧房间版本兼容 vs 安全升级
+### 1.3 Legacy Protocol Precisification Fork: Backward Compatibility vs. Security Upgrade
 
-值得注意的不仅是算法漏洞本身，更是存量联邦系统升级时不可回避的**契约分叉**：由于联邦中每个房间绑定了不可原地静默篡改的历史 Room Version，且所有参与联邦的 Homeserver 对同一历史房间必须得出位级一致的状态消解结果，因此不能直接用 v2.1 悄悄覆盖已有旧版本房间的语义——否则升级节点与未升级节点会立刻发生永久状态分叉（split-brain）。为此，Matrix 规格必须引入新的 **Room Version 12** 承载 State Resolution v2.1，使“既有旧版本房间的历史确定性兼容”与“新版本房间的抗重置安全语义”成为显式并存的两套版本契约，而不能被建模者私自合并或覆盖。
+Beyond the algorithmic bug itself, the rollout highlights an unavoidable **contract fork** in legacy federated systems: every Matrix room is bound to an immutable historical Room Version, and all federated Homeservers must compute bit-identical state resolution results for existing rooms. Silently overwriting v2.0 with v2.1 on existing rooms would immediately trigger permanent split-brain divergence between upgraded and un-upgraded servers. Consequently, Matrix had to introduce **Room Version 12** to carry State Resolution v2.1—forcing "deterministic compatibility for legacy rooms" and "reset-resistant authorization semantics for new rooms" to coexist explicitly as distinct versioned contracts rather than being silently merged.
 
-## 二、不可信 Homeserver 威胁模型下的 E2EE 信任边界（IEEE S&P 2023）
+## 2. E2EE Trust Boundaries Under an Untrusted Homeserver Threat Model (IEEE S&P 2023)
 
-### 2.1 裁剪边界：将整个服务端坍缩为完全恶意对抗神谕
+### 2.1 Pruning Boundary: Collapsing the Entire Server Into an Adversarial Environment
 
-转向客户端端到端加密（E2EE）一侧，Albrecht、Celi、Dowling 与 Jones 在 IEEE S&P 2023 论文（Nebuchadnezzar）中分析了 Matrix 开放标准与旗舰客户端 Element 的密码学实现。研究者没有去审计椭圆曲线算术库或 AES 分组加密的底层代码，也没有纠缠于 UI 渲染与联邦网络栈，而是做了一次经典的 Dolev-Yao 式边界裁剪：
+Turning to client-side End-to-End Encryption (E2EE), Albrecht, Celi, Dowling, and Jones (IEEE S&P 2023, *Nebuchadnezzar*) analyzed the Matrix open standard and flagship Element client. Rather than auditing elliptic-curve arithmetic, AES implementations, UI rendering, or federation networking, they made a classic Dolev-Yao boundary cut:
 
-- **将 Homeserver 整体坍缩为完全恶意的对抗环境**：Homeserver 负责路由消息、托管用户目录、分发设备列表与存储服务端密钥备份，但在 E2EE 威胁模型下它是**不可信的**——它可以任意篡改设备列表、伪造半信任身份或诱导密钥备份配置；
-- **只抽取 5% 核心信任状态机**：设备列表管理、交叉签名（Cross-Signing，用户通过主签名键签署并信任自己名下的多台设备）以及 Megolm 群组会话密钥的请求与服务端备份流程。
+- **Collapse the Homeserver into a fully malicious adversarial environment**: Although the Homeserver routes messages, hosts user directories, distributes device lists, and stores encrypted key backups, it is **untrusted** under E2EE—capable of tampering with device lists, forging semi-trusted identities, or manipulating key-backup parameters.
+- **Extract only the 5% core trust state machine**: Device-list management, Cross-Signing (users signing and trusting their own multiple devices with a master signing key), and Megolm group-session key sharing and server-side backup workflows.
 
-### 2.2 实战漏洞暴露的本质：状态边界与类型域分离缺失
+### 2.2 Essence of the Exploits: Missing State Boundaries and Type/Domain Separation
 
-研究者在真实系统中构造出了可实际利用的攻击，直接攻破了 Matrix 宣称的机密性与认证性保障。令人警醒的是，这些高危漏洞的根因几乎全部是**协议级状态机边界与类型域分离缺失**，而非底层加密原语被破解：
+The researchers constructed practical attacks against real Matrix deployments that broke both confidentiality and authenticity. Crucially, almost every critical exploit stemmed from **protocol-level state-machine boundaries and missing type/domain separation**, not from breaking cryptographic primitives:
 
-1. **恶意 Homeserver 操纵设备列表实施中间人攻击（MitM）**：服务端可向目标用户目录静默注入攻击者控制的设备，在缺少经过密码学认证的群组成员/设备列表绑定时，诱导通信方与恶意设备建立加密会话。
-2. **设备键与交叉签名主密钥缺少域分离（Domain Separation）**：在交叉签名与带外验证流程中，由于设备标识与用户主签名键之间缺少严格的类型域隔离，攻击者可诱骗受害者在验证过程中用自己的身份签署并信任攻击者控制的交叉签名主密钥。
-3. **Megolm 历史密钥请求与服务端备份劫持**：为了支持多设备无缝同步历史消息，Matrix 依赖密钥共享与服务端加密备份；恶意 Homeserver 借由身份冒充与备份配置校验薄弱点，诱导用户启用服务端控制的备份密钥，从而直接托管并解密历史及后续群组通信。
+1. **Malicious Homeserver device-list manipulation (MitM)**: Absent cryptographically authenticated binding of group membership and device lists, a malicious Homeserver could silently inject attacker-controlled devices into a victim's directory and trick peers into establishing encrypted sessions with them.
+2. **Missing domain separation between device keys and cross-signing master keys**: Because verification and cross-signing lacked strict type/domain separation between device keys and user master signing keys, an attacker could trick a victim during out-of-band verification into signing and trusting an attacker-controlled cross-signing master key.
+3. **Megolm historical key-request and server-backup hijacking**: To enable seamless multi-device history sync, Matrix relies on key sharing and encrypted server backups; a malicious Homeserver could exploit weak identity and backup-configuration checks to coerce victims into backing up historical and future group keys under server-controlled keys.
 
-这一案例清晰地说明：对存量 E2EE 系统逆向建模时，底层密码运算大可抽象为理想黑盒（`token` 或理想原语），真正必须建模的是**跨主体（用户—设备—主签名键—群组）的信任转移边界与类型隔离不变式**。
+This underscores a foundational lesson for reverse-modeling E2EE systems: low-level cryptographic operations can safely be abstracted as ideal black-box primitives (`token` or ideal operators), while verification effort must focus squarely on **cross-principal trust-transition boundaries and domain-separation invariants** across users, devices, master keys, and groups.
 
-## 三、多设备群组消息形式化模型（DOGM，IEEE S&P 2024）与产品契约分叉
+## 3. Formal Model of Device-Oriented Group Messaging (DOGM, IEEE S&P 2024) and Product Contract Forks
 
-### 3.1 提出 DOGM：把“用户—设备—群组”三层状态从实现里剥离出来
+### 3.1 Introducing DOGM: Extracting the `User → Device → Group` State Machine
 
-在 2023 年漏洞披露并推动生态修补后，Albrecht、Dowling 与 Jones 于 IEEE S&P 2024 发表后续论文《Device-Oriented Group Messaging: A Formal Cryptographic Analysis of Matrix's Core》。他们指出，经典安全通讯形式化模型（多围绕单设备用户或 Signal / MLS 树形群组协议）无法套用到 Matrix 这类真实世界的多设备联邦系统上，因为在 Matrix 中每个用户天然拥有多台独立持有密码学身份的设备，群组消息（基于类 Sender Keys 思路的 Megolm）必须在“用户 → 多设备 → 群组房间”三层关系间分发与同步。
+Following the 2023 disclosures and ecosystem patches, Albrecht, Dowling, and Jones published *"Device-Oriented Group Messaging: A Formal Cryptographic Analysis of Matrix's Core"* at IEEE S&P 2024. Classical secure-messaging formalisms—tailored to single-device users or Signal/MLS tree-based group protocols—fail to capture real multi-device federated messengers like Matrix, where every user owns multiple independently keyed devices and Megolm (a Sender-Keys-like group protocol) must distribute and synchronize session keys across three layers: `User → Device → Group`.
 
-研究者据此抽象出独立的 **设备导向群组消息模型（DOGM）**，将联邦 DAG 路由、离线缓存与具体密码算法细节剥离在外，只刻画 `User → Device → Group` 三层成员变更、会话密钥分发与状态同步的核心状态机。在该模型下，他们形式化证明了：只要群组成员列表本身具备经过密码学认证的归属保护（堵住 2023 年发现的未认证成员列表注入缺口，否则攻击者可通过塞入受损设备触发“平凡胜利”），Matrix 的核心 Megolm 协议即可满足基础的消息机密性与认证性。
+The authors formulate **DOGM (Device-Oriented Group Messaging)**, stripping away federated DAG routing, offline caching, and low-level arithmetic to model only the core state machine of three-tier membership changes, session-key distribution, and state sync. Within DOGM, they formally prove that—provided group membership lists themselves carry cryptographic authentication (closing the 2023 unauthenticated-injection loophole that otherwise grants adversaries a "trivial win")—Matrix's core Megolm protocol achieves baseline message confidentiality and authenticity.
 
-### 3.2 最硬核的暧昧不变量：新设备历史密钥共享 vs 严格前向保密（FS / PCS）
+### 3.2 The Hardest Ambiguous Invariant: New-Device History Sharing vs. Strict FS / PCS
 
-DOGM 形式化分析最有方法论冲击力的结论，是它用严格的数学模型把即时通讯产品需求与密码学经典安全目标之间的**不可调和冲突**摆上了台面：
+DOGM's sharpest methodological contribution is mathematically exposing an **irreconcilable logical conflict** between real-world messaging product requirements and textbook cryptographic security goals:
 
-- **产品侧刚需（多设备历史消息同步与账号恢复）**：真实 IM 用户期望在新登录的手机或电脑上能无缝看到历史聊天记录，因此 Matrix 设计了跨设备历史会话密钥共享与服务端密钥备份恢复机制——已有设备或备份可以把过去会话的 Megolm 密钥交给新加入的设备。
-- **密码学经典底线（严格前向保密 FS 与受损后安全 PCS）**：
-  - **前向保密（Forward Secrecy, FS）**要求即使某台设备当前或长期密钥状态被攻破，此前发送的历史消息也绝对不能被解密；
-  - **受损后安全（Post-Compromise Security, PCS / 自愈性）**要求设备受损并恢复控制后，后续消息能通过严格棘轮演进自动重新获得机密性。
+- **Product requirement (multi-device history sync and account recovery)**: Real IM users expect a newly logged-in phone or laptop to read past chat history seamlessly. Matrix therefore supports cross-device Megolm key sharing and encrypted server backups so existing devices or backups can hand historical session keys to newly added devices.
+- **Classical cryptographic baselines (strict Forward Secrecy and Post-Compromise Security)**:
+  - **Forward Secrecy (FS)** demands that compromising a device's current or long-term state must *never* allow decrypting previously sent messages.
+  - **Post-Compromise Security (PCS)** demands that after a compromised device recovers control, strict ratcheting automatically restores confidentiality for future messages.
 
-DOGM 论文形式化地证明：**支持无缝历史消息共享与新设备引导所需的状态/密钥保留与跨设备复制机制，与密码学文献中严格的前向保密（FS）及受损后自愈（PCS）定义在逻辑上直接冲突**。只要系统允许老设备把历史会话密钥分享给新设备或依赖持久备份同步，新设备一旦不可信或事后受损就会扩大历史明文的暴露半径，且多设备跨端密钥复制也会严重削弱类似 Signal 严格线性棘轮带来的 PCS 自愈能力。
+DOGM formally proves that **retaining and replicating historical session keys across devices to enable seamless history sharing and onboarding logically contradicts strict cryptographic definitions of FS and PCS**. Whenever older devices or persistent backups can transmit historical keys to newly joined devices, compromising a new device expands the exposure radius of historical plaintext, and cross-device key replication weakens the PCS self-healing properties achieved by strictly linear per-device ratchets like Signal's.
 
-## 四、对存量系统逆向规格建模的启示
+## 4. Takeaways for Reverse-Modeling Legacy Systems
 
-1. **同一庞大系统必须按正交机制拆成独立建模切片**：Matrix 生态同时包含“无中心联邦 DAG 状态消解”和“不可信服务端下的多设备 E2EE 密钥状态机”两套极难的机制。Project Hydra 与 DOGM 分别证明，二者可以彻底正交解耦——前者落为无状态图折叠纯代数（不看加密与 HTTP 栈），后者把 Homeserver 坍缩为单一恶意对抗神谕并只看 `User → Device → Group` 信任转移（不看联邦 DAG 路由与密码学底层算术）。
-2. **形式化模型能把“产品体验 vs 安全底线”的隐性冲突变成显式解释族**：面对“历史消息同步”与“严格 FS / PCS”这种逻辑上根本互斥的候选不变量，存量代码库里往往充满补丁与权衡。逆向建模时，绝不能由 AI 或建模者私自按教科书把“严格 FS”硬写成必过不变量（那会直接否决核心产品需求），也不能悄悄删掉安全目标；正确做法是像 SSoT 的命名解释族一样，把互斥契约（例如 `@strict_fs` 与 `@history_sharing`，以及 Project Hydra 中的旧房间兼容与 v2.1 新规则）显式并列呈现，交给产品与安全负责人做价值拍板。
-3. **验证焦点放在状态边界与类型域隔离，而非复刻底层原语**：无论是 State Resolution v2.1 仅靠修改“起始状态集”和“冲突子图闭包”两处集合定义就封堵高危权限重置，还是 S&P 2023 证明设备键与主签名键缺少域分离即可击穿整套 E2EE，都印证了存量逆向建模只需聚焦 5% 的边界与域约束，即可抓出最具破坏力的架构级缺陷。
+1. **Slice sprawling multi-concern systems along orthogonal mechanisms**: Matrix simultaneously harbors a decentralized DAG state-resolution algorithm and an untrusted-server multi-device E2EE key state machine. Project Hydra and DOGM show they decouple cleanly—the former reduces to pure graph-folding algebra (ignoring crypto and HTTP), while the latter collapses the Homeserver into a single adversarial environment and tracks only `User → Device → Group` trust transitions (ignoring DAG routing and elliptic-curve math).
+2. **Surface hidden "UX vs. security" clashes explicitly as precisification families**: Faced with logically incompatible candidate invariants like "seamless history sync" vs. "strict FS/PCS," legacy codebases accumulate ad-hoc compromises. During reverse modeling, neither an AI nor an engineer may silently hardcode textbook strict FS (invalidating a core product requirement) nor silently drop security goals; instead, mutually exclusive contracts (`@strict_fs` vs. `@history_sharing`, just like legacy room compatibility vs. v2.1 reset resistance in Project Hydra) must be modeled explicitly as a **precisification family** and escalated to product and security owners for resolution.
+3. **Focus verification on state boundaries and domain separation rather than re-modeling primitives**: Just as State Resolution v2.1 closed a critical privilege-reset bug by fixing two set definitions (initial state map and conflicted subgraph closure), and Nebuchadnezzar showed missing key domain separation broke E2EE without touching AES or Curve25519, focusing reverse-modeling on the 5% boundary and domain invariants exposes the highest-impact architectural vulnerabilities.

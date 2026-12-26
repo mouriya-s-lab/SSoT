@@ -1,70 +1,70 @@
-# 复杂系统软件需求的规格说明：A-7E 机载飞控逆向建模技术与实践
+# Specifying Software Requirements for Complex Systems: New Techniques and Their Application to the A-7E Operational Flight Program
 
-> 作者：Kathryn L. Heninger
-> 出处：*IEEE Transactions on Software Engineering*, Vol. SE-6, No. 1, pp. 2–13, January 1980, DOI: 10.1109/TSE.1980.230208（配套工程报告：NRL Memorandum Report 3876, *Software Requirements for the A-7E Aircraft*）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Author: Kathryn L. Heninger
+> Source: *IEEE Transactions on Software Engineering*, Vol. SE-6, No. 1, pp. 2–13, January 1980, DOI: 10.1109/TSE.1980.230208 (companion engineering report: NRL Memorandum Report 3876, *Software Requirements for the A-7E Aircraft*)
+> Type: Reading Note (original copyright held by the author/publisher)
 
-本文精读整理自美国海军研究实验室（NRL）Kathryn L. Heninger（后名 Kathryn Heninger Britton）发表于 *IEEE Transactions on Software Engineering* 的奠基性论文（整理依据论文公开章节结构、NRL 3876 / SCR 方法论档案及经核实的同行引述文献）。该文记录了 NRL 在 David L. Parnas 团队“软件成本削减（Software Cost Reduction, SCR）”项目中，为已经服役多年的美国海军 A-7E 攻击机机载飞行程序（OFP）事后重构黑盒需求规格的完整方法。这篇论文回答了存量复杂实时系统逆向建模的四个关键问题：当现役系统只有汇编代码与过时手册、缺乏可靠需求文档时，如何把代码降级为信息源而不照搬其程序结构；如何用硬件边界编目、系统模式与表格记法把复杂的实时控制逻辑写成无歧义且可审查的文档；如何系统化暴露并规约存量系统中经常被程序员临场发挥的“非期望事件（Undesired Events）”；以及如何通过显式 `TBD` 标记与领域专家（飞行员、维护工程师）复审来处置存量逆向中的知识缺口。
+This reading note synthesizes the foundational *IEEE Transactions on Software Engineering* paper by Kathryn L. Heninger (later Kathryn Heninger Britton) of the U.S. Naval Research Laboratory (NRL), grounded in the paper's structure, the NRL 3876 / SCR archival record, and verified peer citations. It documents how David L. Parnas's "Software Cost Reduction (SCR)" team retroactively reconstructed a black-box requirements specification for the already-fielded Operational Flight Program (OFP) of the U.S. Navy's A-7E attack aircraft. The paper answers four pivotal questions for reverse-modeling complex legacy real-time systems: when a deployed system has only assembly code and stale manuals, how to demote code to an information source without copying its program structure; how to express intricate real-time control logic unambiguously and reviewably using hardware-interface catalogs, system modes, and tabular notation; how to systematically uncover and specify **Undesired Events** that programmers otherwise handle ad hoc; and how to manage knowledge gaps during reverse specification via explicit `TBD` markers and domain-expert (pilot and maintenance engineer) review.
 
-## 一、存量背景：已服役飞控程序为何需要“重写需求”
+## 1. Legacy Context: Why a Fielded Flight Program Needed Its Requirements Rewritten
 
-美国海军 A-7E 攻击机的机载飞行程序（Operational Flight Program, OFP）是一套高度受限的硬实时嵌入式软件，运行于内存极为紧张的 16 位机载计算机（IBM System/4 Pi Model TC-2）之上，直接连接数十种机载传感器、显示仪表、武器投放与导航外设。项目启动时，A-7E 飞控软件早已在舰队服役并持续维护多年，但原本的文档要么高度过时，要么充斥着汇编级的实现细节，导致维护工程师难以分辨哪些行为是飞行任务真正要求的，哪些只是当年为了迁就硬件或省几个字节内存而写下的权宜之计。
+The U.S. Navy A-7E Operational Flight Program (OFP) was a tightly constrained hard real-time embedded system running on a memory-starved 16-bit airborne computer (IBM System/4 Pi Model TC-2) wired directly to dozens of sensors, cockpit displays, weapons-delivery systems, and navigation peripherals. When the SCR project began, the A-7E OFP had already been in fleet service and active maintenance for years, yet existing documentation was either badly outdated or saturated with assembly-level implementation details. Maintenance engineers could no longer tell which behaviors were genuinely mandated by flight missions and which were historical workarounds written to appease hardware quirks or save a few bytes of memory.
 
-NRL 团队的目标不是写一份学术玩具示例，而是为整个真实的 A-7E 飞控软件产出一份**可供外部独立团队依据它从零重新实现、且可供飞行员与维护人员逐行审查的完整需求文档**（即 NRL Memorandum Report 3876）。论文按以下主线展开：
+NRL's goal was not an academic toy example, but a **complete requirements document for the real A-7E flight software from which an independent team could re-implement the system from scratch and which pilots and maintenance personnel could review line by line** (NRL Memorandum Report 3876). The paper unfolds in four parts:
 
-1. **A-7 程序特征（A-7 Program Characteristics）**：交代强实时、严苛内存约束、多外设耦合的工程现实，证明严谨的需求工程方法并非只适用于简单系统。
-2. **需求文档目标（Requirements Document Objectives）**：明确文档必须作为长期参考手册与维护基线，做到精确、简洁、无歧义、易于检查完备性与一致性，且便于随需求变更做局部修改。
-3. **设计原则（Requirements Document Design Principles）**：确立严格的黑盒边界与关注点分离原则。
-4. **硬件接口描述技术与软件功能描述技术**：推出后来演变为 SCR 方法核心的外部变量编目、模式转移表、条件表、事件表、符号括号约定与非期望事件分类框架。
+1. **A-7 Program Characteristics**: Establishes the hard real-time, tight-memory, multi-peripheral reality to prove that rigorous requirements engineering scales beyond trivial systems.
+2. **Requirements Document Objectives**: Defines the document as a long-term reference manual and maintenance baseline—precise, concise, unambiguous, easy to check for completeness and consistency, and structured for localized updates under change.
+3. **Requirements Document Design Principles**: Establishes strict black-box boundaries and separation of concerns.
+4. **Hardware Interface and Software Function Techniques**: Introduces the external variable catalog, mode transition tables, condition tables, event tables, bracketing conventions, and undesired-events taxonomy that later became the core of the SCR method.
 
-## 二、核心裁剪原则：将既有代码降级为“线索”，坚守黑盒边界
+## 2. Core Scoping Principles: Demoting Legacy Code to Clues and Holding the Black-Box Boundary
 
-对一个已经在运行的存量系统做逆向规格说明，最大的诱惑是直接按原代码的子程序划分、轮询周期或数据结构来组织文档。Heninger 明确拒绝了这一做法，提出三条决定范围与抽象边界的硬原则：
+The strongest temptation when reverse-specifying a running legacy system is to organize the specification around the existing code's subroutines, polling cycles, or data structures. Heninger flatly rejects this and enforces three hard scoping rules:
 
-- **只写外部可观察行为，不写内部程序结构**：需求文档必须把软件视为连接物理环境输入与输出的**黑盒**。只要能用外部物理量与接口行为说清“系统在什么条件下产生什么输出”，就绝不写入原汇编代码中的模块划分、子程序调用顺序、轮询调度周期或内部内存布局。检验标准十分直接：**另一组没看过旧代码的工程师，是否能仅凭这份文档独立设计并重新实现该系统**。
-- **剥离硬件表示细节与功能逻辑**：A-7E 飞控需要处理大量底层位操作（例如 16 位硬件输出字中哪些位被忽略、哪些位必须置零、二进制位如何换算为角度等标准工程单位）。Heninger 将所有与具体设备寄存器、位域编码和信号格式相关的事实严格隔离在专门的**硬件接口章节**中；在描述软件功能逻辑时，一律只使用抽象的工程物理量与符号化值名称，从而防止硬件改动污染功能需求。
-- **面向变更隔离信息**：受 Parnas 信息隐藏思想指导，任何在未来可能变化的设计假设都不得散落在功能描述中，而是集中登记在专门章节与统一字典里。
+- **Specify externally observable behavior only—never internal program structure**: The specification must treat the software as a **black box** connecting physical environment inputs to outputs. Whenever externally observable quantities and interface behavior suffice to state "under what conditions the system produces which output," the specification excludes the assembly code's module breakdown, subroutine call order, polling schedules, and memory layout. The litmus test is direct: **could a second team of engineers who have never seen the old code independently design and implement the system from this document alone?**
+- **Separate hardware representation details from functional logic**: The A-7E OFP performed heavy low-level bit manipulation (e.g., which bits in a 16-bit hardware output word are ignored, which must be zeroed, and how binary bits convert into engineering units such as angles). Heninger isolates every fact tied to device registers, bit-field encodings, and signal formats inside a dedicated **hardware interface section**; the software functions section refers exclusively to abstract engineering quantities and symbolic value names, preventing hardware changes from contaminating functional requirements.
+- **Isolate likely changes**: Guided by Parnas's information-hiding principle, design assumptions likely to change in the future are never scattered across functional prose, but concentrated in dedicated sections and a central dictionary.
 
-## 三、表示法与结构设计：用表格、模式与字典取代冗长散文
+## 3. Notation and Structure: Tables, Modes, and a Central Dictionary Instead of Sprawling Prose
 
-面对多传感器、多战术模式交织的复杂逻辑，传统自然语言散文极易出现条件遗漏、逻辑冲突和嵌套歧义。Heninger 围绕“既精确又让飞行员读得懂”的目标，设计了一套结构化半形式/形式化记法体系：
+Confronted with entangled multi-sensor, multi-tactical-mode logic, conventional prose quickly succumbs to missing cases, conflicting clauses, and nested ambiguity. Aiming for a notation that is simultaneously mathematically precise and readable by pilots, Heninger introduced a structured semi-formal/formal notation system:
 
-### 3.1 系统模式（Modes）与模式转移表（Mode Transition Tables）
+### 3.1 System Modes and Mode Transition Tables
 
-为了避免在每条功能需求里重复书写冗长的历史条件，Heninger 引入**模式（Mode）**作为系统运行历史状态的等价类（一组互斥的运行状态构成一个模式类，例如导航子系统的对准与飞行模式）。外部输出与功能可用性直接依赖于当前所处模式；系统何时从一个模式切换到另一个模式，则集中在**模式转移表**中完整列出。
+To avoid repeating lengthy historical preconditions in every functional requirement, Heninger introduces **modes** as equivalence classes of system execution history (mutually exclusive operational states forming a mode class, such as alignment and flight modes of the navigation subsystem). External outputs and function availability depend directly on the current mode; all rules governing transitions from one mode to another are gathered in **Mode Transition Tables**.
 
-### 3.2 周期性功能与按需功能：条件表与事件表
+### 3.2 Periodic vs. Demand Functions: Condition Tables and Event Tables
 
-Heninger 将全部软件输出功能按触发特征划分为两类，并配以不同的数学表格：
+All software output functions are partitioned by trigger character and documented with distinct mathematical tables:
 
-- **周期性功能（Periodic Functions）**：在特定模式区间内持续或按固定节拍计算更新的输出（例如实时刷新座舱显示或常规传感器解算），采用**条件表（Condition Tables）**刻画——行对应系统模式，列对应互斥且完备的环境条件，单元格给出对应的输出公式或取值。
-- **按需功能（Demand Functions）**：仅在特定外部事件或飞行员操作发生瞬间才触发的动作（例如切换刻度、按压开关触发一次性指令），采用**事件表（Event Tables）**刻画。
+- **Periodic Functions**: Outputs computed continuously or at fixed rates over a mode interval (e.g., refreshing cockpit displays or routine sensor calculations), specified by **Condition Tables**—rows correspond to system modes, columns to mutually exclusive and exhaustive environment conditions, and cells to output formulas or values.
+- **Demand Functions**: Actions triggered only at the instant a specific external event or pilot action occurs (e.g., toggling a scale or pressing a switch for a one-shot command), specified by **Event Tables**.
 
-为了消除“状态持续成立”与“状态刚刚变为成立”的混淆，文档严格区分**条件（Conditions，时间区间上的谓词）**与**事件（Events，条件真值发生跳变的瞬间）**，并引入专门的事件算子 `@T(...)` 表示“条件由假变真的瞬间”（例如 `@T(!latitude! > 70)`）。表格结构的直接红利在于**可系统化核对完备性与互斥性**：审查者一眼就能检查某一模式下是否漏掉了条件组合，或者两条规则是否在同一条件下给出了互相矛盾的输出。
+To eliminate confusion between a condition holding over an interval and a condition just becoming true, the document strictly separates **Conditions** (predicates over time intervals) from **Events** (instants when a condition's truth value changes), introducing the event operator `@T(...)` for "the instant a condition changes from false to true" (e.g., `@T(!latitude! > 70)`). The immediate payoff of tabular structure is **systematic completeness and disjointness checking**: a reviewer can see at a glance whether a mode omits a combination of conditions or whether two rules assign contradictory outputs under overlapping conditions.
 
-### 3.3 符号括号约定与中央字母字典
+### 3.3 Bracketing Conventions and the Alphabetical Dictionary
 
-为避免复杂术语在数百页文档中出现同义异名或隐式依赖，Heninger 引入了醒目的**括号记法（Bracketing Conventions）**与全书统一的**字母序字典（Alphabetical Dictionary）**：
+To prevent synonyms and implicit dependencies across hundreds of pages, Heninger introduced visual **Bracketing Conventions** backed by a single document-wide **Alphabetical Dictionary**:
 
-- **`!term!`（感叹号文本宏）**：用来表示影响系统输出、但无法从单个原始硬件输入直接读取的派生概念或复杂条件（例如 `!ground track angle!`、`!latitude!`）。A-7E 需求文档中定义了超过 200 个此类文本宏，全部在字典中给出精确定义。
-- **`$value$`（美元符常量值）**：用来标记参数或模式的特定离散枚举值（例如 `/IMSMODE/ = $Gndal$` 表示处于地面惯导对准态），使读者一眼区分普通英文词汇与受控规格符号。
+- **`!term!` (exclamation-mark text macros)**: Denote derived concepts or compound conditions that affect software outputs but cannot be read directly from a single raw hardware input (e.g., `!ground track angle!`, `!latitude!`). The A-7E document defines over 200 such text macros, each with one exact definition in the dictionary.
+- **`$value$` (dollar-sign symbolic constants)**: Mark discrete enumerated values of parameters or modes (e.g., `/IMSMODE/ = $Gndal$` for ground inertial alignment), distinguishing controlled specification symbols from ordinary English words at a glance.
 
-每一条特殊符号、硬件数据项、模式与 `!term!` 宏都在字典中有唯一定义处，支持双向交叉查阅，避免散文写作常见的局部重定义和语义漂移。
+Every special symbol, hardware data item, mode, and `!term!` macro has a single authoritative definition in the dictionary, enabling bidirectional cross-referencing and preventing the local redefinition and semantic drift endemic to prose documents.
 
-## 四、逆向存量中的歧义处置：非期望事件分类与 `TBD` 纪律
+## 4. Handling Ambiguity in Legacy Reverse Specification: Undesired Events and `TBD` Discipline
 
-在逆向梳理 A-7E 现有飞控代码与飞行手册的过程中，团队发现大量真实世界里的棘手问题在旧文档中只字未提，或散落在晦涩的汇编分支里。Heninger 为此确立了两项后来被广泛继承的工程纪律：
+While reverse-engineering the A-7E assembly code and flight manuals, the team uncovered numerous thorny real-world edge cases never mentioned in old documents or buried in cryptic assembly branches. Heninger established two engineering disciplines that became foundational across requirements engineering:
 
-1. **系统化刻画“非期望事件（Undesired Events, UEs）”**：需求文档专门辟出章节，按系统化分类表（例如硬件/传感器故障、临时可恢复资源异常 vs 永久性设备失效、飞行员非正常操作输入等）逐一盘点所有可能发生的异常事件，并通过访谈飞行员与维护人员，显式规定软件在每种异常下**可接受的降级或安全响应**。这一做法把原本留给程序员在编码时临场臆断的容错逻辑，强制提前为受审查的领域决策。
-2. **显式 `TBD`（To Be Determined）标记与专家质询**：面对既有汇编代码中看似反常、与旧手册矛盾、或缺乏意图依据的逻辑，逆向撰写者严禁自行脑补“合理化解释”或默默照抄旧代码，而必须在规格对应位置打上醒目的 **`TBD` 标记**，附上具体面向飞行员或系统工程师的业务问题，将其作为未闭合的完备性欠账挂牌追踪，直到领域专家复审拍板后才能消除 `TBD`。
+1. **Systematic specification of Undesired Events (UEs)**: A dedicated chapter catalogs all possible abnormal events under a systematic classification (e.g., hardware/sensor malfunctions, temporary recoverable resource faults vs. permanent device failures, abnormal pilot inputs). Through structured interviews with pilots and maintenance staff, the specification records the **acceptable degraded or safe response** for every undesired event—pulling fault-tolerance decisions out of programmers' ad-hoc coding choices and into explicit, reviewed domain policy.
+2. **Explicit `TBD` (To Be Determined) markers and expert interrogation**: Whenever legacy assembly code exhibited puzzling behavior, contradicted old manuals, or lacked documented rationale, specifiers were strictly forbidden from inventing a post-hoc rationalization or silently copying the legacy code. Instead, they inserted an explicit **`TBD` marker** paired with a concrete domain question for pilots or systems engineers, tracking it as an open completeness debt until resolved by expert review.
 
-由于表格、模式与字典彻底剥离了汇编和计算机术语，飞行员与航电维护工程师能够直接逐行审阅需求文档，据此指出大量原文档遗漏的战术细节、错误假设和与真实飞行操作不符的旧程序行为。
+Because tables, modes, and the dictionary purged assembly and computer jargon, pilots and avionics maintenance engineers could inspect the requirements document line by line—uncovering missing tactical details, flawed assumptions, and legacy program behaviors that disagreed with actual flight operations.
 
-## 五、对事后逆向规范的方法论启示
+## 5. Methodological Takeaways for Post-Hoc Reverse Specification
 
-Heninger（1980）是存量运行软件事后黑盒逆向规范的开山之作，它为现代形式化逆向建模留下了四条历久弥新的操作准绳：
+Heninger (1980) is the seminal work on post-hoc black-box reverse specification of deployed software, leaving four enduring operational rules for modern formal reverse modeling:
 
-1. **反代码结构复刻**：存量代码只应作为挖掘外部输入输出关系的“线索库”，绝不能成为规格的骨架。一旦规格按旧代码的调用树、轮询循环或数据结构组织，历史技术债就会被永久固化为需求契约。
-2. **先画环境边界与统一词典，再写动态规则**：把硬件/协议编码细节隔离在接口边界层，用受控词典统一全部输入、输出、模式与派生概念，是控制复杂存量系统逆向文档不至于沦为“另一份模糊散文”的前提。
-3. **表格化 + 互斥完备核对胜过散文堆砌**：将复杂分支压成按模式组织的条件表、事件表与模式转移表，不仅让领域专家无需掌握形式逻辑也能直接审查，而且天然暴露“条件未覆盖”与“分支冲突”两类最隐蔽的存量缺陷。
-4. **“非期望事件分类 + 显式 TBD”是存量逆向的诚实机制**：面对存量系统里意图不明的奇异分支或缺失的兜底逻辑，强制区分正常流与临时/永久故障流，并把拿不准的问题显式标为 `TBD` 交由人类领域专家定性，远比替历史代码编造“事后合理化”安全得多。
+1. **Resist replicating code structure**: Legacy code should serve solely as a clue repository for uncovering external input-output relations, never as the skeleton of the specification. Organizing a specification around old call trees, polling loops, or data layouts permanently ossifies technical debt as contractual requirements.
+2. **Define environment boundaries and a controlled dictionary before dynamic rules**: Isolating hardware/protocol encoding details at the interface layer and unifying all inputs, outputs, modes, and derived terms in a central dictionary keeps reverse specifications of complex systems from degenerating into "yet another ambiguous prose document."
+3. **Tabular representation with disjointness/completeness checks beats prose**: Compressing complex branching into mode-indexed condition tables, event tables, and mode transition tables enables domain experts to review specifications without formal-logic training while immediately exposing the two most insidious legacy flaws: uncovered cases and conflicting branches.
+4. **"Undesired Events + explicit `TBD`" is the honesty mechanism of reverse specification**: Facing unexplained branches or missing fallback logic in legacy systems, separating nominal flows from temporary and permanent failure flows—and flagging uncertain behavior as explicit `TBD` items for human domain experts—is far safer than fabricating rationalizations for historical code.

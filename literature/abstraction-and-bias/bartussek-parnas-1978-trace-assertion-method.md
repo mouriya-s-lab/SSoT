@@ -1,101 +1,101 @@
-# 用调用迹断言编写软件模块抽象规格（Trace Assertion Method 兼及四变量模型）
+# Abstract Module Specifications Using Trace Assertions (The Trace Assertion Method and the Four-Variable Model)
 
-> 作者：Wolfram Bartussek, David L. Parnas（配套：David L. Parnas, Jan Madey）
-> 出处：*Information Systems Methodology (ECI 1978)*, LNCS Vol. 65, pp. 211–236, DOI: `10.1007/3-540-08934-9_80`（初版 UNC Tech Report TR 77-012, 1977）；配套系统级拓展：D. L. Parnas & J. Madey (1995), *Functional Documents for Computer Systems*, *Science of Computer Programming*, Vol. 25, No. 1, pp. 41–61, DOI: `10.1016/0167-6423(95)96871-J`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Wolfram Bartussek, David L. Parnas (companion work: David L. Parnas, Jan Madey)
+> Source: *Information Systems Methodology (ECI 1978)*, LNCS Vol. 65, pp. 211–236, DOI: `10.1007/3-540-08934-9_80` (original UNC Tech Report TR 77-012, 1977); companion system-level extension: D. L. Parnas & J. Madey (1995), *Functional Documents for Computer Systems*, *Science of Computer Programming*, Vol. 25, No. 1, pp. 41–61, DOI: `10.1016/0167-6423(95)96871-J`
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-在 1972 年提出“信息隐藏（Information Hiding）”模块分解原则之后，David L. Parnas 紧接着面对一个更棘手的问题：如果模块的内部数据结构必须对外部隐藏，那么工程师究竟应该怎样精确、无歧义、又不泄露实现细节地书写模块接口规格？早期基于“状态机变量”（如 Parnas 1972 的规格方法或 VDM/Z 的抽象状态模型）的写法，往往容易在规格里引入虚构或偏向某种实现的内部状态；而纯代数规格在处理副作用、异常与有状态软件模块时又面临表达局限。Bartussek 与 Parnas（1978）据此提出了**调用迹断言法（Trace Assertion Method）**——彻底抛弃“先设内部状态变量再写状态转移”的思路，直接用模块对外暴露的操作调用历史序列（Traces）及其等价类来定义黑盒行为。而 Parnas 与 Madey（1995）则把这种“纯外部关系刻画”的思想上升到完整计算机系统层面，形成了著名的**四变量模型（Four-Variable Model）**。阅读本文可以明确回答四个问题：如何仅凭调用历史序列就完整定义有状态模块而不提及任何内部状态；合法性谓词 $L(T)$、等价关系 $\equiv$ 与取值函数 $V(T)$ 如何配合构成模块语义；如何用“规范迹（canonical traces）”将无限调用历史压缩为最小行为商集；以及四变量模型怎样在系统级把物理环境、硬件接口与软件函数干净分离。
+After introducing the principle of *information hiding* for modular decomposition in 1972, David L. Parnas immediately confronted a harder question: if a module's internal data structures must remain hidden from external callers, how can engineers write an exact, unambiguous module interface specification without leaking implementation details? Early state-machine specifications (such as Parnas's 1972 technique or the abstract state models of VDM and Z) easily smuggle fabricated or implementation-biased internal state variables into a specification, whereas pure algebraic specifications struggle to express side effects, exceptions, and stateful software modules. Bartussek and Parnas (1978) responded with the **Trace Assertion Method**—abandoning the habit of inventing internal state variables and defining state transitions, and instead defining black-box behavior solely through finite sequences of externally visible operation invocations (**traces**) and their equivalence classes. Parnas and Madey (1995) later lifted this purely external relational view to complete computer systems in the **Four-Variable Model**. These notes address four questions: how a stateful module can be completely specified from invocation histories alone without mentioning any internal state; how the legality predicate $L(T)$, equivalence relation $\equiv$, and value function $V(T)$ combine to define module semantics; how *canonical traces* collapse infinite invocation histories into a minimal behavioral quotient; and how the Four-Variable Model cleanly separates the physical environment, hardware interfaces, and software functions at the system level.
 
-## 一、从“内部状态”转向“调用历史（Trace）”
+## 1. Shifting from Internal State to Invocation History (Traces)
 
-Bartussek 与 Parnas 指出，外部调用者永远看不到模块内部的数组、指针或结构体；调用者能观察到的只有两件事：
+Bartussek and Parnas observe that an external caller never sees a module's internal arrays, pointers, or records. A caller can observe only two things:
 
-1. **自己按时间顺序向模块发出的操作调用序列**——称为一条**调用迹（trace）**，通常记作 $T$（例如空迹 $\lambda$ 或 $\varepsilon$，以及顺序拼接而成的 $\text{push}(5).\text{push}(3).\text{pop}$）；
-2. **每一次调用是否合法（不触发错误/异常），以及带返回值的查询函数返回了什么结果**。
+1. **The chronological sequence of operation calls issued to the module**—a **trace**, usually denoted $T$ (such as the empty trace $\lambda$ or $\varepsilon$, or the concatenation $\text{push}(5).\text{push}(3).\text{pop}$);
+2. **Whether each invocation is legal (does not cause an error or trap), and what result is returned by value-returning query operations**.
 
-模块对外提供的访问程序一般分为两类：
+Access programs exposed by a module generally fall into two categories:
 
-- **O-函数（Operation / 状态修改操作）**：执行后改变模块后续行为，但不一定返回值（如栈的 `push`、`pop`）；
-- **V-函数（Value-returning / 查询观测函数）**：读取信息并返回值，理想情况下不改变模块的外部行为（如栈的 `top`、`depth`）。
+- **O-functions (Operation / state-modifying operations)**: calls whose execution alters the module's subsequent observable behavior, without necessarily returning a value (e.g., `push` and `pop` on a stack);
+- **V-functions (Value-returning / observation functions)**: calls that read information and return a value, ideally without altering the module's future external behavior (e.g., `top` and `depth` on a stack).
 
-既然外部世界所能感知的一切都取决于“此前调用过什么序列”，那么模块规格根本无需假设任何内部状态表示——**模块的黑盒行为完全等价于对全部有限调用序列所满足的断言集合**。
+Because everything observable by the external world depends solely on what sequence of calls has previously occurred, a module specification need not posit any internal state representation at all: **a module's black-box behavior is completely equivalent to the set of assertions satisfied by all finite invocation traces**.
 
-## 二、调用迹规格的语法与三类语义断言
+## 2. Syntax and the Three Semantic Constructs of a Trace Specification
 
-一份 Bartussek–Parnas 调用迹规格由**语法部分（Syntax）**和**语义部分（Semantics）**组成：
+A Bartussek–Parnas trace specification consists of a **Syntax** section and a **Semantics** section:
 
-- **语法部分**：声明模块暴露的操作名、输入参数类型及返回值类型。
-- **语义部分**：基于三个核心语义构造，使用一阶谓词逻辑给出公理断言：
+- **Syntax**: declares the exported operation names, input parameter types, and return types.
+- **Semantics**: gives first-order predicate logic axioms over three core semantic constructs:
 
-### 1. 合法性谓词 $L(T)$（Legality）
-$L(T)$ 是一个布尔谓词，当且仅当调用序列 $T$ 在模块初始状态起依次执行时不会引发错误或异常（trap），$L(T)$ 为真。它天然满足两条基本公理：
-- 空迹恒合法：$L(\lambda) = \text{true}$；
-- **前缀封闭性**：任何合法调用迹的任意前缀必然也是合法的（若 $L(T_1.T_2)$ 成立，则 $L(T_1)$ 必成立）。
+### 1. Legality Predicate $L(T)$
+$L(T)$ is a Boolean predicate that holds if and only if executing the call sequence $T$ from the module's initial state does not raise an error or exception (trap). It inherently satisfies two fundamental axioms:
+- The empty trace is always legal: $L(\lambda) = \text{true}$;
+- **Prefix closure**: every prefix of a legal trace is itself legal (if $L(T_1.T_2)$ holds, then $L(T_1)$ must hold).
 
-### 2. 取值函数 $V(T)$（Value）
-当合法调用迹 $T$ 以一个带返回值的查询函数 $F$ 结尾时，$V(T)$ 表示该最终调用返回的外部可见值。对于不以返回值函数结尾、或不合法的调用迹，$V(T)$ 无定义。
+### 2. Value Function $V(T)$
+When a legal trace $T$ ends with a value-returning query function $F$, $V(T)$ denotes the externally visible value returned by that final invocation. If $T$ is illegal or does not end with a value-returning function, $V(T)$ is undefined.
 
-### 3. 调用迹等价关系 $\equiv$（Equivalence）
-这是整篇论文的灵魂。两条调用迹 $T_1$ 与 $T_2$ 被称为**等价**（记作 $T_1 \equiv T_2$），当且仅当无论在它们之后追加任何未来操作序列 $S$，两者的**合法性完全一致**，且对任何合法的查询后缀 $S.F$，两者的**返回值完全相同**：
+### 3. Trace Equivalence $\equiv$
+This relation is the heart of the paper. Two traces $T_1$ and $T_2$ are **equivalent** (written $T_1 \equiv T_2$) if and only if, for every future suffix $S$ appended to them, both traces have identical legality, and for every legal query suffix $S.F$, both produce identical return values:
 
 $$T_1 \equiv T_2 \iff \forall S \Big[ \big(L(T_1.S) \leftrightarrow L(T_2.S)\big) \land \big(\forall F.\; L(T_1.S.F) \implies V(T_1.S.F) = V(T_2.S.F)\big) \Big]$$
 
-这一定义在数学上正是自动机理论中 Nerode 等价关系的模块规格版本：它把无穷无尽的调用历史划分为一个个**外部行为不可区分的等价类**。为了紧凑表达无限历史，规格通常为每个等价类指定一条最简代表——**规范迹（canonical trace）**，并通过等价断言将任意复杂历史归约到规范迹。
+Mathematically, this is the module-specification counterpart of the Nerode equivalence relation from automata theory: it partitions the infinite set of invocation histories into **equivalence classes of externally indistinguishable behaviors**. To express infinite histories compactly, a specification typically selects a simplest representative for each equivalence class—a **canonical trace**—and uses equivalence assertions to reduce arbitrary histories to canonical traces.
 
-## 三、经典示例：无界整数栈的调用迹规格
+## 3. Classic Example: Trace Specification of an Unbounded Integer Stack
 
-论文中最具代表性的案例是无界整数栈（以及对比有界栈、队列等模块）。以仅含 `push`、`pop`、`top`（及可选 `depth`）的无界整数栈为例：
+The paper's flagship example is the unbounded integer stack (contrasted with bounded stacks, queues, and similar modules). Consider an unbounded integer stack with operations `push`, `pop`, `top` (and optionally `depth`):
 
-### 语法声明
-- `push : integer`（压入一个整数）
-- `pop :`（弹出栈顶）
-- `top : -> integer`（读取栈顶整数）
-- `depth : -> integer`（可选，返回当前栈深）
+### Syntax
+- `push : integer` (pushes an integer)
+- `pop :` (pops the top element)
+- `top : -> integer` (returns the top integer)
+- `depth : -> integer` (optional; returns the current stack depth)
 
-### 核心语义断言
-1. **压栈恒合法（无界性）**：对任意合法迹 $T$ 和任意整数 $i$，压栈总是合法的：
+### Core Semantic Assertions
+1. **Unconditional legality of `push` (unboundedness)**: for every legal trace $T$ and every integer $i$, pushing is legal:
    $$\forall T, i.\; L(T) \implies L(T.\text{push}(i))$$
-2. **弹栈与读栈顶同合法性**：能合法读取栈顶当且仅当能合法弹出（即栈非空）：
+2. **Shared legality of `pop` and `top`**: reading the top element is legal if and only if popping is legal (i.e., the stack is non-empty):
    $$\forall T.\; L(T.\text{top}) \iff L(T.\text{pop})$$
-   *(结合空栈不能 `pop`/`top`，即 $\neg L(\text{pop})$，即可确定空栈边界。)*
-3. **抵消等价断言（归约规则）**：紧接在 `push(i)` 之后的 `pop` 在外部行为上完全抵消，将历史还原回压栈前的等价类：
+   *(Together with the empty-stack boundary $\neg L(\text{pop})$, this fixes when `pop` and `top` are legal.)*
+3. **Cancellation equivalence (reduction rule)**: a `pop` immediately following `push(i)` cancels its external effect, returning the trace to the equivalence class prior to the push:
    $$\forall T, i.\; L(T) \implies T.\text{push}(i).\text{pop} \equiv T$$
-4. **纯查询透明性**：只要 `top` 合法，调用 `top` 本身不改变模块后续任何行为：
+4. **Query transparency**: whenever `top` is legal, invoking `top` does not alter subsequent module behavior:
    $$\forall T.\; L(T.\text{top}) \implies T.\text{top} \equiv T$$
-5. **取值断言**：
+5. **Value assertions**:
    $$\forall T, i.\; L(T) \implies V(T.\text{push}(i).\text{top}) = i$$
-   若包含 `depth`，则补充初始深度 $V(\lambda.\text{depth}) = 0$ 与递推规则 $\forall T, i.\; L(T) \implies V(T.\text{push}(i).\text{depth}) = V(T.\text{depth}) + 1$。
+   When `depth` is included, one adds the initial depth $V(\lambda.\text{depth}) = 0$ and the inductive rule $\forall T, i.\; L(T) \implies V(T.\text{push}(i).\text{depth}) = V(T.\text{depth}) + 1$.
 
-由此可见，任何合法栈历史经过抵消与透明性归约后，都会化简为形如 $\text{push}(x_1).\text{push}(x_2)\dots\text{push}(x_k)$ 的**规范迹**。无论底层最终用静态数组、链表还是环形缓冲区实现，只要其对外调用满足这组关于 $L$、$\equiv$、$V$ 的断言，就是合法实现；任何关于内部数组下标、容量指针或扩容策略的偏见，从一开始就被挡在了规格之外。
+Every legal stack history thus reduces via cancellation and query transparency to a **canonical trace** of the form $\text{push}(x_1).\text{push}(x_2)\dots\text{push}(x_k)$. Whether an implementation uses a static array, linked list, or ring buffer, it is valid so long as its external call behavior satisfies these assertions over $L$, $\equiv$, and $V$; bias toward array indices, capacity pointers, or resizing policies is excluded from the specification at the outset.
 
-在对比**队列（Queue）**时（操作 `enqueue`、`dequeue`、`front`），由于是先进先出（FIFO），抵消不再发生在尾部相邻的 `enqueue.dequeue`，而是发生在队首最早存活的元素上（例如 $V(\lambda.\text{enqueue}(x).\text{enqueue}(y).\text{front}) = x$）。两者的语法几乎完全对称，但调用迹等价类的划分截然不同，清晰展现了 trace 方法对时序与历史语义的刻画能力。
+By contrast, in a **queue** (`enqueue`, `dequeue`, `front`), FIFO semantics mean cancellation no longer occurs at an adjacent trailing `enqueue.dequeue`, but rather removes the oldest surviving element at the front (e.g., $V(\lambda.\text{enqueue}(x).\text{enqueue}(y).\text{front}) = x$). Although the signatures of a stack and a queue are nearly symmetric, their trace equivalence partitions are fundamentally different, illustrating the power of traces to capture temporal and historical semantics cleanly.
 
-## 四、配套系统级拓展：Parnas & Madey（1995）四变量模型
+## 4. Companion System-Level Extension: The Parnas–Madey (1995) Four-Variable Model
 
-调用迹断言法面向单个软件模块；当对象扩大到嵌入式或安全关键的**整个计算机系统**（如 A-7 航电系统、达灵顿核电站停堆软件）时，Parnas 与 Madey 在 1995 年《*Functional Documents for Computer Systems*》中提出了配套的**四变量模型（Four-Variable Model）**，用纯数学关系定义系统级功能文档，同样彻底避免把软件设计塞进需求。
+The Trace Assertion Method targets a single software module. When the scope expands to an embedded or safety-critical **computer system** (such as the A-7 avionics software or the Darlington nuclear shutdown system), Parnas and Madey's *Functional Documents for Computer Systems* (1995) introduces the companion **Four-Variable Model**, using pure mathematical relations for system-level functional documentation while still keeping software design out of requirements.
 
-### 1. 四组变量（时间函数）
-- **$M$（Monitored variables，受监测环境变量）**：系统需要感知的外部物理量（如温度、压力、液位）；
-- **$C$（Controlled variables，受控制环境变量）**：系统需要影响的外部物理量（如阀门开度、告警灯）；
-- **$I$（Input variables，计算机输入寄存器/设备值）**：经传感器和模数转换后送入软件的数字输入；
-- **$O$（Output variables，计算机输出寄存器/设备值）**：软件计算后送往数模转换器和执行器的数字输出。
+### 1. Four Variable Sets (Functions of Time)
+- **$M$ (Monitored variables)**: external physical quantities the system must sense (e.g., temperature, pressure, fluid level);
+- **$C$ (Controlled variables)**: external physical quantities the system must affect (e.g., valve position, alarm lamps);
+- **$I$ (Input variables)**: digital inputs delivered to the software after sensors and analog-to-digital conversion;
+- **$O$ (Output variables)**: digital outputs produced by the software and sent to digital-to-analog converters and actuators.
 
-### 2. 五个数学关系与验证条件
-- **$\text{NAT} \subseteq M \times C$（自然规律）**：独立于计算机系统、由物理环境本身决定的 $(M, C)$ 可能组合；
-- **$\text{REQ} \subseteq M \times C$（系统需求）**：系统必须满足的外部物理行为要求（要求在 $\text{NAT}$ 范围内可行）；
-- **$\text{IN} \subseteq M \times I$（输入设备关系）**：输入硬件把物理量 $M$ 映射为数字输入 $I$ 的特性；
-- **$\text{OUT} \subseteq O \times C$（输出设备关系）**：输出硬件把数字输出 $O$ 映射为物理控制量 $C$ 的特性；
-- **$\text{SOF} \subseteq I \times O$（软件规格/实现关系）**：计算机软件本身从数字输入 $I$ 到数字输出 $O$ 的行为。
+### 2. Five Mathematical Relations and the Verification Condition
+- **$\text{NAT} \subseteq M \times C$ (Nature)**: physically possible $(M, C)$ behaviors imposed by the environment independently of the computer system;
+- **$\text{REQ} \subseteq M \times C$ (System requirements)**: required external physical behavior (which must be feasible within $\text{NAT}$);
+- **$\text{IN} \subseteq M \times I$ (Input device relation)**: how input hardware maps monitored physical quantities $M$ to digital inputs $I$;
+- **$\text{OUT} \subseteq O \times C$ (Output device relation)**: how output hardware maps digital outputs $O$ to controlled physical quantities $C$;
+- **$\text{SOF} \subseteq I \times O$ (Software specification/implementation relation)**: the software's own input-to-output behavior from $I$ to $O$.
 
-系统正确性的核心数学判据，是硬件与软件复合后的外部行为必须落在需求关系之内（受自然规律 $\text{NAT}$ 约束）：
+The central mathematical soundness criterion is that the composite external behavior of hardware and software must lie within the required relation (constrained by $\text{NAT}$):
 $$\text{OUT} \circ \text{SOF} \circ \text{IN} \subseteq \text{REQ}$$
 
-可以看到，系统需求文档只写 $\text{NAT}$、$\text{REQ}$、$\text{IN}$、$\text{OUT}$，完全不提软件内部结构；软件设计师的任务则是寻找满足上述关系复合约束的 $\text{SOF}$——这与 WRSPM 参考模型（$W, R, S, P, M$）在精神上高度共鸣。
+System requirements documents specify only $\text{NAT}$, $\text{REQ}$, $\text{IN}$, and $\text{OUT}$ without mentioning internal software structure; the software engineer's task is to construct a $\text{SOF}$ satisfying this relational composition—closely paralleling the spirit of the WRSPM reference model ($W, R, S, P, M$).
 
-## 五、对软件设计规格与存量逆向建模的方法论启示
+## 5. Methodological Implications for Specification Design and Legacy Reverse Modeling
 
-Bartussek–Parnas 的调用迹商集思想，对防止存量代码逆向建模时“把代码结构体抄成契约状态”具有极强的克制作用：
+The Bartussek–Parnas trace-quotient viewpoint provides strong discipline against copying code structs directly into contract module state during reverse modeling of legacy systems:
 
-1. **调用迹区分检验（Trace Quotient Test）**：每当想在契约模型中新增一个状态分量（或保留一条来自代码的内部状态不变量）时，必须反问：如果两条不同的外部调用历史 $T_1, T_2$ 在代码里产生了不同的该字段值，**能否构造出一条后续后缀调用序列 $S$，使得 $T_1.S$ 与 $T_2.S$ 的合法性（报错与否）或查询返回值不同？** 如果交不出这样的区分后缀 $S$，就说明 $T_1 \equiv T_2$，该内部差异在行为商集中已经坍缩为同一点，严禁建入契约状态。
-2. **拆解“存储形态”与“历史等价类”**：存量代码里常见的脏标记、压缩前后块结构、内部 epoch/版本号、缓存命中表、惰性清理队列，往往附带复杂的内部不变量。套用调用迹区分检验，能立刻区分出哪些状态真正决定了未来端口可观察行为（如事务隔离快照、幂等去重窗口），哪些仅仅是同一规范迹下的不同物理编码。
-3. **系统边界与模块边界的双层收口**：在系统层面用四变量模型区分外部物理量 $(M, C)$ 与软件数字接口 $(I, O)$，在模块层面用调用迹等价类压缩内部状态，两层合璧，便能从根源上防止实现状态向上渗透。
+1. **Trace Quotient Test**: whenever considering adding a state component to a contract module (or admitting a candidate legacy invariant extracted from code), ask: if two distinct external call histories $T_1$ and $T_2$ yield different values for this internal field, **can we construct a future suffix of calls $S$ such that $T_1.S$ and $T_2.S$ differ in legality (error/exception) or in a query return value?** If no distinguishing suffix $S$ exists, then $T_1 \equiv T_2$; the internal distinction collapses to a single point in the behavioral quotient and must not enter contract state.
+2. **Separating Storage Layout from Historical Equivalence Classes**: legacy code routinely carries dirty flags, pre-/post-compaction block layouts, internal version counters, cache hit tables, and lazy cleanup queues accompanied by intricate internal invariants. Applying the Trace Quotient Test immediately separates state that truly governs future observable port behavior (such as transaction isolation snapshots or idempotency deduplication windows) from alternative physical encodings of the same canonical trace.
+3. **Two-Level Boundary Containment**: separating external physical quantities $(M, C)$ from software digital interfaces $(I, O)$ via the Four-Variable Model at the system level, and collapsing internal representation via trace equivalence at the module level, prevents implementation state from leaking upward across both boundaries.

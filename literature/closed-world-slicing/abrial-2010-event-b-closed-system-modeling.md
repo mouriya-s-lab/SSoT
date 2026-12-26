@@ -1,91 +1,91 @@
-# Event-B 封闭系统建模：桥上车辆控制与离散系统的精化、分解和实例化
+# Event-B Closed-System Modeling: Controlling Cars on a Bridge and Refinement, Decomposition, and Instantiation of Discrete Systems
 
-> 作者：Jean-Raymond Abrial；Stefan Hallerstede（2007 论文合著）
-> 出处：*Modeling in Event-B: System and Software Engineering*, Cambridge University Press (2010), Ch. 2 "Controlling Cars on a Bridge", DOI: `10.1017/CBO9781139195881`；奠基论文 J.-R. Abrial & S. Hallerstede, *Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B*, *Fundamenta Informaticae* 77(1–2), pp. 1–28 (2007), ACM DL: `10.5555/2366448.2366450`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Jean-Raymond Abrial; Stefan Hallerstede (co-author of the 2007 paper)
+> Source: *Modeling in Event-B: System and Software Engineering*, Cambridge University Press (2010), Ch. 2 "Controlling Cars on a Bridge", DOI: `10.1017/CBO9781139195881`; foundational paper: J.-R. Abrial & S. Hallerstede, *Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B*, *Fundamenta Informaticae* 77(1–2), pp. 1–28 (2007), ACM DL: `10.5555/2366448.2366450`
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-本文精读形式化方法大师 Jean-Raymond Abrial 在《Modeling in Event-B: System and Software Engineering》（2010）第 2 章经典案例“桥上车辆控制（Controlling Cars on a Bridge）”中系统确立的**封闭系统建模（Closed-System Modeling）**公理，并结合其与 Stefan Hallerstede 合著的奠基论文《Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B》（2007），梳理从单一封闭抽象模型出发、经由证明驱动的渐进精化走向分解与复用的完整骨架。
+These notes synthesize the **closed-system modeling** principle established in Chapter 2 ("Controlling Cars on a Bridge") of Jean-Raymond Abrial's *Modeling in Event-B: System and Software Engineering* (2010), together with the foundational scaling architecture presented by Abrial and Stefan Hallerstede in *Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B* (2007). Together they lay out the complete arc from a single closed abstract model through proof-driven stepwise refinement to decomposition and generic reuse.
 
-这两份文献具体回答了以下几个问题：
-- 为什么形式化建模绝不能孤立地只建“开放软件控制器”，而必须把控制器、物理/外部环境与接口通道封进同一个数学模型；
-- 在“桥上车辆”案例中，从初始模型 `m0` 到三次精化（`m1` → `m2` → `m3`）如何逐层展开容量限制、单向窄桥、交通信号灯、防饿死变体以及物理传感器与控制器内存副本的封闭反馈环；
-- 面对大型离散系统，Event-B 如何通过证明义务、共享变量/共享事件分解以及泛型实例化控制规模并保持全局安全不变量。
+These two works specifically answer three questions:
+- Why formal modeling must never model an "open software controller" in isolation, and must instead enclose the controller, its physical/external environment, and its interface channels inside one mathematical model;
+- How the "Controlling Cars on a Bridge" development progresses from initial model `m0` through three refinements (`m1` → `m2` → `m3`) to unfold capacity bounds, a one-lane bridge, traffic lights, starvation-preventing variants, and the closed feedback loop between physical sensors and the controller's in-memory copies;
+- How Event-B manages large discrete systems via proof obligations, shared-variable/shared-event decomposition, and generic instantiation while preserving global safety invariants.
 
-## 一、封闭系统建模公理：为什么必须把环境与系统放进同一宇宙
+## 1. The Closed-System Modeling Axiom: Why Environment and System Belong in One Universe
 
-面对一个嵌入式或交互式控制系统，程序员的直觉往往是只给“最终要写代码的那块软件控制器”建模，把外部输入视为随意到来的外部事件。Abrial 在第 2 章开篇即推翻了这种开放视角，提出 Event-B 的核心方法论公理——**构建封闭模型（Closed Model）**。
+When confronting an embedded or interactive control system, a programmer's instinct is to model only the "software controller that will eventually be coded", treating external inputs as arbitrary arriving events. Abrial rejects this open-system reflex at the start of Chapter 2, stating Event-B's central methodological axiom: **build a closed model**.
 
-封闭模型是**软件控制器**、**外部物理/业务环境**以及连接两者的**通信接口（传感器与执行器）**在同一离散状态机中的联合数学仿真。之所以必须封闭，基于三个不可回避的事实：
+A closed model is a joint discrete state-machine simulation of the **software controller**, the **external physical/business environment**, and the **communication interfaces (sensors and actuators)** linking them. Closure is mandatory for three inescapable reasons:
 
-1. **核心安全不变量表述在环境世界之上**：系统真正要守住的底线（例如“桥与岛上车辆总数不超上限 $d$”、“单车道窄桥不发生双向对撞”）描述的是物理世界里的车辆，而非控制器内存里的几个整数变量。
-2. **控制器不能脱离环境假设凭空保安全**：软件能保证物理安全，必然以显式的环境假设为前提（例如“司机见红灯不强行闯桥”、“车辆驶过时传感器确实触发”），并通过执行器（交通灯）反作用于环境。
-3. **不变量必须经受双侧事件检验**：只有将控制器事件与环境自主事件置于同一模型，让安全不变量同时对**控制器侧**与**环境侧**的所有事件证明保持性，才能在写代码之前严密确认“控制逻辑 + 环境假设”确实构成闭环。
+1. **Core safety invariants are stated over the environment**: what the system must genuinely guarantee (e.g., "total cars on the bridge and island never exceed $d$", "cars never travel both ways simultaneously on the one-lane bridge") are properties of physical cars in the world, not integers in controller RAM.
+2. **A controller cannot ensure safety without explicit environment assumptions**: software guarantees physical safety only under explicit domain assumptions (e.g., "drivers obey red lights", "sensors trigger reliably when cars pass") and by acting back on the environment through actuators (traffic lights).
+3. **Invariants must withstand both controller and environment events**: only by placing controller events and autonomous environment events inside the same model—and proving invariant preservation for *both* sides—can we confirm before coding that "control logic + environment assumptions" actually closes the safety loop.
 
-为此，Abrial 在建模前强制对自然语言需求做三分法编目，作为后续精化的逐条追溯清单：
-- **功能需求（FUN）**：系统必须达成的宏观目标（控制大陆与岛屿间桥梁车流、限制总数、确保单向通行）；
-- **环境假设（ENV）**：物理世界与外部参与者的既定规律（单车道窄桥、车辆遵守红绿灯信号等）；
-- **设备需求（EQP）**：控制器与环境之间的硬件边界（桥两端的红绿交通灯、进出口车辆检测传感器）。
+Accordingly, before writing any model, Abrial mandates a three-way requirements taxonomy used as a traceability checklist across refinements:
+- **Functional requirements (FUN)**: macro-level goals of the system (regulate traffic between mainland and island, cap total vehicles, enforce one-way traffic on the bridge);
+- **Environment assumptions (ENV)**: given physical laws and external agent rules (the bridge is one-lane; drivers respect traffic lights);
+- **Equipment requirements (EQP)**: hardware interface between controller and environment (red/green traffic lights at both ends; vehicle detection sensors at entrances and exits).
 
-## 二、桥上车辆控制的四层渐进精化：从单计数器到软硬封闭反馈环
+## 2. Four-Layer Refinement of Cars on a Bridge: From One Counter to a Closed Hardware–Software Feedback Loop
 
-Abrial 并不在一开始就塞入传感器、信号灯和寄存器，而是通过“初始模型 `m0` + 三层证明驱动的精化（`m1`–`m3`）”逐步引入细节：
+Rather than dumping sensors, traffic lights, and registers into the first draft, Abrial introduces complexity gradually via an initial model `m0` plus three proof-driven refinements (`m1`–`m3`):
 
-| 模型层 | 新增建模视角 | 核心状态变量 | 关键安全不变量 / 收敛机制 |
+| Model Layer | Added Modeling Perspective | Core State Variables | Key Safety Invariants / Convergence Mechanisms |
 |---|---|---|---|
-| `m0`（初始抽象） | 忘掉桥与硬件，将桥+岛视作整体黑盒 | $n$（桥与岛车辆总数），常量 $d>0$ | $n \le d$；事件 `ML_out`、`ML_in`；证明无死锁 |
-| `m1`（一层精化） | 引入单车道窄桥与空间划分 | $a$（赴岛桥上）、$b$（岛上）、$c$（回大陆桥上） | 粘合 $a+b+c=n$；单向互斥 $a=0 \lor c=0$；新增 `IL_in`/`IL_out` 并以变体证收敛 |
-| `m2`（二层精化） | 引入交通灯执行器，司机改看灯行驶 | 交通灯 `ml_tl`、`il_tl`；通行标志 `ml_pass`、`il_pass` | 绿灯条件受控于安全容量与对向空桥；以 `ml_pass`/`il_pass` 变体防止无限翻灯饿死 |
-| `m3`（三层精化） | 彻底分离物理真值与控制器软件认知 | 物理真值 $A,B,C$、四传感器 `*_SR`；软件副本 $a,b,c$ 与四处理标志 `*_10` | 传感器在位约束 + 跨通信延迟的条件粘合不变量关联 $(A,B,C)$ 与 $(a,b,c)$ |
+| `m0` (initial abstraction) | Ignore bridge and hardware; treat bridge + island as one black box | $n$ (total cars on bridge and island), constant $d > 0$ | $n \le d$; events `ML_out`, `ML_in`; deadlock-freedom proved |
+| `m1` (1st refinement) | Introduce the one-lane bridge and spatial zones | $a$ (on bridge to island), $b$ (on island), $c$ (on bridge to mainland) | Gluing invariant $a+b+c=n$; one-way exclusion $a=0 \lor c=0$; new events `IL_in`/`IL_out` proved convergent via variant |
+| `m2` (2nd refinement) | Introduce traffic-light actuators; drivers observe lights | Traffic lights `ml_tl`, `il_tl`; passage flags `ml_pass`, `il_pass` | Green light guarded by capacity and opposite-lane emptiness; variant over `ml_pass`/`il_pass` prevents livelock/starvation from endless light flipping |
+| `m3` (3rd refinement) | Strictly separate physical ground truth from controller memory | Physical counts $A, B, C$, four sensors `*_SR`; software copies $a, b, c$ and four processing flags `*_10` | Sensor presence invariants + conditional gluing invariants linking $(A, B, C)$ and $(a, b, c)$ across async sensor lag |
 
-### 1. 初始抽象模型 `m0`：钉死顶层容量不变量
+### 1. Initial Abstract Model `m0`: Locking Down the Top-Level Capacity Invariant
 
-最高抽象层砍掉桥、信号灯与传感器，仅保留常量 $d \in \mathbb{N}_1$ 与单变量 $n \in \mathbb{N}$，核心不变量为 $n \le d$，仅含两个事件：
-- `ML_out`（离开大陆进入桥/岛）：守卫 $n < d$，动作 $n := n + 1$；
-- `ML_in`（从桥/岛返回大陆）：守卫 $0 < n$，动作 $n := n - 1$。
+The top abstraction omits the bridge, lights, and sensors entirely, retaining only constant $d \in \mathbb{N}_1$, single variable $n \in \mathbb{N}$, invariant $n \le d$, and two events:
+- `ML_out` (car leaves mainland for bridge/island): guard $n < d$, action $n := n + 1$;
+- `ML_in` (car returns from bridge/island to mainland): guard $0 < n$, action $n := n - 1$.
 
-由于 $d > 0$，两个守卫的析取 $n < d \lor 0 < n$ 恒真，模型在最顶层即证明了**不变量保持**与**无死锁性**。
+Because $d > 0$, the disjunction of guards $n < d \lor 0 < n$ is always true, proving both **invariant preservation** and **deadlock freedom** at the very top level.
 
-### 2. 一层精化 `m1`：展开窄桥空间与单向互斥
+### 2. First Refinement `m1`: Unfolding the Narrow Bridge and One-Way Exclusion
 
-`m1` 首次引入物理窄桥，把 $n$ 细化为 $a$（桥上赴岛）、$b$（岛上）、$c$（桥上返陆），经由**粘合不变量（gluing invariant）** $a + b + c = n$ 衔接 `m0`，并加入单向通行互斥不变量：
+`m1` introduces the physical bridge, refining $n$ into $a$ (on bridge toward island), $b$ (on island), and $c$ (on bridge toward mainland) via the **gluing invariant** $a + b + c = n$, while adding one-way mutual exclusion:
 
 $$a = 0 \lor c = 0$$
 
-`ML_out` 守卫加强为 $a + b < d \land c = 0$（动作 $a := a + 1$），`ML_in` 守卫加强为 $0 < c$（动作 $c := c - 1$），同时新增两个在 `m0` 看来不改变 $n$ 的内部事件 `IL_in`（上岛：$0 < a \to a := a - 1, b := b + 1$）与 `IL_out`（离岛上桥：$0 < b \land a = 0 \to b := b - 1, c := c + 1$）。为杜绝新增事件无限空转导致活锁（divergence），引入自然数**变体（variant）**（如 $2a + b$），证明每个新事件都严格递减变体，确保收敛。
+`ML_out`'s guard strengthens to $a + b < d \land c = 0$ (action $a := a + 1$), `ML_in`'s guard strengthens to $0 < c$ (action $c := c - 1$), and two new events invisible to `m0` (leaving $n$ unchanged) are added: `IL_in` (entering island: $0 < a \to a := a - 1, b := b + 1$) and `IL_out` (leaving island onto bridge: $0 < b \land a = 0 \to b := b - 1, c := c + 1$). To prevent these new events from executing forever (divergence / livelock), Abrial supplies a natural-number **variant** (e.g., $2a + b$) and proves every new event strictly decreases it, guaranteeing convergence.
 
-### 3. 二层精化 `m2`：引入交通灯与防饿死变体
+### 3. Second Refinement `m2`: Introducing Traffic Lights and an Anti-Starvation Variant
 
-现实司机看不到全局计数器 $a, b, c$，只能观察桥头信号灯。`m2` 引入大陆与岛屿两盏交通灯 `ml_tl`、`il_tl` $\in \{\text{red}, \text{green}\}$：
-- **环境/车辆事件**（`ML_out`、`IL_out`）：守卫改为依赖本地绿灯（体现环境假设 ENV：车辆仅在绿灯通行）；
-- **控制器变灯事件**（如 `ML_tl_green`、`IL_tl_green`）：由控制器仅在满足容量与对向无车的安全条件下翻绿，并在最后通行名额用尽时翻红。
+Real drivers cannot read global counters $a, b, c$; they see only traffic lights at each end. `m2` introduces mainland and island traffic lights `ml_tl`, `il_tl` $\in \{\text{red}, \text{green}\}$:
+- **Environment/driver events** (`ML_out`, `IL_out`): guards switch to checking the local green light (encoding environment assumption ENV that drivers enter only on green);
+- **Controller light events** (`ML_tl_green`, `IL_tl_green`, etc.): turn green only when capacity and opposite-direction clearance permit, and flip red once the last permitted car enters.
 
-证明义务在此暴露出一处深层活性缺陷：若无约束，控制器可能在没有车通过的情况下无限次来回切换两岸红绿灯，导致活锁或饥饿。Abrial 于是引入二进制通行标志 `ml_pass`、`il_pass` $\in \{0, 1\}$，强制“翻绿后须至少放行一辆车才允许交出绿灯”，并构造基于 `ml_pass + il_pass` 的变体完成收敛证明。
+Proof obligations immediately expose a deep liveness bug: without further constraint, the controller could toggle the mainland and island lights back and forth indefinitely without letting a single car cross (divergence / starvation). Abrial therefore adds binary passage flags `ml_pass`, `il_pass` $\in \{0, 1\}$, requiring at least one car to pass before yielding green to the opposite side, and proves convergence using a variant built on `ml_pass + il_pass`.
 
-### 4. 三层精化 `m3`：物理环境与软件控制器的彻底分离
+### 4. Third Refinement `m3`: Complete Separation of Physical World and Controller Software
 
-直到 `m2`，控制器仍被假定能瞬间读到精确的车辆数。`m3` 迈出封闭建模最关键的一步——把物理世界与软件内存彻底拆开：
-- **环境真实状态**：大写变量 $A, B, C$ 记录物理世界真实车数；四个物理传感器变量 `ML_OUT_SR`、`ML_IN_SR`、`IL_OUT_SR`、`IL_IN_SR` $\in \{\text{on}, \text{off}\}$ 由车辆真实经过触发（并受物理事实约束，如 `ML_IN_SR = on => C > 0`）。
-- **控制器内部状态**：小写变量 $a, b, c$ 退化为控制器内存中的本地计数副本；新增四个信号处理标志 `ml_out_10`、`ml_in_10`、`il_out_10`、`il_in_10`，追踪控制器对各物理传感器输入信号的读取与处理状态。
-- **跨延迟粘合不变量**：由于物理事件发生与控制器入账之间存在异步延迟，物理真值与软件副本通过条件粘合不变量精确挂钩，例如当两端输入信号均已处理完毕时：
+Up through `m2`, the controller could still read exact vehicle counts instantaneously. `m3` takes the decisive closed-system step of splitting physical ground truth from software memory:
+- **Environment physical state**: uppercase variables $A, B, C$ track true physical car counts; four physical sensor variables `ML_OUT_SR`, `ML_IN_SR`, `IL_OUT_SR`, `IL_IN_SR` $\in \{\text{on}, \text{off}\}$ are triggered by actual car passages (constrained by physical invariants such as `ML_IN_SR = on => C > 0`).
+- **Controller internal state**: lowercase variables $a, b, c$ become the controller's local cached copies; four processing flags `ml_out_10`, `ml_in_10`, `il_out_10`, `il_in_10` track whether the controller has read and processed each pending sensor input.
+- **Gluing invariants across asynchronous lag**: because physical passage and controller ingestion are asynchronous, physical truth and software copies are linked by conditional gluing invariants—for example, once both endpoints' input signals have been processed:
 
 $$\text{il\_in\_10} = \text{TRUE} \land \text{ml\_out\_10} = \text{TRUE} \implies A = a$$
 
-而当某个传感器信号在途尚未被控制器消化时，两者差值精确锁定为 $A = a + 1$ 或 $A = a - 1$。至此，环境（车看灯行、触传感器）与控制器（读传感器、改副本、控灯色）构成完整自足的封闭反馈闭环。
+while whenever a sensor signal is still in flight, the discrepancy is bounded precisely to $A = a + 1$ or $A = a - 1$. Environment (cars obeying lights and tripping sensors) and controller (reading sensors, updating local copies, switching lights) now form a complete, self-contained closed feedback loop.
 
-## 三、走向大型工程：精化、分解与泛型实例化（2007）
+## 3. Scaling to Large Systems: Refinement, Decomposition, and Generic Instantiation (2007)
 
-在 2007 年与 Stefan Hallerstede 合著的《Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B》中，作者进一步给出了将封闭系统建模扩展到大型复杂离散系统的三大结构化支柱：
+In their 2007 paper *Refinement, Decomposition, and Instantiation of Discrete Models: Application to Event-B*, Abrial and Hallerstede establish three structural pillars for scaling closed-system modeling to large discrete systems:
 
-1. **证明驱动的渐进精化（Refinement）**：把大系统的验证拆解为一系列由自动证明器（如 Rodin 平台）机械消解的小型证明义务——不变量保持、守卫加强、动作模拟、新事件收敛变体与相对无死锁性。安全底线在极简顶层即被锁死，逐层下沉时每一步都受数学保护。
-2. **保持正确性的模型分解（Decomposition）**：当单一封闭模型精化到包含多个子系统（如控制器、物理设备、通信链路）而体量膨胀时，Event-B 允许将其分解为多个可独立精化且无需回溯重证全局不变量的子模型。论文体系化了两种互补范式：
-   - **共享变量分解（Shared Variable Decomposition）**：按事件集合切分模型，子模型间通过共享状态变量交互；每个子模型引入代表外部伙伴对共享变量影响的外部事件抽象，且共享变量在独立精化期间保持接口稳定；
-   - **共享事件分解（Shared Event Decomposition）**：按状态变量集合切分模型，各子模型状态完全不相交，交互仅通过同步共享事件完成，天然契合分布式消息交互或软硬件边界拆解。
-3. **泛型实例化（Generic Instantiation）**：允许将参数化于抽象载体集、常数与公理（Context）之上的整条已证精化开发链打包为通用模板；复用时只需代入具体集合与常数并一次性证明原公理成立，即可免重证地继承全部已证定理。
+1. **Proof-driven stepwise refinement**: decomposes verification into small proof obligations discharged mechanically by theorem provers (e.g., Rodin)—invariant preservation, guard strengthening, action simulation, convergence variants for new events, and relative deadlock freedom. Core safety invariants are locked at the minimal top layer and mathematically preserved downward.
+2. **Correctness-preserving model decomposition**: once a single closed model refines to encompass multiple subsystems (controllers, physical plants, communication channels) and grows large, Event-B splits it into sub-models that can be refined independently without re-proving global invariants. Two complementary styles are formalized:
+   - **Shared-variable decomposition**: partitions events across sub-models communicating via shared state variables; each sub-model introduces abstract external events representing partner updates while keeping shared variables fixed during independent refinement;
+   - **Shared-event decomposition**: partitions state variables into disjoint sets across sub-models that interact solely through synchronized shared events—naturally matching distributed message passing and hardware–software boundaries.
+3. **Generic instantiation**: packages an entire verified refinement chain parameterized by abstract carrier sets, constants, and axioms (a *Context*) as a reusable template; instantiating it with concrete sets and constants requires discharging the context axioms once to inherit all proved theorems without re-proof.
 
-## 四、对局部切片与封闭建模的方法论启示
+## 4. Methodological Implications for Local Slicing and Closed-World Modeling
 
-Abrial 的封闭系统范式为局部行为建模定下三条核心准则：
+Abrial's closed-system paradigm sets three core guidelines for behavioral slicing:
 
-1. **绝不孤立建模开放控制器**：凡要验证端到端可观察安全不变量的切片，必须把被测核心逻辑、外部环境自主事件与接口通道统一封入同一个闭环模型，让不变量接受双侧检验。
-2. **严分“外部真值”与“本地认知副本”**：在异步传感、网络延迟或消息在途场景中，切忌让组件直接偷读全局真值，而应通过显式在途标志与边界粘合不变量刻画认知偏差的精确上界。
-3. **以证明义务反检切口合法性**：如果核心安全不变量在环境事件上无法闭合，说明切口划错了——要么漏掉了现实与系统间的关键感知/反馈通道（缺环境假设 ENV），要么把切口硬划在了内部实现流水线中间，使端到端安全性质根本无法用边界词汇闭合。
+1. **Never model an open controller in isolation**: any slice intended to verify externally observable safety invariants must enclose the core logic under test, autonomous environment events, and interface channels inside a single closed model so invariants face transitions from both sides.
+2. **Strictly separate external ground truth from local knowledge copies**: under asynchronous sensing, network delay, or in-flight messages, never let a component peek directly at global ground truth; model explicit in-flight state and boundary gluing invariants bounding stale local perception.
+3. **Use proof obligations to audit slice boundaries**: if a core safety invariant fails to close under environment events, the cut is wrong—either an essential sensing/feedback channel (environment assumption ENV) was omitted, or the slice cut right through the middle of an internal implementation pipeline where end-to-end safety cannot be stated in boundary vocabulary.

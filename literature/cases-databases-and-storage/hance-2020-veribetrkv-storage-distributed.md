@@ -1,87 +1,87 @@
-# 把存储系统当作分布式系统来验证：VeriBetrKV 的异步磁盘崩溃精化与线性类型工程
+# Verifying Storage Systems as Distributed Systems: Asynchronous Disk Crash Refinement and Linear-Type Engineering in VeriBetrKV
 
-> 作者：Travis Hance, Andrea Lattuada, Chris Hawblitzel, Jon Howell, Rob Johnson, Bryan Parno（CMU / ETH Zurich / Microsoft Research / VMware Research）
-> 出处：*14th USENIX Symposium on Operating Systems Design and Implementation (OSDI '20)*，November 4–6, 2020，pp. 99–115，URL: https://www.usenix.org/conference/osdi20/presentation/hance
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Travis Hance, Andrea Lattuada, Chris Hawblitzel, Jon Howell, Rob Johnson, Bryan Parno (CMU / ETH Zurich / Microsoft Research / VMware Research)
+> Venue: *14th USENIX Symposium on Operating Systems Design and Implementation (OSDI '20)*, November 4–6, 2020, pp. 99–115, URL: https://www.usenix.org/conference/osdi20/presentation/hance
+> Type: English reading notes (original copyright remains with the respective authors/publishers)
 
-这篇整理自 Travis Hance、Andrea Lattuada、Chris Hawblitzel、Jon Howell、Rob Johnson 与 Bryan Parno 发表于 OSDI 2020 的系统验证论文《Storage Systems are Distributed Systems (So Verify Them That Way!)》。单机持久化存储引擎（尤其是基于写优化 $B^\varepsilon$ 树或 LSM 树的高性能键值存储）既包含复杂的内存数据结构与缓存驱逐，又必须面对异步磁盘 I/O 乱序、任意时刻掉电崩溃、撕裂写（torn writes）以及介质位翻转损坏。此前存储验证工作往往为此发明专用逻辑（如 FSCQ 的 Crash Hoare Logic）或受限于“一键式”有界执行模型（如 Yggdrasil）。本文提出一个极具洞察力的范式转移：**单机持久化存储引擎本质上就是“易失内存计算节点 + 异步不可靠磁盘节点”组成的分布式系统**，因此可以直接推广 IronFleet 面向分布式系统的通用验证框架（TLA 风格状态机精化 + Floyd-Hoare 逻辑），无需任何领域专用逻辑或定制语言。作者通过构建并验证基于写优化 $B^\varepsilon$ 树的高性能键值存储 **VeriBetrKV**，系统回答了四个问题：如何用通用 `IOSystem` 抽象精准刻画异步磁盘、崩溃恢复与块损坏；如何通过多层模板精化与状态机转置拆解缓存、日志与 $B^\varepsilon$ 树的耦合复杂度；如何在大规模 SMT 自动验证中控制求解器超时并结合线性类型与动态帧降低证明负担；以及经完整崩溃安全验证的写优化存储引擎能达到怎样的工程性能与验证边界。
+These notes synthesize the OSDI 2020 systems verification paper *"Storage Systems are Distributed Systems (So Verify Them That Way!)"* by Travis Hance, Andrea Lattuada, Chris Hawblitzel, Jon Howell, Rob Johnson, and Bryan Parno. Single-node persistent storage engines—especially write-optimized high-performance key-value stores built on $B^\varepsilon$-trees or LSM-trees—combine intricate in-memory data structures and cache eviction with asynchronous disk I/O reordering, power-loss crashes at arbitrary points, torn writes, and silent media bit-flips. Earlier storage verification efforts either invented specialized logics for crash recovery (such as FSCQ's Crash Hoare Logic) or restricted themselves to "push-button" bounded execution models (such as Yggdrasil). This paper advances a unifying paradigm shift: **a single-node persistent storage engine is inherently a distributed system composed of a volatile-memory compute node and an asynchronous, unreliable disk node**, and can therefore be verified by generalizing IronFleet's distributed-systems methodology (TLA-style state-machine refinement + Floyd-Hoare logic) with no domain-specific crash logic or custom language. By building and verifying **VeriBetrKV**, a high-performance write-optimized $B^\varepsilon$-tree key-value store, the authors answer four core questions: how a general `IOSystem` abstraction cleanly captures asynchronous disks, crash recovery, and block corruption; how multi-layer template refinement and state-machine transposition untangle the coupling among cache, journal, and $B^\varepsilon$-tree; how to tame SMT solver timeouts at scale and slash proof burden by combining linear types with dynamic frames; and what performance and verification boundaries a fully crash-safe verified write-optimized storage engine achieves in practice.
 
-## 一、核心抽象：将单机存储建模为异步分布式 `StorageIOSystem`
+## 1. Core Abstraction: Modeling Single-Node Storage as an Asynchronous Distributed `StorageIOSystem`
 
-### 1.1 裁剪与范式推广：从 `DistributedIOSystem` 到 `StorageIOSystem`
+### 1.1 Pruning and Paradigm Generalization: From `DistributedIOSystem` to `StorageIOSystem`
 
-在 IronFleet 中，分布式系统被建模为两个交互状态机的复合体 `DistributedIOSystem`：$N$ 个可 fail-stop 的程序节点状态机，加上一个可丢包、重排、复制消息的异步网络环境状态机；单节点命令式代码通过 Floyd-Hoare 逻辑证明符合单机程序状态机，整个复合状态机通过 TLA 风格状态机精化证明符合简洁的顶层应用规范。
+In IronFleet, a distributed system is modeled as a composite `DistributedIOSystem` of two interacting state machines: $N$ fail-stop program node state machines paired with an asynchronous network environment state machine that may drop, reorder, or duplicate messages. Imperative per-node code is proved to implement the single-node program state machine via Floyd-Hoare logic, while the composite state machine is proved via TLA-style refinement to implement a concise top-level application specification.
 
-VeriBetrKV 将这一完全通用的双主体模型原封不动地迁移到单机存储（§3，Figure 1），构造出 **`StorageIOSystem`**：
+VeriBetrKV transfers this general two-party model verbatim to single-node storage (§3, Figure 1), defining **`StorageIOSystem`**:
 
-- **程序状态机（Program State Machine）**：建模运行在易失内存中的 VeriBetrKV 可执行程序，通过受信任的底层 I/O 接口与外界交互；
-- **环境状态机（Environment State Machine）**：建模“块级持久化磁盘 + 异步 I/O 总线”。该总线可对在途读写请求任意**重排**，但不重复消息，且除崩溃外不丢弃消息；
-- **三类系统迁移**：
-  1. **程序步**：程序状态机推进异步处理逻辑，可能向 I/O 总线发出读写请求或接收响应；
-  2. **环境步**：磁盘从 I/O 总线取出并执行一条读或写命令；
-  3. **系统级崩溃步（Crash）**：可在**任意非确定性时刻**触发（模拟断电或内核 panic）。崩溃后，磁盘保留全部已确认（acknowledged）的写入，但任意未确认写入所在地址可能呈现旧值、新值或损坏值；而内存中的程序状态机直接被重置为初始启动态（boot-up condition）。
+- **Program State Machine**: Models the VeriBetrKV executable running in volatile memory, interacting with the outside world through a trusted low-level I/O interface.
+- **Environment State Machine**: Models a "block-level persistent disk + asynchronous I/O bus." The bus may arbitrarily **reorder** in-flight read/write requests, never duplicates messages, and never drops messages except on crash.
+- **Three System Transition Classes**:
+  1. **Program step**: Advances the program state machine, optionally issuing read/write requests onto the I/O bus or consuming responses.
+  2. **Environment step**: The disk dequeues and executes one read or write command from the I/O bus.
+  3. **System-wide crash step (`Crash`)**: May fire **nondeterministically at any point** (modeling power loss or kernel panic). Across a crash, the disk retains all acknowledged writes, while any location with an unacknowledged in-flight write may hold its old value, its new value, or a corrupted value; meanwhile, the in-memory program state machine resets unconditionally to its initial boot-up state.
 
-这一建模果断砍掉了操作系统页缓存细节、具体文件系统语义、硬件控制器固件与上层 SQL 查询层，只保留决定崩溃一致性的最小异步交互契约。
+This abstraction cleanly discards OS page-cache internals, concrete filesystem semantics, storage controller firmware, and upper SQL query layers, keeping only the minimal asynchronous interaction contract governing crash consistency.
 
-### 1.2 磁盘损坏假设与顶层崩溃安全规范 `CrashSafe<Map>`
+### 1.2 Disk Corruption Assumptions and Top-Level Crash-Safety Spec `CrashSafe<Map>`
 
-**显式化的块损坏模型（§3.1.1）**：磁盘被允许在**任意时刻**（不仅仅在崩溃瞬间）损坏任意磁盘块，唯一约束是损坏无法伪造出合法的 **CRC32C 校验和**（因此 CRC32C 位于可信计算基 TCB 中）。只要 VeriBetrKV 读取磁盘块时检测到校验和非法，便立即中止当前查询，从而防止返回错误值，同时一并覆盖撕裂写与随机介质损坏。论文亦坦诚标出该假设的边界：能够伪造合法校验和的对抗性磁盘，或返回旧版本陈旧块（stale blocks）的磁盘，均超出当前模型假设。
+**Explicit block-corruption model (§3.1.1)**: The disk is permitted to corrupt any block **at any time** (not only during a crash), subject solely to the assumption that corruption cannot forge a valid **CRC32C checksum** (placing CRC32C inside the trusted computing base, TCB). Whenever VeriBetrKV detects an invalid checksum upon reading a block, it immediately halts the current query, preventing erroneous values from ever being returned while simultaneously covering both torn writes and random media corruption. The authors candidly delineate the boundary of this assumption: adversarial disks capable of forging valid checksums, or disks returning stale old block versions, fall outside the model.
 
-**极简顶层应用规范 `CrashSafe<Map>`（283 行，§3.1.2 & §6.2.3）**：为了兼顾写性能与客户端易用性，存储系统不可能每次写入都同步落盘，因此必须将 `sync` 原语与非确定性崩溃共同纳入顶层状态机。`CrashSafe<Map>` 仅维护两个抽象字典状态：
-- **易失态（ephemeral state）**：所有用户查询与插入均作用于易失态；无崩溃时系统表现如普通内存字典，总返回最新写入；
-- **持久态（persistent state）**：后台操作可将其推进至更新版本；当 `sync_start` 与 `sync_end` 两个迁移先后完成后，持久态保证至少推进到 `sync_start` 时的易失态（或更新版本）；
-- **崩溃语义**：任意时刻崩溃后，易失态整体回滚到当前持久态——即整个字典干净地回到一个不早于最近一次已完成 `sync` 的一致历史快照，后续无崩溃操作从该快照继续向前。
+**Minimal top-level application specification `CrashSafe<Map>` (283 lines, §3.1.2 & §6.2.3)**: To balance write throughput with client usability, a storage system cannot synchronously flush every write to disk; therefore, both `sync` primitives and nondeterministic crashes must appear in the top-level state machine. `CrashSafe<Map>` maintains just two abstract map states:
+- **Ephemeral state**: All client queries and inserts operate on the ephemeral state; in the absence of crashes, the system behaves like a plain in-memory map, always returning the latest write.
+- **Persistent state**: Background transitions may advance the persistent state toward newer versions; once `sync_start` and `sync_end` transitions complete in sequence, the persistent state is guaranteed to have advanced at least to the ephemeral state as of `sync_start` (or newer).
+- **Crash semantics**: On a crash at any instant, the ephemeral state rolls back atomically to the current persistent state—meaning the entire map cleanly reverts to a consistent historical snapshot no older than the most recently completed `sync`, from which subsequent crash-free execution continues.
 
-论文特别将这一简洁契约与现代文件系统（如 ext4 及 DFSCQ）作了对比：后者为极致性能将元数据 `fsync` 与文件数据 `fdatasync` 解耦，导致客户端极难推理甚至难以精确表述崩溃后的合法状态集合；而 VeriBetrKV 选择了“所有更新经统一 `sync` 推进一致快照”的清晰边界。
+The authors explicitly contrast this crisp contract with modern filesystems (such as ext4 and DFSCQ), which decouple metadata `fsync` from file-data `fdatasync` for peak speed—making the set of legal post-crash states notoriously difficult for clients to reason about or even specify. VeriBetrKV deliberately adopts the clean boundary that all updates advance a unified consistent snapshot via `sync`.
 
-## 二、VeriBetrKV 架构与三层模块化精化策略
+## 2. VeriBetrKV Architecture and Three-Layer Modular Refinement Strategy
 
-### 2.1 写优化 $B^\varepsilon$ 树、三棵写时复制树与逻辑日志
+### 2.1 Write-Optimized $B^\varepsilon$-Tree, Three Copy-on-Write Trees, and Logical Journal
 
-VeriBetrKV 实现了完整的工业级写优化存储架构（§6.1）：
+VeriBetrKV implements a full industrial write-optimized storage architecture (§6.1):
 
-- **大节点 $B^\varepsilon$ 树**：在树的高层节点缓冲区批量聚合随机插入并成批下刷（flush）到子节点，HDD 上节点大小 2 MiB、SSD 上 128 KiB，扇出（fanout）为 8。为兼顾性能，低层批量刷盘节点在内存中保持序列化格式以避免编解码开销，仅根节点维护内存搜索树结构以支持单条快速插入；
-- **缓存、写时复制（CoW）与间接表**：通用 `BlockCache` 采用 LRU 驱逐并追踪块间引用以执行垃圾回收。系统在内存中维护**三棵 CoW $B^\varepsilon$ 树**——持久树（persistent）、冻结树（frozen，正在刷盘落盘中）与易失树（ephemeral，承接新写）。节点间以逻辑 ID 互引，由线性探测哈希表实现的**间接表（indirection table）**映射到物理磁盘地址（1 TiB 磁盘的间接表仅约 24 MiB）；
-- **检查点（Checkpoint）与双超级块**：发起检查点时，将活跃间接表中的所有脏节点标记为 `writeback-before-editing`（在缓存中修改前必先写出，但不必阻塞等待落盘完成，因为落盘前崩溃只会从旧检查点启动），随后依次写出脏节点、间接表与交替写入的两个带计数器超级块之一；
-- **逻辑日志（Journal）加速 `sync`**：若应用频繁 `sync`，每次刷出 2 MiB 根节点代价过高，因此插入操作同步写入内存逻辑日志，`sync` 只需落盘轻量日志，空间在下一次检查点时回收；
-- **无盘写恢复设计（§8.1）**：VeriBetrKV 的崩溃恢复过程**不向磁盘发起任何写操作**，从而天然规避了 FSCQ 必须借助 Crash Hoare Logic 处理的“恢复过程中再次崩溃”的复杂嵌套推理。
+- **Large-node $B^\varepsilon$-tree**: Buffers random inserts inside upper-level tree nodes and flushes them in batches to child nodes, using 2 MiB nodes on HDD, 128 KiB nodes on SSD, and a fanout of 8. For performance, lower-level batch-flushed nodes remain serialized in memory to avoid encode/decode overhead, while only the root node maintains an in-memory search tree for fast individual inserts.
+- **Cache, Copy-on-Write (CoW), and Indirection Table**: A generic `BlockCache` performs LRU eviction and tracks block references for garbage collection. In memory, the engine maintains **three CoW $B^\varepsilon$-trees**—persistent, frozen (currently flushing to disk), and ephemeral (absorbing new writes). Nodes reference each other via logical IDs mapped to physical disk addresses by an **indirection table** implemented as a linear-probing hash table (only ~24 MiB for a 1 TiB disk).
+- **Checkpoints and Dual Superblocks**: Initiating a checkpoint marks all dirty nodes in the active indirection table as `writeback-before-editing` (they must be written out before in-cache mutation, without blocking writes since a pre-completion crash simply boots from the prior checkpoint), then writes dirty nodes, the indirection table, and alternates between two counter-stamped superblocks.
+- **Logical Journal for Fast `sync`**: Flushing a 2 MiB root node on every `sync` would be prohibitively expensive for frequent sync workloads, so inserts are concurrently appended to an in-memory logical journal; `sync` only persists the lightweight journal, whose space is reclaimed at the next checkpoint.
+- **Write-Free Crash Recovery (§8.1)**: VeriBetrKV's crash recovery procedure **performs zero disk writes**, naturally eliminating the nested "crash during recovery" reasoning that required Crash Hoare Logic in FSCQ.
 
-### 2.2 多层状态机精化与“转置（Transposition）”解耦
+### 2.2 Multi-Layer State-Machine Refinement and Transposition Decoupling
 
-面对同时包含 $B^\varepsilon$ 树算法、LRU 块缓存、CoW 间接表、逻辑日志与字节级编解码的庞大实现，作者没有试图一步精化到位，而是在 §3.2 与 §6.2（Figure 3）综合运用了三项模块化精化技术，将完整证明拆解为清晰的多层精化链：
+Faced with an implementation coupling $B^\varepsilon$-tree algorithms, an LRU block cache, a CoW indirection table, a logical journal, and byte-level serialization, the authors avoid a monolithic single-step refinement. Instead, §3.2 and §6.2 (Figure 3) combine three modular refinement techniques into a clean multi-layer refinement stack:
 
-1. **纯内存无崩溃精化链（模块分离数据算法与 I/O）**：将单机无崩溃的 `Bεtree`（按枢轴键切分的有限桶节点）精化到 `AbstractBεtree`（每节点为无限映射的抽象树），再精化到顶层 `Map`。该层完全不涉及磁盘与崩溃。
-2. **模板状态机组合（State-Machine Composition）与 `IOSystem` 逐层精化**：定义参数化规范模板 `CrashSafe<T>` 与类型无关的缓存模板 `BlockCache<T>`，先一次性证明通用定理——只要 $T_{\mathrm{conc}}$ 精化 $T_{\mathrm{abs}}$，则由 `BlockCache<T_conc>` 与类型化磁盘组成的 `IOSystem` 必精化 `CrashSafe<T_abs>`。将其在 `Bεtree` 上实例化，即立刻得到 `BεtreeIOSystem` 精化 `CrashSafe<Map>`；同时独立证明 `JournalIOSystem` 精化 `JournalViewMap`（抽象刻画已落盘、在途与内存三段日志），两者经 `CompositeViewMap` 合成回顶层 `CrashSafe<Map>`。
-3. **状态机转置（Transposition）拆解共享物理磁盘**：在最底层 `ConcreteIOSystem` 中，程序端是 `ConcreteCache`（将 `BlockCache<Bεtree>`、`JournalCache` 与字节序列化/反序列化合体），环境端是单一字节磁盘 `Disk<byte>`。作者先借助编解码函数与“日志区与树节点区物理不相交”的不变量，分别证明 `ConcreteCache` 精化 `BothCache`、`Disk<byte>` 精化 `PartitionedDisk`（含 `Disk<Bεtree>` 与 `Disk<Journal>`），再通过**转置四元组子状态机**，把单一物理磁盘的 `ConcreteIOSystem` 严格拆分为两个独立的类型化子系统 `BεtreeJournalIOSystem = (BεtreeIOSystem, JournalIOSystem)`，彻底隔离树与日志的验证推理。
-4. **底层 Floyd-Hoare 桥接**：在命令式实现代码层，开发者无需在 Hoare 逻辑中对磁盘建模，只需证明每个顶层 API 处理函数发出的受信任磁盘接口调用，一一对应 `ConcreteCache` 状态机上带 `disk_op` 标签（no-op、I/O 请求或 I/O 响应）的合法迁移。
+1. **Pure in-memory, crash-free refinement chain (separating data algorithms from I/O)**: Refines the concrete crash-free `Bεtree` (finite bucket nodes split by pivot keys) to `AbstractBεtree` (an abstract tree whose nodes hold infinite maps) and then to the top-level `Map`. This layer is completely free of disks and crashes.
+2. **Parameterized state-machine composition and incremental `IOSystem` refinement**: Defines a parameterized specification template `CrashSafe<T>` and a type-agnostic cache template `BlockCache<T>`, proving once and for all a generic theorem: whenever $T_{\mathrm{conc}}$ refines $T_{\mathrm{abs}}$, the `IOSystem` formed by `BlockCache<T_conc>` and a typed disk refines `CrashSafe<T_abs>`. Instantiating this theorem on `Bεtree` immediately yields that `BεtreeIOSystem` refines `CrashSafe<Map>`. Independently, `JournalIOSystem` is proved to refine `JournalViewMap` (abstractly tracking persisted, in-flight, and in-memory journal segments), and both compose via `CompositeViewMap` back into the top-level `CrashSafe<Map>`.
+3. **State-machine transposition to split the shared physical disk**: At the lowest level (`ConcreteIOSystem`), the program side is `ConcreteCache` (combining `BlockCache<Bεtree>`, `JournalCache`, and byte serialization/deserialization) and the environment side is a single byte-level disk `Disk<byte>`. Using serialization functions and the invariant that the journal region and tree-node region are physically disjoint on disk, the authors prove `ConcreteCache` refines `BothCache` and `Disk<byte>` refines `PartitionedDisk` (containing `Disk<Bεtree>` and `Disk<Journal>`), then **transpose the 4-tuple of sub-machines** to rigorously split the single-disk `ConcreteIOSystem` into two independent typed subsystems `BεtreeJournalIOSystem = (BεtreeIOSystem, JournalIOSystem)`, completely isolating tree verification from journal verification.
+4. **Bottom-level Floyd-Hoare bridge**: At the imperative implementation layer, developers never model the disk inside Hoare logic; they only prove that trusted disk interface calls issued by each top-level API handler correspond 1-to-1 to legal `disk_op`-labeled transitions (no-op, I/O request, or I/O response) of the `ConcreteCache` state machine.
 
-## 三、规模化自动验证工程：超时纪律与线性类型混合框架
+## 3. Scaling Automated Verification: Timeout Discipline and Hybrid Linear Types
 
-VeriBetrKV 的实现规模是 IronFleet 内存 KV 存储的 3 倍以上（总计规范 1,210 行、实现 6,373 行、证明 44,685 行，整体证明代码比约 7:1，纯实现层约 4:1，Table 1）。要在 Z3/Dafny 这类通用自动验证器上驾驭如此规模，论文总结了两大关键工程突破：
+VeriBetrKV is more than 3x larger than IronFleet's in-memory KV store (1,210 lines of spec, 6,373 lines of implementation, and 44,685 lines of proof—an overall proof-to-code ratio of ~7:1, and ~4:1 for the implementation layer alone; Table 1). Making an automated SMT-based verifier (Dafny/Z3) tractable at this scale rested on two major engineering breakthroughs:
 
-### 3.1 决定性自动化与“20 秒超时即停工”纪律（§4）
+### 3.1 Decisive Automation and the "20-Second Timeout Stop-the-Line" Discipline (§4)
 
-通用程序验证不可判定，SMT 求解器一旦进入“超时（timeout）”既耗时又无反馈，会迅速摧毁开发效率。团队建立了严格纪律：只要任何函数或引理验证耗时超过 **20 秒**，开发者必须立刻停下当前功能，使用 SMT profiler 定位被求解器过度实例化的定义，通过 Dafny 的 `opaque` 隐藏定义并在确需处显式 `reveal`，缩小求解器搜索空间。实测数据表明，全系统共手动隐藏了 **308 个定义（占总定义数的 18%）**，共显式展开 1,403 次（其中 52 个从未展开，74% 展开不超过 5 次）；最终 **98.3%** 的定义在 10 秒内完成验证，**99.0%** 在 20 秒内完成（Figure 4），全量 CI 验证耗时 1.8 CPU 小时，在 32 台云主机并行下仅需 11 分钟。
+Because general program verification is undecidable, SMT solver timeouts waste time without actionable feedback and rapidly erode developer productivity. The team enforced a strict discipline: whenever any function or lemma took longer than **20 seconds** to verify, engineers immediately stopped feature work, used the SMT profiler to pinpoint definitions being over-instantiated by the solver, hid them with Dafny's `opaque`, and explicitly called `reveal` only where required. Across the codebase, developers manually marked **308 definitions opaque (18% of all definitions)** with 1,403 explicit reveals (52 never revealed, 74% revealed at most 5 times). As a result, **98.3%** of definitions verified within 10 seconds and **99.0%** within 20 seconds (Figure 4); full CI verification took 1.8 CPU-hours, finishing in just 11 minutes across 32 cloud VMs in parallel.
 
-### 3.2 线性类型与动态帧融合及 C++ 后端（§5）
+### 3.2 Fusing Linear Types with Dynamic Frames and a C++ Backend (§5)
 
-高性能存储离不开原地修改（in-place updates），而 Dafny 传统的动态帧（dynamic frames）将别名不相交推理全部压给 SMT 求解器，既拖慢验证又令错误信息晦涩。作者为 Dafny 扩展了轻量级静态线性类型系统（1,900 行改动）与无 GC 的 C++ 后端（3,100 行改动）：
+High-performance storage requires in-place updates, yet Dafny's traditional dynamic frames offload all alias-disjointness reasoning to the SMT solver—slowing verification and producing obscure error diagnostics. The authors extended Dafny with a lightweight static linear type system (1,900 LOC) and a GC-free C++ compiler backend (3,100 LOC):
 
-- **`linear` 与 `shared`**：`linear` 表达无别名可变值，编译为 C++ 原地修改与显式释放，而在验证器眼中保持纯函数语义，别名检查零 SMT 负担；`shared` 表达作用域受限的不可变借用；
-- **打破纯线性枷锁的混合逃生口**：不同于纯线性语言（如 Cogent），系统允许线性结构持有普通堆引用，并引入受信任类 `BoxedLinear<A>`（借助鬼魂谓词 `Has()` 配合 `Give`/`Take`/`Borrow` 在普通堆对象中安全存取线性值）以及线性序列的鬼魂存在位图 `lseq_has(s)`（使 $B^\varepsilon$ 树节点分裂时无需运行时 `Option` 包装即可分批安全移出左右半区子指针），把“常见路径交给线性类型静态秒查、复杂别名交回 SMT 动态帧”的优势合二为一。
+- **`linear` and `shared`**: `linear` expresses unaliased mutable values that compile to C++ in-place mutation and explicit deallocation while retaining pure functional semantics in the verifier with zero SMT aliasing overhead; `shared` provides lexically scoped immutable borrows.
+- **Hybrid escape hatches breaking pure-linearity rigidity**: Unlike purely linear languages (such as Cogent), the system allows linear structures to hold ordinary heap references and introduces a trusted `BoxedLinear<A>` class (using ghost predicate `Has()` with `Give`/`Take`/`Borrow` to safely store linear values inside ordinary heap objects) alongside a ghost occupancy bitmap `lseq_has(s)` for linear sequences (enabling $B^\varepsilon$-tree node splits to move left/right child pointers out incrementally without runtime `Option` wrappers). This merges the best of both worlds: static, instantaneous linear checking on the common path, and SMT dynamic frames when complex aliasing is genuinely needed.
 
-对比实验（Table 2）显示，将核心的线性探测哈希表与内存搜索树从动态帧重写为线性类型后，**证明代码量直降 31%–37%**（哈希表 1,678 → 1,063 行；搜索树 2,220 → 1,531 行），最大单方法交互验证耗时从 32 秒降至 10 秒，且在宏基准与微基准中运行时性能几乎无损。
+In comparative experiments (Table 2), rewriting the core linear-probing hash table and in-memory search tree from dynamic frames to linear types **cut proof code by 31%–37%** (hash table: 1,678 → 1,063 lines; search tree: 2,220 → 1,531 lines) and reduced worst-case interactive single-method verification time from 32 s to 10 s, with virtually zero runtime overhead on micro- and macro-benchmarks.
 
-## 四、性能实测与明确声明的验证边界
+## 4. Empirical Performance and Declared Verification Boundaries
 
-在单核限制的 YCSB 基准测试（§7.2，Figure 6）中：
-- **HDD 随机插入（YCSB-Load）**：VeriBetrKV 展现出写优化结构的量级优势，比未验证的 B 树存储 BerkeleyDB 快 **24×–25× 以上**（摘要报道 24×，§7.2.1 详测超 25×）；但比高度调优的工业级 RocksDB 慢约 **8×**（SSD 上慢约 **4×**），根因定位为自管缓存 `malloc` 碎片化、CPU 计算与刷盘 I/O 未重叠、以及检查点策略导致多出 1.5× I/O；
-- **查询性能**：HDD 上比 RocksDB 慢约 4×，除缓存碎片因素外，主要因为 RocksDB 单次读 4–8 KiB 而 VeriBetrKV 需整块读取 1.5 MiB $B^\varepsilon$ 树节点。
+On single-core YCSB benchmarks (§7.2, Figure 6):
+- **HDD random inserts (YCSB-Load)**: VeriBetrKV demonstrates the order-of-magnitude advantage of write-optimized structures, outperforming the unverified B-tree store BerkeleyDB by **24x–25x+** (24x in the abstract, >25x in §7.2.1 detailed results). However, it trails heavily tuned industrial RocksDB by roughly **8x** on HDD (and ~**4x** on SSD), traced to `malloc` fragmentation in the self-managed cache, lack of overlap between CPU work and flush I/O, and checkpointing overhead adding 1.5x extra I/O.
+- **Query performance**: Roughly 4x slower than RocksDB on HDD; beyond cache fragmentation, RocksDB reads 4–8 KiB per lookup whereas VeriBetrKV must read an entire 1.5 MiB $B^\varepsilon$-tree node.
 
-作者同时在 §1 与 §2.1 诚实划定了当前原型的三条硬边界：（1）**单线程限制**：支持 I/O 流水线但不支持多线程 CPU 并发；（2）**只证安全性不证活性**：保证绝不返回错误数据或崩溃丢已 `sync` 数据，但不保证操作在有限时间内完成（运行中亦确实遇到过性能与活性 bug，但零正确性/丢数 bug）；（3）**可信计算基（TCB）**：包含 283 行顶层应用规范、OS/磁盘 I/O 接口契约、CRC32C 校验例程，以及 Dafny、Z3 和修改后的 C++ 编译器工具链。
+In §1 and §2.1, the authors candidly state three hard boundaries of the prototype: (1) **single-threaded execution** (supports I/O pipelining but not multi-threaded CPU concurrency); (2) **safety only, no liveness** (guarantees never returning wrong data or losing `sync`ed data across crashes, but does not prove termination/progress—the team indeed encountered performance and liveness bugs in practice, though zero correctness or data-loss bugs); and (3) **Trusted Computing Base (TCB)** comprising the 283-line top-level spec, OS/disk I/O interface contract, CRC32C checksum routine, and the Dafny, Z3, and modified C++ compiler toolchain.
 
-## 五、对形式化建模边界的启示
+## 5. Takeaways for Formal Modeling Boundaries
 
-1. **打破“单机存储不需要分布式行为建模”的错觉**：只要存在易失内存与异步落盘介质（WAL、检查点、缓冲池刷脏、掉电重启），单机存储就是天然的双节点异步容错系统。将内存引擎与异步磁盘拆成两个带非确定性重排与崩溃边的交互状态机，是捕捉崩溃恢复窗口缺陷最直接的建模方式。
-2. **用“转置”与模板精化实现关注点正交拆解**：VeriBetrKV 证明，无需把 $B^\varepsilon$ 树算法、WAL 日志、字节编解码与崩溃语义揉进同一个巨型状态机；先在无崩溃层验证纯数据结构，再以磁盘区域不相交不变量将物理磁盘转置拆分为独立逻辑子系统，才能让复杂存储引擎的形式化规格保持可理解与可演进。
-3. **持久性边界必须显式进入顶层契约**：写入返回与 `sync` 落盘之间的非确定性回滚窗口，以及“恢复期间不写盘”的设计约束，都不是底层实现细枝末节，而是直接决定顶层安全承诺与证明难度的核心架构决策。
+1. **Dispelling the myth that single-node storage needs no distributed behavioral modeling**: Whenever volatile memory interacts with an asynchronous persistent medium (WALs, checkpoints, dirty-buffer flushes, power-loss reboots), a single-node storage engine is already a two-node asynchronous fault-tolerant distributed system. Splitting memory engine and asynchronous disk into two interacting state machines with nondeterministic reordering and crash transitions is the cleanest way to catch crash-recovery window bugs.
+2. **Orthogonal concern separation via transposition and template refinement**: VeriBetrKV proves that $B^\varepsilon$-tree algorithms, WAL journals, byte encoding, and crash semantics do not belong in one giant monolithic state machine. Verifying pure data structures at a crash-free layer and transposing the physical disk via disjoint-region invariants into independent typed subsystems keeps complex storage specifications intelligible and evolvable.
+3. **Durability boundaries belong explicitly in the top-level contract**: The nondeterministic rollback window between write acknowledgment and `sync` completion—as well as architectural constraints like "zero disk writes during recovery"—are not low-level implementation details; they are top-level contract decisions that directly govern both user-facing safety guarantees and proof tractability.

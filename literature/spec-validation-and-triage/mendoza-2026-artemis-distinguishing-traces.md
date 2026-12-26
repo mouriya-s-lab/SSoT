@@ -1,91 +1,91 @@
-# ARTEMIS 与 nl2spec：基于大语言模型与低复杂度平衡区分轨迹的需求形式化语义验证
+# ARTEMIS and nl2spec: Automating Requirements Formalization with LLMs and Low-Complexity Balanced Distinguishing Traces
 
-> 作者：Daniel Mendoza, Anastasia Mavridou, Andreas Katis, Caroline Trippel（前序工作 nl2spec：Matthias Cosler, Christopher Hahn, Daniel Mendoza, Frederik Schmitt, Caroline Trippel）
-> 出处：*ICSE 2026 (48th IEEE/ACM International Conference on Software Engineering)*, 13 pages, DOI: `10.1145/3744916.3787815`（前序工作 nl2spec：*CAV 2023*, LNCS 13965, pp. 383–396, DOI: `10.1007/978-3-031-37703-7_18`, arXiv:`2303.04864`）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Daniel Mendoza, Anastasia Mavridou, Andreas Katis, Caroline Trippel (precursor work nl2spec: Matthias Cosler, Christopher Hahn, Daniel Mendoza, Frederik Schmitt, Caroline Trippel)
+> Source: *ICSE 2026 (48th IEEE/ACM International Conference on Software Engineering)*, 13 pages, DOI: `10.1145/3744916.3787815` (precursor nl2spec: *CAV 2023*, LNCS 13965, pp. 383–396, DOI: `10.1007/978-3-031-37703-7_18`, arXiv:`2303.04864`)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-这篇整合整理自斯坦福大学 Caroline Trippel 团队与 NASA Ames 研究人员在“大语言模型辅助需求形式化与人机语义验证”方向的两代递进成果：前序交互式子句翻译框架《nl2spec: Interactively Translating Unstructured Natural Language to Temporal Logics with Large Language Models》（*CAV 2023*），以及全面突破验证瓶颈的《Automating Requirements Formalization: Using LLMs and Low-Complexity Distinguishing Traces for Semantic Validation》（**ARTEMIS**, *ICSE 2026*）。在航空航天、医疗器械与机器人等安全关键领域，需求最初几乎总是以非结构化自然语言（unstructured NL）撰写，而自然语言天然存在歧义，加之 LLM 直接翻译成线性时序逻辑（LTL）极易产出语义错误，使得“生成—验证（generate-and-validate）”范式必须引入人类专家把关。然而，若 LLM 为了覆盖真实意图而生成数十乃至数百个候选公式，传统做法要么要求人直接审阅晦涩的 LTL 公式（难度堪比手写公式），要么两两对比完整轨迹（最坏需审 $O(n)$ 条含大量变量的复杂轨迹），人工验证成本反超纯手工翻译。本文回答四个具体问题：前序工作 `nl2spec` 如何通过子翻译分解迈出交互消歧的第一步，又遗留了哪两大瓶颈；ARTEMIS 为何改用结构化自然语言（FRETish / PSP）作为中间表示（IR）；ARTEMIS 如何通过**子规格代理（Standard / Abstract Proxy）**隔离局部语义并大幅减少轨迹变量；以及**平衡区分轨迹生成（BDTG）**如何将人工审阅轨迹数从线性 $O(n)$ 压缩至对数级 $O(\log n)$。
+This reading note integrates two successive breakthroughs by Caroline Trippel's group at Stanford University and NASA Ames researchers on LLM-assisted requirements formalization and human–machine semantic validation: the interactive sub-translation framework *"nl2spec: Interactively Translating Unstructured Natural Language to Temporal Logics with Large Language Models"* (*CAV 2023*), and its successor overcoming the validation bottleneck, *"Automating Requirements Formalization: Using LLMs and Low-Complexity Distinguishing Traces for Semantic Validation"* (**ARTEMIS**, *ICSE 2026*). In safety-critical domains such as aerospace, medical devices, and robotics, requirements originate almost exclusively in unstructured natural language (NL), which is inherently ambiguous; combined with LLMs' propensity for semantic mistakes when translating directly into Linear Temporal Logic (LTL), any "generate-and-validate" pipeline requires human expert sign-off. Yet when an LLM must generate dozens or hundreds of candidates to cover true intent, conventional workflows either ask humans to inspect opaque LTL formulas (nearly as hard as writing them by hand) or compare full traces pairwise (worst-case $O(n)$ complex traces stuffed with variables), making validation costlier than manual formalization. This note answers four specific questions: how `nl2spec` pioneered interactive disambiguation via sub-translation decomposition and what two bottlenecks remained; why ARTEMIS switched to structured natural language (FRETish / PSP) as an intermediate representation (IR); how ARTEMIS uses **Standard and Abstract Sub-Specification Proxies** to isolate local semantics and slash trace variables; and how **Balanced Distinguishing Trace Generation (BDTG)** compresses human trace reviews from linear $O(n)$ down to logarithmic $O(\log n)$.
 
-## 一、前序奠基：nl2spec（CAV 2023）的子翻译交互分解及其瓶颈
+## 1. Precursor Foundation: nl2spec (CAV 2023) Sub-Translation Decomposition and Its Bottlenecks
 
-2023 年的 **nl2spec** 率先把 LLM 引入非结构化自然语言到 LTL（及可扩展至 STL）的交互式形式化流程。针对以往神经网络端到端翻译“黑盒输出单个公式、出错只能全盘重写”的痛点，nl2spec 提出了**基于子翻译分解的交互式少样本提示（Interactive Few-shot Prompting）**：
+In 2023, **nl2spec** pioneered LLM-assisted interactive formalization of unstructured NL into LTL (and extensible to STL). Addressing prior neural end-to-end translators that emitted a single opaque formula requiring full rewrites upon error, `nl2spec` introduced **Interactive Few-Shot Prompting over Sub-Translations**:
 
-1. **子翻译映射与共识置信度**：在包含思维链解释字典的少样本提示驱动下，LLM 不仅输出完整 LTL 公式 $\psi$，还同时产出“自然语言片段 $\leftrightarrow$ 子公式”映射字典 $(s, \phi)$。后端以相同提示多次采样（实验取 3 次，温度 0.2），按投票共识计算各子翻译的置信度，并在 Web 界面提供下拉备选。
-2. **细粒度人工增删改闭环**：当发现歧义或错误时，用户无需重写整条 LTL，只需添加、编辑或删除单条子翻译并作为 `Given translations` 喂回下一轮提示即可。论文将自然语言歧义归为两类：一是**算子优先级歧义**（如“a holds until b holds or always a holds”被译成 `a U (b | G a)`，用户只需将子翻译补上括号 `(a U b)` 即修正为 `(a U b) | G a`）；二是**语义歧义**（如“b must hold in the next two steps”被译成 `X(X(b))`，用户改子翻译为 `b | X b` 即可修正）。
-3. **专家难题集实证（36 条高难度非结构化需求）**：在 5 位领域专家特意构造的 36 条难题上，基于规则模板的 `nl2ltl`（2.7%）与微调 T5（5.5%）几乎全军覆没；`nl2spec` 配合 Codex 仅用极简 2-shot 提示初始准确率达 **44.4%（16/36）**，补入 4 条同分布示例升至 **58.3%（21/36）**，经过平均仅 **1.4 轮**（上限 3 轮）子翻译人工编辑后，整体准确率跃升至 **86.11%（31/36）**。此外，“师生实验”表明把 Codex 产出的子翻译喂给较弱的开源模型 Bloom 176B，能额外挽救 36.4%（4/11）此前失败的样本。
+1. **Sub-translation mapping and consensus confidence**: Driven by few-shot prompts containing chain-of-thought explanation dictionaries, the LLM outputs both the full LTL formula $\psi$ and a dictionary of NL-fragment-to-subformula pairs $(s, \phi)$. Repeated sampling (3 samples at temperature 0.2) computes consensus confidence scores per sub-translation and populates dropdown alternatives in a web UI.
+2. **Fine-grained human edit loop**: Upon spotting an ambiguity or mistake, users add, edit, or delete individual sub-translations and feed them back as `Given translations` in the next prompt rather than rewriting the whole formula. The paper categorizes NL ambiguities into two classes: **precedence ambiguity** (e.g., *"a holds until b holds or always a holds"* translated as `a U (b | G a)`, fixed by parenthesizing `(a U b)` to obtain `(a U b) | G a`) and **semantic ambiguity** (e.g., *"b must hold in the next two steps"* translated as `X(X(b))`, fixed by editing the sub-translation to `b | X b`).
+3. **Empirical results on 36 expert-authored hard requirements**: On 36 challenging unstructured requirements written by 5 domain experts, rule-based `nl2ltl` (2.7%) and fine-tuned T5 (5.5%) nearly failed outright; `nl2spec` with Codex achieved **44.4% (16/36)** initial accuracy with minimal 2-shot prompting, rose to **58.3% (21/36)** with 4 in-distribution examples, and jumped to **86.11% (31/36)** after an average of only **1.4 rounds** (max 3) of sub-translation editing. A teacher–student experiment further showed that feeding Codex's sub-translations into weaker open-source Bloom 176B rescued 36.4% (4/11) of previously failed items.
 
-**遗留的两大根本瓶颈**：尽管 `nl2spec` 大幅简化了局部纠错，但正如 ARTEMIS（2026）所剖析，它（以及随后的 SynthTL、LTLTalk）仍受制于两道硬墙：
-- **认知墙**：用户依然必须**直接读懂并编辑 LTL 子公式**，对非形式化方法专家门槛极高；
-- **规模墙**：一旦自然语言歧义叠加 LLM 错误，生成 $n = n_p + n_e$ 个候选（$n_p$ 个合理、$n_e$ 个错误），无论是直接审公式还是像 LTLTalk 那样两两求区分轨迹，最坏人工开销都是 **$O(n_p + n_e)$ 线性增长**；而 ARTEMIS 实测在真实安全关键数据集上，有时需要生成高达数百个唯一候选（最高 726 个）才能命中一条合理规格，线性审阅彻底不可行。
+**Two remaining fundamental bottlenecks**: As ARTEMIS (2026) later diagnoses, `nl2spec` (along with successors SynthTL and LTLTalk) still hit two hard walls:
+- **Cognitive wall**: Users must still **read and edit LTL subformulas directly**, erecting a steep barrier for non-formalist engineers;
+- **Scalability wall**: When NL ambiguity combines with LLM errors to produce $n = n_p + n_e$ candidates ($n_p$ plausible, $n_e$ erroneous), both formula inspection and pairwise distinguishing-trace schemes like LTLTalk incur **$O(n_p + n_e)$ linear worst-case human effort**. On real safety-critical benchmarks, ARTEMIS shows LLMs sometimes need hundreds of unique candidates (up to 726) before hitting a valid specification—rendering linear review untenable.
 
-## 二、ARTEMIS 三大协同机制：结构化 IR、局部代理与对数剪枝
+## 2. ARTEMIS's Three Synergistic Mechanisms: Structured IR, Local Proxies, and Logarithmic Pruning
 
-为了首次让 LLM 驱动的“生成—验证”在准确率与人工代价上双双压过手工形式化，Mendoza 等人（ICSE 2026）在 **ARTEMIS** 中设计了环环相扣的三层自动化技术（Fig. 2）：
+To beat manual formalization on both accuracy and human effort simultaneously, Mendoza et al. (ICSE 2026) organize **ARTEMIS** into three tightly coupled automated layers (Fig. 2):
 
-### 1. 第一层：LLM 翻译到结构化自然语言（Structured NL IR）与分解树
+### 1. Layer 1: LLM Translation to Structured NL IR and Decomposition Trees
 
-ARTEMIS 不让 LLM 直接吐出晦涩的 LTL，而是先将非结构化需求翻译为**结构化自然语言**——论文以 NASA 的 **FRETish**（由 `scope -> condition -> timing + response` 字段组成，具有到 LTL 的确定性无歧义映射）和 **PSP**（带作用域与发生/次序模式的性质规范模式语言）作为中间表示（IR）。
+Rather than asking LLMs to emit raw LTL, ARTEMIS translates unstructured requirements into **structured natural language**—specifically NASA's **FRETish** (`scope -> condition -> timing + response`, with a deterministic unambiguous mapping to LTL) and **PSP** (Property Specification Patterns with scopes and occurrence/order patterns)—as its intermediate representation (IR).
 
-具体地，LLM 在单次零样本 CoT 提示中构建一棵**分解树（Decomposition Tree）**：每个节点包含原需求的一段非结构化子需求文本（通常是原文子串），以及 $K$ 个对应的候选结构化子需求（父节点通过占位符号如 `B`、`C` 引用子节点）。例如对 Lockheed Martin 飞控需求，节点 `A`（作用域）、节点 `B`（触发条件：“`upon limit, C`” vs. “`whenever limit, C`”）、节点 `C`（响应时序：“`immediately pullup`”、“`at next point pullup`”等 9 个候选）组成 3 节点树。
+In a single zero-shot CoT prompt, the LLM builds a **Decomposition Tree**: each node holds a raw sub-requirement substring from the original NL plus $K$ candidate structured sub-requirements, with parent nodes referencing children via placeholders such as `B` and `C`. For a Lockheed Martin flight-control requirement, for example, node `A` (scope), node `B` (trigger condition: `upon limit, C` vs. `whenever limit, C`), and node `C` (response timing: 9 candidates such as `immediately pullup` and `at next point pullup`) form a 3-node tree.
 
-随后只需一次极轻量的人工**分解确认（Decomposition Validation）**：用户仅需做自然语言阅读理解，确认① 各节点子需求没有遗漏或幻觉增补原需求信息，② 每个节点能对应到某个结构化字段（Fig. 3 展示了信息丢失与无效字段映射两类驳回）。由于所有真实基准的分解树均少于 4 个节点，该步人工负担几乎可忽略。相比直接把 TL 语法强行套在自然语言上的 SynthTL，基于结构化 NL 字段的分解保留了极高的需求覆盖度。
+Next comes a lightweight human **Decomposition Validation** step requiring pure NL reading comprehension: checking that (1) sub-requirements neither omit nor hallucinate information from the original sentence, and (2) each node maps cleanly to a valid structured field (Fig. 3 illustrates both rejection modes). Because every benchmark decomposition tree has fewer than 4 nodes, this check imposes negligible burden. Unlike SynthTL, which forces temporal-logic syntax directly onto natural language, decomposing along structured NL fields preserves far higher requirement coverage.
 
-### 2. 第二层：子规格生成（Sub-Specification Generation）与两级语义代理
+### 2. Layer 2: Sub-Specification Generation via Two-Tier Semantic Proxies
 
-现有结构化 NL（FRETish / PSP）只对**完整需求**定义了 LTL 语义，单个字段或子需求并无独立的 LTL 公式——如果直接拿整棵树展开后的 $O(K^N)$ 条完整规格去生成区分轨迹，不仅数量指数爆炸，每条轨迹还会塞满整条需求的全部变量。
+Existing structured NL formalisms (FRETish / PSP) assign LTL semantics only to *complete* requirements, not individual fields or sub-requirements. Expanding the full tree into $O(K^N)$ complete specifications before generating distinguishing traces would explode both candidate count and per-trace variable clutter.
 
-ARTEMIS 的核心理论突破是自动推导**语义代理（Proxy）**，让每个节点可以**逐个隔离、只用极少变量**生成区分轨迹：
+ARTEMIS's central theoretical advance is automatically deriving **semantic proxies** so each node can be disambiguated **in isolation using minimal variables**:
 
-- **规范化（Canonicalization）**：针对当前待审节点 $v$，将树无损折叠为两层：节点 $v$ 及其全部后代合为子节点 $v^-$，其余祖先与旁支合为父节点 $v^+$。记父节点第 $i$ 候选与子节点第 $j$ 候选拼成的完整 LTL 为 $\Phi_{i,j}$。
-- **标准代理（Standard Proxy, Eq. 1）**：为 $v^-$ 的第 $j$ 个候选推导仅含 $v^-$ 自身变量的 LTL 公式 $\mathit{proxy}_j^{v^-}$，满足：
+- **Canonicalization**: For the node $v$ under review, losslessly collapse the tree into two nodes: $v$ and its descendants form child $v^-$, while all ancestors and siblings form parent $v^+$. Let $\Phi_{i,j}$ denote the full LTL obtained by pairing parent candidate $i$ with child candidate $j$.
+- **Standard Proxy (Eq. 1)**: For child candidate $j$ of $v^-$, derive an LTL formula $\mathit{proxy}_j^{v^-}$ mentioning *only* $v^-$'s variables such that:
   $$\forall i.\;\exists t_i^{\text{witness}}.\;\forall j.\;\left(t_i^{\text{witness}} \Rightarrow \left(\mathit{proxy}_j^{v^-} \leftrightarrow \Phi_{i,j}\right)\right)$$
-  公式含义极为扎实：对任意父上下文 $i$，总存在一条仅涉及父变量 $v^+$ 的见证背景轨迹 $t_i^{\text{witness}}$，在该背景下代理 $\mathit{proxy}_j^{v^-}$ 与完整规格 $\Phi_{i,j}$ 在 $v^-$ 的变量上完全等价。因此，只要人类拒绝了代理放行的某条短轨迹（或接受了代理禁止的某条短轨迹），就能**逻辑完备地**把所有包含子需求 $j$ 的完整规格 $\Phi_{i,j}$ 一举淘汰，且彻底省略了全部祖先变量！
-- **抽象代理（Abstract Proxy, Eq. 2）**：在标准代理之上，进一步把节点 $v$ 的每个孩子 $u \in Ch(v)$ 及其后代折叠为单一原子命题 $p_u$，附加约束：
+  The meaning is airtight: for every parent context $i$, there exists a background witness trace $t_i^{\text{witness}}$ over parent variables $v^+$ under which $\mathit{proxy}_j^{v^-}$ is logically equivalent to the full specification $\Phi_{i,j}$ on $v^-$'s variables. Hence, whenever a human rejects a short trace allowed by the proxy (or accepts one it forbids), every full specification $\Phi_{i,j}$ containing sub-requirement $j$ is **soundly eliminated**—with all ancestor variables stripped away.
+- **Abstract Proxy (Eq. 2)**: Extending the Standard Proxy, collapse each child $u \in Ch(v)$ and its subtree into a single atomic proposition $p_u$ subject to:
   $$\bigwedge_{u \in Ch(v)} \bigwedge_{j'} G\left(\mathit{proxy}_{j'}^{u^-} \leftrightarrow p_u\right)$$
-  只要该约束可满足，就能连同后代变量也一并隐藏，例如 Fig. 2 中节点 `B` 的轨迹只需展示 `limit` 与占位符 `C` 两个变量，节点 `C` 的轨迹甚至只含单一变量 `pullup`。
-- **离线一次性预计算**：由于结构化 NL 模板数有限，ARTEMIS 通过 `Proxy Guess` + `Proxy Check` 离线一次性算完整个语言模板库的标准代理（FRETish 全部模板仅耗 **134 秒**，PSP 全部模板仅耗 **231 秒**），在线运行时只需变量名替换，零重算开销。
+  Whenever satisfiable, descendant variables disappear as well—so in Fig. 2, node `B`'s traces display just two variables (`limit` and placeholder `C`), and node `C`'s traces involve only a single variable (`pullup`).
+- **One-time offline precomputation**: Because structured NL template libraries are finite, ARTEMIS precomputes standard proxies offline via `Proxy Guess` + `Proxy Check` across the entire language (just **134 seconds** for all FRETish templates and **231 seconds** for all PSP templates), leaving only variable substitution at runtime with zero recomputation cost.
 
-### 3. 第三层：平衡区分轨迹生成（BDTG）实现 $O(\log n)$ 对数剪枝
+### 3. Layer 3: Balanced Distinguishing Trace Generation (BDTG) for $O(\log n)$ Pruning
 
-对于节点 $v$ 的候选代理集合 $S = \{\phi_1, \dots, \phi_n\}$，给定任意轨迹 $t$，记允许 $t$ 的候选数为 $n_{\text{allow}}(t)$、禁止 $t$ 的候选数为 $n_{\text{disallow}}(t)$。无论用户点击“接受”还是“拒绝”，最少也能淘汰 $\min(n_{\text{allow}}(t), n_{\text{disallow}}(t))$ 个候选。BDTG 的优化目标是寻找**最平衡的区分轨迹 $t^*$**（Eq. 3）：
+Given node $v$'s candidate proxy set $S = \{\phi_1, \dots, \phi_n\}$ and any trace $t$, let $n_{\text{allow}}(t)$ be the number of candidates permitting $t$ and $n_{\text{disallow}}(t)$ the number forbidding $t$. Regardless of whether the human answers "allow" or "disallow," at least $\min(n_{\text{allow}}(t), n_{\text{disallow}}(t))$ candidates are eliminated. BDTG optimizes for the **most balanced distinguishing trace $t^*$** (Eq. 3):
 
 $$\max_{t^* \in \phi_1 \vee \dots \vee \phi_n} \min\left(n_{\text{allow}}(t^*),\, n_{\text{disallow}}(t^*)\right)$$
 
-理想情况下每问人类一条短轨迹就能折半淘汰一半候选（例如 Fig. 5 中节点 `C` 有 9 个候选，LTLTalk 最坏需 8 条轨迹，ARTEMIS 仅需 **3 条**轨迹即可唯一锁定 `at next point pullup`）。为规避直接枚举 $2^n$ 种正负组合的指数爆炸，BDTG 结合三项工程与数学设计：
-1. **逐节点分解**：从全局 $O(2^{K^N})$ 降至每节点 $O(2^K)$；
-2. **偏序关系引导剪枝（Sec. 6.1）**：先两两计算候选间的包含关系（$\phi_i \subseteq \phi_j$，剔除一切含 $\phi_i \wedge \neg\phi_j$ 的不可满足组合）与互斥关系（剔除含 $\phi_i \wedge \phi_j$ 的组合）；
-3. **分组超参 $d$ 控制复杂度**：按最大化组内偏序关系原则，将候选划分为大小不超过 $d$（实验取 $d = 10$）的若干小组分别搜索平衡组合并求合取解，将算法时间复杂度降至多项式级的 **$O(n^2 + d n 2^d) = O(n^2)$**（节点内 $O(K^2)$）。
+Ideally, each short trace cuts the candidate pool in half (in Fig. 5, node `C`'s 9 candidates require up to 8 traces in LTLTalk, but only **3 traces** in ARTEMIS to isolate `at next point pullup`). To avoid naive $O(2^n)$ enumeration of sign combinations, BDTG combines three techniques:
+1. **Per-node decomposition**: Drops global $O(2^{K^N})$ to per-node $O(2^K)$;
+2. **Partial-order pruning (Sec. 6.1)**: Precomputes pairwise containment ($\phi_i \subseteq \phi_j$, pruning all unsatisfiable combinations with $\phi_i \wedge \neg\phi_j$) and mutual exclusion (pruning combinations with $\phi_i \wedge \phi_j$);
+3. **Bounded subgrouping ($d$)**: Partitions candidates into groups of size $\le d$ ($d = 10$ in experiments) maximizing intra-group partial-order relations, searches balanced splits per group, and conjoins solutions—reducing complexity to polynomial **$O(n^2 + d n 2^d) = O(n^2)$** ($O(K^2)$ per node).
 
-作者还给出了二项尾部分布的理论证明（Sec. 6.2）：当 $n \to \infty$ 且 $d \ge n$ 时，所有 $2^n$ 种轨迹公式中能至少淘汰 $(\frac{1}{2} - \delta)n$ 个候选的比例趋近于 1，因此除极少数病态（如两两全互斥）集合外，BDTG 以 **$O(\log n)$**（整棵树 $O(N \log K)$）次交互收敛。
+A binomial-tail proof (Sec. 6.2) further establishes that as $n \to \infty$ with $d \ge n$, the fraction of $2^n$ trace formulas eliminating at least $(\frac{1}{2} - \delta)n$ candidates approaches 1—so outside rare pathological (pairwise mutually exclusive) sets, BDTG converges in **$O(\log n)$** queries ($O(N \log K)$ across the full tree).
 
-## 三、五大真实安全关键数据集的实证评估
+## 3. Empirical Evaluation Across Five Real Safety-Critical Benchmarks
 
-作者用约 5,000 行 Python 结合 **Spot** 与 **nuXmv**（Spot 优先，1 秒超时回退 nuXmv，轨迹长度上限 20）实现了 ARTEMIS，在 5 个涵盖医疗、航空、核机器人、自动驾驶与室内定位的真实需求数据集（同时切出符号数 $> 5$ 的复杂子集 `-H`）上，分别使用 `gemini-2.5-flash` 与 `gpt-4.1` 进行了全面对比：
+Implemented in ~5,000 lines of Python atop **Spot** and **nuXmv** (Spot first, falling back to nuXmv after a 1-second timeout; max trace length 20), ARTEMIS was evaluated with both `gemini-2.5-flash` and `gpt-4.1` across five real-world datasets (plus `-H` hard subsets containing $> 5$ symbols):
 
-| 数据集 | 领域 | 需求总数（`-H` 复杂数） | 单需求合理规格数范围 | 使用 IR |
+| Dataset | Domain | Total Reqs (`-H` Hard) | Plausible Specs / Req | IR |
 |---|---|---|---|---|
-| **Ventilator** | 医疗呼吸机安全控制 | 121 (89) | 1–64 | FRETish |
-| **Robotics** | 核领域人机协作可解释性 | 46 (21) | 1–10 | FRETish |
-| **LMCPS** | Lockheed Martin 飞控 | 15 (4) | 1–20 | FRETish |
-| **DeepSTL** | 驾驶/机器人/电子（离散化） | 14 (5) | 1 | FRETish |
-| **Thales** | 工业移动自组网室内定位 | 22 (15) | 1 | PSP |
+| **Ventilator** | Medical ventilator safety control | 121 (89) | 1–64 | FRETish |
+| **Robotics** | Nuclear human–robot explainability | 46 (21) | 1–10 | FRETish |
+| **LMCPS** | Lockheed Martin flight control | 15 (4) | 1–20 | FRETish |
+| **DeepSTL** | Driving / robotics / electronics (discretized) | 14 (5) | 1 | FRETish |
+| **Thales** | Industrial MANET indoor localization | 22 (15) | 1 | PSP |
 
-### 1. 翻译准确率评估（RQ1，$k = 10$ 候选，零样本 ARTEMIS 对比少样本/微调基线）
+### 1. Translation Accuracy (RQ1, $k = 10$ Candidates, Zero-Shot ARTEMIS vs. Few-Shot/Fine-Tuned Baselines)
 
-- **整体准确率大幅领先**：对比 `directTL`、`directTL-t`（直接给 LTL 模板）、`nl2spec`、`NL2TL+`、`SynthTL` 以及 DeepSTL 微调模型，零样本 ARTEMIS 在全数据集上较最强基线取得 **1.57×（Gemini）/ 1.43×（GPT）** 的准确率提升；其中 `directTL-t` 明显不如 ARTEMIS，直接证实性能增益来自“结构化 NL 语法本身”而非仅仅提供了 LTL 模板。
-- **复杂需求（`-H`）优势悬殊**：在复杂子集上，许多基线跌至 0%，而 ARTEMIS 较最强基线领先 **3.19×/3.43×（Ventilator-H）**、**7× / GPT 下基线全 0% vs. ARTEMIS 38%（Robotics-H）**、**4×/2×（LMCPS-H）** 与 **1.67×/10×（Thales-H）**。
-- **突破 SynthTL 的表达力墙**：在 101 条含作用域/条件字段、无法拆成 LTL 子公式的需求上，SynthTL 准确率为 **0% / 0%**，而 ARTEMIS 达到 **61.39%（Gemini）/ 26.73%（GPT）**。
+- **Large overall lead**: Against `directTL`, `directTL-t` (prompted directly with LTL templates), `nl2spec`, `NL2TL+`, `SynthTL`, and fine-tuned DeepSTL, zero-shot ARTEMIS beats the strongest baseline by **1.57× (Gemini) / 1.43× (GPT)** overall. Outperforming `directTL-t` proves that gains come from the *structured NL grammar itself*, not merely showing LTL templates.
+- **Overwhelming advantage on hard requirements (`-H`)**: Where multiple baselines drop to 0%, ARTEMIS outperforms the best baseline by **3.19× / 3.43× (Ventilator-H)**, **7× / 0% vs. 38% under GPT (Robotics-H)**, **4× / 2× (LMCPS-H)**, and **1.67× / 10× (Thales-H)**.
+- **Breaking SynthTL's expressiveness wall**: On 101 requirements with scope/condition fields that cannot decompose into standalone LTL subformulas, SynthTL scored **0% / 0%**, whereas ARTEMIS achieved **61.39% (Gemini) / 26.73% (GPT)**.
 
-### 2. 人工验证代价评估（RQ2，对比 LTLTalk）
+### 2. Human Validation Cost (RQ2, vs. LTLTalk)
 
-- **大候选空间是真实常态**：让 LLM 不断生成唯一候选（上限 1,000）直到命中合理规格，仍有 14.22% 的需求需超 1,000 候选，命中样本的最大（99 分位）候选数为 **994（854）**，唯一候选数达 **726（690）**。
-- **人工审阅轨迹数锐减**：面对相同候选集，ARTEMIS 的审阅轨迹数紧密贴合 $\log_2(n)$ 曲线：单需求最大轨迹数从 LTLTalk 的 **93 条**骤降至 **11 条（降幅 8.45×）**；单需求最高减少 **10.83×**（总体平均减少 1.74×；在候选数 $> 10$ 的需求上平均减少 **2.52×**）。
-- **单条轨迹复杂度大降**：借助局部代理，ARTEMIS 轨迹所含变量数比 LTLTalk 最高减少 **6×**（平均减少 1.40×，平均每条轨迹仅含 **3.33 个变量**），平均轨迹长度仅为 **3.1 步**，平均自动生成耗时 **18.89 秒**（虽高于 LTLTalk 的 7.08 秒，但纯属机器自动时间，换取了数量级的人工认知减负）。
+- **Huge candidate pools are the norm**: Sampling unique LLM candidates (capped at 1,000) until hitting a valid specification still left 14.22% exceeding 1,000; among hits, max (99th percentile) total candidates reached **994 (854)** and unique candidates reached **726 (690)**.
+- **Drastic drop in human trace reviews**: On identical candidate sets, ARTEMIS closely tracks $\log_2(n)$: worst-case traces per requirement plummeted from **93** (LTLTalk) to **11 (an 8.45× reduction)**, with per-requirement reductions up to **10.83×** (1.74× average overall; **2.52×** average when candidates $> 10$).
+- **Dramatically simpler traces**: Local proxies cut variables per trace by up to **6×** vs. LTLTalk (1.40× average, averaging just **3.33 variables** per trace) with an average trace length of only **3.1 steps**. Average automated generation took **18.89 seconds** (vs. 7.08s for LTLTalk)—pure machine time buying an order-of-magnitude reduction in human cognitive load.
 
-## 四、对人机规格消歧与解释族裁决的方法论启示
+## 4. Methodological Takeaways for Human–AI Specification Disambiguation and Precisification Families
 
-从 `nl2spec`（CAV 2023）到 `ARTEMIS`（ICSE 2026）的演进，勾勒出一条极清晰的人机协同规格审查范式迁移：
+The trajectory from `nl2spec` (CAV 2023) to `ARTEMIS` (ICSE 2026) charts a clear paradigm shift for human–AI specification review:
 
-1. **把人类从“审抽象公式”彻底解放到“裁具体短场景”**：`nl2spec` 证明了结构化分解优于整句重写，但仍要求人读懂 LTL；ARTEMIS 进一步指出，判断“某条只有 2–3 个变量、3 步长的具体场景业务上允不允许发生”，比审核两条长相相似的逻辑谓词轻松一个数量级。
-2. **用“语义代理降维 + 二分区分迹”消解候选解释族**：当存量逆向建模或需求提炼产生 $k$ 个语义分歧的候选解释（如强/弱约束、边界触发时机、异常态兜底分支）时，最优审核协议绝不是把 $k$ 段形式化代码并排贴给人类，而是：① **先隔离无关上下文变量**（代理降维，保证每次只审一个局部决策点）；② **合成最短且最平衡的区分轨迹**（在场景 $T$ 下约一半候选放行、另一半候选拒绝）；③ **只需 $\lceil \log_2 k \rceil$ 次直觉“允许 / 禁止”拍板**即可无损收口至唯一确认的规格语义。
-3. **借助受限结构化中间表示提升 AI 产出上限**：LLM 擅长自然语言模式匹配却拙于直接拼接深层嵌套逻辑公式；在需求与底层形式化语言之间架设具有确定性语义映射的结构化模板/模式层，既能显著压低错误候选率，又为自动构造离线代理和局部验证提供了完备的代数结构。
+1. **Free humans from auditing abstract formulas to judging tiny concrete scenarios**: `nl2spec` showed structured decomposition beats whole-formula rewriting, yet still required reading LTL; ARTEMIS proves that deciding whether a concrete 3-step trace over 2–3 variables is domain-legal is an order of magnitude easier than comparing two nearly identical logical predicates.
+2. **Resolve precisification families via semantic-proxy dimensionality reduction + binary-search distinguishing traces**: When reverse modeling or requirements extraction surfaces $k$ competing interpretations (strong vs. weak obligations, boundary triggers, fault fallbacks), the optimal review protocol is never pasting $k$ formal snippets side by side; instead: (1) **isolate irrelevant context variables** (proxy reduction, one local decision at a time); (2) **synthesize the shortest, most balanced distinguishing trace** splitting the pool roughly 50/50; and (3) **converge losslessly in $\lceil \log_2 k \rceil$ intuitive "allow / disallow" clicks**.
+3. **Raise the AI accuracy ceiling with a constrained structured IR**: LLMs excel at structured natural-language pattern matching yet stumble assembling deeply nested temporal logic directly; placing a template/pattern layer with deterministic formal semantics between prose and logic cuts erroneous candidates sharply while providing the exact algebraic structure needed for offline proxy synthesis and localized validation.

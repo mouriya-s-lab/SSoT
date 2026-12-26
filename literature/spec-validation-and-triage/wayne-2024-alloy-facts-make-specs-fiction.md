@@ -1,12 +1,12 @@
-# 别让 Alloy 的 `fact` 把你的规格变成虚构小说：区分域公理、环境假定与显式错误处理
+# Don't Let Alloy `fact`s Make Your Specs a Fiction: Separating Domain Axioms, Environment Assumptions, and Explicit Error Handling
 
-这篇整理自 Hillel Wayne 发表于 2024 年 4 月 10 日的博文《Don't let Alloy facts make your specs a fiction》，原文 URL：https://www.hillelwayne.com/post/alloy-facts/ 。Hillel Wayne 长期从事 Alloy 与 TLA+ 等轻量级形式化方法的教学与咨询。这篇文章直指形式化建模——尤其是对已有现实软件做规格抽象——时最隐蔽也最致命的一个陷阱：当模型检查器吐出令人讨厌的“非法状态”或“坏输入”反例时，建模者最本能的冲动就是顺手写一条全局公理（在 Alloy 中即 `fact`）把这些状态从状态空间里直接抹掉。这篇文章能回答几个具体问题：Alloy 中的 `fact` 究竟在语义上做了什么；为什么滥用 `fact` 会让规格与真实软件脱节、甚至产生“空转全绿”的虚构世界；如何区分物理/域不变规律与本应由软件自己拦截的坏输入或损坏状态；用谓词（`pred`）与显式错误处理替代全局公理的具体建模手法，以及它对存量系统逆向建模和模型内闭环检验的直接约束。
+This reading note summarizes Hillel Wayne's April 10, 2024 essay *"Don't let Alloy facts make your specs a fiction"* (<https://www.hillelwayne.com/post/alloy-facts/>). Wayne teaches and consults widely on lightweight formal methods including Alloy and TLA+. The post zeroes in on one of the subtlest and most damaging traps in formal modeling—especially when abstracting real-world software: whenever a model checker surfaces an inconvenient "illegal state" or "bad input" counterexample, the modeler's knee-jerk reflex is to add a global axiom (in Alloy, a `fact`) that erases those states from the state space altogether. This note answers four specific questions: what Alloy's `fact` does semantically; why abusing `fact` detaches specifications from real software and breeds vacuous green lights; how to separate inviolable physical/domain laws from bad inputs or corrupted states that the software itself must reject; and how replacing global axioms with named predicates (`pred`) and explicit error handling constrains legacy reverse modeling and in-model validation loops.
 
-## 一、诱人的陷阱：用 `fact` 一键“消灭”非法状态
+## 1. The Seductive Trap: Erasing Illegal States with One `fact`
 
-在 Alloy 中，`fact` 是一条无条件生效的全局硬公理。任何不满足 `fact` 的实例都会被 Alloy Analyzer 彻底剪枝丢弃——在求解器眼里，违反 `fact` 的世界根本就不存在。
+In Alloy, a `fact` is an unconditionally active global hard axiom. Any instance violating a `fact` is pruned outright by the Alloy Analyzer—as far as the solver is concerned, worlds violating a `fact` simply do not exist.
 
-初学者（甚至许多有经验的建模者）在为真实系统建模时，经常顺理成章地写出这样的约束。以包管理器依赖图为例：建模者定义了包集合 `Package` 与依赖关系 `depends_on`，一跑求解器就看到一个反例——某个包竟然依赖了自己，或者出现了循环依赖。于是建模者第一反应就是补上一条全局公理（类似“所有包都不依赖自身”或“依赖图无环”）：
+Beginners—and plenty of experienced modelers—routinely fall into writing `fact`s like this when modeling real systems. Consider a package-manager dependency graph with `Package` and `depends_on`: on the first run, the solver outputs a counterexample where a package depends on itself or forms a dependency cycle. The instinctive fix is adding a global `fact` banning self-dependencies or cycles:
 
 ```alloy
 fact no_self_deps {
@@ -14,33 +14,33 @@ fact no_self_deps {
 }
 ```
 
-表面上看，模型立刻清爽了许多，求解器再也不吐“荒谬”的示例了。但 Wayne 指出，正是这种随手把不想要的状态靠 `fact` 抹掉的习惯，最容易把整份规格变成与现实毫无关系的**虚构小说（fiction）**。
+On the surface, the model instantly looks tidier and stops producing "absurd" instances. Yet Wayne argues that habitually erasing unwanted states via `fact` is the fastest way to turn a specification into a work of **fiction** divorced from reality.
 
-## 二、为什么全局公理会让规格变成虚构
+## 2. Why Global Axioms Turn Specifications into Fiction
 
-把“不希望发生的事”写进全局 `fact`，在形式化验证中会带来三层递进的破坏：
+Encoding "things we wish would not happen" as global `fact`s inflicts three compounding layers of damage during formal verification:
 
-1. **把本该由系统兜底的现实故障偷换成“世界不会出错”**：真实生产环境并不会遵守你的 `fact`。现实世界里，用户会手动改坏配置文件、上游会上传带循环依赖的恶意包、数据库会落入半损坏态、网络会送来格式错乱的载荷或突然崩溃。当你用 `fact` 让非法输入在模型里“不可表达（unrepresentable）”时，你实际上是在**假设外部世界永远仁慈、永远合法**。
-2. **丧失检验系统容错与拒绝分支的能力**：一旦求解器把坏输入所在的分支全部剪掉，模型里就永远不会触发“系统收到非法依赖图或损坏数据时会发生什么”的路径。哪怕你的软件在遇到自依赖包时会死循环崩溃、或在面对异常输入时静默破坏状态，模型检查器也会因为压根看不到那个世界而给出毫无价值的“全绿通过”。
-3. **静默滑向空转（Vacuity）**：在更复杂的多条 `fact` 叠加下，过度收紧的全局约束甚至可能彼此冲突或把合法可达路径也一并剪死。求解器找不到反例并不代表设计安全，而只是因为你用 `fact` 把所有可能出事的场景（乃至整个合法世界）都先验排除了。
+1. **Substituting "the world never misbehaves" for real fault tolerance**: Production reality does not obey your `fact`s. Users hand-edit broken config files, upstream feeds publish malicious cyclic packages, databases hit half-corrupted states, and networks deliver malformed payloads or drop mid-flight. Making bad inputs **unrepresentable** via `fact` silently assumes an eternally benevolent, well-behaved environment.
+2. **Blinding verification to rejection and error-handling paths**: Once the solver prunes every branch containing bad input, the model never executes "what happens when the system receives a cyclic graph or corrupted data." Even if your actual software infinite-loops on a self-dependent package or silently corrupts state on bad input, the model checker stays blissfully green because it never sees that world.
+3. **Silent drift into vacuity**: Under multiple stacked `fact`s, over-tightened global constraints can contradict each other or prune away legitimate reachable paths too. Finding no counterexample no longer proves safety—it merely means your `fact`s ruled out every risky scenario (or the entire valid universe) a priori.
 
-## 三、正确的建模边界：区分“物理不可违背律”与“待检验的输入/状态”
+## 3. Drawing the Right Boundary: Inviolable Laws vs. Testable Inputs and States
 
-Wayne 强调，这并不是说永远不能写 `fact`，而是必须严格划清两类约束的界线：
+Wayne clarifies that `fact` is not banned outright; rather, modelers must draw a strict line between two classes of constraints:
 
-- **真正属于 `fact` 的对象**：问题域中物理上或数学定义上绝不可能被打破的底线规律（例如“同一个物理房间不能同时出现在两个位置”，或基础时间/偏序结构的定义），而不是拿来掩盖边界条件或省去输入校验的偷懒补丁。
-- **必须允许在模型中出现的坏状态与异常输入**：凡是现实中调用方、网络、磁盘或外部组件**有可能**递给系统的非法数据、乱序事件或崩溃状态，都必须在规格里保持可表达、可发生。验证的目标不是假装它们不会来，而是通过断言（`assert` / `check`）核实：**当它们真的到来时，系统是否显式识别、拒绝或安全恢复**。
+- **What truly belongs in a `fact`**: Physical or mathematical laws of the problem domain that cannot possibly be violated (e.g., "a single physical room cannot occupy two locations simultaneously," or foundational order/time structure definitions)—never lazy patches to hide edge cases or skip input validation.
+- **Bad states and abnormal inputs that must remain representable**: Any malformed data, reordered event, or crash state that callers, networks, disks, or external dependencies *could* deliver in reality must remain expressible and reachable in the model. Verification should not pretend they cannot arrive; instead, `assert`/`check` must verify that **when they do arrive, the system explicitly detects, rejects, or recovers safely**.
 
-在具体的 Alloy 写法上，Wayne 与社区实践推荐**以显式谓词（`pred`）取代隐藏的全局 `fact`**：
+In idiomatic Alloy, Wayne and community practice recommend **replacing hidden global `fact`s with explicit named predicates (`pred`)**:
 
-- 将各类环境前提或合法性条件封装成具名 `pred`，而不是默默生效的全局公理；
-- 在需要探索“理想输入下系统的核心性质”时，于 `check` 或断言的前件中显式引用该 `pred`，让前提条件清晰可见且可随时单独核验非空（避免空转）；
-- 在检验“抗异常输入 / 容错边界”时，可以轻松关掉或取反某个环境 `pred`，直接放进非法输入去冲击系统动作，检查拒绝分支与恢复逻辑是否闭环。
+- Encapsulate environment premises and well-formedness assumptions as named `pred`s rather than silently active global axioms;
+- When checking core properties under nominal inputs, reference the relevant `pred` explicitly in the antecedent of `check` or `assert`, keeping every assumption visible and independently checkable for non-emptiness (preventing vacuity);
+- When verifying resilience to malformed inputs or fault boundaries, simply toggle off or negate an environment `pred` to drive bad inputs straight into system actions and verify that rejection and recovery paths close cleanly.
 
-## 四、对存量系统逆向建模与 SSoT 闭环门禁的直接映射
+## 4. Direct Mapping to Legacy Reverse Modeling and SSoT Validation Gates
 
-这篇文章虽以 Alloy 语法为载体，但它揭示的原理与 Michael Jackson 的“领域性质 vs 机器规格”界线一脉相承，对存量系统逆向建模与行为闭环检查有着极强的警示意义：
+Though framed in Alloy syntax, Wayne's lesson directly echoes Michael Jackson's boundary between *domain properties* and *machine specifications*, yielding three hard rules for legacy reverse modeling and behavioral verification:
 
-1. **严禁把环境假定写成系统不变式或全局公理**：对存量代码做逆向建模时，面对“调用方不会传非法参数”“对端不会重发或乱序”“外部依赖不会超时崩溃”这类隐式假定，绝不能写成全局不变式或强前置守卫把异常世界剪掉；正确做法是在契约的结局分支中显式写出可观察的拒绝/失败结局，并在行为接线中让环境以非确定动作主动投喂异常与故障。
-2. **绿灯通过之前，必须先反查“是不是公理剪掉了坏世界”**：如果一个存量切片在模型检验中顺滑通过、且拒绝分支或异常恢复动作 0 次触发，往往说明建模者在初始条件、不变式或环境动作上施加了过强的 `fact` 式假定，把模型变成了脱离生产现实的虚构闭环。
-3. **配对显式覆盖见证与零死动作检查**：只有把非法输入和故障场景放进封闭环境，同时验证系统在正常路径与异常处理路径上都能真实命中、无死动作且守住核心安全不变量，形式化规格才不是一纸自欺欺人的“虚构小说”。
+1. **Never encode environment assumptions as system invariants or global axioms**: When reverse-modeling existing code, implicit assumptions such as "callers never pass invalid parameters," "peers never duplicate or reorder messages," or "external services never time out" must never become global invariants or preconditions that prune away fault worlds. Instead, express observable rejection/failure outcomes explicitly as contract variants and let the **nondeterministic environment** actively inject faults and malformed inputs in the behavior module.
+2. **Before trusting a green check, ask whether axioms pruned away the bad world**: If a modeled slice passes model checking effortlessly while rejection variants or recovery actions have zero hits, suspect overly strong `fact`-style restrictions in initial conditions, invariants, or environment actions that turned the model into a fictional closed world.
+3. **Pair explicit reachability witnesses with zero dead-action closure**: Only when malformed inputs and fault scenarios remain live in the environment—and both nominal paths and error-handling paths are actually reached with zero dead actions while preserving safety invariants—does a formal specification rise above self-deceiving fiction.

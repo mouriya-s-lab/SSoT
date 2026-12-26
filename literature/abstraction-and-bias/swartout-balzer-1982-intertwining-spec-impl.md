@@ -1,63 +1,62 @@
-# 规格与实现的必然交织（兼及 Hyrum's Law 存量隐式契约）
+# On the Inevitable Intertwining of Specification and Implementation (and Hyrum's Law of Implicit Legacy Contracts)
 
-> 作者：William Swartout, Robert Balzer（演进实证配套：Titus Winters, Tom Manshreck & Hyrum Wright；Nicolas Harrand et al.）
-> 出处：*Communications of the ACM (CACM)*, Vol. 25, No. 7, July 1982, pp. 438–440, DOI: `10.1145/358557.358572`；配套现代工程与实证佐证：T. Winters, T. Manshreck & H. Wright (2020), *Software Engineering at Google*, Ch. 1 “Hyrum's Law”, O'Reilly, URL: `https://abseil.io/resources/swe-book/html/ch01.html`；N. Harrand, A. Benelallam, C. Soto-Valero, F. Bettega, O. Barais & B. Baudry (2021), *API Beauty is in the eye of the Clients: 2.2 Million Maven Dependencies reveal the Spectrum of Client-API Usages*, *Journal of Systems and Software*, Vol. 184, 111134, DOI: `10.1016/j.jss.2021.111134`（预印本 `https://arxiv.org/abs/1908.09757`）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: William Swartout, Robert Balzer (evolutionary empirical companions: Titus Winters, Tom Manshreck & Hyrum Wright; Nicolas Harrand et al.)
+> Source: *Communications of the ACM (CACM)*, Vol. 25, No. 7, July 1982, pp. 438–440, DOI: `10.1145/358557.358572`; modern engineering and empirical companions: T. Winters, T. Manshreck & H. Wright (2020), *Software Engineering at Google*, Ch. 1 "Hyrum's Law", O'Reilly, URL: `https://abseil.io/resources/swe-book/html/ch01.html`; N. Harrand, A. Benelallam, C. Soto-Valero, F. Bettega, O. Barais & B. Baudry (2021), *API Beauty is in the eye of the Clients: 2.2 Million Maven Dependencies reveal the Spectrum of Client-API Usages*, *Journal of Systems and Software*, Vol. 184, 111134, DOI: `10.1016/j.jss.2021.111134` (preprint `https://arxiv.org/abs/1908.09757`)
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-在软件工程教科书的理想图景中，规格（*what*）与实现（*how*）应当被一道干净的铁幕隔开：先写出一份完全独立于实现细节的完美规格，冻结之后再交给实现者去编码。William Swartout 与 Robert Balzer 在 1982 年发表于 CACM 的这篇仅有三页、却振聋发聩的短文，直接戳破了这一完美二分的幻象。两位作者指出：**规格与实现之间的交织（intertwining）不是工程纪律松懈造成的偶然失误，而是软件开发本质上无法避免的结构性现象**。时隔近四十年，Google 工程团队总结的 **Hyrum's Law**（2020）与 Harrand 等人对 **220 万 Maven 依赖**的大规模实证研究（2021），进一步揭示了这种交织在存量软件演进中的残酷后果：一旦实现折衷与偶然行为泄漏到外部接口并被下游生态依赖，就会固化为事实上的隐式契约。阅读本文可以明确回答四个问题：为什么实现过程会不可避免地反向改写规格（技术局限与实现启发两条路径）；包裹分拣路由器（package router）与栈数据结构如何展现物理与实现约束向规格的倒灌；Hyrum's Law 及其哈希遍历序例、220 万 Maven 依赖实证揭示了存量演进的何种困境；以及在存量逆向建模中应如何裁决“已外泄的历史实现折衷”。
+In the textbook ideal of software engineering, specification (*what*) and implementation (*how*) sit behind an airtight wall: produce a spotless, implementation-independent specification, freeze it, and hand it over to implementers. William Swartout and Robert Balzer's iconic three-page CACM article (1982) punctured that illusion. They argue that **the intertwining of specification and implementation is not an accidental lapse in engineering discipline, but an inherent structural property of software development**. Nearly four decades later, Google's **Hyrum's Law** (2020) and Harrand et al.'s empirical study of **2.2 million Maven dependencies** (2021) demonstrated the harsh ecosystem-scale consequence of this intertwining: once implementation compromises and incidental behaviors leak across an external interface and accumulate downstream dependents, they harden into de facto implicit contracts. These notes answer four questions: why implementation inevitably feeds back into and rewrites specification (via technical limitations and implementation-inspired augmentations); how the package router and bounded stack exemplify physical and implementation constraints flowing upward into specification; what Hyrum's Law (with its hash-ordering example) and the 2.2M Maven study reveal about legacy evolution; and how legacy reverse modeling should adjudicate already-leaked historical compromises.
 
-## 一、反驳瀑布幻象：为何规格无法在实现之前独立闭合
+## 1. Refuting the Waterfall Illusion: Why Specifications Cannot Close Before Implementation
 
-Swartout 与 Balzer 开篇直指传统开发范式的核心预设——“规格必须只描述做什么，完全不涉及怎么做，并且在实现开始之前就彻底定稿”。作者认为，这一预设在真实非平凡系统的开发中根本站不住脚：每个软件规格本身都只是某个抽象层次上的描述，相对于更高层的用户意图而言它已经是“实现”，而进入下一层具体实现时，实现过程又会不可避免地反向冲击和重塑上层规格。
+Swartout and Balzer challenge the classical premise that a specification must state *what* without touching *how* and be finalized before implementation starts. In any non-trivial system, every specification is merely a description at one level of abstraction: relative to higher-level user intent it is already an *implementation*, and when refined into lower-level realization, the implementation process inevitably feeds back to reshape the upper specification.
 
-作者将**实现反向改变规格**的根源归纳为两大不可消除的驱动力：
+The authors identify two ineradicable forces by which **implementation changes specification**:
 
-### 1. 实现技术与资源的局限反向迫使规格修改（Limitations of Implementation Technology）
-抽象规格往往假设理想化的无限资源、零延迟或完美环境；但只要开始落到真实硬件、数据结构或物理装置上，技术边界就会立刻强迫规格修改外部可观察行为：
-- **抽象数据结构例（有限栈）**：高层规格把栈定义为可以无限压入的抽象数据类型；一旦出于目标架构或性能约束决定采用**定长数组**实现，栈的深度就多了一个硬上限，并且不得不补充定义“满栈压入时究竟报错、截断还是触发特定异常”——一条纯粹的实现选型直接改写了外部可见契约。
-- **物理与实时约束例（包裹分拣路由器，Package Router）**：作者在文中提出了后来名扬需求工程界的**包裹分拣路由器**案例（并在 USC/ISI 的 Gist 操作规格语言中深入建模）。该系统通过一套由重力驱动的二叉树形管道、二位切换开关（two-position switches）、源站条码读取装置与底部目标收集箱（bins）分拣包裹。理想规格只要求“把每个包裹准确送入其条码对应的目标箱”；然而一旦考虑真实物理装置与控制实现，就会发现开关**无法在包裹正通过它时切换**、管道内包裹因重力滑动可能发生追尾聚堆（bunching）、传感器位置与采样延迟有限。结果，原始的“100% 准确投递”规格根本无法直接实现，只能反向修改规格——例如允许在包裹间距过近无法安全切开关时将其导向特定错分箱（misrouted bin）或施加源站放行间隔约束。
+### 1. Limitations of Implementation Technology Force Specification Revisions
+Abstract specifications routinely presume idealized unbounded resources, zero latency, or frictionless environments. As soon as realization meets real hardware, data structures, or physical machinery, technological bounds force changes to externally observable behavior:
+- **Abstract data type example (bounded stack)**: a high-level specification defines an unbounded stack. Once target architecture or performance constraints dictate a **fixed-size array** implementation, stack depth acquires a hard upper bound, and the specification must now define what happens on push-when-full (error, truncation, or exception)—a pure implementation decision rewriting the external contract.
+- **Physical and real-time constraints (the Package Router)**: Swartout and Balzer introduce the now-famous **package router** example (modeled in USC/ISI's Gist operational specification language). Packages slide by gravity down a binary tree of pipes fitted with two-position switches, a barcode reader at the source, and destination bins at the bottom. The ideal specification simply demands routing every package to its barcode's target bin. Confronting physical hardware immediately reveals that switches **cannot flip while a package is passing through them**, sliding packages can catch up and **bunch** in pipes, and sensor placement and sampling latencies are finite. Consequently, the original "100% accurate delivery" specification is unrealizable and must be amended—for example, permitting packages spaced too closely for safe switching to be routed to a designated misrouted bin, or imposing source release-spacing constraints.
 
-### 2. 实现选择主动启发规格增强（Implementation Choices Suggesting Augmentations）
-反方向的交织同样普遍：在实现过程中复用既有组件、算法或库时，往往会以极低成本带来原规格未曾想到、却对用户极具价值的新能力，从而促使团队把这些实现红利写回规格。例如，为了实现简单的文本查找功能而选用了某个现成的模式匹配例程，该例程顺带支持通配符（wildcards）匹配；与其刻意阉割该能力，团队往往会顺势修改规格、把通配符搜索纳入正式功能。
+### 2. Implementation Choices Suggest Specification Augmentations
+Intertwining works in the opposite direction as well: reusing an existing library, algorithm, or component during implementation frequently provides valuable capabilities never envisioned in the original specification at near-zero extra cost. For instance, adopting an existing pattern-matching routine to implement simple text search brings wildcard matching along for free; rather than artificially disabling it, teams revise the specification to adopt wildcard search as an official feature.
 
-由此，Swartout 与 Balzer 得出核心结论：**规格与实现不是先后接力的孤立阶段，而是持续协同演化（co-evolving）的双螺旋过程**。忽视这种必然交织，只会让规格文档迅速沦为与真实系统脱节的废纸，或者在架构演进时对历史折衷的来龙去脉一无所知。
+Swartout and Balzer conclude that **specification and implementation are not sequential isolated phases, but a co-evolving double helix**. Denying this intertwining causes specifications to drift rapidly into obsolete paperwork and leaves future maintainers blind to why historical compromises exist.
 
-## 二、四十年后的生态回响：Hyrum's Law 与存量隐式契约
+## 2. Ecosystem Echoes Four Decades Later: Hyrum's Law and Implicit Legacy Contracts
 
-Swartout 与 Balzer 从**单系统开发内部**揭示了“实现如何倒灌进规格”；而当一个系统进入长期维护并拥有大量下游用户时，这种交织会在整个生态层面被无限放大。
+While Swartout and Balzer analyzed how implementation leaks back into specification inside a *single system's development*, long-lived software with large downstream ecosystems amplifies this intertwining dramatically.
 
-### 1. Hyrum's Law（Winters, Manshreck & Wright, 2020）
-在《*Software Engineering at Google*》第一章“What Is Software Engineering?”中，作者将 Hyrum Wright 总结的规律奉为软件随时间演进的“热力学熵增定律”：
+### 1. Hyrum's Law (Winters, Manshreck & Wright, 2020)
+In Chapter 1 ("What Is Software Engineering?") of *Software Engineering at Google*, the authors elevate Hyrum Wright's observation to a law of software entropy:
 
-> **“只要一个 API 拥有足够多的用户，你在契约里承诺了什么并不重要：你的系统的所有可观察行为都会被某个人所依赖。”**
-> *(With a sufficient number of users of an API, it does not matter what you promise in the contract: all observable behaviors of your system will be depended on by somebody.)*
+> **"With a sufficient number of users of an API, it does not matter what you promise in the contract: all observable behaviors of your system will be depended on by somebody."**
 
-书中最具启发性的例子是**哈希表遍历序（Hash Ordering）**：
+The book's signature example is **hash table iteration order**:
 
-- 几乎所有编程语言文档都明确声明，哈希集合（如 `{"apple", "banana", "carrot", "durian", "eggplant"}`）的迭代顺序是**未定义的（undefined）**，用户不应依赖它。
-- 但只要某版实现出于确定性哈希算法碰巧每次都按同一顺序输出，下游客户端（乃至经由 RPC 序列化暴露给更远端调用方的代码）就必然会悄悄写出依赖该输出顺序的逻辑或快照测试。
-- 后来当维护者出于**防御哈希碰撞攻击（hash flooding）**或**升级更高效哈希容器**的合理理由更改遍历序时，这些从未被契约承诺过的“实现副产品”便会引发大面积下游故障。
-- 更讽刺的是，书中还提到一个极端案例：为了防止下游依赖固定顺序，某些语言故意在每次运行时**随机化哈希遍历序**——结果居然又有用户把哈希遍历序当成了廉价随机数生成器来依赖，连“去掉随机性”都会破坏他们！
+- Nearly every language reference explicitly declares that iterating over a hash set (e.g., `{"apple", "banana", "carrot", "durian", "eggplant"}`) has **undefined** order and must not be relied upon.
+- Yet as soon as a deterministic hash implementation consistently emits elements in the same order, downstream clients—and even remote callers consuming serialized RPC payloads—silently build business logic or snapshot tests depending on that exact sequence.
+- Later, when maintainers legitimately alter iteration order to **mitigate hash-flooding DoS attacks** or **adopt a faster hash table**, these unpromised "implementation byproducts" break downstream consumers at scale.
+- Ironically, the book notes an extreme corollary: when certain languages deliberately **randomized hash iteration order** per run to prevent order dependence, some users began relying on hash iteration as a cheap random number generator—so even removing randomness broke them!
 
-正如书中所言，Hyrum's Law 像熵一样无法根除，只能正视、权衡与管控：每当实现层的偶然行为暴露到了外部界面，维护者就必须在“改动带来的收益（安全、效率、长期可维护性）”与“打破下游隐式依赖的代价”之间做显式工程权衡。
+Like entropy, Hyrum's Law cannot be abolished; it must be recognized, weighed, and managed. Whenever an accidental implementation artifact becomes externally observable, maintainers face an explicit trade-off between the benefits of changing it (security, performance, maintainability) and the cost of breaking implicit downstream dependencies.
 
-### 2. 大规模生态实证：220 万 Maven 依赖上的使用光谱（Harrand et al., 2021）
-围绕 Hyrum's Law 曾存在一个表面悖论：工业界感叹“一切公开行为都会被依赖”，但不少早期学术研究却指出“多数 API 中真正被用到的特性只占极小比例”。Nicolas Harrand 等人在 *Journal of Systems and Software*（2021）发表的论文《*API Beauty is in the eye of the Clients*》中，对 **Maven Central 生态中 94 个最流行 Java 库及其 829,410 个客户端制品（总计约 220 万条依赖关系）** 进行了全量实证分析，一举消解了这个悖论——**两种现象同时成立**：
+### 2. Large-Scale Empirical Evidence: 2.2 Million Maven Dependencies (Harrand et al., 2021)
+A seeming paradox existed around Hyrum's Law: practitioners insisted every public behavior gets depended on, whereas earlier academic studies reported that most clients use only a tiny fraction of an API. In *API Beauty is in the eye of the Clients* (*JSS*, 2021), Nicolas Harrand et al. analyzed **94 of the most popular Java libraries on Maven Central across 829,410 client artifacts (~2.2 million dependency links)** and resolved the paradox—**both observations hold simultaneously**:
 
-1. **长尾覆盖验证 Hyrum's Law**：只要客户端数量足够庞大，一个库几乎全部公开的 API 类型最终都会至少被某个客户端用上一次，说明“没人用所以随便改”在大规模存量生态中几乎总是不成立的；
-2. **高度集中的核心子集**：与此同时，几乎每一个库都存在一个极小的**核心 API 类型集合**，被绝大多数客户端共同依赖。
+1. **Long-tail coverage confirms Hyrum's Law**: once client counts grow large enough, nearly every public API type in a library is eventually used by at least one client, disproving the assumption that obscure public behaviors are safe to change freely in large ecosystems.
+2. **Highly concentrated core subset**: at the same time, almost every library has a tiny **core subset of API types** shared by the vast majority of clients.
 
-这项实证给 API 与规格设计者留下两条硬教训：维护者可以借核心子集精准聚焦测试与文档投入；而设计者必须严格收紧公开表面积——**只把那些你真正愿意长期背书和维护的行为暴露为可观察界面**。
+For API and specification designers, this yields two hard rules: focus documentation and testing disproportionately on the core subset, and keep the externally observable surface area ruthlessly minimal—**expose only behaviors you are genuinely willing to stand behind long-term**.
 
-## 三、对软件设计规格与存量逆向建模的方法论启示
+## 3. Methodological Implications for Specification Design and Legacy Reverse Modeling
 
-把 Swartout–Balzer（1982）与 Hyrum's Law（2020/2021）放在整组“抽象与实现偏差”文献的终点来读，能够看清存量逆向建模里最隐蔽、最危险的**“暧昧地带”**：
+Reading Swartout–Balzer (1982) and Hyrum's Law (2020/2021) at the culmination of the *abstraction and implementation bias* literature illuminates the subtlest and riskiest **gray zone** in legacy reverse modeling:
 
-- 如果一条实现折衷从未暴露在外部接口（停留在 WRSPM 的 $s_h$ 内部，或无法被 Trace Quotient / 可见上下文穿透），它就是纯粹的实现细节，直接拦在规格门外即可。
-- **但如果一条起源于历史技术局限或偶然实现的规则（如定长上限、特定排序习惯、错误文案格式、非标准的兼容容错）已经泄漏到外部可观察界面**，并可能已被下游隐式依赖，那么它既不能被当作“纯内部噪音”擅自删掉（那会默默破坏兼容），也不能被擅自供奉为“永恒本质不变量”（那会永久锁死重构演进）！
+- If an implementation compromise remains invisible outside the interface (inside WRSPM's $s_h$, undetectable by Trace Quotient or visible contexts), it is purely an internal implementation detail and stays out of the specification.
+- **If, however, a behavior born of historical technical limits or accidental implementation choices (fixed capacity caps, specific iteration orders, error-string formats, quirky legacy tolerances) has already leaked onto the externally observable interface** and may have downstream dependents, it can neither be silently deleted as "mere noise" (risking silent compatibility breakage) nor blindly enshrined as an "eternal essential invariant" (permanently freezing architecture evolution).
 
-由此引出存量逆向建模的最后一道**交织裁决闸门（Intertwining & Legacy Lock-in Test）**：
+This yields the final **Intertwining & Legacy Lock-In Gate** for legacy reverse modeling:
 
-1. **辨认“本质契约”与“外泄历史折衷”**：结合 WHY 链溯源，标出那些虽外部可观察、但起因实为历史技术上限或偶然实现副产品的行为。
-2. **禁止擅自替决策者二选一**：对于已外泄的历史折衷，“今天它究竟是已被下游锁死、必须继续履约的事实契约，还是我们愿意承担迁移代价、在重构时主动打破并放宽的历史包袱？”——这是一个**产品、兼容与演进成本的价值裁决问题**，在纯代码与纯逻辑层面并不存在唯一客观答案。
-3. **以显式解释变体（替代方案）保留歧义直至人工消解**：在规格建模中，遇到此类“规格与实现交织形成的暧昧规则”时，正确的工程动作不是把两种立场压平成单一结论，而是**显式并列写出候选解释**（例如 `legacy_compat`：保留既有历史折衷以兼容既有下游 vs. `clean_contract`：仅守本质业务契约、将历史折衷降级为实现自由），把是否要继续为这段历史实现买单的拍板权明确交给人。
+1. **Distinguish Essential Contracts from Leaked Historical Compromises**: combine WHY-chain goal tracing to flag externally observable rules whose origin is actually a historical technical limit or accidental implementation artifact.
+2. **Never Decide Compatibility vs. Cleanup Unilaterally**: for a leaked historical compromise, the question "is this now a de facto contract we must preserve for downstream compatibility, or historical baggage whose migration cost we will pay to relax?" is a **product, compatibility, and evolution-cost value decision** with no unique objective answer in code or logic alone.
+3. **Preserve Vagueness Explicitly via Candidate Precisifications Until Human Resolution**: when reverse modeling surfaces such a candidate legacy invariant born from specification–implementation intertwining, do not flatten both stances into a single arbitrary choice. Represent the two candidate **precisifications** explicitly side by side (e.g., `legacy_compat` preserving the leaked historical behavior vs. `clean_contract` enforcing only the essential domain contract and demoting the historical artifact to implementer freedom), handing the explicit resolution decision to the human stakeholder.

@@ -1,11 +1,13 @@
 # SSoT 参考文献库
 
+[English](../literature/README.md) · **简体中文**
+
 本目录收录 SSoT 设计与存量系统逆向建模所参考的一手工程博客、学术论文与访谈资料，按主题划分为 7 个子目录；所有配图与矢量图统一归档在 [assets/](../literature/assets/) 下（按文章 slug 分目录）。
 
 - **全文转载**：原出处采用 CC BY / CC BY-NC-ND 等开放许可，原文正文未作改动，仅转为 Markdown 格式。
 - **中文精读整理**：原出处为版权保留或分散系列文章，对照原文提炼核心定义、形式化机制、反例与工程启示。
 
-与 SSoT 具体规则和设计取舍的逐条出处对照，见 [skills/ssot/references/sources.md](../skills/ssot/references/sources.md)。
+与 SSoT 具体规则和设计取舍的逐条出处对照，见 [skills-zh/ssot/references/sources.md](../skills-zh/ssot/references/sources.md)。
 
 ## 目录总览
 

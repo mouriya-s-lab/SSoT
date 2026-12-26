@@ -1,62 +1,62 @@
-# 重访 COM：工具辅助的架构框架形式化建模与反例驱动化简
+# COM Revisited: Tool-Assisted Modelling of an Architectural Framework
 
-> 作者：Daniel Jackson & Kevin J. Sullivan
-> 出处：*Proceedings of the 8th ACM SIGSOFT International Symposium on Foundations of Software Engineering (FSE-8)*, pp. 149–158, 2000, DOI: 10.1145/355045.355065（全文依据 MIT Software Design Group 公开的 FSE-8 原始论文 PDF）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Daniel Jackson & Kevin J. Sullivan
+> Source: *Proceedings of the 8th ACM SIGSOFT International Symposium on Foundations of Software Engineering (FSE-8)*, pp. 149–158, 2000, DOI: 10.1145/355045.355065 (based on the original FSE-8 PDF published by MIT Software Design Group)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-本文精读整理自麻省理工学院 Daniel Jackson 与弗吉尼亚大学 Kevin J. Sullivan 发表于 FSE-8 的经典案例研究论文。文章接续 Sullivan、Marchukov 与 Socha（IEEE TSE 1999）先前用 Z 语言手工建模并揭示微软组件对象模型（COM）内部冲突的研究，将那份既有的 Z 规格转译为轻量级关系建模语言 **Alloy**，并借助全自动约束求解器 **Alloy Analyzer（AA）** 重新剖析 COM 的接口查询（`QueryInterface`）与对象聚合（Aggregation）机制。这篇论文尖锐回答了事后架构建模中的四个关键问题：为什么“手写形式规格却不配自动分析工具”本身会引入一类隐蔽的新错误（公式偏离设计意图）；如何把“声明式抽象”与“自动可执行分析”统一起来；如何通过小作用域内的正例生成（sanity check）与反例搜索，在交互式循环中把一份晦涩冗长的既有架构模型化简一半、同时精准发现每一步改写引发的细微语义偏移；以及有界求解器在多大的状态空间与硬件开销下就足以击穿绝大多数建模错误。
+This reading note synthesizes the classic FSE-8 case study by Daniel Jackson (MIT) and Kevin J. Sullivan (University of Virginia). Building on Sullivan, Marchukov & Socha's (IEEE TSE 1999) manual Z modeling that uncovered internal architectural conflicts in Microsoft's Component Object Model (COM), the authors translate that existing Z specification into the lightweight relational modeling language **Alloy** and re-examine COM's interface negotiation (`QueryInterface`) and object aggregation mechanisms using the fully automated constraint solver **Alloy Analyzer (AA)**. The paper directly answers four pointed questions in post-hoc architectural modeling: why writing formal specifications by hand without automated semantic analysis introduces a subtle class of errors (formulas silently diverging from designer intent); how declarative abstraction and automated executable analysis can coexist; how bounded positive instance generation (sanity checks) and counterexample search enable an interactive loop that cuts an existing architectural model in half while catching subtle semantic shifts at every rewrite step; and how small a solver scope and hardware budget suffice to expose virtually all modeling bugs.
 
-## 一、存量架构背景与核心范围裁剪
+## 1. Legacy Architectural Context and Core Scope Trimming
 
-微软的 **COM（Component Object Model）** 是大规模部署的工业组件基础设施，旨在解决 C++ 等语言级组件模型的三大痛点：
+Microsoft's **COM (Component Object Model)** is a widely deployed industrial component infrastructure engineered to solve three limitations of language-level component models such as C++:
 
-1. **二进制级跨编译器互操作**：通过统一的二进制调用约定屏蔽不同源语言与编译器的差异；
-2. **版本演进与动态接口协商（Interface Negotiation）**：规定每个接口类型一旦发布，其语法与语义永久固定（升级需引入新接口如 `IPersist2`）；每个接口都必须支持 `IUnknown` 的 `QueryInterface`（简称 `QI`）方法，客户端通过传入接口标识符（`IID`）向组件动态查询所需接口，不支持时得以优雅降级；
-3. **深层嵌套下的零转发聚合（Aggregation）**：当外层组件需要直接暴露内层子组件已实现的接口时，传统委托转发会带来高昂运行期开销。COM 因此引入聚合机制，允许外层组件把内层接口直接递给客户端；但为了维持对外身份一致，内层组件除一个特殊的非委托接口 `first`（供外层自身查询用）之外，其余所有接口收到 `QI` 请求时都必须委托给外层组件处理。
+1. **Cross-compiler binary interoperability**: Standardizing a binary calling convention across source languages and compilers;
+2. **Versioning and dynamic interface negotiation**: Fixing each published interface's syntax and semantics permanently (upgrades introduce new interfaces such as `IPersist2`); every interface must support `IUnknown`'s `QueryInterface` (`QI`), allowing clients to query a component dynamically by interface identifier (`IID`) and degrade gracefully when an interface is absent;
+3. **Zero-forwarding aggregation under deep nesting**: When an outer component wishes to expose interfaces already implemented by an inner subcomponent, naive delegation forwarding incurs prohibitive runtime overhead. COM therefore introduces **aggregation**, letting the outer component hand out inner interfaces directly to clients; to preserve unified external identity, every inner interface except one special non-delegating interface `first` (reserved for the outer component's own queries) must delegate incoming `QI` calls to the outer component.
 
-正是“接口协商公理”与“聚合委托机制”的交互潜藏着深层架构矛盾。Sullivan 等人在 1999 年的前作中已用 Z 证明：如果允许外层隐藏内层组件的某些接口（COM 设计与工业实践的常规需求），那么被聚合的内层组件就不可能是一等公民意义上的合法 COM 组件——它的普通接口被迫违背标准 COM 规则。
+A deep architectural tension lurks in the interaction between COM's interface-negotiation axioms and aggregation delegation. Sullivan et al. (1999) had already proved in Z that if an outer component hides any interface of an inner component (a routine industrial requirement in COM), the aggregated inner component cannot be a legitimate first-class COM component—its ordinary interfaces are forced to violate standard COM rules.
 
-在本次事后重塑中，作者实施了极为果断的**范围裁剪**：彻底抛弃 COM 的二进制虚函数表布局、引用计数内存管理、线程套间及具体接口方法签名，只把建模焦点锁定在最核心的结构法则——**组件（`Component`）、接口（`Interface`）与接口标识符（`IID`）之间的静态关系，以及 `QueryInterface` 等价公理与聚合标识规则**。
+In this post-hoc remodeling, Jackson and Sullivan perform ruthless **scope trimming**: they discard binary vtable layouts, reference-counted memory management, threading apartments, and concrete method signatures entirely, locking focus strictly onto the structural laws—**static relations among `Component`, `Interface`, and `IID`, together with `QueryInterface` equivalence axioms and aggregation identity rules**.
 
-## 二、核心洞见：无工具护航的形式化会制造“形式意图错误”
+## 2. Core Insight: Unchecked Formalization Breeds "Formal Intent Errors"
 
-论文开篇即抛出一条令所有形式化建模者警醒的判断：**不借助形式建模去设计复杂架构框架极易出错；但如果不配自动化语义分析工具，手写形式化模型本身同样极易陷入另一类错误——形式语句在语法与类型上完全合法，却静默偏离了设计者的真实意图（formal statements fail to match the designer's intent）**。
+The paper opens with a sobering warning for every formalist: **designing complex architectural frameworks without formal modeling is error-prone; yet writing formal models by hand without automated semantic analysis tools is just as prone to a subtle failure mode—formal statements that are syntactically and type-wise valid yet silently fail to match the designer's intent**.
 
-作者坦承，在把既有 Z 模型转译进 Alloy 并逐步化简的过程中，他们一再被自己犯下的细微语义错误震惊，甚至得出如下极端务实的结论：“**对一份未经深度语义分析工具检验的形式模型，人应当只抱极低的信心**。”同时，这项研究打破了两项传统成见：
+The authors candidly admit that while translating the existing Z model into Alloy and simplifying it step by step, they were repeatedly startled by subtle semantic mistakes of their own making—leading to a starkly pragmatic verdict: **"one should have very little confidence in a formal model that has not been subjected to deep automated semantic analysis."** At the same time, the study dismantles two entrenched assumptions:
 
-- **抽象性与可执行性并不互斥**：过去人们常以为想让模型可执行就必须退回操作式伪代码子集；而 Alloy 允许建模者保留声明式、隐式的一阶关系逻辑，同时由 SAT 求解器自动生成满足谓词的合法配置实例或违背断言的反例。
-- **分析工具不仅用于“事后验定理”，更应塑造“模型本身”**：全自动工具把每次修改后的验证周期压到秒级，使建模变得像写程序一样可高频交互试错，让设计者敢于大胆重构、化简和质询既有规格。
+- **Abstraction and executability are not mutually exclusive**: Contrary to the belief that executability requires retreating to operational pseudocode, Alloy preserves declarative, implicit first-order relational logic while using a SAT solver to automatically synthesize valid configurations or counterexamples violating assertions.
+- **Analysis tools should shape the model itself, not merely check finished theorems**: Fully automated seconds-scale feedback turns modeling into an interactive, high-frequency edit-and-test loop, empowering designers to refactor, simplify, and interrogate existing specifications boldly.
 
-## 三、Alloy 建模结构与双轨查询闭环
+## 3. Alloy Model Structure and the Dual-Track Query Loop
 
-Alloy 融合了 UML 的导航表达式与 Z 的集合论语义，并将段落明确区分为四类：`inv`（世界不变式）、`def`（可消去的派生定义）、`assert`（待寻找反例的猜想定理）与 `cond`（待寻找合法实例的一致性条件）。
+Alloy combines UML-style navigation expressions with Z's set-theoretic semantics, separating paragraphs cleanly into four roles: `inv` (world invariants), `def` (eliminable derived definitions), `assert` (conjectured theorems checked for counterexamples), and `cond` (consistency conditions checked for valid instances).
 
-化简后的 COM 核心模型（图 1）仅用三个域 `Component`、`Interface`、`IID` 和少量基本关系（`interfaces`、`first`、`identity`、`iids`、`qi[Interface]`、`aggregates`）以及两个合法子集（`LegalComponent`、`LegalInterface`）便完整表达了全部规则：
+The simplified core COM model (Figure 1) captures all rules using just three domains (`Component`, `Interface`, `IID`), a handful of basic relations (`interfaces`, `first`, `identity`, `iids`, `qi[Interface]`, `aggregates`), and two legal subsets (`LegalComponent`, `LegalInterface`):
 
-- 通过 `def` 定义派生关系：`ciids`（组件所有接口的 IID 集合）、`eq`（共享相同 `identity` 接口的 COM 等价组件）、`iids_known`（在某接口上调用 `qi` 能成功的 IID 集合）、`reaches`（单次 `qi` 可到达的接口集合）；
-- 用显式不变式刻画组件基本属性（`ComponentProps`）、全局统一 `Unknown` 身份查询（`Identity`）、合法接口返回匹配 IID（`InterfaceLegality`）、合法组件仅含合法接口（`ComponentLegality`）、标准 COM 三大法则（`Reflexivity`、`Symmetry`、`Transitivity`，仅限定在 `LegalInterface` 上以容纳非标准内层组件）以及无环聚合与委托规则（`Aggregation`）。
+- Derived relations via `def`: `ciids` (all IIDs of a component's interfaces), `eq` (COM-equivalent components sharing an `identity` interface), `iids_known` (IIDs for which `qi` succeeds on an interface), and `reaches` (interfaces reachable in one `qi` call);
+- Explicit invariants: basic component structure (`ComponentProps`), globally uniform `Unknown` identity lookup (`Identity`), legal interfaces returning matching IIDs (`InterfaceLegality`), legal components containing only legal interfaces (`ComponentLegality`), the three standard COM laws (`Reflexivity`, `Symmetry`, `Transitivity`, scoped strictly to `LegalInterface` to accommodate non-standard inner components), and acyclic aggregation plus delegation (`Aggregation`).
 
-围绕这份模型，作者用 Alloy Analyzer 建立了**正例探索 + 反例证伪**的双轨交互闭环：
+Around this model, the authors establish a dual-track interactive loop of **positive instance exploration + counterexample falsification** in Alloy Analyzer:
 
-1. **有界作用域（Scope）的高效打击**：分析器在限定每个域最大原子数的作用域内穷举求解（例如在 233MHz Pentium II、192MB 内存机器上，scope 4 对应约 $10^{60}$ 级原始空间，scope 5 对应 $2^{195}$ 级空间）。尽管有界求解不是完备判定过程，但全研究约百余次交互分析中，**全部反例都在 scope ≤ 3 内被揪出（多数只需 scope 2），且耗时几乎都在 10 秒以内**；未发现反例的结论则被务实解读为“大概率成立（no and probably）”。
-2. **核验五大既有定理**：对 1999 年前作的 5 条核心定理在 scope 4 下全部未找到反例，确认了核心架构性质（`Theorem1`：合法组件的任意接口知晓组件全部 IID；`Theorem2`：无法隐藏合法内层组件的 IID；`Theorem3`：聚合导致内外组件身份合并而不可区分；`Theorem4a/4b`：任意接口共享即触发 IID 不可隐藏与身份合并，揭示问题根植于接口共享而非聚合写法本身）。
-3. **证伪“看似显然等价”的新规则（图 3）**：作者曾在前作中提议用一条更简单的单条规则 `NewRule`（合法组件的每个接口知晓组件全部 IID）取代传统的自反、对称、传递三条法则。但把 `NewRule -> Reflexivity` 交给分析器后，工具在 **scope 2（0 秒）**立刻吐出反例：由于 `NewRule` 只约束 `LegalComponent`，而旧法则约束所有 `LegalInterface`，当一个**非合法组件**同时包含一个合法接口和一个非合法接口时，`NewRule` 根本不触发，从而无法推出合法接口的自反性——且即便补上“所有接口合法则组件合法”也无法修复这一漏洞。
-4. **用 `cond` 生成合法实例反查欠约束（图 4、图 5）**：在建模早期，作者主动构造简单条件让工具生成合法配置（如两层嵌套聚合 `DoubleAggregation`、无聚合的接口共享 `SharingWithoutAggregation`、`first != identity` 等）。工具生成的 `DoubleAggregation` 合法实例立即带来意外发现：模型允许最外层组件 `C2` 与它聚合的 `C0` **共同聚合**第三个组件 `C1`——这正是肉眼阅读公式极易忽略的模型放行行为。
+1. **High leverage at tiny scopes**: The analyzer exhaustively searches configurations up to a maximum number of atoms per domain (on a 233 MHz Pentium II with 192 MB RAM, scope 4 represents ~$10^{60}$ raw configurations and scope 5 represents ~$2^{195}$). Although bounded solving is incomplete, across roughly a hundred interactive analyses in the study, **every single counterexample appeared at scope ≤ 3 (most at scope 2), almost always in under 10 seconds**; absence of a counterexample is pragmatically interpreted as "no, and probably valid."
+2. **Checking the five prior theorems**: Checking all five core theorems from the 1999 paper at scope 4 yielded no counterexamples, confirming the core architectural properties (`Theorem1`: every interface of a legal component knows all IIDs of that component; `Theorem2`: an outer component cannot hide IIDs of a legal inner component; `Theorem3`: aggregation merges outer and inner identities irreversibly; `Theorem4a/4b`: any interface sharing triggers IID non-hiding and identity merging, proving the root cause is interface sharing rather than aggregation per se).
+3. **Refuting an "obviously equivalent" simplified rule (Figure 3)**: The authors had previously proposed replacing `Reflexivity`, `Symmetry`, and `Transitivity` with a single simpler rule `NewRule` (every interface of a legal component knows all IIDs of that component). Asking AA to check `NewRule -> Reflexivity` produced a counterexample at **scope 2 in 0 seconds**: because `NewRule` quantifies over `LegalComponent` whereas the old laws quantify over `LegalInterface`, an **illegal component** containing one legal interface and one illegal interface never triggers `NewRule` and thus fails to imply reflexivity for the legal interface—and even adding "all interfaces legal implies component legal" fails to plug the hole.
+4. **Using `cond` instance generation to detect under-specification (Figures 4 and 5)**: Early in modeling, the authors ran simple consistency conditions (`DoubleAggregation`, `SharingWithoutAggregation`, `first != identity`) to inspect admitted configurations. Generating `DoubleAggregation` immediately surfaced an unexpected model-permitted case: the outermost component `C2` and its aggregated inner component `C0` could **both aggregate** a third component `C1`—a permissible configuration easily overlooked by reading formulas with human eyes.
 
-## 四、反例驱动的逐步化简：模型瘦身一半的全过程
+## 4. Counterexample-Driven Simplification: Cutting the Model in Half Safely
 
-论文第六节完整复盘了作者如何把附录中直接译自 Z 的原始模型（约原体积两倍）一步步安全瘦身，每一步都由求解器充当实时“等价性守护者”：
+Section 6 walks through how the authors shrank the literal Z translation (shown in the appendix, roughly twice as large) down to the minimal Figure 1 model, using the solver as a real-time equivalence guardian at every step:
 
-1. **抓出已发表 Z 论文的印刷/抄写错漏**：刚把 TSE 1999 期刊版 Z 模型转译进 Alloy，分析器就立刻揪出两处漏过人工校对的符号错误（例如把 `≠` 印成了 `=`），作者借此指出纯文本 ASCII 记法配合机检远比手工排版数学符号可靠。
-2. **删去冗余的 `InterfaceType` 暴露出隐含基数约束**：作者注意到接口类型似乎未出现在任何定理中，便直接删除之，结果核心定理瞬间失败。检视反例后才恍然大悟：原先关于 `InterfaceType` 的不变式暗中保证了“每个接口至少拥有一个 IID”；于是只需在声明中加上多重度 `+`（`iids: Interface -> IID+`），即可安全彻底删掉整个 `InterfaceType` 域。
-3. **探测 `IID_IUnknown` 究竟是“实现习惯”还是“逻辑必需”**：原 Z 论文散文把聚合不变式里的存在量词 `o` 称作 `IUnknown` 接口。作者将其写成断言一查，立刻证明原公理根本没推出这一关系；进而把 `IID_IUnknown` 从全局状态移入 `Identity` 局部存在量词。接着作者又试探能否把 `some Unknown` 放到 `all c` 内部（即允许每个组件有各自的 `Unknown` 标识）——相等性定理立刻崩塌，精准证伪了局部假设，证明**全局统一的 `Unknown` 标识是 COM 身份等价的必要前提**。
-4. **重写 `Transitivity` 揭穿自然语言注释的误导**：原 Z 模型的传递性公式非常繁琐，但其散文解释写得轻描淡写：“如果 `QI` 能带你从这里到那里，再从那里到别处，那就能从这里直接到别处。”作者随手改写成简洁的 `reaches` 传递闭包，再用双向蕴含 `Transitivity-Old <-> Transitivity-New` 一测，**正反两个方向全被证伪**！细看反例才发现，原散文掩盖了关键细微之处：原公式并不要求从 `a` 到达同一个具体接口 `c`，只要求用 `b` 查出 `c` 的那个 `iidC` 能在 `a` 上查出**某个**接口。改用 `j in i.reaches -> j.iids_known in i.iids_known` 后再次比对，工具又在 scope 3（图 6）指出新写法实际**严格强于**旧写法——因为旧写法受限于 `c: LegalInterfaces`，只约束返回合法接口的查询，而新写法连非合法目标接口也一并管住了。
+1. **Catching published typos in the Z paper**: Immediately upon translating the published IEEE TSE 1999 Z specification into Alloy, AA exposed two typographical errors that had survived human proofreading (such as `≠` misprinted as `=`), illustrating how plain-ASCII machine-checked notation outperforms manually typeset mathematics.
+2. **Deleting redundant `InterfaceType` exposes a hidden cardinality constraint**: Noticing that `InterfaceType` never appeared in any theorem, the authors deleted it—and core theorems immediately failed. Inspecting the counterexample revealed that the `InterfaceType` invariant had silently guaranteed "every interface has at least one IID." Adding the multiplicity `+` (`iids: Interface -> IID+`) allowed `InterfaceType` to be removed cleanly and safely.
+3. **Probing whether `IID_IUnknown` is implementation convention or logical necessity**: Prose in the Z paper referred to the existential `o` in the aggregation invariant as the `IUnknown` interface. Checking this as an assertion immediately showed the original axioms did not imply it; the authors moved `IID_IUnknown` from global state into a local existential inside `Identity`. When they next tested moving `some Unknown` *inside* `all c` (allowing each component its own `Unknown` identifier), the identity-equivalence theorems collapsed immediately—proving that a **globally shared `Unknown` identifier is logically necessary for COM identity equivalence**.
+4. **Rewriting `Transitivity` unmasks misleading prose comments**: The original Z transitivity formula was verbose, while its English commentary read breezily: "if `QI` can take you from here to there, and from there to elsewhere, it can take you directly from here to elsewhere." Rewriting it as a concise transitive closure on `reaches` and checking `Transitivity-Old <-> Transitivity-New` **refuted both directions**! The counterexample revealed what the prose had glossed over: the original formula did not require reaching the exact same interface `c` from `a`, only that querying `a` with the `iidC` used to reach `c` from `b` returns *some* interface. Switching to `j in i.reaches -> j.iids_known in i.iids_known` and re-checking at scope 3 (Figure 6) revealed that the new version was still **strictly stronger** than the old one—because the old formula constrained only queries returning `LegalInterfaces`, whereas the new one constrained illegal target interfaces as well.
 
-## 五、对事后逆向规范的方法论启示
+## 5. Methodological Takeaways for Post-Hoc Reverse Specification
 
-Jackson & Sullivan（2000）虽然是对已有 Z 规格和既有 COM 架构的重塑，但它直击事后逆向建模中最容易被忽视的认知盲区，贡献了四条极具实操价值的方法论原则：
+Although Jackson & Sullivan (2000) remodeled an existing Z specification and industrial architecture, it targets the most overlooked cognitive blind spot in post-hoc reverse modeling and establishes four actionable principles:
 
-1. **形式化本身不等于正确，必须防备“形式意图偏差”**：从存量架构、旧文档或既有代码抽象出形式规格后，哪怕通过了语法检查与类型检查，也完全可能因为量词作用域、合法子集边界或非局部合取交互而静默偏离真实架构意图；绝不可仅靠“多读几遍公式”建立信心。
-2. **正例生成（`cond`）与反例证伪（`assert`）必须成对成为写作期常态闭环**：不仅要检查“想守住的不变量有没有被击穿”，更要主动执行一批覆盖场景条件，**强制检视模型到底放行了哪些合法实例**（正如 `DoubleAggregation` 暴露的意外合法构型），以此揪出欠约束与散文自以为是写清楚了的隐蔽假设。
-3. **小作用域自动求解已足够捕获绝大多数结构语义错误**：不必动辄诉诸高成本的交互式定理证明；在 2–3 个组件/接口的极小作用域内做秒级交互求解，就足以在每次重构、合并或删除冗余概念时提供即时的语义回归护栏，把冗长晦涩的初稿安全压缩成最小化、直指本质的架构模型。
-4. **用等价性断言逐项核对“历史概念能否删掉”**：面对存量系统里大量看似有用实则可能冗余的概念（如 COM 的 `InterfaceType` 或全局常量 `IID_IUnknown`），最科学的剥离方式不是凭直觉硬删，而是“试删 → 跑核心定理 → 从反例里提炼出真正被依赖的最小约束（如 `IID+` 或全局量词位置）→ 留下最简骨架”。
+1. **Formalization is not correctness—guard actively against formal intent drift**: Even a syntax-checked, type-checked formal model abstracted from legacy architecture, docs, or code can silently diverge from real architectural intent via quantifier scoping, legal-subset boundaries, or non-local invariant interactions. Re-reading formulas by eye is never enough.
+2. **Pair positive instance generation (`cond`) with counterexample search (`assert`) during authoring**: Do not merely check whether desired invariants break; actively run scenario conditions to **inspect what configurations the model actually admits** (like `DoubleAggregation`), exposing under-specification and unstated assumptions concealed by optimistic prose.
+3. **Small-scope automated solving catches the vast majority of structural semantic errors**: Before reaching for costly interactive theorem proving, seconds-scale bounded solving at scopes of 2–3 components/interfaces provides an immediate semantic regression harness for refactoring, merging, and compressing bloated first drafts into minimal architectural cores.
+4. **Use equivalence assertions to test whether legacy concepts can be pruned**: Rather than pruning seemingly redundant legacy concepts (such as COM's `InterfaceType` or global `IID_IUnknown`) by intuition, follow the disciplined cycle: *tentatively delete → check core theorems → extract the minimal relied-upon constraint from the counterexample (e.g., `IID+` or global quantifier placement) → retain the leanest skeleton*.

@@ -1,85 +1,85 @@
-# 公钥协议的安全性分析：Dolev-Yao 主动对抗环境神谕与代数决策模型
+# On the Security of Public Key Protocols: The Dolev-Yao Active Adversary and Algebraic Decision Procedures
 
-> 作者：Danny Dolev, Andrew C. Yao
-> 出处：*IEEE Transactions on Information Theory*, Vol. IT-29, No. 2, pp. 198–208 (March 1983), DOI: `10.1109/TIT.1983.1056650`（初版发表于 *22nd IEEE FOCS*, 1981）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Danny Dolev, Andrew C. Yao
+> Source: *IEEE Transactions on Information Theory*, Vol. IT-29, No. 2, pp. 198–208 (March 1983), DOI: `10.1109/TIT.1983.1056650` (preliminary version in *22nd IEEE FOCS*, 1981)
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-本文精读 Danny Dolev 与 Andrew C. Yao（姚期智）于 1983 年发表在 *IEEE Transactions on Information Theory* 的奠基论文《On the Security of Public Key Protocols》。在此之前，密码协议的安全性分析大多停留在非正式论证，且主要防范“被动窃听者（passive eavesdropper）”。
+These notes summarize Danny Dolev and Andrew C. Yao's landmark 1983 *IEEE Transactions on Information Theory* paper *On the Security of Public Key Protocols*. Prior security-protocol analyses relied largely on informal arguments aimed mostly at a *passive eavesdropper*.
 
-Dolev 与 Yao 首次建立了符号化的形式分析模型——后世统称为 **Dolev-Yao 模型**——将复杂、庞大的不可信网络基础设施彻底坍缩为单一拥有绝对网络控制权的**主动破坏者（saboteur）**，同时将底层密码原语抽象为理想的黑盒代数算子。这篇论文具体回答了四个奠基性问题：
-- 即使底层的公钥加密算法在数学上完美不可破译，为什么仅靠协议消息流的结构漏洞就足以让主动攻击者骗取明文；
-- 如何用理想密码公理与主动破坏者把开放网络协议封闭为纯代数重写系统；
-- 两方级联协议（cascade protocols）与名字戳协议（name-stamp protocols）分别满足怎样的充要安全条件；
-- 为何这两类协议的安全性判定可以归约为形式语言问题，并在多项式时间内自动求解。
+Dolev and Yao introduced the first symbolic formal security model—known universally as the **Dolev-Yao model**—collapsing the entire untrusted network infrastructure into a single omnipotent **active adversary (saboteur)** while abstracting cryptographic primitives as ideal black-box algebraic operators. The paper answers four foundational questions:
+- Even if the underlying public-key cryptosystem is mathematically unbreakable, why can structural flaws in protocol message flows still let an active attacker extract plaintext?
+- How do ideal cryptographic axioms and an active saboteur close an open network protocol into a purely algebraic rewriting system?
+- What necessary and sufficient security conditions govern two-party *cascade protocols* and *name-stamp protocols*?
+- Why does security verification for both classes reduce to formal-language problems decidable in polynomial time?
 
-## 一、双面裁剪与环境封口：理想密码黑盒 + 主动破坏者神谕
+## 1. Dual Pruning and Environment Closure: Ideal Cryptography + Active Saboteur
 
-真实网络协议运行在由路由器、交换机、缓存、重传栈与被控主机组成的庞大基础设施上。为了把分析精准锁定在**协议消息交换逻辑本身**而非底层数论破译或网络栈细节，Dolev 与 Yao 执行了建模史上最经典的一次双面裁剪：
+Real network protocols run atop sprawling infrastructure—routers, switches, caches, retransmission stacks, and compromised hosts. To isolate **protocol message-exchange logic** from number-theoretic cryptanalysis and network-stack plumbing, Dolev and Yao perform one of modeling history's sharpest dual abstractions:
 
-### 1. 理想密码原语的自由代数抽象
+### 1. Free-Algebra Abstraction of Ideal Cryptographic Primitives
 
-论文剥离了比特串、概率分布与数论困难假设，将每位用户 $X$ 的公钥加密函数 $E_X$ 与私钥解密函数 $D_X$ 抽象为抽象消息空间上的符号算子，服从三条理想公理：
-- **互逆抵消**：对任意消息 $M$，恒有 $D_X(E_X(M)) = M$ 与 $E_X(D_X(M)) = M$；
-- **公钥公开、私钥独享**：系统内任意用户（包括破坏者）均可对已知文本施加任意用户 $X$ 的公钥加密 $E_X$，但唯有 $X$ 本人能施加私钥解密 $D_X$；
-- **完美不可破译**：缺少 $D_X$ 时，密文 $E_X(M)$ 不泄露任何关于明文 $M$ 的信息；破坏者只能对已掌握的符号项施加有限次合法算子组合与抵消，绝无法凭空破译密文。
+Stripping away bitstrings, probability distributions, and computational hardness assumptions, each user $X$'s public encryption $E_X$ and private decryption $D_X$ are modeled as symbolic operators on an abstract message space obeying three ideal axioms:
+- **Exact cancellation**: for every message $M$, $D_X(E_X(M)) = M$ and $E_X(D_X(M)) = M$;
+- **Public encryption, exclusive decryption**: any participant (including the saboteur) may apply any user $X$'s public encryption $E_X$ to known terms, but only $X$ can apply private decryption $D_X$;
+- **Perfect secrecy**: without $D_X$, ciphertext $E_X(M)$ leaks zero information about $M$; the saboteur can only apply finite legal operator compositions and cancellations to terms already obtained, never breaking encryption.
 
-### 2. 将整个不可信网络坍缩为单一“主动破坏者（Saboteur）”
+### 2. Collapsing the Entire Untrusted Network into One Active Saboteur
 
-论文彻底抛弃了“只在线路上监听的被动窃听者”，假设整个外部网络完全由一名无所不能的**主动破坏者（saboteur，记作 $Z$）**掌控——换言之，“攻击者就是通信媒介本身”。破坏者既是系统中的合法用户（持有自己的密钥对 $E_Z, D_Z$），又掌握完整的网络操控权：
+Abandoning the passive eavesdropper model, the paper assumes the entire external network is controlled by a single omnipotent **active saboteur** (denoted $Z$)—"the adversary *is* the network". The saboteur is simultaneously a legitimate participant (holding its own key pair $E_Z, D_Z$) with full network control:
 
-- **全面窃听**：截获网络上传输的每一条消息；
-- **拦截丢弃**：阻止任意消息送达原定接收者；
-- **篡改合成与冒充**：利用已截获的消息、所有人公开的 $E_X$ 以及自己的 $D_Z$，构造全新消息并冒充任意合法用户发送；
-- **跨会话交错**：以任意用户身份主动向诚实方发起新会话，把截获的密文（或重新封装后的密文）送入诚实节点，诱导对方按协议规则执行私钥解密 $D_Y$ 并回传结果。
+- **Universal eavesdropping**: intercepts every message sent over the network;
+- **Interception and dropping**: blocks any message from reaching its intended recipient;
+- **Fabrication and impersonation**: constructs new messages using intercepted terms, every user's public $E_X$, and its own $D_Z$, and sends them impersonating any user;
+- **Cross-session interleaving**: initiates fresh sessions with honest principals under any identity, feeding intercepted (or re-wrapped) ciphertexts to honest nodes to trick them into applying $D_Y$ and returning the result.
 
-至此，整个不可信外围基础设施被极简地封闭为**单一最坏情况的非确定对抗神谕**。安全性定义也因此严格化为纯粹的代数推导不可达性：若破坏者在穷尽所有允许的截获、合成与跨会话诱导后，仍无法推导出诚实发送者 $X$ 与接收者 $Y$ 交换的秘密明文 $M$（即无法将拦截和诱骗得到的符号串约简为裸明文 $M$），则称该协议是**安全的（secure）**。
+The entire untrusted periphery thus collapses into **one worst-case nondeterministic adversarial participant**. Security becomes purely algebraic unreachability: a protocol is **secure** iff, after any finite sequence of interceptions, syntheses, and cross-session interactions, the saboteur cannot derive the secret plaintext $M$ exchanged between honest sender $X$ and receiver $Y$ (cannot reduce any derived symbolic word to bare $M$).
 
-## 二、反直觉漏洞解剖：把诚实参与者变成“免费解密神谕”
+## 2. Counterintuitive Vulnerability: Turning Honest Principals into Free Decryption Oracles
 
-Dolev 与 Yao 通过极简的两方无状态“乒乓（ping-pong）”协议反例，揭示了非正式安全直觉的致命盲区：即便加密原语绝对安全，糟糕的消息流设计也会让诚实方沦为替攻击者剥离加密层的解密机。
+Using minimal stateless two-party "ping-pong" protocols, Dolev and Yao expose a fatal blind spot of informal security intuition: even with unbreakable cryptography, flawed message flows turn honest participants into free decryption services for the attacker.
 
-考虑一个看似严密的两方公钥传输协议：发送者 $X$ 使用接收者 $Y$ 的公钥（或双方嵌套公钥如 $E_Y(E_X(M))$）加密秘密 $M$ 发送给 $Y$；无状态的诚实节点 $Y$ 收到发给自己的请求后，按照固定协议步骤施以自己的私钥解密 $D_Y$，再按约定变换回复。
+Consider a seemingly tight public-key transfer protocol: sender $X$ encrypts secret $M$ under receiver $Y$'s public key (or nested keys such as $E_Y(E_X(M))$) and sends it to $Y$; stateless honest node $Y$ receives a request addressed to itself, applies its private key $D_Y$ per protocol rules, and returns the transformed reply.
 
-主动破坏者 $Z$ 尽管没有 $D_Y$，却可以展开如下结构性攻击：
-1. **截获**：$Z$ 在线路上截获 $X$ 发往 $Y$ 的密文（包含被 $E_Y$ 保护的载荷）；
-2. **重定向与冒充**：$Z$ 冒充合法发起者身份（或以自己 $Z$ 的名义）向 $Y$ 发起一次新会话，把截获的密文（必要时套上外层公开算子）投喂给 $Y$；
-3. **借刀解密**：无状态的 $Y$ 无法区分这条消息是来自真实原会话还是被 $Z$ 重定向的反射请求，依协议忠实执行 $D_Y$ 脱去外层保护，并把结果发回给冒充的对手 $Z$；
-4. **还原明文**：如果回复结果未再施加 $Z$ 无法解开的加密屏障（或仅用 $Z$ 的公钥 $E_Z$ 加密），$Z$ 只需用自己的 $D_Z$ 即可直接剥出裸明文 $M$！
+Without ever possessing $D_Y$, active saboteur $Z$ executes a structural attack:
+1. **Intercept**: $Z$ captures the ciphertext sent from $X$ to $Y$ (carrying a payload protected by $E_Y$);
+2. **Redirect and impersonate**: $Z$ starts a new session with $Y$ under its own name $Z$ (or impersonating an initiator), feeding the intercepted ciphertext (re-wrapped with public operators if needed) to $Y$;
+3. **Exploit honest decryption**: stateless $Y$ cannot distinguish the redirected reflection from a genuine request, faithfully applies $D_Y$ to strip the outer layer, and sends the result back to $Z$;
+4. **Recover plaintext**: if the reply lacks an encryption layer $Z$ cannot strip (or is encrypted only under $E_Z$), $Z$ applies its own $D_Z$ to read bare plaintext $M$.
 
-这一反例奠定了现代安全协议分析的铁律：密码算法强度绝不等于协议安全，协议必须防范主动对手借诚实方之手跨会话重组与剥壳。
+This counterexample established an enduring rule of security protocol design: cryptographic primitive strength never implies protocol security—protocols must resist cross-session reassembly and oracle decryption by an active adversary.
 
-## 三、两类核心协议模型、安全充要条件与多项式判定算法
+## 3. Two Core Protocol Models, Necessary & Sufficient Conditions, and Polynomial Decision Algorithms
 
-为了让协议安全性成为可机械判定的数学问题，Dolev 与 Yao 系统化了两类无状态两方协议模型（Model 1 与 Model 2），将攻防博弈转化为代数重写与形式语言问题：
+To make protocol security mechanically decidable, Dolev and Yao formalize two stateless two-party protocol families (Model 1 and Model 2), reducing adversarial games to algebraic rewriting and formal languages:
 
-| 协议模型 | 允许的消息算子 | 核心安全机制 / 判定结论 | 判定算法复杂度 |
+| Protocol Model | Permitted Message Operators | Core Security Characterization | Decision Complexity |
 |---|---|---|---|
-| **Model 1：级联协议（Cascade Protocols）** | 仅公钥加密 $E_X, E_Y$ 与私钥解密 $D_X, D_Y$ 的逐层叠加与互逆抵消 | **Theorem 1 等充要结构条件**：① 传输消息始终保留加密层；② 回复中绝不单独使用 $D_A$ 而不伴随 $E_A$ | 直接结构检验，低阶多项式时间 |
-| **Model 2：名字戳协议（Name-Stamp Protocols）** | 在 $E_X, D_X$ 基础上增加名字附加 $i_X$ 与名字核验剥离 $d_X$ | 将破坏者推导归约为上下文无关文法/正则语言与字符串重写，证明安全性**完全可判定** | 核心推导子问题 $O(n^3)$；一般名字戳协议完整判定（如 Theorem 5）上界 $O(n^8)$ |
+| **Model 1: Cascade Protocols** | Only layered public encryption $E_X, E_Y$ and private decryption $D_X, D_Y$ with inverse cancellation | **Theorem 1 necessary & sufficient structural conditions**: (1) every transmitted message retains an encryption layer; (2) no reply applies $D_A$ without also applying $E_A$ | Direct structural inspection; low-order polynomial time |
+| **Model 2: Name-Stamp Protocols** | Adds name-appending $i_X$ and name-checking/stripping $d_X$ on top of $E_X, D_X$ | Reduces saboteur derivation to context-free/regular languages and string rewriting; proves security is **fully decidable** | Core derivation subproblem $O(n^3)$; full name-stamp protocol decision (Theorem 5) bounded by $O(n^8)$ |
 
-### 1. Model 1：级联协议（Cascade Protocols）的两条充要条件
+### 1. Model 1: Two Necessary and Sufficient Conditions for Cascade Protocols
 
-在级联协议中，双方 $X$ 与 $Y$ 仅通过对消息逐层施加加密与解密算子来回交互，不附加任何可读身份名字。每次往返操作都可表为字母表 $\{E_X, D_X, E_Y, D_Y\}$ 上的算子字，并在抵消规则 $D_A E_A = E_A D_A = 1$ 下自由化简。
+In cascade protocols, $X$ and $Y$ interact purely by composing encryption and decryption operators without attaching readable identities. Every protocol step corresponds to a word over $\{E_X, D_X, E_Y, D_Y\}$ freely reduced under $D_A E_A = E_A D_A = 1$.
 
-在论文第 II 节中，Dolev 与 Yao 证明了判定两方级联协议安全性的精妙**充要条件**：一个两方级联协议在主动破坏者面前是安全的，**当且仅当**同时满足以下两条条件：
+In Section II, Dolev and Yao prove an elegant **necessary and sufficient condition**: a two-party cascade protocol is secure against an active saboteur **if and only if** both conditions hold:
 
-1. **条件 1（加密屏障永不归零）**：$X$ 与 $Y$ 之间传输的每一条化简后消息字，始终包含至少一层加密算子 $E_X$ 或 $E_Y$（防止明文裸露或退化为可被公开公钥直接抵消的纯签名层）；
-2. **条件 2（解必伴加，封堵解密神谕）**：每个参与者 $A \in \{X, Y\}$ 在生成任意回复消息时，**绝不出现施加了自己的私钥解密算子 $D_A$ 却不同时施加对应加密算子 $E_A$ 的情形**——从而彻底杜绝破坏者将 $A$ 当作无条件脱壳工具的可能。
+1. **Condition 1 (Non-vanishing encryption barrier)**: every reduced message word exchanged between $X$ and $Y$ always contains at least one encryption operator $E_X$ or $E_Y$ (preventing exposed plaintext or pure signatures cancellable by public keys);
+2. **Condition 2 (No unguarded decryption)**: neither participant $A \in \{X, Y\}$ ever generates a reply applying its private decryption $D_A$ without also applying an encryption operator $E_A$—blocking the saboteur from exploiting $A$ as an unconditional decryption oracle.
 
-凭借这两条纯代数结构判据，判断级联协议是否安全无需穷举无穷攻击轨迹，直接检查协议算子字的结构即可一锤定音。
+With these purely algebraic criteria, security is decided directly from the syntax of protocol operator words without enumerating infinite attack traces.
 
-### 2. Model 2：名字戳协议（Name-Stamp Protocols）与形式语言归约
+### 2. Model 2: Name-Stamp Protocols and Formal-Language Reduction
 
-现实协议常将参与者身份名称绑定在明文旁再行加密，以阻断冒充和跨会话反射。Model 2 为此引入两类**名字戳（name-stamp）**算子：
-- **$i_X$（附加名字戳）**：在当前文本末尾拼上用户标识 $X$；
-- **$d_X$（核验并剥离名字戳）**：检查文本末尾是否为 $X$，匹配则剥去 $X$ 继续执行，否则拒绝该消息。
+Practical protocols bind participant identities alongside payloads before encrypting to defeat impersonation and reflection. Model 2 introduces **name-stamp** operators:
+- **$i_X$ (append name stamp)**: appends user identifier $X$ to the current term;
+- **$d_X$ (verify and strip name stamp)**: checks whether the term ends with $X$, stripping $X$ on match and rejecting otherwise.
 
-名字戳大幅提升了攻击与防御的结构复杂度（包括应对不按常规轮次行动的“急躁破坏者 / impatient saboteur”等变体）。Dolev 与 Yao 证明，即使引入了名字戳与条件校验，破坏者能够构造出的所有密文与明文集合依然可以用**形式语言与字符串重写系统**精确刻画，从而将“秘密 $M$ 是否可被推导”归约为正则/上下文无关语言的可判定问题。论文给出了显式的多项式时间决策算法——核心推导与语法判定为 $O(n^3)$，涵盖复杂约束的完整协议安全判定上界为 $O(n^8)$（$n$ 为协议描述规模）。
+Name stamps substantially complicate both attacks and defenses (including variants such as an *impatient saboteur* acting out of turn). Dolev and Yao prove that even with name stamps and conditional checks, the complete set of ciphertexts and plaintexts derivable by the saboteur remains exactly expressible via **formal languages and string-rewriting systems**, reducing "can $M$ be derived?" to decidable regular/context-free language membership. They provide explicit polynomial-time decision procedures: $O(n^3)$ for core derivation checks and an $O(n^8)$ upper bound for full name-stamp protocol security ($n$ being protocol description size).
 
-## 四、对局部切片与封闭建模的方法论启示
+## 4. Methodological Implications for Local Slicing and Closed-World Modeling
 
-Dolev 与 Yao 1983 年的范式不仅奠定了安全协议形式化验证，更为所有涉及不可信中介、跨信任域交互的分布式切片提供了强有力的封闭手法：
+Dolev and Yao's 1983 paradigm founded formal security-protocol verification and offers a powerful closure technique for any distributed slice crossing untrusted intermediaries or trust boundaries:
 
-1. **用 1 个最坏情况对抗神谕吞并全部不可信外围**：与其在模型里费力还原真实的路由器、缓存、重传队列与多方恶意主机，不如把整个不可信传输层与中介层坍缩成 **1 个非确定性的对抗环境参与者**——既保住极简状态空间，又自带最高强度的反例压力测试。
-2. **用对抗反例倒逼隐性信任假设浮出水面**：当核心切片在 Dolev-Yao 级别的最坏环境下被击穿时，只有两种可能——要么核心协议自身存在真实漏洞（如暴露了解密神谕），要么它暗中依赖了某条被切掉的底层信任契约（如保序信道、身份绑定或防重放边界）；此时只需显式补回**那一条边界假设**，绝不拖回底层网络实现。
-3. **把重型底层原语抽象为无歧义自由代数**：剥离实现级比特与概率细节，以最小代数公理守住抽象层边界。
+1. **Absorb all untrusted infrastructure into one worst-case adversarial environment**: rather than faithfully modeling routers, caches, retry queues, and multiple compromised hosts, collapse the entire untrusted transport/intermediary layer into **one nondeterministic adversarial participant**—keeping the state space minimal while applying maximum counterexample stress.
+2. **Let adversarial counterexamples surface hidden trust assumptions**: when a Dolev-Yao-strength environment breaks the core slice, only two causes exist—either the core protocol has a genuine vulnerability (such as exposing a decryption oracle), or it silently relies on a severed lower-layer trust guarantee (ordered delivery, identity binding, anti-replay). Restore **only that explicit boundary assumption**, never the underlying network implementation.
+3. **Abstract heavy low-level primitives into unambiguous free algebras**: strip bit-level and probabilistic implementation mechanics, preserving the abstraction boundary with minimal algebraic axioms.

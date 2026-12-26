@@ -1,107 +1,107 @@
-# 需求工程的四个阴暗角落
+# Four Dark Corners of Requirements Engineering
 
-> 作者：Pamela Zave, Michael Jackson
-> 出处：*ACM Transactions on Software Engineering and Methodology (TOSEM)*, Vol. 6, No. 1, January 1997, pp. 1–30, DOI: `10.1145/237432.237434`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Pamela Zave, Michael Jackson
+> Source: *ACM Transactions on Software Engineering and Methodology (TOSEM)*, Vol. 6, No. 1, January 1997, pp. 1–30, DOI: `10.1145/237432.237434`
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-这篇论文是需求工程（Requirements Engineering, RE）奠基性的理论反思之作。Pamela Zave 与 Michael Jackson 在文中指出，尽管需求工程在实践和形式化语言层面已积累了大量工作，但该领域在最基础的理论问题上却存在四个长期含混、被忽视的“阴暗角落”：形式符号如何锚定到物理现实、如何真正界定并消除实现偏差、动作控制权信息为何不可或缺，以及领域知识与需求精化之间的精确逻辑关系。作者并未发明一种新的大而全的规格语言，而是以一阶谓词逻辑为中性载体，通过对这四个角落逐一剖析，给出了一套判定“需求文档何时算写完、是否自洽、是否无实现偏差”的最小语义标准。阅读这篇论文可以明确回答四个具体问题：为什么需求工程中的一切描述归根结底都只能是环境描述；“指称（designation）”与“定义（definition）”、“陈述语气（indicative）”与“祈使语气（optative）”在语义上为何必须严格分开；为什么只描述状态与事件而不声明控制权会写出无法实现的规格；以及规格 $S$、领域知识 $K$ 与需求 $R$ 之间究竟满足何种证明义务。
+This landmark paper provides a foundational theoretical critique of Requirements Engineering (RE). Pamela Zave and Michael Jackson argue that despite abundant practical experience and formal notations, the discipline suffers from four foundational "dark corners" that remain chronically muddled: how formal symbols are grounded in physical reality, how implementation bias is rigorously defined and eliminated, why action control information is indispensable, and how domain knowledge relates logically to requirements refinement. Rather than proposing yet another monolithic specification language, the authors use ordinary first-order predicate logic as a neutral vehicle to examine each dark corner and establish minimal semantic criteria for when requirements engineering is complete, consistent, and free of implementation bias. These notes answer four concrete questions: why all requirements-engineering descriptions are ultimately descriptions of the environment; why **designations** must be separated from **definitions** and **indicative mood** from **optative mood**; why describing states and events without action control produces unimplementable specifications; and what exact proof obligations connect specification $S$, domain knowledge $K$, and requirements $R$.
 
-## 一、核心立场：就需求而言，环境就是全部
+## 1. Core Stance: When It Comes to Requirements, the Environment Is Everything
 
-论文贯穿始终的一句名言是：“**谈到需求时，环境不仅是最重要的东西，它就是唯一的东西**（when it comes to requirements, the environment is not the most important thing—it is the only thing）。”
+The paper's defining aphorism states: **"When it comes to requirements, the environment is not the most important thing—it is the only thing."**
 
-Zave 与 Jackson 把待构建的计算机软件（连同其硬件载体）称为**机器（machine）**，把机器所要影响的外部物理或社会世界称为**环境（environment）**。两者通过一组**共享现象（shared phenomena）**相交——例如传感器信号、按键事件、锁闭指令等。传统软件工程常说“需求只说做什么（what），不说怎么做（how）”，但在作者看来，这句口号过于模糊，因为它没有说明“做什么”和“怎么做”的客观边界究竟划在哪里。
+Zave and Jackson refer to the computer software to be built (together with its hardware host) as the **machine**, and to the external physical or social world it affects as the **environment**. The two intersect only at a set of **shared phenomena**—such as sensor signals, keystrokes, and lock commands. Software engineering's traditional slogan ("requirements state *what*, not *how*") is far too vague because it never locates an objective boundary between *what* and *how*.
 
-作者给出的精确界定是：**需求工程中涉及的所有描述——无论是领域知识、用户需求还是机器规格——都必须是关于环境的描述，只能使用环境中的现象作为原始词汇**。之所以如此，是因为机器之所以有价值，完全在于它安装进环境后对环境产生的可观察效果；机器内部私有状态（内存布局、数据结构、内部事件）在外部环境中并无直接对应物，一旦出现在需求阶段，就必然构成对实现方式的越权约束。
+Zave and Jackson replace that slogan with a sharp criterion: **every description produced in requirements engineering—domain knowledge, user requirements, and machine specifications alike—must be a description of the environment, expressed solely in the vocabulary of environmental phenomena**. A machine has value solely through the observable effects it induces in its environment once installed; private internal machine states (memory layout, data structures, internal events) have no counterpart in the environment, and mentioning them during requirements engineering automatically injects unauthorized constraints on implementation.
 
-## 二、第一个阴暗角落：把形式表示锚定到现实世界
+## 2. First Dark Corner: Grounding Formal Representations in Reality
 
-形式化语言本身只是一套符号演算系统，符号在形式系统内部并没有固有的现实意义。如果一份需求规格只写了形式公理却说不清原始谓词对应现实世界的什么东西，就无法判断它在现实中是真是假。
+A formal notation is merely a syntactic calculus; its symbols carry no intrinsic real-world meaning. If a formal specification lists axioms without anchoring its primitive predicates to real-world phenomena, there is no objective way to determine whether those statements are true or false in reality.
 
-### 1. 指称（Designation）与定义（Definition）的严格区分
+### 1. Strict Separation of Designations and Definitions
 
-作者借用两位虚构工程师 **Able 与 Baker** 的对话揭示了一个常见陷阱。当讨论“学生选课”域里的谓词 `student(x)` 与 `enrolled(s, c)` 时：
+Through a dialogue between two fictional engineers, **Able and Baker**, the authors expose a classic pitfall around the predicates `student(x)` and `enrolled(s, c)` in a course-registration domain:
 
-- Baker 质疑：“难道只有学生才会注册课程吗？现实里恐怕并非如此。”
-- Able 辩解：“可我说的 `student` 就是指注册了课程的人！”
+- Baker asks: "Is it really true that only students enroll in courses? That seems doubtful in reality."
+- Able replies: "Oh, by `student` I just *mean* someone enrolled in a course!"
 
-Zave 与 Jackson 指出，这里暴露了混淆**指称**与**定义**的根本错误：
+Zave and Jackson diagnose this as a fatal conflation of **designations** and **definitions**:
 
-- **指称（Designation）**：是一个**非形式化但必须精确的桥接说明**，把形式语言中的一个原始项（个体常量、谓词或动作名）锚定到外部环境里某种真实、可辨认的物理或社会现象（例如在物理世界里究竟满足什么可观察事实才叫“某人注册了某门课”）。指称本身无所谓真假，但它是让后续所有形式命题具有现实真值的前提。
-- **定义（Definition）**：是在已经锚定的原始词汇之上，用形式逻辑引入的新术语缩写或派生概念（例如将某个辅助谓词定义为若干已指称现象的逻辑组合）。定义是纯粹语言内部的，不能替原始现象完成“接地”。
+- **Designation**: an **informal yet exact bridge** anchoring a primitive formal symbol (constant, predicate, or action name) to an identifiable physical or social phenomenon in the environment (e.g., precisely what observable real-world fact constitutes "person $s$ being enrolled in course $c$"). Designations are neither true nor false; they are the prerequisite that gives formal propositions empirical truth values.
+- **Definition**: a purely linguistic shorthand introducing a new derived term inside the formal language out of already-designated primitives (e.g., defining an auxiliary predicate as a logical combination of designated phenomena). Definitions cannot ground primitives in reality.
 
-如果不区分指称与定义，规格编写者就容易把“关于现实世界的可证伪事实断言”偷换成“词汇的循环定义”，使原本应当接受业务检验的领域命题退化成无法反驳的重言式。
+Conflating designations with definitions lets specifiers smuggle falsifiable empirical assertions about the world into tautological word definitions, insulating faulty domain assumptions from stakeholder challenge.
 
-### 2. 可反驳性（Refutability）要求
+### 2. Refutability
 
-基于指称锚定，Zave 与 Jackson 提出一项严格标准：**需求工程中的描述必须是可反驳的（refutable）**。也就是说，每条陈述都必须对环境行为做出足够明确的断言，使得一旦现实世界出现某种具体反例，就能客观判定该陈述为假。那些看似冠冕堂皇、却在任何现实状态下都无法证伪的空泛表述，不能算作有效需求或领域描述，最多只是前期的非正式草图。
+Grounded by designations, requirements-engineering descriptions must be **refutable**: every statement must make a definite enough claim about environmental behavior that a concrete real-world counterexample can objectively falsify it. Grandiose statements that cannot be falsified under any observable world state do not qualify as valid requirements or domain descriptions—at best they are informal preliminary notes.
 
-## 三、第二个阴暗角落：实现偏差的精确判据
+## 3. Second Dark Corner: An Exact Criterion for Implementation Bias
 
-“避免实现偏差（implementation bias）”是软件工程的老生常谈，但传统讨论常常只停留在直觉层面。作者指出，实现偏差本质上源于**越过机器与环境的共享界面，把机器私有现象或非必要的内部构造混入了需求或规格**。
+"Avoiding implementation bias" is an engineering commonplace, yet usually treated intuitively. Zave and Jackson locate its exact source: **crossing the shared interface between machine and environment to smuggle machine-private phenomena or unnecessary internal structure into requirements or specifications**.
 
-在论文的分析中，实现偏差主要以两种形态出现：
+Implementation bias appears in two principal forms:
 
-1. **直接提及机器内部构造**：在需求或规格中规定机器内部必须维护某种数据结构（例如把“被屏蔽用户”写成有序列表而非集合，或者规定内部缓冲、表结构与算法步骤）。这类内容对环境不可观察，却提前排除了大量同样能满足外部行为的合法实现。
-2. **用机器内部状态代替环境历史**：需求本应直接刻画环境现象之间的关系，但开发者往往习惯先在脑中构想一台状态机，再把机器的内部状态变量当作需求词汇写进去。Zave 与 Jackson 强调，需求中允许使用基于已指称环境现象构建的逻辑定义，但**任何无法还原为外部环境现象的状态假设，都属于实现偏差**。
+1. **Directly prescribing machine internals**: specifying that the machine must maintain a particular data structure (e.g., an ordered list of blocked users instead of a set, or specific internal buffers, tables, and algorithmic steps). Such details are invisible to the environment yet prematurely exclude valid alternative implementations.
+2. **Substituting machine internal state for environmental history**: requirements should relate environmental phenomena directly, yet developers reflexively picture an internal state machine and write its state variables into requirements. While requirements may introduce logical definitions built out of designated environmental phenomena, **any state assumption that cannot be reduced to observable environmental phenomena is implementation bias**.
 
-因此，剥离实现偏差的唯一彻底办法，就是守住**纯环境词汇**这一红线：需求（$R$）可以使用整个环境的现象（包括机器观测不到的环境私有现象），而机器规格（$S$）只能使用**环境与机器共享的界面现象**；机器私有现象一律被挡在需求工程之外。
+The only reliable cure is enforcing the **pure environment vocabulary** boundary: requirements ($R$) may reference any environmental phenomena (including environment-private phenomena the machine cannot sense), whereas the machine specification ($S$) may reference **only phenomena shared between environment and machine**; machine-private phenomena are barred from requirements engineering altogether.
 
-## 四、第三个阴暗角落：动作的控制权分类
+## 4. Third Dark Corner: Classifying Action Control
 
-如果只把系统看成一串无归属的事件或状态集合，就会在需求工程中栽进第三个阴暗角落：**忽略谁控制什么动作**。
+Treating a system as an unowned stream of events or states leads straight into the third dark corner: **omitting who controls which actions**.
 
-Zave 与 Jackson 用经典的**动物园投币旋转门（zoo turnstile）**案例加以说明。该系统的目的是让买票入园的游客推动旋转门进入动物园，同时防止未付款者闯入。在这个场景中，涉及的动作包括：游客投币（pay）、游客推动转门（push）、游客真正跨入园区（enter）、以及控制器发出锁门（lock）与解锁（unlock）信号。
+Zave and Jackson illustrate this with the classic **zoo turnstile** problem: paying visitors push through a turnstile to enter the zoo while unpaid visitors are blocked. The relevant actions are a visitor inserting a coin (`pay`), pushing the turnstile (`push`), physically entering the zoo (`enter`), and the controller locking (`lock`) or unlocking (`unlock`) the mechanism.
 
-作者指出，需求工程中的每一个动作都必须明确归属到以下**三类**之一（且互斥）：
+Every action in requirements engineering must belong to exactly one of **three disjoint classes**:
 
-| 动作类别 | 控制者 | 是否与机器共享 | 旋转门案例示例 |
+| Action Class | Controller | Shared with Machine? | Turnstile Example |
 |---|---|---|---|
-| **环境控制且共享** | 环境 | 共享（机器可感知） | 游客投币（`pay`）、传感器检测到推门动作（`push`） |
-| **环境控制且不共享** | 环境 | 不共享（机器不可感知） | 游客物理进入园区（`enter`） |
-| **机器控制（且共享）** | 机器 | 共享（作用于环境） | 控制器锁止（`lock`）或解锁（`unlock`）机械栓 |
+| **Environment-controlled, shared** | Environment | Shared (observable by machine) | Visitor inserts coin (`pay`); sensor detects turnstile push (`push`) |
+| **Environment-controlled, unshared** | Environment | Unshared (invisible to machine) | Visitor physically enters the zoo (`enter`) |
+| **Machine-controlled (and shared)** | Machine | Shared (acts on environment) | Controller actuates mechanical `lock` or `unlock` |
 
-*(注：机器内部不共享的私有动作根本不属于需求工程描述范围。)*
+*(Machine-private unshared actions fall completely outside requirements engineering.)*
 
-为什么必须显式声明控制权？因为**机器只能约束自己控制的动作，绝不能直接禁止或强迫环境控制的动作发生**。在旋转门例子里：
+Why must control be declared explicitly? Because **the machine can constrain only actions it controls; it can never directly forbid or compel environment-controlled actions**. In the turnstile example:
 
-- “旋转门处于锁止状态时，不会发生推门进入动作”是一条关于物理机械结构的**环境领域性质**（陈述语气），而不是软件可以凭空命令游客不推门的规格。
-- 如果机器规格写出一条约束，要求“两次推门之间至少间隔若干时间”或者“游客只有在解锁后才允许投币”，那么这份规格就在试图约束**环境控制的动作**——它要么把本该属于领域假设的前提错写成了软件规格，要么构成了软件根本无法单方面兑现的不可实现要求。
+- "While the turnstile is locked, pushing through to enter does not occur" is a physical **domain property** (indicative mood) of the mechanical latch—not a software specification commanding visitors not to push.
+- If a machine specification asserts "at least $T$ seconds elapse between consecutive pushes" or "visitors insert coins only while unlocked", it attempts to constrain **environment-controlled actions**—either misclassifying a domain assumption as a software requirement or issuing an unimplementable demand that software cannot unilaterally enforce.
 
-同样，作者还指出实时与因果边界：物理世界里两次 `push` 之间存在最小时间间隔、机械锁闭需要物理响应时间，这些属于环境领域的物理规律；若缺少控制权区分，规格就无法判断机器是否必须在“尚未感知输入之前就提前行动”或“越权封堵环境行为”。
+Real-time and causal boundaries likewise depend on control: minimum physical intervals between `push` events and physical latch-locking latencies are domain laws; without control annotations, one cannot check whether a specification demands that the machine act before sensing an input or illegally block environmental initiative.
 
-## 五、第四个阴暗角落：陈述/祈使二分、领域知识与需求精化
+## 5. Fourth Dark Corner: Indicative vs. Optative Mood, Domain Knowledge, and Refinement
 
-需求工程长期把“领域建模”和“需求精化”当作两件松散相关的事。Zave 与 Jackson 在第四个角落中，用语法的**语气（mood）**和形式逻辑的**蕴涵关系**把它们严丝合缝地统一起来。
+Requirements engineering long treated "domain modeling" and "requirements refinement" as loosely connected activities. In the fourth dark corner, Zave and Jackson unite them via grammatical **mood** and logical **entailment**.
 
-### 1. 陈述语气（Indicative）与祈使语气（Optative）
+### 1. Indicative Mood vs. Optative Mood
 
-- **陈述语气（Indicative mood）**：描述**即便没有机器（或独立于机器行为），环境本来就成立的事实与规律**——包括物理定律、机械特性、既有规章与用户行为假设。在论文中记作领域知识 $K$（后世文献也常记作 $D$ 或 $W$）。例如，旋转门机械上保证“锁止时门臂不可转动”，或电话交换场景中“摘机与挂机在单部话机上交替发生”。
-- **祈使语气（Optative mood）**：描述**我们希望通过引入机器而使环境呈现的期望性质**——包括高层需求 $R$ 与机器规格 $S$。例如“未付款的游客不得进入园区”或“拨号超时后应送出相应提示音”。一旦机器建成并正确运行，祈使描述所表达的期望就会在现实中转化为成立的事实。
+- **Indicative mood**: states **facts and laws that hold in the environment independently of the machine**—physical laws, mechanical properties, institutional regulations, and behavioral assumptions. Denoted as domain knowledge $K$ (also $D$ or $W$ in later literature). For example, the turnstile hardware prevents rotation while locked, or a telephone handset alternates between off-hook and on-hook.
+- **Optative mood**: states **desired properties we wish the machine to bring about in the environment**—both high-level requirements $R$ and the machine specification $S$. For example, "no unpaid visitor enters the zoo" or "play a timeout tone after dialing stalls". Once a compliant machine is installed, optative properties become actual environmental facts.
 
-混淆这两种语气是需求文档中最隐蔽的病灶：把本该由环境保证的陈述事实写进软件规格，会给软件加上无法实现的职责；反之，把需要软件确保的祈使要求误当成环境本来就会遵守的陈述事实，则会造成安全漏洞。
+Confusing moods is one of the subtlest defects in requirements documents: writing an indicative environmental fact into an optative software specification saddles software with impossible obligations, while mistaking an optative requirement for an indicative assumption leaves safety holes unguarded.
 
-### 2. 规格、领域知识与需求的精确逻辑关系
+### 2. Exact Logical Relationship Among $S$, $K$, and $R$
 
-Zave 与 Jackson 给出了三类核心制品的严格界定与完备性标准：
+Zave and Jackson define the three core artifacts and the minimal completion criteria for requirements engineering:
 
-- **$K$（Domain Knowledge，领域知识）**：用陈述语气书写，可使用全部环境现象（含共享与不共享）。
-- **$R$（Requirements，需求）**：用祈使语气书写，表达利益相关者对环境的期望，同样可使用全部环境现象（包括机器看不见的现象，如“游客真正进入动物园”）。
-- **$S$（Specification，规格）**：用祈使语气书写，是需求的特殊子类——**它只能提及环境与机器的共享现象，并且只能通过约束机器控制的动作来起作用**，因此它是可直接交给软件工程师实现的目标契约。
+- **$K$ (Domain Knowledge)**: written in indicative mood; may use all environmental phenomena (shared and unshared).
+- **$R$ (Requirements)**: written in optative mood; expresses stakeholder desires over the environment, again over all environmental phenomena (including unshared ones such as "visitor physically enters the zoo").
+- **$S$ (Specification)**: written in optative mood; a special subset of requirements that **mentions only shared phenomena and constrains only machine-controlled actions**, making it directly implementable by software engineers.
 
-由此，**需求精化（refinement）**不再是拍脑袋的“把需求写细”，而是借助领域知识 $K$，把涉及不可见环境现象的需求 $R$ 转化为只涉及共享界面现象的机器规格 $S$。需求工程宣告完成的最小数学条件包括：
+**Requirements refinement** is therefore not ad-hoc prose elaboration; it is the rigorous derivation—using domain knowledge $K$—of a shared-interface specification $S$ from requirements $R$ that may involve unshared environmental phenomena. The minimal mathematical criteria for completion are:
 
-1. **领域知识自洽**：$K$ 本身逻辑一致（不导出矛盾），且机器规格与领域知识合在一起也不导出矛盾（$S \land K \not\vdash \text{false}$），并且不会通过隐藏矛盾去“强行限制”环境控制的动作。
-2. **满足性证明义务（Entailment）**：
+1. **Consistency without constraining the environment**: $K$ is internally consistent, $S \land K$ is consistent ($S \land K \not\vdash \text{false}$), and $S$ does not secretly rule out legal environment-controlled actions permitted by $K$.
+2. **Satisfaction entailment**:
    $$S, K \vdash R$$
-   即只要机器实现了规格 $S$，并且外部环境确实遵守领域知识 $K$，就能逻辑推导出用户需求 $R$ 必然成立。
+   Whenever the machine implements $S$ and the environment obeys domain knowledge $K$, the stakeholder requirements $R$ logically follow.
 
-在电话交换系统等反应式场景中，用户期望的是端到端的通话与提示体验（如拨号、回铃音、忙音、错号音等 $R$），而软件能感知的只是线路信号与计时器（共享现象 $S$），连接两者的正是关于话机硬件、音频通道与用户拨号时序的领域知识 $K$。离开 $K$，从 $R$ 到 $S$ 的推导根本无从成立。
+In reactive systems such as telephone switching, users care about end-to-end calling experience (dialing, ringback, busy tone, error tone in $R$), whereas software senses only line signals and timers (shared phenomena in $S$); bridging them depends explicitly on domain knowledge $K$ about handset hardware, audio paths, and subscriber dialing timing. Without $K$, deriving $S$ from $R$ is impossible.
 
-## 六、对软件设计规格与存量逆向建模的方法论启示
+## 6. Methodological Implications for Specification Design and Legacy Reverse Modeling
 
-将 Zave 与 Jackson 的四个阴暗角落落到日常规格编写与存量代码逆向建模中，可以提炼出三道极其实用的硬筛判据：
+The Four Dark Corners translate into three sharp screening tests for specification authoring and legacy code reverse modeling:
 
-1. **指称锚定检验（Designation Test）**：从存量代码里读出一条看似重要的规则或字段约束时，先追问其中的每个名词和谓词能否脱离内存变量，直接锚定到问题域或模块接口边界上的外部可观察现象。凡是只能在代码数据结构内部自圆其说的词汇，不应混入模块契约。
-2. **语气剥离检验（Indicative vs. Optative Test）**：存量代码里充斥着防御性断言、重试阈值与异常兜底，往往把“代码假定调用方/外部世界会怎样”（陈述语气 $K$）与“模块承诺对外呈现何种结果”（祈使语气 $S$）拧成一团。逆向提炼规格时必须把两者拆开，否则要么把调用方行为写死成模块职责，要么漏掉真正隐含的环境前提。
-3. **控制权归属检验（Control Test）**：核查每条约束究竟限制了谁控制的动作。模块契约 $S$ 只能约束本模块控制的共享输出与响应，不能越权约束调用方或外部环境单方面发起的动作；对于环境控制的输入序列，只能作为领域假设 $K$ 记录，或在契约前置条件中显式声明适用范围。
+1. **Designation Test**: when extracting a candidate rule or field constraint from legacy code, test whether every noun and predicate can be grounded directly in an observable problem-domain or module-interface phenomenon independent of in-memory structures. Terms meaningful only inside code data structures do not belong in a module contract.
+2. **Indicative vs. Optative Separation Test**: legacy code is packed with defensive assertions, retry thresholds, and fallback guards that tangle "what the code assumes about callers or the external world" (indicative $K$) with "what the module promises externally" (optative $S$). Reverse specification must disentangle them, or else caller behavior gets frozen as module duty or hidden domain assumptions go unrecorded.
+3. **Action-Control Test**: verify whose controlled actions each constraint restricts. A module contract $S$ may restrict only its own shared outputs and responses, never unilaterally forbidding caller- or environment-controlled inputs; constraints on environment-controlled inputs belong either in domain assumptions $K$ or as explicit operation preconditions scoping applicability.

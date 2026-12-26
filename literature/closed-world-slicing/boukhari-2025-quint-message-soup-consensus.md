@@ -1,55 +1,53 @@
-# 消息汤（Message Soup）：共识协议形式化规约的降维秘诀
+# Message Soup: The Secret Sauce for Consensus Specifications
 
-这篇整理自 Quint 官方博客的文章《Message Soup: the Secret Sauce for Consensus Specifications》，作者为 Yassine Boukhari、Josef Widder 与 Gabriela Moreira，发表于 2025 年 8 月 11 日，原文 URL：https://quint.sh/posts/soup 。作者团队（Informal Systems）曾为多款新一代共识协议撰写过 Quint 规约，包括 Solana 的 Alpenglow、Category Labs 的 MonadBFT，以及 Malachite、Espresso（Hotshot）、Minimmit、ChonkyBFT 等。文章对比了“逐条消息显式记账（explicit bookkeeping）”与“消息汤（message soup）”两种通信建模方式，并通过把 MonadBFT 的初始 Quint 规约重构到消息汤模式来做同类对照实验，展示了如何大刀阔斧砍掉实现层的网络收发与记账机械细节，同时在纯模型内部以见证轨迹（witness）和拜占庭消息预注入完成高效闭环分析。这篇文章能回答几个具体问题：为什么按实现风格逐条建模消息收发会让规约轨迹和状态空间爆炸；消息汤模式如何把全网历史坍缩为一个单调集合加法定人数（quorum）阈值守卫；什么时候应该保留记账细节、什么时候必须果断砍掉；在重构 MonadBFT 后，轨迹步数、见证搜索速度和抗拜占庭故障注入能力分别有多大变化。
+These notes summarize the Quint blog post *Message Soup: the Secret Sauce for Consensus Specifications* by Yassine Boukhari, Josef Widder, and Gabriela Moreira (August 11, 2025; URL: https://quint.sh/posts/soup ). The Informal Systems team has authored Quint specifications for multiple modern consensus protocols, including Solana's Alpenglow, Category Labs's MonadBFT, Malachite, Espresso (HotShot), Minimmit, and ChonkyBFT. The post contrasts *explicit message-by-message bookkeeping* against the *message soup* pattern, running a controlled apples-to-apples refactoring experiment on MonadBFT's initial Quint specification. It demonstrates how aggressively stripping away network delivery and local inbox bookkeeping—while closing Byzantine fault modeling via pre-injected adversarial messages and validating behaviors with reachability witnesses—dramatically improves clarity and analysis speed. The article answers four concrete questions: why modeling per-message reception in implementation style causes trace and state-space explosion; how the message soup collapses network history into a monotonic set plus quorum-threshold guards; when bookkeeping details should be kept versus cut; and how much refactoring MonadBFT improves trace length, witness search speed, and Byzantine fault injection performance.
 
-## 一、背景与痛点：同样写共识规约，为什么一份清爽、一份 12.6 万行？
+## 1. Motivation: Why Two Comparable Consensus Specs Differed by 126k Lines
 
-作者在开头点出了调试共识实现的常见挫败感：算法卡住了，但测试网日志里铺天盖地是几百步琐碎流水，把真正的关键问题——“到底有没有足够多验证者投票，以推进到下一阶段”——彻底淹没了。共识算法是最难做对的分布式系统问题之一，形式化规约的价值正在于在上线前抓住算法缺陷；但这要求建模者选对抽象层级。
+The authors open with a familiar frustration from debugging consensus implementations: an algorithm stalls, yet testnet logs bury the single question that matters—"have enough validators voted to advance to the next phase?"—under hundreds of noisy housekeeping steps. Consensus is among the hardest distributed systems problems, and formal specifications catch protocol bugs before deployment—provided the model sits at the right level of abstraction.
 
-近年来，Malachite、Alpenglow、Espresso、MonadBFT、Minimmit、ChonkyBFT 等共识项目都拥有 Quint 规约。作者团队为 Solana 的 Alpenglow 与 Category Labs 的 MonadBFT 写规约时，起初采取了最直白的思路：直接把原始论文里写的内容翻成 Quint。
+When the team initially translated papers for Solana's Alpenglow and Category Labs's MonadBFT into Quint, they followed the straightforward approach of translating each paper directly. Yet when they asked Quint to produce a sample trace showing a finalized block, usability diverged dramatically:
 
-但当他们让 Quint 生成“一个区块被最终确认（finalized）”的示例轨迹时，两份规约的可用性与可读性出现了悬殊差距：
+- **Initial MonadBFT specification**: because it explicitly recorded every received message, just **26 states** printed **126k lines** of output—requiring endless scrolling to inspect a single state.
+- **Alpenglow specification**: produced traces concise enough to display directly in a blog post.
 
-- **MonadBFT 初始规约**：由于显式记录每一条收到的消息，仅仅 **26 个状态**就打印出了 **12.6 万行（126k lines）** 冗长输出，读完单个状态都要不停滚动屏幕。
-- **Alpenglow 规约**：生成的轨迹简洁得多，可以直接在博客文章中清晰展示。
+Both consensus protocols are comparable in intrinsic complexity; the stark gap came entirely from modeling abstraction: Alpenglow used **message-soup** guarded predicates, whereas initial MonadBFT performed **explicit bookkeeping**.
 
-作者强调，这两个共识算法本身的复杂度大体可比，悬殊差距并非来自算法本身，而是源于规约的抽象选择：Alpenglow 使用的是基于**消息汤**的守卫谓词动作，而 MonadBFT 初版做的是**显式记账**。
+## 2. Message Soup vs. Explicit Bookkeeping: Removing One Layer of Indirection
 
-## 二、消息汤模式 vs. 显式记账：砍掉实现层的一层间接性
+### What a Message Soup Is
 
-### 什么是消息汤
+In Alpenglow's specification, `blockNotarizedAction(v, slot)` is enabled as soon as **60% of voting weight** has emitted notarization votes. Its underlying data structure is trivial: a single global set variable `msgBuffer` storing every message ever sent—the **message soup**.
 
-以 Alpenglow 规约中的 `blockNotarizedAction(v, slot)` 为例：只要有 **60% 的投票权重**发出了公证投票（notar vote），该动作就被使能。其底层数据结构极其简单——把历史上所有发送过的消息永远存放在一个全局集合变量 `msgBuffer` 中，这就是“消息汤（message soup）”。
+The authors candidly note that this is a deliberate modeling abstraction, not a literal reproduction of production systems:
 
-作者坦承，这是一种刻意为之的建模技巧，而非对生产系统的字面照搬：
+- In production, messages traverse the network stack and disappear from the wire once delivered;
+- Production nodes store summaries or logs of received messages locally, turning local state into an "imperfect snapshot of network history" upon which local transitions trigger.
 
-- 生产环境里消息走网络协议栈，收到后就会从网络中消失；
-- 但生产节点本地会存储已收消息的摘要或记录，使本地状态成为“网络历史的一个不完美快照”，节点的下一步动作正是基于这份本地存储的历史来触发的。
+That creates **a layer of indirection**: network history → receive message-by-message into local storage → decide based on local storage. In a formal specification, we can collapse that indirection and state transition guards directly as predicates over the network history (the message soup), letting the Quint simulator evaluate predicates like "has 60% of voting stake voted?".
 
-这里存在**一层间接性**：网络历史 → 逐条接收并存入本地状态 → 节点根据本地状态做决定。在形式化规约中，完全可以消除这层间接性，直接用网络历史（消息汤）上的谓词来定义动作的触发条件，由 Quint 模拟器去求值该谓词（例如“60% 的投票权是否已经投票”）。
+All implementation-level inbox choreography—**reading messages one by one, storing them locally, eliminating duplicates, and pruning old entries**—vanishes wholesale, leaving only protocol-meaningful state transitions in Quint traces.
 
-这样一来，实现层围绕消息所做的全部杂务记账——**逐条读取消息、落入本地存储、去重（eliminating duplicates）、裁剪清理（pruning）**——被整块抽离，Quint 运行轨迹里只留下记账最终产生的协议级效果。
+### The Cost of Explicit Bookkeeping and Where to Draw the Boundary
 
-### 显式记账的代价与保留边界
+By contrast, MonadBFT's initial spec had a `receive_message` action that most of the time did nothing interesting beyond inserting a vote into local state; only when the tally finally crossed the quorum threshold did it emit a new message or commit a block. `blockNotarizedAction(v, slot)` fires less frequently, yet every firing marks a genuine protocol milestone. `receive_message` dragged irrelevant bookkeeping noise into both spec readability and state-space exploration.
 
-对照之下，MonadBFT 初版规约有一个 `receive_message` 动作：绝大多数时候它什么有趣的事也不干，仅仅是把“收到了这条消息”记进本地状态；只有当收到的消息数终于跨过阈值时，动作才会发出新消息或确认区块。相反，`blockNotarizedAction(v, slot)` 虽然触发频率更低，但每一次触发都对应协议语义上真正有意义的跃迁。`receive_message` 把大量与核心算法无关的记账细节拖进了规约文本与状态空间，成了分析核心共识机制的绊脚石。
+The authors draw a crisp boundary between **core protocol logic** and **bookkeeping worth modeling**:
 
-但作者也明确划出了**“本质核心”与“值得建模的记账优化”的边界**：
+- If your modeling goal specifically targets **bookkeeping optimizations** or **exact predicate evaluation ordering**, modeling bookkeeping explicitly makes sense (as the team did in Malachite's `driver` and `voterkeeper` specifications);
+- If your goal is analyzing the **core consensus algorithm**, abstracting away implementation bookkeeping is essential.
 
-- 如果你的建模问题本身就聚焦于**记账实现的优化**，或者关心**谓词求值顺序的具体细节**，那么显式建模记账是完全合理的（作者团队在 Malachite 的 `driver` 与 `voterkeeper` 规约中就这么做过）；
-- 但如果你的目标是分析**核心共识算法本身**，把这些实现级记账抽象掉才是正道。
+To avoid confounding cross-protocol differences between Alpenglow and MonadBFT, the authors refactored MonadBFT itself into the message-soup style for a controlled within-protocol benchmark.
 
-为了避免拿 Alpenglow 和 MonadBFT 跨算法对比造成误导，作者把 MonadBFT 规约也重构到了消息汤模式，从而在同一协议内部做纯抽象层级的对照。
+## 3. Refactoring Technique: From Per-Vote Ingestion to Atomic Quorum Transitions
 
-## 三、重构手法：从“逐条收票”跃迁到“法定人数原子转移”
+Converting explicit bookkeeping into a message soup is direct: identify every protocol transition triggered by a quorum of messages, drop individual vote-arrival steps, and model the threshold crossing directly—jumping straight from "quorum exists in the soup" to executing the resulting protocol action.
 
-把显式记账改成消息汤的做法非常直接：找到协议里所有需要一组消息达到法定人数（quorum）才能触发效果的地方，不再逐条建模每张票的到达，而是直接建模“阈值被跨过”的那一瞬间——跳过所有“收了几张票但还不够”的中间状态，一步跳到“阈值达成、执行动作”。
+MonadBFT is naturally organized around quorum certificates: voting quorums form a QC (Quorum Certificate), timeout quorums form a TC (Timeout Certificate), and these certificates drive protocol progression. After refactoring, forming a certificate becomes a single atomic transition rather than a long chain of incremental message receives.
 
-MonadBFT 本身就是围绕法定人数事件组织的：投票法定人数形成 QC（Quorum Certificate），超时法定人数形成 TC（Timeout Certificate），由这些证书驱动共识推进。重构之后，每一次证书成型都变成了单个原子转移，而不再是一长串增量收消息步骤。
+The post illustrates the before/after transformation on a simplified vote-handling transition:
 
-原文给出了一个简化投票处理函数的重构前后对照：
-
-**重构前（显式逐条收票记账）：**
+**Before (explicit per-message vote bookkeeping):**
 
 ```quint
 pure def upon_vote_msg(vote: VoteMsg, s: LocalState): Transition =
@@ -65,7 +63,7 @@ pure def upon_vote_msg(vote: VoteMsg, s: LocalState): Transition =
     nop(s)
 ```
 
-**重构后（直接基于消息汤上的法定人数集合转移）：**
+**After (atomic quorum transition directly over the vote soup):**
 
 ```quint
 pure def upon_vote_quorum(vote_soup: Set[VoteMsg], s: LocalState): Set[Transition] =
@@ -84,43 +82,43 @@ pure def upon_vote_quorum(vote_soup: Set[VoteMsg], s: LocalState): Set[Transitio
     Set(nop(s))
 ```
 
-对比可见，本地状态 `s` 不再需要 `add_vote` 与 `get_votes` 这类中间缓冲簿记，所有凑票过程被折叠进一次对 `vote_soup` 的集合过滤与分组，只保留“够票 → 构造 QC 与新提案并广播”这一步核心状态转移。
+Local state `s` drops intermediate buffer methods (`add_vote`, `get_votes`); vote accumulation folds into a pure set filter and grouping over `vote_soup`, leaving only the essential transition "quorum exists → form QC and broadcast new proposal".
 
-## 四、纯模型内的见证（Witness）闭环实验对比
+## 4. Controlled Pure-Model Witness Experiments
 
-为了量化比较显式记账版与消息汤版两份 MonadBFT 规约，作者用一组**见证（witnesses）**驱动 Quint 模拟器做闭环评测。所谓见证，是指我们期望在某条执行的至少一个状态中成立的目标性质，借此向模拟器发问：能不能找出一条通向该状态的轨迹？实验围绕两个指标展开：
+To quantify the impact, the authors benchmarked both MonadBFT specs with Quint's simulator using **witnesses** (reachability properties expected to hold in at least one state of some execution, asking the simulator to find an exhibiting trace). They measured:
 
-1. 单次模拟找到某个特定见证有多快；
-2. 在多次采样中观察到各个见证的命中频率。
+1. How fast a single simulation finds a target witness;
+2. How frequently each witness is hit across repeated samples.
 
-实验覆盖了从短路径（例如简单重提议）到复杂长路径的多种场景，原文列出的四个具体复杂场景包括：
+Scenarios spanned short paths (e.g., simple reproposal) through four complex edge-case behaviors:
 
-- 某个提案借助 TC（Timeout Certificate）被提交；
-- 某个 QC（Quorum Certificate）之后没有紧跟引用它的提案；
-- 某个 TC 原本带有 tip，但在随后的视图（view）中丢失了该 tip；
-- 某个视图中没有任何活跃超时（active timeouts）。
+- A proposal committed via a TC (Timeout Certificate);
+- A QC not immediately followed by a proposal referencing it;
+- A TC carrying a tip that is lost in a subsequent view;
+- A view with no active timeouts.
 
-对比结果集中在三个维度：
+Results stood out across three dimensions:
 
-### 1. 轨迹长度：从 500+ 步压缩到约 37 步
+### 1. Trace Length: 500+ Steps Compressed to ~37 Steps
 
-对于同一个“观察到重提议（reproposal）”的共识场景，显式记账版需要 **500 步以上**，而消息汤版平均只需要 **37 步**。作者指出，这不只是性能优化，更是“能一眼看清共识逻辑”与“迷失在消息搬运流水账里”的本质差别；即便借助 LLM 来解析和解释轨迹，消息汤也能让工具聚焦在真正关心的共识机制上，而不是淹没在消息处理机械细节中。
+For the same reproposal scenario, explicit bookkeeping required **500+ steps**, whereas the message-soup version averaged **37 steps**. Beyond raw speed, this is the difference between seeing consensus logic at a glance and drowning in message-shuffling logs—and it equally helps LLM-assisted trace explanation focus on consensus mechanics rather than inbox plumbing.
 
-### 2. 搜索速度：最差情况下也提速至少 3 倍
+### 2. Search Speed: At Least 3× Faster Even in the Worst Case
 
-在所有实验中，消息汤版寻找见证的速度在**最坏情况下也比显式记账版快至少 3 倍（at least 3x faster）**。面对更复杂的场景时，逐条消息记账版常常直接超时或内存耗尽（OOM），而消息汤版则顺畅跑通。更快的模拟意味着更短的调试周期，以及在同等时间内探索更大比例的状态空间。
+Across every benchmark, the message-soup spec found witnesses **at least 3× faster** in the worst case than explicit bookkeeping. On harder scenarios, explicit bookkeeping frequently timed out or ran out of memory (OOM), while the message-soup spec finished smoothly—shortening debugging loops and expanding explored state-space coverage per unit time.
 
-### 3. 拜占庭故障封闭建模：预注入全量恶意消息而不爆炸
+### 3. Closed Byzantine Fault Modeling: Pre-Injecting All Adversarial Messages Without Explosion
 
-如何把恶意节点（Byzantine faults）优雅地封进封闭模型，同时又不写一套庞大复杂的拜占庭节点状态机？作者介绍了另一项与消息汤绝配的技巧（他们此前在 Alpenglow 博客分析故障超限问题时也曾采用）：**直接把拜占庭节点所有可能发出的消息预先填进消息汤中**，完全不用建模复杂的拜占庭节点内部逻辑。
+How can one enclose Byzantine faults inside a closed model without writing an elaborate Byzantine node state machine? The authors highlight a technique uniquely suited to message soups (also used in their Alpenglow fault-tolerance analysis): **pre-populate the message soup with every message Byzantine nodes could possibly send**, eliminating Byzantine node transition logic altogether.
 
-两种抽象在承受这种重度拜占庭消息注入时表现天差地别：
+The two abstractions reacted completely differently under heavy Byzantine pre-injection:
 
-- **消息汤版**：系统只在满足法定人数等使能条件时才发生转移，因此汤里预置海量可能的拜占庭消息**不会引发组合爆炸**。实验图显示，消息汤版在拜占庭攻击下的见证命中频率与诚实场景几乎没有差异。
-- **显式逐条记账版**：每一条拜占庭消息都会制造出一条新的收信转移分支供探索，导致状态空间呈指数级膨胀；诚实场景与拜占庭场景之间出现巨大断崖，性能严重恶化。
+- **Message soup**: because transitions fire only when quorum predicates hold, pre-populating the soup with abundant Byzantine messages **causes no combinatorial explosion**; witness hit rates under Byzantine injection stayed nearly identical to honest runs.
+- **Explicit bookkeeping**: every single Byzantine message spawned an extra `receive_message` branching choice, causing exponential state-space blowup and a sharp performance cliff compared to honest runs.
 
-## 五、总结与延伸资源
+## 5. Summary and Related Resources
 
-文章表明，写好分布式共识规约的关键不在于忠实复刻网络栈和节点收件箱，而在于把“本地收件簿记”这层实现间接性折叠掉：用单一单调集合（消息汤）表达网络历史、用阈值谓词直接触发核心状态跃迁、用预填恶意消息代替复杂对抗者状态机，再借一组覆盖正常与边角协议情景的 witness 检验模型闭环。只有当建模目标明确转向簿记优化或求值顺序本身时，才需要把记账层重新展开。
+Effective distributed consensus specifications do not mirror network stacks and node inboxes; they collapse the local-bookkeeping indirection by representing network history as a single monotonic set (message soup), firing protocol transitions directly on quorum predicates, representing Byzantine adversaries via pre-populated messages, and validating behavioral reachability with normal and corner-case witnesses. Re-introducing explicit bookkeeping is justified only when bookkeeping optimizations or evaluation order are themselves the subject of study.
 
-原文文末附有 Quint 生态中多份共识规约与相关文章链接，涵盖本文重构的 MonadBFT 规约、Solana Alpenglow、Informal Systems 的 Espresso Hotshot、Igor Konnov 的 ZKsync ChonkyBFT、Malachite、Commonware 的 Minimmit，以及 Quint 官方仓库内置的教科书共识算法与 Tendermint 示例。
+The original post links to Quint consensus specifications and write-ups across the ecosystem, including the refactored MonadBFT spec, Solana Alpenglow, Informal Systems's Espresso HotShot, Igor Konnov's ZKsync ChonkyBFT, Malachite, Commonware's Minimmit, and textbook consensus and Tendermint specs in the official Quint repository.

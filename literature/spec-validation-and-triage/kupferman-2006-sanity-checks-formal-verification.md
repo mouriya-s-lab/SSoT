@@ -1,122 +1,120 @@
-# 形式化验证中的健全性检查：空转检验与覆盖率分析的对偶统一
+# Sanity Checks in Formal Verification: The Duality of Vacuity Detection and Coverage Analysis
 
-> 作者：Orna Kupferman（兼及奠基配套：Ilan Beer, Shoham Ben-David, Cindy Eisner, Yoav Rodeh；Orna Kupferman, Moshe Y. Vardi；Hana Chockler, Orna Kupferman, Moshe Y. Vardi）
-> 出处：*CONCUR 2006 – Concurrency Theory*, LNCS 4137, pp. 37–51, DOI: `10.1007/11817949_3`（配套论文：Beer et al., *FMSD* 18(2), 2001, pp. 141–162, DOI: `10.1023/A:1008779610539`；Kupferman & Vardi, *STTT* 4(2), 2003, pp. 224–233, DOI: `10.1007/s100090100062`；Chockler, Kupferman & Vardi, *TACAS 2001* / *FMSD* 2006）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Author: Orna Kupferman (incorporating foundational companions: Ilan Beer, Shoham Ben-David, Cindy Eisner, Yoav Rodeh; Orna Kupferman, Moshe Y. Vardi; Hana Chockler, Orna Kupferman, Moshe Y. Vardi)
+> Source: *CONCUR 2006 – Concurrency Theory*, LNCS 4137, pp. 37–51, DOI: `10.1007/11817949_3` (companion papers: Beer et al., *FMSD* 18(2), 2001, pp. 141–162, DOI: `10.1023/A:1008779610539`; Kupferman & Vardi, *STTT* 4(2), 2003, pp. 224–233, DOI: `10.1007/s100090100062`; Chockler, Kupferman & Vardi, *TACAS 2001* / *FMSD* 2006)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-这篇整理以 Orna Kupferman 在 CONCUR 2006 上的特邀综述《Sanity Checks in Formal Verification》为主轴，并完整还原其所统一的两条奠基工作线——Beer 等人（2001）与 Kupferman & Vardi（2003）的空转检验理论，以及 Chockler、Kupferman & Vardi（2001/2006）的模型检查覆盖率理论。传统模型检查工具最大的卖点之一是“当验证失败时能自动吐出反例”，但在验证通过（返回正结果）时，绝大多数工具只给出一句干巴巴的 `True`，不提供任何额外诊断信息。工业界长期的验证实践证明，正结果本身往往比负结果更危险：建模错误、过约束的环境假定、写错的时序公式或完全未被触达的死组件，都会制造出虚假的绿灯通过。本文回答四个具体问题：为什么验证通过后仍需怀疑系统与规格；空转满足（Vacuity）在时序逻辑下如何严格定义并借由极性替换与有趣见证高效判定；覆盖率（Coverage）如何基于状态与逻辑变异度量规格的完备度，以及封闭系统与开放系统在此有何根本区别；为什么 Kupferman 指出空转检验与覆盖率分析本质上是同一变异机制的一对严格对偶。
+This reading note centers on Orna Kupferman's invited CONCUR 2006 survey *"Sanity Checks in Formal Verification,"* reconstructing the two foundational lines of work it unifies: vacuity detection (Beer et al. 2001; Kupferman & Vardi 2003) and model-checking coverage analysis (Chockler, Kupferman & Vardi 2001/2006). A primary selling point of model checkers is automatic counterexample generation on verification failure; yet when verification succeeds (a positive answer), most tools emit nothing beyond a terse `True`. Industrial verification experience has repeatedly shown that positive answers are often far more dangerous than negative ones: modeling errors, over-constrained environment assumptions, malformed temporal formulas, and unreachable dead components all manufacture false green lights. This note addresses four concrete questions: why passing verification still demands skepticism toward both system and specification; how vacuous satisfaction is formalized in temporal logic and decided efficiently via polarity replacement and interesting witnesses; how coverage measures specification completeness via state and logic mutations—and why closed vs. open systems differ fundamentally; and why Kupferman demonstrates that vacuity detection and coverage analysis are exact duals of a single mutation mechanism.
 
-## 一、为什么“验证通过”最危险：健全性检查的动机
+## 1. Why a "Passing" Verification Is Most Dangerous: Motivation for Sanity Checks
 
-在时序逻辑模型检查中，给定有限状态系统模型 $M$ 与时序逻辑规格 $\varphi$，检查 $M \models \varphi$ 的结果分两种：
+In temporal-logic model checking, given a finite-state model $M$ and temporal formula $\varphi$, checking $M \models \varphi$ produces one of two outcomes:
 
-- **负结果（$M \not\models \varphi$）**：模型检查器会返回一条具体反例路径，帮助工程师快速定位系统设计或规格中的缺陷。
-- **正结果（$M \models \varphi$）**：绝大多数模型检查器直接终止，不附带任何见证或解释。
+- **Negative answer ($M \not\models \varphi$)**: The checker returns a concrete counterexample trace, helping engineers locate a flaw in the design or specification rapidly.
+- **Positive answer ($M \models \varphi$)**: Most model checkers simply halt with no witness or explanation.
 
-Beer、Ben-David、Eisner 与 Rodeh（2001）基于 IBM 海法研究实验室多年工业硬件验证经验给出了极具冲击力的实证观察：在新设计的首次形式化验证运行中，**通常有约 20% 的规格公式是空转通过（pass vacuously）的，而且每一次空转通过都指向设计、规格或环境建模中的真实错误**。最经典的例子是活性/响应规格：
+Drawing on years of industrial hardware verification at IBM Haifa Research Laboratory, Beer, Ben-David, Eisner, and Rodeh (2001) reported a striking empirical observation: **during the first formal verification runs of a new design, typically around 20% of specifications pass vacuously, and every single vacuous pass points to a genuine bug in the design, the specification, or the environment model**. The canonical liveness/response example is:
 
 $$\varphi = AG(\mathit{req} \to AF\,\mathit{grant})$$
 
-意为“每个请求最终都会得到授权”。若在被测模型 $M$ 中，因为环境约束过强、状态机死锁或信号名拼错，导致 $\mathit{req}$ 永远不会成立，那么 $\varphi$ 依然会在 $M$ 上以全绿通过——但这种通过毫无意义。
+("every request is eventually granted"). If over-constrained environment assumptions, a state-machine deadlock, or a misspelled signal name prevent $\mathit{req}$ from ever becoming true in $M$, then $\varphi$ passes with a green light—yet that pass is meaningless.
 
-为挑战“看似成功实则暗藏建模缺陷”的正结果，形式化验证发展出**健全性检查（Sanity Checks）**：在 $M \models \varphi$ 成立之后，通过自动化的二级推理追问两个互补问题：
-1. **空转检验（Vacuity Detection）**：规格 $\varphi$ 是否以某种非预期的平凡方式被满足？（追问规格的每个子公式是否真正在发挥作用。）
-2. **覆盖率分析（Coverage Analysis）**：规格 $\varphi$ 是否充分检验了系统 $M$ 的所有部分？（追问系统的每个状态、信号或转移是否真正参与了规格的满足。）
+To interrogate positive answers that may hide modeling defects, formal verification introduces **Sanity Checks**—automated secondary analyses run after $M \models \varphi$ succeeds, asking two complementary questions:
+1. **Vacuity Detection**: Did $\varphi$ pass in some unintended trivial way? (Does every subformula of the specification actually contribute?)
+2. **Coverage Analysis**: Did $\varphi$ thoroughly exercise all parts of the system $M$? (Does every state, signal, or transition of the system genuinely matter to satisfying the specification?)
 
-## 二、规格侧的变异：空转检验的形式化与有趣见证
+## 2. Mutating the Specification: Formalizing Vacuity Detection and Interesting Witnesses
 
-### 1. Beer 等人（2001）的开创工作与 `w-ACTL` 的局限
+### 1. Beer et al. (2001) and the Limits of `w-ACTL`
 
-在早期研究中，Beatty 与 Bryant（1994）首先关注到蕴含公式的前件永不触发问题（antecedent failure）。Beer 等人（2001）将空转检验系统化：若某子公式 $\psi$ 在系统 $M$ 中**不影响** $\varphi$ 的真值，即对任意替代公式 $\xi$ 都有：
+Beatty and Bryant (1994) first highlighted *antecedent failure* in implications. Beer et al. (2001) generalized vacuity systematically: a subformula $\psi$ **does not affect** $\varphi$ in $M$ if, for every replacement formula $\xi$:
 
 $$M \models \varphi[\psi \leftarrow \xi] \iff M \models \varphi$$
 
-则称 $\psi$ 在 $M$ 中不影响 $\varphi$。然而直接对“所有公式 $\xi$”做量化无法直接计算。Beer 等人为此限制在通用分支时间逻辑 $\text{ACTL}$ 的一个受限片段 **`w-ACTL`** 上——要求所有二元布尔与时序算子至少有一个操作数是纯命题公式，且每条规格只关联单一“重要子公式（important subformula）”。在此片段上，他们能够构造单一的见证公式（witness formula），在线性于模型检查的代价内检测空转并生成见证路径。但其代价是表达力受限：既无法处理一般 LTL 与含存在量词的 CTL$^*$，对 $AG(\mathit{req} \to AF\,\mathit{grant})$ 这类公式也只查 $\mathit{req}$ 是否曾成立，而忽略了 $\mathit{grant}$ 恒真等其他空转情形。
+Because quantifying universally over all formulas $\xi$ is not directly computable, Beer et al. restricted attention to a fragment of universal branching-time logic $\text{ACTL}$ called **`w-ACTL`**—requiring every binary boolean or temporal operator to have at least one purely propositional operand and designating a single "important subformula" per property. Within `w-ACTL`, they synthesized a single *witness formula* to detect vacuity and produce a witness path at linear model-checking cost. The price was restricted expressiveness: `w-ACTL` excludes general LTL and existential CTL$^*$, and for $AG(\mathit{req} \to AF\,\mathit{grant})$ it checks only whether $\mathit{req}$ ever holds, missing other vacuous passes such as $\mathit{grant}$ being identically true.
 
-### 2. Kupferman & Vardi（2003）的极性替换定理
+### 2. Kupferman & Vardi's (2003) Polarity Replacement Theorem
 
-Kupferman 与 Vardi（2003）将空转检验推广至完整的 LTL、CTL 与 CTL$^*$，并要求检查**全部子公式**是否都对真值有实质影响。设 $cl(\varphi)$ 为 $\varphi$ 的非平凡子公式集合（不含常量 `true`/`false`）。在假定每个子公式只出现一次（或针对单个语法出现位置）时，他们按子公式所处否定作用域的奇偶性定义**极性（Polarity）**：
+Kupferman and Vardi (2003) lifted vacuity detection to full LTL, CTL, and CTL$^*$ while checking **all subformulas** for genuine influence. Let $cl(\varphi)$ be the set of non-trivial subformulas of $\varphi$ (excluding constants `true`/`false`). Assuming each subformula occurs once (or analyzing a specific syntactic occurrence), define its **polarity** by the parity of negations enclosing it:
 
-- **正极性（positive）**：落在偶数层否定之下；
-- **负极性（negative）**：落在奇数层否定之下（注意蕴含前件 $\alpha \to \beta \equiv \neg \alpha \vee \beta$ 中的 $\alpha$ 处于负极性）。
+- **Positive polarity**: Under an even number of negations;
+- **Negative polarity**: Under an odd number of negations (note that in $\alpha \to \beta \equiv \neg \alpha \vee \beta$, antecedent $\alpha$ has negative polarity).
 
-据此定义两种极端替换（extreme replacements）：
-- $\varphi[\psi \leftarrow \bot]$：若 $\psi$ 为正极性则替换为 `false`，若为负极性则替换为 `true`（最弱化/最严苛的方向）；
-- $\varphi[\psi \leftarrow \top]$：若 $\psi$ 为正极性则替换为 `true`，若为负极性则替换为 `false`（最强/最宽松的方向）。
+Define two **extreme replacements**:
+- $\varphi[\psi \leftarrow \bot]$: replace positive $\psi$ with `false`, negative $\psi$ with `true` (the strictest/weakening direction);
+- $\varphi[\psi \leftarrow \top]$: replace positive $\psi$ with `true`, negative $\psi$ with `false` (the most permissive direction).
 
-基于 CTL$^*$ 算子（除否定外）的语义单调性，Kupferman & Vardi 证明了核心引理与定理：
+By monotonicity of all CTL$^*$ operators other than negation, Kupferman and Vardi prove the central theorem:
 
-> **定理（单出现极性约简）**：对任意子公式 $\psi$ 及任意替换公式 $\xi$，蕴含式 $\varphi[\psi \leftarrow \bot] \to \varphi[\psi \leftarrow \xi] \to \varphi[\psi \leftarrow \top]$ 恒有效。因此，$\psi$ 不影响 $\varphi$ 在 $M$ 中的真值，当且仅当 $M \models \varphi[\psi \leftarrow \text{true}] \iff M \models \varphi[\psi \leftarrow \text{false}]$。特别地，在已知 $M \models \varphi$ 时，$\varphi$ 在 $M$ 中**空转满足**，当且仅当存在 $\psi \in cl(\varphi)$ 使得：
+> **Theorem (Single-Occurrence Polarity Reduction)**: For every subformula $\psi$ and every replacement $\xi$, the implication $\varphi[\psi \leftarrow \bot] \to \varphi[\psi \leftarrow \xi] \to \varphi[\psi \leftarrow \top]$ is valid. Consequently, $\psi$ does not affect $\varphi$ in $M$ iff $M \models \varphi[\psi \leftarrow \text{true}] \iff M \models \varphi[\psi \leftarrow \text{false}]$. In particular, given $M \models \varphi$, $\varphi$ is satisfied **vacuously** in $M$ iff there exists $\psi \in cl(\varphi)$ such that:
 > $$M \models \varphi[\psi \leftarrow \bot]$$
 
-以 $\varphi = AG(\mathit{req} \to AF\,\mathit{grant})$ 为例：
-- $\mathit{req}$ 处于负极性，将其替换为 $\bot$（即 `true`）得 $AG(\text{true} \to AF\,\mathit{grant}) \equiv AG\,AF\,\mathit{grant}$；若该式在 $M$ 上仍成立，说明无论有没有请求，$\mathit{grant}$ 都无限次成立，$\mathit{req}$ 并未起约束作用；
-- $\mathit{grant}$ 处于正极性，将其替换为 $\bot$（即 `false`）得 $AG(\mathit{req} \to AF\,\text{false}) \equiv AG(\neg \mathit{req})$；若该式成立，说明请求永不发生，前件彻底空转。
+For $\varphi = AG(\mathit{req} \to AF\,\mathit{grant})$:
+- $\mathit{req}$ is negative; replacing it with $\bot$ (`true`) yields $AG(\text{true} \to AF\,\mathit{grant}) \equiv AG\,AF\,\mathit{grant}$. If this holds in $M$, grants occur infinitely often regardless of requests, so $\mathit{req}$ exerts no constraint;
+- $\mathit{grant}$ is positive; replacing it with $\bot$ (`false`) yields $AG(\mathit{req} \to AF\,\text{false}) \equiv AG(\neg \mathit{req})$. If this holds, requests never occur and the antecedent fails vacuously.
 
-该定理将空转检验直接归约为最多 $|\varphi|$ 次标准模型检查，总时间复杂度为 $O(C_M(|\varphi|) \cdot |\varphi|)$（其中 $C_M(n)$ 为检验长度 $n$ 公式的模型检查代价），且支持用户指定关心的 $k$ 个子公式在 $O(C_M(|\varphi|) \cdot k)$ 内完成检查。
+Vacuity detection thus reduces to at most $|\varphi|$ standard model-checking calls in time $O(C_M(|\varphi|) \cdot |\varphi|)$ (where $C_M(n)$ is the cost of checking a length-$n$ formula), or $O(C_M(|\varphi|) \cdot k)$ when checking $k$ user-selected subformulas.
 
-### 3. 语法出现 vs. 子公式与复杂性跃迁
+### 3. Syntactic Occurrence vs. Subformula and the Complexity Jump
 
-Kupferman & Vardi 还揭示了“单次出现”与“同一子公式多次出现”之间的关键差异：若同一子公式 $\psi$ 在 $\varphi$ 中以混合极性出现多次（既有正极性又有负极性），上述极端常量替换定理不再成立。他们证明了：在 CTL 中，判定一个允许多次出现的子公式 $\psi$ 是否不影响 $\varphi$ 在 $M$ 中的真值，是 **co-NP-complete** 问题（其补问题通过规约 SAT 证明为 NP-complete）。因此工程实现通常针对子公式的**具体出现位置（occurrence）**做判定，既保持多项式开销，又能精确定位到哪一处语法项多余。
+Kupferman and Vardi also expose a sharp divide between a single *occurrence* and multiple occurrences of the same *subformula*: if $\psi$ appears in $\varphi$ with mixed polarities (both positive and negative), extreme constant replacement no longer suffices. They prove that deciding whether a multi-occurrence subformula $\psi$ affects $\varphi$ in $M$ for CTL is **co-NP-complete** (its complement is NP-complete by reduction from SAT). Practical tools therefore operate per syntactic **occurrence**, staying polynomial while pinpointing the exact redundant clause.
 
-### 4. 有趣见证（Interesting Witnesses）的构造
+### 4. Constructing Interesting Witnesses
 
-即便确认 $M$ 非空转地满足 $\varphi$，系统 $M$ 内部仍可能包含大量空转路径。工程师希望看到一条真正展示“非空转满足”的执行轨迹。Kupferman & Vardi 将路径 $\pi$ 定义为**有趣见证（interesting witness）**，当且仅当 $\pi$ 本身非空转地满足 $\varphi$。为此他们为一般 LTL 与 CTL$^*$ 构造统一的见证公式（长度关于 $|\varphi|$ 为二次方）：
+Even when $M$ satisfies $\varphi$ non-vacuously overall, $M$ may still contain many vacuous paths. Engineers want a concrete execution trace demonstrating *non-vacuous* satisfaction. Kupferman and Vardi define a path $\pi$ to be an **interesting witness** iff $\pi$ itself satisfies $\varphi$ non-vacuously, constructing a uniform witness formula (quadratic in $|\varphi|$) for general LTL and CTL$^*$:
 
 $$\mathit{witness}(\varphi) = \varphi \wedge \bigwedge_{\psi \in cl(\varphi)} \neg \varphi[\psi \leftarrow \bot]$$
 
-只需向模型检查器查询 $\neg \mathit{witness}(\varphi)$（在分支时间下先去除路径量词转为普遍线性式 $A\neg\mathit{witness}(\varphi)^d$），工具返回的任意反例路径 $\pi$ 就必然满足 $\mathit{witness}(\varphi)$——既满足原规格 $\varphi$，又保证每个子公式 $\psi$ 在该路径上都切实参与了求值。从理论复杂度看，对 LTL 和 CTL$^*$ 判定是否存在有趣见证（以及在线性空间内生成它）是 **PSPACE-complete**，但可复用 SMV、VIS 等既有符号模型检查引擎直接实现。
+Querying a model checker with $\neg \mathit{witness}(\varphi)$ (dropping path quantifiers to universal linear form $A\neg\mathit{witness}(\varphi)^d$ in branching time) produces a counterexample path $\pi$ satisfying $\mathit{witness}(\varphi)$—satisfying $\varphi$ while ensuring every subformula $\psi$ actively contributes along $\pi$. Deciding the existence of an interesting witness (and synthesizing it in linear space) for LTL and CTL$^*$ is **PSPACE-complete**, yet directly implementable atop existing symbolic model checkers such as SMV and VIS.
 
-## 三、系统侧的变异：覆盖率度量与封闭/开放系统边界
+## 3. Mutating the System: Coverage Metrics and the Closed vs. Open Boundary
 
-空转检验追问的是“规格里有没有白写的子句”，而覆盖率分析追问的是反面问题：“系统里有没有根本没被规格管到的组件或行为？”早期 Katz、Geist 与 Grumberg（1999）尝试把系统与规格的 tableau 做双模拟比较，但要求规格几乎与系统双模拟等价，对抽象规格过于严苛。Hoskote 等人（1999）则开创性地提出基于系统扰动的覆盖率：若在 Kripke 结构 $K = \langle AP, W, R, w_0, L \rangle$ 中，把状态 $w$ 上某个可观察命题 $q$ 的真值取反得到对偶结构 $\tilde{K}_{w,q}$，且 $\tilde{K}_{w,q} \not\models \varphi$，则称状态 $w$ 被 $\varphi$ 在信号 $q$ 上覆盖（$q$-covered）。
+While vacuity asks "does the specification contain dead clauses?", coverage asks the converse: "does the system contain components or behaviors unchecked by the specification?" Early work by Katz, Geist, and Grumberg (1999) compared system and specification tableaux via bisimulation, which proved overly strict for abstract specifications. Hoskote et al. (1999) pioneered perturbation-based coverage: in a Kripke structure $K = \langle AP, W, R, w_0, L \rangle$, flipping observable proposition $q$ at state $w$ yields dual structure $\tilde{K}_{w,q}$; state $w$ is **$q$-covered** by $\varphi$ iff $\tilde{K}_{w,q} \not\models \varphi$.
 
-Chockler、Kupferman 与 Vardi（2001/2006）系统推进了这套理论，提出两项核心设计原则与多粒度覆盖度谱系：
+Chockler, Kupferman, and Vardi (2001/2006) systematically developed this theory around two core distinctions and a three-tier coverage hierarchy:
 
-### 1. 两项基础区分原则
+### 1. Two Foundational Distinctions
 
-- **基于状态的覆盖（State-based）vs. 基于逻辑的覆盖（Logic-based）**：
-  - 基于状态的覆盖在 Kripke 结构或电路的单一状态 $w$ 上翻转某信号 $q$ 的值（构造局部扰动结构 $\tilde{K}_{w,q}$），检查规格是否因此失守；若扰动的是控制信号，还需把指向原状态的转移改道至其 $x$-孪生状态（$x$-twin）。
-  - 基于逻辑的覆盖不局限于单个状态，而是将电路中的控制信号 $x$ 全局固定为常量 `0` 或 `1`（对应固定型故障模型，并与硬件合成中的“可观测无关项 observability don't cares”直接对应），检验该信号对规格是否冗余。
-- **封闭系统（Closed）vs. 开放系统（Open）的边界**：
-  - 在封闭系统中，所有信号都由系统内部决定，因此对所有信号谈覆盖均有意义；但若仅定义“删除某状态导致规格失败”，对全称安全性质（如 $AG\,p$）而言删状态永远保持性质成立，会导致“无任何状态被覆盖”的荒谬结论。
-  - 在开放系统中，输入信号由外部环境非确定性决定，系统对输入没有控制权。因此**绝不能对环境输入信号或强迫环境锁死的状态做覆盖率翻转**，覆盖率只能针对系统可控的输出与内部控制信号定义。
+- **State-based vs. Logic-based coverage**:
+  - *State-based coverage* flips observable signal $q$ at a single state $w$ of a Kripke structure or circuit (constructing $\tilde{K}_{w,q}$; for control signals, redirecting incoming transitions to an **$x$-twin** state) and checks whether $\varphi$ breaks.
+  - *Logic-based coverage* globally fixes a circuit control signal $x$ to constant `0` or `1` (matching stuck-at fault models and hardware synthesis **observability don't cares**) to test whether the signal is redundant for $\varphi$.
+- **Closed vs. Open system boundaries**:
+  - In a *closed system*, all signals are controlled internally, so coverage over all signals is meaningful (note, however, that defining coverage by *deleting* states fails absurdly for universal safety properties like $AG\,p$, which remain true under any state deletion, leaving zero states covered).
+  - In an *open system*, external environment inputs are nondeterministic and outside system control. Coverage must **never flip environment input signals or lock environment choices**; it is defined strictly over system-controlled outputs and internal control signals.
 
-### 2. 三种结构粒度的覆盖率谱系
+### 2. Three Structural Coverage Granularities
 
-当把“翻转信号 $q$”从单状态推广到系统的整个计算树 $T_K$ 时，Chockler、Kupferman 与 Vardi 刻画了三种不同强度的覆盖率（对应于翻转发生的频率）：
+Extending single-state flipping of $q$ to the system's computation tree $T_K$, Chockler, Kupferman, and Vardi define three coverage strengths by mutation frequency:
 
-| 覆盖度量 | 变异方式（直觉） | 形式含义 | 蕴含关系 |
+| Coverage Metric | Mutation Intuition | Formal Meaning | Inclusion |
 |---|---|---|---|
-| **结构覆盖（Structure Coverage, SC）** | 始终翻转（Flipping Always） | 在系统 $K$ 的**所有**状态中同时翻转 $q$，检验 $\varphi$ 是否失败 | $SC \subseteq TC$ |
-| **节点覆盖（Node Coverage, NC）** | 单次翻转（Flipping Once） | 仅在某条展开路径的**单一**节点出现处翻转 $q$，检验 $\varphi$ 是否失败 | $NC \subseteq TC$ |
-| **树覆盖（Tree Coverage, TC）** | 有时翻转（Flipping Sometimes） | 在计算树 $T_K$ 的**某些**选定节点子集上翻转 $q$，检验 $\varphi$ 是否失败 | 最宽，严格包含 $SC$ 与 $NC$ |
+| **Structure Coverage (SC)** | Flipping Always | Flip $q$ simultaneously in **every** state of $K$ and test whether $\varphi$ fails | $SC \subseteq TC$ |
+| **Node Coverage (NC)** | Flipping Once | Flip $q$ at a **single** node occurrence along an unwound path and test whether $\varphi$ fails | $NC \subseteq TC$ |
+| **Tree Coverage (TC)** | Flipping Sometimes | Flip $q$ on **some** chosen subset of nodes in computation tree $T_K$ and test whether $\varphi$ fails | Broadest; strictly subsumes $SC$ and $NC$ |
 
-值得注意的是，**结构覆盖（SC）与节点覆盖（NC）彼此不可比较**（$SC \not\subseteq NC$ 且 $NC \not\subseteq SC$）：全局翻转可能因对称抵消或同步偏移而仍满足规格，单点翻转也可能被全局容错掩盖。在算法上，朴素地逐状态重新模型检查需要 $O(|K| \cdot |\varphi| \cdot |W|)$ 时间；Chockler 等人借助对偶状态对集合 $P(\psi) = \{ (w, v) : \tilde{K}_{v,q}, w \models \psi \}$ 的符号化 OBDD 计算与重叠子结构复用，显著摊薄了多变异体检验的开销。
+Notably, **Structure Coverage (SC) and Node Coverage (NC) are incomparable** ($SC \not\subseteq NC$ and $NC \not\subseteq SC$): global flips can cancel out by symmetry or synchronization shifts, while single-point flips can be masked by fault tolerance. Algorithmically, naive per-state re-checking takes $O(|K| \cdot |\varphi| \cdot |W|)$; Chockler et al. amortize mutant checking dramatically via symbolic OBDD computation over dual state-pair sets $P(\psi) = \{ (w, v) : \tilde{K}_{v,q}, w \models \psi \}$ and shared sub-structures.
 
-## 四、CONCUR 2006 的核心洞见：空转与覆盖率的严格对偶
+## 4. The Core Insight of CONCUR 2006: Strict Duality of Vacuity and Coverage
 
-Kupferman 在 CONCUR 2006 特邀论文中将此前看似分属“规格质量”与“验证充分性”的两大研究领域收束为一个统一范式：
+Kupferman's CONCUR 2006 invited paper unifies these seemingly separate disciplines—"specification quality" and "verification completeness"—into one framework:
 
-> **空转检验与覆盖率分析本质上是同一个机制的一体两面——两者都通过对验证问题 $(M, \varphi)$ 的输入施加“变异（mutant）”并重复检验，判断被变异的要素是否对正结果 $M \models \varphi$ 具有真实的因果贡献。**
+> **Vacuity detection and coverage analysis are exact duals of the same mechanism: both apply a mutation to one input of the verification problem $(M, \varphi)$ and re-check whether the mutated element makes a genuine causal contribution to the positive result $M \models \varphi$.**
 
-这一严格对偶结构可以清晰对照如下：
-
-| 对比维度 | 空转检验（Vacuity） | 覆盖率分析（Coverage） |
+| Dimension | Vacuity Detection | Coverage Analysis |
 |---|---|---|
-| 变异对象 | **规格 $\varphi$**（将子公式 $\psi$ 替换为 $\bot$ 或 $\xi$） | **系统 $M$**（翻转状态标记 $q$、增删转移、固定控制信号） |
-| 检验判据 | 变异规格 $\varphi[\psi \leftarrow \bot]$ 是否仍被 $M$ 满足 | 原规格 $\varphi$ 是否仍被变异系统 $\tilde{M}$ 满足 |
-| 变异体存活含义 | 子公式 $\psi$ 未起作用（前件永假、后件恒真或子句冗余） | 系统部件/状态/转移对满足 $\varphi$ 毫无因果贡献（规格欠完备或系统冗余） |
-| 变异体被杀含义 | $\psi$ 对规格满足具有实质贡献 | 该部件/状态在当前规格下被真正覆盖 |
-| 诊断产出 | 有趣见证（非空转执行路径） | 未覆盖状态/信号集合与补写规格线索 |
+| Mutated object | **Specification $\varphi$** (replace subformula $\psi$ with $\bot$ or $\xi$) | **System $M$** (flip state label $q$, add/remove transitions, fix control signal) |
+| Check criterion | Does $M$ still satisfy mutated spec $\varphi[\psi \leftarrow \bot]$? | Does mutated system $\tilde{M}$ still satisfy original spec $\varphi$? |
+| Mutant survives | Subformula $\psi$ is inert (false antecedent, tautologous consequent, or redundant clause) | System element/state/transition makes zero causal contribution to $\varphi$ (underspecification or dead system logic) |
+| Mutant killed | $\psi$ contributes materially to satisfaction | Element/state is genuinely covered by the specification |
+| Diagnostic artifact | Interesting witness (non-vacuous execution path) | Uncovered states/signals and clues for missing properties |
 
-正因为二者共享完全相同的“变异—复检—因果灵敏度判定”内核，为其中一方设计的符号算法、极性/单调性剪枝、重叠变异共享加速以及基于 Halpern–Pearl 因果责任（causality and responsibility）的定量刻画，都可以直接对偶迁移到另一方。
+Because both share the exact same *mutate → re-check → causal-sensitivity* kernel, symbolic algorithms, polarity/monotonicity pruning, overlapping-mutant sharing, and quantitative formulations based on Halpern–Pearl **causality and responsibility** transfer directly from one side to the other.
 
-此外，Kupferman 与 Vardi（2003）也顺带提醒了健全性检查的边界：空转检验无法捕获所有平凡通过——例如**重言式有效规格（valid specification）**（如 $p \vee \neg p$）或**局部有效子句**需要额外的有效性/可满足性检查配合；而对 LTL 而言，由于模型检查本身已经构建了 $\neg \varphi$ 的自动机 $A_{\neg \varphi}$，顺带检查 $A_{\neg \varphi}$ 语言是否为空即可低成本拦截恒真规格。
+Kupferman & Vardi (2003) also note a boundary of sanity checks: vacuity detection alone does not catch **valid (tautological) specifications** (such as $p \vee \neg p$) or locally valid clauses, which require complementary validity/satisfiability checks. For LTL, because model checking already builds the automaton $A_{\neg \varphi}$ for $\neg \varphi$, testing emptiness of $A_{\neg \varphi}$ catches tautological specifications almost for free.
 
-## 五、对规格自检闭环的方法论启示
+## 5. Methodological Takeaways for Self-Checking Specification Loops
 
-Kupferman 这条从 1997/2001 延伸至 2006 年的理论主线，为任何不依赖业务代码即可运转的纯规格自检闭环奠定了两条不可省略的对偶硬门槛：
+Kupferman's arc from 1997/2001 to 2006 establishes two non-negotiable dual gates for any pure-specification self-validation loop running without business code:
 
-1. **规格侧反空转门槛（向内拷问不变式与契约）**：凡带前件或蕴含结构的性质（如 `pre => post`、带条件触发的不变式或理论定律），绝不能只满足于模型检查“无反例通过”。必须自动或显式执行 $\varphi[\psi \leftarrow \bot]$ 式的极端消融：一方面要求产出非空转的**有趣见证**（证明前件确实在模型中发生、后件也并非无条件恒真），另一方面通过删去或极性弱化单个子句检验绿灯是否变红，从而拦截摆设性质与前件死锁。
-2. **模型侧覆盖门槛（向内拷问状态机与操作分支）**：反过来，也要对规格模型自身做覆盖率自检——若某个状态、迁移、操作分支或结局在被屏蔽/翻转后，所有已声明的安全与活性性质依然全绿通过，则只有两种可能：要么是规格漏写了约束它的关键性质（欠约束），要么是模型中存在永远无法触达或毫无观察效应的“死肉”。唯有区分清楚系统可控动作与不可控环境输入，并在系统侧要求双侧变异皆可被杀，形式化规格的“绿灯”才真正具备工程可信度。
+1. **Specification-side anti-vacuity gate (interrogating invariants and contracts)**: For any property containing preconditions or implications (`pre => post`, guarded invariants, or theory laws), never stop at a counterexample-free pass. Run $\varphi[\psi \leftarrow \bot]$-style extreme ablations: demand non-vacuous **interesting witnesses** (proving preconditions actually fire and consequents are not trivially constant) and verify that removing or weakening an individual clause flips green to red, catching decorative properties and dead antecedents.
+2. **Model-side coverage gate (interrogating state machines and operation branches)**: Conversely, run coverage checks against the specification model itself—if disabling or flipping a state, transition, operation branch, or outcome still leaves every safety and liveness property green, then either the specification is missing a key property (underspecification) or the model harbors unreachable/unobservable dead code. Only by separating system-controlled actions from uncontrolled environment inputs and requiring mutants on both sides to be killable does a formal "green light" earn engineering trust.

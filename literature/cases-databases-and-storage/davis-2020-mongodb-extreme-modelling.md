@@ -1,8 +1,8 @@
 # eXtreme Modelling in Practice
 
-> 作者：A. Jesse Jiryu Davis, Max Hirschhorn, Judah Schvimer
-> 出处：Proceedings of the VLDB Endowment (PVLDB), Vol. 13, No. 9, 2020, pp. 1346–1358，https://www.vldb.org/pvldb/vol13/p1346-davis.pdf（DOI: https://doi.org/10.14778/3397230.3397233）
-> 许可：CC BY-NC-ND 4.0（https://creativecommons.org/licenses/by-nc-nd/4.0/）。本文为原文全文转载，仅转换为 Markdown 格式，正文未作改动。
+> Authors: A. Jesse Jiryu Davis, Max Hirschhorn, Judah Schvimer
+> Venue: *Proceedings of the VLDB Endowment (PVLDB)*, Vol. 13, No. 9, 2020, pp. 1346–1358, https://www.vldb.org/pvldb/vol13/p1346-davis.pdf (DOI: https://doi.org/10.14778/3397230.3397233)
+> License: CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/). Full reprint of the original paper converted to Markdown with no alterations to the body text.
 
 A. Jesse Jiryu Davis  
 MongoDB, Inc.  

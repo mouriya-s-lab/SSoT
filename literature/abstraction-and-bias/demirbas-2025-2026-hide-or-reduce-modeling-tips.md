@@ -1,120 +1,120 @@
-# 系统设计的两种抽象（隐藏与约简）与 TLA+ 建模清单
+# The Two Abstractions of System Design (Hide vs. Reduce) and a TLA+ Modeling Checklist
 
-这篇整合整理自 Murat Demirbas 个人博客 *Metadata* 上的两篇配套文章：第一篇《The Two Abstractions of System Design: Hide or Reduce》，发表于 2026 年 5 月 8 日，原文 URL：https://muratbuffalo.blogspot.com/2026/05/the-two-abstractions-of-system-design.html ；第二篇《TLA+ modeling tips》，发表于 2025 年 12 月 15 日，原文 URL：https://muratbuffalo.blogspot.com/2025/12/tla-modeling-tips.html 。作者 Murat Demirbas 现为 MongoDB Research 首席研究科学家，此前曾在 AWS 工作并担任纽约州立大学布法罗分校教授，长期从事分布式系统、数据库与形式化方法研究。两篇文章互为表里：前者从认识论上拆解为什么受过良好计算机训练的工程师写起形式化规范依然觉得“抽象”极难，后者则给出 11 条落地操作清单，教工程师如何大刀阔斧砍掉实现细节、守住分布式局部知识与并发交错边界，并检验模型本身是否在真实工作而不是空转绿灯。这篇文章能回答几个具体问题：为什么按代码模块划分抽象反而会写坏形式化模型；“模块化抽象（隐藏）”与“建模抽象（约简）”在切分方式和对待并发上究竟有何根本分歧；分布式系统中有哪些典型的约简式抽象；动笔写 TLA+ 时怎样靠“默认省略、不存推导变量、排查非法全局知识、守卫命令与蓄意破坏检验”让局部模型既瘦身又自足可检。
+These notes synthesize two companion posts from Murat Demirbas's blog *Metadata*: *The Two Abstractions of System Design: Hide or Reduce* (May 8, 2026; URL: https://muratbuffalo.blogspot.com/2026/05/the-two-abstractions-of-system-design.html ) and *TLA+ modeling tips* (December 15, 2025; URL: https://muratbuffalo.blogspot.com/2025/12/tla-modeling-tips.html ). Murat Demirbas is a Principal Research Scientist at MongoDB Research, formerly at AWS and a professor at the University at Buffalo (SUNY), working on distributed systems, databases, and formal methods. The two posts complement each other: the first diagnoses epistemologically why well-trained computer scientists still find *abstraction* the hardest skill in formal specification, while the second provides an 11-point operational checklist for aggressively stripping implementation detail, enforcing local distributed knowledge and concurrency interleaving boundaries, and verifying that a model genuinely works rather than passing vacuously. Together they answer four concrete questions: why slicing formal models along code-module boundaries yields poor specifications; how *modularity abstraction (hide)* and *modeling abstraction (reduce)* diverge in their decomposition axes and treatment of concurrency; what canonical reductive abstractions look like in distributed systems; and how practices such as omission by default, avoiding derived state variables, auditing for illegal global knowledge, thinking in guarded commands, and sabotage testing keep a local model lean, self-contained, and checkable.
 
-## 一、认知失调的根源：同一个“抽象”，指的其实是两回事
+## 1. Source of Cognitive Dissonance: One Word, Two Opposite Operations
 
-Demirbas 在《Hide or Reduce》开篇提出了一个长期困扰他的矛盾：每当谈到 TLA+，他都会把“抽象”称作最关键、也最难学会的能力；可问题在于，计算机专业的工程师难道不是从小就在学抽象吗？操作系统、网络、软件工程无一不建立在抽象之上，抽象数据类型（ADT）更是几乎所有计算机课程的必修基础。既然如此，为什么他和几乎所有从事形式化方法与建模的人，依然会在工程师身上看到巨大的抽象能力缺口，并将它视为决定建模成败的分水岭？
+In *Hide or Reduce*, Demirbas opens with a persistent paradox: whenever he discusses TLA+, he calls *abstraction* the single most important and most difficult skill to acquire. Yet computer science engineers are steeped in abstraction from their earliest coursework—operating systems, networking, software engineering, and abstract data types (ADTs) all rest on it. Why, then, do he and nearly every formal-methods practitioner still observe a massive abstraction gap among engineers?
 
-作者给出的答案是：人们把两种目标截然不同的心智操作混在同一个词“抽象（abstraction）”下面了。
+His answer is that we overload the single word *abstraction* to denote two fundamentally different mental operations:
 
-- **模块化抽象（Modularity abstraction）**：这是传统计算机课程里教的抽象，包括 ADT、API、分层设计等。它的全部主题是封装、划定边界与隐藏内部实现。
-- **建模抽象（Modeling abstraction）**：这是数学家和物理学家在构建用于思考与推理的模型时所用的抽象，也是形式化建模真正需要的抽象。它的目标是找到能够保留你所关心性质的最简、最优雅的描述，把一切与该性质本质正交的东西全部切掉。
+- **Modularity abstraction**: the abstraction taught in standard CS curricula—ADTs, APIs, layered architectures. Its entire purpose is encapsulation, drawing boundaries, and hiding internal implementation.
+- **Modeling abstraction**: the abstraction used by mathematicians and physicists when building models for reasoning, and the one formal specification actually requires. Its goal is to find the simplest, cleanest description that preserves the properties of interest, discarding everything orthogonal to those properties.
 
-作者强调，这两种抽象的目标几乎南辕北辙，体现在两个核心对照上。
+Demirbas emphasizes that the two abstractions pull in nearly opposite directions along two key contrasts.
 
-### 模块化抽象做“隐藏（Hide）”，建模抽象做“约简（Reduce）”
+### Modularity Abstraction Hides; Modeling Abstraction Reduces
 
-模块化抽象关心的是用接口藏住内部细节：它靠封装画出一条条**纵向边界**，把底层实现藏在接口下面。
+Modularity abstraction hides implementation details behind an interface: encapsulation draws **vertical boundaries** that conceal underlying machinery beneath an API.
 
-建模抽象关心的则是**行为（behaviors）**：它把系统约简为支撑目标性质的最小行为骨架。与模块化抽象不同，建模抽象是**横切（crosscutting）**的——它沿着某个行为平面切过整个系统，只保留与当前所审视性质绝对相关的内容，而且即便保留下来，也只写“是什么（what）”，不写“怎么做（how）”。正因如此，这样切出来的模型切片，通常在形状上与系统原本的代码组织结构毫无相似之处。
+Modeling abstraction is concerned with **behaviors**: it reduces a system to the minimal behavioral skeleton needed to support the target property. Unlike modularity abstraction, modeling abstraction is **crosscutting**—it slices across the system along a behavioral plane, retaining only what is strictly relevant to the property under inspection, and even then stating *what* must hold rather than *how* it is achieved. Consequently, a well-crafted behavioral slice rarely resembles the source code's module hierarchy.
 
-### 模块化抽象隐藏并发，建模抽象暴露并发
+### Modularity Abstraction Hides Concurrency; Modeling Abstraction Exposes Concurrency
 
-模块化抽象执着于封住底层的渗漏。作者援引了 Joel Spolsky 著名的“所有抽象都是有漏洞的（all abstractions are leaky）”一文，并指出 Spolsky 举的全部例子清一色都属于模块化抽象：
+Modularity abstraction strives to seal leaks from below. Demirbas cites Joel Spolsky's essay "all abstractions are leaky" and observes that every example Spolsky gave is a modularity abstraction:
 
-- TCP（隐藏 IP）；
-- 字符串库（隐藏字符数组）；
-- 文件系统（隐藏旋转磁盘）；
-- 虚拟内存 / 平坦地址空间（隐藏 MMU 与分页）；
-- SQL（隐藏查询计划）；
-- NFS / SMB（隐藏网络）；
-- C++ 字符串类（隐藏 `char*`）。
+- TCP (hiding IP);
+- String libraries (hiding character arrays);
+- File systems (hiding spinning disks);
+- Virtual memory / flat address spaces (hiding MMUs and paging);
+- SQL (hiding query plans);
+- NFS / SMB (hiding the network);
+- C++ string classes (hiding `char*`).
 
-模块化抽象力图藏住并发交错（interleavings），把操作包装得仿佛是原子执行的。这样做的目的是让模块易于使用，但代价是放弃了暴露并发或挖掘效率的机会。
+Modularity abstraction tries to conceal concurrency interleavings so operations look atomic. That makes modules ergonomic to consume, at the cost of hiding concurrency and forfeiting opportunities to exploit it safely.
 
-建模抽象恰恰相反：它要识别出**哪些东西应该漏出来并加以利用**。它把细粒度的动作与先后顺序摊开到台面上，证明即使在这些交错下不变量依然成立。投入这份建模工作的回报，是从系统里安全地榨取出最大化的并发能力。
+Modeling abstraction does the opposite: it identifies **what should be exposed and leveraged**. It lays fine-grained actions and interleavings bare on the table and proves that invariants hold despite them. The payoff for this modeling effort is safely extracting maximal concurrency from the system.
 
-### 分布式系统中的建模抽象范例
+### Canonical Modeling Abstractions in Distributed Systems
 
-在分布式系统领域，建模抽象随处可见，几乎所有经典协议都是沿着这条思路设计出来的。Demirbas 列举了七个代表性例子：
+Modeling abstraction pervades distributed systems; nearly every landmark protocol grew out of it. Demirbas lists seven representative examples:
 
-1. **Lamport 逻辑时钟**：扔掉挂钟时间，只保留先行发生（happens-before）关系。
-2. **混合逻辑时钟（Hybrid Logical Clocks）**：保留挂钟与因果关系，扔掉其余一切。
-3. **TrueTime**：把时间约简为带不确定性上界的区间。
-4. **共识（Consensus）**：约简为“就单一决策达成一致”；作者特别指出，Lamport 设计 Paxos 的过程本身就是建模抽象的典范——从 Consensus 到 Voting，再落到最终协议。
-5. **线性一致性（以及几乎所有一致性模型）**：扔掉副本复制、缓存和重试，只留外部可见的一致性语义。
-6. **“日志即数据库（Log is the database）”**：扔掉物化状态作为事实源头的做法，只保留有序、仅追加的事件序列。
-7. **MapReduce / Spark**：扔掉编排、并行执行、调度与容错细节，只保留分区数据上的确定性变换 DAG，再让框架从这套骨架重构出其余一切。
+1. **Lamport logical clocks**: discard wall-clock time and retain only the happens-before relation.
+2. **Hybrid Logical Clocks**: retain wall-clock time and causality, discarding everything else.
+3. **TrueTime**: reduce time to an interval with bounded uncertainty.
+4. **Consensus**: reduce agreement to deciding on a single value; Demirbas highlights Lamport's derivation of Paxos—from Consensus to Voting to the final protocol—as a textbook model of reductive abstraction.
+5. **Linearizability (and consistency models generally)**: discard replication, caching, and retries, retaining only externally observable consistency semantics.
+6. **"Log is the database"**: discard materialized state as the source of truth, retaining only an ordered, append-only sequence of events.
+7. **MapReduce / Spark**: discard orchestration, parallel execution, scheduling, and fault-tolerance mechanics, retaining only a deterministic transformation DAG over partitioned data from which the runtime reconstructs the rest.
 
-作者最后辨析了一个常见误解：线性一致性、共识、“日志即数据库”、MapReduce 这些例子有时看起来像是两种抽象重叠在了一起，但这其实是**复用（reuse）**而非概念重叠。一个设计得极其出色的抽象产物，可以同时扮演两个角色——既作为向下精化实现的规约边界（模块化抽象），又作为向上推理性质的骨架（建模抽象）。两种抽象在同一个产物上交汇，但它们各自承担的职责依然泾渭分明。
+Demirbas closes by clearing up a common confusion: linearizability, consensus, "log is the database", and MapReduce sometimes appear to blend the two abstractions, but this is **reuse**, not conceptual overlap. A remarkably well-designed artifact can serve both roles simultaneously—acting downward as an encapsulation contract for implementation refinement (modularity abstraction) and upward as a minimal behavioral skeleton for reasoning (modeling abstraction)—while the two roles remain distinct.
 
-## 二、把“约简”落到笔头：TLA+ 建模的 11 条操作清单
+## 2. Turning Reduction into Practice: An 11-Point TLA+ Modeling Checklist
 
-如果说《Hide or Reduce》回答了“建模抽象的本质是什么”，那么作者早几个月写就的《TLA+ modeling tips》则把这套原则拆成了 11 条可直接对照检查的实战动作。按原文顺序，它们覆盖了切片裁剪、声明式去实现化、分布式语义自查、性质建设以及模型自足闭环验证的完整链路。
+Where *Hide or Reduce* explains what modeling abstraction is, *TLA+ modeling tips* breaks that philosophy into 11 concrete operational checks covering slicing, declarative de-implementation, distributed visibility audits, property formulation, and self-checking closed-loop validation.
 
-### 1. 极简建模（Model minimalistically）
+### 1. Model Minimalistically
 
-从一个极小的核心起步，并在每次扩展时始终保持模型处于可运行状态。**默认策略应当是省略（omission）**：只有当你能说清“删掉它模型就不成立”时，才允许把某个组件加进来。
+Start from a tiny core and keep the model runnable at every incremental extension. **Make omission the default policy**: include a component only when you can articulate why deleting it breaks the model.
 
-作者提醒，绝大多数模型针对的都是**某一块行为切片**（例如选主 leader election、修复 repair、重配置 reconfiguration），而不是把整个系统全貌原样搬进模型。凡是不影响当前切片的整个层级和组件，一律整层切掉。用作者的话说：“抽象是知道该砍掉什么的艺术。删东西应该带来愉悦感（Deleting should spark joy）。”
+Most models should target a **single behavioral slice** (such as leader election, repair, or reconfiguration) rather than transcribing an entire system. Cut entire layers and components that do not affect the slice. As Demirbas puts it: "Abstraction is the art of knowing what to remove. Deleting should spark joy."
 
-### 2. 建规约，不要建实现（Model specification, not implementation）
+### 2. Model Specification, Not Implementation
 
-采用声明式写法：只陈述必须成立的条件（what），不描述达成它的执行步骤（how）。如果你的规约开始照搬代码的控制流、循环或辅助函数，那你实际上是在模拟代码，应当把这些统统砍掉。
+Write declaratively: state *what* must hold, not *how* to compute it. If a specification starts mirroring code control flow, loops, or helper routines, you are simulating code—strip it out.
 
-**每一个状态变量都必须证明自己配得上留下来。** 多余的状态变量不仅会让状态空间成倍膨胀、拖慢模型检查，还会掩盖真正的问题。写变量时要反复自问：这个值能不能通过已有变量推导出来，而不是单独存一份状态？作者给出了一个直接例子：如果整体集合可以写成已有状态变量的状态函数
+**Every state variable must earn its keep.** Redundant state variables multiply the state space, slow model checking, and obscure real bugs. Constantly ask whether a value can be derived from existing variables instead of stored separately. For instance, if a composite set can be written as a state function of existing variables:
 
 ```tla
 WholeSet == provisionalItems \union nonProvisionalItems
 ```
 
-就不应当再额外维护一个 `WholeSet` 状态变量。
+then `WholeSet` should not be maintained as an additional state variable.
 
-### 3. 专门排查“非法全局知识”（Review the model for illegal knowledge）
+### 3. Review the Model for Illegal Global Knowledge
 
-写完模型后，必须通读一遍，逐个核对每个进程在真实世界里到底能看到什么。由于 TLA+ 的状态空间在写法上共享全局视野，建模者极容易不小心在某个动作里直接读取全局状态或其他进程的私有状态——而现实中的分布式进程根本不可能原子地观测到这些信息。作者指出，这是分布式建模中最常见的错误之一，必须安排一轮专门的审阅来清剿非法全局知识。
+After drafting a model, do a dedicated pass verifying what each process can genuinely observe in reality. Because TLA+ notation offers a global view of state, it is dangerously easy for an action to read global state or another process's private variables—information a real distributed process cannot atomically inspect. Demirbas notes this is one of the most frequent mistakes in distributed modeling and warrants an explicit audit pass.
 
-### 4. 检查原子性粒度（Check atomicity granularity）
+### 4. Check Atomicity Granularity
 
-在正确性允许的前提下，把动作拆得尽可能细粒度。把过多操作打包进一个粗粒度原子动作里，会掩盖真实存在的竞态条件，从而让并发正确性论证失效；只有足够细粒度的动作，才能把协议在真实运行时必须扛住的交错顺序暴露出来。
+Make actions as fine-grained as correctness permits. Packing too many steps into a coarse atomic action masks real race conditions and invalidates concurrency reasoning; only sufficiently fine-grained actions expose the interleavings the real protocol must survive.
 
-### 5. 用守卫命令思考，而不是过程式子程序（Think in guarded commands, not procedures）
+### 5. Think in Guarded Commands, Not Procedures
 
-每个动作应当用守卫命令（guarded-command）的风格表达一个逻辑步骤，理想情况下由守卫条件直接定义这个动作的语义。把所有触发前提全部放进守卫里；只要守卫成立，该动作在任意时刻都可以按事件驱动的方式触发。
+Express each action as a guarded command capturing one logical step, ideally with the guard itself defining the action's semantics. Put all enabling preconditions into the guard; whenever the guard holds, the action may fire in an event-driven manner.
 
-作者借此解释了为什么自己现在更倾向于直接写原生 TLA+ 而不是 PlusCal：TLA+ 迫使你用守卫命令动作来思考，这正是分布式算法本来应该被设计的方式；PlusCal 虽然对习惯写代码的开发者更易读，却会暗中把人推回顺序化、贴近实现形态的思维惯性里。此外，像 Spectacle 这类工具的出现，也让分享和可视化探索原生 TLA+ 规约变得比以前容易得多。
+Demirbas uses this point to explain why he now prefers native TLA+ over PlusCal: TLA+ forces you to think in guarded-command actions, which is how distributed algorithms ought to be designed. PlusCal feels friendlier to imperative programmers, yet subtly pulls authors back into sequential, implementation-shaped thinking. Modern tooling such as Spectacle has also made sharing and interactively exploring native TLA+ specifications much easier.
 
-### 6. 退后一步，追问漏掉了什么（Step back and ask what you forgot to model）
+### 6. Step Back and Ask What You Forgot to Model
 
-没有任何工具能替代对系统本身的深入思考。TLA+ 建模只是帮你更严密地思考系统的手段，而不是思考的替代品。必须主动退后一步审视全局，核对是否遗漏了与当前切片相关的关键现实因素，例如节点故障（failures）、消息乱序（message reordering）、修复（repair）和重配置（reconfiguration）。
+No tool substitutes for deep thinking about the system itself. TLA+ is an aid to rigorous thought, not a replacement for it. Deliberately step back to check whether critical real-world phenomena relevant to the slice were omitted—such as node failures, message reordering, repair, and reconfiguration.
 
-### 7. 尽早编写 `TypeOK` 类型不变式（Write `TypeOK` invariants）
+### 7. Write `TypeOK` Invariants Early
 
-TLA+ 本身是无类型语言，因此应当在一开始就通过 `TypeOK` 不变式把各变量的值域显式写明。一份好的 `TypeOK` 既是模型的可执行文档，也能在短短几秒钟的投入下，替你省去后续在反例日志里花大量时间排查低级运行时错误的麻烦。
+Because TLA+ is untyped, state every variable's domain explicitly in a `TypeOK` invariant from the beginning. A clean `TypeOK` serves both as executable documentation and as an inexpensive safeguard that saves hours of sifting through counterexample traces for trivial runtime errors.
 
-### 8. 尽可能多写安全不变式（Write as many invariants as you can）
+### 8. Write as Many Safety Invariants as You Can
 
-凡是重要的性质，都应当尽早显式写成不变式，并随着理解加深不断扩充，尽量把不变式写得紧凑严密。同时，把你在建模过程中搞明白的“哪些是不变量、哪些其实不是不变量（non-invariants）”一并记录下来。作者强调：一份 TLA+ 规约本质上是面向人类读者的沟通载体，而不是写给 TLC 模型检查器看的——为了清晰可读，宁可写得直白、平实甚至略显“枯燥”。
+State every important safety property explicitly and early, expanding and tightening them as understanding grows. Also record what you discover to be *non-invariants*. Demirbas stresses that a TLA+ specification is primarily a communication artifact for human readers, not merely input to TLC—clarity beats cleverness, even if the formulas look plain or "boring".
 
-### 9. 补上活性 / 进展性质（Write progress properties）
+### 9. Write Progress (Liveness) Properties
 
-仅有安全不变式（safety invariants）是不够的。还必须检查“该发生的好事最终确实会发生”——例如请求最终完成、主节点最终选出、目标最终达成。许多看似“完全正确”的模型，其实会悄悄陷入永远什么都不做的停滞状态；只有靠进展性质才能把这类卡死路径抓出来。
+Safety invariants alone are never enough. You must also verify that good things eventually happen—requests complete, a leader is elected, goals are reached. Many models that appear "completely correct" under safety checks silently stall in states that do nothing forever; only liveness/progress properties expose such dead or stalled paths.
 
-### 10. 对“一次通过”保持高度怀疑（Be suspicious of success）
+### 10. Be Suspicious of Success
 
-TLC 跑出绿灯通过本身什么也证明不了，除非模型真的探索了有意义的系统行为。低覆盖率或极小的状态空间，往往意味着模型被过度约束了，或者从根上写错了。
+A green TLC run proves nothing unless the model actually explores meaningful system behaviors. Low coverage or a suspiciously small state space typically signals an over-constrained or broken specification.
 
-作者给出了最直接的纯模型自检闭环手法——**蓄意破坏（sabotage）**：故意把规约改坏、人为注入 bug，验证模型确实在干活而不是以空洞或平凡的方式“蒙混过关”。如果你故意塞进一个错误后，安全不变式居然没有失败，那就说明不变式写得太弱，或者触发该错误的前置路径根本没跑到。
+Demirbas recommends **sabotage** as the sharpest pure-model self-check: deliberately break the specification by injecting bugs and confirm that the model catches them rather than passing vacuously. If an injected bug fails to violate your safety invariants, either the invariants are too weak or the enabling paths leading to that bug are never reached.
 
-### 11. 把模型检查性能优化留到最后（Optimize model checking efficiency last）
+### 11. Optimize Model Checking Efficiency Last
 
-将“模型本身”与“模型检查器调优”彻底分开。规约文本应当保持独立清晰，不要为了迎合工具而扭曲建模表达；至于模型检查的加速，放到 `.cfg` 配置文件里去解决，例如调整配置参数、加状态约束、给计数器设上界，以及声明对称集（symmetry terms）。
+Keep the specification cleanly separated from model-checker tuning. Never distort the mathematical clarity of the specification to appease the checker; put performance optimizations in the `.cfg` file—adjusting parameters, adding state constraints, bounding counters, and declaring symmetry sets.
 
-## 三、两篇文章合读的方法论脉络
+## 3. Methodological Thread Across Both Posts
 
-把 2025 年底的操作清单与 2026 年中期的抽象辨析放在一起读，能看清 Demirbas 一以贯之的建模观：
+Read together, the late-2025 checklist and mid-2026 abstraction essay form a coherent modeling discipline:
 
-1. **切口不能顺着代码目录划**：模块化抽象是为了隐藏实现而画纵向盒边界，但面对既有复杂系统做形式化建模时，如果照搬模块边界，就会把真正危险的跨组件并发交错藏在盒子里面。正确做法是围绕单一行为切片（如选主、修复、重配置）做横切约简，把无关整层和代码控制流一并裁掉。
-2. **区分本质行为与实现冗余**：状态变量必须“挣得自己的位置”，凡是可由核心状态推导的派生量（如 `WholeSet`）和程序式的循环控制流都不是本质状态；同时把粗粒度动作拆细、用守卫命令替代过程脚本、专门清查违背物理可见性的非法全局知识，才能避免把“实现凑巧成立”误认作“协议本质不变量”。
-3. **在纯模型内部建立反空转闭环**：不依赖外部代码就能自验模型是否扎实——用 `TypeOK` 锁住状态域，用尽量紧的安全不变式加进展性质堵死“永远不动也满足安全”的假绿灯，再以“蓄意破坏 / 故意注错”反向检验不变式与状态转移的真实杀伤力，最后才在 `.cfg` 层做有界与对称优化。
+1. **Do not slice along code directories**: modularity abstraction draws vertical encapsulation boundaries to hide implementation, so copying module boundaries into a formal model hides the cross-component concurrency interleavings that actually cause hazards. Instead, slice crosscuttingly around a single behavioral concern (leader election, repair, reconfiguration) and cut irrelevant layers and imperative control flow wholesale.
+2. **Separate essential behavior from implementation redundancy**: every state variable must justify its existence; derived quantities (such as `WholeSet`) and procedural loops do not belong in state. Refining coarse actions, writing guarded commands instead of scripts, and auditing for illegal global knowledge prevent mistaking an accidental implementation artifact for an intrinsic protocol invariant.
+3. **Build an anti-vacuity closed loop inside the model**: without touching external code, lock down state domains with `TypeOK`, pair tight safety invariants with liveness/progress properties to catch do-nothing vacuous passes, run deliberate sabotage (bug injection) to verify invariant and transition lethality, and reserve bounding and symmetry tuning for the `.cfg` layer at the very end.

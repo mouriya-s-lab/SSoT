@@ -1,76 +1,76 @@
-# 规格不必（也不应强求）是可执行的
+# Specifications Are Not (Necessarily) Executable
 
-> 作者：Ian J. Hayes, Cliff B. Jones（配套理论推广：Tobias Nipkow）
-> 出处：*Software Engineering Journal*, Vol. 4, No. 6, November 1989, pp. 330–338, DOI: `10.1049/sej.1989.0045`；配套非确定性无偏差理论：T. Nipkow (1986), *Non-deterministic Data Types: Models and Implementations*, *Acta Informatica*, Vol. 22, No. 6, pp. 629–661, DOI: `10.1007/BF00264291`
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Ian J. Hayes, Cliff B. Jones (companion theoretical extension: Tobias Nipkow)
+> Source: *Software Engineering Journal*, Vol. 4, No. 6, November 1989, pp. 330–338, DOI: `10.1049/sej.1989.0045`; companion bias-free nondeterminism theory: T. Nipkow (1986), *Non-deterministic Data Types: Models and Implementations*, *Acta Informatica*, Vol. 22, No. 6, pp. 629–661, DOI: `10.1007/BF00264291`
+> Type: Technical reading notes (original copyright belongs to the authors/publishers)
 
-这篇论文是形式化方法历史上最具辨识度的论战名篇之一。20 世纪 80 年代末，面对“如何向用户验证形式规格是否写对了”的焦虑，工程界与学术界兴起了一股推崇“可执行规格语言（executable specification languages）”的浪潮——主张干脆把规格写成可以直接运行的原型程序，靠跑测试用例来验证需求。Ian Hayes（Z 语言代表人物之一）与 Cliff Jones（VDM 方法奠基人）联手写下这篇文章，旗帜鲜明地反驳了“规格应当强制可执行”的迷思。作者指出，为了迁就可执行性而阉割规格语言的表达力，会系统性地迫使规格编写者过早塞入算法构造与确定性选择，从而把本应清晰的“是什么（what）”退化成臃肿、充满实现偏差的“怎么做（how）”。而 Tobias Nipkow（1986）则从多代数（multialgebra）与模拟关系出发，把非确定性数据类型的无偏差精化与实现正确性理论严格化。阅读本文可以明确回答四个问题：为何非可执行、隐式（implicit）的规格在表达力与简洁度上压倒可执行规格；整数平方根、排序与极值/集合选择等经典例子如何暴露可执行性对非确定性的破坏；规格验证若不靠直接执行应如何进行；以及非确定性规格在精化为确定性实现时应遵守什么数学关系。
+This paper is one of the most famous polemics in the history of formal methods. In the late 1980s, anxiety over how to validate formal specifications with users fueled enthusiasm for *executable specification languages*—the idea of writing specifications as directly runnable prototypes and checking requirements by running test cases. Ian Hayes (a leading contributor to Z) and Cliff Jones (founder of VDM) joined forces to dismantle the dogma that specifications ought to be executable. They argue that crippling a specification language's expressiveness to guarantee executability systematically forces specifiers into premature algorithmic construction and arbitrary deterministic choices, degrading clear statements of *what* into bloated, implementation-biased descriptions of *how*. In companion work, Tobias Nipkow (1986) formalized bias-free refinement and implementation correctness for nondeterministic data types using multialgebras and simulation relations. These notes answer four questions: why non-executable, implicit specifications surpass executable ones in expressiveness and clarity; how classic examples (integer square root, sorting, and maximum/set selection) expose how executability destroys nondeterminism; how non-executable specifications are validated and turned into code; and what mathematical relation governs refining a nondeterministic specification into a deterministic implementation.
 
-## 一、核心论点：可执行性为何成为抽象的敌人
+## 1. Core Thesis: Why Executability Is the Enemy of Abstraction
 
-Hayes 与 Jones 并不否认“快速原型”在探索模糊需求时的局部价值，也不反对某些简单规格碰巧可以执行（这正是标题里把 *necessarily* 放进括号的用意）。他们猛烈批评的是**把可执行性当作规格语言的设计前提或硬性门槛**。
+Hayes and Jones do not deny the localized value of rapid prototyping for exploring fuzzy requirements, nor do they object when a simple specification happens to be executable (hence the parenthetical *necessarily* in the title). Their target is **making executability a design premise or mandatory gate for specification languages**.
 
-作者指出，规范（specification）与程序（program）在软件开发中的职责根本不同：
+Specifications and programs serve fundamentally different roles in software development:
 
-- **规格的核心目标是沟通与契约**：它需要以最简洁、最容易被人类理解和数学推理的方式，准确划定“哪些结果是可以接受的”，同时刻意**保留实现者的自由度**（包括数据结构选择、算法策略与非确定性裁量空间）。
-- **可执行程序的核心目标是构造计算**：计算机要跑出结果，就必须拿到一个有穷、确定、能按步骤求值的构造性算法。
+- **A specification's goal is communication and contract**: it must state which outcomes are acceptable in the clearest, most concise form amenable to human comprehension and mathematical reasoning, while intentionally **preserving implementer freedom** (choice of data structure, algorithm, and nondeterministic discretion).
+- **An executable program's goal is constructive computation**: to produce an output on a machine, it must supply a finite, deterministic, step-by-step evaluation strategy.
 
-一旦要求规格语言必须可执行，就会立刻引发三重恶果：
+Requiring specifications to be executable triggers three immediate pathologies:
 
-1. **禁用最自然的数学工具**：无限集合、实数域、无界全称/存在量词、隐式逆关系（用结果性质反推答案而非给出求值公式）几乎全部无法直接高效执行，只能被迫禁用或大幅受限。
-2. **抹杀非确定性（Nondeterminism）与欠定自由**：许多真实业务只关心结果满足某条性质，而不关心在多个合法答案里挑哪一个；强行可执行却迫使规格编写者拍板一个确定性策略（如按插入顺序遍历、冲突时取最小键），把本属实现自由的决策固化成了契约约束。
-3. **系统性制造实现偏差（Implementation Bias）**：规格越像一段能跑的代码，阅读者和后续开发者就越难分辨哪些是真正的需求，哪些只是为了让原型跑起来而顺手塞进去的算法脚手架与数据结构布局。
+1. **Outlawing the most natural mathematical tools**: infinite sets, real numbers, unbounded universal/existential quantification, and implicit inverse relations (characterizing an answer by the property it satisfies rather than a recipe to compute it) are generally impossible to execute efficiently and are banned or severely restricted.
+2. **Destroying nondeterminism and underspecification**: real contracts often care only that a result satisfies a property, not which of several valid answers is chosen. Forced executability compels the specifier to commit to a deterministic policy (such as traversing in insertion order or breaking ties by smallest key), freezing implementer freedom into a contractual obligation.
+3. **Systematically injecting implementation bias**: the more a specification looks like runnable code, the harder it becomes for readers and future maintainers to tell genuine requirements apart from algorithmic scaffolding and data-structure layout added merely to make the prototype run.
 
-## 二、经典反例：隐式规格 vs. 可执行构造
+## 2. Classic Counterexamples: Implicit Specification vs. Executable Construction
 
-论文通过一系列看似基础却极具说服力的计算问题，展示了隐式前后置条件（pre/post-condition）规格与可执行写法之间的鸿沟。
+Through elementary yet devastating examples, the paper exposes the gap between implicit pre-/post-condition specifications and executable encodings.
 
-### 1. 整数平方根与逆函数定义
-用 VDM/Z 风格的隐式后置条件定义自然数 $n$ 的整数平方根 $r$，只需要一行纯数学性质：
+### 1. Integer Square Root and Inverse Definitions
+In VDM/Z style, an implicit post-condition defines the integer square root $r$ of a natural number $n$ in a single pure mathematical line:
 $$r \in \mathbb{N} \land r^2 \le n < (r + 1)^2$$
-（或对实数平方根，直接刻画 $r^2 = x$ 及误差容限 $|r^2 - x| \le \varepsilon$）。
+(or for real square roots, directly via $r^2 = x$ within tolerance $|r^2 - x| \le \varepsilon$).
 
-这行规格的威力在于它**利用“逆运算”直接陈述答案必须满足的判据**，读者一眼就能确认其正确性，完全无需知道怎么算它。但如果强迫它可执行，你就必须在规格里写出牛顿迭代法、二分查找或暴力枚举循环——不仅把规格膨胀了数倍，还把算法复杂度和数值逼近策略这些典型的实现决策提前绑死在规格中。
+This line derives its power from using the **inverse operation** to state the acceptance criterion directly; any reader can verify its correctness at a glance without knowing how to compute it. Making it executable forces the specification to encode Newton iteration, binary search, or brute-force search—multiplying its length and binding complexity and numerical approximation choices into the specification.
 
-### 2. 排序（Sorting）
-声明式排序规格只需用两个极其清晰的性质刻画输入序列 $in$ 与输出序列 $out$ 的关系：
-- **有序性**：$out$ 中的元素按偏序非递减排列；
-- **置换性（Permutation）**：$out$ 与 $in$ 包含完全相同的元素及重数（即转为多重集/bag 后相等）。
+### 2. Sorting
+A declarative sorting specification characterizes the relation between input sequence $in$ and output sequence $out$ with two transparent properties:
+- **Orderedness**: elements of $out$ are arranged in non-decreasing order;
+- **Permutation**: $out$ and $in$ contain the exact same elements with identical multiplicities (equal as bags/multisets).
 
-这种隐式规格不偏向快速排序、归并排序还是堆排序中的任何一种。如果硬要按字面直接“执行”这个定义，执行引擎只能陷入“枚举 $in$ 的所有排列再逐个检验是否有序”的指数级灾难；若为了跑得动而改写成某种递归分治函数，规格就退化成了具体排序算法的代码，丧失了作为所有排序实现共同契约的抽象高度。
+This implicit specification favors neither quicksort, mergesort, nor heapsort. Executing it literally forces an exponential generate-and-test enumeration over all permutations of $in$; rewriting it into a recursive divide-and-conquer function to make it fast turns the specification into a specific sorting algorithm, forfeiting its role as the shared contract for all valid sorting implementations.
 
-### 3. 最大值与集合/多重集中的非确定性选择
-对于从非空集合（或按某个键比较的记录集合）中取出最大值（`max`）或任取一个满足条件的元素：
+### 3. Maximum and Nondeterministic Selection from Sets or Multisets
+Consider selecting a maximum element (`max`) from a non-empty set of records compared by a key, or selecting any element satisfying a predicate:
 
-- 用谓词逻辑写，只需陈述 $m \in S \land (\forall x \in S.\; key(x) \le key(m))$。
-- 当集合中存在**多个键相等的并列最大元素**时，这条隐式规格天然是**非确定性的**——返回其中任意一个都合法！
-- 然而，一旦要求规格可执行，就不得不先给集合引入某种有序表示（如列表或数组），再规定“遍历并取第一个/最后一个遇到的最大值”。这一步看似无害，实则悄悄引入了**实现偏差**：一个本来只要求“返回最高分记录之一”的业务契约，被悄悄改写成了“必须返回按某种遍历序排在最前的那条记录”，进而锁死了未来使用并行归约或哈希表实现的可能。
+- In predicate logic, this is simply $m \in S \land (\forall x \in S.\; key(x) \le key(m))$.
+- When **multiple records share the maximum key**, the implicit specification is naturally **nondeterministic**: returning any tied maximum is legal.
+- Yet making the specification executable forces representing the set as an ordered collection (list or array) and specifying "return the first (or last) maximum encountered during traversal". That seemingly innocuous step injects **implementation bias**: a contract that only required returning *one* highest-scoring record is silently narrowed to returning the earliest under an arbitrary traversal order, ruling out future parallel reductions or hash-table implementations.
 
-## 三、如果不靠执行，怎样验证规格并落到代码？
+## 3. Validating and Implementing Non-Executable Specifications
 
-针对“不可执行的规格怎么检验有没有写错”的质疑，Hayes 与 Jones 给出了清晰的回应：
+Answering the objection "if you cannot run a specification, how do you know it is right?", Hayes and Jones outline two complementary practices:
 
-1. **性质推理与定理证明（而非抽样跑用例）**：检验一份抽象规格是否符合直觉，有效手段是从规格出发推导其**逻辑推论（consequences / theorems）**并请领域专家确认（例如证明某操作保持不变量、证明特定输入必有解或必然触发边界条件）。相比只能覆盖少数输入点的执行测试，推论检视能在更高抽象层暴露逻辑漏洞。
-2. **数据具体化与算法精化（Data Reification & Refinement）**：在 VDM 等方法论中，抽象数学模型（集合、映射、关系、隐式后置条件）与可执行代码之间不是靠“把规格写成伪代码”来跨越，而是通过**分步精化**桥接——先用无偏差的抽象数据类型写清 *what*，再在设计阶段引入具体数据结构（数组、树、哈希表）并证明具体操作模拟了抽象规格，在满足后置条件的前提下合法地**收缩非确定性**。
+1. **Property derivation and theorem proving (instead of sample execution)**: to validate whether an abstract specification matches intent, derive its **logical consequences (theorems)** and review them with domain experts (e.g., proving invariant preservation, existence of outputs, or boundary behavior). Unlike execution tests that sample isolated inputs, inspecting derived consequences exposes logical flaws at the right level of abstraction.
+2. **Data reification and algorithmic refinement**: in VDM and related methods, the bridge from abstract mathematical models (sets, maps, relations, implicit post-conditions) to executable code is **stepwise refinement**, not turning specifications into pseudocode. One first writes *what* using bias-free abstract types, then introduces concrete data structures (arrays, trees, hash tables) during design, proving that concrete operations simulate the abstract specification while legally **reducing nondeterminism** within the post-condition.
 
-*(注：该文发表后引发了持续数十年的著名学术对话，例如 Norbert E. Fuchs 1992 年撰文《Specifications are (preferably) executable》回应称逻辑编程与动画工具可在不失抽象的前提下执行规格子集，后来也催生了如 ProB 等模型动画与检验工具。但即便在现代模型检查语境下，Hayes 与 Jones 关于“绝不能为了可执行而向规格妥协实现细节与伪确定性”的警告依然是核心铁律。)*
+*(Note: This paper sparked a decades-long scholarly debate—notably Norbert E. Fuchs's 1992 response, "Specifications are (preferably) executable", arguing that logic programming and animation tools can animate specification subsets without losing abstraction, later inspiring animators such as ProB. Even with modern model checking and animation, however, Hayes and Jones's warning—never compromise abstraction or introduce spurious determinism merely to satisfy executability—remains a core rule.)*
 
-## 四、配套理论推广：Nipkow（1986）非确定性数据类型与模拟关系
+## 4. Companion Theory: Nipkow (1986) on Nondeterministic Data Types and Simulation
 
-Cliff Jones 在 VDM（1990 §9.3）中讨论无实现偏差时，主要针对确定性操作下的“抽象函数（retrieve function）”。当规格像 Hayes–Jones 所主张的那样大量保留**非确定性**（例如一个操作对同一状态允许返回多种合法结果）时，如何严格定义“具体实现忠实于非确定性抽象规格”？
+Cliff Jones's treatment of bias-freedom in VDM (1990, §9.3) focused largely on retrieve functions for deterministic operations. When specifications embrace **nondeterminism** as Hayes and Jones advocate (allowing multiple legal outcomes from the same state), how do we formally define when a concrete implementation faithfully realizes a nondeterministic abstract specification?
 
-Tobias Nipkow 在 1986 年《*Non-deterministic Data Types: Models and Implementations*》中给出了经典解答：
+Tobias Nipkow's *Non-deterministic Data Types: Models and Implementations* (1986) provides the classic answer:
 
-- **多代数语义（Multialgebras）**：把传统普遍代数中返回单一值的运算，推广为映射到**可能结果集合**（幂域结构）的多代数运算，从而为非确定性抽象数据类型提供精确模型论基础。
-- **以模拟关系（Simulation）替代单值等价**：在存在非确定性时，具体实现往往比抽象规格“更确定”（甚至完全确定——这正是合法的精化，即有意收窄实现自由）。因此不能要求实现与规格输出集合完全相等，而是通过模型论的**模拟关系**要求：具体实现的每一步可观察输出都落在抽象规格允许的结果集合之内，且状态演进能够被抽象模型所模拟。
-- **区分合法精化与非法实现偏差**：Nipkow 的框架在理论上坐实了 Hayes–Jones 的工程直觉——**在规格层保留非确定性是好事，在实现层选择其中某一条确定分支是合法的精化，但绝不能反向把实现层选定的那条确定分支当成规格本身的唯一要求**。
+- **Multialgebra semantics**: generalizes universal-algebra operations from single-valued functions to operations returning **sets of possible outcomes** (powerdomain-like structures), giving nondeterministic abstract data types an exact model-theoretic foundation.
+- **Simulation in place of single-valued equality**: because a concrete implementation is typically *more deterministic* than its abstract specification (often fully deterministic—which is valid refinement narrowing implementer freedom), one cannot demand equality of output sets. Instead, a model-theoretic **simulation relation** requires that every observable output produced by the concrete implementation lies within the set permitted by the abstract specification and that concrete state transitions are simulated by abstract ones.
+- **Distinguishing valid refinement from illegal implementation bias**: Nipkow's framework mathematically grounds Hayes and Jones's engineering insight—**preserving nondeterminism in the specification is good, picking one deterministic branch in an implementation is valid refinement, and elevating an implementation's chosen branch into the sole contractual requirement is implementation bias**.
 
-## 五、对软件设计规格与存量逆向建模的方法论启示
+## 5. Methodological Implications for Specification Design and Legacy Reverse Modeling
 
-当团队从 0 正向写规格时，容易受“想跑起来看看”诱惑而把规格写得像代码；而当团队**从存量代码逆向提炼规格**时，面临的引力还要大十倍——因为**代码天生就是可执行且确定性的**！每一次排序、每一次哈希遍历、每一次多错误并发时的返回顺序，在现有代码里都必然呈现出一个确定的结果。
+When authoring a specification greenfield, the temptation to "run it and see" pulls authors toward code-like specs. When **reverse-modeling a specification from legacy code**, that gravitational pull is ten times stronger—because **existing code is inherently executable and deterministic**. Every tie-break, hash iteration order, and multi-error precedence already yields a single concrete result in the code.
 
-据此，可将 Hayes–Jones（1989）与 Nipkow（1986）转化为存量逆向建模的**去确定化松绑法则**：
+Hayes–Jones (1989) and Nipkow (1986) therefore translate into a **De-determinization Relaxation Rule** for legacy reverse modeling:
 
-1. **去确定化反向松绑问（De-determinization Test）**：面对存量代码里的一个确定性行为（例如并列极值时选 ID 最小者、多校验失败时先报 A 错误而非 B 错误、负载均衡按轮询分配、按插入顺序输出集合），必须追问：**“如果实现换成另一个同样满足目标的合法结果，或者允许不同实现/不同调用非确定地任选其一，业务契约真的会破裂吗？”**
-2. **默认禁用“抄代码显式函数体”**：从既有函数逆向提炼契约时，默认应当优先采用**隐式 `pre`/`post` 关系**而非把原代码的算法步骤翻译成显式规格函数。只有当团队能够明确证明“换成其他值确实违反外部承诺”时，才允许把隐式松弛规格收紧为唯一确定的已定规则。
-3. **显式区分“已定承诺”与“实现者自由”**：代码永远只展示某一条已落地的确定分支，但好的规格必须借助隐式关系和非确定性，把“任何合法实现都必须遵守的底线”与“当前代码恰好挑中的一种实现策略”彻底分开。
+1. **De-determinization Test**: for any deterministic behavior observed in legacy code (breaking ties by minimum ID, reporting validation error A before error B, round-robin load balancing, returning elements in insertion order), ask: **"If an implementation chose another valid result satisfying the same goal, or chose nondeterministically across implementations or calls, would the external contract actually break?"**
+2. **Prefer Implicit `pre`/`post` Relations Over Transcribed Function Bodies**: when lifting contracts from legacy code, default to implicit `pre`/`post` predicates rather than translating the code's imperative steps into explicit specification functions. Tighten an implicit relation into a uniquely determined rule only when there is affirmative evidence that alternative outputs violate an external commitment.
+3. **Explicitly Separate Determined Commitments from Implementer Freedom**: code can exhibit only one concrete deterministic branch; a sound specification uses implicit relations and nondeterminism (or explicit `implementation-defined` / `nondeterministic` determinacy classifications) to keep the floor every implementation must obey cleanly separated from the particular strategy the current codebase happens to use.

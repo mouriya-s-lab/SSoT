@@ -1,100 +1,100 @@
-# Elasticsearch 集群协调层重构：从历史 Zen Discovery 到单可重写寄存器形式化模型 ZenWithTerms
+# Rebuilding Elasticsearch Cluster Coordination: From Legacy Zen Discovery to the Single Rewritable Register Formal Model (`ZenWithTerms`)
 
-> 作者：David Turner, Yannick Welsch
-> 出处：Elastic 官方工程博客 *A new era for cluster coordination in Elasticsearch*（2019 年 3 月 13 日），https://www.elastic.co/blog/a-new-era-for-cluster-coordination-in-elasticsearch
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: David Turner, Yannick Welsch
+> Source: Elastic official engineering blog *"A new era for cluster coordination in Elasticsearch"* (March 13, 2019), https://www.elastic.co/blog/a-new-era-for-cluster-coordination-in-elasticsearch
+> Type: English reading notes (original copyright remains with the respective authors/publishers)
 
-这篇整理自 David Turner 与 Yannick Welsch 发表于 Elastic 官方工程博客的文章《A new era for cluster coordination in Elasticsearch》（2019 年 3 月 13 日）。文章系统介绍了 Elasticsearch 7.0 对服役多年的集群协调子系统进行的彻底重构——告别由早期有机演进而来的旧版 **Zen Discovery**，引入基于分布式共识理论、前置形式化验证的全新协调架构（核心 TLA+ 规约 `ZenWithTerms.tla` 与生产实现 `CoordinationState.java` 呈直接一对一对应）。这篇文章能回答几个具体问题：长期演进的存量分布式协调层为何会陷入“依赖人工配置 `minimum_master_nodes` 与保守超时防脑裂”的泥潭；面对半数以上主候选节点永久丢失的极端事故，新系统如何用“安全优先、宁可停服也不静默破坏一致性”取代旧版的危险自动恢复；团队如何在 `ZenWithTerms.tla` 中将整个搜索引擎集群的元数据协调坍缩为一个“带任期号的单可重写寄存器”，并将安全核与复杂活性层彻底解耦；以及为什么一线团队最终决定不直接套用标准 Raft，而是从存量约束出发定制并形式化验证自己的共识协议。
+These notes synthesize David Turner and Yannick Welsch's March 13, 2019 Elastic engineering blog post *"A new era for cluster coordination in Elasticsearch"*. The post explains Elasticsearch 7.0's ground-up redesign of its long-serving cluster coordination subsystem—retiring the organically evolved **Zen Discovery** in favor of a consensus-theoretic, formally verified coordination architecture whose core TLA+ specification (`ZenWithTerms.tla`) maintains a direct 1-to-1 correspondence with production code (`CoordinationState.java`). It answers four concrete questions: why an organically evolved coordination layer became trapped relying on error-prone manual `minimum_master_nodes` configuration and conservative timeouts to stave off split-brain; how Elasticsearch 7.0 replaced dangerous silent auto-recovery after losing a majority of master-eligible nodes with a strict "safety first" contract; how `ZenWithTerms.tla` collapsed search-engine cluster metadata coordination into a "single rewritable register with terms" while cleanly decoupling the minimal safety core from a rich liveness layer; and why the team chose to design and formally verify a custom consensus protocol tailored to legacy constraints rather than dropping in off-the-shelf Raft.
 
-## 一、存量集群协调背景与旧版 Zen Discovery 的三大顽疾
+## 1. Legacy Cluster Coordination Context and Three Structural Flaws of Zen Discovery
 
-Elasticsearch 能够从几台机器的小集群平滑扩展到数百节点的大型集群，背后的心脏正是**集群协调子系统（cluster coordination subsystem）**。集群中每次搜索路由、文档写入副本同步、客户端请求转发，都依赖所有节点对**集群状态（cluster state）**——包括各索引的映射与设置、分片在节点上的分配位置、以及哪些分片副本处于同步集合（in-sync set）——保持严格一致。诸如基于序列号的复制与跨集群复制等关键特性，完全以集群状态的一致性为前提。
+Elasticsearch scales smoothly from a handful of servers to hundreds of nodes thanks to its **cluster coordination subsystem**. Search routing, primary-replica document replication, and client request forwarding all depend on every node agreeing on the **cluster state**—index mappings and settings, shard allocations across nodes, and which shard copies belong to the in-sync set. Core features such as sequence-number-based replication and cross-cluster replication depend directly on cluster-state consistency.
 
-在慢节点、GC 停顿、突然断电、网络分区、丢包、高延迟与乱序投递并发交织的现实环境里，Elasticsearch 选出唯一主节点（master）负责向全集群发布集群状态变更，并规定每次更新必须获得**法定人数（quorum）**——即主候选节点（master-eligible nodes）中精心挑选的子集——确认，方可视为成功。只要任意两个法定人数相交，集群就不会选出两个彼此独立、做出矛盾决定的主节点而导致数据丢失（典型推荐部署 3 个主候选节点以容忍单点故障）。
+Amidst slow nodes, GC pauses, sudden power loss, network partitions, packet drops, high latency, and message reordering, Elasticsearch elects a single master node to publish cluster-state updates, requiring each update to be acknowledged by a **quorum**—a carefully chosen subset of master-eligible nodes—before taking effect. Whenever every pair of quorums intersects, the cluster cannot elect two independent masters making conflicting decisions and losing data (with 3 master-eligible nodes recommended to tolerate single-node failure).
 
-在 6.x 及更早版本中，承担这一职责的是 **Zen Discovery**。作者指出，Elasticsearch 诞生之初分布式共识尚未像今天这样普及，Zen Discovery 虽然有机演进并支撑了无数集群，却在架构底层留下了难以修补的沉疴：
+Through Elasticsearch 6.x, this role was performed by **Zen Discovery**. Built before distributed consensus algorithms were widely understood in industry, Zen Discovery evolved organically and powered countless deployments, yet carried three deep architectural liabilities:
 
-1. **极易误配且无法自检的 `discovery.zen.minimum_master_nodes`**：旧版把法定人数门槛交给运维手动配置。集群每次扩容缩容都必须同步修改全集群每个节点的该参数，而**系统自身根本无法检测用户是否配错**；实践中极易遗漏调整，直接埋下脑裂丢数据隐患。
-2. **靠保守超时兜底导致的漫长故障恢复**：为了对冲人为误配风险，Zen Discovery 在每次选主时硬性等待数秒，其他超时参数同样非常保守。一旦主节点宕机，集群至少会不可用好几秒钟；且当集群选不出主时，日志极难排查根因。
-3. **罕见的共识边界漏洞**：Zen Discovery 在 Elasticsearch 弹性状态页上长期挂着一项罕见故障模式——“反复网络分区可能导致集群状态更新丢失”（*Repeated network partitions can cause cluster state updates to be lost*），直到 7.0 彻底重构后才得以彻底关闭。
+1. **Error-prone, unverifiable `discovery.zen.minimum_master_nodes`**: Quorum thresholds were left to human operators. Scaling master-eligible nodes up or down required updating this parameter consistently across *every* node, yet **Elasticsearch had no way to detect misconfiguration**; missed updates routinely created silent split-brain and data-loss hazards.
+2. **Slow failover caused by conservative defensive timeouts**: To hedge against human misconfiguration, Zen Discovery hardcoded multi-second waits into leader election and used similarly conservative timeouts elsewhere—forcing multi-second unavailability on every master failure, paired with opaque failure diagnostics when elections stalled.
+3. **Rare consensus edge-case bugs**: Elasticsearch's resiliency status page long listed an open rare failure mode—*"Repeated network partitions can cause cluster state updates to be lost"*—which was finally closed only by the 7.0 rewrite.
 
-## 二、安全优先的契约重塑：自动法定人数与阻断静默失数
+## 2. Safety-First Contract Redesign: Automated Quorums and Blocking Silent Data Loss
 
-Elasticsearch 7.0 对外最直观的变革，是把原本推给人类运维碰运气的共识前提全部收回系统内部，并用显式安全边界取代静默冒险：
+Elasticsearch 7.0's most visible external shift was pulling consensus preconditions back inside the system and replacing silent risky behavior with explicit safety boundaries:
 
-### 1. 移除 `minimum_master_nodes`，由系统托管投票配置
+### 2.1 Eliminating `minimum_master_nodes` via System-Managed Voting Configurations
 
-- **动态投票配置（voting configuration）**：7.0 彻底移除 `minimum_master_nodes`，由 Elasticsearch 自行维护参与投票的主候选节点集合，法定人数统一为投票配置的**简单多数派**。日常增删节点时，集群自动安全演进投票配置（只要不一次性停掉半数及以上主候选节点，直接停机删节点也是安全的；大规模缩容或特殊编排则提供专用 API 调整投票配置）。
-- **显式首次集群引导（cluster bootstrapping）**：单机开发环境下节点仍可全自动互连组群，但多机生产集群首次建群必须通过 `cluster.initial_master_nodes` 显式指定初始主候选节点集合，防止多台机器彼此没及时发现而分裂成两个独立集群。该参数仅在首次建群时需要——加入过集群的节点会将投票配置持久化在数据目录中，重启自动复用，新加入节点则从当前主节点同步。
-- **亚秒级选主与清晰诊断**：典型选主耗时降至**远低于 1 秒**；若新节点未设置 `cluster.initial_master_nodes` 且找不到已有集群，7.0 会周期性打印清晰的状态告警日志，直接指明缺失前提而非让运维盲猜：
+- **Dynamic voting configuration**: 7.0 removes `minimum_master_nodes` completely. Elasticsearch itself tracks the set of master-eligible nodes participating in votes, defining quorums uniformly as simple majorities of the voting configuration. Adding or removing nodes automatically and safely evolves the voting configuration (shutting down fewer than half the master-eligible nodes at once is safe without manual config edits, while a dedicated API supports large shrink operations or special orchestrators).
+- **Explicit initial cluster bootstrapping**: Single-node development clusters still auto-bootstrap effortlessly, but multi-node production clusters must explicitly declare initial master-eligible peers via `cluster.initial_master_nodes` on first boot to prevent slow discovery from splitting a brand-new cluster in two. This setting is needed only once—joined nodes persist the voting configuration in their data directories across restarts, and newly added nodes sync it from the active master.
+- **Sub-second elections and actionable diagnostics**: Typical master election time dropped to **well under 1 second**. If a fresh node lacks `cluster.initial_master_nodes` and cannot find an existing cluster, 7.0 emits periodic, crystal-clear diagnostic warnings instead of leaving operators guessing:
 
 ```text
 master not discovered yet, this node has not previously joined a bootstrapped (v7+) cluster,
 and [cluster.initial_master_nodes] is empty on this node
 ```
 
-### 2. 配置收敛与平滑升级路径
+### 2.2 Configuration Consolidation and Smooth Upgrade Paths
 
-为了在消除历史包袱的同时保障生产集群平滑过渡，7.0 清理并重命名了旧 `discovery.zen.*` 命名空间下的多项配置（旧版 `discovery.zen.fd.*` 故障探测配置则因引入新探测机制而彻底失效，改由 `cluster.fault_detection.*` 接管）：
+To shed legacy clutter while preserving smooth production upgrades, 7.0 streamlined and renamed several `discovery.zen.*` settings (retiring legacy `discovery.zen.fd.*` fault-detection settings altogether in favor of `cluster.fault_detection.*`):
 
-| 旧版配置（6.x 及更早） | 新版配置（7.0+） |
+| Legacy Setting (6.x and earlier) | New Setting (7.0+) |
 | :--- | :--- |
 | `discovery.zen.ping.unicast.hosts` | `discovery.seed_hosts` |
 | `discovery.zen.hosts_provider` | `discovery.seed_providers` |
 | `discovery.zen.no_master_block` | `cluster.no_master_block` |
 
-升级方面提供两条路径：
+Two upgrade paths were supported:
 
-- **推荐：从 6.7 零停机滚动升级**——先升至 6.7 再逐节点升级至 7.0。集群会依据既有节点数与 `minimum_master_nodes` 自动完成引导（无需手设 `cluster.initial_master_nodes`）；升级期间 7.0 主候选节点会优先投票给 6.7 节点，从而由 6.7 节点平稳担任主节点直至全部主候选节点升级完成。
-- **全集群重启升级**——适用于任意 6.x 版本，停机升级重启前须显式配置 `cluster.initial_master_nodes` 完成首次引导。
+- **Recommended: Zero-downtime rolling upgrade from 6.7**: Upgrade to 6.7 first, then roll nodes to 7.0 one by one. The cluster auto-bootstraps using existing node counts and `minimum_master_nodes` (no `cluster.initial_master_nodes` required), and during the rolling upgrade 7.0 master-eligible nodes preferentially vote for 6.7 nodes so a 6.7 master leads smoothly until all master-eligible nodes reach 7.0.
+- **Full-cluster restart upgrade**: Supported from any 6.x release by explicitly configuring `cluster.initial_master_nodes` prior to restarting on 7.0.
 
-### 3. 失去半数以上主候选节点：从“静默自毁”到“显式确认”
+### 2.3 Losing More Than Half of Master-Eligible Nodes: From Silent Corruption to Explicit Operator Consent
 
-文章用“安全第一（Safety first）”一节专门剖析了旧版最危险的隐蔽坑洞：假设一个 3 主候选节点集群永久失去了其中 2 台，仅剩 1 台存活。按共识理论，此时集群**不可能安全推进**，因为仅存节点无法确定自己是否握有最新集群状态——例如某个陈旧分片副本可能已被移出 in-sync 集合，若不知情将其升为主分片就会静默丢数据。
+In its "Safety first" section, the post dissects the legacy architecture's most dangerous failure mode: suppose a 3-master-eligible cluster permanently loses 2 nodes, leaving only 1 survivor. By consensus theory, the cluster **cannot safely make progress**, because the lone survivor cannot know whether it holds the latest cluster state—for example, an outdated shard copy may already have been dropped from the in-sync set, and promoting it unknowingly would silently lose acknowledged writes.
 
-- **7.0 之前的做法**：系统会**静默允许**用户通过启动若干台全新的空主候选节点来顶替丢失的节点并把集群“拉活”，用户浑然不知自己已经破坏了一致性，往往要过几周甚至几个月才发现数据异常。
-- **7.0 及之后的做法**：系统宁可保持不可用，也绝不自动冒一致性风险。正确恢复路径被明确分为三级：
-  1. **恢复原节点或其数据目录**：若失联主候选节点的数据目录尚完好，优先用原数据目录重启节点，安全恢复最新集群状态；
-  2. **从近期增量快照恢复**：回滚至已知一致状态并重索引快照之后的增量数据（因快照为增量式，每 30 分钟拍一次快照并不罕见）；
-  3. **显式不安全恢复兜底**：若毫无备份，才动用命令行工具 `elasticsearch-node` 执行显式的不安全操作（如从少数派选出陈旧主节点），强迫管理员明确知晓并确认一致性风险，杜绝无意间误操作丢数据。
+- **Pre-7.0 behavior**: The cluster **silently allowed** operators to spin up fresh empty master-eligible nodes to replace the lost ones and "revive" the cluster—unwittingly breaking consistency and causing silent data anomalies discovered only weeks or months later.
+- **7.0+ behavior**: The cluster deliberately stays unavailable rather than silently risking consistency. Recovery follows an explicit three-tier hierarchy:
+  1. **Restore lost nodes or their data directories**: If data directories survive, restarting with them safely recovers the latest cluster state.
+  2. **Restore from recent incremental snapshots**: Roll back to a known-consistent snapshot and reindex subsequent changes (snapshots being incremental, taking them every 30 minutes is common).
+  3. **Explicit unsafe recovery tool as last resort**: If no backups exist, operators must invoke the `elasticsearch-node` CLI to perform an explicitly unsafe action (e.g., electing a stale master from a minority), forcing explicit acknowledgment of consistency risk and preventing accidental data loss.
 
-## 三、形式化核心与活性解耦：`ZenWithTerms.tla` 单可重写寄存器抽象
+## 3. Minimal Formal Safety Core + Decoupled Liveness Layer: `ZenWithTerms.tla`
 
-在技术实现层，文章揭示了团队如何从庞大的 Java 搜索引擎代码中，精准切出了一块极简且严谨的形式化内核。
+At the architectural level, the post illustrates how the team carved a tiny, rigorous formal kernel out of a huge Java search engine.
 
-### 1. 把集群协调坍缩为“带任期的单可重写寄存器”
+### 3.1 Collapsing Cluster Coordination Into a "Single Rewritable Register with Terms"
 
-与 Zen Discovery 零敲碎打借鉴共识思想不同，7.0 重构在动手编码前就重度依赖形式化方法做前置设计验证，并公开了 `elastic/elasticsearch-formal-models` 仓库。其核心安全规约 **`ZenWithTerms.tla`** 极其简洁，且团队刻意保持了**形式化模型与生产代码 `CoordinationState.java` 之间的直接一对一对应关系**：
+Unlike Zen Discovery's ad-hoc borrowing of consensus ideas, 7.0 leaned heavily on upfront formal modeling before coding, open-sourcing its models in `elastic/elasticsearch-formal-models`. The core safety specification **`ZenWithTerms.tla`** is remarkably compact, and the team deliberately preserved a **direct 1-to-1 structural correspondence between the formal model and production class `CoordinationState.java`**:
 
-- **极致抽象**：整个搜索引擎的倒排索引、Lucene 分片、查询路由与传输编解码全部剥离；集群元数据一致性被压缩为一个经典的分布式抽象数据类型——**单可重写寄存器（single rewritable register）**，并引入类似 Paxos ballot、Raft term 与 Viewstamped Replication view 的**主任期（master term）**概念。
-- **全生命周期安全闭合**：这份极简核心安全模型并非只覆盖理想静态选主，而是将**集群引导（bootstrapping）、节点重启持久化（persistence across node restarts）以及动态重配置（dynamic reconfiguration）**全部纳入同一个安全核心中做端到端检验。
+- **Extreme abstraction**: Inverted indices, Lucene shards, query routing, and wire serialization are stripped completely; cluster metadata consensus collapses to a classic distributed ADT—a **single rewritable register** augmented with a **master term** (analogous to Paxos ballots, Raft terms, and Viewstamped Replication views).
+- **Full-lifecycle safety closure**: Rather than modeling only static leader election, this compact safety kernel unifies **cluster bootstrapping, persistence across node restarts, and dynamic reconfiguration** within one verified safety core.
 
-### 2. 安全核之外的独立活性层
+### 3.2 The Independent Liveness Layer Surrounding the Safety Core
 
-作者特别强调了一项关键架构切分与工程体感：**实现系统的安全性所花的精力其实远少于保证活性，绝大部分工程实现投入都花在了活性层（liveness layer）上。** 团队围绕理论上稳固的安全核，独立构建了一层专职活性的外围机制，确保无论遭遇何种故障，只要网络恢复且足够节点在线，就能迅速选主并发布更新：
+The authors highlight a striking engineering insight: **implementing safety took far less effort than achieving liveness—the vast majority of implementation work went into the liveness layer.** Wrapping the formally verified safety core, the team built a dedicated liveness layer ensuring rapid election and state publication once networks heal and sufficient nodes are online:
 
-- **自适应选举调度器**：随网络状况动态调节行为，抑制无谓的选举争抢；
-- **Raft 风格预投票（pre-voting）**：在正式发起选举前先过滤必败竞选，防止隔离回归的离群节点搅乱健康集群；
-- **滞后检测（lag detection）**：阻止远远落后于主节点的机器干扰集群；
-- **双向主动故障探测（active bidirectional fault detection）**：取代旧版 `discovery.zen.fd.*` 配置，确保集群节点间始终保持双向可达感知；
-- **增量 diff 发布与优雅退位（abdication）**：绝大多数集群状态变更以小体量 diff 发布；主节点计划内停机时主动指派继任者退位，跳过完整选举流程缩短停顿；
-- **病态故障仿真基建**：专门搭建测试基础设施，高效模拟持续数秒、数分钟乃至数小时的病态网络中断，验证故障解除后集群总能快速收敛恢复。
+- **Adaptive election scheduler**: Adjusts dynamically to network conditions to damp fruitless election storms.
+- **Raft-style pre-voting**: Filters out doomed candidacies before incrementing terms, stopping reconnecting partitioned nodes from disrupting healthy clusters.
+- **Lag detection**: Prevents severely lagging nodes from destabilizing the cluster.
+- **Active bidirectional fault detection**: Replaces legacy `discovery.zen.fd.*` checks, ensuring mutual reachability awareness across nodes.
+- **Incremental diff publishing and graceful abdication**: Publishes most cluster-state updates as compact diffs; allows a master undergoing planned shutdown to hand off cleanly to a chosen successor without a full election pause.
+- **Pathological failure simulation infrastructure**: Dedicated test harnesses efficiently simulate severe network disruptions lasting seconds, minutes, or hours to verify swift post-recovery convergence.
 
-## 四、为什么不直接“插上”标准 Raft？
+## 4. Why Not Just Drop In Off-the-Shelf Raft?
 
-面对社区最常问的“为什么不直接套用现成的 Raft”，作者给出了四条极其贴近存量工业系统现实的回答：
+Answering the community's most frequent question—"why didn't you just use Raft?"—the authors present four concrete mismatches rooted in legacy industrial reality:
 
-| 维度 | 标准学术共识算法（如 Raft）的预设 | Elasticsearch 存量架构的实际诉求 |
+| Dimension | Standard Academic Consensus (e.g., Raft) | Elasticsearch's Legacy Architectural Needs |
 | :--- | :--- | :--- |
-| 数据载体 | 围绕**操作日志（log of operations）**组织 | 天然围绕**集群状态本身（state-based）**组织，便于把多个相关变更直接批量合并（batching）为单次广播 |
-| 成员变更 | 扩缩容能力受限，许多运维动作需拆成多步序列 | 支持**单步安全执行任意重配置**，消除外围编排的危险中间态 |
-| 安全与活性比重 | 文献重安全、轻活性，不规定节点不健康时如何处置 | 必须保留 Elasticsearch 历经多年生产打磨的复杂健康检查行为；实际大部分工程量在活性而非安全 |
-| 存量零停机升级 | 难以承接异构旧协议平滑过渡 | 项目硬指标要求支持从 **6.7（Zen Discovery）零停机滚动升级到 7.0**（升级期间 7.0 节点自动基于旧节点数与 `minimum_master_nodes` 完成引导，并优先投票给 6.7 节点担任主节点，直至所有主候选节点升级完毕） |
+| Data representation | Organized around a **log of operations** | Naturally **state-based** (cluster state), making it straightforward to batch multiple related changes into a single broadcast |
+| Membership changes | Restricted reconfiguration transitions; many operational changes require multi-step sequences | Supports **arbitrary single-step reconfiguration**, eliminating hazardous intermediate orchestration states |
+| Safety vs. liveness balance | Literature emphasizes safety while leaving unhealthy-node handling unspecified | Must preserve Elasticsearch's battle-tested health checks; most engineering effort lies in liveness, not safety |
+| Zero-downtime legacy upgrade | Hard to bridge heterogeneous legacy protocols seamlessly | Hard requirement: **zero-downtime rolling upgrade from 6.7 (Zen Discovery) to 7.0** (auto-bootstrapping from 6.7 counts/`minimum_master_nodes` and preferentially voting for 6.7 masters until all master-eligible nodes upgrade) |
 
-团队早期的确做过一个非常贴近 Raft 的概念验证（PoC），实测结果却表明将其深度集成进存量 Elasticsearch 的改造成本相当可观。而现实中凡对共识协议做工业定制都极易引入隐蔽错误——因此从工程视角看，**与其在标准算法上打看不清边界的魔改补丁，不如干脆把定制后的协议当作一个全新协议来严肃对待，先写 TLA+ 模型再落地代码。**
+The team actually built an early Raft-like proof of concept, only to find that integrating it deeply into existing Elasticsearch carried steep engineering cost. Because industrial customizations to standard consensus algorithms are notorious for introducing subtle bugs, the team drew a sharp engineering conclusion: **rather than bolting murky modifications onto a textbook algorithm, treat the customized protocol as a first-class new protocol—specify it in TLA+ first, verify it, then implement it.**
 
-## 五、对存量系统逆向建模的工程启示
+## 5. Engineering Takeaways for Reverse-Modeling Legacy Systems
 
-1. **当历史补丁已把旧子系统淹没时，逆向应回退到最简本质抽象**：Zen Discovery 长期叠加了人工法定人数参数、数秒保守延迟与各种防御配置，早已偏离清晰的不变量。团队没有试图给旧 Zen Discovery 做 1:1 逆向复刻，而是把整个问题重新压缩回“带任期的单可重写寄存器”，瞬间照出了哪些旧设定（如 `minimum_master_nodes` 与静默空节点拉活）属于治标不治本的危险历史包袱。
-2. **用“极简安全核 + 外围活性层”划出形式化建模的黄金切口**：把决定不丢数据的安全核（`ZenWithTerms.tla`）做到极度精炼、并与单个生产核心类（`CoordinationState.java`）保持一一对应，而把自适应退避、diff 压缩、双向探测等海量活性与性能优化挡在安全核之外（用仿真测试覆盖）——这是大型存量代码库驾驭形式化验证的关键架构纪律。
-3. **存量系统的真实约束（如零停机滚动升级与状态批处理）决定协议形态**：形式化建模绝不是盲目照抄教科书 Raft；正是先尊重了“状态驱动批处理、单步任意重配置、保留既有健康检查、6.7→7.0 滚动升级”这四条存量硬约束，再对定制协议做 TLA+ 前置验证，才让新协调层既契合业务又守住安全底线。
+1. **When historical patches bury a subsystem, step back to its simplest abstract datatype**: Zen Discovery had accumulated manual quorum settings, multi-second safety sleeps, and defensive heuristics that obscured its core invariants. Rather than reverse-mirroring Zen Discovery 1-to-1, collapsing the problem to a "single rewritable register with terms" immediately exposed which legacy features (`minimum_master_nodes`, silent empty-node recovery) were dangerous band-aids.
+2. **Partition formalization along the "minimal safety core + peripheral liveness layer" seam**: Keeping the data-safety kernel (`ZenWithTerms.tla`) small enough for a 1-to-1 mapping to a single production class (`CoordinationState.java`), while confining adaptive backoff, diff compression, and bidirectional fault detection to an outer liveness layer covered by fault-injection simulation, is a proven discipline for taming formal methods in huge legacy codebases.
+3. **Real legacy constraints (rolling upgrades, state batching) legitimately shape protocol design**: Formal modeling does not mean forcing textbook Raft onto every system. Respecting Elasticsearch's four hard legacy constraints—state-based batching, arbitrary single-step reconfiguration, existing health checks, and 6.7→7.0 rolling upgrades—and formally verifying the resulting custom protocol in TLA+ yielded both safety and seamless production compatibility.

@@ -1,133 +1,133 @@
-# 用 TLA+ 剖析真实的 glibc 条件变量缺陷：存量并发原语的降维建模与补丁证伪
+# Dissecting a Real glibc Condition Variable Bug with TLA+: Dimensionality Reduction of Legacy Concurrency Primitives and Patch Falsification
 
-这篇整理自 Malte Skarupke 在个人博客 *Probably Dance* 上发表的文章《Using TLA+ in the Real World to Understand a Glibc Bug》，发表于 2020 年 10 月 31 日，原文 URL：https://probablydance.com/2020/10/31/using-tla-in-the-real-world-to-understand-a-glibc-bug/ 。作者长期关注底层并发与同步原语实现，此前曾用 TLA+ 验证过自己编写的互斥锁和条件变量。这篇文章记录了他如何把 GNU C 标准库（`glibc`）中一段以晦涩著称、牵连甚广的存量条件变量代码手工建模到 PlusCal / TLA+ 中，在贴近模型检查器算力极限的条件下大刀阔斧做降维裁剪，最终不仅在 209 步最短反例中精准复现了线上罕见死锁，还看穿了社区权宜补丁之所以“凑巧有效”的真正原因，并用“删掉代码看 TLC 报什么错”的反事实消融法彻底厘清历史分支的意图，提出了更简洁的修复方向。这篇文章能回答几个具体问题：面对底层 C 库中盘根错节的历史优化与位域锁代码，应该怎样分步砍掉非核心细节并把底层原语坍缩为极简替身；计数器与状态爆炸为什么是存量代码建模的头号毒药，作者具体靠哪四步优化把跑通宵都算不完的模型压到 13 分钟；如何用有界生产者—消费者闭环测试框与时序性质捕获丢信号死锁；以及 TLA+ 在证伪权宜补丁和删除冗余防卫分支上能发挥什么独特作用。
+These notes synthesize Malte Skarupke's *Probably Dance* engineering post *"Using TLA+ in the Real World to Understand a Glibc Bug"* (October 31, 2020, https://probablydance.com/2020/10/31/using-tla-in-the-real-world-to-understand-a-glibc-bug/). Skarupke specializes in low-level concurrency and synchronization primitives and had previously verified custom mutexes and condition variables with TLA+. Here, he recounts hand-modeling a notoriously obscure, high-impact condition variable implementation from the GNU C Library (`glibc`) in PlusCal/TLA+, aggressively reducing its dimensionality right at TLC's computational frontier. The resulting model not only reproduced a rare production lost-wakeup deadlock in a minimal 209-step counterexample, it also exposed why a community workaround patch only worked "by accident," used counterfactual ablation ("delete a branch and see what TLC breaks") to recover the true purpose of obscure legacy code, and led to a much cleaner fix. This case study answers four concrete questions: how to strip peripheral C features and collapse kernel primitives into minimal substitutes; why monotonic counters and state explosion are the primary enemies of legacy concurrency modeling, and which four reductions shrank an overnight non-terminating run down to 13 minutes; how a bounded producer-consumer harness plus temporal liveness properties catch lost-wakeup deadlocks; and how TLA+ falsifies ad-hoc patches and empowers safe deletion of defensive legacy branches.
 
-## 一、存量系统背景与缺陷痛点
+## 1. Legacy System Context and the Lost-Wakeup Bug
 
-文章要追查的是 `glibc` 中 POSIX 条件变量（`pthread_cond_t`）的一个长期并发缺陷：在极罕见的线程交错下，调用 `pthread_cond_signal()` 有时什么也不会做，未能唤醒正在休眠的等待线程，从而很容易引发系统死锁（例如线程 A 发完信号后转而等待线程 B，结果永久卡死）。
+The target defect lives in `glibc`'s POSIX condition variable (`pthread_cond_t`): under rare thread interleavings, `pthread_cond_signal()` silently does nothing, failing to wake a sleeping waiter and easily triggering a full system deadlock (e.g., thread A signals and then waits for thread B, stalling forever).
 
-这一原语处于整个软件栈的最底层：C 与 C++ 标准库对其做了直接封装，根据缺陷追踪帖中的评论，至少 .NET Core、Python 和 OCaml 的运行时也都受到波及。尽管问题早在当年 4 月就被报告（更早之前也有人踩过），但社区进展缓慢——代码极其棘手，缺陷机理难以捉摸，早期虽有人给出过一个改调 `pthread_cond_broadcast()` 的权宜方案，但广播唤醒代价沉重，并不理想。
+This primitive sits at the bedrock of the software stack: C and C++ standard libraries wrap it directly, and comments on the bug report noted impacts across at least the .NET Core, Python, and OCaml runtimes. Although reported in April of that year (and hit earlier), progress had stalled: the C implementation was notoriously dense, the failure mechanism elusive, and an early community workaround simply switched to `pthread_cond_broadcast()`—a heavy, undesirable performance hammer.
 
-作者选择 TLA+ 的出发点非常务实：相比需要手写数学证明的形式化验证系统，TLA+ 的模型检查器（TLC）靠穷举所有可能执行路径来检查断言，一旦断言被违背，就会吐出最短出错路径；配套的 PlusCal 语法贴近 C 语言，便于对照真实代码。更重要的是，这类罕见缺陷往往潜伏多年才暴露，一旦能在模型中稳定复现它，就能低成本试验不同修复方案，确保补丁不会暗中引入另一个需要几年才被发现的新竞态。
+Skarupke's motivation for TLA+ was purely pragmatic: unlike theorem provers requiring manual mathematical proofs, TLC exhaustively explores reachable execution paths and produces the shortest counterexample whenever an assertion fails, while PlusCal's imperative syntax maps naturally to C. Better still, bugs like this lurk for years before surfacing; once reliably reproduced inside a model, candidate fixes can be stress-tested cheaply without risking a subtle replacement race that would take another few years to notice.
 
-## 二、热身：从自旋锁、Futex 到极简条件变量的逐层建模
+## 2. Warm-Up: Layered Modeling from Spinlocks and Futexes to a Simple Condition Variable
 
-在直接上手 `glibc` 之前，作者先从零用 PlusCal 搭建了三层基础并发原语，同时把后文裁剪存量代码所需的建模手法交代清楚。
+Before tackling `glibc`, Skarupke builds three foundational concurrency primitives from scratch in PlusCal, establishing the abstraction techniques he will later apply to legacy C code.
 
-### 1. 自旋锁与 PlusCal 的原子性边界
+### 2.1 Spinlocks and PlusCal Atomicity Boundaries
 
-作者先写出一个基于原子 `exchange` 的简单自旋锁（`bad_spinlock`），再翻译成 PlusCal。这里确立了几条贯穿全篇的建模规则：
+Starting with an atomic-`exchange` spinlock (`bad_spinlock`), he introduces core PlusCal modeling conventions:
 
-- **标签界定原子性**：PlusCal 中两个标签（label）之间的所有语句都是原子执行的。`cs: skip;` 这样的空标签用来模拟临界区可能停留任意长的时间。
-- **公平进程与局部豁免**：`fair process` 假定线程不会在临界区里永久停摆；而在循环外标签后加减号（`loop:-`），表示允许进程在此处永久停止（即不再请求锁）而不应破坏其他线程的正确性。
-- **安全性与活性双断言**：用不变式 `MutualExclusion` 检查任意两个进程不能同时位于 `cs`，用时序性质 `DeadlockFreedom`（`(pc[i] = "exchange") ~> (\E j \in Proc : pc[j] = "cs")`）检查只要有人尝试加锁，最终总有人能进入临界区。在 2 个进程下，TLC 只找到 36 个不同状态即验证通过。
+- **Labels delimit atomicity**: Every statement between two PlusCal labels executes atomically; an empty label like `cs: skip;` models spending an arbitrary duration inside a critical section.
+- **Fair processes and local fairness exemptions**: `fair process` assumes threads do not halt forever inside a critical section, while a minus sign on a label outside the critical section (`loop:-`) allows a thread to stop permanently (never requesting the lock again) without breaking liveness for others.
+- **Paired safety and liveness assertions**: Invariant `MutualExclusion` ensures no two processes occupy `cs` simultaneously, while temporal property `DeadlockFreedom` (`(pc[i] = "exchange") ~> (\E j \in Proc : pc[j] = "cs")`) guarantees that whenever any process tries to lock, some process eventually enters the critical section. With 2 processes, TLC checks all 36 distinct states instantly.
 
-### 2. 把内核 Futex 坍缩为 3 行集合原语
+### 2.2 Collapsing Kernel Futexes Into 3 Lines of Set Operations
 
-自旋锁不会让等待线程休眠，`glibc` 底层依赖 Linux 的 `futex`（包含“比较并等待”与“唤醒”两种操作）。作者给出了一段自己打磨的 3 状态（`unlocked = 0`、`locked = 1`、`sleeper = 2`）C++ `futex_mutex`，随后示范了第一个关键抽象原则：
+Spinlocks burn CPU instead of sleeping; `glibc` relies on Linux's `futex` ("compare-and-wait" and "wake"). After presenting a 3-state (`unlocked = 0`, `locked = 1`, `sleeper = 2`) C++ `futex_mutex`, Skarupke demonstrates his first core abstraction principle:
 
-**因为我们要验证的是构建在 futex 之上的上层同步原语，而不是验证 Linux 内核的 futex 实现本身，所以绝不照搬内核哈希表与指针地址。** 在 PlusCal 中，作者将整个内核 futex 机制坍缩为两个状态变量——整数 `futex_state` 与休眠线程集合 `futex_sleepers`：
+**Because we are verifying synchronization primitives built *on top of* futex—not verifying the Linux kernel's futex implementation—never copy kernel hash tables or pointer queues.** In PlusCal, the entire kernel futex collapses into two variables: an integer `futex_state` and a set of sleeping threads `futex_sleepers`:
 
-- `futex_wait(val)` 利用相邻标签间的原子性，一次性完成“比较 `futex_state /= val` 并把自己加入 `futex_sleepers`”，再用 PlusCal 内置的 `await ~ (self \in futex_sleepers)` 等待被移除；
-- `futex_wake_all()` 只需一行 `futex_sleepers := {}`；
-- `futex_wake_single()` 用 `with (x \in futex_sleepers)` 非确定性地挑出集合中的任意一个休眠者移除，让 TLC 穷举所有可能的唤醒对象。
+- `futex_wait(val)` exploits inter-label atomicity to compare `futex_state /= val` and insert `self` into `futex_sleepers` in one atomic step, followed by PlusCal's `await ~ (self \in futex_sleepers)` to block until removed.
+- `futex_wake_all()` is a one-liner: `futex_sleepers := {}`.
+- `futex_wake_single()` uses `with (x \in futex_sleepers)` to nondeterministically remove any single sleeper, forcing TLC to check every possible wakeup choice.
 
-即使在这个极简的 `futex_mutex` 上，状态空间膨胀的威力也立刻显现：
+Even on this minimal `futex_mutex`, state-space explosion hits rapidly:
 
-| 进程数 | 不同状态数 | TLC 耗时 |
+| Processes | Distinct States | TLC Runtime |
 | :--- | :--- | :--- |
-| 2 | 213 | 1 秒 |
-| 3 | 7,013 | 3 秒 |
-| 4 | 174,233 | 48 秒 |
-| 5 | 3,850,245 | 38 分 16 秒 |
+| 2 | 213 | 1 s |
+| 3 | 7,013 | 3 s |
+| 4 | 174,233 | 48 s |
+| 5 | 3,850,245 | 38 m 16 s |
 
-### 3. 简单条件变量与有界闭环验证框
+### 2.3 Simple Condition Variable and Bounded Closed-Loop Test Harness
 
-接着作者构造了一个只用单个额外 futex 和递增版本号 `state` 的简单条件变量 `futex_condition_variable`（灵感来自 LocklessInc 的 futex 文章）。这里暴露了存量并发建模的第一个典型困境：**无限递增计数器**。如果每次 `cv_signal()` 都执行 `state := state + 1`，状态空间将是无穷大的；如果人为把计数器按 16 取模回绕，TLC 又会立刻抓出现实中几乎不可能发生（需在单次 `wait` 期间发生 40 亿次 `notify`）的 ABA 假反例。
+Next, Skarupke models a simple `futex_condition_variable` (inspired by LocklessInc) using one additional futex and a monotonic version counter `state`. This immediately exposes the classic trap of legacy concurrency modeling: **unbounded monotonic counters**. Incrementing `state := state + 1` on every `cv_signal()` yields an infinite state space; wrapping modulo 16 causes TLC to report unrealistic ABA false counterexamples (which in reality would require 4 billion `notify` calls during a single `wait`).
 
-作者采取的闭环策略是设计一个**有界生产者—消费者环境驱动框（`GeneratorProc` 与 `WorkerProc`）**：
+To close the system cleanly, he builds a **bounded producer-consumer test harness (`GeneratorProc` and `WorkerProc`)**:
 
-- `GeneratorProc` 循环固定次数 `MaxNumLoops`，每次严格按“加锁 → 累加 `work_to_do` 与 `num_work_started` → 解锁 → `cv_signal()`”的四步协议提交任务，循环结束后把自身加入 `all_done` 并调用 `cv_broadcast()` 收尾；
-- `WorkerProc` 严格按“加锁 → 在 `work_to_do = 0 /\ all_done /= GeneratorProcs` 时循环 `cv_wait()` → 取出任务或退出 → 解锁 → 累加 `work_done`”运转。
+- `GeneratorProc` loops a fixed `MaxNumLoops` times—each iteration executing *lock → increment `work_to_do` and `num_work_started` → unlock → `cv_signal()`*—then adds itself to `all_done` and issues a final `cv_broadcast()`.
+- `WorkerProc` executes *lock → loop `cv_wait()` while `work_to_do = 0 /\ all_done /= GeneratorProcs` → take work or exit → unlock → increment `work_done`*.
 
-整个封闭模型用三条时序性质验收正确性：
+Three temporal liveness properties validate the closed model:
 
-- `WorkGetsTaken`：`work_to_do > 0 ~> work_to_do = 0`（只要有待办任务，最终会被取走；丢信号会直接击穿它）；
-- `WorkGetsDone`：`<>(num_work_started = work_done)`（不会意外丢失任何任务）；
-- `AllFinish`：`all_done = GeneratorProcs ~> (\A i \in (WorkerProcs \union GeneratorProcs) : pc[i] = "Done")`（停机广播必须能让全部线程正常退出）。
+- `WorkGetsTaken`: `work_to_do > 0 ~> work_to_do = 0` (pending work is eventually picked up—immediately violated by a lost wakeup);
+- `WorkGetsDone`: `<>(num_work_started = work_done)` (no work item is dropped);
+- `AllFinish`: `all_done = GeneratorProcs ~> (\A i \in (WorkerProcs \union GeneratorProcs) : pc[i] = "Done")` (the shutdown broadcast wakes all workers to exit cleanly).
 
-即便在这个极简条件变量上，2 生产者、2 消费者、每生产者发 2 次信号也会超过 1600 万状态（运行 2 小时以上被迫取消）；在分别对工人集合和生产者集合开启对称性约简（symmetry）后，才降到 7,158,146 个状态、耗时 50 分 24 秒。（注：文末评论区有读者 Markus 指出，按 *Specifying Systems* 的规范，检查活性性质时不应启用对称性约简。）
+Even for this toy condition variable, 2 producers, 2 consumers, and 2 signals per producer exceeded 16 million states (aborted after >2 hours); enabling symmetry reduction separately on worker and generator sets brought it down to 7,158,146 states in 50 m 24 s. (A reader comment by Markus later noted that per *Specifying Systems*, symmetry reduction is unsound under liveness checking.)
 
-## 三、直面 `glibc` 存量代码：历史包袱与四刀降维裁剪
+## 3. Confronting Legacy `glibc`: Historical Baggage and Four Dimensionality-Reduction Cuts
 
-进入真正的 `glibc` 条件变量实现后，复杂度陡增。作者交代了它的历史背景：2016 年 `glibc` 对条件变量做了彻底重写，原因是更早的旧实现（甚至需要 Linux 内核新增 `FUTEX_CMP_REQUEUE` 标志）无法解决“信号窃取（stolen wakeup）”问题——也就是较晚调用 `wait()` 的线程抢走了此前已经结束的 `signal()`，导致早先沉睡的线程永远无法醒来。
+Moving to the real `glibc` implementation dramatically ramps up complexity. In 2016, `glibc` completely rewrote `pthread_cond_t` because the older design (which even required Linux to add `FUTEX_CMP_REQUEUE`) suffered from "stolen wakeups"—a late-arriving `wait()` stealing a signal that had already completed earlier, leaving an earlier sleeper stranded forever.
 
-为了保证 `wait()` 绝不会被过去已完成的 `signal()` 唤醒，重写后的 `glibc` 引入了一套复杂的双组轮换机制，光 futex 就用了 **6 个**（算上外部互斥锁共 7 个）：
+To guarantee a `wait()` can never consume a previously finished `signal()`, the rewritten `glibc` introduced an intricate dual-group rotation scheme using **6 futexes** (7 including the external mutex):
 
-- 休眠线程被划分为两个交替分组 `g1` 和 `g2`：`signal()` 永远唤醒 `g1` 中的线程，`wait()` 永远把新休眠者放进 `g2`；当 `g1` 变空时，下一次 `signal()` 通过 `condvar_quiesce_and_switch_g1` 切换 `g1` 与 `g2` 的角色。
-- 由于内核 futex 接口无法查询某个队列里到底睡了多少个线程，`glibc` 不得不自行维护至少四套计数：`wrefs`（等待线程数）、`g_refs`（每组休眠引用计数）、`g_size`（每组休眠者规模的另一套计数）、`g_signals`（每组允许唤醒的信号配额），外加序列计数器 `wseq`。
-- 隐患潜伏在组轮换回绕时：如果某个休眠线程醒得慢，而另一线程连续调用 `pthread_cond_signal()` 把 `g1`/`g2` 轮换了两轮、回到同一槽位，旧线程就可能误以为自己属于当前分组，触发一段极其隐蔽的“检测并修正信号窃取”特殊分支，而缺陷正藏在这段修补代码里。
+- Sleepers are partitioned into two alternating groups `g1` and `g2`: `signal()` always wakes threads in `g1`, while `wait()` places new sleepers in `g2`; once `g1` empties, the next `signal()` invokes `condvar_quiesce_and_switch_g1` to swap the roles of `g1` and `g2`.
+- Because Linux futexes cannot query how many threads are sleeping in a queue, `glibc` maintains at least four separate counters: `wrefs` (waiting thread reference count), `g_refs` (per-group sleeper references), `g_size` (a second per-group sleeper count), and `g_signals` (per-group available wakeup quota), plus sequence counter `wseq`.
+- The hazard lurks on group-slot aliasing: if a slow sleeper wakes after another thread calls `pthread_cond_signal()` twice and rotates `g1`/`g2` back onto the same slot, the stale waiter may appear to belong to the newer group, triggering an obscure "detect and undo stolen signal" repair branch—where the bug actually resides.
 
-面对密密麻麻的 C 代码，作者分两轮实施了大刀阔斧的裁剪。
+Confronted with dense C code, Skarupke executed two rounds of ruthless pruning.
 
-### 第一轮：剔除与核心同步语义正交的外围功能
+### Round 1: Strip Features Orthogonal to Core Synchronization
 
-作者首先直接砍掉了所有并非复现缺陷所必需的 C 实现特性：
+First, he deleted every C implementation feature unnecessary to reproduce the bug:
 
-- 超时（timeouts）与进程间共享内存支持（shared memory）；
-- 线程取消（thread cancellation）；
-- 自旋等待优化（spin-wait optimization）；
-- 所有内存序标注（memory orderings）；
-- `LIBC_PROBE` 等探针杂项。
+- Timeouts and inter-process shared-memory support;
+- Thread cancellation;
+- Spin-wait optimizations;
+- All C11 memory-ordering annotations;
+- Miscellaneous instrumentation such as `LIBC_PROBE`.
 
-即便砍完这些，剩下的核心 C 代码体量依然庞大。作者将其近乎 1:1 翻译为 PlusCal（因 PlusCal 不支持函数返回值，便把小函数内联，并用全局变量传递 `condvar_quiesce_and_switch_g1` 的返回结果）。试跑 1 生产者、2 消费者、2 次信号时，不到 1 小时跑完但未发现错误——因为要触发回绕修补分支，至少需要关闭两组再发第三次信号。可一旦把循环次数调到 3 次，状态空间直接失控，跑了一整夜仍未结束。
+Even after this strip, the core C logic remained hefty. Skarupke translated it nearly 1-to-1 into PlusCal (inlining small helpers and passing `condvar_quiesce_and_switch_g1`'s return value via a global variable). A test run with 1 producer, 2 consumers, and 2 signals completed in under an hour with no errors—because triggering the wrap-around steal-repair branch requires closing both groups and issuing at least a third signal. Bumping the loop count to 3 caused state explosion that failed to finish overnight.
 
-### 第二轮：借鉴 Lamport 的抽象原则，四刀指数级降维
+### Round 2: Four Exponential Cuts Inspired by Lamport's Abstraction Principle
 
-作者回头想起 Leslie Lamport 在 TLA+ 入门视频中反复强调的“抽象掉你当前不关心的部分”，对模型做了四项立竿见影的约简：
+Recalling Leslie Lamport's recurring lesson in the TLA+ video course—"abstract away everything you are not currently verifying"—Skarupke made four surgical cuts:
 
-1. **底层内核原语替身**：延续前文对 `futex` 的极简集合抽象，不模拟内核排队实现。
-2. **两把锁一律替换为最简自旋锁**：既把外部互斥锁换成极简自旋锁，也把 `glibc` 条件变量内部那把复用其他字段里 2 个比特位的位域内部锁（`condvar_acquire_lock()` 与 `condvar_release_lock()`）直接替换成最简自旋锁——明确**假定底层锁机制本身正确**，不在锁细节上浪费状态。
-3. **消除计数变量、把整数坍缩为布尔**：删掉 `num_work_started`，把 `work_done` 从整数计数器压成一个布尔值，同时保持几乎等价的断言能力。
-4. **合并无关标签（labels）**：逐行排查 PlusCal 代码，在不改变真实并发语义的前提下尽量删除多余标签——因为每多一个标签，TLC 都要让其他所有进程在该点尝试所有交错，工作量随标签数呈指数增长。
+1. **Minimal kernel-primitive substitutes**: Keep the 3-line set-based `futex` abstraction instead of modeling kernel wait queues.
+2. **Replace both locks with minimal spinlocks**: Replace not only the external mutex, but also `glibc`'s internal bitfield lock (`condvar_acquire_lock()` / `condvar_release_lock()`, packed into 2 bits of another field) with simple spinlocks—explicitly **assuming lock correctness** instead of burning states exploring lock internals.
+3. **Eliminate counters and collapse integers to booleans**: Delete `num_work_started` and compress `work_done` from an integer counter to a boolean while retaining nearly equivalent assertion power.
+4. **Coalesce non-essential PlusCal labels**: Audit every line and remove redundant labels without altering real concurrency semantics—because every extra label forces TLC to explore all peer interleavings at that point, multiplying work exponentially.
 
-指数级放慢的问题，优化起来也是指数级提速：这几刀下去，3 次信号的验证时间从“通宵算不完”骤降到 **13 分钟**。不过 3 次信号依然没有触发缺陷；真正复现该缺陷需要 **4 次 `signal()` 调用**。提速后这一规模终于算得动了——耗时 **1 小时 05 分钟**，TLC 吐出了一条 **209 步的最短反例轨迹**，终点状态正是两个工作线程双双卡死在条件变量上，而队列里还有未消费的任务。
+Just as the slowdown was exponential, the speedup was exponential: 3 signals dropped from "won't finish overnight" to **13 minutes**. Still, 3 signals did not trigger the defect; reproducing it required **4 `signal()` calls**. Now within reach, the 4-signal run completed in **1 hour 5 minutes**, yielding a **209-step shortest counterexample** ending with both worker threads permanently asleep on the condition variable while unconsumed work sat in the queue.
 
-## 四、209 步反例溯源、证伪权宜补丁与“删代码”消融简化
+## 4. Tracing the 209-Step Counterexample, Falsifying the Workaround, and Ablative Simplification
 
-### 1. 还原 209 步死锁真相
+### 4.1 Reconstructing the 209-Step Deadlock Chain
 
-作者把 209 步轨迹手工整理成多张线程交错表，精准锁定了缺陷链条：
+By manually tabulating the 209-step trace across threads, Skarupke pinned down the exact failure sequence:
 
-1. 生产者先投入一份任务，工人 1 迅速抢走并做完，紧接着再次进入 `cv_wait()`（设下 `wrefs = 8`，挂在组 `g = 0` 上），此时生产者才姗姗来迟发出第一次 `cv_signal()`。
-2. 工人 1 根本还没来得及在 futex 上休眠，就立刻顺手消费了这个迟到的信号准备提前退出（early-out）；与此同时工人 2 刚进入 `cv_wait()` 挂到组 `g = 1`。
-3. 在工人 1 尚未彻底离开 `cv_wait()` 的空档里，生产者与工人 2 连续生产并消费了两轮任务，把活跃组从 0 切到 1 又切回 0——全程依然**没有任何线程真正在 futex 上睡着**。
-4. 这时迟缓的工人 1 走到 `cv_wait()` 末尾，撞进了那段罕见的“撤销窃取（undo steal）”分支（源码注释写着：*"We consumed a signal but we could have consumed from a more recent group that aliased with ours due to being in the same group slot."*）。工人 1 误以为自己偷了别人的信号，于是把 `g_signals[0]` 增到 2 并调 `futex_wake()`。
-5. 致命交错恰好发生在同一时刻：生产者正停留在 `quiesce_and_switch_g1()` 里，刚把 `g_size[0]` 设成 2（以为组 0 里睡着两个线程），工人 2 却立刻吃掉了工人 1 补发的 `g_signals[0]` 信号并再次不经休眠直接退出 `cv_wait()`。结果 `g_size[0]` 的账面人数与真实等待人数彻底错位。
-6. 随后生产者唤醒工人 1 并将 `g_size[0]` 减为 1，两个工人再次进入 `cv_wait()`，这才第一次真正睡在 `g_signals[1]` 上；接着生产者再投新任务并调 `cv_signal()`，见 `g_size[0]` 仍大于 0，便跳过切组，对着空无一人的 `g_signals[0]` 发唤醒信号，把 `g_size[0]` 减到 0。两个工人永远沉睡在另一组 `g_signals[1]` 中，系统彻底死锁。
+1. The producer queues work; Worker 1 immediately grabs and finishes it, then re-enters `cv_wait()` (setting `wrefs = 8`, joining group `g = 0`) just before the producer issues its first delayed `cv_signal()`.
+2. Worker 1 has not yet slept on the futex, so it consumes the late signal on the spot and takes the early-out path; meanwhile, Worker 2 enters `cv_wait()` into group `g = 1`.
+3. Before Worker 1 fully exits `cv_wait()`, the producer and Worker 2 complete two more full produce/consume rounds, rotating the active group from 0 → 1 → 0—still with **zero threads actually sleeping on any futex**.
+4. Slow Worker 1 now reaches the tail of `cv_wait()` and enters the rare "undo steal" branch (commented in `glibc` as: *"We consumed a signal but we could have consumed from a more recent group that aliased with ours due to being in the same group slot."*). Believing it stole a newer group's signal, Worker 1 increments `g_signals[0]` to 2 and calls `futex_wake()`.
+5. At that exact instant, the producer is partway through `quiesce_and_switch_g1()`, having just set `g_size[0]` to 2 (believing two threads are sleeping in group 0). Worker 2 immediately consumes Worker 1's refunded `g_signals[0]` signal and exits `cv_wait()` without sleeping—permanently desynchronizing `g_size[0]`'s ledger from actual sleepers.
+6. The producer wakes Worker 1 and decrements `g_size[0]` to 1; both workers re-enter `cv_wait()` and for the *first time* actually sleep on `g_signals[1]`. When the producer posts new work and calls `cv_signal()`, seeing `g_size[0] > 0`, it skips switching groups and sends a wakeup to empty `g_signals[0]`, decrementing `g_size[0]` to 0. Both workers sleep forever in `g_signals[1]`: complete deadlock.
 
-### 2. 检验社区补丁：看穿“修好了，但解释全错”
+### 4.2 Testing Community Patches: "Fixed, But for Completely the Wrong Reason"
 
-模型能稳定复现缺陷后，作者立刻在 TLA+ 里检验了两种修复思路：
+With a reliable reproducer in hand, Skarupke immediately tested two candidate fixes in TLA+:
 
-- **缺陷报告里的 `cv_broadcast()` 权宜补丁**：在窃取分支里改调 `cv_broadcast()` 后，TLC 确实不再报错。但反例轨迹揭穿了补丁说明的误判——补丁作者以为广播是通过“虚假唤醒所有等待者”解决问题的，可轨迹显示状态出错的那一刻**根本没有任何线程在等待**；它真正奏效的原因是 `cv_broadcast()` 顺带重置了条件变量的内部状态。这反过来提示了更廉价的修复思路（用更轻的方式重置状态）。
-- **在窃取分支里直接改调 `cv_signal()`**：作者猜想这段有 bug 的撤销窃取代码只是 `cv_signal()` 的残缺重实现，试着直接替换成 `cv_signal()`，结果 TLC 证明死锁发生得更快。
+- **The bug tracker's `cv_broadcast()` workaround**: Replacing the steal-undo code with `cv_broadcast()` made TLC pass cleanly. Yet the trace exposed a flaw in the patch author's explanation: they assumed broadcast fixed the bug by "spuriously waking all waiters," whereas at the moment corruption occurred **no threads were waiting at all**. It worked solely because `cv_broadcast()` incidentally reset internal condition-variable state—pointing toward far cheaper state-reset fixes.
+- **Calling `cv_signal()` directly in the steal branch**: Suspecting the buggy undo-steal block was a broken reimplementation of `cv_signal()`, Skarupke substituted `cv_signal()` directly—and TLC proved the deadlock occurred even faster.
 
-### 3. 反事实消融：删掉历史分支，逼出它的真正存在理由
+### 4.3 Counterfactual Ablation: Deleting Legacy Code to Expose Its True Purpose
 
-为了彻底搞清这段晦涩的“潜在窃取”分支当初到底是为了防什么，作者做了一个在真实 C 代码里绝不敢轻举妄动的实验：**直接把整个窃取处理分支删掉，交给 TLC 去撞墙**。
+To understand why the obscure "potential steal" branch existed in the first place, Skarupke ran an experiment nobody would dare run blind in production C: **delete the entire steal-handling branch and let TLC crash into the wall.**
 
-TLC 立刻给出一条 **150 步的死锁轨迹**，谜底豁然开朗：工人 1 在试图通过 `compare_exchange` 提前退出 `cv_wait()` 之前，并没有先把 `g_refs` 加一（未将自己登记为休眠者）；因此生产者以为组 0 无人等待而关闭并轮换了组 0；之后工人 1 仿佛“从过去穿越回来”，对已被新世代复用的 `g_signals[0]` 执行了一次迟到的减一操作，破坏了本该让工人 2 在 `futex_wait(g_signals[0], 0)` 中免于沉睡的值，导致工人 2 永久睡死。
+TLC immediately produced a **150-step deadlock trace**, laying the mystery bare: before attempting its `compare_exchange` early exit from `cv_wait()`, Worker 1 had not yet incremented `g_refs` (had not registered itself as a waiter). The producer therefore believed group 0 was empty, closed it, and rotated slots; later, Worker 1 acted as if "traveling forward from the past," issuing a belated decrement on the newly reused `g_signals[0]` that clobbered the value supposed to stop Worker 2 from sleeping in `futex_wait(g_signals[0], 0)`, stranding Worker 2 forever.
 
-这一轨迹不仅解释了缺陷追踪帖中 Georgy Kirichenko 提议“把组轮换信息塞进 `g_signals` 让旧世代 CAS 失败”的机理，还启发作者提出了更简洁的根治思路：**让工人 1 在尝试提前退出之前就先登记 `g_refs`**，从而利用 `quiesce_and_switch_g1()` 原本就会等待旧组休眠者全部退出的机制，直接阻止组 0 被提前关闭。
+This trace both explained Georgy Kirichenko's bug-tracker proposal (packing group-generation bits into `g_signals` so stale-generation CAS fails) and inspired an even cleaner root fix: **register `g_refs` *before* attempting the early exit**, allowing `quiesce_and_switch_g1()`'s existing drain check to naturally block closing group 0 while Worker 1 is still in flight.
 
-作者在模型中应用这一改动后，死锁彻底消失，**整大块“潜在窃取”特判代码都可以一并删除**。而且挪动位置后，`g_refs` 的增减恰好紧挨着 `wrefs` 的增减，两套计数几乎重叠，甚至露出进一步删掉 `wrefs` 换取更高性能的可能（作者坦承这需要补建 `pthread_cond_destroy` 再验证，故留作给维护者的建议）。
+Applying this change in the model eliminated the deadlock completely—and allowed **deleting the entire "potential steal" special-case block altogether**. Better yet, moving `g_refs` placed its increment/decrement right alongside `wrefs`, revealing they were nearly redundant and opening the door to removing `wrefs` for extra performance (which Skarupke notes would require modeling `pthread_cond_destroy` first before recommending upstream).
 
-## 五、经验与局限：存量代码建模的边界
+## 5. Lessons and Limitations: Boundaries of Legacy-Code Modeling
 
-在文末总结中，作者既肯定了 TLA+ 处理真实丑陋生产代码的能力，也毫不讳言碰到的天花板：
+Skarupke concludes with a balanced accounting of both the power and limits of TLA+ on ugly production code:
 
-1. **状态空间与单调计数器是最大硬伤**：整个过程中一直紧贴 TLC 的算力上限运转。像 `glibc` 内部的 `wseq` 和测试框里的 `work_to_do` 这类单调递增计数器在 TLA+ 中堪称“毒药”，因为 TLC 会把 `wseq=4` 的全套状态在 `wseq=6` 下重新穷举一遍。
-2. **长反例轨迹的可读性痛点**：阅读 209 步反例非常痛苦，作者不得不手工绘制长表格来提炼事件顺序。
-3. **内存序不在模型覆盖范围内**：PlusCal 足够贴近 C 以便安全回译，但 TLA+ 不建模底层 CPU 内存序（memory orderings），写回 C/C++ 时仍需单独确保内存序正确。
-4. **最大意外红利是“敢于简化存量代码”**：存量系统里到处都是“以防万一”留下的历史防御分支。一旦在模型里把核心安全与活性性质（包括条件变量所需的唤醒顺序保证）写成断言，就可以放心删减可疑分支让模型检查器立刻给出最短反证——没有 TLA+ 时没人敢动 `glibc` 里的这类代码，有了 TLA+ 则可以充满信心地做减法。
+1. **State explosion and monotonic counters are the hardest ceiling**: The entire investigation hugged TLC's compute limits. Monotonic counters like `glibc`'s `wseq` and harness variable `work_to_do` are "poison" for explicit-state checking because TLC re-explores identical logical states under `wseq=4` and `wseq=6`.
+2. **Long counterexample readability**: Parsing a 209-step trace was painful and required hand-drawing multi-column interleaving tables.
+3. **CPU memory orderings lie outside the model**: PlusCal stays close enough to C for faithful back-translation, but TLA+ does not model weak hardware memory models—memory orderings must still be verified separately when porting fixes back to C/C++.
+4. **The biggest unexpected dividend is confidence to delete legacy code**: Legacy systems accumulate defensive "just in case" branches nobody dares touch. Once core safety and liveness properties are encoded in a model, engineers can delete suspicious branches and let TLC immediately produce a minimal counterexample—turning fearless subtraction into an everyday engineering tool.

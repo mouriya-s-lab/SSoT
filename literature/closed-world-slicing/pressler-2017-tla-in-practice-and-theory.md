@@ -1,95 +1,95 @@
-# TLA+ 的实践与理论（第 1 篇与第 4 篇）：离散动力系统、非确定性抽象与精化序
+# TLA+ in Practice and Theory (Parts 1 & 4): Discrete Dynamical Systems, Nondeterminism as Abstraction, and Refinement Order
 
-> 作者：Ron Pressler
-> 出处：个人技术博客 *TLA+ in Practice and Theory* 系列，Part 1: *The Principles of TLA+*（2017-05-25，`https://pron.github.io/posts/tlaplus_part1`）与 Part 4: *Order in TLA+*（2017-06-15，`https://pron.github.io/posts/tlaplus_part4`）
-> 类型：中文精读整理（原文版权归原作者所有）
+> Author: Ron Pressler
+> Source: Technical blog series *TLA+ in Practice and Theory*, Part 1: *The Principles of TLA+* (2017-05-25, `https://pron.github.io/posts/tlaplus_part1`) and Part 4: *Order in TLA+* (2017-06-15, `https://pron.github.io/posts/tlaplus_part4`)
+> Type: Technical reading notes (original copyright belongs to the author)
 
-本文合并精读 Ron Pressler 于 2017 年撰写的深度长文系列《TLA+ in Practice and Theory》的第 1 篇与第 4 篇。该系列并非语法教程，而是系统剖析 TLA+ 背后的数学理论与设计哲学。
+These notes synthesize Parts 1 and 4 of Ron Pressler's 2017 essay series *TLA+ in Practice and Theory*. Rather than teaching syntax, the series unpacks the mathematical foundations and engineering philosophy underlying TLA+.
 
-Part 1 从 Amazon Web Services（AWS）的工业实践报告切入，将 TLA+ 的“普通数学 + 离散动力系统”范式与编程语言理论/构造性证明助手（Coq、Isabelle、Lean、依赖类型等）做正面交锋；Part 4 则深入 TLA+ 的模块封装、信息隐藏（$\exists\exists$）、开放系统契约、组件组合、行为等价与抽象/精化偏序（$A \implies B$），并把 TLA+ 的精化与进程代数模拟、类型系统及 Galois 连接放到同一张数学版图上对照。
+Part 1 opens with Amazon Web Services's industrial experience report and contrasts TLA+'s "ordinary mathematics + discrete dynamical systems" paradigm against programming-language theory and constructive proof assistants (Coq, Isabelle, Lean, dependent types). Part 4 examines TLA+'s module encapsulation, information hiding ($\exists\exists$), open-system contracts, component composition, behavioral equivalence, and the abstraction/refinement partial order ($A \implies B$), placing TLA+ refinement alongside process-algebra simulation, type systems, and Galois connections on one unified mathematical map.
 
-这两篇长文具体回答了以下问题：
-- 为什么设计级规约需要与编程语言解耦，把计算看作类似常微分方程的离散动力系统而非可计算函数；
-- “抽象”的精确数学含义为什么就是行为超集与非确定性；
-- 开放系统的“假设—保证”契约与多组件组合在逻辑上如何统一为合取与蕴含；
-- 为什么有了第一公民地位的抽象与非确定性后，实战中往往无需精细拼接组件子程序，而可以直接用宽松非确定替身完成单组件封闭验证。
+Together, the two essays answer four core questions:
+- Why design-level specifications should be decoupled from programming languages, modeling computation as discrete dynamical systems akin to ordinary differential equations rather than computable functions;
+- Why the exact mathematical meaning of *abstraction* is behavioral superset and nondeterminism;
+- How open-system rely–guarantee contracts and component composition unify into logical conjunction and implication;
+- Why first-class abstraction and nondeterminism eliminate the need for intricate subroutine wiring in practice, letting engineers verify isolated components closed by loose nondeterministic environment abstractions.
 
-## 一、Part 1：TLA+ 的设计哲学——与编程语言分道扬镳的离散动力系统
+## 1. Part 1: The Philosophy of TLA+ — Discrete Dynamical Systems Decoupled from Programming Languages
 
-### 1. 工程动因与三类规约语言的取舍
+### 1. Engineering Motivation and Three Families of Specification Languages
 
-Pressler 以 AWS（2015 CACM）经验报告开篇：即便做了深度设计评审、代码审查、静态分析、压测和故障注入，并发容错系统核心中依然隐藏着“代码忠实实现了设计，但设计本身在罕见交错下出错”的致命缺陷。常规自然语言文档与伪代码过于模糊，而真实可执行代码又被海量细节淹没；工程师需要在几百行内精确捕获设计本质、且能一键运行模型检验器（TLC）抓反例的独立高层规约语言。
+Pressler begins with AWS's 2015 CACM report: even after deep design reviews, code reviews, static analysis, stress testing, and fault injection, fault-tolerant concurrent systems still hide subtle *design bugs*—code faithfully implementing a design that fails under rare interleavings. Natural-language documents and pseudocode are too vague, while production code buries the core design under millions of details. Engineers need a standalone design-level specification language capturing the essence of an algorithm in a few hundred lines that a model checker (TLC) can test automatically.
 
-Pressler 据此将形式规约语言划分为三类，明晰 TLA+ 的生态定位：
+Pressler situates TLA+ within three classes of formal specification tools:
 
-| 规约语言类型 | 代表工具 | 优势 | 局限与取舍 |
+| Specification Class | Representative Tools | Strengths | Trade-offs and Limitations |
 |---|---|---|---|
-| 嵌入代码级契约 | JML、ACSL、Spec#、Dafny、SPARK | 验证单个函数/类单元，贴近代码实现 | 难以表达全局系统性质（如“每条请求终获响应”“全局一致不丢数据”） |
-| 编程与证明合一的端到端系统 | Coq、Isabelle、Lean、Agda、Idris | 理论上可做从顶层规约到机器码的端到端验证 | 学习与证明成本极高，目前只适用于体量极小的高安全核心 |
-| 独立设计级规约语言 | Z、VDM、B/Event-B、ASM、TLA+ | 简洁、普适、可扩展，直接聚焦并发与全局设计 | 主动放弃自动编译成高效可执行程序与端到端代码验证，与静态分析互补 |
+| Code-embedded contracts | JML, ACSL, Spec#, Dafny, SPARK | Verifies individual functions/classes tightly coupled to code | Poorly suited to global system properties ("every request eventually receives a response", "global durability") |
+| Unified programming & proving systems | Coq, Isabelle, Lean, Agda, Idris | Theoretically enables end-to-end verification from top spec to machine code | Steep proof/learning cost; currently viable only for very small high-assurance kernels |
+| Standalone design-level specification languages | Z, VDM, B/Event-B, ASM, TLA+ | Concise, general, scalable; targets concurrency and global design directly | Deliberately gives up compiling to fast executable code and end-to-end code proofs; complements static analysis |
 
-### 2. 离散动力系统 vs. 可计算函数：破除“沃尔夫综合征”
+### 2. Discrete Dynamical Systems vs. Computable Functions: Rejecting the Whorfian Syndrome
 
-Part 1 的核心理论辨析在于对比“编程语言理论学派（将计算等同于可计算函数，试图用构造性数学统一编程与数学）”与“Lamport 的普通数学学派”：
+Part 1's central contrast pits the programming-language-theory tradition (equating computation with computable functions and seeking to unify math and code via constructive mathematics) against Lamport's ordinary-mathematics paradigm:
 
-- 构造性数学中最核心的对象是可计算函数，对应的主要是**顺序算法**；而软件工程中最难、最需要形式化检验的恰恰是**并发、交互、永不终止的系统**。
-- 编程语言为生成高效机器码与维护百万行代码，必然背负沉重语法、对象和内存模型；而设计规约只需几十到几百行，不需要执行效率。正如物理学家用常微分方程（ODE）描述连续动力系统，而不是发明“电阻电容代数”，TLA+ 用普通经典数学（ZFC 集合论 + 极简动作时序逻辑）将一切计算统一描述为**离散动力系统**（行为即状态序列）。批处理、并发、分布式、实时乃至混合信息物理系统均在同一套逻辑下自然表达，且算法与属性之间没有语义鸿沟——它们只是同一谱系上不同抽象层级的逻辑公式。
+- Constructive mathematics centers on computable functions—primarily **sequential algorithms**—whereas the hardest software bugs live in **concurrent, interactive, non-terminating systems**.
+- Programming languages carry heavy syntax, object models, and memory models to compile efficient machine code and organize million-line codebases; a design specification is tens to hundreds of lines and needs no runtime performance. Just as physicists model continuous dynamical systems with ordinary differential equations (ODEs) rather than inventing a "resistor-capacitor algebra", TLA+ uses ordinary classical mathematics (ZFC set theory + minimal temporal logic of actions) to model all computation uniformly as **discrete dynamical systems** (behaviors as sequences of states). Batch, concurrent, distributed, real-time, and hybrid cyber-physical systems all live in one logic, with zero semantic gap between algorithms and properties—they sit along one continuum of abstraction.
 
-Pressler 借此反驳了围绕 TLA+ 的三个常见误解，并点出 Lamport 所称的 **“沃尔夫综合征（Whorfian syndrome）”**（把形式语言的属性误当成现实本身的属性）：
+Pressler uses this lens to debunk three persistent myths and invoke Lamport's **"Whorfian syndrome"** (confusing properties of a notation with properties of reality):
 
-1. **“TLA+ 只适用于分布式系统”**：错。TLA+ 甚至没有内置进程或消息原语，只因并发与分布式最难且 TLA+ 在此优势最为突出。
-2. **“TLA+ 错误地把状态视为全局的”**（针对 Carl Hewitt 的批评）：用向量 $\mathbf{x} = (x_1, \dots, x_n)$ 描述 $n$ 个粒子的位置，绝不意味着粒子能瞬间知晓彼此状态。记法允许引用全局态，既能让断言式证明极其简洁，也能写出“分布式事务宛如瞬间完成（线性一致）”这类物理不可实现的理想高层规约，再证明真实分布式算法精化了它。
-3. **“TLA+ 不是高阶的”**：“高阶”与否是形式系统与论域的属性而非现实属性（如同二阶 ODE $\ddot{x} = -x$ 等价于两个一阶 ODE，ZFC 集合论的一阶逻辑同样能直接表达自然数上的二阶性质）。
+1. **"TLA+ is only for distributed systems"**: false—TLA+ has no built-in processes or messages; it simply shines brightest where concurrency and distribution are hardest.
+2. **"TLA+ mistakenly treats state as global"** (answering Carl Hewitt's critique): writing a position vector $\mathbf{x} = (x_1, \dots, x_n)$ for $n$ particles does not mean particles instantaneously know each other's positions. Global state notation simplifies assertional proofs and lets us write physically unrealizable high-level specs (such as linearizability—"distributed transactions appear instantaneous") and prove concrete distributed algorithms refine them.
+3. **"TLA+ is not higher-order"**: being "higher-order" is a property of a formal system and its domain of discourse, not reality (just as a second-order ODE $\ddot{x} = -x$ reduces to two first-order ODEs, first-order ZFC set theory directly expresses second-order properties over the natural numbers).
 
-## 二、Part 4：封装、信息隐藏、开放系统契约与组件组合
+## 2. Part 4: Encapsulation, Information Hiding, Open Contracts, and Composition
 
-Part 4 先交代了 TLA+ 的模块系统（`EXTENDS`、`INSTANCE ... WITH`、`LOCAL`、运算符的 Leibniz 可替换性，以及替换对 `ENABLED` 与公平性不满足分配律的精妙特例——变量替换甚至可将 machine-closed 规约变成非 machine-closed 规约），随后直击三大理论核心：
+Part 4 first reviews TLA+'s module mechanics (`EXTENDS`, `INSTANCE ... WITH`, `LOCAL`, Leibniz substitutability of operators, and the subtle non-distributivity of substitution over `ENABLED` and fairness—which can even turn a machine-closed spec into a non-machine-closed one), then addresses three deep semantic pillars:
 
-### 1. 模型式规约（Model-Based）胜过公理式规约（Axiomatic）
+### 1. Model-Based Specifications Beat Axiomatic Specifications
 
-公理式/代数式规约试图靠罗列一串性质公理定义接口（如栈的代数公理）。Pressler 引用 Lamport 在 1980 年代的切身教训指出：对于稍微复杂的系统（如并发 B 树），公理式规约在工程上行不通——写下一堆性质后，人根本看不清是否遗漏了约束或暗藏矛盾。
+Axiomatic/algebraic specification tries to define an interface solely by listing property axioms (e.g., stack axioms). Citing Lamport's 1980s experience, Pressler notes that for non-trivial concurrent systems (such as a concurrent B-tree), pure axiomatic specs break down in engineering practice: staring at a pile of axioms, humans cannot reliably tell whether constraints are missing or subtly contradictory.
 
-真正可行的做法是**模型式规约**：写一个极简的参考实现（如内部带序列 `buf` 的栈 `IStack`），再用**时序存在量词 $\exists\exists$ 隐藏内部状态变量**：
+The practical solution is **model-based specification**: write a minimal reference model (such as a stack `IStack` using an internal sequence `buf`), and hide the internal variable using **temporal existential quantification $\exists\exists$**:
 
 $$\text{Stack} \triangleq \exists\exists\; buf : \text{Internal}(buf)!\text{IStack}$$
 
-外部只观测 `in` 与 `out`，任何与该模型具有相同可见行为的实现都合法。
+External observers see only `in` and `out`; any implementation matching the visible behaviors of that model is legal.
 
-### 2. 开放系统契约与组合即逻辑合取
+### 2. Open-System Contracts and Composition as Logical Conjunction
 
-系统 $M$ 与环境 $E$ 共同构成封闭系统 $E \land M$。若要单独指定开放组件（如仅对偶数输入保证返回一半值的服务库），单写 $M$ 过于严苛（相当于令 $E = \text{TRUE}$，要求对任意环境行为都正确）；直接写 $E \implies M$ 在理论上又过于宽松——倘若环境第 10 步才违约送入奇数，整条行为上 $E$ 为假，导致 $M$ 在第 2 步就可合法乱输出（预知未来违约）。理论上严格的依赖—保证契约需用专用算子 $E \xrightarrow{+} M$（要求只要 $E$ 在任意有限前缀上守约，$M$ 在该前缀上必守约）；但在实践中，由于可实现的机器封闭（machine-closed）系统无法预知未来，$E \implies M$ 通常已足够。
+A system $M$ and its environment $E$ form the closed system $E \land M$. Specifying an open component (e.g., a service returning half of every even input) via $M$ alone is too strong (implicitly assuming $E = \text{TRUE}$, demanding correctness under every environment), whereas plain implication $E \implies M$ is theoretically slightly too weak—if the environment violates $E$ at step 10 by sending an odd number, $E$ becomes false for the whole behavior, legally permitting $M$ to misbehave back at step 2 by predicting the future violation. Strictly, rely–guarantee requires the specialized operator $E \xrightarrow{+} M$ ($M$ holds on every finite prefix so long as $E$ held on that prefix); in practice, because implementable machine-closed systems cannot predict the future, $E \implies M$ usually suffices.
 
-Pressler 接着演示了子程序调用栈、顺序组合 $a;b$、并行组合 $a \parallel b$ 乃至带公平性的 `ParallelOr` 全都能编码为逻辑合取 $\land$ 与隐藏变量——但他紧接着点破关键：**展示这种低层构造，恰恰是为了说明实战中根本不必这么做**。
+Pressler then demonstrates that call stacks, sequential composition $a; b$, parallel composition $a \parallel b$, and even fair `ParallelOr` can all be encoded using logical conjunction $\land$ and variable hiding—precisely to show **why you rarely need such low-level plumbing in practice**.
 
-为什么逻辑合取 $\land$ 是普适组合机制？从**非确定性**看一目了然：每个组件只约束自身行为，对外部环境不加约束，因此在它眼中环境是完全非确定性的；把多个组件合取（$A \land B$），语义上就是求允许行为集的交集——**叠加约束、减少整体非确定性**。
+Conjunction $\land$ is universal composition because of **nondeterminism**: each component constrains only its own transitions while leaving the environment completely unconstrained (maximally nondeterministic). Conjoining components ($A \land B$) intersects their allowed behavior sets—**accumulating constraints and narrowing overall nondeterminism**.
 
-## 三、抽象的本质即非确定性：精化偏序、辅助变量与跨范式统一
+## 3. Abstraction Is Nondeterminism: Refinement Order, Auxiliary Variables, and Cross-Paradigm Unity
 
-### 1. 抽象 = 行为超集 = 逻辑蕴含（$A \implies B$）
+### 1. Abstraction = Behavioral Superset = Logical Implication ($A \implies B$)
 
-算法 $A$ 实现/精化了抽象 $B$，当且仅当 $A$ 的行为集是 $B$ 的行为集的子集，在 TLA 中写作最朴素的逻辑蕴含：
+Algorithm $A$ implements/refines abstraction $B$ iff every behavior of $A$ is a behavior of $B$—written in TLA simply as logical implication:
 
 $$A \implies B$$
 
-行为宇宙由此构成一个布尔格（偏序关系）：底为 `FALSE`（空行为集），顶为 `TRUE`（全非确定行为集），并（join）为 $\lor$，交（meet）为 $\land$。从这一角度看，**抽象与输入、并发一样，本质上就是非确定性（nondeterminism）**：抽象 $B$ 是去掉实现细节、放宽约束的保守过近似（over-approximation）；凡对更宽的 $B$ 成立的性质，必然对所有更具体的实现 $A$ 成立。
+Behaviors form a Boolean lattice ordered by implication: bottom is `FALSE` (empty behavior set), top is `TRUE` (all behaviors), join is $\lor$, and meet is $\land$. From this perspective, **abstraction—like input and concurrency—is mathematically identical to nondeterminism**: abstraction $B$ is a conservative over-approximation obtained by dropping implementation constraints; any property proved for the broader $B$ automatically holds for every more concrete refinement $A$.
 
-当存在隐藏状态时，精化 $(\exists\exists w : F) \implies (\exists\exists v : G)$ 等价于 $F \implies (\exists\exists v : G)$。由于 TLC 无法直接检验 $\exists\exists$，实践上依托 Abadi & Lamport（1988/1991）的**精化映射（refinement mapping）**定理：构造从 $F$ 状态到 $G$ 状态的函数映射 $\bar{G}$ 并检验 $F \implies \bar{G}$。若 $F$ 的当前状态缺乏映射所需信息（如滑动平均只存总和与计数，无法映射到保存全部历史输入的抽象规约；或逐步随机选数 vs. 初始预选十个数），只需给 $F$ 加上不限制原有行为的**历史变量（history variable）**或**预言变量（prophecy variable）**，就保证精化映射存在。
+With hidden state, $(\exists\exists w : F) \implies (\exists\exists v : G)$ reduces to $F \implies (\exists\exists v : G)$. Because TLC cannot check $\exists\exists$ directly, practitioners use Abadi and Lamport's (1988/1991) **refinement mapping** theorem: define a state function mapping states of $F$ to states of $G$ (yielding $\bar{G}$) and check $F \implies \bar{G}$. Whenever $F$'s current state lacks information needed for the mapping (e.g., a running average storing only sum and count vs. an abstract spec storing all past inputs, or choosing numbers lazily vs. choosing ten upfront), augmenting $F$ with behavior-preserving **history variables** or **prophecy variables** guarantees existence of a refinement mapping.
 
-### 2. 跨范式统一：进程代数、类型系统、Galois 连接与参数化
+### 2. Unifying Process Algebra, Type Systems, Galois Connections, and Parameterization
 
-Pressler 将 TLA 的行为蕴含序与四大理论体系逐一贯通：
+Pressler aligns TLA's implication order with four major theoretical frameworks:
 
-| 对比体系 | 核心序/等价机制 | 与 TLA+ 行为蕴含序的精确对应 |
+| Framework | Core Order / Equivalence Notion | Exact Correspondence in TLA+ |
 |---|---|---|
-| 进程代数（Milner / Hoare） | 前向模拟、后向模拟、双模拟 | 前向模拟对应添加**历史变量**的 TLA 精化；后向模拟对应添加**预言变量**的 TLA 精化 |
-| 类型系统 | 子类型 + 类型居留（值属于类型） | TLA 取消“类型（属性）”与“居留者（算法）”的二分，二者同处一条连续蕴含偏序 |
-| 抽象解释（Cousot） | 偏序集间的 Galois 连接 | 精化映射诱导出的幂集像与原像构成 Galois 连接，使抽象关系可显式操纵 |
-| 高阶参数化 | 量化算法 $\forall G : (G \implies Q) \implies (F \land G \implies P)$ | 借重言式等价坍缩为一阶公式 $F \land Q \implies P$——**非确定性即参数化**，无需量化具体 $G$，直接写性质 $Q$ |
+| Process algebra (Milner / Hoare) | Forward simulation, backward simulation, bisimulation | Forward simulation corresponds to TLA refinement with **history variables**; backward simulation corresponds to **prophecy variables** |
+| Type systems | Subtyping + inhabitation (value has type) | TLA dissolves the type (property) vs. inhabitant (algorithm) split—both sit along one continuous implication order |
+| Abstract interpretation (Cousot) | Galois connections between posets | Forward and inverse images induced by a refinement mapping form a Galois connection making abstraction explicit |
+| Higher-order parameterization | Quantifying over implementations $\forall G : (G \implies Q) \implies (F \land G \implies P)$ | Collapses by propositional tautology to first-order $F \land Q \implies P$—**nondeterminism *is* parameterization**: substitute abstract property $Q$ directly without quantifying over concrete $G$ |
 
-## 四、对局部切片与封闭建模的方法论启示
+## 4. Methodological Implications for Local Slicing and Closed-World Modeling
 
-Pressler 的这两篇长文为“砍掉 95% 外围、仅留 5% 核心封闭验证”提供了最坚实的数学背书：
+Pressler's two essays provide the strongest mathematical foundation for "cutting 95% of the periphery to verify the 5% core in a closed model":
 
-1. **用非确定性替代被切掉的外围实现**：依据 $F \land Q \implies P$ 等价于对一切满足 $Q$ 的实现 $G$ 均成立，砍掉外围子系统绝不是写缩水版假代码桩，而是将其替换为宽松、非确定性的抽象性质 $Q$（环境神谕），让 5% 核心独立封闭运转。
-2. **用外围替身的膨胀程度反检切口**：因为正确抽象是行为超集，若为了跑通核心切片不报假错，你被迫给外围替身不断塞入确定性条件分支、路由逻辑和内部状态变量，就说明切口划偏了——你把一段紧耦合内部流水线硬拽进了规格，而非切在真正的抽象边界上。
-3. **分清记法与现实，拒绝沃尔夫综合征**：大胆使用全局状态与物理不可实现的高层理想规约作为验证标尺，不把编程语言的局限误当成系统的本质。
+1. **Replace cut-out peripheral implementations with nondeterministic properties**: because $F \land Q \implies P$ guarantees correctness for *every* concrete component $G$ satisfying $Q$, slicing out a peripheral subsystem never means writing a miniature mock stub—it means replacing it with a loose, nondeterministic environment abstraction $Q$ so the 5% core runs closed and independently.
+2. **Use peripheral-stub bloat as a slice-boundary alarm**: because a sound abstraction is a behavioral superset, if silencing spurious errors in the core slice forces you to cram deterministic branches, routing logic, and internal state variables back into the peripheral stand-in, the slice cut was placed inside a tightly coupled pipeline rather than on a real abstraction boundary.
+3. **Separate notation from reality and reject the Whorfian syndrome**: freely use global-state invariants and physically unrealizable high-level reference specs as verification yardsticks without mistaking programming-language constraints for domain essence.

@@ -1,26 +1,26 @@
-# 声明式规格的自动化测试生成与变异测试：AUnit 与 MuAlloy 框架
+# Automated Test Generation and Mutation Testing for Declarative Specifications: The AUnit and MuAlloy Frameworks
 
-> 作者：Allison Sullivan, Kaiyuan Wang, Razieh Nokhbeh Zaeem, Sarfraz Khurshid（配套工具论文：Kaiyuan Wang, Allison Sullivan, Sarfraz Khurshid）
-> 出处：*ICST 2017*, pp. 264–273, DOI: `10.1109/ICST.2017.31`（配套工具论文：MuAlloy — *ICSE Companion 2018*, pp. 29–32, DOI: `10.1145/3183440.3183488`；AUnit Analyzer — *ICST 2018*, pp. 398–403, DOI: `10.1109/ICST.2018.00047`）
-> 类型：中文精读整理（原文版权归原作者/出版方所有）
+> Authors: Allison Sullivan, Kaiyuan Wang, Razieh Nokhbeh Zaeem, Sarfraz Khurshid (companion tool papers: Kaiyuan Wang, Allison Sullivan, Sarfraz Khurshid)
+> Source: *ICST 2017*, pp. 264–273, DOI: `10.1109/ICST.2017.31` (companion tool papers: MuAlloy — *ICSE Companion 2018*, pp. 29–32, DOI: `10.1145/3183440.3183488`; AUnit Analyzer — *ICST 2018*, pp. 398–403, DOI: `10.1109/ICST.2018.00047`)
+> Type: Reading Note (original copyright held by the authors/publisher)
 
-这篇整合整理自德克萨斯大学奥斯汀分校 Sarfraz Khurshid 课题组在声明式规格测试领域的三篇核心论文：奠基论文《Automated Test Generation and Mutation Testing for Alloy》（ICST 2017），以及随后落地的两篇工具论文《MuAlloy: A Mutation Testing Framework for Alloy》（ICSE 2018 Companion）和《AUnit: A Test Automation Tool for Alloy》（ICST 2018）。尽管 Alloy 提供了基于 SAT 求解器的全自动模拟（`run`）与断言检验（`check`），但在十余年教学与工程实践中，用户——乃至专家——反复被同一个问题困扰：“我该如何系统地测试自己写的 Alloy 规格本身？”声明式规格没有传统命令式程序的入口、控制流、分支与返回值，无法直接套用 JUnit 与代码行覆盖率；如果规格存在**欠约束（underconstraint，放行了非法估值）**或**过约束（overconstraint，错杀了合法估值，甚至让蕴含前件恒假导致加大作用域也只是虚假增强信心）**，仅靠零散手工模拟极易漏网。这组论文回答四个具体问题：如何为无控制流的声明式 Alloy 规格严格定义单元测试用例、执行语义与模型覆盖准则（AUnit）；如何通过黑盒枚举、白盒覆盖率驱动与变异驱动三种策略自动生成规格测试集；如何针对 Alloy 的关系与一阶逻辑构造定义变异算子，并借助 SAT/Alloy$^*$ 自动剔除等价变异体（MuAlloy）；以及这些方法在真实缺陷模型与课程作业中的实证杀伤力究竟如何。
+This reading note integrates three foundational papers from Sarfraz Khurshid's group at the University of Texas at Austin on testing declarative specifications: *"Automated Test Generation and Mutation Testing for Alloy"* (ICST 2017) and its two companion tool papers, *"MuAlloy: A Mutation Testing Framework for Alloy"* (ICSE 2018 Companion) and *"AUnit: A Test Automation Tool for Alloy"* (ICST 2018). Although Alloy offers push-button SAT-based simulation (`run`) and assertion checking (`check`), over a decade of teaching and engineering use showed that users—even experts—persistently struggle with one question: *"How do I systematically test my Alloy specification itself?"* Declarative specifications lack imperative entry points, control flow, branches, and return values, preventing direct reuse of JUnit or line coverage; when a specification suffers from **underconstraint** (admitting invalid valuations) or **overconstraint** (rejecting valid valuations, or rendering implication antecedents unsatisfiable so enlarging scopes merely builds false confidence), ad-hoc manual simulation misses bugs easily. These papers answer four concrete questions: how to define unit test cases, execution semantics, and model coverage criteria rigorously for control-flow-free Alloy specifications (**AUnit**); how to generate specification test suites automatically via black-box enumeration, white-box coverage, and mutation; how to define AST mutation operators for Alloy's relational/first-order constructs and eliminate equivalent mutants automatically via SAT / Alloy$^*$ (**MuAlloy**); and how effective each technique is on real buggy models and coursework submissions.
 
-## 一、AUnit 基础：把单元测试与模型覆盖搬进声明式规格
+## 1. AUnit Foundations: Bringing Unit Testing and Model Coverage to Declarative Specifications
 
-在命令式语言里，测试的核心模式是“给输入、跑程序、检输出”；但在 Alloy 中，分析器执行的是对一阶关系逻辑公式的约束求解。Sullivan 等人建立的 **AUnit** 框架为声明式规格重新定义了单元测试的三要素：
+Imperative testing follows "supply input → execute program → assert output," whereas Alloy executes constraint solving over first-order relational logic. Sullivan et al.'s **AUnit** framework redefines the three pillars of unit testing for declarative specifications:
 
-1. **测试用例（Test Case）**：一个二元组 $\langle v, c \rangle$，其中 $v$ 是一个**估值（valuation）**（描述签名集合与关系的具象赋值，可以是完整估值，也可以是留有空洞由 SAT 补全的部分估值），$c$ 是一条**命令（command）**（指明待测谓词、断言或全局 `fact` 及其预期真假）。在 ICST 2018 的 **AUnit Analyzer** 语法扩展中，框架引入了三个原生语法构造：`val` 段落用于声明具名估值、`@Test` 标注测试命令、`@cmd{...}` 用于在 `val` 内部引用局部量化原子以测试带参数的谓词。
-2. **测试执行与判定（Test Execution）**：测试 $t = \langle v, c \rangle$ 通过，当且仅当估值 $v$ 是命令 $c$ 在所给作用域下的合法解（满足模型 `fact` 与命令约束）；否则失败。因此，**测试执行是约束检查问题，而非一般求解问题**。用户可借助正例（期望允许）直接捕捉**过约束**，借助反例（命令取反如 `!Acyclic`）直接捕捉**欠约束**。
-3. **模型覆盖准则（Model Coverage）**：因为 Alloy 没有语句和分支，AUnit 按语法构造的值域形态定义覆盖需求（ICST 2017 Table I），要求测试集覆盖各元素在不同估值下的典型形状：
+1. **Test case**: A pair $\langle v, c \rangle$, where $v$ is a **valuation** (a concrete assignment to signatures and relations—either complete or partial, letting SAT fill remaining holes) and $c$ is a **command** naming the predicate, assertion, or `fact` under test and its expected truth value. In ICST 2018's **AUnit Analyzer**, three native constructs formalize this: `val` paragraphs for named valuations, `@Test` annotations for test commands, and `@cmd{...}` to reference locally quantified atoms inside `val` when testing parameterized predicates.
+2. **Test execution**: Test $t = \langle v, c \rangle$ passes iff valuation $v$ is a valid solution to command $c$ under the given scope (satisfying model `fact`s and command constraints); otherwise it fails. **Test execution is therefore constraint checking rather than general solving.** Positive tests (expected pass) directly expose **overconstraint**, while negative tests (negating commands such as `!Acyclic`) directly expose **underconstraint**.
+3. **Model coverage**: Lacking statements and branches, AUnit defines coverage requirements over value-domain shapes of syntactic constructs (ICST 2017 Table I), ensuring tests exercise representative shapes:
 
-| Alloy 语法构造 | 覆盖需求（Test Requirements） | 目标约束模板（Targeting Constraint） |
+| Alloy Syntactic Construct | Test Requirements | Targeting Constraint Template |
 |---|---|---|
-| 签名 $s$ / 关系 $r$ / 表达式 $e$ | $\|x\| = 0$、$\|x\| = 1$、$\|x\| \ge 2$ | `{#x = 0}`、`{#x = 1}`、`{#x > 1}` |
-| 逻辑公式 $f$ | $f = \text{true}$、$f = \text{false}$ | `{f}`、`{!f}` |
-| 量化公式（域 $d$，体 $b$） | $\|d\|=0$（空转真）；$\|d\|=1$ 时 $b$ 为真/假；$\|d\|\ge 2$ 时 $b$ 全真、全假、以及一真一假混合 | `{#d = 0}`、`{#d = 1 && b}`、`{#d > 1 && some e: d \| b && some e: d \| !b}` 等 6 项 |
+| Signature $s$ / relation $r$ / expression $e$ | $\|x\| = 0$, $\|x\| = 1$, $\|x\| \ge 2$ | `{#x = 0}`, `{#x = 1}`, `{#x > 1}` |
+| Logical formula $f$ | $f = \text{true}$, $f = \text{false}$ | `{f}`, `{!f}` |
+| Quantified formula (domain $d$, body $b$) | $\|d\|=0$ (vacuously true); $\|d\|=1$ with $b$ true/false; $\|d\|\ge 2$ with $b$ all-true, all-false, and mixed true/false | `{#d = 0}`, `{#d = 1 && b}`, `{#d > 1 && some e: d \| b && some e: d \| !b}` (6 items total) |
 
-以 ICST 2017 的单链表无环示例为例，一个有缺陷的谓词误将自反传递闭包 `*link` 写成了传递闭包 `^link`：
+In ICST 2017's singly linked list example, a buggy `Acyclic` predicate mistakenly uses transitive closure `^link` instead of reflexive transitive closure `*link`:
 
 ```alloy
 pred Acyclic() {
@@ -28,85 +28,85 @@ pred Acyclic() {
 }
 ```
 
-对于单节点无环链表估值 `Val2`（`List = L, Node = N, head = L->N, no link`），由于 `List.head.^link` 为空集，该谓词将其误判为非法，测试 `Test2: run { Val2 and Acyclic }` 立刻失败，精准暴露了过约束缺陷。
+On the one-node acyclic valuation `Val2` (`List = L, Node = N, head = L->N, no link`), `List.head.^link` is empty, falsely rejecting the valid list; running `Test2: run { Val2 and Acyclic }` fails immediately and pinpoints the overconstraint.
 
-## 二、三种自动化规格测试生成策略
+## 2. Three Automated Specification Test-Generation Strategies
 
-依托 AUnit 的测试定义与 Kodkod 求值器 API，Sullivan 等人（ICST 2017）提出了三种全自动的规格测试生成方法：
+Building atop AUnit's definitions and Kodkod's evaluator API, Sullivan et al. (ICST 2017) introduce three fully automated test-generation algorithms:
 
-### 1. 黑盒枚举生成（`AGenBB`）
+### 1. Black-Box Enumeration (`AGenBB`)
 
-`AGenBB` 把命令式语言中的有界穷举测试迁移到 Alloy：先执行空命令 $\varepsilon$（`run {}`）在给定作用域 $S$ 内枚举所有非同构实例，再不额外调用 SAT 求解器、仅通过 Kodkod 的 `eval` API 对每个实例评估模型中的全部 `pred` 与 `assert`（为真则配 `P`，为假则配 `!P`）。为了还能测到违反 `fact` 的反例，`AGenBB` 额外构造一个把全部 `fact` 替换为其否定析取的变体模型 $M'$（`negateFacts(M)`），对每个尺寸 $k \in [0, S]$ 取一个满足 $M'$ 的实例并配以 `run {} expect 0`。缺点在于套数庞大且受 `fact` 否定空间爆炸限制。
+`AGenBB` adapts bounded-exhaustive testing to Alloy: execute the empty command $\varepsilon$ (`run {}`) to enumerate all non-isomorphic instances up to scope $S$, then evaluate every `pred` and `assert` on each instance purely via Kodkod's `eval` API without extra SAT calls (pairing true outcomes with `P` and false outcomes with `!P`). To cover `fact` violations as well, `AGenBB` constructs a variant model $M'$ (`negateFacts(M)`) replacing all `fact`s with the disjunction of their negations, picking one instance per size $k \in [0, S]$ with `run {} expect 0`. Its drawbacks are huge suite sizes and explosion in the negated-`fact` space.
 
-### 2. 白盒覆盖率驱动生成（`AGenCov`）
+### 2. White-Box Coverage-Driven Generation (`AGenCov`)
 
-`AGenCov` 将定向测试生成直接归约为带目标约束的 SAT 求解闭环：先提取全模型所有覆盖需求列表 `criteria`，在每轮迭代中把尚未覆盖需求对应的目标约束（见上表）以 `fact` 形式附加到模型上求解。论文区分了两种组装方式：
-- **单目标（unique-targeting）**：逐条需求单独构造求解任务，每条不可行需求都会浪费一次 SAT 调用；
-- **多目标（multi-targeting）**：把所有剩余未覆盖需求的目标约束取析取 `c1 || c2 || ... || cn` 一次性求解。只要有解，就用返回实例通过 Kodkod 求值器批量划掉本次顺带命中的所有覆盖需求；若在原模型 `fact` 下无解，则剥离原 `fact` 再试以区分“被 `fact` 禁止”与“在该作用域下根本不可行（infeasible）”。
+`AGenCov` reduces targeted generation to a SAT-solving feedback loop: extract the full list of model coverage requirements `criteria`, and iteratively conjoin targeting constraints (table above) as temporary `fact`s. Two assembly modes are compared:
+- **Unique-targeting**: Solves one requirement at a time, wasting one SAT call per infeasible criterion;
+- **Multi-targeting**: Disjoins all remaining uncovered targeting constraints (`c1 || c2 || ... || cn`) in a single SAT query. Whenever satisfiable, Kodkod's evaluator marks off every criterion incidentally satisfied by the returned instance; if unsatisfiable under model `fact`s, `AGenCov` strips `fact`s and retries to distinguish "blocked by `fact`s" from "infeasible at this scope."
 
-这种反馈闭环天然只生成覆盖新需求的非同构用例，测试集极为精简，适合人类作为 Oracle 逐条确认（ICST 2018 AUnit Analyzer 为此配备了图形化标注界面）。
+This loop produces remarkably compact, non-isomorphic suites suitable for human oracle labeling (supported visually in ICST 2018's AUnit Analyzer).
 
-### 3. 变异驱动生成（`AGenMu`）
+### 3. Mutation-Driven Generation (`AGenMu`)
 
-`AGenMu` 直接利用下文变异测试中的等价性检查反例——凡与原模型不等价的变异体，求解器在证明不等价时吐出的反例估值本身就是杀死该变异体的测试用例。随后通过贪心集合覆盖算法（Algorithm 6），每次选取一个测试并记录它顺带杀死的所有未杀变异体，筛出达到 100% 变异分数的近似最小测试集。
+`AGenMu` directly harvests counterexamples from bounded equivalence checks during mutation testing: any counterexample proving a mutant non-equivalent to the original model is automatically a test case killing that mutant. A greedy set-cover pass (Algorithm 6) records all unkilled mutants incidentally killed by each selected test, yielding a near-minimal suite achieving 100% mutation score.
 
-## 三、MuAlloy：面向声明式规格的变异测试与等价变异体判定
+## 3. MuAlloy: Declarative Mutation Testing and Automated Equivalent-Mutant Detection
 
-将变异测试引入 Alloy，最大的概念突破在于：**在命令式程序中判定等价变异体是不可判定的难题，而在有界作用域的 Alloy 规格中，等价变异体判定可以精确归约为 SAT 求解（或借助 Alloy$^*$ 的高阶量词求解）**。
+Bringing mutation testing to Alloy hinges on a pivotal conceptual advantage: **whereas detecting equivalent mutants in imperative code is undecidable, in bounded-scope Alloy specifications equivalence reduces directly to SAT solving (or higher-order solving via Alloy$^*$)**.
 
-### 1. Alloy AST 级变异算子
+### 1. Alloy AST Mutation Operators
 
-ICST 2017（Table II）最初设计了 9 类变异算子；在 ICSE 2018 开源的 Java 命令行工具 **MuAlloy**（配合自研强类型 AST 库 `AlloyParser`，区分表达式与公式节点并妥善处理 `&&`/`||` 列表节点展平）中进一步定型为以下 9 类 AST 变异算子：
+From the initial 9 operators in ICST 2017 (Table II), the open-source Java CLI **MuAlloy** (ICSE 2018, backed by strongly typed `AlloyParser` separating expression/formula AST nodes and flattening `&&`/`||` lists) standardizes 9 AST mutation operators:
 
-| 算子缩写 | 全称 | 典型变异示例 |
+| Code | Operator Name | Representative Mutation |
 |---|---|---|
-| **MOR** | Multiplicity Operator Replacement | `lone sig` $\to$ `one sig`（修改签名或字段重数） |
-| **QOR** | Quantifier Operator Replacement | `all` $\to$ `some`、`no`、`one`、`lone` |
+| **MOR** | Multiplicity Operator Replacement | `lone sig` $\to$ `one sig` (signature or field multiplicity) |
+| **QOR** | Quantifier Operator Replacement | `all` $\to$ `some`, `no`, `one`, `lone` |
 | **UOR** | Unary Operator Replacement | `a.*b` $\to$ `a.^b` |
-| **BOR** | Binary Operator Replacement | `a => b` $\to$ `a <=> b`；集合/逻辑二元算子互换 |
-| **LOR**（2017 为 **IID** 整数增减） | Formula List Operator Replacement | `a && b` $\to$ `a || b`（列表公式连接词替换） |
-| **UOI**（2017 为 **IOBU**） | Unary Operator Insertion | `a.b` $\to$ `a.~b`（插入一元算子） |
-| **UOD**（2017 为 **OD**） | Unary Operator Deletion | `a.*~b` $\to$ `a.*b`（删除一元算子） |
-| **BOE** | Binary Operand Exchange | `a => b` $\to$ `b => a`（交换二元操作数） |
+| **BOR** | Binary Operator Replacement | `a => b` $\to$ `a <=> b`; swapping set/logic binary operators |
+| **LOR** (2017: **IID** integer inc/dec) | Formula List Operator Replacement | `a && b` $\to$ `a || b` |
+| **UOI** (2017: **IOBU**) | Unary Operator Insertion | `a.b` $\to$ `a.~b` |
+| **UOD** (2017: **OD**) | Unary Operator Deletion | `a.*~b` $\to$ `a.*b` |
+| **BOE** | Binary Operand Exchange | `a => b` $\to$ `b => a` |
 | **IEOE** | Imply-Else Operand Exchange | `a => b else c` $\to$ `a => c else b` |
 
-### 2. 基于 SAT 与签名规范化的等价变异体检查
+### 2. SAT-Based Equivalent-Mutant Checking with Signature Canonicalization
 
-MuAlloy 对遍历 AST 产生且通过无警告编译的变异体 $mu$，与原模型 $m$ 执行有界等价性检查（ICST 2017 Algorithm 5 / ICSE 2018 Sec. 3B），且**只针对受变异影响的段落做局部等价断言**：
-- **若变异发生在 `sig` 声明中**：先对原模型与变异体的签名做**规范化（canonicalization）**——把签名重数与字段基数约束抽离为独立谓词（例如把 `one sig S { r: T lone->one U }` 放松为 `sig S { r: T -> U }` 并将重数约束抽进 `pred sigFact()`），然后用 Alloy `check` 断言两者的约束谓词等价；
-- **若变异发生在 `fact` 中**：将原 `fact` 与变异 `fact` 均转为普通 `pred`，断言二者等价；
-- **若变异发生在 `pred` / `fun` / `assert` 中**：直接在同一等价检查模型中对比原版本与变异版本是否等价。
+For each warning-free compiling AST mutant $mu$, MuAlloy runs a **localized bounded equivalence assertion** against original model $m$ scoped only to the mutated paragraph (ICST 2017 Alg. 5 / ICSE 2018 Sec. 3B):
+- **Mutation inside a `sig`**: First applies **canonicalization** to both original and mutant signatures—lifting signature multiplicities and field cardinality constraints out into standalone predicates (e.g., relaxing `one sig S { r: T lone->one U }` to `sig S { r: T -> U }` plus `pred sigFact()`), then checks equivalence of the two extracted constraint predicates;
+- **Mutation inside a `fact`**: Converts both original and mutant `fact`s into ordinary `pred`s and checks equivalence;
+- **Mutation inside a `pred` / `fun` / `assert`**: Compares original and mutant definitions directly within one equivalence-check module.
 
-由于高阶关系等价断言偶尔超出标准 Alloy 4.2 的一阶限制，ICST 2017 引入 **Alloy$^*$** 求解含高阶量词的等价性断言。若在给定作用域下无反例，则该变异体在作用域内**等价（equivalent）**并予以剔除；若找到反例，该反例估值立刻编码为一条能杀死此变异体的 AUnit 测试用例（注意 MuAlloy 刻意不自动附加 `expect` 关键字，因为原模型本身可能带错，测试预期仍须人审）。
+Because higher-order relational equivalence occasionally exceeds standard Alloy 4.2's first-order fragment, ICST 2017 uses **Alloy$^*$** for higher-order equivalence checks. If no counterexample exists within scope, the mutant is discarded as **equivalent**; otherwise, the counterexample valuation is encoded as a killing AUnit test case (deliberately omitting `expect`, since the original model may itself be buggy and human oracle confirmation is required).
 
-运行变异测试时（Algorithm 4 / ICSE 2018 Algorithm 2），MuAlloy 将测试集 $T$ 分别跑在原模型 $M$ 与每个非等价变异体上：只要存在至少一条测试在原模型与变异体上的可满足性结果相反（一允许、一拒绝），即判定该变异体被杀死，最终输出变异分数（Mutation Score）。
+During mutation testing (Alg. 4 / ICSE 2018 Alg. 2), MuAlloy executes test suite $T$ on both original model $M$ and each non-equivalent mutant: a mutant is killed iff at least one test flips satisfiability between $M$ and the mutant, reporting the overall **Mutation Score**.
 
-## 四、实证评估：覆盖率、变异分数与真实缺陷发现能力
+## 4. Empirical Evaluation: Coverage, Mutation Score, and Real Bug Detection
 
-### 1. 正确模型上的覆盖率与变异分数（ICST 2017，7 个基准模型）
+### 1. Coverage and Mutation Scores on Correct Models (ICST 2017, 7 Benchmarks)
 
-在 List、BinaryTree、FullTree、Handshake、N-Queens、Farmers、Dijkstra 等 7 个模型（作用域 5 检验等价性）上：
-- **测试规模与覆盖率**：`AGenCov` 生成的测试集极小（8–18 条），但取得了全方法最高的模型覆盖率（87.4%–100.0%）；`AGenBB` 动辄生成数千条测试（86–5,004 条），覆盖率反而在 Farmers（57.7%）和 Dijkstra（64.7%）显著低于 `AGenCov`；`AGenMu` 测试集同样精炼（10–40 条）且生成与执行最快，但因不以覆盖率为目标，模型覆盖率在 63.0%–73.4%。
-- **等价变异体与冗余暴露**：Handshake 模型在 121 个有效变异体中出现了高达 **43 个等价变异体**（占比超过三分之一），作者指出原因正是该模型的签名声明与 `fact` 之间存在大量重叠约束，导致许多语法改写根本不改变模型语义。
-- **变异分数**：`AGenMu` 按构造达到 100% 变异分数；在多数模型上 `AGenBB` 的变异分数高于 `AGenCov`（如 Handshake 上 `AGenBB` 76.9% vs. `AGenCov` 11.5%），但二者在 Farmers 上都仅 2.0%，原因是带参谓词的参数排列组合在有限解空间下大多平凡不可满足。
+Across `List`, `BinaryTree`, `FullTree`, `Handshake`, `N-Queens`, `Farmers`, and `Dijkstra` (scope 5 equivalence checks):
+- **Suite size and model coverage**: `AGenCov` produced tiny suites (8–18 tests) yet achieved the highest model coverage overall (87.4%–100.0%). `AGenBB` generated thousands of tests (86–5,004) while lagging sharply on `Farmers` (57.7%) and `Dijkstra` (64.7%). `AGenMu` produced compact suites (10–40 tests) with the fastest generation/execution, achieving 63.0%–73.4% coverage since it optimizes mutation kill rather than coverage.
+- **Equivalent mutants exposing redundancy**: On `Handshake`, **43 of 121** valid mutants (>1/3) proved equivalent—because overlapping constraints between signatures and `fact`s left numerous syntactic mutations semantically inert.
+- **Mutation score**: `AGenMu` achieves 100% by construction; `AGenBB` generally outscored `AGenCov` (e.g., `Handshake` 76.9% vs. 11.5%), though both dropped to 2.0% on `Farmers` where most argument combinations for parameterized predicates are trivially unsatisfiable.
 
-### 2. 真实缺陷检出能力（ICST 2017）
+### 2. Real Bug-Detection Effectiveness (ICST 2017)
 
-论文进一步检验了两类真实缺陷模型：
-- **Alloy 4.1.10 官方发行版曾自带的两个真实缺陷模型**：欠约束的 `Farmers`（`CrossRiver` 只检查了河岸一侧的吞食规则）与过约束的 `Dijkstra`（`GrabbedInOrder` 调用导致仅存少量平凡实例）。`AGenBB`（9,769 / 287,004 条测试）与 `AGenCov`（仅 15 / 61 条测试）均检出了两处缺陷；`AGenMu` 检出了 `Farmers` 但漏掉了 `Dijkstra`。
-- **20 份研究生课程作业提交（单向有序循环链表，其中 19 份有真实缺陷）**：
-  - `AGenCov` **检出全部 19/19 份缺陷**，且每份模型仅需 16–47 条测试，甚至发现了作者此前人工批改时漏掉的复合公式交互缺陷；
-  - `AGenMu` 检出 **17/19 份**（10–35 条测试；其中 1 份因学生未填写谓词骨架导致无处可变异）；
-  - `AGenBB` 仅检出 **16/19 份**，却生成了 26,296–83,753 条测试（因参数组合爆炸不得不 500 实例截断），且对 `fact` 中的错误表现吃力。
+Tested against two real fault suites:
+- **Two genuine bugs shipped in the official Alloy 4.1.10 distribution**: Underconstrained `Farmers` (`CrossRiver` checked eating rules on only one bank) and overconstrained `Dijkstra` (`GrabbedInOrder` restricted solutions to trivial instances). Both `AGenBB` (9,769 / 287,004 tests) and `AGenCov` (only 15 / 61 tests) caught both bugs; `AGenMu` caught `Farmers` but missed `Dijkstra`.
+- **20 graduate coursework submissions (singly linked ordered circular list; 19 genuinely buggy)**:
+  - `AGenCov` caught **all 19/19 bugs** using just 16–47 tests per submission—even uncovering compound formula interaction faults missed during manual grading;
+  - `AGenMu` caught **17/19** (10–35 tests; one missed submission had an empty predicate skeleton leaving nothing to mutate);
+  - `AGenBB` caught only **16/19** despite exploding to 26,296–83,753 tests (requiring a 500-instance cap) and struggled on `fact` faults.
 
-### 3. MuAlloy 工具性能（ICSE 2018，13 个基准模型）
+### 3. MuAlloy Performance (ICSE 2018, 13 Benchmarks)
 
-在包含访问控制规格、数据结构与并发互斥协议在内的 13 个 Alloy 模型（35–385 个 AST 节点）上，MuAlloy 生成全部非等价变异体与去重杀伤测试仅耗时 **1.0–8.2 秒**，对完整变异体集执行变异测试耗时 **1.8–39.0 秒**，证明基于 SAT 的规格变异测试在交互式建模周期内完全实用。
+Across 13 Alloy models spanning access control, data structures, and mutual exclusion (35–385 AST nodes), MuAlloy generated all non-equivalent mutants and deduplicated killing tests in **1.0–8.2 seconds**, and ran full mutation testing in **1.8–39.0 seconds**—demonstrating full interactive practicality.
 
-## 五、对规格质量审查与“凑数不变量”筛选的启示
+## 5. Methodological Takeaways for Specification Quality Review and Filtering Redundant Invariants
 
-Sullivan、Wang 与 Khurshid 这一系列工作把传统代码测试的两件利器——结构覆盖测试与变异测试——严密移植到了无实现代码的纯规格世界，对规格准入与 AI 候选不变量筛选提供了三点直接启示：
+Sullivan, Wang, and Khurshid's work transplants structural coverage and mutation testing rigorously into code-free specifications, offering three direct lessons for specification admission and AI candidate-invariant triage:
 
-1. **用“等价变异体”直接识别冗余与重叠约束**：Handshake 案例直观展示了规格变异的副产品价值——如果一条约束或候选不变量在施加算子变异、放松重数或删除子句后，在有界作用域内与原模型**完全等价**（SAT 找不出任何区分实例），则说明它已被既有签名/公理逻辑蕴含或毫无独立约束力，属于应拦截的冗余/凑数约束。
-2. **用 `AGenCov` 与 `AGenMu` 互补弥补各自盲区**：实验清楚表明，单靠变异测试（`AGenMu`）会漏掉“压根没写出来的约束”（如空谓词骨架或 `Dijkstra` 的过约束），必须与覆盖率驱动的正反估值测试（`AGenCov`）结合：前者专治过弱的断言与冗余子句，后者确保空集、单元素、多元素及量化空转等边界形状均被显式呈现给人类 Oracle 裁决。
-3. **不把“待审模型本身”当作 Oracle**：MuAlloy 在生成杀伤测试时不自动写死 `expect`，正是为了防止“拿有缺陷的规格自证其正确”。在人机协同规格审查中，求解器负责产出会区分两个规格变体的极小估值，而“该估值在业务上应当放行还是禁止”的最终判据，必须交回人类或外部既定安全不变量裁决。
+1. **Use equivalent mutants to detect redundant and vacuous constraints**: The `Handshake` result highlights a direct payoff—if mutating an operator, relaxing a multiplicity, or dropping a clause from a candidate invariant produces an **equivalent mutant** within bounded scope (SAT finds zero distinguishing instances), that constraint is already entailed by existing declarations/axioms or exerts no independent force and should be flagged as redundant.
+2. **Pair `AGenCov` with `AGenMu` to cover each other's blind spots**: Mutation testing (`AGenMu`) cannot catch *missing* constraints (empty skeletons or `Dijkstra`'s overconstraint) and must be paired with coverage-driven positive/negative valuation tests (`AGenCov`): mutation catches weak assertions and dead clauses, while coverage forces empty-set, singleton, multi-element, and vacuous-quantification boundary shapes before a human test oracle.
+3. **Never treat the model under review as its own oracle**: MuAlloy deliberately omits `expect` when generating killing tests so a buggy specification never certifies itself. In human–AI specification review, the solver synthesizes the minimal valuation separating two specification variants, while the judgment of whether that valuation should be permitted or forbidden stays strictly with the human domain expert or established safety invariants.

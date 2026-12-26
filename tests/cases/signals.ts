@@ -3,8 +3,8 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSyn
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { runSync } from "../../scripts/src/proc";
-import { withTempDir } from "../../scripts/src/tempdir";
+import { runSync } from "../../cli/src/proc";
+import { withTempDir } from "../../cli/src/tempdir";
 import { isolationFromEnv } from "../artideck";
 import { ssotCommand } from "../cli-exec";
 import { fixtureGit, scratchRoot } from "../git-scratch";
@@ -12,7 +12,7 @@ import { follow, launch, run as runCommand } from "../process";
 import { onShutdown } from "../shutdown";
 
 const BASE = join(import.meta.dirname, "..", "base");
-const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "skills", "ssot", "references", "example", "design");
 const VDM_HELPER = /\/ssot-vdm-\S+ .*\bserver$/;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143]] as const;
 const OWN_VDM = { SSOT_VDM_SOCKET: "", SSOT_NO_CACHE: "1" } as const;

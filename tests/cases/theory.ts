@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { compileVdm } from "../../scripts/src/compile/vdm";
-import { contractExamples, predicateKey, samplePredicates } from "../../scripts/src/explore/vdm";
-import { diag, global, theory } from "../../scripts/src/diag";
+import { compileLikeC4 } from "../../cli/src/compile/likec4";
+import { compileVdm } from "../../cli/src/compile/vdm";
+import { contractExamples, predicateKey, samplePredicates } from "../../cli/src/explore/vdm";
+import { diag, global, theory } from "../../cli/src/diag";
 import {
   type ExplainReport,
   type ExplainSidecarItem,
@@ -12,15 +12,15 @@ import {
   pruneExplain,
   readExplainSidecar,
   writeExplain,
-} from "../../scripts/src/explain";
-import { elementOfModule } from "../../scripts/src/model";
-import { projectLayers } from "../../scripts/src/render/layers";
-import { projectLayersScene } from "../../scripts/src/render/scene";
-import { buildSite } from "../../scripts/src/site";
-import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+} from "../../cli/src/explain";
+import { elementOfModule } from "../../cli/src/model";
+import { projectLayers } from "../../cli/src/render/layers";
+import { projectLayersScene } from "../../cli/src/render/scene";
+import { buildSite } from "../../cli/src/site";
+import { sceneDrawing, serializeSceneSvg } from "../../cli/src/viewer/static-scene";
 import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
-import { projectViewer } from "../../scripts/src/viewer";
+import { projectViewer } from "../../cli/src/viewer";
 import type { Edit } from "../mutations";
 import type { Baseline, FixtureMutation } from "../run";
 import type { StatusCase } from "../status";

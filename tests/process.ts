@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { constants } from "node:os";
 import type { Readable } from "node:stream";
-import type { Collected } from "../scripts/src/proc";
+import type { Collected } from "../cli/src/proc";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 

@@ -5,8 +5,8 @@ import { scratchDir } from "../git-scratch";
 import { run } from "../process";
 
 const HOLDS = join(import.meta.dirname, "..", "render", "contract", "shop.holds.vdmsl");
-const VDM = join(import.meta.dirname, "..", "..", "scripts", "src", "explore", "vdm.ts");
-const SITE = join(import.meta.dirname, "..", "..", "scripts", "src", "site.ts");
+const VDM = join(import.meta.dirname, "..", "..", "cli", "src", "explore", "vdm.ts");
+const SITE = join(import.meta.dirname, "..", "..", "cli", "src", "site.ts");
 const ADMISSION = join(import.meta.dirname, "..", "admission.ts");
 
 const DESIGN_C4 = `specification {

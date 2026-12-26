@@ -1,11 +1,11 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { format } from "../../scripts/src/diag";
-import type { Locale } from "../../scripts/src/locale";
-import { type SiteDiagram, buildSite } from "../../scripts/src/site";
-import { projectViewer } from "../../scripts/src/viewer";
-import { sceneDrawing } from "../../scripts/src/viewer/static-scene";
-import type { SceneFrame, SceneNode, SpatialScene } from "../../scripts/src/viewer/types";
+import { format } from "../../cli/src/diag";
+import type { Locale } from "../../cli/src/locale";
+import { type SiteDiagram, buildSite } from "../../cli/src/site";
+import { projectViewer } from "../../cli/src/viewer";
+import { sceneDrawing } from "../../cli/src/viewer/static-scene";
+import type { SceneFrame, SceneNode, SpatialScene } from "../../cli/src/viewer/types";
 import { testBrowser } from "../browser";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";

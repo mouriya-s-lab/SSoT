@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type C4DeploymentPlacement, type C4Element, type C4View, type Structure, c4Files, compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { readC4 } from "../../scripts/src/native";
-import { classifyIcon } from "../../scripts/src/render/icon";
-import { renderOrder } from "../../scripts/src/site";
-import { structureRules } from "../../scripts/src/rules/structure";
+import { type C4DeploymentPlacement, type C4Element, type C4View, type Structure, c4Files, compileLikeC4 } from "../../cli/src/compile/likec4";
+import { readC4 } from "../../cli/src/native";
+import { classifyIcon } from "../../cli/src/render/icon";
+import { renderOrder } from "../../cli/src/site";
+import { structureRules } from "../../cli/src/rules/structure";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import type { Edit, Mutation } from "../mutations";

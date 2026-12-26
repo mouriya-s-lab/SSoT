@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ObligationAnswer, type ProofObligation, checkObligations, obligationStatus } from "../../scripts/src/explore/vdm";
-import { buildSite } from "../../scripts/src/site";
+import { type ObligationAnswer, type ProofObligation, checkObligations, obligationStatus } from "../../cli/src/explore/vdm";
+import { buildSite } from "../../cli/src/site";
 import { admitted } from "../admission";
 import { runSsot } from "../cli-exec";
 import type { Mutation } from "../mutations";

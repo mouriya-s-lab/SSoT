@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildSite } from "../../scripts/src/site";
-import { projectViewer } from "../../scripts/src/viewer";
-import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
+import { buildSite } from "../../cli/src/site";
+import { projectViewer } from "../../cli/src/viewer";
+import { sceneDrawing, serializeSceneSvg } from "../../cli/src/viewer/static-scene";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 

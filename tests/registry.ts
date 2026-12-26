@@ -60,7 +60,7 @@ import { verifyLocaleUtf8 } from "./cases/locale";
 import { verifyEnglishPage } from "./cases/english";
 import { verifyTraceStory } from "./cases/trace-story";
 import { runSsot } from "./cli-exec";
-import { assertNever } from "../scripts/src/diag";
+import { assertNever } from "../cli/src/diag";
 
 const HERE = import.meta.dirname;
 
@@ -120,7 +120,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
     }
     const tmpDir = join(runtimeDir, `.tpl-${hash}-${process.pid}-${fixtureSeq++}`);
     mkdirSync(tmpDir, { recursive: true });
-    cpSync(baseline.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), tmpDir, { recursive: true });
+    cpSync(baseline.design === "example" ? join(HERE, "../skills/ssot/references/example/design") : join(HERE, "base"), tmpDir, { recursive: true });
     const failure = applyEdits(tmpDir, baseline.committed);
     if (failure !== null) {
       rmSync(tmpDir, { recursive: true, force: true });
@@ -143,7 +143,7 @@ function baselineTemplateDir(baseline: Baseline): { readonly dir: string } | { r
   }
   const dir = join(scratchRoot(), `tpl-${baselineTemplates.size}`);
   mkdirSync(dir, { recursive: true });
-  cpSync(baseline.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base"), dir, { recursive: true });
+  cpSync(baseline.design === "example" ? join(HERE, "../skills/ssot/references/example/design") : join(HERE, "base"), dir, { recursive: true });
   const failure = applyEdits(dir, baseline.committed);
   if (failure !== null) return { failure };
   for (const args of [["init", "-q"], ["add", "-f", "."], ["commit", "-qm", "baseline"]]) {
@@ -205,7 +205,7 @@ async function copyWith(id: string, edits: readonly Edit[], regen: boolean, base
     const failure = applyEdits(dir, edits);
     if (failure !== null) return { kind: "unapplied", dir, reason: failure };
   } else {
-    const srcRoot = baseline?.design === "example" ? join(HERE, "../references/example/design") : join(HERE, "base");
+    const srcRoot = baseline?.design === "example" ? join(HERE, "../skills/ssot/references/example/design") : join(HERE, "base");
     const files = new Map<string, Buffer | string>(snapshotDesign(srcRoot));
     if (baseline) {
       const baseFail = applyEditsInMemory(files, baseline.committed);

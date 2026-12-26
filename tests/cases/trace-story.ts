@@ -1,7 +1,7 @@
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { format } from "../../scripts/src/diag";
-import { buildSite } from "../../scripts/src/site";
+import { format } from "../../cli/src/diag";
+import { buildSite } from "../../cli/src/site";
 import { type Verdict, guarded } from "../verdict";
 import { scratchDir } from "../git-scratch";
 
@@ -170,7 +170,7 @@ export const verifyTraceStory = (): Promise<Verdict> =>
       const final = byAction("hubReconcile")?.cells.map((c) => `${c.columnId}：${c.valuePlain}`) ?? [];
       ok(final.includes("ledger.outcomes：o1 → 账本已拒绝") && final.includes("book.marks：o1 → 标记已驳回"), `workbench 状态列按各自契约词表译出：${final.join(" | ")}`);
 
-      const example = await buildSite(join(import.meta.dirname, "..", "..", "references", "example", "design", "structure"), "zh");
+      const example = await buildSite(join(import.meta.dirname, "..", "..", "skills", "ssot", "references", "example", "design", "structure"), "zh");
       if (example.kind !== "ok") throw new Error(example.diagnostics.map(format).join("\n"));
       const cancellation = example.workbench.wirings["cancellation"];
       if (cancellation === undefined) throw new Error("workbench 缺少 cancellation 接线");

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { testBrowser } from "../browser";
-import { withTempDir } from "../../scripts/src/tempdir";
+import { withTempDir } from "../../cli/src/tempdir";
 import { startSsotServe } from "../cli-exec";
 import { fixtureGitNow, scratchRoot } from "../git-scratch";
 

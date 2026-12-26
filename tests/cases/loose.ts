@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { vdmProgram } from "../../scripts/src/vdm-installed";
+import { vdmProgram } from "../../cli/src/vdm-installed";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { run } from "../process";

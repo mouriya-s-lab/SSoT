@@ -1,7 +1,7 @@
-import { compileVdm } from "../scripts/src/compile/vdm";
-import { format, global } from "../scripts/src/diag";
-import { type Admission, admit } from "../scripts/src/explore/gate";
-import type { Explored } from "../scripts/src/explore/vdm";
+import { compileVdm } from "../cli/src/compile/vdm";
+import { format, global } from "../cli/src/diag";
+import { type Admission, admit } from "../cli/src/explore/gate";
+import type { Explored } from "../cli/src/explore/vdm";
 
 export async function admitted(files: readonly string[]): Promise<Admission> {
   const compiled = await compileVdm(files, () => global);

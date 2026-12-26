@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Structure, c4Files, compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { readC4 } from "../../scripts/src/native";
+import { type Structure, c4Files, compileLikeC4 } from "../../cli/src/compile/likec4";
+import { readC4 } from "../../cli/src/native";
 import { scratchDir } from "../git-scratch";
 import { type VerifyCase, guarded } from "../verdict";
 
@@ -171,7 +171,7 @@ export const nativeReaderCases: readonly VerifyCase[] = [
         writeFileSync(join(dir, "model.c4"), source);
         return dir;
       };
-      const designs = { example: join(import.meta.dirname, "../../references/example/design/structure"), base: join(import.meta.dirname, "../base/structure") };
+      const designs = { example: join(import.meta.dirname, "../../skills/ssot/references/example/design/structure"), base: join(import.meta.dirname, "../base/structure") };
       for (const [name, dir] of [...Object.entries(designs), ...Object.entries(SAME).map(([n, s]) => [n, place(n, s)] as const)]) {
         const wrong = await difference(dir);
         ok(wrong === null, `${name}：${wrong}`);

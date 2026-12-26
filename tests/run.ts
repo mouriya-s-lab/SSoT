@@ -4,17 +4,17 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { GENERATED, currentAssets } from "../scripts/embed/assets";
-import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../scripts/src/cache";
-import { rustEvaluatorExe } from "../scripts/src/compile/quint";
-import { type VdmBroker, startVdmBroker } from "../scripts/src/compile/vdm-host";
+import { GENERATED, currentAssets } from "../cli/embed/assets";
+import { type CacheGate, type ProfileStat, type SlowEvent, startCacheGate } from "../cli/src/cache";
+import { rustEvaluatorExe } from "../cli/src/compile/quint";
+import { type VdmBroker, startVdmBroker } from "../cli/src/compile/vdm-host";
 import { type ArtideckLedger, artideckIsolation, closeArtideckLedger, openArtideckLedger } from "./artideck";
 import { launchBrowserServer } from "./browser";
 import { exitStatus, runNow } from "./process";
 import { type Outcome, buildTasks } from "./registry";
 
 if (readFileSync(join(GENERATED, "assets.json"), "utf8") !== currentAssets()) {
-  console.error("scripts/generated 与源码不一致：先运行 bun skills/ssot/scripts/embed/make.ts");
+  console.error("cli/generated 与源码不一致：先运行 bun cli/embed/make.ts");
   process.exit(2);
 }
 

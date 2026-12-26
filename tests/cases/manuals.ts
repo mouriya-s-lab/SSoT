@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { assertNever, RULES } from "../../scripts/src/diag";
-import { HELP_TOPICS } from "../../scripts/src/help";
+import { assertNever, RULES } from "../../cli/src/diag";
+import { HELP_TOPICS } from "../../cli/src/help";
 import { parseYaml } from "../packages";
 import { run } from "../process";
 import { counted, type Verdict } from "../verdict";
@@ -74,8 +74,10 @@ interface CliOptions {
   readonly repoRoot: string;
 }
 
-const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
 const AGENTS_MD_PATH = "AGENTS.md";
+const SKILL_EXAMPLE_DIR = "skills/ssot/references/example";
+const FORBIDDEN_SKILL_DIRS = new Set<string>(["scripts", "native", "tests", "node_modules"]);
 const EXAMPLE_README_PATH = "skills/ssot/references/example/README.md";
 const PRESENT_CARD_PATH = "skills/ssot-present/SKILL.md";
 const REVIEWER_AGENT_PATH = "skills/ssot/agents/ssot-reviewer.md";
@@ -1069,6 +1071,77 @@ function checkExtraFiles(
   return checks;
 }
 
+function isExemptSkillPath(relPath: string): boolean {
+  return relPath === SKILL_EXAMPLE_DIR || relPath.startsWith(`${SKILL_EXAMPLE_DIR}/`);
+}
+
+function checkSkillPureMarkdownPath(relPath: string, issues: Issue[]): boolean {
+  if (!/^skills\/ssot[^/]*\//.test(relPath) || isExemptSkillPath(relPath)) {
+    return false;
+  }
+  const parts = relPath.split("/");
+  const forbiddenSeg = parts.slice(2).find((seg) => FORBIDDEN_SKILL_DIRS.has(seg));
+  if (forbiddenSeg !== undefined) {
+    issues.push({
+      file: relPath,
+      line: 1,
+      rule: "skill.pure-markdown",
+      message: `forbidden directory "${forbiddenSeg}" under skills/ssot*: ${relPath}`,
+    });
+    return true;
+  }
+  if (!relPath.endsWith(".md")) {
+    issues.push({
+      file: relPath,
+      line: 1,
+      rule: "skill.pure-markdown",
+      message: `non-Markdown file under skills/ssot* (only .md files allowed outside ${SKILL_EXAMPLE_DIR}/): ${relPath}`,
+    });
+    return true;
+  }
+  return false;
+}
+
+function checkSkillPureMarkdownTree(repoRoot: string, diskSkillDirs: readonly string[], issues: Issue[]): number {
+  let checks = 0;
+  const walk = (absDir: string): void => {
+    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const absEntry = join(absDir, entry.name);
+      const relEntry = relative(repoRoot, absEntry).replace(/\\/g, "/");
+      if (isExemptSkillPath(relEntry)) {
+        continue;
+      }
+      checks++;
+      if (entry.isDirectory()) {
+        if (FORBIDDEN_SKILL_DIRS.has(entry.name)) {
+          issues.push({
+            file: relEntry,
+            line: 1,
+            rule: "skill.pure-markdown",
+            message: `forbidden directory "${entry.name}" under skills/ssot*: ${relEntry}`,
+          });
+          if (entry.name === "node_modules") {
+            continue;
+          }
+        }
+        walk(absEntry);
+      } else if (FORBIDDEN_SKILL_DIRS.has(entry.name) || !entry.name.endsWith(".md")) {
+        issues.push({
+          file: relEntry,
+          line: 1,
+          rule: "skill.pure-markdown",
+          message: `non-Markdown file under skills/ssot* (only .md files allowed outside ${SKILL_EXAMPLE_DIR}/): ${relEntry}`,
+        });
+      }
+    }
+  };
+  for (const dirName of diskSkillDirs) {
+    walk(join(repoRoot, "skills", dirName));
+  }
+  return checks;
+}
+
 function checkManuals(
   options: RunOptions,
   repoRoot: string = REPO_ROOT,
@@ -1078,6 +1151,10 @@ function checkManuals(
   const { specs, maxWave, unknownFiles, checkAgentsMd, checkExampleReadme, facadeFiles } = resolveScope(options, repoRoot);
 
   for (const u of unknownFiles) {
+    checksRun++;
+    if (checkSkillPureMarkdownPath(u, issues)) {
+      continue;
+    }
     issues.push({
       file: u,
       line: 1,
@@ -1154,6 +1231,7 @@ function checkManuals(
         });
       }
     }
+    checksRun += checkSkillPureMarkdownTree(repoRoot, diskSkillDirs, issues);
   }
 
   for (const path of READING_PATHS) {
@@ -1867,7 +1945,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
 }
 
 type CliSelfTestExpect =
-  | { readonly kind: "fail"; readonly rule: string }
+  | { readonly kind: "fail"; readonly rule: string; readonly includes?: readonly string[] }
   | { readonly kind: "pass" };
 
 interface CliSelfTestCase {
@@ -1892,21 +1970,7 @@ async function verifyNegativeCliCases(): Promise<number> {
         cpSync(join(REPO_ROOT, facadePath), join(tmpRoot, facadePath));
       }
     }
-    mkdirSyncForCopy(tmpRoot, EXAMPLE_README_PATH);
-    cpSync(join(REPO_ROOT, "skills/ssot/references/example"), join(tmpRoot, "skills/ssot/references/example"), {
-      recursive: true,
-    });
-    mkdirSyncForCopy(tmpRoot, "skills/ssot-vdm/references/vdm/README.md");
-    cpSync(
-      join(REPO_ROOT, "skills/ssot-vdm/references/vdm/README.md"),
-      join(tmpRoot, "skills/ssot-vdm/references/vdm/README.md"),
-    );
-    for (const spec of REGISTRY) {
-      if (existsSync(join(REPO_ROOT, spec.path))) {
-        mkdirSyncForCopy(tmpRoot, spec.path);
-        cpSync(join(REPO_ROOT, spec.path), join(tmpRoot, spec.path));
-      }
-    }
+    cpSync(join(REPO_ROOT, "skills"), join(tmpRoot, "skills"), { recursive: true });
 
     const restoreFromRepo = (relPath: string) => {
       cpSync(join(REPO_ROOT, relPath), join(tmpRoot, relPath));
@@ -2093,6 +2157,42 @@ async function verifyNegativeCliCases(): Promise<number> {
         },
         restore: () => restoreFromRepo("skills/ssot-vdm/SKILL.md"),
       },
+      {
+        label: "clean full check passes without arguments",
+        args: [],
+        expect: { kind: "pass" },
+        mutate: () => {},
+        restore: () => {},
+      },
+      {
+        label: "forbidden scripts directory and ts file under skills/ssot",
+        args: [],
+        expect: { kind: "fail", rule: "skill.pure-markdown", includes: ["skills/ssot/scripts/leak.ts"] },
+        mutate: (root) => {
+          const dir = join(root, "skills/ssot/scripts");
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, "leak.ts"), "export const leaked = true;\n");
+        },
+        restore: (root) => rmSync(join(root, "skills/ssot/scripts"), { recursive: true, force: true }),
+      },
+      {
+        label: "non-Markdown shell script under skills/ssot-c4",
+        args: [],
+        expect: { kind: "fail", rule: "skill.pure-markdown", includes: ["skills/ssot-c4/leak.sh"] },
+        mutate: (root) => {
+          writeFileSync(join(root, "skills/ssot-c4/leak.sh"), "#!/bin/sh\necho leaked\n");
+        },
+        restore: (root) => rmSync(join(root, "skills/ssot-c4/leak.sh"), { force: true }),
+      },
+      {
+        label: "non-Markdown file passed via --files triggers skill.pure-markdown",
+        args: ["--files", "skills/ssot-c4/leak.sh"],
+        expect: { kind: "fail", rule: "skill.pure-markdown", includes: ["skills/ssot-c4/leak.sh"] },
+        mutate: (root) => {
+          writeFileSync(join(root, "skills/ssot-c4/leak.sh"), "#!/bin/sh\necho leaked\n");
+        },
+        restore: (root) => rmSync(join(root, "skills/ssot-c4/leak.sh"), { force: true }),
+      },
     ];
 
     let checks = 0;
@@ -2103,9 +2203,13 @@ async function verifyNegativeCliCases(): Promise<number> {
         checks++;
         switch (tc.expect.kind) {
           case "fail":
-            if (res.code !== 1 || !res.out.includes(`[${tc.expect.rule}]`)) {
+            if (
+              res.code !== 1 ||
+              !res.out.includes(`[${tc.expect.rule}]`) ||
+              (tc.expect.includes ?? []).some((needle) => !res.out.includes(needle))
+            ) {
               throw new Error(
-                `negative case "${tc.label}" expected exit 1 with [${tc.expect.rule}], got exit ${res.code}:\n${res.out}`,
+                `negative case "${tc.label}" expected exit 1 with [${tc.expect.rule}]${tc.expect.includes ? ` and ${tc.expect.includes.join(", ")}` : ""}, got exit ${res.code}:\n${res.out}`,
               );
             }
             break;
@@ -2125,10 +2229,6 @@ async function verifyNegativeCliCases(): Promise<number> {
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true });
   }
-}
-
-function mkdirSyncForCopy(root: string, relFile: string): void {
-  mkdirSync(dirname(join(root, relFile)), { recursive: true });
 }
 
 function verifyVisibleLengthUnits(): number {

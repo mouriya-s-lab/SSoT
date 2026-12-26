@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { format } from "../../scripts/src/diag";
-import { buildSite } from "../../scripts/src/site";
+import { format } from "../../cli/src/diag";
+import { buildSite } from "../../cli/src/site";
 import type { Edit, Mutation } from "../mutations";
 import { type Verdict, guarded } from "../verdict";
 

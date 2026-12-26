@@ -1,11 +1,11 @@
 import { join, resolve } from "node:path";
-import { captureIo } from "../scripts/src/io";
-import { executable } from "../scripts/src/proc";
-import { runMain } from "../scripts/ssot";
+import { captureIo } from "../cli/src/io";
+import { executable } from "../cli/src/proc";
+import { runMain } from "../cli/ssot";
 import { isolationFromEnv } from "./artideck";
 import { follow, launch, run } from "./process";
 
-const SSOT = join(import.meta.dirname, "..", "scripts", "ssot.ts");
+const SSOT = join(import.meta.dirname, "..", "cli", "ssot.ts");
 
 function programFromEnv(): string | null {
   const named = process.env.SSOT_PROGRAM;

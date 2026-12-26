@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DATA } from "../../scripts/src/install";
+import { DATA } from "../../cli/src/install";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 

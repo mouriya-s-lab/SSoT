@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { probeConjuncts } from "../../scripts/src/behavior";
-import { compileBehavior, withTraceSpool } from "../../scripts/src/compile/quint";
-import { compileVdm } from "../../scripts/src/compile/vdm";
-import { format, global } from "../../scripts/src/diag";
-import { generateContract } from "../../scripts/src/gen/contract";
-import type { ItfState, ItfValue } from "../../scripts/src/itf";
+import { probeConjuncts } from "../../cli/src/behavior";
+import { compileBehavior, withTraceSpool } from "../../cli/src/compile/quint";
+import { compileVdm } from "../../cli/src/compile/vdm";
+import { format, global } from "../../cli/src/diag";
+import { generateContract } from "../../cli/src/gen/contract";
+import type { ItfState, ItfValue } from "../../cli/src/itf";
 import { admitted } from "../admission";
 import { scratchDir } from "../git-scratch";
 

@@ -7,11 +7,11 @@ import type { Baseline, FixtureMutation } from "../run";
 import type { Edit } from "../mutations";
 import type { StatusCase } from "../status";
 import { testBrowser } from "../browser";
-import { reqIdsIn, stripReqPrefix } from "../../scripts/src/reqrefs";
+import { reqIdsIn, stripReqPrefix } from "../../cli/src/reqrefs";
 import { startSsotServe } from "../cli-exec";
 import { fixtureGitNow, scratchDir } from "../git-scratch";
 
-const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "skills", "ssot", "references", "example", "design");
 const REQS = "requirements.md";
 const UNALLOCATED = readFileSync(join(EXAMPLE, REQS), "utf8").replace(/^(- REQ-[234] .*)\n(?:\s+- .*\n)+/gm, "$1\n");
 const example: Baseline = { design: "example", committed: [{ file: REQS, find: null, replace: UNALLOCATED }], removed: [] };

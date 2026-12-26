@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { which } from "../scripts/src/proc";
+import { which } from "../cli/src/proc";
 import { run } from "./process";
 
 interface Envelope {
@@ -66,7 +66,7 @@ export function isolationFromEnv(): ArtideckIsolation {
   const read = (key: keyof ArtideckIsolation): string => {
     const value = process.env[key];
     if (value === undefined || value === "") {
-      throw new Error(`${key} 未设置：启动 ssot serve 的测试只能经 skills/ssot/tests/run.ts 运行，它为本次运行准备隔离的 Artideck hub 并在收尾注销登记的项目`);
+      throw new Error(`${key} 未设置：启动 ssot serve 的测试只能经 tests/run.ts 运行，它为本次运行准备隔离的 Artideck hub 并在收尾注销登记的项目`);
     }
     return value;
   };

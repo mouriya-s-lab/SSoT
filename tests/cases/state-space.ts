@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileVdm } from "../../scripts/src/compile/vdm";
-import { format, global } from "../../scripts/src/diag";
-import { stateSpaceRules } from "../../scripts/src/rules/state-space";
-import { type SpaceFinding, stateSpaces } from "../../scripts/src/state-space";
+import { compileVdm } from "../../cli/src/compile/vdm";
+import { format, global } from "../../cli/src/diag";
+import { stateSpaceRules } from "../../cli/src/rules/state-space";
+import { type SpaceFinding, stateSpaces } from "../../cli/src/state-space";
 import { scratchDir } from "../git-scratch";
 import type { Mutation } from "../mutations";
 import { type Verdict, counted } from "../verdict";

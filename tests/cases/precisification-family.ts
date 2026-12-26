@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type Blocks, factorFamily } from "../../scripts/src/family";
+import { type Blocks, factorFamily } from "../../cli/src/family";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";

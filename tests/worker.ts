@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type ProfileStat, type SlowEvent, closeCacheClient, snapshotProfile, snapshotSlow } from "../scripts/src/cache";
-import { disposeLikeC4 } from "../scripts/src/compile/likec4";
-import { shutdownVdmPool } from "../scripts/src/compile/vdm-host";
+import { type ProfileStat, type SlowEvent, closeCacheClient, snapshotProfile, snapshotSlow } from "../cli/src/cache";
+import { disposeLikeC4 } from "../cli/src/compile/likec4";
+import { shutdownVdmPool } from "../cli/src/compile/vdm-host";
 import { closeTestBrowser } from "./browser";
 import { runNow } from "./process";
 import { type Outcome, buildTasks } from "./registry";

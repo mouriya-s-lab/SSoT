@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkExplain, readExplainSidecar, writeExplain } from "../../scripts/src/explain";
+import { checkExplain, readExplainSidecar, writeExplain } from "../../cli/src/explain";
 import { testBrowser } from "../browser";
-import { plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType } from "../../scripts/src/render/plain";
-import { buildSite } from "../../scripts/src/site";
-import { projectViewer } from "../../scripts/src/viewer";
+import { plainExampleValue, plainVdmClauses, plainVdmExpr, plainVdmType } from "../../cli/src/render/plain";
+import { buildSite } from "../../cli/src/site";
+import { projectViewer } from "../../cli/src/viewer";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 

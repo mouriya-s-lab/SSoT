@@ -1,18 +1,18 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyPatch } from "../../scripts/src/patch/apply";
-import type { DiffPlan } from "../../scripts/src/patch/command";
-import { diffFilePath, readDiffFile } from "../../scripts/src/patch/file";
-import { modelUnits } from "../../scripts/src/patch/units";
-import { buildSite } from "../../scripts/src/site";
+import { applyPatch } from "../../cli/src/patch/apply";
+import type { DiffPlan } from "../../cli/src/patch/command";
+import { diffFilePath, readDiffFile } from "../../cli/src/patch/file";
+import { modelUnits } from "../../cli/src/patch/units";
+import { buildSite } from "../../cli/src/site";
 import {
   type PatchViewMode,
   type SvgSceneInput,
   sceneDrawing,
   sceneSvgExporterJs,
   serializeSceneSvg,
-} from "../../scripts/src/viewer/static-scene";
-import type { SceneEdge, SpatialScene } from "../../scripts/src/viewer/types";
+} from "../../cli/src/viewer/static-scene";
+import type { SceneEdge, SpatialScene } from "../../cli/src/viewer/types";
 import { runSsot } from "../cli-exec";
 import { fixtureGitNow, scratchDir } from "../git-scratch";
 import { type Check, guarded, type Verdict, type VerifyCase } from "../verdict";

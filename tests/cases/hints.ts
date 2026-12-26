@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import type { C4Element, C4Relation, Structure } from "../../scripts/src/compile/likec4";
-import type { VdmDefinition, VdmModule, VdmProject, VdmType } from "../../scripts/src/compile/vdm";
-import type { RuleId, Subject } from "../../scripts/src/diag";
-import { sampleRules } from "../../scripts/src/explore/samples";
-import { type PredicateSamples, predicateKey } from "../../scripts/src/explore/vdm";
-import { bodyRules } from "../../scripts/src/rules/body";
-import { hintRules } from "../../scripts/src/rules/hints";
+import type { C4Element, C4Relation, Structure } from "../../cli/src/compile/likec4";
+import type { VdmDefinition, VdmModule, VdmProject, VdmType } from "../../cli/src/compile/vdm";
+import type { RuleId, Subject } from "../../cli/src/diag";
+import { sampleRules } from "../../cli/src/explore/samples";
+import { type PredicateSamples, predicateKey } from "../../cli/src/explore/vdm";
+import { bodyRules } from "../../cli/src/rules/body";
+import { hintRules } from "../../cli/src/rules/hints";
 import type { Edit, Mutation } from "../mutations";
 
 const LEDGER = "contract/shop.ledger.vdmsl";

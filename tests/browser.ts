@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Browser, BrowserServer, chromium } from "playwright-core";
-import { runShown } from "../scripts/src/proc";
+import { runShown } from "../cli/src/proc";
 import { PACKAGES } from "./packages";
 
 async function withChromium<T>(open: (tool: typeof chromium) => Promise<T>): Promise<T> {

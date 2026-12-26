@@ -1,8 +1,8 @@
 import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { format } from "../../scripts/src/diag";
-import { deploymentSlice } from "../../scripts/src/slices";
+import { compileLikeC4 } from "../../cli/src/compile/likec4";
+import { format } from "../../cli/src/diag";
+import { deploymentSlice } from "../../cli/src/slices";
 import { runSsot } from "../cli-exec";
 import type { Baseline, FixtureMutation } from "../run";
 import { fixtureGitNow, scratchDir } from "../git-scratch";

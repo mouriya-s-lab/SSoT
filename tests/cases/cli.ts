@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HELP_TOPICS } from "../../scripts/src/help";
-import { DATA } from "../../scripts/src/install";
+import { HELP_TOPICS } from "../../cli/src/help";
+import { DATA } from "../../cli/src/install";
 import { runSsot } from "../cli-exec";
 import { fixtureGitNow, scratchDir } from "../git-scratch";
 

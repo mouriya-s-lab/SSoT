@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { compileLikeC4 } from "../../scripts/src/compile/likec4";
-import { compileBehavior } from "../../scripts/src/compile/quint";
-import { compileVdm } from "../../scripts/src/compile/vdm";
-import { element, global } from "../../scripts/src/diag";
+import { compileLikeC4 } from "../../cli/src/compile/likec4";
+import { compileBehavior } from "../../cli/src/compile/quint";
+import { compileVdm } from "../../cli/src/compile/vdm";
+import { element, global } from "../../cli/src/diag";
 import {
   type ExplainLayer,
   type ExplainReport,
@@ -16,26 +16,26 @@ import {
   readExplainSidecar,
   resolveExplainedGlossaries,
   writeExplain,
-} from "../../scripts/src/explain";
-import { generateContract } from "../../scripts/src/gen/contract";
-import { type JargonViolation, scanExplainJargon } from "../../scripts/src/jargon-firewall";
-import { elementOfModule } from "../../scripts/src/model";
-import { projectParticipants } from "../../scripts/src/participants";
-import { projectComposition } from "../../scripts/src/render/composition";
+} from "../../cli/src/explain";
+import { generateContract } from "../../cli/src/gen/contract";
+import { type JargonViolation, scanExplainJargon } from "../../cli/src/jargon-firewall";
+import { elementOfModule } from "../../cli/src/model";
+import { projectParticipants } from "../../cli/src/participants";
+import { projectComposition } from "../../cli/src/render/composition";
 import {
   type QuintGlossary,
   type VdmGlossary,
   extractQuintGlossary,
   extractVdmGlossary,
-} from "../../scripts/src/render/labels";
-import { projectProperties } from "../../scripts/src/render/wiring";
-import { isRunnable, moduleSubject } from "../../scripts/src/rules/cross";
+} from "../../cli/src/render/labels";
+import { projectProperties } from "../../cli/src/render/wiring";
+import { isRunnable, moduleSubject } from "../../cli/src/rules/cross";
 import { runSsot } from "../cli-exec";
 import { admitted } from "../admission";
 import { fixtureGitNow, scratchDir } from "../git-scratch";
 
 const BASE = join(import.meta.dirname, "..", "base");
-const EXAMPLE = join(import.meta.dirname, "..", "..", "references", "example", "design");
+const EXAMPLE = join(import.meta.dirname, "..", "..", "skills", "ssot", "references", "example", "design");
 
 async function runCli(
   args: readonly string[],

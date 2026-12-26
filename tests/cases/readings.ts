@@ -345,7 +345,7 @@ async function readingDurations(ok: Check): Promise<void> {
     const infoLines = r.out.split("\n").filter((l) => l.startsWith("info ") && l.includes("flow"));
     const withMs = infoLines.filter((l) => /\d+ms/.test(l));
     ok(withMs.length === 2 && withMs.every((l) => !l.includes("strict") && !l.includes("loose")), `simulation and witness info lines differing only in durations merge across precisifications:\n${r.out}`);
-    const { mergeAcross, mergedLine, withoutDurations } = await import("../../scripts/src/readings");
+    const { mergeAcross, mergedLine, withoutDurations } = await import("../../cli/src/readings");
     const merged = mergeAcross(
       [
         { reading: "a", items: ["behavior flow: witnesses w1 (directed, 7 states, 120ms), w2 (directed, 9 states, 40ms)"] },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { SIMULATION_SHARDS, rustEvaluatorExe } from "../../scripts/src/compile/quint";
+import { SIMULATION_SHARDS, rustEvaluatorExe } from "../../cli/src/compile/quint";
 import { type RunSsotResult, runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { run } from "../process";

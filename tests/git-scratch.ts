@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Collected } from "../scripts/src/proc";
+import type { Collected } from "../cli/src/proc";
 import { type Ended, type Env, run, runNow } from "./process";
 
 export const ISOLATED_GIT_ENV: Env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };

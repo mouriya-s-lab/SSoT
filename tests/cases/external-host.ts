@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildSite } from "../../scripts/src/site";
-import { sceneDrawing, serializeSceneSvg } from "../../scripts/src/viewer/static-scene";
-import type { SpatialScene } from "../../scripts/src/viewer/types";
+import { buildSite } from "../../cli/src/site";
+import { sceneDrawing, serializeSceneSvg } from "../../cli/src/viewer/static-scene";
+import type { SpatialScene } from "../../cli/src/viewer/types";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 import { type Verdict, guarded } from "../verdict";

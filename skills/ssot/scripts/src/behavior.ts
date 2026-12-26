@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { replaceFile } from "./files";
-import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type QuintModule, type VirtualStage } from "./compile/quint";
+import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type QuintModule, type TraceSpool, type VirtualStage } from "./compile/quint";
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
-import { type ItfState, type ItfTrace, type ItfValue, materializeTrace } from "./itf";
+import { type ItfState, type ItfValue, type StoredTrace, loadTrace, materializeTrace } from "./itf";
 
 export const SIMULATION = { samples: 100, steps: 30, seed: "20261103", deadlineMs: 600_000 } as const;
 
 export interface CoverOptions {
+  readonly spool: TraceSpool;
   readonly samples: number;
   readonly steps: number;
   readonly seed: string;
@@ -17,10 +18,10 @@ export interface CoverOptions {
 }
 
 export interface Coverage {
-  readonly traces: readonly ItfTrace[];
+  readonly traces: readonly StoredTrace[];
   readonly diagnostics: readonly Diagnostic[];
-  readonly reached: ReadonlyMap<string, { readonly states: number; readonly ms: number; readonly trace: ItfTrace }>;
-  readonly violation: ItfTrace | null;
+  readonly reached: ReadonlyMap<string, { readonly states: number; readonly ms: number; readonly trace: StoredTrace }>;
+  readonly violation: StoredTrace | null;
 }
 
 function relatedToScope(q: QuintModule, witness: QuintDecl, modules: ReadonlySet<string> | null): boolean {
@@ -57,20 +58,20 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
         assertNever(plan);
     }
   }
-  const traces: ItfTrace[] = [];
+  const traces: StoredTrace[] = [];
   const diagnostics: Diagnostic[] = [];
-  const reached = new Map<string, { states: number; ms: number; trace: ItfTrace }>();
-  let violation: ItfTrace | null = null;
+  const reached = new Map<string, { states: number; ms: number; trace: StoredTrace }>();
+  let violation: StoredTrace | null = null;
   for (const [i, s] of (await Promise.all(searches)).entries()) {
     switch (s.kind) {
       case "reached":
         traces.push(s.trace);
-        reached.set(witnesses[i]!.name, { states: s.trace.states.length, ms: s.ms, trace: s.trace });
+        reached.set(witnesses[i]!.name, { states: s.trace.actions.length, ms: s.ms, trace: s.trace });
         break;
       case "violated":
         traces.push(s.trace);
         diagnostics.push(s.diagnostic);
-        if (violation === null || s.trace.states.length < violation.states.length) violation = s.trace;
+        if (violation === null || s.trace.actions.length < violation.actions.length) violation = s.trace;
         break;
       case "missed":
         diagnostics.push(s.diagnostic);
@@ -83,8 +84,8 @@ export async function coverWitnesses(file: string, q: QuintModule, outDir: strin
 }
 
 type Search =
-  | { readonly kind: "reached"; readonly trace: ItfTrace; readonly ms: number }
-  | { readonly kind: "violated"; readonly trace: ItfTrace; readonly diagnostic: Diagnostic }
+  | { readonly kind: "reached"; readonly trace: StoredTrace; readonly ms: number }
+  | { readonly kind: "violated"; readonly trace: StoredTrace; readonly diagnostic: Diagnostic }
   | { readonly kind: "missed"; readonly diagnostic: Diagnostic };
 
 type WitnessPlan =
@@ -104,14 +105,14 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
   const at = witness.at;
   const dir = join(outDir, `${q.name}.cover.${w}`);
   const out = await runRustSimulation({
+    spool: opts.spool,
     file,
     stage: q.stage,
     virtual: opts.virtual,
     main: q.name,
     invariant: "safety",
-    stopWhen: w,
+    stopWhen: { observation: w, traces: opts.nTraces ?? 1 },
     maxSamples: opts.samples,
-    nTraces: opts.nTraces && opts.nTraces > 1 ? opts.nTraces : 1,
     maxSteps: steps,
     seed: opts.seed,
     mbt: true,
@@ -126,9 +127,9 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
     case "ok":
       return { kind: "missed", diagnostic: diag("behavior.witness", global, at, `${q.name}: witness ${w} not reached within ${opts.samples} x ${steps} directed simulation steps (${ms}ms)`) };
     case "violation": {
-      const bad = out.traces.filter((t) => t.status === "violation").sort((a, b) => a.states.length - b.states.length)[0]!;
+      const bad = out.traces.filter((t) => t.status === "violation").sort((a, b) => a.actions.length - b.actions.length)[0]!;
       materializeTrace(bad);
-      const path = bad.states.map((s) => s.action ?? "?").join(" -> ");
+      const path = bad.actions.map((action) => action ?? "?").join(" -> ");
       return {
         kind: "violated",
         trace: bad,
@@ -137,7 +138,7 @@ async function searchWitness(file: string, q: QuintModule, plan: { readonly witn
     }
     case "observed": {
       const found = out.traces[0]!;
-      if (found.states.length < 2)
+      if (found.actions.length < 2)
         return { kind: "missed", diagnostic: diag("behavior.witness", global, at, `witness ${w} already holds in init; must be reached via step`) };
       return { kind: "reached", trace: found, ms };
     }
@@ -152,7 +153,7 @@ interface ProbeIr {
   readonly modules: readonly { readonly name: string; readonly declarations: readonly { readonly kind: string; readonly name?: string; readonly qualifier?: string; readonly protoName?: string; readonly fromSource?: string }[] }[];
 }
 
-export async function probeConjuncts(behaviorDir: string, module: QuintModule, state: ItfState, names: readonly string[], materialize?: () => void): Promise<boolean[]> {
+export async function probeConjuncts(spool: TraceSpool, behaviorDir: string, module: QuintModule, state: ItfState, names: readonly string[], materialize?: () => void): Promise<boolean[]> {
   materialize?.();
   const ir = compiledIrOf<ProbeIr>(module);
   const self = ir.modules.find((m) => m.name === module.name);
@@ -201,13 +202,13 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
   ].join("\n"));
   const dir = join(behaviorDir, `${probe}.itf`);
   const out = await runRustSimulation({
+    spool,
     file,
     main: probe,
     init: "ssotProbeInit",
     step: "ssotProbeStep",
     invariant: null,
     maxSamples: 1,
-    nTraces: 1,
     maxSteps: 1,
     seed: "1",
     mbt: false,
@@ -220,7 +221,8 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
     const errs = out.kind === "failed" ? out.errors.map((e) => e.explanation).join("; ") : "";
     throw new Error(`property evaluation for ${module.name} failed (${out.kind === "failed" ? out.status : out.kind}): ${errs}`);
   }
-  const result = out.traces[0]?.states.at(-1)?.vars.get("ssotProbe");
+  const [trace] = out.traces;
+  const result = trace === undefined ? undefined : loadTrace(trace).states.at(-1)?.vars.get("ssotProbe");
   if (result?.t !== "list" || result.items.length !== names.length) throw new Error(`property evaluation for ${module.name} did not return ${names.length} results`);
   return result.items.map((x) => {
     if (x.t !== "bool") throw new Error(`property evaluation for ${module.name} returned non-boolean value`);
@@ -229,6 +231,7 @@ export async function probeConjuncts(behaviorDir: string, module: QuintModule, s
 }
 
 export interface RunOptions {
+  readonly spool: TraceSpool;
   readonly samples: number;
   readonly steps: number;
   readonly seed: string;
@@ -237,8 +240,8 @@ export interface RunOptions {
 
 export interface BehaviorRun {
   readonly module: string;
-  readonly traces: readonly ItfTrace[];
-  readonly violation: ItfTrace | null;
+  readonly traces: readonly StoredTrace[];
+  readonly violation: StoredTrace | null;
   readonly diagnostics: readonly Diagnostic[];
   readonly ms: number;
 }
@@ -261,13 +264,13 @@ export async function runBehavior(
 ): Promise<BehaviorRun> {
   const itfDir = join(outDir, `${module}.itf`);
   const out = await runRustSimulation({
+    spool: opts.spool,
     file,
     stage,
     virtual,
     main: module,
     invariant: "safety",
     maxSamples: opts.samples,
-    nTraces: opts.samples,
     maxSteps: opts.steps,
     seed: opts.seed,
     mbt: true,
@@ -285,9 +288,9 @@ export async function runBehavior(
     case "violation": {
       const bad = out.traces.find((t) => t.status === "violation") ?? out.traces.at(-1);
       if (bad !== undefined) materializeTrace(bad);
-      const calls = callVar && bad ? bad.states.map((s) => callModuleOf(s.vars.get(callVar))).filter((m): m is string => m !== null) : [];
+      const calls = callVar && bad ? loadTrace(bad).states.map((s) => callModuleOf(s.vars.get(callVar))).filter((m): m is string => m !== null) : [];
       const last = calls.at(-1);
-      const steps = bad ? bad.states.map((s) => s.action ?? "?").join(" -> ") : "(no trace)";
+      const steps = bad ? bad.actions.map((action) => action ?? "?").join(" -> ") : "(no trace)";
       return {
         module,
         traces: out.traces,

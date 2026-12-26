@@ -6,7 +6,7 @@ import { type EvalBind, type EvalResult, type InitialStates, evaluate } from "./
 import { type Diagnostic, type StaticRuleId, type Subject, assertNever, diag, element, global } from "./diag";
 import { bindType } from "./gen/binding";
 import { FN_GRAPH_PREFIX, type UnionPosition, type VdmFunction, elementHint, fieldHint, functionParamHint, keyHint, modelCandidates, productHint, resultHint, unionTypeName, valHint, variantTag } from "./gen/contract";
-import { type ItfTrace, type ItfValue, materializeTrace } from "./itf";
+import { type ItfTrace, type ItfValue, type StoredTrace, loadTraces, materializeTrace } from "./itf";
 import { elementOfModule } from "./model";
 import { opaqueEncoding } from "./opaque";
 
@@ -17,7 +17,7 @@ export interface ReplayInput {
   readonly vdmFiles: readonly string[];
   readonly module: QuintModule;
   readonly callVar: string | null;
-  readonly traces: readonly ItfTrace[];
+  readonly traces: readonly StoredTrace[];
   readonly callModules: ReadonlySet<string> | null;
 }
 
@@ -321,6 +321,8 @@ function canon(v: ItfValue): string {
   }
 }
 
+const sameValue = (a: ItfValue, b: ItfValue): boolean => a === b || canon(a) === canon(b);
+
 function expectMap(v: ItfValue, what: string): readonly (readonly [ItfValue, ItfValue])[] {
   if (v.t !== "map") throw new Unrenderable(`${what}: expected Quint map, got ${v.t}`);
   return v.entries;
@@ -402,9 +404,9 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       if (msg.includes(file)) materializeTrace(trace);
     }
   };
-  const fail = (rule: StaticRuleId, m: string, at: VdmLocation | null, msg: string): void => {
+  const fail = (rule: StaticRuleId, m: string, at: VdmLocation | null, msg: string, sink = out): void => {
     materializeCited(msg);
-    out.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), `behavior ${input.module.name}: ${msg}`));
+    sink.push(diag(rule, subjectOf(m), vdmPosition(at ?? mods.get(m)!.location), `behavior ${input.module.name}: ${msg}`));
   };
 
   const stateVar = new Map<string, string>();
@@ -432,16 +434,24 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   }
 
   const reported = new Set<string>();
-  const incomplete = (m: string, at: VdmLocation, key: string, msg: string): void => {
+  const incomplete = (sink: Diagnostic[], m: string, at: VdmLocation, key: string, msg: string): void => {
     if (reported.has(key)) return;
     reported.add(key);
-    fail("replay.incomplete", m, at, msg);
+    fail("replay.incomplete", m, at, msg, sink);
+  };
+  const rendered = new Map<string, Rendered>();
+  const share = (module: string, r: Rendered): Rendered => {
+    const key = keyOf(module, r);
+    const known = rendered.get(key);
+    if (known === undefined) rendered.set(key, r);
+    return known ?? r;
   };
 
   const initials: Initial[] = [];
-  for (const trace of input.traces) {
+  const initialIssues: Diagnostic[] = [];
+  const renderInitials = (trace: ItfTrace): void => {
     const s0 = trace.states[0];
-    if (callVar === null || s0 === undefined) continue;
+    if (callVar === null || s0 === undefined) return;
     for (const [m, sv] of stateVar) {
       const state = stateOf.get(m)!;
       const start = input.initials.get(m);
@@ -451,17 +461,18 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
         const binds: EvalBind[] = [];
         const actual = render.itf(m, stateRef, s0.vars.get(sv)!, state.name, `${m} initial state`, binds);
         const expected = render.value(m, stateRef, start, `${m} initial`, binds);
-        initials.push({ module: m, state, r: { expr: `${actual} = ${expected}`, binds }, where: `${trace.file}#0` });
+        initials.push({ module: m, state, r: share(m, { expr: `${actual} = ${expected}`, binds }), where: `${trace.file}#0` });
       } catch (e) {
         if (!(e instanceof Unrenderable)) throw e;
-        incomplete(m, state.location, `initial:${m}:${e.message}`, `replay inconclusive for ${m}.${state.name}: cannot render initial state to VDM (${e.message}) at ${trace.file}#0`);
+        incomplete(initialIssues, m, state.location, `initial:${m}:${e.message}`, `replay inconclusive for ${m}.${state.name}: cannot render initial state to VDM (${e.message}) at ${trace.file}#0`);
       }
     }
-  }
+  };
 
   const bypass = new Map<string, { module: string; sv: string; call: string; where: string; count: number }>();
   const steps: Step[] = [];
-  for (const trace of input.traces) {
+  const stepIssues: Diagnostic[] = [];
+  const renderSteps = (trace: ItfTrace): void => {
     trace.states.forEach((st, i) => {
       if (i === 0 || callVar === null) return;
       const prev = trace.states[i - 1]!;
@@ -469,7 +480,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       const callTag = call?.t === "variant" ? call.tag : "?";
       const where = `${trace.file}#${i} (${st.action ?? "?"})`;
       for (const [m, sv] of stateVar) {
-        if (!inScope(m) || callTag === m || canon(prev.vars.get(sv)!) === canon(st.vars.get(sv)!)) continue;
+        if (!inScope(m) || callTag === m || sameValue(prev.vars.get(sv)!, st.vars.get(sv)!)) continue;
         const key = JSON.stringify([m, st.action, callTag]);
         const b = bypass.get(key);
         if (b) b.count++;
@@ -485,7 +496,7 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
       const state = stateOf.get(m);
       const sv = stateVar.get(m);
       if (state && !sv) {
-        incomplete(m, state.location, `nostate:${m}`, `replay inconclusive for ${m}.${state.name}: requires exactly 1 Quint var of type ${m}::${state.name}`);
+        incomplete(stepIssues, m, state.location, `nostate:${m}`, `replay inconclusive for ${m}.${state.name}: requires exactly 1 Quint var of type ${m}::${state.name}`);
         return;
       }
       try {
@@ -507,24 +518,24 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
         steps.push({
           module: m,
           op,
-          pre: op.pre !== null ? { expr: `pre_${op.name}(${[...args, ...before].join(", ")})`, binds } : null,
-          post: op.post !== null ? { expr: `post_${op.name}(${[...args, ...res, ...before, ...after].join(", ")})`, binds } : null,
+          pre: op.pre !== null ? share(m, { expr: `pre_${op.name}(${[...args, ...before].join(", ")})`, binds }) : null,
+          post: op.post !== null ? share(m, { expr: `post_${op.name}(${[...args, ...res, ...before, ...after].join(", ")})`, binds }) : null,
           frame:
             frameFields.length === 0
               ? null
               : {
                   fields: frameFields,
-                  r: { expr: `let ssot_before = ${before[0]}, ssot_after = ${after[0]} in [${frameFields.map((f) => `ssot_before.${f} = ssot_after.${f}`).join(", ")}]`, binds },
+                  r: share(m, { expr: `let ssot_before = ${before[0]}, ssot_after = ${after[0]} in [${frameFields.map((f) => `ssot_before.${f} = ssot_after.${f}`).join(", ")}]`, binds }),
                 },
           outcome: outcomes.has(`${m}\`${op.name}`) && result?.t === "variant" ? result.tag : null,
           where,
         });
       } catch (e) {
         if (!(e instanceof Unrenderable)) throw e;
-        incomplete(m, op.location, `render:${m}.${op.name}:${e.message}`, `replay inconclusive for ${m}.${op.name}: cannot render Quint value to VDM (${e.message}) at ${where}`);
+        incomplete(stepIssues, m, op.location, `render:${m}.${op.name}:${e.message}`, `replay inconclusive for ${m}.${op.name}: cannot render Quint value to VDM (${e.message}) at ${where}`);
       }
     });
-  }
+  };
   const fnGraphVars: readonly FnGraphVar[] = input.module.decls.flatMap((d): FnGraphVar[] => {
     const t = d.varType;
     if (d.kind !== "var" || t === null || !t.name.startsWith(FN_GRAPH_PREFIX)) return [];
@@ -536,13 +547,14 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
   const drift = new Map<string, { graph: FnGraphVar; where: string; count: number }>();
   const tables = new Set<string>();
   const entries: FnGraphEntry[] = [];
-  for (const trace of input.traces) {
+  const graphIssues: Diagnostic[] = [];
+  const checkGraphs = (trace: ItfTrace): void => {
     const s0 = trace.states[0];
-    if (s0 === undefined) continue;
+    if (s0 === undefined) return;
     for (const mv of fnGraphVars) {
       const v0 = s0.vars.get(mv.name);
       if (v0 === undefined) continue;
-      const changedAt = trace.states.findIndex((st) => canon(st.vars.get(mv.name) ?? v0) !== canon(v0));
+      const changedAt = trace.states.findIndex((st) => !sameValue(st.vars.get(mv.name) ?? v0, v0));
       if (changedAt > 0) {
         const d = drift.get(mv.name);
         if (d) d.count++;
@@ -574,10 +586,16 @@ export async function replay(input: ReplayInput): Promise<ReplayOutcome> {
         }
       } catch (e) {
         if (!(e instanceof Unrenderable)) throw e;
-        incomplete(mv.module, fn.location, `fn-graph:${mv.module}.${fn.name}:${e.message}`, `replay inconclusive for ${mv.module}.${fn.name}: cannot render ${what} to VDM (${e.message}) at ${trace.file}#0`);
+        incomplete(graphIssues, mv.module, fn.location, `fn-graph:${mv.module}.${fn.name}:${e.message}`, `replay inconclusive for ${mv.module}.${fn.name}: cannot render ${what} to VDM (${e.message}) at ${trace.file}#0`);
       }
     }
+  };
+  for (const trace of loadTraces(input.traces)) {
+    renderInitials(trace);
+    renderSteps(trace);
+    checkGraphs(trace);
   }
+  out.push(...initialIssues, ...stepIssues, ...graphIssues);
   for (const d of drift.values())
     fail(
       "replay.fn-graph",

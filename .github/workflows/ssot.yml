@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - skills/ssot/scripts/**
-      - skills/ssot/native/**
+      - cli/**
+      - native/**
       - .github/workflows/ssot.yml
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: skills/ssot/scripts
+        working-directory: cli
     env:
       TSN_NO_TELEMETRY: '1'
       # Without it the program only runs on the runner's own macOS version or newer.
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
-          path: skills/ssot/scripts/ssot-${{ matrix.platform }}
+          path: cli/ssot-${{ matrix.platform }}
 
   publish:
     needs: build
@@ -68,4 +68,4 @@ jobs:
         with:
           path: ssot
           merge-multiple: true
-      - run: gh release create "ssot-${GITHUB_SHA::12}" ssot/* --target "$GITHUB_SHA" --latest --title "ssot-${GITHUB_SHA::12}" --notes "由 skills/ssot/scripts/install.sh 安装的 ssot 程序（按 GNU Affero General Public License v3.0 or later 分发，内置的 elkjs 按其双许可中的 GPL-3.0-or-later 分支依 GPLv3 / AGPLv3 第 13 条组合分发），支持 macOS arm64、Linux x64 与 Linux arm64。"
+      - run: gh release create "ssot-${GITHUB_SHA::12}" ssot/* --target "$GITHUB_SHA" --latest --title "ssot-${GITHUB_SHA::12}" --notes "由 install.sh 安装的 ssot 程序（按 GNU Affero General Public License v3.0 or later 分发，内置的 elkjs 按其双许可中的 GPL-3.0-or-later 分支依 GPLv3 / AGPLv3 第 13 条组合分发），支持 macOS arm64、Linux x64 与 Linux arm64。"

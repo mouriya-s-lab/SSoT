@@ -4,7 +4,7 @@
 
 ## CLI-1 调用约束
 
-- **命令入口**：`ssot` 是预编译程序，由 `skills/ssot/scripts/install.sh` 装到 `~/.local/bin/ssot`（`SETUP-1`..`SETUP-3`）。
+- **命令入口**：`ssot` 是预编译程序，由零参数 `npx github:mouriya-s-lab/SSoT` 或 `install.sh` 装到 `~/.local/bin/ssot` 并同步全部 19 份全局 skill（`SETUP-1`..`SETUP-3`）。
 - **先查帮助**：首次使用某命令或选项前，先运行 `ssot <cmd> --help`。
 - **被拒即改命令**：参数被拒时以 `2` 退出且不输出诊断；按 `usage error:` 行或 JSON `usage-error` 改命令重跑，不改设计。
 - **git 保护被拒**：打印 `refused:`（`eval` 输出 JSON `kind: "refused"`）并以 `2` 退出时，设计不在 git 工作树内或被 git 忽略；按 `SSOT-0` 取得授权，不改命令重试。

@@ -1,0 +1,23 @@
+{
+  "name": "ssot",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "bin": {
+    "ssot-install": "./install.mjs"
+  },
+  "files": [
+    "install.mjs",
+    "install.sh",
+    "skills"
+  ],
+  "omp": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

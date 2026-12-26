@@ -5,10 +5,16 @@
 ## Installation
 
 ```sh
-npx skills add mouriya-s-lab/SSoT --skill ssot ssot-judge ssot-requirement ssot-iterate ssot-migrate ssot-align ssot-present ssot-c4 ssot-vdm ssot-quint ssot-write-level ssot-write-deploy ssot-write-theory ssot-write-contract ssot-write-behavior ssot-verify-structure ssot-verify-theory ssot-verify-contract ssot-verify-behavior --global --agent codex claude-code --yes
+npx github:mouriya-s-lab/SSoT
 ```
 
-After installing the skills, run `sh ~/.agents/skills/ssot/scripts/install.sh` once on macOS arm64, Linux x64, or Linux arm64. It downloads the prebuilt `ssot` program, which contains LikeC4 and Quint, to `~/.local/bin/ssot` and runs `ssot setup`, which downloads the VDM program with VDMJ and QuickCheck, the rendering program, and the Quint evaluator. Bun, Node, and Java are not required. Run `install.sh` again after updating the skills. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+Run the zero-argument command above on macOS arm64, Linux x64, or Linux arm64; without Node, run the zero-argument shell installer directly:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh
+```
+
+A single run installs all 19 pure-Markdown skills into `~/.agents/skills/`, symlinks them into detected global agent skill directories (clearing any legacy program subdirectories), downloads the prebuilt `ssot` binary (with LikeC4 and Quint) to `~/.local/bin/ssot`, and runs `ssot setup` to install the VDM program (VDMJ and QuickCheck), the rendering program, and the Quint evaluator. Bun, Node, and Java are not required at runtime. Re-run the same zero-argument command or run `ssot setup` to refresh global skills and companion programs. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
 
 The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
 
@@ -182,7 +188,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 
 | Command | Purpose |
 |---|---|
-| `ssot setup` | Downloads the VDM, rendering, and Quint evaluator programs and checks that `PATH` resolves to this `ssot` |
+| `ssot setup` | Syncs all 19 global skills, downloads the VDM, rendering, and Quint evaluator programs, and checks that `PATH` resolves to this `ssot` |
 | `ssot gen` | Regenerates `.gen/structure*.json` and `.gen/contract*.qnt` from structure, theory, and contract sources |
 | `ssot check` | Full or `--view <V>` slice verification (with `--guard-base <rev>` write-scope guard and `--prec <name>`) |
 | `ssot render` | Compiles LikeC4 only and exports C4 logical and deployment view PNGs for `diagram-only review` |

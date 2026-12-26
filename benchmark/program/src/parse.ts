@@ -122,9 +122,9 @@ function expandHome(input: string): string {
 export function resolveBunEntry(rawPath: string, baseDir: string): string {
   const expanded = resolve(baseDir, expandHome(rawPath));
   if (existsSync(expanded) && statSync(expanded).isDirectory()) {
-    const nested = join(expanded, "skills", "ssot", "scripts", "ssot.ts");
+    const nested = join(expanded, "cli", "ssot.ts");
     if (existsSync(nested)) return nested;
-    throw new UsageError(`在目录中找不到 skills/ssot/scripts/ssot.ts：${expanded}`);
+    throw new UsageError(`在目录中找不到 cli/ssot.ts：${expanded}`);
   }
   if (!existsSync(expanded)) throw new UsageError(`找不到 Bun 入口文件：${expanded}`);
   return expanded;
@@ -310,7 +310,7 @@ export function parseCli(
       ...(values.version ?? []).map((raw) => parseTargetSpec(raw, rounds, warmup, opts.cwd, true)),
     ];
   } else {
-    const localEntry = join(opts.repoRoot, "skills", "ssot", "scripts", "ssot.ts");
+    const localEntry = join(opts.repoRoot, "cli", "ssot.ts");
     const bunSource: TargetSource = existsSync(localEntry)
       ? { kind: "bun-local", entry: localEntry }
       : { kind: "commit", ref: "main" };

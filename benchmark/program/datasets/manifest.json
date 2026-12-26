@@ -17,7 +17,7 @@
     {
       "id": "base",
       "description": "仓库最小单 precisification 参考设计，用于快速启动开销与烟雾对照",
-      "path": "../../skills/ssot/tests/base"
+      "path": "../../tests/base"
     }
   ]
 }

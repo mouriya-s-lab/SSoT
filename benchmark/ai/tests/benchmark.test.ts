@@ -59,7 +59,7 @@ import { scoreReviewerResponse } from "../src/workflows/reviewer-bench";
 
 const BENCHMARK_ROOT = resolve(import.meta.dir, "..");
 const REPO_ROOT = resolve(BENCHMARK_ROOT, "..", "..");
-const BASE_FIXTURE_DIR = join(REPO_ROOT, "skills", "ssot", "tests", "base");
+const BASE_FIXTURE_DIR = join(REPO_ROOT, "tests", "base");
 const REVIEWER_FIXTURES_DIR = join(BENCHMARK_ROOT, "fixtures", "reviewer");
 const TARGETS_CONFIG = JSON.parse(
   readFileSync(join(BENCHMARK_ROOT, "config", "targets.json"), "utf8"),
@@ -652,7 +652,7 @@ describe("startGatewayMeterProxy", () => {
   });
 });
 
-describe("evaluateSSoTDesign against skills/ssot/tests/base", () => {
+describe("evaluateSSoTDesign against tests/base", () => {
   test("passes full SSoT toolchain gate on git-protected base fixture", async () => {
     const { root, designDir } = initTempGitCopy(BASE_FIXTURE_DIR, "ssot-gate-base-");
     const renderOutDir = join(root, "renders");

@@ -98,11 +98,11 @@ function hashFileMap(map: Map<string, string>): string {
 
 function hashProgram(programPath: string | null): string {
   if (programPath === null) {
-    throw new Error("ssot is not on PATH; install it with skills/ssot/scripts/install.sh.");
+    throw new Error("ssot is not on PATH; install it with install.sh.");
   }
   const program = readFileSync(programPath);
   if (program.subarray(0, 2).toString("latin1") === "#!") {
-    throw new Error(`${programPath} is a script, not the prebuilt ssot program; run skills/ssot/scripts/install.sh.`);
+    throw new Error(`${programPath} is a script, not the prebuilt ssot program; run install.sh.`);
   }
   return createHash("sha256").update(program).digest("hex");
 }

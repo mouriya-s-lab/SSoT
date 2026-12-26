@@ -7,7 +7,7 @@
 | 数据集 ID | 特征 | 用途 |
 |---|---|---|
 | `duckdb-10g-trace`（默认） | 来自 [mouriya-s-lab/SSoT#151](https://github.com/mouriya-s-lab/SSoT/issues/151) 的 DuckDB 完整设计（由 Claude Sonnet 5.6 编写，含 384 行 `decideGraph` 函数图、3 个行为模型、5 份契约、1 份理论与 2 个 `precisification`） | 重负载模拟、回放与渲染压力集；在 `#153` 修复前触发约 10 GB 运行时峰值内存，适合对比 `tsn` 与 Bun 在真实高内存/高 CPU 负载下的耗时、整树峰值内存与一致性 |
-| `base` | 仓库最小单 `precisification` 参考设计（`skills/ssot/tests/base`） | 快速烟雾验证与 CLI 启动开销基线 |
+| `base` | 仓库最小单 `precisification` 参考设计（`tests/base`） | 快速烟雾验证与 CLI 启动开销基线 |
 
 也可通过 `--design <目录>` 指定任意本地设计目录，或通过 `--design-ref <提交>` 拉取 `omp-config` 的 `design/`。
 

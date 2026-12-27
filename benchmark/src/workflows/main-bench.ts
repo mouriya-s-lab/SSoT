@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { evaluateSSoTDesign } from "../gates/ssot-gate";
 import { runWithHarness } from "../harness/adapter";
+import { SESSION_DATA_DIR } from "../harness/autolith";
 import { buildMainReversePrompt } from "../prompts/main-reverse";
 import { admitRerun, detectEarlyFinish, uncommittedRequiredParts } from "../records/early-finish";
 import { appendLedger, loadBatchRecords, saveBatchArtifact } from "../records/store";
@@ -255,7 +256,7 @@ export async function resumeMainRun(opts: {
     timeoutSec,
     logDir: `${logBase}__resume-${resumptions.length + 1}`,
     readOnly: false,
-    resume: { sessionId, conversationsDir: join(priorLogDir, "conversations") },
+    resume: { sessionId, dataDir: join(priorLogDir, SESSION_DATA_DIR) },
   });
 
   const uncommitted = uncommittedRequiredParts(prior.designDir);

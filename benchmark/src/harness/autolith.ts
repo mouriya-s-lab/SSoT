@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { cp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +72,8 @@ function buildAutolithInitLisp(cfg: AutolithHarnessConfig, proxyUrl: string): st
     "",
   ].join("\n");
 }
+
+export const SESSION_DATA_DIR = "autolith-data";
 
 const INSTALLED_DATA = [
   "ssot",
@@ -676,7 +678,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       await mkdir(autolithCfgDir, { recursive: true });
       await linkInstalledData(xdgData);
       if (req.resume) {
-        await cp(req.resume.conversationsDir, join(xdgData, "autolith", "conversations"), { recursive: true });
+        await cp(req.resume.dataDir, join(xdgData, "autolith"), { recursive: true });
       }
       await mkdir(xdgState, { recursive: true });
       await mkdir(xdgCache, { recursive: true });
@@ -812,7 +814,10 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       } catch {
       }
       try {
-        await cp(join(xdgData, "autolith", "conversations"), join(req.logDir, "conversations"), { recursive: true });
+        await cp(join(xdgData, "autolith"), join(req.logDir, SESSION_DATA_DIR), {
+          recursive: true,
+          filter: (source) => !lstatSync(source).isSymbolicLink(),
+        });
       } catch {
       }
       try {

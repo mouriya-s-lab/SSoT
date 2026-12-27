@@ -4,44 +4,47 @@ import { compiledIrOf, errorDiagnostics, runRustSimulation, type QuintDecl, type
 import { type Diagnostic, type Subject, assertNever, diag, global } from "./diag";
 import { type ItfState, type ItfValue, type StoredTrace, loadTrace, materializeTrace } from "./itf";
 
-// Why SSoT uses Quint random simulation instead of exhaustive BFS model checking:
-// Quint's Rust `quint-evaluator` is built as a simulator, not a model checker.
-// Adding exhaustive BFS is not wrapping a queue around `runRustSimulation`; only
-// pure expression evaluation (without `'`) can be shared, while three architectural
-// gaps force rewriting the engine itself:
-//
-// 1. Evaluation model (single-path function vs. relational branch enumeration):
-//    `CompiledExpr(Rc<dyn Fn(&mut Env) -> EvalResult>)` returns one `Value` and
-//    mutates `env.var_storage.next_vars` in place. `actionAny` shuffles branches
-//    and returns the first enabled one; `oneOf` samples one element and stops
-//    retrying when set size exceeds `QUINT_RETRY_NONDET_SMALLER_THAN` (100).
-//    Because Quint allows `any`, `oneOf`, `ite`, and `matchVariant` arbitrarily
-//    nested inside `actionAll`, exhaustive checking must carry every partial state
-//    branch forward as a product expansion. That requires rewriting the action
-//    evaluator into a CPS/backtracking relational engine (`State -> Stream<NextState>`)
-//    with scope pushdown for hoisted `nondet` to avoid Cartesian blowup.
-//
-// 2. Memory and concurrency model (thread-local `Rc` vs. global state space):
-//    `Value` uses single-word tagged pointers with non-atomic `Rc` (`!Send + !Sync`,
-//    backed by `imbl::RcK`) so parallel simulations run isolated paths at high
-//    throughput. BFS needs a global seen-set, frontier queue, and path
-//    reconstruction, which forces either single-core BFS or a separate compact
-//    state encoding / cross-thread fingerprint merge. Lazy huge/infinite sets
-//    (`PowerSet`, `CrossProduct`, `InfInt`, `InfNat`) allow O(1) random `pick()`
-//    in simulation, but BFS must explicitly reject unenumerable sets.
-//
-// 3. Correctness contract ("no false positives" vs. "no false negatives"):
-//    A simulator may miss paths as long as reported counterexamples are real.
-//    An exhaustive checker claims the entire reachable state space satisfies the
-//    property when it reports no error; any flaw in nested backtracking, snapshot
-//    restoration, or `Value` `Hash/Eq` canonicalization causes a silent false
-//    green. Because upstream already maintains Apalache, TLC, and Veil, it is
-//    unlikely to absorb a fourth verification kernel whose completeness it must
-//    guarantee.
-//
-// Beyond safety BFS, supporting Liveness + Fairness (`WF_`/`SF_`, Buchi tableau,
-// Tarjan SCC fair lassos) or JVM-free symbolic checking would amount to rewriting
-// a large portion of TLC/Manyan in Rust.
+/**
+ * [SPECIAL COMMENT] Why SSoT uses Quint random simulation instead of exhaustive BFS model checking.
+ *
+ * Quint's Rust `quint-evaluator` is built as a simulator, not a model checker.
+ * Adding exhaustive BFS is not wrapping a queue around `runRustSimulation`; only
+ * pure expression evaluation (without `'`) can be shared, while three architectural
+ * gaps force rewriting the engine itself:
+ *
+ * 1. Evaluation model (single-path function vs. relational branch enumeration):
+ *    `CompiledExpr(Rc<dyn Fn(&mut Env) -> EvalResult>)` returns one `Value` and
+ *    mutates `env.var_storage.next_vars` in place. `actionAny` shuffles branches
+ *    and returns the first enabled one; `oneOf` samples one element and stops
+ *    retrying when set size exceeds `QUINT_RETRY_NONDET_SMALLER_THAN` (100).
+ *    Because Quint allows `any`, `oneOf`, `ite`, and `matchVariant` arbitrarily
+ *    nested inside `actionAll`, exhaustive checking must carry every partial state
+ *    branch forward as a product expansion. That requires rewriting the action
+ *    evaluator into a CPS/backtracking relational engine (`State -> Stream<NextState>`)
+ *    with scope pushdown for hoisted `nondet` to avoid Cartesian blowup.
+ *
+ * 2. Memory and concurrency model (thread-local `Rc` vs. global state space):
+ *    `Value` uses single-word tagged pointers with non-atomic `Rc` (`!Send + !Sync`,
+ *    backed by `imbl::RcK`) so parallel simulations run isolated paths at high
+ *    throughput. BFS needs a global seen-set, frontier queue, and path
+ *    reconstruction, which forces either single-core BFS or a separate compact
+ *    state encoding / cross-thread fingerprint merge. Lazy huge/infinite sets
+ *    (`PowerSet`, `CrossProduct`, `InfInt`, `InfNat`) allow O(1) random `pick()`
+ *    in simulation, but BFS must explicitly reject unenumerable sets.
+ *
+ * 3. Correctness contract ("no false positives" vs. "no false negatives"):
+ *    A simulator may miss paths as long as reported counterexamples are real.
+ *    An exhaustive checker claims the entire reachable state space satisfies the
+ *    property when it reports no error; any flaw in nested backtracking, snapshot
+ *    restoration, or `Value` `Hash/Eq` canonicalization causes a silent false
+ *    green. Because upstream already maintains Apalache, TLC, and Veil, it is
+ *    unlikely to absorb a fourth verification kernel whose completeness it must
+ *    guarantee.
+ *
+ * Beyond safety BFS, supporting Liveness + Fairness (`WF_`/`SF_`, Buchi tableau,
+ * Tarjan SCC fair lassos) or JVM-free symbolic checking would amount to rewriting
+ * a large portion of TLC/Manyan in Rust.
+ */
 export const SIMULATION = { samples: 100, steps: 30, seed: "20261103", deadlineMs: 600_000 } as const;
 
 export interface CoverOptions {

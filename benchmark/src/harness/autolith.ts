@@ -10,6 +10,7 @@ import type {
   HarnessRunRequest,
   HarnessRunResult,
   HarnessTelemetry,
+  SessionResume,
 } from "../types";
 import type { HarnessAdapter } from "./adapter";
 import { trackChild } from "./lifecycle";
@@ -396,6 +397,7 @@ async function runAutolithAcpTurn(opts: {
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly promptText: string;
+  readonly resume: SessionResume | undefined;
   readonly timeoutMs: number;
 }): Promise<AcpSessionOutcome> {
   const proc = Bun.spawn([...opts.cmd], {
@@ -480,7 +482,10 @@ async function runAutolithAcpTurn(opts: {
           if (line.length === 0) {
             continue;
           }
-          stdoutLines.push(line);
+          const replaying = opts.resume !== undefined && state.phase === "new";
+          if (!replaying) {
+            stdoutLines.push(line);
+          }
           let msg: Record<string, unknown> | null = null;
           try {
             msg = asRecord(JSON.parse(line));
@@ -503,18 +508,18 @@ async function runAutolithAcpTurn(opts: {
             sendRpc({
               jsonrpc: "2.0",
               id: 2,
-              method: "session/new",
-              params: { cwd: opts.cwd, mcpServers: [] },
+              method: opts.resume ? "session/load" : "session/new",
+              params: { sessionId: opts.resume?.sessionId, cwd: opts.cwd, mcpServers: [] },
             });
           } else if (state.phase === "new" && idVal === 2) {
             if (errObj) {
-              protocolError = readString(errObj, ["message"]) ?? "autolith ACP session/new failed";
+              protocolError = readString(errObj, ["message"]) ?? "autolith ACP could not open the session";
               state.phase = "done";
               resolvePromptTurn();
               break;
             }
             const resultObj = asRecord(msg["result"]);
-            const sid = readString(resultObj, ["sessionId", "session_id"]);
+            const sid = opts.resume?.sessionId ?? readString(resultObj, ["sessionId", "session_id"]);
             if (!sid) {
               protocolError = "autolith ACP session/new returned no sessionId";
               state.phase = "done";
@@ -670,6 +675,9 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       await mkdir(siteDir, { recursive: true });
       await mkdir(autolithCfgDir, { recursive: true });
       await linkInstalledData(xdgData);
+      if (req.resume) {
+        await cp(req.resume.conversationsDir, join(xdgData, "autolith", "conversations"), { recursive: true });
+      }
       await mkdir(xdgState, { recursive: true });
       await mkdir(xdgCache, { recursive: true });
       const initLisp = buildAutolithInitLisp(cfg, proxy.url);
@@ -711,6 +719,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
         cwd: req.cwd,
         env,
         promptText: buildAutolithPrompt(req.prompt, req.images),
+        resume: req.resume,
         timeoutMs: Math.max(1, req.timeoutSec) * 1000,
       });
 
@@ -740,7 +749,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
             : null;
 
       const telemetry: HarnessTelemetry = {
-        sessionId: parsed.sessionId,
+        sessionId: req.resume?.sessionId ?? parsed.sessionId,
         wallMs,
         startupMs,
         turns: proxySummary.llmCalls > 0 ? proxySummary.llmCalls : parsed.stopReason ? 1 : 0,

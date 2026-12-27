@@ -28,7 +28,7 @@ import type {
 } from "./types";
 import { captureSkillVersion } from "./versioning/skill-version";
 import { runCrossEvaluation } from "./workflows/cross-eval";
-import { runMainBenchmark } from "./workflows/main-bench";
+import { resumeMainRun, runMainBenchmark } from "./workflows/main-bench";
 import { runReaderBenchmark } from "./workflows/reader-bench";
 import { runReviewerBenchmark } from "./workflows/reviewer-bench";
 
@@ -159,6 +159,7 @@ function printUsage(): void {
     "  prepare       [--refresh] [--targets duckdb,element-im]",
     "  smoke         [--candidates id1,id2]",
     "  run-main      [--batch <id>] [--candidates id1,id2] [--targets duckdb,element-im] [--concurrency N]",
+    "  resume-main   --batch <id> --run <runId> --cause <text> [--prompt <text>]",
     "  record-cause  --batch <id> --run <runId> --cause <text>",
     "  cross-eval    --batch <id> [--judges id1,id2] [--concurrency N]",
     "  run-reviewer  [--batch <id>] [--candidates id1,id2]",
@@ -392,6 +393,27 @@ export async function main(argv: readonly string[]): Promise<void> {
       concurrency: getIntFlag(flags, "concurrency", 2),
     });
     console.log(`Completed run-main batch=${batchId}: ${records.length} run(s).`);
+    return;
+  }
+
+  if (command === "resume-main") {
+    const batchId = getStringFlag(flags, "batch");
+    const runId = getStringFlag(flags, "run");
+    const cause = getStringFlag(flags, "cause");
+    if (!batchId || !runId || !cause) {
+      throw new Error("resume-main requires --batch <id>, --run <runId> and --cause <text>");
+    }
+    const record = await resumeMainRun({
+      matrix,
+      batchId,
+      runId,
+      prompt: getStringFlag(flags, "prompt") ?? "继续",
+      cause,
+      runsDir,
+      resultsDir,
+      skillVersion,
+    });
+    console.log(`Resumed ${runId}: ${record.status}.`);
     return;
   }
 

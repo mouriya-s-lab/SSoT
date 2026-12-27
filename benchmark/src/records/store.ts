@@ -331,7 +331,7 @@ export function generateBatchMarkdownReport(opts: GenerateBatchReportOptions): s
             const run = runById.get(card.runId);
             return [
               card.candidateLabel,
-              `${run?.status ?? "unknown"}${run?.earlyFinishes?.length ? `, finished early ×${run.earlyFinishes.length}` : ""}`,
+              `${run?.status ?? "unknown"}${run?.earlyFinishes?.length ? `, finished early ×${run.earlyFinishes.length}` : ""}${run?.resumptions?.length ? `, resumed ×${run.resumptions.length}` : ""}`,
               run?.machine?.hostname ?? "—",
               fmtNum(card.finalScore),
               fmtNum(card.peerFinalScore),

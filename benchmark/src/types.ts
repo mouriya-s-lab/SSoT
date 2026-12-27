@@ -206,7 +206,13 @@ export interface HarnessTelemetry {
 
 export type ExecutionStatus = "completed" | "failed" | "timeout";
 
+export interface SessionResume {
+  readonly sessionId: string;
+  readonly conversationsDir: string;
+}
+
 export interface HarnessRunRequest {
+  readonly resume?: SessionResume;
   readonly runId: string;
   readonly candidate: CandidateSpec;
   readonly cwd: string;
@@ -333,6 +339,16 @@ export interface EarlyFinish {
   readonly cause: string | null;
 }
 
+export interface Resumption {
+  readonly sessionId: string;
+  readonly prompt: string;
+  readonly interruptedAt: string;
+  readonly interruptedWallMs: number;
+  readonly interruptedCostUsd: number | null;
+  readonly cause: string;
+  readonly resumedAt: string;
+}
+
 export interface MainRunRecord {
   readonly schemaVersion: 1;
   readonly track: "main";
@@ -358,6 +374,7 @@ export interface MainRunRecord {
   readonly telemetry: HarnessTelemetry;
   readonly gate: SSoTGateReport | null;
   readonly earlyFinishes?: readonly EarlyFinish[];
+  readonly resumptions?: readonly Resumption[];
 }
 
 export interface ArtifactScoreCard {

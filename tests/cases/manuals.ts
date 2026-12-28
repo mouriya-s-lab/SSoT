@@ -52,7 +52,6 @@ interface Frontmatter {
   readonly name?: string;
   readonly description?: string;
   readonly hide?: boolean;
-  readonly capabilities?: string;
   readonly keys: readonly string[];
 }
 
@@ -92,8 +91,7 @@ const EXAMPLE_README_SET = new Set<string>(EXAMPLE_README_PATHS);
 const PRESENT_CARD_REL = "ssot-present/SKILL.md";
 const REVIEWER_AGENT_REL = "ssot/agents/ssot-reviewer.md";
 const PRESENTER_AGENT_REL = "ssot/agents/ssot-presenter.md";
-const AGENT_TEMPLATE_KEYS = new Set<string>(["name", "description", "capabilities"]);
-const AGENT_CAPABILITIES_RE = /^read, search(?:, shell)?$/;
+const AGENT_TEMPLATE_KEYS = new Set<string>(["name", "description"]);
 const SERVE_EXPLAIN_REL = "ssot/references/serve-and-explain.md";
 const ORCHESTRATION_REL = "ssot/references/orchestration.md";
 const EXAMPLE_README_PATH = `skills/${EXAMPLE_README_REL}`;
@@ -757,7 +755,6 @@ function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult 
       name: typeof rec.name === "string" ? rec.name : undefined,
       description: typeof rec.description === "string" ? rec.description : undefined,
       hide: typeof rec.hide === "boolean" ? rec.hide : undefined,
-      capabilities: typeof rec.capabilities === "string" ? rec.capabilities : undefined,
       keys: Object.keys(rec),
     },
     truncatedKeys,
@@ -1367,12 +1364,12 @@ function checkManuals(
             checksRun++;
             const roleName = spec.relPath.replace(/^ssot\/agents\/ssot-(.+)\.md$/, "ssot:$1");
             const foreignKeys = fm.keys.filter((key) => !AGENT_TEMPLATE_KEYS.has(key));
-            if (fm.name !== roleName || !AGENT_CAPABILITIES_RE.test(fm.capabilities ?? "") || foreignKeys.length > 0) {
+            if (fm.name !== roleName || foreignKeys.length > 0) {
               issues.push({
                 file: spec.path,
                 line: 2,
                 rule: "frontmatter.agent-fields",
-                message: `role template frontmatter must hold only name "${roleName}", description, and capabilities (read, search[, shell])${foreignKeys.length > 0 ? `; remove ${foreignKeys.join(", ")}` : ""}`,
+                message: `role template frontmatter must hold only name "${roleName}" and description${foreignKeys.length > 0 ? `; remove ${foreignKeys.join(", ")}` : ""}`,
               });
             }
           }
@@ -2056,7 +2053,7 @@ async function verifyNegativeCliCases(): Promise<number> {
         expect: { kind: "fail", rule: "frontmatter.agent-fields" },
         mutate: (root) => {
           const p = join(root, "skills/ssot/agents/ssot-reviewer.md");
-          writeFileSync(p, readFileSync(p, "utf8").replace("capabilities:", "model: opus\ncapabilities:"));
+          writeFileSync(p, readFileSync(p, "utf8").replace("description:", "model: opus\ndescription:"));
         },
         restore: () => restoreFromRepo("skills/ssot/agents/ssot-reviewer.md"),
       },

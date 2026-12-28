@@ -45,7 +45,7 @@ hide: true
 
 | Harness | 定义 | 全新上下文派发 | 注意 |
 |---|---|---|---|
-| omp | `.omp/agents/*.md`（项目）或 `~/.omp/agent/agents/*.md`（用户）：`name`、`description`、`model`；模型用 `omp models` 列出 | 用 `task` 指定代理名；严禁 `fork_task`。只有 `subagent_swarm` 时，在任务说明中要求编排器用 `task` 派发该代理名，不传模型，不自己作答 | 执行记录中模型名后的 `:low` 等后缀是思考强度，不属于模型名 |
+| omp | `.omp/agents/*.md`（项目）或 `~/.omp/agent/agents/*.md`（用户）：`name`、`description`、`model`；模型用 `omp models` 列出 | 用 `task` 指定代理名；严禁 `fork_task`。只有 `subagent_swarm` 时，在任务说明中要求编排器用 `task` 派发该代理名，不传模型，不自己作答 | `agent://<id>` 只有输出。读它解析出的路径旁同名 `.jsonl` 的 `session_init`：`agent` 是代理名，`resolvedModel` 是模型 |
 | Claude Code | `.claude/agents/*.md` 或 `~/.claude/agents/*.md`：不含 `:` 的 `name`、`description`、`model` | `Agent` 加 `subagent_type`；严禁传 `model`，它会覆盖文件中的值 | `omitClaudeMd: true` 跳过项目规则 |
 | Codex | `.codex/agents/*.toml` 或 `~/.codex/agents/*.toml`：`name`、`description`、`developer_instructions`、`model`；模型用 `codex debug models` 列出 | `spawn_agent` 加 `agent_type` 与 `fork_turns: "none"` | 未列出该工具时先用 `tool_search` 载入 |
 | Antigravity | 不用文件：自定义代理文件只接受粗略的模型档位。把角色说明写进 worker 的任务说明 | `swarm{action:"add"}` 并写明 `model`；严禁传 `fork`；模型用 `swarm{action:"models"}` 列出 | 任务说明与帖子对全部 worker 可见 |

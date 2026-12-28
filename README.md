@@ -54,16 +54,15 @@ ssot check "$DUCKDB_DESIGN"
 ssot gherkin "$DUCKDB_DESIGN" --prec snapshot_isolation --module durableCommit
 ssot serve "$DUCKDB_DESIGN" --prec snapshot_isolation --lang en
 
-# 3. Evaluate a write-skew transaction history across two DuckDB isolation precisifications in < 1 ms
-#    [What]         Evaluates VDM predicate `allowed(...)` on a 2-commit History `{1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})}`
-#                   where commits #1 and #2 both opened at snapshot bound 1, #1 read x & wrote y, and #2 read y & wrote x;
-#                   `--bind` injects two distinct opaque `token` values (`x`, `y`) typed as `commit_admission`Item`.
+# 3. Evaluate a write-skew transaction history across two DuckDB isolation options in < 1 ms
+#    [What]         Tests whether `allowed(...)` accepts a 2-commit history where commit #1 and #2 both started at snapshot 1,
+#                   #1 read item x and wrote item y, while #2 read y and wrote x; `--bind` supplies two distinct abstract items `x` and `y`.
 #    [Where]        Source: DuckDB MVCC commit validation (`src/transaction/duck_transaction_manager.cpp`, `commit_state.cpp`).
-#                   SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl` (`REQ-18`).
-#    [Why - Source] DuckDB checks row write-write conflicts without read-set locking on analytical scans, allowing write skew,
-#                   whereas prose `"ACID"` requirements leave snapshot isolation vs full serializability open.
-#    [Why - Formal] `Item = token` hides row/page layout, so `--bind` supplies uninterpreted tokens while `--prec` runs the exact
-#                   same expression against both `@snapshot` and `@serializable` variants to produce a 1-command distinguishing witness.
+#                   Design file: `theory/commit_admission@{snapshot,serializable}.vdmsl` (`REQ-18`).
+#    [Why - Source] DuckDB checks row write-write conflicts without locking read sets on analytical scans (allowing write skew),
+#                   while requirements that simply say `"ACID"` leave snapshot isolation vs full serializability undecided.
+#    [Why - Formal] Because `Item` has no concrete row/page structure, `--bind` passes two distinct placeholder values, and `--prec`
+#                   runs the exact same scenario against both candidate rules so a human can see the difference in one command.
 OPUS_DUCKDB=benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design
 ssot eval "$OPUS_DUCKDB" commit_admission \
   'allowed({1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})})' \
@@ -110,7 +109,7 @@ By default, C4 models follow domain-architecture mode. For runtimes, compilers, 
 
 To see what SSoT produces on real production codebases rather than toy placeholders, examine the committed artifacts under [`benchmark/ai/results/archive/`](benchmark/ai/results/HISTORY.md) and [`benchmark/program/datasets/duckdb-10g-trace/`](benchmark/program/datasets/duckdb-10g-trace/)—reverse-built end-to-end from frozen snapshots of **DuckDB + DuckLake** (`duckdb/duckdb` + `duckdb/ducklake`) and **Element Web + Matrix Synapse** (`element-hq/element-web` + `element-hq/synapse`).
 
-*(Note: Committed formal carrier files on disk keep comments minimal per `SERVE-3` because human-facing conceptual translation lives in `explain/`. In this README, every C4, VDM-SL, and Quint excerpt below includes structured **`[What] / [Where] / [Why - Source] / [Why - Formal]`** reader annotations as part of the README's explanation—stating **what** each construct specifies, **where** it maps in both the target codebase and the SSoT artifact tree, **why the target codebase itself** works that way, and **why SSoT formalizes** it with that specific construct.)*
+*(Note: Committed formal files on disk stay minimal because human-facing explanations live separately in `explain/`. In this README, every C4, VDM-SL, and Quint excerpt below includes plain-language **`[What] / [Where] / [Why - Source] / [Why - Formal]`** comments—explaining **what** the snippet says, **where** it maps in the real codebase and the design directory, **why the real codebase** works that way, and **why the formal model** is written this way.)*
 
 ### 1. Inbound Hotspot Reverse-Tracing & `dual-signal triage` (`ssot hotspots` → `ssot:reader`)
 
@@ -142,27 +141,27 @@ In [`duckdb/design/structure/duckdb.c4`](benchmark/ai/results/archive/2026-12-24
 
 ```c4
 model {
-  // [What]         Declares `DuckDB` as the primary `system` and expands its monolithic `Database Engine` `container`
-  //                into coarse responsibility `component`s clustered via `metadata { group '...' }`.
+  // [What]         Puts `DuckDB` at the top as the main system and breaks its single `Database Engine` process
+  //                into high-level components grouped with `metadata { group '...' }`.
   // [Where]        Source: `repos/duckdb/src/{main,parser,optimizer,execution,transaction,storage}/` + `repos/ducklake/`.
-  //                SSoT: `structure/duckdb.c4` (`REQ-1`, views `index` -> `duckdbView` -> `engineView`).
-  // [Why - Source] DuckDB runs as a single embedded C++ library inside the host OS process (not separate microservices),
+  //                Design file: `structure/duckdb.c4` (`REQ-1`, views `index` -> `duckdbView` -> `engineView`).
+  // [Why - Source] DuckDB runs as one embedded C++ library inside the caller's OS process rather than separate services,
   //                with DuckLake loaded as an optional in-process extension.
-  // [Why - Formal] Anchoring on `DuckDB` prevents `scope inversion` (keeping optional DuckLake subordinate), coarse components
-  //                avoid an `unexpanded monolith black-box` without mirroring folders 1:1, and `metadata group` renders shared
-  //                cluster frames across views without inventing a fake intermediate container.
+  // [Why - Formal] Keeping `DuckDB` at the top ensures an optional extension doesn't overshadow the main database; splitting
+  //                the engine by responsibility avoids a single opaque box without copying the C++ folder tree 1:1, and
+  //                `metadata group` draws shared group frames across views without inventing fake extra containers.
   duckdb = system 'DuckDB' {
     engine = container 'Database Engine' {
 
-      // [What]         Models `query` as a plain C4 `component` (no `#contract`) vs `transactions` with `#contract`
-      //                (binding 1:1 to `contract/duckdb.engine.transactions.vdmsl`).
+      // [What]         Leaves `query` as a plain architecture component, while tagging `transactions` with `#contract`
+      //                (which binds it 1:1 to `contract/duckdb.engine.transactions.vdmsl`).
       // [Where]        Source: `src/{parser,optimizer,execution}/` (`query`) vs
       //                `src/transaction/{duck_transaction_manager,commit_state,duck_transaction,undo_buffer}.cpp` (`transactions`).
-      //                SSoT: `structure/duckdb.c4` <-> `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`, `REQ-8`, `REQ-18`).
-      // [Why - Source] SQL parsing, query optimization, and vectorized operators transform data statelessly per query,
-      //                whereas the transaction manager arbitrates MVCC snapshot watermarks and commit conflicts across writers.
-      // [Why - Formal] Enforces `selective formalization` (`formalization admission criteria`): `query` stops at C4 to avoid
-      //                bloated AST/operator specs, while `transactions` owns cross-call safety invariants needing VDM-SL.
+      //                Design file: `structure/duckdb.c4` <-> `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`, `REQ-8`, `REQ-18`).
+      // [Why - Source] SQL parsing, query planning, and vectorized operators run per query without cross-transaction state,
+      //                whereas the transaction manager coordinates snapshot bounds and commit conflicts across concurrent writers.
+      // [Why - Formal] Only modules with real cross-call concurrency or data-safety risks get mathematical rules; leaving SQL
+      //                parsing and planning at the diagram level keeps the formal spec small and avoids bloated AST models.
       query = component 'Query Processing' {
         description 'Parses, optimizes, and executes SQL as reads and writes against tables, the catalog, and external data'
         metadata { group 'SQL execution' }
@@ -174,15 +173,15 @@ model {
       }
     }
 
-    // [What]         Separates durable `databaseFile` (`store` with `#contract`) from scratch `tempFiles` (`store`, no `#contract`),
-    //                and links `query -> transactions` with a static responsibility label.
+    // [What]         Separates durable `databaseFile` (with `#contract`) from temporary `tempFiles` (no `#contract`) as
+    //                data stores, and connects `query -> transactions` with a static role description.
     // [Where]        Source: `src/storage/{single_file_block_manager,checkpoint_manager}.cpp` (`databaseFile`) and
-    //                `src/storage/buffer/` spill files (`tempFiles`). SSoT: `structure/duckdb.c4` <-> `contract/duckdb.databaseFile.vdmsl` (`REQ-14`, `REQ-15`).
-    // [Why - Source] DuckDB commits durable checkpoints via atomic single-file header switches that must survive power loss,
-    //                whereas out-of-memory hash/sort spill files are unconditionally discarded on restart.
-    // [Why - Formal] `store` marks persistent state authorities (rendered as cylinders, never expanded to code structs); only
-    //                `databaseFile` carries a crash-consistency hazard (`#contract`), and static `->` descriptions forbid
-    //                smuggling `"step 1 / step 2"` runtime sequencing into structural topology.
+    //                `src/storage/buffer/` spill files (`tempFiles`). Design file: `structure/duckdb.c4` <-> `contract/duckdb.databaseFile.vdmsl` (`REQ-14`, `REQ-15`).
+    // [Why - Source] DuckDB persists checkpoints by atomically switching a single database file header so data survives power loss,
+    //                whereas out-of-memory sort/hash spill files are always thrown away on restart.
+    // [Why - Formal] `store` marks persistent storage (drawn as a cylinder and never expanded into internal structs); only
+    //                `databaseFile` has crash-survival rules (`#contract`), and static arrow labels avoid mixing step-1/step-2
+    //                execution order into a static architecture diagram.
     databaseFile = store 'Database File' {
       #contract
       technology 'Single-file database'
@@ -201,14 +200,14 @@ In [`element-im/design/structure/deployment.c4`](benchmark/ai/results/archive/20
 
 ```c4
 deployment {
-  // [What]         Places `elementIM.webApp` and `elementIM.cryptoStore` inside deployment host `userBrowser` tagged `#e2eTrusted`
-  //                via `instanceOf`, with zero manually re-declared deployment edges.
-  // [Where]        Source: Element Web browser app (`repos/element-web/src/`) + IndexedDB/WebCrypto Olm & Megolm store.
-  //                SSoT: `structure/deployment.c4` (`deployed` view).
-  // [Why - Source] Under Matrix E2EE, device private signing keys, Megolm room keys, and decrypted message plaintext reside
-  //                exclusively in the user's browser and must never cross in plaintext to the homeserver.
-  // [Why - Formal] `instanceOf` projects logical units onto runtime hosts while SSoT derives cross-host links deterministically
-  //                from logical relations (preventing deployment/architecture drift) and bans custom `style` blocks in `.c4`.
+  // [What]         Places `elementIM.webApp` and `elementIM.cryptoStore` inside the `userBrowser` host tagged `#e2eTrusted`
+  //                using `instanceOf`, without manually redrawing any arrows between hosts.
+  // [Where]        Source: Element Web browser app (`repos/element-web/src/`) + local IndexedDB/WebCrypto key store.
+  //                Design file: `structure/deployment.c4` (`deployed` view).
+  // [Why - Source] In Matrix end-to-end encryption, private device keys, room encryption keys, and decrypted message plaintext
+  //                stay strictly inside the user's browser and are never sent in the clear to the homeserver.
+  // [Why - Formal] `instanceOf` only declares where each unit runs; the compiler derives cross-host links automatically from
+  //                the logical diagram so deployment views can never drift out of sync, and visual styling stays out of `.c4`.
   host userBrowser 'User Browser' {
     #e2eTrusted
     description 'Browser on the user device; message plaintext and device private keys remain here exclusively'
@@ -216,14 +215,14 @@ deployment {
     instanceOf elementIM.cryptoStore
   }
 
-  // [What]         Separates the operator's `homeserverNet` (`#ciphertextOnly`) from external `federation` (`#untrusted`).
-  // [Where]        Source: Matrix Synapse master/worker processes & PostgreSQL DB (`repos/synapse/synapse/{handlers,replication,storage}/`)
-  //                vs remote Matrix homeservers & key notaries (`synapse/federation/`). SSoT: `structure/deployment.c4`.
-  // [Why - Source] An operator's own Synapse cluster is trusted for routing/storage of ciphertext and public keys—not plaintext
-  //                or unverified device injection—while remote federated servers belong to external orgs whose invites and DAG
-  //                events require cryptographic and state-resolution verification (top repair cluster in Synapse git history).
-  // [Why - Formal] `#ciphertextOnly` captures the asymmetric E2EE boundary, while built-in `#untrusted` instructs `ssot-native`
-  //                and `ssot serve` to draw a dashed red trust-boundary zone audited visually in `diagram-only review`.
+  // [What]         Splits the operator's `homeserverNet` (`#ciphertextOnly`) from external `federation` servers (`#untrusted`).
+  // [Where]        Source: Matrix Synapse server/worker processes & PostgreSQL DB (`repos/synapse/synapse/{handlers,replication,storage}/`)
+  //                vs remote Matrix servers & key notaries (`synapse/federation/`). Design file: `structure/deployment.c4`.
+  // [Why - Source] Even the operator's own Synapse cluster only routes ciphertext and public keys—it must not be trusted with
+  //                plaintext or unverified device lists—while remote federated servers are run by outside orgs and can send
+  //                forged invites or out-of-order room events (the #1 bug-fix cluster in Synapse's commit history).
+  // [Why - Formal] `#ciphertextOnly` records that the homeserver is only semi-trusted, while `#untrusted` automatically draws
+  //                a dashed red boundary frame so reviewers can spot trust crossings directly from the rendered diagram.
   host homeserverNet 'Homeserver Network' {
     #ciphertextOnly
     description 'Operator internal network that only handles ciphertext and public keys for message content'
@@ -247,16 +246,16 @@ Running `ssot render` compiles LikeC4 through `ssot-native` (Rust ELK layout + o
 When `REQ-18` promises `"ACID transaction management with MVCC"` without specifying whether write skew between disjoint writers is permitted, SSoT forbids guessing. [`commit_admission@snapshot.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@snapshot.vdmsl) and [`commit_admission@serializable.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@serializable.vdmsl) share identical `Footprint`/`History` types (`Item = token`) and common QuickCheck laws, diverging solely on the unsettled isolation rule and its branch-specific law:
 
 ```vdm
--- [What]         Declares opaque `Item = token`, record `Footprint` (`start : nat1`, `reads`/`writes : set of Item`),
---                and map `History` (`CommitPos -> Footprint`) with subtype invariant `inv` (`dom h` = map keys;
---                backtick `module`Symbol` qualifies an imported symbol; `forall` requires `h(p).start <= p`).
+-- [What]         Defines an abstract data item (`Item = token`), a transaction's `Footprint` (`start` snapshot number plus
+--                `reads`/`writes` sets), and a commit `History` map where `inv` enforces that every committed transaction's
+--                start snapshot is `<=` its own commit position (`dom h` = all map keys; backtick imports another module's type).
 -- [Where]        Source: DuckDB MVCC transaction timestamps & undo-buffer tracking (`src/transaction/{duck_transaction,undo_buffer}.cpp`,
---                `src/storage/table/row_version_manager.cpp`). SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
--- [Why - Source] Every DuckDB transaction reads from a fixed start timestamp and records touched items; because commit IDs
---                advance monotonically, a committed transaction's start bound can never exceed its own commit position.
--- [Why - Formal] Factored into a stateless `theory module` (zero `state`/`operations`) so multiple contracts share one algebra
---                without a caller-asserted boolean `fudge factor`; `Item = token` (`intentional underspecification`) hides
---                row/column physical layout (`bias-free`), and `inv` confines QuickCheck sampling to causally valid histories.
+--                `src/storage/table/row_version_manager.cpp`). Design file: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
+-- [Why - Source] Each DuckDB transaction reads from a fixed start timestamp and tracks touched items; because commit IDs only
+--                increase, a committed transaction can never have started after its own commit position.
+-- [Why - Formal] Putting shared types and rules in a stateless file lets multiple modules reuse one definition instead of
+--                trusting a caller-supplied `isConflict` flag; `Item = token` intentionally leaves row/page layout abstract
+--                so the rule stays independent of storage internals, and `inv` keeps auto-generated test inputs causally valid.
 types
   Item = token;
   Footprint ::
@@ -266,28 +265,28 @@ types
   History = map version_visibility`CommitPos to Footprint
   inv h == forall p in set dom h & h(p).start <= p;
 
--- [What]         Universal predicate asserting that any two overlapping committed transactions (`overlaps(h, p, q)`)
---                have disjoint write sets (`inter` = set intersection; `{}` = empty set).
+-- [What]         States that for every pair of committed transactions `p` and `q` in `h`, if they overlapped in time
+--                (`overlaps(h, p, q)`), their write sets must not intersect (`inter` = set intersection; `{}` = empty set).
 -- [Where]        Source: DuckDB row-version write-write conflict check (`src/storage/table/row_version_manager.cpp`,
---                `src/transaction/commit_state.cpp`). SSoT: `theory/commit_admission@*.vdmsl` (`REQ-8`).
--- [Why - Source] Concurrent updates or deletes to the same row in DuckDB conflict regardless of column (`REQ-7`, `REQ-8`)
---                so neither committed transaction silently overwrites the other's row version.
--- [Why - Formal] Stated over mathematical finite sets (`writes inter writes = {}`) rather than lock or CAS ordering, locking
---                down the observable safety guarantee without introducing synchronization `implementation bias`.
+--                `src/transaction/commit_state.cpp`). Design file: `theory/commit_admission@*.vdmsl` (`REQ-8`).
+-- [Why - Source] In DuckDB, concurrent updates or deletes to the same row always conflict no matter which columns they change
+--                (`REQ-7`, `REQ-8`), preventing one commit from silently overwriting another.
+-- [Why - Formal] Expressing the rule with plain set intersection (`writes inter writes = {}`) locks down the external guarantee
+--                without dictating whether the engine detects conflicts via locks, version chains, or optimistic retries.
 noLostUpdate(h) ==
   forall p, q in set dom h &
     overlaps(h, p, q) => h(p).writes inter h(q).writes = {};
 
--- [What]         Forks `allowed(h)` and its total boolean QuickCheck law (`+> bool` with `post RESULT`) into two parallel
---                `@<precisification>` variants: `@snapshot` requires only `noLostUpdate(h)` (`law_disjointWritersAllowed`),
---                whereas `@serializable` adds `hasSerialOrder(h)` (`law_crossedReadsRejected` rejects crossed read-write cycles).
+-- [What]         Splits `allowed(h)` and its companion check (`+> bool` + `post RESULT` asserts the function always returns true)
+--                into two parallel files: `@snapshot` forbids only lost updates (`law_disjointWritersAllowed`), whereas
+--                `@serializable` also requires an equivalent serial order (`law_crossedReadsRejected` forbids write skew).
 -- [Where]        Source: DuckDB MVCC commit validation (`src/transaction/duck_transaction_manager.cpp`) vs prose `REQ-18`
---                (`"ACID transaction management with MVCC"`). SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
--- [Why - Source] DuckDB validates write-write conflicts for fast analytical snapshot isolation (admitting write skew), while
---                `"ACID"` in requirements leaves open whether users expect snapshot isolation or strict serializability.
--- [Why - Formal] Preserves design-time `vagueness` as a `@<precisification>` family (`supervaluation`) at the cheapest `theory`
---                layer—never guessing `determined` or collapsing `vague` into `underspecified`—while `law_*` + `post RESULT`
---                turns each isolation guarantee into a QuickCheck PO distinguishable in `< 1 ms` via `ssot eval --prec`.
+--                (`"ACID transaction management with MVCC"`). Design file: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
+-- [Why - Source] DuckDB uses snapshot isolation to keep analytical scans fast without read-set locking (so write skew can commit),
+--                but a requirement saying `"ACID"` leaves open whether users expect snapshot isolation or full serializability.
+-- [Why - Formal] Instead of silently guessing one answer or leaving it vague in prose, keeping both options as parallel files
+--                at this small shared-rule layer lets QuickCheck stress-test both laws and lets `ssot eval` contrast them
+--                on the same history in < 1 ms so a human can decide.
 -- Variant A: commit_admission@snapshot.vdmsl
 allowed(h) == noLostUpdate(h);
 
@@ -313,16 +312,16 @@ Likewise, the archived Element IM designs fork real security and protocol decisi
 In [`duckdb.engine.transactions.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/contract/duckdb.engine.transactions.vdmsl), the Transaction Manager imports `version_visibility` and `commit_admission`, keeps row keys and conflict mechanics `opaque` (`Item = token`), declares `ext rd`/`ext wr` `frame condition`s, and leaves early conflict refusal nondeterministic (`or` in `post`) so any valid implementation choice is preserved:
 
 ```vdm
--- [What]         Defines symbolic `quote literal` types (`<Refused>`, `<Running> | <Stopped>`) and persistent `module state`
---                `Ledger` with `inv` (active writers bounded by `durableBefore`; `commit_admission`allowed(history)` holds)
---                and `init` (`{|->}` = empty map literal).
+-- [What]         Defines named status values (`<Refused>`, `<Running> | <Stopped>`) and persistent module state `Ledger`
+--                with an invariant (`inv`) enforcing that active snapshots never exceed `durableBefore` and `history` always
+--                satisfies `commit_admission`allowed(h)`, starting empty (`{|->}` = empty map).
 -- [Where]        Source: `DuckTransactionManager` state in `repos/duckdb/src/transaction/{duck_transaction_manager,wal_write_state}.cpp`.
---                SSoT: `contract/duckdb.engine.transactions.vdmsl` (1:1 with `#contract` leaf `duckdb.engine.transactions`; `REQ-3`, `REQ-4`, `REQ-18`).
--- [Why - Source] DuckDB's transaction manager tracks active snapshot bounds, committed history, and the WAL durability
---                horizon (`durableBefore`), halting admissions (`<Stopped>`) if an unrecoverable rollback/WAL fault occurs (`REQ-10`).
--- [Why - Formal] `<Tag>` quote unions eliminate magic status integers (`spec.illegal-states`); every state field has a
---                `behavioral observer` (`bias-free`), and placing `commit_admission`allowed(h)` in `state inv` forces every
---                operation to preserve the active `@snapshot` or `@serializable` theory invariant automatically.
+--                Design file: `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`, `REQ-18`).
+-- [Why - Source] DuckDB's transaction manager tracks active snapshot bounds, committed history, and the WAL durability watermark
+--                (`durableBefore`), stopping new admissions (`<Stopped>`) if an unrecoverable rollback or WAL fault occurs (`REQ-10`).
+-- [Why - Formal] Named enum unions avoid magic status numbers and rule out impossible state combos by type; every field here
+--                affects observable behavior (no extra internal bookkeeping), and putting `allowed(h)` in `state inv` forces
+--                every operation to uphold the active isolation option (`@snapshot` or `@serializable`) automatically.
 types
   Refused = <Refused>;
   Availability = <Running> | <Stopped>;
@@ -338,13 +337,14 @@ init s == s = mk_Ledger(<Running>, 1, {|->}, {|->})
 end
 
 operations
-  -- [What]         Implicit operation `begin(w)` with `ext rd`/`ext wr` `frame condition`s, `pre` guard, and `post` relation
-  --                adding `{w |-> durableBefore}` onto pre-call state `running~` (trailing `~` = old state; `munion` = map union).
+  -- [What]         `begin(w)` reads `availability` and `durableBefore` (`ext rd`), modifies only `running` (`ext wr`),
+  --                requires the engine to be running with no active transaction for `w` (`pre`), and records `w |-> durableBefore`
+  --                onto pre-call state `running~` (trailing `~` = value before the call; `munion` = add to map).
   -- [Where]        Source: `DuckTransactionManager::StartTransaction` (`src/transaction/duck_transaction_manager.cpp`).
-  --                SSoT: `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`).
-  -- [Why - Source] New DuckDB snapshots are capped at the durable WAL watermark so readers never observe unflushed commits (`REQ-4`, `REQ-9`).
-  -- [Why - Formal] Implicit `pre`/`post` avoids imperative `:=`/loops (rejected by `contract.body`), while `ext rd` / `ext wr`
-  --                proves `history` and `durableBefore` stay untouched (checked on every Quint replay step via `replay.frame`).
+  --                Design file: `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`).
+  -- [Why - Source] New DuckDB snapshots stop at the durable WAL watermark so readers never see uncommitted or unfsynced commits (`REQ-4`, `REQ-9`).
+  -- [Why - Formal] Writing only `pre`/`post` relations (no loops or assignments) keeps implementation freedom intact, while
+  --                `ext rd`/`ext wr` explicitly guarantees `history` and `durableBefore` cannot change (checked automatically on replay).
   -- REQ-3, REQ-4
   begin(w : version_visibility`Writer) r : version_visibility`Reader
   ext rd availability, durableBefore
@@ -353,15 +353,15 @@ operations
   post r = mk_version_visibility`Reader(w, durableBefore) and
        running = running~ munion {w |-> durableBefore};
 
-  -- [What]         Implicit operation `admit(...)` removing `w` from `running~` (`<-:` = domain subtraction) and via `or`
-  --                either returning `<Refused>` (`history = history~`) or appending a monotonic `CommitPos r >= durableBefore`.
+  -- [What]         `admit(...)` removes `w` from `running~` (`<-:` = remove key from map) and via `or` either returns `<Refused>`
+  --                leaving `history` unchanged, or assigns a new commit position `r >= durableBefore` and appends its footprint.
   -- [Where]        Source: `DuckTransactionManager::CommitTransaction` (`src/transaction/{duck_transaction_manager,commit_state}.cpp`).
-  --                SSoT: `contract/duckdb.engine.transactions.vdmsl` (`REQ-8`, `REQ-18`).
-  -- [Why - Source] Beyond isolation conflicts, DuckDB commits can abort on catalog/index contention, commit-time key checks
-  --                (`REQ-20`), or I/O errors—and any refusal must leave prior committed history intact.
-  -- [Why - Formal] Relational `or` models `nondeterministic` early refusal without encoding locks or retry heuristics
-  --                (`implementation bias`), while `state Ledger`'s `inv` automatically blocks the admit branch whenever
-  --                adding the footprint would violate `commit_admission`allowed(history)` (surfaced as `spec.loose` when both hold).
+  --                Design file: `contract/duckdb.engine.transactions.vdmsl` (`REQ-8`, `REQ-18`).
+  -- [Why - Source] Beyond isolation conflicts, DuckDB commits can abort due to catalog/index contention, commit-time unique-key
+  --                checks (`REQ-20`), or storage I/O errors—and any aborted commit must leave prior history untouched.
+  -- [Why - Formal] Using `or` intentionally allows early refusal without hard-coding lock or retry logic into the spec; at the
+  --                same time, `Ledger`'s `inv` automatically rules out the commit branch whenever adding the footprint would
+  --                violate the isolation rule.
   -- REQ-8, REQ-18
   admit(w : version_visibility`Writer, readItems : set of commit_admission`Item,
         writtenItems : set of commit_admission`Item) r : version_visibility`CommitPos | Refused
@@ -381,15 +381,15 @@ During `ssot check`, QuickCheck searches candidate bindings for every `proof obl
 In [`checkpoint_recovery.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/behavior/checkpoint_recovery.qnt), persistent contract states (`File::initial`, `Wal::initial`) compose with volatile process `causal token` sets (`serving`, `toPublish`, `toRetire`, `rootFound`) and a `crash` `environment actor` incrementing `epoch`—verifying that confirmed commits survive crashes before publication, after publication, and even during a previous crash recovery (`witnessLeftoverAfterSecondCrash`), without ever applying a commit twice:
 
 ```quint
-// [What]         Declares `@title`, `@hazard`, and `@contracts` directives and imports generated Quint contract state types,
-//                `<Alias>::initial` values, lowered pure functions, and `Call` tagged-union variants from `../.gen/contract`.
-// [Where]        Source: Seam between `CheckpointManager` (`src/storage/checkpoint_manager.cpp`), `SingleFileBlockManager`
+// [What]         Declares the flow title, the specific crash bug under check, and the two contracts involved (`duckdb_databaseFile`
+//                and `duckdb_wal`), then imports their auto-generated state types, pure helpers, and call types from `../.gen/contract`.
+// [Where]        Source: Interaction between `CheckpointManager` (`src/storage/checkpoint_manager.cpp`), `SingleFileBlockManager`
 //                (`single_file_block_manager.cpp`), and `WriteAheadLog` / `WALReplay` (`wal_replay.cpp`, `storage_manager.cpp`).
-//                SSoT: `behavior/checkpoint_recovery.qnt` + `.gen/contract.qnt` (`REQ-14`).
-// [Why - Source] `checkpoint_manager` <-> `storage_manager` / `wal_replay` is a top DuckDB repair clique: commits arriving
-//                during an active checkpoint span two WAL segments and an atomic root-header switch across potential crashes.
-// [Why - Formal] Scopes one `behavior module` to one cross-boundary `falsifiable hazard` and imports `.gen/contract.qnt`
-//                read-only (`top-down DAG`) so Quint never hand-copies or drifts from VDM types.
+//                Design file: `behavior/checkpoint_recovery.qnt` + `.gen/contract.qnt` (`REQ-14`).
+// [Why - Source] `checkpoint_manager` <-> `storage_manager` / `wal_replay` is a top DuckDB bug-fix hotspot: commits confirmed
+//                while a checkpoint runs span two WAL segments and a root-header switch, where crashes risk lost or duplicate commits.
+// [Why - Formal] Each behavior file models one concrete cross-module concurrency/crash bug instead of the whole database, and
+//                imports auto-generated types read-only so the Quint model never drifts out of sync with the VDM contracts.
 // @title: Checkpoint & Crash Recovery
 // @hazard: A commit confirmed while a checkpoint runs is lost or replayed twice after a crash at any point of publishing, retiring or merging the log (REQ-14).
 // @contracts: duckdb_databaseFile, duckdb_wal
@@ -399,15 +399,15 @@ module checkpoint_recovery {
   import duckdb_databaseFile as File from "../.gen/contract"
   import duckdb_wal as Wal from "../.gen/contract"
 
-  // [What]         `orthogonal state decomposition`: separates persistent contract states (`file`, `log`), client-observed
-  //                sets (`issued`, `confirmed`), volatile process `causal token` sets (`serving`, `toPublish`, `toRetire`,
-  //                `rootFound`), restart counter `epoch`, and `lastCall`.
-  // [Where]        Source: Disk DB header + `.wal` files (`file`, `log`) vs client acknowledgements (`confirmed`) vs in-memory
-  //                `StorageManager` / `CheckpointManager` progress (`serving`..`rootFound`). SSoT: `behavior/checkpoint_recovery.qnt`.
-  // [Why - Source] An OS crash wipes in-process C++ checkpoint/recovery state instantaneously while leaving disk blocks,
-  //                fsynced WAL segments, and already-returned client acknowledgements intact.
-  // [Why - Formal] Avoids Cartesian phase-enum explosion; `behavior.call` enforces `stuttering invariance` (`file` and `log`
-  //                change ONLY on their own `Call` variants), and `causal token` sets chain steps without fake PC enums.
+  // [What]         Splits state into three lifetimes: durable disk state (`file`, `log`), external client receipts (`issued`,
+  //                `confirmed`), and in-memory progress (`serving`, `toPublish`, `toRetire`, `rootFound`), plus restart counter
+  //                `epoch` and `lastCall` (which contract operation this step ran).
+  // [Where]        Source: On-disk DB header & `.wal` files (`file`, `log`) vs client acks (`confirmed`) vs in-memory
+  //                `StorageManager` / `CheckpointManager` state (`serving`..`rootFound`). Design file: `behavior/checkpoint_recovery.qnt`.
+  // [Why - Source] An OS crash or power cut wipes C++ process memory instantly while leaving disk blocks, fsynced WAL segments,
+  //                and acknowledgements already returned to callers intact.
+  // [Why - Formal] Separating variables by lifetime avoids a huge combined-phase enum; disk state (`file`, `log`) may change
+  //                ONLY on steps calling its own contract, and small handoff sets order in-process steps without a giant state machine.
   var file: File::File
   var log: Wal::Log
   var issued: Set[int]
@@ -419,14 +419,14 @@ module checkpoint_recovery {
   var epoch: int
   var lastCall: Call
   …
-  // [What]         Conjunction (`all { ... }`) choosing `0..survivors` unfsynced WAL records to reach disk, advancing
-  //                `epoch' = epoch + 1`, clearing volatile sets to `Set()`, and emitting `duckdb_wal(Wal::crashLog)`.
-  // [Where]        Source: Unclean termination / partial OS page-cache flush before `fsync` on DuckDB's `.wal` stream
-  //                (`src/storage/write_ahead_log.cpp`, `wal_replay.cpp`). SSoT: `checkpoint_recovery.qnt` -> `duckdb.wal.vdmsl`.
-  // [Why - Source] Unforced WAL records buffered in OS memory before `fsync` may persist only as an arbitrary leading prefix
-  //                on crash, whereas forced WAL segments (`kept`) and published root headers survive intact (`REQ-5`, `REQ-6`).
-  // [Why - Formal] Models crash as an explicit `environment actor` and delegates WAL survival semantics to `Wal::crashLog`,
-  //                which stage-4 ITF replay verifies in VDMJ against `duckdb.wal.vdmsl`'s relational `post` and `frame condition`.
+  // [What]         In Quint, `all { ... }` means every guard and next-state update (`x' = ...`) happens together: `0..survivors`
+  //                unfsynced WAL entries reach disk, `epoch` increments, all memory sets clear to `Set()`, and `Wal::crashLog` is called.
+  // [Where]        Source: Unclean shutdown / partial OS page-cache flush before `fsync` on DuckDB's `.wal` stream
+  //                (`src/storage/write_ahead_log.cpp`, `wal_replay.cpp`). Design file: `checkpoint_recovery.qnt` -> `duckdb.wal.vdmsl`.
+  // [Why - Source] Unflushed WAL writes sitting in OS buffers before `fsync` may survive as any leading prefix on crash,
+  //                while already-fsynced WAL segments (`kept`) and published root headers survive intact (`REQ-5`, `REQ-6`).
+  // [Why - Formal] Modeling crashes as an explicit fault action lets the simulator inject crashes at any interleaving point,
+  //                while delegating WAL crash survival to `Wal::crashLog` so VDMJ later replays and checks every call against `duckdb.wal.vdmsl`.
   action crash(survivors: int): bool = all {
     survivors <= log.unforced.length(),
     epoch' = epoch + 1,
@@ -435,13 +435,13 @@ module checkpoint_recovery {
     commit(duckdb_wal(Wal::crashLog), survivors),
   }
 
-  // [What]         Partitions every action in `step` across four `participant_*` actors and binds the three in-process roles
-  //                (`committer`, `checkpointer`, `recovery`) to `epoch` (leaving external `crashEnv` unbound).
-  // [Where]        Source: Writer threads, checkpointer, startup recovery path, and OS crash boundary in `src/storage/`.
-  //                SSoT: `behavior/checkpoint_recovery.qnt` (`behavior.participant`, `behavior.dead-action`, `ssot serve`).
-  // [Why - Source] Commits, checkpointing, and startup recovery run inside the same engine process and reboot together on crash.
-  // [Why - Formal] `participant_*` enforces `zero dead-action closure` (every action must fire), while `epoch_*` drives
-  //                `ssot serve`'s cross-lane crash-restart bands (`Run #0 -> Run #1`) and stale-run highlights automatically.
+  // [What]         Groups every action into four swimlane roles (`committer`, `checkpointer`, `recovery`, `crashEnv`) and
+  //                attaches `epoch` to the three in-process roles (the external crash fault itself doesn't reboot).
+  // [Where]        Source: Writer threads, checkpointer, startup WAL recovery, and OS crash boundary in `src/storage/`.
+  //                Design file: `behavior/checkpoint_recovery.qnt`.
+  // [Why - Source] Commits, checkpointing, and startup recovery all live inside one engine process and crash/restart together.
+  // [Why - Formal] Role grouping lets the checker ensure every action actually fires during simulation (catching unreachable
+  //                dead branches), and `epoch` tells `ssot serve` where to draw crash-restart bands (`Run #0 -> Run #1`) automatically.
   pure val participant_committer = Set("writeCommit", "confirmCommits")
   pure val participant_checkpointer = Set("startCheckpoint", "publishCheckpoint", "finishCheckpoint")
   pure val participant_recovery = Set("inspectRoot", "recoverPublished", "recoverUnpublished", "removeLeftover", "serveAgain")
@@ -450,14 +450,15 @@ module checkpoint_recovery {
   val epoch_recovery = epoch
   pure val participant_crashEnv = Set("crash")
 
-  // [What]         `val safety` checks reopenability, zero lost `confirmed` commits, and zero double-application (`intersect == Set()`)
-  //                at every step; `val witnessLeftoverAfterSecondCrash` requires reaching a second crash (`epoch > 1`) mid-recovery.
+  // [What]         `safety` asserts at every step that disk files can reopen, zero `confirmed` commits are lost, and no commit
+  //                is both in the checkpoint root and replayed (`intersect == Set()`); `witnessLeftoverAfterSecondCrash` targets
+  //                a second crash (`epoch > 1`) striking mid-recovery before leftover log cleanup finishes.
   // [Where]        Source: Two-segment WAL merge & leftover cleanup in `src/storage/{wal_replay,storage_manager}.cpp`.
-  //                SSoT: `behavior/checkpoint_recovery.qnt` (`REQ-14`).
-  // [Why - Source] If DuckDB crashes a second time after merging interrupted checkpoint WAL segments but before deleting the
-  //                secondary WAL, a third startup must neither fail to open nor replay the merged commits twice.
-  // [Why - Formal] Pairing `val safety` with directed `val witness*` (`1,000` traces) proves the double-crash recovery path is
-  //                genuinely exercised and survived—ruling out a `vacuous pass` from overly restrictive action guards.
+  //                Design file: `behavior/checkpoint_recovery.qnt` (`REQ-14`).
+  // [Why - Source] If DuckDB crashes again while recovering an interrupted checkpoint—after merging WAL segments but before
+  //                clearing the old second WAL—a third restart must still reopen cleanly without applying merged commits twice.
+  // [Why - Formal] Pairing an always-true `safety` check with a required `witness*` target proves the simulator actually
+  //                reaches and survives the double-crash scenario, rather than passing trivially because crashes never happened.
   val alwaysReopenable = Lineage::replayPlan(file.generation, log.kept) != Lineage::ReplayPlan_Refuse
   val replayed = if (alwaysReopenable) elems(Lineage::replayRun(file.generation, log.kept)) else Set()
   val safety =
@@ -473,15 +474,16 @@ module checkpoint_recovery {
 Where a VDM decision function is `implementation-defined` (allowing cautious vs permissive implementations fixed at build time), [`duckdb-10g-trace/behavior/lake_commit.qnt`](benchmark/program/datasets/duckdb-10g-trace/behavior/lake_commit.qnt) binds a generated `FnGraph_<fn>` `finite function graph` variable in `init`, holds it constant across the trace, and has VDMJ verify every `(args, result)` pair against VDM `pre`/`post` during replay (`replay.fn-graph`):
 
 ```quint
-// [What]         Declares `decideGraph` of generated finite-map type `Commit::FnGraph_decide`, picks `cautious` once in `init`
-//                via `nondet`, populates `(mine, theirs) -> Commit::Decision`, and holds `decideGraph` constant across `step`s.
-// [Where]        Source: DuckLake optimistic catalog commit conflict classifier (`repos/ducklake/src/storage/ducklake_transaction.cpp`
-//                <-> `ducklake_metadata_manager.cpp`). SSoT: `duckdb-10g-trace/behavior/lake_commit.qnt` <-> `duckdb.engine.lakeCommit.vdmsl`.
-// [Why - Source] Concurrent DuckLake writers must abort on true conflicts (e.g. dual rename or deleting from a compacted file)
-//                and can rebase orthogonal inserts, while gray-zone overlaps follow one deterministic policy compiled into the engine.
-// [Why - Formal] VDM `decide` is an implicit function (`implementation-defined` determinacy, not a per-call coin flip); fixing
-//                `FnGraph_decide` in `init` tests both cautious and permissive deterministic builds while VDMJ verifies every
-//                `(k, result)` cell in the table against `post_decide` during stage-4 replay (`replay.fn-graph`).
+// [What]         Picks a `cautious` boolean once at startup (`init`), builds a lookup table `decideGraph` mapping every
+//                `(myChanges, theirChanges)` pair to `Abort` or `Proceed`, and keeps that table fixed for the entire run.
+// [Where]        Source: DuckLake optimistic catalog commit conflict check (`repos/ducklake/src/storage/ducklake_transaction.cpp`
+//                <-> `ducklake_metadata_manager.cpp`). Design file: `duckdb-10g-trace/behavior/lake_commit.qnt` <-> `duckdb.engine.lakeCommit.vdmsl`.
+// [Why - Source] Concurrent DuckLake writers must abort on true conflicts (e.g. two tables renamed to the same name or deleting
+//                from a compacted file) and can safely retry orthogonal inserts, while gray-zone overlaps follow one fixed policy
+//                compiled into the engine (it doesn't flip a coin differently on identical inputs mid-run).
+// [Why - Formal] Because the VDM contract intentionally leaves gray-zone decisions open to the implementer, fixing the lookup
+//                table in `init` lets simulation test both strict and lenient implementations, while replay checks every
+//                `(input, decision)` cell in the table against the VDM `decide` contract.
 var decideGraph: Commit::FnGraph_decide
 
 action init = all {

@@ -54,5 +54,5 @@ What `AGT-1` shows takes precedence over this table.
 
 1. Dispatch every newly built role once without real material: have it return the first sentence of its instructions and any main-session content it can see.
 2. Read the harness's status or transcript for the agent name and model that actually ran. A definition file or the role's own statement does not prove its model.
-3. IF the name, model, instructions, or isolation is wrong, THEN fix the build and repeat step 1. Never pass real material before all four are right.
+3. Check four things: the agent name and the model match the choice, the first sentence matches the template body, and no main-session content is visible. IF any fails, THEN fix the build and repeat step 1. Never pass real material before all four pass.
 4. Pass only the `ORCH-5` input. Use a new subagent for every slice and every re-review.

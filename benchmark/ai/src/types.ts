@@ -206,7 +206,7 @@ export type ExecutionStatus = "completed" | "failed" | "timeout";
 
 export interface SessionResume {
   readonly sessionId: string;
-  readonly dataDir: string;
+  readonly logDir: string;
 }
 
 export interface HarnessRunRequest {

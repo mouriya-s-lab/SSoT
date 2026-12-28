@@ -368,6 +368,70 @@ function createResponseParser(initialModel: string | null, headerCost: number | 
   };
 }
 
+export function summarizeWireCalls(records: readonly WireCallRecord[]): ProxyTelemetrySummary {
+  let llmCalls = 0;
+  let httpErrors = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheCreationTokens = 0;
+  let reasoningTokens = 0;
+  let costSum = 0;
+  let hasCost = false;
+  let ttftSum = 0;
+  let ttftCount = 0;
+  const modelsSet = new Set<string>();
+  const effortsSet = new Set<string>();
+
+  for (const rec of records) {
+    const hasTokens =
+      rec.inputTokens > 0 ||
+      rec.outputTokens > 0 ||
+      rec.cacheReadTokens > 0 ||
+      rec.cacheCreationTokens > 0 ||
+      rec.reasoningTokens > 0;
+    if (rec.method === "POST" || rec.model !== null || hasTokens) {
+      llmCalls += 1;
+    }
+    if (rec.status >= 400) {
+      httpErrors += 1;
+    }
+    inputTokens += rec.inputTokens;
+    outputTokens += rec.outputTokens;
+    cacheReadTokens += rec.cacheReadTokens;
+    cacheCreationTokens += rec.cacheCreationTokens;
+    reasoningTokens += rec.reasoningTokens;
+    if (rec.costUsd !== null) {
+      costSum += rec.costUsd;
+      hasCost = true;
+    }
+    if (rec.ttftMs !== null) {
+      ttftSum += rec.ttftMs;
+      ttftCount += 1;
+    }
+    if (rec.model !== null) {
+      modelsSet.add(rec.model);
+    }
+    if (rec.effort !== null) {
+      effortsSet.add(rec.effort);
+    }
+  }
+
+  return {
+    llmCalls,
+    httpErrors,
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheCreationTokens,
+    reasoningTokens,
+    costUsd: hasCost ? Math.round(costSum * 1_000_000) / 1_000_000 : null,
+    avgTtftMs: ttftCount > 0 ? Math.round((ttftSum / ttftCount) * 10) / 10 : null,
+    observedModels: Array.from(modelsSet),
+    observedEfforts: Array.from(effortsSet),
+  };
+}
+
 export async function startGatewayMeterProxy(
   opts: GatewayMeterProxyOptions,
 ): Promise<GatewayMeterProxy> {
@@ -621,68 +685,6 @@ export async function startGatewayMeterProxy(
       server.stop(true);
       await writeChain;
     },
-    summary(): ProxyTelemetrySummary {
-      let llmCalls = 0;
-      let httpErrors = 0;
-      let inputTokens = 0;
-      let outputTokens = 0;
-      let cacheReadTokens = 0;
-      let cacheCreationTokens = 0;
-      let reasoningTokens = 0;
-      let costSum = 0;
-      let hasCost = false;
-      let ttftSum = 0;
-      let ttftCount = 0;
-      const modelsSet = new Set<string>();
-      const effortsSet = new Set<string>();
-
-      for (const rec of records) {
-        const hasTokens =
-          rec.inputTokens > 0 ||
-          rec.outputTokens > 0 ||
-          rec.cacheReadTokens > 0 ||
-          rec.cacheCreationTokens > 0 ||
-          rec.reasoningTokens > 0;
-        if (rec.method === "POST" || rec.model !== null || hasTokens) {
-          llmCalls += 1;
-        }
-        if (rec.status >= 400) {
-          httpErrors += 1;
-        }
-        inputTokens += rec.inputTokens;
-        outputTokens += rec.outputTokens;
-        cacheReadTokens += rec.cacheReadTokens;
-        cacheCreationTokens += rec.cacheCreationTokens;
-        reasoningTokens += rec.reasoningTokens;
-        if (rec.costUsd !== null) {
-          costSum += rec.costUsd;
-          hasCost = true;
-        }
-        if (rec.ttftMs !== null) {
-          ttftSum += rec.ttftMs;
-          ttftCount += 1;
-        }
-        if (rec.model !== null) {
-          modelsSet.add(rec.model);
-        }
-        if (rec.effort !== null) {
-          effortsSet.add(rec.effort);
-        }
-      }
-
-      return {
-        llmCalls,
-        httpErrors,
-        inputTokens,
-        outputTokens,
-        cacheReadTokens,
-        cacheCreationTokens,
-        reasoningTokens,
-        costUsd: hasCost ? Math.round(costSum * 1_000_000) / 1_000_000 : null,
-        avgTtftMs: ttftCount > 0 ? Math.round((ttftSum / ttftCount) * 10) / 10 : null,
-        observedModels: Array.from(modelsSet),
-        observedEfforts: Array.from(effortsSet),
-      };
-    },
+    summary: () => summarizeWireCalls(records),
   };
 }

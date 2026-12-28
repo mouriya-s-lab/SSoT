@@ -73,7 +73,7 @@ function buildAutolithInitLisp(cfg: AutolithHarnessConfig, proxyUrl: string): st
   ].join("\n");
 }
 
-export const SESSION_DATA_DIR = "autolith-data";
+const SESSION_DATA_DIR = "autolith-data";
 
 const INSTALLED_DATA = [
   "ssot",
@@ -678,7 +678,7 @@ export const autolithHarnessAdapter: HarnessAdapter = {
       await mkdir(autolithCfgDir, { recursive: true });
       await linkInstalledData(xdgData);
       if (req.resume) {
-        await cp(req.resume.dataDir, join(xdgData, "autolith"), { recursive: true });
+        await cp(join(req.resume.logDir, SESSION_DATA_DIR), join(xdgData, "autolith"), { recursive: true });
       }
       await mkdir(xdgState, { recursive: true });
       await mkdir(xdgCache, { recursive: true });

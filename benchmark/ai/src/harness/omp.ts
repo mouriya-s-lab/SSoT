@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +71,17 @@ function buildOmpPrompt(prompt: string, images?: readonly string[]): string {
   }
   const imageLines = images.map((p) => `- ${p}`).join("\n");
   return `${prompt}\n\nAttached image files (inspect with read tool):\n${imageLines}`;
+}
+
+const SESSION_STORES = [
+  ["sessions", "native-sessions"],
+  ["blobs", "native-blobs"],
+] as const;
+
+async function copyIfPresent(from: string, to: string): Promise<void> {
+  if (existsSync(from)) {
+    await cp(from, to, { recursive: true });
+  }
 }
 
 function isSubagentToolName(name: string): boolean {
@@ -335,6 +347,11 @@ export const ompHarnessAdapter: HarnessAdapter = {
     try {
       await rm(agentDir, { recursive: true, force: true });
       await mkdir(agentDir, { recursive: true });
+      if (req.resume) {
+        for (const [store, saved] of SESSION_STORES) {
+          await copyIfPresent(join(req.resume.logDir, saved), join(agentDir, store));
+        }
+      }
       await writeFile(join(agentDir, "models.yml"), buildOmpModelsYaml(proxy.url), "utf8");
       await writeFile(join(agentDir, "config.yml"), buildOmpConfigYaml(cfg), "utf8");
 
@@ -359,6 +376,7 @@ export const ompHarnessAdapter: HarnessAdapter = {
         "yolo",
         "--no-judge",
         "--no-spotlight",
+        ...(req.resume ? ["--resume", req.resume.sessionId] : []),
         promptText,
       ];
 
@@ -483,9 +501,9 @@ export const ompHarnessAdapter: HarnessAdapter = {
       } catch {
       }
       try {
-        await cp(join(agentDir, "sessions"), join(req.logDir, "native-sessions"), {
-          recursive: true,
-        });
+        for (const [store, saved] of SESSION_STORES) {
+          await copyIfPresent(join(agentDir, store), join(req.logDir, saved));
+        }
         await rm(agentDir, { recursive: true, force: true });
       } catch {
       }

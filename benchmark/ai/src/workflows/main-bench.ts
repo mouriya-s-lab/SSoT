@@ -3,15 +3,18 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { evaluateSSoTDesign } from "../gates/ssot-gate";
 import { runWithHarness } from "../harness/adapter";
-import { SESSION_DATA_DIR } from "../harness/autolith";
 import { buildMainReversePrompt } from "../prompts/main-reverse";
 import { admitRerun, detectEarlyFinish, uncommittedRequiredParts } from "../records/early-finish";
+import { recoverInterruptedRun } from "../records/interrupted";
 import { appendLedger, loadBatchRecords, saveBatchArtifact } from "../records/store";
 import { agentDir } from "../targets/agent-dir";
 import { materializeWorkspace } from "../targets/snapshot";
 import type {
   CandidateSpec,
+  EarlyFinish,
+  HarnessRunResult,
   HarnessTelemetry,
+  LockedTargetSnapshot,
   MainRunRecord,
   MatrixConfig,
   SkillVersionSnapshot,
@@ -208,6 +211,110 @@ export function addTelemetry(first: HarnessTelemetry, second: HarnessTelemetry):
   };
 }
 
+async function scoreAndSaveMainRun(opts: {
+  readonly matrix: MatrixConfig;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly candidate: CandidateSpec;
+  readonly locked: LockedTargetSnapshot;
+  readonly workspaceDir: string;
+  readonly designDir: string;
+  readonly artifactDir: string;
+  readonly resultsDir: string;
+  readonly skillVersion: SkillVersionSnapshot | undefined;
+  readonly startedAt: string;
+  readonly endedAt?: string;
+  readonly result: Pick<HarnessRunResult, "status" | "error" | "telemetry">;
+  readonly earlier: readonly EarlyFinish[];
+}): Promise<MainRunRecord> {
+  const { candidate, locked, result, startedAt } = opts;
+  const uncommitted = uncommittedRequiredParts(opts.designDir);
+  const { gate, gateError } = await evaluateAndArchive({
+    designDir: opts.designDir,
+    artifactDir: opts.artifactDir,
+    checkDeadlineSec: opts.matrix.defaults.ssotCheckDeadlineSec,
+  });
+  const finishedAt = opts.endedAt ?? new Date().toISOString();
+  const machine = { hostname: hostname(), platform: process.platform, arch: process.arch };
+  const record: MainRunRecord = {
+    schemaVersion: 1,
+    track: "main",
+    runId: opts.runId,
+    batchId: opts.batchId,
+    runDate: isoDateOf(startedAt),
+    skillVersion: opts.skillVersion,
+    startedAt,
+    finishedAt,
+    machine,
+    targetId: locked.targetId,
+    targetCommits: Object.fromEntries(locked.repos.map((repo) => [repo.name, repo.commit])),
+    candidateId: candidate.id,
+    candidateLabel: candidate.label,
+    harness: candidate.harness.kind,
+    modelId: getCandidateModelId(candidate),
+    effort: candidate.effort,
+    status: result.status,
+    error: combineErrors(result.error, gateError),
+    workspaceDir: opts.workspaceDir,
+    designDir: opts.designDir,
+    artifactDir: opts.artifactDir,
+    telemetry: result.telemetry,
+    gate,
+    earlyFinishes: detectEarlyFinish({
+      status: result.status,
+      gate,
+      uncommitted,
+      run: { startedAt, finishedAt, machine, wallMs: result.telemetry.wallMs },
+      earlier: opts.earlier,
+    }),
+  };
+  saveBatchArtifact(join(opts.resultsDir, opts.batchId), `main-runs/${opts.runId}.json`, record);
+  appendLedger(opts.resultsDir, "main-runs", record);
+  return record;
+}
+
+export async function recordInterruptedMainRun(opts: {
+  readonly matrix: MatrixConfig;
+  readonly targets: TargetsConfig;
+  readonly lock: TargetsLockFile;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly cause: string;
+  readonly runsDir: string;
+  readonly resultsDir: string;
+  readonly skillVersion: SkillVersionSnapshot;
+}): Promise<MainRunRecord> {
+  const { batchId, runId } = opts;
+  const batchDir = join(opts.resultsDir, batchId);
+  if (loadBatchRecords(batchDir).mainRuns.some((run) => run.runId === runId)) {
+    throw new Error(`${runId} already has a record.`);
+  }
+  const target = opts.targets.targets.find((spec) => runId.startsWith(`${batchId}__${spec.id}__`));
+  const candidate = opts.matrix.candidates.find((spec) => target && runId === `${batchId}__${target.id}__${spec.id}`);
+  const locked = target && opts.lock.snapshots[target.id];
+  if (!candidate || !locked) {
+    throw new Error(`${runId} names no target and candidate of this matrix.`);
+  }
+  const workspaceDir = agentDir(batchId, "workspaces", runId);
+  const recovered = recoverInterruptedRun({
+    harness: candidate.harness.kind,
+    effort: candidate.effort,
+    logDir: join(opts.runsDir, batchId, "logs", runId),
+  });
+  return scoreAndSaveMainRun({
+    ...opts,
+    candidate,
+    locked,
+    workspaceDir,
+    designDir: join(workspaceDir, "design"),
+    artifactDir: join(opts.runsDir, batchId, "artifacts", runId),
+    startedAt: recovered.startedAt,
+    endedAt: recovered.interruptedAt,
+    result: { status: "failed", error: opts.cause, telemetry: recovered.telemetry },
+    earlier: [],
+  });
+}
+
 export async function resumeMainRun(opts: {
   readonly matrix: MatrixConfig;
   readonly batchId: string;
@@ -226,7 +333,7 @@ export async function resumeMainRun(opts: {
   if (prior.status !== "failed") {
     throw new Error(`${opts.runId} is '${prior.status}'; only an interrupted (failed) run can be resumed.`);
   }
-  if (prior.harness !== "autolith") {
+  if (prior.harness !== "autolith" && prior.harness !== "omp") {
     throw new Error(`Resuming a ${prior.harness} session is not supported.`);
   }
   const sessionId = prior.telemetry.sessionId;
@@ -256,7 +363,7 @@ export async function resumeMainRun(opts: {
     timeoutSec,
     logDir: `${logBase}__resume-${resumptions.length + 1}`,
     readOnly: false,
-    resume: { sessionId, dataDir: join(priorLogDir, SESSION_DATA_DIR) },
+    resume: { sessionId, logDir: priorLogDir },
   });
 
   const uncommitted = uncommittedRequiredParts(prior.designDir);
@@ -375,56 +482,18 @@ export async function runMainBenchmark(opts: MainBenchmarkOptions): Promise<Main
       readOnly: false,
     });
 
-    const uncommitted = uncommittedRequiredParts(designDir);
-    const { gate, gateError } = await evaluateAndArchive({
-      designDir,
-      artifactDir,
-      checkDeadlineSec: opts.matrix.defaults.ssotCheckDeadlineSec,
-    });
-
-    const targetCommits: Record<string, string> = {};
-    for (const repo of locked.repos) {
-      targetCommits[repo.name] = repo.commit;
-    }
-
-    const finishedAt = new Date().toISOString();
-    const machine = { hostname: hostname(), platform: process.platform, arch: process.arch };
-
-    const record: MainRunRecord = {
-      schemaVersion: 1,
-      track: "main",
+    return scoreAndSaveMainRun({
+      ...opts,
       runId,
-      batchId: opts.batchId,
-      runDate: isoDateOf(startedAt),
-      skillVersion: opts.skillVersion,
-      startedAt,
-      finishedAt,
-      machine,
-      targetId: target.id,
-      targetCommits,
-      candidateId: candidate.id,
-      candidateLabel: candidate.label,
-      harness: candidate.harness.kind,
-      modelId: getCandidateModelId(candidate),
-      effort: candidate.effort,
-      status: harnessResult.status,
-      error: combineErrors(harnessResult.error, gateError),
+      candidate,
+      locked,
       workspaceDir,
       designDir,
       artifactDir,
-      telemetry: harnessResult.telemetry,
-      gate,
-      earlyFinishes: detectEarlyFinish({
-        status: harnessResult.status,
-        gate,
-        uncommitted,
-        run: { startedAt, finishedAt, machine, wallMs: harnessResult.telemetry.wallMs },
-        earlier,
-      }),
-    };
-
-    saveBatchArtifact(batchDir, `main-runs/${runId}.json`, record);
-    appendLedger(opts.resultsDir, "main-runs", record);
-    return record;
+      skillVersion: opts.skillVersion,
+      startedAt,
+      result: harnessResult,
+      earlier,
+    });
   });
 }

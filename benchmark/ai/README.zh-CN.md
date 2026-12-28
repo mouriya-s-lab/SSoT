@@ -84,7 +84,8 @@
 | `prepare` | `--refresh`、`--targets duckdb,element-im` | 拉取或复用目标仓库缓存，生成或刷新 `targets.lock.json` 冻结快照 |
 | `smoke` | `--candidates <id1,id2>` | 快速端到端冒烟验证：检查各启用候选的 Harness 连通性、模型与推理档位观测值以及 `ssot` 门禁链路 |
 | `run-main` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>` | 在隔离工作区运行主基准逆向建模、执行确定性 `ssot` 工具链门禁（D1）、归档设计产物并写入批次记录与总账本 |
-| `resume-main` | `--batch <id>`、`--run <runId>`、`--cause <文本>`、`--prompt <文本>` | 在原会话和原工作区里继续一次中断的 `autolith` 主基准运行，写明中断原因，并对完成后的设计计分 |
+| `record-interrupted` | `--batch <id>`、`--run <runId>`、`--cause <文本>` | 为进程被杀、没来得及写记录的 `omp` 或 `claude-code` 主基准运行补一条 `failed` 记录，数据取自它留下的会话日志和工作区 |
+| `resume-main` | `--batch <id>`、`--run <runId>`、`--cause <文本>`、`--prompt <文本>` | 在原会话和原工作区里继续一次中断的 `autolith` 或 `omp` 主基准运行，写明中断原因，并对完成后的设计计分 |
 | `record-cause` | `--batch <id>`、`--run <runId>`、`--cause <文本>` | 写明一次提前收工的原因。提前收工指工具在时限内自行退出、而设计缺了整块必需产物，或整块产物没有提交；它记为缺陷并列入报告，查明原因后才能重跑，且最多重跑一次 |
 | `cross-eval` | `--batch <id>`、`--judges ...`、`--concurrency <N>` | 为指定批次的全部主基准产物构建脱敏匿名盲评包，驱动所有指定裁判执行 D2–D6 交叉打分并记录偏差指标 |
 | `run-reviewer` | `--batch <id>`、`--candidates ...` | 在冻结 SSoT 夹具上以只读模式执行独立 `ssot:reviewer` 评测（含 `diagram-only` 与形式切片），校验零写入违例 |

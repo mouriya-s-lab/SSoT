@@ -36,6 +36,7 @@ import {
   formatComparisonMarkdown,
   rebuildArchiveIndex,
 } from "../src/records/archive";
+import { recoverInterruptedRun } from "../src/records/interrupted";
 import { saveBatchArtifact } from "../src/records/store";
 import {
   computeArtifactScoreCard,
@@ -302,6 +303,49 @@ describe("early finishes", () => {
       expect(admit).toThrow("at most once");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("recoverInterruptedRun", () => {
+  const lines = (entries: readonly unknown[]) => entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
+
+  test("rebuilds an omp run from its session and wire log, ignoring subagent sessions and a cut-off last line", () => {
+    const logDir = mkdtempSync(join(tmpdir(), "ssot-interrupted-"));
+    try {
+      const project = join(logDir, "native-sessions", "-project");
+      mkdirSync(join(project, "main"), { recursive: true });
+      const reply = (content: unknown[]) => ({ role: "assistant", model: "m", content });
+      writeFileSync(
+        join(project, "main.jsonl"),
+        lines([
+          { type: "session", id: "s1", timestamp: "2026-01-01T00:00:00.000Z" },
+          { type: "message", timestamp: "2026-01-01T00:01:00.000Z", message: reply([{ type: "toolCall", name: "task" }]) },
+          { type: "message", timestamp: "2026-01-01T00:02:00.000Z", message: reply([{ type: "toolCall", name: "bash" }]) },
+        ]) + '{"type":"mess',
+      );
+      writeFileSync(
+        join(project, "main", "Child.jsonl"),
+        lines([{ type: "session", id: "s2", timestamp: "2026-01-01T09:00:00.000Z" }]),
+      );
+      const call = { method: "POST", model: "m", effort: "high", status: 200, ttftMs: 10, inputTokens: 1, outputTokens: 5 };
+      const rest = { cacheReadTokens: 2, cacheCreationTokens: 3, reasoningTokens: 0, costUsd: 0.5 };
+      writeFileSync(join(logDir, "wire.jsonl"), lines([{ ...call, ...rest }, { ...call, ...rest }]));
+
+      const run = recoverInterruptedRun({ harness: "omp", effort: "high", logDir });
+      expect(run.interruptedAt).toBe("2026-01-01T00:02:00.000Z");
+      expect(run.telemetry).toMatchObject({
+        sessionId: "s1",
+        wallMs: 120_000,
+        turns: 2,
+        toolCallsCount: 2,
+        subagentInvocations: 1,
+        llmCalls: 2,
+        outputTokens: 10,
+        costUsd: 1,
+      });
+    } finally {
+      rmSync(logDir, { recursive: true, force: true });
     }
   });
 });

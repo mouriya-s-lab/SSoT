@@ -55,12 +55,10 @@
       "modelFamily": "claude-sonnet-5-6",
       "effort": "low",
       "enabled": true,
-      "notes": "Full-default latest Claude Code CLI routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with same-model subagent pinning and effort=low.",
+      "notes": "Full-default latest Claude Code CLI connected directly with its own logged-in account, with same-model subagent pinning and effort=low.",
       "harness": {
         "kind": "claude-code",
         "claudeBin": "claude",
-        "gatewayUrl": "http://127.0.0.1:4000",
-        "gatewayTokenFile": "~/.omp/auth-gateway.token",
         "modelId": "claude-sonnet-5-6",
         "effort": "low",
         "strictDefaultCli": true
@@ -72,12 +70,10 @@
       "modelFamily": "claude-sonnet-5-6",
       "effort": "high",
       "enabled": true,
-      "notes": "Full-default latest Claude Code CLI routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with same-model subagent pinning and effort=high.",
+      "notes": "Full-default latest Claude Code CLI connected directly with its own logged-in account, with same-model subagent pinning and effort=high.",
       "harness": {
         "kind": "claude-code",
         "claudeBin": "claude",
-        "gatewayUrl": "http://127.0.0.1:4000",
-        "gatewayTokenFile": "~/.omp/auth-gateway.token",
         "modelId": "claude-sonnet-5-6",
         "effort": "high",
         "strictDefaultCli": true

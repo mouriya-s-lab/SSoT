@@ -56,8 +56,6 @@ export interface AgyHarnessConfig {
 export interface ClaudeCodeHarnessConfig {
   readonly kind: "claude-code";
   readonly claudeBin: string;
-  readonly gatewayUrl: string;
-  readonly gatewayTokenFile: string;
   readonly modelId: string;
   readonly effort: EffortLevel;
   readonly strictDefaultCli: true;

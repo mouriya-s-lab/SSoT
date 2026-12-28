@@ -1221,6 +1221,10 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
       if (c.harness.kind === "agy") {
         throw new Error(`${c.id} bypasses the gateway`);
       }
+      if (c.harness.kind === "claude-code") {
+        expect(c.harness).not.toHaveProperty("gatewayUrl");
+        continue;
+      }
       expect(c.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
     }
   });

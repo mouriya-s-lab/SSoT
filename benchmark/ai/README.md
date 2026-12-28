@@ -26,7 +26,7 @@ All tracks invoke candidate agents through a unified harness adapter layer that 
 |---|---|---|
 | `dim` | Connects to `omp auth-gateway` via a local transparent metering proxy | Isolated config home exposing only the single target model with adaptive thinking enabled and auxiliary calls (such as title generation) disabled; the local proxy records models, efforts, TTFT, tokens, and cost |
 | `agy` | Local signed-in `agy` account (stock CLI defaults) | Preserves default CLI behavior without overriding settings or system prompts; streams session telemetry directly |
-| `claude-code` | Connects to `omp auth-gateway` via a local transparent metering proxy (stock CLI defaults) | Invokes the native Claude Code CLI without overriding the default user config directory, routing through the metering proxy via environment variables and pinning subagents to the same target model |
+| `claude-code` | Locally logged-in Claude Code account, connected directly (stock CLI defaults) | Invokes the native Claude Code CLI without overriding the default user config directory and pins subagents to the same target model; tokens and cost come from the CLI's own result event |
 | `omp` | Connects to `omp auth-gateway` via a local transparent metering proxy | Isolated config directory loading SSoT skills, pinning the main session and every role/subagent to the same target model and reasoning effort |
 | `autolith` | Connects to `omp auth-gateway` via a local transparent metering proxy | Preserves all default tools and SSoT skills, isolates runtime state automatically, and enforces adaptive thinking and target reasoning effort on the wire through the metering proxy |
 
@@ -71,7 +71,8 @@ Target repositories are declared in [config/targets.json](./config/targets.json)
 
 - Bun runtime and `git` installed, with the `ssot` CLI executable on `PATH`.
 - The CLI executable for every enabled candidate harness available on `PATH`.
-- When running `dim`, `claude-code`, `omp`, or `autolith` candidates, `omp auth-gateway` must be listening and the configured token file must be readable.
+- When running `claude-code` candidates, Claude Code on the machine must already be logged in.
+- When running `dim`, `omp`, or `autolith` candidates, `omp auth-gateway` must be listening and the configured token file must be readable.
 - When running `agy` candidates, the local `agy` CLI must be signed in and working with default settings.
 
 ### 4.2 Unified CLI Commands

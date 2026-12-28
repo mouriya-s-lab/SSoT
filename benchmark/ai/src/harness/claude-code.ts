@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startGatewayMeterProxy } from "../proxy";
 import type {
   ExecutionStatus,
   HarnessRunRequest,
@@ -19,6 +18,7 @@ export interface ParsedClaudeCodeStream {
   readonly stopReason: string | null;
   readonly errorText: string | null;
   readonly turns: number;
+  readonly llmCalls: number;
   readonly toolCallsCount: number;
   readonly subagentInvocations: number;
   readonly inputTokens: number;
@@ -76,7 +76,7 @@ function isSubagentToolName(name: string): boolean {
   return lower === "agent" || lower === "task" || lower === "subagent";
 }
 
-function buildClaudeCodeEnv(modelId: string, proxyUrl: string): Record<string, string> {
+function buildClaudeCodeEnv(modelId: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) {
@@ -84,14 +84,14 @@ function buildClaudeCodeEnv(modelId: string, proxyUrl: string): Record<string, s
     }
     if (
       key === "ANTHROPIC_API_KEY" ||
+      key === "ANTHROPIC_AUTH_TOKEN" ||
+      key === "ANTHROPIC_BASE_URL" ||
       key === "CLAUDECODE"
     ) {
       continue;
     }
     env[key] = value;
   }
-  env["ANTHROPIC_BASE_URL"] = proxyUrl;
-  env["ANTHROPIC_AUTH_TOKEN"] = "bench-dummy-key";
   env["CLAUDE_CODE_SUBAGENT_MODEL"] = modelId;
   env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = modelId;
   env["ANTHROPIC_DEFAULT_SONNET_MODEL"] = modelId;
@@ -103,6 +103,7 @@ function buildClaudeCodeEnv(modelId: string, proxyUrl: string): Record<string, s
 export function parseClaudeCodeStreamJson(rawStdout: string): ParsedClaudeCodeStream {
   let sessionId: string | null = null;
   const models = new Set<string>();
+  const messageIds = new Set<string>();
   const assistantTextParts: string[] = [];
   let resultText: string | null = null;
   let isError = false;
@@ -152,6 +153,10 @@ export function parseClaudeCodeStreamJson(rawStdout: string): ParsedClaudeCodeSt
 
     if (type === "assistant") {
       const msg = asRecord(parsed["message"]);
+      const messageId = readString(msg, ["id"]);
+      if (messageId) {
+        messageIds.add(messageId);
+      }
       const m = readString(msg, ["model"]);
       if (m) {
         models.add(m);
@@ -224,11 +229,18 @@ export function parseClaudeCodeStreamJson(rawStdout: string): ParsedClaudeCodeSt
       }
       const modelUsage = asRecord(parsed["modelUsage"]);
       if (modelUsage) {
-        for (const modelKey of Object.keys(modelUsage)) {
+        const perModel = Object.entries(modelUsage);
+        for (const [modelKey] of perModel) {
           if (modelKey.length > 0) {
             models.add(modelKey);
           }
         }
+        const total = (key: string): number =>
+          perModel.reduce((sum, [, value]) => sum + (readNumber(asRecord(value), [key]) ?? 0), 0);
+        inputTokens = total("inputTokens");
+        outputTokens = total("outputTokens");
+        cacheReadTokens = total("cacheReadInputTokens");
+        cacheCreationTokens = total("cacheCreationInputTokens");
       }
       const subStats = asRecord(parsed["subagent_stats"]);
       const spawned = readNumber(subStats, ["spawned"]);
@@ -247,6 +259,7 @@ export function parseClaudeCodeStreamJson(rawStdout: string): ParsedClaudeCodeSt
     stopReason,
     errorText,
     turns,
+    llmCalls: messageIds.size,
     toolCallsCount,
     subagentInvocations,
     inputTokens,
@@ -272,7 +285,6 @@ export const claudeCodeHarnessAdapter: HarnessAdapter = {
 
     const stdoutPath = join(req.logDir, "stdout.jsonl");
     const stderrPath = join(req.logDir, "stderr.log");
-    const wireLogPath = join(req.logDir, "wire.jsonl");
 
     const promptText = buildClaudePrompt(req.prompt, req.images);
     const cmd = [
@@ -290,15 +302,9 @@ export const claudeCodeHarnessAdapter: HarnessAdapter = {
     ];
 
     const wallStart = performance.now();
-    const proxy = await startGatewayMeterProxy({
-      upstreamUrl: cfg.gatewayUrl,
-      tokenFile: cfg.gatewayTokenFile,
-      wireLogPath,
-    });
-    const startupMs = Math.round(performance.now() - wallStart);
     const proc = Bun.spawn(cmd, {
       cwd: req.cwd,
-      env: buildClaudeCodeEnv(cfg.modelId, proxy.url),
+      env: buildClaudeCodeEnv(cfg.modelId),
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -334,8 +340,6 @@ export const claudeCodeHarnessAdapter: HarnessAdapter = {
       clearTimeout(killTimer);
     }
 
-    await proxy.stop();
-    const proxySummary = proxy.summary();
     await writeFile(stdoutPath, stdout, "utf8");
     await writeFile(stderrPath, stderr, "utf8");
 
@@ -361,20 +365,20 @@ export const claudeCodeHarnessAdapter: HarnessAdapter = {
     const telemetry: HarnessTelemetry = {
       sessionId: parsed.sessionId,
       wallMs,
-      startupMs,
+      startupMs: 0,
       turns: parsed.turns,
       toolCallsCount: parsed.toolCallsCount,
-      llmCalls: proxySummary.llmCalls,
-      httpErrors: proxySummary.httpErrors,
-      inputTokens: proxySummary.inputTokens,
-      outputTokens: proxySummary.outputTokens,
-      cacheReadTokens: proxySummary.cacheReadTokens,
-      cacheCreationTokens: proxySummary.cacheCreationTokens,
-      reasoningTokens: proxySummary.reasoningTokens,
-      costUsd: proxySummary.costUsd,
-      avgTtftMs: proxySummary.avgTtftMs,
-      observedModels: proxySummary.observedModels,
-      observedEfforts: proxySummary.observedEfforts,
+      llmCalls: parsed.llmCalls,
+      httpErrors: 0,
+      inputTokens: parsed.inputTokens,
+      outputTokens: parsed.outputTokens,
+      cacheReadTokens: parsed.cacheReadTokens,
+      cacheCreationTokens: parsed.cacheCreationTokens,
+      reasoningTokens: parsed.reasoningTokens,
+      costUsd: parsed.costUsd,
+      avgTtftMs: parsed.avgTtftMs,
+      observedModels: parsed.observedModels,
+      observedEfforts: [cfg.effort],
       subagentInvocations: parsed.subagentInvocations,
     };
 
@@ -390,7 +394,7 @@ export const claudeCodeHarnessAdapter: HarnessAdapter = {
       logFiles: {
         stdoutPath,
         stderrPath,
-        wireLogPath,
+        wireLogPath: null,
       },
     };
   },

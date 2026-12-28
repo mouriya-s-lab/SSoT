@@ -26,7 +26,7 @@
 |---|---|---|
 | `dim` | 经本地透明计量代理对接 `omp auth-gateway` | 隔离配置主目录，仅暴露单一目标模型并开启自适应思考，关闭标题生成等辅助调用；本地代理记录模型、推理档位、TTFT、令牌与费用 |
 | `agy` | 本机已登录 `agy` 账号（全默认 CLI） | 保持默认 CLI 行为（不覆盖设置或系统提示词），直接流式采集会话遥测 |
-| `claude-code` | 经本地透明计量代理对接 `omp auth-gateway`（全默认 CLI） | 直接调用原生 Claude Code CLI，不覆盖默认用户配置目录，通过环境变量指向计量代理并将子代理锁定至同一目标模型 |
+| `claude-code` | 本机已登录的 Claude Code 账号，直连官方（全默认 CLI） | 直接调用原生 Claude Code CLI，不覆盖默认用户配置目录，将子代理锁定至同一目标模型；令牌与费用取自 CLI 自己的结果事件 |
 | `omp` | 经本地透明计量代理对接 `omp auth-gateway` | 隔离配置目录并加载 SSoT skills，将主会话与全部角色/子代理统一锁定在同一目标模型与推理档位 |
 | `autolith` | 经本地透明计量代理对接 `omp auth-gateway` | 保持全部默认工具与 SSoT skills，自动隔离运行状态并经计量代理确保自适应思考与目标推理档位在线路生效 |
 
@@ -71,7 +71,8 @@
 
 - 已安装 Bun 运行时与 `git`，且 `ssot` CLI 在当前 `PATH` 中可执行。
 - 启用的候选对应的 CLI 在当前 `PATH` 中可执行。
-- 启用 `dim`、`claude-code`、`omp` 或 `autolith` 候选时，`omp auth-gateway` 处于监听状态且配置中指定的令牌文件可读。
+- 启用 `claude-code` 候选时，运行机器上的 Claude Code 已完成登录。
+- 启用 `dim`、`omp` 或 `autolith` 候选时，`omp auth-gateway` 处于监听状态且配置中指定的令牌文件可读。
 - 启用 `agy` 候选时，运行机器上的 `agy` 已完成账号登录且可正常以默认配置执行。
 
 ### 4.2 统一 CLI 命令

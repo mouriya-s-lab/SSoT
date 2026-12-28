@@ -55,15 +55,14 @@ ssot gherkin "$DUCKDB_DESIGN" --prec snapshot_isolation --module durableCommit
 ssot serve "$DUCKDB_DESIGN" --prec snapshot_isolation --lang en
 
 # 3. 在 < 1 ms 内对同一组交叉读写（写偏序）事务历史对比两种 DuckDB 隔离级别候选方案
-#    [What]          在含 2 笔并发提交的历史映射 `{1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})}` 上求值
-#                    `allowed(...)`（#1 与 #2 均在快照上界 1 启动，#1 读 x 写 y、#2 读 y 写 x）；`--bind` 为跨模块 `token`
-#                    类型 `commit_admission`Item` 注入两个互异不透明实例 `x` 与 `y`。
-#    [Where]         源码位置：DuckDB MVCC 提交冲突校验（`src/transaction/duck_transaction_manager.cpp`、`commit_state.cpp`）。
-#                    SSoT 位置：`theory/commit_admission@{snapshot,serializable}.vdmsl`（`REQ-18`）。
-#    [Why - 源码本身] DuckDB 仅跟踪行级写写冲突以避免分析型全表扫描背负读集锁开销（允许写偏序），而自然语言需求中的
-#                    `"ACID"` 并未界定究竟承诺快照隔离还是严格可串行化。
-#    [Why - 形式化]   `Item = token` 隐去行号/页槽细节，因此用 `--bind` 注入未解释符号并通过 `--prec` 对 `@snapshot` 与
-#                    `@serializable` 运行同一表达式，即可在一条命令内给出可复现的最小区分证据。
+#    [What]          测试 `allowed(...)` 是否放行这样一条 2 笔并发提交的历史：#1 与 #2 都在快照 1 启动，#1 读 x 写 y，
+#                    #2 读 y 写 x；`--bind` 为抽象数据项 `Item` 传入两个互不相同的占位值 `x` 与 `y`。
+#    [Where]         源码位置：DuckDB 事务提交冲突校验（`src/transaction/duck_transaction_manager.cpp`、`commit_state.cpp`）。
+#                    设计文件：`theory/commit_admission@{snapshot,serializable}.vdmsl`（`REQ-18`）。
+#    [Why - 源码本身] DuckDB 只做行级写写冲突检查，不给分析型全表扫描加读锁（因此允许写偏序），而需求原文只写了 `"ACID"`，
+#                    并没有说清到底要快照隔离还是严格可串行化。
+#    [Why - 形式化]   因为规则里的 `Item` 刻意不写死具体的行号或页结构，所以用 `--bind` 传入抽象值，再用 `--prec` 拿同一条
+#                    测试历史分别跑两套规则，一条命令就能把两种方案的行为差别摆在眼前。
 OPUS_DUCKDB=benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design
 ssot eval "$OPUS_DUCKDB" commit_admission \
   'allowed({1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})})' \
@@ -110,7 +109,7 @@ C4 默认采用业务领域架构模式。分析运行时、编译器、Agent Ha
 
 要直观看到 SSoT 在真实工业级代码库上的完整功能产出，可直接检视 [`benchmark/ai/results/archive/`](benchmark/ai/results/HISTORY.md) 与 [`benchmark/program/datasets/duckdb-10g-trace/`](benchmark/program/datasets/duckdb-10g-trace/) 中已提交入库的基准产物（均基于 **DuckDB + DuckLake** 与 **Element Web + Matrix Synapse** 的冻结真实源码快照端到端逆向构建并通过工具链校验；基准运行使用英文 `skills/` 套件，以下摘录均取自入库真实文件）。
 
-*（注：磁盘上的真实形式载体文件遵循 `SERVE-3` 仅保留极简锚点与头指令，面向读者的概念转译统一落在 `explain/`；下方 LikeC4、VDM-SL 与 Quint 原文代码块中额外附加了 **`[What] / [Where] / [Why - 源码本身] / [Why - 形式化]`** 四维导读注释作为 README 解释的一部分——逐段说明该形式构造**写的是什么（What）**、对应**真实源码与 SSoT 产物的哪一处（Where）**、**目标源码/系统本身为什么这样运作（Why - 源码本身）**，以及**形式化模型为什么要这样写（Why - 形式化）**。）*
+*（注：磁盘上的真实形式文件保持极简，面向读者的说明另存在 `explain/` 中；下方 LikeC4、VDM-SL 与 Quint 原文代码块里额外加了通俗的 **`[What] / [Where] / [Why - 源码本身] / [Why - 形式化]`** 导读注释——逐段说明这段规则**写的是什么**、对应**真实代码库与设计目录的哪里**、**真实系统本身为什么这样运作**，以及**形式化规格为什么这样写**。）*
 
 ### 1. 入站 Git 热点溯源与 `dual-signal triage`（`ssot hotspots` → `ssot:reader`）
 
@@ -142,26 +141,25 @@ C4 默认采用业务领域架构模式。分析运行时、编译器、Agent Ha
 
 ```c4
 model {
-  // [What]          将 `DuckDB` 锚定为顶层主 `system`，并将单体容器 `Database Engine`（`container`）按职责粗粒度展开为
-  //                 内部 `component`，用 `metadata { group '...' }` 声明跨视图共享分组。
+  // [What]          把 `DuckDB` 放在最顶层作为主系统，并把单体进程 `Database Engine` 按大块职责拆成几个内部组件，
+  //                 用 `metadata { group '...' }` 给同层组件加分组框。
   // [Where]         源码位置：`repos/duckdb/src/{main,parser,optimizer,execution,transaction,storage}/` 与 `repos/ducklake/`。
-  //                 SSoT 位置：`structure/duckdb.c4`（`REQ-1`，对应 `index` -> `duckdbView` -> `engineView` 三级逻辑视图）。
-  // [Why - 源码本身] DuckDB 是直接加载进宿主应用 OS 进程内的嵌入式 C++ 分析型数据库单体（而非拆分微服务），DuckLake
-  //                 则是按需挂载在引擎进程内的可选湖仓扩展。
-  // [Why - 形式化]   锚定 `DuckDB` 防止可选扩展喧宾夺主（防 `scope inversion`）；适度展开核心单体避免 `unexpanded monolith black-box`
-  //                 且绝不 1:1 照搬源码目录；`metadata group` 在多张视图复用分组框，避免捏造虚假的中间进程容器。
+  //                 设计文件：`structure/duckdb.c4`（`REQ-1`，对应系统图 `index` -> 容器图 `duckdbView` -> 组件图 `engineView`）。
+  // [Why - 源码本身] DuckDB 是直接嵌在宿主进程里的单进程 C++ 分析型数据库（不是拆分微服务），DuckLake 则是按需加载的
+  //                 进程内湖仓扩展。
+  // [Why - 形式化]   把 `DuckDB` 放顶层是为了防止可选插件喧宾夺主；按职责粗拆引擎是为了既不留下一个看不见内部的黑盒，
+  //                 也不 1:1 照搬源码目录；用 `metadata group` 可以跨视图画分组框，不必硬造多余的中间进程层。
   duckdb = system 'DuckDB' {
     engine = container 'Database Engine' {
 
-      // [What]          `query` 仅建为普通 C4 `component`（不标 `#contract`），而叶子组件 `transactions` 标记 `#contract`
-      //                 （与 `contract/duckdb.engine.transactions.vdmsl` 严格 1:1 绑定）。
+      // [What]          `query` 只画成普通架构组件，而 `transactions` 贴上 `#contract`（代表它 1:1 对应一份详细的 VDM 规则文件
+      //                 `contract/duckdb.engine.transactions.vdmsl`）。
       // [Where]         源码位置：`src/{parser,optimizer,execution}/`（`query`）对比
       //                 `src/transaction/{duck_transaction_manager,commit_state,duck_transaction,undo_buffer}.cpp`（`transactions`）。
-      //                 SSoT 位置：`structure/duckdb.c4` <-> `contract/duckdb.engine.transactions.vdmsl`（`REQ-3`、`REQ-4`、`REQ-8`、`REQ-18`）。
-      // [Why - 源码本身] SQL 语法解析、代价优化与向量化算子在单次查询内做无状态数据变换，而事务管理器跨并发连接仲裁
-      //                 MVCC 快照水位线与提交冲突（`src/transaction` 聚集了 114–148 次真实故障修复提交）。
-      // [Why - 形式化]   严格执行 `selective formalization`（3 门 `formalization admission criteria`）：`query` 停在 C4 层以杜绝把
-      //                 AST/算子细节塞进形式规格，仅对承载跨调用不变量的 `transactions` 下钻建立 VDM-SL 契约。
+      //                 设计文件：`structure/duckdb.c4` <-> `contract/duckdb.engine.transactions.vdmsl`（`REQ-3`、`REQ-4`、`REQ-8`、`REQ-18`）。
+      // [Why - 源码本身] SQL 解析、查询优化和向量化执行只在单次查询内做数据变换；而事务管理器要跨多个并发连接仲裁快照边界和
+      //                 提交冲突（`src/transaction` 集中了 114–148 次历史修复提交）。
+      // [Why - 形式化]   只给真正有跨调用并发风险的模块写数学规则，解析器和优化器留在架构图里就行，避免写出又长又脆的语法树规格。
       query = component 'Query Processing' {
         description 'Parses, optimizes, and executes SQL as reads and writes against tables, the catalog, and external data'
         metadata { group 'SQL execution' }
@@ -173,14 +171,14 @@ model {
       }
     }
 
-    // [What]          区分带 `#contract` 的持久化 `databaseFile`（`store`）与无 `#contract` 的临时 `tempFiles`（`store`），
-    //                 并用静态职责描述连接 `query -> transactions`。
+    // [What]          把持久化的 `databaseFile`（带 `#contract`）和临时文件 `tempFiles`（不带 `#contract`）都标为数据存储 `store`，
+    //                 并用一句静态职责描述连线 `query -> transactions`。
     // [Where]         源码位置：`src/storage/{single_file_block_manager,checkpoint_manager}.cpp`（`databaseFile`）与
-    //                 `src/storage/buffer/` 溢写文件（`tempFiles`）。SSoT 位置：`structure/duckdb.c4` <-> `contract/duckdb.databaseFile.vdmsl`（`REQ-14`、`REQ-15`）。
-    // [Why - 源码本身] DuckDB 靠单文件双槽根头部原子切换持久化检查点状态（掉电必须可恢复），而超内存哈希/排序的本地溢写
-    //                 临时文件在进程重启后无条件丢弃。
-    // [Why - 形式化]   `store` 标示持久化事实源（渲染为圆柱体且严禁向下展开代码结构）；仅存在跨崩溃一致性隐患的 `databaseFile`
-    //                 挂 `#contract`，且静态箭头 `->` 只写恒定接口职责，严禁把“第 1 步/第 2 步”运行时序混入结构拓扑。
+    //                 `src/storage/buffer/` 溢写文件（`tempFiles`）。设计文件：`structure/duckdb.c4` <-> `contract/duckdb.databaseFile.vdmsl`（`REQ-14`、`REQ-15`）。
+    // [Why - 源码本身] DuckDB 靠单文件头部原子切换持久化检查点（断电后必须能恢复），而内存不够时溢写的临时排序/哈希文件在重启后
+    //                 直接丢弃。
+    // [Why - 形式化]   `store` 用来标出持久化存储（画成圆柱体，不往下展开内部数据结构）；只有需要保证崩溃不丢数据的 `databaseFile`
+    //                 才写规则（`#contract`），而且连线文案只写“干什么”，绝不把“第 1 步/第 2 步”时序塞进静态架构图。
     databaseFile = store 'Database File' {
       #contract
       technology 'Single-file database'
@@ -199,14 +197,13 @@ model {
 
 ```c4
 deployment {
-  // [What]          声明部署宿主 `userBrowser` 并打上 `#e2eTrusted` 信任标签，通过 `instanceOf` 将逻辑容器 `webApp` 与
-  //                 本地加密库 `cryptoStore` 投射至该宿主内，不手写任何跨宿主连线。
-  // [Where]         源码位置：Element Web 浏览器前端（`repos/element-web/src/`）与 IndexedDB/WebCrypto Olm & Megolm 密钥库。
-  //                 SSoT 位置：`structure/deployment.c4`（`deployed` 部署视图）。
-  // [Why - 源码本身] Matrix 端到端加密（E2EE）架构下，设备签名私钥、房间会话密钥与解密后的消息明文仅驻留在用户本地设备
-  //                 浏览器内，绝不能以明文越过客户端边界发往 Homeserver。
-  // [Why - 形式化]   `instanceOf` 仅声明运行落位，跨宿主网络连线由编译器从逻辑模型自动推导（彻底杜绝部署图与逻辑架构图漂移），
-  //                 同时禁止在 `.c4` 中夹带 `style` 视觉样式代码。
+  // [What]          声明运行环境 `userBrowser` 并标上 `#e2eTrusted`，用 `instanceOf` 把网页应用和本地密钥库放进这台设备，
+  //                 不手写任何跨机器连线。
+  // [Where]         源码位置：Element Web 浏览器端（`repos/element-web/src/`）与本地 IndexedDB/WebCrypto 密钥库。
+  //                 设计文件：`structure/deployment.c4`（`deployed` 部署视图）。
+  // [Why - 源码本身] Matrix 端到端加密要求设备私钥、房间会话密钥和解密后的消息明文只能留在用户浏览器里，绝不能明文发给服务器。
+  // [Why - 形式化]   `instanceOf` 只声明组件跑在哪台机器上，跨机器连线由工具从逻辑架构图自动推出来，保证部署图不会和逻辑图对不上；
+  //                 同时不在 `.c4` 里写配色、边框等视觉样式代码。
   host userBrowser 'User Browser' {
     #e2eTrusted
     description 'Browser on the user device; message plaintext and device private keys remain here exclusively'
@@ -214,13 +211,13 @@ deployment {
     instanceOf elementIM.cryptoStore
   }
 
-  // [What]          将本方运维的 `homeserverNet`（`#ciphertextOnly`）与外部组织运行的 `federation`（`#untrusted`）切入不同信任域。
-  // [Where]         源码位置：Matrix Synapse 主进程/Worker 池与 PostgreSQL 库（`repos/synapse/synapse/{handlers,replication,storage}/`）
-  //                 对比远端联邦 Homeserver 与密钥公证服（`synapse/federation/`）。SSoT 位置：`structure/deployment.c4`。
-  // [Why - 源码本身] 即便本方运维的 Synapse 集群也只受托路由密文与公钥（不可读取明文或被盲信注入未签名设备）；而远端联邦节点
-  //                 归属外部自治组织，可能发来伪造邀请或乱序状态 DAG 事件（对应 Synapse 提交历史排名第 1 的高频修复团簇）。
-  // [Why - 形式化]   `#ciphertextOnly` 精确表达非对称 E2EE 信任假设，内置标签 `#untrusted` 则驱动 `ssot-native` 与 `ssot serve`
-  //                 自动渲染红色虚线非受信隔离框，供 `diagram-only review` 纯看图盲审一眼核对跨信任域边界。
+  // [What]          把自家运维的服务器内网 `homeserverNet`（`#ciphertextOnly`）和外部联邦服务器 `federation`（`#untrusted`）拆开。
+  // [Where]         源码位置：Matrix Synapse 服务端进程/Worker 池与数据库（`repos/synapse/synapse/{handlers,replication,storage}/`）
+  //                 对比远端联邦服务器与密钥公证服（`synapse/federation/`）。设计文件：`structure/deployment.c4`。
+  // [Why - 源码本身] 就算是自家运维的 Synapse 也只负责转发密文和公钥，不能盲信它不注入未验证设备；而外部联邦服务器由别的组织控制，
+  //                 随时可能发来伪造邀请或乱序事件（这是 Synapse 提交历史里修 bug 最多的地方）。
+  // [Why - 形式化]   `#ciphertextOnly` 标明服务端只能碰密文，`#untrusted` 会让渲染器自动画出红色虚线隔离框，审图人看一眼渲染图
+  //                 就能核对跨信任边界的交互。
   host homeserverNet 'Homeserver Network' {
     #ciphertextOnly
     description 'Operator internal network that only handles ciphertext and public keys for message content'
@@ -244,15 +241,13 @@ deployment {
 当 `REQ-18` 仅写明 `"ACID transaction management with MVCC"` 而未界定是否允许无写集重叠的交叉读写（写偏序，write skew）时，SSoT 严禁替用户猜测。[`commit_admission@snapshot.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@snapshot.vdmsl) 与 [`commit_admission@serializable.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@serializable.vdmsl) 共享完全相同的 `Footprint`/`History` 类型（`Item = token`）与公共定律，仅在分歧点与专属 `law_*` 上分叉：
 
 ```vdm
--- [What]          定义不透明类型 `Item = token`、读写足迹记录 `Footprint`（`nat1` 正整数起始快照、有限集合 `reads`/`writes`）
---                 以及提交历史映射 `History`（`dom h` 取映射键集，反引号 `模块`符号` 引用导入符号，子类型 `inv` 约束 `start <= p`）。
--- [Where]         源码位置：DuckDB MVCC 事务时间戳与 Undo 缓冲区追踪（`src/transaction/{duck_transaction,undo_buffer}.cpp`、
---                 `src/storage/table/row_version_manager.cpp`）。SSoT 位置：`theory/commit_admission@{snapshot,serializable}.vdmsl`。
--- [Why - 源码本身] DuckDB 每笔事务在固定起始快照上界下读取数据并记录触碰的数据项；由于提交序号单调递增，任何已提交事务的
---                 起始快照位置绝不可能晚于其自身的提交位置。
--- [Why - 形式化]   抽为无状态 `theory module`（零 `state`、零 `operations`）供多契约模块共用，消除调用方自报布尔值的 `fudge factor`；
---                 `Item = token`（`intentional underspecification`）隐去物理行组/页偏移以防 `implementation bias`，类型 `inv`
---                 则将 QuickCheck 随机采样严格收敛在因果合法的历史空间内。
+-- [What]          定义抽象数据项 `Item = token`、单笔事务的读写足迹 `Footprint`（起始快照号 `start` + 读集合 `reads` + 写集合 `writes`），
+--                 以及提交历史映射 `History`（`dom h` 取映射里所有提交号，反引号引用别的模块里的类型，`inv` 要求每笔事务的起始快照 `<=` 提交号）。
+-- [Where]         源码位置：DuckDB 事务时间戳与 Undo 缓冲区记录（`src/transaction/{duck_transaction,undo_buffer}.cpp`、
+--                 `src/storage/table/row_version_manager.cpp`）。设计文件：`theory/commit_admission@{snapshot,serializable}.vdmsl`。
+-- [Why - 源码本身] DuckDB 每笔事务启动时固定一个快照号并记录碰过的数据项；因为提交号只会越来越大，事务的起始快照绝不可能比提交号还晚。
+-- [Why - 形式化]   把多个模块共用的规则抽到无状态文件里，避免调用方只传一个真假开关糊弄过去；`Item = token` 故意不写死行号或页结构，
+--                 只关心是不是同一项数据，而 `inv` 会让随机测试工具只生成因果合理的历史样本。
 types
   Item = token;
   Footprint ::
@@ -262,26 +257,23 @@ types
   History = map version_visibility`CommitPos to Footprint
   inv h == forall p in set dom h & h(p).start <= p;
 
--- [What]          全称量词谓词（`forall p, q in set dom h`）：断言任意两笔并发重叠事务（`overlaps(h, p, q)`）的写集交集
---                 （`inter`）必须为空集（`{}`）。
+-- [What]          要求历史中任意两笔时间重叠的已提交事务（`overlaps(h, p, q)`），它们的写集合不能有交集（`inter` 是交集，`{}` 是空集）。
 -- [Where]         源码位置：DuckDB 行版本写写冲突检测（`src/storage/table/row_version_manager.cpp`、`src/transaction/commit_state.cpp`）。
---                 SSoT 位置：`theory/commit_admission@*.vdmsl`（`REQ-8`）。
--- [Why - 源码本身] DuckDB 中并发更新或删除同一行（无论修改哪几列）均须判定冲突（`REQ-7`、`REQ-8`），防止后提交事务静默覆盖先提交版本。
--- [Why - 形式化]   直接在有限数学集合上声明 `writes inter writes = {}`，不写行锁、CAS 或版本链遍历顺序，只锁定外部可观察安全性而不规定实现。
+--                 设计文件：`theory/commit_admission@*.vdmsl`（`REQ-8`）。
+-- [Why - 源码本身] DuckDB 里并发更新或删除同一行（不管改的是哪几列）都必须判冲突（`REQ-7`、`REQ-8`），防止后提交的事务悄悄覆盖先提交的数据。
+-- [Why - 形式化]   直接用集合交集为空写出外部要守住的结果，不规定底层究竟是用锁、版本链还是乐观重试来检测冲突。
 noLostUpdate(h) ==
   forall p, q in set dom h &
     overlaps(h, p, q) => h(p).writes inter h(q).writes = {};
 
--- [What]          将 `allowed(h)` 及其全函数代数定律（`+> bool` + `post RESULT`）拆为并列 `@<precisification>` 变体文件：
---                 `@snapshot` 仅要求 `noLostUpdate(h)` 并验证 `law_disjointWritersAllowed`；`@serializable` 额外合取
---                 `hasSerialOrder(h)` 并验证 `law_crossedReadsRejected`（交叉读写环必被拒绝）。
--- [Where]         源码位置：DuckDB MVCC 提交准入实现（`src/transaction/duck_transaction_manager.cpp`）对比需求原文 `REQ-18`
---                 （`"ACID transaction management with MVCC"`）。SSoT 位置：`theory/commit_admission@{snapshot,serializable}.vdmsl`。
--- [Why - 源码本身] DuckDB 内核采用快照隔离（不给只读分析扫描加读集冲突锁，故允许写偏序），而自然语言需求写 `"ACID"` 时并未明确
---                 产品契约究竟承诺快照隔离还是严格可串行化。
--- [Why - 形式化]   在成本最低的 `theory` 层将未决 `vagueness` 建为 `@<precisification>` 变体族（`supervaluation`）——既不擅自猜成
---                 `determined`，也不错压成 `underspecified`；`law_*` + `post RESULT` 让 QuickCheck 自动生成 `PO` 抽样证伪，
---                 并支持 `ssot eval --prec` 在 `< 1 ms` 内输出供用户拍板的区分实例。
+-- [What]          把 `allowed(h)` 和配套自检规则（`+> bool` 配 `post RESULT` 表示对所有合法输入都必须返回 true）拆成两份并列文件：
+--                 `@snapshot` 只禁丢失更新（`law_disjointWritersAllowed`），`@serializable` 还要求能排成等价串行顺序（`law_crossedReadsRejected` 拒绝写偏序）。
+-- [Where]         源码位置：DuckDB 提交准入实现（`src/transaction/duck_transaction_manager.cpp`）对比需求 `REQ-18`（`"ACID transaction management with MVCC"`）。
+--                 设计文件：`theory/commit_admission@{snapshot,serializable}.vdmsl`。
+-- [Why - 源码本身] DuckDB 为了让分析型扫描跑得快采用快照隔离（不给读集加锁，所以写偏序能通过），但需求原文只写了 `"ACID"`，
+--                 并没有定死到底承诺快照隔离还是严格可串行化。
+-- [Why - 形式化]   不替人私自二选一，而是把两种理解并排写成两份可运行规则放在最轻的共享规则层；工具会自动拿大量随机历史去尝试证伪每条规则，
+--                 人也可以在不到 1 毫秒内用 `ssot eval` 拿同一条历史对比两者的返回值再拍板。
 -- 候选方案 A：commit_admission@snapshot.vdmsl
 allowed(h) == noLostUpdate(h);
 
@@ -307,15 +299,14 @@ post RESULT;
 在 [`duckdb.engine.transactions.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/contract/duckdb.engine.transactions.vdmsl) 中，事务管理器导入 `version_visibility` 与 `commit_admission`，对行键格式与具体冲突检测机制保持 `opaque`（`Item = token`），用 `ext rd`/`ext wr` 锁定 `frame condition`，并在 `admit` 的 `post` 中用 `or` 保留提前拒绝的 `nondeterministic` 空间，不把特定调度实现写死进契约：
 
 ```vdm
--- [What]          声明符号枚举 `quote literal` 类型（`<Refused>`、`<Running> | <Stopped>`）与持久化 `module state` `Ledger`，
---                 通过 `inv` 锁定“活跃快照不超过持久化水位线 `durableBefore`”与 `commit_admission`allowed(history)`，并用 `init`
---                 定义初始态（`{|->}` 为空映射字面量）。
+-- [What]          定义具名状态值（`<Refused>`、`<Running> | <Stopped>`）和模块持久状态 `Ledger`，`inv` 要求活跃事务的快照上限
+--                 不超过已持久化水位线 `durableBefore`，且 `history` 始终满足隔离规则 `allowed(h)`；`{|->}` 表示初始空映射。
 -- [Where]         源码位置：`repos/duckdb/src/transaction/{duck_transaction_manager,wal_write_state}.cpp` 中的 `DuckTransactionManager`。
---                 SSoT 位置：`contract/duckdb.engine.transactions.vdmsl`（1:1 绑定 C4 `#contract` 叶子 `duckdb.engine.transactions`；`REQ-3`、`REQ-4`、`REQ-18`）。
--- [Why - 源码本身] DuckDB 事务管理器集中维护活跃事务起始水位、已提交历史与 WAL 落盘边界（`durableBefore`），并在发生无法回滚的
---                 致命故障时切入停服状态（`<Stopped>`，兑现 `REQ-10`）。
--- [Why - 形式化]   用 `<Tag>` 联合类型取代魔术状态码（通过 `spec.illegal-states` 门禁）；`Ledger` 每个字段均有外部可观察操作
---                 （满足 `bias-free`），且把 `commit_admission`allowed(h)` 写入 `state inv` 后，所有写操作前后都会被强制校验隔离性。
+--                 设计文件：`contract/duckdb.engine.transactions.vdmsl`（`REQ-3`、`REQ-4`、`REQ-18`）。
+-- [Why - 源码本身] DuckDB 事务管理器集中维护活跃事务的快照边界、已提交历史和 WAL 落盘水位线（`durableBefore`），遇到无法回滚的
+--                 严重故障时会停服（`<Stopped>`，兑现 `REQ-10`）。
+-- [Why - 形式化]   用具名枚举代替魔法数字，从类型上杜绝非法状态组合；`Ledger` 里的每个字段都会影响外部可观测结果，没有多余的内部状态；
+--                 把 `allowed(h)` 放进状态不变量里，就能保证之后无论调哪个写操作，都必须守住当前选中的隔离规则。
 types
   Refused = <Refused>;
   Availability = <Running> | <Stopped>;
@@ -331,13 +322,13 @@ init s == s = mk_Ledger(<Running>, 1, {|->}, {|->})
 end
 
 operations
-  -- [What]          隐式操作 `begin(w)`：用 `ext rd` / `ext wr` 声明读写帧条件，在 `pre` 满足时于 `post` 中将 `{w |-> durableBefore}`
-  --                 并入调用前旧态 `running~`（尾部 `~` 指代前态，`munion` 为映射并集）。
+  -- [What]          `begin(w)` 只读 `availability` 和 `durableBefore`（`ext rd`）、只改 `running`（`ext wr`）；要求引擎正在运行且
+  --                 `w` 尚未开事务（`pre`），调用后在旧映射 `running~` 里加上 `{w |-> durableBefore}`（`~` 指调用前的值，`munion` 是合并映射）。
   -- [Where]         源码位置：`DuckTransactionManager::StartTransaction`（`src/transaction/duck_transaction_manager.cpp`）。
-  --                 SSoT 位置：`contract/duckdb.engine.transactions.vdmsl`（`REQ-3`、`REQ-4`）。
-  -- [Why - 源码本身] DuckDB 新开启的快照必须截断在已刷盘持久化水位线处，确保并发读者绝不会读到尚未落盘的提交（`REQ-4`、`REQ-9`）。
-  -- [Why - 形式化]   隐式 `pre`/`post` 彻底规避 `:=` 赋值与循环（`contract.body` 硬拒绝过程式代码），而 `ext rd` / `ext wr`
-  --                 静态锁死 `history` 与 `durableBefore` 绝不可被 `begin` 篡改（Quint 回放阶段由 `replay.frame` 逐步强校验）。
+  --                 设计文件：`contract/duckdb.engine.transactions.vdmsl`（`REQ-3`、`REQ-4`）。
+  -- [Why - 源码本身] DuckDB 新开的事务快照必须卡在已刷盘的持久化水位线处，确保读者永远不会看到还没落盘的提交（`REQ-4`、`REQ-9`）。
+  -- [Why - 形式化]   只写调用前后的状态关系（不写循环和赋值语句），把具体实现留给代码；`ext rd`/`ext wr` 明确限定这次调用绝不能改
+  --                 `history` 和 `durableBefore`，后续回放时工具会自动核对其他字段分毫未动。
   -- REQ-3, REQ-4
   begin(w : version_visibility`Writer) r : version_visibility`Reader
   ext rd availability, durableBefore
@@ -346,14 +337,14 @@ operations
   post r = mk_version_visibility`Reader(w, durableBefore) and
        running = running~ munion {w |-> durableBefore};
 
-  -- [What]          隐式操作 `admit(...)`：用定义域剔除符 `<-:` 将 `w` 移出活跃表 `running~`，并通过逻辑析取 `or` 允许返回
-  --                 `<Refused>`（保持 `history = history~`）或分配严格递增且 `>= durableBefore` 的提交位写入 `history`。
+  -- [What]          `admit(...)` 把 `w` 从 `running~` 里移除（`<-:` 表示按键删除），再用 `or` 允许两种合法结果：要么返回 `<Refused>`
+  --                 且 `history` 保持原样，要么分配一个递增的新提交号 `r >= durableBefore` 并把读写足迹记入 `history`。
   -- [Where]         源码位置：`DuckTransactionManager::CommitTransaction`（`src/transaction/{duck_transaction_manager,commit_state}.cpp`）。
-  --                 SSoT 位置：`contract/duckdb.engine.transactions.vdmsl`（`REQ-8`、`REQ-18`）。
-  -- [Why - 源码本身] 除隔离冲突外，DuckDB 提交路径还可能因目录/索引争用、提交期唯一键冲突（`REQ-20`）或存储写失败而中止事务，
-  --                 且任何拒绝都不得污染既有已提交历史。
-  -- [Why - 形式化]   用关系型 `or` 刻画 `nondeterministic` 提前拒绝自由，不把内部锁争用或重试策略硬编码进规格（防 `implementation bias`）；
-  --                 同时 `state Ledger` 的 `inv` 会自动封死一切破坏 `commit_admission`allowed(history)` 的准入分支（两者皆合法时由 QuickCheck 报 `spec.loose`）。
+  --                 设计文件：`contract/duckdb.engine.transactions.vdmsl`（`REQ-8`、`REQ-18`）。
+  -- [Why - 源码本身] 除了隔离冲突之外，DuckDB 提交时还可能因为目录/索引争用、提交期唯一键冲突（`REQ-20`）或磁盘报错而中止事务，
+  --                 而且任何中止都不能改坏已提交的历史。
+  -- [Why - 形式化]   用 `or` 故意允许实现提前拒绝，不用把锁争用或重试逻辑写死进规格；与此同时，`Ledger` 的状态不变量会自动封死
+  --                 任何违反隔离规则的提交分支，非法提交根本无法走通放行分支。
   -- REQ-8, REQ-18
   admit(w : version_visibility`Writer, readItems : set of commit_admission`Item,
         writtenItems : set of commit_admission`Item) r : version_visibility`CommitPos | Refused
@@ -373,15 +364,15 @@ operations
 在 [`checkpoint_recovery.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/behavior/checkpoint_recovery.qnt) 中，跨崩溃持久化的 `contract state variable`（`File::initial`、`Wal::initial`）与崩溃即清空的进程内 `causal token` 集合（`serving`、`toPublish`、`toRetire`、`rootFound`）以及递增 `epoch` 的 `crash` `environment actor` 正交组合——同时验证检查点发布前崩溃、发布后切日志前崩溃、乃至上次崩溃恢复合并途中再次崩溃（`witnessLeftoverAfterSecondCrash`）下已确认提交绝不丢失且绝不重复生效：
 
 ```quint
-// [What]          声明 `@title`、`@hazard`、`@contracts` 头部指令，并从只读产物 `../.gen/contract` 导入自动生成的契约状态类型、
-//                 `<Alias>::initial` 初始态、纯函数与 `Call` 调用标签联合类型。
+// [What]          头部三行声明流程名称、要检验的具体崩溃问题和涉及的两个契约（`duckdb_databaseFile`、`duckdb_wal`），
+//                 下面从自动生成的 `../.gen/contract` 导入对应的状态类型、纯辅助函数和调用类型。
 // [Where]         源码位置：`CheckpointManager`（`src/storage/checkpoint_manager.cpp`）、`SingleFileBlockManager`
-//                 （`single_file_block_manager.cpp`）与 `WriteAheadLog` / `WALReplay`（`wal_replay.cpp`、`storage_manager.cpp`）的跨模块交界处。
-//                 SSoT 位置：`behavior/checkpoint_recovery.qnt` + `.gen/contract.qnt`（`REQ-14`）。
-// [Why - 源码本身] `checkpoint_manager` <-> `storage_manager` / `wal_replay` 是 DuckDB 历史修复最密集的协同热点簇：检查点运行期间新确认的
-//                 提交横跨双段 WAL 与主文件根头部原子切换，任一子步骤掉电崩溃都曾引发丢提交或重复重放风险。
-// [Why - 形式化]   每个 `behavior module` 严格聚焦单一跨边界 `falsifiable hazard`（不做全系统大状态机），并单向只读导入
-//                 `.gen/contract.qnt`（`top-down DAG`），从根源上杜绝 Quint 手抄副本与 VDM 契约类型漂移。
+//                 （`single_file_block_manager.cpp`）与 `WriteAheadLog` / `WALReplay`（`wal_replay.cpp`、`storage_manager.cpp`）的交界处。
+//                 设计文件：`behavior/checkpoint_recovery.qnt` + `.gen/contract.qnt`（`REQ-14`）。
+// [Why - 源码本身] `checkpoint_manager` <-> `storage_manager` / `wal_replay` 是 DuckDB 历史修 bug 最密集的区域：检查点运行期间新确认的
+//                 提交跨越两段 WAL 和主文件头部切换，任意一步断电崩溃都可能丢数据或重复重放。
+// [Why - 形式化]   每个行为文件只盯一个具体的跨模块并发或崩溃问题（不画全系统状态机），并直接导入自动生成的只读类型，
+//                 确保 Quint 里的定义永远不会和 VDM 契约脱节。
 // @title: Checkpoint & Crash Recovery
 // @hazard: A commit confirmed while a checkpoint runs is lost or replayed twice after a crash at any point of publishing, retiring or merging the log (REQ-14).
 // @contracts: duckdb_databaseFile, duckdb_wal
@@ -391,15 +382,14 @@ module checkpoint_recovery {
   import duckdb_databaseFile as File from "../.gen/contract"
   import duckdb_wal as Wal from "../.gen/contract"
 
-  // [What]          `orthogonal state decomposition`（正交状态分解）：拆分为持久化契约状态（`file`、`log`）、外部客户端已观察集合
-  //                 （`issued`、`confirmed`）、崩溃即清空的进程内 `causal token` 集合（`serving`、`toPublish`、`toRetire`、`rootFound`）、
-  //                 重启代次 `epoch` 与当前调用记录 `lastCall`。
-  // [Where]         源码位置：磁盘数据库根头与 `.wal` 文件（`file`、`log`）对比客户端成功回执（`confirmed`）对比进程内存中的
-  //                 `StorageManager` / `CheckpointManager` 局部状态（`serving`..`rootFound`）。SSoT 位置：`behavior/checkpoint_recovery.qnt`。
-  // [Why - 源码本身] 操作系统崩溃或断电会瞬间抹除 C++ 进程内存中的检查点/恢复进度，但已落盘的数据块、已刷盘的 WAL 段以及已返回给
-  //                 调用方的成功确认在崩溃后依然存在。
-  // [Why - 形式化]   按真实生命周期正交拆状态可避免全局阶段枚举笛卡尔积爆炸；`behavior.call` 强制 `file` 与 `log` 仅在各自 `Call`
-  //                 步骤变动（其余步保持 `stuttering invariance`），进程内顺序交接则由 `causal token` 集合驱动而不引入伪造程序计数器。
+  // [What]          按生命周期把状态拆成三组：落盘持久状态（`file`、`log`）、已经发出去的客户端回执（`issued`、`confirmed`）、
+  //                 崩溃就会丢失的内存进度（`serving`、`toPublish`、`toRetire`、`rootFound`），外加重启计数 `epoch` 和当前调用 `lastCall`。
+  // [Where]         源码位置：磁盘主文件头与 `.wal`（`file`、`log`）对比客户端确认记录（`confirmed`）对比内存里的
+  //                 `StorageManager` / `CheckpointManager` 运行进度（`serving`..`rootFound`）。设计文件：`behavior/checkpoint_recovery.qnt`。
+  // [Why - 源码本身] 断电或进程崩溃会瞬间清空 C++ 内存里的检查点和恢复进度，但磁盘块、已经 fsync 落盘的 WAL 段以及已经回复给
+  //                 调用方的成功确认都还在。
+  // [Why - 形式化]   按生命周期拆开变量能避免把所有阶段混成一个组合爆炸的大枚举；磁盘状态（`file`、`log`）只允许在调用对应契约的
+  //                 步骤里修改，进程内步骤顺序则用几个小集合交接，不必画庞大的全局状态转移表。
   var file: File::File
   var log: Wal::Log
   var issued: Set[int]
@@ -411,14 +401,14 @@ module checkpoint_recovery {
   var epoch: int
   var lastCall: Call
   …
-  // [What]          合取转移 `all { ... }`：选取未刷盘日志前 `0..survivors` 条前缀落盘，令 `epoch' = epoch + 1`，将全部进程内存集合
-  //                 清空为 `Set()`，保留 `confirmed`/`issued`，并发出契约调用 `duckdb_wal(Wal::crashLog)`。
-  // [Where]         源码位置：DuckDB `.wal` 流在 `fsync` 前遭遇非正常终止与 OS 页缓存部分刷盘（`src/storage/write_ahead_log.cpp`、
-  //                 `wal_replay.cpp`）。SSoT 位置：`checkpoint_recovery.qnt` -> 回放核验至 `contract/duckdb.wal.vdmsl`。
-  // [Why - 源码本身] `forceLog`（`fsync`）之前驻留在 OS 缓冲区的未刷盘日志在崩溃时可能仅任意前导前缀幸存落盘，而已刷盘的 `kept`
-  //                 日志段与已发布的主文件根头则完整留存（`REQ-5`、`REQ-6`）。
-  // [Why - 形式化]   将进程崩溃建模为独立的 `environment actor`，把 WAL 前缀幸存语义委托给 `Wal::crashLog` 契约调用——第 4 阶段回放时
-  //                 直接在原样 VDMJ 中对照 `duckdb.wal.vdmsl` 的关系型 `post` 与 `frame condition` 逐步校验。
+  // [What]          Quint 的 `all { ... }` 表示所有条件和下一拍更新（`x' = ...`）同时成立：未刷盘日志里随机有前 `0..survivors` 条
+  //                 幸存落盘，重启代数 `epoch` 加 1，内存进度全部清零为 `Set()`，并触发契约调用 `Wal::crashLog`。
+  // [Where]         源码位置：DuckDB `.wal` 在 `fsync` 前遭遇非正常退出与操作系统页缓存部分刷盘（`src/storage/write_ahead_log.cpp`、
+  //                 `wal_replay.cpp`）。设计文件：`checkpoint_recovery.qnt` -> 回放核对 `contract/duckdb.wal.vdmsl`。
+  // [Why - 源码本身] `fsync` 之前留在操作系统缓冲区里的日志在崩溃时可能只有前面一部分真正写进磁盘，而已经刷盘的 `kept` 日志段和
+  //                 已发布的根头则完好无损（`REQ-5`、`REQ-6`）。
+  // [Why - 形式化]   把崩溃写成一个随时可能发生的外部故障动作，让模拟器在任意步骤之间插播崩溃；具体哪些日志条幸存交给 `Wal::crashLog`
+  //                 契约，回放器随后会拿原版 `duckdb.wal.vdmsl` 逐条核对。
   action crash(survivors: int): bool = all {
     survivors <= log.unforced.length(),
     epoch' = epoch + 1,
@@ -427,13 +417,13 @@ module checkpoint_recovery {
     commit(duckdb_wal(Wal::crashLog), survivors),
   }
 
-  // [What]          将 `step` 中的全部动作划分至 4 个 `participant_*` 角色泳道，并将 3 个进程内角色（`committer`、`checkpointer`、
-  //                 `recovery`）绑定到同一 `epoch`（外部故障环境 `crashEnv` 不绑定 `epoch`）。
-  // [Where]         源码位置：`src/storage/` 中的写事务线程、检查点推进器、启动恢复流程与外部 OS 崩溃边界。
-  //                 SSoT 位置：`behavior/checkpoint_recovery.qnt`（同时服务 `behavior.participant`、`behavior.dead-action` 与 `ssot serve`）。
-  // [Why - 源码本身] 提交写入、检查点发布与启动恢复同属一个 DuckDB 引擎进程内的职责角色，进程一旦崩溃三者同生共死并一同进入下一代运行。
-  // [Why - 形式化]   `participant_*` 配合 `behavior.dead-action` 强制达成 `zero dead-action closure`（严禁悬空死动作），`epoch_*`
-  //                 则直接驱动 `ssot serve` 回放页自动绘制跨泳道崩溃重启断层带（`第 0 次运行 -> 第 1 次运行`）与旧运行过期标记。
+  // [What]          把所有动作分进 4 个泳道角色（`committer`、`checkpointer`、`recovery`、`crashEnv`），并给 3 个进程内角色绑上
+  //                 重启计数 `epoch`（外部崩溃环境本身不重启，所以不绑）。
+  // [Where]         源码位置：`src/storage/` 中的写事务线程、检查点推进、启动恢复流程与外部崩溃边界。
+  //                 设计文件：`behavior/checkpoint_recovery.qnt`。
+  // [Why - 源码本身] 提交、做检查点和启动恢复都跑在同一个数据库引擎进程里，进程一崩它们一起清零并进入下一次运行。
+  // [Why - 形式化]   按角色分组后，检查器会确认每个动作在模拟中都真的能被走到（抓出永远触发不了的死分支）；绑上 `epoch` 后，
+  //                 工作台就能自动画出跨泳道的崩溃重启分割带（`第 0 次运行 -> 第 1 次运行`）。
   pure val participant_committer = Set("writeCommit", "confirmCommits")
   pure val participant_checkpointer = Set("startCheckpoint", "publishCheckpoint", "finishCheckpoint")
   pure val participant_recovery = Set("inspectRoot", "recoverPublished", "recoverUnpublished", "removeLeftover", "serveAgain")
@@ -442,14 +432,14 @@ module checkpoint_recovery {
   val epoch_recovery = epoch
   pure val participant_crashEnv = Set("crash")
 
-  // [What]          `val safety` 在每一步断言磁盘文件可重开、所有 `confirmed` 提交零丢失且主文件与重放集交集为空（零重复应用）；
-  //                 `val witnessLeftoverAfterSecondCrash` 要求定向搜索真实命中“恢复合并后遭遇第二次崩溃（`epoch > 1`）”的状态。
+  // [What]          `safety` 每一步都检查磁盘文件可重新打开、已确认提交一条不丢、且主文件与重放日志没有重复项（交集为空）；
+  //                 `witnessLeftoverAfterSecondCrash` 则是必须走到的目标场景：恢复合并两段日志后还没清理完又崩了一次（`epoch > 1`）。
   // [Where]         源码位置：DuckDB 双段 WAL 合并重放与残留清理（`src/storage/{wal_replay,storage_manager}.cpp`）。
-  //                 SSoT 位置：`behavior/checkpoint_recovery.qnt`（`REQ-14`）。
-  // [Why - 源码本身] 若上次被中断的检查点在重启合并两段 WAL 之后、清理第二段残留 WAL 之前再次崩溃，第三次启动时既不能报损坏拒开，
-  //                 也不能把已并入的提交再重放一遍。
-  // [Why - 形式化]   将全轨迹检验的 `val safety` 与 1,000 条轨迹定向搜索的 `val witness*` 配对，证明“恢复途中二次崩溃”交错路径确实可达
-  //                 且安然无恙，彻底排除因守卫写得过严导致性质空洞通过（`vacuous pass`）。
+  //                 设计文件：`behavior/checkpoint_recovery.qnt`（`REQ-14`）。
+  // [Why - 源码本身] 如果上次中断的检查点在恢复合并两段 WAL 后、删掉多余第二段日志前又崩了一次，第三次启动时既不能报错打不开，
+  //                 也不能把已经并进去的提交再重放一遍。
+  // [Why - 形式化]   一边每步检查 `safety` 底线，一边强制模拟器必须真实走到“恢复途中再次崩溃”的场景，证明安全检查不是因为条件
+  //                 写得太死、根本没触发过二次崩溃才侥幸通过。
   val alwaysReopenable = Lineage::replayPlan(file.generation, log.kept) != Lineage::ReplayPlan_Refuse
   val replayed = if (alwaysReopenable) elems(Lineage::replayRun(file.generation, log.kept)) else Set()
   val safety =
@@ -465,14 +455,14 @@ module checkpoint_recovery {
 当契约决策函数属于构建期固定的 `implementation-defined` 自由时，[`duckdb-10g-trace/behavior/lake_commit.qnt`](benchmark/program/datasets/duckdb-10g-trace/behavior/lake_commit.qnt) 直接声明 `var decideGraph: Commit::FnGraph_decide`，在 `init` 选定一张整条轨迹恒定的 `finite function graph`，并在回放阶段由 VDMJ 对表中每组 `(参数, 结果)` 逐项核验 VDM `pre`/`post`（违者报 `replay.fn-graph`）：
 
 ```quint
-// [What]          声明 `ssot gen` 生成的有限函数图变量 `decideGraph: Commit::FnGraph_decide`，在 `init` 中经 `nondet` 一次选定
-//                 `cautious` 构造完整的 `(本事务变更, 并发他人变更) -> Commit::Decision` 映射表，并在后续所有 `step` 中保持恒定。
-// [Where]         源码位置：DuckLake 乐观目录提交冲突分类器（`repos/ducklake/src/storage/ducklake_transaction.cpp` <->
-//                 `ducklake_metadata_manager.cpp`）。SSoT 位置：`duckdb-10g-trace/behavior/lake_commit.qnt` <-> `duckdb.engine.lakeCommit.vdmsl`。
-// [Why - 源码本身] 并发 DuckLake 写者遇到真冲突（如双端重命名同名表或删除已被合并压缩的文件）必须中止，正交追加可重基放行，而中间灰色重叠区
-//                 在任一编译好的 DuckLake 引擎版本内部遵循同一套固定的确定性策略，不会在运行中途随机反悔。
-// [Why - 形式化]   VDM 中的隐式函数 `decide` 属于构建期固定的 `implementation-defined`（而非每步掷硬币的 `nondeterministic`）；在 `init`
-//                 固定整张 `FnGraph_decide` 可在 Quint 中同时覆盖保守与积极两类确定性实现，并由第 4 阶段 VDMJ 回放逐格核验 `post_decide`（`replay.fn-graph`）。
+// [What]          在启动步骤（`init`）里挑定一次 `cautious`（保守还是宽松），据此生成整张策略查询表 `decideGraph`
+//                 （把每种`(我的改动, 别人的并发改动)`映射到 `Abort` 或 `Proceed`），并在整条轨迹里保持不变。
+// [Where]         源码位置：DuckLake 乐观目录提交冲突判断（`repos/ducklake/src/storage/ducklake_transaction.cpp` <->
+//                 `ducklake_metadata_manager.cpp`）。设计文件：`duckdb-10g-trace/behavior/lake_commit.qnt` <-> `duckdb.engine.lakeCommit.vdmsl`。
+// [Why - 源码本身] 并发写 DuckLake 时，真冲突（比如两个事务把不同表重命名成同一个名字，或删除已被压缩掉的文件）必须中止，互不干扰的
+//                 追加可以重基重试；中间灰色地带的取舍由编译出来的引擎版本固定决定，不会运行到一半对同样输入改主意。
+// [Why - 形式化]   因为 VDM 契约故意把灰色地带留给实现者自行决定，所以在 `init` 里一次选定一张查询表并保持不变，就能把保守和宽松
+//                 两种合法实现都测到，同时回放器会逐格核对表里每个 `(输入, 决定)` 是否都符合 VDM 里的 `decide` 契约。
 var decideGraph: Commit::FnGraph_decide
 
 action init = all {

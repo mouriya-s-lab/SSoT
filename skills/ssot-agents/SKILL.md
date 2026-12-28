@@ -46,7 +46,7 @@ What `AGT-1` shows takes precedence over this table.
 
 | Harness | Definition | Fresh-context dispatch | Watch for |
 |---|---|---|---|
-| omp | `.omp/agents/*.md` (project) or `~/.omp/agent/agents/*.md` (user): `name`, `description`, `tools`, `model`; list models with `omp models` | `task` with the agent name; never `fork_task` | Some setups replace `task` with an orchestrator tool: name the exact agent in its brief and forbid a model override |
+| omp | `.omp/agents/*.md` (project) or `~/.omp/agent/agents/*.md` (user): `name`, `description`, `tools`, `model`; list models with `omp models` | `task` with the agent name; never `fork_task`. IF only `subagent_swarm` is offered, THEN brief its orchestrator to dispatch that agent name with `task`, pass no model, and not answer itself | Extension tools ignore `tools` and are injected as well |
 | Claude Code | `.claude/agents/*.md` or `~/.claude/agents/*.md`: `name` without `:`, `description`, `tools`, `model` | `Agent` with `subagent_type`; never pass `model`, which overrides the file | With `Bash` granted, macOS, Linux, and WSL withhold `Grep`/`Glob`: allow `grep`/`find`. `omitClaudeMd: true` skips project rules |
 | Codex | `.codex/agents/*.toml` or `~/.codex/agents/*.toml`: `name`, `description`, `developer_instructions`, `model`; list models with `codex debug models` | `spawn_agent` with `agent_type` and `fork_turns: "none"` | Load the tool with `tool_search` when it is not listed. Roles inherit the parent's permissions |
 | Antigravity | No file: custom agent files accept only coarse model tiers. Put the instructions in the worker's brief | `swarm{action:"add"}` with an explicit `model`; never pass `fork`; list models with `swarm{action:"models"}` | Briefs and posts are visible to all workers |
@@ -55,5 +55,5 @@ What `AGT-1` shows takes precedence over this table.
 
 1. Dispatch every newly built role once without real material: have it return the first sentence of its instructions, its tool names, and any main-session content it can see.
 2. Read the harness's status or transcript for the agent name and model that actually ran. A definition file or the role's own statement does not prove its model.
-3. IF the name, model, instructions, tools, or isolation is wrong, THEN fix the build and repeat step 1. Never pass real material before all five are right.
+3. IF the name, model, instructions, tools, or isolation is wrong, THEN fix the build and repeat step 1. Never pass real material before all five are right. A tool the harness injects and you cannot remove is not wrong once the instructions forbid its use.
 4. Pass only the `ORCH-5` input. Use a new subagent for every slice and every re-review.

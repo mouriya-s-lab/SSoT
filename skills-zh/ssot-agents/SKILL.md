@@ -46,7 +46,7 @@ hide: true
 
 | Harness | 定义 | 全新上下文派发 | 注意 |
 |---|---|---|---|
-| omp | `.omp/agents/*.md`（项目）或 `~/.omp/agent/agents/*.md`（用户）：`name`、`description`、`tools`、`model`；模型用 `omp models` 列出 | 用 `task` 指定代理名；严禁 `fork_task` | 有的定制以编排工具取代 `task`：在其任务说明中写明确切的代理名，并禁止覆盖模型 |
+| omp | `.omp/agents/*.md`（项目）或 `~/.omp/agent/agents/*.md`（用户）：`name`、`description`、`tools`、`model`；模型用 `omp models` 列出 | 用 `task` 指定代理名；严禁 `fork_task`。只有 `subagent_swarm` 时，在任务说明中要求编排器用 `task` 派发该代理名，不传模型，不自己作答 | 扩展工具不受 `tools` 限制，会一并注入 |
 | Claude Code | `.claude/agents/*.md` 或 `~/.claude/agents/*.md`：不含 `:` 的 `name`、`description`、`tools`、`model` | `Agent` 加 `subagent_type`；严禁传 `model`，它会覆盖文件中的值 | 授予 `Bash` 后，macOS、Linux 与 WSL 不提供 `Grep`/`Glob`，须允许 `grep`/`find`；`omitClaudeMd: true` 跳过项目规则 |
 | Codex | `.codex/agents/*.toml` 或 `~/.codex/agents/*.toml`：`name`、`description`、`developer_instructions`、`model`；模型用 `codex debug models` 列出 | `spawn_agent` 加 `agent_type` 与 `fork_turns: "none"` | 未列出该工具时先用 `tool_search` 载入；角色沿用父会话的权限 |
 | Antigravity | 不用文件：自定义代理文件只接受粗略的模型档位。把角色说明写进 worker 的任务说明 | `swarm{action:"add"}` 并写明 `model`；严禁传 `fork`；模型用 `swarm{action:"models"}` 列出 | 任务说明与帖子对全部 worker 可见 |
@@ -55,5 +55,5 @@ hide: true
 
 1. 每个新建的角色先试派发一次，不附真实材料：让它返回角色说明的第一句、自己的工具名，以及它能看到的主会话内容。
 2. 从 harness 的状态或执行记录读出实际运行的代理名与模型。定义文件或角色自述都不能证明其模型。
-3. 代理名、模型、说明、工具、隔离任一项不符时，修正构建并重做第 1 步。五项全部相符之前，严禁交付真实材料。
+3. 代理名、模型、说明、工具、隔离任一项不符时，修正构建并重做第 1 步。五项全部相符之前，严禁交付真实材料。harness 注入且无法去除的工具，已在说明中禁用的，不算不符。
 4. 只传 `ORCH-5` 列出的输入。每个切片与每次复审都用新的子代理。

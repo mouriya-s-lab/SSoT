@@ -8,7 +8,7 @@
 
 | 能力域 | SSoT 提供的功能 |
 |---|---|
-| **零运行时依赖的原生工具链与双语 Skill** | 一条零参数命令自动按系统 locale 安装全部 19 份纯 Markdown skill（中文环境安装 [`skills-zh/`](skills-zh/)，其他环境安装 [`skills/`](skills/)），并下载预编译 `ssot`（内置 LikeC4 与 Quint）、原生 `ssot-vdm`（VDMJ + QuickCheck）、原生 Rust 渲染程序 `ssot-native`（ELK 布局、正交布线、PNG/SVG 场景渲染）与 Quint Rust 求值器；运行时无需 Bun、Node 或 Java |
+| **零运行时依赖的原生工具链与双语 Skill** | 一条零参数命令自动按系统 locale 安装全部 20 份纯 Markdown skill（中文环境安装 [`skills-zh/`](skills-zh/)，其他环境安装 [`skills/`](skills/)），并下载预编译 `ssot`（内置 LikeC4 与 Quint）、原生 `ssot-vdm`（VDMJ + QuickCheck）、原生 Rust 渲染程序 `ssot-native`（ELK 布局、正交布线、PNG/SVG 场景渲染）与 Quint Rust 求值器；运行时无需 Bun、Node 或 Java |
 | **入站 Git 热点溯源与存量概念提纯** | `ssot hotspots` 跨合并重命名与部分克隆统计高频改动文件、模块、协同改动对、修复提交权重及关联 GitHub issue/PR；隔离子代理 `ssot:hotspot` + `ssot:reader` 执行 `dual-signal triage` 与 5 项 `abstraction & de-biasing checks`，折叠约 95% 外围噪声、拦截表字段/锁机制泄漏，并将 `candidate legacy invariant` 升级交由用户裁决 |
 | **分层 C4 结构建模与部署信任边界** | 严格五类 C4 元素（`actor`、`system`、`container`、`store`、`component`）、`metadata group` 同层分组、`#external` 宿主系统内嵌本方 `#owned` 插件的受控展开、`#untrusted` 与自定义部署信任分区、超 30 条关系的多主题分视图拆分、面向底层机制与编译器的 `mechanism-boundary mode`（支持 `metadata codeRef` 源码锚点）、极速 Rust PNG 导出（`ssot render`）以及纯看图盲审（`diagram-only review`） |
 | **VDM-SL 跨模块值代数与模块边界契约** | 无状态跨模块 `theory module`（`types` + `inv`、纯函数、QuickCheck 检验的 `law_*` 代数定律）与 1:1 绑定叶子 `#contract` 的 `contract module`（`module state`、`ext rd`/`ext wr` `frame condition`、隐式 `pre`/`post`），原生支持 `intentional underspecification`（`token`、`opaque type`、`is not yet specified`）、静态非法状态组合与并列映射门禁（`spec.illegal-states`、`spec.split-record`、`spec.arity`）、QuickCheck `PO` 与 `spec.loose` 多解搜索，以及亚毫秒级 `ssot eval --bind` 反例与边界求值 |
@@ -31,7 +31,7 @@ npx github:mouriya-s-lab/SSoT
 curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh
 ```
 
-一次运行会自动按系统语言环境将全部 19 份纯 Markdown skill 装入 `~/.agents/skills/`（中文环境安装中文版 [`skills-zh/`](skills-zh/)，非中文环境安装英文版 [`skills/`](skills/)；可用 `SSOT_LANG=zh` 或 `SSOT_LANG=en` 显式覆盖），为本机已检测到的 Agent 建立全局技能符号链接（同时清理历史残留的程序子目录），将预编译 `ssot`（内置 LikeC4、Quint 与节点图标表）下载到 `~/.local/bin/ssot`，并自动执行 `ssot setup` 安装原生 VDM 检查程序（`ssot-vdm`，内置 VDMJ 与 QuickCheck）、原生 Rust 渲染程序（`ssot-native`）与 Quint Rust 求值器；运行时不需要 Bun、Node 或 Java。后续重跑同一零参数命令或执行 `ssot setup` 即可同步刷新全局 skill 与配套程序。Linux 字体/系统库要求（`libfontconfig1`、`libfreetype6` 与中文字体）及目录布局见 [`setup.md`](skills-zh/ssot/references/setup.md)。
+一次运行会自动按系统语言环境将全部 20 份纯 Markdown skill 装入 `~/.agents/skills/`（中文环境安装中文版 [`skills-zh/`](skills-zh/)，非中文环境安装英文版 [`skills/`](skills/)；可用 `SSOT_LANG=zh` 或 `SSOT_LANG=en` 显式覆盖），为本机已检测到的 Agent 建立全局技能符号链接（同时清理历史残留的程序子目录），将预编译 `ssot`（内置 LikeC4、Quint 与节点图标表）下载到 `~/.local/bin/ssot`，并自动执行 `ssot setup` 安装原生 VDM 检查程序（`ssot-vdm`，内置 VDMJ 与 QuickCheck）、原生 Rust 渲染程序（`ssot-native`）与 Quint Rust 求值器；运行时不需要 Bun、Node 或 Java。后续重跑同一零参数命令或执行 `ssot setup` 即可同步刷新全局 skill 与配套程序。Linux 字体/系统库要求（`libfontconfig1`、`libfreetype6` 与中文字体）及目录布局见 [`setup.md`](skills-zh/ssot/references/setup.md)。
 
 > **双语支持说明：** 本项目原生支持中英双语用户。**英语版 skill（`skills/`）生成英语设计内容更好，中文版 skill（`skills-zh/`）生成中文设计内容也同样更好。** 安装器（`install.sh` / `ssot setup`）与 `ssot serve`、`ssot explain`、`ssot diff` 的默认 `--lang` 均按系统 locale 自动检测（`zh*` -> 中文，其他环境 -> 英文）。中文说明与对照快照存放在 `<design>/explain/` 与 `<design>/diff/`，英文存放在 `<design>/explain/en/` 与 `<design>/diff/en/`，两套语言独立追踪新鲜度、互不串读。
 
@@ -564,7 +564,7 @@ Feature: Durable commit, checkpoint and crash recovery
 
 | 命令 | 作用 |
 |---|---|
-| `ssot setup` | 同步全部 19 份全局 skill（自动按 locale 选择 `skills-zh/` 或 `skills/`），下载匹配版本的 `ssot-vdm`、`ssot-native` 与 Quint Rust 求值程序，并校验 `PATH` 优先级 |
+| `ssot setup` | 同步全部 20 份全局 skill（自动按 locale 选择 `skills-zh/` 或 `skills/`），下载匹配版本的 `ssot-vdm`、`ssot-native` 与 Quint Rust 求值程序，并校验 `PATH` 优先级 |
 | `ssot gen` | 从结构、理论与契约源码重新生成 `.gen/structure[@<prec>].json` 与 `.gen/contract[@<prec>].qnt`（执行可达理论类型 `on-demand lowering`、`opaque type` 转换、显式 VDM 函数 Quint 转换、`FnGraph_<fn>` 生成并清理陈旧产物） |
 | `ssot check` | 运行四阶段全量或 `--view <V>` 切片验证（支持 `--guard-base <rev>`、`--samples`、`--steps`、`--seed`、`--deadline` 与 `--prec <name>`） |
 | `ssot render` | 仅经 `ssot-native` 编译 `structure/*.c4` 并流式导出全部 C4 逻辑视图与部署视图 PNG（输出 `<path>\t<view-id>\t<relation-count>`） |
@@ -597,6 +597,7 @@ Feature: Durable commit, checkpoint and crash recovery
 | 写入 | [`ssot-write-level`](skills-zh/ssot-write-level/SKILL.md)、[`ssot-write-deploy`](skills-zh/ssot-write-deploy/SKILL.md)、[`ssot-write-theory`](skills-zh/ssot-write-theory/SKILL.md)、[`ssot-write-contract`](skills-zh/ssot-write-contract/SKILL.md)、[`ssot-write-behavior`](skills-zh/ssot-write-behavior/SKILL.md) | 编写单个 C4 层级、部署视图、`theory module`、`contract module` 或 `behavior module` 切片并通过 `--guard-base` 核对写入边界 |
 | 评审 | [`ssot-verify-structure`](skills-zh/ssot-verify-structure/SKILL.md)、[`ssot-verify-theory`](skills-zh/ssot-verify-theory/SKILL.md)、[`ssot-verify-contract`](skills-zh/ssot-verify-contract/SKILL.md)、[`ssot-verify-behavior`](skills-zh/ssot-verify-behavior/SKILL.md) | 由 [`ssot:reviewer`](skills-zh/ssot/agents/ssot-reviewer.md) 执行 `context-isolated review`（C4 为 `diagram-only review`；VDM/Quint 审源码与 `ssot eval`），守住 `minimal-admission` 与 4 级英文 `verdict` |
 | 出站呈现 | [`ssot-present`](skills-zh/ssot-present/SKILL.md) + [`ssot:presenter`](skills-zh/ssot/agents/ssot-presenter.md) | 出站隔离子代理：只读形式载体，经 `ssot explain`/`ssot diff`/`ssot gherkin` 将高维形式规格单向概念转译为听众母语（`explain/**` 与 `diff/**`）以实现认知降载，并确保 `explain.jargon = 0` |
+| 子代理构建 | [`ssot-agents`](skills-zh/ssot-agents/SKILL.md) + [角色模板](skills-zh/ssot/agents/) | 不提供预设代理：主会话按模板现场构建各个 `ssot:*` 隔离角色，适配你的 harness、个人定制与所选模型 |
 | 入站勘探 | [`ssot:hotspot`](skills-zh/ssot/agents/ssot-hotspot.md)、[`ssot:reader`](skills-zh/ssot/agents/ssot-reader.md) | 入站隔离子代理：反推 git 热点并从存量代码与旧文档中剥离实现细节 |
 
 ---

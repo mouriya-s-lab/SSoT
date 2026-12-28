@@ -22,7 +22,7 @@ Executors read `ssot` first, then companions and card. Cards compose via 6-row i
 
 Users may opt into `mechanism-boundary mode` (`C4-8`) for deep host/runtime/compiler analysis (mutually exclusive with default).
 
-On-demand: [readings.md](readings.md) (multi-`precisification`), [serve-and-explain.md](serve-and-explain.md) (preview/comments/`explain`/`ssot diff`), [cli-reference.md](cli-reference.md) (exits/`changes`/owners), [glossary.md](glossary.md) (terms/pages), [harness-omp.md](harness-omp.md) (agents/tools), [setup.md](setup.md) (install), [theory-rationale.md](theory-rationale.md) & [sources.md](sources.md) (rationale/lit).
+On-demand: [readings.md](readings.md) (multi-`precisification`), [serve-and-explain.md](serve-and-explain.md) (preview/comments/`explain`/`ssot diff`), [cli-reference.md](cli-reference.md) (exits/`changes`/owners), [glossary.md](glossary.md) (terms/pages), [ssot-agents](../../ssot-agents/SKILL.md) (build subagents), [setup.md](setup.md) (install), [theory-rationale.md](theory-rationale.md) & [sources.md](sources.md) (rationale/lit).
 
 ## ORCH-2 Orchestration and Gating
 
@@ -63,7 +63,7 @@ Usage, options, exits, signals: `ssot --help` and `ssot <cmd> --help`.
 
 ## ORCH-5 Subagent Dispatch
 
-`agents/` holds 4 isolated subagents; install, `model` fallback, and tools in `HARN-1`..`HARN-3`.
+`agents/` holds 4 role templates. Before the first dispatch, build the roles you need for this session with [ssot-agents](../../ssot-agents/SKILL.md) (`AGT-1`..`AGT-5`).
 
 |Subagent|Dispatch input|
 |---|---|

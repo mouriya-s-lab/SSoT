@@ -1,6 +1,6 @@
 # SSoT Installation and Environment Setup
 
-Run the zero-argument installer `npx github:mouriya-s-lab/SSoT` (or, without Node, `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`) to install all 19 pure-Markdown skills into `~/.agents/skills/`, symlink them into detected global agent skill directories, download `~/.local/bin/ssot`, and run `ssot setup` for companion programs. Re-run the same command or `ssot setup` to refresh skills and companion programs. Use this reference to verify prerequisites, locale selection, paths, or `PATH` issues.
+Run the zero-argument installer `npx github:mouriya-s-lab/SSoT` (or, without Node, `curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh`) to install all 20 pure-Markdown skills into `~/.agents/skills/`, symlink them into detected global agent skill directories, download `~/.local/bin/ssot`, and run `ssot setup` for companion programs. Re-run the same command or `ssot setup` to refresh skills and companion programs. Use this reference to verify prerequisites, locale selection, paths, or `PATH` issues.
 
 ## SETUP-1 Prerequisites and Locale Auto-Detection
 
@@ -16,7 +16,7 @@ Global skills sync from this repository (`skills/` or `skills-zh/` per locale), 
 
 | Artifact | Install location |
 |---|---|
-| All 19 pure-Markdown skills (overwrites, clears legacy subdirectories, and symlinks into detected global agent skill directories) | `~/.agents/skills/ssot*` |
+| All 20 pure-Markdown skills (overwrites, clears legacy subdirectories, and symlinks into detected global agent skill directories) | `~/.agents/skills/ssot*` |
 | `ssot` binary bundling LikeC4, Quint, and node icons (latest release downloaded by `install.sh`) | `~/.local/bin/ssot` |
 | VDM checker bundling VDMJ and QuickCheck (matching `ssot` version downloaded by `ssot setup`) | `${XDG_DATA_HOME:-~/.local/share}/ssot/vdm/vdm-<content-hash>/` |
 | `ssot render` rendering program (matching `ssot` version downloaded by `ssot setup`) | `${XDG_DATA_HOME:-~/.local/share}/ssot/native/native-<content-hash>/` |

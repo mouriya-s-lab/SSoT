@@ -38,7 +38,7 @@ The main track and standalone role tracks enforce distinct model-binding policie
 
 - **Main Benchmark — Strict Same-Model Pinning End-to-End**:
   - The main session and every SSoT subagent it dispatches (`ssot:hotspot`, `ssot:reader`, `ssot:reviewer`, `ssot:presenter`) must run on the exact same candidate model and reasoning effort.
-  - Never inherit heterogeneous production model names from `skills/ssot/agents/*.md` (or `skills-zh/ssot/agents/*.md`), and never allow silent fallback or cross-model routing mid-run.
+  - Runs are unattended: every subagent built with `ssot-agents` uses the candidate's own model, and silent fallback or cross-model routing mid-run is never allowed.
   - Telemetry records all wire/CLI-observed models (`observedModels`) and reasoning efforts (`observedEfforts`) for D6 auditing and report verification.
 - **Standalone Role Benchmarks (`ssot:reviewer` / `ssot:reader`) — Isolated Single-Role Evaluation**:
   - Runs the candidate model directly as one isolated role without main-session orchestration or downstream subagent spawning.

@@ -38,7 +38,7 @@
 
 - **主基准（Main Benchmark）——强制全程同模型锁定**：
   - 主会话以及本次运行中派发的全部 SSoT 子代理（`ssot:hotspot`、`ssot:reader`、`ssot:reviewer`、`ssot:presenter`）必须全部锁定在同一个待测模型与推理档位上。
-  - 严禁沿用 `skills/ssot/agents/*.md`（或 `skills-zh/ssot/agents/*.md`）中面向生产环境预设的异构模型名，也不得在运行中静默降级或跨模型兜底。
+  - 运行无人值守：按 `ssot-agents` 构建的每个子代理都使用候选自身的模型，不得在运行中静默降级或跨模型兜底。
   - 遥测系统会记录整次运行中实际观测到的模型列表（`observedModels`）与推理档位（`observedEfforts`），供 D6 维度与报告复核。
 - **独立角色基准（Standalone `ssot:reviewer` / `ssot:reader`）——单角色隔离评测**：
   - 将待测模型直接固定为单一孤立角色执行，不启动主会话编排，也不触发其他下游子代理。

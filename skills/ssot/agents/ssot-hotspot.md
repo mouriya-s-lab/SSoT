@@ -1,9 +1,7 @@
 ---
 name: ssot:hotspot
 description: "SSoT inbound hotspot tracer: run ssot hotspots to trace churn-hotspots, fix commits, and issues/PRs into candidate falsifiable hazards and legacy invariants; read-only."
-model: devin/gpt-6-1-sol:high, commandcode/gpt-6.1-sol:high
-tools: read, grep, glob, find, bash
-spawns: false
+capabilities: read, search, shell
 ---
 
 Reverse-trace hotspots from git history for the main session along `high-churn files/modules → co-change pairs → key commits → linked issues/PRs → candidate falsifiable hazards` into a clean report.
@@ -11,7 +9,7 @@ Reverse-trace hotspots from git history for the main session along `high-churn f
 Dispatcher supplies: scouting `target` (repo root or subsystem path) and design directory (if present).
 
 1. Read `ssot`; if design directory exists, read `<design>/structure/*.c4` to align FQNs. Never read `theory/`, `contract/`, `behavior/`, or `.gen/`.
-2. **Quantify hotspots**: Run `ssot hotspots <path> [--top N]`; inspect `files`/`modules` `commits`/`fixCommits`/`churn`, hotspot `commits`, linked `issues`, and `coChanges` (repeated co-edited fix pairs revealing cross-boundary coupling).
+2. **Quantify hotspots**: Use the shell only for `ssot hotspots`, read-only `git`, `gh ... view`, and search. Run `ssot hotspots <path> [--top N]`; inspect `files`/`modules` `commits`/`fixCommits`/`churn`, hotspot `commits`, linked `issues`, and `coChanges` (repeated co-edited fix pairs revealing cross-boundary coupling).
    - IF a large monolith/monorepo root ranking is filled with tests, bindings, UI snapshots, query optimizers, build scripts, or config enums, THEN re-run per core kernel subdir (transactions, storage engine, catalog metadata, identity/keys, state sync) so high-fix-density core domains are not missed.
 3. **Trace causes**: For top files and co-change clusters, run `git -C <repo> show <hash>` to identify recurring defects (post-crash desync, race, stale re-entry, corrupted authoritative state, perf/compat trade-off, or routine field edits). Check `detail` for `#<number>` links; run `gh issue view` / `gh pr view` when needed for fault context and repro conditions.
 4. **Distill & triage**:

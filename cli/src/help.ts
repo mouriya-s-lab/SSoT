@@ -27,9 +27,9 @@ export const HELP_TOPICS: readonly HelpTopic[] = ["setup", "gen", "check", "rend
 const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
   setup: {
     usage: ["setup"],
-    summary: "Sync all 19 global SSoT skills and install the prebuilt VDM program (VDMJ and QuickCheck), rendering program, and Quint Rust evaluator",
+    summary: "Sync all 20 global SSoT skills and install the prebuilt VDM program (VDMJ and QuickCheck), rendering program, and Quint Rust evaluator",
     details: [
-      "Syncs the 19 pure-Markdown SSoT skills into ~/.agents/skills/ and symlinks them into detected global agent skill directories.",
+      "Syncs the 20 pure-Markdown SSoT skills into ~/.agents/skills/ and symlinks them into detected global agent skill directories.",
       "Auto-detects skill language from locale (SSOT_LANG > LC_ALL > LC_MESSAGES > LANG > LANGUAGE: zh* installs skills-zh/, other locales install skills/; override via SSOT_LANG=en|zh or SSOT_SKILLS_SOURCE).",
       "Downloads the programs built for this version of ssot; requires a supported platform (see skills/ssot/references/setup.md).",
       "If adeck is missing from PATH, prints a hint pointing to https://artideck.dev without failing.",

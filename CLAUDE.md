@@ -1,6 +1,6 @@
 # CLAUDE.md — SSoT Skill Manual & Bilingual Repository Norms
 
-The skill manuals under `skills/` (English) and `skills-zh/` (Chinese) follow US airline Ground Operations Manual (GOM / ATA / ASD-STE100) discipline. All 19 `SKILL.md` files, 8 reference and supplementary manuals, and 4 isolated subagent definitions per language (31 managed manuals in `skills/` and 31 in `skills-zh/`, 62 total) are enforced by the static manual compiler [manuals.ts](tests/cases/manuals.ts).
+The skill manuals under `skills/` (English) and `skills-zh/` (Chinese) follow US airline Ground Operations Manual (GOM / ATA / ASD-STE100) discipline. All 20 `SKILL.md` files, 7 reference and supplementary manuals, and 4 isolated subagent role templates per language (31 managed manuals in `skills/` and 31 in `skills-zh/`, 62 total) are enforced by the static manual compiler [manuals.ts](tests/cases/manuals.ts).
 
 > [!WARNING]
 > **Five hard rules before editing `skills/` or `skills-zh/`:**
@@ -45,20 +45,21 @@ Content boundaries by manual type (paths apply identically under `skills/` and `
 | **Core** | `<root>/ssot/SKILL.md` | Mandatory first read for main session and all subagents | Bidirectional isolation red lines, 3-layer model & admission, requirement allocation, `verdict`, slice SOP, diagnostic triage; **forbid** routing/dispatch, command tables, multi-`precisification` edge cases, academic derivations |
 | **Orchestration** | `<root>/ssot/references/orchestration.md` | Main session only | Task routing, orchestration, CLI quick index, preview & presentation handoff, subagent dispatch |
 | **Supplementary** | `<root>/ssot/references/readings.md`, `serve-and-explain.md` | Loaded on demand (`precisification family`, live preview & `explain/` + `diff/`) | Read only when triggered; never expand their edge cases on the main path |
-| **Reference** | `<root>/ssot/references/cli-reference.md`, `glossary.md`, `harness-omp.md`, `setup.md` | Lookup tables (CLI constraints / 69 diagnostics, glossary / 11 page IDs / `target`, 4-agent harness setup, installation) | Never duplicate usage, options, exit codes, or signal semantics from `ssot --help`; never pack prose into giant table cells |
+| **Reference** | `<root>/ssot/references/cli-reference.md`, `glossary.md`, `setup.md` | Lookup tables (CLI constraints / 69 diagnostics, glossary / 11 page IDs / `target`, installation) | Never duplicate usage, options, exit codes, or signal semantics from `ssot --help`; never pack prose into giant table cells |
 | **Rationale** | `<root>/ssot/references/theory-rationale.md`, `sources.md` | Theoretical background and literature citations | Category-theory notation (`Span(Set)`, `Span(Graph)`, `String Diagram`) is allowed **only** here, in `glossary.md`, and in `ssot-present`/`ssot-presenter` jargon-firewall lists |
 | **Carrier** | `<root>/ssot-{c4,vdm,quint}/SKILL.md` | Single-carrier syntax, common traps, `on-demand lowering`, and judgment criteria not in error text | Focus on formal authoring rules and hard constraints; **never** ask formal authors to mix narrative conceptual translations into `.vdmsl`/`.qnt`; omit workbench tour and diagnostic trigger repeats |
 | **Task / Verify Card** | 15 operational, judgment, verify, and presentation `<root>/ssot-*/SKILL.md` | Slice-specific procedure, boundaries, and delivery format | Must contain 6-row English interface table and copyable delivery template; verify cards also require an inline checklist table; obey `explain.outbound-isolation`; **forbid** repeating Core or Carrier rules |
-| **Isolated Agent** | `<root>/ssot/agents/ssot-{reviewer,reader,hotspot,presenter}.md` | `omp`-compatible isolated agent specs (2 inbound + 1 review + 1 outbound) | Preserve `name` (`ssot:*`), `model`, `tools`, `spawns: false` frontmatter; cite rules by ATA section ID |
+| **Role Template** | `<root>/ssot/agents/ssot-{reviewer,reader,hotspot,presenter}.md` | Harness-neutral instructions of each isolated role (2 inbound + 1 review + 1 outbound) | Frontmatter holds only `name` (`ssot:*`), `description`, `capabilities`; **never** name a model or a harness tool; cite rules by ATA section ID |
+| **Subagent Construction** | `<root>/ssot-agents/SKILL.md` | Main session builds roles from the templates for its own session | Harness differences live only here; **never** ship or install preset agents; leave dispatch timing and input to `ORCH-5` |
 
 ---
 
 ## 2. Uniform GOM Skeleton Across All `SKILL.md` Files
 
-All 19 `SKILL.md` files in each language enforce one structural skeleton:
+All 20 `SKILL.md` files in each language enforce one structural skeleton:
 
 1. **YAML Frontmatter:**
-   - `name` must equal the parent directory name; every non-root skill (all 18 except `ssot`) must set `hide: true`.
+   - `name` must equal the parent directory name; every non-root skill (all 19 except `ssot`) must set `hide: true`.
    - Wrap `description` in double quotes `"..."` (prevents `#contract` from being truncated as a YAML comment), state only "when to use + what it does + companion reads", and stay within the visible-width budget (`ssot` <= 180, all others <= 160).
 2. **Top Alert Block (within first 45 lines):**
    - `ssot/SKILL.md` must contain `> [!WARNING]` within its first 45 lines; the 3 carrier manuals and `orchestration.md` must contain `> [!WARNING]` or `> [!CAUTION]` within their first 45 lines. Cards include alerts only for slice-specific red lines.
@@ -73,7 +74,7 @@ All 19 `SKILL.md` files in each language enforce one structural skeleton:
    | `SSOT` | `<root>/ssot/SKILL.md` | `C4` / `VDM` / `QNT` | `<root>/ssot-{c4,vdm,quint}/SKILL.md` |
    | `GLOS` / `CLI` | `references/glossary.md`, `cli-reference.md` | `JUDGE` / `REQM` | `<root>/ssot-{judge,requirement}/SKILL.md` |
    | `READ` / `SERVE` | `references/readings.md`, `serve-and-explain.md` | `ITER` / `MIG` / `ALN` | `<root>/ssot-{iterate,migrate,align}/SKILL.md` |
-   | `HARN` / `RAT` / `SETUP` | `references/{harness-omp,theory-rationale,setup}.md` | `WLVL`/`WDPL`/`WTHY`/`WCTR`/`WBEH` | 5 `<root>/ssot-write-*/SKILL.md` cards |
+   | `AGT` / `RAT` / `SETUP` | `<root>/ssot-agents/SKILL.md`, `references/{theory-rationale,setup}.md` | `WLVL`/`WDPL`/`WTHY`/`WCTR`/`WBEH` | 5 `<root>/ssot-write-*/SKILL.md` cards |
    | `PRES` | `<root>/ssot-present/SKILL.md` | `VSTR`/`VTHY`/`VCTR`/`VBEH` | 4 `<root>/ssot-verify-*/SKILL.md` cards |
    | `ORCH` | `references/orchestration.md` | | |
 

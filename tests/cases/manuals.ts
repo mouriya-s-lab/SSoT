@@ -52,9 +52,8 @@ interface Frontmatter {
   readonly name?: string;
   readonly description?: string;
   readonly hide?: boolean;
-  readonly model?: string;
-  readonly tools?: string;
-  readonly spawns?: boolean;
+  readonly capabilities?: string;
+  readonly keys: readonly string[];
 }
 
 type FrontmatterParseResult =
@@ -93,6 +92,8 @@ const EXAMPLE_README_SET = new Set<string>(EXAMPLE_README_PATHS);
 const PRESENT_CARD_REL = "ssot-present/SKILL.md";
 const REVIEWER_AGENT_REL = "ssot/agents/ssot-reviewer.md";
 const PRESENTER_AGENT_REL = "ssot/agents/ssot-presenter.md";
+const AGENT_TEMPLATE_KEYS = new Set<string>(["name", "description", "capabilities"]);
+const AGENT_CAPABILITIES_RE = /^read, search(?:, shell)?$/;
 const SERVE_EXPLAIN_REL = "ssot/references/serve-and-explain.md";
 const ORCHESTRATION_REL = "ssot/references/orchestration.md";
 const EXAMPLE_README_PATH = `skills/${EXAMPLE_README_REL}`;
@@ -183,13 +184,17 @@ const BASE_REGISTRY_RAW: readonly (Omit<BaseManualSpec, "relPath"> & { readonly 
     requireTopWarningLines: 45,
   },
   {
-    path: "skills/ssot/references/harness-omp.md",
+    path: "skills/ssot-agents/SKILL.md",
     wave: 1,
-    prefix: "HARN",
-    kind: "reference",
-    requiredSections: ["HARN-1", "HARN-2", "HARN-3"],
+    prefix: "AGT",
+    kind: "supplementary",
+    requiredSections: ["AGT-1", "AGT-2", "AGT-3", "AGT-4", "AGT-5"],
+    maxDescChars: 160,
     maxCellChars: 220,
     maxParaChars: 280,
+    requireTopWarningLines: 45,
+    skillName: "ssot-agents",
+    hide: true,
   },
   {
     path: "skills/ssot/references/theory-rationale.md",
@@ -693,16 +698,6 @@ function parseLines(content: string): ParsedLine[] {
   return result;
 }
 
-function parseToolsField(raw: unknown): string | undefined {
-  if (typeof raw === "string") {
-    return raw;
-  }
-  if (Array.isArray(raw) && raw.every((item): item is string => typeof item === "string")) {
-    return raw.join(", ");
-  }
-  return undefined;
-}
-
 function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult {
   const fmLines = lines.filter((l) => l.inFrontmatter);
   if (fmLines.length < 2) {
@@ -762,9 +757,8 @@ function parseFrontmatter(lines: readonly ParsedLine[]): FrontmatterParseResult 
       name: typeof rec.name === "string" ? rec.name : undefined,
       description: typeof rec.description === "string" ? rec.description : undefined,
       hide: typeof rec.hide === "boolean" ? rec.hide : undefined,
-      model: typeof rec.model === "string" ? rec.model : undefined,
-      tools: parseToolsField(rec.tools),
-      spawns: typeof rec.spawns === "boolean" ? rec.spawns : undefined,
+      capabilities: typeof rec.capabilities === "string" ? rec.capabilities : undefined,
+      keys: Object.keys(rec),
     },
     truncatedKeys,
   };
@@ -1371,20 +1365,14 @@ function checkManuals(
           }
           if (spec.kind === "agent") {
             checksRun++;
-            if (
-              !fm.name ||
-              (!fm.name.startsWith("ssot:") && !fm.name.startsWith("ssot-")) ||
-              !fm.model ||
-              fm.model.trim().length === 0 ||
-              !fm.tools ||
-              fm.tools.trim().length === 0 ||
-              fm.spawns !== false
-            ) {
+            const roleName = spec.relPath.replace(/^ssot\/agents\/ssot-(.+)\.md$/, "ssot:$1");
+            const foreignKeys = fm.keys.filter((key) => !AGENT_TEMPLATE_KEYS.has(key));
+            if (fm.name !== roleName || !AGENT_CAPABILITIES_RE.test(fm.capabilities ?? "") || foreignKeys.length > 0) {
               issues.push({
                 file: spec.path,
                 line: 2,
                 rule: "frontmatter.agent-fields",
-                message: "agent frontmatter must preserve name (ssot:* or ssot-*), model, tools, and spawns: false",
+                message: `role template frontmatter must hold only name "${roleName}", description, and capabilities (read, search[, shell])${foreignKeys.length > 0 ? `; remove ${foreignKeys.join(", ")}` : ""}`,
               });
             }
           }
@@ -2063,12 +2051,12 @@ async function verifyNegativeCliCases(): Promise<number> {
         restore: () => restoreFromRepo("skills/ssot-write-contract/SKILL.md"),
       },
       {
-        label: "missing agent spawns: false frontmatter",
+        label: "model pinned in a role template",
         args: ["--files", "skills/ssot/agents/ssot-reviewer.md"],
         expect: { kind: "fail", rule: "frontmatter.agent-fields" },
         mutate: (root) => {
           const p = join(root, "skills/ssot/agents/ssot-reviewer.md");
-          writeFileSync(p, readFileSync(p, "utf8").replace("spawns: false\n", ""));
+          writeFileSync(p, readFileSync(p, "utf8").replace("capabilities:", "model: opus\ncapabilities:"));
         },
         restore: () => restoreFromRepo("skills/ssot/agents/ssot-reviewer.md"),
       },

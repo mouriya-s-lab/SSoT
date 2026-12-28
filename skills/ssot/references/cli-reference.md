@@ -4,7 +4,7 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 
 ## CLI-1 Invocation Constraints
 
-- **Entry point**: `ssot` is a prebuilt binary installed to `~/.local/bin/ssot` alongside all 19 global skills by the zero-argument `npx github:mouriya-s-lab/SSoT` or `install.sh` installer (`SETUP-1`..`SETUP-3`).
+- **Entry point**: `ssot` is a prebuilt binary installed to `~/.local/bin/ssot` alongside all 20 global skills by the zero-argument `npx github:mouriya-s-lab/SSoT` or `install.sh` installer (`SETUP-1`..`SETUP-3`).
 - **Check help first**: Run `ssot <cmd> --help` before using any command or flag for the first time.
 - **Fix rejected arguments**: Invalid arguments exit `2` with no diagnostics; fix the command per the `usage error:` line or JSON `usage-error` and rerun—never modify the design.
 - **Git-protection refusal**: IF a command prints `refused:` (`eval` emits JSON `kind: "refused"`) and exits `2`, THEN `<design>` is outside a git worktree or is git-ignored; obtain authorization per `SSOT-0` instead of retrying.

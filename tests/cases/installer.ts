@@ -398,7 +398,7 @@ async function verifyPathShadowing(root: string, fixtures: LocalFixtures): Promi
 export async function verifyInstaller(): Promise<Verdict> {
   return counted(async () => {
     const expectedSkills = repoSkillNames();
-    assert.equal(expectedSkills.length, 19, `expected 19 skills under skills/, found ${expectedSkills.length}`);
+    assert.equal(expectedSkills.length, 20, `expected 20 skills under skills/, found ${expectedSkills.length}`);
     const root = mkdtempSync("/tmp/ssot-installer-test-");
     try {
       const fixtures = buildLocalFixtures(root);

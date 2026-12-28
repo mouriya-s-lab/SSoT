@@ -22,7 +22,7 @@
 
 宿主、运行时、编译器等深层机制分析可由用户显式选用 `mechanism-boundary mode`（`C4-8`），与默认模式互斥。
 
-场景手册按需读：[readings.md](readings.md)（多 `precisification`）、[serve-and-explain.md](serve-and-explain.md)（预览、评论、`explain`、`ssot diff`）、[cli-reference.md](cli-reference.md)（退出码处置、`changes` 定类、诊断归属）、[glossary.md](glossary.md)（术语、页面 ID）、[harness-omp.md](harness-omp.md)（代理安装与工具映射）、[setup.md](setup.md)（安装）、[theory-rationale.md](theory-rationale.md) 与 [sources.md](sources.md)（原理与文献）。
+场景手册按需读：[readings.md](readings.md)（多 `precisification`）、[serve-and-explain.md](serve-and-explain.md)（预览、评论、`explain`、`ssot diff`）、[cli-reference.md](cli-reference.md)（退出码处置、`changes` 定类、诊断归属）、[glossary.md](glossary.md)（术语、页面 ID）、[ssot-agents](../../ssot-agents/SKILL.md)（现场构建子代理）、[setup.md](setup.md)（安装）、[theory-rationale.md](theory-rationale.md) 与 [sources.md](sources.md)（原理与文献）。
 
 ## ORCH-2 编排与放行
 
@@ -63,7 +63,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编
 
 ## ORCH-5 子代理派发
 
-`agents/` 含 4 个隔离子代理定义；安装、`model` 与工具映射见 `HARN-1`..`HARN-3`。
+`agents/` 含 4 份角色模板。首次派发前，按 [ssot-agents](../../ssot-agents/SKILL.md)（`AGT-1`..`AGT-5`）为当前会话构建所需角色。
 
 | 代理 | 派发输入 |
 |---|---|

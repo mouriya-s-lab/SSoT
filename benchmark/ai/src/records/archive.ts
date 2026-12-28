@@ -89,6 +89,33 @@ function copyDesignTextSnapshot(srcDesignDir: string, destDesignDir: string): bo
   return copied > 0;
 }
 
+function archiveSessionLogs(logsDir: string, runId: string, destDir: string): void {
+  if (!existsSync(logsDir)) {
+    return;
+  }
+  const attemptPrefix = `${runId}__`;
+  const names = readdirSync(logsDir).filter((n) => n === runId || n.startsWith(attemptPrefix));
+  if (names.length === 0) {
+    return;
+  }
+  rmSync(destDir, { recursive: true, force: true });
+  mkdirSync(destDir, { recursive: true });
+  for (const name of names) {
+    const tar = Bun.spawnSync(["tar", "-cf", "-", name], {
+      cwd: logsDir,
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    });
+    if (tar.exitCode !== 0) {
+      throw new Error(`Cannot pack session logs of ${name}: ${tar.stderr.toString().trim()}`);
+    }
+    const label = name === runId ? "run" : name.slice(attemptPrefix.length);
+    writeFileSync(
+      join(destDir, `${label}.tar.zst`),
+      Bun.zstdCompressSync(tar.stdout, { level: 19 }),
+    );
+  }
+}
+
 function writeJson(filePath: string, payload: unknown): void {
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
@@ -209,6 +236,12 @@ export function archiveBatchResults(opts: ArchiveBatchOptions): readonly Archive
       const card = computeArtifactScoreCard(stampedRun, runJudges);
       writeJson(join(targetArchiveDir, "record.json"), stampedRun);
       writeJson(join(targetArchiveDir, "cross-evals.json"), runJudges);
+
+      archiveSessionLogs(
+        join(opts.runsDir, opts.batchId, "logs"),
+        run.runId,
+        join(targetArchiveDir, "session-logs"),
+      );
 
       const candidateDesignSources = [
         join(run.artifactDir, "design"),

@@ -89,7 +89,7 @@ Run from `benchmark/ai/` via `bun run bench <subcommand> [options]` (defaults to
 | `run-reviewer` | `--batch <id>`, `--candidates ...` | Run standalone read-only `ssot:reviewer` evaluations on frozen SSoT fixtures (`diagram-only` and formal slices) and verify zero write violations |
 | `run-reader` | `--batch <id>`, `--candidates ...`, `--targets ...` | Run standalone read-only `ssot:reader` (+ `ssot:hotspot`) evaluations on frozen target snapshots and verify inbound firewall purity and zero write violations |
 | `report` | `--batch <id>` | Aggregate all runs and blind evaluations for a batch into a Markdown summary report, archive by `date / skill version / model`, and rebuild global indexes |
-| `archive` | `--batch <id>` | Persist batch results (plain-text `design/` snapshots excluding `.git`, cross-evaluations, and standalone role outputs) under `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` and rebuild `index.json` and `HISTORY.md` |
+| `archive` | `--batch <id>` | Persist batch results (plain-text `design/` snapshots excluding `.git`, session logs, cross-evaluations, and standalone role outputs) under `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` and rebuild `index.json` and `HISTORY.md` |
 | `compare` | `--baseline <selector> --candidate <selector> [--json]` | Compare two archived entries: same skill version across models (`model-comparison`), same model and effort across harnesses (`harness-comparison`), or same model across skill versions (`skill-evolution`, including changed skill files and per-dimension score deltas) |
 | `run-all` | `--batch <id>`, `--candidates ...`, `--targets ...`, `--concurrency <N>`, `--refresh` | Run the full pipeline in order: `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report` (with automatic archiving) |
 
@@ -113,11 +113,12 @@ Every run captures a `SkillVersionSnapshot` (`skillVersionId = skill-<skillsLast
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/skill-manifest.json` | Complete per-file hash manifest of managed skill manuals for pinpointing changed files during regressions |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/summary.json` | Overview scorecard for that `(date, skillVersion, candidate)` across main and standalone tracks |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/main/<target>/{record.json,cross-evals.json,design/}` | Complete main-track run record, blind judge reports, and plain-text SSoT design snapshot (excluding `.git` and heavy temp artifacts, enabling direct `git diff` across skill revisions) |
+| `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/main/<target>/session-logs/{run,attempt-<N>,resume-<N>}.tar.zst` | Full session logs of the scored run, of an earlier attempt that finished early, and of a resumed session; unpack with `tar --zstd -xf <file>` |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/{reviewer,reader}/` | Standalone `ssot:reviewer` and `ssot:reader` results and raw report text |
 | `benchmark/ai/results/ledger/{main-runs,cross-evals,reviewer-runs,reader-runs}.jsonl` | Append-only global JSONL ledgers (each record tagged with `runDate` and `skillVersion`) |
 | `benchmark/ai/results/<batchId>/` | Per-batch summary directory (`report.md`, `scorecards.json`, `blind-map.json`, and raw track records) |
 
-Large repository caches (`benchmark/ai/.cache/`) and transient runtime logs/workspaces (`benchmark/ai/runs/`) are excluded from git; lockfiles, rubrics, frozen fixtures, archived designs, and scorecards required for reproducible verification are committed.
+Large repository caches (`benchmark/ai/.cache/`) and transient runtime workspaces (`benchmark/ai/runs/`) are excluded from git; lockfiles, rubrics, frozen fixtures, archived designs, session logs, and scorecards required for reproducible verification are committed.
 
 ---
 

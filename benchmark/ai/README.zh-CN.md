@@ -89,7 +89,7 @@
 | `run-reviewer` | `--batch <id>`、`--candidates ...` | 在冻结 SSoT 夹具上以只读模式执行独立 `ssot:reviewer` 评测（含 `diagram-only` 与形式切片），校验零写入违例 |
 | `run-reader` | `--batch <id>`、`--candidates ...`、`--targets ...` | 在冻结真实目标快照上以只读模式执行独立 `ssot:reader`（+ `ssot:hotspot`）评测，校验防火墙纯度与零写入违例 |
 | `report` | `--batch <id>` | 聚合指定批次全部运行与盲评记录，生成汇总 Markdown 报告，并同步按 `日期 / skill 版本 / 模型` 归档与重建全局索引 |
-| `archive` | `--batch <id>` | 将指定批次结果（含不含 `.git` 的纯文本 `design/` 产物、盲评与独立角色结果）按 `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` 入库，并重建 `index.json` 与 `HISTORY.md` |
+| `archive` | `--batch <id>` | 将指定批次结果（含不含 `.git` 的纯文本 `design/` 产物、会话日志、盲评与独立角色结果）按 `archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/` 入库，并重建 `index.json` 与 `HISTORY.md` |
 | `compare` | `--baseline <选择器> --candidate <选择器> [--json]` | 横向对比两条归档记录：支持同 skill 版本比模型（`model-comparison`）、同模型与推理档位比 Harness（`harness-comparison`）以及同模型比 skill 版本演进（`skill-evolution`，附变更的 skill 文件清单与各维度分差） |
 | `run-all` | `--batch <id>`、`--candidates ...`、`--targets ...`、`--concurrency <N>`、`--refresh` | 按序一键执行 `prepare` → `run-main` → `cross-eval` → `run-reviewer` → `run-reader` → `report`（含自动归档）全流程 |
 
@@ -113,11 +113,12 @@
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/skill-manifest.json` | 该 skill 版本的完整受管文档哈希清单，供后续回归定位改动文件 |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/summary.json` | 该 `(日期, skill版本, 模型)` 组合在主基准与独立角色基准上的总览评分卡 |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/main/<target>/{record.json,cross-evals.json,design/}` | 主基准单目标完整记录、盲评报告与纯文本 SSoT 设计产物快照（不含 `.git` 与大体积临时文件，可直接 `git diff` 追踪 skill 改动对产出模型的影响） |
+| `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/main/<target>/session-logs/{run,attempt-<N>,resume-<N>}.tar.zst` | 完整会话日志：计分的那次运行、提前收工的前一次尝试、恢复后的会话；用 `tar --zstd -xf <文件>` 解开 |
 | `benchmark/ai/results/archive/<YYYY-MM-DD>/<skillVersionId>/<candidateId>/{reviewer,reader}/` | 独立 `ssot:reviewer` 与 `ssot:reader` 评测结果与原始报告文本 |
 | `benchmark/ai/results/ledger/{main-runs,cross-evals,reviewer-runs,reader-runs}.jsonl` | 全局追加写入账本（每条记录均带 `runDate` 与 `skillVersion`） |
 | `benchmark/ai/results/<batchId>/` | 单批次汇总目录（`report.md`、`scorecards.json`、`blind-map.json` 与分赛道原始记录） |
 
-大体积目标仓库缓存（`benchmark/ai/.cache/`）与运行期原始日志/临时工作区（`benchmark/ai/runs/`）不入库；最终可复现验证所需的锁文件、评分方法、冻结夹具、归档设计与评分记录全部入库。
+大体积目标仓库缓存（`benchmark/ai/.cache/`）与运行期临时工作区（`benchmark/ai/runs/`）不入库；最终可复现验证所需的锁文件、评分方法、冻结夹具、归档设计、会话日志与评分记录全部入库。
 
 ---
 

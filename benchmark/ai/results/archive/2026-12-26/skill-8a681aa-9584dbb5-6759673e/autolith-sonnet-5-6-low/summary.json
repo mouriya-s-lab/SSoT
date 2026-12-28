@@ -65,7 +65,7 @@
   "modelId": "anthropic/claude-sonnet-5-6",
   "effort": "low",
   "archiveRelPath": "archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/autolith-sonnet-5-6-low",
-  "archivedAt": "2026-12-28T13:39:32.984Z",
+  "archivedAt": "2026-12-28T13:55:18.582Z",
   "mainTargets": {
     "duckdb": {
       "runId": "sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low",

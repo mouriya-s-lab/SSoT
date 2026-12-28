@@ -1,7 +1,7 @@
 # SSoT Benchmark Report — ssot-bench-harness-sonnet56
 
 - **Batch ID**: `sonnet56-low-clean-20261226`
-- **Generated**: 2026-12-28T13:39:32.766Z
+- **Generated**: 2026-12-28T13:55:17.854Z
 - **Scope**: 8 main run(s), 0 cross-eval judge report(s), 0 reviewer case(s), 0 reader case(s)
 
 ## 1. Executive Leaderboard
